@@ -18,5 +18,15 @@
     "text": "Statistics",
     "link": "/en/stats/usage-stats",
     "activeMatch": "/en/stats"
+  },
+  {
+    "text": "API Reference",
+    "link": "/en/api/api-reference",
+    "activeMatch": "/en/api"
+  },
+  {
+    "text": "API Reference",
+    "link": "/en/api/api-reference",
+    "activeMatch": "/en/api"
   }
 ]
