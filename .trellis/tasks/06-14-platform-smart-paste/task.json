@@ -3,7 +3,7 @@
   "name": "platform-smart-paste",
   "title": "平台添加智能识别: 剪贴板粘贴解析 base_url/平台/apikey(base64自动解码)",
   "description": "",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,
