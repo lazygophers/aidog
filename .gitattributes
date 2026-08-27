@@ -1,3 +1,4 @@
+graphify-out/graph.json merge=graphify
 *.png filter=lfs diff=lfs merge=lfs -text
 *.icns filter=lfs diff=lfs merge=lfs -text
 *.ico filter=lfs diff=lfs merge=lfs -text
