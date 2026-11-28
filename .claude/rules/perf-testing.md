@@ -11,6 +11,7 @@
 - 看门狗限流触发时的身份核对锚点用「record 命令的 basename 出现在 live argv 最后一个路径元素」后逐项子串比对：exec 包装链上 launcher 内部参数消失属预期，逐字比对会安全侧 REFUSED 误判。
 - **watcher pid 文件禁通配清理**：`resource-watch.mjs` 的 pid 文件带 watch 进程 pid 后缀（`resource-watch-<pid>.pid.json`），多 watcher 并存是常态；wrapper 收尾 `rm -f resource-watch-*.pid.json` 会毁掉他 watcher 的身份核对依据（先例：run-db-test.sh 通配 rm 误删其他 watcher 的 pid 文件，verify agent 报出）。清理只删自己那份：起跑前快照现存清单、收尾只删新增；根因修法 = watch 脚本 exit 时 unlink 自己的 pid 文件。
 - RSS / 磁盘阈值不设（采样监控已撤）；阈值类监控不覆盖挂死：子进程基准父子互等 EOF（父进程写 stdin 后未 drop、子进程 `read_to_string` 等不到管道关闭）挂死 39 分钟。任何基准 / 长任务的看门狗带墙钟 deadline，超时按 pid 文件 + 身份核验终止进程组；harness 里父进程写完子进程 stdin 立即 drop。
+- **门控脚本解析外部命令输出：首条采样对照人工直跑，解析失败显式退出**：外部命令输出的数值单位与格式不能假设（先例：`sysctl vm.swapusage` 实际输出 `used = 18565.69M`，门控正则只认 G，永远读到 999G 哨兵值——门槛永不开、空转到超时，险些把「等换页回落」误报成「实测搁置」，2026-11-29 内存审计轮）。门控挂上后首条采样必须与人工直跑该命令的输出对照核验单位与格式后再信任；采样解析失败让门控进程非零退出并写日志，不读哨兵值继续空转。
 
 ## 1. 用户的 AiDog 不能碰
 
