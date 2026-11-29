@@ -108,7 +108,6 @@ describe("LogSettingsSection 保存失败回滚（issue #56 T05）", () => {
     expect(screen.getByTestId("log-user-req-switch")).toHaveAttribute("data-state", "unchecked");
     expect(screen.queryByTestId("log-settings-message")).toBeNull();
   });
-
   it("数值+单位成对控件失败：两者一并回滚", async () => {
     vi.spyOn(proxyLogApi, "setSettings").mockRejectedValue(new Error("boom"));
     render(<Harness />);
@@ -132,5 +131,159 @@ describe("LogSettingsSection 保存失败回滚（issue #56 T05）", () => {
     await waitFor(() => expect(setSettings).toHaveBeenCalledTimes(1));
     expect(num.value).toBe("30");
     expect(screen.queryByTestId("log-settings-message")).toBeNull();
+  });
+});
+
+// ── 清理 / 清空确认、upstream 保留期、应用日志（批次 11 覆盖补齐）──
+import { within } from "../../test/render";
+
+describe("LogSettingsSection 清理与清空 / 应用日志", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    spyAll();
+    vi.spyOn(proxyLogApi, "setSettings").mockResolvedValue(undefined as never);
+    vi.spyOn(appLogApi, "set").mockResolvedValue(undefined as never);
+  });
+
+  const dialogEl = (title: string) =>
+    screen.getByText(title).closest('[role="dialog"]') as HTMLElement;
+
+  it("cleanupEstimate 失败：预估行保持加载中文案，不崩", async () => {
+    vi.spyOn(proxyLogApi, "cleanupEstimate").mockRejectedValue(new Error("est boom"));
+    render(<Harness />);
+    await screen.findByText("logs.cleanupEstimateLoading");
+    // 稳定一会儿仍无预估数字
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText("logs.cleanupEstimateLoading")).toBeTruthy();
+  });
+
+  it("清理过期：确认弹框带预估数字，确认后成功闪提示并重取预估", async () => {
+    const estimate = vi.spyOn(proxyLogApi, "cleanupEstimate").mockResolvedValue({
+      overdue_rows: 12, overdue_body_bytes: 1024, db_size_bytes: 4096,
+    } as never);
+    vi.spyOn(proxyLogApi, "cleanupExpired").mockResolvedValue(undefined as never);
+    render(<Harness />);
+    await screen.findByText("logs.cleanupEstimate", { exact: false });
+    const before = estimate.mock.calls.length;
+    fireEvent.click(screen.getByText("logs.cleanupExpired"));
+    const dlg = dialogEl("logs.cleanupConfirmTitle");
+    expect(within(dlg).getByText("logs.cleanupConfirm")).toBeTruthy();
+    fireEvent.click(within(dlg).getByText("logs.cleanupExpired"));
+    await screen.findByText("logs.cleanupExpiredDone");
+    expect(proxyLogApi.cleanupExpired).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(estimate.mock.calls.length).toBeGreaterThan(before));
+    // 弹框已关
+    expect(screen.queryByText("logs.cleanupConfirmTitle")).toBeNull();
+  });
+
+  it("清理过期失败：闪错误文案", async () => {
+    vi.spyOn(proxyLogApi, "cleanupExpired").mockRejectedValue(new Error("boom"));
+    render(<Harness />);
+    await screen.findByText("logs.cleanupExpired");
+    fireEvent.click(screen.getByText("logs.cleanupExpired"));
+    fireEvent.click(within(dialogEl("logs.cleanupConfirmTitle")).getByText("logs.cleanupExpired"));
+    await screen.findByText(/boom/);
+    expect(screen.getByTestId("log-settings-message")).toHaveTextContent("boom");
+  });
+
+  it("清空全部：确认后 clear 调用并闪成功", async () => {
+    vi.spyOn(proxyLogApi, "clear").mockResolvedValue(undefined as never);
+    render(<Harness />);
+    await screen.findByText("logs.clear");
+    fireEvent.click(screen.getByText("logs.clear"));
+    const dlg = dialogEl("logs.clearConfirmTitle");
+    fireEvent.click(within(dlg).getByText("logs.clear"));
+    await screen.findByText("logs.clearDone");
+    expect(proxyLogApi.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it("清空失败：闪错误文案", async () => {
+    vi.spyOn(proxyLogApi, "clear").mockRejectedValue(new Error("clear boom"));
+    render(<Harness />);
+    await screen.findByText("logs.clear");
+    fireEvent.click(screen.getByText("logs.clear"));
+    fireEvent.click(within(dialogEl("logs.clearConfirmTitle")).getByText("logs.clear"));
+    await screen.findByText(/clear boom/);
+  });
+
+  it("Escape 关闭两个确认弹框（onOpenChange false）", async () => {
+    vi.spyOn(proxyLogApi, "cleanupExpired").mockResolvedValue(undefined as never);
+    vi.spyOn(proxyLogApi, "clear").mockResolvedValue(undefined as never);
+    render(<Harness />);
+    await screen.findByText("logs.cleanupExpired");
+    fireEvent.click(screen.getByText("logs.cleanupExpired"));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByText("logs.cleanupConfirmTitle")).toBeNull();
+    fireEvent.click(screen.getByText("logs.clear"));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByText("logs.clearConfirmTitle")).toBeNull();
+  });
+
+  it("两个确认框的取消按钮都关闭弹框", async () => {
+    vi.spyOn(proxyLogApi, "cleanupExpired").mockResolvedValue(undefined as never);
+    vi.spyOn(proxyLogApi, "clear").mockResolvedValue(undefined as never);
+    render(<Harness />);
+    await screen.findByText("logs.cleanupExpired");
+    fireEvent.click(screen.getByText("logs.cleanupExpired"));
+    fireEvent.click(within(dialogEl("logs.cleanupConfirmTitle")).getByText("logs.cancel"));
+    expect(screen.queryByText("logs.cleanupConfirmTitle")).toBeNull();
+    fireEvent.click(screen.getByText("logs.clear"));
+    fireEvent.click(within(dialogEl("logs.clearConfirmTitle")).getByText("logs.cancel"));
+    expect(screen.queryByText("logs.clearConfirmTitle")).toBeNull();
+    expect(proxyLogApi.cleanupExpired).not.toHaveBeenCalled();
+    expect(proxyLogApi.clear).not.toHaveBeenCalled();
+  });
+
+  it("upstream 开关 + 保留期数值 + 单位联动保存", async () => {
+    render(<Harness />);
+    const sw = screen.getByTestId("log-upstream-req-switch");
+    await waitFor(() => expect(sw).toHaveAttribute("data-state", "checked"));
+    // 关开关 → upstream 保留期行消失
+    fireEvent.click(sw);
+    await waitFor(() => expect(screen.getByTestId("log-upstream-req-switch")).toHaveAttribute("data-state", "unchecked"));
+    // 再开回来，改数值与单位
+    fireEvent.click(screen.getByTestId("log-upstream-req-switch"));
+    const num = await screen.findByTestId("upstream-req-retention") as HTMLInputElement;
+    fireEvent.change(num, { target: { value: "14" } });
+    const unit = () => screen.getByTestId("upstream-req-retention-unit") as HTMLSelectElement;
+    await screen.findByTestId("upstream-req-retention-unit");
+    fireEvent.change(unit(), { target: { value: "week" } });
+    await waitFor(() => expect(unit().value).toBe("week"));
+  });
+
+  it("log 保留期单位切换：week 持久化", async () => {
+    render(<Harness />);
+    const unit = () => screen.getByTestId("log-retention-unit") as HTMLSelectElement;
+    await screen.findByTestId("log-retention-unit");
+    fireEvent.change(unit(), { target: { value: "week" } });
+    await waitFor(() => expect(unit().value).toBe("week"));
+  });
+
+  it("保留期 0：Keep forever 文案出现且清理按钮禁用", async () => {
+    render(<Harness />);
+    const num = screen.getByTestId("log-retention") as HTMLInputElement;
+    fireEvent.change(num, { target: { value: "0" } });
+    await screen.findAllByText("proxy.logRetentionForever");
+    expect(screen.getByText("logs.cleanupExpired").closest("button")).toHaveProperty("disabled", true);
+  });
+
+  it("应用日志：开关切换与级别、保留小时保存", async () => {
+    render(<Harness />);
+    // appLogApi.get reject → 默认 file_enabled=true / level=info / hours=3
+    const levelSel = () =>
+      Array.from(document.querySelectorAll("select")).find((s) => ["info", "debug"].includes((s as HTMLSelectElement).value)) as HTMLSelectElement;
+    await waitFor(() => expect(levelSel()).toBeTruthy());
+    expect(screen.getByDisplayValue("3")).toBeTruthy();
+    // 级别切 debug
+    fireEvent.change(levelSel(), { target: { value: "debug" } });
+    await waitFor(() => expect(appLogApi.set).toHaveBeenCalled());
+    expect((appLogApi.set as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0]).toMatchObject({ level: "debug", file_enabled: true });
+    // 保留小时改 0
+    fireEvent.change(screen.getByDisplayValue("3"), { target: { value: "0" } });
+    await waitFor(() => expect(screen.getByText("appLog.retentionForever")).toBeTruthy());
+    // 总开关关掉 → 明细区收起
+    const fileSwitch = levelSel().closest(".glass-surface")!.querySelector('[data-state="checked"]') as HTMLElement;
+    fireEvent.click(fileSwitch);
+    await waitFor(() => expect(levelSel()).toBeUndefined());
   });
 });
