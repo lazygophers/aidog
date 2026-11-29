@@ -339,13 +339,12 @@ mod batch4 {
         // 文件不存在 → Ok(false)
         let dir = tempfile::tempdir_in(&home).unwrap();
         let p = dir.path().join("aidog.db");
-        assert_eq!(migrate_plaintext_if_needed(p.to_str().unwrap()).unwrap(), false);
+        assert!(!migrate_plaintext_if_needed(p.to_str().unwrap()).unwrap());
         // 已加密库 → Ok(false) 不动
         open_keyed_conn(&p).unwrap();
         let before = std::fs::read(&p).unwrap();
-        assert_eq!(
-            migrate_plaintext_if_needed(p.to_str().unwrap()).unwrap(),
-            false,
+        assert!(
+            !migrate_plaintext_if_needed(p.to_str().unwrap()).unwrap(),
             "已加密库不再迁移"
         );
         assert_eq!(std::fs::read(&p).unwrap(), before);
@@ -455,7 +454,7 @@ mod batch6 {
     use super::*;
     use crate::sqlcipher::{clear_params_cache, migrate_cipher_params, open_keyed_conn, CipherConfig, CIPHER_PAGE_SIZE};
 
-    fn fresh(tag: &str) -> (HomeGuard, tempfile::TempDir) {
+    fn fresh(_tag: &str) -> (HomeGuard, tempfile::TempDir) {
         let g = HomeGuard::new();
         crate::test_support::ensure_test_master_key();
         let dir = tempfile::tempdir_in(g.home()).unwrap();
@@ -496,6 +495,6 @@ mod batch6 {
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o000)).unwrap();
         let r = crate::sqlcipher::migrate_plaintext_if_needed(p.to_str().unwrap());
         let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644));
-        assert_eq!(r.unwrap(), false, "读不了头 → 非 SQLite 明文 → 跳过迁移");
+        assert!(!r.unwrap(), "读不了头 → 非 SQLite 明文 → 跳过迁移");
     }
 }

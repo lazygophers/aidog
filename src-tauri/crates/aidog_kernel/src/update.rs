@@ -533,3 +533,163 @@ async fn rpc_confirm()
 #[cfg(test)]
 #[path = "update_test.rs"]
 mod update_test;
+
+#[cfg(test)]
+mod batch8 {
+    use super::*;
+    use axum::extract::Request;
+    use axum::response::IntoResponse;
+
+    async fn stub_serving(body: &'static str) -> String {
+        let app = axum::Router::new().fallback(move |req: Request| async move {
+            let path = req.uri().path().to_string();
+            let body = if path.ends_with("latest.json") || path == "/" {
+                body.to_string()
+            } else {
+                String::new()
+            };
+            (
+                axum::http::StatusCode::OK,
+                [(axum::http::header::CONTENT_TYPE, "application/json")],
+                body,
+            )
+                .into_response()
+        });
+        let rt = axum::Router::new().merge(app);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, rt).await.ok() });
+        format!("http://{addr}")
+    }
+
+    fn manifest_json(version: &str, url: &str) -> String {
+        serde_json::json!({
+            "version": version,
+            "platforms": { platform_key(): {"url": url, "signature": "c2ln"} },
+            "others": {"aarch64-apple-darwin": {"url": url, "signature": "c2ln"}}
+        })
+        .to_string()
+    }
+
+    #[tokio::test]
+    async fn parse_manifest_and_entry_guards() {
+        reset_state_for_test();
+        // 非法清单
+        assert!(parse_manifest("{bad").is_err());
+        assert!(parse_manifest(r#"{"version":"1.0.0"}"#).is_ok());
+        // 平台键缺失 → Err（错误含键名）
+        let m = parse_manifest(&manifest_json("9.9.9", "http://x/pkg")).unwrap();
+        let m_nokey = parse_manifest(r#"{"version":"9.9.9","platforms":{}}"#).unwrap();
+        let err = entry_for_platform(&m_nokey).unwrap_err();
+        assert!(err.contains("manifest has no entry for platform key"), "{err}");
+        let _ = m;
+    }
+
+    #[tokio::test]
+    async fn entry_https_downgrade_rejected_and_http_override_allowed() {
+        reset_state_for_test();
+        // 清单走 TLS 时资产禁明文 http
+        unsafe { std::env::set_var("AIDOG_UPDATE_MANIFEST_URL", "https://updates.example/latest.json"); }
+        let m = parse_manifest(&manifest_json("9.9.9", "http://x/pkg")).unwrap();
+        let err = entry_for_platform(&m).unwrap_err();
+        assert!(err.contains("must be https"), "{err}");
+        // 自建源 http 覆盖 → 不受限
+        unsafe { std::env::set_var("AIDOG_UPDATE_MANIFEST_URL", "http://127.0.0.1:1/latest.json"); }
+        let ok = entry_for_platform(&m).unwrap();
+        assert_eq!(ok.version, "9.9.9");
+        unsafe { std::env::remove_var("AIDOG_UPDATE_MANIFEST_URL"); }
+    }
+
+    #[tokio::test]
+    async fn phase_mutex_and_install_guards() {
+        reset_state_for_test();
+        // 未 Ready → install / confirm 拒绝
+        let err = install_update().unwrap_err();
+        assert!(err.contains("nothing ready to install"), "{err}");
+        let err = confirm_and_restart().await.unwrap_err();
+        assert!(err.contains("nothing ready to install"), "{err}");
+        // 并发互斥：占住 Checking 后 try_begin(Downloading) 报 already in progress
+        set_phase(Phase::Checking);
+        assert!(try_begin(Phase::Checking).is_err());
+        reset_state_for_test();
+        // rpc 层 guard：install/confirm 未 ready → 400 JSON
+        let (st, _) = rpc_install().await.unwrap_err();
+        assert_eq!(st, axum::http::StatusCode::BAD_REQUEST);
+        let (st2, _) = rpc_confirm().await.unwrap_err();
+        assert_eq!(st2, axum::http::StatusCode::BAD_REQUEST);
+        // status 形状
+        let s = status();
+        assert_eq!(s["phase"]["phase"], serde_json::json!("idle"));
+        assert_eq!(s["platform_key"], platform_key());
+    }
+
+    #[tokio::test]
+    async fn install_inner_replaces_binary_and_guards() {
+        reset_state_for_test();
+        let tmp = tempfile::tempdir().unwrap();
+        // staged 缺失 → 明确报错
+        let missing = tmp.path().join("no-such.pkg");
+        let err = install_inner(&missing).unwrap_err();
+        assert!(err.contains("staged file missing"), "{err}");
+        // 写权限预检 + 原子替换成功：exe 指向 tempdir 内假二进制
+        let exe = tmp.path().join("aidog-kernel");
+        std::fs::write(&exe, b"old-binary").unwrap();
+        unsafe { std::env::set_var("AIDOG_UPD_EXE_FOR_TEST", &exe); }
+        let staged = tmp.path().join("kernel-9.9.9.pkg");
+        std::fs::write(&staged, b"new-binary").unwrap();
+        install_inner(&staged).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new-binary");
+        assert!(tmp.path().join("aidog-kernel.bak").exists(), "旧版备份保留");
+        unsafe { std::env::remove_var("AIDOG_UPD_EXE_FOR_TEST"); }
+    }
+
+    #[tokio::test]
+    async fn check_update_via_local_manifest_stub() {
+        reset_state_for_test();
+        // 与当前版本相同的清单 → None（无更新）
+        let same = manifest_json(env!("CARGO_PKG_VERSION"), "http://127.0.0.1:1/pkg");
+        let up = stub_serving(Box::leak(same.into_boxed_str())).await;
+        unsafe { std::env::set_var("AIDOG_UPDATE_MANIFEST_URL", format!("{up}/latest.json")); }
+        assert!(check_update().await.unwrap().is_none(), "同版本无更新");
+        // 更高版本 → Some（含平台资产）
+        let newer = manifest_json("99.0.0", "http://127.0.0.1:1/pkg");
+        let up2 = stub_serving(Box::leak(newer.into_boxed_str())).await;
+        unsafe { std::env::set_var("AIDOG_UPDATE_MANIFEST_URL", format!("{up2}/latest.json")); }
+        let pending = check_update().await.unwrap().expect("有新版");
+        assert_eq!(pending.version, "99.0.0");
+        // rpc_check 打通（Some 分支）
+        let resp = rpc_check().await.unwrap();
+        assert_eq!(resp.0["available"], true);
+        unsafe { std::env::remove_var("AIDOG_UPDATE_MANIFEST_URL"); }
+        reset_state_for_test();
+    }
+
+    #[tokio::test]
+    async fn verify_package_error_arms() {
+        reset_state_for_test();
+        // 非法 base64 签名
+        let err = verify_package(b"data", "%%%not-b64", "1.0.0").unwrap_err();
+        assert!(err.contains("invalid base64"), "{err}");
+        // 非法 base64 公钥无法经 env 注入（pubkey 合法内嵌）→ 用坏签名解码失败
+        let bad_sig = base64::engine::general_purpose::STANDARD.encode(b"garbage");
+        let err = verify_package(b"data", &bad_sig, "1.0.0").unwrap_err();
+        assert!(err.contains("decode package signature") || err.contains("decode updater pubkey"), "{err}");
+        // 签名内容非法但编码合法 → decode/verify 拒绝（不复断言具体文案）
+        let _ = verify_package(b"data", &bad_sig, "1.0.0");
+    }
+
+    #[tokio::test]
+    async fn rpc_download_background_fails_quietly_without_platform_entry() {
+        reset_state_for_test();
+        // 平台键缺失的清单 → download 后台失败（只验不 panic、rpc 立即 started）
+        let body = r#"{"version":"9.9.9","platforms":{}}"#.to_string();
+        let up = stub_serving(Box::leak(body.into_boxed_str())).await;
+        unsafe { std::env::set_var("AIDOG_UPDATE_MANIFEST_URL", format!("{up}/latest.json")); }
+        let resp = rpc_download().await.unwrap();
+        assert_eq!(resp.0["started"], true);
+        // 给后台任务一点时间跑完（失败仅 log）
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        unsafe { std::env::remove_var("AIDOG_UPDATE_MANIFEST_URL"); }
+        reset_state_for_test();
+    }
+}

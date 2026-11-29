@@ -1298,8 +1298,7 @@ fn mb(kind: &str, unit: &str, amount: f64, consumed: f64) -> serde_json::Value {
 }
 
 #[test]
-fn manual_quota_token_budget_shows_T_suffix() {
-    let item = item_json(json!({"item_type": "platform", "platform_id": 1, "display": "balance"}));
+fn manual_quota_token_budget_shows_t_suffix() {
     let p = manual_platform("manual", json!([mb("total", "token", 1000.0, 880.0)]));
     assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "T 120");
 }
