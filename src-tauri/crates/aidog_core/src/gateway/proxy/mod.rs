@@ -256,8 +256,11 @@ pub struct ProxyState {
 /// 200 并发下终态阻塞 send 攒出 4776 条 ≈ 2.9 GB（票 06 实测）。现在所有投递非阻塞
 /// `try_send`（`log.rs::queue_upsert_log`），入队按 `queue_bytes` 核算、出队即归还；
 /// 超预算 → 降级为只含元数据 + `body_omitted` 标记（代理永远不因写日志变慢）。
-/// **初始 256 MB，按 V3（200 并发内存复测）调。**
-pub(crate) const LOG_QUEUE_BYTE_BUDGET: u64 = 256 * 1024 * 1024;
+/// **64 MiB（issue #325，2026-11-29）：50 并发流式 120s 压测，队列在途积压把稳态
+/// footprint 顶到 218 MB（峰值 337 MB）——预算上限即稳态在途内存上界，压到 64 MiB
+/// 收进「无 GUI 内核 <100 MB」目标；打满走既有降级链（丢正文保元数据），
+/// 条数兜底 LOG_QUEUE_SLOT_CAP 不变。**
+pub(crate) const LOG_QUEUE_BYTE_BUDGET: u64 = 64 * 1024 * 1024;
 
 /// mpsc 必须有条数容量；这是纯兜底上限（正常情况字节预算先到），取值大到不先于字节预算
 /// 生效——只在「全部消息都已降级为 ~2 KB 元数据」的极端持续过载下才可能触达（触达时
