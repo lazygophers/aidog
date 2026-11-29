@@ -665,6 +665,15 @@
                 ]
             },
             {
+                "matcher": "resume",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "python3 -c 'import json,os,sys\ne=json.load(sys.stdin)\nsid=e.get(\"session_id\",\"\")\ncwd=e.get(\"cwd\") or os.getcwd()\nf=os.path.join(cwd,\".scratch\",\"session\",sid+\".md\")\nif sid and os.path.isfile(f):\n    t=open(f,encoding=\"utf-8\").read()\n    msg=\"已恢复会话。以下是本会话任务状态文件，请按 checkpoint 段用 TaskCreate 重新登记任务（保留原状态），再继续未完成项：\\n\\n\"+t\n    print(json.dumps({\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":msg}},ensure_ascii=False))'"
+                    }
+                ]
+            },
+            {
                 "hooks": [
                     {
                         "command": "sqz resume",
