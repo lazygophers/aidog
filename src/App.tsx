@@ -179,7 +179,7 @@ function App() {
 
   // 面包屑：section 标签 / 页标签（从 BASE_NAV 解析；settings 子页用子页标签）。
   const t0 = (k: string) => i18n.t(k);
-  const crumb = (() => {
+  const crumb = showNotFound ? (["", ""] as [string, string]) : (() => {
     const item = BASE_NAV.find(n => n.id === resolvedNav.split("/")[0]);
     if (!item) return ["", ""] as [string, string];
     const child = item.children?.find(c => c.id === resolvedNav);

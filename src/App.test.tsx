@@ -65,6 +65,12 @@ describe("路由行为（票 B）", () => {
     expect(router.state.location.pathname).toBe("/settings/middleware");
   });
 
+  it("404 页无上一页面包屑残留", async () => {
+    renderApp(["/home", "/bogus/deep"]);
+    expect(await screen.findByTestId("not-found")).toBeInTheDocument();
+    expect(document.querySelector("#g3-topbar-crumb")?.textContent).toBe("");
+  });
+
   it("404 页：网址保留原样、不写历史", async () => {
     const router = renderApp(["/home", "/bogus/deep"]);
     expect(await screen.findByTestId("not-found")).toBeInTheDocument();
