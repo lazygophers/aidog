@@ -525,6 +525,24 @@ describe("批次 5 — 分组详情页（映射 / 优先级 / 行操作 / 一键
     window.dispatchEvent(new CustomEvent("aidog:nav-reset", { detail: { id: "platforms" } }));
     expect((await screen.findAllByTestId("group-section-detail")).length).toBe(12);
   });
+
+  // ── 批次 15 补盖：detail 返回回调 + 成员行删除分发（makeGroupCardActions.onDelete 找到平台分支）──
+  it("detail-back → onClose 回列表页（batch15）", async () => {
+    await openDetail();
+    fireEvent.click(screen.getByTestId("detail-back"));
+    await waitFor(() => expect(screen.queryByTestId("group-detail-page")).not.toBeInTheDocument());
+  });
+
+  it("成员行 ⋯ 菜单「删除平台」→ makeGroupCardActions(gid).onDelete 命中平台（batch15）", async () => {
+    await openDetail();
+    const menu = document.querySelector('[data-plat-id="11"] [data-testid="row-menu"]')!;
+    expect(menu).toBeTruthy();
+    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByText("platform.deletePlatformMenu"));
+    // onDelete → handleGroupRemovePlatform → 拉 fresh 组列表 → 确认弹窗打开（不点确认）
+    await waitFor(() => expect(screen.getByText("group.deletePlatformTitle")).toBeInTheDocument());
+  });
 });
 
 // onCreatePlatform / onEditPlatform spy（用模块级可变变量，beforeEach 里重建）

@@ -58,5 +58,52 @@ describe("ScheduledBackupSection", () => {
     fireEvent.click(await screen.findByText(/settings.backup.runNow/));
     await waitFor(() => expect(api.runNow).toHaveBeenCalled());
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    // 备份成功后出现「复制路径」按钮（canReveal=false 分支），点击触发 reveal
+    fireEvent.click(await screen.findByText(/settings.backup.copyPath/));
+    const { revealItemInDir } = await import("../../../services/platform");
+    expect(vi.mocked(revealItemInDir)).toHaveBeenCalledWith("/tmp/x.aidogx");
+  });
+
+  it("开关关闭走 patch：set 保存成功 / 失败写入错误提示", async () => {
+    render(<ScheduledBackupSection />);
+    const sw = await screen.findByRole("switch");
+    fireEvent.click(sw);
+    await waitFor(() => expect(api.set).toHaveBeenCalledWith(expect.objectContaining({ enabled: false })));
+    // 失败分支：set reject → msg 提示
+    api.set.mockRejectedValueOnce(new Error("save-boom"));
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(screen.getByText(/save-boom/)).toBeInTheDocument());
+  });
+
+  it("间隔输入与快捷预设都触发 patch", async () => {
+    render(<ScheduledBackupSection />);
+    const interval = await screen.findByDisplayValue("6");
+    fireEvent.change(interval, { target: { value: "12" } });
+    await waitFor(() => expect(api.set).toHaveBeenCalledWith(expect.objectContaining({ interval_hours: 12 })));
+    fireEvent.click(screen.getByRole("button", { name: "settings.backup.presetWeekly" }));
+    await waitFor(() => expect(api.set).toHaveBeenCalledWith(expect.objectContaining({ interval_hours: 168 })));
+  });
+
+  it("保留天数输入夹取 1-90 并 patch", async () => {
+    render(<ScheduledBackupSection />);
+    const retention = await screen.findByDisplayValue("7");
+    fireEvent.change(retention, { target: { value: "999" } });
+    await waitFor(() => expect(api.set).toHaveBeenCalledWith(expect.objectContaining({ retention_days: 90 })));
+    fireEvent.change(retention, { target: { value: "abc" } });
+    await waitFor(() => expect(api.set).toHaveBeenCalledWith(expect.objectContaining({ retention_days: 7 })));
+  });
+
+  it("立即备份失败（ok=false / 抛错）都显示失败提示", async () => {
+    api.runNow.mockResolvedValueOnce({ ok: false, error: "disk-full" });
+    render(<ScheduledBackupSection />);
+    fireEvent.click(await screen.findByText(/settings.backup.runNow/));
+    await waitFor(() => expect(screen.getByText("disk-full")).toBeInTheDocument());
+    api.runNow.mockRejectedValueOnce(new Error("invoke-boom"));
+    fireEvent.click(screen.getByText(/settings.backup.runNow/));
+    await waitFor(() => expect(screen.getByText(/invoke-boom/)).toBeInTheDocument());
+    // 无 error 字段的 ok=false 用默认文案
+    api.runNow.mockResolvedValueOnce({ ok: false });
+    fireEvent.click(screen.getByText(/settings.backup.runNow/));
+    await waitFor(() => expect(screen.getByText("settings.backup.failed")).toBeInTheDocument());
   });
 });
