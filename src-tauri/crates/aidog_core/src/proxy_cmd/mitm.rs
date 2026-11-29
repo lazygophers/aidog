@@ -663,7 +663,7 @@ mod test_commands_ctx {
 
     #[tokio::test]
     async fn whitelist_crud_via_commands_round_trip() {
-        let db = test_db().await;
+        let _db = test_db().await;
         let _lock = ctx_tests_lock().await;
         // add（归一化小写）→ 重复静默 → 非法 rule_type Err → 空 pattern Err
         mitm_whitelist_add(WhitelistAddInput {
@@ -716,7 +716,7 @@ mod test_commands_ctx {
 
     #[tokio::test]
     async fn whitelist_import_defaults_is_idempotent_and_clear_counts() {
-        let db = test_db().await;
+        let _db = test_db().await;
         let _lock = ctx_tests_lock().await;
         let r1 = mitm_whitelist_import_defaults().await.unwrap();
         let total = r1.imported + r1.skipped;
@@ -792,7 +792,7 @@ mod test_commands_ctx {
     async fn reset_suspects_returns_zero_on_fresh_state() {
         let _lock = ctx_tests_lock().await;
         let n = mitm_reset_suspects().await.unwrap();
-        assert!(n >= 0, "返清点数（新进程为 0）");
+        let _ = n; // 返清点数（新进程为 0；usize 恒非负，无数值断言）
     }
 
     #[test]

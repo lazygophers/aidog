@@ -1595,6 +1595,7 @@ async fn tcp_connect_accounted_timeout_records_last_error() {
     );
 }
 
+#[tokio::test]
 async fn connect_non_candidate_dead_target_returns_502() {
     let state = make_state().await;
     // 本地死端口（TCP connect 立即 refused）→ 非 MITM 候选 → 502 早返

@@ -1486,7 +1486,7 @@ mod test_model_commands_ctx {
             aidog_db::create_platform(
                 db,
                 CreatePlatform {
-                    name: name.into(),
+                    name,
                     platform_type: Protocol::OpenAI,
                     base_url: url,
                     api_key: "sk".into(),
@@ -1509,7 +1509,7 @@ mod test_model_commands_ctx {
         let result = model_test(req(pid500, Some("gpt"), Some("pong"))).await.unwrap();
         assert!(!result.success);
         assert!(result.error.contains("HTTP"), "{result:?}");
-        let piddead = mk("oai-dead".into(), "http://127.0.0.1:9".into()).await;
+        let piddead = mk("oai-dead".to_string(), "http://127.0.0.1:9".to_string()).await;
         let result = model_test(req(piddead, Some("gpt"), Some("pong"))).await.unwrap();
         assert!(!result.success);
         assert!(result.error.contains("request failed"), "{result:?}");

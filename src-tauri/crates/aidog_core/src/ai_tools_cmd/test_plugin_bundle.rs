@@ -1042,3 +1042,101 @@ async fn plugin_bundle_commands_full_lifecycle_via_test_ctx() {
     assert!(!home.home().join(".aidog/plugins/demo").exists());
     assert!(plugins_bundle_remove("demo".into()).await.is_err());
 }
+
+// ─── 批次 8 补测：marketplace repository 解析矩阵 / 多插件 pick / dest 冲突 ────
+
+#[test]
+fn marketplace_repository_source_matrix() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join(".claude-plugin")).unwrap();
+    std::fs::write(
+        d.path().join(".claude-plugin/marketplace.json"),
+        r#"{"plugins":[
+            {"name":"gh-shorthand","source":{"source":"github","repo":"owner/repo"}},
+            {"name":"gh-url","source":{"source":"github","repo":"https://github.com/owner/repo"}},
+            {"name":"git-direct","source":{"source":"git","repo":"https://git.example/x.git"}},
+            {"name":"git-unknown-kind","source":{"source":"hg","repo":"https://x/repo"}},
+            {"name":"gh-empty-repo","source":{"source":"github","repo":""}},
+            {"name":"path-plugin","source":"./plugins/p1"},
+            {"name":"abs-path","source":"/etc/evil"},
+            {"name":"dotdot","source":"../evil"},
+            {"name":"no-source"}
+        ]}"#,
+    )
+    .unwrap();
+    let cs = marketplace(d.path()).unwrap();
+    let by = |n: &str| cs.iter().find(|c| c.name == n).map(|c| (c.rel.clone(), c.repository.clone()));
+    assert_eq!(by("gh-shorthand"), Some(("".into(), Some("https://github.com/owner/repo.git".into()))));
+    assert_eq!(by("gh-url"), Some(("".into(), Some("https://github.com/owner/repo".into()))));
+    assert_eq!(by("git-direct"), Some(("".into(), Some("https://git.example/x.git".into()))));
+    // 未知 kind / 空 repo → repository=None
+    assert!(by("git-unknown-kind").is_none(), "source 空 + repo None → 剔除");
+    assert!(by("gh-empty-repo").is_none(), "source 空 + repo None → 剔除");
+    // 路径插件保留 rel
+    assert_eq!(by("path-plugin"), Some(("plugins/p1".into(), None)));
+    // 绝对路径 / .. / 无 source → 剔除
+    assert!(by("abs-path").is_none());
+    assert!(by("dotdot").is_none());
+    assert!(by("no-source").is_none());
+}
+
+#[tokio::test]
+async fn marketplace_multi_plugin_pick_records_name_and_selected_filter() {
+    let home = HomeGuard::new();
+    let db = aidog_db::test_support::test_db().await;
+    let src = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(src.path().join(".claude-plugin")).unwrap();
+    std::fs::write(
+        src.path().join(".claude-plugin/marketplace.json"),
+        r#"{"plugins":[{"name":"pa","source":"./a"},{"name":"pb","source":"./b"}]}"#,
+    )
+    .unwrap();
+    for n in ["a", "b"] {
+        std::fs::create_dir_all(src.path().join(n).join(".claude-plugin")).unwrap();
+        std::fs::create_dir_all(src.path().join(n).join("skills/sk")).unwrap();
+        std::fs::write(
+            src.path().join(n).join("skills/sk/SKILL.md"),
+            "---\nname: sk\ndescription: x\n---\nbody",
+        )
+        .unwrap();
+        std::fs::write(src.path().join(n).join(".claude-plugin/plugin.json"),
+            format!(r#"{{"name":"p{n}","description":"d","version":"1"}}"#)).unwrap();
+    }
+    // 只装 pa → pick 记录 marketplace 名
+    let list = install_impl(
+        &db,
+        src.path().to_string_lossy().into_owned(),
+        vec![],
+        Some(vec!["pa".into()]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(list.plugins.len(), 1);
+    assert_eq!(list.plugins[0].pick.as_deref(), Some("pa"), "多插件 marketplace 必须记录 pick");
+    assert_eq!(list.plugins[0].name, "pa");
+    // 再装 pb（无 selected）→ 两条
+    let list = install_impl(&db, src.path().to_string_lossy().into_owned(), vec![], None).await.unwrap();
+    assert_eq!(list.plugins.len(), 2);
+    // selected 指向不存在的 → no plugin selected
+    let err = install_impl(&db, src.path().to_string_lossy().into_owned(), vec![], Some(vec!["zz".into()]))
+        .await
+        .unwrap_err();
+    assert!(err.contains("no plugin selected"), "{err}");
+    let _ = home;
+}
+
+#[tokio::test]
+async fn install_rejects_when_library_folder_exists_but_unrecorded() {
+    let home = HomeGuard::new();
+    let db = aidog_db::test_support::test_db().await;
+    let src = tempfile::tempdir().unwrap();
+    fixture(&src.path().join("bundle"), "demo");
+    // 预置库目录（无记录）→ 拒绝装
+    let lib_dir = home.home().join(".aidog/plugins/demo");
+    std::fs::create_dir_all(&lib_dir).unwrap();
+    let err = install_impl(&db, src.path().join("bundle").to_string_lossy().into_owned(), vec![], None)
+        .await
+        .unwrap_err();
+    assert!(err.contains("plugin folder already exists"), "{err}");
+    let _ = home;
+}
