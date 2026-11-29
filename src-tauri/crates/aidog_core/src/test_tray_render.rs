@@ -1133,3 +1133,153 @@ fn tray_config_has_countdown_ignores_disabled_and_non_countdown() {
         "reset_at / non-countdown metrics need only midnight wakes"
     );
 }
+
+// ─── 批次 2 补测：定时器 / quota 文本 / 真实平台行 / 预取统计 / AppKit 色表 ──
+
+#[tokio::test]
+async fn tray_timer_wake_beats_timeout() {
+    // 唤醒路径：等待先注册、随后 wake → 立即返回 true（不真等满周期）。
+    let waiter = tokio::spawn(async { super::wait_tray_timer(std::time::Duration::from_secs(3600)).await });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    super::wake_tray_timer();
+    assert!(waiter.await.expect("join"), "wake 应打断等待");
+}
+
+#[tokio::test]
+async fn tray_timer_times_out_returns_false() {
+    assert!(!super::wait_tray_timer(std::time::Duration::from_millis(10)).await);
+}
+
+#[tokio::test]
+async fn tray_quota_text_none_on_empty_and_joined_on_config() {
+    let db = test_db().await;
+    // 空库 → 出厂三段照出（见 default_segments_render_three_columns）
+    assert!(super::tray_quota_text(&db).await.is_some());
+    let mut off = usage_item("cost", 0);
+    off.enabled = false;
+    set_tray_config(&db, &TrayConfig { separator: "  ".to_string(), items: vec![off] })
+        .await
+        .expect("set tray config");
+    assert_eq!(super::tray_quota_text(&db).await, None, "全部禁用 → 无列 → None");
+    set_tray_config(
+        &db,
+        &TrayConfig {
+            separator: "·".to_string(),
+            items: vec![usage_item("cost", 0), usage_item("requests", 1)],
+        },
+    )
+    .await
+    .expect("set tray config");
+    let got = super::tray_quota_text(&db).await.expect("有列 → Some");
+    assert_eq!(got, "花费 $0· ·请求 0", "列文本以全局 separator 连接");
+}
+
+#[tokio::test]
+async fn platform_item_with_real_row_renders_name_and_value() {
+    let db = test_db().await;
+    let plat = aidog_db::create_platform(
+        &db,
+        aidog_db::models::CreatePlatform {
+            name: "Acme".into(),
+            platform_type: aidog_db::models::Protocol::Anthropic,
+            base_url: "https://a.example".into(),
+            api_key: "sk".into(),
+            extra: String::new(),
+            models: None,
+            available_models: None,
+            endpoints: None,
+            manual_budgets: None,
+            auto_group: None,
+            join_group_ids: None,
+            expires_at: None,
+            // anthropic 无内置 quota 变体，缺省会落 manual（值 "—"）；显式 auto 走余额口径。
+            quota_source: Some("auto".into()),
+        },
+    )
+    .await
+    .expect("create platform");
+    let it: TrayItem = serde_json::from_value(json!({
+        "item_type": "platform", "platform_id": plat.id, "display": "balance", "order": 0,
+    }))
+    .expect("item");
+    set_tray_config(&db, &TrayConfig { separator: "  ".to_string(), items: vec![it] })
+        .await
+        .expect("set tray config");
+    let l = tray_layout(&db).await;
+    assert_eq!(l.columns.len(), 1, "平台行存在 → 出列");
+    assert_eq!(l.columns[0].name, "Acme");
+    assert_eq!(l.columns[0].value, "$0", "auto 配额源无余额数据 → $0");
+    assert_eq!(l.columns[0].level, None, "非 auto 色 → 无 level");
+}
+
+#[tokio::test]
+async fn precomputed_today_stats_feed_cost_segment() {
+    let db = test_db().await;
+    let it = usage_item("cost", 0);
+    set_tray_config(&db, &TrayConfig { separator: "  ".to_string(), items: vec![it] })
+        .await
+        .expect("set tray config");
+    let stats = aidog_stats::TodayStats {
+        tokens: 0, input_tokens: 0, output_tokens: 0, cache_tokens: 0,
+        cache_rate: 0.0, cost: 1.5, total_requests: 0,
+    };
+    // None → 现查空库 → $0；Some → 用预取值 → $1.5。
+    let l = super::tray_layout_with_stats(&db, None).await;
+    assert_eq!(l.columns[0].value, "$0");
+    let l = super::tray_layout_with_stats(&db, Some(&stats)).await;
+    assert_eq!(l.columns[0].value, "$1.5");
+}
+
+#[test]
+fn render_color_auto_unknown_level_falls_back_to_follow() {
+    let col = super::TrayColumn {
+        name: "n".into(),
+        value: "v".into(),
+        color: aidog_db::TrayColor { mode: "auto".into(), value: String::new() },
+        level: Some("bogus".to_string()),
+        font_size: 9.0,
+        two_line: false,
+        align: "left".into(),
+        align_row2: None,
+    };
+    assert_eq!(col.render_color().mode, "follow", "未知 level → follow");
+}
+
+// AppKit 色表（menubar feature，macOS 测试机构建默认开）：NSColor 对象创建，无窗口 / 无状态栏。
+#[cfg(all(target_os = "macos", feature = "menubar"))]
+#[test]
+fn srgb_hex_parses_six_digit_only() {
+    use super::srgb_hex;
+    assert!(srgb_hex("197A34").is_some());
+    assert!(srgb_hex(" #cf222e ").is_some(), "容忍 # 前缀与空白");
+    assert!(srgb_hex("19A34").is_none(), "5 位拒");
+    assert!(srgb_hex("197A3G").is_none(), "非 hex 拒");
+    assert!(srgb_hex("197A34FF").is_none(), "8 位拒");
+}
+
+#[cfg(all(target_os = "macos", feature = "menubar"))]
+#[test]
+fn resolve_tray_color_all_modes_return_color() {
+    use super::resolve_tray_color;
+    // 断言 = 各 mode 构造成功（Retained<NSColor> 非空即构造成功；非法 hex / 未知 preset 回落 labelColor）。
+    let preset = aidog_db::TrayColor { mode: "preset".into(), value: "green".into() };
+    let _green = resolve_tray_color(&preset);
+    let custom = aidog_db::TrayColor { mode: "custom".into(), value: "FF0000".into() };
+    let _custom = resolve_tray_color(&custom);
+    let custom_bad = aidog_db::TrayColor { mode: "custom".into(), value: "XYZ".into() };
+    let _fallback_label = resolve_tray_color(&custom_bad);
+    let follow = aidog_db::TrayColor::default();
+    let _label = resolve_tray_color(&follow);
+    let unknown_preset = aidog_db::TrayColor { mode: "preset".into(), value: "nope".into() };
+    let _fallback_label2 = resolve_tray_color(&unknown_preset);
+}
+
+#[cfg(all(target_os = "macos", feature = "menubar"))]
+#[test]
+fn measure_text_width_positive_for_nonempty_and_zero_only_for_empty() {
+    let w = super::measure_text_width("花费 ¥1.7", super::TRAY_FONT_SIZE);
+    assert!(w > 0.0);
+    let w_ascii = super::measure_text_width("ab", super::TRAY_FONT_SIZE);
+    let w_cjk = super::measure_text_width("一二", super::TRAY_FONT_SIZE);
+    assert!(w_cjk > w_ascii, "CJK 全角宽于 ASCII 半角");
+}

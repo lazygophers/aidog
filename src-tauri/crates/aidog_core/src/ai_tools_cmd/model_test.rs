@@ -1088,6 +1088,7 @@ mod test_image_response {
 mod test_prepare_http_request {
     use super::*;
     use aidog_adapter::{ChatRequest, Message, MessageContent, Role};
+    use serde_json::json;
 
     fn make_ctx(base_url: &str, endpoints: Vec<gateway::models::PlatformEndpoint>) -> TestContext {
         let platform = serde_json::from_value(serde_json::json!({
@@ -1165,10 +1166,201 @@ mod test_prepare_http_request {
     }
 
     #[test]
+    fn success_response_checks_text_usage_and_tool_calls() {
+        let mut ctx = make_ctx("http://127.0.0.1:1/v1", vec![]);
+        let http = prepare_http_request(&ctx).unwrap();
+        let body = serde_json::json!({
+            "choices": [{"message": {"content": "The answer is 42"}}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 4}
+        }).to_string();
+        ctx.expected = Some("42".into());
+        let result = handle_success_response(&ctx, &http, &body, &Protocol::OpenAI);
+        assert!(result.success);
+        assert_eq!((result.input_tokens, result.output_tokens), (12, 4));
+        ctx.expected = Some("missing".into());
+        assert!(!handle_success_response(&ctx, &http, &body, &Protocol::OpenAI).success);
+        ctx.chat_req.tools = Some(vec![]);
+        let tool_body = serde_json::json!({"choices": [{"message": {
+            "tool_calls": [{"function": {"name": "get_weather"}}]
+        }}]}).to_string();
+        let result = handle_success_response(&ctx, &http, &tool_body, &Protocol::OpenAI);
+        assert!(result.success);
+        assert_eq!(result.response_preview, "[tool_call] get_weather");
+        assert!(!handle_success_response(&ctx, &http, &body, &Protocol::OpenAI).success);
+    }
+
+    #[test]
+    fn anthropic_response_and_request_log_preserve_usage_and_status() {
+        let ctx = make_ctx("http://127.0.0.1:1/v1", vec![]);
+        let http = prepare_http_request(&ctx).unwrap();
+        let body = serde_json::json!({"content": [{"text": "hello"}],
+            "usage": {"input_tokens": 7, "output_tokens": 3}}).to_string();
+        let result = handle_success_response(&ctx, &http, &body, &Protocol::Anthropic);
+        assert!(result.success);
+        assert_eq!((result.input_tokens, result.output_tokens), (7, 3));
+        let log = build_test_proxy_log(&http, 1, &Protocol::Anthropic, &body, 200, 422, "{}", "invalid", 7, 3);
+        assert_eq!(log.upstream_status_code, 200);
+        assert_eq!(log.status_code, 422);
+        assert_eq!((log.input_tokens, log.output_tokens), (7, 3));
+        assert_eq!(log.response_body, body);
+    }
+
+    #[test]
     fn non_empty_base_url_proceeds_past_guard() {
         // 正常 base_url → 通过 guard（后续 url 拼接成功，不验证完整 HTTP 链路）。
         let ctx = make_ctx("https://api.openai.com/v1", vec![]);
         let http_ctx = prepare_http_request(&ctx).expect("non-empty base_url should pass guard");
         assert!(http_ctx.url.starts_with("https://api.openai.com/v1"));
+    }
+
+    #[test]
+    fn truncate_str_short_long_and_boundary() {
+        assert_eq!(truncate_str("hi", 100), "hi");
+        assert_eq!(truncate_str("hi", 1), "h\u{2026}");
+        assert_eq!(truncate_str("abcdefgh", 8), "abcdefgh", "等长不截断");
+    }
+
+    #[test]
+    fn extract_response_text_and_usage_both_protocols() {
+        let openai = serde_json::json!({
+            "choices": [{"message": {"content": "hi"}}],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 5}
+        });
+        assert_eq!(extract_response_text(&openai, &Protocol::OpenAI), "hi");
+        assert_eq!(extract_test_usage(&openai, &Protocol::OpenAI), (3, 5));
+        let anthropic = serde_json::json!({
+            "content": [{"text": "hello"}],
+            "usage": {"input_tokens": 2, "output_tokens": 6}
+        });
+        assert_eq!(extract_response_text(&anthropic, &Protocol::Anthropic), "hello");
+        assert_eq!(extract_test_usage(&anthropic, &Protocol::Anthropic), (2, 6));
+        // 字段缺失 → 空文本 / 0 tokens
+        assert_eq!(extract_response_text(&serde_json::json!({}), &Protocol::OpenAI), "");
+        assert_eq!(extract_test_usage(&serde_json::json!({}), &Protocol::Anthropic), (0, 0));
+        // tools 字段在模型测试 wire 形态下不参与文本提取
+        assert_eq!(extract_tool_call_name(&openai, &Protocol::OpenAI), None);
+    }
+
+    async fn db_with_platform(models: Option<gateway::models::PlatformModels>) -> Db {
+        let db = aidog_db::test_support::test_db().await;
+        db::create_platform(
+            &db,
+            CreatePlatform {
+                name: "p".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: "http://127.0.0.1:1/v1".into(),
+                api_key: "sk".into(),
+                extra: String::new(),
+                models,
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .expect("create platform");
+        db
+    }
+
+    #[tokio::test]
+    async fn prepare_context_resolves_model_from_request_or_default() {
+        let models = serde_json::from_value(json!({"default": ["gpt-def"], "embedding": [], "rerank": []})).unwrap();
+        let db = db_with_platform(Some(models)).await;
+        let req = ModelTestRequest { platform_id: 1, model: None, prompt: None, max_tokens: None, tool_test: None };
+        let ctx = prepare_test_context(&db, &req).await.expect("ctx");
+        assert_eq!(ctx.model, "gpt-def", "未指定 model → 回落 default 槽位首个");
+        assert!(ctx.expected.is_some(), "无 prompt → 随机可校验题");
+        let req = ModelTestRequest { platform_id: 1, model: Some("m1".into()), prompt: Some("hi".into()), max_tokens: Some(8), tool_test: None };
+        let ctx = prepare_test_context(&db, &req).await.expect("ctx");
+        assert_eq!(ctx.model, "m1");
+        assert_eq!(ctx.prompt, "hi");
+        assert_eq!(ctx.expected, None, "自定义 prompt 不做关键词校验");
+    }
+
+    #[tokio::test]
+    async fn prepare_context_errors_on_missing_platform_or_model() {
+        let db = aidog_db::test_support::test_db().await;
+        let req = ModelTestRequest { platform_id: 99, model: None, prompt: None, max_tokens: None, tool_test: None };
+        assert!(prepare_test_context(&db, &req).await.err().expect("platform not found must error").contains("platform not found"));
+        let db = db_with_platform(None).await;
+        let req = ModelTestRequest { platform_id: 1, model: None, prompt: None, max_tokens: None, tool_test: None };
+        assert!(prepare_test_context(&db, &req).await.err().expect("no model must error").contains("no model"));
+    }
+
+    #[tokio::test]
+    async fn prepare_context_tool_test_uses_fixed_prompt_and_weather_tool() {
+        let db = db_with_platform(None).await;
+        let req = ModelTestRequest { platform_id: 1, model: Some("m".into()), prompt: None, max_tokens: None, tool_test: Some(true) };
+        let ctx = prepare_test_context(&db, &req).await.expect("ctx");
+        assert!(ctx.prompt.contains("get_weather"), "固定工具探测提示词");
+        assert!(ctx.chat_req.tools.is_some(), "工具探测必须携带工具定义");
+        assert!(ctx.expected.is_none(), "工具探测不走关键词校验");
+    }
+
+    fn mock_ctx(extra: &str) -> TestContext {
+        let platform = serde_json::from_value(json!({
+            "id": 1, "name": "mock", "platform_type": "mock",
+            "base_url": "http://127.0.0.1:9", "api_key": "", "extra": extra,
+            "models": {}, "available_models": [], "created_at": 0, "updated_at": 0,
+            "endpoints": [],
+        })).unwrap();
+        TestContext {
+            platform,
+            model: "mock-model".into(),
+            prompt: "hi".into(),
+            expected: None,
+            chat_req: ChatRequest {
+                thinking_budget: None, model: "mock-model".into(),
+                messages: vec![Message { role: Role::User, content: MessageContent::Text("hi".into()) }],
+                system: None, max_tokens: Some(16), temperature: None, top_p: None,
+                stream: Some(false), tools: None, tool_choice: None, extra: None, thinking_mode: None,
+            },
+        }
+    }
+
+    #[test]
+    fn mock_test_error_modes_and_success_shape() {
+        for (extra, want_success, want_status, want_err) in [
+            (r#"{"mock":{"error_mode":"http_error","status_code":599}}"#, false, 599u16, "http_error"),
+            (r#"{"mock":{"error_mode":"rate_limit_429"}}"#, false, 429, "rate_limit_429"),
+            (r#"{"mock":{"error_mode":"timeout"}}"#, false, 504, "timeout"),
+            ("", true, 200, ""),
+        ] {
+            let ctx = mock_ctx(extra);
+            let http = prepare_http_request(&ctx).expect("mock http ctx");
+            let result = handle_mock_test(&ctx, &http).expect("mock 平台必须有结果");
+            assert_eq!(result.success, want_success, "{extra}");
+            assert!(
+                result.error.contains(want_err),
+                "{extra}: {} 应含 {want_err}",
+                result.error
+            );
+            let _ = want_status;
+            assert_eq!(result.model, "mock-model");
+        }
+        // 非 mock 协议 → None（走真实转发路径）
+        let ctx = make_ctx("http://127.0.0.1:1/v1", vec![]);
+        let http = prepare_http_request(&ctx).unwrap();
+        assert!(handle_mock_test(&ctx, &http).is_none());
+    }
+
+    #[test]
+    fn coding_plan_endpoint_is_selected_over_first_endpoint() {
+        // endpoints 非空 → 选 coding_plan 端点（协议随端点，非平台主协议）
+        let ep0 = serde_json::from_value::<gateway::models::PlatformEndpoint>(json!({
+            "protocol": "anthropic", "base_url": "http://127.0.0.1:1/anthropic", "client_type": "default", "coding_plan": false,
+        })).unwrap();
+        let ep1 = serde_json::from_value::<gateway::models::PlatformEndpoint>(json!({
+            "protocol": "openai", "base_url": "http://127.0.0.1:1/coding", "client_type": "codex_tui", "coding_plan": true,
+        })).unwrap();
+        let mut ctx = make_ctx("http://127.0.0.1:1", vec![ep0, ep1]);
+        ctx.platform.platform_type = Protocol::Anthropic;
+        let http = prepare_http_request(&ctx).expect("ctx");
+        assert_eq!(http.target_protocol, Protocol::OpenAI, "选中的是 coding_plan 端点");
+        assert!(http.url.starts_with("http://127.0.0.1:1/coding"));
     }
 }
