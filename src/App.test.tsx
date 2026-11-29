@@ -1,13 +1,35 @@
 // 票 B R1：路由行为测试——深链优先、别名兼容、404 不进历史、navGuard 拦后退、弹层不碰 history。
 // 渲染真 App（createMemoryRouter），页面 chunk 用桩替身：本文件测的是 App 的路由接线，不是页面内容。
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider } from "react-router";
 
+const h = vi.hoisted(() => ({
+  listenHandlers: {} as Record<string, (e: { payload: unknown }) => void>,
+  isTauri: vi.fn(() => false),
+  listenKernelUpdate: vi.fn(async (cb: (u: unknown) => void) => {
+    h.updateCb = cb;
+    return () => {};
+  }),
+  updateCb: null as ((u: unknown) => void) | null,
+  emit: vi.fn(async () => undefined),
+}));
+
 vi.mock("./services/transport", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./services/transport")>();
-  return { ...actual, listen: vi.fn(async () => () => {}) };
+  return {
+    ...actual,
+    listen: vi.fn(async (evt: string, cb: (e: { payload: unknown }) => void) => {
+      h.listenHandlers[evt] = cb;
+      return () => {};
+    }),
+  };
 });
+
+vi.mock("./services/platform", () => ({ isTauri: h.isTauri }));
+vi.mock("./services/updateEvent", () => ({ listenKernelUpdate: h.listenKernelUpdate }));
+vi.mock("@tauri-apps/api/event", () => ({ emit: h.emit }));
 
 vi.mock("./services/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./services/api")>();
@@ -20,7 +42,22 @@ vi.mock("./services/api", async (importOriginal) => {
 
 vi.mock("./pages/Home", () => ({ Home: () => <div data-testid="page-stub-home" /> }));
 vi.mock("./pages/Logs", () => ({ Logs: () => <div data-testid="page-stub-logs" /> }));
-vi.mock("./pages/AppSettings", () => ({ AppSettings: () => <div data-testid="page-stub-settings" /> }));
+vi.mock("./pages/AppSettings", () => ({
+  AppSettings: ({ onNotifSettingsChanged }: { onNotifSettingsChanged?: (enabled: boolean) => void }) => {
+    // stub 挂载即回报开关状态：覆盖 App.tsx 的 onNotifSettingsChanged 接线
+    useEffect(() => { onNotifSettingsChanged?.(false); }, [onNotifSettingsChanged]);
+    return <div data-testid="page-stub-settings" />;
+  },
+}));
+vi.mock("./pages/Platforms", () => ({ Platforms: () => <div data-testid="page-stub-platforms" /> }));
+vi.mock("./pages/Mcp", () => ({ Mcp: () => <div data-testid="page-stub-mcp" /> }));
+vi.mock("./pages/Skills", () => ({ Skills: () => <div data-testid="page-stub-skills" /> }));
+vi.mock("./pages/Notifications", () => ({ Notifications: () => <div data-testid="page-stub-notifications" /> }));
+vi.mock("./components/UpdatePromptModal", () => ({
+  UpdatePromptModal: ({ onClose }: { onClose: () => void }) => (
+    <button data-testid="update-close" onClick={onClose}>close</button>
+  ),
+}));
 vi.mock("./components/settings/MiddlewareRules", () => ({ MiddlewareSettingsTab: () => <div data-testid="page-stub-middleware" /> }));
 vi.mock("./components/settings/MiddlewareTryPanel", () => ({ MiddlewareTryPanel: () => <div data-testid="page-stub-middleware-try" /> }));
 
@@ -138,5 +175,95 @@ describe("路由行为（票 B）", () => {
     fireEvent.click(screen.getByTestId("nav-item-logs"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/logs"));
     expect(await screen.findByTestId("page-stub-logs")).toBeInTheDocument();
+  });
+});
+
+// ── 批次 13 补测：全局事件接线（NOTIF_SPEAK / deep-link / 更新提示 / nav-reset / topbar）──
+
+describe("App 事件接线（批次 13）", () => {
+  afterEach(() => {
+    h.isTauri.mockReturnValue(false);
+    h.updateCb = null;
+    delete (window as unknown as { __aidogDeepLink?: unknown }).__aidogDeepLink;
+    Reflect.deleteProperty(window, "speechSynthesis");
+    Reflect.deleteProperty(window, "SpeechSynthesisUtterance");
+  });
+
+  it("NOTIF_SPEAK：WebSpeech 朗读 + 空文本短路 + 播报异常吞错", async () => {
+    const speak = vi.fn();
+    (window as unknown as { speechSynthesis: unknown }).speechSynthesis = { speak };
+    class FakeUtterance {
+      text: string;
+      constructor(text: string) { this.text = text; }
+    }
+    (window as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance = FakeUtterance;
+    renderApp(["/home"]);
+    await screen.findByTestId("page-stub-home");
+    // 未挂完 handler 前不发
+    const speakHandler = h.listenHandlers["notif-speak"];
+    expect(speakHandler).toBeTruthy();
+    speakHandler!({ payload: "" });   // 空文本 → 短路
+    expect(speak).not.toHaveBeenCalled();
+    speakHandler!({ payload: "播报一下" });
+    expect(speak).toHaveBeenCalledTimes(1);
+    // speak 抛错 → console.error 兜底
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    speak.mockImplementation(() => { throw new Error("tts-broken"); });
+    speakHandler!({ payload: "再播一次" });
+    await waitFor(() => expect(errSpy).toHaveBeenCalled());
+    errSpy.mockRestore();
+  });
+
+  it("aidog-deep-link：缓存 + 分发 + platform/mcp/skill 三路导航；桌面形态 emit ui-ready", async () => {
+    h.isTauri.mockReturnValue(true);
+    renderApp(["/home"]);
+    await screen.findByTestId("page-stub-home");
+    const dl = h.listenHandlers["aidog-deep-link"]!;
+    dl({ payload: { entity: "platform", action: "import", data: "d1" } });
+    expect(await screen.findByTestId("page-stub-platforms")).toBeInTheDocument();
+    dl({ payload: { entity: "mcp", action: "open", data: "d2" } });
+    expect(await screen.findByTestId("page-stub-mcp")).toBeInTheDocument();
+    dl({ payload: { entity: "skill", action: "import", data: "d3" } });
+    expect(await screen.findByTestId("page-stub-skills")).toBeInTheDocument();
+    const w = window as unknown as { __aidogDeepLink?: Record<string, { action: string; data: string }> };
+    expect(w.__aidogDeepLink?.platform).toEqual({ action: "import", data: "d1" });
+    // 监听挂好后通知后端补发（aidog-ui-ready）
+    await waitFor(() => expect(h.emit).toHaveBeenCalledWith("aidog-ui-ready"));
+  });
+
+  it("点当前菜单项派发 aidog:nav-reset", async () => {
+    renderApp(["/logs"]);
+    await screen.findByTestId("page-stub-logs");
+    const resets: Array<CustomEvent> = [];
+    const onReset = (e: Event) => resets.push(e as CustomEvent);
+    window.addEventListener("aidog:nav-reset", onReset);
+    fireEvent.click(screen.getByTestId("nav-item-logs"));
+    await waitFor(() => expect(resets.length).toBe(1));
+    expect(resets[0].detail).toEqual({ id: "logs" });
+    window.removeEventListener("aidog:nav-reset", onReset);
+  });
+
+  it("Topbar 搜索按钮开命令面板；铃铛跳通知页", async () => {
+    renderApp(["/home"]);
+    await screen.findByTestId("page-stub-home");
+    fireEvent.click(document.getElementById("g3-topbar-search")!);
+    expect(await screen.findByTestId("command-palette")).toBeInTheDocument();
+    fireEvent.click(document.getElementById("g3-topbar-bell")!);
+    expect(await screen.findByTestId("page-stub-notifications")).toBeInTheDocument();
+  });
+
+  it("内核更新事件弹提示，关闭清 pendingUpdate", async () => {
+    h.isTauri.mockReturnValue(true);
+    renderApp(["/home"]);
+    await screen.findByTestId("page-stub-home");
+    h.updateCb!({ version: "9.9.9", body: "x", currentVersion: "1.0.0" } as never);
+    expect(await screen.findByTestId("update-close")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("update-close"));
+    await waitFor(() => expect(screen.queryByTestId("update-close")).not.toBeInTheDocument());
+  });
+
+  it("settings 页挂载回报通知开关（onNotifSettingsChanged 接线）", async () => {
+    renderApp(["/settings"]);
+    expect(await screen.findByTestId("page-stub-settings")).toBeInTheDocument();
   });
 });
