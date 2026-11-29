@@ -71,11 +71,12 @@ function App() {
   }, [location.pathname]);
 
   // 态 → 网址：应用内切换（侧栏 / 命令面板 / deep-link 事件）统一在此 push；
-  // navGuard 拦截时不 setActiveNav，网址不动。无段（/ui/、webview 协议根）或非法段：
-  // replace 回默认页 home（正式 404 页与历史边界细化在票 11）。
+  // navGuard 拦截时不 setActiveNav，网址不动。非法段 replace 回默认页 home（404 页留票 11）；
+  // 无段且非 /ui 托管（webview 协议根）= 不带网址打开，保持 localStorage 记忆页、不写网址（R3）。
   useEffect(() => {
     const id = navIdFromPath(location.pathname);
     if (id === activeNav) return;
+    if (id === null && !window.location.pathname.startsWith("/ui")) return;
     navigate(id === null ? "/home" : `/${activeNav}`, { replace: id === null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNav]);
