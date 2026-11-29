@@ -26,110 +26,10 @@ impl From<StageExit> for AttemptOutcome {
 
 /// 单次候选 forward 尝试的控制结果：Respond=已确定响应直接返回客户端；Next=换下个候选重试。
 /// Next.connect_failed：本次尝试的终态错误是否为连接建立失败（reqwest is_connect）——
-/// handler 用它做同 base_url 兄弟条目联动跳过（routing-health-optim R3，2026-09-28）。
+/// 编排用它做同 base_url 兄弟条目联动跳过（routing-health-optim R3，2026-09-28）。
 pub(crate) enum AttemptOutcome {
     Respond(axum::response::Response),
     Next { connect_failed: bool },
-}
-
-/// 单次上游调用（一个「平台 + 模型」组合，请求尝试-逐次重算）：构建上游请求、发送、按状态码分类处理。
-/// 返回 AttemptOutcome::Respond 直接回客户端，Next 表示失败、由 handler 的编排按
-/// `attempts.last().exclusion` 排除后重排再试。
-///
-/// 一次调用只发 `route.target_model`（`fallback_models` 恒空）；同平台换模型不再在这里循环，
-/// 而是由编排把失败的组合排除后重排选下一个。`rate_slot` 跨调用保存当前平台的限频占位：
-/// 同平台连续调用复用同一占位（平台级只占一次），换平台时释放上一个。
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn forward_attempt(
-    state: &Arc<ProxyState>,
-    log: &mut ProxyLog,
-    attempts: &mut Vec<ProxyAttempt>,
-    route: RouteResult,
-    model_alt: bool,
-    candidate_total: usize,
-    is_last_candidate: bool,
-    budget: &mut CallBudget,
-    rate_slot: &mut RateSlot,
-    log_settings: &ProxyLogSettings,
-    lang: Lang,
-    group: &Group,
-    chat_req: &mut ChatRequest,
-    req_value: &Value,
-    source_protocol: &Protocol,
-    requested_model: &str,
-    is_stream: bool,
-    orig_headers: &axum::http::HeaderMap,
-    sched_settings: &super::models::SchedulingBreakerSettings,
-    start: std::time::Instant,
-    group_header_injects: &[(String, String)],
-) -> AttemptOutcome {
-    let attempt_start = std::time::Instant::now();
-    let attempt_ts = aidog_db::now();
-    // 平台限频（extra.rate_limits）：一次访问平台级只占一次；候选筛选后仍可能被并发抢占，
-    // 占位失败按「该平台不可用」排除。模型级在每个模型开始前重判。
-    let access = match rate_slot.enter(
-        state,
-        log,
-        attempts,
-        RateSlotCtx {
-            route: &route,
-            requested_model,
-            req_value,
-            model_alt,
-            label: "chat",
-        },
-    ) {
-        Ok(access) => access,
-        Err(()) => return AttemptOutcome::Next { connect_failed: false },
-    };
-    // 额度窗口闸门（extra.quota_windows 执行）：超限不发上游请求（不计调用次数），排除整个平台。
-    if !crate::gateway::quota_window::gate_attempt(
-        &state.db,
-        log,
-        attempts,
-        &route.platform,
-        &route.target_model,
-        model_alt,
-    )
-    .await
-    {
-        return AttemptOutcome::Next { connect_failed: false };
-    }
-    let tried: Vec<u64> = attempts.iter().map(|a| a.platform_id).chain([route.platform.id]).collect();
-    let capped = budget.begin_call_untried(log, &tried);
-    let mut switched = false;
-    let out = forward_attempt_model(
-        state,
-        log,
-        attempts,
-        route,
-        candidate_total,
-        is_last_candidate || capped,
-        attempt_start,
-        attempt_ts,
-        log_settings,
-        lang,
-        group,
-        chat_req,
-        req_value,
-        source_protocol,
-        requested_model,
-        is_stream,
-        orig_headers,
-        sched_settings,
-        start,
-        group_header_injects,
-        model_alt && !capped,
-        &mut switched,
-        &access,
-    )
-    .await;
-    match (out, access) {
-        (AttemptOutcome::Respond(r), Some(a)) => {
-            AttemptOutcome::Respond(crate::gateway::rate_limit::hold_until_body_done(r, a))
-        }
-        (out, _) => out,
-    }
 }
 
 /// 候选耗尽终态状态码：被限频挡掉（`mark_rate_limited` 已标）或额度窗口耗尽
@@ -179,10 +79,6 @@ impl CallBudget {
     pub(crate) fn exhausted(&self) -> bool {
         self.used >= self.max
     }
-    /// 下一次调用是否就是配额内最后一次（外层循环据此给候选定 `is_last_candidate`）。
-    pub(crate) fn next_is_last(&self) -> bool {
-        self.used + 1 >= self.max
-    }
     /// 只计数：返回 true = 这是配额内最后一次。
     pub(crate) fn count_call(&mut self) -> bool {
         self.used += 1;
@@ -198,10 +94,10 @@ impl CallBudget {
     }
 }
 
-/// 单个模型的一次上游尝试。`has_next_model`：链上还有备选；`switched`：置 true 表示
-/// 本次失败属模型类、已留痕未记账，调用方应换下一个模型重发（返回值此时无意义）。
+/// 单个模型的一次上游尝试（聊天的「发一次」实现，票 299）。`has_next_model`：链上还有备选；
+/// `switched`：置 true 表示本次失败属模型类、已留痕未记账，调用方应换下一个模型重发（返回值此时无意义）。
 #[allow(clippy::too_many_arguments)]
-async fn forward_attempt_model(
+pub(crate) async fn forward_attempt_model(
     state: &Arc<ProxyState>,
     log: &mut ProxyLog,
     attempts: &mut Vec<ProxyAttempt>,

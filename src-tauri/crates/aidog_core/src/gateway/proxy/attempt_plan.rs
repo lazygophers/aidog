@@ -5,6 +5,7 @@
 //! 聊天、向量化 / 重排序、决策、搜索四类请求的循环共用 [`AttemptLoop`]（票 02 聊天、票 03 其余三类）。
 
 use super::*;
+use std::future::Future;
 use std::time::Duration;
 use std::collections::HashSet;
 
@@ -156,7 +157,7 @@ impl AttemptPlanner {
 /// 一次请求的尝试循环状态（四类请求共用）：每次调用前 [`next`](Self::next) 按当前调度状态重排取第一，
 /// 失败后 [`failed`](Self::failed) 按错误类折进排除集。上游调用计数归 `budget`。
 pub(crate) struct AttemptLoop<'k> {
-    pub(crate) budget: CallBudget,
+    budget: CallBudget,
     kind: RequestKind<'k>,
     source_model: String,
     client: ClientGate,
@@ -307,10 +308,178 @@ impl<'k> AttemptLoop<'k> {
     }
 
     /// 记一次上游调用（限频占位等不发请求的跳过不计）；返回 true = 配额内最后一次。
-    pub(crate) fn begin_call(&mut self, log: &mut ProxyLog, attempts: &[ProxyAttempt], platform_id: u64) -> bool {
+    fn begin_call(&mut self, log: &mut ProxyLog, attempts: &[ProxyAttempt], platform_id: u64) -> bool {
         let tried: Vec<u64> = attempts.iter().map(|a| a.platform_id).chain([platform_id]).collect();
         self.budget.begin_call_untried(log, &tried)
     }
+
+    /// 跑完整一次尝试编排（票 299）：取候选 → 类别豁免表（Q2-2）→ 占位 / 额度闸门 → 记次 →
+    /// 拼 [`call_scope::CallScope`] → 交 sender 发一次 → 成功钩子包装（Q2-4）→ 失败折进排除集。
+    /// Respond / 选中后代答短路（on_selected）直接返回；候选耗尽落统一终态。
+    #[allow(clippy::too_many_arguments)] // state/group/ctx/env/log/attempts/sender 各司其职，硬收会造新包装
+    pub(crate) async fn run<S: AttemptSender>(
+        mut self,
+        state: &Arc<ProxyState>,
+        group: &Group,
+        ctx: &ScheduleCtx<'_>,
+        env: ScopeEnv<'_>,
+        log: &mut ProxyLog,
+        attempts: &mut Vec<ProxyAttempt>,
+        mut sender: S,
+    ) -> Response {
+        let mut rate_slot = RateSlot::default();
+        let (occupy_rate, gate_quota) = gates(&self.kind);
+        while let Some(pick) = self.next(&state.db, group, ctx, log, attempts.len()).await {
+            // 选中后、占位与记次前短路（聊天：网关代执行网页工具，代答不计次不占名额）。
+            if let Some(r) = sender.on_selected(state, group, &pick.route).await {
+                return r;
+            }
+            let attempt_start = std::time::Instant::now();
+            let attempt_ts = aidog_db::now();
+            // 平台限频占位（extra.rate_limits）：占位失败不发请求（不计次数），按服务类排除。
+            let rate = if occupy_rate {
+                let ri = sender.rate_inputs();
+                match rate_slot.enter(
+                    state,
+                    log,
+                    attempts,
+                    RateSlotCtx {
+                        route: &pick.route,
+                        requested_model: ri.requested_model,
+                        req_value: ri.req_value,
+                        model_alt: pick.model_alt,
+                        label: ri.label,
+                    },
+                ) {
+                    Ok(access) => access,
+                    Err(()) => {
+                        self.failed(attempts, false);
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
+            // 额度窗口闸门（extra.quota_windows 执行）：超限不发上游请求（不计调用次数），排除整个平台。
+            if gate_quota
+                && !crate::gateway::quota_window::gate_attempt(
+                    &state.db,
+                    log,
+                    attempts,
+                    &pick.route.platform,
+                    &pick.route.target_model,
+                    pick.model_alt,
+                )
+                .await
+            {
+                self.failed(attempts, false);
+                continue;
+            }
+            let capped = self.begin_call(log, attempts, pick.route.platform.id);
+            let scope = super::call_scope::CallScope {
+                state,
+                group,
+                route: &pick.route,
+                log_settings: env.log_settings,
+                lang: env.lang,
+                start: env.start,
+                attempt_start,
+                attempt_ts,
+                is_last_candidate: capped,
+                candidate_total: pick.candidate_total,
+                has_next_model: sender.has_next_model(pick.model_alt, capped),
+                breaker_th: super::scheduling::BreakerThresholds::resolve(
+                    env.sched_settings,
+                    &pick.route.platform,
+                    group.routing_mode,
+                ),
+                proxy_client: env.proxy_client,
+                req_timeout: env.req_timeout,
+                conn_timeout: env.conn_timeout,
+            };
+            let out = sender.send_once(&scope, log, attempts, &rate).await;
+            match sender.wrap_outcome(out, &rate) {
+                AttemptOutcome::Respond(r) => return r,
+                AttemptOutcome::Next { connect_failed } => self.failed(attempts, connect_failed),
+            }
+        }
+        Self::exhausted(state, log, attempts, env.start, env.log_settings, env.lang).await
+    }
+}
+
+/// 构建每尝试 [`super::call_scope::CallScope`] 的请求级常量（设置缓存请求入口一次读齐）。
+/// 聊天的超时链（模型映射 > 分组 > 系统）在 `send_upstream` 内另走 `timeout.rs::resolve_timeout`，
+/// 不用 `req_timeout` / `conn_timeout`（Q2-3：两套规则首版都保留）。
+pub(crate) struct ScopeEnv<'a> {
+    pub(crate) sched_settings: &'a super::models::SchedulingBreakerSettings,
+    pub(crate) proxy_client: &'a super::models::ProxyClientSettings,
+    pub(crate) req_timeout: u64,
+    pub(crate) conn_timeout: u64,
+    /// 请求入口时刻（终态与记账耗时起算）。
+    pub(crate) start: std::time::Instant,
+    pub(crate) log_settings: &'a ProxyLogSettings,
+    pub(crate) lang: Lang,
+}
+
+/// 请求类别的一类请求把「对选中（平台，模型）发一次」交给编排（票 299 Q2-1 A）：
+/// 占位 / 闸门 / 记次 / 拼 `CallScope` 由 [`AttemptLoop::run`] 统一装配，实现只发一次上游调用。
+pub(crate) trait AttemptSender {
+    /// 发一次：`scope` 已含本次尝试的全部装配（记次后的 `is_last_candidate` 等）；
+    /// `rate` = 本次平台限频占位（聊天成功响应据此把名额持有到 body 结束）。
+    fn send_once(
+        &mut self,
+        scope: &super::call_scope::CallScope<'_>,
+        log: &mut ProxyLog,
+        attempts: &mut Vec<ProxyAttempt>,
+        rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+    ) -> impl Future<Output = AttemptOutcome> + Send;
+
+    /// 选中后、占位与记次前的短路（聊天：网关代执行网页工具，ADR 0012）。缺省无短路。
+    fn on_selected(
+        &mut self,
+        _state: &Arc<ProxyState>,
+        _group: &Group,
+        _route: &RouteResult,
+    ) -> impl Future<Output = Option<Response>> + Send {
+        async fn none_response() -> Option<Response> {
+            None
+        }
+        none_response()
+    }
+
+    /// 成功响应包装（聊天：`hold_until_body_done` 把限频名额持有到 body 结束，Q2-4 A）。
+    fn wrap_outcome(
+        &mut self,
+        out: AttemptOutcome,
+        _rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+    ) -> AttemptOutcome {
+        out
+    }
+
+    /// 链上是否还有下一个模型（tools 请求无模型链，恒 false）。缺省 = 有备选且未到最后一次。
+    fn has_next_model(&self, model_alt: bool, capped: bool) -> bool {
+        model_alt && !capped
+    }
+
+    /// 限频占位上下文的请求侧三元组；只有占位种类（见 [`gates`]）会被调用到真实值。
+    fn rate_inputs(&self) -> RateInputs<'_> {
+        const NULL: Value = Value::Null;
+        RateInputs { requested_model: "", req_value: &NULL, label: "" }
+    }
+}
+
+/// [`AttemptSender::rate_inputs`] 的请求侧三元组（占位种类各自提供）。
+pub(crate) struct RateInputs<'a> {
+    pub(crate) requested_model: &'a str,
+    pub(crate) req_value: &'a Value,
+    pub(crate) label: &'a str,
+}
+
+/// 请求类别的装配表（票 299 Q2-2 A）：限频占位与额度窗口闸门只对聊天 + aux 族生效；
+/// 决策 / 搜索不占名额、不过额度窗口是有意豁免（CLAUDE.md「限频占位范围」，2026-11-13 拍板）。
+fn gates(kind: &RequestKind<'_>) -> (bool, bool) {
+    let exempt = matches!(kind, RequestKind::Decision | RequestKind::Tools(_));
+    (!exempt, !exempt)
 }
 
 /// 无可选组合的原因是否由配置造成（槽位关闭 / 平台禁用 / 客户端白名单 / 高峰禁用 / 未知协议 / 无该类请求的平台）：
@@ -447,6 +616,19 @@ mod exhausted_terminal_tests {
     use crate::gateway::scheduling::StickyTable;
     use aidog_middleware::MiddlewareEngine;
 
+    fn rr(pid: u64, models: &[&str]) -> RouteResult {
+        RouteResult {
+            platform: crate::gateway::router::test_mod::mk_platform_id(pid),
+            target_model: models[0].to_string(),
+            fallback_models: models[1..].iter().map(|s| s.to_string()).collect(),
+            mapping: None,
+        }
+    }
+
+    fn lp(max: u32) -> AttemptLoop<'static> {
+        AttemptLoop::new(max, RequestKind::Chat, "m", ClientGate::Off, vec![])
+    }
+
     async fn unit_state() -> Arc<ProxyState> {
         let (log_tx, log_rx) = tokio::sync::mpsc::channel(64);
         let state = Arc::new(ProxyState {
@@ -513,5 +695,168 @@ mod exhausted_terminal_tests {
         assert_eq!(row.response_body, "all candidates exhausted");
         assert_eq!(row.attempts.len(), 1);
         assert_eq!(row.retry_count, expected_retry);
+    }
+
+    /// 票 299：豁免表锁定——占位 / 额度窗口只对聊天 + aux 族，决策 / 搜索豁免。
+    #[test]
+    fn gates_table_matches_registered_exemptions() {
+        let occupy = |k| gates(&k);
+        assert_eq!(occupy(RequestKind::Chat), (true, true));
+        assert_eq!(occupy(RequestKind::Embedding), (true, true));
+        assert_eq!(occupy(RequestKind::Rerank), (true, true));
+        assert_eq!(occupy(RequestKind::Image), (true, true));
+        assert_eq!(occupy(RequestKind::Audio), (true, true));
+        assert_eq!(occupy(RequestKind::Decision), (false, false), "决策不占名额（有意豁免）");
+        assert_eq!(occupy(RequestKind::Tools("/x")), (false, false), "搜索不占名额（有意豁免）");
+    }
+
+    /// 记次语义：第 max 次调用即配额内最后一次（编排给候选定 is_last_candidate 的依据）。
+    #[test]
+    fn begin_call_flags_last_attempt() {
+        let mut l = lp(2);
+        let mut log = ProxyLog { routing: Some(Default::default()), ..Default::default() };
+        assert!(!l.begin_call(&mut log, &[], 1));
+        assert!(l.begin_call(&mut log, &[], 1), "第 2 次 = 配额内最后一次");
+        assert!(l.budget.exhausted());
+    }
+
+    /// 假「发一次」：恒失败（Next），记录调用次数与编排给的 is_last_candidate。
+    struct FakeNext {
+        calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        is_last_seen: std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
+    }
+    impl AttemptSender for FakeNext {
+        async fn send_once(
+            &mut self,
+            scope: &super::call_scope::CallScope<'_>,
+            _log: &mut ProxyLog,
+            _attempts: &mut Vec<ProxyAttempt>,
+            rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+        ) -> AttemptOutcome {
+            use std::sync::atomic::Ordering;
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.is_last_seen.lock().unwrap().push(scope.is_last_candidate);
+            assert!(rate.is_none(), "测试平台无 rate_limits 配置，占位为空");
+            AttemptOutcome::Next { connect_failed: false }
+        }
+    }
+
+    /// 假「发一次」：选中即代答短路（聊天 web_takeover 形态），从不真正发送。
+    struct FakeTakeover;
+    impl AttemptSender for FakeTakeover {
+        async fn send_once(
+            &mut self,
+            _scope: &super::call_scope::CallScope<'_>,
+            _log: &mut ProxyLog,
+            _attempts: &mut Vec<ProxyAttempt>,
+            _rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+        ) -> AttemptOutcome {
+            panic!("on_selected 短路后不应发送");
+        }
+        async fn on_selected(
+            &mut self,
+            _state: &Arc<ProxyState>,
+            _group: &Group,
+            _route: &RouteResult,
+        ) -> Option<Response> {
+            Some((StatusCode::OK, "takeover").into_response())
+        }
+    }
+
+    fn fake_group() -> Group {
+        Group {
+            id: 0,
+            name: "g".into(),
+            group_key: "gk".into(),
+            routing_mode: aidog_db::models::RoutingMode::LoadBalance,
+            auto_from_platform: String::new(),
+            created_at: 0,
+            updated_at: 0,
+            deleted_at: 0,
+            request_timeout_secs: 0,
+            connect_timeout_secs: 0,
+            source_protocol: "anthropic".into(),
+            sort_order: 0,
+            max_retries: 1,
+            model_mappings: vec![],
+            is_default: false,
+            extra: String::new(),
+        }
+    }
+
+    /// run() 编排：失败一次（Next）后重排无候选 → 统一 503 终态；记次与 is_last 正确传递。
+    #[tokio::test]
+    async fn run_lands_exhausted_after_failure_and_counts_calls() {
+        let state = unit_state().await;
+        let start = std::time::Instant::now();
+        let mut log = ProxyLog { id: "t299-run".into(), group_key: "gk-t299".into(), ..Default::default() };
+        let mut attempts: Vec<ProxyAttempt> = Vec::new();
+        let log_settings = ProxyLogSettings::default();
+        let sched_settings = aidog_db::get_scheduling_settings(&state.db).await;
+        let sched_ctx = ScheduleCtx {
+            scheduler: &state.scheduler,
+            sticky: &state.sticky,
+            settings: &sched_settings,
+            sticky_key: None,
+            rate_body: None,
+        };
+        let pc = crate::gateway::models::ProxyClientSettings::default();
+        let env = ScopeEnv {
+            sched_settings: &sched_settings,
+            proxy_client: &pc,
+            req_timeout: 60,
+            conn_timeout: 10,
+            start,
+            log_settings: &log_settings,
+            lang: Lang::EnUs,
+        };
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let is_last_seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sender = FakeNext { calls: calls.clone(), is_last_seen: is_last_seen.clone() };
+        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, vec![rr(1, &["a"])]);
+        let resp = loop_
+            .run(&state, &fake_group(), &sched_ctx, env, &mut log, &mut attempts, sender)
+            .await;
+        assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1, "max=1：只发一次");
+        assert_eq!(*is_last_seen.lock().unwrap(), vec![true], "首次调用即配额内最后一次");
+        assert_eq!(log.status_code, 503);
+        assert!(log.done);
+        assert!(attempts.is_empty(), "attempts 已移交进落库行");
+    }
+
+    /// run() 编排：选中即代答短路（聊天 web_takeover 形态）——不计次、不发上游、不落终态。
+    #[tokio::test]
+    async fn run_short_circuits_on_selected_without_counting() {
+        let state = unit_state().await;
+        let start = std::time::Instant::now();
+        let mut log = ProxyLog { id: "t299-takeover".into(), group_key: "gk-t299b".into(), ..Default::default() };
+        let mut attempts: Vec<ProxyAttempt> = Vec::new();
+        let log_settings = ProxyLogSettings::default();
+        let sched_settings = aidog_db::get_scheduling_settings(&state.db).await;
+        let sched_ctx = ScheduleCtx {
+            scheduler: &state.scheduler,
+            sticky: &state.sticky,
+            settings: &sched_settings,
+            sticky_key: None,
+            rate_body: None,
+        };
+        let pc = crate::gateway::models::ProxyClientSettings::default();
+        let env = ScopeEnv {
+            sched_settings: &sched_settings,
+            proxy_client: &pc,
+            req_timeout: 60,
+            conn_timeout: 10,
+            start,
+            log_settings: &log_settings,
+            lang: Lang::EnUs,
+        };
+        let loop_ = AttemptLoop::new(3, RequestKind::Chat, "m", ClientGate::Off, vec![rr(1, &["a"])]);
+        let resp = loop_
+            .run(&state, &fake_group(), &sched_ctx, env, &mut log, &mut attempts, FakeTakeover)
+            .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert!(!log.done, "代答短路不落 exhausted 终态");
+        assert_eq!(log.status_code, 0);
     }
 }
