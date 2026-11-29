@@ -1688,6 +1688,8 @@
   "topbar.palettePlaceholder": "Перейти к…",
   "topbar.paletteNoResults": "Нет результатов",
   "topbar.search": "Поиск (⌘K)",
+  "notFound.desc": "Страница не найдена",
+  "notFound.backHome": "На главную",
   "nav.logs": "Журнал прокси",
   "nav.mcp": "MCP",
   "nav.sessions": "Сессии",

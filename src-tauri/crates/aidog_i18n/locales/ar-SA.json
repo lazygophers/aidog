@@ -1688,6 +1688,8 @@
   "topbar.palettePlaceholder": "الانتقال إلى…",
   "topbar.paletteNoResults": "لا توجد نتائج",
   "topbar.search": "بحث (⌘K)",
+  "notFound.desc": "الصفحة غير موجودة",
+  "notFound.backHome": "العودة إلى الصفحة الرئيسية",
   "nav.logs": "سجل الوكيل",
   "nav.mcp": "MCP",
   "nav.sessions": "الجلسات",

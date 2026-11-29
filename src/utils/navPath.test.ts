@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { NAV_IDS } from "../navItems";
-import { navIdFromPath, routerBasename } from "./navPath";
+import { NAV_ALIASES, NAV_IDS } from "../navItems";
+import { isNotFoundPath, navIdFromPath, routerBasename } from "./navPath";
 
 // R1：全部导航 id（含 settings 两段子页）都能从 URL 往返解析。
 it("全部 NAV_IDS 逐页 URL 直达（34 个 id 往返一致）", () => {
@@ -34,6 +34,28 @@ describe("navIdFromPath", () => {
 
   it("裸 settings 是合法父 id（回退 system tab）", () => {
     expect(navIdFromPath("/settings")).toBe("settings");
+  });
+
+  it("NAV_ALIASES 兼容：旧 id 解析到现 id（票 B）", () => {
+    for (const [from, to] of Object.entries(NAV_ALIASES)) {
+      expect(navIdFromPath(`/${from}`)).toBe(to);
+    }
+    expect(navIdFromPath("/settings/middleware")).toBe("middleware");
+  });
+});
+
+describe("isNotFoundPath（票 B）", () => {
+  it("非空无效段 = 404", () => {
+    expect(isNotFoundPath("/bogus")).toBe(true);
+    expect(isNotFoundPath("/bogus/deep")).toBe(true);
+    expect(isNotFoundPath("/logs/extra")).toBe(true);
+  });
+
+  it("有效段与空段不是 404", () => {
+    expect(isNotFoundPath("/logs")).toBe(false);
+    expect(isNotFoundPath("/settings/middleware")).toBe(false);
+    expect(isNotFoundPath("/")).toBe(false);
+    expect(isNotFoundPath("")).toBe(false);
   });
 });
 

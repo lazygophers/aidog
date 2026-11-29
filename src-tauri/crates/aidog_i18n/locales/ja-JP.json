@@ -1688,6 +1688,8 @@
   "topbar.palettePlaceholder": "移動先…",
   "topbar.paletteNoResults": "該当なし",
   "topbar.search": "検索（⌘K）",
+  "notFound.desc": "ページが見つかりません",
+  "notFound.backHome": "ホームに戻る",
   "nav.logs": "プロキシログ",
   "nav.mcp": "MCP",
   "nav.sessions": "セッション",

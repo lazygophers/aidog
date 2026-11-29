@@ -1688,6 +1688,8 @@
   "topbar.palettePlaceholder": "Aller à…",
   "topbar.paletteNoResults": "Aucun résultat",
   "topbar.search": "Rechercher (⌘K)",
+  "notFound.desc": "Page introuvable",
+  "notFound.backHome": "Retour à l’accueil",
   "nav.logs": "Journal Proxy",
   "nav.mcp": "MCP",
   "nav.sessions": "Sessions",

@@ -1600,6 +1600,8 @@
   "topbar.palettePlaceholder": "跳转到…",
   "topbar.paletteNoResults": "无匹配结果",
   "topbar.search": "搜索（⌘K）",
+  "notFound.desc": "页面不存在",
+  "notFound.backHome": "回首页",
   "nav.logs": "代理日志",
   "nav.mcp": "MCP",
   "nav.sessions": "会话",

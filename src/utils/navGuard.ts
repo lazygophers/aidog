@@ -10,7 +10,7 @@
 //                             confirm modal) and calls `proceed()` itself
 //                             once the user confirms, or drops it on cancel.
 
-type NavGuard = (proceed: () => void) => void;
+type NavGuard = (proceed: () => void, cancel?: () => void) => void;
 
 let activeGuard: NavGuard | null = null;
 
@@ -28,11 +28,13 @@ export function registerNavGuard(guard: NavGuard): () => void {
 
 /**
  * Request a navigation. If a guard is active it mediates the transition;
- * otherwise `proceed` runs synchronously.
+ * otherwise `proceed` runs synchronously. `onCancel` is optional and is
+ * forwarded so callers (e.g. the router blocker) can un-stick when the
+ * user dismisses the confirm modal without leaving.
  */
-export function requestNavigation(proceed: () => void): void {
+export function requestNavigation(proceed: () => void, onCancel?: () => void): void {
   if (activeGuard) {
-    activeGuard(proceed);
+    activeGuard(proceed, onCancel);
   } else {
     proceed();
   }

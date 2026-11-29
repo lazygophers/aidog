@@ -1600,6 +1600,8 @@
   "topbar.palettePlaceholder": "Ir a…",
   "topbar.paletteNoResults": "Sin resultados",
   "topbar.search": "Buscar (⌘K)",
+  "notFound.desc": "Página no encontrada",
+  "notFound.backHome": "Volver al inicio",
   "nav.logs": "Registro Proxy",
   "nav.mcp": "MCP",
   "nav.sessions": "Sesiones",

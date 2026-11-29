@@ -1688,6 +1688,8 @@
   "topbar.palettePlaceholder": "Springen zu…",
   "topbar.paletteNoResults": "Keine Treffer",
   "topbar.search": "Suchen (⌘K)",
+  "notFound.desc": "Seite nicht gefunden",
+  "notFound.backHome": "Zur Startseite",
   "nav.logs": "Proxy-Protokoll",
   "nav.mcp": "MCP",
   "nav.sessions": "Sitzungen",
