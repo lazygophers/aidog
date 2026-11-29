@@ -6,7 +6,9 @@ import { emptyDraft } from "../../domains/platforms/platformDraft";
 
 vi.mock("../../domains/platforms", () => ({
   SearchableProtocolSelect: ({ value }: { value: string }) => <select aria-label="protocol" value={value} onChange={() => {}}><option value={value}>{value}</option></select>,
-  MockConfigEditor: () => null,
+  MockConfigEditor: ({ onChange }: { onChange: (c: unknown) => void }) => (
+    <button data-testid="mock-cfg-change" onClick={() => onChange({ patched: true })} />
+  ),
   allConfiguredModelValues: () => [],
 }));
 vi.mock("../../domains/platforms/defaults", () => ({
@@ -19,7 +21,9 @@ vi.mock("../../domains/platforms/defaults", () => ({
 }));
 vi.mock("./formSections", () => ({
   FormSection: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  ApiKeyField: () => null,
+  ApiKeyField: ({ onToggleShow }: { onToggleShow: () => void }) => (
+    <button data-testid="apikey-toggle" onClick={() => onToggleShow()} />
+  ),
   DevinConfigSection: () => null,
   PassthroughConfigSection: () => null,
   PassThroughSection: () => null,
@@ -31,14 +35,51 @@ vi.mock("./formSections", () => ({
   ExpirySection: () => null,
   QuotaSection: () => null,
   ClientWhitelistSection: () => null,
-  ProxyEnabledSection: () => null,
+  ProxyEnabledSection: ({ onChange }: { onChange: (v: boolean) => void }) => (
+    <button data-testid="proxy-toggle" onClick={() => onChange(true)} />
+  ),
+  AppbuilderKeySection: ({ onChange }: { onChange: (v: string) => void }) => (
+    <button data-testid="appbuilder-change" onClick={() => onChange("ab-key")} />
+  ),
 }));
 vi.mock("../../services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../services/api")>()),
   getClientVocab: async () => [],
 }));
-vi.mock("./ModelsMatrixSection", () => ({ ModelsMatrixSection: () => null }));
-vi.mock("./CcMitmAccessSection", () => ({ CcMitmAccessSection: () => null }));
+vi.mock("./ModelsMatrixSection", () => ({
+  ModelsMatrixSection: ({ onCustomSlotChange, onSlotEnabledChange, setRules }: {
+    onCustomSlotChange: (slot: string, chain: string[]) => void;
+    onSlotEnabledChange: (slot: string, enabled: boolean) => void;
+    setRules: (v: unknown) => void;
+  }) => (
+    <div>
+      <button data-testid="mm-custom-slot" onClick={() => onCustomSlotChange("cs1", ["m1"])} />
+      <button data-testid="mm-slot-toggle" onClick={() => onSlotEnabledChange("sonnet", false)} />
+      <button data-testid="mm-set-rules" onClick={() => setRules((prev: unknown) => prev)} />
+    </div>
+  ),
+}));
+vi.mock("./CcMitmAccessSection", () => ({
+  CcMitmAccessSection: (p: { enabled: boolean; onToggle: (v: boolean) => void; groupName?: string }) => (
+    <div>
+      <span data-testid="mitm-group-name">{p.groupName ?? "no-group"}</span>
+      <button data-testid="mitm-toggle" onClick={() => p.onToggle(!p.enabled)} />
+    </div>
+  ),
+}));
+vi.mock("../../components/platforms/SmartPasteModal", () => ({
+  SmartPasteModal: (p: { onClose: () => void; onApply: (x: unknown) => void }) => (
+    <div>
+      <button data-testid="paste-close" onClick={() => p.onClose()} />
+      <button data-testid="paste-apply" onClick={() => p.onApply("TEXT")} />
+    </div>
+  ),
+}));
+vi.mock("./HolidayCalendarSelect", () => ({
+  HolidayCalendarSelect: (p: { onChange: (c: string | undefined) => void }) => (
+    <button data-testid="holiday-change" onClick={() => p.onChange("cn")} />
+  ),
+}));
 
 function state(original: "unknown" | "openai", protocol: string = original): PlatformsState {
   return {
@@ -183,5 +224,117 @@ describe("PlatformEditForm advanced tabs visibility matrix (spec)", () => {
     (s.form as { isPassThrough: boolean }).isPassThrough = true;
     render(<PlatformEditForm s={s} />);
     expect(labels()).toEqual(["Client allowlist", "Expires at", "Group Assignment"]);
+  });
+});
+
+describe("PlatformEditForm callbacks (batch15)", () => {
+  it("create state: Smart Detect opens paste modal; modal close/apply wire through", async () => {
+    const s = state("openai");
+    (s.form as { editing: unknown }).editing = null;
+    const showPaste = vi.fn();
+    const setPasteInitialText = vi.fn();
+    Object.assign(s.form, { setShowPaste: showPaste, setPasteInitialText });
+    render(<PlatformEditForm s={s} />);
+    fireEvent.click(screen.getByRole("button", { name: "Smart Detect" }));
+    expect(showPaste).toHaveBeenCalledWith(true);
+    Object.assign(s.form, { showPaste: true });
+    const { rerender } = render(<PlatformEditForm s={s} />);
+    fireEvent.click(screen.getByTestId("paste-apply"));
+    expect((s.form as { applyPaste: ReturnType<typeof vi.fn> }).applyPaste).toHaveBeenCalledWith("TEXT");
+    fireEvent.click(screen.getByTestId("paste-close"));
+    expect(showPaste).toHaveBeenLastCalledWith(false);
+    expect(setPasteInitialText).toHaveBeenCalledWith(undefined);
+    rerender(<PlatformEditForm s={s} />);
+    rerender(<PlatformEditForm s={s} />);
+  });
+
+  it("save button + cancel + name edit dispatch through patch/handleSave", () => {
+    const s = state("openai");
+    render(<PlatformEditForm s={s} />);
+    fireEvent.click(screen.getByRole("button", { name: "action.save" }));
+    expect((s.form as { handleSave: ReturnType<typeof vi.fn> }).handleSave).toHaveBeenCalledTimes(1);
+    const nameInput = screen.getByDisplayValue("Existing");
+    fireEvent.change(nameInput, { target: { value: "Renamed" } });
+    const patch = (s.form as { patch: ReturnType<typeof vi.fn> }).patch;
+    expect(patch).toHaveBeenCalledWith(expect.objectContaining({ name: "Renamed" }));
+  });
+
+  it("holiday calendar change writes extra", () => {
+    const s = state("openai");
+    const patch = vi.fn();
+    Object.assign(s.form, { patch });
+    render(<PlatformEditForm s={s} />);
+    fireEvent.click(screen.getByTestId("holiday-change"));
+    expect(JSON.parse(patch.mock.calls[0][0].extra)).toEqual({ holiday_calendar: "cn" });
+  });
+
+  it("ModelsMatrixSection slot callbacks go through patchOf (function setter)", () => {
+    const s = state("openai");
+    const patch = vi.fn();
+    Object.assign(s.form, { patch });
+    render(<PlatformEditForm s={s} />);
+    fireEvent.click(screen.getByTestId("mm-slot-toggle"));
+    const last = patch.mock.calls.at(-1)![0] as Record<string, unknown>;
+    expect(last.disabledSlots).toEqual(["sonnet"]);
+    fireEvent.click(screen.getByTestId("mm-custom-slot"));
+    const last2 = patch.mock.calls.at(-1)![0] as { customSlotValues: Record<string, string[]> };
+    expect(last2.customSlotValues.cs1).toEqual(["m1"]);
+    // patchOf 的 SetStateAction 函数形态：以 draft.timeModels 当前值回写
+    fireEvent.click(screen.getByTestId("mm-set-rules"));
+    const last3 = patch.mock.calls.at(-1)![0] as { timeModels: unknown };
+    expect(last3).toHaveProperty("timeModels");
+  });
+
+  it("mock platform: MockConfigEditor change patches mockConfig", () => {
+    const s = state("openai");
+    (s.form as { isMock: boolean }).isMock = true;
+    const patch = vi.fn();
+    Object.assign(s.form, { patch });
+    render(<PlatformEditForm s={s} />);
+    fireEvent.click(screen.getByTestId("mock-cfg-change"));
+    expect(patch).toHaveBeenCalledWith(expect.objectContaining({ mockConfig: { patched: true } }));
+  });
+
+  it("passthrough: mitm toggle patches mitmStats; groupName resolved from groupDetails", () => {
+    const s = state("openai");
+    (s.form as { isPassthrough: boolean }).isPassthrough = true;
+    const patch = vi.fn();
+    Object.assign(s.form, { patch, editing: { id: 999, name: "Existing", platform_type: "openai", endpoints: [] } });
+    (s.list as { groupDetails: unknown }).groupDetails = [{
+      group: { id: 5, name: "G5" },
+      platforms: [{ platform: { id: 999 }, priority: 1 }],
+    }];
+    render(<PlatformEditForm s={s} />);
+    expect(screen.getByTestId("mitm-group-name").textContent).toBe("G5");
+    fireEvent.click(screen.getByTestId("mitm-toggle"));
+    expect(patch).toHaveBeenCalledWith(expect.objectContaining({ mitmStats: true }));
+  });
+
+  it("ApiKeyField show toggle flips showKey", () => {
+    const s = state("openai");
+    const setShowKey = vi.fn();
+    Object.assign(s.form, { setShowKey });
+    render(<PlatformEditForm s={s} />);
+    fireEvent.click(screen.getByTestId("apikey-toggle"));
+    expect(setShowKey).toHaveBeenCalledWith(true);
+  });
+
+  it("proxy switch patches proxyEnabled", () => {
+    const s = state("openai");
+    const patch = vi.fn();
+    Object.assign(s.form, { patch });
+    render(<PlatformEditForm s={s} />);
+    fireEvent.click(screen.getByTestId("proxy-toggle"));
+    expect(patch).toHaveBeenCalledWith(expect.objectContaining({ proxyEnabled: true }));
+  });
+
+  it("qianfan: AppBuilder tab exposes credential section and patches appbuilderKey", () => {
+    const s = state("openai", "qianfan" as "openai");
+    const patch = vi.fn();
+    Object.assign(s.form, { patch });
+    render(<PlatformEditForm s={s} />);
+    fireEvent.click(screen.getByRole("tab", { name: "AppBuilder" }));
+    fireEvent.click(screen.getByTestId("appbuilder-change"));
+    expect(patch).toHaveBeenCalledWith(expect.objectContaining({ appbuilderKey: "ab-key" }));
   });
 });
