@@ -450,3 +450,52 @@ mod batch4 {
         assert!(bak2.exists(), "损坏活动库的备份必须保留");
     }
 }
+
+mod batch6 {
+    use super::*;
+    use crate::sqlcipher::{clear_params_cache, migrate_cipher_params, open_keyed_conn, CipherConfig, CIPHER_PAGE_SIZE};
+
+    fn fresh(tag: &str) -> (HomeGuard, tempfile::TempDir) {
+        let g = HomeGuard::new();
+        crate::test_support::ensure_test_master_key();
+        let dir = tempfile::tempdir_in(g.home()).unwrap();
+        clear_params_cache();
+        (g, dir)
+    }
+
+    #[test]
+    fn param_migration_to_same_params_is_noop_without_rewrite() {
+        let (_g, dir) = fresh("same");
+        let p = dir.path().join("aidog.db");
+        open_keyed_conn(&p).unwrap();
+        let before = std::fs::metadata(&p).unwrap().len();
+        // desired == 当前 → 早退 Ok(当前参数)，不重写整库
+        let got = migrate_cipher_params(
+            p.to_str().unwrap(),
+            &format!("{}.mig", p.to_str().unwrap()),
+            CIPHER_PAGE_SIZE,
+            false,
+            CipherConfig {
+                page_size: CIPHER_PAGE_SIZE,
+                hmac_off: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(got, (CIPHER_PAGE_SIZE, false));
+        let after = std::fs::metadata(&p).unwrap().len();
+        assert_eq!(before, after, "同参数重写必须早退");
+    }
+
+    #[test]
+    fn unreadable_plaintext_file_is_treated_as_not_plaintext() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_g, dir) = fresh("unreadable");
+        let p = dir.path().join("aidog.db");
+        // 先建合法明文库（SQLite 头），再剥读权限 → is_plaintext 读失败 = false → 不迁移不报错
+        super::build_plaintext_db(p.to_str().unwrap());
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let r = crate::sqlcipher::migrate_plaintext_if_needed(p.to_str().unwrap());
+        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644));
+        assert_eq!(r.unwrap(), false, "读不了头 → 非 SQLite 明文 → 跳过迁移");
+    }
+}

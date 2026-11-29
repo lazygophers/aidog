@@ -1283,3 +1283,58 @@ fn measure_text_width_positive_for_nonempty_and_zero_only_for_empty() {
     let w_cjk = super::measure_text_width("一二", super::TRAY_FONT_SIZE);
     assert!(w_cjk > w_ascii, "CJK 全角宽于 ASCII 半角");
 }
+
+// ─── 批次 6 补测：manual 配额平台的托盘取值（token/count/usd 后缀 + 无限额 —）───
+
+fn manual_platform(quota_source: &str, budgets: serde_json::Value) -> aidog_db::Platform {
+    let mut p = platform(0.0, "");
+    p.quota_source = quota_source.to_string();
+    p.manual_budgets = serde_json::from_value(budgets).expect("manual budgets");
+    p
+}
+
+fn mb(kind: &str, unit: &str, amount: f64, consumed: f64) -> serde_json::Value {
+    json!({"id": "b", "kind": kind, "unit": unit, "amount": amount, "consumed": consumed, "enabled": true})
+}
+
+#[test]
+fn manual_quota_token_budget_shows_T_suffix() {
+    let item = item_json(json!({"item_type": "platform", "platform_id": 1, "display": "balance"}));
+    let p = manual_platform("manual", json!([mb("total", "token", 1000.0, 880.0)]));
+    assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "T 120");
+}
+
+#[test]
+fn manual_quota_count_budget_shows_x_suffix() {
+    let p = manual_platform("manual", json!([mb("total", "count", 10.0, 1.0)]));
+    assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "x 9");
+}
+
+#[test]
+fn manual_quota_usd_budget_shows_money_and_disabled_budgets_ignored() {
+    let p = manual_platform("manual", json!([mb("total", "usd", 5.0, 2.5), mb("total", "count", 10.0, 9.0), json!({"id":"off","kind":"total","unit":"token","amount":1.0,"consumed":0.999,"enabled":false})]));
+    // enabled 只有 usd（余 2.5）与 count（余 1）：count 最紧 → "x 1"；usd 禁用注释：usd enabled=true 余 2.5 > count 余 1
+    assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "x 1");
+    let p_usd_only = manual_platform("manual", json!([mb("total", "usd", 5.0, 2.5)]));
+    assert_eq!(super::platform_item_parts(&p_usd_only, "balance", &usd(), None).1, "$2.5");
+}
+
+#[test]
+fn manual_quota_without_enabled_budgets_shows_dash_and_negative_clamps_to_zero() {
+    // 全禁用 → "—"
+    let p = manual_platform("manual", json!([json!({"id":"off","kind":"total","unit":"token","amount":1.0,"consumed":0.0,"enabled":false})]));
+    assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "—");
+    // consumed > amount → 余量钳 0
+    let p2 = manual_platform("manual", json!([mb("total", "token", 10.0, 99.0)]));
+    assert_eq!(super::platform_item_parts(&p2, "balance", &usd(), None).1, "T 0");
+    // amount=0 的条目不参与（filter amount>0）
+    let p3 = manual_platform("manual", json!([mb("total", "count", 0.0, 0.0)]));
+    assert_eq!(super::platform_item_parts(&p3, "balance", &usd(), None).1, "—");
+}
+
+#[test]
+fn non_manual_quota_source_ignores_manual_budgets() {
+    // quota_source 非 manual（auto/空）→ 即便写了 budgets 也走余额口径
+    let p = manual_platform("auto", json!([mb("total", "token", 1000.0, 880.0)]));
+    assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "$0");
+}
