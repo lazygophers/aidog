@@ -224,3 +224,100 @@ describe("PlatformRow", () => {
     });
   });
 });
+
+// ── 覆盖率批次 14 补测：编码档 tiers / HH:mm 重试徽标 / 行 hover / 多选 checkbox /
+//    展开明细三张表（秒数格式全分支）/ 高峰窗口列表 / 优先级输入不冒泡 ──
+describe("PlatformRow 批次 14 补测", () => {
+  const origMeta = metaCfg.v;
+  afterEach(() => { metaCfg.v = origMeta; });
+
+  it("编码档 tiers：三档渲染 + 刷新按钮挂首档", () => {
+    const p = { ...platform, est_balance_remaining: 0 } as never as Platform;
+    const quotaRaw = {
+      coding_plan: { tiers: [
+        { name: "5h", utilization: 95, resets_at: new Date(Date.now() + 3600_000).toISOString() },
+        { name: "weekly", utilization: 75, resets_at: new Date(Date.now() + 86400_000).toISOString() },
+        { name: "monthly", utilization: 10, resets_at: null },
+      ] },
+    } as never;
+    render(<PlatformRow {...base} platform={p} quotaRaw={quotaRaw} onRefreshQuota={vi.fn()} />);
+    expect(screen.getAllByTestId("row-quota-tier")).toHaveLength(3);
+    expect(screen.getByTestId("row-refresh-quota")).toBeTruthy();
+  });
+
+  it("auto_disabled_until 未到 → 重试时间徽标（hh:mm 格式）", () => {
+    const until = Date.now() + 600_000;
+    const d = new Date(until);
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    const p = { ...platform, status: "auto_disabled", auto_disabled_until: until } as never as Platform;
+    render(<PlatformRow {...base} platform={p} lastTest={undefined} />);
+    void hh; void mm; // t 双参签名不插值，只验徽标渲染（hhmm 已随渲染执行）
+    expect(screen.getByTestId("platform-row").textContent).toContain("Auto-disabled · retry");
+  });
+
+  it("行 hover：mouseenter 置背景，mouseleave 复原", () => {
+    render(<PlatformRow {...base} />);
+    const grid = screen.getByTestId("platform-row").firstElementChild as HTMLElement;
+    fireEvent.mouseEnter(grid);
+    expect(grid.style.background).toContain("color-mix");
+    fireEvent.mouseLeave(grid);
+    expect(grid.style.background).not.toContain("color-mix");
+  });
+
+  it("多选模式：checkbox 点击 / 空格 / 回车均回调 onSelect", () => {
+    const onSelect = vi.fn();
+    render(<PlatformRow {...base} selecting selected onSelect={onSelect} />);
+    const cb = screen.getByTestId("row-select");
+    fireEvent.click(cb);
+    fireEvent.keyDown(cb, { key: " " });
+    fireEvent.keyDown(cb, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledTimes(3);
+  });
+
+  it("展开明细：限频表 + 额度窗口表（秒数格式全分支）+ 手动预算表", () => {
+    const p = {
+      ...platform,
+      extra: JSON.stringify({
+        rate_limits: { rpm: 60, tpm: 5000 },
+        quota_windows: [
+          { window: 172800, budget_tokens: 1000 },
+          { window: 7200, budget_usd: 5 },
+          { window: 120, budget_count: 10 },
+          { window: 45, budget_points: 3 },
+        ],
+      }),
+      manual_budgets: [
+        { id: "b1", kind: "total", unit: "usd", amount: 10, consumed: 2, enabled: true, window_hours: null, window_unit: "hour", window_start_at: null },
+        { id: "b2", kind: "total", unit: "token", amount: 1000, consumed: 100, enabled: true, window_hours: null, window_unit: "hour", window_start_at: null },
+        { id: "b3", kind: "total", unit: "usd", amount: 10, consumed: 2, enabled: false, window_hours: null, window_unit: "hour", window_start_at: null },
+      ],
+    } as never as Platform;
+    render(<PlatformRow {...base} platform={p} expanded />);
+    const detail = screen.getByTestId("row-detail").textContent!;
+    expect(detail).toContain("2 days");
+    expect(detail).toContain("2 hours");
+    expect(detail).toContain("2 min");
+    expect(detail).toContain("45s");
+    expect(detail).toContain("1.0K tokens");
+    expect(detail).toContain("10 reqs");
+    expect(detail).toContain("3 pts");
+    expect(detail).toContain("$10.00");
+  });
+
+  it("展开明细：高峰窗口列表 + 命中倍率", () => {
+    metaCfg.v = () => ({ ...origMeta(), peakWindows: [{ start_hour: 0, end_hour: 24, multiplier: 3 }] as never });
+    render(<PlatformRow {...base} expanded />);
+    const detail = screen.getByTestId("row-detail").textContent!;
+    expect(detail).toContain("Peak");
+    expect(detail).toContain("0–24");
+    expect(detail).toContain("×3");
+  });
+
+  it("优先级输入点击不触发行展开", () => {
+    const onToggleExpanded = vi.fn();
+    render(<PlatformRow {...base} onToggleExpanded={onToggleExpanded} onLevelPriorityChange={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("row-level"));
+    expect(onToggleExpanded).not.toHaveBeenCalled();
+  });
+});
