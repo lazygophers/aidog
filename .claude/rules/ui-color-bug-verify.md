@@ -10,6 +10,10 @@ select.tsx → mono.ts → tokens.generated.ts → globals.css 的变量链 + ca
 4. **agent 自报的视觉验证结论（无遮挡 / 无重叠 / 动画正常）采信前自己真渲染截图核对几何。** reduced-motion 动画同样靠真组件浏览器几何断言（相交断言先红）验证。几何类断言红 = 真先红，比「目测正常」强一级。
 5. **壳层（WKWebView）行为复现用 `channel: "webkit"`**：Tauri macOS 壳是 WKWebView，Chrome 复现到 ≠ 壳层没问题；本机 webkit-2388 已手动装进 `~/Library/Caches/ms-playwright/`。缓存被清或 revision 漂移时的手动安装法：revision 从 `node_modules/playwright-core/browsers.json` 读，`https://registry.npmmirror.com/-/binary/playwright/builds/webkit/<rev>/webkit-mac-15-arm64.zip` 直连可下（官方 CDN 无代理卡死，npmmirror 直连通过），zip 解压进 `~/Library/Caches/ms-playwright/webkit-<rev>/` 后写入空文件 `INSTALLATION_COMPLETE`，headless 起浏览器读 UA 冒烟即算装成。
 
+## 菜单点击无反应：对照事件时序
+
+菜单项触发视图切换时，先真渲染复现，再对照同步切换与延后切换，记录页面是否响应及调用栈。`src/pages/Groups/GroupListItem.tsx::GroupListItem` 曾在 Radix 菜单关闭时同步卸载触发器，主线程卡在 React passive effects；延后切换后 Chrome 与 Playwright WebKit 对照通过（commit 55a6f506c）。Playwright WebKit 的结果与真实 Tauri 壳层验收分开记录；mock 取证遵守下方网络隔离规则。
+
 ## 全库同类 bug 审计流程
 
 发现一个 accent 误用后，同 session 内做全库清查：

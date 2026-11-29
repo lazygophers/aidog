@@ -117,6 +117,7 @@
 - 护栏 `yarn check:modal`（`scripts/check-modal-centering.mjs`，已进 `make lint`）：查 ① globals.css unlayered 区无 position ② 两个 ui 组件仍带保障类 ③ 手写居中遮罩必须 createPortal。
 - 应用图标：源 `src-tauri/icons/source/logo.svg`，`yarn tauri icon <1024 源图>` 生成全套后须还原 `src-tauri/icons/android/values/ic_launcher_background.xml`（工具会改成 `#FFFFFF`），32px 及以下 / `icon.icns` / `icon.ico` 用设计稿小尺寸版覆盖；菜单栏模板图 `icons/tray-template.tiff`（`menubar.rs`），macOS Dock 运行时深浅切换在 `aidog_core/src/dock_icon.rs`（读 `icons/dock-{light,dark}.png`）。
 - **禁用右侧抽屉（Sheet / drawer）**（`components/ui/sheet.tsx` 已删）：编辑类主流程（如平台编辑）用独立全页，其余浮层用居中 Dialog（`createPortal(document.body)`），禁新增 side 滑入面板。
+- **Radix 菜单项切换视图**：`onSelect` 同步切换并卸载菜单触发器曾导致主线程冻结；沿用 `GroupListItem.tsx::GroupListItem` 的延后切换先例，按 `.claude/rules/ui-color-bug-verify.md` 的事件时序对照法验证。
 - 数值格式化统一走 `utils/formatters.ts`，禁页内重复定义 formatNumber 等
 - locale JSON（`src-tauri/crates/aidog_i18n/locales/*.json`）按功能域分组、非字典序：补 key 用文本级插入到同域锚点行，禁 `sorted()` 整文件重写（曾致 ±1804 行 diff）；门禁 `yarn check:i18n`。
 - huashu-design 的 `design_lint`（python playwright）在本机不可用，外观账本记不成——视觉验证替代 = agent 手写 node Playwright 脚本真渲染截图（`channel: "chrome"`，取证法 `.claude/rules/ui-color-bug-verify.md`），主会话目检代偿外观账本；不因缺 python playwright 把视觉验证整段跳过。
