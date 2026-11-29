@@ -1250,10 +1250,6 @@ mod exhausted_terminal_tests {
             .rate
             .begin(p2.id, &cfg.platform_limits(now), now, 0)
             .expect("预占 p2 名额");
-        {
-            let probe = state.scheduler.rate.begin(p1.id, &cfg.platform_limits(aidog_db::now()), aidog_db::now(), 0);
-            eprintln!("PROBE after hold: some={}", probe.is_some());
-        }
         let mut log = ProxyLog { id: "t299-rate-gate".into(), group_key: "gk-run".into(), ..Default::default() };
         let mut attempts: Vec<ProxyAttempt> = Vec::new();
         let log_settings = ProxyLogSettings::default();
