@@ -18,12 +18,14 @@ out
 
 # Test coverage output (vitest)
 coverage/
+coverage-full/
 
 # Docs build output (Rspress)
 doc_build/
 
 # Rust build
 /src-tauri/target
+/src-tauri/target-cov
 
 # Secrets / env
 .env
