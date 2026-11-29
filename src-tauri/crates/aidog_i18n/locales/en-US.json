@@ -1600,6 +1600,8 @@
   "topbar.palettePlaceholder": "Jump to…",
   "topbar.paletteNoResults": "No results",
   "topbar.search": "Search (⌘K)",
+  "notFound.desc": "Page not found",
+  "notFound.backHome": "Back to home",
   "nav.logs": "Proxy Log",
   "nav.mcp": "MCP",
   "nav.sessions": "Sessions",

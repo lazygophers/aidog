@@ -95,7 +95,7 @@ export function Settings() {
   // Last-saved baseline signature for dirty tracking.
   const [baseline, setBaseline] = useState<string>("");
   // Pending navigation awaiting unsaved-changes confirmation.
-  const [pendingNav, setPendingNav] = useState<{ proceed: () => void } | null>(null);
+  const [pendingNav, setPendingNav] = useState<{ proceed: () => void; cancel?: () => void } | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -378,8 +378,8 @@ export function Settings() {
   // ── Navigation guard: intercept page/tab switches while dirty ──
   useEffect(() => {
     if (!dirty) return; // No guard when clean → navigation flows freely.
-    const unregister = registerNavGuard((proceed) => {
-      setPendingNav({ proceed });
+    const unregister = registerNavGuard((proceed, cancel) => {
+      setPendingNav({ proceed, cancel });
     });
     return unregister;
   }, [dirty]);
@@ -400,6 +400,13 @@ export function Settings() {
     const proceed = pendingNav?.proceed;
     setPendingNav(null);
     proceed?.();
+  }, [pendingNav]);
+
+  // 弹窗「取消」：除关弹窗外，还要通知发起方（react-router blocker 需 reset，
+  // 否则 blocked 态挂着，后续导航全被吞——票 B）。
+  const handleCancelLeave = useCallback(() => {
+    pendingNav?.cancel?.();
+    setPendingNav(null);
   }, [pendingNav]);
 
   // Render a single section's inner content (inside its Liquid Glass card).
@@ -602,7 +609,7 @@ export function Settings() {
           saving={saving}
           onSave={handleSaveAndLeave}
           onDiscard={handleDiscardAndLeave}
-          onCancel={() => setPendingNav(null)}
+          onCancel={handleCancelLeave}
         />
       )}
     </div>

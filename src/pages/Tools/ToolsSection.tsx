@@ -93,7 +93,7 @@ export function ToolsSection() {
   const fetchCard = useMcpToolsCard<FetchDraft>((v) => readFetchView(v?.fetch), (d) => ({ fetch: d }));
   const [sourceList, setSourceList] = useState<SearchSource[]>([]);
   const [selected, setSelected] = useState<CardId>("web_search");
-  const [pendingNav, setPendingNav] = useState<{ proceed: () => void } | null>(null);
+  const [pendingNav, setPendingNav] = useState<{ proceed: () => void; cancel?: () => void } | null>(null);
   const [savedCard, setSavedCard] = useState<ToolsCardId | "">("");
   // 最近一次持久化的卡值：rail 状态按已存配置算，草稿改动不影响状态显示
   const [saveError, setSaveError] = useState("");
@@ -161,7 +161,7 @@ export function ToolsSection() {
   // 未保存离开拦截：页面级一个 dirty 汇总，挂载期间只此一个 guard（last wins）
   useEffect(() => {
     if (unsavedCount === 0) return;
-    return registerNavGuard((proceed) => setPendingNav({ proceed }));
+    return registerNavGuard((proceed, cancel) => setPendingNav({ proceed, cancel }));
   }, [unsavedCount]);
 
   const discardAndLeave = () => {
@@ -383,14 +383,15 @@ export function ToolsSection() {
         <div className="min-w-0">{detailCard}</div>
       </div>
 
-      <Dialog open={pendingNav !== null} onOpenChange={(o) => { if (!o) setPendingNav(null); }}>
+      {/* 取消时通知发起方（blocker reset，票 B），再关弹窗 */}
+      <Dialog open={pendingNav !== null} onOpenChange={(o) => { if (!o) { pendingNav?.cancel?.(); setPendingNav(null); } }}>
         <DialogContent data-testid="tools-leave-dialog" className="max-w-sm">
           <DialogHeader>
             <DialogTitle>{t("tools.unsaved.leaveTitle")}</DialogTitle>
             <DialogDescription>{t("tools.unsaved.leaveBody", { count: unsavedCount })}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
-            <Button variant="outline" data-testid="tools-leave-cancel" onClick={() => setPendingNav(null)}>
+            <Button variant="outline" data-testid="tools-leave-cancel" onClick={() => { pendingNav?.cancel?.(); setPendingNav(null); }}>
               {t("tools.unsaved.leaveCancel")}
             </Button>
             <Button data-testid="tools-leave-confirm" onClick={discardAndLeave}>
