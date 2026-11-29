@@ -61,39 +61,6 @@ pub(crate) fn note_retry_at(log: &mut ProxyLog, at_ms: Option<i64>) {
     }
 }
 
-/// 一次请求的上游调用配额（分组「最大尝试次数」，请求尝试-逐次重算 票 01）：
-/// 换平台与同平台换模型各调用一次都计 1，用尽即停；四类请求经 `AttemptLoop` 共用。
-pub(crate) struct CallBudget {
-    max: usize,
-    used: usize,
-}
-
-impl CallBudget {
-    /// DB 里不合法的 0 按 1 处理（至少调用一次）。
-    pub(crate) fn new(max_attempts: u32) -> Self {
-        Self { max: (max_attempts as usize).max(1), used: 0 }
-    }
-    pub(crate) fn max(&self) -> usize {
-        self.max
-    }
-    pub(crate) fn exhausted(&self) -> bool {
-        self.used >= self.max
-    }
-    /// 只计数：返回 true = 这是配额内最后一次。
-    pub(crate) fn count_call(&mut self) -> bool {
-        self.used += 1;
-        self.exhausted()
-    }
-    /// 逐次重算版（聊天）：最后一次时把从未尝试（`tried` 之外）的入选候选补记为 retry-limit。
-    pub(crate) fn begin_call_untried(&mut self, log: &mut ProxyLog, tried: &[u64]) -> bool {
-        let last = self.count_call();
-        if last && let Some(r) = log.routing.as_mut() {
-            r.mark_retry_limit_untried(self.max as u32, tried);
-        }
-        last
-    }
-}
-
 /// 单个模型的一次上游尝试（聊天的「发一次」实现，票 299）。`has_next_model`：链上还有备选；
 /// `switched`：置 true 表示本次失败属模型类、已留痕未记账，调用方应换下一个模型重发（返回值此时无意义）。
 #[allow(clippy::too_many_arguments)]
