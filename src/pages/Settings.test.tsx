@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "../test/render";
 import { Settings } from "./Settings";
 import { requestNavigation } from "../utils/navGuard";
@@ -11,7 +11,34 @@ vi.mock("../services/api", () => ({
   settingsPresetApi: { list: presetList },
   claudeSettingsImportApi: { readDefault: vi.fn(), outputStyles: vi.fn().mockResolvedValue([]) },
 }));
-vi.mock("../services/claude-settings-schema", () => ({ SECTIONS: [] }));
+const schemaState = vi.hoisted(() => ({ sections: [] as any[] }));
+vi.mock("../services/claude-settings-schema", () => ({ get SECTIONS() { return schemaState.sections; } }));
+vi.mock("../components/settings/editors", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../components/settings/editors")>();
+  return {
+    ...orig,
+    FieldRenderer: ({ field, value, onChange, defaultValue, onReset }: any) => (
+      <div data-testid={`field-${field.key}`}>
+        <input data-testid={`field-input-${field.key}`} value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
+        <span data-testid={`field-def-${field.key}`}>{defaultValue === undefined ? "nodef" : "hasdef"}</span>
+        {onReset && <button data-testid={`field-reset-${field.key}`} onClick={onReset} />}
+      </div>
+    ),
+    EnvEditor: ({ env, onChange }: any) => <div data-testid="inline-env" data-empty={Object.keys(env).length === 0 ? "1" : "0"}><button data-testid="env-set" onClick={() => onChange({ K: "v" })} /></div>,
+    PermissionsSectionInline: ({ updateField }: any) => <div data-testid="inline-permissions"><button data-testid="perm-set" onClick={() => updateField("permissions", { allow: ["x"] })} /></div>,
+    SandboxSectionInline: ({ sandboxValue }: any) => <div data-testid="inline-sandbox" data-set={sandboxValue ? "1" : "0"} />,
+    PluginsSectionInline: ({ config }: any) => <div data-testid="inline-plugins" data-attrib={config.attribution ? "1" : "0"} />,
+    HooksSectionInline: ({ hooksValue }: any) => <div data-testid="inline-hooks" data-set={hooksValue ? "1" : "0"} />,
+    StatusLineSection: () => <div data-testid="inline-status" />,
+    ImportDiffModal: ({ diff, onApply, onClose }: any) => (
+      <div data-testid="import-diff-modal" id="import-diff-modal">
+        <button data-testid="import-apply" onClick={() => onApply(new Set(diff.map((n: any) => n.path)))} />
+        <button data-testid="import-close" onClick={onClose} />
+        <span data-testid="import-title">{JSON.stringify(diff.map((n: any) => n.path))}</span>
+      </div>
+    ),
+  };
+});
 vi.mock("../components/shared/JsonCodeEditor", () => ({
   JsonCodeEditor: ({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) => (
     <><textarea aria-label="JSON" value={value} onChange={(e) => onChange(e.target.value)} />{error && <p role="alert">{error}</p>}</>
@@ -129,5 +156,230 @@ describe("load recommended presets", () => {
     await waitFor(() => expect(document.querySelector("#preset-picker")).toBeNull());
     expect(document.querySelector("#import-diff-modal")).toBeNull();
     expect(save()).toBeDisabled();
+  });
+});
+
+// ── 批次6：GUI 模式全链路（inline 区块 / 保存 / 搜索 / 导入 / 导航守卫 / 归因）──
+
+const guiSections = () => {
+  schemaState.sections = [
+    { id: "core", labelKey: "settings.sec_core", fields: [
+      { key: "model", label: "Model", type: "string" },
+      { key: "alphaKey", label: "Alpha", type: "string", description: "Alpha desc" },
+    ] },
+    { id: "permissions", labelKey: "settings.sec_permissions", fields: [] },
+    { id: "env", labelKey: "settings.sec_env", fields: [] },
+    { id: "sandbox", labelKey: "settings.sec_sandbox", fields: [] },
+    { id: "plugins", labelKey: "settings.sec_plugins", fields: [] },
+    { id: "hooks", labelKey: "settings.sec_hooks", fields: [] },
+    { id: "status", labelKey: "settings.sec_status", fields: [] },
+    { id: "advanced", labelKey: "settings.sec_advanced", fields: [] },
+  ];
+};
+
+describe("Settings GUI mode", () => {
+  let ioCbs: Array<(entries: Array<{ isIntersecting: boolean; intersectionRatio: number; target: HTMLElement }>) => void>;
+  let scrollIntoViewSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    guiSections();
+    ioCbs = [];
+    scrollIntoViewSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewSpy as unknown as Element["scrollIntoView"];
+    vi.stubGlobal("ResizeObserver", class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe() { this.cb(); } disconnect() {} unobserve() {} });
+    vi.stubGlobal("IntersectionObserver", class { cb: any; constructor(cb: any) { ioCbs.push(cb); } observe() {} disconnect() {} unobserve() {} });
+  });
+  afterEach(() => { schemaState.sections = []; });
+
+  const renderGui = async () => {
+    render(<Settings />);
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    await act(async () => {});
+  };
+  const searchBox = () => screen.getByPlaceholderText("settings.search") as HTMLInputElement;
+
+  it("渲染全部 inline 区块与字段卡；字段键入 → config 变化 → dirty 可保存", async () => {
+    await renderGui();
+    for (const id of ["inline-permissions", "inline-env", "inline-sandbox", "inline-plugins", "inline-hooks", "inline-status"]) {
+      expect(screen.getByTestId(id)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("field-model")).toBeInTheDocument();
+    expect(screen.getByTestId("field-def-model")).toHaveTextContent("hasdef"); // oss 预设 model=default → 有推荐默认
+    expect(screen.getByTestId("field-def-alphaKey")).toHaveTextContent("nodef");
+    fireEvent.change(screen.getByTestId("field-input-model"), { target: { value: "draft-x" } });
+    expect(screen.getByRole("button", { name: "action.save" })).toBeEnabled();
+  });
+
+  it("reset 按钮 → updateField 回推荐默认；env/permissions 回调接线", async () => {
+    await renderGui();
+    // env 先写（reset 会经配对链往 env 里补 ANTHROPIC_MODEL，顺序反了会把 model 删掉）
+    fireEvent.click(screen.getByTestId("env-set"));
+    fireEvent.click(screen.getByTestId("perm-set"));
+    fireEvent.click(screen.getByTestId("field-reset-model"));
+    fireEvent.click(screen.getByTestId("field-input-alphaKey"));
+    expect(screen.getByTestId("field-input-alphaKey")).toHaveValue("");
+    fireEvent.change(screen.getByTestId("field-input-alphaKey"), { target: { value: "a" } });
+    expect(screen.getByTestId("field-input-alphaKey")).toHaveValue("a");
+    fireEvent.click(screen.getByRole("button", { name: "action.save" }));
+    await waitFor(() => expect(api.set).toHaveBeenCalled());
+    const saved = api.set.mock.calls.at(-1)![2] as Record<string, any>;
+    expect(saved.model).toBe("default");
+    expect(saved.env).toMatchObject({ K: "v", ANTHROPIC_MODEL: "default" });
+    expect(saved.permissions).toEqual({ allow: ["x"] });
+    expect(saved.alphaKey).toBe("a");
+    expect(await screen.findByText("settings.saved")).toBeInTheDocument();
+  });
+
+  it("保存失败 → 不改 baseline，无 toast", async () => {
+    api.set.mockRejectedValueOnce(new Error("db locked"));
+    await renderGui();
+    fireEvent.change(screen.getByTestId("field-input-alphaKey"), { target: { value: "a" } });
+    fireEvent.click(screen.getByRole("button", { name: "action.save" }));
+    await waitFor(() => expect(api.set).toHaveBeenCalled());
+    expect(screen.queryByText("settings.saved")).toBeNull();
+  });
+
+  it("Cmd+S dirty 时保存；搜索命中 section / field / 无命中空态", async () => {
+    await renderGui();
+    fireEvent.change(screen.getByTestId("field-input-alphaKey"), { target: { value: "a" } });
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    await waitFor(() => expect(api.set).toHaveBeenCalled());
+
+    // section 标签命中 → 显示整节字段
+    fireEvent.change(searchBox(), { target: { value: "sec_core" } });
+    expect(screen.getByTestId("field-input-model")).toBeInTheDocument();
+    // 字段 key 命中 → 只显示命中字段（model 被过滤）
+    fireEvent.change(searchBox(), { target: { value: "alphakey" } });
+    expect(screen.queryByTestId("field-input-model")).toBeNull();
+    expect(screen.getByTestId("field-input-alphaKey")).toBeInTheDocument();
+    // 无命中 → 空态提示
+    fireEvent.change(searchBox(), { target: { value: "no-such-thing" } });
+    expect(screen.getByText("settings.searchNoMatch")).toBeInTheDocument();
+  });
+
+  it("滚动 spy：IntersectionObserver 命中 → activeSection；chip 点击 → scrollIntoView", async () => {
+    await renderGui();
+    const el = document.querySelector('[data-section-id="env"]') as HTMLElement;
+    ioCbs.forEach((cb) => cb([{ isIntersecting: true, intersectionRatio: 1, target: el }]));
+    // 锚点 chip 点击 → jumpToSection
+    fireEvent.click(screen.getByRole("button", { name: "settings.sec_advanced" }));
+    expect(scrollIntoViewSpy).toHaveBeenCalled();
+  });
+
+  it("loadRecommended：空 presets → toast；同配置 → noRecommendedDiff；有 diff → 弹窗应用", async () => {
+    // 场景 A：无预设 → empty toast
+    presetList.mockResolvedValue([]);
+    const ra = render(<Settings />);
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    await act(async () => {});
+    fireEvent.click(screen.getAllByRole("button", { name: /settings\.loadRecommended/ })[0]);
+    expect(await screen.findByText("settings.preset.empty")).toBeInTheDocument();
+    ra.unmount();
+
+    // 场景 B：与当前配置一致 → 无 diff toast（需新挂载读取新预设清单）
+    presetList.mockResolvedValue([{ id: "oss", name: "oss", config: { model: "saved" } }]);
+    const rb = render(<Settings />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    fireEvent.click(screen.getAllByRole("button", { name: /settings\.loadRecommended/ })[0]);
+    expect(await screen.findByText("settings.noRecommendedDiff")).toBeInTheDocument();
+    rb.unmount();
+
+    // 场景 C：有 diff → 弹窗应用
+    presetList.mockResolvedValue([{ id: "oss", name: "oss", config: { model: "pro", brand: "x" } }]);
+    const rc = render(<Settings />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(3));
+    await act(async () => {});
+    fireEvent.click(screen.getAllByRole("button", { name: /settings\.loadRecommended/ })[0]);
+    await waitFor(() => expect(screen.getByTestId("import-diff-modal")).toBeInTheDocument());
+    expect(screen.getByTestId("import-title")).toHaveTextContent("model");
+    fireEvent.click(screen.getByTestId("import-apply"));
+    await waitFor(() => expect(screen.getByText("settings.loadedRecommended")).toBeInTheDocument());
+    fireEvent.change(searchBox(), { target: { value: "sec_core" } });
+    expect((screen.getByTestId("field-input-model") as HTMLInputElement).value).toBe("pro");
+    expect((screen.getByTestId("field-input-alphaKey") as HTMLInputElement).value).toBe("");
+    rc.unmount();
+  });
+
+  it("从 Claude Code 导入：无 diff toast / 弹窗应用 / 失败 toast", async () => {
+    const readDefault = (await import("../services/api")).claudeSettingsImportApi.readDefault as ReturnType<typeof vi.fn>;
+    await renderGui();
+    readDefault.mockResolvedValueOnce({ model: "saved" });
+    fireEvent.click(screen.getByRole("button", { name: /settings\.importFromClaudeCode/ }));
+    expect(await screen.findByText("settings.noDiff")).toBeInTheDocument();
+
+    readDefault.mockResolvedValueOnce({ alphaKey: "z2" });
+    fireEvent.click(screen.getByRole("button", { name: /settings\.importFromClaudeCode/ }));
+    await waitFor(() => expect(screen.getByTestId("import-diff-modal")).toBeInTheDocument());
+    expect(screen.getByTestId("import-title")).toHaveTextContent("alphaKey");
+    fireEvent.click(screen.getByTestId("import-apply"));
+    await waitFor(() => expect(screen.getByText("settings.imported")).toBeInTheDocument());
+    fireEvent.change(searchBox(), { target: { value: "sec_core" } });
+    expect((screen.getByTestId("field-input-alphaKey") as HTMLInputElement).value).toBe("z2");
+
+    readDefault.mockRejectedValueOnce(new Error("no file"));
+    fireEvent.click(screen.getByRole("button", { name: /settings\.importFromClaudeCode/ }));
+    expect(await screen.findByText(/settings\.importFailed/)).toBeInTheDocument();
+  });
+
+  it("导航守卫：Save and leave / Discard / Cancel", async () => {
+    await renderGui();
+    fireEvent.change(screen.getByTestId("field-input-alphaKey"), { target: { value: "a" } });
+    expect(screen.getByRole("button", { name: "action.save" })).toBeEnabled();
+    const proceed = vi.fn();
+    const cancel = vi.fn();
+    await act(async () => { requestNavigation(proceed, cancel); });
+    expect(screen.getByTestId("unsaved-modal")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "settings.saveAndLeave" }));
+    await waitFor(() => expect(proceed).toHaveBeenCalled());
+    expect(api.set).toHaveBeenCalled();
+    expect(screen.queryByTestId("unsaved-modal")).toBeNull();
+
+    fireEvent.change(screen.getByTestId("field-input-model"), { target: { value: "y" } });
+    const proceed2 = vi.fn();
+    const cancel2 = vi.fn();
+    await act(async () => { requestNavigation(proceed2, cancel2); });
+    fireEvent.click(screen.getByRole("button", { name: "settings.discardChanges" }));
+    expect(proceed2).toHaveBeenCalled();
+    expect(screen.queryByTestId("unsaved-modal")).toBeNull();
+
+    fireEvent.change(screen.getByTestId("field-input-model"), { target: { value: "z" } });
+    const proceed3 = vi.fn();
+    const cancel3 = vi.fn();
+    await act(async () => { requestNavigation(proceed3, cancel3); });
+    fireEvent.click(screen.getByRole("button", { name: "action.cancel" }));
+    expect(cancel3).toHaveBeenCalled();
+    expect(proceed3).not.toHaveBeenCalled();
+  });
+
+  it("config 加载失败 → console.error；advanced 归因编辑", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    api.get.mockRejectedValueOnce(new Error("boom"));
+    render(<Settings />);
+    await waitFor(() => expect(errSpy).toHaveBeenCalled());
+    errSpy.mockRestore();
+  });
+
+  it("advanced 归因：commit / pr 输入 → attribution 键写入；清空 → 删键", async () => {
+    await renderGui();
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[placeholder^="e.g. Your Name"]'));
+    expect(inputs).toHaveLength(2);
+    fireEvent.change(inputs[0], { target: { value: "Lu <lu@x>" } });
+    fireEvent.click(screen.getByRole("button", { name: "action.save" }));
+    await waitFor(() => expect(api.set).toHaveBeenCalled());
+    expect((api.set.mock.calls.at(-1)![2] as any).attribution.commit).toBe("Lu <lu@x>");
+    fireEvent.change(inputs[0], { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "action.save" }));
+    await waitFor(() => expect((api.set.mock.calls.at(-1)![2] as any).attribution).toBeUndefined());
+  });
+
+  it("load 异常路径（storage 空时回填推荐配置）", async () => {
+    api.get.mockResolvedValueOnce(null);
+    render(<Settings />);
+    await waitFor(() => expect(api.set).not.toHaveBeenCalled());
+    await act(async () => {});
+    // 空存储 → 用 oss 预设默认配置填充（model=default）
+    fireEvent.change(searchBox(), { target: { value: "sec_core" } });
+    expect((screen.getByTestId("field-input-model") as HTMLInputElement).value).toBe("default");
   });
 });

@@ -2,16 +2,30 @@
 // 文案断言说明：本文件 t 用自带 stub（fallback 原样返回），文本确定性等价于字面量，
 // 不受 locale 编辑影响——与 WindowsEditModal.test.tsx 头注释的「禁按文案断言」不冲突
 // （那条禁的是共享 i18n 实例的译文断言）。
-import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent, waitFor } from "../../test/render";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, fireEvent, waitFor, screen } from "../../test/render";
 import { useState } from "react";
-import { ManualBudgetsFields, RateLimitsSection, PeakSection, DirectModelsSection, AppbuilderKeySection, ClientWhitelistSection } from "./formSections";
-import type { ManualBudget, RateLimitsBundle, TimeWindow, ClientUaRule } from "../../services/api";
+import { ManualBudgetsFields, RateLimitsSection, PeakSection, DirectModelsSection, AppbuilderKeySection, ClientWhitelistSection, ApiKeyField, QuotaScriptFields, DevinConfigSection, PassthroughConfigSection, PassThroughSection, BreakerSection, GroupAssignSection, ExpirySection, QuotaSection, draftToBundle } from "./formSections";
+import type { ManualBudget, RateLimitsBundle, TimeWindow, ClientUaRule, DevinConfig } from "../../services/api";
 import type { PlanQuotaTier } from "../domains/platforms/defaults";
-import { getDefaultModelList, getDefaultPeak } from "../../domains/platforms";
+import { getDefaultModelList, getDefaultPeak, getDefaultPlanQuotas } from "../../domains/platforms";
 import { emptyDraft, type PlatformDraft } from "../../domains/platforms/platformDraft";
 
 const d = (over: Partial<PlatformDraft> = {}): PlatformDraft => ({ ...emptyDraft(), ...over });
+
+vi.mock("../../services/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../services/platform")>()),
+  writeText: vi.fn(async () => {}),
+}));
+
+const quotaApiMocks = vi.hoisted(() => ({ magpieNames: vi.fn(async () => ["acc-a", "acc-b"]), query: vi.fn() }));
+vi.mock("../../services/api", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../../services/api")>();
+  return {
+    ...orig,
+    quotaApi: { ...orig.quotaApi, magpieNames: quotaApiMocks.magpieNames, query: quotaApiMocks.query },
+  };
+});
 
 vi.mock("../../domains/platforms", async (importOriginal) => {
   const orig = await importOriginal<typeof import("../../domains/platforms")>();
@@ -20,12 +34,29 @@ vi.mock("../../domains/platforms", async (importOriginal) => {
     // PeakSection 的 preset RPC：空 resolve（「该平台无默认高峰配置」分支）
     getDefaultPeak: vi.fn(async () => [] as TimeWindow[]),
     getDefaultModelList: vi.fn(async () => [] as string[]),
+    getDefaultPlanQuotas: vi.fn(async () => [] as PlanQuotaTier[]),
     getDefaultRateLimitPolicies: vi.fn(async () => ({
       policies: [{ id: "v1", label: "V1", source_url: "https://example.com/v1", concurrency: 20, rpm: 100 }],
       lastUpdated: 500,
     })),
   };
 });
+
+// Radix Select / 交互所需的 DOM 能力补齐（Groups.test 同款）
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};
+Element.prototype.scrollIntoView ??= (() => {});
+
+/** 打开第 triggerIndex 个 combobox 并点选指定文案的 option。 */
+async function pickCombobox(container: HTMLElement, triggerIndex: number, optionText: string) {
+  const trigger = container.querySelectorAll('[role="combobox"]')[triggerIndex] as HTMLElement;
+  // Radix 2.x：trigger keyDown OPEN_KEYS 开启；item 上直接 keyDown Enter 选中（onPointerUp 需要 pointerType=mouse，jsdom 事件不带）
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  const opt = await screen.findByRole("option", { name: optionText });
+  fireEvent.keyDown(opt, { key: "Enter" });
+}
+
 
 vi.mock("../../domains/platforms/modelPrices", () => ({
   useModelPrices: () => new Map(),
@@ -548,7 +579,7 @@ describe("ClientWhitelistSection — 客户端白名单（票 03）", () => {
 });
 
 // ── RateLimitsSection — 额度窗口执行（2026-11-16）：启用开关 + 重置方式 ──
-import { bundleToDraft, draftToBundle } from "./formSections";
+import { bundleToDraft } from "./formSections";
 
 describe("额度窗口 执行字段（enabled / reset_mode）", () => {
   it("旧 bundle（无新键）→ 编辑态缺省 enabled=true / resetMode=sliding", () => {
@@ -597,5 +628,535 @@ describe("额度窗口 执行字段（enabled / reset_mode）", () => {
     expect(q().getAttribute("aria-invalid")).toBe("true");
     const next = patch.mock.calls.at(-1)![0].rateLimits as RateLimitsBundle;
     expect(next.quota_windows, "预算 0 的行不落 bundle").toBeUndefined();
+  });
+});
+
+// ── 批次6 覆盖补充：认证件 / 脚本 requires / Devin / 透传两区 / 熔断 / 分组 / 到期 ──
+
+describe("ApiKeyField — 显隐与复制", () => {
+  it("单行：键入 → onChange；点显隐按钮 → onToggleShow", () => {
+    const onChange = vi.fn();
+    const onToggleShow = vi.fn();
+    const { container } = render(<ApiKeyField value="tok" onChange={onChange} show={false} onToggleShow={onToggleShow} />);
+    const input = container.querySelector("input")!;
+    expect(input.getAttribute("type")).toBe("password");
+    fireEvent.change(input, { target: { value: "tok2" } });
+    expect(onChange).toHaveBeenCalledWith("tok2");
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(b => b.title === "Show token")!);
+    expect(onToggleShow).toHaveBeenCalled();
+  });
+
+  it("多行 textarea：键入按行数撑高并回传原值", () => {
+    const onChange = vi.fn();
+    const { container } = render(<ApiKeyField value={"a\nb"} onChange={onChange} show onToggleShow={vi.fn()} multiline placeholder="Tokens" />);
+    const ta = container.querySelector("textarea")!;
+    expect(ta.getAttribute("rows")).toBe("2");
+    fireEvent.change(ta, { target: { value: "a\nb\nc" } });
+    expect(onChange).toHaveBeenCalledWith("a\nb\nc");
+  });
+
+  it("编辑态带复制按钮 → writeText 回传现值", async () => {
+    const { writeText } = await import("../../services/platform");
+    const { container } = render(<ApiKeyField value="copy-me" onChange={vi.fn()} show onToggleShow={vi.fn()} editing />);
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(b => b.title === "Copy token")!);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("copy-me"));
+  });
+});
+
+const variant = (over: Partial<import("../../services/api").QuotaScriptVariant> = {}): import("../../services/api").QuotaScriptVariant => ({
+  id: "v1", name: "Magpie", script: "return {}", requires: [
+    { key: "magpie_name", label: "Account" },
+    { key: "user_token", label: "Token" },
+  ], ...over,
+} as import("../../services/api").QuotaScriptVariant);
+
+describe("QuotaScriptFields — magpie requires 与通用 requires", () => {
+  const base = {
+    protocol: "newapi" as const, variants: [variant()], onVariantChange: vi.fn(),
+    customScript: "", onCustomScriptChange: vi.fn(), requires: {} as Record<string, string>,
+    onRequiresChange: vi.fn(), locale: "zh-Hans", t, customOnly: false, selection: "v1",
+    fellBack: false, selVariant: variant(), baseUrl: "https://x", apiKey: "k",
+  };
+  beforeEach(() => {
+    quotaApiMocks.magpieNames.mockClear().mockResolvedValue(["acc-a", "acc-b"]);
+  });
+
+  it("通用 requires 文本框键入 → onRequiresChange(key, value)", () => {
+    const onRequiresChange = vi.fn();
+    const { container } = render(<QuotaScriptFields {...base} onRequiresChange={onRequiresChange} />);
+    const token = container.querySelector('input[placeholder="user_token"]') as HTMLInputElement;
+    fireEvent.change(token, { target: { value: "tk" } });
+    expect(onRequiresChange).toHaveBeenCalledWith("user_token", "tk");
+  });
+
+  it("newapi 用户 ID 输入框 → onRequiresChange(user_id)", () => {
+    const onRequiresChange = vi.fn();
+    const { container } = render(<QuotaScriptFields {...base} onRequiresChange={onRequiresChange} />);
+    const uid = container.querySelector('[data-testid="quota-newapi-user-id"]') as HTMLInputElement;
+    fireEvent.change(uid, { target: { value: "42" } });
+    expect(onRequiresChange).toHaveBeenCalledWith("user_id", "42");
+  });
+
+  it("magpie 账户行：Load names 拉取账户进下拉选项", async () => {
+    const { container } = render(<QuotaScriptFields {...base} />);
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(b => b.textContent!.includes("Load names"))!);
+    await waitFor(() => expect(quotaApiMocks.magpieNames).toHaveBeenCalledWith("https://x", "k"));
+    fireEvent.keyDown(container.querySelector('[data-testid="magpie-account-select"]')!, { key: "ArrowDown" });
+    expect(await screen.findByRole("option", { name: "acc-a" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "acc-b" })).toBeTruthy();
+  });
+
+  it("magpie 拉取失败 → role=alert 展示错误文案", async () => {
+    quotaApiMocks.magpieNames.mockRejectedValueOnce(new Error("boom"));
+    const { container } = render(<QuotaScriptFields {...base} />);
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(b => b.textContent!.includes("Load names"))!);
+    await waitFor(() => expect(container.querySelector('[role="alert"]')!.textContent).toBe("boom"));
+  });
+});
+
+describe("DevinConfigSection — 超时与默认模式", () => {
+  function Host({ initial }: { initial: DevinConfig }) {
+    const [cfg, setC] = useState(initial);
+    return <DevinConfigSection config={cfg} onChange={setC} t={t} />;
+  }
+  it("timeout 键入受控回显；模式下拉选 fast / 回 Auto", async () => {
+    const { container } = render(<Host initial={{ devin_timeout: "", devin_mode: "" }} />);
+    const timeout = container.querySelector('input[type="number"]')!;
+    fireEvent.change(timeout, { target: { value: "120" } });
+    expect((container.querySelector('input[type="number"]') as HTMLInputElement).value).toBe("120");
+
+    await pickCombobox(container, 0, "fast");
+    await waitFor(() => expect(container.querySelectorAll('[role="combobox"]')[0].textContent).toContain("fast"));
+    await pickCombobox(container, 0, "Auto-map by model");
+    await waitFor(() => expect(container.querySelectorAll('[role="combobox"]')[0].textContent).toContain("Auto-map by model"));
+  });
+});
+
+describe("PassthroughConfigSection — 端点与 Token", () => {
+  const propsOf = (draft: PlatformDraft) => {
+    const patch = vi.fn();
+    const setShowKey = vi.fn();
+    return { draft, patch, showKey: false, setShowKey, t };
+  };
+  it("空端点：首键入创建 anthropic 端点；已有端点：改 base_url", () => {
+    const p1 = propsOf(d());
+    const { container, unmount } = render(<PassthroughConfigSection {...p1} />);
+    fireEvent.change(container.querySelector('input[placeholder="https://api.anthropic.com"]')!, { target: { value: "https://h" } });
+    expect(p1.patch.mock.lastCall![0].endpoints[0]).toMatchObject({ protocol: "anthropic", base_url: "https://h" });
+    unmount();
+    const p2 = propsOf(d({ endpoints: [{ protocol: "anthropic", base_url: "old", client_type: "default", coding_plan: false }] }));
+    const r2 = render(<PassthroughConfigSection {...p2} />);
+    fireEvent.change(r2.container.querySelector('input[placeholder="https://api.anthropic.com"]')!, { target: { value: "new" } });
+    expect(p2.patch.mock.lastCall![0].endpoints[0].base_url).toBe("new");
+    expect(p2.patch.mock.lastCall![0].endpoints).toHaveLength(1);
+  });
+
+  it("Token 键入 → patch apiKey；显隐按钮 → setShowKey", () => {
+    const p = propsOf(d({ apiKey: "" }));
+    const { container } = render(<PassthroughConfigSection {...p} />);
+    fireEvent.change(container.querySelector('input[type="password"]')!, { target: { value: "kk" } });
+    expect(p.patch).toHaveBeenCalledWith({ apiKey: "kk" });
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(b => b.title === "Show token")!);
+    expect(p.setShowKey).toHaveBeenCalled();
+  });
+});
+
+describe("PassThroughSection — base_url / 预设 / 自定义 header", () => {
+  const propsOf = (draft: PlatformDraft) => {
+    const patch = vi.fn();
+    return { draft, patch, showKey: false, setShowKey: vi.fn(), t };
+  };
+  it("空端点首键入创建 passthrough 端点；已有端点改 base_url", () => {
+    const p1 = propsOf(d());
+    const { container, unmount } = render(<PassThroughSection {...p1} />);
+    fireEvent.change(container.querySelector('input[placeholder="https://api.example.com"]')!, { target: { value: "https://p" } });
+    expect(p1.patch.mock.lastCall![0].endpoints[0]).toMatchObject({ protocol: "passthrough", base_url: "https://p" });
+    unmount();
+    const p2 = propsOf(d({ endpoints: [{ protocol: "passthrough", base_url: "old", client_type: "default", coding_plan: false }] }));
+    const r2 = render(<PassThroughSection {...p2} />);
+    fireEvent.change(r2.container.querySelector('input[placeholder="https://api.example.com"]')!, { target: { value: "new" } });
+    expect(p2.patch.mock.lastCall![0].endpoints[0].base_url).toBe("new");
+  });
+
+  it("Token 键入 → patch apiKey", () => {
+    const p = propsOf(d());
+    const { container } = render(<PassThroughSection {...p} />);
+    fireEvent.change(container.querySelector('input[type="password"]')!, { target: { value: "z" } });
+    expect(p.patch).toHaveBeenCalledWith({ apiKey: "z" });
+  });
+
+  it("预设选中派生：自定义态渲染 header 两输入；改 header / template 走函数式 setAuth", () => {
+    const p = propsOf(d({ passAuth: { auth_header: "X-Custom", auth_template: "T {key}" } }));
+    const { container } = render(<PassThroughSection {...p} />);
+    expect(container.querySelector('input[placeholder="X-My-Auth"]')).not.toBeNull();
+    fireEvent.change(container.querySelector('input[placeholder="X-My-Auth"]')!, { target: { value: "X-A" } });
+    const setAuth1 = p.patch.mock.lastCall![0].passAuth;
+    expect(setAuth1.auth_header).toBe("X-A");
+    fireEvent.change(container.querySelector('input[placeholder="Bearer {key}"]')!, { target: { value: "Bearer k" } });
+    expect(p.patch.mock.lastCall![0].passAuth.auth_template).toBe("Bearer k");
+    expect(setAuth1.auth_header).toBe("X-A");
+    expect(p.patch.mock.lastCall![0].passAuth.auth_template).toBe("Bearer k");
+  });
+
+  it("预设下拉：选预设 → setAuth 整对象；选 Custom → 清空 header/template", async () => {
+    const p = propsOf(d({ passAuth: { auth_header: "X-Custom", auth_template: "T {key}" } }));
+    const { container, rerender } = render(<PassThroughSection {...p} />);
+    await pickCombobox(container, 0, "Authorization: Bearer {key}");
+    expect(p.patch.mock.lastCall![0].passAuth).toEqual({ auth_header: "Authorization", auth_template: "Bearer {key}" });
+    rerender(<PassThroughSection {...propsOf(d({ passAuth: { auth_header: "Authorization", auth_template: "Bearer {key}" } }))} patch={p.patch} showKey={false} setShowKey={vi.fn()} t={t} />);
+    await pickCombobox(container, 0, "Custom");
+    expect(p.patch.mock.lastCall![0].passAuth).toEqual({ auth_header: "", auth_template: "" });
+  });
+});
+
+describe("ManualBudgetsFields — 类型/单位/窗口/启停", () => {
+  it("kind 切 rolling 且无窗口 → 默认 7 天；已有窗口 → 只改 kind", async () => {
+    const { container, setBudgets } = renderBudgets([budget({ kind: "total" })]);
+    await pickCombobox(container, 0, "Rolling");
+    expect(setBudgets.mock.lastCall![0][0]).toMatchObject({ kind: "rolling", window_hours: 7, window_unit: "day" });
+    const r2 = renderBudgets([budget({ kind: "total", window_hours: 3, window_unit: "hour" })]);
+    await pickCombobox(r2.container, 0, "Fixed");
+    expect(r2.setBudgets.mock.lastCall![0][0]).toMatchObject({ kind: "fixed", window_hours: 3, window_unit: "hour" });
+  });
+
+  it("单位 / 窗口值 / 窗口单位 / 启用开关 接线", async () => {
+    const { container, setBudgets } = renderBudgets([budget({ kind: "rolling", window_hours: 5, window_unit: "hour" })]);
+    const win = Array.from(container.querySelectorAll("input")).find(i => i.placeholder === "Window")!;
+    fireEvent.change(win, { target: { value: "2" } });
+    expect(setBudgets.mock.lastCall![0][0].window_hours).toBe(2);
+    fireEvent.change(win, { target: { value: "" } });
+    expect(setBudgets.mock.lastCall![0][0].window_hours).toBeNull();
+    // selects: [kind, unit, window_unit] → index 2 是窗口单位
+    await pickCombobox(container, 2, "Days");
+    expect(setBudgets.mock.lastCall![0][0].window_unit).toBe("day");
+    await pickCombobox(container, 1, "Token");
+    expect(setBudgets.mock.lastCall![0][0].unit).toBe("token");
+    const sw = container.querySelector('[role="switch"]')!;
+    fireEvent.click(sw);
+    expect(setBudgets.mock.lastCall![0][0].enabled).toBe(false);
+  });
+
+  it("amount 失焦丢键入态草稿；多 tier 下拉渲染档位", async () => {
+    const tierA: PlanQuotaTier = { id: "a", name: "A", source_url: "https://a", budgets: [] };
+    const tierB: PlanQuotaTier = { id: "b", name: "B", source_url: "https://b", budgets: [] };
+    const { container, setBudgets, setTierId } = renderBudgets([budget({})], [tierA, tierB]);
+    const amt = container.querySelector('[data-testid="manual-budget-amount"]') as HTMLInputElement;
+    fireEvent.change(amt, { target: { value: "9" } });
+    expect(setBudgets).toHaveBeenCalledTimes(1);
+    fireEvent.blur(amt);
+    expect((container.querySelector('[data-testid="manual-budget-amount"]') as HTMLInputElement).value).toBe("");
+    expect(setBudgets).toHaveBeenCalledTimes(1);
+    await pickCombobox(container, 0, "B");
+    expect(setBudgets).toHaveBeenCalledTimes(1); // 档位回调走 setTierId
+    expect(setTierId).toHaveBeenCalledWith("b");
+  });
+});
+
+describe("BreakerSection — 阈值与半开", () => {
+  it("defaults 有值时 placeholder 继承；键入走 draftSetter", () => {
+    const patch = vi.fn();
+    const draft = d({ breakerFailureThreshold: "3", breakerHalfOpenMax: "" });
+    const { container } = render(<BreakerSection defaults={{ breaker_failure_threshold: 5, breaker_half_open_max: 2 }} draft={draft} patch={patch} t={t} />);
+    const inputs = Array.from(container.querySelectorAll('input[type="number"]'));
+    expect(inputs[0].getAttribute("placeholder")).toContain("5");
+    expect(inputs[1].getAttribute("placeholder")).toContain("2");
+    fireEvent.change(inputs[0], { target: { value: "6" } });
+    expect(patch).toHaveBeenCalledWith({ breakerFailureThreshold: "6" });
+    fireEvent.change(inputs[1], { target: { value: "4" } });
+    expect(patch).toHaveBeenCalledWith({ breakerHalfOpenMax: "4" });
+  });
+});
+
+describe("PeakSection 批次6 — 移除/周日/模型 chip/时区/禁用/生效期", () => {
+  it("getDefaultPeak 拒绝 → defaultCache null，Import default 禁用", async () => {
+    vi.mocked(getDefaultPeak).mockRejectedValueOnce(new Error("nope"));
+    const { container } = renderPeak([]);
+    await waitFor(() => expect(Array.from(container.querySelectorAll("button")).find(b => b.textContent!.includes("Import default"))!.disabled).toBe(true));
+  });
+
+  it("删除窗口按钮 → patch peak 少一行；tzMode 按钮 → setTzMode", () => {
+    const setTzMode = vi.fn();
+    const patch = vi.fn();
+    const { container } = render(
+      <PeakSection draft={d({ peak: [{ start_hour: 0, end_hour: 24, multiplier: 1 }, { start_hour: 1, end_hour: 2, multiplier: 2 }] })} patch={patch} tzMode="utc" setTzMode={setTzMode} protocol="anthropic" themeMode="dark" t={t} />,
+    );
+    fireEvent.click(container.querySelector('[title="Remove window"]')!);
+    expect(patch.mock.lastCall![0].peak).toHaveLength(1);
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(b => b.textContent === "Local")!);
+    expect(setTzMode).toHaveBeenCalledWith("local");
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(b => b.textContent === "UTC+0")!);
+    expect(setTzMode).toHaveBeenCalledWith("utc");
+  });
+
+  it("周日芯片：点选加 day，再点取消（清 undefined）", () => {
+    const patch = vi.fn();
+    const { container, rerender } = render(
+      <PeakSection draft={d({ peak: [{ start_hour: 0, end_hour: 24, multiplier: 1 }] })} patch={patch} tzMode="utc" setTzMode={vi.fn()} protocol="anthropic" themeMode="dark" t={t} />,
+    );
+    const dayChip = () => container.querySelector('[title="Days of week (0=Sun…6=Sat, empty=every day)"]')!;
+    fireEvent.click(dayChip());
+    expect(patch.mock.lastCall![0].peak[0].days_of_week).toEqual([0]);
+    rerender(
+      <PeakSection draft={d({ peak: [{ start_hour: 0, end_hour: 24, multiplier: 1, days_of_week: [0] }] })} patch={patch} tzMode="utc" setTzMode={vi.fn()} protocol="anthropic" themeMode="dark" t={t} />,
+    );
+    fireEvent.click(dayChip());
+    expect(patch.mock.lastCall![0].peak[0].days_of_week).toBeUndefined();
+  });
+
+  it("模型 chip：Enter / 逗号 / 失焦添加（trim 去重空忽略）；chip ✕ 删除（删空置 undefined）", () => {
+    function Host({ initial }: { initial: TimeWindow[] }) {
+      const [draft, setDraft] = useState(() => d({ peak: initial }));
+      return <PeakSection draft={draft} patch={(pp) => setDraft((prev) => ({ ...prev, ...pp }))} tzMode="utc" setTzMode={vi.fn()} protocol="anthropic" themeMode="dark" t={t} />;
+    }
+    const { container } = render(<Host initial={[{ start_hour: 0, end_hour: 24, multiplier: 1 }]} />);
+    const input = () => container.querySelector('input[placeholder="Model name or prefix*"]') as HTMLInputElement;
+    fireEvent.change(input(), { target: { value: " m1 " } });
+    fireEvent.keyDown(input(), { key: "Enter", keyCode: 13 });
+    expect(input().value).toBe("");
+    expect(input().closest("div")!.parentElement!.textContent).toContain("m1");
+    fireEvent.change(input(), { target: { value: "m1" } });
+    fireEvent.keyDown(input(), { key: "," });
+    expect(container.textContent!.match(/m1/g)?.length).toBe(1); // 重复忽略
+    fireEvent.change(input(), { target: { value: "m2" } });
+    fireEvent.blur(input());
+    expect(container.textContent!.match(/m2/g)?.length).toBe(1);
+    fireEvent.change(input(), { target: { value: "   " } });
+    fireEvent.blur(input());
+    expect(container.textContent!.match(/m2/g)?.length).toBe(1);
+    // 删除 chip：点击 chip 内 ✕；删空 → 「全部模型」回显
+    fireEvent.click(container.querySelector('span.badge button[title="Remove window"]')!);
+    expect(container.textContent!.match(/m1/g)?.length ?? 0).toBe(0);
+    fireEvent.click(container.querySelector('span.badge button[title="Remove window"]')!);
+    expect(container.textContent).toContain("All models");
+  });
+
+  it("窗口时区下拉：选自定义时区写入；peak 禁用开关 → patch disableDuringPeak", async () => {
+    const patch = vi.fn();
+    const { container } = render(
+      <PeakSection draft={d({ peak: [{ start_hour: 0, end_hour: 24, multiplier: 1 }] })} patch={patch} tzMode="utc" setTzMode={vi.fn()} protocol="anthropic" themeMode="dark" t={t} />,
+    );
+    await pickCombobox(container, 0, "Asia/Tokyo");
+    expect(patch.mock.lastCall![0].peak[0].timezone).toBe("Asia/Tokyo");
+    fireEvent.click(container.querySelector('[role="switch"]')!);
+    expect(patch).toHaveBeenCalledWith({ disableDuringPeak: true });
+  });
+
+  it("day_type 下拉选 Workdays → day_type 写入且周日区隐藏（ HolidayCalendarSelect 出现）", async () => {
+    function Host() {
+      const [draft, setDraft] = useState(d({ peak: [{ start_hour: 0, end_hour: 24, multiplier: 1 }], }));
+      return <PeakSection draft={draft} patch={(p) => setDraft((prev) => ({ ...prev, ...p }))} tzMode="utc" setTzMode={vi.fn()} protocol="anthropic" platformCalendar="cn" themeMode="dark" t={t} />;
+    }
+    const { container } = render(<Host />);
+    const dayTypeTrigger = () => Array.from(container.querySelectorAll('[role="combobox"]')).find(c => c.getAttribute("aria-label") === "Day type")!;
+    await pickCombobox(container, Array.from(container.querySelectorAll('[role="combobox"]')).indexOf(dayTypeTrigger()), "Workdays");
+    await waitFor(() => {
+      expect(dayChipAfter(container)).toBeNull();
+      expect(Array.from(container.querySelectorAll('[role="combobox"]')).some(c => c.textContent.includes("›") || c.textContent.includes("cn"))).toBe(true);
+    });
+  });
+
+  it("end_at datetime：键入 → Unix 秒；清空 → undefined（localInputToSec 正/负两路，各自新挂载）", () => {
+    const endSec = Math.floor(new Date(2026, 2, 1, 10, 30).getTime() / 1000);
+    const patchType = vi.fn();
+    const r1 = render(
+      <PeakSection draft={d({ peak: [{ start_hour: 0, end_hour: 24, multiplier: 1 }] })} patch={patchType} tzMode="utc" setTzMode={vi.fn()} protocol="anthropic" themeMode="dark" t={t} />,
+    );
+    fireEvent.change(r1.container.querySelector("#peak-end-0")!, { target: { value: "2026-03-01T10:30" } });
+    expect(patchType.mock.lastCall![0].peak[0].end_at).toBe(endSec);
+    r1.unmount();
+    const patchClear = vi.fn();
+    const r2 = render(
+      <PeakSection draft={d({ peak: [{ start_hour: 0, end_hour: 24, multiplier: 1, end_at: endSec }] })} patch={patchClear} tzMode="utc" setTzMode={vi.fn()} protocol="anthropic" themeMode="dark" t={t} />,
+    );
+    expect((r2.container.querySelector("#peak-end-0") as HTMLInputElement).value).toBe("2026-03-01T10:30");
+    fireEvent.change(r2.container.querySelector("#peak-end-0")!, { target: { value: "" } });
+    expect(patchClear.mock.lastCall![0].peak[0].end_at).toBeUndefined();
+    r2.unmount();
+  });
+
+  it("Import default 弹窗：Cancel 关闭不写入", async () => {
+    vi.mocked(getDefaultPeak).mockResolvedValue([{ start_hour: 0, end_hour: 24, multiplier: 2 }]);
+    const patch = vi.fn();
+    const { container } = render(
+      <PeakSection draft={d({ peak: [{ start_hour: 0, end_hour: 24, multiplier: 1 }] })} patch={patch} tzMode="utc" setTzMode={vi.fn()} protocol="anthropic" themeMode="dark" t={t} />,
+    );
+    await waitFor(() => expect(Array.from(container.querySelectorAll("button")).find(b => b.textContent!.includes("Import default"))!.disabled).toBe(false));
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(b => b.textContent!.includes("Import default"))!);
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    fireEvent.click(cancel);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+    expect(patch).not.toHaveBeenCalled();
+  });
+});
+function dayChipAfter(container: HTMLElement) {
+  return container.querySelector('[title="Days of week (0=Sun…6=Sat, empty=every day)"]');
+}
+
+describe("GroupAssignSection — 锁组 / 建组开关 / 加入分组", () => {
+  const gd = (id: number, name: string, autoFrom?: string) => ({ group: { id, name, auto_from_platform: autoFrom }, platforms: [], model_mappings: [] }) as any;
+
+  it("lockedGroupId → 锁组徽标显示组名；无匹配显示 #id", () => {
+    const patch = vi.fn();
+    const r = render(<GroupAssignSection editing={{ id: 1 } as any} groupDetails={[gd(9, "G9")]} draft={d({ lockedGroupId: 9 })} patch={patch} t={t} />);
+    expect(r.container.textContent).toContain("G9");
+    const r2 = render(<GroupAssignSection editing={null} groupDetails={[]} draft={d({ lockedGroupId: 5 })} patch={patch} t={t} />);
+    expect(r2.container.textContent).toContain("#5");
+  });
+
+  it("创建态：建组开关 toggle；分组 chip 点击加入 / 再点移除；编辑态隐藏自身 auto 组", () => {
+    const patch = vi.fn();
+    const r = render(<GroupAssignSection editing={null} groupDetails={[gd(9, "G9"), gd(10, "G10")]} draft={d({ autoGroup: true })} patch={patch} t={t} />);
+    fireEvent.click(r.container.querySelector('[role="switch"]')!);
+    expect(patch).toHaveBeenCalledWith({ autoGroup: false });
+    fireEvent.click(Array.from(r.container.querySelectorAll("button")).find(b => b.textContent === "G9")!);
+    expect(patch.mock.lastCall![0].joinGroupIds).toEqual([9]);
+    const r2 = render(<GroupAssignSection editing={null} groupDetails={[gd(9, "G9")]} draft={d({ joinGroupIds: [9] })} patch={patch} t={t} />);
+    fireEvent.click(Array.from(r2.container.querySelectorAll("button")).find(b => b.textContent === "G9")!);
+    expect(patch.mock.lastCall![0].joinGroupIds).toEqual([]);
+    const r3 = render(<GroupAssignSection editing={{ id: 3 } as any} groupDetails={[gd(9, "G9", "3"), gd(10, "G10")]} draft={d()} patch={patch} t={t} />);
+    const chips = Array.from(r3.container.querySelectorAll("button")).filter(b => b.textContent === "G9" || b.textContent === "G10");
+    expect(chips.map(c => c.textContent)).toEqual(["G10"]);
+    fireEvent.click(chips[0]);
+    expect(patch.mock.lastCall![0].joinGroupIds).toEqual([10]);
+  });
+});
+
+describe("ExpirySection — 到期启用 / 时间输入 / 状态标签", () => {
+  function renderExpiry(expiresAt: number, enabled = true) {
+    const patch = vi.fn();
+    const setExpiryEnabled = vi.fn();
+    const r = render(<ExpirySection draft={d({ expiresAt })} patch={patch} expiryEnabled={enabled} setExpiryEnabled={setExpiryEnabled} themeMode="dark" t={t} />);
+    return { ...r, patch, setExpiryEnabled };
+  }
+  it("关开关 → setExpiryEnabled(false) + setExpiresAt(0)；开开关只置 true", () => {
+    const a = renderExpiry(0, true);
+    fireEvent.click(a.container.querySelector('[role="switch"]')!);
+    expect(a.setExpiryEnabled).toHaveBeenCalledWith(false);
+    expect(a.patch).toHaveBeenCalledWith({ expiresAt: 0 });
+    const b = renderExpiry(0, false);
+    fireEvent.click(b.container.querySelector('[role="switch"]')!);
+    expect(b.setExpiryEnabled).toHaveBeenCalledWith(true);
+    expect(b.patch).not.toHaveBeenCalled();
+  });
+
+  it("清空输入 → setExpiresAt(0)；有效时间 → 毫秒；非法时间不提交", () => {
+    const a = renderExpiry(new Date("2026-06-01T00:00").getTime());
+    const input = a.container.querySelector('input[type="datetime-local"]')!;
+    fireEvent.change(input, { target: { value: "" } });
+    expect(a.patch).toHaveBeenCalledTimes(1);
+    expect(a.patch).toHaveBeenCalledWith({ expiresAt: 0 });
+    fireEvent.change(input, { target: { value: "2026-06-02T08:30" } });
+    expect(a.patch).toHaveBeenCalledTimes(2);
+    expect(a.patch).toHaveBeenCalledWith({ expiresAt: new Date("2026-06-02T08:30").getTime() });
+    fireEvent.change(input, { target: { value: "not-a-date" } });
+    // jsdom 把非法 datetime-local 值消毒成 "" → 走 v==="" 早退清零分支
+    expect(a.patch).toHaveBeenCalledTimes(3);
+    expect(a.patch).toHaveBeenLastCalledWith({ expiresAt: 0 });
+  });
+
+  it("Clear 按钮 → setExpiresAt(0)；状态标签：过期 / 24h 内 / 远期", () => {
+    const past = renderExpiry(Date.now() - 1000);
+    expect(past.container.textContent).toContain("Expired");
+    fireEvent.click(Array.from(past.container.querySelectorAll("button")).find(b => b.textContent === "Clear")!);
+    expect(past.patch).toHaveBeenCalledWith({ expiresAt: 0 });
+
+    const soon = renderExpiry(Date.now() + 3600_000);
+    expect(soon.container.textContent).toContain("Expiring soon:");
+    const far = renderExpiry(Date.now() + 7 * 86_400_000);
+    expect(far.container.textContent).not.toContain("Expiring soon:");
+  });
+});
+
+describe("QuotaSection 批次6 — 测试失败态 / 切换确认 / 创建态档位预填", () => {
+  const base = (over: Partial<Parameters<typeof QuotaSection>[0]> = {}) => ({
+    onSourceChange: vi.fn(), protocol: "newapi" as const, variants: [variant()],
+    onVariantChange: vi.fn(), locale: "zh-Hans", baseUrl: "https://x", apiKey: "k",
+    platformId: 7, draft: d({ quotaSource: "auto", quotaVariantId: "v1", quotaRequires: {} }),
+    patch: vi.fn(), editing: false, t, ...over,
+  });
+
+  it("quotaApi.query 拒绝 → quota-test-error 展示错误", async () => {
+    quotaApiMocks.query.mockRejectedValueOnce(new Error("quota down"));
+    const p = base();
+    const { container } = render(<QuotaSection {...p} />);
+    const testBtn = container.querySelector('[data-testid="quota-test-button"]')!;
+    fireEvent.click(testBtn);
+    await waitFor(() => expect(container.querySelector('[data-testid="quota-test-error"]')!.textContent).toContain("quota down"));
+    expect(quotaApiMocks.query).toHaveBeenCalledWith("https://x", "k", 7, {});
+  });
+
+  it("切 manual 有脚本配置 → 确认弹窗；Cancel 关闭；Switch 提交 onSourceChange", async () => {
+    const p = base();
+    const { container } = render(<QuotaSection {...p} />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Manual Budget" }), { button: 0, ctrlKey: false });
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    fireEvent.click(cancel);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+    expect(p.onSourceChange).not.toHaveBeenCalled();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Manual Budget" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("button", { name: "Switch" }));
+    expect(p.onSourceChange).toHaveBeenCalledWith("manual");
+  });
+
+  it("创建态档位列表到达 → 首档展开为 manualBudgets（仅一次）", async () => {
+    vi.mocked(getDefaultPlanQuotas).mockResolvedValue([
+      { id: "t1", name: "T1", source_url: "https://t", budgets: [{ kind: "total", unit: "usd", amount: 9 }] },
+    ] as PlanQuotaTier[]);
+    const p = base();
+    const { unmount } = render(<QuotaSection {...p} />);
+    await waitFor(() => expect(p.patch).toHaveBeenCalled());
+    const budgets = p.patch.mock.lastCall![0].manualBudgets as ManualBudget[];
+    expect(budgets[0]).toMatchObject({ kind: "total", unit: "usd", amount: 9 });
+    expect(p.patch).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+});
+
+describe("draftToBundle — usd / count 预算模式", () => {
+  const win = (over: Partial<{ num: string; unit: string; mode: string; amount: string; enabled: boolean; resetMode: string }>) => ({
+    num: "1", unit: "3600", mode: "tokens", amount: "", enabled: true, resetMode: "sliding", ...over,
+  });
+  it("usd 模式：合法小数写 budget_usd；空/非法不写", () => {
+    const ok = draftToBundle({ rpm: "", tpm: "", rules: [], windows: [win({ mode: "usd", amount: "2.5" })] });
+    expect(ok.quota_windows![0].budget_usd).toBe(2.5);
+    const blank = draftToBundle({ rpm: "", tpm: "", rules: [], windows: [win({ mode: "usd", amount: "" })] });
+    expect(blank.quota_windows).toBeUndefined();
+  });
+  it("count 模式：budget_count 取整数", () => {
+    const out = draftToBundle({ rpm: "", tpm: "", rules: [], windows: [win({ mode: "count", amount: "12" })] });
+    expect(out.quota_windows![0].budget_count).toBe(12);
+  });
+});
+
+describe("RateLimitsSection 批次6 — rps/tpm/窗口单位/预算模式/重置方式/删行", () => {
+  it("rps 与 tpm 键入 → commit", () => {
+    const { container, patch } = renderRateLimits({});
+    fireEvent.change(document.getElementById("rl-rps")!, { target: { value: "3" } });
+    expect(patch.mock.lastCall![0].rateLimits.rate_limits.rps).toBe(3);
+    fireEvent.change(document.getElementById("rl-tpm")!, { target: { value: "900" } });
+    expect(patch.mock.lastCall![0].rateLimits.rate_limits.tpm).toBe(900);
+  });
+
+  it("窗口行：单位切天、预算切 usd 并填金额、重置方式切自然日", async () => {
+    const { container, patch } = renderRateLimits({ quota_windows: [{ window: 3600, budget_tokens: 100 }] });
+    const last = () => patch.mock.lastCall![0].rateLimits as RateLimitsBundle;
+    // 行内 selects 顺序：unit / mode / resetMode（规则区 Select 在窗口区之外）
+    const comboLive = () => Array.from(container.querySelectorAll('[role="combobox"]'));
+    await pickCombobox(container, comboLive().length - 3, "Days");
+    expect(last().quota_windows![0].window).toBe(86400);
+    await pickCombobox(container, comboLive().length - 2, "Budget ($)");
+    // mode 切 usd 时金额清空 → 行暂被净化丢出 bundle；填金额后回归
+    expect(container.textContent).toContain("$");
+    fireEvent.change(container.querySelector('[data-testid="quota-window-amount-0"]')!, { target: { value: "1.5" } });
+    expect(last().quota_windows![0]).toMatchObject({ budget_usd: 1.5 });
+    await pickCombobox(container, comboLive().length - 1, "Calendar day");
+    expect(last().quota_windows![0].reset_mode).toBe("calendar_day");
+  });
+
+  it("窗口行删除按钮 → quota_windows 清空（净化丢空）", () => {
+    const { container, patch } = renderRateLimits({ quota_windows: [{ window: 3600, budget_tokens: 100 }] });
+    fireEvent.click(Array.from(container.querySelectorAll("button")).find(b => b.textContent === "×")!);
+    const next = patch.mock.lastCall![0].rateLimits as RateLimitsBundle;
+    expect(next.quota_windows).toBeUndefined();
   });
 });
