@@ -154,6 +154,39 @@ impl AttemptPlanner {
     }
 }
 
+/// 一次请求的上游调用配额（分组「最大尝试次数」，请求尝试-逐次重算 票 01）：
+/// 换平台与同平台换模型各调用一次都计 1，用尽即停；四类请求共用；实现住在本模块（票 299 审查待修 1）。
+struct CallBudget {
+    max: usize,
+    used: usize,
+}
+
+impl CallBudget {
+    /// DB 里不合法的 0 按 1 处理（至少调用一次）。
+    fn new(max_attempts: u32) -> Self {
+        Self { max: (max_attempts as usize).max(1), used: 0 }
+    }
+    fn max(&self) -> usize {
+        self.max
+    }
+    fn exhausted(&self) -> bool {
+        self.used >= self.max
+    }
+    /// 只计数：返回 true = 这是配额内最后一次。
+    fn count_call(&mut self) -> bool {
+        self.used += 1;
+        self.exhausted()
+    }
+    /// 逐次重算版（聊天）：最后一次时把从未尝试（`tried` 之外）的入选候选补记为 retry-limit。
+    fn begin_call_untried(&mut self, log: &mut ProxyLog, tried: &[u64]) -> bool {
+        let last = self.count_call();
+        if last && let Some(r) = log.routing.as_mut() {
+            r.mark_retry_limit_untried(self.max as u32, tried);
+        }
+        last
+    }
+}
+
 /// 一次请求的尝试循环状态（四类请求共用）：每次调用前 [`next`](Self::next) 按当前调度状态重排取第一，
 /// 失败后 [`failed`](Self::failed) 按错误类折进排除集。上游调用计数归 `budget`。
 pub(crate) struct AttemptLoop<'k> {
@@ -858,5 +891,470 @@ mod exhausted_terminal_tests {
         assert_eq!(resp.status(), StatusCode::OK);
         assert!(!log.done, "代答短路不落 exhausted 终态");
         assert_eq!(log.status_code, 0);
+    }
+
+    // ── 票 299 审查待修 2：run() 编排缺口补测（多候选排除 / R3 同站联动 / 占位与额度顺序）──
+
+    fn rr_url(pid: u64, url: &str, models: &[&str]) -> RouteResult {
+        let mut r = rr(pid, models);
+        r.platform.base_url = url.to_string();
+        r
+    }
+
+    /// 同 [`rr_url`]，另带 extra（占位 rate_limits / 额度 quota_windows 读 RouteResult 的 platform）。
+    fn rr_full(pid: u64, url: &str, extra: &str, models: &[&str]) -> RouteResult {
+        let mut r = rr_url(pid, url, models);
+        r.platform.extra = extra.to_string();
+        r
+    }
+
+    /// db 后端：两个 anthropic 平台（base_url / extra 可配，default 槽 ["m"]）+ Failover 分组（p1 优先）。
+    async fn two_platform_state(
+        base1: &str,
+        base2: &str,
+        extra1: &str,
+        extra2: &str,
+    ) -> (Arc<ProxyState>, Group, aidog_db::models::Platform, aidog_db::models::Platform) {
+        use aidog_db as db;
+        let state = unit_state().await;
+        let mk = |base: &str, name: &str, extra: &str| db::CreatePlatform {
+            name: name.into(),
+            platform_type: aidog_db::models::Protocol::Anthropic,
+            base_url: base.into(),
+            api_key: "k".into(),
+            extra: extra.into(),
+            models: Some(aidog_db::models::PlatformModels {
+                default: vec!["m".into()],
+                ..Default::default()
+            }),
+            available_models: None,
+            endpoints: None,
+            manual_budgets: None,
+            auto_group: None,
+            join_group_ids: None,
+            expires_at: None,
+            quota_source: None,
+        };
+        let p1 = db::create_platform(&state.db, mk(base1, "pa", extra1)).await.expect("create p1");
+        let p2 = db::create_platform(&state.db, mk(base2, "pb", extra2)).await.expect("create p2");
+        let g = db::create_group(&state.db, db::CreateGroup {
+            name: "g".into(),
+            group_key: Some("gk-run".into()),
+            routing_mode: aidog_db::models::RoutingMode::Failover,
+            auto_from_platform: String::new(),
+            request_timeout_secs: 0,
+            connect_timeout_secs: 0,
+            source_protocol: Some("anthropic".into()),
+            max_retries: 2,
+            model_mappings: vec![],
+        })
+        .await
+        .expect("create group");
+        let inputs = [p1.id, p2.id]
+            .iter()
+            .enumerate()
+            .map(|(i, &pid)| db::GroupPlatformInput {
+                platform_id: pid,
+                priority: Some(i as i32),
+                weight: Some(1),
+                level_priority: None,
+            })
+            .collect::<Vec<_>>();
+        db::set_group_platforms(&state.db, g.id, &inputs).await.expect("set group platforms");
+        (state, g, p1, p2)
+    }
+
+    /// 多候选失败排除：首个候选 pair 失败后重排换下一个组合；第 2 次调用即配额内最后一次。
+    #[tokio::test]
+    async fn run_excludes_failed_pair_and_switches_candidate() {
+        let (state, group, p1, p2) =
+            two_platform_state("https://a.invalid", "https://b.invalid", "", "").await;
+        let mut log = ProxyLog { id: "t299-pair".into(), group_key: "gk-run".into(), ..Default::default() };
+        let mut attempts: Vec<ProxyAttempt> = Vec::new();
+        let log_settings = ProxyLogSettings::default();
+        let sched_settings = aidog_db::get_scheduling_settings(&state.db).await;
+        let sched_ctx = ScheduleCtx {
+            scheduler: &state.scheduler,
+            sticky: &state.sticky,
+            settings: &sched_settings,
+            sticky_key: None,
+            rate_body: None,
+        };
+        let pc = crate::gateway::models::ProxyClientSettings::default();
+        let env = ScopeEnv {
+            sched_settings: &sched_settings,
+            proxy_client: &pc,
+            req_timeout: 60,
+            conn_timeout: 10,
+            start: std::time::Instant::now(),
+            log_settings: &log_settings,
+            lang: Lang::EnUs,
+        };
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(u64, bool)>::new()));
+        struct SwitchAfterPair(std::sync::Arc<std::sync::Mutex<Vec<(u64, bool)>>>);
+        impl AttemptSender for SwitchAfterPair {
+            async fn send_once(
+                &mut self,
+                scope: &super::call_scope::CallScope<'_>,
+                _log: &mut ProxyLog,
+                attempts: &mut Vec<ProxyAttempt>,
+                rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+            ) -> AttemptOutcome {
+                let pid = scope.route.platform.id;
+                let n = { self.0.lock().unwrap().push((pid, scope.is_last_candidate)); self.0.lock().unwrap().len() };
+                assert!(rate.is_none(), "平台无 rate_limits 配置，占位为空");
+                if n == 1 {
+                    attempts.push(ProxyAttempt {
+                        status_code: 500,
+                        error: "boom".into(),
+                        platform_id: pid,
+                        platform_name: scope.route.platform.name.clone(),
+                        ts: aidog_db::now(),
+                        model: Some(scope.route.target_model.clone()),
+                        exclusion: Some(ExcludeScope::Pair),
+                        ..Default::default()
+                    });
+                    AttemptOutcome::Next { connect_failed: false }
+                } else {
+                    AttemptOutcome::Respond((StatusCode::OK, "switched").into_response())
+                }
+            }
+        }
+        let loop_ = AttemptLoop::new(2, RequestKind::Chat, "m", ClientGate::Off, vec![rr_full(p1.id, "https://a.invalid", "", &["m"])]);
+        let resp = loop_
+            .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, SwitchAfterPair(seen.clone()))
+            .await;
+        assert_eq!(resp.status(), StatusCode::OK, "第二个候选成功应答");
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![(p1.id, false), (p2.id, true)],
+            "pair 失败后换平台，第 2 次调用 = 配额内最后一次"
+        );
+        assert_eq!(attempts.len(), 1, "失败 attempt 留痕");
+        assert_eq!(attempts[0].exclusion, Some(ExcludeScope::Pair));
+        assert!(!log.done, "成功应答不落终态");
+    }
+
+    /// 同 base_url 联动（R3）+ 预算计数 + 落库：connect 失败判死整站，同站兄弟不再调用（补记
+    /// SkippedDeadUpstream），预算 3 次耗尽落统一 503 终态并整行落库。
+    #[tokio::test]
+    async fn run_connect_failure_skips_same_base_url_siblings_and_persists() {
+        let (state, group, p1, _p2) =
+            two_platform_state("https://shared.invalid", "https://shared.invalid", "", "").await;
+        let mut log = ProxyLog { id: "t299-r3".into(), group_key: "gk-run".into(), ..Default::default() };
+        let mut attempts: Vec<ProxyAttempt> = Vec::new();
+        let log_settings = ProxyLogSettings::default();
+        let sched_settings = aidog_db::get_scheduling_settings(&state.db).await;
+        let sched_ctx = ScheduleCtx {
+            scheduler: &state.scheduler,
+            sticky: &state.sticky,
+            settings: &sched_settings,
+            sticky_key: None,
+            rate_body: None,
+        };
+        let pc = crate::gateway::models::ProxyClientSettings::default();
+        let env = ScopeEnv {
+            sched_settings: &sched_settings,
+            proxy_client: &pc,
+            req_timeout: 60,
+            conn_timeout: 10,
+            start: std::time::Instant::now(),
+            log_settings: &log_settings,
+            lang: Lang::EnUs,
+        };
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen_pids = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u64>::new()));
+        struct AlwaysConnectFail(std::sync::Arc<std::sync::atomic::AtomicUsize>, std::sync::Arc<std::sync::Mutex<Vec<u64>>>);
+        impl AttemptSender for AlwaysConnectFail {
+            async fn send_once(
+                &mut self,
+                scope: &super::call_scope::CallScope<'_>,
+                _log: &mut ProxyLog,
+                attempts: &mut Vec<ProxyAttempt>,
+                _rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+            ) -> AttemptOutcome {
+                use std::sync::atomic::Ordering;
+                self.0.fetch_add(1, Ordering::SeqCst);
+                self.1.lock().unwrap().push(scope.route.platform.id);
+                attempts.push(ProxyAttempt {
+                    status_code: 0,
+                    error: "connect refused".into(),
+                    platform_id: scope.route.platform.id,
+                    platform_name: scope.route.platform.name.clone(),
+                    ts: aidog_db::now(),
+                    model: Some(scope.route.target_model.clone()),
+                    ..Default::default()
+                });
+                AttemptOutcome::Next { connect_failed: true }
+            }
+        }
+        let loop_ = AttemptLoop::new(3, RequestKind::Chat, "m", ClientGate::Off, vec![rr_url(p1.id, "https://shared.invalid", &["m"])]);
+        let resp = loop_
+            .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, AlwaysConnectFail(calls.clone(), seen_pids.clone()))
+            .await;
+        assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3, "预算 3 次：每轮只调 p1，同站 p2 不发");
+        assert_eq!(
+            *seen_pids.lock().unwrap(),
+            vec![p1.id, p1.id, p1.id],
+            "connect 失败判死同 base_url：三轮都只调 p1，同站兄弟 p2 从不发送（R3 联动）"
+        );
+        assert!(log.done && log.status_code == 503);
+        flush_log_queue(&state).await;
+        let row = aidog_logs::get_proxy_log(&state.db, "t299-r3").await.unwrap().expect("终态行落库");
+        assert_eq!(row.attempts.len(), 3, "attempts 移交进落库行");
+        assert_eq!(row.status_code, 503);
+    }
+
+    /// 代答钩子顺序：启用限频占位（concurrency=1）与次数额度窗口（budget_count=1），
+    /// on_selected 短路时名额水位未占、额度计数 0、从不发送。
+    #[tokio::test]
+    async fn run_takeover_precedes_rate_occupy_and_quota_gate() {
+        let extra = r#"{"rate_limits":{"concurrency":1,"rpm":60},"quota_windows":[{"enabled":true,"reset_mode":"sliding","window":3600,"budget_count":1}]}"#;
+        let (state, group, p1, _) = two_platform_state("https://a.invalid", "https://b.invalid", extra, "").await;
+        let mut log = ProxyLog { id: "t299-takeover-order".into(), group_key: "gk-run".into(), ..Default::default() };
+        let mut attempts: Vec<ProxyAttempt> = Vec::new();
+        let log_settings = ProxyLogSettings::default();
+        let sched_settings = aidog_db::get_scheduling_settings(&state.db).await;
+        let sched_ctx = ScheduleCtx {
+            scheduler: &state.scheduler,
+            sticky: &state.sticky,
+            settings: &sched_settings,
+            sticky_key: None,
+            rate_body: None,
+        };
+        let pc = crate::gateway::models::ProxyClientSettings::default();
+        let env = ScopeEnv {
+            sched_settings: &sched_settings,
+            proxy_client: &pc,
+            req_timeout: 60,
+            conn_timeout: 10,
+            start: std::time::Instant::now(),
+            log_settings: &log_settings,
+            lang: Lang::EnUs,
+        };
+        let probe = std::sync::Arc::new(std::sync::Mutex::new(Vec::<bool>::new()));
+        struct TakeoverProbe(std::sync::Arc<std::sync::Mutex<Vec<bool>>>);
+        impl AttemptSender for TakeoverProbe {
+            async fn send_once(
+                &mut self,
+                _scope: &super::call_scope::CallScope<'_>,
+                _log: &mut ProxyLog,
+                _attempts: &mut Vec<ProxyAttempt>,
+                _rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+            ) -> AttemptOutcome {
+                panic!("on_selected 短路后不应发送（占位 / 额度 / 记次都不该走到发送）");
+            }
+            async fn on_selected(
+                &mut self,
+                state: &Arc<ProxyState>,
+                _group: &Group,
+                route: &RouteResult,
+            ) -> Option<Response> {
+                let cfg = crate::gateway::rate_limit::RateLimitsCfg::parse(&route.platform.extra);
+                let now = aidog_db::now();
+                let free = state.scheduler.rate.begin(route.platform.id, &cfg.platform_limits(now), now, 0).is_some();
+                self.0.lock().unwrap().push(free);
+                Some((StatusCode::OK, "takeover").into_response())
+            }
+        }
+        let loop_ = AttemptLoop::new(2, RequestKind::Chat, "m", ClientGate::Off, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
+        let resp = loop_
+            .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, TakeoverProbe(probe.clone()))
+            .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(*probe.lock().unwrap(), vec![true], "on_selected 时 concurrency=1 名额仍空 = 占位未发生");
+        let usage = crate::gateway::quota_window::load_usage(&state.db, &[p1.id]).await;
+        assert!(!usage.contains_key(&p1.id), "额度计数不变（闸门未执行）");
+        assert!(!log.done && log.status_code == 0, "代答短路不落终态");
+        assert!(attempts.is_empty(), "不计次不留 attempt");
+    }
+
+    /// 对照（非代答路径）：同一配置正常发送时限频占位在发送前完成（Access 传入）、次数窗口 +1、
+    /// 记次照常（第 1 次 = 配额内最后一次）。
+    #[tokio::test]
+    async fn run_non_takeover_path_occupies_rate_and_consumes_quota_count() {
+        let extra = r#"{"rate_limits":{"concurrency":1,"rpm":60},"quota_windows":[{"enabled":true,"reset_mode":"sliding","window":3600,"budget_count":1}]}"#;
+        let (state, group, p1, _) = two_platform_state("https://a.invalid", "https://b.invalid", extra, "").await;
+        let mut log = ProxyLog { id: "t299-occupy".into(), group_key: "gk-run".into(), ..Default::default() };
+        let mut attempts: Vec<ProxyAttempt> = Vec::new();
+        let log_settings = ProxyLogSettings::default();
+        let sched_settings = aidog_db::get_scheduling_settings(&state.db).await;
+        let sched_ctx = ScheduleCtx {
+            scheduler: &state.scheduler,
+            sticky: &state.sticky,
+            settings: &sched_settings,
+            sticky_key: None,
+            rate_body: None,
+        };
+        let pc = crate::gateway::models::ProxyClientSettings::default();
+        let env = ScopeEnv {
+            sched_settings: &sched_settings,
+            proxy_client: &pc,
+            req_timeout: 60,
+            conn_timeout: 10,
+            start: std::time::Instant::now(),
+            log_settings: &log_settings,
+            lang: Lang::EnUs,
+        };
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<bool>::new()));
+        struct AssertOccupied(std::sync::Arc<std::sync::Mutex<Vec<bool>>>);
+        impl AttemptSender for AssertOccupied {
+            async fn send_once(
+                &mut self,
+                scope: &super::call_scope::CallScope<'_>,
+                _log: &mut ProxyLog,
+                _attempts: &mut Vec<ProxyAttempt>,
+                rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+            ) -> AttemptOutcome {
+                assert!(rate.is_some(), "限频占位应在发送前完成并传入 Access");
+                self.0.lock().unwrap().push(scope.is_last_candidate);
+                AttemptOutcome::Respond((StatusCode::OK, "ok").into_response())
+            }
+        }
+        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
+        let resp = loop_
+            .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, AssertOccupied(seen.clone()))
+            .await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(*seen.lock().unwrap(), vec![true], "第 1 次调用即计次（配额内最后一次）");
+        let usage = crate::gateway::quota_window::load_usage(&state.db, &[p1.id]).await;
+        assert!(
+            usage.get(&p1.id).map(|v| v.iter().any(|u| u.consumed >= 1.0)).unwrap_or(false),
+            "次数额度窗口 +1"
+        );
+        // run 结束后占位名额随 RateSlot 释放：水位回到空。
+        let cfg = crate::gateway::rate_limit::RateLimitsCfg::parse(extra);
+        let now = aidog_db::now();
+        assert!(
+            state.scheduler.rate.begin(p1.id, &cfg.platform_limits(now), now, 0).is_some(),
+            "占位名额随 run 结束释放"
+        );
+    }
+
+    /// 占位失败（concurrency=1 名额被预占）：不发送、预算不计次、终态 429（限频审计标记）。
+    #[tokio::test]
+    async fn run_rate_gate_failure_skips_sender_without_budget() {
+        // 两平台同限频配置且名额都预占：p1 占位失败排除后，p2 在候选筛选同样被挡，整组无候选 → 429。
+        let extra = r#"{"rate_limits":{"concurrency":1,"rpm":60}}"#;
+        let (state, group, p1, p2) = two_platform_state("https://a.invalid", "https://b.invalid", extra, extra).await;
+        let cfg = crate::gateway::rate_limit::RateLimitsCfg::parse(extra);
+        let now = aidog_db::now();
+        let _hold = state
+            .scheduler
+            .rate
+            .begin(p1.id, &cfg.platform_limits(now), now, 0)
+            .expect("预占 p1 名额");
+        let _hold2 = state
+            .scheduler
+            .rate
+            .begin(p2.id, &cfg.platform_limits(now), now, 0)
+            .expect("预占 p2 名额");
+        {
+            let probe = state.scheduler.rate.begin(p1.id, &cfg.platform_limits(aidog_db::now()), aidog_db::now(), 0);
+            eprintln!("PROBE after hold: some={}", probe.is_some());
+        }
+        let mut log = ProxyLog { id: "t299-rate-gate".into(), group_key: "gk-run".into(), ..Default::default() };
+        let mut attempts: Vec<ProxyAttempt> = Vec::new();
+        let log_settings = ProxyLogSettings::default();
+        let sched_settings = aidog_db::get_scheduling_settings(&state.db).await;
+        let sched_ctx = ScheduleCtx {
+            scheduler: &state.scheduler,
+            sticky: &state.sticky,
+            settings: &sched_settings,
+            sticky_key: None,
+            rate_body: None,
+        };
+        let pc = crate::gateway::models::ProxyClientSettings::default();
+        let env = ScopeEnv {
+            sched_settings: &sched_settings,
+            proxy_client: &pc,
+            req_timeout: 60,
+            conn_timeout: 10,
+            start: std::time::Instant::now(),
+            log_settings: &log_settings,
+            lang: Lang::EnUs,
+        };
+        struct PanicSend;
+        impl AttemptSender for PanicSend {
+            async fn send_once(
+                &mut self,
+                _scope: &super::call_scope::CallScope<'_>,
+                _log: &mut ProxyLog,
+                _attempts: &mut Vec<ProxyAttempt>,
+                _rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+            ) -> AttemptOutcome {
+                panic!("占位失败不应发送");
+            }
+        }
+        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
+        let resp = loop_
+            .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, PanicSend)
+            .await;
+        assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS, "占位失败落限频终态 429");
+        assert_eq!(log.blocked_reason, "rate_limit");
+        assert!(log.done);
+        assert_eq!(log.attempts.len(), 1, "只留 rate_limit_platform 留痕行");
+        assert_eq!(log.attempts[0].kind.as_deref(), Some("rate_limit_platform"));
+    }
+
+    /// 额度窗口耗尽（次数预算已满）：候选筛选整组排除 → 不发送、不计次、终态 429 + Retry-After 锚点。
+    #[tokio::test]
+    async fn run_quota_gate_failure_skips_sender_without_budget() {
+        // 两平台同额度窗口且预算都预填：p1 闸门挡下排除后，p2 在候选筛选同样被挡，整组无候选 → 429。
+        let extra = r#"{"quota_windows":[{"enabled":true,"reset_mode":"sliding","window":3600,"budget_count":1}]}"#;
+        let (state, group, p1, p2) = two_platform_state("https://a.invalid", "https://b.invalid", extra, extra).await;
+        let now = aidog_db::now();
+        for pid in [p1.id, p2.id] {
+            let allowed = crate::gateway::quota_window::reserve_attempt(&state.db, extra, pid, now)
+                .await
+                .expect("预填额度 1 次");
+            assert!(matches!(allowed, crate::gateway::quota_window::Reserve::Allowed));
+        }
+        // routing 快照初始化：Retry-After 锚点（note_retry_at_ms）写进快照，None 时丢失。
+        let mut log = ProxyLog { id: "t299-quota-gate".into(), group_key: "gk-run".into(), routing: Some(Default::default()), ..Default::default() };
+        let mut attempts: Vec<ProxyAttempt> = Vec::new();
+        let log_settings = ProxyLogSettings::default();
+        let sched_settings = aidog_db::get_scheduling_settings(&state.db).await;
+        let sched_ctx = ScheduleCtx {
+            scheduler: &state.scheduler,
+            sticky: &state.sticky,
+            settings: &sched_settings,
+            sticky_key: None,
+            rate_body: None,
+        };
+        let pc = crate::gateway::models::ProxyClientSettings::default();
+        let env = ScopeEnv {
+            sched_settings: &sched_settings,
+            proxy_client: &pc,
+            req_timeout: 60,
+            conn_timeout: 10,
+            start: std::time::Instant::now(),
+            log_settings: &log_settings,
+            lang: Lang::EnUs,
+        };
+        struct PanicSend;
+        impl AttemptSender for PanicSend {
+            async fn send_once(
+                &mut self,
+                _scope: &super::call_scope::CallScope<'_>,
+                _log: &mut ProxyLog,
+                _attempts: &mut Vec<ProxyAttempt>,
+                _rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+            ) -> AttemptOutcome {
+                panic!("额度耗尽不应发送");
+            }
+        }
+        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
+        let resp = loop_
+            .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, PanicSend)
+            .await;
+        assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS, "额度耗尽落 429");
+        assert_eq!(log.blocked_reason, "quota_window_exhausted");
+        assert!(log.done);
+        assert!(
+            log.routing.as_ref().and_then(|r| r.retry_at_ms()).is_some(),
+            "Retry-After 锚点（窗口剩余）"
+        );
     }
 }
