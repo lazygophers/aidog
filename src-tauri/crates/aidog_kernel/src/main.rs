@@ -110,7 +110,30 @@ fn resolve_ui_dir(explicit: Option<PathBuf>) -> Option<PathBuf> {
     Some(PathBuf::from("dist"))
 }
 
+/// issue #325：mimalloc 默认 purge_delay=1000ms 下，50 路并发流式压测后内核稳态
+/// phys_footprint ~400MB；purge_delay=10ms 同负载 3×3 对照实测均值 360MB（-40MB，
+/// 轮间无重叠，.tmp/issue-325-r4）。目标 <100MB 未单独达成，本参数是已验证有效
+/// 且无吞吐回归的唯一杠杆。
+///
+/// mimalloc 自身初始化（含 env 解析）早于 main，但 purge 每次执行时现读该 option，
+/// 运行期 `mi_option_set` 仍生效（r4 复测轮 purges 计数与 footprint 验证）。
+/// 用户显式设了 `MIMALLOC_PURGE_DELAY` 时不覆盖。
+fn tune_mimalloc_purge_delay() {
+    if std::env::var_os("MIMALLOC_PURGE_DELAY").is_some() {
+        return;
+    }
+    unsafe extern "C" {
+        // mi_option_t 枚举序号 15 = mi_option_purge_delay（libmimalloc-sys 0.1.49
+        // vendored mimalloc v3 include/mimalloc.h，`MI_OPTION(purge_delay)` 链）。
+        fn mi_option_set(option: i32, value: std::ffi::c_long);
+    }
+    // SAFETY: mimalloc 已作为全局分配器链接，符号静态可用；purge_delay 为 i64 毫秒值，
+    // 运行期可调（见 mimalloc v3 options.c:140 默认 1000）。
+    unsafe { mi_option_set(15, 10) };
+}
+
 fn main() {
+    tune_mimalloc_purge_delay();
     let outcome = parse_args(std::env::args().skip(1));
     let opts = match outcome {
         ParseOutcome::Run(o) => o,
