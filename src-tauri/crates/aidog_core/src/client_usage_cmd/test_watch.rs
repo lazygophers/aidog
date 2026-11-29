@@ -297,6 +297,33 @@ async fn align_respects_consent_gate() {
     assert_eq!(count_calls(&db).await, 1);
 }
 
+/// issue #326 清单 1：consent 缓存——状态不变时 500ms 节拍不再打 DB；写路径失效后立即读到新值。
+#[tokio::test]
+async fn consent_cache_hits_between_writes() {
+    let _g = WATCH_LOCK.lock().await;
+    let (db, _dir) = aidog_db::test_support::four_file_db().await;
+    save_consent(&db, &consent_on(&["claude_code"])).await.unwrap();
+    let before = super::consent_db_reads();
+    assert_eq!(
+        super::cached_consent(&db).await,
+        consent_on(&["claude_code"]),
+        "首次未命中读回写值"
+    );
+    let after_first = super::consent_db_reads();
+    assert_eq!(after_first - before, 1, "未命中恰查 1 次 DB");
+    for _ in 0..3 {
+        assert_eq!(super::cached_consent(&db).await, consent_on(&["claude_code"]));
+    }
+    assert_eq!(super::consent_db_reads(), after_first, "缓存命中零 DB 读（500ms 节拍不打库）");
+    // 写路径失效：关 → 下一次读立即反映新值，且恰重新查 1 次 DB。
+    save_consent(&db, &ClientUsageConsent { asked: true, ..Default::default() })
+        .await
+        .unwrap();
+    let c = super::cached_consent(&db).await;
+    assert!(!super::consent_allows(&c, "claude_code"), "失效后立即读到新值");
+    assert_eq!(super::consent_db_reads() - after_first, 1, "失效后重新查 1 次 DB");
+}
+
 /// 票 05：有新明细时 emit 一次 `client-usage-updated`；无新数据不 emit；pid 文件目录事件 emit 一次。
 #[tokio::test]
 async fn process_due_paths_emits_updated_once_on_new_data() {
