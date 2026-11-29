@@ -393,6 +393,56 @@ async fn body_omitted_sticky_across_subsequent_upserts() {
     let _ = std::fs::remove_file(path);
 }
 
+/// 13a) 预算值锁定（issue #325）：256 MB → 64 MiB，队列在途 = 稳态内存上界，
+///     50 并发流式压测下 256 MB 预算把稳态 footprint 顶到 218 MB。改预算必改本断言。
+#[test]
+fn log_queue_budget_is_64_mib() {
+    assert_eq!(
+        LOG_QUEUE_BYTE_BUDGET,
+        64 * 1024 * 1024,
+        "issue #325: 队列预算应为 64 MiB"
+    );
+}
+
+/// 13b) 小预算打满：预算预置满载时连投多条终态日志——全部走降级路径（body_omitted、
+///     正文空）、行数不丢、元数据照落、writer 出队后预算归还干净，全程不 panic。
+#[tokio::test]
+async fn small_budget_overload_degrades_rows_but_keeps_count() {
+    let (db, path) = flush_test_db().await;
+    let state = flush_test_state(db.clone());
+    let settings = ProxyLogSettings {
+        log_user_request: true,
+        log_upstream_request: true,
+        ..Default::default()
+    };
+    let n = 8usize;
+    state
+        .log_queue_bytes
+        .store(LOG_QUEUE_BYTE_BUDGET, std::sync::atomic::Ordering::Relaxed);
+    for i in 0..n {
+        let log = terminal_log(&format!("smallbudget_{i:04}"));
+        queue_upsert_log(&state, &log, &settings);
+    }
+    flush_log_queue(&state).await;
+
+    for i in 0..n {
+        let row = aidog_logs::get_proxy_log(&state.db, &format!("smallbudget_{i:04}"))
+            .await
+            .unwrap()
+            .expect("降级行必须落库（行数统计正确）");
+        assert!(row.body_omitted, "预算满载投递必须全部降级");
+        assert_eq!(row.response_body, "", "降级行正文列空串");
+        assert_eq!(row.input_tokens, 100, "元数据照常落库");
+    }
+    assert_eq!(
+        state.log_queue_bytes.load(std::sync::atomic::Ordering::Relaxed),
+        LOG_QUEUE_BYTE_BUDGET,
+        "writer 出队后预算归还到预置水位"
+    );
+
+    let _ = std::fs::remove_file(path);
+}
+
 /// 13) scoped_queue_log 按需携带（O9 终态携带规则）：中间态一律不带大字段（元数据行
 ///     KB 级，避免中间态 UPDATE 拖动整行大列物理重写）；终态全带；错误行（status!=0
 ///     无 done，如路由失败一次性终写）也带；两侧开关关闭时对应侧不带。
