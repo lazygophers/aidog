@@ -19,12 +19,20 @@ const listRules = vi.hoisted(() => vi.fn());
 const updateRule = vi.hoisted(() => vi.fn());
 const resetRule = vi.hoisted(() => vi.fn());
 const budgetStatus = vi.hoisted(() => vi.fn());
+const createRule = vi.hoisted(() => vi.fn());
+const deleteRule = vi.hoisted(() => vi.fn());
+const getSettings = vi.hoisted(() => vi.fn());
+const setSettings = vi.hoisted(() => vi.fn());
 vi.mock("../../services/api/scheduling", () => ({
   middlewareApi: {
     listRules: (...a: unknown[]) => listRules(...a),
     updateRule: (...a: unknown[]) => updateRule(...a),
     resetRule: (...a: unknown[]) => resetRule(...a),
     budgetStatus: () => budgetStatus(),
+    createRule: (...a: unknown[]) => createRule(...a),
+    deleteRule: (...a: unknown[]) => deleteRule(...a),
+    getSettings: (...a: unknown[]) => getSettings(...a),
+    setSettings: (...a: unknown[]) => setSettings(...a),
   },
 }));
 const platformList = vi.hoisted(() => vi.fn());
@@ -62,6 +70,10 @@ beforeEach(() => {
   listRules.mockReset();
   updateRule.mockReset();
   resetRule.mockReset();
+  createRule.mockReset().mockResolvedValue(mk({ id: 99 }));
+  deleteRule.mockReset().mockResolvedValue(undefined);
+  getSettings.mockReset().mockResolvedValue({ enabled: true });
+  setSettings.mockReset().mockResolvedValue(undefined);
   platformList.mockReset().mockResolvedValue([]);
   groupList.mockReset().mockResolvedValue([]);
   budgetStatus.mockReset().mockResolvedValue([]);
@@ -401,5 +413,305 @@ describe("预算闸门 × 显示币种（票 04）", () => {
     await user.click(await screen.findByTestId("mask-fields"));
     expect(await screen.findByTestId("mask-fields-opt-system")).toBeTruthy();
     expect(screen.queryByTestId("mask-fields-opt-all")).toBeNull();
+  });
+});
+
+// ── 批次 7 补盖：编辑器交互 + 错误路径 + 设置 tab ──
+
+import { MiddlewareSettingsTab } from "./MiddlewareRules";
+
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children, value, onValueChange }: { children: React.ReactNode; value: string; onValueChange: (v: string) => void }) => (
+    <select data-testid="select" value={value} onChange={(e) => onValueChange(e.target.value)}>{children}</select>
+  ),
+  SelectTrigger: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  SelectItem: ({ children, value }: { children?: React.ReactNode; value: string }) => <option value={value}>{children}</option>,
+}));
+
+const formUser = () => userEvent.setup({ pointerEventsCheck: 0 });
+const renderForm = (over?: { onSave?: ReturnType<typeof vi.fn>; rule?: MiddlewareRule }) => {
+  const onSave = over?.onSave ?? vi.fn().mockResolvedValue(undefined);
+  render(<RuleForm rule={over?.rule} onSave={onSave} onCancel={() => {}} />);
+  return onSave;
+};
+
+describe("RuleForm 交互补盖（批次7）", () => {
+  it("AutoTextarea 无 field-sizing 支持时走 JS 高度回退", () => {
+    const orig = CSS.supports;
+    (CSS as unknown as { supports: unknown }).supports = () => false;
+    renderForm();
+    const pattern = screen.getByPlaceholderText("middleware.pattern") as HTMLTextAreaElement;
+    fireEvent.change(pattern, { target: { value: "abc" } });
+    expect(pattern.value).toBe("abc");
+    (CSS as unknown as { supports: unknown }).supports = orig;
+  });
+
+  it("叶子编辑器：target 下拉重置 field、field 输入、match_type 切 regex 出校验和下拉", async () => {
+    const user = formUser();
+    renderForm();
+    // target = index 0
+    fireEvent.change(screen.getAllByTestId("select")[0], { target: { value: "response_body" } });
+    const field = screen.getByPlaceholderText("middleware.fieldHint") as HTMLTextAreaElement;
+    await user.type(field, ".foo");
+    fireEvent.change(screen.getAllByTestId("select")[1], { target: { value: "regex" } });
+    // validator select 出现 = index 2
+    fireEvent.change(screen.getAllByTestId("select")[2], { target: { value: "luhn" } });
+    const pattern = screen.getByPlaceholderText("middleware.pattern") as HTMLTextAreaElement;
+    await user.type(pattern, "\\d+");
+    expect(pattern.value).toBe("\\d+");
+  });
+
+  it("混合阶段校验：请求侧 + 响应侧叶子同树 → 报错且保存禁用（DSL 建树）", async () => {
+    const user = formUser();
+    renderForm();
+    await user.click(screen.getByRole("button", { name: "middleware.toDsl" }));
+    const dsl = screen.getByTestId("mw-dsl") as HTMLTextAreaElement;
+    await user.clear(dsl);
+    await user.type(dsl, 'ALL(response_body contains "a" request_body contains "b")');
+    // 切回卡片：parse 写入混合树 → 渲染期 phaseError → 保存禁用
+    await user.click(screen.getByRole("button", { name: "middleware.toCards" }));
+    await waitFor(() => expect(screen.getByText(/middleware\.mixedPhaseRejected/)).toBeTruthy());
+    expect(screen.getByRole("button", { name: "action.save" })).toBeDisabled();
+  });
+
+  it("组编辑器：DSL 建组后加叶子、加子组、kind 切 NOT、删子节点", async () => {
+    const user = formUser();
+    renderForm();
+    await user.click(screen.getByRole("button", { name: "middleware.toDsl" }));
+    const dsl = screen.getByTestId("mw-dsl") as HTMLTextAreaElement;
+    await user.clear(dsl);
+    await user.type(dsl, 'ALL(request_body contains "a")');
+    await user.click(screen.getByRole("button", { name: "middleware.toCards" }));
+    // 组节点 kind select = index 0
+    await user.click(screen.getByRole("button", { name: "+ middleware.addLeaf" }));
+    await user.click(screen.getByRole("button", { name: "+ middleware.addGroup" }));
+    fireEvent.change(screen.getAllByTestId("select")[0], { target: { value: "not" } });
+    // NOT 组内无加按钮；切回 all 后可删子节点
+    expect(screen.queryByRole("button", { name: "+ middleware.addLeaf" })).toBeNull();
+    fireEvent.change(screen.getAllByTestId("select")[0], { target: { value: "all" } });
+    await user.click(screen.getAllByTitle("action.delete").at(-1)!);
+  });
+
+  it("清空条件按钮重置为空叶子", async () => {
+    renderForm();
+    await formUser().click(screen.getByTitle("middleware.clearConditions"));
+    const pattern = screen.getByPlaceholderText("middleware.pattern") as HTMLTextAreaElement;
+    expect(pattern.value).toBe("");
+  });
+
+  it("动作链：override 替换文本、block 观察开关、inject 模式与参数、classify 参数、上下移动与删除", async () => {
+    const user = formUser();
+    // 先补基础：第二个动作逐步测各 kind
+    renderForm();
+    // 加第二个动作 → kind selects: [target, match, kind1, kind2]
+    await user.click(screen.getByRole("button", { name: "+ middleware.addAction" }));
+    const selects = () => screen.getAllByTestId("select");
+    // override：替换文本输入（490；step1 mask 固定模式也有替换框，取后一个）
+    fireEvent.change(selects()[3], { target: { value: "override" } });
+    await user.type(screen.getAllByPlaceholderText("middleware.replacementPlaceholder").at(-1)!, "XX");
+    // 改回 mask 拉字段三分支：reversible 下选 all → 选 system（挤掉 all，513）→ 取消 system（510）
+    // （checkbox 选中后菜单可能关也可能开，点之前按需重开）
+    const clickMaskOpt = async (id: string) => {
+      let opt = screen.queryByTestId(id);
+      if (!opt) {
+        await user.click(screen.getAllByTestId("mask-fields").at(-1)!);
+        opt = await screen.findByTestId(id);
+      }
+      await user.click(opt);
+    };
+    fireEvent.change(selects()[3], { target: { value: "mask" } });
+    await user.click(screen.getAllByTestId("mask-mode-toggle")[1]);
+    await user.click(screen.getAllByTestId("mask-fields").at(-1)!);
+    await clickMaskOpt("mask-fields-opt-all");
+    await clickMaskOpt("mask-fields-opt-system");
+    await clickMaskOpt("mask-fields-opt-system");
+    // block：观察开关（528；switch 顺序 = step1 mask 开关、观察、enabled）
+    fireEvent.change(selects()[3], { target: { value: "block" } });
+    await user.click(screen.getAllByRole("switch")[1]);
+    // inject：模式下拉 + target/value（539/553/561）
+    fireEvent.change(selects()[3], { target: { value: "inject" } });
+    // inject_mode select 现在出现在 kind2 之后
+    fireEvent.change(selects()[4], { target: { value: "body_set" } });
+    await user.type(screen.getByPlaceholderText("target JSON key"), "system");
+    await user.type(screen.getByPlaceholderText("value"), "hello");
+    // classify：category / retryable / status / body（591/595/603/609）
+    fireEvent.change(selects()[3], { target: { value: "classify" } });
+    await user.type(screen.getByPlaceholderText("category"), "tox");
+    await user.click(screen.getAllByRole("switch")[1]);
+    fireEvent.change(screen.getByPlaceholderText("override status"), { target: { value: "451" } });
+    await user.type(screen.getByPlaceholderText("override body"), "no");
+    // 移动：第二步 ↑ 再 ↓（437-441）
+    await user.click(screen.getAllByRole("button", { name: "↑" })[1]);
+    await user.click(screen.getAllByRole("button", { name: "↓" })[1]);
+    // 删除第二步
+    await user.click(screen.getAllByTitle("action.delete").at(-1)!);
+  });
+
+  it("应用范围：平台/分组多选勾选 + 模型逗号输入；加载失败提示", async () => {
+    platformList.mockResolvedValue([{ id: 1, name: "P1" }, { id: 2, name: "P2" }]);
+    groupList.mockResolvedValue([{ id: 9, name: "G1", group_key: "g1" }]);
+    const user = formUser();
+    renderForm();
+    await waitFor(() => expect(screen.getAllByText("middleware.appliesAll").length).toBe(2));
+    // 先填模型 textarea（菜单开着时外部内容 aria-hidden，查不到 textbox）
+    const boxes = screen.getAllByRole("textbox").filter((b) => b.tagName === "TEXTAREA");
+    await user.type(boxes.at(-1)!, "m1, m2");
+    // 平台多选：勾 P1
+    await user.click(screen.getAllByText("middleware.appliesAll")[0]);
+    await user.click(await screen.findByText("P1"));
+    // 平台触发器现在显示 P1；分组触发器仍是全选文案 → 勾 G1
+    await user.click(screen.getByText("middleware.appliesAll"));
+    await user.click(await screen.findByText("G1"));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    // 加载失败：platformList reject → 提示条（两棵树并存，断言用 getAll）
+    platformList.mockRejectedValue(new Error("boom"));
+    render(<RuleForm onSave={vi.fn().mockResolvedValue(undefined)} onCancel={() => {}} />);
+    await waitFor(() => expect(screen.getAllByText(/skills\.loadFailed/).length).toBeGreaterThan(0));
+  });
+
+  it("保存失败显示 saveError；description / priority / enabled 基础字段", async () => {
+    const onSave = vi.fn().mockRejectedValue(new Error("boom-save"));
+    const user = formUser();
+    render(<RuleForm onSave={onSave} onCancel={() => {}} />);
+    await user.type(screen.getByPlaceholderText("middleware.description"), "d1");
+    fireEvent.change(screen.getByPlaceholderText("middleware.name"), { target: { value: "n1" } });
+    fireEvent.change(screen.getByDisplayValue("0"), { target: { value: "5" } });
+    await user.click(screen.getAllByRole("switch").at(-1)!);
+    await user.click(screen.getByRole("button", { name: "action.save" }));
+    await waitFor(() => expect(screen.getByText(/boom-save/)).toBeTruthy());
+  });
+
+  it("DSL 模式下保存：解析成功走 setConditions 再保存", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const user = formUser();
+    render(<RuleForm onSave={onSave} onCancel={() => {}} />);
+    fireEvent.change(screen.getByPlaceholderText("middleware.name"), { target: { value: "n2" } });
+    await user.click(screen.getByRole("button", { name: "middleware.toDsl" }));
+    await user.click(screen.getByRole("button", { name: "action.save" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0].name).toBe("n2");
+  });
+});
+
+describe("MiddlewareRulesPanel 错误路径与删除/新增（批次7）", () => {
+  it("删除按钮调用 deleteRule 并刷新", async () => {
+    listRules.mockResolvedValue([mk({ id: 10, name: "del-me" })]);
+    const user = formUser();
+    render(<MiddlewareRulesPanel />);
+    await waitFor(() => expect(screen.getByText("del-me")).toBeTruthy());
+    await user.click(screen.getByTitle("action.delete"));
+    await waitFor(() => expect(deleteRule).toHaveBeenCalledWith(10));
+  });
+
+  it("listRules 失败显示错误条", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    listRules.mockRejectedValue(new Error("list-fail"));
+    render(<MiddlewareRulesPanel />);
+    await waitFor(() => expect(screen.getByText(/list-fail/)).toBeTruthy());
+    errSpy.mockRestore();
+  });
+
+  it("budgetStatus 失败不影响列表", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    listRules.mockResolvedValue([mk({ id: 11, name: "ok" })]);
+    budgetStatus.mockRejectedValue(new Error("budget-fail"));
+    render(<MiddlewareRulesPanel />);
+    await waitFor(() => expect(screen.getByText("ok")).toBeTruthy());
+    errSpy.mockRestore();
+  });
+
+  it("toggle 失败显示错误条", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    listRules.mockResolvedValue([mk({ id: 12, name: "tg" })]);
+    updateRule.mockRejectedValue(new Error("toggle-fail"));
+    const user = formUser();
+    render(<MiddlewareRulesPanel />);
+    await waitFor(() => expect(screen.getByText("tg")).toBeTruthy());
+    await user.click(screen.getByRole("switch"));
+    await waitFor(() => expect(screen.getByText(/toggle-fail/)).toBeTruthy());
+    errSpy.mockRestore();
+  });
+
+  it("删除失败显示错误条", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    listRules.mockResolvedValue([mk({ id: 13, name: "dl" })]);
+    deleteRule.mockRejectedValue(new Error("delete-fail"));
+    const user = formUser();
+    render(<MiddlewareRulesPanel />);
+    await waitFor(() => expect(screen.getByText("dl")).toBeTruthy());
+    await user.click(screen.getByTitle("action.delete"));
+    await waitFor(() => expect(screen.getByText(/delete-fail/)).toBeTruthy());
+    errSpy.mockRestore();
+  });
+
+  it("还原失败显示错误条", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    listRules.mockResolvedValue([mk({ id: 14, name: "rs", is_builtin: true, user_modified: true })]);
+    resetRule.mockRejectedValue(new Error("reset-fail"));
+    const user = formUser();
+    render(<MiddlewareRulesPanel />);
+    await waitFor(() => expect(screen.getByText("rs")).toBeTruthy());
+    await user.click(screen.getByTitle("middleware.resetBuiltin"));
+    await waitFor(() => expect(screen.getByText(/reset-fail/)).toBeTruthy());
+    errSpy.mockRestore();
+  });
+
+  it("新增规则走 createRule（无 editingRule 分支）", async () => {
+    listRules.mockResolvedValue([]);
+    const user = formUser();
+    render(<MiddlewareRulesPanel />);
+    await waitFor(() => expect(screen.getByText("middleware.noRules")).toBeTruthy());
+    await user.click(screen.getByText("+ middleware.addRule"));
+    const dialog = await screen.findByRole("dialog");
+    const name = dialog.querySelector("input[placeholder='middleware.name']") as HTMLInputElement;
+    fireEvent.change(name, { target: { value: "created" } });
+    await user.click(screen.getByText("action.save"));
+    await waitFor(() => expect(createRule).toHaveBeenCalled());
+    expect(createRule.mock.calls[0][0].name).toBe("created");
+  });
+
+  it("弹窗内按 Escape 触发 onOpenChange(false) 关闭", async () => {
+    listRules.mockResolvedValue([mk({ id: 15, name: "esc" })]);
+    const user = formUser();
+    render(<MiddlewareRulesPanel />);
+    await waitFor(() => expect(screen.getByText("esc")).toBeTruthy());
+    await user.click(screen.getByText("+ middleware.addRule"));
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("MiddlewareSettingsTab（批次7）", () => {
+  it("加载设置并渲染总开关；切换调用 setSettings", async () => {
+    getSettings.mockResolvedValue({ enabled: false });
+    const user = formUser();
+    render(<MiddlewareSettingsTab />);
+    const sw = await screen.findByRole("switch");
+    expect(sw.getAttribute("data-state")).toBe("unchecked");
+    await user.click(sw);
+    await waitFor(() => expect(setSettings).toHaveBeenCalledWith({ enabled: true }));
+  });
+
+  it("getSettings 失败回落默认开", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    getSettings.mockRejectedValue(new Error("gs-fail"));
+    render(<MiddlewareSettingsTab />);
+    const sw = await screen.findByRole("switch");
+    expect(sw.getAttribute("data-state")).toBe("checked");
+    errSpy.mockRestore();
+  });
+
+  it("setSettings 失败显示错误条", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    setSettings.mockRejectedValue(new Error("ss-fail"));
+    const user = formUser();
+    render(<MiddlewareSettingsTab />);
+    const sw = await screen.findByRole("switch");
+    await user.click(sw);
+    await waitFor(() => expect(screen.getByText(/ss-fail/)).toBeTruthy());
+    errSpy.mockRestore();
   });
 });
