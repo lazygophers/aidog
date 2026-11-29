@@ -1923,3 +1923,499 @@ mod tests {
         );
     }
 }
+
+/// handle_devin 集成：真 ProxyState（内存 DB）+ 本地 stub 上游（127.0.0.1）。
+/// 不触真实 devin.ai，不写真实文件；日志走内存 DB。
+#[cfg(test)]
+mod tests_handle_devin {
+    use super::*;
+    use aidog_adapter::types::{Message, MessageContent, Role};
+    use crate::gateway::models::CreatePlatform;
+    use aidog_db::test_support::test_db;
+    use axum::extract::Request;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    type Handler = Arc<dyn Fn(&axum::http::Method, &str) -> (axum::http::StatusCode, String) + Send + Sync>;
+
+    /// 通用 stub：按 (method, path) 返回 (status, body)，content-type 恒 application/json。
+    async fn spawn_devin_stub(h: Handler) -> String {
+        use axum::routing::any;
+        let app = axum::Router::new().fallback(any(move |req: Request| async move {
+            let path = req.uri().path().to_string();
+            let method = req.method().clone();
+            let (status, body) = h(&method, &path);
+            (
+                status,
+                [(axum::http::header::CONTENT_TYPE, "application/json")],
+                body,
+            )
+                .into_response()
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+        format!("http://{addr}")
+    }
+
+    fn j(v: serde_json::Value) -> String {
+        v.to_string()
+    }
+
+    /// 会话生命周期 stub：POST /sessions 建 id、GET /sessions/{id} 轮询、
+    /// GET/POST messages。poll_states 按轮询次数逐个返回（耗尽后停在最后一个）。
+    async fn spawn_lifecycle_stub(
+        new_session_id: &'static str,
+        poll_states: Vec<(&'static str, Option<&'static str>, f64)>,
+        messages_body: &'static str,
+        messages_fail: bool,
+        post_messages_fail: bool,
+    ) -> String {
+        let polls = Arc::new(AtomicUsize::new(0));
+        let posts = Arc::new(AtomicUsize::new(0));
+        let h: Handler = Arc::new(move |method, path| {
+            use axum::http::Method;
+            let pn = polls.clone();
+            let po = posts.clone();
+            if method == Method::POST && path == "/sessions" {
+                return (
+                    axum::http::StatusCode::OK,
+                    j(serde_json::json!({ "session_id": new_session_id })),
+                );
+            }
+            if method == Method::GET && path == format!("/sessions/{new_session_id}") {
+                let i = pn.fetch_add(1, Ordering::SeqCst).min(poll_states.len() - 1);
+                let (status, detail, acus) = poll_states[i];
+                let mut v = serde_json::json!({ "status": status, "acus_consumed": acus });
+                if let Some(d) = detail {
+                    v["status_detail"] = serde_json::json!(d);
+                }
+                return (axum::http::StatusCode::OK, j(v));
+            }
+            if method == Method::GET && path == format!("/sessions/{new_session_id}/messages") {
+                if messages_fail {
+                    return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "db down".into());
+                }
+                return (axum::http::StatusCode::OK, messages_body.to_string());
+            }
+            if method == Method::POST && path.ends_with("/messages") {
+                po.fetch_add(1, Ordering::SeqCst);
+                if post_messages_fail {
+                    return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "nope".into());
+                }
+                return (axum::http::StatusCode::OK, j(serde_json::json!({ "id": 1 })));
+            }
+            (axum::http::StatusCode::NOT_FOUND, "{}".into())
+        });
+        spawn_devin_stub(h).await
+    }
+
+    async fn make_state() -> Arc<ProxyState> {
+        let (log_tx, log_rx) = tokio::sync::mpsc::channel(1024);
+        let state = Arc::new(ProxyState {
+            db: Arc::new(test_db().await),
+            middleware: Arc::new(aidog_middleware::MiddlewareEngine::new()),
+            scheduler: Arc::new(crate::gateway::scheduling::SchedulerState::new()),
+            sticky: Arc::new(crate::gateway::scheduling::StickyTable::new()),
+            log_snapshots: dashmap::DashMap::new(),
+            agg_done: std::sync::Mutex::new((
+                std::collections::VecDeque::new(),
+                std::collections::HashSet::new(),
+            )),
+            listen_addr: std::sync::OnceLock::new(),
+            settings_cache: Arc::new(tokio::sync::RwLock::new(Default::default())),
+            log_tx,
+            log_queue_bytes: std::sync::atomic::AtomicU64::new(0),
+        });
+        spawn_log_writer(state.clone(), log_rx);
+        state
+    }
+
+    /// Devin 平台（base_url=stub，extra 可带 org_id / dev_timeout）。
+    async fn devin_platform(state: &Arc<ProxyState>, base_url: &str, extra: &str) -> models::Platform {
+        let db = &state.db;
+        aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "devin-stub".into(),
+                platform_type: Protocol::Devin,
+                base_url: base_url.to_string(),
+                api_key: "cog-test-key".into(),
+                extra: extra.to_string(),
+                models: None,
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+    }
+
+    fn chat_req(text: &str) -> ChatRequest {
+        ChatRequest {
+            thinking_budget: None,
+            model: "devin-normal".into(),
+            messages: vec![Message {
+                role: Role::User,
+                content: MessageContent::Text(text.into()),
+            }],
+            system: None,
+            max_tokens: None,
+            temperature: None,
+            top_p: None,
+            stream: None,
+            tools: None,
+            tool_choice: None,
+            extra: None,
+            thinking_mode: None,
+        }
+    }
+
+    async fn run_handle(
+        state: Arc<ProxyState>,
+        platform: models::Platform,
+        req: ChatRequest,
+        is_stream: bool,
+        headers: axum::http::HeaderMap,
+    ) -> axum::response::Response {
+        handle_devin(
+            state,
+            ProxyLog::default(),
+            &ProxyLogSettings::default(),
+            &platform,
+            &req,
+            &serde_json::json!({}),
+            &Protocol::OpenAI,
+            "devin-normal",
+            is_stream,
+            std::time::Instant::now(),
+            Lang::default(),
+            &headers,
+        )
+        .await
+    }
+
+    async fn body_string(resp: axum::response::Response) -> String {
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    fn session_header(resp: &axum::response::Response) -> Option<String> {
+        resp.headers()
+            .get("x-devin-session-id")
+            .and_then(|v| v.to_str().ok())
+            .map(String::from)
+    }
+
+    const EXIT_MESSAGES: &str =
+        r#"[{"source":"user","message":"do it"},{"source":"devin","message":"done!"}]"#;
+
+    #[tokio::test]
+    async fn happy_path_exit_returns_openai_chat_response_with_session_header() {
+        let up = spawn_lifecycle_stub("devin-happy", vec![("exit", None, 1.5)], EXIT_MESSAGES, false, false).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hello"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(session_header(&resp).as_deref(), Some("devin-happy"));
+        let body = body_string(resp).await;
+        let v: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["object"], "chat.completion");
+        assert_eq!(v["id"], "chatcmpl-devin-happy");
+        assert_eq!(v["choices"][0]["message"]["content"], "done!");
+        assert_eq!(v["usage"]["total_tokens"], 0);
+    }
+
+    #[tokio::test]
+    async fn missing_org_id_returns_400() {
+        let up = spawn_lifecycle_stub("devin-x", vec![("exit", None, 0.0)], EXIT_MESSAGES, false, false).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, "{}").await;
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        let hdr = session_header(&resp);
+        let body = body_string(resp).await;
+        assert!(body.contains("org_id"), "{body}");
+        assert!(hdr.is_none(), "client_id 空 → 不附 session 头");
+    }
+
+    #[tokio::test]
+    async fn missing_api_key_returns_400() {
+        let up = spawn_lifecycle_stub("devin-x", vec![("exit", None, 0.0)], EXIT_MESSAGES, false, false).await;
+        let state = make_state().await;
+        let mut plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        plat.api_key = "  ".into();
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert!(body_string(resp).await.contains("api_key"));
+    }
+
+    #[tokio::test]
+    async fn empty_messages_returns_400() {
+        let up = spawn_lifecycle_stub("devin-x", vec![("exit", None, 0.0)], EXIT_MESSAGES, false, false).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req(""), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert!(body_string(resp).await.contains("messages→prompt"));
+    }
+
+    #[tokio::test]
+    async fn create_session_upstream_500_returns_502() {
+        let h: Handler = Arc::new(|_m, _p| (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "boom".into()));
+        let up = spawn_devin_stub(h).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+        assert!(body_string(resp).await.contains("devin create_session error"));
+    }
+
+    #[tokio::test]
+    async fn create_session_bad_json_returns_502() {
+        let h: Handler = Arc::new(|m, p| {
+            if m == axum::http::Method::POST && p == "/sessions" {
+                (axum::http::StatusCode::OK, "not-json".into())
+            } else {
+                (axum::http::StatusCode::NOT_FOUND, "{}".into())
+            }
+        });
+        let up = spawn_devin_stub(h).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+        assert!(body_string(resp).await.contains("decode"));
+    }
+
+    #[tokio::test]
+    async fn create_session_missing_session_id_field_returns_502() {
+        let h: Handler = Arc::new(|m, p| {
+            if m == axum::http::Method::POST && p == "/sessions" {
+                (axum::http::StatusCode::OK, j(serde_json::json!({"other": 1})))
+            } else {
+                (axum::http::StatusCode::NOT_FOUND, "{}".into())
+            }
+        });
+        let up = spawn_devin_stub(h).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+        assert!(body_string(resp).await.contains("missing session_id"));
+    }
+
+    #[tokio::test]
+    async fn poll_upstream_error_returns_502() {
+        // poll GET 非 2xx → PollError::Other → 502
+        let h: Handler = Arc::new(|m, p| {
+            if m == axum::http::Method::POST && p == "/sessions" {
+                (axum::http::StatusCode::OK, j(serde_json::json!({"session_id": "devin-pe"})))
+            } else {
+                (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "db gone".into())
+            }
+        });
+        let up = spawn_devin_stub(h).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+        assert!(body_string(resp).await.contains("devin poll_session error"));
+    }
+
+    #[tokio::test]
+    async fn poll_decode_error_returns_502() {
+        let h: Handler = Arc::new(|m, p| {
+            if m == axum::http::Method::POST && p == "/sessions" {
+                (axum::http::StatusCode::OK, j(serde_json::json!({"session_id": "devin-pd"})))
+            } else {
+                (axum::http::StatusCode::OK, "garbage".into())
+            }
+        });
+        let up = spawn_devin_stub(h).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+        assert!(body_string(resp).await.contains("decode"));
+    }
+
+    // 注意：不能用 start_paused —— 暂停时钟会把 reqwest 请求超时计时器瞬移到点，
+    // 假上游响应路径全部误判超时；改真实时钟 + dev_timeout=1（poll 间隔 10s → ~10s/例）。
+    #[tokio::test]
+    async fn poll_timeout_nonstream_returns_504_with_timeout_body() {
+        let up = spawn_lifecycle_stub("devin-tt", vec![("running", None, 0.4)], EXIT_MESSAGES, false, false).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h","dev_timeout":1}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::GATEWAY_TIMEOUT);
+        assert_eq!(session_header(&resp).as_deref(), Some("devin-tt"));
+        let body = body_string(resp).await;
+        let v: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["error"]["type"], "devin_timeout");
+        assert_eq!(v["error"]["session_id"], "devin-tt");
+    }
+
+    #[tokio::test]
+    async fn poll_timeout_stream_returns_504_sse_with_error_chunk() {
+        let up = spawn_lifecycle_stub("devin-ts", vec![("running", None, 0.0)], EXIT_MESSAGES, false, false).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h","dev_timeout":1}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), true, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::GATEWAY_TIMEOUT);
+        assert_eq!(
+            resp.headers().get(axum::http::header::CONTENT_TYPE).unwrap(),
+            "text/event-stream"
+        );
+        let body = body_string(resp).await;
+        assert!(body.contains("Devin task still running"), "{body}");
+        // sse_error_chunk 只出 Start + error chunk（[DONE] 由 Stop 事件提供，error 路径无 Stop）
+        assert!(body.contains("devin_session_error"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn exit_stream_returns_sse_with_delta_and_done() {
+        let up = spawn_lifecycle_stub("devin-sse", vec![("exit", None, 2.0)], EXIT_MESSAGES, false, false).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), true, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let hdr = session_header(&resp);
+        let body = body_string(resp).await;
+        assert!(body.contains("chat.completion.chunk"), "{body}");
+        assert!(body.contains("\"content\":\"done!\""), "{body}");
+        assert!(body.contains("[DONE]"), "{body}");
+        assert_eq!(hdr.as_deref(), Some("devin-sse"));
+    }
+
+    #[tokio::test]
+    async fn error_terminal_returns_502_anthropic_error_shape() {
+        let up = spawn_lifecycle_stub("devin-err", vec![("error", Some("crashed"), 3.0)], EXIT_MESSAGES, false, false).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+        let v: Value = serde_json::from_str(&body_string(resp).await).unwrap();
+        assert_eq!(v["error"]["message"], "Devin session error");
+        assert_eq!(v["error"]["type"], "devin_session_error");
+    }
+
+    #[tokio::test]
+    async fn suspended_terminal_returns_402_with_human_message() {
+        let up = spawn_lifecycle_stub(
+            "devin-sus",
+            vec![("suspended", Some("out_of_credits"), 4.0)],
+            EXIT_MESSAGES,
+            false,
+            false,
+        )
+        .await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::PAYMENT_REQUIRED);
+        let v: Value = serde_json::from_str(&body_string(resp).await).unwrap();
+        assert!(
+            v["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("out of credits")
+        );
+    }
+
+    #[tokio::test]
+    async fn get_messages_failure_after_exit_returns_502() {
+        let up = spawn_lifecycle_stub("devin-gm", vec![("exit", None, 1.0)], EXIT_MESSAGES, true, false).await;
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let resp = run_handle(state, plat, chat_req("hi"), false, axum::http::HeaderMap::new()).await;
+        assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+        assert!(body_string(resp).await.contains("devin get_messages error"));
+    }
+
+    #[tokio::test]
+    async fn session_header_reuse_posts_message_and_keeps_client_id() {
+        let up = spawn_lifecycle_stub("devin-live", vec![("running", None, 0.0), ("exit", None, 1.0)], EXIT_MESSAGES, false, false).await;
+        // 预置映射：client-1 → devin-live
+        store_session("client-1".into(), "devin-live".into());
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert("x-devin-session-id", "client-1".parse().unwrap());
+        let resp = run_handle(state, plat, chat_req("follow-up"), false, headers).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(session_header(&resp).as_deref(), Some("client-1"));
+        let v: Value = serde_json::from_str(&body_string(resp).await).unwrap();
+        assert_eq!(v["choices"][0]["message"]["content"], "done!");
+    }
+
+    #[tokio::test]
+    async fn session_header_reuse_post_message_failure_returns_502_with_header() {
+        let up = spawn_lifecycle_stub("devin-dead", vec![("running", None, 0.0)], EXIT_MESSAGES, false, true).await;
+        store_session("client-2".into(), "devin-dead".into());
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert("x-devin-session-id", "client-2".parse().unwrap());
+        let resp = run_handle(state, plat, chat_req("follow-up"), false, headers).await;
+        assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+        let hdr = session_header(&resp);
+        let body = body_string(resp).await;
+        assert!(body.contains("devin send_message error"), "{body}");
+        assert_eq!(hdr.as_deref(), Some("client-2"));
+    }
+
+    #[tokio::test]
+    async fn session_header_mapped_but_terminal_creates_new_session() {
+        // 映射命中但 probe 到终态 → 新建；client_id 仍用客户端 header
+        let up = spawn_lifecycle_stub("devin-fresh", vec![("exit", None, 0.0)], EXIT_MESSAGES, false, false).await;
+        store_session("client-3".into(), "devin-stale".into());
+        let state = make_state().await;
+        let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert("x-devin-session-id", "client-3".parse().unwrap());
+        let resp = run_handle(state, plat, chat_req("hi"), false, headers).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(session_header(&resp).as_deref(), Some("client-3"));
+        let v: Value = serde_json::from_str(&body_string(resp).await).unwrap();
+        assert_eq!(v["id"], "chatcmpl-devin-fresh", "应新建 session");
+    }
+
+    #[test]
+    fn attach_session_header_skips_empty_client_id() {
+        let mut resp = (StatusCode::OK, "x").into_response();
+        attach_session_header(&mut resp, "");
+        assert!(resp.headers().get("x-devin-session-id").is_none());
+        attach_session_header(&mut resp, "cid-9");
+        assert_eq!(
+            resp.headers().get("x-devin-session-id").unwrap(),
+            "cid-9"
+        );
+    }
+
+    #[test]
+    fn store_session_at_sweeps_when_over_limit() {
+        // >128 条全新鲜 + 再存一条 → retain 删不掉 → 按 created_at 最旧硬淘汰到 128 以内
+        let now = std::time::Instant::now();
+        for i in 0..129 {
+            store_session_at(format!("sw-{i}"), format!("devin-{i}"), now);
+        }
+        store_session_at("sw-new".into(), "devin-new".into(), now);
+        let map = session_map();
+        assert!(map.len() < 129, "应触发 sweep 硬淘汰，当前 {}", map.len());
+        assert!(map.contains_key("sw-new"));
+        // 清掉本测试条目，避免污染共享 map
+        for i in 0..129 {
+            map.remove(&format!("sw-{i}"));
+        }
+        map.remove("sw-new");
+    }
+}

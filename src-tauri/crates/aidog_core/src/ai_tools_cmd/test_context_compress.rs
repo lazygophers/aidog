@@ -1044,3 +1044,431 @@ fn context_mode_sessions_lists_ratio_per_file() {
     let empty = tempfile::tempdir().unwrap();
     assert!(context_mode_sessions_from_dir(empty.path()).is_empty());
 }
+
+// ─── 补测：纯函数 / 文件读写 helper / ledger 内部件 ─────────────────
+
+#[test]
+fn install_script_matrix_matches_official_sources() {
+    assert_eq!(install_script("rtk", true), Some("brew install rtk"));
+    assert_eq!(
+        install_script("rtk", false),
+        Some("curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh")
+    );
+    assert_eq!(install_script("sqz", true), Some("brew install ojuschugh1/sqz/sqz"));
+    assert_eq!(
+        install_script("sqz", false),
+        Some("curl -fsSL https://raw.githubusercontent.com/ojuschugh1/sqz/main/install.sh | sh")
+    );
+    assert_eq!(install_script("npm", true), None);
+    assert_eq!(install_script("", false), None);
+}
+
+#[test]
+fn dash_norm_folds_leading_dashes_and_em_dashes() {
+    assert_eq!(dash_norm("--transport"), "--transport");
+    assert_eq!(dash_norm("-transport"), "--transport");
+    assert_eq!(dash_norm("—transport"), "--transport");
+    assert_eq!(dash_norm("——transport"), "--transport");
+    // 纯分隔符（-- / — / —-）也归一为 --
+    assert_eq!(dash_norm("--"), "--");
+    assert_eq!(dash_norm("—"), "--");
+    assert_eq!(dash_norm("—-"), "--");
+    // 非旗标原样
+    assert_eq!(dash_norm("stdio"), "stdio");
+    assert_eq!(dash_norm("proxy"), "proxy");
+    // 中间连字符不动
+    assert_eq!(dash_norm("a—b"), "a—b");
+}
+
+#[test]
+fn kind_classifies_plain_wrapped_and_self_server() {
+    let s = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    // Plain：非 sqz-mcp 命令
+    assert!(matches!(kind("node", &s(&["srv.js"])), Kind::Plain));
+    // SelfServer：sqz-mcp --transport stdio（含 em dash 归一）
+    assert!(matches!(kind("sqz-mcp", &s(&["—transport", "stdio"])), Kind::SelfServer));
+    // Wrapped：已知旗标 + -- 分隔
+    assert!(matches!(
+        kind("sqz-mcp", &s(&["proxy", "--no-desc", "--", "mise", "exec"])),
+        Kind::Wrapped
+    ));
+    // sqz-mcp 未知子命令 → Plain
+    assert!(matches!(kind("sqz-mcp", &s(&["worker"])), Kind::Plain));
+    // 命令名含 sqz-mcp 但路径不同（/x/sqz-mcp）也算 sqz-mcp
+    assert!(matches!(kind("/usr/bin/sqz-mcp", &s(&["--transport", "stdio"])), Kind::SelfServer));
+}
+
+#[test]
+fn unwrap_and_next_cmd_round_trip() {
+    let s = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let args = s(&["proxy", "--", "node", "srv.js", "x"]);
+    assert_eq!(
+        unwrap(&args),
+        Some(("node".to_string(), s(&["srv.js", "x"])))
+    );
+    // unwrap：-- 后无上游 → None（split_first 缺上游）；仅一个非分隔参数 → 该参数即上游（args 空）
+    assert_eq!(unwrap(&s(&["proxy", "--"])), None);
+    assert_eq!(unwrap(&s(&["proxy", "x"])), Some(("x".to_string(), Vec::<String>::new())));
+    // next_cmd：Plain+on → wrap；Wrapped+off → unwrap；其余 None
+    assert_eq!(
+        next_cmd("node", &s(&["x"]), true),
+        Some(("sqz-mcp".to_string(), s(&["proxy", "--", "node", "x"])))
+    );
+    assert_eq!(
+        next_cmd("sqz-mcp", &args, false),
+        Some(("node".to_string(), s(&["srv.js", "x"])))
+    );
+    assert_eq!(next_cmd("node", &s(&["x"]), false), None);
+    assert_eq!(next_cmd("sqz-mcp", &args, true), None);
+}
+
+#[test]
+fn free_name_skips_taken_names_and_falls_back_to_numbered() {
+    assert_eq!(free_name(|_| false), "sqz");
+    assert_eq!(free_name(|n| n == "sqz"), "sqz-mcp");
+    assert_eq!(
+        free_name(|n| n == "sqz" || n == "sqz-mcp"),
+        "sqz-mcp-self"
+    );
+    // 三个默认名都被占（但编号候选可用）→ sqz-mcp-self-2（有限判定，不构造恒真闭包）
+    assert_eq!(
+        free_name(|n| n == "sqz" || n == "sqz-mcp" || n == "sqz-mcp-self"),
+        "sqz-mcp-self-2"
+    );
+}
+
+#[test]
+fn ledger_undo_only_restores_matching_content() {
+    let mut ledger = SqzLedger::default();
+    ledger.before.insert(
+        "claude:a".to_string(),
+        Some(("node".to_string(), vec!["srv.js".to_string()])),
+    );
+    ledger.after.insert(
+        "claude:a".to_string(),
+        (
+            "sqz-mcp".to_string(),
+            vec!["proxy".to_string(), "--".to_string(), "node".to_string(), "srv.js".to_string()],
+        ),
+    );
+    // 当前内容 == 写后 → 还原写前
+    assert_eq!(
+        ledger_undo(
+            "claude:a",
+            "sqz-mcp",
+            &["proxy".to_string(), "--".to_string(), "node".to_string(), "srv.js".to_string()],
+            &ledger
+        ),
+        Some(("node".to_string(), vec!["srv.js".to_string()]))
+    );
+    // 当前内容被用户改过 → None
+    assert_eq!(ledger_undo("claude:a", "sqz-mcp", &["other".to_string()], &ledger), None);
+    // 无记录 → None
+    assert_eq!(ledger_undo("claude:zz", "sqz-mcp", &[], &ledger), None);
+    // before=None（新增条目）→ flatten 后 None
+    ledger.before.insert("claude:sqz".to_string(), None);
+    ledger
+        .after
+        .insert("claude:sqz".to_string(), ("sqz-mcp".to_string(), vec!["--transport".to_string(), "stdio".to_string()]));
+    assert_eq!(
+        ledger_undo("claude:sqz", "sqz-mcp", &["--transport".to_string(), "stdio".to_string()], &ledger),
+        None
+    );
+}
+
+#[test]
+fn inserted_removal_plan_filters_prefix_and_inserted_only() {
+    let mut ledger = SqzLedger::default();
+    // 插入（before=None）+ codex 前缀
+    ledger.before.insert("codex:sqz".to_string(), None);
+    ledger
+        .after
+        .insert("codex:sqz".to_string(), ("sqz-mcp".to_string(), vec!["--transport".to_string(), "stdio".to_string()]));
+    // 插入 + claude 前缀（项目内）
+    ledger.before.insert("claude:/p:sqz".to_string(), None);
+    ledger
+        .after
+        .insert("claude:/p:sqz".to_string(), ("sqz-mcp".to_string(), vec![]));
+    // 包装条目（before=Some）不算插入
+    ledger.before.insert(
+        "codex:up".to_string(),
+        Some(("x".to_string(), vec![])),
+    );
+    let plan = inserted_removal_plan(&ledger, "codex:");
+    assert_eq!(plan.len(), 1);
+    assert_eq!(plan[0].0.as_deref(), Some("sqz"));
+    assert_eq!(plan[0].1 .0, "sqz-mcp");
+    let plan_claude = inserted_removal_plan(&ledger, "claude:");
+    assert_eq!(plan_claude.len(), 1);
+    assert_eq!(plan_claude[0].0.as_deref(), Some("sqz"));
+}
+
+#[test]
+fn json_and_toml_stdio_edge_cases() {
+    // url 键 → None（HTTP/SSE 不碰）
+    assert_eq!(
+        json_stdio(&json!({"url": "http://x", "command": "n"})),
+        None
+    );
+    // type 非 stdio → None
+    assert_eq!(
+        json_stdio(&json!({"type": "http", "command": "n"})),
+        None
+    );
+    // args 非字符串数组 → None
+    assert_eq!(json_stdio(&json!({"command": "n", "args": [1]})), None);
+    // 无 args → 空数组
+    assert_eq!(
+        json_stdio(&json!({"command": "n"})),
+        Some(("n".to_string(), Vec::<String>::new()))
+    );
+    // 缺 command → None
+    assert_eq!(json_stdio(&json!({"args": []})), None);
+    // 非 object → None
+    assert_eq!(json_stdio(&json!("str")), None);
+
+    let t: toml::Table = toml::from_str(
+        "[a]\ncommand = \"x\"\nargs = [\"y\"]\n[b]\nurl = \"http://z\"\n[c]\ncommand = \"n\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        toml_stdio(&t["a"]),
+        Some(("x".to_string(), vec!["y".to_string()]))
+    );
+    assert_eq!(toml_stdio(&t["b"]), None);
+    assert_eq!(
+        toml_stdio(&t["c"]),
+        Some(("n".to_string(), Vec::<String>::new()))
+    );
+    // json_is / toml_is 走 kind 判定
+    assert!(json_is(&json!({"command": "sqz-mcp", "args": ["--transport", "stdio"]}), Kind::SelfServer));
+    assert!(!json_is(&json!({"command": "sqz-mcp", "args": ["--transport", "stdio"]}), Kind::Plain));
+    assert!(toml_is(&t["c"], Kind::Plain));
+}
+
+#[test]
+fn read_helpers_handle_missing_empty_and_invalid() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = |n: &str| tmp.path().join(n);
+    // read_original：缺 → None；有 → Some
+    assert_eq!(read_original(&p("nope")).unwrap(), None);
+    std::fs::write(p("a"), "content").unwrap();
+    assert_eq!(read_original(&p("a")).unwrap().as_deref(), Some("content"));
+    // read_opt：空串 / 纯空白 → None
+    std::fs::write(p("empty"), "  \n").unwrap();
+    assert_eq!(read_opt(&p("empty")).unwrap(), None);
+    assert_eq!(read_opt(&p("nope")).unwrap(), None);
+    // read_json_file：缺 → {}；非法 → Err
+    assert_eq!(read_json_file(&p("nope")).unwrap(), json!({}));
+    std::fs::write(p("bad.json"), "{nope").unwrap();
+    assert!(read_json_file(&p("bad.json")).is_err());
+    // read_toml_file：缺 → 空 table；非法 → Err
+    assert_eq!(read_toml_file(&p("nope")).unwrap().len(), 0);
+    std::fs::write(p("bad.toml"), "[unclosed").unwrap();
+    assert!(read_toml_file(&p("bad.toml")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn write_keep_mode_preserves_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("f");
+    std::fs::write(&p, "old").unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
+    write_keep_mode(&p, "new").unwrap();
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), "new");
+    let mode = std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "原子写必须保留原权限位");
+}
+
+#[test]
+fn remove_if_exists_is_idempotent() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("gone");
+    assert!(remove_if_exists(&p).is_ok(), "不存在的文件删除 = Ok");
+    std::fs::write(&p, "x").unwrap();
+    assert!(remove_if_exists(&p).is_ok());
+    assert!(!p.exists());
+}
+
+#[test]
+fn write_transaction_reports_rollback_failure() {
+    let tmp = tempfile::tempdir().unwrap();
+    let f2 = tmp.path().join("f2");
+    // 第一步写成功、第二步写失败、且对已完成项的回滚也失败 → 错误含 rollback failed
+    let f1 = tmp.path().join("f1");
+    let result = write_transaction(
+        vec![
+            (f1, "a".to_string(), None),
+            (f2.clone(), "b".to_string(), None),
+        ],
+        |path, content| {
+            if path == f2 {
+                return Err("primary failure".to_string());
+            }
+            std::fs::write(path, content).map_err(|e| e.to_string())
+        },
+        |_path| Err("rollback failure".to_string()),
+    );
+    let err = result.unwrap_err();
+    assert!(err.contains("primary failure"), "{err}");
+    assert!(err.contains("rollback failed for"), "{err}");
+    assert!(err.contains("rollback failure"), "{err}");
+}
+
+#[tokio::test]
+async fn version_returns_none_for_missing_binary() {
+    assert_eq!(
+        version("aidog-definitely-not-installed-cmd").await,
+        None
+    );
+}
+
+#[tokio::test]
+async fn status_reports_off_by_default_in_isolated_home() {
+    let g = aidog_db::test_support::HomeGuard::new();
+    let db = aidog_db::test_support::test_db().await;
+    let s = status(&db).await.unwrap();
+    assert!(!s.rtk_claude, "无钩子 → rtk_claude=false");
+    assert!(!s.sqz_enabled, "有缺项 → sqz 未全启用");
+    assert!(
+        s.sqz_missing
+            .iter()
+            .all(|m| m.starts_with("hook:") || m.starts_with("wrap:") || m == "self:claude" || m == "self:codex" || m == "codex:unavailable"),
+        "缺项键照 sqz_missing idiom: {:?}",
+        s.sqz_missing
+    );
+    // rtk / sqz 未装 → 版本 None（spawn 失败降级，不 panic）
+    assert_eq!(s.rtk_version, None);
+    assert_eq!(s.sqz_version, None);
+    assert_eq!(s.sqz_mcp_version, None);
+    let _ = g;
+}
+
+#[tokio::test]
+async fn claude_cfg_store_and_load_round_trip_via_db() {
+    let g = aidog_db::test_support::HomeGuard::new();
+    let db = aidog_db::test_support::test_db().await;
+    // DB 空 → 回落内置 oss 预设（非空 object）
+    let fallback = load_claude_cfg(&db).await;
+    assert!(fallback.as_object().is_some_and(|o| !o.is_empty()));
+    // 存 → 读回一致
+    let cfg = json!({"hooks": {}, "model": "test"});
+    store_claude_cfg(&db, cfg.clone()).await.unwrap();
+    let got = load_claude_cfg(&db).await;
+    assert_eq!(got, cfg);
+    let _ = g;
+}
+
+#[tokio::test]
+async fn rtk_record_and_sqz_ledgers_round_trip() {
+    let db = aidog_db::test_support::test_db().await;
+    assert_eq!(load_record(&db).await, RtkCodexRecord::default());
+    let mut rec = RtkCodexRecord::default();
+    rec.insert(
+        "AGENTS.md".to_string(),
+        FileRec {
+            before: Some("user\n".to_string()),
+            after: Some("user\n@rtk\n".to_string()),
+        },
+    );
+    store_record(&db, &rec).await.unwrap();
+    assert_eq!(load_record(&db).await, rec);
+
+    let (l0, h0) = load_sqz_ledger(&db).await;
+    assert!(l0.is_empty() && h0.preexisting.is_empty());
+    let mut ledger = SqzLedger::default();
+    ledger.before.insert("codex:sqz".to_string(), None);
+    ledger.after.insert(
+        "codex:sqz".to_string(),
+        ("sqz-mcp".to_string(), vec!["--transport".to_string(), "stdio".to_string()]),
+    );
+    let hooks = SqzHookLedger {
+        preexisting: vec![("PreCompact".to_string(), "sqz hook precompact".to_string())],
+    };
+    store_sqz_ledger(&db, &ledger, &hooks).await.unwrap();
+    let (l1, h1) = load_sqz_ledger(&db).await;
+    assert_eq!(l1, ledger);
+    assert_eq!(h1, hooks);
+    // rtk_codex 键与 sqz_ledger 键互不覆盖（同 setting key 分键存储）
+    assert_eq!(load_record(&db).await, rec);
+}
+
+/// hooks.json 开启前已有 rtk 钩子（用户自装）→ 关闭时保留现状不删。
+#[test]
+fn rtk_codex_disable_keeps_hooks_when_user_had_rtk_hook_before() {
+    let tmp = tempfile::tempdir().unwrap();
+    let codex = paths_in(tmp.path()).codex;
+    // 用户开启前 hooks.json 就带 rtk 钩子（compact 写入 → 与 fake_rtk_init 的
+    // pretty 写后内容不同 → record_changes 会记下 hooks.json）
+    let mut before_hooks = json!({});
+    add_hook(&mut before_hooks, "PreToolUse", Some("Bash"), RTK_CODEX_CMD).unwrap();
+    std::fs::write(codex.join("hooks.json"), serde_json::to_string(&before_hooks).unwrap()).unwrap();
+
+    let mut rec = RtkCodexRecord::default();
+    let before = snapshot(&codex);
+    fake_rtk_init(&codex);
+    record_changes(&mut rec, before, snapshot(&codex));
+    // 用户事后又改了 hooks.json（与记录的写后不一致 → 走 hooks.json 分支）
+    let mut cur: Value =
+        serde_json::from_str(&std::fs::read_to_string(codex.join("hooks.json")).unwrap()).unwrap();
+    add_hook(&mut cur, "Stop", None, "user-stop").unwrap();
+    std::fs::write(
+        codex.join("hooks.json"),
+        serde_json::to_string_pretty(&cur).unwrap(),
+    )
+    .unwrap();
+
+    rtk_codex_disable(&codex, &rec).unwrap();
+    let after: Value =
+        serde_json::from_str(&std::fs::read_to_string(codex.join("hooks.json")).unwrap()).unwrap();
+    assert!(
+        has_hook(&after, "PreToolUse", RTK_CODEX_CMD),
+        "开启前已有 rtk 钩子 → 保留"
+    );
+    assert!(has_hook(&after, "Stop", "user-stop"), "用户钩子保留");
+}
+
+/// AGENTS.md 的 @RTK.md 引用行在开启前已存在（用户自写）→ 关闭时保留该行。
+#[test]
+fn rtk_codex_disable_keeps_agents_line_user_had_before() {
+    let tmp = tempfile::tempdir().unwrap();
+    let codex = paths_in(tmp.path()).codex;
+    let line = format!("@{}", codex.join("RTK.md").display());
+    std::fs::write(codex.join("AGENTS.md"), format!("mine\n{line}\n")).unwrap();
+
+    let mut rec = RtkCodexRecord::default();
+    let before = snapshot(&codex);
+    fake_rtk_init(&codex);
+    record_changes(&mut rec, before, snapshot(&codex));
+    // 用户改了 AGENTS.md（加一行）→ 与写后不一致 → 走分支；但 line 在 before 里已有 → 保留
+    let agents = std::fs::read_to_string(codex.join("AGENTS.md")).unwrap();
+    std::fs::write(codex.join("AGENTS.md"), format!("{agents}extra\n")).unwrap();
+
+    rtk_codex_disable(&codex, &rec).unwrap();
+    let after = std::fs::read_to_string(codex.join("AGENTS.md")).unwrap();
+    assert!(after.lines().any(|l| l == line), "用户原有引用行保留: {after}");
+}
+
+/// RTK.md 用户在中插内容（前后都有）→ rtk 段按段边界精确删除，两侧内容保留。
+#[test]
+fn rtk_codex_disable_removes_middle_inserted_rtk_block() {
+    let tmp = tempfile::tempdir().unwrap();
+    let codex = paths_in(tmp.path()).codex;
+    std::fs::write(codex.join("AGENTS.md"), "user agents line\n").unwrap();
+
+    let mut rec = RtkCodexRecord::default();
+    let before = snapshot(&codex);
+    fake_rtk_init(&codex);
+    record_changes(&mut rec, before, snapshot(&codex));
+
+    let rtk = std::fs::read_to_string(codex.join("RTK.md")).unwrap();
+    std::fs::write(codex.join("RTK.md"), format!("head note\n{rtk}tail note\n")).unwrap();
+
+    rtk_codex_disable(&codex, &rec).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(codex.join("RTK.md")).unwrap(),
+        "head note\ntail note\n"
+    );
+}
