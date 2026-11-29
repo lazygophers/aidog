@@ -322,7 +322,15 @@ export const GroupListItem = memo(function GroupListItem({
                   {t("group.testAll", "Test all platforms in this group")}
                 </DropdownMenuItem>
               )}
-              {onCreatePlatform && <DropdownMenuItem onSelect={() => onCreatePlatform([group.id], group.id)}>{t("group.addPlatform", "+ Add Platform")}</DropdownMenuItem>}
+              {onCreatePlatform && (
+                <DropdownMenuItem onSelect={() => {
+                  // 根因：Radix onSelect 事件批内同步换树（平台表单顶替列表视图，菜单触发器随列表一起卸载），
+                  // 与 DropdownMenu 自身的关闭序列（DismissableLayer/FocusScope 清理）冲突，
+                  // React 19 passive effects 进入死循环冻结主线程——表现为点击「+ 添加平台」无任何响应。
+                  // 修复：把开表单推迟到菜单关闭完成后的宏任务；页头按钮入口不经 Radix 批，不受影响。
+                  setTimeout(() => onCreatePlatform([group.id], group.id), 0);
+                }}>{t("group.addPlatform", "+ Add Platform")}</DropdownMenuItem>
+              )}
               <DropdownMenuItem onSelect={() => onNavigate?.("stats", { groupId: String(group.id), groupKey: group.group_key })}>
                 {t("group.viewStats", "View Stats")}
               </DropdownMenuItem>
