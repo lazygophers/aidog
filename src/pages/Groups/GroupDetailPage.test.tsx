@@ -6,12 +6,20 @@ import { render, screen, waitFor } from "../../test/render";
 import type { GroupDailyBreakdown } from "../../services/api";
 
 vi.mock("../ModelTestPanel", () => ({
-  ModelTestPanel: (props: { platform: { id: number } }) => <div data-testid="model-test-panel">mtp-{props.platform.id}</div>,
+  ModelTestPanel: (props: { platform: { id: number }; onResult: (ok: boolean) => void; onClose: () => void }) => (
+    <div data-testid="model-test-panel">
+      mtp-{props.platform.id}
+      <button data-testid="mtp-ok" onClick={() => props.onResult(true)} />
+      <button data-testid="mtp-fail" onClick={() => props.onResult(false)} />
+      <button data-testid="mtp-close" onClick={() => props.onClose()} />
+    </div>
+  ),
 }));
 vi.mock("../../services/api", async () => {
   const actual = await vi.importActual<typeof import("../../services/api")>("../../services/api");
   return {
     ...actual,
+    platformApi: { ...actual.platformApi, errorStatus: vi.fn() },
     groupFlowApi: {
       flow: vi.fn().mockResolvedValue([]),
       latestRouting: vi.fn().mockResolvedValue(null),
@@ -19,6 +27,28 @@ vi.mock("../../services/api", async () => {
     },
   };
 });
+// 批量条「按状态选」：Radix Select 换原生 select（onFocus 触发 onOpenChange 展开语义）
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children, value, onValueChange, onOpenChange }: {
+    children: React.ReactNode; value: string;
+    onValueChange: (v: string) => void; onOpenChange?: (open: boolean) => void;
+  }) => (
+    <select
+      data-testid="mock-select"
+      value={value}
+      onFocus={() => onOpenChange?.(true)}
+      onChange={(e) => onValueChange?.(e.target.value)}
+    >
+      {children}
+    </select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  SelectItem: ({ children, value, ...rest }: { children: React.ReactNode; value: string } & React.OptionHTMLAttributes<HTMLOptionElement>) => (
+    <option value={value} {...rest}>{children}</option>
+  ),
+}));
 
 // 币种 store 首次订阅的 refresh 固定回 USD（空操作）；用例用 setDisplayCurrency 同步注入 CNY。
 vi.mock("../../services/api/currency", () => ({
@@ -26,7 +56,7 @@ vi.mock("../../services/api/currency", () => ({
   displayCurrencyApi: { get: vi.fn().mockResolvedValue({ code: "USD", symbol: "$", decimals: 2, rate: 1, table: [] }) },
 }));
 
-import { groupFlowApi } from "../../services/api";
+import { groupFlowApi, platformApi } from "../../services/api";
 import { setDisplayCurrency, USD_DISPLAY } from "../../utils/displayCurrency";
 import { GroupDetailPage } from "./GroupDetailPage";
 
@@ -218,5 +248,177 @@ describe("GroupDetailPage — 显示币种（票 04）", () => {
     const txt = screen.getByTestId("detail-stats").textContent!;
     expect(txt).toContain("¥33.60");
     expect(txt).not.toContain("$");
+  });
+});
+
+// ── 覆盖率批次 12：批量四按钮 / 按状态选 / 批量取消 / 成员展开 / 行内动作 / 测试全部 / 测试面板回写 ──
+describe("GroupDetailPage — 批次 12", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(groupFlowApi.daily!).mockResolvedValue([]);
+    vi.mocked(platformApi.errorStatus!).mockResolvedValue([
+      { platform_id: 1, code: 429, source: "log", until_ms: null },
+      { platform_id: 2, code: 402, source: "cooldown", until_ms: Date.now() - 10000 },
+      { platform_id: 2, code: 401, source: "cooldown", until_ms: Date.now() + 60000 },
+    ] as never);
+  });
+
+  const enterSelect = () => {
+    render(<GroupDetailPage {...baseProps} />);
+    fireEvent.click(document.querySelector('[data-testid="detail-multi-select"]')!);
+    expect(document.querySelector('[data-testid="detail-batchbar"]')).toBeTruthy();
+  };
+
+  it("批量条四按钮：move / status / override 带选中 ids + gid", () => {
+    enterSelect();
+    fireEvent.click(document.querySelector('[data-testid="detail-batch-select-all"]')!);
+    fireEvent.click(document.querySelector('[data-testid="detail-batch-move"]')!);
+    expect(baseProps.onBatchMoveGroup).toHaveBeenCalledWith([1, 2], 1);
+    fireEvent.click(document.querySelector('[data-testid="detail-batch-status"]')!);
+    expect(baseProps.onBatchSetStatus).toHaveBeenCalledWith([1, 2], 1);
+    fireEvent.click(document.querySelector('[data-testid="detail-batch-override"]')!);
+    expect(baseProps.onBatchOverrideModels).toHaveBeenCalledWith([1, 2], 1);
+  });
+
+  it("按状态选：展开触发 errorStatus（过期 cooldown 项被过滤）；动态分类 option 渲染；选中写回", async () => {
+    enterSelect();
+    const { waitFor } = await import("../../test/render");
+    const select = document.querySelector('[data-testid="detail-batchbar"] [data-testid="mock-select"]')!;
+    fireEvent.focus(select);
+    await waitFor(() => expect(platformApi.errorStatus).toHaveBeenCalled());
+    // 动态选项出现：c:rate_limit（平台 1 命中 429）；402 过期 cooldown 项不进 balance
+    await waitFor(() => {
+      expect(document.querySelector('[data-testid="group-batch-status-opt-c:rate_limit"]')).toBeTruthy();
+    });
+    // 402 是已过期 cooldown 项 → balance 计 0 → 该动态选项不渲染
+    expect(document.querySelector('[data-testid="group-batch-status-opt-c:balance"]')).toBeNull();
+    // 选 s:enabled → 平台 1（status enabled）选中
+    fireEvent.change(select, { target: { value: "s:enabled" } });
+    expect(document.querySelector('[data-plat-id="1"] [data-testid="platform-row"]')!.getAttribute("data-selected")).toBe("true");
+    expect(document.querySelector('[data-plat-id="2"] [data-testid="platform-row"]')!.getAttribute("data-selected")).toBeNull();
+  });
+
+  it("批量条取消 → 退出多选", () => {
+    enterSelect();
+    fireEvent.click(document.querySelector('[data-testid="detail-batch-cancel"]')!);
+    expect(document.querySelector('[data-testid="detail-batchbar"]')).toBeNull();
+  });
+
+  it("成员行展开/收起 → row-detail 出现再消失", () => {
+    render(<GroupDetailPage {...baseProps} />);
+    expect(document.querySelector('[data-testid="row-detail"]')).toBeNull();
+    // 展开点击锚在行内 prow-grid（platform-row 容器无 onClick）
+    const grid = document.querySelector('[data-plat-id="1"] .prow-grid')!;
+    fireEvent.click(grid);
+    expect(document.querySelector('[data-testid="row-detail"]')).toBeTruthy();
+    fireEvent.click(document.querySelector('[data-plat-id="1"] .prow-grid')!);
+    expect(document.querySelector('[data-testid="row-detail"]')).toBeNull();
+  });
+
+  it("成员行 row-toggle → cardService.onToggleEnabled", () => {
+    render(<GroupDetailPage {...baseProps} />);
+    fireEvent.click(document.querySelector('[data-testid="row-toggle"]')!);
+    expect(baseProps.cardService.onToggleEnabled).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
+
+  it("成员行菜单：viewLogs / share / duplicate 各自回调", () => {
+    render(<GroupDetailPage {...baseProps} />);
+    const openMenu = () => {
+      const menu = document.querySelector('[data-plat-id="1"] [data-testid="row-menu"]')!;
+      fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
+      fireEvent.click(menu);
+    };
+    // Radix 菜单点一项即关 → 每项重开
+    openMenu();
+    fireEvent.click(screen.getByText("platform.viewLogs"));
+    expect(baseProps.cardService.onViewLogs).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+    openMenu();
+    fireEvent.click(screen.getByText("platform.share.button"));
+    expect(baseProps.cardService.onShare).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+    openMenu();
+    fireEvent.click(screen.getByText("platform.duplicate"));
+    expect(baseProps.cardService.onDuplicate).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
+
+  it("测试全部：无 enabled 成员时禁用；有则走 onTestGroup(group, gps)", () => {
+    const { rerender } = render(<GroupDetailPage {...baseProps} />);
+    const testBtn = screen.getAllByRole("button").find((b) => b.textContent === "group.testAll")!;
+    expect(testBtn.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(testBtn);
+    expect(baseProps.onTestGroup).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1 }),
+      expect.arrayContaining([expect.objectContaining({ platform: expect.objectContaining({ id: 1 }) })]),
+    );
+    // 全部禁用 → disabled
+    const disabledDetail = {
+      ...detail,
+      platforms: detail.platforms.map((gp: { platform: { status: string } }) => ({ ...gp, platform: { ...gp.platform, status: "disabled" } })),
+    };
+    rerender(<GroupDetailPage {...baseProps} detail={disabledDetail as never} />);
+    expect(screen.getAllByRole("button").find((b) => b.textContent === "group.testAll")!.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("ModelTestPanel onResult(true/false) → setTestResults；onClose → setTestingPlatform(null)", () => {
+    const setTestResults = vi.fn((f: (prev: Record<number, string>) => Record<number, string>) => f({}));
+    const setTestingPlatform = vi.fn();
+    render(<GroupDetailPage {...baseProps} cards={{ ...cards, testingPlatform: { id: 1 } as never, setTestingPlatform, setTestResults } as never} />);
+    fireEvent.click(document.querySelector('[data-testid="mtp-close"]')!);
+    expect(setTestingPlatform).toHaveBeenCalledWith(null);
+    fireEvent.click(document.querySelector('[data-testid="mtp-ok"]')!);
+    expect(setTestResults).toHaveBeenCalled();
+    const updater = setTestResults.mock.calls[0][0] as (p: Record<number, string>) => Record<number, string>;
+    expect(updater({})).toEqual({ 1: "ok" });
+    fireEvent.click(document.querySelector('[data-testid="mtp-fail"]')!);
+    const failUpdater = setTestResults.mock.calls[1][0] as (p: Record<number, string>) => Record<number, string>;
+    expect(failUpdater({})).toEqual({ 1: "fail" });
+  });
+
+  it("daily 拉取失败 → 趋势卡空态", async () => {
+    const { waitFor } = await import("../../test/render");
+    vi.mocked(groupFlowApi.daily!).mockRejectedValue(new Error("net"));
+    render(<GroupDetailPage {...baseProps} />);
+    await waitFor(() => expect(document.querySelector('[data-testid="detail-trend"] [data-empty="yes"]')).toBeTruthy());
+  });
+});
+
+describe("GroupDetailPage — 批次 12b：优先级 / 自动退出 / 失败兜底 / 编辑", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(groupFlowApi.daily!).mockResolvedValue([]);
+  });
+
+  it("成员优先级输入 commit → onSetLevelPriority(groupId, pid, v)", () => {
+    render(<GroupDetailPage {...baseProps} />);
+    const input = document.querySelector<HTMLInputElement>('[data-plat-id="1"] [data-testid="row-level"]')!;
+    fireEvent.change(input, { target: { value: "9" } });
+    fireEvent.blur(input);
+    expect(baseProps.onSetLevelPriority).toHaveBeenCalledWith(1, 1, 9);
+  });
+
+  it("选中成员从组内全部消失 → 自动退出多选模式", () => {
+    const emptyDetail = { ...detail, platforms: [] } as never;
+    const { rerender } = render(<GroupDetailPage {...baseProps} />);
+    fireEvent.click(document.querySelector('[data-testid="detail-multi-select"]')!);
+    fireEvent.click(document.querySelector('[data-testid="detail-batch-select-all"]')!);
+    rerender(<GroupDetailPage {...baseProps} detail={emptyDetail} />);
+    expect(document.querySelector('[data-testid="detail-batchbar"]')).toBeNull();
+  });
+
+  it("errorStatus 拉取失败 → 动态分类选项不出（catch 兜底空数组）", async () => {
+    const { waitFor } = await import("../../test/render");
+    vi.mocked(platformApi.errorStatus!).mockRejectedValue(new Error("net"));
+    render(<GroupDetailPage {...baseProps} />);
+    fireEvent.click(document.querySelector('[data-testid="detail-multi-select"]')!);
+    fireEvent.focus(document.querySelector('[data-testid="detail-batchbar"] [data-testid="mock-select"]')!);
+    await waitFor(() => expect(platformApi.errorStatus).toHaveBeenCalled());
+    expect(document.querySelector('[data-testid="group-batch-status-opt-c:rate_limit"]')).toBeNull();
+    // 静态启用状态选项仍在
+    expect(document.querySelector('[data-testid="group-batch-status-opt-s:enabled"]')).toBeTruthy();
+  });
+
+  it("Edit 按钮 → onEditGroup(detail)", () => {
+    render(<GroupDetailPage {...baseProps} />);
+    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "action.edit")!);
+    expect(baseProps.onEditGroup).toHaveBeenCalledWith(detail);
   });
 });
