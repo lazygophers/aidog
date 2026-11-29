@@ -141,6 +141,7 @@ completed 的后台 subagent 不会从列表消失，界面一直显示最后一
   4. 锁残留：`/tmp/aidog-cargo.lock`（见 shared-worktree.md）、`.git/index.lock`；
   5. 半成品含 JSON / 数据文件先跑语法门禁（`yarn check:defaults` 覆盖 `src-tauri/defaults/` 全部 JSON）再续做——非法 JSON 可以躲过编译与既有门禁。半成品采信走 shared-worktree.md「implementer 挂掉后的半成品采信」三前提。
 - **派数据 / JSON 批量编辑给 agent 时，prompt 附确定性脚本全文**：prompt 只写「精确文本插入」描述、让 agent 自己拼编辑脚本时，agent 侧同样发生生成流劣化（surgical-refactor.md §3 同模式），agent 被中断后脚本垃圾直接落进数据文件。改法：把删垃圾 + 锚点插入的 python/node 脚本全文写进 prompt，agent 只负责跑与回报校验输出。
+- **prompt 内嵌脚本的验证对象是落盘工件，不是 prompt 副本**：插入类 prompt 常同时给出①待插入脚本原文②步骤 1 的「先验证」命令——两处若互为复制粘贴，bug（漏 import、转义错）会同时住进脚本与验证命令，验证只是复述 bug。改法：验证命令改为**先插入、后从盘上读出实际 command 再跑**（node/python 读 JSON 取出脚本串执行），一份原文一处维护；先例：resume 钩子派发 prompt 的 JSON 块与测试命令共用同一份漏 `import sys` 的 python，实现 agent 实测跑测试才抓出（commit 7ed8cd5f0）。
 - **harness 并发上限是环境变量 `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`（官方默认 20，需 Claude Code ≥ v2.1.217；ultracode / resume 已结束 agent / /subtask / workflow / teammate 不受此限）**：用户说「不要管限制」只解除本项目的 ≤2 约定，不改 harness；第 3 个派发报 `Concurrent subagent limit reached` 时不重试，任务排队，任一完成再派。
 - **主仓 `node_modules` 缺失**（成因不明）：agent 在主仓补 `yarn install --immutable`，装完确认 `git status --short` 无 `yarn.lock` 变动；再出现时记当日账本遗留，累计两次再查成因。
 - **TDD 与截图豁免要写进票面**：修 bug / 加校验的票，agent 回报须贴先红的失败输出；豁免截图须在回报写明「渲染未变」依据（diff 不含 JSX / 样式），否则按 §14 列人工验收。
