@@ -1364,3 +1364,272 @@ mod test_prepare_http_request {
         assert!(http.url.starts_with("http://127.0.0.1:1/coding"));
     }
 }
+
+/// 批次 4 补测：model_test / image_test 命令体（经测试态 AppCtx + 本地 stub 上游）。
+#[cfg(test)]
+mod test_model_commands_ctx {
+    use super::*;
+    use crate::test_app_ctx::{ctx_tests_lock, test_db};
+    use axum::extract::Request;
+    use axum::response::IntoResponse;
+    use aidog_db::models::ModelTestRequest;
+    use serde_json::json;
+
+    /// 本地 stub：POST /chat/completions → OpenAI chat body + usage；
+    /// POST /images/generations → Images body；其余 404。可按 path 强制非 2xx。
+    async fn spawn_stub(status: u16, chat_body: &'static str) -> String {
+        use axum::routing::any;
+        let app = axum::Router::new().fallback(any(move |req: Request| async move {
+            let path = req.uri().path().to_string();
+            let st = if path == "/v1/fail" { 500u16 } else { status };
+            let body = if path.ends_with("/images/generations") {
+                r#"{"data":[{"url":"https://x/img.png"}],"usage":{}}"#.to_string()
+            } else {
+                chat_body.to_string()
+            };
+            (
+                axum::http::StatusCode::from_u16(st).unwrap(),
+                [(axum::http::header::CONTENT_TYPE, "application/json")],
+                body,
+            )
+                .into_response()
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+        format!("http://{addr}")
+    }
+
+    fn req(platform_id: u64, model: Option<&str>, prompt: Option<&str>) -> ModelTestRequest {
+        ModelTestRequest {
+            platform_id,
+            model: model.map(str::to_string),
+            prompt: prompt.map(str::to_string),
+            max_tokens: None,
+            tool_test: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn mock_model_test_command_succeeds_via_ctx() {
+        let db = test_db().await;
+        let _lock = ctx_tests_lock().await;
+        let _h = aidog_db::test_support::HomeGuard::new();
+        // mock 平台：短路径不触网
+        let pid = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "mock".into(),
+                platform_type: Protocol::Mock,
+                base_url: "http://127.0.0.1:9".into(),
+                api_key: String::new(),
+                extra: String::new(),
+                models: None,
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let result = model_test(req(pid, Some("mock-model"), Some("hi"))).await.unwrap();
+        assert!(result.success, "{result:?}");
+        assert_eq!(result.response_preview, "Hello from mock");
+        assert_eq!((result.input_tokens, result.output_tokens), (100, 50));
+        // 平台不存在 → Err
+        assert!(model_test(req(999999, Some("m"), Some("hi"))).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn openai_model_test_command_success_error_and_dead_port() {
+        let db = test_db().await;
+        let _lock = ctx_tests_lock().await;
+        let ok_body: &'static str =
+            r#"{"choices":[{"message":{"content":"pong"}}],"usage":{"prompt_tokens":3,"completion_tokens":5}}"#;
+        let up = spawn_stub(200, ok_body).await;
+        let pid = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "oai".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: up.clone(),
+                api_key: "sk".into(),
+                extra: String::new(),
+                models: None,
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        // 成功：usage 提取 + 关键词校验通过
+        let result = model_test(req(pid, Some("gpt"), Some("pong"))).await.unwrap();
+        assert!(result.success, "{result:?}");
+        assert_eq!((result.input_tokens, result.output_tokens), (3, 5));
+        assert_eq!(result.response_preview, "pong");
+        // 上游 500 → HTTP 错误分支；死端口 → request failed 分支（各自独立平台）
+        let bad = spawn_stub(500, "boom").await;
+        let mk = |name: String, url: String| Box::pin(async move {
+            aidog_db::create_platform(
+                db,
+                CreatePlatform {
+                    name: name.into(),
+                    platform_type: Protocol::OpenAI,
+                    base_url: url,
+                    api_key: "sk".into(),
+                    extra: String::new(),
+                    models: None,
+                    available_models: None,
+                    endpoints: None,
+                    manual_budgets: None,
+                    auto_group: None,
+                    join_group_ids: None,
+                    expires_at: None,
+                    quota_source: None,
+                },
+            )
+            .await
+            .unwrap()
+            .id
+        });
+        let pid500 = mk("oai-500".into(), bad).await;
+        let result = model_test(req(pid500, Some("gpt"), Some("pong"))).await.unwrap();
+        assert!(!result.success);
+        assert!(result.error.contains("HTTP"), "{result:?}");
+        let piddead = mk("oai-dead".into(), "http://127.0.0.1:9".into()).await;
+        let result = model_test(req(piddead, Some("gpt"), Some("pong"))).await.unwrap();
+        assert!(!result.success);
+        assert!(result.error.contains("request failed"), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn image_test_command_success_guards_and_failure() {
+        let db = test_db().await;
+        let _lock = ctx_tests_lock().await;
+        let _h = aidog_db::test_support::HomeGuard::new();
+        let ok_body: &'static str = r#"{"choices":[],"usage":{}}"#;
+        let up = spawn_stub(200, ok_body).await;
+        let models = serde_json::from_value(json!({
+            "default": [], "embedding": [], "rerank": [], "image": ["img-1"]
+        }))
+        .unwrap();
+        let pid = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "img".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: up.clone(),
+                api_key: "sk".into(),
+                extra: String::new(),
+                models: Some(models),
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        // 无 model 入参且 image 槽位空 → Err
+        let pid_noimg = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "img-none".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: up.clone(),
+                api_key: "sk".into(),
+                extra: String::new(),
+                models: None,
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let err = image_test(req(pid_noimg, None, None)).await.unwrap_err();
+        assert!(err.contains("生图模型"), "{err}");
+        // base_url 缺失 → Err（槽位有模型才到得了这条 guard）
+        let models2 = serde_json::from_value(json!({
+            "default": [], "embedding": [], "rerank": [], "image": ["img-1"]
+        }))
+        .unwrap();
+        let pid2 = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "img-empty".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: " ".into(),
+                api_key: String::new(),
+                extra: String::new(),
+                models: Some(models2),
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let err = image_test(req(pid2, None, None)).await.unwrap_err();
+        assert!(err.contains("base_url"), "{err}");
+        // 成功：data[] url 条目 → success
+        let result = image_test(req(pid, None, Some("a red circle"))).await.unwrap();
+        assert!(result.success, "{result:?}");
+        assert!(result.response_preview.contains("1 image"), "{result:?}");
+        // 死端口 → 失败分支
+        let piddead = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "img-dead".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: "http://127.0.0.1:9".into(),
+                api_key: "sk".into(),
+                extra: String::new(),
+                models: Some(serde_json::from_value(json!({
+                    "default": [], "embedding": [], "rerank": [], "image": ["img-1"]
+                }))
+                .unwrap()),
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let result = image_test(req(piddead, None, Some("x"))).await.unwrap();
+        assert!(!result.success);
+        assert!(result.error.contains("request failed"), "{result:?}");
+    }
+}

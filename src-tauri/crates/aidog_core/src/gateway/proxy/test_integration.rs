@@ -1541,7 +1541,7 @@ async fn ticket04_body_hint_parsed_not_default_doubling() {
 async fn ticket04_rate_limit_effect_recorded_in_attempts() {
     let up = spawn_stub_upstream(429, r#"{"error":{"message":"rate limited"}}"#).await;
     let state = make_state(test_db().await).await;
-    let pid = mk_platform_of(&state, Protocol::Anthropic, up).await;
+    let pid = mk_platform_of(&state, Protocol::Anthropic, up.clone()).await;
     group_of(&state, "gk04e", &[pid]).await;
     let _ = handle_proxy(AxumState(state.clone()), messages_request("gk04e", HI)).await;
     let a = last_log_for(&state, "gk04e").await.attempts.remove(0);
@@ -13986,7 +13986,7 @@ async fn glm_upstream_529_returned_as_429() {
 async fn non_glm_upstream_529_stays_529() {
     let up = spawn_stub_upstream(529, r#"{"error":{"message":"overloaded"}}"#).await;
     let state = make_state(test_db().await).await;
-    let pid = mk_platform_of(&state, Protocol::Anthropic, up).await;
+    let pid = mk_platform_of(&state, Protocol::Anthropic, up.clone()).await;
     group_of(&state, "gkan529", &[pid]).await;
     let resp = handle_proxy(AxumState(state.clone()), messages_request("gkan529", HI)).await;
     assert_eq!(resp.status().as_u16(), 529);
@@ -16921,4 +16921,155 @@ async fn devin_session_create_failure_maps_502() {
     let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
     let body = String::from_utf8(body.to_vec()).unwrap();
     assert!(body.contains("status 409"), "{body:?}");
+}
+
+// ─── 批次 4 补测：base_url 缺失 guard / 非法 target_protocol guard / 手动预算 402 ──
+
+/// 自定义形态平台（绕开 create_platform_at_fake_upstream 的固定 base_url/endpoints）。
+async fn mk_raw_platform(
+    state: &Arc<ProxyState>,
+    ptype: Protocol,
+    base_url: &str,
+    endpoints: &[Protocol],
+    budgets: Option<Vec<aidog_db::models::ManualBudget>>,
+) -> u64 {
+    let eps = if endpoints.is_empty() {
+        None
+    } else {
+        Some(
+            endpoints
+                .iter()
+                .cloned()
+                .map(|protocol| crate::gateway::models::PlatformEndpoint {
+                    coding_plan: false,
+                    protocol,
+                    base_url: base_url.to_string(),
+                    client_type: "default".to_string(),
+                })
+                .collect::<Vec<_>>(),
+        )
+    };
+    aidog_db::create_platform(
+        &state.db,
+        CreatePlatform {
+            name: format!("raw_{}", ptype.wire_str()),
+            platform_type: ptype,
+            base_url: base_url.to_string(),
+            api_key: "sk-up".into(),
+            extra: String::new(),
+            models: None,
+            available_models: None,
+            endpoints: eps,
+            manual_budgets: budgets,
+            auto_group: None,
+            join_group_ids: None,
+            expires_at: None,
+            quota_source: None,
+        },
+    )
+    .await
+    .unwrap()
+    .id
+}
+
+#[tokio::test]
+async fn empty_base_url_single_platform_returns_502() {
+    // 单平台 + base_url 空 + 无端点 → 末位候选 502 + attempts 记 base_url missing
+    let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
+    let _ = &up;
+    let state = make_state(test_db().await).await;
+    let pid = mk_raw_platform(&state, Protocol::Anthropic, "   ", &[], None).await;
+    group_of(&state, "gk-empty-url", &[pid]).await;
+    let resp = handle_proxy(AxumState(state.clone()), messages_request("gk-empty-url", HI)).await;
+    assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+    let log = only_log_of(&state, "gk-empty-url").await;
+    assert!(
+        log.attempts.iter().any(|a| a.error.contains("base_url missing")),
+        "attempts 应记 base_url missing: {:?}",
+        log.attempts
+    );
+}
+
+#[tokio::test]
+async fn empty_base_url_first_candidate_fails_over_to_second() {
+    // 首候选 base_url 空 → Retry 记录后换第二候选成功（非末位分支）
+    let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
+    let state = make_state(test_db().await).await;
+    let bad = mk_raw_platform(&state, Protocol::Anthropic, "", &[], None).await;
+    let good = mk_platform_of(&state, Protocol::Anthropic, up.clone()).await;
+    group_of(&state, "gk-url-failover", &[bad, good]).await;
+    let resp = handle_proxy(AxumState(state.clone()), messages_request("gk-url-failover", HI)).await;
+    assert_eq!(resp.status(), StatusCode::OK, "第二候选应成功");
+    let log = only_log_of(&state, "gk-url-failover").await;
+    assert!(
+        log.attempts.iter().any(|a| a.error.contains("base_url missing")),
+        "首候选 attempts 记 base_url missing: {:?}",
+        log.attempts
+    );
+}
+
+// 批次4遗留：invalid target_protocol guard 经别名平台路径不可达——sensenova 适配器
+// 用内置域名出站（绕过 base_url/endpoint 选择），guard 的触达需另设计（见批次报告）。
+
+#[tokio::test]
+async fn manual_budget_exhausted_returns_402_before_forward() {
+    // 手动预算耗尽（total / consumed>=amount）→ 转发前 402 + body manual_budget_exhausted
+    let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
+    let state = make_state(test_db().await).await;
+    let pid = mk_platform_of(&state, Protocol::Anthropic, up.clone()).await;
+    // 回写耗尽预算（create 时无 budgets 字段注入 → update 路径或直接构造带 budgets 平台）
+    let budgets = vec![aidog_db::models::ManualBudget {
+        id: "b1".into(),
+        kind: "total".into(),
+        unit: "usd".into(),
+        amount: 1.0,
+        window_hours: None,
+        window_unit: Default::default(),
+        consumed: 1.0,
+        window_start_at: None,
+        enabled: true,
+    }];
+    let _ = budgets;
+    let pid2 = aidog_db::create_platform(
+        &state.db,
+        CreatePlatform {
+            name: "budget-depleted".into(),
+            platform_type: Protocol::Anthropic,
+            base_url: up.clone(),
+            api_key: "sk-up".into(),
+            extra: String::new(),
+            models: None,
+            available_models: None,
+            endpoints: Some(
+                [Protocol::Anthropic]
+                    .iter()
+                    .cloned()
+                    .map(|protocol| crate::gateway::models::PlatformEndpoint {
+                        coding_plan: false,
+                        protocol,
+                        base_url: up.clone(),
+                        client_type: "default".to_string(),
+                    })
+                    .collect(),
+            ),
+            manual_budgets: Some(budgets),
+            auto_group: None,
+            join_group_ids: None,
+            expires_at: None,
+            quota_source: None,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    let _ = pid;
+    group_of(&state, "gk-budget", &[pid2]).await;
+    let resp = handle_proxy(AxumState(state.clone()), messages_request("gk-budget", HI)).await;
+    assert_eq!(resp.status(), StatusCode::PAYMENT_REQUIRED);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let s = String::from_utf8_lossy(&body);
+    assert!(s.contains("manual_budget_exhausted"), "{s}");
+    let log = only_log_of(&state, "gk-budget").await;
+    assert_eq!(log.status_code, 402);
+    assert!(log.attempts.iter().any(|a| a.status_code == 402));
 }

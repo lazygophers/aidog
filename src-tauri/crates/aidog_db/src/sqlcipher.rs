@@ -904,6 +904,18 @@ fn recover_database_if_needed(path: &str) -> Result<(), String> {
     remove_migration_journal(path)
 }
 
+/// 测试包装：恢复分支单测入口（recover_database_if_needed 为私有）。
+#[cfg(test)]
+pub(crate) fn recover_database_if_needed_for_test(path: &str) -> Result<(), String> {
+    recover_database_if_needed(path)
+}
+
+/// 测试包装：journal 路径断言用。
+#[cfg(test)]
+pub(crate) fn migration_journal_path_for_test(path: &str) -> std::path::PathBuf {
+    migration_journal_path(path)
+}
+
 /// 测试入口：获取迁移锁并按库内实测参数执行重写。
 #[cfg(test)]
 pub(crate) fn migrate_cipher_params(
