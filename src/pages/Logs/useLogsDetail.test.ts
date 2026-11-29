@@ -1,6 +1,22 @@
-import { describe, expect, it } from "vitest";
-import { buildLogMarkdown } from "./useLogsDetail";
+import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import React from "react";
+import { I18nextProvider } from "react-i18next";
+import { buildLogMarkdown, useLogsDetail } from "./useLogsDetail";
 import type { ProxyLogDetail } from "../../services/api";
+import { testI18n } from "../../test/render";
+
+const h = vi.hoisted(() => ({
+  get: vi.fn(),
+  onProxyLogUpdated: vi.fn(() => () => {}),
+  writeText: vi.fn(),
+}));
+
+vi.mock("../../services/api", () => ({
+  proxyLogApi: { get: h.get },
+  onProxyLogUpdated: h.onProxyLogUpdated,
+}));
+vi.mock("../../services/platform", () => ({ writeText: h.writeText }));
 
 const base = {
   id: "log-1",
@@ -95,5 +111,126 @@ describe("buildLogMarkdown", () => {
     expect(md).not.toContain("Routing Decision");
     expect(md).not.toContain("## Attempts");
     expect(md).toContain("# Proxy Log log-1");
+  });
+});
+
+// ── useLogsDetail hook（覆盖率批次 12）：复制 / 打开竞态守卫 / copyRow / 刷新订阅 ──
+const deferred = <T,>() => {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+};
+
+describe("useLogsDetail", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const errSpy = () => vi.spyOn(console, "error").mockImplementation(() => {});
+
+  const mount = () => renderHook(() => useLogsDetail(), {
+    wrapper: ({ children }: { children: React.ReactNode }) =>
+      React.createElement(I18nextProvider, { i18n: testI18n }, children),
+  });
+  const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+  it("copyDetail：writeText 成功 → copied true，2s 后回落；失败仅 console.error", async () => {
+    const spy = errSpy();
+    const r = mount();
+    h.writeText.mockResolvedValue(undefined);
+    await act(async () => { await r.result.current.copyDetail(base); });
+    expect(r.result.current.copied).toBe(true);
+    expect(h.writeText).toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(r.result.current.copied).toBe(false);
+    h.writeText.mockRejectedValue(new Error("copy fail"));
+    await act(async () => { await r.result.current.copyDetail(base); });
+    expect(spy).toHaveBeenCalled();
+    expect(r.result.current.copied).toBe(false);
+  });
+
+  it("openDetail：快响应进 detail；慢的旧请求迟到被竞态守卫丢弃", async () => {
+    const spy = errSpy();
+    const r = mount();
+    const slow = deferred<ProxyLogDetail>();
+    const fast = deferred<ProxyLogDetail>();
+    h.get.mockImplementation((id: string) => (id === "a" ? slow.promise : fast.promise));
+    await act(async () => { void r.result.current.openDetail("a"); });
+    await act(async () => { void r.result.current.openDetail("b"); });
+    await act(async () => { fast.resolve({ ...base, id: "b" }); await vi.advanceTimersByTimeAsync(0); });
+    expect(r.result.current.detail?.id).toBe("b");
+    // 迟到的 a 响应：detailIdRef 已指向 b → 不覆盖
+    await act(async () => { slow.resolve({ ...base, id: "a" }); await vi.advanceTimersByTimeAsync(0); });
+    expect(r.result.current.detail?.id).toBe("b");
+    // b 响应为 null → 不 setDetail；get 拒绝 → console.error
+    await act(async () => { h.get.mockResolvedValue(null); await r.result.current.openDetail("c"); await vi.advanceTimersByTimeAsync(0); });
+    expect(r.result.current.detail?.id).toBe("b");
+    h.get.mockRejectedValue(new Error("boom"));
+    await act(async () => { await r.result.current.openDetail("d"); });
+    expect(spy).toHaveBeenCalled();
+  });
+
+  it("copyRow：get 命中 → 复制全量 markdown；null / 拒绝分支", async () => {
+    const spy = errSpy();
+    const r = mount();
+    h.get.mockResolvedValue({ ...base, id: "row-1" });
+    h.writeText.mockResolvedValue(undefined);
+    await act(async () => { await r.result.current.copyRow("row-1"); });
+    expect(h.writeText.mock.calls[0][0]).toContain("# Proxy Log row-1");
+    h.get.mockResolvedValue(null);
+    await act(async () => { await r.result.current.copyRow("x"); });
+    expect(h.writeText).toHaveBeenCalledTimes(1);
+    h.get.mockRejectedValue(new Error("nope"));
+    await act(async () => { await r.result.current.copyRow("y"); });
+    expect(spy).toHaveBeenCalled();
+  });
+
+  it("refreshDetail：无 detail 早退；订阅回调触发重取（成功/失败/null）", async () => {
+    const r = mount();
+    let handler: () => void = () => {};
+    h.onProxyLogUpdated.mockImplementation((fn: () => void) => { handler = fn; return () => {}; });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    // detail null → refreshDetail 早退，get 未被调用
+    handler();
+    expect(h.get).not.toHaveBeenCalled();
+    // 打开 detail 后：回调 → get(detail.id)
+    h.get.mockResolvedValue({ ...base, id: "open-1" });
+    await act(async () => { await r.result.current.openDetail("open-1"); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(h.get).toHaveBeenCalledWith("open-1");
+    const calls = h.get.mock.calls.length;
+    // 拒绝 → 静默
+    h.get.mockRejectedValue(new Error("refresh fail"));
+    await act(async () => { handler(); await vi.advanceTimersByTimeAsync(0); await vi.advanceTimersByTimeAsync(0); });
+    expect(r.result.current.detail?.id).toBe("open-1");
+    // null → 不覆盖；新值 → 覆盖
+    h.get.mockResolvedValue(null);
+    await act(async () => { handler(); await vi.advanceTimersByTimeAsync(0); await vi.advanceTimersByTimeAsync(0); });
+    expect(r.result.current.detail?.id).toBe("open-1");
+    h.get.mockResolvedValue({ ...base, id: "open-2", status_code: 500 });
+    await act(async () => { handler(); await vi.advanceTimersByTimeAsync(0); await vi.advanceTimersByTimeAsync(0); });
+    expect(r.result.current.detail?.id).toBe("open-2");
+    void calls;
+  });
+
+  it("返回透传：setCopiedId / setDetail / t", async () => {
+    const r = mount();
+    await act(async () => { r.result.current.setCopiedId(true); });
+    expect(r.result.current.copiedId).toBe(true);
+    await act(async () => { r.result.current.setDetail({ ...base, id: "manual" }); });
+    expect(r.result.current.detail?.id).toBe("manual");
+    expect(typeof r.result.current.t).toBe("function");
+  });
+});
+
+describe("buildLogMarkdown — fee_state", () => {
+  it("带 fee_state：Fee Status 行走 i18n（缺译文回 defaultValue）", () => {
+    const md = buildLogMarkdown({ ...base, fee_state: "normal" } as unknown as ProxyLogDetail, t);
+    expect(md).toContain("- Fee Status: normal");
   });
 });
