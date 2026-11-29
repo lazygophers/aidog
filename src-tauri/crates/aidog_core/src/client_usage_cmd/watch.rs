@@ -245,7 +245,7 @@ pub(super) async fn process_due_paths(
 
 /// 启用客户端的根目录（监听面与去抖消费面共用）；Claude Code 开启且 pid 文件目录存在时追加该目录。
 async fn enabled_roots(db: &Db) -> Vec<(String, PathBuf)> {
-    let consent = super::load_consent(db).await;
+    let consent = super::cached_consent(db).await;
     let mut roots: Vec<(String, PathBuf)> = super::SUPPORTED_CLIENTS
         .iter()
         .filter(|c| super::consent_allows(&consent, c))
@@ -298,7 +298,7 @@ pub async fn align_loop() {
 /// （截断/替换的重建语义在 `scan_one_file` 内），文件删除 → 删明细/进度/空会话壳。
 /// 返回变更总数（新增明细数 + 成功删除数）。
 pub(super) async fn align_once(db: &Db) -> i64 {
-    let consent = super::load_consent(db).await;
+    let consent = super::cached_consent(db).await;
     let mut total = 0i64;
     for code in super::SUPPORTED_CLIENTS {
         if !super::consent_allows(&consent, code) {

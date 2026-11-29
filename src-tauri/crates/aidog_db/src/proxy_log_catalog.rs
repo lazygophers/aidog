@@ -234,6 +234,88 @@ pub fn proxy_log_raw_field_mut<'a>(log: &'a mut ProxyLog, col: &str) -> Option<&
     })
 }
 
+/// 列名 → `ProxyLog` 只读 String 字段（与 [`proxy_log_raw_field_mut`] 同集）。
+pub fn proxy_log_raw_field<'a>(log: &'a ProxyLog, col: &str) -> Option<&'a String> {
+    Some(match col {
+        "request_headers" => &log.request_headers,
+        "request_body" => &log.request_body,
+        "user_response_headers" => &log.user_response_headers,
+        "user_response_body" => &log.user_response_body,
+        "request_url" => &log.request_url,
+        "upstream_request_headers" => &log.upstream_request_headers,
+        "upstream_request_body" => &log.upstream_request_body,
+        "upstream_response_headers" => &log.upstream_response_headers,
+        "response_body" => &log.response_body,
+        "field_trace" => &log.field_trace,
+        "upstream_request_url" => &log.upstream_request_url,
+        _ => return None,
+    })
+}
+
+/// 队列基座（issue #326 清单 2）：克隆整行元数据但 8 个大字段置空串（不拷贝 body 分配）
+/// ——队列携带方 `scoped_queue_log` 只对按携带条件保留的字段从源行补克隆，消掉
+/// 「整结构体深克隆再逐字段清大字段」的 280 KB 级 String 拷贝 × 2 次/请求。
+/// 大字段清单与目录 `large` 位的一致性由下方测试锁定；`ProxyLog` 增删字段在此编译红
+/// （显式穷举，无 `..rest`），新增字段时须同步决策归元数据还是大字段。
+pub fn scoped_queue_base(log: &ProxyLog) -> ProxyLog {
+    ProxyLog {
+        id: log.id.clone(),
+        group_key: log.group_key.clone(),
+        model: log.model.clone(),
+        actual_model: log.actual_model.clone(),
+        source_protocol: log.source_protocol.clone(),
+        target_protocol: log.target_protocol.clone(),
+        platform_id: log.platform_id,
+        request_headers: String::new(),
+        request_body: String::new(),
+        upstream_request_headers: String::new(),
+        upstream_request_body: String::new(),
+        response_body: String::new(),
+        request_url: log.request_url.clone(),
+        upstream_request_url: log.upstream_request_url.clone(),
+        upstream_response_headers: String::new(),
+        upstream_status_code: log.upstream_status_code,
+        user_response_headers: String::new(),
+        user_response_body: String::new(),
+        status_code: log.status_code,
+        duration_ms: log.duration_ms,
+        input_tokens: log.input_tokens,
+        output_tokens: log.output_tokens,
+        cache_tokens: log.cache_tokens,
+        cache_write_tokens: log.cache_write_tokens,
+        cache_write_1h_tokens: log.cache_write_1h_tokens,
+        est_cost: log.est_cost,
+        tool_call_counts: log.tool_call_counts.clone(),
+        fee_state: log.fee_state.clone(),
+        is_stream: log.is_stream,
+        attempts: log.attempts.clone(),
+        retry_count: log.retry_count,
+        blocked_by: log.blocked_by.clone(),
+        blocked_reason: log.blocked_reason.clone(),
+        created_at: log.created_at,
+        updated_at: log.updated_at,
+        deleted_at: log.deleted_at,
+        done: log.done,
+        field_trace: log.field_trace.clone(),
+        body_omitted: false,
+        routing: log.routing.clone(),
+        client: log.client.clone(),
+        user_agent: log.user_agent.clone(),
+        session_key: log.session_key.clone(),
+        request_class: log.request_class.clone(),
+        agent_type: log.agent_type.clone(),
+        prompt_id: log.prompt_id.clone(),
+        session_id: log.session_id.clone(),
+        agent_id: log.agent_id.clone(),
+        parent_agent_id: log.parent_agent_id.clone(),
+        compaction: log.compaction.clone(),
+        context_compacted: log.context_compacted.clone(),
+        prev_tool_durations: log.prev_tool_durations.clone(),
+        up_bytes: log.up_bytes,
+        down_bytes: log.down_bytes,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,6 +381,37 @@ mod tests {
     fn raw_sides_are_eleven() {
         assert_eq!(raw_cols(Side::User).len() + raw_cols(Side::Upstream).len(), 11);
         assert!(raw_cols(Side::Meta).is_empty());
+    }
+
+    /// issue #326 清单 2：队列基座清空 8 个大字段（不拷贝 body 分配）、保留其余原始信息
+    /// 列与元数据；大字段清单与目录 `large` 位一致。
+    #[test]
+    fn scoped_queue_base_zeroes_large_fields_keeps_others() {
+        let mut log = ProxyLog::default();
+        let mut src_vals = std::collections::HashMap::new();
+        for c in PROXY_LOG_CATALOG.iter().filter(|c| c.side != Side::Meta) {
+            if let Some(f) = proxy_log_raw_field_mut(&mut log, c.name) {
+                let v = format!("src-{}", c.name);
+                *f = v.clone();
+                src_vals.insert(c.name, v);
+            }
+        }
+        log.id = "log-base-1".into();
+        log.attempts = vec![Default::default()];
+        let mut base = scoped_queue_base(&log);
+        assert_eq!(base.id, "log-base-1", "元数据保留");
+        assert_eq!(base.attempts.len(), 1, "attempts 元数据保留");
+        for c in PROXY_LOG_CATALOG.iter().filter(|c| c.side != Side::Meta) {
+            let Some(f) = proxy_log_raw_field_mut(&mut base, c.name) else {
+                continue;
+            };
+            let src = src_vals[c.name].as_str();
+            if c.large.is_some() {
+                assert_eq!(*f, "", "大字段 {name} 应置空串", name = c.name);
+            } else {
+                assert_eq!(*f, src, "非大字段 {name} 应保留", name = c.name);
+            }
+        }
     }
 
     /// retention SQL 文本锁定：与 origin/master 手写 UPDATE 同语义（各清整侧列集），文本自此由本测试锁定。

@@ -91,7 +91,46 @@ pub async fn save_consent(db: &aidog_db::Db, consent: &ClientUsageConsent) -> Re
             value: serde_json::to_value(consent).map_err(|e| e.to_string())?,
         },
     )
-    .await
+    .await?;
+    invalidate_consent_cache().await;
+    Ok(())
+}
+
+/// 同意缓存：500ms 事件循环节拍（`watch::enabled_roots`）与定时对齐（`align_once`）共用。
+/// 命中即不打加密 SQLite（issue #326：consent 全关也每天 ≈17 万次读）；唯一写路径
+/// `save_consent` 写库成功后失效，consent 关→开立即生效。单进程内一致；外部进程直改
+/// DB 不感知（有意取舍，应用为单写者）。
+static CONSENT_CACHE: OnceLock<tokio::sync::Mutex<Option<ClientUsageConsent>>> = OnceLock::new();
+
+#[cfg(test)]
+static CONSENT_DB_READS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+fn consent_cache_slot() -> &'static tokio::sync::Mutex<Option<ClientUsageConsent>> {
+    CONSENT_CACHE.get_or_init(|| tokio::sync::Mutex::new(None))
+}
+
+/// 读同意开关（缓存优先；未命中查一次 DB 并回填）。
+pub(crate) async fn cached_consent(db: &aidog_db::Db) -> ClientUsageConsent {
+    let mut slot = consent_cache_slot().lock().await;
+    if let Some(c) = slot.as_ref() {
+        return c.clone();
+    }
+    #[cfg(test)]
+    CONSENT_DB_READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let c = load_consent(db).await;
+    *slot = Some(c.clone());
+    c
+}
+
+/// consent 写库成功后调用：下一拍即读到新值。
+async fn invalidate_consent_cache() {
+    *consent_cache_slot().lock().await = None;
+}
+
+/// 测试计数：缓存未命中（= 真实 DB 读）次数。
+#[cfg(test)]
+pub(crate) fn consent_db_reads() -> i64 {
+    CONSENT_DB_READS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// 「允许读取对话原文」开关（scope `client_usage` / key `transcript_consent`，缺省 false）。
