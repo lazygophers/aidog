@@ -192,11 +192,9 @@ fn scoped_queue_log(
     // 大字段清单与侧归属派生自 proxy_log_catalog（issue #56 票 02）：请求侧仅在
     // 侧开关开且非空时携带；响应侧 4 列终态强制携带（终态 UPDATE 强制覆盖写，
     // 即使值为空也要写），非终态仅非空携带。
-    let mut out = ProxyLog {
-        // 降级标记由 queue_upsert_log 在预算超限时置位。
-        body_omitted: false,
-        ..log.clone()
-    };
+    // issue #326 清单 2：基座只克隆元数据（大字段空串），保留字段再从源行补克隆——
+    // 不再做整结构体深拷贝。
+    let mut out = proxy_log_catalog::scoped_queue_base(log);
     for (name, side, response_side) in proxy_log_catalog::PROXY_LOG_CATALOG
         .iter()
         .filter_map(|c| c.large.map(|l| (c.name, c.side, l.1)))
@@ -206,12 +204,14 @@ fn scoped_queue_log(
             proxy_log_catalog::Side::Upstream => carry_up,
             proxy_log_catalog::Side::Meta => false,
         };
-        let Some(field) = proxy_log_catalog::proxy_log_raw_field_mut(&mut out, name) else {
+        let Some(src) = proxy_log_catalog::proxy_log_raw_field(log, name) else {
             continue;
         };
-        let keep = side_on && carry_bodies && ((response_side && terminal) || !field.is_empty());
-        if !keep {
-            *field = String::new();
+        let keep = side_on && carry_bodies && ((response_side && terminal) || !src.is_empty());
+        if keep
+            && let Some(field) = proxy_log_catalog::proxy_log_raw_field_mut(&mut out, name)
+        {
+            *field = src.clone();
         }
     }
     out
