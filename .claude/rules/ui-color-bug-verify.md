@@ -25,6 +25,7 @@ select.tsx → mono.ts → tokens.generated.ts → globals.css 的变量链 + ca
 **① mock 传输层真渲染（首选）**：vite dev（1420）+ Playwright `channel: "chrome"` + `page.route("**/api/rpc/**")` 按命令名返回假数据（transport.ts 的 web 传输层走 `/api/rpc/`，拦这一层等于拦全部 invoke），`**/api/events`（SSE）一并拦住防挂起；未命中命令记入未命中日志并返回 null。组件真挂载，getComputedStyle / 深浅两 mode 截图全部可用。三个坑：
 
 - 假数据形状必须逐字段对齐真实 IPC 返回——缺字段、对象给了 null、数组给了 `[]` 都会让页面空崩；形状取真值用「显示类 bug」节的只读 RPC 读用户实例，或读 Rust 返回 struct 的 serde 定义。
+- **mock 浏览器验收隔离网络**：派单固定写明「RPC、WebSocket、SSE 与外网请求全部 abort 或返回本地假响应；不使用 `route.continue()`；仅允许已明确指定的本地静态资源服务」。首跑前人工审阅实际落盘脚本的拦截和服务端转发逻辑，确认页面自动请求也被覆盖；WebSocket 另用对应拦截能力，不能仅依赖 HTTP route。验收探针曾将页面自动 RPC 转发到用户 9890 实例（`.scratch/web端-path区分/research/验收误发请求核实.md`）。
 - 假数据命名一眼是演示（名称带「演示」、id 带 demo-），日期相对 now 让图表有形。
 - 截图前杀掉残留 vite 进程再起：旧进程的模块缓存会渲染出裸 i18n key。
 
