@@ -29,7 +29,7 @@ when_to_use: 用户要求处理一个或全部 GitHub issue；继续 issue 处�
 4. **审查**：对照 issue 验收标准查行为与边界；失败在原 worktree 内回到「修复 → 增量测试 → 再审查」。同一问题连续三轮仍失败 → 停，ask-me。
 5. **push + PR**：验收标准全部满足后 push 并建 PR（永久授权）。push 前自问：「GitHub 端 head SHA 还是我验证过的那个吗？」push 预检、失败处置、READY 的 SHA 绑定见 [references/merge-and-interrupt.md](references/merge-and-interrupt.md)。
 6. **合并**：合并回 master 在主仓做，只挪指针、不动在途脏文件。**合并前在主仓跑全量门禁一次**（`cargo test --workspace --no-fail-fast` + `make lint` 整条）——agent 侧增量子集不作数。多 PR 同动 Cargo.lock / 同 crate：对合并态全量测试后再清理。
-7. **清理**：先把门禁证据日志移到主仓 `.tmp/pr-<PR号>/`，再删 worktree 与分支；删前 `git -C <worktree> status --short` 非空则停手上报。
+7. **清理**：先把门禁证据日志移到主仓 `.tmp/pr-<PR号>/`，再删 worktree 与分支；删前 `git -C <worktree> status --short` 非空则停手上报。批次收官（多票合并 + 关单）的合并态门禁与清理直接用脚本模板 [references/batch-cleanup-template.md](references/batch-cleanup-template.md)，只改 issue/PR 号参数，不手写临时脚本。
 
 ## 常见误读（遇事先对表）
 

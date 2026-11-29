@@ -166,8 +166,9 @@ harness 隔离建的 agent worktree 自带 lock，收工直接 `/usr/bin/git wor
 工作区带别的会话的脏文件（如 registry 盖戳）时，集成分支回 master 的 `stash → checkout master → merge → pop` 会连别人的改动一起搬动。做法：
 
 1. 核对 master 是集成分支祖先：`/usr/bin/git merge-base --is-ancestor master <分支>` 退出码 0 才可快进。
-2. 按当前分支二选一：当前不在 master → `/usr/bin/git fetch . <分支>:master`（只挪指针，不动工作区）；当前就在 master → `/usr/bin/git merge --ff-only <分支>`（脏文件与合入内容不重叠才可用）。
-3. 切回 master 前确认脏文件在两边内容相同（`git diff <分支> master --stat -- <脏文件>` 为空），checkout 才不会碰它们。本步只适用于第一种（当前不在 master）。
+2. 按当前分支二选一：当前不在 master → `/usr/bin/git fetch . <分支>:master`（只挪指针，不动工作区；**master 被检出的仓库里此路 fatal**——实测 `refusing to fetch into branch 'refs/heads/master' checked out`，即主仓场景不可用，仅适用于 master 未被检出的仓库）；当前就在 master → `/usr/bin/git merge --ff-only <分支>`（脏文件与合入内容不重叠才可用）。
+3. **本地 master 含他线未推送提交且 origin/master 也前进时，ff-only 必失败**（两种快进互相排斥）：正解 `git fetch origin && /usr/bin/git merge origin/master -m "Merge origin/master (...)"`（no-ff 合并点使 `branch -d` 仍可删，先例见「多个 agent 同时动主 checkout 的 master」节；2026-11-29 PR #331 收官轮实测）。merge 不碰与合入无关的脏文件，无需 stash；合并后 `git log --oneline origin/master..master` 核对他线提交仍在本地、未丢失。
+4. 切回 master 前确认脏文件在两边内容相同（`git diff <分支> master --stat -- <脏文件>` 为空），checkout 才不会碰它们。本步只适用于第一种（当前不在 master）。
 4. 收尾 `/usr/bin/git status --short` 核对脏文件原样还在。
 
 ## 推送只走 origin
