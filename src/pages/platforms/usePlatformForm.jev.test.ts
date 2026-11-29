@@ -37,7 +37,7 @@ describe("protocol changes", () => {
       protocols: { gemini: { endpoints: { default: [] }, models: { default: { default: ["preset"], sonnet: ["preset-sonnet"] } }, model_list: { default: [] } } },
     }) : null);
     const { result } = renderHook(() => useForm());
-    act(() => result.current.patch({ models: { default: ["custom", "fallback"], sonnet: [], opus: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } }));
+    act(() => result.current.patch({ models: { default: ["custom", "fallback"], sonnet: [], opus: [], fable: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } }));
     await act(() => result.current.handleProtocolChange("gemini"));
     expect(result.current.draft.models.default).toEqual(["custom", "fallback"]);
     expect(result.current.draft.models.sonnet).toEqual(["preset-sonnet"]);
@@ -81,7 +81,7 @@ describe("unknown protocol repair", () => {
       result.current.patch({ protocol: "unknown" });
       result.current.patch({ name: "My platform" });
       result.current.patch({ endpoints: [{ protocol: "openai", base_url: "https://example.test/v1" }] as any });
-      result.current.patch({ models: { default: ["custom-model"], sonnet: [], opus: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } });
+      result.current.patch({ models: { default: ["custom-model"], sonnet: [], opus: [], fable: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } });
       result.current.patch({ quotaCustomScript: "custom script" });
     });
     await act(() => result.current.handleProtocolChange("openai"));
@@ -142,7 +142,7 @@ describe("usePlatformForm jev slot", () => {
       result.current.patch({ models: { default: [], sonnet: [], opus: [], haiku: [], gpt: [], jev: ["jev-latest"], embedding: [], rerank: [], image: [] } });
     });
     expect(result.current.buildModelsPayload()).toEqual({
-      default: undefined, sonnet: undefined, opus: undefined, haiku: undefined, gpt: undefined,
+      default: undefined, sonnet: undefined, opus: undefined, fable: undefined, haiku: undefined, gpt: undefined,
       jev: ["jev-latest"], embedding: undefined, rerank: undefined, image: undefined,
     });
   });
@@ -151,7 +151,7 @@ describe("usePlatformForm jev slot", () => {
   it("buildModelsPayload is an object with no filled slot when every slot (incl. jev) is blank", () => {
     const { result } = renderHook(() => useForm());
     act(() => {
-      result.current.patch({ models: { default: [], sonnet: [], opus: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } });
+      result.current.patch({ models: { default: [], sonnet: [], opus: [], fable: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } });
     });
     const payload = result.current.buildModelsPayload();
     expect(payload).toBeDefined();
@@ -161,11 +161,11 @@ describe("usePlatformForm jev slot", () => {
   it("handleFillAll fills chat slots but not jev", () => {
     const { result } = renderHook(() => useForm());
     act(() => {
-      result.current.patch({ models: { default: ["glm-5"], sonnet: [], opus: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } });
+      result.current.patch({ models: { default: ["glm-5"], sonnet: [], opus: [], fable: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } });
     });
     act(() => { result.current.handleFillAll(); });
     expect(result.current.draft.models).toEqual({
-      default: ["glm-5"], sonnet: ["glm-5"], opus: ["glm-5"], haiku: ["glm-5"], gpt: ["glm-5"], jev: [],
+      default: ["glm-5"], sonnet: ["glm-5"], opus: ["glm-5"], fable: ["glm-5"], haiku: ["glm-5"], gpt: ["glm-5"], jev: [],
       embedding: [], rerank: [], image: [],
     });
   });
@@ -175,7 +175,7 @@ describe("usePlatformForm embedding / rerank slots", () => {
   it("buildModelsPayload keeps trimmed embedding / rerank", () => {
     const { result } = renderHook(() => useForm());
     act(() => {
-      result.current.patch({ models: { default: [], sonnet: [], opus: [], haiku: [], gpt: [], jev: [], embedding: ["text-embedding-v4"], rerank: ["rr"] } });
+      result.current.patch({ models: { default: [], sonnet: [], opus: [], fable: [], haiku: [], gpt: [], jev: [], embedding: ["text-embedding-v4"], rerank: ["rr"], image: [] } });
     });
     expect(result.current.buildModelsPayload()).toMatchObject({ embedding: ["text-embedding-v4"], rerank: ["rr"] });
   });
@@ -183,11 +183,11 @@ describe("usePlatformForm embedding / rerank slots", () => {
   it("only embedding filled → embedding kept; all blank → still defined, no filled slot", () => {
     const { result } = renderHook(() => useForm());
     act(() => {
-      result.current.patch({ models: { default: [], sonnet: [], opus: [], haiku: [], gpt: [], jev: [], embedding: ["e"], rerank: [], image: [] } });
+      result.current.patch({ models: { default: [], sonnet: [], opus: [], fable: [], haiku: [], gpt: [], jev: [], embedding: ["e"], rerank: [], image: [] } });
     });
     expect(result.current.buildModelsPayload()?.embedding).toEqual(["e"]);
     act(() => {
-      result.current.patch({ models: { default: [], sonnet: [], opus: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } });
+      result.current.patch({ models: { default: [], sonnet: [], opus: [], fable: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } });
     });
     const blank = result.current.buildModelsPayload();
     expect(blank).toBeDefined();
@@ -197,7 +197,7 @@ describe("usePlatformForm embedding / rerank slots", () => {
   it("handleFillAll does not fill embedding / rerank", () => {
     const { result } = renderHook(() => useForm());
     act(() => {
-      result.current.patch({ models: { default: ["glm-5"], sonnet: [], opus: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } });
+      result.current.patch({ models: { default: ["glm-5"], sonnet: [], opus: [], fable: [], haiku: [], gpt: [], jev: [], embedding: [], rerank: [], image: [] } });
     });
     act(() => { result.current.handleFillAll(); });
     expect(result.current.draft.models.embedding).toEqual([]);
