@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { NAV_IDS } from "../navItems";
 import { navIdFromPath, routerBasename } from "./navPath";
+
+// R1：全部导航 id（含 settings 两段子页）都能从 URL 往返解析。
+it("全部 NAV_IDS 逐页 URL 直达（34 个 id 往返一致）", () => {
+  expect(NAV_IDS).toHaveLength(34);
+  for (const id of NAV_IDS) expect(navIdFromPath(`/${id}`)).toBe(id);
+});
 
 describe("navIdFromPath", () => {
   it("一级 id", () => {
