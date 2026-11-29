@@ -41,6 +41,9 @@ mod test_state;
 #[cfg(test)]
 #[path = "test_carry.rs"]
 mod test_carry;
+#[cfg(test)]
+#[path = "test_commands.rs"]
+mod test_commands;
 
 /// 全局 IMPORT_STATE 只有一份，跨 reader 两个测试模块的用例用它串行化。
 #[cfg(test)]
