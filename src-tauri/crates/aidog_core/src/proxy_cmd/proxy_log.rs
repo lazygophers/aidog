@@ -602,3 +602,95 @@ pub async fn session_stats(
     Ok(rows)
 }
 }
+
+/// 批次 7 补测：proxy_log 命令体全量过一遍（经测试态 AppCtx，内存 DB，空库语义）。
+#[cfg(test)]
+mod test_commands_ctx {
+    use super::*;
+    use crate::test_app_ctx::{ctx_tests_lock, test_db};
+
+    async fn env() -> tokio::sync::MutexGuard<'static, ()> {
+        let lock = ctx_tests_lock().await;
+        // 确保共享 ctx DB 已安装并初始化
+        test_db().await;
+        lock
+    }
+
+    #[tokio::test]
+    async fn list_get_count_commands_empty_db() {
+        let _g = env().await;
+        assert!(proxy_log_list(50, 0).await.unwrap().is_empty());
+        assert!(proxy_log_list_filtered(Default::default(), 50, 0).await.unwrap().items.is_empty());
+        assert!(proxy_log_distinct_models(Default::default(), false, 50).await.unwrap().is_empty());
+        assert_eq!(proxy_log_count_filtered(Default::default()).await.unwrap(), 0);
+        let _ = request_log_list(Default::default(), 50, 0).await.unwrap();
+        // 共享 ctx DB：先前 model/image 测试可能写过 request_log → 只断调用成功
+        let _ = request_log_count(Default::default()).await.unwrap();
+        assert!(request_log_get("nope".into()).await.unwrap().is_none());
+        assert!(proxy_log_get("nope".into()).await.unwrap().is_none());
+        assert_eq!(proxy_log_count().await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn clear_and_settings_commands_round_trip() {
+        let _g = env().await;
+        proxy_log_clear().await.unwrap();
+        // settings 读默认 → 写回 → 再读一致
+        let s = proxy_log_settings_get().await.unwrap();
+        proxy_log_settings_set(s.clone()).await.unwrap();
+        let s2 = proxy_log_settings_get().await.unwrap();
+        assert_eq!(s2.log_user_request, s.log_user_request);
+        assert_eq!(s2.retention_days, s.retention_days);
+    }
+
+    #[tokio::test]
+    async fn platform_stats_and_group_commands_empty_db() {
+        let _g = env().await;
+        let _ = platform_usage_stats(1, Some("7d".into())).await.unwrap();
+        assert!(platform_usage_series(1, Some("7d".into())).await.unwrap().is_empty());
+        assert!(platform_model_distribution(1, Some("7d".into())).await.unwrap().is_empty());
+        let _ = platform_health_detail(1).await.unwrap();
+        let _ = group_usage_stats("gk-x".into()).await.unwrap();
+        assert!(all_group_usage_stats().await.unwrap().is_empty());
+        assert!(group_last_requests(vec!["gk-x".into()]).await.unwrap().is_empty());
+        assert!(all_platform_usage_stats().await.unwrap().is_empty());
+        // 共享 ctx DB：platform 1 可能有先前 image/model 测试的记录 → 只断调用成功
+        let _ = get_last_test_result(1).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn cleanup_commands_and_retention_helpers() {
+        let db = test_db().await;
+        let _g = env().await;
+        // 一键清理 + 估算：空库上皆 Ok
+        proxy_log_cleanup_expired().await.unwrap();
+        let est = proxy_log_cleanup_estimate().await.unwrap();
+        let _ = est;
+        // settings_set 内部自跑清理链（round trip 已在另一用例，这里跑触发版）
+        let s = proxy_log_settings_get().await.unwrap();
+        proxy_log_settings_set(s).await.unwrap();
+        // retention 助手：interval 派生自默认设置（非零）；wait 0 间隔立即 false
+        let interval = retention_cleanup_interval(db).await;
+        assert!(interval.as_secs() > 0 || interval.as_millis() > 0);
+        // 先消费可能残留的设置变更唤醒 permit（共享 DB 早前 settings_set 会 notify_one）
+        let _ = wait_next_retention_cycle(std::time::Duration::from_millis(1)).await;
+        assert!(!wait_next_retention_cycle(std::time::Duration::from_millis(1)).await);
+        // 直接跑一遍 4 步清理链（空库全容错）
+        let settings = proxy_log_settings_get().await.unwrap();
+        run_retention_cleanup(db, &settings).await;
+        scheduled_cleanup_pass(db, 3 * 24 * 3600).await;
+    }
+
+    #[tokio::test]
+    async fn stats_series_commands_empty_db() {
+        let _g = env().await;
+        let fb = stats_flow_breakdown("7d".into(), Some("gk-x".into())).await.unwrap();
+        let _ = fb;
+        let daily = group_daily_usage("gk-x".into()).await.unwrap();
+        let _ = daily;
+        let routing = group_latest_routing("gk-x".into()).await.unwrap();
+        let _ = routing;
+        let ss = session_stats(Some(7), None).await.unwrap();
+        let _ = ss;
+    }
+}
