@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "../../../test/render";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), runNow: vi.fn(), listen: vi.fn() }));
 vi.mock("../../../services/api", () => ({ backupApi: api }));
-vi.mock("../../../services/platform", () => ({ revealItemInDir: vi.fn(), canRevealItemInDir: () => false }));
+vi.mock("../../../services/platform", () => ({ revealItemInDir: vi.fn(async () => {}), canRevealItemInDir: () => false }));
 vi.mock("../../../services/transport", () => ({ listen: api.listen }));
 
 let onBackupCompleted: (() => void) | undefined;

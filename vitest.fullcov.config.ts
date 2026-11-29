@@ -1,5 +1,5 @@
 // 全分母覆盖率测量用：include 扩到全部 src，目标口径（goal 禁止任何接口跳过）。
-// 默认 `yarn test:cov` 仍走 vite.config.ts 的受限分母；本文件仅经 --config 显式使用。
+// 默认 `yarn test:cov` 在 vite.config.ts 使用相同统计范围，并执行覆盖率门槛。
 import { defineConfig } from "vitest/config";
 import base from "./vite.config.ts";
 
