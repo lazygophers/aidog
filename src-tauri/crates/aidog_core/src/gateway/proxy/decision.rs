@@ -307,7 +307,7 @@ pub(crate) async fn handle_decision(
     let candidates = candidate_set.candidates;
 
     // ── 尝试编排：与聊天共用 AttemptLoop（逐次重排 + 按类排除 + 最大尝试次数）──
-    let mut attempt_loop = super::attempt_plan::AttemptLoop::new(group.max_retries, RequestKind::Decision, &requested_model, client, candidates);
+    let attempt_loop = super::attempt_plan::AttemptLoop::new(group.max_retries, RequestKind::Decision, &requested_model, client, candidates);
     let mut attempts: Vec<ProxyAttempt> = Vec::new();
 
     let (system_timeout, proxy_client) = {
@@ -325,36 +325,47 @@ pub(crate) async fn handle_decision(
         10
     };
 
-    while let Some(pick) = attempt_loop.next(&state.db, group, &sched_ctx, log, attempts.len()).await {
-        let attempt_start = std::time::Instant::now();
-        let attempt_ts = aidog_db::now();
-        let capped = attempt_loop.begin_call(log, &attempts, pick.route.platform.id);
-        let scope = super::call_scope::CallScope {
+    attempt_loop
+        .run(
             state,
             group,
-            route: &pick.route,
-            log_settings,
-            lang,
-            start,
-            attempt_start,
-            attempt_ts,
-            is_last_candidate: capped,
-            candidate_total: pick.candidate_total,
-            has_next_model: pick.model_alt && !capped,
-            breaker_th: super::scheduling::BreakerThresholds::resolve(&sched_settings, &pick.route.platform, group.routing_mode),
-            proxy_client: &proxy_client,
-            req_timeout,
-            conn_timeout,
-        };
-        match decision_attempt(&scope, log, &mut attempts, &req_value, &requested_model, &mut false)
-            .await
-        {
-            AttemptOutcome::Respond(r) => return r,
-            AttemptOutcome::Next { connect_failed } => attempt_loop.failed(&mut attempts, connect_failed),
-        }
-    }
+            &sched_ctx,
+            super::attempt_plan::ScopeEnv {
+                sched_settings: &sched_settings,
+                proxy_client: &proxy_client,
+                req_timeout,
+                conn_timeout,
+                start,
+                log_settings,
+                lang,
+            },
+            log,
+            &mut attempts,
+            DecisionSender {
+                req_value: &req_value,
+                requested_model: &requested_model,
+            },
+        )
+        .await
+}
 
-    super::attempt_plan::AttemptLoop::exhausted(state, log, &mut attempts, start, log_settings, lang).await
+/// 决策请求的「发一次」（票 299 Q2-1 A）：装配由 [`AttemptLoop::run`] 统一做；决策不占限频
+/// 名额、不过额度窗口（gates 豁免表）。
+struct DecisionSender<'a> {
+    req_value: &'a Value,
+    requested_model: &'a str,
+}
+
+impl super::attempt_plan::AttemptSender for DecisionSender<'_> {
+    async fn send_once(
+        &mut self,
+        scope: &super::call_scope::CallScope<'_>,
+        log: &mut ProxyLog,
+        attempts: &mut Vec<ProxyAttempt>,
+        _rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+    ) -> AttemptOutcome {
+        decision_attempt(scope, log, attempts, self.req_value, self.requested_model, &mut false).await
+    }
 }
 
 /// 阶段 fn：单候选 decision 尝试（endpoint 选择 → 建请求 → 发送 → 非 2xx 沿用
