@@ -40,7 +40,6 @@ function renderApp(initial: string[], index = initial.length - 1) {
       <RouterProvider router={router} />
     </AppProvider>,
   );
-  render(<RouterProvider router={router} />);
   return router;
 }
 
