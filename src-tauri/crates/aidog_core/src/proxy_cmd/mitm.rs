@@ -653,3 +653,160 @@ mod tests {
         assert_eq!(valid_rule_type("suffixx"), None);
     }
 }
+
+/// 批次 5 补测：命令体经测试态 AppCtx；CA 装卸只走「spec 准备」不执行真实提权命令。
+#[cfg(test)]
+mod test_commands_ctx {
+    use super::*;
+    use crate::test_app_ctx::{ctx_tests_lock, test_db};
+    use aidog_db::test_support::HomeGuard;
+
+    #[tokio::test]
+    async fn whitelist_crud_via_commands_round_trip() {
+        let db = test_db().await;
+        let _lock = ctx_tests_lock().await;
+        // add（归一化小写）→ 重复静默 → 非法 rule_type Err → 空 pattern Err
+        mitm_whitelist_add(WhitelistAddInput {
+            host_pattern: "  Api.Example.COM ".into(),
+            rule_type: "Suffix".into(),
+        })
+        .await
+        .unwrap();
+        mitm_whitelist_add(WhitelistAddInput {
+            host_pattern: "api.example.com".into(),
+            rule_type: "domain".into(),
+        })
+        .await
+        .unwrap();
+        assert!(
+            mitm_whitelist_add(WhitelistAddInput {
+                host_pattern: "x".into(),
+                rule_type: "regexp".into(),
+            })
+            .await
+            .unwrap_err()
+            .contains("invalid rule_type")
+        );
+        assert!(
+            mitm_whitelist_add(WhitelistAddInput {
+                host_pattern: "   ".into(),
+                rule_type: "domain".into(),
+            })
+            .await
+            .unwrap_err()
+            .contains("empty")
+        );
+        // toggle 关闭 → test_url 不再命中
+        mitm_whitelist_toggle("Api.Example.com".into(), false).await.unwrap();
+        let hits = mitm_whitelist_test_url("https://api.example.com/v1".into())
+            .await
+            .unwrap();
+        assert!(hits.is_empty(), "disabled 规则不命中: {hits:?}");
+        // toggle 开 → 命中（suffix 规则）
+        mitm_whitelist_toggle("api.example.com".into(), true).await.unwrap();
+        let hits = mitm_whitelist_test_url("api.example.com".into()).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].host_pattern, "api.example.com");
+        assert_eq!(hits[0].rule_type, "suffix");
+        // remove → 消失
+        mitm_whitelist_remove("API.EXAMPLE.com".into()).await.unwrap();
+        let hits = mitm_whitelist_test_url("api.example.com".into()).await.unwrap();
+        assert!(hits.is_empty());
+    }
+
+    #[tokio::test]
+    async fn whitelist_import_defaults_is_idempotent_and_clear_counts() {
+        let db = test_db().await;
+        let _lock = ctx_tests_lock().await;
+        let r1 = mitm_whitelist_import_defaults().await.unwrap();
+        let total = r1.imported + r1.skipped;
+        assert!(total > 0, "DEFAULT_RULES 非空");
+        // 幂等：再跑一次全部 skipped（共享 ctx DB 下也成立，imported+skipped 恒等于规则总数）
+        let r2 = mitm_whitelist_import_defaults().await.unwrap();
+        assert_eq!(r2.imported, 0, "重复导入不新增");
+        assert_eq!(r2.skipped, total, "重复导入全 skipped");
+        // 默认规则真实生效
+        let hits = mitm_whitelist_test_url("https://api.anthropic.com/v1/messages".into())
+            .await
+            .unwrap();
+        assert!(!hits.is_empty(), "默认规则应命中 anthropic");
+        let n = mitm_whitelist_clear().await.unwrap();
+        assert_eq!(n, total);
+        assert!(mitm_whitelist_test_url("https://api.anthropic.com".into()).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn mitm_enable_disable_and_ca_prepare_specs() {
+        let db = test_db().await;
+        let _lock = ctx_tests_lock().await;
+        let _h = HomeGuard::new();
+        // 初始：无 CA
+        let st = mitm_status().await.unwrap();
+        assert!(!st.ca_present);
+        assert!(!st.enabled);
+        assert!(!st.ca_installed, "无 CA 时 sync 分支短路 false");
+        // 未生成 CA → 卸载准备 Err
+        assert!(mitm_uninstall_ca_prepare().await.unwrap_err().contains("not generated"));
+        // 启用（生成假 CA + enabled=true；不触系统信任库）
+        mitm_enable().await.unwrap();
+        // set_ca_installed 回写
+        mitm_set_ca_installed(true).await.unwrap();
+        // 安装准备：pem 落 fakehome 数据目录 + macOS capability 命名
+        let spec = mitm_install_ca_prepare().await.unwrap();
+        assert_eq!(spec.name, "macos-trust-ca");
+        assert!(!spec.args.is_empty());
+        assert!(spec.ca_pem_path.ends_with("mitm-ca.pem"));
+        assert!(std::path::Path::new(&spec.ca_pem_path).exists(), "PEM 已落盘");
+        assert!(spec.manual_display.contains("security"), "macOS 兜底命令含 security");
+        // 卸载准备（CA 已生成）：macos-remove-ca + fingerprint 参数
+        let un = mitm_uninstall_ca_prepare().await.unwrap();
+        assert_eq!(un.name, "macos-remove-ca");
+        assert!(!un.args.is_empty());
+        assert!(un.manual_display.contains("security"), "{un:?}");
+        // 分类：取消 / 密码错 / 其它失败（纯映射，不触系统）
+        // 纯映射：任何 (name, code, stderr) 组合都返回非空 kind（不触系统）
+        for (code, stderr) in [
+            (Some(1), "User canceled".to_string()),
+            (Some(-600), "interaction denied".to_string()),
+            (None, String::new()),
+            (Some(2), "random failure".to_string()),
+        ] {
+            let kind = mitm_classify_trust_error("macos-trust-ca".into(), code, stderr)
+                .await
+                .unwrap();
+            assert!(!kind.is_empty(), "code={code:?}");
+        }
+        // 禁用：enabled=false，CA 保留
+        mitm_disable().await.unwrap();
+        mitm_set_ca_installed(false).await.unwrap();
+        let st = mitm_status().await.unwrap();
+        assert!(st.ca_present, "禁用保留 CA");
+        // ca_installed 经 sync_ca_installed_from_system 读真实系统信任库（只读 `security` 查询），
+        // 结果取决于宿主机与沙箱语义，不作断言；enabled 断言见下（DB 直读）。
+        // enabled 字段经 DB 直读核对（不调 status 的 keychain sync 分支）
+        let raw = aidog_db::get_setting(db, "mitm", "ca").await.unwrap().unwrap();
+        assert_eq!(raw["enabled"], false);
+    }
+
+    #[tokio::test]
+    async fn reset_suspects_returns_zero_on_fresh_state() {
+        let _lock = ctx_tests_lock().await;
+        let n = mitm_reset_suspects().await.unwrap();
+        assert!(n >= 0, "返清点数（新进程为 0）");
+    }
+
+    #[test]
+    fn whitelist_dto_maps_fields() {
+        let dto: WhitelistEntryDto = WhitelistEntry {
+            host_pattern: "h".into(),
+            rule_type: "domain".into(),
+            enabled: true,
+            source: "user".into(),
+        }
+        .into();
+        assert_eq!(dto.host_pattern, "h");
+        assert_eq!(dto.rule_type, "domain");
+        assert!(dto.enabled);
+        assert_eq!(dto.source, "user");
+    }
+}

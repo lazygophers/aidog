@@ -1472,3 +1472,72 @@ fn rtk_codex_disable_removes_middle_inserted_rtk_block() {
         "head note\ntail note\n"
     );
 }
+
+// ─── 批次 5 补测：命令体（经测试态 AppCtx；rtk/sqz 未装走守卫与降级分支）──────
+
+mod batch5_ctx_commands {
+    use super::*;
+    use crate::test_app_ctx::{ctx_tests_lock, test_db};
+
+    /// ctx 命令体测试三件套：串行锁 + 内存 DB + 隔离 HOME。
+    async fn ctx_env() -> (tokio::sync::MutexGuard<'static, ()>, Db, aidog_db::test_support::HomeGuard) {
+        let lock = ctx_tests_lock().await;
+        let db = test_db().await;
+        let g = aidog_db::test_support::HomeGuard::new();
+        (lock, db.clone(), g)
+    }
+
+    #[tokio::test]
+    async fn status_and_stats_commands_round_trip_via_ctx() {
+        let (_lock, _db, _g) = ctx_env().await;
+        // status：rtk/sqz 未装 → 版本 None、双侧 off
+        let st = context_compress_status().await.unwrap();
+        assert!(!st.rtk_claude);
+        assert!(!st.sqz_enabled);
+        assert_eq!(st.rtk_version, None);
+        // stats：rtk / sqz 均未装 → 全空统计但命令成功；缓存写入 ctx DB
+        let stats = context_compress_stats().await.unwrap();
+        assert!(stats.rtk.is_none());
+        assert!(stats.sqz.is_none());
+        assert!(stats.rtk_daily.is_empty());
+        assert!(stats.sqz_daily.is_empty());
+        assert!(stats.context_mode.is_none(), "fakehome 无 context-mode 会话目录");
+        // cached：stats 刚跑完应有缓存
+        let cached = context_compress_stats_cached().await.unwrap();
+        assert!(cached.is_some(), "stats 拉取后应留缓存");
+        assert!(cached.unwrap().fetched_at > 0);
+        // 会话徽标：目录不存在 → 空数组
+        assert!(context_mode_sessions().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn rtk_set_guard_and_disable_path_via_ctx() {
+        let (_lock, _db, _g) = ctx_env().await;
+        // rtk 未装 → 开启被守卫挡下
+        let err = context_compress_rtk_set(true).await.unwrap_err();
+        assert!(err.contains("rtk is not installed"), "{err}");
+        // 关闭：双侧卸载在空配置上是 no-op 成功
+        let result = context_compress_rtk_set(false).await.unwrap();
+        assert!(result.claude_error.is_none());
+        assert!(result.codex_error.is_none());
+        assert!(!result.status.rtk_claude);
+    }
+
+    #[tokio::test]
+    async fn sqz_set_guard_and_disable_path_via_ctx() {
+        let (_lock, _db, _g) = ctx_env().await;
+        // sqz / sqz-mcp 未装 → 开启被守卫挡下
+        let err = context_compress_sqz_set(true).await.unwrap_err();
+        assert!(err.contains("not installed"), "{err}");
+        // 关闭：空配置 ledger 路径走通（无改动、无残留报告）
+        let st = context_compress_sqz_set(false).await.unwrap();
+        assert!(!st.sqz_enabled);
+        assert!(
+            st.sqz_missing
+                .iter()
+                .all(|m| !m.starts_with("stale-wrap:")),
+            "空配置不应报 wrap 残留: {:?}",
+            st.sqz_missing
+        );
+    }
+}
