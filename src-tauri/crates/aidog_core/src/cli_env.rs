@@ -1211,6 +1211,52 @@ mod test_cli_update {
     }
 
     #[cfg(unix)]
+    #[tokio::test]
+    async fn run_and_check_async_ok_fail_and_spawn_error() {
+        let dir = fake_bin_dir("rc");
+        // exit 0 → Ok（stderr 噪声不影响）
+        run_and_check_async(
+            TokioCommand::new(dir.join("ok.sh")),
+            "label-ok",
+        )
+        .await
+        .expect("success path");
+        // exit ≠ 0 且有 stderr → Err 含 label 与 stderr
+        let err = run_and_check_async(
+            TokioCommand::new(dir.join("fail.sh")),
+            "label-bad",
+        )
+        .await
+        .expect_err("failure path");
+        assert!(err.contains("label-bad failed"), "{err}");
+        assert!(err.contains("boom"), "{err}");
+        // exit ≠ 0 且 stderr 为空 → 回落 stdout
+        std::fs::write(dir.join("failout.sh"), "#!/bin/sh\necho 'stdout only'\nexit 1\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            dir.join("failout.sh"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let err = run_and_check_async(
+            TokioCommand::new(dir.join("failout.sh")),
+            "label-out",
+        )
+        .await
+        .expect_err("failure with empty stderr");
+        assert!(err.contains("stdout only"), "{err}");
+        // spawn 失败（二进制不存在）→ Err 含 spawn 前缀
+        let err = run_and_check_async(
+            TokioCommand::new(dir.join("missing.bin")),
+            "label-miss",
+        )
+        .await
+        .expect_err("spawn failure");
+        assert!(err.contains("spawn label-miss"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
     #[test]
     fn version_at_fake_binary_before_and_after() {
         let dir = fake_bin_dir("ver");
