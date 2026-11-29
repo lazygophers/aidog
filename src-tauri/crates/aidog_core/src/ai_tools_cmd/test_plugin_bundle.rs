@@ -768,3 +768,277 @@ async fn native_plugin_cli_failure_is_surfaced() {
         .unwrap_err();
     assert!(err.contains("boom: plugin not found"), "err: {err}");
 }
+
+// ─── 批次 3 补测：纯函数分支 / stage 守卫 / 命令体（经测试态 AppCtx）───────
+
+#[test]
+fn slug_keeps_alnum_dash_underscore_and_caps_length() {
+    assert_eq!(slug("Foo Bar!_x"), "Foo-Bar-_x");
+    assert_eq!(slug("  --  "), "", "纯符号 → 空");
+    assert_eq!(slug("hello"), "hello");
+    let long = slug("abcdefghij0123456789abcdefghij0123456789abcdefghij");
+    assert!(long.chars().count() <= 40);
+}
+
+#[test]
+fn free_name_base_prefix_then_numbered() {
+    assert_eq!(free_name("a", "p", |_| false), "a");
+    assert_eq!(free_name("a", "p", |n| n == "a"), "p-a");
+    assert_eq!(free_name("a", "p", |n| n == "a" || n == "p-a"), "p-a-2");
+}
+
+#[test]
+fn resolve_hook_all_variable_spellings_and_process_env() {
+    let root = Path::new("/r");
+    let data = Path::new("/d");
+    assert_eq!(resolve("${CLAUDE_PLUGIN_ROOT}/x", root, data), "/r/x");
+    assert_eq!(resolve("$CLAUDE_PLUGIN_ROOT/x", root, data), "/r/x");
+    assert_eq!(resolve("%CLAUDE_PLUGIN_ROOT%/x", root, data), "/r/x");
+    assert_eq!(resolve("${CLAUDE_PLUGIN_DATA}/x", root, data), "/d/x");
+    assert_eq!(resolve("$CLAUDE_PLUGIN_DATA/x", root, data), "/d/x");
+    assert_eq!(resolve("%CLAUDE_PLUGIN_DATA%/x", root, data), "/d/x");
+    // process.env.NAME → 带引号字面量
+    assert_eq!(resolve_hook("node process.env.CLAUDE_PLUGIN_ROOT/h.js", root, data), "node '/r'/h.js");
+    assert_eq!(resolve_hook("x process.env.CLAUDE_PLUGIN_DATA", root, data), "x '/d'");
+}
+
+#[test]
+fn read_hooks_parses_groups_and_skips_non_command_entries() {
+    let d = tempfile::tempdir().unwrap();
+    // 无 hooks/hooks.json → 空
+    assert!(read_hooks(d.path()).unwrap().is_empty());
+    std::fs::create_dir_all(d.path().join("hooks")).unwrap();
+    std::fs::write(
+        d.path().join("hooks/hooks.json"),
+        r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"c1"}]},{"hooks":[{"type":"prompt","prompt":"nope"}]}],"Stop":[{"matcher":null,"hooks":[{"type":"command","command":"c2"}]}]}}"#,
+    )
+    .unwrap();
+    let groups = read_hooks(d.path()).unwrap();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].0, "PreToolUse");
+    assert_eq!(groups[0].1, vec![(Some("Bash".into()), "c1".into())]);
+    assert_eq!(groups[1].1, vec![(None, "c2".into())]);
+    // 非法 JSON → Err
+    std::fs::write(d.path().join("hooks/hooks.json"), "{bad").unwrap();
+    assert!(read_hooks(d.path()).is_err());
+}
+
+#[test]
+fn mcp_servers_accepts_wrapped_bare_and_skips_non_objects() {
+    let wrapped = json!({"mcpServers": {"a": {"command": "x"}, "skip": "str"}});
+    assert_eq!(mcp_servers(&wrapped).unwrap().len(), 1);
+    let bare = json!({"a": {"command": "x"}});
+    assert_eq!(mcp_servers(&bare).unwrap().len(), 1);
+    assert!(mcp_servers(&json!([1])).is_err(), "数组根 → Err");
+}
+
+#[test]
+fn unsupported_parts_reports_commands_lsp_manifest_and_hook_types() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("commands")).unwrap();
+    std::fs::create_dir_all(d.path().join("hooks")).unwrap();
+    std::fs::write(
+        d.path().join("hooks/hooks.json"),
+        r#"{"hooks":{"PreToolUse":[{"hooks":[{"type":"prompt","prompt":"p"}]}]}}"#,
+    )
+    .unwrap();
+    let left = unsupported_parts(d.path()).unwrap();
+    assert!(left.iter().any(|n| n.code == "commands"), "{left:?}");
+    assert!(left.iter().any(|n| n.code == "hook_type"), "{left:?}");
+    // manifest 内联部件
+    std::fs::create_dir_all(d.path().join(".claude-plugin")).unwrap();
+    std::fs::write(
+        d.path().join(".claude-plugin/plugin.json"),
+        r#"{"lspServers":{},"agents":[],"hooks":[],"mcpServers":{},"outputStyles":[]}"#,
+    )
+    .unwrap();
+    let left = unsupported_parts(d.path()).unwrap();
+    assert!(left.iter().any(|n| n.code == "lsp"), "{left:?}");
+    for key in ["agents", "hooks", "mcpServers", "outputStyles"] {
+        assert!(
+            left.iter().any(|n| n.code == "manifest_parts" && n.args["key"] == key),
+            "{key} missing: {left:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn stage_guards_reject_unsafe_sources_without_spawning() {
+    // 空串 / 前导连字符 / ext:: / file:: → 直接拒绝，不触 git
+    for bad in ["", "-x", "ext::x", "file::x"] {
+        let err = stage(bad).await.unwrap_err();
+        assert!(err.contains("invalid git source") || err.contains("not a folder"), "{bad}: {err}");
+    }
+    // 本地不存在的普通相对路径 → git clone 立即失败（无网络语义）
+    let err = stage("aidog-no-such-plugin-source-xyz").await.unwrap_err();
+    assert!(err.contains("git clone failed"), "{err}");
+    // .json 文件 → 返回其父目录（marketplace 形态）；.claude-plugin 内的清单上跳一层
+    let d = tempfile::tempdir().unwrap();
+    let mkt = d.path().join("mkt.json");
+    std::fs::write(&mkt, "{}").unwrap();
+    let (root, tmp) = stage(mkt.to_str().unwrap()).await.unwrap();
+    assert_eq!(root, d.path());
+    assert!(tmp.is_none());
+    let inner = d.path().join(".claude-plugin").join("mkt.json");
+    std::fs::create_dir_all(d.path().join(".claude-plugin")).unwrap();
+    std::fs::write(&inner, "{}").unwrap();
+    let (root, _) = stage(inner.to_str().unwrap()).await.unwrap();
+    assert_eq!(root, d.path(), ".claude-plugin 父目录上跳一层");
+    // 非 json 文件 → Err
+    let txt = d.path().join("x.txt");
+    std::fs::write(&txt, "x").unwrap();
+    assert!(stage(txt.to_str().unwrap()).await.unwrap_err().contains("not a folder"));
+    // 目录 → 原样返回
+    let (root, _) = stage(d.path().to_str().unwrap()).await.unwrap();
+    assert_eq!(root, d.path());
+}
+
+#[test]
+fn tree_hash_and_copy_tree_reject_symlinks() {
+    let d = tempfile::tempdir().unwrap();
+    let sub = d.path().join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("f"), "data").unwrap();
+    let target = d.path().join("outside");
+    std::fs::write(&target, "secret").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&target, sub.join("link")).unwrap();
+    assert!(tree_hash(d.path()).unwrap_err().contains("symlink"));
+    // dst 必须在源树外：dst 在 src 内时 copy_tree 边拷边长出自嵌套，先炸 name-too-long 而非 symlink
+    let dst_out = tempfile::tempdir().unwrap();
+    assert!(
+        copy_tree(d.path(), dst_out.path().join("dst").as_path())
+            .unwrap_err()
+            .contains("symlink")
+    );
+}
+
+#[test]
+fn remove_owned_tree_removes_files_then_dirs() {
+    let d = tempfile::tempdir().unwrap();
+    let sub = d.path().join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("a"), "x").unwrap();
+    std::fs::write(d.path().join("b"), "y").unwrap();
+    remove_owned_tree(d.path()).unwrap();
+    assert!(!d.path().exists(), "整目录按文件逐个删完后移除");
+}
+
+#[test]
+fn plugin_name_slugs_hint_and_rejects_empty() {
+    let d = tempfile::tempdir().unwrap();
+    // 无 manifest → hint 经 slug
+    assert_eq!(plugin_name(d.path(), "My Plug!").unwrap().0, "My-Plug");
+    // hint 也为空 → Err
+    assert!(plugin_name(d.path(), "!!!").unwrap_err().contains("empty"));
+}
+
+#[test]
+fn candidates_single_plugin_dir_without_marketplace() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("bundle");
+    fixture(&root, "demo");
+    // 既无 marketplace 又无任何插件标记 → Err
+    assert!(candidates(&d.path().join("empty-xyz"), &[]).unwrap_err().contains("no Claude plugin"));
+    let cs = candidates(&root, &[]).unwrap();
+    assert_eq!(cs.len(), 1);
+    assert_eq!(cs[0].name, "demo");
+    assert!(cs[0].rel.is_empty());
+    assert!(!cs[0].installed);
+    let cs = candidates(&root, &[Plugin { name: "demo".into(), ..Default::default() }]).unwrap();
+    assert!(cs[0].installed);
+}
+
+#[tokio::test]
+async fn choose_server_name_avoids_db_conflicts() {
+    let db = aidog_db::test_support::test_db().await;
+    // 未占用 → 原名
+    assert_eq!(choose_server_name(&db, "docs", "plug").await.unwrap(), "docs");
+    // db 冲突 → 插件前缀
+    gateway::mcp::add_server(&db, gateway::mcp::McpUpdatePayload {
+        name: "docs".into(),
+        transport: "stdio".into(),
+        command: "node".into(),
+        args: vec![],
+        env: Default::default(),
+        url: String::new(),
+        headers: Default::default(),
+    })
+    .await
+    .unwrap();
+    assert_eq!(choose_server_name(&db, "docs", "plug").await.unwrap(), "plug-docs");
+    gateway::mcp::add_server(&db, gateway::mcp::McpUpdatePayload {
+        name: "plug-docs".into(),
+        transport: "stdio".into(),
+        command: "node".into(),
+        args: vec![],
+        env: Default::default(),
+        url: String::new(),
+        headers: Default::default(),
+    })
+    .await
+    .unwrap();
+    assert_eq!(choose_server_name(&db, "docs", "plug").await.unwrap(), "plug-docs-2");
+}
+
+// ─── 命令体（经测试态 AppCtx；HOME 走 HomeGuard 假目录）───────────────
+
+#[tokio::test]
+async fn plugin_bundle_commands_full_lifecycle_via_test_ctx() {
+    use crate::test_app_ctx::{ctx_tests_lock, test_db};
+    let _lock = ctx_tests_lock().await;
+    let home = HomeGuard::new();
+    let db = test_db().await;
+    // 干净插件记录
+    let _ = aidog_db::delete_setting(db, "global", "claude_plugins").await;
+
+    // list：空库 + 无原生清单 → 空列表（native 清单文件不存在 → 不 spawn CLI）
+    let list = plugins_bundle_list().await.unwrap();
+    assert!(list.plugins.is_empty());
+
+    // probe 本地目录 → 单候选
+    let src = tempfile::tempdir().unwrap();
+    fixture(&src.path().join("bundle"), "demo");
+    let cs = plugins_bundle_probe(src.path().join("bundle").to_string_lossy().into_owned())
+        .await
+        .unwrap();
+    assert_eq!(cs.len(), 1);
+    assert_eq!(cs[0].name, "demo");
+
+    // install → 记录 + 库目录
+    let list = plugins_bundle_install(
+        src.path().join("bundle").to_string_lossy().into_owned(),
+        vec![AGENTS[0].to_string()],
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(list.plugins.len(), 1);
+    assert!(list.plugins[0].on);
+    assert!(
+        home.home().join(".aidog/plugins/demo").exists(),
+        "插件库落在 fakehome 下"
+    );
+
+    // set off → on；set_agents 过滤非法 agent
+    let list = plugins_bundle_set("demo".into(), false).await.unwrap();
+    assert!(!list.plugins[0].on);
+    let list = plugins_bundle_set("demo".into(), true).await.unwrap();
+    assert!(list.plugins[0].on);
+    let list = plugins_bundle_set_agents("demo".into(), vec![AGENTS[0].to_string(), "bogus".into()])
+        .await
+        .unwrap();
+    assert_eq!(list.plugins[0].agents, vec![AGENTS[0].to_string()], "非法 agent 被过滤");
+
+    // update 本地源重装
+    plugins_bundle_update("demo".into()).await.unwrap();
+    assert!(plugins_bundle_set("no-such-plugin".into(), true).await.is_err());
+    assert!(plugins_bundle_set_agents("no-such-plugin".into(), vec![]).await.is_err());
+    assert!(plugins_bundle_update("no-such-plugin".into()).await.is_err());
+    // remove → 记录清空 + 库目录移除
+    plugins_bundle_remove("demo".into()).await.unwrap();
+    let list = plugins_bundle_list().await.unwrap();
+    assert!(list.plugins.is_empty());
+    assert!(!home.home().join(".aidog/plugins/demo").exists());
+    assert!(plugins_bundle_remove("demo".into()).await.is_err());
+}
