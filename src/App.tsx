@@ -1,4 +1,5 @@
 import { useState, useEffect, useTransition, lazy, Suspense } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { listen } from "./services/transport";
 import { isTauri } from "./services/platform";
 import { PathPickerHost } from "./components/shared/PathPickerHost";
@@ -47,9 +48,12 @@ import type { Update } from "@tauri-apps/plugin-updater";
 import { requestNavigation } from "./utils/navGuard";
 import { useCloseGuard } from "./utils/closeGuard";
 import { usePersistedNav } from "./utils/lastNav";
+import { navIdFromPath } from "./utils/navPath";
 
 function App() {
   const [activeNav, setActiveNav] = usePersistedNav(NAV_IDS, "home", NAV_ALIASES);
+  const location = useLocation();
+  const navigate = useNavigate();
   useCloseGuard();
   const [navContext, setNavContext] = useState<NavContext>({});
   // G3 全局骨架：⌘K 命令面板（设计稿顶栏 kbd）。
@@ -57,6 +61,24 @@ function App() {
   const [notifEnabled, setNotifEnabled] = useState(true);
   const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null);
   const [, startTransition] = useTransition();
+
+  // 票 A：URL ↔ 导航态双向接线（导航 id 即 path，NAV_IDS 数据驱动校验）。
+  // 网址 → 态：刷新 / 深链 / 浏览器前进后退，网址段合法且与当前页不同 → 切页（深链优先于 localStorage）。
+  useEffect(() => {
+    const id = navIdFromPath(location.pathname);
+    if (id && id !== activeNav) startTransition(() => setActiveNav(id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
+
+  // 态 → 网址：应用内切换（侧栏 / 命令面板 / deep-link 事件）统一在此 push；
+  // navGuard 拦截时不 setActiveNav，网址不动。无段（/ui/、webview 协议根）或非法段：
+  // replace 回默认页 home（正式 404 页与历史边界细化在票 11）。
+  useEffect(() => {
+    const id = navIdFromPath(location.pathname);
+    if (id === activeNav) return;
+    navigate(id === null ? "/home" : `/${activeNav}`, { replace: id === null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeNav]);
 
   // 通知总开关 off 时隐藏「通知中心」侧栏入口（仿 logs 隐藏模式）。
   useEffect(() => {

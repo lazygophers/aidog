@@ -5,7 +5,7 @@
   "identifier": "com.aidog.desktop",
   "build": {
     "beforeDevCommand": "npx vite",
-    "devUrl": "http://localhost:1420",
+    "devUrl": "http://localhost:1420/ui/",
     "beforeBuildCommand": "npx tsc && npx vite build",
     "frontendDist": "../dist"
   },

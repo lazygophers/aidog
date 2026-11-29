@@ -1,17 +1,39 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import fs from "node:fs";
 import path from "node:path";
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
+// 桌面 webview 的资源协议不剥离 /ui 前缀（tauri get_asset 直接查 dist/<path>），
+// 把整份产物复制进 dist/ui/，让绝对引用 /ui/assets/* 在协议根下也能命中。
+// 浏览器与内核 --ui-dir 托管侧自带 strip /ui + SPA 回落，用根拷贝即可。
+function uiNestedCopy(): Plugin {
+  return {
+    name: "aidog-ui-nested-copy",
+    apply: "build",
+    closeBundle() {
+      const root = path.resolve(import.meta.dirname, "dist");
+      const dest = path.join(root, "ui");
+      fs.rmSync(dest, { recursive: true, force: true });
+      fs.mkdirSync(dest);
+      for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+        if (entry.name === "ui") continue;
+        fs.cpSync(path.join(root, entry.name), path.join(dest, entry.name), { recursive: true });
+      }
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig(async () => ({
-  // 相对基路径：内核 --ui （及桌面版）把同一份 dist 挂在代理端口的 /ui/ 下（ADR 0010），绝对 /assets 会落进转发。
-  base: "./",
-  plugins: [react(), tailwindcss()],
+  // 页面路由用真 path（/ui/settings/api 两级）：相对 base 在两级子路径下资源落错目录，
+  // 改绝对 /ui/ 后浏览器托管（代理端口 /ui/，ADR 0010）任意深度子路径资源都命中。
+  base: "/ui/",
+  plugins: [react(), tailwindcss(), uiNestedCopy()],
 
   resolve: {
     // ponytail: @ alias 供 shadcn 组件 (@/components/ui, @/lib/utils) 解析, 与 tsconfig paths 同步
