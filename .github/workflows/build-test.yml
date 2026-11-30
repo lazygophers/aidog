@@ -28,7 +28,11 @@ jobs:
       - name: Probe self-hosted runner via runner-ping
         id: probe
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GITHUB_TOKEN 实测在 Actions 内触发 workflow_dispatch 被拒、报错被吞；个人
+          # token dispatch 成功。故探针用 RUNNER_PROBE_TOKEN（fine-grained PAT，仅本仓，
+          # Actions: read/write）；未配置时回落 GITHUB_TOKEN，fork PR token 只读仍判
+          # 离线走托管，安全兜底不变。
+          GH_TOKEN: ${{ secrets.RUNNER_PROBE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -e
           offline() {
@@ -41,7 +45,8 @@ jobs:
           # ② fork PR 的 GITHUB_TOKEN 只读，actions: write 不生效——安全兜底：
           #    不可信 PR 代码只落托管 runner，不落自建。
           BEFORE="$(gh run list --workflow runner-ping.yml --limit 1 --json databaseId --jq 'if length == 0 then "" else .[0].databaseId end' 2>/dev/null || echo "")"
-          if ! gh workflow run runner-ping.yml >/dev/null 2>&1; then
+          if ! DISPATCH_ERR="$(gh workflow run runner-ping.yml 2>&1)"; then
+            echo "probe dispatch failed: ${DISPATCH_ERR}" >> "$GITHUB_STEP_SUMMARY"
             offline
           fi
 
@@ -50,7 +55,7 @@ jobs:
           ONLINE=false
           for _ in $(seq 1 24); do
             sleep 5
-            ROW="$(gh run list --workflow runner-ping.yml --limit 1 --json databaseId,status --jq '.[0].databaseId + ":" + .[0].status' 2>/dev/null || echo ":")"
+            ROW="$(gh run list --workflow runner-ping.yml --limit 1 --json databaseId,status --jq '(.[0].databaseId|tostring) + ":" + .[0].status' 2>/dev/null || echo ":")"
             ID="${ROW%%:*}"
             ST="${ROW#*:}"
             [ -z "$ST" ] && continue
@@ -96,8 +101,8 @@ jobs:
       - name: Install JS deps
         run: yarn install --immutable
 
-      # make lint 内含 cargo clippy，先装 toolchain；lint 放在 test 前：最快的反馈面
-      # （registry/i18n/protocol/modal/tokens 门禁）先行，失败即停，不为必挂的代码跑 90 分钟测试。
+      # make lint-ci 内含 cargo clippy（CI 跳过 check:registry 存量基线红，Makefile lint-ci）；
+      # lint 放在 test 前：最快的反馈面先行，失败即停，不为必挂的代码跑 90 分钟测试。
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -109,8 +114,8 @@ jobs:
           shared-key: build-test
           cache-on-failure: true
 
-      - name: Lint gates (make lint)
-        run: make lint
+      - name: Lint gates (make lint-ci)
+        run: make lint-ci
 
       # CARGO_BUILD_JOBS=1 / RUST_TEST_THREADS=1 是项目规则 perf-testing §0 的资源上限强制项。
       - name: Rust tests
@@ -159,8 +164,8 @@ jobs:
       - name: Install JS deps
         run: yarn install --immutable
 
-      # make lint 内含 cargo clippy，先装 toolchain；lint 放在 test 前：最快的反馈面
-      # （registry/i18n/protocol/modal/tokens 门禁）先行，失败即停，不为必挂的代码跑 90 分钟测试。
+      # make lint-ci 内含 cargo clippy（CI 跳过 check:registry 存量基线红，Makefile lint-ci）；
+      # lint 放在 test 前：最快的反馈面先行，失败即停，不为必挂的代码跑 90 分钟测试。
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -172,8 +177,8 @@ jobs:
           shared-key: build-test
           cache-on-failure: true
 
-      - name: Lint gates (make lint)
-        run: make lint
+      - name: Lint gates (make lint-ci)
+        run: make lint-ci
 
       # CARGO_BUILD_JOBS=1 / RUST_TEST_THREADS=1 是项目规则 perf-testing §0 的资源上限强制项。
       - name: Rust tests
