@@ -1,0 +1,72 @@
+name: build-test
+
+# 只跑 GitHub 托管 Linux runner：公开仓库免费且每次销毁——PR 分支的 build.rs / Makefile
+# 属不可信代码，自建 runner 执行它们是 GitHub 官方明确警告的攻击面（runner 不保证干净）。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: build-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      # yarn@4(berry) 经 packageManager 字段解析，显式 cache 手法照抄 release.yml（setup-node
+      # 的 cache:yarn 在 corepack 前跑会读错目录）。
+      - name: Enable corepack (yarn@4 via packageManager field)
+        run: corepack enable
+      - name: Restore yarn cache
+        id: yarn-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .yarn/cache
+          key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
+          restore-keys: ${{ runner.os }}-yarn-
+      - name: Install JS deps
+        run: yarn install --immutable
+
+      # make lint 内含 cargo clippy，先装 toolchain；lint 放在 test 前：最快的反馈面
+      # （registry/i18n/protocol/modal/tokens 门禁）先行，失败即停，不为必挂的代码跑 90 分钟测试。
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Restore cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: build-test
+          cache-on-failure: true
+
+      - name: Lint gates (make lint)
+        run: make lint
+
+      # CARGO_BUILD_JOBS=1 / RUST_TEST_THREADS=1 是项目规则 perf-testing §0 的资源上限强制项。
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
+        env:
+          CARGO_BUILD_JOBS: "1"
+          RUST_TEST_THREADS: "1"
+
+      - name: Frontend build
+        run: yarn build
+
+      - name: Save yarn cache
+        if: always() && steps.yarn-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .yarn/cache
+          key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
