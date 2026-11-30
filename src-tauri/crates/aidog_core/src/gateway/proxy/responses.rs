@@ -77,7 +77,7 @@ pub(crate) async fn handle_responses_subendpoint(
         })
         .collect();
     if client_rejected > 0 && !group_platforms.iter().any(|gp| gp.platform.enabled) {
-        return route_fail_response(state, log, log_settings, "client_not_allowed", start, lang).await;
+        return route_fail_response(state, log, log_settings, &RouteFailReason::ClientNotAllowed, start, lang).await;
     }
 
     // 平台选择：首个 enabled 且含 OpenAIResponses 端点的平台 → 取其 responses 端点 base_url。

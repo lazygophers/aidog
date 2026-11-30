@@ -16,7 +16,7 @@ pub mod trait_def;
 pub mod usage;
 
 pub use registry::{adapter_for, lookup};
-pub use trait_def::{PlatformAdapter, UsageTuple};
+pub use trait_def::PlatformAdapter;
 
 #[cfg(test)]
 #[path = "test_platform.rs"]
