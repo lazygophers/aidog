@@ -372,6 +372,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aidog_plugin"
+version = "0.1.21"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "aidog_rpc"
 version = "0.1.21"
 dependencies = [
