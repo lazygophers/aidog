@@ -9,19 +9,19 @@
 
 use super::*;
 
-/// 路由 Err 字符串 → 面向用户的 message（R7：措辞面向用户，非内部术语）。
+/// 路由失败原因 → 面向用户的 message（R7：措辞面向用户，非内部术语）。
 /// `no_chat_platform` 分支由 handler.rs 的聊天 route-fail 路径复用。
-pub(crate) fn kind_route_error_message(e: &str) -> String {
+pub(crate) fn kind_route_error_message(e: &RouteFailReason) -> String {
     match e {
-        "no_decision_platform" => {
+        RouteFailReason::NoPlatformFor(NoPlatformKind::Decision) => {
             "分组内没有可用的决策平台：请为平台配置 jev 决策模型槽位，或接入带 decision 能力模型的平台"
                 .to_string()
         }
-        "no_chat_platform" => {
+        RouteFailReason::NoPlatformFor(NoPlatformKind::Chat) => {
             "分组内没有可用的聊天平台：平台仅支持决策请求，或模型不支持此类请求".to_string()
         }
         // spec-独立搜索转发 语义 4：不区分「无人声明该 path」vs「声明平台全不可用」，同一措辞。
-        "no_tools_platform" => {
+        RouteFailReason::NoPlatformFor(NoPlatformKind::Tools) => {
             "分组内没有可用的搜索平台：组内平台未声明该搜索端点".to_string()
         }
         other => format!("route error: {other}"),
@@ -47,24 +47,18 @@ pub(crate) fn quota_exhausted_message(lang: Lang, q: QuotaExhausted) -> String {
 /// - `group has no platforms`：分组没配上游，服务端不具备完成请求的能力 → 501（§15.6.2）；
 /// - `group's only platform is manually disabled`：管理员停用，类计划维护 → 503（§15.6.4）；
 /// - `no available platform…`：熔断 / 冷却 / 禁用的暂时不可用 → 503（§15.6.4）；
-/// - `no_tools_platform` / `no_chat_platform` / `no_decision_platform`：分组内没有平台能服务该类请求，该端点对此分组不存在 → 404（§15.5.5）；
+/// - `no_*_platform`（全部 7 类）：分组内没有平台能服务该类请求，该端点对此分组不存在 → 404（§15.5.5）；
 /// - `group's only platform is censorship-blocked`：上游内容审核拒绝（用户裁决 2026-11-14）→ 451（RFC 7725）；
-/// - 其余 → 400。
-pub(crate) fn route_fallback_status(err: &str) -> StatusCode {
-    if err == "group has no platforms" {
-        StatusCode::NOT_IMPLEMENTED
-    } else if err == "group's only platform is censorship-blocked" {
-        StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS
-    } else if err == "group's only platform is manually disabled" || err.starts_with("no available platform") {
-        StatusCode::SERVICE_UNAVAILABLE
-    } else if matches!(
-        err,
-        "no_tools_platform" | "no_chat_platform" | "no_decision_platform" | "no_audio_platform"
-            | "no_embedding_platform" | "no_rerank_platform" | "no_image_platform"
-    ) {
-        StatusCode::NOT_FOUND
-    } else {
-        StatusCode::BAD_REQUEST
+/// - 其余（实际不可达：其他原因在 `route_fail_response` 提前分派）→ 400（旧通配分支口径）。
+pub(crate) fn route_fallback_status(err: &RouteFailReason) -> StatusCode {
+    match err {
+        RouteFailReason::GroupNoPlatforms => StatusCode::NOT_IMPLEMENTED,
+        RouteFailReason::OnlyPlatformCensorshipBlocked => StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS,
+        RouteFailReason::OnlyPlatformManuallyDisabled | RouteFailReason::NoAvailablePlatform => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+        RouteFailReason::NoPlatformFor(_) => StatusCode::NOT_FOUND,
+        _ => StatusCode::BAD_REQUEST,
     }
 }
 
@@ -81,126 +75,139 @@ pub(crate) async fn route_fail_response(
     state: &Arc<ProxyState>,
     log: &mut ProxyLog,
     log_settings: &ProxyLogSettings,
-    err: &str,
+    err: &RouteFailReason,
     start: std::time::Instant,
     lang: Lang,
 ) -> Response {
     log.blocked_by = "router".to_string();
     log.done = true;
-    let (status, client_msg) = if err == "peak_disabled" {
-        log.blocked_reason = "peak".to_string();
-        log.response_body = format!("route error: {err}");
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!("{}: {err}", i18n::t(lang, ErrorKey::Route)),
-        )
-    } else if let Some(q) = QuotaExhausted::parse(err) {
-        // 多平台组全部额度用完：402 + blocked_reason='quota_exhausted'；body 沿用手动预算 402 的 JSON 错误形状。
-        log.blocked_reason = "quota_exhausted".to_string();
-        // body 按入站协议（spec：沿用该入站协议的错误格式）：anthropic 带 `type:"error"` 外壳
-        let msg = quota_exhausted_message(lang, q);
-        let body = match aidog_db::models::Protocol::from_db_str(&log.source_protocol) {
-            aidog_db::models::Protocol::Anthropic => serde_json::json!({
-                "type": "error",
-                "error": { "type": "quota_exhausted", "message": msg }
-            })
-            .to_string(),
-            _ => serde_json::json!({
-                "error": { "type": "quota_exhausted", "message": msg }
-            })
-            .to_string(),
-        };
-        log.response_body = body.clone();
-        log.user_response_body = body.clone();
-        log.user_response_headers = r#"{"content-type":"application/json"}"#.to_string();
-        log.status_code = 402;
-        log.duration_ms = start.elapsed().as_millis() as i32;
-        upsert_log(state, log, log_settings).await;
-        let mut r = (
-            StatusCode::PAYMENT_REQUIRED,
-            [(axum::http::header::CONTENT_TYPE, "application/json")],
-            body,
-        )
-            .into_response();
-        inject_trace_header(&mut r);
-        return r;
-    } else if err == "rate_limit" {
-        // 平台限频超限（extra.rate_limits）/ 上游限频冷却，无可用平台（含混合原因）：429 + blocked_reason='rate_limit'。
-        log.blocked_reason = "rate_limit".to_string();
-        log.response_body = format!("route error: {err}");
-        (
-            StatusCode::TOO_MANY_REQUESTS,
-            format!("{}: {err}", i18n::t(lang, ErrorKey::Route)),
-        )
-    } else if err == crate::gateway::quota_window::QUOTA_BLOCKED_REASON {
-        // 额度窗口耗尽（extra.quota_windows 执行，2026-11-16）：429 + Retry-After（锚点为
-        // 路由快照里记的命中窗口结束时刻，add_retry_after 读取）。
-        log.blocked_reason = err.to_string();
-        log.response_body = format!("route error: {err}");
-        (
-            StatusCode::TOO_MANY_REQUESTS,
-            format!("{}: {err}", i18n::t(lang, ErrorKey::Route)),
-        )
-    } else if err == "slot_disabled" {
-        // 命中槽位被关闭（extra.disabled_slots）导致整组无候选：503 + blocked_reason='slot_disabled'。
-        log.blocked_reason = "slot_disabled".to_string();
-        log.response_body = format!("route error: {err}");
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!("{}: {err}", i18n::t(lang, ErrorKey::Route)),
-        )
-    } else if err == "unknown_protocol" {
-        // 整组候选皆未知协议（票 06）：DB 数据错误而非客户端错误或暂时不可用 → 500（用户裁决 2026-11-14，原 503），
-        // est_cost 0 不计价（billing.rs 对 "unknown" 同 passthrough 先例短路）。
-        log.blocked_reason = "unknown_protocol".to_string();
-        log.response_body = format!("route error: {err}");
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("{}: {err}", i18n::t(lang, ErrorKey::Route)),
-        )
-    } else if err == "client_not_allowed" || err == "client_not_allowed_mixed" {
-        // 客户端白名单：全部候选被拦 → 403 + client_not_allowed；与其他排除原因并存 → 503 + client_not_allowed_mixed。
-        log.blocked_reason = err.to_string();
-        let (status, msg) = if err == "client_not_allowed" {
-            (StatusCode::FORBIDDEN, "client not allowed: no platform in this group accepts this client")
-        } else {
-            (StatusCode::SERVICE_UNAVAILABLE, "no available platform: some blocked by client whitelist, others unavailable")
-        };
-        log.response_body = format!("route error: {msg}");
-        (status, format!("{}: {msg}", i18n::t(lang, ErrorKey::Route)))
-    } else if err == "no_embedding_platform"
-        || err == "no_rerank_platform"
-        || err == "no_audio_platform"
-        || err == "no_image_platform"
-    {
-        // 分组无可用向量化/重排序/音频/生图平台（槽位全空 / 无 OpenAI 系 endpoint）：该端点对此分组不存在 → 404（用户裁决 2026-11-14，原 503）。
-        log.blocked_reason = err.to_string();
-        log.response_body = format!("route error: {err}");
-        let msg = if err == "no_image_platform" {
-            i18n::t(lang, ErrorKey::NoImagePlatform).to_string()
-        } else {
-            err.to_string()
-        };
-        (
-            StatusCode::NOT_FOUND,
-            format!("{}: {msg}", i18n::t(lang, ErrorKey::Route)),
-        )
-    } else if err == "direct_model_unavailable" {
-        // 声明直通模型的平台全不可用（直接模型转发）：DB 数据条件而非客户端错误 → 503。
-        log.blocked_reason = "direct_model_unavailable".to_string();
-        log.response_body = format!("route error: {err}");
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!("{}: {err}", i18n::t(lang, ErrorKey::Route)),
-        )
-    } else {
-        log.blocked_reason = err.to_string();
-        let msg = kind_route_error_message(err);
-        log.response_body = msg.clone();
-        (
-            route_fallback_status(err),
-            format!("{}: {}", i18n::t(lang, ErrorKey::Route), msg),
-        )
+    let err_str = err.to_string();
+    let (status, client_msg) = match err {
+        RouteFailReason::PeakDisabled => {
+            log.blocked_reason = err.blocked_reason();
+            log.response_body = format!("route error: {err_str}");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("{}: {err_str}", i18n::t(lang, ErrorKey::Route)),
+            )
+        }
+        RouteFailReason::QuotaExhausted(q) => {
+            // 多平台组全部额度用完：402 + blocked_reason='quota_exhausted'；body 沿用手动预算 402 的 JSON 错误形状。
+            log.blocked_reason = err.blocked_reason();
+            // body 按入站协议（spec：沿用该入站协议的错误格式）：anthropic 带 `type:"error"` 外壳
+            let msg = quota_exhausted_message(lang, *q);
+            let body = match aidog_db::models::Protocol::from_db_str(&log.source_protocol) {
+                aidog_db::models::Protocol::Anthropic => serde_json::json!({
+                    "type": "error",
+                    "error": { "type": "quota_exhausted", "message": msg }
+                })
+                .to_string(),
+                _ => serde_json::json!({
+                    "error": { "type": "quota_exhausted", "message": msg }
+                })
+                .to_string(),
+            };
+            log.response_body = body.clone();
+            log.user_response_body = body.clone();
+            log.user_response_headers = r#"{"content-type":"application/json"}"#.to_string();
+            log.status_code = 402;
+            log.duration_ms = start.elapsed().as_millis() as i32;
+            upsert_log(state, log, log_settings).await;
+            let mut r = (
+                StatusCode::PAYMENT_REQUIRED,
+                [(axum::http::header::CONTENT_TYPE, "application/json")],
+                body,
+            )
+                .into_response();
+            inject_trace_header(&mut r);
+            return r;
+        }
+        RouteFailReason::RateLimit => {
+            // 平台限频超限（extra.rate_limits）/ 上游限频冷却，无可用平台（含混合原因）：429 + blocked_reason='rate_limit'。
+            log.blocked_reason = err.blocked_reason();
+            log.response_body = format!("route error: {err_str}");
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                format!("{}: {err_str}", i18n::t(lang, ErrorKey::Route)),
+            )
+        }
+        RouteFailReason::QuotaWindowExhausted => {
+            // 额度窗口耗尽（extra.quota_windows 执行，2026-11-16）：429 + Retry-After（锚点为
+            // 路由快照里记的命中窗口结束时刻，add_retry_after 读取）。
+            log.blocked_reason = err.blocked_reason();
+            log.response_body = format!("route error: {err_str}");
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                format!("{}: {err_str}", i18n::t(lang, ErrorKey::Route)),
+            )
+        }
+        RouteFailReason::SlotDisabled => {
+            // 命中槽位被关闭（extra.disabled_slots）导致整组无候选：503 + blocked_reason='slot_disabled'。
+            log.blocked_reason = err.blocked_reason();
+            log.response_body = format!("route error: {err_str}");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("{}: {err_str}", i18n::t(lang, ErrorKey::Route)),
+            )
+        }
+        RouteFailReason::UnknownProtocol => {
+            // 整组候选皆未知协议（票 06）：DB 数据错误而非客户端错误或暂时不可用 → 500（用户裁决 2026-11-14，原 503），
+            // est_cost 0 不计价（billing.rs 对 "unknown" 同 passthrough 先例短路）。
+            log.blocked_reason = err.blocked_reason();
+            log.response_body = format!("route error: {err_str}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("{}: {err_str}", i18n::t(lang, ErrorKey::Route)),
+            )
+        }
+        RouteFailReason::ClientNotAllowed | RouteFailReason::ClientNotAllowedMixed => {
+            // 客户端白名单：全部候选被拦 → 403 + client_not_allowed；与其他排除原因并存 → 503 + client_not_allowed_mixed。
+            log.blocked_reason = err.blocked_reason();
+            let (status, msg) = if matches!(err, RouteFailReason::ClientNotAllowed) {
+                (StatusCode::FORBIDDEN, "client not allowed: no platform in this group accepts this client")
+            } else {
+                (StatusCode::SERVICE_UNAVAILABLE, "no available platform: some blocked by client whitelist, others unavailable")
+            };
+            log.response_body = format!("route error: {msg}");
+            (status, format!("{}: {msg}", i18n::t(lang, ErrorKey::Route)))
+        }
+        RouteFailReason::NoPlatformFor(
+            NoPlatformKind::Embedding
+            | NoPlatformKind::Rerank
+            | NoPlatformKind::Audio
+            | NoPlatformKind::Image,
+        ) => {
+            // 分组无可用向量化/重排序/音频/生图平台（槽位全空 / 无 OpenAI 系 endpoint）：该端点对此分组不存在 → 404（用户裁决 2026-11-14，原 503）。
+            log.blocked_reason = err.blocked_reason();
+            log.response_body = format!("route error: {err_str}");
+            let msg = if matches!(err, RouteFailReason::NoPlatformFor(NoPlatformKind::Image)) {
+                i18n::t(lang, ErrorKey::NoImagePlatform).to_string()
+            } else {
+                err_str.clone()
+            };
+            (
+                StatusCode::NOT_FOUND,
+                format!("{}: {msg}", i18n::t(lang, ErrorKey::Route)),
+            )
+        }
+        RouteFailReason::DirectModelUnavailable => {
+            // 声明直通模型的平台全不可用（直接模型转发）：DB 数据条件而非客户端错误 → 503。
+            log.blocked_reason = err.blocked_reason();
+            log.response_body = format!("route error: {err_str}");
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("{}: {err_str}", i18n::t(lang, ErrorKey::Route)),
+            )
+        }
+        other => {
+            log.blocked_reason = other.blocked_reason();
+            let msg = kind_route_error_message(other);
+            log.response_body = msg.clone();
+            (
+                route_fallback_status(other),
+                format!("{}: {}", i18n::t(lang, ErrorKey::Route), msg),
+            )
+        }
     };
     log.status_code = status.as_u16() as i32;
     log.duration_ms = start.elapsed().as_millis() as i32;
@@ -301,7 +308,7 @@ pub(crate) async fn handle_decision(
         Err(e) => {
             log.routing = Some(e.routing.clone());
             tracing::warn!(group = %group.name, error = %e, "decision route failed");
-            return route_fail_response(state, log, log_settings, &e, start, lang).await;
+            return route_fail_response(state, log, log_settings, &e.reason, start, lang).await;
         }
     };
     let candidates = candidate_set.candidates;

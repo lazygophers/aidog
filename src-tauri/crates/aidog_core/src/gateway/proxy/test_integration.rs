@@ -14007,24 +14007,33 @@ fn retry_after_secs(resp: &Response) -> Option<u64> {
 #[test]
 fn route_fallback_status_per_reason() {
     for (err, want) in [
-        ("group has no platforms", StatusCode::NOT_IMPLEMENTED),
+        (RouteFailReason::GroupNoPlatforms, StatusCode::NOT_IMPLEMENTED),
         (
-            "group's only platform is manually disabled",
+            RouteFailReason::OnlyPlatformManuallyDisabled,
             StatusCode::SERVICE_UNAVAILABLE,
         ),
         (
-            "group's only platform is censorship-blocked",
+            RouteFailReason::OnlyPlatformCensorshipBlocked,
             StatusCode::from_u16(451).unwrap(),
         ),
-        ("no_tools_platform", StatusCode::NOT_FOUND),
         (
-            "no available platform (all disabled, backing off, or circuit-broken)",
+            RouteFailReason::NoPlatformFor(NoPlatformKind::Tools),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            RouteFailReason::NoAvailablePlatform,
             StatusCode::SERVICE_UNAVAILABLE,
         ),
-        ("no_chat_platform", StatusCode::NOT_FOUND),
-        ("no_decision_platform", StatusCode::NOT_FOUND),
+        (
+            RouteFailReason::NoPlatformFor(NoPlatformKind::Chat),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            RouteFailReason::NoPlatformFor(NoPlatformKind::Decision),
+            StatusCode::NOT_FOUND,
+        ),
     ] {
-        assert_eq!(route_fallback_status(err), want, "{err}");
+        assert_eq!(route_fallback_status(&err), want, "{err:?}");
     }
 }
 

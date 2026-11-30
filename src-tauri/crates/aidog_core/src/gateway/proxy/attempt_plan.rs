@@ -131,9 +131,9 @@ impl AttemptPlanner {
         ctx: &ScheduleCtx<'_>,
         kind: RequestKind<'_>,
         client: ClientGate,
-    ) -> Result<Vec<RouteResult>, String> {
+    ) -> Result<Vec<RouteResult>, RouteFail> {
         if self.inputs.is_none() {
-            self.inputs = Some(RouteInputs::load(db, group, kind).await.map_err(|e| e.to_string())?);
+            self.inputs = Some(RouteInputs::load(db, group, kind).await?);
         }
         let inputs = self.inputs.clone().expect("inputs loaded above");
         select_candidates_preloaded(db, group, Some(inputs), source_model, Some(ctx), kind, client)
@@ -145,11 +145,11 @@ impl AttemptPlanner {
                 s.candidates
             })
             .map_err(|e| {
-                if e.starts_with(crate::gateway::quota_window::QUOTA_BLOCKED_REASON) {
+                if matches!(e.reason, RouteFailReason::QuotaWindowExhausted) {
                     self.saw_quota_window = true;
                 }
                 self.retry_at_ms = e.routing.retry_at_ms();
-                e.to_string()
+                e
             })
     }
 }
@@ -250,9 +250,9 @@ impl<'k> AttemptLoop<'k> {
                 None => match self.planner.rerank(db, group, &self.source_model, ctx, self.kind, self.client.clone()).await {
                     Ok(c) => c,
                     Err(e) => {
-                        rate_limited |= e == "rate_limit";
-                        quota_window |= e.starts_with(crate::gateway::quota_window::QUOTA_BLOCKED_REASON);
-                        if is_config_empty(&e) || !self.new_round(log, attempts_len).await {
+                        rate_limited |= e.reason == RouteFailReason::RateLimit;
+                        quota_window |= e.reason == RouteFailReason::QuotaWindowExhausted;
+                        if e.reason.is_config_empty() || !self.new_round(log, attempts_len).await {
                             // 重排时剩余候选全被限频 / 额度窗口挡掉：终态沿用对应审计标记（429 + Retry-After）
                             if rate_limited {
                                 mark_rate_limited(log);
@@ -515,29 +515,10 @@ fn gates(kind: &RequestKind<'_>) -> (bool, bool) {
     (!exempt, !exempt)
 }
 
-/// 无可选组合的原因是否由配置造成（槽位关闭 / 平台禁用 / 客户端白名单 / 高峰禁用 / 未知协议 / 无该类请求的平台）：
-/// 等多久都不会变，立即终态；其余（熔断 / 冷却 / 限频 / 额度 / 失败排除）都是暂时的，值得开新一轮。
-/// 取值是 `router/candidates.rs` 阶段 5 的 `RouteFail.reason` 字面量。
-pub(crate) fn is_config_empty(reason: &str) -> bool {
-    matches!(
-        reason,
-        "unknown_protocol"
-            | "peak_disabled"
-            | "slot_disabled"
-            | "client_not_allowed"
-            | "client_not_allowed_mixed"
-            | "no_chat_platform"
-            | "no_decision_platform"
-            | "no_embedding_platform"
-            | "no_rerank_platform"
-            | "no_audio_platform"
-            | "no_image_platform"
-            | "no_tools_platform"
-            | "group has no platforms"
-            | "group's only platform is manually disabled"
-            | "group's only platform is censorship-blocked"
-    )
-}
+// 旧 `is_config_empty(&str)` 已删：配置类判定清单（无可选组合的原因是否由配置造成——
+// 槽位关闭 / 平台禁用 / 客户端白名单 / 高峰禁用 / 未知协议 / 无该类请求的平台：等多久
+// 都不会变，立即终态；其余都是暂时的，值得开新一轮）收进
+// `gateway/route_fail.rs::RouteFailReason::is_config_empty`（issue #300 单一来源）。
 
 #[cfg(test)]
 mod tests {
@@ -576,18 +557,30 @@ mod tests {
     #[test]
     fn config_caused_emptiness_is_terminal_others_are_not() {
         for r in [
-            "unknown_protocol", "peak_disabled", "slot_disabled", "client_not_allowed", "client_not_allowed_mixed",
-            "no_chat_platform", "no_decision_platform", "no_embedding_platform", "no_rerank_platform", "no_audio_platform", "no_image_platform", "no_tools_platform",
-            "group has no platforms", "group's only platform is manually disabled", "group's only platform is censorship-blocked",
+            RouteFailReason::UnknownProtocol,
+            RouteFailReason::PeakDisabled,
+            RouteFailReason::SlotDisabled,
+            RouteFailReason::ClientNotAllowed,
+            RouteFailReason::ClientNotAllowedMixed,
+            RouteFailReason::NoPlatformFor(NoPlatformKind::Chat),
+            RouteFailReason::NoPlatformFor(NoPlatformKind::Decision),
+            RouteFailReason::NoPlatformFor(NoPlatformKind::Embedding),
+            RouteFailReason::NoPlatformFor(NoPlatformKind::Rerank),
+            RouteFailReason::NoPlatformFor(NoPlatformKind::Audio),
+            RouteFailReason::NoPlatformFor(NoPlatformKind::Image),
+            RouteFailReason::NoPlatformFor(NoPlatformKind::Tools),
+            RouteFailReason::GroupNoPlatforms,
+            RouteFailReason::OnlyPlatformManuallyDisabled,
+            RouteFailReason::OnlyPlatformCensorshipBlocked,
         ] {
-            assert!(is_config_empty(r), "{r} 应为配置原因（立即终态）");
+            assert!(r.is_config_empty(), "{r:?} 应为配置原因（立即终态）");
         }
         for r in [
-            "rate_limit",
-            "quota_exhausted;cp=0",
-            "no available platform (all disabled, backing off, or circuit-broken)",
+            RouteFailReason::RateLimit,
+            RouteFailReason::QuotaExhausted(QuotaExhausted::default()),
+            RouteFailReason::NoAvailablePlatform,
         ] {
-            assert!(!is_config_empty(r), "{r} 非配置原因（开新一轮）");
+            assert!(!r.is_config_empty(), "{r:?} 非配置原因（开新一轮）");
         }
     }
 

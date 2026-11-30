@@ -643,7 +643,7 @@ pub(crate) async fn handle_aux_model(
         Err(e) => {
             log.routing = Some(e.routing.clone());
             tracing::warn!(group = %group.name, kind = spec.label, error = %e, "aux route failed");
-            return route_fail_response(state, log, log_settings, &e, start, lang).await;
+            return route_fail_response(state, log, log_settings, &e.reason, start, lang).await;
         }
     };
     let candidates = candidate_set.candidates;
