@@ -648,7 +648,7 @@ pub(crate) async fn handle_aux_model(
     };
     let candidates = candidate_set.candidates;
 
-    let mut attempt_loop = AttemptLoop::new(
+    let attempt_loop = AttemptLoop::new(
         group.max_retries,
         spec.kind,
         &requested_model,
@@ -656,8 +656,6 @@ pub(crate) async fn handle_aux_model(
         candidates,
     );
     let mut attempts: Vec<ProxyAttempt> = Vec::new();
-    // 平台限频占位跨调用保存：同平台连续调用复用（平台级只占一次），换平台时释放上一个。
-    let mut rate_slot = RateSlot::default();
 
     let (system_timeout, proxy_client) = {
         let c = state.settings_cache.read().await;
@@ -674,93 +672,73 @@ pub(crate) async fn handle_aux_model(
         10
     };
 
-    while let Some(pick) = attempt_loop
-        .next(&state.db, group, &sched_ctx, log, attempts.len())
-        .await
-    {
-        let route = pick.route;
-        let attempt_start = std::time::Instant::now();
-        let attempt_ts = aidog_db::now();
-
-        // 平台限频占位（与 forward_attempt 同口径）：begin 占平台级，enter_model 占模型级；
-        // 占位失败不发请求（不计次数）：平台级排除整个平台，模型级只排除该组合。
-        let _access = match rate_slot.enter(
-            state,
-            log,
-            &mut attempts,
-            RateSlotCtx {
-                route: &route,
-                requested_model: &requested_model,
-                req_value: &req_value,
-                model_alt: pick.model_alt,
-                label: spec.label,
-            },
-        ) {
-            Ok(access) => access,
-            Err(()) => {
-                attempt_loop.failed(&mut attempts, false);
-                continue;
-            }
-        };
-        // 额度窗口闸门（extra.quota_windows 执行）：超限不发上游请求（不计调用次数），排除整个平台。
-        if !crate::gateway::quota_window::gate_attempt(
-            &state.db,
-            log,
-            &mut attempts,
-            &route.platform,
-            &route.target_model,
-            pick.model_alt,
-        )
-        .await
-        {
-            attempt_loop.failed(&mut attempts, false);
-            continue;
-        }
-        let capped = attempt_loop.begin_call(log, &attempts, route.platform.id);
-        let scope = super::call_scope::CallScope {
+    attempt_loop
+        .run(
             state,
             group,
-            route: &route,
-            log_settings,
-            lang,
-            start,
-            attempt_start,
-            attempt_ts,
-            is_last_candidate: capped,
-            candidate_total: pick.candidate_total,
-            has_next_model: pick.model_alt && !capped,
-            breaker_th: super::scheduling::BreakerThresholds::resolve(
-                &sched_settings,
-                &route.platform,
-                group.routing_mode,
-            ),
-            proxy_client: &proxy_client,
-            req_timeout,
-            conn_timeout,
-        };
-        let out = aux_attempt(
-            &scope,
-            spec,
+            &sched_ctx,
+            super::attempt_plan::ScopeEnv {
+                sched_settings: &sched_settings,
+                proxy_client: &proxy_client,
+                req_timeout,
+                conn_timeout,
+                start,
+                log_settings,
+                lang,
+            },
             log,
             &mut attempts,
-            &AuxRequest {
-                value: &req_value,
+            AuxSender {
+                spec,
+                req_value: &req_value,
                 bytes,
-                model: &requested_model,
                 content_type,
+                requested_model: &requested_model,
+            },
+        )
+        .await
+}
+
+/// aux 族的「发一次」（票 299 Q2-1 A）：装配由 [`AttemptLoop::run`] 统一做，这里只发一次。
+struct AuxSender<'a> {
+    spec: &'a AuxSpec,
+    req_value: &'a Value,
+    bytes: &'a [u8],
+    content_type: Option<&'a str>,
+    requested_model: &'a str,
+}
+
+impl super::attempt_plan::AttemptSender for AuxSender<'_> {
+    async fn send_once(
+        &mut self,
+        scope: &super::call_scope::CallScope<'_>,
+        log: &mut ProxyLog,
+        attempts: &mut Vec<ProxyAttempt>,
+        _rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+    ) -> AttemptOutcome {
+        aux_attempt(
+            scope,
+            self.spec,
+            log,
+            attempts,
+            &AuxRequest {
+                value: self.req_value,
+                bytes: self.bytes,
+                model: self.requested_model,
+                content_type: self.content_type,
             },
             &mut false,
         )
-        .await;
-        match out {
-            AttemptOutcome::Respond(r) => return r,
-            AttemptOutcome::Next { connect_failed } => {
-                attempt_loop.failed(&mut attempts, connect_failed)
-            }
-        }
+        .await
     }
 
-    AttemptLoop::exhausted(state, log, &mut attempts, start, log_settings, lang).await
+    fn rate_inputs(&self) -> super::attempt_plan::RateInputs<'_> {
+        super::attempt_plan::RateInputs {
+            requested_model: self.requested_model,
+            req_value: self.req_value,
+            label: self.spec.label,
+        }
+    }
 }
 
 /// 一次辅助请求的入站快照（JSON 值 / 原始字节 / 客户端模型名 / Content-Type）。

@@ -917,51 +917,146 @@ pub(crate) async fn handle_proxy_core(
     //   每次尝试均 record 进 attempts；最大尝试次数用尽或无组合可选 → 返回 503。
     let mut attempts: Vec<ProxyAttempt> = Vec::new();
     // 重排按客户端请求的模型名（forward 会把 chat_req.model 改写成上游目标模型）。
-    let mut attempt_loop =
+    let attempt_loop =
         attempt_plan::AttemptLoop::new(group.max_retries, RequestKind::Chat, &requested_model, client_gate.clone(), candidates);
-    let mut rate_slot = RateSlot::default();
 
-    // 最大尝试次数用尽（换平台与同平台换模型的上游调用都计）/ 无组合可选 → 退出循环落 503
+    // 网关代执行服务端网页工具：按本次尝试选中的平台判定，官方 Anthropic 原样转发（on_selected 钩子）。
     let web_tool = super::web_takeover::detect(&req_value).filter(|_| matches!(source_protocol, Protocol::Anthropic));
-    while let Some(pick) = attempt_loop.next(&state.db, &group, &sched_ctx, &mut log, attempts.len()).await {
-        // 网关代执行服务端网页工具：按本次尝试选中的平台判定，官方 Anthropic 原样转发。
-        if let Some(wt) = &web_tool
-            && super::web_takeover::takes_over(&pick.route.platform.base_url)
-        {
-            return super::web_takeover::respond(&state, &group, &pick.route.platform.name, wt, &req_value, &requested_model, is_stream).await;
-        }
-        let is_last_candidate = attempt_loop.budget.next_is_last();
-        match forward_attempt(
+    // 非聊天公用的系统缺省超时（聊天「发一次」内部走「模型映射 > 分组 > 系统」链，不用这里的值）。
+    let (system_timeout, proxy_client) = {
+        let c = state.settings_cache.read().await;
+        (c.system_timeout.clone(), c.proxy_client.clone())
+    };
+    let req_timeout = if system_timeout.request_timeout_secs > 0 {
+        system_timeout.request_timeout_secs
+    } else {
+        60
+    };
+    let conn_timeout = if system_timeout.connect_timeout_secs > 0 {
+        system_timeout.connect_timeout_secs
+    } else {
+        10
+    };
+    attempt_loop
+        .run(
             &state,
+            &group,
+            &sched_ctx,
+            attempt_plan::ScopeEnv {
+                sched_settings: &sched_settings,
+                proxy_client: &proxy_client,
+                req_timeout,
+                conn_timeout,
+                start,
+                log_settings: &log_settings,
+                lang,
+            },
             &mut log,
             &mut attempts,
-            pick.route,
-            pick.model_alt,
-            pick.candidate_total,
-            is_last_candidate,
-            &mut attempt_loop.budget,
-            &mut rate_slot,
-            &log_settings,
-            lang,
-            &group,
-            &mut chat_req,
-            &req_value,
-            &source_protocol,
-            &requested_model,
-            is_stream,
-            &orig_headers,
-            &sched_settings,
-            start,
-            &group_header_injects,
+            ChatSender {
+                chat_req: &mut chat_req,
+                req_value: &req_value,
+                source_protocol: &source_protocol,
+                requested_model: &requested_model,
+                is_stream,
+                orig_headers: &orig_headers,
+                sched_settings: &sched_settings,
+                group_header_injects: &group_header_injects,
+                web_tool,
+            },
         )
         .await
-        {
-            AttemptOutcome::Respond(r) => return r,
-            AttemptOutcome::Next { connect_failed } => attempt_loop.failed(&mut attempts, connect_failed),
-        }
-    } // ── end attempt loop ──
+}
 
-    attempt_plan::AttemptLoop::exhausted(&state, &mut log, &mut attempts, start, &log_settings, lang).await
+/// 聊天的「发一次」（票 299 Q2-1 A）：占位 / 额度闸门 / 记次 / 拼 `CallScope` 由
+/// [`attempt_plan::AttemptLoop::run`] 统一装配；这里只做聊天专属三件事——
+/// 选中后代答短路（Q2-4 A 钩子）、对选中组合发一次、成功名额持有到 body 结束（Q2-4 A 包装）。
+/// 聊天三道 per-attempt 闸门（中间件 platform 拦截 / 成本预算 / 手动预算 402）留在
+/// `forward_attempt_model` 组装链内（X-1 A，行为零变化）。
+struct ChatSender<'a> {
+    chat_req: &'a mut ChatRequest,
+    req_value: &'a Value,
+    source_protocol: &'a Protocol,
+    requested_model: &'a str,
+    is_stream: bool,
+    orig_headers: &'a axum::http::HeaderMap,
+    sched_settings: &'a super::models::SchedulingBreakerSettings,
+    group_header_injects: &'a [(String, String)],
+    web_tool: Option<super::web_takeover::WebTool>,
+}
+
+impl attempt_plan::AttemptSender for ChatSender<'_> {
+    async fn send_once(
+        &mut self,
+        scope: &super::call_scope::CallScope<'_>,
+        log: &mut ProxyLog,
+        attempts: &mut Vec<ProxyAttempt>,
+        rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+    ) -> AttemptOutcome {
+        let mut switched = false;
+        super::forward::forward_attempt_model(
+            scope.state,
+            log,
+            attempts,
+            scope.route.clone(),
+            scope.candidate_total,
+            scope.is_last_candidate,
+            scope.attempt_start,
+            scope.attempt_ts,
+            scope.log_settings,
+            scope.lang,
+            scope.group,
+            self.chat_req,
+            self.req_value,
+            self.source_protocol,
+            self.requested_model,
+            self.is_stream,
+            self.orig_headers,
+            self.sched_settings,
+            scope.start,
+            self.group_header_injects,
+            scope.has_next_model,
+            &mut switched,
+            rate,
+        )
+        .await
+    }
+
+    async fn on_selected(
+        &mut self,
+        state: &Arc<ProxyState>,
+        group: &Group,
+        route: &RouteResult,
+    ) -> Option<Response> {
+        let wt = self.web_tool.as_ref()?;
+        if super::web_takeover::takes_over(&route.platform.base_url) {
+            return Some(
+                super::web_takeover::respond(state, group, &route.platform.name, wt, self.req_value, self.requested_model, self.is_stream).await,
+            );
+        }
+        None
+    }
+
+    fn rate_inputs(&self) -> attempt_plan::RateInputs<'_> {
+        attempt_plan::RateInputs {
+            requested_model: self.requested_model,
+            req_value: self.req_value,
+            label: "chat",
+        }
+    }
+
+    fn wrap_outcome(
+        &mut self,
+        out: AttemptOutcome,
+        rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+    ) -> AttemptOutcome {
+        match (out, rate) {
+            (AttemptOutcome::Respond(r), Some(a)) => {
+                AttemptOutcome::Respond(crate::gateway::rate_limit::hold_until_body_done(r, a.clone()))
+            }
+            (out, _) => out,
+        }
+    }
 }
 
 /// 路由失败快照：补上路由耗时（路由画布 01）。
