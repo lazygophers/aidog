@@ -105,28 +105,38 @@ jobs:
           shared-key: build-test
           cache-on-failure: true
 
-      - name: Lint gates (make lint-ci)
-        # 自建 runner 可能缺 make / C 编译器：缺哪个经 mise 补哪个，只取所需工具执行。
+      - name: Supply missing build tools with mise
+        shell: bash
         run: |
-          if command -v make >/dev/null 2>&1 && command -v cc >/dev/null 2>&1; then
-            make lint-ci
-          else
-            export PATH="$HOME/.local/bin:$PATH"
-            if ! command -v mise >/dev/null 2>&1; then
-              curl -fsSL https://mise.run | MISE_INSTALL_PATH="$HOME/.local/bin/mise" sh
-            fi
-            mise x make clang -- make lint-ci
+          if command -v make >/dev/null && command -v cc >/dev/null; then
+            exit 0
           fi
+
+          export PATH="$HOME/.local/bin:$PATH"
+          if ! command -v mise >/dev/null; then
+            curl -fsSL https://mise.run | MISE_INSTALL_PATH="$HOME/.local/bin/mise" sh
+          fi
+
+          tool_bin="$(mktemp -d "$RUNNER_TEMP/build-tools.XXXXXX")"
+          if ! command -v make >/dev/null; then
+            make_path="$(mise x make -- bash -c 'command -v make')"
+            ln -s "$make_path" "$tool_bin/make"
+          fi
+          if ! command -v cc >/dev/null; then
+            clang_path="$(mise x clang -- bash -c 'command -v clang')"
+            # Rust 默认查找 cc。Clang 的安装包可能只提供 clang。
+            ln -s "$clang_path" "$tool_bin/cc"
+            PATH="$tool_bin:$PATH" cc --version
+            printf 'fn main() {}\n' | PATH="$tool_bin:$PATH" rustc - -o "$tool_bin/link-smoke"
+          fi
+          printf '%s\n' "$tool_bin" >> "$GITHUB_PATH"
+
+      - name: Lint gates (make lint-ci)
+        run: make lint-ci
 
       # CARGO_BUILD_JOBS=1 / RUST_TEST_THREADS=1 是项目规则 perf-testing §0 的资源上限强制项。
       - name: Rust tests
-        run: |
-          if command -v cc >/dev/null 2>&1; then
-            cargo test --manifest-path src-tauri/Cargo.toml --workspace
-          else
-            export PATH="$HOME/.local/bin:$PATH"
-            mise x clang -- cargo test --manifest-path src-tauri/Cargo.toml --workspace
-          fi
+        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
         env:
           CARGO_BUILD_JOBS: "1"
           RUST_TEST_THREADS: "1"
