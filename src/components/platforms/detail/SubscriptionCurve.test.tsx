@@ -55,6 +55,30 @@ describe("SubscriptionCurveView — 分档小卡", () => {
     expect(screen.queryByTestId("detail-t3-forecast-weekly_limit")).toBeNull();
   });
 
+  it.each([0, 1])("有效周期的 %i 个历史点保留计划线和快照，不生成轨迹或预测", (count) => {
+    const name = "weekly_limit";
+    const actual = count ? [{ t: NOW - HOUR, pct: 50 }] : [];
+    render(<SubscriptionCurveView cards={[card({
+      curve: { windowStart: NOW - 6 * HOUR, resetAt: NOW + 3 * HOUR, actual, snapshotPct: 50, forecast: null },
+    })]} />);
+    const id = (part: string) => `detail-t3-${part}-${name}`;
+    expect(screen.getByTestId(id("chart"))).not.toBeNull();
+    expect(screen.getByTestId(id("plan"))).not.toBeNull();
+    expect(screen.getByTestId(id("snapshot")).textContent).toContain("platform.detail.curveAccumulating");
+    expect(screen.queryByTestId(id("fit"))).toBeNull();
+    expect(screen.queryByTestId(id("forecast"))).toBeNull();
+    expect(screen.getByTestId(id("chart")).querySelectorAll("circle")).toHaveLength(count);
+  });
+
+  it("无效周期保留快照提示，不画图表", () => {
+    const name = "weekly_limit";
+    render(<SubscriptionCurveView cards={[card({ curve: {
+      windowStart: 0, resetAt: 0, actual: [], snapshotPct: 30, forecast: null,
+    } })]} />);
+    expect(screen.getByTestId(`detail-t3-snapshot-${name}`)).not.toBeNull();
+    expect(screen.queryByTestId(`detail-t3-chart-${name}`)).toBeNull();
+  });
+
   it("提前耗尽：投影终点取 exhaustAt", () => {
     const ws = NOW - 6 * HOUR;
     render(<SubscriptionCurveView cards={[card({
