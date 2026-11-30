@@ -74,7 +74,9 @@ jobs:
         id: probe
         if: steps.decision.outputs.should_run == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 同 build-test.yml probe：GITHUB_TOKEN 在 Actions 内 dispatch 被拒，探针改用
+          # RUNNER_PROBE_TOKEN（fine-grained PAT）优先，未配置回落 GITHUB_TOKEN。
+          GH_TOKEN: ${{ secrets.RUNNER_PROBE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -e
           offline() {
@@ -86,7 +88,8 @@ jobs:
           # ① runner-ping.yml 尚未存在于默认分支；
           # ② 触发者 token 只读，actions: write 不生效。
           BEFORE="$(gh run list --workflow runner-ping.yml --limit 1 --json databaseId --jq 'if length == 0 then "" else .[0].databaseId end' 2>/dev/null || echo "")"
-          if ! gh workflow run runner-ping.yml >/dev/null 2>&1; then
+          if ! DISPATCH_ERR="$(gh workflow run runner-ping.yml 2>&1)"; then
+            echo "probe dispatch failed: ${DISPATCH_ERR}" >> "$GITHUB_STEP_SUMMARY"
             offline
           fi
 
@@ -95,7 +98,7 @@ jobs:
           ONLINE=false
           for _ in $(seq 1 24); do
             sleep 5
-            ROW="$(gh run list --workflow runner-ping.yml --limit 1 --json databaseId,status --jq '.[0].databaseId + ":" + .[0].status' 2>/dev/null || echo ":")"
+            ROW="$(gh run list --workflow runner-ping.yml --limit 1 --json databaseId,status --jq '(.[0].databaseId|tostring) + ":" + .[0].status' 2>/dev/null || echo ":")"
             ID="${ROW%%:*}"
             ST="${ROW#*:}"
             [ -z "$ST" ] && continue
@@ -122,8 +125,8 @@ jobs:
     runs-on: [self-hosted, Linux]
     timeout-minutes: 15
     steps:
-      # 版本固定 v0.50.0（2026-11-07 发布，gh api repos/qodo-ai/pr-agent/releases 实查），
-      # 不用 @latest。该 tag 的 action.yaml 只有两个 artifact 输入，配置走 env；
+      # 版本固定 v0.50.0（gh api repos/qodo-ai/pr-agent/releases 实查），不用 @latest。
+      # 该 tag 的 action.yaml 只有两个 artifact 输入，配置走 env；
       # PR-Agent 只经 GitHub API 读 PR（github_action_runner.py 用 GITHUB_EVENT_PATH 的
       # pr_url + GITHUB.USER_TOKEN 调 API，docker action 无 checkout 步骤，不执行 PR 代码）——
       # 以上从 v0.50.0 源码实读核实。残余风险：action 内层 runtime 镜像是 rolling
