@@ -76,8 +76,8 @@ jobs:
         if: steps.decision.outputs.should_run == 'true'
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          # RUNNER_PROBE_TOKEN（fine-grained PAT，仅本仓，Actions: read/write）为 GITHUB_TOKEN
-          # dispatch 被拒时的兜底；未配置时回落 GITHUB_TOKEN，fork PR token 只读仍判离线走托管。
+          # 探针凭据：RUNNER_PROBE_TOKEN（fine-grained PAT，仅本仓，Actions: read/write）优先，
+          # 未配置回落 GITHUB_TOKEN；fork PR 的 GITHUB_TOKEN 只读，dispatch 失败判离线走托管。
           GH_TOKEN: ${{ secrets.RUNNER_PROBE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -e
@@ -120,8 +120,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.gate.outputs.self_hosted_online == 'true' && '["self-hosted", "Linux"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 15
     steps:
-      # 版本固定 v0.50.0（gh api repos/qodo-ai/pr-agent/releases 实查），不用 @latest。
-      # 该 tag 的 action.yaml 只有两个 artifact 输入，配置走 env；
+      # 版本固定 v0.50.0，不用 @latest。该 tag 的 action.yaml 只有两个 artifact 输入，配置走 env；
       # PR-Agent 只经 GitHub API 读 PR（github_action_runner.py 用 GITHUB_EVENT_PATH 的
       # pr_url + GITHUB.USER_TOKEN 调 API，docker action 无 checkout 步骤，不执行 PR 代码）——
       # 以上从 v0.50.0 源码实读核实。残余风险：action 内层 runtime 镜像是 rolling
