@@ -106,7 +106,17 @@ jobs:
           cache-on-failure: true
 
       - name: Lint gates (make lint-ci)
-        run: make lint-ci
+        # 自建 runner 可能缺 make：系统有 make 直用；无则装 mise，只取 make 工具执行。
+        run: |
+          if ! command -v make >/dev/null 2>&1; then
+            export PATH="$HOME/.local/bin:$PATH"
+            if ! command -v mise >/dev/null 2>&1; then
+              curl -fsSL https://mise.run | MISE_INSTALL_PATH="$HOME/.local/bin/mise" sh
+            fi
+            mise x make -- make lint-ci
+          else
+            make lint-ci
+          fi
 
       # CARGO_BUILD_JOBS=1 / RUST_TEST_THREADS=1 是项目规则 perf-testing §0 的资源上限强制项。
       - name: Rust tests
