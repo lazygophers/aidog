@@ -59,9 +59,12 @@ fn non_json_body_passthrough() {
 /// R7 错误 message 面向用户。
 #[test]
 fn kind_route_error_message_user_facing() {
-    assert!(kind_route_error_message("no_decision_platform").contains("决策平台"));
-    assert!(kind_route_error_message("no_chat_platform").contains("聊天平台"));
-    assert_eq!(kind_route_error_message("other"), "route error: other");
+    assert!(kind_route_error_message(&RouteFailReason::NoPlatformFor(NoPlatformKind::Decision)).contains("决策平台"));
+    assert!(kind_route_error_message(&RouteFailReason::NoPlatformFor(NoPlatformKind::Chat)).contains("聊天平台"));
+    assert_eq!(
+        kind_route_error_message(&RouteFailReason::GroupNoPlatforms),
+        "route error: group has no platforms"
+    );
 }
 
 /// 全组额度用完 402 文案：coding plan + 已知重置时刻 → 含本地时刻的恢复句；时刻来自独立构造的字面量，
@@ -96,12 +99,11 @@ fn quota_message_balance_only() {
     assert_eq!(quota_exhausted_message(Lang::EnUs, q), "Insufficient balance");
 }
 
-/// reason 编码往返。
+/// reason wire 编码（旧 `to_reason` 形态，issue #300 后由 Display 承载）。
 #[test]
-fn quota_reason_roundtrip() {
+fn quota_reason_wire_encoding() {
     let q = QuotaExhausted { coding_plan: true, earliest_reset_ms: Some(42) };
-    assert_eq!(QuotaExhausted::parse(&q.to_reason()), Some(q));
+    assert_eq!(q.to_string(), "quota_exhausted;cp=1;reset=42");
     let n = QuotaExhausted { coding_plan: false, earliest_reset_ms: None };
-    assert_eq!(QuotaExhausted::parse(&n.to_reason()), Some(n));
-    assert_eq!(QuotaExhausted::parse("peak_disabled"), None);
+    assert_eq!(n.to_string(), "quota_exhausted;cp=0");
 }
