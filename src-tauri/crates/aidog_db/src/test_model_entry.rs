@@ -1,7 +1,7 @@
 #![cfg(test)]
 use super::*;
 use crate::models::{ModelEntry, PlatformPreset};
-use crate::test_support::test_db;
+use crate::test_support::{test_db, three_file_db};
 
 fn entry(platform: &str, model: &str, canonical: &str, official: bool) -> ModelEntry {
     ModelEntry {
@@ -788,5 +788,127 @@ async fn billing_cache_hit_returns_same_arc_pointer() {
         a.price_data.get("price").and_then(|p| p.get("input")),
         Some(&serde_json::json!(1.1e-6)),
         "预解析产物 = parse_price_data 归一化结果"
+    );
+}
+
+/// 模拟插件外装行写入（#264）：内置写入路径不提供该形态，测试按插件路径将要用的
+/// 显式 `source` 值直接落行。
+async fn raw_execute(db: &crate::Db, sql: &'static str) {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute(sql, [])
+    })
+    .await
+    .expect("raw execute");
+}
+
+async fn raw_count(db: &crate::Db, sql: &'static str) -> i64 {
+    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.query_row(sql, [], |r| r.get::<_, i64>(0))
+    })
+    .await
+    .expect("raw count")
+}
+
+/// #264 验收 1+2：prune 只清 `source = 'bundled'` 行，外装行存活；断言落到
+/// 「写后重开 DB 读回」级别（重开同时复跑迁移 = 幂等路径）。
+#[tokio::test]
+async fn prune_keeps_sideload_rows_across_reopen() {
+    let (db, dir) = three_file_db().await;
+    upsert_model_entries(&db, vec![entry("rm", "rm-1", "rm-1", true)])
+        .await
+        .unwrap();
+    raw_execute(
+        &db,
+        "INSERT INTO model_entry (platform_code, model_id, source, price_data)
+         VALUES ('plugin', 'p-1', 'sideload', '{}')",
+    )
+    .await;
+
+    // 空 registry 清单：内置行该清，外装行必须存活。
+    let empty = std::collections::HashSet::new();
+    assert_eq!(prune_model_entries(&db, &empty).await.unwrap(), 1);
+
+    drop(db);
+    let db2 = crate::Db::new(dir.path().join("aidog.db").to_str().unwrap())
+        .await
+        .expect("reopen");
+    crate::schema::init_tables_raw(&db2, std::sync::Arc::new(|_conn, _map| Ok(())))
+        .await
+        .expect("rerun migrations on existing db");
+    assert_eq!(
+        raw_count(
+            &db2,
+            "SELECT COUNT(*) FROM model_entry WHERE platform_code = 'plugin'
+             AND model_id = 'p-1' AND source = 'sideload' AND deleted_at = 0"
+        )
+        .await,
+        1,
+        "外装行跨重开存活"
+    );
+    assert_eq!(
+        raw_count(&db2, "SELECT COUNT(*) FROM model_entry WHERE source = 'bundled' AND deleted_at = 0")
+            .await,
+        0,
+        "过期内置行已清"
+    );
+}
+
+/// #264：同键内置 upsert 不改写外装行的来源标签（写入路径区分来源的对称面）。
+#[tokio::test]
+async fn upsert_on_conflict_preserves_existing_source() {
+    let db = test_db().await;
+    raw_execute(
+        &db,
+        "INSERT INTO model_entry (platform_code, model_id, source, price_data)
+         VALUES ('glm', 'glm-4.6', 'sideload', '{}')",
+    )
+    .await;
+    upsert_model_entries(&db, vec![entry("glm", "glm-4.6", "glm-4.6", true)])
+        .await
+        .unwrap();
+    assert_eq!(
+        raw_count(
+            &db,
+            "SELECT COUNT(*) FROM model_entry WHERE platform_code = 'glm'
+             AND model_id = 'glm-4.6' AND source = 'sideload'"
+        )
+        .await,
+        1,
+        "ON CONFLICT UPDATE 不触碰 source"
+    );
+}
+
+/// #264：platform_preset 的 prune 同样只清内置来源行。
+#[tokio::test]
+async fn prune_platform_presets_keeps_sideload_rows() {
+    let db = test_db().await;
+    upsert_platform_presets(
+        &db,
+        vec![PlatformPreset {
+            code: "bundled-p".into(),
+            preset_data: "{}".into(),
+            updated_at: 0,
+        }],
+    )
+    .await
+    .unwrap();
+    raw_execute(
+        &db,
+        "INSERT INTO platform_preset (code, preset_data, source)
+         VALUES ('plugin-p', '{}', 'official_catalog')",
+    )
+    .await;
+
+    let empty = std::collections::HashSet::new();
+    assert_eq!(prune_platform_presets(&db, &empty).await.unwrap(), 1);
+    assert_eq!(
+        raw_count(
+            &db,
+            "SELECT COUNT(*) FROM platform_preset WHERE code = 'plugin-p'
+             AND source = 'official_catalog' AND deleted_at = 0"
+        )
+        .await,
+        1,
+        "外装 preset 行存活"
     );
 }
