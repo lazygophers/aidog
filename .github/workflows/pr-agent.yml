@@ -85,9 +85,9 @@ jobs:
           # litellm handler 读 OPENAI.API_BASE / OPENAI_BASE_URL / OPENAI_API_BASE
           # （代码事实，研究报告引用固定 commit 519e631e 的 litellm_ai_handler.py；
           # OS env 不带点，GitHub Actions workflow env 可直接写）。
-          OPENAI_API_BASE: ${{ secrets.PR_AGENT_OPENAI_BASE }}
+          OPENAI_API_BASE: ${{ secrets.OPENAI_BASE_URL }}
           # github_action_runner.py 读 OPENAI_KEY（或带点的 OPENAI.KEY）→ set OPENAI.KEY。
-          OPENAI_KEY: ${{ secrets.PR_AGENT_OPENAI_KEY }}
+          OPENAI_KEY: ${{ secrets.OPENAI_API_KEY }}
           # 显式覆盖固定 commit 默认 configuration.toml 的非空远程 fallback（官方契约：
           # docs.pr-agent.ai changing_a_model），防 key 失败时静默回落官方端点外发私有 diff。
           CONFIG.FALLBACK_MODELS: "[]"
