@@ -111,7 +111,7 @@ fn success_glm_stepfun_qianfan_fields() {
 
 #[test]
 fn no_tools_platform_message_is_user_facing() {
-    assert!(kind_route_error_message("no_tools_platform").contains("搜索平台"));
+    assert!(kind_route_error_message(&RouteFailReason::NoPlatformFor(NoPlatformKind::Tools)).contains("搜索平台"));
 }
 
 // ── 端到端 helpers ──

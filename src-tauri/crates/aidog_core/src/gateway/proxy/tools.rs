@@ -62,7 +62,7 @@ pub(crate) async fn handle_tools(
         Err(e) => {
             log.routing = Some(e.routing.clone());
             tracing::warn!(group = %group.name, error = %e, "tools route failed");
-            return route_fail_response(state, log, log_settings, &e, start, lang).await;
+            return route_fail_response(state, log, log_settings, &e.reason, start, lang).await;
         }
     };
     let candidates = candidate_set.candidates;

@@ -244,8 +244,8 @@ async fn single_platform_censorship_blocked_does_not_bypass() {
     let result =
         select_candidates_for_test(&db, &g, "claude-opus-4-8", Some(&ctx), RequestKind::Chat).await;
     assert_eq!(
-        result.err().as_deref(),
-        Some("group's only platform is censorship-blocked")
+        result.err().map(|e| e.reason),
+        Some(RouteFailReason::OnlyPlatformCensorshipBlocked)
     );
 }
 
@@ -328,7 +328,7 @@ async fn single_platform_peak_disabled_errs() {
         "peak-disabled sole platform must Err (no model-scope bypass)"
     );
     if let Err(e) = res {
-        assert_eq!(e, "peak_disabled", "expected peak_disabled error, got: {e}");
+        assert_eq!(e.reason, RouteFailReason::PeakDisabled, "expected peak_disabled error, got: {e}");
     }
 }
 
@@ -402,7 +402,7 @@ async fn multi_platform_manual_disabled_does_not_count_as_peak_disabled() {
     let err = select_candidates_for_test(&db, &g, "claude-opus-4-8", Some(&ctx), RequestKind::Chat)
         .await
         .expect_err("manually disabled platforms must leave no candidates");
-    assert_ne!(err, "peak_disabled");
+    assert_ne!(err.reason, RouteFailReason::PeakDisabled);
 }
 
 /// 多平台分组：所有候选高峰禁用 → 返 Err("peak_disabled")（区别于普通 NoCandidate）。
@@ -439,7 +439,7 @@ async fn multi_platform_all_peak_disabled_errs() {
         select_candidates_for_test(&db, &g, "claude-opus-4-8", Some(&ctx), RequestKind::Chat).await;
     assert!(res.is_err(), "all peak-disabled must Err");
     if let Err(e) = res {
-        assert_eq!(e, "peak_disabled", "expected peak_disabled error, got: {e}");
+        assert_eq!(e.reason, RouteFailReason::PeakDisabled, "expected peak_disabled error, got: {e}");
     }
 }
 
@@ -520,7 +520,7 @@ async fn single_platform_unknown_protocol_errs() {
     assert!(res.is_err(), "unknown-protocol sole platform must Err");
     if let Err(e) = res {
         assert_eq!(
-            e, "unknown_protocol",
+            e.reason, RouteFailReason::UnknownProtocol,
             "expected unknown_protocol error, got: {e}"
         );
     }
@@ -552,7 +552,7 @@ async fn multi_platform_all_unknown_protocol_errs() {
     assert!(res.is_err(), "all unknown-protocol must Err");
     if let Err(e) = res {
         assert_eq!(
-            e, "unknown_protocol",
+            e.reason, RouteFailReason::UnknownProtocol,
             "expected unknown_protocol error, got: {e}"
         );
     }
@@ -648,7 +648,7 @@ async fn empty_group_returns_err() {
     assert!(res.is_err(), "empty group should error");
     if let Err(err_msg) = res {
         assert!(
-            err_msg.contains("no platforms"),
+            err_msg.reason.wire_str().contains("no platforms"),
             "expected 'no platforms' in: {err_msg}"
         );
     }
@@ -1788,7 +1788,7 @@ async fn decision_capability_is_per_platform_registry_entry() {
     let e = select_candidates_for_test(&db, &g, "jev-1.13", None, RequestKind::Decision)
         .await
         .expect_err("other platform's decision entry must not count");
-    assert_eq!(e, "no_decision_platform");
+    assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Decision));
 
     // 本平台自己的条目补上 → 支持
     db::upsert_model_entries(&db, vec![decision_entry_on("openai", "jev-1.13")])
@@ -1844,7 +1844,7 @@ async fn chat_request_skips_decision_only_platform() {
     let err = select_candidates_for_test(&db, &g2, "gpt-x", None, RequestKind::Chat)
         .await
         .expect_err("all decision-only must Err");
-    assert_eq!(err, "no_chat_platform");
+    assert_eq!(err.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Chat));
 }
 
 /// R5：单平台分组两方向——决策平台收聊天请求 / 聊天平台收决策请求都 Err。
@@ -1857,7 +1857,7 @@ async fn single_platform_kind_mismatch_errs_both_directions() {
         .await
         .err()
         .unwrap();
-    assert_eq!(e, "no_chat_platform");
+    assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Chat));
 
     let chat_p = mk_platform_models(&db, "glm", slot_default("glm-5.2"), vec![]).await;
     let g2 = mk_db_group(&db, "grp2", &[chat_p.id]).await;
@@ -1865,7 +1865,7 @@ async fn single_platform_kind_mismatch_errs_both_directions() {
         .await
         .err()
         .unwrap();
-    assert_eq!(e, "no_decision_platform");
+    assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Decision));
 }
 
 /// R6：model_mappings 显式目标平台不支持该请求类型 → 直接 Err（不忽略映射）。
@@ -1904,7 +1904,7 @@ async fn mapping_target_kind_mismatch_errs() {
     let e = select_candidates_for_test(&db, &g, "glm-5.2", None, RequestKind::Chat)
         .await
         .expect_err("mapping to decision-only platform must Err");
-    assert_eq!(e, "no_chat_platform");
+    assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Chat));
 }
 
 // ── 映射后再走槽位匹配（2026-10-01 用户确认：映射只改名，不跳过槽位规则）──
@@ -2029,7 +2029,7 @@ async fn all_group_lacks_decision_errs() {
         .await
         .err()
         .unwrap();
-    assert_eq!(e, "no_decision_platform");
+    assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Decision));
 }
 
 /// 批量覆盖持久化的空串 jev 槽不算决策能力；空串聊天槽也不让 jev 平台变成「可聊天」。
@@ -2051,7 +2051,7 @@ async fn blank_jev_slot_is_not_decision_capable() {
     let e = select_candidates_for_test(&db, &g, "m", None, RequestKind::Decision)
         .await
         .expect_err("blank jev must not route decision");
-    assert_eq!(e, "no_decision_platform");
+    assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Decision));
 
     let only = mk_platform_models(
         &db,
@@ -2069,7 +2069,7 @@ async fn blank_jev_slot_is_not_decision_capable() {
     let e = select_candidates_for_test(&db, &g2, "m", None, RequestKind::Chat)
         .await
         .expect_err("blank chat slots keep platform decision-only");
-    assert_eq!(e, "no_chat_platform");
+    assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Chat));
 }
 
 // ── 透传平台路由（ADR 0008）：通配命中 + 绕过状态机 ──
@@ -2211,7 +2211,7 @@ async fn passthrough_is_blocked_by_disable_during_peak() {
     let g = mk_db_group(&db, "single-pt", &[p.id]).await;
 
     let res = select_candidates_for_test(&db, &g, "m", None, RequestKind::Chat).await;
-    assert_eq!(res.expect_err("peak-disabled passthrough must be blocked"), "peak_disabled");
+    assert_eq!(res.expect_err("peak-disabled passthrough must be blocked").reason, RouteFailReason::PeakDisabled);
 
     let normal = mk_db_platform(&db, "normal").await;
     let g = mk_db_group(&db, "multi-pt", &[p.id, normal.id]).await;
@@ -2480,7 +2480,7 @@ async fn snapshot_labels_unknown_protocol_and_err_carries_snapshot() {
     )
     .await
     .expect_err("all unknown must fail");
-    assert!(err == "unknown_protocol");
+    assert!(err.reason == RouteFailReason::UnknownProtocol);
     assert_eq!(err.routing.entries.len(), 1);
     assert_eq!(err.routing.entries[0].reason, RouteReason::UnknownProtocol);
 }
@@ -2547,7 +2547,7 @@ async fn snapshot_single_platform_selected_and_peak_blocked() {
     let err = select_candidates_for_test(&db, &g, "claude-opus-4-8", None, RequestKind::Chat)
         .await
         .expect_err("single platform peak-disabled is hard stop");
-    assert!(err == "peak_disabled");
+    assert!(err.reason == RouteFailReason::PeakDisabled);
     assert_eq!(err.routing.entries.len(), 1);
     assert_eq!(err.routing.entries[0].reason, RouteReason::PeakDisabled);
 }
@@ -2687,7 +2687,7 @@ async fn direct_model_all_unavailable_errs_with_snapshot() {
     let e = select_candidates_for_test(&db, &g, "m1", None, RequestKind::Chat)
         .await
         .expect_err("all declarers unavailable must Err");
-    assert_eq!(&*e, "direct_model_unavailable");
+    assert_eq!(e.reason, RouteFailReason::DirectModelUnavailable);
     let dead = e
         .routing
         .entries
@@ -2855,7 +2855,7 @@ async fn embedding_empty_slot_errs_single_and_degraded_group() {
         let e = select_candidates_for_test(&db, &g, "m", None, RequestKind::Embedding)
             .await
             .expect_err("no embedding platform");
-        assert_eq!(e, "no_embedding_platform", "group {}", g.name);
+        assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Embedding), "group {}", g.name);
     }
 }
 
@@ -2952,7 +2952,7 @@ async fn rerank_empty_slot_errs_single_and_degraded_group() {
         let e = select_candidates_for_test(&db, &g, "m", None, RequestKind::Rerank)
             .await
             .expect_err("no rerank platform");
-        assert_eq!(e, "no_rerank_platform", "group {}", g.name);
+        assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Rerank), "group {}", g.name);
     }
 }
 
@@ -3067,16 +3067,16 @@ enum Plat {
 async fn client_whitelist_error_code_matrix() {
     use Plat::*;
     // (组内平台, 期望 Err reason；None = 选得出候选)
-    let cases: &[(&[Plat], Option<&str>)] = &[
-        (&[Wl, Wl], Some("client_not_allowed")),
-        (&[Wl, Peak], Some("client_not_allowed_mixed")),
-        (&[Wl, PeakWl], Some("client_not_allowed_mixed")),
-        (&[Wl, Unknown], Some("client_not_allowed_mixed")),
+    let cases: &[(&[Plat], Option<RouteFailReason>)] = &[
+        (&[Wl, Wl], Some(RouteFailReason::ClientNotAllowed)),
+        (&[Wl, Peak], Some(RouteFailReason::ClientNotAllowedMixed)),
+        (&[Wl, PeakWl], Some(RouteFailReason::ClientNotAllowedMixed)),
+        (&[Wl, Unknown], Some(RouteFailReason::ClientNotAllowedMixed)),
         // 既有优先级不变：全高峰禁用（含配了白名单的）仍报 peak_disabled
-        (&[Peak, PeakWl], Some("peak_disabled")),
-        (&[PeakWl, PeakWl], Some("peak_disabled")),
+        (&[Peak, PeakWl], Some(RouteFailReason::PeakDisabled)),
+        (&[PeakWl, PeakWl], Some(RouteFailReason::PeakDisabled)),
         // 全未知协议仍报 unknown_protocol
-        (&[Unknown, Unknown], Some("unknown_protocol")),
+        (&[Unknown, Unknown], Some(RouteFailReason::UnknownProtocol)),
         // 有未配白名单的存活平台 → 落到它
         (&[Wl, Open], None),
     ];
@@ -3112,7 +3112,7 @@ async fn client_whitelist_error_code_matrix() {
             select_candidates_gated(&db, &g, "claude-opus-4-8", None, RequestKind::Chat, gate)
                 .await;
         match (want, got) {
-            (Some(w), Err(e)) => assert_eq!(e.reason, *w, "case {i} {plats:?}"),
+            (Some(w), Err(e)) => assert_eq!(e.reason, w.clone(), "case {i} {plats:?}"),
             (None, Ok(set)) => assert_eq!(set.candidates.len(), 1, "case {i} {plats:?}"),
             (w, g) => panic!(
                 "case {i} {plats:?}: want {w:?}, got {:?}",
@@ -3800,7 +3800,9 @@ async fn multi_platform_all_quota_cooled_errs_quota_exhausted() {
     let e = select_candidates_for_test(&db, &g, "claude-opus-4-8", Some(&ctx), RequestKind::Chat)
         .await
         .expect_err("all quota-cooled");
-    let q = QuotaExhausted::parse(&e).expect("quota_exhausted reason");
+    let RouteFailReason::QuotaExhausted(q) = e.reason else {
+        panic!("quota_exhausted reason, got: {:?}", e.reason);
+    };
     assert!(!q.coding_plan);
     assert_eq!(q.earliest_reset_ms, Some(now + 3_600_000));
 }
@@ -3827,7 +3829,9 @@ async fn quota_exhausted_mixed_types_flags_coding_plan_and_skips_open_ended() {
     let e = select_candidates_for_test(&db, &g, "claude-opus-4-8", Some(&ctx), RequestKind::Chat)
         .await
         .expect_err("all quota-cooled");
-    let q = QuotaExhausted::parse(&e).expect("quota_exhausted reason");
+    let RouteFailReason::QuotaExhausted(q) = e.reason else {
+        panic!("quota_exhausted reason, got: {:?}", e.reason);
+    };
     assert!(q.coding_plan);
     assert_eq!(q.earliest_reset_ms, Some(now + 3_600_000));
 }
@@ -3853,7 +3857,9 @@ async fn quota_exhausted_all_open_ended_has_no_reset() {
     let e = select_candidates_for_test(&db, &g, "claude-opus-4-8", Some(&ctx), RequestKind::Chat)
         .await
         .expect_err("all quota-cooled");
-    let q = QuotaExhausted::parse(&e).expect("quota_exhausted reason");
+    let RouteFailReason::QuotaExhausted(q) = e.reason else {
+        panic!("quota_exhausted reason, got: {:?}", e.reason);
+    };
     assert_eq!(q.earliest_reset_ms, None);
 }
 
@@ -3901,7 +3907,7 @@ async fn quota_cooled_mixed_with_disabled_keeps_generic_error() {
     match e {
         Ok(set) => assert_eq!(set.candidates[0].platform.id, a.id),
         Err(e) => assert!(
-            QuotaExhausted::parse(&e).is_none(),
+            !matches!(e.reason, RouteFailReason::QuotaExhausted(_)),
             "mixed reasons must not be quota_exhausted: {e}"
         ),
     }
@@ -4144,7 +4150,7 @@ async fn disabled_custom_slot_excludes_and_passthrough_never() {
     let e = select_candidates_for_test(&db, &g, "claude-fast-1", None, RequestKind::Chat)
         .await
         .expect_err("filled platform has slot disabled, unfilled platform no longer serves");
-    assert_eq!(e, "slot_disabled");
+    assert_eq!(e.reason, RouteFailReason::SlotDisabled);
     // p1 无 default 槽位、请求名不含 fast → 请求名透传，不排除
     let pass = select_candidates_for_test(&db, &g, "zzz", None, RequestKind::Chat)
         .await
@@ -4234,7 +4240,7 @@ async fn single_platform_disabled_slot_rejects() {
     let e = select_candidates_for_test(&db, &g, "some-other", None, RequestKind::Chat)
         .await
         .expect_err("must reject");
-    assert_eq!(e, "slot_disabled");
+    assert_eq!(e.reason, RouteFailReason::SlotDisabled);
     let ok = select_candidates_for_test(&db, &g, "claude-opus-4-8", None, RequestKind::Chat)
         .await
         .expect("opus slot is on");
@@ -4253,7 +4259,7 @@ async fn all_disabled_slot_group_errs_and_beats_peak() {
     let e = select_candidates_for_test(&db, &g, "claude-opus-4-8", None, RequestKind::Chat)
         .await
         .expect_err("must err");
-    assert_eq!(e, "slot_disabled");
+    assert_eq!(e.reason, RouteFailReason::SlotDisabled);
     // p2 改为高峰禁用（全天窗口）+ p1 仍槽位关闭：混合 → slot_disabled
     set_models_extra(
         &db,
@@ -4265,7 +4271,7 @@ async fn all_disabled_slot_group_errs_and_beats_peak() {
     let e = select_candidates_for_test(&db, &g, "claude-opus-4-8", None, RequestKind::Chat)
         .await
         .expect_err("must err");
-    assert_eq!(e, "slot_disabled");
+    assert_eq!(e.reason, RouteFailReason::SlotDisabled);
 }
 
 /// 按模型名排除：请求名属 haiku 族且该平台关了 haiku，无论 haiku 槽空（落 default / 透传）都排除。
@@ -4322,7 +4328,7 @@ async fn single_platform_disabled_tier_slot_rejects_by_family() {
     let e = select_candidates_for_test(&db, &g, "claude-haiku-5-5", None, RequestKind::Chat)
         .await
         .expect_err("must reject");
-    assert_eq!(e, "slot_disabled");
+    assert_eq!(e.reason, RouteFailReason::SlotDisabled);
     select_candidates_for_test(&db, &g, "claude-opus-4-8", None, RequestKind::Chat)
         .await
         .expect("other family passes");
@@ -4786,7 +4792,7 @@ async fn time_rule_embedding_hit_uses_rule_value_and_empty_excludes() {
     let e = select_candidates_for_test(&db, &single, "m", None, RequestKind::Embedding)
         .await
         .expect_err("single platform excluded");
-    assert_eq!(e, "no_embedding_platform");
+    assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Embedding));
 }
 
 /// rerank 与 embedding 对称。
@@ -4819,7 +4825,7 @@ async fn time_rule_rerank_hit_uses_rule_value_and_empty_excludes() {
     let e = select_candidates_for_test(&db, &single, "m", None, RequestKind::Rerank)
         .await
         .expect_err("excluded");
-    assert_eq!(e, "no_rerank_platform");
+    assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Rerank));
 }
 
 /// 时段外 → 照旧读默认配置（固定时刻 2023-11-14 22:13 UTC：9-10 点窗口未命中，22-23 点窗口命中）。
@@ -4878,7 +4884,7 @@ async fn time_rule_switch_off_in_window_excludes_with_rule_reason() {
     let e = select_candidates_for_test(&db, &single, "claude-opus-4-8", None, RequestKind::Chat)
         .await
         .expect_err("single platform blocked");
-    assert_eq!(e, "slot_disabled");
+    assert_eq!(e.reason, RouteFailReason::SlotDisabled);
 }
 
 /// 时段外 → 只看平台级开关（原因 = 默认开关）；本档的关闭开关不生效。
@@ -5064,7 +5070,7 @@ async fn route_decision_uses_tier_single_and_degraded_group() {
     let e = select_candidates_for_test(&db, &only_c, "m", None, RequestKind::Decision)
         .await
         .expect_err("档内档无 jev");
-    assert_eq!(e, "no_decision_platform");
+    assert_eq!(e.reason, RouteFailReason::NoPlatformFor(NoPlatformKind::Decision));
 }
 
 // ── 自定义槽关闭不生效（路由-尝试轮与熔断退避 票 01）──
@@ -5110,7 +5116,7 @@ async fn unfilled_custom_slot_disabled_single_platform_rejects() {
     let e = select_candidates_for_test(&db, &g, "claude-subagent-x", None, RequestKind::Chat)
         .await
         .expect_err("must reject");
-    assert_eq!(e, "slot_disabled");
+    assert_eq!(e.reason, RouteFailReason::SlotDisabled);
     // 请求名不命中 subagent 规则 → 放行
     select_candidates_for_test(&db, &g, "claude-opus-4-8", None, RequestKind::Chat)
         .await
@@ -5369,7 +5375,7 @@ async fn single_platform_unsupported_model_protocol_rejects() {
     let e = select_candidates_for_test(&db, &g, "deepseek/deepseek-v4-flash", None, RequestKind::Chat)
         .await
         .expect_err("anthropic-only 端点服务不了 OSS 模型，必须拒绝");
-    assert_eq!(e, "slot_disabled");
+    assert_eq!(e.reason, RouteFailReason::SlotDisabled);
 }
 
 /// 推断值不排除（issue 185 设计口径，保守方向：宁可不过滤不可误排除）：kimi-k3 实数据

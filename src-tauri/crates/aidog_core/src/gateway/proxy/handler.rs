@@ -413,7 +413,7 @@ pub(crate) async fn handle_proxy_core(
             }
             Err(e) => {
                 log.routing = Some(failed_routing(&e, start));
-                return route_fail_response(&state, &mut log, &log_settings, &e, start, lang).await;
+                return route_fail_response(&state, &mut log, &log_settings, &e.reason, start, lang).await;
             }
             Ok(None) => {}
         }
@@ -610,7 +610,7 @@ pub(crate) async fn handle_proxy_core(
             }
             Err(e) => {
                 log.routing = Some(failed_routing(&e, start));
-                return route_fail_response(&state, &mut log, &log_settings, &e, start, lang).await;
+                return route_fail_response(&state, &mut log, &log_settings, &e.reason, start, lang).await;
             }
             Ok(None) => {}
         }
@@ -786,28 +786,31 @@ pub(crate) async fn handle_proxy_core(
             //（blocked_by='router', blocked_reason='direct_model_unavailable', 503）；
             // 全因额度窗口耗尽 → 429 + blocked_reason='quota_window_exhausted'（2026-11-17）。
             // 客户端白名单拦下候选（blocked_reason='client_not_allowed'）：全拦 403，与其他原因并存 503。
-            if e == "no_chat_platform"
-                || e == "peak_disabled"
-                || e == "rate_limit"
-                || e == "slot_disabled"
-                || e.starts_with("quota_exhausted")
-                || e == crate::gateway::quota_window::QUOTA_BLOCKED_REASON
-                || e == "unknown_protocol"
-                || e == "direct_model_unavailable"
-                || e == "client_not_allowed"
-                || e == "client_not_allowed_mixed"
-            {
-                return route_fail_response(&state, &mut log, &log_settings, &e, start, lang).await;
+            // 放行集合保持聊天路径现状（issue #300 Q3-3 未拍板，审计字段口径不变），仅字面量改枚举 match。
+            if matches!(
+                e.reason,
+                RouteFailReason::NoPlatformFor(NoPlatformKind::Chat)
+                    | RouteFailReason::PeakDisabled
+                    | RouteFailReason::RateLimit
+                    | RouteFailReason::SlotDisabled
+                    | RouteFailReason::QuotaExhausted(_)
+                    | RouteFailReason::QuotaWindowExhausted
+                    | RouteFailReason::UnknownProtocol
+                    | RouteFailReason::DirectModelUnavailable
+                    | RouteFailReason::ClientNotAllowed
+                    | RouteFailReason::ClientNotAllowedMixed
+            ) {
+                return route_fail_response(&state, &mut log, &log_settings, &e.reason, start, lang).await;
             }
-            let status = route_fallback_status(&e);
-            log.response_body = format!("route error: {e}");
+            let status = route_fallback_status(&e.reason);
+            log.response_body = format!("route error: {}", e.reason);
             log.status_code = status.as_u16() as i32;
             log.done = true;
             log.duration_ms = start.elapsed().as_millis() as i32;
             upsert_log(&state, &log, &log_settings).await;
             let mut r = (
                 status,
-                format!("{}: {e}", i18n::t(lang, ErrorKey::Route)),
+                format!("{}: {}", i18n::t(lang, ErrorKey::Route), e.reason),
             )
                 .into_response();
             inject_trace_header(&mut r);

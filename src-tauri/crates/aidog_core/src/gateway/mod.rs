@@ -1,6 +1,7 @@
 pub mod billing;
 pub mod codex;
 pub mod estimate;
+pub mod route_fail;
 pub mod http_client;
 pub mod i18n {
     pub use aidog_i18n::*;
