@@ -1,7 +1,6 @@
 name: build-test
 
-# 只跑 GitHub 托管 Linux runner：公开仓库免费且每次销毁——PR 分支的 build.rs / Makefile
-# 属不可信代码，自建 runner 执行它们是 GitHub 官方明确警告的攻击面（runner 不保证干净）。
+# fork PR 的代码只在 GitHub 托管 runner 执行；同仓 PR 优先自建 runner。
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -12,9 +11,131 @@ concurrency:
 
 permissions:
   contents: read
+  # probe dispatch/cancel runner-ping 探针（write 含 read）。fork PR 的 token 自动降为
+  # 只读 → dispatch 失败 → 判离线走托管，见 probe 注释。
+  actions: write
 
 jobs:
+  # 探活 job：GitHub Actions 无原生 runner 回退（标签匹配不到时 job 永远 QUEUED、
+  # timeout 不计时、needs 永不解决），所以用 ubuntu-latest 先 dispatch runner-ping
+  # 探针并轮询，判断自建 [self-hosted, Linux] 是否在线。
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      self_hosted_online: ${{ steps.probe.outputs.self_hosted_online }}
+    steps:
+      - name: Probe self-hosted runner via runner-ping
+        id: probe
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          offline() {
+            echo "self_hosted_online=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          # dispatch 失败两种场景都判离线走托管：
+          # ① runner-ping.yml 尚未存在于默认分支；
+          # ② fork PR 的 GITHUB_TOKEN 只读，actions: write 不生效——安全兜底：
+          #    不可信 PR 代码只落托管 runner，不落自建。
+          BEFORE="$(gh run list --workflow runner-ping.yml --limit 1 --json databaseId --jq 'if length == 0 then "" else .[0].databaseId end' 2>/dev/null || echo "")"
+          if ! gh workflow run runner-ping.yml >/dev/null 2>&1; then
+            offline
+          fi
+
+          # 轮询 120s（每 5s）：出现「新 run 且离开 queued」→ 在线；窗口耗尽 → 离线。
+          NEW_ID=""
+          ONLINE=false
+          for _ in $(seq 1 24); do
+            sleep 5
+            ROW="$(gh run list --workflow runner-ping.yml --limit 1 --json databaseId,status --jq '.[0].databaseId + ":" + .[0].status' 2>/dev/null || echo ":")"
+            ID="${ROW%%:*}"
+            ST="${ROW#*:}"
+            [ -z "$ST" ] && continue
+            if [ "$ID" != "$BEFORE" ]; then
+              NEW_ID="$ID"
+              if [ "$ST" != "queued" ]; then ONLINE=true; break; fi
+            fi
+          done
+
+          if [ "$ONLINE" != "true" ]; then
+            # 清理仍在排队的探针 run，避免堆积
+            if [ -n "$NEW_ID" ]; then gh run cancel "$NEW_ID" || true; fi
+            offline
+          fi
+          echo "self_hosted_online=true" >> "$GITHUB_OUTPUT"
+
+  # 主路径：自建在线时跑这里。步骤必须与 build-test-fallback 逐行一致
+  # （GitHub Actions 不可靠支持 YAML 锚点，故复制、两处注释互指）。
   build-test:
+    name: build-test # name 固定：分支保护 required check 按此名匹配，回退路径同样产出
+    needs: probe
+    if: needs.probe.outputs.self_hosted_online == 'true'
+    runs-on: [self-hosted, Linux]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      # yarn@4(berry) 经 packageManager 字段解析，显式 cache 手法照抄 release.yml（setup-node
+      # 的 cache:yarn 在 corepack 前跑会读错目录）。
+      - name: Enable corepack (yarn@4 via packageManager field)
+        run: corepack enable
+      - name: Restore yarn cache
+        id: yarn-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .yarn/cache
+          key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
+          restore-keys: ${{ runner.os }}-yarn-
+      - name: Install JS deps
+        run: yarn install --immutable
+
+      # make lint 内含 cargo clippy，先装 toolchain；lint 放在 test 前：最快的反馈面
+      # （registry/i18n/protocol/modal/tokens 门禁）先行，失败即停，不为必挂的代码跑 90 分钟测试。
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Restore cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: build-test
+          cache-on-failure: true
+
+      - name: Lint gates (make lint)
+        run: make lint
+
+      # CARGO_BUILD_JOBS=1 / RUST_TEST_THREADS=1 是项目规则 perf-testing §0 的资源上限强制项。
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
+        env:
+          CARGO_BUILD_JOBS: "1"
+          RUST_TEST_THREADS: "1"
+
+      - name: Frontend build
+        run: yarn build
+
+      - name: Save yarn cache
+        if: always() && steps.yarn-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .yarn/cache
+          key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
+
+  # 回退路径：自建离线时跑这里，步骤与 build-test 逐行一致（两处注释互指）。
+  # name 同为 "build-test"：分支保护 required check 按 check run 名（= job name）
+  # 匹配，两条路径产出同名 check，必需检查恒可满足。
+  build-test-fallback:
+    name: build-test
+    needs: probe
+    if: needs.probe.outputs.self_hosted_online != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

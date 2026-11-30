@@ -12,7 +12,8 @@ permissions:
   issues: read
   pull-requests: write
   contents: read
-  actions: read # gate 查 build-test run conclusion 需要
+  # gate 查 build-test run conclusion（read）+ probe dispatch/cancel runner-ping 探针（write 含 read）
+  actions: write
 
 concurrency:
   group: pr-agent-${{ github.event.issue.number }}
@@ -21,9 +22,10 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8 # 原 5：加了 runner-ping 探活轮询（最多 120s）
     outputs:
       should_run: ${{ steps.decision.outputs.should_run }}
+      self_hosted_online: ${{ steps.probe.outputs.self_hosted_online }}
     steps:
       - name: Only /review on a PR
         id: decision
@@ -65,10 +67,58 @@ jobs:
           echo "should_run=true" >> "$GITHUB_OUTPUT"
           echo "All gates passed." >> "$GITHUB_STEP_SUMMARY"
 
-  review:
-    # gate 三个检查（评论体 /review、admin、build-test green）全部通过才进本 job。
+      # 探活：判断自建 [self-hosted, Linux] 是否在线（GitHub Actions 无原生 runner
+      # 回退，标签匹配不到时 job 永远 QUEUED）。脚本与 build-test.yml 的 probe step
+      # 逐行一致（两处注释互指）；仅决策通过才探，非 /review 评论不浪费 120s 轮询。
+      - name: Probe self-hosted runner via runner-ping
+        id: probe
+        if: steps.decision.outputs.should_run == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          offline() {
+            echo "self_hosted_online=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          # dispatch 失败两种场景都判离线走托管：
+          # ① runner-ping.yml 尚未存在于默认分支；
+          # ② 触发者 token 只读，actions: write 不生效。
+          BEFORE="$(gh run list --workflow runner-ping.yml --limit 1 --json databaseId --jq 'if length == 0 then "" else .[0].databaseId end' 2>/dev/null || echo "")"
+          if ! gh workflow run runner-ping.yml >/dev/null 2>&1; then
+            offline
+          fi
+
+          # 轮询 120s（每 5s）：出现「新 run 且离开 queued」→ 在线；窗口耗尽 → 离线。
+          NEW_ID=""
+          ONLINE=false
+          for _ in $(seq 1 24); do
+            sleep 5
+            ROW="$(gh run list --workflow runner-ping.yml --limit 1 --json databaseId,status --jq '.[0].databaseId + ":" + .[0].status' 2>/dev/null || echo ":")"
+            ID="${ROW%%:*}"
+            ST="${ROW#*:}"
+            [ -z "$ST" ] && continue
+            if [ "$ID" != "$BEFORE" ]; then
+              NEW_ID="$ID"
+              if [ "$ST" != "queued" ]; then ONLINE=true; break; fi
+            fi
+          done
+
+          if [ "$ONLINE" != "true" ]; then
+            # 清理仍在排队的探针 run，避免堆积
+            if [ -n "$NEW_ID" ]; then gh run cancel "$NEW_ID" || true; fi
+            offline
+          fi
+          echo "self_hosted_online=true" >> "$GITHUB_OUTPUT"
+
+  # 自建在线时跑这里。步骤必须与 review-hosted 逐行一致（GitHub Actions 不可靠支持
+  # YAML 锚点，故复制、两处注释互指）。
+  review-self-hosted:
+    name: pr-agent
+    # gate 三个检查（评论体 /review、admin、build-test green）+ 自建在线 才进本 job。
     needs: gate
-    if: needs.gate.outputs.should_run == 'true'
+    if: needs.gate.outputs.should_run == 'true' && needs.gate.outputs.self_hosted_online == 'true'
     runs-on: [self-hosted, Linux]
     timeout-minutes: 15
     steps:
@@ -93,5 +143,25 @@ jobs:
           CONFIG.FALLBACK_MODELS: "[]"
           # 默认即 true（GITHUB_ACTION_CONFIG.ENABLE_OUTPUT 缺省开），显式写出防上游改默认。
           GITHUB_ACTION_CONFIG.ENABLE_OUTPUT: "true"
-          # 占位：改成你端点实际模型名（openai/ 前缀 → 走 OPENAI.API_BASE 的 /chat/completions）。
-          CONFIG.MODEL: "openai/gpt-4o-mini"
+          # 模型走仓库 Variable（Settings → Secrets and variables → Actions → Variables）
+          # OPENAI_MODEL，页面上改值下次 /review 即生效，不动代码；未配时回落占位。
+          CONFIG.MODEL: ${{ vars.OPENAI_MODEL || 'openai/gpt-4o-mini' }}
+
+  # 回退路径：自建离线时跑这里，步骤与 review-self-hosted 逐行一致（两处注释互指）。
+  # name 同为 "pr-agent"：check run 名（= job name）两条路径一致，必需检查恒可满足。
+  review-hosted:
+    name: pr-agent
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true' && needs.gate.outputs.self_hosted_online != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: PR-Agent /review
+        uses: qodo-ai/pr-agent@v0.50.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENAI_API_BASE: ${{ secrets.OPENAI_BASE_URL }}
+          OPENAI_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CONFIG.FALLBACK_MODELS: "[]"
+          GITHUB_ACTION_CONFIG.ENABLE_OUTPUT: "true"
+          CONFIG.MODEL: ${{ vars.OPENAI_MODEL || 'openai/gpt-4o-mini' }}
