@@ -179,7 +179,6 @@ fn commandcode_documented_error_envelopes_classify_per_base() {
 /// 产出同形状（注入条件同源：端点 coding_plan flag）。
 #[test]
 fn kimi_adapter_coding_plan_matches_base_kimi_arm() {
-    let pa = super::adapter_for("kimi");
     let mut body = json!({ "model": "kimi-for-coding" });
     hooks::inject_coding_plan_fields(&mut body, &Protocol::Kimi, &Protocol::OpenAI);
     assert!(
@@ -201,7 +200,6 @@ fn kimi_adapter_coding_plan_matches_base_kimi_arm() {
         via_base.as_object().unwrap().keys().collect::<Vec<_>>()
     );
     // issue 119: preserve explicit keys; converted requests without session metadata get per-request keys.
-    let adapter = super::adapter_for("kimi_coding");
     let mut supplied = json!({ "model": "k3", "prompt_cache_key": "session-42" });
     hooks::inject_coding_plan_fields(&mut supplied, &Protocol::KimiCoding, &Protocol::OpenAI);
     assert_eq!(supplied["prompt_cache_key"], "session-42");
@@ -561,12 +559,10 @@ fn minimax_family_preserves_generic_protocol_behavior() {
 /// 差异钩子默认实现 = 搬家前的通用行为（body 层 max_tokens 裁剪按 wire 协议键名）。
 #[test]
 fn hook_defaults_cap_max_tokens_by_wire_key() {
-    let pa = super::adapter_for("anthropic");
     let mut body = json!({ "max_tokens": 999 });
     assert_eq!(hooks::cap_body_max_tokens(&mut body, Some(100), &Protocol::Anthropic), Some((999, 100)));
     assert_eq!(body.get("max_tokens"), Some(&json!(100)));
     let mut resp_body = json!({ "max_output_tokens": 999 });
-    let pa2 = super::adapter_for("openai");
     assert_eq!(
         hooks::cap_body_max_tokens(&mut resp_body, Some(100), &Protocol::OpenAIResponses),
         Some((999, 100))
@@ -934,7 +930,6 @@ fn ark_usage_extraction_tracks_base() {
         }
     }"#;
     for code in ["doubao", "byteplus"] {
-        let adapter = super::adapter_for(code);
         assert_eq!(usage::extract_usage(body), (60, 50, 40, 0, 0, vec![]), "{code}");
     }
     // BytePlus Messages API（anthropic wire）usage 为 Anthropic 标准四件
@@ -1145,7 +1140,6 @@ fn qianfan_family_error_body() {
 /// https://cloud.baidu.com/doc/qianfan-api/s/3m7of64lb ）。
 #[test]
 fn qianfan_family_usage_extraction() {
-    let adapter = super::adapter_for("qianfan");
     let body = r#"{
         "usage": {
             "prompt_tokens": 100,

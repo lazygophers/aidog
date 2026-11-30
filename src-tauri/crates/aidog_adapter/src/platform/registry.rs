@@ -3435,7 +3435,6 @@ mod aihubmix_tests {
     /// input 内须扣）、gemini（usageMetadata）。
     #[test]
     fn aihubmix_usage_extraction_matches_wire_shapes() {
-        let a = adapter_for("aihubmix");
         let anthropic = r#"{"usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":2,"cache_creation_input_tokens":4}}"#;
         assert_eq!(
             crate::platform::usage::extract_usage(anthropic),
@@ -3472,7 +3471,6 @@ mod newapi_tests {
     /// anthropic 形缓存读/写单列不扣 input。
     #[test]
     fn newapi_usage_extraction_follows_wire_shapes() {
-        let a = adapter_for("newapi");
         let openai = r#"{"usage":{"prompt_tokens":10,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":4},"completion_tokens_details":{"reasoning_tokens":1}}}"#;
         assert_eq!(
             crate::platform::usage::extract_usage(openai),
