@@ -74,6 +74,7 @@ mod tokenizer;
 
 mod call_scope;
 mod drain;
+pub(crate) mod outbound_assemble;
 mod outbound_shape;
 
 #[cfg(test)]

@@ -3435,20 +3435,19 @@ mod aihubmix_tests {
     /// input 内须扣）、gemini（usageMetadata）。
     #[test]
     fn aihubmix_usage_extraction_matches_wire_shapes() {
-        let a = adapter_for("aihubmix");
         let anthropic = r#"{"usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":2,"cache_creation_input_tokens":4}}"#;
         assert_eq!(
-            a.extract_usage(anthropic),
+            crate::platform::usage::extract_usage(anthropic),
             (7, 3, 2, 4, 0, Vec::<(String, i64)>::new())
         );
         let openai = r#"{"usage":{"prompt_tokens":10,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":4}}}"#;
         assert_eq!(
-            a.extract_usage(openai),
+            crate::platform::usage::extract_usage(openai),
             (6, 2, 4, 0, 0, Vec::<(String, i64)>::new())
         );
         let gemini = r#"{"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":2}}"#;
         assert_eq!(
-            a.extract_usage(gemini),
+            crate::platform::usage::extract_usage(gemini),
             (5, 2, 0, 0, 0, Vec::<(String, i64)>::new())
         );
     }
@@ -3472,15 +3471,14 @@ mod newapi_tests {
     /// anthropic 形缓存读/写单列不扣 input。
     #[test]
     fn newapi_usage_extraction_follows_wire_shapes() {
-        let a = adapter_for("newapi");
         let openai = r#"{"usage":{"prompt_tokens":10,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":4},"completion_tokens_details":{"reasoning_tokens":1}}}"#;
         assert_eq!(
-            a.extract_usage(openai),
+            crate::platform::usage::extract_usage(openai),
             (6, 2, 4, 0, 0, Vec::<(String, i64)>::new())
         );
         let anthropic = r#"{"usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":2,"cache_creation_input_tokens":4}}"#;
         assert_eq!(
-            a.extract_usage(anthropic),
+            crate::platform::usage::extract_usage(anthropic),
             (7, 3, 2, 4, 0, Vec::<(String, i64)>::new())
         );
     }
@@ -3646,7 +3644,7 @@ mod deepseek_tests {
     fn deepseek_usage_cache_arms_follow_base() {
         let body = r#"{"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120,"prompt_cache_hit_tokens":30,"prompt_cache_miss_tokens":70,"prompt_tokens_details":{"cached_tokens":30}}}"#;
         assert_eq!(
-            adapter_for("deepseek").extract_usage(body),
+            crate::platform::usage::extract_usage(body),
             (70, 20, 30, 0, 0, Vec::<(String, i64)>::new())
         );
     }
