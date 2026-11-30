@@ -70,6 +70,10 @@ jobs:
     name: build-test
     needs: probe
     runs-on: ${{ fromJSON(needs.probe.outputs.self_hosted_online == 'true' && '["self-hosted", "Linux"]' || '["ubuntu-latest"]') }}
+    # 自建 runner 启用 require-job-container：任务必须跑在容器里（隔离 PR 代码与宿主机）。
+    # 镜像经用户拍板（ask-me 2026-11-30）：catthehacker act-24.04，git/node 预装，缺的构建工具由供具步经 mise 补。
+    container:
+      image: ghcr.io/catthehacker/ubuntu:act-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
