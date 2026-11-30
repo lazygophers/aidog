@@ -68,7 +68,7 @@ pub(crate) async fn handle_tools(
     let candidates = candidate_set.candidates;
 
     // ── 尝试编排：与聊天共用 AttemptLoop（逐次重排 + 按类排除 + 最大尝试次数）──
-    let mut attempt_loop = super::attempt_plan::AttemptLoop::new(
+    let attempt_loop = super::attempt_plan::AttemptLoop::new(
         group.max_retries,
         RequestKind::Tools(path),
         "",
@@ -92,52 +92,48 @@ pub(crate) async fn handle_tools(
         10
     };
 
-    while let Some(pick) = attempt_loop
-        .next(&state.db, group, &sched_ctx, log, attempts.len())
-        .await
-    {
-        let attempt_start = std::time::Instant::now();
-        let attempt_ts = aidog_db::now();
-        let capped = attempt_loop.begin_call(log, &attempts, pick.route.platform.id);
-        let scope = super::call_scope::CallScope {
+    attempt_loop
+        .run(
             state,
             group,
-            route: &pick.route,
-            log_settings,
-            lang,
-            start,
-            attempt_start,
-            attempt_ts,
-            is_last_candidate: capped,
-            candidate_total: pick.candidate_total,
-            // tools 请求无模型链（source_model 空串），恒无下一个模型。
-            has_next_model: false,
-            breaker_th: super::scheduling::BreakerThresholds::resolve(
-                &sched_settings,
-                &pick.route.platform,
-                group.routing_mode,
-            ),
-            proxy_client: &proxy_client,
-            req_timeout,
-            conn_timeout,
-        };
-        match tools_attempt(&scope, log, &mut attempts, bytes, path).await {
-            AttemptOutcome::Respond(r) => return r,
-            AttemptOutcome::Next { connect_failed } => {
-                attempt_loop.failed(&mut attempts, connect_failed)
-            }
-        }
+            &sched_ctx,
+            super::attempt_plan::ScopeEnv {
+                sched_settings: &sched_settings,
+                proxy_client: &proxy_client,
+                req_timeout,
+                conn_timeout,
+                start,
+                log_settings,
+                lang,
+            },
+            log,
+            &mut attempts,
+            ToolsSender { bytes, path },
+        )
+        .await
+}
+
+/// 搜索转发的「发一次」（票 299 Q2-1 A）：装配由 [`AttemptLoop::run`] 统一做；tools 不占限频
+/// 名额、不过额度窗口（gates 豁免表），且无模型链（source_model 空串）恒无下一个模型。
+struct ToolsSender<'a> {
+    bytes: &'a [u8],
+    path: &'a str,
+}
+
+impl super::attempt_plan::AttemptSender for ToolsSender<'_> {
+    async fn send_once(
+        &mut self,
+        scope: &super::call_scope::CallScope<'_>,
+        log: &mut ProxyLog,
+        attempts: &mut Vec<ProxyAttempt>,
+        _rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+    ) -> AttemptOutcome {
+        tools_attempt(scope, log, attempts, self.bytes, self.path).await
     }
 
-    super::attempt_plan::AttemptLoop::exhausted(
-        state,
-        log,
-        &mut attempts,
-        start,
-        log_settings,
-        lang,
-    )
-    .await
+    fn has_next_model(&self, _model_alt: bool, _capped: bool) -> bool {
+        false
+    }
 }
 
 /// strict 成功判定（语义 7 + 逐平台表）：HTTP 200 **且**响应体含结果字段才算成功、计 1 次；

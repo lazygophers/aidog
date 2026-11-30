@@ -1,7 +1,7 @@
 // types/manual.ts — c1b (ts-rs codegen) 手写类型收敛文件。
 //
 // 本文件收纳「不该 / 不能由 ts-rs 从 Rust struct 派生」的类型，按理由分 6 节：
-//   1. 锁定 enum（c4-protocol 并行改 protocol.rs，本轮禁加 #[derive(TS)]，Rust 端仍是唯一真值源）
+//   1. 手写 enum（Protocol 的 Rust↔TS 词表由同步门禁校验）
 //   2. camelCase DTO（跨层 snake_case 硬约束下唯一例外，Rust 侧本就 #[serde(rename_all = "camelCase")]）
 //   3. 非 aidog_core::gateway::models crate（commands_* / aidog_core 其他子模块，本 subtask 授权编辑范围仅
 //      gateway/models/**，越界不碰；多为 commands_platform/commands_system/commands_cli_env）
@@ -14,10 +14,9 @@
 // generated/ 下由 ts-rs `cargo test -p aidog_core` 产出的类型不放这里，见 generated/index.ts。
 // 迁移完成：part1~5.ts + check-types.mjs 已删，Rust 侧 gateway/models/** 为唯一真值源。
 
-// ─── 1. 锁定 enum（Protocol / RoutingMode / PlatformStatus）──────────────
-// c4-protocol 正并行重构 src-tauri/crates/aidog_core/src/gateway/models/protocol.rs，
-// 本轮禁止在该文件加 #[derive(TS)]。Rust 端字段引用改用
-// `#[ts(type = "import(\"../manual\").Protocol")]` 等指回本文件，手工保持同步。
+// ─── 1. 手写 enum（Protocol / RoutingMode / PlatformStatus）──────────────
+// Protocol 与 aidog_db 的 Rust 枚举双写，由 scripts/check-protocol-sync.mjs 校验双向一致。
+// RoutingMode / PlatformStatus 仍需手工保持与 Rust 同步。
 
 export type Protocol =
   // ── AI 请求协议（endpoint 协议）──
