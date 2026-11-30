@@ -781,7 +781,7 @@ pub(crate) async fn passthrough_first_candidate(
             .map(|c| c.platform)
             .filter(|p| matches!(p.platform_type, Protocol::Passthrough))
             .map(|p| (p, set.routing))),
-        Err(e) if e == "client_not_allowed" || e == "client_not_allowed_mixed" => Err(e),
+        Err(e) if matches!(e.reason, RouteFailReason::ClientNotAllowed | RouteFailReason::ClientNotAllowedMixed) => Err(e),
         Err(_) => Ok(None),
     }
 }

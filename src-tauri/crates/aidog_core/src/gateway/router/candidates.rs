@@ -36,81 +36,9 @@ pub struct CandidateSet {
     pub routing: RoutingSnapshot,
 }
 
-/// 路由失败：`reason` 语义与旧 `String` 错误完全一致（audit 字面量匹配经
-/// Deref<Target=str> / PartialEq<&str> / Display 兼容），额外携带已评估快照，
-/// 供调用方随 proxy_log.routing 落库（票 01）。
-#[derive(Debug, Clone)]
-pub struct RouteFail {
-    pub reason: String,
-    pub routing: RoutingSnapshot,
-}
-
-/// 全组额度用完（402）的附带信息：随 `RouteFail.reason` 以 `quota_exhausted;cp=<0|1>;reset=<ms>`
-/// 编码（`reset` 缺省 = 无已知重置时刻），handler 解码后拼 402 文案。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct QuotaExhausted {
-    /// 被跳过平台中有 coding plan 类
-    pub coding_plan: bool,
-    /// 被跳过平台中最早的已知重置时刻（毫秒）；开放式冷却不计
-    pub earliest_reset_ms: Option<i64>,
-}
-
-impl QuotaExhausted {
-    pub fn to_reason(self) -> String {
-        let mut s = format!("quota_exhausted;cp={}", u8::from(self.coding_plan));
-        if let Some(ms) = self.earliest_reset_ms {
-            s.push_str(&format!(";reset={ms}"));
-        }
-        s
-    }
-
-    pub fn parse(reason: &str) -> Option<Self> {
-        let mut it = reason.split(';');
-        if it.next()? != "quota_exhausted" {
-            return None;
-        }
-        let mut q = Self {
-            coding_plan: false,
-            earliest_reset_ms: None,
-        };
-        for kv in it {
-            match kv.split_once('=') {
-                Some(("cp", v)) => q.coding_plan = v == "1",
-                Some(("reset", v)) => q.earliest_reset_ms = v.parse().ok(),
-                _ => {}
-            }
-        }
-        Some(q)
-    }
-}
-
-impl std::fmt::Display for RouteFail {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.reason)
-    }
-}
-
-impl std::ops::Deref for RouteFail {
-    type Target = str;
-    fn deref(&self) -> &str {
-        &self.reason
-    }
-}
-
-impl PartialEq<&str> for RouteFail {
-    fn eq(&self, other: &&str) -> bool {
-        self.reason == *other
-    }
-}
-
-impl From<String> for RouteFail {
-    fn from(reason: String) -> Self {
-        Self {
-            reason,
-            routing: RoutingSnapshot::default(),
-        }
-    }
-}
+/// 路由失败与原因枚举：单一来源在 [`crate::gateway::route_fail`]（issue #300），此处 re-export
+/// 维持既有 import 路径不变。
+pub use crate::gateway::route_fail::{NoPlatformKind, QuotaExhausted, RouteFail, RouteFailReason};
 
 /// 入站客户端探针：UA 原文 + 内置词表识别结果（`None` = 认不出）。UA 随探针走，是因为白名单的
 /// UA 规则只对「认不出」的请求按 UA 文本匹配。
@@ -172,16 +100,21 @@ pub enum RequestKind<'a> {
 }
 
 impl RequestKind<'_> {
-    /// 该类型下平台不满足要求、且全部候选均因此被剔除时的路由 Err 字符串（R7）。
-    pub(crate) fn no_platform_err(&self) -> &'static str {
+    /// 该类型下平台不满足要求、且全部候选均因此被剔除时的路由失败原因（R7）。
+    pub(crate) fn no_platform_err(&self) -> RouteFailReason {
+        RouteFailReason::NoPlatformFor(self.tag())
+    }
+
+    /// 请求类标签（[`NoPlatformKind`]，Tools 不携带 path）。
+    pub(crate) fn tag(&self) -> NoPlatformKind {
         match self {
-            RequestKind::Chat => "no_chat_platform",
-            RequestKind::Decision => "no_decision_platform",
-            RequestKind::Embedding => "no_embedding_platform",
-            RequestKind::Rerank => "no_rerank_platform",
-            RequestKind::Audio => "no_audio_platform",
-            RequestKind::Image => "no_image_platform",
-            RequestKind::Tools(_) => "no_tools_platform",
+            RequestKind::Chat => NoPlatformKind::Chat,
+            RequestKind::Decision => NoPlatformKind::Decision,
+            RequestKind::Embedding => NoPlatformKind::Embedding,
+            RequestKind::Rerank => NoPlatformKind::Rerank,
+            RequestKind::Audio => NoPlatformKind::Audio,
+            RequestKind::Image => NoPlatformKind::Image,
+            RequestKind::Tools(_) => NoPlatformKind::Tools,
         }
     }
 }
@@ -478,8 +411,9 @@ impl RouteInputs {
         group: &Group,
         kind: RequestKind<'_>,
     ) -> Result<Self, RouteFail> {
-        let group_platforms =
-            db::get_group_platforms(db, group.id).await.map_err(RouteFail::from)?;
+        let group_platforms = db::get_group_platforms(db, group.id).await.map_err(|e| {
+            RouteFail::new(RouteFailReason::InternalRead(e.into()))
+        })?;
         let decision_models = if kind == RequestKind::Decision {
             load_decision_models(db).await
         } else {
@@ -595,7 +529,7 @@ async fn select_candidates_inner(
         None => RouteInputs::load(db, group, kind).await?,
     };
     if group_platforms.is_empty() {
-        return Err("group has no platforms".to_string().into());
+        return Err(RouteFail::new(RouteFailReason::GroupNoPlatforms));
     }
 
     // R6：分组 model_mappings 显式指定的目标平台不支持该请求类型 → 直接报错（不忽略映射）。
@@ -615,7 +549,7 @@ async fn select_candidates_inner(
             group = %group.name, target_platform_id = target_id,
             "mapped target platform does not support this request kind"
         );
-        return Err(kind.no_platform_err().to_string().into());
+        return Err(RouteFail::new(kind.no_platform_err()));
     }
 
     let now_ms = db::now();
@@ -921,7 +855,7 @@ async fn select_candidates_inner(
                 "all candidates have unknown protocol; returning unknown_protocol error for audit log"
             );
             return Err(RouteFail {
-                reason: "unknown_protocol".to_string(),
+                reason: RouteFailReason::UnknownProtocol,
                 routing,
             });
         }
@@ -934,7 +868,7 @@ async fn select_candidates_inner(
                 "all candidates peak-disabled; returning peak_disabled error for audit log"
             );
             return Err(RouteFail {
-                reason: "peak_disabled".to_string(),
+                reason: RouteFailReason::PeakDisabled,
                 routing,
             });
         }
@@ -951,7 +885,7 @@ async fn select_candidates_inner(
                 "all candidates excluded by disabled slots; returning slot_disabled error for audit log"
             );
             return Err(RouteFail {
-                reason: "slot_disabled".to_string(),
+                reason: RouteFailReason::SlotDisabled,
                 routing,
             });
         }
@@ -967,7 +901,7 @@ async fn select_candidates_inner(
                 "all candidates rate-limited; returning rate_limit error for audit log"
             );
             return Err(RouteFail {
-                reason: "rate_limit".to_string(),
+                reason: RouteFailReason::RateLimit,
                 routing,
             });
         }
@@ -980,7 +914,7 @@ async fn select_candidates_inner(
                 "all candidates quota-window exhausted; returning quota_window_exhausted error for audit log"
             );
             return Err(RouteFail {
-                reason: crate::gateway::quota_window::QUOTA_BLOCKED_REASON.to_string(),
+                reason: RouteFailReason::QuotaWindowExhausted,
                 routing,
             });
         }
@@ -1010,7 +944,7 @@ async fn select_candidates_inner(
                 "all candidates quota-cooled; returning quota_exhausted error for audit log"
             );
             return Err(RouteFail {
-                reason: q.to_reason(),
+                reason: RouteFailReason::QuotaExhausted(q),
                 routing,
             });
         }
@@ -1022,7 +956,7 @@ async fn select_candidates_inner(
                 "all candidates rejected by request kind"
             );
             return Err(RouteFail {
-                reason: kind.no_platform_err().to_string(),
+                reason: kind.no_platform_err(),
                 routing,
             });
         }
@@ -1030,22 +964,21 @@ async fn select_candidates_inner(
         // 与其他排除原因并存 → 503（`client_not_allowed_mixed`，落库 blocked_reason 同名）。
         if client_rejected_count > 0 {
             let reason = if client_rejected_count == group_platforms.len() {
-                "client_not_allowed"
+                RouteFailReason::ClientNotAllowed
             } else {
-                "client_not_allowed_mixed"
+                RouteFailReason::ClientNotAllowedMixed
             };
             tracing::info!(
-                group = %group.name, client_rejected = client_rejected_count, reason,
+                group = %group.name, client_rejected = client_rejected_count, reason = %reason,
                 "candidates excluded by client whitelist; returning error for audit log"
             );
             return Err(RouteFail {
-                reason: reason.to_string(),
+                reason,
                 routing,
             });
         }
         return Err(RouteFail {
-            reason: "no available platform (all disabled, backing off, or circuit-broken)"
-                .to_string(),
+            reason: RouteFailReason::NoAvailablePlatform,
             routing,
         });
     }
@@ -1070,8 +1003,7 @@ async fn select_candidates_inner(
             "all candidates' model chains empty after supported_protocols filter"
         );
         return Err(RouteFail {
-            reason: "no available platform (all disabled, backing off, or circuit-broken)"
-                .to_string(),
+            reason: RouteFailReason::NoAvailablePlatform,
             routing,
         });
     }
@@ -1128,7 +1060,7 @@ async fn handle_single_platform(
             "single-platform group: unknown protocol, request blocked"
         );
         return Err(RouteFail {
-            reason: "unknown_protocol".to_string(),
+            reason: RouteFailReason::UnknownProtocol,
             routing: single_snapshot(only, group.routing_mode, RouteReason::UnknownProtocol),
         });
     }
@@ -1149,7 +1081,7 @@ async fn handle_single_platform(
             "single-platform group: request kind unsupported"
         );
         return Err(RouteFail {
-            reason: kind.no_platform_err().to_string(),
+            reason: kind.no_platform_err(),
             routing: single_snapshot(only, group.routing_mode, RouteReason::KindUnsupported),
         });
     }
@@ -1157,7 +1089,7 @@ async fn handle_single_platform(
     // 手动 Disabled 是唯一硬停
     if only.platform.status == PlatformStatus::Disabled {
         return Err(RouteFail {
-            reason: "group's only platform is manually disabled".to_string(),
+            reason: RouteFailReason::OnlyPlatformManuallyDisabled,
             routing: single_snapshot(only, group.routing_mode, RouteReason::DisabledManual),
         });
     }
@@ -1171,7 +1103,7 @@ async fn handle_single_platform(
         && only.platform.last_error.contains("[censorship_blocked]")
     {
         return Err(RouteFail {
-            reason: "group's only platform is censorship-blocked".to_string(),
+            reason: RouteFailReason::OnlyPlatformCensorshipBlocked,
             routing: single_snapshot(only, group.routing_mode, RouteReason::DisabledAuto),
         });
     }
@@ -1188,7 +1120,7 @@ async fn handle_single_platform(
             "single-platform group: peak-disabled, request blocked"
         );
         return Err(RouteFail {
-            reason: "peak_disabled".to_string(),
+            reason: RouteFailReason::PeakDisabled,
             routing: single_snapshot(only, group.routing_mode, RouteReason::PeakDisabled),
         });
     }
@@ -1209,7 +1141,7 @@ async fn handle_single_platform(
             "single-platform group: hit slot disabled, request blocked"
         );
         return Err(RouteFail {
-            reason: "slot_disabled".to_string(),
+            reason: RouteFailReason::SlotDisabled,
             routing: single_snapshot(only, group.routing_mode, slot_reason),
         });
     }
@@ -1226,7 +1158,7 @@ async fn handle_single_platform(
             "single-platform group: client not allowed by whitelist, request blocked"
         );
         return Err(RouteFail {
-            reason: "client_not_allowed".to_string(),
+            reason: RouteFailReason::ClientNotAllowed,
             routing: single_snapshot(only, group.routing_mode, RouteReason::ClientNotAllowed),
         });
     }
@@ -1244,7 +1176,7 @@ async fn handle_single_platform(
         let mut routing = single_snapshot(only, group.routing_mode, RouteReason::RateLimited);
         routing.note_retry_at_ms(at);
         return Err(RouteFail {
-            reason: "rate_limit".to_string(),
+            reason: RouteFailReason::RateLimit,
             routing,
         });
     }
@@ -1270,7 +1202,7 @@ async fn handle_single_platform(
             "single-platform group: no model serviceable by platform endpoint protocols, request blocked"
         );
         return Err(RouteFail {
-            reason: "slot_disabled".to_string(),
+            reason: RouteFailReason::SlotDisabled,
             routing: single_snapshot(only, group.routing_mode, RouteReason::ModelNotOnPlatform),
         });
     }
@@ -1605,7 +1537,7 @@ fn select_direct_candidates(
             .count();
         if client_rejected > 0 && client_rejected == direct_ids.len() {
             return Err(RouteFail {
-                reason: "client_not_allowed".to_string(),
+                reason: RouteFailReason::ClientNotAllowed,
                 routing,
             });
         }
@@ -1631,7 +1563,7 @@ fn select_direct_candidates(
                 "all direct-model platforms quota-cooled; returning quota_exhausted error for audit log"
             );
             return Err(RouteFail {
-                reason: q.to_reason(),
+                reason: RouteFailReason::QuotaExhausted(q),
                 routing,
             });
         }
@@ -1648,7 +1580,7 @@ fn select_direct_candidates(
                 "all direct-model platforms quota-window exhausted; returning quota_window_exhausted error for audit log"
             );
             return Err(RouteFail {
-                reason: crate::gateway::quota_window::QUOTA_BLOCKED_REASON.to_string(),
+                reason: RouteFailReason::QuotaWindowExhausted,
                 routing,
             });
         }
@@ -1657,7 +1589,7 @@ fn select_direct_candidates(
             "all direct-model platforms unavailable; returning direct_model_unavailable for audit log"
         );
         return Err(RouteFail {
-            reason: "direct_model_unavailable".to_string(),
+            reason: RouteFailReason::DirectModelUnavailable,
             routing,
         });
     }

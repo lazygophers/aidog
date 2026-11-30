@@ -23,7 +23,7 @@ pub(crate) use super::models::{
     ClientType, Group, Protocol, ProxyAttempt, ProxyLog, ProxyLogSettings, ProxyTimeoutSettings,
 };
 pub(crate) use super::router::{
-    ClientGate, QuotaExhausted, RequestKind, RouteFail, RouteResult, RouteInputs, ScheduleCtx, select_candidates_gated, select_candidates_preloaded,
+    ClientGate, NoPlatformKind, QuotaExhausted, RequestKind, RouteFail, RouteFailReason, RouteResult, RouteInputs, ScheduleCtx, select_candidates_gated, select_candidates_preloaded,
 };
 pub(crate) use aidog_adapter::{self as adapter, ChatRequest, ChatStreamEvent};
 pub(crate) use aidog_db::Db;
