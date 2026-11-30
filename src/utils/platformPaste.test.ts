@@ -791,3 +791,22 @@ describe("splitApiKeys", () => {
     expect(splitApiKeys("a, b;c\nb  d,,")).toEqual(["a", "b", "c", "d"]);
   });
 });
+
+// 超长剪贴板（如整段 base64 / 日志误粘）不得卡死主线程：ASSIGN_RE 曾因
+// `(?:[\w-]+)[\s_-]*(?:...)` 歧义量词对无冒号长文本 O(N²) 回溯（200KB 实测 115s，
+// UI 冻结）。预算断言锁住这类灾难性回溯（正常解析 <10ms，预算放宽到 1s 容机器抖动）。
+describe("parsePlatformPaste — 超长非匹配文本性能预算", () => {
+  const budgetMs = 1000;
+  const cases: [string, string][] = [
+    ["纯字母数字长串", "abcdefghij0123456789".repeat(5000)],
+    ["含下划线连字符长串（\\w 与 [\\s_-] 重叠回溯最坏形）", "a_b-cdef_ghij-klm1_".repeat(5000)],
+  ];
+  for (const [name, text] of cases) {
+    it(`${name}（${text.length} 字符）< ${budgetMs}ms`, () => {
+      const st = performance.now();
+      parsePlatformPaste(text, []);
+      const ms = performance.now() - st;
+      expect(ms).toBeLessThan(budgetMs);
+    }, 8000);
+  }
+});
