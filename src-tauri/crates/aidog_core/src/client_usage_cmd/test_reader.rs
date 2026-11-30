@@ -186,6 +186,7 @@ fn consent_on(clients: &[&str]) -> ClientUsageConsent {
 #[tokio::test]
 async fn disabled_consent_zero_read() {
     let _g = STATE_LOCK.lock().await;
+    let _home = aidog_db::test_support::HomeGuard::new();
     let (db, _dir) = aidog_db::test_support::four_file_db().await;
     let d = tmpdir();
     write_lines(d.path(), "a.jsonl", &[assistant("m1", "s", "claude-haiku-5-5", "2026-11-19T08:00:00Z", 1, 1, 0, 0)]);
@@ -195,6 +196,62 @@ async fn disabled_consent_zero_read() {
     let n = run_import(&db, root, &clients, false).await.unwrap();
     assert_eq!(n, 0, "关着零导入");
     assert_eq!(count_calls(&db).await, 0, "零文件读取");
+    let before = ROOT_PROBES.load(std::sync::atomic::Ordering::Relaxed);
+    let clients = adapter::codes().map(|c| c.to_string()).collect::<Vec<_>>();
+    assert_eq!(run_import(&db, None, &clients, false).await.unwrap(), 0);
+    assert_eq!(ROOT_PROBES.load(std::sync::atomic::Ordering::Relaxed), before, "未同意时不得探测客户端根目录");
+}
+
+struct ConsentSpy;
+static SPY_ROOT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static SPY_ENUMERATE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static SPY_SCAN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static CONSENT_SPY: ConsentSpy = ConsentSpy;
+
+impl adapter::Adapter for ConsentSpy {
+    fn root(&self) -> Option<std::path::PathBuf> {
+        SPY_ROOT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Some(std::path::PathBuf::from("synthetic"))
+    }
+    fn billing_platform(&self) -> &'static str { "" }
+    fn enumerate(&self, _: &std::path::Path) -> Vec<std::path::PathBuf> {
+        SPY_ENUMERATE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        vec![std::path::PathBuf::from("synthetic/session")]
+    }
+    fn enumerate_transcripts(&self, _: &std::path::Path) -> Vec<std::path::PathBuf> {
+        SPY_ENUMERATE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Vec::new()
+    }
+    fn scan(&self, _: &std::path::Path, _: u64, _: &str, _: &std::path::Path) -> Result<adapter::Scan, adapter::ScanError> {
+        SPY_SCAN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Err(adapter::ScanError::Other("synthetic".into()))
+    }
+}
+
+#[tokio::test]
+async fn disabled_consent_skips_injected_adapter() {
+    let _g = STATE_LOCK.lock().await;
+    let (db, _dir) = aidog_db::test_support::four_file_db().await;
+    save_consent(&db, &ClientUsageConsent::default()).await.unwrap();
+    let clients = vec!["synthetic".to_string()];
+    let get = |_: &str| Some(&CONSENT_SPY as &'static dyn adapter::Adapter);
+    assert_eq!(run_import_with(&db, None, &clients, false, get).await.unwrap(), 0);
+    assert_eq!(SPY_ROOT.load(std::sync::atomic::Ordering::SeqCst), 0, "根探测");
+    assert_eq!(SPY_ENUMERATE.load(std::sync::atomic::Ordering::SeqCst), 0, "枚举");
+    assert_eq!(SPY_SCAN.load(std::sync::atomic::Ordering::SeqCst), 0, "扫描");
+}
+
+#[tokio::test]
+async fn transcript_dual_consent_skips_injected_adapter() {
+    let _g = STATE_LOCK.lock().await;
+    let (db, _dir) = aidog_db::test_support::four_file_db().await;
+    for (usage, transcript) in [(false, false), (false, true), (true, false)] {
+        save_consent(&db, &if usage { consent_on(&["synthetic"]) } else { ClientUsageConsent::default() }).await.unwrap();
+        save_transcript_consent(&db, transcript).await.unwrap();
+        assert!(read_session_transcript_with(&db, "synthetic", "session", &CONSENT_SPY).await.is_err());
+        assert_eq!(SPY_ROOT.load(std::sync::atomic::Ordering::SeqCst), 0, "根探测");
+        assert_eq!(SPY_ENUMERATE.load(std::sync::atomic::Ordering::SeqCst), 0, "枚举");
+    }
 }
 
 /// 折算命中（内置价目）与未定价（cost NULL，不回落兜底单价）各一例。
