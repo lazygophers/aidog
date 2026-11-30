@@ -128,6 +128,8 @@
 
 票存本地 markdown：`.scratch/<feature-slug>/`（一 feature 一目录，票一文件；GitHub Issues 留作历史存档）。见 `docs/agents/issue-tracker.md`。
 
+**对外发布的实现票必须自包含**（先例：通知中心三票曾引用未提交的 `.scratch/` spec，外部接手人读不到）：问题定义、方案决策、测试决策、任务清单、验收标准全在票面正文内；总纲放首票正文，后续票引用票号，禁引用未提交的本地文件。发布前 grep 票面正文确认无 `.scratch/` 路径引用。
+
 ### Triage labels
 
 五个默认角色标签（needs-triage / needs-info / ready-for-agent / ready-for-human / wontfix），未改名。见 `docs/agents/triage-labels.md`。
