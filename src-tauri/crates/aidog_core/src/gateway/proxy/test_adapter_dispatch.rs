@@ -623,7 +623,6 @@ const ATLASCLOUD_OPENAI_ERROR: &str =
 
 #[tokio::test]
 async fn atlascloud_anthropic_endpoint_proxy_conversion_response_stream_error_and_usage() {
-    use aidog_adapter::platform::adapter_for;
 
     let (status, resp, hits) = glm_member_call(
         Protocol::AtlasCloud,
@@ -645,7 +644,7 @@ async fn atlascloud_anthropic_endpoint_proxy_conversion_response_stream_error_an
     );
     assert!(response.get("usage").is_some(), "{response}");
     let (input, output, cache_read, cache_write, cache_write_1h, _) =
-        adapter_for("atlascloud").extract_usage(ATLASCLOUD_ANTHROPIC_RESP);
+        aidog_adapter::platform::usage::extract_usage(ATLASCLOUD_ANTHROPIC_RESP);
     assert_eq!(
         (input, output, cache_read, cache_write, cache_write_1h),
         (6, 3, 2, 1, 0)
@@ -681,7 +680,6 @@ async fn atlascloud_anthropic_endpoint_proxy_conversion_response_stream_error_an
 
 #[tokio::test]
 async fn atlascloud_openai_endpoint_proxy_conversion_response_stream_error_and_usage() {
-    use aidog_adapter::platform::adapter_for;
 
     let (status, resp, hits) = glm_member_call(
         Protocol::AtlasCloud,
@@ -701,7 +699,7 @@ async fn atlascloud_openai_endpoint_proxy_conversion_response_stream_error_and_u
     assert_eq!(response["content"][0]["text"], "hi", "{response}");
     assert!(response.get("usage").is_some(), "{response}");
     let (input, output, cache_read, cache_write, cache_write_1h, _) =
-        adapter_for("atlascloud").extract_usage(ATLASCLOUD_OPENAI_RESP);
+        aidog_adapter::platform::usage::extract_usage(ATLASCLOUD_OPENAI_RESP);
     assert_eq!(
         (input, output, cache_read, cache_write, cache_write_1h),
         (6, 3, 4, 0, 0)
@@ -780,7 +778,6 @@ const DEEPSEEK_ANTHROPIC_ERROR: &str =
 
 #[tokio::test]
 async fn deepseek_openai_endpoint_proxy_conversion_response_stream_error_and_usage() {
-    use aidog_adapter::platform::adapter_for;
 
     let (status, resp, hits) = glm_member_call(
         Protocol::DeepSeek,
@@ -800,7 +797,7 @@ async fn deepseek_openai_endpoint_proxy_conversion_response_stream_error_and_usa
     assert_eq!(response["content"][0]["text"], "hi", "{response}");
     assert!(response.get("usage").is_some(), "{response}");
     let (input, output, cache_read, cache_write, cache_write_1h, _) =
-        adapter_for("deepseek").extract_usage(DEEPSEEK_OPENAI_RESP);
+        aidog_adapter::platform::usage::extract_usage(DEEPSEEK_OPENAI_RESP);
     assert_eq!(
         (input, output, cache_read, cache_write, cache_write_1h),
         (70, 20, 30, 0, 0)
@@ -843,7 +840,6 @@ async fn deepseek_openai_endpoint_proxy_conversion_response_stream_error_and_usa
 
 #[tokio::test]
 async fn deepseek_anthropic_endpoint_proxy_conversion_response_stream_error_and_usage() {
-    use aidog_adapter::platform::adapter_for;
 
     let (status, resp, hits) = glm_member_call(
         Protocol::DeepSeek,
@@ -865,7 +861,7 @@ async fn deepseek_anthropic_endpoint_proxy_conversion_response_stream_error_and_
     );
     assert!(response.get("usage").is_some(), "{response}");
     let (input, output, cache_read, cache_write, cache_write_1h, tools) =
-        adapter_for("deepseek").extract_usage(DEEPSEEK_ANTHROPIC_RESP);
+        aidog_adapter::platform::usage::extract_usage(DEEPSEEK_ANTHROPIC_RESP);
     assert_eq!(
         (input, output, cache_read, cache_write, cache_write_1h),
         (5, 3, 2, 0, 0)
@@ -997,7 +993,7 @@ async fn gemini_local_upstream_request_and_response() {
     assert_eq!(request["contents"][0]["parts"][0]["text"], "hi");
     let response: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(response["content"][0]["text"], "hi", "{response}");
-    let usage = aidog_adapter::platform::adapter_for("gemini").extract_usage(
+    let usage = aidog_adapter::platform::usage::extract_usage(
         r#"{"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":3,"cachedContentTokenCount":4}}"#,
     );
     assert_eq!((usage.0, usage.1, usage.2), (6, 3, 4));
@@ -1122,10 +1118,10 @@ async fn glm_openai_endpoint_error_body() {
 /// issue 113：`glm` 非流式 usage 抽取——openai 臂 input 扣除 cached_tokens（避免双重计价），cache_read = cached_tokens。
 #[tokio::test]
 async fn glm_usage_extraction_openai_and_anthropic() {
-    let pa = aidog_adapter::platform::adapter_for("glm");
-    let (i, o, c, cw, _, _) = pa.extract_usage(GLM_OPENAI_RESP);
+    let _pa = aidog_adapter::platform::adapter_for("glm");
+    let (i, o, c, cw, _, _) = aidog_adapter::platform::usage::extract_usage(GLM_OPENAI_RESP);
     assert_eq!((i, o, c, cw), (6, 3, 4, 0));
-    let (i, o, c, cw, _, _) = pa.extract_usage(GLM_ANTHROPIC_RESP);
+    let (i, o, c, cw, _, _) = aidog_adapter::platform::usage::extract_usage(GLM_ANTHROPIC_RESP);
     assert_eq!((i, o, c, cw), (6, 3, 4, 0));
 }
 
@@ -1320,10 +1316,10 @@ async fn glm_en_openai_endpoint_error_body() {
 /// issue 114：`glm_en` 非流式 usage 抽取——openai 臂 input 扣除 cached_tokens，cache_read = cached_tokens。
 #[tokio::test]
 async fn glm_en_usage_extraction_openai_and_anthropic() {
-    let pa = aidog_adapter::platform::adapter_for("glm_en");
-    let (i, o, c, cw, _, _) = pa.extract_usage(GLM_OPENAI_RESP);
+    let _pa = aidog_adapter::platform::adapter_for("glm_en");
+    let (i, o, c, cw, _, _) = aidog_adapter::platform::usage::extract_usage(GLM_OPENAI_RESP);
     assert_eq!((i, o, c, cw), (6, 3, 4, 0));
-    let (i, o, c, cw, _, _) = pa.extract_usage(GLM_ANTHROPIC_RESP);
+    let (i, o, c, cw, _, _) = aidog_adapter::platform::usage::extract_usage(GLM_ANTHROPIC_RESP);
     assert_eq!((i, o, c, cw), (6, 3, 4, 0));
 }
 
@@ -1471,20 +1467,20 @@ async fn glm_coding_openai_endpoint_error_body() {
 /// issue 115：`glm_coding` usage 抽取——openai 臂 input 扣除 cached_tokens，cache_read = cached_tokens。
 #[tokio::test]
 async fn glm_coding_usage_extraction_openai_and_anthropic() {
-    let pa = aidog_adapter::platform::adapter_for("glm_coding");
-    let (i, o, c, cw, _, _) = pa.extract_usage(GLM_OPENAI_RESP);
+    let _pa = aidog_adapter::platform::adapter_for("glm_coding");
+    let (i, o, c, cw, _, _) = aidog_adapter::platform::usage::extract_usage(GLM_OPENAI_RESP);
     assert_eq!((i, o, c, cw), (6, 3, 4, 0));
-    let (i, o, c, cw, _, _) = pa.extract_usage(GLM_ANTHROPIC_RESP);
+    let (i, o, c, cw, _, _) = aidog_adapter::platform::usage::extract_usage(GLM_ANTHROPIC_RESP);
     assert_eq!((i, o, c, cw), (6, 3, 4, 0));
 }
 
 /// issue 115：`glm_coding` 的 coding_plan 端点注入为 no-op（迁移前转发层同为 no-op，行为不变）。
 #[test]
 fn glm_coding_coding_plan_injection_is_noop() {
-    let pa = aidog_adapter::platform::adapter_for("glm_coding");
+    let _pa = aidog_adapter::platform::adapter_for("glm_coding");
     let mut body = serde_json::from_str::<serde_json::Value>(GLM_OPENAI_IN).unwrap();
     let before = body.clone();
-    pa.inject_coding_plan(&mut body, &Protocol::GlmCoding, &Protocol::OpenAI);
+    aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::GlmCoding, &Protocol::OpenAI);
     assert_eq!(body, before);
 }
 
@@ -1645,20 +1641,20 @@ async fn glm_coding_en_openai_endpoint_error_body() {
 /// issue 116：`glm_coding_en` usage 抽取——openai 臂 input 扣除 cached_tokens，cache_read = cached_tokens。
 #[tokio::test]
 async fn glm_coding_en_usage_extraction_openai_and_anthropic() {
-    let pa = aidog_adapter::platform::adapter_for("glm_coding_en");
-    let (i, o, c, cw, _, _) = pa.extract_usage(GLM_OPENAI_RESP);
+    let _pa = aidog_adapter::platform::adapter_for("glm_coding_en");
+    let (i, o, c, cw, _, _) = aidog_adapter::platform::usage::extract_usage(GLM_OPENAI_RESP);
     assert_eq!((i, o, c, cw), (6, 3, 4, 0));
-    let (i, o, c, cw, _, _) = pa.extract_usage(GLM_ANTHROPIC_RESP);
+    let (i, o, c, cw, _, _) = aidog_adapter::platform::usage::extract_usage(GLM_ANTHROPIC_RESP);
     assert_eq!((i, o, c, cw), (6, 3, 4, 0));
 }
 
 /// issue 116：`glm_coding_en` 的 coding_plan 端点注入为 no-op（迁移前转发层同为 no-op，行为不变）。
 #[test]
 fn glm_coding_en_coding_plan_injection_is_noop() {
-    let pa = aidog_adapter::platform::adapter_for("glm_coding_en");
+    let _pa = aidog_adapter::platform::adapter_for("glm_coding_en");
     let mut body = serde_json::from_str::<serde_json::Value>(GLM_OPENAI_IN).unwrap();
     let before = body.clone();
-    pa.inject_coding_plan(&mut body, &Protocol::GlmCodingEn, &Protocol::OpenAI);
+    aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::GlmCodingEn, &Protocol::OpenAI);
     assert_eq!(body, before);
 }
 
@@ -2024,10 +2020,10 @@ async fn kimi_coding_openai_passthrough_preserves_history_and_session_key() {
 #[test]
 fn kimi_family_usage_extraction() {
     for pt in KIMI_FAMILY {
-        let pa = aidog_adapter::platform::adapter_for(&pt.wire_str());
-        let (i, o, c, cw, _, _) = pa.extract_usage(KIMI_OPENAI_RESP);
+        let _pa = aidog_adapter::platform::adapter_for(&pt.wire_str());
+        let (i, o, c, cw, _, _) = aidog_adapter::platform::usage::extract_usage(KIMI_OPENAI_RESP);
         assert_eq!((i, o, c, cw), (6, 3, 4, 0), "{pt:?}");
-        let (i, o, c, cw, _, _) = pa.extract_usage(KIMI_ANTHROPIC_RESP);
+        let (i, o, c, cw, _, _) = aidog_adapter::platform::usage::extract_usage(KIMI_ANTHROPIC_RESP);
         assert_eq!((i, o, c, cw), (6, 3, 4, 0), "{pt:?}");
     }
 }
@@ -3447,14 +3443,13 @@ const CRAZYROUTER_ERROR: &str = r#"{"error":{"message":"model not found","type":
 
 #[tokio::test]
 async fn crazyrouter_openai_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(Protocol::CrazyRouter, Protocol::OpenAI, "gk94oa", "/v1/messages", r#"{"model":"cr-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (200, "application/json", CRAZYROUTER_OPENAI_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert_eq!(hits[0].0, "/chat/completions");
     let req: serde_json::Value = serde_json::from_str(&hits[0].1).unwrap();
     assert_eq!(req["model"], "cr-test");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&resp).unwrap()["content"][0]["text"], "hi");
-    assert_eq!(adapter_for("crazyrouter").extract_usage(CRAZYROUTER_OPENAI_RESP).0, 6);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(CRAZYROUTER_OPENAI_RESP).0, 6);
     let (status, resp, _) = glm_member_call(Protocol::CrazyRouter, Protocol::OpenAI, "gk94oas", "/v1/messages", r#"{"model":"cr-test","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", CRAZYROUTER_OPENAI_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert!(resp.contains("text_delta") && resp.contains("hi") && resp.contains("message_stop"), "{resp}");
@@ -3465,12 +3460,11 @@ async fn crazyrouter_openai_endpoint_dispatch() {
 
 #[tokio::test]
 async fn crazyrouter_anthropic_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(Protocol::CrazyRouter, Protocol::Anthropic, "gk94an", "/chat/completions", r#"{"model":"cr-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (200, "application/json", CRAZYROUTER_ANTHROPIC_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert_eq!(hits[0].0, "/v1/messages");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&resp).unwrap()["choices"][0]["message"]["content"], "hi");
-    assert_eq!(adapter_for("crazyrouter").extract_usage(CRAZYROUTER_ANTHROPIC_RESP).2, 2);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(CRAZYROUTER_ANTHROPIC_RESP).2, 2);
     let (status, resp, _) = glm_member_call(Protocol::CrazyRouter, Protocol::Anthropic, "gk94ans", "/chat/completions", r#"{"model":"cr-test","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", CRAZYROUTER_ANTHROPIC_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert!(resp.contains("hi") && resp.contains("[DONE]"), "{resp}");
@@ -3481,14 +3475,13 @@ async fn crazyrouter_anthropic_endpoint_dispatch() {
 
 #[tokio::test]
 async fn crazyrouter_gemini_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(Protocol::CrazyRouter, Protocol::Gemini, "gk94ge", "/v1/messages", r#"{"model":"cr-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (200, "application/json", CRAZYROUTER_GEMINI_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert_eq!(hits[0].0, "/v1beta/models/cr-test:generateContent");
     let req: serde_json::Value = serde_json::from_str(&hits[0].1).unwrap();
     assert_eq!(req["contents"][0]["parts"][0]["text"], "hi");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&resp).unwrap()["content"][0]["text"], "hi");
-    assert_eq!(adapter_for("crazyrouter").extract_usage(CRAZYROUTER_GEMINI_RESP).0, 6);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(CRAZYROUTER_GEMINI_RESP).0, 6);
     let (status, resp, _) = glm_member_call(Protocol::CrazyRouter, Protocol::Gemini, "gk94ges", "/v1/messages", r#"{"model":"cr-test","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", CRAZYROUTER_GEMINI_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert!(resp.contains("text_delta") && resp.contains("hi"), "{resp}");
@@ -3522,7 +3515,6 @@ async fn cline_family_openai_endpoint_stream() {
 /// 双成员覆盖，这里补 ClinePass 自己的非流式响应、usage 抽取与 400 错误路径；本地假上游）。
 #[tokio::test]
 async fn cline_pass_openai_endpoint_non_stream_and_error() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(
         Protocol::ClinePass,
         Protocol::OpenAI,
@@ -3541,7 +3533,7 @@ async fn cline_pass_openai_endpoint_non_stream_and_error() {
     assert_eq!(response["usage"]["prompt_tokens_details"]["cached_tokens"], 3);
     assert_eq!(response["usage"]["cost"], 0.00012);
     let (input, output, cache_read, cache_write, cache_write_1h, _) =
-        adapter_for("cline_pass").extract_usage(CLINE_OPENAI_RESP);
+        aidog_adapter::platform::usage::extract_usage(CLINE_OPENAI_RESP);
     assert_eq!(
         (input, output, cache_read, cache_write, cache_write_1h),
         (7, 2, 3, 0, 0)
@@ -3576,7 +3568,6 @@ const ZEN_ERROR: &str = r#"{"error":{"message":"free-tier chat is only available
 /// （header 注入另见 key 兜底测试；流式 chunk / 错误形状均走家族基座 OpenAI 构件默认）。
 #[tokio::test]
 async fn opencode_zen_openai_endpoint_non_stream_stream_and_error() {
-    use aidog_adapter::platform::adapter_for;
 
     let (status, resp, hits) = glm_member_call(
         Protocol::OpenCodeZen,
@@ -3596,7 +3587,7 @@ async fn opencode_zen_openai_endpoint_non_stream_stream_and_error() {
     // 基座口径：input 扣缓存 token（prompt 12 − cached 4 = 8；官方 opencode.tokens.input
     // 同语义「excludes cache reads and writes」）。
     let (input, output, cache_read, cache_write, cache_write_1h, _) =
-        adapter_for("opencode_zen").extract_usage(ZEN_OPENAI_RESP);
+        aidog_adapter::platform::usage::extract_usage(ZEN_OPENAI_RESP);
     assert_eq!(
         (input, output, cache_read, cache_write, cache_write_1h),
         (8, 3, 4, 0, 0)
@@ -3750,7 +3741,6 @@ const CC_DECISION_RESP: &str = r#"{"model":"cc-jev-1","answers":[{"type":"noul",
 /// 流式末帧带 usage 后 `[DONE]`；400 unsupported_model（官方 code）原样回客户端。
 #[tokio::test]
 async fn commandcode_openai_endpoint_request_response_stream_error_usage() {
-    use aidog_adapter::platform::adapter_for;
 
     let (status, resp, hits) = glm_member_call(
         Protocol::CommandCode,
@@ -3770,7 +3760,7 @@ async fn commandcode_openai_endpoint_request_response_stream_error_usage() {
     assert_eq!(response["content"][0]["text"], "hi", "{response}");
     assert!(response.get("usage").is_some(), "{response}");
     let (input, output, cache_read, cache_write, cache_write_1h, _) =
-        adapter_for("commandcode").extract_usage(CC_OPENAI_RESP);
+        aidog_adapter::platform::usage::extract_usage(CC_OPENAI_RESP);
     assert_eq!(
         (input, output, cache_read, cache_write, cache_write_1h),
         (4, 3, 2, 0, 0)
@@ -3862,7 +3852,6 @@ async fn commandcode_anthropic_endpoint_request_response_stream_error() {
 /// usage 走 responses 缓存臂（cached_tokens 从 input 扣减）。
 #[tokio::test]
 async fn commandcode_openai_responses_endpoint_request_response_stream_usage() {
-    use aidog_adapter::platform::adapter_for;
 
     let (status, resp, hits) = glm_member_call(
         Protocol::CommandCode,
@@ -3881,7 +3870,7 @@ async fn commandcode_openai_responses_endpoint_request_response_stream_usage() {
     assert_eq!(response["choices"][0]["message"]["content"], "hi", "{response}");
     assert!(response.get("usage").is_some(), "{response}");
     let (input, output, cache_read, cache_write, cache_write_1h, _) =
-        adapter_for("commandcode").extract_usage(CC_RESPONSES_RESP);
+        aidog_adapter::platform::usage::extract_usage(CC_RESPONSES_RESP);
     // responses 官方公式：ordinary input = input_tokens − cached。
     assert_eq!(
         (input, output, cache_read, cache_write, cache_write_1h),
@@ -4001,14 +3990,13 @@ const LITELLM_ERROR: &str = r#"{"error":{"message":"Invalid Virtual Key","type":
 /// 401 归服务类；usage 缓存扣减（prompt 10 − cached 4 = 6）。
 #[tokio::test]
 async fn litellm_openai_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(Protocol::LiteLLM, Protocol::OpenAI, "gk98oa", "/v1/messages", r#"{"model":"lt-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (200, "application/json", LITELLM_OPENAI_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert_eq!(hits[0].0, "/chat/completions");
     let req: serde_json::Value = serde_json::from_str(&hits[0].1).unwrap();
     assert_eq!(req["model"], "lt-test");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&resp).unwrap()["content"][0]["text"], "hi");
-    assert_eq!(adapter_for("litellm").extract_usage(LITELLM_OPENAI_RESP).0, 6);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(LITELLM_OPENAI_RESP).0, 6);
     let (status, resp, _) = glm_member_call(Protocol::LiteLLM, Protocol::OpenAI, "gk98oas", "/v1/messages", r#"{"model":"lt-test","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", LITELLM_OPENAI_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert!(resp.contains("text_delta") && resp.contains("hi") && resp.contains("message_stop"), "{resp}");
@@ -4034,12 +4022,11 @@ const LITELLM_ANTHROPIC_BUDGET_ERROR: &str = r#"{"type":"error","error":{"type":
 /// 流式透传标准事件；预算错误归服务类、末次尝试原样透传。
 #[tokio::test]
 async fn litellm_anthropic_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(Protocol::LiteLLM, Protocol::Anthropic, "gk98an", "/chat/completions", r#"{"model":"lt-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (200, "application/json", LITELLM_ANTHROPIC_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert_eq!(hits[0].0, "/v1/messages");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&resp).unwrap()["choices"][0]["message"]["content"], "hi");
-    assert_eq!(adapter_for("litellm").extract_usage(LITELLM_ANTHROPIC_RESP).2, 2);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(LITELLM_ANTHROPIC_RESP).2, 2);
     let (status, resp, _) = glm_member_call(Protocol::LiteLLM, Protocol::Anthropic, "gk98ans", "/chat/completions", r#"{"model":"lt-test","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", LITELLM_ANTHROPIC_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert!(resp.contains("hi") && resp.contains("[DONE]"), "{resp}");
@@ -4097,14 +4084,13 @@ const INK_ERROR: &str = r#"{"error":{"message":"invalid api key","type":"authent
 /// 401 归服务类；usage 缓存扣减（prompt 10 − cached 4 = 6）。
 #[tokio::test]
 async fn intern_inkstone_openai_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(Protocol::InternInkstone, Protocol::OpenAI, "gk97oa", "/v1/messages", r#"{"model":"ink-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (200, "application/json", INK_OPENAI_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert_eq!(hits[0].0, "/chat/completions");
     let req: serde_json::Value = serde_json::from_str(&hits[0].1).unwrap();
     assert_eq!(req["model"], "ink-test");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&resp).unwrap()["content"][0]["text"], "hi");
-    assert_eq!(adapter_for("intern_inkstone").extract_usage(INK_OPENAI_RESP).0, 6);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(INK_OPENAI_RESP).0, 6);
     let (status, resp, _) = glm_member_call(Protocol::InternInkstone, Protocol::OpenAI, "gk97oas", "/v1/messages", r#"{"model":"ink-test","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", INK_OPENAI_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert!(resp.contains("text_delta") && resp.contains("hi") && resp.contains("message_stop"), "{resp}");
@@ -4117,7 +4103,6 @@ async fn intern_inkstone_openai_endpoint_dispatch() {
 /// usage 走 responses 缓存臂（ordinary input = input − cached）。
 #[tokio::test]
 async fn intern_inkstone_openai_responses_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(Protocol::InternInkstone, Protocol::OpenAIResponses, "gk97or", "/chat/completions", r#"{"model":"ink-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (200, "application/json", INK_RESPONSES_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert_eq!(hits[0].0, "/responses");
@@ -4126,7 +4111,7 @@ async fn intern_inkstone_openai_responses_endpoint_dispatch() {
     let response: serde_json::Value = serde_json::from_str(&resp).unwrap();
     assert_eq!(response["choices"][0]["message"]["content"], "hi");
     let (input, output, cache_read, cache_write, cache_write_1h, _) =
-        adapter_for("intern_inkstone").extract_usage(INK_RESPONSES_RESP);
+        aidog_adapter::platform::usage::extract_usage(INK_RESPONSES_RESP);
     assert_eq!((input, output, cache_read, cache_write, cache_write_1h), (2, 2, 4, 0, 0));
     let (status, resp, _) = glm_member_call(Protocol::InternInkstone, Protocol::OpenAIResponses, "gk97ors", "/chat/completions", r#"{"model":"ink-test","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", INK_RESPONSES_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
@@ -4253,11 +4238,11 @@ async fn bailian_coding_en_default_wires_conversion_and_cache() {
 
 #[test]
 fn bailian_coding_en_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("bailian_coding_en");
+    let _adapter = aidog_adapter::platform::adapter_for("bailian_coding_en");
     for wire in [Protocol::OpenAI, Protocol::Anthropic] {
         let mut body = serde_json::json!({"model": "example", "messages": [{"role": "user", "content": "hi"}]});
         let before = body.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::BailianCodingEn, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::BailianCodingEn, &wire);
         assert_eq!(body, before, "{wire:?}");
     }
 }
@@ -4295,7 +4280,6 @@ async fn configured_endpoint_dispatch(platform: Protocol, name: &str) {
 // Synthetic endpoint fixtures exercise user-configurable protocols; they do not assert provider support.
 #[tokio::test]
 async fn longcat_completions_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let request = r#"{"model":"legacy-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#;
     let response = r#"{"id":"cmpl-test","object":"text_completion","model":"legacy-test","choices":[{"text":"hello","index":0,"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}}"#;
     let stream = "data: {\"id\":\"cmpl-test\",\"object\":\"text_completion\",\"choices\":[{\"text\":\"hello\",\"index\":0}]}\n\ndata: {\"id\":\"cmpl-test\",\"object\":\"text_completion\",\"choices\":[{\"text\":\"\",\"index\":0,\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
@@ -4304,7 +4288,7 @@ async fn longcat_completions_endpoint_dispatch() {
     assert_eq!(hits[0].0, "/completions");
     assert!(hits[0].1.contains("hi"), "{}", hits[0].1);
     assert!(body.contains("hello"), "{body}");
-    assert_eq!(adapter_for("longcat").extract_usage(response).0, 4);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(response).0, 4);
     let streaming_request = r#"{"model":"legacy-test","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#;
     let (status, body, _) = glm_member_call(Protocol::Longcat, Protocol::OpenAICompletions, "longcat-completions-stream", "/v1/messages", streaming_request, (200, "text/event-stream", stream)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -4316,14 +4300,13 @@ async fn longcat_completions_endpoint_dispatch() {
 
 #[tokio::test]
 async fn longcat_gemini_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let request = r#"{"model":"cr-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#;
     let (status, body, hits) = glm_member_call(Protocol::Longcat, Protocol::Gemini, "longcat-gemini", "/v1/messages", request, (200, "application/json", CRAZYROUTER_GEMINI_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(hits[0].0, "/v1beta/models/cr-test:generateContent");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&hits[0].1).unwrap()["contents"][0]["parts"][0]["text"], "hi");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&body).unwrap()["content"][0]["text"], "hi");
-    assert_eq!(adapter_for("longcat").extract_usage(CRAZYROUTER_GEMINI_RESP).0, 6);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(CRAZYROUTER_GEMINI_RESP).0, 6);
     let stream = r#"{"model":"cr-test","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#;
     let (status, body, _) = glm_member_call(Protocol::Longcat, Protocol::Gemini, "longcat-gemini-stream", "/v1/messages", stream, (200, "text/event-stream", CRAZYROUTER_GEMINI_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -4335,13 +4318,12 @@ async fn longcat_gemini_endpoint_dispatch() {
 
 #[tokio::test]
 async fn longcat_responses_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let request = r#"{"model":"ink-test","messages":[{"role":"user","content":"hi"}]}"#;
     let (status, body, hits) = glm_member_call(Protocol::Longcat, Protocol::OpenAIResponses, "longcat-responses", "/chat/completions", request, (200, "application/json", INK_RESPONSES_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(hits[0].0, "/responses");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&body).unwrap()["choices"][0]["message"]["content"], "hi");
-    assert_eq!(adapter_for("longcat").extract_usage(INK_RESPONSES_RESP).2, 4);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(INK_RESPONSES_RESP).2, 4);
     let stream_request = r#"{"model":"ink-test","stream":true,"messages":[{"role":"user","content":"hi"}]}"#;
     let (status, body, _) = glm_member_call(Protocol::Longcat, Protocol::OpenAIResponses, "longcat-responses-stream", "/chat/completions", stream_request, (200, "text/event-stream", INK_RESPONSES_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -4355,12 +4337,11 @@ async fn longcat_responses_endpoint_dispatch() {
 /// usage 缓存读臂。
 #[tokio::test]
 async fn intern_inkstone_anthropic_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(Protocol::InternInkstone, Protocol::Anthropic, "gk97an", "/chat/completions", r#"{"model":"ink-test","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (200, "application/json", INK_ANTHROPIC_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert_eq!(hits[0].0, "/v1/messages");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&resp).unwrap()["choices"][0]["message"]["content"], "hi");
-    assert_eq!(adapter_for("intern_inkstone").extract_usage(INK_ANTHROPIC_RESP).2, 2);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(INK_ANTHROPIC_RESP).2, 2);
     let (status, resp, _) = glm_member_call(Protocol::InternInkstone, Protocol::Anthropic, "gk97ans", "/chat/completions", r#"{"model":"ink-test","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", INK_ANTHROPIC_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert!(resp.contains("hi") && resp.contains("[DONE]"), "{resp}");
@@ -4392,14 +4373,13 @@ const LONGCAT_ERROR: &str = r#"{"error":{"code":"rate_limit_exceeded","message":
 /// 429 限频归服务类、末次尝试原样透传；usage 无缓存字段（prompt 10 全额计 input）。
 #[tokio::test]
 async fn longcat_openai_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(Protocol::Longcat, Protocol::OpenAI, "gk99oa", "/v1/messages", r#"{"model":"LongCat-2.5-Preview","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (200, "application/json", LONGCAT_OPENAI_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert_eq!(hits[0].0, "/chat/completions");
     let req: serde_json::Value = serde_json::from_str(&hits[0].1).unwrap();
     assert_eq!(req["model"], "LongCat-2.5-Preview");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&resp).unwrap()["content"][0]["text"], "hi");
-    assert_eq!(adapter_for("longcat").extract_usage(LONGCAT_OPENAI_RESP).0, 10);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(LONGCAT_OPENAI_RESP).0, 10);
     let (status, resp, _) = glm_member_call(Protocol::Longcat, Protocol::OpenAI, "gk99oas", "/v1/messages", r#"{"model":"LongCat-2.5-Preview","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", LONGCAT_OPENAI_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert!(resp.contains("text_delta") && resp.contains("hi") && resp.contains("message_stop"), "{resp}");
@@ -4412,12 +4392,11 @@ async fn longcat_openai_endpoint_dispatch() {
 /// usage 走基座 anthropic 臂（input 6 − cache 0）。
 #[tokio::test]
 async fn longcat_anthropic_endpoint_dispatch() {
-    use aidog_adapter::platform::adapter_for;
     let (status, resp, hits) = glm_member_call(Protocol::Longcat, Protocol::Anthropic, "gk99an", "/chat/completions", r#"{"model":"LongCat-2.5-Preview","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (200, "application/json", LONGCAT_ANTHROPIC_RESP)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert_eq!(hits[0].0, "/v1/messages");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&resp).unwrap()["choices"][0]["message"]["content"], "hi");
-    assert_eq!(adapter_for("longcat").extract_usage(LONGCAT_ANTHROPIC_RESP).0, 6);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(LONGCAT_ANTHROPIC_RESP).0, 6);
     let (status, resp, _) = glm_member_call(Protocol::Longcat, Protocol::Anthropic, "gk99ans", "/chat/completions", r#"{"model":"LongCat-2.5-Preview","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", LONGCAT_ANTHROPIC_SSE)).await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     assert!(resp.contains("hi") && resp.contains("[DONE]"), "{resp}");
@@ -4428,11 +4407,11 @@ async fn longcat_anthropic_endpoint_dispatch() {
 
 #[test]
 fn qianfan_coding_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("qianfan_coding");
+    let _adapter = aidog_adapter::platform::adapter_for("qianfan_coding");
     for wire in [Protocol::OpenAI, Protocol::Anthropic] {
         let mut body = serde_json::json!({"model": "example", "messages": [{"role": "user", "content": "hi"}]});
         let before = body.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::QianfanCoding, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::QianfanCoding, &wire);
         assert_eq!(body, before, "{wire:?}");
     }
 }
@@ -4573,11 +4552,11 @@ event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n";
 /// 注入不透传：sensenova 非 coding plan 成员，`inject_coding_plan` 对两种 wire 均不改请求体。
 #[test]
 fn sensenova_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("sensenova");
+    let _adapter = aidog_adapter::platform::adapter_for("sensenova");
     for wire in [Protocol::OpenAI, Protocol::Anthropic] {
         let mut body = serde_json::json!({"model": "sensenova-6.8-flash-lite", "messages": [{"role": "user", "content": "hi"}]});
         let before = body.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::SenseNova, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::SenseNova, &wire);
         assert_eq!(body, before, "{wire:?}");
     }
 }
@@ -4843,10 +4822,10 @@ fn claude_code_member_registry_semantics() {
     for wire in [Protocol::Anthropic, Protocol::OpenAI] {
         let mut body = serde_json::json!({"model":"claude-sonnet-5","messages":[{"role":"user","content":"hi"}]});
         let before = body.clone();
-        cc.inject_coding_plan(&mut body, &Protocol::ClaudeCode, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::ClaudeCode, &wire);
         assert_eq!(body, before, "{wire:?} coding_plan 注入必须 noop");
     }
-    let (i, o, cr, _cw, _cw1h, tools) = cc.extract_usage(
+    let (i, o, cr, _cw, _cw1h, tools) = aidog_adapter::platform::usage::extract_usage(
         r#"{"usage":{"input_tokens":7,"output_tokens":4,"cache_read_input_tokens":2,"server_tool_use":{"web_search_requests":1}}}"#,
     );
     assert_eq!((i, o, cr, tools.len()), (7, 4, 2, 1), "usage 走基座 anthropic 臂");
@@ -4877,12 +4856,12 @@ const CODEX_ERROR_401: &str = r#"{"error":{"message":"Invalid API key provided",
 /// 注入不透传：codex 非 coding plan 成员，`inject_coding_plan` 对各 wire 均不改请求体。
 #[test]
 fn codex_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("codex");
+    let _adapter = aidog_adapter::platform::adapter_for("codex");
     for wire in [Protocol::OpenAI, Protocol::OpenAIResponses, Protocol::Anthropic] {
         let mut body =
             serde_json::json!({"model": "gpt-6.2-astra", "messages": [{"role": "user", "content": "hi"}]});
         let before = body.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::Codex, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::Codex, &wire);
         assert_eq!(body, before, "{wire:?}");
     }
 }
@@ -4906,8 +4885,7 @@ async fn codex_openai_responses_endpoint_dispatch() {
     assert_eq!(response["usage"]["input_tokens"], 10, "{response}");
     assert_eq!(response["usage"]["output_tokens"], 3, "{response}");
     assert_eq!(response["usage"]["cache_read_input_tokens"], 4, "{response}");
-    let (input, output, cache_read, cache_write, cache_write_1h, _) = aidog_adapter::platform::adapter_for("codex")
-        .extract_usage(CODEX_RESPONSES_RESP);
+    let (input, output, cache_read, cache_write, cache_write_1h, _) = aidog_adapter::platform::usage::extract_usage(CODEX_RESPONSES_RESP);
     assert_eq!((input, output, cache_read, cache_write, cache_write_1h), (5, 3, 4, 1, 0), "responses 缓存臂：ordinary input = input − cached − cache_write");
 
     let (status, resp, _) = glm_member_call(Protocol::Codex, Protocol::OpenAIResponses, "gk152ors", "/v1/messages", r#"{"model":"gpt-6.2-astra","max_tokens":32,"stream":true,"messages":[{"role":"user","content":"hi"}]}"#, (200, "text/event-stream", CODEX_RESPONSES_SSE)).await;
@@ -4969,9 +4947,9 @@ async fn openai_openai_endpoint_dispatch() {
 /// 注入不透传：`openai` 非 coding plan 成员，`inject_coding_plan` 对 openai wire 不改请求体。
 #[test]
 fn openai_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("openai");
+    let _adapter = aidog_adapter::platform::adapter_for("openai");
     let mut body = serde_json::json!({"model": "gpt-5.6-terra", "messages": [{"role": "user", "content": "hi"}]});
-    adapter.inject_coding_plan(&mut body, &Protocol::OpenAI, &Protocol::OpenAI);
+    aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::OpenAI, &Protocol::OpenAI);
     assert_eq!(body["prompt_cache_key"], serde_json::Value::Null, "openai 非 coding plan，不应注入 prompt_cache_key: {body}");
 }
 
@@ -5047,9 +5025,9 @@ async fn newapi_configured_endpoint_dispatch() {
 /// usage 抽取按官方 Response Body 形状（ChatCompletions 页 cached_tokens 缓存臂扣减）。
 #[test]
 fn newapi_usage_extraction_follows_official_shape() {
-    let adapter = aidog_adapter::platform::adapter_for("newapi");
+    let _adapter = aidog_adapter::platform::adapter_for("newapi");
     let body = r#"{"usage":{"prompt_tokens":19,"completion_tokens":10,"total_tokens":29,"prompt_tokens_details":{"cached_tokens":6},"completion_tokens_details":{"reasoning_tokens":4}}}"#;
-    let (input, output, cache_read, cache_write, cache_write_1h, _) = adapter.extract_usage(body);
+    let (input, output, cache_read, cache_write, cache_write_1h, _) = aidog_adapter::platform::usage::extract_usage(body);
     assert_eq!((input, output, cache_read, cache_write, cache_write_1h), (13, 10, 6, 0, 0), "cached_tokens 在 prompt_tokens 内须扣减");
 }
 
@@ -5064,11 +5042,11 @@ async fn newapi_openai_endpoint_error_body() {
 /// 注入不透传：newapi 无 coding plan 平台级注入，`inject_coding_plan` 对各 wire 不改请求体。
 #[test]
 fn newapi_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("newapi");
+    let _adapter = aidog_adapter::platform::adapter_for("newapi");
     for wire in [Protocol::OpenAI, Protocol::OpenAIResponses, Protocol::Anthropic, Protocol::Gemini] {
         let mut body = serde_json::json!({"model": "np-test", "messages": [{"role": "user", "content": "hi"}]});
         let before = body.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::NewApi, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::NewApi, &wire);
         assert_eq!(body, before, "{wire:?}");
     }
 }
@@ -5079,9 +5057,9 @@ fn newapi_injection_is_noop() {
 /// chat completions 形状（`prompt_tokens_details.cached_tokens` 缓存臂扣减）。
 #[test]
 fn therouter_usage_extraction_follows_official_shape() {
-    let adapter = aidog_adapter::platform::adapter_for("therouter");
+    let _adapter = aidog_adapter::platform::adapter_for("therouter");
     let body = r#"{"usage":{"prompt_tokens":19,"completion_tokens":10,"total_tokens":29,"prompt_tokens_details":{"cached_tokens":6}}}"#;
-    let (input, output, cache_read, cache_write, cache_write_1h, _) = adapter.extract_usage(body);
+    let (input, output, cache_read, cache_write, cache_write_1h, _) = aidog_adapter::platform::usage::extract_usage(body);
     assert_eq!((input, output, cache_read, cache_write, cache_write_1h), (13, 10, 6, 0, 0), "cached_tokens 在 prompt_tokens 内须扣减");
 }
 
@@ -5120,11 +5098,11 @@ fn therouter_402_insufficient_credits_classified_service() {
 /// 注入不透传：therouter 无 coding plan（非编码套餐平台），`inject_coding_plan` 对各 wire 不改请求体。
 #[test]
 fn therouter_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("therouter");
+    let _adapter = aidog_adapter::platform::adapter_for("therouter");
     for wire in [Protocol::OpenAI, Protocol::OpenAIResponses, Protocol::Anthropic, Protocol::Gemini] {
         let mut body = serde_json::json!({"model": "tr-test", "messages": [{"role": "user", "content": "hi"}]});
         let before = body.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::TheRouter, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::TheRouter, &wire);
         assert_eq!(body, before, "{wire:?}");
     }
 }
@@ -5138,11 +5116,11 @@ fn therouter_injection_is_noop() {
 /// 注入不透传：sensenova_en 非 coding plan 成员，`inject_coding_plan` 对两种 wire 均不改请求体。
 #[test]
 fn sensenova_en_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("sensenova_en");
+    let _adapter = aidog_adapter::platform::adapter_for("sensenova_en");
     for wire in [Protocol::OpenAI, Protocol::Anthropic] {
         let mut body = serde_json::json!({"model": "sensenova-6.8-flash-lite", "messages": [{"role": "user", "content": "hi"}]});
         let before = body.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::SenseNovaEn, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::SenseNovaEn, &wire);
         assert_eq!(body, before, "{wire:?}");
     }
 }
@@ -5222,11 +5200,11 @@ const SILICONFLOW_ANTHROPIC_SSE: &str = concat!(
 /// 注入不透传：siliconflow 非 coding plan 成员，`inject_coding_plan` 对两种 wire 均不改请求体。
 #[test]
 fn siliconflow_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("siliconflow");
+    let _adapter = aidog_adapter::platform::adapter_for("siliconflow");
     for wire in [Protocol::OpenAI, Protocol::Anthropic] {
         let mut body = serde_json::json!({"model": "deepseek-ai/DeepSeek-V3.2", "messages": [{"role": "user", "content": "hi"}]});
         let before = body.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::SiliconFlow, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::SiliconFlow, &wire);
         assert_eq!(body, before, "{wire:?}");
     }
 }
@@ -5253,8 +5231,8 @@ async fn siliconflow_openai_endpoint_dispatch() {
     assert!(resp.contains("text_delta") && resp.contains("hi") && resp.contains("message_stop"), "{resp}");
     assert!(!resp.contains("[DONE]"), "OpenAI upstream terminator must not leak into Anthropic output: {resp}");
     assert!(resp.contains("\"input_tokens\":10") && resp.contains("\"output_tokens\":3"), "{resp}");
-    assert_eq!(aidog_adapter::platform::adapter_for("siliconflow").extract_usage(SILICONFLOW_OPENAI_RESP).0, 4, "input 扣缓存命中 10−6=4");
-    assert_eq!(aidog_adapter::platform::adapter_for("siliconflow").extract_usage(SILICONFLOW_OPENAI_RESP).2, 6);
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(SILICONFLOW_OPENAI_RESP).0, 4, "input 扣缓存命中 10−6=4");
+    assert_eq!(aidog_adapter::platform::usage::extract_usage(SILICONFLOW_OPENAI_RESP).2, 6);
     let (status, resp, _) = glm_member_call(Protocol::SiliconFlow, Protocol::OpenAI, "gk133oae", "/v1/messages", r#"{"model":"deepseek-ai/DeepSeek-V3.2","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}"#, (400, "application/json", SILICONFLOW_ERROR)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{resp}");
     assert!(resp.contains("Model does not exist"), "{resp}");
@@ -5372,20 +5350,20 @@ async fn siliconflow_en_anthropic_endpoint_dispatch() {
 /// usage 抽取直验官方形状：openai 缓存三件（cached_tokens 在 prompt_tokens 内扣减）。
 #[test]
 fn siliconflow_en_usage_extraction_follows_official_shape() {
-    let adapter = aidog_adapter::platform::adapter_for("siliconflow_en");
+    let _adapter = aidog_adapter::platform::adapter_for("siliconflow_en");
     let body = r#"{"usage":{"prompt_tokens":19,"completion_tokens":10,"total_tokens":29,"prompt_tokens_details":{"cached_tokens":6},"prompt_cache_hit_tokens":6,"prompt_cache_miss_tokens":13}}"#;
-    let (input, output, cache_read, cache_write, cache_write_1h, _) = adapter.extract_usage(body);
+    let (input, output, cache_read, cache_write, cache_write_1h, _) = aidog_adapter::platform::usage::extract_usage(body);
     assert_eq!((input, output, cache_read, cache_write, cache_write_1h), (13, 10, 6, 0, 0), "cached_tokens 在 prompt_tokens 内须扣减");
 }
 
 /// 注入不透传：siliconflow_en 非 coding plan，`inject_coding_plan` 对各 wire 不改请求体。
 #[test]
 fn siliconflow_en_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("siliconflow_en");
+    let _adapter = aidog_adapter::platform::adapter_for("siliconflow_en");
     for wire in [Protocol::OpenAI, Protocol::OpenAIResponses, Protocol::Anthropic, Protocol::Gemini] {
         let mut body = serde_json::json!({"model": "m", "messages": [{"role": "user", "content": "hi"}]});
         let before = body.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::SiliconFlowEn, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::SiliconFlowEn, &wire);
         assert_eq!(body, before, "{wire:?}");
     }
 }
@@ -5400,11 +5378,11 @@ fn siliconflow_en_injection_is_noop() {
 /// `inject_coding_plan` 对两种 wire 均不改请求体。
 #[test]
 fn stepfun_injection_is_noop() {
-    let adapter = aidog_adapter::platform::adapter_for("stepfun");
+    let _adapter = aidog_adapter::platform::adapter_for("stepfun");
     for wire in [Protocol::OpenAI, Protocol::Anthropic] {
         let mut body = serde_json::json!({"model": "step-5-preview", "messages": [{"role": "user", "content": "hi"}]});
         let before = body.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::StepFun, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::StepFun, &wire);
         assert_eq!(body, before, "{wire:?}");
     }
 }
@@ -5413,9 +5391,9 @@ fn stepfun_injection_is_noop() {
 /// `prompt_tokens_details.cached_tokens` 在 prompt_tokens 内，抽取时扣减。
 #[test]
 fn stepfun_usage_extraction_follows_official_shape() {
-    let adapter = aidog_adapter::platform::adapter_for("stepfun");
+    let _adapter = aidog_adapter::platform::adapter_for("stepfun");
     let body = r#"{"usage":{"prompt_tokens":19,"completion_tokens":10,"total_tokens":29,"prompt_tokens_details":{"cached_tokens":6}}}"#;
-    let (input, output, cache_read, cache_write, cache_write_1h, _) = adapter.extract_usage(body);
+    let (input, output, cache_read, cache_write, cache_write_1h, _) = aidog_adapter::platform::usage::extract_usage(body);
     assert_eq!((input, output, cache_read, cache_write, cache_write_1h), (13, 10, 6, 0, 0), "cached_tokens 在 prompt_tokens 内须扣减");
 }
 
@@ -5459,11 +5437,11 @@ async fn stepfun_anthropic_endpoint_error_body() {
 // issue 137：Coding Plan 的注入保持原有 no-op，两个端点均不新增套餐字段。
 #[test]
 fn tencent_coding_injection_preserves_body() {
-    let adapter = aidog_adapter::platform::adapter_for("tencent_coding");
+    let _adapter = aidog_adapter::platform::adapter_for("tencent_coding");
     for wire in [Protocol::OpenAI, Protocol::Anthropic] {
         let original = serde_json::json!({"model": "test-model", "messages": []});
         let mut body = original.clone();
-        adapter.inject_coding_plan(&mut body, &Protocol::TencentCoding, &wire);
+        aidog_adapter::platform::hooks::inject_coding_plan_fields(&mut body, &Protocol::TencentCoding, &wire);
         assert_eq!(body, original, "{wire:?}");
     }
 }
@@ -5492,9 +5470,9 @@ async fn tencent_coding_anthropic_endpoint_error_body() {
 
 #[test]
 fn stepfun_en_flat_usage_extraction_follows_official_shape() {
-    let adapter = aidog_adapter::platform::adapter_for("stepfun_en");
+    let _adapter = aidog_adapter::platform::adapter_for("stepfun_en");
     let body = r#"{"usage":{"prompt_tokens":19,"cached_tokens":6,"completion_tokens":10,"total_tokens":29}}"#;
-    let (input, output, cache_read, cache_write, cache_write_1h, _) = adapter.extract_usage(body);
+    let (input, output, cache_read, cache_write, cache_write_1h, _) = aidog_adapter::platform::usage::extract_usage(body);
     assert_eq!(
         (input, output, cache_read, cache_write, cache_write_1h),
         (13, 10, 6, 0, 0),
@@ -5504,9 +5482,9 @@ fn stepfun_en_flat_usage_extraction_follows_official_shape() {
 
 #[test]
 fn stepfun_en_nested_cached_usage_compat() {
-    let adapter = aidog_adapter::platform::adapter_for("stepfun_en");
+    let _adapter = aidog_adapter::platform::adapter_for("stepfun_en");
     let body = r#"{"usage":{"prompt_tokens":19,"completion_tokens":10,"total_tokens":29,"prompt_tokens_details":{"cached_tokens":6}}}"#;
-    let (input, output, cache_read, _, _, _) = adapter.extract_usage(body);
+    let (input, output, cache_read, _, _, _) = aidog_adapter::platform::usage::extract_usage(body);
     assert_eq!((input, output, cache_read), (13, 10, 6), "旧嵌套 cached_tokens 形状兼容不变");
 }
 
