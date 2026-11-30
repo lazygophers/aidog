@@ -163,17 +163,17 @@ describe("load recommended presets", () => {
 
 const guiSections = () => {
   schemaState.sections = [
-    { id: "core", labelKey: "settings.sec_core", fields: [
+    { id: "core", labelKey: "settings.sectionCore", fields: [
       { key: "model", label: "Model", type: "string" },
       { key: "alphaKey", label: "Alpha", type: "string", description: "Alpha desc" },
     ] },
-    { id: "permissions", labelKey: "settings.sec_permissions", fields: [] },
-    { id: "env", labelKey: "settings.sec_env", fields: [] },
-    { id: "sandbox", labelKey: "settings.sec_sandbox", fields: [] },
-    { id: "plugins", labelKey: "settings.sec_plugins", fields: [] },
-    { id: "hooks", labelKey: "settings.sec_hooks", fields: [] },
-    { id: "status", labelKey: "settings.sec_status", fields: [] },
-    { id: "advanced", labelKey: "settings.sec_advanced", fields: [] },
+    { id: "permissions", labelKey: "settings.sectionPermissions", fields: [] },
+    { id: "env", labelKey: "settings.sectionEnv", fields: [] },
+    { id: "sandbox", labelKey: "settings.sectionSandbox", fields: [] },
+    { id: "plugins", labelKey: "settings.sectionPlugins", fields: [] },
+    { id: "hooks", labelKey: "settings.sectionHooks", fields: [] },
+    { id: "status", labelKey: "settings.sectionStatus", fields: [] },
+    { id: "advanced", labelKey: "settings.sectionAdvanced", fields: [] },
   ];
 };
 
@@ -246,7 +246,7 @@ describe("Settings GUI mode", () => {
     await waitFor(() => expect(api.set).toHaveBeenCalled());
 
     // section 标签命中 → 显示整节字段
-    fireEvent.change(searchBox(), { target: { value: "sec_core" } });
+    fireEvent.change(searchBox(), { target: { value: "sectionCore" } });
     expect(screen.getByTestId("field-input-model")).toBeInTheDocument();
     // 字段 key 命中 → 只显示命中字段（model 被过滤）
     fireEvent.change(searchBox(), { target: { value: "alphakey" } });
@@ -262,7 +262,7 @@ describe("Settings GUI mode", () => {
     const el = document.querySelector('[data-section-id="env"]') as HTMLElement;
     ioCbs.forEach((cb) => cb([{ isIntersecting: true, intersectionRatio: 1, target: el }]));
     // 锚点 chip 点击 → jumpToSection
-    fireEvent.click(screen.getByRole("button", { name: "settings.sec_advanced" }));
+    fireEvent.click(screen.getByRole("button", { name: "settings.sectionAdvanced" }));
     expect(scrollIntoViewSpy).toHaveBeenCalled();
   });
 
@@ -295,7 +295,7 @@ describe("Settings GUI mode", () => {
     expect(screen.getByTestId("import-title")).toHaveTextContent("model");
     fireEvent.click(screen.getByTestId("import-apply"));
     await waitFor(() => expect(screen.getByText("settings.loadedRecommended")).toBeInTheDocument());
-    fireEvent.change(searchBox(), { target: { value: "sec_core" } });
+    fireEvent.change(searchBox(), { target: { value: "sectionCore" } });
     expect((screen.getByTestId("field-input-model") as HTMLInputElement).value).toBe("pro");
     expect((screen.getByTestId("field-input-alphaKey") as HTMLInputElement).value).toBe("");
     rc.unmount();
@@ -314,7 +314,7 @@ describe("Settings GUI mode", () => {
     expect(screen.getByTestId("import-title")).toHaveTextContent("alphaKey");
     fireEvent.click(screen.getByTestId("import-apply"));
     await waitFor(() => expect(screen.getByText("settings.imported")).toBeInTheDocument());
-    fireEvent.change(searchBox(), { target: { value: "sec_core" } });
+    fireEvent.change(searchBox(), { target: { value: "sectionCore" } });
     expect((screen.getByTestId("field-input-alphaKey") as HTMLInputElement).value).toBe("z2");
 
     readDefault.mockRejectedValueOnce(new Error("no file"));
@@ -379,7 +379,7 @@ describe("Settings GUI mode", () => {
     await waitFor(() => expect(api.set).not.toHaveBeenCalled());
     await act(async () => {});
     // 空存储 → 用 oss 预设默认配置填充（model=default）
-    fireEvent.change(searchBox(), { target: { value: "sec_core" } });
+    fireEvent.change(searchBox(), { target: { value: "sectionCore" } });
     expect((screen.getByTestId("field-input-model") as HTMLInputElement).value).toBe("default");
   });
 });

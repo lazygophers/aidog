@@ -87,7 +87,7 @@ function TierCard({ card }: { card: TierCardData }) {
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap", fontSize: 14 }}>
         <span style={{ fontWeight: 600 }}>{tierLabel}</span>
         {cycleMs != null && <span data-testid={`detail-t3-cycle-badge-${name}`}
-          style={{ fontSize: 12, padding: "1px 6px", borderRadius: 4, border: "1px solid var(--border)", color: "var(--muted-foreground)", fontFamily: "var(--font-mono, monospace)" }}>
+          style={{ fontSize: 14, padding: "1px 6px", borderRadius: 4, border: "1px solid var(--border)", color: "var(--muted-foreground)", fontFamily: "var(--font-mono, monospace)" }}>
           {cycleBadge(cycleMs)}
         </span>}
         <span style={{ color: "var(--muted-foreground)" }}>
@@ -109,8 +109,8 @@ function TierCard({ card }: { card: TierCardData }) {
             x1={xScale(curve.windowStart, curve.windowStart, curve.resetAt)} y1={yScale(100)}
             x2={xScale(curve.resetAt, curve.windowStart, curve.resetAt)} y2={yScale(0)}
             stroke="var(--muted-foreground)" strokeWidth={1} strokeOpacity={0.5} strokeDasharray="2 5" />
-          <text x={PAD + 2} y={yScale(100) + 10} fontSize={11} fill="var(--muted-foreground)" fontFamily="var(--font-mono, monospace)">100</text>
-          <text x={PAD + 2} y={yScale(0) - 3} fontSize={11} fill="var(--muted-foreground)" fontFamily="var(--font-mono, monospace)">0</text>
+          <text x={PAD + 2} y={yScale(100) + 10} fontSize={14} fill="var(--muted-foreground)" fontFamily="var(--font-mono, monospace)">100</text>
+          <text x={PAD + 2} y={yScale(0) - 3} fontSize={14} fill="var(--muted-foreground)" fontFamily="var(--font-mono, monospace)">0</text>
           {/* 重置点（右端竖虚线） */}
           <line data-testid={`detail-t3-reset-line-${name}`}
             x1={xScale(curve.resetAt, curve.windowStart, curve.resetAt)} y1={PAD} x2={xScale(curve.resetAt, curve.windowStart, curve.resetAt)} y2={H - PAD}
