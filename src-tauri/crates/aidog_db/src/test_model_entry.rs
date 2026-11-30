@@ -912,3 +912,49 @@ async fn prune_platform_presets_keeps_sideload_rows() {
         "外装 preset 行存活"
     );
 }
+
+/// #264（PR #345 review finding 1）：启动期下架镜像表清理（cleanup_delisted_registry_mirror_rows，
+/// 经 init_tables_raw 迁移闭包触发）同样只清内置来源行——下架 code 的外装行跨「写后重开 + 复跑迁移」存活。
+#[tokio::test]
+async fn delisted_mirror_cleanup_keeps_sideload_rows_across_reopen() {
+    let (db, dir) = three_file_db().await;
+    raw_execute(
+        &db,
+        "INSERT INTO platform_preset (code, preset_data, source) VALUES ('micu', '{}', 'sideload')",
+    )
+    .await;
+    raw_execute(
+        &db,
+        "INSERT INTO model_entry (platform_code, model_id, source, price_data)
+         VALUES ('micu', 'm-1', 'sideload', '{}')",
+    )
+    .await;
+
+    drop(db);
+    let db2 = crate::Db::new(dir.path().join("aidog.db").to_str().unwrap())
+        .await
+        .expect("reopen");
+    crate::schema::init_tables_raw(&db2, std::sync::Arc::new(|_conn, _map| Ok(())))
+        .await
+        .expect("rerun migrations on existing db");
+    assert_eq!(
+        raw_count(
+            &db2,
+            "SELECT COUNT(*) FROM platform_preset WHERE code = 'micu'
+             AND source = 'sideload' AND deleted_at = 0"
+        )
+        .await,
+        1,
+        "下架 code 的外装 preset 行存活"
+    );
+    assert_eq!(
+        raw_count(
+            &db2,
+            "SELECT COUNT(*) FROM model_entry WHERE platform_code = 'micu'
+             AND model_id = 'm-1' AND source = 'sideload' AND deleted_at = 0"
+        )
+        .await,
+        1,
+        "下架 code 的外装 model 行存活"
+    );
+}
