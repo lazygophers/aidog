@@ -2,6 +2,7 @@
 
 use super::error::UpstreamErrorClass;
 use super::hooks;
+use super::usage;
 use crate::types::{ChatRequest, ChatStreamEvent};
 use aidog_db::models::Protocol;
 use serde_json::{json, Value};
@@ -40,7 +41,7 @@ fn atlascloud_has_dedicated_adapter_registration() {
         "AtlasCloud registration must not use generic adapter"
     );
     let mut body = json!({"model":"atlas-test"});
-    adapter.inject_coding_plan(&mut body, &Protocol::AtlasCloud, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::AtlasCloud, &Protocol::OpenAI);
     assert_eq!(body, json!({"model":"atlas-test"}));
 }
 
@@ -55,7 +56,7 @@ fn crazyrouter_has_dedicated_adapter_registration() {
     );
     // 非编码套餐：coding_plan 注入 no-op，行为与基座分派一致。
     let mut body = json!({"model":"cr-test"});
-    adapter.inject_coding_plan(&mut body, &Protocol::CrazyRouter, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::CrazyRouter, &Protocol::OpenAI);
     assert_eq!(body, json!({"model":"cr-test"}));
 }
 
@@ -68,7 +69,7 @@ fn typesafe_has_dedicated_adapter_registration() {
     );
     // 决策专属协议：非编码套餐，coding_plan 注入 no-op。
     let mut body = json!({"model":"jev-latest"});
-    adapter.inject_coding_plan(&mut body, &Protocol::TypeSafe, &Protocol::TypeSafe);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::TypeSafe, &Protocol::TypeSafe);
     assert_eq!(body, json!({"model":"jev-latest"}));
 }
 
@@ -82,7 +83,7 @@ fn xai_has_dedicated_adapter_registration() {
     // usage 缓存 token：官方 prompt_tokens_details.cached_tokens，基座 openai 臂已读；
     // input 按 usage_cache_arms 约定扣掉缓存量（避免双重计价），10 - 7 = 3。
     let resp = r#"{"usage":{"prompt_tokens":10,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":7}}}"#;
-    let (input, output, cache_read, _, _, _) = adapter.extract_usage(resp);
+    let (input, output, cache_read, _, _, _) = usage::extract_usage(resp);
     assert_eq!((input, output, cache_read), (3, 5, 7));
 }
 
@@ -96,11 +97,11 @@ fn pipe_adapter_registration_and_cache_usage() {
     // usage 缓存 token：官方 prompt caching 文档 anthropic 形字段，基座 anthropic 臂已读；
     // anthropic input 天然不含缓存，不扣减。
     let resp = r#"{"usage":{"input_tokens":12,"output_tokens":4,"cache_creation_input_tokens":12043,"cache_read_input_tokens":0}}"#;
-    let (input, output, cache_read, cache_write, _, _) = adapter.extract_usage(resp);
+    let (input, output, cache_read, cache_write, _, _) = usage::extract_usage(resp);
     assert_eq!((input, output, cache_read, cache_write), (12, 4, 0, 12043));
     // 非编码套餐：coding_plan 注入 no-op。
     let mut body = json!({"model":"gpt-5"});
-    adapter.inject_coding_plan(&mut body, &Protocol::PipeLlm, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::PipeLlm, &Protocol::OpenAI);
     assert_eq!(body, json!({"model":"gpt-5"}));
 }
 
@@ -109,7 +110,7 @@ fn shengsuanyun_has_dedicated_adapter_registration() {
     let adapter = super::adapter_for("shengsuanyun");
     assert!(!std::ptr::eq(adapter, super::adapter_for("devin")));
     let mut body = json!({"model":"test"});
-    adapter.inject_coding_plan(&mut body, &Protocol::ShengSuanYun, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::ShengSuanYun, &Protocol::OpenAI);
     assert_eq!(body, json!({"model":"test"}));
 }
 
@@ -136,7 +137,7 @@ fn commandcode_has_dedicated_adapter_registration() {
     );
     // coding_plan 端点注入 = 迁移前行为 no-op，不注入 prompt_cache_key。
     let mut body = json!({"model":"cc-test"});
-    adapter.inject_coding_plan(&mut body, &Protocol::CommandCode, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::CommandCode, &Protocol::OpenAI);
     assert_eq!(body, json!({"model":"cc-test"}));
 }
 
@@ -178,31 +179,29 @@ fn commandcode_documented_error_envelopes_classify_per_base() {
 /// 产出同形状（注入条件同源：端点 coding_plan flag）。
 #[test]
 fn kimi_adapter_coding_plan_matches_base_kimi_arm() {
-    let pa = super::adapter_for("kimi");
     let mut body = json!({ "model": "kimi-for-coding" });
-    pa.inject_coding_plan(&mut body, &Protocol::Kimi, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::Kimi, &Protocol::OpenAI);
     assert!(
         body.get("prompt_cache_key").is_some(),
         "kimi 未注入 prompt_cache_key"
     );
     // 基座默认按平台协议分派：platform=Kimi 同样注入；非 Kimi 协议不注入。
     let mut via_base = json!({ "model": "kimi-for-coding" });
-    super::adapter_for("anthropic").inject_coding_plan(&mut via_base, &Protocol::Kimi, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut via_base, &Protocol::Kimi, &Protocol::OpenAI);
     assert!(via_base.get("prompt_cache_key").is_some());
     let mut non_kimi = json!({ "model": "m" });
-    super::adapter_for("anthropic").inject_coding_plan(&mut non_kimi, &Protocol::Anthropic, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut non_kimi, &Protocol::Anthropic, &Protocol::OpenAI);
     assert!(non_kimi.get("prompt_cache_key").is_none());
     // 家族适配器与基座 Kimi 臂产出同形状（除时间窗口随机段外的键集合一致）。
     let mut member = json!({ "model": "k3" });
-    super::adapter_for("kimi_coding").inject_coding_plan(&mut member, &Protocol::Kimi, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut member, &Protocol::Kimi, &Protocol::OpenAI);
     assert_eq!(
         member.as_object().unwrap().keys().collect::<Vec<_>>(),
         via_base.as_object().unwrap().keys().collect::<Vec<_>>()
     );
     // issue 119: preserve explicit keys; converted requests without session metadata get per-request keys.
-    let adapter = super::adapter_for("kimi_coding");
     let mut supplied = json!({ "model": "k3", "prompt_cache_key": "session-42" });
-    adapter.inject_coding_plan(&mut supplied, &Protocol::KimiCoding, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut supplied, &Protocol::KimiCoding, &Protocol::OpenAI);
     assert_eq!(supplied["prompt_cache_key"], "session-42");
 
     let request = json!({
@@ -212,12 +211,12 @@ fn kimi_adapter_coding_plan_matches_base_kimi_arm() {
     });
     let mut first = request.clone();
     let mut later = request;
-    adapter.inject_coding_plan(&mut first, &Protocol::KimiCoding, &Protocol::OpenAI);
-    adapter.inject_coding_plan(&mut later, &Protocol::KimiCoding, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut first, &Protocol::KimiCoding, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut later, &Protocol::KimiCoding, &Protocol::OpenAI);
     assert_eq!(first["prompt_cache_key"], later["prompt_cache_key"]);
 
     let mut other_session = json!({ "model": "k3", "metadata": { "session_id": "session-43" } });
-    adapter.inject_coding_plan(&mut other_session, &Protocol::KimiCoding, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut other_session, &Protocol::KimiCoding, &Protocol::OpenAI);
     assert_ne!(first["prompt_cache_key"], other_session["prompt_cache_key"]);
 }
 
@@ -227,7 +226,7 @@ fn kimi_adapter_coding_plan_matches_base_kimi_arm() {
 #[test]
 fn kimi_coding_plan_no_inject_on_anthropic_wire() {
     let mut body = json!({ "model": "kimi-for-coding" });
-    super::adapter_for("kimi_coding").inject_coding_plan(
+    hooks::inject_coding_plan_fields(
         &mut body,
         &Protocol::KimiCoding,
         &Protocol::Anthropic,
@@ -244,7 +243,7 @@ fn kimi_coding_plan_no_inject_on_anthropic_wire() {
 #[test]
 fn kimi_coding_and_kimi_en_do_not_inject_prompt_cache_key() {
     let mut body = json!({ "model": "kimi-for-coding" });
-    super::adapter_for("kimi_en").inject_coding_plan(&mut body, &Protocol::KimiEn, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::KimiEn, &Protocol::OpenAI);
     assert!(
         body.get("prompt_cache_key").is_none(),
         "kimi_en 不应注入 prompt_cache_key（仅 Protocol::Kimi / KimiCoding 注入）"
@@ -360,10 +359,10 @@ fn error_and_usage_defaults_match_legacy_helpers() {
         UpstreamErrorClass::Service
     );
     let (i, o, c, cw, cw1h, tools) =
-        pa.extract_usage(r#"{"usage":{"input_tokens":5,"output_tokens":7}}"#);
+        usage::extract_usage(r#"{"usage":{"input_tokens":5,"output_tokens":7}}"#);
     assert_eq!((i, o, c, cw, cw1h, tools.len()), (5, 7, 0, 0, 0, 0));
     // cache 五形态：anthropic cache_read 臂
-    let (i, _o, c, _cw, _cw1h, _t) = pa.extract_usage(
+    let (i, _o, c, _cw, _cw1h, _t) = usage::extract_usage(
         r#"{"usage":{"input_tokens":10,"output_tokens":2,"cache_read_input_tokens":9}}"#,
     );
     assert_eq!((i, c), (10, 9));
@@ -408,7 +407,7 @@ fn minimax_coding_plan_keeps_family_noop() {
     for wire in [Protocol::OpenAI, Protocol::Anthropic] {
         let mut body = json!({ "model": "MiniMax-M3", "messages": [] });
         let original = body.clone();
-        super::adapter_for("minimax_coding").inject_coding_plan(
+        hooks::inject_coding_plan_fields(
             &mut body,
             &Protocol::MinimaxCoding,
             &wire,
@@ -517,13 +516,13 @@ fn minimax_family_preserves_generic_protocol_behavior() {
             "{code} Anthropic error"
         );
         assert_eq!(
-            adapter.extract_usage(anthropic_usage),
+            usage::extract_usage(anthropic_usage),
             (5, 3, 2, 1, 0, Vec::new()),
             "{code} Anthropic usage"
         );
         assert_eq!(
-            adapter.extract_usage(anthropic_usage),
-            generic.extract_usage(anthropic_usage),
+            usage::extract_usage(anthropic_usage),
+            usage::extract_usage(anthropic_usage),
             "{code} Anthropic usage parity"
         );
 
@@ -545,13 +544,13 @@ fn minimax_family_preserves_generic_protocol_behavior() {
             "{code} error parity"
         );
         assert_eq!(
-            adapter.extract_usage(&cached_completion.to_string()),
+            usage::extract_usage(&cached_completion.to_string()),
             (6, 2, 4, 0, 0, Vec::new()),
             "{code} cached usage"
         );
         assert_eq!(
-            adapter.extract_usage(&cached_completion.to_string()),
-            generic.extract_usage(&cached_completion.to_string()),
+            usage::extract_usage(&cached_completion.to_string()),
+            usage::extract_usage(&cached_completion.to_string()),
             "{code} usage parity"
         );
     }
@@ -560,14 +559,12 @@ fn minimax_family_preserves_generic_protocol_behavior() {
 /// 差异钩子默认实现 = 搬家前的通用行为（body 层 max_tokens 裁剪按 wire 协议键名）。
 #[test]
 fn hook_defaults_cap_max_tokens_by_wire_key() {
-    let pa = super::adapter_for("anthropic");
     let mut body = json!({ "max_tokens": 999 });
-    assert_eq!(pa.cap_max_tokens(&mut body, Some(100), &Protocol::Anthropic), Some((999, 100)));
+    assert_eq!(hooks::cap_body_max_tokens(&mut body, Some(100), &Protocol::Anthropic), Some((999, 100)));
     assert_eq!(body.get("max_tokens"), Some(&json!(100)));
     let mut resp_body = json!({ "max_output_tokens": 999 });
-    let pa2 = super::adapter_for("openai");
     assert_eq!(
-        pa2.cap_max_tokens(&mut resp_body, Some(100), &Protocol::OpenAIResponses),
+        hooks::cap_body_max_tokens(&mut resp_body, Some(100), &Protocol::OpenAIResponses),
         Some((999, 100))
     );
     assert_eq!(resp_body.get("max_output_tokens"), Some(&json!(100)));
@@ -759,7 +756,7 @@ fn bailian_coding_plan_keeps_noop() {
         for wire in [Protocol::OpenAI, Protocol::Anthropic] {
             let mut body = json!({ "model": "qwen3.8-max", "messages": [] });
             let original = body.clone();
-            super::adapter_for(code).inject_coding_plan(&mut body, &platform, &wire);
+            hooks::inject_coding_plan_fields(&mut body, &platform, &wire);
             assert_eq!(body, original, "{code} {wire:?}");
         }
     }
@@ -911,7 +908,7 @@ fn ark_coding_plan_keeps_noop() {
     ] {
         let mut body = json!({ "model": "doubao-seed-2.1", "messages": [] });
         let original = body.clone();
-        super::adapter_for("byteplus").inject_coding_plan(&mut body, &platform, &wire);
+        hooks::inject_coding_plan_fields(&mut body, &platform, &wire);
         assert_eq!(body, original, "{platform:?} {wire:?}");
     }
 }
@@ -933,13 +930,12 @@ fn ark_usage_extraction_tracks_base() {
         }
     }"#;
     for code in ["doubao", "byteplus"] {
-        let adapter = super::adapter_for(code);
-        assert_eq!(adapter.extract_usage(body), (60, 50, 40, 0, 0, vec![]), "{code}");
+        assert_eq!(usage::extract_usage(body), (60, 50, 40, 0, 0, vec![]), "{code}");
     }
     // BytePlus Messages API（anthropic wire）usage 为 Anthropic 标准四件
     // （cache_creation_input_tokens / cache_read_input_tokens，示例 cache_read=139），
     // https://docs.byteplus.com/en/docs/ModelArk/messages-api
-    let anth = super::adapter_for("byteplus").extract_usage(
+    let anth = usage::extract_usage(
         r#"{"usage":{"input_tokens":31,"output_tokens":33,"cache_creation_input_tokens":0,"cache_read_input_tokens":139}}"#,
     );
     assert_eq!(anth, (31, 33, 139, 0, 0, vec![]));
@@ -1144,7 +1140,6 @@ fn qianfan_family_error_body() {
 /// https://cloud.baidu.com/doc/qianfan-api/s/3m7of64lb ）。
 #[test]
 fn qianfan_family_usage_extraction() {
-    let adapter = super::adapter_for("qianfan");
     let body = r#"{
         "usage": {
             "prompt_tokens": 100,
@@ -1154,7 +1149,7 @@ fn qianfan_family_usage_extraction() {
             "completion_tokens_details": { "reasoning_tokens": 20 }
         }
     }"#;
-    assert_eq!(adapter.extract_usage(body), (60, 50, 40, 0, 0, vec![]));
+    assert_eq!(usage::extract_usage(body), (60, 50, 40, 0, 0, vec![]));
 }
 
 /// coding_plan 注入保持 no-op：官方 Claude Code 接入页（Coding Plan）只要求设
@@ -1170,7 +1165,7 @@ fn qianfan_family_coding_plan_keeps_noop() {
     ] {
         let mut body = json!({ "model": "deepseek-v4-pro", "messages": [] });
         let original = body.clone();
-        super::adapter_for("qianfan_coding").inject_coding_plan(&mut body, &platform, &wire);
+        hooks::inject_coding_plan_fields(&mut body, &platform, &wire);
         assert_eq!(body, original, "{platform:?} {wire:?}");
     }
 }
@@ -1343,11 +1338,11 @@ fn siliconflow_family_preserves_generic_protocol_behavior() {
 
         // usage：cached_tokens 与 prompt_cache_hit_tokens 同源（基座取其一并从 input 扣除）。
         assert_eq!(
-            adapter.extract_usage(&completion.to_string()),
-            generic.extract_usage(&completion.to_string()),
+            usage::extract_usage(&completion.to_string()),
+            usage::extract_usage(&completion.to_string()),
             "{code} usage parity"
         );
-        let usage = adapter.extract_usage(&completion.to_string());
+        let usage = usage::extract_usage(&completion.to_string());
         assert_eq!(usage.0, 6, "{code} input = prompt - cache hit");
         assert_eq!(usage.2, 4, "{code} cache read");
     }
@@ -1529,11 +1524,11 @@ fn stepfun_family_preserves_generic_protocol_behavior() {
 
         // usage：无缓存字段时基座构件直取 prompt/completion。
         assert_eq!(
-            adapter.extract_usage(&completion.to_string()),
-            generic.extract_usage(&completion.to_string()),
+            usage::extract_usage(&completion.to_string()),
+            usage::extract_usage(&completion.to_string()),
             "{code} usage parity"
         );
-        let usage = adapter.extract_usage(&completion.to_string());
+        let usage = usage::extract_usage(&completion.to_string());
         assert_eq!(usage.0, 90, "{code} input tokens");
         assert_eq!(usage.1, 24, "{code} output tokens");
     }
@@ -1569,7 +1564,7 @@ fn stepfun_general_reasoning_and_cached_usage_are_supported() {
     }));
 
     let (input, output, cache_read, cache_write, _, _) =
-        adapter.extract_usage(&completion.to_string());
+        usage::extract_usage(&completion.to_string());
     assert_eq!((input, output, cache_read, cache_write), (6, 3, 4, 0));
 
     let delta = json!({
@@ -1726,7 +1721,7 @@ async fn tencent_family_protocols_use_local_upstream_and_extract_usage() {
             upstream.await.unwrap();
             assert_eq!(status, 200, "{code}/{wire:?}");
             let upstream_body = String::from_utf8_lossy(&raw);
-            let (input, output, cache_read, cache_write, _, _) = adapter.extract_usage(&upstream_body);
+            let (input, output, cache_read, cache_write, _, _) = usage::extract_usage(&upstream_body);
             assert_eq!((input, output, cache_read, cache_write), expected, "{code}/{wire:?}");
         }
     }
@@ -1994,7 +1989,7 @@ async fn mimo_family_protocols_use_local_upstream_and_extract_usage() {
             upstream.await.unwrap();
             assert_eq!(status, 200, "{code}/{wire:?}");
             let upstream_body = String::from_utf8_lossy(&raw);
-            let (input, output, cache_read, cache_write, _, _) = adapter.extract_usage(&upstream_body);
+            let (input, output, cache_read, cache_write, _, _) = usage::extract_usage(&upstream_body);
             assert_eq!((input, output, cache_read, cache_write), expected, "{code}/{wire:?}");
         }
     }
@@ -2269,7 +2264,7 @@ fn litellm_has_dedicated_adapter_registration() {
     );
     // 非编码套餐：coding_plan 注入 no-op，行为与基座分派一致。
     let mut body = json!({"model":"lt-test"});
-    adapter.inject_coding_plan(&mut body, &Protocol::LiteLLM, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::LiteLLM, &Protocol::OpenAI);
     assert_eq!(body, json!({"model":"lt-test"}));
 }
 
@@ -2333,7 +2328,7 @@ fn intern_inkstone_has_dedicated_adapter_registration() {
     );
     // 非编码套餐：coding_plan 注入 no-op，行为与基座分派一致。
     let mut body = json!({"model":"ink-test"});
-    adapter.inject_coding_plan(&mut body, &Protocol::InternInkstone, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::InternInkstone, &Protocol::OpenAI);
     assert_eq!(body, json!({"model":"ink-test"}));
 }
 
@@ -2411,7 +2406,7 @@ fn longcat_has_dedicated_adapter_registration() {
     );
     // 非编码套餐：coding_plan 注入 no-op，行为与基座分派一致。
     let mut body = json!({"model":"LongCat-2.5-Preview"});
-    adapter.inject_coding_plan(&mut body, &Protocol::Longcat, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::Longcat, &Protocol::OpenAI);
     assert_eq!(body, json!({"model":"LongCat-2.5-Preview"}));
 }
 
@@ -2457,7 +2452,7 @@ fn openai_member_registration_usage_injection_and_error_class() {
     // usage 缓存 token：官方 prompt_tokens_details.cached_tokens（API reference，核对
     // 2026-11-27），input 扣缓存量 19 - 6 = 13；completion_tokens_details 不参与计费。
     let resp = r#"{"usage":{"prompt_tokens":19,"completion_tokens":10,"total_tokens":29,"prompt_tokens_details":{"cached_tokens":6,"audio_tokens":0},"completion_tokens_details":{"reasoning_tokens":4}}}"#;
-    let (input, output, cache_read, _, _, _) = adapter.extract_usage(resp);
+    let (input, output, cache_read, _, _, _) = usage::extract_usage(resp);
     assert_eq!((input, output, cache_read), (13, 10, 6));
     // 错误体：官方 error{message,type,param,code} envelope；401 直接服务类（不读 body）。
     let err = r#"{"error":{"message":"Incorrect API key provided","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}"#;
@@ -2467,7 +2462,7 @@ fn openai_member_registration_usage_injection_and_error_class() {
     );
     // 非 coding plan 成员：注入 no-op。
     let mut body = json!({"model":"gpt-5.6-terra"});
-    adapter.inject_coding_plan(&mut body, &Protocol::OpenAI, &Protocol::OpenAI);
+    hooks::inject_coding_plan_fields(&mut body, &Protocol::OpenAI, &Protocol::OpenAI);
     assert_eq!(body, json!({"model":"gpt-5.6-terra"}));
 }
 
@@ -2498,7 +2493,7 @@ fn xiaomi_mimo_coding_registry_semantics_and_coding_plan_noop() {
     ] {
         let mut body = json!({ "model": "mimo-v2.6-pro", "messages": [] });
         let original = body.clone();
-        coding.inject_coding_plan(&mut body, &Protocol::XiaomiMimoCoding, &wire);
+        hooks::inject_coding_plan_fields(&mut body, &Protocol::XiaomiMimoCoding, &wire);
         assert_eq!(body, original, "{wire:?} coding_plan 注入必须 no-op");
     }
 }

@@ -61,7 +61,8 @@ pub(crate) async fn finish_nonstream(
         ctx.quota_base_url.clone()
     };
     // usage 借用：lossy 不经 to_string 中转。
-    // issue 68：usage 抽取经平台适配器分派（默认实现 = stream::extract_usage 同一实现）。
+    // issue 68 / 298：usage 抽取无平台差异（原 adapter 钩子为唯一实现，已删假设性 seam），
+    // 直接调自由函数（= stream::extract_usage 同一实现）。
     let pa = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
     let (
         input_tokens,
@@ -70,7 +71,7 @@ pub(crate) async fn finish_nonstream(
         cache_write_tokens,
         cache_write_1h_tokens,
         tool_counts,
-    ) = pa.extract_usage(String::from_utf8_lossy(&body).as_ref());
+    ) = aidog_adapter::platform::usage::extract_usage(String::from_utf8_lossy(&body).as_ref());
 
     // 实际模型口径（统计按上游自报模型聚合，2026-09-21）：actual_model 从路由目标模型改为
     // 上游响应自报的模型名，缺失回退客户端请求模型（用户口径，不回退路由映射名）。
