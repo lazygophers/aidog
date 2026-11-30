@@ -1531,6 +1531,10 @@ export function QuotaSection({
   const [tiers, setTiers] = useState<PlanQuotaTier[]>([]);
   const [tierId, setTierId] = useState("");
   const autofilledFor = React.useRef<string | null>(null);
+  // setBudgets 每渲染新建引用（draftSetter），进 effect deps 会与 setTiers(新数组) 成无限循环
+  // （平台编辑整页冻结，票 14 引入）：最新 setter 存 ref，deps 只留 [protocol, editing]。
+  const setBudgetsRef = React.useRef(setBudgets);
+  setBudgetsRef.current = setBudgets;
   useEffect(() => {
     let alive = true;
     getDefaultPlanQuotas(protocol).then(list => {
@@ -1539,11 +1543,11 @@ export function QuotaSection({
       setTierId(list[0]?.id ?? "");
       if (!editing && list.length > 0 && autofilledFor.current !== protocol) {
         autofilledFor.current = protocol;
-        setBudgets(prev => (prev.length === 0 ? tierToBudgets(list[0]) : prev));
+        setBudgetsRef.current(prev => (prev.length === 0 ? tierToBudgets(list[0]) : prev));
       }
     });
     return () => { alive = false; };
-  }, [protocol, editing, setBudgets]);
+  }, [protocol, editing]);
   const selectedTier = tiers.find(x => x.id === tierId) ?? tiers[0];
 
   // 进入自定义模式且脚本为空 → 把样例预填进表单态一次（保存时 isUserQuotaScript 会丢掉未改样例）；
