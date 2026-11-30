@@ -204,8 +204,12 @@ pub(crate) async fn handle_ws_passthrough(
         }
         Err(e) => {
             log.routing = Some(e.routing.clone());
-            if e == "client_not_allowed" || e == "client_not_allowed_mixed" {
-                return route_fail_response(&state, &mut log, &log_settings, &e, start, lang).await;
+            // WS 现状保留：只放行白名单两态，其余一律 400（issue #300 Q3-4 未拍板，不改状态码）。
+            if matches!(
+                e.reason,
+                RouteFailReason::ClientNotAllowed | RouteFailReason::ClientNotAllowedMixed
+            ) {
+                return route_fail_response(&state, &mut log, &log_settings, &e.reason, start, lang).await;
             }
             log.response_body = format!("route error: {e}");
             log.status_code = 400;
@@ -231,7 +235,7 @@ pub(crate) async fn handle_ws_passthrough(
         return (StatusCode::BAD_REQUEST, log.response_body.clone()).into_response();
     };
     if !probe.allowed_by(&platform.extra) {
-        return route_fail_response(&state, &mut log, &log_settings, "client_not_allowed", start, lang).await;
+        return route_fail_response(&state, &mut log, &log_settings, &RouteFailReason::ClientNotAllowed, start, lang).await;
     }
     log.platform_id = platform.id;
 
