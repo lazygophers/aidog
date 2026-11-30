@@ -1,0 +1,19 @@
+name: runner-ping
+
+# 自建 runner 探针：本 workflow 的 run 能离开 queued（in_progress/completed）
+# 即自建 [self-hosted, Linux] 在线；标签匹配不到时 GitHub 会让它永远 QUEUED。
+# 由 build-test.yml / pr-agent.yml 的 probe job dispatch 并轮询（GitHub Actions
+# 无原生 runner 回退，探活须自建）；本文件须先存在于默认分支 master 才 dispatch 得动。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: [self-hosted, Linux]
+    timeout-minutes: 2
+    steps:
+      - name: pong
+        run: echo "self-hosted runner online"
