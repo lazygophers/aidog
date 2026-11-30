@@ -92,9 +92,12 @@ function prefixTokenRe(prefixes: string[]): RegExp {
   return re;
 }
 
-/** 赋值锚定：API_KEY= / apikey: / 秘药： / key= 等后跟值。 */
+/** 赋值锚定：API_KEY= / apikey: / 秘药： / key= 等后跟值。
+ *  标签段 `(?:[\w-]{1,64})` 必须设上限：裸 `[\w-]+` 在无冒号长文本（如整段误粘的
+ *  base64 / 日志）上逐起点回溯 → O(N²)，200KB 实测 115s 卡死主线程（UI 冻结）。
+ *  64 = 环境变量名 / 自定义标签的现实上限（OPENAI_API_KEY 级），再长不是标签。 */
 const ASSIGN_RE =
-  /["']?(?:api[\s_-]*key|secret|token|秘药|密钥|key|auth[\s_-]*token|(?:[\w-]+)[\s_-]*(?:auth[\s_-]*token|api[\s_-]*key)|api)["']?\s*[:：=]\s*["'\u2018\u2019《「]?\s*([A-Za-z0-9_\-+/=.\p{Script=Han}　-〿＀-￯①-⓿]{12,})/giu;
+  /["']?(?:api[\s_-]*key|secret|token|秘药|密钥|key|auth[\s_-]*token|(?:[\w-]{1,64})[\s_-]*(?:auth[\s_-]*token|api[\s_-]*key)|api)["']?\s*[:：=]\s*["'\u2018\u2019《「]?\s*([A-Za-z0-9_\-+/=.\p{Script=Han}　-〿＀-￯①-⓿]{12,})/giu;
 
 /** 纯 base64 token 形态（无已知前缀时用于 base64 解码启发式）。 */
 const BASE64_RE = /^[A-Za-z0-9+/]{20,}={0,2}$/;
