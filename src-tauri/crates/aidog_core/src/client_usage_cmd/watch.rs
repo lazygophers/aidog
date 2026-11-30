@@ -1,6 +1,6 @@
 //! 票 03：会话目录实时监听与定时对齐（issue #65）。
 //!
-//! 监听范围 = 同意开关开启且有会话根的客户端（claude_code / codex；其余读取器票 06 落地后补根）。
+//! 监听范围 = 同意开关开启且有会话根的客户端。
 //! 文件事件入池去抖 2 秒后按文件增量读取（复用票 02 的 `scan_one_file` 链）；关开关 →
 //! `sync_watchers` 摘除监听。定时对齐（5 分钟）比对 file_size/mtime：变化 → 增量读取；
 //! 文件删除 → 删明细/进度/空会话壳（`delete_client_file_state` 内含空壳清扫）。
@@ -194,13 +194,8 @@ pub(super) async fn process_due_paths(
         }
         // 扩展名闸：jsonl（claude/codex/gemini）之外，opencode 收 .json（JSON store
         // 消息文件）、.db / .db-wal（sqlite 主库与 WAL，shm 不收）。
-        let ext = Path::new(&p).extension().and_then(|e| e.to_str());
-        let allowed = match ext {
-            Some("jsonl") => true,
-            Some("json") | Some("db") | Some("db-wal") => client == "opencode",
-            _ => false,
-        };
-        if !allowed {
+        let Some(adapter) = super::adapter::get(client) else { continue };
+        if !adapter.accepts_event(Path::new(&p)) {
             continue;
         }
         if std::fs::metadata(&p).is_ok() {
@@ -213,15 +208,7 @@ pub(super) async fn process_due_paths(
                 .find(|(c, _)| *c == client)
                 .map(|(_, r)| r.clone())
                 .unwrap_or_default();
-            let res = if client == "opencode" {
-                super::scan_opencode_path(db, &path, &sessions_root, prog)
-                    .await
-                    .map(|o| o.unwrap_or(0))
-            } else {
-                super::scan_one_file(db, client, &path, prog, &sessions_root)
-                    .await
-                    .map(|(n, _)| n)
-            };
+            let res = super::scan_path(db, client, &path, &sessions_root, prog).await;
             match res {
                 Ok(n) => {
                     #[cfg(test)]
@@ -246,8 +233,7 @@ pub(super) async fn process_due_paths(
 /// 启用客户端的根目录（监听面与去抖消费面共用）；Claude Code 开启且 pid 文件目录存在时追加该目录。
 async fn enabled_roots(db: &Db) -> Vec<(String, PathBuf)> {
     let consent = super::cached_consent(db).await;
-    let mut roots: Vec<(String, PathBuf)> = super::SUPPORTED_CLIENTS
-        .iter()
+    let mut roots: Vec<(String, PathBuf)> = super::adapter::codes()
         .filter(|c| super::consent_allows(&consent, c))
         .filter_map(|c| client_root(c).map(|r| (c.to_string(), r)))
         .collect();
@@ -300,7 +286,7 @@ pub async fn align_loop() {
 pub(super) async fn align_once(db: &Db) -> i64 {
     let consent = super::cached_consent(db).await;
     let mut total = 0i64;
-    for code in super::SUPPORTED_CLIENTS {
+    for code in super::adapter::codes() {
         if !super::consent_allows(&consent, code) {
             continue;
         }
@@ -320,15 +306,7 @@ pub(super) async fn align_once(db: &Db) -> i64 {
                     }
                     let path = row.path.clone();
                     let sessions_root = client_root(code).unwrap_or_default();
-                    let res = if *code == "opencode" {
-                        super::scan_opencode_path(db, Path::new(&path), &sessions_root, Some(row))
-                            .await
-                            .map(|o| o.unwrap_or(0))
-                    } else {
-                        super::scan_one_file(db, code, Path::new(&path), Some(row), &sessions_root)
-                            .await
-                            .map(|(n, _)| n)
-                    };
+                    let res = super::scan_path(db, code, Path::new(&path), &sessions_root, Some(row)).await;
                     match res {
                         Ok(n) => total += n,
                         Err(e) => tracing::warn!(error = %e, path = %path, "client usage align scan failed"),

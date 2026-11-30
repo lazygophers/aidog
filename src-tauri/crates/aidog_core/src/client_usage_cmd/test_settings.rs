@@ -19,7 +19,7 @@ async fn transcript_consent_does_not_touch_read_gate() {
     let (db, _dir) = three_file_db().await;
     save_transcript_consent(&db, true).await.unwrap();
     let c = load_consent(&db).await;
-    assert!(SUPPORTED_CLIENTS.iter().all(|code| !consent_allows(&c, code)), "原文开关不改读取闸门");
+    assert!(adapter::codes().all(|code| !consent_allows(&c, code)), "原文开关不改读取闸门");
 }
 
 #[tokio::test]

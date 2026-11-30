@@ -3,6 +3,7 @@
 //! 闸门唯一性：同意开关是读取器唯一入口判定（`consent_allows`）；关着 = 零文件读取。
 //! 首次开启全量导入、启动/refresh 增量导入共用同一条 `run_import` 链。
 
+mod adapter;
 mod agents;
 pub mod carry;
 pub mod reader;
@@ -59,9 +60,6 @@ pub struct ClientUsageConsent {
     pub asked: bool,
     pub enabled: HashMap<String, bool>,
 }
-
-/// 支持的客户端大类码（gemini_cli 读取器票 05 已落；opencode 在票 06）。
-pub const SUPPORTED_CLIENTS: &[&str] = &["claude_code", "codex", "gemini_cli", "opencode"];
 
 /// 读同意开关（缺省全关、未询问）。
 pub async fn load_consent(db: &aidog_db::Db) -> ClientUsageConsent {
@@ -188,19 +186,14 @@ pub fn snapshot_import_state() -> Option<ImportState> {
         .clone()
 }
 
-/// 客户端会话文件根（生产路径；CODEX_HOME 优先于 ~/.codex）。其余客户端读取器落地后补根。
+#[cfg(test)]
+static ROOT_PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// 客户端会话文件根（生产路径；CODEX_HOME 优先于 ~/.codex）。
 pub(crate) fn client_root(code: &str) -> Option<std::path::PathBuf> {
-    match code {
-        "claude_code" => dirs::home_dir().map(|h| h.join(".claude").join("projects")),
-        "codex" => {
-            let home = std::env::var("CODEX_HOME").ok().map(std::path::PathBuf::from);
-            let home = home.or_else(dirs::home_dir)?;
-            Some(home.join("sessions"))
-        }
-        "gemini_cli" => dirs::home_dir().map(|h| h.join(".gemini").join("tmp")),
-        "opencode" => reader_opencode::preferred_root(),
-        _ => None,
-    }
+    #[cfg(test)]
+    ROOT_PROBES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    adapter::get(code)?.root()
 }
 
 /// 枚举客户端会话文件（递归全部子目录，按路径排序）。
@@ -228,12 +221,7 @@ fn enumerate_files(root: &std::path::Path) -> Vec<std::path::PathBuf> {
 /// opencode → 空串：模型按名匹配，`model_entry_for_billing` 平台 miss 走
 /// any-platform 官方优先查找，不固定单一平台）。
 fn billing_platform(client_code: &str) -> &'static str {
-    match client_code {
-        "codex" => "openai",
-        "claude_code" => "anthropic",
-        "gemini_cli" => "gemini",
-        _ => "",
-    }
+    adapter::get(client_code).map_or("", |a| a.billing_platform())
 }
 
 /// 折算：客户端官方平台条目优先，缺失时跨平台取官方条目（`model_entry_for_billing` 内建）；
@@ -264,6 +252,38 @@ async fn resolve_cost(db: &aidog_db::Db, platform: &str, model: &str, r: &reader
     )
 }
 
+async fn insert_scanned_calls(
+    db: &aidog_db::Db,
+    code: &str,
+    path: &str,
+    entries: &[reader::UsageLine],
+    positions: &[i64],
+) -> Result<i64, String> {
+    let mut rows = Vec::with_capacity(entries.len());
+    for (i, r) in entries.iter().enumerate() {
+        rows.push(ClientCallRow {
+            client_code: code.to_string(),
+            session_id: r.session_id.clone(),
+            is_sidechain: r.is_sidechain,
+            call_time_ms: r.call_time_ms,
+            model: r.model.clone(),
+            input_tokens: r.input_tokens,
+            output_tokens: r.output_tokens,
+            cache_read_tokens: r.cache_read_tokens,
+            cache_write_tokens: r.cache_write_tokens,
+            reasoning_tokens: r.reasoning_tokens,
+            cost: resolve_cost(db, billing_platform(code), &r.model, r).await,
+            source_file_id: path.to_string(),
+            file_pos: positions[i],
+        });
+    }
+    let mut inserted = 0;
+    for chunk in rows.chunks(500) {
+        inserted += aidog_db::insert_client_calls(db, chunk).await? as i64;
+    }
+    Ok(inserted)
+}
+
 /// 单文件处理：增量起点 → 扫描 → 分批入库 → 推进进度 / 会话行。
 /// 返回 (新增明细数, 新进度, 新解析错误累计)。截断 → 删状态重读。
 async fn scan_one_file(
@@ -273,13 +293,29 @@ async fn scan_one_file(
     prog: Option<aidog_db::ClientFileProgress>,
     sessions_root: &std::path::Path,
 ) -> Result<(i64, aidog_db::ClientFileProgress), String> {
+    let adapter = adapter::get(client_code).ok_or_else(|| format!("unknown client: {client_code}"))?;
+    scan_one_file_with(db, client_code, path, prog, sessions_root, adapter).await
+}
+
+async fn scan_one_file_with(
+    db: &aidog_db::Db,
+    client_code: &str,
+    path: &std::path::Path,
+    prog: Option<aidog_db::ClientFileProgress>,
+    sessions_root: &std::path::Path,
+    adapter: &'static dyn adapter::Adapter,
+) -> Result<(i64, aidog_db::ClientFileProgress), String> {
     let path_str = path.to_string_lossy().into_owned();
     let mut start = prog;
-    if let Some(s) = &start
-        && let Ok(meta) = std::fs::metadata(path)
-    {
-        // 截断 / 替换：文件比已读偏移小，或 mtime 回退 → 明细重建（删明细与进度重读）。
-        if (meta.len() as i64) < s.read_offset || meta_mtime_ms(&meta) < s.mtime_ms {
+    if let Some(s) = &start {
+        let meta = std::fs::metadata(path).ok();
+        if adapter.mode() == adapter::ProgressMode::Replace {
+            if meta.as_ref().is_some_and(|m| s.file_size == m.len() as i64 && s.mtime_ms == meta_mtime_ms(m)) {
+                return Ok((0, s.clone()));
+            }
+            aidog_db::delete_client_file_state(db, client_code, &path_str).await?;
+            start = None;
+        } else if meta.as_ref().is_some_and(|m| (m.len() as i64) < s.read_offset || meta_mtime_ms(m) < s.mtime_ms) {
             aidog_db::delete_client_file_state(db, client_code, &path_str).await?;
             start = None;
         }
@@ -290,98 +326,49 @@ async fn scan_one_file(
         .unwrap_or((0, String::new()));
     let (path2, off2, id2) = (path.to_path_buf(), offset, last_id.clone());
     let root2 = sessions_root.to_path_buf();
-    let scanned = match client_code {
-        "codex" => {
-            tokio::task::spawn_blocking(move || reader_codex::scan_file(&path2, off2, &id2, Some(&root2)))
-                .await
-                .map_err(|e| format!("scan task: {e}"))?
-        }
-        "gemini_cli" => {
-            tokio::task::spawn_blocking(move || reader_gemini::scan_file(&path2, off2, &id2))
-                .await
-                .map_err(|e| format!("scan task: {e}"))?
-        }
-        _ => tokio::task::spawn_blocking(move || reader::scan_file(&path2, off2, &id2))
-            .await
-            .map_err(|e| format!("scan task: {e}"))?,
-    };
+    let scanned = tokio::task::spawn_blocking(move || adapter.scan(&path2, off2, &id2, &root2))
+        .await
+        .map_err(|e| format!("scan task: {e}"))?;
     let out = match scanned {
-        Ok(o) => o,
-        Err(reader::ScanErr::Truncated) => {
+        Ok(out) => out,
+        Err(adapter::ScanError::Reader(reader::ScanErr::Truncated)) => {
             // 扫描中又被截：删状态重读一次。
             aidog_db::delete_client_file_state(db, client_code, &path_str).await?;
             let p2 = path.to_path_buf();
             let r2 = sessions_root.to_path_buf();
-            let rescan = match client_code {
-                "codex" => tokio::task::spawn_blocking(move || reader_codex::scan_file(&p2, 0, "", Some(&r2)))
-                    .await
-                    .map_err(|e| format!("rescan task: {e}"))?,
-                "gemini_cli" => tokio::task::spawn_blocking(move || reader_gemini::scan_file(&p2, 0, ""))
-                    .await
-                    .map_err(|e| format!("rescan task: {e}"))?,
-                _ => tokio::task::spawn_blocking(move || reader::scan_file(&p2, 0, ""))
-                    .await
-                    .map_err(|e| format!("rescan task: {e}"))?,
-            };
-            rescan
-                .map_err(|e| format!("scan {}: {e}", path.display()))?
+            let rescan = tokio::task::spawn_blocking(move || adapter.scan(&p2, 0, "", &r2))
+                .await
+                .map_err(|e| format!("rescan task: {e}"))?;
+            match rescan {
+                Ok(out) => out,
+                Err(adapter::ScanError::Reader(e)) => return Err(format!("scan {}: {e}", path.display())),
+                Err(adapter::ScanError::Other(e)) => return Err(e),
+            }
         }
-        Err(reader::ScanErr::Io(e)) => return Err(format!("scan {}: {e}", path.display())),
+        Err(adapter::ScanError::Reader(e)) => return Err(format!("scan {}: {e}", path.display())),
+        Err(adapter::ScanError::Other(e)) => return Err(e),
     };
-    // 折算 + 组装行。
-    let mut rows = Vec::with_capacity(out.entries.len());
-    for (i, r) in out.entries.iter().enumerate() {
-        let cost = resolve_cost(db, billing_platform(client_code), &r.model, r).await;
-        rows.push(ClientCallRow {
-            client_code: client_code.to_string(),
-            session_id: r.session_id.clone(),
-            is_sidechain: r.is_sidechain,
-            call_time_ms: r.call_time_ms,
-            model: r.model.clone(),
-            input_tokens: r.input_tokens,
-            output_tokens: r.output_tokens,
-            cache_read_tokens: r.cache_read_tokens,
-            cache_write_tokens: r.cache_write_tokens,
-            reasoning_tokens: r.reasoning_tokens,
-            cost,
-            source_file_id: path_str.clone(),
-            file_pos: out.positions[i],
-        });
-    }
-    // 分批提交（500/批）。
-    let mut inserted = 0i64;
-    for chunk in rows.chunks(500) {
-        inserted += aidog_db::insert_client_calls(db, chunk).await? as i64;
-    }
-    // 会话标题：transcript 标题行 > 已存标题（upsert 空标题保留现值）> 首条用户提示 60 字。
-    let title = out
-        .title
-        .map(|t| t.1)
-        .or(out.first_user_prompt.clone())
-        .unwrap_or_default();
-    for sid in [&out.session_id] {
-        if sid.is_empty() {
-            continue;
+    let (entries, positions, sessions, file_size, mtime_ms, read_offset, parse_errors, last_msg_id) = match out {
+        adapter::Scan::Incremental(out) => {
+            let title = out.title.map(|t| t.1).or(out.first_user_prompt).unwrap_or_default();
+            let sessions = if out.session_id.is_empty() { Vec::new() } else { vec![reader_opencode::SessionMeta {
+                id: out.session_id, title, workdir: out.workdir, first_ms: out.first_ms, last_ms: out.last_ms,
+            }] };
+            (out.entries, out.positions, sessions, out.file_size, out.mtime_ms, out.new_offset as i64,
+             out.parse_errors as i64 + start.as_ref().map_or(0, |s| s.parse_errors), out.last_msg_id)
         }
-        aidog_db::upsert_client_session(
-            db,
-            client_code.to_string(),
-            sid.to_string(),
-            title.clone(),
-            out.workdir.clone(),
-            out.first_ms,
-            out.last_ms,
-        )
-        .await?;
+        adapter::Scan::Replace(out) => {
+            let sessions: Vec<_> = out.sessions.into_iter().map(|mut s| { s.title = aidog_db::truncate_name(&s.title, 60); s }).collect();
+            (out.entries, out.positions, sessions, out.file_size, out.mtime_ms, out.file_size, out.parse_errors as i64, String::new())
+        }
+    };
+    let inserted = insert_scanned_calls(db, client_code, &path_str, &entries, &positions).await?;
+    for session in sessions {
+        aidog_db::upsert_client_session(db, client_code.to_string(), session.id, session.title,
+            session.workdir, session.first_ms, session.last_ms).await?;
     }
     let prog = aidog_db::ClientFileProgress {
-        client_code: client_code.to_string(),
-        path: path_str.clone(),
-        file_size: out.file_size,
-        mtime_ms: out.mtime_ms,
-        read_offset: out.new_offset as i64,
-        parse_errors: out.parse_errors as i64 + start.as_ref().map_or(0, |s| s.parse_errors),
-        last_msg_id: out.last_msg_id,
+        client_code: client_code.to_string(), path: path_str, file_size, mtime_ms, read_offset, parse_errors, last_msg_id,
     };
     aidog_db::upsert_client_file_progress(db, prog.clone()).await?;
     Ok((inserted, prog))
@@ -395,127 +382,14 @@ fn meta_mtime_ms(meta: &std::fs::Metadata) -> i64 {
         .unwrap_or(0)
 }
 
-/// opencode 单文件处理：进度未变 → None（跳过）；变了 → 删状态全量重读
-/// （消息文件与 opencode.db 都可能原地改写，幂等插入挡不住 token 更新，必须删重读）。
-pub(crate) async fn scan_opencode_path(
+async fn scan_path(
     db: &aidog_db::Db,
+    code: &str,
     path: &std::path::Path,
     root: &std::path::Path,
     prog: Option<aidog_db::ClientFileProgress>,
-) -> Result<Option<i64>, String> {
-    let path_str = path.to_string_lossy().into_owned();
-    let unchanged = std::fs::metadata(path).ok().is_some_and(|m| {
-        prog.as_ref().is_some_and(|p| {
-            p.file_size == m.len() as i64 && p.mtime_ms == meta_mtime_ms(&m)
-        })
-    });
-    if unchanged {
-        return Ok(None);
-    }
-    if prog.is_some() {
-        aidog_db::delete_client_file_state(db, "opencode", &path_str).await?;
-    }
-    let (path2, root2) = (path.to_path_buf(), root.to_path_buf());
-    let out = tokio::task::spawn_blocking(move || reader_opencode::scan(&path2, &root2))
-        .await
-        .map_err(|e| format!("scan task: {e}"))??;
-    // 折算：平台码空串 → model_entry_for_billing 走 any-platform 官方优先按名匹配。
-    let mut rows = Vec::with_capacity(out.entries.len());
-    for (i, r) in out.entries.iter().enumerate() {
-        let cost = resolve_cost(db, "", &r.model, r).await;
-        rows.push(ClientCallRow {
-            client_code: "opencode".to_string(),
-            session_id: r.session_id.clone(),
-            is_sidechain: r.is_sidechain,
-            call_time_ms: r.call_time_ms,
-            model: r.model.clone(),
-            input_tokens: r.input_tokens,
-            output_tokens: r.output_tokens,
-            cache_read_tokens: r.cache_read_tokens,
-            cache_write_tokens: r.cache_write_tokens,
-            reasoning_tokens: r.reasoning_tokens,
-            cost,
-            source_file_id: path_str.clone(),
-            file_pos: out.positions[i],
-        });
-    }
-    let mut inserted = 0i64;
-    for chunk in rows.chunks(500) {
-        inserted += aidog_db::insert_client_calls(db, chunk).await? as i64;
-    }
-    for s in &out.sessions {
-        aidog_db::upsert_client_session(
-            db,
-            "opencode".to_string(),
-            s.id.clone(),
-            aidog_db::truncate_name(&s.title, 60),
-            s.workdir.clone(),
-            s.first_ms,
-            s.last_ms,
-        )
-        .await?;
-    }
-    aidog_db::upsert_client_file_progress(
-        db,
-        aidog_db::ClientFileProgress {
-            client_code: "opencode".to_string(),
-            path: path_str,
-            file_size: out.file_size,
-            mtime_ms: out.mtime_ms,
-            read_offset: out.file_size,
-            parse_errors: out.parse_errors as i64,
-            last_msg_id: String::new(),
-        },
-    )
-    .await?;
-    Ok(Some(inserted))
-}
-
-/// opencode 导入（db 单文件或 JSON store 消息文件集）。`only_with_progress` 同
-/// `run_import` 语义（启动增量只读进度表已有文件）。
-async fn run_import_opencode(
-    db: &aidog_db::Db,
-    root: &std::path::Path,
-    only_with_progress: bool,
 ) -> Result<i64, String> {
-    let mut paths = reader_opencode::enumerate(root);
-    let progress = aidog_db::list_client_file_progress(db, "opencode").await?;
-    let prog_map: HashMap<String, aidog_db::ClientFileProgress> =
-        progress.into_iter().map(|p| (p.path.clone(), p)).collect();
-    if only_with_progress {
-        paths.retain(|p| prog_map.contains_key(&p.to_string_lossy().into_owned()));
-    }
-    set_import_state(Some(ImportState {
-        running: true,
-        client_code: "opencode".to_string(),
-        started_at_ms: aidog_db::now(),
-        files_total: paths.len() as i64,
-        ..Default::default()
-    }));
-    let mut total = 0i64;
-    for path in &paths {
-        let path_str = path.to_string_lossy().into_owned();
-        let prog = prog_map.get(&path_str).cloned();
-        match scan_opencode_path(db, path, root, prog).await {
-            Ok(Some(n)) => {
-                total += n;
-                bump_state(|s| {
-                    s.files_done += 1;
-                    s.calls_imported += n;
-                });
-            }
-            Ok(None) => bump_state(|s| s.files_done += 1),
-            Err(e) => bump_state(|s| {
-                s.files_done += 1;
-                s.error = e;
-            }),
-        }
-    }
-    bump_state(|s| {
-        s.running = false;
-        s.finished_at_ms = aidog_db::now();
-    });
-    Ok(total)
+    scan_one_file(db, code, path, prog, root).await.map(|(n, _)| n)
 }
 
 async fn run_import(
@@ -524,6 +398,16 @@ async fn run_import(
     clients: &[String],
     only_with_progress: bool,
 ) -> Result<i64, String> {
+    run_import_with(db, root, clients, only_with_progress, adapter::get).await
+}
+
+async fn run_import_with(
+    db: &aidog_db::Db,
+    root: Option<std::path::PathBuf>,
+    clients: &[String],
+    only_with_progress: bool,
+    get_adapter: impl Fn(&str) -> Option<&'static dyn adapter::Adapter>,
+) -> Result<i64, String> {
     let consent = load_consent(db).await;
     let total: &mut i64 = &mut 0;
     for code in clients {
@@ -531,28 +415,15 @@ async fn run_import(
         if !consent_allows(&consent, code) {
             continue;
         }
-        let Some(root) = root.clone().or_else(|| client_root(code)) else {
+        let Some(adapter) = get_adapter(code) else { continue };
+        let Some(root) = root.clone().or_else(|| adapter.root()) else {
             continue;
         };
-        // opencode 走专用链（db 单文件 / JSON store 消息文件集，与 jsonl 文件语义不同）。
-        if code == "opencode" {
-            match run_import_opencode(db, &root, only_with_progress).await {
-                Ok(n) => *total += n,
-                Err(e) => set_import_state(Some(ImportState {
-                    running: false,
-                    client_code: code.clone(),
-                    error: e,
-                    finished_at_ms: aidog_db::now(),
-                    ..Default::default()
-                })),
-            }
-            continue;
-        }
         let progress = aidog_db::list_client_file_progress(db, code).await?;
-        let mut paths: Vec<std::path::PathBuf> = if only_with_progress {
+        let mut paths: Vec<std::path::PathBuf> = if only_with_progress && adapter.mode() == adapter::ProgressMode::Incremental {
             progress.iter().map(|p| std::path::PathBuf::from(&p.path)).collect()
         } else {
-            enumerate_files(&root)
+            adapter.enumerate(&root)
         };
         // 启动模式只读进度表已有文件；refresh 模式补充枚举（含新文件，从 0 读）。
         if only_with_progress {
@@ -572,8 +443,8 @@ async fn run_import(
         for path in &paths {
             let path_str = path.to_string_lossy().into_owned();
             let prog = prog_map.get(&path_str).cloned();
-            match scan_one_file(db, code, path, prog, &root).await {
-                Ok((n, _)) => {
+            match scan_one_file_with(db, code, path, prog, &root, adapter).await.map(|(n, _)| n) {
+                Ok(n) => {
                     *total += n;
                     bump_state(|s| {
                         s.files_done += 1;
@@ -607,8 +478,7 @@ fn bump_state(f: impl FnOnce(&mut ImportState)) {
 pub async fn startup_incremental_import() -> Result<i64, String> {
     let db = aidog_ctx::db();
     let consent = load_consent(db).await;
-    let clients: Vec<String> = SUPPORTED_CLIENTS
-        .iter()
+    let clients: Vec<String> = adapter::codes()
         .filter(|c| consent_allows(&consent, c))
         .map(|c| c.to_string())
         .collect();
@@ -619,8 +489,7 @@ pub async fn startup_incremental_import() -> Result<i64, String> {
 pub async fn refresh_import() -> Result<i64, String> {
     let db = aidog_ctx::db();
     let consent = load_consent(db).await;
-    let clients: Vec<String> = SUPPORTED_CLIENTS
-        .iter()
+    let clients: Vec<String> = adapter::codes()
         .filter(|c| consent_allows(&consent, c))
         .map(|c| c.to_string())
         .collect();
@@ -659,8 +528,7 @@ pub async fn client_usage_consent_set(consent: ClientUsageConsent) -> Result<(),
     let db = aidog_ctx::db();
     let prev = load_consent(db).await;
     save_consent(db, &consent).await?;
-    let newly: Vec<String> = SUPPORTED_CLIENTS
-        .iter()
+    let newly: Vec<String> = adapter::codes()
         .filter(|c| {
             consent_allows(&consent, c)
                 && !consent_allows(&prev, c)
@@ -686,7 +554,7 @@ pub async fn client_usage_status() -> Result<ClientUsageStatus, String> {
     let db = aidog_ctx::db();
     let consent = load_consent(db).await;
     let mut persisted = 0i64;
-    for code in SUPPORTED_CLIENTS {
+    for code in adapter::codes() {
         if let Ok(rows) = aidog_db::list_client_file_progress(db, code).await {
             for r in rows {
                 persisted += r.parse_errors;
@@ -982,23 +850,25 @@ fn enumerate_transcript_files(root: &std::path::Path) -> Vec<std::path::PathBuf>
 }
 
 async fn read_session_transcript(client_code: &str, session_id: &str) -> Result<Vec<ClientUsageTranscriptEntry>, String> {
-    if !SUPPORTED_CLIENTS.contains(&client_code) { return Err("unsupported client".into()); }
-    let db = aidog_ctx::db();
+    let adapter = adapter::get(client_code).ok_or_else(|| "unsupported client".to_owned())?;
+    read_session_transcript_with(aidog_ctx::db(), client_code, session_id, adapter).await
+}
+
+async fn read_session_transcript_with(
+    db: &aidog_db::Db,
+    client_code: &str,
+    session_id: &str,
+    adapter: &'static dyn adapter::Adapter,
+) -> Result<Vec<ClientUsageTranscriptEntry>, String> {
     let consent = load_consent(db).await;
     if !transcript_allowed(&consent, load_transcript_consent(db).await, client_code) {
         return Err("Transcript reading requires both client usage and transcript consent".into());
     }
-    let root = client_root(client_code).ok_or_else(|| "client data root unavailable".to_owned())?;
+    let root = adapter.root().ok_or_else(|| "client data root unavailable".to_owned())?;
     let root = root.canonicalize().map_err(|e| format!("client data root: {e}"))?;
     let mut out = Vec::new();
-    for path in enumerate_transcript_files(&root) {
-        if client_code == "opencode" && path.extension().and_then(|e| e.to_str()) == Some("db") {
-            out.extend(read_opencode_transcript(&path, session_id)?);
-        } else if path.extension().and_then(|e| e.to_str()) == Some("jsonl")
-            || (client_code == "opencode" && path.extension().and_then(|e| e.to_str()) == Some("json"))
-        {
-            out.extend(read_jsonl_transcript(&path, client_code, session_id)?);
-        }
+    for path in adapter.enumerate_transcripts(&root) {
+        out.extend(adapter.transcript(&path, client_code, session_id)?);
     }
     out.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
     Ok(out)
