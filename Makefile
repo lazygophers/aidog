@@ -64,8 +64,8 @@ lint: ## Run linters (quiet: full log at .tmp/lint.log, errors only on stderr ou
 	@$(MAKE) --no-print-directory -s lint-run > .tmp/lint.log 2>&1; rc=$$?; \
 	node scripts/lint-report.mjs .tmp/lint.log $$rc
 
-# CI 门禁用：lint-run 跳过 check:registry（registry 存量基线红恒挂，本地 make lint
-# 照旧全量；通过判据见 .claude/rules/registry-data-edit.md 基线红节）。
+# CI 门禁用：跳过 check:registry（基线红判定见 .claude/rules/registry-data-edit.md）；
+# 本地 make lint 仍全量。
 .PHONY: lint-ci
 lint-ci:
 	@$(MAKE) --no-print-directory -s lint-run SKIP_REGISTRY=1
