@@ -1,5 +1,5 @@
 // 订阅消耗曲线（分档改版）：每档一张小卡——卡头档名 + 周期徽标 + 「重置于 {time} ·
-// forecast 文案」；卡体实线轨迹 + 虚线速率投影 + 重置点。无历史时只显示当前快照 +
+// forecast 文案」；卡体实线轨迹 + 虚线速率投影 + 重置点。历史不足时显示当前快照 +
 // 「记录随查询积累」，不伪造历史。纯渲染，数据映射在 chartMath::buildTierCurve。
 import { useTranslation } from "react-i18next";
 import { monotonePath, type TierCurve } from "./chartMath";
@@ -71,7 +71,7 @@ function TierCard({ card }: { card: TierCardData }) {
   const pathD = fitPath || fitLine;
   const lastPt = fitPts[fitPts.length - 1] ?? null;
 
-  const showPlan = curve != null && curve.resetAt > 0 && actual.length >= 2;
+  const showPlan = curve != null && curve.resetAt > 0 && curve.resetAt > curve.windowStart;
   const forecastText = !curve?.forecast
     ? null
     : curve.forecast.lasts
@@ -97,8 +97,8 @@ function TierCard({ card }: { card: TierCardData }) {
           {showPlan ? ` · ${t("platform.detail.planLine")}` : ""}
         </span>
       </div>
-      {/* 卡体：有真实轨迹才画线；否则只显示当前快照 + 积累说明 */}
-      {curve && curve.resetAt > 0 && actual.length >= 2 ? (
+      {/* 卡体：有效周期显示计划线，轨迹只画真实记录。 */}
+      {curve && showPlan && (
         <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} direction="ltr" role="img"
           aria-label={tierLabel} data-testid={`detail-t3-chart-${name}`}>
           {[100, 0].map(p => (
@@ -128,7 +128,8 @@ function TierCard({ card }: { card: TierCardData }) {
               stroke="var(--muted-foreground)" strokeWidth={1.5} strokeDasharray="6 5" />
           )}
         </svg>
-      ) : (
+      )}
+      {(!showPlan || actual.length < 2) && (
         <div data-testid={`detail-t3-snapshot-${name}`}
           style={{ fontSize: 14, color: "var(--muted-foreground)", padding: "6px 0" }}>
           {snapshotPct != null && (
