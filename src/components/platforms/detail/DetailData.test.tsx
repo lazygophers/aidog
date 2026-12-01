@@ -175,6 +175,23 @@ describe("DetailData（T3 数据板块）", () => {
     expect(quotaCall).toBeUndefined();
   });
 
+  it("默认今日，切换平台保留选择，重开恢复今日", async () => {
+    const view = render(<DetailData platform={basePlatform({})} />);
+    expect(screen.getByTestId("detail-t3-win-today")).toHaveAttribute("style", expect.stringContaining("var(--accent-subtle)"));
+    for (const cmd of ["platform_usage_stats", "platform_model_distribution", "platform_usage_series"]) {
+      expect(mockedInvoke).toHaveBeenCalledWith(cmd, expect.objectContaining({ platformId: 1, window: "today" }));
+    }
+    const today = new Date(FIXED_NOW);
+    today.setHours(0, 0, 0, 0);
+    expect(mockedInvoke).toHaveBeenCalledWith("proxy_log_list_filtered", expect.objectContaining({ filter: expect.objectContaining({ time_start: today.getTime() }) }));
+    fireEvent.click(screen.getByTestId("detail-t3-win-7d"));
+    view.rerender(<DetailData platform={basePlatform({ id: 2 })} />);
+    expect(mockedInvoke).toHaveBeenCalledWith("platform_usage_stats", expect.objectContaining({ platformId: 2, window: "7d" }));
+    view.unmount();
+    render(<DetailData platform={basePlatform({})} />);
+    expect(screen.getByTestId("detail-t3-win-today")).toHaveAttribute("style", expect.stringContaining("var(--accent-subtle)"));
+  });
+
   it("统计板块：四档窗口切换带 window 参数重新拉 stats", async () => {
     render(<DetailData platform={basePlatform({})} />);
     await screen.findByTestId("detail-t3-stats");

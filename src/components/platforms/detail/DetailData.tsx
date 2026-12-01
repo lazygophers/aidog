@@ -30,7 +30,7 @@ const primaryBaseUrl = (p: Platform): string => {
 
 export function DetailData({ platform: p, col3Extra }: { platform: Platform; col3Extra?: ReactNode }) {
   const { t } = useTranslation();
-  const [win, setWin] = useState<Win>("7d");
+  const [win, setWin] = useState<Win>("today");
   const [stats, setStats] = useState<PlatformUsageStats | undefined>();
   const [series, setSeries] = useState<PlatformUsageSeriesPoint[]>([]);
   const [health, setHealth] = useState<PlatformHealthDetail | undefined>();
@@ -55,18 +55,20 @@ export function DetailData({ platform: p, col3Extra }: { platform: Platform; col
     let alive = true;
     platformApi.usageStats(p.id, win).then(s => { if (alive && s) setStats(s); }).catch(() => {});
     platformApi.modelDistribution(p.id, win).then(m => { if (alive && Array.isArray(m)) setModels(m); }).catch(() => {});
+    setSeries([]);
+    platformApi.usageSeries(p.id, win).then(s => {
+      if (alive && Array.isArray(s)) setSeries(s);
+    }).catch(() => {});
     return () => { alive = false; };
   }, [p.id, win]);
 
-  // 一次性：7 天序列（曲线/柱图）、健康明细、失败清单（近 7 天）
+  // 健康明细与今日失败清单。
   useEffect(() => {
     let alive = true;
-    setSeries([]);
-    platformApi.usageSeries(p.id, "7d").then(s => {
-      if (alive && Array.isArray(s)) setSeries(s);
-    }).catch(() => {});
     platformApi.healthDetail(p.id).then(h => { if (alive && h) setHealth(h); }).catch(() => {});
-    proxyLogApi.listFiltered({ platform_id: p.id, status: -1, time_start: Date.now() - 7 * 86_400_000 }, 200, 0)
+    const today = new Date(Date.now());
+    today.setHours(0, 0, 0, 0);
+    proxyLogApi.listFiltered({ platform_id: p.id, status: -1, time_start: today.getTime() }, 200, 0)
       .then(pg => { if (alive && pg && Array.isArray(pg.items)) setFails(pg.items); })
       .catch(() => {});
     return () => { alive = false; };
@@ -176,7 +178,7 @@ export function DetailData({ platform: p, col3Extra }: { platform: Platform; col
           <StatRows t={t} stats={stats} />
         </Blk>
         <Blk testid="detail-t3-fail" title={t("platform.detail.failures", "Failure Analysis")}
-          hint={t("platform.detail.win.7d", "Last 7 days")}>
+          hint={t("platform.detail.win.today", "Today")}>
           <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 10 }}>
             {FAIL_CLASSES.map(cls => {
               const v = failStats.counts[cls];
@@ -220,10 +222,10 @@ export function DetailData({ platform: p, col3Extra }: { platform: Platform; col
         {/* B / B'：曲线 或 按量柱线图 */}
       <Blk
         testid="detail-t3-usage"
-        title={isSubscription ? t("platform.detail.curve", "Subscription Usage Curve") : t("platform.detail.paygo", "Last 7 Days Usage")}
+        title={isSubscription ? t("platform.detail.curve", "Subscription Usage Curve") : t("platform.detail.stats", "Usage Stats")}
         hint={isSubscription
           ? undefined
-          : formatMoney(bars.reduce((s, b) => s + b.cost, 0))}
+          : `${t(`platform.detail.win.${win}`, WIN_FALLBACK[win])} · ${formatMoney(bars.reduce((s, b) => s + b.cost, 0))}`}
       >
         {!isSubscription && p.est_balance_remaining > 0 && (
           <div data-testid="detail-t3-balance" style={{ fontSize: 20, fontWeight: 600, marginBottom: 8 }}>
