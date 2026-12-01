@@ -1,131 +1,241 @@
-// Subagents 页就近测试：渲染真组件，mock api，断言走 data-testid / data-state。
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// Subagents 就近测试（覆盖率批次 12）：列表加载与错误、能力徽标与状态徽标、行开关保存
+// （含保存失败刷新）、新建/编辑弹窗（字段 + skills/mcp 自定义项 + codex model）、删除
+// （保留文件提示）、导入弹窗（扫描 / 候选勾选 / 执行报告）。api 全 mock。
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "../test/render";
 
-const api = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn(), delete: vi.fn(), import: vi.fn(), preview: vi.fn() }));
-vi.mock("../services/api/subagents", () => ({ subagentsApi: api }));
-const skillsApi = vi.hoisted(() => ({ listInstalled: vi.fn() }));
-vi.mock("../services/api/skills", () => ({ skillsApi }));
-const mcpApi = vi.hoisted(() => ({ list: vi.fn() }));
-vi.mock("../services/api/mcp", () => ({ mcpApi }));
+const h = vi.hoisted(() => ({
+  list: vi.fn(),
+  save: vi.fn(),
+  delete: vi.fn(),
+  preview: vi.fn(),
+  import: vi.fn(),
+  listInstalled: vi.fn(),
+  mcpList: vi.fn(),
+}));
+
+vi.mock("../services/api/subagents", () => ({
+  subagentsApi: {
+    list: h.list, save: h.save, delete: h.delete, preview: h.preview, import: h.import,
+  },
+}));
+vi.mock("../services/api/skills", () => ({
+  skillsApi: { listInstalled: h.listInstalled },
+}));
+vi.mock("../services/api/mcp", () => ({
+  mcpApi: { list: h.mcpList },
+}));
 
 import { Subagents } from "./Subagents";
+import type { SubagentView } from "../services/api/subagents";
 
-const ROW = {
+const row = (over: Partial<SubagentView> = {}): SubagentView => ({
   name: "reviewer",
-  description: "Reviews code",
-  prompt: "p",
-  agents: ["codex"],
-  skills: ["code-review"],
-  mcp_servers: ["github"],
-  status: { "claude-code": "modified", codex: "on" },
-  capabilities: { "claude-code": ["skills", "mcpServers"], codex: ["model"] },
-};
+  description: "code review agent",
+  prompt: "prompt",
+  agents: ["claude-code"],
+  skills: ["sk1"],
+  mcp_servers: ["srv1"],
+  codex_model: "gpt-5",
+  from: "imported",
+  status: { "claude-code": "modified", codex: "conflict" },
+  capabilities: { "claude-code": ["skills", "mcpServers", "model"], codex: [] },
+  ...over,
+} as never);
+
+function mockOk(list: SubagentView[] = [row()]) {
+  h.list.mockResolvedValue(list);
+  h.listInstalled.mockResolvedValue({ items: [{ name: "sk1" }, { name: "sk2" }] });
+  h.mcpList.mockResolvedValue([{ name: "srv1" }]);
+  h.save.mockResolvedValue(list);
+  h.delete.mockResolvedValue([]);
+}
+
+const tKey = (k: string) => k;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.list.mockResolvedValue([ROW]);
-  skillsApi.listInstalled.mockResolvedValue({ stale: false, items: [{ name: "alpha" }, { name: "beta" }] });
-  mcpApi.list.mockResolvedValue([{ name: "github" }, { name: "linear" }]);
-  api.save.mockResolvedValue([ROW]);
-  api.import.mockResolvedValue({ added: ["a"], updated: [], have: [], edited: [], conflicts: [] });
+  mockOk();
 });
 
-describe("Subagents", () => {
-  it("lists entries with per-agent switches and file status", async () => {
-    render(<Subagents />);
-    expect(await screen.findByTestId("subagent-row-reviewer")).toBeTruthy();
-    expect(screen.getByTestId("subagent-toggle-reviewer-codex").getAttribute("data-state")).toBe("checked");
-    expect(screen.getByTestId("subagent-toggle-reviewer-claude-code").getAttribute("data-state")).toBe("unchecked");
-    expect(screen.getByTestId("subagent-status-reviewer-claude-code").textContent).toBe("subagents.status.modified");
-    expect(screen.queryByTestId("subagent-status-reviewer-codex")).toBeNull();
-  });
+const mount = async () => {
+  render(<Subagents />);
+  await waitFor(() => expect(screen.getByTestId("subagents-page")).toBeTruthy());
+  await waitFor(() => expect(h.list).toHaveBeenCalled());
+};
 
-  it("marks entries that came with a plugin", async () => {
-    api.list.mockResolvedValue([ROW, { ...ROW, name: "helper", bundle: "demo" }]);
-    render(<Subagents />);
-    await screen.findByTestId("subagent-row-helper");
-    await waitFor(() => expect(screen.queryByTestId("subagent-plugin-helper")).not.toBeNull());
-    expect(screen.queryByTestId("subagent-plugin-reviewer")).toBeNull();
-  });
-
-  it("toggling an agent saves with the agent added", async () => {
-    render(<Subagents />);
-    fireEvent.click(await screen.findByTestId("subagent-toggle-reviewer-claude-code"));
-    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
-    const [oldName, sub] = api.save.mock.calls[0];
-    expect(oldName).toBe("reviewer");
-    expect(sub.agents).toEqual(["codex", "claude-code"]);
-  });
-
-  it("creates a new subagent from the dialog", async () => {
-    render(<Subagents />);
-    fireEvent.click(await screen.findByTestId("subagent-add"));
-    fireEvent.change(screen.getByTestId("subagent-edit-name"), { target: { value: "helper" } });
-    fireEvent.change(screen.getByTestId("subagent-edit-description"), { target: { value: "d" } });
-    fireEvent.change(screen.getByTestId("subagent-edit-prompt"), { target: { value: "body" } });
-    fireEvent.click(screen.getByTestId("subagent-edit-save"));
-    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
-    const [oldName, sub] = api.save.mock.calls[0];
-    expect(oldName).toBeNull();
-    expect(sub).toMatchObject({ name: "helper", description: "d", prompt: "body" });
-  });
-
-  it("shows capability badges per agent with unsupported ones absent", async () => {
-    render(<Subagents />);
-    await screen.findByTestId("subagent-row-reviewer");
-    // claude-code 支持 skills/mcpServers，codex 只支持 model
-    expect(screen.getByTestId("subagent-cap-reviewer-codex-model")).toBeTruthy();
-    expect(screen.getByTestId("subagent-cap-reviewer-codex-skills").className).toContain("opacity-40");
-    expect(screen.getByTestId("subagent-cap-reviewer-codex-mcpServers").className).toContain("opacity-40");
-    // 绑定徽标：claude-code 行显 skills/mcpServers 数量
-    expect(screen.getByTestId("subagent-binding-reviewer-claude-code-skills")).toBeTruthy();
+describe("Subagents — 列表与徽标", () => {
+  it("行渲染：能力绑定徽标 / 灰显徽标 / 状态徽标 / from 来源", async () => {
+    await mount();
+    const r = screen.getByTestId("subagent-row-reviewer");
+    expect(r.textContent).toContain("reviewer");
+    expect(r.textContent).toContain("subagents.from");
+    // 绑定徽标：skills 1 / mcp 1 / model 1（codex_model）
+    expect(screen.getByTestId("subagent-binding-reviewer-claude-code-skills").textContent).toContain("1");
     expect(screen.getByTestId("subagent-binding-reviewer-claude-code-mcpServers")).toBeTruthy();
+    expect(screen.getByTestId("subagent-binding-reviewer-claude-code-model")).toBeTruthy();
+    // codex 不支持 → 灰显 cap 徽标
+    expect(screen.getByTestId("subagent-cap-reviewer-codex-skills")).toBeTruthy();
+    expect(screen.getByTestId("subagent-cap-reviewer-codex-model")).toBeTruthy();
+    // 状态徽标：modified / conflict
+    expect(screen.getByTestId("subagent-status-reviewer-claude-code").textContent).toBe(tKey("subagents.status.modified"));
+    expect(screen.getByTestId("subagent-status-reviewer-codex").textContent).toBe(tKey("subagents.status.conflict"));
   });
 
-  it("edit dialog binds skills and mcp servers via multiselect", async () => {
+  it("空列表 → 空态文案", async () => {
+    h.list.mockResolvedValue([]);
+    await mount();
+    expect(screen.getByText("subagents.empty")).toBeTruthy();
+  });
+
+  it("列表拉取失败 / skills / mcp 选项失败 → 错误上屏", async () => {
+    h.list.mockRejectedValue(new Error("boom"));
+    h.listInstalled.mockRejectedValue(new Error("skills fail"));
+    h.mcpList.mockRejectedValue(new Error("mcp fail"));
     render(<Subagents />);
-    fireEvent.click(await screen.findByTestId("subagent-add"));
-    fireEvent.change(screen.getByTestId("subagent-edit-name"), { target: { value: "b" } });
+    await waitFor(() => expect(screen.getByTestId("subagent-error")).toBeTruthy());
+    expect(screen.getByTestId("subagent-error").textContent).toContain("Error");
+  });
+});
+
+describe("Subagents — 行开关与保存", () => {
+  it("开关关闭 agent → save(name, 无该 agent)；开启 → 追加", async () => {
+    await mount();
+    const sw = screen.getByTestId("subagent-toggle-reviewer-claude-code");
+    fireEvent.click(sw);
+    await waitFor(() =>
+      expect(h.save).toHaveBeenCalledWith("reviewer", expect.objectContaining({ agents: [] })));
+  });
+
+  it("save 失败：重新拉列表并把错误上屏", async () => {
+    h.save.mockRejectedValue(new Error("write fail"));
+    await mount();
+    fireEvent.click(screen.getByTestId("subagent-toggle-reviewer-claude-code"));
+    await waitFor(() => expect(screen.getByTestId("subagent-error").textContent).toContain("write fail"));
+    expect(h.list).toHaveBeenCalledTimes(2); // 初始 + 失败刷新
+  });
+});
+
+describe("Subagents — 新建 / 编辑弹窗", () => {
+  it("新建：填字段 + 勾选 skill 选项 + codex model → save(null, draft) 成功关窗", async () => {
+    await mount();
+    fireEvent.click(screen.getByTestId("subagent-add"));
+    fireEvent.change(screen.getByTestId("subagent-edit-name"), { target: { value: "new-a" } });
     fireEvent.change(screen.getByTestId("subagent-edit-description"), { target: { value: "d" } });
-    // 候选来自库内清单
-    await waitFor(() => expect(screen.getByTestId("subagent-skill-opt-alpha")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("subagent-skill-opt-alpha"));
-    await waitFor(() => expect(screen.getByTestId("subagent-mcp-opt-github")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("subagent-mcp-opt-github"));
+    fireEvent.change(screen.getByTestId("subagent-edit-prompt"), { target: { value: "p" } });
+    fireEvent.click(screen.getByTestId("subagent-skill-opt-sk1"));
+    fireEvent.click(screen.getByTestId("subagent-mcp-opt-srv1"));
+    fireEvent.change(screen.getByTestId("subagent-edit-codex-model"), { target: { value: "gpt-6" } });
     fireEvent.click(screen.getByTestId("subagent-edit-save"));
-    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
-    const [, sub] = api.save.mock.calls[0];
-    expect(sub.skills).toEqual(["alpha"]);
-    expect(sub.mcp_servers).toEqual(["github"]);
+    await waitFor(() => expect(h.save).toHaveBeenCalledWith(null, expect.objectContaining({
+      name: "new-a", description: "d", prompt: "p",
+      skills: ["sk1"], mcp_servers: ["srv1"], codex_model: "gpt-6",
+    })));
+    await waitFor(() => expect(screen.queryByTestId("subagent-edit-name")).toBeNull());
   });
 
-  it("imports from a source and shows the report", async () => {
-    render(<Subagents />);
-    fireEvent.click(await screen.findByTestId("subagent-import"));
-    fireEvent.change(screen.getByTestId("subagent-import-source"), { target: { value: "https://x/r.git" } });
-    fireEvent.click(screen.getByTestId("subagent-import-run"));
-    await waitFor(() => expect(api.import).toHaveBeenCalledWith("https://x/r.git", [], undefined));
-    expect(await screen.findByTestId("subagent-import-result")).toBeTruthy();
+  it("编辑既有：draft 带旧字段；不在选项内的自定义 skill/mcp 可勾除；取消关窗", async () => {
+    h.list.mockResolvedValue([row({ skills: ["sk1", "custom-skill"], mcp_servers: ["srv1", "custom-srv"] })]);
+    await mount();
+    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.edit")!);
+    expect(screen.getByTestId("subagent-edit-name")).toHaveValue("reviewer");
+    // 自定义项（不在 skillOptions）：sk2 是选项但 draft 没有 → 未勾选
+    expect(screen.getByTestId("subagent-skill-opt-sk2")).toBeTruthy();
+    expect(screen.getByTestId("subagent-skill-opt-custom-skill")).toBeTruthy();
+    expect(screen.getByTestId("subagent-mcp-opt-custom-srv")).toBeTruthy();
+    // 勾除自定义 skill / mcp
+    fireEvent.click(screen.getByTestId("subagent-skill-opt-custom-skill"));
+    fireEvent.click(screen.getByTestId("subagent-mcp-opt-custom-srv"));
+    // 取消
+    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.cancel")!);
+    await waitFor(() => expect(screen.queryByTestId("subagent-edit-name")).toBeNull());
+    expect(h.save).not.toHaveBeenCalled();
   });
 
-  it("scan shows a candidate checklist and imports only the checked items", async () => {
-    render(<Subagents />);
-    fireEvent.click(await screen.findByTestId("subagent-import"));
-    fireEvent.change(screen.getByTestId("subagent-import-source"), { target: { value: "/repo" } });
-    api.preview.mockResolvedValue([
-      { rel: "a.md", name: "alpha", description: "A" },
-      { rel: "sub/b.md", name: "beta", description: "B" },
+  it("编辑保存失败：窗口保留 + 错误上屏（部分失败刷新列表）", async () => {
+    h.save.mockRejectedValue(new Error("partial fail"));
+    await mount();
+    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.edit")!);
+    fireEvent.click(screen.getByTestId("subagent-edit-save"));
+    await waitFor(() => expect(screen.getByTestId("subagent-error").textContent).toContain("partial fail"));
+    expect(screen.getByTestId("subagent-edit-name")).toBeTruthy();
+    expect(h.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("选项开关切换：勾选与反勾选都写回 draft", async () => {
+    await mount();
+    fireEvent.click(screen.getByTestId("subagent-add"));
+    const sk1 = screen.getByTestId("subagent-skill-opt-sk1");
+    fireEvent.click(sk1); // on
+    fireEvent.click(sk1); // off
+    expect(h.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("Subagents — 删除", () => {
+  it("删除确认：delete + 刷新；无保留文件不提示", async () => {
+    h.delete.mockResolvedValue([]);
+    await mount();
+    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.delete")!);
+    expect(screen.getByText("subagents.deleteConfirm")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("subagent-delete-confirm"));
+    await waitFor(() => expect(h.delete).toHaveBeenCalledWith("reviewer"));
+    await waitFor(() => expect(h.list).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId("subagent-error")).toBeNull();
+  });
+
+  it("有保留文件 → keptFiles 提示上屏", async () => {
+    h.delete.mockResolvedValue(["/a/reviewer.md"]);
+    await mount();
+    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.delete")!);
+    fireEvent.click(screen.getByTestId("subagent-delete-confirm"));
+    await waitFor(() => expect(screen.getByTestId("subagent-error").textContent).toContain("subagents.keptFiles"));
+  });
+
+  it("删除弹窗取消不删", async () => {
+    await mount();
+    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.delete")!);
+    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.cancel")!);
+    await waitFor(() => expect(screen.queryByTestId("subagent-delete-confirm")).toBeNull());
+    expect(h.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("Subagents — 导入弹窗", () => {
+  it("扫描前禁用；填 source 扫描 → 候选勾选列表；反勾写回", async () => {
+    h.preview.mockResolvedValue([
+      { rel: "a.md", name: "a", description: "da", prompt: "p" },
+      { rel: "b.md", name: "b", description: "db", prompt: "p" },
     ]);
+    await mount();
+    fireEvent.click(screen.getByTestId("subagent-import"));
+    expect(screen.getByTestId("subagent-import-scan")).toHaveProperty("disabled", true);
+    fireEvent.change(screen.getByTestId("subagent-import-source"), { target: { value: " /src " } });
     fireEvent.click(screen.getByTestId("subagent-import-scan"));
-    await waitFor(() => expect(api.preview).toHaveBeenCalledWith("/repo"));
-    expect(await screen.findByTestId("subagent-import-cand-a.md")).toBeTruthy();
-    expect(screen.getByTestId("subagent-import-cand-a.md").getAttribute("data-state")).toBe("checked");
-    expect(screen.getByTestId("subagent-import-cand-sub/b.md").getAttribute("data-state")).toBe("checked");
-    fireEvent.click(screen.getByTestId("subagent-import-cand-sub/b.md"));
-    expect(screen.getByTestId("subagent-import-cand-sub/b.md").getAttribute("data-state")).toBe("unchecked");
+    await waitFor(() => expect(h.preview).toHaveBeenCalledWith("/src"));
+    const cb = screen.getByTestId("subagent-import-cand-a.md");
+    expect(cb.getAttribute("aria-checked")).toBe("true"); // 默认全选
+    fireEvent.click(cb);
+    expect(cb.getAttribute("aria-checked")).toBe("false");
+    // agent 多选
+    fireEvent.click(screen.getByTestId("subagent-import-agent-codex"));
+    // 执行导入（只导选中的 a.md + 两 agent）
+    h.import.mockResolvedValue({ added: ["a"], updated: [], have: [], edited: [], conflicts: [] });
     fireEvent.click(screen.getByTestId("subagent-import-run"));
-    await waitFor(() => expect(api.import).toHaveBeenCalledTimes(1));
-    expect(api.import.mock.calls[0]).toEqual(["/repo", [], ["a.md"]]);
+    await waitFor(() => expect(h.import).toHaveBeenCalledWith("/src", ["codex"], ["b.md"]));
+    await waitFor(() => expect(screen.getByTestId("subagent-import-result")).toBeTruthy());
+    await waitFor(() => expect(h.list).toHaveBeenCalledTimes(2));
+  });
+
+  it("候选为空 → importEmpty；执行报错上屏", async () => {
+    h.preview.mockResolvedValue([]);
+    await mount();
+    fireEvent.click(screen.getByTestId("subagent-import"));
+    fireEvent.change(screen.getByTestId("subagent-import-source"), { target: { value: "/src" } });
+    fireEvent.click(screen.getByTestId("subagent-import-scan"));
+    await waitFor(() => expect(screen.getByText("subagents.importEmpty")).toBeTruthy());
+    h.import.mockRejectedValue(new Error("import fail"));
+    fireEvent.click(screen.getByTestId("subagent-import-run"));
+    await waitFor(() => expect(screen.getByTestId("subagent-error").textContent).toContain("import fail"));
   });
 });

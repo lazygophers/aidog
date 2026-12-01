@@ -5,21 +5,16 @@
 //
 // 子组件消费：PlatformEditForm（编辑态）+ PlatformListView（列表态）通过 props 拿本 hook 返回值。
 //
-// ── platform mutation 一致性规则（arch-deepen/c6-event-bus） ──────────────────────────
-// 影响分组归属且改平台行的写路径必须三连：handleGroupsChanged() + groupsReloadRef.current?.()
-//   + window.dispatchEvent(new Event("aidog-groups-changed"))。
-//   - handleGroupsChanged: 刷新本 hook 的 groupDetails/membership（chips + 已分组/未分组派生）
-//   - groupsReloadRef: 命令式触发 GroupsEmbedded 重建（其 platforms state 独立，父级 setPlatforms 触达不到）
-//   - aidog-groups-changed 事件: 跨组件广播（其他监听者按需响应）
+// ── platform mutation 一致性规则（arch-deepen/c6-event-bus；票 09 收口） ─────────────
+// 影响分组归属的写路径调用单一入口 notifyPlatformMembershipChanged(opts)（groupsChanged.ts）
+//   广播一次 aidog-groups-changed；分组页监听端（Groups.tsx）统一执行行重载 + onGroupsChanged
+//   （groupDetails 重建 membership）。rowsChanged:false = 拖入特例（平台行不变，不重载行）。
 // 对齐位置：handleDelete / handlePurgeDisabled（本文件）+ handleSave
 //   （usePlatformForm.ts）+ runBatchCreateFromPaste（platformPasteApply.ts）。
 //
-// 故意漏 reloadRef 的特例：拖入分组（onStandaloneGroupPointerUp）—平台行不变，仅 setGroupDetails
-//   + 事件广播即足够，跳过 reloadRef（见 :343-344 注释）。
-//
 // 不发 groups-changed 的路径：handleToggle（status 切换不改归属）/ handleQuickTest（仅测试信号）。
 //
-// 正交信号（不混入三连）: aidog-platform-test-completed（单卡测试完成）/ aidog:platform（deep-link
+// 正交信号（不并入 aidog-groups-changed）: aidog-platform-test-completed（单卡测试完成）/ aidog:platform（deep-link
 //   导入）—各自有独立 lifecycle 与监听者，不与 membership mutation 混。
 // ────────────────────────────────────────────────────────────────────────────────────
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
@@ -36,6 +31,7 @@ import { platformMatchesQuery } from "../../domains/groups";
 import { getProtocolSearchTermsMap, ensureQuotaScriptIndex } from "../../domains/platforms/defaults";
 import { usePlatformQuota, getPrimaryBaseUrl } from "./usePlatformQuota";
 import { usePlatformForm, type PlatformFormState } from "./usePlatformForm";
+import { notifyPlatformMembershipChanged } from "./groupsChanged";
 import { setUiExtra } from "../../services/api/ui_extra";
 
 // ponytail: 读 platform.extra JSON 内 _ui_expand_plat bool（缺/解析失败→false）。跨会话展开态持久化。
@@ -45,10 +41,8 @@ function readExtraExpanded(extra: string | undefined | null): boolean {
 }
 
 export interface PlatformsStateParams {
-  onNavigate?: (id: string, context?: { platformId?: number; platformName?: string; duplicate?: boolean }) => void;
-  initialFilter?: { platformId?: number; platformName?: string; duplicate?: boolean };
-  /** GroupsEmbedded reload 命令入口（保存/删除/清理后调用，确定性重建分组卡 platforms 态）。 */
-  groupsReloadRef: React.MutableRefObject<(() => void) | null>;
+  onNavigate?: (id: string, context?: { platformId?: number; platformName?: string; duplicate?: boolean; detail?: boolean }) => void;
+  initialFilter?: { platformId?: number; platformName?: string; duplicate?: boolean; detail?: boolean };
 }
 
 // ════════════ STATE SLICES (arch-deepen/c7-god-surface reducer 化) ════════════
@@ -144,6 +138,14 @@ export interface PlatformsState extends PlatformsStateParams {
   form: PlatformFormState;
   /** 来自 usePlatformQuota 的余额/配额调度子系统（整包透传）。 */
   quota: ReturnType<typeof usePlatformQuota>;
+  /** 详情全页态（T2）：当前详情平台 + 开/关（列表状态原地保留）。 */
+  detail: {
+    detailPlatform: Platform | null;
+    handleDetail: (p: Platform) => void;
+    closeDetail: () => void;
+  };
+  /** platformId → 所属分组名列表（chips + 详情页分组行共用）。 */
+  platformMembership: Map<number, string[]>;
   /** 主 URL 推导 helper（form header desc + fetch models 回退链共用；非 slice 内聚，留顶层）。 */
   getPrimaryBaseUrl: (proto: Protocol, eps: PlatformEndpoint[]) => string;
 }
@@ -157,7 +159,7 @@ export function shouldSkipStandaloneDrag(e: { currentTarget: EventTarget; target
 
 export function usePlatformsState(params: PlatformsStateParams): PlatformsState {
   const { t } = useTranslation();
-  const { onNavigate, initialFilter, groupsReloadRef } = params;
+  const { onNavigate, initialFilter } = params;
 
   // ════════════ LIST STATE ════════════
   const [platforms, setPlatforms] = useState<Platform[]>([]);
@@ -307,17 +309,22 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
     if (!found) return;
     groupDetailApi.movePlatform(pid, 0, found.gid)
       .then(() => {
-        setToast({ text: "已加入分组", ok: true });
-        // 拖到分组特例（见顶部「一致性规则」— 故意漏 reloadRef）：平台行本身不变，仅刷 groupDetails
-        //   重建 membership（卡片即移到目标组）+ 事件广播供 GroupsEmbedded 等跨组件同步，无需整页 load()。
-        handleGroupsChanged();
-        window.dispatchEvent(new Event("aidog-groups-changed"));
+        setToast({ text: t("group.addedToGroupNoName", "Added to group"), ok: true });
+        // 拖入特例（rowsChanged:false）：平台行不变，仅刷 groupDetails 重建 membership + 广播，
+        // 分组页不整页重载行（票 09 单一入口）。
+        notifyPlatformMembershipChanged({ rowsChanged: false });
       })
-      .catch(err => setToast({ text: `加入分组失败: ${err}`, ok: false }));
+      .catch(err => setToast({ text: t("group.addToGroupFailed", "Failed to add to group: {{error}}", { error: String(err) }), ok: false }));
   };
 
   // ════════════ QUOTA SUBSYSTEM ════════════
   const quota = usePlatformQuota(t);
+
+  // ════════════ 详情全页（T2）════════════
+  // 详情态在列表 hook 内（与 form.showForm 同层）：列表状态原地保留，返回即恢复。
+  const [detailPlatform, setDetailPlatform] = useState<Platform | null>(null);
+  const handleDetail = useCallback((p: Platform) => setDetailPlatform(p), []);
+  const closeDetail = useCallback(() => setDetailPlatform(null), []);
 
   // ════════════ MEMBERSHIP / GROUPS ════════════
   const [groupDetails, setGroupDetails] = useState<GroupDetail[]>([]);
@@ -334,9 +341,8 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
     }
     return m;
   }
-  /** 分组变更：refetch groupDetails，effect 自动重建 membership。
-   *  本函数是 platform mutation 三连之一（见顶部「一致性规则」）；各 mutation 点调用方负责按序补齐
-   *  groupsReloadRef.current?.() + window.dispatchEvent(aidog-groups-changed)。 */
+  /** 分组变更：refetch groupDetails，effect 自动重建 membership（拖入特例路径直接调用；
+   *  其余写路径经 notifyPlatformMembershipChanged 由分组页监听端统一调用）。 */
   const handleGroupsChanged = async () => {
     try {
       setGroupDetails(await groupDetailApi.list());
@@ -381,7 +387,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
   //   quota/handleGroupsChanged 等）经 listDeps 注入，保持闭包共享正确。
   const form = usePlatformForm({
     t, platforms, setPlatforms, platformsEpochRef, quota,
-    groupDetails, setGroupDetails, handleGroupsChanged, groupsReloadRef,
+    groupDetails, setGroupDetails,
     setToast, breakerDefaults, setUsageMap, setLastTestMap,
     onNavigate, consumedEditPidRef,
   });
@@ -497,13 +503,9 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
     });
     try {
       await platformApi.delete(id);
-      // platform mutation 三连（见顶部「一致性规则」）：对齐 handleSave /
-      //   runBatchCreateFromPaste / handlePurgeDisabled。删平台会 cascade 清 group_platform 关联，
-      //   GroupsEmbedded 分组卡内的该平台行必须由专用 reload 移除，仅靠父级 setPlatforms(filter) 无法触达
-      //   （GroupsEmbedded 渲染门控在其自身 platforms state）。
-      handleGroupsChanged();
-      groupsReloadRef.current?.();
-      window.dispatchEvent(new Event("aidog-groups-changed"));
+      // 删平台 cascade 清 group_platform 关联：单一入口广播一次，分组页统一重载行 + 重建
+      // membership（票 09，取代旧「三连」；GroupsEmbedded 渲染门控在其自身 platforms state）。
+      notifyPlatformMembershipChanged();
     } catch (e) {
       console.error(e);
       // 回滚：把被删平台插回原位。
@@ -516,7 +518,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
           return next;
         });
       }
-      setToast({ text: `${t("platform.deleteFail", "删除失败")}`, ok: false });
+      setToast({ text: `${t("platform.deleteFail", "Delete failed")}`, ok: false });
       setTimeout(() => setToast(null), 3000);
     }
   };
@@ -528,8 +530,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
     // epoch 自增：refreshStats 现已 merge status（后端 auto_disabled 恢复通知），在途 refreshStats
     //   的旧快照不得回弹覆盖本次乐观切换（同 handleDelete 的 epoch 守卫语义）。
     platformsEpochRef.current++;
-    // status 切换不改分组归属（membership 由 groupDetails 决定），故豁免 platform mutation 三连
-    //   （见顶部「一致性规则」— 不发 aidog-groups-changed / 不调 groupsReloadRef / 不调 handleGroupsChanged）。
+    // status 切换不改分组归属（membership 由 groupDetails 决定），不发 aidog-groups-changed（顶部「一致性规则」）。
     setPlatforms(prev => prev.map(x =>
       x.id === p.id ? { ...x, status: nextStatus, enabled: nextStatus === "enabled" } : x));
     try {
@@ -540,7 +541,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
       console.error(e);
       // 失败回滚该 item 到原状态 + 报错。
       setPlatforms(prev => prev.map(x => x.id === p.id ? p : x));
-      setToast({ text: `${p.name}: ${t("platform.toggleFail", "切换失败")}`, ok: false });
+      setToast({ text: `${p.name}: ${t("platform.toggleFail", "Toggle failed")}`, ok: false });
       setTimeout(() => setToast(null), 3000);
     }
   };
@@ -554,12 +555,12 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
       success = r.success;
       setTestResults(prev => ({ ...prev, [p.id]: r.success ? "ok" : "fail" }));
       setToast({ text: r.success
-        ? `${p.name}: ${t("platform.testOk", "测试成功")}${r.duration_ms > 0 ? ` (${r.duration_ms}ms)` : ""}`
-        : `${p.name}: ${r.error || t("platform.testFail", "测试失败")}`,
+        ? `${p.name}: ${t("platform.testOk", "Test passed")}${r.duration_ms > 0 ? ` (${r.duration_ms}ms)` : ""}`
+        : `${p.name}: ${r.error || t("platform.testFail", "Test failed")}`,
         ok: r.success });
     } catch (err: any) {
       setTestResults(prev => ({ ...prev, [p.id]: "fail" }));
-      setToast({ text: `${p.name}: ${err?.message || t("platform.testFail", "测试失败")}`, ok: false });
+      setToast({ text: `${p.name}: ${err?.message || t("platform.testFail", "Test failed")}`, ok: false });
     }
     setTestingId(null);
     setTimeout(() => setToast(null), 3000);
@@ -586,7 +587,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
       form.setShareData({ share, name: p.name });
     } catch (err) {
       console.error("platform share export failed", err);
-      setToast({ text: `${p.name}: ${t("platform.share.exportFail", "生成分享内容失败")}`, ok: false });
+      setToast({ text: `${p.name}: ${t("platform.share.exportFail", "Failed to generate share content")}`, ok: false });
       setTimeout(() => setToast(null), 3000);
     }
   };
@@ -597,9 +598,9 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
     try {
       const r = await platformApi.purgeDisabled();
       if (r.deletedIds.length === 0) {
-        setToast({ text: t("platform.purgeDisabledNone", "暂无失效平台"), ok: true });
+        setToast({ text: t("platform.purgeDisabledNone", "No disabled platforms"), ok: true });
       } else {
-        setToast({ text: t("platform.purgeDisabledDone", "已删除 {{count}} 个失效平台", { count: r.deletedIds.length }), ok: true });
+        setToast({ text: t("platform.purgeDisabledDone", "Deleted {{count}} disabled platform(s)", { count: r.deletedIds.length }), ok: true });
       }
       setTimeout(() => setToast(null), 3000);
       // 局部刷新：按 deletedIds 批量移除被永久删除的平台（不整页 load）；
@@ -609,14 +610,10 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
         platformsEpochRef.current++;
         setPlatforms(prev => prev.filter(x => !del.has(x.id)));
       }
-      // platform mutation 三连（见顶部「一致性规则」）：对齐 handleSave /
-      //   runBatchCreateFromPaste / handleDelete。purge 会移除分组关联（unassignedIds）+ 永久删除部分平台
-      //   （deletedIds），跨组件需感知成员变更。
-      handleGroupsChanged();
-      groupsReloadRef.current?.();
-      window.dispatchEvent(new Event("aidog-groups-changed"));
+      // purge 移除分组关联（unassignedIds）+ 永久删除（deletedIds）：单一入口广播一次（票 09）。
+      notifyPlatformMembershipChanged();
     } catch (err) {
-      setToast({ text: `${t("platform.purgeDisabled", "清理失效平台")}: ${err}`, ok: false });
+      setToast({ text: `${t("platform.purgeDisabled", "Purge disabled platforms")}: ${err}`, ok: false });
       setTimeout(() => setToast(null), 3000);
     }
   };
@@ -707,8 +704,9 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
     if (!target) return;  // 列表尚未加载到该平台，待 platforms 更新后重试
     consumedEditPidRef.current = pid;
     if (initialFilter?.duplicate) form.handleDuplicate(target);
+    else if (initialFilter?.detail) setDetailPlatform(target);
     else form.handleEdit(target);
-  }, [initialFilter?.platformId, initialFilter?.duplicate, platforms]);
+  }, [initialFilter?.platformId, initialFilter?.duplicate, initialFilter?.detail, platforms]);
 
   // 分组列表（multi-select 数据源 + 编辑态反查手动组归属 + 平台归属映射）。本地查询，失败不阻断编辑。
   useEffect(() => {
@@ -784,11 +782,13 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
   };
 
   return {
-    t, onNavigate, initialFilter, groupsReloadRef,
+    t, onNavigate, initialFilter,
     list: listSlice,
     drag: dragSlice,
     form,
     quota,
+    detail: { detailPlatform, handleDetail, closeDetail },
+    platformMembership,
     getPrimaryBaseUrl,
   };
 }

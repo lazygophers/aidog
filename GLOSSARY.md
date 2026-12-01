@@ -30,6 +30,10 @@ _Avoid_: 通道、线路
 不识别协议、不转换内容的平台类型：请求原样打到用户指定的 base_url，仅注入用户定义的认证头。usage 尽力解析，费用恒不估算。
 _Avoid_: 直连（那指客户端直连上游）
 
+**平台配置草稿 (Platform Draft)**:
+平台编辑表单的纯数据状态，收在 `src/domains/platforms/platformDraft.ts`：来源转换（`draftFromPlatform` / `draftFromShare`）、payload 序列化（`draftToPayload`）与 reducer（`draftReducer`，`patch` / `load` / `reset` 三个 action）。只含会写库的字段；只影响展示的瞬时态（busy、弹窗开关、windowsTz、quotaSourcePristine）不进草稿。
+_Avoid_: 限频草稿（`rateLimitsDraft`，那是草稿里限频字段的表单态 ↔ 持久形状转换）、表单快照
+
 **分组 (Group)**:
 客户端接入的单元，密钥即分组名；决定请求在哪些平台间路由与重试。
 _Avoid_: 账号
@@ -264,6 +268,10 @@ _避免_: 敏感信息（范围更宽）、凭证
 
 ## 桌面形态
 
+**页面路由（Web UI route）**:
+浏览器 / webview 端每张页面对应一个 URL 段（`/ui/<id>`，id 见侧栏清单；设置子页 `/ui/settings/<tab>`）。深链直达、刷新保持、无效段显示 404 页；接线规则集中在 `src/utils/routeSync.ts`。
+_避免_: tab 路由、hash 路由（都不是本项目的形态）
+
 **界面（GUI）**:
 桌面应用里用户看得见、能操作的主窗口及其页面。可以随时关掉再打开，关掉时不占用界面内存。
 _避免_: 前端（指代码层时另说）、主程序
@@ -323,6 +331,20 @@ _Avoid_: mitm 日志、旁路日志
 **未解密隧道**（Undecrypted Tunnel）：
 带着分组凭据经过 AiDog、但目标地址不在 MITM 解密名单里的连接。AiDog 只原样转发字节，看不到内容。
 _Avoid_: 盲转（未带分组凭据的普通转发也叫盲转）、opaque
+
+## 客户端统计
+
+**客户端统计**（Client Usage）：
+从本机 AI 编程客户端（Claude Code、Codex、Gemini CLI、OpenCode）的**客户端本地记录**里读取出的用量汇总：调用次数、token、**折算花费**。数据不经过代理，只读数字、不存对话原文；每个客户端需单独同意后才开始读取。
+_Avoid_: 本地统计、客户端用量
+
+**客户端本地记录**（Client Local Records）：
+客户端自己写在本机磁盘上的会话文件（如 `~/.claude/projects` 下的 JSONL）。AiDog 只读这些文件提取用量元数据（token、模型、时间、会话键），不改写、不存储对话原文；它是**客户端统计**的数据来源。
+_Avoid_: 客户端日志（与代理日志混淆）、转写文件
+
+**折算花费**（Converted Cost）：
+把读取到的 token 按对应官方平台条目价格折算出的估算金额，仅作参考、不替代上游账单。条目未定价时不折算（花费留空），不回落兜底单价。
+_Avoid_: 估算成本（统计页的费用估算另有口径）、官方价
 
 ## 工具
 

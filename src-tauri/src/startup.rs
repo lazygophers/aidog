@@ -140,6 +140,7 @@ pub fn run() {
             aidog_core::proxy_cmd::search::search_searx_instances,
             aidog_core::proxy_cmd::search::search_searx_test,
             aidog_core::proxy_cmd::search::search_sources,
+            aidog_core::mcp_tools::mcp_tools_settings_get,
             aidog_core::proxy_cmd::tool_log::tool_log_list,
             aidog_core::proxy_cmd::tool_log::tool_log_get,
             aidog_core::proxy_cmd::tool_log::tool_log_retention_get,
@@ -189,6 +190,12 @@ pub fn run() {
             // Proxy Timeout
             aidog_core::proxy_cmd::proxy_timeout::proxy_timeout_get,
             aidog_core::proxy_cmd::proxy_timeout::proxy_timeout_set,
+            // 会话一键继续（日志统计-会话列表）：终端开 claude --resume
+            aidog_core::proxy_cmd::session_cmd::session_open_terminal,
+            aidog_core::proxy_cmd::session_cmd::session_resume,
+            // 换客户端继续（扩展-会话页 票 10）
+            aidog_core::client_usage_cmd::carry::session_carry,
+            aidog_core::client_usage_cmd::carry::session_installed_clients,
             // Middleware Rule Engine (C1)
             aidog_core::proxy_cmd::middleware::middleware_list_rules,
             aidog_core::proxy_cmd::middleware::middleware_create_rule,
@@ -275,6 +282,10 @@ pub fn run() {
             // Auto-update toggle (gates startup daily check; manual button unaffected)
             aidog_core::system_cmd::auto_update::get_auto_update_enabled,
             aidog_core::system_cmd::auto_update::set_auto_update_enabled,
+            // 更新收尾（票 04）：确认重启后置排空态、等在途清零再重启进新版
+            crate::update_relaunch::update_begin_drain,
+            crate::update_relaunch::update_abort_drain,
+            crate::update_relaunch::update_relaunch_when_drained,
             // CC / Codex integration toggles
             aidog_core::ai_tools_cmd::coding_tools::coding_tools_settings_get,
             aidog_core::ai_tools_cmd::coding_tools::coding_tools_settings_set,
@@ -290,6 +301,8 @@ pub fn run() {
             aidog_core::ai_tools_cmd::context_compress::context_compress_rtk_set,
             aidog_core::ai_tools_cmd::context_compress::context_compress_sqz_set,
             aidog_core::ai_tools_cmd::context_compress::context_compress_stats,
+            aidog_core::ai_tools_cmd::context_compress::context_compress_stats_cached,
+            aidog_core::ai_tools_cmd::context_compress::context_mode_sessions,
             // Plugins (扩展 → 插件管理：Claude Code 原生插件 + Codex 插件 CLI)
             aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_list,
             aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_probe,
@@ -329,6 +342,7 @@ pub fn run() {
             aidog_core::platform_cmd::stats::scatter_histogram,
             aidog_core::platform_cmd::stats::quota_snapshots,
             aidog_core::ai_tools_cmd::model_test::model_test,
+            aidog_core::ai_tools_cmd::model_test::image_test,
             // Platform Usage
             aidog_core::proxy_cmd::proxy_log::platform_usage_stats,
             aidog_core::proxy_cmd::proxy_log::group_usage_stats,
@@ -340,8 +354,14 @@ pub fn run() {
             aidog_core::proxy_cmd::proxy_log::stats_flow_breakdown,
             aidog_core::proxy_cmd::proxy_log::all_platform_usage_stats,
             aidog_core::proxy_cmd::proxy_log::get_last_test_result,
+            aidog_core::proxy_cmd::proxy_log::platform_usage_series,
+            aidog_core::proxy_cmd::proxy_log::platform_model_distribution,
+            aidog_core::proxy_cmd::proxy_log::platform_health_detail,
+            aidog_core::proxy_cmd::proxy_log::platform_quota_window_levels,
+            aidog_core::proxy_cmd::proxy_log::platform_rate_occupancy,
             // Platform Quota
             aidog_core::platform_cmd::quota::platform_magpie_quota_names,
+            aidog_core::platform_cmd::quota::platform_quota_tier_snapshots,
             aidog_core::platform_cmd::quota::platform_query_quota,
             aidog_core::platform_cmd::quota::platform_query_quota_newapi,
             aidog_core::platform_cmd::quota::platform_query_quota_devin,
@@ -353,6 +373,7 @@ pub fn run() {
             aidog_core::platform_cmd::model_entry::model_entry_list,
             aidog_core::platform_cmd::model_entry::model_entry_get,
             aidog_core::platform_cmd::model_entry::model_info_snapshot,
+            aidog_core::platform_cmd::model_entry::model_prices_resolve,
             // About
             aidog_core::system_cmd::about::about_info,
             aidog_core::system_cmd::about::db_master_key_reveal,
@@ -374,6 +395,24 @@ pub fn run() {
             // Client types JSON（内置 const）
             aidog_core::defaults::get_client_types_json,
             aidog_core::client_vocab::get_client_vocab,
+            // 客户端本地会话用量（issue #65 票 02）
+            aidog_core::client_usage_cmd::client_usage_consent_get,
+            aidog_core::client_usage_cmd::client_usage_consent_set,
+            aidog_core::client_usage_cmd::client_usage_status,
+            aidog_core::client_usage_cmd::client_usage_summary,
+            aidog_core::client_usage_cmd::client_usage_trend,
+            aidog_core::client_usage_cmd::client_usage_by_model,
+            aidog_core::client_usage_cmd::client_usage_sessions,
+            aidog_core::client_usage_cmd::client_usage_session_detail,
+            aidog_core::client_usage_cmd::client_usage_session_hide,
+            aidog_core::client_usage_cmd::client_usage_session_unhide,
+            aidog_core::client_usage_cmd::client_usage_hidden_sessions,
+            aidog_core::client_usage_cmd::state::client_usage_session_states,
+            aidog_core::client_usage_cmd::client_usage_refresh,
+            aidog_core::client_usage_cmd::client_usage_retention_get,
+            aidog_core::client_usage_cmd::client_usage_retention_set,
+            aidog_core::client_usage_cmd::client_usage_transcript_consent_get,
+            aidog_core::client_usage_cmd::client_usage_transcript_consent_set,
             // MITM (P3 ST7) — 白名单配置 + CA 安装状态/引导
             aidog_core::proxy_cmd::mitm::mitm_status,
             aidog_core::proxy_cmd::mitm::mitm_enable,

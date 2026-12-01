@@ -1,5 +1,5 @@
 {
-  "last_updated": 1793244702,
+  "last_updated": 1795488925,
   "supported_protocols": [
     "anthropic",
     "gemini",
@@ -21,9 +21,17 @@
   "official": false,
   "thinking_toggleable": true,
   "price": {
+    "context_tiers": [
+      {
+        "min_tokens": 200001,
+        "input": 0.000004,
+        "output": 0.000012,
+        "cache_read": 0.000001
+      }
+    ],
     "currency": "USD",
-    "input": 2.2e-06,
-    "output": 6.5999999999999995e-06,
-    "cache_read": 5.5e-07
+    "input": 0.000002,
+    "output": 0.000006,
+    "cache_read": 5e-7
   }
 }

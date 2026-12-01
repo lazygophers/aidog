@@ -16,8 +16,8 @@ mod ordering;
 
 #[allow(unused_imports)]
 pub use candidates::{
-    CandidateSet, ClientGate, ClientProbe, QuotaExhausted, RequestKind, RouteFail, ScheduleCtx,
-    select_candidates_gated,
+    CandidateSet, ClientGate, ClientProbe, NoPlatformKind, QuotaExhausted, RequestKind, RouteFail,
+    RouteFailReason, ScheduleCtx, select_candidates_gated,
 };
 pub(crate) use candidates::{RouteInputs, select_candidates_preloaded};
 #[cfg(test)]

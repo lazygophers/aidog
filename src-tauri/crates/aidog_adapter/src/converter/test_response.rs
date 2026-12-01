@@ -520,6 +520,7 @@ fn render_anthropic_with_reasoning_first() {
         output_tokens: 10,
         cache_read_tokens: 0,
         reasoning: Some("Thinking...".to_string()),
+        ..Default::default()
     };
 
     let out = render_anthropic_response(&r);
@@ -555,6 +556,7 @@ fn render_anthropic_reasoning_with_tools() {
         output_tokens: 12,
         cache_read_tokens: 0,
         reasoning: Some("Analyzing...".to_string()),
+        ..Default::default()
     };
 
     let out = render_anthropic_response(&r);
@@ -582,6 +584,7 @@ fn responses_function_call_call_id_roundtrip() {
         output_tokens: 2,
         cache_read_tokens: 0,
         reasoning: None,
+        ..Default::default()
     };
     let out = crate::protocols::openai_responses::render_responses_response(&r).unwrap();
     let fc = &out["output"][0];
@@ -752,6 +755,18 @@ fn convert_response_case_cd7ff24d_openai_reasoning_to_anthropic() {
 // 实测 Gemini `streamGenerateContent?alt=sse` wire 格式：每帧 `data: {json}\n\n`，无 [DONE] 终止哨兵，
 // 流结束由末帧 candidates[0].finishReason 承载（见 gemini.rs::to_gemini_sse 注释 + 调研依据）。
 
+#[test]
+fn gemini_content_and_finish_in_same_frame() {
+    for reason in ["STOP", "MAX_TOKENS"] {
+        let frame = json!({"candidates": [{"content": {"parts": [{"text": "hello"}]}, "finishReason": reason}]});
+        let events = parse_sse(&frame, &Protocol::Gemini);
+        assert!(matches!(&events[..], [ChatStreamEvent::Delta { text }, ChatStreamEvent::Stop { .. }] if text == "hello"));
+    }
+    let frame = json!({"candidates": [{"content": {"parts": [{"text": "hello"}]}, "finishReason": "OTHER"}]});
+    let events = parse_sse(&frame, &Protocol::Gemini);
+    assert!(matches!(&events[..], [ChatStreamEvent::Delta { text }] if text == "hello"));
+}
+
 const GEMINI_UPSTREAM_SSE: &str = concat!(
     "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello\"}],\"role\":\"model\"}}],\"modelVersion\":\"gemini-2.0-flash\"}\n\n",
     "data: {\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{}],\"role\":\"model\"}}]}\n\n",
@@ -894,4 +909,30 @@ fn completions_client_stream_must_render_text_completion_chunks() {
         out.contains("\"object\":\"text_completion\""),
         "Completions 客户端应收到 text_completion 分块，实际是 Chat 分块: {out:?}"
     );
+}
+
+// ── issue #176：Anthropic 客户端流式渲染服务端工具块 ──
+
+#[test]
+fn anthropic_client_sse_renders_server_tool_result_blocks() {
+    let blocks = vec![
+        json!({"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"q"}}),
+        json!({"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[]}),
+    ];
+    let mut st = AnthropicSseState::default();
+    let out = st
+        .push(&ChatStreamEvent::ServerToolResult {
+            blocks: blocks.clone(),
+        })
+        .expect("ServerToolResult 须渲染");
+    assert!(out.contains("\"type\":\"content_block_start\""), "{out:?}");
+    assert!(out.contains("web_search_tool_result"), "{out:?}");
+    assert!(out.contains("\"type\":\"content_block_stop\""), "{out:?}");
+    // 两个块各占一个 wire index（0/1），随后的 text 块 index=2 顺延
+    let out2 = st
+        .push(&ChatStreamEvent::Delta {
+            text: "t".to_string(),
+        })
+        .expect("text 须渲染");
+    assert!(out2.contains("\"index\":2"), "server 块占掉 0/1 后 text 顺延: {out2:?}");
 }

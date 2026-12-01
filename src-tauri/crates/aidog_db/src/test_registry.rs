@@ -676,6 +676,61 @@ const NO_OFFICIAL_CHANNEL: &[&str] = &[
     "mistral-large@latest", // 同上
     "mistral-nemo@2407", // 同上
     "mistral-nemo@latest", // 同上
+
+    // 基线红收口轮 2026-11-25 新增（canonical_model 聚合键口径，见测试函数注释）。
+    // 用户表单拍板：聚合键匹配 + 白名单按登记表现状录入，官方站逐条复核开遗留票。
+    // 以下 46 条 = 当日登记表全量违例扫描（.tmp/baseline-official-gate/violations-canonical.tsv），
+    // 聚合键（canonical_model 缺省回落 model_id）在 registry 内挑不出任何 official 条目，
+    // 但挂在至少一个有官方条目的平台上。分组注释按上架平台归类：
+    // opencode / opencode_zen free 自营档：
+    "MiniMax-M3.1", // opencode
+    "beam-free", // litellm/opencode/opencode_zen
+    "codestral-embed", // opencode_zen
+    "deepseek-v4.1-flash-free", // opencode_zen
+    "flint-40b-free", // opencode_zen
+    "gpt-6-luna-decision", // opencode_zen
+    "hy4-flash-free", // opencode/opencode_zen
+    "iceman-contributor-free", // opencode
+    "iceman-free", // opencode_zen
+    "jev-1.13-free", // opencode_zen
+    "mimo-v2.6-flash-free", // opencode_zen
+    "seaglass-alpha-free", // opencode_zen 暂未披露模型提供方
+    "tidepool-alpha-free", // opencode_zen
+    // pipellm 视频/图像生成档（官方渠道条目未登记）：
+    "image-background-remover",
+    "kling-o1-text-to-video",
+    "seedance-2.0", // litellm/pipellm
+    "sora2-image-to-video",
+    "sora2-text-to-video",
+    "sora2pro-image-to-video",
+    "sora2pro-text-to-video",
+    "veo3.1-fast-image-to-video",
+    "veo3.1-fast-text-to-video",
+    "veo3.1-image-to-video",
+    "veo3.1-text-to-video",
+    // embed / rerank 专精模型（官方平台未登记该变体）：
+    "cohere-embed-v5-fast", // opencode_zen
+    "cohere-embed-v5-pro", // opencode_zen
+    "embed-v4.0", // litellm/pipellm
+    "mistral-embed", // litellm/opencode_zen
+    "rerank-v4.0-fast", // litellm/pipellm
+    "rerank-v4.0-pro", // litellm/pipellm
+    "voyage-4", // litellm/opencode_zen
+    "voyage-code-4", // litellm/opencode_zen
+    // 官方下架 / 别名 / 前缀路由（模式同前例）：
+    "claude-opus-4", // openrouter 官方已下架，litellm/therouter 仍售
+    "claude-sonnet-4", // 同上
+    "ernie-4.5-turbo-128k", // compshare/therouter 前缀形态
+    "GLM-5.2-Fast", // qianfan（canonical 归一批量修后聚合键字面，条目场景不变）
+    "jev-1.13.0", // litellm/pipellm
+    "minimax-m1", // shengsuanyun
+    "mistral-large-4", // commandcode/litellm/opencode_zen/therouter
+    "o1", // aihubmix/litellm/therouter
+    "nemotron-3.5-super-vl-free",
+    "kling-2.6pro-text-to-video",
+    "kling-2.6pro-image-to-video",
+    "kat-coder-air-v2.5",
+    "deepseek-v4-1-flash-economy",
 ];
 
 /// 每个 `model_id` 至少有一个 `official` 平台条目（模型维度列表默认展示官方条目，
@@ -688,6 +743,17 @@ const NO_OFFICIAL_CHANNEL: &[&str] = &[
 #[test]
 fn every_model_has_an_official_platform() {
     let mut seen = std::collections::HashSet::new();
+    // 聚合键 = canonical_model（登记表声明的跨平台聚合键，缺省回落 model_id）：
+    // 中转平台的条目 model_id 带平台前缀（如 therouter 的 "anthropic/claude-haiku-5-5"），
+    // 官方条目用无前缀 id，按 model_id 精确匹配会漏配官方条目（2026-11-25 实锤，
+    // 拍板走聚合键口径 + 白名单，用户表单确认）。
+    let aggregate_key = |e: &serde_json::Map<String, Value>| -> String {
+        e["canonical_model"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| e["model_id"].as_str().expect("model_id"))
+            .to_string()
+    };
     let mut official: std::collections::BTreeMap<String, Vec<&str>> = Default::default();
     let mut hosted_on: std::collections::BTreeMap<String, Vec<&str>> = Default::default();
     let mut official_platforms = std::collections::HashSet::new();
@@ -699,8 +765,9 @@ fn every_model_has_an_official_platform() {
             "{code} 内 model_id `{id}` 重复"
         );
         assert!(e["capabilities"].is_array(), "{code}/{id} 缺 capabilities");
-        hosted_on.entry(id.to_string()).or_default().push(code);
-        let slot = official.entry(id.to_string()).or_default();
+        let key = aggregate_key(&e);
+        hosted_on.entry(key.clone()).or_default().push(code);
+        let slot = official.entry(key).or_default();
         if e["official"] == Value::Bool(true) {
             slot.push(code);
             official_platforms.insert(*code);
@@ -1178,7 +1245,8 @@ async fn presets_cache_concurrent_reads_are_consistent() {
     invalidate_presets_cache();
 }
 
-/// glm 四个内置限频策略可解析，V0~V3 官方并发数落在模型级；其余三个 GLM 平台是骨架；
+/// glm 四个内置限频策略可解析，V0~V3 官方并发数落在模型级；glm_en 是骨架；
+/// glm_coding / glm_coding_en 在 default 骨架后追加智谱用户权益 V0~V3（并发落在规则级）；
 /// 四个 GLM 平台都带 1302/1305 码义；其余带限频字段的平台（registry-数据补齐轮
 /// 落库 14 平台）经 default_rate_limit_policies / default_rate_limit_error_codes
 /// 全部可解析。
@@ -1202,10 +1270,23 @@ fn glm_rate_limit_policies_parse() {
         .collect();
     assert_eq!(plus, [Some(50), Some(100), Some(300), Some(500)]);
 
-    for code in ["glm_en", "glm_coding", "glm_coding_en"] {
+    let en = default_rate_limit_policies("glm_en");
+    assert_eq!(en.len(), 1);
+    assert!(en[0].rules.is_empty() && en[0].caps == RateLimitCaps::default());
+    for code in ["glm_coding", "glm_coding_en"] {
         let ps = default_rate_limit_policies(code);
-        assert_eq!(ps.len(), 1, "{code}");
-        assert!(ps[0].rules.is_empty() && ps[0].caps == RateLimitCaps::default());
+        let ids: Vec<&str> = ps.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["default", "v0", "v1", "v2", "v3"], "{code}");
+        assert!(
+            ps[0].rules.is_empty() && ps[0].caps == RateLimitCaps::default(),
+            "{code}"
+        );
+        assert!(
+            ps[1..]
+                .iter()
+                .all(|p| !p.rules.is_empty() && p.caps == RateLimitCaps::default()),
+            "{code}"
+        );
     }
     for code in ["glm", "glm_en", "glm_coding", "glm_coding_en"] {
         let codes = default_rate_limit_error_codes(code);
@@ -1476,4 +1557,40 @@ fn kimi_k2_models_exclude_anthropic_protocol() {
             "{code}/{file} 的 supported_protocols 含 anthropic：K2 系列不在官方 Messages 端点 model enum 内，anthropic 协议请求会打到上游模型不存在"
         );
     }
+}
+
+/// `model_supported_protocols` 读取入口：bundled 实数据命中 / 缺条目 None（4dbbc7c4 路由过滤的数据面）。
+#[test]
+fn model_supported_protocols_looks_up_bundled_entries() {
+    let sup = crate::model_supported_protocols("commandcode", "deepseek/deepseek-v4-flash")
+        .expect("bundled commandcode deepseek 条目应存在");
+    assert!(sup.contains(&crate::Protocol::OpenAI));
+    assert!(sup.contains(&crate::Protocol::OpenAIResponses));
+    assert!(!sup.contains(&crate::Protocol::Anthropic));
+
+    let claude = crate::model_supported_protocols("commandcode", "claude-sonnet-5-5")
+        .expect("bundled commandcode claude 条目应存在");
+    assert!(claude.contains(&crate::Protocol::Anthropic));
+
+    // 缺条目（用户自建平台名 / 未登记模型）→ None，路由层按不约束处理
+    assert!(crate::model_supported_protocols("my-own-platform", "some-model").is_none());
+    assert!(crate::model_supported_protocols("commandcode", "not-a-real-model").is_none());
+}
+
+/// 推断回填判定（issue 185 设计口径）：条目 `supported_protocols` 恰等于该平台
+/// `endpoints.default` 协议并集 = registry 缺省回填的推断值、非第一方数据 → 返回 None
+/// （路由层不约束，宁可不过滤不可误排除）；不等（显式第一方数据）→ Some。
+#[test]
+fn model_supported_protocols_returns_none_for_inferred_values() {
+    // kimi-k3 实数据 ['anthropic','openai'] 恰等于 kimi 端点并集（anthropic+openai）→ 推断，None
+    assert!(
+        crate::model_supported_protocols("kimi", "kimi-k3").is_none(),
+        "恰等于端点并集的条目值属推断回填，不得当第一方约束数据"
+    );
+
+    // kimi-k2.6 实数据 ['openai'] ≠ kimi 并集 → 显式第一方数据，Some 且不含 anthropic
+    let k2 = crate::model_supported_protocols("kimi", "kimi-k2.6")
+        .expect("显式条目（值 ≠ 端点并集）应返回 Some");
+    assert!(k2.contains(&crate::Protocol::OpenAI));
+    assert!(!k2.contains(&crate::Protocol::Anthropic));
 }

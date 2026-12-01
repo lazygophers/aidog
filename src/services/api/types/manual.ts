@@ -1,7 +1,7 @@
 // types/manual.ts — c1b (ts-rs codegen) 手写类型收敛文件。
 //
 // 本文件收纳「不该 / 不能由 ts-rs 从 Rust struct 派生」的类型，按理由分 6 节：
-//   1. 锁定 enum（c4-protocol 并行改 protocol.rs，本轮禁加 #[derive(TS)]，Rust 端仍是唯一真值源）
+//   1. 手写 enum（Protocol 的 Rust↔TS 词表由同步门禁校验）
 //   2. camelCase DTO（跨层 snake_case 硬约束下唯一例外，Rust 侧本就 #[serde(rename_all = "camelCase")]）
 //   3. 非 aidog_core::gateway::models crate（commands_* / aidog_core 其他子模块，本 subtask 授权编辑范围仅
 //      gateway/models/**，越界不碰；多为 commands_platform/commands_system/commands_cli_env）
@@ -14,17 +14,16 @@
 // generated/ 下由 ts-rs `cargo test -p aidog_core` 产出的类型不放这里，见 generated/index.ts。
 // 迁移完成：part1~5.ts + check-types.mjs 已删，Rust 侧 gateway/models/** 为唯一真值源。
 
-// ─── 1. 锁定 enum（Protocol / RoutingMode / PlatformStatus）──────────────
-// c4-protocol 正并行重构 src-tauri/crates/aidog_core/src/gateway/models/protocol.rs，
-// 本轮禁止在该文件加 #[derive(TS)]。Rust 端字段引用改用
-// `#[ts(type = "import(\"../manual\").Protocol")]` 等指回本文件，手工保持同步。
+// ─── 1. 手写 enum（Protocol / RoutingMode / PlatformStatus）──────────────
+// Protocol 与 aidog_db 的 Rust 枚举双写，由 scripts/check-protocol-sync.mjs 校验双向一致。
+// RoutingMode / PlatformStatus 仍需手工保持与 Rust 同步。
 
 export type Protocol =
   // ── AI 请求协议（endpoint 协议）──
   | "anthropic" | "openai" | "openai_responses" | "openai_completions" | "gemini" | "typesafe"
   // ── 平台类型 ──
   | "glm" | "glm_coding" | "glm_en" | "glm_coding_en" | "kimi" | "kimi_en" | "kimi_coding" | "intern_inkstone" | "minimax" | "minimax_en" | "minimax_coding" | "codex" | "cline" | "cline_pass"
-  | "bailian" | "bailian_en" | "bailian_coding" | "bailian_coding_en" | "qianfan_coding" | "xiaomi_mimo_coding" | "xiaomi_mimo_coding_en"
+  | "bailian" | "bailian_en" | "bailian_coding" | "bailian_coding_en" | "bailian_us_global" | "bailian_us_local" | "bailian_hk_global" | "bailian_hk_local" | "qianfan_coding" | "xiaomi_mimo_coding" | "xiaomi_mimo_coding_en"
   // ── 国内官方平台 ──
   | "deepseek" | "stepfun" | "stepfun_en" | "tencent_tokenhub" | "tencent_tokenhub_intl" | "tencent_coding" | "doubao" | "byteplus" | "qianfan"
   | "xiaomi_mimo" | "longcat" | "sensenova" | "sensenova_en"
@@ -253,6 +252,8 @@ export interface SharePlatform {
   available_models: string[];
   endpoints: import("./generated/PlatformEndpoint").PlatformEndpoint[];
   manual_budgets: import("./generated/ManualBudget").ManualBudget[];
+  /** 毫秒 unix 时间戳，0 = 永不过期；Rust 侧零值跳过序列化，旧分享串无此字段。 */
+  expires_at?: number;
 }
 
 /**
@@ -385,6 +386,8 @@ export interface QuotaTier {
   limit: number | null;
   /** 绝对剩余量（token 数 / 调用次数），仅部分平台有值 */
   remaining: number | null;
+  /** 计费维度：prompt_count / mcp_time / tokens；缺省按 tokens。 */
+  unit?: string | null;
 }
 
 export interface BalanceInfo {
@@ -508,7 +511,7 @@ export interface CachedSkills {
 
 export type ClientType = string;
 
-export type ModelSlot = "default" | "sonnet" | "opus" | "haiku" | "gpt" | "jev" | "embedding" | "rerank";
+export type ModelSlot = "default" | "sonnet" | "opus" | "fable" | "haiku" | "gpt" | "jev" | "embedding" | "rerank" | "image";
 
 /** 时段模型规则：按时段窗口切换主力模型档（time_windows） */
 export interface TimeModelRule {
@@ -743,6 +746,8 @@ export interface ProxyLogDetail {
   input_tokens: number;
   output_tokens: number;
   cache_tokens: number;
+  /** 生图费用状态（known / estimated / unknown / incomplete）；null/undefined = 历史行或非生图请求，不臆造。 */
+  fee_state: string | null;
   est_cost: number;
   is_stream: boolean;
   /** 每次平台尝试快照（时序列表）；单平台一次成功时长度 1 */

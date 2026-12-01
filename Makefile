@@ -64,13 +64,20 @@ lint: ## Run linters (quiet: full log at .tmp/lint.log, errors only on stderr ou
 	@$(MAKE) --no-print-directory -s lint-run > .tmp/lint.log 2>&1; rc=$$?; \
 	node scripts/lint-report.mjs .tmp/lint.log $$rc
 
+# CI 门禁输出完整日志。
+.PHONY: lint-ci
+lint-ci:
+	@$(MAKE) --no-print-directory -s lint-run
+
 lint-run:
 	@printf "$(CYAN)▶ TypeScript check...$(RESET)\n"
 	npx tsc --noEmit
 	@printf "$(CYAN)▶ TypeScript check (tests)...$(RESET)\n"
 	npx tsc -p tsconfig.test.json --noEmit
-	@printf "$(CYAN)▶ Registry schema check...$(RESET)\n"
-	yarn check:registry
+	@if [ "$(SKIP_REGISTRY)" != "1" ]; then \
+	  printf "$(CYAN)▶ Registry schema check...$(RESET)\n"; \
+	  yarn check:registry; \
+	fi
 	@printf "$(CYAN)▶ Holiday calendar check...$(RESET)\n"
 	yarn check:holidays
 	@printf "$(CYAN)▶ Defaults JSON syntax check...$(RESET)\n"}
@@ -88,6 +95,8 @@ lint-run:
 	@printf "$(CYAN)▶ API catalog check...$(RESET)\n"
 	yarn check:api-catalog
 	yarn test:api-catalog
+	@printf "$(CYAN)▶ RPC coverage check...$(RESET)\n"
+	yarn check:rpc
 	yarn check:serde-ts
 	yarn test:serde-ts
 	@printf "$(CYAN)▶ Money format check...$(RESET)\n"
@@ -95,12 +104,18 @@ lint-run:
 	yarn test:money
 	yarn test:registry-slots
 	yarn test:registry-ratelimit
+	yarn test:registry-calendar
 	@printf "$(CYAN)▶ Design token check...$(RESET)\n"
 	yarn check:tokens
 	@printf "$(CYAN)▶ Theme token reference check...$(RESET)\n"
 	yarn check:theme-tokens
 	@printf "$(CYAN)▶ Font size floor check...$(RESET)\n"
 	yarn check:font-size
+	@printf "$(CYAN)▶ No CJK literal check...$(RESET)\n"
+	yarn check:no-cjk-literal
+	yarn test:no-cjk-literal
+	@printf "$(CYAN)▶ Orphan test wiring check...$(RESET)\n"
+	node scripts/check-orphan-tests.mjs
 	@printf "$(CYAN)▶ Linting...$(RESET)\n"
 	cd $(TAURI_DIR) && cargo clippy --workspace --all-targets -- -D warnings
 
@@ -129,7 +144,8 @@ version-check: ## Verify manifests match .version
 .PHONY: install
 install: node_modules/.yarn-state.yml ## Release build + 安装 AiDog.app 到 /Applications (自动 kill 运行中实例)
 	@printf "$(GREEN)▶ Building release installer ($(PRODUCT_NAME))…$(RESET)\n"
-	yarn tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+# 本地安装用 thin LTO + 16 codegen units 提速；Cargo.toml 的 fat LTO / 单 unit 仅留给 CI 发布包与 make release
+	CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 yarn tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
 	@test -d "$(APP_BUNDLE)" || { printf "$(BOLD)❌ build 产物缺失: $(APP_BUNDLE)$(RESET)\n"; exit 1; }
 	@printf "$(GREEN)▶ 安装 → $(INSTALLED)$(RESET)\n"
 	@rm -rf "$(INSTALLED)"

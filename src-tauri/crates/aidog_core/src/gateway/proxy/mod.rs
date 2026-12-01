@@ -23,7 +23,7 @@ pub(crate) use super::models::{
     ClientType, Group, Protocol, ProxyAttempt, ProxyLog, ProxyLogSettings, ProxyTimeoutSettings,
 };
 pub(crate) use super::router::{
-    ClientGate, QuotaExhausted, RequestKind, RouteFail, RouteResult, RouteInputs, ScheduleCtx, select_candidates_gated, select_candidates_preloaded,
+    ClientGate, NoPlatformKind, QuotaExhausted, RequestKind, RouteFail, RouteFailReason, RouteResult, RouteInputs, ScheduleCtx, select_candidates_gated, select_candidates_preloaded,
 };
 pub(crate) use aidog_adapter::{self as adapter, ChatRequest, ChatStreamEvent};
 pub(crate) use aidog_db::Db;
@@ -42,6 +42,7 @@ mod decision;
 mod devin;
 mod endpoint;
 mod failure_verdict;
+pub(crate) mod image_dialect;
 mod finish;
 pub(crate) mod attempt_plan;
 mod forward;
@@ -72,6 +73,8 @@ mod ws;
 mod tokenizer;
 
 mod call_scope;
+mod drain;
+pub(crate) mod outbound_assemble;
 mod outbound_shape;
 
 #[cfg(test)]
@@ -93,9 +96,14 @@ mod test_outbound_shape;
 #[cfg(test)]
 mod test_integration;
 #[cfg(test)]
+mod test_mcp_http;
+#[cfg(test)]
 mod test_mitm_bypass;
 
 // 对外路径保持 `gateway::proxy::X` 不变：re-export 全部对外 pub 项。
+pub use drain::{abort_drain, admit, begin_drain, inflight, wait_empty, InflightGuard};
+// crate 内消费（handler.rs 的响应包装），不进对外 API。
+pub(crate) use drain::track_response;
 pub use endpoint::{is_opencode_zen, opencode_zen_fallback, resolve_opencode_zen_key};
 pub use handler::handle_proxy;
 pub use management::{
@@ -117,14 +125,18 @@ pub use passthrough::build_models_url;
 
 // 子模块内部互用项（crate 内可见，便于 handler/各模块交叉调用）。
 pub(crate) use count_tokens::{estimate_input_tokens, handle_count_tokens, is_count_tokens_endpoint};
+pub(crate) use aux_model::image_usage;
 pub(crate) use endpoint::{
     detect_source_protocol, infer_passthrough_protocol_from_ua, is_api_endpoint,
     match_platform_by_host, model_from_gemini_path, resolve_group, select_endpoint_for_protocol,
+    select_endpoint_for_model, select_endpoint_for_decision_model,
+    select_endpoint_for_openai_family, select_endpoint_for_openai_family_model,
     should_fallback_passthrough, is_decision_endpoint, is_tools_endpoint,
-    select_endpoint_for_decision, select_endpoint_for_openai_family, is_embedding_endpoint, is_rerank_endpoint,
+    is_embedding_endpoint, is_rerank_endpoint, is_image_endpoint, is_image_edit_endpoint,
+    is_image_variation_endpoint,
     KeyCandidate, KeyChannel, custom_key_header_names, key_candidates, load_custom_key_channels};
 pub(crate) use finish::{AttemptCtx, finish_nonstream, finish_stream};
-pub(crate) use forward::{AttemptOutcome, add_retry_after, note_retry_at, CallBudget, exhausted_status, finalize_proxy_502, forward_attempt};
+pub(crate) use forward::{AttemptOutcome, add_retry_after, note_retry_at, exhausted_status, finalize_proxy_502};
 pub(crate) use rate_slot::{RateSlot, RateSlotCtx, mark_quota_window, mark_rate_limited};
 pub(crate) use group_info::handle_group_info;
 pub(crate) use mcp_http::{handle_mcp, handle_mcp_get};
@@ -190,13 +202,7 @@ pub(crate) use timeout::{get_system_timeout, resolve_timeout};
 
 /// 从 DB 读取 app locale，失败则回退英文
 pub(crate) async fn get_lang(db: &Db) -> Lang {
-    aidog_db::get_setting(db, "app", "locale")
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| v.get("locale").and_then(|s| s.as_str()).map(String::from))
-        .map(|s| Lang::from_locale(&s))
-        .unwrap_or_default()
+    aidog_db::get_app_lang(db).await
 }
 
 /// 代理服务器共享状态
@@ -251,8 +257,11 @@ pub struct ProxyState {
 /// 200 并发下终态阻塞 send 攒出 4776 条 ≈ 2.9 GB（票 06 实测）。现在所有投递非阻塞
 /// `try_send`（`log.rs::queue_upsert_log`），入队按 `queue_bytes` 核算、出队即归还；
 /// 超预算 → 降级为只含元数据 + `body_omitted` 标记（代理永远不因写日志变慢）。
-/// **初始 256 MB，按 V3（200 并发内存复测）调。**
-pub(crate) const LOG_QUEUE_BYTE_BUDGET: u64 = 256 * 1024 * 1024;
+/// **64 MiB（issue #325，2026-11-29）：50 并发流式 120s 压测，队列在途积压把稳态
+/// footprint 顶到 218 MB（峰值 337 MB）——预算上限即稳态在途内存上界，压到 64 MiB
+/// 收进「无 GUI 内核 <100 MB」目标；打满走既有降级链（丢正文保元数据），
+/// 条数兜底 LOG_QUEUE_SLOT_CAP 不变。**
+pub(crate) const LOG_QUEUE_BYTE_BUDGET: u64 = 64 * 1024 * 1024;
 
 /// mpsc 必须有条数容量；这是纯兜底上限（正常情况字节预算先到），取值大到不先于字节预算
 /// 生效——只在「全部消息都已降级为 ~2 KB 元数据」的极端持续过载下才可能触达（触达时
@@ -425,6 +434,8 @@ fn build_router(state: Arc<ProxyState>) -> Router {
         // 管理接口（ADR 0010）：本机限制 / 开关 / 凭据都在 handle_management 内，早于分组解析与转发。
         .route("/api/rpc/{*cmd}", post(handle_management))
         .route("/api/events", get(handle_management))
+        // 统一 WebSocket 事件通道（2026-11-21）：协议与 topics 见 aidog_rpc::ws。
+        .route("/api/ws", get(handle_management))
         // Web 界面（桌面内置资源 / 内核 --ui）：同一套闸门，路径在代理端口根下的 /ui。
         .route("/ui", get(handle_management))
         .route("/ui/", get(handle_management))

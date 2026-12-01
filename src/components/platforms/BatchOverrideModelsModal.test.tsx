@@ -16,20 +16,22 @@ function renderModal(onConfirm = vi.fn()) {
   render(
     <BatchOverrideModelsModal open platforms={platforms} allPlatforms={platforms} onConfirm={onConfirm} onClose={vi.fn()} t={t} />,
   );
-  // Dialog 走 Portal：手输模式 8 个槽位输入框（data-testid=batch-slot-<key>）
+  // Dialog 走 Portal：手输模式 10 个槽位输入框（data-testid=batch-slot-<key>）
   const inputs = Array.from(document.body.querySelectorAll("input[data-testid^='batch-slot-']")) as HTMLInputElement[];
-  // 确认按钮：t stub 回 fallback「覆盖 {{count}} 个平台」（取消按钮是「取消」，右上角关闭按钮无此文本）
+  // 确认按钮：t stub 回 fallback「Override {{count}} platforms」（取消按钮是「取消」，右上角关闭按钮无此文本）
   const confirm = Array.from(document.body.querySelectorAll("button"))
-    .find(b => b.textContent?.startsWith("覆盖"))!;
+    .find(b => b.textContent?.startsWith("Override"))!;
   return { inputs, confirm, onConfirm };
 }
 
 describe("BatchOverrideModelsModal jev slot", () => {
   it("only jev filled → confirm enabled and jev passed through", () => {
     const { inputs, confirm, onConfirm } = renderModal();
-    expect(inputs).toHaveLength(8);
+    expect(inputs).toHaveLength(10);
     expect(confirm.disabled).toBe(true);
-    fireEvent.change(inputs[5], { target: { value: "jev-latest" } });
+    // 稳定 testid 定位 jev 槽，不依赖数组下标
+    const jevInput = document.body.querySelector("[data-testid='batch-slot-jev']") as HTMLInputElement;
+    fireEvent.change(jevInput, { target: { value: "jev-latest" } });
     expect(confirm.disabled).toBe(false);
     fireEvent.click(confirm);
     expect(onConfirm).toHaveBeenCalledWith({
@@ -38,8 +40,9 @@ describe("BatchOverrideModelsModal jev slot", () => {
   });
 
   it("whitespace-only jev does not count as filled", () => {
-    const { inputs, confirm } = renderModal();
-    fireEvent.change(inputs[5], { target: { value: "   " } });
+    const { confirm } = renderModal();
+    const jevInput = document.body.querySelector("[data-testid='batch-slot-jev']") as HTMLInputElement;
+    fireEvent.change(jevInput, { target: { value: "   " } });
     expect(confirm.disabled).toBe(true);
   });
 
@@ -58,8 +61,9 @@ describe("BatchOverrideModelsModal jev slot", () => {
 
 describe("BatchOverrideModelsModal 模型链", () => {
   it("手输逗号分隔 → 数组原样进 onConfirm", () => {
-    const { inputs, confirm, onConfirm } = renderModal();
-    fireEvent.change(inputs[0], { target: { value: "m1, m2" } });
+    const { confirm, onConfirm } = renderModal();
+    const defaultInput = document.body.querySelector("[data-testid='batch-slot-default']") as HTMLInputElement;
+    fireEvent.change(defaultInput, { target: { value: "m1, m2" } });
     fireEvent.click(confirm);
     expect(onConfirm).toHaveBeenCalledWith({ default: ["m1", "m2"] });
   });

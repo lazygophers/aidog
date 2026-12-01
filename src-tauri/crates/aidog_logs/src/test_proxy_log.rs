@@ -418,6 +418,15 @@ async fn estimate_cleanup_forever_retention_reports_zero_overdue() {
     assert!(est.db_size_bytes > 0);
 }
 
+/// 加密文件库（SQLCipher）上 PRAGMA page_size 返回 TEXT（列名 cipher_page_size），
+/// 旧实现 i64 直取报 Invalid column type → 命令 500（用户实例实锤）。内存库测不出，用文件库。
+#[tokio::test]
+async fn estimate_cleanup_works_on_encrypted_file_db() {
+    let (db, _dir) = three_file_db().await;
+    let est = estimate_cleanup(&db, 30, RetentionUnit::Day).await.expect("estimate on encrypted file db");
+    assert!(est.db_size_bytes > 0);
+}
+
 /// purge_deleted_proxy_logs 清历史 tombstone：软删残留行（deleted_at != 0）物理删除。
 #[tokio::test]
 async fn purge_deleted_clears_historical_tombstones() {
@@ -1093,4 +1102,63 @@ fn rc01_legacy_snapshot_deserializes_without_new_fields() {
         tags: vec![RouteTag::Probe, RouteTag::BreakerBackfill], model_via: vec![], model_chain: vec![],
     });
     assert_eq!(parse_routing(&serialize_routing(&Some(r2.clone()))), Some(r2));
+}
+
+/// 票 13：「继续会话」查原分组的那条 SQL 走 `idx_proxy_log_session_id`，不全表扫；
+/// 迁移重跑幂等（索引仍在、仅一条）。EXPLAIN 的是生产常量 SESSION_GROUP_KEY_SQL。
+#[tokio::test]
+async fn session_group_key_uses_session_id_index() {
+    let (db, _dir) = three_file_db().await;
+    let plan: String = db
+        .call_read_proxy_log_traced(None, std::panic::Location::caller(), |conn| {
+            let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {}", crate::proxy_log::SESSION_GROUP_KEY_SQL))?;
+            let rows = stmt.query_map(["sid"], |r| r.get::<_, String>(3))?;
+            Ok(rows.filter_map(|r| r.ok()).collect::<Vec<_>>().join(" | "))
+        })
+        .await
+        .unwrap();
+    assert!(plan.contains("idx_proxy_log_session_id"), "plan: {plan}");
+    let n: i64 = db
+        .call_proxy_log_traced(None, std::panic::Location::caller(), |conn| {
+            aidog_db::schema_late::run_migrations_proxy_log_late(conn, &Default::default(), &[], &[])?;
+            conn.query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_proxy_log_session_id'",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "迁移重跑幂等");
+}
+
+/// 生图费用状态持久化（20261124-01，拆库三文件库写读）：终态 fee_state 经
+/// `upsert_proxy_log` 落列、`get_proxy_log` 读回一致；历史行（INSERT 不带该列，
+/// 表 DEFAULT ''）读回 None 不臆造。
+#[tokio::test]
+async fn fee_state_persisted_and_historical_empty_reads_none() {
+    let (db, _dir) = three_file_db().await;
+    let now_ms = now();
+
+    let mut log = sample_log("fee-est", "grp", now_ms);
+    log.status_code = 200;
+    log.done = true;
+    log.fee_state = Some("estimated".into());
+    upsert_proxy_log(&db, log).await.unwrap();
+    let row = get_proxy_log(&db, "fee-est").await.unwrap().unwrap();
+    assert_eq!(row.fee_state.as_deref(), Some("estimated"));
+
+    // 历史行形态：INSERT 不带 fee_state（DEFAULT ''）→ 读回 None（空串不臆造状态）。
+    db.call_proxy_log_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute(
+            "INSERT INTO proxy_log (id, group_key, model, created_at, updated_at) \
+             VALUES ('fee-hist', 'grp', 'm', ?1, ?1)",
+            params![now_ms],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let hist = get_proxy_log(&db, "fee-hist").await.unwrap().unwrap();
+    assert_eq!(hist.fee_state, None);
 }

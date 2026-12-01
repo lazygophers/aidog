@@ -96,17 +96,19 @@ fn cleanup_delisted_platform_rows_soft_deletes_unconfigured_only() {
     assert_eq!(again, soft_deleted, "重跑不得重复置位");
 }
 
-/// 主库镜像表清理：下架 code 行无条件删，其他 code 保留。
+/// 主库镜像表清理：下架 code 的内置来源行删，其他 code 保留。
 #[test]
 fn cleanup_delisted_registry_mirror_rows_removes_only_delisted_codes() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
     conn.execute_batch(
         "CREATE TABLE platform_preset (
                 code TEXT NOT NULL PRIMARY KEY, preset_data TEXT NOT NULL DEFAULT '{}',
+                source TEXT NOT NULL DEFAULT 'bundled',
                 created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0,
                 deleted_at INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE model_entry (
                 platform_code TEXT NOT NULL, model_id TEXT NOT NULL DEFAULT '',
+                source TEXT NOT NULL DEFAULT 'bundled',
                 PRIMARY KEY (platform_code, model_id));",
     )
     .unwrap();

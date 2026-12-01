@@ -1,0 +1,19 @@
+{
+  "last_updated": 1795755353,
+  "supported_protocols": [
+    "openai"
+  ],
+  "model_id": "azure_ai/Cohere-Embed-V5-Fast",
+  "canonical_model": "cohere-embed-v5-fast",
+  "family": "cohere",
+  "capabilities": [
+    "embedding"
+  ],
+  "max_input_tokens": 128000,
+  "official": false,
+  "price": {
+    "currency": "USD",
+    "input": 8e-8,
+    "output": 0
+  }
+}

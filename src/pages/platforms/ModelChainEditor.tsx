@@ -6,6 +6,8 @@ import type { TFunction } from "i18next";
 import type { Protocol } from "../../services/api";
 import { SortableList } from "../../components/SortableList";
 import { slotList } from "../../domains/platforms/slotValue";
+import { useModelPrices } from "../../domains/platforms/modelPrices";
+import { ModelPriceTag } from "../../components/shared";
 import { ModelCombobox } from "./ModelCombobox";
 
 export function ModelChainEditor({
@@ -22,6 +24,7 @@ export function ModelChainEditor({
   t: TFunction;
 }) {
   const [draft, setDraft] = useState("");
+  const priceMap = useModelPrices(protocol, value);
   const add = (v: string) => {
     setDraft("");
     const next = slotList([...value, v]);
@@ -42,7 +45,8 @@ export function ModelChainEditor({
             data-state={id === value[0] ? "primary" : "backup"}
             className="model-chip"
             style={{
-              display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", fontSize: 14,
+              display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 6, maxWidth: "100%",
+              padding: "3px 9px", fontSize: 14,
               borderRadius: "var(--radius-sm)", border: "1px solid var(--border)",
               background: id === value[0] ? "var(--accent-subtle)" : "transparent",
             }}
@@ -62,19 +66,21 @@ export function ModelChainEditor({
               data-testid={`chip-handle-${id}`}
               {...handle.attributes}
               {...handle.listeners}
-              aria-label={t("platform.modelChain.drag", "拖动排序")}
-              title={t("platform.modelChain.drag", "拖动排序")}
+              aria-label={t("platform.modelChain.drag", "Drag to reorder")}
+              title={t("platform.modelChain.drag", "Drag to reorder")}
               style={{ cursor: "grab", color: "var(--text-tertiary)", touchAction: "none", userSelect: "none" }}
             >
               ⠿
             </span>
-            <span style={{ minWidth: 0, maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{id}</span>
+            {/* 模型名完整可见：去省略号，长 id 可断行（chip 容器横排 wrap，不溢出） */}
+            <span style={{ minWidth: 0, overflowWrap: "anywhere", textAlign: "left" }}>{id}</span>
+            <ModelPriceTag info={priceMap.get(id)} compact />
             <button
               type="button"
               data-testid={`chip-remove-${id}`}
               className="model-chip-remove"
-              aria-label={t("platform.modelChain.remove", "移除")}
-              title={t("platform.modelChain.remove", "移除")}
+              aria-label={t("platform.modelChain.remove", "Remove")}
+              title={t("platform.modelChain.remove", "Remove")}
               onClick={() => onChange(value.filter((m) => m !== id))}
               style={{ cursor: "pointer", color: "var(--text-tertiary)", background: "transparent", border: 0, padding: "0 2px" }}
             >
@@ -88,7 +94,7 @@ export function ModelChainEditor({
         value={draft} onChange={setDraft} onSelect={toggle}
         source={source} selected={value} protocol={protocol}
         open={open} onOpenChange={onOpenChange}
-        placeholder={t("platform.modelChain.add", "添加模型（回车确认）")}
+        placeholder={t("platform.modelChain.add", "Add model (Enter to confirm)")}
         inputProps={{
           "data-testid": `chain-input-${testId}`,
           onKeyDown: (e) => {

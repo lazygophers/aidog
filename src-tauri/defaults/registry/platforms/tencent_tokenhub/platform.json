@@ -1,5 +1,13 @@
 {
-  "last_updated": 1794657886,
+  "last_updated": 1795762629,
+  "rate_limit_error_codes": {
+    "429001": "rate_limit",
+    "429002": "rate_limit",
+    "429003": "rate_limit",
+    "429004": "rate_limit",
+    "429005": "rate_limit",
+    "429006": "rate_limit"
+  },
   "holiday_calendar": "CN",
   "endpoints": {
     "default": [
@@ -56,7 +64,12 @@
       "mimo-v2.6-pro",
       "mimo-v2.6-flash",
       "mimo-v2.5-pro",
-      "step-5-preview"
+      "step-5-preview",
+      "deepseek/deepseek-v4-flash-0731",
+      "deepseek/deepseek-v4-flash",
+      "deepseek/deepseek-v4-pro-0813",
+      "deepseek/deepseek-v4-pro",
+      "hy4-flash"
     ]
   },
   "name": {
@@ -92,13 +105,8 @@
       "start_hour": 9,
       "end_hour": 12,
       "multiplier": 1,
-      "days_of_week": [
-        1,
-        2,
-        3,
-        4,
-        5
-      ],
+      "day_type": "workday",
+      "holiday_calendar": "CN",
       "models": [
         "deepseek/deepseek-flash",
         "deepseek-v4-flash-202605",
@@ -114,13 +122,8 @@
       "start_hour": 14,
       "end_hour": 18,
       "multiplier": 1,
-      "days_of_week": [
-        1,
-        2,
-        3,
-        4,
-        5
-      ],
+      "day_type": "workday",
+      "holiday_calendar": "CN",
       "models": [
         "deepseek/deepseek-flash",
         "deepseek-v4-flash-202605",

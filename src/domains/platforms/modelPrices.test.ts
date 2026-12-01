@@ -1,5 +1,18 @@
 // modelPrices.ts 纯函数层：条目归一 + 标签拼接（grill-select-price spec 三轮拍板格式）。
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { modelInfoApi } from "../../services/api/pricing";
+import { useAllModelPrices } from "./modelPrices";
+
+const registry = vi.hoisted(() => ({ callback: () => {} }));
+vi.mock("../../services/api/pricing", () => ({
+  modelInfoApi: { resolvePrices: vi.fn() },
+  onRegistryUpdated: (callback: () => void) => { registry.callback = callback; return () => {}; },
+}));
+vi.mock("../../utils/displayCurrency", async (original) => ({
+  ...await original<typeof import("../../utils/displayCurrency")>(),
+  useDisplayCurrency: () => {},
+}));
 import {
   compactPriceLabel,
   fullPriceLines,
@@ -10,6 +23,22 @@ import {
   fmtPricePerUnit,
   type ModelPriceData,
 } from "../../pages/ModelInfo/priceData";
+
+it("分组查完整模型 ID，旧 registry 响应不能覆盖新价格", async () => {
+  let oldResponse!: (value: never[]) => void;
+  let newResponse!: (value: never[]) => void;
+  vi.mocked(modelInfoApi.resolvePrices)
+    .mockImplementationOnce(() => new Promise(resolve => { oldResponse = resolve; }))
+    .mockImplementationOnce(() => new Promise(resolve => { newResponse = resolve; }));
+  const id = "provider/dynamic-model";
+  const { result } = renderHook(() => useAllModelPrices({ magpie: [id] }));
+  expect(modelInfoApi.resolvePrices).toHaveBeenCalledWith("magpie", [id]);
+  act(() => registry.callback());
+  await act(async () => newResponse([{ platform_code: "openai", price_data: JSON.stringify({ price: { input: 2e-6 } }) } as never]));
+  await waitFor(() => expect(result.current.get("magpie")?.get(id)?.input).toBe(2e-6));
+  await act(async () => oldResponse([{ platform_code: "magpie", price_data: JSON.stringify({ price: { input: 1e-6 } }) } as never]));
+  expect(result.current.get("magpie")?.get(id)).toMatchObject({ input: 2e-6, sourcePlatform: "openai" });
+});
 
 // registry price 子树原单位 $/token；fullPriceLines 输出 $/M（perMillion 换算）。
 const TIER = (v: number) => ({ input: v / 1_000_000, output: v * 5 / 1_000_000 });
@@ -43,7 +72,7 @@ describe("toModelPriceInfo", () => {
   });
 
   it("按次条目 time_tiers 生效后 unitLabel 切到档内价", () => {
-    const startAt = 1794844800; // 2026-11-17 00:00 +08:00
+    const startAt = Math.floor(Date.now() / 1000) + 86_400; // 未来 1 天，保证「未生效」语义不随日历过期
     const info = toModelPriceInfo({
       unit: "second",
       unit_price: 0.000778,

@@ -1,19 +1,18 @@
 {
-  "last_updated": 1793244704,
+  "last_updated": 1795755353,
   "supported_protocols": [
     "openai"
   ],
   "model_id": "doubao-embedding-text-240715",
   "display_name": "Doubao Embedding Text 240715",
   "canonical_model": "doubao-embedding-text-240715",
-  "version": "24.07",
+  "version": "240715",
   "family": "doubao-embedding",
   "capabilities": [
     "embedding"
   ],
   "max_input_tokens": 4096,
   "context_window": 4096,
-  "max_output_tokens": 4096,
   "official": false,
   "thinking_supported": false,
   "thinking_toggleable": false,

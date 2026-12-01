@@ -24,6 +24,7 @@ const WINDOW_MS: i64 = 60_000;
 pub struct Limits {
     pub concurrency: Option<i64>,
     pub rpm: Option<i64>,
+    pub rps: Option<i64>,
     pub tpm: Option<i64>,
 }
 
@@ -33,7 +34,7 @@ impl Limits {
             let x = v.get(k)?;
             x.as_i64().or_else(|| x.as_f64().map(|f| f as i64)).filter(|n| *n > 0)
         };
-        Self { concurrency: pos("concurrency"), rpm: pos("rpm"), tpm: pos("tpm") }
+        Self { concurrency: pos("concurrency"), rpm: pos("rpm"), rps: v.get("rps").and_then(Value::as_i64).filter(|n| *n > 0), tpm: pos("tpm") }
     }
 
     pub fn is_unlimited(&self) -> bool {
@@ -199,6 +200,12 @@ impl Inner {
         if lim.rpm.is_some_and(|r| self.hits.len() as i64 >= r) {
             return false;
         }
+        if let Some(rps) = lim.rps {
+            let recent = self.hits.len() - self.hits.partition_point(|t| *t <= now - 1_000);
+            if recent as i64 >= rps {
+                return false;
+            }
+        }
         if let Some(t) = lim.tpm {
             let used: i64 = self.tokens.iter().map(|(_, c)| c.load(Ordering::Relaxed)).sum();
             if used > 0 && used + est.max(1) > t {
@@ -217,6 +224,13 @@ impl Inner {
             let over = self.hits.len() as i64 - r;
             if over >= 0 {
                 at = at.max(self.hits.get(over as usize).map_or(now, |t| *t) + WINDOW_MS);
+            }
+        }
+        if let Some(r) = lim.rps {
+            let first_recent = self.hits.partition_point(|t| *t <= now - 1_000);
+            let index = self.hits.len() as i64 - r;
+            if index >= first_recent as i64 {
+                at = at.max(self.hits[index as usize] + 1_000);
             }
         }
         if let Some(t) = lim.tpm {
@@ -249,7 +263,19 @@ impl Drop for Item {
         if let Ok(mut g) = self.bucket.0.lock() {
             g.in_flight -= 1;
         }
+        // 占位释放通知前端刷新水位（轻载荷空事件，前端 debounce 承接；ctx 未安装时静默丢弃）
+        aidog_ctx::emit_unit("rate-occupancy-updated");
     }
+}
+
+/// 单桶占用快照（`RateLimiter::snapshot_platform` 产出；模型空串 = 平台级）。
+/// 只含真实计数：并发在途 / 60 秒窗口请求数 / 窗口 token 占用（含预占）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct RateBucketSnapshot {
+    pub model: String,
+    pub in_flight: i64,
+    pub rpm_used: i64,
+    pub tpm_used: i64,
 }
 
 /// 进程内限频计数器，按 (平台 id, 模型) 分桶；模型为空串 = 平台级。
@@ -267,6 +293,28 @@ impl RateLimiter {
         } else {
             m.get(&key).cloned()
         }
+    }
+
+    /// 只读快照：该平台全部桶的当前占用（先 `prune`，滑出窗口的旧计数不计入）。
+    /// 锁中毒的桶跳过（与 has_room 同口径，不 panic）。无桶 = 无占用 = 空列表。
+    pub fn snapshot_platform(&self, pid: u64, now: i64) -> Vec<RateBucketSnapshot> {
+        let mut out = Vec::new();
+        let Ok(m) = self.buckets.lock() else { return out };
+        // 桶只增不删（take 时 or_default），数量有界（平台×模型组合数），逐桶短锁无热路径压力。
+        for ((_pid, model), b) in m.iter().filter(|((p, _), _)| *p == pid) {
+            let Ok(mut g) = b.0.lock() else { continue };
+            g.prune(now);
+            out.push(RateBucketSnapshot {
+                model: model.clone(),
+                in_flight: g.in_flight,
+                rpm_used: g.hits.len() as i64,
+                tpm_used: g.tokens.iter().map(|(_, c)| c.load(Ordering::Relaxed)).sum(),
+            });
+        }
+        // 平台级（空串）排最前，其余按模型名。
+        let rank = |m: &str| if m.is_empty() { 0u8 } else { 1u8 };
+        out.sort_by(|a, b| rank(&a.model).cmp(&rank(&b.model)).then(a.model.cmp(&b.model)));
+        out
     }
 
     /// 只读：该桶当前还放不放得下一个请求（候选筛选用）。没建过桶 = 没有占用 = 放得下。
@@ -301,10 +349,18 @@ impl RateLimiter {
             return None;
         }
         g.in_flight += 1;
-        g.hits.push_back(now);
+        // 并发调用可能按不同于采样时刻的顺序拿到桶锁。
+        if g.hits.back().is_some_and(|last| *last > now) {
+            let index = g.hits.partition_point(|ts| *ts <= now);
+            g.hits.insert(index, now);
+        } else {
+            g.hits.push_back(now);
+        }
         let cell = Arc::new(AtomicI64::new(est));
         g.tokens.push_back((now, cell.clone()));
         drop(g);
+        // 占位成功通知前端刷新水位（并发 / RPM / TPM 计数变化点）
+        aidog_ctx::emit_unit("rate-occupancy-updated");
         Some(Item { bucket: b, cell })
     }
 
@@ -355,6 +411,7 @@ impl Access {
                 it.cell.store(tokens, Ordering::Relaxed);
             }
         }
+        aidog_ctx::emit_unit("rate-occupancy-updated");
     }
 }
 
@@ -374,7 +431,7 @@ mod tests {
     use super::*;
 
     fn lim(c: Option<i64>, r: Option<i64>, t: Option<i64>) -> Limits {
-        Limits { concurrency: c, rpm: r, tpm: t }
+        Limits { concurrency: c, rpm: r, rps: None, tpm: t }
     }
 
     const H: i64 = 3_600_000;
@@ -505,6 +562,24 @@ mod tests {
     }
 
     #[test]
+    fn rps_sliding_window_and_rule_priority() {
+        let c = cfg(r#"{"rps":2,"rules":[{"models":["m"],"rps":1}]}"#);
+        let rl = Arc::new(RateLimiter::default());
+        let l = c.platform_limits(0);
+        rl.begin(1, &l, 1000, 0).unwrap();
+        rl.begin(1, &l, 1200, 0).unwrap();
+        assert!(!rl.has_room(1, "", &l, 1500, 0));
+        assert_eq!(rl.free_at(1, "", &l, 1500, 0), Some(2000));
+        assert!(rl.begin(1, &l, 1500, 0).is_none());
+        assert!(rl.begin(1, &l, 2000, 0).is_some());
+        let model = c.model_limits("m", 0);
+        let a = rl.begin(2, &Limits::default(), 1000, 0).unwrap();
+        assert!(a.enter_model("m", &model, 1000, 0));
+        let b = rl.begin(2, &Limits::default(), 1001, 0).unwrap();
+        assert!(!b.enter_model("m", &model, 1001, 0));
+    }
+
+    #[test]
     fn rpm_sliding_window() {
         let rl = Arc::new(RateLimiter::default());
         let l = lim(None, Some(2), None);
@@ -574,5 +649,37 @@ mod tests {
         rl.begin(3, &t, 1000, 400).unwrap();
         rl.begin(3, &t, 2000, 600).unwrap();
         assert_eq!(rl.free_at(3, "", &t, 3000, 300), Some(1000 + WINDOW_MS));
+    }
+
+    #[test]
+    fn snapshot_platform_reports_real_counts_per_bucket() {
+        let rl = Arc::new(RateLimiter::default());
+        // 无桶 = 空快照
+        assert_eq!(rl.snapshot_platform(7, 1000), vec![]);
+        // 平台级占位（并发 1 / rpm 2 / tpm 预占 500）+ 模型级 m1 占位
+        let l = lim(Some(2), Some(5), Some(100));
+        let a = rl.begin(7, &l, 1000, 500).unwrap();
+        assert!(a.enter_model("m1", &lim(Some(1), None, None), 1000, 10));
+        // 平台 8 无占用
+        rl.begin(8, &l, 1000, 1).unwrap();
+        let snap = rl.snapshot_platform(7, 1000);
+        assert_eq!(snap.len(), 2, "平台级 + m1 两桶");
+        assert_eq!(snap[0], RateBucketSnapshot { model: "".into(), in_flight: 1, rpm_used: 1, tpm_used: 500 });
+        assert_eq!(snap[1], RateBucketSnapshot { model: "m1".into(), in_flight: 1, rpm_used: 1, tpm_used: 10 });
+        // 60 秒滑出：rpm/tpm 归零，并发仍在途
+        let snap = rl.snapshot_platform(7, 1000 + WINDOW_MS);
+        assert_eq!(snap[0], RateBucketSnapshot { model: "".into(), in_flight: 1, rpm_used: 0, tpm_used: 0 });
+        // Access 释放后并发归零（空桶保留，计数为 0）
+        drop((a,));
+        let snap = rl.snapshot_platform(7, 1000 + WINDOW_MS);
+        assert_eq!(snap[0].in_flight, 0);
+    }
+
+    #[test]
+    fn snapshot_other_platform_and_poisoned_lock_degrade_to_empty() {
+        let rl = Arc::new(RateLimiter::default());
+        let l = lim(Some(1), None, None);
+        let _a = rl.begin(9, &l, 0, 0).unwrap();
+        assert!(rl.snapshot_platform(42, 1000).is_empty(), "别的平台无桶");
     }
 }

@@ -448,6 +448,279 @@
       "returns": "()"
     },
     {
+      "name": "client_usage_by_model",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "fromMs",
+          "type": "i64"
+        },
+        {
+          "name": "toMs",
+          "type": "i64"
+        },
+        {
+          "name": "clientCode",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "Vec<aidog_db::ClientUsageModelRow>"
+    },
+    {
+      "name": "client_usage_consent_get",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "ClientUsageConsent"
+    },
+    {
+      "name": "client_usage_consent_set",
+      "category": "client_usage",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "consent",
+          "type": "ClientUsageConsent"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "client_usage_hidden_sessions",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "fromMs",
+          "type": "Option<i64>"
+        },
+        {
+          "name": "toMs",
+          "type": "Option<i64>"
+        }
+      ],
+      "returns": "Vec<aidog_db::ClientUsageHiddenSessionRow>"
+    },
+    {
+      "name": "client_usage_refresh",
+      "category": "client_usage",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "ImportState"
+    },
+    {
+      "name": "client_usage_retention_get",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "client_usage_retention_set",
+      "category": "client_usage",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "days",
+          "type": "u32"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "client_usage_session_detail",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "clientCode",
+          "type": "String"
+        },
+        {
+          "name": "sessionId",
+          "type": "String"
+        },
+        {
+          "name": "part",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "ClientUsageSessionDetailResponse"
+    },
+    {
+      "name": "client_usage_session_hide",
+      "category": "client_usage",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "clientCode",
+          "type": "String"
+        },
+        {
+          "name": "sessionId",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "client_usage_session_states",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "clientCode",
+          "type": "Option<String>"
+        },
+        {
+          "name": "sessionIds",
+          "type": "Vec<String>"
+        }
+      ],
+      "returns": "Vec<SessionStateRow>"
+    },
+    {
+      "name": "client_usage_session_unhide",
+      "category": "client_usage",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "clientCode",
+          "type": "String"
+        },
+        {
+          "name": "sessionId",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "client_usage_sessions",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "fromMs",
+          "type": "i64"
+        },
+        {
+          "name": "toMs",
+          "type": "i64"
+        },
+        {
+          "name": "clientCode",
+          "type": "Option<String>"
+        },
+        {
+          "name": "limit",
+          "type": "Option<i64>"
+        }
+      ],
+      "returns": "Vec<aidog_db::ClientUsageSessionRow>"
+    },
+    {
+      "name": "client_usage_status",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "ClientUsageStatus"
+    },
+    {
+      "name": "client_usage_summary",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "fromMs",
+          "type": "i64"
+        },
+        {
+          "name": "toMs",
+          "type": "i64"
+        },
+        {
+          "name": "clientCode",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "aidog_db::ClientUsageSummary"
+    },
+    {
+      "name": "client_usage_transcript_consent_get",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "client_usage_transcript_consent_set",
+      "category": "client_usage",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "enabled",
+          "type": "bool"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "client_usage_trend",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "fromMs",
+          "type": "i64"
+        },
+        {
+          "name": "toMs",
+          "type": "i64"
+        },
+        {
+          "name": "clientCode",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "Vec<aidog_db::ClientUsageTrendRow>"
+    },
+    {
       "name": "codex_config_path",
       "category": "gateway",
       "kind": "readonly",
@@ -558,6 +831,15 @@
       "returns": "ContextCompressStats"
     },
     {
+      "name": "context_compress_stats_cached",
+      "category": "ai_tools",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Option<CachedContextCompressStats>"
+    },
+    {
       "name": "context_compress_status",
       "category": "ai_tools",
       "kind": "readonly",
@@ -565,6 +847,15 @@
       "desktopOnly": false,
       "params": [],
       "returns": "ContextCompressStatus"
+    },
+    {
+      "name": "context_mode_sessions",
+      "category": "ai_tools",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<ContextModeSessionRatio>"
     },
     {
       "name": "custom_slot_purge",
@@ -1103,6 +1394,20 @@
       "returns": "Vec<aidog_db::registry::HolidayCalendarSummary>"
     },
     {
+      "name": "image_test",
+      "category": "ai_tools",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "req",
+          "type": "ModelTestRequest"
+        }
+      ],
+      "returns": "ModelTestResult"
+    },
+    {
       "name": "import_apply",
       "category": "backup",
       "kind": "mutating",
@@ -1324,6 +1629,15 @@
         }
       ],
       "returns": "serde_json::Value"
+    },
+    {
+      "name": "mcp_tools_settings_get",
+      "category": "mcp_tools",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "McpToolsSettings"
     },
     {
       "name": "mcp_update",
@@ -1756,6 +2070,24 @@
       "returns": "gateway::models::ModelInfoSnapshot"
     },
     {
+      "name": "model_prices_resolve",
+      "category": "platform",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "platformCode",
+          "type": "String"
+        },
+        {
+          "name": "modelIds",
+          "type": "Vec<String>"
+        }
+      ],
+      "returns": "Vec<Option<gateway::models::ModelEntry>>"
+    },
+    {
       "name": "model_test",
       "category": "ai_tools",
       "kind": "mutating",
@@ -2056,6 +2388,20 @@
       "returns": "Option<Platform>"
     },
     {
+      "name": "platform_health_detail",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "platformId",
+          "type": "u64"
+        }
+      ],
+      "returns": "gateway::models::PlatformHealthDetail"
+    },
+    {
       "name": "platform_list",
       "category": "platform",
       "kind": "readonly",
@@ -2081,6 +2427,24 @@
         }
       ],
       "returns": "Vec<String>"
+    },
+    {
+      "name": "platform_model_distribution",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "platformId",
+          "type": "u64"
+        },
+        {
+          "name": "window",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "Vec<gateway::models::PlatformModelDistributionRow>"
     },
     {
       "name": "platform_purge_disabled",
@@ -2189,6 +2553,48 @@
       "returns": "PlatformQuota"
     },
     {
+      "name": "platform_quota_tier_snapshots",
+      "category": "platform",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "platformId",
+          "type": "u64"
+        }
+      ],
+      "returns": "Vec<aidog_db::models::QuotaTierSnapshot>"
+    },
+    {
+      "name": "platform_quota_window_levels",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "platformId",
+          "type": "u64"
+        }
+      ],
+      "returns": "Vec<gateway::models::PlatformQuotaWindowLevel>"
+    },
+    {
+      "name": "platform_rate_occupancy",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "platformId",
+          "type": "u64"
+        }
+      ],
+      "returns": "Vec<gateway::models::PlatformRateOccupancy>"
+    },
+    {
       "name": "platform_reorder",
       "category": "platform",
       "kind": "mutating",
@@ -2267,6 +2673,24 @@
       "returns": "Platform"
     },
     {
+      "name": "platform_usage_series",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "platformId",
+          "type": "u64"
+        },
+        {
+          "name": "window",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "Vec<gateway::models::PlatformUsageSeriesPoint>"
+    },
+    {
       "name": "platform_usage_stats",
       "category": "proxy",
       "kind": "readonly",
@@ -2276,6 +2700,10 @@
         {
           "name": "platformId",
           "type": "u64"
+        },
+        {
+          "name": "window",
+          "type": "Option<String>"
         }
       ],
       "returns": "gateway::models::PlatformUsageStats"
@@ -3025,6 +3453,81 @@
       "returns": "Vec<SearchSource>"
     },
     {
+      "name": "session_carry",
+      "category": "client_usage",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "clientCode",
+          "type": "String"
+        },
+        {
+          "name": "sessionId",
+          "type": "String"
+        },
+        {
+          "name": "workdir",
+          "type": "String"
+        },
+        {
+          "name": "targetClient",
+          "type": "String"
+        }
+      ],
+      "returns": "SessionResumeResult"
+    },
+    {
+      "name": "session_installed_clients",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<String>"
+    },
+    {
+      "name": "session_open_terminal",
+      "category": "proxy",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "sessionId",
+          "type": "String"
+        },
+        {
+          "name": "groupKey",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "session_resume",
+      "category": "proxy",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "clientCode",
+          "type": "String"
+        },
+        {
+          "name": "sessionId",
+          "type": "String"
+        },
+        {
+          "name": "workdir",
+          "type": "String"
+        }
+      ],
+      "returns": "SessionResumeResult"
+    },
+    {
       "name": "session_stats",
       "category": "proxy",
       "kind": "readonly",
@@ -3034,6 +3537,10 @@
         {
           "name": "days",
           "type": "Option<u32>"
+        },
+        {
+          "name": "clients",
+          "type": "Option<Vec<String>>"
         }
       ],
       "returns": "Vec<gateway::models::SessionStats>"

@@ -50,12 +50,12 @@ function detailFixture(attempts: unknown[]) {
   } as unknown as ProxyLogDetail;
 }
 
-function renderPanel(detail: ProxyLogDetail | null, setDetail: (d: null) => void = () => {}, onNavigate?: (id: string) => void) {
+function renderPanel(detail: ProxyLogDetail | null, setDetail: (d: null) => void = () => {}, onNavigate?: (id: string) => void, tOverride?: (key: string, fallback?: string) => string) {
   return render(
     <DetailPanel
       d={{
         detail,
-        t: ((key: string, fallback?: string) => fallback ?? key) as never,
+        t: (tOverride ?? ((key: string, fallback?: string) => fallback ?? key)) as never,
         copied: false,
         copiedId: false,
         setCopiedId: () => {},
@@ -118,11 +118,36 @@ describe("DetailPanel UA", () => {
   });
 });
 
+describe("DetailPanel fee state", () => {
+  // 断言 locale 键的实际文案（对齐 zh-Hans），locale 键丢失时 t 回落裸 key，断言即红。
+  const feeStateLabels: Record<string, string> = {
+    "logs.feeState": "费用状态",
+    "logs.feeState.known": "已知",
+    "logs.feeState.estimated": "估算",
+    "logs.feeState.unknown": "未知",
+    "logs.feeState.incomplete": "不完整",
+  };
+  const t = (key: string, fallback?: string) => feeStateLabels[key] ?? fallback ?? key;
+
+  it("生图费用状态四态展示", () => {
+    for (const state of ["known", "estimated", "unknown", "incomplete"]) {
+      const { unmount } = renderPanel({ ...detailFixture([attempt(1, 200)]), fee_state: state } as unknown as ProxyLogDetail, undefined, undefined, t);
+      expect(screen.getByTestId("detail-fee-state").textContent).toBe(feeStateLabels[`logs.feeState.${state}`]);
+      unmount();
+    }
+  });
+
+  it("历史行无 fee_state：不渲染该条目，不臆造", () => {
+    renderPanel(detailFixture([attempt(1, 200)]));
+    expect(screen.queryByTestId("detail-fee-state")).toBeNull();
+  });
+});
+
 describe("DetailPanel Claude Code 网关提示头", () => {
   it("已知请求类型映射为本地化标签，子代理类型原样展示", () => {
     const d = { ...detailFixture([attempt(1, 200)]), request_class: "subagent", agent_type: "Explore" } as unknown as ProxyLogDetail;
     renderPanel(d);
-    expect(screen.getByTestId("detail-request-class").textContent).toBe("子代理");
+    expect(screen.getByTestId("detail-request-class").textContent).toBe("Subagent");
     expect(screen.getByTestId("detail-agent-type").textContent).toBe("Explore");
   });
 
@@ -151,7 +176,7 @@ describe("DetailPanel Claude Code 网关 id / 压缩 / 工具耗时", () => {
     expect(screen.getByTestId("detail-session-id").textContent).toBe("s-1");
     expect(screen.getByTestId("detail-agent-id").textContent).toBe("ag-1");
     expect(screen.getByTestId("detail-parent-agent-id").textContent).toBe("ag-0");
-    expect(screen.getByTestId("detail-compaction").textContent).toBe("手动");
+    expect(screen.getByTestId("detail-compaction").textContent).toBe("Manual");
     expect(screen.getByTestId("detail-context-compacted").textContent).toBe("weird");
     const rows = screen.getAllByTestId("detail-tool-duration");
     expect(rows.map(r => r.textContent)).toEqual(["Bash742 ms", "Read9 ms"]);

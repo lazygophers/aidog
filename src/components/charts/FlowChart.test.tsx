@@ -4,6 +4,16 @@ import { fireEvent } from "@testing-library/react";
 import { render } from "../../test/render";
 import { FlowChart, formatPct, computeLayout, countCrossings, orderColumns, type FlowChartRow } from "./FlowChart";
 
+// 覆盖率批次 14：jsdom 无 ResizeObserver，桩最小实现（observe 即回调一次宽度）→ attachBox 走挂观察器分支。
+class ROShim {
+  cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+  observe(el: Element) { this.cb([{ contentRect: { width: 800 } } as ResizeObserverEntry], this as unknown as ResizeObserver); }
+  disconnect() {}
+  unobserve() {}
+}
+(globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver ??= ROShim;
+
 const col = (key: string) => ({ key, title: key });
 const rows: FlowChartRow[] = [
   { a: "x", b: "p", c: "m1", d: "z", tokens: 60, requests: 1, cost: 0 },
@@ -151,5 +161,41 @@ describe("FlowChart 降交叉", () => {
     for (const c of L.cols) expect(c.ids[c.ids.length - 1]).toBe("__other__");
     const ns = L.nodes.filter(n => n.ci === 0);
     for (const n of ns) expect(n.h / n.v).toBeCloseTo(ns[0].h / ns[0].v, 5);
+  });
+});
+
+// ── 覆盖率批次 14 补测：连线 hover 链路 + tooltip + 补间动画帧推进 ──
+describe("FlowChart 补测", () => {
+  it("hover 连线：链路高亮 on/off + tooltip（带 →）+ mousemove + mouseleave 清除", () => {
+    render(<FlowChart columns={[col("a"), col("b"), col("c")]} rows={rows} metric="tokens" />);
+    const link = q("flow-link-a-x-p");
+    fireEvent.mouseEnter(link);
+    expect(link.getAttribute("data-state")).toBe("on");
+    fireEvent.mouseMove(link);
+    expect(q("flow-tooltip").textContent).toContain("→");
+    fireEvent.mouseLeave(link.closest("svg")!);
+    expect(document.querySelector('[data-testid="flow-tooltip"]')).toBeNull();
+    expect(link.getAttribute("data-state")).toBe("idle");
+  });
+
+  it("补间动画：raf 推进 DUR+delay 后节点高度收敛到目标", async () => {
+    render(<FlowChart columns={[col("a"), col("b")]} rows={rows} metric="tokens" />);
+    const node = q("flow-node-a-x");
+    const want = Number(node.getAttribute("data-height"));
+    await new Promise(r => setTimeout(r, 1200));
+    const h = Number(node.querySelector("rect")!.getAttribute("height"));
+    expect(Math.abs(h - want)).toBeLessThan(0.5);
+  });
+
+  it("空 id 节点走「未指定」回退标签", () => {
+    const data: FlowChartRow[] = [{ a: "", b: "p", tokens: 12, requests: 0, cost: 0 }];
+    render(<FlowChart columns={[col("a"), col("b")]} rows={data} metric="tokens" />);
+    expect(q("flow-node-a-").textContent).toContain("flow.model.none");
+  });
+
+  it("container 宽度进状态后重渲染不崩（ResizeObserver 回调触发 setCw）", () => {
+    const { rerender } = render(<FlowChart columns={[col("a"), col("b")]} rows={rows} metric="tokens" />);
+    rerender(<FlowChart columns={[col("a"), col("b")]} rows={rows} metric="requests" />);
+    expect(q("flow-chart")).toBeTruthy();
   });
 });

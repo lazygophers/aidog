@@ -58,23 +58,70 @@ pub fn should_calibrate(now_ms: i64, last_real_query_at: i64, estimate_count: i6
     now_ms - last_real_query_at > CALIBRATE_INTERVAL_MS || estimate_count >= CALIBRATE_COUNT
 }
 
-/// 余额预估增量 cost = in×in_cost + out×out_cost + cache_read×cache_cost + cache_write×cache_write_cost。
-/// cache_write 计价与 billing::est_cost_from 同口径（此前预估链丢弃该项，重度 caching 客户端余额系统性高估）。
+/// 余额预估增量 cost = in×in_cost + out×out_cost + cache_read×cache_cost + cache_write×cache_write_cost + cache_write_1h×cache_write_1h_cost。
+/// cache_write / cache_write_1h 计价与 billing::est_cost_from 同口径（此前预估链丢弃该两项，
+/// 重度 caching 客户端余额系统性高估；1h 桶缺失见 issue 60）。
 #[allow(clippy::too_many_arguments)]
 pub fn balance_cost(
     input_tokens: i64,
     output_tokens: i64,
     cache_tokens: i64,
     cache_write_tokens: i64,
+    cache_write_1h_tokens: i64,
     input_cost_per_token: f64,
     output_cost_per_token: f64,
     cache_read_input_token_cost: f64,
     cache_write_input_token_cost: f64,
+    cache_write_1h_input_token_cost: f64,
 ) -> f64 {
     input_tokens as f64 * input_cost_per_token
         + output_tokens as f64 * output_cost_per_token
         + cache_tokens as f64 * cache_read_input_token_cost
         + cache_write_tokens as f64 * cache_write_input_token_cost
+        + cache_write_1h_tokens as f64 * cache_write_1h_input_token_cost
+}
+
+pub(super) fn glm_coding_points(
+    platform_type: &str,
+    model: &str,
+    input_tokens: i64,
+    output_tokens: i64,
+    cache_tokens: i64,
+    cache_write_tokens: i64,
+    at_ms: i64,
+) -> Option<f64> {
+    if platform_type != "glm_coding" {
+        return None;
+    }
+    let (input_weight, cache_weight, output_weight) = match model {
+        "glm-5.4" => (4.6, 1.1, 16.0),
+        "glm-5.3" => (6.9, 1.7, 24.0),
+        "glm-5.3-flash" => (2.3, 0.56, 8.0),
+        _ => return Some(0.0),
+    };
+    let (hour, minute, weekday, _) = crate::gateway::peak::wall_time(at_ms, Some("Asia/Shanghai"));
+    let peak = (1..=5).contains(&weekday) && (14 * 60..18 * 60).contains(&(hour * 60 + minute));
+    // 官方公式只分「输入 / 缓存命中 / 输出」；缓存写入（cache_creation）不是命中，按输入计。
+    let input = input_tokens.max(0) + cache_write_tokens.max(0);
+    let points = (input as f64 * input_weight
+        + cache_tokens.max(0) as f64 * cache_weight
+        + output_tokens.max(0) as f64 * output_weight)
+        / 10_000.0;
+    Some(if peak { points } else { points * 0.5 })
+}
+
+pub(super) fn glm_coding_plan_limit(level: &str, tier: &str) -> Option<f64> {
+    let (five_hour, weekly) = match level.to_ascii_lowercase().as_str() {
+        "lite" => (2_000.0, 10_000.0),
+        "pro" => (12_000.0, 60_000.0),
+        "max" => (28_000.0, 140_000.0),
+        _ => return None,
+    };
+    match tier {
+        "five_hour" => Some(five_hour),
+        "weekly_limit" => Some(weekly),
+        _ => None,
+    }
 }
 
 /// 对单个 tier 应用一次请求的增量（read-modify-write 的纯函数部分）。
@@ -205,9 +252,13 @@ pub fn tier_pace(tier: &EstTier) -> TierPace {
 /// remain = window_start + cycle - now（预估侧）。无 window_start（0）/ 未知 name（无周期）
 /// → 配色中性，不静默走旧利用率阈值（不误报）。
 pub fn tier_usage_level(tier: &EstTier, now_ms: i64) -> crate::gateway::usage_color::UsageLevel {
-    let cycle = match crate::gateway::usage_color::cycle_ms_for_tier(&tier.name) {
-        Some(c) => c,
-        None => return crate::gateway::usage_color::UsageLevel::Neutral,
+    let cycle = if tier.window_end > tier.window_start && tier.window_start > 0 {
+        tier.window_end - tier.window_start
+    } else {
+        match crate::gateway::usage_color::cycle_ms_for_tier(&tier.name) {
+            Some(c) => c,
+            None => return crate::gateway::usage_color::UsageLevel::Neutral,
+        }
     };
     if tier.window_start <= 0 {
         return crate::gateway::usage_color::UsageLevel::Neutral;
@@ -249,6 +300,8 @@ pub fn calibrate_tier(
             has_base: true,
             limit: limit.unwrap_or(0.0),
             window_start,
+            window_end: prev.window_end,
+            reset_mode: prev.reset_mode.clone(),
             unit: unit.to_string(),
         };
     }
@@ -283,6 +336,8 @@ pub fn calibrate_tier(
         has_base: false,
         limit: 0.0,
         window_start,
+        window_end: prev.window_end,
+        reset_mode: prev.reset_mode.clone(),
         unit: unit.to_string(),
     }
 }

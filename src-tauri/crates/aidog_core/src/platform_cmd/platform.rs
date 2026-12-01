@@ -73,6 +73,11 @@ pub async fn platform_list() -> Result<Vec<Platform>, String> {
     // 列表页余额按使用速率配色：per-platform 动态窗口日速率 → days_remaining → balance_level。
     // 阈值走 usage_color::balance_level（唯一源，不漂移）；无用量数据 → neutral（前端退中性）。
     for p in platforms.iter_mut() {
+        if p.platform_type == Protocol::QianfanCoding {
+            p.est_coding_plan = gateway::estimate::current_plan(
+                &p.est_coding_plan, &p.extra, true, chrono::Utc::now().timestamp_millis(),
+            ).to_json();
+        }
         // manual 配额方式（quota-ia 票 07）：余额概念不适用（est_balance 冻结值），
         // balance_level 置 neutral（空串，前端退中性）；只走预算块展示。
         // coding_window_cost（B3 折算行）照算——coding 套餐与配额方式正交。
@@ -113,7 +118,13 @@ crate::tauri_command! {
 pub async fn platform_get(id: u64) -> Result<Option<Platform>, String> {
     let db = aidog_ctx::db();
     tracing::debug!(command = "platform_get", id, "command invoked");
-    db::get_platform(db, id).await
+    let mut platform = db::get_platform(db, id).await?;
+    if let Some(p) = platform.as_mut().filter(|p| p.platform_type == Protocol::QianfanCoding) {
+        p.est_coding_plan = gateway::estimate::current_plan(
+            &p.est_coding_plan, &p.extra, true, chrono::Utc::now().timestamp_millis(),
+        ).to_json();
+    }
+    Ok(platform)
 }
 }
 
@@ -140,6 +151,30 @@ pub struct SharePlatform {
     pub endpoints: Vec<PlatformEndpoint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub manual_budgets: Vec<ManualBudget>,
+    /// 平台过期时间（毫秒 unix 时间戳，0 = 永不过期）。零值跳过序列化，旧分享串兼容。
+    #[serde(default, skip_serializing_if = "expires_at_is_zero")]
+    pub expires_at: i64,
+}
+
+fn expires_at_is_zero(v: &i64) -> bool {
+    *v == 0
+}
+
+/// 平台行 → 分享对象（platform_share_export 与测试共用）。
+pub(crate) fn share_from_platform(p: Platform) -> SharePlatform {
+    SharePlatform {
+        aidog_platform_share: 1,
+        name: p.name,
+        platform_type: p.platform_type,
+        base_url: p.base_url,
+        api_key: p.api_key,
+        extra: p.extra,
+        models: p.models,
+        available_models: p.available_models,
+        endpoints: p.endpoints,
+        manual_budgets: p.manual_budgets,
+        expires_at: p.expires_at,
+    }
 }
 
 crate::tauri_command! {
@@ -153,18 +188,7 @@ pub async fn platform_share_export(platform_id: u64) -> Result<SharePlatform, St
         Some(p) => p,
         None => return Err(format!("platform {platform_id} not found")),
     };
-    Ok(SharePlatform {
-        aidog_platform_share: 1,
-        name: p.name,
-        platform_type: p.platform_type,
-        base_url: p.base_url,
-        api_key: p.api_key,
-        extra: p.extra,
-        models: p.models,
-        available_models: p.available_models,
-        endpoints: p.endpoints,
-        manual_budgets: p.manual_budgets,
-    })
+    Ok(share_from_platform(p))
 }
 }
 
@@ -199,6 +223,8 @@ pub async fn platform_update(input: UpdatePlatform) -> Result<Platform, String> 
             tracing::warn!(command = "platform_update", platform_id = platform.id, error = %e, "sync manual groups failed");
         }
 
+    // 托盘菜单含平台状态，增删改后重画（app_setup.rs 的 tray-refresh listener）。
+    aidog_ctx::emit_unit("tray-refresh");
     Ok(platform)
 }
 }
@@ -208,7 +234,9 @@ pub async fn platform_delete(id: u64) -> Result<(), String> {
     let db = aidog_ctx::db();
     tracing::debug!(command = "platform_delete", id, "command invoked");
     db::delete_platform(db, id).await
-        .map_err(|e| { tracing::error!(command = "platform_delete", id, error = %e, "delete platform failed"); e })
+        .map_err(|e| { tracing::error!(command = "platform_delete", id, error = %e, "delete platform failed"); e })?;
+    aidog_ctx::emit_unit("tray-refresh");
+    Ok(())
 }
 }
 
@@ -305,6 +333,7 @@ pub async fn tray_config_set(
     // C8 cmd-tray：tray.rs 迁 commands_tray 后，跨 crate 边禁直调 refresh_tray_menu。
     // 改 emit "tray-refresh" event，复用 app_setup.rs 现有 listener（C4 cmd-proxy 模式）。
     aidog_ctx::emit_unit("tray-refresh");
+    crate::tray_render::wake_tray_timer();
     Ok(())
 }
 }

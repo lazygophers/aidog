@@ -18,6 +18,7 @@ use mimalloc::MiMalloc;
 static GLOBAL_ALLOCATOR: MiMalloc = MiMalloc;
 
 mod ctx;
+mod update;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -109,7 +110,30 @@ fn resolve_ui_dir(explicit: Option<PathBuf>) -> Option<PathBuf> {
     Some(PathBuf::from("dist"))
 }
 
+/// issue #325：mimalloc 默认 purge_delay=1000ms 下，50 路并发流式压测后内核稳态
+/// phys_footprint ~400MB；purge_delay=10ms 同负载 3×3 对照实测均值 360MB（-40MB，
+/// 轮间无重叠，.tmp/issue-325-r4）。目标 <100MB 未单独达成，本参数是已验证有效
+/// 且无吞吐回归的唯一杠杆。
+///
+/// mimalloc 自身初始化（含 env 解析）早于 main，但 purge 每次执行时现读该 option，
+/// 运行期 `mi_option_set` 仍生效（r4 复测轮 purges 计数与 footprint 验证）。
+/// 用户显式设了 `MIMALLOC_PURGE_DELAY` 时不覆盖。
+fn tune_mimalloc_purge_delay() {
+    if std::env::var_os("MIMALLOC_PURGE_DELAY").is_some() {
+        return;
+    }
+    unsafe extern "C" {
+        // mi_option_t 枚举序号 15 = mi_option_purge_delay（libmimalloc-sys 0.1.49
+        // vendored mimalloc v3 include/mimalloc.h，`MI_OPTION(purge_delay)` 链）。
+        fn mi_option_set(option: i32, value: std::ffi::c_long);
+    }
+    // SAFETY: mimalloc 已作为全局分配器链接，符号静态可用；purge_delay 为 i64 毫秒值，
+    // 运行期可调（见 mimalloc v3 options.c:140 默认 1000）。
+    unsafe { mi_option_set(15, 10) };
+}
+
 fn main() {
+    tune_mimalloc_purge_delay();
     let outcome = parse_args(std::env::args().skip(1));
     let opts = match outcome {
         ParseOutcome::Run(o) => o,
@@ -216,6 +240,8 @@ async fn run(opts: Options) -> Result<(), String> {
     let kernel_settings = load_kernel_settings(&db).await;
     check_ui_allowed(&opts, &kernel_settings)?;
     let mut mgmt = aidog_rpc::management_router();
+    // 内核更新命令（票 magpie-05）：与桌面命令同一组管理闸门（本机 / 开关 / 凭据）。
+    mgmt = update::install_routes(mgmt);
     if opts.ui {
         mgmt = with_ui(mgmt, resolve_ui_dir(opts.ui_dir));
     }
@@ -252,9 +278,11 @@ fn check_ui_allowed(
     settings: &aidog_core::kernel_settings::KernelSettings,
 ) -> Result<(), String> {
     if opts.ui && !settings.api_enabled {
-        return Err("--ui needs the management API, which is disabled in settings \
+        return Err(
+            "--ui needs the management API, which is disabled in settings \
                     (enable it in 设置 → API first)"
-            .into());
+                .into(),
+        );
     }
     Ok(())
 }
@@ -347,7 +375,9 @@ async fn startup_tasks(db: &Db) {
             match aidog_db::migrate_auto_vacuum(&db).await {
                 Ok(true) => tracing::info!("db auto_vacuum migration completed on startup"),
                 Ok(false) => tracing::debug!("db auto_vacuum migration skipped"),
-                Err(e) => tracing::warn!(error = %e, "db auto_vacuum migration failed, will retry next launch"),
+                Err(e) => {
+                    tracing::warn!(error = %e, "db auto_vacuum migration failed, will retry next launch")
+                }
             }
         });
     }
@@ -399,7 +429,6 @@ fn spawn_scheduled_jobs() {
     // 派生逻辑放在 aidog_db 上，就是为了内核这份能原样复用同一份规则）。
     tokio::spawn(async move {
         const OLDER_THAN_SECS: i64 = 3 * 24 * 3600;
-        const VACUUM_THRESHOLD_BYTES: i64 = 100 * 1024 * 1024;
         loop {
             let db = aidog_ctx::db();
             let interval = aidog_core::proxy_cmd::proxy_log::retention_cleanup_interval(db).await;
@@ -407,71 +436,36 @@ fn spawn_scheduled_jobs() {
             if aidog_core::proxy_cmd::proxy_log::wait_next_retention_cycle(interval).await {
                 continue;
             }
-            match aidog_db::purge_all_soft_deleted(db, OLDER_THAN_SECS).await {
-                Ok(map) if map.values().any(|&n| n > 0) => {
-                    tracing::info!(purged = ?map, "scheduled: purged old soft-deleted rows")
-                }
-                Ok(_) => tracing::debug!("scheduled: purge_all_soft_deleted ran, nothing to delete"),
-                Err(e) => tracing::warn!(error = %e, "scheduled: purge_all_soft_deleted failed"),
-            }
-            let retention_days = aidog_db::get_notification_settings(db)
-                .await
-                .inbox_retention_days;
-            if let Err(e) = aidog_db::cleanup_notifications(db, retention_days).await {
-                tracing::warn!(error = %e, "scheduled: cleanup notifications failed");
-            }
-            if let Err(e) = aidog_db::cleanup_session_name_cache(db).await {
-                tracing::warn!(error = %e, "scheduled: cleanup session_name_cache failed");
-            }
-            let stats_settings: aidog_core::gateway::models::StatsSettings =
-                aidog_db::get_setting(db, "stats", "settings")
-                    .await
-                    .ok()
-                    .flatten()
-                    .and_then(|v| serde_json::from_value(v).ok())
-                    .unwrap_or_default();
-            if let Err(e) = aidog_stats::cleanup_stats_agg(db, stats_settings.retention_days).await {
-                tracing::warn!(error = %e, "scheduled: cleanup stats_agg failed");
-            }
-            let log_settings: aidog_core::gateway::models::ProxyLogSettings =
-                aidog_db::get_setting(db, "proxy", "logging")
-                    .await
-                    .ok()
-                    .flatten()
-                    .and_then(|v| serde_json::from_value(v).ok())
-                    .unwrap_or_default();
-            aidog_core::proxy_cmd::proxy_log::run_retention_cleanup(db, &log_settings).await;
-            match aidog_db::db_file_size(db).await {
-                Ok(size) if size > VACUUM_THRESHOLD_BYTES => {
-                    match aidog_db::compact_database(db).await {
-                        Ok(r) => tracing::info!(
-                            before = r.before_bytes,
-                            after = r.after_bytes,
-                            "scheduled: full VACUUM completed"
-                        ),
-                        Err(e) => {
-                            tracing::warn!(error = %e, "scheduled: full VACUUM failed, retry next cycle")
-                        }
-                    }
-                }
-                Ok(_) => tracing::debug!("scheduled: db size below VACUUM threshold, skip"),
-                Err(e) => tracing::warn!(error = %e, "scheduled: db_file_size probe failed"),
-            }
+            aidog_core::proxy_cmd::proxy_log::scheduled_cleanup_pass(db, OLDER_THAN_SECS).await;
         }
     });
 
     // registry 灌种：启动一次（编译期内置 → 镜像表，幂等 diff，内容变才写；
     // 远程同步已删 2026-10-21，无周期任务）。
     tokio::spawn(async move {
-        if let Err(e) = aidog_core::gateway::price_sync::seed_registry_from_bundled(aidog_ctx::db()).await {
+        if let Err(e) =
+            aidog_core::gateway::price_sync::seed_registry_from_bundled(aidog_ctx::db()).await
+        {
             tracing::warn!(error = %e, "startup: registry seed from bundled failed");
         }
     });
+    // 客户端本地会话用量：启动增量导入（同意开关闸门 + 只读进度表已有偏移）。
+    tokio::spawn(async move {
+        if let Err(e) = aidog_core::client_usage_cmd::startup_incremental_import().await {
+            tracing::warn!(error = %e, "startup: client usage incremental import failed");
+        }
+        // 票 03：会话目录监听（consent 开启才实际挂）+ 定时对齐循环。
+        aidog_core::client_usage_cmd::watch::sync_watchers(aidog_ctx::db()).await;
+        aidog_core::client_usage_cmd::watch::start_event_loop();
+    });
+    tokio::spawn(aidog_core::client_usage_cmd::watch::align_loop());
 
     // MCP 推荐清单：启动后台预取一次（TTL 24h 内 sync 内部自跳过），失败静默
     // （保留缓存/内置，无 UI 提示）。无手动刷新入口（票 04）。
     tokio::spawn(async move {
-        if let Err(e) = aidog_core::gateway::mcp_recommend::sync_mcp_recommended(aidog_ctx::db()).await {
+        if let Err(e) =
+            aidog_core::gateway::mcp_recommend::sync_mcp_recommended(aidog_ctx::db()).await
+        {
             tracing::warn!(error = %e, "mcp recommended prefetch failed");
         }
     });

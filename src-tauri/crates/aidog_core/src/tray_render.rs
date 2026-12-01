@@ -1,7 +1,8 @@
 use crate::gateway;
 #[cfg(all(feature = "desktop", not(target_os = "macos")))]
 use crate::shared::*;
-use aidog_db::{self as db, Db};
+use aidog_db::{self as db, Db, TrayConfig};
+use aidog_i18n::Lang;
 use gateway::models::*;
 #[cfg(all(feature = "desktop", not(target_os = "macos")))]
 use std::future::Future;
@@ -53,7 +54,8 @@ pub struct TrayColumn {
 impl TrayColumn {
     /// 渲染用的有效颜色：`auto` 按 level 落成 preset（red / orange / green），无 level -> follow（labelColor）；
     /// 其它 mode 原样。level -> 色名的唯一映射点；要改「绿也用 labelColor」只改 `auto_preset`。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    // 调用方（set_tray_attributed_title）在 cfg(macos + menubar) 块内；kernel/macOS 无 menubar 构建下暂无调用方，保留待复用。
+    #[cfg_attr(not(all(target_os = "macos", feature = "menubar")), allow(dead_code))]
     pub(crate) fn render_color(&self) -> TrayColor {
         if self.color.mode != "auto" {
             return self.color.clone();
@@ -68,7 +70,8 @@ impl TrayColumn {
     }
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+// 调用方仅 render_color（其自身在 kernel/macOS 无 menubar 构建下 dead），随其一并保留。
+#[cfg_attr(not(all(target_os = "macos", feature = "menubar")), allow(dead_code))]
 fn auto_preset(level: Option<&str>) -> Option<&'static str> {
     match level {
         Some("red") => Some("red"),
@@ -80,7 +83,8 @@ fn auto_preset(level: Option<&str>) -> Option<&'static str> {
 
 /// 托盘 preset 色（浅色菜单栏 hex, 深色菜单栏 hex）。前端 globals.css `--mb-green/orange/red` 同值。
 /// 非 red/green/orange（含 follow 用的未知名）→ None，调用方回落 labelColor。
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+// 调用方（resolve_tray_color）在 cfg(macos + menubar) 块内；kernel/macOS 无 menubar 构建下暂无调用方，保留待复用。
+#[cfg_attr(not(all(target_os = "macos", feature = "menubar")), allow(dead_code))]
 pub(crate) fn preset_hex(name: &str) -> Option<(&'static str, &'static str)> {
     match name {
         "green" => Some(("197A34", "3FB950")),
@@ -223,7 +227,9 @@ fn line_gap_text(
     if idx == 0 {
         lead_gap.cloned().unwrap_or_default()
     } else {
-        gaps.get(idx - 1).and_then(|g| g.clone()).unwrap_or_default()
+        gaps.get(idx - 1)
+            .and_then(|g| g.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -473,8 +479,12 @@ pub(crate) fn set_tray_attributed_title(
                     let row2_align = col.align_row2.as_deref().unwrap_or(&col.align);
                     let col_w = col_widths.get(idx).copied().unwrap_or(0.0);
                     let aligned = align_text(&line2, col_w, row2_font, row2_align);
-                    result
-                        .appendAttributedString(&make_part(&aligned, row2_font, &col.render_color(), &para));
+                    result.appendAttributedString(&make_part(
+                        &aligned,
+                        row2_font,
+                        &col.render_color(),
+                        &para,
+                    ));
                 }
             }
             // 值行行尾不重复画 trail 分隔符（同 lead/中间 gap：每边界只画一条，见 line_gap_text）。
@@ -587,7 +597,12 @@ pub(crate) fn platform_item_parts(
     balance_ccy: Option<&str>,
 ) -> (String, String) {
     let name = platform.name.clone();
-    let plan = gateway::estimate::EstCodingPlan::from_json(&platform.est_coding_plan);
+    let plan = gateway::estimate::current_plan(
+        &platform.est_coding_plan,
+        &platform.extra,
+        platform.platform_type == db::models::Protocol::QianfanCoding,
+        chrono::Utc::now().timestamp_millis(),
+    );
     let first_tier = plan.tiers.first();
     let is_coding = display == "coding" || first_tier.is_some();
     let value = if is_coding {
@@ -608,7 +623,9 @@ pub(crate) fn platform_item_parts(
             Some(b) => {
                 let rem = (b.amount - b.consumed).max(0.0);
                 match manual_budget_unit_suffix(&b.unit) {
-                    Some(suffix) => format!("{suffix}{}", trim_trailing_zeros(&format!("{rem:.0}"))),
+                    Some(suffix) => {
+                        format!("{suffix}{}", trim_trailing_zeros(&format!("{rem:.0}")))
+                    }
                     None => tray_money(rem, cur, 2),
                 }
             }
@@ -616,7 +633,11 @@ pub(crate) fn platform_item_parts(
         }
     } else {
         // est_balance_remaining 是平台原币种余额，先折 USD 再按显示币种换算。
-        tray_money(cur.balance_to_usd(platform.est_balance_remaining, balance_ccy), cur, 2)
+        tray_money(
+            cur.balance_to_usd(platform.est_balance_remaining, balance_ccy),
+            cur,
+            2,
+        )
     };
     (name, value)
 }
@@ -675,13 +696,19 @@ pub(crate) fn platform_item_value(
     cur: &db::currency::DisplayCurrency,
     balance_ccy: Option<&str>,
     now_ms: i64,
+    lang: Lang,
 ) -> String {
     let Some(metrics) = item.metrics.as_deref().filter(|m| !m.is_empty()) else {
         return platform_item_parts(platform, &item.display, cur, balance_ccy).1;
     };
     let unit = item.unit.as_deref().unwrap_or("");
     let decimals = item.decimals;
-    let plan = gateway::estimate::EstCodingPlan::from_json(&platform.est_coding_plan);
+    let plan = gateway::estimate::current_plan(
+        &platform.est_coding_plan,
+        &platform.extra,
+        platform.platform_type == db::models::Protocol::QianfanCoding,
+        chrono::Utc::now().timestamp_millis(),
+    );
     // usd 为 USD 金额：按显示币种换算；自定义单位替换币种符号、数值部分不变。
     let money = |usd: f64, default_d: u32| {
         let d = decimals.unwrap_or(default_d) as usize;
@@ -712,19 +739,25 @@ pub(crate) fn platform_item_value(
                 })
             }
             // 重置剩余时间 reset_time（倒计时，旧值 reset_in: 同）与重置时刻 reset_at（仅绝对时刻）是两个独立指标。
-            m if m.starts_with("reset_time:") || m.starts_with("reset_at:") || m.starts_with("reset_in:") => {
+            m if m.starts_with("reset_time:")
+                || m.starts_with("reset_at:")
+                || m.starts_with("reset_in:") =>
+            {
                 // 重置时刻 = window_start + cycle（与 algo.rs remain 推算同式）；cycle 未知 / 无起点 → 跳过；倒计时已过期 → 跳过。
                 let (kind, name) = m.split_once(':')?;
                 let tier = plan.tiers.iter().find(|t| t.name == name)?;
-                let cycle = gateway::usage_color::cycle_ms_for_tier(&tier.name)?;
                 if tier.window_start <= 0 {
                     return None;
                 }
-                let reset = tier.window_start + cycle;
+                let reset = if tier.window_end > 0 {
+                    tier.window_end
+                } else {
+                    tier.window_start + gateway::usage_color::cycle_ms_for_tier(&tier.name)?
+                };
                 if kind == "reset_at" {
                     Some(format_reset_time(reset, now_ms))
                 } else {
-                    format_countdown(reset, now_ms, item.reset_format.as_deref().unwrap_or("cn"))
+                    format_countdown(reset, now_ms, item.reset_format.as_deref().unwrap_or("cn"), lang)
                 }
             }
             _ => None,
@@ -747,7 +780,12 @@ pub(crate) fn platform_item_level(
     now_ms: i64,
 ) -> Option<&'static str> {
     use gateway::usage_color::UsageLevel;
-    let plan = gateway::estimate::EstCodingPlan::from_json(&platform.est_coding_plan);
+    let plan = gateway::estimate::current_plan(
+        &platform.est_coding_plan,
+        &platform.extra,
+        platform.platform_type == db::models::Protocol::QianfanCoding,
+        chrono::Utc::now().timestamp_millis(),
+    );
     let tier_level = |t: Option<&gateway::estimate::EstTier>| {
         t.map_or(UsageLevel::Neutral, |t| {
             gateway::estimate::tier_usage_level(t, now_ms)
@@ -802,33 +840,43 @@ fn format_reset_time(reset_ms: i64, now_ms: i64) -> String {
 }
 
 /// 重置倒计时文案：精确到分钟（向上取整，与前端 `formatCountdown` 同语义），过期 → None。
-/// `fmt`：`compact`（`1d3h20m`）| `clock`（`1天 3:20` / `2:15`）| 其余（含 `cn` / 未知）→ 中文（`1天3小时20分`）。
-/// compact / cn 省略 0 值单位；clock 恒 `H:MM`，有天数前缀 `N天 `。
-/// 托盘标签无 i18n（「命中」「高峰」同机制），硬编码中文。
-fn format_countdown(reset_ms: i64, now_ms: i64, fmt: &str) -> Option<String> {
+/// `fmt`：`compact`（`1d3h20m`，与语言无关）| `clock`（`1天 3:20` / `2:15`）| 其余（含 `cn` / 未知）→
+/// 完整单位（zh `1天3小时20分`，en `1 d 3 hr 20 min`）。单位按界面语言取 locale `tray.render.*`（与前端同 key）。
+/// compact / cn 省略 0 值单位；clock 恒 `H:MM`，有天数前缀（`tray.render.clockDays`）。
+fn format_countdown(reset_ms: i64, now_ms: i64, fmt: &str, lang: Lang) -> Option<String> {
     let min = (reset_ms - now_ms + 59_999) / 60_000;
     if min <= 0 {
         return None;
     }
     let (d, h, m) = (min / 1440, min % 1440 / 60, min % 60);
+    let n = |key: &'static str, v: i64| aidog_i18n::tr(lang, key).replace("{{n}}", &v.to_string());
     Some(match fmt {
-        "clock" if d > 0 => format!("{d}天 {h}:{m:02}"),
+        "clock" if d > 0 => format!("{}{h}:{m:02}", n("tray.render.clockDays", d)),
         "clock" => format!("{h}:{m:02}"),
-        _ => {
-            let (ud, uh, um) = if fmt == "compact" { ("d", "h", "m") } else { ("天", "小时", "分") };
-            [(d, ud), (h, uh), (m, um)]
-                .iter()
-                .filter(|(n, _)| *n > 0)
-                .map(|(n, u)| format!("{n}{u}"))
-                .collect()
-        }
+        "compact" => [(d, "d"), (h, "h"), (m, "m")]
+            .iter()
+            .filter(|(v, _)| *v > 0)
+            .map(|(v, u)| format!("{v}{u}"))
+            .collect(),
+        // 带空格的语言单位自带尾随空格，拼完去掉末尾那个。
+        _ => [
+            (d, "tray.render.countdownDay"),
+            (h, "tray.render.countdownHour"),
+            (m, "tray.render.countdownMinute"),
+        ]
+        .iter()
+        .filter(|(v, _)| *v > 0)
+        .map(|(v, k)| n(k, *v))
+        .collect::<String>()
+        .trim_end()
+        .to_string(),
     })
 }
 
-/// 「当前命中平台」段的（名, 值）：名固定为「命中」，值为平台名；无转发记录 → "—"。
-pub(crate) fn routed_item_parts(platform: Option<&Platform>) -> (String, String) {
+/// 「当前命中平台」段的（名, 值）：名按界面语言（zh「命中」），值为平台名；无转发记录 → "—"。
+pub(crate) fn routed_item_parts(platform: Option<&Platform>, lang: Lang) -> (String, String) {
     (
-        "命中".to_string(),
+        aidog_i18n::tr(lang, "tray.render.routedName").to_string(),
         platform.map(|p| p.name.clone()).unwrap_or("—".to_string()),
     )
 }
@@ -839,13 +887,14 @@ fn platform_in_peak(p: &Platform, now_ms: i64) -> bool {
     gateway::peak::is_in_peak_window(&windows, now_ms, "")
 }
 
-/// 「高峰指示」段的（名, 值）：按当前命中平台的 peak 窗口判定，命中窗口 → 「峰」，否则「平」。
+/// 「高峰指示」段的（名, 值）：按当前命中平台的 peak 窗口判定，命中窗口 → zh「峰」，否则「平」（按界面语言）。
 /// 没有命中平台（从未转发）→ 「平」（无平台可判，视作非高峰）。
-pub(crate) fn peak_item_parts(platform: Option<&Platform>, now_ms: i64) -> (String, String) {
+pub(crate) fn peak_item_parts(platform: Option<&Platform>, now_ms: i64, lang: Lang) -> (String, String) {
     let in_peak = platform.is_some_and(|p| platform_in_peak(p, now_ms));
+    let value = if in_peak { "tray.render.peakOn" } else { "tray.render.peakOff" };
     (
-        "高峰".to_string(),
-        if in_peak { "峰" } else { "平" }.to_string(),
+        aidog_i18n::tr(lang, "tray.render.peakName").to_string(),
+        aidog_i18n::tr(lang, value).to_string(),
     )
 }
 
@@ -869,6 +918,58 @@ pub(crate) fn peak_status(platform: &Platform, now_ms: i64) -> TrayPeakStatus {
             1.0
         },
     }
+}
+
+/// 托盘定时器唤醒信号（保存托盘配置时 notify；定时循环收到后重算唤醒节奏）。
+fn tray_timer_wake() -> &'static tokio::sync::Notify {
+    static WAKE: std::sync::OnceLock<tokio::sync::Notify> = std::sync::OnceLock::new();
+    WAKE.get_or_init(tokio::sync::Notify::new)
+}
+
+/// 保存托盘配置后调用：托盘定时循环立刻重算唤醒节奏（分钟边界 / 本地 0 点）。
+pub fn wake_tray_timer() {
+    tray_timer_wake().notify_one();
+}
+
+/// 托盘定时循环等待：周期到点或配置变更谁先到。
+/// 返回 `true` = 配置变更唤醒（调用方重算节奏即可，`tray-refresh` 已触发即时刷新）；
+/// `false` = 周期到点（调用方刷新托盘）。
+pub async fn wait_tray_timer(delay: std::time::Duration) -> bool {
+    tokio::select! {
+        _ = tokio::time::sleep(delay) => false,
+        _ = tray_timer_wake().notified() => true,
+    }
+}
+
+/// 托盘当前配置是否含重置倒计时指标（`reset_time:*` / `reset_in:*`，含旧值）。
+/// 托盘定时器据此决定唤醒节奏：有 → 按分钟边界醒；无 → 只在本地 0 点醒。
+/// `reset_at:` 是绝对时刻文案，不随分钟变化，不计入。
+pub fn tray_config_has_countdown(config: &TrayConfig) -> bool {
+    config.items.iter().any(|item| {
+        item.enabled
+            && item.item_type == "platform"
+            && item.metrics.as_ref().is_some_and(|metrics| {
+                metrics.iter().any(|metric| {
+                    metric.starts_with("reset_time:") || metric.starts_with("reset_in:")
+                })
+            })
+    })
+}
+
+/// 带倒计时按分钟边界刷新；否则只等午夜。两者均受下次午夜上限约束。
+pub fn tray_refresh_delay(
+    has_countdown: bool,
+    seconds_into_minute: u32,
+    seconds_to_midnight: u64,
+) -> std::time::Duration {
+    let seconds = if has_countdown {
+        (60 - seconds_into_minute as u64)
+            .max(1)
+            .min(seconds_to_midnight)
+    } else {
+        seconds_to_midnight
+    };
+    std::time::Duration::from_secs(seconds)
 }
 
 /// 从托盘配置生成有序渲染布局（已按 order 排序、跳过 disabled、跳过取数失败项）。
@@ -927,6 +1028,7 @@ pub(crate) async fn tray_layout_with_stats(
         None
     };
     let now_ms = chrono::Utc::now().timestamp_millis();
+    let lang = db::get_app_lang(db).await;
 
     // 平台槽含 today_* 指标时批量查一次各平台当日用量（TodayPlatformStat.platform_id 可直接过滤）。
     let needs_today = items.iter().any(|i| {
@@ -980,6 +1082,7 @@ pub(crate) async fn tray_layout_with_stats(
                     &currency,
                     balance_ccys.get(&pid).map(String::as_str),
                     now_ms,
+                    lang,
                 );
                 if item.color.mode == "auto" {
                     // 与 platform_list / group-info 同式：余额 / 动态窗口日速率 / 24。
@@ -990,16 +1093,19 @@ pub(crate) async fn tray_layout_with_stats(
                         .map(gateway::manual_budget::remaining)
                         .sum();
                     let balance = platform.est_balance_remaining.max(manual_total);
-                    let days_remaining = match aidog_stats::get_platform_hourly_rate(db, platform.id).await {
-                        Ok(Some(rate)) if rate > 0.0 && balance > 0.0 => Some((balance / rate) / 24.0),
-                        _ => None,
-                    };
+                    let days_remaining =
+                        match aidog_stats::get_platform_hourly_rate(db, platform.id).await {
+                            Ok(Some(rate)) if rate > 0.0 && balance > 0.0 => {
+                                Some((balance / rate) / 24.0)
+                            }
+                            _ => None,
+                        };
                     level = platform_item_level(platform, item, days_remaining, now_ms);
                 }
                 (platform.name.clone(), value)
             }
-            "routed_platform" => routed_item_parts(routed_platform.as_ref()),
-            "peak" => peak_item_parts(routed_platform.as_ref(), now_ms),
+            "routed_platform" => routed_item_parts(routed_platform.as_ref(), lang),
+            "peak" => peak_item_parts(routed_platform.as_ref(), now_ms, lang),
             "today_usage" => {
                 let owned_stats;
                 let stats = match precomputed_today_stats {
@@ -1022,11 +1128,11 @@ pub(crate) async fn tray_layout_with_stats(
                 };
                 let metric = item.metric.as_deref().unwrap_or("tokens");
                 let (label, val) = match metric {
-                    "cache_rate" => ("Cache".to_string(), format!("{:.0}%", stats.cache_rate)),
+                    "cache_rate" => (aidog_i18n::tr(lang, "tray.render.cacheName").to_string(), format!("{:.0}%", stats.cache_rate)),
                     "cost" => {
                         let d = item.decimals.unwrap_or(5) as usize;
                         (
-                            "花费".to_string(),
+                            aidog_i18n::tr(lang, "tray.metric.cost").to_string(),
                             tray_money_unit(
                                 stats.cost,
                                 &currency,
@@ -1036,8 +1142,8 @@ pub(crate) async fn tray_layout_with_stats(
                             ),
                         )
                     }
-                    "requests" => ("请求".to_string(), format!("{}", stats.total_requests)),
-                    _ => ("今日".to_string(), format!("{} tok", stats.tokens)),
+                    "requests" => (aidog_i18n::tr(lang, "tray.metric.requests").to_string(), format!("{}", stats.total_requests)),
+                    _ => (aidog_i18n::tr(lang, "tray.metric.today").to_string(), format!("{} tok", stats.tokens)),
                 };
                 (label, val)
             }
@@ -1066,7 +1172,11 @@ pub(crate) async fn tray_layout_with_stats(
         });
     }
 
-    let trail_gap = if columns.is_empty() { None } else { pending_sep };
+    let trail_gap = if columns.is_empty() {
+        None
+    } else {
+        pending_sep
+    };
     TrayLayout {
         columns,
         gaps,

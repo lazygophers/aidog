@@ -1,5 +1,5 @@
 {
-  "last_updated": 1794028978,
+  "last_updated": 1795776239,
   "supported_protocols": [
     "anthropic",
     "openai"
@@ -7,6 +7,7 @@
   "model_id": "kimi-for-coding-highspeed",
   "canonical_model": "kimi-for-coding-highspeed",
   "family": "kimi",
+  "version": "2.7",
   "display_name": "Kimi K2.7 Code HighSpeed",
   "capabilities": [
     "text",
@@ -18,6 +19,7 @@
   "context_window": 262144,
   "official": true,
   "thinking_supported": true,
+  "thinking_toggleable": false,
   "price": {
     "currency": "CNY",
     "input": 7.2e-08,

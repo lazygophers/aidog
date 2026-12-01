@@ -68,12 +68,20 @@ pub enum Protocol {
     #[serde(rename = "cline")]
     Cline,
     /// ClinePass 订阅（$9.99/月，open 编码模型 2-5x 配额）：与 cline 同端点同协议，
-    /// 模型走 `cline-pass/*` namespace（8 个，docs.cline.bot/getting-started/clinepass）。
+    /// 模型走 `cline-pass/*` namespace（15 个，docs.cline.bot/getting-started/clinepass）。
     /// 无公开配额查询端点，余额走手动预算（quota-ia manual 模式）。
     #[serde(rename = "cline_pass")]
     ClinePass,
     #[serde(rename = "bailian")]
     Bailian,
+    #[serde(rename = "bailian_us_global")]
+    BailianUsGlobal,
+    #[serde(rename = "bailian_us_local")]
+    BailianUsLocal,
+    #[serde(rename = "bailian_hk_global")]
+    BailianHkGlobal,
+    #[serde(rename = "bailian_hk_local")]
+    BailianHkLocal,
     #[serde(rename = "bailian_coding")]
     BailianCoding,
     /// 阿里百炼国际版（Model Studio International，新加坡区）：
@@ -190,10 +198,17 @@ pub enum Protocol {
     LemonData,
     #[serde(rename = "pipellm")]
     PipeLlm,
+    /// OpenCode Go 订阅（OpenAI 兼容，内置 base_url https://opencode.ai/zen/go/v1）；
+    /// 月费订阅、配额内 cost=0。成员核对（issue 145，2026-11-28）：出站 API 面与
+    /// OpenAI 构件一致；usage 附 `cost` 与 `opencode.tokens` / `opencode.allowance`
+    /// （raw 取证见仓库 .tmp/issue-145/原始件.md；官方出处 opencode.ai/docs/console/api/inference
+    /// 与 opencode.ai/docs/console/go）。
     #[serde(rename = "opencode")]
     OpenCode,
     /// OpenCode Zen 免费版（OpenAI 兼容，base_url https://opencode.ai/zen/v1；
-    /// 免费模型靠 catalog 定价 0；api_key 留空时 proxy 注入 $opencode 匿名免费 key）
+    /// 免费模型靠 catalog 定价 0；api_key 留空时 proxy 注入 $opencode 匿名免费 key。
+    /// 官方 /docs/zen/ 专页 2026-11-28 已撤（并入 /docs/console/），成员复核见
+    /// aidog_adapter OpenCodeFamilyAdapter 注释）
     #[serde(rename = "opencode_zen")]
     OpenCodeZen,
     /// TokenRhythm（基元律动，Beijing TokenRhythm Technologies）：OpenAI + Anthropic

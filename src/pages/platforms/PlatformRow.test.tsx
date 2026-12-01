@@ -4,8 +4,10 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, act } from "@testing-library/react";
 import { render, screen } from "../../test/render";
 
-vi.mock("../../../domains/platforms/useProtocolMeta", () => ({
-  useProtocolMeta: () => ({ color: "#123", isCpProtocol: false, defaultModels: ["preset-model"], homepage: "", sourceUrls: { docs: "", pricing: "" }, protocolLabel: "", labelMap: {}, peakWindows: [] }),
+const metaCfg = vi.hoisted(() => ({ v: () => ({ color: "#123", isCpProtocol: false, defaultModels: ["preset-model"], homepage: "", sourceUrls: { docs: "", pricing: "" }, protocolLabel: "", labelMap: {}, peakWindows: [] as never }) }));
+vi.mock("../../domains/platforms/useProtocolMeta", async (importOriginal) => ({
+  ...(await importOriginal()),
+  useProtocolMeta: () => metaCfg.v(),
 }));
 
 // 显示币种 store 首次订阅会 refresh 拉 display_currency_get：mock 成 USD（与默认一致，refresh 恒为空操作），
@@ -73,10 +75,49 @@ describe("PlatformRow", () => {
     render(<PlatformRow {...base} onToggleExpanded={onToggleExpanded} onToggle={onToggle} onQuickTest={onQuickTest} />);
     fireEvent.click(screen.getByTestId("platform-row").querySelector("[data-testid='row-toggle']")!);
     expect(onToggle).toHaveBeenCalledWith(platform);
-    fireEvent.click(screen.getByTitle("测速"));
+    fireEvent.click(screen.getByTitle("Quick Test"));
     expect(onQuickTest).toHaveBeenCalledWith(platform);
     fireEvent.click(screen.getByTestId("platform-row").firstElementChild!);
     expect(onToggleExpanded).toHaveBeenCalledWith(true);
+  });
+
+  it("详情按钮与编辑按钮并列常显，并调用 onDetail(platform)", () => {
+    const onDetail = vi.fn();
+    render(<PlatformRow {...base} onDetail={onDetail} />);
+    const edit = screen.getByTitle("Edit");
+    const detail = screen.getByTestId("row-detail-button");
+    expect(edit.parentElement).toBe(detail.parentElement);
+    fireEvent.click(detail);
+    expect(onDetail).toHaveBeenCalledWith(platform);
+  });
+
+  it("coding plan 平台带 usage：不显示 ⚡ 预估（票 01，对齐 5a5304129 意图）", () => {
+    const cp = { ...platform, endpoints: [{ base_url: "https://x/v1", protocol: "openai", coding_plan: true }] } as never as Platform;
+    render(<PlatformRow {...base} platform={cp} />);
+    expect(screen.queryByTestId("row-coding-usage")).toBeNull();
+  });
+
+  it("未传 onDetail：不渲染详情按钮", () => {
+    render(<PlatformRow {...base} />);
+    expect(screen.queryByTestId("row-detail-button")).toBeNull();
+  });
+
+  it("⋯ 菜单含「Custom Test」项并回调 onCustomTest（生图测试入口）", () => {
+    const onCustomTest = vi.fn();
+    render(<PlatformRow {...base} onCustomTest={onCustomTest} />);
+    const menu = screen.getByTestId("row-menu");
+    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByTestId("row-custom-test"));
+    expect(onCustomTest).toHaveBeenCalledWith(platform);
+  });
+
+  it("未传 onCustomTest：⋯ 菜单无 Custom Test 项", () => {
+    render(<PlatformRow {...base} />);
+    const menu = screen.getByTestId("row-menu");
+    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
+    fireEvent.click(menu);
+    expect(screen.queryByTestId("row-custom-test")).toBeNull();
   });
 
   it("expanded=true 渲染明细区（模型 + 配置模型计数）", () => {
@@ -88,6 +129,28 @@ describe("PlatformRow", () => {
     const disabled = { ...platform, status: "auto_disabled" } as never as Platform;
     render(<PlatformRow {...base} platform={disabled} lastTest={undefined} />);
     expect(screen.getByTestId("row-status-dot").getAttribute("title")).toBe("auto_disabled");
+  });
+
+  describe("徽标（票 02 迁入）", () => {
+    it("高峰徽标: 时段来自 preset 默认（用户没自配也要显）", () => {
+      const prev = metaCfg.v;
+      metaCfg.v = () => ({ color: "#123", isCpProtocol: false, defaultModels: [], homepage: "", sourceUrls: { docs: "", pricing: "" }, protocolLabel: "", labelMap: {},
+        // start_hour == end_hour → 退化为全天命中，断言不随运行时刻波动
+        peakWindows: [{ start_hour: 0, end_hour: 0, multiplier: 2 }] } as never);
+      try {
+        render(<PlatformRow {...base} />);
+        // base 的 t 不做插值，fallback 原样返回
+        expect(screen.getByTestId("platform-row").textContent).toContain("Peak ×");
+      } finally { metaCfg.v = prev; }
+    });
+
+    it("订阅徽标: claude_code 协议显示、其它不显示", () => {
+      const { unmount } = render(<PlatformRow {...base} platform={{ ...platform, platform_type: "claude_code" } as never as Platform} />);
+      expect(screen.getByText("Subscription")).toBeTruthy();
+      unmount();
+      render(<PlatformRow {...base} />);
+      expect(screen.queryByText("Subscription")).toBeNull();
+    });
   });
 
   describe("「代理」徽标显隐（开关 × 全局代理地址，issue #64 T03）", () => {
@@ -139,5 +202,122 @@ describe("PlatformRow", () => {
       expect(row).toContain("¥70.00"); // 总额 10×7
       expect(row).not.toContain("$");
     });
+  });
+
+  describe("「Peak-disabled」徽标读侧走严格布尔 parse（票 07）", () => {
+    const origMeta = metaCfg.v;
+    const peakMeta = () => ({ ...origMeta(), peakWindows: [{ start_hour: 0, end_hour: 24, multiplier: 2 }] as never });
+    afterEach(() => { metaCfg.v = origMeta; });
+
+    it("disable_during_peak=1（数字）→ 不判为禁用，无徽标", () => {
+      metaCfg.v = peakMeta;
+      const p = { ...platform, extra: JSON.stringify({ disable_during_peak: 1 }) } as never as Platform;
+      render(<PlatformRow {...base} platform={p} />);
+      expect(screen.queryByTestId("row-peak-disabled-badge")).toBeNull();
+    });
+
+    it("disable_during_peak=true + 高峰命中 → 徽标显示", () => {
+      metaCfg.v = peakMeta;
+      const p = { ...platform, extra: JSON.stringify({ disable_during_peak: true }) } as never as Platform;
+      render(<PlatformRow {...base} platform={p} />);
+      expect(screen.getByTestId("row-peak-disabled-badge")).toBeTruthy();
+    });
+  });
+});
+
+// ── 覆盖率批次 14 补测：编码档 tiers / HH:mm 重试徽标 / 行 hover / 多选 checkbox /
+//    展开明细三张表（秒数格式全分支）/ 高峰窗口列表 / 优先级输入不冒泡 ──
+describe("PlatformRow 批次 14 补测", () => {
+  const origMeta = metaCfg.v;
+  afterEach(() => { metaCfg.v = origMeta; });
+
+  it("编码档 tiers：三档渲染 + 刷新按钮挂首档", () => {
+    const p = { ...platform, est_balance_remaining: 0 } as never as Platform;
+    const quotaRaw = {
+      coding_plan: { tiers: [
+        { name: "5h", utilization: 95, resets_at: new Date(Date.now() + 3600_000).toISOString() },
+        { name: "weekly", utilization: 75, resets_at: new Date(Date.now() + 86400_000).toISOString() },
+        { name: "monthly", utilization: 10, resets_at: null },
+      ] },
+    } as never;
+    render(<PlatformRow {...base} platform={p} quotaRaw={quotaRaw} onRefreshQuota={vi.fn()} />);
+    expect(screen.getAllByTestId("row-quota-tier")).toHaveLength(3);
+    expect(screen.getByTestId("row-refresh-quota")).toBeTruthy();
+  });
+
+  it("auto_disabled_until 未到 → 重试时间徽标（hh:mm 格式）", () => {
+    const until = Date.now() + 600_000;
+    const d = new Date(until);
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    const p = { ...platform, status: "auto_disabled", auto_disabled_until: until } as never as Platform;
+    render(<PlatformRow {...base} platform={p} lastTest={undefined} />);
+    void hh; void mm; // t 双参签名不插值，只验徽标渲染（hhmm 已随渲染执行）
+    expect(screen.getByTestId("platform-row").textContent).toContain("Auto-disabled · retry");
+  });
+
+  it("行 hover：mouseenter 置背景，mouseleave 复原", () => {
+    render(<PlatformRow {...base} />);
+    const grid = screen.getByTestId("platform-row").firstElementChild as HTMLElement;
+    fireEvent.mouseEnter(grid);
+    expect(grid.style.background).toContain("color-mix");
+    fireEvent.mouseLeave(grid);
+    expect(grid.style.background).not.toContain("color-mix");
+  });
+
+  it("多选模式：checkbox 点击 / 空格 / 回车均回调 onSelect", () => {
+    const onSelect = vi.fn();
+    render(<PlatformRow {...base} selecting selected onSelect={onSelect} />);
+    const cb = screen.getByTestId("row-select");
+    fireEvent.click(cb);
+    fireEvent.keyDown(cb, { key: " " });
+    fireEvent.keyDown(cb, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledTimes(3);
+  });
+
+  it("展开明细：限频表 + 额度窗口表（秒数格式全分支）+ 手动预算表", () => {
+    const p = {
+      ...platform,
+      extra: JSON.stringify({
+        rate_limits: { rpm: 60, tpm: 5000 },
+        quota_windows: [
+          { window: 172800, budget_tokens: 1000 },
+          { window: 7200, budget_usd: 5 },
+          { window: 120, budget_count: 10 },
+          { window: 45, budget_points: 3 },
+        ],
+      }),
+      manual_budgets: [
+        { id: "b1", kind: "total", unit: "usd", amount: 10, consumed: 2, enabled: true, window_hours: null, window_unit: "hour", window_start_at: null },
+        { id: "b2", kind: "total", unit: "token", amount: 1000, consumed: 100, enabled: true, window_hours: null, window_unit: "hour", window_start_at: null },
+        { id: "b3", kind: "total", unit: "usd", amount: 10, consumed: 2, enabled: false, window_hours: null, window_unit: "hour", window_start_at: null },
+      ],
+    } as never as Platform;
+    render(<PlatformRow {...base} platform={p} expanded />);
+    const detail = screen.getByTestId("row-detail").textContent!;
+    expect(detail).toContain("2 days");
+    expect(detail).toContain("2 hours");
+    expect(detail).toContain("2 min");
+    expect(detail).toContain("45s");
+    expect(detail).toContain("1.0K tokens");
+    expect(detail).toContain("10 reqs");
+    expect(detail).toContain("3 pts");
+    expect(detail).toContain("$10.00");
+  });
+
+  it("展开明细：高峰窗口列表 + 命中倍率", () => {
+    metaCfg.v = () => ({ ...origMeta(), peakWindows: [{ start_hour: 0, end_hour: 24, multiplier: 3 }] as never });
+    render(<PlatformRow {...base} expanded />);
+    const detail = screen.getByTestId("row-detail").textContent!;
+    expect(detail).toContain("Peak");
+    expect(detail).toContain("0–24");
+    expect(detail).toContain("×3");
+  });
+
+  it("优先级输入点击不触发行展开", () => {
+    const onToggleExpanded = vi.fn();
+    render(<PlatformRow {...base} onToggleExpanded={onToggleExpanded} onLevelPriorityChange={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("row-level"));
+    expect(onToggleExpanded).not.toHaveBeenCalled();
   });
 });

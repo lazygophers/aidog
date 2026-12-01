@@ -1,4 +1,5 @@
 use super::*;
+use aidog_db::proxy_log_catalog;
 
 /// Read proxy log settings from DB
 pub(crate) async fn get_log_settings(db: &Db) -> ProxyLogSettings {
@@ -130,7 +131,10 @@ pub(crate) fn queue_upsert_log(
     let terminal = is_terminal_log(log);
     let mut msg_log = scoped_queue_log(state, log, settings, terminal);
     let mut bytes = queue_bytes(&msg_log);
-    if state.log_queue_bytes.load(std::sync::atomic::Ordering::Relaxed) + bytes as u64
+    if state
+        .log_queue_bytes
+        .load(std::sync::atomic::Ordering::Relaxed)
+        + bytes as u64
         > LOG_QUEUE_BYTE_BUDGET
     {
         strip_queue_bodies(&mut msg_log);
@@ -185,35 +189,44 @@ fn scoped_queue_log(
     let carry_bodies = log.status_code != 0 || log.done || terminal;
     let carry_user = settings.log_user_request;
     let carry_up = settings.log_upstream_request;
-    let take = |carry: bool, s: &str| if carry { s.to_owned() } else { String::new() };
-    let user = |nonempty: bool| carry_user && carry_bodies && nonempty;
-    let up = |nonempty: bool| carry_up && carry_bodies && nonempty;
-    ProxyLog {
-        request_headers: take(user(!log.request_headers.is_empty()), &log.request_headers),
-        request_body: take(user(!log.request_body.is_empty()), &log.request_body),
-        upstream_request_headers: take(up(!log.upstream_request_headers.is_empty()), &log.upstream_request_headers),
-        upstream_request_body: take(up(!log.upstream_request_body.is_empty()), &log.upstream_request_body),
-        // 响应侧终态强制携带（终态 UPDATE 强制覆盖写，即使值为空也要写），非终态不带。
-        response_body: take(up(terminal || !log.response_body.is_empty()), &log.response_body),
-        upstream_response_headers: take(up(terminal || !log.upstream_response_headers.is_empty()), &log.upstream_response_headers),
-        user_response_headers: take(user(terminal || !log.user_response_headers.is_empty()), &log.user_response_headers),
-        user_response_body: take(user(terminal || !log.user_response_body.is_empty()), &log.user_response_body),
-        // 降级标记由 queue_upsert_log 在预算超限时置位。
-        body_omitted: false,
-        ..log.clone()
+    // 大字段清单与侧归属派生自 proxy_log_catalog（issue #56 票 02）：请求侧仅在
+    // 侧开关开且非空时携带；响应侧 4 列终态强制携带（终态 UPDATE 强制覆盖写，
+    // 即使值为空也要写），非终态仅非空携带。
+    // issue #326 清单 2：基座只克隆元数据（大字段空串），保留字段再从源行补克隆——
+    // 不再做整结构体深拷贝。
+    let mut out = proxy_log_catalog::scoped_queue_base(log);
+    for (name, side, response_side) in proxy_log_catalog::PROXY_LOG_CATALOG
+        .iter()
+        .filter_map(|c| c.large.map(|l| (c.name, c.side, l.1)))
+    {
+        let side_on = match side {
+            proxy_log_catalog::Side::User => carry_user,
+            proxy_log_catalog::Side::Upstream => carry_up,
+            proxy_log_catalog::Side::Meta => false,
+        };
+        let Some(src) = proxy_log_catalog::proxy_log_raw_field(log, name) else {
+            continue;
+        };
+        let keep = side_on && carry_bodies && ((response_side && terminal) || !src.is_empty());
+        if keep
+            && let Some(field) = proxy_log_catalog::proxy_log_raw_field_mut(&mut out, name)
+        {
+            *field = src.clone();
+        }
     }
+    out
 }
 
 /// 降级：清空队列消息携带的全部大字段（元数据保留）。`String::new()` 赋值释放原分配。
 fn strip_queue_bodies(log: &mut ProxyLog) {
-    log.request_headers = String::new();
-    log.request_body = String::new();
-    log.upstream_request_headers = String::new();
-    log.upstream_request_body = String::new();
-    log.response_body = String::new();
-    log.upstream_response_headers = String::new();
-    log.user_response_headers = String::new();
-    log.user_response_body = String::new();
+    for name in proxy_log_catalog::PROXY_LOG_CATALOG
+        .iter()
+        .filter_map(|c| c.large.map(|_| c.name))
+    {
+        if let Some(field) = proxy_log_catalog::proxy_log_raw_field_mut(log, name) {
+            *field = String::new();
+        }
+    }
 }
 
 /// 队列消息核算字节数（O6 字节预算记账）。ponytail: 固定开销与 attempts 是粗估
@@ -250,9 +263,10 @@ pub(crate) fn spawn_log_writer(
     crate::logging::spawn_traced("log_writer", async move {
         while let Some(msg) = rx.recv().await {
             // 出队即归还字节预算（处理前扣——DB 写慢时不占用预算额度）。
-            state
-                .log_queue_bytes
-                .fetch_sub(msg.queued_bytes() as u64, std::sync::atomic::Ordering::Relaxed);
+            state.log_queue_bytes.fetch_sub(
+                msg.queued_bytes() as u64,
+                std::sync::atomic::Ordering::Relaxed,
+            );
             match msg {
                 LogMsg::Upsert { log, settings, .. } => {
                     process_upsert(&state, &log, &settings).await
@@ -345,9 +359,7 @@ pub(crate) async fn process_upsert(
     // first_agg 也仅在 status_code != 0 时触发，二者天然对齐。无终态 upsert 的请求（被 abort）
     // 由 RequestLogGuard Drop 兜底写 status=499，仍会命中此分支计算。统计正确性不变。
     let est_cost_value = if log.est_cost == 0.0
-        && (log.input_tokens > 0
-            || log.output_tokens > 0
-            || !log.tool_call_counts.is_empty())
+        && (log.input_tokens > 0 || log.output_tokens > 0 || !log.tool_call_counts.is_empty())
         && log.status_code != 0
     {
         let model_name = if log.actual_model.is_empty() {
@@ -424,6 +436,17 @@ pub(crate) async fn process_upsert(
             duration_ms = log.duration_ms,
             "request final"
         );
+        // 票 07：生图费用状态可见标记（known 不标；estimated / unknown / incomplete 各一条，
+        // `+unestimable` 先例——只进日志，不落列、不改落库列集）。
+        if let Some(state) = log.fee_state.as_deref().filter(|s| *s != "known") {
+            tracing::info!(
+                target: "final",
+                request_id = %log.id,
+                fee_state = state,
+                est_cost = cost,
+                "image fee state marker"
+            );
+        }
     }
 
     // 按 settings 就地脱敏构造入库列快照（仅克隆受影响 String 字段，不再 clone 整 ProxyLog 结构）。
@@ -492,7 +515,8 @@ pub(crate) async fn process_upsert(
     // emit 从 40+ 次/请求 降到 1-2 次/请求（终态后少数重复调用）。前端 listener 各自 debounce
     // 兜底，丢失中间态刷新对 UI 无感（用户关心的是请求结束后的累计值）。
     if write_ok && is_terminal {
-        emit_log_events(state, platform_id);
+        let final_cost = est_cost_value.unwrap_or(log.est_cost);
+        emit_log_events(state, platform_id, final_cost, Some(log));
     }
 }
 
@@ -507,9 +531,67 @@ pub(crate) async fn process_upsert(
 /// ——emit/托盘重建频次降至请求量的 6/45 ≈ 13.3%（降幅 86.7%）。`is_terminal_log` 的 gate
 /// 语义见下方 `emit_gate_pass_rate_across_request_lifecycle` 测试（用真实 `is_terminal_log`
 /// 判定逐条计数，避免跨测试共享 static 计数器在默认并行 `cargo test` 下的 flaky 风险）。
-fn emit_log_events(_state: &Arc<ProxyState>, platform_id: u64) {
+fn emit_log_events(
+    _state: &Arc<ProxyState>,
+    platform_id: u64,
+    final_cost: f64,
+    log: Option<&ProxyLog>,
+) {
     aidog_ctx::emit("proxy-log-updated", platform_id.into());
     aidog_ctx::emit_unit("tray-refresh");
+    // 会话级终态事件（统一 WS 通道 `sessions` topic，/api/events SSE 同广播源可见）。
+    // session_key 为空的行（CONNECT 隧道 / 未派生会话）不发。与上面两个事件同一处调用，
+    // 频次口径不变（每终态请求 1-2 次），broadcast send 非阻塞，不改热路径时序。
+    if let Some(payload) = log.and_then(|l| session_event_payload(l, final_cost)) {
+        aidog_ctx::emit("sessions", payload);
+    }
+}
+
+/// `sessions` topic 事件载荷：`None` = session_key 为空（CONNECT / 未派生会话），不发。
+fn session_event_payload(l: &ProxyLog, final_cost: f64) -> Option<serde_json::Value> {
+    (!l.session_key.is_empty()).then(|| {
+        serde_json::json!({
+            "session_key": l.session_key,
+            "group_key": l.group_key,
+            "client": l.client,
+            "session_id": l.session_id,
+            "input_tokens": l.input_tokens,
+            "output_tokens": l.output_tokens,
+            "cache_tokens": l.cache_tokens,
+            "est_cost": final_cost,
+            "ts": l.created_at,
+            "request_id": l.id,
+        })
+    })
+}
+
+#[cfg(test)]
+mod test_sessions_emit {
+    use super::*;
+
+    #[test]
+    fn sessions_payload_skips_empty_session_key() {
+        let mut l = ProxyLog { session_key: String::new(), ..Default::default() };
+        assert!(session_event_payload(&l, 0.0).is_none(), "空 session_key 不发事件");
+        l.session_key = "sess-1".into();
+        l.group_key = "g".into();
+        l.client = "claude_code".into();
+        l.session_id = "sid-9".into();
+        l.input_tokens = 10;
+        l.output_tokens = 20;
+        l.cache_tokens = 30;
+        l.created_at = 1234;
+        let v = session_event_payload(&l, 1.5).expect("有 session_key 应发事件");
+        assert_eq!(v["session_key"], "sess-1");
+        assert_eq!(v["group_key"], "g");
+        assert_eq!(v["client"], "claude_code");
+        assert_eq!(v["session_id"], "sid-9");
+        assert_eq!(v["input_tokens"], 10);
+        assert_eq!(v["output_tokens"], 20);
+        assert_eq!(v["cache_tokens"], 30);
+        assert_eq!(v["est_cost"], 1.5);
+        assert_eq!(v["ts"], 1234);
+    }
 }
 
 /// 移除某请求 id 的列快照（终态写入后调用，防止 in-flight 快照 map 无限增长）。
@@ -644,6 +726,7 @@ pub(crate) fn spawn_estimate(
     output_tokens: i32,
     cache_tokens: i32,
     cache_write_tokens: i32,
+    cache_write_1h_tokens: i32,
     is_coding_plan: bool,
     created_at_ms: i64,
     tool_cost_usd: f64,
@@ -672,6 +755,7 @@ pub(crate) fn spawn_estimate(
                 output_tokens as i64,
                 cache_tokens as i64,
                 cache_write_tokens as i64,
+                cache_write_1h_tokens as i64,
                 is_coding_plan,
                 created_at_ms,
                 tool_cost_usd,
@@ -901,6 +985,8 @@ async fn process_connect_log(
         compaction: String::new(),
         context_compacted: String::new(),
         prev_tool_durations: String::new(),
+        // CONNECT 隧道非生图路径，无费用状态。
+        fee_state: String::new(),
         up_bytes: req_bytes,
         down_bytes: resp_bytes,
     };
@@ -932,7 +1018,8 @@ async fn process_connect_log(
     }
     // 通知前端 Platforms/Stats 刷新（platform_id 可能为 0，前端按需处理）。CONNECT 一次性终态
     // 写入，复用与 `process_upsert` 终态分支相同的 emit idiom（s4 proxy-hotpath-buffers）。
-    emit_log_events(state, platform_id);
+    // CONNECT 隧道无会话上下文：log=None，不发 sessions 事件。
+    emit_log_events(state, platform_id, 0.0, None);
 }
 
 /// 入站请求派生会话归组键（magpie 票 08 / spec D4）。规则：

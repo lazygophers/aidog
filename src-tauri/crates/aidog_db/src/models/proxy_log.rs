@@ -68,6 +68,11 @@ pub struct ProxyLog {
     /// `PROXY_LOG_COLUMNS` / 不落列，落库列集零变化）。
     #[serde(default)]
     pub tool_call_counts: Vec<(String, i64)>,
+    /// 费用状态（票 07 生图）：`known` / `estimated` / `unknown` / `incomplete`。
+    /// 内存透传（同 [`Self::tool_call_counts`] 不落列，落库列集零变化）；
+    /// `process_upsert` 对非 known 状态打一条可见费用标记日志（`+unestimable` 先例）。
+    #[serde(default)]
+    pub fee_state: Option<String>,
     /// 是否为流式（SSE）请求；流式日志的 body 为聚合的真实 SSE 内容（非 "[stream]" 哨兵）
     #[serde(default)]
     pub is_stream: bool,
@@ -155,6 +160,13 @@ pub struct ProxyLog {
     /// `x-claude-code-prev-tool-durations`：百分号解码后的 `Name=ms;Name=ms`（≤4096 字节）；空串 = 无。
     #[serde(default)]
     pub prev_tool_durations: String,
+    /// 隧道上/下行字节数（migration 20261109-02，仅 http-connect 行置值，其余 0）。
+    /// `upsert_proxy_log` 绑定本字段值（issue #56 票 02 验收 4：同 id 重写不得清零）。
+    #[serde(default)]
+    pub up_bytes: i64,
+    /// 隧道下行字节数（同 [`Self::up_bytes`]）。
+    #[serde(default)]
+    pub down_bytes: i64,
 }
 
 /// `ProxyLog.user_agent` 字符上限（防畸形超长 UA 撑大行）。
@@ -187,6 +199,15 @@ pub struct SessionStats {
     /// 窗口内末条请求 created_at（毫秒 epoch）
     #[ts(type = "number")]
     pub last_created_at: i64,
+    /// 会话末条请求所属分组（同会话跨分组取最新一条的值）；空串 = 无
+    #[serde(default)]
+    pub group_key: String,
+    /// 会话末条请求的客户端标识（`client` 列）；空串 = 无
+    #[serde(default)]
+    pub client: String,
+    /// 会话末条请求的 `x-claude-code-session-id` 原值（`claude --resume` 用）；空串 = 无
+    #[serde(default)]
+    pub session_id: String,
 }
 
 /// 会话标题截断长度（magpie 票 08 / spec D4）
@@ -310,7 +331,7 @@ pub struct SingleShortcut {
 #[ts(
     export,
     export_to = "../../../../src/services/api/types/generated/",
-    type = r#""mapped" | "time-window" | "preset-peak" | "slot-opus" | "slot-sonnet" | "slot-haiku" | "slot-gpt" | "slot-default" | "dedicated-slot" | "passthrough" | `slot-custom:${string}`"#
+    type = r#""mapped" | "time-window" | "preset-peak" | "slot-opus" | "slot-fable" | "slot-sonnet" | "slot-haiku" | "slot-gpt" | "slot-default" | "dedicated-slot" | "passthrough" | `slot-custom:${string}`"#
 )]
 pub enum ModelVia {
     /// 分组 model_mappings 先把请求模型名改成映射目标名
@@ -321,6 +342,8 @@ pub enum ModelVia {
     PresetPeak,
     /// 命中平台 opus 槽位
     SlotOpus,
+    /// 命中平台 fable 槽位
+    SlotFable,
     /// 命中平台 sonnet 槽位
     SlotSonnet,
     /// 命中平台 haiku 槽位
@@ -347,6 +370,7 @@ impl ModelVia {
             Self::TimeWindow => Borrowed("time-window"),
             Self::PresetPeak => Borrowed("preset-peak"),
             Self::SlotOpus => Borrowed("slot-opus"),
+            Self::SlotFable => Borrowed("slot-fable"),
             Self::SlotSonnet => Borrowed("slot-sonnet"),
             Self::SlotHaiku => Borrowed("slot-haiku"),
             Self::SlotGpt => Borrowed("slot-gpt"),
@@ -372,6 +396,7 @@ impl<'de> Deserialize<'de> for ModelVia {
             "time-window" => Self::TimeWindow,
             "preset-peak" => Self::PresetPeak,
             "slot-opus" => Self::SlotOpus,
+            "slot-fable" => Self::SlotFable,
             "slot-sonnet" => Self::SlotSonnet,
             "slot-haiku" => Self::SlotHaiku,
             "slot-gpt" => Self::SlotGpt,
@@ -380,7 +405,11 @@ impl<'de> Deserialize<'de> for ModelVia {
             "passthrough" => Self::Passthrough,
             other => match other.strip_prefix(SLOT_CUSTOM_PREFIX) {
                 Some(name) if !name.is_empty() => Self::SlotCustom(name.to_string()),
-                _ => return Err(serde::de::Error::custom(format!("unknown ModelVia: {other}"))),
+                _ => {
+                    return Err(serde::de::Error::custom(format!(
+                        "unknown ModelVia: {other}"
+                    )));
+                }
             },
         })
     }
@@ -463,7 +492,9 @@ pub struct RoutingSnapshot {
 impl RoutingSnapshot {
     /// 记一个限频放行时刻（Unix 毫秒），与已有值取最早；秒级向上取整。
     pub fn note_retry_at_ms(&mut self, at_ms: i64) {
-        let s = u32::try_from((at_ms.max(0) + 999) / 1000).ok().and_then(std::num::NonZeroU32::new);
+        let s = u32::try_from((at_ms.max(0) + 999) / 1000)
+            .ok()
+            .and_then(std::num::NonZeroU32::new);
         self.retry_at_s = match (self.retry_at_s, s) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
@@ -479,7 +510,12 @@ impl RoutingSnapshot {
     /// 其后的入选候选永不会被尝试 → 标 retry-limit。
     pub fn mark_retry_limit(&mut self, max_attempts: u32, after_platform_id: u64) {
         self.max_retries = Some(max_attempts);
-        let Some(order) = self.entries.iter().find(|e| e.platform_id == after_platform_id).map(|e| e.order) else {
+        let Some(order) = self
+            .entries
+            .iter()
+            .find(|e| e.platform_id == after_platform_id)
+            .map(|e| e.order)
+        else {
             return;
         };
         for e in &mut self.entries {
@@ -628,6 +664,108 @@ pub struct PlatformUsageStats {
     pub today_success: i64,
 }
 
+/// 平台×时间用量序列点（`platform_usage_series`）。`time` = 桶键：today 窗口为本地小时键
+/// （`YYYY-MM-DD HH:00:00`，与 `stats_agg_hourly.time_hour` 同形），其余窗口为本地日键
+/// （`YYYY-MM-DD`，`substr(time_hour,1,10)`）。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct PlatformUsageSeriesPoint {
+    pub time: String,
+    #[ts(type = "number")]
+    pub requests: i64,
+    #[ts(type = "number")]
+    pub success: i64,
+    #[ts(type = "number")]
+    pub input_tokens: i64,
+    #[ts(type = "number")]
+    pub output_tokens: i64,
+    #[ts(type = "number")]
+    pub cache_tokens: i64,
+    pub est_cost: f64,
+    #[ts(type = "number")]
+    pub duration_ms: i64,
+}
+
+/// 平台×模型分布行（`platform_model_distribution`）。窗口内按请求数降序、token 次序降序。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct PlatformModelDistributionRow {
+    pub model: String,
+    #[ts(type = "number")]
+    pub requests: i64,
+    #[ts(type = "number")]
+    pub tokens: i64,
+    pub est_cost: f64,
+}
+
+/// 平台额度窗口水位（F 板块）。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct PlatformQuotaWindowLevel {
+    pub key: String,
+    pub dimension: String,
+    pub reset_mode: String,
+    pub used: f64,
+    pub budget: f64,
+    pub remaining_ratio: f64,
+    #[ts(type = "number")]
+    pub resets_at_ms: i64,
+}
+
+/// 平台限频实时占用（F 板块限频行）：extra.rate_limits 内存计数快照。
+/// 全部为进程内存真实计数，代理从未启动过 → 空列表；代理停止后读最后实例的快照（同 cooldown_snapshot 口径）。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct PlatformRateOccupancy {
+    /// 桶的模型名；空串 = 平台级桶。
+    pub model: String,
+    /// 并发在途。
+    #[ts(type = "number")]
+    pub in_flight: i64,
+    /// 60 秒滑动窗口内请求数。
+    #[ts(type = "number")]
+    pub rpm_used: i64,
+    /// 窗口内 token 占用（含预占，settle 修正）。
+    #[ts(type = "number")]
+    pub tpm_used: i64,
+}
+
+/// 平台健康明细（`platform_health_detail`）：`platform_health_state` 行现算 +
+/// 高峰禁用态从 `platform.extra` 现算（`disable_during_peak` + 命中 peak 窗口）。
+/// 剩余秒数 = `max(0, until_ms - now) / 1000`，0 = 无冷却 / 已过期。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct PlatformHealthDetail {
+    #[ts(type = "number")]
+    pub platform_id: i64,
+    /// 持久化行 breaker_state == "open"（展示用；准入按请求分组模式现算）。
+    pub breaker_open: bool,
+    #[ts(type = "number")]
+    pub breaker_fails: i64,
+    /// 最近一次熔断算出的踢出截止（unix ms；仅快照展示）。
+    #[ts(type = "number")]
+    pub breaker_until_ms: i64,
+    /// 429 配额冷却剩余秒。
+    #[ts(type = "number")]
+    pub quota_cooldown_secs: i64,
+    /// 额度真查判定冷却剩余秒。
+    #[ts(type = "number")]
+    pub quota_verdict_secs: i64,
+    /// 401/403 鉴权冷却剩余秒。
+    #[ts(type = "number")]
+    pub auth_cooldown_secs: i64,
+    /// 402 余额冷却剩余秒。
+    #[ts(type = "number")]
+    pub balance_cooldown_secs: i64,
+    /// 最近一次 connect 失败时刻（unix ms；0 = 无记录）。
+    #[ts(type = "number")]
+    pub last_connect_fail_ms: i64,
+    /// `disable_during_peak` 开且当前命中 peak 窗口（路由排除中）。
+    pub peak_disabled: bool,
+    #[ts(type = "number")]
+    pub updated_at: i64,
+}
+
 /// 平台「最近一次测试结果」（来自 proxy_log 中 source_protocol='test' 的最新一条）。
 /// 供 PlatformCard 常驻徽章消费：ok/fail + 耗时 + 时间。
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -648,14 +786,23 @@ pub struct LastTestResult {
 
 impl LastTestResult {
     /// 由一条测试请求记录的字段构造：2xx 为成功；失败时 error 取正文前 200 字符；正文截断 4000 字符。
-    pub fn from_row(status_code: i32, duration_ms: i32, created_at: i64, response_body: &str) -> Self {
+    pub fn from_row(
+        status_code: i32,
+        duration_ms: i32,
+        created_at: i64,
+        response_body: &str,
+    ) -> Self {
         let success = (200..300).contains(&status_code);
         Self {
             success,
             status_code,
             duration_ms,
             created_at,
-            error: if success { String::new() } else { response_body.chars().take(200).collect() },
+            error: if success {
+                String::new()
+            } else {
+                response_body.chars().take(200).collect()
+            },
             response_body: response_body.chars().take(4000).collect(),
         }
     }
@@ -817,6 +964,10 @@ pub struct ProxyLogFilter {
     #[serde(default)]
     #[ts(optional)]
     pub session_id: Option<String>,
+    /// 客户端码过滤（issue #66）：Some(non-empty) = client IN (...)；空 / None = 全部
+    #[serde(default)]
+    #[ts(optional)]
+    pub clients: Option<Vec<String>>,
 }
 
 /// 手动「立即清理」前的只读预估（三个数）。
@@ -1106,9 +1257,15 @@ mod tests {
         let json = serde_json::to_string(&with_model).unwrap();
         assert!(json.contains(r#""target_model":"m-1""#));
 
-        let none = RouteCandidate { target_model: None, ..with_model.clone() };
+        let none = RouteCandidate {
+            target_model: None,
+            ..with_model.clone()
+        };
         let json_none = serde_json::to_string(&none).unwrap();
         assert!(!json_none.contains("target_model"));
-        assert_eq!(serde_json::from_str::<RouteCandidate>(&json).unwrap(), with_model);
+        assert_eq!(
+            serde_json::from_str::<RouteCandidate>(&json).unwrap(),
+            with_model
+        );
     }
 }

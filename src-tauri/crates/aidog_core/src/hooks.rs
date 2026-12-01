@@ -41,8 +41,10 @@ pub fn generate_hook_scripts(
     chmod755(&event_path, aidog_hooks::SCRIPT_EVENT_NOTIFY)?;
     let event_notify = invoker.command_for(&event_path.to_string_lossy());
 
-    // waiting 脚本已并入通用事件脚本（N2），不再生成；仅清理历史 ~/.aidog/*.sh 残留。
+    // waiting 脚本已并入通用事件脚本（N2），不再生成；清理历史 ~/.aidog/*.sh
+    // 与 scripts/ 下退役的 .py 残留。
     cleanup_legacy_root_script(aidog_hooks::LEGACY_SCRIPT_WAITING);
+    cleanup_legacy_scripts_dir_file(&scripts_dir, aidog_hooks::SCRIPT_WAITING);
 
     // subagent 硬并发上限闸门脚本（lazygophers 预设 hooks 引用该路径，node 直跑）。
     let cap_path = scripts_dir.join(aidog_hooks::SCRIPT_SUBAGENT_CAP);
@@ -76,38 +78,6 @@ pub async fn enabled_hook_events(db: &Db) -> Vec<String> {
         .filter(|(_, es)| es.enabled)
         .map(|(name, _)| name.clone())
         .collect()
-}
-
-/// 把内置默认模板物化进 NotificationSettings.per_type[task_complete/waiting_input]（仅在缺失/空时填）。
-/// 用户已自定义模板则不覆盖。
-pub async fn seed_default_templates(db: &Db) -> Result<(), String> {
-    use gateway::models::{NotifType, TypeSetting};
-    let mut settings = aidog_db::get_notification_settings(db).await;
-    let mut changed = false;
-    for t in [NotifType::TaskComplete, NotifType::WaitingInput] {
-        let key = t.as_str().to_string();
-        let entry = settings
-            .per_type
-            .entry(key)
-            .or_insert_with(TypeSetting::default);
-        if entry.template.trim().is_empty() {
-            entry.template = t.default_template().to_string();
-            changed = true;
-        }
-    }
-    if changed {
-        aidog_db::set_setting(
-            db,
-            SetSettingInput {
-                scope: "notification".to_string(),
-                key: "settings".to_string(),
-                value: serde_json::to_value(&settings)
-                    .map_err(|e| format!("serialize notification settings: {e}"))?,
-            },
-        )
-        .await?;
-    }
-    Ok(())
 }
 
 /// 读取「默认为所有分组注入通知 hook」总开关状态（基线 `claude_code._aidog_hooks.enabled`）。
@@ -147,7 +117,7 @@ crate::tauri_command! {
     /// - `client="claude_code"`：把 hooks.Stop/Notification 注入基线 `claude_code` 配置，
     ///   re-sync 物化到所有 `settings.{group}.json`（与 statusLine 同机制）。
     /// - `client="codex"`：把 `notify=[<complete 脚本>]` 注入 `~/.codex/config.toml`。
-    /// 同时物化内置默认模板。`group` 入参用于 API 对称（Claude Code hooks 走基线对全分组生效）。
+    /// 默认通知模板不写入存储（渲染时按界面语言取）。`group` 入参用于 API 对称（Claude Code hooks 走基线对全分组生效）。
     pub async fn inject_hooks(
         group: String,
         client: String) -> Result<(), String> {
@@ -156,8 +126,6 @@ crate::tauri_command! {
         let hook_client = aidog_hooks::HookClient::from_str(&client)?;
         let invoker = resolve_script_invoker(db).await;
         let scripts = generate_hook_scripts(invoker)?;
-        seed_default_templates(db).await?;
-
         match hook_client {
             aidog_hooks::HookClient::ClaudeCode => {
                 // 读基线 claude_code 配置（无则用编译内默认）注入 hooks，回写 + re-sync。
@@ -251,10 +219,6 @@ crate::tauri_command! {
             key: "claude_code".to_string(),
             value: config,
         }).await?;
-        // 开启时确保默认模板已物化（与 inject_hooks 行为一致）。
-        if enabled {
-            seed_default_templates(db).await?;
-        }
         let port = load_proxy_settings(db).await?.port;
         do_sync_group_settings(db, port).await?;
         Ok(())
@@ -286,36 +250,94 @@ mod test_hooks {
     }
 
     #[tokio::test]
-    async fn seed_templates_fills_then_idempotent() {
-        let db = test_db().await;
-        seed_default_templates(&db).await.unwrap();
-        let settings = aidog_db::get_notification_settings(&db).await;
-        let complete = settings
-            .per_type
-            .get(NotifType::TaskComplete.as_str())
-            .unwrap();
-        assert!(!complete.template.trim().is_empty());
-        let first_template = complete.template.clone();
-        // 幂等：再跑一次不覆盖已有模板
-        seed_default_templates(&db).await.unwrap();
-        let settings2 = aidog_db::get_notification_settings(&db).await;
+    async fn generate_scripts_overwrites_stale_files_and_recreates_missing_files() {
+        let _guard = HomeGuard::new();
+        let invoker = gateway::scripts::ScriptInvoker::Python3;
+        let script_path = _guard
+            .dir
+            .path()
+            .join(".aidog/scripts")
+            .join(aidog_hooks::SCRIPT_EVENT_NOTIFY);
+        std::fs::create_dir_all(script_path.parent().unwrap()).unwrap();
+        std::fs::write(&script_path, "stale script").unwrap();
+
+        let scripts = generate_hook_scripts(invoker).unwrap();
+        assert!(!scripts.complete.is_empty());
+        assert!(!scripts.event_notify.is_empty());
         assert_eq!(
-            settings2
-                .per_type
-                .get(NotifType::TaskComplete.as_str())
-                .unwrap()
-                .template,
-            first_template
+            std::fs::read_to_string(&script_path).unwrap(),
+            aidog_hooks::build_event_notify_script()
+        );
+
+        std::fs::remove_file(&script_path).unwrap();
+        generate_hook_scripts(invoker).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&script_path).unwrap(),
+            aidog_hooks::build_event_notify_script()
         );
     }
 
     #[tokio::test]
-    async fn generate_scripts_writes_files() {
+    async fn sync_rewrites_hook_scripts_when_marker_disabled() {
         let _guard = HomeGuard::new();
-        let invoker = gateway::scripts::ScriptInvoker::Python3;
-        let scripts = generate_hook_scripts(invoker).unwrap();
-        assert!(!scripts.complete.is_empty());
-        assert!(!scripts.event_notify.is_empty());
+        let db = test_db().await;
+        aidog_db::create_group(&db, sample_group("default", vec![]))
+            .await
+            .unwrap();
+        aidog_db::set_setting(
+            &db,
+            SetSettingInput {
+                scope: "global".to_string(),
+                key: "claude_code".to_string(),
+                value: serde_json::json!({ "_aidog_hooks": { "enabled": false } }),
+            },
+        )
+        .await
+        .unwrap();
+
+        let script_path = _guard
+            .dir
+            .path()
+            .join(".aidog/scripts")
+            .join(aidog_hooks::SCRIPT_EVENT_NOTIFY);
+        std::fs::create_dir_all(script_path.parent().unwrap()).unwrap();
+        std::fs::write(&script_path, "stale script").unwrap();
+
+        do_sync_group_settings(&db, 0).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&script_path).unwrap(),
+            aidog_hooks::build_event_notify_script()
+        );
+    }
+
+    #[tokio::test]
+    async fn sync_cleans_retired_waiting_py() {
+        let _guard = HomeGuard::new();
+        let db = test_db().await;
+        aidog_db::create_group(&db, sample_group("default", vec![]))
+            .await
+            .unwrap();
+        aidog_db::set_setting(
+            &db,
+            SetSettingInput {
+                scope: "global".to_string(),
+                key: "claude_code".to_string(),
+                value: serde_json::json!({ "_aidog_hooks": { "enabled": false } }),
+            },
+        )
+        .await
+        .unwrap();
+
+        let waiting_py = _guard
+            .dir
+            .path()
+            .join(".aidog/scripts")
+            .join(aidog_hooks::SCRIPT_WAITING);
+        std::fs::create_dir_all(waiting_py.parent().unwrap()).unwrap();
+        std::fs::write(&waiting_py, "retired").unwrap();
+
+        do_sync_group_settings(&db, 0).await.unwrap();
+        assert!(!waiting_py.exists(), "retired waiting .py should be removed");
     }
 
     #[tokio::test]

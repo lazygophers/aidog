@@ -1,29 +1,29 @@
 // ─── 扩展 → 上下文压缩（RTK / sqz）────────────────────────────
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import { Button } from "../components/ui/button";
 import { Switch } from "../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { BarChart } from "../components/charts";
-import { contextCompressApi, type ContextCompressStats, type ContextCompressStatus, type RtkSetResult } from "../services/api/contextCompress";
-import { formatInteger, formatPercent } from "../utils/formatters";
+import { ChartContainer, type ChartConfig } from "../components/ui/chart";
+import { ChartCard, ChartsTooltip, PRIMARY_COLOR, niceTicks, useDrawIn } from "../components/charts";
+import { contextCompressApi, type ContextCompressStats, type ContextCompressStatus, type ContextModeSessionRatio, type RtkSetResult } from "../services/api/contextCompress";
+import { formatDateTime, formatInteger, formatNumber, formatPercent } from "../utils/formatters";
 
 type Range = "30" | "90" | "all";
 
-// 每日柱状图悬浮提示：rtk 显示「总共 / 节省了 / 压缩率」三行；sqz CLI 无每日输入与比率，只有节省量。
-export function DailySavedTooltip({ active, label, payload, withMeta = false }: {
+// 每日图悬浮提示：日期 + 已使用 / 已压缩 / 压缩比例；sqz 回退文本无每日输入（used 缺省）时只显示已压缩。
+export function DailyTooltip({ active, label, payload }: {
   active?: boolean;
   label?: string;
-  payload?: { payload?: { saved?: number; input?: number; pct?: number } }[];
-  withMeta?: boolean;
+  payload?: { payload?: { used?: number; compressed?: number; pct?: number } }[];
 }) {
   const { t } = useTranslation();
   if (!active || !payload?.length) return null;
   const row = payload[0]?.payload ?? {};
-  const input = row.input ?? 0;
-  const tipRow = (labelKey: string, value: string) => <div
+  const tipRow = (key: string, labelKey: string, value: string) => <div
     className="flex w-full items-center justify-between gap-3"
-    data-testid="cc-tip-row"
+    data-testid={`cc-tip-${key}`}
   >
     <span className="text-muted-foreground">{t(labelKey)}</span>
     <span className="font-mono font-medium tabular-nums">{value}</span>
@@ -34,11 +34,14 @@ export function DailySavedTooltip({ active, label, payload, withMeta = false }: 
     data-testid="cc-tip"
   >
     <div className="font-medium">{label}</div>
-    {withMeta && input > 0 && tipRow("contextCompress.tipTotal", formatInteger(input))}
-    {tipRow("contextCompress.tipSaved", formatInteger(row.saved ?? 0))}
-    {withMeta && tipRow("contextCompress.tipPct", input > 0 && row.pct != null ? formatPercent(row.pct) : "—")}
+    {row.used != null && tipRow("used", "contextCompress.statsColUsed", formatInteger(row.used))}
+    {tipRow("compressed", "contextCompress.statsColCompressed", formatInteger(row.compressed ?? 0))}
+    {row.used != null && tipRow("ratio", "contextCompress.statsColRatio", row.used > 0 && row.pct != null ? formatPercent(row.pct) : "—")}
   </div>;
 }
+
+const COLORS = { used: "var(--chart-3)", compressed: PRIMARY_COLOR, pct: "var(--chart-4)" };
+const SERIES = { used: "contextCompress.statsColUsed", compressed: "contextCompress.statsColCompressed", pct: "contextCompress.statsColRatio" };
 
 const isoDay = (d: Date) => {
   const y = d.getFullYear();
@@ -51,28 +54,52 @@ export function ContextCompress() {
   const { t } = useTranslation();
   const [status, setStatus] = useState<ContextCompressStatus | null>(null);
   const [stats, setStats] = useState<ContextCompressStats | null>(null);
+  const [contextSessions, setContextSessions] = useState<ContextModeSessionRatio[]>([]);
   const [statsState, setStatsState] = useState<"loading" | "ok" | "error">("loading");
   const [statsError, setStatsError] = useState("");
   const [error, setError] = useState("");
   const [sideErrors, setSideErrors] = useState<{ claude?: string | null; codex?: string | null }>({});
   const [busy, setBusy] = useState(false);
   const [range, setRange] = useState<Range>("30");
+  const drawIn = useDrawIn();
+
+  const [fetchedAt, setFetchedAt] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   // stats 跑 rtk gain / sqz stats 要数秒，与 status 分开加载，不拖住开关区。
+  // 已有数据（缓存或上次结果）时刷新期间照常显示，失败也保留。
   const loadStats = useCallback(async () => {
-    setStatsState("loading");
+    setRefreshing(true);
+    setStatsError("");
     try {
-      setStats(await contextCompressApi.stats());
+      const [nextStats, sessions] = await Promise.all([
+        contextCompressApi.stats(),
+        contextCompressApi.contextModeSessions().catch(() => []),
+      ]);
+      setStats(nextStats);
+      setContextSessions(sessions);
+      setFetchedAt(Date.now());
       setStatsState("ok");
     } catch (e) {
       setStatsError(String(e));
-      setStatsState("error");
+      setStatsState(s => s === "ok" ? "ok" : "error");
+    } finally {
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     contextCompressApi.status().then(setStatus, e => setError(String(e)));
-    void loadStats();
+    void (async () => {
+      // 先显示上次结果（读库，毫秒级），再后台跑命令拉新
+      const cached = await contextCompressApi.statsCached().catch(() => null);
+      if (cached) {
+        setStats(cached.stats);
+        setFetchedAt(cached.fetched_at);
+        setStatsState("ok");
+      }
+      await loadStats();
+    })();
   }, [loadStats]);
 
   const run = async (action: () => Promise<ContextCompressStatus | RtkSetResult>) => {
@@ -103,6 +130,11 @@ export function ContextCompress() {
   const rangeHeader = <div className="flex items-center justify-between gap-4">
     <h2 className="text-base font-semibold">{t("contextCompress.statsTitle")}</h2>
     <div className="flex items-center gap-2">
+      <span className="text-sm text-muted-foreground" data-testid="cc-stats-updated" data-refreshing={String(refreshing)} data-fetched-at={fetchedAt ?? ""}>
+        {refreshing ? t("contextCompress.statsRefreshing")
+          : fetchedAt ? t("contextCompress.statsUpdatedAt", { time: formatDateTime(fetchedAt) }) : null}
+        {!refreshing && statsState === "ok" && statsError && <span className="ml-2 text-destructive">{t("contextCompress.statsError")} {statsError}</span>}
+      </span>
       <div role="radiogroup" aria-label={t("contextCompress.statsRange")} className="flex items-center rounded-md border p-0.5 text-sm">
         {(["30", "90", "all"] as const).map(r => <button key={r} role="radio" aria-checked={range === r} type="button"
           className={`rounded px-2 py-1 ${range === r ? "bg-secondary text-secondary-foreground" : "text-muted-foreground"}`}
@@ -110,14 +142,14 @@ export function ContextCompress() {
           {t(`contextCompress.statsRange${r === "all" ? "All" : r}`)}
         </button>)}
       </div>
-      <Button variant="outline" size="sm" disabled={statsState === "loading"} onClick={() => void loadStats()} data-testid="cc-stats-refresh">{t("contextCompress.statsRefresh")}</Button>
+      <Button variant="outline" size="sm" disabled={refreshing} onClick={() => void loadStats()} data-testid="cc-stats-refresh">{t("contextCompress.statsRefresh")}</Button>
     </div>
   </div>;
 
-  const card = (tool: "rtk" | "sqz", tiles: [string, string, string, "range" | "total"][] | null, chart: ReactNode, extra?: ReactNode) => {
+  const card = (tool: "rtk" | "sqz" | "ctxmode", tiles: [string, string, string, "range" | "total"][] | null, chart: ReactNode) => {
     const state = statsState !== "ok" ? statsState
       : tiles ? "ok"
-      : status && !version(tool) ? "not-installed"
+      : tool !== "ctxmode" && status && !version(tool) ? "not-installed"
       : "empty";
     return <div className="space-y-3 rounded-lg border p-4" data-testid={`cc-stats-${tool}`} data-state={state}>
       {rangeHeader}
@@ -129,7 +161,6 @@ export function ContextCompress() {
               <dd className="text-lg font-semibold tabular-nums" data-testid={`cc-stat-${tool}-${key}`}>{value}</dd>
             </div>)}
           </dl>
-          {extra}
           {chart}
         </>
         : <p className={`text-sm ${state === "error" ? "text-destructive" : "text-muted-foreground"}`} data-testid={`cc-stats-${tool}-msg`}>
@@ -142,8 +173,8 @@ export function ContextCompress() {
   };
   const version = (tool: "rtk" | "sqz") => tool === "rtk" ? status?.rtk_version : status?.sqz_version;
 
-  // 区间过滤：30/90 天按本地日期算；"all" 不过滤。sqz CLI 无每日比率 / in-out，
-  // 其 rate / count / in / out 只能是累计口径，UI 显式标注。
+  // 区间过滤：30/90 天按本地日期算；"all" 不过滤。sqz 每日读自 compression_log 时与 rtk 同口径；
+  // 回退 `sqz gain` 文本（无 used）时 rate / count / in / out 只能是累计口径，tile 标注累计。
   const inRange = <T extends { date: string }>(rows: T[] | undefined): T[] => {
     if (!rows) return [];
     if (range === "all") return rows;
@@ -155,27 +186,47 @@ export function ContextCompress() {
   const rtkRange = useMemo(() => inRange(stats?.rtk_daily), [stats, range]);
   const sqzRange = useMemo(() => inRange(stats?.sqz_daily), [stats, range]);
   const sum = (rows: { saved_tokens: number }[]) => rows.reduce((a, r) => a + r.saved_tokens, 0);
-  const chartData = (rows: { date: string; saved_tokens: number; input_tokens?: number; savings_pct?: number }[]) =>
-    rows.map(r => ({
-      name: r.date.slice(5),
-      saved: r.saved_tokens,
-      input: r.input_tokens,
-      pct: r.savings_pct,
-    }));
-  const dailyChart = (testid: string, rows: { date: string; saved_tokens: number; input_tokens?: number; savings_pct?: number }[]) => <div data-testid={testid}>
-    <BarChart
-      title={t("contextCompress.statsDaily")}
-      config={{ saved: { label: t("contextCompress.statsSaved") } }}
-      data={chartData(rows)}
-      valueFormat={formatInteger}
-      height={200}
-      xInterval={rows.length > 15 ? Math.ceil(rows.length / 12) : 0}
-      className="mt-3"
-      tooltipContent={<DailySavedTooltip withMeta={testid === "cc-chart-rtk"} />}
-    />
-  </div>;
-  const rtkChart = dailyChart("cc-chart-rtk", rtkRange);
-  const sqzChart = dailyChart("cc-chart-sqz", sqzRange);
+  // 每日图：已使用 = 压缩前 tokens（rtk input_tokens），已压缩 = 节省 tokens，比例 = 当日 savings_pct（右轴）。
+  // sqz 回退文本（无 used）时只画已压缩柱。横轴按日期升序。
+  const chartConfig = useMemo<ChartConfig>(() => Object.fromEntries(
+    (Object.keys(COLORS) as (keyof typeof COLORS)[]).map(k => [k, { label: t(SERIES[k]), color: COLORS[k] }])), [t]);
+  type DayPoint = { date: string; used?: number; compressed: number; pct?: number };
+  const sqzHasUsed = !(stats?.sqz_daily ?? []).some(r => r.used_tokens == null);
+  const dailyChart = (tool: "rtk" | "sqz", rows: DayPoint[], withRatio: boolean) => {
+    const data = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+    const keys: (keyof typeof COLORS)[] = withRatio ? ["used", "compressed", "pct"] : ["compressed"];
+    const yTicks = niceTicks(0, Math.max(0, ...data.map(r => Math.max(r.used ?? 0, r.compressed))), 5);
+    return <div className="mt-3 space-y-2" data-testid={`cc-chart-${tool}`}>
+      <h3 className="text-sm font-medium">{t("contextCompress.statsDaily")}</h3>
+      <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground" data-testid={`cc-legend-${tool}`}>
+        {keys.map(k => <span key={k} className="flex items-center gap-1.5">
+          <span className={k === "pct" ? "h-0.5 w-3" : "size-2.5 rounded-sm"} style={{ background: COLORS[k] }} />
+          {t(SERIES[k])}
+        </span>)}
+      </div>
+      <ChartCard empty={data.length === 0}>
+        <ChartContainer config={chartConfig} className="w-full" style={{ height: 220 }}>
+          <ComposedChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} strokeDasharray="3 3" />
+            <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(5)} tickLine={false} axisLine={false} tickMargin={8}
+              interval={data.length > 15 ? Math.ceil(data.length / 12) : 0} />
+            <YAxis yAxisId="tokens" width={56} tickLine={false} axisLine={false} tickFormatter={(v: number) => formatNumber(v)}
+              {...(yTicks.length > 0 && { ticks: yTicks, domain: [yTicks[0], yTicks[yTicks.length - 1]] as [number, number] })} />
+            {withRatio && <YAxis yAxisId="pct" orientation="right" width={44} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]}
+              tickLine={false} axisLine={false} tickFormatter={(v: number) => `${v}%`} />}
+            <ChartsTooltip content={<DailyTooltip />} />
+            {keys.filter(k => k !== "pct").map(k => <Bar key={k} yAxisId="tokens" dataKey={k} fill={`var(--color-${k})`} radius={[4, 4, 0, 0]} {...drawIn} />)}
+            {withRatio && <Line yAxisId="pct" type="monotone" dataKey="pct" stroke="var(--color-pct)" strokeWidth={2} dot={data.length <= 60} {...drawIn} />}
+          </ComposedChart>
+        </ChartContainer>
+      </ChartCard>
+    </div>;
+  };
+  const rtkChart = dailyChart("rtk", rtkRange.map(r => ({ date: r.date, used: r.input_tokens, compressed: r.saved_tokens, pct: r.savings_pct })), true);
+  const sqzChart = dailyChart("sqz", sqzRange.map(r => ({
+    date: r.date, compressed: r.saved_tokens, used: r.used_tokens ?? undefined,
+    pct: r.used_tokens ? r.saved_tokens / r.used_tokens * 100 : undefined,
+  })), sqzHasUsed);
 
   const rtkIn = rtkRange.reduce((a, r) => a + r.input_tokens, 0);
   const rtkSaved = sum(rtkRange);
@@ -187,13 +238,61 @@ export function ContextCompress() {
     ["out", "contextCompress.statsOut", formatInteger(rtkRange.reduce((a, r) => a + r.output_tokens, 0)), "range"],
   ] : null;
   const sqz = stats?.sqz;
-  const sqzTiles: [string, string, string, "range" | "total"][] | null = statsState === "ok" && sqz ? [
+  const sqzIn = sqzRange.reduce((a, r) => a + (r.used_tokens ?? 0), 0);
+  const sqzSaved = sum(sqzRange);
+  const sqzTiles: [string, string, string, "range" | "total"][] | null = statsState !== "ok" || !sqz ? null : sqzHasUsed ? [
+    ["saved", "contextCompress.statsSaved", formatInteger(sqzSaved), "range"],
+    ["pct", "contextCompress.statsPct", sqzIn > 0 ? formatPercent(sqzSaved / sqzIn * 100) : "—", "range"],
+    ["count", "contextCompress.statsCompressions", formatInteger(sqzRange.reduce((a, r) => a + (r.compressions ?? 0), 0)), "range"],
+    ["in", "contextCompress.statsIn", formatInteger(sqzIn), "range"],
+    ["out", "contextCompress.statsOut", formatInteger(sqzIn - sqzSaved), "range"],
+  ] : [
     ["saved", "contextCompress.statsSaved", formatInteger(sum(sqzRange)), "range"],
     ["pct", "contextCompress.statsPct", formatPercent(sqz.avgReduction), "total"],
     ["count", "contextCompress.statsCompressions", formatInteger(sqz.totalCompressions), "total"],
     ["in", "contextCompress.statsIn", formatInteger(sqz.tokensIn), "total"],
     ["out", "contextCompress.statsOut", formatInteger(sqz.tokensOut), "total"],
+  ];
+
+  // context-mode：无按日数据，聚合卡全为累计口径；图表用每会话压缩比（sessions API，与 Claude Code 会话 UUID 一致）。
+  const cm = stats?.context_mode;
+  const ctxTiles: [string, string, string, "range" | "total"][] | null = statsState === "ok" && cm ? [
+    ["pct", "contextCompress.statsPct", cm.total_processed > 0 ? formatPercent(cm.kept_out / cm.total_processed * 100) : "—", "total"],
+    ["savedTotal", "contextCompress.statsSavedLifetime", formatInteger(cm.tokens_saved_lifetime), "total"],
+    ["dollarsTotal", "contextCompress.statsDollarsLifetime", formatNumber(cm.dollars_saved_lifetime), "total"],
+    ["calls", "contextCompress.statsCalls", formatInteger(cm.total_calls), "total"],
   ] : null;
+  const contextSessionChart = (() => {
+    const data = contextSessions.map(session => ({
+      date: session.session_id,
+      compressed: session.tokens_saved,
+      pct: session.reduction_pct,
+    }));
+    const yTicks = niceTicks(0, Math.max(0, ...data.map(row => row.compressed)), 5);
+    return <div className="mt-3 space-y-2" data-testid="cc-chart-ctxmode">
+      <h3 className="text-sm font-medium">{t("sessions.ctxTitle")}</h3>
+      <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground" data-testid="cc-legend-ctxmode">
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: COLORS.compressed }} />{t("contextCompress.statsSaved")}</span>
+        <span className="flex items-center gap-1.5"><span className="h-0.5 w-3" style={{ background: COLORS.pct }} />{t(SERIES.pct)}</span>
+      </div>
+      <ChartCard empty={data.length === 0}>
+        <ChartContainer config={chartConfig} className="w-full" style={{ height: 220 }}>
+          <ComposedChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
+            <CartesianGrid vertical={false} strokeDasharray="3 3" />
+            <XAxis dataKey="date" tickFormatter={(id: string) => id.slice(0, 8)} tickLine={false} axisLine={false} tickMargin={8}
+              interval={data.length > 15 ? Math.ceil(data.length / 12) : 0} />
+            <YAxis yAxisId="tokens" width={56} tickLine={false} axisLine={false} tickFormatter={(v: number) => formatNumber(v)}
+              {...(yTicks.length > 0 && { ticks: yTicks, domain: [yTicks[0], yTicks[yTicks.length - 1]] as [number, number] })} />
+            <YAxis yAxisId="pct" orientation="right" width={44} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]}
+              tickLine={false} axisLine={false} tickFormatter={(v: number) => `${v}%`} />
+            <ChartsTooltip content={<DailyTooltip />} />
+            <Bar yAxisId="tokens" dataKey="compressed" fill={`var(--color-compressed)`} radius={[4, 4, 0, 0]} {...drawIn} />
+            <Line yAxisId="pct" type="monotone" dataKey="pct" stroke="var(--color-pct)" strokeWidth={2} dot={data.length <= 60} {...drawIn} />
+          </ComposedChart>
+        </ChartContainer>
+      </ChartCard>
+    </div>;
+  })();
 
   return (
     <section className="space-y-5" data-testid="context-compress-page">
@@ -206,6 +305,7 @@ export function ContextCompress() {
         <TabsList>
           <TabsTrigger value="rtk" data-testid="cc-tab-rtk">RTK</TabsTrigger>
           <TabsTrigger value="sqz" data-testid="cc-tab-sqz">sqz</TabsTrigger>
+          <TabsTrigger value="ctxmode" data-testid="cc-tab-ctxmode">context-mode</TabsTrigger>
         </TabsList>
         <TabsContent value="rtk" className="space-y-4">
           <p className="text-sm text-muted-foreground">{t("contextCompress.rtkDesc")}</p>
@@ -237,7 +337,11 @@ export function ContextCompress() {
             <p>{t("contextCompress.sqzMissing")}</p>
             <ul className="list-disc pl-5">{status.sqz_missing.map(item => <li key={item}>{item}</li>)}</ul>
           </div>}
-          {card("sqz", sqzTiles, sqzChart, <p className="text-sm text-muted-foreground" data-testid="cc-sqz-rate-note">{t("contextCompress.sqzRateNote")}</p>)}
+          {card("sqz", sqzTiles, sqzChart)}
+        </TabsContent>
+        <TabsContent value="ctxmode" className="space-y-4">
+          <p className="text-sm text-muted-foreground">{t("contextCompress.ctxDesc")}</p>
+          {card("ctxmode", ctxTiles, contextSessionChart)}
         </TabsContent>
       </Tabs>
     </section>

@@ -1,0 +1,16 @@
+[package]
+name = "aidog_plugin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# aidog_plugin：插件包契约（manifest 解析 + 校验）与磁盘加载器骨架（票 01）。
+# 插件包是宿主唯一契约：manifest 基础五件 + kind + permissions[] + ui{}；
+# ui{} 声明式展示段，禁任何 component/entry 代码入口字段（deny_unknown_fields 拦）。
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+semver = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

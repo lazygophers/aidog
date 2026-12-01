@@ -36,81 +36,9 @@ pub struct CandidateSet {
     pub routing: RoutingSnapshot,
 }
 
-/// 路由失败：`reason` 语义与旧 `String` 错误完全一致（audit 字面量匹配经
-/// Deref<Target=str> / PartialEq<&str> / Display 兼容），额外携带已评估快照，
-/// 供调用方随 proxy_log.routing 落库（票 01）。
-#[derive(Debug, Clone)]
-pub struct RouteFail {
-    pub reason: String,
-    pub routing: RoutingSnapshot,
-}
-
-/// 全组额度用完（402）的附带信息：随 `RouteFail.reason` 以 `quota_exhausted;cp=<0|1>;reset=<ms>`
-/// 编码（`reset` 缺省 = 无已知重置时刻），handler 解码后拼 402 文案。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct QuotaExhausted {
-    /// 被跳过平台中有 coding plan 类
-    pub coding_plan: bool,
-    /// 被跳过平台中最早的已知重置时刻（毫秒）；开放式冷却不计
-    pub earliest_reset_ms: Option<i64>,
-}
-
-impl QuotaExhausted {
-    pub fn to_reason(self) -> String {
-        let mut s = format!("quota_exhausted;cp={}", u8::from(self.coding_plan));
-        if let Some(ms) = self.earliest_reset_ms {
-            s.push_str(&format!(";reset={ms}"));
-        }
-        s
-    }
-
-    pub fn parse(reason: &str) -> Option<Self> {
-        let mut it = reason.split(';');
-        if it.next()? != "quota_exhausted" {
-            return None;
-        }
-        let mut q = Self {
-            coding_plan: false,
-            earliest_reset_ms: None,
-        };
-        for kv in it {
-            match kv.split_once('=') {
-                Some(("cp", v)) => q.coding_plan = v == "1",
-                Some(("reset", v)) => q.earliest_reset_ms = v.parse().ok(),
-                _ => {}
-            }
-        }
-        Some(q)
-    }
-}
-
-impl std::fmt::Display for RouteFail {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.reason)
-    }
-}
-
-impl std::ops::Deref for RouteFail {
-    type Target = str;
-    fn deref(&self) -> &str {
-        &self.reason
-    }
-}
-
-impl PartialEq<&str> for RouteFail {
-    fn eq(&self, other: &&str) -> bool {
-        self.reason == *other
-    }
-}
-
-impl From<String> for RouteFail {
-    fn from(reason: String) -> Self {
-        Self {
-            reason,
-            routing: RoutingSnapshot::default(),
-        }
-    }
-}
+/// 路由失败与原因枚举：单一来源在 [`crate::gateway::route_fail`]（issue #300），此处 re-export
+/// 维持既有 import 路径不变。
+pub use crate::gateway::route_fail::{NoPlatformKind, QuotaExhausted, RouteFail, RouteFailReason};
 
 /// 入站客户端探针：UA 原文 + 内置词表识别结果（`None` = 认不出）。UA 随探针走，是因为白名单的
 /// UA 规则只对「认不出」的请求按 UA 文本匹配。
@@ -162,18 +90,31 @@ pub enum RequestKind<'a> {
     Decision,
     Embedding,
     Rerank,
+    /// `/v1/audio/*` 音频请求（issue #167）：模型名随请求直转（无专用槽），
+    /// 候选 = 有 OpenAI 系 endpoint 且非纯专用槽的平台。
+    Audio,
+    /// `/v1/images/generations` 生图请求（生图-模型类型 票 04）：候选 = image 槽位非空
+    /// 且 有 OpenAI 系 endpoint 的平台。
+    Image,
     Tools(&'a str),
 }
 
 impl RequestKind<'_> {
-    /// 该类型下平台不满足要求、且全部候选均因此被剔除时的路由 Err 字符串（R7）。
-    pub(crate) fn no_platform_err(&self) -> &'static str {
+    /// 该类型下平台不满足要求、且全部候选均因此被剔除时的路由失败原因（R7）。
+    pub(crate) fn no_platform_err(&self) -> RouteFailReason {
+        RouteFailReason::NoPlatformFor(self.tag())
+    }
+
+    /// 请求类标签（[`NoPlatformKind`]，Tools 不携带 path）。
+    pub(crate) fn tag(&self) -> NoPlatformKind {
         match self {
-            RequestKind::Chat => "no_chat_platform",
-            RequestKind::Decision => "no_decision_platform",
-            RequestKind::Embedding => "no_embedding_platform",
-            RequestKind::Rerank => "no_rerank_platform",
-            RequestKind::Tools(_) => "no_tools_platform",
+            RequestKind::Chat => NoPlatformKind::Chat,
+            RequestKind::Decision => NoPlatformKind::Decision,
+            RequestKind::Embedding => NoPlatformKind::Embedding,
+            RequestKind::Rerank => NoPlatformKind::Rerank,
+            RequestKind::Audio => NoPlatformKind::Audio,
+            RequestKind::Image => NoPlatformKind::Image,
+            RequestKind::Tools(_) => NoPlatformKind::Tools,
         }
     }
 }
@@ -232,6 +173,22 @@ pub(crate) fn platform_supports_kind(
                 .rerank_slot()
                 .is_some()
                 && has_openai_family_endpoint(platform)
+        }
+        // Audio（issue #167）：OpenAI 系出站即可承接（模型名随请求直转，无专用槽）；
+        // 纯向量化 / 重排序专用平台剔除（同 Chat 的 is_dedicated_only 口径）。
+        RequestKind::Audio => {
+            has_openai_family_endpoint(platform)
+                && !time_windows::resolve_time_windows(time_rules, &platform.models, now_ms)
+                    .is_dedicated_only()
+        }
+        // Image（生图-模型类型 票 04/06）：生图槽位非空 且（OpenAI 系 endpoint 或
+        // extra.image_dialect=gemini 方言平台——方言独立配置，不从聊天协议推断）。
+        RequestKind::Image => {
+            time_windows::resolve_time_windows(time_rules, &platform.models, now_ms)
+                .image_slot()
+                .is_some()
+                && (has_openai_family_endpoint(platform)
+                    || db::image_dialect_is_gemini(&platform.extra))
         }
         RequestKind::Tools(path) => {
             crate::gateway::billing::default_tools_endpoints(&platform.platform_type.wire_str())
@@ -386,7 +343,12 @@ async fn compute_health_order_keys(
             keys.insert(
                 gp.platform.id,
                 HealthOrderKey::CodingRemaining(coding_remaining_ratio(
-                    &gp.platform.est_coding_plan,
+                    &crate::gateway::estimate::current_plan(
+                        &gp.platform.est_coding_plan,
+                        &gp.platform.extra,
+                        gp.platform.platform_type == aidog_db::models::Protocol::QianfanCoding,
+                        now_ms,
+                    ).to_json(),
                 )),
             );
             continue;
@@ -449,8 +411,9 @@ impl RouteInputs {
         group: &Group,
         kind: RequestKind<'_>,
     ) -> Result<Self, RouteFail> {
-        let group_platforms =
-            db::get_group_platforms(db, group.id).await.map_err(RouteFail::from)?;
+        let group_platforms = db::get_group_platforms(db, group.id).await.map_err(|e| {
+            RouteFail::new(RouteFailReason::InternalRead(e.into()))
+        })?;
         let decision_models = if kind == RequestKind::Decision {
             load_decision_models(db).await
         } else {
@@ -466,7 +429,10 @@ impl RouteInputs {
             None
         };
         // 额度窗口用量：只为配置了 enabled 窗口的平台读（零配置请求零读库）。
-        let quota_usage = if matches!(kind, RequestKind::Chat | RequestKind::Embedding | RequestKind::Rerank) {
+        let quota_usage = if matches!(
+            kind,
+            RequestKind::Chat | RequestKind::Embedding | RequestKind::Rerank | RequestKind::Image
+        ) {
             let ids: Vec<u64> = group_platforms
                 .iter()
                 .filter(|gp| crate::gateway::quota_window::has_enabled_windows(&gp.platform.extra))
@@ -563,7 +529,7 @@ async fn select_candidates_inner(
         None => RouteInputs::load(db, group, kind).await?,
     };
     if group_platforms.is_empty() {
-        return Err("group has no platforms".to_string().into());
+        return Err(RouteFail::new(RouteFailReason::GroupNoPlatforms));
     }
 
     // R6：分组 model_mappings 显式指定的目标平台不支持该请求类型 → 直接报错（不忽略映射）。
@@ -583,7 +549,7 @@ async fn select_candidates_inner(
             group = %group.name, target_platform_id = target_id,
             "mapped target platform does not support this request kind"
         );
-        return Err(kind.no_platform_err().to_string().into());
+        return Err(RouteFail::new(kind.no_platform_err()));
     }
 
     let now_ms = db::now();
@@ -661,10 +627,10 @@ async fn select_candidates_inner(
         })
         .map(|gp| gp.platform.id)
         .collect();
-    // Embedding / Rerank 不进直通链：客户端模型名与 direct_models 同名也不得改变槽位路由。
+    // Embedding / Rerank / Image 不进直通链：客户端模型名与 direct_models 同名也不得改变槽位路由。
     if !direct_ids.is_empty()
         && group_platforms.len() > 1
-        && !matches!(kind, RequestKind::Embedding | RequestKind::Rerank)
+        && !matches!(kind, RequestKind::Embedding | RequestKind::Rerank | RequestKind::Image)
     {
         return select_direct_candidates(
             group,
@@ -889,7 +855,7 @@ async fn select_candidates_inner(
                 "all candidates have unknown protocol; returning unknown_protocol error for audit log"
             );
             return Err(RouteFail {
-                reason: "unknown_protocol".to_string(),
+                reason: RouteFailReason::UnknownProtocol,
                 routing,
             });
         }
@@ -902,7 +868,7 @@ async fn select_candidates_inner(
                 "all candidates peak-disabled; returning peak_disabled error for audit log"
             );
             return Err(RouteFail {
-                reason: "peak_disabled".to_string(),
+                reason: RouteFailReason::PeakDisabled,
                 routing,
             });
         }
@@ -919,7 +885,7 @@ async fn select_candidates_inner(
                 "all candidates excluded by disabled slots; returning slot_disabled error for audit log"
             );
             return Err(RouteFail {
-                reason: "slot_disabled".to_string(),
+                reason: RouteFailReason::SlotDisabled,
                 routing,
             });
         }
@@ -935,7 +901,7 @@ async fn select_candidates_inner(
                 "all candidates rate-limited; returning rate_limit error for audit log"
             );
             return Err(RouteFail {
-                reason: "rate_limit".to_string(),
+                reason: RouteFailReason::RateLimit,
                 routing,
             });
         }
@@ -948,7 +914,7 @@ async fn select_candidates_inner(
                 "all candidates quota-window exhausted; returning quota_window_exhausted error for audit log"
             );
             return Err(RouteFail {
-                reason: crate::gateway::quota_window::QUOTA_BLOCKED_REASON.to_string(),
+                reason: RouteFailReason::QuotaWindowExhausted,
                 routing,
             });
         }
@@ -978,7 +944,7 @@ async fn select_candidates_inner(
                 "all candidates quota-cooled; returning quota_exhausted error for audit log"
             );
             return Err(RouteFail {
-                reason: q.to_reason(),
+                reason: RouteFailReason::QuotaExhausted(q),
                 routing,
             });
         }
@@ -990,7 +956,7 @@ async fn select_candidates_inner(
                 "all candidates rejected by request kind"
             );
             return Err(RouteFail {
-                reason: kind.no_platform_err().to_string(),
+                reason: kind.no_platform_err(),
                 routing,
             });
         }
@@ -998,22 +964,21 @@ async fn select_candidates_inner(
         // 与其他排除原因并存 → 503（`client_not_allowed_mixed`，落库 blocked_reason 同名）。
         if client_rejected_count > 0 {
             let reason = if client_rejected_count == group_platforms.len() {
-                "client_not_allowed"
+                RouteFailReason::ClientNotAllowed
             } else {
-                "client_not_allowed_mixed"
+                RouteFailReason::ClientNotAllowedMixed
             };
             tracing::info!(
-                group = %group.name, client_rejected = client_rejected_count, reason,
+                group = %group.name, client_rejected = client_rejected_count, reason = %reason,
                 "candidates excluded by client whitelist; returning error for audit log"
             );
             return Err(RouteFail {
-                reason: reason.to_string(),
+                reason,
                 routing,
             });
         }
         return Err(RouteFail {
-            reason: "no available platform (all disabled, backing off, or circuit-broken)"
-                .to_string(),
+            reason: RouteFailReason::NoAvailablePlatform,
             routing,
         });
     }
@@ -1029,6 +994,19 @@ async fn select_candidates_inner(
         kind,
         &decision_models,
     );
+
+    // 全平台模型链被 supported_protocols 剔空 → 无可用候选，走既有 route fail 汇总
+    //（复用通用原因串，零新增三处手写点；supported_protocols 不随等待变化，行为同配置排除）。
+    if candidates.is_empty() {
+        tracing::info!(
+            group = %group.name, source_model = %source_model,
+            "all candidates' model chains empty after supported_protocols filter"
+        );
+        return Err(RouteFail {
+            reason: RouteFailReason::NoAvailablePlatform,
+            routing,
+        });
+    }
 
     // 快照回填目标模型：选中候选按解析结果填 target_model（排除候选算不到，留 None）
     fill_snapshot_target_models(&mut routing, &candidates);
@@ -1082,7 +1060,7 @@ async fn handle_single_platform(
             "single-platform group: unknown protocol, request blocked"
         );
         return Err(RouteFail {
-            reason: "unknown_protocol".to_string(),
+            reason: RouteFailReason::UnknownProtocol,
             routing: single_snapshot(only, group.routing_mode, RouteReason::UnknownProtocol),
         });
     }
@@ -1103,7 +1081,7 @@ async fn handle_single_platform(
             "single-platform group: request kind unsupported"
         );
         return Err(RouteFail {
-            reason: kind.no_platform_err().to_string(),
+            reason: kind.no_platform_err(),
             routing: single_snapshot(only, group.routing_mode, RouteReason::KindUnsupported),
         });
     }
@@ -1111,7 +1089,7 @@ async fn handle_single_platform(
     // 手动 Disabled 是唯一硬停
     if only.platform.status == PlatformStatus::Disabled {
         return Err(RouteFail {
-            reason: "group's only platform is manually disabled".to_string(),
+            reason: RouteFailReason::OnlyPlatformManuallyDisabled,
             routing: single_snapshot(only, group.routing_mode, RouteReason::DisabledManual),
         });
     }
@@ -1125,7 +1103,7 @@ async fn handle_single_platform(
         && only.platform.last_error.contains("[censorship_blocked]")
     {
         return Err(RouteFail {
-            reason: "group's only platform is censorship-blocked".to_string(),
+            reason: RouteFailReason::OnlyPlatformCensorshipBlocked,
             routing: single_snapshot(only, group.routing_mode, RouteReason::DisabledAuto),
         });
     }
@@ -1142,7 +1120,7 @@ async fn handle_single_platform(
             "single-platform group: peak-disabled, request blocked"
         );
         return Err(RouteFail {
-            reason: "peak_disabled".to_string(),
+            reason: RouteFailReason::PeakDisabled,
             routing: single_snapshot(only, group.routing_mode, RouteReason::PeakDisabled),
         });
     }
@@ -1163,7 +1141,7 @@ async fn handle_single_platform(
             "single-platform group: hit slot disabled, request blocked"
         );
         return Err(RouteFail {
-            reason: "slot_disabled".to_string(),
+            reason: RouteFailReason::SlotDisabled,
             routing: single_snapshot(only, group.routing_mode, slot_reason),
         });
     }
@@ -1180,7 +1158,7 @@ async fn handle_single_platform(
             "single-platform group: client not allowed by whitelist, request blocked"
         );
         return Err(RouteFail {
-            reason: "client_not_allowed".to_string(),
+            reason: RouteFailReason::ClientNotAllowed,
             routing: single_snapshot(only, group.routing_mode, RouteReason::ClientNotAllowed),
         });
     }
@@ -1198,7 +1176,7 @@ async fn handle_single_platform(
         let mut routing = single_snapshot(only, group.routing_mode, RouteReason::RateLimited);
         routing.note_retry_at_ms(at);
         return Err(RouteFail {
-            reason: "rate_limit".to_string(),
+            reason: RouteFailReason::RateLimit,
             routing,
         });
     }
@@ -1216,6 +1194,18 @@ async fn handle_single_platform(
         mapped_target_model.as_deref().unwrap_or(source_model),
         cache.map(|c| c.custom.as_slice()).unwrap_or_default(),
     );
+    if chain.is_empty() {
+        // 全链模型 supported_protocols 与端点协议无交集：模型维度配置排除，复用 slot_disabled
+        // 终态语义（等多久都不会变，不碰平台健康）。
+        tracing::info!(
+            group = %group.name, platform = %only.platform.name,
+            "single-platform group: no model serviceable by platform endpoint protocols, request blocked"
+        );
+        return Err(RouteFail {
+            reason: RouteFailReason::SlotDisabled,
+            routing: single_snapshot(only, group.routing_mode, RouteReason::ModelNotOnPlatform),
+        });
+    }
     let target_model = chain.remove(0);
     let fallback_models = chain;
 
@@ -1547,7 +1537,7 @@ fn select_direct_candidates(
             .count();
         if client_rejected > 0 && client_rejected == direct_ids.len() {
             return Err(RouteFail {
-                reason: "client_not_allowed".to_string(),
+                reason: RouteFailReason::ClientNotAllowed,
                 routing,
             });
         }
@@ -1573,7 +1563,7 @@ fn select_direct_candidates(
                 "all direct-model platforms quota-cooled; returning quota_exhausted error for audit log"
             );
             return Err(RouteFail {
-                reason: q.to_reason(),
+                reason: RouteFailReason::QuotaExhausted(q),
                 routing,
             });
         }
@@ -1590,7 +1580,7 @@ fn select_direct_candidates(
                 "all direct-model platforms quota-window exhausted; returning quota_window_exhausted error for audit log"
             );
             return Err(RouteFail {
-                reason: crate::gateway::quota_window::QUOTA_BLOCKED_REASON.to_string(),
+                reason: RouteFailReason::QuotaWindowExhausted,
                 routing,
             });
         }
@@ -1599,7 +1589,7 @@ fn select_direct_candidates(
             "all direct-model platforms unavailable; returning direct_model_unavailable for audit log"
         );
         return Err(RouteFail {
-            reason: "direct_model_unavailable".to_string(),
+            reason: RouteFailReason::DirectModelUnavailable,
             routing,
         });
     }
@@ -2039,7 +2029,7 @@ fn build_route_results(
 ) -> Vec<RouteResult> {
     ordered
         .into_iter()
-        .map(|gp| {
+        .filter_map(|gp| {
             let cache = extra_cache.get(&gp.platform.id);
             let time_rules: &[serde_json::Value] =
                 cache.map(|c| c.time_windows.as_slice()).unwrap_or_default();
@@ -2053,19 +2043,23 @@ fn build_route_results(
                 mapped_target_model.as_deref().unwrap_or(source_model),
                 cache.map(|c| c.custom.as_slice()).unwrap_or_default(),
             );
+            if chain.is_empty() {
+                // supported_protocols 全剔空：该平台无可用模型，跳过（快照 target_model 留 None）
+                return None;
+            }
             let target_model = chain.remove(0);
-            RouteResult {
+            Some(RouteResult {
                 platform: gp.platform.clone(),
                 target_model,
                 fallback_models: chain,
                 mapping: mapping.cloned(),
-            }
+            })
         })
         .collect()
 }
 
 /// 内置模型槽位名（时段档开关集合只收这些；自定义槽开关始终只存平台级）。
-const BUILTIN_SLOTS: [&str; 8] = ["default", "opus", "sonnet", "haiku", "gpt", "jev", "embedding", "rerank"];
+const BUILTIN_SLOTS: [&str; 10] = ["default", "opus", "sonnet", "haiku", "gpt", "jev", "embedding", "rerank", "image", "fable"];
 
 /// 本次请求在该平台命中的槽位是否被关闭，是则返回排除原因；请求名所属档位族
 /// （opus/sonnet/haiku/gpt）的槽位被关闭同样算——后者与该槽是否留空、实际落到哪个槽 / 透传无关。
@@ -2100,6 +2094,7 @@ fn disabled_slot_reason(
             let eff = resolve_effective_models(platform, &cache.time_windows, now_ms, source_model);
             match resolve_model_chain_with_custom(&eff, &cache.custom, model_name).1 {
                 ModelVia::SlotOpus => Some("opus".into()),
+                ModelVia::SlotFable => Some("fable".into()),
                 ModelVia::SlotSonnet => Some("sonnet".into()),
                 ModelVia::SlotHaiku => Some("haiku".into()),
                 ModelVia::SlotGpt => Some("gpt".into()),
@@ -2120,6 +2115,11 @@ fn disabled_slot_reason(
             let eff = effective_models_for(kind, platform, &cache.time_windows, now_ms, source_model);
             slot_filled(&eff.rerank).map(|_| "rerank".into())
         }
+        RequestKind::Image => {
+            let eff = effective_models_for(kind, platform, &cache.time_windows, now_ms, source_model);
+            slot_filled(&eff.image).map(|_| "image".into())
+        }
+        RequestKind::Audio => None,
         RequestKind::Tools(_) => None,
     };
     slot.and_then(|s| off(&s)).or_else(|| {
@@ -2144,9 +2144,26 @@ fn full_chain(target: &str, fallbacks: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// 按请求类型做槽位匹配，返回有序模型链（链首 = 目标模型，恒非空）。
+/// 模型 `supported_protocols` 与平台端点协议是否有交集（4dbbc7c4）：无交集 = 该模型
+/// 在本平台任何端点都服务不了（同协议直发或跨协议 converter 都无出口），从模型链剔除。
+/// registry 无数据（用户自建平台 / 条目缺该字段 / 推断回填值，见
+/// `aidog_db::model_supported_protocols`）不约束，恒可服务。
+fn model_serviceable(platform: &Platform, model: &str) -> bool {
+    // 无端点配置的平台不判定（拓扑未知，端点选择本来就无处可落，非本过滤职责）；
+    let Some(supported) =
+        db::model_supported_protocols(&platform.platform_type.wire_str(), model)
+        .filter(|_| !platform.endpoints.is_empty())
+    else {
+        return true;
+    };
+    supported.is_empty() || platform.endpoints.iter().any(|ep| supported.contains(&ep.protocol))
+}
+
+/// 按请求类型做槽位匹配，返回有序模型链（链首 = 目标模型）。
 /// `model_name` = 分组映射命中时的映射目标名，否则请求模型名：
 /// 映射只改名，不跳过槽位匹配（映射名不含档位词时同样回落 default 槽，用户 2026-10-01 确认）。
+/// 返回可能为空：模型 `supported_protocols` 与平台端点协议无交集的模型被剔出链
+/// （全剔空时调用方按平台排除处理）；Tools 链是日志元数据名，不过滤。
 fn resolve_target_chain(
     kind: RequestKind<'_>,
     effective_models: &PlatformModels,
@@ -2164,7 +2181,7 @@ fn resolve_target_chain(
         let c = slot_chain(slot);
         if c.is_empty() { vec![fallback] } else { c }
     };
-    match kind {
+    let mut chain = match kind {
         RequestKind::Decision => slot_or(
             &effective_models.jev,
             resolve_decision_model(effective_models, platform, decision_models, model_name),
@@ -2176,9 +2193,17 @@ fn resolve_target_chain(
         // `effective_models_for` 给出：时段档命中读档，否则默认（不含 preset peak 分支）。
         RequestKind::Embedding => slot_or(&effective_models.embedding, model_name.to_string()),
         RequestKind::Rerank => slot_or(&effective_models.rerank, model_name.to_string()),
+        // Image：专用路径一律用槽位模型，忽略客户端模型名（同 Embedding spec Q4 口径）。
+        RequestKind::Image => slot_or(&effective_models.image, model_name.to_string()),
+        // Audio 不做模型改写（issue #167）：客户端音频模型名直转（同 Tools 语义）。
+        RequestKind::Audio => vec![model_name.to_string()],
         // Tools 不做任何模型改写（语义 3）：映射命中取映射目标名（仅日志元数据），否则原样。
         RequestKind::Tools(_) => vec![model_name.to_string()],
+    };
+    if !matches!(kind, RequestKind::Tools(_)) {
+        chain.retain(|m| model_serviceable(platform, m));
     }
+    chain
 }
 
 /// 缓存版本的 peak 窗口判定（避免重新解析 peak）

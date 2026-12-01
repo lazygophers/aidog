@@ -7,13 +7,31 @@ use super::{align_pad, col_width, line_gap_text, platform_item_parts, tab_stop_l
 use aidog_db::currency::{DisplayCurrency, DisplayCurrencySetting, build_display_currency};
 use aidog_db::{Db, TrayConfig, TrayItem, set_tray_config};
 use aidog_stats::DbInitTables;
+use aidog_i18n::Lang;
 use serde_json::json;
+
+const ZH: Lang = Lang::ZhCn;
 
 async fn test_db() -> Db {
     aidog_db::test_support::ensure_test_master_key();
     let db = Db::new(":memory:").await.expect("open memory db");
     db.init_tables().await.expect("init tables");
+    // 既有断言按中文托盘文字写，固定界面语言为简体中文。
+    set_locale(&db, "zh-Hans").await;
     db
+}
+
+async fn set_locale(db: &Db, locale: &str) {
+    aidog_db::set_setting(
+        db,
+        aidog_db::models::SetSettingInput {
+            scope: "app".into(),
+            key: "locale".into(),
+            value: json!({ "locale": locale }),
+        },
+    )
+    .await
+    .expect("set locale");
 }
 
 /// 造一个 today_usage item（不需要 platform 行，聚焦布局逻辑本身）。
@@ -317,14 +335,53 @@ async fn default_segments_render_three_columns() {
     assert_eq!(pairs, vec![("花费", "$0"), ("命中", "—"), ("高峰", "平")]);
 }
 
+#[tokio::test]
+async fn default_segments_follow_app_locale() {
+    let db = test_db().await;
+    set_locale(&db, "en-US").await;
+    let l = tray_layout(&db).await;
+    let pairs: Vec<(&str, &str)> = l.columns.iter().map(|c| (c.name.as_str(), c.value.as_str())).collect();
+    assert_eq!(pairs, vec![("Cost", "$0"), ("Routed", "—"), ("Peak", "Off-peak")]);
+}
+
+#[tokio::test]
+async fn today_usage_labels_follow_app_locale() {
+    let db = test_db().await;
+    set_locale(&db, "en-US").await;
+    let items = ["tokens", "cache_rate", "cost", "requests"]
+        .iter()
+        .enumerate()
+        .map(|(i, m)| usage_item(m, i as i32))
+        .collect();
+    set_tray_config(&db, &TrayConfig { separator: "  ".to_string(), items })
+        .await
+        .expect("set tray config");
+    let l = tray_layout(&db).await;
+    let names: Vec<&str> = l.columns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, vec!["Today", "Cache", "Cost", "Requests"]);
+}
+
+#[test]
+fn countdown_and_peak_follow_lang() {
+    const M: i64 = 60_000;
+    let en = Lang::EnUs;
+    assert_eq!(super::format_countdown(NOW + 135 * M, NOW, "cn", en).as_deref(), Some("2 hr 15 min"));
+    assert_eq!(super::format_countdown(NOW + (27 * 60 + 20) * M, NOW, "cn", en).as_deref(), Some("1 d 3 hr 20 min"));
+    assert_eq!(super::format_countdown(NOW + (27 * 60 + 20) * M, NOW, "clock", en).as_deref(), Some("1d 3:20"));
+    // compact 格式与语言无关。
+    assert_eq!(super::format_countdown(NOW + 135 * M, NOW, "compact", en).as_deref(), Some("2h15m"));
+    assert_eq!(super::format_countdown(NOW + 135 * M, NOW, "cn", Lang::JaJp).as_deref(), Some("2時間15分"));
+    assert_eq!(super::peak_item_parts(None, 0, en), ("Peak".to_string(), "Off-peak".to_string()));
+}
+
 #[test]
 fn routed_parts_fall_back_to_dash_without_traffic() {
     assert_eq!(
-        super::routed_item_parts(None),
+        super::routed_item_parts(None, ZH),
         ("命中".to_string(), "—".to_string())
     );
     assert_eq!(
-        super::routed_item_parts(Some(&platform(1.0, ""))).1,
+        super::routed_item_parts(Some(&platform(1.0, "")), ZH).1,
         "Acme".to_string()
     );
 }
@@ -345,14 +402,14 @@ fn peak_status_reports_multiplier_only_in_window() {
 #[test]
 fn peak_parts_follow_routed_platform_window() {
     // 无命中平台 → 非高峰。
-    assert_eq!(super::peak_item_parts(None, 0).1, "平");
+    assert_eq!(super::peak_item_parts(None, 0, ZH).1, "平");
     // 平台带一个 0-24 全天窗口 → 任意时刻都是高峰。
     let mut p = platform(0.0, "");
     p.extra = r#"{"peak":[{"start_hour":0,"end_hour":24,"multiplier":2.0}]}"#.to_string();
-    assert_eq!(super::peak_item_parts(Some(&p), 0).1, "峰");
+    assert_eq!(super::peak_item_parts(Some(&p), 0, ZH).1, "峰");
     // 窗口只覆盖 UTC 1:00-2:00 → epoch 0（UTC 0:00）不在窗口内。
     p.extra = r#"{"peak":[{"start_hour":1,"end_hour":2,"multiplier":2.0}]}"#.to_string();
-    assert_eq!(super::peak_item_parts(Some(&p), 0).1, "平");
+    assert_eq!(super::peak_item_parts(Some(&p), 0, ZH).1, "平");
 }
 
 #[test]
@@ -423,12 +480,12 @@ fn platform_metrics_legacy_config_unchanged_without_metrics() {
     let plan = r#"{"tiers":[{"name":"five_hour","est_utilization":10.0}]}"#;
     let p = platform(99.0, plan);
     let item = item_json(json!({"item_type": "platform", "platform_id": 1, "display": "balance"}));
-    assert_eq!(super::platform_item_value(&p, &item, None, &usd(), None, NOW), "90%");
+    assert_eq!(super::platform_item_value(&p, &item, None, &usd(), None, NOW, ZH), "90%");
     let item = item_json(json!({"item_type": "platform", "platform_id": 1, "display": "coding"}));
-    assert_eq!(super::platform_item_value(&p, &item, None, &usd(), None, NOW), "90%");
+    assert_eq!(super::platform_item_value(&p, &item, None, &usd(), None, NOW, ZH), "90%");
     let empty_metrics =
         item_json(json!({"item_type": "platform", "platform_id": 1, "display": "balance", "metrics": []}));
-    assert_eq!(super::platform_item_value(&p, &empty_metrics, None, &usd(), None, NOW), "90%");
+    assert_eq!(super::platform_item_value(&p, &empty_metrics, None, &usd(), None, NOW, ZH), "90%");
 }
 
 #[test]
@@ -440,7 +497,7 @@ fn platform_metrics_join_with_separator() {
     }));
     // 无 per-platform today 数据 → today 两项落 0 值默认单位。
     assert_eq!(
-        super::platform_item_value(&p, &item, None, &usd(), None, NOW),
+        super::platform_item_value(&p, &item, None, &usd(), None, NOW, ZH),
         "$10.1 · $0 · 0 tok"
     );
 }
@@ -475,6 +532,14 @@ fn display_currency_set_triggers_tray_refresh() {
 }
 
 #[test]
+fn platform_update_delete_trigger_tray_refresh() {
+    // 命令层 platform_update / platform_delete 成功后必须 emit tray-refresh（托盘菜单含平台状态）
+    let src = include_str!("platform_cmd/platform.rs");
+    let n = src.matches(r#"emit_unit("tray-refresh")"#).count();
+    assert!(n >= 2, "platform_update/platform_delete must emit tray-refresh, found {n}");
+}
+
+#[test]
 fn platform_metrics_unit_and_decimals() {
     let p = platform(10.10, "");
     let item = item_json(json!({
@@ -482,12 +547,12 @@ fn platform_metrics_unit_and_decimals() {
         "metrics": ["balance", "today_cost"], "unit": " U", "decimals": 3,
     }));
     // unit 非空：$ 前缀去掉、单位作后缀；decimals 是裁尾零的上限（与 today_usage cost 同语义）。
-    assert_eq!(super::platform_item_value(&p, &item, None, &usd(), None, NOW), "10.1 U · 0 U");
+    assert_eq!(super::platform_item_value(&p, &item, None, &usd(), None, NOW, ZH), "10.1 U · 0 U");
     let tok = item_json(json!({
         "item_type": "platform", "platform_id": 1,
         "metrics": ["today_tokens"], "unit": "k",
     }));
-    assert_eq!(super::platform_item_value(&p, &tok, None, &usd(), None, NOW), "0k");
+    assert_eq!(super::platform_item_value(&p, &tok, None, &usd(), None, NOW, ZH), "0k");
 }
 
 #[test]
@@ -503,14 +568,14 @@ fn platform_metrics_coding_window_tiers() {
         "metrics": ["balance", "coding:weekly_limit", "coding:five_hour", "coding:nope"],
     }));
     assert_eq!(
-        super::platform_item_value(&p, &item, None, &usd(), None, NOW),
+        super::platform_item_value(&p, &item, None, &usd(), None, NOW, ZH),
         "$0 · 50% · 75%"
     );
     // 全部指标不可用 → "—"。
     let item = item_json(json!({
         "item_type": "platform", "platform_id": 1, "metrics": ["coding:nope"],
     }));
-    assert_eq!(super::platform_item_value(&p, &item, None, &usd(), None, NOW), "—");
+    assert_eq!(super::platform_item_value(&p, &item, None, &usd(), None, NOW, ZH), "—");
 }
 
 #[test]
@@ -528,7 +593,7 @@ fn platform_metrics_today_values_from_prefetched_stat() {
         "metrics": ["today_cost", "today_tokens"],
     }));
     assert_eq!(
-        super::platform_item_value(&p, &item, Some(&stat), &usd(), None, NOW),
+        super::platform_item_value(&p, &item, Some(&stat), &usd(), None, NOW, ZH),
         "$0.5 · 1234 tok"
     );
 }
@@ -553,11 +618,11 @@ fn platform_metrics_reset_time_known_tier() {
     }));
     // 老配置（无 reset_format）：倒计时精确到分钟、默认中文格式，不再逐级 ceil 到整小时。
     assert_eq!(
-        super::platform_item_value(&p, &item, None, &usd(), None, start),
+        super::platform_item_value(&p, &item, None, &usd(), None, start, ZH),
         "5小时"
     );
     assert_eq!(
-        super::platform_item_value(&p, &item, None, &usd(), None, start + 45 * 60_000 + 1),
+        super::platform_item_value(&p, &item, None, &usd(), None, start + 45 * 60_000 + 1, ZH),
         "4小时15分"
     );
 }
@@ -582,7 +647,7 @@ fn platform_metrics_reset_countdown_only_and_formats() {
         if let Some(f) = fmt {
             j["reset_format"] = json!(f);
         }
-        super::platform_item_value(&p, &item_json(j), None, &usd(), None, now)
+        super::platform_item_value(&p, &item_json(j), None, &usd(), None, now, ZH)
     };
     for m in ["reset_time", "reset_in"] {
         let k = format!("{m}:five_hour");
@@ -594,7 +659,7 @@ fn platform_metrics_reset_countdown_only_and_formats() {
     // 过期 → 无值 → "—"（不再退化成具体时刻）。
     let late = start + 6 * HOUR;
     let j = json!({"item_type": "platform", "platform_id": 1, "metrics": ["reset_time:five_hour"]});
-    assert_eq!(super::platform_item_value(&p, &item_json(j), None, &usd(), None, late), "—");
+    assert_eq!(super::platform_item_value(&p, &item_json(j), None, &usd(), None, late, ZH), "—");
 }
 
 /// 重置时刻：reset_at 仅出本地绝对时刻（今天 HH:MM，跨天 MM-DD HH:MM），不受 reset_format 影响，过期仍给时刻。
@@ -615,7 +680,7 @@ fn platform_metrics_reset_at_clock_time_only() {
         if let Some(f) = fmt {
             j["reset_format"] = json!(f);
         }
-        super::platform_item_value(&p, &item_json(j), None, &usd(), None, now)
+        super::platform_item_value(&p, &item_json(j), None, &usd(), None, now, ZH)
     };
     let now = start + 45 * 60_000;
     assert_eq!(val(None, now), "15:00");
@@ -628,7 +693,7 @@ fn platform_metrics_reset_at_clock_time_only() {
     assert_eq!(val(None, local(yesterday, 12)), expect);
     // 两个指标并存，互相独立。
     let j = json!({"item_type": "platform", "platform_id": 1, "metrics": ["reset_time:five_hour", "reset_at:five_hour"]});
-    assert_eq!(super::platform_item_value(&p, &item_json(j), None, &usd(), None, now), "4小时15分 · 15:00");
+    assert_eq!(super::platform_item_value(&p, &item_json(j), None, &usd(), None, now, ZH), "4小时15分 · 15:00");
 }
 
 #[test]
@@ -661,7 +726,7 @@ fn platform_metrics_reset_time_skips_unusable_tiers() {
         "item_type": "platform", "platform_id": 1,
         "metrics": ["reset_time:five_hour", "reset_time:mystery", "reset_in:mystery"],
     }));
-    assert_eq!(super::platform_item_value(&p, &item, None, &usd(), None, NOW), "—");
+    assert_eq!(super::platform_item_value(&p, &item, None, &usd(), None, NOW, ZH), "—");
 }
 
 /// 今日花费 cost 段自定义 unit 通路（经 layout，空库 cost=0）+ 旧配置逐字不变。
@@ -681,16 +746,16 @@ async fn unit_position_cost_segment_and_legacy_platform_unit() {
     let p = platform(0.0, "");
     let stat = aidog_stats::TodayPlatformStat { platform_id: 1, platform_name: "Acme".into(), tokens: 0, cost: 0.242857142857, requests: 1 };
     let legacy = item_json(json!({"item_type": "platform", "platform_id": 1, "metrics": ["today_cost"], "unit": "元", "decimals": 2}));
-    assert_eq!(super::platform_item_value(&p, &legacy, Some(&stat), &cny, None, NOW), "1.7元");
+    assert_eq!(super::platform_item_value(&p, &legacy, Some(&stat), &cny, None, NOW, ZH), "1.7元");
     let suffix = item_json(json!({"item_type": "platform", "platform_id": 1, "metrics": ["today_cost"], "decimals": 2, "unit_position": "suffix"}));
-    assert_eq!(super::platform_item_value(&p, &suffix, Some(&stat), &cny, None, NOW), "1.7¥");
+    assert_eq!(super::platform_item_value(&p, &suffix, Some(&stat), &cny, None, NOW, ZH), "1.7¥");
 }
 
 // ─── 重置倒计时（纯函数，now 注入防秒边界抖动）───
 
 #[test]
 fn format_countdown_three_formats_and_boundaries() {
-    let f = |ms: i64, fmt: &str| super::format_countdown(NOW + ms, NOW, fmt);
+    let f = |ms: i64, fmt: &str| super::format_countdown(NOW + ms, NOW, fmt, ZH);
     let m = 60_000;
     // (剩余毫秒, compact, cn, clock)
     let cases: [(i64, &str, &str, &str); 11] = [
@@ -718,9 +783,9 @@ fn format_countdown_three_formats_and_boundaries() {
 #[test]
 fn format_countdown_expired_or_zero_is_none() {
     for fmt in ["compact", "cn", "clock"] {
-        assert_eq!(super::format_countdown(NOW, NOW, fmt), None);
-        assert_eq!(super::format_countdown(NOW - 1, NOW, fmt), None);
-        assert_eq!(super::format_countdown(NOW - HOUR, NOW, fmt), None);
+        assert_eq!(super::format_countdown(NOW, NOW, fmt, ZH), None);
+        assert_eq!(super::format_countdown(NOW - 1, NOW, fmt, ZH), None);
+        assert_eq!(super::format_countdown(NOW - HOUR, NOW, fmt, ZH), None);
     }
 }
 
@@ -824,7 +889,7 @@ fn platform_metrics_use_display_currency() {
             j["reset_format"] = json!(f);
         }
         let cu = cur(c["code"].as_str().unwrap(), Some(c["rate"].as_f64().unwrap()));
-        let got = super::platform_item_value(&p, &item_json(j), Some(&stat), &cu, c["balance_ccy"].as_str(), now_ms);
+        let got = super::platform_item_value(&p, &item_json(j), Some(&stat), &cu, c["balance_ccy"].as_str(), now_ms, ZH);
         assert_eq!(got, c["expected"].as_str().unwrap(), "{c}");
     }
 }
@@ -992,4 +1057,283 @@ fn preset_hex_table_light_dark() {
     assert_eq!(preset_hex("orange"), Some(("B34800", "F0883E")));
     assert_eq!(preset_hex("red"), Some(("CF222E", "FF7B72")));
     assert_eq!(preset_hex("follow"), None);
+}
+
+// ─── tray_config_has_countdown（托盘定时器唤醒节奏判定）────────────
+
+fn platform_item_json(metrics: serde_json::Value) -> TrayItem {
+    serde_json::from_value(serde_json::json!({
+        "item_type": "platform",
+        "metrics": metrics,
+        "order": 0,
+    }))
+    .expect("TrayItem from json")
+}
+
+#[test]
+fn tray_refresh_delay_uses_next_minute_or_midnight() {
+    assert_eq!(
+        super::tray_refresh_delay(true, 17, 3600),
+        std::time::Duration::from_secs(43),
+        "countdown should wake at next minute boundary"
+    );
+    assert_eq!(
+        super::tray_refresh_delay(true, 57, 2),
+        std::time::Duration::from_secs(2),
+        "midnight wins when sooner than next minute"
+    );
+    assert_eq!(
+        super::tray_refresh_delay(false, 17, 3600),
+        std::time::Duration::from_secs(3600),
+        "without countdown, only midnight wake is needed"
+    );
+}
+
+#[test]
+fn tray_config_has_countdown_detects_reset_time_metrics() {
+    let cfg = TrayConfig {
+        items: vec![platform_item_json(json!(["reset_time:5h"]))],
+        ..Default::default()
+    };
+    assert!(
+        super::tray_config_has_countdown(&cfg),
+        "reset_time: metric should require minute-boundary wakes"
+    );
+    let cfg = TrayConfig {
+        items: vec![platform_item_json(json!(["balance", "reset_in:5h"]))],
+        ..Default::default()
+    };
+    assert!(
+        super::tray_config_has_countdown(&cfg),
+        "legacy reset_in: metric counts too"
+    );
+}
+
+#[test]
+fn tray_config_has_countdown_ignores_disabled_and_non_countdown() {
+    let mut disabled = platform_item_json(json!(["reset_time:5h"]));
+    disabled.enabled = false;
+    let cfg = TrayConfig {
+        items: vec![disabled],
+        ..Default::default()
+    };
+    assert!(
+        !super::tray_config_has_countdown(&cfg),
+        "disabled item ignored"
+    );
+    let cfg = TrayConfig {
+        items: vec![
+            platform_item_json(json!(["reset_at:5h"])), // 绝对时刻，不随分钟变
+            platform_item_json(json!(["balance", "today_cost"])),
+        ],
+        ..Default::default()
+    };
+    assert!(
+        !super::tray_config_has_countdown(&cfg),
+        "reset_at / non-countdown metrics need only midnight wakes"
+    );
+}
+
+// ─── 批次 2 补测：定时器 / quota 文本 / 真实平台行 / 预取统计 / AppKit 色表 ──
+
+#[tokio::test]
+async fn tray_timer_wake_beats_timeout() {
+    // 唤醒路径：等待先注册、随后 wake → 立即返回 true（不真等满周期）。
+    let waiter = tokio::spawn(async { super::wait_tray_timer(std::time::Duration::from_secs(3600)).await });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    super::wake_tray_timer();
+    assert!(waiter.await.expect("join"), "wake 应打断等待");
+}
+
+#[tokio::test]
+async fn tray_timer_times_out_returns_false() {
+    assert!(!super::wait_tray_timer(std::time::Duration::from_millis(10)).await);
+}
+
+#[tokio::test]
+async fn tray_quota_text_none_on_empty_and_joined_on_config() {
+    let db = test_db().await;
+    // 空库 → 出厂三段照出（见 default_segments_render_three_columns）
+    assert!(super::tray_quota_text(&db).await.is_some());
+    let mut off = usage_item("cost", 0);
+    off.enabled = false;
+    set_tray_config(&db, &TrayConfig { separator: "  ".to_string(), items: vec![off] })
+        .await
+        .expect("set tray config");
+    assert_eq!(super::tray_quota_text(&db).await, None, "全部禁用 → 无列 → None");
+    set_tray_config(
+        &db,
+        &TrayConfig {
+            separator: "·".to_string(),
+            items: vec![usage_item("cost", 0), usage_item("requests", 1)],
+        },
+    )
+    .await
+    .expect("set tray config");
+    let got = super::tray_quota_text(&db).await.expect("有列 → Some");
+    assert_eq!(got, "花费 $0· ·请求 0", "列文本以全局 separator 连接");
+}
+
+#[tokio::test]
+async fn platform_item_with_real_row_renders_name_and_value() {
+    let db = test_db().await;
+    let plat = aidog_db::create_platform(
+        &db,
+        aidog_db::models::CreatePlatform {
+            name: "Acme".into(),
+            platform_type: aidog_db::models::Protocol::Anthropic,
+            base_url: "https://a.example".into(),
+            api_key: "sk".into(),
+            extra: String::new(),
+            models: None,
+            available_models: None,
+            endpoints: None,
+            manual_budgets: None,
+            auto_group: None,
+            join_group_ids: None,
+            expires_at: None,
+            // anthropic 无内置 quota 变体，缺省会落 manual（值 "—"）；显式 auto 走余额口径。
+            quota_source: Some("auto".into()),
+        },
+    )
+    .await
+    .expect("create platform");
+    let it: TrayItem = serde_json::from_value(json!({
+        "item_type": "platform", "platform_id": plat.id, "display": "balance", "order": 0,
+    }))
+    .expect("item");
+    set_tray_config(&db, &TrayConfig { separator: "  ".to_string(), items: vec![it] })
+        .await
+        .expect("set tray config");
+    let l = tray_layout(&db).await;
+    assert_eq!(l.columns.len(), 1, "平台行存在 → 出列");
+    assert_eq!(l.columns[0].name, "Acme");
+    assert_eq!(l.columns[0].value, "$0", "auto 配额源无余额数据 → $0");
+    assert_eq!(l.columns[0].level, None, "非 auto 色 → 无 level");
+}
+
+#[tokio::test]
+async fn precomputed_today_stats_feed_cost_segment() {
+    let db = test_db().await;
+    let it = usage_item("cost", 0);
+    set_tray_config(&db, &TrayConfig { separator: "  ".to_string(), items: vec![it] })
+        .await
+        .expect("set tray config");
+    let stats = aidog_stats::TodayStats {
+        tokens: 0, input_tokens: 0, output_tokens: 0, cache_tokens: 0,
+        cache_rate: 0.0, cost: 1.5, total_requests: 0,
+    };
+    // None → 现查空库 → $0；Some → 用预取值 → $1.5。
+    let l = super::tray_layout_with_stats(&db, None).await;
+    assert_eq!(l.columns[0].value, "$0");
+    let l = super::tray_layout_with_stats(&db, Some(&stats)).await;
+    assert_eq!(l.columns[0].value, "$1.5");
+}
+
+#[test]
+fn render_color_auto_unknown_level_falls_back_to_follow() {
+    let col = super::TrayColumn {
+        name: "n".into(),
+        value: "v".into(),
+        color: aidog_db::TrayColor { mode: "auto".into(), value: String::new() },
+        level: Some("bogus".to_string()),
+        font_size: 9.0,
+        two_line: false,
+        align: "left".into(),
+        align_row2: None,
+    };
+    assert_eq!(col.render_color().mode, "follow", "未知 level → follow");
+}
+
+// AppKit 色表（menubar feature，macOS 测试机构建默认开）：NSColor 对象创建，无窗口 / 无状态栏。
+#[cfg(all(target_os = "macos", feature = "menubar"))]
+#[test]
+fn srgb_hex_parses_six_digit_only() {
+    use super::srgb_hex;
+    assert!(srgb_hex("197A34").is_some());
+    assert!(srgb_hex(" #cf222e ").is_some(), "容忍 # 前缀与空白");
+    assert!(srgb_hex("19A34").is_none(), "5 位拒");
+    assert!(srgb_hex("197A3G").is_none(), "非 hex 拒");
+    assert!(srgb_hex("197A34FF").is_none(), "8 位拒");
+}
+
+#[cfg(all(target_os = "macos", feature = "menubar"))]
+#[test]
+fn resolve_tray_color_all_modes_return_color() {
+    use super::resolve_tray_color;
+    // 断言 = 各 mode 构造成功（Retained<NSColor> 非空即构造成功；非法 hex / 未知 preset 回落 labelColor）。
+    let preset = aidog_db::TrayColor { mode: "preset".into(), value: "green".into() };
+    let _green = resolve_tray_color(&preset);
+    let custom = aidog_db::TrayColor { mode: "custom".into(), value: "FF0000".into() };
+    let _custom = resolve_tray_color(&custom);
+    let custom_bad = aidog_db::TrayColor { mode: "custom".into(), value: "XYZ".into() };
+    let _fallback_label = resolve_tray_color(&custom_bad);
+    let follow = aidog_db::TrayColor::default();
+    let _label = resolve_tray_color(&follow);
+    let unknown_preset = aidog_db::TrayColor { mode: "preset".into(), value: "nope".into() };
+    let _fallback_label2 = resolve_tray_color(&unknown_preset);
+}
+
+#[cfg(all(target_os = "macos", feature = "menubar"))]
+#[test]
+fn measure_text_width_positive_for_nonempty_and_zero_only_for_empty() {
+    let w = super::measure_text_width("花费 ¥1.7", super::TRAY_FONT_SIZE);
+    assert!(w > 0.0);
+    let w_ascii = super::measure_text_width("ab", super::TRAY_FONT_SIZE);
+    let w_cjk = super::measure_text_width("一二", super::TRAY_FONT_SIZE);
+    assert!(w_cjk > w_ascii, "CJK 全角宽于 ASCII 半角");
+}
+
+// ─── 批次 6 补测：manual 配额平台的托盘取值（token/count/usd 后缀 + 无限额 —）───
+
+fn manual_platform(quota_source: &str, budgets: serde_json::Value) -> aidog_db::Platform {
+    let mut p = platform(0.0, "");
+    p.quota_source = quota_source.to_string();
+    p.manual_budgets = serde_json::from_value(budgets).expect("manual budgets");
+    p
+}
+
+fn mb(kind: &str, unit: &str, amount: f64, consumed: f64) -> serde_json::Value {
+    json!({"id": "b", "kind": kind, "unit": unit, "amount": amount, "consumed": consumed, "enabled": true})
+}
+
+#[test]
+fn manual_quota_token_budget_shows_t_suffix() {
+    let p = manual_platform("manual", json!([mb("total", "token", 1000.0, 880.0)]));
+    assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "T 120");
+}
+
+#[test]
+fn manual_quota_count_budget_shows_x_suffix() {
+    let p = manual_platform("manual", json!([mb("total", "count", 10.0, 1.0)]));
+    assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "x 9");
+}
+
+#[test]
+fn manual_quota_usd_budget_shows_money_and_disabled_budgets_ignored() {
+    let p = manual_platform("manual", json!([mb("total", "usd", 5.0, 2.5), mb("total", "count", 10.0, 9.0), json!({"id":"off","kind":"total","unit":"token","amount":1.0,"consumed":0.999,"enabled":false})]));
+    // enabled 只有 usd（余 2.5）与 count（余 1）：count 最紧 → "x 1"；usd 禁用注释：usd enabled=true 余 2.5 > count 余 1
+    assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "x 1");
+    let p_usd_only = manual_platform("manual", json!([mb("total", "usd", 5.0, 2.5)]));
+    assert_eq!(super::platform_item_parts(&p_usd_only, "balance", &usd(), None).1, "$2.5");
+}
+
+#[test]
+fn manual_quota_without_enabled_budgets_shows_dash_and_negative_clamps_to_zero() {
+    // 全禁用 → "—"
+    let p = manual_platform("manual", json!([json!({"id":"off","kind":"total","unit":"token","amount":1.0,"consumed":0.0,"enabled":false})]));
+    assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "—");
+    // consumed > amount → 余量钳 0
+    let p2 = manual_platform("manual", json!([mb("total", "token", 10.0, 99.0)]));
+    assert_eq!(super::platform_item_parts(&p2, "balance", &usd(), None).1, "T 0");
+    // amount=0 的条目不参与（filter amount>0）
+    let p3 = manual_platform("manual", json!([mb("total", "count", 0.0, 0.0)]));
+    assert_eq!(super::platform_item_parts(&p3, "balance", &usd(), None).1, "—");
+}
+
+#[test]
+fn non_manual_quota_source_ignores_manual_budgets() {
+    // quota_source 非 manual（auto/空）→ 即便写了 budgets 也走余额口径
+    let p = manual_platform("auto", json!([mb("total", "token", 1000.0, 880.0)]));
+    assert_eq!(super::platform_item_parts(&p, "balance", &usd(), None).1, "$0");
 }

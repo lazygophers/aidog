@@ -10,6 +10,12 @@ const D = (over: Partial<RateLimitsDraft> = {}): RateLimitsDraft => ({
 });
 
 describe("rateLimits draft helpers", () => {
+  it("preserves a per-second limit through editing and serialization", () => {
+    const platform = { rate_limits: { rps: 3 } };
+    expect(parseRateLimitsBundle(serializeRateLimitsBundle("{}", draftToBundle(bundleToDraft(platform))))).toEqual(platform);
+    expect(draftToRule(ruleToDraft({ models: ["m"], rps: 2 }))).toEqual({ models: ["m"], rps: 2 });
+    expect(draftToBundle(D({ rps: "1.5" })).rate_limits).toBeUndefined();
+  });
   it("bundleToDraft → draftToBundle 往返保持（tokens/usd/count 三档）", () => {
     const b: RateLimitsBundle = {
       rate_limits: { rpm: 60, tpm: 1000, rules: [{ models: ["glm-4"], rpm: 10 }] },
@@ -39,10 +45,10 @@ describe("rateLimits draft helpers", () => {
       tpm: "1.9",
       rules: [{ id: "a", models: ["m1"], start: "", end: "", tz: "", days: [], concurrency: "", rpm: "-3", tpm: "7" }],
       windows: [
-        { num: "0", unit: "3600", mode: "tokens", amount: "9" },      // 时长非法 → 整行丢
-        { num: "7", unit: "86400", mode: "tokens", amount: "" },      // 预算空 → 丢
-        { num: "2", unit: "3600", mode: "usd", amount: "4.5" },       // 金额小数保留
-        { num: "1", unit: "60", mode: "count", amount: "9.7" },       // 次数取整
+        { num: "0", unit: "3600", mode: "tokens", amount: "9", enabled: true, resetMode: "sliding" },      // 时长非法 → 整行丢
+        { num: "7", unit: "86400", mode: "tokens", amount: "", enabled: true, resetMode: "sliding" },      // 预算空 → 丢
+        { num: "2", unit: "3600", mode: "usd", amount: "4.5", enabled: true, resetMode: "sliding" },       // 金额小数保留
+        { num: "1", unit: "60", mode: "count", amount: "9.7", enabled: true, resetMode: "sliding" },       // 次数取整
       ],
     }));
     expect(b.rate_limits).toEqual({ tpm: 1, rules: [{ models: ["m1"], tpm: 7 }] });
