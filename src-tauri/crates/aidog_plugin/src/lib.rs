@@ -10,16 +10,28 @@
 
 mod loader;
 mod manifest;
+mod package;
+mod signature;
 
 #[cfg(test)]
 mod test_loader;
 #[cfg(test)]
 mod test_manifest;
+#[cfg(test)]
+mod test_package;
 
 pub use loader::{discover_plugins, LoadedPlugin};
 pub use manifest::{
     Badge, BadgeSlot, EngineReqs, FieldType, Manifest, Panel, PanelSlot, PluginKind, SettingField,
     Ui, KINDS,
+};
+pub use package::{
+    check_platform_code, parse_package_manifest, EntryKind, PackageEntry, PackageManifest,
+    ENTRY_KINDS,
+};
+pub use signature::{
+    detect_official, official_pubkey, pubkey_from_b64, verify_signature, SignatureError,
+    PACKAGE_FILE, PACKAGE_SIG_FILE, UPDATER_RPK_B64,
 };
 
 /// 业务错误：消息定位到字段 / 目录路径，可直接映射装前确认弹窗与安装失败提示。
