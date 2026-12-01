@@ -35,27 +35,25 @@ jobs:
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/aidog-ci:24.04
 
-      # 镜像生命周期全由 CI 维护：package 只保留最新一个 version，其余全删。
+      # 镜像生命周期全由 CI 维护。只删「无任何 tag」的版本，带 tag 的永不删：
+      # prune 与 package version 注册/tag 迁移有竞态——按 created_at 删旧版曾把
+      # tag 仍指向的版本删掉（2026-12-01 run 46665882429 pull 报 manifest not found，
+      # tag 悬空后镜像完全拉不到，所有 PR 检查红）。无 tag 版本是历史垃圾，安全可删；
+      # 若 GHCR 历史 version 不自动摘 tag 导致累积，属可接受的存储代价，换取拉取永远可达。
       # GITHUB_TOKEN 带 packages: write 即可删同仓关联包版本（官方文档
       # https://docs.github.com/en/rest/packages/packages?apiVersion=2022-11-28
-      # 「Delete a package version for an organization」）。清理失败即让本 job 红，
-      # 强约束「只保留最后一个版本」靠红暴露，不做静默容错。
-      - name: Prune old package versions
+      # 「Delete a package version for an organization」）。清理失败即让本 job 红。
+      - name: Prune untagged package versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
         run: |
           set -e
           VERSIONS="$(gh api "/orgs/${OWNER}/packages/container/aidog-ci/versions")"
-          # 按 created_at 降序：第一个是刚推的最新 version，保留；其余逐个删。
-          IDS="$(printf '%s' "$VERSIONS" | jq -r 'sort_by(.created_at) | reverse | .[] | .id')"
-          FIRST=1
-          for id in $IDS; do
-            if [ "$FIRST" = "1" ]; then
-              echo "Keeping latest version: $id"
-              FIRST=0
-              continue
-            fi
-            gh api -X DELETE "/orgs/${OWNER}/packages/container/aidog-ci/versions/${id}"
-            echo "Deleted version: $id"
-          done
+          COUNT="$(printf '%s' "$VERSIONS" | jq '[.[] | select((.metadata.container.tags // []) | length == 0)] | length')"
+          echo "Untagged versions to delete: $COUNT"
+          printf '%s' "$VERSIONS" | jq -r '.[] | select((.metadata.container.tags // []) | length == 0) | .id' \
+            | while read -r id; do
+                gh api -X DELETE "/orgs/${OWNER}/packages/container/aidog-ci/versions/${id}"
+                echo "Deleted untagged version: $id"
+              done
