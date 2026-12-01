@@ -103,7 +103,7 @@ export function UpdatePromptModal({ update, onClose }: UpdatePromptModalProps) {
         </DialogHeader>
         {progress && (
           <div data-testid="update-progress" data-phase={progress.phase} data-pct={pct ?? undefined} style={{ marginBottom: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-            <div aria-live="polite" style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+            <div aria-live="polite" style={{ fontSize: 14, color: "var(--text-secondary)" }}>
               {progress.phase === "downloading"
                 ? t("updater.downloading", "Downloading update")
                 : progress.phase === "ready"
@@ -117,7 +117,7 @@ export function UpdatePromptModal({ update, onClose }: UpdatePromptModalProps) {
                 {pct !== null ? (
                   <>
                     <Progress value={pct} aria-label={t("updater.downloading", "Downloading")} />
-                    <div style={{ fontSize: 13, color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums" }}>
+                    <div style={{ fontSize: 14, color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums" }}>
                       {t("updater.downloadProgress", "{{downloaded}} of {{total}} ({{pct}}%)", {
                         downloaded: formatBytes(progress.downloaded),
                         total: formatBytes(progress.contentLength!),
@@ -126,7 +126,7 @@ export function UpdatePromptModal({ update, onClose }: UpdatePromptModalProps) {
                     </div>
                   </>
                 ) : (
-                  <div style={{ fontSize: 13, color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums" }}>
+                  <div style={{ fontSize: 14, color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums" }}>
                     {t("updater.downloadedUnknown", "{{downloaded}} downloaded…", { downloaded: formatBytes(progress.downloaded) })}
                   </div>
                 )}
