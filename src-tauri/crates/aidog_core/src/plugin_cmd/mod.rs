@@ -171,13 +171,13 @@ pub async fn install_package_from_dir(
     // 本票先拒绝激活，保持整包原子性）。
     let existing = list_plugin_entries(db).await?;
     for code in &platforms {
-        if let Some(owner) = existing.iter().find(|e| e.kind == "platform" && &e.code == code) {
-            if owner.package_id != manifest.id {
-                return Err(format!(
-                    "平台 code \"{code}\" 已由包 \"{}\" 登记：跨包同 code 冲突，拒绝激活",
-                    owner.package_id
-                ));
-            }
+        if let Some(owner) = existing.iter().find(|e| e.kind == "platform" && &e.code == code)
+            && owner.package_id != manifest.id
+        {
+            return Err(format!(
+                "平台 code \"{code}\" 已由包 \"{}\" 登记：跨包同 code 冲突，拒绝激活",
+                owner.package_id
+            ));
         }
     }
 

@@ -375,7 +375,6 @@ async fn count_user_platform_rows(db: &aidog_db::Db) -> usize {
     db.call_read_platform_traced(None, std::panic::Location::caller(), |conn| {
         conn.query_row("SELECT COUNT(*) FROM platform", [], |r| r.get::<_, i64>(0))
             .map(|n| n as usize)
-            .map_err(|e| e.into())
     })
     .await
     .expect("count")
