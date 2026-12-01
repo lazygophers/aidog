@@ -10,14 +10,21 @@ concurrency:
 
 permissions:
   contents: read
+  # GITHUB_TOKEN 拉同仓关联的私有 ghcr 镜像（container.credentials）。
+  packages: read
 
 jobs:
   build-test:
     name: build-test
     runs-on: [self-hosted, Linux]
     container:
-      # 镜像由 ci-image.yml 从 Dockerfile.ci 构建；首次设 Public 前匿名拉取失败属预期。
+      # 镜像由 ci-image.yml 从 Dockerfile.ci 构建，与本仓关联，保持 private：
+      # 官方契约（docs.github.com「Running jobs in a container」credentials 节）
+      # 用 GITHUB_TOKEN 经 container.credentials 拉同仓包，无需设 Public。
       image: ghcr.io/lazygophers/aidog-ci:24.04
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
