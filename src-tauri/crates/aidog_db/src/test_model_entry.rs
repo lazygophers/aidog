@@ -958,3 +958,62 @@ async fn delisted_mirror_cleanup_keeps_sideload_rows_across_reopen() {
         "下架 code 的外装 model 行存活"
     );
 }
+
+/// #264：bundled 灌种 upsert 对同键外装行只保 source 标签不够——数据也必须原样保留
+///（「启动灌种保留已获准的覆盖和外装条目」），bundled 真值不得静默改写外装内容。
+#[tokio::test]
+async fn bundled_upsert_preserves_sideload_row_data() {
+    let db = test_db().await;
+    raw_execute(
+        &db,
+        "INSERT INTO model_entry (platform_code, model_id, source, price_data)
+         VALUES ('glm', 'glm-4.6', 'sideload', '{\"override\":true}')",
+    )
+    .await;
+    upsert_model_entries(&db, vec![entry("glm", "glm-4.6", "glm-4.6", true)])
+        .await
+        .unwrap();
+    assert_eq!(
+        raw_count(
+            &db,
+            "SELECT COUNT(*) FROM model_entry WHERE platform_code = 'glm'
+             AND model_id = 'glm-4.6' AND source = 'sideload'
+             AND price_data = '{\"override\":true}'"
+        )
+        .await,
+        1,
+        "bundled upsert 不得改写同键外装行的数据"
+    );
+}
+
+/// #264：platform_preset 的 bundled upsert 同样不得改写外装行数据。
+#[tokio::test]
+async fn bundled_preset_upsert_preserves_external_row_data() {
+    let db = test_db().await;
+    raw_execute(
+        &db,
+        "INSERT INTO platform_preset (code, preset_data, source)
+         VALUES ('glm', '{\"override\":true}', 'official_catalog')",
+    )
+    .await;
+    upsert_platform_presets(
+        &db,
+        vec![PlatformPreset {
+            code: "glm".into(),
+            preset_data: "{}".into(),
+            updated_at: 0,
+        }],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        raw_count(
+            &db,
+            "SELECT COUNT(*) FROM platform_preset WHERE code = 'glm'
+             AND source = 'official_catalog' AND preset_data = '{\"override\":true}'"
+        )
+        .await,
+        1,
+        "bundled preset upsert 不得改写外装行数据"
+    );
+}
