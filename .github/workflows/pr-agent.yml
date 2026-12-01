@@ -56,17 +56,19 @@ jobs:
             fail "Rejected: only admins may trigger \`/review\` (commenter permission: \`$PERM\`)."
           fi
 
-          # ③ 「build-test / secret-scan 均成功后才能手动触发」的实现点：查同一 head SHA
-          #    两个 workflow 各自最新一次 run，conclusion 必须均为 success
-          #    （任一无 run / 进行中 / 失败均拒绝）。
+          # ③ 「build-test / secret-scan 均成功后才能手动触发」的实现点：用 gh pr checks 查
+          #    PR 最新 head commit 的检查状态，build-test 与 gitleaks 必须均为 pass
+          #    （任一无检查 / 进行中 / 失败均拒绝）。不用 gh run list --commit <head>：
+          #    pull_request 事件 run 的 head_sha 是 merge commit（refs/pull/N/merge），
+          #    按 PR head sha 查永远查不到；gh pr checks 反映 PR 最新 head 的最新检查，
+          #    「同一 head SHA」语义等价于「PR 最新 head 的最新检查」。
           PR_NUM="${{ github.event.issue.number }}"
-          HEAD_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUM}" --jq .head.sha)"
-          for WF in build-test.yml secret-scan.yml; do
-            RUN_CONCLUSION="$(gh run list --workflow "$WF" --commit "$HEAD_SHA" \
-              --limit 1 --json conclusion,status --jq 'if length == 0 then "none" else .[0].conclusion end' 2>/dev/null || echo none)"
-            echo "${WF} conclusion for ${HEAD_SHA}: ${RUN_CONCLUSION}" >> "$GITHUB_STEP_SUMMARY"
-            if [ "$RUN_CONCLUSION" != "success" ]; then
-              fail "Rejected: ${WF} is not green on this head SHA (latest conclusion: \`${RUN_CONCLUSION}\`). Wait for both build-test and secret-scan to succeed before triggering \`/review\`."
+          CHECKS="$(gh pr checks "$PR_NUM" || true)"
+          for CHECK_NAME in build-test gitleaks; do
+            STATUS="$(printf '%s\n' "$CHECKS" | awk -F'\t' -v n="$CHECK_NAME" '$1 == n { print $2; exit }')"
+            echo "${CHECK_NAME} check status: ${STATUS:-none}" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$STATUS" != "pass" ]; then
+              fail "Rejected: \`${CHECK_NAME}\` is not green (latest status: \`${STATUS:-none}\`). Wait for both build-test and secret-scan to succeed before triggering \`/review\`."
             fi
           done
 

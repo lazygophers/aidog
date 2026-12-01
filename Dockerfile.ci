@@ -1,0 +1,26 @@
+# CI 依赖镜像：build-test.yml 的 container.image（ghcr.io/lazygophers/aidog-ci:24.04）由此构建。
+# 改动本文件后 .github/workflows/ci-image.yml 会自动重发同名 tag。
+FROM ghcr.io/catthehacker/ubuntu:act-24.04
+
+# Tauri Linux 构建依赖（与 build-test.yml 原 apt 步骤同一组包，依赖烘进镜像后该步骤删除）
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libglib2.0-dev \
+        libgtk-3-dev \
+        libwebkit2gtk-4.1-dev \
+        librsvg2-dev \
+        libayatana-appindicator3-dev \
+        libxdo-dev \
+        libssl-dev \
+        patchelf \
+        libspeechd-dev \
+        libdbus-1-dev \
+        libwayland-dev \
+        libclang-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# 预置 cargo-nextest（CI 暂仍用 cargo test 执行器，此二进制为后续切换备好）
+ARG NEXTEST_VERSION=0.9.152
+RUN curl -sSfL "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/cargo-nextest-${NEXTEST_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+    | tar -xz -C /usr/local/bin/ cargo-nextest \
+    && cargo-nextest --version
