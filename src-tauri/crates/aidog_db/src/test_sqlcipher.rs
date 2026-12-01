@@ -487,14 +487,19 @@ mod batch6 {
 
     #[test]
     fn unreadable_plaintext_file_is_treated_as_not_plaintext() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::io::Read;
         let (_g, dir) = fresh("unreadable");
         let p = dir.path().join("aidog.db");
-        // 先建合法明文库（SQLite 头），再剥读权限 → is_plaintext 读失败 = false → 不迁移不报错
-        super::build_plaintext_db(p.to_str().unwrap());
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o000)).unwrap();
-        let r = crate::sqlcipher::migrate_plaintext_if_needed(p.to_str().unwrap());
-        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644));
-        assert!(!r.unwrap(), "读不了头 → 非 SQLite 明文 → 跳过迁移");
+        std::fs::write(&p, b"SQLite").unwrap();
+        let mut header = [0u8; 16];
+        assert_eq!(
+            std::fs::File::open(&p).unwrap().read_exact(&mut header).unwrap_err().kind(),
+            std::io::ErrorKind::UnexpectedEof
+        );
+        assert!(
+            !crate::sqlcipher::migrate_plaintext_if_needed(p.to_str().unwrap()).unwrap(),
+            "读不了头 → 非 SQLite 明文 → 跳过迁移"
+        );
+        assert_eq!(std::fs::read(&p).unwrap(), b"SQLite");
     }
 }
