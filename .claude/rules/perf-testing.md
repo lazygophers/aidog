@@ -13,7 +13,7 @@
 - RSS / 磁盘阈值不设（采样监控已撤）；阈值类监控不覆盖挂死：子进程基准父子互等 EOF（父进程写 stdin 后未 drop、子进程 `read_to_string` 等不到管道关闭）挂死 39 分钟。任何基准 / 长任务的看门狗带墙钟 deadline，超时按 pid 文件 + 身份核验终止进程组；harness 里父进程写完子进程 stdin 立即 drop。
 - **门控脚本解析外部命令输出：首条采样对照人工直跑，解析失败显式退出**：外部命令输出的数值单位与格式不能假设（先例：`sysctl vm.swapusage` 实际输出 `used = 18565.69M`，门控正则只认 G，永远读到 999G 哨兵值——门槛永不开、空转到超时，险些把「等换页回落」误报成「实测搁置」，2026-11-29 内存审计轮）。门控挂上后首条采样必须与人工直跑该命令的输出对照核验单位与格式后再信任；采样解析失败让门控进程非零退出并写日志，不读哨兵值继续空转。
 - CI（自托管 1 核 runner）豁免上条的显式 env：`CARGO_BUILD_JOBS` / `RUST_TEST_THREADS` 缺省值即核数 = 1，显式设置是恒等式（2026-12-01 拍板），`.github/workflows/build-test.yml` 已删；runner 升配时需重新拍板并恢复显式设置。
-- CI 的 Rust 测试用 `cargo test --workspace --tests`（`--tests` 跳过 doctests，拍板项）+ `CARGO_INCREMENTAL=0`（冷编译无缓存，增量产物纯开销）；执行器仍是 cargo test 真值源，cargo-nextest 二进制已预置 aidog-ci 镜像（`Dockerfile.ci`）备切换。
+- CI 的 Rust 测试执行器是 cargo-nextest（0.9.152，烘在 aidog-ci 镜像 `Dockerfile.ci`）：`cargo nextest run --manifest-path src-tauri/Cargo.toml --workspace --cargo-profile ci -j 2`（2026-12-01 拍板）。`--cargo-profile ci` 用 `src-tauri/Cargo.toml` 的 `[profile.ci]`（debug=0 + 依赖包 opt-level 1，仅 CI）；`-j 2` 让 I/O 密集测试与计算重叠，1G 内存 OOM 则降 `-j 1`。nextest 不跑 doctests（与旧 `--tests` 等价）、失败后跑完全部套件（cargo test 单套件挂即停）；**cargo test 仍是本地真值源**。`CARGO_INCREMENTAL=0`（冷编译无缓存，增量产物纯开销）保留。
 
 ## 1. 用户的 AiDog 不能碰
 
