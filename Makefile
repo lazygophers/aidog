@@ -64,11 +64,10 @@ lint: ## Run linters (quiet: full log at .tmp/lint.log, errors only on stderr ou
 	@$(MAKE) --no-print-directory -s lint-run > .tmp/lint.log 2>&1; rc=$$?; \
 	node scripts/lint-report.mjs .tmp/lint.log $$rc
 
-# CI 门禁用：跳过 check:registry（基线红判定见 .claude/rules/registry-data-edit.md）；
-# 本地 make lint 仍全量。
+# CI 门禁输出完整日志。
 .PHONY: lint-ci
 lint-ci:
-	@$(MAKE) --no-print-directory -s lint-run SKIP_REGISTRY=1
+	@$(MAKE) --no-print-directory -s lint-run
 
 lint-run:
 	@printf "$(CYAN)▶ TypeScript check...$(RESET)\n"
