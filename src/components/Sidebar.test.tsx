@@ -14,8 +14,8 @@ const appCtx = vi.hoisted(() => ({ setLocale: vi.fn() }));
 const items: NavItem[] = [
   { id: "home", icon: "home", labelKey: "nav.home" },
   { id: "settings", icon: "settings", labelKey: "nav.settings", section: "sec.setup", children: [
-    { id: "settings/api", labelKey: "nav.api", group: "grp.one" },
-    { id: "settings/mitm", labelKey: "nav.mitm", group: "grp.two" },
+    { id: "settings/api", labelKey: "nav.clientUsage", group: "nav.section.overview" },
+    { id: "settings/mitm", labelKey: "appSettings.mitmTab", group: "nav.section.system" },
   ] },
   { id: "logs", icon: "logs", labelKey: "nav.logs", badge: 150 },
 ];
@@ -102,18 +102,18 @@ describe("Sidebar — 导航与子菜单", () => {
     const { onNavigate } = setup();
     fireEvent.click(screen.getByTestId("nav-item-settings"));
     expect(onNavigate).toHaveBeenCalledWith("settings/api");
-    expect(screen.getByText("grp.one")).toBeTruthy();
-    expect(screen.getByText("grp.two")).toBeTruthy();
-    fireEvent.click(screen.getByText("nav.mitm"));
+    expect(screen.getByText("nav.section.overview")).toBeTruthy();
+    expect(screen.getByText("nav.section.system")).toBeTruthy();
+    fireEvent.click(screen.getByText("appSettings.mitmTab"));
     expect(onNavigate).toHaveBeenCalledWith("settings/mitm");
   });
 
   it("active 在组内时点击 header：只收起不跳转", () => {
     const { onNavigate } = setup("settings/api");
-    expect(screen.getByText("nav.api")).toBeTruthy();
+    expect(screen.getByText("nav.clientUsage")).toBeTruthy();
     fireEvent.click(screen.getByTestId("nav-item-settings"));
     expect(onNavigate).not.toHaveBeenCalled();
-    expect(screen.queryByText("nav.api")).toBeNull();
+    expect(screen.queryByText("nav.clientUsage")).toBeNull();
   });
 
   it("badge > 99 显示 99+", () => {
