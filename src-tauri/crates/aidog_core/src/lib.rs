@@ -64,6 +64,7 @@ pub mod settings;
 // C3 c3-commands 第 3 批：commands_system / commands_ai_tools 下沉。
 pub mod ai_tools_cmd;
 pub mod platform_cmd;
+pub mod plugin_cmd;
 pub mod proxy_cmd;
 pub mod system_cmd;
 

@@ -24,7 +24,7 @@ fn platform_entry_json(id: &str, code: &str) -> serde_json::Value {
         "version": "1.0.0",
         "code": code,
         "preset": {
-            "endpoints": [{ "protocol": "openai", "base_url": "https://open.bigmodel.cn/api/paas/v4" }],
+            "endpoints": { "default": [{ "protocol": "openai", "base_url": "https://open.bigmodel.cn/api/paas/v4" }] },
             "name": { "zh-Hans": "智谱", "en-US": "Zhipu" }
         },
         "models": [

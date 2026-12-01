@@ -190,6 +190,8 @@ pub fn install_plugin_package(
         })
         .await
         .map_err(|e| e.to_string())
+        // 写成功才失效计费缓存（镜像行被改写，同 upsert_model_entries 的钩子位置）。
+        .inspect(|_| db.invalidate_model_entry_cache())
     }
 }
 

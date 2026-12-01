@@ -298,12 +298,16 @@ fn validate_preset(preset: &serde_json::Value, field: &str) -> Result<(), Plugin
     if !preset.is_object() {
         return Err(invalid(field, "preset must be a JSON object".into()));
     }
+    // endpoints 形状对齐 registry platform.json：对象含 default 分支（数组）。
     let endpoints = preset.get("endpoints");
-    if endpoints.is_none() {
-        return Err(invalid(field, "preset must declare endpoints".into()));
+    if !endpoints.is_some_and(|x| x.is_object()) {
+        return Err(invalid(
+            &format!("{field}.endpoints"),
+            "must be an object with a \"default\" branch".into(),
+        ));
     }
-    if !endpoints.is_some_and(|x| x.is_array()) {
-        return Err(invalid(&format!("{field}.endpoints"), "must be an array".into()));
+    if !endpoints.and_then(|e| e.get("default")).is_some_and(|d| d.is_array()) {
+        return Err(invalid(&format!("{field}.endpoints.default"), "must be an array".into()));
     }
     let name = preset.get("name");
     if !name.is_some_and(|x| x.is_object()) {
