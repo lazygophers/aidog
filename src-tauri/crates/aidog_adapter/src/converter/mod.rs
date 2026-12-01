@@ -38,6 +38,7 @@ pub use sdk::{
 };
 
 // 旧实现文件经 `use super::super::types::*` 把类型带进测试的 `use super::*` 视野；保持同视野
+#[cfg(test)]
 use crate::types::*;
 
 // ══ 签名包装：&Protocol → &WireProtocol → SDK ══
