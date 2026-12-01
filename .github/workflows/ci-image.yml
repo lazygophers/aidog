@@ -40,6 +40,12 @@ jobs:
           # 关闭 provenance/SBOM 附加 manifest：默认会多推一个 attestations 版本，
           # package 里每次推送出现两个 version，干扰「单版本」语义。
           provenance: false
+          # 全量新构建：2026-12-01 build-test 连续报 tag 索引可达、子 manifest
+          # sha256:afe7ee… not found（run 46672646225，非传播延迟）；缓存在多轮
+          # 取消/重推后可能复用已失效的 manifest digest，no-cache 保证推送的
+          # 索引与子清单全部 freshly 生成、零复用。后续如需提速可改回缓存 +
+          # 每次推送后核对 pull 可用再加回。
+          no-cache: true
 
       # 镜像生命周期全由 CI 维护。只删「无 tag 且超过 24h」的版本，带 tag 与当天版本永不删：
       # 两轮事故证据——① 按 created_at 删旧版把 tag 指向的版本删掉（run 46665882429
