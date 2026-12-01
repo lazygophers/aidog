@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use sha2::{Digest, Sha256};
 
 use crate::cfgwrite::{
-    sibling, update_json, update_toml, verify_or_restore, ConfigErrorKind, ConfigWriteError,
+    commit, sibling, update_json, update_toml, verify_or_restore, ConfigErrorKind, ConfigWriteError,
 };
 
 fn tmp_dir(tag: &str) -> PathBuf {
@@ -255,6 +255,32 @@ fn hash_mismatch_aborts_and_restores_backup() {
     // 回读哈希不符 → 中止并从备份恢复旧版，不留中间态。
     assert_eq!(fs::read(&path).unwrap(), original.as_bytes());
     assert_eq!(fs::read(&bak).unwrap(), original.as_bytes());
+
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+// ─── M1：写前复核——入口读与写之间目标被并发修改即中止不写 ──────────
+
+#[test]
+fn concurrent_modification_aborts_without_overwrite() {
+    let dir = tmp_dir("concurrent");
+    let path = dir.join("claude.json");
+    let initial = "{\n  \"theme\": \"dark\"\n}";
+    fs::write(&path, initial).unwrap();
+    let sha_initial = sha256_hex(initial.as_bytes());
+    // 并发方（如用户客户端）在入口读之后、写之前改写文件。
+    let concurrent = "{\n  \"theme\": \"light\"\n}";
+    fs::write(&path, concurrent).unwrap();
+    let new_bytes = b"{\n  \"theme\": \"dark\",\n  \"aidog\": true\n}";
+
+    let e = commit(&path, new_bytes, Some(sha_initial)).unwrap_err();
+    let ConfigWriteError { path: p, kind } = &e;
+    assert_eq!(p, &path);
+    assert_eq!(*kind, ConfigErrorKind::ConcurrentModify);
+    // 内容保持并发修改版，未被覆盖；不产生备份 / 临时文件。
+    assert_eq!(fs::read(&path).unwrap(), concurrent.as_bytes());
+    assert!(!sibling(&path, ".aidog-bak").exists());
+    assert!(!sibling(&path, ".aidog-tmp").exists());
 
     fs::remove_dir_all(&dir).unwrap();
 }

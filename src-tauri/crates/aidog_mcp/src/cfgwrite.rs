@@ -29,6 +29,8 @@ pub enum ConfigErrorKind {
     Serialize(String),
     /// 写后回读哈希与写入字节不符，已中止并尽力从备份恢复。
     HashMismatch,
+    /// 写前复核发现目标在入口读之后被并发修改，中止不写。
+    ConcurrentModify,
     Io(String),
     Backup(String),
 }
@@ -54,6 +56,7 @@ impl std::fmt::Display for ConfigErrorKind {
             Self::Merge(m) => write!(f, "merge failed, not overwritten: {m}"),
             Self::Serialize(m) => write!(f, "serialize failed: {m}"),
             Self::HashMismatch => write!(f, "post-write hash mismatch, aborted"),
+            Self::ConcurrentModify => write!(f, "file changed concurrently, aborted without writing"),
             Self::Io(m) => write!(f, "io error: {m}"),
             Self::Backup(m) => write!(f, "backup failed: {m}"),
         }
@@ -108,6 +111,11 @@ pub(crate) fn commit(
 ) -> Result<WriteReport, ConfigWriteError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| err(path, ConfigErrorKind::Io(e.to_string())))?;
+    }
+    // 写前复核：入口读与写之间目标被并发修改（如用户客户端同时写）→ 中止不写。
+    let current = read_existing(path)?;
+    if current.as_ref().map(|b| sha256_hex(b)) != sha_before {
+        return Err(err(path, ConfigErrorKind::ConcurrentModify));
     }
     let backup = if path.exists() {
         let bak = sibling(path, BAK_SUFFIX);
