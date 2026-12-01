@@ -5,6 +5,9 @@ name: ci-image
 # packages: read）拉同仓关联包，无需设 Public。
 on:
   push:
+    # 仅 master：非 master 分支改 Dockerfile.ci / workflow 不触发构建推镜像
+    branches:
+      - master
     paths:
       - Dockerfile.ci
       - .github/workflows/ci-image.yml
