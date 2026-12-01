@@ -751,18 +751,24 @@ mod test_commands_ctx {
         mitm_enable().await.unwrap();
         // set_ca_installed 回写
         mitm_set_ca_installed(true).await.unwrap();
-        // 安装准备：pem 落 fakehome 数据目录 + macOS capability 命名
+        #[cfg(target_os = "macos")]
+        let (trust_name, untrust_name, manual_tool) = ("macos-trust-ca", "macos-remove-ca", "security");
+        #[cfg(target_os = "windows")]
+        let (trust_name, untrust_name, manual_tool) = ("windows-trust-ca", "windows-remove-ca", "certutil");
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let (trust_name, untrust_name, manual_tool) = ("linux-shell-ca", "linux-shell-ca", "update-ca-certificates");
+        // 安装准备：PEM 落隔离目录，返回当前平台的命令规格。
         let spec = mitm_install_ca_prepare().await.unwrap();
-        assert_eq!(spec.name, "macos-trust-ca");
+        assert_eq!(spec.name, trust_name);
         assert!(!spec.args.is_empty());
         assert!(spec.ca_pem_path.ends_with("mitm-ca.pem"));
         assert!(std::path::Path::new(&spec.ca_pem_path).exists(), "PEM 已落盘");
-        assert!(spec.manual_display.contains("security"), "macOS 兜底命令含 security");
-        // 卸载准备（CA 已生成）：macos-remove-ca + fingerprint 参数
+        assert!(spec.manual_display.contains(manual_tool), "{spec:?}");
+        // 卸载准备：CA 已生成，返回当前平台的卸载命令规格。
         let un = mitm_uninstall_ca_prepare().await.unwrap();
-        assert_eq!(un.name, "macos-remove-ca");
+        assert_eq!(un.name, untrust_name);
         assert!(!un.args.is_empty());
-        assert!(un.manual_display.contains("security"), "{un:?}");
+        assert!(un.manual_display.contains(manual_tool), "{un:?}");
         // 分类：取消 / 密码错 / 其它失败（纯映射，不触系统）
         // 纯映射：任何 (name, code, stderr) 组合都返回非空 kind（不触系统）
         for (code, stderr) in [
