@@ -136,6 +136,16 @@ panic = "abort"
 [profile.dev]
 debug = "line-tables-only"
 
+# CI 专用 profile（build-test.yml 的 nextest --cargo-profile ci，本地 dev/test 不受影响）：
+# 无调试信息（缩编译链接，CI 失败 backtrace 无符号为拍板接受）+ 依赖包 opt-level 1
+# （加密/DB 依赖测试执行提速，编译相应变慢，净收益按 CI 实测对账）。
+[profile.ci]
+inherits = "dev"
+debug = 0
+
+[profile.ci.package."*"]
+opt-level = 1
+
 # =============================================================================
 # root package `aidog`（过渡，C10 才挪 crates/aidog/）
 # =============================================================================
