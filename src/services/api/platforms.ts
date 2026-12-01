@@ -1,7 +1,7 @@
 // platforms.ts — 从 services/api.ts 拆出（arch-redesign）；纯移动，零逻辑变更。
 
 import { invoke } from "../transport";
-import type { Protocol, PlatformStatus, PlatformEndpoint, PlatformModels, MockConfig, NewApiConfig, DevinConfig, PassthroughAuth, ManualBudget, Platform, SharePlatform, PlatformUsageStats, LastTestResult, PlatformBreaker, ModelTestRequest, ModelTestResult, PlatformQuota, TimeModelRule, PlatformErrorStatus, ClientVocabCategory } from "./types";
+import type { Protocol, PlatformStatus, PlatformEndpoint, PlatformModels, MockConfig, NewApiConfig, DevinConfig, PassthroughAuth, ManualBudget, Platform, SharePlatform, PlatformUsageStats, LastTestResult, PlatformUsageSeriesPoint, PlatformHealthDetail, PlatformModelDistributionRow, PlatformQuotaWindowLevel, PlatformRateOccupancy, PlatformBreaker, ModelTestRequest, ModelTestResult, PlatformQuota, QuotaTierSnapshot, TimeModelRule, PlatformErrorStatus, ClientVocabCategory } from "./types";
 import type { TimeWindow } from "../../domains/platforms/defaults";
 import { normalizeWindow } from "../../utils/timeWindow";
 import QUOTA_SCRIPT_SAMPLE_RAW from "../../domains/platforms/quotaScriptSample.txt?raw";
@@ -411,6 +411,40 @@ export function serializePlatformBreaker(extra: string, b: PlatformBreaker): str
   } else {
     obj.breaker = b;
   }
+  return JSON.stringify(obj);
+}
+
+export function parseSubscriptionStartDate(extra: string): string {
+  try {
+    const value: unknown = (JSON.parse(extra) as Record<string, unknown>).subscription_start_date;
+    return value === undefined ? "" : typeof value === "string" ? value : String(value);
+  } catch { return ""; }
+}
+
+export function beijingToday(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const part = (type: string) => parts.find(p => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+export function validSubscriptionStartDate(value: string, today = beijingToday()): boolean {
+  if (!value) return true;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1] && value <= today;
+}
+
+export function serializeSubscriptionStartDate(extra: string, date: string): string {
+  let obj: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(extra);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) obj = parsed as Record<string, unknown>;
+  } catch { /* ignore */ }
+  if (date) obj.subscription_start_date = date;
+  else delete obj.subscription_start_date;
   return JSON.stringify(obj);
 }
 
@@ -912,8 +946,28 @@ export const platformApi = {
   fetchModels: (protocol: Protocol, baseUrl: string, apiKey: string, proxyEnabled?: boolean) =>
     invoke<string[]>("platform_fetch_models", { protocol, baseUrl, apiKey, proxyEnabled }),
 
-  usageStats: (platformId: number) =>
-    invoke<PlatformUsageStats>("platform_usage_stats", { platformId }),
+  usageStats: (platformId: number, window?: "today" | "7d" | "30d" | "all") =>
+    invoke<PlatformUsageStats>("platform_usage_stats", { platformId, window: window ?? null }),
+
+  /** 平台×时间用量序列（详情页 T3）：today→小时桶，其余→日桶。 */
+  usageSeries: (platformId: number, window?: "today" | "7d" | "30d" | "all") =>
+    invoke<PlatformUsageSeriesPoint[]>("platform_usage_series", { platformId, window: window ?? null }),
+
+  /** 平台健康明细现算（详情页 T3 板块 D）。 */
+  healthDetail: (platformId: number) =>
+    invoke<PlatformHealthDetail>("platform_health_detail", { platformId }),
+
+  /** 平台×模型分布（详情页 T3 板块 G），请求数降序。 */
+  modelDistribution: (platformId: number, window?: "today" | "7d" | "30d" | "all") =>
+    invoke<PlatformModelDistributionRow[]>("platform_model_distribution", { platformId, window: window ?? null }),
+
+  /** 平台额度窗口水位（详情页 T5 板块 F），enabled 窗口逐条现算。 */
+  quotaWindowLevels: (platformId: number) =>
+    invoke<PlatformQuotaWindowLevel[]>("platform_quota_window_levels", { platformId }),
+
+  /** 平台限频实时占用（详情页 T5 板块 F）：extra.rate_limits 内存计数快照；代理未启动 → 空列表。 */
+  rateOccupancy: (platformId: number) =>
+    invoke<PlatformRateOccupancy[]>("platform_rate_occupancy", { platformId }),
 
   // 批量：单次 invoke 返回所有平台 → 聚合 map（platform_id → stats），消除前端逐平台 N+1 往返。
   // 后端 GROUP BY eff_pid，含 platform_id=0 自动分组日志按 group_key 回溯归属源平台；
@@ -972,6 +1026,9 @@ export interface PurgeCandidate {
 export const modelTestApi = {
   test: (req: ModelTestRequest) =>
     invoke<ModelTestResult>("model_test", { req }),
+  /** 生图连通性测试（生图-模型类型 票 10）：OpenAI Images 生成一例，写 request_log kind='test'。 */
+  imageTest: (req: ModelTestRequest) =>
+    invoke<ModelTestResult>("image_test", { req }),
 };
 
 // ─── Platform Quota Types & API ────────────────────────────
@@ -980,6 +1037,9 @@ export const modelTestApi = {
 export const quotaApi = {
   magpieNames: (baseUrl: string, apiKey: string) =>
     invoke<string[]>("platform_magpie_quota_names", { baseUrl, apiKey }),
+  /** 某平台全部配额档位查询快照（queried_at 升序），供订阅消耗曲线逐档轨迹。 */
+  tierSnapshots: (platformId: number) =>
+    invoke<QuotaTierSnapshot[]>("platform_quota_tier_snapshots", { platformId }),
   query: (baseUrl: string, apiKey: string, platformId?: number, draftRequires?: Record<string, string>) =>
     invoke<PlatformQuota>("platform_query_quota", { baseUrl, apiKey, platformId: platformId ?? null, draftRequires: draftRequires ?? null }),
   queryNewapi: (baseUrl: string, apiKey: string, extra: string, platformId?: number) =>
@@ -1025,6 +1085,7 @@ export function syncProtocolLogo(protocol: Protocol): Promise<void> {
 export interface RateLimitModelOverride {
   concurrency?: number;
   rpm?: number;
+  rps?: number;
   tpm?: number;
 }
 
@@ -1041,6 +1102,7 @@ export interface RateLimitRule {
   timezone?: string;
   concurrency?: number;
   rpm?: number;
+  rps?: number;
   tpm?: number;
   /** 仅平台侧（extra.rate_limits.rules[]）：false = 关掉，网关视为不存在；缺省 = 开。registry 策略不写。 */
   enabled?: boolean;
@@ -1059,6 +1121,7 @@ export function rateLimitRuleError(r: RateLimitRule): "noCondition" | "badWildca
 export interface RateLimitsConfig {
   concurrency?: number;
   rpm?: number;
+  rps?: number;
   tpm?: number;
   rules?: RateLimitRule[];
   /** 导入自 registry 内置策略时记录的来源策略 id（网关只透传不读）。 */
@@ -1094,6 +1157,7 @@ export interface RateLimitsBundle {
 const isRateLimitsEmpty = (r: RateLimitsConfig | undefined) =>
   !r ||
   ((r.rpm ?? 0) === 0 &&
+    (r.rps ?? 0) === 0 &&
     (r.tpm ?? 0) === 0 &&
     (r.concurrency ?? 0) === 0 &&
     (!r.rules || r.rules.length === 0));
@@ -1148,6 +1212,7 @@ export function rateLimitsSummary(b: RateLimitsBundle, windowsLabel: (n: number)
   const r = b.rate_limits;
   if (r?.concurrency) parts.push(`${r.concurrency} CONC`);
   if (r?.rpm) parts.push(`${r.rpm} RPM`);
+  if (r?.rps) parts.push(`${r.rps} RPS`);
   if (r?.tpm) parts.push(`${r.tpm >= 1_000_000 ? `${(r.tpm / 1_000_000).toFixed(1)}M` : formatTpm(r.tpm)} TPM`);
   const w = b.quota_windows?.length ?? 0;
   if (w > 0) parts.push(windowsLabel(w));

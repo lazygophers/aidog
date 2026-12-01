@@ -3,8 +3,9 @@ import { render, fireEvent } from "../../test/render";
 import { describe, it, expect, vi } from "vitest";
 vi.mock("../../domains/platforms/modelPrices", () => ({ useModelPrices: () => new Map() }));
 import { ModelsMatrixSection } from "./ModelsMatrixSection";
+import { slotsToForm } from "../../domains/platforms/slotValue";
 
-const empty = { embedding: [], rerank: [], default: [], sonnet: [], opus: [], haiku: [], gpt: [], jev: [] };
+const empty = slotsToForm(undefined);
 function mount(over: Record<string, unknown>) {
   const onCustomSlotChange = vi.fn();
   const r = render(

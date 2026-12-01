@@ -1,0 +1,104 @@
+name: pr-agent
+
+# 管理员在 PR 评论 /review 手动触发；gate 通过后才进 review job。
+# 触发用 issue_comment 而非 pull_request_target：后者以 base 上下文运行且默认带写权限
+# token 与 secrets，GitHub 官方明确警告其检出不可信 PR 时的暴露面
+# （https://docs.github.com/en/actions/reference/security/secure-use）。
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: read
+  pull-requests: write
+  contents: read
+  actions: read
+
+concurrency:
+  group: pr-agent-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    if: github.event.issue.pull_request && contains(github.event.comment.body, '/review')
+    runs-on: [self-hosted, Linux]
+    container:
+      image: ghcr.io/catthehacker/ubuntu:act-24.04
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.decision.outputs.should_run }}
+    steps:
+      - name: Only /review on a PR
+        id: decision
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+        run: |
+          set -e
+          fail() {
+            echo "$1" >> "$GITHUB_STEP_SUMMARY"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            exit 0   # 静默跳过即可，不把非目标评论搞红整个 workflow
+          }
+
+          # ① 评论体必须恰为 /review（trim 后）
+          BODY="$(printf '%s' "$COMMENT_BODY" | tr -d '[:space:]')"
+          if [ "$BODY" != "/review" ]; then
+            fail "Skipped: comment is not \`/review\`."
+          fi
+
+          # ② 评论者必须是 admin（协作成员 permission API，organization owner 返回 admin）
+          PERM="$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENTER}/permission" --jq .permission)"
+          echo "permission=$PERM" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PERM" != "admin" ]; then
+            fail "Rejected: only admins may trigger \`/review\` (commenter permission: \`$PERM\`)."
+          fi
+
+          # ③ 「build-test 成功后才能手动触发」的实现点：查同一 head SHA 的 build-test
+          #    最新一次 run，conclusion 必须是 success（无 run / 进行中 / 失败均拒绝）。
+          PR_NUM="${{ github.event.issue.number }}"
+          HEAD_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUM}" --jq .head.sha)"
+          RUN_CONCLUSION="$(gh run list --workflow build-test.yml --commit "$HEAD_SHA" \
+            --limit 1 --json conclusion,status --jq 'if length == 0 then "none" else .[0].conclusion end' 2>/dev/null || echo none)"
+          echo "build-test conclusion for ${HEAD_SHA}: ${RUN_CONCLUSION}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RUN_CONCLUSION" != "success" ]; then
+            fail "Rejected: build-test is not green on this head SHA (latest conclusion: \`${RUN_CONCLUSION}\`). Wait for build-test to succeed before triggering \`/review\`."
+          fi
+
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          echo "All gates passed." >> "$GITHUB_STEP_SUMMARY"
+
+  review:
+    name: pr-agent
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
+    runs-on: [self-hosted, Linux]
+    container:
+      image: ghcr.io/catthehacker/ubuntu:act-24.04
+    timeout-minutes: 15
+    steps:
+      # 版本固定 v0.50.0，不用 @latest。该 tag 的 action.yaml 只有两个 artifact 输入，配置走 env；
+      # PR-Agent 只经 GitHub API 读 PR（github_action_runner.py 用 GITHUB_EVENT_PATH 的
+      # pr_url + GITHUB.USER_TOKEN 调 API，docker action 无 checkout 步骤，不执行 PR 代码）——
+      # 以上从 v0.50.0 源码实读核实。残余风险：action 内层 runtime 镜像是 rolling
+      # `pragent/pr-agent:github_action`（action.yaml 自注释建议另 pin digest），未 pin。
+      - name: PR-Agent /review
+        uses: qodo-ai/pr-agent@v0.50.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # litellm handler 读 OPENAI.API_BASE / OPENAI_BASE_URL / OPENAI_API_BASE
+          # （代码事实，研究报告引用固定 commit 519e631e 的 litellm_ai_handler.py；
+          # OS env 不带点，GitHub Actions workflow env 可直接写）。
+          OPENAI_API_BASE: ${{ secrets.OPENAI_BASE_URL }}
+          # github_action_runner.py 读 OPENAI_KEY（或带点的 OPENAI.KEY）→ set OPENAI.KEY。
+          OPENAI_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # 显式覆盖固定 commit 默认 configuration.toml 的非空远程 fallback（官方契约：
+          # docs.pr-agent.ai changing_a_model），防 key 失败时静默回落官方端点外发私有 diff。
+          CONFIG.FALLBACK_MODELS: "[]"
+          # 默认即 true（GITHUB_ACTION_CONFIG.ENABLE_OUTPUT 缺省开），显式写出防上游改默认。
+          GITHUB_ACTION_CONFIG.ENABLE_OUTPUT: "true"
+          # 模型走仓库 Variable（Settings → Secrets and variables → Actions → Variables）
+          # OPENAI_MODEL，页面上改值下次 /review 即生效，不动代码；未配时回落占位。
+          CONFIG.MODEL: ${{ vars.OPENAI_MODEL || 'openai/gpt-4o-mini' }}

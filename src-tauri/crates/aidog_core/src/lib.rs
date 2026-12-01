@@ -50,7 +50,6 @@ pub mod menubar_state;
 // 票 08：内核管理面设置（绑定开关 + Bearer 凭据）。与代理的 `bind_lan` 相互独立。
 pub mod kernel_settings;
 pub mod mcp_tools;
-pub mod media;
 pub mod mcp_server;
 pub mod tool_exec;
 pub mod display_currency;
@@ -59,6 +58,7 @@ pub mod popover;
 // C3 c3-commands 第 2 批：commands_cli_env / commands_config 下沉。
 pub mod cli_env;
 pub mod client_vocab;
+pub mod client_usage_cmd;
 pub mod defaults;
 pub mod settings;
 // C3 c3-commands 第 3 批：commands_system / commands_ai_tools 下沉。
@@ -78,6 +78,10 @@ pub use tray_render::{TrayMenuBuild, refresh_tray_menu};
 mod test_ui_notice;
 #[cfg(test)]
 mod test_update_check;
+/// 测试态 AppCtx 安装器：让吃 `aidog_ctx::db()` 的命令体（client_usage / plugin_bundle 等）
+/// 在无 Tauri 的单测里可达。全测试二进制共享一份内存 Db，用例经 `ctx_tests_lock()` 串行。
+#[cfg(test)]
+pub(crate) mod test_app_ctx;
 
 // reqwest is built with `rustls-no-provider`: the process entry points install the ring
 // provider at startup, so the unit-test binary installs it before any test runs.

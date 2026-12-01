@@ -17,6 +17,7 @@ fn kimi_precise_increment() {
         coef_per_request: 0.0,
         requests_since_real: 0.0,
         unit: String::new(),
+        ..Default::default()
     };
     apply_tier_delta(&mut tier, 0, 1000.0); // 1000 × (100/10000) = 10%
     assert!(
@@ -44,6 +45,7 @@ fn fitted_increment_with_coef() {
         coef_per_request: 0.0,
         requests_since_real: 0.0,
         unit: String::new(),
+        ..Default::default()
     };
     apply_tier_delta(&mut tier, 0, 50_000.0); // 40 + 50000×0.0001 = 45
     assert!(
@@ -69,6 +71,7 @@ fn cold_start_no_estimate() {
         coef_per_request: 0.0,
         requests_since_real: 0.0,
         unit: String::new(),
+        ..Default::default()
     };
     apply_tier_delta(&mut tier, 0, 50_000.0);
     assert!(
@@ -95,6 +98,7 @@ fn calibrate_fits_coef() {
         coef_per_request: 0.0,
         requests_since_real: 0.0,
         unit: String::new(),
+        ..Default::default()
     };
     // 真查得 util_real = 50% → coef = (50-40)/50000 = 0.0002
     let cal = calibrate_tier(&prev, "five_hour", 50.0, false, None, None, now(), "tokens");
@@ -123,6 +127,7 @@ fn calibrate_reset_discards_sample() {
         coef_per_request: 0.0,
         requests_since_real: 0.0,
         unit: String::new(),
+        ..Default::default()
     };
     // 窗口 reset，真值跌到 5%（< 80）→ 丢弃本窗口样本，coef 保留旧值
     let cal = calibrate_tier(&prev, "five_hour", 5.0, false, None, None, now(), "tokens");
@@ -170,9 +175,35 @@ fn calibrate_thresholds() {
 
 #[test]
 fn balance_cost_sums_components() {
-    let c = balance_cost(100, 50, 200, 0, 1e-6, 2e-6, 5e-7, 0.0);
+    let c = balance_cost(100, 50, 200, 0, 0, 1e-6, 2e-6, 5e-7, 0.0, 0.0);
     let expect = 100.0 * 1e-6 + 50.0 * 2e-6 + 200.0 * 5e-7;
     assert!((c - expect).abs() < 1e-15);
+}
+
+// issue 60：1h 桶非 0 时 balance_cost 与 billing::est_cost_from 同输入 base（倍率 1.0）一致，
+// 预估链与计费链同一口径。
+#[test]
+fn balance_cost_1h_bucket_matches_est_cost_from() {
+    let (i, o, cr, cw, cw1h) = (100i64, 50i64, 200i64, 30i64, 40i64);
+    let (ic, oc, cc, cwc, cw1hc) = (1e-6, 2e-6, 5e-7, 3e-7, 6e-7);
+    let c = balance_cost(i, o, cr, cw, cw1h, ic, oc, cc, cwc, cw1hc);
+    let expect = crate::gateway::billing::est_cost_from(
+        i as i32,
+        o as i32,
+        cr as i32,
+        cw as i32,
+        cw1h as i32,
+        ic,
+        oc,
+        cc,
+        cwc,
+        cw1hc,
+        1.0,
+    );
+    assert!(
+        (c - expect).abs() < 1e-15,
+        "balance_cost = {c}, est_cost_from = {expect}"
+    );
 }
 
 #[test]
@@ -368,6 +399,40 @@ fn prompt_count_has_base_increments_per_request() {
         apply_tier_delta(&mut tier, 1, 0.0);
     }
     assert!((tier.est_utilization - 100.0).abs() < 1e-9);
+}
+
+#[test]
+fn glm_coding_points_use_official_model_cache_and_time_weights() {
+    let at_peak = chrono::DateTime::parse_from_rfc3339("2026-11-23T14:00:00+08:00")
+        .unwrap()
+        .timestamp_millis();
+    let off_peak = chrono::DateTime::parse_from_rfc3339("2026-11-23T13:59:00+08:00")
+        .unwrap()
+        .timestamp_millis();
+    let weekend_peak_hour = chrono::DateTime::parse_from_rfc3339("2026-11-28T15:00:00+08:00")
+        .unwrap()
+        .timestamp_millis();
+
+    assert_eq!(glm_coding_points("glm_coding", "glm-5.3", 10_000, 1_000, 20_000, 0, at_peak), Some(12.7));
+    assert_eq!(glm_coding_points("glm_coding", "glm-5.3", 10_000, 1_000, 20_000, 0, off_peak), Some(6.35));
+    assert_eq!(glm_coding_points("glm_coding", "glm-5.3", 10_000, 1_000, 20_000, 0, weekend_peak_hour), Some(6.35));
+    assert_eq!(glm_coding_points("glm_coding", "glm-5.3-flash", 10_000, 1_000, 20_000, 0, at_peak), Some(4.22));
+    assert_eq!(glm_coding_points("glm_coding", "glm-5.4", 10_000, 1_000, 20_000, 0, at_peak), Some(8.4));
+    assert_eq!(glm_coding_points("glm_coding", "glm-4.7", 10_000, 1_000, 20_000, 0, at_peak), Some(0.0));
+    assert_eq!(glm_coding_points("deepseek", "glm-5.3", 10_000, 1_000, 20_000, 0, at_peak), None);
+    // 缓存写入不是缓存命中：与输入同按 Input 系数计（10k input + 10k write = 20k × 6.9 / 10_000 = 13.8）
+    assert_eq!(glm_coding_points("glm_coding", "glm-5.3", 10_000, 0, 0, 10_000, at_peak), Some(13.8));
+}
+
+#[test]
+fn glm_coding_limits_match_published_plan_quotas() {
+    assert_eq!(glm_coding_plan_limit("lite", "five_hour"), Some(2_000.0));
+    assert_eq!(glm_coding_plan_limit("lite", "weekly_limit"), Some(10_000.0));
+    assert_eq!(glm_coding_plan_limit("pro", "five_hour"), Some(12_000.0));
+    assert_eq!(glm_coding_plan_limit("pro", "weekly_limit"), Some(60_000.0));
+    assert_eq!(glm_coding_plan_limit("max", "five_hour"), Some(28_000.0));
+    assert_eq!(glm_coding_plan_limit("max", "weekly_limit"), Some(140_000.0));
+    assert_eq!(glm_coding_plan_limit("enterprise", "five_hour"), None);
 }
 
 // prompt_count 无基数：拟合 coef_per_request，est = util_at_last_real + requests × coef
@@ -596,7 +661,10 @@ mod verdict {
     fn single_tier_full_uses_its_reset() {
         let r = NOW + 3_600_000;
         let q = plan(vec![tier("five_hour", 100.0, None, Some(r))]);
-        assert_eq!(quota_verdict(&q, NOW), QuotaVerdict::Exhausted { until_ms: r });
+        assert_eq!(
+            quota_verdict(&q, NOW),
+            QuotaVerdict::Exhausted { until_ms: r }
+        );
     }
 
     #[test]
@@ -606,13 +674,19 @@ mod verdict {
             tier("five_hour", 100.0, None, Some(r5)),
             tier("weekly_limit", 100.0, None, Some(rw)),
         ]);
-        assert_eq!(quota_verdict(&q, NOW), QuotaVerdict::Exhausted { until_ms: rw });
+        assert_eq!(
+            quota_verdict(&q, NOW),
+            QuotaVerdict::Exhausted { until_ms: rw }
+        );
         // 只有 5h 用完：周档未满，其重置时刻不参与
         let q = plan(vec![
             tier("five_hour", 100.0, None, Some(r5)),
             tier("weekly_limit", 40.0, None, Some(rw)),
         ]);
-        assert_eq!(quota_verdict(&q, NOW), QuotaVerdict::Exhausted { until_ms: r5 });
+        assert_eq!(
+            quota_verdict(&q, NOW),
+            QuotaVerdict::Exhausted { until_ms: r5 }
+        );
     }
 
     #[test]
@@ -620,7 +694,9 @@ mod verdict {
         let q = plan(vec![tier("five_hour", 37.0, Some(0.0), None)]);
         assert_eq!(
             quota_verdict(&q, NOW),
-            QuotaVerdict::Exhausted { until_ms: QUOTA_OPEN_ENDED_UNTIL_MS }
+            QuotaVerdict::Exhausted {
+                until_ms: QUOTA_OPEN_ENDED_UNTIL_MS
+            }
         );
     }
 
@@ -629,12 +705,16 @@ mod verdict {
         let q = plan(vec![tier("five_hour", 100.0, None, None)]);
         assert_eq!(
             quota_verdict(&q, NOW),
-            QuotaVerdict::Exhausted { until_ms: QUOTA_OPEN_ENDED_UNTIL_MS }
+            QuotaVerdict::Exhausted {
+                until_ms: QUOTA_OPEN_ENDED_UNTIL_MS
+            }
         );
         let q = plan(vec![tier("five_hour", 100.0, None, Some(NOW - 1000))]);
         assert_eq!(
             quota_verdict(&q, NOW),
-            QuotaVerdict::Exhausted { until_ms: QUOTA_OPEN_ENDED_UNTIL_MS }
+            QuotaVerdict::Exhausted {
+                until_ms: QUOTA_OPEN_ENDED_UNTIL_MS
+            }
         );
     }
 
@@ -649,7 +729,9 @@ mod verdict {
 
     #[test]
     fn balance_le_zero_exhausted_positive_available() {
-        let open = QuotaVerdict::Exhausted { until_ms: QUOTA_OPEN_ENDED_UNTIL_MS };
+        let open = QuotaVerdict::Exhausted {
+            until_ms: QUOTA_OPEN_ENDED_UNTIL_MS,
+        };
         assert_eq!(quota_verdict(&bal(0.0), NOW), open);
         assert_eq!(quota_verdict(&bal(-1.5), NOW), open);
         assert_eq!(quota_verdict(&bal(0.01), NOW), QuotaVerdict::Available);

@@ -127,7 +127,7 @@ async fn upsert_connect_log_writes_http_connect_row() {
 /// 修复后多源兜底（authority）→ target 非空 → TCP 建连成功 → 200。
 #[tokio::test]
 async fn connect_authority_form_resolves_target() {
-    // mock 上游：accept 即可（handle_connect 只需 connect 成功建链路，upgrade 在 spawn task 内 pending）。
+    // mock 上游：accept 即可（connect::handle_connect 只需 connect 成功建链路，upgrade 在 spawn task 内 pending）。
     let upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let upstream_addr = upstream.local_addr().unwrap();
     tokio::spawn(async move { while upstream.accept().await.is_ok() {} });
@@ -327,7 +327,7 @@ async fn connect_tunnel_flushes_prefetch_to_upstream() {
 /// （false）/ suspect 标记后 → 降级 blind_relay（false）。
 ///
 /// design §4 分流判定 + 失败模式表第 3 行（pinning_suspect → 后续降级）。
-/// ponytail: handle_connect 含 axum spawn + TLS，端到端测过重；抽核心判定逻辑
+/// ponytail: connect::handle_connect 含 axum spawn + TLS，端到端测过重；抽核心判定逻辑
 /// （matches_db && !is_suspect）单测，验三分支组合行为正确。
 /// test_db 默认 seed `*.anthropic.com` + `*.openai.com`（schema_late seed_default_whitelist），
 /// 故 `api.anthropic.com` 命中白名单、`api.unknown.example` 不命中。
@@ -717,7 +717,7 @@ async fn mitm_serve_plaintext_auto_builder_serves_http() {
 
 // ── P2 元数据记账对齐（A timeout / B 熔断 / C last_error）──────────────────────
 
-/// P2-A：`tcp_connect_accounted` 套 `tokio::time::timeout` —— 连不可路由 target（10.255.255.1
+/// P2-A：`connect::tcp_connect_accounted` 套 `tokio::time::timeout` —— 连不可路由 target（10.255.255.1
 /// RFC1918 末尾，路由器丢弃 SYN）+ 短 timeout（1s）→ 必在 1s 级别返 Err(())，不会挂满 OS 默认 ~75s。
 ///
 /// 关键断言：返回时间 < 3s（防回归：若漏套 timeout，OS 默认 TCP SYN retry ~75s 才失败，
@@ -923,9 +923,9 @@ fn c8_degrade_reason_io_error_label() {
 ///
 /// 已由 connect_mitm_non_candidate_blind_relay_no_regression 覆盖（断言 200 隧道建立）。
 /// 此处补「read_buf 非空（speculative read 命中）→ 跳 MITM 直接 blind_relay」判定逻辑
-/// 锚点 —— 验证 handle_connect 的 read_buf 非空分支与白名单未命中分支都走 blind_relay。
+/// 锚点 —— 验证 connect::handle_connect 的 read_buf 非空分支与白名单未命中分支都走 blind_relay。
 ///
-/// ponytail: handle_connect 含 axum spawn 过重，抽核心判定条件单测（与 ST4
+/// ponytail: connect::handle_connect 含 axum spawn 过重，抽核心判定条件单测（与 ST4
 /// connect_mitm_route_split_whitelist_and_suspect 同款策略）：
 /// `mitm_candidate = matches_db(host) && !is_suspect(host) && read_buf.is_empty()`，
 /// 任一 false 走 blind_relay。
@@ -948,11 +948,11 @@ async fn c8_blind_relay_paths_skip_mitm() {
     assert!(suspect, "mark_suspect 后 host 在 suspect 集");
     // mitm_candidate = hit && !suspect = false → blind_relay（design 失败模式表第 3 行）。
     // 路径 4c: read_buf 非空 → blind_relay（不进 MITM，避免 prepend preface 字节复杂度）。
-    //   判定：read_buf 非空短路 MITM 路径（handle_connect 内 parts.read_buf.is_empty() gate）。
+    //   判定：read_buf 非空短路 MITM 路径（connect::handle_connect 内 parts.read_buf.is_empty() gate）。
     let read_buf_non_empty = true;
     assert!(
         read_buf_non_empty,
-        "read_buf 非空 → blind_relay（handle_connect 内短路 MITM 分支）"
+        "read_buf 非空 → blind_relay（connect::handle_connect 内短路 MITM 分支）"
     );
     // 清理：reset 让后续测试不被污染。
     mitm_state().reset_suspects().await;
@@ -1477,4 +1477,158 @@ async fn ai_tunnel_row_stores_up_down_bytes_and_url_in_summary() {
     assert_eq!(r.up_bytes, 1234);
     assert_eq!(r.down_bytes, 5678);
     assert_eq!(r.request_url, "api.example.com:443");
+}
+
+// ─── 批次 4 补测：认证解析矩阵 / TCP 超时记账 / 非 MITM 502 早返 ──────────────
+
+#[test]
+fn basic_proxy_username_full_matrix() {
+    let h = |v: Option<&str>| {
+        let mut map = axum::http::HeaderMap::new();
+        if let Some(v) = v {
+            map.insert("proxy-authorization", v.parse().unwrap());
+        }
+        map
+    };
+    // 无认证头 → Ok(None)
+    assert!(matches!(connect::basic_proxy_username(&h(None)), Ok(None)));
+    // 非 Basic 前缀 → Err
+    assert!(connect::basic_proxy_username(&h(Some("Bearer xyz"))).is_err());
+    // 坏 base64 → Err
+    assert!(connect::basic_proxy_username(&h(Some("Basic %%%not-b64"))).is_err());
+    // base64 解出非 UTF-8 → Err
+    use base64::Engine as _;
+    let bad_utf8 = base64::engine::general_purpose::STANDARD.encode([0xff, 0xfe, 0x01]);
+    assert!(connect::basic_proxy_username(&h(Some(&format!("Basic {bad_utf8}")))).is_err());
+    // 解出但缺 `:` 分隔 → Err
+    let no_colon = base64::engine::general_purpose::STANDARD.encode("useronly");
+    assert!(connect::basic_proxy_username(&h(Some(&format!("Basic {no_colon}")))).is_err());
+    // 合法 → username
+    let ok = base64::engine::general_purpose::STANDARD.encode("team-1:pw");
+    assert_eq!(
+        connect::basic_proxy_username(&h(Some(&format!("Basic {ok}")))).unwrap().as_deref(),
+        Some("team-1")
+    );
+}
+
+#[test]
+fn url_safe_group_name_matrix() {
+    assert!(!connect::is_url_safe_group_name(""));
+    assert!(connect::is_url_safe_group_name("a-b_c.d"));
+    assert!(!connect::is_url_safe_group_name("a b"));
+    assert!(!connect::is_url_safe_group_name("a/b"));
+    assert!(!connect::is_url_safe_group_name("组"));
+}
+
+#[tokio::test]
+async fn resolve_connect_auth_covers_all_variants() {
+    let db = test_support::test_db().await;
+    aidog_db::create_group(&db, test_support::sample_group("team-1", vec![]))
+        .await
+        .unwrap();
+    let h = |v: &str| {
+        let mut map = axum::http::HeaderMap::new();
+        map.insert("proxy-authorization", v.parse().unwrap());
+        map
+    };
+    use base64::Engine as _;
+    let enc = |s: &str| base64::engine::general_purpose::STANDARD.encode(s);
+    // 无头
+    assert!(matches!(
+        connect::resolve_connect_auth(&db, &axum::http::HeaderMap::new()).await,
+        connect::ConnectAuth::Absent
+    ));
+    // 格式坏 → 407 分支
+    assert!(matches!(
+        connect::resolve_connect_auth(&db, &h("Basic %%%")).await,
+        connect::ConnectAuth::Malformed
+    ));
+    // 非 URL-safe 用户名 → Unknown（不绑定）
+    match connect::resolve_connect_auth(&db, &h(&format!("Basic {}", enc("a b:pw")))).await {
+        connect::ConnectAuth::Unknown(u) => assert_eq!(u, "a b"),
+        other => panic!("expected Unknown, got {other:?}"),
+    }
+    // URL-safe 但查无此 group → Unknown
+    match connect::resolve_connect_auth(&db, &h(&format!("Basic {}", enc("nobody:pw")))).await {
+        connect::ConnectAuth::Unknown(u) => assert_eq!(u, "nobody"),
+        other => panic!("expected Unknown, got {other:?}"),
+    }
+    // 命中 group → Bound 且 group_key 就位
+    match connect::resolve_connect_auth(&db, &h(&format!("Basic {}", enc("team-1:pw")))).await {
+        connect::ConnectAuth::Bound(g) => assert_eq!(g.group_key, "team-1"),
+        other => panic!("expected Bound, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn tcp_connect_accounted_timeout_records_last_error() {
+    let state = make_state().await;
+    // 不可路由地址（RFC1918 保留段末尾，本机栈快速静默丢包语义；1s 超时确定性触发）
+    let p = aidog_db::create_platform(
+        &state.db,
+        CreatePlatform {
+            name: "slow-host".into(),
+            platform_type: Protocol::Anthropic,
+            base_url: "http://10.255.255.1:81/v1".into(),
+            api_key: "sk".into(),
+            extra: String::new(),
+            models: None,
+            available_models: None,
+            endpoints: None,
+            manual_budgets: None,
+            auto_group: None,
+            join_group_ids: None,
+            expires_at: None,
+            quota_source: None,
+        },
+    )
+    .await
+    .unwrap();
+    let r = connect::tcp_connect_accounted(&state, "10.255.255.1:81", p.id, 1).await;
+    assert!(r.is_err(), "不可路由地址必须失败");
+    let row = aidog_db::get_platform(&state.db, p.id).await.unwrap().unwrap();
+    // 沙箱对非回环 connect 直接 EPERM（非超时）；两者都走同一失败记账分支 → last_error
+    assert!(
+        row.last_error.contains("timeout") || row.last_error.contains("TCP error"),
+        "失败须落平台 last_error: {:?}",
+        row.last_error
+    );
+}
+
+#[tokio::test]
+async fn connect_non_candidate_dead_target_returns_502() {
+    let state = make_state().await;
+    // 本地死端口（TCP connect 立即 refused）→ 非 MITM 候选 → 502 早返
+    aidog_db::create_platform(
+        &state.db,
+        CreatePlatform {
+            name: "dead".into(),
+            platform_type: Protocol::Anthropic,
+            base_url: "http://127.0.0.1:9/v1".into(),
+            api_key: "sk".into(),
+            extra: String::new(),
+            models: None,
+            available_models: None,
+            endpoints: None,
+            manual_budgets: None,
+            auto_group: None,
+            join_group_ids: None,
+            expires_at: None,
+            quota_source: None,
+        },
+    )
+    .await
+    .unwrap();
+    let req = HttpRequest::builder()
+        .method("CONNECT")
+        .uri("127.0.0.1:9")
+        .body(Body::empty())
+        .unwrap();
+    let resp = connect::handle_connect(AxumState(state.clone()), req, "req-batch4".into()).await;
+    assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    assert!(
+        String::from_utf8_lossy(&body).contains("connect 127.0.0.1:9 failed"),
+        "{}", String::from_utf8_lossy(&body)
+    );
 }

@@ -2,7 +2,7 @@
 // 测试响应正文（耗时已由调用方分离展示）的解析渲染：
 //   - 先 JSON.parse，匹配已知结构（error / usage / message / choices）→ 结构化 key-value 视图。
 //   - 解析失败或未知结构 → 回退原始文本（pre-wrap，不崩）。
-// 供 ModelTestPanel / PlatformCard 最近测试详情统一消费，禁页内重复造解析逻辑。
+// 供 ModelTestPanel / PlatformRow 最近测试详情统一消费，禁页内重复造解析逻辑。
 
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -55,17 +55,17 @@ export function parseTestBody(raw: string, t: TFunction): ParsedTestBody {
     if (typeof err === "object") {
       const e = err as Record<string, unknown>;
       const msg = toDisplay(e.message);
-      if (msg) rows.push({ label: t("testBody.errorMessage", "错误信息"), value: msg });
+      if (msg) rows.push({ label: t("testBody.errorMessage", "Error message"), value: msg });
       const type = toDisplay(e.type);
-      if (type) rows.push({ label: t("testBody.errorType", "错误类型"), value: type });
+      if (type) rows.push({ label: t("testBody.errorType", "Error type"), value: type });
       const code = toDisplay(e.code);
-      if (code) rows.push({ label: t("testBody.errorCode", "错误码"), value: code });
+      if (code) rows.push({ label: t("testBody.errorCode", "Error code"), value: code });
       // error 对象存在但无可识别子字段 → 整体序列化兜底
       if (!msg && !type && !code) {
-        rows.push({ label: t("testBody.error", "错误"), value: toDisplay(err) });
+        rows.push({ label: t("testBody.error", "Error"), value: toDisplay(err) });
       }
     } else {
-      rows.push({ label: t("testBody.error", "错误"), value: toDisplay(err) });
+      rows.push({ label: t("testBody.error", "Error"), value: toDisplay(err) });
     }
   }
 
@@ -74,18 +74,18 @@ export function parseTestBody(raw: string, t: TFunction): ParsedTestBody {
   if (usage != null && typeof usage === "object") {
     const u = usage as Record<string, unknown>;
     const input = toDisplay(u.input_tokens ?? u.prompt_tokens);
-    if (input) rows.push({ label: t("testBody.inputTokens", "输入 tokens"), value: input });
+    if (input) rows.push({ label: t("testBody.inputTokens", "Input tokens"), value: input });
     const output = toDisplay(u.output_tokens ?? u.completion_tokens);
-    if (output) rows.push({ label: t("testBody.outputTokens", "输出 tokens"), value: output });
+    if (output) rows.push({ label: t("testBody.outputTokens", "Output tokens"), value: output });
   }
 
   // model
   const model = toDisplay(obj.model);
-  if (model) rows.push({ label: t("testBody.model", "模型"), value: model });
+  if (model) rows.push({ label: t("testBody.model", "Model"), value: model });
 
   // 文本内容：Anthropic content[].text / OpenAI choices[].message.content
   const content = extractContentText(obj);
-  if (content) rows.push({ label: t("testBody.content", "响应内容"), value: content });
+  if (content) rows.push({ label: t("testBody.content", "Response content"), value: content });
 
   if (rows.length > 0) return { kind: "known", rows };
   return { kind: "raw", text };
@@ -128,7 +128,7 @@ export function TestResultBody({ body }: TestResultBodyProps) {
   const { t } = useTranslation();
   const parsed = parseTestBody(body, t);
   // 萤火虫 reveal: 测试结果详情入场淡入上移 (一次, 进入视口触发)
-  // ponytail: 不加 glass-surface — PlatformCard 调用方已用 glass-surface 包裹 (line 1007), 嵌套玻璃是噪音
+  // ponytail: 不加 glass-surface — PlatformRow 调用方已用 glass-surface 包裹 (line 1007), 嵌套玻璃是噪音
   const { ref, shown } = useReveal<HTMLDivElement>(0);
 
   if (parsed.kind === "raw") {

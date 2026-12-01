@@ -22,6 +22,18 @@ vi.mock("../../domains/platforms/defaults", () => ({
   getProtocolLabelMap: vi.fn().mockResolvedValue({ glm: "智谱 GLM", openrouter: "OpenRouter", aihubmix: "AIHubMix" }),
 }));
 
+// Radix Select 换原生 select 桩（照 editors/_shared.test.tsx idiom）。
+// SelectItem 渲染 null：option 文本不进 DOM，避免与行内平台名文本查询互相污染。
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children, value, onValueChange }: { children: unknown; value: string; onValueChange: (v: string) => void }) => (
+    <select data-testid="select" value={value} onChange={(e) => onValueChange(e.target.value)}>{children}</select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: unknown }) => children,
+  SelectItem: ({ value }: { value: string }) => <option value={value}>{value}</option>,
+}));
+
 // 票 10：复制统一走 services/platform（按 Tauri / 浏览器分流），mock 换到那一层。
 const writeText = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("../../services/platform", () => ({ writeText }));
@@ -230,5 +242,140 @@ describe("ModelInfoTab", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("tab", { name: /OpenRouter/ })).toBeInTheDocument();
     expect(within(dialog).getByText("modelInfo.priceRefOnly")).toBeInTheDocument();
+  });
+});
+
+// ── 批次 13 补测：筛选 / 分页 / 兜底单价 / snapshot 失败 / 弹窗关闭 ──
+
+describe("ModelInfoTab — 筛选与分页（批次 13）", () => {
+  beforeEach(() => {
+    snapshotMock.mockReset().mockResolvedValue(SNAPSHOT);
+    writeText.mockClear();
+    settingsGetMock.mockReset().mockResolvedValue({
+      registry_last_updated: 0,
+      fallback_input_price: 3,
+      fallback_output_price: 3,
+    });
+  });
+
+  function bigSnapshot(): ModelInfoSnapshot {
+    const groups = Array.from({ length: 60 }, (_, i) => ({
+      canonical_model: `bulk-${i}`,
+      display_name: `Bulk ${i}`,
+      primary_platform: "glm",
+      entries: [entry({ platform_code: "glm", model_id: `bulk-${i}` })],
+    }));
+    return { ...SNAPSHOT, groups: [...SNAPSHOT.groups, ...groups] };
+  }
+
+  it("snapshot 失败 → toast 显错误", async () => {
+    snapshotMock.mockRejectedValue("snap-down");
+    render(<ModelInfoTab />);
+    expect(await screen.findByText("snap-down")).toBeInTheDocument();
+  });
+
+  it("搜索命中三路：display_name / canonical_model / entry.model_id", async () => {
+    snapshotMock.mockResolvedValue({
+      ...SNAPSHOT,
+      groups: [
+        {
+          canonical_model: "cand-1",
+          display_name: "Model X",
+          primary_platform: "glm",
+          entries: [entry({ platform_code: "glm", model_id: "m-1" })],
+        },
+        {
+          canonical_model: "other-2",
+          display_name: "Other Y",
+          primary_platform: "openrouter",
+          entries: [entry({ platform_code: "openrouter", model_id: "n-2" })],
+        },
+      ],
+    });
+    render(<ModelInfoTab />);
+    await screen.findByText("cand-1");
+    const search = screen.getByPlaceholderText("modelInfo.searchPlaceholder");
+    // 行内显示 canonical_model：display_name 命中后只剩 cand-1
+    fireEvent.change(search, { target: { value: "model x" } });
+    expect(await screen.findByText("cand-1")).toBeInTheDocument();
+    expect(screen.queryByText("other-2")).not.toBeInTheDocument();
+    // canonical_model 命中
+    fireEvent.change(search, { target: { value: "cand" } });
+    expect(await screen.findByText("cand-1")).toBeInTheDocument();
+    expect(screen.queryByText("other-2")).not.toBeInTheDocument();
+    // entry.model_id 命中
+    fireEvent.change(search, { target: { value: "n-2" } });
+    expect(await screen.findByText("other-2")).toBeInTheDocument();
+    expect(screen.queryByText("cand-1")).not.toBeInTheDocument();
+  });
+
+  it("平台 / 能力筛选 + 官方开关 + 一键清除", async () => {
+    render(<ModelInfoTab />);
+    await screen.findByText("glm-4.6");
+    const selects = screen.getAllByTestId("select");
+    // 平台筛选：仅含 glm 条目的组保留，mystery（openrouter）被滤掉
+    fireEvent.change(selects[0], { target: { value: "glm" } });
+    await waitFor(() => expect(screen.queryByText("mystery-model")).not.toBeInTheDocument());
+    fireEvent.change(selects[0], { target: { value: "__none__" } });
+    await waitFor(() => expect(screen.getByText("mystery-model")).toBeInTheDocument());
+    // 能力筛选：mystery 无 capabilities
+    fireEvent.change(selects[1], { target: { value: "tool_use" } });
+    await waitFor(() => expect(screen.queryByText("mystery-model")).not.toBeInTheDocument());
+    fireEvent.change(selects[1], { target: { value: "__none__" } });
+    // 官方开关：mystery 条目 official=false
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(screen.queryByText("mystery-model")).not.toBeInTheDocument());
+    // 出现清除按钮 → 点掉后全部回来
+    fireEvent.click(screen.getByRole("button", { name: /modelInfo.clearFilter/ }));
+    await waitFor(() => expect(screen.getByText("mystery-model")).toBeInTheDocument());
+    expect((screen.getByRole("switch") as HTMLButtonElement).dataset.state).toBe("unchecked");
+  });
+
+  it("分页：每页数量切换 + 跳页", async () => {
+    snapshotMock.mockResolvedValue(bigSnapshot());
+    render(<ModelInfoTab />);
+    await screen.findByText("glm-4.6");
+    const selects = screen.getAllByTestId("select");
+    // pageSize 50 → 20：页数变多
+    fireEvent.change(selects.at(-1)!, { target: { value: "20" } });
+    await waitFor(() => expect(screen.getByTitle("Last")).toBeInTheDocument());
+    // 跳页输入键入 2 + Enter → 第二页内容
+    const jump = screen.getByPlaceholderText("#");
+    fireEvent.change(jump, { target: { value: "2" } });
+    fireEvent.keyDown(jump, { key: "Enter" });
+    await waitFor(() => expect(screen.getByText("bulk-20")).toBeInTheDocument());
+    expect(screen.queryByText("bulk-0")).not.toBeInTheDocument();
+  });
+
+  it("搜索词同时过滤平台维度左侧列表", async () => {
+    render(<ModelInfoTab />);
+    await screen.findByText("glm-4.6");
+    fireEvent.change(screen.getByPlaceholderText("modelInfo.searchPlaceholder"), { target: { value: "op" } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "modelInfo.tabPlatforms" }), { button: 0 });
+    await screen.findByText("modelInfo.selectPlatform");
+    expect(screen.getByText("OpenRouter")).toBeInTheDocument();
+    expect(screen.queryByText("智谱 GLM")).not.toBeInTheDocument();
+  });
+
+  it("详情弹窗 Escape 关闭", async () => {
+    render(<ModelInfoTab />);
+    fireEvent.click(await screen.findByText("mystery-model"));
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("兜底单价输入：改动回传 priceSyncApi.set", async () => {
+    const setSpy = vi.fn().mockResolvedValue(undefined);
+    const apiMod = await import("../../services/api");
+    vi.mocked(apiMod.priceSyncApi.set as unknown as ReturnType<typeof vi.fn>).mockImplementation(setSpy);
+    render(<ModelInfoTab />);
+    await screen.findByText("glm-4.6");
+    const nums = document.querySelectorAll<HTMLInputElement>('input[type="number"][min="0"][step="0.1"]');
+    expect(nums.length).toBe(2);
+    fireEvent.change(nums[0], { target: { value: "4.5" } });
+    fireEvent.change(nums[1], { target: { value: "6" } });
+    await waitFor(() => expect(setSpy).toHaveBeenCalled());
+    expect(nums[1].value).toBe("6");
   });
 });

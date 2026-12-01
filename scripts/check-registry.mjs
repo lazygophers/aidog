@@ -41,6 +41,9 @@ const PROTOCOL_VOCAB = new Set([
 
 // price.currency 值域（与 model.schema.json price.currency enum 同步，票 17）
 const CURRENCY_VOCAB = new Set(["CNY", "USD", "EUR", "JPY"]);
+// reasoning_effort 档位词表（supported_reasoning_efforts；与 model.schema.json enum 同步）。
+// 现网观测值全集：OpenAI 官方 none/minimal/low/medium/high + 上游声明扩展 xhigh/max。
+const EFFORT_VOCAB = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
 // rate_limit_error_codes 码义词表（与 platform.schema.json enum 对称）
 const RATE_LIMIT_CODE_VOCAB = new Set(["rate_limit", "overloaded"]);
@@ -97,6 +100,19 @@ function walkModels(dir, baseRel, rel, out, ids) {
           const cur = doc.price?.currency;
           if (cur != null && !CURRENCY_VOCAB.has(cur)) {
             failures.push([relFile, `price.currency 含词表外值: ${cur}`]);
+          }
+          // supported_reasoning_efforts 可选闸门字段（2026-11-25）：缺失不算错，出现时必须是
+          // 非空字符串数组且值在 effort 词表内（与 model.schema.json enum 同步）。
+          const sre = doc.supported_reasoning_efforts;
+          if (sre !== undefined) {
+            if (!Array.isArray(sre) || sre.length === 0) {
+              failures.push([relFile, "supported_reasoning_efforts 出现时必须是非空数组"]);
+            } else {
+              const badSre = sre.filter((v) => !EFFORT_VOCAB.has(v));
+              if (badSre.length) {
+                failures.push([relFile, `supported_reasoning_efforts 含词表外值: ${badSre.join(", ")}`]);
+              }
+            }
           }
           ids.push(doc.model_id);
           modelMeta.push({
@@ -270,6 +286,13 @@ for (const entry of indexDoc.platforms) {
   if (notListed.length) {
     failures.push([`platforms/${code}/platform.json`, `models 槽位值不在 model_list.default 内: ${notListed.join(", ")}`]);
   }
+  // 其他平台的历史缺口暂为警告，修齐后应升级为硬错误。
+  const unlistedModels = [...idSet].filter((id) => !listed.has(id)).sort();
+  if (unlistedModels.length) {
+    const msg = `models 目录有 ${unlistedModels.length} 个 model id 不在 model_list.default: ${unlistedModels.join(", ")}`;
+    if (code === "opencode_zen") failures.push([`platforms/${code}/platform.json`, msg]);
+    else warnings.push(`platforms/${code}: ${msg}`);
+  }
   for (const branch of Object.values(platformDoc.model_list ?? {})) {
     for (const id of branch ?? []) refs.add(id);
   }
@@ -402,11 +425,14 @@ for (const start of predByCanon.keys()) {
 // 但字面写法不同 = JSON round-trip 指纹（2e-06 被重写成 0.000002，值等字面漂移），硬错。
 // 批量改数据必须文本级插入/替换（同 bump-registry-last-updated.mjs 约束）。无 diff / 非 git 环境跳过。
 const NUMBER_RE = /-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?/g;
+// 字符串值内也含数字（version "1"→"001"、快照日期），合法文本级编辑会命中
+// NUMBER_RE——比对前剥掉字符串字面，只看数值位置的 token（真指纹 2e-06→0.000002 仍能抓）。
+const stripStrings = (text) => text.replace(/"(?:[^"\\]|\\.)*"/g, '""');
 function numericMultiset(text) {
-  return JSON.stringify((text.match(NUMBER_RE) ?? []).map(Number).sort((a, b) => a - b));
+  return JSON.stringify((stripStrings(text).match(NUMBER_RE) ?? []).map(Number).sort((a, b) => a - b));
 }
 function literalMultiset(text) {
-  return JSON.stringify((text.match(NUMBER_RE) ?? []).sort());
+  return JSON.stringify((stripStrings(text).match(NUMBER_RE) ?? []).sort());
 }
 try {
   const changed = execFileSync("git", ["diff", "--name-only", "--", registryDir], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
@@ -476,6 +502,10 @@ if (Number.isFinite(covMin) && covMin > 0) {
 // ⑪ token 语义护栏：context_window 不得小于 max_input_tokens；默认 warning，
 // AIDOG_REGISTRY_SEMANTIC_STRICT=1 升级为失败。历史镜像存在平台实际限制差异，
 // 先提示再逐平台取证，避免把合法平台限制误判成全局硬错。
+if (warnings.length) {
+  console.log(`registry warning：${warnings.length} 项`);
+  for (const w of warnings) console.log(`  ${w}`);
+}
 if (failures.length) {
   console.error(`registry 校验失败：${failures.length} 处 / ${checked} 个文件`);
   for (const [file, msg] of failures) console.error(`  ${file}: ${msg}`);
@@ -485,9 +515,4 @@ console.log(`registry schema 校验通过：${checked} 个文件（1 index + pla
 if (semanticWarnings.length) {
   console.log(`registry semantic warning：${semanticWarnings.length} 个模型的 context_window 小于 max_input_tokens（AIDOG_REGISTRY_SEMANTIC_STRICT=1 时报错）`);
   for (const warning of semanticWarnings) console.log(`  ${warning}`);
-}
-if (warnings.length) {
-  console.log(`registry warning：${warnings.length} 个平台引用了无文件的 model id（中转平台常见，AIDOG_REGISTRY_STRICT=1 时报错）`);
-  // 票 #19：逐平台明细（原先只汇总会数，43 平台谁缺多少条不可见）
-  for (const w of warnings) console.log(`  ${w}`);
 }

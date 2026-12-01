@@ -342,3 +342,185 @@ async fn minimax_base_resp_errors_and_empty_remains() {
     assert!(q4.success);
     assert!(q4.coding_plan.unwrap().tiers.is_empty());
 }
+
+// ── commandcode（4 端点链：whoami → credits / subscriptions → summary）──
+
+const CC_SUBS_BODY: &str = r#"{"data":{"planId":"individual-pro","status":"active",
+    "currentPeriodStart":"2026-11-01T00:00:00Z","currentPeriodEnd":"2026-12-01T00:00:00Z"}}"#;
+const CC_SUMMARY_BODY: &str = r#"{"totalCost":12.5,"totalCount":100,"periodBasis":"billing-period"}"#;
+
+async fn cc_run(
+    credits_body: &'static str,
+) -> (
+    crate::quota::PlatformQuota,
+    std::sync::Arc<std::sync::Mutex<Vec<super::test_stub::Recorded>>>,
+) {
+    let (stub, log) = spawn_capture(vec![
+        ("/alpha/whoami", 200, r#"{"org":{"id":"org_1","login":"u"}}"#),
+        ("/alpha/billing/credits", 200, credits_body),
+        ("/alpha/billing/subscriptions", 200, CC_SUBS_BODY),
+        ("/alpha/usage/summary", 200, CC_SUMMARY_BODY),
+    ])
+    .await;
+    let s = retarget(
+        &script_for("commandcode"),
+        "https://api.commandcode.ai",
+        &stub,
+    );
+    let q = run(&s, &stub).await;
+    (q, log)
+}
+
+#[tokio::test]
+async fn commandcode_windows_balance_and_chain() {
+    // 真实形状（2026-11-21 实测）：windowLimits 在 credits 响应顶层，与 credits 键平级；
+    // planId 只在 subscriptions.data.planId，credits.credits 内无 planId
+    let (q, log) = cc_run(
+        r#"{"credits":{"belowThreshold":false,"creditThreshold":0.5,"monthlyCredits":25,
+            "purchasedCredits":5,"freeCredits":2},
+            "windowLimits":{"limited":true,"exceeded":null,
+                "fiveHour":{"used":10,"cap":40,"exceeded":false,"resetAt":1750000000000},
+                "weekly":{"used":70,"cap":200,"exceeded":false,"resetAt":1750000000123}},
+            "sandboxAccess":true,"sandboxMinutes":0}"#,
+    )
+    .await;
+    assert!(q.success, "{:?}", q.error);
+    let cp = q.coding_plan.as_ref().unwrap();
+    assert_eq!(cp.level.as_deref(), Some("individual-pro"));
+    let t = &cp.tiers;
+    assert_eq!(t.len(), 3);
+    assert_eq!(t[0].name, "five_hour");
+    assert!((t[0].utilization - 25.0).abs() < 1e-9, "used/cap = 10/40");
+    assert_eq!(t[0].limit, Some(40.0));
+    assert_eq!(t[0].remaining, Some(30.0));
+    assert_eq!(
+        t[0].resets_at.as_deref(),
+        Some("2025-06-15T15:06:40+00:00"),
+        "resetAt epoch ms → ISO"
+    );
+    assert_eq!(t[1].name, "weekly_limit");
+    assert!((t[1].utilization - 35.0).abs() < 1e-9, "70/200");
+    assert_eq!(
+        t[1].resets_at.as_deref(),
+        Some("2025-06-15T15:06:40.123+00:00")
+    );
+    // 月档：used = summary.totalCost，上限 = credits.credits.monthlyCredits，
+    // resets_at = subscriptions.data.currentPeriodEnd；monthlyCredits<=0 / 缺字段不输出
+    assert_eq!(t[2].name, "monthly");
+    assert!((t[2].utilization - 50.0).abs() < 1e-9, "12.5/25");
+    assert_eq!(t[2].limit, Some(25.0));
+    assert_eq!(t[2].remaining, Some(12.5));
+    assert_eq!(
+        t[2].resets_at.as_deref(),
+        Some("2026-12-01T00:00:00Z"),
+        "currentPeriodEnd ISO 字符串原样透传"
+    );
+    // 余额 = monthly + purchased + free；used = summary.totalCost；total = remaining + used
+    let b = q.balance.as_ref().unwrap();
+    assert!((b.remaining - 32.0).abs() < 1e-9);
+    assert!((b.used.unwrap() - 12.5).abs() < 1e-9);
+    assert!((b.total.unwrap() - 44.5).abs() < 1e-9);
+    assert_eq!(b.currency, "USD");
+    assert!(b.is_valid);
+    // 链路顺序 + 参数透传 + Bearer
+    let log = log.lock().unwrap();
+    assert_eq!(log.len(), 4);
+    assert_eq!(log[0].path, "/alpha/whoami?limits=1");
+    assert!(log[1].path.starts_with("/alpha/billing/credits?orgId=org_1"));
+    assert!(
+        log[2]
+            .path
+            .starts_with("/alpha/billing/subscriptions?orgId=org_1")
+    );
+    assert!(
+        log[3]
+            .path
+            .starts_with("/alpha/usage/summary?orgId=org_1&since=2026-11-01"),
+        "summary 带 since=currentPeriodStart"
+    );
+    for r in log.iter() {
+        assert_eq!(r.authorization, "Bearer sk-test");
+    }
+}
+
+#[tokio::test]
+async fn commandcode_error_paths() {
+    // 缺省形态：无 windowLimits / monthlyCredits 键缺失 → 月档不输出，其余空 tiers；level 仍取 subs planId
+    let (q, _) = cc_run(r#"{"credits":{"purchasedCredits":0,"freeCredits":0}}"#).await;
+    assert!(q.success, "{:?}", q.error);
+    let cp = q.coding_plan.unwrap();
+    assert!(cp.tiers.is_empty());
+    assert_eq!(cp.level.as_deref(), Some("individual-pro"));
+    let b = q.balance.as_ref().unwrap();
+    assert_eq!(b.remaining, 0.0);
+    assert_eq!(b.used.unwrap(), 12.5, "used = summary.totalCost");
+    assert_eq!(b.total, Some(12.5));
+
+    // 401 → http.get 抛 HTTP 401，脚本透传
+    let (stub, _) = spawn_capture(vec![(
+        "/alpha/whoami",
+        401,
+        r#"{"success":false,"error":{"code":"UNAUTHORIZED"}}"#,
+    )])
+    .await;
+    let s = retarget(
+        &script_for("commandcode"),
+        "https://api.commandcode.ai",
+        &stub,
+    );
+    let q3 = run(&s, &stub).await;
+    assert!(!q3.success);
+    assert!(
+        q3.error.as_deref().unwrap_or("").starts_with("HTTP 401"),
+        "401 → error 透传: {:?}",
+        q3.error
+    );
+}
+
+#[tokio::test]
+async fn commandcode_org_null_personal_account() {
+    // 个人账号 whoami org:null（实锤 2026-11-21 request_log）：不带 orgId 照常取数，对齐官方 CLI
+    let (stub, log) = spawn_capture(vec![
+        (
+            "/alpha/whoami",
+            200,
+            r#"{"success":true,"user":{"id":"u1","userName":"tester"},"org":null}"#,
+        ),
+        ("/alpha/billing/credits", 200, r#"{"credits":{"monthlyCredits":20,"purchasedCredits":0,"freeCredits":0}}"#),
+        ("/alpha/billing/subscriptions", 200, CC_SUBS_BODY),
+        ("/alpha/usage/summary", 200, CC_SUMMARY_BODY),
+    ])
+    .await;
+    let s = retarget(
+        &script_for("commandcode"),
+        "https://api.commandcode.ai",
+        &stub,
+    );
+    let q = run(&s, &stub).await;
+    assert!(q.success, "{:?}", q.error);
+    let l = log.lock().unwrap();
+    assert_eq!(l[0].path, "/alpha/whoami?limits=1");
+    assert_eq!(l[1].path, "/alpha/billing/credits", "org:null 不带 orgId 参数");
+    assert_eq!(l[2].path, "/alpha/billing/subscriptions");
+    assert_eq!(
+        l[3].path, "/alpha/usage/summary?since=2026-11-01T00%3A00%3A00Z",
+        "summary 只带 since"
+    );
+    let b = q.balance.as_ref().unwrap();
+    assert_eq!(b.remaining, 20.0);
+    assert_eq!(b.used.unwrap(), 12.5);
+    assert_eq!(b.total, Some(32.5));
+    // 月档 org:null 照常输出：utilization = 12.5/20
+    let t = &q.coding_plan.as_ref().unwrap().tiers;
+    assert_eq!(t.len(), 1);
+    assert_eq!(t[0].name, "monthly");
+    assert!((t[0].utilization - 62.5).abs() < 1e-9, "12.5/20");
+    assert_eq!(t[0].limit, Some(20.0));
+    assert_eq!(t[0].remaining, Some(7.5));
+    assert_eq!(t[0].resets_at.as_deref(), Some("2026-12-01T00:00:00Z"));
+    assert_eq!(
+        q.coding_plan.as_ref().unwrap().level.as_deref(),
+        Some("individual-pro"),
+        "org:null 时 level 仍取 subscriptions.data.planId"
+    );
+}

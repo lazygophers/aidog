@@ -148,7 +148,7 @@ function renderPicker(props: Partial<Parameters<typeof TimePicker>[0]> = {}) {
   // document.body 里残留前面 modal 测试的 picker，全局查询会点错组件。
   const { container } = render(
     <TimePicker
-      suffix="止"
+      suffix="End"
       hour={12}
       minute={0}
       maxHour={24}
@@ -276,13 +276,13 @@ describe("WindowsEditModal — 摘要行 scope/跨天", () => {
 
   it("跨天窗口（止<起）→ 摘要出「次日」徽标", () => {
     const { container } = renderModal([{ start_hour: 22, end_hour: 6, multiplier: 1.0 }]);
-    expect(container.textContent).toContain("次日");
+    expect(container.textContent).toContain("Next day");
   });
 
   it("添加窗口默认：本地时区 + 工作日（周一-周五）", () => {
     const { container, onSave } = renderModal([]);
     fireEvent.click(
-      Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("添加窗口"))!
+      Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("Add window"))!
     );
     fireEvent.click(container.querySelector("button.ripple") as HTMLElement);
     const saved = onSave.mock.calls[0][0] as TimeWindow[];
@@ -292,5 +292,107 @@ describe("WindowsEditModal — 摘要行 scope/跨天", () => {
     expect(saved[0].timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
     // 维度选中态 = 周几（radio data-state）
     expect(container.querySelector("#dim-0-week")).toHaveAttribute("data-state", "on");
+  });
+});
+
+// ── 批次 13 补测：周几/几日 toggle、▾ 弹层、时区切换、维度 workday、Escape 关闭 ──
+import { cleanup } from "../../test/render";
+
+vi.mock("@/components/ui/select", () => ({
+  Select: ({ children, value, onValueChange }: { children: unknown; value: string; onValueChange: (v: string) => void }) => (
+    <select data-testid="select" value={value} onChange={(e) => onValueChange(e.target.value)}>{children}</select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: unknown }) => children,
+  SelectItem: ({ value }: { value: string }) => <option value={value}>{value}</option>,
+}));
+
+vi.mock("./HolidayCalendarSelect", () => ({
+  HolidayCalendarSelect: ({ value, onChange }: { value?: string; onChange: (v: string | undefined) => void }) => (
+    <select data-testid="holiday-select" value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)}>
+      <option value="">none</option>
+      <option value="CN">CN</option>
+    </select>
+  ),
+}));
+
+describe("WindowsEditModal — 交互补测（批次 13）", () => {
+  it("周几 toggle：勾选与再点取消落盘 days_of_week", () => {
+    const { container, onSave } = renderModal([{ start_hour: 0, end_hour: 24, multiplier: 1 }]);
+    fireEvent.click(container.querySelector("#dim-0-week") as HTMLElement);
+    const days = weekdayButtons(container);
+    fireEvent.click(days[0]); // 周日 → [0]
+    fireEvent.click(days[6]); // 周六 → [0,6]
+    fireEvent.click(container.querySelector("button.ripple") as HTMLElement);
+    expect((onSave.mock.calls[0][0] as TimeWindow[])[0].days_of_week).toEqual([0, 6]);
+    fireEvent.click(days[6]); // 再点取消 → [0]
+    fireEvent.click(container.querySelector("button.ripple") as HTMLElement);
+    expect((onSave.mock.calls[1][0] as TimeWindow[])[0].days_of_week).toEqual([0]);
+  });
+
+  it("几日 toggle：勾选与再点取消落盘 days_of_month", () => {
+    const { container, onSave } = renderModal([{ start_hour: 0, end_hour: 24, multiplier: 1 }]);
+    fireEvent.click(container.querySelector("#dim-0-month") as HTMLElement);
+    const days = monthButtons(container);
+    fireEvent.click(days[2]); // 3
+    fireEvent.click(days[4]); // 5
+    fireEvent.click(container.querySelector("button.ripple") as HTMLElement);
+    expect((onSave.mock.calls[0][0] as TimeWindow[])[0].days_of_month).toEqual([3, 5]);
+    fireEvent.click(days[4]);
+    fireEvent.click(container.querySelector("button.ripple") as HTMLElement);
+    expect((onSave.mock.calls[1][0] as TimeWindow[])[0].days_of_month).toEqual([3]);
+  });
+
+  it("▾ 点开时间弹层；弹层外 mousedown 收起", () => {
+    const { container } = renderModal([{ start_hour: 0, end_hour: 24, multiplier: 1 }]);
+    expect(container.querySelector(".aidog-tpop")).toBeNull();
+    fireEvent.click(container.querySelector(".aidog-stepper-val span[style*='cursor: pointer']") as HTMLElement);
+    expect(container.querySelector(".aidog-tpop")).not.toBeNull();
+    fireEvent.mouseDown(document.body);
+    expect(container.querySelector(".aidog-tpop")).toBeNull();
+  });
+
+  it("弹窗内起止 TimePicker 键入提交（tzMode=utc 直写存值）", () => {
+    const { container, onSave } = renderModal([{ start_hour: 0, end_hour: 24, multiplier: 1 }]);
+    const inputs = Array.from(container.querySelectorAll(".aidog-stepper-val input")) as HTMLInputElement[];
+    expect(inputs).toHaveLength(2);
+    fireEvent.change(inputs[0], { target: { value: "8:15" } });
+    fireEvent.blur(inputs[0]);
+    fireEvent.change(inputs[1], { target: { value: "10" } });
+    fireEvent.blur(inputs[1]);
+    fireEvent.click(container.querySelector("button.ripple") as HTMLElement);
+    const saved = (onSave.mock.calls[0][0] as TimeWindow[])[0];
+    expect(saved.start_hour).toBe(8);
+    expect(saved.start_minute).toBe(15);
+    expect(saved.end_hour).toBe(10);
+    expect(saved.end_minute).toBe(0);
+  });
+
+  it("tz 切换按钮调用 setTzMode；Escape 关闭弹窗走 onClose", () => {
+    const onSave = vi.fn();
+    const onClose = vi.fn();
+    const setTzMode = vi.fn();
+    render(
+      <WindowsEditModal open windows={[{ start_hour: 0, end_hour: 24, multiplier: 1 }]} onSave={onSave}
+        onClose={onClose} tzMode="local" setTzMode={setTzMode} t={t} />,
+    );
+    fireEvent.click(Array.from(document.body.querySelectorAll("button")).find(b => b.textContent === "UTC+0")!);
+    expect(setTzMode).toHaveBeenCalledWith("utc");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("窗口时区下拉：切到带 timezone 档存 IANA 名；workday 维度挂节假日日历选择", () => {
+    const { container, onSave } = renderModal([{ start_hour: 0, end_hour: 24, multiplier: 1 }]);
+    fireEvent.change(container.querySelector('[data-testid="select"]') as HTMLSelectElement, { target: { value: "Asia/Tokyo" } });
+    fireEvent.click(container.querySelector("#dim-0-workday") as HTMLElement);
+    fireEvent.change(container.querySelector('[data-testid="holiday-select"]') as HTMLSelectElement, { target: { value: "CN" } });
+    fireEvent.click(container.querySelector("button.ripple") as HTMLElement);
+    const saved = (onSave.mock.calls[0][0] as TimeWindow[])[0];
+    expect(saved.timezone).toBe("Asia/Tokyo");
+    expect(saved.holiday_calendar).toBe("CN");
+    expect(saved.days_of_week).toBeUndefined();
   });
 });

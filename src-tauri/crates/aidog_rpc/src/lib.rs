@@ -5,9 +5,9 @@
 //! 内核都从这里取表（ADR 0010），不再各抄一份。
 //!
 //! 路由路径里的命令名不手写，由 [`rpc_last_seg`] 从路径末段 `stringify!` 出来 —— 路径写错
-//! 编译不过，所以路径对了名字就一定对。漂移护栏（少写/多写一条）：
-//! `node scripts/t08-rpc-names.mjs` 抽本文件的命令名集合，与 `scripts/t06-handler-names.mjs`
-//! 抽的注册表逐行比对，必须零差集。
+//! 编译不过，所以路径对了名字就一定对。漂移护栏（少写/多写一条）：`yarn check:rpc`
+//! （`scripts/check-frontend-rpc-coverage.mjs`，已进 `make lint`）核对前端 invoke ⊆ 本表、
+//! 桌面 `generate_handler!`（借 `scripts/t06-handler-names.mjs` 抽取）与本表零差集。
 //!
 //! 本表挂在代理端口的 `/api/` 前缀下，由 `aidog_core::gateway::proxy::management` 负责
 //! 本机限制 / 开关 / 凭据，再把去掉 `/api` 的请求交给 [`management_router`]。
@@ -20,6 +20,7 @@ use axum::routing::{get, post};
 use futures::stream::Stream;
 
 pub mod secret_fields;
+pub mod ws;
 
 /// 取路径末段（= 命令名）。macro_rules 没有「取最后一个」，靠对尾部递归实现。
 macro_rules! rpc_last_seg {
@@ -46,13 +47,21 @@ pub struct CommandMeta {
 }
 
 macro_rules! rpc_kind {
-    (readonly) => { CommandKind::Readonly };
-    (mutating) => { CommandKind::Mutating };
+    (readonly) => {
+        CommandKind::Readonly
+    };
+    (mutating) => {
+        CommandKind::Mutating
+    };
 }
 
 macro_rules! rpc_secret {
-    () => { false };
-    (exports_secret) => { true };
+    () => {
+        false
+    };
+    (exports_secret) => {
+        true
+    };
 }
 
 /// `exports_secret` 命令在管理接口上的替身：不执行命令，直接 403。
@@ -162,6 +171,7 @@ rpc_routes! {
     readonly aidog_core::proxy_cmd::search::search_searx_instances,
     readonly aidog_core::proxy_cmd::search::search_searx_test,
     readonly aidog_core::proxy_cmd::search::search_sources,
+    readonly aidog_core::mcp_tools::mcp_tools_settings_get,
     readonly aidog_core::proxy_cmd::tool_log::tool_log_list,
     readonly aidog_core::proxy_cmd::tool_log::tool_log_get,
     readonly aidog_core::proxy_cmd::tool_log::tool_log_retention_get,
@@ -204,6 +214,10 @@ rpc_routes! {
     mutating aidog_backup::commands::db_compact,
     readonly aidog_core::proxy_cmd::proxy_timeout::proxy_timeout_get,
     mutating aidog_core::proxy_cmd::proxy_timeout::proxy_timeout_set,
+    mutating aidog_core::proxy_cmd::session_cmd::session_open_terminal,
+    mutating aidog_core::proxy_cmd::session_cmd::session_resume,
+    mutating aidog_core::client_usage_cmd::carry::session_carry,
+    readonly aidog_core::client_usage_cmd::carry::session_installed_clients,
     readonly aidog_core::proxy_cmd::middleware::middleware_list_rules,
     mutating aidog_core::proxy_cmd::middleware::middleware_create_rule,
     mutating aidog_core::proxy_cmd::middleware::middleware_update_rule,
@@ -292,6 +306,8 @@ rpc_routes! {
     mutating aidog_core::ai_tools_cmd::context_compress::context_compress_rtk_set,
     mutating aidog_core::ai_tools_cmd::context_compress::context_compress_sqz_set,
     readonly aidog_core::ai_tools_cmd::context_compress::context_compress_stats,
+    readonly aidog_core::ai_tools_cmd::context_compress::context_compress_stats_cached,
+    readonly aidog_core::ai_tools_cmd::context_compress::context_mode_sessions,
     mutating aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_install,
     mutating aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_set,
     mutating aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_set_agents,
@@ -323,13 +339,20 @@ rpc_routes! {
     readonly aidog_core::platform_cmd::stats::scatter_histogram,
     readonly aidog_core::platform_cmd::stats::quota_snapshots,
     mutating aidog_core::ai_tools_cmd::model_test::model_test,
+    mutating aidog_core::ai_tools_cmd::model_test::image_test,
     readonly aidog_core::proxy_cmd::proxy_log::platform_usage_stats,
     readonly aidog_core::proxy_cmd::proxy_log::group_usage_stats,
     readonly aidog_core::proxy_cmd::proxy_log::all_group_usage_stats,
     readonly aidog_core::proxy_cmd::proxy_log::group_last_requests,
     readonly aidog_core::proxy_cmd::proxy_log::all_platform_usage_stats,
     readonly aidog_core::proxy_cmd::proxy_log::get_last_test_result,
+    readonly aidog_core::proxy_cmd::proxy_log::platform_usage_series,
+    readonly aidog_core::proxy_cmd::proxy_log::platform_model_distribution,
+    readonly aidog_core::proxy_cmd::proxy_log::platform_health_detail,
+    readonly aidog_core::proxy_cmd::proxy_log::platform_quota_window_levels,
+    readonly aidog_core::proxy_cmd::proxy_log::platform_rate_occupancy,
     readonly aidog_core::platform_cmd::quota::platform_magpie_quota_names,
+    readonly aidog_core::platform_cmd::quota::platform_quota_tier_snapshots,
     mutating aidog_core::platform_cmd::quota::platform_query_quota,
     mutating aidog_core::platform_cmd::quota::platform_query_quota_newapi,
     mutating aidog_core::platform_cmd::quota::platform_query_quota_devin,
@@ -339,6 +362,7 @@ rpc_routes! {
     readonly aidog_core::platform_cmd::model_entry::model_entry_list,
     readonly aidog_core::platform_cmd::model_entry::model_entry_get,
     readonly aidog_core::platform_cmd::model_entry::model_info_snapshot,
+    readonly aidog_core::platform_cmd::model_entry::model_prices_resolve,
     readonly aidog_core::system_cmd::about::about_info,
     readonly aidog_core::cli_env::cli_check_versions,
     mutating aidog_core::cli_env::cli_install,
@@ -355,6 +379,23 @@ rpc_routes! {
     mutating aidog_core::defaults::sync_protocol_logo,
     readonly aidog_core::defaults::get_client_types_json,
     readonly aidog_core::client_vocab::get_client_vocab,
+    readonly aidog_core::client_usage_cmd::client_usage_consent_get,
+    mutating aidog_core::client_usage_cmd::client_usage_consent_set,
+    readonly aidog_core::client_usage_cmd::client_usage_status,
+    readonly aidog_core::client_usage_cmd::client_usage_summary,
+    readonly aidog_core::client_usage_cmd::client_usage_trend,
+    readonly aidog_core::client_usage_cmd::client_usage_by_model,
+    readonly aidog_core::client_usage_cmd::client_usage_sessions,
+    readonly aidog_core::client_usage_cmd::client_usage_session_detail,
+    mutating aidog_core::client_usage_cmd::client_usage_session_hide,
+    mutating aidog_core::client_usage_cmd::client_usage_session_unhide,
+    readonly aidog_core::client_usage_cmd::client_usage_hidden_sessions,
+    readonly aidog_core::client_usage_cmd::state::client_usage_session_states,
+    mutating aidog_core::client_usage_cmd::client_usage_refresh,
+    readonly aidog_core::client_usage_cmd::client_usage_retention_get,
+    mutating aidog_core::client_usage_cmd::client_usage_retention_set,
+    readonly aidog_core::client_usage_cmd::client_usage_transcript_consent_get,
+    mutating aidog_core::client_usage_cmd::client_usage_transcript_consent_set,
     readonly aidog_core::proxy_cmd::mitm::mitm_status,
     mutating aidog_core::proxy_cmd::mitm::mitm_enable,
     mutating aidog_core::proxy_cmd::mitm::mitm_disable,
@@ -415,4 +456,5 @@ pub fn management_router() -> Router {
     rpc_router::<()>()
         .layer(axum::middleware::from_fn(secret_fields::guard))
         .route("/events", get(events_handler))
+        .route("/ws", get(ws::ws_handler))
 }

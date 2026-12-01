@@ -11,8 +11,13 @@ describe("embedding / rerank model slots", () => {
     expect(m.rerank).toBe("platform.modelRerank");
   });
 
-  it("DEDICATED_MODEL_SLOTS = embedding + rerank only", () => {
-    expect([...DEDICATED_MODEL_SLOTS]).toEqual(["embedding", "rerank"]);
+  it("image slot in MODEL_SLOTS with locale key", () => {
+    const m = Object.fromEntries(MODEL_SLOTS.map(s => [s.key, s.labelKey]));
+    expect(m.image).toBe("platform.modelImage");
+  });
+
+  it("DEDICATED_MODEL_SLOTS = embedding + rerank + image only", () => {
+    expect([...DEDICATED_MODEL_SLOTS]).toEqual(["embedding", "rerank", "image"]);
   });
 
   it("allModelValues includes both slots, deduped", () => {
@@ -20,9 +25,18 @@ describe("embedding / rerank model slots", () => {
   });
 
   it("autoCategorize never assigns the dedicated slots", () => {
-    const r = autoCategorize(["text-embedding-3", "bge-reranker"]);
+    const r = autoCategorize(["text-embedding-3", "bge-reranker", "gpt-image-2"]);
     expect(r.embedding).toBe("");
     expect(r.rerank).toBe("");
+    expect(r.image).toBe("");
+  });
+});
+
+describe("fable model slot", () => {
+  it("categorizes Fable and includes it in configured models", () => {
+    expect(MODEL_SLOTS.find(s => s.key === "fable")?.labelKey).toBe("platform.modelFable");
+    expect(autoCategorize(["Claude-FABLE-5"]).fable).toBe("Claude-FABLE-5");
+    expect(allModelValues({ fable: ["a", "b"] })).toEqual(["a", "b"]);
   });
 });
 
@@ -44,5 +58,10 @@ describe("allConfiguredModelValues", () => {
   it("extra 缺省 / 非法 JSON → 只有默认配置", () => {
     expect(allConfiguredModelValues({ models: { default: "a" } })).toEqual(["a"]);
     expect(allConfiguredModelValues({ models: { default: "a" }, extra: "{bad" })).toEqual(["a"]);
+  });
+  it("读侧走 parsePlatformTimeWindows（票 07）：分数小时窗口不丢模型，非数组 time_windows 忽略", () => {
+    const frac = JSON.stringify({ time_windows: [{ windows: [{ start_hour: 8.5, end_hour: 12 }], models: { default: "w1" } }] });
+    expect(allConfiguredModelValues({ models: { default: "a" }, extra: frac })).toEqual(["a", "w1"]);
+    expect(allConfiguredModelValues({ models: { default: "a" }, extra: JSON.stringify({ time_windows: null }) })).toEqual(["a"]);
   });
 });

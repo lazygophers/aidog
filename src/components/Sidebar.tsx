@@ -63,6 +63,18 @@ const icons = {
       <path d="M7.5 15a1.5 1.5 0 003 0" />
     </svg>
   ),
+  clientUsage: (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="3" width="14" height="11" rx="2" />
+      <path d="M6 8h6M6 11h4" />
+    </svg>
+  ),
+  sessions: (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 3.5h12a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H8l-3.5 3v-3H3a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z" />
+      <path d="M5.5 7h7M5.5 9.5h4" />
+    </svg>
+  ),
   skills: (
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M9 1.5l2 4.5 4.5.5-3.4 3 1 4.5L9 13.5 4.9 16l1-4.5L2.5 6.5 7 6z" />
@@ -167,8 +179,12 @@ export interface NavContext {
   logId?: string;
   /** 进入日志页后按 session_key 过滤（magpie 票 09 会话统计下钻）。 */
   sessionKey?: string;
+  /** 进入日志页后按客户端码过滤（issue #66 统计页会话下钻）。 */
+  clients?: string[];
   /** 经导航进入平台页时以「复制」（新建态）而非「编辑」打开目标平台。 */
   duplicate?: boolean;
+  /** 经导航进入平台页时打开详情全页（分组页卡片「详情」入口，T2）。 */
+  detail?: boolean;
 }
 
 interface SidebarProps {
@@ -273,6 +289,7 @@ export function Sidebar({ navItems, activeId, onNavigate }: SidebarProps) {
   const [langOpen, setLangOpen] = useState(false);
   // G3 骨架（票 02）：两档折叠 216px ↔ 56px 图标态，localStorage 记忆。
   const [collapsed, setCollapsed] = useState(() => {
+    if (window.innerWidth <= 640) return true;
     try { return localStorage.getItem("aidog.sidebar.collapsed") === "1"; } catch { return false; }
   });
   const toggleCollapsed = () => setCollapsed((v) => {
@@ -331,7 +348,7 @@ export function Sidebar({ navItems, activeId, onNavigate }: SidebarProps) {
         <Button
           id="g3-sidebar-collapse"
           variant="ghost"
-          title={collapsed ? t("sidebar.expand", "展开侧栏") : t("sidebar.collapse", "折叠侧栏")}
+          title={collapsed ? t("sidebar.expand", "Expand sidebar") : t("sidebar.collapse", "Collapse sidebar")}
           onClick={toggleCollapsed}
           style={{ padding: 4, width: 24, minWidth: 0, fontSize: 14, color: "var(--text-tertiary)", height: "auto" }}
         >
@@ -549,10 +566,10 @@ export function Sidebar({ navItems, activeId, onNavigate }: SidebarProps) {
           }}>L</span>
           {!collapsed && (
             <>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{t("sidebar.localInstance", "本地实例")}</span>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{t("sidebar.localInstance", "Local instance")}</span>
               <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
                 <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--color-success)", display: "inline-block" }} />
-                {t("sidebar.running", "运行中")}
+                {t("sidebar.running", "Running")}
               </span>
             </>
           )}

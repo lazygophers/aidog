@@ -526,7 +526,10 @@ fn sqz_disable_leaves_unknown_flag_proxy_shape_untouched() {
     }});
     let mut v = original.clone();
     assert!(!sqz_apply_claude_json(&mut v, false).unwrap());
-    assert_eq!(v, original, "unknown flag combination must not be unwrapped");
+    assert_eq!(
+        v, original,
+        "unknown flag combination must not be unwrapped"
+    );
 }
 
 /// 未知旗标组合照 Plain 处理：开启时再包一层，关闭时可还原回用户原始形状。
@@ -595,7 +598,10 @@ fn rtk_codex_disable_errors_when_rtk_md_block_unlocatable() {
     std::fs::write(codex.join("RTK.md"), "totally rewritten by user\n").unwrap();
 
     let err = rtk_codex_disable(&codex, &rec).unwrap_err();
-    assert!(err.contains("RTK.md"), "error must name the file, got: {err}");
+    assert!(
+        err.contains("RTK.md"),
+        "error must name the file, got: {err}"
+    );
 }
 
 /// ── sqz own-write ledger：关闭只删 aidog 写入的内容 ──────────────────
@@ -633,7 +639,10 @@ fn sqz_disable_via_ledger_spares_user_written_entries() {
         "rea": {"type": "stdio", "command": "sqz-mcp", "args": ["proxy", "—-", "mise", "exec", "node@22"]}
     }});
     sqz_apply_claude_json_ledger(&mut cj2, false, &mut ledger).unwrap();
-    assert_eq!(cj2["mcpServers"]["rea"]["command"], "sqz-mcp", "user-written wrapper must survive");
+    assert_eq!(
+        cj2["mcpServers"]["rea"]["command"], "sqz-mcp",
+        "user-written wrapper must survive"
+    );
 }
 
 /// aidog 开启时记 ledger、关闭时按 ledger 精确还原（含用户改过键名后仍能对上）。
@@ -660,7 +669,10 @@ fn sqz_enable_records_ledger_and_disable_restores_exactly() {
         "node"
     );
     // 用户改名后的 self server 仍被删（ledger 记录的是写入时的内容对，不靠名字）
-    assert!(s.get("sqz-mcp-self").is_none(), "aidog-added self server must be removed even after rename");
+    assert!(
+        s.get("sqz-mcp-self").is_none(),
+        "aidog-added self server must be removed even after rename"
+    );
 }
 
 /// codex 侧同构：ledger 记录 → 关闭还原，用户自写条目保留。
@@ -681,8 +693,14 @@ args = ["—y"]
 
     sqz_apply_codex_ledger(&mut t, false, &mut ledger).unwrap();
     let servers = &t["mcp_servers"];
-    assert!(servers.get("aidog-mine").is_some(), "user-written codex server must survive");
-    assert!(servers.get("sqz").is_none(), "aidog-added codex self server must be removed");
+    assert!(
+        servers.get("aidog-mine").is_some(),
+        "user-written codex server must survive"
+    );
+    assert!(
+        servers.get("sqz").is_none(),
+        "aidog-added codex self server must be removed"
+    );
     assert_eq!(servers["up"]["command"], toml::Value::String("x".into()));
 }
 
@@ -703,9 +721,18 @@ fn sqz_disable_inserted_removal_is_counted_per_record() {
     cj2["mcpServers"]["sqz"] = self_entry.clone();
     assert!(sqz_apply_claude_json_ledger(&mut cj2, false, &mut ledger).unwrap());
     let s = &cj2["mcpServers"];
-    assert!(s.get("sqz").is_none(), "aidog-added self server must be removed");
-    assert_eq!(s["mine"], self_entry, "user-written same-shape entry must survive (counted removal)");
-    assert_eq!(s["mine2"], self_entry, "surplus user entries preserved when records exhausted");
+    assert!(
+        s.get("sqz").is_none(),
+        "aidog-added self server must be removed"
+    );
+    assert_eq!(
+        s["mine"], self_entry,
+        "user-written same-shape entry must survive (counted removal)"
+    );
+    assert_eq!(
+        s["mine2"], self_entry,
+        "surplus user entries preserved when records exhausted"
+    );
 
     // codex：同构
     let mut t: toml::Table = toml::from_str("[mcp_servers]\n").unwrap();
@@ -719,7 +746,10 @@ fn sqz_disable_inserted_removal_is_counted_per_record() {
     }
     assert!(sqz_apply_codex_ledger(&mut t, false, &mut ledger2).unwrap());
     let servers = t["mcp_servers"].as_table().unwrap();
-    assert!(!servers.contains_key("sqz"), "aidog-added codex self server must be removed");
+    assert!(
+        !servers.contains_key("sqz"),
+        "aidog-added codex self server must be removed"
+    );
     assert!(
         servers.contains_key("mine") && servers.contains_key("mine2"),
         "surplus user codex entries preserved, got keys: {:?}",
@@ -742,11 +772,18 @@ fn sqz_wrap_residue_reports_renamed_wrapped_entries_only() {
         m.insert("mine".to_string(), e);
     }
     let out = sqz_wrap_residue(&renamed, None, &ledger);
-    assert_eq!(out, vec!["stale-wrap:claude:mine"], "renamed wrapped entry must be reported, got {out:?}");
+    assert_eq!(
+        out,
+        vec!["stale-wrap:claude:mine"],
+        "renamed wrapped entry must be reported, got {out:?}"
+    );
 
     // 未改名（关闭可还原）不报
     let out2 = sqz_wrap_residue(&cj, None, &ledger);
-    assert!(out2.is_empty(), "restorable wrapped entries are not residue, got {out2:?}");
+    assert!(
+        out2.is_empty(),
+        "restorable wrapped entries are not residue, got {out2:?}"
+    );
 
     // 用户自写同形包装（ledger 无此内容）不报
     let mut manual = cj.clone();
@@ -773,7 +810,11 @@ args = ["—y"]
         servers.insert("mine".into(), e);
     }
     let out4 = sqz_wrap_residue(&json!({}), Some(&t), &ledger2);
-    assert_eq!(out4, vec!["stale-wrap:codex:mine"], "renamed codex wrapped entry must be reported, got {out4:?}");
+    assert_eq!(
+        out4,
+        vec!["stale-wrap:codex:mine"],
+        "renamed codex wrapped entry must be reported, got {out4:?}"
+    );
 }
 
 // ─── 统计解析（sqz stats --json / rtk gain --format json 一手样例）───
@@ -788,10 +829,9 @@ async fn rtk_double_write_reports_failures_per_side_and_runs_sibling() {
     assert_eq!(claude.as_deref(), Some("claude config failed"));
     assert_eq!(codex, None);
 
-    let (claude, codex) = rtk_apply_both(
-        async { Ok::<(), String>(()) },
-        async { Err::<(), _>("codex init failed".to_string()) },
-    )
+    let (claude, codex) = rtk_apply_both(async { Ok::<(), String>(()) }, async {
+        Err::<(), _>("codex init failed".to_string())
+    })
     .await;
     assert_eq!(claude, None);
     assert_eq!(codex.as_deref(), Some("codex init failed"));
@@ -851,8 +891,8 @@ fn sqz_gain_parse_keeps_recent_days_in_current_year() {
     assert_eq!(
         daily,
         vec![
-            SqzDaily { date: "2026-11-17".into(), saved_tokens: 246984 },
-            SqzDaily { date: "2026-11-12".into(), saved_tokens: 49251 },
+            SqzDaily { date: "2026-11-17".into(), saved_tokens: 246984, used_tokens: None, compressions: None },
+            SqzDaily { date: "2026-11-12".into(), saved_tokens: 49251, used_tokens: None, compressions: None },
         ]
     );
 }
@@ -865,8 +905,8 @@ fn sqz_gain_parse_rolls_new_year_boundary_to_previous_year() {
     assert_eq!(
         daily,
         vec![
-            SqzDaily { date: "2025-12-31".into(), saved_tokens: 60000 },
-            SqzDaily { date: "2026-01-04".into(), saved_tokens: 20000 },
+            SqzDaily { date: "2025-12-31".into(), saved_tokens: 60000, used_tokens: None, compressions: None },
+            SqzDaily { date: "2026-01-04".into(), saved_tokens: 20000, used_tokens: None, compressions: None },
         ]
     );
 }
@@ -876,4 +916,628 @@ fn sqz_gain_parse_skips_garbage_lines_without_fabricating() {
     let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 18).unwrap();
     let daily = parse_sqz_gain("garbage\n99-99 │██│ 5 saved\n\n", today);
     assert!(daily.is_empty(), "无效月日/日期行必须跳过，不伪造");
+}
+
+/// sqz 真实 schema（`~/.sqz/sessions.db`，2026-11-21 实读）的临时库。
+fn sqz_db_fixture(rows: &[(i64, i64, &str)]) -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sessions.db");
+    let c = rusqlite::Connection::open(&path).unwrap();
+    c.execute_batch(
+        "CREATE TABLE compression_log (id INTEGER PRIMARY KEY AUTOINCREMENT, tokens_original INTEGER NOT NULL, \
+         tokens_compressed INTEGER NOT NULL, stages_applied TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'auto', \
+         created_at TEXT NOT NULL, project_dir TEXT);",
+    )
+    .unwrap();
+    for (o, z, at) in rows {
+        c.execute(
+            "INSERT INTO compression_log (tokens_original, tokens_compressed, stages_applied, created_at) VALUES (?1, ?2, '[]', ?3)",
+            rusqlite::params![o, z, at],
+        )
+        .unwrap();
+    }
+    (dir, path)
+}
+
+#[test]
+fn sqz_db_aggregates_used_saved_and_count_per_utc_day() {
+    let (_d, path) = sqz_db_fixture(&[
+        (1000, 700, "2026-11-18T01:00:00.1+00:00"),
+        (500, 500, "2026-11-18T23:59:59.9+00:00"),
+        (2000, 1000, "2026-11-19T10:44:16.977368+00:00"),
+    ]);
+    let daily = sqz_daily_from_db(&path).expect("有效库应读出每日");
+    assert_eq!(
+        daily,
+        vec![
+            SqzDaily { date: "2026-11-18".into(), saved_tokens: 300, used_tokens: Some(1500), compressions: Some(2) },
+            SqzDaily { date: "2026-11-19".into(), saved_tokens: 1000, used_tokens: Some(2000), compressions: Some(1) },
+        ]
+    );
+}
+
+#[test]
+fn sqz_db_missing_file_or_table_falls_back_to_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("nope.db");
+    assert!(sqz_daily_from_db(&missing).is_none());
+    assert!(!missing.exists(), "只读打开不得创建库文件");
+    let empty = dir.path().join("empty.db");
+    rusqlite::Connection::open(&empty).unwrap().execute_batch("CREATE TABLE other (x INTEGER);").unwrap();
+    assert!(sqz_daily_from_db(&empty).is_none(), "缺 compression_log 表 → 回退");
+}
+
+#[tokio::test]
+async fn stats_cache_round_trips_and_ignores_garbage() {
+    let db = aidog_db::test_support::test_db().await;
+    assert!(load_stats_cache(&db).await.is_none(), "从未拉取 → 无缓存");
+    let stats = ContextCompressStats {
+        rtk: parse_rtk_gain(r#"{"summary":{"total_commands":3,"total_input":100,"total_output":40,"total_saved":60,"avg_savings_pct":60.0}}"#),
+        sqz: None,
+        rtk_daily: vec![RtkDaily { date: "2026-11-20".into(), commands: 3, input_tokens: 100, output_tokens: 40, saved_tokens: 60, savings_pct: 60.0 }],
+        sqz_daily: vec![SqzDaily { date: "2026-11-20".into(), saved_tokens: 7, used_tokens: Some(10), compressions: Some(1) }],
+        context_mode: None,
+    };
+    store_stats_cache(&db, &stats, 1_795_000_000_000).await.unwrap();
+    let got = load_stats_cache(&db).await.expect("拉取后应有缓存");
+    assert_eq!(got.fetched_at, 1_795_000_000_000);
+    assert_eq!(serde_json::to_value(&got.stats).unwrap(), serde_json::to_value(&stats).unwrap());
+    // 与 ledger 键互不覆盖
+    store_record(&db, &RtkCodexRecord::default()).await.unwrap();
+    assert!(load_stats_cache(&db).await.is_some());
+
+    set_setting(&db, STATS_CACHE_KEY, json!({"stats": "bad"})).await.unwrap();
+    assert!(load_stats_cache(&db).await.is_none(), "无法解析 → None");
+}
+
+fn ctx_stats_fixture(tmp: &Path, name: &str, body: Value) {
+    let dir = tmp.join("sessions");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(name), body.to_string()).unwrap();
+}
+
+#[test]
+fn context_mode_stats_aggregates_sums_and_max_lifetime() {
+    let tmp = tempfile::tempdir().unwrap();
+    ctx_stats_fixture(tmp.path(), "stats-aaa.json", json!({
+        "schemaVersion": 2, "total_calls": 10, "bytes_returned": 100, "bytes_indexed": 300,
+        "bytes_sandboxed": 0, "cache_hits": 0, "cache_bytes_saved": 0, "kept_out": 300,
+        "total_processed": 400, "reduction_pct": 75, "tokens_saved": 75,
+        "dollars_saved_session": 0.5, "tokens_saved_lifetime": 1000, "dollars_saved_lifetime": 5.0
+    }));
+    ctx_stats_fixture(tmp.path(), "stats-bbb.json", json!({
+        "total_calls": 2, "kept_out": 10, "total_processed": 100, "tokens_saved": 3,
+        "dollars_saved_session": 0.1, "tokens_saved_lifetime": 2000, "dollars_saved_lifetime": 9.0
+    }));
+    // 非 stats JSON 与垃圾文件跳过
+    std::fs::write(tmp.path().join("sessions").join("other.json"), "not stats").unwrap();
+    let dir = tmp.path().join("sessions");
+    let got = context_mode_stats_from_dir(&dir).expect("有可解析文件");
+    assert_eq!(got.sessions, 2);
+    assert_eq!(got.total_calls, 12);
+    assert_eq!(got.kept_out, 310);
+    assert_eq!(got.total_processed, 500);
+    assert_eq!(got.tokens_saved, 78);
+    assert!((got.dollars_saved - 0.6).abs() < 1e-9);
+    assert_eq!(got.tokens_saved_lifetime, 2000, "lifetime 取最大快照");
+    assert!((got.dollars_saved_lifetime - 9.0).abs() < 1e-9);
+
+    let empty = tempfile::tempdir().unwrap();
+    assert!(context_mode_stats_from_dir(empty.path()).is_none(), "目录不存在 → None");
+}
+
+#[test]
+fn context_mode_sessions_lists_ratio_per_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    ctx_stats_fixture(tmp.path(), "stats-b.json", json!({
+        "total_calls": 4, "kept_out": 250, "total_processed": 1000, "tokens_saved": 63, "dollars_saved_session": 0.3,
+        "tokens_saved_lifetime": 1, "dollars_saved_lifetime": 0.0
+    }));
+    ctx_stats_fixture(tmp.path(), "pid-42.json", json!({"total_calls": 1})); // 非 stats- 前缀跳过
+    let dir = tmp.path().join("sessions");
+    let got = context_mode_sessions_from_dir(&dir);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].session_id, "b");
+    assert!((got[0].reduction_pct - 25.0).abs() < 1e-9);
+    assert_eq!(got[0].tokens_saved, 63);
+
+    let empty = tempfile::tempdir().unwrap();
+    assert!(context_mode_sessions_from_dir(empty.path()).is_empty());
+}
+
+// ─── 补测：纯函数 / 文件读写 helper / ledger 内部件 ─────────────────
+
+#[test]
+fn install_script_matrix_matches_official_sources() {
+    assert_eq!(install_script("rtk", true), Some("brew install rtk"));
+    assert_eq!(
+        install_script("rtk", false),
+        Some("curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh")
+    );
+    assert_eq!(install_script("sqz", true), Some("brew install ojuschugh1/sqz/sqz"));
+    assert_eq!(
+        install_script("sqz", false),
+        Some("curl -fsSL https://raw.githubusercontent.com/ojuschugh1/sqz/main/install.sh | sh")
+    );
+    assert_eq!(install_script("npm", true), None);
+    assert_eq!(install_script("", false), None);
+}
+
+#[test]
+fn dash_norm_folds_leading_dashes_and_em_dashes() {
+    assert_eq!(dash_norm("--transport"), "--transport");
+    assert_eq!(dash_norm("-transport"), "--transport");
+    assert_eq!(dash_norm("—transport"), "--transport");
+    assert_eq!(dash_norm("——transport"), "--transport");
+    // 纯分隔符（-- / — / —-）也归一为 --
+    assert_eq!(dash_norm("--"), "--");
+    assert_eq!(dash_norm("—"), "--");
+    assert_eq!(dash_norm("—-"), "--");
+    // 非旗标原样
+    assert_eq!(dash_norm("stdio"), "stdio");
+    assert_eq!(dash_norm("proxy"), "proxy");
+    // 中间连字符不动
+    assert_eq!(dash_norm("a—b"), "a—b");
+}
+
+#[test]
+fn kind_classifies_plain_wrapped_and_self_server() {
+    let s = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    // Plain：非 sqz-mcp 命令
+    assert!(matches!(kind("node", &s(&["srv.js"])), Kind::Plain));
+    // SelfServer：sqz-mcp --transport stdio（含 em dash 归一）
+    assert!(matches!(kind("sqz-mcp", &s(&["—transport", "stdio"])), Kind::SelfServer));
+    // Wrapped：已知旗标 + -- 分隔
+    assert!(matches!(
+        kind("sqz-mcp", &s(&["proxy", "--no-desc", "--", "mise", "exec"])),
+        Kind::Wrapped
+    ));
+    // sqz-mcp 未知子命令 → Plain
+    assert!(matches!(kind("sqz-mcp", &s(&["worker"])), Kind::Plain));
+    // 命令名含 sqz-mcp 但路径不同（/x/sqz-mcp）也算 sqz-mcp
+    assert!(matches!(kind("/usr/bin/sqz-mcp", &s(&["--transport", "stdio"])), Kind::SelfServer));
+}
+
+#[test]
+fn unwrap_and_next_cmd_round_trip() {
+    let s = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let args = s(&["proxy", "--", "node", "srv.js", "x"]);
+    assert_eq!(
+        unwrap(&args),
+        Some(("node".to_string(), s(&["srv.js", "x"])))
+    );
+    // unwrap：-- 后无上游 → None（split_first 缺上游）；仅一个非分隔参数 → 该参数即上游（args 空）
+    assert_eq!(unwrap(&s(&["proxy", "--"])), None);
+    assert_eq!(unwrap(&s(&["proxy", "x"])), Some(("x".to_string(), Vec::<String>::new())));
+    // next_cmd：Plain+on → wrap；Wrapped+off → unwrap；其余 None
+    assert_eq!(
+        next_cmd("node", &s(&["x"]), true),
+        Some(("sqz-mcp".to_string(), s(&["proxy", "--", "node", "x"])))
+    );
+    assert_eq!(
+        next_cmd("sqz-mcp", &args, false),
+        Some(("node".to_string(), s(&["srv.js", "x"])))
+    );
+    assert_eq!(next_cmd("node", &s(&["x"]), false), None);
+    assert_eq!(next_cmd("sqz-mcp", &args, true), None);
+}
+
+#[test]
+fn free_name_skips_taken_names_and_falls_back_to_numbered() {
+    assert_eq!(free_name(|_| false), "sqz");
+    assert_eq!(free_name(|n| n == "sqz"), "sqz-mcp");
+    assert_eq!(
+        free_name(|n| n == "sqz" || n == "sqz-mcp"),
+        "sqz-mcp-self"
+    );
+    // 三个默认名都被占（但编号候选可用）→ sqz-mcp-self-2（有限判定，不构造恒真闭包）
+    assert_eq!(
+        free_name(|n| n == "sqz" || n == "sqz-mcp" || n == "sqz-mcp-self"),
+        "sqz-mcp-self-2"
+    );
+}
+
+#[test]
+fn ledger_undo_only_restores_matching_content() {
+    let mut ledger = SqzLedger::default();
+    ledger.before.insert(
+        "claude:a".to_string(),
+        Some(("node".to_string(), vec!["srv.js".to_string()])),
+    );
+    ledger.after.insert(
+        "claude:a".to_string(),
+        (
+            "sqz-mcp".to_string(),
+            vec!["proxy".to_string(), "--".to_string(), "node".to_string(), "srv.js".to_string()],
+        ),
+    );
+    // 当前内容 == 写后 → 还原写前
+    assert_eq!(
+        ledger_undo(
+            "claude:a",
+            "sqz-mcp",
+            &["proxy".to_string(), "--".to_string(), "node".to_string(), "srv.js".to_string()],
+            &ledger
+        ),
+        Some(("node".to_string(), vec!["srv.js".to_string()]))
+    );
+    // 当前内容被用户改过 → None
+    assert_eq!(ledger_undo("claude:a", "sqz-mcp", &["other".to_string()], &ledger), None);
+    // 无记录 → None
+    assert_eq!(ledger_undo("claude:zz", "sqz-mcp", &[], &ledger), None);
+    // before=None（新增条目）→ flatten 后 None
+    ledger.before.insert("claude:sqz".to_string(), None);
+    ledger
+        .after
+        .insert("claude:sqz".to_string(), ("sqz-mcp".to_string(), vec!["--transport".to_string(), "stdio".to_string()]));
+    assert_eq!(
+        ledger_undo("claude:sqz", "sqz-mcp", &["--transport".to_string(), "stdio".to_string()], &ledger),
+        None
+    );
+}
+
+#[test]
+fn inserted_removal_plan_filters_prefix_and_inserted_only() {
+    let mut ledger = SqzLedger::default();
+    // 插入（before=None）+ codex 前缀
+    ledger.before.insert("codex:sqz".to_string(), None);
+    ledger
+        .after
+        .insert("codex:sqz".to_string(), ("sqz-mcp".to_string(), vec!["--transport".to_string(), "stdio".to_string()]));
+    // 插入 + claude 前缀（项目内）
+    ledger.before.insert("claude:/p:sqz".to_string(), None);
+    ledger
+        .after
+        .insert("claude:/p:sqz".to_string(), ("sqz-mcp".to_string(), vec![]));
+    // 包装条目（before=Some）不算插入
+    ledger.before.insert(
+        "codex:up".to_string(),
+        Some(("x".to_string(), vec![])),
+    );
+    let plan = inserted_removal_plan(&ledger, "codex:");
+    assert_eq!(plan.len(), 1);
+    assert_eq!(plan[0].0.as_deref(), Some("sqz"));
+    assert_eq!(plan[0].1 .0, "sqz-mcp");
+    let plan_claude = inserted_removal_plan(&ledger, "claude:");
+    assert_eq!(plan_claude.len(), 1);
+    assert_eq!(plan_claude[0].0.as_deref(), Some("sqz"));
+}
+
+#[test]
+fn json_and_toml_stdio_edge_cases() {
+    // url 键 → None（HTTP/SSE 不碰）
+    assert_eq!(
+        json_stdio(&json!({"url": "http://x", "command": "n"})),
+        None
+    );
+    // type 非 stdio → None
+    assert_eq!(
+        json_stdio(&json!({"type": "http", "command": "n"})),
+        None
+    );
+    // args 非字符串数组 → None
+    assert_eq!(json_stdio(&json!({"command": "n", "args": [1]})), None);
+    // 无 args → 空数组
+    assert_eq!(
+        json_stdio(&json!({"command": "n"})),
+        Some(("n".to_string(), Vec::<String>::new()))
+    );
+    // 缺 command → None
+    assert_eq!(json_stdio(&json!({"args": []})), None);
+    // 非 object → None
+    assert_eq!(json_stdio(&json!("str")), None);
+
+    let t: toml::Table = toml::from_str(
+        "[a]\ncommand = \"x\"\nargs = [\"y\"]\n[b]\nurl = \"http://z\"\n[c]\ncommand = \"n\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        toml_stdio(&t["a"]),
+        Some(("x".to_string(), vec!["y".to_string()]))
+    );
+    assert_eq!(toml_stdio(&t["b"]), None);
+    assert_eq!(
+        toml_stdio(&t["c"]),
+        Some(("n".to_string(), Vec::<String>::new()))
+    );
+    // json_is / toml_is 走 kind 判定
+    assert!(json_is(&json!({"command": "sqz-mcp", "args": ["--transport", "stdio"]}), Kind::SelfServer));
+    assert!(!json_is(&json!({"command": "sqz-mcp", "args": ["--transport", "stdio"]}), Kind::Plain));
+    assert!(toml_is(&t["c"], Kind::Plain));
+}
+
+#[test]
+fn read_helpers_handle_missing_empty_and_invalid() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = |n: &str| tmp.path().join(n);
+    // read_original：缺 → None；有 → Some
+    assert_eq!(read_original(&p("nope")).unwrap(), None);
+    std::fs::write(p("a"), "content").unwrap();
+    assert_eq!(read_original(&p("a")).unwrap().as_deref(), Some("content"));
+    // read_opt：空串 / 纯空白 → None
+    std::fs::write(p("empty"), "  \n").unwrap();
+    assert_eq!(read_opt(&p("empty")).unwrap(), None);
+    assert_eq!(read_opt(&p("nope")).unwrap(), None);
+    // read_json_file：缺 → {}；非法 → Err
+    assert_eq!(read_json_file(&p("nope")).unwrap(), json!({}));
+    std::fs::write(p("bad.json"), "{nope").unwrap();
+    assert!(read_json_file(&p("bad.json")).is_err());
+    // read_toml_file：缺 → 空 table；非法 → Err
+    assert_eq!(read_toml_file(&p("nope")).unwrap().len(), 0);
+    std::fs::write(p("bad.toml"), "[unclosed").unwrap();
+    assert!(read_toml_file(&p("bad.toml")).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn write_keep_mode_preserves_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("f");
+    std::fs::write(&p, "old").unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
+    write_keep_mode(&p, "new").unwrap();
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), "new");
+    let mode = std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "原子写必须保留原权限位");
+}
+
+#[test]
+fn remove_if_exists_is_idempotent() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("gone");
+    assert!(remove_if_exists(&p).is_ok(), "不存在的文件删除 = Ok");
+    std::fs::write(&p, "x").unwrap();
+    assert!(remove_if_exists(&p).is_ok());
+    assert!(!p.exists());
+}
+
+#[test]
+fn write_transaction_reports_rollback_failure() {
+    let tmp = tempfile::tempdir().unwrap();
+    let f2 = tmp.path().join("f2");
+    // 第一步写成功、第二步写失败、且对已完成项的回滚也失败 → 错误含 rollback failed
+    let f1 = tmp.path().join("f1");
+    let result = write_transaction(
+        vec![
+            (f1, "a".to_string(), None),
+            (f2.clone(), "b".to_string(), None),
+        ],
+        |path, content| {
+            if path == f2 {
+                return Err("primary failure".to_string());
+            }
+            std::fs::write(path, content).map_err(|e| e.to_string())
+        },
+        |_path| Err("rollback failure".to_string()),
+    );
+    let err = result.unwrap_err();
+    assert!(err.contains("primary failure"), "{err}");
+    assert!(err.contains("rollback failed for"), "{err}");
+    assert!(err.contains("rollback failure"), "{err}");
+}
+
+#[tokio::test]
+async fn version_returns_none_for_missing_binary() {
+    assert_eq!(
+        version("aidog-definitely-not-installed-cmd").await,
+        None
+    );
+}
+
+#[tokio::test]
+async fn status_reports_off_by_default_in_isolated_home() {
+    let g = aidog_db::test_support::HomeGuard::new();
+    let db = aidog_db::test_support::test_db().await;
+    let s = status(&db).await.unwrap();
+    assert!(!s.rtk_claude, "无钩子 → rtk_claude=false");
+    assert!(!s.sqz_enabled, "有缺项 → sqz 未全启用");
+    assert!(
+        s.sqz_missing
+            .iter()
+            .all(|m| m.starts_with("hook:") || m.starts_with("wrap:") || m == "self:claude" || m == "self:codex" || m == "codex:unavailable"),
+        "缺项键照 sqz_missing idiom: {:?}",
+        s.sqz_missing
+    );
+    // rtk / sqz 未装 → 版本 None（spawn 失败降级，不 panic）
+    assert_eq!(s.rtk_version, None);
+    assert_eq!(s.sqz_version, None);
+    assert_eq!(s.sqz_mcp_version, None);
+    let _ = g;
+}
+
+#[tokio::test]
+async fn claude_cfg_store_and_load_round_trip_via_db() {
+    let g = aidog_db::test_support::HomeGuard::new();
+    let db = aidog_db::test_support::test_db().await;
+    // DB 空 → 回落内置 oss 预设（非空 object）
+    let fallback = load_claude_cfg(&db).await;
+    assert!(fallback.as_object().is_some_and(|o| !o.is_empty()));
+    // 存 → 读回一致
+    let cfg = json!({"hooks": {}, "model": "test"});
+    store_claude_cfg(&db, cfg.clone()).await.unwrap();
+    let got = load_claude_cfg(&db).await;
+    assert_eq!(got, cfg);
+    let _ = g;
+}
+
+#[tokio::test]
+async fn rtk_record_and_sqz_ledgers_round_trip() {
+    let db = aidog_db::test_support::test_db().await;
+    assert_eq!(load_record(&db).await, RtkCodexRecord::default());
+    let mut rec = RtkCodexRecord::default();
+    rec.insert(
+        "AGENTS.md".to_string(),
+        FileRec {
+            before: Some("user\n".to_string()),
+            after: Some("user\n@rtk\n".to_string()),
+        },
+    );
+    store_record(&db, &rec).await.unwrap();
+    assert_eq!(load_record(&db).await, rec);
+
+    let (l0, h0) = load_sqz_ledger(&db).await;
+    assert!(l0.is_empty() && h0.preexisting.is_empty());
+    let mut ledger = SqzLedger::default();
+    ledger.before.insert("codex:sqz".to_string(), None);
+    ledger.after.insert(
+        "codex:sqz".to_string(),
+        ("sqz-mcp".to_string(), vec!["--transport".to_string(), "stdio".to_string()]),
+    );
+    let hooks = SqzHookLedger {
+        preexisting: vec![("PreCompact".to_string(), "sqz hook precompact".to_string())],
+    };
+    store_sqz_ledger(&db, &ledger, &hooks).await.unwrap();
+    let (l1, h1) = load_sqz_ledger(&db).await;
+    assert_eq!(l1, ledger);
+    assert_eq!(h1, hooks);
+    // rtk_codex 键与 sqz_ledger 键互不覆盖（同 setting key 分键存储）
+    assert_eq!(load_record(&db).await, rec);
+}
+
+/// hooks.json 开启前已有 rtk 钩子（用户自装）→ 关闭时保留现状不删。
+#[test]
+fn rtk_codex_disable_keeps_hooks_when_user_had_rtk_hook_before() {
+    let tmp = tempfile::tempdir().unwrap();
+    let codex = paths_in(tmp.path()).codex;
+    // 用户开启前 hooks.json 就带 rtk 钩子（compact 写入 → 与 fake_rtk_init 的
+    // pretty 写后内容不同 → record_changes 会记下 hooks.json）
+    let mut before_hooks = json!({});
+    add_hook(&mut before_hooks, "PreToolUse", Some("Bash"), RTK_CODEX_CMD).unwrap();
+    std::fs::write(codex.join("hooks.json"), serde_json::to_string(&before_hooks).unwrap()).unwrap();
+
+    let mut rec = RtkCodexRecord::default();
+    let before = snapshot(&codex);
+    fake_rtk_init(&codex);
+    record_changes(&mut rec, before, snapshot(&codex));
+    // 用户事后又改了 hooks.json（与记录的写后不一致 → 走 hooks.json 分支）
+    let mut cur: Value =
+        serde_json::from_str(&std::fs::read_to_string(codex.join("hooks.json")).unwrap()).unwrap();
+    add_hook(&mut cur, "Stop", None, "user-stop").unwrap();
+    std::fs::write(
+        codex.join("hooks.json"),
+        serde_json::to_string_pretty(&cur).unwrap(),
+    )
+    .unwrap();
+
+    rtk_codex_disable(&codex, &rec).unwrap();
+    let after: Value =
+        serde_json::from_str(&std::fs::read_to_string(codex.join("hooks.json")).unwrap()).unwrap();
+    assert!(
+        has_hook(&after, "PreToolUse", RTK_CODEX_CMD),
+        "开启前已有 rtk 钩子 → 保留"
+    );
+    assert!(has_hook(&after, "Stop", "user-stop"), "用户钩子保留");
+}
+
+/// AGENTS.md 的 @RTK.md 引用行在开启前已存在（用户自写）→ 关闭时保留该行。
+#[test]
+fn rtk_codex_disable_keeps_agents_line_user_had_before() {
+    let tmp = tempfile::tempdir().unwrap();
+    let codex = paths_in(tmp.path()).codex;
+    let line = format!("@{}", codex.join("RTK.md").display());
+    std::fs::write(codex.join("AGENTS.md"), format!("mine\n{line}\n")).unwrap();
+
+    let mut rec = RtkCodexRecord::default();
+    let before = snapshot(&codex);
+    fake_rtk_init(&codex);
+    record_changes(&mut rec, before, snapshot(&codex));
+    // 用户改了 AGENTS.md（加一行）→ 与写后不一致 → 走分支；但 line 在 before 里已有 → 保留
+    let agents = std::fs::read_to_string(codex.join("AGENTS.md")).unwrap();
+    std::fs::write(codex.join("AGENTS.md"), format!("{agents}extra\n")).unwrap();
+
+    rtk_codex_disable(&codex, &rec).unwrap();
+    let after = std::fs::read_to_string(codex.join("AGENTS.md")).unwrap();
+    assert!(after.lines().any(|l| l == line), "用户原有引用行保留: {after}");
+}
+
+/// RTK.md 用户在中插内容（前后都有）→ rtk 段按段边界精确删除，两侧内容保留。
+#[test]
+fn rtk_codex_disable_removes_middle_inserted_rtk_block() {
+    let tmp = tempfile::tempdir().unwrap();
+    let codex = paths_in(tmp.path()).codex;
+    std::fs::write(codex.join("AGENTS.md"), "user agents line\n").unwrap();
+
+    let mut rec = RtkCodexRecord::default();
+    let before = snapshot(&codex);
+    fake_rtk_init(&codex);
+    record_changes(&mut rec, before, snapshot(&codex));
+
+    let rtk = std::fs::read_to_string(codex.join("RTK.md")).unwrap();
+    std::fs::write(codex.join("RTK.md"), format!("head note\n{rtk}tail note\n")).unwrap();
+
+    rtk_codex_disable(&codex, &rec).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(codex.join("RTK.md")).unwrap(),
+        "head note\ntail note\n"
+    );
+}
+
+// ─── 批次 5 补测：命令体（经测试态 AppCtx；rtk/sqz 未装走守卫与降级分支）──────
+
+mod batch5_ctx_commands {
+    use super::*;
+    use crate::test_app_ctx::{ctx_tests_lock, test_db};
+
+    /// ctx 命令体测试三件套：串行锁 + 内存 DB + 隔离 HOME。
+    async fn ctx_env() -> (tokio::sync::MutexGuard<'static, ()>, Db, aidog_db::test_support::HomeGuard) {
+        let lock = ctx_tests_lock().await;
+        let db = test_db().await;
+        let g = aidog_db::test_support::HomeGuard::new();
+        (lock, db.clone(), g)
+    }
+
+    #[tokio::test]
+    async fn status_and_stats_commands_round_trip_via_ctx() {
+        let (_lock, _db, _g) = ctx_env().await;
+        // status：rtk/sqz 未装 → 版本 None、双侧 off
+        let st = context_compress_status().await.unwrap();
+        assert!(!st.rtk_claude);
+        assert!(!st.sqz_enabled);
+        assert_eq!(st.rtk_version, None);
+        // stats：rtk / sqz 均未装 → 全空统计但命令成功；缓存写入 ctx DB
+        let stats = context_compress_stats().await.unwrap();
+        assert!(stats.rtk.is_none());
+        assert!(stats.sqz.is_none());
+        assert!(stats.rtk_daily.is_empty());
+        assert!(stats.sqz_daily.is_empty());
+        assert!(stats.context_mode.is_none(), "fakehome 无 context-mode 会话目录");
+        // cached：stats 刚跑完应有缓存
+        let cached = context_compress_stats_cached().await.unwrap();
+        assert!(cached.is_some(), "stats 拉取后应留缓存");
+        assert!(cached.unwrap().fetched_at > 0);
+        // 会话徽标：目录不存在 → 空数组
+        assert!(context_mode_sessions().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn rtk_set_guard_and_disable_path_via_ctx() {
+        let (_lock, _db, _g) = ctx_env().await;
+        // rtk 未装 → 开启被守卫挡下
+        let err = context_compress_rtk_set(true).await.unwrap_err();
+        assert!(err.contains("rtk is not installed"), "{err}");
+        // 关闭：双侧卸载在空配置上是 no-op 成功
+        let result = context_compress_rtk_set(false).await.unwrap();
+        assert!(result.claude_error.is_none());
+        assert!(result.codex_error.is_none());
+        assert!(!result.status.rtk_claude);
+    }
+
+    #[tokio::test]
+    async fn sqz_set_guard_and_disable_path_via_ctx() {
+        let (_lock, _db, _g) = ctx_env().await;
+        // sqz / sqz-mcp 未装 → 开启被守卫挡下
+        let err = context_compress_sqz_set(true).await.unwrap_err();
+        assert!(err.contains("not installed"), "{err}");
+        // 关闭：空配置 ledger 路径走通（无改动、无残留报告）
+        let st = context_compress_sqz_set(false).await.unwrap();
+        assert!(!st.sqz_enabled);
+        assert!(
+            st.sqz_missing
+                .iter()
+                .all(|m| !m.starts_with("stale-wrap:")),
+            "空配置不应报 wrap 残留: {:?}",
+            st.sqz_missing
+        );
+    }
 }

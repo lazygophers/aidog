@@ -309,35 +309,71 @@ pub fn compact_database(
     }
 }
 
-/// 当前 DB 文件占用的逻辑字节数（`page_count * page_size`）。
-///
-/// **三库求和**（config-db-split）：主库 + platform.db + log.db（内存库跳过 platform / proxy_log 避免翻倍）。
-/// 调度器阈值触发全量 VACUUM 用；胀库阈值 100MB 对三库总和判定。
+/// 定时清理的全量 VACUUM 触发线：空闲页（freelist）占总页数 ≥ 25% 才整库重建。
+/// 旧口径「三库总大小 > 100MB」在大库上每轮必中（log.db 1.2GB 每 15–20 分钟全量 VACUUM
+/// 18–38s，SQLCipher 整库重加密吃 CPU），而库大不等于有可回收空间。
+pub const VACUUM_FREE_RATIO: f64 = 0.25;
+
+/// 定时清理对单库采取的回收动作。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum VacuumAction {
+    /// 空闲页占比达标：checkpoint + 全量 VACUUM + ANALYZE。
+    Full,
+    /// 未达标：`PRAGMA incremental_vacuum` 回收全部空闲页（auto_vacuum=INCREMENTAL 下廉价）。
+    Incremental,
+}
+
+/// 空闲页占比是否达到全量 VACUUM 触发线。
+pub fn needs_full_vacuum(freelist_count: i64, page_count: i64) -> bool {
+    page_count > 0 && freelist_count as f64 >= page_count as f64 * VACUUM_FREE_RATIO
+}
+
+/// 单库按空闲页占比回收（跑在该库写连接上）。
+fn vacuum_by_free_ratio(c: &Connection) -> SqlResult<VacuumAction> {
+    let free: i64 = c.query_row("PRAGMA freelist_count", [], |r| r.get(0))?;
+    let pages: i64 = c.query_row("PRAGMA page_count", [], |r| r.get(0))?;
+    if needs_full_vacuum(free, pages) {
+        let _ = c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        c.execute_batch("VACUUM;")?;
+        // VACUUM 清空 sqlite_stat1，重跑 ANALYZE 避免规划器退化（同 compact_database）。
+        let _ = c.execute_batch("ANALYZE;");
+        Ok(VacuumAction::Full)
+    } else {
+        // 参数 0 = 回收整个 freelist；auto_vacuum != INCREMENTAL 时 SQLite 静默 no-op。
+        crate::helpers::incremental_vacuum_conn(c, 0);
+        Ok(VacuumAction::Incremental)
+    }
+}
+
+/// 定时清理的按库回收：主库 / platform.db / log.db 各自按空闲页占比判定（不再三库求和），
+/// 返回 `(库名, 动作)`。内存库三 handle 同一物理连接，只跑主库。
 #[track_caller]
-pub fn db_file_size(db: &Db) -> impl std::future::Future<Output = Result<i64, String>> + '_ {
+pub fn scheduled_vacuum(
+    db: &Db,
+) -> impl std::future::Future<Output = Result<Vec<(&'static str, VacuumAction)>, String>> + '_ {
     let __db_caller = std::panic::Location::caller();
     async move {
-        let main_size = db
-            .call_traced(None, __db_caller, |c| db_size_bytes(c))
+        let main = db
+            .call_traced(None, __db_caller, |c| vacuum_by_free_ratio(c))
             .await
-            .map_err(|e| format!("db_file_size main: {e}"))?;
+            .map_err(|e| format!("scheduled vacuum main: {e}"))?;
         if db.is_memory() {
-            return Ok(main_size);
+            return Ok(vec![("main", main)]);
         }
-        let platform_size = db
-            .call_platform_traced(None, __db_caller, |c| db_size_bytes(c))
+        let platform = db
+            .call_platform_traced(None, __db_caller, |c| vacuum_by_free_ratio(c))
             .await
-            .map_err(|e| format!("db_file_size platform: {e}"))?;
-        let proxy_size = db
-            .call_proxy_log_traced(None, __db_caller, |c| db_size_bytes(c))
+            .map_err(|e| format!("scheduled vacuum platform: {e}"))?;
+        let log = db
+            .call_proxy_log_traced(None, __db_caller, |c| vacuum_by_free_ratio(c))
             .await
-            .map_err(|e| format!("db_file_size proxy_log: {e}"))?;
-        Ok(main_size + platform_size + proxy_size)
+            .map_err(|e| format!("scheduled vacuum proxy_log: {e}"))?;
+        Ok(vec![("main", main), ("platform", platform), ("log", log)])
     }
 }
 
 /// `PRAGMA page_count * PRAGMA page_size` = 当前 DB 文件占用的逻辑字节数。
-fn db_size_bytes(conn: &Connection) -> SqlResult<i64> {
+pub fn db_size_bytes(conn: &Connection) -> SqlResult<i64> {
     let pages: i64 = conn.query_row("PRAGMA page_count", [], |r| r.get(0))?;
     // SQLCipher 加密库上 PRAGMA page_size 返回 TEXT 且列名变 cipher_page_size，
     // i64 直取报 Invalid column type；经 Value 中转按实际类型解析。
@@ -388,11 +424,8 @@ pub fn cleanup_user_request_fields(
         // proxy_log 在 log.db（proxy-log-db-split s3），走专用写连接。
         db
         .call_proxy_log_traced(None, __db_caller, move |conn| {
-            conn.execute(
-                "UPDATE proxy_log SET request_headers = '', request_body = '', user_response_headers = '', user_response_body = '', request_url = '' \
-                 WHERE created_at < ?1 AND (request_headers != '' OR request_body != '' OR user_response_headers != '' OR user_response_body != '' OR request_url != '')",
-                params![cutoff],
-            )?;
+            // 列集派生自 proxy_log_catalog（issue #56 票 02）：用户侧「原始信息」5 列。
+            conn.execute(crate::proxy_log_catalog::retention_sql(crate::proxy_log_catalog::Side::User), params![cutoff])?;
             // 请求记录（request_log）复用同一 retention：只清用户侧原始信息，不删行。
             conn.execute(
                 "UPDATE request_log SET request_headers = '', request_body = '', user_response_headers = '', user_response_body = '', request_url = '' \
@@ -429,11 +462,8 @@ pub fn cleanup_upstream_request_fields(
         // proxy_log 在 log.db（proxy-log-db-split s3），走专用写连接。
         db
         .call_proxy_log_traced(None, __db_caller, move |conn| {
-            conn.execute(
-                "UPDATE proxy_log SET upstream_request_headers = '', upstream_request_body = '', upstream_response_headers = '', response_body = '', field_trace = '', upstream_request_url = '' \
-                 WHERE created_at < ?1 AND (upstream_request_headers != '' OR upstream_request_body != '' OR upstream_response_headers != '' OR response_body != '' OR field_trace != '' OR upstream_request_url != '')",
-                params![cutoff],
-            )?;
+            // 列集派生自 proxy_log_catalog（issue #56 票 02）：上游侧「原始信息」6 列。
+            conn.execute(crate::proxy_log_catalog::retention_sql(crate::proxy_log_catalog::Side::Upstream), params![cutoff])?;
             conn.execute(
                 "UPDATE request_log SET upstream_request_headers = '', upstream_request_body = '', upstream_response_headers = '', response_body = '', upstream_request_url = '' \
                  WHERE created_at < ?1 AND (upstream_request_headers != '' OR upstream_request_body != '' OR upstream_response_headers != '' OR response_body != '' OR upstream_request_url != '')",

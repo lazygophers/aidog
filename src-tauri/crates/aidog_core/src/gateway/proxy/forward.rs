@@ -1,11 +1,5 @@
 use super::*;
 
-// 票 09：出站整形纯函数已迁至 outbound_shape（机械迁移，零行为改动）。
-use super::outbound_shape::{
-    build_field_trace, dropped_media_fields, dropped_server_tools,
-    fold_openai_max_completion_tokens, hoist_mid_messages_system, rename_openai_max_tokens_key,
-    strip_default_image_detail, strip_redacted_thinking_blocks, strip_thinking_if_unmatched,
-};
 
 /// 阶段函数的退出契约。阶段只表达“换候选”或“终态响应”，
 /// 不把外层 forward_attempt 的结果类型泄漏进阶段。
@@ -25,110 +19,10 @@ impl From<StageExit> for AttemptOutcome {
 
 /// 单次候选 forward 尝试的控制结果：Respond=已确定响应直接返回客户端；Next=换下个候选重试。
 /// Next.connect_failed：本次尝试的终态错误是否为连接建立失败（reqwest is_connect）——
-/// handler 用它做同 base_url 兄弟条目联动跳过（routing-health-optim R3，2026-09-28）。
+/// 编排用它做同 base_url 兄弟条目联动跳过（routing-health-optim R3，2026-09-28）。
 pub(crate) enum AttemptOutcome {
     Respond(axum::response::Response),
     Next { connect_failed: bool },
-}
-
-/// 单次上游调用（一个「平台 + 模型」组合，请求尝试-逐次重算）：构建上游请求、发送、按状态码分类处理。
-/// 返回 AttemptOutcome::Respond 直接回客户端，Next 表示失败、由 handler 的编排按
-/// `attempts.last().exclusion` 排除后重排再试。
-///
-/// 一次调用只发 `route.target_model`（`fallback_models` 恒空）；同平台换模型不再在这里循环，
-/// 而是由编排把失败的组合排除后重排选下一个。`rate_slot` 跨调用保存当前平台的限频占位：
-/// 同平台连续调用复用同一占位（平台级只占一次），换平台时释放上一个。
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn forward_attempt(
-    state: &Arc<ProxyState>,
-    log: &mut ProxyLog,
-    attempts: &mut Vec<ProxyAttempt>,
-    route: RouteResult,
-    model_alt: bool,
-    candidate_total: usize,
-    is_last_candidate: bool,
-    budget: &mut CallBudget,
-    rate_slot: &mut RateSlot,
-    log_settings: &ProxyLogSettings,
-    lang: Lang,
-    group: &Group,
-    chat_req: &mut ChatRequest,
-    req_value: &Value,
-    source_protocol: &Protocol,
-    requested_model: &str,
-    is_stream: bool,
-    orig_headers: &axum::http::HeaderMap,
-    sched_settings: &super::models::SchedulingBreakerSettings,
-    start: std::time::Instant,
-    group_header_injects: &[(String, String)],
-) -> AttemptOutcome {
-    let attempt_start = std::time::Instant::now();
-    let attempt_ts = aidog_db::now();
-    // 平台限频（extra.rate_limits）：一次访问平台级只占一次；候选筛选后仍可能被并发抢占，
-    // 占位失败按「该平台不可用」排除。模型级在每个模型开始前重判。
-    let access = match rate_slot.enter(
-        state,
-        log,
-        attempts,
-        RateSlotCtx {
-            route: &route,
-            requested_model,
-            req_value,
-            model_alt,
-            label: "chat",
-        },
-    ) {
-        Ok(access) => access,
-        Err(()) => return AttemptOutcome::Next { connect_failed: false },
-    };
-    // 额度窗口闸门（extra.quota_windows 执行）：超限不发上游请求（不计调用次数），排除整个平台。
-    if !crate::gateway::quota_window::gate_attempt(
-        &state.db,
-        log,
-        attempts,
-        &route.platform,
-        &route.target_model,
-        model_alt,
-    )
-    .await
-    {
-        return AttemptOutcome::Next { connect_failed: false };
-    }
-    let tried: Vec<u64> = attempts.iter().map(|a| a.platform_id).chain([route.platform.id]).collect();
-    let capped = budget.begin_call_untried(log, &tried);
-    let mut switched = false;
-    let out = forward_attempt_model(
-        state,
-        log,
-        attempts,
-        route,
-        candidate_total,
-        is_last_candidate || capped,
-        attempt_start,
-        attempt_ts,
-        log_settings,
-        lang,
-        group,
-        chat_req,
-        req_value,
-        source_protocol,
-        requested_model,
-        is_stream,
-        orig_headers,
-        sched_settings,
-        start,
-        group_header_injects,
-        model_alt && !capped,
-        &mut switched,
-        &access,
-    )
-    .await;
-    match (out, access) {
-        (AttemptOutcome::Respond(r), Some(a)) => {
-            AttemptOutcome::Respond(crate::gateway::rate_limit::hold_until_body_done(r, a))
-        }
-        (out, _) => out,
-    }
 }
 
 /// 候选耗尽终态状态码：被限频挡掉（`mark_rate_limited` 已标）或额度窗口耗尽
@@ -160,47 +54,10 @@ pub(crate) fn note_retry_at(log: &mut ProxyLog, at_ms: Option<i64>) {
     }
 }
 
-/// 一次请求的上游调用配额（分组「最大尝试次数」，请求尝试-逐次重算 票 01）：
-/// 换平台与同平台换模型各调用一次都计 1，用尽即停；四类请求经 `AttemptLoop` 共用。
-pub(crate) struct CallBudget {
-    max: usize,
-    used: usize,
-}
-
-impl CallBudget {
-    /// DB 里不合法的 0 按 1 处理（至少调用一次）。
-    pub(crate) fn new(max_attempts: u32) -> Self {
-        Self { max: (max_attempts as usize).max(1), used: 0 }
-    }
-    pub(crate) fn max(&self) -> usize {
-        self.max
-    }
-    pub(crate) fn exhausted(&self) -> bool {
-        self.used >= self.max
-    }
-    /// 下一次调用是否就是配额内最后一次（外层循环据此给候选定 `is_last_candidate`）。
-    pub(crate) fn next_is_last(&self) -> bool {
-        self.used + 1 >= self.max
-    }
-    /// 只计数：返回 true = 这是配额内最后一次。
-    pub(crate) fn count_call(&mut self) -> bool {
-        self.used += 1;
-        self.exhausted()
-    }
-    /// 逐次重算版（聊天）：最后一次时把从未尝试（`tried` 之外）的入选候选补记为 retry-limit。
-    pub(crate) fn begin_call_untried(&mut self, log: &mut ProxyLog, tried: &[u64]) -> bool {
-        let last = self.count_call();
-        if last && let Some(r) = log.routing.as_mut() {
-            r.mark_retry_limit_untried(self.max as u32, tried);
-        }
-        last
-    }
-}
-
-/// 单个模型的一次上游尝试。`has_next_model`：链上还有备选；`switched`：置 true 表示
-/// 本次失败属模型类、已留痕未记账，调用方应换下一个模型重发（返回值此时无意义）。
+/// 单个模型的一次上游尝试（聊天的「发一次」实现，票 299）。`has_next_model`：链上还有备选；
+/// `switched`：置 true 表示本次失败属模型类、已留痕未记账，调用方应换下一个模型重发（返回值此时无意义）。
 #[allow(clippy::too_many_arguments)]
-async fn forward_attempt_model(
+pub(crate) async fn forward_attempt_model(
     state: &Arc<ProxyState>,
     log: &mut ProxyLog,
     attempts: &mut Vec<ProxyAttempt>,
@@ -289,6 +146,12 @@ async fn forward_attempt_model(
         &actual_model,
     )
     .await;
+    let supported_reasoning_efforts = model_supported_reasoning_efforts(
+        &state.db,
+        &route.platform.platform_type.wire_str(),
+        &actual_model,
+    )
+    .await;
 
     let Prepared { mut req_body, url } = match prepare_outbound(OutboundCtx {
         state,
@@ -302,6 +165,7 @@ async fn forward_attempt_model(
         actual_model: actual_model.clone(),
         model_max,
         model_forces_thinking,
+        supported_reasoning_efforts,
         is_stream,
         lang,
         log_settings,
@@ -429,6 +293,7 @@ async fn forward_attempt_model(
                 switched,
                 ttfb_ms: Some(ttfb_ms),
                 candidate_total,
+                image: false,
             },
         )
         .await;
@@ -683,6 +548,22 @@ async fn model_forces_thinking(db: &aidog_db::Db, platform_code: &str, model_id:
         .is_some_and(|t| !t)
 }
 
+/// registry 条目声明的 `supported_reasoning_efforts`（price_data 里字符串数组；
+/// 未标注 / 条目缺失 / 查询失败 → None = 不拦截，行为同现状）。
+async fn model_supported_reasoning_efforts(
+    db: &aidog_db::Db,
+    platform_code: &str,
+    model_id: &str,
+) -> Option<Vec<String>> {
+    aidog_db::get_model_entry(db, platform_code, model_id)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|e| serde_json::from_str::<Value>(&e.price_data).ok())
+        .and_then(|v| v.get("supported_reasoning_efforts").cloned())
+        .and_then(|v| serde_json::from_value::<Vec<String>>(v).ok())
+}
+
 // ── 阶段函数：select → prepare → send（forward_attempt 只留「选 → 备 → 发 → 收」骨架）──
 // 阶段早退使用 StageExit，由 forward_attempt 转成外层 AttemptOutcome；保留原早退副作用。
 
@@ -727,6 +608,23 @@ async fn select_endpoint_target<'a>(
     // 先精确匹配；openai_responses 源（Codex）若无 Responses 端点，回退到 openai 端点
     // （普通 chat/completions 平台），出站经 to_openai 转换。
     let matched_ep = select_endpoint_for_protocol(&route.platform.endpoints, source_protocol);
+    // 模型 supported_protocols 约束（4dbbc7c4）：所选端点协议不在模型支持集内 → 在支持的
+    // 端点子集内重选（converter 跨协议转换出站）；无 registry 数据 / 重选无果保持原选择。
+    let matched_ep = if let Some(ep) = matched_ep
+        && let Some(sup) = aidog_db::model_supported_protocols(
+            &route.platform.platform_type.wire_str(),
+            &route.target_model,
+        )
+        && !sup.contains(&ep.protocol)
+    {
+        tracing::info!(
+            platform = %route.platform.name, model = %route.target_model,
+            "model supported_protocols excludes selected endpoint protocol, re-selecting endpoint"
+        );
+        select_endpoint_for_model(&route.platform.endpoints, source_protocol, sup).or(Some(ep))
+    } else {
+        matched_ep
+    };
 
     // ── UA 透传分支（[protocol-same-proto-passthrough] 扩展，PRD §5 级别 1）──
     // 仅当 path 推断的入站协议在平台无任何对应 endpoint（matched_ep == None，
@@ -931,6 +829,8 @@ struct OutboundCtx<'a> {
     actual_model: String,
     model_max: Option<i64>,
     model_forces_thinking: bool,
+    /// registry 条目 `supported_reasoning_efforts`（None = 未标注不拦截）
+    supported_reasoning_efforts: Option<Vec<String>>,
     is_stream: bool,
     lang: Lang,
     log_settings: &'a ProxyLogSettings,
@@ -955,6 +855,7 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
         actual_model,
         model_max,
         model_forces_thinking,
+        supported_reasoning_efforts,
         is_stream,
         lang,
         log_settings,
@@ -1131,230 +1032,55 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
         }));
     }
 
-    // 协议转换 / 同协议透传：
-    // - 透传分支（同协议）：用客户端原始请求体，仅 patch model 字段，跳过 messages/tools 结构转换；
-    //   path 由 wire 协议决定（passthrough_api_path，与 convert_request 一致但不转 body）。
-    // - 转换分支：wire format 由 endpoint 协议决定，API path 由平台类型决定。
-    let platform_protocol = &route.platform.platform_type;
-    // issue 68：按平台 code 取出站适配器（registry code = platform_type 的 wire 名），
-    // 请求构造 / 响应解析 / 差异钩子全部经它分派，不再直接按 wire 协议调通用转换。
-    let pa = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
-    let (mut req_body, api_path) = if target.same_protocol_passthrough {
-        // O3 判定：保留 clone。model remap 对几乎每个透传请求都要改写 body（&mut 必需），
-        // 下方 cap/strip/hoist 链也全按 &mut Value 写；Cow 只在「零改写」请求上省这一次拷贝，
-        // 覆盖面太窄，不值当把整条链改成 to_mut。真正的全量拷贝已在 request.rs 从 raw 解析处省掉。
-        let mut body = req_value.clone();
-        super::tool_search::emulate_value(&mut body, target.target_base_url.as_str());
-        // model remap：透传下仍必须替换路由模型名（请求体 model 字段）
-        if let Some(obj) = body.as_object_mut() {
-            match target.target_protocol_enum {
-                // Gemini generateContent 的 body 规范里没有顶层 model（模型在 URL path，
-                // 由下方 passthrough_api_path 用改写后的 actual_model 构造）。客户端若带了这个键，
-                // 上游按未知字段判 400，故剔除而非改写（票 09）。
-                Protocol::Gemini => {
-                    obj.remove("model");
-                }
-                _ => {
-                    obj.insert("model".to_string(), Value::String(actual_model.clone()));
-                }
-            }
-        }
-        // 无签名 thinking 块清洗（仅 Anthropic wire 上游）：客户端回灌的历史里可能带 aidog 从
-        // 非 Anthropic 上游合成的 thinking 块（reasoning_content / 行内 `<thinking>` 标签转换而来），
-        // 这类块没有 Anthropic 签名，原样上送官方端点判 400。转换分支早有同语义丢弃，此处补齐透传分支。
-        if target.target_protocol_enum.same_wire_family(&Protocol::Anthropic) {
-            let removed = pa.strip_unsigned_thinking_blocks(&mut body);
-            if removed > 0 {
-                tracing::info!(
-                    removed,
-                    "passthrough: stripped unsigned thinking blocks before anthropic upstream"
-                );
-            }
-        }
-        let path =
-            pa.passthrough_api_path(target.target_protocol_enum, &actual_model, platform_protocol, is_stream);
-        tracing::debug!(protocol = %target.target_protocol_enum.wire_str(), "same-protocol passthrough: skip request format conversion");
-        (body, path)
-    } else {
-        super::tool_search::emulate_chat_req(chat_req, target.target_base_url.as_str());
-        pa.build_request(chat_req, target.target_protocol_enum, platform_protocol)
-    };
-
-    // Coding Plan 特殊处理：注入平台特有字段（issue 68：经适配器钩子分派；
-    // 原 override_coding_plan_path 空 hook 已删——api_path 无需覆盖）。
-    if target.coding_plan {
-        pa.inject_coding_plan(&mut req_body, platform_protocol, target.target_protocol_enum);
-    }
-
-    // disable_thinking：aidog 本地扩展字段（客户端请求禁用思考）。非标字段任何上游不认 →
-    // 识别后必剥除。语义 = 剔掉开启型思考参数后，按目标 wire 协议写入显式禁用参数
-    // （用户决策 2026-08-26；只剔不写会让上游按自身默认开启思考，见 apply_disable_thinking 注释）。
-    // MiniMax-M2 等内置思考模型上游仍无法真正禁用，响应不剥离。
-    //
-    // 强制思考模型（registry `thinking_toggleable: false`，MiniMax-M3.1-Flash 实证 400 code 2013
-    // "requires adaptive thinking"）：显式禁用参数一个都不写出站。票 10 起该 registry 读由
-    // 调用方预取进 OutboundCtx（M4 单入口前置），不再按需读。
-    let explicit_disable = disable_thinking
-        || req_body
-            .get("thinking")
-            .and_then(|t| t.get("type"))
-            .and_then(Value::as_str)
-            == Some("disabled")
-        || req_body.get("reasoning_effort").and_then(Value::as_str) == Some("none")
-        || req_body
-            .get("reasoning")
-            .and_then(|r| r.get("effort"))
-            .and_then(Value::as_str)
-            == Some("none");
-    let forced_thinking = explicit_disable && model_forces_thinking;
-    pa.apply_disable_thinking(
-        &mut req_body,
-        disable_thinking,
-        target.target_protocol_enum,
-        target.target_base_url.as_str(),
-        forced_thinking,
-    );
-
-    // tool_choice 平台差异调整（issue 76 跟进：Kimi 家族 kimi-k2.6 / kimi-k2.7-code 系
-    // 上游对 `tool_choice:"required"` 报错 → 降级为 "auto"；透传与转换两分支共用本 seam）。
-    pa.adjust_tool_choice(&mut req_body, target.target_protocol_enum, &actual_model);
-
-    // builtin-tool-compat：内置工具兼容（全局总开关，settings scope "proxy" / key
-    // "builtin_tool_compat"，默认关闭零进入）。开启 = 所有平台所有模型剔除内置工具定义。
-    // 透传与转换两分支共用本 seam（见 builtin_tools.rs 模块注释）。
-    let btc_global = state
+    // 票 10 / issue 298：出站组装收成纯函数（outbound_assemble::assemble_outbound，闸门留在本函数）。
+    // 组装不持 state：middleware body 改写与 builtin_tool_compat 开关在此预取后注入。
+    let mw_settings = state
         .settings_cache
         .read()
         .await
-        .builtin_tool_compat
-        .enabled;
-    builtin_tools::apply_builtin_tool_compat(&mut req_body, &actual_model, btc_global);
-
-    // ── max_completion_tokens 归一（必须排在下方裁剪之前）──
-    // 透传分支的 body 是客户端原体：新版 OpenAI SDK 只发 `max_completion_tokens`，
-    // 不折成 `max_tokens` 的话下方 cap 找不到槽位 → 超模型上限的值原样上送（票 05）。
-    fold_openai_max_completion_tokens(&mut req_body, target.target_protocol_enum);
-
-    // ── 图片块默认 detail 剔除（透传与转换两分支共用本 seam）──
-    // OpenAI SDK 会自己填 `image_url.detail:"auto"`，部分兼容上游只认 low/high 见 auto 即 400。
-    let stripped_detail = strip_default_image_detail(&mut req_body, target.target_protocol_enum);
-    if stripped_detail > 0 {
-        tracing::info!(
-            count = stripped_detail, model = %actual_model,
-            "stripped default image_url.detail=auto before upstream"
-        );
-    }
-
-    // ── max_tokens 出站裁剪（body 层，透传与转换两分支共用本 seam）──
-    // 上限口径与上方 chat_req 侧同源（同一个 `model_max`，不会出现「裁两次不同上限」）：
-    // 转换分支此处为幂等复裁（chat_req 已裁到同值，不再命中）；透传分支此处是唯一生效点，
-    // 修掉「客户端 max_tokens 超模型上限 → 上游 400」（票 02）。
-    // 留痕：proxy_log 同时存客户端原始 body（request_body）与上游实际 body
-    // （upstream_request_body），两者一比即知裁到多少。
-    // 票 10：本次出站 body 被丢弃 / 被改写的字段名 token（只记名不记值），落 proxy_log.field_trace。
-    let capped_on_body = pa.cap_max_tokens(&mut req_body, model_max, target.target_protocol_enum);
-    if let Some((requested, capped)) = capped_on_body {
-        tracing::info!(
-            model = %actual_model, requested, capped_to = capped,
-            passthrough = target.same_protocol_passthrough,
-            "max_tokens exceeds model limit, capping outbound body"
-        );
-    }
-
-    // ── 中间件入站改写（Value 层，仅透传分支）──
-    // 转换分支的 mask/override/inject 已在分叉前作用于 chat_req，两处都跑会把 system_append
-    // 注入两遍，故此处只补透传分支（脱敏规则不再因为「恰好同协议」被绕过，票 02）。
-    let mut middleware_changed = false;
-    if target.same_protocol_passthrough {
-        let mw_settings = state
-            .settings_cache
-            .read()
-            .await
-            .middleware_settings
-            .clone();
-        middleware_changed = middleware_body::apply_middleware_body(
-            &state.middleware,
-            &mw_settings,
-            &mut req_body,
-            target.target_protocol_enum,
-            &actual_model,
-            Some(&group.group_key),
-            route.platform.id as i64,
-            Some(&log.request_headers),
-        );
-        if middleware_changed {
-            tracing::info!(
-                platform_id = route.platform.id, model = %actual_model,
-                "middleware inbound rules rewrote passthrough body"
-            );
-        }
-    }
-
-    // ── 未建模顶层字段兜底透传（票 01，透传与转换两分支共用本 seam）──
-    // 客户端设的采样参数（stop / top_k / seed / response_format / …）在 ChatRequest 强类型模型里
-    // 没有对应字段，转换分支经 wire struct 序列化后静默消失。本 seam 从客户端原体按**目标 wire
-    // 协议的允许集合**补齐（键名按协议换名），允许集合外的字段一律不写出。
-    let dropped = pa.passthrough_unmodeled_fields(
-        &mut req_body,
-        req_value,
-        target.target_protocol_enum,
-        target.target_base_url.as_str(),
+        .middleware_settings
+        .clone();
+    let btc_global = state.settings_cache.read().await.builtin_tool_compat.enabled;
+    let pa = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
+    let assembled = super::outbound_assemble::assemble_outbound(
+        super::outbound_assemble::AssembleInput {
+            pa,
+            chat_req,
+            req_value,
+            target_protocol: target.target_protocol_enum,
+            target_base_url: target.target_base_url.as_str(),
+            platform_protocol: &route.platform.platform_type,
+            coding_plan: target.coding_plan,
+            same_protocol_passthrough: target.same_protocol_passthrough,
+            actual_model: &actual_model,
+            model_max,
+            model_forces_thinking,
+            supported_reasoning_efforts: supported_reasoning_efforts.as_deref(),
+            is_stream,
+            disable_thinking,
+            btc_global,
+            capped_on_chat_req,
+            platform_id: route.platform.id as i64,
+            middleware_rewrite: &mut |body| {
+                middleware_body::apply_middleware_body(
+                    &state.middleware,
+                    &mw_settings,
+                    body,
+                    target.target_protocol_enum,
+                    &actual_model,
+                    Some(&group.group_key),
+                    route.platform.id as i64,
+                    Some(&log.request_headers),
+                )
+            },
+        },
     );
-
-    // 票 10：留痕落 log（无丢弃无改写时写空串，不产生噪音记录；本值随后续 upsert 入库，
-    // 受 log_upstream_request 开关与 upstream_request_retention_days 清理约束）。
-    // 每个候选平台重跑本段 → 无条件赋值，换平台重试时不残留上一候选的留痕。
-    let mut dropped_fields = dropped;
-    if !target.same_protocol_passthrough {
-        dropped_fields.extend(dropped_media_fields(chat_req, target.target_protocol_enum));
-        dropped_fields.extend(dropped_server_tools(chat_req, target.target_protocol_enum));
-    }
-    log.field_trace = build_field_trace(
-        capped_on_chat_req,
-        capped_on_body.is_some(),
-        middleware_changed,
-        &dropped_fields,
-    );
-
-    // ── 官方 OpenAI 输出长度键改写（票 05）──
-    // 排在裁剪、中间件与兜底透传之后：前几步都按 `max_tokens` 认字段，改名放最后才不会漏。
-    if rename_openai_max_tokens_key(&mut req_body, target.target_protocol_enum, target.target_base_url.as_str()) {
-        tracing::debug!(model = %actual_model, "official OpenAI host: max_tokens → max_completion_tokens");
-    }
-
-    // 构建目标 URL
-    let base_url = target.target_base_url.as_str().trim_end_matches('/');
-    // api_path 版本段与 base_url 末段重复时去重（anthropic 系 api_path 自带 /v1，聚合站 base_url 也带）。
-    let mut url = super::passthrough::join_upstream_path(base_url, &api_path);
-    // Gemini streamGenerateContent 不带 alt=sse 时上游返回单个 JSON 数组（非 SSE），流式解析全部落空。
-    if matches!(target.target_protocol_enum, Protocol::Gemini) && is_stream {
-        url.push_str("?alt=sse");
-    }
-    log.upstream_request_url = url.clone();
-
-    // ── 第三方 anthropic 端点不支持字段剔除 / 非标结构规整 ──
-    // host-gated（仅 !is_official_anthropic_host）：
-    //   - context_management：thinking 开启即无条件剔（第三方不认该协商字段；首轮 GLM 1210 + 有历史 DeepSeek 400）
-    //   - thinking：仅历史 assistant 轮缺 thinking block（必 400 的不匹配）才剔，齐全直传
-    //   - messages 内 role=system 非标位置规整：非流式多轮（有 assistant 历史）+ messages 内含 role=system
-    //     时，GLM/DeepSeek 等 anthropic-compat 端点拒绝 → 400 code 1210 "API 调用参数有误"
-    //     （DB 全样本交叉验证：9/9 失败均为 no_stream+assistant+messages 内 role=system；
-    //      官方 Anthropic 接受该 CC 注入的非标位置，第三方严格）。规整=将 messages 内 role=system
-    //     合并到顶层 system 数组（语义等价、Anthropic 规范形式），messages 数组移除该消息。
-    //     仅非流式触发：流式 + 同结构当前工作正常（9279 PASS），不动避免回归。
-    if matches!(target.target_protocol_enum, Protocol::Anthropic) && !is_official_anthropic_host(&url) {
-        strip_thinking_if_unmatched(&mut req_body);
-        // 无条件剥离 redacted_thinking content block：第三方 anthropic 端点（火山 doubao coding、
-        // deepseek 等）不认该 Claude 4.x extended thinking 加密块 → 400 InvalidParameter
-        // "invalid value: `redacted_thinking`"。同协议 passthrough 不走 to_anthropic 转换
-        // （后者已 filter Unknown 含 redacted_thinking），content 原样透传即触发。redacted 内容
-        // 加密 opaque 不可回放，剥离安全。trace 81dc4466 / 87e3c500 实证。
-        strip_redacted_thinking_blocks(&mut req_body);
-        if !is_stream {
-            hoist_mid_messages_system(&mut req_body);
-        }
-    }
-    Ok(Prepared { req_body, url })
+    log.field_trace = assembled.field_trace;
+    log.upstream_request_url = assembled.url.clone();
+    Ok(Prepared {
+        req_body: assembled.req_body,
+        url: assembled.url,
+    })
 }
 
 /// 阶段 3：建上游请求（超时/HTTP client/请求头/日志镜像/beta 备用 builder）→
@@ -1400,6 +1126,7 @@ async fn send_upstream(
         url,
         model,
     } = outbound;
+    let adapter = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
 
     // ── 解析超时：模型 > 分组 > 系统 ──（system_timeout + proxy_client 一次缓存借齐）
     let (system_timeout, proxy_client) = {
@@ -1447,6 +1174,15 @@ async fn send_upstream(
             v.to_str().unwrap_or("").to_string()
         };
         upstream_headers.push((n.to_string(), shown));
+    }
+
+    // ── 适配器专用请求头（家族基座要求的响应格式等）──
+    for &(name, value) in adapter.additional_request_headers(target_protocol_enum, is_stream) {
+        let header_name = reqwest::header::HeaderName::from_static(name);
+        let header_value = reqwest::header::HeaderValue::from_static(value);
+        passthrough_base.insert(header_name.clone(), header_value.clone());
+        upstream_headers.retain(|(key, _)| !key.eq_ignore_ascii_case(name));
+        upstream_headers.push((name.to_string(), header_value.to_str().unwrap().to_string()));
     }
 
     // ── anthropic-beta 自动降级的备用请求（与主请求同构，只少这一个头）──

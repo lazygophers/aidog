@@ -444,6 +444,7 @@ fn render_gemini_text_only() {
         output_tokens: 5,
         cache_read_tokens: 0,
         reasoning: None,
+        ..Default::default()
     };
 
     let out = render_gemini_response(&r).unwrap();
@@ -482,6 +483,7 @@ fn render_gemini_preserves_cached_prompt_tokens() {
         output_tokens: 4,
         cache_read_tokens: 2,
         reasoning: None,
+        ..Default::default()
     };
 
     let out = render_gemini_response(&r).unwrap();
@@ -506,6 +508,7 @@ fn render_gemini_with_reasoning() {
         output_tokens: 10,
         cache_read_tokens: 0,
         reasoning: Some("Let me think...".to_string()),
+        ..Default::default()
     };
 
     let out = render_gemini_response(&r).unwrap();
@@ -535,6 +538,7 @@ fn render_gemini_with_function_call() {
         output_tokens: 8,
         cache_read_tokens: 0,
         reasoning: None,
+        ..Default::default()
     };
 
     let out = render_gemini_response(&r).unwrap();
@@ -560,6 +564,7 @@ fn render_gemini_max_tokens_maps_max_tokens() {
         output_tokens: 3,
         cache_read_tokens: 0,
         reasoning: None,
+        ..Default::default()
     };
 
     let out = render_gemini_response(&r).unwrap();
@@ -585,6 +590,7 @@ fn render_gemini_with_all() {
         output_tokens: 12,
         cache_read_tokens: 0,
         reasoning: Some("Analyzing...".to_string()),
+        ..Default::default()
     };
 
     let out = render_gemini_response(&r).unwrap();
@@ -612,6 +618,7 @@ fn render_gemini_empty_message() {
         output_tokens: 0,
         cache_read_tokens: 0,
         reasoning: None,
+        ..Default::default()
     };
 
     let out = render_gemini_response(&r).unwrap();
@@ -734,4 +741,220 @@ fn to_gemini_dedups_multi_version_server_tools() {
     let uc = tools.iter().filter(|t| t.url_context.is_some()).count();
     assert_eq!(gs, 1, "googleSearch 同键多版本只下发首个");
     assert_eq!(uc, 1, "urlContext 同键多版本只下发首个");
+}
+
+// issue #164：同名工具同轮多次调用时 functionResponse 按出现顺序一一配对，
+// 不再全部配到最后一个 call 的 id。
+#[test]
+fn from_gemini_same_name_calls_pair_in_order() {
+    let body = json!({
+        "contents": [
+            {"role": "user", "parts": [{"text": "weather?"}]},
+            {"role": "model", "parts": [
+                {"functionCall": {"name": "get_weather", "args": {"city": "A"}}},
+                {"functionCall": {"name": "get_weather", "args": {"city": "B"}}}
+            ]},
+            {"role": "user", "parts": [
+                {"functionResponse": {"name": "get_weather", "response": {"result": "sunny"}}},
+                {"functionResponse": {"name": "get_weather", "response": {"result": "rainy"}}}
+            ]}
+        ]
+    });
+    let r = from_gemini(&body).expect("parsed");
+    assert_eq!(r.messages.len(), 3);
+    let model_blocks = match &r.messages[1].content {
+        MessageContent::Blocks(b) => b,
+        _ => panic!("model content should be blocks"),
+    };
+    let calls: Vec<&ContentBlock> = model_blocks
+        .iter()
+        .filter(|b| matches!(b, ContentBlock::ToolUse { .. }))
+        .collect();
+    assert_eq!(calls.len(), 2, "两个同名 functionCall 都应保留");
+    let user_blocks = match &r.messages[2].content {
+        MessageContent::Blocks(b) => b,
+        _ => panic!("user content should be blocks"),
+    };
+    let results: Vec<&ContentBlock> = user_blocks
+        .iter()
+        .filter(|b| matches!(b, ContentBlock::ToolResult { .. }))
+        .collect();
+    assert_eq!(results.len(), 2, "两个同名 functionResponse 都应保留");
+    let call_ids: Vec<&str> = calls
+        .iter()
+        .map(|b| match b {
+            ContentBlock::ToolUse { id, .. } => id.as_str(),
+            _ => unreachable!(),
+        })
+        .collect();
+    assert_ne!(call_ids[0], call_ids[1], "两次 call 的生成 id 应不同");
+    for (i, rb) in results.iter().enumerate() {
+        match rb {
+            ContentBlock::ToolResult { tool_use_id, .. } => {
+                assert_eq!(
+                    tool_use_id, call_ids[i],
+                    "第 {} 个 functionResponse 应配第 {} 个 call 的 id",
+                    i + 1,
+                    i + 1
+                );
+            }
+            _ => unreachable!(),
+        }
+    }
+}
+
+// ── issue #176：响应侧原生服务端工具事件 → Anthropic 形态（#74 的响应方向对称）──
+
+#[test]
+fn parse_gemini_response_grounding_becomes_search_result_blocks() {
+    let body = json!({
+        "candidates": [{
+            "content": {"parts": [{"text": "答案"}]},
+            "finishReason": "STOP",
+            "groundingMetadata": {
+                "groundingChunks": [
+                    {"web": {"uri": "https://example.com/a", "title": "A"}},
+                    {"web": {"uri": "https://example.com/b", "title": "B"}}
+                ],
+                "webSearchQueries": ["瑞士人口"]
+            }
+        }],
+        "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 3}
+    });
+    let parsed = parse_gemini_response(&body, "m").expect("parse");
+    assert_eq!(
+        parsed.server_tool_results.len(),
+        2,
+        "server_tool_use + web_search_tool_result 两块: {:?}",
+        parsed.server_tool_results
+    );
+    assert_eq!(parsed.server_tool_results[0]["type"], "server_tool_use");
+    assert_eq!(parsed.server_tool_results[0]["name"], "web_search");
+    assert_eq!(parsed.server_tool_results[0]["input"]["query"], "瑞士人口");
+    let use_id = parsed.server_tool_results[0]["id"].as_str().unwrap();
+    assert_eq!(parsed.server_tool_results[1]["type"], "web_search_tool_result");
+    assert_eq!(parsed.server_tool_results[1]["tool_use_id"], use_id);
+    assert_eq!(parsed.server_tool_results[1]["content"][0]["url"], "https://example.com/a");
+    assert_eq!(parsed.server_tool_results[1]["content"][1]["title"], "B");
+
+    // 端到端：wire=gemini → client=anthropic，渲染进 content
+    let out = crate::converter::convert_response(
+        &body,
+        &aidog_db::models::Protocol::Gemini,
+        &aidog_db::models::Protocol::Anthropic,
+        "m",
+    )
+    .expect("convert");
+    let content = out["content"].as_array().unwrap();
+    assert!(
+        content.iter().any(|b| b["type"] == "web_search_tool_result"),
+        "渲染 content 须含 web_search_tool_result 块: {content:?}"
+    );
+}
+
+#[test]
+fn parse_gemini_response_url_context_becomes_fetch_result_blocks() {
+    let body = json!({
+        "candidates": [{
+            "content": {"parts": [{"text": "答案"}]},
+            "urlContextMetadata": {
+                "urlMetadata": [
+                    {"uri": "https://example.com/x", "title": "X", "urlRetrievalStatus": "SUCCESS"}
+                ]
+            }
+        }]
+    });
+    let parsed = parse_gemini_response(&body, "m").expect("parse");
+    assert_eq!(parsed.server_tool_results.len(), 2);
+    assert_eq!(parsed.server_tool_results[0]["type"], "server_tool_use");
+    assert_eq!(parsed.server_tool_results[0]["name"], "web_fetch");
+    assert_eq!(parsed.server_tool_results[0]["input"]["url"], "https://example.com/x");
+    let use_id = parsed.server_tool_results[0]["id"].as_str().unwrap();
+    assert_eq!(parsed.server_tool_results[1]["type"], "web_fetch_tool_result");
+    assert_eq!(parsed.server_tool_results[1]["tool_use_id"], use_id);
+    assert_eq!(parsed.server_tool_results[1]["content"]["type"], "web_fetch_result");
+    assert_eq!(parsed.server_tool_results[1]["content"]["url"], "https://example.com/x");
+}
+
+#[test]
+fn gemini_code_execution_events_unrecognized_not_converted() {
+    let body = json!({
+        "candidates": [{
+            "content": {"parts": [
+                {"executableCode": {"code": "print(1)"}},
+                {"codeExecutionResult": {"outcome": "OUTCOME_OK"}}
+            ]}
+        }]
+    });
+    let ev = gemini_server_tool_events(&body);
+    assert!(ev.blocks.is_empty(), "不支持的原生事件不产块: {:?}", ev.blocks);
+    assert_eq!(
+        ev.unrecognized,
+        vec!["executableCode".to_string(), "codeExecutionResult".to_string()]
+    );
+    let parsed = parse_gemini_response(&body, "m").expect("parse");
+    assert!(parsed.server_tool_results.is_empty());
+}
+
+#[test]
+fn gemini_sse_grounding_frame_yields_server_tool_result_event() {
+    let frame = json!({
+        "candidates": [{
+            "content": {"parts": [{"text": "答案"}]},
+            "finishReason": "STOP",
+            "groundingMetadata": {
+                "groundingChunks": [{"web": {"uri": "https://e.com", "title": "E"}}]
+            }
+        }],
+        "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1}
+    });
+    let events = crate::converter::parse_sse(&frame, &aidog_db::models::Protocol::Gemini);
+    assert!(
+        events.iter().any(|e| matches!(e, crate::types::ChatStreamEvent::ServerToolResult { .. })),
+        "grounding 帧须产出 ServerToolResult 事件: {events:?}"
+    );
+    // 顺序：Usage 先于 ServerToolResult 先于 Stop（渲染侧靠先于 Stop 并进终局）
+    let pos = |want: bool| {
+        events
+            .iter()
+            .position(|e| matches!(e, crate::types::ChatStreamEvent::ServerToolResult { .. }) == want)
+            .expect("事件在列")
+    };
+    let usage_pos = events.iter().position(|e| matches!(e, ChatStreamEvent::Usage { .. })).unwrap();
+    let srv_pos = pos(true);
+    let stop_pos = events.iter().position(|e| matches!(e, ChatStreamEvent::Stop { .. })).unwrap();
+    assert!(usage_pos < srv_pos && srv_pos < stop_pos, "顺序 Usage<ServerToolResult<Stop: {events:?}");
+}
+
+#[test]
+fn gemini_url_context_extra_urls_unrecognized() {
+    let body = json!({
+        "candidates": [{
+            "content": {"parts": [{"text": "答案"}]},
+            "urlContextMetadata": {
+                "urlMetadata": [
+                    {"uri": "https://example.com/1", "title": "1", "urlRetrievalStatus": "SUCCESS"},
+                    {"uri": "https://example.com/2", "title": "2", "urlRetrievalStatus": "SUCCESS"},
+                    {"uri": "https://example.com/3", "title": "3", "urlRetrievalStatus": "FAILED"}
+                ]
+            }
+        }]
+    });
+    let ev = gemini_server_tool_events(&body);
+    // 只转首个 URL 的 fetch 对；其余 2 条既不转换也须计入 unrecognized 供 field_trace 留痕
+    assert_eq!(ev.blocks.len(), 2);
+    assert_eq!(ev.blocks[1]["content"]["url"], "https://example.com/1");
+    assert_eq!(ev.unrecognized, vec!["urlContextMetadata".to_string()]);
+}
+
+#[test]
+fn unrecognized_server_event_names_in_text_finds_gemini_frames() {
+    let text = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"executableCode\":{\"code\":\"p\"}}]}}]}\n\n\
+                data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hi\"}]}}]}\n\n";
+    assert_eq!(
+        unrecognized_server_event_names_in_text(text),
+        vec!["executableCode".to_string()],
+        "旁路检出非 data 行与普通帧不误报"
+    );
+    assert!(unrecognized_server_event_names_in_text("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"x\"}]}}]}\n\n").is_empty());
 }

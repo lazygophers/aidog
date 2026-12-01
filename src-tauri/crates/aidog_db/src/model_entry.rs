@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::cache::KeyPair;
-use crate::models::{ModelEntry, ModelEntryGroup, ModelInfoSnapshot, PlatformPreset};
+use crate::models::{ModelEntry, ModelEntryGroup, ModelInfoSnapshot, PlatformPreset, Protocol};
 use rusqlite::{OptionalExtension, Result as SqlResult, params};
 use std::sync::OnceLock;
 
@@ -143,6 +143,77 @@ pub fn bundled_model_entries() -> &'static [ModelEntry] {
     })
 }
 
+/// 编译期内置 registry 的模型条目 `supported_protocols` 查询：`(platform_code, model_id)` →
+/// 解析后的 wire 协议集（schema 必填非空，2026-10-01 起）。`None` = bundled 无该条目（用户自建
+/// 平台 / 条目缺数据）**或条目值属推断回填**，调用方按「不约束」处理。路由层用它过滤「端点
+/// 协议服务不了的模型」（4dbbc7c4：OSS 模型被打到 anthropic-only 端点 400）。推断判定
+/// （issue 185）：条目值恰等于该平台 `endpoints.default` 协议并集 = registry 缺省规则的
+/// 回填值、非第一方数据，返回 None（宁可不过滤，不可误排除）。registry 只读内置、无远程
+/// 同步，DB 镜像 `model_entry` 无该列，bundled 即真值源。
+pub fn model_supported_protocols(platform_code: &str, model_id: &str) -> Option<&'static [Protocol]> {
+    static SUPPORTED: OnceLock<std::collections::HashMap<(String, String), Vec<Protocol>>> =
+        OnceLock::new();
+    SUPPORTED
+        .get_or_init(|| {
+            crate::registry::bundled_model_files()
+                .iter()
+                .filter_map(|(code, _file, raw)| {
+                    let v: serde_json::Value = serde_json::from_str(raw).ok()?;
+                    let model_id = v.get("model_id")?.as_str()?.to_string();
+                    let list: Vec<Protocol> = v
+                        .get("supported_protocols")?
+                        .as_array()?
+                        .iter()
+                        .filter_map(|p| p.as_str())
+                        .map(Protocol::from_db_str)
+                        .filter(|p| !matches!(p, Protocol::Unknown))
+                        .collect();
+                    // 推断回填判定（issue 185）：恰等于平台端点并集的值不是第一方数据，不约束
+                    if platform_default_endpoint_union()
+                        .get(*code)
+                        .is_some_and(|u| same_protocol_set(u, &list))
+                    {
+                        return None;
+                    }
+                    Some(((code.to_string(), model_id), list))
+                })
+                .collect()
+        })
+        .get(&(platform_code.to_string(), model_id.to_string()))
+        .map(|v| v.as_slice())
+}
+
+/// 各平台预设 `endpoints.default` 的协议并集（CLAUDE.md registry 缺省规则：缺省 =
+/// 该平台 endpoints.default 的 protocol 并集，属推断值）。
+fn platform_default_endpoint_union() -> &'static std::collections::HashMap<&'static str, Vec<Protocol>> {
+    static UNION: OnceLock<std::collections::HashMap<&'static str, Vec<Protocol>>> =
+        OnceLock::new();
+    UNION.get_or_init(|| {
+        crate::registry::bundled_platform_files()
+            .iter()
+            .filter_map(|(code, raw)| {
+                let v: serde_json::Value = serde_json::from_str(raw).ok()?;
+                let arr = v.get("endpoints")?.get("default")?.as_array()?;
+                let mut ps: Vec<Protocol> = Vec::new();
+                for e in arr {
+                    if let Some(s) = e.get("protocol").and_then(|p| p.as_str()) {
+                        let p = Protocol::from_db_str(s);
+                        if !matches!(p, Protocol::Unknown) && !ps.contains(&p) {
+                            ps.push(p);
+                        }
+                    }
+                }
+                (!ps.is_empty()).then_some((*code, ps))
+            })
+            .collect()
+    })
+}
+
+/// 无序集合相等（n ≤ 8，逐元素 contains 足够）。
+fn same_protocol_set(a: &[Protocol], b: &[Protocol]) -> bool {
+    a.len() == b.len() && a.iter().all(|p| b.contains(p))
+}
+
 /// 编译期内置 registry 的平台预设快照，`code` 升序。
 pub fn bundled_platform_presets() -> &'static [PlatformPreset] {
     BUNDLED_PRESETS.get_or_init(|| {
@@ -218,6 +289,10 @@ pub type WriteFailure = (String, String);
 
 /// 批量 upsert 模型条目（单事务）。整批必须全成功，任一行失败即整批回滚并 Err。
 /// 同步路径请用 [`upsert_model_entries_best_effort`]。
+///
+/// 来源列（#264）：这是内置灌种路径，INSERT 不带 `source` → 新行落列 DEFAULT
+/// `'bundled'`；ON CONFLICT UPDATE 不触碰 `source`，同键外装行的来源标签保留。
+/// 插件写入路径（#275 起）须显式写自己的来源值。
 #[track_caller]
 pub fn upsert_model_entries(
     db: &Db,
@@ -337,6 +412,9 @@ pub fn upsert_model_entries_best_effort(
 /// 批量 upsert 平台预设。`preset_data` 整份覆盖——同步失败的平台由调用方直接不传，
 /// DB 旧行原样保留（票 12 的 best-effort 语义靠「不调用」实现，不靠部分字段合并）。
 /// 单行写失败只记账并继续（票 13-F）。返回 `(成功行数, 失败清单)`。
+///
+/// 来源列同 [`upsert_model_entries`]：新行 DEFAULT `'bundled'`，ON CONFLICT 不触碰
+/// `source`（#264）。
 ///
 /// 写完作废 preset 缓存：热路径的 `effective_presets()` 会退回 bundled，
 /// 直到调用方跑 [`refresh_presets_cache`] 把新值装回去。
@@ -599,7 +677,49 @@ pub async fn model_entry_for_billing(
     Ok(result)
 }
 
-/// 删除当前 registry 清单已不再包含的模型镜像行。
+/// 选择用于计费和展示的价格条目；无官方有效价时保留原有回退。
+pub async fn model_entry_for_price(
+    db: &Db,
+    platform_code: &str,
+    model_id: &str,
+) -> Result<Option<std::sync::Arc<BillingEntry>>, String> {
+    let original = model_entry_for_billing(db, platform_code, model_id).await?;
+    let valid = |pd: &serde_json::Value| {
+        crate::price_resolve::resolve_price_from(Some(pd), false, 0.0, 0.0, 0, 0)
+            .price.source != "fallback"
+    };
+    if original
+        .as_ref()
+        .is_some_and(|entry| !entry.cross_platform && valid(&entry.price_data))
+    {
+        return Ok(original);
+    }
+    let lookup = if platform_code == "magpie" {
+        match model_id.split_once('/') {
+            Some(("group", _)) => return Ok(original),
+            Some((_, model)) => model,
+            None => model_id,
+        }
+    } else {
+        model_id
+    };
+    if let Some(mut entry) = list_model_entries(db, None).await?.into_iter().find(|entry| {
+        entry.official && entry.model_id == lookup
+            && valid(&crate::price_resolve::parse_price_data(&entry.price_data))
+    }) {
+        let price_data = crate::price_resolve::parse_price_data(&entry.price_data);
+        entry.price_data.clear();
+        return Ok(Some(std::sync::Arc::new(BillingEntry {
+            price_data,
+            cross_platform: true,
+            entry,
+        })));
+    }
+    Ok(original)
+}
+
+/// 删除当前 registry 清单已不再包含的**内置来源**（`source = 'bundled'`）模型镜像行。
+/// 插件外装行（official_catalog / sideload 等，#264）不归灌种管，任何情况下不被清理。
 /// 只在同步完整成功后调用；部分文件失败时必须保留旧行，等待下一轮补齐。
 #[track_caller]
 pub fn prune_model_entries<'a>(
@@ -611,7 +731,7 @@ pub fn prune_model_entries<'a>(
         let keys = keys.clone();
         db.call_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare(
-                "SELECT platform_code, model_id FROM model_entry WHERE deleted_at = 0",
+                "SELECT platform_code, model_id FROM model_entry WHERE deleted_at = 0 AND source = 'bundled'",
             )?;
             let rows = stmt
                 .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
@@ -635,9 +755,9 @@ pub fn prune_model_entries<'a>(
     }
 }
 
-/// 删 DB 里已不在远程清单的 platform_preset 镜像行（上游下架平台时跟随清理；
+/// 删 DB 里已不在远程清单的**内置来源** platform_preset 镜像行（上游下架平台时跟随清理；
 /// 与 prune_model_entries 对称——此前只 prune model_entry，死平台 preset 滞留下拉
-/// 直到二进制升级，审计发现 20）。
+/// 直到二进制升级，审计发现 20）。插件外装行不被清理（#264）。
 #[track_caller]
 pub fn prune_platform_presets<'a>(
     db: &'a Db,
@@ -647,7 +767,9 @@ pub fn prune_platform_presets<'a>(
     async move {
         let remote = remote_codes.clone();
         db.call_traced(None, __db_caller, move |conn| {
-            let mut stmt = conn.prepare("SELECT code FROM platform_preset WHERE deleted_at = 0")?;
+            let mut stmt = conn.prepare(
+                "SELECT code FROM platform_preset WHERE deleted_at = 0 AND source = 'bundled'",
+            )?;
             let rows = stmt
                 .query_map([], |row| row.get::<_, String>(0))?
                 .collect::<SqlResult<Vec<_>>>()?;

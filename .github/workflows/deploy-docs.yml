@@ -24,7 +24,10 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, Linux]
+    container:
+      image: ghcr.io/catthehacker/ubuntu:act-24.04
     steps:
       - uses: actions/checkout@v5
 
@@ -50,7 +53,9 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
+    container:
+      image: ubuntu:24.04
     needs: build
     steps:
       - name: Deploy to GitHub Pages

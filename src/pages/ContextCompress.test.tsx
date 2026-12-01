@@ -2,10 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "../test/render";
 
-const api = vi.hoisted(() => ({ status: vi.fn(), install: vi.fn(), setRtk: vi.fn(), setSqz: vi.fn(), stats: vi.fn() }));
+const api = vi.hoisted(() => ({ status: vi.fn(), install: vi.fn(), setRtk: vi.fn(), setSqz: vi.fn(), stats: vi.fn(), statsCached: vi.fn(), contextModeSessions: vi.fn() }));
 vi.mock("../services/api/contextCompress", () => ({ contextCompressApi: api }));
 
-import { ContextCompress, DailySavedTooltip } from "./ContextCompress";
+import { ContextCompress, DailyTooltip } from "./ContextCompress";
 
 const STATUS = {
   rtk_version: "1.2.0",
@@ -38,8 +38,8 @@ const RTK_DAILY = [
   { date: isoDay(100), commands: 50, input_tokens: 5000, output_tokens: 3000, saved_tokens: 2000, savings_pct: 40 },
 ];
 const SQZ_DAILY = [
-  { date: isoDay(0), saved_tokens: 300 },
-  { date: isoDay(50), saved_tokens: 700 },
+  { date: isoDay(0), saved_tokens: 300, used_tokens: 1000, compressions: 10 },
+  { date: isoDay(50), saved_tokens: 700, used_tokens: 2000, compressions: 20 },
 ];
 // rtk summary 保持与日和聚合一致（口径：sum(daily)）
 const RTK_SUMMARY = {
@@ -56,6 +56,11 @@ beforeEach(() => {
   api.setRtk.mockResolvedValue(RTK_RESULT);
   api.setSqz.mockResolvedValue({ ...STATUS, sqz_enabled: true, sqz_missing: [] });
   api.install.mockResolvedValue(STATUS);
+  api.statsCached.mockResolvedValue(null);
+  api.contextModeSessions.mockResolvedValue([
+    { session_id: "session-a", reduction_pct: 50, tokens_saved: 1200, total_calls: 4 },
+    { session_id: "session-b", reduction_pct: 75, tokens_saved: 2400, total_calls: 8 },
+  ]);
   api.stats.mockResolvedValue({
     rtk: RTK_SUMMARY,
     sqz: { totalCompressions: 50, tokensIn: 2000, tokensOut: 1400, tokensSaved: 600, avgReduction: 30 },
@@ -155,17 +160,41 @@ describe("ContextCompress", () => {
     expect(in30.length).toBe(3);
   });
 
-  it("rtk chart shows range days; range selector 90/all widens it", async () => {
+  it("rtk chart: used + compressed bars per day with a ratio line; range selector 90/all widens it", async () => {
     const { container } = render(<ContextCompress />);
     await waitFor(() => expect(screen.getByTestId("cc-chart-rtk")).toBeTruthy());
     const bars = () => container.querySelectorAll('[data-testid="cc-chart-rtk"] .recharts-bar-rectangle').length;
-    await waitFor(() => expect(bars()).toBe(3));
+    // 每天两根柱（已使用 / 已压缩）
+    await waitFor(() => expect(bars()).toBe(6));
+    expect(container.querySelector('[data-testid="cc-chart-rtk"] .recharts-line')).toBeTruthy();
+    const legend = screen.getByTestId("cc-legend-rtk");
+    expect(legend.textContent).toContain("contextCompress.statsColUsed");
+    expect(legend.textContent).toContain("contextCompress.statsColCompressed");
+    expect(legend.textContent).toContain("contextCompress.statsColRatio");
     fireEvent.click(screen.getByTestId("cc-range-90"));
-    await waitFor(() => expect(bars()).toBe(4));
+    await waitFor(() => expect(bars()).toBe(8));
     expect(screen.getByTestId("cc-stat-rtk-saved").textContent).toBe(fmt(4000));
     fireEvent.click(screen.getByTestId("cc-range-all"));
-    await waitFor(() => expect(bars()).toBe(5));
+    await waitFor(() => expect(bars()).toBe(10));
     expect(screen.getByTestId("cc-stat-rtk-saved").textContent).toBe(fmt(6000));
+  });
+
+  it("daily tooltip shows date, used, compressed and ratio", () => {
+    render(<DailyTooltip active label="2026-11-18" payload={[{ payload: { used: 1000, compressed: 400, pct: 40 } }]} />);
+    expect(screen.getByTestId("cc-tip").textContent).toContain("2026-11-18");
+    expect(screen.getByTestId("cc-tip-used").textContent).toContain(fmt(1000));
+    expect(screen.getByTestId("cc-tip-compressed").textContent).toContain(fmt(400));
+    expect(screen.getByTestId("cc-tip-ratio").textContent).toContain("40.0%");
+  });
+
+  it("daily tooltip ratio falls back to em-dash when the day has no input; sqz shows compressed only", () => {
+    const { unmount } = render(<DailyTooltip active label="d" payload={[{ payload: { used: 0, compressed: 0, pct: 0 } }]} />);
+    expect(screen.getByTestId("cc-tip-ratio").textContent).toContain("—");
+    unmount();
+    render(<DailyTooltip active label="d" payload={[{ payload: { compressed: 300 } }]} />);
+    expect(screen.getByTestId("cc-tip-compressed").textContent).toContain(fmt(300));
+    expect(screen.queryByTestId("cc-tip-used")).toBeNull();
+    expect(screen.queryByTestId("cc-tip-ratio")).toBeNull();
   });
 
   it("rtk range pct is the weighted rate over the selected range", async () => {
@@ -176,86 +205,52 @@ describe("ContextCompress", () => {
     await waitFor(() => expect(screen.getByTestId("cc-stat-rtk-pct").textContent).toBe("40.0%"));
   });
 
-  it("sqz tiles: saved is range-scoped; rate/count/in/out stay aggregate with note", async () => {
+  it("sqz tiles from compression_log are range-scoped like rtk, without the aggregate note", async () => {
     render(<ContextCompress />);
     await openSqz();
+    // 30 天：仅 day0 → used 1000 / saved 300 / 10 次
     await waitFor(() => expect(screen.getByTestId("cc-stat-sqz-saved").textContent).toBe(fmt(300)));
+    expect(screen.getByTestId("cc-stat-sqz-pct").textContent).toBe("30.0%");
+    expect(screen.getByTestId("cc-stat-sqz-count").textContent).toBe("10");
+    expect(screen.getByTestId("cc-stat-sqz-in").textContent).toBe(fmt(1000));
+    expect(screen.getByTestId("cc-stat-sqz-out").textContent).toBe(fmt(700));
+    expect(screen.queryByTestId("cc-sqz-rate-note")).toBeNull();
+    fireEvent.click(screen.getByTestId("cc-range-all"));
+    // 全部：used 3000 / saved 1000 → 33.3%
+    await waitFor(() => expect(screen.getByTestId("cc-stat-sqz-saved").textContent).toBe(fmt(1000)));
+    expect(screen.getByTestId("cc-stat-sqz-pct").textContent).toBe("33.3%");
+    expect(screen.getByTestId("cc-stat-sqz-count").textContent).toBe("30");
+    expect(screen.getByTestId("cc-stat-sqz-in").textContent).toBe(fmt(3000));
+    expect(screen.getByTestId("cc-stat-sqz-out").textContent).toBe(fmt(2000));
+  });
+
+  it("sqz chart matches rtk: used + compressed bars with a ratio line", async () => {
+    const { container } = render(<ContextCompress />);
+    await openSqz();
+    await waitFor(() => expect(container.querySelectorAll('[data-testid="cc-chart-sqz"] .recharts-bar-rectangle').length).toBe(2));
+    expect(container.querySelector('[data-testid="cc-chart-sqz"] .recharts-line')).toBeTruthy();
+    const legend = screen.getByTestId("cc-legend-sqz");
+    expect(legend.textContent).toContain("contextCompress.statsColUsed");
+    expect(legend.textContent).toContain("contextCompress.statsColCompressed");
+    expect(legend.textContent).toContain("contextCompress.statsColRatio");
+  });
+
+  it("sqz fallback (gain text, no used): compressed bars only and aggregate tiles", async () => {
+    api.stats.mockResolvedValue({
+      rtk: RTK_SUMMARY,
+      sqz: { totalCompressions: 50, tokensIn: 2000, tokensOut: 1400, tokensSaved: 600, avgReduction: 30 },
+      rtk_daily: RTK_DAILY,
+      sqz_daily: SQZ_DAILY.map(r => ({ ...r, used_tokens: null, compressions: null })),
+    });
+    const { container } = render(<ContextCompress />);
+    await openSqz();
+    await waitFor(() => expect(container.querySelectorAll('[data-testid="cc-chart-sqz"] .recharts-bar-rectangle').length).toBe(1));
+    expect(container.querySelector('[data-testid="cc-chart-sqz"] .recharts-line')).toBeNull();
+    expect(screen.getByTestId("cc-legend-sqz").textContent).not.toContain("contextCompress.statsColUsed");
+    expect(screen.getByTestId("cc-stat-sqz-saved").textContent).toBe(fmt(300));
     expect(screen.getByTestId("cc-stat-sqz-pct").textContent).toBe("30.0%");
     expect(screen.getByTestId("cc-stat-sqz-count").textContent).toBe("50");
     expect(screen.getByTestId("cc-stat-sqz-in").textContent).toBe(fmt(2000));
-    expect(screen.getByTestId("cc-stat-sqz-out").textContent).toBe(fmt(1400));
-    expect(screen.getByTestId("cc-sqz-rate-note")).toBeTruthy();
-    // 切到全部：saved 变全量，累计口径的 tile 不变
-    fireEvent.click(screen.getByTestId("cc-range-all"));
-    await waitFor(() => expect(screen.getByTestId("cc-stat-sqz-saved").textContent).toBe(fmt(1000)));
-    expect(screen.getByTestId("cc-stat-sqz-pct").textContent).toBe("30.0%");
-  });
-
-  it("sqz chart shows daily saved tokens", async () => {
-    const { container } = render(<ContextCompress />);
-    await openSqz();
-    await waitFor(() =>
-      expect(container.querySelectorAll('[data-testid="cc-chart-sqz"] .recharts-bar-rectangle').length).toBeGreaterThan(0),
-    );
-  });
-
-  it("rtk daily tooltip shows total, saved and pct rows for the hovered day", () => {
-    const { container } = render(
-      <DailySavedTooltip
-        active
-        label="11-18"
-        payload={[{ payload: { name: "11-18", saved: 400, input: 1000, pct: 40 } }]}
-        withMeta
-      />,
-    );
-    expect(container.querySelector('[data-testid="cc-tip"]')).toBeTruthy();
-    const rows = [...container.querySelectorAll('[data-testid="cc-tip-row"]')];
-    expect(rows.length).toBe(3);
-    expect(rows[0].textContent).toContain("contextCompress.tipTotal");
-    expect(rows[0].textContent).toContain(fmt(1000));
-    expect(rows[1].textContent).toContain("contextCompress.tipSaved");
-    expect(rows[1].textContent).toContain(fmt(400));
-    expect(rows[2].textContent).toContain("contextCompress.tipPct");
-    expect(rows[2].textContent).toBe("contextCompress.tipPct40.0%");
-  });
-
-  it("rtk daily tooltip hides the total row when the day has no input; pct falls back to em-dash", () => {
-    const { container } = render(
-      <DailySavedTooltip
-        active
-        label="11-18"
-        payload={[{ payload: { name: "11-18", saved: 400, input: 0, pct: 0 } }]}
-        withMeta
-      />,
-    );
-    const rows = [...container.querySelectorAll('[data-testid="cc-tip-row"]')];
-    expect(rows.length).toBe(2);
-    expect(rows[0].textContent).toContain("contextCompress.tipSaved");
-    expect(container.textContent).not.toContain("contextCompress.tipTotal");
-    expect(rows[1].textContent).toBe("contextCompress.tipPct—");
-  });
-
-  it("sqz daily tooltip only shows the saved row (CLI has no daily input/pct)", () => {
-    const { container } = render(
-      <DailySavedTooltip
-        active
-        label="11-18"
-        payload={[{ payload: { name: "11-18", saved: 300 } }]}
-      />,
-    );
-    const rows = [...container.querySelectorAll('[data-testid="cc-tip-row"]')];
-    expect(rows.length).toBe(1);
-    expect(rows[0].textContent).toContain("contextCompress.tipSaved");
-    expect(rows[0].textContent).toContain(fmt(300));
-    expect(container.textContent).not.toContain("contextCompress.tipTotal");
-    expect(container.textContent).not.toContain("contextCompress.tipPct");
-  });
-
-  it("inactive tooltip renders nothing", () => {
-    const { container } = render(
-      <DailySavedTooltip label="11-18" payload={[{ payload: { saved: 1 } }]} />,
-    );
-    expect(container.querySelector('[data-testid="cc-tip"]')).toBeNull();
   });
 
   it("slow stats do not hold back status; stats show a loading state", async () => {
@@ -294,5 +289,61 @@ describe("ContextCompress", () => {
     fireEvent.click(screen.getByTestId("cc-stats-refresh"));
     await waitFor(() => expect(screen.getByTestId("cc-stat-rtk-saved").textContent).toBe(fmt(2400)));
     expect(api.stats).toHaveBeenCalledTimes(2);
+  });
+
+  const CACHED = {
+    stats: { rtk: RTK_SUMMARY, sqz: null, rtk_daily: [{ ...RTK_DAILY[0], saved_tokens: 111 }], sqz_daily: [] },
+    fetched_at: 1_795_000_000_000,
+  };
+
+  it("renders cached stats before the live call resolves, then swaps in live data", async () => {
+    const live = await api.stats();
+    let resolveLive!: (v: unknown) => void;
+    api.stats.mockReset().mockReturnValue(new Promise(r => { resolveLive = r; }));
+    api.statsCached.mockResolvedValue(CACHED);
+    render(<ContextCompress />);
+    await waitFor(() => expect(screen.queryByTestId("cc-stat-rtk-saved")?.textContent).toBe(fmt(111)));
+    const updated = screen.getByTestId("cc-stats-updated");
+    expect(updated.getAttribute("data-refreshing")).toBe("true");
+    expect(updated.getAttribute("data-fetched-at")).toBe(String(CACHED.fetched_at));
+    resolveLive(live);
+    await waitFor(() => expect(screen.getByTestId("cc-stat-rtk-saved").textContent).toBe(fmt(2400)));
+    expect(screen.getByTestId("cc-stats-updated").getAttribute("data-refreshing")).toBe("false");
+    expect(Number(screen.getByTestId("cc-stats-updated").getAttribute("data-fetched-at"))).toBeGreaterThan(CACHED.fetched_at);
+  });
+
+  it("keeps cached stats visible when the live refresh fails", async () => {
+    api.statsCached.mockResolvedValue(CACHED);
+    api.stats.mockRejectedValueOnce("boom");
+    render(<ContextCompress />);
+    await waitFor(() => expect(screen.getByTestId("cc-stats-updated").getAttribute("data-refreshing")).toBe("false"));
+    expect(screen.getByTestId("cc-stats-rtk").getAttribute("data-state")).toBe("ok");
+    expect(screen.queryByTestId("cc-stat-rtk-saved")?.textContent).toBe(fmt(111));
+    expect(screen.getByTestId("cc-stats-updated").textContent).toContain("boom");
+  });
+
+  it("shows the context-mode card with aggregate tiles, and an empty state without data", async () => {
+    api.stats.mockResolvedValue({
+      rtk: null, sqz: null, rtk_daily: [], sqz_daily: [],
+      context_mode: { total_calls: 77, kept_out: 540204, total_processed: 1072399, tokens_saved: 135051, dollars_saved: 0.68, tokens_saved_lifetime: 12560640, dollars_saved_lifetime: 62.8, sessions: 32 },
+    });
+    const { container } = render(<ContextCompress />);
+    const trigger = await screen.findByTestId("cc-tab-ctxmode");
+    fireEvent.mouseDown(trigger, { button: 0 });
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.getByTestId("cc-stats-ctxmode").getAttribute("data-state")).toBe("ok"));
+    // 压缩比 = kept_out / total_processed = 50.374% → 一位小数
+    expect(screen.getByTestId("cc-stat-ctxmode-pct").textContent).toBe("50.4%");
+    expect(screen.getByTestId("cc-stat-ctxmode-savedTotal").textContent).toBe(fmt(12560640));
+    expect(screen.getByTestId("cc-stat-ctxmode-dollarsTotal").textContent).toContain("62.8");
+    expect(screen.getByTestId("cc-stat-ctxmode-calls").textContent).toBe(fmt(77));
+    // 每会话压缩比图：与 rtk / sqz 每日图同款卡片结构（ChartCard + Bar）
+    await waitFor(() => expect(container.querySelectorAll('[data-testid="cc-chart-ctxmode"] .recharts-bar-rectangle').length).toBe(2));
+    expect(screen.getByTestId("cc-legend-ctxmode").textContent).toContain("contextCompress.statsColRatio");
+
+    api.stats.mockResolvedValue({ rtk: null, sqz: null, rtk_daily: [], sqz_daily: [], context_mode: null });
+    fireEvent.click(screen.getByTestId("cc-stats-refresh"));
+    await waitFor(() => expect(screen.getByTestId("cc-stats-ctxmode").getAttribute("data-state")).toBe("empty"));
+    expect(screen.getByTestId("cc-stats-ctxmode-msg").textContent).toBe("contextCompress.statsEmpty");
   });
 });

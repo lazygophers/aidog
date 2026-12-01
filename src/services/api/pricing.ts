@@ -20,6 +20,8 @@ export const modelInfoApi = {
     invoke<ModelEntry[]>("model_entry_list", { platformCode: platformCode ?? null }),
   get: (platformCode: string, modelId: string) =>
     invoke<ModelEntry | null>("model_entry_get", { platformCode, modelId }),
+  resolvePrices: (platformCode: string, modelIds: string[]) =>
+    invoke<Array<ModelEntry | null>>("model_prices_resolve", { platformCode, modelIds }),
   /** 模型维度 + 平台预设一次性快照。 */
   snapshot: () => invoke<ModelInfoSnapshot>("model_info_snapshot"),
 };
@@ -77,14 +79,26 @@ function ensureRegistryListener(): Promise<UnlistenFn> {
  */
 export function onRegistryUpdated(callback: () => void, debounceMs = 500): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let pendingWhileHidden = false;
   const wrapped: RegistrySubscriber = () => {
+    if (document.hidden) { pendingWhileHidden = true; return; }
+    pendingWhileHidden = false;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => { callback(); }, debounceMs);
   };
+  // 隐藏期间积累的变化在恢复可见时补拉一次：callback 触发的 reload 拉当下数据，最终一致。
+  const onVisible = () => {
+    if (!document.hidden && pendingWhileHidden) {
+      pendingWhileHidden = false;
+      callback();
+    }
+  };
+  document.addEventListener("visibilitychange", onVisible);
   registrySubscribers.add(wrapped);
   ensureRegistryListener().catch((e) => console.error(e));
   return () => {
     registrySubscribers.delete(wrapped);
+    document.removeEventListener("visibilitychange", onVisible);
     if (timer) clearTimeout(timer);
   };
 }

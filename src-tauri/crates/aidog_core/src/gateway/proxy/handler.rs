@@ -2,6 +2,20 @@ use super::*;
 
 /// 主代理处理函数 — 渐进式日志：每个阶段即时 upsert，用 request_id 串联
 pub async fn handle_proxy(state: AxumState<Arc<ProxyState>>, req: Request) -> Response {
+    // 更新排空（票 magpie-05）：确认安装后拒新请求；管理接口 / 健康端点不经此处不受影响。
+    // CONNECT 升级握手不包流式 guard（见 drain::track_response 注释）。
+    let guard = match admit() {
+        Some(g) => g,
+        None => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({
+                    "error": { "type": "updating", "message": "kernel is updating, retry after restart" }
+                })),
+            )
+                .into_response();
+        }
+    };
     // 每请求生成 trace id（复用为 ProxyLog 主键）, 建 span → 该请求生命周期内所有日志
     // 自动携带 req{id=xxxxxxxx} 前缀（含 mock/passthrough 子调用, fmt 默认渲染当前 span）。
     let request_id = uuid::Uuid::new_v4().simple().to_string();
@@ -10,9 +24,10 @@ pub async fn handle_proxy(state: AxumState<Arc<ProxyState>>, req: Request) -> Re
     // 该请求生命周期内所有子 tracing 行自动携带两者。
     let trace_id = crate::logging::trace_id_from_request_id(&request_id);
     let span = tracing::info_span!("req", trace_id = %trace_id, request_id = %request_id);
-    handle_proxy_inner(state, req, request_id)
+    let response = handle_proxy_inner(state, req, request_id)
         .instrument(span)
-        .await
+        .await;
+    track_response(response, guard)
 }
 
 /// 请求级中断兜底 guard：客户端断连 / 请求 future 被 axum drop（任一 .await 未完成返回）时，
@@ -189,8 +204,11 @@ pub(crate) async fn handle_proxy_core(
     orig_headers.remove(super::endpoint::GROUP_HEADER);
 
     // ── 读取请求体 ──
+    // 图片编辑（票 05）：官方单文件 <50MB，10MB 缺省装不下多参考图；放宽到 64MB
+    //（官方 16 张 ×50MB 的理论上限不照收，防内存放大；超限走下方读体失败 400 路径）。
+    let body_cap = if is_image_edit_endpoint(&path) { 64 * 1024 * 1024 } else { 10 * 1024 * 1024 };
     let (_parts, body) = req.into_parts();
-    let bytes = match axum::body::to_bytes(body, 10 * 1024 * 1024).await {
+    let bytes = match axum::body::to_bytes(body, body_cap).await {
         Ok(b) => b,
         Err(e) => {
             log.response_body = format!("read body error: {e}");
@@ -359,13 +377,17 @@ pub(crate) async fn handle_proxy_core(
     // 入站客户端识别（只看 UA）：此后所有选平台转发的路径共用同一闸门（客户端白名单）。
     let client_gate = ClientGate::On(super::client_detect::client_probe(&orig_headers));
 
-    // ── 透传平台（ADR 0008）认领协议子端点：下方三个分流按协议处理、不认识透传平台 ──
+    // ── 透传平台（ADR 0008）认领协议子端点：下方各分流按协议处理、不认识透传平台 ──
+    // 生图 / 编辑（票 09）与 embeddings / rerank 同列：透传平台不识别协议，
+    // 原样转发（model 不改写），不进 image 槽位分流。
     // 白名单拦下整组 → 直接 403/503，不得落回协议分支（那些分支各自有闸门，但此处先收口）。
     if is_responses_subendpoint(&path)
         || is_count_tokens_endpoint(&path)
         || is_decision_endpoint(&path)
         || is_embedding_endpoint(&path)
         || is_rerank_endpoint(&path)
+        || is_image_endpoint(&path)
+        || is_image_edit_endpoint(&path)
     {
         match super::passthrough::passthrough_first_candidate(&state.db, &group, &raw_model, client_gate.clone())
             .await
@@ -391,7 +413,7 @@ pub(crate) async fn handle_proxy_core(
             }
             Err(e) => {
                 log.routing = Some(failed_routing(&e, start));
-                return route_fail_response(&state, &mut log, &log_settings, &e, start, lang).await;
+                return route_fail_response(&state, &mut log, &log_settings, &e.reason, start, lang).await;
             }
             Ok(None) => {}
         }
@@ -454,6 +476,7 @@ pub(crate) async fn handle_proxy_core(
             &mut log,
             &group,
             &bytes,
+            None,
             super::call_scope::ReqCtx { log_settings: &log_settings, start, lang, client: client_gate },
         )
         .await;
@@ -468,6 +491,70 @@ pub(crate) async fn handle_proxy_core(
             &mut log,
             &group,
             &bytes,
+            None,
+            super::call_scope::ReqCtx { log_settings: &log_settings, start, lang, client: client_gate },
+        )
+        .await;
+    }
+
+    // ── 未实现的生图子端点：明确报不支持，不落聊天解析（那会报无关 messages/JSON 错误）──
+    // /v1/images/variations（图变体）未实现：400 + blocked_reason 审计行。
+    if is_image_variation_endpoint(&path) {
+        log.blocked_by = "router".to_string();
+        log.blocked_reason = "image_variations_unsupported".to_string();
+        log.done = true;
+        log.status_code = 400;
+        let msg = i18n::t(lang, ErrorKey::ImageVariationsUnsupported).to_string();
+        log.response_body = msg.clone();
+        log.user_response_body = msg.clone();
+        log.user_response_headers = r#"{"content-type":"text/plain"}"#.to_string();
+        log.duration_ms = start.elapsed().as_millis() as i32;
+        upsert_log(&state, &log, &log_settings).await;
+        let mut r = (StatusCode::BAD_REQUEST, msg).into_response();
+        inject_trace_header(&mut r);
+        return r;
+    }
+
+    // ── 生图请求分流（生图-模型类型 票 04 / 05）──
+    // /images/{generations,edits} 无 messages，进 parse_incoming_request 会本地 400。
+    if is_image_endpoint(&path) || is_image_edit_endpoint(&path) {
+        let spec = if is_image_edit_endpoint(&path) {
+            &super::aux_model::IMAGE_EDITS
+        } else {
+            &super::aux_model::IMAGE
+        };
+        let ct = orig_headers
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        return super::aux_model::handle_aux_model(
+            spec,
+            &state,
+            &mut log,
+            &group,
+            &bytes,
+            ct.as_deref(),
+            super::call_scope::ReqCtx { log_settings: &log_settings, start, lang, client: client_gate },
+        )
+        .await;
+    }
+
+    // ── 音频请求分流（issue #167，必须在 parse_incoming_request 之前）──
+    // /v1/audio/{speech,transcriptions,translations}：模型名随请求直转（无专用槽），
+    // 字符数 / 秒数经 SEARCH_UNITS_KEY 入计价链（speech 为 JSON 入站二进制出站，
+    // transcriptions / translations 为 multipart 入站）。出站路径镜像入站端点名。
+    if let Some(spec) = super::aux_model::audio_spec(&path) {
+        let ct = orig_headers
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+        return super::aux_model::handle_aux_model(
+            spec,
+            &state,
+            &mut log,
+            &group,
+            &bytes,
+            ct.as_deref(),
             super::call_scope::ReqCtx { log_settings: &log_settings, start, lang, client: client_gate },
         )
         .await;
@@ -523,7 +610,7 @@ pub(crate) async fn handle_proxy_core(
             }
             Err(e) => {
                 log.routing = Some(failed_routing(&e, start));
-                return route_fail_response(&state, &mut log, &log_settings, &e, start, lang).await;
+                return route_fail_response(&state, &mut log, &log_settings, &e.reason, start, lang).await;
             }
             Ok(None) => {}
         }
@@ -699,28 +786,31 @@ pub(crate) async fn handle_proxy_core(
             //（blocked_by='router', blocked_reason='direct_model_unavailable', 503）；
             // 全因额度窗口耗尽 → 429 + blocked_reason='quota_window_exhausted'（2026-11-17）。
             // 客户端白名单拦下候选（blocked_reason='client_not_allowed'）：全拦 403，与其他原因并存 503。
-            if e == "no_chat_platform"
-                || e == "peak_disabled"
-                || e == "rate_limit"
-                || e == "slot_disabled"
-                || e.starts_with("quota_exhausted")
-                || e == crate::gateway::quota_window::QUOTA_BLOCKED_REASON
-                || e == "unknown_protocol"
-                || e == "direct_model_unavailable"
-                || e == "client_not_allowed"
-                || e == "client_not_allowed_mixed"
-            {
-                return route_fail_response(&state, &mut log, &log_settings, &e, start, lang).await;
+            // 放行集合保持聊天路径现状（issue #300 Q3-3 未拍板，审计字段口径不变），仅字面量改枚举 match。
+            if matches!(
+                e.reason,
+                RouteFailReason::NoPlatformFor(NoPlatformKind::Chat)
+                    | RouteFailReason::PeakDisabled
+                    | RouteFailReason::RateLimit
+                    | RouteFailReason::SlotDisabled
+                    | RouteFailReason::QuotaExhausted(_)
+                    | RouteFailReason::QuotaWindowExhausted
+                    | RouteFailReason::UnknownProtocol
+                    | RouteFailReason::DirectModelUnavailable
+                    | RouteFailReason::ClientNotAllowed
+                    | RouteFailReason::ClientNotAllowedMixed
+            ) {
+                return route_fail_response(&state, &mut log, &log_settings, &e.reason, start, lang).await;
             }
-            let status = route_fallback_status(&e);
-            log.response_body = format!("route error: {e}");
+            let status = route_fallback_status(&e.reason);
+            log.response_body = format!("route error: {}", e.reason);
             log.status_code = status.as_u16() as i32;
             log.done = true;
             log.duration_ms = start.elapsed().as_millis() as i32;
             upsert_log(&state, &log, &log_settings).await;
             let mut r = (
                 status,
-                format!("{}: {e}", i18n::t(lang, ErrorKey::Route)),
+                format!("{}: {}", i18n::t(lang, ErrorKey::Route), e.reason),
             )
                 .into_response();
             inject_trace_header(&mut r);
@@ -830,51 +920,146 @@ pub(crate) async fn handle_proxy_core(
     //   每次尝试均 record 进 attempts；最大尝试次数用尽或无组合可选 → 返回 503。
     let mut attempts: Vec<ProxyAttempt> = Vec::new();
     // 重排按客户端请求的模型名（forward 会把 chat_req.model 改写成上游目标模型）。
-    let mut attempt_loop =
+    let attempt_loop =
         attempt_plan::AttemptLoop::new(group.max_retries, RequestKind::Chat, &requested_model, client_gate.clone(), candidates);
-    let mut rate_slot = RateSlot::default();
 
-    // 最大尝试次数用尽（换平台与同平台换模型的上游调用都计）/ 无组合可选 → 退出循环落 503
+    // 网关代执行服务端网页工具：按本次尝试选中的平台判定，官方 Anthropic 原样转发（on_selected 钩子）。
     let web_tool = super::web_takeover::detect(&req_value).filter(|_| matches!(source_protocol, Protocol::Anthropic));
-    while let Some(pick) = attempt_loop.next(&state.db, &group, &sched_ctx, &mut log, attempts.len()).await {
-        // 网关代执行服务端网页工具：按本次尝试选中的平台判定，官方 Anthropic 原样转发。
-        if let Some(wt) = &web_tool
-            && super::web_takeover::takes_over(&pick.route.platform.base_url)
-        {
-            return super::web_takeover::respond(&state, &group, &pick.route.platform.name, wt, &req_value, &requested_model, is_stream).await;
-        }
-        let is_last_candidate = attempt_loop.budget.next_is_last();
-        match forward_attempt(
+    // 非聊天公用的系统缺省超时（聊天「发一次」内部走「模型映射 > 分组 > 系统」链，不用这里的值）。
+    let (system_timeout, proxy_client) = {
+        let c = state.settings_cache.read().await;
+        (c.system_timeout.clone(), c.proxy_client.clone())
+    };
+    let req_timeout = if system_timeout.request_timeout_secs > 0 {
+        system_timeout.request_timeout_secs
+    } else {
+        60
+    };
+    let conn_timeout = if system_timeout.connect_timeout_secs > 0 {
+        system_timeout.connect_timeout_secs
+    } else {
+        10
+    };
+    attempt_loop
+        .run(
             &state,
+            &group,
+            &sched_ctx,
+            attempt_plan::ScopeEnv {
+                sched_settings: &sched_settings,
+                proxy_client: &proxy_client,
+                req_timeout,
+                conn_timeout,
+                start,
+                log_settings: &log_settings,
+                lang,
+            },
             &mut log,
             &mut attempts,
-            pick.route,
-            pick.model_alt,
-            pick.candidate_total,
-            is_last_candidate,
-            &mut attempt_loop.budget,
-            &mut rate_slot,
-            &log_settings,
-            lang,
-            &group,
-            &mut chat_req,
-            &req_value,
-            &source_protocol,
-            &requested_model,
-            is_stream,
-            &orig_headers,
-            &sched_settings,
-            start,
-            &group_header_injects,
+            ChatSender {
+                chat_req: &mut chat_req,
+                req_value: &req_value,
+                source_protocol: &source_protocol,
+                requested_model: &requested_model,
+                is_stream,
+                orig_headers: &orig_headers,
+                sched_settings: &sched_settings,
+                group_header_injects: &group_header_injects,
+                web_tool,
+            },
         )
         .await
-        {
-            AttemptOutcome::Respond(r) => return r,
-            AttemptOutcome::Next { connect_failed } => attempt_loop.failed(&mut attempts, connect_failed),
-        }
-    } // ── end attempt loop ──
+}
 
-    attempt_plan::AttemptLoop::exhausted(&state, &mut log, &mut attempts, start, &log_settings, lang).await
+/// 聊天的「发一次」（票 299 Q2-1 A）：占位 / 额度闸门 / 记次 / 拼 `CallScope` 由
+/// [`attempt_plan::AttemptLoop::run`] 统一装配；这里只做聊天专属三件事——
+/// 选中后代答短路（Q2-4 A 钩子）、对选中组合发一次、成功名额持有到 body 结束（Q2-4 A 包装）。
+/// 聊天三道 per-attempt 闸门（中间件 platform 拦截 / 成本预算 / 手动预算 402）留在
+/// `forward_attempt_model` 组装链内（X-1 A，行为零变化）。
+struct ChatSender<'a> {
+    chat_req: &'a mut ChatRequest,
+    req_value: &'a Value,
+    source_protocol: &'a Protocol,
+    requested_model: &'a str,
+    is_stream: bool,
+    orig_headers: &'a axum::http::HeaderMap,
+    sched_settings: &'a super::models::SchedulingBreakerSettings,
+    group_header_injects: &'a [(String, String)],
+    web_tool: Option<super::web_takeover::WebTool>,
+}
+
+impl attempt_plan::AttemptSender for ChatSender<'_> {
+    async fn send_once(
+        &mut self,
+        scope: &super::call_scope::CallScope<'_>,
+        log: &mut ProxyLog,
+        attempts: &mut Vec<ProxyAttempt>,
+        rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+    ) -> AttemptOutcome {
+        let mut switched = false;
+        super::forward::forward_attempt_model(
+            scope.state,
+            log,
+            attempts,
+            scope.route.clone(),
+            scope.candidate_total,
+            scope.is_last_candidate,
+            scope.attempt_start,
+            scope.attempt_ts,
+            scope.log_settings,
+            scope.lang,
+            scope.group,
+            self.chat_req,
+            self.req_value,
+            self.source_protocol,
+            self.requested_model,
+            self.is_stream,
+            self.orig_headers,
+            self.sched_settings,
+            scope.start,
+            self.group_header_injects,
+            scope.has_next_model,
+            &mut switched,
+            rate,
+        )
+        .await
+    }
+
+    async fn on_selected(
+        &mut self,
+        state: &Arc<ProxyState>,
+        group: &Group,
+        route: &RouteResult,
+    ) -> Option<Response> {
+        let wt = self.web_tool.as_ref()?;
+        if super::web_takeover::takes_over(&route.platform.base_url) {
+            return Some(
+                super::web_takeover::respond(state, group, &route.platform.name, wt, self.req_value, self.requested_model, self.is_stream).await,
+            );
+        }
+        None
+    }
+
+    fn rate_inputs(&self) -> attempt_plan::RateInputs<'_> {
+        attempt_plan::RateInputs {
+            requested_model: self.requested_model,
+            req_value: self.req_value,
+            label: "chat",
+        }
+    }
+
+    fn wrap_outcome(
+        &mut self,
+        out: AttemptOutcome,
+        rate: &Option<std::sync::Arc<crate::gateway::rate_limit::Access>>,
+    ) -> AttemptOutcome {
+        match (out, rate) {
+            (AttemptOutcome::Respond(r), Some(a)) => {
+                AttemptOutcome::Respond(crate::gateway::rate_limit::hold_until_body_done(r, a.clone()))
+            }
+            (out, _) => out,
+        }
+    }
 }
 
 /// 路由失败快照：补上路由耗时（路由画布 01）。

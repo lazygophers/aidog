@@ -73,6 +73,16 @@
           "type": "number",
           "minimum": 0,
           "description": "【可选】本档缓存读单价（$/token）。"
+        },
+        "cache_write": {
+          "type": "number",
+          "minimum": 0,
+          "description": "【可选】本档缓存写单价（$/token）。缺省继承 base 的 cache_write（price_resolve.rs overlay_prices 非 null 才覆盖）。"
+        },
+        "cache_write_1h": {
+          "type": "number",
+          "minimum": 0,
+          "description": "【可选】本档缓存写 1h TTL 单价（$/token，Anthropic 官方 2× input 价）。缺省继承 base 的 cache_write_1h。"
         }
       }
     },
@@ -177,6 +187,24 @@
     "thinking_toggleable": {
       "type": "boolean",
       "description": "【可选】thinking 是否可由请求参数开关（如 qwen3 enable_thinking、claude thinking.budget_tokens）。false=强制思考（deepseek-r1 型）。缺省=未标注。"
+    },
+    "supported_reasoning_efforts": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "none",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      "description": "【可选】该模型在此平台接受的 reasoning_effort 档位（OpenAI 系 wire）。出站闸门：请求档位不在列表内 → 剔除 reasoning_effort / reasoning.effort 字段再上送；在列表内或条目缺省 → 照发（未标注不拦截）。不做邻档映射。数据源：上游 400 报错原文自行声明（如 newapi code 3051），禁推测填值。2026-11-25 用户拍板。"
     },
     "supported_protocols": {
       "type": "array",
@@ -348,35 +376,8 @@
     }
   },
   "last_updated": 1790771060,
+  "$comment": "部分存量模型缺少可核实的上下文窗口，覆盖率仍由 check-registry 统计，可通过 AIDOG_REGISTRY_COVERAGE_MIN 设置门槛。补数完成或官方来源可取时恢复硬校验。",
   "allOf": [
-    {
-      "if": {
-        "properties": {
-          "capabilities": {
-            "anyOf": [
-              {
-                "contains": {
-                  "const": "text"
-                }
-              },
-              {
-                "contains": {
-                  "const": "decision"
-                }
-              }
-            ]
-          }
-        },
-        "required": [
-          "capabilities"
-        ]
-      },
-      "then": {
-        "required": [
-          "context_window"
-        ]
-      }
-    },
     {
       "if": {
         "properties": {

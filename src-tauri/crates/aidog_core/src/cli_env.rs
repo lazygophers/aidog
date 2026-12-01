@@ -177,7 +177,7 @@ fn probe_version(tool: &str) -> (bool, Option<String>, Option<String>) {
 }
 
 /// `which tool` / `where tool` 拿 PATH 默认命中的第一处。
-fn which_first(tool: &str) -> Option<String> {
+pub(crate) fn which_first(tool: &str) -> Option<String> {
     let mut cmd = if cfg!(windows) {
         let mut c = Command::new("where");
         c.arg(tool);
@@ -1211,6 +1211,52 @@ mod test_cli_update {
     }
 
     #[cfg(unix)]
+    #[tokio::test]
+    async fn run_and_check_async_ok_fail_and_spawn_error() {
+        let dir = fake_bin_dir("rc");
+        // exit 0 → Ok（stderr 噪声不影响）
+        run_and_check_async(
+            TokioCommand::new(dir.join("ok.sh")),
+            "label-ok",
+        )
+        .await
+        .expect("success path");
+        // exit ≠ 0 且有 stderr → Err 含 label 与 stderr
+        let err = run_and_check_async(
+            TokioCommand::new(dir.join("fail.sh")),
+            "label-bad",
+        )
+        .await
+        .expect_err("failure path");
+        assert!(err.contains("label-bad failed"), "{err}");
+        assert!(err.contains("boom"), "{err}");
+        // exit ≠ 0 且 stderr 为空 → 回落 stdout
+        std::fs::write(dir.join("failout.sh"), "#!/bin/sh\necho 'stdout only'\nexit 1\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            dir.join("failout.sh"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let err = run_and_check_async(
+            TokioCommand::new(dir.join("failout.sh")),
+            "label-out",
+        )
+        .await
+        .expect_err("failure with empty stderr");
+        assert!(err.contains("stdout only"), "{err}");
+        // spawn 失败（二进制不存在）→ Err 含 spawn 前缀
+        let err = run_and_check_async(
+            TokioCommand::new(dir.join("missing.bin")),
+            "label-miss",
+        )
+        .await
+        .expect_err("spawn failure");
+        assert!(err.contains("spawn label-miss"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
     #[test]
     fn version_at_fake_binary_before_and_after() {
         let dir = fake_bin_dir("ver");
@@ -1218,5 +1264,291 @@ mod test_cli_update {
         assert_eq!(version_at(&bin), Some("1.2.3".to_string()));
         assert_eq!(version_at(&dir.join("missing.bin").to_string_lossy()), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn has_update_available_semver_compare() {
+        assert_eq!(has_update_available("1.0.0", "2.0.0"), Some(true));
+        assert_eq!(has_update_available("2.0.0", "2.0.0"), Some(false));
+        assert_eq!(has_update_available("3.0.0", "2.0.0"), Some(false));
+        // prerelease 排序：1.0.0-beta < 1.0.0
+        assert_eq!(has_update_available("1.0.0-beta.1", "1.0.0"), Some(true));
+        // codex 时间戳式 patch 是合法 semver：1.0.0 > 0.1.x → 无更新
+        assert_eq!(has_update_available("1.0.0", "0.1.2505172116"), Some(false));
+        // 任一侧非 semver → None（unknown）
+        assert_eq!(has_update_available("not-semver", "1.0.0"), None);
+        assert_eq!(has_update_available("1.0.0", "also-not"), None);
+    }
+
+    #[test]
+    fn extract_version_build_metadata_plus() {
+        // `+` 后 build metadata 一并吃进（同 prerelease 分支）
+        assert_eq!(
+            extract_version("cli 2.1.156+build.5"),
+            Some("2.1.156+build.5".to_string())
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn canonicalize_path_resolves_symlink_and_falls_back_on_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("real");
+        std::fs::write(&real, "x").unwrap();
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert_eq!(
+            canonicalize_path(link.to_str().unwrap()),
+            real.canonicalize().unwrap().to_string_lossy().into_owned()
+        );
+        // 不存在的路径原样返回（去重兜底）
+        assert_eq!(
+            canonicalize_path(tmp.path().join("nope").to_str().unwrap()),
+            tmp.path().join("nope").to_string_lossy().into_owned()
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn run_command_with_timeout_empty_argv_and_spawn_failure() {
+        let err = run_command_with_timeout(&[], std::time::Duration::from_secs(1), None)
+            .await
+            .expect_err("empty argv");
+        assert!(err.contains("empty argv"), "{err}");
+        let missing = std::env::temp_dir()
+            .join(format!("aidog-missing-bin-{}", std::process::id()))
+            .to_string_lossy()
+            .into_owned();
+        let err = run_command_with_timeout(
+            &[missing],
+            std::time::Duration::from_secs(10),
+            None,
+        )
+        .await
+        .expect_err("spawn failed");
+        assert!(err.contains("spawn failed"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn run_command_with_timeout_injects_path_env() {
+        let dir = fake_bin_dir("pathenv");
+        std::fs::write(
+            dir.join("showpath.sh"),
+            "#!/bin/sh\necho \"PATH=$PATH\"\nexit 0\n",
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            dir.join("showpath.sh"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let argv = vec![dir.join("showpath.sh").to_string_lossy().into_owned()];
+        let out = run_command_with_timeout(
+            &argv,
+            std::time::Duration::from_secs(10),
+            Some("aidog-test-path"),
+        )
+        .await
+        .expect("success");
+        assert!(out.contains("PATH=aidog-test-path"), "{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn run_command_failure_tail_is_truncated() {
+        let dir = fake_bin_dir("tail");
+        // 输出 >400 字符 + 非 0 退出 → Err 只留尾段
+        std::fs::write(
+            dir.join("long.sh"),
+            "#!/bin/sh\ni=0\nwhile [ $i -lt 60 ]; do echo 'aaaaaaaaaaaaaaaaaa'; i=$((i+1)); done\nexit 7\n",
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            dir.join("long.sh"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let argv = vec![dir.join("long.sh").to_string_lossy().into_owned()];
+        let err = run_command_with_timeout(&argv, std::time::Duration::from_secs(10), None)
+            .await
+            .expect_err("failure");
+        assert!(err.contains("exit 7"), "{err}");
+        let body = err.split_once(": ").map(|x| x.1).unwrap_or("");
+        assert!(body.chars().count() <= 401, "tail too long: {}", body.chars().count());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// spawn 型检测：使用系统命令和本地测试夹具，不改进程 PATH、不触网。
+#[cfg(test)]
+mod test_cli_env_spawn {
+    use super::*;
+
+    #[test]
+    fn probe_version_reports_installed_broken_and_missing() {
+        use std::os::unix::fs::PermissionsExt;
+
+        // Linux 的 /bin/sh 可能不支持 --version，用本地可执行夹具验证成功分支。
+        let dir = tempfile::tempdir().unwrap();
+        let tool = dir.path().join("versioned-tool");
+        std::fs::write(&tool, "#!/bin/sh\nprintf 'versioned-tool 1.2.3\\n'\n").unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let tool = tool.to_str().unwrap();
+        let (installed, version, path) = probe_version(tool);
+        assert!(installed);
+        assert_eq!(version.as_deref(), Some("1.2.3"));
+        assert_eq!(path.as_deref(), Some(tool));
+        // 损坏：/bin/false 存在但 --version exit≠0 → installed=true + version None
+        let (installed, version, path) = probe_version("false");
+        assert!(installed, "exit≠0 但 binary 存在 = installed");
+        assert_eq!(version, None);
+        assert!(path.is_some(), "which 应命中 false（/bin/false 或 /usr/bin/false）");
+        // 不存在：spawn 失败 → 未安装三连 None
+        let (installed, version, path) = probe_version("aidog-no-such-cli-xyz");
+        assert!(!installed);
+        assert_eq!(version, None);
+        assert_eq!(path, None);
+    }
+
+    #[test]
+    fn which_first_and_which_all_find_system_sh() {
+        // Linux usrmerge 系统（/bin -> /usr/bin 软链）下 which 返回 /usr/bin/sh
+        let first = which_first("sh").expect("系统 sh 应在 PATH 上");
+        assert!(
+            first == "/bin/sh" || first == "/usr/bin/sh",
+            "sh 应在 /bin 或 /usr/bin: {first}"
+        );
+        let all = which_all("sh");
+        assert!(
+            all.iter().any(|p| p == "/bin/sh" || p == "/usr/bin/sh"),
+            "which -a 应含系统 sh: {all:?}"
+        );
+        assert!(which_first("aidog-no-such-cli-xyz").is_none());
+        assert!(which_all("aidog-no-such-cli-xyz").is_empty());
+    }
+
+    #[test]
+    fn enumerate_installations_reports_unrunnable_system_binary() {
+        let installs = enumerate_installations("false");
+        assert!(!installs.is_empty());
+        let e = installs
+            .iter()
+            .find(|i| !i.runnable)
+            .expect("false binary 不可运行");
+        assert_eq!(e.version, None);
+        assert_eq!(e.source, "system");
+        // PATH 默认命中排最前
+        assert!(installs[0].is_path_default);
+        // 不存在的工具 → 空清单
+        assert!(enumerate_installations("aidog-no-such-cli-xyz").is_empty());
+    }
+
+    #[test]
+    fn default_installation_info_for_unrunnable_system_binary_is_manual() {
+        // system 来源不在 UPDATE_TEMPLATES → Manual
+        let (source, updatable, hint) = default_installation_info("false");
+        assert_eq!(source.as_deref(), Some("system"));
+        assert!(!updatable);
+        assert!(hint.is_some());
+    }
+
+    #[test]
+    fn cli_check_versions_returns_all_tools_with_structure() {
+        let results = cli_check_versions();
+        assert_eq!(results.len(), TOOLS.len());
+        for (r, tool) in results.iter().zip(TOOLS) {
+            assert_eq!(r.name, *tool);
+            if !r.installed {
+                assert!(r.version.is_none());
+                assert!(!r.broken);
+                assert!(!r.conflict);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn cli_diagnose_conflicts_returns_only_installed_tools() {
+        let results = cli_diagnose_conflicts().await;
+        for c in &results {
+            assert!(TOOLS.contains(&c.tool.as_str()));
+            assert!(!c.installations.is_empty());
+            assert_eq!(c.is_conflicting, is_conflicting(&c.installations));
+            if c.is_conflicting {
+                assert!(!c.suggestion.is_empty());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn cli_install_rejects_unsupported_tool() {
+        let err = cli_install("powershell".into()).await.unwrap_err();
+        assert!(err.contains("unsupported tool"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn cli_upgrade_rejects_unsupported_tool() {
+        let err = cli_upgrade("npm".into()).await.unwrap_err();
+        assert!(err.contains("unsupported tool"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn agent_update_apply_rejects_unsupported_tool() {
+        let err = agent_update_apply("brew".into())
+            .await
+            .err()
+            .expect("unsupported tool must error");
+        assert!(err.contains("unsupported tool"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn cli_check_updates_reports_cached_latest_without_network() {
+        // 三工具全部预置新鲜缓存 → 缓存命中分支全程不触网
+        {
+            let mut cache = update_cache().write().await;
+            for &tool in TOOLS {
+                cache.insert(
+                    tool.to_string(),
+                    (std::time::Instant::now(), format!("9.9.9-{tool}")),
+                );
+            }
+        }
+        let results = cli_check_updates().await;
+        assert_eq!(results.len(), TOOLS.len());
+        for r in &results {
+            let expect = format!("9.9.9-{}", r.name);
+            assert_eq!(
+                r.latest_version.as_deref(),
+                Some(expect.as_str()),
+                "缓存命中应直接回缓存值: {}",
+                r.name
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn agent_update_check_returns_status_per_tool() {
+        // 预置缓存防触网（与上一测试执行顺序无关，各自独立预置）
+        {
+            let mut cache = update_cache().write().await;
+            for &tool in TOOLS {
+                cache.insert(
+                    tool.to_string(),
+                    (std::time::Instant::now(), format!("9.9.9-{tool}")),
+                );
+            }
+        }
+        let results = agent_update_check().await;
+        assert_eq!(results.len(), TOOLS.len());
+        for (s, tool) in results.iter().zip(TOOLS) {
+            assert_eq!(s.tool, *tool);
+            if !s.installed {
+                assert!(!s.updatable);
+                assert!(s.source.is_none());
+            }
+        }
     }
 }

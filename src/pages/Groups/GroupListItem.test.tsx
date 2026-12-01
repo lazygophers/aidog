@@ -52,6 +52,13 @@ const baseProps = {
 };
 
 describe("GroupListItem — showLastOutcome 透传（对齐详情页）", () => {
+  it("分组排序把手有足够点击面积", () => {
+    render(<GroupListItem {...baseProps} />);
+    const handle = screen.getByTestId("group-section-chev");
+    expect(handle.style.width).toBe("28px");
+    expect(handle.style.height).toBe("28px");
+  });
+
   it("成员行带最近请求结果：last_error 非空 → data-result=fail 且原因可见", () => {
     render(<GroupListItem {...baseProps} />);
     const el = screen.getByTestId("row-last-outcome");
@@ -73,7 +80,7 @@ describe("GroupListItem — 删除分组菜单项", () => {
     const onDelete = vi.fn();
     render(<GroupListItem {...baseProps} onDelete={onDelete} />);
     openMenu();
-    fireEvent.click(await screen.findByText("删除分组"));
+    fireEvent.click(await screen.findByText("Delete group"));
     expect(onDelete).toHaveBeenCalledWith(3);
   });
 
@@ -81,8 +88,8 @@ describe("GroupListItem — 删除分组菜单项", () => {
     const auto = { ...detail, group: { ...detail.group, auto_from_platform: 1 } } as never as GroupDetail;
     render(<GroupListItem {...baseProps} detail={auto} />);
     openMenu();
-    await screen.findByText("一键测试本组全部平台");
-    expect(screen.queryByText("删除分组")).not.toBeNull();
+    await screen.findByText("Test all platforms in this group");
+    expect(screen.queryByText("Delete group")).not.toBeNull();
   });
 });
 
@@ -136,5 +143,35 @@ describe("GroupListItem — 多选「按状态选」", () => {
     expect(screen.queryByTestId("group-batch-status-opt-429")).toBeNull();
     await user.click(screen.getByTestId("group-batch-status-opt-c:server"));
     expect(checked()).toEqual([3]);
+  });
+});
+
+describe("GroupListItem — 分组拖拽激活区", () => {
+  // listeners.onPointerDown 在激活器元素上落 data-drag-activator 标记（Groups.test.tsx 同手法）。
+  const activatorHandle = {
+    ref: noop, attributes: {}, isDragging: false,
+    listeners: { onPointerDown: (e: React.PointerEvent) => { (e.currentTarget as HTMLElement).setAttribute("data-drag-activator", "true"); } },
+  } as never;
+
+  // 拖拽激活区 = 卡头左侧（箭头 + 组名 + 计数）；统计 / 操作按钮不激活。
+  const activatorHit = (testid: string) => {
+    render(<GroupListItem {...baseProps} handle={activatorHandle} />);
+    const el = screen.getByTestId(testid);
+    fireEvent.pointerDown(el, { clientX: 1, clientY: 1 });
+    return el.closest("[data-drag-activator]") != null;
+  };
+
+  it("箭头与计数区在拖拽激活区内（拖卡头左侧可排序）", () => {
+    expect(activatorHit("group-section-chev")).toBe(true);
+  });
+
+  it("卡头自身与统计区不在激活区内（右侧操作不触发排序，激活块只在左侧）", () => {
+    render(<GroupListItem {...baseProps} handle={activatorHandle} />);
+    const head = screen.getByTestId("group-section-head");
+    const nameEl = screen.getByTestId("group-section-name");
+    fireEvent.pointerDown(head, { clientX: 1, clientY: 1 });
+    expect(head.getAttribute("data-drag-activator")).toBeNull();
+    fireEvent.pointerDown(nameEl, { clientX: 1, clientY: 1 });
+    expect(nameEl.closest("[data-drag-activator]")!.getAttribute("data-testid")).toBe("group-drag-handle");
   });
 });

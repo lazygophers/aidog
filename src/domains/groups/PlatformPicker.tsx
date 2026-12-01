@@ -24,7 +24,7 @@ export function PlatformPicker({ platformIds, options, onChange, t, labelMap }: 
   onChange: (ids: number[]) => void;
   t: TFunction;
   /** 协议本地化 label 全表（父组件一次性 getProtocolLabelMap 取，sync 渲染避免每 option async）。
-   *  缺省回退 platform_type key（与 PlatformCard 二级回退链同范式）。 */
+   *  缺省回退 platform_type key（与 PlatformRow 二级回退链同范式）。 */
   labelMap?: Record<string, string>;
 }) {
   // claude_code 订阅平台只允许独占分组（与后端 set_group_platforms 校验对称，2026-09-27 拍板写死该协议）
@@ -56,7 +56,7 @@ export function PlatformPicker({ platformIds, options, onChange, t, labelMap }: 
                   ref={handle.ref}
                   {...handle.attributes}
                   {...handle.listeners}
-                  title={t("group.dragToReorder", "拖动排序")}
+                  title={t("group.dragToReorder", "Drag to reorder")}
                   style={{
                     cursor: "grab", color: "var(--text-tertiary)", fontSize: 14,
                     lineHeight: 1, userSelect: "none", flexShrink: 0, touchAction: "none",
@@ -118,7 +118,7 @@ export function PlatformPicker({ platformIds, options, onChange, t, labelMap }: 
               }
             }}>
             <SelectTrigger className="input" style={{ fontSize: PICKER_F.hint, padding: "6px 10px", flex: 1 }}>
-              <SelectValue>{t("group.addPlatform", "+ 添加平台")}</SelectValue>
+              <SelectValue>{t("group.addPlatform", "+ Add Platform")}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {options
@@ -132,7 +132,7 @@ export function PlatformPicker({ platformIds, options, onChange, t, labelMap }: 
       )}
       {selectedCc && platformIds.length > 0 && (
         <div style={{ fontSize: PICKER_F.hint, color: "var(--color-warning, var(--text-tertiary))" }}>
-          {t("group.soloHint", "Claude Code 订阅平台只允许独占分组，不能与其他平台同组")}
+          {t("group.soloHint", "Claude Code subscription platform must be in a solo group — no other platforms allowed")}
         </div>
       )}
     </>

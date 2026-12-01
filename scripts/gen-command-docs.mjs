@@ -75,6 +75,16 @@ function parseTs(files) {
   return commands;
 }
 
+// 桌面 IPC 专属命令：带 AppHandle 参数，不能走 tauri_command! 宏（宏会展开
+// http handler，AppHandle 无 HTTP 形态），前端 invoke 走
+// scripts/check-frontend-rpc-coverage.mjs 的 ALLOW 白名单豁免，同样不注册
+// generate_handler!。实现见 src-tauri/src/update_relaunch.rs。
+const desktopOnlyCommands = new Set([
+  "update_abort_drain",
+  "update_begin_drain",
+  "update_relaunch_when_drained",
+]);
+
 function difference(left, right) {
   return sorted([...left].filter((value) => !right.has(value)));
 }
@@ -110,7 +120,7 @@ try {
   const tsSet = new Set(ts.keys());
   const errors = [];
   const missingRust = difference(startupSet, rustSet);
-  const unregisteredRust = difference(rustSet, startupSet);
+  const unregisteredRust = difference(rustSet, new Set([...startupSet, ...desktopOnlyCommands]));
   const unregisteredTs = difference(tsSet, startupSet);
   if (missingRust.length) errors.push(`startup 已注册但 Rust 未实现: ${missingRust.join(", ")}`);
   if (unregisteredRust.length) errors.push(`Rust command 未注册 startup: ${unregisteredRust.join(", ")}`);

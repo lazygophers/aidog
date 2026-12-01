@@ -464,7 +464,30 @@ crate::tauri_command! {
             serde_json::Value::Object(h).to_string()
         };
 
-        let body = resp.text().await.unwrap_or_default();
+        let body = match resp.text().await {
+            Ok(b) => b,
+            Err(e) => {
+                let result = ModelTestResult {
+                    success: false,
+                    model: ctx.model.clone(),
+                    prompt_preview: truncate_str(&ctx.prompt, 100),
+                    response_preview: String::new(),
+                    duration_ms: http_ctx.start.elapsed().as_millis() as i32,
+                    input_tokens: 0,
+                    output_tokens: 0,
+                    error: format!("read upstream response failed: {e}"),
+                };
+                tracing::warn!(command = "model_test", platform_id = ctx.platform.id, error = %e, "read upstream response failed");
+                if let Err(le) = aidog_logs::upsert_request_log(db, build_test_proxy_log(
+                    &http_ctx, ctx.platform.id, &http_ctx.target_protocol,
+                    &format!("upstream error: {e}"), upstream_status_code, 502,
+                    &upstream_resp_headers, &format!("upstream error: {e}"), 0, 0,
+                )).await {
+                    tracing::debug!(command = "model_test", error = %le, "upsert test proxy_log failed");
+                }
+                return Ok(result);
+            }
+        };
 
         if !status.is_success() {
             let result = ModelTestResult {
@@ -623,10 +646,449 @@ mod test_tool_call {
     }
 }
 
+// ── 生图连通性测试（生图-模型类型 票 10）──
+
+crate::tauri_command! {
+    /// 平台生图连通性测试（生图-模型类型 票 10）：平台 image 槽位模型发一次
+    /// OpenAI Images 生成请求（`base_url + /images/generations`），
+    /// 2xx 且响应 `data[]` 含可展示条目（url / b64_json）即成功；写 request_log（kind='test'），
+    /// 平台卡「最近测试」徽章经 get_last_test_result 读同一张表。usage 提取与 /v1/images
+    /// 出站同源（`gateway::proxy::image_usage`，票 03 token 口径）。
+    pub async fn image_test(
+        req: ModelTestRequest) -> Result<ModelTestResult, String> {
+    let db = aidog_ctx::db();
+        tracing::debug!(command = "image_test", platform_id = req.platform_id, "command invoked");
+
+        let platform = db::get_platform(db, req.platform_id)
+            .await?
+            .ok_or_else(|| {
+                tracing::warn!(command = "image_test", platform_id = req.platform_id, "platform not found");
+                "platform not found".to_string()
+            })?;
+
+        let model = req
+            .model
+            .clone()
+            .filter(|m| !m.trim().is_empty())
+            .or_else(|| platform.models.image.first().filter(|m| !m.is_empty()).cloned())
+            .ok_or_else(|| {
+                tracing::warn!(command = "image_test", platform_id = req.platform_id, "no image model");
+                "未配置生图模型（models.image 槽位为空）".to_string()
+            })?;
+        let prompt = req
+            .prompt
+            .clone()
+            .filter(|p| !p.trim().is_empty())
+            .unwrap_or_else(|| "a simple red circle on a white background".to_string());
+
+        // 出站目标：gemini 方言平台走 Interactions 出站（票 06 同口径）；其余 OpenAI 系硬序
+        //（与 /v1/images 出站同口径，candidates.rs RequestKind::Image 门一致）；零端点平台回平台主 base_url。
+        let (gemini, base_url, client_type, target_protocol) = image_test_outbound(&platform);
+
+        // base_url 缺失 guard：与 model_test 同文案（OAuth 未回填 / 手建平台漏配 → 友好错误）。
+        if base_url.trim().is_empty() {
+            tracing::warn!(command = "image_test", platform_id = platform.id, "base_url empty");
+            return Err("base_url 缺失，请在平台 endpoints 配置上游地址".to_string());
+        }
+
+        let openai_body = serde_json::json!({ "model": model, "prompt": prompt, "n": 1 });
+        // URL 构造对齐「URL 构造」约束：base_url 已含版本前缀，直接拼出站后缀（无版本段，无需 dedupe）。
+        let url = if gemini {
+            format!(
+                "{}{}",
+                base_url.trim_end_matches('/'),
+                gateway::proxy::image_dialect::GEMINI_API_PATH
+            )
+        } else {
+            format!("{}/images/generations", base_url.trim_end_matches('/'))
+        };
+        let eff_api_key = gateway::proxy::resolve_opencode_zen_key(&platform);
+        // 出站 body / 请求头：gemini 方言先做 OpenAI→Interactions 等价转换（与网关 aux_attempt
+        // 同转换；API key 走 x-goog-api-key），其余照 OpenAI Images 出站（headers 按模型客户端形态注入）。
+        let (req_body_str, upstream_headers_json) = if gemini {
+            let converted = gateway::proxy::image_dialect::generation_to_gemini(&openai_body, &model)?;
+            (
+                serde_json::to_string(&converted).unwrap_or_default(),
+                serde_json::json!({
+                    "x-goog-api-key": "[REDACTED]",
+                    "content-type": "application/json",
+                    "api-revision": gateway::proxy::image_dialect::GEMINI_API_REVISION,
+                })
+                .to_string(),
+            )
+        } else {
+            let upstream_headers = gateway::proxy::build_upstream_headers_for_model(
+                &client_type,
+                &target_protocol,
+                &eff_api_key,
+                &model,
+                &axum::http::HeaderMap::new(),
+            );
+            let headers_json = serde_json::Value::Object(
+                upstream_headers
+                    .iter()
+                    .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
+                    .collect(),
+            )
+            .to_string();
+            (serde_json::to_string(&openai_body).unwrap_or_default(), headers_json)
+        };
+
+        let http_ctx = HttpRequestContext {
+            target_protocol: target_protocol.clone(),
+            url,
+            client_type,
+            eff_api_key,
+            request_id: uuid::Uuid::new_v4().simple().to_string(),
+            created_at: aidog_db::now(),
+            model: model.clone(),
+            prompt: prompt.clone(),
+            req_body_str,
+            upstream_headers_json,
+            start: std::time::Instant::now(),
+        };
+
+        #[allow(clippy::too_many_arguments)]
+        async fn finish(
+            db: &Db,
+            http_ctx: &HttpRequestContext,
+            platform_id: u64,
+            body_override: &str,
+            upstream_status: i32,
+            user_status: i32,
+            upstream_resp_headers: &str,
+            user_resp_body: &str,
+            in_tok: i32,
+            out_tok: i32,
+        ) {
+            let mut log = build_test_proxy_log(
+                http_ctx,
+                platform_id,
+                &http_ctx.target_protocol,
+                body_override,
+                upstream_status,
+                user_status,
+                upstream_resp_headers,
+                user_resp_body,
+                in_tok,
+                out_tok,
+            );
+            // 生图测试留痕：路径与 source 与聊天测试区分（审计可分）。
+            log.request_url = format!("/image-test/{}", platform_id);
+            log.request_headers = r#"{"source":"image-test"}"#.into();
+            log.request_body = http_ctx.req_body_str.clone();
+            if let Err(le) = aidog_logs::upsert_request_log(db, log).await {
+                tracing::debug!(command = "image_test", error = %le, "upsert test request_log failed");
+            }
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        async fn fail(
+            db: &Db,
+            http_ctx: &HttpRequestContext,
+            platform_id: u64,
+            error: String,
+            body_override: &str,
+            upstream_status: i32,
+            user_status: i32,
+            upstream_resp_headers: &str,
+            user_resp_body: &str,
+        ) -> ModelTestResult {
+            let result = ModelTestResult {
+                success: false,
+                model: http_ctx.model.clone(),
+                prompt_preview: truncate_str(&http_ctx.prompt, 100),
+                response_preview: truncate_str(body_override, 200),
+                duration_ms: http_ctx.start.elapsed().as_millis() as i32,
+                input_tokens: 0,
+                output_tokens: 0,
+                error,
+            };
+            finish(
+                db, http_ctx, platform_id, body_override,
+                upstream_status, user_status, upstream_resp_headers, user_resp_body, 0, 0,
+            )
+            .await;
+            result
+        }
+
+        // 构建 HTTP 客户端（复用 proxy.rs 逻辑；非请求路径，现读 DB settings）
+        let db_arc = std::sync::Arc::new(db.clone());
+        let proxy_client_settings = gateway::http_client::load_proxy_client_settings(&db_arc).await;
+        let client = gateway::http_client::build_http_client(
+            &proxy_client_settings, 60, 10,
+            gateway::http_client::platform_should_use_proxy(&proxy_client_settings, &platform.extra),
+        ).await;
+
+        tracing::info!(command = "image_test", method = "POST", url = %http_ctx.url, "image test request");
+
+        let req_builder = client
+            .post(&http_ctx.url)
+            .header("Content-Type", "application/json")
+            .body(http_ctx.req_body_str.clone());
+        let req_builder = if gemini {
+            // Gemini REST：API key 走 x-goog-api-key 头 + Api-Revision（与网关 aux_attempt 同口径）。
+            req_builder
+                .header("x-goog-api-key", &http_ctx.eff_api_key)
+                .header("Api-Revision", gateway::proxy::image_dialect::GEMINI_API_REVISION)
+        } else {
+            gateway::proxy::apply_client_headers_for_model(
+                req_builder,
+                &http_ctx.client_type,
+                &http_ctx.target_protocol,
+                &http_ctx.eff_api_key,
+                &http_ctx.model,
+            )
+        };
+
+        let resp = match req_builder.send().await {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!(command = "image_test", platform_id = platform.id, error = %e, "image test request failed");
+                return Ok(fail(db, &http_ctx, platform.id, format!("request failed: {e}"),
+                    &format!("upstream error: {e}"), 0, 502, "", &format!("upstream error: {e}")).await);
+            }
+        };
+
+        let upstream_status_code = resp.status().as_u16() as i32;
+        let status = resp.status();
+        let upstream_resp_headers = {
+            let mut h = serde_json::Map::new();
+            for (k, v) in resp.headers() {
+                if let Ok(s) = v.to_str() {
+                    h.insert(k.as_str().to_string(), serde_json::Value::String(s.to_string()));
+                }
+            }
+            serde_json::Value::Object(h).to_string()
+        };
+        let body = match resp.text().await {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::warn!(command = "image_test", platform_id = platform.id, error = %e, "image test read upstream response failed");
+                return Ok(fail(db, &http_ctx, platform.id,
+                    format!("read upstream response failed: {e}"),
+                    &format!("upstream error: {e}"), upstream_status_code, 502,
+                    &upstream_resp_headers, &format!("upstream error: {e}")).await);
+            }
+        };
+        if !status.is_success() {
+            tracing::warn!(command = "image_test", platform_id = platform.id, %status, "image test non-success upstream status");
+            return Ok(fail(db, &http_ctx, platform.id, format!("HTTP {status}"),
+                &body, upstream_status_code, upstream_status_code, &upstream_resp_headers, &body).await);
+        }
+
+        // gemini 方言：interaction → ImagesResponse 再走既有校验 / usage 提取（与网关同转换）；
+        // 不可转换 = 上游契约不符，按失败落 request_log。
+        let body = if gemini {
+            match serde_json::from_str::<Value>(&body)
+                .map_err(|e| e.to_string())
+                .and_then(|v| gateway::proxy::image_dialect::interaction_to_openai(&v, &model))
+            {
+                Ok(v) => v.to_string(),
+                Err(e) => {
+                    tracing::warn!(command = "image_test", platform_id = platform.id, error = %e, "image test interaction not convertible");
+                    return Ok(fail(
+                        db, &http_ctx, platform.id,
+                        format!("gemini interaction response not convertible: {e}"),
+                        &body,
+                        upstream_status_code, 502,
+                        &upstream_resp_headers, &body,
+                    ).await);
+                }
+            }
+        } else {
+            body
+        };
+
+        let (in_tok, out_tok) = gateway::proxy::image_usage(&body);
+        let result = match validate_image_response(&body) {
+            Ok((_n, summary)) => ModelTestResult {
+                success: true,
+                model,
+                prompt_preview: truncate_str(&prompt, 100),
+                response_preview: summary,
+                duration_ms: http_ctx.start.elapsed().as_millis() as i32,
+                input_tokens: in_tok,
+                output_tokens: out_tok,
+                error: String::new(),
+            },
+            Err(e) => {
+                tracing::warn!(command = "image_test", platform_id = platform.id, error = %e, "image test response invalid");
+                ModelTestResult {
+                    success: false,
+                    model,
+                    prompt_preview: truncate_str(&prompt, 100),
+                    response_preview: truncate_str(&body, 200),
+                    duration_ms: http_ctx.start.elapsed().as_millis() as i32,
+                    input_tokens: in_tok,
+                    output_tokens: out_tok,
+                    error: e,
+                }
+            }
+        };
+
+        finish(
+            db, &http_ctx, platform.id, &body,
+            upstream_status_code,
+            if result.success { 200 } else { 422 },
+            &upstream_resp_headers, &body, in_tok, out_tok,
+        )
+        .await;
+
+        Ok(result)
+    }
+}
+
+/// 生图测试响应校验：2xx 后 JSON `data[]` 至少一条带非空 `url` 或 `b64_json`。
+/// 返回 (可展示张数, 摘要)；不满足 → Err(原因)。（口径与 aux_model::links_from_data 同：可展示条目）。
+fn validate_image_response(body: &str) -> Result<(usize, String), String> {
+    let v: Value = serde_json::from_str(body).map_err(|e| format!("response json parse error: {e}"))?;
+    let data = v
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "响应缺少 data 数组".to_string())?;
+    let displayable = data
+        .iter()
+        .filter(|it| {
+            let s = |k: &str| {
+                it.get(k)
+                    .and_then(Value::as_str)
+                    .map(|s| !s.is_empty())
+                    .unwrap_or(false)
+            };
+            s("url") || s("b64_json")
+        })
+        .count();
+    if displayable == 0 {
+        return Err("响应 data 条目缺少 url / b64_json".to_string());
+    }
+    Ok((displayable, format!("{displayable} image(s) generated")))
+}
+
+/// 生图测试出站目标：gemini 方言平台（`extra.image_dialect=gemini`）走 Interactions 出站
+///（与 /v1/images 网关路径同口径，票 06）；其余 OpenAI 系硬序（与网关 RequestKind::Image
+/// 门同口径）；零端点平台回平台主 base_url（aux_model 同兜底）。
+/// 返回 (gemini 方言, base_url, endpoint client_type, 目标协议)。
+fn image_test_outbound(platform: &gateway::models::Platform) -> (bool, String, String, Protocol) {
+    let gemini = aidog_db::image_dialect_is_gemini(&platform.extra);
+    if gemini {
+        return (
+            true,
+            platform.base_url.clone(),
+            String::new(),
+            platform.platform_type.clone(),
+        );
+    }
+    let (base_url, client_type, target_protocol) =
+        gateway::proxy::select_endpoint_for_openai_family(&platform.endpoints)
+            .map(|ep| (ep.base_url.clone(), ep.client_type.clone(), ep.protocol.clone()))
+            .unwrap_or_else(|| {
+                (
+                    platform.base_url.clone(),
+                    aidog_db::registry::derive_client_type_for_platform(
+                        aidog_db::registry::PlatformCode(&platform.platform_type.wire_str()),
+                    ),
+                    platform.platform_type.clone(),
+                )
+            });
+    (gemini, base_url, client_type, target_protocol)
+}
+
+#[cfg(test)]
+mod test_image_outbound {
+    use super::*;
+
+    fn platform_from(extra: &str, endpoints: serde_json::Value) -> gateway::models::Platform {
+        serde_json::from_value(serde_json::json!({
+            "id": 1,
+            "name": "test",
+            "platform_type": "gemini",
+            "base_url": "https://g.example",
+            "api_key": "",
+            "extra": extra,
+            "models": {},
+            "available_models": [],
+            "created_at": 0,
+            "updated_at": 0,
+            "endpoints": endpoints,
+        }))
+        .unwrap()
+    }
+
+    /// gemini 方言平台 → Interactions 出站（平台主 base_url），不走 OpenAI Images 硬序
+    ///（gemini-only 端点平台旧逻辑测试必败，而网关 /v1/images 经方言转换本可成功）。
+    #[test]
+    fn gemini_dialect_platform_uses_interactions_outbound() {
+        let platform = platform_from(
+            r#"{"image_dialect":"gemini"}"#,
+            serde_json::json!([{"protocol":"gemini","base_url":"https://g.example/v1beta","client_type":"default","coding_plan":false}]),
+        );
+        let (gemini, base_url, _ct, proto) = image_test_outbound(&platform);
+        assert!(gemini, "gemini 方言走 Interactions 出站");
+        assert_eq!(base_url, "https://g.example", "gemini 走平台主 base_url");
+        assert_eq!(proto, Protocol::Gemini);
+    }
+
+    /// 非 gemini 方言平台维持 OpenAI Images 硬序（既有行为不变）。
+    #[test]
+    fn openai_endpoint_platform_keeps_images_outbound() {
+        let platform = platform_from(
+            "",
+            serde_json::json!([{"protocol":"openai","base_url":"https://o.example/v1","client_type":"default","coding_plan":false}]),
+        );
+        let (gemini, base_url, _ct, proto) = image_test_outbound(&platform);
+        assert!(!gemini);
+        assert_eq!(base_url, "https://o.example/v1");
+        assert_eq!(proto, Protocol::OpenAI);
+    }
+}
+
+#[cfg(test)]
+mod test_image_response {
+    use super::*;
+    #[test]
+    fn b64_entries_validate() {
+        let body = serde_json::json!({
+            "data": [{"b64_json": "aGVsbG8="}, {"url": "https://x/img.png"}]
+        })
+        .to_string();
+        let (n, summary) = validate_image_response(&body).expect("both entries valid");
+        assert_eq!(n, 2);
+        assert!(summary.contains("2"));
+    }
+
+    #[test]
+    fn empty_data_fails() {
+        let body = serde_json::json!({ "data": [] }).to_string();
+        assert!(validate_image_response(&body).is_err());
+    }
+
+    #[test]
+    fn no_display_entry_fails() {
+        let body = serde_json::json!({ "data": [{"revised_prompt": "x"}] }).to_string();
+        let err = match validate_image_response(&body) {
+            Err(e) => e,
+            Ok(_) => panic!("expected validation failure"),
+        };
+        assert!(err.contains("url") || err.contains("b64_json"), "实际: {err}");
+    }
+
+    #[test]
+    fn missing_data_array_fails() {
+        assert!(validate_image_response(r#"{"ok":true}"#).is_err());
+    }
+
+    #[test]
+    fn invalid_json_fails() {
+        assert!(validate_image_response("not json").is_err());
+    }
+}
+
 #[cfg(test)]
 mod test_prepare_http_request {
     use super::*;
     use aidog_adapter::{ChatRequest, Message, MessageContent, Role};
+    use serde_json::json;
 
     fn make_ctx(base_url: &str, endpoints: Vec<gateway::models::PlatformEndpoint>) -> TestContext {
         let platform = serde_json::from_value(serde_json::json!({
@@ -704,10 +1166,470 @@ mod test_prepare_http_request {
     }
 
     #[test]
+    fn success_response_checks_text_usage_and_tool_calls() {
+        let mut ctx = make_ctx("http://127.0.0.1:1/v1", vec![]);
+        let http = prepare_http_request(&ctx).unwrap();
+        let body = serde_json::json!({
+            "choices": [{"message": {"content": "The answer is 42"}}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 4}
+        }).to_string();
+        ctx.expected = Some("42".into());
+        let result = handle_success_response(&ctx, &http, &body, &Protocol::OpenAI);
+        assert!(result.success);
+        assert_eq!((result.input_tokens, result.output_tokens), (12, 4));
+        ctx.expected = Some("missing".into());
+        assert!(!handle_success_response(&ctx, &http, &body, &Protocol::OpenAI).success);
+        ctx.chat_req.tools = Some(vec![]);
+        let tool_body = serde_json::json!({"choices": [{"message": {
+            "tool_calls": [{"function": {"name": "get_weather"}}]
+        }}]}).to_string();
+        let result = handle_success_response(&ctx, &http, &tool_body, &Protocol::OpenAI);
+        assert!(result.success);
+        assert_eq!(result.response_preview, "[tool_call] get_weather");
+        assert!(!handle_success_response(&ctx, &http, &body, &Protocol::OpenAI).success);
+    }
+
+    #[test]
+    fn anthropic_response_and_request_log_preserve_usage_and_status() {
+        let ctx = make_ctx("http://127.0.0.1:1/v1", vec![]);
+        let http = prepare_http_request(&ctx).unwrap();
+        let body = serde_json::json!({"content": [{"text": "hello"}],
+            "usage": {"input_tokens": 7, "output_tokens": 3}}).to_string();
+        let result = handle_success_response(&ctx, &http, &body, &Protocol::Anthropic);
+        assert!(result.success);
+        assert_eq!((result.input_tokens, result.output_tokens), (7, 3));
+        let log = build_test_proxy_log(&http, 1, &Protocol::Anthropic, &body, 200, 422, "{}", "invalid", 7, 3);
+        assert_eq!(log.upstream_status_code, 200);
+        assert_eq!(log.status_code, 422);
+        assert_eq!((log.input_tokens, log.output_tokens), (7, 3));
+        assert_eq!(log.response_body, body);
+    }
+
+    #[test]
     fn non_empty_base_url_proceeds_past_guard() {
         // 正常 base_url → 通过 guard（后续 url 拼接成功，不验证完整 HTTP 链路）。
         let ctx = make_ctx("https://api.openai.com/v1", vec![]);
         let http_ctx = prepare_http_request(&ctx).expect("non-empty base_url should pass guard");
         assert!(http_ctx.url.starts_with("https://api.openai.com/v1"));
+    }
+
+    #[test]
+    fn truncate_str_short_long_and_boundary() {
+        assert_eq!(truncate_str("hi", 100), "hi");
+        assert_eq!(truncate_str("hi", 1), "h\u{2026}");
+        assert_eq!(truncate_str("abcdefgh", 8), "abcdefgh", "等长不截断");
+    }
+
+    #[test]
+    fn extract_response_text_and_usage_both_protocols() {
+        let openai = serde_json::json!({
+            "choices": [{"message": {"content": "hi"}}],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 5}
+        });
+        assert_eq!(extract_response_text(&openai, &Protocol::OpenAI), "hi");
+        assert_eq!(extract_test_usage(&openai, &Protocol::OpenAI), (3, 5));
+        let anthropic = serde_json::json!({
+            "content": [{"text": "hello"}],
+            "usage": {"input_tokens": 2, "output_tokens": 6}
+        });
+        assert_eq!(extract_response_text(&anthropic, &Protocol::Anthropic), "hello");
+        assert_eq!(extract_test_usage(&anthropic, &Protocol::Anthropic), (2, 6));
+        // 字段缺失 → 空文本 / 0 tokens
+        assert_eq!(extract_response_text(&serde_json::json!({}), &Protocol::OpenAI), "");
+        assert_eq!(extract_test_usage(&serde_json::json!({}), &Protocol::Anthropic), (0, 0));
+        // tools 字段在模型测试 wire 形态下不参与文本提取
+        assert_eq!(extract_tool_call_name(&openai, &Protocol::OpenAI), None);
+    }
+
+    async fn db_with_platform(models: Option<gateway::models::PlatformModels>) -> Db {
+        let db = aidog_db::test_support::test_db().await;
+        db::create_platform(
+            &db,
+            CreatePlatform {
+                name: "p".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: "http://127.0.0.1:1/v1".into(),
+                api_key: "sk".into(),
+                extra: String::new(),
+                models,
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .expect("create platform");
+        db
+    }
+
+    #[tokio::test]
+    async fn prepare_context_resolves_model_from_request_or_default() {
+        let models = serde_json::from_value(json!({"default": ["gpt-def"], "embedding": [], "rerank": []})).unwrap();
+        let db = db_with_platform(Some(models)).await;
+        let req = ModelTestRequest { platform_id: 1, model: None, prompt: None, max_tokens: None, tool_test: None };
+        let ctx = prepare_test_context(&db, &req).await.expect("ctx");
+        assert_eq!(ctx.model, "gpt-def", "未指定 model → 回落 default 槽位首个");
+        assert!(ctx.expected.is_some(), "无 prompt → 随机可校验题");
+        let req = ModelTestRequest { platform_id: 1, model: Some("m1".into()), prompt: Some("hi".into()), max_tokens: Some(8), tool_test: None };
+        let ctx = prepare_test_context(&db, &req).await.expect("ctx");
+        assert_eq!(ctx.model, "m1");
+        assert_eq!(ctx.prompt, "hi");
+        assert_eq!(ctx.expected, None, "自定义 prompt 不做关键词校验");
+    }
+
+    #[tokio::test]
+    async fn prepare_context_errors_on_missing_platform_or_model() {
+        let db = aidog_db::test_support::test_db().await;
+        let req = ModelTestRequest { platform_id: 99, model: None, prompt: None, max_tokens: None, tool_test: None };
+        assert!(prepare_test_context(&db, &req).await.err().expect("platform not found must error").contains("platform not found"));
+        let db = db_with_platform(None).await;
+        let req = ModelTestRequest { platform_id: 1, model: None, prompt: None, max_tokens: None, tool_test: None };
+        assert!(prepare_test_context(&db, &req).await.err().expect("no model must error").contains("no model"));
+    }
+
+    #[tokio::test]
+    async fn prepare_context_tool_test_uses_fixed_prompt_and_weather_tool() {
+        let db = db_with_platform(None).await;
+        let req = ModelTestRequest { platform_id: 1, model: Some("m".into()), prompt: None, max_tokens: None, tool_test: Some(true) };
+        let ctx = prepare_test_context(&db, &req).await.expect("ctx");
+        assert!(ctx.prompt.contains("get_weather"), "固定工具探测提示词");
+        assert!(ctx.chat_req.tools.is_some(), "工具探测必须携带工具定义");
+        assert!(ctx.expected.is_none(), "工具探测不走关键词校验");
+    }
+
+    fn mock_ctx(extra: &str) -> TestContext {
+        let platform = serde_json::from_value(json!({
+            "id": 1, "name": "mock", "platform_type": "mock",
+            "base_url": "http://127.0.0.1:9", "api_key": "", "extra": extra,
+            "models": {}, "available_models": [], "created_at": 0, "updated_at": 0,
+            "endpoints": [],
+        })).unwrap();
+        TestContext {
+            platform,
+            model: "mock-model".into(),
+            prompt: "hi".into(),
+            expected: None,
+            chat_req: ChatRequest {
+                thinking_budget: None, model: "mock-model".into(),
+                messages: vec![Message { role: Role::User, content: MessageContent::Text("hi".into()) }],
+                system: None, max_tokens: Some(16), temperature: None, top_p: None,
+                stream: Some(false), tools: None, tool_choice: None, extra: None, thinking_mode: None,
+            },
+        }
+    }
+
+    #[test]
+    fn mock_test_error_modes_and_success_shape() {
+        for (extra, want_success, want_status, want_err) in [
+            (r#"{"mock":{"error_mode":"http_error","status_code":599}}"#, false, 599u16, "http_error"),
+            (r#"{"mock":{"error_mode":"rate_limit_429"}}"#, false, 429, "rate_limit_429"),
+            (r#"{"mock":{"error_mode":"timeout"}}"#, false, 504, "timeout"),
+            ("", true, 200, ""),
+        ] {
+            let ctx = mock_ctx(extra);
+            let http = prepare_http_request(&ctx).expect("mock http ctx");
+            let result = handle_mock_test(&ctx, &http).expect("mock 平台必须有结果");
+            assert_eq!(result.success, want_success, "{extra}");
+            assert!(
+                result.error.contains(want_err),
+                "{extra}: {} 应含 {want_err}",
+                result.error
+            );
+            let _ = want_status;
+            assert_eq!(result.model, "mock-model");
+        }
+        // 非 mock 协议 → None（走真实转发路径）
+        let ctx = make_ctx("http://127.0.0.1:1/v1", vec![]);
+        let http = prepare_http_request(&ctx).unwrap();
+        assert!(handle_mock_test(&ctx, &http).is_none());
+    }
+
+    #[test]
+    fn coding_plan_endpoint_is_selected_over_first_endpoint() {
+        // endpoints 非空 → 选 coding_plan 端点（协议随端点，非平台主协议）
+        let ep0 = serde_json::from_value::<gateway::models::PlatformEndpoint>(json!({
+            "protocol": "anthropic", "base_url": "http://127.0.0.1:1/anthropic", "client_type": "default", "coding_plan": false,
+        })).unwrap();
+        let ep1 = serde_json::from_value::<gateway::models::PlatformEndpoint>(json!({
+            "protocol": "openai", "base_url": "http://127.0.0.1:1/coding", "client_type": "codex_tui", "coding_plan": true,
+        })).unwrap();
+        let mut ctx = make_ctx("http://127.0.0.1:1", vec![ep0, ep1]);
+        ctx.platform.platform_type = Protocol::Anthropic;
+        let http = prepare_http_request(&ctx).expect("ctx");
+        assert_eq!(http.target_protocol, Protocol::OpenAI, "选中的是 coding_plan 端点");
+        assert!(http.url.starts_with("http://127.0.0.1:1/coding"));
+    }
+}
+
+/// 批次 4 补测：model_test / image_test 命令体（经测试态 AppCtx + 本地 stub 上游）。
+#[cfg(test)]
+mod test_model_commands_ctx {
+    use super::*;
+    use crate::test_app_ctx::{ctx_tests_lock, test_db};
+    use axum::extract::Request;
+    use axum::response::IntoResponse;
+    use aidog_db::models::ModelTestRequest;
+    use serde_json::json;
+
+    /// 本地 stub：POST /chat/completions → OpenAI chat body + usage；
+    /// POST /images/generations → Images body；其余 404。可按 path 强制非 2xx。
+    async fn spawn_stub(status: u16, chat_body: &'static str) -> String {
+        use axum::routing::any;
+        let app = axum::Router::new().fallback(any(move |req: Request| async move {
+            let path = req.uri().path().to_string();
+            let st = if path == "/v1/fail" { 500u16 } else { status };
+            let body = if path.ends_with("/images/generations") {
+                r#"{"data":[{"url":"https://x/img.png"}],"usage":{}}"#.to_string()
+            } else {
+                chat_body.to_string()
+            };
+            (
+                axum::http::StatusCode::from_u16(st).unwrap(),
+                [(axum::http::header::CONTENT_TYPE, "application/json")],
+                body,
+            )
+                .into_response()
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+        format!("http://{addr}")
+    }
+
+    fn req(platform_id: u64, model: Option<&str>, prompt: Option<&str>) -> ModelTestRequest {
+        ModelTestRequest {
+            platform_id,
+            model: model.map(str::to_string),
+            prompt: prompt.map(str::to_string),
+            max_tokens: None,
+            tool_test: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn mock_model_test_command_succeeds_via_ctx() {
+        let db = test_db().await;
+        let _lock = ctx_tests_lock().await;
+        let _h = aidog_db::test_support::HomeGuard::new();
+        // mock 平台：短路径不触网
+        let pid = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "mock".into(),
+                platform_type: Protocol::Mock,
+                base_url: "http://127.0.0.1:9".into(),
+                api_key: String::new(),
+                extra: String::new(),
+                models: None,
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let result = model_test(req(pid, Some("mock-model"), Some("hi"))).await.unwrap();
+        assert!(result.success, "{result:?}");
+        assert_eq!(result.response_preview, "Hello from mock");
+        assert_eq!((result.input_tokens, result.output_tokens), (100, 50));
+        // 平台不存在 → Err
+        assert!(model_test(req(999999, Some("m"), Some("hi"))).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn openai_model_test_command_success_error_and_dead_port() {
+        let db = test_db().await;
+        let _lock = ctx_tests_lock().await;
+        let ok_body: &'static str =
+            r#"{"choices":[{"message":{"content":"pong"}}],"usage":{"prompt_tokens":3,"completion_tokens":5}}"#;
+        let up = spawn_stub(200, ok_body).await;
+        let pid = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "oai".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: up.clone(),
+                api_key: "sk".into(),
+                extra: String::new(),
+                models: None,
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        // 成功：usage 提取 + 关键词校验通过
+        let result = model_test(req(pid, Some("gpt"), Some("pong"))).await.unwrap();
+        assert!(result.success, "{result:?}");
+        assert_eq!((result.input_tokens, result.output_tokens), (3, 5));
+        assert_eq!(result.response_preview, "pong");
+        // 上游 500 → HTTP 错误分支；死端口 → request failed 分支（各自独立平台）
+        let bad = spawn_stub(500, "boom").await;
+        let mk = |name: String, url: String| Box::pin(async move {
+            aidog_db::create_platform(
+                db,
+                CreatePlatform {
+                    name,
+                    platform_type: Protocol::OpenAI,
+                    base_url: url,
+                    api_key: "sk".into(),
+                    extra: String::new(),
+                    models: None,
+                    available_models: None,
+                    endpoints: None,
+                    manual_budgets: None,
+                    auto_group: None,
+                    join_group_ids: None,
+                    expires_at: None,
+                    quota_source: None,
+                },
+            )
+            .await
+            .unwrap()
+            .id
+        });
+        let pid500 = mk("oai-500".into(), bad).await;
+        let result = model_test(req(pid500, Some("gpt"), Some("pong"))).await.unwrap();
+        assert!(!result.success);
+        assert!(result.error.contains("HTTP"), "{result:?}");
+        let piddead = mk("oai-dead".to_string(), "http://127.0.0.1:9".to_string()).await;
+        let result = model_test(req(piddead, Some("gpt"), Some("pong"))).await.unwrap();
+        assert!(!result.success);
+        assert!(result.error.contains("request failed"), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn image_test_command_success_guards_and_failure() {
+        let db = test_db().await;
+        let _lock = ctx_tests_lock().await;
+        let _h = aidog_db::test_support::HomeGuard::new();
+        let ok_body: &'static str = r#"{"choices":[],"usage":{}}"#;
+        let up = spawn_stub(200, ok_body).await;
+        let models = serde_json::from_value(json!({
+            "default": [], "embedding": [], "rerank": [], "image": ["img-1"]
+        }))
+        .unwrap();
+        let pid = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "img".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: up.clone(),
+                api_key: "sk".into(),
+                extra: String::new(),
+                models: Some(models),
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        // 无 model 入参且 image 槽位空 → Err
+        let pid_noimg = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "img-none".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: up.clone(),
+                api_key: "sk".into(),
+                extra: String::new(),
+                models: None,
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let err = image_test(req(pid_noimg, None, None)).await.unwrap_err();
+        assert!(err.contains("生图模型"), "{err}");
+        // base_url 缺失 → Err（槽位有模型才到得了这条 guard）
+        let models2 = serde_json::from_value(json!({
+            "default": [], "embedding": [], "rerank": [], "image": ["img-1"]
+        }))
+        .unwrap();
+        let pid2 = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "img-empty".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: " ".into(),
+                api_key: String::new(),
+                extra: String::new(),
+                models: Some(models2),
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let err = image_test(req(pid2, None, None)).await.unwrap_err();
+        assert!(err.contains("base_url"), "{err}");
+        // 成功：data[] url 条目 → success
+        let result = image_test(req(pid, None, Some("a red circle"))).await.unwrap();
+        assert!(result.success, "{result:?}");
+        assert!(result.response_preview.contains("1 image"), "{result:?}");
+        // 死端口 → 失败分支
+        let piddead = aidog_db::create_platform(
+            db,
+            CreatePlatform {
+                name: "img-dead".into(),
+                platform_type: Protocol::OpenAI,
+                base_url: "http://127.0.0.1:9".into(),
+                api_key: "sk".into(),
+                extra: String::new(),
+                models: Some(serde_json::from_value(json!({
+                    "default": [], "embedding": [], "rerank": [], "image": ["img-1"]
+                }))
+                .unwrap()),
+                available_models: None,
+                endpoints: None,
+                manual_budgets: None,
+                auto_group: None,
+                join_group_ids: None,
+                expires_at: None,
+                quota_source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let result = image_test(req(piddead, None, Some("x"))).await.unwrap();
+        assert!(!result.success);
+        assert!(result.error.contains("request failed"), "{result:?}");
     }
 }

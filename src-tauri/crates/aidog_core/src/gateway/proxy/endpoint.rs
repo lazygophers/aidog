@@ -70,6 +70,25 @@ pub(crate) fn select_endpoint_for_protocol<'a>(
     endpoints: &'a [super::models::PlatformEndpoint],
     source_protocol: &Protocol,
 ) -> Option<&'a super::models::PlatformEndpoint> {
+    select_endpoint_where(endpoints, source_protocol, |_| true)
+}
+
+/// 模型 `supported_protocols` 约束版端点选择（4dbbc7c4）：只在模型支持的端点协议子集内
+/// 按同一优先序选择（同协议直发 / openai / 其余，converter 跨协议转换兜底）。
+/// 子集内无匹配返回 None，调用方回落全量选择，零行为变更兜底。
+pub(crate) fn select_endpoint_for_model<'a>(
+    endpoints: &'a [super::models::PlatformEndpoint],
+    source_protocol: &Protocol,
+    supported: &[Protocol],
+) -> Option<&'a super::models::PlatformEndpoint> {
+    select_endpoint_where(endpoints, source_protocol, |p| supported.contains(p))
+}
+
+fn select_endpoint_where<'a>(
+    endpoints: &'a [super::models::PlatformEndpoint],
+    source_protocol: &Protocol,
+    allowed: impl Fn(&Protocol) -> bool,
+) -> Option<&'a super::models::PlatformEndpoint> {
     let has_coding_ep = endpoints.iter().any(|ep| ep.coding_plan);
     if has_coding_ep {
         // 步骤 1（加固）：同协议端点直发原协议。采纳条件放宽为 `coding_plan ||
@@ -89,20 +108,28 @@ pub(crate) fn select_endpoint_for_protocol<'a>(
         };
         endpoints
             .iter()
-            .find(|ep| ep.protocol == *source_protocol && key_usable(ep))
+            .find(|ep| ep.protocol == *source_protocol && allowed(&ep.protocol) && key_usable(ep))
             .or_else(|| {
                 endpoints
                     .iter()
-                    .find(|ep| ep.coding_plan && ep.protocol == Protocol::OpenAI)
+                    .find(|ep| ep.coding_plan && ep.protocol == Protocol::OpenAI && allowed(&ep.protocol))
             })
     } else {
         // 普通平台：步骤 3 同协议直发；步骤 4 跨协议回退（释放 converter 5×5 互转）。
         // 优先 openai（最稳 converter 路径，平台最常见），若无 openai 取 endpoints 首个非 source 可用 endpoint。
         endpoints
             .iter()
-            .find(|ep| ep.protocol == *source_protocol)
-            .or_else(|| endpoints.iter().find(|ep| ep.protocol == Protocol::OpenAI))
-            .or_else(|| endpoints.iter().find(|ep| ep.protocol != *source_protocol))
+            .find(|ep| ep.protocol == *source_protocol && allowed(&ep.protocol))
+            .or_else(|| {
+                endpoints
+                    .iter()
+                    .find(|ep| ep.protocol == Protocol::OpenAI && allowed(&ep.protocol))
+            })
+            .or_else(|| {
+                endpoints
+                    .iter()
+                    .find(|ep| ep.protocol != *source_protocol && allowed(&ep.protocol))
+            })
     }
 }
 
@@ -140,12 +167,32 @@ pub(crate) fn is_tools_endpoint(path: &str) -> bool {
 pub(crate) fn select_endpoint_for_decision(
     endpoints: &[super::models::PlatformEndpoint],
 ) -> Option<&super::models::PlatformEndpoint> {
-    endpoints
-        .iter()
-        .find(|ep| ep.protocol == Protocol::TypeSafe)
-        .or_else(|| endpoints.iter().find(|ep| ep.protocol == Protocol::OpenAI))
-        .or_else(|| endpoints.iter().find(|ep| ep.protocol == Protocol::OpenAICompletions))
-        .or_else(|| endpoints.iter().find(|ep| ep.protocol == Protocol::OpenAIResponses))
+    select_decision_where(endpoints, |_| true)
+}
+
+/// 决策 endpoint 硬序内核（TypeSafe → OpenAI → Completions → Responses）。
+fn select_decision_where(
+    endpoints: &[super::models::PlatformEndpoint],
+    allowed: impl Fn(&Protocol) -> bool,
+) -> Option<&super::models::PlatformEndpoint> {
+    [
+        Protocol::TypeSafe,
+        Protocol::OpenAI,
+        Protocol::OpenAICompletions,
+        Protocol::OpenAIResponses,
+    ]
+    .iter()
+    .find_map(|p| endpoints.iter().find(|ep| ep.protocol == *p && allowed(p)))
+}
+
+/// 模型 `supported_protocols` 约束版（4dbbc7c4 同族）：支持子集内按同硬序；
+/// 子集无匹配回落全量硬序（理论可达兜底，与 forward.rs 同款）；空集 = 无数据全回落。
+pub(crate) fn select_endpoint_for_decision_model<'a>(
+    endpoints: &'a [super::models::PlatformEndpoint],
+    supported: &[Protocol],
+) -> Option<&'a super::models::PlatformEndpoint> {
+    select_decision_where(endpoints, |p| supported.contains(p))
+        .or_else(|| select_endpoint_for_decision(endpoints))
 }
 
 /// 向量化请求端点判定：路径以 `/embeddings` 结尾（后缀判定，容忍 `/proxy` 前缀与尾 `/`；
@@ -159,14 +206,51 @@ pub(crate) fn is_rerank_endpoint(path: &str) -> bool {
     path.trim_end_matches('/').ends_with("/rerank")
 }
 
+/// 生图请求端点判定：路径以 `/images/generations` 结尾（标准生成路径；编辑 /v1/images/edits
+/// 不在此判定内，见生图-模型类型票 05）。
+pub(crate) fn is_image_endpoint(path: &str) -> bool {
+    path.trim_end_matches('/')
+        .ends_with("/images/generations")
+}
+
+/// 图片编辑端点判定（生图-模型类型票 05）：路径以 `/images/edits` 结尾。
+pub(crate) fn is_image_edit_endpoint(path: &str) -> bool {
+    path.trim_end_matches('/').ends_with("/images/edits")
+}
+
+/// 图片变体端点判定：路径以 `/images/variations` 结尾。未实现端点——入口明确拒绝
+///（400），不落聊天解析（那会报无关 messages/JSON 错误）。
+pub(crate) fn is_image_variation_endpoint(path: &str) -> bool {
+    path.trim_end_matches('/')
+        .ends_with("/images/variations")
+}
+
 /// 辅助模型请求（embedding / rerank）的 endpoint 选择：OpenAI 系优先（openai → completions → responses）。
 /// 都没有返回 None → 调用方回退平台主 `base_url`。
 pub(crate) fn select_endpoint_for_openai_family(
     endpoints: &[super::models::PlatformEndpoint],
 ) -> Option<&super::models::PlatformEndpoint> {
+    select_openai_family_where(endpoints, |_| true)
+}
+
+/// 向量化 / 重排序 endpoint 硬序内核（OpenAI → Completions → Responses）。
+fn select_openai_family_where(
+    endpoints: &[super::models::PlatformEndpoint],
+    allowed: impl Fn(&Protocol) -> bool,
+) -> Option<&super::models::PlatformEndpoint> {
     [Protocol::OpenAI, Protocol::OpenAICompletions, Protocol::OpenAIResponses]
         .iter()
-        .find_map(|p| endpoints.iter().find(|ep| ep.protocol == *p))
+        .find_map(|p| endpoints.iter().find(|ep| ep.protocol == *p && allowed(p)))
+}
+
+/// 模型 `supported_protocols` 约束版（4dbbc7c4 同族）：支持子集内按同硬序；
+/// 子集无匹配回落全量硬序（理论可达兜底）；空集 = 无数据全回落。
+pub(crate) fn select_endpoint_for_openai_family_model<'a>(
+    endpoints: &'a [super::models::PlatformEndpoint],
+    supported: &[Protocol],
+) -> Option<&'a super::models::PlatformEndpoint> {
+    select_openai_family_where(endpoints, |p| supported.contains(p))
+        .or_else(|| select_endpoint_for_openai_family(endpoints))
 }
 
 pub(crate) fn infer_passthrough_protocol_from_ua(ua: &str) -> Option<Protocol> {

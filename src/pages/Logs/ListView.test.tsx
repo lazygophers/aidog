@@ -1,0 +1,153 @@
+// ListView 就近测试（覆盖率批次 12）：header 按钮组（刷新 / 清理过期 / 清空）、筛选条
+// 各输入与会话 chip、表格行 / 分页 / 加载与空态、清空确认 AlertDialog。filters / list
+// 手工构造（useLogsFilters / useLogsList 形状）；协议搜索词 mock。
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, waitFor } from "../../test/render";
+import type { ProxyLogSummary } from "../../services/api";
+
+vi.mock("../../domains/platforms/defaults", () => ({
+  getProtocolSearchTermsMap: vi.fn(async () => ({ glm_coding: ["zhipu", "zp"] })),
+}));
+
+import { ListView } from "./ListView";
+
+const t = ((k: string) => k) as never;
+
+const log = {
+  id: "log-1",
+  created_at: 1730000000000,
+  group_key: "gk",
+  platform_id: 7,
+  retry_count: 1,
+  source_protocol: "anthropic",
+  model: "m1",
+  actual_model: "m2",
+  is_stream: true,
+  blocked_reason: "rate_limit",
+  blocked_by: "router",
+  user_agent: "UA/1",
+  status_code: 502,
+  duration_ms: 88,
+  input_tokens: 10,
+  output_tokens: 20,
+} as never as ProxyLogSummary;
+
+function mkFilters(over: Record<string, unknown> = {}) {
+  return {
+    t,
+    platforms: [{ id: 7, name: "GLM", platform_type: "glm_coding" }],
+    groups: [{ group: { group_key: "gk", name: "main" } }],
+    filterPlatform: "", filterGroup: "", filterStatus: "", filterTime: "",
+    filterModel: "", filterActualModel: "", filterPath: "", filterObserved: "",
+    filterType: "", filterSession: "", filterPromptId: "", filterSessionId: "",
+    setFilterPlatform: vi.fn(), setFilterGroup: vi.fn(), setFilterStatus: vi.fn(), setFilterTime: vi.fn(),
+    setFilterModel: vi.fn(), setFilterActualModel: vi.fn(), setFilterPath: vi.fn(),
+    setFilterObserved: vi.fn(), setFilterType: vi.fn(), setFilterSession: vi.fn(),
+    setFilterPromptId: vi.fn(), setFilterSessionId: vi.fn(),
+    modelOptions: ["m1", "m9"], actualModelOptions: ["m2"],
+    hasFilter: false, clearFilter: vi.fn(),
+    platformMap: new Map([[7, "GLM"]]),
+    groupName: vi.fn((k: string) => (k === "gk" ? "main" : k)),
+    ...over,
+  } as never;
+}
+
+function mkList(over: Record<string, unknown> = {}) {
+  return {
+    logs: [log], hasMore: true, offset: 0, pageSize: 20, loading: false,
+    load: vi.fn(), setOffset: vi.fn(), setPageSize: vi.fn(),
+    handleClear: vi.fn(), handleCleanupExpired: vi.fn(),
+    showClearConfirm: false, setShowClearConfirm: vi.fn(), cleanupMessage: "",
+    ...over,
+  } as never;
+}
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("ListView — header", () => {
+  it("空日志：空态文案 + 隐藏清理/清空按钮", () => {
+    render(<ListView filters={mkFilters()} list={mkList({ logs: [] })} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    expect(screen.getAllByText("logs.empty").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("logs.cleanupExpired")).toBeNull();
+    expect(screen.queryByText("logs.clear")).toBeNull();
+  });
+
+  it("刷新 / 清理过期 / 清空（打开确认弹窗）", () => {
+    const list = mkList();
+    render(<ListView filters={mkFilters()} list={list} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    const buttons = screen.getAllByRole("button");
+    // 刷新按钮（svg-only，列表里第一个 header 按钮）
+    fireEvent.click(buttons[0]);
+    expect(list.load).toHaveBeenCalled();
+    fireEvent.click(screen.getByText("logs.cleanupExpired"));
+    expect(list.handleCleanupExpired).toHaveBeenCalled();
+    fireEvent.click(screen.getByText("logs.clear"));
+    expect(list.setShowClearConfirm).toHaveBeenCalledWith(true);
+  });
+
+  it("cleanupMessage 上屏", () => {
+    render(<ListView filters={mkFilters()} list={mkList({ cleanupMessage: "done 3 rows" })} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    expect(screen.getByText("done 3 rows")).toBeTruthy();
+  });
+});
+
+describe("ListView — 筛选条", () => {
+  it("path / prompt-id / session-id 输入写回；会话 chip 可移除；有筛选时清除按钮", () => {
+    const filters = mkFilters({ filterSession: "sess-9", hasFilter: true });
+    render(<ListView filters={filters} list={mkList()} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    fireEvent.change(document.querySelector('input[placeholder="logs.filterPath"]')!, { target: { value: "/v1/x" } });
+    expect(filters.setFilterPath).toHaveBeenCalledWith("/v1/x");
+    fireEvent.change(screen.getByTestId("log-filter-prompt-id"), { target: { value: "pid" } });
+    expect(filters.setFilterPromptId).toHaveBeenCalledWith("pid");
+    fireEvent.change(screen.getByTestId("log-filter-session-id"), { target: { value: "sid" } });
+    expect(filters.setFilterSessionId).toHaveBeenCalledWith("sid");
+    fireEvent.click(screen.getByTestId("clear-session-filter"));
+    expect(filters.setFilterSession).toHaveBeenCalledWith("");
+    fireEvent.click(screen.getByText("logs.clearFilter"));
+    expect(filters.clearFilter).toHaveBeenCalled();
+  });
+
+  it("协议搜索词加载后供平台下拉使用（不抛错即过）", async () => {
+    render(<ListView filters={mkFilters()} list={mkList()} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText("logs.filterPlatform")).toBeTruthy());
+    expect(screen.getAllByText("logs.model").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("logs.actualModel").length).toBeGreaterThan(0);
+  });
+});
+
+describe("ListView — 表格 / 分页 / 弹窗", () => {
+  it("行渲染：blocked 徽标 + SSE + 重试标记；点击行 → openDetail；复制按钮 → copyRow", () => {
+    const openDetail = vi.fn();
+    const copyRow = vi.fn();
+    render(<ListView filters={mkFilters()} list={mkList()} openDetail={openDetail} copyRow={copyRow} />);
+    const row = screen.getByText("m1").closest("tr")!;
+    expect(row.textContent).toContain("logs.blockedRateLimit");
+    expect(row.textContent).toContain("↻1");
+    fireEvent.click(row);
+    expect(openDetail).toHaveBeenCalledWith("log-1");
+    fireEvent.click(screen.getByTitle("logs.copyAll"));
+    expect(copyRow).toHaveBeenCalledWith("log-1");
+  });
+
+  it("分页：下一页 → setOffset(pageSize)", () => {
+    const list = mkList({ offset: 20, pageSize: 20 });
+    render(<ListView filters={mkFilters()} list={list} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    fireEvent.click(screen.getByText("→"));
+    expect(list.setOffset).toHaveBeenCalledWith(40);
+    fireEvent.click(screen.getByText("←"));
+    expect(list.setOffset).toHaveBeenCalledWith(0);
+  });
+
+  it("loading 态：不渲染表格", () => {
+    render(<ListView filters={mkFilters()} list={mkList({ loading: true })} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    expect(screen.getByText("status.loading")).toBeTruthy();
+    expect(screen.queryByText("m1")).toBeNull();
+  });
+
+  it("清空确认弹窗：确认走 handleClear", () => {
+    const list = mkList({ showClearConfirm: true });
+    render(<ListView filters={mkFilters()} list={list} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    fireEvent.click(screen.getAllByText("logs.clear").at(-1)!);
+    expect(list.handleClear).toHaveBeenCalled();
+  });
+});

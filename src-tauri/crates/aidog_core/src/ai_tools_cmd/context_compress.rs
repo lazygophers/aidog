@@ -152,10 +152,7 @@ pub(crate) fn sqz_apply_hooks_ledger(
     if on {
         for (ev, matcher, cmd) in SQZ_HOOKS {
             if has_hook(cfg, ev, cmd)
-                && !ledger
-                    .preexisting
-                    .iter()
-                    .any(|(e, c)| e == ev && c == cmd)
+                && !ledger.preexisting.iter().any(|(e, c)| e == ev && c == cmd)
             {
                 ledger.preexisting.push((ev.to_string(), cmd.to_string()));
             }
@@ -163,10 +160,7 @@ pub(crate) fn sqz_apply_hooks_ledger(
         }
     } else {
         for (ev, _, cmd) in SQZ_HOOKS {
-            let was_user = ledger
-                .preexisting
-                .iter()
-                .any(|(e, c)| e == ev && c == cmd);
+            let was_user = ledger.preexisting.iter().any(|(e, c)| e == ev && c == cmd);
             if !was_user {
                 remove_hook(cfg, ev, cmd);
             }
@@ -200,7 +194,6 @@ impl SqzLedger {
 pub struct SqzHookLedger {
     pub preexisting: Vec<(String, String)>,
 }
-
 
 #[derive(PartialEq)]
 enum Kind {
@@ -432,10 +425,16 @@ pub(crate) fn sqz_apply_claude_json_ledger(
                     name.clone(),
                     json!({"type": "stdio", "command": SQZ_BIN, "args": SQZ_SELF_ARGS}),
                 );
-                ledger.before.entry(format!("claude:{name}")).or_insert(None);
+                ledger
+                    .before
+                    .entry(format!("claude:{name}"))
+                    .or_insert(None);
                 ledger.after.insert(
                     format!("claude:{name}"),
-                    (SQZ_BIN.to_string(), SQZ_SELF_ARGS.map(String::from).to_vec()),
+                    (
+                        SQZ_BIN.to_string(),
+                        SQZ_SELF_ARGS.map(String::from).to_vec(),
+                    ),
                 );
                 changed = true;
             }
@@ -592,7 +591,10 @@ pub(crate) fn sqz_apply_codex_ledger(
             ledger.before.entry(format!("codex:{name}")).or_insert(None);
             ledger.after.insert(
                 format!("codex:{name}"),
-                (SQZ_BIN.to_string(), SQZ_SELF_ARGS.map(String::from).to_vec()),
+                (
+                    SQZ_BIN.to_string(),
+                    SQZ_SELF_ARGS.map(String::from).to_vec(),
+                ),
             );
             changed = true;
         }
@@ -735,7 +737,8 @@ pub(crate) fn sqz_wrap_residue(
             }
         }
     }
-    if let Some(servers) = codex.and_then(|t| t.get("mcp_servers").and_then(toml::Value::as_table)) {
+    if let Some(servers) = codex.and_then(|t| t.get("mcp_servers").and_then(toml::Value::as_table))
+    {
         for (n, e) in servers {
             let Some((cmd, args)) = toml_stdio(e) else {
                 continue;
@@ -1028,7 +1031,9 @@ pub(crate) fn rtk_codex_disable(codex: &Path, rec: &RtkCodexRecord) -> Result<()
                     let end = pos + rtk_content.len();
                     let (before, after) = (&cur[..pos], &cur[end..]);
                     let aligned = (pos == 0 || before.ends_with('\n'))
-                        && (end == cur.len() || rtk_content.ends_with('\n') || after.starts_with('\n'));
+                        && (end == cur.len()
+                            || rtk_content.ends_with('\n')
+                            || after.starts_with('\n'));
                     aligned.then(|| {
                         let mut out = String::with_capacity(cur.len() - rtk_content.len());
                         out.push_str(before);
@@ -1185,7 +1190,11 @@ async fn load_sqz_ledger(db: &Db) -> (SqzLedger, SqzHookLedger) {
     (l, h)
 }
 
-async fn store_sqz_ledger(db: &Db, ledger: &SqzLedger, hooks: &SqzHookLedger) -> Result<(), String> {
+async fn store_sqz_ledger(
+    db: &Db,
+    ledger: &SqzLedger,
+    hooks: &SqzHookLedger,
+) -> Result<(), String> {
     let cur = aidog_db::get_setting(db, "global", SETTING_KEY)
         .await
         .ok()
@@ -1361,20 +1370,168 @@ pub struct RtkDaily {
     pub savings_pct: f64,
 }
 
-/// `sqz gain --days N` 文本行的一日。MM-DD 无年份源，年份按当天推定（晚于今天的
-/// 月日归上一年）；CLI 无每日比率 / in-out 数据，只回传节省 tokens。
-#[derive(Serialize, Clone, Debug, PartialEq)]
+/// sqz 的一日。首选 `~/.sqz/sessions.db` 的 `compression_log` 按 UTC 日聚合：
+/// used = Σtokens_original、saved = Σ(original − compressed)、compressions = 行数。
+/// 回退 `sqz gain --days N` 文本（MM-DD 年份按当天推定）时只有 saved，used / compressions 为 None。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SqzDaily {
     pub date: String,
     pub saved_tokens: u64,
+    pub used_tokens: Option<u64>,
+    pub compressions: Option<u64>,
 }
 
-#[derive(Serialize, Clone, Debug, Default)]
+/// 只读打开 sqz 自己的 SQLite（明文库，不设 key），按日聚合 compression_log。
+/// 库不存在 / 表或列缺失 / 查询失败 → None，由调用方回退 `sqz gain` 文本。
+fn sqz_daily_from_db(path: &std::path::Path) -> Option<Vec<SqzDaily>> {
+    use rusqlite::OpenFlags;
+    let conn = rusqlite::Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT substr(created_at, 1, 10) AS d, SUM(tokens_original), \
+             SUM(tokens_original - tokens_compressed), COUNT(*) \
+             FROM compression_log GROUP BY d ORDER BY d",
+        )
+        .ok()?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(SqzDaily {
+                date: r.get(0)?,
+                used_tokens: Some(r.get::<_, i64>(1)?.max(0) as u64),
+                saved_tokens: r.get::<_, i64>(2)?.max(0) as u64,
+                compressions: Some(r.get::<_, i64>(3)? as u64),
+            })
+        })
+        .ok()?;
+    rows.collect::<Result<Vec<_>, _>>().ok()
+}
+
+/// context-mode 单份会话统计（`~/.claude/context-mode/sessions/stats-<sessionId>.json`，
+/// schemaVersion 2）里用到的字段，其余忽略。`*_lifetime` 是插件写入的全局快照（各份相同）。
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ContextModeStatsFile {
+    pub total_calls: u64,
+    pub kept_out: u64,
+    pub total_processed: u64,
+    pub tokens_saved: u64,
+    pub dollars_saved_session: f64,
+    pub tokens_saved_lifetime: u64,
+    pub dollars_saved_lifetime: f64,
+}
+
+/// context-mode 聚合：压缩比 = Σkept_out ÷ Σtotal_processed；lifetime 取各份快照的最大值。
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ContextModeStats {
+    pub total_calls: u64,
+    pub kept_out: u64,
+    pub total_processed: u64,
+    pub tokens_saved: u64,
+    pub dollars_saved: f64,
+    pub tokens_saved_lifetime: u64,
+    pub dollars_saved_lifetime: f64,
+    pub sessions: u64,
+}
+
+/// 会话列表徽标：一份 stats JSON 的压缩比；session_id 取文件名 `stats-<id>.json` 的 `<id>`
+/// （与 Claude Code 会话 UUID 一致，其他客户端无此数据）。
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ContextModeSessionRatio {
+    pub session_id: String,
+    pub reduction_pct: f64,
+    pub tokens_saved: u64,
+    pub total_calls: u64,
+}
+
+/// 聚合目录下全部 stats-*.json；目录不存在 / 无一份可解析 → None。
+fn context_mode_stats_from_dir(dir: &std::path::Path) -> Option<ContextModeStats> {
+    let mut agg = ContextModeStats::default();
+    let mut seen = false;
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(f) = serde_json::from_str::<ContextModeStatsFile>(&std::fs::read_to_string(&path).ok()?) else {
+            continue;
+        };
+        seen = true;
+        agg.sessions += 1;
+        agg.total_calls += f.total_calls;
+        agg.kept_out += f.kept_out;
+        agg.total_processed += f.total_processed;
+        agg.tokens_saved += f.tokens_saved;
+        agg.dollars_saved += f.dollars_saved_session;
+        agg.tokens_saved_lifetime = agg.tokens_saved_lifetime.max(f.tokens_saved_lifetime);
+        agg.dollars_saved_lifetime = agg.dollars_saved_lifetime.max(f.dollars_saved_lifetime);
+    }
+    seen.then_some(agg)
+}
+
+/// 逐份读 stats-*.json 出每会话压缩比；目录不存在 → 空数组。
+fn context_mode_sessions_from_dir(dir: &std::path::Path) -> Vec<ContextModeSessionRatio> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else { return out };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(id) = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_prefix("stats-"))
+            .and_then(|n| n.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        let Ok(f) = serde_json::from_str::<ContextModeStatsFile>(&text) else { continue };
+        let pct = if f.total_processed > 0 { f.kept_out as f64 / f.total_processed as f64 * 100.0 } else { 0.0 };
+        out.push(ContextModeSessionRatio {
+            session_id: id.to_string(),
+            reduction_pct: (pct * 10.0).round() / 10.0,
+            tokens_saved: f.tokens_saved,
+            total_calls: f.total_calls,
+        });
+    }
+    out.sort_by(|a, b| a.session_id.cmp(&b.session_id));
+    out
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
 pub struct ContextCompressStats {
     pub rtk: Option<RtkGainStats>,
     pub sqz: Option<SqzStats>,
     pub rtk_daily: Vec<RtkDaily>,
     pub sqz_daily: Vec<SqzDaily>,
+    pub context_mode: Option<ContextModeStats>,
+}
+
+/// 上次成功拉取的统计（整份）+ 拉取时刻 Unix ms；页面打开先显示它，后台再拉新的。
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct CachedContextCompressStats {
+    pub stats: ContextCompressStats,
+    pub fetched_at: i64,
+}
+
+/// 独立 setting 键：`context_compress` 键是整值覆盖的 ledger，缓存不与它混写。
+const STATS_CACHE_KEY: &str = "context_compress_stats_cache";
+
+async fn store_stats_cache(db: &Db, stats: &ContextCompressStats, fetched_at: i64) -> Result<(), String> {
+    let v = serde_json::to_value(CachedContextCompressStats { stats: stats.clone(), fetched_at })
+        .map_err(|e| e.to_string())?;
+    set_setting(db, STATS_CACHE_KEY, v).await
+}
+
+/// 缺失 / 无法解析 → None（页面按无缓存走加载态）。
+async fn load_stats_cache(db: &Db) -> Option<CachedContextCompressStats> {
+    aidog_db::get_setting(db, "global", STATS_CACHE_KEY)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| serde_json::from_value(v).ok())
 }
 
 /// 解析 `rtk gain -d --format json` 的 daily 数组；无效输出返回空（统计缺失不报错）。
@@ -1408,7 +1565,7 @@ fn parse_sqz_gain(out: &str, today: chrono::NaiveDate) -> Vec<SqzDaily> {
                 .ok()?;
             let date = chrono::NaiveDate::from_ymd_opt(cur, m, d)
                 .map(|date| if date > today { date.with_year(cur - 1).unwrap_or(date) } else { date })?;
-            Some(SqzDaily { date: date.to_string(), saved_tokens: saved })
+            Some(SqzDaily { date: date.to_string(), saved_tokens: saved, used_tokens: None, compressions: None })
         })
         .collect()
 }
@@ -1428,26 +1585,65 @@ fn parse_rtk_gain(out: &str) -> Option<RtkGainStats> {
 
 crate::tauri_command! {
     /// 上下文压缩统计：rtk `gain -d --format json`（summary + 每日明细）+
-    /// sqz `stats --json`（聚合）+ `sqz gain --days 3650`（每日节省，文本解析）。
+    /// sqz `stats --json`（聚合）+ 每日：`~/.sqz/sessions.db` 的 compression_log（只读），
+    /// 读不到时回退 `sqz gain --days 3650` 文本（仅节省 tokens）。
     /// 工具未装 / 输出解析失败的一侧 summary 为 null、daily 为空，不报错。
     pub async fn context_compress_stats() -> Result<ContextCompressStats, String> {
-        let (rtk_out, sqz_stats_out, sqz_gain_out) = tokio::join!(
+        let sqz_db = dirs::home_dir().map(|h| h.join(".sqz").join("sessions.db"));
+        let ctx_sessions = dirs::home_dir().map(|h| h.join(".claude").join("context-mode").join("sessions"));
+        let (rtk_out, sqz_stats_out, sqz_db_daily, ctx_mode) = tokio::join!(
             async { run_cmd("rtk", &["gain", "-d", "--format", "json"], &[]).await.ok() },
             async { run_cmd("sqz", &["stats", "--json"], &[]).await.ok() },
-            async { run_cmd("sqz", &["gain", "--days", "3650"], &[]).await.ok() },
+            async {
+                let p = sqz_db?;
+                tokio::task::spawn_blocking(move || sqz_daily_from_db(&p)).await.ok().flatten()
+            },
+            async {
+                let d = ctx_sessions?;
+                tokio::task::spawn_blocking(move || context_mode_stats_from_dir(&d)).await.ok().flatten()
+            },
         );
+        let sqz_gain_out = match sqz_db_daily {
+            Some(_) => None,
+            None => run_cmd("sqz", &["gain", "--days", "3650"], &[]).await.ok(),
+        };
         let mut stats = ContextCompressStats {
             rtk: rtk_out.as_deref().and_then(parse_rtk_gain),
             sqz: sqz_stats_out.as_deref().and_then(parse_sqz_stats),
+            context_mode: ctx_mode,
             ..Default::default()
         };
         if let Some(o) = rtk_out.as_deref() {
             stats.rtk_daily = parse_rtk_daily(o);
         }
-        if let Some(o) = sqz_gain_out.as_deref() {
+        if let Some(d) = sqz_db_daily {
+            stats.sqz_daily = d;
+        } else if let Some(o) = sqz_gain_out.as_deref() {
             stats.sqz_daily = parse_sqz_gain(o, chrono::Utc::now().date_naive());
         }
+        // 缓存写失败不影响本次结果，只是下次打开没有现成数据
+        if let Err(e) = store_stats_cache(aidog_ctx::db(), &stats, chrono::Utc::now().timestamp_millis()).await {
+            tracing::warn!("context_compress stats cache store failed: {e}");
+        }
         Ok(stats)
+    }
+}
+
+crate::tauri_command! {
+    /// 上次成功拉取的统计 + 拉取时刻（Unix ms）；从未拉取过 / 缓存损坏 → null。
+    pub async fn context_compress_stats_cached() -> Result<Option<CachedContextCompressStats>, String> {
+        Ok(load_stats_cache(aidog_ctx::db()).await)
+    }
+}
+
+crate::tauri_command! {
+    /// 会话列表徽标：逐份 `~/.claude/context-mode/sessions/stats-<sessionId>.json` 出压缩比。
+    /// 目录不存在 / 读失败 → 空数组，不报错。
+    pub async fn context_mode_sessions() -> Result<Vec<ContextModeSessionRatio>, String> {
+        let Some(dir) = dirs::home_dir().map(|h| h.join(".claude").join("context-mode").join("sessions")) else {
+            return Ok(Vec::new());
+        };
+        tokio::task::spawn_blocking(move || context_mode_sessions_from_dir(&dir)).await.map_err(|e| e.to_string())
     }
 }
 

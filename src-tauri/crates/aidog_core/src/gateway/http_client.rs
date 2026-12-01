@@ -549,6 +549,13 @@ mod tests {
     /// 测试进程无 DB → 工厂 Err「before DB init」（调用方显式处理，不静默回落直连）。
     #[tokio::test]
     async fn non_platform_factories_built_and_invoked() {
+        // test_app_ctx（crate 级测试态外壳）安装后进程内有 DB：工厂走 DB 分支照常构造
+        // client（非 Err），本用例的「无 DB → Err」语义仅在未装 ctx 的进程里成立。
+        if aidog_ctx::try_db().is_some() {
+            assert!(search_client_factory()().await.is_ok());
+            assert!(notification_client_factory()().await.is_ok());
+            return;
+        }
         let r = search_client_factory()().await;
         let e = r.expect_err("无 DB 时工厂必须 Err，不得静默回落直连");
         assert!(e.contains("before DB init"), "{e}");

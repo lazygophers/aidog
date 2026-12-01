@@ -20,7 +20,9 @@ const Platforms = lazy(() => import("./pages/Platforms").then(m => ({ default: m
 const AppSettings = lazy(() => import("./pages/AppSettings").then(m => ({ default: m.AppSettings })));
 const Logs = lazy(() => import("./pages/Logs").then(m => ({ default: m.Logs })));
 const Stats = lazy(() => import("./pages/Stats").then(m => ({ default: m.Stats })));
+const ClientUsage = lazy(() => import("./pages/ClientUsage").then(m => ({ default: m.ClientUsage })));
 const Notifications = lazy(() => import("./pages/Notifications").then(m => ({ default: m.Notifications })));
+const Sessions = lazy(() => import("./pages/Sessions").then(m => ({ default: m.Sessions })));
 const Skills = lazy(() => import("./pages/Skills").then(m => ({ default: m.Skills })));
 const MiddlewareSettingsTab = lazy(() => import("./components/settings/MiddlewareRules").then(m => ({ default: m.MiddlewareSettingsTab })));
 const MiddlewareTryPanel = lazy(() => import("./components/settings/MiddlewareTryPanel").then(m => ({ default: m.MiddlewareTryPanel })));
@@ -34,6 +36,7 @@ const RequestLog = lazy(() => import("./pages/RequestLog").then(m => ({ default:
 const MitmLog = lazy(() => import("./pages/MitmLog").then(m => ({ default: m.MitmLog })));
 const ToolLog = lazy(() => import("./pages/ToolLog").then(m => ({ default: m.ToolLog })));
 const About = lazy(() => import("./pages/About").then(m => ({ default: m.About })));
+const NotFound = lazy(() => import("./pages/NotFound").then(m => ({ default: m.NotFound })));
 import {
   notificationApi,
   NOTIF_SPEAK,
@@ -45,6 +48,7 @@ import type { Update } from "@tauri-apps/plugin-updater";
 import { requestNavigation } from "./utils/navGuard";
 import { useCloseGuard } from "./utils/closeGuard";
 import { usePersistedNav } from "./utils/lastNav";
+import { useRouteNavSync } from "./utils/routeSync";
 
 function App() {
   const [activeNav, setActiveNav] = usePersistedNav(NAV_IDS, "home", NAV_ALIASES);
@@ -55,6 +59,12 @@ function App() {
   const [notifEnabled, setNotifEnabled] = useState(true);
   const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null);
   const [, startTransition] = useTransition();
+
+  // 票 B：URL ↔ 导航态双向接线 + 后退拦截 + 404 判定，全部规则在 routeSync（网址 id 即 path）。
+  const showNotFound = useRouteNavSync(activeNav, (id) => {
+    // startTransition: 目标页 chunk 未加载完时旧树留屏，不掉进 Suspense fallback（红线 3）。
+    startTransition(() => setActiveNav(id));
+  });
 
   // 通知总开关 off 时隐藏「通知中心」侧栏入口（仿 logs 隐藏模式）。
   useEffect(() => {
@@ -169,14 +179,14 @@ function App() {
 
   // 面包屑：section 标签 / 页标签（从 BASE_NAV 解析；settings 子页用子页标签）。
   const t0 = (k: string) => i18n.t(k);
-  const crumb = (() => {
+  const crumb = showNotFound ? (["", ""] as [string, string]) : (() => {
     const item = BASE_NAV.find(n => n.id === resolvedNav.split("/")[0]);
     if (!item) return ["", ""] as [string, string];
     const child = item.children?.find(c => c.id === resolvedNav);
     return [t0(item.section ?? ""), t0(child ? child.labelKey : item.labelKey)] as [string, string];
   })();
   // G3 画布：大画布页（统计/日志/通知/首页）带点阵网格，表单页（settings 等）不带。
-  const canvasPages = new Set(["home", "stats", "logs", "notifications"]);
+  const canvasPages = new Set(["home", "stats", "logs", "notifications", "client-usage"]);
 
   return (
     <div style={{
@@ -211,6 +221,10 @@ function App() {
         <ErrorBoundary scope="page" key={effectiveNav}>
         <Suspense fallback={null}>
           <div className="animate-fade-in" key={effectiveNav}>
+            {showNotFound ? (
+              <NotFound onNavigate={handleNavigate} />
+            ) : (
+              <>
             {effectiveNav === "home" && <Home onNavigate={handleNavigate} />}
                 {effectiveNav === "platforms" && <Platforms onNavigate={handleNavigate} initialFilter={navContext} />}
             {effectiveNav === "request-log" && <RequestLog />}
@@ -219,7 +233,9 @@ function App() {
             {effectiveNav === "settings" && <AppSettings tab={settingsTab} onNotifSettingsChanged={(enabled) => setNotifEnabled(enabled)} />}
             {effectiveNav === "logs" && <Logs initialFilter={navContext} onNavigate={handleNavigate} />}
             {effectiveNav === "stats" && <Stats initialFilter={navContext} />}
+            {effectiveNav === "client-usage" && <ClientUsage onNavigate={handleNavigate} />}
             {effectiveNav === "notifications" && <Notifications onNavigate={handleNavigate} />}
+            {effectiveNav === "sessions" && <Sessions onNavigate={handleNavigate} />}
             {effectiveNav === "skills" && <Skills />}
             {effectiveNav === "mcp" && <Mcp />}
             {effectiveNav === "tools" && <Tools />}
@@ -234,6 +250,8 @@ function App() {
               </div>
             )}
             {effectiveNav === "about" && <About />}
+              </>
+            )}
           </div>
         </Suspense>
         </ErrorBoundary>

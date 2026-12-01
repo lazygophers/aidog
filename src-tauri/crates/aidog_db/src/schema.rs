@@ -86,18 +86,20 @@ fn cleanup_delisted_platform_rows(conn: &rusqlite::Connection) {
     }
 }
 
-/// 主库镜像表（platform_preset / model_entry）对应行无条件清：镜像数据无用户态，registry
-/// 真值源已删，留着只会在模型维度列表里继续展示下架平台。幂等：无匹配行 0 影响。
+/// 主库镜像表（platform_preset / model_entry）只清**内置来源**行（source = 'bundled'，与
+/// prune_model_entries / prune_platform_presets 同口径）：镜像数据无用户态，registry 真值源
+/// 已删，留着只会在模型维度列表里继续展示下架平台。插件外装行（#264）不被清理。
+/// 幂等：无匹配行 0 影响。
 /// Phase 1 主库闭包在 run_migrations_late 之后跑（两表 DDL 在 20260826-01 内）。
 fn cleanup_delisted_registry_mirror_rows(conn: &rusqlite::Connection) {
     let mut removed = 0usize;
     for code in DELISTED_PLATFORM_CODES {
         let _ = conn
-            .execute("DELETE FROM platform_preset WHERE code = ?1", params![code])
+            .execute("DELETE FROM platform_preset WHERE code = ?1 AND source = 'bundled'", params![code])
             .map(|n| removed += n);
         let _ = conn
             .execute(
-                "DELETE FROM model_entry WHERE platform_code = ?1",
+                "DELETE FROM model_entry WHERE platform_code = ?1 AND source = 'bundled'",
                 params![code],
             )
             .map(|n| removed += n);
@@ -422,6 +424,16 @@ pub fn init_tables_raw(
             .await
             .map_err(|e| e.to_string())?;
         }
+
+        // Phase 5: client_usage.db migration（issue #65 票 01：client_call / client_file_progress /
+        // client_session 建表）。幂等 CREATE IF NOT EXISTS，可任意重放。内存库 fallback 下
+        // client_usage handle = 主内存连接 clone，与 Phase 1 同物理库，行为不变。
+        db.call_client_usage_traced(None, __db_caller, move |conn| {
+            crate::schema_client_usage::run_migrations_client_usage(conn)?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())?;
 
         Ok(())
     }

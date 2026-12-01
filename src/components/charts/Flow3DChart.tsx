@@ -138,10 +138,10 @@ interface EngineIO {
   reserve: (w: number) => { w: number; h: number };
 }
 
-function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): () => void {
+function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): { stop: () => void; wake: () => void } {
   let ctx: CanvasRenderingContext2D | null = null;
   try { ctx = cv.getContext("2d"); } catch { ctx = null; }
-  if (!ctx) return () => {};
+  if (!ctx) return { stop: () => {}, wake: () => {} };
   const g = ctx;
   const REDUCED = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const cam = io.cam, L = S.L, total = S.total || 1;
@@ -177,6 +177,7 @@ function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): () => void 
     F = 1; frame(true);
     for (let k = 0; k < 40 && !S.corners.every(c => { const p = proj(...c); return p.sx > rw || p.sy < lim; }); k++) { F *= 0.97; frame(false); }
     Object.assign(cam, keep);
+    wake();
   };
 
   const drawChunk = (p: P3, pts: Pt[], a: number, b: number, C: Colors, hl: Set<P3> | null) => {
@@ -252,8 +253,14 @@ function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): () => void 
     });
   };
 
+  // 入场结束、无高亮、无拖拽、最近 600ms 无交互 → 停帧循环（静止画面保留最后一帧），交互 / 外部 wake 再续。
+  let busyUntil = t0 + 1500;
+  const wake = () => {
+    busyUntil = Math.max(busyUntil, performance.now() + 600);
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(render); }
+  };
   const render = (now: number) => {
-    raf = requestAnimationFrame(render);
+    raf = now < busyUntil || drag || io.hl() ? requestAnimationFrame(render) : 0;
     if (!W || !H) return;
     const el = REDUCED ? 1e9 : now - t0, C = io.colors(), hl = io.hl(), hv = io.hoverNode();
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -336,8 +343,9 @@ function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): () => void 
     return bp ? { kind: "path", p: (bp as { p: P3 }).p } : null;
   };
 
-  const onDown = (e: PointerEvent) => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture?.(e.pointerId); };
+  const onDown = (e: PointerEvent) => { wake(); drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture?.(e.pointerId); };
   const onMove = (e: PointerEvent) => {
+    wake();
     const r = cv.getBoundingClientRect();
     if (drag) {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -351,9 +359,9 @@ function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): () => void 
     }
     io.onHover(pick(e.clientX - r.left, e.clientY - r.top));
   };
-  const onUp = () => { drag = null; cv.style.cursor = "grab"; };
-  const onLeave = () => { if (!drag) io.onHover(null); };
-  const onWheel = (e: WheelEvent) => { e.preventDefault(); cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.001), 1300, 4600); };
+  const onUp = () => { wake(); drag = null; cv.style.cursor = "grab"; };
+  const onLeave = () => { wake(); if (!drag) io.onHover(null); };
+  const onWheel = (e: WheelEvent) => { e.preventDefault(); wake(); cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.001), 1300, 4600); };
   cv.addEventListener("pointerdown", onDown);
   cv.addEventListener("pointermove", onMove);
   cv.addEventListener("pointerup", onUp);
@@ -362,8 +370,8 @@ function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): () => void 
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resize) : null;
   if (ro) ro.observe(cv); else window.addEventListener("resize", resize);
   resize();
-  raf = requestAnimationFrame(render);
-  return () => {
+  wake();
+  const stop = () => {
     cancelAnimationFrame(raf);
     ro?.disconnect(); window.removeEventListener("resize", resize);
     cv.removeEventListener("pointerdown", onDown);
@@ -372,6 +380,7 @@ function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): () => void 
     cv.removeEventListener("pointerleave", onLeave);
     cv.removeEventListener("wheel", onWheel);
   };
+  return { stop, wake };
 }
 
 // ---------- React 外壳：画布 + 左下信息面板 + 右侧链路排行图例 ----------
@@ -387,17 +396,19 @@ export function Flow3DChart({ columns, rows, metric, surface }: FlowChartProps) 
   const camRef = useRef({ ...VIEW0 });
   const focusRef = useRef<Focus | null>(null);
   const hlRef = useRef<Set<P3> | null>(null);
+  const wakeRef = useRef<() => void>(() => {});
   const [focus, setFocus] = useState<Focus | null>(null);
 
   const fmtV = useCallback((v: number) => (metric === "cost" ? formatMoney(v) : formatNumber(Math.round(v))), [metric]);
   const scene = useMemo(() => buildScene(aggregateFlowPaths(rows, columns, metric), (ci, id) => (id === FLOW3D_OTHER
-    ? t("group.flow.other", "其他")
-    : (columns[ci].labelOf?.(id) ?? (id === "" ? t("flow.model.none", "未指定") : id)))), [rows, columns, metric, t]);
+    ? t("group.flow.other", "Other")
+    : (columns[ci].labelOf?.(id) ?? (id === "" ? t("flow.model.none", "Unspecified") : id)))), [rows, columns, metric, t]);
 
   const applyFocus = useCallback((f: Focus | null) => {
     if (f === focusRef.current || sameFocus(f, focusRef.current)) return;
     focusRef.current = f;
     hlRef.current = f ? new Set(f.kind === "node" ? f.n.paths : f.kind === "path" ? [f.p] : scene.rest) : null;
+    wakeRef.current();
     setFocus(f);
   }, [scene]);
 
@@ -405,7 +416,7 @@ export function Flow3DChart({ columns, rows, metric, surface }: FlowChartProps) 
     const cv = cvRef.current, host = wrapRef.current;
     if (!cv || !host) return;
     let colors = readColors(host, surface), readAt = performance.now();
-    const stop = startEngine(cv, scene, {
+    const eng = startEngine(cv, scene, {
       cam: camRef.current,
       colors: () => {
         if (performance.now() - readAt > 500) { colors = readColors(host, surface); readAt = performance.now(); }
@@ -418,20 +429,23 @@ export function Flow3DChart({ columns, rows, metric, surface }: FlowChartProps) 
       fmtV,
       reserve: w => ({ w: Math.min(420, w * 0.5), h: 150 }),
     });
-    return () => { stop(); focusRef.current = null; hlRef.current = null; setFocus(null); };
+    wakeRef.current = eng.wake;
+    return () => { eng.stop(); wakeRef.current = () => {}; focusRef.current = null; hlRef.current = null; setFocus(null); };
   }, [scene, columns, fmtV, applyFocus, surface]);
+  // 帧循环空闲时停着：主题切换后唤醒一次，让画布按新配色重绘。
+  useEffect(() => { wakeRef.current(); }, [dark]);
 
   const L = scene.L, mid = L > 3 ? 2 : -1, total = scene.total || 1;
   const pal = (p: P3) => colorOf(p, dark);
   const chip = (c: string) => <span style={{ width: 12, height: 12, borderRadius: 3, background: c, flex: "none", display: "inline-block" }} />;
-  const ofTotal = (v: number) => `${fmtV(v)} · ${t("flow.3d.ofTotal", { p: formatPct(v / total * 100), defaultValue: "占全部 {{p}}" })}`;
+  const ofTotal = (v: number) => `${fmtV(v)} · ${t("flow.3d.ofTotal", { p: formatPct(v / total * 100), defaultValue: "{{p}} of total" })}`;
   const totStyle = { marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--border)", fontFamily: MONO, fontWeight: 600 } as const;
   const secStyle = { marginTop: 8, color: "var(--text-secondary)", fontSize: 14 } as const;
 
   const pathCard = (p: P3) => {
     const half = Math.ceil(L / 2);
     return (<>
-      <div style={{ fontWeight: 600, marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>{chip(pal(p))}{t("flow.3d.rank", { n: p.i + 1, defaultValue: "完整链路 · 第 {{n}} 大" })}</div>
+      <div style={{ fontWeight: 600, marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>{chip(pal(p))}{t("flow.3d.rank", { n: p.i + 1, defaultValue: "Full path · #{{n}}" })}</div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 16px" }}>
         {[0, half].map(o => (
           <div key={o}>{p.nodes.slice(o, o + half).map((n, i) => (
@@ -460,17 +474,17 @@ export function Flow3DChart({ columns, rows, metric, surface }: FlowChartProps) 
   };
   const nodeCard = (n: N3) => {
     const secs: [string, number][] = n.ci < L - 1
-      ? [...(mid > n.ci ? [mid] : []), L - 1].map(l => [t("flow.3d.toCol", { col: columns[l].title, defaultValue: "去往{{col}}" }), l])
-      : [0, ...(L - 3 > 0 ? [L - 3] : [])].map(l => [t("flow.3d.fromCol", { col: columns[l].title, defaultValue: "来自{{col}}" }), l]);
+      ? [...(mid > n.ci ? [mid] : []), L - 1].map(l => [t("flow.3d.toCol", { col: columns[l].title, defaultValue: "To {{col}}" }), l])
+      : [0, ...(L - 3 > 0 ? [L - 3] : [])].map(l => [t("flow.3d.fromCol", { col: columns[l].title, defaultValue: "From {{col}}" }), l]);
     return (<>
       <div style={{ fontWeight: 600, marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>{n.name}<span style={{ fontWeight: 400, fontSize: 14, color: "var(--text-secondary)" }}>{columns[n.ci].title}</span></div>
-      <div style={{ fontFamily: MONO, fontWeight: 600 }}>{t("flow.3d.via", "经过此节点")} {ofTotal(n.flow)}</div>
+      <div style={{ fontFamily: MONO, fontWeight: 600 }}>{t("flow.3d.via", "Through this node")} {ofTotal(n.flow)}</div>
       <div style={{ display: "grid", gridTemplateColumns: secs.length > 1 ? "1fr 1fr" : "1fr", gap: "0 16px" }}>
         {secs.map(([title, l]) => <div key={l}><div style={secStyle}>{title}</div>{dist(n, l)}</div>)}
       </div>
     </>);
   };
-  const othersLabel = t("flow.3d.others", { n: scene.rest.length, defaultValue: "其他 {{n}} 条" });
+  const othersLabel = t("flow.3d.others", { n: scene.rest.length, defaultValue: "{{n}} other paths" });
   const legendIdx = [...new Set([0, mid, L - 3])].filter(i => i >= 0 && i < L - 1);
   const legendRow = (key: string, color: string, name: string, v: number, f: Focus, on: boolean) => (
     <div key={key} data-testid={`flow-3d-legend-${key}`} data-state={on ? "on" : "off"}
@@ -485,20 +499,20 @@ export function Flow3DChart({ columns, rows, metric, surface }: FlowChartProps) 
   return (
     <div ref={wrapRef} data-testid="flow-3d" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 240px", height: 500, fontSize: 14 }}>
       <div style={{ position: "relative", overflow: "hidden", minWidth: 0 }}>
-        <canvas ref={cvRef} aria-label={t("flow.3d.aria", "请求流向立体图")} style={{ display: "block", width: "100%", height: "100%", cursor: "grab", touchAction: "none" }} />
+        <canvas ref={cvRef} aria-label={t("flow.3d.aria", "3D request flow chart")} style={{ display: "block", width: "100%", height: "100%", cursor: "grab", touchAction: "none" }} />
         <button type="button" data-testid="flow-3d-reset" onClick={() => Object.assign(camRef.current, VIEW0)}
           style={{ position: "absolute", top: 6, right: 8, cursor: "pointer", fontSize: 14, padding: "2px 9px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)", background: "transparent", color: "var(--text-secondary)" }}>
-          {t("flow.3d.reset", "重置视角")}
+          {t("flow.3d.reset", "Reset view")}
         </button>
         <div data-testid="flow-3d-info" role="status" style={{ position: "absolute", left: 12, bottom: 12, width: focus ? 420 : "auto", maxWidth: "calc(100% - 24px)", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, boxShadow: "0 6px 20px rgba(0,0,0,.14)", padding: "10px 12px", lineHeight: 1.5, pointerEvents: "none", color: "var(--foreground)" }}>
-          {!focus ? <div style={{ color: "var(--text-secondary)" }}>{t("flow.3d.hint", "悬停管道、节点或右侧图例查看完整链路 · 拖动旋转 · 滚轮缩放")}</div>
+          {!focus ? <div style={{ color: "var(--text-secondary)" }}>{t("flow.3d.hint", "Hover a tube, node or legend item to see the full path · drag to rotate · scroll to zoom")}</div>
             : focus.kind === "path" ? pathCard(focus.p)
             : focus.kind === "node" ? nodeCard(focus.n)
             : (<><div style={{ fontWeight: 600 }}>{othersLabel}</div><div style={totStyle}>{ofTotal(scene.restValue)}</div></>)}
         </div>
       </div>
       <aside style={{ borderLeft: "1px solid var(--border)", padding: "4px 10px", overflow: "auto" }}>
-        <div style={{ fontSize: 14, fontWeight: 600, margin: "4px 0 6px" }}>{t("flow.3d.legend", "链路排行")}</div>
+        <div style={{ fontSize: 14, fontWeight: 600, margin: "4px 0 6px" }}>{t("flow.3d.legend", "Path ranking")}</div>
         {scene.top.map(p => legendRow(String(p.i), pal(p),
           `${legendIdx.map(i => shortModel(p.nodes[i].name)).join(" · ")} → ${shortModel(p.nodes[L - 1].name)}`, p.value,
           { kind: "path", p }, focus?.kind === "path" && focus.p === p))}
