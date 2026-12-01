@@ -117,7 +117,7 @@ fn read_claude_json_empty_file_returns_empty() {
     let _ = std::fs::remove_file(&path);
 }
 
-/// write_claude_json + read_claude_json roundtrip.
+/// 统一写入入口（cfgwrite::update_json）+ read_claude_json roundtrip。
 #[test]
 fn write_and_read_claude_json_roundtrip() {
     let path = std::env::temp_dir().join(format!(
@@ -128,7 +128,11 @@ fn write_and_read_claude_json_roundtrip() {
             .as_millis()
     ));
     let data = serde_json::json!({"key": "value", "nested": {"a": 1}});
-    write_claude_json(&path, &data).expect("write should succeed");
+    crate::cfgwrite::update_json(&path, |merged| {
+        *merged = data.clone();
+        Ok(())
+    })
+    .expect("write should succeed");
     let back = read_claude_json(&path).expect("read should succeed");
     assert_eq!(back.get("key").and_then(|v| v.as_str()), Some("value"));
     let _ = std::fs::remove_file(&path);
