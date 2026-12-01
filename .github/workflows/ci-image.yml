@@ -37,12 +37,16 @@ jobs:
           file: Dockerfile.ci
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/aidog-ci:24.04
+          # 关闭 provenance/SBOM 附加 manifest：默认会多推一个 attestations 版本，
+          # package 里每次推送出现两个 version，干扰「单版本」语义。
+          provenance: false
 
-      # 镜像生命周期全由 CI 维护。只删「无任何 tag」的版本，带 tag 的永不删：
-      # prune 与 package version 注册/tag 迁移有竞态——按 created_at 删旧版曾把
-      # tag 仍指向的版本删掉（2026-12-01 run 46665882429 pull 报 manifest not found，
-      # tag 悬空后镜像完全拉不到，所有 PR 检查红）。无 tag 版本是历史垃圾，安全可删；
-      # 若 GHCR 历史 version 不自动摘 tag 导致累积，属可接受的存储代价，换取拉取永远可达。
+      # 镜像生命周期全由 CI 维护。只删「无 tag 且超过 24h」的版本，带 tag 与当天版本永不删：
+      # 两轮事故证据——① 按 created_at 删旧版把 tag 指向的版本删掉（run 46665882429
+      # manifest not found）；② 只按「无 tag」判据仍在注册/tag 挂载竞态窗口内删掉了
+      # 刚推送的新版本（run 46671715603 的 prune 在推送同分钟删了 2 个连号新 version）。
+      # GHCR 的 version 注册与 tag 挂载是异步的，「无 tag」不等于「废弃」；24h 年龄闸
+      # 让本 run 刚推的版本存活，遗留垃圾由下一次 prune 收走（每推一次最多滞后一天）。
       # GITHUB_TOKEN 带 packages: write 即可删同仓关联包版本（官方文档
       # https://docs.github.com/en/rest/packages/packages?apiVersion=2022-11-28
       # 「Delete a package version for an organization」）。清理失败即让本 job 红。
@@ -53,10 +57,15 @@ jobs:
         run: |
           set -e
           VERSIONS="$(gh api "/orgs/${OWNER}/packages/container/aidog-ci/versions")"
-          COUNT="$(printf '%s' "$VERSIONS" | jq '[.[] | select((.metadata.container.tags // []) | length == 0)] | length')"
-          echo "Untagged versions to delete: $COUNT"
-          printf '%s' "$VERSIONS" | jq -r '.[] | select((.metadata.container.tags // []) | length == 0) | .id' \
-            | while read -r id; do
-                gh api -X DELETE "/orgs/${OWNER}/packages/container/aidog-ci/versions/${id}"
-                echo "Deleted untagged version: $id"
-              done
+          CUTOFF="$(($(date +%s) - 86400))"
+          IDS="$(printf '%s' "$VERSIONS" | jq -r --argjson cutoff "$CUTOFF" '
+            .[]
+            | select((.metadata.container.tags // []) | length == 0)
+            | select((.created_at | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) < $cutoff)
+            | .id')"
+          COUNT="$(printf '%s' "$IDS" | grep -c . || true)"
+          echo "Untagged versions older than 24h to delete: ${COUNT:-0}"
+          for id in $IDS; do
+            gh api -X DELETE "/orgs/${OWNER}/packages/container/aidog-ci/versions/${id}"
+            echo "Deleted untagged version: $id"
+          done
