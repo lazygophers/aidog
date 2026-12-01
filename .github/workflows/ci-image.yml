@@ -1,8 +1,8 @@
 name: ci-image
 
 # 从 Dockerfile.ci 构建 CI 依赖镜像并推 ghcr.io/<owner>/aidog-ci:24.04。
-# 注意：镜像包首次发布默认 private，需 owner 在 GitHub package 设置里手动改 Public 一次；
-# build-test.yml 的 container.image 依赖该镜像 public 可拉（匿名拉取）。
+# 镜像包保持 private：build-test.yml 经 container.credentials（GITHUB_TOKEN，
+# packages: read）拉同仓关联包，无需设 Public。
 on:
   push:
     paths:
