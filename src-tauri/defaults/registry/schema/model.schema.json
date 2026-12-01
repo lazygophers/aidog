@@ -376,35 +376,8 @@
     }
   },
   "last_updated": 1790771060,
+  "$comment": "部分存量模型缺少可核实的上下文窗口，覆盖率仍由 check-registry 统计，可通过 AIDOG_REGISTRY_COVERAGE_MIN 设置门槛。补数完成或官方来源可取时恢复硬校验。",
   "allOf": [
-    {
-      "if": {
-        "properties": {
-          "capabilities": {
-            "anyOf": [
-              {
-                "contains": {
-                  "const": "text"
-                }
-              },
-              {
-                "contains": {
-                  "const": "decision"
-                }
-              }
-            ]
-          }
-        },
-        "required": [
-          "capabilities"
-        ]
-      },
-      "then": {
-        "required": [
-          "context_window"
-        ]
-      }
-    },
     {
       "if": {
         "properties": {

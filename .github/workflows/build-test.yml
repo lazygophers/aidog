@@ -70,6 +70,10 @@ jobs:
     name: build-test
     needs: probe
     runs-on: ${{ fromJSON(needs.probe.outputs.self_hosted_online == 'true' && '["self-hosted", "Linux"]' || '["ubuntu-latest"]') }}
+    # 自建 runner 启用 require-job-container：任务必须跑在容器里（隔离 PR 代码与宿主机）。
+    # 镜像经用户拍板（ask-me 2026-11-30）：catthehacker act-24.04，git/node 预装，缺的构建工具由供具步经 mise 补。
+    container:
+      image: ghcr.io/catthehacker/ubuntu:act-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -104,6 +108,37 @@ jobs:
           workspaces: src-tauri -> target
           shared-key: build-test
           cache-on-failure: true
+
+      - name: Install Linux system deps (Tauri)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev patchelf libspeechd-dev libdbus-1-dev libwayland-dev libclang-dev
+
+      - name: Supply missing build tools with mise
+        shell: bash
+        run: |
+          if command -v make >/dev/null && command -v cc >/dev/null; then
+            exit 0
+          fi
+
+          export PATH="$HOME/.local/bin:$PATH"
+          if ! command -v mise >/dev/null; then
+            curl -fsSL https://mise.run | MISE_INSTALL_PATH="$HOME/.local/bin/mise" sh
+          fi
+
+          tool_bin="$(mktemp -d "$RUNNER_TEMP/build-tools.XXXXXX")"
+          if ! command -v make >/dev/null; then
+            make_path="$(mise x make -- bash -c 'command -v make')"
+            ln -s "$make_path" "$tool_bin/make"
+          fi
+          if ! command -v cc >/dev/null; then
+            clang_path="$(mise x clang -- bash -c 'command -v clang')"
+            # Rust 默认查找 cc。Clang 的安装包可能只提供 clang。
+            ln -s "$clang_path" "$tool_bin/cc"
+            PATH="$tool_bin:$PATH" cc --version
+            printf 'fn main() {}\n' | PATH="$tool_bin:$PATH" rustc - -o "$tool_bin/link-smoke"
+          fi
+          printf '%s\n' "$tool_bin" >> "$GITHUB_PATH"
 
       - name: Lint gates (make lint-ci)
         run: make lint-ci
