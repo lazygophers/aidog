@@ -23,64 +23,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # 探活 job：与 build-test.yml 的 probe job 逐行同款（两处注释互指）；
-  # 本工作流只由 master push / 手动触发，无 fork PR 场景，省去 fork 条件。
-  probe:
-    permissions:
-      actions: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      self_hosted_online: ${{ steps.probe.outputs.self_hosted_online }}
-    steps:
-      - name: Probe self-hosted runner via runner-ping
-        id: probe
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          # 探针凭据：RUNNER_PROBE_TOKEN（fine-grained PAT，仅本仓，Actions: read/write）优先，
-          # 未配置回落 GITHUB_TOKEN。
-          GH_TOKEN: ${{ secrets.RUNNER_PROBE_TOKEN || secrets.GITHUB_TOKEN }}
-        run: |
-          set -e
-          offline() {
-            echo "$1" >> "$GITHUB_STEP_SUMMARY"
-            echo "self_hosted_online=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          }
-
-          API="repos/${GITHUB_REPOSITORY}/actions"
-          if ! RUN_ID="$(gh api --method POST "$API/workflows/runner-ping.yml/dispatches" \
-            -f ref="$DEFAULT_BRANCH" -F return_run_details=true --jq '.workflow_run_id // empty' 2>&1)"; then
-            offline "Runner probe dispatch failed: $RUN_ID"
-          fi
-          if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
-            offline "Runner probe dispatch did not return a run ID."
-          fi
-
-          for _ in $(seq 1 24); do
-            sleep 5
-            STATE="$(gh api "$API/runs/$RUN_ID/jobs" \
-              --jq '.jobs[] | select(.name == "ping") | if .conclusion then .conclusion elif .runner_id > 0 then "assigned" else .status end' || true)"
-            case "$STATE" in
-              assigned|success)
-                echo "self_hosted_online=true" >> "$GITHUB_OUTPUT"
-                exit 0
-                ;;
-              failure|cancelled|timed_out|skipped)
-                offline "Runner probe ended with $STATE."
-                ;;
-            esac
-          done
-          gh api --method POST "$API/runs/$RUN_ID/cancel" >/dev/null || true
-          offline "No self-hosted runner picked up the probe within 120 seconds."
-
   build:
-    needs: probe
-    # 自建 runner 启用 require-job-container：任务必须跑在容器里（与 build-test.yml 同策略，
-    # 镜像经用户拍板 2026-11-30）；托管回退路径同样适用。
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, Linux]
     container:
       image: ghcr.io/catthehacker/ubuntu:act-24.04
-    runs-on: ${{ fromJSON(needs.probe.outputs.self_hosted_online == 'true' && '["self-hosted", "Linux"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v5
 
@@ -102,12 +49,13 @@ jobs:
         with:
           path: docs/doc_build
 
-  # 对外发布动作（调 GitHub Pages API 落页），与 release 同类的发布路径，留在托管 runner。
   deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux]
+    container:
+      image: ghcr.io/catthehacker/ubuntu:act-24.04
     needs: build
     steps:
       - name: Deploy to GitHub Pages
