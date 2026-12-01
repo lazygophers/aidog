@@ -56,19 +56,20 @@ jobs:
             fail "Rejected: only admins may trigger \`/review\` (commenter permission: \`$PERM\`)."
           fi
 
-          # ③ 「build-test / secret-scan 均成功后才能手动触发」的实现点：用 gh pr checks 查
-          #    PR 最新 head commit 的检查状态，build-test 与 gitleaks 必须均为 pass
-          #    （任一无检查 / 进行中 / 失败均拒绝）。不用 gh run list --commit <head>：
-          #    pull_request 事件 run 的 head_sha 是 merge commit（refs/pull/N/merge），
-          #    按 PR head sha 查永远查不到；gh pr checks 反映 PR 最新 head 的最新检查，
-          #    「同一 head SHA」语义等价于「PR 最新 head 的最新检查」。
+          # ③ 「build-test（含并入的 gitleaks 扫描）成功后才能手动触发」的实现点：用 gh pr checks
+          #    查 PR 最新 head commit 的检查状态（任一无检查 / 进行中 / 失败均拒绝）。
+          #    不用 gh run list --commit <head>：pull_request 事件 run 的 head_sha 是
+          #    merge commit（refs/pull/N/merge），按 PR head sha 查永远查不到；
+          #    gh pr checks 反映 PR 最新 head 的最新检查，「同一 head SHA」语义等价于
+          #    「PR 最新 head 的最新检查」。gitleaks 已并入 build-test.yml（2026-12-01），
+          #    不再有独立检查名。
           PR_NUM="${{ github.event.issue.number }}"
           CHECKS="$(gh pr checks "$PR_NUM" || true)"
-          for CHECK_NAME in build-test gitleaks; do
+          for CHECK_NAME in build-test; do
             STATUS="$(printf '%s\n' "$CHECKS" | awk -F'\t' -v n="$CHECK_NAME" '$1 == n { print $2; exit }')"
             echo "${CHECK_NAME} check status: ${STATUS:-none}" >> "$GITHUB_STEP_SUMMARY"
             if [ "$STATUS" != "pass" ]; then
-              fail "Rejected: \`${CHECK_NAME}\` is not green (latest status: \`${STATUS:-none}\`). Wait for both build-test and secret-scan to succeed before triggering \`/review\`."
+              fail "Rejected: \`${CHECK_NAME}\` is not green (latest status: \`${STATUS:-none}\`). Wait for build-test to succeed before triggering \`/review\`."
             fi
           done
 
