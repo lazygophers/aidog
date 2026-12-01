@@ -1,0 +1,61 @@
+name: ci-image
+
+# 从 Dockerfile.ci 构建 CI 依赖镜像并推 ghcr.io/<owner>/aidog-ci:24.04。
+# 镜像包保持 private：build-test.yml 经 container.credentials（GITHUB_TOKEN，
+# packages: read）拉同仓关联包，无需设 Public。
+on:
+  push:
+    paths:
+      - Dockerfile.ci
+      - .github/workflows/ci-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    name: build-and-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.ci
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/aidog-ci:24.04
+
+      # 镜像生命周期全由 CI 维护：package 只保留最新一个 version，其余全删。
+      # GITHUB_TOKEN 带 packages: write 即可删同仓关联包版本（官方文档
+      # https://docs.github.com/en/rest/packages/packages?apiVersion=2022-11-28
+      # 「Delete a package version for an organization」）。清理失败即让本 job 红，
+      # 强约束「只保留最后一个版本」靠红暴露，不做静默容错。
+      - name: Prune old package versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -e
+          VERSIONS="$(gh api "/orgs/${OWNER}/packages/container/aidog-ci/versions")"
+          # 按 created_at 降序：第一个是刚推的最新 version，保留；其余逐个删。
+          IDS="$(printf '%s' "$VERSIONS" | jq -r 'sort_by(.created_at) | reverse | .[] | .id')"
+          FIRST=1
+          for id in $IDS; do
+            if [ "$FIRST" = "1" ]; then
+              echo "Keeping latest version: $id"
+              FIRST=0
+              continue
+            fi
+            gh api -X DELETE "/orgs/${OWNER}/packages/container/aidog-ci/versions/${id}"
+            echo "Deleted version: $id"
+          done

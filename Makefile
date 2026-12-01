@@ -78,44 +78,7 @@ lint-run:
 	  printf "$(CYAN)▶ Registry schema check...$(RESET)\n"; \
 	  yarn check:registry; \
 	fi
-	@printf "$(CYAN)▶ Holiday calendar check...$(RESET)\n"
-	yarn check:holidays
-	@printf "$(CYAN)▶ Defaults JSON syntax check...$(RESET)\n"}
-	yarn check:defaults
-	@printf "$(CYAN)▶ i18n key completeness...$(RESET)\n"
-	yarn check:i18n
-	yarn test:i18n-dup
-	@printf "$(CYAN)▶ Protocol sync check...$(RESET)\n"
-	node scripts/check-protocol-sync.mjs
-	@printf "$(CYAN)▶ Modal centering check...$(RESET)\n"
-	yarn check:modal
-	@printf "$(CYAN)▶ Command annotation check...$(RESET)\n"
-	yarn check:annotations
-	yarn test:annotations
-	@printf "$(CYAN)▶ API catalog check...$(RESET)\n"
-	yarn check:api-catalog
-	yarn test:api-catalog
-	@printf "$(CYAN)▶ RPC coverage check...$(RESET)\n"
-	yarn check:rpc
-	yarn check:serde-ts
-	yarn test:serde-ts
-	@printf "$(CYAN)▶ Money format check...$(RESET)\n"
-	yarn check:money
-	yarn test:money
-	yarn test:registry-slots
-	yarn test:registry-ratelimit
-	yarn test:registry-calendar
-	@printf "$(CYAN)▶ Design token check...$(RESET)\n"
-	yarn check:tokens
-	@printf "$(CYAN)▶ Theme token reference check...$(RESET)\n"
-	yarn check:theme-tokens
-	@printf "$(CYAN)▶ Font size floor check...$(RESET)\n"
-	yarn check:font-size
-	@printf "$(CYAN)▶ No CJK literal check...$(RESET)\n"
-	yarn check:no-cjk-literal
-	yarn test:no-cjk-literal
-	@printf "$(CYAN)▶ Orphan test wiring check...$(RESET)\n"
-	node scripts/check-orphan-tests.mjs
+	node scripts/run-lint-checks.mjs
 	@printf "$(CYAN)▶ Linting...$(RESET)\n"
 	cd $(TAURI_DIR) && cargo clippy --workspace --all-targets -- -D warnings
 
