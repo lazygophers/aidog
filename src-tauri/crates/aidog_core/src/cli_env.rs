@@ -1383,20 +1383,25 @@ mod test_cli_update {
     }
 }
 
-/// spawn 型检测：全部用系统自带二进制（/bin/sh、/bin/false），不改进程 PATH、不触网。
-/// probe_version / which_* 经 runtime_path() 注入登录 shell PATH 或继承测试进程 PATH，
-/// 两者都含 /bin，macOS 自带 /bin/sh（bash in sh-mode）与 /bin/false。
+/// spawn 型检测：使用系统命令和本地测试夹具，不改进程 PATH、不触网。
 #[cfg(test)]
 mod test_cli_env_spawn {
     use super::*;
 
     #[test]
     fn probe_version_reports_installed_broken_and_missing() {
-        // 正常安装：/bin/sh --version exit 0 + 可解析出版本号
-        let (installed, version, path) = probe_version("sh");
+        use std::os::unix::fs::PermissionsExt;
+
+        // Linux 的 /bin/sh 可能不支持 --version，用本地可执行夹具验证成功分支。
+        let dir = tempfile::tempdir().unwrap();
+        let tool = dir.path().join("versioned-tool");
+        std::fs::write(&tool, "#!/bin/sh\nprintf 'versioned-tool 1.2.3\\n'\n").unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let tool = tool.to_str().unwrap();
+        let (installed, version, path) = probe_version(tool);
         assert!(installed);
-        assert!(version.is_some(), "/bin/sh --version 应解析出版本: {version:?}");
-        assert_eq!(path.as_deref(), Some("/bin/sh"));
+        assert_eq!(version.as_deref(), Some("1.2.3"));
+        assert_eq!(path.as_deref(), Some(tool));
         // 损坏：/bin/false 存在但 --version exit≠0 → installed=true + version None
         let (installed, version, path) = probe_version("false");
         assert!(installed, "exit≠0 但 binary 存在 = installed");
@@ -1411,10 +1416,17 @@ mod test_cli_env_spawn {
 
     #[test]
     fn which_first_and_which_all_find_system_sh() {
-        let first = which_first("sh").expect("/bin/sh 应在 PATH 上");
-        assert_eq!(first, "/bin/sh");
+        // Linux usrmerge 系统（/bin -> /usr/bin 软链）下 which 返回 /usr/bin/sh
+        let first = which_first("sh").expect("系统 sh 应在 PATH 上");
+        assert!(
+            first == "/bin/sh" || first == "/usr/bin/sh",
+            "sh 应在 /bin 或 /usr/bin: {first}"
+        );
         let all = which_all("sh");
-        assert!(all.iter().any(|p| p == "/bin/sh"), "which -a 应含 /bin/sh: {all:?}");
+        assert!(
+            all.iter().any(|p| p == "/bin/sh" || p == "/usr/bin/sh"),
+            "which -a 应含系统 sh: {all:?}"
+        );
         assert!(which_first("aidog-no-such-cli-xyz").is_none());
         assert!(which_all("aidog-no-such-cli-xyz").is_empty());
     }
