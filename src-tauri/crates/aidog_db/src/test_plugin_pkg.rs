@@ -128,7 +128,7 @@ async fn mirror_rows_carry_sideload_source() {
                 [],
                 |r| r.get(0),
             )
-            .map_err(|e| e.into())
+
         })
         .await
         .unwrap();

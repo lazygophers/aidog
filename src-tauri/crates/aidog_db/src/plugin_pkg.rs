@@ -92,10 +92,9 @@ pub fn install_plugin_package(
                 let mut stmt = tx.prepare(
                     "SELECT DISTINCT code FROM plugin_entry WHERE package_id = ?1 AND code != ''",
                 )?;
-                let rows = stmt
+                stmt
                     .query_map(params![input.package.id], |r| r.get::<_, String>(0))?
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                rows
+                    .collect::<std::result::Result<Vec<_>, _>>()?
             };
             let new_codes: std::collections::HashSet<String> = input
                 .entries
