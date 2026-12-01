@@ -289,6 +289,10 @@ pub type WriteFailure = (String, String);
 
 /// 批量 upsert 模型条目（单事务）。整批必须全成功，任一行失败即整批回滚并 Err。
 /// 同步路径请用 [`upsert_model_entries_best_effort`]。
+///
+/// 来源列（#264）：这是内置灌种路径，INSERT 不带 `source` → 新行落列 DEFAULT
+/// `'bundled'`；ON CONFLICT UPDATE 不触碰 `source`，同键外装行的来源标签保留。
+/// 插件写入路径（#275 起）须显式写自己的来源值。
 #[track_caller]
 pub fn upsert_model_entries(
     db: &Db,
@@ -408,6 +412,9 @@ pub fn upsert_model_entries_best_effort(
 /// 批量 upsert 平台预设。`preset_data` 整份覆盖——同步失败的平台由调用方直接不传，
 /// DB 旧行原样保留（票 12 的 best-effort 语义靠「不调用」实现，不靠部分字段合并）。
 /// 单行写失败只记账并继续（票 13-F）。返回 `(成功行数, 失败清单)`。
+///
+/// 来源列同 [`upsert_model_entries`]：新行 DEFAULT `'bundled'`，ON CONFLICT 不触碰
+/// `source`（#264）。
 ///
 /// 写完作废 preset 缓存：热路径的 `effective_presets()` 会退回 bundled，
 /// 直到调用方跑 [`refresh_presets_cache`] 把新值装回去。
@@ -711,7 +718,8 @@ pub async fn model_entry_for_price(
     Ok(original)
 }
 
-/// 删除当前 registry 清单已不再包含的模型镜像行。
+/// 删除当前 registry 清单已不再包含的**内置来源**（`source = 'bundled'`）模型镜像行。
+/// 插件外装行（official_catalog / sideload 等，#264）不归灌种管，任何情况下不被清理。
 /// 只在同步完整成功后调用；部分文件失败时必须保留旧行，等待下一轮补齐。
 #[track_caller]
 pub fn prune_model_entries<'a>(
@@ -723,7 +731,7 @@ pub fn prune_model_entries<'a>(
         let keys = keys.clone();
         db.call_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare(
-                "SELECT platform_code, model_id FROM model_entry WHERE deleted_at = 0",
+                "SELECT platform_code, model_id FROM model_entry WHERE deleted_at = 0 AND source = 'bundled'",
             )?;
             let rows = stmt
                 .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
@@ -747,9 +755,9 @@ pub fn prune_model_entries<'a>(
     }
 }
 
-/// 删 DB 里已不在远程清单的 platform_preset 镜像行（上游下架平台时跟随清理；
+/// 删 DB 里已不在远程清单的**内置来源** platform_preset 镜像行（上游下架平台时跟随清理；
 /// 与 prune_model_entries 对称——此前只 prune model_entry，死平台 preset 滞留下拉
-/// 直到二进制升级，审计发现 20）。
+/// 直到二进制升级，审计发现 20）。插件外装行不被清理（#264）。
 #[track_caller]
 pub fn prune_platform_presets<'a>(
     db: &'a Db,
@@ -759,7 +767,9 @@ pub fn prune_platform_presets<'a>(
     async move {
         let remote = remote_codes.clone();
         db.call_traced(None, __db_caller, move |conn| {
-            let mut stmt = conn.prepare("SELECT code FROM platform_preset WHERE deleted_at = 0")?;
+            let mut stmt = conn.prepare(
+                "SELECT code FROM platform_preset WHERE deleted_at = 0 AND source = 'bundled'",
+            )?;
             let rows = stmt
                 .query_map([], |row| row.get::<_, String>(0))?
                 .collect::<SqlResult<Vec<_>>>()?;

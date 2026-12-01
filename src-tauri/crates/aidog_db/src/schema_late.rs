@@ -341,6 +341,22 @@ CREATE INDEX IF NOT EXISTS idx_quota_tier_snapshot_platform
     ON quota_tier_snapshot(platform_id, tier_name, queried_at);"#,
     )?;
 
+    // Migration 20261130-01 (issue #264 插件平台数据面): model_entry / platform_preset
+    // 加来源列。'bundled' = 编译期内置 registry 灌种（存量行全是内置，DEFAULT 即正确归
+    // 类）；插件包登记的外装行（official_catalog / sideload 等）由插件写入路径显式赋值
+    // （#275 起）。值是自由 TEXT 非枚举：插件平台 code 是数据不是编译期枚举（spec 同款
+    // 决策）。启动 prune 只按来源收窄，见 model_entry.rs::prune_model_entries /
+    // prune_platform_presets。幂等：列已存在时 ALTER 报错被吞（本文件既有 `let _ =` 加
+    // 列 idiom，同 20260826-02 display_name）。
+    let _ = conn.execute(
+        "ALTER TABLE model_entry ADD COLUMN source TEXT NOT NULL DEFAULT 'bundled'",
+        [],
+    );
+    let _ = conn.execute(
+        "ALTER TABLE platform_preset ADD COLUMN source TEXT NOT NULL DEFAULT 'bundled'",
+        [],
+    );
+
     // Migration 20260927-01 (cc-sub-mitm 票 07): mitm_log + oauth_usage_sample 两张新表。
     //
     // mitm_log：CONNECT 代理旁路流量观测（D7，不进 proxy_log 防 telemetry 行污染统计）。
