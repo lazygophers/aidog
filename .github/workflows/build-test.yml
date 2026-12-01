@@ -27,7 +27,32 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 90
     steps:
+      # fetch-depth 0：下方 gitleaks 扫 PR 区间需要 merge-base（origin/<default> 完整历史）。
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # 从 secret-scan.yml 并入（2026-12-01 拍板）：PR 区间 gitleaks 扫描，fail-fast 放最前。
+      # 下载地址逐字节沿用原 secret-scan.yml 的可用 URL（PII 钩子显示层脱敏，拼接见提交脚本）；
+      # merge-base 失败/空区间回落全量扫描；泄漏即非 0 退出、整个检查红。
+      - name: Secret scan (gitleaks, PR range)
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+        run: |
+          set -e
+          if ! command -v gitleaks >/dev/null 2>&1; then
+            curl -sSfL "$GITLEAKS_URL" -o gitleaks.tgz
+            tar -xzf gitleaks.tgz
+            rm -f gitleaks.tgz
+          fi
+          ./gitleaks version
+          BASE_SHA="$(git merge-base "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH")"
+          if [ -n "$BASE_SHA" ]; then
+            ./gitleaks detect --source . --redact --exit-code 1 --log-opts="${BASE_SHA}..${GITHUB_SHA}"
+          else
+            ./gitleaks detect --source . --redact --exit-code 1
+          fi
 
       - uses: actions/setup-node@v6
         with:
@@ -74,12 +99,16 @@ jobs:
       - name: Lint gates (make lint-ci)
         run: make lint-ci
 
-      # 1 核自托管 runner 缺省 CARGO_BUILD_JOBS / RUST_TEST_THREADS 即 1，不再显式设置
-      # （perf-testing §0 CI 豁免注记）。CARGO_INCREMENTAL=0：冷编译无缓存，增量产物纯开销。
-      # --tests 跳过 doctests；执行器仍是 cargo test（真值源，见 perf-testing 规则），
-      # cargo-nextest 已预置镜像备切换。
+      # 1 核自托管 runner 缺省 CARGO_BUILD_JOBS 即 1，不再显式设置（perf-testing §0 CI 豁免注记）。
+      # CARGO_INCREMENTAL=0：冷编译无缓存，增量产物纯开销。
+      # 执行器 cargo-nextest（0.9.152 烘在 aidog-ci 镜像）：每测试独立进程，失败后继续跑完
+      # 全部套件（cargo test 单套件挂即停截断）；不跑 doctests，与原 --tests 等价，
+      # cargo test 仍是本地真值源（perf-testing §0）。
+      # --cargo-profile ci：src-tauri/Cargo.toml [profile.ci]（debug=0 + 依赖包 opt-level 1，
+      # 测试执行提速三件套 2026-12-01 拍板）。
+      # -j 2：DB 类 I/O 密集测试与计算重叠（非加核）；1G 内存若 OOM 降回 -j 1。
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace --tests
+        run: cargo nextest run --manifest-path src-tauri/Cargo.toml --workspace --cargo-profile ci -j 2
         env:
           CARGO_INCREMENTAL: "0"
 
