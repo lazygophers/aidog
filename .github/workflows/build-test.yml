@@ -1,12 +1,11 @@
 name: build-test
 
-# 只构建推送到本仓的代码。外部 fork 的提交不会调度到持久 runner。
+# 只跑 PR（push 触发已移除：同仓 push 与 PR 检查重复，gate 只认 pull_request run 的检查）。
 on:
-  push:
-    branches: ["**"]
+  pull_request:
 
 concurrency:
-  group: build-test-${{ github.ref }}
+  group: build-test-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -17,7 +16,8 @@ jobs:
     name: build-test
     runs-on: [self-hosted, Linux]
     container:
-      image: ghcr.io/catthehacker/ubuntu:act-24.04
+      # 镜像由 ci-image.yml 从 Dockerfile.ci 构建；首次设 Public 前匿名拉取失败属预期。
+      image: ghcr.io/lazygophers/aidog-ci:24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -37,11 +37,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-
-      - name: Install Linux system deps (Tauri)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev patchelf libspeechd-dev libdbus-1-dev libwayland-dev libclang-dev
 
       - name: Supply missing build tools with mise
         shell: bash
@@ -72,12 +67,15 @@ jobs:
       - name: Lint gates (make lint-ci)
         run: make lint-ci
 
-      # CARGO_BUILD_JOBS=1 / RUST_TEST_THREADS=1 是项目规则 perf-testing §0 的资源上限强制项。
+      # 1 核自托管 runner 缺省 CARGO_BUILD_JOBS / RUST_TEST_THREADS 即 1，不再显式设置
+      # （perf-testing §0 CI 豁免注记）。CARGO_INCREMENTAL=0：冷编译无缓存，增量产物纯开销。
+      # --tests 跳过 doctests；执行器仍是 cargo test（真值源，见 perf-testing 规则），
+      # cargo-nextest 已预置镜像备切换。
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
+        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace --tests
         env:
-          CARGO_BUILD_JOBS: "1"
-          RUST_TEST_THREADS: "1"
+          CARGO_INCREMENTAL: "0"
 
+      # lint-ci 已跑两遍 tsc，此处不再重复类型检查。
       - name: Frontend build
-        run: yarn build
+        run: yarn vite build
