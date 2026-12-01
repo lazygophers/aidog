@@ -1,5 +1,5 @@
 {
-  "last_updated": 1795488926,
+  "last_updated": 1796043837,
   "supported_protocols": [
     "openai"
   ],
@@ -10,6 +10,7 @@
   "capabilities": [
     "text"
   ],
+  "context_window": 1048576,
   "thinking_supported": true,
   "official": true,
   "price": {
