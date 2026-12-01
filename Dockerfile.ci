@@ -2,6 +2,16 @@
 # 改动本文件后 .github/workflows/ci-image.yml 会自动重发同名 tag。
 FROM ghcr.io/catthehacker/ubuntu:act-24.04
 
+# apt 换 UCloud 镜像源（2026-12-01 拍板）：官方源在 CI 构建机上偶发拉包失败
+# （run 46666451138 apt-get exit 100）。24.04 用 deb822 格式
+# /etc/apt/sources.list.d/ubuntu.sources，旧式 /etc/apt/sources.list 兼容处理。
+RUN set -e; \
+    for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do \
+      if [ -f "$f" ]; then \
+        sed -i 's|http://archive.ubuntu.com/ubuntu|http://mirrors.ucloud.cn/ubuntu|g; s|http://security.ubuntu.com/ubuntu|http://mirrors.ucloud.cn/ubuntu|g; s|http://us.archive.ubuntu.com/ubuntu|http://mirrors.ucloud.cn/ubuntu|g' "$f"; \
+      fi; \
+    done
+
 # Tauri Linux 构建依赖（与 build-test.yml 原 apt 步骤同一组包，依赖烘进镜像后该步骤删除）
 # --allow-downgrades + libdbus 运行库/开发库同装：上游基础镜像与 apt 源的 libdbus 补丁版本漂移时，
 # 允许解析器对齐两侧版本，否则 libdbus-1-dev 的 (=) 依赖撞已装新版报 held broken packages。
