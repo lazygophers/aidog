@@ -39,6 +39,8 @@ serde_norway = "0.9"
 # 文件监听（插件页外部变化自动刷新）；与 tauri-plugin-fs 的 watch feature 同版本线。
 notify = "8"
 toml = "1.2"
+# 格式保留 TOML 编辑（统一客户端配置写入 cfgwrite；toml 1.2 同源底层）
+toml_edit = "0.25"
 url = "2"
 # 异步运行时 / 并发
 tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros", "io-util", "process"] }
