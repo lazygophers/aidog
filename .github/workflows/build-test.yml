@@ -1,77 +1,21 @@
 name: build-test
 
-# fork PR 的代码只在 GitHub 托管 runner 执行；同仓 PR 优先自建 runner。
+# 只构建推送到本仓的代码。外部 fork 的提交不会调度到持久 runner。
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  push:
+    branches: ["**"]
 
 concurrency:
-  group: build-test-${{ github.event.pull_request.number }}
+  group: build-test-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  # 探活 job：GitHub Actions 无原生 runner 回退（标签匹配不到时 job 永远 QUEUED、
-  # timeout 不计时、needs 永不解决），所以用 ubuntu-latest 先 dispatch runner-ping
-  # 探针并轮询，判断自建 [self-hosted, Linux] 是否在线。
-  probe:
-    permissions:
-      actions: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      self_hosted_online: ${{ steps.probe.outputs.self_hosted_online }}
-    steps:
-      - name: Probe self-hosted runner via runner-ping
-        id: probe
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          # 探针凭据：RUNNER_PROBE_TOKEN（fine-grained PAT，仅本仓，Actions: read/write）优先，
-          # 未配置回落 GITHUB_TOKEN；fork PR 的 GITHUB_TOKEN 只读，dispatch 失败判离线走托管。
-          GH_TOKEN: ${{ secrets.RUNNER_PROBE_TOKEN || secrets.GITHUB_TOKEN }}
-        run: |
-          set -e
-          offline() {
-            echo "$1" >> "$GITHUB_STEP_SUMMARY"
-            echo "self_hosted_online=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          }
-
-          API="repos/${GITHUB_REPOSITORY}/actions"
-          if ! RUN_ID="$(gh api --method POST "$API/workflows/runner-ping.yml/dispatches" \
-            -f ref="$DEFAULT_BRANCH" -F return_run_details=true --jq '.workflow_run_id // empty' 2>&1)"; then
-            offline "Runner probe dispatch failed: $RUN_ID"
-          fi
-          if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
-            offline "Runner probe dispatch did not return a run ID."
-          fi
-
-          for _ in $(seq 1 24); do
-            sleep 5
-            STATE="$(gh api "$API/runs/$RUN_ID/jobs" \
-              --jq '.jobs[] | select(.name == "ping") | if .conclusion then .conclusion elif .runner_id > 0 then "assigned" else .status end' || true)"
-            case "$STATE" in
-              assigned|success)
-                echo "self_hosted_online=true" >> "$GITHUB_OUTPUT"
-                exit 0
-                ;;
-              failure|cancelled|timed_out|skipped)
-                offline "Runner probe ended with $STATE."
-                ;;
-            esac
-          done
-          gh api --method POST "$API/runs/$RUN_ID/cancel" >/dev/null || true
-          offline "No self-hosted runner picked up the probe within 120 seconds."
-
   build-test:
     name: build-test
-    needs: probe
-    runs-on: ${{ fromJSON(needs.probe.outputs.self_hosted_online == 'true' && '["self-hosted", "Linux"]' || '["ubuntu-latest"]') }}
-    # 自建 runner 启用 require-job-container：任务必须跑在容器里（隔离 PR 代码与宿主机）。
-    # 镜像经用户拍板（ask-me 2026-11-30）：catthehacker act-24.04，git/node 预装，缺的构建工具由供具步经 mise 补。
+    runs-on: [self-hosted, Linux]
     container:
       image: ghcr.io/catthehacker/ubuntu:act-24.04
     timeout-minutes: 90
@@ -82,17 +26,9 @@ jobs:
         with:
           node-version: 22
 
-      # yarn@4(berry) 经 packageManager 字段解析；setup-node 的 cache:yarn 在 corepack enable
-      # 前跑会读错目录，故用显式 cache 步骤。
+      # yarn@4(berry) 经 packageManager 字段解析。
       - name: Enable corepack (yarn@4 via packageManager field)
         run: corepack enable
-      - name: Restore yarn cache
-        id: yarn-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: .yarn/cache
-          key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
-          restore-keys: ${{ runner.os }}-yarn-
       - name: Install JS deps
         run: yarn install --immutable
 
@@ -101,13 +37,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-
-      - name: Restore cargo cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-          shared-key: build-test
-          cache-on-failure: true
 
       - name: Install Linux system deps (Tauri)
         run: |
@@ -152,10 +81,3 @@ jobs:
 
       - name: Frontend build
         run: yarn build
-
-      - name: Save yarn cache
-        if: always() && steps.yarn-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: .yarn/cache
-          key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
