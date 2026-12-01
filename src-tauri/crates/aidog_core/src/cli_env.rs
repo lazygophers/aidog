@@ -1396,7 +1396,11 @@ mod test_cli_env_spawn {
         let (installed, version, path) = probe_version("sh");
         assert!(installed);
         assert!(version.is_some(), "/bin/sh --version 应解析出版本: {version:?}");
-        assert_eq!(path.as_deref(), Some("/bin/sh"));
+        // Linux usrmerge 系统（/bin -> /usr/bin 软链）下 which 返回 /usr/bin/sh
+        assert!(
+            path.as_deref() == Some("/bin/sh") || path.as_deref() == Some("/usr/bin/sh"),
+            "sh 应命中 /bin/sh 或 /usr/bin/sh: {path:?}"
+        );
         // 损坏：/bin/false 存在但 --version exit≠0 → installed=true + version None
         let (installed, version, path) = probe_version("false");
         assert!(installed, "exit≠0 但 binary 存在 = installed");
@@ -1411,10 +1415,17 @@ mod test_cli_env_spawn {
 
     #[test]
     fn which_first_and_which_all_find_system_sh() {
-        let first = which_first("sh").expect("/bin/sh 应在 PATH 上");
-        assert_eq!(first, "/bin/sh");
+        // Linux usrmerge 系统（/bin -> /usr/bin 软链）下 which 返回 /usr/bin/sh
+        let first = which_first("sh").expect("系统 sh 应在 PATH 上");
+        assert!(
+            first == "/bin/sh" || first == "/usr/bin/sh",
+            "sh 应在 /bin 或 /usr/bin: {first}"
+        );
         let all = which_all("sh");
-        assert!(all.iter().any(|p| p == "/bin/sh"), "which -a 应含 /bin/sh: {all:?}");
+        assert!(
+            all.iter().any(|p| p == "/bin/sh" || p == "/usr/bin/sh"),
+            "which -a 应含系统 sh: {all:?}"
+        );
         assert!(which_first("aidog-no-such-cli-xyz").is_none());
         assert!(which_all("aidog-no-such-cli-xyz").is_empty());
     }
