@@ -5,8 +5,10 @@ on:
   push:
     branches: ["**"]
 
+# 按 head 分支分组（github.ref 在 push 与 pull_request 事件下取值不同，会拆成两组）：
+# 同分支的新 run 自动取消旧 run，不区分触发事件。
 concurrency:
-  group: build-test-${{ github.ref }}
+  group: build-test-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
