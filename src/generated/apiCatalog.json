@@ -2789,6 +2789,34 @@
       "returns": "Vec<PluginPackageSummary>"
     },
     {
+      "name": "plugin_uninstall",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "packageId",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "plugin_uninstall_preview",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "packageId",
+          "type": "String"
+        }
+      ],
+      "returns": "Vec<(String, Vec<String>)>"
+    },
+    {
       "name": "plugins_bundle_install",
       "category": "ai_tools",
       "kind": "mutating",
