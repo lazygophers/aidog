@@ -1594,3 +1594,36 @@ fn model_supported_protocols_returns_none_for_inferred_values() {
     assert!(k2.contains(&crate::Protocol::OpenAI));
     assert!(!k2.contains(&crate::Protocol::Anthropic));
 }
+
+/// #259 审查修复：sideload（插件包）行无条件胜过 bundled——不比 last_updated。
+/// 场景：官方包覆盖内置 code 后，未来某次发版 bump 了该 code 的 bundled 戳（大于
+/// 安装时刻），doc 合并若仍比戳会把 effective doc 静默回退 bundled（DB 行完好但
+/// 不可见）。sideload 行的所有权在插件包，bundled 戳再新也不得夺回。
+#[test]
+fn merge_presets_doc_sideload_row_beats_newer_bundled() {
+    let bundled_stamp = presets()["protocols"]["glm_coding"]["last_updated"]
+        .as_i64()
+        .expect("bundled glm_coding 须带 last_updated");
+    // sideload 行带「旧」戳（安装时刻 < 发版后的 bundled 戳）
+    let sideload = format!(
+        r#"{{"last_updated":{},"homepage":"https://sideload-wins"}}"#,
+        bundled_stamp - 1000
+    );
+    let doc = merge_presets_doc_with_sideload(
+        [("glm_coding", sideload.as_str())],
+        Some(bundled_stamp - 1000),
+        &["glm_coding"],
+    );
+    assert_eq!(
+        doc["protocols"]["glm_coding"]["homepage"],
+        "https://sideload-wins",
+        "sideload 行必须无条件胜出，bundled 戳更新也不得回退"
+    );
+    // 非 sideload 行照旧比戳（旧行不覆盖）
+    let stale = format!(
+        r#"{{"last_updated":{},"homepage":"https://stale"}}"#,
+        bundled_stamp - 1
+    );
+    let doc2 = merge_presets_doc_with_sideload([("glm_coding", stale.as_str())], Some(bundled_stamp - 1), &[]);
+    assert_ne!(doc2["protocols"]["glm_coding"]["homepage"], "https://stale");
+}
