@@ -6,6 +6,8 @@
 
 use std::path::Path;
 
+pub mod catalog;
+
 use aidog_db::{list_plugin_entries, list_plugin_packages, refresh_presets_cache};
 use aidog_plugin::{
     check_platform_code, detect_official, parse_package_manifest, EntryKind, PACKAGE_FILE,
@@ -78,6 +80,59 @@ crate::tauri_command! {
 pub async fn plugin_package_list() -> Result<Vec<PluginPackageSummary>, String> {
     let db = aidog_ctx::db();
     package_summaries(db).await
+}
+}
+
+#[cfg(test)]
+static CATALOG_TEST_CONFIG: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+fn catalog_pubkey() -> Result<PublicKey, String> {
+    #[cfg(test)]
+    if let Some((_, key)) = CATALOG_TEST_CONFIG.lock().unwrap().as_ref() {
+        return aidog_plugin::pubkey_from_b64(key).map_err(|e| format!("validation: {e}"));
+    }
+    aidog_plugin::official_pubkey().map_err(|e| format!("validation: {e}"))
+}
+
+fn catalog_url() -> Result<String, String> {
+    #[cfg(test)]
+    if let Some((url, _)) = CATALOG_TEST_CONFIG.lock().unwrap().as_ref() {
+        return Ok(url.clone());
+    }
+    Ok(std::env::var("AIDOG_PLUGIN_CATALOG_URL")
+        .ok()
+        .filter(|url| !url.trim().is_empty())
+        .unwrap_or_else(|| "https://raw.githubusercontent.com/lazygophers/aidog/master/src-tauri/defaults/plugin-catalog/v1/index.json".into()))
+}
+
+crate::tauri_command! {
+pub async fn plugin_catalog_list() -> Result<serde_json::Value, String> {
+    let entries = catalog::list(aidog_ctx::db(), &catalog_url()?).await?;
+    serde_json::to_value(entries).map_err(|e| format!("catalog: {e}"))
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_catalog_preview(id: String, version: String, sha256: String) -> Result<Vec<String>, String> {
+    let db = aidog_ctx::db();
+    let source = catalog_url()?;
+    let entries = catalog::list(db, &source).await?;
+    let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
+        .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
+    let pubkey = catalog_pubkey()?;
+    catalog::preview(db, &source, entry, &pubkey).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_catalog_install(id: String, version: String, sha256: String, confirm_override_codes: Vec<String>) -> Result<PluginInstallReport, String> {
+    let db = aidog_ctx::db();
+    let source = catalog_url()?;
+    let entries = catalog::list(db, &source).await?;
+    let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
+        .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
+    let pubkey = catalog_pubkey()?;
+    catalog::install(db, &source, entry, &pubkey, &confirm_override_codes).await
 }
 }
 
@@ -220,22 +275,38 @@ async fn install_package_with_root(
     confirm_override_codes: &[String],
     root: &Path,
 ) -> Result<PluginInstallReport, String> {
-    let _install_guard = INSTALL_LOCK.lock().await;
     let package_path = dir.join(PACKAGE_FILE);
     let bytes = std::fs::read(&package_path)
         .map_err(|e| format!("读取 {}: {e}", package_path.display()))?;
+    let sig_text = std::fs::read_to_string(dir.join(PACKAGE_SIG_FILE)).ok();
+    install_package_bytes(db, root, Some(dir), &bytes, sig_text.as_deref(), pubkey, confirm_override_codes).await
+}
+
+/// 唯一安装管线（本地目录与官方 catalog 共用）：INSTALL_LOCK 互斥 → 前置同版
+/// 内容检查 → 版本目录发布 → 单事务入库（失败回滚本次新建目录）。source_dir =
+/// 本地包目录（WASM 模块文件来源）；catalog 路径传 None，其清单禁带 WASM 条目。
+async fn install_package_bytes(
+    db: &aidog_db::Db,
+    root: &Path,
+    source_dir: Option<&Path>,
+    bytes: &[u8],
+    sig_text: Option<&str>,
+    pubkey: &PublicKey,
+    confirm_override_codes: &[String],
+) -> Result<PluginInstallReport, String> {
+    let _install_guard = INSTALL_LOCK.lock().await;
     let manifest = parse_package_manifest(
-        std::str::from_utf8(&bytes).map_err(|e| format!("包清单非 UTF-8：{e}"))?,
+        std::str::from_utf8(bytes).map_err(|e| format!("包清单非 UTF-8：{e}"))?,
     )
     .map_err(|e| e.to_string())?;
 
-    let sig_text = std::fs::read_to_string(dir.join(PACKAGE_SIG_FILE)).ok();
-    let official = detect_official(&bytes, sig_text.as_deref(), pubkey)
+    let official = detect_official(bytes, sig_text, pubkey)
         .map_err(|e| e.to_string())?;
 
     let mut modules = std::collections::BTreeMap::new();
     for entry in &manifest.entries {
         if let Some(wasm) = &entry.wasm {
+            let dir = source_dir.ok_or_else(|| "catalog 包不支持 WASM 条目".to_string())?;
             let path = dir.join(&wasm.path);
             let metadata = std::fs::symlink_metadata(&path)
                 .map_err(|e| format!("读取 WASM 元数据失败：{e}"))?;
@@ -336,7 +407,7 @@ async fn install_package_with_root(
     }
 
     let ts = aidog_db::now();
-    let manifest_text = String::from_utf8_lossy(&bytes).to_string();
+    let manifest_text = String::from_utf8_lossy(bytes).to_string();
     let version_text = manifest.version.to_string();
 
     // 发布前置检查（与安装事务同判据，same_version_conflict）：内容类拒装发生在
@@ -353,7 +424,7 @@ async fn install_package_with_root(
 
     // 版本目录 = 两种形态共用的不可变历史记录（声明式包发布清单快照目录，
     // modules 为空）；目录层逐字节比对兜住 DB 行被升级覆盖后的 A→B→A 场景。
-    let published_dir = if publish_wasm_version(root, &manifest.id, &version_text, &bytes, sig_text.as_deref(), &modules)? {
+    let published_dir = if publish_wasm_version(root, &manifest.id, &version_text, bytes, sig_text, &modules)? {
         Some(root.join("platform").join(&manifest.id).join(&version_text))
     } else {
         None

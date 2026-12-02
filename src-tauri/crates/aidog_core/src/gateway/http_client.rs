@@ -308,6 +308,27 @@ pub async fn build_http_client_system(
     build_http_client(&settings, timeout_secs, conn_timeout_secs, use_proxy).await
 }
 
+/// 非平台出站的无重定向 client：目录下载不得跟随未验证的目标。
+pub async fn build_http_client_system_no_redirect(db: &Arc<Db>) -> Result<reqwest::Client, String> {
+    let settings = load_proxy_client_settings(db).await;
+    let use_proxy = should_use_proxy(&settings, ProxyAttribution::NonPlatform);
+    let mut builder = reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none());
+    if use_proxy {
+        let proxy = settings.to_reqwest_proxy().ok_or("catalog client: invalid proxy settings")?;
+        builder = builder.proxy(proxy);
+    } else {
+        builder = builder.no_proxy();
+    }
+    #[cfg(test)]
+    {
+        builder = builder.dns_resolver(Arc::new(LoopbackOnlyResolver));
+    }
+    builder.build().map_err(|e| format!("catalog client: {e}"))
+}
+
 /// 构造 search 出站 client 工厂（无 DB → Err，调用方显式处理；不静默回落直连绕过代理判定）。
 /// 拆出独立函数供测试直接调用——全局 OnceLock 注入有跨测试污染（register 后 media 等测试
 /// 的回落路径被改写）。

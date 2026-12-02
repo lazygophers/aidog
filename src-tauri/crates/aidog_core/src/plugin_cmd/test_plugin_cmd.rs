@@ -4,7 +4,7 @@
 //! 测试签名用 ed25519-dalek 构造 minisign 形态（信任锚 = 测试公钥，与官方路径同码）。
 
 use super::{install_package_from_dir, package_summaries};
-use aidog_db::test_support::test_db;
+use aidog_db::test_support::{test_db, HomeGuard};
 use aidog_plugin::pubkey_from_b64;
 use ed25519_dalek::{Signer, SigningKey};
 use minisign_verify::PublicKey;
@@ -450,10 +450,162 @@ async fn signed_wasm_digest_rejects_changed_module() {
     assert!(!root.join("platform/sample/2.0.0").exists());
 }
 
+#[tokio::test]
+async fn catalog_bytes_path_precheck_blocks_wasm_version_overwrite() {
+    // catalog 安装走 bytes 入口（source_dir=None）：WASM 版本 1.0.0 已由本地管线
+    // 安装后，catalog 同版声明式清单被前置检查拒（不可变历史不被 catalog 覆盖）；
+    // catalog 清单自带 WASM 条目直接拒。
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let db = test_db().await;
+    let root = tmp.path().join("plugins");
+    let source = tmp.path().join("source");
+    let key = test_pubkey();
+    let module: &[u8] = &[0,97,115,109,1,0,0,0,1,12,2,96,1,127,1,127,96,2,127,127,1,126,3,3,2,0,1,5,3,1,0,1,7,24,3,6,109,101,109,111,114,121,2,0,5,97,108,108,111,99,0,0,3,114,117,110,0,1,10,12,2,4,0,65,0,11,5,0,32,1,173,11];
+    let digest: String = Sha256::digest(module).iter().map(|b| format!("{b:02x}")).collect();
+    let mut pkg = non_official_package("sample", &["sample/demo"]);
+    pkg["entries"][0]["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"1", "sha256":digest});
+    let contract: Vec<_> = aidog_plugin::OPERATIONS.iter().flat_map(|operation| aidog_plugin::CLIENT_FORMATS.iter().map(move |format| {
+        let supported = *operation == "convert_request" && *format == "default";
+        serde_json::json!({"endpoint":"default/0", "operation":operation, "client_format":format, "state":if supported {"supported"} else {"unsupported"}, "binding":if supported {Some("run")} else {None}})
+    })).collect();
+    pkg["entries"][0]["contract"] = serde_json::json!(contract);
+    pkg["entries"][0]["exports"] = serde_json::json!(["run"]);
+    write_package(&source, &pkg, false);
+    std::fs::write(source.join("adapter.wasm"), module).unwrap();
+    super::install_package_with_root(&db, &source, &key, &[], &root).await.unwrap();
+
+    // catalog：同 id 同版 1.0.0 的声明式清单（无 WASM）→ 前置检查拒。
+    let mut plain = non_official_package("sample", &["sample/demo"]);
+    plain["entries"][0]["models"][0]["price"]["input"] = serde_json::json!(9.0);
+    let plain_bytes = serde_json::to_vec(&plain).unwrap();
+    let error = super::install_package_bytes(&db, &root, None, &plain_bytes, None, &key, &[]).await.unwrap_err();
+    assert!(error.contains("同版本"), "{error}");
+    assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
+    assert!(root.join("platform/sample/1.0.0/adapter.wasm").exists(), "wasm version dir untouched");
+
+    // catalog 清单自带 WASM 条目 → 无 source_dir，拒。
+    let wasm_bytes = serde_json::to_vec(&pkg).unwrap();
+    let error = super::install_package_bytes(&db, &root, None, &wasm_bytes, None, &key, &[]).await.unwrap_err();
+    assert!(error.contains("WASM"), "{error}");
+    assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
+}
+
+#[tokio::test]
+async fn catalog_local_source_checks_integrity_signature_and_version() {
+    use sha2::{Digest, Sha256};
+    // catalog 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
+    let db = test_db().await;
+    let body = serde_json::to_vec(&non_official_package("acme", &["acme/a"])).unwrap();
+    let signature = sign_manifest(&body);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let entry = serde_json::json!({"id":"acme", "version":"1.0.0", "url":"package",
+        "signature_url":"signature", "sha256":Sha256::digest(&body).iter().map(|byte| format!("{byte:02x}")).collect::<String>()});
+    let catalog = serde_json::to_string(&vec![entry]).unwrap();
+    let requests = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let package_requests = requests.clone();
+    let router = axum::Router::new()
+        .route("/catalog", axum::routing::get(move || async move { catalog }))
+        .route("/package", axum::routing::get(move || async move { package_requests.fetch_add(1, std::sync::atomic::Ordering::SeqCst); body }))
+        .route("/redirect", axum::routing::get(|| async { axum::response::Redirect::temporary("/package") }))
+        .route("/signature", axum::routing::get(move || async move { signature }))
+        .route("/bad-signature", axum::routing::get(|| async { "bad" }));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let mut entries = super::catalog::list(&db, &format!("{base}/catalog")).await.unwrap();
+    assert_eq!(entries.len(), 1);
+    let entry = entries.pop().unwrap();
+    assert!(super::catalog::preview(&db, &format!("{base}/catalog"), &entry, &test_pubkey()).await.unwrap().is_empty());
+    assert!(package_summaries(&db).await.unwrap().is_empty());
+    let before = requests.load(std::sync::atomic::Ordering::SeqCst);
+    for invalid in ["../outside", "/outside", "https://example.invalid/package", "%2e%2e/package", "folder//package"] {
+        let mut rejected = entry.clone();
+        rejected.signature_url = invalid.into();
+        assert!(super::catalog::preview(&db, &format!("{base}/catalog"), &rejected, &test_pubkey()).await.is_err());
+    }
+    let mut redirected = entry.clone();
+    redirected.url = "redirect".into();
+    assert!(super::catalog::preview(&db, &format!("{base}/catalog"), &redirected, &test_pubkey()).await.is_err());
+    assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), before);
+    let result = super::catalog::install(&db, &format!("{base}/catalog"), &entry, &test_pubkey(), &[]).await.unwrap();
+    assert!(result.official);
+    assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
+    let mut bad = entry.clone();
+    bad.sha256 = "0".into();
+    assert!(super::catalog::install(&db, &format!("{base}/catalog"), &bad, &test_pubkey(), &[]).await.unwrap_err().contains("SHA-256"));
+    bad = entry.clone();
+    bad.signature_url = "bad-signature".into();
+    assert!(super::catalog::install(&db, &format!("{base}/catalog"), &bad, &test_pubkey(), &[]).await.unwrap_err().contains("validation"));
+    bad = entry.clone();
+    bad.version = "2.0.0".into();
+    assert!(super::catalog::install(&db, &format!("{base}/catalog"), &bad, &test_pubkey(), &[]).await.unwrap_err().contains("version"));
+    bad.url = "missing".into();
+    assert!(super::catalog::install(&db, &format!("{base}/catalog"), &bad, &test_pubkey(), &[]).await.unwrap_err().contains("download"));
+    assert!(super::catalog::list(&db, &format!("{base}/missing")).await.unwrap_err().contains("catalog"));
+    assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
+    server.abort();
+}
+
+#[tokio::test]
+async fn catalog_http_commands_install_signed_fixture() {
+    use sha2::{Digest, Sha256};
+    let _lock = crate::test_app_ctx::ctx_tests_lock().await;
+    // catalog 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
+    let _db = crate::test_app_ctx::test_db().await;
+    let body = serde_json::to_vec(&non_official_package("catalog-test", &["catalog-test/a"])).unwrap();
+    let signature = sign_manifest(&body);
+    let source = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", source.local_addr().unwrap());
+    let hash: String = Sha256::digest(&body).iter().map(|byte| format!("{byte:02x}")).collect();
+    let entry = serde_json::json!({"id":"catalog-test", "version":"1.0.0", "url":"package", "signature_url":"signature", "sha256":hash});
+    let source_app = axum::Router::new()
+        .route("/catalog", axum::routing::get(move || async move { axum::Json(vec![entry]) }))
+        .route("/package", axum::routing::get(move || async move { body }))
+        .route("/signature", axum::routing::get(move || async move { signature }));
+    let source_task = tokio::spawn(async move { axum::serve(source, source_app).await.unwrap() });
+    let signing = SigningKey::from_bytes(&[7u8; 32]);
+    let mut key = Vec::new();
+    key.extend_from_slice(b"Ed");
+    key.extend_from_slice(&[0xABu8; 8]);
+    key.extend_from_slice(&signing.verifying_key().to_bytes());
+    let key = b64(format!("untrusted comment: test\n{}\n", b64(&key)).as_bytes());
+    *super::CATALOG_TEST_CONFIG.lock().unwrap() = Some((format!("{base}/catalog"), key));
+    let management = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", management.local_addr().unwrap());
+    let app = axum::Router::new()
+        .route("/plugin_catalog_list", axum::routing::post(super::plugin_catalog_list::http))
+        .route("/plugin_catalog_preview", axum::routing::post(super::plugin_catalog_preview::http))
+        .route("/plugin_catalog_install", axum::routing::post(super::plugin_catalog_install::http))
+        .route("/plugin_package_list", axum::routing::post(super::plugin_package_list::http));
+    let management_task = tokio::spawn(async move { axum::serve(management, app).await.unwrap() });
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let call = |name: &str, payload: serde_json::Value| client.post(format!("{endpoint}/{name}")).json(&payload).send();
+    let list: serde_json::Value = call("plugin_catalog_list", serde_json::json!({})).await.unwrap().json().await.unwrap();
+    assert_eq!(list[0]["id"], "catalog-test");
+    let selected = serde_json::json!({"id":"catalog-test", "version":"1.0.0", "sha256":hash});
+    let preview: serde_json::Value = call("plugin_catalog_preview", selected.clone()).await.unwrap().json().await.unwrap();
+    assert_eq!(preview, serde_json::json!([]));
+    let before: serde_json::Value = call("plugin_package_list", serde_json::json!({})).await.unwrap().json().await.unwrap();
+    assert!(!before.as_array().unwrap().iter().any(|p| p["id"] == "catalog-test"));
+    let mut install = selected;
+    install["confirmOverrideCodes"] = serde_json::json!([]);
+    assert!(call("plugin_catalog_install", install).await.unwrap().status().is_success());
+    let after: serde_json::Value = call("plugin_package_list", serde_json::json!({})).await.unwrap().json().await.unwrap();
+    assert!(after.as_array().unwrap().iter().any(|p| p["id"] == "catalog-test" && p["version"] == "1.0.0"));
+    *super::CATALOG_TEST_CONFIG.lock().unwrap() = None;
+    source_task.abort();
+    management_task.abort();
+}
+
+
 // ── 验收 1：智谱 fixture 安装 + 各配置分别归属 ──
 
 #[tokio::test]
 async fn zhipu_fixture_installs_and_separates_per_platform_config() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("zhipu"), &zhipu_package("1.0.0", 1.0), true);
@@ -492,6 +644,8 @@ async fn zhipu_fixture_installs_and_separates_per_platform_config() {
 
 #[tokio::test]
 async fn declarative_config_flows_through_host_consumers() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acmeflow"), &non_official_package("acmeflow", &["acmeflow/glm"]), false);
@@ -547,6 +701,8 @@ async fn declarative_config_flows_through_host_consumers() {
 
 #[tokio::test]
 async fn non_official_package_without_prefix_rejected() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acme"), &non_official_package("acme", &["bare"]), false);
@@ -560,6 +716,8 @@ async fn non_official_package_without_prefix_rejected() {
 
 #[tokio::test]
 async fn prefixed_non_official_code_activates() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acmefx"), &non_official_package("acmefx", &["acmefx/models"]), false);
@@ -570,6 +728,8 @@ async fn prefixed_non_official_code_activates() {
 
 #[tokio::test]
 async fn tampered_signature_rejected() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("evil"), &non_official_package("evil", &["evil/x"]), true);
@@ -587,6 +747,8 @@ async fn tampered_signature_rejected() {
 
 #[tokio::test]
 async fn mixed_package_registers_middleware_as_pending() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let mut pkg = non_official_package("acmemix", &["acmemix/models"]);
     pkg["entries"].as_array_mut().unwrap().push(serde_json::json!({
@@ -612,6 +774,8 @@ async fn mixed_package_registers_middleware_as_pending() {
 
 #[tokio::test]
 async fn duplicate_code_within_package_rejects_whole_package() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let mut pkg = non_official_package("acme", &["acme/a", "acme/a"]);
     pkg["entries"].as_array_mut().unwrap()[1]["id"] = serde_json::json!("dup_code_entry");
@@ -624,6 +788,8 @@ async fn duplicate_code_within_package_rejects_whole_package() {
 
 #[tokio::test]
 async fn cross_package_code_conflict_rejected() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let d1 = write_package(&tmp.path().join("acmecross"), &non_official_package("acmecross", &["acmecross/x"]), false);
@@ -642,6 +808,8 @@ async fn cross_package_code_conflict_rejected() {
 
 #[tokio::test]
 async fn builtin_override_requires_per_item_confirmation() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("zhipu"), &zhipu_package("1.0.0", 1.0), true);
@@ -660,6 +828,8 @@ async fn builtin_override_requires_per_item_confirmation() {
 
 #[tokio::test]
 async fn upgrade_applies_new_defaults_and_keeps_user_rows() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let v1 = write_package(&tmp.path().join("v1"), &zhipu_package("1.0.0", 1.0), true);
@@ -686,6 +856,8 @@ async fn upgrade_applies_new_defaults_and_keeps_user_rows() {
 
 #[tokio::test]
 async fn invalid_contract_update_preserves_active_package() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().unwrap();
     let v1 = write_package(&tmp.path().join("v1"), &non_official_package("acmeinv", &["acmeinv/a", "acmeinv/b"]), false);
@@ -709,6 +881,8 @@ async fn invalid_contract_update_preserves_active_package() {
 
 #[tokio::test]
 async fn contract_entries_install_and_intercept_unsupported() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     use aidog_plugin::{ensure_supported, parse_package_manifest, CLIENT_FORMATS, OPERATIONS};
     let db = test_db().await;
     let tmp = tempfile::tempdir().unwrap();
@@ -770,6 +944,8 @@ async fn count_user_platform_rows(db: &aidog_db::Db) -> usize {
 
 #[tokio::test]
 async fn seed_registry_leaves_sideload_rows_alone() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     crate::gateway::price_sync::seed_registry_from_bundled(&db).await.expect("seed");
     let bundled_glm = aidog_db::registry::bundled_platform_files()
