@@ -430,6 +430,34 @@ mod tests {
         assert_eq!(r.text().await.unwrap(), "ok");
     }
 
+    /// `build_http_client_system_no_redirect` 不得跟随重定向（issue #273 URL 侧载仅 HTTPS：
+    /// https→http 降级重定向同样被 Policy::none 拦下，307 原样返回、目标路由零命中）。
+    #[tokio::test]
+    async fn no_redirect_client_does_not_follow_redirect() {
+        let db = Arc::new(aidog_db::test_support::test_db().await);
+        let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let target_hits = hits.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let router = axum::Router::new()
+            .route(
+                "/redirect",
+                axum::routing::get(|| async { axum::response::Redirect::temporary("/target") }),
+            )
+            .route(
+                "/target",
+                axum::routing::get(move || async move {
+                    target_hits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    "reached"
+                }),
+            );
+        tokio::spawn(async move { axum::serve(listener, router).await.ok() });
+        let c = build_http_client_system_no_redirect(&db).await.unwrap();
+        let r = c.get(format!("http://{addr}/redirect")).send().await.unwrap();
+        assert_eq!(r.status(), 307);
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
     #[test]
     fn platform_proxy_enabled_empty_returns_none() {
         assert_eq!(platform_proxy_enabled(""), None);
