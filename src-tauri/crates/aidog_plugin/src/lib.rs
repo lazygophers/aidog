@@ -8,6 +8,7 @@
 //!
 //! 加载层负责重复插件 id 判定（DB 唯一约束兜底在票 05 落）。
 
+mod contract;
 mod loader;
 mod manifest;
 mod package;
@@ -29,6 +30,7 @@ pub use package::{
     check_platform_code, parse_package_manifest, EntryKind, PackageEntry, PackageManifest,
     ENTRY_KINDS,
 };
+pub use contract::{ensure_supported, validate_contract, EndpointContract, CLIENT_FORMATS, OPERATIONS};
 pub use signature::{
     detect_official, official_pubkey, pubkey_from_b64, verify_signature, SignatureError,
     PACKAGE_FILE, PACKAGE_SIG_FILE, UPDATER_RPK_B64,
