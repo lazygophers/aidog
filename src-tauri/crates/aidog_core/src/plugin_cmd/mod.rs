@@ -111,11 +111,21 @@ pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSum
     Ok(out)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum AdapterCallError {
+    Storage(String),
+    Adapt(aidog_plugin::AdaptError),
+}
+
+impl From<String> for AdapterCallError {
+    fn from(error: String) -> Self { Self::Storage(error) }
+}
+
 /// 调用已安装的平台适配器；声明式平台返回 None。
 pub async fn adapt_installed(
     db: &aidog_db::Db, code: &str, endpoint: &str, operation: &str,
     client_format: &str, input: &serde_json::Value, limits: aidog_plugin::RuntimeLimits,
-) -> Result<Option<serde_json::Value>, String> {
+) -> Result<Option<serde_json::Value>, AdapterCallError> {
     let root = crate::shared::aidog_data_dir()?.join("plugins");
     adapt_installed_at((db, &root), code, endpoint, operation, client_format, input, limits).await
 }
@@ -123,27 +133,24 @@ pub async fn adapt_installed(
 async fn adapt_installed_at(
     (db, root): (&aidog_db::Db, &Path), code: &str, endpoint: &str, operation: &str,
     client_format: &str, input: &serde_json::Value, limits: aidog_plugin::RuntimeLimits,
-) -> Result<Option<serde_json::Value>, String> {
+) -> Result<Option<serde_json::Value>, AdapterCallError> {
     use std::io::Read;
     use sha2::{Digest, Sha256};
-    let entries = list_plugin_entries(db).await?;
-    let Some(row) = entries.iter().find(|entry| entry.kind == "platform" && entry.code == code && entry.status == "active") else { return Ok(None); };
-    let packages = list_plugin_packages(db).await?;
-    let package = packages.iter().find(|package| package.id == row.package_id).ok_or("插件包记录缺失")?;
-    let manifest = parse_package_manifest(&package.manifest_json).map_err(|e| e.to_string())?;
-    let entry = manifest.entries.iter().find(|entry| entry.id == row.entry_id).ok_or("插件条目缺失")?;
+    let Some((entry_id, manifest_json)) = aidog_db::active_plugin_manifest(db, code.to_string()).await? else { return Ok(None); };
+    let manifest = parse_package_manifest(&manifest_json).map_err(|e| e.to_string())?;
+    let entry = manifest.entries.iter().find(|entry| entry.id == entry_id && entry.code == code).ok_or_else(|| AdapterCallError::Storage("插件条目缺失".into()))?;
     let Some(wasm) = &entry.wasm else { return Ok(None); };
-    aidog_plugin::ensure_supported(&entry.contract, endpoint, operation, client_format)?;
+    aidog_plugin::ensure_supported(&entry.contract, endpoint, operation, client_format).map_err(|error| AdapterCallError::Adapt(aidog_plugin::AdaptError::Unsupported(error)))?;
     let path = root.join("platform").join(&manifest.id).join(manifest.version.to_string()).join(&wasm.path);
     let mut module = Vec::new();
     std::fs::File::open(path).map_err(|e| e.to_string())?.take(16 * 1024 * 1024 + 1)
         .read_to_end(&mut module).map_err(|e| e.to_string())?;
-    if module.len() > 16 * 1024 * 1024 { return Err("WASM 文件超过大小上限".into()); }
+    if module.len() > 16 * 1024 * 1024 { return Err(AdapterCallError::Adapt(aidog_plugin::AdaptError::ResourceLimit)); }
     let digest: String = Sha256::digest(&module).iter().map(|byte| format!("{byte:02x}")).collect();
-    if digest != wasm.sha256 { return Err("WASM SHA-256 不匹配".into()); }
+    if digest != wasm.sha256 { return Err(AdapterCallError::Storage("WASM SHA-256 不匹配".into())); }
     let bindings: Vec<_> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
-    let runtime = aidog_plugin::Runtime::new(&module, &bindings, limits).map_err(|e| format!("{e:?}"))?;
-    runtime.adapt(&entry.contract, endpoint, operation, client_format, input).map(Some).map_err(|e| format!("{e:?}"))
+    let runtime = aidog_plugin::Runtime::new(&module, &bindings, limits).map_err(AdapterCallError::Adapt)?;
+    runtime.adapt(&entry.contract, endpoint, operation, client_format, input).map(Some).map_err(AdapterCallError::Adapt)
 }
 
 fn publish_wasm_version(

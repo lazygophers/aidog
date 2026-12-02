@@ -69,6 +69,33 @@ fn install(id: &str, codes: &[&str], middleware: bool) -> PluginPackageInstall {
 }
 
 #[tokio::test]
+async fn active_manifest_reads_one_consistent_snapshot_during_updates() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    install_plugin_package(&db, install("sample", &["sample/demo"], false)).await.unwrap();
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute_batch("BEGIN; UPDATE plugin_entry SET entry_id='one' WHERE package_id='sample'; UPDATE plugin_package SET manifest_json='{\"version\":\"one\"}' WHERE id='sample'; COMMIT;")
+    }).await.unwrap();
+    let writer = db.clone();
+    let task = tokio::spawn(async move {
+        for i in 0..50 {
+            let version = if i % 2 == 0 { "two" } else { "one" };
+            writer.call_traced(None, std::panic::Location::caller(), move |conn| {
+                let tx = conn.transaction()?;
+                tx.execute("UPDATE plugin_entry SET entry_id=?1 WHERE package_id='sample'", [version])?;
+                tx.execute("UPDATE plugin_package SET manifest_json=?1 WHERE id='sample'", [format!("{{\"version\":\"{version}\"}}")])?;
+                tx.commit()
+            }).await.unwrap();
+        }
+    });
+    for _ in 0..100 {
+        let (entry_id, json) = active_plugin_manifest(&db, "sample/demo".into()).await.unwrap().unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(manifest["version"], entry_id);
+    }
+    task.await.unwrap();
+}
+
+#[tokio::test]
 async fn install_writes_package_entries_and_mirror_rows() {
     let db = test_db().await;
     install_plugin_package(&db, install("zhipu", &["glm", "glm_coding"], true))
