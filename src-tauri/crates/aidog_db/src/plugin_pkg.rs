@@ -369,6 +369,38 @@ pub fn list_plugin_entries(
     }
 }
 
+/// 平台条目 code 的镜像表来源列（#264 来源列；详情页展示用）。缺行 = 不返回。
+#[track_caller]
+pub fn platform_preset_sources(
+    db: &Db,
+    codes: Vec<String>,
+) -> impl std::future::Future<Output = Result<Vec<(String, String)>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        if codes.is_empty() {
+            return Ok(Vec::new());
+        }
+        db.call_read_platform_traced(None, __db_caller, move |conn| {
+            let mut result = Vec::new();
+            for code in codes {
+                let source: Option<String> = conn
+                    .query_row(
+                        "SELECT source FROM platform_preset WHERE deleted_at = 0 AND code = ?1",
+                        params![code],
+                        |r| r.get(0),
+                    )
+                    .ok();
+                if let Some(source) = source {
+                    result.push((code, source));
+                }
+            }
+            Ok(result)
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
 /// 非 bundled 来源的 preset code 集（灌种 diff 跳过与安装冲突检查共用）。
 #[track_caller]
 pub fn sideload_preset_codes(
