@@ -73,6 +73,20 @@ pub async fn seed_registry_from_bundled(db: &Db) -> Result<PriceSyncResult, Stri
 
     let (mut added, mut updated, mut unchanged) = (0u32, 0u32, 0u32);
 
+    // 插件外装行（#259/#264）：source != 'bundled' 的行归插件包所有，bundled 灌种
+    // 不 diff 不 upsert（内置内容冲掉插件覆盖 = 升级后默认配置回退）；prune 只删
+    // bundled 行（prune_model_entries / prune_platform_presets 的来源守卫），两不相扰。
+    // 注意：装了插件包后镜像表行数 > 内置清单数，上方的 stamp+count 快速路径因此
+    // 必走慢路径 diff——保守正确（多一次全表 diff），不为它加计数补偿。
+    let sideload_presets: HashSet<String> = aidog_db::sideload_preset_codes(db)
+        .await?
+        .into_iter()
+        .collect();
+    let sideload_keys: HashSet<(String, String)> = aidog_db::sideload_model_keys(db)
+        .await?
+        .into_iter()
+        .collect();
+
     let old_presets: HashMap<String, String> = aidog_db::select_platform_presets(db)
         .await?
         .into_iter()
@@ -80,18 +94,24 @@ pub async fn seed_registry_from_bundled(db: &Db) -> Result<PriceSyncResult, Stri
         .collect();
     let presets: Vec<PlatformPreset> = presets
         .into_iter()
-        .filter(|p| match old_presets.get(&p.code) {
-            None => {
-                added += 1;
-                true
-            }
-            Some(old) if *old == p.preset_data => {
+        .filter(|p| {
+            if sideload_presets.contains(&p.code) {
                 unchanged += 1;
-                false
+                return false;
             }
-            Some(_) => {
-                updated += 1;
-                true
+            match old_presets.get(&p.code) {
+                None => {
+                    added += 1;
+                    true
+                }
+                Some(old) if *old == p.preset_data => {
+                    unchanged += 1;
+                    false
+                }
+                Some(_) => {
+                    updated += 1;
+                    true
+                }
             }
         })
         .collect();
@@ -109,18 +129,24 @@ pub async fn seed_registry_from_bundled(db: &Db) -> Result<PriceSyncResult, Stri
     let entries: Vec<ModelEntry> = entries
         .into_iter()
         .filter(
-            |e| match old_entries.get(&(e.platform_code.clone(), e.model_id.clone())) {
-                None => {
-                    added += 1;
-                    true
-                }
-                Some(old) if *old == e.price_data => {
+            |e| {
+                if sideload_keys.contains(&(e.platform_code.clone(), e.model_id.clone())) {
                     unchanged += 1;
-                    false
+                    return false;
                 }
-                Some(_) => {
-                    updated += 1;
-                    true
+                match old_entries.get(&(e.platform_code.clone(), e.model_id.clone())) {
+                    None => {
+                        added += 1;
+                        true
+                    }
+                    Some(old) if *old == e.price_data => {
+                        unchanged += 1;
+                        false
+                    }
+                    Some(_) => {
+                        updated += 1;
+                        true
+                    }
                 }
             },
         )
