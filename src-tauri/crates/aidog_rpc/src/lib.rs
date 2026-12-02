@@ -131,6 +131,8 @@ rpc_routes! {
     mutating aidog_core::plugin_cmd::plugin_install,
     mutating aidog_core::plugin_cmd::plugin_install_from_url,
     readonly aidog_core::plugin_cmd::plugin_package_list,
+    readonly aidog_core::plugin_cmd::plugin_uninstall_preview,
+    mutating aidog_core::plugin_cmd::plugin_uninstall,
     readonly aidog_core::plugin_cmd::plugin_catalog_list,
     readonly aidog_core::plugin_cmd::plugin_catalog_preview,
     mutating aidog_core::plugin_cmd::plugin_catalog_install,
