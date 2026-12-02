@@ -1,0 +1,28 @@
+import { expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "../test/render";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("../services/transport", () => ({ invoke }));
+import { OfficialCatalog } from "./OfficialCatalog";
+
+it("requires each override before installing the previewed version", async () => {
+  invoke.mockImplementation(async (name: string) => {
+    if (name === "plugin_catalog_list") return [{ id: "demo", version: "1.0.0", sha256: "hash" }];
+    if (name === "plugin_package_list") return [];
+    if (name === "plugin_catalog_preview") return ["glm", "openai"];
+    return {};
+  });
+  render(<OfficialCatalog />);
+  fireEvent.click(await screen.findByTestId(/^catalog-preview-demo-/));
+  const install = await screen.findByTestId("catalog-confirm-install");
+  expect(install).toBeDisabled();
+  fireEvent.click(screen.getByTestId("catalog-override-glm"));
+  expect(install).toBeDisabled();
+  fireEvent.click(screen.getByTestId("catalog-override-openai"));
+  expect(install).toBeEnabled();
+  expect(invoke).not.toHaveBeenCalledWith("plugin_catalog_install", expect.anything());
+  fireEvent.click(install);
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("plugin_catalog_install", {
+    id: "demo", version: "1.0.0", sha256: "hash", confirmOverrideCodes: ["glm", "openai"],
+  }));
+});
