@@ -1,6 +1,8 @@
 use std::time::Duration;
 use wasmtime::{Config, Engine, Instance, Module, ResourceLimiter, Store, StoreLimits, StoreLimitsBuilder, Trap};
 
+static CALL_ADMISSION: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 struct LimitedStore {
     limits: StoreLimits,
     denied: bool,
@@ -39,7 +41,6 @@ pub struct Runtime {
     engine: Engine,
     module: Module,
     limits: RuntimeLimits,
-    call_lock: std::sync::Mutex<()>,
 }
 
 impl Runtime {
@@ -48,12 +49,18 @@ impl Runtime {
         config.epoch_interruption(true);
         let engine = Engine::new(&config).map_err(|e| AdaptError::InvalidModule(e.to_string()))?;
         let module = Module::new(&engine, bytes).map_err(|e| AdaptError::InvalidModule(e.to_string()))?;
+        if module.imports().next().is_some() {
+            return Err(AdaptError::InvalidModule("imports are not supported".into()));
+        }
+        if module.resources_required().num_memories > 1 {
+            return Err(AdaptError::InvalidModule("at most one linear memory is supported".into()));
+        }
         for name in required_exports {
             if !module.exports().any(|export| export.name() == *name && matches!(export.ty(), wasmtime::ExternType::Func(_))) {
                 return Err(AdaptError::InvalidModule(format!("missing function export {name}")));
             }
         }
-        Ok(Self { engine, module, limits, call_lock: std::sync::Mutex::new(()) })
+        Ok(Self { engine, module, limits })
     }
 
     pub fn validate_abi(&self, bindings: &[&str]) -> Result<(), AdaptError> {
@@ -86,7 +93,7 @@ impl Runtime {
             .and_then(|item| item.binding.as_deref()).ok_or_else(|| AdaptError::InvalidModule("missing binding".into()))?;
         let input = serde_json::to_vec(input).map_err(|e| AdaptError::Trap(e.to_string()))?;
         if input.len() > self.limits.memory_bytes || input.len() > i32::MAX as usize { return Err(AdaptError::ResourceLimit); }
-        let _guard = self.call_lock.lock().map_err(|e| AdaptError::Trap(e.to_string()))?;
+        let _guard = CALL_ADMISSION.lock().map_err(|e| AdaptError::Trap(e.to_string()))?;
         let limits = StoreLimitsBuilder::new().memory_size(self.limits.memory_bytes).trap_on_grow_failure(true).build();
         let mut store = Store::new(&self.engine, LimitedStore { limits, denied: false });
         store.limiter(|state| state);
@@ -125,7 +132,7 @@ impl Runtime {
 
     #[cfg(test)]
     fn call(&self, entry: &str) -> Result<i32, AdaptError> {
-        let _guard = self.call_lock.lock().map_err(|e| AdaptError::Trap(e.to_string()))?;
+        let _guard = CALL_ADMISSION.lock().map_err(|e| AdaptError::Trap(e.to_string()))?;
         let limits: StoreLimits = StoreLimitsBuilder::new().memory_size(self.limits.memory_bytes).trap_on_grow_failure(true).build();
         let mut store = Store::new(&self.engine, limits);
         store.limiter(|limits| limits);
@@ -175,6 +182,33 @@ mod tests {
         7,24,3,6,109,101,109,111,114,121,2,0,5,97,108,108,111,99,0,0,3,114,117,110,0,1,
         10,12,2,4,0,65,0,11,5,0,32,1,173,11,
     ];
+
+    #[test]
+    fn concurrent_calls_use_process_wide_admission() {
+        let guard = CALL_ADMISSION.lock().unwrap();
+        let runtime = Runtime::new(JSON_MODULE, &["run", "alloc"], limits()).unwrap();
+        let contract = vec![crate::EndpointContract { endpoint: "default/0".into(), operation: "convert_request".into(), client_format: "default".into(), state: "supported".into(), binding: Some("run".into()) }];
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            started_tx.send(()).unwrap();
+            let result = runtime.adapt(&contract, "default/0", "convert_request", "default", &serde_json::json!({}));
+            done_tx.send(result).unwrap();
+        });
+        started_rx.recv().unwrap();
+        assert!(done_rx.recv_timeout(Duration::from_millis(50)).is_err());
+        drop(guard);
+        assert_eq!(done_rx.recv_timeout(Duration::from_secs(1)).unwrap(), Ok(serde_json::json!({})));
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn rejects_unlinked_imports_and_multiple_memories() {
+        let imported = &[0,97,115,109,1,0,0,0,1,4,1,96,0,0,2,7,1,1,109,1,102,0,0];
+        let memories = &[0,97,115,109,1,0,0,0,5,5,2,0,1,0,1];
+        assert!(matches!(Runtime::new(imported, &[], limits()), Err(AdaptError::InvalidModule(_))));
+        assert!(matches!(Runtime::new(memories, &[], limits()), Err(AdaptError::InvalidModule(_))));
+    }
 
     #[test]
     fn json_abi_enforces_contract_and_limits() {

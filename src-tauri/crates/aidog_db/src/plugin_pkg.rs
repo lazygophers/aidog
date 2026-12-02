@@ -12,7 +12,7 @@
 //! - middleware 条目只落 `plugin_entry`，status='registered'（已登记、未执行）；
 //!   宿主不认识 type 不报错（schema 校验仅最小字段，类型语义归对应票）。
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -71,6 +71,18 @@ pub fn install_plugin_package(
     async move {
         db.call_traced(None, __db_caller, move |conn| {
             let tx = conn.transaction()?;
+            let existing: Option<(String, String)> = tx.query_row(
+                "SELECT version, manifest_json FROM plugin_package WHERE id = ?1",
+                params![input.package.id], |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()?;
+            if let Some((version, old)) = existing && version == input.package.version {
+                let previous: serde_json::Value = serde_json::from_str(&old).unwrap_or_default();
+                let current: serde_json::Value = serde_json::from_str(&input.package.manifest_json).unwrap_or_default();
+                let has_wasm = |value: &serde_json::Value| value["entries"].as_array().is_some_and(|entries| entries.iter().any(|entry| entry.get("wasm").is_some_and(|wasm| !wasm.is_null())));
+                if (has_wasm(&previous) || has_wasm(&current)) && previous != current {
+                    return Err(rusqlite::Error::InvalidParameterName("same version has different WASM package content".into()));
+                }
+            }
             let ts = now();
             tx.execute(
                 "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at)
@@ -191,6 +203,21 @@ pub fn install_plugin_package(
         .map_err(|e| e.to_string())
         // 写成功才失效计费缓存（镜像行被改写，同 upsert_model_entries 的钩子位置）。
         .inspect(|_| db.invalidate_model_entry_cache())
+    }
+}
+
+/// 在同一查询快照中读取活动平台条目与包清单。
+#[track_caller]
+pub fn active_plugin_manifest(db: &Db, code: String) -> impl std::future::Future<Output = Result<Option<(String, String)>, String>> + '_ {
+    let caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, caller, move |conn| {
+            conn.query_row(
+                "SELECT e.entry_id, p.manifest_json FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND e.code = ?1",
+                params![code],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()
+        }).await.map_err(|error| error.to_string())
     }
 }
 

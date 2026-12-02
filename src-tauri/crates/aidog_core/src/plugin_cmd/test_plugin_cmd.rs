@@ -163,8 +163,8 @@ async fn wasm_install_persists_verified_module() {
     let input = serde_json::json!({"message":"hello"});
     assert_eq!(super::adapt_installed_at((&db, &root), "sample/demo", "default/0", "convert_request", "default", &input, limits).await.unwrap(), Some(input.clone()));
     let tight = aidog_plugin::RuntimeLimits { memory_bytes: 32768, ..limits };
-    assert!(super::adapt_installed_at((&db, &root), "sample/demo", "default/0", "convert_request", "default", &input, tight).await.unwrap_err().contains("ResourceLimit"));
-    assert!(super::adapt_installed_at((&db, &root), "sample/demo", "default/0", "convert_response", "default", &input, limits).await.unwrap_err().contains("unsupported"));
+    assert_eq!(super::adapt_installed_at((&db, &root), "sample/demo", "default/0", "convert_request", "default", &input, tight).await.unwrap_err(), super::AdapterCallError::Adapt(aidog_plugin::AdaptError::ResourceLimit));
+    assert!(matches!(super::adapt_installed_at((&db, &root), "sample/demo", "default/0", "convert_response", "default", &input, limits).await, Err(super::AdapterCallError::Adapt(aidog_plugin::AdaptError::Unsupported(_)))));
     pkg["version"] = serde_json::json!("2.0.0");
     pkg["entries"][0]["wasm"]["interface_version"] = serde_json::json!("2");
     write_package(&source, &pkg, false);
@@ -181,6 +181,31 @@ async fn wasm_install_persists_verified_module() {
     let error = super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap_err();
     assert!(error.contains("missing function export"), "{error}");
     assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
+}
+
+#[tokio::test]
+async fn same_version_cannot_change_between_wasm_and_declarative() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let db = test_db().await;
+    let source = tmp.path().join("source");
+    let root = tmp.path().join("plugins");
+    let module: &[u8] = &[0,97,115,109,1,0,0,0,1,12,2,96,1,127,1,127,96,2,127,127,1,126,3,3,2,0,1,5,3,1,0,1,7,24,3,6,109,101,109,111,114,121,2,0,5,97,108,108,111,99,0,0,3,114,117,110,0,1,10,12,2,4,0,65,0,11,5,0,32,1,173,11];
+    let digest: String = Sha256::digest(module).iter().map(|b| format!("{b:02x}")).collect();
+    let mut plain = non_official_package("sample", &["sample/demo"]);
+    let mut wasm = plain.clone();
+    wasm["entries"][0]["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"1", "sha256":digest});
+    write_package(&source, &plain, false);
+    std::fs::write(source.join("adapter.wasm"), module).unwrap();
+    super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap();
+    write_package(&source, &wasm, false);
+    assert!(super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.is_err());
+    plain["version"] = serde_json::json!("2.0.0");
+    wasm["version"] = serde_json::json!("2.0.0");
+    write_package(&source, &wasm, false);
+    super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap();
+    write_package(&source, &plain, false);
+    assert!(super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.is_err());
 }
 
 #[tokio::test]
