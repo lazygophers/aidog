@@ -1,5 +1,7 @@
 use serde_json::json;
 
+use crate::wire::WireProtocol;
+
 use crate::protocols::gemini::convert::*;
 
 fn req(messages: Vec<Message>) -> ChatRequest {
@@ -840,8 +842,8 @@ fn parse_gemini_response_grounding_becomes_search_result_blocks() {
     // 端到端：wire=gemini → client=anthropic，渲染进 content
     let out = crate::converter::convert_response(
         &body,
-        &aidog_db::models::Protocol::Gemini,
-        &aidog_db::models::Protocol::Anthropic,
+        &WireProtocol::GEMINI,
+        &WireProtocol::ANTHROPIC,
         "m",
     )
     .expect("convert");
@@ -908,7 +910,7 @@ fn gemini_sse_grounding_frame_yields_server_tool_result_event() {
         }],
         "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1}
     });
-    let events = crate::converter::parse_sse(&frame, &aidog_db::models::Protocol::Gemini);
+    let events = crate::converter::parse_sse(&frame, &WireProtocol::GEMINI);
     assert!(
         events.iter().any(|e| matches!(e, crate::types::ChatStreamEvent::ServerToolResult { .. })),
         "grounding 帧须产出 ServerToolResult 事件: {events:?}"

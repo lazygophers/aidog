@@ -823,6 +823,7 @@ pub fn parse_responses_sse(data: &Value) -> Option<ChatStreamEvent> {
 
 #[cfg(test)]
 mod tests {
+    use crate::wire::WireProtocol;
     use super::*;
     use serde_json::json;
 
@@ -1593,8 +1594,8 @@ fn to_responses_tool_result_images_lifted_to_user_message() {
         // 端到端：wire=responses → client=anthropic，渲染进 content
         let out = crate::converter::convert_response(
             &body,
-            &aidog_db::models::Protocol::OpenAIResponses,
-            &aidog_db::models::Protocol::Anthropic,
+            &WireProtocol::OPENAI_RESPONSES,
+            &WireProtocol::ANTHROPIC,
             "m",
         )
         .expect("convert");
@@ -1630,7 +1631,7 @@ fn to_responses_tool_result_images_lifted_to_user_message() {
             "item": {"type": "web_search_call", "id": "ws_9", "status": "completed",
                      "action": {"type": "search", "query": "q"}}
         });
-        let events = crate::converter::parse_sse(&frame, &aidog_db::models::Protocol::OpenAIResponses);
+        let events = crate::converter::parse_sse(&frame, &WireProtocol::OPENAI_RESPONSES);
         assert!(
             events.iter().any(|e| matches!(e, ChatStreamEvent::ServerToolResult { .. })),
             "output_item.done(web_search_call) 帧须产出 ServerToolResult 事件: {events:?}"
@@ -1639,15 +1640,15 @@ fn to_responses_tool_result_images_lifted_to_user_message() {
             "type": "response.output_item.added", "output_index": 1,
             "item": {"type": "web_search_call", "id": "ws_9", "status": "in_progress"}
         });
-        let events_added = crate::converter::parse_sse(&frame_added, &aidog_db::models::Protocol::OpenAIResponses);
+        let events_added = crate::converter::parse_sse(&frame_added, &WireProtocol::OPENAI_RESPONSES);
         assert!(
             !events_added.iter().any(|e| matches!(e, ChatStreamEvent::ServerToolResult { .. })),
             "output_item.added 是中间帧，不得产块（与 done 帧同 id 会重复一对）: {events_added:?}"
         );
 
         // added + done 同 id 相继到达 → 只产一对块（终态帧）
-        let mut seq = crate::converter::parse_sse(&frame_added, &aidog_db::models::Protocol::OpenAIResponses);
-        seq.extend(crate::converter::parse_sse(&frame, &aidog_db::models::Protocol::OpenAIResponses));
+        let mut seq = crate::converter::parse_sse(&frame_added, &WireProtocol::OPENAI_RESPONSES);
+        seq.extend(crate::converter::parse_sse(&frame, &WireProtocol::OPENAI_RESPONSES));
         assert_eq!(
             seq.iter().filter(|e| matches!(e, ChatStreamEvent::ServerToolResult { .. })).count(),
             1,
@@ -1655,7 +1656,7 @@ fn to_responses_tool_result_images_lifted_to_user_message() {
         );
 
         // 流式帧不带 message annotations → content 恒空（官方语义 = 无结果；非流式路径才有 citations）
-        let sse_events = crate::converter::parse_sse(&frame, &aidog_db::models::Protocol::OpenAIResponses);
+        let sse_events = crate::converter::parse_sse(&frame, &WireProtocol::OPENAI_RESPONSES);
         for e in &sse_events {
             if let ChatStreamEvent::ServerToolResult { blocks } = e {
                 let result = blocks.iter().find(|b| b["type"] == "web_search_tool_result").unwrap();
