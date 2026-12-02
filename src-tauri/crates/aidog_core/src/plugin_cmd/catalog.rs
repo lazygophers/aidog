@@ -116,6 +116,6 @@ fn catalog_path_validation() {
 /// Downloads a manifest and its existing minisign signature, then uses the local installer.
 pub async fn install(db: &aidog_db::Db, catalog_url: &str, entry: &CatalogEntry, pubkey: &PublicKey, confirm_override_codes: &[String]) -> Result<PluginInstallReport, String> {
     let (bytes, signature) = verified_manifest(db, catalog_url, entry, pubkey).await?;
-    install_package_bytes(db, &bytes, Some(&signature), pubkey, confirm_override_codes).await
+    install_package_bytes(db, &bytes, Some(&signature), pubkey, &[], confirm_override_codes, None).await
         .map_err(|e| format!("installation: {e}"))
 }

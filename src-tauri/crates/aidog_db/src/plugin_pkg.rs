@@ -26,6 +26,8 @@ pub struct PluginPackageRow {
     pub version: String,
     /// minisign 验签通过（官方）。
     pub official: bool,
+    /// 非官方包命中受信作者公钥时记录其指纹；官方包为空串（#273）。
+    pub trusted_author_fp: String,
     /// 包清单原文（确认页 / 管理界面与卸载恢复都从这里读）。
     pub manifest_json: String,
     pub installed_at: i64,
@@ -73,17 +75,18 @@ pub fn install_plugin_package(
             let tx = conn.transaction()?;
             let ts = now();
             tx.execute(
-                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                  ON CONFLICT(id) DO UPDATE SET
-                   version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6",
+                   version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6, trusted_author_fp = ?7",
                 params![
                     input.package.id,
                     input.package.version,
                     input.package.official as i64,
                     input.package.manifest_json,
                     input.package.installed_at,
-                    ts
+                    ts,
+                    input.package.trusted_author_fp
                 ],
             )?;
 
@@ -282,7 +285,7 @@ pub fn list_plugin_packages(
     async move {
         db.call_read_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, version, official, manifest_json, installed_at, updated_at
+                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp
                  FROM plugin_package ORDER BY installed_at ASC",
             )?;
             let rows = stmt
@@ -294,10 +297,94 @@ pub fn list_plugin_packages(
                         manifest_json: r.get(3)?,
                         installed_at: r.get(4)?,
                         updated_at: r.get(5)?,
+                        trusted_author_fp: r.get(6)?,
                     })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(rows)
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// 用户导入的受信作者公钥（#273）：指纹即身份，包内公钥不自证身份。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct TrustedAuthorRow {
+    /// SHA-256(ed25519 原始公钥) 前 16 hex（`aidog_plugin::fingerprint_from_b64`）。
+    pub fingerprint: String,
+    pub alias: String,
+    /// minisign 公钥文件全文的 base64（同官方公钥存储形态）。
+    pub pubkey_b64: String,
+    pub added_at: i64,
+}
+
+/// 导入 / 更新受信作者（指纹同键覆盖：同钥重导改别名，异钥异指纹并存）。
+#[track_caller]
+pub fn upsert_trusted_author(
+    db: &Db,
+    row: TrustedAuthorRow,
+) -> impl std::future::Future<Output = Result<(), String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_traced(None, __db_caller, move |conn| {
+            conn.execute(
+                "INSERT INTO plugin_trusted_author (fingerprint, alias, pubkey_b64, added_at)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(fingerprint) DO UPDATE SET alias = ?2, pubkey_b64 = ?3, added_at = ?4",
+                params![row.fingerprint, row.alias, row.pubkey_b64, row.added_at],
+            )?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// 全部受信作者（导入时间升序）。
+#[track_caller]
+pub fn list_trusted_authors(
+    db: &Db,
+) -> impl std::future::Future<Output = Result<Vec<TrustedAuthorRow>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, __db_caller, move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT fingerprint, alias, pubkey_b64, added_at
+                 FROM plugin_trusted_author ORDER BY added_at ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(TrustedAuthorRow {
+                        fingerprint: r.get(0)?,
+                        alias: r.get(1)?,
+                        pubkey_b64: r.get(2)?,
+                        added_at: r.get(3)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// 移除受信作者（按指纹）。
+#[track_caller]
+pub fn remove_trusted_author(
+    db: &Db,
+    fingerprint: String,
+) -> impl std::future::Future<Output = Result<(), String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_traced(None, __db_caller, move |conn| {
+            conn.execute(
+                "DELETE FROM plugin_trusted_author WHERE fingerprint = ?1",
+                params![fingerprint],
+            )?;
+            Ok(())
         })
         .await
         .map_err(|e| e.to_string())
