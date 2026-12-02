@@ -20,6 +20,8 @@ pub struct Queue {
 const QUEUE_CAPACITY: usize = 256;
 
 impl Queue {
+    // 不派生 Default：new 会起专用线程，静默 Default 有副作用。
+    #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         let (tx, rx) = tokio::sync::mpsc::channel::<NotifyJob>(QUEUE_CAPACITY);
         // worker 跑在专用线程自带的 runtime 上：不绑定提交方的 tokio runtime
