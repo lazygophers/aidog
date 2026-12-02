@@ -153,6 +153,9 @@ async fn adapt_installed_at(
     runtime.adapt(&entry.contract, endpoint, operation, client_format, input).map(Some).map_err(AdapterCallError::Adapt)
 }
 
+/// 发布 WASM 版本目录。Ok(true) = 本次新建目录（DB 事务失败时由调用方回滚——
+/// 安装互斥下无并发发布者，且事务未提交故运行时读取也不会引用它）；Ok(false) =
+/// 命中既有目录且内容一致（幂等，不删——可能是已提交版本的记录）。
 fn publish_wasm_version(
     root: &Path,
     id: &str,
@@ -160,7 +163,7 @@ fn publish_wasm_version(
     manifest: &[u8],
     signature: Option<&str>,
     modules: &std::collections::BTreeMap<String, Vec<u8>>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let parent = root.join("platform").join(id);
     std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
     let target = parent.join(version);
@@ -186,13 +189,17 @@ fn publish_wasm_version(
         }
         Ok(())
     };
-    if target.exists() { return same_version(); }
+    if target.exists() { return same_version().map(|_| false); }
     match std::fs::rename(stage.path(), &target) {
-        Ok(()) => Ok(()),
-        Err(error) if target.exists() => same_version().map_err(|_| format!("插件版本冲突：{error}")),
+        Ok(()) => Ok(true),
+        Err(error) if target.exists() => same_version().map(|_| false).map_err(|_| format!("插件版本冲突：{error}")),
         Err(error) => Err(format!("发布插件版本失败：{error}")),
     }
 }
+
+/// 安装互斥：前置检查 → 发布目录 → DB 事务三步对同进程内其他安装串行化，
+/// 消除「检查时无行、事务间他方提交同版不同内容」的 DB/目录漂移窗口。
+static INSTALL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// 安装流程：解析 → 验签定官方性 → 前缀与覆盖校验 → 冲突校验 → 单事务入库 →
 /// 缓存刷新。任一步失败即整包拒绝（镜像表 / 包表零变化）。
@@ -213,6 +220,7 @@ async fn install_package_with_root(
     confirm_override_codes: &[String],
     root: &Path,
 ) -> Result<PluginInstallReport, String> {
+    let _install_guard = INSTALL_LOCK.lock().await;
     let package_path = dir.join(PACKAGE_FILE);
     let bytes = std::fs::read(&package_path)
         .map_err(|e| format!("读取 {}: {e}", package_path.display()))?;
@@ -328,6 +336,28 @@ async fn install_package_with_root(
     }
 
     let ts = aidog_db::now();
+    let manifest_text = String::from_utf8_lossy(&bytes).to_string();
+    let version_text = manifest.version.to_string();
+
+    // 发布前置检查（与安装事务同判据，same_version_conflict）：内容类拒装发生在
+    // 任何文件落盘之前——拒装零残留，不会挡住该版本后续合法内容。历史边界：版本
+    // 目录自本功能启用起记录；启用前安装、且已升级离开的旧版本无目录历史也无法
+    // 从 DB 重建（旧行被升级覆盖），这类旧版本的同版内容保护不生效（DB 行仅兜住
+    // 当前版本）。
+    if let Some(existing) = aidog_db::get_plugin_package(db, manifest.id.clone()).await?
+        && existing.version == version_text
+        && aidog_db::same_version_conflict(&existing.manifest_json, &manifest_text)
+    {
+        return Err("同版本插件包内容不一致，拒绝安装".into());
+    }
+
+    // 版本目录 = 两种形态共用的不可变历史记录（声明式包发布清单快照目录，
+    // modules 为空）；目录层逐字节比对兜住 DB 行被升级覆盖后的 A→B→A 场景。
+    let published_dir = if publish_wasm_version(root, &manifest.id, &version_text, &bytes, sig_text.as_deref(), &modules)? {
+        Some(root.join("platform").join(&manifest.id).join(&version_text))
+    } else {
+        None
+    };
     let entries: Vec<aidog_db::PluginEntryRow> = manifest
         .entries
         .iter()
@@ -353,18 +383,17 @@ async fn install_package_with_root(
         })
         .collect();
 
-    if !modules.is_empty() {
-        publish_wasm_version(root, &manifest.id, &manifest.version.to_string(), &bytes, sig_text.as_deref(), &modules)?;
-    }
-
-    aidog_db::install_plugin_package(
+    // 部分失败恢复边界：事务失败时回滚**本次新建**的版本目录（互斥下无并发发布
+    // 者、事务未提交故运行时不引用）；既有目录（幂等命中 / 历史已提交版本）不删。
+    // 回滚后该版本回到「无快照」状态，任意内容的合法重试都不被残留目录阻挡。
+    if let Err(error) = aidog_db::install_plugin_package(
         db,
         aidog_db::PluginPackageInstall {
             package: aidog_db::PluginPackageRow {
                 id: manifest.id.clone(),
-                version: manifest.version.to_string(),
+                version: version_text.clone(),
                 official,
-                manifest_json: String::from_utf8_lossy(&bytes).to_string(),
+                manifest_json: manifest_text,
                 installed_at: ts,
                 updated_at: ts,
             },
@@ -373,7 +402,13 @@ async fn install_package_with_root(
             models,
         },
     )
-    .await?;
+    .await
+    {
+        if let Some(dir) = published_dir {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        return Err(error);
+    }
 
     // 声明式配置即刻生效：preset 缓存重装（路由 / 计费 / 前端 doc 同一份），前端
     // docPromise 经既有 registry-updated 事件失效重拉。
