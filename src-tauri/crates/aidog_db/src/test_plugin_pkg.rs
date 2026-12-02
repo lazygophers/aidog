@@ -22,9 +22,19 @@ fn entry(package_id: &str, entry_id: &str, kind: &str, code: &str) -> PluginEntr
         package_id: package_id.to_string(),
         entry_id: entry_id.to_string(),
         kind: kind.to_string(),
-        status: if kind == "platform" { "active" } else { "registered" }.to_string(),
+        status: if kind == "platform" {
+            "active"
+        } else {
+            "registered"
+        }
+        .to_string(),
         code: code.to_string(),
-        r#type: if kind == "middleware" { "example.logger" } else { "" }.to_string(),
+        r#type: if kind == "middleware" {
+            "example.logger"
+        } else {
+            ""
+        }
+        .to_string(),
         config_json: "{}".to_string(),
     }
 }
@@ -55,7 +65,10 @@ fn install(id: &str, codes: &[&str], middleware: bool) -> PluginPackageInstall {
     let mut models = Vec::new();
     for (i, code) in codes.iter().enumerate() {
         entries.push(entry(id, &format!("e{i}"), "platform", code));
-        presets.push((code.to_string(), format!(r#"{{"name":{{"zh-Hans":"{code}"}},"endpoints":[]}}"#)));
+        presets.push((
+            code.to_string(),
+            format!(r#"{{"name":{{"zh-Hans":"{code}"}},"endpoints":[]}}"#),
+        ));
         models.push(model(code, "glm-4.6"));
     }
     if middleware {
@@ -67,6 +80,136 @@ fn install(id: &str, codes: &[&str], middleware: bool) -> PluginPackageInstall {
         presets,
         models,
     }
+}
+
+#[tokio::test]
+async fn concurrent_install_rejects_duplicate_platform_owner() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    let (first, second) = tokio::join!(
+        install_plugin_package(&db, install("first", &["shared"], false)),
+        install_plugin_package(&db, install("second", &["shared"], false))
+    );
+    assert_ne!(first.is_ok(), second.is_ok());
+    assert_eq!(list_plugin_packages(&db).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn uninstall_removes_only_target_package_mirrors() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    install_plugin_package(&db, install("target", &["target/a", "target/b"], true))
+        .await
+        .unwrap();
+    install_plugin_package(&db, install("other", &["other/a", "other/b"], false))
+        .await
+        .unwrap();
+
+    uninstall_plugin_package(&db, "target".into())
+        .await
+        .unwrap();
+
+    let packages = list_plugin_packages(&db).await.unwrap();
+    assert_eq!(packages.len(), 1);
+    assert_eq!(packages[0].id, "other");
+    assert!(plugin_entries_of(&db, "target".into())
+        .await
+        .unwrap()
+        .is_empty());
+    let codes = sideload_preset_codes(&db).await.unwrap();
+    assert_eq!(codes.len(), 2);
+    assert!(codes.contains(&"other/a".to_string()));
+    assert!(codes.contains(&"other/b".to_string()));
+    let keys = sideload_model_keys(&db).await.unwrap();
+    assert_eq!(keys.len(), 2);
+    assert!(keys.iter().all(|(code, _)| code.starts_with("other/")));
+}
+
+#[tokio::test]
+async fn uninstall_restores_overridden_bundled_and_preserves_references() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    let builtin = crate::bundled_model_entries()
+        .iter()
+        .find(|e| e.platform_code == "glm")
+        .unwrap();
+    let builtin_id = builtin.model_id.clone();
+    let builtin_price = builtin.price_data.clone();
+    let mut input = install("target", &["glm", "target/b"], false);
+    input.models[0] = model("glm", &builtin_id);
+    install_plugin_package(&db, input).await.unwrap();
+    db.call_platform_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute(
+            "INSERT INTO platform (id, name, platform_type) VALUES (42, 'keep', '\"glm\"')",
+            [],
+        )?;
+        conn.execute("INSERT INTO \"group\" (id, name) VALUES (13, 'demo group')", [])?;
+        conn.execute(
+            "INSERT INTO group_platform (group_id, platform_id) VALUES (13, 42)",
+            [],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let impact = plugin_uninstall_impact(&db, "target".into()).await.unwrap();
+    assert!(impact.contains(&("glm".to_string(), vec!["demo group".to_string()])));
+    assert!(impact.contains(&("target/b".to_string(), vec![])));
+    uninstall_plugin_package(&db, "target".into())
+        .await
+        .unwrap();
+    let actual = db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.query_row("SELECT source, price_data FROM model_entry WHERE platform_code = 'glm' AND model_id = ?1", [builtin_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+    }).await.unwrap();
+    assert_eq!(actual, ("bundled".into(), builtin_price));
+    let preset = crate::test_support::raw_count(
+        &db,
+        "SELECT count(*) FROM platform_preset WHERE code = 'glm' AND source = 'bundled'",
+    )
+    .await;
+    assert_eq!(preset, 1);
+    let refs: (i64, i64) = db
+        .call_read_platform_traced(None, std::panic::Location::caller(), |conn| {
+            Ok((
+                conn.query_row(
+                    "SELECT count(*) FROM platform WHERE id = 42 AND name = 'keep'",
+                    [],
+                    |r| r.get(0),
+                )?,
+                conn.query_row(
+                    "SELECT count(*) FROM group_platform WHERE group_id = 13 AND platform_id = 42",
+                    [],
+                    |r| r.get(0),
+                )?,
+            ))
+        })
+        .await
+        .unwrap();
+    assert_eq!(refs, (1, 1));
+}
+
+#[tokio::test]
+async fn reinstall_after_uninstall_restores_mirrors_and_entries() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    install_plugin_package(&db, install("rt", &["rt/a"], false))
+        .await
+        .unwrap();
+    uninstall_plugin_package(&db, "rt".into()).await.unwrap();
+    assert!(sideload_preset_codes(&db).await.unwrap().is_empty());
+    assert!(plugin_entries_of(&db, "rt".into()).await.unwrap().is_empty());
+
+    // 同 code 重装（原引用继续使用的形态）：镜像行与条目全部回来。
+    install_plugin_package(&db, install("rt", &["rt/a"], false))
+        .await
+        .unwrap();
+    assert_eq!(
+        sideload_preset_codes(&db).await.unwrap(),
+        vec!["rt/a".to_string()]
+    );
+    let keys = sideload_model_keys(&db).await.unwrap();
+    assert_eq!(keys, vec![("rt/a".to_string(), "glm-4.6".to_string())]);
+    let entries = plugin_entries_of(&db, "rt".into()).await.unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].code, "rt/a");
+    assert_eq!(entries[0].status, "active");
 }
 
 #[tokio::test]
@@ -83,7 +226,10 @@ async fn install_writes_package_entries_and_mirror_rows() {
 
     let entries = plugin_entries_of(&db, "zhipu".into()).await.unwrap();
     assert_eq!(entries.len(), 3);
-    let mw = entries.iter().find(|e| e.kind == "middleware").expect("mw row");
+    let mw = entries
+        .iter()
+        .find(|e| e.kind == "middleware")
+        .expect("mw row");
     assert_eq!(mw.status, "registered");
     let plat = entries.iter().find(|e| e.code == "glm").expect("plat row");
     assert_eq!(plat.status, "active");
@@ -108,7 +254,10 @@ async fn upgrade_prunes_removed_codes_and_replaces_entries() {
 
     let codes = sideload_preset_codes(&db).await.unwrap();
     assert!(codes.contains(&"glm".to_string()));
-    assert!(!codes.contains(&"glm_coding".to_string()), "removed code pruned: {codes:?}");
+    assert!(
+        !codes.contains(&"glm_coding".to_string()),
+        "removed code pruned: {codes:?}"
+    );
     let keys = sideload_model_keys(&db).await.unwrap();
     assert_eq!(keys.len(), 1);
     let entries = plugin_entries_of(&db, "zhipu".into()).await.unwrap();
@@ -129,7 +278,6 @@ async fn mirror_rows_carry_sideload_source() {
                 [],
                 |r| r.get(0),
             )
-
         })
         .await
         .unwrap();
@@ -139,8 +287,12 @@ async fn mirror_rows_carry_sideload_source() {
 #[tokio::test]
 async fn list_plugin_entries_spans_packages() {
     let db = test_db().await;
-    install_plugin_package(&db, install("zhipu", &["glm"], false)).await.unwrap();
-    install_plugin_package(&db, install("acme", &["acme/models"], false)).await.unwrap();
+    install_plugin_package(&db, install("zhipu", &["glm"], false))
+        .await
+        .unwrap();
+    install_plugin_package(&db, install("acme", &["acme/models"], false))
+        .await
+        .unwrap();
     let all = list_plugin_entries(&db).await.unwrap();
     assert_eq!(all.len(), 2);
 }

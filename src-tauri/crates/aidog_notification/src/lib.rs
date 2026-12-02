@@ -20,6 +20,7 @@ pub mod semantic;
 mod action;
 mod dispatch;
 mod render;
+pub mod queue;
 pub mod session_name;
 mod tts;
 mod vars;
