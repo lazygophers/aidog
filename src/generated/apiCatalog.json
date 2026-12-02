@@ -2709,6 +2709,29 @@
       "returns": "gateway::models::PlatformUsageStats"
     },
     {
+      "name": "plugin_install",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "input",
+          "type": "PluginInstallInput"
+        }
+      ],
+      "returns": "PluginInstallReport"
+    },
+    {
+      "name": "plugin_package_list",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<PluginPackageSummary>"
+    },
+    {
       "name": "plugins_bundle_install",
       "category": "ai_tools",
       "kind": "mutating",
