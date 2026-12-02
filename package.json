@@ -126,5 +126,20 @@
     "minimatch@npm:^10.2.4": "11.0.1",
     "minimatch@npm:^10.2.5": "11.0.1",
     "minimatch@npm:^10.2.6": "11.0.1"
-  }
+  },
+  "description": "<div align=\"center\">",
+  "main": "tailwind.config.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lazygophers/aidog.git"
+  },
+  "keywords": [],
+  "author": "",
+  "bugs": {
+    "url": "https://github.com/lazygophers/aidog/issues"
+  },
+  "homepage": "https://github.com/lazygophers/aidog#readme"
 }
