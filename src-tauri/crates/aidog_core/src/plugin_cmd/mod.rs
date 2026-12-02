@@ -189,7 +189,9 @@ async fn fetch_sideload_from_url(
     if !url.starts_with("https://") {
         return Err("URL 安装仅支持 HTTPS".to_string());
     }
-    let client = crate::gateway::http_client::build_http_client_system(&Arc::new(db.clone()), 30, 10).await;
+    // 无重定向 client：重定向（含 https→http 降级）一律不跟随，非 2xx 直接报错。
+    let client =
+        crate::gateway::http_client::build_http_client_system_no_redirect(&Arc::new(db.clone())).await?;
     let fetch = |u: String| {
         let client = &client;
         async move {
