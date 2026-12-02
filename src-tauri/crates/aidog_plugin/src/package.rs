@@ -55,6 +55,8 @@ pub struct PackageEntry {
     pub r#type: String,
     /// middleware 专属：类型专属声明块（宿主不解析，原样入库）。
     pub config: serde_json::Value,
+    /// platform 专属：端点能力契约（`contract` 段；声明式条目缺省 = 无插件实现）。
+    pub contract: Vec<crate::contract::EndpointContract>,
 }
 
 /// 条目类型词表（宿主枚举）。
@@ -113,6 +115,10 @@ struct RawEntry {
     r#type: String,
     #[serde(default)]
     config: Option<serde_json::Value>,
+    #[serde(default)]
+    contract: Option<Vec<crate::contract::EndpointContract>>,
+    #[serde(default)]
+    exports: Vec<String>,
 }
 
 fn invalid(field: &str, message: String) -> PluginError {
@@ -219,7 +225,7 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
             }
         };
 
-        let (code, preset, models, r#type, config) = match kind {
+        let (code, preset, models, r#type, config, contract) = match kind {
             EntryKind::Platform => {
                 check_non_empty(&e.code, &field("code"))?;
                 if !codes.insert(e.code.clone()) {
@@ -229,6 +235,11 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
                     invalid(&field("preset"), "platform entries require a preset object".into())
                 })?;
                 validate_preset(&preset, &field("preset"))?;
+                if let Some(contract) = &e.contract {
+                    let endpoints = crate::contract::preset_endpoint_refs(&preset);
+                    crate::contract::validate_contract(&raw.id, &e.code, contract, &e.exports, &endpoints)
+                        .map_err(|message| invalid(&field("contract"), message))?;
+                }
                 for (j, m) in e.models.iter().enumerate() {
                     let id = m.get("model_id").and_then(|x| x.as_str()).unwrap_or("");
                     if id.trim().is_empty() {
@@ -244,9 +255,12 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
                 if e.config.is_some() {
                     return Err(invalid(&field("config"), "only middleware entries may declare config".into()));
                 }
-                (e.code, preset, e.models, String::new(), serde_json::Value::Null)
+                (e.code, preset, e.models, String::new(), serde_json::Value::Null, e.contract.unwrap_or_default())
             }
             EntryKind::Middleware => {
+                if e.contract.is_some() || !e.exports.is_empty() {
+                    return Err(invalid(&field("contract"), "only platform entries may declare contract or exports".into()));
+                }
                 check_non_empty(&e.r#type, &field("type"))?;
                 if !e.code.is_empty() {
                     return Err(invalid(&field("code"), "only platform entries may declare code".into()));
@@ -263,6 +277,7 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
                     Vec::new(),
                     e.r#type,
                     e.config.unwrap_or(serde_json::Value::Null),
+                    Vec::new(),
                 )
             }
         };
@@ -276,6 +291,7 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
             models,
             r#type,
             config,
+            contract,
         });
     }
 
