@@ -357,6 +357,33 @@ CREATE INDEX IF NOT EXISTS idx_quota_tier_snapshot_platform
         [],
     );
 
+    // Migration 20261201-01 (issue #259 从本地安装一包多平台): 插件包登记两张表（主库）。
+    // plugin_package = 已激活包（一包一行，manifest_json 存清单原文，卸载恢复与确认页
+    // 都从这里读）；plugin_entry = 包内条目（platform 条目带 code 并另有镜像表行；
+    // middleware 等宿主尚不执行的类型 status='registered'（已登记、未执行），type /
+    // config 原样保留，类型语义归对应票）。幂等：CREATE TABLE IF NOT EXISTS。
+    conn.execute_batch(
+        r#"CREATE TABLE IF NOT EXISTS plugin_package (
+    id            TEXT NOT NULL PRIMARY KEY,
+    version       TEXT NOT NULL DEFAULT '',
+    official      INTEGER NOT NULL DEFAULT 0,
+    manifest_json TEXT NOT NULL DEFAULT '{}',
+    installed_at  INTEGER NOT NULL DEFAULT 0,
+    updated_at    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS plugin_entry (
+    package_id  TEXT NOT NULL,
+    entry_id    TEXT NOT NULL,
+    kind        TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL DEFAULT 'registered',
+    code        TEXT NOT NULL DEFAULT '',
+    type        TEXT NOT NULL DEFAULT '',
+    config_json TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (package_id, entry_id)
+);"#,
+    )?;
+
     // Migration 20260927-01 (cc-sub-mitm 票 07): mitm_log + oauth_usage_sample 两张新表。
     //
     // mitm_log：CONNECT 代理旁路流量观测（D7，不进 proxy_log 防 telemetry 行污染统计）。

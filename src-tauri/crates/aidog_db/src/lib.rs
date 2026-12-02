@@ -1381,6 +1381,7 @@ mod group_platform;
 mod maintenance;
 mod middleware;
 mod model_entry;
+mod plugin_pkg;
 mod platform;
 mod platform_lifecycle;
 mod price_resolve;
@@ -1395,6 +1396,7 @@ pub use group_platform::*;
 pub use maintenance::*;
 pub use middleware::*;
 pub use model_entry::*;
+pub use plugin_pkg::*;
 pub use platform::*;
 pub use session_name::*;
 pub use platform_lifecycle::*;
@@ -1438,6 +1440,8 @@ mod test_connect_log_purge;
 mod test_startup_once;
 #[cfg(test)]
 mod test_model_entry;
+#[cfg(test)]
+mod test_plugin_pkg;
 #[cfg(test)]
 mod test_platform;
 #[cfg(test)]

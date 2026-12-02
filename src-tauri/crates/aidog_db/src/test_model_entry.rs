@@ -959,6 +959,35 @@ async fn delisted_mirror_cleanup_keeps_sideload_rows_across_reopen() {
     );
 }
 
+/// #259 审查修复：preset_entry 对 sideload 行无条件取 DB（不比 bundled last_updated），
+/// 同 merge_presets_doc_with_sideload 的插件所有权规则。
+#[tokio::test]
+async fn preset_entry_sideload_row_beats_newer_bundled() {
+    let db = test_db().await;
+    let bundled_stamp = crate::registry::presets()["protocols"]["glm"]["last_updated"]
+        .as_i64()
+        .expect("bundled glm 须带 last_updated");
+    let sideload = format!(
+        r#"{{"last_updated":{},"homepage":"https://sideload-preset-entry"}}"#,
+        bundled_stamp - 1000
+    );
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute(
+            "INSERT INTO platform_preset (code, preset_data, updated_at, source) VALUES ('glm', ?1, 1, 'sideload')",
+            rusqlite::params![sideload],
+        )
+    })
+    .await
+    .expect("insert sideload row");
+
+    let got = preset_entry(&db, "glm").await.expect("q").expect("row");
+    assert_eq!(
+        got.get("homepage").and_then(|h| h.as_str()),
+        Some("https://sideload-preset-entry"),
+        "sideload 行必须无条件胜出，bundled 戳更新也不得回退"
+    );
+}
+
 /// #264：bundled 灌种 upsert 对同键外装行只保 source 标签不够——数据也必须原样保留
 ///（「启动灌种保留已获准的覆盖和外装条目」），bundled 真值不得静默改写外装内容。
 #[tokio::test]
