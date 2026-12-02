@@ -103,27 +103,41 @@ async fn handle_notify_inner(
             None => (None, req.notif_type.clone()),
         },
     };
-    let result = aidog_notification::dispatch(
-        &state.db,
+    // 票 #342：入队即返回（成功 = 接收，不保证渠道投递）；满时明确拒绝。
+    let accepted = aidog_notification::queue::enqueue_notify(
+        state.db.clone(),
         aidog_ctx::try_ctx(),
-        event.as_deref(),
-        &notif_type,
-        req.content.as_deref(),
-        &vars,
+        event.clone(),
+        notif_type.clone(),
+        req.content.clone(),
+        vars,
     )
     .await;
 
-    tracing::debug!(
-        event = ?event,
-        notif_type = %notif_type,
-        dispatched = result.dispatched,
-        inbox = result.inbox,
-        popup = result.popup,
-        tts = result.tts,
-        "notify dispatched"
-    );
-
-    let mut r = (StatusCode::OK, Json(result)).into_response();
-    inject_trace_header(&mut r);
-    r
+    match accepted {
+        Ok(()) => {
+            tracing::debug!(event = ?event, notif_type = %notif_type, "notify accepted into queue");
+            // 保留既有 DispatchResult 响应形状；此处 dispatched=true 语义 = 已接收排队，
+            // 各渠道位 false（投递尚未发生，由队列 worker 串行执行）。
+            let result = aidog_notification::DispatchResult {
+                dispatched: true,
+                title: String::new(),
+                body: String::new(),
+                tts: false,
+                popup: false,
+                sound: false,
+                inbox: false,
+                inbox_id: None,
+            };
+            let mut r = (StatusCode::OK, Json(result)).into_response();
+            inject_trace_header(&mut r);
+            r
+        }
+        Err(e) => {
+            tracing::warn!(event = ?event, notif_type = %notif_type, error = %e, "notify: enqueue rejected");
+            let mut r = (StatusCode::TOO_MANY_REQUESTS, e.to_string()).into_response();
+            inject_trace_header(&mut r);
+            r
+        }
+    }
 }
