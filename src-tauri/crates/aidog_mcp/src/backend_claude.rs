@@ -24,12 +24,6 @@ fn read_claude_json(path: &PathBuf) -> Result<serde_json::Value, String> {
     serde_json::from_str(&content).map_err(|e| format!("parse ~/.claude.json: {e}"))
 }
 
-fn write_claude_json(path: &PathBuf, root: &serde_json::Value) -> Result<(), String> {
-    let s =
-        serde_json::to_string_pretty(root).map_err(|e| format!("serialize ~/.claude.json: {e}"))?;
-    std::fs::write(path, s).map_err(|e| format!("write ~/.claude.json: {e}"))
-}
-
 /// 解析 claude.json mcpServers entry → McpConfigRaw。
 /// entry 形如 {"type":"stdio","command":..,"args":[..],"env":{..}} 或 http/sse 含 url/headers。
 /// pub(super)：粘贴导入 (domain::parse_pasted_json) 复用同一 claude 协议解析。
@@ -147,18 +141,22 @@ impl McpAgentBackend for ClaudeCodeBackend {
     }
 
     fn write(&self, name: &str, cfg: &McpConfigRaw) -> Result<(), String> {
+        // 统一写入入口（issue #269）：读段在入口内，合并只动 mcpServers 子树。
         let path = claude_json_path()?;
-        let mut root = read_claude_json(&path)?;
-        let servers = root
-            .as_object_mut()
-            .ok_or("~/.claude.json root is not an object")?
-            .entry("mcpServers".to_string())
-            .or_insert_with(|| serde_json::json!({}));
-        let servers_obj = servers
-            .as_object_mut()
-            .ok_or("mcpServers is not an object")?;
-        servers_obj.insert(name.to_string(), build_claude_entry(cfg));
-        write_claude_json(&path, &root)
+        crate::cfgwrite::update_json(&path, |root| {
+            let servers = root
+                .as_object_mut()
+                .ok_or("~/.claude.json root is not an object")?
+                .entry("mcpServers".to_string())
+                .or_insert_with(|| serde_json::json!({}));
+            let servers_obj = servers
+                .as_object_mut()
+                .ok_or("mcpServers is not an object")?;
+            servers_obj.insert(name.to_string(), build_claude_entry(cfg));
+            Ok(())
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
     }
 
     fn remove(&self, name: &str) -> Result<(), String> {
@@ -166,11 +164,14 @@ impl McpAgentBackend for ClaudeCodeBackend {
         if !path.exists() {
             return Ok(());
         }
-        let mut root = read_claude_json(&path)?;
-        if let Some(servers) = root.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
-            servers.remove(name);
-        }
-        write_claude_json(&path, &root)
+        crate::cfgwrite::update_json(&path, |root| {
+            if let Some(servers) = root.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+                servers.remove(name);
+            }
+            Ok(())
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
     }
 }
 

@@ -16,17 +16,23 @@
 //! 子模块拆分：
 //! - `types`: 数据类型（McpAgent / McpTransport / 各 Row/Info/Payload / McpConfigRaw）
 //! - `mask`: 敏感脱敏与脱敏 merge
-//! - `backend_claude` / `backend_codex`: 两 agent 配置后端
+//! - `cfgwrite`: 统一客户端配置写入入口（读 → 合并 → 原子写，issue #269）
+//! - `backend_claude` / `backend_codex`: 两 agent 配置后端（写路径均走 cfgwrite）
 //! - `domain`: scan / import / set_agent / add / delete / resync / update
 
 mod backend_claude;
 mod backend_codex;
 mod bundle;
+pub mod cfgwrite;
 mod domain;
 mod mask;
 mod recommended;
 pub mod store;
 mod types;
+
+#[cfg(test)]
+#[path = "test_cfgwrite.rs"]
+mod test_cfgwrite;
 
 use backend_claude::ClaudeCodeBackend;
 use backend_codex::CodexBackend;
