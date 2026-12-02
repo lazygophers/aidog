@@ -249,7 +249,7 @@ async fn zhipu_fixture_installs_and_separates_per_platform_config() {
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("zhipu"), &zhipu_package("1.0.0", 1.0), true);
 
-    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &["glm".to_string(), "glm_coding".to_string()])
+    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
         .await
         .expect("official zhipu package installs");
     assert!(report.official);
@@ -286,7 +286,7 @@ async fn declarative_config_flows_through_host_consumers() {
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acme"), &non_official_package("acme", &["acme/glm"]), false);
-    install_package_from_dir(&db, &dir, &test_pubkey(), &[]).await.expect("install");
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
 
     // 计价链：resolve_price 命中条目价（1.0 $/M in），不是 fallback（3.0）。
     let res = aidog_db::resolve_price(&db, "acme/glm", "glm-4.6", 3.0, 7.5, 1_000_000, 0, false)
@@ -313,7 +313,7 @@ async fn declarative_config_flows_through_host_consumers() {
     });
     let tmp2 = tempfile::tempdir().expect("tmp2");
     let dir2 = write_package(&tmp2.path().join("acmepk"), &pkg, false);
-    install_package_from_dir(&db, &dir2, &test_pubkey(), &[]).await.expect("install pk");
+    install_package_from_dir(&db, &dir2, &test_pubkey(), &[], &[], None).await.expect("install pk");
 
     let doc: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
@@ -341,7 +341,7 @@ async fn non_official_package_without_prefix_rejected() {
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acme"), &non_official_package("acme", &["bare"]), false);
-    let err = install_package_from_dir(&db, &dir, &test_pubkey(), &[])
+    let err = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None)
         .await
         .expect_err("missing prefix must fail");
     assert!(err.contains("缺少命名空间前缀"), "{err}");
@@ -354,24 +354,27 @@ async fn prefixed_non_official_code_activates() {
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acme"), &non_official_package("acme", &["acme/models"]), false);
-    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[]).await.expect("install");
+    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
     assert!(!report.official);
     assert_eq!(report.platforms, vec!["acme/models"]);
 }
 
 #[tokio::test]
-async fn tampered_signature_rejected() {
+async fn tampered_signature_installs_untrusted() {
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("evil"), &non_official_package("evil", &["evil/x"]), true);
-    // 改内容后原签名失效 → 拒绝。
+    // #273 口径：改内容后签名不再匹配任何已知密钥 → 不再「验签失败」拒绝，而是
+    // Unmatched 档不拒装（official=false 且 trusted=false；「摘要变化」防线由
+    // digest_mismatch_rejects_install 的检查页摘要绑定闸承担）。
     let pkg_path = dir.join(aidog_plugin::PACKAGE_FILE);
     let mut pkg: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&pkg_path).unwrap()).unwrap();
     pkg["description"] = serde_json::json!("tampered");
     std::fs::write(&pkg_path, serde_json::to_string_pretty(&pkg).unwrap()).unwrap();
-    let err = install_package_from_dir(&db, &dir, &test_pubkey(), &[]).await.expect_err("tamper");
-    assert!(err.contains("验签失败"), "{err}");
+    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("失效签名按 Unmatched 不拒装");
+    assert!(!report.official);
+    assert!(!report.trusted);
 }
 
 // ── 验收 4：同包平台 + 中间件条目 ──
@@ -386,7 +389,7 @@ async fn mixed_package_registers_middleware_as_pending() {
     }));
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acme"), &pkg, false);
-    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[]).await.expect("install");
+    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
     assert_eq!(report.middleware, vec!["example.http-logger"]);
 
     let summary = &package_summaries(&db).await.expect("list")[0];
@@ -408,7 +411,7 @@ async fn duplicate_code_within_package_rejects_whole_package() {
     pkg["entries"].as_array_mut().unwrap()[1]["id"] = serde_json::json!("dup_code_entry");
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acme"), &pkg, false);
-    let err = install_package_from_dir(&db, &dir, &test_pubkey(), &[]).await.expect_err("dup code");
+    let err = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect_err("dup code");
     assert!(err.contains("duplicate platform code"), "{err}");
     assert!(package_summaries(&db).await.expect("list").is_empty(), "原列表不变");
 }
@@ -418,13 +421,13 @@ async fn cross_package_code_conflict_rejected() {
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let d1 = write_package(&tmp.path().join("acme"), &non_official_package("acme", &["acme/x"]), false);
-    install_package_from_dir(&db, &d1, &test_pubkey(), &[]).await.expect("first");
+    install_package_from_dir(&db, &d1, &test_pubkey(), &[], &[], None).await.expect("first");
     // 跨包冲突走官方包（前缀规则先于冲突检查，非官方包同 code 会先被前缀规则拦）。
     let mut pkg2 = zhipu_package("1.0.0", 1.0);
     pkg2["id"] = serde_json::json!("other");
     pkg2["entries"][0]["code"] = serde_json::json!("acme/x");
     let d2 = write_package(&tmp.path().join("other"), &pkg2, true);
-    let err = install_package_from_dir(&db, &d2, &test_pubkey(), &["glm".to_string(), "glm_coding".to_string()])
+    let err = install_package_from_dir(&db, &d2, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
         .await
         .expect_err("conflict");
     assert!(err.contains("跨包同 code 冲突"), "{err}");
@@ -437,13 +440,13 @@ async fn builtin_override_requires_per_item_confirmation() {
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("zhipu"), &zhipu_package("1.0.0", 1.0), true);
     // 内置 code 未确认 → 整包失败并点名。
-    let err = install_package_from_dir(&db, &dir.clone(), &test_pubkey(), &[])
+    let err = install_package_from_dir(&db, &dir.clone(), &test_pubkey(), &[], &[], None)
         .await
         .expect_err("unconfirmed override");
     assert!(err.contains("覆盖内置条目") && err.contains("glm"), "{err}");
     assert!(package_summaries(&db).await.expect("list").is_empty());
     // 逐项确认后激活成功。
-    install_package_from_dir(&db, &dir, &test_pubkey(), &["glm".to_string(), "glm_coding".to_string()])
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
         .await
         .expect("confirmed override installs");
     assert_eq!(package_summaries(&db).await.expect("list").len(), 1);
@@ -454,7 +457,7 @@ async fn upgrade_applies_new_defaults_and_keeps_user_rows() {
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let v1 = write_package(&tmp.path().join("v1"), &zhipu_package("1.0.0", 1.0), true);
-    install_package_from_dir(&db, &v1, &test_pubkey(), &["glm".to_string(), "glm_coding".to_string()])
+    install_package_from_dir(&db, &v1, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
         .await
         .expect("v1");
 
@@ -462,7 +465,7 @@ async fn upgrade_applies_new_defaults_and_keeps_user_rows() {
     let user_before = count_user_platform_rows(&db).await;
 
     let v2 = write_package(&tmp.path().join("v2"), &zhipu_package("1.1.0", 2.5), true);
-    let report = install_package_from_dir(&db, &v2, &test_pubkey(), &["glm".to_string(), "glm_coding".to_string()])
+    let report = install_package_from_dir(&db, &v2, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
         .await
         .expect("v2");
     assert_eq!(report.version, "1.1.0");
@@ -480,13 +483,13 @@ async fn invalid_contract_update_preserves_active_package() {
     let db = test_db().await;
     let tmp = tempfile::tempdir().unwrap();
     let v1 = write_package(&tmp.path().join("v1"), &non_official_package("acme", &["acme/a", "acme/b"]), false);
-    install_package_from_dir(&db, &v1, &test_pubkey(), &[]).await.unwrap();
+    install_package_from_dir(&db, &v1, &test_pubkey(), &[], &[], None).await.unwrap();
     let before = aidog_db::plugin_entries_of(&db, "acme".into()).await.unwrap();
     let mut update = non_official_package("acme", &["acme/a", "acme/b"]);
     update["version"] = serde_json::json!("2.0.0");
     update["entries"][1]["contract"] = serde_json::json!([]);
     let v2 = write_package(&tmp.path().join("v2"), &update, false);
-    let error = install_package_from_dir(&db, &v2, &test_pubkey(), &[]).await.unwrap_err();
+    let error = install_package_from_dir(&db, &v2, &test_pubkey(), &[], &[], None).await.unwrap_err();
     let after = aidog_db::plugin_entries_of(&db, "acme".into()).await.unwrap();
     let summary = package_summaries(&db).await.unwrap();
     let mut failures = Vec::new();
@@ -510,7 +513,7 @@ async fn contract_entries_install_and_intercept_unsupported() {
     }))).collect();
     pkg["entries"][0]["contract"] = serde_json::json!(contract);
     let dir = write_package(&tmp.path().join("acme"), &pkg, false);
-    install_package_from_dir(&db, &dir, &test_pubkey(), &[]).await.expect("contract entry installs");
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("contract entry installs");
 
     // 入库的 manifest 可回读：supported 查询按声明拦截（显式 unsupported / 未声明都拒绝）。
     let summary = &package_summaries(&db).await.unwrap()[0];
@@ -532,7 +535,7 @@ async fn contract_entries_install_and_intercept_unsupported() {
         "state": "supported", "binding": "chat_openai_missing"
     });
     let dir2 = write_package(&tmp.path().join("acmebad"), &bad, false);
-    let error = install_package_from_dir(&db, &dir2, &test_pubkey(), &[]).await.unwrap_err();
+    let error = install_package_from_dir(&db, &dir2, &test_pubkey(), &[], &[], None).await.unwrap_err();
     assert!(error.contains("missing export"), "{error}");
     assert!(package_summaries(&db).await.unwrap().iter().all(|p| p.id != "acmebad"), "坏包未入库");
 
@@ -544,7 +547,7 @@ async fn contract_entries_install_and_intercept_unsupported() {
         "contract": [ { "endpoint": "default/0", "operation": "convert_request", "client_format": "default", "state": "unsupported" } ]
     }));
     let dir3 = write_package(&tmp.path().join("acmemw"), &mw, false);
-    let error = install_package_from_dir(&db, &dir3, &test_pubkey(), &[]).await.unwrap_err();
+    let error = install_package_from_dir(&db, &dir3, &test_pubkey(), &[], &[], None).await.unwrap_err();
     assert!(error.contains("only platform entries"), "{error}");
 }
 
@@ -571,7 +574,7 @@ async fn seed_registry_leaves_sideload_rows_alone() {
 
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("zhipu"), &zhipu_package("1.0.0", 1.0), true);
-    install_package_from_dir(&db, &dir, &test_pubkey(), &["glm".to_string(), "glm_coding".to_string()])
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
         .await
         .expect("override install");
 
@@ -589,3 +592,138 @@ async fn seed_registry_leaves_sideload_rows_alone() {
     assert_eq!(res.price.input_cost_per_token, 1.0, "模型价未被灌种冲掉");
 }
 
+
+// ── #273 侧载信任：作者公钥验签链（受信 / 未受信 / 预览）──
+
+/// 作者公钥 fixture（独立于官方测试钥 [7u8;32]，keynum [0xCD;8]）。
+fn author_key() -> (SigningKey, String) {
+    let signing = SigningKey::from_bytes(&[9u8; 32]);
+    let mut blob = Vec::new();
+    blob.extend_from_slice(b"Ed");
+    blob.extend_from_slice(&[0xCDu8; 8]);
+    blob.extend_from_slice(&signing.verifying_key().to_bytes());
+    let text = format!("untrusted comment: author\n{}\n", b64(&blob));
+    (signing, b64(text.as_bytes()))
+}
+
+/// 作者签名的 minisign 签名文件文本。
+fn sign_with(signing: &SigningKey, keynum: [u8; 8], msg: &[u8]) -> String {
+    let sig = signing.sign(msg);
+    let mut blob = Vec::new();
+    blob.extend_from_slice(b"Ed");
+    blob.extend_from_slice(&keynum);
+    blob.extend_from_slice(&sig.to_bytes());
+    let comment = "author";
+    let global = signing.sign(&[&sig.to_bytes()[..], comment.as_bytes()].concat());
+    format!(
+        "untrusted comment: signature from author key\n{}\ntrusted comment: {comment}\n{}\n",
+        b64(&blob),
+        b64(&global.to_bytes())
+    )
+}
+
+/// 受信作者键列表（指纹 + 公钥），与命令层 trusted_keys 同构。
+fn trusted_list(pubkey_b64: &str) -> Vec<(String, PublicKey)> {
+    let fp = aidog_plugin::fingerprint_from_b64(pubkey_b64).expect("author fingerprint");
+    let key = pubkey_from_b64(pubkey_b64).expect("author pubkey");
+    vec![(fp, key)]
+}
+
+#[tokio::test]
+async fn trusted_author_signature_marks_package_trusted() {
+    let db = test_db().await;
+    let tmp = tempfile::tempdir().expect("tmp");
+    let (signing, pubkey_b64) = author_key();
+    let pkg = non_official_package("acme", &["acme/glm"]);
+    let dir = write_package(&tmp.path().join("acme"), &pkg, false);
+    let text = std::fs::read_to_string(dir.join(aidog_plugin::PACKAGE_FILE)).unwrap();
+    std::fs::write(dir.join(aidog_plugin::PACKAGE_SIG_FILE), sign_with(&signing, [0xCDu8; 8], text.as_bytes()))
+        .expect("write author sig");
+
+    let official = test_pubkey();
+    let report = install_package_from_dir(&db, &dir, &official, &trusted_list(&pubkey_b64), &[], None)
+        .await
+        .expect("author-signed package installs");
+    assert!(!report.official);
+    assert!(report.trusted, "命中受信作者 → trusted");
+
+    let sums = package_summaries(&db).await.expect("summaries");
+    assert_eq!(sums.len(), 1);
+    assert!(sums[0].trusted);
+    assert!(!sums[0].official);
+}
+
+#[tokio::test]
+async fn unknown_signature_installs_untrusted() {
+    let db = test_db().await;
+    let tmp = tempfile::tempdir().expect("tmp");
+    let (_, author_pub_b64) = author_key();
+    let stranger = SigningKey::from_bytes(&[11u8; 32]);
+    let pkg = non_official_package("acme", &["acme/glm"]);
+    let dir = write_package(&tmp.path().join("acme"), &pkg, false);
+    let text = std::fs::read_to_string(dir.join(aidog_plugin::PACKAGE_FILE)).unwrap();
+    std::fs::write(dir.join(aidog_plugin::PACKAGE_SIG_FILE), sign_with(&stranger, [0x11u8; 8], text.as_bytes()))
+        .expect("write stranger sig");
+
+    let official = test_pubkey();
+    let report = install_package_from_dir(&db, &dir, &official, &trusted_list(&author_pub_b64), &[], None)
+        .await
+        .expect("未知第三方签名不拒绝安装");
+    assert!(!report.official);
+    assert!(!report.trusted, "签名不属任何已知密钥 → trusted=false");
+    let sums = package_summaries(&db).await.expect("summaries");
+    assert!(!sums[0].trusted);
+}
+
+#[tokio::test]
+async fn inspect_preview_reports_sig_state_and_sha256() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let (signing, pubkey_b64) = author_key();
+    let pkg = non_official_package("acme", &["acme/glm"]);
+    let dir = write_package(&tmp.path().join("acme"), &pkg, false);
+    let bytes = std::fs::read(dir.join(aidog_plugin::PACKAGE_FILE)).unwrap();
+    let sig = sign_with(&signing, [0xCDu8; 8], &bytes);
+    let official = test_pubkey();
+
+    let p = super::inspect_package_bytes(&bytes, Some(&sig), &official, &trusted_list(&pubkey_b64))
+        .expect("preview");
+    assert_eq!(p.sig_state, "trusted");
+    assert!(p.trusted && !p.official);
+    assert!(!p.author_fingerprint.is_empty());
+    assert_eq!(p.sha256.len(), 64, "SHA-256 hex 全长");
+    assert_eq!(p.name, "acme");
+    assert_eq!(p.version, "1.0.0");
+    assert_eq!(p.author, "acme");
+
+    // 无签名预览：unsigned 档，不拒绝。
+    let p = super::inspect_package_bytes(&bytes, None, &official, &[]).expect("unsigned preview");
+    assert_eq!(p.sig_state, "unsigned");
+    assert!(!p.trusted && !p.official);
+}
+
+#[tokio::test]
+async fn digest_mismatch_rejects_install() {
+    let db = test_db().await;
+    let tmp = tempfile::tempdir().expect("tmp");
+    // 先按包内容算「检查页展示」的摘要，再改写文件模拟检查后被替换。
+    let dir = write_package(&tmp.path().join("acme"), &non_official_package("acme", &["acme/glm"]), false);
+    let path = dir.join(aidog_plugin::PACKAGE_FILE);
+    let original = std::fs::read(&path).unwrap();
+    let preview_sha = {
+        let bytes = original.clone();
+        use sha2::{Digest, Sha256};
+        Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect::<String>()
+    };
+    std::fs::write(&path, r#"{"tampered":true}"#).expect("tamper");
+
+    let official = test_pubkey();
+    let err = install_package_from_dir(&db, &dir, &official, &[], &[], Some(&preview_sha))
+        .await
+        .expect_err("摘要变化必须拒绝安装");
+    assert!(err.contains("摘要变化"), "{err}");
+    // 摘要一致（含未传 = 直装路径豁免，命令层恒传）→ 正常安装。
+    std::fs::write(&path, &original).expect("restore");
+    install_package_from_dir(&db, &dir, &official, &[], &[], Some(&preview_sha))
+        .await
+        .expect("摘要一致可安装");
+}

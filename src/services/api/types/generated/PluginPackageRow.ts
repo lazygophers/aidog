@@ -9,6 +9,10 @@ export type PluginPackageRow = { id: string, version: string,
  */
 official: boolean, 
 /**
+ * 非官方包命中受信作者公钥时记录其指纹；官方包为空串（#273）。
+ */
+trusted_author_fp: string, 
+/**
  * 包清单原文（确认页 / 管理界面与卸载恢复都从这里读）。
  */
 manifest_json: string, installed_at: bigint, updated_at: bigint, };
