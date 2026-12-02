@@ -44,6 +44,20 @@ fn middleware_entry_json(id: &str, type_name: &str) -> serde_json::Value {
 }
 
 #[test]
+fn wasm_manifest_checks_version_and_path() {
+    let mut entry = platform_entry_json("glm", "glm");
+    entry["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"1", "sha256":"0".repeat(64)});
+    let parse = |entry| parse_package_manifest(&base_package(serde_json::json!([entry])));
+    assert_eq!(parse(entry.clone()).unwrap().entries[0].wasm.as_ref().unwrap().path, "adapter.wasm");
+    entry["wasm"]["interface_version"] = serde_json::json!("2");
+    assert!(parse(entry.clone()).is_err());
+    entry["wasm"]["interface_version"] = serde_json::json!("1");
+    entry["wasm"]["path"] = serde_json::json!("../adapter.wasm");
+    assert!(parse(entry).is_err());
+    assert!(parse(platform_entry_json("glm", "glm")).unwrap().entries[0].wasm.is_none());
+}
+
+#[test]
 fn parses_multi_platform_package() {
     let json = base_package(serde_json::json!([
         platform_entry_json("glm", "glm"),
