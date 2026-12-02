@@ -81,6 +81,20 @@ pub async fn plugin_package_list() -> Result<Vec<PluginPackageSummary>, String> 
 }
 }
 
+crate::tauri_command! {
+pub async fn plugin_uninstall_preview(package_id: String) -> Result<Vec<(String, Vec<String>)>, String> {
+    aidog_db::plugin_uninstall_impact(aidog_ctx::db(), package_id).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_uninstall(package_id: String) -> Result<(), String> {
+    aidog_db::uninstall_plugin_package(aidog_ctx::db(), package_id).await?;
+    aidog_ctx::emit_unit("registry-updated");
+    Ok(())
+}
+}
+
 /// 包列表摘要（安装层与测试共用）。
 pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSummary>, String> {
     let pkgs = list_plugin_packages(db).await?;

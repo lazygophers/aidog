@@ -87,6 +87,17 @@ pub fn install_plugin_package(
                 ],
             )?;
 
+            // 与镜像写入同事务校验，避免并发安装绕过外层检查。
+            for entry in input.entries.iter().filter(|e| e.kind == "platform") {
+                let conflict: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM plugin_entry WHERE kind = 'platform' AND code = ?1 AND package_id != ?2)",
+                    params![entry.code, input.package.id], |r| r.get(0),
+                )?;
+                if conflict {
+                    return Err(rusqlite::Error::InvalidQuery);
+                }
+            }
+
             // 旧版本条目的平台 code 集：新清单不再携带的，事务内清掉其 sideload 镜像行。
             let old_codes: Vec<String> = {
                 let mut stmt = tx.prepare(
@@ -194,6 +205,74 @@ pub fn install_plugin_package(
     }
 }
 
+/// 卸载预览：按原始平台 code 查询分组引用。
+pub async fn plugin_uninstall_impact(db: &Db, package_id: String) -> Result<Vec<(String, Vec<String>)>, String> {
+    let packages = list_plugin_packages(db).await?;
+    if !packages.iter().any(|p| p.id == package_id) {
+        return Err("plugin package not found".into());
+    }
+    let codes: Vec<String> = plugin_entries_of(db, package_id).await?.into_iter()
+        .filter(|e| e.kind == "platform" && !e.code.is_empty()).map(|e| e.code).collect();
+    db.call_read_platform_traced(None, std::panic::Location::caller(), move |conn| {
+        let mut stmt = conn.prepare("SELECT DISTINCT g.name FROM platform p JOIN group_platform gp ON gp.platform_id = p.id JOIN \"group\" g ON g.id = gp.group_id WHERE p.platform_type IN (?1, ?2) AND p.deleted_at = 0 AND gp.deleted_at = 0 AND g.deleted_at = 0 ORDER BY g.name")?;
+        let mut result = Vec::new();
+        for code in codes {
+            let encoded = serde_json::to_string(&code).map_err(|_| rusqlite::Error::InvalidQuery)?;
+            let groups = stmt.query_map(params![code, encoded], |row| row.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
+            result.push((code, groups));
+        }
+        Ok(result)
+    }).await.map_err(|e| e.to_string())
+}
+
+/// 卸载指定插件包及其镜像数据。
+pub async fn uninstall_plugin_package(db: &Db, package_id: String) -> Result<(), String> {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        let tx = conn.transaction()?;
+        let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM plugin_package WHERE id = ?1)", params![package_id], |row| row.get(0))?;
+        if !exists { return Err(rusqlite::Error::QueryReturnedNoRows); }
+        let codes: Vec<String> = {
+            let mut stmt = tx.prepare("SELECT DISTINCT code FROM plugin_entry WHERE package_id = ?1 AND kind = 'platform' AND code != ''")?;
+            let rows = stmt.query_map(params![package_id], |row| row.get(0))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        for code in &codes {
+            let conflict: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM plugin_entry WHERE kind = 'platform' AND code = ?1 AND package_id != ?2)",
+                params![code, package_id], |row| row.get(0),
+            )?;
+            if conflict { return Err(rusqlite::Error::InvalidQuery); }
+            let model_ids: Vec<String> = {
+                let mut stmt = tx.prepare("SELECT model_id FROM model_entry WHERE platform_code = ?1 AND source = 'sideload'")?;
+                let rows = stmt.query_map(params![code], |row| row.get(0))?;
+                rows.collect::<rusqlite::Result<_>>()?
+            };
+            let removed = tx.execute("DELETE FROM platform_preset WHERE code = ?1 AND source = 'sideload'", params![code])?;
+            tx.execute("DELETE FROM model_entry WHERE platform_code = ?1 AND source = 'sideload'", params![code])?;
+            if removed > 0
+                && let Some(preset) = crate::bundled_platform_presets().iter().find(|p| p.code == *code)
+            {
+                tx.execute("INSERT INTO platform_preset (code, preset_data, created_at, updated_at, deleted_at, source) VALUES (?1, ?2, ?3, ?3, 0, 'bundled')", params![code, preset.preset_data, now()])?;
+            }
+            for entry in crate::bundled_model_entries().iter().filter(|e| e.platform_code == *code && model_ids.contains(&e.model_id)) {
+                tx.execute(
+                    "INSERT INTO model_entry (platform_code, model_id, canonical_model, family, version, predecessor, capabilities, builtin_tools_excluded, max_input_tokens, max_output_tokens, context_window, official, price_data, created_at, updated_at, deleted_at, display_name, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, 0, ?15, 'bundled')",
+                    params![entry.platform_code, entry.model_id, entry.canonical_model, entry.family, entry.version, entry.predecessor, serde_json::to_string(&entry.capabilities).unwrap_or_else(|_| "[]".into()), serde_json::to_string(&entry.builtin_tools_excluded).unwrap_or_else(|_| "[]".into()), entry.max_input_tokens, entry.max_output_tokens, entry.context_window, entry.official as i64, entry.price_data, now(), entry.display_name],
+                )?;
+            }
+        }
+        tx.execute("DELETE FROM plugin_entry WHERE package_id = ?1", params![package_id])?;
+        tx.execute("DELETE FROM plugin_package WHERE id = ?1", params![package_id])?;
+        tx.commit()
+    }).await.map_err(|e| e.to_string())?;
+    db.invalidate_model_entry_cache();
+    crate::registry::invalidate_presets_cache();
+    crate::refresh_presets_cache(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// 全部已登记包（installed_at 升序）。
 #[track_caller]
 pub fn list_plugin_packages(
@@ -298,8 +377,9 @@ pub fn sideload_preset_codes(
     let __db_caller = std::panic::Location::caller();
     async move {
         db.call_read_traced(None, __db_caller, move |conn| {
-            let mut stmt = conn
-                .prepare("SELECT code FROM platform_preset WHERE deleted_at = 0 AND source != 'bundled'")?;
+            let mut stmt = conn.prepare(
+                "SELECT code FROM platform_preset WHERE deleted_at = 0 AND source != 'bundled'",
+            )?;
             let rows = stmt
                 .query_map([], |r| r.get::<_, String>(0))?
                 .collect::<std::result::Result<Vec<_>, _>>()?;

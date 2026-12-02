@@ -130,6 +130,8 @@ rpc_routes! {
     mutating aidog_core::platform_cmd::model_fetch::platform_fetch_models,
     mutating aidog_core::plugin_cmd::plugin_install,
     readonly aidog_core::plugin_cmd::plugin_package_list,
+    readonly aidog_core::plugin_cmd::plugin_uninstall_preview,
+    mutating aidog_core::plugin_cmd::plugin_uninstall,
     mutating aidog_core::platform_cmd::batch::batch_delete_platforms,
     mutating aidog_core::platform_cmd::batch::batch_override_models,
     mutating aidog_core::platform_cmd::batch::batch_set_status,
