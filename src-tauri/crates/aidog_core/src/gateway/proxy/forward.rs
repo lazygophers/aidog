@@ -302,7 +302,8 @@ pub(crate) async fn forward_attempt_model(
     // ── 2xx：状态码成功，但「200 + 空/无效响应」按决策 B 仍当作失败重试。──
     // 成功记账（record_success / 恢复 auto_disabled / 清 strike / attempts.push 成功 / log.attempts）
     // 推迟到「确认非空有效响应」之后，由 commit_2xx_success! 宏统一执行（避免重复且保证仅真成功才记账）。
-    let attempt_latency_ms = attempt_start.elapsed().as_millis() as i64;
+    // f64 毫秒：as_millis 截断会把亚毫秒成功请求记成 0，EMA 恒 0（CI 偶发红根因）。
+    let attempt_latency_ms = attempt_start.elapsed().as_secs_f64() * 1000.0;
 
     // 决策 B 失败（200 空响应）时记一次失败 attempt 并 failover；候选耗尽则返回 502。
     // 不降权（2026-09-15 用户裁决）：不计熔断、不 auto_disable，仅 inflight-1。
@@ -332,7 +333,7 @@ pub(crate) async fn forward_attempt_model(
                 platform_name: route.platform.name.clone(),
                 status_code: 200,
                 error: $reason.to_string(),
-                duration_ms: attempt_latency_ms,
+                duration_ms: attempt_latency_ms as i64,
                 ts: attempt_ts,
                 model: Some(route.target_model.clone()),
                 ..Default::default()
