@@ -1016,6 +1016,8 @@ fn trusted_list(pubkey_b64: &str) -> Vec<(String, PublicKey)> {
 
 #[tokio::test]
 async fn trusted_author_signature_marks_package_trusted() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let (signing, pubkey_b64) = author_key();
@@ -1040,6 +1042,8 @@ async fn trusted_author_signature_marks_package_trusted() {
 
 #[tokio::test]
 async fn unknown_signature_installs_untrusted() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let (_, author_pub_b64) = author_key();
