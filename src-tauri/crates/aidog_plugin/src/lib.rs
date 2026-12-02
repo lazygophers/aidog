@@ -12,7 +12,9 @@ mod contract;
 mod loader;
 mod manifest;
 mod package;
+mod runner;
 mod signature;
+pub mod worker;
 
 #[cfg(test)]
 mod test_loader;
@@ -20,6 +22,8 @@ mod test_loader;
 mod test_manifest;
 #[cfg(test)]
 mod test_package;
+#[cfg(test)]
+mod test_runner;
 
 pub use loader::{discover_plugins, LoadedPlugin};
 pub use manifest::{
@@ -31,6 +35,11 @@ pub use package::{
     ENTRY_KINDS,
 };
 pub use contract::{ensure_supported, validate_contract, EndpointContract, CLIENT_FORMATS, OPERATIONS};
+pub use runner::{
+    HostFn, HostRegistry, ScriptError, ScriptErrorKind, ScriptLimits, DEFAULT_HOST_CALL_TIMEOUT,
+    DEFAULT_INSTRUCTION_BUDGET, run_hook,
+};
+pub use worker::{WorkerRequest, run_in_worker, worker_main};
 pub use signature::{
     detect_official, official_pubkey, pubkey_from_b64, verify_signature, SignatureError,
     PACKAGE_FILE, PACKAGE_SIG_FILE, UPDATER_RPK_B64,
