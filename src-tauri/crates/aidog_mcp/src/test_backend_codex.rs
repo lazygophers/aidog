@@ -33,7 +33,7 @@ fn build_codex_entry_has_env_subtable() {
         headers: BTreeMap::new(),
     };
     let entry = build_codex_entry(&cfg);
-    let back = parse_codex_entry(&entry).expect("roundtrip");
+    let back = parse_rendered_entry(&entry).expect("roundtrip");
     assert_eq!(back.command, "uvx");
     assert_eq!(back.env.get("KEY").unwrap(), "v");
 }
@@ -74,7 +74,7 @@ fn build_codex_entry_no_env_omits_env_field() {
         entry.get("env").is_none(),
         "empty env should produce no env subtable"
     );
-    let back = parse_codex_entry(&entry).expect("roundtrip");
+    let back = parse_rendered_entry(&entry).expect("roundtrip");
     assert_eq!(back.command, "cmd");
     assert_eq!(back.args, vec!["a", "b"]);
     assert!(back.env.is_empty());
@@ -115,7 +115,7 @@ fn read_codex_toml_empty_file_returns_empty() {
     let _ = std::fs::remove_file(&path);
 }
 
-/// write_codex_toml + read_codex_toml roundtrip.
+/// 统一写入入口（cfgwrite::update_toml）+ read_codex_toml roundtrip。
 #[test]
 fn write_and_read_codex_toml_roundtrip() {
     let path = std::env::temp_dir().join(format!(
@@ -125,12 +125,20 @@ fn write_and_read_codex_toml_roundtrip() {
             .unwrap_or_default()
             .as_millis()
     ));
-    let mut root = toml::map::Map::new();
-    root.insert("key".to_string(), toml::Value::String("value".to_string()));
-    write_codex_toml(&path, &toml::Value::Table(root)).expect("write should succeed");
+    crate::cfgwrite::update_toml(&path, |doc| {
+        doc["key"] = toml_edit::value("value");
+        Ok(())
+    })
+    .expect("write should succeed");
     let read_back = read_codex_toml(&path).expect("read should succeed");
     assert_eq!(read_back.get("key").and_then(|v| v.as_str()), Some("value"));
     let _ = std::fs::remove_file(&path);
+}
+
+/// build_codex_entry（toml_edit::Table）→ 渲染串 → parse_codex_entry roundtrip。
+fn parse_rendered_entry(entry: &toml_edit::Table) -> Option<McpConfigRaw> {
+    let v: toml::Value = toml::from_str(&entry.to_string()).unwrap();
+    parse_codex_entry(&v)
 }
 
 /// http 条目：`url` + `http_headers` 子表，往返不丢（Codex streamable HTTP 形状）。
@@ -145,14 +153,13 @@ fn http_entry_roundtrips_url_and_headers() {
         headers: BTreeMap::from([("Authorization".to_string(), "Bearer gk_x".to_string())]),
     };
     let entry = build_codex_entry(&cfg);
-    let tbl = entry.as_table().unwrap();
-    assert_eq!(tbl["url"].as_str(), Some("http://127.0.0.1:9890/mcp"));
+    assert_eq!(entry["url"].as_str(), Some("http://127.0.0.1:9890/mcp"));
     assert_eq!(
-        tbl["http_headers"]["Authorization"].as_str(),
+        entry["http_headers"]["Authorization"].as_str(),
         Some("Bearer gk_x")
     );
-    assert!(!tbl.contains_key("command"), "http 条目不带 command");
-    let back = parse_codex_entry(&entry).unwrap();
+    assert!(!entry.contains_key("command"), "http 条目不带 command");
+    let back = parse_rendered_entry(&entry).unwrap();
     assert_eq!(back.transport, McpTransport::Http);
     assert_eq!(back.url, "http://127.0.0.1:9890/mcp");
     assert_eq!(back.headers.get("Authorization").unwrap(), "Bearer gk_x");
