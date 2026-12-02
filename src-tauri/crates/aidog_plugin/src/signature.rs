@@ -81,6 +81,65 @@ pub fn detect_official(
     }
 }
 
+/// 侧载验签链结果（#273）：按 官方 → 受信作者 → 无匹配 分档。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SigOutcome {
+    /// 无签名文件。
+    Unsigned,
+    /// 官方发布密钥验签通过。
+    Official,
+    /// 命中用户导入的受信作者公钥（携带其指纹）。
+    Trusted(String),
+    /// 签名合法但不属于任何已知密钥（不拒绝安装，按未受信处理）。
+    Unmatched,
+}
+
+/// 侧载验签链：签名文件缺失 = Unsigned；畸形签名 = Err（包损坏，拒绝）；
+/// 依次试官方与受信作者公钥；全不中 = Unmatched（对齐「缺签名不拒绝」语义的扩展）。
+pub fn classify_signature(
+    manifest_bytes: &[u8],
+    sig_text: Option<&str>,
+    official: &PublicKey,
+    trusted: &[(String, PublicKey)],
+) -> Result<SigOutcome, SignatureError> {
+    let Some(sig_text) = sig_text else {
+        return Ok(SigOutcome::Unsigned);
+    };
+    let sig = Signature::decode(sig_text).map_err(|e| SignatureError::Malformed(e.to_string()))?;
+    if official.verify(manifest_bytes, &sig, true).is_ok() {
+        return Ok(SigOutcome::Official);
+    }
+    for (fp, key) in trusted {
+        if key.verify(manifest_bytes, &sig, true).is_ok() {
+            return Ok(SigOutcome::Trusted(fp.clone()));
+        }
+    }
+    Ok(SigOutcome::Unmatched)
+}
+
+/// 作者公钥指纹（#273 第三方信任口径）：SHA-256(ed25519 原始 32 字节公钥) 的 hex
+/// 小写前 16 字符（64 bit）。展示分组由前端负责；用户与作者独立渠道公布的指纹核对。
+pub fn fingerprint_from_b64(pubkey_b64: &str) -> Result<String, SignatureError> {
+    use sha2::{Digest, Sha256};
+    let bytes = b64_decode(pubkey_b64).ok_or_else(|| SignatureError::BadPubkey("not valid base64".into()))?;
+    let text = String::from_utf8(bytes)
+        .map_err(|_| SignatureError::BadPubkey("not valid utf8".into()))?;
+    let key_line = text
+        .lines()
+        .filter(|l| !l.starts_with("untrusted comment:"))
+        .find(|l| !l.trim().is_empty())
+        .ok_or_else(|| SignatureError::BadPubkey("missing key line".into()))?;
+    let blob = b64_decode(key_line.trim())
+        .ok_or_else(|| SignatureError::BadPubkey("key line not valid base64".into()))?;
+    // minisign 公钥 blob = "Ed" + keynum(8) + ed25519 公钥(32)；指纹只取原始公钥 32 字节。
+    let raw = blob.get(blob.len().saturating_sub(32)..).ok_or_else(|| {
+        SignatureError::BadPubkey("key blob shorter than 32 bytes".into())
+    })?;
+    let digest = Sha256::digest(raw);
+    let hex = digest.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    Ok(hex[..16].to_string())
+}
+
 /// 标准 base64 解码（minisign-verify 不公开其解码路径）。
 fn b64_decode(input: &str) -> Option<Vec<u8>> {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -100,6 +159,12 @@ fn b64_decode(input: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+
+/// 测试专用：解 key line blob（指纹期望值独立推导用）。
+#[cfg(test)]
+pub(crate) fn b64_decode_for_test(input: &str) -> Option<Vec<u8>> {
+    b64_decode(input)
 }
 
 #[cfg(test)]
