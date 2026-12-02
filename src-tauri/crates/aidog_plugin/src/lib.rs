@@ -43,8 +43,8 @@ pub use runner::{
 };
 pub use worker::{WorkerRequest, run_in_worker, worker_main};
 pub use signature::{
-    detect_official, official_pubkey, pubkey_from_b64, verify_signature, SignatureError,
-    PACKAGE_FILE, PACKAGE_SIG_FILE, UPDATER_RPK_B64,
+    classify_signature, detect_official, fingerprint_from_b64, official_pubkey, pubkey_from_b64,
+    verify_signature, SigOutcome, SignatureError, PACKAGE_FILE, PACKAGE_SIG_FILE, UPDATER_RPK_B64,
 };
 
 /// 业务错误：消息定位到字段 / 目录路径，可直接映射装前确认弹窗与安装失败提示。
