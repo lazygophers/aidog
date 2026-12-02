@@ -13,6 +13,8 @@ serde_json = { workspace = true }
 semver = { workspace = true }
 # 包签名验签（#273）：minisign 形态，与更新器发布密钥同锚（纯 Rust、无外呼）。
 minisign-verify = "0.3"
+# 作者公钥指纹（#273 侧载信任）：SHA-256(ed25519 原始公钥) 前 16 hex。
+sha2 = { workspace = true }
 # 低频脚本执行器（#272）：fuzz feature 提供 VM 指令预算（instructions_remaining）。
 # feature 全仓合一：quota（aidog_adapter）同版本 boa 因此也带 fuzz——其 eval 已显式
 # instructions_remaining(usize::MAX) 恢复原无限制语义（script.rs）。
