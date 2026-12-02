@@ -91,6 +91,8 @@ pub fn run() {
             aidog_core::platform_cmd::model_fetch::platform_fetch_models,
             aidog_core::plugin_cmd::plugin_install,
             aidog_core::plugin_cmd::plugin_package_list,
+            aidog_core::plugin_cmd::plugin_uninstall_preview,
+            aidog_core::plugin_cmd::plugin_uninstall,
             // Batch Operations
             aidog_core::platform_cmd::batch::batch_delete_platforms,
             aidog_core::platform_cmd::batch::batch_override_models,
