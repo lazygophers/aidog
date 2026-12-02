@@ -26,6 +26,15 @@ fn worker_returns_typed_result() {
 }
 
 #[test]
+fn worker_returns_large_result() {
+    let mut r = req("return { data: input.data };");
+    let data = "x".repeat(256 * 1024);
+    r.input = json!({ "data": data });
+    let out = run_in_worker(&exe(), &r).expect("large result must not time out");
+    assert_eq!(out, r.input);
+}
+
+#[test]
 fn worker_reports_budget_exhausted() {
     let mut r = req("let s = 0; for (;;) { s += 1; } return { s };");
     r.instruction_budget = Some(1_000);

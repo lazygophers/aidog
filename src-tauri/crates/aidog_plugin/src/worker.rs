@@ -66,6 +66,15 @@ pub fn run_in_worker(worker_exe: &Path, req: &WorkerRequest) -> Result<serde_jso
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(serde_json::to_string(req).expect("request serializes").as_bytes());
     }
+    // stdout 在子进程存活期间持续排空：信封超过管道缓冲（64KB）时，
+    // 若等子进程退出后才读，worker 会阻塞在 write 永不退出，被假报超时。
+    let stdout = child.stdout.take().map(|mut out| {
+        std::thread::spawn(move || {
+            let mut buf = String::new();
+            let _ = out.read_to_string(&mut buf);
+            buf
+        })
+    });
     let started = Instant::now();
     let mut timed_out = false;
     loop {
@@ -94,11 +103,11 @@ pub fn run_in_worker(worker_exe: &Path, req: &WorkerRequest) -> Result<serde_jso
             format!("worker exceeded wall clock deadline {:?}", deadline),
         ));
     }
-    let mut stdout = String::new();
-    if let Some(mut out) = child.stdout.take() {
-        let _ = out.read_to_string(&mut stdout);
-    }
     let _ = child.wait();
+    // kill/超时路径同样收割：子进程已死，管道关读端，线程必然结束。
+    let stdout = stdout
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
     let envelope: serde_json::Value = serde_json::from_str(stdout.trim()).map_err(|e| {
         ScriptError::new(ScriptErrorKind::ScriptRuntime, format!("worker envelope unparsable: {e}"))
     })?;
