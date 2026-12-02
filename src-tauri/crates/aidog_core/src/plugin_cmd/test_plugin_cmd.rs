@@ -145,34 +145,47 @@ async fn catalog_local_source_checks_integrity_signature_and_version() {
     let signature = sign_manifest(&body);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let entry = serde_json::json!({"id":"acme", "version":"1.0.0", "url":format!("{base}/package"),
-        "signature_url":format!("{base}/signature"), "sha256":Sha256::digest(&body).iter().map(|byte| format!("{byte:02x}")).collect::<String>()});
+    let entry = serde_json::json!({"id":"acme", "version":"1.0.0", "url":"package",
+        "signature_url":"signature", "sha256":Sha256::digest(&body).iter().map(|byte| format!("{byte:02x}")).collect::<String>()});
     let catalog = serde_json::to_string(&vec![entry]).unwrap();
+    let requests = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let package_requests = requests.clone();
     let router = axum::Router::new()
         .route("/catalog", axum::routing::get(move || async move { catalog }))
-        .route("/package", axum::routing::get(move || async move { body }))
+        .route("/package", axum::routing::get(move || async move { package_requests.fetch_add(1, std::sync::atomic::Ordering::SeqCst); body }))
+        .route("/redirect", axum::routing::get(|| async { axum::response::Redirect::temporary("/package") }))
         .route("/signature", axum::routing::get(move || async move { signature }))
         .route("/bad-signature", axum::routing::get(|| async { "bad" }));
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let mut entries = super::catalog::list(&db, &format!("{base}/catalog")).await.unwrap();
     assert_eq!(entries.len(), 1);
     let entry = entries.pop().unwrap();
-    assert!(super::catalog::preview(&db, &entry, &test_pubkey()).await.unwrap().is_empty());
+    assert!(super::catalog::preview(&db, &format!("{base}/catalog"), &entry, &test_pubkey()).await.unwrap().is_empty());
     assert!(package_summaries(&db).await.unwrap().is_empty());
-    let result = super::catalog::install(&db, &entry, &test_pubkey(), &[]).await.unwrap();
+    let before = requests.load(std::sync::atomic::Ordering::SeqCst);
+    for invalid in ["../outside", "/outside", "https://example.invalid/package", "%2e%2e/package", "folder//package"] {
+        let mut rejected = entry.clone();
+        rejected.signature_url = invalid.into();
+        assert!(super::catalog::preview(&db, &format!("{base}/catalog"), &rejected, &test_pubkey()).await.is_err());
+    }
+    let mut redirected = entry.clone();
+    redirected.url = "redirect".into();
+    assert!(super::catalog::preview(&db, &format!("{base}/catalog"), &redirected, &test_pubkey()).await.is_err());
+    assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), before);
+    let result = super::catalog::install(&db, &format!("{base}/catalog"), &entry, &test_pubkey(), &[]).await.unwrap();
     assert!(result.official);
     assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
     let mut bad = entry.clone();
     bad.sha256 = "0".into();
-    assert!(super::catalog::install(&db, &bad, &test_pubkey(), &[]).await.unwrap_err().contains("SHA-256"));
+    assert!(super::catalog::install(&db, &format!("{base}/catalog"), &bad, &test_pubkey(), &[]).await.unwrap_err().contains("SHA-256"));
     bad = entry.clone();
-    bad.signature_url = format!("{base}/bad-signature");
-    assert!(super::catalog::install(&db, &bad, &test_pubkey(), &[]).await.unwrap_err().contains("validation"));
+    bad.signature_url = "bad-signature".into();
+    assert!(super::catalog::install(&db, &format!("{base}/catalog"), &bad, &test_pubkey(), &[]).await.unwrap_err().contains("validation"));
     bad = entry.clone();
     bad.version = "2.0.0".into();
-    assert!(super::catalog::install(&db, &bad, &test_pubkey(), &[]).await.unwrap_err().contains("version"));
-    bad.url = format!("{base}/missing");
-    assert!(super::catalog::install(&db, &bad, &test_pubkey(), &[]).await.unwrap_err().contains("download"));
+    assert!(super::catalog::install(&db, &format!("{base}/catalog"), &bad, &test_pubkey(), &[]).await.unwrap_err().contains("version"));
+    bad.url = "missing".into();
+    assert!(super::catalog::install(&db, &format!("{base}/catalog"), &bad, &test_pubkey(), &[]).await.unwrap_err().contains("download"));
     assert!(super::catalog::list(&db, &format!("{base}/missing")).await.unwrap_err().contains("catalog"));
     assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
     server.abort();
@@ -188,7 +201,7 @@ async fn catalog_http_commands_install_signed_fixture() {
     let source = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", source.local_addr().unwrap());
     let hash: String = Sha256::digest(&body).iter().map(|byte| format!("{byte:02x}")).collect();
-    let entry = serde_json::json!({"id":"catalog-test", "version":"1.0.0", "url":format!("{base}/package"), "signature_url":format!("{base}/signature"), "sha256":hash});
+    let entry = serde_json::json!({"id":"catalog-test", "version":"1.0.0", "url":"package", "signature_url":"signature", "sha256":hash});
     let source_app = axum::Router::new()
         .route("/catalog", axum::routing::get(move || async move { axum::Json(vec![entry]) }))
         .route("/package", axum::routing::get(move || async move { body }))

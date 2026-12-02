@@ -99,10 +99,10 @@ fn catalog_url() -> Result<String, String> {
     if let Some((url, _)) = CATALOG_TEST_CONFIG.lock().unwrap().as_ref() {
         return Ok(url.clone());
     }
-    std::env::var("AIDOG_PLUGIN_CATALOG_URL")
+    Ok(std::env::var("AIDOG_PLUGIN_CATALOG_URL")
         .ok()
         .filter(|url| !url.trim().is_empty())
-        .ok_or_else(|| "catalog: AIDOG_PLUGIN_CATALOG_URL is not configured".into())
+        .unwrap_or_else(|| "https://raw.githubusercontent.com/lazygophers/aidog/master/src-tauri/defaults/plugin-catalog/v1/index.json".into()))
 }
 
 crate::tauri_command! {
@@ -115,22 +115,24 @@ pub async fn plugin_catalog_list() -> Result<serde_json::Value, String> {
 crate::tauri_command! {
 pub async fn plugin_catalog_preview(id: String, version: String, sha256: String) -> Result<Vec<String>, String> {
     let db = aidog_ctx::db();
-    let entries = catalog::list(db, &catalog_url()?).await?;
+    let source = catalog_url()?;
+    let entries = catalog::list(db, &source).await?;
     let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
         .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
     let pubkey = catalog_pubkey()?;
-    catalog::preview(db, entry, &pubkey).await
+    catalog::preview(db, &source, entry, &pubkey).await
 }
 }
 
 crate::tauri_command! {
 pub async fn plugin_catalog_install(id: String, version: String, sha256: String, confirm_override_codes: Vec<String>) -> Result<PluginInstallReport, String> {
     let db = aidog_ctx::db();
-    let entries = catalog::list(db, &catalog_url()?).await?;
+    let source = catalog_url()?;
+    let entries = catalog::list(db, &source).await?;
     let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
         .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
     let pubkey = catalog_pubkey()?;
-    catalog::install(db, entry, &pubkey, &confirm_override_codes).await
+    catalog::install(db, &source, entry, &pubkey, &confirm_override_codes).await
 }
 }
 
