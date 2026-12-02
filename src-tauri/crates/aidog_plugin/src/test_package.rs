@@ -147,6 +147,46 @@ fn rejects_unknown_kind_and_bad_id_and_bad_semver() {
     assert!(err.to_string().contains("not a valid semver"), "{err}");
 }
 
+#[test]
+fn incomplete_endpoint_contract_reports_context() {
+    let mut entry = platform_entry_json("a", "zhipu/glm");
+    entry["contract"] = serde_json::json!([]);
+    let err = parse_package_manifest(&base_package(serde_json::json!([entry])))
+        .expect_err("missing declarations must fail")
+        .to_string();
+    let missing: Vec<_> = ["zhipu", "zhipu/glm", "default/0", "convert_request"]
+        .into_iter()
+        .filter(|part| !err.contains(part))
+        .collect();
+    assert!(missing.is_empty(), "missing context {missing:?}: {err}");
+}
+
+#[test]
+fn endpoint_contract_matrix() {
+    use crate::{ensure_supported, validate_contract, EndpointContract, CLIENT_FORMATS, OPERATIONS};
+    let endpoints = vec!["default/0".to_owned()];
+    let contract: Vec<_> = OPERATIONS.iter().flat_map(|operation| CLIENT_FORMATS.iter().map(move |format| EndpointContract {
+        endpoint: "default/0".into(), operation: (*operation).into(), client_format: (*format).into(), state: "unsupported".into(), binding: None,
+    })).collect();
+    let mut failures = Vec::new();
+    if let Err(err) = validate_contract("pkg", "pkg/item", &contract, &[], &endpoints) { failures.push(format!("unsupported rejected: {err}")); }
+    if ensure_supported(&contract, "default/0", "convert_request", "default").is_ok() { failures.push("unsupported allowed".into()); }
+    let mut variants: Vec<(String, _, _, String)> = Vec::new();
+    let mut missing = contract.clone(); let op = missing.pop().map(|x| x.operation).unwrap_or_default(); variants.push(("missing declaration".into(), missing, Vec::new(), op));
+    let mut duplicate = contract.clone(); duplicate.push(contract[0].clone()); variants.push(("duplicate declaration".into(), duplicate, Vec::new(), "convert_request".into()));
+    let mut absent_binding = contract.clone(); absent_binding[0].state = "supported".into(); variants.push(("requires binding".into(), absent_binding, Vec::new(), "convert_request".into()));
+    let mut dangling = contract.clone(); dangling[0].state = "supported".into(); dangling[0].binding = Some("missing".into()); variants.push(("missing export".into(), dangling, Vec::new(), "convert_request".into()));
+    let mut duplicated_binding = contract.clone(); for item in &mut duplicated_binding[..2] { item.state = "supported".into(); item.binding = Some("shared".into()); } variants.push(("duplicate binding".into(), duplicated_binding, vec!["shared".into()], "convert_request".into()));
+    let mut invalid = contract.clone(); invalid[0].client_format = "invalid".into(); variants.push(("invalid endpoint".into(), invalid, Vec::new(), "convert_request".into()));
+    for (expected, items, exports, operation) in variants {
+        match validate_contract("pkg", "pkg/item", &items, &exports, &endpoints) {
+            Err(err) if err.contains(&expected) && ["pkg", "pkg/item", "default/0"].iter().all(|part| err.contains(part)) && err.contains(&operation) => {},
+            result => failures.push(format!("{expected}: {result:?}")),
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
 // ── 命名空间前缀归属 ──
 
 #[test]
