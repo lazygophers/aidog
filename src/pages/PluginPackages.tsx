@@ -203,27 +203,27 @@ export function PluginPackages() {
           {detailError && <p role="alert" className="text-destructive" data-testid="pkg-detail-error">{detailError}</p>}
           <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             <div>
-              <span className="block text-xs text-muted-foreground">{t("plugins.pkgVersion")}</span>
+              <span className="block text-sm text-muted-foreground">{t("plugins.pkgVersion")}</span>
               <span className="font-mono">{selected.package.version}</span>
             </div>
             <div>
-              <span className="block text-xs text-muted-foreground">{t("plugins.pkgIntegrity")}</span>
+              <span className="block text-sm text-muted-foreground">{t("plugins.pkgIntegrity")}</span>
               <span data-testid="pkg-detail-integrity">
                 {t(selected.package.official ? "plugins.signatureOfficial" : "plugins.signatureUnsigned")}
               </span>
             </div>
             <div>
-              <span className="block text-xs text-muted-foreground">{t("plugins.pkgInstalledAt")}</span>
+              <span className="block text-sm text-muted-foreground">{t("plugins.pkgInstalledAt")}</span>
               <span>{timeText(selected.package.installed_at)}</span>
             </div>
             {manifest?.author && (
               <div>
-                <span className="block text-xs text-muted-foreground">{t("plugins.pkgAuthor")}</span>
+                <span className="block text-sm text-muted-foreground">{t("plugins.pkgAuthor")}</span>
                 <span>{manifest.author}</span>
               </div>
             )}
             <div className="sm:col-span-2">
-              <span className="block text-xs text-muted-foreground">{t("plugins.pkgSource")}</span>
+              <span className="block text-sm text-muted-foreground">{t("plugins.pkgSource")}</span>
               <div className="flex flex-col gap-1">
                 {selected.sources.map((s) => {
                   const key = sourceLabelKey(s.source);
@@ -240,7 +240,7 @@ export function PluginPackages() {
             </div>
             {manifest?.description && (
               <div className="sm:col-span-2">
-                <span className="block text-xs text-muted-foreground">{t("plugins.pkgDescription")}</span>
+                <span className="block text-sm text-muted-foreground">{t("plugins.pkgDescription")}</span>
                 <span>{manifest.description}</span>
               </div>
             )}
@@ -278,7 +278,7 @@ export function PluginPackages() {
 
           <div className="flex flex-col gap-2">
             <h4 className="text-sm font-semibold">{t("plugins.pkgPermissions")}</h4>
-            <p className="text-xs text-muted-foreground">{t("plugins.pkgPermissionsNote")}</p>
+            <p className="text-sm text-muted-foreground">{t("plugins.pkgPermissionsNote")}</p>
             <div data-testid="pkg-permissions" className="flex flex-wrap gap-2">
               {(manifest?.permissions ?? []).map((perm) => (
                 <Badge key={perm} variant="outline">{perm}</Badge>
