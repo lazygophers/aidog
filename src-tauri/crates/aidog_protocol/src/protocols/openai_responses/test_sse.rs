@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::types::ChatStreamEvent;
+use crate::wire::WireProtocol;
 use serde_json::{Value, json};
 
 /// 解析拼好的 SSE 文本为 (event 名, data JSON) 序列。
@@ -184,7 +185,7 @@ fn stateful_dispatch_switches_to_responses_state() {
     let out = to_client_sse_stateful(
         &ChatStreamEvent::Delta { text: "Hi".into() },
         &mut state,
-        &aidog_db::models::Protocol::OpenAIResponses,
+        &WireProtocol::OPENAI_RESPONSES,
         "m",
         false,
     )
@@ -194,7 +195,7 @@ fn stateful_dispatch_switches_to_responses_state() {
     let out = to_client_sse_stateful(
         &ChatStreamEvent::Delta { text: "!".into() },
         &mut state,
-        &aidog_db::models::Protocol::OpenAIResponses,
+        &WireProtocol::OPENAI_RESPONSES,
         "m",
         false,
     )
@@ -210,7 +211,7 @@ fn stateful_dispatch_switches_to_responses_state() {
     let out = to_client_sse_stateful(
         &ChatStreamEvent::Delta { text: "Hi".into() },
         &mut state,
-        &aidog_db::models::Protocol::Anthropic,
+        &WireProtocol::ANTHROPIC,
         "m",
         false,
     )

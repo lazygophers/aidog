@@ -926,7 +926,7 @@ fn ticket09_text_only_no_regression() {
 
 // ─── ticket 07: 富流式 SSE parse 侧 ───
 
-use crate::converter::response::parse_upstream_sse;
+use crate::converter::parse_upstream_sse;
 
 /// Anthropic 真实 SSE chunk 序列 → 中立事件序列（文本+thinking+工具混合）
 #[test]
@@ -1131,7 +1131,7 @@ fn ticket07_text_only_sse_no_regression() {
 
 // ─── ticket 08: 富流式 SSE to_sse 状态机 ───
 
-use crate::converter::response::AnthropicSseState;
+use crate::converter::AnthropicSseState;
 
 /// 中立事件流（文本+思考+工具分片）→ Anthropic SSE 逐 chunk 断言：
 /// block index 连续分配、thinking block、tool content_block_start/stop、input_json_delta 分片
@@ -1276,7 +1276,7 @@ fn ticket08_multi_tool_interleaved() {
     // OpenAI：出站 tool_calls[].index 用中立 index，无状态即可
     let openai_frames: Vec<String> = events
         .iter()
-        .filter_map(|e| crate::converter::response::to_client_sse(e, &Protocol::OpenAI, "m"))
+        .filter_map(|e| crate::converter::to_client_sse(e, &Protocol::OpenAI, "m"))
         .collect();
     let o = openai_frames.join("");
     assert!(o.contains("\"id\":\"a\"") && o.contains("\"id\":\"b\""));

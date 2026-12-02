@@ -9,6 +9,8 @@ license = { workspace = true }
 # aidog_core::gateway::adapter，2026-08-16）。
 [dependencies]
 aidog_db = { path = "../aidog_db" }
+# issue 261：转换器纯函数实现迁入的 SDK（依赖隔离、wasm 可编译）
+aidog_protocol = { path = "../aidog_protocol" }
 aidog_logs = { path = "../aidog_logs" }
 boa_engine = "0.22"
 # feature 并集继承 workspace（workspace 构建按并集编译，单独构建多开 stream/brotli/deflate/zstd）

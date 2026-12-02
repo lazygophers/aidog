@@ -1,9 +1,9 @@
 //! 上游响应解析与转换：SSE 解析 / 非流式响应转换 / 按客户端协议渲染 SSE。
 
-use aidog_db::models::Protocol;
+use crate::wire::WireProtocol;
 use serde_json::Value;
 
-use super::super::types::*;
+use crate::types::*;
 
 /// 将目标协议的 SSE event data 解析为统一的 ChatStreamEvent。
 /// SSE 响应格式由 wire protocol（endpoint 协议）决定。
@@ -42,7 +42,7 @@ pub fn response_model_or(body: &Value, fallback_model: &str) -> String {
 /// `ChatStreamEvent::Usage`，再产出该帧的原有事件（Stop 等）——渲染侧靠 Usage 先于 Stop
 /// 把 usage 合并进终止帧。官方 openai 的 usage 与 finish 分帧发送（finish 块先到），
 /// 此时 Usage 晚于 Stop 单独产出，渲染状态机兜住两种顺序。
-pub fn parse_sse(data: &Value, wire_protocol: &Protocol) -> Vec<ChatStreamEvent> {
+pub fn parse_sse(data: &Value, wire_protocol: &WireProtocol) -> Vec<ChatStreamEvent> {
     let mut events = Vec::new();
     if let Some(usage) = wire_usage(data, wire_protocol) {
         events.push(ChatStreamEvent::Usage { usage });
@@ -55,7 +55,7 @@ pub fn parse_sse(data: &Value, wire_protocol: &Protocol) -> Vec<ChatStreamEvent>
             blocks: server.blocks,
         });
     }
-    if *wire_protocol == Protocol::Gemini {
+    if wire_protocol.as_str() == WireProtocol::GEMINI.as_str() {
         let mut without_finish = data.clone();
         if let Some(candidate) = without_finish
             .get_mut("candidates")
@@ -79,11 +79,11 @@ pub fn parse_sse(data: &Value, wire_protocol: &Protocol) -> Vec<ChatStreamEvent>
 }
 
 /// 解析上游帧内 usage 为中立 [`Usage`]（issue 71）。None = 该帧 / 该协议不携带。
-fn wire_usage(data: &Value, wire_protocol: &Protocol) -> Option<Usage> {
-    let (prompt, completion, total, cache_read, cache_write) = match wire_protocol {
+fn wire_usage(data: &Value, wire_protocol: &WireProtocol) -> Option<Usage> {
+    let (prompt, completion, total, cache_read, cache_write) = match wire_protocol.as_str() {
         // anthropic：message_start 在 message.usage 带输入与缓存；message_delta 在
         // usage 只带输出（部分帧），由 Usage::merge_partial 跨帧合并。
-        Protocol::Anthropic => {
+        "anthropic" => {
             let usage = data
                 .get("usage")
                 .or_else(|| data.get("message").and_then(|m| m.get("usage")))?;
@@ -97,7 +97,7 @@ fn wire_usage(data: &Value, wire_protocol: &Protocol) -> Option<Usage> {
         }
         // gemini：promptTokenCount 原样保留（含缓存），输出 = candidates + thoughts（与
         // 非流式 parse_gemini_usage_metadata 同口径）；缓存读 = cachedContentTokenCount。
-        Protocol::Gemini => {
+        "gemini" => {
             let usage = data.get("usageMetadata")?;
             let completion = usage
                 .get("candidatesTokenCount")
@@ -118,7 +118,7 @@ fn wire_usage(data: &Value, wire_protocol: &Protocol) -> Option<Usage> {
             });
         }
         // responses：usage 嵌在 response 对象内。
-        Protocol::OpenAIResponses => {
+        "openai_responses" => {
             let usage = data.get("response")?.get("usage")?;
             (
                 usage.get("input_tokens"),
@@ -157,16 +157,16 @@ fn wire_usage(data: &Value, wire_protocol: &Protocol) -> Option<Usage> {
 }
 
 /// 上游单帧原有事件解析（issue 71 前的 parse_sse 行为）。
-fn parse_sse_single(data: &Value, wire_protocol: &Protocol) -> Option<ChatStreamEvent> {
-    match wire_protocol {
-        Protocol::Anthropic => super::super::anthropic::parse_anthropic_sse(data),
-        Protocol::Gemini => super::super::gemini::parse_gemini_sse(data),
-        Protocol::OpenAIResponses => super::super::openai_responses::parse_responses_sse(data),
-        Protocol::OpenAICompletions => {
-            super::super::openai_completions::parse_completions_sse(data)
+fn parse_sse_single(data: &Value, wire_protocol: &WireProtocol) -> Option<ChatStreamEvent> {
+    match wire_protocol.as_str() {
+        "anthropic" => crate::protocols::anthropic::parse_anthropic_sse(data),
+        "gemini" => crate::protocols::gemini::parse_gemini_sse(data),
+        "openai_responses" => crate::protocols::openai_responses::parse_responses_sse(data),
+        "openai_completions" => {
+            crate::protocols::openai_completions::parse_completions_sse(data)
         }
         // 剩余 OpenAI 系（chat completions 格式及其平台变体）共用 OpenAI SSE 解析
-        _ => super::super::openai::parse_openai_sse(data),
+        _ => crate::protocols::openai::parse_openai_sse(data),
     }
 }
 
@@ -175,7 +175,7 @@ fn parse_sse_single(data: &Value, wire_protocol: &Protocol) -> Option<ChatStream
 /// 见 gemini.rs::to_gemini_sse 注释）。协议差异仅在有无显式终止哨兵：OpenAI 系发送
 /// `data: [DONE]`；Anthropic / Gemini 无哨兵，流关闭即结束——`[DONE]` 字面量对它们不会出现，
 /// 故检测不必按协议门控，统一映射为 Stop 事件即可（无害 no-op）。
-pub fn parse_upstream_sse(text: &str, wire_protocol: &Protocol) -> Vec<ChatStreamEvent> {
+pub fn parse_upstream_sse(text: &str, wire_protocol: &WireProtocol) -> Vec<ChatStreamEvent> {
     let mut events = Vec::new();
     for line in text.lines() {
         let Some(data) = line.strip_prefix("data: ") else {
@@ -252,11 +252,11 @@ pub struct ServerToolEvents {
 /// gemini：candidates[].groundingMetadata / urlContextMetadata（SSE 帧与非流式 body 同形状）；
 /// responses：非流式 `output[]` 或 SSE `data.item`（output_item.added/done 帧）里的
 /// `web_search_call`；其余协议无原生服务端工具（openai chat）→ 空识别。
-pub fn server_tool_events(body: &Value, wire_protocol: &Protocol) -> ServerToolEvents {
-    match wire_protocol {
-        Protocol::Gemini => super::super::gemini::gemini_server_tool_events(body),
-        Protocol::OpenAIResponses => {
-            super::super::openai_responses::responses_server_tool_events(body)
+pub fn server_tool_events(body: &Value, wire_protocol: &WireProtocol) -> ServerToolEvents {
+    match wire_protocol.as_str() {
+        "gemini" => crate::protocols::gemini::gemini_server_tool_events(body),
+        "openai_responses" => {
+            crate::protocols::openai_responses::responses_server_tool_events(body)
         }
         _ => ServerToolEvents::default(),
     }
@@ -274,42 +274,42 @@ pub fn server_tool_events(body: &Value, wire_protocol: &Protocol) -> ServerToolE
 /// wire == client 时透传；缺实现时回退透传（向后兼容）。
 pub fn convert_response(
     body: &Value,
-    wire_protocol: &Protocol,
-    client_protocol: &Protocol,
+    wire_protocol: &WireProtocol,
+    client_protocol: &WireProtocol,
     model: &str,
 ) -> Option<Value> {
     // 只有响应形态完全相同才跳过转换。
-    if wire_protocol == client_protocol {
+    if wire_protocol.as_str() == client_protocol.as_str() {
         return None;
     }
 
     // parse 阶段：wire_protocol → NonStreamResponse
-    let parsed = match wire_protocol {
-        Protocol::Anthropic => super::super::anthropic::parse_anthropic_response(body, model),
-        Protocol::OpenAI => super::super::openai::parse_openai_response(body, model),
-        Protocol::OpenAIResponses => {
-            super::super::openai_responses::parse_responses_response(body, model)
+    let parsed = match wire_protocol.as_str() {
+        "anthropic" => crate::protocols::anthropic::parse_anthropic_response(body, model),
+        "openai" => crate::protocols::openai::parse_openai_response(body, model),
+        "openai_responses" => {
+            crate::protocols::openai_responses::parse_responses_response(body, model)
         }
-        Protocol::OpenAICompletions => {
-            super::super::openai_completions::parse_completions_response(body, model)
+        "openai_completions" => {
+            crate::protocols::openai_completions::parse_completions_response(body, model)
         }
-        Protocol::Gemini => super::super::gemini::parse_gemini_response(body, model),
+        "gemini" => crate::protocols::gemini::parse_gemini_response(body, model),
         _ => None, // 非目标协议回退透传
     };
 
     let parsed = normalize_inline_reasoning(parsed?);
 
     // render 阶段：NonStreamResponse → client_protocol
-    match client_protocol {
-        Protocol::Anthropic => Some(render_anthropic_response(&parsed)),
-        Protocol::OpenAI => Some(super::super::openai::render_openai_response(&parsed)?),
-        Protocol::OpenAIResponses => Some(
-            super::super::openai_responses::render_responses_response(&parsed)?,
+    match client_protocol.as_str() {
+        "anthropic" => Some(render_anthropic_response(&parsed)),
+        "openai" => Some(crate::protocols::openai::render_openai_response(&parsed)?),
+        "openai_responses" => Some(
+            crate::protocols::openai_responses::render_responses_response(&parsed)?,
         ),
-        Protocol::OpenAICompletions => {
-            Some(super::super::openai_completions::render_completions_response(&parsed)?)
+        "openai_completions" => {
+            Some(crate::protocols::openai_completions::render_completions_response(&parsed)?)
         }
-        Protocol::Gemini => Some(super::super::gemini::render_gemini_response(&parsed)?),
+        "gemini" => Some(crate::protocols::gemini::render_gemini_response(&parsed)?),
         _ => None, // 未知客户端协议回退透传
     }
 }
@@ -326,10 +326,10 @@ fn normalize_inline_reasoning(mut r: NonStreamResponse) -> NonStreamResponse {
     let Some(text) = r.text.as_deref() else {
         return r;
     };
-    if !super::super::reasoning_tags::has_inline_reasoning_tag(text) {
+    if !crate::reasoning_tags::has_inline_reasoning_tag(text) {
         return r;
     }
-    let (inline_reasoning, clean_text) = super::super::reasoning_tags::split_inline_reasoning(text);
+    let (inline_reasoning, clean_text) = crate::reasoning_tags::split_inline_reasoning(text);
     r.text = Some(clean_text);
     if inline_reasoning.is_empty() {
         return r;
@@ -395,9 +395,9 @@ pub fn render_anthropic_response(r: &NonStreamResponse) -> Value {
 
 /// 将统一的 ChatStreamEvent 按客户端协议格式化为 SSE。
 ///
-/// 穷尽 match（无 `_ =>` 兜底）：非 wire 协议的平台变体在此仍统一走 Anthropic 格式
-/// （历史行为不变，见旧版 `_ =>` 分支），但显式列出而非通配，Protocol 新增 wire 变体时
-/// 编译器强制在此补处理，不会静默落入错误分支。
+/// WireProtocol 为 wire 名字符串：已知 OpenAI 族 wire 名走各自格式，
+/// 其余（anthropic 及全部平台变体 wire 名、词表外名字）统一走 Anthropic 格式
+/// （历史行为不变，见迁移前 Protocol 枚举的穷尽 match，全部非 OpenAI 族臂同为 anthropic 渲染）。
 /// 带状态的客户端 SSE 渲染：Anthropic 系客户端走 [`AnthropicSseState`] 状态机
 /// （block index 分配 / content_block_start·stop / thinking block 完整序列），
 /// Responses 客户端走 [`ResponsesSseState`]（issue 70），OpenAI / Completions / Gemini
@@ -409,58 +409,48 @@ pub fn render_anthropic_response(r: &NonStreamResponse) -> Value {
 pub fn to_client_sse_stateful(
     event: &ChatStreamEvent,
     state: &mut ClientSseState,
-    source_protocol: &Protocol,
+    source_protocol: &WireProtocol,
     model: &str,
     include_usage: bool,
 ) -> Option<String> {
-    use Protocol::*;
-    match source_protocol {
-        OpenAI => state.as_openai(include_usage).push(event, model),
-        OpenAIResponses => state.as_responses().push(event, model),
-        OpenAICompletions => state.as_completions(include_usage).push(event, model),
-        Gemini => state.as_gemini().push(event, model),
+    match source_protocol.as_str() {
+        "openai" => state.as_openai(include_usage).push(event, model),
+        "openai_responses" => state.as_responses().push(event, model),
+        "openai_completions" => state.as_completions(include_usage).push(event, model),
+        "gemini" => state.as_gemini().push(event, model),
         _ => state.as_anthropic().push(event),
     }
 }
 
 pub fn to_client_sse(
     event: &ChatStreamEvent,
-    source_protocol: &Protocol,
+    source_protocol: &WireProtocol,
     model: &str,
 ) -> Option<String> {
-    use Protocol::*;
-    match source_protocol {
-        OpenAI => super::super::openai::to_openai_sse(event, model),
-        OpenAIResponses => {
+    match source_protocol.as_str() {
+        "openai" => crate::protocols::openai::to_openai_sse(event, model),
+        "openai_responses" => {
             // Responses 是有状态协议（response.created / sequence_number / item 生命周期），
             // 多事件流必须走 to_client_sse_stateful + ClientSseState；无状态入口只服务
             // 单发终态帧（错误帧路径的 Stop）：输出 created → completed 自包含收尾序列。
             // 非终态事件经此入口会重复 created / 重置 sequence_number / item 永不闭合 → None。
             match event {
                 ChatStreamEvent::Stop { .. } => {
-                    let mut st = super::super::openai_responses::ResponsesSseState::default();
+                    let mut st = crate::protocols::openai_responses::ResponsesSseState::default();
                     st.push(event, model)
                 }
                 _ => None,
             }
         }
-        OpenAICompletions => super::super::openai_completions::to_completions_sse(event, model),
-        Gemini => super::super::gemini::to_gemini_sse(event, model),
-        Anthropic | Mock | ClaudeCode | Glm | GlmCoding | GlmEn | GlmCodingEn | Kimi | KimiEn
-        | KimiCoding | InternInkstone | MiniMax | MiniMaxEn | MinimaxCoding | Codex | Cline | ClinePass | Bailian | BailianCoding
-        | BailianEn | BailianCodingEn | BailianUsGlobal | BailianUsLocal | BailianHkGlobal | BailianHkLocal | DeepSeek | StepFun | StepFunEn | TencentTokenhub | TencentTokenhubIntl | TencentCoding | Doubao | BytePlus
-        | QianFan | QianfanCoding | XiaomiMimo | XiaomiMimoCoding | XiaomiMimoCodingEn
-        | Longcat | SenseNova | SenseNovaEn | OpenRouter | SiliconFlow | SiliconFlowEn
-        | AiHubMix | DmxApi | ModelScope | ShengSuanYun | AtlasCloud | Novita | TheRouter
-        | CherryIn | PackyCode | Cubence | AiGoCode | RightCode | AiCodeMirror | Nvidia
-        | Pateway | CcSub | ApiKeyFun | SudoCode | ClaudeApi | ClaudeCN | RunApi | RelaxyCode
-        | CrazyRouter | SssAiCode | Compshare | CompshareCoding | Micu | CTok | EFlowCode
-        | LemonData | PipeLlm | OpenCode | OpenCodeZen | TokenRhythm | NewApi | Devin
-        | TypeSafe | CommandCode | LiteLLM | Meta | Mistral | XAI | Magpie
-        // Passthrough 非 wire 协议（透传平台在 handler 拦截，不经 converter）；编译完备性挂 anthropic 渲染
-        // Unknown 同理（票 06：未知协议平台被 router 排除，正常路径不经 converter）
-        | Passthrough | Unknown => to_anthropic_sse(event),
-
+        "openai_completions" => {
+            crate::protocols::openai_completions::to_completions_sse(event, model)
+        }
+        "gemini" => crate::protocols::gemini::to_gemini_sse(event, model),
+        // 其余 wire 名（anthropic 与全部平台变体、词表外名字）→ Anthropic 渲染：
+        // 迁移前 Protocol 穷尽 match 的全部非 OpenAI 族臂同为 anthropic，行为不变。
+        // Passthrough 非 wire 协议（透传平台在 handler 拦截，不经 converter）；Unknown 同理
+        //（票 06：未知协议平台被 router 排除，正常路径不经 converter）
+        _ => to_anthropic_sse(event),
     }
 }
 
@@ -607,9 +597,9 @@ pub fn to_anthropic_sse(event: &ChatStreamEvent) -> Option<String> {
 /// 返回 0..n 个事件，调用方按序渲染。
 pub fn split_stream_inline_reasoning(
     event: ChatStreamEvent,
-    splitter: &mut super::super::reasoning_tags::InlineReasoningSplitter,
+    splitter: &mut crate::reasoning_tags::InlineReasoningSplitter,
 ) -> Vec<ChatStreamEvent> {
-    use super::super::reasoning_tags::Segment;
+    use crate::reasoning_tags::Segment;
     let to_events = |segs: Vec<Segment>| -> Vec<ChatStreamEvent> {
         segs.into_iter()
             .map(|s| match s {
@@ -664,24 +654,18 @@ mod response_model_tests {
     }
 }
 
-#[cfg(test)]
-#[path = "test_response.rs"]
-mod test_response;
 
-#[cfg(test)]
-#[path = "test_usage_matrix.rs"]
-mod test_usage_matrix;
 
 /// 客户端 SSE 渲染状态（issue 70 / issue 71）：按 client_protocol 持有对应状态机。
 /// Anthropic 系走 [`AnthropicSseState`]；Responses 客户端走
-/// [`ResponsesSseState`](super::super::openai_responses::ResponsesSseState)；
+/// [`ResponsesSseState`](crate::protocols::openai_responses::ResponsesSseState)；
 /// OpenAI / Completions / Gemini 走各自轻量状态机（issue 71）。
 pub enum ClientSseState {
     Anthropic(AnthropicSseState),
-    Responses(super::super::openai_responses::ResponsesSseState),
-    OpenAi(super::super::openai::OpenAiSseState),
-    Completions(super::super::openai_completions::CompletionsSseState),
-    Gemini(super::super::gemini::GeminiSseState),
+    Responses(crate::protocols::openai_responses::ResponsesSseState),
+    OpenAi(crate::protocols::openai::OpenAiSseState),
+    Completions(crate::protocols::openai_completions::CompletionsSseState),
+    Gemini(crate::protocols::gemini::GeminiSseState),
 }
 
 impl Default for ClientSseState {
@@ -692,7 +676,7 @@ impl Default for ClientSseState {
 
 impl ClientSseState {
     /// 按需换轨到 Responses 状态（调用方通常按默认构造了 Anthropic 状态）。
-    fn as_responses(&mut self) -> &mut super::super::openai_responses::ResponsesSseState {
+    fn as_responses(&mut self) -> &mut crate::protocols::openai_responses::ResponsesSseState {
         if !matches!(self, ClientSseState::Responses(_)) {
             *self = ClientSseState::Responses(Default::default());
         }
@@ -712,9 +696,9 @@ impl ClientSseState {
         }
     }
 
-    fn as_openai(&mut self, include_usage: bool) -> &mut super::super::openai::OpenAiSseState {
+    fn as_openai(&mut self, include_usage: bool) -> &mut crate::protocols::openai::OpenAiSseState {
         if !matches!(self, ClientSseState::OpenAi(_)) {
-            *self = ClientSseState::OpenAi(super::super::openai::OpenAiSseState::new(include_usage));
+            *self = ClientSseState::OpenAi(crate::protocols::openai::OpenAiSseState::new(include_usage));
         }
         match self {
             ClientSseState::OpenAi(s) => s,
@@ -725,10 +709,10 @@ impl ClientSseState {
     fn as_completions(
         &mut self,
         include_usage: bool,
-    ) -> &mut super::super::openai_completions::CompletionsSseState {
+    ) -> &mut crate::protocols::openai_completions::CompletionsSseState {
         if !matches!(self, ClientSseState::Completions(_)) {
             *self = ClientSseState::Completions(
-                super::super::openai_completions::CompletionsSseState::new(include_usage),
+                crate::protocols::openai_completions::CompletionsSseState::new(include_usage),
             );
         }
         match self {
@@ -737,7 +721,7 @@ impl ClientSseState {
         }
     }
 
-    fn as_gemini(&mut self) -> &mut super::super::gemini::GeminiSseState {
+    fn as_gemini(&mut self) -> &mut crate::protocols::gemini::GeminiSseState {
         if !matches!(self, ClientSseState::Gemini(_)) {
             *self = ClientSseState::Gemini(Default::default());
         }
