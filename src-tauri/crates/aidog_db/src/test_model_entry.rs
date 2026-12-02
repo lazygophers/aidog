@@ -1046,5 +1046,3 @@ async fn bundled_preset_upsert_preserves_external_row_data() {
         "bundled preset upsert 不得改写外装行数据"
     );
 }
-    );
-}
