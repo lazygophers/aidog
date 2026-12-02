@@ -371,6 +371,79 @@ async fn upgrade_applies_new_defaults_and_keeps_user_rows() {
     assert_eq!(count_user_platform_rows(&db).await, user_before, "用户 platform 行零接触");
 }
 
+#[tokio::test]
+async fn invalid_contract_update_preserves_active_package() {
+    let db = test_db().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let v1 = write_package(&tmp.path().join("v1"), &non_official_package("acme", &["acme/a", "acme/b"]), false);
+    install_package_from_dir(&db, &v1, &test_pubkey(), &[]).await.unwrap();
+    let before = aidog_db::plugin_entries_of(&db, "acme".into()).await.unwrap();
+    let mut update = non_official_package("acme", &["acme/a", "acme/b"]);
+    update["version"] = serde_json::json!("2.0.0");
+    update["entries"][1]["contract"] = serde_json::json!([]);
+    let v2 = write_package(&tmp.path().join("v2"), &update, false);
+    let error = install_package_from_dir(&db, &v2, &test_pubkey(), &[]).await.unwrap_err();
+    let after = aidog_db::plugin_entries_of(&db, "acme".into()).await.unwrap();
+    let summary = package_summaries(&db).await.unwrap();
+    let mut failures = Vec::new();
+    for expected in ["acme", "acme/b", "default/0", "convert_request"] {
+        if !error.contains(expected) { failures.push(format!("error lacks {expected}: {error}")); }
+    }
+    if summary.len() != 1 || summary[0].version != "1.0.0" { failures.push("old version changed".into()); }
+    if before.len() != after.len() || after.iter().any(|entry| entry.status != "active") { failures.push("old entries changed".into()); }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[tokio::test]
+async fn contract_entries_install_and_intercept_unsupported() {
+    use aidog_plugin::{ensure_supported, parse_package_manifest, CLIENT_FORMATS, OPERATIONS};
+    let db = test_db().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut pkg = non_official_package("acme", &["acme/a"]);
+    pkg["entries"][0]["exports"] = serde_json::json!(["chat_openai"]);
+    let contract: Vec<serde_json::Value> = OPERATIONS.iter().flat_map(|operation| CLIENT_FORMATS.iter().map(move |format| serde_json::json!({
+        "endpoint": "default/0", "operation": operation, "client_format": format, "state": "unsupported"
+    }))).collect();
+    pkg["entries"][0]["contract"] = serde_json::json!(contract);
+    let dir = write_package(&tmp.path().join("acme"), &pkg, false);
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[]).await.expect("contract entry installs");
+
+    // 入库的 manifest 可回读：supported 查询按声明拦截（显式 unsupported / 未声明都拒绝）。
+    let summary = &package_summaries(&db).await.unwrap()[0];
+    assert_eq!(summary.platforms, vec!["acme/a"]);
+    let row = aidog_db::list_plugin_packages(&db).await.unwrap().into_iter().find(|p| p.id == "acme").expect("package row");
+    let manifest = parse_package_manifest(&row.manifest_json).expect("stored manifest parses");
+    let contract = &manifest.entries[0].contract;
+    let error = ensure_supported(contract, "default/0", "convert_request", "default").unwrap_err();
+    assert!(error.contains("unsupported") && error.contains("convert_request"), "{error}");
+
+    // supported + 悬空绑定：manifest exports 无该导出 → 整包拒绝。
+    let mut bad = pkg.clone();
+    bad["version"] = serde_json::json!("9.9.9");
+    bad["id"] = serde_json::json!("acmebad");
+    bad["entries"][0]["code"] = serde_json::json!("acmebad/a");
+    bad["entries"][0]["id"] = serde_json::json!("a");
+    bad["entries"][0]["contract"][0] = serde_json::json!({
+        "endpoint": "default/0", "operation": "convert_request", "client_format": "default",
+        "state": "supported", "binding": "chat_openai_missing"
+    });
+    let dir2 = write_package(&tmp.path().join("acmebad"), &bad, false);
+    let error = install_package_from_dir(&db, &dir2, &test_pubkey(), &[]).await.unwrap_err();
+    assert!(error.contains("missing export"), "{error}");
+    assert!(package_summaries(&db).await.unwrap().iter().all(|p| p.id != "acmebad"), "坏包未入库");
+
+    // middleware 条目声明 contract → 拒绝。
+    let mut mw = non_official_package("acmemw", &["acmemw/a"]);
+    mw["id"] = serde_json::json!("acmemw");
+    mw["entries"].as_array_mut().unwrap().push(serde_json::json!({
+        "id": "logger", "kind": "middleware", "version": "0.2.0", "type": "example.logger",
+        "contract": [ { "endpoint": "default/0", "operation": "convert_request", "client_format": "default", "state": "unsupported" } ]
+    }));
+    let dir3 = write_package(&tmp.path().join("acmemw"), &mw, false);
+    let error = install_package_from_dir(&db, &dir3, &test_pubkey(), &[]).await.unwrap_err();
+    assert!(error.contains("only platform entries"), "{error}");
+}
+
 async fn count_user_platform_rows(db: &aidog_db::Db) -> usize {
     db.call_read_platform_traced(None, std::panic::Location::caller(), |conn| {
         conn.query_row("SELECT COUNT(*) FROM platform", [], |r| r.get::<_, i64>(0))
