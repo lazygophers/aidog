@@ -881,10 +881,14 @@ pub async fn presets_doc_json(db: &Db) -> Result<String, String> {
 pub async fn presets_doc_value(db: &Db) -> Result<serde_json::Value, String> {
     let rows = select_platform_presets(db).await?;
     let last_updated = rows.iter().map(|r| r.updated_at).max().map(|ms| ms / 1000);
-    Ok(crate::registry::merge_presets_doc(
+    // sideload 行（插件包）无条件胜 bundled，不比 last_updated（#259 审查修复）。
+    let sideload_owned = crate::sideload_preset_codes(db).await?;
+    let sideload: Vec<&str> = sideload_owned.iter().map(|s| s.as_str()).collect();
+    Ok(crate::registry::merge_presets_doc_with_sideload(
         rows.iter()
             .map(|r| (r.code.as_str(), r.preset_data.as_str())),
         last_updated,
+        &sideload,
     ))
 }
 
@@ -893,13 +897,13 @@ pub async fn presets_doc_value(db: &Db) -> Result<serde_json::Value, String> {
 /// logo 懒加载这类「只查一个协议的一两个字段」的场景走它，别为一次查询重建整篇文档。
 pub async fn preset_entry(db: &Db, code: &str) -> Result<Option<serde_json::Value>, String> {
     let owned = code.to_string();
-    let row: Option<String> = db
+    let row: Option<(String, String)> = db
         .call_read_traced(None, std::panic::Location::caller(), move |conn| {
             conn
                 .query_row(
-                    "SELECT preset_data FROM platform_preset WHERE code = ?1 AND deleted_at = 0",
+                    "SELECT preset_data, source FROM platform_preset WHERE code = ?1 AND deleted_at = 0",
                     params![owned],
-                    |r| r.get::<_, String>(0),
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
                 )
                 .optional()
         })
@@ -909,8 +913,12 @@ pub async fn preset_entry(db: &Db, code: &str) -> Result<Option<serde_json::Valu
         .get("protocols")
         .and_then(|p| p.get(code))
         .cloned();
-    if let Some(raw) = row {
+    if let Some((raw, source)) = row {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+            // sideload（插件包）行无条件返回 DB 内容，不比 bundled 戳（#259 审查修复）。
+            if source != "bundled" {
+                return Ok(Some(v));
+            }
             let stamp = |x: Option<&serde_json::Value>| {
                 x.and_then(|v| v.get("last_updated"))
                     .and_then(serde_json::Value::as_i64)

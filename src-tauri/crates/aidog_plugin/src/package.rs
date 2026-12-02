@@ -1,0 +1,317 @@
+//! 包清单（`package.json`）解析与校验：包 = 分发单位，一份清单登记多条目（#259）。
+//!
+//! 四个维度在清单里分别表示、不互相推导：包 id（`id`）、条目类型（`entries[].kind`）、
+//! 平台 code（`entries[].code`）、请求协议（`entries[].preset.endpoints[].protocol`）。
+//!
+//! 校验规则（装前全量，任一失败整包拒绝）：
+//! - `id`：slug，`[a-z0-9][a-z0-9_-]*`（同时充当非官方包的命名空间前缀）。
+//! - 条目 ≥ 1；条目 `id` 包内唯一；`kind` 宿主词表（platform / middleware）。
+//! - platform 条目：`code` 非空且包内唯一；`preset` 为对象且含 `endpoints`（数组）
+//!   与 `name`（对象）；`models[]` 每项含非空 `model_id`。middleware 条目不得携带
+//!   platform 专属字段（code / preset / models）；`type` 非空。
+//! - 命名空间前缀（宿主归属规则）：非官方包的平台 code 必须带 `<包 id>/` 前缀
+//!   （官方包由签名验定，无前缀限制）；校验在安装层调 [`check_platform_code`]。
+//!
+//! 包格式预留「从内置 registry 清单生成的包」形态（#270 输入）：preset / models
+//! 沿用内置 registry 的 platform.json / model.json 形状，本 crate 不做形状改写。
+
+use serde::{Deserialize, Serialize};
+
+use crate::manifest::EngineReqs;
+use crate::PluginError;
+
+/// 平台条目 kind（复用宿主词表，与 manifest.kind 同源）。
+pub const ENTRY_KINDS: &[&str] = crate::manifest::KINDS;
+
+/// 通过校验的包清单。
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackageManifest {
+    /// 包 id（slug；非官方包的平台 code 命名空间前缀）。
+    pub id: String,
+    pub name: String,
+    pub version: semver::Version,
+    pub author: String,
+    pub description: String,
+    pub engines: EngineReqs,
+    pub permissions: Vec<String>,
+    pub entries: Vec<PackageEntry>,
+}
+
+/// 包内一条目。platform / middleware 两形态按 `kind` 区分，未用字段为空。
+#[derive(Debug, Clone, PartialEq)]
+pub struct PackageEntry {
+    /// 条目 id，包内唯一。
+    pub id: String,
+    pub kind: EntryKind,
+    /// 条目实现版本（独立于包版本）。
+    pub version: semver::Version,
+    /// platform 专属：平台 code（官方包可为内置 code；非官方必须带 `<包 id>/` 前缀）。
+    pub code: String,
+    /// platform 专属：platform.json 形状的默认配置（端点 / 模型链 / 计价 / 限频 / 高峰）。
+    pub preset: serde_json::Value,
+    /// platform 专属：model.json 形状的模型条目（计价与参数真值）。
+    pub models: Vec<serde_json::Value>,
+    /// middleware 专属：条目类型名（宿主当前不认识的类型原样保留入库）。
+    pub r#type: String,
+    /// middleware 专属：类型专属声明块（宿主不解析，原样入库）。
+    pub config: serde_json::Value,
+}
+
+/// 条目类型词表（宿主枚举）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EntryKind {
+    Platform,
+    Middleware,
+}
+
+impl EntryKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Platform => "platform",
+            Self::Middleware => "middleware",
+        }
+    }
+}
+
+// ── 原始结构（serde 边界）：kind 留 String 以便校验层报出精确字段路径 ──
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPackage {
+    id: String,
+    name: String,
+    version: String,
+    author: String,
+    description: String,
+    engines: RawEngines,
+    #[serde(default)]
+    permissions: Vec<String>,
+    entries: Vec<RawEntry>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawEngines {
+    aidog: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawEntry {
+    id: String,
+    kind: String,
+    version: String,
+    /// platform 专属；middleware 条目必须缺省（ deny_unknown_fields 拦不住同结构,
+    /// 这里全部 default + 校验层按 kind 拒绝异种字段）。
+    #[serde(default)]
+    code: String,
+    #[serde(default)]
+    preset: Option<serde_json::Value>,
+    #[serde(default)]
+    models: Vec<serde_json::Value>,
+    #[serde(default)]
+    r#type: String,
+    #[serde(default)]
+    config: Option<serde_json::Value>,
+}
+
+fn invalid(field: &str, message: String) -> PluginError {
+    PluginError::Invalid {
+        field: field.to_string(),
+        message,
+    }
+}
+
+fn check_non_empty(value: &str, field: &str) -> Result<(), PluginError> {
+    if value.trim().is_empty() {
+        Err(invalid(field, "must be non-empty".to_string()))
+    } else {
+        Ok(())
+    }
+}
+
+/// 包 id 规则：slug，`[a-z0-9][a-z0-9_-]*`。
+fn is_slug(s: &str) -> bool {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit() => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+}
+
+/// 命名空间前缀归属校验（宿主规则，安装层调用）：
+/// 非官方包的平台 code 必须以 `<包 id>/` 开头且前缀后有非空主体；官方包无前缀限制。
+pub fn check_platform_code(official: bool, package_id: &str, code: &str) -> Result<(), String> {
+    check_non_empty(code, "code").map_err(|e| e.to_string())?;
+    if official {
+        return Ok(());
+    }
+    let prefix = format!("{package_id}/");
+    let rest = code.strip_prefix(&prefix).unwrap_or("");
+    if rest.is_empty() {
+        return Err(format!(
+            "平台 code \"{code}\" 缺少命名空间前缀：非官方包的 code 必须以 \"{prefix}\" 开头"
+        ));
+    }
+    Ok(())
+}
+
+/// 解析 + 全量校验包清单 JSON 文本。
+pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError> {
+    let raw: RawPackage = serde_json::from_str(json).map_err(|e| PluginError::Invalid {
+        field: "package".to_string(),
+        message: e.to_string(),
+    })?;
+
+    check_non_empty(&raw.id, "package.id")?;
+    if !is_slug(&raw.id) {
+        return Err(invalid(
+            "package.id",
+            format!(
+                "\"{}\" is not a valid package id (expected slug [a-z0-9][a-z0-9_-]*)",
+                raw.id
+            ),
+        ));
+    }
+    check_non_empty(&raw.name, "package.name")?;
+    check_non_empty(&raw.author, "package.author")?;
+    check_non_empty(&raw.description, "package.description")?;
+    let version: semver::Version = raw.version.parse().map_err(|_| {
+        invalid(
+            "package.version",
+            format!("\"{}\" is not a valid semver version", raw.version),
+        )
+    })?;
+    let aidog: semver::VersionReq = raw.engines.aidog.parse().map_err(|_| {
+        invalid(
+            "package.engines.aidog",
+            format!("\"{}\" is not a valid semver requirement", raw.engines.aidog),
+        )
+    })?;
+    for (i, p) in raw.permissions.iter().enumerate() {
+        check_non_empty(p, &format!("package.permissions[{i}]"))?;
+    }
+    if raw.entries.is_empty() {
+        return Err(invalid("package.entries", "package must declare at least one entry".into()));
+    }
+
+    let mut entry_ids = std::collections::BTreeSet::new();
+    let mut codes = std::collections::BTreeSet::new();
+    let mut entries = Vec::with_capacity(raw.entries.len());
+    for (i, e) in raw.entries.into_iter().enumerate() {
+        let field = move |suffix: &str| format!("package.entries[{i}].{suffix}");
+        check_non_empty(&e.id, &field("id"))?;
+        if !entry_ids.insert(e.id.clone()) {
+            return Err(invalid(&field("id"), format!("duplicate entry id \"{}\"", e.id)));
+        }
+        let version: semver::Version = e.version.parse().map_err(|_| {
+            invalid(&field("version"), format!("\"{}\" is not a valid semver version", e.version))
+        })?;
+        let kind = match e.kind.as_str() {
+            "platform" => EntryKind::Platform,
+            "middleware" => EntryKind::Middleware,
+            other => {
+                return Err(invalid(
+                    &field("kind"),
+                    format!("unknown value \"{other}\" (expected one of: {})", ENTRY_KINDS.join(", ")),
+                ));
+            }
+        };
+
+        let (code, preset, models, r#type, config) = match kind {
+            EntryKind::Platform => {
+                check_non_empty(&e.code, &field("code"))?;
+                if !codes.insert(e.code.clone()) {
+                    return Err(invalid(&field("code"), format!("duplicate platform code \"{}\"", e.code)));
+                }
+                let preset = e.preset.ok_or_else(|| {
+                    invalid(&field("preset"), "platform entries require a preset object".into())
+                })?;
+                validate_preset(&preset, &field("preset"))?;
+                for (j, m) in e.models.iter().enumerate() {
+                    let id = m.get("model_id").and_then(|x| x.as_str()).unwrap_or("");
+                    if id.trim().is_empty() {
+                        return Err(invalid(
+                            &field(&format!("models[{j}].model_id")),
+                            "must be non-empty".into(),
+                        ));
+                    }
+                }
+                if !e.r#type.is_empty() {
+                    return Err(invalid(&field("type"), "only middleware entries may declare type".into()));
+                }
+                if e.config.is_some() {
+                    return Err(invalid(&field("config"), "only middleware entries may declare config".into()));
+                }
+                (e.code, preset, e.models, String::new(), serde_json::Value::Null)
+            }
+            EntryKind::Middleware => {
+                check_non_empty(&e.r#type, &field("type"))?;
+                if !e.code.is_empty() {
+                    return Err(invalid(&field("code"), "only platform entries may declare code".into()));
+                }
+                if e.preset.is_some() {
+                    return Err(invalid(&field("preset"), "only platform entries may declare preset".into()));
+                }
+                if !e.models.is_empty() {
+                    return Err(invalid(&field("models"), "only platform entries may declare models".into()));
+                }
+                (
+                    String::new(),
+                    serde_json::Value::Null,
+                    Vec::new(),
+                    e.r#type,
+                    e.config.unwrap_or(serde_json::Value::Null),
+                )
+            }
+        };
+
+        entries.push(PackageEntry {
+            id: e.id,
+            kind,
+            version,
+            code,
+            preset,
+            models,
+            r#type,
+            config,
+        });
+    }
+
+    Ok(PackageManifest {
+        id: raw.id,
+        name: raw.name,
+        version,
+        author: raw.author,
+        description: raw.description,
+        engines: EngineReqs { aidog },
+        permissions: raw.permissions,
+        entries,
+    })
+}
+
+/// preset 结构最小校验：对象 + `endpoints`（数组）+ `name`（对象）。
+/// registry 形状的深度校验（计价 / 限频 / 高峰）由宿主既有读取路径与后续票承担，
+/// 无官方资料的字段不猜测、不强填——这里只拦明显无效条目（整包激活失败语义）。
+fn validate_preset(preset: &serde_json::Value, field: &str) -> Result<(), PluginError> {
+    if !preset.is_object() {
+        return Err(invalid(field, "preset must be a JSON object".into()));
+    }
+    // endpoints 形状对齐 registry platform.json：对象含 default 分支（数组）。
+    let endpoints = preset.get("endpoints");
+    if !endpoints.is_some_and(|x| x.is_object()) {
+        return Err(invalid(
+            &format!("{field}.endpoints"),
+            "must be an object with a \"default\" branch".into(),
+        ));
+    }
+    if !endpoints.and_then(|e| e.get("default")).is_some_and(|d| d.is_array()) {
+        return Err(invalid(&format!("{field}.endpoints.default"), "must be an array".into()));
+    }
+    let name = preset.get("name");
+    if !name.is_some_and(|x| x.is_object()) {
+        return Err(invalid(&format!("{field}.name"), "must be an object".into()));
+    }
+    Ok(())
+}
