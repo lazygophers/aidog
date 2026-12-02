@@ -549,6 +549,7 @@ pub async fn install_package_from_url(
 }
 
 /// 目录、URL 与官方目录共用安装管线；WASM 模块仅从本地包目录读取。
+#[allow(clippy::too_many_arguments)]
 async fn install_package_bytes(
     db: &aidog_db::Db,
     root: &Path,
