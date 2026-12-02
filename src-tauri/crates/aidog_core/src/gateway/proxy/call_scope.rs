@@ -142,7 +142,8 @@ impl CallScope<'_> {
     /// 2xx 成功记账：record_success（延迟 EMA + 熔断 / 冷却 / 降权清零）+ 清 last_error +
     /// AutoDisabled 恢复 + attempt 留痕。委托 [`commit_success`]（聊天 forward 宏共用）。
     pub(crate) async fn succeeded(&self, attempts: &mut Vec<ProxyAttempt>, status: u16) {
-        let attempt_latency_ms = self.attempt_start.elapsed().as_millis() as i64;
+        // f64 毫秒：as_millis 截断会把亚毫秒成功请求记成 0，EMA 恒 0（CI 偶发红根因）。
+        let attempt_latency_ms = self.attempt_start.elapsed().as_secs_f64() * 1000.0;
         commit_success(
             self.state,
             self.route,
@@ -166,7 +167,7 @@ pub(crate) async fn commit_success(
     attempts: &mut Vec<ProxyAttempt>,
     status_code: u16,
     ttfb_ms: Option<i64>,
-    attempt_latency_ms: i64,
+    attempt_latency_ms: f64,
     attempt_ts: i64,
 ) {
     state.scheduler.record_success(route.platform.id, attempt_latency_ms);
@@ -178,7 +179,7 @@ pub(crate) async fn commit_success(
         platform_name: route.platform.name.clone(),
         status_code: status_code as i32,
         error: String::new(),
-        duration_ms: attempt_latency_ms,
+        duration_ms: attempt_latency_ms as i64,
         ts: attempt_ts,
         model: Some(route.target_model.clone()),
         ..Default::default()
