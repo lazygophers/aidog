@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::types::ChatStreamEvent;
+use crate::wire::WireProtocol;
 
 #[test]
 fn completions_stream_text_chunk() {
@@ -45,7 +46,7 @@ fn completions_stream_start_and_stop() {
 fn completions_client_dispatch_renders_text_completion() {
     let out = crate::converter::to_client_sse(
         &ChatStreamEvent::Delta { text: "Hi".into() },
-        &aidog_db::models::Protocol::OpenAICompletions,
+        &WireProtocol::OPENAI_COMPLETIONS,
         "gpt-5",
     )
     .unwrap();
