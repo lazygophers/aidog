@@ -133,6 +133,12 @@ fn tune_mimalloc_purge_delay() {
 }
 
 fn main() {
+    // #272：受管脚本 worker——不初始化内核任何宿主状态（数据目录 / 代理 / 运行时），
+    // stdin 一份请求、stdout 一行信封即退；硬截止由父进程 kill 兜底（aidog_plugin::worker）。
+    if std::env::args().nth(1).as_deref() == Some("--script-worker") {
+        aidog_plugin::worker::worker_main();
+        return;
+    }
     tune_mimalloc_purge_delay();
     let outcome = parse_args(std::env::args().skip(1));
     let opts = match outcome {

@@ -118,7 +118,13 @@ fn eval_script(
     outbound: &Outbound,
     script: &str,
 ) -> Result<PlatformQuota, String> {
-    let mut ctx = Context::default();
+    // #272：aidog_plugin 给 boa 开了 fuzz feature（指令预算），全仓 feature 合一后
+    // 这里也生效——builder 缺省预算为 0 会拦死所有 quota 脚本，显式恢复原「无限制」
+    // 语义（低频自研脚本，注释 idiom 见文件头）；预算限插件脚本，见 aidog_plugin::runner。
+    let mut ctx = Context::builder()
+        .instructions_remaining(usize::MAX)
+        .build()
+        .expect("building default-like context should not fail");
     ctx.insert_data(outbound.clone());
 
     // ── 注入 ctx 对象 ──
