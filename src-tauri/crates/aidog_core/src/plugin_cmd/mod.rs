@@ -6,6 +6,8 @@
 
 use std::path::Path;
 
+pub mod catalog;
+
 use aidog_db::{list_plugin_entries, list_plugin_packages, refresh_presets_cache};
 use aidog_plugin::{
     check_platform_code, detect_official, parse_package_manifest, EntryKind, PACKAGE_FILE,
@@ -95,6 +97,59 @@ pub async fn plugin_uninstall(package_id: String) -> Result<(), String> {
 }
 }
 
+#[cfg(test)]
+static CATALOG_TEST_CONFIG: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+fn catalog_pubkey() -> Result<PublicKey, String> {
+    #[cfg(test)]
+    if let Some((_, key)) = CATALOG_TEST_CONFIG.lock().unwrap().as_ref() {
+        return aidog_plugin::pubkey_from_b64(key).map_err(|e| format!("validation: {e}"));
+    }
+    aidog_plugin::official_pubkey().map_err(|e| format!("validation: {e}"))
+}
+
+fn catalog_url() -> Result<String, String> {
+    #[cfg(test)]
+    if let Some((url, _)) = CATALOG_TEST_CONFIG.lock().unwrap().as_ref() {
+        return Ok(url.clone());
+    }
+    Ok(std::env::var("AIDOG_PLUGIN_CATALOG_URL")
+        .ok()
+        .filter(|url| !url.trim().is_empty())
+        .unwrap_or_else(|| "https://raw.githubusercontent.com/lazygophers/aidog/master/src-tauri/defaults/plugin-catalog/v1/index.json".into()))
+}
+
+crate::tauri_command! {
+pub async fn plugin_catalog_list() -> Result<serde_json::Value, String> {
+    let entries = catalog::list(aidog_ctx::db(), &catalog_url()?).await?;
+    serde_json::to_value(entries).map_err(|e| format!("catalog: {e}"))
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_catalog_preview(id: String, version: String, sha256: String) -> Result<Vec<String>, String> {
+    let db = aidog_ctx::db();
+    let source = catalog_url()?;
+    let entries = catalog::list(db, &source).await?;
+    let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
+        .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
+    let pubkey = catalog_pubkey()?;
+    catalog::preview(db, &source, entry, &pubkey).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_catalog_install(id: String, version: String, sha256: String, confirm_override_codes: Vec<String>) -> Result<PluginInstallReport, String> {
+    let db = aidog_ctx::db();
+    let source = catalog_url()?;
+    let entries = catalog::list(db, &source).await?;
+    let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
+        .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
+    let pubkey = catalog_pubkey()?;
+    catalog::install(db, &source, entry, &pubkey, &confirm_override_codes).await
+}
+}
+
 /// 包列表摘要（安装层与测试共用）。
 pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSummary>, String> {
     let pkgs = list_plugin_packages(db).await?;
@@ -136,13 +191,23 @@ pub async fn install_package_from_dir(
     let package_path = dir.join(PACKAGE_FILE);
     let bytes = std::fs::read(&package_path)
         .map_err(|e| format!("读取 {}: {e}", package_path.display()))?;
+    let sig_text = std::fs::read_to_string(dir.join(PACKAGE_SIG_FILE)).ok();
+    install_package_bytes(db, &bytes, sig_text.as_deref(), pubkey, confirm_override_codes).await
+}
+
+async fn install_package_bytes(
+    db: &aidog_db::Db,
+    bytes: &[u8],
+    sig_text: Option<&str>,
+    pubkey: &PublicKey,
+    confirm_override_codes: &[String],
+) -> Result<PluginInstallReport, String> {
     let manifest = parse_package_manifest(
-        std::str::from_utf8(&bytes).map_err(|e| format!("包清单非 UTF-8：{e}"))?,
+        std::str::from_utf8(bytes).map_err(|e| format!("包清单非 UTF-8：{e}"))?,
     )
     .map_err(|e| e.to_string())?;
 
-    let sig_text = std::fs::read_to_string(dir.join(PACKAGE_SIG_FILE)).ok();
-    let official = detect_official(&bytes, sig_text.as_deref(), pubkey)
+    let official = detect_official(bytes, sig_text, pubkey)
         .map_err(|e| e.to_string())?;
 
     let mut platforms: Vec<String> = Vec::new();
@@ -244,7 +309,7 @@ pub async fn install_package_from_dir(
                 id: manifest.id.clone(),
                 version: manifest.version.to_string(),
                 official,
-                manifest_json: String::from_utf8_lossy(&bytes).to_string(),
+                manifest_json: String::from_utf8_lossy(bytes).to_string(),
                 installed_at: ts,
                 updated_at: ts,
             },
