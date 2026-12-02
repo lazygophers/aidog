@@ -116,7 +116,7 @@ export function PluginPackages() {
 
   const manifest = selected ? parseManifest(selected.package.manifest_json) : null;
 
-  const timeText = (unixSeconds: number) => formatDateTime(unixSeconds * 1000) ?? String(unixSeconds);
+  const timeText = (unixSeconds: bigint) => formatDateTime(Number(unixSeconds) * 1000) ?? String(unixSeconds);
 
   return (
     <div dir="auto" className="flex flex-col gap-3" data-testid="plugin-packages">
