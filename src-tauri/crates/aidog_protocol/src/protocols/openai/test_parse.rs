@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use crate::openai::from_openai;
+use crate::protocols::openai::from_openai;
 use crate::types::*;
 
 #[test]

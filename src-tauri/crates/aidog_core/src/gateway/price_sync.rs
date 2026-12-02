@@ -202,6 +202,24 @@ pub async fn seed_registry_from_bundled(db: &Db) -> Result<PriceSyncResult, Stri
     })
 }
 
+/// 卸载插件包后恢复内置条目（#264）：删掉该插件来源的两表镜像行，再立即跑一轮 bundled
+/// 灌种补回被覆盖 / 被 prune 的内置行——函数直调即生效，无需重启。卸载命令入口的接线
+/// 属 #275；有实际变更时由灌种路径 emit "registry-updated"，通知行为与启动灌种一致。
+/// 返回删除的镜像行总数。
+pub async fn restore_bundled_after_uninstall(db: &Db, plugin_source: &str) -> Result<u64, String> {
+    let removed = aidog_db::delete_mirror_rows_by_source(db, plugin_source).await?;
+    let r = seed_registry_from_bundled(db).await?;
+    tracing::info!(
+        plugin_source,
+        removed,
+        added = r.added,
+        updated = r.updated,
+        failed = r.failed,
+        "registry restored after plugin uninstall"
+    );
+    Ok(removed as u64)
+}
+
 fn presets_all_codes() -> HashSet<String> {
     aidog_db::registry::bundled_platform_files()
         .iter()

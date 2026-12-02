@@ -291,8 +291,9 @@ pub type WriteFailure = (String, String);
 /// 同步路径请用 [`upsert_model_entries_best_effort`]。
 ///
 /// 来源列（#264）：这是内置灌种路径，INSERT 不带 `source` → 新行落列 DEFAULT
-/// `'bundled'`；ON CONFLICT UPDATE 不触碰 `source`，同键外装行的来源标签保留。
-/// 插件写入路径（#275 起）须显式写自己的来源值。
+/// `'bundled'`；ON CONFLICT 仅当既有行 `source = 'bundled'` 才改写——同键外装行
+/// （已获准的覆盖 / 外装条目）的来源标签与数据都原样保留，bundled 真值不静默改写
+/// 外装内容。插件写入路径（#275 起）须显式写自己的来源值。
 #[track_caller]
 pub fn upsert_model_entries(
     db: &Db,
@@ -313,7 +314,11 @@ pub fn upsert_model_entries(
                        canonical_model = ?3, family = ?4, version = ?5, predecessor = ?6,
                        capabilities = ?7, builtin_tools_excluded = ?8,
                        max_input_tokens = ?9, max_output_tokens = ?10, context_window = ?11,
-                       official = ?12, price_data = ?13, updated_at = ?14, display_name = ?15, deleted_at = 0",
+                       official = ?12, price_data = ?13, updated_at = ?14, display_name = ?15, deleted_at = 0
+                     WHERE EXISTS(SELECT 1 FROM model_entry t
+                                  WHERE t.platform_code = excluded.platform_code
+                                    AND t.model_id = excluded.model_id
+                                    AND t.source = 'bundled')",
                 )?;
                 for e in &entries {
                     stmt.execute(params![
@@ -371,7 +376,11 @@ pub fn upsert_model_entries_best_effort(
                        canonical_model = ?3, family = ?4, version = ?5, predecessor = ?6,
                        capabilities = ?7, builtin_tools_excluded = ?8,
                        max_input_tokens = ?9, max_output_tokens = ?10, context_window = ?11,
-                       official = ?12, price_data = ?13, updated_at = ?14, display_name = ?15, deleted_at = 0",
+                       official = ?12, price_data = ?13, updated_at = ?14, display_name = ?15, deleted_at = 0
+                     WHERE EXISTS(SELECT 1 FROM model_entry t
+                                  WHERE t.platform_code = excluded.platform_code
+                                    AND t.model_id = excluded.model_id
+                                    AND t.source = 'bundled')",
                 )?;
                 for e in &entries {
                     let r = stmt.execute(params![
@@ -413,8 +422,8 @@ pub fn upsert_model_entries_best_effort(
 /// DB 旧行原样保留（票 12 的 best-effort 语义靠「不调用」实现，不靠部分字段合并）。
 /// 单行写失败只记账并继续（票 13-F）。返回 `(成功行数, 失败清单)`。
 ///
-/// 来源列同 [`upsert_model_entries`]：新行 DEFAULT `'bundled'`，ON CONFLICT 不触碰
-/// `source`（#264）。
+/// 来源列同 [`upsert_model_entries`]：新行 DEFAULT `'bundled'`，ON CONFLICT 仅当既有
+/// 行 `source = 'bundled'` 才改写，同键外装行的来源标签与数据原样保留（#264）。
 ///
 /// 写完作废 preset 缓存：热路径的 `effective_presets()` 会退回 bundled，
 /// 直到调用方跑 [`refresh_presets_cache`] 把新值装回去。
@@ -435,7 +444,9 @@ pub fn upsert_platform_presets(
                     let mut stmt = tx.prepare(
                         "INSERT INTO platform_preset (code, preset_data, created_at, updated_at, deleted_at)
                          VALUES (?1, ?2, ?3, ?3, 0)
-                         ON CONFLICT(code) DO UPDATE SET preset_data = ?2, updated_at = ?3, deleted_at = 0",
+                         ON CONFLICT(code) DO UPDATE SET preset_data = ?2, updated_at = ?3, deleted_at = 0
+                         WHERE EXISTS(SELECT 1 FROM platform_preset t
+                                      WHERE t.code = excluded.code AND t.source = 'bundled')",
                     )?;
                     for p in &presets {
                         match stmt.execute(params![p.code, p.preset_data, ts]) {
@@ -788,6 +799,36 @@ pub fn prune_platform_presets<'a>(
         .await
         .map_err(|e| format!("prune platform presets: {e}"))
         .inspect(|_| crate::registry::invalidate_presets_cache())
+    }
+}
+
+/// 删除指定来源的全部镜像行（#264 卸载恢复用，供 `price_sync.rs::
+/// restore_bundled_after_uninstall` 调）：model_entry + platform_preset 两表硬删
+/// （对齐 prune 语义），随后由调用方立即灌种补回内置行。返回删除总行数。
+#[track_caller]
+pub fn delete_mirror_rows_by_source<'a>(
+    db: &'a Db,
+    source: &'a str,
+) -> impl std::future::Future<Output = Result<u32, String>> + 'a {
+    let source = source.to_string();
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_traced(None, __db_caller, move |conn| {
+            let tx = conn.unchecked_transaction()?;
+            let mut removed =
+                tx.execute("DELETE FROM model_entry WHERE source = ?1", params![source])? as u32;
+            removed += tx
+                .execute("DELETE FROM platform_preset WHERE source = ?1", params![source])?
+                as u32;
+            tx.commit()?;
+            Ok(removed)
+        })
+        .await
+        .map_err(|e| format!("delete mirror rows by source: {e}"))
+        .inspect(|_| {
+            db.invalidate_model_entry_cache();
+            crate::registry::invalidate_presets_cache();
+        })
     }
 }
 

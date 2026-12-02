@@ -111,6 +111,7 @@ version = "0.1.21"
 dependencies = [
  "aidog_db",
  "aidog_logs",
+ "aidog_protocol",
  "axum",
  "boa_engine",
  "ctor",
@@ -384,6 +385,15 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "aidog_protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]
