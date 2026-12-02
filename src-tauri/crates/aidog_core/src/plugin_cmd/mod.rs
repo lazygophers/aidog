@@ -111,6 +111,82 @@ pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSum
     Ok(out)
 }
 
+/// 调用已安装的平台适配器；声明式平台返回 None。
+pub async fn adapt_installed(
+    db: &aidog_db::Db, code: &str, endpoint: &str, operation: &str,
+    client_format: &str, input: &serde_json::Value, limits: aidog_plugin::RuntimeLimits,
+) -> Result<Option<serde_json::Value>, String> {
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    adapt_installed_at((db, &root), code, endpoint, operation, client_format, input, limits).await
+}
+
+async fn adapt_installed_at(
+    (db, root): (&aidog_db::Db, &Path), code: &str, endpoint: &str, operation: &str,
+    client_format: &str, input: &serde_json::Value, limits: aidog_plugin::RuntimeLimits,
+) -> Result<Option<serde_json::Value>, String> {
+    use std::io::Read;
+    use sha2::{Digest, Sha256};
+    let entries = list_plugin_entries(db).await?;
+    let Some(row) = entries.iter().find(|entry| entry.kind == "platform" && entry.code == code && entry.status == "active") else { return Ok(None); };
+    let packages = list_plugin_packages(db).await?;
+    let package = packages.iter().find(|package| package.id == row.package_id).ok_or("插件包记录缺失")?;
+    let manifest = parse_package_manifest(&package.manifest_json).map_err(|e| e.to_string())?;
+    let entry = manifest.entries.iter().find(|entry| entry.id == row.entry_id).ok_or("插件条目缺失")?;
+    let Some(wasm) = &entry.wasm else { return Ok(None); };
+    aidog_plugin::ensure_supported(&entry.contract, endpoint, operation, client_format)?;
+    let path = root.join("platform").join(&manifest.id).join(manifest.version.to_string()).join(&wasm.path);
+    let mut module = Vec::new();
+    std::fs::File::open(path).map_err(|e| e.to_string())?.take(16 * 1024 * 1024 + 1)
+        .read_to_end(&mut module).map_err(|e| e.to_string())?;
+    if module.len() > 16 * 1024 * 1024 { return Err("WASM 文件超过大小上限".into()); }
+    let digest: String = Sha256::digest(&module).iter().map(|byte| format!("{byte:02x}")).collect();
+    if digest != wasm.sha256 { return Err("WASM SHA-256 不匹配".into()); }
+    let bindings: Vec<_> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
+    let runtime = aidog_plugin::Runtime::new(&module, &bindings, limits).map_err(|e| format!("{e:?}"))?;
+    runtime.adapt(&entry.contract, endpoint, operation, client_format, input).map(Some).map_err(|e| format!("{e:?}"))
+}
+
+fn publish_wasm_version(
+    root: &Path,
+    id: &str,
+    version: &str,
+    manifest: &[u8],
+    signature: Option<&str>,
+    modules: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<(), String> {
+    let parent = root.join("platform").join(id);
+    std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
+    let target = parent.join(version);
+    let stage = tempfile::Builder::new().prefix(".stage-").tempdir_in(&parent).map_err(|e| e.to_string())?;
+    std::fs::write(stage.path().join(PACKAGE_FILE), manifest).map_err(|e| e.to_string())?;
+    if let Some(signature) = signature {
+        std::fs::write(stage.path().join(PACKAGE_SIG_FILE), signature).map_err(|e| e.to_string())?;
+    }
+    for (name, bytes) in modules {
+        std::fs::write(stage.path().join(name), bytes).map_err(|e| e.to_string())?;
+    }
+    let same_version = || -> Result<(), String> {
+        let mut names: Vec<_> = std::fs::read_dir(&target).map_err(|e| e.to_string())?
+            .map(|entry| entry.map(|entry| entry.file_name())).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+        let mut expected: Vec<_> = std::fs::read_dir(stage.path()).map_err(|e| e.to_string())?
+            .map(|entry| entry.map(|entry| entry.file_name())).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+        names.sort(); expected.sort();
+        if names != expected { return Err("已存在的插件版本内容不一致".into()); }
+        for name in names {
+            if std::fs::read(target.join(&name)).map_err(|e| e.to_string())? != std::fs::read(stage.path().join(&name)).map_err(|e| e.to_string())? {
+                return Err("已存在的插件版本内容不一致".into());
+            }
+        }
+        Ok(())
+    };
+    if target.exists() { return same_version(); }
+    match std::fs::rename(stage.path(), &target) {
+        Ok(()) => Ok(()),
+        Err(error) if target.exists() => same_version().map_err(|_| format!("插件版本冲突：{error}")),
+        Err(error) => Err(format!("发布插件版本失败：{error}")),
+    }
+}
+
 /// 安装流程：解析 → 验签定官方性 → 前缀与覆盖校验 → 冲突校验 → 单事务入库 →
 /// 缓存刷新。任一步失败即整包拒绝（镜像表 / 包表零变化）。
 pub async fn install_package_from_dir(
@@ -118,6 +194,17 @@ pub async fn install_package_from_dir(
     dir: &Path,
     pubkey: &PublicKey,
     confirm_override_codes: &[String],
+) -> Result<PluginInstallReport, String> {
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    install_package_with_root(db, dir, pubkey, confirm_override_codes, &root).await
+}
+
+async fn install_package_with_root(
+    db: &aidog_db::Db,
+    dir: &Path,
+    pubkey: &PublicKey,
+    confirm_override_codes: &[String],
+    root: &Path,
 ) -> Result<PluginInstallReport, String> {
     let package_path = dir.join(PACKAGE_FILE);
     let bytes = std::fs::read(&package_path)
@@ -130,6 +217,42 @@ pub async fn install_package_from_dir(
     let sig_text = std::fs::read_to_string(dir.join(PACKAGE_SIG_FILE)).ok();
     let official = detect_official(&bytes, sig_text.as_deref(), pubkey)
         .map_err(|e| e.to_string())?;
+
+    let mut modules = std::collections::BTreeMap::new();
+    for entry in &manifest.entries {
+        if let Some(wasm) = &entry.wasm {
+            let path = dir.join(&wasm.path);
+            let metadata = std::fs::symlink_metadata(&path)
+                .map_err(|e| format!("读取 WASM 元数据失败：{e}"))?;
+            if !metadata.file_type().is_file() {
+                return Err("WASM 路径必须是普通文件".into());
+            }
+            use std::io::Read;
+            use sha2::{Digest, Sha256};
+            const MAX_MODULE_BYTES: u64 = 16 * 1024 * 1024;
+            let file = std::fs::File::open(path).map_err(|e| format!("读取 WASM 失败：{e}"))?;
+            let mut module = Vec::new();
+            file.take(MAX_MODULE_BYTES + 1).read_to_end(&mut module)
+                .map_err(|e| format!("读取 WASM 失败：{e}"))?;
+            if module.len() as u64 > MAX_MODULE_BYTES {
+                return Err("WASM 文件超过大小上限".into());
+            }
+            let digest: String = Sha256::digest(&module).iter().map(|byte| format!("{byte:02x}")).collect();
+            if digest != wasm.sha256 {
+                return Err("WASM SHA-256 不匹配".into());
+            }
+            let bindings: Vec<&str> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
+            let runtime = aidog_plugin::Runtime::new(&module, &bindings, aidog_plugin::RuntimeLimits {
+                memory_bytes: 16 * 1024 * 1024,
+                timeout: std::time::Duration::from_secs(1),
+            }).map_err(|e| format!("无效 WASM：{e:?}"))?;
+            runtime.validate_abi(&bindings).map_err(|e| format!("无效 WASM：{e:?}"))?;
+            if let Some(previous) = modules.insert(wasm.path.clone(), module.clone())
+                && previous != module {
+                    return Err("同名 WASM 模块内容不一致".into());
+                }
+        }
+    }
 
     let mut platforms: Vec<String> = Vec::new();
     let mut middleware: Vec<String> = Vec::new();
@@ -222,6 +345,10 @@ pub async fn install_package_from_dir(
             },
         })
         .collect();
+
+    if !modules.is_empty() {
+        publish_wasm_version(root, &manifest.id, &manifest.version.to_string(), &bytes, sig_text.as_deref(), &modules)?;
+    }
 
     aidog_db::install_plugin_package(
         db,

@@ -137,6 +137,113 @@ fn non_official_package(id: &str, codes: &[&str]) -> serde_json::Value {
     })
 }
 
+#[tokio::test]
+async fn wasm_install_persists_verified_module() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let db = test_db().await;
+    let source = tmp.path().join("source");
+    let root = tmp.path().join("plugins");
+    let module: &[u8] = &[0,97,115,109,1,0,0,0,1,12,2,96,1,127,1,127,96,2,127,127,1,126,3,3,2,0,1,5,3,1,0,1,7,24,3,6,109,101,109,111,114,121,2,0,5,97,108,108,111,99,0,0,3,114,117,110,0,1,10,12,2,4,0,65,0,11,5,0,32,1,173,11];
+    let digest: String = Sha256::digest(module).iter().map(|b| format!("{b:02x}")).collect();
+    let mut pkg = non_official_package("sample", &["sample/demo"]);
+    pkg["entries"][0]["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"1", "sha256":digest});
+    pkg["entries"][0]["exports"] = serde_json::json!(["run"]);
+    let contract: Vec<_> = aidog_plugin::OPERATIONS.iter().flat_map(|operation| aidog_plugin::CLIENT_FORMATS.iter().map(move |format| {
+        let supported = *operation == "convert_request" && *format == "default";
+        serde_json::json!({"endpoint":"default/0", "operation":operation, "client_format":format, "state":if supported {"supported"} else {"unsupported"}, "binding":if supported {Some("run")} else {None}})
+    })).collect();
+    pkg["entries"][0]["contract"] = serde_json::json!(contract);
+    write_package(&source, &pkg, false);
+    std::fs::write(source.join("adapter.wasm"), module).unwrap();
+    super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap();
+    assert_eq!(std::fs::read(root.join("platform/sample/1.0.0/adapter.wasm")).unwrap(), module);
+    assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap().len(), 1);
+    let limits = aidog_plugin::RuntimeLimits { memory_bytes: 65536, timeout: std::time::Duration::from_secs(1) };
+    let input = serde_json::json!({"message":"hello"});
+    assert_eq!(super::adapt_installed_at((&db, &root), "sample/demo", "default/0", "convert_request", "default", &input, limits).await.unwrap(), Some(input.clone()));
+    let tight = aidog_plugin::RuntimeLimits { memory_bytes: 32768, ..limits };
+    assert!(super::adapt_installed_at((&db, &root), "sample/demo", "default/0", "convert_request", "default", &input, tight).await.unwrap_err().contains("ResourceLimit"));
+    assert!(super::adapt_installed_at((&db, &root), "sample/demo", "default/0", "convert_response", "default", &input, limits).await.unwrap_err().contains("unsupported"));
+    pkg["version"] = serde_json::json!("2.0.0");
+    pkg["entries"][0]["wasm"]["interface_version"] = serde_json::json!("2");
+    write_package(&source, &pkg, false);
+    assert!(super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.is_err());
+    assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
+    pkg["entries"][0]["wasm"]["interface_version"] = serde_json::json!("1");
+    pkg["entries"][0]["exports"] = serde_json::json!(["missing"]);
+    let contract: Vec<_> = aidog_plugin::OPERATIONS.iter().flat_map(|operation| aidog_plugin::CLIENT_FORMATS.iter().map(move |format| {
+        let supported = *operation == "convert_request" && *format == "default";
+        serde_json::json!({"endpoint":"default/0", "operation":operation, "client_format":format, "state":if supported {"supported"} else {"unsupported"}, "binding":if supported {Some("missing")} else {None}})
+    })).collect();
+    pkg["entries"][0]["contract"] = serde_json::json!(contract);
+    write_package(&source, &pkg, false);
+    let error = super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap_err();
+    assert!(error.contains("missing function export"), "{error}");
+    assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
+}
+
+#[tokio::test]
+async fn wasm_db_failure_preserves_prior_version_and_retry_succeeds() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let db = test_db().await;
+    let source = tmp.path().join("source");
+    let root = tmp.path().join("plugins");
+    let module: &[u8] = &[0,97,115,109,1,0,0,0,1,12,2,96,1,127,1,127,96,2,127,127,1,126,3,3,2,0,1,5,3,1,0,1,7,24,3,6,109,101,109,111,114,121,2,0,5,97,108,108,111,99,0,0,3,114,117,110,0,1,10,12,2,4,0,65,0,11,5,0,32,1,173,11];
+    let digest: String = Sha256::digest(module).iter().map(|b| format!("{b:02x}")).collect();
+    let mut pkg = non_official_package("sample", &["sample/demo"]);
+    pkg["entries"][0]["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"1", "sha256":digest});
+    write_package(&source, &pkg, false);
+    std::fs::write(source.join("adapter.wasm"), module).unwrap();
+    super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap();
+    pkg["version"] = serde_json::json!("2.0.0");
+    write_package(&source, &pkg, false);
+    db.call_traced(None, std::panic::Location::caller(), |conn| conn.execute_batch("CREATE TRIGGER fail_plugin BEFORE UPDATE ON plugin_package BEGIN SELECT RAISE(ABORT, 'test failure'); END;")) .await.unwrap();
+    assert!(super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.is_err());
+    assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
+    db.call_traced(None, std::panic::Location::caller(), |conn| conn.execute_batch("DROP TRIGGER fail_plugin;")) .await.unwrap();
+    super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap();
+    assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "2.0.0");
+}
+
+#[test]
+fn publish_wasm_version_is_idempotent_for_same_content() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().to_path_buf();
+    let module = std::collections::BTreeMap::from([("adapter.wasm".to_string(), vec![0,97,115,109,1,0,0,0])]);
+    std::thread::scope(|scope| {
+        let a = scope.spawn(|| super::publish_wasm_version(&root, "sample", "1.0.0", b"{}", None, &module));
+        let b = scope.spawn(|| super::publish_wasm_version(&root, "sample", "1.0.0", b"{}", None, &module));
+        a.join().unwrap().unwrap();
+        b.join().unwrap().unwrap();
+    });
+    assert!(super::publish_wasm_version(&root, "sample", "1.0.0", b"different", None, &module).is_err());
+    assert_eq!(std::fs::read(root.join("platform/sample/1.0.0/package.json")).unwrap(), b"{}");
+}
+
+#[tokio::test]
+async fn signed_wasm_digest_rejects_changed_module() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let db = test_db().await;
+    let source = tmp.path().join("source");
+    let root = tmp.path().join("plugins");
+    let module: &[u8] = &[0,97,115,109,1,0,0,0,1,12,2,96,1,127,1,127,96,2,127,127,1,126,3,3,2,0,1,5,3,1,0,1,7,24,3,6,109,101,109,111,114,121,2,0,5,97,108,108,111,99,0,0,3,114,117,110,0,1,10,12,2,4,0,65,0,11,5,0,32,1,173,11];
+    let digest: String = Sha256::digest(module).iter().map(|b| format!("{b:02x}")).collect();
+    let mut pkg = non_official_package("sample", &["sample/demo"]);
+    pkg["entries"][0]["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"1", "sha256":digest});
+    write_package(&source, &pkg, true);
+    std::fs::write(source.join("adapter.wasm"), module).unwrap();
+    super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap();
+    pkg["version"] = serde_json::json!("2.0.0");
+    write_package(&source, &pkg, true);
+    std::fs::write(source.join("adapter.wasm"), [0u8; 8]).unwrap();
+    assert!(super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap_err().contains("SHA-256"));
+    assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
+    assert!(!root.join("platform/sample/2.0.0").exists());
+}
+
 // ── 验收 1：智谱 fixture 安装 + 各配置分别归属 ──
 
 #[tokio::test]

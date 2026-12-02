@@ -57,6 +57,15 @@ pub struct PackageEntry {
     pub config: serde_json::Value,
     /// platform 专属：端点能力契约（`contract` 段；声明式条目缺省 = 无插件实现）。
     pub contract: Vec<crate::contract::EndpointContract>,
+    pub wasm: Option<WasmModule>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WasmModule {
+    pub path: String,
+    pub interface_version: String,
+    pub sha256: String,
 }
 
 /// 条目类型词表（宿主枚举）。
@@ -119,6 +128,8 @@ struct RawEntry {
     contract: Option<Vec<crate::contract::EndpointContract>>,
     #[serde(default)]
     exports: Vec<String>,
+    #[serde(default)]
+    wasm: Option<WasmModule>,
 }
 
 fn invalid(field: &str, message: String) -> PluginError {
@@ -225,6 +236,25 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
             }
         };
 
+        if let Some(wasm) = &e.wasm {
+            if !is_slug(&e.id) {
+                return Err(invalid(&field("id"), "WASM entry id must be a slug".into()));
+            }
+            if kind != EntryKind::Platform {
+                return Err(invalid(&field("wasm"), "only platform entries may declare wasm".into()));
+            }
+            if wasm.interface_version != "1" {
+                return Err(invalid(&field("wasm.interface_version"), "unsupported interface version".into()));
+            }
+            if wasm.sha256.len() != 64 || !wasm.sha256.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) {
+                return Err(invalid(&field("wasm.sha256"), "must be a lowercase SHA-256 digest".into()));
+            }
+            let path = std::path::Path::new(&wasm.path);
+            if wasm.path == "package.json" || wasm.path == "package.sig" || path.components().count() != 1 || !matches!(path.components().next(), Some(std::path::Component::Normal(_))) {
+                return Err(invalid(&field("wasm.path"), "must be a single file name".into()));
+            }
+        }
+
         let (code, preset, models, r#type, config, contract) = match kind {
             EntryKind::Platform => {
                 check_non_empty(&e.code, &field("code"))?;
@@ -292,6 +322,7 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
             r#type,
             config,
             contract,
+            wasm: e.wasm,
         });
     }
 
