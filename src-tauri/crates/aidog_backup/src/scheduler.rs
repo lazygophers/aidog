@@ -148,11 +148,22 @@ pub async fn scheduler_loop() {
     }
 }
 
-/// 备份失败通知 (复用 notification::dispatch; 用户关通知则静默)。
+/// 备份失败通知（入统一队列；用户关闭通知仍由 dispatch 旁路）。
 async fn notify_failure(db: &Db, error: &str) {
     let vars = std::collections::HashMap::new();
     let db_arc = std::sync::Arc::new(db.clone());
-    let _ = aidog_notification::dispatch(&db_arc, None, None, "error", Some(error), &vars).await;
+    if let Err(e) = aidog_notification::queue::enqueue_notify(
+        db_arc,
+        None,
+        None,
+        "error".to_string(),
+        Some(error.to_string()),
+        vars,
+    )
+    .await
+    {
+        tracing::warn!(error = %e, "backup: notify enqueue rejected");
+    }
 }
 
 #[cfg(test)]
