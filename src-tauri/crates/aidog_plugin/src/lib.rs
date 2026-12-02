@@ -8,6 +8,7 @@
 //!
 //! 加载层负责重复插件 id 判定（DB 唯一约束兜底在票 05 落）。
 
+mod contract;
 mod loader;
 mod manifest;
 mod package;
@@ -33,6 +34,7 @@ pub use package::{
     check_platform_code, parse_package_manifest, EntryKind, PackageEntry, PackageManifest,
     ENTRY_KINDS,
 };
+pub use contract::{ensure_supported, validate_contract, EndpointContract, CLIENT_FORMATS, OPERATIONS};
 pub use runner::{
     HostFn, HostRegistry, ScriptError, ScriptErrorKind, ScriptLimits, DEFAULT_HOST_CALL_TIMEOUT,
     DEFAULT_INSTRUCTION_BUDGET, run_hook,
