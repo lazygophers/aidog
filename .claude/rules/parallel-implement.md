@@ -152,7 +152,7 @@ completed 的后台 subagent 不会从列表消失，界面一直显示最后一
 
 ## 17. 门禁里的计时断言偶发红：`--no-fail-fast` 取全量，重跑定性
 
-`cargo test --workspace` 遇一个 suite 失败就停，后面的 suite 不跑，拿不到全量结果。门禁命令写 `{ cargo test --workspace --no-fail-fast; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/x.log 2>&1`。计时断言（如 `aidog_stats::test_usage_stats::flow_breakdown_7d_scale_guard`）首轮红先单跑该测试一次：绿 = 负载抖动，记账本遗留；仍红才按回归处理。同族挂钟断言：`aidog_core::gateway::proxy::test_integration::mock_platform_ttft_and_inter_chunk_split`（ttft 阈值 40–160ms、chunk 间隔 ≤60ms，已加预热请求兜底）。再红先查机器负载 / 内存压力，不当回归。
+`cargo test --workspace` 遇一个 suite 失败就停，后面的 suite 不跑，拿不到全量结果。门禁命令写 `{ cargo test --workspace --no-fail-fast; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/x.log 2>&1`。计时断言（如 `aidog_stats::test_usage_stats::flow_breakdown_7d_scale_guard`）首轮红先单跑该测试一次：绿 = 负载抖动，记账本遗留；仍红才按回归处理。重跑定性前先分清两类红：负载抖动 vs **结构必红**——以「>0」断言计时量的测试，计时源必须用不掉精度的单位（`f64` 秒），`elapsed().as_millis()` 整毫秒截断会把亚毫秒成功请求记 0，本地桩上游（亚毫秒响应）下必偶发红，单跑也复现；修法是改计时源精度而非放宽断言（先例：`lock_aux_decision_success_resets_state`，`record_success` 参数改 f64）。同族挂钟断言：`aidog_core::gateway::proxy::test_integration::mock_platform_ttft_and_inter_chunk_split`（ttft 阈值 40–160ms、chunk 间隔 ≤60ms，已加预热请求兜底）。再红先查机器负载 / 内存压力，不当回归。
 
 ## 18. 网络断连中断、先红严格性、票状态词、带密钥写命令登记
 
