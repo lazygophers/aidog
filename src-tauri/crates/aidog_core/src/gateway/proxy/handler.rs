@@ -921,7 +921,7 @@ pub(crate) async fn handle_proxy_core(
     let mut attempts: Vec<ProxyAttempt> = Vec::new();
     // 重排按客户端请求的模型名（forward 会把 chat_req.model 改写成上游目标模型）。
     let attempt_loop =
-        attempt_plan::AttemptLoop::new(group.max_retries, RequestKind::Chat, &requested_model, client_gate.clone(), candidates);
+        attempt_plan::AttemptLoop::new(group.max_retries, RequestKind::Chat, &requested_model, client_gate.clone(), candidate_set.inputs.clone(), candidates);
 
     // 网关代执行服务端网页工具：按本次尝试选中的平台判定，官方 Anthropic 原样转发（on_selected 钩子）。
     let web_tool = super::web_takeover::detect(&req_value).filter(|_| matches!(source_protocol, Protocol::Anthropic));
