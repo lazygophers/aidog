@@ -3146,7 +3146,7 @@ async fn client_whitelist_error_code_matrix() {
         let g = mk_db_group(&db, &format!("g-wl-{i}"), &ids).await;
         let gate = ClientGate::On(ClientProbe::from_ua("curl/8.4.0"));
         let got =
-            select_candidates_gated(&db, &g, "claude-opus-4-8", None, RequestKind::Chat, gate, false)
+            select_candidates_gated(&db, &g, "claude-opus-4-8", None, RequestKind::Chat, gate, None)
                 .await;
         match (want, got) {
             (Some(w), Err(e)) => assert_eq!(e.reason, w.clone(), "case {i} {plats:?}"),
@@ -3170,7 +3170,7 @@ async fn client_whitelist_hit_matrix_and_snapshot_label() {
     let sel = |gate| {
         let (db, g) = (&db, &g);
         async move {
-            select_candidates_gated(db, g, "claude-opus-4-8", None, RequestKind::Chat, gate, false)
+            select_candidates_gated(db, g, "claude-opus-4-8", None, RequestKind::Chat, gate, None)
                 .await
                 .unwrap()
         }
@@ -3254,7 +3254,7 @@ async fn client_whitelist_not_revived_by_breaker_bypass() {
         Some(&ctx),
         RequestKind::Chat,
         gate,
-        false,
+        None,
     )
     .await
     .expect("breaker bypass revives only the non-whitelisted platform");
