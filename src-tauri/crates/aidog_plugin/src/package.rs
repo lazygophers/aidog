@@ -5,6 +5,7 @@
 //!
 //! 校验规则（装前全量，任一失败整包拒绝）：
 //! - `id`：slug，`[a-z0-9][a-z0-9_-]*`（同时充当非官方包的命名空间前缀）。
+//! - `engines.aidog`：最低宿主版本（semver requirement，须匹配当前宿主版本，#285）。
 //! - 条目 ≥ 1；条目 `id` 包内唯一；`kind` 宿主词表（platform / middleware）。
 //! - platform 条目：`code` 非空且包内唯一；`preset` 为对象且含 `endpoints`（数组）
 //!   与 `name`（对象）；`models[]` 每项含非空 `model_id`。middleware 条目不得携带
@@ -22,6 +23,14 @@ use crate::PluginError;
 
 /// 平台条目 kind（复用宿主词表，与 manifest.kind 同源）。
 pub const ENTRY_KINDS: &[&str] = crate::manifest::KINDS;
+
+/// 宿主支持的插件 WASM 接口版本名单（#285）：发布说明的兼容名单与这里一致，
+/// 本常量是唯一真值源；不在名单内的接口版本一律拒绝，不承诺固定兼容窗口。
+pub const SUPPORTED_INTERFACE_VERSIONS: &[&str] = &["1"];
+
+/// 宿主版本（#285 激活前校验的比对基准）。crate 版本随 workspace 同步 `.version`
+/// （scripts/sync-version.mjs），与 aidog_core 的 env!("CARGO_PKG_VERSION") 同值。
+pub const HOST_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 通过校验的包清单。
 #[derive(Debug, Clone, PartialEq)]
@@ -206,6 +215,17 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
             format!("\"{}\" is not a valid semver requirement", raw.engines.aidog),
         )
     })?;
+    // 最低宿主版本（#285）：激活前拒绝版本过低的宿主，错误含字段名与原因。
+    let host: semver::Version = HOST_VERSION.parse().expect("workspace version is valid semver");
+    if !aidog.matches(&host) {
+        return Err(invalid(
+            "package.engines.aidog",
+            format!(
+                "包要求宿主版本 \"{}\"，当前宿主版本 {} 不满足（宿主版本过低，拒绝激活；已装旧版本不受影响）",
+                raw.engines.aidog, HOST_VERSION
+            ),
+        ));
+    }
     for (i, p) in raw.permissions.iter().enumerate() {
         check_non_empty(p, &format!("package.permissions[{i}]"))?;
     }
@@ -243,8 +263,15 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
             if kind != EntryKind::Platform {
                 return Err(invalid(&field("wasm"), "only platform entries may declare wasm".into()));
             }
-            if wasm.interface_version != "1" {
-                return Err(invalid(&field("wasm.interface_version"), "unsupported interface version".into()));
+            if !SUPPORTED_INTERFACE_VERSIONS.contains(&wasm.interface_version.as_str()) {
+                return Err(invalid(
+                    &field("wasm.interface_version"),
+                    format!(
+                        "无法识别的插件接口版本 \"{}\"（宿主支持: {}）",
+                        wasm.interface_version,
+                        SUPPORTED_INTERFACE_VERSIONS.join(", ")
+                    ),
+                ));
             }
             if wasm.sha256.len() != 64 || !wasm.sha256.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) {
                 return Err(invalid(&field("wasm.sha256"), "must be a lowercase SHA-256 digest".into()));

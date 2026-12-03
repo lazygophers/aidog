@@ -986,10 +986,35 @@ async fn package_detail_returns_rows_entries_and_sources() {
     let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
-    let dir = write_package(&tmp.path().join("acme"), &non_official_package("acme", &["acme/models"]), false);
+    let mut package = non_official_package("acme", &["acme/models"]);
+    let endpoints = serde_json::json!([
+        {"protocol": "openai", "base_url": "https://example.test/v1"},
+        {"protocol": "glm", "base_url": "https://example.test/v1"},
+        {"protocol": " glm ", "base_url": "https://example.test/v1"},
+        {"protocol": "custom-wire", "base_url": "https://example.test/v1"},
+        {"protocol": "custom-wire", "base_url": "https://example.test/v1"},
+        {"protocol": "unknown", "base_url": "https://example.test/v1"},
+        {"protocol": "", "base_url": "https://example.test/v1"},
+        {"base_url": "https://example.test/v1"}
+    ]);
+    package["entries"][0]["preset"]["endpoints"]["default"] = endpoints.clone();
+    let dir = write_package(&tmp.path().join("acme"), &package, false);
+    let bytes = std::fs::read(dir.join(aidog_plugin::PACKAGE_FILE)).unwrap();
+    let preview = super::inspect_package_bytes(&bytes, None, &test_pubkey(), &[]).expect("preview");
+    assert_eq!(
+        preview.protocols,
+        ["openai", "glm", " glm ", "custom-wire", "custom-wire", "unknown", ""]
+    );
+    assert_eq!(preview.known_protocols, ["openai", "glm", " glm "]);
+    assert!(
+        serde_json::from_value::<aidog_db::models::PlatformEndpoint>(endpoints[3].clone()).is_err()
+    );
     install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
 
     let detail = super::package_detail(&db, "acme".into()).await.expect("detail");
+    let stored: serde_json::Value = serde_json::from_str(&detail.package.manifest_json).unwrap();
+    assert_eq!(stored["entries"][0]["preset"]["endpoints"]["default"], endpoints);
+    assert_eq!(detail.known_protocols, ["openai", "glm", " glm "]);
     assert_eq!(detail.package.id, "acme");
     assert!(!detail.package.official);
     assert!(detail.package.manifest_json.contains("acme"), "manifest 原文可读");
@@ -1105,6 +1130,7 @@ async fn inspect_preview_reports_sig_state_and_sha256() {
     assert_eq!(p.name, "acme");
     assert_eq!(p.version, "1.0.0");
     assert_eq!(p.author, "acme");
+    assert_eq!(p.protocols, vec!["openai"]);
 
     // 无签名预览：unsigned 档，不拒绝。
     let p = super::inspect_package_bytes(&bytes, None, &official, &[]).expect("unsigned preview");
@@ -1179,4 +1205,47 @@ async fn disabled_package_platforms_leave_presets_doc() {
     let doc: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
     assert!(present(&doc, "glm"), "重新启用 → 平台恢复可选");
+}
+
+/// #285 R2/R3：宿主版本过低或接口版本无法识别 → 激活拒绝（错误含原因），
+/// 已装旧版本的注册与启用状态不变，仍可服务。
+#[tokio::test]
+async fn incompatible_package_rejected_preserving_active_version() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
+    let db = test_db().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let v1 = write_package(&tmp.path().join("v1"), &non_official_package("acmever", &["acmever/a"]), false);
+    install_package_from_dir(&db, &v1, &test_pubkey(), &[], &[], None).await.unwrap();
+
+    // 升级包 engines.aidog 要求未来宿主版本 → 当前宿主版本过低，拒绝
+    let mut update = non_official_package("acmever", &["acmever/a"]);
+    update["version"] = serde_json::json!("2.0.0");
+    update["engines"] = serde_json::json!({ "aidog": ">=99.0.0" });
+    let v2 = write_package(&tmp.path().join("v2"), &update, false);
+    let error = install_package_from_dir(&db, &v2, &test_pubkey(), &[], &[], None).await.unwrap_err();
+    assert!(error.contains("package.engines.aidog") && error.contains("99.0.0"), "error: {error}");
+    let packages = aidog_db::list_plugin_packages(&db).await.unwrap();
+    assert_eq!(packages.len(), 1);
+    assert_eq!(packages[0].version, "1.0.0");
+    assert!(packages[0].enabled, "旧版本启用状态不变");
+    assert_eq!(aidog_db::plugin_entries_of(&db, "acmever".into()).await.unwrap()[0].status, "active");
+
+    // 接口版本无法识别 → 同样拒绝，旧版本原样
+    let mut update = non_official_package("acmever", &["acmever/a"]);
+    update["version"] = serde_json::json!("2.0.0");
+    update["entries"][0]["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"99", "sha256":"0".repeat(64)});
+    let v3 = write_package(&tmp.path().join("v3"), &update, false);
+    let error = install_package_from_dir(&db, &v3, &test_pubkey(), &[], &[], None).await.unwrap_err();
+    assert!(error.contains("wasm.interface_version"), "error: {error}");
+    let packages = aidog_db::list_plugin_packages(&db).await.unwrap();
+    assert_eq!(packages.len(), 1);
+    assert_eq!(packages[0].version, "1.0.0");
+
+    // R3：被拒版本回退为兼容内容 → 旧版本仍可被正常升级替换（服务恢复路径畅通）
+    let mut good = non_official_package("acmever", &["acmever/a"]);
+    good["version"] = serde_json::json!("2.0.0");
+    let v4 = write_package(&tmp.path().join("v4"), &good, false);
+    install_package_from_dir(&db, &v4, &test_pubkey(), &[], &[], None).await.unwrap();
+    assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "2.0.0");
 }
