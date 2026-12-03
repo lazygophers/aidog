@@ -116,3 +116,74 @@ fn official_updater_pubkey_decodes() {
     // 信任锚与桌面 updater 同钥：解开即合法 minisign 公钥（42 字节 = Ed2 + keynum8 + pub32）。
     official_pubkey().expect("bundled updater pubkey decodes");
 }
+
+// ── #273 侧载信任：作者公钥指纹 + 验签链 ──
+
+use crate::signature::{classify_signature, fingerprint_from_b64, SigOutcome};
+
+#[test]
+fn fingerprint_is_sha256_of_raw_ed25519_key() {
+    use sha2::{Digest, Sha256};
+    let signing = SigningKey::from_bytes(&[7u8; 32]);
+    let keynum = [0xABu8; 8];
+    let text = test_pubkey_text(&signing, keynum);
+    let fp = fingerprint_from_b64(&b64_text(&text)).expect("fingerprint computes");
+    // 期望值独立推导：blob 解码 → 末 32 字节 = ed25519 公钥 → sha256 hex 前 16。
+    let blob = {
+        let key_line = text.lines().last().expect("key line");
+        crate::signature::b64_decode_for_test(key_line).expect("blob decodes")
+    };
+    let raw = &blob[blob.len() - 32..];
+    let expected = Sha256::digest(raw).iter().map(|b| format!("{b:02x}")).collect::<String>()[..16].to_string();
+    assert_eq!(fp, expected);
+    assert_eq!(fp.len(), 16, "指纹 = 16 hex 字符");
+}
+
+#[test]
+fn fingerprint_differs_per_key_and_rejects_garbage() {
+    let a = SigningKey::from_bytes(&[7u8; 32]);
+    let b = SigningKey::from_bytes(&[9u8; 32]);
+    let fa = fingerprint_from_b64(&b64_text(&test_pubkey_text(&a, [1u8; 8]))).expect("a");
+    let fb = fingerprint_from_b64(&b64_text(&test_pubkey_text(&b, [1u8; 8]))).expect("b");
+    assert_ne!(fa, fb, "不同公钥指纹必不同");
+    assert!(fingerprint_from_b64("!!!not base64!!!").is_err());
+}
+
+#[test]
+fn classify_chain_official_trusted_unmatched_unsigned() {
+    let official_signing = SigningKey::from_bytes(&[7u8; 32]);
+    let author_signing = SigningKey::from_bytes(&[9u8; 32]);
+    let official = pubkey_from_b64(&b64_text(&test_pubkey_text(&official_signing, [0xABu8; 8]))).unwrap();
+    let author_fp =
+        fingerprint_from_b64(&b64_text(&test_pubkey_text(&author_signing, [0xCDu8; 8]))).unwrap();
+    let author = pubkey_from_b64(&b64_text(&test_pubkey_text(&author_signing, [0xCDu8; 8]))).unwrap();
+    let manifest = br#"{"id":"acme"}"#;
+    let trusted = vec![(author_fp.clone(), author.clone())];
+
+    // 官方签名 → Official。
+    let sig = sign_minisign(manifest, &official_signing, [0xABu8; 8]);
+    assert_eq!(
+        classify_signature(manifest, Some(&sig), &official, &trusted).expect("official branch"),
+        SigOutcome::Official
+    );
+    // 受信作者签名 → Trusted(指纹)。
+    let sig = sign_minisign(manifest, &author_signing, [0xCDu8; 8]);
+    assert_eq!(
+        classify_signature(manifest, Some(&sig), &official, &trusted).expect("trusted branch"),
+        SigOutcome::Trusted(author_fp)
+    );
+    // 未知第三方签名 → Unmatched（不拒绝安装）。
+    let stranger = SigningKey::from_bytes(&[11u8; 32]);
+    let sig = sign_minisign(manifest, &stranger, [0x11u8; 8]);
+    assert_eq!(
+        classify_signature(manifest, Some(&sig), &official, &trusted).expect("unmatched branch"),
+        SigOutcome::Unmatched
+    );
+    // 无签名 → Unsigned。
+    assert_eq!(
+        classify_signature(manifest, None, &official, &trusted).expect("unsigned branch"),
+        SigOutcome::Unsigned
+    );
+    // 畸形签名 → Err（包损坏，拒绝）。
+    assert!(classify_signature(manifest, Some("garbage"), &official, &trusted).is_err());
+}

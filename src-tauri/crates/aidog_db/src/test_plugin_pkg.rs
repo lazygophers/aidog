@@ -10,6 +10,7 @@ fn pkg_row(id: &str, version: &str) -> PluginPackageRow {
         id: id.to_string(),
         version: version.to_string(),
         official: true,
+        trusted_author_fp: String::new(),
         manifest_json: format!(r#"{{"id":"{id}","version":"{version}"}}"#),
         installed_at: 1000,
         updated_at: 1000,
@@ -79,6 +80,33 @@ fn install(id: &str, codes: &[&str], middleware: bool) -> PluginPackageInstall {
         presets,
         models,
     }
+}
+
+#[tokio::test]
+async fn active_manifest_reads_one_consistent_snapshot_during_updates() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    install_plugin_package(&db, install("sample", &["sample/demo"], false)).await.unwrap();
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute_batch("BEGIN; UPDATE plugin_entry SET entry_id='one' WHERE package_id='sample'; UPDATE plugin_package SET manifest_json='{\"version\":\"one\"}' WHERE id='sample'; COMMIT;")
+    }).await.unwrap();
+    let writer = db.clone();
+    let task = tokio::spawn(async move {
+        for i in 0..50 {
+            let version = if i % 2 == 0 { "two" } else { "one" };
+            writer.call_traced(None, std::panic::Location::caller(), move |conn| {
+                let tx = conn.transaction()?;
+                tx.execute("UPDATE plugin_entry SET entry_id=?1 WHERE package_id='sample'", [version])?;
+                tx.execute("UPDATE plugin_package SET manifest_json=?1 WHERE id='sample'", [format!("{{\"version\":\"{version}\"}}")])?;
+                tx.commit()
+            }).await.unwrap();
+        }
+    });
+    for _ in 0..100 {
+        let (entry_id, json) = active_plugin_manifest(&db, "sample/demo".into()).await.unwrap().unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(manifest["version"], entry_id);
+    }
+    task.await.unwrap();
 }
 
 #[tokio::test]
@@ -294,4 +322,79 @@ async fn list_plugin_entries_spans_packages() {
         .unwrap();
     let all = list_plugin_entries(&db).await.unwrap();
     assert_eq!(all.len(), 2);
+}
+
+// ── #273 侧载信任：受信作者 CRUD + 包行作者指纹列 ──
+
+#[tokio::test]
+async fn trusted_author_crud_roundtrip() {
+    let db = test_db().await;
+    upsert_trusted_author(
+        &db,
+        TrustedAuthorRow {
+            fingerprint: "fp0000000000000a".into(),
+            alias: "作者甲".into(),
+            pubkey_b64: "QUFB".into(),
+            added_at: 1,
+        },
+    )
+    .await
+    .unwrap();
+    // 同指纹重导：覆盖别名，不新增行。
+    upsert_trusted_author(
+        &db,
+        TrustedAuthorRow {
+            fingerprint: "fp0000000000000a".into(),
+            alias: "作者甲改".into(),
+            pubkey_b64: "QUFB".into(),
+            added_at: 2,
+        },
+    )
+    .await
+    .unwrap();
+    let all = list_trusted_authors(&db).await.unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].alias, "作者甲改");
+    assert_eq!(all[0].added_at, 2);
+
+    upsert_trusted_author(
+        &db,
+        TrustedAuthorRow {
+            fingerprint: "fp0000000000000b".into(),
+            alias: "作者乙".into(),
+            pubkey_b64: "QkJS".into(),
+            added_at: 3,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(list_trusted_authors(&db).await.unwrap().len(), 2);
+
+    remove_trusted_author(&db, "fp0000000000000a".into()).await.unwrap();
+    let rest = list_trusted_authors(&db).await.unwrap();
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0].fingerprint, "fp0000000000000b");
+}
+
+#[tokio::test]
+async fn package_row_persists_trusted_author_fp() {
+    let db = test_db().await;
+    let mut row = pkg_row("acme", "1.0.0");
+    row.official = false;
+    row.trusted_author_fp = "fp0000000000000c".into();
+    install_plugin_package(
+        &db,
+        PluginPackageInstall {
+            package: row,
+            entries: vec![],
+            presets: vec![],
+            models: vec![],
+        },
+    )
+    .await
+    .unwrap();
+    let all = list_plugin_packages(&db).await.unwrap();
+    assert_eq!(all.len(), 1);
+    assert!(!all[0].official);
+    assert_eq!(all[0].trusted_author_fp, "fp0000000000000c");
 }

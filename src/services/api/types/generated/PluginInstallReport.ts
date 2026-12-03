@@ -9,6 +9,10 @@ export type PluginInstallReport = { package_id: string, version: string,
  */
 official: boolean, 
 /**
+ * 非官方包命中受信作者公钥（#273）。
+ */
+trusted: boolean, 
+/**
  * 本次登记的平台 code。
  */
 platforms: Array<string>, 

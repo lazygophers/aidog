@@ -2780,18 +2780,18 @@
       "returns": "PluginInstallReport"
     },
     {
-      "name": "plugin_package_detail",
+      "name": "plugin_install_from_url",
       "category": "plugin",
-      "kind": "readonly",
+      "kind": "mutating",
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [
         {
-          "name": "packageId",
-          "type": "String"
+          "name": "input",
+          "type": "PluginInstallFromUrlInput"
         }
       ],
-      "returns": "PluginPackageDetail"
+      "returns": "PluginInstallReport"
     },
     {
       "name": "plugin_package_list",
@@ -2801,6 +2801,61 @@
       "desktopOnly": false,
       "params": [],
       "returns": "Vec<PluginPackageSummary>"
+    },
+    {
+      "name": "plugin_sideload_inspect",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "source",
+          "type": "String"
+        }
+      ],
+      "returns": "PluginSideloadPreview"
+    },
+    {
+      "name": "plugin_trusted_author_add",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "alias",
+          "type": "String"
+        },
+        {
+          "name": "pubkeyB64",
+          "type": "String"
+        }
+      ],
+      "returns": "TrustedAuthorInfo"
+    },
+    {
+      "name": "plugin_trusted_author_list",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<TrustedAuthorInfo>"
+    },
+    {
+      "name": "plugin_trusted_author_remove",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "fingerprint",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
     },
     {
       "name": "plugin_uninstall",

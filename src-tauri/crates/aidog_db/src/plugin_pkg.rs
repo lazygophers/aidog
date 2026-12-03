@@ -12,7 +12,7 @@
 //! - middleware 条目只落 `plugin_entry`，status='registered'（已登记、未执行）；
 //!   宿主不认识 type 不报错（schema 校验仅最小字段，类型语义归对应票）。
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -26,6 +26,8 @@ pub struct PluginPackageRow {
     pub version: String,
     /// minisign 验签通过（官方）。
     pub official: bool,
+    /// 非官方包命中受信作者公钥时记录其指纹；官方包为空串（#273）。
+    pub trusted_author_fp: String,
     /// 包清单原文（确认页 / 管理界面与卸载恢复都从这里读）。
     pub manifest_json: String,
     pub installed_at: i64,
@@ -61,6 +63,44 @@ pub struct PluginPackageInstall {
     pub models: Vec<crate::models::ModelEntry>,
 }
 
+/// 同版本内容冲突判定（声明式 ↔ WASM 共用）：任一侧清单带 WASM 且清单原文不一致
+/// 即冲突。发布层与安装事务用同一份判据——内容类拒装发生在任何文件落盘之前。
+pub fn same_version_conflict(previous: &str, current: &str) -> bool {
+    let previous: serde_json::Value = serde_json::from_str(previous).unwrap_or_default();
+    let current: serde_json::Value = serde_json::from_str(current).unwrap_or_default();
+    let has_wasm = |value: &serde_json::Value| value["entries"].as_array().is_some_and(|entries| entries.iter().any(|entry| entry.get("wasm").is_some_and(|wasm| !wasm.is_null())));
+    (has_wasm(&previous) || has_wasm(&current)) && previous != current
+}
+
+/// 按 id 读单条已登记包（发布前置检查用）。
+#[track_caller]
+pub fn get_plugin_package(
+    db: &Db,
+    id: String,
+) -> impl std::future::Future<Output = Result<Option<PluginPackageRow>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, __db_caller, move |conn| {
+            conn.query_row(
+                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp
+                 FROM plugin_package WHERE id = ?1",
+                params![id],
+                |r| Ok(PluginPackageRow {
+                    id: r.get(0)?,
+                    version: r.get(1)?,
+                    official: r.get::<_, i64>(2)? != 0,
+                    manifest_json: r.get(3)?,
+                    installed_at: r.get(4)?,
+                    updated_at: r.get(5)?,
+                    trusted_author_fp: r.get(6)?,
+                }),
+            ).optional()
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
 /// 安装 / 升级：单事务完成包行 + 条目行 + 镜像行 + 旧版本残留清理。
 #[track_caller]
 pub fn install_plugin_package(
@@ -71,19 +111,30 @@ pub fn install_plugin_package(
     async move {
         db.call_traced(None, __db_caller, move |conn| {
             let tx = conn.transaction()?;
+            let existing: Option<(String, String)> = tx.query_row(
+                "SELECT version, manifest_json FROM plugin_package WHERE id = ?1",
+                params![input.package.id], |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()?;
+            if let Some((version, old)) = existing
+                && version == input.package.version
+                && same_version_conflict(&old, &input.package.manifest_json)
+            {
+                return Err(rusqlite::Error::InvalidParameterName("same version has different WASM package content".into()));
+            }
             let ts = now();
             tx.execute(
-                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                  ON CONFLICT(id) DO UPDATE SET
-                   version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6",
+                   version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6, trusted_author_fp = ?7",
                 params![
                     input.package.id,
                     input.package.version,
                     input.package.official as i64,
                     input.package.manifest_json,
                     input.package.installed_at,
-                    ts
+                    ts,
+                    input.package.trusted_author_fp
                 ],
             )?;
 
@@ -205,6 +256,21 @@ pub fn install_plugin_package(
     }
 }
 
+/// 在同一查询快照中读取活动平台条目与包清单。
+#[track_caller]
+pub fn active_plugin_manifest(db: &Db, code: String) -> impl std::future::Future<Output = Result<Option<(String, String)>, String>> + '_ {
+    let caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, caller, move |conn| {
+            conn.query_row(
+                "SELECT e.entry_id, p.manifest_json FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND e.code = ?1",
+                params![code],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()
+        }).await.map_err(|error| error.to_string())
+    }
+}
+
 /// 卸载预览：按原始平台 code 查询分组引用。
 pub async fn plugin_uninstall_impact(db: &Db, package_id: String) -> Result<Vec<(String, Vec<String>)>, String> {
     let packages = list_plugin_packages(db).await?;
@@ -282,7 +348,7 @@ pub fn list_plugin_packages(
     async move {
         db.call_read_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, version, official, manifest_json, installed_at, updated_at
+                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp
                  FROM plugin_package ORDER BY installed_at ASC",
             )?;
             let rows = stmt
@@ -294,10 +360,94 @@ pub fn list_plugin_packages(
                         manifest_json: r.get(3)?,
                         installed_at: r.get(4)?,
                         updated_at: r.get(5)?,
+                        trusted_author_fp: r.get(6)?,
                     })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(rows)
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// 用户导入的受信作者公钥（#273）：指纹即身份，包内公钥不自证身份。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct TrustedAuthorRow {
+    /// SHA-256(ed25519 原始公钥) 前 16 hex（`aidog_plugin::fingerprint_from_b64`）。
+    pub fingerprint: String,
+    pub alias: String,
+    /// minisign 公钥文件全文的 base64（同官方公钥存储形态）。
+    pub pubkey_b64: String,
+    pub added_at: i64,
+}
+
+/// 导入 / 更新受信作者（指纹同键覆盖：同钥重导改别名，异钥异指纹并存）。
+#[track_caller]
+pub fn upsert_trusted_author(
+    db: &Db,
+    row: TrustedAuthorRow,
+) -> impl std::future::Future<Output = Result<(), String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_traced(None, __db_caller, move |conn| {
+            conn.execute(
+                "INSERT INTO plugin_trusted_author (fingerprint, alias, pubkey_b64, added_at)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(fingerprint) DO UPDATE SET alias = ?2, pubkey_b64 = ?3, added_at = ?4",
+                params![row.fingerprint, row.alias, row.pubkey_b64, row.added_at],
+            )?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// 全部受信作者（导入时间升序）。
+#[track_caller]
+pub fn list_trusted_authors(
+    db: &Db,
+) -> impl std::future::Future<Output = Result<Vec<TrustedAuthorRow>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, __db_caller, move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT fingerprint, alias, pubkey_b64, added_at
+                 FROM plugin_trusted_author ORDER BY added_at ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(TrustedAuthorRow {
+                        fingerprint: r.get(0)?,
+                        alias: r.get(1)?,
+                        pubkey_b64: r.get(2)?,
+                        added_at: r.get(3)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// 移除受信作者（按指纹）。
+#[track_caller]
+pub fn remove_trusted_author(
+    db: &Db,
+    fingerprint: String,
+) -> impl std::future::Future<Output = Result<(), String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_traced(None, __db_caller, move |conn| {
+            conn.execute(
+                "DELETE FROM plugin_trusted_author WHERE fingerprint = ?1",
+                params![fingerprint],
+            )?;
+            Ok(())
         })
         .await
         .map_err(|e| e.to_string())
