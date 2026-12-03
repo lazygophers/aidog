@@ -231,6 +231,13 @@ async fn plugin_refresh_failure_keeps_saved_models() {
     let empty_base = spawn_upstream(200, r#"{"data":[]}"#, Duration::ZERO).await;
     // 非 JSON 上游。
     let bad_base = spawn_upstream(200, "<html>", Duration::ZERO).await;
+    // 合法+异常条目混合上游（缺 id / id 非字符串 → 严格失败，不做部分保存）。
+    let mixed_base = spawn_upstream(
+        200,
+        r#"{"data":[{"id":"m1"},{"id":5},{}]}"#,
+        Duration::ZERO,
+    )
+    .await;
     install_plugin_platform(&db, "pkg-a", "pkg-a/one", &dup_base).await;
     raw_execute(
         &db,
@@ -239,16 +246,20 @@ async fn plugin_refresh_failure_keeps_saved_models() {
     )
     .await;
 
-    for base in [&dup_base, &empty_base, &bad_base] {
+    // 逐次把 preset 端点替换到下一个失败形态：每个形态各走一次真实全链路
+    // （审查打回项 2：原 REPLACE 锚固定首值，后面的形态没进全链路）。
+    let mut current = dup_base.clone();
+    for base in [&empty_base, &bad_base, &mixed_base] {
         raw_execute(
             &db,
             &format!(
                 "UPDATE platform_preset SET preset_data = REPLACE(preset_data, '{old}', '{new}') WHERE code = 'pkg-a/one'",
-                old = dup_base,
+                old = current,
                 new = base
             ),
         )
         .await;
+        current = base.clone();
         let err = super::plugin_refresh_models_inner(&db, "pkg-a/one".into())
             .await
             .unwrap_err();
@@ -263,6 +274,53 @@ async fn plugin_refresh_failure_keeps_saved_models() {
         )
         .await,
         1,
-        "三次失败后已保存模型原样保留、仍可使用"
+        "四个失败形态后已保存模型原样保留、仍可使用"
+    );
+}
+
+/// 审查打回项 3：包级停用的插件平台刷新被拒。
+/// 注：停用只翻 plugin_package.enabled（#363），plugin_entry.status 仍为 'active'，
+/// active_plugin_manifest 拦不住——实现层补 disabled_package_platform_codes 守卫。
+#[tokio::test]
+async fn plugin_refresh_rejects_disabled_package() {
+    let (db, _dir) = three_file_db().await;
+    let base = spawn_upstream(200, r#"{"data":[{"id":"m1"}]}"#, Duration::ZERO).await;
+    install_plugin_platform(&db, "pkg-a", "pkg-a/one", &base).await;
+    aidog_db::set_plugin_package_enabled(&db, "pkg-a".into(), false)
+        .await
+        .unwrap();
+    let err = super::plugin_refresh_models_inner(&db, "pkg-a/one".into())
+        .await
+        .unwrap_err();
+    assert!(matches!(err, FetchModelsError::NotFound { .. }), "{err:?}");
+}
+
+/// 审查打回项 4（R2）：刷新保存后跑启动灌种（含 prune），插件来源行不被 prune / 误删。
+#[tokio::test]
+async fn plugin_refresh_models_survive_seed_prune() {
+    let (db, _dir) = three_file_db().await;
+    let base = spawn_upstream(
+        200,
+        r#"{"data":[{"id":"m-keep"},{"id":"m-new"}]}"#,
+        Duration::ZERO,
+    )
+    .await;
+    install_plugin_platform(&db, "pkg-a", "pkg-a/one", &base).await;
+    super::plugin_refresh_models_inner(&db, "pkg-a/one".into())
+        .await
+        .unwrap();
+
+    crate::gateway::price_sync::seed_registry_from_bundled(&db)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        raw_count(
+            &db,
+            "SELECT COUNT(*) FROM model_entry WHERE platform_code = 'pkg-a/one' AND source = 'sideload'"
+        )
+        .await,
+        2,
+        "启动灌种（含 prune）后插件来源模型行原样保留"
     );
 }

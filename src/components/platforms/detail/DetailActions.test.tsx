@@ -73,4 +73,14 @@ describe("DetailActions 刷新模型入口 (#279)", () => {
     render(<DetailActions platform={plat({ platform_type: "mock", endpoints: [] })} service={service} />);
     expect(screen.queryByTestId("detail-act-fetch")).toBeNull();
   });
+
+  it("claude_code 端点：不显示刷新操作", () => {
+    render(
+      <DetailActions
+        platform={plat({ platform_type: "claude_code", endpoints: [{ protocol: "claude_code", base_url: "https://x.test" }] })}
+        service={service}
+      />,
+    );
+    expect(screen.queryByTestId("detail-act-fetch")).toBeNull();
+  });
 });
