@@ -499,7 +499,8 @@ async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Opt
         .entries
         .iter()
         .find(|e| matches!(e.kind, aidog_plugin::EntryKind::Platform) && e.code == code)?;
-    let declared = entry.preset.get("endpoints")?.as_array()?;
+    // preset.endpoints 形状对齐 validate_preset：对象含 default 分支（数组）。
+    let declared = entry.preset.get("endpoints")?.get("default")?.as_array()?;
     let mut wires: Vec<Protocol> = Vec::new();
     for ep in declared {
         let Some(proto) = ep.get("protocol").and_then(|v| v.as_str()) else {

@@ -527,3 +527,75 @@ async fn plugin_platform_row_idempotent_skips_existing() {
         .expect("read");
     assert_eq!((count, name.as_str()), (1, "用户改名"));
 }
+
+/// #267 审查 B1 行为 6：update_platform 不改类型（platform_type=None）时保留数据库
+/// 原始 platform_type 列（插件平台带前缀 code 原文不动，不被 JSON 化的 Unknown 覆盖）。
+#[tokio::test]
+async fn update_platform_without_type_change_preserves_raw_type() {
+    let (db, dir) = crate::test_support::three_file_db().await;
+    let code = "myplug-1/myplat";
+    create_plugin_platform_row(
+        &db,
+        PluginPlatformSeed {
+            code: code.into(),
+            name: "插件平台".into(),
+            endpoints_json: r#"[{"protocol":"openai","base_url":"https://x.example/v1"}]"#.into(),
+        },
+    )
+    .await
+    .expect("create row");
+    let code_owned = code.to_string();
+    let plat = crate::get_platform(&db, {
+        let caller = std::panic::Location::caller();
+        db.call_read_platform_traced(None, caller, move |conn| {
+            conn.query_row(
+                "SELECT id FROM platform WHERE platform_type = ?1 AND deleted_at = 0",
+                rusqlite::params![code_owned],
+                |r| r.get::<_, i64>(0),
+            )
+        })
+        .await
+        .expect("read id") as u64
+    })
+    .await
+    .expect("read")
+    .expect("platform exists");
+    update_platform(
+        &db,
+        UpdatePlatform {
+            id: plat.id,
+            name: Some("改名".into()),
+            platform_type: None,
+            base_url: None,
+            api_key: None,
+            extra: None,
+            models: None,
+            available_models: None,
+            endpoints: None,
+            enabled: None,
+            status: None,
+            manual_budgets: None,
+            join_group_ids: None,
+            expires_at: None,
+            quota_source: None,
+        },
+    )
+    .await
+    .expect("update");
+    drop(db);
+    let path = dir.path().join("aidog.db");
+    let db2 = Db::new(path.to_str().expect("utf8 path")).await.expect("reopen db");
+    let caller = std::panic::Location::caller();
+    let plat_id = plat.id as i64;
+    let raw: String = db2
+        .call_read_platform_traced(None, caller, move |conn| {
+            conn.query_row(
+                "SELECT platform_type FROM platform WHERE id = ?1",
+                rusqlite::params![plat_id],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .expect("read raw");
+    assert_eq!(raw, code, "不改类型时原始 platform_type 列须原样保留");
+}
