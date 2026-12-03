@@ -25,7 +25,10 @@ const sideApi = vi.hoisted(() => ({
   listAuthors: vi.fn(),
   removeAuthor: vi.fn(),
 }));
-vi.mock("../services/api/sideload", () => ({ sideloadApi: sideApi }));
+vi.mock("../services/api/sideload", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/api/sideload")>()),
+  sideloadApi: sideApi,
+}));
 vi.mock("../services/transport", () => ({ listen: api.listen }));
 
 let onPluginsUpdated: ((event: { payload: unknown }) => void) | undefined;
@@ -220,7 +223,7 @@ describe("Plugins", () => {
 describe("Plugins sideload (#273)", () => {
   const trustedPreview = {
     source: "/tmp/pkg", name: "acme", version: "1.0.0", author: "acme", description: "demo",
-    permissions: ["net"], official: false, trusted: true, author_fingerprint: "fp123",
+    permissions: ["net"], protocols: ["openai", "custom-wire"], official: false, trusted: true, author_fingerprint: "fp123",
     sig_state: "trusted", sha256: "cd".repeat(32),
   };
 
@@ -247,6 +250,9 @@ describe("Plugins sideload (#273)", () => {
     fireEvent.change(await screen.findByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
     fireEvent.click(screen.getByTestId("sideload-inspect"));
     await screen.findByTestId("sideload-author-fp");
+    expect(screen.getByTestId("sideload-protocols").textContent).toContain("OpenAI Chat");
+    expect(screen.getByTestId("sideload-protocols").textContent).toContain("plugins.pluginProtocol");
+    expect(screen.getByTestId("sideload-protocols").textContent).not.toContain("custom-wire");
     const installBtn = screen.getByTestId("sideload-install");
     expect(installBtn).not.toBeDisabled();
     fireEvent.click(installBtn);
