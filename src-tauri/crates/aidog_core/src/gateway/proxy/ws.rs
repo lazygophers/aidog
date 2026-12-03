@@ -195,7 +195,7 @@ pub(crate) async fn handle_ws_passthrough(
         None,
         RequestKind::Chat,
         ClientGate::On(probe.clone()),
-        false,
+        None,
     )
     .await
     {

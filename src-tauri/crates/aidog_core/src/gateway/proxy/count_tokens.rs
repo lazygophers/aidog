@@ -118,7 +118,7 @@ pub(crate) async fn handle_count_tokens(
         Some(&sched_ctx),
         RequestKind::Chat,
         client,
-        false,
+        None,
     )
     .await
     {

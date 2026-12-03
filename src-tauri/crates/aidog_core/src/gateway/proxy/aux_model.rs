@@ -633,7 +633,7 @@ pub(crate) async fn handle_aux_model(
         Some(&sched_ctx),
         spec.kind,
         client.clone(),
-        false,
+        None,
     )
     .await
     {

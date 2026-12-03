@@ -119,8 +119,9 @@ pub(crate) struct AttemptPlanner {
     pub(crate) retry_at_ms: Option<i64>,
     /// 最近一次重排里是否有平台因额度窗口耗尽被挡（终态 429 据此沿用额度审计标记）。
     pub(crate) saw_quota_window: bool,
-    /// 非流式聊天资格（issue #267）：true 时经活动清单核验的插件平台候选放行；其余类别 / 流式 false。
-    pub(crate) plugin_ok: bool,
+    /// 非流式聊天资格（issue #267 per-request）：`Some(请求 wire 协议)` 时经活动清单核验、
+    /// 且该协议在声明集内的插件平台候选放行；其余类别 / 流式 `None`。
+    pub(crate) plugin_chat: Option<Protocol>,
 }
 
 impl AttemptPlanner {
@@ -135,7 +136,7 @@ impl AttemptPlanner {
         client: ClientGate,
     ) -> Result<Vec<RouteResult>, RouteFail> {
         if self.inputs.is_none() {
-            self.inputs = Some(RouteInputs::load(db, group, kind, self.plugin_ok).await?);
+            self.inputs = Some(RouteInputs::load(db, group, kind, self.plugin_chat.is_some()).await?);
         }
         let inputs = self.inputs.clone().expect("inputs loaded above");
         select_candidates_preloaded(
@@ -146,7 +147,7 @@ impl AttemptPlanner {
             Some(ctx),
             kind,
             client,
-            self.plugin_ok,
+            self.plugin_chat.clone(),
         )
         .await
             .map(|s| {
@@ -239,9 +240,10 @@ impl<'k> AttemptLoop<'k> {
         }
     }
 
-    /// 非流式聊天资格（issue #267）：链式设置在 planner 上，重排时放行经核验的插件平台候选。
-    pub(crate) fn plugin_ok(mut self, on: bool) -> Self {
-        self.planner.plugin_ok = on;
+    /// 非流式聊天资格（issue #267 per-request）：链式设置在 planner 上，重排时按请求 wire
+    /// 放行经核验的插件平台候选。
+    pub(crate) fn plugin_chat(mut self, wire: Option<Protocol>) -> Self {
+        self.planner.plugin_chat = wire;
         self
     }
 
