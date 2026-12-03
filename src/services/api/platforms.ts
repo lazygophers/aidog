@@ -946,6 +946,10 @@ export const platformApi = {
   fetchModels: (protocol: Protocol, baseUrl: string, apiKey: string, proxyEnabled?: boolean) =>
     invoke<string[]>("platform_fetch_models", { protocol, baseUrl, apiKey, proxyEnabled }),
 
+  /** 插件平台刷新模型清单（#279）：宿主按 preset 获准端点拉取，校验后原子保存。 */
+  refreshPluginModels: (platformCode: string) =>
+    invoke<string[]>("plugin_refresh_models", { platformCode }),
+
   usageStats: (platformId: number, window?: "today" | "7d" | "30d" | "all") =>
     invoke<PlatformUsageStats>("platform_usage_stats", { platformId, window: window ?? null }),
 

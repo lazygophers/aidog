@@ -2184,6 +2184,7 @@
   "platform.fetchEmpty": "No models found",
   "platform.fetchKeptExisting": "Kept manually filled models; candidate list updated",
   "platform.fetchModels": "Fetch Models",
+  "platform.modelsRefreshed": "Refreshed {{count}} models",
   "platform.fillAll": "Fill All",
   "platform.fillAllHint": "Overwrite all slots with the default model",
   "platform.modelChain.add": "Add model (Enter to confirm)",

@@ -2272,6 +2272,7 @@
   "platform.fetchEmpty": "モデルが見つかりません",
   "platform.fetchKeptExisting": "手動入力のモデルを保持し、候補リストを更新しました",
   "platform.fetchModels": "モデル取得",
+  "platform.modelsRefreshed": "{{count}} 件のモデルを更新しました",
   "platform.fillAll": "一括入力",
   "platform.fillAllHint": "デフォルトモデルで空スロットを埋める",
   "platform.modelChain.add": "モデルを追加（Enter で確定）",

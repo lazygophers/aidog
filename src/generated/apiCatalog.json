@@ -2835,6 +2835,20 @@
       "returns": "()"
     },
     {
+      "name": "plugin_refresh_models",
+      "category": "platform",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "platformCode",
+          "type": "String"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
       "name": "plugin_sideload_inspect",
       "category": "plugin",
       "kind": "readonly",

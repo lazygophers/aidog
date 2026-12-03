@@ -611,6 +611,103 @@ pub fn sideload_preset_codes(
     }
 }
 
+/// #279 刷新取数用的用户平台凭据：按平台 code（原串与 JSON 编码两种存储形态，同
+/// [`plugin_uninstall_impact`] 的 IN 匹配）读首个未删平台行的 api_key（解密）与 extra。
+/// 无平台行 = 尚未创建该插件平台的用户配置，返回 None（匿名拉取）。
+#[track_caller]
+pub fn platform_auth_for_code(
+    db: &Db,
+    code: String,
+) -> impl std::future::Future<Output = Result<Option<(String, String)>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        let encoded = serde_json::to_string(&code).unwrap_or_else(|_| format!("\"{code}\""));
+        db.call_read_platform_traced(None, __db_caller, move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT api_key, extra FROM platform
+                 WHERE platform_type IN (?1, ?2) AND deleted_at = 0
+                 ORDER BY sort_order, created_at LIMIT 1",
+            )?;
+            stmt.query_row(params![code, encoded], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .optional()
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .map(|row| {
+            row.map(|(key, extra)| {
+                (
+                    crate::crypt::decrypt_col_err(4, &key).unwrap_or_default(),
+                    extra,
+                )
+            })
+        })
+    }
+}
+
+/// #279 刷新插件平台模型清单：事务内原子替换该平台的 sideload 模型行。
+/// 存活 model_id 的 price_data / display_name 保留（刷新只同步清单，不冲掉计价）；
+/// 新增行无价（price_data='{}'，计费走既有回退链）。bundled 行不碰；
+/// 校验（非空且唯一）在调用方完成，失败不进事务 → 已保存模型原样保留。
+#[track_caller]
+pub fn replace_sideload_model_entries(
+    db: &Db,
+    platform_code: String,
+    model_ids: Vec<String>,
+) -> impl std::future::Future<Output = Result<u32, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_traced(None, __db_caller, move |conn| {
+            let tx = conn.transaction()?;
+            let existing: std::collections::HashMap<String, (String, String)> = {
+                let mut stmt = tx.prepare(
+                    "SELECT model_id, price_data, display_name FROM model_entry
+                     WHERE platform_code = ?1 AND source = 'sideload' AND deleted_at = 0",
+                )?;
+                let rows = stmt
+                    .query_map(params![platform_code], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                rows.into_iter().map(|(m, p, d)| (m, (p, d))).collect()
+            };
+            let ts = now();
+            tx.execute(
+                "DELETE FROM model_entry WHERE platform_code = ?1 AND source = 'sideload'",
+                params![platform_code],
+            )?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO model_entry (platform_code, model_id, canonical_model, family,
+                        version, predecessor, capabilities, builtin_tools_excluded,
+                        max_input_tokens, max_output_tokens, context_window, official,
+                        price_data, created_at, updated_at, deleted_at, display_name, source)
+                     VALUES (?1, ?2, ?2, '', '', '', '[]', '[]', NULL, NULL, NULL, 0, ?3, ?4, ?4, 0, ?5, 'sideload')",
+                )?;
+                for id in &model_ids {
+                    let (price, display) = existing
+                        .get(id)
+                        .cloned()
+                        .unwrap_or_else(|| ("{}".to_string(), id.clone()));
+                    stmt.execute(params![platform_code, id, price, ts, display])?;
+                }
+            }
+            let n = model_ids.len() as u32;
+            tx.commit()?;
+            Ok(n)
+        })
+        .await
+        .map_err(|e| e.to_string())
+        // 写成功才失效计费缓存（镜像行被改写，同 install_plugin_package 的钩子位置）。
+        .inspect(|_| db.invalidate_model_entry_cache())
+    }
+}
+
 /// 非 bundled 来源的模型镜像键集（灌种 diff 跳过用）。
 #[track_caller]
 pub fn sideload_model_keys(

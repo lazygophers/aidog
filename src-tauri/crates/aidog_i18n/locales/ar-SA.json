@@ -2272,6 +2272,7 @@
   "platform.fetchEmpty": "لم يتم العثور على نماذج",
   "platform.fetchKeptExisting": "تم الاحتفاظ بالنماذج المعبأة يدويًا، وتم تحديث قائمة المرشحين",
   "platform.fetchModels": "جلب النماذج",
+  "platform.modelsRefreshed": "تم تحديث {{count}} نموذجا",
   "platform.fillAll": "ملء الكل",
   "platform.fillAllHint": "ملء الحقول الفارغة بالنموذج الافتراضي",
   "platform.modelChain.add": "إضافة نموذج (Enter للتأكيد)",

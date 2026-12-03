@@ -89,6 +89,7 @@ pub fn run() {
             aidog_core::platform_cmd::platform::platform_ensure_auto_group,
             aidog_core::platform_cmd::platform::platform_set_tray,
             aidog_core::platform_cmd::model_fetch::platform_fetch_models,
+            aidog_core::platform_cmd::model_fetch::plugin_refresh_models,
             aidog_core::plugin_cmd::plugin_install,
             aidog_core::plugin_cmd::plugin_install_from_url,
             aidog_core::plugin_cmd::plugin_package_list,

@@ -128,6 +128,7 @@ rpc_routes! {
     mutating aidog_core::platform_cmd::platform::platform_ensure_auto_group,
     mutating aidog_core::platform_cmd::platform::platform_set_tray,
     mutating aidog_core::platform_cmd::model_fetch::platform_fetch_models,
+    mutating aidog_core::platform_cmd::model_fetch::plugin_refresh_models,
     mutating aidog_core::plugin_cmd::plugin_install,
     mutating aidog_core::plugin_cmd::plugin_install_from_url,
     readonly aidog_core::plugin_cmd::plugin_package_list,
