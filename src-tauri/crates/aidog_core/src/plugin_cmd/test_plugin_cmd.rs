@@ -535,15 +535,19 @@ async fn maintenance_preserves_current_unknown_and_in_flight_versions() {
     write_package(&unknown.join("1.0.0"), &non_official_package("unknown", &["unknown/a"]), false);
     std::fs::write(unknown.join(".retired-1.0.0"), "1000000").unwrap();
     let deadline = 1_000_000 + 7 * 24 * 60 * 60;
-    let mut pins = std::collections::HashSet::new();
-    super::cleanup_retired_versions(&db, &root, deadline, None).await.unwrap();
-    super::cleanup_retired_versions(&db, &root, deadline - 1, Some(&pins)).await.unwrap();
+    super::cleanup_retired_versions(&db, &root, deadline - 1).await.unwrap();
     assert!(parent.join("1.0.0").is_dir());
-    pins.insert(("acme".to_string(), "1.0.0".to_string()));
-    super::cleanup_retired_versions(&db, &root, deadline, Some(&pins)).await.unwrap();
-    assert!(parent.join("1.0.0").is_dir());
-    pins.clear();
-    super::cleanup_retired_versions(&db, &root, deadline, Some(&pins)).await.unwrap();
+    {
+        let pin = super::pinned_version("acme", "1.0.0").await;
+        let nested = super::pinned_version("acme", "1.0.0").await;
+        super::cleanup_retired_versions(&db, &root, deadline).await.unwrap();
+        assert!(parent.join("1.0.0").is_dir());
+        drop(nested);
+        super::cleanup_retired_versions(&db, &root, deadline).await.unwrap();
+        assert!(parent.join("1.0.0").is_dir());
+        drop(pin);
+    }
+    super::cleanup_retired_versions(&db, &root, deadline).await.unwrap();
     assert!(!parent.join("1.0.0").exists());
     assert!(parent.join("2.0.0").is_dir());
     assert!(unknown.join("1.0.0").is_dir());
