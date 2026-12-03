@@ -208,8 +208,15 @@ fn inspect_package_bytes(
         SigOutcome::Trusted(fp) => (false, true, fp, "trusted"),
         SigOutcome::Unmatched => (false, false, String::new(), "untrusted"),
     };
-    let protocols = manifest.entries.iter()
-        .filter_map(|entry| entry.preset.get("endpoints").and_then(|value| value.as_object()))
+    let protocols = manifest
+        .entries
+        .iter()
+        .filter_map(|entry| {
+            entry
+                .preset
+                .get("endpoints")
+                .and_then(|value| value.as_object())
+        })
         .flat_map(|branches| branches.values())
         .filter_map(|branch| branch.as_array())
         .flatten()
