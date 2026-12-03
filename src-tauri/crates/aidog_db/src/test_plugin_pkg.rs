@@ -419,6 +419,16 @@ async fn package_toggle_persists_and_upgrade_preserves_it() {
         vec!["acmeplat".to_string()]
     );
 
+    // 添加入口隐藏停用平台，共享运行时元数据仍须保留。
+    let visible = crate::model_entry::presets_doc_value(&db).await.unwrap();
+    let runtime = crate::model_entry::presets_doc_value_inner(&db, false).await.unwrap();
+    assert!(visible["protocols"].get("acmeplat").is_none());
+    assert!(runtime["protocols"].get("acmeplat").is_some());
+    let snapshot = crate::model_entry::model_info_snapshot(&db).await.unwrap();
+    assert!(!snapshot.platforms.iter().any(|p| p.code == "acmeplat"));
+    assert!(!snapshot.pricing_only.iter().any(|code| code == "acmeplat"));
+    assert!(!snapshot.groups.iter().any(|group| group.entries.iter().any(|entry| entry.platform_code == "acmeplat")));
+
     // 同 id 重装（升级）不复活用户停用选择。
     install_plugin_package(&db, install("acme", &["acmeplat"], false))
         .await

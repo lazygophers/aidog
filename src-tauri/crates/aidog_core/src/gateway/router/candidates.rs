@@ -411,9 +411,13 @@ impl RouteInputs {
         group: &Group,
         kind: RequestKind<'_>,
     ) -> Result<Self, RouteFail> {
-        let group_platforms = db::get_group_platforms(db, group.id).await.map_err(|e| {
+        let mut group_platforms = db::get_group_platforms(db, group.id).await.map_err(|e| {
             RouteFail::new(RouteFailReason::InternalRead(e.into()))
         })?;
+        let disabled = db::disabled_package_platform_codes(db).await.map_err(|e| {
+            RouteFail::new(RouteFailReason::InternalRead(e.into()))
+        })?;
+        group_platforms.retain(|gp| !disabled.contains(&gp.platform.platform_type.wire_str()));
         let decision_models = if kind == RequestKind::Decision {
             load_decision_models(db).await
         } else {
