@@ -1,0 +1,128 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "../test/render";
+
+const api = vi.hoisted(() => ({
+  list: vi.fn(),
+  detail: vi.fn(),
+  uninstallPreview: vi.fn(),
+  uninstall: vi.fn(),
+}));
+vi.mock("../services/api/pluginPackages", () => ({ pluginPackagesApi: api }));
+
+import { PluginPackages } from "./PluginPackages";
+
+const MANIFEST = JSON.stringify({
+  id: "aidog.glm-family",
+  name: "glm-family",
+  version: "1.4.0",
+  author: "AiDog",
+  description: "official bundle",
+  permissions: ["network", "settings"],
+  entries: [],
+});
+
+const SUMMARY = [
+  { id: "aidog.glm-family", version: "1.4.0", official: true, installed_at: 1764500000, platforms: ["glm", "glm_coding"], pending: [] },
+  {
+    id: "com.example.weather",
+    version: "0.3.1",
+    official: false,
+    installed_at: 1764600000,
+    platforms: ["com.example.weather/main"],
+    pending: [{ entry_id: "logger", kind: "middleware", type: "example.http-logger" }],
+  },
+];
+
+const DETAIL = {
+  package: {
+    id: "aidog.glm-family",
+    version: "1.4.0",
+    official: true,
+    manifest_json: MANIFEST,
+    installed_at: 1764500000,
+    updated_at: 1764500000,
+  },
+  entries: [
+    { package_id: "aidog.glm-family", entry_id: "glm", kind: "platform", status: "active", code: "glm", type: "", config_json: "{}" },
+    { package_id: "aidog.glm-family", entry_id: "logger", kind: "middleware", status: "registered", code: "", type: "example.http-logger", config_json: "{}" },
+  ],
+  sources: [
+    { code: "glm", source: "bundled" },
+    { code: "glm_coding", source: "official_catalog" },
+  ],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.list.mockResolvedValue(SUMMARY);
+  api.detail.mockResolvedValue(DETAIL);
+  api.uninstallPreview.mockResolvedValue([["glm", ["default-group"]]]);
+  api.uninstall.mockResolvedValue(undefined);
+});
+
+describe("PluginPackages", () => {
+  it("lists installed packages with version and origin", async () => {
+    render(<PluginPackages />);
+    const row = await screen.findByTestId("pkg-row-aidog.glm-family");
+    expect(row.textContent).toContain("1.4.0");
+    expect(screen.getByTestId("pkg-origin-aidog.glm-family").textContent).toContain("plugins.originOfficial");
+    expect(screen.getByTestId("pkg-origin-com.example.weather").textContent).toContain("plugins.originSideload");
+    expect(screen.getByTestId("pkg-row-com.example.weather").textContent).toContain("0.3.1");
+    expect(api.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an empty state without packages", async () => {
+    api.list.mockResolvedValue([]);
+    render(<PluginPackages />);
+    expect(await screen.findByTestId("pkg-empty")).toBeTruthy();
+  });
+
+  it("opens detail with manifest name, permissions and entries", async () => {
+    render(<PluginPackages />);
+    fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
+    await waitFor(() => expect(api.detail).toHaveBeenCalledWith("aidog.glm-family"));
+    const detail = await screen.findByTestId("pkg-detail");
+    expect(detail.textContent).toContain("glm-family");
+    expect(screen.getByTestId("pkg-permissions").textContent).toContain("network");
+    expect(screen.getByTestId("pkg-permissions").textContent).toContain("settings");
+    expect(screen.getByTestId("pkg-entry-glm")).toBeTruthy();
+    expect(screen.getByTestId("pkg-entry-logger")).toBeTruthy();
+    expect(screen.getByTestId("pkg-source-glm").textContent).toContain("plugins.sourceBundled");
+  });
+
+  it("uninstalls after impact preview confirm and refreshes the list", async () => {
+    render(<PluginPackages />);
+    fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
+    fireEvent.click(await screen.findByTestId("pkg-uninstall"));
+    await waitFor(() => expect(api.uninstallPreview).toHaveBeenCalledWith("aidog.glm-family"));
+    const dialog = await screen.findByTestId("pkg-uninstall-dialog");
+    expect(screen.getByTestId("pkg-impact-glm").textContent).toContain("default-group");
+    fireEvent.click(screen.getByTestId("pkg-uninstall-confirm"));
+    await waitFor(() => expect(api.uninstall).toHaveBeenCalledWith("aidog.glm-family"));
+    // 成功后关弹窗、回列表、刷新列表（list 调第二次）。
+    await waitFor(() => expect(screen.queryByTestId("pkg-uninstall-dialog")).toBeNull());
+    expect(screen.queryByTestId("pkg-detail")).toBeNull();
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    expect(dialog).toBeTruthy();
+  });
+
+  it("shows a preview error and blocks confirm", async () => {
+    api.uninstallPreview.mockRejectedValue("boom");
+    render(<PluginPackages />);
+    fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
+    fireEvent.click(await screen.findByTestId("pkg-uninstall"));
+    expect((await screen.findByTestId("pkg-uninstall-error")).textContent).toContain("boom");
+    expect((screen.getByTestId("pkg-uninstall-confirm") as HTMLButtonElement).disabled).toBe(true);
+    expect(api.uninstall).not.toHaveBeenCalled();
+  });
+
+  it("keeps the dialog and shows the error when uninstall fails", async () => {
+    api.uninstall.mockRejectedValue("denied");
+    render(<PluginPackages />);
+    fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
+    fireEvent.click(await screen.findByTestId("pkg-uninstall"));
+    fireEvent.click(await screen.findByTestId("pkg-uninstall-confirm"));
+    expect((await screen.findByTestId("pkg-uninstall-error")).textContent).toContain("denied");
+    expect(screen.getByTestId("pkg-uninstall-dialog")).toBeTruthy();
+  });
+});
