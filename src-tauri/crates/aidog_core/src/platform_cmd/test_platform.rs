@@ -10,7 +10,7 @@ use aidog_db::test_support::test_db;
 fn sample_create(name: &str, auto_group: Option<bool>, join: Option<Vec<u64>>) -> CreatePlatform {
     CreatePlatform {
         name: name.into(),
-        platform_type: Protocol::Anthropic.into(),
+        platform_type: Protocol::Anthropic,
         base_url: "https://example.invalid".into(),
         api_key: "k".into(),
         extra: String::new(),
@@ -159,7 +159,7 @@ fn empty_share() -> SharePlatform {
     SharePlatform {
         aidog_platform_share: 1,
         name: "P".into(),
-        platform_type: Protocol::Anthropic.into(),
+        platform_type: Protocol::Anthropic,
         base_url: "https://example.invalid/v1".into(),
         api_key: "k".into(),
         extra: String::new(),
