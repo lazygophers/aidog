@@ -653,6 +653,7 @@ pub(crate) async fn handle_aux_model(
         spec.kind,
         &requested_model,
         client,
+        candidate_set.inputs.clone(),
         candidates,
     );
     let mut attempts: Vec<ProxyAttempt> = Vec::new();
