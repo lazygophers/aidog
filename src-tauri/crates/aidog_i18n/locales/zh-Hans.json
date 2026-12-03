@@ -1953,7 +1953,6 @@
   "notif.testTtsTip": "仅测语音播报",
   "notif.ttsBackend.cross_platform": "跨平台",
   "notif.ttsBackend.mac_say": "macOS say",
-  "notif.ttsBackend.web_speech": "浏览器语音",
   "notif.ttsBackendLabel": "播报后端",
   "notif.ttsToggle": "语音播报",
   "notif.ttsToggleDesc": "启用后按类型配置朗读通知内容",

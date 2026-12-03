@@ -64,7 +64,7 @@ impl AppCtx for HeadlessCtx {
     /// 内核自己没有桌面会话，但外壳有。把弹窗请求原样广播出去（事件名
     /// [`aidog_notification::NOTIF_POPUP`]），外壳用自己那套通知 API 弹。
     ///
-    /// 返回 `true` 的含义与 `speak_via_ui` 一致：**请求已交出去**。内核无从知道外壳最后
+    /// 返回 `true` 的含义是**请求已交出去**。内核无从知道外壳最后
     /// 弹没弹（用户可能没授权），返回 `false` 会让 `DispatchResult.popup` 一律报「没弹」，
     /// 比乐观返回更失真。
     fn show_popup(&self, title: &str, body: &str) -> bool {
@@ -75,7 +75,7 @@ impl AppCtx for HeadlessCtx {
         true
     }
 
-    /// 无头内核的「界面」是 `--ui` 网页，事件经 SSE 广播：恒视为在场，WebSpeech 不被改走系统朗读。
+    /// 无头内核的「界面」是 `--ui` 网页，事件经 SSE 广播：恒视为在场（update_check 据此决定 emit）。
     fn ui_exists(&self) -> bool {
         true
     }

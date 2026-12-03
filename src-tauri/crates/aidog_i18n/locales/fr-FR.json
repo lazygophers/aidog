@@ -2041,7 +2041,6 @@
   "notif.testTtsTip": "Tester uniquement la voix",
   "notif.ttsBackend.cross_platform": "Multiplateforme",
   "notif.ttsBackend.mac_say": "macOS say",
-  "notif.ttsBackend.web_speech": "Synthèse navigateur",
   "notif.ttsBackendLabel": "Moteur TTS",
   "notif.ttsToggle": "Annonces vocales",
   "notif.ttsToggleDesc": "Lire le contenu des notifications par type lorsque activé",

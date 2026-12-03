@@ -1953,7 +1953,6 @@
   "notif.testTtsTip": "Test voice only",
   "notif.ttsBackend.cross_platform": "Cross-platform",
   "notif.ttsBackend.mac_say": "macOS say",
-  "notif.ttsBackend.web_speech": "Browser Speech",
   "notif.ttsBackendLabel": "TTS Backend",
   "notif.ttsToggle": "Voice Announcements",
   "notif.ttsToggleDesc": "Read out notification content per type when enabled",

@@ -2041,7 +2041,6 @@
   "notif.testTtsTip": "音声のみテスト",
   "notif.ttsBackend.cross_platform": "クロスプラットフォーム",
   "notif.ttsBackend.mac_say": "macOS say",
-  "notif.ttsBackend.web_speech": "ブラウザ音声",
   "notif.ttsBackendLabel": "TTS バックエンド",
   "notif.ttsToggle": "音声アナウンス",
   "notif.ttsToggleDesc": "有効にするとタイプ別に通知内容を読み上げます",
