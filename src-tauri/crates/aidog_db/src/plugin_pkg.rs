@@ -28,6 +28,8 @@ pub struct PluginPackageRow {
     pub official: bool,
     /// 非官方包命中受信作者公钥时记录其指纹；官方包为空串（#273）。
     pub trusted_author_fp: String,
+    /// 包级启用维度（#363）：停用后该包平台从添加平台入口消失；独立于平台 status 三态。
+    pub enabled: bool,
     /// 包清单原文（确认页 / 管理界面与卸载恢复都从这里读）。
     pub manifest_json: String,
     pub installed_at: i64,
@@ -82,7 +84,7 @@ pub fn get_plugin_package(
     async move {
         db.call_read_traced(None, __db_caller, move |conn| {
             conn.query_row(
-                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp
+                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled
                  FROM plugin_package WHERE id = ?1",
                 params![id],
                 |r| Ok(PluginPackageRow {
@@ -93,6 +95,7 @@ pub fn get_plugin_package(
                     installed_at: r.get(4)?,
                     updated_at: r.get(5)?,
                     trusted_author_fp: r.get(6)?,
+                    enabled: r.get::<_, i64>(7)? != 0,
                 }),
             ).optional()
         })
@@ -123,8 +126,9 @@ pub fn install_plugin_package(
             }
             let ts = now();
             tx.execute(
-                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                // enabled 不进 ON CONFLICT UPDATE：升级/重装保留用户启停选择（#363）。
+                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1)
                  ON CONFLICT(id) DO UPDATE SET
                    version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6, trusted_author_fp = ?7",
                 params![
@@ -339,6 +343,40 @@ pub async fn uninstall_plugin_package(db: &Db, package_id: String) -> Result<(),
     Ok(())
 }
 
+/// 包级启停（#363）：只翻 enabled 位，不碰平台 status 三态与镜像行。
+pub async fn set_plugin_package_enabled(db: &Db, package_id: String, enabled: bool) -> Result<(), String> {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        let changed = conn.execute(
+            "UPDATE plugin_package SET enabled = ?2, updated_at = ?3 WHERE id = ?1",
+            params![package_id, enabled as i64, now()],
+        )?;
+        if changed == 0 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// 被停用包占有的平台 code 集（#363）：presets 文档读取层据此把这些 sideload
+/// 平台从添加平台入口剔除；同 code 的内置 registry 行不受影响（回落内置）。
+pub async fn disabled_package_platform_codes(db: &Db) -> Result<Vec<String>, String> {
+    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT e.code FROM plugin_entry e
+             JOIN plugin_package p ON p.id = e.package_id
+             WHERE e.kind = 'platform' AND e.code != '' AND p.enabled = 0",
+        )?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// 全部已登记包（installed_at 升序）。
 #[track_caller]
 pub fn list_plugin_packages(
@@ -348,7 +386,7 @@ pub fn list_plugin_packages(
     async move {
         db.call_read_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp
+                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled
                  FROM plugin_package ORDER BY installed_at ASC",
             )?;
             let rows = stmt
@@ -361,6 +399,7 @@ pub fn list_plugin_packages(
                         installed_at: r.get(4)?,
                         updated_at: r.get(5)?,
                         trusted_author_fp: r.get(6)?,
+                        enabled: r.get::<_, i64>(7)? != 0,
                     })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;

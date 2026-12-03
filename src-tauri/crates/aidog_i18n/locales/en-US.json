@@ -1627,6 +1627,8 @@
   "plugins.pkgColEntries": "Entries",
   "plugins.pkgColVersion": "Version",
   "plugins.pkgColInstalledAt": "Installed",
+  "plugins.pkgColEnabled": "On/Off",
+  "plugins.pkgToggleError": "Failed to toggle: ",
   "plugins.pkgColActions": "Actions",
   "plugins.originOfficial": "Official",
   "plugins.originSideload": "Sideloaded",

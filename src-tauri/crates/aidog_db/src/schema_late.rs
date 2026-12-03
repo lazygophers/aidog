@@ -393,6 +393,13 @@ CREATE TABLE IF NOT EXISTS plugin_entry (
         "ALTER TABLE plugin_package ADD COLUMN trusted_author_fp TEXT NOT NULL DEFAULT ''",
         [],
     );
+    // Migration 20261203-01 (issue #363 插件包启停): 包级启用维度，独立于平台 status
+    // 三态（先例 = disable_during_peak「独立维度不改 status」）。缺省 1 = 启用，
+    // 存量行不回填（读层缺省 true 语义由 DEFAULT 1 覆盖）。幂等：`let _ =` 加列 idiom。
+    let _ = conn.execute(
+        "ALTER TABLE plugin_package ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1",
+        [],
+    );
     conn.execute_batch(
         r#"CREATE TABLE IF NOT EXISTS plugin_trusted_author (
     fingerprint TEXT NOT NULL PRIMARY KEY,

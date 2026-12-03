@@ -134,6 +134,7 @@ rpc_routes! {
     readonly aidog_core::plugin_cmd::plugin_package_detail,
     readonly aidog_core::plugin_cmd::plugin_uninstall_preview,
     mutating aidog_core::plugin_cmd::plugin_uninstall,
+    mutating aidog_core::plugin_cmd::plugin_package_set_enabled,
     readonly aidog_core::plugin_cmd::plugin_catalog_list,
     readonly aidog_core::plugin_cmd::plugin_catalog_preview,
     mutating aidog_core::plugin_cmd::plugin_catalog_install,
