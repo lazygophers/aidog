@@ -765,7 +765,7 @@ pub(crate) async fn passthrough_first_candidate(
     client: ClientGate,
 ) -> Result<Option<(super::models::Platform, aidog_db::models::RoutingSnapshot)>, RouteFail> {
     // 只有分组首选是透传平台时才由本函数收口白名单；其余分组交回调用方的协议分支（各自有闸门）。
-    let first_is_passthrough = select_candidates_gated(db, group, model, None, RequestKind::Chat, ClientGate::Off)
+    let first_is_passthrough = select_candidates_gated(db, group, model, None, RequestKind::Chat, ClientGate::Off, false)
         .await
         .ok()
         .and_then(|s| s.candidates.into_iter().next())
@@ -773,7 +773,7 @@ pub(crate) async fn passthrough_first_candidate(
     if !first_is_passthrough {
         return Ok(None);
     }
-    match select_candidates_gated(db, group, model, None, RequestKind::Chat, client).await {
+    match select_candidates_gated(db, group, model, None, RequestKind::Chat, client, false).await {
         Ok(set) => Ok(set
             .candidates
             .into_iter()

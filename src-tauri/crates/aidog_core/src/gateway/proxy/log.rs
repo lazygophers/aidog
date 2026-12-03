@@ -371,10 +371,15 @@ pub(crate) async fn process_upsert(
             .await
             .ok()
             .flatten();
-        let platform_type = platform
-            .as_ref()
-            .map(|p| p.platform_type.wire_str())
-            .unwrap_or_default();
+        // 插件平台（issue #267）：platform_type 落 Unknown 但原始 code 已计价注册，
+        // 查价用原始插件 code，不得以 wire（"unknown"）取代——否则恒 0 / fallback。
+        let platform_type = match platform.as_ref().map(|p| &p.platform_type) {
+            Some(t) if !matches!(t, Protocol::Unknown) => t.wire_str(),
+            Some(_) => raw_plugin_type(&state.db, log.platform_id)
+                .await
+                .unwrap_or_default(),
+            None => String::new(),
+        };
         Some(
             crate::gateway::billing::calc_est_cost(
                 &state.db,
@@ -698,6 +703,15 @@ pub(crate) async fn block_privacy_fail_closed(
     r
 }
 
+/// 插件平台原始 code（issue #267）：platform_type 枚举外的 DB 原值，查价身份用。
+async fn raw_plugin_type(db: &Db, id: u64) -> Option<String> {
+    aidog_db::platform_raw_type(db, id)
+        .await
+        .ok()
+        .flatten()
+        .map(aidog_db::decode_platform_type)
+}
+
 /// 聊天内 `server_tool_use` 按次费（USD）：与 calc_est_cost 同走 `tools_cost`，供余额扣减。
 pub(crate) fn chat_tool_cost_usd(platform_type: &Protocol, counts: &[(String, i64)]) -> f64 {
     if counts.is_empty() {
@@ -739,10 +753,19 @@ pub(crate) fn spawn_estimate(
     // 跳过判定在 estimate_after_request 内部、价格解析之后（评审 R1）：纯 token 计价
     // 条目上游缺 usage（token 全 0）→ 不扣不刷托盘；按次计价条目 token 全 0 仍按 1 次
     // 扣 request_fee，chat 不漏扣。同步段无法拿价格解析，不再提前 return。
-    let ptype = platform_type.wire_str();
+    let is_plugin = matches!(platform_type, Protocol::Unknown);
+    let ptype_default = platform_type.wire_str();
     let db = state.db.clone();
     tokio::spawn(
         async move {
+            // 插件平台（issue #267）：余额扣减查价同样用原始插件 code，不以 wire 取代。
+            let ptype = if is_plugin {
+                raw_plugin_type(&db, platform_id)
+                    .await
+                    .unwrap_or(ptype_default)
+            } else {
+                ptype_default
+            };
             let processed = super::estimate::estimate_after_request(
                 &db,
                 platform_id,

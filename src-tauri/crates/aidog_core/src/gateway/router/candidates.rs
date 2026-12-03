@@ -400,6 +400,10 @@ pub(crate) struct RouteInputs {
     /// 额度窗口用量（extra.quota_windows 执行，2026-11-16）：仅执行范围类（聊天 +
     /// 向量化/重排序）读取；决策 / 搜索转发豁免 → 空 map（不筛不计数）。
     pub(crate) quota_usage: HashMap<u64, Vec<crate::gateway::quota_window::QuotaUsage>>,
+    /// 插件平台注册身份（issue #267）：platform_type 落 Unknown 但原始 code 在活动包清单
+    /// 中注册为 platform 条目、且条目 preset 声明的标准 wire 端点确实存在的平台 id 集。
+    /// 仅非流式聊天（`plugin_ok=true`）读取核验；未核验平台由 Unknown 守卫照旧拒绝。
+    pub(crate) plugin_verified: HashSet<u64>,
 }
 
 impl RouteInputs {
@@ -410,6 +414,7 @@ impl RouteInputs {
         db: &db::Db,
         group: &Group,
         kind: RequestKind<'_>,
+        plugin_ok: bool,
     ) -> Result<Self, RouteFail> {
         let mut group_platforms = db::get_group_platforms(db, group.id).await.map_err(|e| {
             RouteFail::new(RouteFailReason::InternalRead(e.into()))
@@ -417,7 +422,32 @@ impl RouteInputs {
         let disabled = db::disabled_package_platform_codes(db).await.map_err(|e| {
             RouteFail::new(RouteFailReason::InternalRead(e.into()))
         })?;
-        group_platforms.retain(|gp| !disabled.contains(&gp.platform.platform_type.wire_str()));
+        let mut disabled_ids = HashSet::new();
+        let mut plugin_verified = HashSet::new();
+        for gp in &group_platforms {
+            let code = if gp.platform.platform_type == Protocol::Unknown {
+                let raw = db::platform_raw_type(db, gp.platform.id).await.map_err(|e| {
+                    RouteFail::new(RouteFailReason::InternalRead(e.into()))
+                })?;
+                raw.map(db::decode_platform_type)
+            } else {
+                Some(gp.platform.platform_type.wire_str())
+            };
+            let is_disabled = code.as_ref().is_some_and(|code| disabled.contains(code));
+            if is_disabled {
+                disabled_ids.insert(gp.platform.id);
+            }
+            // 插件平台核验（issue #267）：仅非流式聊天资格下做；停用包不核验（已被过滤）。
+            if plugin_ok
+                && !is_disabled
+                && gp.platform.platform_type == Protocol::Unknown
+                && let Some(code) = code.as_deref()
+                && verify_plugin_wire(db, code, &gp.platform).await.is_some()
+            {
+                plugin_verified.insert(gp.platform.id);
+            }
+        }
+        group_platforms.retain(|gp| !disabled_ids.contains(&gp.platform.id));
         let decision_models = if kind == RequestKind::Decision {
             load_decision_models(db).await
         } else {
@@ -451,8 +481,35 @@ impl RouteInputs {
             decision_models,
             custom_defs,
             quota_usage,
+            plugin_verified,
         })
     }
+}
+
+/// 插件平台注册身份核验（issue #267）：原始 code 须在活动包清单（enabled 包 + active 条目）
+/// 中注册为 platform 条目，且条目 preset 声明的某端点协议是已知标准 wire，并确实存在于
+/// 平台端点列表（转发按 endpoint 协议选 wire）。未注册 / 停用 / 无标准 wire → None（保持拒绝）。
+async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Option<()> {
+    let (_entry_id, manifest_json) =
+        db::active_plugin_manifest(db, code.to_string()).await.ok()??;
+    let manifest = aidog_plugin::parse_package_manifest(&manifest_json).ok()?;
+    let entry = manifest
+        .entries
+        .iter()
+        .find(|e| matches!(e.kind, aidog_plugin::EntryKind::Platform) && e.code == code)?;
+    let declared = entry.preset.get("endpoints")?.as_array()?;
+    for ep in declared {
+        let Some(proto) = ep.get("protocol").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let wire = Protocol::from_db_str(proto);
+        if !matches!(wire, Protocol::Unknown)
+            && platform.endpoints.iter().any(|pe| pe.protocol == wire)
+        {
+            return Some(());
+        }
+    }
+    None
 }
 
 /// 测试专用候选选取入口：保留无客户端白名单闸门的测试调用形状。
@@ -464,10 +521,11 @@ pub async fn select_candidates_for_test(
     ctx: Option<&ScheduleCtx<'_>>,
     kind: RequestKind<'_>,
 ) -> Result<CandidateSet, RouteFail> {
-    select_candidates_gated(db, group, source_model, ctx, kind, ClientGate::Off).await
+    select_candidates_gated(db, group, source_model, ctx, kind, ClientGate::Off, false).await
 }
 
 /// 带客户端白名单闸门的候选选取（普通过滤 / 单平台 / 直通链 / 透传均受约束）。
+/// `plugin_ok` = 非流式聊天资格（issue #267）：true 时经活动清单核验的插件平台候选放行。
 pub async fn select_candidates_gated(
     db: &db::Db,
     group: &Group,
@@ -475,8 +533,9 @@ pub async fn select_candidates_gated(
     ctx: Option<&ScheduleCtx<'_>>,
     kind: RequestKind<'_>,
     client: ClientGate,
+    plugin_ok: bool,
 ) -> Result<CandidateSet, RouteFail> {
-    select_candidates_preloaded(db, group, None, source_model, ctx, kind, client).await
+    select_candidates_preloaded(db, group, None, source_model, ctx, kind, client, plugin_ok).await
 }
 
 /// [`select_candidates_gated`] 的重排入口（请求尝试-逐次重算）：`group_platforms=Some` 复用已读出的
@@ -489,11 +548,14 @@ pub(crate) async fn select_candidates_preloaded(
     ctx: Option<&ScheduleCtx<'_>>,
     kind: RequestKind<'_>,
     client: ClientGate,
+    plugin_ok: bool,
 ) -> Result<CandidateSet, RouteFail> {
     // 所有路径（成功 / 路由失败 / 透传 / embedding / tools）统一补记 max_retries：画布以它判「新格式快照」，
     // 此前只有 handler 主循环的 mark_retry_limit 写，其余路径的新日志被误显「未记录」。
     let stamp = |r: &mut RoutingSnapshot| r.max_retries = r.max_retries.or(Some(group.max_retries));
-    match select_candidates_inner(db, group, preloaded, source_model, ctx, kind, client).await {
+    match select_candidates_inner(db, group, preloaded, source_model, ctx, kind, client, plugin_ok)
+        .await
+    {
         Ok(mut set) => {
             stamp(&mut set.routing);
             Ok(set)
@@ -513,6 +575,7 @@ async fn select_candidates_inner(
     ctx: Option<&ScheduleCtx<'_>>,
     kind: RequestKind<'_>,
     client: ClientGate,
+    plugin_ok: bool,
 ) -> Result<CandidateSet, RouteFail> {
     let mapping = group
         .model_mappings
@@ -528,9 +591,10 @@ async fn select_candidates_inner(
         decision_models,
         custom_defs,
         quota_usage,
+        plugin_verified,
     } = match preloaded {
         Some(v) => v,
-        None => RouteInputs::load(db, group, kind).await?,
+        None => RouteInputs::load(db, group, kind, plugin_ok).await?,
     };
     if group_platforms.is_empty() {
         return Err(RouteFail::new(RouteFailReason::GroupNoPlatforms));
@@ -672,6 +736,7 @@ async fn select_candidates_inner(
             kind,
             &decision_models,
             client,
+            &plugin_verified,
         )
         .await;
     }
@@ -719,6 +784,7 @@ async fn select_candidates_inner(
         client,
         effective_mode,
         &quota_usage,
+        &plugin_verified,
     );
 
     // ── 阶段 2: 熔断全空回退透传 ──
@@ -1056,9 +1122,14 @@ async fn handle_single_platform(
     kind: RequestKind<'_>,
     decision_models: &DecisionModels,
     client: ClientGate,
+    plugin_verified: &HashSet<u64>,
 ) -> Result<CandidateSet, RouteFail> {
     // 未知协议（票 06）：无 wire 格式可转，唯一硬停之一（照 peak_disabled 先例，caller 落审计）。
-    if matches!(only.platform.platform_type, Protocol::Unknown) {
+    // 例外（issue #267）：经活动清单核验的插件平台在非流式聊天资格下放行——
+    // 端点协议本身即标准 wire，转发按 endpoint 选 wire；原始插件 code 仅供计价。
+    if matches!(only.platform.platform_type, Protocol::Unknown)
+        && !plugin_verified.contains(&only.platform.id)
+    {
         tracing::info!(
             group = %group.name, platform = %only.platform.name,
             "single-platform group: unknown protocol, request blocked"
@@ -1425,6 +1496,8 @@ fn select_direct_candidates(
         client,
         mode,
         quota_usage,
+        // 直通模型链不接插件平台（issue #267 仅放行非流式聊天）。
+        &HashSet::new(),
     );
     active.retain(|gp| in_direct(gp));
     probe.retain(|gp| in_direct(gp));
@@ -1683,6 +1756,8 @@ fn filter_candidates<'a>(
     mode: RoutingMode,
     // 额度窗口用量（extra.quota_windows 执行）：platform_id → 用量行；空 map = 不筛。
     quota_usage: &HashMap<u64, Vec<crate::gateway::quota_window::QuotaUsage>>,
+    // 插件平台注册身份（issue #267）：已核验的非流式聊天插件平台 id 集；空集 = 不放行。
+    plugin_verified: &HashSet<u64>,
 ) -> FilteredCandidates<'a> {
     let mut active = Vec::new();
     let mut probe = Vec::new();
@@ -1703,7 +1778,11 @@ fn filter_candidates<'a>(
     for gp in group_platforms {
         // 未知协议（票 06，用户裁决 2026-10-16）：DB platform_type 枚举外值，不进任何桶
         // （无 wire 格式可转，路由必错）；整组皆未知 → 阶段 5 返 Err("unknown_protocol")。
-        if matches!(gp.platform.platform_type, Protocol::Unknown) {
+        // 例外（issue #267）：经活动清单核验的插件平台在非流式聊天资格下放行，
+        // 转发按其标准 wire 端点选 wire；未核验平台照旧拒绝。
+        if matches!(gp.platform.platform_type, Protocol::Unknown)
+            && !plugin_verified.contains(&gp.platform.id)
+        {
             unknown_protocol_count += 1;
             excluded.push((gp, RouteReason::UnknownProtocol));
             continue;

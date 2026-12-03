@@ -52,6 +52,7 @@ pub(crate) async fn handle_tools(
         Some(&sched_ctx),
         RequestKind::Tools(path),
         client.clone(),
+        false,
     )
     .await
     {

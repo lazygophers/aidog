@@ -127,7 +127,7 @@ async fn disabled_package_excludes_single_and_multiple_platforms() {
         presets: vec![], models: vec![],
     }).await.unwrap();
     db::set_plugin_package_enabled(&db, "package".into(), false).await.unwrap();
-    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat).await.unwrap();
+    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat, false).await.unwrap();
     assert!(inputs.group_platforms.is_empty());
     let other = db::create_platform(&db, CreatePlatform {
         name: "other".into(), platform_type: Protocol::OpenAI,
@@ -137,11 +137,11 @@ async fn disabled_package_excludes_single_and_multiple_platforms() {
         expires_at: None, quota_source: None,
     }).await.unwrap();
     let group = mk_db_group(&db, "mixed-group", &[p.id, other.id]).await;
-    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat).await.unwrap();
+    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat, false).await.unwrap();
     assert_eq!(inputs.group_platforms.len(), 1);
     assert_eq!(inputs.group_platforms[0].platform.id, other.id);
     db::set_plugin_package_enabled(&db, "package".into(), true).await.unwrap();
-    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat).await.unwrap();
+    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat, false).await.unwrap();
     assert_eq!(inputs.group_platforms.len(), 2);
 }
 
@@ -3146,7 +3146,7 @@ async fn client_whitelist_error_code_matrix() {
         let g = mk_db_group(&db, &format!("g-wl-{i}"), &ids).await;
         let gate = ClientGate::On(ClientProbe::from_ua("curl/8.4.0"));
         let got =
-            select_candidates_gated(&db, &g, "claude-opus-4-8", None, RequestKind::Chat, gate)
+            select_candidates_gated(&db, &g, "claude-opus-4-8", None, RequestKind::Chat, gate, false)
                 .await;
         match (want, got) {
             (Some(w), Err(e)) => assert_eq!(e.reason, w.clone(), "case {i} {plats:?}"),
@@ -3170,7 +3170,7 @@ async fn client_whitelist_hit_matrix_and_snapshot_label() {
     let sel = |gate| {
         let (db, g) = (&db, &g);
         async move {
-            select_candidates_gated(db, g, "claude-opus-4-8", None, RequestKind::Chat, gate)
+            select_candidates_gated(db, g, "claude-opus-4-8", None, RequestKind::Chat, gate, false)
                 .await
                 .unwrap()
         }
@@ -3254,6 +3254,7 @@ async fn client_whitelist_not_revived_by_breaker_bypass() {
         Some(&ctx),
         RequestKind::Chat,
         gate,
+        false,
     )
     .await
     .expect("breaker bypass revives only the non-whitelisted platform");
@@ -5313,7 +5314,7 @@ async fn route_inputs_load_reads_split_db_handles() {
     .await;
 
     // 聊天请求：platform.db 读池 + 主库 settings 读池都走到（错路由当场 no such table）。
-    let chat = RouteInputs::load(&db, &g, RequestKind::Chat)
+    let chat = RouteInputs::load(&db, &g, RequestKind::Chat, false)
         .await
         .expect("load chat inputs");
     assert_eq!(chat.group_platforms.len(), 2);
@@ -5324,7 +5325,7 @@ async fn route_inputs_load_reads_split_db_handles() {
     assert!(chat.custom_defs.is_some(), "聊天请求读自定义槽位定义（settings 内存缓存读）");
 
     // 决策请求：decision_models 分支执行（空 registry → 空 map），custom_defs 不读。
-    let decision = RouteInputs::load(&db, &g, RequestKind::Decision)
+    let decision = RouteInputs::load(&db, &g, RequestKind::Decision, false)
         .await
         .expect("load decision inputs");
     assert_eq!(decision.group_platforms.len(), 2);
