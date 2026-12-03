@@ -6,6 +6,7 @@ const api = vi.hoisted(() => ({
   detail: vi.fn(),
   uninstallPreview: vi.fn(),
   uninstall: vi.fn(),
+  setEnabled: vi.fn(),
 }));
 vi.mock("../services/api/pluginPackages", () => ({ pluginPackagesApi: api }));
 
@@ -22,11 +23,13 @@ const MANIFEST = JSON.stringify({
 });
 
 const SUMMARY = [
-  { id: "aidog.glm-family", version: "1.4.0", official: true, installed_at: 1764500000, platforms: ["glm", "glm_coding"], pending: [] },
+  { id: "aidog.glm-family", version: "1.4.0", official: true, trusted: false, enabled: true, installed_at: 1764500000, platforms: ["glm", "glm_coding"], pending: [] },
   {
     id: "com.example.weather",
     version: "0.3.1",
     official: false,
+    trusted: true,
+    enabled: false,
     installed_at: 1764600000,
     platforms: ["com.example.weather/main"],
     pending: [{ entry_id: "logger", kind: "middleware", type: "example.http-logger" }],
@@ -58,6 +61,7 @@ beforeEach(() => {
   api.detail.mockResolvedValue(DETAIL);
   api.uninstallPreview.mockResolvedValue([["glm", ["default-group"]]]);
   api.uninstall.mockResolvedValue(undefined);
+  api.setEnabled.mockResolvedValue(undefined);
 });
 
 describe("PluginPackages", () => {
@@ -124,5 +128,30 @@ describe("PluginPackages", () => {
     fireEvent.click(await screen.findByTestId("pkg-uninstall-confirm"));
     expect((await screen.findByTestId("pkg-uninstall-error")).textContent).toContain("denied");
     expect(screen.getByTestId("pkg-uninstall-dialog")).toBeTruthy();
+  });
+});
+
+describe("PluginPackages toggle (#363)", () => {
+  it("calls setEnabled when the row switch is clicked", async () => {
+    render(<PluginPackages />);
+    const sw = await screen.findByTestId("pkg-enabled-com.example.weather");
+    expect(sw.getAttribute("data-state")).toBe("unchecked");
+    fireEvent.click(sw);
+    await waitFor(() => expect(api.setEnabled).toHaveBeenCalledWith("com.example.weather", true));
+    // 成功后刷新列表，开关态跟随持久化结果。
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+  });
+
+  it("reverts the switch and shows feedback when the toggle fails", async () => {
+    api.setEnabled.mockRejectedValueOnce("db unavailable");
+    render(<PluginPackages />);
+    const sw = await screen.findByTestId("pkg-enabled-aidog.glm-family");
+    expect(sw.getAttribute("data-state")).toBe("checked");
+    fireEvent.click(sw);
+    expect(sw.getAttribute("data-state")).toBe("unchecked");
+    expect(await screen.findByTestId("pkg-toggle-error")).toBeTruthy();
+    // 失败回滚：开关回到 checked（乐观更新撤销）。
+    await waitFor(() => expect(sw.getAttribute("data-state")).toBe("checked"));
+    expect(api.setEnabled).toHaveBeenCalledWith("aidog.glm-family", false);
   });
 });

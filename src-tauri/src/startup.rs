@@ -95,6 +95,7 @@ pub fn run() {
             aidog_core::plugin_cmd::plugin_package_detail,
             aidog_core::plugin_cmd::plugin_uninstall_preview,
             aidog_core::plugin_cmd::plugin_uninstall,
+            aidog_core::plugin_cmd::plugin_package_set_enabled,
             aidog_core::plugin_cmd::plugin_catalog_list,
             aidog_core::plugin_cmd::plugin_catalog_preview,
             aidog_core::plugin_cmd::plugin_catalog_install,

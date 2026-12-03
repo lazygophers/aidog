@@ -14,4 +14,7 @@ export const pluginPackagesApi = {
   /** 影响预览：卸载前展示；返回 (平台 code, 受影响分组名)。 */
   uninstallPreview: (packageId: string) => invoke<UninstallImpact[]>("plugin_uninstall_preview", { packageId }),
   uninstall: (packageId: string) => invoke<void>("plugin_uninstall", { packageId }),
+  /** 包级启停（#363）：停用后该包平台从添加平台入口消失（后端 emit registry-updated）。 */
+  setEnabled: (packageId: string, enabled: boolean) =>
+    invoke<void>("plugin_package_set_enabled", { packageId, enabled }),
 };

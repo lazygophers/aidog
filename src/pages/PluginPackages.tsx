@@ -1,6 +1,6 @@
 // 平台插件包（#266）：包列表 / 详情 / 卸载（先影响预览 → 用户确认）。
 // 数据源 = #259 包注册表；来源列 = #264 镜像表 source；权限 = 包契约 permissions[]（只展示）。
-// 包级启停需后端命令（尚不存在），不在本页范围。
+// 包级启停 = #363：行内 Switch，停用后该包平台从添加平台入口消失。
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../components/ui/badge";
@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "../components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { Switch } from "../components/ui/switch";
 import { pluginPackagesApi, type UninstallImpact } from "../services/api/pluginPackages";
 import type { PluginPackageDetail } from "../services/api/types/generated/PluginPackageDetail";
 import type { PluginPackageSummary } from "../services/api/types/generated/PluginPackageSummary";
@@ -69,6 +70,9 @@ export function PluginPackages() {
   const [previewError, setPreviewError] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [uninstallError, setUninstallError] = useState("");
+  // #363 包级启停：pending 期间关 Switch 防重复点击；失败回滚开关态。
+  const [togglePending, setTogglePending] = useState<string | null>(null);
+  const [toggleError, setToggleError] = useState("");
 
   const refresh = useCallback(async () => {
     setPackages(await pluginPackagesApi.list());
@@ -84,6 +88,19 @@ export function PluginPackages() {
       .detail(id)
       .then((d) => setSelected(d))
       .catch((e) => setDetailError(String(e)));
+  };
+
+  const toggleEnabled = (p: PluginPackageSummary, enabled: boolean) => {
+    setToggleError("");
+    setTogglePending(p.id);
+    setPackages((prev) => prev.map((x) => (x.id === p.id ? { ...x, enabled } : x)));
+    pluginPackagesApi.setEnabled(p.id, enabled)
+      .then(() => refresh().catch(() => {}))
+      .catch((e) => {
+        setToggleError(String(e));
+        setPackages((prev) => prev.map((x) => (x.id === p.id ? { ...x, enabled: !enabled } : x)));
+      })
+      .finally(() => setTogglePending(null));
   };
 
   const startUninstall = (id: string) => {
@@ -121,6 +138,7 @@ export function PluginPackages() {
   return (
     <div dir="auto" className="flex flex-col gap-3" data-testid="plugin-packages">
       {listError && <p role="alert" className="text-destructive" data-testid="pkg-list-error">{listError}</p>}
+      {toggleError && <p role="alert" className="text-destructive" data-testid="pkg-toggle-error">{t("plugins.pkgToggleError")}{toggleError}</p>}
 
       {selected === null && (
         <>
@@ -135,6 +153,7 @@ export function PluginPackages() {
                   <TableHead>{t("plugins.pkgColEntries")}</TableHead>
                   <TableHead>{t("plugins.pkgColVersion")}</TableHead>
                   <TableHead>{t("plugins.pkgColInstalledAt")}</TableHead>
+                  <TableHead>{t("plugins.pkgColEnabled")}</TableHead>
                   <TableHead>{t("plugins.pkgColActions")}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -159,6 +178,15 @@ export function PluginPackages() {
                     </TableCell>
                     <TableCell className="font-mono text-sm">{p.version}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{timeText(p.installed_at)}</TableCell>
+                    <TableCell>
+                      <Switch
+                        checked={p.enabled}
+                        disabled={togglePending !== null}
+                        aria-label={t("plugins.pkgColEnabled")}
+                        data-testid={`pkg-enabled-${p.id}`}
+                        onCheckedChange={(v) => toggleEnabled(p, v)}
+                      />
+                    </TableCell>
                     <TableCell>
                       <Button size="sm" variant="outline" data-testid={`pkg-open-${p.id}`} onClick={() => openDetail(p.id)}>
                         {t("plugins.pkgOpenDetail")}

@@ -68,6 +68,8 @@ pub struct PluginPackageSummary {
     pub official: bool,
     /// 命中受信作者公钥（#273）。
     pub trusted: bool,
+    /// 包级启用（#363）：停用后该包平台从添加平台入口消失。
+    pub enabled: bool,
     pub installed_at: i64,
     pub platforms: Vec<String>,
     /// 已登记、未执行的条目（宿主不认识 / 尚不执行的类型）。
@@ -367,6 +369,16 @@ pub async fn plugin_uninstall(package_id: String) -> Result<(), String> {
 }
 }
 
+crate::tauri_command! {
+/// 包级启停（#363）：emit registry-updated 让前端 defaults 文档缓存失效，
+/// 停用包的平台即从添加平台入口消失。
+pub async fn plugin_package_set_enabled(package_id: String, enabled: bool) -> Result<(), String> {
+    aidog_db::set_plugin_package_enabled(aidog_ctx::db(), package_id, enabled).await?;
+    aidog_ctx::emit_unit("registry-updated");
+    Ok(())
+}
+}
+
 #[cfg(test)]
 static CATALOG_TEST_CONFIG: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
 
@@ -431,6 +443,7 @@ pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSum
             version: p.version.clone(),
             official: p.official,
             trusted: !p.trusted_author_fp.is_empty(),
+            enabled: p.enabled,
             installed_at: p.installed_at,
             platforms: entries
                 .iter()
@@ -795,6 +808,8 @@ async fn install_package_bytes(
                 manifest_json: manifest_text,
                 installed_at: ts,
                 updated_at: ts,
+                // 新装包恒启用；INSERT 的 ON CONFLICT 分支不写 enabled，重装保留用户选择。
+                enabled: true,
             },
             entries,
             presets,

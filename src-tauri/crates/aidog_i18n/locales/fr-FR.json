@@ -1715,6 +1715,8 @@
   "plugins.pkgColEntries": "Entrées",
   "plugins.pkgColVersion": "Version",
   "plugins.pkgColInstalledAt": "Installé le",
+  "plugins.pkgColEnabled": "Activer/Désactiver",
+  "plugins.pkgToggleError": "Échec du basculement : ",
   "plugins.pkgColActions": "Actions",
   "plugins.originOfficial": "Officiel",
   "plugins.originSideload": "Importé",

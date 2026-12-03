@@ -2817,6 +2817,24 @@
       "returns": "Vec<PluginPackageSummary>"
     },
     {
+      "name": "plugin_package_set_enabled",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "packageId",
+          "type": "String"
+        },
+        {
+          "name": "enabled",
+          "type": "bool"
+        }
+      ],
+      "returns": "()"
+    },
+    {
       "name": "plugin_sideload_inspect",
       "category": "plugin",
       "kind": "readonly",
