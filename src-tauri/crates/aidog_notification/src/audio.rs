@@ -337,7 +337,7 @@ mod tests {
         assert!(!audio_suspended());
         // 队列继续：下一次播放正常发起。
         let next = play_audio(AudioKind::Sound, String::new()).await;
-        assert!(next.ok, "{next:?}");
+        assert!(next.timed_out && next.stopped_confirmed, "{next:?}");
     }
 
     /// 挂起超时且无法确认停止 → 置位隔离，后续音频不再启动。
