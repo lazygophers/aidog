@@ -2272,6 +2272,7 @@
   "platform.fetchEmpty": "Модели не найдены",
   "platform.fetchKeptExisting": "Заполненные вручную модели сохранены; список кандидатов обновлён",
   "platform.fetchModels": "Загрузить",
+  "platform.modelsRefreshed": "Обновлено моделей: {{count}}",
   "platform.fillAll": "Заполнить все",
   "platform.fillAllHint": "Заполнить пустые слоты моделью по умолчанию",
   "platform.modelChain.add": "Добавить модель (Enter — подтвердить)",

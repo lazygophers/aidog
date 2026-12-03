@@ -2272,6 +2272,7 @@
   "platform.fetchEmpty": "Aucun modèle trouvé",
   "platform.fetchKeptExisting": "Modèles saisis manuellement conservés ; liste des candidats mise à jour",
   "platform.fetchModels": "Récupérer",
+  "platform.modelsRefreshed": "{{count}} modèles actualisés",
   "platform.fillAll": "Remplir tout",
   "platform.fillAllHint": "Remplir les champs vides avec le modèle par défaut",
   "platform.modelChain.add": "Ajouter un modèle (Entrée pour valider)",
