@@ -277,19 +277,24 @@ pub(crate) async fn fetch_model_ids(
         FetchModelsError::from_status(status.as_u16(), format!("parse response: {e}"))
     })?;
 
-    // 解析 {"data": [{"id": "..."}, ...]} 格式
-    let models = resp
+    // 解析 {"data": [{"id": "..."}, ...]} 格式。
+    // 严格校验（#279 审查打回项 1）：data 缺失、缺 id、id 非字符串任一出现 → 整次失败，
+    // 不 filter_map 静默丢——部分保存会让「格式异常旧行保留」的验收失效。
+    let arr = resp
         .get("data")
         .and_then(|d| d.as_array())
-        .map(|arr| {
-            let mut ids: Vec<String> = arr
-                .iter()
-                .filter_map(|item| item.get("id").and_then(|v| v.as_str()).map(String::from))
-                .collect();
-            ids.sort();
-            ids
-        })
-        .unwrap_or_default();
+        .ok_or_else(|| {
+            FetchModelsError::from_status(status.as_u16(), "response is not a models list (missing data array)")
+        })?;
+    let mut models: Vec<String> = Vec::with_capacity(arr.len());
+    for item in arr {
+        let id = item
+            .get("id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| FetchModelsError::from_status(status.as_u16(), "model entry missing string id"))?;
+        models.push(id.to_string());
+    }
+    models.sort();
 
     Ok(models)
 }
@@ -317,6 +322,17 @@ pub(crate) async fn plugin_refresh_models_inner(
         return Err(FetchModelsError::NotFound {
             code: 0,
             message: format!("plugin platform not installed: {platform_code}"),
+        });
+    }
+    // 包级停用（#363 停用只翻 plugin_package.enabled，plugin_entry.status 仍为 'active'，
+    // 上一条检查拦不住）→ 同样拒绝刷新。
+    let disabled = aidog_db::disabled_package_platform_codes(db)
+        .await
+        .map_err(|e| FetchModelsError::from_status(0, e))?;
+    if disabled.iter().any(|code| code == &platform_code) {
+        return Err(FetchModelsError::NotFound {
+            code: 0,
+            message: format!("plugin platform disabled: {platform_code}"),
         });
     }
     // 获准端点约束：只向插件 preset 申报的端点发送查询。
