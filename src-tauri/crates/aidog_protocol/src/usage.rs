@@ -92,7 +92,7 @@ pub fn extract_usage(body: &str) -> (i32, i32, i32, i32, i32, Vec<(String, i64)>
         Some(u) => u,
         None => return (0, 0, 0, 0, 0, Vec::new()),
     };
-    if let Some(gemini) = crate::parse_gemini_usage_metadata(usage) {
+    if let Some(gemini) = crate::protocols::gemini::parse_gemini_usage_metadata(usage) {
         return (
             gemini.input_tokens() as i32,
             gemini.output_tokens() as i32,

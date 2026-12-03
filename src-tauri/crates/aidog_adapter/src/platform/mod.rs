@@ -9,11 +9,12 @@
 //! 端点来源 = 用户平台配置（`platform.endpoints`，运行时只读 DB）；registry
 //! 内置端点仅启动灌种进 DB，出站永远按用户配置的 (protocol, base_url) 出站。
 
-pub mod error;
 pub mod hooks;
 pub mod registry;
 pub mod trait_def;
-pub mod usage;
+
+// issue 261：error（错误体分类）/ usage（非流式 usage 抽取）实现迁入 aidog_protocol SDK，路径保持
+pub use aidog_protocol::{error, usage};
 
 pub use registry::{adapter_for, lookup};
 pub use trait_def::PlatformAdapter;
