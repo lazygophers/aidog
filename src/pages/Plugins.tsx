@@ -447,7 +447,7 @@ export function Plugins() {
               </div>
               <div className="text-sm text-muted-foreground">{sidePreview.description}</div>
               <div className="text-sm">{t("plugins.sideload.authorLabel")}: {sidePreview.author}</div>
-              {sidePreview.protocols?.length > 0 && (
+              {protocolLabels(sidePreview.protocols ?? [], t("plugins.pluginProtocol")).length > 0 && (
                 <div className="text-sm" data-testid="sideload-protocols">
                   {t("plugins.entryColProtocol")}: {protocolLabels(sidePreview.protocols, t("plugins.pluginProtocol")).join(", ")}
                 </div>

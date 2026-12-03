@@ -223,7 +223,7 @@ describe("Plugins", () => {
 describe("Plugins sideload (#273)", () => {
   const trustedPreview = {
     source: "/tmp/pkg", name: "acme", version: "1.0.0", author: "acme", description: "demo",
-    permissions: ["net"], protocols: ["openai", "custom-wire"], official: false, trusted: true, author_fingerprint: "fp123",
+    permissions: ["net"], protocols: ["openai", "custom-wire", "custom-wire", "unknown", ""], official: false, trusted: true, author_fingerprint: "fp123",
     sig_state: "trusted", sha256: "cd".repeat(32),
   };
 
@@ -241,6 +241,16 @@ describe("Plugins sideload (#273)", () => {
     expect(sideApi.inspect).toHaveBeenCalledWith("/tmp/pkg");
   });
 
+  it("omits unknown and empty protocol values", async () => {
+    sideApi.inspect.mockResolvedValue({ ...trustedPreview, protocols: ["unknown", "  "] });
+    render(<Plugins />);
+    await switchTab("plugins-tab-sideload");
+    fireEvent.change(screen.getByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
+    fireEvent.click(screen.getByTestId("sideload-inspect"));
+    await screen.findByTestId("sideload-preview");
+    expect(screen.queryByTestId("sideload-protocols")).toBeNull();
+  });
+
   it("enables install for trusted preview and installs via path", async () => {
     sideApi.inspect.mockResolvedValue(trustedPreview);
     sideApi.installPath.mockResolvedValue({ package_id: "acme", version: "1.0.0", official: false, trusted: true, platforms: ["acme/glm"], middleware: [] });
@@ -253,6 +263,8 @@ describe("Plugins sideload (#273)", () => {
     expect(screen.getByTestId("sideload-protocols").textContent).toContain("OpenAI Chat");
     expect(screen.getByTestId("sideload-protocols").textContent).toContain("plugins.pluginProtocol");
     expect(screen.getByTestId("sideload-protocols").textContent).not.toContain("custom-wire");
+    expect(screen.getByTestId("sideload-protocols").textContent).not.toContain("unknown");
+    expect(screen.getByText("plugins.entryColProtocol: OpenAI Chat, plugins.pluginProtocol")).toBeTruthy();
     const installBtn = screen.getByTestId("sideload-install");
     expect(installBtn).not.toBeDisabled();
     fireEvent.click(installBtn);

@@ -986,10 +986,31 @@ async fn package_detail_returns_rows_entries_and_sources() {
     let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
-    let dir = write_package(&tmp.path().join("acme"), &non_official_package("acme", &["acme/models"]), false);
+    let mut package = non_official_package("acme", &["acme/models"]);
+    let endpoints = serde_json::json!([
+        {"protocol": "openai", "base_url": "https://example.test/v1"},
+        {"protocol": "custom-wire", "base_url": "https://example.test/v1"},
+        {"protocol": "custom-wire", "base_url": "https://example.test/v1"},
+        {"protocol": "unknown", "base_url": "https://example.test/v1"},
+        {"protocol": "", "base_url": "https://example.test/v1"},
+        {"base_url": "https://example.test/v1"}
+    ]);
+    package["entries"][0]["preset"]["endpoints"]["default"] = endpoints.clone();
+    let dir = write_package(&tmp.path().join("acme"), &package, false);
+    let bytes = std::fs::read(dir.join(aidog_plugin::PACKAGE_FILE)).unwrap();
+    let preview = super::inspect_package_bytes(&bytes, None, &test_pubkey(), &[]).expect("preview");
+    assert_eq!(
+        preview.protocols,
+        ["openai", "custom-wire", "custom-wire", "unknown", ""]
+    );
+    assert!(
+        serde_json::from_value::<aidog_db::models::PlatformEndpoint>(endpoints[1].clone()).is_err()
+    );
     install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
 
     let detail = super::package_detail(&db, "acme".into()).await.expect("detail");
+    let stored: serde_json::Value = serde_json::from_str(&detail.package.manifest_json).unwrap();
+    assert_eq!(stored["entries"][0]["preset"]["endpoints"]["default"], endpoints);
     assert_eq!(detail.package.id, "acme");
     assert!(!detail.package.official);
     assert!(detail.package.manifest_json.contains("acme"), "manifest 原文可读");

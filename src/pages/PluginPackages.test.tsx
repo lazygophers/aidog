@@ -19,7 +19,7 @@ const MANIFEST = JSON.stringify({
   author: "AiDog",
   description: "official bundle",
   permissions: ["network", "settings"],
-  entries: [{ id: "glm", preset: { endpoints: { default: [{ protocol: "openai" }, { protocol: "custom-wire" }] } } }],
+  entries: [{ id: "glm", preset: { endpoints: { default: [{ protocol: "openai" }, { protocol: "custom-wire" }, { protocol: "custom-wire" }, { protocol: "unknown" }, { protocol: "" }, {}] } } }],
 });
 
 const SUMMARY = [
@@ -93,8 +93,19 @@ describe("PluginPackages", () => {
     expect(platform.textContent).toContain("OpenAI Chat");
     expect(platform.textContent).toContain("plugins.pluginProtocol");
     expect(platform.textContent).not.toContain("custom-wire");
+    expect(platform.textContent).not.toContain("unknown");
+    expect(screen.getByRole("cell", { name: "OpenAI Chat, plugins.pluginProtocol" })).toBeTruthy();
     expect(screen.getByTestId("pkg-entry-logger").textContent).toContain("example.http-logger");
     expect(screen.getByTestId("pkg-source-glm").textContent).toContain("plugins.sourceBundled");
+  });
+
+  it("omits unknown and missing protocol values in installed entries", async () => {
+    api.detail.mockResolvedValue({ ...DETAIL, package: { ...DETAIL.package, manifest_json: JSON.stringify({ entries: [{ id: "glm", preset: { endpoints: { default: [{ protocol: "unknown" }, { protocol: "" }, {}] } } }] }) } });
+    render(<PluginPackages />);
+    fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
+    const platform = await screen.findByTestId("pkg-entry-glm");
+    expect(platform.textContent).not.toContain("plugins.pluginProtocol");
+    expect(platform.textContent).not.toContain("unknown");
   });
 
   it("uninstalls after impact preview confirm and refreshes the list", async () => {

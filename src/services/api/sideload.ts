@@ -5,9 +5,9 @@ import { invoke } from "../transport";
 import { ENDPOINT_PROTOCOLS } from "../../domains/platforms/constants";
 
 export function protocolLabels(protocols: string[], pluginLabel: string): string[] {
-  return [...new Set(protocols.map((protocol) =>
-    ENDPOINT_PROTOCOLS.find((item) => item.value === protocol)?.label ?? pluginLabel,
-  ))];
+  return [...new Set(protocols
+    .filter((protocol) => protocol.trim() !== "" && protocol.trim().toLowerCase() !== "unknown")
+    .map((protocol) => ENDPOINT_PROTOCOLS.find((item) => item.value === protocol)?.label ?? pluginLabel))];
 }
 
 export function presetProtocols(preset: unknown): string[] {
