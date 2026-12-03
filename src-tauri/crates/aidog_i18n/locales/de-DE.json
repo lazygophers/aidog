@@ -2041,7 +2041,6 @@
   "notif.testTtsTip": "Nur Sprache testen",
   "notif.ttsBackend.cross_platform": "Plattformübergreifend",
   "notif.ttsBackend.mac_say": "macOS say",
-  "notif.ttsBackend.web_speech": "Browser-Sprache",
   "notif.ttsBackendLabel": "TTS-Backend",
   "notif.ttsToggle": "Sprachansagen",
   "notif.ttsToggleDesc": "Benachrichtigungsinhalt je Typ vorlesen, wenn aktiviert",

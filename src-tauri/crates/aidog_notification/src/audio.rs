@@ -6,7 +6,7 @@
 //! - 任何一次播放未确认播放器已停止（超时未确认、`try_wait` 出错且无法确认）→
 //!   `AUDIO_SUSPENDED` 置位，后续音频不再启动（记失败；其他渠道与后续通知照常）。
 //!   进程内状态，重启自然复位。
-//! - 测试 / test-util 未注入执行器时短路成功（沿用 `tts::speak` 的 cfg 短路 idiom）；
+//! - 测试 / test-util 未注入执行器时短路成功（cfg 短路 idiom）；
 //!   注入 [`set_audio_executor`] 的假执行器可控制完成、失败与超时，不真实播音。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -235,7 +235,24 @@ fn speech_command(text: &str) -> Option<std::process::Command> {
     Some(c)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+fn speech_command(text: &str) -> Option<std::process::Command> {
+    let mut c = std::process::Command::new("powershell");
+    c.args(["-NoProfile", "-NonInteractive", "-Command", "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak($env:AIDOG_SPEECH_TEXT)"])
+        .env("AIDOG_SPEECH_TEXT", text);
+    Some(c)
+}
+
+// Linux：speech-dispatcher CLI（-w = 阻塞到播完），与被移除的 tts crate Linux 后端同底层；
+// 命令缺失时 spawn 失败 → 记录失败并继续队列（issue #344）。
+#[cfg(target_os = "linux")]
+fn speech_command(text: &str) -> Option<std::process::Command> {
+    let mut c = std::process::Command::new("spd-say");
+    c.arg("-w").arg(text);
+    Some(c)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 fn speech_command(_text: &str) -> Option<std::process::Command> {
     None
 }

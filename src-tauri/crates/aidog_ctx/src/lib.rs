@@ -83,12 +83,6 @@ pub trait AppCtx: Send + Sync + 'static {
         false
     }
 
-    /// 把 TTS 文本交给界面朗读（WebSpeech 后端）。返回是否真的交出去了。
-    /// 其余 TTS 后端（`say` / tts crate）是纯进程内副作用，不经本 trait。
-    fn speak_via_ui(&self, _text: &str) -> bool {
-        false
-    }
-
     /// 界面（主窗口 webview）当前是否存在。托盘常驻时为 `false`；无头内核恒 `true`（界面 = `--ui` 网页，经 SSE 收事件）。
     fn ui_exists(&self) -> bool {
         false
