@@ -1138,3 +1138,45 @@ async fn digest_mismatch_rejects_install() {
         .await
         .expect("摘要一致可安装");
 }
+
+#[tokio::test]
+async fn disabled_package_platforms_leave_presets_doc() {
+    // #363 验收 2 声明层：停用包的平台从添加平台入口（presets doc）消失，启用后恢复。
+    let _home = HomeGuard::new();
+    let db = test_db().await;
+    let tmp = tempfile::tempdir().expect("tmp");
+    let dir = write_package(&tmp.path().join("zhipu"), &zhipu_package("1.0.0", 1.0), true);
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
+        .await
+        .expect("install");
+
+    let present = |doc: &serde_json::Value, code: &str| {
+        doc.get("protocols").expect("protocols").get(code).is_some()
+    };
+    let doc: serde_json::Value =
+        serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
+    assert!(present(&doc, "glm"), "启用 → 平台在添加平台入口可选");
+
+    aidog_db::set_plugin_package_enabled(&db, "zhipu".into(), false)
+        .await
+        .expect("disable");
+    let doc: serde_json::Value =
+        serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
+    assert!(!present(&doc, "glm"), "停用 → 平台从添加平台入口消失");
+    assert!(!present(&doc, "glm_coding"), "停用 → 第二个平台同样消失");
+    assert!(present(&doc, "anthropic"), "与停用包无关的普通内置平台照常可选");
+
+    // 平台 status 三态不受包停用影响：包行 enabled 翻转不改 platform 表（本仓无
+    // platform 表行写入该链路，这里核 plugin_package.enabled 之外的镜像行仍在）。
+    let sources = aidog_db::platform_preset_sources(&db, vec!["glm".into()])
+        .await
+        .expect("sources");
+    assert_eq!(sources.len(), 1, "停用只隐藏文档条目，镜像行保留");
+
+    aidog_db::set_plugin_package_enabled(&db, "zhipu".into(), true)
+        .await
+        .expect("enable");
+    let doc: serde_json::Value =
+        serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
+    assert!(present(&doc, "glm"), "重新启用 → 平台恢复可选");
+}

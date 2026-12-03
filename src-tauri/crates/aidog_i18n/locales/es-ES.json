@@ -1627,6 +1627,8 @@
   "plugins.pkgColEntries": "Entradas",
   "plugins.pkgColVersion": "Versión",
   "plugins.pkgColInstalledAt": "Instalado",
+  "plugins.pkgColEnabled": "Activar/Desactivar",
+  "plugins.pkgToggleError": "Error al cambiar el estado: ",
   "plugins.pkgColActions": "Acciones",
   "plugins.originOfficial": "Oficial",
   "plugins.originSideload": "Carga lateral",

@@ -1715,6 +1715,8 @@
   "plugins.pkgColEntries": "الإدخالات",
   "plugins.pkgColVersion": "الإصدار",
   "plugins.pkgColInstalledAt": "تاريخ التثبيت",
+  "plugins.pkgColEnabled": "تشغيل/إيقاف",
+  "plugins.pkgToggleError": "فشل تبديل الحالة: ",
   "plugins.pkgColActions": "الإجراءات",
   "plugins.originOfficial": "رسمي",
   "plugins.originSideload": "تحميل جانبي",

@@ -1715,6 +1715,8 @@
   "plugins.pkgColEntries": "エントリ",
   "plugins.pkgColVersion": "バージョン",
   "plugins.pkgColInstalledAt": "インストール日時",
+  "plugins.pkgColEnabled": "有効/無効",
+  "plugins.pkgToggleError": "切り替えに失敗しました: ",
   "plugins.pkgColActions": "操作",
   "plugins.originOfficial": "公式",
   "plugins.originSideload": "サイドロード",
