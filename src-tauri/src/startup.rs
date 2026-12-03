@@ -90,6 +90,7 @@ pub fn run() {
             aidog_core::platform_cmd::platform::platform_set_tray,
             aidog_core::platform_cmd::model_fetch::platform_fetch_models,
             aidog_core::plugin_cmd::plugin_install,
+            aidog_core::plugin_cmd::plugin_install_from_url,
             aidog_core::plugin_cmd::plugin_package_list,
             aidog_core::plugin_cmd::plugin_package_detail,
             aidog_core::plugin_cmd::plugin_uninstall_preview,
@@ -97,6 +98,10 @@ pub fn run() {
             aidog_core::plugin_cmd::plugin_catalog_list,
             aidog_core::plugin_cmd::plugin_catalog_preview,
             aidog_core::plugin_cmd::plugin_catalog_install,
+            aidog_core::plugin_cmd::plugin_sideload_inspect,
+            aidog_core::plugin_cmd::plugin_trusted_author_add,
+            aidog_core::plugin_cmd::plugin_trusted_author_list,
+            aidog_core::plugin_cmd::plugin_trusted_author_remove,
             // Batch Operations
             aidog_core::platform_cmd::batch::batch_delete_platforms,
             aidog_core::platform_cmd::batch::batch_override_models,

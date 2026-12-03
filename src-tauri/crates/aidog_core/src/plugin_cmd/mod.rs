@@ -5,17 +5,23 @@
 //! 落库事务在 `aidog_db::install_plugin_package`；这里串流程 + 内置覆盖逐项确认。
 
 use std::path::Path;
+use std::sync::Arc;
 
 pub mod catalog;
 
 use aidog_db::{list_plugin_entries, list_plugin_packages, refresh_presets_cache};
 use aidog_plugin::{
-    check_platform_code, detect_official, parse_package_manifest, EntryKind, PACKAGE_FILE,
-    PACKAGE_SIG_FILE,
+    check_platform_code, classify_signature, fingerprint_from_b64, parse_package_manifest,
+    pubkey_from_b64, EntryKind, SigOutcome, PACKAGE_FILE, PACKAGE_SIG_FILE,
 };
 use minisign_verify::PublicKey;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use ts_rs::TS;
+
+/// URL 安装的单文件下载上限（清单与签名各适用；声明式包实际远小于此，
+/// 自定口径：对齐 Wasmtime 包预算量级，防大响应占满内存）。
+pub const SIDELOAD_MAX_BYTES: u64 = 32 * 1024 * 1024;
 
 
 #[cfg(test)]
@@ -31,6 +37,10 @@ pub struct PluginInstallInput {
     /// 用户已逐项确认的 platform code 列表；未确认项使整包激活失败。
     #[serde(default)]
     pub confirm_override_codes: Vec<String>,
+    /// 检查页展示的 manifest SHA-256（hex）。安装时复验：不匹配 = 包在检查后被替换
+    /// 或篡改（「摘要变化」），整包拒绝（#273 验收）。
+    #[serde(default)]
+    pub confirm_sha256: String,
 }
 
 /// 安装结果。
@@ -41,6 +51,8 @@ pub struct PluginInstallReport {
     pub version: String,
     /// minisign 验签通过 = 官方包（可声明内置 code）。
     pub official: bool,
+    /// 非官方包命中受信作者公钥（#273）。
+    pub trusted: bool,
     /// 本次登记的平台 code。
     pub platforms: Vec<String>,
     /// 本次登记且宿主尚不执行的条目类型名（已登记、未执行）。
@@ -54,6 +66,8 @@ pub struct PluginPackageSummary {
     pub id: String,
     pub version: String,
     pub official: bool,
+    /// 命中受信作者公钥（#273）。
+    pub trusted: bool,
     pub installed_at: i64,
     pub platforms: Vec<String>,
     /// 已登记、未执行的条目（宿主不认识 / 尚不执行的类型）。
@@ -107,11 +121,222 @@ pub async fn package_detail(db: &aidog_db::Db, package_id: String) -> Result<Plu
     Ok(PluginPackageDetail { package, entries, sources })
 }
 
+/// URL 安装入参（#273）：清单 URL，签名取 `<URL>.sig`（缺失按无签名处理）。
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct PluginInstallFromUrlInput {
+    pub url: String,
+    #[serde(default)]
+    pub confirm_override_codes: Vec<String>,
+    /// 同 [`PluginInstallInput::confirm_sha256`]（检查页摘要绑定）。
+    #[serde(default)]
+    pub confirm_sha256: String,
+}
+
+/// 受信作者条目（管理列表 / 导入返回；公钥本体不出账面）。
+#[derive(Debug, Clone, serde::Serialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct TrustedAuthorInfo {
+    pub fingerprint: String,
+    pub alias: String,
+    pub added_at: i64,
+}
+
+/// 侧载安装预览（检查结果；确认页展示与安装校验同一条验签链）。
+#[derive(Debug, Clone, serde::Serialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct PluginSideloadPreview {
+    pub source: String,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub description: String,
+    pub permissions: Vec<String>,
+    pub official: bool,
+    pub trusted: bool,
+    /// 命中受信作者时为其指纹，否则空串。
+    pub author_fingerprint: String,
+    /// unsigned / official / trusted / untrusted（前端 `plugins.sideload.sig.<state>` i18n）。
+    pub sig_state: String,
+    /// manifest 原文 SHA-256 hex（展示与校验同函数）。
+    pub sha256: String,
+}
+
+impl PluginSideloadPreview {
+    fn with_source(mut self, source: String) -> Self {
+        self.source = source;
+        self
+    }
+}
+
+/// 从 DB 读全部受信作者并解出公钥（含指纹）。
+async fn trusted_keys(db: &aidog_db::Db) -> Result<Vec<(String, PublicKey)>, String> {
+    aidog_db::list_trusted_authors(db)
+        .await?
+        .into_iter()
+        .map(|r| {
+            pubkey_from_b64(&r.pubkey_b64)
+                .map(|k| (r.fingerprint, k))
+                .map_err(|e| e.to_string())
+        })
+        .collect()
+}
+
+/// manifest 原文 SHA-256 hex（小写）。
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// 验签链分档到预览字段：畸形签名 = Err（包损坏，拒绝）；其余档不拒绝安装。
+fn inspect_package_bytes(
+    bytes: &[u8],
+    sig_text: Option<&str>,
+    pubkey: &PublicKey,
+    trusted_keys: &[(String, PublicKey)],
+) -> Result<PluginSideloadPreview, String> {
+    let manifest = parse_package_manifest(
+        std::str::from_utf8(bytes).map_err(|e| format!("包清单非 UTF-8：{e}"))?,
+    )
+    .map_err(|e| e.to_string())?;
+    let outcome = classify_signature(bytes, sig_text, pubkey, trusted_keys).map_err(|e| e.to_string())?;
+    let (official, trusted, author_fingerprint, sig_state) = match outcome {
+        SigOutcome::Unsigned => (false, false, String::new(), "unsigned"),
+        SigOutcome::Official => (true, false, String::new(), "official"),
+        SigOutcome::Trusted(fp) => (false, true, fp, "trusted"),
+        SigOutcome::Unmatched => (false, false, String::new(), "untrusted"),
+    };
+    Ok(PluginSideloadPreview {
+        source: String::new(),
+        name: manifest.name,
+        version: manifest.version.to_string(),
+        author: manifest.author,
+        description: manifest.description,
+        permissions: manifest.permissions,
+        official,
+        trusted,
+        author_fingerprint,
+        sig_state: sig_state.into(),
+        sha256: sha256_hex(bytes),
+    })
+}
+
+/// URL 抓清单（仅 HTTPS；`<URL>.sig` 拿不到 = 无签名）；大小上限 [`SIDELOAD_MAX_BYTES`]。
+async fn fetch_sideload_from_url(
+    db: &aidog_db::Db,
+    url: &str,
+) -> Result<(Vec<u8>, Option<String>), String> {
+    if !url.starts_with("https://") {
+        return Err("URL 安装仅支持 HTTPS".to_string());
+    }
+    // 无重定向 client：重定向（含 https→http 降级）一律不跟随，非 2xx 直接报错。
+    let client =
+        crate::gateway::http_client::build_http_client_system_no_redirect(&Arc::new(db.clone())).await?;
+    let fetch = |u: String| {
+        let client = &client;
+        async move {
+            let resp = client.get(&u).send().await.map_err(|e| format!("下载失败：{e}"))?;
+            if !resp.status().is_success() {
+                return Err(format!("下载失败：HTTP {}", resp.status()));
+            }
+            if let Some(len) = resp.content_length()
+                && len > SIDELOAD_MAX_BYTES
+            {
+                return Err(format!("包超过大小上限（{len} > {SIDELOAD_MAX_BYTES} 字节）"));
+            }
+            let bytes = resp.bytes().await.map_err(|e| format!("读取响应失败：{e}"))?;
+            if bytes.len() as u64 > SIDELOAD_MAX_BYTES {
+                return Err(format!("包超过大小上限（{} > {SIDELOAD_MAX_BYTES} 字节）", bytes.len()));
+            }
+            Ok(bytes.to_vec())
+        }
+    };
+    let manifest_bytes = fetch(url.to_string()).await?;
+    let sig = match fetch(format!("{url}.sig")).await {
+        Ok(b) => Some(String::from_utf8(b).map_err(|e| format!("签名文件非 UTF-8：{e}"))?),
+        Err(_) => None,
+    };
+    Ok((manifest_bytes, sig))
+}
+
+/// 本地 / URL 统一取包：`https://` 前缀走 URL 下载，其余按本地目录路径读。
+async fn read_sideload_package(
+    db: &aidog_db::Db,
+    source: &str,
+) -> Result<(Vec<u8>, Option<String>), String> {
+    if source.starts_with("https://") {
+        return fetch_sideload_from_url(db, source).await;
+    }
+    let dir = Path::new(source);
+    let bytes = std::fs::read(dir.join(PACKAGE_FILE))
+        .map_err(|e| format!("读取 {}: {e}", dir.join(PACKAGE_FILE).display()))?;
+    let sig_text = std::fs::read_to_string(dir.join(PACKAGE_SIG_FILE)).ok();
+    Ok((bytes, sig_text))
+}
+
 crate::tauri_command! {
 pub async fn plugin_install(input: PluginInstallInput) -> Result<PluginInstallReport, String> {
     let db = aidog_ctx::db();
     let pubkey = aidog_plugin::official_pubkey().map_err(|e| e.to_string())?;
-    install_package_from_dir(db, Path::new(&input.path), &pubkey, &input.confirm_override_codes).await
+    let trusted = trusted_keys(db).await?;
+    install_package_from_dir(db, Path::new(&input.path), &pubkey, &trusted, &input.confirm_override_codes, Some(&input.confirm_sha256)).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_install_from_url(input: PluginInstallFromUrlInput) -> Result<PluginInstallReport, String> {
+    let db = aidog_ctx::db();
+    let pubkey = aidog_plugin::official_pubkey().map_err(|e| e.to_string())?;
+    let trusted = trusted_keys(db).await?;
+    install_package_from_url(db, &input.url, &pubkey, &trusted, &input.confirm_override_codes, Some(&input.confirm_sha256)).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_trusted_author_add(alias: String, pubkey_b64: String) -> Result<TrustedAuthorInfo, String> {
+    let db = aidog_ctx::db();
+    // 先验公钥可解（不合法不入库）；指纹由公钥推导，与包内声明无关。
+    let fingerprint = fingerprint_from_b64(pubkey_b64.trim()).map_err(|e| e.to_string())?;
+    pubkey_from_b64(pubkey_b64.trim()).map_err(|e| e.to_string())?;
+    aidog_db::upsert_trusted_author(
+        db,
+        aidog_db::TrustedAuthorRow {
+            fingerprint: fingerprint.clone(),
+            alias: alias.trim().to_string(),
+            pubkey_b64: pubkey_b64.trim().to_string(),
+            added_at: aidog_db::now(),
+        },
+    )
+    .await?;
+    Ok(TrustedAuthorInfo { fingerprint, alias: alias.trim().to_string(), added_at: aidog_db::now() })
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_trusted_author_list() -> Result<Vec<TrustedAuthorInfo>, String> {
+    let db = aidog_ctx::db();
+    Ok(aidog_db::list_trusted_authors(db)
+        .await?
+        .into_iter()
+        .map(|r| TrustedAuthorInfo { fingerprint: r.fingerprint, alias: r.alias, added_at: r.added_at })
+        .collect())
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_trusted_author_remove(fingerprint: String) -> Result<(), String> {
+    let db = aidog_ctx::db();
+    aidog_db::remove_trusted_author(db, fingerprint).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_sideload_inspect(source: String) -> Result<PluginSideloadPreview, String> {
+    let db = aidog_ctx::db();
+    let pubkey = aidog_plugin::official_pubkey().map_err(|e| e.to_string())?;
+    let trusted = trusted_keys(db).await?;
+    let (bytes, sig_text) = read_sideload_package(db, &source).await?;
+    inspect_package_bytes(&bytes, sig_text.as_deref(), &pubkey, &trusted)
+        .map(|p| p.with_source(source))
 }
 }
 
@@ -205,6 +430,7 @@ pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSum
             id: p.id.clone(),
             version: p.version.clone(),
             official: p.official,
+            trusted: !p.trusted_author_fp.is_empty(),
             installed_at: p.installed_at,
             platforms: entries
                 .iter()
@@ -225,35 +451,221 @@ pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSum
     Ok(out)
 }
 
-/// 安装流程：解析 → 验签定官方性 → 前缀与覆盖校验 → 冲突校验 → 单事务入库 →
-/// 缓存刷新。任一步失败即整包拒绝（镜像表 / 包表零变化）。
+#[derive(Debug, PartialEq, Eq)]
+pub enum AdapterCallError {
+    Storage(String),
+    Adapt(aidog_plugin::AdaptError),
+}
+
+impl From<String> for AdapterCallError {
+    fn from(error: String) -> Self { Self::Storage(error) }
+}
+
+/// 调用已安装的平台适配器；声明式平台返回 None。
+pub async fn adapt_installed(
+    db: &aidog_db::Db, code: &str, endpoint: &str, operation: &str,
+    client_format: &str, input: &serde_json::Value, limits: aidog_plugin::RuntimeLimits,
+) -> Result<Option<serde_json::Value>, AdapterCallError> {
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    adapt_installed_at((db, &root), code, endpoint, operation, client_format, input, limits).await
+}
+
+async fn adapt_installed_at(
+    (db, root): (&aidog_db::Db, &Path), code: &str, endpoint: &str, operation: &str,
+    client_format: &str, input: &serde_json::Value, limits: aidog_plugin::RuntimeLimits,
+) -> Result<Option<serde_json::Value>, AdapterCallError> {
+    use std::io::Read;
+    use sha2::{Digest, Sha256};
+    let Some((entry_id, manifest_json)) = aidog_db::active_plugin_manifest(db, code.to_string()).await? else { return Ok(None); };
+    let manifest = parse_package_manifest(&manifest_json).map_err(|e| e.to_string())?;
+    let entry = manifest.entries.iter().find(|entry| entry.id == entry_id && entry.code == code).ok_or_else(|| AdapterCallError::Storage("插件条目缺失".into()))?;
+    let Some(wasm) = &entry.wasm else { return Ok(None); };
+    aidog_plugin::ensure_supported(&entry.contract, endpoint, operation, client_format).map_err(|error| AdapterCallError::Adapt(aidog_plugin::AdaptError::Unsupported(error)))?;
+    let path = root.join("platform").join(&manifest.id).join(manifest.version.to_string()).join(&wasm.path);
+    let mut module = Vec::new();
+    std::fs::File::open(path).map_err(|e| e.to_string())?.take(16 * 1024 * 1024 + 1)
+        .read_to_end(&mut module).map_err(|e| e.to_string())?;
+    if module.len() > 16 * 1024 * 1024 { return Err(AdapterCallError::Adapt(aidog_plugin::AdaptError::ResourceLimit)); }
+    let digest: String = Sha256::digest(&module).iter().map(|byte| format!("{byte:02x}")).collect();
+    if digest != wasm.sha256 { return Err(AdapterCallError::Storage("WASM SHA-256 不匹配".into())); }
+    let bindings: Vec<_> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
+    let runtime = aidog_plugin::Runtime::new(&module, &bindings, limits).map_err(AdapterCallError::Adapt)?;
+    runtime.adapt(&entry.contract, endpoint, operation, client_format, input).map(Some).map_err(AdapterCallError::Adapt)
+}
+
+/// 发布 WASM 版本目录。Ok(true) = 本次新建目录（DB 事务失败时由调用方回滚——
+/// 安装互斥下无并发发布者，且事务未提交故运行时读取也不会引用它）；Ok(false) =
+/// 命中既有目录且内容一致（幂等，不删——可能是已提交版本的记录）。
+fn publish_wasm_version(
+    root: &Path,
+    id: &str,
+    version: &str,
+    manifest: &[u8],
+    signature: Option<&str>,
+    modules: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<bool, String> {
+    let parent = root.join("platform").join(id);
+    std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
+    let target = parent.join(version);
+    let stage = tempfile::Builder::new().prefix(".stage-").tempdir_in(&parent).map_err(|e| e.to_string())?;
+    std::fs::write(stage.path().join(PACKAGE_FILE), manifest).map_err(|e| e.to_string())?;
+    if let Some(signature) = signature {
+        std::fs::write(stage.path().join(PACKAGE_SIG_FILE), signature).map_err(|e| e.to_string())?;
+    }
+    for (name, bytes) in modules {
+        std::fs::write(stage.path().join(name), bytes).map_err(|e| e.to_string())?;
+    }
+    let same_version = || -> Result<(), String> {
+        let mut names: Vec<_> = std::fs::read_dir(&target).map_err(|e| e.to_string())?
+            .map(|entry| entry.map(|entry| entry.file_name())).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+        let mut expected: Vec<_> = std::fs::read_dir(stage.path()).map_err(|e| e.to_string())?
+            .map(|entry| entry.map(|entry| entry.file_name())).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+        names.sort(); expected.sort();
+        if names != expected { return Err("已存在的插件版本内容不一致".into()); }
+        for name in names {
+            if std::fs::read(target.join(&name)).map_err(|e| e.to_string())? != std::fs::read(stage.path().join(&name)).map_err(|e| e.to_string())? {
+                return Err("已存在的插件版本内容不一致".into());
+            }
+        }
+        Ok(())
+    };
+    if target.exists() { return same_version().map(|_| false); }
+    match std::fs::rename(stage.path(), &target) {
+        Ok(()) => Ok(true),
+        Err(error) if target.exists() => same_version().map(|_| false).map_err(|_| format!("插件版本冲突：{error}")),
+        Err(error) => Err(format!("发布插件版本失败：{error}")),
+    }
+}
+
+/// 安装互斥：前置检查 → 发布目录 → DB 事务三步对同进程内其他安装串行化，
+/// 消除「检查时无行、事务间他方提交同版不同内容」的 DB/目录漂移窗口。
+static INSTALL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// 安装流程：解析 → 验签分档（官方 / 受信作者 / 无匹配不拒绝）→ 前缀与覆盖校验 →
+/// 冲突校验 → 单事务入库 → 缓存刷新。任一步失败即整包拒绝（镜像表 / 包表零变化）。
 pub async fn install_package_from_dir(
     db: &aidog_db::Db,
     dir: &Path,
     pubkey: &PublicKey,
+    trusted_keys: &[(String, PublicKey)],
     confirm_override_codes: &[String],
+    expected_sha256: Option<&str>,
+) -> Result<PluginInstallReport, String> {
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    install_package_with_options(db, dir, pubkey, trusted_keys, confirm_override_codes, expected_sha256, &root).await
+}
+
+#[cfg(test)]
+async fn install_package_with_root(
+    db: &aidog_db::Db, dir: &Path, pubkey: &PublicKey,
+    confirm_override_codes: &[String], root: &Path,
+) -> Result<PluginInstallReport, String> {
+    install_package_with_options(db, dir, pubkey, &[], confirm_override_codes, None, root).await
+}
+
+async fn install_package_with_options(
+    db: &aidog_db::Db,
+    dir: &Path,
+    pubkey: &PublicKey,
+    trusted_keys: &[(String, PublicKey)],
+    confirm_override_codes: &[String],
+    expected_sha256: Option<&str>,
+    root: &Path,
 ) -> Result<PluginInstallReport, String> {
     let package_path = dir.join(PACKAGE_FILE);
     let bytes = std::fs::read(&package_path)
         .map_err(|e| format!("读取 {}: {e}", package_path.display()))?;
     let sig_text = std::fs::read_to_string(dir.join(PACKAGE_SIG_FILE)).ok();
-    install_package_bytes(db, &bytes, sig_text.as_deref(), pubkey, confirm_override_codes).await
+    install_package_bytes(db, root, Some(dir), &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256).await
 }
 
+/// URL 安装：HTTPS 下载清单 + `<URL>.sig`，走同一校验链入库。
+pub async fn install_package_from_url(
+    db: &aidog_db::Db,
+    url: &str,
+    pubkey: &PublicKey,
+    trusted_keys: &[(String, PublicKey)],
+    confirm_override_codes: &[String],
+    expected_sha256: Option<&str>,
+) -> Result<PluginInstallReport, String> {
+    let (bytes, sig_text) = fetch_sideload_from_url(db, url).await?;
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    install_package_bytes(db, &root, None, &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256).await
+}
+
+/// 目录、URL 与官方目录共用安装管线；WASM 模块仅从本地包目录读取。
+#[allow(clippy::too_many_arguments)]
 async fn install_package_bytes(
     db: &aidog_db::Db,
+    root: &Path,
+    source_dir: Option<&Path>,
     bytes: &[u8],
     sig_text: Option<&str>,
     pubkey: &PublicKey,
+    trusted_keys: &[(String, PublicKey)],
     confirm_override_codes: &[String],
+    expected_sha256: Option<&str>,
 ) -> Result<PluginInstallReport, String> {
+    let _install_guard = INSTALL_LOCK.lock().await;
+    // 摘要绑定闸（#273「摘要变化」）：检查页展示的哈希与实际包内容不一致 → 拒绝。
+    // 官方目录安装已在上游 verified_manifest 按目录 sha256 校验，传 None 走本函数其余闸。
+    if let Some(expect) = expected_sha256
+        && !expect.is_empty()
+        && expect != sha256_hex(bytes)
+    {
+        return Err("包内容与检查结果不一致（摘要变化）：包在检查后被替换或篡改，拒绝安装".to_string());
+    }
     let manifest = parse_package_manifest(
         std::str::from_utf8(bytes).map_err(|e| format!("包清单非 UTF-8：{e}"))?,
     )
     .map_err(|e| e.to_string())?;
 
-    let official = detect_official(bytes, sig_text, pubkey)
+    // 验签分档（#273）：官方 → 受信作者 → 无匹配（不拒绝安装）；畸形签名 Err。
+    let outcome = classify_signature(bytes, sig_text, pubkey, trusted_keys)
         .map_err(|e| e.to_string())?;
+    let (official, trusted_author_fp) = match &outcome {
+        SigOutcome::Official => (true, String::new()),
+        SigOutcome::Trusted(fp) => (false, fp.clone()),
+        SigOutcome::Unsigned | SigOutcome::Unmatched => (false, String::new()),
+    };
+    let trusted = matches!(outcome, SigOutcome::Trusted(_));
+
+    let mut modules = std::collections::BTreeMap::new();
+    for entry in &manifest.entries {
+        if let Some(wasm) = &entry.wasm {
+            let dir = source_dir.ok_or_else(|| "catalog 包不支持 WASM 条目".to_string())?;
+            let path = dir.join(&wasm.path);
+            let metadata = std::fs::symlink_metadata(&path)
+                .map_err(|e| format!("读取 WASM 元数据失败：{e}"))?;
+            if !metadata.file_type().is_file() {
+                return Err("WASM 路径必须是普通文件".into());
+            }
+            use std::io::Read;
+            use sha2::{Digest, Sha256};
+            const MAX_MODULE_BYTES: u64 = 16 * 1024 * 1024;
+            let file = std::fs::File::open(path).map_err(|e| format!("读取 WASM 失败：{e}"))?;
+            let mut module = Vec::new();
+            file.take(MAX_MODULE_BYTES + 1).read_to_end(&mut module)
+                .map_err(|e| format!("读取 WASM 失败：{e}"))?;
+            if module.len() as u64 > MAX_MODULE_BYTES {
+                return Err("WASM 文件超过大小上限".into());
+            }
+            let digest: String = Sha256::digest(&module).iter().map(|byte| format!("{byte:02x}")).collect();
+            if digest != wasm.sha256 {
+                return Err("WASM SHA-256 不匹配".into());
+            }
+            let bindings: Vec<&str> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
+            let runtime = aidog_plugin::Runtime::new(&module, &bindings, aidog_plugin::RuntimeLimits {
+                memory_bytes: 16 * 1024 * 1024,
+                timeout: std::time::Duration::from_secs(1),
+            }).map_err(|e| format!("无效 WASM：{e:?}"))?;
+            runtime.validate_abi(&bindings).map_err(|e| format!("无效 WASM：{e:?}"))?;
+            if let Some(previous) = modules.insert(wasm.path.clone(), module.clone())
+                && previous != module {
+                    return Err("同名 WASM 模块内容不一致".into());
+                }
+        }
+    }
 
     let mut platforms: Vec<String> = Vec::new();
     let mut middleware: Vec<String> = Vec::new();
@@ -322,6 +734,28 @@ async fn install_package_bytes(
     }
 
     let ts = aidog_db::now();
+    let manifest_text = String::from_utf8_lossy(bytes).to_string();
+    let version_text = manifest.version.to_string();
+
+    // 发布前置检查（与安装事务同判据，same_version_conflict）：内容类拒装发生在
+    // 任何文件落盘之前——拒装零残留，不会挡住该版本后续合法内容。历史边界：版本
+    // 目录自本功能启用起记录；启用前安装、且已升级离开的旧版本无目录历史也无法
+    // 从 DB 重建（旧行被升级覆盖），这类旧版本的同版内容保护不生效（DB 行仅兜住
+    // 当前版本）。
+    if let Some(existing) = aidog_db::get_plugin_package(db, manifest.id.clone()).await?
+        && existing.version == version_text
+        && aidog_db::same_version_conflict(&existing.manifest_json, &manifest_text)
+    {
+        return Err("同版本插件包内容不一致，拒绝安装".into());
+    }
+
+    // 版本目录 = 两种形态共用的不可变历史记录（声明式包发布清单快照目录，
+    // modules 为空）；目录层逐字节比对兜住 DB 行被升级覆盖后的 A→B→A 场景。
+    let published_dir = if publish_wasm_version(root, &manifest.id, &version_text, bytes, sig_text, &modules)? {
+        Some(root.join("platform").join(&manifest.id).join(&version_text))
+    } else {
+        None
+    };
     let entries: Vec<aidog_db::PluginEntryRow> = manifest
         .entries
         .iter()
@@ -347,14 +781,18 @@ async fn install_package_bytes(
         })
         .collect();
 
-    aidog_db::install_plugin_package(
+    // 部分失败恢复边界：事务失败时回滚**本次新建**的版本目录（互斥下无并发发布
+    // 者、事务未提交故运行时不引用）；既有目录（幂等命中 / 历史已提交版本）不删。
+    // 回滚后该版本回到「无快照」状态，任意内容的合法重试都不被残留目录阻挡。
+    if let Err(error) = aidog_db::install_plugin_package(
         db,
         aidog_db::PluginPackageInstall {
             package: aidog_db::PluginPackageRow {
                 id: manifest.id.clone(),
-                version: manifest.version.to_string(),
+                version: version_text.clone(),
                 official,
-                manifest_json: String::from_utf8_lossy(bytes).to_string(),
+                trusted_author_fp,
+                manifest_json: manifest_text,
                 installed_at: ts,
                 updated_at: ts,
             },
@@ -363,7 +801,13 @@ async fn install_package_bytes(
             models,
         },
     )
-    .await?;
+    .await
+    {
+        if let Some(dir) = published_dir {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        return Err(error);
+    }
 
     // 声明式配置即刻生效：preset 缓存重装（路由 / 计费 / 前端 doc 同一份），前端
     // docPromise 经既有 registry-updated 事件失效重拉。
@@ -374,6 +818,7 @@ async fn install_package_bytes(
         package_id: manifest.id,
         version: manifest.version.to_string(),
         official,
+        trusted,
         platforms,
         middleware,
     })
