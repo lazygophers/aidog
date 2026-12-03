@@ -15,7 +15,7 @@ use super::channels::{self, ExternalChannel};
 use super::render::{BRAND_FALLBACK, DispatchResult, default_title, render};
 use super::rules::{Channel, MatchInput, dedup_gate, rule_matches};
 use super::semantic::severity_for_type;
-use super::tts::{play_beep, show_popup, speak};
+use super::tts::{effective_backend, show_popup, speak};
 use super::vars::substitute_vars_fill_empty;
 use aidog_ctx::AppCtx;
 use aidog_db::Db;
@@ -208,7 +208,11 @@ pub async fn dispatch(
         }
     }
 
-    // 弹窗（title 空时退化类型默认名，防空标题）。
+    // ── 渠道顺序执行（issue #343）：收件箱 → 弹窗 → 提示音 → 系统语音 → 外部渠道。
+    // 每个渠道等到终态（写入结束 / 系统提交 / 播放结束 / 请求结束及结果记录）才进下一个；
+    // 单渠道失败或超时记录后继续本条其余渠道与后续通知；队列层不新增重试。
+
+    // 弹窗（系统提交即终态，不等用户关闭；title 空时退化类型默认名，防空标题）。
     if do_popup && let Some(ctx) = ctx {
         let popup_title = if title.is_empty() {
             default_title(notif_type, lang)
@@ -217,36 +221,44 @@ pub async fn dispatch(
         };
         show_popup(ctx, popup_title, &body);
     }
-    // TTS（body 空则播 title）。
+    // 提示音：有限等待真实播放结束（无头测试 ctx=None 跳过实际播音）。
+    if do_sound && ctx.is_some() {
+        let started = std::time::Instant::now();
+        // text 带标题仅为日志 / 测试事件可辨识；SystemAudio 提示音忽略文本（固定系统音）。
+        let out = crate::audio::play_audio(crate::audio::AudioKind::Sound, title.clone()).await;
+        record_audio_result(db, &action_key, "sound", &out, started).await;
+    }
+    // 系统语音：提示音结束后才开始；WebSpeech 仍为 UI 事件提交即终态。
     if do_tts {
         let speak_text = if body.is_empty() {
             title.clone()
         } else {
             body.clone()
         };
-        speak(ctx, settings.tts_backend, &speak_text);
-    }
-    // 提示音（无头测试 ctx=None 跳过实际播音）。
-    if do_sound && ctx.is_some() {
-        play_beep();
+        let backend = match ctx {
+            Some(c) => effective_backend(c.ui_exists(), settings.tts_backend),
+            None => settings.tts_backend,
+        };
+        if backend == aidog_db::models::TtsBackend::WebSpeech {
+            speak(ctx, backend, &speak_text);
+        } else {
+            let started = std::time::Instant::now();
+            let out =
+                crate::audio::play_audio(crate::audio::AudioKind::Speech, speak_text).await;
+            record_audio_result(db, &action_key, "tts", &out, started).await;
+        }
     }
 
-    // 外部渠道：fire-and-forget（不阻塞分发；终态各自落 notification_delivery）。
-    // 无 tokio runtime（纯同步测试直调）→ 跳过（与 scheduling emit_breaker_event 同 idiom）。
+    // 外部渠道：顺序投递到请求结束与结果记录（既有渠道顺序与渠道内部重试不变；
+    // 不新增队列层重试）。无 tokio runtime（纯同步执行器直调）→ 跳过（同旧 idiom）。
     if !ext.is_empty() && tokio::runtime::Handle::try_current().is_ok() {
-        let db2 = db.clone();
         let chans = settings.channels.clone();
-        let t = title.clone();
-        let b = body.clone();
-        let ak = action_key.clone();
-        tokio::spawn(async move {
-            for ch in ext {
-                let Some(kind) = map_external(ch) else { continue };
-                if channels::configured(kind, &chans) {
-                    channels::deliver_external(&db2, kind, &chans, &t, &b, &ak).await;
-                }
+        for ch in ext {
+            let Some(kind) = map_external(ch) else { continue };
+            if channels::configured(kind, &chans) {
+                channels::deliver_external(db, kind, &chans, &title, &body, &action_key).await;
             }
-        });
+        }
     }
 
     DispatchResult {
@@ -258,6 +270,34 @@ pub async fn dispatch(
         sound: do_sound,
         inbox,
         inbox_id,
+    }
+}
+
+/// 音频渠道终态记录：失败（含超时与音频隔离）落 notification_delivery；成功只记 debug 日志。
+async fn record_audio_result(
+    db: &Arc<Db>,
+    action_key: &str,
+    channel: &str,
+    out: &crate::audio::AudioOutcome,
+    started: std::time::Instant,
+) {
+    if out.ok {
+        tracing::debug!(channel, "notify: audio finished");
+        return;
+    }
+    tracing::warn!(channel, error = %out.error, timed_out = out.timed_out, "notify: audio channel failed");
+    let duration_ms = started.elapsed().as_millis() as i64;
+    if let Err(e) = aidog_db::insert_notification_delivery(
+        db,
+        action_key,
+        channel,
+        "failed",
+        &out.error,
+        duration_ms,
+    )
+    .await
+    {
+        tracing::warn!(error = %e, "notify: insert audio failure record failed");
     }
 }
 
