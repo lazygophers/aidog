@@ -331,18 +331,25 @@ pub fn presets_doc<'a>(
 
 /// [`merge_presets_doc`] 的插件感知版：`sideload_codes` 里的 code 由 DB 行无条件
 /// 胜出（插件包覆盖内置后，bundled 戳随发版变新也不得把 effective doc 回退 bundled）。
+/// `hidden_codes`（#363）= 停用包占有的平台：DB 行与 bundled 补齐**双双剔除**——
+/// 被包覆盖过的内置 code 不回落 bundled，停用即从添加平台入口消失，启用后恢复。
 pub fn merge_presets_doc_with_sideload<'a>(
     db_rows: impl IntoIterator<Item = (&'a str, &'a str)>,
     db_last_updated_secs: Option<i64>,
     sideload_codes: &[&str],
+    hidden_codes: &[&str],
 ) -> Value {
     let sideload: std::collections::HashSet<&str> = sideload_codes.iter().copied().collect();
+    let hidden: std::collections::HashSet<&str> = hidden_codes.iter().copied().collect();
     let entries: BTreeMap<&str, &str> = PLATFORM_FILES
         .iter()
         .map(|(c, j)| (*c, *j))
         .collect();
     let mut merged: BTreeMap<&str, &str> = BTreeMap::new();
     for (code, json) in db_rows {
+        if hidden.contains(code) {
+            continue;
+        }
         // sideload 行所有权在插件包：无条件 DB 胜，不比 last_updated。
         if sideload.contains(code) || match entries.get(code) {
             Some(bundled) => last_updated_of(bundled) <= last_updated_of(json),
@@ -357,9 +364,13 @@ pub fn merge_presets_doc_with_sideload<'a>(
         Some(secs) => Value::from(secs.max(bundled_last_updated)),
         None => index["last_updated"].clone(),
     };
-    // bundled 里 DB 没有的协议补齐（同 merge_presets_doc 的 union 语义）。
+    // bundled 里 DB 没有的协议补齐（同 merge_presets_doc 的 union 语义）；
+    // hidden code（停用包平台）不补回，含被包覆盖的内置 code。
     let mut all: Vec<(&str, &str)> = Vec::with_capacity(entries.len());
     for (c, j) in entries.iter() {
+        if hidden.contains(c) {
+            continue;
+        }
         all.push((*c, merged.remove(c).unwrap_or(j)));
     }
     all.extend(merged);

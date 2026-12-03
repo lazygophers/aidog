@@ -8,4 +8,9 @@ export type PluginInstallInput = { path: string,
  * 目标为内置条目（覆盖内置 registry 平台）时按 #258 的逐项确认流程：
  * 用户已逐项确认的 platform code 列表；未确认项使整包激活失败。
  */
-confirm_override_codes: Array<string>, };
+confirm_override_codes: Array<string>, 
+/**
+ * 检查页展示的 manifest SHA-256（hex）。安装时复验：不匹配 = 包在检查后被替换
+ * 或篡改（「摘要变化」），整包拒绝（#273 验收）。
+ */
+confirm_sha256: string, };

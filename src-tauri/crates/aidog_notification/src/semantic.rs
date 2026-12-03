@@ -94,7 +94,7 @@ impl Envelope {
 /// 只 emit 不改变调用方行为（票 01 验收）；fire-and-forget 由调用方 tokio::spawn 决定。
 pub async fn emit(
     db: &Arc<Db>,
-    ctx: Option<&dyn AppCtx>,
+    ctx: Option<&'static dyn AppCtx>,
     typ: &str,
     vars: HashMap<String, String>,
 ) {
@@ -105,7 +105,13 @@ pub async fn emit(
     );
     let env = Envelope::new(typ, Source::Proxy, vars, dedup_key, aidog_db::now());
     tracing::info!(typ = %env.typ, dedup_key = %env.dedup_key, "notify: semantic emit");
-    super::dispatch(db, ctx, Some(&env.typ), "", None, &env.vars).await;
+    // 票 #342：内部来源同样入队；拒绝时记录（不静默丢）。
+    if let Err(e) =
+        super::queue::enqueue_notify(db.clone(), ctx, Some(env.typ.clone()), String::new(), None, env.vars)
+            .await
+    {
+        tracing::warn!(typ = %env.typ, error = %e, "notify: semantic emit enqueue rejected");
+    }
 }
 
 #[cfg(test)]

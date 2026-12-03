@@ -14,12 +14,14 @@
 //! - `tts`：弹窗 / TTS 三后端 / 系统提示音（show_popup/speak/play_beep）。
 //! - `dispatch`：核心分发入口（event 自含路径 + 类型兼容路径 + 唯一 action key 解析）。
 
+pub mod audio;
 pub mod channels;
 pub mod rules;
 pub mod semantic;
 mod action;
 mod dispatch;
 mod render;
+pub mod queue;
 pub mod session_name;
 mod tts;
 mod vars;
@@ -36,6 +38,8 @@ pub use vars::*;
 mod test_action;
 #[cfg(test)]
 mod test_render;
+#[cfg(test)]
+mod test_serial;
 #[cfg(test)]
 mod test_session_name;
 #[cfg(test)]

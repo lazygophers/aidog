@@ -384,6 +384,31 @@ CREATE TABLE IF NOT EXISTS plugin_entry (
 );"#,
     )?;
 
+    // Migration 20261202-01 (issue #273 侧载安装·第三方作者信任): 受信作者公钥表 +
+    // plugin_package 命中作者指纹列。plugin_trusted_author = 用户导入的作者公钥（指纹
+    // 即主键，同钥重导覆盖别名；包内公钥不自证身份——信任只来自这里）。trusted_author_fp
+    // = 安装时非官方包验签命中受信作者即记录（官方包恒空串）。幂等：CREATE TABLE
+    // IF NOT EXISTS + 既有 `let _ =` 加列 idiom。
+    let _ = conn.execute(
+        "ALTER TABLE plugin_package ADD COLUMN trusted_author_fp TEXT NOT NULL DEFAULT ''",
+        [],
+    );
+    // Migration 20261203-01 (issue #363 插件包启停): 包级启用维度，独立于平台 status
+    // 三态（先例 = disable_during_peak「独立维度不改 status」）。缺省 1 = 启用，
+    // 存量行不回填（读层缺省 true 语义由 DEFAULT 1 覆盖）。幂等：`let _ =` 加列 idiom。
+    let _ = conn.execute(
+        "ALTER TABLE plugin_package ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1",
+        [],
+    );
+    conn.execute_batch(
+        r#"CREATE TABLE IF NOT EXISTS plugin_trusted_author (
+    fingerprint TEXT NOT NULL PRIMARY KEY,
+    alias       TEXT NOT NULL DEFAULT '',
+    pubkey_b64  TEXT NOT NULL,
+    added_at    INTEGER NOT NULL DEFAULT 0
+);"#,
+    )?;
+
     // Migration 20260927-01 (cc-sub-mitm 票 07): mitm_log + oauth_usage_sample 两张新表。
     //
     // mitm_log：CONNECT 代理旁路流量观测（D7，不进 proxy_log 防 telemetry 行污染统计）。
