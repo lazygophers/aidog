@@ -4,7 +4,11 @@
 //! 无效整包拒绝、原列表不变」。签名验定与命名空间前缀规则在 `aidog_plugin`，
 //! 落库事务在 `aidog_db::install_plugin_package`；这里串流程 + 内置覆盖逐项确认。
 
+mod version_store;
+
 use std::path::Path;
+
+static VERSION_SWITCH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 use aidog_db::{list_plugin_entries, list_plugin_packages, refresh_presets_cache};
 use aidog_plugin::{
@@ -75,10 +79,76 @@ pub async fn plugin_install(input: PluginInstallInput) -> Result<PluginInstallRe
 }
 
 crate::tauri_command! {
+pub async fn plugin_rollback(id: String, version: String, confirm_override_codes: Vec<String>) -> Result<PluginInstallReport, String> {
+    let db = aidog_ctx::db();
+    let pubkey = aidog_plugin::official_pubkey().map_err(|e| e.to_string())?;
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    rollback_with_root(db, &root, &id, &version, &pubkey, &confirm_override_codes).await
+}
+}
+
+async fn rollback_with_root(
+    db: &aidog_db::Db,
+    root: &Path,
+    id: &str,
+    version: &str,
+    pubkey: &PublicKey,
+    confirm_override_codes: &[String],
+) -> Result<PluginInstallReport, String> {
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    if !list_plugin_packages(db).await?.iter().any(|package| package.id == id) {
+        return Err("package is not installed".into());
+    }
+    let dir = version_store::find_version(root, id, version)?;
+    install_package_locked(db, &dir, pubkey, confirm_override_codes, root, Some((id, version))).await
+}
+
+crate::tauri_command! {
 pub async fn plugin_package_list() -> Result<Vec<PluginPackageSummary>, String> {
     let db = aidog_ctx::db();
     package_summaries(db).await
 }
+}
+
+/// 保守维护入口；未接入在途引用时不扫描或删除版本。
+pub(crate) async fn cleanup_retired_versions(
+    db: &aidog_db::Db,
+    root: &Path,
+    now: i64,
+    in_flight: Option<&std::collections::HashSet<(String, String)>>,
+) -> Result<(), String> {
+    let Some(in_flight) = in_flight else { return Ok(()); };
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    for package in list_plugin_packages(db).await? {
+        for kind in ["platform", "middleware"] {
+            let parent = root.join(kind).join(&package.id);
+            match std::fs::symlink_metadata(&parent) {
+                Ok(metadata) if metadata.file_type().is_dir() => {},
+                Ok(_) => continue,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error.to_string()),
+            }
+            for item in std::fs::read_dir(&parent).map_err(|e| e.to_string())? {
+                let item = item.map_err(|e| e.to_string())?;
+                if !item.file_type().map_err(|e| e.to_string())?.is_file() { continue; }
+                let name = item.file_name();
+                let Some(version) = name.to_str().and_then(|name| name.strip_prefix(".retired-")) else { continue; };
+                let Ok(retired_at) = std::fs::read_to_string(item.path()).and_then(|value| value.trim().parse::<i64>().map_err(std::io::Error::other)) else { continue; };
+                if retired_at <= 0 || !version_store::may_remove_version(
+                    retired_at, now, version == package.version,
+                    in_flight.contains(&(package.id.clone(), version.to_string())),
+                ) { continue; }
+                let Ok(path) = version_store::find_version(root, &package.id, version) else { continue; };
+                if path.parent() != Some(parent.as_path()) { continue; }
+                let Ok(text) = std::fs::read_to_string(path.join(PACKAGE_FILE)) else { continue; };
+                let Ok(manifest) = parse_package_manifest(&text) else { continue; };
+                if manifest.id != package.id || manifest.version.to_string() != version { continue; }
+                std::fs::remove_dir_all(path).map_err(|e| e.to_string())?;
+                std::fs::remove_file(item.path()).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// 包列表摘要（安装层与测试共用）。
@@ -119,6 +189,32 @@ pub async fn install_package_from_dir(
     pubkey: &PublicKey,
     confirm_override_codes: &[String],
 ) -> Result<PluginInstallReport, String> {
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    install_package_with_root(db, dir, pubkey, confirm_override_codes, &root, None).await
+}
+
+async fn install_package_with_root(
+    db: &aidog_db::Db,
+    dir: &Path,
+    pubkey: &PublicKey,
+    confirm_override_codes: &[String],
+    root: &Path,
+    expected: Option<(&str, &str)>,
+) -> Result<PluginInstallReport, String> {
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    install_package_locked(db, dir, pubkey, confirm_override_codes, root, expected).await
+}
+
+async fn install_package_locked(
+    db: &aidog_db::Db,
+    dir: &Path,
+    pubkey: &PublicKey,
+    confirm_override_codes: &[String],
+    root: &Path,
+    expected: Option<(&str, &str)>,
+) -> Result<PluginInstallReport, String> {
+    let stage = version_store::stage_package(root, dir)?;
+    let dir = stage.path();
     let package_path = dir.join(PACKAGE_FILE);
     let bytes = std::fs::read(&package_path)
         .map_err(|e| format!("读取 {}: {e}", package_path.display()))?;
@@ -126,6 +222,11 @@ pub async fn install_package_from_dir(
         std::str::from_utf8(&bytes).map_err(|e| format!("包清单非 UTF-8：{e}"))?,
     )
     .map_err(|e| e.to_string())?;
+    if let Some((id, version)) = expected
+        && (manifest.id != id || manifest.version.to_string() != version)
+    {
+        return Err("saved package id or version does not match requested version".into());
+    }
 
     let sig_text = std::fs::read_to_string(dir.join(PACKAGE_SIG_FILE)).ok();
     let official = detect_official(&bytes, sig_text.as_deref(), pubkey)
@@ -223,6 +324,26 @@ pub async fn install_package_from_dir(
         })
         .collect();
 
+    let kind = if platforms.is_empty() { "middleware" } else { "platform" };
+    let other_kind = if platforms.is_empty() { "platform" } else { "middleware" };
+    let version = manifest.version.to_string();
+    let mut previous_version = None;
+    if let Some(current) = list_plugin_packages(db).await?.into_iter().find(|p| p.id == manifest.id) {
+        if current.version != version {
+            previous_version = Some(version_store::find_version(root, &manifest.id, &current.version)
+                .map_err(|e| format!("current package version cannot be preserved: {e}"))?);
+        } else if current.manifest_json.as_bytes() != bytes || current.official != official {
+            return Err("package version conflicts with installed manifest or trust".into());
+        }
+    }
+    if root.join(other_kind).join(&manifest.id).join(&version).exists() {
+        return Err("package version already exists in another kind".into());
+    }
+    version_store::save_version(&root.join(kind), &manifest.id, &version, dir)?;
+    if let Some(previous) = &previous_version {
+        version_store::clear_retirement(previous)?;
+    }
+
     aidog_db::install_plugin_package(
         db,
         aidog_db::PluginPackageInstall {
@@ -240,6 +361,11 @@ pub async fn install_package_from_dir(
         },
     )
     .await?;
+    if let Some(previous) = &previous_version
+        && let Err(error) = version_store::mark_retired(previous, aidog_db::now() / 1000)
+    {
+        tracing::warn!(%error, "cannot record plugin version retirement; version will be retained");
+    }
 
     // 声明式配置即刻生效：preset 缓存重装（路由 / 计费 / 前端 doc 同一份），前端
     // docPromise 经既有 registry-updated 事件失效重拉。
