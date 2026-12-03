@@ -216,16 +216,22 @@ pub fn create_platform(
     let __db_caller = std::panic::Location::caller();
     async move {
         crate::models::validate_client_ua_rules(&input.extra)?;
+        let crate::models::PlatformTypeIn(platform_type, raw_type) = input.platform_type;
         let ts = now();
         // 粘贴的 key 带首尾空白（如尾部换行）会让 reqwest 报 builder error: failed to parse header value，入口剥净
         input.api_key = input.api_key.trim().to_string();
         // db-field-encryption 票 01：api_key 落库前加密（空串保持空，见 encrypt_field）
         let api_key_db = crate::crypt::encrypt_field(&input.api_key)
             .map_err(|e| format!("create platform: {e}"))?;
-        let platform_type_str = serde_json::to_string(&input.platform_type).unwrap();
+        // 插件平台带前缀 code：裸字符串直写（#267 B2），读侧 decode_platform_type / from_db_str
+        // 两种形态都认；标准 wire 名照旧落 JSON 串形态。
+        let platform_type_str = match &raw_type {
+            Some(code) => code.clone(),
+            None => serde_json::to_string(&platform_type).unwrap(),
+        };
         // If name is empty, auto-generate: {platform_type}-{random8}
         if input.name.trim().is_empty() {
-            let proto_label = format!("{:?}", input.platform_type).to_lowercase();
+            let proto_label = format!("{:?}", platform_type).to_lowercase();
             let rand_suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
             input.name = format!("{}-{}", proto_label, rand_suffix);
         }
@@ -234,8 +240,8 @@ pub fn create_platform(
         let available_models = input.available_models.unwrap_or_default();
         let available_str = serialize_available_models(&available_models);
         // 厂商直连平台端点锁死：忽略传入，强制内置 preset 端点（Protocol::endpoints_locked）
-        let endpoints = if input.platform_type.endpoints_locked() {
-            crate::registry::default_endpoints(&input.platform_type.wire_str())
+        let endpoints = if platform_type.endpoints_locked() {
+            crate::registry::default_endpoints(&platform_type.wire_str())
         } else {
             input.endpoints.unwrap_or_default()
         };
@@ -251,7 +257,7 @@ pub fn create_platform(
             Some(s) => s,
             None => {
                 let has_variants = crate::registry::resolve_quota_script(
-                    &input.platform_type.wire_str(),
+                    &platform_type.wire_str(),
                     &input.extra,
                     "",
                 )
@@ -269,7 +275,7 @@ pub fn create_platform(
             String::new()
         } else {
             crate::registry::materialize_quota_script(
-                &input.platform_type.wire_str(),
+                &platform_type.wire_str(),
                 &extra,
                 "",
                 true,
@@ -303,7 +309,7 @@ pub fn create_platform(
         Ok(Platform {
             id,
             name: final_name,
-            platform_type: input.platform_type,
+            platform_type,
             base_url: input.base_url,
             api_key: input.api_key,
             // manual 时已剥脚本侧键的 extra（与库内一致），勿回填 input.extra 原文。

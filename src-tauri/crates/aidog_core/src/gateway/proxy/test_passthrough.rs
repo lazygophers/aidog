@@ -698,7 +698,7 @@ fn passthrough_base_url_prefers_endpoint_fallback_platform() {
     let mk = |base_url: &str, endpoints: Vec<PlatformEndpoint>| Platform {
         id: 1,
         name: "pt".into(),
-        platform_type: Protocol::Passthrough,
+        platform_type: Protocol::Passthrough.into(),
         base_url: base_url.into(),
         api_key: "k".into(),
         extra: String::new(),

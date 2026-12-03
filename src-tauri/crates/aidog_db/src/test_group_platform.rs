@@ -348,7 +348,7 @@ async fn solo_group_rejects_claude_code_mixed() {
     let db = test_db().await;
     let g = create_group(&db, sample_group("solo-g", vec![])).await.unwrap();
     let mut cc = sample_platform("cc-sub");
-    cc.platform_type = Protocol::ClaudeCode;
+    cc.platform_type = Protocol::ClaudeCode.into();
     let p1 = create_platform(&db, cc).await.unwrap();
     let p2 = create_platform(&db, sample_platform("solo-other")).await.unwrap();
 
@@ -368,7 +368,7 @@ async fn solo_group_rejects_claude_code_mixed() {
 async fn solo_group_assert_helper_direct() {
     let db = test_db().await;
     let mut cc = sample_platform("cc-direct");
-    cc.platform_type = Protocol::ClaudeCode;
+    cc.platform_type = Protocol::ClaudeCode.into();
     let p1 = create_platform(&db, cc).await.unwrap();
     let p2 = create_platform(&db, sample_platform("plain")).await.unwrap();
     assert_group_composition_solo(&db, &[p1.id as i64]).await.unwrap();

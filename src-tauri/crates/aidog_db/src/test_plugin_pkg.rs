@@ -452,3 +452,78 @@ async fn package_toggle_persists_and_upgrade_preserves_it() {
     assert!(disabled_package_platform_codes(&db).await.unwrap().is_empty());
     assert!(set_plugin_package_enabled(&db, "nope".into(), false).await.is_err());
 }
+
+// ── #267 审查 B2：安装后平台行写入（platform.db split 路由 + 幂等）──
+
+/// three_file_db 落盘重开：call_platform_traced 写 platform.db 后重开库读回，
+/// platform_type 原始带前缀 code 原文可读回（不经 Protocol 往返）。
+#[tokio::test]
+async fn plugin_platform_row_written_and_raw_type_read_back() {
+    let (db, dir) = crate::test_support::three_file_db().await;
+    let code = "myplug-1/myplat";
+    let created = create_plugin_platform_row(
+        &db,
+        PluginPlatformSeed {
+            code: code.into(),
+            name: "我的插件平台".into(),
+            endpoints_json: r#"[{"protocol":"openai","base_url":"https://x.example/v1"}]"#.into(),
+        },
+    )
+    .await
+    .expect("create row");
+    assert!(created);
+    drop(db);
+    // 写后重开 DB 读回（db-pool-routing.md：内存库证不了 split 路由，须文件库重开验证）。
+    let path = dir.path().join("aidog.db");
+    let db2 = Db::new(path.to_str().expect("utf8 path"))
+        .await
+        .expect("reopen db");
+    let caller = std::panic::Location::caller();
+    let (raw, name, endpoints): (String, String, String) = db2
+        .call_read_platform_traced(None, caller, |conn| {
+            conn.query_row(
+                "SELECT platform_type, name, endpoints FROM platform WHERE platform_type LIKE 'myplug-1/%'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+        })
+        .await
+        .expect("read back");
+    assert_eq!(raw, code);
+    assert_eq!(crate::decode_platform_type(raw.clone()), code);
+    assert_eq!(crate::models::Protocol::from_db_str(&raw), crate::models::Protocol::Unknown);
+    assert_eq!(name, "我的插件平台");
+    assert!(endpoints.contains("https://x.example/v1"));
+}
+
+/// 幂等：重复安装（同 code 再建行）跳过，不覆盖用户改过的配置。
+#[tokio::test]
+async fn plugin_platform_row_idempotent_skips_existing() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    let seed = |name: &str| PluginPlatformSeed {
+        code: "myplug-1/myplat".into(),
+        name: name.into(),
+        endpoints_json: "[]".into(),
+    };
+    assert!(create_plugin_platform_row(&db, seed("first")).await.expect("first"));
+    // 用户改名（模拟用户改过配置）。
+    let caller = std::panic::Location::caller();
+    db.call_platform_traced(None, caller, |conn| {
+        conn.execute("UPDATE platform SET name = '用户改名'", [])
+    })
+    .await
+    .expect("rename");
+    let again = create_plugin_platform_row(&db, seed("second")).await.expect("second");
+    assert!(!again);
+    let (count, name): (i64, String) = db
+        .call_read_platform_traced(None, std::panic::Location::caller(), |conn| {
+            conn.query_row(
+                "SELECT COUNT(*), COALESCE(MAX(name), '') FROM platform WHERE platform_type = 'myplug-1/myplat'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        })
+        .await
+        .expect("read");
+    assert_eq!((count, name.as_str()), (1, "用户改名"));
+}

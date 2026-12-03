@@ -135,7 +135,7 @@ pub async fn test_db() -> Db {
 pub fn sample_platform(name: &str) -> CreatePlatform {
     CreatePlatform {
         name: name.to_string(),
-        platform_type: Protocol::Anthropic,
+        platform_type: Protocol::Anthropic.into(),
         base_url: "https://example.com".to_string(),
         api_key: "sk-test".to_string(),
         extra: String::new(),
@@ -354,7 +354,7 @@ pub async fn create_platform_at_fake_upstream(
         db,
         CreatePlatform {
             name: format!("p_{}", ptype.wire_str()),
-            platform_type: ptype,
+            platform_type: ptype.into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: String::new(),

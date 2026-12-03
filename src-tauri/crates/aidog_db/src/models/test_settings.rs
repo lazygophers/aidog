@@ -13,7 +13,7 @@ fn platform_with_extra(extra: &str) -> Platform {
     Platform {
         id: 1,
         name: "p".into(),
-        platform_type: Protocol::Anthropic,
+        platform_type: Protocol::Anthropic.into(),
         base_url: String::new(),
         api_key: String::new(),
         extra: extra.into(),

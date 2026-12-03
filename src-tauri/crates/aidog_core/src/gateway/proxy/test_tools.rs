@@ -205,7 +205,7 @@ async fn setup_platform_group(
         &state.db,
         CreatePlatform {
             name: name.to_string(),
-            platform_type: pt,
+            platform_type: pt.into(),
             base_url: base_url.to_string(),
             api_key: "sk-tools".into(),
             extra: extra.to_string(),
@@ -367,13 +367,13 @@ async fn e2e_failover_to_second_platform() {
     store_tools_preset_redirect(&stub500, &["deepseek"]);
     store_tools_preset_redirect(&stub200, &["kimi"]);
     let p1 = aidog_db::create_platform(&state.db, CreatePlatform {
-        name: "ds".into(), platform_type: Protocol::DeepSeek, base_url: stub500.clone(),
+        name: "ds".into(), platform_type: Protocol::DeepSeek.into(), base_url: stub500.clone(),
         api_key: "sk-tools".into(), extra: String::new(), models: None,
         available_models: None, endpoints: None, manual_budgets: None, auto_group: None,
         join_group_ids: None, expires_at: None, quota_source: None,
     }).await.unwrap();
     let p2 = aidog_db::create_platform(&state.db, CreatePlatform {
-        name: "kimi".into(), platform_type: Protocol::Kimi, base_url: stub200.clone(),
+        name: "kimi".into(), platform_type: Protocol::Kimi.into(), base_url: stub200.clone(),
         api_key: "sk-tools".into(), extra: String::new(), models: None,
         available_models: None, endpoints: None, manual_budgets: None, auto_group: None,
         join_group_ids: None, expires_at: None, quota_source: None,
@@ -421,7 +421,7 @@ async fn e2e_cap_one_stops_failover() {
     store_tools_preset_redirect(&stub500, &["deepseek"]);
     store_tools_preset_redirect(&stub200, &["kimi"]);
     let mk = |name: &str, pt: Protocol, base: &str| CreatePlatform {
-        name: name.into(), platform_type: pt, base_url: base.to_string(),
+        name: name.into(), platform_type: pt.into(), base_url: base.to_string(),
         api_key: "sk-tools".into(), extra: String::new(), models: None,
         available_models: None, endpoints: None, manual_budgets: None, auto_group: None,
         join_group_ids: None, expires_at: None, quota_source: None,
@@ -463,7 +463,7 @@ async fn e2e_connect_failure_records_platform_exclusion_then_fails_over() {
     store_tools_preset_redirect(&dead, &["deepseek"]);
     store_tools_preset_redirect(&stub200, &["kimi"]);
     let mk = |name: &str, pt: Protocol, base: &str| CreatePlatform {
-        name: name.into(), platform_type: pt, base_url: base.to_string(),
+        name: name.into(), platform_type: pt.into(), base_url: base.to_string(),
         api_key: "sk-tools".into(), extra: String::new(), models: None,
         available_models: None, endpoints: None, manual_budgets: None, auto_group: None,
         join_group_ids: None, expires_at: None, quota_source: None,
@@ -509,7 +509,7 @@ async fn e2e_connect_failure_skips_sibling_same_base_url() {
     store_tools_preset_redirect(&dead, &["deepseek"]);
     let mk = |name: &str| CreatePlatform {
         name: name.into(),
-        platform_type: Protocol::DeepSeek,
+        platform_type: Protocol::DeepSeek.into(),
         base_url: dead.clone(),
         api_key: "sk-tools".into(),
         extra: String::new(),
@@ -864,7 +864,7 @@ async fn lock_tools_connect_failure_records_accounting() {
     store_tools_redirect_accum(&stubc, &["kimi_en"]);
     let state = make_state(aidog_db::test_support::test_db().await).await;
     let mk = |name: &str, pt: Protocol, base: &str| CreatePlatform {
-        name: name.into(), platform_type: pt, base_url: base.to_string(),
+        name: name.into(), platform_type: pt.into(), base_url: base.to_string(),
         api_key: "sk-tools".into(), extra: String::new(), models: None,
         available_models: None, endpoints: None, manual_budgets: None, auto_group: None,
         join_group_ids: None, expires_at: None, quota_source: None,
@@ -903,7 +903,7 @@ async fn lock_tools_read_timeout_no_breaker() {
     let state = make_state(aidog_db::test_support::test_db().await).await;
     state.settings_cache.write().await.system_timeout.request_timeout_secs = 1;
     let mk = |name: &str, pt: Protocol, base: &str| CreatePlatform {
-        name: name.into(), platform_type: pt, base_url: base.to_string(),
+        name: name.into(), platform_type: pt.into(), base_url: base.to_string(),
         api_key: "sk-tools".into(), extra: String::new(), models: None,
         available_models: None, endpoints: None, manual_budgets: None, auto_group: None,
         join_group_ids: None, expires_at: None, quota_source: None,
@@ -936,7 +936,7 @@ async fn lock_tools_success_resets_state() {
     store_tools_preset_redirect(&stub, &["deepseek"]);
     let state = make_state(aidog_db::test_support::test_db().await).await;
     let mk = |name: &str, pt: Protocol, base: &str| CreatePlatform {
-        name: name.into(), platform_type: pt, base_url: base.to_string(),
+        name: name.into(), platform_type: pt.into(), base_url: base.to_string(),
         api_key: "sk-tools".into(), extra: String::new(), models: None,
         available_models: None, endpoints: None, manual_budgets: None, auto_group: None,
         join_group_ids: None, expires_at: None, quota_source: None,

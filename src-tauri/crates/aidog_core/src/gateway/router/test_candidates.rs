@@ -19,7 +19,7 @@ async fn mk_db_platform(db: &db::Db, name: &str) -> Platform {
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "https://example.invalid".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -43,7 +43,7 @@ async fn mk_db_platform_cp(db: &db::Db, name: &str) -> Platform {
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "https://example.invalid".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -130,7 +130,7 @@ async fn disabled_package_excludes_single_and_multiple_platforms() {
     let inputs = RouteInputs::load(&db, &group, RequestKind::Chat, false).await.unwrap();
     assert!(inputs.group_platforms.is_empty());
     let other = db::create_platform(&db, CreatePlatform {
-        name: "other".into(), platform_type: Protocol::OpenAI,
+        name: "other".into(), platform_type: Protocol::OpenAI.into(),
         base_url: "https://example.invalid".into(), api_key: "k".into(),
         extra: String::new(), models: None, available_models: None, endpoints: None,
         manual_budgets: None, auto_group: None, join_group_ids: None,
@@ -1222,7 +1222,7 @@ async fn mk_db_platform_exp(db: &db::Db, name: &str, expires_at: i64) -> Platfor
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "https://example.invalid".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -1720,7 +1720,7 @@ async fn mk_platform_models(
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::OpenAI,
+            platform_type: Protocol::OpenAI.into(),
             base_url: "https://example.invalid/v1".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -2122,7 +2122,7 @@ async fn mk_db_platform_passthrough(
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::Passthrough,
+            platform_type: Protocol::Passthrough.into(),
             base_url: "https://passthrough.invalid".into(),
             api_key: "k".into(),
             extra: extra.into(),
@@ -2599,7 +2599,7 @@ async fn mk_db_platform_with(
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type,
+            platform_type: platform_type.into(),
             base_url: "https://example.invalid".into(),
             api_key: "k".into(),
             extra: extra.into(),
@@ -2827,7 +2827,7 @@ async fn mk_embedding_platform(
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: proto,
+            platform_type: proto.into(),
             base_url: "https://example.invalid/v1".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -5393,7 +5393,7 @@ async fn single_platform_unsupported_model_protocol_rejects() {
         &db,
         CreatePlatform {
             name: "commandcode".into(),
-            platform_type: Protocol::CommandCode,
+            platform_type: Protocol::CommandCode.into(),
             base_url: "https://api.commandcode.ai/provider/v1".into(),
             api_key: "k".into(),
             extra: String::new(),
