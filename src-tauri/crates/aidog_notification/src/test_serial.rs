@@ -169,7 +169,7 @@ fn my_events(prefix: &str) -> Vec<(String, &'static str, Instant)> {
 /// 单条内提示音结束后才语音、下一条在上一条全部渠道终止后开始。
 #[tokio::test]
 async fn r1_serial_one_at_a_time_channels_sequential() {
-    let _g = audio::audio_test_lock();
+    let _g = audio::audio_test_lock().await;
     disable_proxy_env();
     reset_audio(TestAudioState { delay_ms: 15, ..Default::default() });
     let db = mem_db().await;
@@ -208,7 +208,7 @@ async fn r1_serial_one_at_a_time_channels_sequential() {
     let mut prev_end: Option<Instant> = None;
     for (i, ((text, phase, at), want_text)) in events.iter().zip(expect.iter()).enumerate() {
         assert!(
-            text.starts_with(want_text) && text != "",
+            text.starts_with(want_text) && !text.is_empty(),
             "事件 {i} 归属不符：{text} !~ {want_text}"
         );
         if *phase == "start" {
@@ -230,7 +230,7 @@ async fn r1_serial_one_at_a_time_channels_sequential() {
 /// R2：音频挂起超时且无法确认停止 → 新音频被隔离（记失败），其余渠道与后续通知继续。
 #[tokio::test]
 async fn r2_unconfirmed_timeout_suspends_audio_queue_continues() {
-    let _g = audio::audio_test_lock();
+    let _g = audio::audio_test_lock().await;
     disable_proxy_env();
     reset_audio(TestAudioState { timeout_confirm: Some(false), ..Default::default() });
     audio::set_timeouts(50, 50);
@@ -278,7 +278,7 @@ async fn r2_unconfirmed_timeout_suspends_audio_queue_continues() {
 /// R3：单渠道（提示音）失败 → 语音、外部渠道与后续通知继续，失败被记录。
 #[tokio::test]
 async fn r3_channel_failure_continues_and_is_recorded() {
-    let _g = audio::audio_test_lock();
+    let _g = audio::audio_test_lock().await;
     disable_proxy_env();
     reset_audio(TestAudioState { fail: Some("fake audio failure".into()), ..Default::default() });
     let db = mem_db().await;
@@ -325,7 +325,7 @@ async fn r3_channel_failure_continues_and_is_recorded() {
 /// R4：未启用渠道被跳过且不产生副作用（无弹窗、无播报、无外部请求）。
 #[tokio::test]
 async fn r4_disabled_channels_skipped_without_side_effects() {
-    let _g = audio::audio_test_lock();
+    let _g = audio::audio_test_lock().await;
     disable_proxy_env();
     reset_audio(TestAudioState::default());
     let db = mem_db().await;
