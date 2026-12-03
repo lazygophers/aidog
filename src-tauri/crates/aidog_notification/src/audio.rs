@@ -3,8 +3,9 @@
 //!
 //! - 真实结束信号 = 播放器子进程退出（macOS `say` / `afplay`，Windows PowerShell，
 //!   Linux paplay）：轮询 `try_wait`，到 deadline 先 kill 再 `wait` 拿到退出即确认停止。
-//! - 任何一次播放到期仍未确认停止 → `AUDIO_SUSPENDED` 置位，后续音频不再启动
-//!   （记失败；其他渠道与后续通知照常）。进程内状态，重启自然复位。
+//! - 任何一次播放未确认播放器已停止（超时未确认、`try_wait` 出错且无法确认）→
+//!   `AUDIO_SUSPENDED` 置位，后续音频不再启动（记失败；其他渠道与后续通知照常）。
+//!   进程内状态，重启自然复位。
 //! - 测试 / test-util 未注入执行器时短路成功（沿用 `tts::speak` 的 cfg 短路 idiom）；
 //!   注入 [`set_audio_executor`] 的假执行器可控制完成、失败与超时，不真实播音。
 
@@ -30,8 +31,8 @@ impl AudioKind {
     }
 }
 
-const SOUND_TIMEOUT_MS: AtomicU64 = AtomicU64::new(15_000);
-const SPEECH_TIMEOUT_MS: AtomicU64 = AtomicU64::new(300_000);
+static SOUND_TIMEOUT_MS: AtomicU64 = AtomicU64::new(15_000);
+static SPEECH_TIMEOUT_MS: AtomicU64 = AtomicU64::new(300_000);
 
 /// 执行器未按约定在 deadline 内自停时的硬上限余量。
 const HARD_DEADLINE_MARGIN: Duration = Duration::from_secs(1);
@@ -73,7 +74,6 @@ static AUDIO_SUSPENDED: AtomicBool = AtomicBool::new(false);
 pub fn audio_suspended() -> bool {
     AUDIO_SUSPENDED.load(Ordering::SeqCst)
 }
-
 /// 测试复位隔离状态。
 #[cfg(any(test, feature = "test-util"))]
 pub fn reset_audio_suspended() {
@@ -100,9 +100,9 @@ pub async fn play_audio(kind: AudioKind, text: String) -> AudioOutcome {
         None if cfg!(any(test, feature = "test-util")) => AudioOutcome::success(),
         None => run_with_deadline(Arc::new(SystemAudio), kind, text, timeout).await,
     };
-    if outcome.timed_out && !outcome.stopped_confirmed {
+    if !outcome.stopped_confirmed {
         AUDIO_SUSPENDED.store(true, Ordering::SeqCst);
-        tracing::warn!("notify: audio stop not confirmed, suspending new audio until restart");
+        tracing::warn!("notify: audio player stop not confirmed, suspending new audio until restart");
     }
     outcome
 }
@@ -147,28 +147,51 @@ impl AudioExecutor for SystemAudio {
             // 平台无系统音频命令（非 macOS 语音等）：记录失败，队列继续；不回退任何播报。
             return AudioOutcome::failure("no audio command available for this platform");
         };
-        let mut child = match cmd.spawn() {
+        let child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => return AudioOutcome::failure(format!("spawn audio player: {e}")),
         };
-        let deadline = Instant::now() + timeout;
-        loop {
-            match child.try_wait() {
-                // 进程退出 = 真实播放结束。
-                Ok(Some(_)) => return AudioOutcome::success(),
-                Ok(None) if Instant::now() >= deadline => {
-                    // 到时停止并确认退出：kill 后 wait 拿到退出状态即确认。
-                    let killed = child.kill().is_ok();
-                    let confirmed = killed && child.wait().is_ok();
-                    return AudioOutcome {
-                        ok: false,
-                        error: "audio timed out".into(),
-                        timed_out: true,
-                        stopped_confirmed: confirmed,
-                    };
-                }
-                Ok(None) => std::thread::sleep(Duration::from_millis(20)),
-                Err(e) => return AudioOutcome::failure(format!("wait audio player: {e}")),
+        wait_for_exit(child, timeout)
+    }
+}
+
+/// 等待播放器子进程到终态：退出状态决定成败；到 deadline 或 `try_wait`
+/// 出错时尝试 kill + `wait` 确认停止，确认不了由调用方隔离后续音频。
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+fn wait_for_exit(mut child: std::process::Child, timeout: Duration) -> AudioOutcome {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            // 进程退出 = 真实播放结束；只有零退出算成功。
+            Ok(Some(status)) => {
+                return if status.success() {
+                    AudioOutcome::success()
+                } else {
+                    AudioOutcome::failure(format!("audio player exited: {status}"))
+                };
+            }
+            Ok(None) if Instant::now() >= deadline => {
+                // 到时停止并确认退出：尝试 kill 后 wait 拿到退出即确认。
+                let _ = child.kill();
+                let confirmed = child.wait().is_ok();
+                return AudioOutcome {
+                    ok: false,
+                    error: "audio timed out".into(),
+                    timed_out: true,
+                    stopped_confirmed: confirmed,
+                };
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Err(e) => {
+                // try_wait 失败：仍须尝试停止并确认，确认不了 → 隔离（与超时未确认同口径）。
+                let _ = child.kill();
+                let confirmed = child.wait().is_ok();
+                return AudioOutcome {
+                    ok: false,
+                    error: format!("wait audio player: {e}"),
+                    timed_out: false,
+                    stopped_confirmed: confirmed,
+                };
             }
         }
     }
@@ -275,10 +298,10 @@ impl AudioExecutor for std::sync::Mutex<TestAudioState> {
 /// 测试共用假执行器（全进程唯一注入）。
 #[cfg(any(test, feature = "test-util"))]
 pub fn test_audio() -> &'static std::sync::Mutex<TestAudioState> {
-    static AUDIO: OnceLock<std::sync::Mutex<TestAudioState>> = OnceLock::new();
+    static AUDIO: OnceLock<Arc<std::sync::Mutex<TestAudioState>>> = OnceLock::new();
     AUDIO.get_or_init(|| {
-        let state = std::sync::Mutex::new(TestAudioState::default());
-        set_audio_executor(Arc::new(state));
+        let state = Arc::new(std::sync::Mutex::new(TestAudioState::default()));
+        set_audio_executor(state.clone());
         state
     })
 }
@@ -303,11 +326,6 @@ mod tests {
     #[tokio::test]
     async fn timeout_with_confirmed_stop_does_not_suspend() {
         let _g = audio_test_lock();
-
-    /// 超时停止确认：执行器在 deadline 自停并确认 → 不隔离，后续音频可播。
-    #[tokio::test]
-    async fn timeout_with_confirmed_stop_does_not_suspend() {
-        let _g = lock_audio_test();
         let audio = test_audio();
         *audio.lock().unwrap() = TestAudioState { timeout_confirm: Some(true), ..Default::default() };
         set_timeouts(50, 50);
@@ -350,5 +368,29 @@ mod tests {
             .count();
         assert_eq!(plays_after, plays_before, "隔离后不进执行器");
         reset_audio_suspended();
+    }
+
+    /// 非零退出状态不是成功（R2 回归）：spawn `false`（退出码 1）→ 失败。
+    #[test]
+    #[cfg(unix)]
+    fn nonzero_exit_status_is_failure() {
+        let child = std::process::Command::new("/usr/bin/false")
+            .spawn()
+            .expect("spawn /usr/bin/false");
+        let out = wait_for_exit(child, Duration::from_secs(10));
+        assert!(!out.ok, "{out:?}");
+        assert!(!out.timed_out && out.stopped_confirmed, "{out:?}");
+        assert!(out.error.contains("exited"), "{out:?}");
+    }
+
+    /// 零退出状态仍是成功（R2 回归）：spawn `true` → 成功。
+    #[test]
+    #[cfg(unix)]
+    fn zero_exit_status_is_success() {
+        let child = std::process::Command::new("/usr/bin/true")
+            .spawn()
+            .expect("spawn /usr/bin/true");
+        let out = wait_for_exit(child, Duration::from_secs(10));
+        assert!(out.ok, "{out:?}");
     }
 }
