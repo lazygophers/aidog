@@ -560,6 +560,7 @@ pub async fn select_candidates_gated(
 
 /// [`select_candidates_gated`] 的重排入口（请求尝试-逐次重算）：`group_platforms=Some` 复用已读出的
 /// 分组平台列表（一次请求只读一次库），其余状态（熔断 / 降权 / 冷却等）取调用时刻的 `ctx`。
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn select_candidates_preloaded(
     db: &db::Db,
     group: &Group,
@@ -587,6 +588,7 @@ pub(crate) async fn select_candidates_preloaded(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn select_candidates_inner(
     db: &db::Db,
     group: &Group,

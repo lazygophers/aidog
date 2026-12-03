@@ -5,7 +5,7 @@ pub(super) fn mk_platform(status: PlatformStatus, until: i64) -> Platform {
     Platform {
         id: 1,
         name: "p".into(),
-        platform_type: Protocol::Anthropic.into(),
+        platform_type: Protocol::Anthropic,
         base_url: String::new(),
         api_key: String::new(),
         extra: String::new(),
