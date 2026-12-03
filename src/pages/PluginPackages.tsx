@@ -16,6 +16,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { Switch } from "../components/ui/switch";
 import { pluginPackagesApi, type UninstallImpact } from "../services/api/pluginPackages";
+import { presetProtocols, protocolLabels } from "../services/api/sideload";
 import type { PluginPackageDetail } from "../services/api/types/generated/PluginPackageDetail";
 import type { PluginPackageSummary } from "../services/api/types/generated/PluginPackageSummary";
 import { formatDateTime } from "../utils/formatters";
@@ -31,6 +32,7 @@ interface ManifestJson {
   author?: string;
   description?: string;
   permissions?: string[];
+  entries?: { id: string; preset?: unknown }[];
 }
 
 function parseManifest(json: string): ManifestJson | null {
@@ -283,6 +285,7 @@ export function PluginPackages() {
                   <TableHead>{t("plugins.entryColKind")}</TableHead>
                   <TableHead>{t("plugins.entryColStatus")}</TableHead>
                   <TableHead>{t("plugins.entryColTarget")}</TableHead>
+                  <TableHead>{t("plugins.entryColProtocol")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -297,6 +300,7 @@ export function PluginPackages() {
                         <Badge variant="outline">{statusKey ? t(statusKey) : e.status}</Badge>
                       </TableCell>
                       <TableCell className="font-mono text-sm">{e.code !== "" ? e.code : e.type}</TableCell>
+                      <TableCell className="text-sm">{e.kind === "platform" ? protocolLabels(presetProtocols(manifest?.entries?.find((entry) => entry.id === e.entry_id)?.preset), t("plugins.pluginProtocol"), selected.known_protocols).join(", ") || "—" : "—"}</TableCell>
                     </TableRow>
                   );
                 })}

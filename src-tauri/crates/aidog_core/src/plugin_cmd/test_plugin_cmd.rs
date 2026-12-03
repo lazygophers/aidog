@@ -986,10 +986,35 @@ async fn package_detail_returns_rows_entries_and_sources() {
     let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
-    let dir = write_package(&tmp.path().join("acme"), &non_official_package("acme", &["acme/models"]), false);
+    let mut package = non_official_package("acme", &["acme/models"]);
+    let endpoints = serde_json::json!([
+        {"protocol": "openai", "base_url": "https://example.test/v1"},
+        {"protocol": "glm", "base_url": "https://example.test/v1"},
+        {"protocol": " glm ", "base_url": "https://example.test/v1"},
+        {"protocol": "custom-wire", "base_url": "https://example.test/v1"},
+        {"protocol": "custom-wire", "base_url": "https://example.test/v1"},
+        {"protocol": "unknown", "base_url": "https://example.test/v1"},
+        {"protocol": "", "base_url": "https://example.test/v1"},
+        {"base_url": "https://example.test/v1"}
+    ]);
+    package["entries"][0]["preset"]["endpoints"]["default"] = endpoints.clone();
+    let dir = write_package(&tmp.path().join("acme"), &package, false);
+    let bytes = std::fs::read(dir.join(aidog_plugin::PACKAGE_FILE)).unwrap();
+    let preview = super::inspect_package_bytes(&bytes, None, &test_pubkey(), &[]).expect("preview");
+    assert_eq!(
+        preview.protocols,
+        ["openai", "glm", " glm ", "custom-wire", "custom-wire", "unknown", ""]
+    );
+    assert_eq!(preview.known_protocols, ["openai", "glm", " glm "]);
+    assert!(
+        serde_json::from_value::<aidog_db::models::PlatformEndpoint>(endpoints[3].clone()).is_err()
+    );
     install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
 
     let detail = super::package_detail(&db, "acme".into()).await.expect("detail");
+    let stored: serde_json::Value = serde_json::from_str(&detail.package.manifest_json).unwrap();
+    assert_eq!(stored["entries"][0]["preset"]["endpoints"]["default"], endpoints);
+    assert_eq!(detail.known_protocols, ["openai", "glm", " glm "]);
     assert_eq!(detail.package.id, "acme");
     assert!(!detail.package.official);
     assert!(detail.package.manifest_json.contains("acme"), "manifest 原文可读");
@@ -1105,6 +1130,7 @@ async fn inspect_preview_reports_sig_state_and_sha256() {
     assert_eq!(p.name, "acme");
     assert_eq!(p.version, "1.0.0");
     assert_eq!(p.author, "acme");
+    assert_eq!(p.protocols, vec!["openai"]);
 
     // 无签名预览：unsigned 档，不拒绝。
     let p = super::inspect_package_bytes(&bytes, None, &official, &[]).expect("unsigned preview");
