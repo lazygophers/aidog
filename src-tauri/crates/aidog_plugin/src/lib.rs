@@ -14,6 +14,7 @@ mod manifest;
 mod package;
 mod runner;
 mod signature;
+mod runtime;
 pub mod worker;
 
 #[cfg(test)]
@@ -25,6 +26,7 @@ mod test_package;
 #[cfg(test)]
 mod test_runner;
 
+pub use runtime::{AdaptError, Runtime, RuntimeLimits};
 pub use loader::{discover_plugins, LoadedPlugin};
 pub use manifest::{
     Badge, BadgeSlot, EngineReqs, FieldType, Manifest, Panel, PanelSlot, PluginKind, SettingField,

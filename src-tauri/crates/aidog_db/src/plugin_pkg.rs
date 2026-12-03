@@ -12,7 +12,7 @@
 //! - middleware 条目只落 `plugin_entry`，status='registered'（已登记、未执行）；
 //!   宿主不认识 type 不报错（schema 校验仅最小字段，类型语义归对应票）。
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -63,6 +63,44 @@ pub struct PluginPackageInstall {
     pub models: Vec<crate::models::ModelEntry>,
 }
 
+/// 同版本内容冲突判定（声明式 ↔ WASM 共用）：任一侧清单带 WASM 且清单原文不一致
+/// 即冲突。发布层与安装事务用同一份判据——内容类拒装发生在任何文件落盘之前。
+pub fn same_version_conflict(previous: &str, current: &str) -> bool {
+    let previous: serde_json::Value = serde_json::from_str(previous).unwrap_or_default();
+    let current: serde_json::Value = serde_json::from_str(current).unwrap_or_default();
+    let has_wasm = |value: &serde_json::Value| value["entries"].as_array().is_some_and(|entries| entries.iter().any(|entry| entry.get("wasm").is_some_and(|wasm| !wasm.is_null())));
+    (has_wasm(&previous) || has_wasm(&current)) && previous != current
+}
+
+/// 按 id 读单条已登记包（发布前置检查用）。
+#[track_caller]
+pub fn get_plugin_package(
+    db: &Db,
+    id: String,
+) -> impl std::future::Future<Output = Result<Option<PluginPackageRow>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, __db_caller, move |conn| {
+            conn.query_row(
+                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp
+                 FROM plugin_package WHERE id = ?1",
+                params![id],
+                |r| Ok(PluginPackageRow {
+                    id: r.get(0)?,
+                    version: r.get(1)?,
+                    official: r.get::<_, i64>(2)? != 0,
+                    manifest_json: r.get(3)?,
+                    installed_at: r.get(4)?,
+                    updated_at: r.get(5)?,
+                    trusted_author_fp: r.get(6)?,
+                }),
+            ).optional()
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
 /// 安装 / 升级：单事务完成包行 + 条目行 + 镜像行 + 旧版本残留清理。
 #[track_caller]
 pub fn install_plugin_package(
@@ -73,6 +111,16 @@ pub fn install_plugin_package(
     async move {
         db.call_traced(None, __db_caller, move |conn| {
             let tx = conn.transaction()?;
+            let existing: Option<(String, String)> = tx.query_row(
+                "SELECT version, manifest_json FROM plugin_package WHERE id = ?1",
+                params![input.package.id], |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()?;
+            if let Some((version, old)) = existing
+                && version == input.package.version
+                && same_version_conflict(&old, &input.package.manifest_json)
+            {
+                return Err(rusqlite::Error::InvalidParameterName("same version has different WASM package content".into()));
+            }
             let ts = now();
             tx.execute(
                 "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp)
@@ -205,6 +253,21 @@ pub fn install_plugin_package(
         .map_err(|e| e.to_string())
         // 写成功才失效计费缓存（镜像行被改写，同 upsert_model_entries 的钩子位置）。
         .inspect(|_| db.invalidate_model_entry_cache())
+    }
+}
+
+/// 在同一查询快照中读取活动平台条目与包清单。
+#[track_caller]
+pub fn active_plugin_manifest(db: &Db, code: String) -> impl std::future::Future<Output = Result<Option<(String, String)>, String>> + '_ {
+    let caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, caller, move |conn| {
+            conn.query_row(
+                "SELECT e.entry_id, p.manifest_json FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND e.code = ?1",
+                params![code],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()
+        }).await.map_err(|error| error.to_string())
     }
 }
 
