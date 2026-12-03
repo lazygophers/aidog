@@ -32,6 +32,9 @@ tauri = { workspace = true, optional = true }
 tauri-plugin-notification = { workspace = true, optional = true }
 tauri-plugin-autostart = { workspace = true, optional = true }
 serde = { workspace = true }
+# 插件包契约与包签名验定（#259 安装路径）。
+aidog_plugin = { path = "../aidog_plugin" }
+minisign-verify = "0.3"
 serde_json = { workspace = true }
 serde_norway = { workspace = true }
 # logo 缓存文件 → data: URL（浏览器形态没有 asset:// 协议，见 defaults.rs）。
@@ -103,7 +106,10 @@ block2 = { workspace = true }
 # 构建期把 assets/tokenizers/*.json 压成 zstd 写入 OUT_DIR（见 build.rs）。
 zstd = { workspace = true }
 
+
 [dev-dependencies]
+# 测试构造 minisign 签名文件用（仅 dev）。
+ed25519-dalek = "2"
 ctor = { workspace = true }
 # 测试禁真朗读：开 test-util 让 tts::speak 对依赖方测试也静默（test-no-real-calls.md）
 aidog_notification = { path = "../aidog_notification", features = ["test-util"] }

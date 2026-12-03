@@ -1,0 +1,13 @@
+[package]
+name = "aidog-protocol-wasm-fixture"
+version = "0.1.0"
+edition = "2021"
+
+# issue 261 WASM 验收 fixture：不在 workspace members（src-tauri/Cargo.toml members =
+# "crates/*"，本目录在 crates/ 之外），独立编译到 wasm32-unknown-unknown 验证 SDK 可用性。
+[dependencies]
+aidog_protocol = { path = "../crates/aidog_protocol" }
+# 锁到 workspace 同版本：离线复用本机 cargo 缓存（验收要求无网络）
+serde_json = "=1.0.154"
+
+[workspace]

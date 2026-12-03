@@ -1,4 +1,7 @@
 //! Codex agent 配置后端：`~/.codex/config.toml` 的 `[mcp_servers.<name>]`（TOML，stdio + streamable http）。
+//!
+//! 写路径走统一入口 `cfgwrite::update_toml`（issue #269）：读 → 合并 → 原子写；
+//! toml_edit 保留无关段落的格式与注释，解析错误带 path、不覆盖。
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -21,14 +24,6 @@ fn read_codex_toml(path: &PathBuf) -> Result<toml::Value, String> {
         return Ok(toml::Value::Table(toml::map::Map::new()));
     }
     toml::from_str(&content).map_err(|e| format!("parse config.toml: {e}"))
-}
-
-fn write_codex_toml(path: &PathBuf, root: &toml::Value) -> Result<(), String> {
-    let s = toml::to_string_pretty(root).map_err(|e| format!("serialize config.toml: {e}"))?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("create ~/.codex: {e}"))?;
-    }
-    std::fs::write(path, s).map_err(|e| format!("write config.toml: {e}"))
 }
 
 fn toml_table_to_map(
@@ -80,42 +75,25 @@ fn parse_codex_entry(v: &toml::Value) -> Option<McpConfigRaw> {
     })
 }
 
-fn build_codex_entry(cfg: &McpConfigRaw) -> toml::Value {
-    let mut tbl = toml::map::Map::new();
+fn build_codex_entry(cfg: &McpConfigRaw) -> toml_edit::Table {
+    let mut tbl = toml_edit::Table::new();
     if cfg.transport == McpTransport::Http {
-        tbl.insert("url".to_string(), toml::Value::String(cfg.url.clone()));
-        if !cfg.headers.is_empty() {
-            let h: toml::map::Map<String, toml::Value> = cfg
-                .headers
-                .iter()
-                .map(|(k, v)| (k.clone(), toml::Value::String(v.clone())))
-                .collect();
-            tbl.insert("http_headers".to_string(), toml::Value::Table(h));
+        tbl.insert("url", toml_edit::value(cfg.url.clone()));
+        for (k, v) in &cfg.headers {
+            tbl["http_headers"][k.as_str()] = toml_edit::value(v.clone());
         }
-        return toml::Value::Table(tbl);
+        return tbl;
     }
-    tbl.insert(
-        "command".to_string(),
-        toml::Value::String(cfg.command.clone()),
-    );
-    tbl.insert(
-        "args".to_string(),
-        toml::Value::Array(
-            cfg.args
-                .iter()
-                .map(|s| toml::Value::String(s.clone()))
-                .collect(),
-        ),
-    );
-    if !cfg.env.is_empty() {
-        let env_tbl: toml::map::Map<String, toml::Value> = cfg
-            .env
-            .iter()
-            .map(|(k, v)| (k.clone(), toml::Value::String(v.clone())))
-            .collect();
-        tbl.insert("env".to_string(), toml::Value::Table(env_tbl));
+    tbl.insert("command", toml_edit::value(cfg.command.clone()));
+    let mut arr = toml_edit::Array::new();
+    for a in &cfg.args {
+        arr.push(a.as_str());
     }
-    toml::Value::Table(tbl)
+    tbl.insert("args", toml_edit::Item::Value(toml_edit::Value::Array(arr)));
+    for (k, v) in &cfg.env {
+        tbl["env"][k.as_str()] = toml_edit::value(v.clone());
+    }
+    tbl
 }
 
 impl McpAgentBackend for CodexBackend {
@@ -154,15 +132,16 @@ impl McpAgentBackend for CodexBackend {
             return Ok(());
         }
         let path = codex_config_path()?;
-        let mut root = read_codex_toml(&path)?;
-        let servers = root
-            .as_table_mut()
-            .ok_or("config.toml root is not a table")?
-            .entry("mcp_servers".to_string())
-            .or_insert_with(|| toml::Value::Table(toml::map::Map::new()));
-        let servers_tbl = servers.as_table_mut().ok_or("mcp_servers is not a table")?;
-        servers_tbl.insert(name.to_string(), build_codex_entry(cfg));
-        write_codex_toml(&path, &root)
+        crate::cfgwrite::update_toml(&path, |doc| {
+            let servers = doc["mcp_servers"]
+                .or_insert(toml_edit::table())
+                .as_table_mut()
+                .ok_or("mcp_servers is not a table")?;
+            servers.insert(name, toml_edit::Item::Table(build_codex_entry(cfg)));
+            Ok(())
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
     }
 
     fn remove(&self, name: &str) -> Result<(), String> {
@@ -170,11 +149,14 @@ impl McpAgentBackend for CodexBackend {
         if !path.exists() {
             return Ok(());
         }
-        let mut root = read_codex_toml(&path)?;
-        if let Some(servers) = root.get_mut("mcp_servers").and_then(|v| v.as_table_mut()) {
-            servers.remove(name);
-        }
-        write_codex_toml(&path, &root)
+        crate::cfgwrite::update_toml(&path, |doc| {
+            if let Some(servers) = doc.get_mut("mcp_servers").and_then(|i| i.as_table_mut()) {
+                servers.remove(name);
+            }
+            Ok(())
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
     }
 }
 

@@ -1,0 +1,12 @@
+[package]
+name = "aidog_protocol"
+version = "0.1.0"
+edition = { workspace = true }
+
+# issue 261：标准协议工具 SDK。依赖隔离：禁 aidog_db / aidog_adapter / reqwest / tokio，
+# 须可编译 wasm32-unknown-unknown；serde_json 用 workspace 版（preserve_order 保持出站字段序）。
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+# 结构化日志（行为保持：畸形输入 warn 与迁移前一致；tracing wasm 兼容）
+tracing = { workspace = true }

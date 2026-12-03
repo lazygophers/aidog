@@ -3098,6 +3098,102 @@ async fn notify_non_loopback_rejected_403() {
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 }
 
+/// 票 #342 R3：入队即返回早于投递完成——worker 被占住时 HTTP 仍 200，释放后才落收件箱。
+#[tokio::test]
+async fn notify_accept_returns_before_delivery_completes() {
+    let state = make_state(test_db().await).await;
+    aidog_db::create_group(
+        &state.db,
+        aidog_db::test_support::sample_group("gknq", vec![]),
+    )
+    .await
+    .unwrap();
+    // 占住队列 worker（全局队列：同一时刻仅一条执行）。
+    let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    let (started_tx, mut started_rx) = tokio::sync::mpsc::unbounded_channel();
+    let g = gate.clone();
+    aidog_notification::queue::queue_submit_raw(Box::pin(async move {
+        started_tx.send(()).unwrap();
+        g.acquire().await.unwrap().forget();
+    }))
+    .unwrap();
+    started_rx.recv().await.unwrap();
+    let len0 = aidog_db::list_notifications(&state.db, 100).await.unwrap().len();
+    let body = Bytes::from_static(
+        br#"{"type":"task_complete","content":"queued","vars":{"project":"demo"}}"#,
+    );
+    let resp = handle_notify(
+        AxumState(state.clone()),
+        notify_ci("127.0.0.1:50000"),
+        notify_headers(Some("gknq")),
+        body,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    // 投递未发生：收件箱行数不变。
+    let early = aidog_db::list_notifications(&state.db, 100).await.unwrap();
+    assert_eq!(
+        early.len(),
+        len0,
+        "delivery must not happen before worker is released"
+    );
+    gate.add_permits(1);
+    // 释放后投递完成：收件箱新增该通知的落库行（队列 worker 串行执行）。
+    let mut delivered = false;
+    for _ in 0..200 {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        let rows = aidog_db::list_notifications(&state.db, 100).await.unwrap();
+        if rows.len() > len0 {
+            delivered = true;
+            break;
+        }
+    }
+    assert!(delivered, "queued notification must deliver after release");
+}
+
+/// 票 #342 R3：队列满时 HTTP 明确拒绝（429），不静默丢弃。
+#[tokio::test]
+async fn notify_full_queue_rejected() {
+    let state = make_state(test_db().await).await;
+    aidog_db::create_group(
+        &state.db,
+        aidog_db::test_support::sample_group("gknr", vec![]),
+    )
+    .await
+    .unwrap();
+    // 占住 worker + 填满 256 个等待位。
+    let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    let (started_tx, mut started_rx) = tokio::sync::mpsc::unbounded_channel();
+    let g = gate.clone();
+    aidog_notification::queue::queue_submit_raw(Box::pin(async move {
+        started_tx.send(()).unwrap();
+        g.acquire().await.unwrap().forget();
+    }))
+    .unwrap();
+    started_rx.recv().await.unwrap();
+    for _ in 0..256 {
+        aidog_notification::queue::queue_submit_raw(Box::pin(async {})).unwrap();
+    }
+    let body = Bytes::from_static(br#"{"type":"TaskComplete","content":"full"}"#);
+    let resp = handle_notify(
+        AxumState(state),
+        notify_ci("127.0.0.1:50000"),
+        notify_headers(Some("gknr")),
+        body,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+    // 释放 worker 让积压跑完，不污染后续测试。
+    gate.add_permits(1);
+    for _ in 0..400 {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        // 尝试入队一条 noop：成功说明等待位已腾空。
+        if aidog_notification::queue::queue_submit_raw(Box::pin(async {})).is_ok() {
+            break;
+        }
+    }
+}
+
 // ── fallback 直通：MITM 解密非 API 流量未匹配分组 → 直通原 host + 虚拟桶统计 ──
 
 /// 纯函数：is_api_endpoint 覆盖清单（主路径 + responses 子端点 + count_tokens + models）。
