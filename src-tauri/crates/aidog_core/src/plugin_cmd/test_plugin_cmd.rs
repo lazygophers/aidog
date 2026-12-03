@@ -989,6 +989,8 @@ async fn package_detail_returns_rows_entries_and_sources() {
     let mut package = non_official_package("acme", &["acme/models"]);
     let endpoints = serde_json::json!([
         {"protocol": "openai", "base_url": "https://example.test/v1"},
+        {"protocol": "glm", "base_url": "https://example.test/v1"},
+        {"protocol": " glm ", "base_url": "https://example.test/v1"},
         {"protocol": "custom-wire", "base_url": "https://example.test/v1"},
         {"protocol": "custom-wire", "base_url": "https://example.test/v1"},
         {"protocol": "unknown", "base_url": "https://example.test/v1"},
@@ -1001,16 +1003,18 @@ async fn package_detail_returns_rows_entries_and_sources() {
     let preview = super::inspect_package_bytes(&bytes, None, &test_pubkey(), &[]).expect("preview");
     assert_eq!(
         preview.protocols,
-        ["openai", "custom-wire", "custom-wire", "unknown", ""]
+        ["openai", "glm", " glm ", "custom-wire", "custom-wire", "unknown", ""]
     );
+    assert_eq!(preview.known_protocols, ["openai", "glm", " glm "]);
     assert!(
-        serde_json::from_value::<aidog_db::models::PlatformEndpoint>(endpoints[1].clone()).is_err()
+        serde_json::from_value::<aidog_db::models::PlatformEndpoint>(endpoints[3].clone()).is_err()
     );
     install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
 
     let detail = super::package_detail(&db, "acme".into()).await.expect("detail");
     let stored: serde_json::Value = serde_json::from_str(&detail.package.manifest_json).unwrap();
     assert_eq!(stored["entries"][0]["preset"]["endpoints"]["default"], endpoints);
+    assert_eq!(detail.known_protocols, ["openai", "glm", " glm "]);
     assert_eq!(detail.package.id, "acme");
     assert!(!detail.package.official);
     assert!(detail.package.manifest_json.contains("acme"), "manifest 原文可读");

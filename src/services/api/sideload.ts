@@ -4,10 +4,16 @@
 import { invoke } from "../transport";
 import { ENDPOINT_PROTOCOLS } from "../../domains/platforms/constants";
 
-export function protocolLabels(protocols: string[], pluginLabel: string): string[] {
+export function protocolLabels(protocols: string[], pluginLabel: string, knownProtocols: string[] = []): string[] {
   return [...new Set(protocols
-    .filter((protocol) => protocol.trim() !== "" && protocol.trim().toLowerCase() !== "unknown")
-    .map((protocol) => ENDPOINT_PROTOCOLS.find((item) => item.value === protocol)?.label ?? pluginLabel))];
+    .filter((protocol) => {
+      const value = protocol.trim().replace(/^"+|"+$/g, "").trim().toLowerCase();
+      return value !== "" && value !== "unknown";
+    })
+    .map((protocol) => {
+      const value = protocol.trim().replace(/^"+|"+$/g, "");
+      return ENDPOINT_PROTOCOLS.find((item) => item.value === value)?.label ?? (knownProtocols.includes(protocol) ? value : pluginLabel);
+    }))];
 }
 
 export function presetProtocols(preset: unknown): string[] {
@@ -30,6 +36,7 @@ export interface PluginSideloadPreview {
   description: string;
   permissions: string[];
   protocols: string[];
+  known_protocols: string[];
   official: boolean;
   trusted: boolean;
   author_fingerprint: string;

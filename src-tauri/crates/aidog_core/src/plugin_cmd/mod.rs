@@ -100,6 +100,28 @@ pub struct PluginPackageDetail {
     pub package: aidog_db::PluginPackageRow,
     pub entries: Vec<aidog_db::PluginEntryRow>,
     pub sources: Vec<PluginPackageSource>,
+    pub known_protocols: Vec<String>,
+}
+
+fn known_declared_protocols(json: &str) -> Vec<String> {
+    let Ok(manifest) = serde_json::from_str::<serde_json::Value>(json) else {
+        return Vec::new();
+    };
+    manifest
+        .get("entries")
+        .and_then(|value| value.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.get("preset")?.get("endpoints")?.as_object())
+        .flat_map(|branches| branches.values())
+        .filter_map(|branch| branch.as_array())
+        .flatten()
+        .filter_map(|endpoint| endpoint.get("protocol").and_then(|value| value.as_str()))
+        .filter(|raw| {
+            aidog_db::models::Protocol::from_db_str(raw) != aidog_db::models::Protocol::Unknown
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 /// 包详情读取（命令与测试共用）。
@@ -120,7 +142,13 @@ pub async fn package_detail(db: &aidog_db::Db, package_id: String) -> Result<Plu
         .into_iter()
         .map(|(code, source)| PluginPackageSource { code, source })
         .collect();
-    Ok(PluginPackageDetail { package, entries, sources })
+    let known_protocols = known_declared_protocols(&package.manifest_json);
+    Ok(PluginPackageDetail {
+        package,
+        entries,
+        sources,
+        known_protocols,
+    })
 }
 
 /// URL 安装入参（#273）：清单 URL，签名取 `<URL>.sig`（缺失按无签名处理）。
@@ -155,6 +183,7 @@ pub struct PluginSideloadPreview {
     pub description: String,
     pub permissions: Vec<String>,
     pub protocols: Vec<String>,
+    pub known_protocols: Vec<String>,
     pub official: bool,
     pub trusted: bool,
     /// 命中受信作者时为其指纹，否则空串。
@@ -223,8 +252,11 @@ fn inspect_package_bytes(
         .filter_map(|endpoint| endpoint.get("protocol").and_then(|value| value.as_str()))
         .map(str::to_owned)
         .collect();
+    let known_protocols =
+        known_declared_protocols(std::str::from_utf8(bytes).map_err(|e| e.to_string())?);
     Ok(PluginSideloadPreview {
         protocols,
+        known_protocols,
         source: String::new(),
         name: manifest.name,
         version: manifest.version.to_string(),
