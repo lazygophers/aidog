@@ -108,6 +108,43 @@ async fn mk_db_group_mode(
     g
 }
 
+#[tokio::test]
+async fn disabled_package_excludes_single_and_multiple_platforms() {
+    let db = mk_test_db().await;
+    let p = mk_db_platform(&db, "packaged").await;
+    let group = mk_db_group(&db, "packaged-group", &[p.id]).await;
+    db::install_plugin_package(&db, db::PluginPackageInstall {
+        package: db::PluginPackageRow {
+            id: "package".into(), version: "1".into(), official: true,
+            trusted_author_fp: String::new(), enabled: true, manifest_json: "{}".into(),
+            installed_at: 0, updated_at: 0,
+        },
+        entries: vec![db::PluginEntryRow {
+            package_id: "package".into(), entry_id: "platform".into(),
+            kind: "platform".into(), status: "active".into(), code: "anthropic".into(),
+            r#type: String::new(), config_json: "{}".into(),
+        }],
+        presets: vec![], models: vec![],
+    }).await.unwrap();
+    db::set_plugin_package_enabled(&db, "package".into(), false).await.unwrap();
+    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat).await.unwrap();
+    assert!(inputs.group_platforms.is_empty());
+    let other = db::create_platform(&db, CreatePlatform {
+        name: "other".into(), platform_type: Protocol::OpenAI,
+        base_url: "https://example.invalid".into(), api_key: "k".into(),
+        extra: String::new(), models: None, available_models: None, endpoints: None,
+        manual_budgets: None, auto_group: None, join_group_ids: None,
+        expires_at: None, quota_source: None,
+    }).await.unwrap();
+    let group = mk_db_group(&db, "mixed-group", &[p.id, other.id]).await;
+    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat).await.unwrap();
+    assert_eq!(inputs.group_platforms.len(), 1);
+    assert_eq!(inputs.group_platforms[0].platform.id, other.id);
+    db::set_plugin_package_enabled(&db, "package".into(), true).await.unwrap();
+    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat).await.unwrap();
+    assert_eq!(inputs.group_platforms.len(), 2);
+}
+
 /// 单平台分组：唯一平台熔断 Open 时仍必请求（无视状态），不踢空 blackhole。
 #[tokio::test]
 async fn single_platform_forces_request_when_circuit_broken() {
