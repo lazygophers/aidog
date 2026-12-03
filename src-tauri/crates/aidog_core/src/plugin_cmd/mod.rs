@@ -154,6 +154,7 @@ pub struct PluginSideloadPreview {
     pub author: String,
     pub description: String,
     pub permissions: Vec<String>,
+    pub protocols: Vec<String>,
     pub official: bool,
     pub trusted: bool,
     /// 命中受信作者时为其指纹，否则空串。
@@ -207,7 +208,16 @@ fn inspect_package_bytes(
         SigOutcome::Trusted(fp) => (false, true, fp, "trusted"),
         SigOutcome::Unmatched => (false, false, String::new(), "untrusted"),
     };
+    let protocols = manifest.entries.iter()
+        .filter_map(|entry| entry.preset.get("endpoints").and_then(|value| value.as_object()))
+        .flat_map(|branches| branches.values())
+        .filter_map(|branch| branch.as_array())
+        .flatten()
+        .filter_map(|endpoint| endpoint.get("protocol").and_then(|value| value.as_str()))
+        .map(str::to_owned)
+        .collect();
     Ok(PluginSideloadPreview {
+        protocols,
         source: String::new(),
         name: manifest.name,
         version: manifest.version.to_string(),

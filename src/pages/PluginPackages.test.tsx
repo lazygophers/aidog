@@ -19,7 +19,7 @@ const MANIFEST = JSON.stringify({
   author: "AiDog",
   description: "official bundle",
   permissions: ["network", "settings"],
-  entries: [],
+  entries: [{ id: "glm", preset: { endpoints: { default: [{ protocol: "openai" }, { protocol: "custom-wire" }] } } }],
 });
 
 const SUMMARY = [
@@ -89,8 +89,11 @@ describe("PluginPackages", () => {
     expect(detail.textContent).toContain("glm-family");
     expect(screen.getByTestId("pkg-permissions").textContent).toContain("network");
     expect(screen.getByTestId("pkg-permissions").textContent).toContain("settings");
-    expect(screen.getByTestId("pkg-entry-glm")).toBeTruthy();
-    expect(screen.getByTestId("pkg-entry-logger")).toBeTruthy();
+    const platform = screen.getByTestId("pkg-entry-glm");
+    expect(platform.textContent).toContain("OpenAI Chat");
+    expect(platform.textContent).toContain("plugins.pluginProtocol");
+    expect(platform.textContent).not.toContain("custom-wire");
+    expect(screen.getByTestId("pkg-entry-logger").textContent).toContain("example.http-logger");
     expect(screen.getByTestId("pkg-source-glm").textContent).toContain("plugins.sourceBundled");
   });
 

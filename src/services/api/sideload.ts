@@ -2,6 +2,24 @@
 // 类型对齐后端 tauri_command! 结构（snake_case wire 字段）。
 
 import { invoke } from "../transport";
+import { ENDPOINT_PROTOCOLS } from "../../domains/platforms/constants";
+
+export function protocolLabels(protocols: string[], pluginLabel: string): string[] {
+  return [...new Set(protocols.map((protocol) =>
+    ENDPOINT_PROTOCOLS.find((item) => item.value === protocol)?.label ?? pluginLabel,
+  ))];
+}
+
+export function presetProtocols(preset: unknown): string[] {
+  if (!preset || typeof preset !== "object" || !("endpoints" in preset)) return [];
+  const endpoints = preset.endpoints;
+  if (!endpoints || typeof endpoints !== "object") return [];
+  return Object.values(endpoints).flatMap((branch) =>
+    Array.isArray(branch) ? branch.flatMap((endpoint) =>
+      typeof endpoint?.protocol === "string" ? [endpoint.protocol] : [],
+    ) : [],
+  );
+}
 
 /** 检查结果（安装确认预览；sig_state: unsigned / official / trusted / untrusted）。 */
 export interface PluginSideloadPreview {
@@ -11,6 +29,7 @@ export interface PluginSideloadPreview {
   author: string;
   description: string;
   permissions: string[];
+  protocols: string[];
   official: boolean;
   trusted: boolean;
   author_fingerprint: string;

@@ -1651,6 +1651,8 @@
   "plugins.entryColKind": "Kind",
   "plugins.entryColStatus": "Status",
   "plugins.entryColTarget": "Platform / type",
+  "plugins.entryColProtocol": "Protocol",
+  "plugins.pluginProtocol": "Plugin protocol",
   "plugins.kindPlatform": "Platform",
   "plugins.kindMiddleware": "Middleware",
   "plugins.entryStatusActive": "Active",

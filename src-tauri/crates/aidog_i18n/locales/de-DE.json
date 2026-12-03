@@ -1739,6 +1739,8 @@
   "plugins.entryColKind": "Art",
   "plugins.entryColStatus": "Status",
   "plugins.entryColTarget": "Plattform / Typ",
+  "plugins.entryColProtocol": "Protokoll",
+  "plugins.pluginProtocol": "Plugin-Protokoll",
   "plugins.kindPlatform": "Plattform",
   "plugins.kindMiddleware": "Middleware",
   "plugins.entryStatusActive": "Aktiv",

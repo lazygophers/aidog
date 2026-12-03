@@ -1739,6 +1739,8 @@
   "plugins.entryColKind": "種類",
   "plugins.entryColStatus": "状態",
   "plugins.entryColTarget": "プラットフォーム / タイプ",
+  "plugins.entryColProtocol": "プロトコル",
+  "plugins.pluginProtocol": "プラグインプロトコル",
   "plugins.kindPlatform": "プラットフォーム",
   "plugins.kindMiddleware": "ミドルウェア",
   "plugins.entryStatusActive": "有効",

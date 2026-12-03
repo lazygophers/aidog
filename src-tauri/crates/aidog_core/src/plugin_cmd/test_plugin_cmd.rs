@@ -1105,6 +1105,7 @@ async fn inspect_preview_reports_sig_state_and_sha256() {
     assert_eq!(p.name, "acme");
     assert_eq!(p.version, "1.0.0");
     assert_eq!(p.author, "acme");
+    assert_eq!(p.protocols, vec!["openai"]);
 
     // 无签名预览：unsigned 档，不拒绝。
     let p = super::inspect_package_bytes(&bytes, None, &official, &[]).expect("unsigned preview");
