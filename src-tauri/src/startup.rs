@@ -90,6 +90,7 @@ pub fn run() {
             aidog_core::platform_cmd::platform::platform_set_tray,
             aidog_core::platform_cmd::model_fetch::platform_fetch_models,
             aidog_core::plugin_cmd::plugin_install,
+            aidog_core::plugin_cmd::plugin_rollback,
             aidog_core::plugin_cmd::plugin_package_list,
             // Batch Operations
             aidog_core::platform_cmd::batch::batch_delete_platforms,
