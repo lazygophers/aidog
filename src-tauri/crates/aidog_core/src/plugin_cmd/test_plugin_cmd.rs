@@ -1206,3 +1206,46 @@ async fn disabled_package_platforms_leave_presets_doc() {
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
     assert!(present(&doc, "glm"), "重新启用 → 平台恢复可选");
 }
+
+/// #285 R2/R3：宿主版本过低或接口版本无法识别 → 激活拒绝（错误含原因），
+/// 已装旧版本的注册与启用状态不变，仍可服务。
+#[tokio::test]
+async fn incompatible_package_rejected_preserving_active_version() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
+    let db = test_db().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let v1 = write_package(&tmp.path().join("v1"), &non_official_package("acmever", &["acmever/a"]), false);
+    install_package_from_dir(&db, &v1, &test_pubkey(), &[], &[], None).await.unwrap();
+
+    // 升级包 engines.aidog 要求未来宿主版本 → 当前宿主版本过低，拒绝
+    let mut update = non_official_package("acmever", &["acmever/a"]);
+    update["version"] = serde_json::json!("2.0.0");
+    update["engines"] = serde_json::json!({ "aidog": ">=99.0.0" });
+    let v2 = write_package(&tmp.path().join("v2"), &update, false);
+    let error = install_package_from_dir(&db, &v2, &test_pubkey(), &[], &[], None).await.unwrap_err();
+    assert!(error.contains("package.engines.aidog") && error.contains("99.0.0"), "error: {error}");
+    let packages = aidog_db::list_plugin_packages(&db).await.unwrap();
+    assert_eq!(packages.len(), 1);
+    assert_eq!(packages[0].version, "1.0.0");
+    assert!(packages[0].enabled, "旧版本启用状态不变");
+    assert_eq!(aidog_db::plugin_entries_of(&db, "acmever".into()).await.unwrap()[0].status, "active");
+
+    // 接口版本无法识别 → 同样拒绝，旧版本原样
+    let mut update = non_official_package("acmever", &["acmever/a"]);
+    update["version"] = serde_json::json!("2.0.0");
+    update["entries"][0]["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"99", "sha256":"0".repeat(64)});
+    let v3 = write_package(&tmp.path().join("v3"), &update, false);
+    let error = install_package_from_dir(&db, &v3, &test_pubkey(), &[], &[], None).await.unwrap_err();
+    assert!(error.contains("wasm.interface_version"), "error: {error}");
+    let packages = aidog_db::list_plugin_packages(&db).await.unwrap();
+    assert_eq!(packages.len(), 1);
+    assert_eq!(packages[0].version, "1.0.0");
+
+    // R3：被拒版本回退为兼容内容 → 旧版本仍可被正常升级替换（服务恢复路径畅通）
+    let mut good = non_official_package("acmever", &["acmever/a"]);
+    good["version"] = serde_json::json!("2.0.0");
+    let v4 = write_package(&tmp.path().join("v4"), &good, false);
+    install_package_from_dir(&db, &v4, &test_pubkey(), &[], &[], None).await.unwrap();
+    assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "2.0.0");
+}
