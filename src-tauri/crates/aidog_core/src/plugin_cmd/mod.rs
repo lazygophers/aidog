@@ -10,6 +10,51 @@ use std::path::Path;
 
 static VERSION_SWITCH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// 在途版本引用计数（(package_id, version) → 持有数）。
+///
+/// 语义（issue #374）：在 `VERSION_SWITCH_LOCK` 之外读版本目录的代码（未来的
+/// 插件执行运行时、在途转发等）必须经 [`pinned_version`] 持引用、guard drop 时
+/// 释放；引用计数按持有次数累加（嵌套持有安全）。`0→1` 的跃迁由
+/// [`pinned_version`] 在 `VERSION_SWITCH_LOCK` 内完成：cleanup 持同一把锁做
+/// 「判定 + 删除」，判定时为 0 的引用不可能在删除前变为 1，不存在「引用刚
+/// 出现又删掉」的窗口；判定时 ≥1 的引用只会在 snapshot 之后递减，cleanup
+/// 照常跳过不删。释放（1→0）不取锁：递减不影响已做出的跳过判定。
+static VERSION_PINS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(String, String), usize>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// 持有一个版本目录的在途引用；drop 时释放。见 [`VERSION_PINS`]。
+/// 当前唯一调用方是测试：插件执行运行时（后续票）接请求路径时改成本 pin 的消费者。
+#[allow(dead_code)]
+pub(crate) async fn pinned_version(id: &str, version: &str) -> VersionPinGuard {
+    // 0→1 跃迁持 VERSION_SWITCH_LOCK，与 cleanup 的「snapshot + 判定 + 删除」互斥。
+    let _switch = VERSION_SWITCH_LOCK.lock().await;
+    {
+        let mut pins = VERSION_PINS.lock().unwrap();
+        *pins.entry((id.to_string(), version.to_string())).or_default() += 1;
+    }
+    VersionPinGuard { key: (id.to_string(), version.to_string()) }
+}
+
+pub(crate) struct VersionPinGuard {
+    key: (String, String),
+}
+
+impl Drop for VersionPinGuard {
+    fn drop(&mut self) {
+        let mut pins = VERSION_PINS.lock().unwrap();
+        if let Some(count) = pins.get_mut(&self.key) {
+            *count -= 1;
+            if *count == 0 {
+                pins.remove(&self.key);
+            }
+        }
+    }
+}
+
+fn pinned_version_set() -> std::collections::HashSet<(String, String)> {
+    VERSION_PINS.lock().unwrap().keys().cloned().collect()
+}
+
 use aidog_db::{list_plugin_entries, list_plugin_packages, refresh_presets_cache};
 use aidog_plugin::{
     check_platform_code, detect_official, parse_package_manifest, EntryKind, PACKAGE_FILE,
@@ -110,15 +155,16 @@ pub async fn plugin_package_list() -> Result<Vec<PluginPackageSummary>, String> 
 }
 }
 
-/// 保守维护入口；未接入在途引用时不扫描或删除版本。
+/// 保守维护入口：退役超 7 天且无引用（非当前版本、无在途 pin）的版本目录删除。
+/// 在途引用 snapshot 与判定、删除同持 `VERSION_SWITCH_LOCK`（见 [`VERSION_PINS`]），
+/// 判定为无引用的版本不可能在删除前被新引用命中，无「刚出现又删掉」竞态窗口。
 pub(crate) async fn cleanup_retired_versions(
     db: &aidog_db::Db,
     root: &Path,
     now: i64,
-    in_flight: Option<&std::collections::HashSet<(String, String)>>,
 ) -> Result<(), String> {
-    let Some(in_flight) = in_flight else { return Ok(()); };
     let _guard = VERSION_SWITCH_LOCK.lock().await;
+    let in_flight = pinned_version_set();
     for package in list_plugin_packages(db).await? {
         for kind in ["platform", "middleware"] {
             let parent = root.join(kind).join(&package.id);
