@@ -1715,6 +1715,8 @@
   "plugins.pkgColEntries": "Записи",
   "plugins.pkgColVersion": "Версия",
   "plugins.pkgColInstalledAt": "Установлено",
+  "plugins.pkgColEnabled": "Вкл/Выкл",
+  "plugins.pkgToggleError": "Не удалось переключить: ",
   "plugins.pkgColActions": "Действия",
   "plugins.originOfficial": "Официальный",
   "plugins.originSideload": "Сторонний",

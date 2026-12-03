@@ -1613,6 +1613,7 @@ fn merge_presets_doc_sideload_row_beats_newer_bundled() {
         [("glm_coding", sideload.as_str())],
         Some(bundled_stamp - 1000),
         &["glm_coding"],
+        &[],
     );
     assert_eq!(
         doc["protocols"]["glm_coding"]["homepage"],
@@ -1624,6 +1625,29 @@ fn merge_presets_doc_sideload_row_beats_newer_bundled() {
         r#"{{"last_updated":{},"homepage":"https://stale"}}"#,
         bundled_stamp - 1
     );
-    let doc2 = merge_presets_doc_with_sideload([("glm_coding", stale.as_str())], Some(bundled_stamp - 1), &[]);
+    let doc2 = merge_presets_doc_with_sideload([("glm_coding", stale.as_str())], Some(bundled_stamp - 1), &[], &[]);
     assert_ne!(doc2["protocols"]["glm_coding"]["homepage"], "https://stale");
+}
+
+/// #363：hidden code（停用包平台）DB 行与 bundled 补齐双双剔除；
+/// 非 hidden 的普通内置平台与 sideload 行为不变。
+#[test]
+fn merge_presets_doc_hidden_code_drops_bundled_fill() {
+    let stale = r#"{"last_updated":1}"#;
+    let doc = merge_presets_doc_with_sideload(
+        [("glm_coding", stale)],
+        Some(1),
+        &["glm_coding"],
+        &["glm"],
+    );
+    let protocols = doc["protocols"].as_object().expect("protocols");
+    assert!(!protocols.contains_key("glm"), "停用包平台不得经 bundled 补回");
+    assert!(
+        protocols.contains_key("glm_coding"),
+        "未停用的 sideload 行照常胜出"
+    );
+    assert!(
+        protocols.contains_key("anthropic"),
+        "普通内置平台不受 hidden 影响"
+    );
 }

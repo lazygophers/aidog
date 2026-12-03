@@ -14,6 +14,7 @@ fn pkg_row(id: &str, version: &str) -> PluginPackageRow {
         manifest_json: format!(r#"{{"id":"{id}","version":"{version}"}}"#),
         installed_at: 1000,
         updated_at: 1000,
+        enabled: true,
     }
 }
 
@@ -397,4 +398,36 @@ async fn package_row_persists_trusted_author_fp() {
     assert_eq!(all.len(), 1);
     assert!(!all[0].official);
     assert_eq!(all[0].trusted_author_fp, "fp0000000000000c");
+}
+
+#[tokio::test]
+async fn package_toggle_persists_and_upgrade_preserves_it() {
+    let db = test_db().await;
+    install_plugin_package(&db, install("acme", &["acmeplat"], false))
+        .await
+        .unwrap();
+    // 缺省启用。
+    let all = list_plugin_packages(&db).await.unwrap();
+    assert!(all[0].enabled);
+
+    // 停用持久化 + 停用 code 进 disabled 集。
+    set_plugin_package_enabled(&db, "acme".into(), false).await.unwrap();
+    let all = list_plugin_packages(&db).await.unwrap();
+    assert!(!all[0].enabled);
+    assert_eq!(
+        disabled_package_platform_codes(&db).await.unwrap(),
+        vec!["acmeplat".to_string()]
+    );
+
+    // 同 id 重装（升级）不复活用户停用选择。
+    install_plugin_package(&db, install("acme", &["acmeplat"], false))
+        .await
+        .unwrap();
+    let all = list_plugin_packages(&db).await.unwrap();
+    assert!(!all[0].enabled);
+
+    // 重新启用后 disabled 集清空；不存在的包报错。
+    set_plugin_package_enabled(&db, "acme".into(), true).await.unwrap();
+    assert!(disabled_package_platform_codes(&db).await.unwrap().is_empty());
+    assert!(set_plugin_package_enabled(&db, "nope".into(), false).await.is_err());
 }

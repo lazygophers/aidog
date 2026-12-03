@@ -1627,6 +1627,8 @@
   "plugins.pkgColEntries": "条目",
   "plugins.pkgColVersion": "版本",
   "plugins.pkgColInstalledAt": "安装时间",
+  "plugins.pkgColEnabled": "启停",
+  "plugins.pkgToggleError": "启停失败：",
   "plugins.pkgColActions": "操作",
   "plugins.originOfficial": "官方",
   "plugins.originSideload": "侧载",

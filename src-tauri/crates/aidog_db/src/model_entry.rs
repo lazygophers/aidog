@@ -879,7 +879,14 @@ pub async fn presets_doc_json(db: &Db) -> Result<String, String> {
 
 /// [`presets_doc_json`] 的未序列化版本（调用方只需查其中一两个字段时别再解析一遍文本）。
 pub async fn presets_doc_value(db: &Db) -> Result<serde_json::Value, String> {
-    let rows = select_platform_presets(db).await?;
+    let mut rows = select_platform_presets(db).await?;
+    // 停用包的平台不进文档（#363 添加平台入口声明层）：DB 行剔除 + bundled 不补回
+    // （含被包覆盖的内置 code）；平台 status 三态不受影响，路由排除归 #267+。
+    let disabled_owned = crate::disabled_package_platform_codes(db).await?;
+    let disabled: Vec<&str> = disabled_owned.iter().map(|s| s.as_str()).collect();
+    if !disabled.is_empty() {
+        rows.retain(|r| !disabled.contains(&r.code.as_str()));
+    }
     let last_updated = rows.iter().map(|r| r.updated_at).max().map(|ms| ms / 1000);
     // sideload 行（插件包）无条件胜 bundled，不比 last_updated（#259 审查修复）。
     let sideload_owned = crate::sideload_preset_codes(db).await?;
@@ -889,6 +896,7 @@ pub async fn presets_doc_value(db: &Db) -> Result<serde_json::Value, String> {
             .map(|r| (r.code.as_str(), r.preset_data.as_str())),
         last_updated,
         &sideload,
+        &disabled,
     ))
 }
 
