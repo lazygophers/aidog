@@ -198,18 +198,19 @@ fn wait_for_exit(mut child: std::process::Child, timeout: Duration) -> AudioOutc
 }
 
 /// 提示音命令（与 tts::play_beep 同平台选择；None 交由调用方记录失败）。
+/// 各 cfg 块以块尾表达式给值（同平台仅一块存活并成为函数尾）。
 fn sound_command() -> Option<std::process::Command> {
     #[cfg(target_os = "macos")]
     {
         let mut c = std::process::Command::new("afplay");
         c.arg("/System/Library/Sounds/Pop.aiff");
-        return Some(c);
+        Some(c)
     }
     #[cfg(target_os = "windows")]
     {
         let mut c = std::process::Command::new("powershell");
         c.args(["-NoProfile", "-Command", "[console]::Beep(800, 200)"]);
-        return Some(c);
+        Some(c)
     }
     #[cfg(target_os = "linux")]
     {
@@ -217,9 +218,10 @@ fn sound_command() -> Option<std::process::Command> {
         if std::path::Path::new(BELL).exists() {
             let mut c = std::process::Command::new("paplay");
             c.arg(BELL);
-            return Some(c);
+            Some(c)
+        } else {
+            None
         }
-        None
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     None
@@ -307,15 +309,15 @@ pub fn test_audio() -> &'static std::sync::Mutex<TestAudioState> {
 }
 
 /// 全局假执行器 + 超时配置 + 隔离位是进程级单例：音频相关测试串行持锁。
-#[cfg(any(test, feature = "test-util"))]
-pub(crate) static AUDIO_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// 仅 crate 内测试使用（依赖方经 test-util 只取 tts 静默）；test-util 构建的 lib 目标
+/// 无调用方，收窄为 cfg(test) 避免 clippy dead_code 硬错。
+/// tokio::sync::Mutex：async 测试跨 `.await` 持锁（std MutexGuard 跨 await 是 clippy 硬错）。
+#[cfg(test)]
+pub(crate) static AUDIO_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-#[cfg(any(test, feature = "test-util"))]
-pub(crate) fn audio_test_lock() -> std::sync::MutexGuard<'static, ()> {
-    match AUDIO_TEST_LOCK.lock() {
-        Ok(g) => g,
-        Err(p) => p.into_inner(),
-    }
+#[cfg(test)]
+pub(crate) async fn audio_test_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    AUDIO_TEST_LOCK.lock().await
 }
 
 #[cfg(test)]
@@ -325,7 +327,7 @@ mod tests {
     /// 超时停止确认：执行器在 deadline 自停并确认 → 不隔离，后续音频可播。
     #[tokio::test]
     async fn timeout_with_confirmed_stop_does_not_suspend() {
-        let _g = audio_test_lock();
+        let _g = audio_test_lock().await;
         let audio = test_audio();
         *audio.lock().unwrap() = TestAudioState { timeout_confirm: Some(true), ..Default::default() };
         set_timeouts(50, 50);
@@ -341,7 +343,7 @@ mod tests {
     /// 挂起超时且无法确认停止 → 置位隔离，后续音频不再启动。
     #[tokio::test]
     async fn unconfirmed_stop_suspends_new_audio() {
-        let _g = audio_test_lock();
+        let _g = audio_test_lock().await;
         let audio = test_audio();
         *audio.lock().unwrap() = TestAudioState { timeout_confirm: Some(false), ..Default::default() };
         set_timeouts(50, 50);
