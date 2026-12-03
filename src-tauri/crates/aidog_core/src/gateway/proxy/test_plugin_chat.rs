@@ -556,7 +556,8 @@ async fn disabled_package_platform_not_routable_end_to_end() {
         messages_request("gkdead", &chat_body("demo-model")),
     )
     .await;
-    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+    // decision.rs::route_fallback_status 将过滤后的空分组映射为 501。
+    assert_eq!(resp.status(), StatusCode::NOT_IMPLEMENTED);
     assert_eq!(
         upstream.1.lock().unwrap().len(),
         0,
