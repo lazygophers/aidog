@@ -31,19 +31,27 @@ pub fn normalize_quota_source(s: &str) -> String {
 pub const PLATFORM_COLUMNS: &str = "id, name, platform_type, base_url, api_key, extra, models, available_models, endpoints, enabled, created_at, updated_at, est_balance_remaining, est_coding_plan, last_real_query_at, estimate_count, show_in_tray, tray_display, sort_order, manual_budgets, status, auto_disabled_until, auto_disable_strikes, expires_at, last_error, last_error_at, quota_script, rate_limit, quota_source";
 
 /// 读取原始平台标识，避免未知协议经枚举转换后丢失。
+/// `#[track_caller]` 须在返回 `impl Future` 的同步签名上（async fn 上是 no-op warning）。
 #[track_caller]
-pub async fn platform_raw_type(db: &Db, id: u64) -> Result<Option<String>, String> {
+pub fn platform_raw_type(db: &Db, id: u64) -> impl std::future::Future<Output = Result<Option<String>, String>> + '_ {
     let caller = std::panic::Location::caller();
-    db.call_read_platform_traced(None, caller, move |conn| {
-        conn.query_row(
-            "SELECT platform_type FROM platform WHERE id = ?1 AND deleted_at = 0",
-            params![id],
-            |row| row.get(0),
-        )
-        .optional()
-    })
-    .await
-    .map_err(|error| error.to_string())
+    async move {
+        db.call_read_platform_traced(None, caller, move |conn| {
+            conn.query_row(
+                "SELECT platform_type FROM platform WHERE id = ?1 AND deleted_at = 0",
+                params![id as i64],
+                |row| row.get(0),
+            )
+            .optional()
+        })
+        .await
+        .map_err(|error| error.to_string())
+    }
+}
+
+/// 原始类型字段解码：字段可能是 JSON 字符串或裸值，统一还原为裸 code。
+pub fn decode_platform_type(raw: String) -> String {
+    serde_json::from_str::<String>(&raw).unwrap_or(raw)
 }
 
 /// 从查询行构造 Platform
