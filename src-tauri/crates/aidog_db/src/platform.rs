@@ -30,6 +30,22 @@ pub fn normalize_quota_source(s: &str) -> String {
 
 pub const PLATFORM_COLUMNS: &str = "id, name, platform_type, base_url, api_key, extra, models, available_models, endpoints, enabled, created_at, updated_at, est_balance_remaining, est_coding_plan, last_real_query_at, estimate_count, show_in_tray, tray_display, sort_order, manual_budgets, status, auto_disabled_until, auto_disable_strikes, expires_at, last_error, last_error_at, quota_script, rate_limit, quota_source";
 
+/// 读取原始平台标识，避免未知协议经枚举转换后丢失。
+#[track_caller]
+pub async fn platform_raw_type(db: &Db, id: u64) -> Result<Option<String>, String> {
+    let caller = std::panic::Location::caller();
+    db.call_read_platform_traced(None, caller, move |conn| {
+        conn.query_row(
+            "SELECT platform_type FROM platform WHERE id = ?1 AND deleted_at = 0",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 /// 从查询行构造 Platform
 pub fn row_to_platform(row: &rusqlite::Row) -> SqlResult<Platform> {
     let platform_type_str: String = row.get(2)?;
@@ -481,6 +497,7 @@ pub fn update_platform(
             auto_disable_strikes = 0;
         }
 
+        let platform_type_changed = input.platform_type.is_some();
         let platform_type = input
             .platform_type
             .unwrap_or(existing.platform_type.clone());
@@ -553,7 +570,8 @@ pub fn update_platform(
             ..existing
         };
 
-        let platform_type_str = serde_json::to_string(&updated.platform_type).unwrap();
+        let platform_type_str = platform_type_changed
+            .then(|| serde_json::to_string(&updated.platform_type).unwrap());
         let models_str = serialize_models(&updated.models);
         let available_str = serialize_available_models(&updated.available_models);
         let endpoints_str = serialize_endpoints(&updated.endpoints);
@@ -580,7 +598,7 @@ pub fn update_platform(
                 // name 唯一性：改名为已存在名字时自动加随机后缀（排除自身；2026-09-28 拍板）
                 let name = unique_platform_name(conn, &name, Some(id));
                 conn.execute(
-                    "UPDATE platform SET name=?1, platform_type=?2, base_url=?3, api_key=?4, extra=?5, models=?6, available_models=?7, endpoints=?8, enabled=?9, updated_at=?10, manual_budgets=?11, status=?12, auto_disabled_until=?13, auto_disable_strikes=?14, expires_at=?15, quota_script=?16, quota_source=?17 WHERE id=?18",
+                    "UPDATE platform SET name=?1, platform_type=COALESCE(?2, platform_type), base_url=?3, api_key=?4, extra=?5, models=?6, available_models=?7, endpoints=?8, enabled=?9, updated_at=?10, manual_budgets=?11, status=?12, auto_disabled_until=?13, auto_disable_strikes=?14, expires_at=?15, quota_script=?16, quota_source=?17 WHERE id=?18",
                     params![
                         name,
                         platform_type_str,
