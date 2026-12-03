@@ -331,26 +331,28 @@ async fn registered_plugin_platform_forwards_nonstream_and_bills_raw_code() {
         std::str::from_utf8(&body).unwrap().contains("msg_1"),
         "应回传上游响应: {body:?}"
     );
-    let caps = upstream.1.lock().unwrap();
-    assert_eq!(caps.len(), 1, "恰一次上游调用");
-    // 出站 URL：base_url + 协议路径（anthropic 透传 = /v1/messages，stub base_url 无路径段）。
-    assert_eq!(caps[0].uri, "/v1/messages", "出站应落 base_url + /v1/messages");
-    // 认证头：平台 api_key 经既有 anthropic 认证通道（x-api-key）落上游。
-    let api_key = caps[0]
-        .headers
-        .iter()
-        .find(|(k, _)| k == "x-api-key")
-        .map(|(_, v)| v.as_str());
-    assert_eq!(api_key, Some("sk-acme-test-key"), "平台 api_key 应以 x-api-key 落上游");
-    // 模型链首：default 槽链 ["demo-model","demo-model-b"]，出站 body.model = 链首。
-    let outbound_model = serde_json::from_str::<serde_json::Value>(&caps[0].body)
-        .unwrap()
-        .get("model")
-        .and_then(|m| m.as_str())
-        .unwrap_or("")
-        .to_string();
-    assert_eq!(outbound_model, "demo-model", "出站 body.model 应为模型链链首");
-    drop(caps);
+    // 锁收进作用域块（clippy await-holding-lock 对 drop 位置不敏感，块终结即释放）。
+    {
+        let caps = upstream.1.lock().unwrap();
+        assert_eq!(caps.len(), 1, "恰一次上游调用");
+        // 出站 URL：base_url + 协议路径（anthropic 透传 = /v1/messages，stub base_url 无路径段）。
+        assert_eq!(caps[0].uri, "/v1/messages", "出站应落 base_url + /v1/messages");
+        // 认证头：平台 api_key 经既有 anthropic 认证通道（x-api-key）落上游。
+        let api_key = caps[0]
+            .headers
+            .iter()
+            .find(|(k, _)| k == "x-api-key")
+            .map(|(_, v)| v.as_str());
+        assert_eq!(api_key, Some("sk-acme-test-key"), "平台 api_key 应以 x-api-key 落上游");
+        // 模型链首：default 槽链 ["demo-model","demo-model-b"]，出站 body.model = 链首。
+        let outbound_model = serde_json::from_str::<serde_json::Value>(&caps[0].body)
+            .unwrap()
+            .get("model")
+            .and_then(|m| m.as_str())
+            .unwrap_or("")
+            .to_string();
+        assert_eq!(outbound_model, "demo-model", "出站 body.model 应为模型链链首");
+    }
 
     flush_log_queue(&state).await;
     let logs = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
