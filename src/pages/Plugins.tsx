@@ -447,9 +447,9 @@ export function Plugins() {
               </div>
               <div className="text-sm text-muted-foreground">{sidePreview.description}</div>
               <div className="text-sm">{t("plugins.sideload.authorLabel")}: {sidePreview.author}</div>
-              {protocolLabels(sidePreview.protocols ?? [], t("plugins.pluginProtocol")).length > 0 && (
+              {protocolLabels(sidePreview.protocols ?? [], t("plugins.pluginProtocol"), sidePreview.known_protocols).length > 0 && (
                 <div className="text-sm" data-testid="sideload-protocols">
-                  {t("plugins.entryColProtocol")}: {protocolLabels(sidePreview.protocols, t("plugins.pluginProtocol")).join(", ")}
+                  {t("plugins.entryColProtocol")}: {protocolLabels(sidePreview.protocols, t("plugins.pluginProtocol"), sidePreview.known_protocols).join(", ")}
                 </div>
               )}
               <div className="text-sm font-mono break-all" data-testid="sideload-sha256">

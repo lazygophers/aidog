@@ -300,7 +300,7 @@ export function PluginPackages() {
                         <Badge variant="outline">{statusKey ? t(statusKey) : e.status}</Badge>
                       </TableCell>
                       <TableCell className="font-mono text-sm">{e.code !== "" ? e.code : e.type}</TableCell>
-                      <TableCell className="text-sm">{e.kind === "platform" ? protocolLabels(presetProtocols(manifest?.entries?.find((entry) => entry.id === e.entry_id)?.preset), t("plugins.pluginProtocol")).join(", ") || "—" : "—"}</TableCell>
+                      <TableCell className="text-sm">{e.kind === "platform" ? protocolLabels(presetProtocols(manifest?.entries?.find((entry) => entry.id === e.entry_id)?.preset), t("plugins.pluginProtocol"), selected.known_protocols).join(", ") || "—" : "—"}</TableCell>
                     </TableRow>
                   );
                 })}

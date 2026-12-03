@@ -6,4 +6,4 @@ import type { PluginPackageSource } from "./PluginPackageSource";
 /**
  * 包详情（详情页）：包行 + 条目 + 平台镜像来源。
  */
-export type PluginPackageDetail = { package: PluginPackageRow, entries: Array<PluginEntryRow>, sources: Array<PluginPackageSource>, };
+export type PluginPackageDetail = { package: PluginPackageRow, entries: Array<PluginEntryRow>, sources: Array<PluginPackageSource>, known_protocols: Array<string>, };
