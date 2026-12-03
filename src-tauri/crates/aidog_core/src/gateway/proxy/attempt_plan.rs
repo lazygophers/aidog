@@ -931,7 +931,7 @@ mod exhausted_terminal_tests {
         let state = unit_state().await;
         let mk = |base: &str, name: &str, extra: &str| db::CreatePlatform {
             name: name.into(),
-            platform_type: aidog_db::models::Protocol::Anthropic,
+            platform_type: aidog_db::models::Protocol::Anthropic.into(),
             base_url: base.into(),
             api_key: "k".into(),
             extra: extra.into(),

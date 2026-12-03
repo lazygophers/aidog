@@ -1181,7 +1181,7 @@ async fn platform_item_with_real_row_renders_name_and_value() {
         &db,
         aidog_db::models::CreatePlatform {
             name: "Acme".into(),
-            platform_type: aidog_db::models::Protocol::Anthropic,
+            platform_type: aidog_db::models::Protocol::Anthropic.into(),
             base_url: "https://a.example".into(),
             api_key: "sk".into(),
             extra: String::new(),
