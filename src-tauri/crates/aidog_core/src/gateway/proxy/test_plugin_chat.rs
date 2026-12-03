@@ -118,14 +118,15 @@ fn manifest_json(protocols: &[&str], base_url: &str) -> String {
                 "endpoints": { "default": endpoints }
             },
             "models": [
-                { "model_id": "demo-model", "price": { "input": 1.0, "output": 2.0 } }
+                { "model_id": "demo-model", "price": { "input": 0.000001, "output": 0.000002 } }
             ]
         }]
     })
     .to_string()
 }
 
-/// 安装 acme 包（platform 条目，声明 protocols，模型价 input 1.0 / output 2.0 $/M）。
+/// 安装 acme 包（platform 条目，声明 protocols，模型价 input 1.0 / output 2.0 $/M，
+/// 即 price_data 每 token 1e-6 / 2e-6 $）。
 async fn install_acme(db: &aidog_db::Db, protocols: &[&str], base_url: &str) {
     install_plugin_package(
         db,
@@ -167,7 +168,7 @@ async fn install_acme(db: &aidog_db::Db, protocols: &[&str], base_url: &str) {
                 max_output_tokens: Some(32768),
                 context_window: Some(131072),
                 official: true,
-                price_data: r#"{"model_id":"demo-model","price":{"input":1.0,"output":2.0}}"#.into(),
+                price_data: r#"{"model_id":"demo-model","price":{"input":0.000001,"output":0.000002}}"#.into(),
                 updated_at: 0,
             }],
         },
@@ -281,7 +282,9 @@ async fn unregistered_plugin_platform_rejected_for_nonstream_chat() {
         messages_request("gkghost", &chat_body("demo-model")),
     )
     .await;
-    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+    // 未注册插件平台 = 无 wire 格式可转（票 06 契约）：decision.rs::route_fail_response
+    // 将 UnknownProtocol 映射为 500（DB 数据错误，用户裁决 2026-11-14）。
+    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         upstream.1.lock().unwrap().len(),
         0,
@@ -472,7 +475,8 @@ async fn wire_mismatch_request_rejected() {
         ),
     )
     .await;
-    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+    // 请求 wire 不在核验集内 → 平台保持 Unknown 拒绝（票 06 契约 → 500，同行为 1）。
+    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         upstream.1.lock().unwrap().len(),
         0,
