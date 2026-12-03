@@ -1739,6 +1739,8 @@
   "plugins.entryColKind": "Тип",
   "plugins.entryColStatus": "Статус",
   "plugins.entryColTarget": "Платформа / тип",
+  "plugins.entryColProtocol": "Протокол",
+  "plugins.pluginProtocol": "Протокол плагина",
   "plugins.kindPlatform": "Платформа",
   "plugins.kindMiddleware": "Посредник",
   "plugins.entryStatusActive": "Активна",

@@ -1739,6 +1739,8 @@
   "plugins.entryColKind": "النوع",
   "plugins.entryColStatus": "الحالة",
   "plugins.entryColTarget": "منصة / نوع",
+  "plugins.entryColProtocol": "البروتوكول",
+  "plugins.pluginProtocol": "بروتوكول الإضافة",
   "plugins.kindPlatform": "منصة",
   "plugins.kindMiddleware": "وسيط",
   "plugins.entryStatusActive": "مُفعّل",

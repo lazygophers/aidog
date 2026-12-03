@@ -1651,6 +1651,8 @@
   "plugins.entryColKind": "类型",
   "plugins.entryColStatus": "状态",
   "plugins.entryColTarget": "平台 / 类型",
+  "plugins.entryColProtocol": "协议",
+  "plugins.pluginProtocol": "插件协议",
   "plugins.kindPlatform": "平台",
   "plugins.kindMiddleware": "中间件",
   "plugins.entryStatusActive": "已生效",
