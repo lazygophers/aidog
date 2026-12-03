@@ -267,7 +267,7 @@ pub fn active_plugin_manifest(db: &Db, code: String) -> impl std::future::Future
     async move {
         db.call_read_traced(None, caller, move |conn| {
             conn.query_row(
-                "SELECT e.entry_id, p.manifest_json FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND e.code = ?1",
+                "SELECT e.entry_id, p.manifest_json FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND p.enabled = 1 AND e.code = ?1",
                 params![code],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             ).optional()

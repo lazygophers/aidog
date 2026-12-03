@@ -84,6 +84,17 @@ fn install(id: &str, codes: &[&str], middleware: bool) -> PluginPackageInstall {
 }
 
 #[tokio::test]
+async fn active_manifest_requires_enabled_package() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    install_plugin_package(&db, install("sample", &["sample/demo"], false)).await.unwrap();
+    assert!(active_plugin_manifest(&db, "sample/demo".into()).await.unwrap().is_some());
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute("UPDATE plugin_package SET enabled = 0 WHERE id = 'sample'", [])
+    }).await.unwrap();
+    assert!(active_plugin_manifest(&db, "sample/demo".into()).await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn active_manifest_reads_one_consistent_snapshot_during_updates() {
     let (db, _dir) = crate::test_support::three_file_db().await;
     install_plugin_package(&db, install("sample", &["sample/demo"], false)).await.unwrap();
