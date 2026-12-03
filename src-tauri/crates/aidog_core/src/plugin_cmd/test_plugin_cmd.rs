@@ -978,6 +978,28 @@ async fn seed_registry_leaves_sideload_rows_alone() {
 }
 
 
+// ── #266 详情页数据：包行 + 条目 + 镜像来源 ──
+
+#[tokio::test]
+async fn package_detail_returns_rows_entries_and_sources() {
+    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+    let _home = HomeGuard::new();
+    let db = test_db().await;
+    let tmp = tempfile::tempdir().expect("tmp");
+    let dir = write_package(&tmp.path().join("acme"), &non_official_package("acme", &["acme/models"]), false);
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
+
+    let detail = super::package_detail(&db, "acme".into()).await.expect("detail");
+    assert_eq!(detail.package.id, "acme");
+    assert!(!detail.package.official);
+    assert!(detail.package.manifest_json.contains("acme"), "manifest 原文可读");
+    assert!(detail.entries.iter().any(|e| e.kind == "platform" && e.code == "acme/models"));
+    assert!(detail.sources.iter().any(|s| s.code == "acme/models" && s.source == "sideload"));
+
+    let err = super::package_detail(&db, "missing".into()).await.expect_err("not found");
+    assert!(err.contains("plugin package not found"), "{err}");
+}
+
 // ── #273 侧载信任：作者公钥验签链（受信 / 未受信 / 预览）──
 
 /// 作者公钥 fixture（独立于官方测试钥 [7u8;32]，keynum [0xCD;8]）。

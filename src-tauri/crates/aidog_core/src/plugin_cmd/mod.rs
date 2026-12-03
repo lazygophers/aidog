@@ -82,6 +82,45 @@ pub struct PluginPendingEntry {
     pub r#type: String,
 }
 
+/// 平台条目的镜像来源行（#264 来源列，详情页展示）。
+#[derive(Debug, Clone, serde::Serialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct PluginPackageSource {
+    pub code: String,
+    /// platform_preset.source：bundled / sideload / official_catalog。
+    pub source: String,
+}
+
+/// 包详情（详情页）：包行 + 条目 + 平台镜像来源。
+#[derive(Debug, Clone, serde::Serialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct PluginPackageDetail {
+    pub package: aidog_db::PluginPackageRow,
+    pub entries: Vec<aidog_db::PluginEntryRow>,
+    pub sources: Vec<PluginPackageSource>,
+}
+
+/// 包详情读取（命令与测试共用）。
+pub async fn package_detail(db: &aidog_db::Db, package_id: String) -> Result<PluginPackageDetail, String> {
+    let packages = list_plugin_packages(db).await?;
+    let package = packages
+        .into_iter()
+        .find(|p| p.id == package_id)
+        .ok_or_else(|| "plugin package not found".to_string())?;
+    let entries = aidog_db::plugin_entries_of(db, package_id).await?;
+    let codes: Vec<String> = entries
+        .iter()
+        .filter(|e| e.kind == "platform" && !e.code.is_empty())
+        .map(|e| e.code.clone())
+        .collect();
+    let sources = aidog_db::platform_preset_sources(db, codes)
+        .await?
+        .into_iter()
+        .map(|(code, source)| PluginPackageSource { code, source })
+        .collect();
+    Ok(PluginPackageDetail { package, entries, sources })
+}
+
 /// URL 安装入参（#273）：清单 URL，签名取 `<URL>.sig`（缺失按无签名处理）。
 #[derive(Debug, Clone, Deserialize, TS)]
 #[ts(export, export_to = "../../../../src/services/api/types/generated/")]
@@ -305,6 +344,12 @@ crate::tauri_command! {
 pub async fn plugin_package_list() -> Result<Vec<PluginPackageSummary>, String> {
     let db = aidog_ctx::db();
     package_summaries(db).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_package_detail(package_id: String) -> Result<PluginPackageDetail, String> {
+    package_detail(aidog_ctx::db(), package_id).await
 }
 }
 

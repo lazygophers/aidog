@@ -11,6 +11,7 @@ import { Switch } from "../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { listen } from "../services/transport";
 import { OfficialCatalog } from "./OfficialCatalog";
+import { PluginPackages } from "./PluginPackages";
 import {
   pluginsApi,
   type ClaudePluginCandidate,
@@ -181,9 +182,11 @@ export function Plugins() {
           <TabsTrigger value="claude" data-testid="plugins-tab-claude">Claude Code</TabsTrigger>
           <TabsTrigger value="codex" data-testid="plugins-tab-codex">Codex</TabsTrigger>
           <TabsTrigger value="official" data-testid="plugins-tab-official">{t("plugins.catalog")}</TabsTrigger>
+          <TabsTrigger value="packages" data-testid="plugins-tab-packages">{t("plugins.packagesTab")}</TabsTrigger>
           <TabsTrigger value="sideload" data-testid="plugins-tab-sideload">{t("plugins.sideload.tab")}</TabsTrigger>
         </TabsList>
         <TabsContent value="official"><OfficialCatalog /></TabsContent>
+        <TabsContent value="packages"><PluginPackages /></TabsContent>
         <TabsContent value="claude" className="flex flex-col gap-4">
           <div className="flex flex-col gap-2 rounded-md border p-3">
             <div className="flex items-end gap-2">
