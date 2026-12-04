@@ -64,7 +64,7 @@ fn run() -> Result<(), String> {
             return Err(format!("invalid or duplicate package paths: {}", entry.id));
         }
         let bytes = read_confined(&root, &entry.url, 16 * 1024 * 1024)?;
-        let hash = format!("{:x}", Sha256::digest(&bytes));
+        let hash: String = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect();
         if entry.sha256 != hash {
             return Err(format!("SHA-256 mismatch: {}", entry.id));
         }

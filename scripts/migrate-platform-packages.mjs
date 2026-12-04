@@ -49,7 +49,11 @@ async function source(version, sourceRoot) {
     if (retained.has(code)) continue;
     if (!Array.isArray(modelFiles) || new Set(modelFiles).size !== modelFiles.length) throw new Error(`Invalid model list: ${code}`);
     const dir = inside(registry, modelsDir);
-    deepStrictEqual(await files(dir), [...modelFiles].sort(), `Model file list differs: ${code}`);
+    const actualFiles = await files(dir).catch((error) => {
+      if (error.code === 'ENOENT' && modelFiles.length === 0) return [];
+      throw error;
+    });
+    deepStrictEqual(actualFiles, [...modelFiles].sort(), `Model file list differs: ${code}`);
     const preset = await json(inside(registry, platformFile));
     if (!preset.name || !preset.endpoints) throw new Error(`Invalid preset: ${code}`);
     const models = [];
