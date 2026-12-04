@@ -132,6 +132,21 @@ pub fn plugin_package_install_identity(
     }
 }
 
+/// 仅当旧记录及其清单保持不变时，确认接入目录。
+#[track_caller]
+pub fn adopt_catalog_package<'a>(db: &'a Db, id: String, version: String, generation: String, manifest: String)
+    -> impl std::future::Future<Output = Result<(), String>> + 'a {
+    let caller = std::panic::Location::caller();
+    async move {
+        let changed = db.call_traced(None, caller, move |conn| {
+            conn.execute("UPDATE plugin_package SET install_source = 'official_catalog', install_generation = ?1 WHERE id = ?2 AND version = ?3 AND install_source = 'unknown' AND install_generation = ?4 AND manifest_json = ?5",
+                params![uuid::Uuid::new_v4().to_string(), id, version, generation, manifest])
+        }).await.map_err(|e| e.to_string())?;
+        if changed != 1 { return Err("package changed or source is not unknown".into()); }
+        Ok(())
+    }
+}
+
 /// 安装 / 升级：单事务完成包行 + 条目行 + 镜像行 + 旧版本残留清理。
 #[track_caller]
 pub fn install_plugin_package(

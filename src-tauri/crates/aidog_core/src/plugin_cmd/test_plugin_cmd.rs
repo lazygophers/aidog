@@ -138,6 +138,42 @@ fn non_official_package(id: &str, codes: &[&str]) -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn catalog_wasm_download_validates_hash_before_install() {
+    use sha2::{Digest, Sha256};
+    let _home = HomeGuard::new();
+    let db = test_db().await;
+    let module: &[u8] = &[0,97,115,109,1,0,0,0,1,12,2,96,1,127,1,127,96,2,127,127,1,126,3,3,2,0,1,5,3,1,0,1,7,24,3,6,109,101,109,111,114,121,2,0,5,97,108,108,111,99,0,0,3,114,117,110,0,1,10,12,2,4,0,65,0,11,5,0,32,1,173,11];
+    let mut pkg = non_official_package("sample", &["sample/demo"]);
+    pkg["entries"][0]["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"1", "sha256":Sha256::digest(module).iter().map(|byte| format!("{byte:02x}")).collect::<String>()});
+    pkg["entries"][0]["exports"] = serde_json::json!(["run"]);
+    let contract: Vec<_> = aidog_plugin::OPERATIONS.iter().flat_map(|operation| aidog_plugin::CLIENT_FORMATS.iter().map(move |format| {
+        let supported = *operation == "convert_request" && *format == "default";
+        serde_json::json!({"endpoint":"default/0", "operation":operation, "client_format":format, "state":if supported {"supported"} else {"unsupported"}, "binding":if supported {Some("run")} else {None}})
+    })).collect();
+    pkg["entries"][0]["contract"] = serde_json::json!(contract);
+    let body = serde_json::to_vec(&pkg).unwrap();
+    let signature = sign_manifest(&body);
+    let entry = super::catalog::CatalogEntry { id: "sample".into(), version: "1.0.0".into(), url: "pkg/package.json".into(), signature_url: "pkg/package.sig".into(), sha256: Sha256::digest(&body).iter().map(|byte| format!("{byte:02x}")).collect() };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/index.json", listener.local_addr().unwrap());
+    let valid = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let served_valid = valid.clone();
+    let app = axum::Router::new()
+        .route("/pkg/package.json", axum::routing::get(move || async move { body }))
+        .route("/pkg/package.sig", axum::routing::get(move || async move { signature }))
+        .route("/pkg/adapter.wasm", axum::routing::get(move || async move {
+            if served_valid.load(std::sync::atomic::Ordering::SeqCst) { module } else { b"bad" }
+        }));
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    assert!(super::catalog::install(&db, &base, &entry, &test_pubkey(), &[]).await.unwrap_err().contains("WASM SHA-256"));
+    assert!(aidog_db::get_plugin_package(&db, "sample".into()).await.unwrap().is_none());
+    valid.store(true, std::sync::atomic::Ordering::SeqCst);
+    super::catalog::install(&db, &base, &entry, &test_pubkey(), &[]).await.unwrap();
+    assert_eq!(aidog_db::get_plugin_package(&db, "sample".into()).await.unwrap().unwrap().version, "1.0.0");
+    server.abort();
+}
+
+#[tokio::test]
 async fn wasm_install_persists_verified_module() {
     use sha2::{Digest, Sha256};
     let tmp = tempfile::tempdir().unwrap();
@@ -575,6 +611,18 @@ async fn catalog_local_source_checks_integrity_signature_and_version() {
     assert!(result.official);
     assert_eq!(aidog_db::plugin_package_install_source(&db, entry.id.clone()).await.unwrap().as_deref(), Some("official_catalog"));
     assert!(super::catalog::update(&db, &format!("{base}/catalog"), &entry, &test_pubkey(), &[]).await.unwrap_err().contains("newer"));
+    db.call_traced(None, std::panic::Location::caller(), |conn| conn.execute("UPDATE plugin_package SET install_source='sideload' WHERE id='acme'", [])).await.unwrap();
+    assert!(super::catalog::adopt(&db, &format!("{base}/catalog"), &entry, &test_pubkey()).await.is_err());
+    db.call_traced(None, std::panic::Location::caller(), |conn| conn.execute("UPDATE plugin_package SET install_source='unknown' WHERE id='acme'", [])).await.unwrap();
+    let before_adopt = aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap();
+    let saved_manifest = before_adopt.manifest_json.clone();
+    db.call_traced(None, std::panic::Location::caller(), |conn| conn.execute("UPDATE plugin_package SET manifest_json='{}' WHERE id='acme'", [])).await.unwrap();
+    assert!(super::catalog::adopt(&db, &format!("{base}/catalog"), &entry, &test_pubkey()).await.is_err());
+    db.call_traced(None, std::panic::Location::caller(), move |conn| conn.execute("UPDATE plugin_package SET manifest_json=?1 WHERE id='acme'", [saved_manifest])).await.unwrap();
+    super::catalog::adopt(&db, &format!("{base}/catalog"), &entry, &test_pubkey()).await.unwrap();
+    let after_adopt = aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap();
+    assert_eq!(before_adopt.manifest_json, after_adopt.manifest_json);
+    assert_eq!(aidog_db::plugin_package_install_source(&db, "acme".into()).await.unwrap().as_deref(), Some("official_catalog"));
     assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
     let mut bad = entry.clone();
     bad.sha256 = "0".into();

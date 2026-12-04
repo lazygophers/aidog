@@ -70,6 +70,7 @@ pub struct PluginPackageSummary {
     pub id: String,
     pub version: String,
     pub official: bool,
+    pub install_source: String,
     /// 命中受信作者公钥（#273）。
     pub trusted: bool,
     /// 包级启用（#363）：停用后该包平台从添加平台入口消失。
@@ -565,6 +566,17 @@ pub async fn plugin_catalog_update(id: String, version: String, sha256: String, 
 }
 }
 
+crate::tauri_command! {
+pub async fn plugin_catalog_adopt(id: String, version: String, sha256: String) -> Result<(), String> {
+    let db = aidog_ctx::db();
+    let source = catalog_url()?;
+    let entries = catalog::list(db, &source).await?;
+    let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
+        .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
+    catalog::adopt(db, &source, entry, &catalog_pubkey()?).await
+}
+}
+
 /// 包列表摘要（安装层与测试共用）。
 pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSummary>, String> {
     let pkgs = list_plugin_packages(db).await?;
@@ -575,6 +587,7 @@ pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSum
             id: p.id.clone(),
             version: p.version.clone(),
             official: p.official,
+            install_source: aidog_db::plugin_package_install_source(db, p.id.clone()).await?.unwrap_or_else(|| "unknown".into()),
             trusted: !p.trusted_author_fp.is_empty(),
             enabled: p.enabled,
             installed_at: p.installed_at,

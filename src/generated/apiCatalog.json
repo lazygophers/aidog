@@ -2709,6 +2709,28 @@
       "returns": "gateway::models::PlatformUsageStats"
     },
     {
+      "name": "plugin_catalog_adopt",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "version",
+          "type": "String"
+        },
+        {
+          "name": "sha256",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
+    },
+    {
       "name": "plugin_catalog_install",
       "category": "plugin",
       "kind": "mutating",
