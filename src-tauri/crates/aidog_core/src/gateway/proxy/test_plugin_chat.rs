@@ -608,13 +608,14 @@ async fn plugin_model_entry_gates_cap_outbound_max_tokens() {
 
     let resp = handle_proxy(
         AxumState(state.clone()),
-        openai_request("gkcap", &chat_body("requested-model")),
+        openai_request("gkcap", &chat_body("demo-model")),
     )
     .await;
     assert_eq!(resp.status(), StatusCode::OK);
     let caps = upstream.1.lock().unwrap();
     assert_eq!(caps.len(), 1, "恰一次上游调用");
     let outbound: serde_json::Value = serde_json::from_str(&caps[0].body).unwrap();
+    assert_eq!(outbound["model"], "demo-model");
     assert_eq!(
         outbound["max_tokens"], 8,
         "出站 max_tokens 应按插件条目上限裁到 8: {outbound}"
@@ -637,12 +638,13 @@ async fn plugin_forced_thinking_model_strips_disable_params() {
     )
     .await;
     setup_plugin_group(&state, "gkthink", CODE, "openai", &upstream.0, "{}").await;
-    let body = r#"{"model":"requested-model","max_tokens":64,"stream":false,"reasoning_effort":"none","messages":[{"role":"user","content":"hi"}]}"#;
+    let body = r#"{"model":"demo-model","max_tokens":64,"stream":false,"reasoning_effort":"none","messages":[{"role":"user","content":"hi"}]}"#;
 
     let resp = handle_proxy(AxumState(state.clone()), openai_request("gkthink", body)).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let caps = upstream.1.lock().unwrap();
     let outbound: serde_json::Value = serde_json::from_str(&caps[0].body).unwrap();
+    assert_eq!(outbound["model"], "demo-model");
     assert!(
         outbound.get("reasoning_effort").is_none(),
         "强制思考模型应剥客户端显式禁用参数: {outbound}"
