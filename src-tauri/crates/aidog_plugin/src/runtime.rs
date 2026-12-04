@@ -187,7 +187,7 @@ mod tests {
     fn concurrent_calls_use_process_wide_admission() {
         let guard = CALL_ADMISSION.lock().unwrap();
         let runtime = Runtime::new(JSON_MODULE, &["run", "alloc"], limits()).unwrap();
-        let contract = vec![crate::EndpointContract { endpoint: "default/0".into(), operation: "convert_request".into(), client_format: "default".into(), state: "supported".into(), binding: Some("run".into()) }];
+        let contract = vec![crate::EndpointContract { endpoint: "default/0".into(), operation: "convert_request".into(), client_format: "default".into(), state: "supported".into(), binding: Some("run".into()), extra_fields: None }];
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (done_tx, done_rx) = std::sync::mpsc::channel();
         let worker = std::thread::spawn(move || {
@@ -215,7 +215,7 @@ mod tests {
         let runtime = Runtime::new(JSON_MODULE, &["run", "alloc"], limits()).unwrap();
         assert!(runtime.validate_abi(&["run"]).is_ok());
         assert!(runtime.validate_abi(&["alloc"]).is_err());
-        let mut contract = vec![crate::EndpointContract { endpoint: "default/0".into(), operation: "convert_request".into(), client_format: "default".into(), state: "supported".into(), binding: Some("run".into()) }];
+        let mut contract = vec![crate::EndpointContract { endpoint: "default/0".into(), operation: "convert_request".into(), client_format: "default".into(), state: "supported".into(), binding: Some("run".into()), extra_fields: None }];
         let input = serde_json::json!({"ok": true});
         assert_eq!(runtime.adapt(&contract, "default/0", "convert_request", "default", &input), Ok(input));
         contract[0].state = "unsupported".into();
@@ -232,7 +232,7 @@ mod tests {
         let mut module = JSON_MODULE[..JSON_MODULE.len() - 14].to_vec();
         module.extend_from_slice(&[10,21,2,4,0,65,0,11,14,0,32,1,65,4,70,4,64,0,11,32,1,173,11]);
         let runtime = Runtime::new(&module, &["run", "alloc"], limits()).unwrap();
-        let contract = vec![crate::EndpointContract { endpoint: "default/0".into(), operation: "convert_request".into(), client_format: "default".into(), state: "supported".into(), binding: Some("run".into()) }];
+        let contract = vec![crate::EndpointContract { endpoint: "default/0".into(), operation: "convert_request".into(), client_format: "default".into(), state: "supported".into(), binding: Some("run".into()), extra_fields: None }];
         assert!(matches!(runtime.adapt(&contract, "default/0", "convert_request", "default", &serde_json::Value::Null), Err(AdaptError::Trap(_))));
         let input = serde_json::json!({});
         assert_eq!(runtime.adapt(&contract, "default/0", "convert_request", "default", &input), Ok(input));
@@ -245,7 +245,7 @@ mod tests {
         module.extend_from_slice(&[10, (7 + body.len()) as u8, 2,4,0,65,0,11,body.len() as u8]);
         module.extend_from_slice(body);
         let runtime = Runtime::new(&module, &["run", "alloc"], RuntimeLimits { memory_bytes: 65536, timeout: Duration::from_millis(1) }).unwrap();
-        let contract = vec![crate::EndpointContract { endpoint: "default/0".into(), operation: "convert_request".into(), client_format: "default".into(), state: "supported".into(), binding: Some("run".into()) }];
+        let contract = vec![crate::EndpointContract { endpoint: "default/0".into(), operation: "convert_request".into(), client_format: "default".into(), state: "supported".into(), binding: Some("run".into()), extra_fields: None }];
         assert_eq!(runtime.adapt(&contract, "default/0", "convert_request", "default", &serde_json::json!({})), Err(AdaptError::Timeout));
     }
 

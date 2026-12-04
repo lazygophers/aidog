@@ -552,6 +552,7 @@ mod tests {
             target_model: models[0].to_string(),
             fallback_models: models[1..].iter().map(|s| s.to_string()).collect(),
             mapping: None,
+            plugin_entry: None,
         }
     }
 
@@ -669,6 +670,7 @@ mod exhausted_terminal_tests {
             target_model: models[0].to_string(),
             fallback_models: models[1..].iter().map(|s| s.to_string()).collect(),
             mapping: None,
+            plugin_entry: None,
         }
     }
 
