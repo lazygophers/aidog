@@ -523,6 +523,34 @@ impl From<String> for AdapterCallError {
     fn from(error: String) -> Self { Self::Storage(error) }
 }
 
+impl AdapterCallError {
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::Storage(message) => message.clone(),
+            Self::Adapt(error) => format!("{error:?}"),
+        }
+    }
+}
+
+/// 聊天路径的插件客户端格式：请求来源协议 → wasm 契约的 client_format
+/// （镜像 candidates.rs::verify_plugin_wire 的映射与 registry derive_client_type）。
+pub(crate) fn client_format_for_wire(protocol: &aidog_db::models::Protocol) -> &'static str {
+    use aidog_db::models::Protocol;
+    match protocol {
+        Protocol::Anthropic => "claude_code",
+        Protocol::OpenAI | Protocol::OpenAIResponses | Protocol::OpenAICompletions => "codex_tui",
+        _ => "default",
+    }
+}
+
+/// 聊天路径的 wasm 运行上限（对齐插件上传校验的 16 MiB / 1s）。
+pub(crate) fn chat_limits() -> aidog_plugin::RuntimeLimits {
+    aidog_plugin::RuntimeLimits {
+        memory_bytes: 16 * 1024 * 1024,
+        timeout: std::time::Duration::from_secs(1),
+    }
+}
+
 /// 调用已安装的平台适配器；声明式平台返回 None。
 pub async fn adapt_installed(
     db: &aidog_db::Db, code: &str, endpoint: &str, operation: &str,
@@ -550,6 +578,7 @@ async fn adapt_installed_at(
 /// 同一请求的转换共用已验证的模块和契约，避免升级在请求与响应之间切换版本。
 pub(crate) struct InstalledAdapter {
     contract: Vec<aidog_plugin::EndpointContract>,
+    pub(crate) package_id: String,
     runtime: aidog_plugin::Runtime,
 }
 
@@ -603,7 +632,11 @@ impl InstalledAdapter {
         }
         let bindings: Vec<_> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
         let runtime = aidog_plugin::Runtime::new(&module, &bindings, limits).map_err(AdapterCallError::Adapt)?;
-        Ok(Some(Self { contract: entry.contract.clone(), runtime }))
+        Ok(Some(Self { contract: entry.contract.clone(), package_id: manifest.id.clone(), runtime }))
+    }
+
+    pub(crate) fn extra_fields_policy(&self, endpoint: &str, client_format: &str) -> &str {
+        aidog_plugin::extra_fields_policy(&self.contract, endpoint, "convert_request", client_format)
     }
 
     pub(crate) fn adapt(

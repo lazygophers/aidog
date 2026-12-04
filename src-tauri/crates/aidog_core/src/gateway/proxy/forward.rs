@@ -153,7 +153,7 @@ pub(crate) async fn forward_attempt_model(
     )
     .await;
 
-    let Prepared { mut req_body, url } = match prepare_outbound(OutboundCtx {
+    let Prepared { mut req_body, url, plugin } = match prepare_outbound(OutboundCtx {
         state,
         group,
         route: &route,
@@ -162,6 +162,7 @@ pub(crate) async fn forward_attempt_model(
         req_value,
         header_injects: &mut header_injects,
         target: &target,
+        source_protocol,
         actual_model: actual_model.clone(),
         model_max,
         model_forces_thinking,
@@ -384,6 +385,7 @@ pub(crate) async fn forward_attempt_model(
     // forward_attempt 本次路由决策的协议/模型元数据，finish_nonstream / finish_stream 共用（见 finish.rs::AttemptCtx）。
     let attempt_ctx = AttemptCtx {
         source_protocol: source_protocol.clone(),
+        plugin,
         target_protocol: target.target_protocol_enum.clone(),
         same_protocol_passthrough: target.same_protocol_passthrough,
         coding_plan: target.coding_plan,
@@ -810,9 +812,18 @@ async fn select_endpoint_target<'a>(
 
 /// 阶段 2：出站 body 预备——chat_req 裁剪、中间件入站/预算、协议转换或透传分叉、
 /// 字段级出站处理与留痕；产出最终上游 body 与 URL。
+pub(crate) struct PluginChat {
+    pub adapter: crate::plugin_cmd::InstalledAdapter,
+    pub endpoint: String,
+    pub client_format: &'static str,
+    /// wasm convert_request 的产物（即出站 body）；响应侧仅用 adapter 本体。
+    pub converted: Value,
+}
+
 struct Prepared {
     req_body: Value,
     url: String,
+    plugin: Option<PluginChat>,
 }
 
 /// 阶段 2（prepare_outbound）的入参聚合（票 10，参照 NonSuccessCtx 先例）：
@@ -827,6 +838,7 @@ struct OutboundCtx<'a> {
     req_value: &'a Value,
     header_injects: &'a mut Vec<(String, String)>,
     target: &'a TargetSel<'a>,
+    source_protocol: &'a Protocol,
     actual_model: String,
     model_max: Option<i64>,
     model_forces_thinking: bool,
@@ -853,6 +865,7 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
         req_value,
         header_injects,
         target,
+        source_protocol,
         actual_model,
         model_max,
         model_forces_thinking,
@@ -1043,7 +1056,13 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
         .clone();
     let btc_global = state.settings_cache.read().await.builtin_tool_compat.enabled;
     let pa = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
-    let assembled = super::outbound_assemble::assemble_outbound(
+    // ── issue #262：插件平台跨协议聊天——wasm convert_request 直接产出出站 body。──
+    // 插件体进组装链时跳过宿主 convert_request（pa.build_request）与 apply_field_passthrough，
+    // omit 声明的未建模键不会被补回；URL / 鉴权 / max_tokens 等既有旁路保留。
+    // Ok(None)（声明式条目 / 无 wasm）→ 维持声明式路径，宿主转换照旧。
+    let plugin = self_plugin_conversion(state, route, target, source_protocol, chat_req, log, attempts, attempt_start, attempt_ts, lang, start, log_settings).await?;
+    let plugin_body = plugin.as_ref().map(|chat| chat.converted.clone());
+    let assembled = super::outbound_assemble::assemble_outbound_with_plugin(
         super::outbound_assemble::AssembleInput {
             pa,
             chat_req,
@@ -1075,13 +1094,156 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
                 )
             },
         },
+        plugin_body,
     );
     log.field_trace = assembled.field_trace;
     log.upstream_request_url = assembled.url.clone();
     Ok(Prepared {
         req_body: assembled.req_body,
         url: assembled.url,
+        plugin,
     })
+}
+
+/// issue #262 请求侧：插件平台跨协议时调 wasm convert_request；返回 Some = 走插件转换。
+/// reject 命中 → 400（字段名 + 声明出处）；加载 / 转换失败 → 502 明确报错，不静默降级。
+#[allow(clippy::too_many_arguments)]
+async fn self_plugin_conversion(
+    state: &Arc<ProxyState>,
+    route: &RouteResult,
+    target: &TargetSel<'_>,
+    source_protocol: &Protocol,
+    chat_req: &ChatRequest,
+    log: &mut ProxyLog,
+    attempts: &mut Vec<ProxyAttempt>,
+    attempt_start: std::time::Instant,
+    attempt_ts: i64,
+    lang: Lang,
+    start: std::time::Instant,
+    log_settings: &ProxyLogSettings,
+) -> Result<Option<PluginChat>, StageExit> {
+    if route.platform.platform_type != Protocol::Unknown
+        || target.same_protocol_passthrough
+        || target.target_protocol_enum == source_protocol
+    {
+        return Ok(None);
+    }
+    let code = match aidog_db::platform_raw_type(&state.db, route.platform.id).await {
+        Ok(Some(raw)) => aidog_db::decode_platform_type(raw),
+        Ok(None) => {
+            return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, "插件平台原始 code 缺失", attempt_start, attempt_ts, lang, start, log_settings).await));
+        }
+        Err(error) => {
+            return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, &format!("插件平台读取失败: {error}"), attempt_start, attempt_ts, lang, start, log_settings).await));
+        }
+    };
+    let client_format = crate::plugin_cmd::client_format_for_wire(source_protocol);
+    let (adapter, endpoint) = match crate::plugin_cmd::InstalledAdapter::for_chat(
+        &state.db,
+        &code,
+        &target.target_protocol_enum.wire_str(),
+        client_format,
+        crate::plugin_cmd::chat_limits(),
+    ).await {
+        Ok(Some(adapter)) => adapter,
+        Ok(None) => return Ok(None),
+        Err(error) => return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, &format!("插件适配器加载失败: {}", error.message()), attempt_start, attempt_ts, lang, start, log_settings).await)),
+    };
+    let policy = adapter.extra_fields_policy(&endpoint, client_format).to_string();
+    let extra_keys: Vec<&str> = chat_req
+        .extra
+        .as_ref()
+        .and_then(Value::as_object)
+        .map(|map| map.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    if policy == "reject" && !extra_keys.is_empty() {
+        let message = format!(
+            "unmodeled request fields not accepted by plugin adapter: [{}]; package={} endpoint={} client_format={} extra_fields=reject",
+            extra_keys.join(", "),
+            adapter.package_id,
+            endpoint,
+            client_format
+        );
+        let body = adapter::wire_error_body(source_protocol, "invalid_request_error", &message).to_string();
+        log.platform_id = route.platform.id;
+        log.status_code = 400;
+        log.done = true;
+        log.response_body = body.clone();
+        log.user_response_body = if log_settings.log_user_request { body.clone() } else { String::new() };
+        log.user_response_headers = r#"{"content-type":"application/json"}"#.to_string();
+        log.duration_ms = start.elapsed().as_millis() as i32;
+        attempts.push(ProxyAttempt {
+            chain_stop: None,
+            platform_id: route.platform.id,
+            platform_name: route.platform.name.clone(),
+            status_code: 400,
+            error: message,
+            duration_ms: attempt_start.elapsed().as_millis() as i64,
+            ts: attempt_ts,
+            model: Some(route.target_model.clone()),
+            ..Default::default()
+        });
+        upsert_log(state, log, log_settings).await;
+        let mut response = (StatusCode::BAD_REQUEST, body).into_response();
+        inject_trace_header(&mut response);
+        return Err(StageExit::Respond(response));
+    }
+    let input = serde_json::to_value(chat_req).unwrap_or(Value::Null);
+    let mut converted = match adapter.adapt(&endpoint, "convert_request", client_format, &input) {
+        Ok(converted) => converted,
+        Err(error) => {
+            return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, &format!("插件 convert_request 失败: {}", error.message()), attempt_start, attempt_ts, lang, start, log_settings).await));
+        }
+    };
+    if policy == "omit" {
+        let keys: Vec<String> = chat_req.extra.as_ref().and_then(Value::as_object).map(|m| m.keys().cloned().collect()).unwrap_or_default();
+        if let Some(obj) = converted.as_object_mut() {
+            for key in &keys {
+                obj.remove(key);
+            }
+        }
+    }
+    Ok(Some(PluginChat { adapter, endpoint, client_format, converted }))
+}
+
+/// 插件路径失败：502 明确报错（不换模型不静默降级），attempt 记录 + 单行 proxy_log。
+#[allow(clippy::too_many_arguments)]
+async fn plugin_fail(
+    state: &Arc<ProxyState>,
+    log: &mut ProxyLog,
+    attempts: &mut Vec<ProxyAttempt>,
+    route: &RouteResult,
+    error: &str,
+    attempt_start: std::time::Instant,
+    attempt_ts: i64,
+    lang: Lang,
+    start: std::time::Instant,
+    log_settings: &ProxyLogSettings,
+) -> axum::response::Response {
+    let _ = lang;
+    let message = format!("plugin adapter: {error}");
+    attempts.push(ProxyAttempt {
+        chain_stop: None,
+        platform_id: route.platform.id,
+        platform_name: route.platform.name.clone(),
+        status_code: 502,
+        error: message.clone(),
+        duration_ms: attempt_start.elapsed().as_millis() as i64,
+        ts: attempt_ts,
+        model: Some(route.target_model.clone()),
+        ..Default::default()
+    });
+    finalize_proxy_502(
+        state,
+        log,
+        attempts,
+        route.platform.id,
+        message.clone(),
+        message,
+        start,
+        log_settings,
+    )
+    .await
 }
 
 /// 阶段 3：建上游请求（超时/HTTP client/请求头/日志镜像/beta 备用 builder）→
