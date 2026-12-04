@@ -83,12 +83,17 @@ pub fn usage_cache_arms(
     (None, None, None, 0)
 }
 
-pub fn extract_usage(body: &str) -> (i32, i32, i32, i32, i32, Vec<(String, i64)>) {
+/// 规范化用量：(input, output, cache_read, cache_write, cache_write_1h, server_tool_counts)。
+pub type NormalizedUsage = (i32, i32, i32, i32, i32, Vec<(String, i64)>);
+/// 选中用量字段的存在性：(has_input, has_output, has_cache)。
+pub type UsagePresence = (bool, bool, bool);
+
+pub fn extract_usage(body: &str) -> NormalizedUsage {
     extract_usage_with_presence(body).0
 }
 
 /// 返回规范化用量及选中字段的存在性。
-pub fn extract_usage_with_presence(body: &str) -> ((i32, i32, i32, i32, i32, Vec<(String, i64)>), (bool, bool, bool)) {
+pub fn extract_usage_with_presence(body: &str) -> (NormalizedUsage, UsagePresence) {
     let empty = || ((0, 0, 0, 0, 0, Vec::new()), (false, false, false));
     let v: Value = match serde_json::from_str(body) {
         Ok(v) => v,
