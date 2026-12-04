@@ -531,11 +531,8 @@ async fn dual_client_semantic_equivalence_with_samples() {
 
 #[tokio::test]
 async fn cross_protocol_plugin_stream_via_installed_wasm() {
-    let (Some(wasm_path), Some(_samples_dir)) = (
-        std::env::var_os("PLUGIN_CROSS_GUEST_WASM"),
-        std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR"),
-    ) else {
-        eprintln!("跳过插件流式用例：未配置 CI WASM 与样本目录");
+    let Some(wasm_path) = std::env::var_os("PLUGIN_CROSS_GUEST_WASM") else {
+        assert!(std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR").is_none(), "sample CI must provide the WASM guest");
         return;
     };
     let home = HomeGuard::new();
@@ -643,6 +640,92 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
             assert_eq!(logs[0].output_tokens, 9, "日志输出 token 使用上游原始用量");
         }
     }
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+    server.abort();
+}
+
+#[tokio::test]
+async fn stream_retry_keeps_installed_version_snapshot() {
+    let Some(wasm_path) = std::env::var_os("PLUGIN_CROSS_GUEST_WASM") else {
+        assert!(std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR").is_none(), "sample CI must provide the WASM guest");
+        return;
+    };
+    let home = HomeGuard::new();
+    let module = std::fs::read(wasm_path).expect("read guest WASM");
+    let state = make_state(three_file_db().await.0).await;
+    let package_dir = home.dir.path().join("retry-package");
+    std::fs::create_dir_all(&package_dir).unwrap();
+    std::fs::write(package_dir.join("adapter.wasm"), &module).unwrap();
+    let mut manifest: serde_json::Value = serde_json::from_str(&wasm_manifest_json(None)).unwrap();
+    manifest["entries"][0]["wasm"]["sha256"] = Sha256::digest(&module).iter().map(|b| format!("{b:02x}")).collect::<String>().into();
+    let entry = &mut manifest["entries"][0];
+    let binding = entry["contract"].as_array_mut().unwrap().iter_mut().find(|item| {
+        item["operation"] == "parse_sse" && item["client_format"] == "claude_code"
+    }).unwrap();
+    binding["state"] = "supported".into();
+    binding["binding"] = "parse_sse_claude_code".into();
+    entry["exports"].as_array_mut().unwrap().push("parse_sse_claude_code".into());
+    std::fs::write(package_dir.join(aidog_plugin::PACKAGE_FILE), manifest.to_string()).unwrap();
+    let pubkey = aidog_plugin::official_pubkey().unwrap();
+    crate::plugin_cmd::install_package_from_dir(&state.db, &package_dir, &pubkey, &[], &[], None)
+        .await.expect("安装旧版本");
+
+    manifest["version"] = "2.0.0".into();
+    manifest["entries"][0]["version"] = "2.0.0".into();
+    for item in manifest["entries"][0]["contract"].as_array_mut().unwrap() {
+        if item["operation"] == "convert_request" {
+            item["extra_fields"] = "reject".into();
+        }
+    }
+    let upgrade_dir = home.dir.path().join("retry-upgrade");
+    std::fs::create_dir_all(&upgrade_dir).unwrap();
+    std::fs::write(upgrade_dir.join("adapter.wasm"), &module).unwrap();
+    std::fs::write(upgrade_dir.join(aidog_plugin::PACKAGE_FILE), manifest.to_string()).unwrap();
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let upstream_calls = calls.clone();
+    let db = state.db.clone();
+    let app = axum::Router::new().fallback(axum::routing::any(move || {
+        let call = upstream_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let db = db.clone();
+        let upgrade_dir = upgrade_dir.clone();
+        let pubkey = pubkey.clone();
+        async move {
+            if call == 0 {
+                crate::plugin_cmd::install_package_from_dir(&db, &upgrade_dir, &pubkey, &[], &[], None)
+                    .await.expect("首次响应前安装新版本");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    [("content-type", "application/json")],
+                    r#"{"error":{"message":"model not found"}}"#,
+                )
+            } else {
+                (
+                    StatusCode::OK,
+                    [("content-type", "text/event-stream")],
+                    "event: plugin_text\ndata: {\"text\":\"wasm converted\"}\n\n",
+                )
+            }
+        }
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    setup_plugin_group_openai(&state, "gkretryversion", &format!("http://{addr}")).await;
+    let group = aidog_db::list_groups(&state.db).await.unwrap().into_iter().find(|g| g.group_key == "gkretryversion").unwrap();
+    aidog_db::update_group(&state.db, aidog_db::models::UpdateGroup {
+        id: group.id, name: None, routing_mode: None, request_timeout_secs: 0, connect_timeout_secs: 0,
+        source_protocol: None, max_retries: Some(2), model_mappings: group.model_mappings,
+        is_default: None,
+    }).await.unwrap();
+    state.db.invalidate_group_details_cache();
+    let body = anthropic_body("demo-model", true).replace("\"stream\":false", "\"stream\":true");
+    let response = handle_proxy(AxumState(state.clone()), messages_request("gkretryversion", &body)).await;
+    assert_eq!(response.status(), StatusCode::OK, "重试必须继续使用旧契约");
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("plugin: wasm converted"));
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+    let response = handle_proxy(AxumState(state.clone()), messages_request("gkretryversion", &body)).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST, "新请求必须使用新版本的 reject 契约");
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
     server.abort();
 }
