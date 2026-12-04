@@ -25,6 +25,21 @@ pub struct EndpointContract {
     pub state: String,
     #[serde(default)]
     pub binding: Option<String>,
+    /// 未建模顶层字段（`ChatRequest::extra` flatten）的处理声明（issue #262）：
+    /// `passthrough`（缺省，随请求透传）/ `reject`（明确报错）/ `omit`（剥离）。
+    #[serde(default)]
+    pub extra_fields: Option<String>,
+}
+
+pub const EXTRA_FIELDS_POLICIES: &[&str] = &["passthrough", "reject", "omit"];
+
+/// 该 (endpoint, operation, client_format) 声明下的未建模字段策略；缺声明或缺省 = passthrough。
+pub fn extra_fields_policy<'a>(contract: &'a [EndpointContract], endpoint: &str, operation: &str, client_format: &str) -> &'a str {
+    contract
+        .iter()
+        .find(|item| item.endpoint == endpoint && item.operation == operation && item.client_format == client_format)
+        .and_then(|item| item.extra_fields.as_deref())
+        .unwrap_or("passthrough")
 }
 
 pub fn validate_contract(package: &str, code: &str, contract: &[EndpointContract], exports: &[String], endpoints: &[String]) -> Result<(), String> {
@@ -35,6 +50,11 @@ pub fn validate_contract(package: &str, code: &str, contract: &[EndpointContract
         let fail = |message: &str| context(&item.endpoint, &item.operation, message);
         if !endpoints.contains(&item.endpoint) || !OPERATIONS.contains(&item.operation.as_str()) || !CLIENT_FORMATS.contains(&item.client_format.as_str()) {
             return Err(fail("invalid endpoint, operation or client format"));
+        }
+        if let Some(policy) = item.extra_fields.as_deref()
+            && !EXTRA_FIELDS_POLICIES.contains(&policy)
+        {
+            return Err(fail("invalid extra_fields policy"));
         }
         if !declarations.insert((&item.endpoint, &item.operation, &item.client_format)) {
             return Err(fail("duplicate declaration"));
