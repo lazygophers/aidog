@@ -190,6 +190,9 @@ impl SseEventFramer {
     ) -> Result<Vec<adapter::ChatStreamEvent>, String> {
         use adapter::ChatStreamEvent;
         if self.plugin_done {
+            // Stop / [DONE] 已发布：继续喂 framer 以检出残帧（has_incomplete_frame 供
+            // 终态 502 判定），事件与解析结果全部丢弃（Stop 之后的输出不可达）。
+            let _ = self.feed(chunk, |_| {});
             return Ok(Vec::new());
         }
         let mut events = Vec::new();
@@ -236,7 +239,8 @@ impl SseEventFramer {
     }
 
     pub(crate) fn has_incomplete_frame(&self) -> bool {
-        !self.plugin_done && !self.frame.is_empty()
+        // 残帧判定与 plugin_done 无关：Stop 发布后上游断在半帧同样算截断。
+        !self.frame.is_empty()
     }
 
     fn dispatch(&self, emit: &mut impl FnMut(SseEvent)) {
