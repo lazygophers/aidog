@@ -207,11 +207,24 @@ description: 由 startup 注册表、Rust 实现和 TypeScript wrapper 生成的
 | `platform_update` | 否 | `src-tauri/crates/aidog_core/src/platform_cmd/platform.rs` | `src/services/api/platforms.ts` |
 | `platform_usage_series` | 否 | `src-tauri/crates/aidog_core/src/proxy_cmd/proxy_log.rs` | `src/services/api/platforms.ts` |
 | `platform_usage_stats` | 否 | `src-tauri/crates/aidog_core/src/proxy_cmd/proxy_log.rs` | `src/services/api/platforms.ts` |
+| `plugin_catalog_adopt` | 是 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | 无 TS wrapper |
 | `plugin_catalog_install` | 是 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | 无 TS wrapper |
 | `plugin_catalog_list` | 是 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | 无 TS wrapper |
 | `plugin_catalog_preview` | 是 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | 无 TS wrapper |
-| `plugin_install` | 是 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | 无 TS wrapper |
-| `plugin_package_list` | 是 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | 无 TS wrapper |
+| `plugin_catalog_update` | 是 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | 无 TS wrapper |
+| `plugin_install` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/sideload.ts` |
+| `plugin_install_from_url` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/sideload.ts` |
+| `plugin_package_detail` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/pluginPackages.ts` |
+| `plugin_package_list` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/pluginPackages.ts` |
+| `plugin_package_set_enabled` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/pluginPackages.ts` |
+| `plugin_refresh_models` | 否 | `src-tauri/crates/aidog_core/src/platform_cmd/model_fetch.rs` | `src/services/api/platforms.ts` |
+| `plugin_rollback` | 是 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | 无 TS wrapper |
+| `plugin_sideload_inspect` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/sideload.ts` |
+| `plugin_trusted_author_add` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/sideload.ts` |
+| `plugin_trusted_author_list` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/sideload.ts` |
+| `plugin_trusted_author_remove` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/sideload.ts` |
+| `plugin_uninstall` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/pluginPackages.ts` |
+| `plugin_uninstall_preview` | 否 | `src-tauri/crates/aidog_core/src/plugin_cmd/mod.rs` | `src/services/api/pluginPackages.ts` |
 | `plugins_bundle_install` | 否 | `src-tauri/crates/aidog_core/src/ai_tools_cmd/plugin_bundle.rs` | `src/services/api/plugins.ts` |
 | `plugins_bundle_list` | 否 | `src-tauri/crates/aidog_core/src/ai_tools_cmd/plugin_bundle.rs` | `src/services/api/plugins.ts` |
 | `plugins_bundle_probe` | 否 | `src-tauri/crates/aidog_core/src/ai_tools_cmd/plugin_bundle.rs` | `src/services/api/plugins.ts` |

@@ -83,23 +83,33 @@ pub fn usage_cache_arms(
     (None, None, None, 0)
 }
 
-pub fn extract_usage(body: &str) -> (i32, i32, i32, i32, i32, Vec<(String, i64)>) {
+/// 规范化用量：(input, output, cache_read, cache_write, cache_write_1h, server_tool_counts)。
+pub type NormalizedUsage = (i32, i32, i32, i32, i32, Vec<(String, i64)>);
+/// 选中用量字段的存在性：(has_input, has_output, has_cache)。
+pub type UsagePresence = (bool, bool, bool);
+
+pub fn extract_usage(body: &str) -> NormalizedUsage {
+    extract_usage_with_presence(body).0
+}
+
+/// 返回规范化用量及选中字段的存在性。
+pub fn extract_usage_with_presence(body: &str) -> (NormalizedUsage, UsagePresence) {
+    let empty = || ((0, 0, 0, 0, 0, Vec::new()), (false, false, false));
     let v: Value = match serde_json::from_str(body) {
         Ok(v) => v,
-        Err(_) => return (0, 0, 0, 0, 0, Vec::new()),
+        Err(_) => return empty(),
     };
     let usage = match v.get("usage").or_else(|| v.get("usageMetadata")) {
         Some(u) => u,
-        None => return (0, 0, 0, 0, 0, Vec::new()),
+        None => return empty(),
     };
     if let Some(gemini) = crate::protocols::gemini::parse_gemini_usage_metadata(usage) {
+        let has = |key| usage.get(key).and_then(Value::as_i64).is_some();
         return (
-            gemini.input_tokens() as i32,
-            gemini.output_tokens() as i32,
-            gemini.cached_content_tokens as i32,
-            0,
-            0,
-            Vec::new(),
+            (gemini.input_tokens() as i32, gemini.output_tokens() as i32,
+             gemini.cached_content_tokens as i32, 0, 0, Vec::new()),
+            (has("promptTokenCount"), has("candidatesTokenCount"),
+             has("cachedContentTokenCount") || has("thoughtsTokenCount")),
         );
     }
     // Cache tokens（arm 绑定见 usage_cache_arms）：Anthropic (cache_read_input_tokens),
@@ -107,25 +117,13 @@ pub fn extract_usage(body: &str) -> (i32, i32, i32, i32, i32, Vec<(String, i64)>
     // DeepSeek (prompt_cache_hit_tokens), generic (cache_tokens),
     // StepFun intl (flat cached_tokens)
     let (cache, cache_write, cache_write_1h, in_input) = usage_cache_arms(usage);
-    let input = (usage
-        .get("input_tokens")
-        .or_else(|| usage.get("prompt_tokens"))
-        .and_then(|v| v.as_i64())
-        .unwrap_or(0)
-        - in_input)
-        .max(0) as i32;
-    let output = usage
-        .get("output_tokens")
-        .or_else(|| usage.get("completion_tokens"))
-        .and_then(|v| v.as_i64())
-        .unwrap_or(0) as i32;
+    let input = usage.get("input_tokens").or_else(|| usage.get("prompt_tokens")).and_then(Value::as_i64);
+    let output = usage.get("output_tokens").or_else(|| usage.get("completion_tokens")).and_then(Value::as_i64);
     (
-        input,
-        output,
-        cache.unwrap_or(0) as i32,
-        cache_write.unwrap_or(0) as i32,
-        cache_write_1h.unwrap_or(0) as i32,
-        server_tool_counts(usage),
+        ((input.unwrap_or(0) - in_input).max(0) as i32, output.unwrap_or(0) as i32,
+         cache.unwrap_or(0) as i32, cache_write.unwrap_or(0) as i32,
+         cache_write_1h.unwrap_or(0) as i32, server_tool_counts(usage)),
+        (input.is_some(), output.is_some(), cache.is_some() || cache_write.is_some() || cache_write_1h.is_some()),
     )
 }
 
