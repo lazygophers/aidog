@@ -65,13 +65,18 @@ pub(crate) async fn finish_nonstream(
     // 直接调自由函数（= stream::extract_usage 同一实现）。
     let pa = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
     let (
-        input_tokens,
-        output_tokens,
-        cache_tokens,
-        cache_write_tokens,
-        cache_write_1h_tokens,
-        tool_counts,
-    ) = aidog_adapter::platform::usage::extract_usage(String::from_utf8_lossy(&body).as_ref());
+        (input_tokens, output_tokens, cache_tokens, cache_write_tokens, cache_write_1h_tokens, tool_counts),
+        (has_input, has_output, has_other),
+    ) = aidog_adapter::platform::usage::extract_usage_with_presence(String::from_utf8_lossy(&body).as_ref());
+    if matches!(route.platform.platform_type, Protocol::Unknown) {
+        log.fee_state = Some(if has_input && has_output {
+            "known"
+        } else if has_input || has_output || has_other {
+            "incomplete"
+        } else {
+            "unknown"
+        }.to_string());
+    }
 
     // 实际模型口径（统计按上游自报模型聚合，2026-09-21）：actual_model 从路由目标模型改为
     // 上游响应自报的模型名，缺失回退客户端请求模型（用户口径，不回退路由映射名）。
