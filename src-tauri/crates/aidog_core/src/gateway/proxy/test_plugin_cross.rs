@@ -539,8 +539,11 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
     let module = std::fs::read(wasm_path).expect("read guest WASM");
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let upstream_calls = calls.clone();
+    // 客户端收到终帧后才注入上游错误，避免断连抢在终帧之前。
+    let (terminal_tx, terminal_rx) = tokio::sync::watch::channel(false);
     let app = axum::Router::new().fallback(axum::routing::any(move || {
         let call = upstream_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let terminal_rx = terminal_rx.clone();
         async move {
             let mut chunks: Vec<&'static [u8]> = vec![
                 b"data: {\"usage\":{\"prompt_tokens\":17,\"completion_tokens\":0}}\n\n",
@@ -564,8 +567,13 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
             });
             // call 4：Stop 发布后上游掐断（错误帧路径）→ 502
             let stream: std::pin::Pin<Box<dyn futures::Stream<Item = Result<axum::body::Bytes, std::io::Error>> + Send>> = if call == 4 {
-                let err = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "mock upstream reset");
-                Box::pin(futures::StreamExt::chain(stream, futures::stream::iter(vec![Err(err)])))
+                let error = futures::stream::once(async move {
+                    let mut terminal_rx = terminal_rx;
+                    tokio::time::timeout(std::time::Duration::from_secs(5), terminal_rx.wait_for(|seen| *seen))
+                        .await.expect("客户端等待终帧超时").expect("终帧确认通道关闭");
+                    Err(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "mock upstream reset"))
+                });
+                Box::pin(futures::StreamExt::chain(stream, error))
             } else {
                 Box::pin(stream)
             };
@@ -618,6 +626,7 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
 
     let body = anthropic_body("demo-model", false).replace("\"stream\":false", "\"stream\":true");
     for expected in 1..=6 {
+        terminal_tx.send_replace(false);
         let resp = handle_proxy(AxumState(state.clone()), messages_request("gkstream", &body)).await;
         assert_eq!(resp.status(), StatusCode::OK);
         let response_body = resp.into_body();
@@ -648,7 +657,12 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
             let mut body_error = None;
             while let Some(chunk) = stream.next().await {
                 match chunk {
-                    Ok(bytes) => text.push_str(&String::from_utf8_lossy(&bytes)),
+                    Ok(bytes) => {
+                        text.push_str(&String::from_utf8_lossy(&bytes));
+                        if expected == 5 && text.contains("event: message_stop") {
+                            terminal_tx.send_replace(true);
+                        }
+                    }
                     Err(err) => {
                         body_error = Some(err);
                         break;
