@@ -128,6 +128,25 @@ fn manifest_json(protocols: &[&str], base_url: &str) -> String {
 /// 安装 acme 包（platform 条目，声明 protocols，模型价 input 1.0 / output 2.0 $/M，
 /// 即 price_data 每 token 1e-6 / 2e-6 $）。
 async fn install_acme(db: &aidog_db::Db, protocols: &[&str], base_url: &str) {
+    install_acme_with_model(
+        db,
+        protocols,
+        base_url,
+        r#"{"model_id":"demo-model","price":{"input":0.000001,"output":0.000002}}"#,
+        Some(32768),
+    )
+    .await;
+}
+
+/// 带条目定制的安装（issue #278 回归用）：`price_data` / `max_output_tokens` 可注入
+/// thinking_toggleable、max_output_tokens 等出站闸门字段。
+async fn install_acme_with_model(
+    db: &aidog_db::Db,
+    protocols: &[&str],
+    base_url: &str,
+    price_data: &str,
+    max_output_tokens: Option<i64>,
+) {
     install_plugin_package(
         db,
         PluginPackageInstall {
@@ -165,10 +184,10 @@ async fn install_acme(db: &aidog_db::Db, protocols: &[&str], base_url: &str) {
                 capabilities: vec!["text".into()],
                 builtin_tools_excluded: vec![],
                 max_input_tokens: Some(131072),
-                max_output_tokens: Some(32768),
+                max_output_tokens,
                 context_window: Some(131072),
                 official: true,
-                price_data: r#"{"model_id":"demo-model","price":{"input":0.000001,"output":0.000002}}"#.into(),
+                price_data: price_data.into(),
                 updated_at: 0,
             }],
         },
@@ -183,6 +202,7 @@ async fn setup_plugin_group(
     state: &Arc<ProxyState>,
     gk: &str,
     code: &str,
+    protocol: &str,
     base_url: &str,
     models_json: &str,
 ) -> u64 {
@@ -191,9 +211,7 @@ async fn setup_plugin_group(
         PluginPlatformSeed {
             code: code.into(),
             name: "插件平台".into(),
-            endpoints_json: format!(
-                r#"[{{"protocol":"anthropic","base_url":"{base_url}"}}]"#
-            ),
+            endpoints_json: format!(r#"[{{"protocol":"{protocol}","base_url":"{base_url}"}}]"#),
         },
     )
     .await
@@ -275,7 +293,7 @@ fn chat_body(model: &str) -> String {
 async fn unregistered_plugin_platform_rejected_for_nonstream_chat() {
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
-    setup_plugin_group(&state, "gkghost", "ghost-1/noplatform", &upstream.0, "{}").await;
+    setup_plugin_group(&state, "gkghost", "ghost-1/noplatform", "anthropic", &upstream.0, "{}").await;
 
     let resp = handle_proxy(
         AxumState(state.clone()),
@@ -306,6 +324,7 @@ async fn registered_plugin_platform_forwards_nonstream_and_bills_raw_code() {
         &state,
         "gkplug",
         CODE,
+        "anthropic",
         &upstream.0,
         r#"{"default":["demo-model","demo-model-b"]}"#,
     )
@@ -465,7 +484,7 @@ async fn wire_mismatch_request_rejected() {
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
     install_acme(&state.db, &["anthropic"], &upstream.0).await;
-    setup_plugin_group(&state, "gkmismatch", CODE, &upstream.0, "{}").await;
+    setup_plugin_group(&state, "gkmismatch", CODE, "anthropic", &upstream.0, "{}").await;
 
     let resp = handle_proxy(
         AxumState(state.clone()),
@@ -496,6 +515,7 @@ async fn model_class_failure_excludes_pair_and_keeps_platform_health() {
         &state,
         "gkfail",
         CODE,
+        "anthropic",
         &upstream.0,
         r#"{"default":["demo-fail","demo-model"]}"#,
     )
@@ -550,7 +570,7 @@ async fn disabled_package_platform_not_routable_end_to_end() {
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
     install_acme(&state.db, &["anthropic"], &upstream.0).await;
-    setup_plugin_group(&state, "gkdead", CODE, &upstream.0, "{}").await;
+    setup_plugin_group(&state, "gkdead", CODE, "anthropic", &upstream.0, "{}").await;
     set_plugin_package_enabled(&state.db, "acme".into(), false)
         .await
         .unwrap();
@@ -566,5 +586,67 @@ async fn disabled_package_platform_not_routable_end_to_end() {
         upstream.1.lock().unwrap().len(),
         0,
         "不得触达上游"
+    );
+}
+
+/// 行为 8（issue #278 R2）：插件模型条目的出站闸门生效——条目 max_output_tokens=8 时
+/// 客户端 max_tokens=64 被裁到 8。插件 model_entry 按插件原始 code 落库，闸门预取键
+/// 由 platform wire 名（"unknown"，恒 miss）改为插件 code 后命中。
+#[tokio::test]
+async fn plugin_model_entry_gates_cap_outbound_max_tokens() {
+    let upstream = spawn_recording_upstream(None).await;
+    let state = make_state(three_file_db().await.0).await;
+    install_acme_with_model(
+        &state.db,
+        &["openai"],
+        &upstream.0,
+        r#"{"model_id":"demo-model","price":{"input":0.000001,"output":0.000002}}"#,
+        Some(8),
+    )
+    .await;
+    setup_plugin_group(&state, "gkcap", CODE, "openai", &upstream.0, "{}").await;
+
+    let resp = handle_proxy(
+        AxumState(state.clone()),
+        openai_request("gkcap", &chat_body("demo-model")),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let caps = upstream.1.lock().unwrap();
+    assert_eq!(caps.len(), 1, "恰一次上游调用");
+    let outbound: serde_json::Value = serde_json::from_str(&caps[0].body).unwrap();
+    assert_eq!(outbound["model"], "demo-model");
+    assert_eq!(
+        outbound["max_tokens"], 8,
+        "出站 max_tokens 应按插件条目上限裁到 8: {outbound}"
+    );
+}
+
+/// 行为 9（issue #278 R2）：条目 `thinking_toggleable: false`（强制思考）时，客户端显式
+/// 禁用参数（reasoning_effort:"none"）在出站被剥除（hooks::strip_disable_shaped_params）。
+/// 闸门键未修复时条目查不到 → forced=false → 禁用参数原样上送。
+#[tokio::test]
+async fn plugin_forced_thinking_model_strips_disable_params() {
+    let upstream = spawn_recording_upstream(None).await;
+    let state = make_state(three_file_db().await.0).await;
+    install_acme_with_model(
+        &state.db,
+        &["openai"],
+        &upstream.0,
+        r#"{"model_id":"demo-model","price":{"input":0.000001,"output":0.000002},"thinking_toggleable":false}"#,
+        Some(32768),
+    )
+    .await;
+    setup_plugin_group(&state, "gkthink", CODE, "openai", &upstream.0, "{}").await;
+    let body = r#"{"model":"demo-model","max_tokens":64,"stream":false,"reasoning_effort":"none","messages":[{"role":"user","content":"hi"}]}"#;
+
+    let resp = handle_proxy(AxumState(state.clone()), openai_request("gkthink", body)).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let caps = upstream.1.lock().unwrap();
+    let outbound: serde_json::Value = serde_json::from_str(&caps[0].body).unwrap();
+    assert_eq!(outbound["model"], "demo-model");
+    assert!(
+        outbound.get("reasoning_effort").is_none(),
+        "强制思考模型应剥客户端显式禁用参数: {outbound}"
     );
 }

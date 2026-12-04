@@ -975,6 +975,7 @@ async fn aux_attempt(
                 candidate_total: scope.candidate_total,
                 // 票 07：生图审核拒绝按模型类裁决（judge 生图特例分岔）。
                 image: matches!(spec.kind, RequestKind::Image),
+                adapter_wire: None,
             },
         )
         .await
