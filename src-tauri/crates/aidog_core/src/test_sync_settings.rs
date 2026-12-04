@@ -411,7 +411,7 @@ async fn do_sync_group_settings_skips_routing_env_for_pure_claude_code_group() {
         &db,
         aidog_db::models::CreatePlatform {
             name: "cc-sub".to_string(),
-            platform_type: Protocol::ClaudeCode,
+            platform_type: Protocol::ClaudeCode.into(),
             base_url: "https://api.anthropic.com".to_string(),
             api_key: String::new(),
             extra: String::new(),
@@ -462,7 +462,7 @@ async fn do_sync_group_settings_skips_routing_env_for_pure_claude_code_group() {
         &db,
         aidog_db::models::CreatePlatform {
             name: "normal".to_string(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "https://api.example.com".to_string(),
             api_key: "sk-x".to_string(),
             extra: String::new(),
@@ -597,7 +597,7 @@ async fn do_sync_group_settings_blocks_url_unsafe_cc_group_name() {
                 &db,
                 aidog_db::models::CreatePlatform {
                     name,
-                    platform_type: pt,
+                    platform_type: pt.into(),
                     base_url: "https://api.example.com".to_string(),
                     api_key,
                     extra: String::new(),
@@ -1127,7 +1127,7 @@ async fn do_sync_group_settings_pure_claude_code_group_has_no_group_header() {
         &db,
         aidog_db::models::CreatePlatform {
             name: "cc-sub".to_string(),
-            platform_type: Protocol::ClaudeCode,
+            platform_type: Protocol::ClaudeCode.into(),
             base_url: "https://api.anthropic.com".to_string(),
             api_key: String::new(),
             extra: String::new(),

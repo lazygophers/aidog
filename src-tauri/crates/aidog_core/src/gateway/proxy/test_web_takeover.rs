@@ -64,7 +64,7 @@ async fn setup(state: &Arc<ProxyState>, upstream: &str) -> (String, String) {
         &state.db,
         CreatePlatform {
             name: "stub".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: upstream.to_string(),
             api_key: "sk-up".into(),
             extra: String::new(),

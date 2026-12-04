@@ -97,19 +97,46 @@ crate::tauri_command! {
         vars.insert("session".to_string(), "test-session".to_string());
         vars.insert("group".to_string(), "test".to_string());
         let db_arc = std::sync::Arc::new(db.clone());
-        Ok(aidog_notification::dispatch(&db_arc, aidog_ctx::try_ctx(), None, &notif_type, content.as_deref(), &vars).await)
+        // 票 #342：设置页测试进入同一队列；保留 DispatchResult 契约（accepted 形态，
+        // dispatched=true 语义 = 已接收排队），满时 Err 走既有错误反馈。
+        aidog_notification::queue::enqueue_notify(
+            db_arc,
+            aidog_ctx::try_ctx(),
+            None,
+            notif_type,
+            content,
+            vars,
+        )
+        .await
+        .map(|_| aidog_notification::DispatchResult {
+            dispatched: true,
+            title: String::new(),
+            body: String::new(),
+            tts: false,
+            popup: false,
+            sound: false,
+            inbox: false,
+            inbox_id: None,
+        })
+        .map_err(|e| e.to_string())
     }
 }
 
 crate::tauri_command! {
-    /// 仅测 TTS 通道（绕过 dispatch，按当前 settings.tts_backend 播报 text）。
+    /// 仅测 TTS 通道（绕过 dispatch，走 Rust 系统执行路径；等待真实播报结束，
+    /// 失败 / 超时返回 Err——issue #344）。
     pub async fn notification_test_tts(
         text: String) -> Result<(), String> {
-    let db = aidog_ctx::db();
-        let db_arc = std::sync::Arc::new(db.clone());
-        let settings = aidog_db::get_notification_settings(&db_arc).await;
-        aidog_notification::speak(aidog_ctx::try_ctx(), settings.tts_backend, &text);
-        Ok(())
+        let out = aidog_notification::audio::play_audio(
+            aidog_notification::audio::AudioKind::Speech,
+            text,
+        )
+        .await;
+        if out.ok {
+            Ok(())
+        } else {
+            Err(out.error)
+        }
     }
 }
 

@@ -626,7 +626,7 @@ async fn three_file_routing_survives_migration() {
 fn input(name: &str, api_key: &str) -> CreatePlatform {
     CreatePlatform {
         name: name.into(),
-        platform_type: Protocol::Anthropic,
+        platform_type: Protocol::Anthropic.into(),
         base_url: "https://api.example.com".into(),
         api_key: api_key.into(),
         extra: String::new(),

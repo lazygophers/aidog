@@ -426,6 +426,22 @@ async fn price_selection_prefers_platform_then_official() {
 }
 
 #[tokio::test]
+async fn plugin_platform_prices_remain_scoped_to_platform_code() {
+    let db = test_db().await;
+    let first = serde_json::json!({"price": {"input": 0.000002}});
+    let second = serde_json::json!({"price": {"input": 0.000007}});
+    put_entry(&db, "example/first", "shared-plugin-model", &first, None).await;
+    put_entry(&db, "example/second", "shared-plugin-model", &second, None).await;
+
+    let a = resolve_price(&db, "example/first", "shared-plugin-model", 3.0, 3.0, 0, 0, false).await.unwrap();
+    let b = resolve_price(&db, "example/second", "shared-plugin-model", 3.0, 3.0, 0, 0, false).await.unwrap();
+    assert_eq!(a.price.input_cost_per_token, 0.000002);
+    assert_eq!(b.price.input_cost_per_token, 0.000007);
+    assert_eq!(a.price.source, "model_entry");
+    assert_eq!(b.price.source, "model_entry");
+}
+
+#[tokio::test]
 async fn resolve_price_reads_platform_scoped_entry() {
     let db = test_db().await;
     let cheap = serde_json::json!({"input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6});
