@@ -117,6 +117,6 @@ fn catalog_path_validation() {
 pub async fn install(db: &aidog_db::Db, catalog_url: &str, entry: &CatalogEntry, pubkey: &PublicKey, confirm_override_codes: &[String]) -> Result<PluginInstallReport, String> {
     let (bytes, signature) = verified_manifest(db, catalog_url, entry, pubkey).await?;
     let root = crate::shared::aidog_data_dir()?.join("plugins");
-    install_package_bytes(db, &root, None, &bytes, Some(&signature), pubkey, &[], confirm_override_codes, None).await
+    install_package_bytes(db, &root, None, &bytes, Some(&signature), pubkey, &[], confirm_override_codes, None, None).await
         .map_err(|e| format!("installation: {e}"))
 }

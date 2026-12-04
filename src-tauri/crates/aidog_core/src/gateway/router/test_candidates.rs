@@ -5332,6 +5332,82 @@ async fn route_inputs_load_reads_split_db_handles() {
     assert!(decision.custom_defs.is_none(), "非聊天请求不读自定义槽位定义");
 }
 
+/// #274 请求入口快照：入口 `select_candidates_gated` 读出的 RouteInputs 随 [`CandidateSet`]
+/// 返回，[`AttemptLoop`] 复用后各次重排不重读库——插件版本切换（重排间改分组平台集合）
+/// 期间，同一请求的后续尝试仍用入口那次读到的版本（attempts 全同版本）。
+#[tokio::test]
+async fn attempt_loop_reuses_entry_inputs_across_reranks() {
+    let db = mk_test_db().await;
+    let p1 = mk_db_platform(&db, "GLM").await;
+    let p2 = mk_db_platform(&db, "Kimi").await;
+    let g = mk_ha_group(
+        &db,
+        "entry-snapshot",
+        vec![
+            GroupPlatformInput { platform_id: p1.id, priority: Some(0), weight: Some(1), level_priority: Some(0) },
+            GroupPlatformInput { platform_id: p2.id, priority: Some(0), weight: Some(1), level_priority: Some(0) },
+        ],
+    )
+    .await;
+
+    let sched = SchedulerState::new();
+    let sticky = StickyTable::new();
+    let settings = SchedulingBreakerSettings::default();
+    let ctx = ScheduleCtx {
+        scheduler: &sched,
+        sticky: &sticky,
+        settings: &settings,
+        sticky_key: None,
+        rate_body: None,
+    };
+
+    let set = select_candidates_gated(&db, &g, "claude-opus-4-8", None, RequestKind::Chat, ClientGate::Off, None)
+        .await
+        .expect("entry selection");
+    assert_eq!(set.candidates.len(), 2, "组内两平台都在候选: {set:?}");
+    let inputs = set.inputs.clone().expect("多平台路径携带入口读库输入");
+
+    let mut loop_ = crate::gateway::proxy::attempt_plan::AttemptLoop::new(
+        3,
+        RequestKind::Chat,
+        "claude-opus-4-8",
+        ClientGate::Off,
+        Some(inputs),
+        set.candidates,
+    );
+
+    // 模拟切换期间插件升级：组里新增第三个平台（入口快照里没有）。
+    let p3 = mk_db_platform(&db, "DeepSeek").await;
+    db::set_group_platforms(
+        &db,
+        g.id,
+        &[
+            GroupPlatformInput { platform_id: p1.id, priority: Some(0), weight: Some(1), level_priority: Some(0) },
+            GroupPlatformInput { platform_id: p2.id, priority: Some(0), weight: Some(1), level_priority: Some(0) },
+            GroupPlatformInput { platform_id: p3.id, priority: Some(0), weight: Some(1), level_priority: Some(0) },
+        ],
+    )
+    .await
+    .expect("set group platforms");
+
+    let mut log = aidog_db::models::ProxyLog {
+        id: "t274-entry-snapshot".into(),
+        group_key: "gk-entry-snapshot".into(),
+        ..Default::default()
+    };
+    let first = loop_.next(&db, &g, &ctx, &mut log, 0).await.expect("first attempt");
+    loop_.failed(&mut [], false);
+    let second = loop_
+        .next(&db, &g, &ctx, &mut log, 1)
+        .await
+        .expect("second attempt after rerank");
+    assert_ne!(first.route.platform.id, second.route.platform.id, "首平台失败排除后换同组备选");
+    assert_ne!(
+        second.route.platform.id, p3.id,
+        "重排复用入口快照，不得看到切换期间新增的平台"
+    );
+}
+
 // ── supported_protocols 路由过滤（4dbbc7c4：OSS 模型被打到 commandcode anthropic 端点 400）──
 
 /// commandcode 同款形状夹具：registry 实数据 deepseek/deepseek-v4-flash 只支持 openai 系协议。
