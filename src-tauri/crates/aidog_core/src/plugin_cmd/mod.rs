@@ -11,6 +11,15 @@ use std::sync::Arc;
 
 pub mod catalog;
 
+/// Run the isolated script entry point before starting the application.
+pub fn run_script_worker_if_requested() -> bool {
+    if std::env::args_os().nth(1).as_deref() != Some(std::ffi::OsStr::new("--script-worker")) {
+        return false;
+    }
+    aidog_plugin::worker::worker_main();
+    true
+}
+
 static VERSION_SWITCH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// 在途版本引用计数（(package_id, version) → 持有数）。

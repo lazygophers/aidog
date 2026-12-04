@@ -310,8 +310,16 @@ pub async fn build_http_client_system(
 
 /// 非平台出站的无重定向 client：目录下载不得跟随未验证的目标。
 pub async fn build_http_client_system_no_redirect(db: &Arc<Db>) -> Result<reqwest::Client, String> {
+    build_http_client_scoped_no_redirect(db, None).await
+}
+
+/// 按归属构建无重定向客户端；构建失败时不回退到默认客户端。
+pub async fn build_http_client_scoped_no_redirect(
+    db: &Arc<Db>,
+    platform_extra: Option<&str>,
+) -> Result<reqwest::Client, String> {
     let settings = load_proxy_client_settings(db).await;
-    let use_proxy = should_use_proxy(&settings, ProxyAttribution::NonPlatform);
+    let use_proxy = scoped_use_proxy(&settings, platform_extra);
     let mut builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .connect_timeout(Duration::from_secs(10))

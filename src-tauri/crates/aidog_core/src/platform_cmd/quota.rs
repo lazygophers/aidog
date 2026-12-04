@@ -104,19 +104,21 @@ async fn quota_command_adapter(
     tracing::debug!(command, platform_id = ?platform_id, base_url = %base_url, api_key = "[REDACTED]", "command invoked");
     let db_arc = Arc::new(db.clone());
     let pid = platform_id.unwrap_or(0) as i64;
-    let q = match kind {
-        QuotaQueryKind::Auto(draft_requires) => {
-            gateway::quota::query_quota_with_draft_requires(
-                Some(&db_arc), base_url, api_key, pid, draft_requires,
-            )
-            .await
-        }
-        QuotaQueryKind::NewApi(extra) => {
-            gateway::quota::query_quota_newapi(Some(&db_arc), base_url, api_key, extra, pid).await
-        }
-        QuotaQueryKind::Devin(extra) => {
-            gateway::quota::query_quota_devin(Some(&db_arc), base_url, api_key, extra, pid).await
-        }
+    let q = match plugin_saved_quota(&db_arc, platform_id, api_key).await? {
+        Some(quota) => quota,
+        None => match kind {
+            QuotaQueryKind::Auto(draft_requires) => {
+                gateway::quota::query_quota_with_draft_requires(
+                    Some(&db_arc), base_url, api_key, pid, draft_requires,
+                ).await
+            }
+            QuotaQueryKind::NewApi(extra) => {
+                gateway::quota::query_quota_newapi(Some(&db_arc), base_url, api_key, extra, pid).await
+            }
+            QuotaQueryKind::Devin(extra) => {
+                gateway::quota::query_quota_devin(Some(&db_arc), base_url, api_key, extra, pid).await
+            }
+        },
     };
     if tiers_in_result_log {
         tracing::info!(platform_id = ?platform_id, success = q.success, tiers = ?q.coding_plan.as_ref().map(|c| c.tiers.len()), "quota query result");
@@ -127,6 +129,49 @@ async fn quota_command_adapter(
         persist_quota_to_db(db, platform_id, &q).await;
     }
     Ok(q)
+}
+
+async fn plugin_saved_quota(
+    db: &Arc<Db>, platform_id: Option<u64>, credential: &str,
+) -> Result<Option<PlatformQuota>, String> {
+    let Some(id) = platform_id.filter(|id| *id != 0) else { return Ok(None) };
+    let Some(platform) = db::get_platform(db, id).await? else { return Ok(None) };
+    let code = platform.platform_type.wire_str();
+    let Some((entry_id, json)) = db::active_plugin_manifest(db, code.to_string()).await? else {
+        return Ok(None);
+    };
+    let manifest = aidog_plugin::parse_package_manifest(&json).map_err(|e| e.to_string())?;
+    let entry = manifest.entries.into_iter().find(|entry| {
+        entry.id == entry_id && entry.code == code && entry.kind == aidog_plugin::EntryKind::Platform
+    }).ok_or("active plugin platform entry missing")?;
+    let Some(contract) = entry.quota else { return Ok(None) };
+    let exe = std::env::current_exe().map_err(|_| "quota worker unavailable")?;
+    let handle = tokio::runtime::Handle::current();
+    let db = Arc::clone(db);
+    let extra = platform.extra;
+    let credential = credential.to_owned();
+    let result = tokio::task::spawn_blocking(move || {
+        let host = aidog_plugin::HostRegistry::new().register("quota_http", move |args: &[serde_json::Value]| {
+            if args.len() != 3 { return Err("invalid quota request".into()); }
+            let index = args[0].as_u64().and_then(|n| usize::try_from(n).ok()).ok_or("invalid quota endpoint")?;
+            let method = args[1].as_str().ok_or("invalid quota method")?;
+            let body = args[2].as_str().ok_or("invalid quota body")?;
+            let bytes = handle.block_on(gateway::quota::plugin_quota_http(
+                &db, &extra, &contract.endpoints, index, method, body.as_bytes(), &credential,
+            ))?;
+            let text = String::from_utf8(bytes).map_err(|_| "invalid quota response")?;
+            Ok(serde_json::Value::String(text))
+        });
+        let request = aidog_plugin::worker::WorkerRequest {
+            script: contract.script,
+            input: serde_json::Value::Null,
+            instruction_budget: None,
+            wall_clock_ms: Some(35_000),
+        };
+        aidog_plugin::worker::run_in_worker_with_host(&exe, &request, &host)
+            .map_err(|_| "quota worker failed".to_string())
+    }).await.map_err(|_| "quota worker failed".to_string())??;
+    serde_json::from_value(result).map(Some).map_err(|_| "invalid quota result".into())
 }
 
 /// 将 quota 真查结果写回 platform 表，并作为一次「校准」严格对齐 est = 真实。
@@ -226,6 +271,14 @@ fn has_quota_script(p: &gateway::models::Platform) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn plugin_quota_skips_unsaved_platforms() {
+        let db = Arc::new(Db::new(":memory:").await.unwrap());
+        assert!(plugin_saved_quota(&db, None, "secret").await.unwrap().is_none());
+        assert!(plugin_saved_quota(&db, Some(0), "secret").await.unwrap().is_none());
+        assert!(plugin_saved_quota(&db, Some(999999), "secret").await.unwrap().is_none());
+    }
 
     #[tokio::test]
     async fn adapter_preserves_query_failures_for_all_three_commands() {

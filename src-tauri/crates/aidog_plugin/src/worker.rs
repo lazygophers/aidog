@@ -1,19 +1,11 @@
-//! 受管 worker 进程（issue #272 硬截止）。
-//!
-//! 进程形态 = 「仅执行该脚本」：stdin 读一份请求，跑一次 \`run_hook\`（空宿主
-//! registry），stdout 回一行 JSON 信封后退出。父进程（\`run_in_worker\`）到墙钟
-//! deadline 即 kill + wait 回收——预算拦不住的宿主挂死 / 原生执行由此终止。
-//! 内核入口接线见 aidog_kernel main（\`--script-worker\`，初始化任何宿主状态之前）。
+//! 受管脚本 worker 与父进程之间的有界消息通道。
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::runner::{
-    HostRegistry, ScriptError, ScriptErrorKind, ScriptLimits, run_hook,
-};
+use crate::runner::{HostRegistry, ScriptError, ScriptErrorKind, ScriptLimits, run_hook};
 
-/// worker 请求（单行 JSON）。
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct WorkerRequest {
     pub script: String,
@@ -21,110 +13,188 @@ pub struct WorkerRequest {
     pub input: serde_json::Value,
     #[serde(default)]
     pub instruction_budget: Option<usize>,
-    /// 父进程墙钟 deadline（毫秒）。缺省 5s。
     #[serde(default)]
     pub wall_clock_ms: Option<u64>,
 }
 
 const DEFAULT_WALL_CLOCK_MS: u64 = 5_000;
+const MAX_MESSAGE: u64 = 1024 * 1024;
 
-/// worker 进程入口：stdin 一份请求，stdout 一行信封。永不 panic 出协议外输出。
-pub fn worker_main() {
-    let mut buf = String::new();
-    let _ = std::io::stdin().read_to_string(&mut buf);
-    let outcome: Result<serde_json::Value, ScriptError> = (|| {
-        let req: WorkerRequest = serde_json::from_str(buf.trim())
-            .map_err(|e| ScriptError::new(ScriptErrorKind::ScriptRuntime, format!("bad request: {e}")))?;
-        let limits = ScriptLimits {
-            instruction_budget: req.instruction_budget.unwrap_or(crate::runner::DEFAULT_INSTRUCTION_BUDGET),
-            ..ScriptLimits::default()
-        };
-        run_hook(&req.input, &req.script, &HostRegistry::new(), &limits)
-    })();
-    let envelope = match outcome {
-        Ok(result) => serde_json::json!({ "ok": true, "result": result }),
-        Err(e) => serde_json::json!({ "ok": false, "error": { "code": e.code(), "message": e.message } }),
-    };
-    let _ = std::io::stdout().write_all(envelope.to_string().as_bytes());
-    let _ = std::io::stdout().write_all(b"\n");
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_are_bounded_and_require_complete_json_lines() {
+        let mut bytes = Vec::new();
+        let value = serde_json::json!({"result": {"answer": 42}});
+        write_message(&mut bytes, &value).unwrap();
+        assert_eq!(read_message(&mut BufReader::new(bytes.as_slice())).unwrap(), value);
+        assert!(read_message(&mut BufReader::new(b"{}".as_slice())).is_err());
+        assert!(write_message(&mut Vec::new(), &serde_json::json!("x".repeat(MAX_MESSAGE as usize))).is_err());
+    }
 }
 
-/// 父进程侧：spawn worker、写请求、墙钟 deadline 到点 kill 并回收，再解析信封。
-/// deadline 后进程已终止，不存在继续执行的原生代码（硬截止）。
-pub fn run_in_worker(worker_exe: &Path, req: &WorkerRequest) -> Result<serde_json::Value, ScriptError> {
-    use std::process::{Command, Stdio};
+fn read_message(reader: &mut impl BufRead) -> Result<serde_json::Value, String> {
+    let mut bytes = Vec::new();
+    reader.take(MAX_MESSAGE + 1).read_until(b'\n', &mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_MESSAGE || bytes.last() != Some(&b'\n') {
+        return Err("worker message exceeds limit or is incomplete".into());
+    }
+    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+}
 
+fn write_message(writer: &mut impl Write, value: &serde_json::Value) -> Result<(), String> {
+    let mut bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
+    bytes.push(b'\n');
+    if bytes.len() as u64 > MAX_MESSAGE {
+        return Err("worker message exceeds limit".into());
+    }
+    writer.write_all(&bytes).and_then(|_| writer.flush()).map_err(|e| e.to_string())
+}
+
+/// worker 入口；仅父进程显式提供的名称可以调用。
+pub fn worker_main() {
+    let stdin = std::io::stdin();
+    let mut input = BufReader::new(stdin.lock());
+    let initial = match read_message(&mut input) {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    let req: WorkerRequest = match serde_json::from_value(initial.get("request").cloned().unwrap_or_default()) {
+        Ok(req) => req,
+        Err(_) => return,
+    };
+    let names: Vec<String> = match serde_json::from_value(initial.get("names").cloned().unwrap_or_default()) {
+        Ok(names) => names,
+        Err(_) => return,
+    };
+    // The worker executes one script on one thread; the callback channel is serialized.
+    drop(input);
+    let mut registry = HostRegistry::new();
+    for name in names {
+        let call_name = name.clone();
+        registry = registry.register(name, move |args: &[serde_json::Value]| {
+            let mut stdout = std::io::stdout().lock();
+            write_message(&mut stdout, &serde_json::json!({"type":"call", "name":call_name, "args":args}))?;
+            drop(stdout);
+            let stdin = std::io::stdin();
+            let mut reader = BufReader::new(stdin.lock());
+            let response = read_message(&mut reader)?;
+            match response.get("ok").and_then(|v| v.as_bool()) {
+                Some(true) => response.get("result").cloned().ok_or_else(|| "missing callback result".into()),
+                Some(false) => Err(response.get("error").and_then(|v| v.as_str()).unwrap_or("callback failed").to_owned()),
+                None => Err("invalid callback response".into()),
+            }
+        });
+    }
+    let limits = ScriptLimits {
+        instruction_budget: req.instruction_budget.unwrap_or(crate::runner::DEFAULT_INSTRUCTION_BUDGET),
+        ..ScriptLimits::default()
+    };
+    let result = run_hook(&req.input, &req.script, &registry, &limits);
+    let envelope = match result {
+        Ok(result) => serde_json::json!({"type":"result", "ok":true, "result":result}),
+        Err(e) => serde_json::json!({"type":"result", "ok":false, "error":{"code":e.code(), "message":e.message}}),
+    };
+    let _ = write_message(&mut std::io::stdout().lock(), &envelope);
+}
+
+/// 以空权限运行 worker。
+pub fn run_in_worker(worker_exe: &Path, req: &WorkerRequest) -> Result<serde_json::Value, ScriptError> {
+    run_in_worker_with_host(worker_exe, req, &HostRegistry::new())
+}
+
+/// 以显式注册的宿主函数运行 worker。宿主函数须按 HostFn 契约及时返回。
+pub fn run_in_worker_with_host(worker_exe: &Path, req: &WorkerRequest, host: &HostRegistry) -> Result<serde_json::Value, ScriptError> {
+    use std::process::{Command, Stdio};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let runtime_error = |message: String| ScriptError::new(ScriptErrorKind::ScriptRuntime, message);
+    let initial = serde_json::json!({"request": req, "names": host.names()});
+    if serde_json::to_vec(&initial).map_err(|e| runtime_error(e.to_string()))?.len() as u64 >= MAX_MESSAGE {
+        return Err(runtime_error("worker request exceeds limit".into()));
+    }
+    let mut child = Command::new(worker_exe).arg("--script-worker")
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
+        .map_err(|e| runtime_error(format!("worker spawn failed: {e}")))?;
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    let stdout = child.stdout.take().expect("piped stdout");
+    let host = host.clone();
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     let deadline = Duration::from_millis(req.wall_clock_ms.unwrap_or(DEFAULT_WALL_CLOCK_MS));
-    let mut child = Command::new(worker_exe)
-        .arg("--script-worker")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| ScriptError::new(ScriptErrorKind::ScriptRuntime, format!("worker spawn failed: {e}")))?;
-    // 请求体小（脚本 + JSON 输入），同步写管道、随即关闭——不存在写满阻塞。
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(serde_json::to_string(req).expect("request serializes").as_bytes());
-    }
-    // stdout 在子进程存活期间持续排空：信封超过管道缓冲（64KB）时，
-    // 若等子进程退出后才读，worker 会阻塞在 write 永不退出，被假报超时。
-    let stdout = child.stdout.take().map(|mut out| {
-        std::thread::spawn(move || {
-            let mut buf = String::new();
-            let _ = out.read_to_string(&mut buf);
-            buf
-        })
-    });
     let started = Instant::now();
-    let mut timed_out = false;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) => {
-                if started.elapsed() >= deadline {
-                    // kill + wait 回收：防止残留进程继续执行。
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    timed_out = true;
-                    break;
+    let closed = Arc::new(AtomicBool::new(false));
+    let callback_closed = Arc::clone(&closed);
+    std::thread::spawn(move || {
+        let result = (|| -> Result<serde_json::Value, String> {
+            write_message(&mut stdin, &initial)?;
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let message = read_message(&mut reader)?;
+                match message.get("type").and_then(|v| v.as_str()) {
+                    Some("result") => return Ok(message),
+                    Some("call") => {
+                        let name = message.get("name").and_then(|v| v.as_str()).ok_or("invalid callback name")?;
+                        let args = message.get("args").and_then(|v| v.as_array()).ok_or("invalid callback arguments")?;
+                        if callback_closed.load(Ordering::Acquire) || started.elapsed() >= deadline {
+                            return Err("worker callback attempted after shutdown".into());
+                        }
+                        let response = match host.invoke(name, args).ok_or("unregistered callback")? {
+                            Ok(result) => serde_json::json!({"ok":true, "result":result}),
+                            Err(error) => serde_json::json!({"ok":false, "error":error}),
+                        };
+                        write_message(&mut stdin, &response)?;
+                    }
+                    _ => return Err("invalid worker message".into()),
                 }
-                std::thread::sleep(Duration::from_millis(10));
             }
-            Err(e) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(ScriptError::new(ScriptErrorKind::ScriptRuntime, format!("worker wait failed: {e}")));
-            }
+        })();
+        let _ = sender.send(result);
+    });
+    let envelope = loop {
+        match receiver.try_recv() {
+            Ok(result) => break result.map_err(runtime_error),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => break Err(runtime_error("worker channel closed".into())),
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
         }
-    }
-    if timed_out {
-        return Err(ScriptError::new(
-            ScriptErrorKind::WallClockTimeout,
-            format!("worker exceeded wall clock deadline {:?}", deadline),
-        ));
-    }
+        match child.try_wait() {
+            Ok(Some(_)) => {
+                closed.store(true, Ordering::Release);
+                break match receiver.recv_timeout(Duration::from_millis(100)) {
+                    Ok(result) => result.map_err(runtime_error),
+                    Err(e) => Err(runtime_error(format!("worker channel: {e}"))),
+                };
+            }
+            Err(e) => break Err(runtime_error(format!("worker wait failed: {e}"))),
+            Ok(None) => {}
+        }
+        if started.elapsed() >= deadline {
+            break Err(ScriptError::new(ScriptErrorKind::WallClockTimeout, format!("worker exceeded wall clock deadline {:?}", deadline)));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    closed.store(true, Ordering::Release);
+    let _ = child.kill();
     let _ = child.wait();
-    // kill/超时路径同样收割：子进程已死，管道关读端，线程必然结束。
-    let stdout = stdout
-        .and_then(|h| h.join().ok())
-        .unwrap_or_default();
-    let envelope: serde_json::Value = serde_json::from_str(stdout.trim()).map_err(|e| {
-        ScriptError::new(ScriptErrorKind::ScriptRuntime, format!("worker envelope unparsable: {e}"))
-    })?;
-    if envelope.get("ok").and_then(|v| v.as_bool()) == Some(true) {
-        Ok(envelope.get("result").cloned().unwrap_or(serde_json::Value::Null))
-    } else {
-        let err = envelope.get("error").cloned().unwrap_or_default();
-        let code = err.get("code").and_then(|v| v.as_str()).unwrap_or("script_runtime");
-        let message = err.get("message").and_then(|v| v.as_str()).unwrap_or("unknown worker error");
-        let kind = match code {
-            "budget_exhausted" => ScriptErrorKind::BudgetExhausted,
-            "invalid_output" => ScriptErrorKind::InvalidOutput,
-            "host_denied" => ScriptErrorKind::HostDenied,
-            "host_timeout" => ScriptErrorKind::HostTimeout,
-            "wall_clock_timeout" => ScriptErrorKind::WallClockTimeout,
-            _ => ScriptErrorKind::ScriptRuntime,
-        };
-        Err(ScriptError::new(kind, message))
+    let envelope = envelope?;
+    match envelope.get("ok").and_then(|v| v.as_bool()) {
+        Some(true) => envelope.get("result").cloned().ok_or_else(|| runtime_error("missing worker result".into())),
+        Some(false) => {
+            let err = envelope.get("error").ok_or_else(|| runtime_error("missing worker error".into()))?;
+            let code = err.get("code").and_then(|v| v.as_str()).unwrap_or("script_runtime");
+            let message = err.get("message").and_then(|v| v.as_str()).unwrap_or("unknown worker error");
+            let kind = match code {
+                "budget_exhausted" => ScriptErrorKind::BudgetExhausted,
+                "invalid_output" => ScriptErrorKind::InvalidOutput,
+                "host_denied" => ScriptErrorKind::HostDenied,
+                "host_timeout" => ScriptErrorKind::HostTimeout,
+                "wall_clock_timeout" => ScriptErrorKind::WallClockTimeout,
+                _ => ScriptErrorKind::ScriptRuntime,
+            };
+            Err(ScriptError::new(kind, message))
+        }
+        None => Err(runtime_error("invalid worker result".into())),
     }
 }
