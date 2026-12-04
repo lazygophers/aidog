@@ -585,13 +585,16 @@ async fn select_plugin_cross_endpoint<'a>(
         .ok()
         .flatten()
         .map(aidog_db::decode_platform_type)?;
+    let manifest_ref = code.clone();
     let (_entry_id, manifest_json) =
-        aidog_db::active_plugin_manifest(&state.db, code).await.ok()??;
+        aidog_db::active_plugin_manifest(&state.db, manifest_ref).await.ok()??;
     let manifest = aidog_plugin::parse_package_manifest(&manifest_json).ok()?;
+    // 条目按 code 精确匹配（与 candidates.rs::verify_plugin_wire、plugin_cmd 同口径）：
+    // 多平台条目包里不得拿首个 Platform 条目的契约冒充本平台。
     let entry = manifest
         .entries
         .iter()
-        .find(|e| matches!(e.kind, aidog_plugin::EntryKind::Platform))?;
+        .find(|e| matches!(e.kind, aidog_plugin::EntryKind::Platform) && e.code == code)?;
     if entry.wasm.is_none() {
         return None;
     }
