@@ -337,7 +337,7 @@ fn samples_dir() -> std::path::PathBuf {
     std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| {
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/issue-262/samples")
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.tmp/issue-262/samples")
         })
 }
 
