@@ -432,7 +432,7 @@ async fn disabled_package_platform_excluded_from_candidates() {
         None,
         RequestKind::Chat,
         ClientGate::Off,
-        Some(Protocol::Anthropic),
+        Some((Protocol::Anthropic, false)),
     )
     .await
     .unwrap();
@@ -451,7 +451,7 @@ async fn disabled_package_platform_excluded_from_candidates() {
             None,
             RequestKind::Chat,
             ClientGate::Off,
-            Some(Protocol::Anthropic),
+            Some((Protocol::Anthropic, false)),
         )
         .await
         .is_err(),
