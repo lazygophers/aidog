@@ -34,6 +34,9 @@ pub struct CandidateSet {
     pub candidates: Vec<RouteResult>,
     /// 路由决策快照（票 01）：随 proxy_log.routing 落库。
     pub routing: RoutingSnapshot,
+    /// 入口读库输入（#274 请求入口快照）：多平台路径携带，交 AttemptLoop 全请求复用
+    /// （尝试间不换插件版本）；单平台 / 直通短路路径没有这批输入，为 None（重排时照旧现读）。
+    pub(crate) inputs: Option<RouteInputs>,
 }
 
 /// 路由失败与原因枚举：单一来源在 [`crate::gateway::route_fail`]（issue #300），此处 re-export
@@ -121,7 +124,7 @@ impl RequestKind<'_> {
 
 /// registry 中 capabilities 含 `decision` 的模型，按 `platform_code → model_id 集合` 键控（R2 推导源）：
 /// 能力看**该平台自己的** registry 条目（同名模型在别的平台有 decision 能力不算）。
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct DecisionModels(HashMap<String, HashSet<String>>);
 
 impl DecisionModels {
@@ -391,7 +394,7 @@ async fn compute_health_order_keys(
 /// 每请求稳定的读库输入（票 08，spec M3）：同一次请求内多次重排值不变，首次重排读一次库，
 /// 之后由调用方（[`crate::gateway::proxy::attempt_plan::AttemptPlanner`]）缓存复用。
 /// 健康排序键与成功计数**不在此列**——逐次重算语义要求每次重排现读（M3 落选形状）。
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) struct RouteInputs {
     pub(crate) group_platforms: Vec<GroupPlatformDetail>,
     pub(crate) decision_models: DecisionModels,
@@ -1148,6 +1151,13 @@ async fn select_candidates_inner(
     Ok(CandidateSet {
         candidates,
         routing,
+        inputs: Some(RouteInputs {
+            group_platforms: group_platforms.clone(),
+            decision_models: decision_models.clone(),
+            custom_defs: custom_defs.clone(),
+            quota_usage: quota_usage.clone(),
+            plugin_verified: plugin_verified.clone(),
+        }),
     })
 }
 
@@ -1363,6 +1373,7 @@ async fn handle_single_platform(
             mapping: mapping.cloned(),
         }],
         routing,
+        inputs: None,
     })
 }
 
@@ -1755,6 +1766,7 @@ fn select_direct_candidates(
     Ok(CandidateSet {
         candidates,
         routing,
+        inputs: None,
     })
 }
 
