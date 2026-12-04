@@ -449,6 +449,56 @@ async fn plugin_nonstream_zero_missing_and_cache_only() {
     }
 }
 
+#[tokio::test]
+async fn plugin_nonstream_settlement_uses_routed_model_for_log_and_balance() {
+    use axum::routing::any;
+    for (usage, price, expected, state_name, cache) in [
+        (r#"{"input_tokens":0,"output_tokens":0}"#, r#"{"price":{"unit":"request","unit_price":0.1}}"#, 0.1, "known", 0),
+        (r#"{"cache_read_input_tokens":7}"#, r#"{"price":{"input":0.000001,"cache_read":0.000002}}"#, 14e-6, "incomplete", 7),
+    ] {
+        let body = format!(r#"{{"id":"msg","type":"message","role":"assistant","model":"reported-model","content":[{{"type":"text","text":"hi"}}],"stop_reason":"end_turn","usage":{usage}}}"#);
+        let app = axum::Router::new().fallback(any(move || {
+            let body = body.clone();
+            async move { ([ ("content-type", "application/json") ], body) }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let base_url = format!("http://{addr}");
+        let state = make_state(three_file_db().await.0).await;
+        install_acme(&state.db, &["anthropic"], &base_url).await;
+        state.db.call_traced(None, std::panic::Location::caller(), move |conn| {
+            conn.execute("UPDATE model_entry SET price_data = ?1 WHERE platform_code = ?2 AND model_id = 'demo-model'", rusqlite::params![price, CODE])
+        }).await.unwrap();
+        let id = setup_plugin_group(&state, "gksettle", CODE, &base_url, r#"{"default":["demo-model"]}"#).await;
+        state.db.call_platform_traced(None, std::panic::Location::caller(), move |conn| {
+            conn.execute("UPDATE platform SET est_balance_remaining = 100, last_real_query_at = ?1, manual_budgets = ?2 WHERE id = ?3", rusqlite::params![aidog_db::now(), r#"[{"id":"b1","kind":"total","unit":"usd","amount":10.0,"enabled":true}]"#, id as i64])
+        }).await.unwrap();
+        let response = handle_proxy(AxumState(state.clone()), messages_request("gksettle", &chat_body("requested-model"))).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        flush_log_queue(&state).await;
+        let logs = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
+        let summary = logs.iter().find(|l| l.group_key == "gksettle" && l.status_code == 200).unwrap();
+        let row = aidog_logs::get_proxy_log(&state.db, &summary.id).await.unwrap().unwrap();
+        assert_eq!(row.actual_model, "reported-model");
+        assert_eq!(row.attempts.last().unwrap().model.as_deref(), Some("demo-model"));
+        assert_eq!((row.input_tokens, row.output_tokens, row.cache_tokens), (0, 0, cache));
+        assert_eq!(row.fee_state.as_deref(), Some(state_name));
+        assert!((row.est_cost - expected).abs() < 1e-9);
+        let mut platform = aidog_db::get_platform(&state.db, id).await.unwrap().unwrap();
+        for _ in 0..100 {
+            if platform.estimate_count > 0 && (platform.manual_budgets[0].consumed - expected).abs() < 1e-9 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            platform = aidog_db::get_platform(&state.db, id).await.unwrap().unwrap();
+        }
+        assert!(platform.estimate_count > 0, "settlement did not finish");
+        assert!((100.0 - platform.est_balance_remaining - row.est_cost).abs() < 1e-9);
+        assert!((platform.manual_budgets[0].consumed - row.est_cost).abs() < 1e-9);
+    }
+}
+
 #[test]
 fn plugin_usage_presence_distinguishes_zero_missing_and_partial() {
     let extract = aidog_adapter::platform::usage::extract_usage_with_presence;
