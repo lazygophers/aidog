@@ -5361,7 +5361,7 @@ async fn attempt_loop_reuses_entry_inputs_across_reranks() {
         rate_body: None,
     };
 
-    let set = select_candidates_gated(&db, &g, "claude-opus-4-8", None, RequestKind::Chat, ClientGate::Off)
+    let set = select_candidates_gated(&db, &g, "claude-opus-4-8", None, RequestKind::Chat, ClientGate::Off, None)
         .await
         .expect("entry selection");
     assert_eq!(set.candidates.len(), 2, "组内两平台都在候选: {set:?}");
