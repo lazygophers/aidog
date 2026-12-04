@@ -4,9 +4,13 @@
 // dual-client-equivalence.json，断言 anthropic_client / openai_client 两客户端的
 // 工具调用 id / 名称 / 参数、停止原因、usage 逐字段等价。CI 在 e2e 测试后调用。
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 
-const dir = process.env.PLUGIN_CROSS_SAMPLES_DIR ?? join(process.cwd(), ".tmp/issue-262/samples");
+// 默认按脚本自身位置定位仓库根的 .tmp/issue-262/samples/（与测试落盘路径
+// CARGO_MANIFEST_DIR/../.tmp/issue-262/samples 同一目录）；env 可覆盖，CI 显式传参不受影响。
+const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+const dir = process.env.PLUGIN_CROSS_SAMPLES_DIR ?? join(repoRoot, ".tmp/issue-262/samples");
 const file = join(dir, "dual-client-equivalence.json");
 let samples;
 try {
