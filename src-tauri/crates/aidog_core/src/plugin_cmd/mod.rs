@@ -41,6 +41,7 @@ fn pinned_version(id: &str, version: &str, _switch: &tokio::sync::MutexGuard<'_,
     VersionPinGuard { key }
 }
 
+#[derive(Debug)]
 pub(crate) struct VersionPinGuard {
     key: (String, String),
 }
@@ -672,6 +673,34 @@ impl From<String> for AdapterCallError {
     fn from(error: String) -> Self { Self::Storage(error) }
 }
 
+impl AdapterCallError {
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::Storage(message) => message.clone(),
+            Self::Adapt(error) => format!("{error:?}"),
+        }
+    }
+}
+
+/// 聊天路径的插件客户端格式：请求来源协议 → wasm 契约的 client_format
+/// （镜像 candidates.rs::verify_plugin_wire 的映射与 registry derive_client_type）。
+pub(crate) fn client_format_for_wire(protocol: &aidog_db::models::Protocol) -> &'static str {
+    use aidog_db::models::Protocol;
+    match protocol {
+        Protocol::Anthropic => "claude_code",
+        Protocol::OpenAI | Protocol::OpenAIResponses | Protocol::OpenAICompletions => "codex_tui",
+        _ => "default",
+    }
+}
+
+/// 聊天路径的 wasm 运行上限（对齐插件上传校验的 16 MiB / 1s）。
+pub(crate) fn chat_limits() -> aidog_plugin::RuntimeLimits {
+    aidog_plugin::RuntimeLimits {
+        memory_bytes: 16 * 1024 * 1024,
+        timeout: std::time::Duration::from_secs(1),
+    }
+}
+
 /// 调用已安装的平台适配器；声明式平台返回 None。
 pub async fn adapt_installed(
     db: &aidog_db::Db, code: &str, endpoint: &str, operation: &str,
@@ -685,27 +714,116 @@ async fn adapt_installed_at(
     (db, root): (&aidog_db::Db, &Path), code: &str, endpoint: &str, operation: &str,
     client_format: &str, input: &serde_json::Value, limits: aidog_plugin::RuntimeLimits,
 ) -> Result<Option<serde_json::Value>, AdapterCallError> {
-    use std::io::Read;
-    use sha2::{Digest, Sha256};
     let switch = VERSION_SWITCH_LOCK.lock().await;
     let Some((entry_id, manifest_json)) = aidog_db::active_plugin_manifest(db, code.to_string()).await? else { return Ok(None); };
-    let manifest = parse_package_manifest(&manifest_json).map_err(|e| e.to_string())?;
+    let manifest = parse_package_manifest(&manifest_json).map_err(|error| error.to_string())?;
     let entry = manifest.entries.iter().find(|entry| entry.id == entry_id && entry.code == code).ok_or_else(|| AdapterCallError::Storage("插件条目缺失".into()))?;
-    let Some(wasm) = &entry.wasm else { return Ok(None); };
+    if entry.wasm.is_none() {
+        return Ok(None);
+    }
     aidog_plugin::ensure_supported(&entry.contract, endpoint, operation, client_format).map_err(|error| AdapterCallError::Adapt(aidog_plugin::AdaptError::Unsupported(error)))?;
-    let version = manifest.version.to_string();
-    let _version_pin = pinned_version(&manifest.id, &version, &switch);
+    let _version_pin = pinned_version(&manifest.id, &manifest.version.to_string(), &switch);
     drop(switch);
-    let path = root.join("platform").join(&manifest.id).join(&version).join(&wasm.path);
-    let mut module = Vec::new();
-    std::fs::File::open(path).map_err(|e| e.to_string())?.take(16 * 1024 * 1024 + 1)
-        .read_to_end(&mut module).map_err(|e| e.to_string())?;
-    if module.len() > 16 * 1024 * 1024 { return Err(AdapterCallError::Adapt(aidog_plugin::AdaptError::ResourceLimit)); }
-    let digest: String = Sha256::digest(&module).iter().map(|byte| format!("{byte:02x}")).collect();
-    if digest != wasm.sha256 { return Err(AdapterCallError::Storage("WASM SHA-256 不匹配".into())); }
-    let bindings: Vec<_> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
-    let runtime = aidog_plugin::Runtime::new(&module, &bindings, limits).map_err(AdapterCallError::Adapt)?;
-    runtime.adapt(&entry.contract, endpoint, operation, client_format, input).map(Some).map_err(AdapterCallError::Adapt)
+    let Some(adapter) = InstalledAdapter::load(root, &manifest, entry, limits)? else { return Ok(None); };
+    adapter.adapt(endpoint, operation, client_format, input).map(Some)
+}
+
+/// 路由与转发共用活动条目，并持有其版本目录引用。
+#[derive(Debug)]
+pub(crate) struct PinnedPluginEntry {
+    manifest: aidog_plugin::PackageManifest,
+    entry_index: usize,
+    _pin: VersionPinGuard,
+}
+
+impl PinnedPluginEntry {
+    pub(crate) async fn read(db: &aidog_db::Db, code: &str) -> Result<Option<Self>, AdapterCallError> {
+        let switch = VERSION_SWITCH_LOCK.lock().await;
+        let Some((entry_id, manifest_json)) = aidog_db::active_plugin_manifest(db, code.to_string()).await? else {
+            return Ok(None);
+        };
+        let manifest = parse_package_manifest(&manifest_json).map_err(|error| error.to_string())?;
+        let entry_index = manifest.entries.iter().position(|entry| {
+            entry.id == entry_id && entry.code == code && entry.kind == EntryKind::Platform
+        }).ok_or_else(|| AdapterCallError::Storage("插件条目缺失".into()))?;
+        let pin = pinned_version(&manifest.id, &manifest.version.to_string(), &switch);
+        Ok(Some(Self { manifest, entry_index, _pin: pin }))
+    }
+
+    pub(crate) fn entry(&self) -> &aidog_plugin::PackageEntry {
+        &self.manifest.entries[self.entry_index]
+    }
+}
+
+/// 同一请求的转换共用已验证的模块和契约，避免升级在请求与响应之间切换版本。
+pub(crate) struct InstalledAdapter {
+    contract: Vec<aidog_plugin::EndpointContract>,
+    pub(crate) package_id: String,
+    runtime: aidog_plugin::Runtime,
+}
+
+impl InstalledAdapter {
+    pub(crate) fn for_chat(
+        pinned: &PinnedPluginEntry,
+        wire: &str,
+        client_format: &str,
+        limits: aidog_plugin::RuntimeLimits,
+    ) -> Result<Option<(Self, String)>, AdapterCallError> {
+        let entry = pinned.entry();
+        if entry.wasm.is_none() { return Ok(None); }
+        let endpoints = entry.preset.get("endpoints").and_then(|v| v.get("default")).and_then(|v| v.as_array())
+            .ok_or_else(|| AdapterCallError::Storage("插件端点缺失".into()))?;
+        let endpoint = endpoints.iter().enumerate().find_map(|(index, ep)| {
+            let endpoint = format!("default/{index}");
+            (ep.get("protocol").and_then(|v| v.as_str()) == Some(wire)
+                && aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_request", client_format).is_ok()
+                && aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_response", client_format).is_ok())
+                .then_some(endpoint)
+        }).ok_or_else(|| AdapterCallError::Storage(format!("插件端点不支持双向转换: {wire}, {client_format}")))?;
+        let root = crate::shared::aidog_data_dir()?.join("plugins");
+        let adapter = Self::load(&root, &pinned.manifest, entry, limits)?
+            .ok_or_else(|| AdapterCallError::Storage("插件模块缺失".into()))?;
+        Ok(Some((adapter, endpoint)))
+    }
+
+    pub(crate) fn load(
+        root: &Path,
+        manifest: &aidog_plugin::PackageManifest,
+        entry: &aidog_plugin::PackageEntry,
+        limits: aidog_plugin::RuntimeLimits,
+    ) -> Result<Option<Self>, AdapterCallError> {
+        use std::io::Read;
+        use sha2::{Digest, Sha256};
+        let Some(wasm) = &entry.wasm else { return Ok(None); };
+        let path = root.join("platform").join(&manifest.id).join(manifest.version.to_string()).join(&wasm.path);
+        let mut module = Vec::new();
+        std::fs::File::open(path).map_err(|error| error.to_string())?.take(16 * 1024 * 1024 + 1)
+            .read_to_end(&mut module).map_err(|error| error.to_string())?;
+        if module.len() > 16 * 1024 * 1024 {
+            return Err(AdapterCallError::Adapt(aidog_plugin::AdaptError::ResourceLimit));
+        }
+        let digest: String = Sha256::digest(&module).iter().map(|byte| format!("{byte:02x}")).collect();
+        if digest != wasm.sha256 {
+            return Err(AdapterCallError::Storage("WASM SHA-256 不匹配".into()));
+        }
+        let bindings: Vec<_> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
+        let runtime = aidog_plugin::Runtime::new(&module, &bindings, limits).map_err(AdapterCallError::Adapt)?;
+        Ok(Some(Self { contract: entry.contract.clone(), package_id: manifest.id.clone(), runtime }))
+    }
+
+    pub(crate) fn extra_fields_policy(&self, endpoint: &str, client_format: &str) -> &str {
+        aidog_plugin::extra_fields_policy(&self.contract, endpoint, "convert_request", client_format)
+    }
+
+    pub(crate) fn adapt(
+        &self,
+        endpoint: &str,
+        operation: &str,
+        client_format: &str,
+        input: &serde_json::Value,
+    ) -> Result<serde_json::Value, AdapterCallError> {
+        self.runtime.adapt(&self.contract, endpoint, operation, client_format, input).map_err(AdapterCallError::Adapt)
+    }
 }
 
 /// 发布 WASM 版本目录。Ok(true) = 本次新建目录（DB 事务失败时由调用方回滚——

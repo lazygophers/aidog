@@ -463,6 +463,7 @@ async fn decision_attempt(
                 ttfb_ms: None,
                 candidate_total: scope.candidate_total,
                 image: false,
+                adapter_wire: None,
             },
         )
         .await

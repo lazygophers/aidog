@@ -125,6 +125,8 @@ pub async fn quota_command_for_e2e(
 /// 来源（物化列 / 自定义脚本 / registry 变体）走脚本路径原语义；NewApi / Devin
 /// 显式入口永不走插件；仅无既有脚本来源且平台 code 带活动插件 quota 合同时
 /// 才走插件合同（插件合同即该平台的额度来源选择）。插件错误直返不回落。
+// 手动命令与冷启动后台共用入口，参数全活，数量是接口形状非膨胀。
+#[allow(clippy::too_many_arguments)]
 async fn quota_command_adapter_with_worker(
     db: &Db,
     command: &'static str,
