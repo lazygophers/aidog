@@ -2039,7 +2039,7 @@ mod tests_handle_devin {
             db,
             CreatePlatform {
                 name: "devin-stub".into(),
-                platform_type: Protocol::Devin,
+                platform_type: Protocol::Devin.into(),
                 base_url: base_url.to_string(),
                 api_key: "cog-test-key".into(),
                 extra: extra.to_string(),

@@ -104,7 +104,7 @@ async fn setup_chat_group(
             &state.db,
             CreatePlatform {
                 name: format!("{gk}-{name}"),
-                platform_type: proto.clone(),
+                platform_type: proto.clone().into(),
                 base_url: base.to_string(),
                 api_key: format!("sk-{name}"),
                 extra: String::new(),

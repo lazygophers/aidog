@@ -106,7 +106,7 @@ async fn setup_group_with_upstream_key(
         &state.db,
         CreatePlatform {
             name: "stub".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: base_url.to_string(),
             api_key: api_key.into(),
             extra: String::new(),
@@ -1229,7 +1229,7 @@ async fn censorship_blocked_fails_over_and_auto_disables_platform() {
         &state.db,
         CreatePlatform {
             name: "blocked".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: blocked,
             api_key: "sk-blocked".into(),
             extra: String::new(),
@@ -1249,7 +1249,7 @@ async fn censorship_blocked_fails_over_and_auto_disables_platform() {
         &state.db,
         CreatePlatform {
             name: "fallback".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: fallback,
             api_key: "sk-fallback".into(),
             extra: String::new(),
@@ -1652,7 +1652,7 @@ async fn setup_group_models(state: &Arc<ProxyState>, gk: &str, sonnet: &[&str], 
         &state.db,
         CreatePlatform {
             name: format!("p-{gk}"),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "http://unused.invalid".into(),
             api_key: "sk-up".into(),
             extra: serde_json::json!({ "direct_models": direct }).to_string(),
@@ -1816,7 +1816,7 @@ async fn setup_mock_group(state: &Arc<ProxyState>, gk: &str, extra: &str) {
         &state.db,
         CreatePlatform {
             name: "mockp".into(),
-            platform_type: Protocol::Mock,
+            platform_type: Protocol::Mock.into(),
             base_url: "http://mock.local".into(),
             api_key: "sk-mock".into(),
             extra: extra.to_string(),
@@ -2097,7 +2097,7 @@ async fn setup_passthrough_group_for_protocol(
         &state.db,
         CreatePlatform {
             name: "ptthru".into(),
-            platform_type: protocol.clone(),
+            platform_type: protocol.clone().into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: String::new(),
@@ -2265,7 +2265,7 @@ async fn setup_responses_group(state: &Arc<ProxyState>, gk: &str, base_url: &str
         &state.db,
         CreatePlatform {
             name: "respp".into(),
-            platform_type: Protocol::OpenAI,
+            platform_type: Protocol::OpenAI.into(),
             base_url: base_url.to_string(),
             api_key: "sk-resp".into(),
             extra: String::new(),
@@ -3098,6 +3098,102 @@ async fn notify_non_loopback_rejected_403() {
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 }
 
+/// 票 #342 R3：入队即返回早于投递完成——worker 被占住时 HTTP 仍 200，释放后才落收件箱。
+#[tokio::test]
+async fn notify_accept_returns_before_delivery_completes() {
+    let state = make_state(test_db().await).await;
+    aidog_db::create_group(
+        &state.db,
+        aidog_db::test_support::sample_group("gknq", vec![]),
+    )
+    .await
+    .unwrap();
+    // 占住队列 worker（全局队列：同一时刻仅一条执行）。
+    let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    let (started_tx, mut started_rx) = tokio::sync::mpsc::unbounded_channel();
+    let g = gate.clone();
+    aidog_notification::queue::queue_submit_raw(Box::pin(async move {
+        started_tx.send(()).unwrap();
+        g.acquire().await.unwrap().forget();
+    }))
+    .unwrap();
+    started_rx.recv().await.unwrap();
+    let len0 = aidog_db::list_notifications(&state.db, 100).await.unwrap().len();
+    let body = Bytes::from_static(
+        br#"{"type":"task_complete","content":"queued","vars":{"project":"demo"}}"#,
+    );
+    let resp = handle_notify(
+        AxumState(state.clone()),
+        notify_ci("127.0.0.1:50000"),
+        notify_headers(Some("gknq")),
+        body,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    // 投递未发生：收件箱行数不变。
+    let early = aidog_db::list_notifications(&state.db, 100).await.unwrap();
+    assert_eq!(
+        early.len(),
+        len0,
+        "delivery must not happen before worker is released"
+    );
+    gate.add_permits(1);
+    // 释放后投递完成：收件箱新增该通知的落库行（队列 worker 串行执行）。
+    let mut delivered = false;
+    for _ in 0..200 {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        let rows = aidog_db::list_notifications(&state.db, 100).await.unwrap();
+        if rows.len() > len0 {
+            delivered = true;
+            break;
+        }
+    }
+    assert!(delivered, "queued notification must deliver after release");
+}
+
+/// 票 #342 R3：队列满时 HTTP 明确拒绝（429），不静默丢弃。
+#[tokio::test]
+async fn notify_full_queue_rejected() {
+    let state = make_state(test_db().await).await;
+    aidog_db::create_group(
+        &state.db,
+        aidog_db::test_support::sample_group("gknr", vec![]),
+    )
+    .await
+    .unwrap();
+    // 占住 worker + 填满 256 个等待位。
+    let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    let (started_tx, mut started_rx) = tokio::sync::mpsc::unbounded_channel();
+    let g = gate.clone();
+    aidog_notification::queue::queue_submit_raw(Box::pin(async move {
+        started_tx.send(()).unwrap();
+        g.acquire().await.unwrap().forget();
+    }))
+    .unwrap();
+    started_rx.recv().await.unwrap();
+    for _ in 0..256 {
+        aidog_notification::queue::queue_submit_raw(Box::pin(async {})).unwrap();
+    }
+    let body = Bytes::from_static(br#"{"type":"TaskComplete","content":"full"}"#);
+    let resp = handle_notify(
+        AxumState(state),
+        notify_ci("127.0.0.1:50000"),
+        notify_headers(Some("gknr")),
+        body,
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+    // 释放 worker 让积压跑完，不污染后续测试。
+    gate.add_permits(1);
+    for _ in 0..400 {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        // 尝试入队一条 noop：成功说明等待位已腾空。
+        if aidog_notification::queue::queue_submit_raw(Box::pin(async {})).is_ok() {
+            break;
+        }
+    }
+}
+
 // ── fallback 直通：MITM 解密非 API 流量未匹配分组 → 直通原 host + 虚拟桶统计 ──
 
 /// 纯函数：is_api_endpoint 覆盖清单（主路径 + responses 子端点 + count_tokens + models）。
@@ -3785,7 +3881,7 @@ async fn setup_gemini_passthrough_group(state: &Arc<ProxyState>, gk: &str, base_
         &state.db,
         CreatePlatform {
             name: "gem".into(),
-            platform_type: Protocol::Gemini,
+            platform_type: Protocol::Gemini.into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: String::new(),
@@ -4021,7 +4117,7 @@ async fn setup_group_with_platform(
         &state.db,
         CreatePlatform {
             name: format!("p_{gk}"),
-            platform_type,
+            platform_type: platform_type.into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: extra.to_string(),
@@ -4370,7 +4466,7 @@ async fn setup_decision_group(
         &state.db,
         CreatePlatform {
             name: format!("stub-{gk}"),
-            platform_type: Protocol::OpenAI,
+            platform_type: Protocol::OpenAI.into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: String::new(),
@@ -4678,7 +4774,7 @@ async fn decision_529_fails_over_to_next_platform() {
         &state.db,
         CreatePlatform {
             name: "stub-fo2".into(),
-            platform_type: Protocol::OpenAI,
+            platform_type: Protocol::OpenAI.into(),
             base_url: up2.clone(),
             api_key: "sk-up".into(),
             extra: String::new(),
@@ -4803,7 +4899,7 @@ async fn setup_two_decision_platforms(state: &Arc<ProxyState>, gk: &str, up1: &s
         &state.db,
         CreatePlatform {
             name: format!("stub-{gk}-2"),
-            platform_type: Protocol::OpenAI,
+            platform_type: Protocol::OpenAI.into(),
             base_url: up2.to_string(),
             api_key: "sk-up".into(),
             extra: String::new(),
@@ -5101,7 +5197,7 @@ async fn setup_passthrough_platform_group_extra(
         &state.db,
         CreatePlatform {
             name: "pt".into(),
-            platform_type: Protocol::Passthrough,
+            platform_type: Protocol::Passthrough.into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: extra.to_string(),
@@ -5561,7 +5657,7 @@ async fn create_plain_platform(
         &state.db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: String::new(),
@@ -6233,7 +6329,7 @@ async fn setup_aux_group(
             &state.db,
             CreatePlatform {
                 name: format!("{gk}-{name}"),
-                platform_type: proto.clone(),
+                platform_type: proto.clone().into(),
                 base_url: base.to_string(),
                 api_key: format!("sk-{name}"),
                 extra: String::new(),
@@ -6981,7 +7077,7 @@ async fn setup_multi_platform_group(
             &state.db,
             CreatePlatform {
                 name: (*name).into(),
-                platform_type: Protocol::Anthropic,
+                platform_type: Protocol::Anthropic.into(),
                 base_url: (*base_url).to_string(),
                 api_key: "sk-up".into(),
                 extra: (*extra).to_string(),
@@ -13685,7 +13781,7 @@ async fn setup_openai_group_for_platform(
         &state.db,
         CreatePlatform {
             name: "oi".into(),
-            platform_type,
+            platform_type: platform_type.into(),
             base_url: base_url.to_string(),
             api_key: "sk-oi".into(),
             extra: String::new(),
@@ -14315,7 +14411,7 @@ async fn minimax_member_uses_configured_endpoint_for_both_wires() {
             &state.db,
             CreatePlatform {
                 name: format!("p_{gk}"),
-                platform_type,
+                platform_type: platform_type.into(),
                 base_url: configured_url.to_string(),
                 api_key: "sk-minimax".into(),
                 extra: String::new(),
@@ -14702,7 +14798,7 @@ async fn chat_routes_to_model_supported_endpoint_protocol() {
         &state.db,
         CreatePlatform {
             name: "commandcode-e2e".into(),
-            platform_type: Protocol::CommandCode,
+            platform_type: Protocol::CommandCode.into(),
             base_url: up.clone(),
             api_key: "sk-up".into(),
             extra: String::new(),
@@ -15644,7 +15740,7 @@ async fn setup_aux_group_extra(
             &state.db,
             CreatePlatform {
                 name: format!("{gk}-{name}"),
-                platform_type: proto.clone(),
+                platform_type: proto.clone().into(),
                 base_url: base.to_string(),
                 api_key: format!("sk-{name}"),
                 extra: extra.to_string(),
@@ -16773,7 +16869,7 @@ async fn setup_devin_group(state: &Arc<ProxyState>, gk: &str, base_url: &str) {
         &state.db,
         CreatePlatform {
             name: "devinp".into(),
-            platform_type: Protocol::Devin,
+            platform_type: Protocol::Devin.into(),
             base_url: base_url.to_string(),
             api_key: "cog-test".into(),
             extra: r#"{"devin":{"org_id":"org-1"}}"#.into(),
@@ -16962,7 +17058,7 @@ async fn mk_raw_platform(
         &state.db,
         CreatePlatform {
             name: format!("raw_{}", ptype.wire_str()),
-            platform_type: ptype,
+            platform_type: ptype.into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: String::new(),
@@ -17043,7 +17139,7 @@ async fn manual_budget_exhausted_returns_402_before_forward() {
         &state.db,
         CreatePlatform {
             name: "budget-depleted".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: up.clone(),
             api_key: "sk-up".into(),
             extra: String::new(),

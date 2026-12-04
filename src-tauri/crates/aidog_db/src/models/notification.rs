@@ -72,7 +72,8 @@ pub enum NotifForm {
     Full,
 }
 
-/// TTS 后端：跨平台 tts crate（默认）/ macOS `say` 命令 / 前端 WebSpeech。
+/// TTS 后端：默认系统后端 / macOS `say` 命令。两者都经 Rust 系统执行路径播报
+/// （issue #344：网页 WebSpeech 播报已移除）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, TS)]
 #[ts(export, export_to = "../../../../src/services/api/types/generated/")]
 #[serde(rename_all = "snake_case")]
@@ -80,7 +81,19 @@ pub enum TtsBackend {
     #[default]
     CrossPlatform,
     MacSay,
-    WebSpeech,
+}
+
+/// 存量迁移（issue #344）：旧 `web_speech` 值与任何未知值都归一到默认系统后端，
+/// 不让整个 settings 解析失败丢配置（`get_notification_settings` 解析失败会整体回落默认）。
+fn deserialize_tts_backend_lenient<'de, D>(d: D) -> Result<TtsBackend, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(match v.as_str() {
+        Some("mac_say") => TtsBackend::MacSay,
+        _ => TtsBackend::default(),
+    })
 }
 
 /// 单类型通知配置（per_type 值）。template 含变量占位（{project}/{status}/...）。
@@ -266,8 +279,8 @@ pub struct NotificationSettings {
     /// TTS 总开关。default true。
     #[serde(default = "default_true")]
     pub tts_enabled: bool,
-    /// TTS 后端。default CrossPlatform。
-    #[serde(default)]
+    /// TTS 后端。default CrossPlatform；存量 `web_speech` 读取时归一（issue #344）。
+    #[serde(default, deserialize_with = "deserialize_tts_backend_lenient")]
     pub tts_backend: TtsBackend,
     /// 按类型配置（key = NotifType 字面量）。缺省键视为全 true + Full。
     #[serde(default)]

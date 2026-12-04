@@ -4,7 +4,15 @@ import type { PluginPendingEntry } from "./PluginPendingEntry";
 /**
  * 管理界面列表行（包级摘要 + 条目归类）。
  */
-export type PluginPackageSummary = { id: string, version: string, official: boolean, installed_at: bigint, platforms: Array<string>, 
+export type PluginPackageSummary = { id: string, version: string, official: boolean, 
+/**
+ * 命中受信作者公钥（#273）。
+ */
+trusted: boolean, 
+/**
+ * 包级启用（#363）：停用后该包平台从添加平台入口消失。
+ */
+enabled: boolean, installed_at: bigint, platforms: Array<string>, 
 /**
  * 已登记、未执行的条目（宿主不认识 / 尚不执行的类型）。
  */

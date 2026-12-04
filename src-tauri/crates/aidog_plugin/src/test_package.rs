@@ -1,6 +1,9 @@
 //! 包清单解析 / 校验测试（#259：一包多平台 + 命名空间前缀 + 中间件条目可识别）。
 
-use crate::package::{check_platform_code, parse_package_manifest, EntryKind};
+use crate::package::{
+    check_platform_code, parse_package_manifest, EntryKind, HOST_VERSION,
+    SUPPORTED_INTERFACE_VERSIONS,
+};
 
 fn base_package(entries: serde_json::Value) -> String {
     format!(
@@ -41,6 +44,20 @@ fn middleware_entry_json(id: &str, type_name: &str) -> serde_json::Value {
         "type": type_name,
         "config": { "interval": 30 }
     })
+}
+
+#[test]
+fn wasm_manifest_checks_version_and_path() {
+    let mut entry = platform_entry_json("glm", "glm");
+    entry["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"1", "sha256":"0".repeat(64)});
+    let parse = |entry| parse_package_manifest(&base_package(serde_json::json!([entry])));
+    assert_eq!(parse(entry.clone()).unwrap().entries[0].wasm.as_ref().unwrap().path, "adapter.wasm");
+    entry["wasm"]["interface_version"] = serde_json::json!("2");
+    assert!(parse(entry.clone()).is_err());
+    entry["wasm"]["interface_version"] = serde_json::json!("1");
+    entry["wasm"]["path"] = serde_json::json!("../adapter.wasm");
+    assert!(parse(entry).is_err());
+    assert!(parse(platform_entry_json("glm", "glm")).unwrap().entries[0].wasm.is_none());
 }
 
 #[test]
@@ -209,4 +226,59 @@ fn official_code_has_no_prefix_restriction() {
     check_platform_code(true, "zhipu", "glm").expect("official builtin code passes");
     check_platform_code(true, "zhipu", "zhipu/glm").expect("official prefixed code passes");
     check_platform_code(false, "acme", "").expect_err("empty code fails");
+}
+
+/// #285 R1/R2：接口版本可识别 + engines.aidog 满足宿主版本 → 通过校验（继续端点能力检查）；
+/// 宿主版本过低或接口版本无法识别 → 拒绝且错误含字段名与原因。
+#[test]
+fn host_version_and_interface_version_gate() {
+    let parse_with_engines = |engines: &str| {
+        let pkg = base_package(serde_json::json!([platform_entry_json("glm", "glm")]))
+            .replace(r#""engines": { "aidog": ">=0.1.0" }"#, &format!(r#""engines": {{ "aidog": "{}" }}"#, engines));
+        parse_package_manifest(&pkg)
+    };
+    // R1：满足最低宿主版本 → 校验通过
+    assert!(parse_with_engines(">=0.1.0").is_ok());
+    assert!(parse_with_engines(&format!(">={}", HOST_VERSION)).is_ok());
+    // R2：宿主版本过低 → 拒绝，错误含字段名与原因（含宿主当前版本）
+    let error = parse_with_engines(">=99.0.0").unwrap_err();
+    let (field, message) = match &error {
+        crate::PluginError::Invalid { field, message } => (field.clone(), message.clone()),
+        other => panic!("expected Invalid, got {other:?}"),
+    };
+    assert_eq!(field, "package.engines.aidog");
+    assert!(message.contains("99.0.0") && message.contains(HOST_VERSION), "message: {message}");
+    // R2：接口版本无法识别 → 拒绝，错误含字段名与原因
+    let mut entry = platform_entry_json("glm", "glm");
+    entry["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"99", "sha256":"0".repeat(64)});
+    let error = parse_package_manifest(&base_package(serde_json::json!([entry]))).unwrap_err();
+    let (field, message) = match &error {
+        crate::PluginError::Invalid { field, message } => (field.clone(), message.clone()),
+        other => panic!("expected Invalid, got {other:?}"),
+    };
+    assert_eq!(field, "package.entries[0].wasm.interface_version");
+    assert!(message.contains("99"), "message: {message}");
+}
+
+/// #285 R4：清单被接受的接口版本集 == 宿主常量名单（兼容名单与宿主实际接受一致）。
+#[test]
+fn interface_version_whitelist_matches_host_constant() {
+    assert!(!SUPPORTED_INTERFACE_VERSIONS.is_empty());
+    for version in SUPPORTED_INTERFACE_VERSIONS {
+        let mut entry = platform_entry_json("glm", "glm");
+        entry["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version": version, "sha256":"0".repeat(64)});
+        assert!(
+            parse_package_manifest(&base_package(serde_json::json!([entry]))).is_ok(),
+            "名单内的接口版本 {version} 必须被接受"
+        );
+    }
+    // 名单外（相邻值）一律拒绝
+    for version in ["0", "2", "1.1", ""] {
+        let mut entry = platform_entry_json("glm", "glm");
+        entry["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version": version, "sha256":"0".repeat(64)});
+        assert!(
+            parse_package_manifest(&base_package(serde_json::json!([entry]))).is_err(),
+            "名单外的接口版本 {version:?} 必须被拒绝"
+        );
+    }
 }

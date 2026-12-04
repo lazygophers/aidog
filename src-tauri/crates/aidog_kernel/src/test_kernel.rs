@@ -431,9 +431,9 @@ async fn show_popup_forwards_to_shell_instead_of_dropping() {
 }
 
 /// 无头内核的「界面」= `--ui` 网页，事件经 SSE 广播：`ui_exists` 必须为 true，
-/// 否则 WebSpeech 被改走系统朗读、更新检查不再 emit，违背「不改 --ui」。
+/// 否则更新检查不再 emit，违背「不改 --ui」。
 #[tokio::test]
-async fn headless_ctx_reports_ui_present_so_web_speech_stays() {
+async fn headless_ctx_reports_ui_present_for_update_check() {
     use aidog_ctx::AppCtx;
 
     let db = aidog_db::test_support::test_db().await;
