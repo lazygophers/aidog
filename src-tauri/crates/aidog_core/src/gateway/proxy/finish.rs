@@ -70,7 +70,7 @@ pub(crate) async fn finish_nonstream(
         (input_tokens, output_tokens, cache_tokens, cache_write_tokens, cache_write_1h_tokens, tool_counts),
         (has_input, has_output, has_other),
     ) = aidog_adapter::platform::usage::extract_usage_with_presence(String::from_utf8_lossy(&body).as_ref());
-    if matches!(route.platform.platform_type, Protocol::Unknown) {
+    if route.plugin_entry.is_some() {
         log.fee_state = Some(if has_input && has_output {
             "known"
         } else if has_input || has_output || has_other {
