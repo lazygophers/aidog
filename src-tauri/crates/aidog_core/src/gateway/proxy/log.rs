@@ -384,6 +384,12 @@ pub(crate) async fn process_upsert(
         };
         let plugin_fee = may_have_plugin_fee && !platform_type.is_empty()
             && platform.as_ref().is_some_and(|platform| platform.platform_type == Protocol::Unknown);
+        let model_name = if plugin_fee {
+            log.attempts.last().and_then(|attempt| attempt.model.as_deref())
+                .filter(|model| !model.is_empty()).unwrap_or(&model_name).to_string()
+        } else {
+            model_name
+        };
         if !has_usage && !plugin_fee {
             None
         } else {
