@@ -733,6 +733,7 @@ async fn install_package_bytes(
     let mut middleware: Vec<String> = Vec::new();
     let mut presets: Vec<(String, String)> = Vec::new();
     let mut models: Vec<aidog_db::models::ModelEntry> = Vec::new();
+    let mut platform_seeds: Vec<aidog_db::PluginPlatformSeed> = Vec::new();
 
     for entry in &manifest.entries {
         match entry.kind {
@@ -758,6 +759,22 @@ async fn install_package_bytes(
                     .map_err(|e| format!("条目 {} preset 序列化失败：{e}", entry.id))?;
                 presets.push((entry.code.clone(), preset_text));
                 platforms.push(entry.code.clone());
+                // 安装即建行种子（#267 审查 B2）：端点取 preset default 分支（标准 wire
+                // 形状），manifest 条目无显示名 → 名称用 code。
+                let endpoints: Vec<aidog_db::models::PlatformEndpoint> = match preset.get("endpoints") {
+                    Some(serde_json::Value::Object(branch)) => branch
+                        .get("default")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok()),
+                    Some(v) => serde_json::from_value(v.clone()).ok(),
+                    None => None,
+                }
+                .unwrap_or_default();
+                platform_seeds.push(aidog_db::PluginPlatformSeed {
+                    code: entry.code.clone(),
+                    name: entry.code.clone(),
+                    endpoints_json: aidog_db::serialize_endpoints(&endpoints),
+                });
             }
             EntryKind::Middleware => {
                 middleware.push(entry.r#type.clone());
@@ -871,6 +888,17 @@ async fn install_package_bytes(
             let _ = std::fs::remove_dir_all(&dir);
         }
         return Err(error);
+    }
+
+    // 安装即建行（#267 审查 B2）：每个平台条目在 platform.db 建 platform 行，用户安装完
+    // 即可选用。幂等：行已存在跳过（不覆盖用户配置）。
+    for seed in &platform_seeds {
+        aidog_db::create_plugin_platform_row(db, aidog_db::PluginPlatformSeed {
+            code: seed.code.clone(),
+            name: seed.name.clone(),
+            endpoints_json: seed.endpoints_json.clone(),
+        })
+        .await?;
     }
 
     // 声明式配置即刻生效：preset 缓存重装（路由 / 计费 / 前端 doc 同一份），前端

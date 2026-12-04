@@ -30,6 +30,30 @@ pub fn normalize_quota_source(s: &str) -> String {
 
 pub const PLATFORM_COLUMNS: &str = "id, name, platform_type, base_url, api_key, extra, models, available_models, endpoints, enabled, created_at, updated_at, est_balance_remaining, est_coding_plan, last_real_query_at, estimate_count, show_in_tray, tray_display, sort_order, manual_budgets, status, auto_disabled_until, auto_disable_strikes, expires_at, last_error, last_error_at, quota_script, rate_limit, quota_source";
 
+/// 读取原始平台标识，避免未知协议经枚举转换后丢失。
+/// `#[track_caller]` 须在返回 `impl Future` 的同步签名上（async fn 上是 no-op warning）。
+#[track_caller]
+pub fn platform_raw_type(db: &Db, id: u64) -> impl std::future::Future<Output = Result<Option<String>, String>> + '_ {
+    let caller = std::panic::Location::caller();
+    async move {
+        db.call_read_platform_traced(None, caller, move |conn| {
+            conn.query_row(
+                "SELECT platform_type FROM platform WHERE id = ?1 AND deleted_at = 0",
+                params![id as i64],
+                |row| row.get(0),
+            )
+            .optional()
+        })
+        .await
+        .map_err(|error| error.to_string())
+    }
+}
+
+/// 原始类型字段解码：字段可能是 JSON 字符串或裸值，统一还原为裸 code。
+pub fn decode_platform_type(raw: String) -> String {
+    serde_json::from_str::<String>(&raw).unwrap_or(raw)
+}
+
 /// 从查询行构造 Platform
 pub fn row_to_platform(row: &rusqlite::Row) -> SqlResult<Platform> {
     let platform_type_str: String = row.get(2)?;
@@ -192,16 +216,22 @@ pub fn create_platform(
     let __db_caller = std::panic::Location::caller();
     async move {
         crate::models::validate_client_ua_rules(&input.extra)?;
+        let crate::models::PlatformTypeIn(platform_type, raw_type) = input.platform_type;
         let ts = now();
         // 粘贴的 key 带首尾空白（如尾部换行）会让 reqwest 报 builder error: failed to parse header value，入口剥净
         input.api_key = input.api_key.trim().to_string();
         // db-field-encryption 票 01：api_key 落库前加密（空串保持空，见 encrypt_field）
         let api_key_db = crate::crypt::encrypt_field(&input.api_key)
             .map_err(|e| format!("create platform: {e}"))?;
-        let platform_type_str = serde_json::to_string(&input.platform_type).unwrap();
+        // 插件平台带前缀 code：裸字符串直写（#267 B2），读侧 decode_platform_type / from_db_str
+        // 两种形态都认；标准 wire 名照旧落 JSON 串形态。
+        let platform_type_str = match &raw_type {
+            Some(code) => code.clone(),
+            None => serde_json::to_string(&platform_type).unwrap(),
+        };
         // If name is empty, auto-generate: {platform_type}-{random8}
         if input.name.trim().is_empty() {
-            let proto_label = format!("{:?}", input.platform_type).to_lowercase();
+            let proto_label = format!("{:?}", platform_type).to_lowercase();
             let rand_suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
             input.name = format!("{}-{}", proto_label, rand_suffix);
         }
@@ -210,8 +240,8 @@ pub fn create_platform(
         let available_models = input.available_models.unwrap_or_default();
         let available_str = serialize_available_models(&available_models);
         // 厂商直连平台端点锁死：忽略传入，强制内置 preset 端点（Protocol::endpoints_locked）
-        let endpoints = if input.platform_type.endpoints_locked() {
-            crate::registry::default_endpoints(&input.platform_type.wire_str())
+        let endpoints = if platform_type.endpoints_locked() {
+            crate::registry::default_endpoints(&platform_type.wire_str())
         } else {
             input.endpoints.unwrap_or_default()
         };
@@ -227,7 +257,7 @@ pub fn create_platform(
             Some(s) => s,
             None => {
                 let has_variants = crate::registry::resolve_quota_script(
-                    &input.platform_type.wire_str(),
+                    &platform_type.wire_str(),
                     &input.extra,
                     "",
                 )
@@ -245,7 +275,7 @@ pub fn create_platform(
             String::new()
         } else {
             crate::registry::materialize_quota_script(
-                &input.platform_type.wire_str(),
+                &platform_type.wire_str(),
                 &extra,
                 "",
                 true,
@@ -279,7 +309,7 @@ pub fn create_platform(
         Ok(Platform {
             id,
             name: final_name,
-            platform_type: input.platform_type,
+            platform_type,
             base_url: input.base_url,
             api_key: input.api_key,
             // manual 时已剥脚本侧键的 extra（与库内一致），勿回填 input.extra 原文。
@@ -481,6 +511,7 @@ pub fn update_platform(
             auto_disable_strikes = 0;
         }
 
+        let platform_type_changed = input.platform_type.is_some();
         let platform_type = input
             .platform_type
             .unwrap_or(existing.platform_type.clone());
@@ -553,7 +584,8 @@ pub fn update_platform(
             ..existing
         };
 
-        let platform_type_str = serde_json::to_string(&updated.platform_type).unwrap();
+        let platform_type_str = platform_type_changed
+            .then(|| serde_json::to_string(&updated.platform_type).unwrap());
         let models_str = serialize_models(&updated.models);
         let available_str = serialize_available_models(&updated.available_models);
         let endpoints_str = serialize_endpoints(&updated.endpoints);
@@ -580,7 +612,7 @@ pub fn update_platform(
                 // name 唯一性：改名为已存在名字时自动加随机后缀（排除自身；2026-09-28 拍板）
                 let name = unique_platform_name(conn, &name, Some(id));
                 conn.execute(
-                    "UPDATE platform SET name=?1, platform_type=?2, base_url=?3, api_key=?4, extra=?5, models=?6, available_models=?7, endpoints=?8, enabled=?9, updated_at=?10, manual_budgets=?11, status=?12, auto_disabled_until=?13, auto_disable_strikes=?14, expires_at=?15, quota_script=?16, quota_source=?17 WHERE id=?18",
+                    "UPDATE platform SET name=?1, platform_type=COALESCE(?2, platform_type), base_url=?3, api_key=?4, extra=?5, models=?6, available_models=?7, endpoints=?8, enabled=?9, updated_at=?10, manual_budgets=?11, status=?12, auto_disabled_until=?13, auto_disable_strikes=?14, expires_at=?15, quota_script=?16, quota_source=?17 WHERE id=?18",
                     params![
                         name,
                         platform_type_str,

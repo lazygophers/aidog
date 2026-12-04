@@ -19,7 +19,7 @@ async fn mk_db_platform(db: &db::Db, name: &str) -> Platform {
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "https://example.invalid".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -43,7 +43,7 @@ async fn mk_db_platform_cp(db: &db::Db, name: &str) -> Platform {
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "https://example.invalid".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -106,6 +106,43 @@ async fn mk_db_group_mode(
         .await
         .expect("set group platforms");
     g
+}
+
+#[tokio::test]
+async fn disabled_package_excludes_single_and_multiple_platforms() {
+    let db = mk_test_db().await;
+    let p = mk_db_platform(&db, "packaged").await;
+    let group = mk_db_group(&db, "packaged-group", &[p.id]).await;
+    db::install_plugin_package(&db, db::PluginPackageInstall {
+        package: db::PluginPackageRow {
+            id: "package".into(), version: "1".into(), official: true,
+            trusted_author_fp: String::new(), enabled: true, manifest_json: "{}".into(),
+            installed_at: 0, updated_at: 0,
+        },
+        entries: vec![db::PluginEntryRow {
+            package_id: "package".into(), entry_id: "platform".into(),
+            kind: "platform".into(), status: "active".into(), code: "anthropic".into(),
+            r#type: String::new(), config_json: "{}".into(),
+        }],
+        presets: vec![], models: vec![],
+    }).await.unwrap();
+    db::set_plugin_package_enabled(&db, "package".into(), false).await.unwrap();
+    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat, false).await.unwrap();
+    assert!(inputs.group_platforms.is_empty());
+    let other = db::create_platform(&db, CreatePlatform {
+        name: "other".into(), platform_type: Protocol::OpenAI.into(),
+        base_url: "https://example.invalid".into(), api_key: "k".into(),
+        extra: String::new(), models: None, available_models: None, endpoints: None,
+        manual_budgets: None, auto_group: None, join_group_ids: None,
+        expires_at: None, quota_source: None,
+    }).await.unwrap();
+    let group = mk_db_group(&db, "mixed-group", &[p.id, other.id]).await;
+    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat, false).await.unwrap();
+    assert_eq!(inputs.group_platforms.len(), 1);
+    assert_eq!(inputs.group_platforms[0].platform.id, other.id);
+    db::set_plugin_package_enabled(&db, "package".into(), true).await.unwrap();
+    let inputs = RouteInputs::load(&db, &group, RequestKind::Chat, false).await.unwrap();
+    assert_eq!(inputs.group_platforms.len(), 2);
 }
 
 /// 单平台分组：唯一平台熔断 Open 时仍必请求（无视状态），不踢空 blackhole。
@@ -1185,7 +1222,7 @@ async fn mk_db_platform_exp(db: &db::Db, name: &str, expires_at: i64) -> Platfor
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "https://example.invalid".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -1683,7 +1720,7 @@ async fn mk_platform_models(
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::OpenAI,
+            platform_type: Protocol::OpenAI.into(),
             base_url: "https://example.invalid/v1".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -2085,7 +2122,7 @@ async fn mk_db_platform_passthrough(
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::Passthrough,
+            platform_type: Protocol::Passthrough.into(),
             base_url: "https://passthrough.invalid".into(),
             api_key: "k".into(),
             extra: extra.into(),
@@ -2562,7 +2599,7 @@ async fn mk_db_platform_with(
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type,
+            platform_type: platform_type.into(),
             base_url: "https://example.invalid".into(),
             api_key: "k".into(),
             extra: extra.into(),
@@ -2790,7 +2827,7 @@ async fn mk_embedding_platform(
         db,
         CreatePlatform {
             name: name.into(),
-            platform_type: proto,
+            platform_type: proto.into(),
             base_url: "https://example.invalid/v1".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -3109,7 +3146,7 @@ async fn client_whitelist_error_code_matrix() {
         let g = mk_db_group(&db, &format!("g-wl-{i}"), &ids).await;
         let gate = ClientGate::On(ClientProbe::from_ua("curl/8.4.0"));
         let got =
-            select_candidates_gated(&db, &g, "claude-opus-4-8", None, RequestKind::Chat, gate)
+            select_candidates_gated(&db, &g, "claude-opus-4-8", None, RequestKind::Chat, gate, None)
                 .await;
         match (want, got) {
             (Some(w), Err(e)) => assert_eq!(e.reason, w.clone(), "case {i} {plats:?}"),
@@ -3133,7 +3170,7 @@ async fn client_whitelist_hit_matrix_and_snapshot_label() {
     let sel = |gate| {
         let (db, g) = (&db, &g);
         async move {
-            select_candidates_gated(db, g, "claude-opus-4-8", None, RequestKind::Chat, gate)
+            select_candidates_gated(db, g, "claude-opus-4-8", None, RequestKind::Chat, gate, None)
                 .await
                 .unwrap()
         }
@@ -3217,6 +3254,7 @@ async fn client_whitelist_not_revived_by_breaker_bypass() {
         Some(&ctx),
         RequestKind::Chat,
         gate,
+        None,
     )
     .await
     .expect("breaker bypass revives only the non-whitelisted platform");
@@ -5276,7 +5314,7 @@ async fn route_inputs_load_reads_split_db_handles() {
     .await;
 
     // 聊天请求：platform.db 读池 + 主库 settings 读池都走到（错路由当场 no such table）。
-    let chat = RouteInputs::load(&db, &g, RequestKind::Chat)
+    let chat = RouteInputs::load(&db, &g, RequestKind::Chat, false)
         .await
         .expect("load chat inputs");
     assert_eq!(chat.group_platforms.len(), 2);
@@ -5287,7 +5325,7 @@ async fn route_inputs_load_reads_split_db_handles() {
     assert!(chat.custom_defs.is_some(), "聊天请求读自定义槽位定义（settings 内存缓存读）");
 
     // 决策请求：decision_models 分支执行（空 registry → 空 map），custom_defs 不读。
-    let decision = RouteInputs::load(&db, &g, RequestKind::Decision)
+    let decision = RouteInputs::load(&db, &g, RequestKind::Decision, false)
         .await
         .expect("load decision inputs");
     assert_eq!(decision.group_platforms.len(), 2);
@@ -5355,7 +5393,7 @@ async fn single_platform_unsupported_model_protocol_rejects() {
         &db,
         CreatePlatform {
             name: "commandcode".into(),
-            platform_type: Protocol::CommandCode,
+            platform_type: Protocol::CommandCode.into(),
             base_url: "https://api.commandcode.ai/provider/v1".into(),
             api_key: "k".into(),
             extra: String::new(),
