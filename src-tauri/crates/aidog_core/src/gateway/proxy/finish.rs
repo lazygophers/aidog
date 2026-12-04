@@ -556,6 +556,7 @@ where
     let plugin = ctx.plugin.take();
     let plugin_entry = route.plugin_entry.clone();
     let mut plugin_framer = super::stream::SseEventFramer::default();
+    let mut plugin_stop_seen = false;
     let stream = stream.map(move |item| {
         // 流响应可能比路由函数活得更久，整个响应继续持有版本引用。
         let _pin = &plugin_entry;
@@ -818,6 +819,9 @@ where
                         ));
                         continue;
                     }
+                    if plugin.is_some() && matches!(event, ChatStreamEvent::Stop { .. }) {
+                        plugin_stop_seen = true;
+                    }
                     if let Some(sse) = adapter::to_client_sse_stateful(
                         &event,
                         &mut client_sse_state,
@@ -828,6 +832,16 @@ where
                         output.push_str(&sse);
                     }
                 }
+            }
+            // 插件合成流不等上游耗尽：Stop 事件当块冲刷客户端状态机终止帧（上游挂起时
+            // 流末哨兵永不执行，客户端须先收到终帧才能安全关闭）；mark_done 防流末哨兵
+            // 重复补发。取舍：Stop 之后晚到的 usage 帧随状态机关闭丢弃——插件响应的用量
+            // 已随前序帧交付，不等待晚到值。
+            if plugin.is_some() && plugin_stop_seen {
+                if let Some(flushed) = client_sse_state.flush() {
+                    output.push_str(&flushed);
+                }
+                client_sse_state.mark_done();
             }
             Bytes::from(output)
         };
@@ -842,7 +856,9 @@ where
         //   被切成两半的中文字符变成 `�`（评审 F1）。──
         let out_bytes = if mw_masker.is_active() {
             let mut rewritten = mw_masker.push_bytes(&out_bytes);
-            if has_stream_terminator(&text) {
+            // 插件终帧（状态机 flush 产物）不在上游原文 text 里，见 Stop 即同块冲刷尾窗；
+            // finish 幂等，后续 chunk 重复调用返回空串。
+            if has_stream_terminator(&text) || (plugin.is_some() && plugin_stop_seen) {
                 rewritten.push_str(&mw_masker.finish());
             }
             Bytes::from(rewritten)
@@ -860,18 +876,25 @@ where
         let out_bytes = match mw_restorer.as_mut() {
             Some(r) => {
                 let mut s = r.push_bytes(&out_bytes);
-                if has_stream_terminator(&text) {
+                if has_stream_terminator(&text) || (plugin.is_some() && plugin_stop_seen) {
                     s.push_str(&r.finish());
                 }
                 Bytes::from(s)
             }
             None => out_bytes,
         };
-        // 正常结束：本 chunk 含 [DONE] 即触发 flush（token 已累加完整）；否则由断连 Drop 兜底。
-        // flush 幂等（est_fired 守卫），[DONE] 与 Drop 二者只生效一次。flush 内仅 tokio::spawn，不阻塞转发。
-        // 插件帧和终止语义由宿主分帧及插件决定，等上游结束才能判定最终状态。
+        // 插件终态：Stop 事件当块已冲刷状态机终止帧（见事件循环）并发布 published——
+        // 上游挂起时客户端也收到终帧、可安全关闭，断开不再按取消记。发布后上游报错或
+        // 残帧仍会把终态改判 502（upstream_err 优先于发布位）；Stop 后继续处理上游事件
+        // 以保留用量与截断检测，状态机已 mark_done，后续帧不再产终止输出——语义即
+        // 「Stop 之后的输出不可达」，不发明新协议字段。
         if plugin.is_none() {
             guard.flush_if_done(&text);
+        } else {
+            guard.agg.set_plugin_incomplete(plugin_framer.has_incomplete_frame());
+            if plugin_stop_seen && has_stream_terminator(&String::from_utf8_lossy(&out_bytes)) {
+                guard.agg.mark_plugin_stop_published();
+            }
         }
 
         Ok(out_bytes)
