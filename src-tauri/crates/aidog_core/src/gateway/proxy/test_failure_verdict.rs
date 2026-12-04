@@ -112,6 +112,7 @@ async fn setup_chat_group(
                 available_models: None,
                 endpoints: Some(vec![crate::gateway::models::PlatformEndpoint {
                     protocol: proto.clone(),
+                    protocol_raw: None,
                     base_url: format!("{base}/v1"),
                     client_type: "default".into(),
                     coding_plan: false,

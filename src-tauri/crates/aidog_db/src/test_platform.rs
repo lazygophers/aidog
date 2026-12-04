@@ -23,6 +23,7 @@ async fn endpoints_with_unknown_client_type_still_parse() {
     let mut input = sample_platform("p1");
     input.endpoints = Some(vec![PlatformEndpoint {
         protocol: Protocol::OpenAI,
+        protocol_raw: None,
         base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1".to_string(),
         client_type: "codex_tui".to_string(),
         coding_plan: true,
@@ -881,4 +882,79 @@ async fn update_platform_keeps_stored_last_test() {
         assert_eq!(v["a"], 1);
         assert_eq!(v["last_test"]["status_code"], 200, "incoming={incoming}");
     }
+}
+
+
+// ── issue #282 R1a：endpoint 专有上游协议标识保留 ──
+
+/// 词表外专有协议：protocol 落 Unknown（fail closed 不变），原值进 protocol_raw。
+#[test]
+fn proprietary_endpoint_protocol_parsed_as_unknown_with_raw_kept() {
+    let json = r#"[{"protocol":"somevendor proprietary/v9","base_url":"https://x/v1","client_type":"default","coding_plan":false}]"#;
+    let parsed = parse_endpoints(json);
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(parsed[0].protocol, Protocol::Unknown, "词表外协议必须 fail closed");
+    assert_eq!(
+        parsed[0].protocol_raw.as_deref(),
+        Some("somevendor proprietary/v9"),
+        "专有协议标识必须原值保留"
+    );
+}
+
+/// 序列化回写：protocol 键输出原值，不出现 protocol_raw 键，JSON 形状与输入一致。
+#[test]
+fn proprietary_endpoint_protocol_roundtrip_keeps_json_shape() {
+    let json = r#"[{"protocol":"acme_gateway","base_url":"https://x/v1","client_type":"default","coding_plan":false}]"#;
+    let parsed = parse_endpoints(json);
+    let out = serialize_endpoints(&parsed);
+    assert_eq!(out, json, "往返后 JSON 必须逐字节一致");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(v[0].get("protocol_raw").is_none(), "不得泄漏 protocol_raw 键");
+}
+
+/// 静态词表值照旧：protocol 解析为枚举、raw 恒 None、wire 名回写。
+#[test]
+fn static_endpoint_protocol_stays_typed_without_raw() {
+    let json = r#"[{"protocol":"anthropic","base_url":"https://x","client_type":"default","coding_plan":false}]"#;
+    let parsed = parse_endpoints(json);
+    assert_eq!(parsed[0].protocol, Protocol::Anthropic);
+    assert_eq!(parsed[0].protocol_raw, None);
+    assert_eq!(serialize_endpoints(&parsed), json);
+}
+
+/// "unknown" 字面量语义与 Unknown 一致（from_db_str 既有口径），不另存 raw。
+#[test]
+fn unknown_literal_endpoint_stays_fail_closed() {
+    let parsed = parse_endpoints(r#"[{"protocol":"unknown","base_url":"https://x"}]"#);
+    assert_eq!(parsed[0].protocol, Protocol::Unknown);
+    assert_eq!(parsed[0].protocol_raw, None);
+}
+
+/// 旧形状兼容：缺 client_type / coding_plan 键照常解析（缺省 default / false）。
+#[test]
+fn legacy_endpoint_shape_without_optional_keys_still_parses() {
+    let parsed = parse_endpoints(r#"[{"protocol":"legacy_vendor_id","base_url":"https://x"}]"#);
+    assert_eq!(parsed[0].protocol, Protocol::Unknown);
+    assert_eq!(parsed[0].protocol_raw.as_deref(), Some("legacy_vendor_id"));
+    assert_eq!(parsed[0].client_type, "default");
+    assert!(!parsed[0].coding_plan);
+}
+
+/// DB 往返：专有协议 endpoint 经 create/list 全链路保留原值（endpoints 列 JSON 直通）。
+#[tokio::test]
+async fn proprietary_endpoint_protocol_survives_db_roundtrip() {
+    let db = test_db().await;
+    let mut input = sample_platform("p282");
+    input.endpoints = Some(vec![PlatformEndpoint {
+        protocol: Protocol::Unknown,
+        protocol_raw: Some("acme_gateway".to_string()),
+        base_url: "https://acme.example/v1".to_string(),
+        client_type: "default".to_string(),
+        coding_plan: false,
+    }]);
+    create_platform(&db, input).await.unwrap();
+    let listed = list_platforms(&db).await.unwrap();
+    let ep = &listed[0].endpoints[0];
+    assert_eq!(ep.protocol, Protocol::Unknown);
+    assert_eq!(ep.protocol_raw.as_deref(), Some("acme_gateway"), "DB 往返后原值必须保留");
 }

@@ -2105,6 +2105,7 @@ async fn setup_passthrough_group_for_protocol(
             available_models: None,
             endpoints: Some(vec![PlatformEndpoint {
                 protocol,
+                protocol_raw: None,
                 base_url: base_url.to_string(),
                 client_type: "default".to_string(),
                 coding_plan: false,
@@ -2273,6 +2274,7 @@ async fn setup_responses_group(state: &Arc<ProxyState>, gk: &str, base_url: &str
             available_models: None,
             endpoints: Some(vec![PlatformEndpoint {
                 protocol: Protocol::OpenAIResponses,
+                protocol_raw: None,
                 base_url: base_url.to_string(),
                 client_type: "default".to_string(),
                 coding_plan: false,
@@ -3889,6 +3891,7 @@ async fn setup_gemini_passthrough_group(state: &Arc<ProxyState>, gk: &str, base_
             available_models: None,
             endpoints: Some(vec![PlatformEndpoint {
                 protocol: Protocol::Gemini,
+                protocol_raw: None,
                 base_url: base_url.to_string(),
                 client_type: "default".to_string(),
                 coding_plan: false,
@@ -4474,6 +4477,7 @@ async fn setup_decision_group(
             available_models: available.map(|v| v.into_iter().map(String::from).collect()),
             endpoints: Some(vec![crate::gateway::models::PlatformEndpoint {
                 protocol,
+                protocol_raw: None,
                 base_url: format!("{base_url}/v1"),
                 client_type: "default".into(),
                 coding_plan: false,
@@ -4782,6 +4786,7 @@ async fn decision_529_fails_over_to_next_platform() {
             available_models: None,
             endpoints: Some(vec![crate::gateway::models::PlatformEndpoint {
                 protocol: Protocol::OpenAI,
+                protocol_raw: None,
                 base_url: format!("{up2}/v1"),
                 client_type: "default".into(),
                 coding_plan: false,
@@ -4907,6 +4912,7 @@ async fn setup_two_decision_platforms(state: &Arc<ProxyState>, gk: &str, up1: &s
             available_models: None,
             endpoints: Some(vec![crate::gateway::models::PlatformEndpoint {
                 protocol: Protocol::TypeSafe,
+                protocol_raw: None,
                 base_url: format!("{up2}/v1"),
                 client_type: "default".into(),
                 coding_plan: false,
@@ -6337,6 +6343,7 @@ async fn setup_aux_group(
                 available_models: None,
                 endpoints: Some(vec![crate::gateway::models::PlatformEndpoint {
                     protocol: proto.clone(),
+                    protocol_raw: None,
                     base_url: format!("{base}/v1"),
                     client_type: "default".into(),
                     coding_plan: false,
@@ -13789,6 +13796,7 @@ async fn setup_openai_group_for_platform(
             available_models: None,
             endpoints: Some(vec![PlatformEndpoint {
                 protocol: Protocol::OpenAI,
+                protocol_raw: None,
                 base_url: base_url.to_string(),
                 client_type: "default".to_string(),
                 coding_plan: false,
@@ -14420,12 +14428,14 @@ async fn minimax_member_uses_configured_endpoint_for_both_wires() {
                 endpoints: Some(vec![
                     PlatformEndpoint {
                         protocol: Protocol::OpenAI,
+                        protocol_raw: None,
                         base_url: openai_url,
                         client_type: "default".to_string(),
                         coding_plan: false,
                     },
                     PlatformEndpoint {
                         protocol: Protocol::Anthropic,
+                        protocol_raw: None,
                         base_url: anthropic_url,
                         client_type: "default".to_string(),
                         coding_plan: false,
@@ -14810,12 +14820,14 @@ async fn chat_routes_to_model_supported_endpoint_protocol() {
             endpoints: Some(vec![
                 crate::gateway::models::PlatformEndpoint {
                     protocol: Protocol::Anthropic,
+                    protocol_raw: None,
                     base_url: format!("{up}/v1"),
                     client_type: "default".into(),
                     coding_plan: false,
                 },
                 crate::gateway::models::PlatformEndpoint {
                     protocol: Protocol::OpenAI,
+                    protocol_raw: None,
                     base_url: format!("{up}/v1"),
                     client_type: "default".into(),
                     coding_plan: false,
@@ -15748,6 +15760,7 @@ async fn setup_aux_group_extra(
                 available_models: None,
                 endpoints: Some(vec![crate::gateway::models::PlatformEndpoint {
                     protocol: proto.clone(),
+                    protocol_raw: None,
                     base_url: format!("{base}/v1"),
                     client_type: "default".into(),
                     coding_plan: false,
@@ -17048,6 +17061,7 @@ async fn mk_raw_platform(
                 .map(|protocol| crate::gateway::models::PlatformEndpoint {
                     coding_plan: false,
                     protocol,
+                    protocol_raw: None,
                     base_url: base_url.to_string(),
                     client_type: "default".to_string(),
                 })
@@ -17152,6 +17166,7 @@ async fn manual_budget_exhausted_returns_402_before_forward() {
                     .map(|protocol| crate::gateway::models::PlatformEndpoint {
                         coding_plan: false,
                         protocol,
+                        protocol_raw: None,
                         base_url: up.clone(),
                         client_type: "default".to_string(),
                     })

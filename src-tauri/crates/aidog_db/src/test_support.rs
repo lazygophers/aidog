@@ -378,6 +378,7 @@ pub async fn create_platform_at_fake_upstream(
             .map(|protocol| PlatformEndpoint {
                 coding_plan: is_kimi_coding && protocol == Protocol::OpenAI,
                 protocol,
+                protocol_raw: None,
                 base_url: base_url.to_string(),
                 client_type: "default".to_string(),
             })
