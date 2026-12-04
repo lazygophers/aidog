@@ -8,5 +8,8 @@ pub use aidog_adapter::quota::{
     query_quota_for, query_quota_with_draft_requires,
 };
 
+mod plugin_http;
+pub use plugin_http::plugin_quota_http;
+
 pub use aidog_adapter::devin::quota::query_quota_devin;
 pub use aidog_adapter::newapi::quota::query_quota_newapi;

@@ -104,6 +104,14 @@ impl HostRegistry {
     pub fn new() -> Self {
         Self::default()
     }
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.calls.keys().cloned().collect()
+    }
+
+    pub(crate) fn invoke(&self, name: &str, args: &[serde_json::Value]) -> Option<Result<serde_json::Value, String>> {
+        self.calls.get(name).map(|f| f(args))
+    }
+
     pub fn register(
         mut self,
         name: impl Into<String>,

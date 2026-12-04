@@ -67,6 +67,15 @@ pub struct PackageEntry {
     /// platform 专属：端点能力契约（`contract` 段；声明式条目缺省 = 无插件实现）。
     pub contract: Vec<crate::contract::EndpointContract>,
     pub wasm: Option<WasmModule>,
+    /// 平台额度脚本和允许访问的固定端点。
+    pub quota: Option<QuotaContract>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuotaContract {
+    pub script: String,
+    pub endpoints: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -139,6 +148,8 @@ struct RawEntry {
     exports: Vec<String>,
     #[serde(default)]
     wasm: Option<WasmModule>,
+    #[serde(default)]
+    quota: Option<QuotaContract>,
 }
 
 fn invalid(field: &str, message: String) -> PluginError {
@@ -256,6 +267,28 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
             }
         };
 
+        if let Some(quota) = &e.quota {
+            if kind != EntryKind::Platform {
+                return Err(invalid(&field("quota"), "only platform entries may declare quota".into()));
+            }
+            if quota.script.trim().is_empty() || quota.script.len() > 256 * 1024 {
+                return Err(invalid(&field("quota.script"), "script must be non-empty and at most 256 KiB".into()));
+            }
+            if quota.endpoints.is_empty() || quota.endpoints.len() > 16 {
+                return Err(invalid(&field("quota.endpoints"), "must declare 1 to 16 endpoints".into()));
+            }
+            let mut endpoints = std::collections::BTreeSet::new();
+            for endpoint in &quota.endpoints {
+                let url = url::Url::parse(endpoint).map_err(|_| invalid(&field("quota.endpoints"), "invalid endpoint URL".into()))?;
+                if url.scheme() != "https" || url.host_str().is_none() || !url.username().is_empty()
+                    || url.password().is_some() || url.query().is_some() || url.fragment().is_some()
+                    || url.as_str() != endpoint || !endpoints.insert(endpoint)
+                {
+                    return Err(invalid(&field("quota.endpoints"), "endpoints must be unique canonical HTTPS URLs without credentials, query or fragment".into()));
+                }
+            }
+        }
+
         if let Some(wasm) = &e.wasm {
             if !is_slug(&e.id) {
                 return Err(invalid(&field("id"), "WASM entry id must be a slug".into()));
@@ -350,6 +383,7 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
             config,
             contract,
             wasm: e.wasm,
+            quota: e.quota,
         });
     }
 
