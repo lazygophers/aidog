@@ -21,6 +21,9 @@ pub(crate) struct NonSuccessCtx<'a> {
     pub candidate_total: usize,
     /// 生图链路（票 07）：审核拒绝按模型类裁决（judge 特例分岔）+ 终态费用状态标记。
     pub image: bool,
+    /// issue #278：插件平台（platform_type=Unknown）的出站 wire 名覆盖（目标端点协议）；
+    /// None = 按 platform_type.wire_str()（标准平台）。judge / 码义经它分派到家族适配器。
+    pub adapter_wire: Option<String>,
 }
 
 /// 失败后继续（换组合）时给最后一条尝试记录打排除范围：服务类 → 整个平台，其余（模型类 / 未知类）→ 只该组合。
@@ -46,7 +49,7 @@ pub(crate) async fn handle_non_success(
     breaker_th: &super::scheduling::BreakerThresholds,
     ctx: NonSuccessCtx<'_>,
 ) -> AttemptOutcome {
-    let NonSuccessCtx { url, start, attempt_start, attempt_ts, is_last_candidate, log_settings, requested_model, has_next_model, switched, ttfb_ms, candidate_total, image } = ctx;
+    let NonSuccessCtx { url, start, attempt_start, attempt_ts, is_last_candidate, log_settings, requested_model, has_next_model, switched, ttfb_ms, candidate_total, image, adapter_wire } = ctx;
     // Retry-After 须在 resp 被 text() 消费前取（429 配额冷却用，见 judge）
     let retry_after = resp
         .headers()
@@ -86,9 +89,11 @@ pub(crate) async fn handle_non_success(
             Some(&resp_headers_json),
         )
     };
-    let code_meaning = registry_code_meaning(&route.platform.platform_type.wire_str(), &body);
+    // issue #278：插件平台按出站 wire（目标端点协议）查码义并分派 judge——GLM 1212 等
+    // 家族业务码由此经 adapter_for(wire).classify_error 归模型类，仍走 judge 单一裁决出口。
+    let wire_str = adapter_wire.unwrap_or_else(|| route.platform.platform_type.wire_str());
+    let code_meaning = registry_code_meaning(&wire_str, &body);
     let censorship_blocked = is_censorship_blocked(&body);
-    let wire_str = route.platform.platform_type.wire_str();
     let failure = Failure::Http {
         code,
         body: &body,
