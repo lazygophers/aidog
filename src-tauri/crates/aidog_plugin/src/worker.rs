@@ -20,21 +20,6 @@ pub struct WorkerRequest {
 const DEFAULT_WALL_CLOCK_MS: u64 = 5_000;
 const MAX_MESSAGE: u64 = 1024 * 1024;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn messages_are_bounded_and_require_complete_json_lines() {
-        let mut bytes = Vec::new();
-        let value = serde_json::json!({"result": {"answer": 42}});
-        write_message(&mut bytes, &value).unwrap();
-        assert_eq!(read_message(&mut BufReader::new(bytes.as_slice())).unwrap(), value);
-        assert!(read_message(&mut BufReader::new(b"{}".as_slice())).is_err());
-        assert!(write_message(&mut Vec::new(), &serde_json::json!("x".repeat(MAX_MESSAGE as usize))).is_err());
-    }
-}
-
 fn read_message(reader: &mut impl BufRead) -> Result<serde_json::Value, String> {
     let mut bytes = Vec::new();
     reader.take(MAX_MESSAGE + 1).read_until(b'\n', &mut bytes).map_err(|e| e.to_string())?;
@@ -202,5 +187,20 @@ pub fn run_in_worker_with_host(worker_exe: &Path, req: &WorkerRequest, host: &Ho
             Err(ScriptError::new(kind, message))
         }
         None => Err(runtime_error("invalid worker result".into())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_are_bounded_and_require_complete_json_lines() {
+        let mut bytes = Vec::new();
+        let value = serde_json::json!({"result": {"answer": 42}});
+        write_message(&mut bytes, &value).unwrap();
+        assert_eq!(read_message(&mut BufReader::new(bytes.as_slice())).unwrap(), value);
+        assert!(read_message(&mut BufReader::new(b"{}".as_slice())).is_err());
+        assert!(write_message(&mut Vec::new(), &serde_json::json!("x".repeat(MAX_MESSAGE as usize))).is_err());
     }
 }

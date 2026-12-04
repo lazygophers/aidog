@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use aidog_plugin::{HostRegistry, WorkerRequest, worker::run_in_worker_with_host};
+use aidog_plugin::{CancelToken, HostRegistry, WorkerRequest, worker::run_in_worker_with_host};
 use serde_json::{Value, json};
 
 fn run(script: &str, host: &HostRegistry) -> Result<Value, aidog_plugin::ScriptError> {
@@ -21,7 +21,7 @@ fn run(script: &str, host: &HostRegistry) -> Result<Value, aidog_plugin::ScriptE
 fn quota_worker_returns_balance_and_plan_from_multiple_callbacks() {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let recorded = Arc::clone(&calls);
-    let host = HostRegistry::new().register("quota_http", move |args: &[Value]| {
+    let host = HostRegistry::new().register("quota_http", move |args: &[Value], _cancel: &CancelToken| {
         recorded.lock().unwrap().push(args.to_vec());
         match args {
             [index, method, body] if *index == json!(0) && *method == json!("GET") && *body == json!("") =>
@@ -52,7 +52,7 @@ fn quota_worker_returns_balance_and_plan_from_multiple_callbacks() {
 
 #[test]
 fn quota_worker_propagates_restricted_callback_failure() {
-    let host = HostRegistry::new().register("quota_http", |args: &[Value]| {
+    let host = HostRegistry::new().register("quota_http", |args: &[Value], _cancel: &CancelToken| {
         if args == [json!(0), json!("GET"), json!("")] {
             Ok(json!("{}"))
         } else {
@@ -64,6 +64,36 @@ fn quota_worker_propagates_restricted_callback_failure() {
         return host.call("quota_http", 1, "DELETE", "");
     "#, &host).expect_err("restricted callback must fail");
     assert!(error.message.contains("quota endpoint denied"), "{error:?}");
+}
+
+/// 回调阻塞时，父进程 deadline 杀 worker 并取消宿主令牌；回调在其
+/// 自己的 deadline 窗口内退出，不能继续持有凭据执行出站请求。
+#[test]
+fn blocking_callback_observes_worker_deadline_cancellation() {
+    let (started_tx, started_rx) = std::sync::mpsc::sync_channel(1);
+    let (ended_tx, ended_rx) = std::sync::mpsc::sync_channel(1);
+    let host = HostRegistry::new().register("quota_http", move |_args: &[Value], cancel: &CancelToken| {
+        started_tx.send(()).unwrap();
+        while !cancel.is_cancelled() && cancel.remaining().is_some_and(|left| !left.is_zero()) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        ended_tx.send(()).unwrap();
+        Err("cancelled".into())
+    });
+    let request = WorkerRequest {
+        script: r#"return host.call("quota_http");"#.into(),
+        input: Value::Null,
+        instruction_budget: None,
+        wall_clock_ms: Some(1_000),
+    };
+    let result = run_in_worker_with_host(
+        std::path::Path::new(env!("CARGO_BIN_EXE_aidog-kernel")),
+        &request,
+        &host,
+    );
+    started_rx.recv_timeout(std::time::Duration::from_millis(100)).expect("callback started");
+    assert!(result.is_err());
+    ended_rx.recv_timeout(std::time::Duration::from_millis(200)).expect("callback cancelled promptly");
 }
 
 #[test]
