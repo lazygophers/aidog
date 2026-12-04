@@ -449,9 +449,10 @@ impl StreamAggregator {
     /// 上游截断（upstream_err 优先于发布位）仍按 502；发布前客户端断开仍按 499。
     fn end_status_code(&self) -> i32 {
         use std::sync::atomic::Ordering::Relaxed;
-        if self.upstream_err.load(Relaxed) || self.filtered_empty.load(Relaxed) {
-            502
-        } else if self.plugin_stop_published.load(Relaxed) && self.plugin_incomplete.load(Relaxed) {
+        if self.upstream_err.load(Relaxed)
+            || self.filtered_empty.load(Relaxed)
+            || (self.plugin_stop_published.load(Relaxed) && self.plugin_incomplete.load(Relaxed))
+        {
             502
         } else if self.exhausted.load(Relaxed) || self.plugin_stop_published.load(Relaxed) {
             200
