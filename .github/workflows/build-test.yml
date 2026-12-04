@@ -71,6 +71,7 @@ jobs:
           node scripts/migrate-platform-packages.mjs generate "$stage/packages" 1.0.0 "$stage/source"
           node scripts/migrate-platform-packages.mjs check "$stage/packages" 1.0.0 "$stage/source"
           node scripts/prepare-platform-catalog.mjs "$stage/packages" "$stage/catalog"
+          echo "PLATFORM_MIGRATION_STAGE=$stage" >> "$GITHUB_ENV"
 
       # yarn@4(berry) 经 packageManager 字段解析。
       - name: Enable corepack (yarn@4 via packageManager field)
