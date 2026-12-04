@@ -708,6 +708,22 @@ async fn declarative_config_flows_through_host_consumers() {
     assert_eq!(policies[0].rules.len(), 1);
     assert_eq!(policies[0].rules[0].models, vec!["peak"]);
     assert_eq!(policies[0].rules[0].caps.concurrency, Some(5));
+    // 使用安装后策略的原始规则，验证限频器实际占位和释放。
+    let rules = &doc["protocols"]["acmepk/pk"]["rate_limit_policies"][0]["rules"];
+    let cfg = crate::gateway::rate_limit::RateLimitsCfg::parse(
+        &serde_json::json!({"rate_limits": {"rules": rules}}).to_string(),
+    );
+    let limits = cfg.model_limits("peak", 54_000_000);
+    let limiter = std::sync::Arc::new(crate::gateway::rate_limit::RateLimiter::default());
+    let mut slots = Vec::new();
+    for _ in 0..5 {
+        let access = limiter.begin(1, &Default::default(), 54_000_000, 0).unwrap();
+        assert!(access.enter_model("peak", &limits, 54_000_000, 0));
+        slots.push(access);
+    }
+    assert!(!limiter.has_room(1, "peak", &limits, 54_000_000, 0));
+    slots.pop();
+    assert!(limiter.has_room(1, "peak", &limits, 54_000_000, 0));
     // 缺省策略平台：不凭空生成。
     let doc2: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
@@ -860,7 +876,15 @@ async fn upgrade_applies_new_defaults_and_keeps_user_rows() {
         .await
         .expect("v1");
 
-    // 用户覆盖：用户 platform 行引用 glm（安装路径不写 platform 表，天然保留）。
+    // 升级前写入用户自定义限频，升级后核对原始配置。
+    let user_extra = r#"{"rate_limits":{"concurrency":2}}"#;
+    db.call_platform_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute(
+            "INSERT INTO platform (name, platform_type, models, extra) VALUES ('user-glm', 'glm', '{}', ?1)",
+            [user_extra],
+        )?;
+        Ok(())
+    }).await.unwrap();
     let user_before = count_user_platform_rows(&db).await;
 
     let v2 = write_package(&tmp.path().join("v2"), &zhipu_package("1.1.0", 2.5), true);
@@ -875,6 +899,10 @@ async fn upgrade_applies_new_defaults_and_keeps_user_rows() {
         .expect("resolve");
     assert_eq!(res.price.input_cost_per_token, 2.5, "upgraded entry price applies");
     assert_eq!(count_user_platform_rows(&db).await, user_before, "用户 platform 行零接触");
+    let extra: String = db.call_read_platform_traced(None, std::panic::Location::caller(), |conn| {
+        conn.query_row("SELECT extra FROM platform WHERE name = 'user-glm' AND platform_type = 'glm'", [], |row| row.get(0))
+    }).await.unwrap();
+    assert_eq!(extra, user_extra, "用户限频覆盖保持不变");
 }
 
 #[tokio::test]
