@@ -642,16 +642,33 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
             }
             drop(stream);
         } else {
-            let result = axum::body::to_bytes(response_body, 1 << 20).await;
+            use futures::StreamExt;
+            let mut stream = response_body.into_data_stream();
+            let mut text = String::new();
+            let mut body_error = None;
+            while let Some(chunk) = stream.next().await {
+                match chunk {
+                    Ok(bytes) => text.push_str(&String::from_utf8_lossy(&bytes)),
+                    Err(err) => {
+                        body_error = Some(err);
+                        break;
+                    }
+                }
+            }
+            assert!(text.contains("plugin: wasm converted"), "客户端必须收到 WASM 转换的正文: {text}");
             if expected == 2 || expected == 6 {
-                assert!(result.is_err(), "上游半帧 / Stop 后残帧结束必须返回响应体错误");
+                assert!(body_error.is_some(), "上游半帧 / Stop 后残帧结束必须返回响应体错误");
             } else if expected == 5 {
-                let text = String::from_utf8(result.unwrap().to_vec()).unwrap();
                 assert!(text.contains("upstream stream interrupted"), "Stop 后上游错误必须下发错误帧: {text}");
             } else {
-                let text = String::from_utf8(result.unwrap().to_vec()).unwrap();
-                assert!(text.contains("plugin: wasm converted"), "客户端必须收到 WASM 转换的正文: {text}");
+                assert!(body_error.is_none(), "正常流不得返回响应体错误: {body_error:?}");
+            }
+            if expected == 1 {
                 assert_eq!(text.matches("event: message_stop").count(), 1);
+            } else if expected == 2 {
+                assert!(!text.contains("event: message_stop"), "不完整的 Stop 不得生成终态帧: {text}");
+            } else {
+                assert!(text.contains("event: message_stop"), "客户端必须收到终态帧: {text}");
             }
         }
         let logs = tokio::time::timeout(std::time::Duration::from_secs(5), async {
