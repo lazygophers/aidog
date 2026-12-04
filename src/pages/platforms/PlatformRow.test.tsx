@@ -4,6 +4,16 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, act } from "@testing-library/react";
 import { render, screen } from "../../test/render";
 
+const availability = vi.hoisted(() => ({ codes: [] as string[], refresh: () => {} }));
+vi.mock("../../domains/platforms/defaults", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUnavailablePlatformCodes: async () => availability.codes,
+}));
+vi.mock("../../services/api/pricing", async (importOriginal) => ({
+  ...(await importOriginal()),
+  onRegistryUpdated: (callback: () => void) => { availability.refresh = callback; return () => {}; },
+}));
+
 const metaCfg = vi.hoisted(() => ({ v: () => ({ color: "#123", isCpProtocol: false, defaultModels: ["preset-model"], homepage: "", sourceUrls: { docs: "", pricing: "" }, protocolLabel: "", labelMap: {}, peakWindows: [] as never }) }));
 vi.mock("../../domains/platforms/useProtocolMeta", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -51,6 +61,17 @@ const base = {
 };
 
 describe("PlatformRow", () => {
+  it("显示不可用状态，并在插件安装后恢复", async () => {
+    availability.codes = ["deepseek"];
+    render(<PlatformRow {...base} />);
+    await act(async () => {});
+    expect(screen.getByTestId("row-unavailable-badge")).toBeTruthy();
+    expect(screen.getByTestId("row-status-dot").getAttribute("title")).toBe("Unavailable");
+    availability.codes = [];
+    await act(async () => { availability.refresh(); });
+    expect(screen.queryByTestId("row-unavailable-badge")).toBeNull();
+    expect(screen.getByTestId("row-status-dot").getAttribute("title")).toBe("enabled");
+  });
   it("「模型」计数含时段档独有模型", () => {
     const p = { ...platform, models: { default: "a" }, extra: JSON.stringify({ time_windows: [{ windows: [], models: { default: "w1", opus: "w2" } }] }) } as never as Platform;
     render(<PlatformRow {...base} platform={p} />);

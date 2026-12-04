@@ -66,6 +66,7 @@ export type RateLimitPolicy = {
 
 type DefaultsDoc = {
   last_updated?: number;
+  unavailable_platforms?: string[];
   protocols: Partial<Record<Protocol, {
     /** 该平台 platform.json 的 last_updated（Unix 秒）；限频策略导入时记作 source_last_updated。 */
     last_updated?: number;
@@ -227,6 +228,10 @@ async function loadDoc(): Promise<DefaultsDoc> {
     });
   }
   return docPromise;
+}
+
+export async function getUnavailablePlatformCodes(): Promise<string[]> {
+  return (await loadDoc()).unavailable_platforms ?? [];
 }
 
 /** 确保 quota_scripts 同步索引已就绪（共享 docPromise 单次 RPC； Platforms 页 load 时

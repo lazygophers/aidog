@@ -11,6 +11,8 @@ import { formatNumber, formatMoney, formatAmount, formatPercent, formatDurationM
 import { isCurrentlyPeak } from "../../utils/timeWindow";
 import { ProtocolLogo } from "../../domains/platforms/ProtocolLogo";
 import { useProtocolMeta } from "../../domains/platforms/useProtocolMeta";
+import { getUnavailablePlatformCodes } from "../../domains/platforms/defaults";
+import { onRegistryUpdated } from "../../services/api/pricing";
 import { allConfiguredModelValues, computeQuotaDisplay, computeManualBudgetDisplay, tierLabel, formatResetCountdown, formatResetClock } from "../../domains/platforms/health";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
@@ -139,6 +141,16 @@ export function PlatformRow({
   onEdit, onDetail, onShare, onDuplicate, onViewLogs, onQuickTest, onCustomTest, onDelete, onLevelPriorityChange,
 }: PlatformRowProps) {
   const dispCur = useDisplayCurrency();
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    const refresh = () => { void getUnavailablePlatformCodes().then(codes => {
+      if (mounted) setUnavailable(codes.includes(p.platform_type));
+    }); };
+    refresh();
+    const off = onRegistryUpdated(refresh, 600);
+    return () => { mounted = false; off(); };
+  }, [p.platform_type]);
   const { isCpProtocol, defaultModels, peakWindows, holidayCalendar } = useProtocolMeta(p.platform_type, p.extra ?? "", lang);
   // 转发生效模型：显式槽位优先，没配回落 preset 默认。
   const configuredModels = useMemo(() => {
@@ -242,17 +254,22 @@ export function PlatformRow({
         {/* 列 2：logo + 状态点 */}
         <span style={{ position: "relative", width: 30, height: 30, flexShrink: 0 }}>
           <ProtocolLogo protocol={p.platform_type} size={30} />
-          <span data-testid="row-status-dot" title={status}
+          <span data-testid="row-status-dot" title={unavailable ? t("tools.searxFail", "Unavailable") : status}
             style={{
               position: "absolute", top: -3, right: -3, width: 9, height: 9, borderRadius: "50%",
               border: "2px solid var(--background)",
-              background: enabled ? "var(--color-success)" : status === "auto_disabled" ? "var(--color-danger)" : "var(--color-warning)",
+              background: unavailable ? "var(--color-warning)" : enabled ? "var(--color-success)" : status === "auto_disabled" ? "var(--color-danger)" : "var(--color-warning)",
             }} />
         </span>
         {/* 列 3：身份（名 + 徽标 / 协议 · host） */}
         <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
           <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
             <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
+            {unavailable && (
+              <span data-testid="row-unavailable-badge" style={badgeStyle("var(--color-warning)", "color-mix(in srgb, var(--color-warning) 12%, transparent)", "color-mix(in srgb, var(--color-warning) 35%, transparent)")}>
+                {t("tools.searxFail", "Unavailable")}
+              </span>
+            )}
             {(isCpProtocol || hasCodingEndpoint) && (
               <span style={badgeStyle("var(--color-success)", "color-mix(in srgb, var(--color-success) 12%, transparent)", "color-mix(in srgb, var(--color-success) 32%, transparent)")}>
                 {t("platform.codingPlanBadge", "Coding Plan")}

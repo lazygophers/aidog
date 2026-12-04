@@ -3,16 +3,6 @@ use super::*;
 use aidog_db::test_support::test_db;
 
 #[test]
-fn migrated_retention_only_applies_after_platform_leaves_bundle() {
-    let migrated = HashSet::from(["migrated".to_string(), "still_bundled".to_string()]);
-    let bundled = HashSet::from(["still_bundled".to_string(), "retained".to_string()]);
-    let keep = migrated_retention_codes(&migrated, &bundled);
-    assert!(keep.contains("migrated"));
-    assert!(!keep.contains("still_bundled"));
-    assert!(!keep.contains("stale"));
-}
-
-#[test]
 fn migrated_codes_exclude_core_platforms_and_duplicates() {
     let codes = aidog_db::schema::MIGRATED_PACKAGE_PLATFORM_CODES;
     let unique: HashSet<_> = codes.iter().copied().collect();
@@ -46,8 +36,15 @@ async fn seed_is_idempotent_second_run_no_writes() {
 
 #[tokio::test]
 async fn seed_prunes_stale_rows_from_older_binary() {
-    let db = test_db().await;
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
     seed_registry_from_bundled(&db).await.unwrap();
+    db.call_platform_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute("INSERT INTO platform (id, name, platform_type, base_url) VALUES (42, 'keep', '\"stale_platform\"', 'https://example.invalid')", [])?;
+        conn.execute("INSERT INTO \"group\" (id, name) VALUES (13, 'keep group')", [])?;
+        conn.execute("INSERT INTO group_platform (group_id, platform_id) VALUES (13, 42)", [])?;
+        Ok(())
+    }).await.unwrap();
+    aidog_db::test_support::raw_execute(&db, "INSERT INTO platform_preset (code, preset_data, source) VALUES ('stale_platform', '{}', 'bundled')").await;
     // 模拟上一版二进制残留：塞一行不在内置清单的镜像行
     let stale = ModelEntry {
         platform_code: "stale_platform".into(),
@@ -77,6 +74,11 @@ async fn seed_prunes_stale_rows_from_older_binary() {
         entries.iter().all(|e| e.platform_code != "stale_platform"),
         "残留行必须被 prune"
     );
+    assert_eq!(aidog_db::test_support::raw_count(&db, "SELECT count(*) FROM platform_preset WHERE code = 'stale_platform'").await, 0);
+    let preserved = db.call_read_platform_traced(None, std::panic::Location::caller(), |conn| {
+        conn.query_row("SELECT count(*) FROM platform p JOIN group_platform gp ON gp.platform_id = p.id WHERE p.id = 42 AND p.name = 'keep' AND p.base_url = 'https://example.invalid' AND gp.group_id = 13", [], |r| r.get::<_, i64>(0))
+    }).await.unwrap();
+    assert_eq!(preserved, 1);
 }
 
 #[tokio::test]

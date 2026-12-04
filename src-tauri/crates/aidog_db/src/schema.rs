@@ -43,11 +43,8 @@ const DELISTED_PLATFORM_CODES: &[&str] = &[
 /// #270 精简包迁移：明确随插件包迁出内置清单的平台 code（内置保留 10 家 =
 /// openai / anthropic / claude_code / codex / magpie / glm / kimi / minimax /
 /// deepseek / newapi，名单 = 全部内置平台 − 保留集）。与 DELISTED_PLATFORM_CODES
-/// 互斥（下架 = 过时平台照旧清理；迁出 = 老用户存量配置与计价保留）：
-/// 启动灌种 prune（aidog_core::gateway::price_sync）不删这些 code 的 bundled 镜像行，
-/// 但它们不在内置清单里时也不会灌种补种——干净安装不凭空出现，老用户持续有效。
-/// 平台真正迁出（registry 删除其目录与 index 条目）时本名单与 aidog_core 的
-/// 覆盖一致性测试共同锁定名单与现实同步。
+/// 互斥。平台实际移出内置清单后，旧 bundled 镜像由正常灌种 prune；
+/// 用户平台和分组引用保留，对应插件未启用时该平台不可用。
 pub const MIGRATED_PACKAGE_PLATFORM_CODES: &[&str] = &[
     "aihubmix",
     "atlascloud",

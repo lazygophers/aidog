@@ -122,7 +122,7 @@ pub async fn seed_registry_from_bundled(db: &Db) -> Result<PriceSyncResult, Stri
         .map(|e| ((e.platform_code, e.model_id), e.price_data))
         .collect();
     // 内置清单是镜像表的真值；键集在 entries 被过滤消费前收齐（prune 不删仍在清单里的行）。
-    let mut bundled_model_keys: HashSet<(String, String)> = entries
+    let bundled_model_keys: HashSet<(String, String)> = entries
         .iter()
         .map(|e| (e.platform_code.clone(), e.model_id.clone()))
         .collect();
@@ -152,11 +152,7 @@ pub async fn seed_registry_from_bundled(db: &Db) -> Result<PriceSyncResult, Stri
         )
         .collect();
 
-    let migrated: HashSet<String> = migrated_platform_codes();
-    let mut bundled_preset_codes = presets_all_codes();
-    let migrated_absent = migrated_retention_codes(&migrated, &bundled_preset_codes);
-    bundled_preset_codes.extend(old_presets.keys().filter(|code| migrated_absent.contains(*code)).cloned());
-    bundled_model_keys.extend(old_entries.keys().filter(|(code, _)| migrated_absent.contains(code)).cloned());
+    let bundled_preset_codes = presets_all_codes();
     failures.extend(write_failures(
         "platform_preset",
         aidog_db::upsert_platform_presets(db, presets).await,
@@ -166,10 +162,6 @@ pub async fn seed_registry_from_bundled(db: &Db) -> Result<PriceSyncResult, Stri
         aidog_db::upsert_model_entries_best_effort(db, entries).await,
     ));
     // 内置清单即全量：镜像表里不在清单中的行 = 上一版二进制的残留，prune（计数在删前收）。
-    // 迁出例外（#270）：明确随插件包迁出内置清单的平台（MIGRATED_PACKAGE_PLATFORM_CODES），
-    // 其 bundled 镜像行是老用户的存量配置与计价数据，不随 registry 收缩被 prune——
-    // 老用户保留已有平台/价格/限频/高峰配置，干净安装本就没有这些行、不凭空出现。
-    // 正常被删（下架）过时平台不在此列，照旧 prune（DELISTED_PLATFORM_CODES 清理链）。
     let pruned: u32 = (old_entries.keys().filter(|k| !bundled_model_keys.contains(*k)).count()
         + old_presets.keys().filter(|c| !bundled_preset_codes.contains(*c)).count())
         as u32;
@@ -226,18 +218,6 @@ pub async fn restore_bundled_after_uninstall(db: &Db, plugin_source: &str) -> Re
         "registry restored after plugin uninstall"
     );
     Ok(removed as u64)
-}
-
-fn migrated_platform_codes() -> HashSet<String> {
-    aidog_db::schema::MIGRATED_PACKAGE_PLATFORM_CODES
-        .iter()
-        .map(|code| (*code).to_string())
-        .collect()
-}
-
-/// 仅已从 bundled 移出的迁出平台保留旧模型；仍内置的平台照常清除过时模型。
-fn migrated_retention_codes(migrated: &HashSet<String>, bundled: &HashSet<String>) -> HashSet<String> {
-    migrated.difference(bundled).cloned().collect()
 }
 
 fn presets_all_codes() -> HashSet<String> {

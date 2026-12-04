@@ -420,7 +420,7 @@ impl RouteInputs {
         let mut group_platforms = db::get_group_platforms(db, group.id).await.map_err(|e| {
             RouteFail::new(RouteFailReason::InternalRead(e.into()))
         })?;
-        let disabled = db::disabled_package_platform_codes(db).await.map_err(|e| {
+        let disabled = db::unavailable_package_platform_codes(db).await.map_err(|e| {
             RouteFail::new(RouteFailReason::InternalRead(e.into()))
         })?;
         let mut disabled_ids = HashSet::new();

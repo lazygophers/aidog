@@ -83,6 +83,18 @@ fn install(id: &str, codes: &[&str], middleware: bool) -> PluginPackageInstall {
     }
 }
 
+#[test]
+fn migrated_platform_requires_an_active_package_only_after_removal_from_bundle() {
+    let migrated = ["moved", "still-bundled"];
+    let bundled = ["still-bundled"];
+    let mut missing = Vec::new();
+    crate::plugin_pkg::add_missing_migrated(&mut missing, &migrated, &bundled, &[]);
+    assert_eq!(missing, ["moved"]);
+    let mut installed = Vec::new();
+    crate::plugin_pkg::add_missing_migrated(&mut installed, &migrated, &bundled, &["moved".into()]);
+    assert!(installed.is_empty());
+}
+
 #[tokio::test]
 async fn active_manifest_requires_enabled_package() {
     let (db, _dir) = crate::test_support::three_file_db().await;
@@ -228,6 +240,12 @@ async fn uninstall_restores_overridden_bundled_and_preserves_references() {
 #[tokio::test]
 async fn reinstall_after_uninstall_restores_mirrors_and_entries() {
     let (db, _dir) = crate::test_support::three_file_db().await;
+    db.call_platform_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute("INSERT INTO platform (id, name, platform_type, base_url) VALUES (42, 'keep', '\"rt/a\"', 'https://example.invalid')", [])?;
+        conn.execute("INSERT INTO \"group\" (id, name) VALUES (13, 'keep group')", [])?;
+        conn.execute("INSERT INTO group_platform (group_id, platform_id) VALUES (13, 42)", [])?;
+        Ok(())
+    }).await.unwrap();
     install_plugin_package(&db, install("rt", &["rt/a"], false))
         .await
         .unwrap();
@@ -249,6 +267,13 @@ async fn reinstall_after_uninstall_restores_mirrors_and_entries() {
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].code, "rt/a");
     assert_eq!(entries[0].status, "active");
+    let preserved = db.call_read_platform_traced(None, std::panic::Location::caller(), |conn| {
+        conn.query_row(
+            "SELECT count(*) FROM platform p JOIN group_platform gp ON gp.platform_id = p.id WHERE p.id = 42 AND p.name = 'keep' AND p.base_url = 'https://example.invalid' AND gp.group_id = 13",
+            [], |r| r.get::<_, i64>(0),
+        )
+    }).await.unwrap();
+    assert_eq!(preserved, 1);
 }
 
 #[tokio::test]
@@ -434,6 +459,7 @@ async fn package_toggle_persists_and_upgrade_preserves_it() {
     let visible = crate::model_entry::presets_doc_value(&db).await.unwrap();
     let runtime = crate::model_entry::presets_doc_value_inner(&db, false).await.unwrap();
     assert!(visible["protocols"].get("acmeplat").is_none());
+    assert!(visible["unavailable_platforms"].as_array().unwrap().iter().any(|v| v == "acmeplat"));
     assert!(runtime["protocols"].get("acmeplat").is_some());
     let snapshot = crate::model_entry::model_info_snapshot(&db).await.unwrap();
     assert!(!snapshot.platforms.iter().any(|p| p.code == "acmeplat"));
@@ -450,6 +476,9 @@ async fn package_toggle_persists_and_upgrade_preserves_it() {
     // 重新启用后 disabled 集清空；不存在的包报错。
     set_plugin_package_enabled(&db, "acme".into(), true).await.unwrap();
     assert!(disabled_package_platform_codes(&db).await.unwrap().is_empty());
+    let visible = crate::model_entry::presets_doc_value(&db).await.unwrap();
+    assert!(visible["protocols"].get("acmeplat").is_some());
+    assert!(!visible["unavailable_platforms"].as_array().unwrap().iter().any(|v| v == "acmeplat"));
     assert!(set_plugin_package_enabled(&db, "nope".into(), false).await.is_err());
 }
 

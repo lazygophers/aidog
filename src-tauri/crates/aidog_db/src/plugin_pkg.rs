@@ -421,6 +421,34 @@ pub async fn disabled_package_platform_codes(db: &Db) -> Result<Vec<String>, Str
     .map_err(|e| e.to_string())
 }
 
+/// 迁出内置清单且没有活动插件的平台，以及停用包的平台。
+pub async fn unavailable_package_platform_codes(db: &Db) -> Result<Vec<String>, String> {
+    let mut unavailable = disabled_package_platform_codes(db).await?;
+    let active = db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT e.code FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id \
+             WHERE e.kind = 'platform' AND e.status = 'active' AND p.enabled = 1",
+        )?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }).await.map_err(|e| e.to_string())?;
+    let bundled: Vec<&str> = crate::registry::bundled_platform_files().iter().map(|(code, _)| *code).collect();
+    add_missing_migrated(&mut unavailable, crate::schema::MIGRATED_PACKAGE_PLATFORM_CODES, &bundled, &active);
+    Ok(unavailable)
+}
+
+pub(crate) fn add_missing_migrated(unavailable: &mut Vec<String>, migrated: &[&str], bundled: &[&str], active: &[String]) {
+    for &code in migrated {
+        if !bundled.contains(&code)
+            && !active.iter().any(|installed| installed == code)
+            && !unavailable.iter().any(|item| item == code)
+        {
+            unavailable.push(code.to_string());
+        }
+    }
+}
+
 /// 全部已登记包（installed_at 升序）。
 #[track_caller]
 pub fn list_plugin_packages(
