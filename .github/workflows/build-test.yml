@@ -111,6 +111,20 @@ jobs:
         run: cargo nextest run --manifest-path src-tauri/Cargo.toml --workspace --cargo-profile ci -j 2
         env:
           CARGO_INCREMENTAL: "0"
+          PLUGIN_CROSS_SAMPLES_DIR: ${{ runner.temp }}/plugin-cross-samples
+
+      - name: Compare plugin chat samples
+        run: node scripts/check-plugin-cross-samples.mjs
+        env:
+          PLUGIN_CROSS_SAMPLES_DIR: ${{ runner.temp }}/plugin-cross-samples
+
+      - name: Archive plugin chat samples
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-cross-samples
+          path: ${{ runner.temp }}/plugin-cross-samples/*.json
+          if-no-files-found: ignore
 
       # lint-ci 已跑两遍 tsc，此处不再重复类型检查。
       - name: Frontend build
