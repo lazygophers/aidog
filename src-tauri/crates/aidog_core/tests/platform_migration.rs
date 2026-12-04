@@ -1,4 +1,5 @@
-use aidog_db::test_support::{test_db, HomeGuard};
+use aidog_db::test_support::{sample_group, sample_platform, test_db, HomeGuard};
+use aidog_db::GroupPlatformInput;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use ed25519_dalek::{Signer, SigningKey};
 use std::path::PathBuf;
@@ -66,11 +67,37 @@ async fn migrated_siliconflow_price_matches_original_registry() {
     );
     std::fs::write(package.join("package.sig"), signature_text).unwrap();
     let after = test_db().await;
+    let mut platform_input = sample_platform("existing-siliconflow");
+    platform_input.platform_type = aidog_db::Protocol::SiliconFlow.into();
+    let platform = aidog_db::create_platform(&after, platform_input).await.unwrap();
+    let group = aidog_db::create_group(&after, sample_group("existing-group", vec![]))
+        .await
+        .unwrap();
+    aidog_db::set_group_platforms(
+        &after,
+        group.id,
+        &[GroupPlatformInput {
+            platform_id: platform.id,
+            priority: Some(0),
+            weight: Some(1),
+            level_priority: Some(5),
+        }],
+    )
+    .await
+    .unwrap();
+    let members = aidog_db::get_group_platforms(&after, group.id).await.unwrap();
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].platform.id, platform.id);
+
     let report =
         aidog_core::plugin_cmd::install_package_from_dir(&after, &package, &public, &[], &[], None)
             .await
             .unwrap();
     assert_eq!(report.platforms, ["siliconflow"]);
+    let members = aidog_db::get_group_platforms(&after, group.id).await.unwrap();
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].platform.id, platform.id);
+    assert_eq!(members[0].platform.name, "existing-siliconflow");
     let actual = aidog_db::resolve_price(
         &after,
         "siliconflow",
