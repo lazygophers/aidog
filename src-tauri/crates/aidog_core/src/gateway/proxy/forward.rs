@@ -571,6 +571,62 @@ async fn model_supported_reasoning_efforts(
 // 阶段早退使用 StageExit，由 forward_attempt 转成外层 AttemptOutcome；保留原早退副作用。
 
 /// 阶段 1：端点选择（含 UA 透传分支）+ target_protocol 合法性 / base_url guard。
+/// issue #262：插件平台（platform_type=Unknown）跨协议端点选择——按活动包清单契约选
+/// 「客户端格式下双向转换均 supported」的端点协议，再在平台端点表取同协议实存端点。
+/// 选择失败返回 None（维持现有 route fail 兜底），与 candidates.rs::verify_plugin_wire
+/// 的跨协议放行同一契约口径。
+async fn select_plugin_cross_endpoint<'a>(
+    state: &Arc<ProxyState>,
+    route: &'a RouteResult,
+    source_protocol: &Protocol,
+) -> Option<&'a super::models::PlatformEndpoint> {
+    let code = aidog_db::platform_raw_type(&state.db, route.platform.id)
+        .await
+        .ok()
+        .flatten()
+        .map(aidog_db::decode_platform_type)?;
+    let (_entry_id, manifest_json) =
+        aidog_db::active_plugin_manifest(&state.db, code).await.ok()??;
+    let manifest = aidog_plugin::parse_package_manifest(&manifest_json).ok()?;
+    let entry = manifest
+        .entries
+        .iter()
+        .find(|e| matches!(e.kind, aidog_plugin::EntryKind::Platform))?;
+    if entry.wasm.is_none() {
+        return None;
+    }
+    let client_format = crate::plugin_cmd::client_format_for_wire(source_protocol);
+    route
+        .platform
+        .endpoints
+        .iter()
+        .find(|pe| {
+            entry
+                .preset
+                .get("endpoints")
+                .and_then(|v| v.get("default"))
+                .and_then(|v| v.as_array())
+                .is_some_and(|endpoints| {
+                    endpoints.iter().enumerate().any(|(index, ep)| {
+                        ep.get("protocol").and_then(|v| v.as_str()) == Some(pe.protocol.wire_str().as_str())
+                            && aidog_plugin::ensure_supported(
+                                &entry.contract,
+                                &format!("default/{index}"),
+                                "convert_request",
+                                client_format,
+                            )
+                            .is_ok()
+                            && aidog_plugin::ensure_supported(
+                                &entry.contract,
+                                &format!("default/{index}"),
+                                "convert_response",
+                                client_format,
+                            )
+                            .is_ok()
+                    })
+                })
+        })
+}
 struct TargetSel<'a> {
     /// 端点协议（引用借用自 route.platform / matched endpoint）
     target_protocol_enum: &'a Protocol,
@@ -611,6 +667,15 @@ async fn select_endpoint_target<'a>(
     // 先精确匹配；openai_responses 源（Codex）若无 Responses 端点，回退到 openai 端点
     // （普通 chat/completions 平台），出站经 to_openai 转换。
     let matched_ep = select_endpoint_for_protocol(&route.platform.endpoints, source_protocol);
+    // issue #262：插件平台跨协议——端点选择不看 source_protocol，改按 wasm 契约
+    // （convert_request + convert_response 对请求客户端格式均 supported）选实际端点。
+    let matched_ep = match matched_ep {
+        Some(ep) => Some(ep),
+        None if route.platform.platform_type == Protocol::Unknown => {
+            select_plugin_cross_endpoint(state, route, source_protocol).await
+        }
+        None => None,
+    };
     // 模型 supported_protocols 约束（4dbbc7c4）：所选端点协议不在模型支持集内 → 在支持的
     // 端点子集内重选（converter 跨协议转换出站）；无 registry 数据 / 重选无果保持原选择。
     let matched_ep = if let Some(ep) = matched_ep

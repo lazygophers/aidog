@@ -1,0 +1,453 @@
+//! 插件平台跨协议聊天端到端（issue #262）：wasm 契约声明的 openai 端点承接 anthropic
+//! 客户端请求，宿主跳过 convert_request、插件 wasm 直接产出出站体；响应侧同一
+//! adapter convert_response 换回客户端格式。覆盖：e2e 跨协议转发、双客户端语义等价
+//! （工具调用 id/名称/参数、停止原因、usage，样本落盘 + 对比脚本）、extra 三策略
+//! （reject / omit / passthrough）。
+//!
+//! wasm 载入走 `aidog_data_dir()`（HOME 派生），用例以 HomeGuard 隔离并把模块文件
+//! 写进隔离 HOME 的 `<home>/.aidog/plugins/platform/acme/1.0.0/`。
+//! openai 客户端对 openai 端点走既有同协议直配路径（#267 直配语义），等价判定仍按
+//! 两客户端输出对比。
+
+use super::*;
+use crate::gateway::models::GroupPlatformInput;
+use aidog_db::models::ModelEntry;
+use aidog_db::test_support::{three_file_db, HomeGuard};
+use aidog_db::{
+    create_plugin_platform_row, install_plugin_package, PluginEntryRow, PluginPackageInstall,
+    PluginPackageRow, PluginPlatformSeed,
+};
+use axum::http::Request as HttpRequest;
+use sha2::{Digest, Sha256};
+use std::sync::Mutex;
+
+/// 恒等 wasm：alloc 返回 (0, len)，run 原样回读输入（test_plugin_cmd.rs 同字节）。
+const ECHO_MODULE: &[u8] = &[
+    0, 97, 115, 109, 1, 0, 0, 0, 1, 12, 2, 96, 1, 127, 1, 127, 96, 2, 127, 127, 1, 126, 3, 3, 2,
+    0, 1, 5, 3, 1, 0, 1, 7, 24, 3, 6, 109, 101, 109, 111, 114, 121, 2, 0, 5, 97, 108, 108, 111,
+    99, 0, 0, 3, 114, 117, 110, 0, 1, 10, 12, 2, 4, 0, 65, 0, 11, 5, 0, 32, 1, 173, 11,
+];
+
+const CODE: &str = "acme/demo";
+
+/// 上游 openai 形状响应：工具调用 id/名称/参数、停止原因、usage 三类字段齐备，
+/// 供双客户端等价判定。
+const OPENAI_UPSTREAM: &str = r#"{
+  "id": "chatcmpl-1", "object": "chat.completion", "model": "demo-model",
+  "choices": [{
+    "index": 0,
+    "message": {
+      "role": "assistant", "content": null,
+      "tool_calls": [{"id": "call_1", "type": "function",
+        "function": {"name": "get_weather", "arguments": "{\"city\":\"sf\"}}"}]
+    },
+    "finish_reason": "tool_calls"
+  }],
+  "usage": {"prompt_tokens": 7, "completion_tokens": 4, "total_tokens": 11}
+}"#;
+
+/// 记录型 stub 上游：捕获 uri/headers/body 后固定回 (200, `response`)（回环假上游）。
+async fn spawn_stub(response: &'static str) -> (String, Captures) {
+    use axum::routing::any;
+    let captures: Captures = std::sync::Arc::default();
+    let captured = captures.clone();
+    let app = axum::Router::new().fallback(any(
+        move |req: HttpRequest<Body>| async move {
+            let uri = req.uri().to_string();
+            let headers: Vec<(String, String)> = req
+                .headers()
+                .iter()
+                .map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string()))
+                .collect();
+            let bytes = axum::body::to_bytes(req.into_body(), 1 << 20).await.unwrap();
+            let body = String::from_utf8_lossy(&bytes).to_string();
+            captured.lock().unwrap().push(CapturedRequest { uri, headers, body });
+            (
+                axum::http::StatusCode::OK,
+                [("content-type", "application/json")],
+                response.to_string(),
+            )
+        },
+    ));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.ok();
+    });
+    (format!("http://{addr}"), captures)
+}
+
+async fn make_state(db: aidog_db::Db) -> Arc<ProxyState> {
+    let (log_tx, log_rx) = tokio::sync::mpsc::channel(1024);
+    let state = Arc::new(ProxyState {
+        db: Arc::new(db),
+        middleware: Arc::new(MiddlewareEngine::new()),
+        scheduler: Arc::new(crate::gateway::scheduling::SchedulerState::new()),
+        sticky: Arc::new(crate::gateway::scheduling::StickyTable::new()),
+        log_snapshots: dashmap::DashMap::new(),
+        agg_done: std::sync::Mutex::new((
+            std::collections::VecDeque::new(),
+            std::collections::HashSet::new(),
+        )),
+        listen_addr: std::sync::OnceLock::new(),
+        settings_cache: Arc::new(tokio::sync::RwLock::new(Default::default())),
+        log_tx,
+        log_queue_bytes: std::sync::atomic::AtomicU64::new(0),
+    });
+    spawn_log_writer(state.clone(), log_rx);
+    state
+}
+
+/// stub 捕获结构（与 test_plugin_chat 同形状，模块内自含）。
+struct CapturedRequest {
+    uri: String,
+    #[allow(dead_code)]
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+type Captures = std::sync::Arc<Mutex<Vec<CapturedRequest>>>;
+
+/// 带 extra 声明的 wasm 包 manifest。`extra_policy`：None = 缺省 passthrough。
+/// base_url 用占位（路由真值在平台行 endpoints_json，for_chat 只读协议）。
+fn wasm_manifest_json(extra_policy: Option<&str>) -> String {
+    let digest: String = Sha256::digest(ECHO_MODULE)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut contract = Vec::new();
+    for operation in ["convert_request", "convert_response"] {
+        for format in ["claude_code", "codex_tui", "default"] {
+            let mut item = serde_json::json!({
+                "endpoint": "default/0",
+                "operation": operation,
+                "client_format": format,
+                "state": "supported",
+                "binding": "run",
+            });
+            if let Some(policy) = extra_policy.filter(|_| operation == "convert_request") {
+                item["extra_fields"] = serde_json::json!(policy);
+            }
+            contract.push(item);
+        }
+    }
+    serde_json::json!({
+        "id": "acme",
+        "name": "Acme",
+        "version": "1.0.0",
+        "author": "acme",
+        "description": "plugin cross-protocol chat test package",
+        "engines": { "aidog": ">=0.1.0" },
+        "permissions": [],
+        "entries": [{
+            "id": "e0",
+            "kind": "platform",
+            "version": "1.0.0",
+            "code": CODE,
+            "preset": {
+                "name": { "zh-Hans": "Acme" },
+                "endpoints": { "default": [{"protocol": "openai", "base_url": "http://127.0.0.1:1"}] }
+            },
+            "models": [
+                { "model_id": "demo-model", "price": { "input": 0.000001, "output": 0.000002 } }
+            ],
+            "wasm": {"path": "adapter.wasm", "interface_version": "1", "sha256": digest},
+            "contract": contract
+        }]
+    })
+    .to_string()
+}
+
+/// HomeGuard 隔离下安装 wasm 包：manifest 入库 + 模块文件写进隔离
+/// `<home>/.aidog/plugins/platform/acme/1.0.0/adapter.wasm`（for_chat 的读取布局）。
+async fn install_wasm_acme(db: &aidog_db::Db, home: &HomeGuard, extra_policy: Option<&str>) {
+    let module_dir = home.dir.path().join(".aidog/plugins/platform/acme/1.0.0");
+    std::fs::create_dir_all(&module_dir).unwrap();
+    std::fs::write(module_dir.join("adapter.wasm"), ECHO_MODULE).unwrap();
+    install_plugin_package(
+        db,
+        PluginPackageInstall {
+            package: PluginPackageRow {
+                id: "acme".into(),
+                version: "1.0.0".into(),
+                official: true,
+                trusted_author_fp: String::new(),
+                manifest_json: wasm_manifest_json(extra_policy),
+                installed_at: 1000,
+                updated_at: 1000,
+                enabled: true,
+            },
+            entries: vec![PluginEntryRow {
+                package_id: "acme".into(),
+                entry_id: "e0".into(),
+                kind: "platform".into(),
+                status: "active".into(),
+                code: CODE.into(),
+                r#type: String::new(),
+                config_json: "{}".into(),
+            }],
+            presets: vec![],
+            models: vec![ModelEntry {
+                platform_code: CODE.into(),
+                model_id: "demo-model".into(),
+                display_name: String::new(),
+                canonical_model: "demo-model".into(),
+                family: "demo".into(),
+                version: "1".into(),
+                predecessor: String::new(),
+                capabilities: vec!["text".into()],
+                builtin_tools_excluded: vec![],
+                max_input_tokens: Some(131072),
+                max_output_tokens: Some(32768),
+                context_window: Some(131072),
+                official: true,
+                price_data: r#"{"model_id":"demo-model","price":{"input":0.000001,"output":0.000002}}"#.into(),
+                updated_at: 0,
+            }],
+        },
+    )
+    .await
+    .unwrap();
+}
+
+/// B2 直建平台行：平台端点表 = openai 端点指 stub（与包声明一致），建组挂平台。
+async fn setup_plugin_group_openai(state: &Arc<ProxyState>, gk: &str, base_url: &str) -> u64 {
+    create_plugin_platform_row(
+        &state.db,
+        PluginPlatformSeed {
+            code: CODE.into(),
+            name: "插件平台".into(),
+            endpoints_json: format!(r#"[{{"protocol":"openai","base_url":"{base_url}"}}]"#),
+        },
+    )
+    .await
+    .unwrap();
+    let caller = std::panic::Location::caller();
+    let code = CODE.to_string();
+    let plat_id: i64 = state
+        .db
+        .call_read_platform_traced(None, caller, move |conn| {
+            conn.query_row(
+                "SELECT id FROM platform WHERE platform_type = ?1 AND deleted_at = 0",
+                rusqlite::params![code],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    let group = aidog_db::create_group(&state.db, aidog_db::test_support::sample_group(gk, vec![]))
+        .await
+        .unwrap();
+    aidog_db::set_group_platforms(
+        &state.db,
+        group.id,
+        &[GroupPlatformInput {
+            platform_id: plat_id as u64,
+            priority: Some(0),
+            weight: Some(1),
+            level_priority: Some(0),
+        }],
+    )
+    .await
+    .unwrap();
+    plat_id as u64
+}
+
+fn messages_request(gk: &str, body: &str) -> Request {
+    HttpRequest::builder()
+        .method("POST")
+        .uri("/v1/messages")
+        .header("authorization", format!("Bearer {gk}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+fn openai_request(gk: &str, body: &str) -> Request {
+    HttpRequest::builder()
+        .method("POST")
+        .uri("/v1/chat/completions")
+        .header("authorization", format!("Bearer {gk}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+/// anthropic 客户端请求体；`extra_field` = 带未建模顶层字段 top_k。
+fn anthropic_body(model: &str, extra_field: bool) -> String {
+    let extra = if extra_field { r#","top_k":40"# } else { "" };
+    format!(
+        r#"{{"model":"{model}","max_tokens":64,"stream":false,"messages":[{{"role":"user","content":"hi"}}]{extra}}}"#
+    )
+}
+
+fn openai_body(model: &str) -> String {
+    format!(r#"{{"model":"{model}","stream":false,"messages":[{{"role":"user","content":"hi"}}]}}"#)
+}
+
+/// 样本落盘目录（env `PLUGIN_CROSS_SAMPLES_DIR` 可覆盖；CI 可作工件上传）。
+fn samples_dir() -> std::path::PathBuf {
+    std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.tmp/issue-262/samples")
+        })
+}
+
+/// 行为 1（e2e 跨协议）：anthropic 客户端 → 插件 openai 端点。出站 body 为插件 wasm
+/// 的恒等产物（ChatRequest 序列化形状，跳过宿主 convert_request），URL 落 openai
+/// 端点 /chat/completions；响应经 convert_response 原样回客户端。
+#[tokio::test]
+async fn cross_protocol_plugin_chat_via_wasm() {
+    let _home = HomeGuard::new();
+    let upstream = spawn_stub(OPENAI_UPSTREAM).await;
+    let state = make_state(three_file_db().await.0).await;
+    install_wasm_acme(&state.db, &_home, None).await;
+    setup_plugin_group_openai(&state, "gkcross", &upstream.0).await;
+
+    let resp = handle_proxy(
+        AxumState(state.clone()),
+        messages_request("gkcross", &anthropic_body("demo-model", false)),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK, "跨协议插件聊天应成功");
+    let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    let client_json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(client_json["id"], "chatcmpl-1", "客户端收到上游响应体（恒等转换）");
+    assert_eq!(client_json["choices"][0]["finish_reason"], "tool_calls");
+
+    let caps = upstream.1.lock().unwrap();
+    assert_eq!(caps.len(), 1, "恰一次上游调用");
+    assert_eq!(caps[0].uri, "/chat/completions", "出站落 openai 端点路径");
+    let outbound: serde_json::Value = serde_json::from_str(&caps[0].body).unwrap();
+    // 恒等 wasm：出站 = ChatRequest 序列化（含 model remap、max_tokens），无宿主 wire 改写痕迹。
+    assert_eq!(outbound["model"], "demo-model");
+    assert_eq!(outbound["max_tokens"], 64);
+    assert_eq!(outbound["messages"][0]["role"], "user");
+}
+
+/// 行为 2（双客户端等价 + 样本归档）：同一上游响应对 anthropic（wasm 跨协议）/
+/// openai（同协议直配）两客户端各走完整链，提取工具调用 id/名称/参数、停止原因、
+/// usage 落样本文件；断言三类字段逐字段等价（对比脚本
+/// `scripts/check-plugin-cross-samples.mjs` 对归档样本复核同一口径）。
+#[tokio::test]
+async fn dual_client_semantic_equivalence_with_samples() {
+    let _home = HomeGuard::new();
+    let upstream = spawn_stub(OPENAI_UPSTREAM).await;
+    let state = make_state(three_file_db().await.0).await;
+    install_wasm_acme(&state.db, &_home, None).await;
+    setup_plugin_group_openai(&state, "gkequiv", &upstream.0).await;
+
+    let mut samples = serde_json::Map::new();
+    for (name, req) in [
+        (
+            "anthropic_client",
+            messages_request("gkequiv", &anthropic_body("demo-model", false)),
+        ),
+        (
+            "openai_client",
+            openai_request("gkequiv", &openai_body("demo-model")),
+        ),
+    ] {
+        let resp = handle_proxy(AxumState(state.clone()), req).await;
+        assert_eq!(resp.status(), StatusCode::OK, "{name} 应成功");
+        let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        samples.insert(
+            name.into(),
+            serde_json::json!({
+                "tool_call_id": json["choices"][0]["message"]["tool_calls"][0]["id"],
+                "tool_call_name": json["choices"][0]["message"]["tool_calls"][0]["function"]["name"],
+                "tool_call_arguments": json["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"],
+                "stop_reason": json["choices"][0]["finish_reason"],
+                "usage": json["usage"],
+            }),
+        );
+    }
+
+    // 样本落盘归档（env 可重定向；CI 上传工件）。
+    let dir = samples_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("dual-client-equivalence.json"),
+        serde_json::to_string_pretty(&serde_json::Value::Object(samples.clone())).unwrap(),
+    )
+    .unwrap();
+
+    // 测试内直接断言等价（CI 红/绿不依赖工件）；脚本对归档样本复核同一口径。
+    let a = &samples["anthropic_client"];
+    let b = &samples["openai_client"];
+    for field in ["tool_call_id", "tool_call_name", "tool_call_arguments", "stop_reason", "usage"] {
+        assert_eq!(a[field], b[field], "字段 {field} 双客户端须逐字段等价");
+    }
+}
+
+/// 行为 3（extra=reject）：契约声明 reject 且请求带未建模顶层字段 → 400，
+/// 错误含字段名与声明出处（package / endpoint / client_format / extra_fields=reject）。
+#[tokio::test]
+async fn extra_fields_reject_lists_fields_and_origin() {
+    let _home = HomeGuard::new();
+    let upstream = spawn_stub(OPENAI_UPSTREAM).await;
+    let state = make_state(three_file_db().await.0).await;
+    install_wasm_acme(&state.db, &_home, Some("reject")).await;
+    setup_plugin_group_openai(&state, "gkreject", &upstream.0).await;
+
+    let resp = handle_proxy(
+        AxumState(state.clone()),
+        messages_request("gkreject", &anthropic_body("demo-model", true)),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    let text = String::from_utf8_lossy(&body).to_string();
+    assert!(text.contains("top_k"), "错误须含字段名: {text}");
+    assert!(text.contains("extra_fields=reject"), "错误须含声明出处: {text}");
+    assert!(
+        text.contains("package=acme")
+            && text.contains("endpoint=default/0")
+            && text.contains("client_format=claude_code"),
+        "错误须含包/端点/格式出处: {text}"
+    );
+    assert_eq!(upstream.1.lock().unwrap().len(), 0, "reject 不触达上游");
+}
+
+/// 行为 4（extra=omit）：声明 omit 且请求带未建模字段 → 出站无该字段，
+/// 200 正常转发（apply_field_passthrough 不得补回）。
+#[tokio::test]
+async fn extra_fields_omit_strips_and_does_not_return() {
+    let _home = HomeGuard::new();
+    let upstream = spawn_stub(OPENAI_UPSTREAM).await;
+    let state = make_state(three_file_db().await.0).await;
+    install_wasm_acme(&state.db, &_home, Some("omit")).await;
+    setup_plugin_group_openai(&state, "gkomit", &upstream.0).await;
+
+    let resp = handle_proxy(
+        AxumState(state.clone()),
+        messages_request("gkomit", &anthropic_body("demo-model", true)),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let caps = upstream.1.lock().unwrap();
+    let outbound: serde_json::Value = serde_json::from_str(&caps[0].body).unwrap();
+    assert!(outbound.get("top_k").is_none(), "omit 后出站不得含未建模字段: {outbound}");
+}
+
+/// 行为 5（extra=passthrough 缺省）：未声明策略时未建模字段随 wasm 转换透传出站。
+#[tokio::test]
+async fn extra_fields_passthrough_default_keeps_fields() {
+    let _home = HomeGuard::new();
+    let upstream = spawn_stub(OPENAI_UPSTREAM).await;
+    let state = make_state(three_file_db().await.0).await;
+    install_wasm_acme(&state.db, &_home, None).await;
+    setup_plugin_group_openai(&state, "gkpass", &upstream.0).await;
+
+    let resp = handle_proxy(
+        AxumState(state.clone()),
+        messages_request("gkpass", &anthropic_body("demo-model", true)),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let caps = upstream.1.lock().unwrap();
+    let outbound: serde_json::Value = serde_json::from_str(&caps[0].body).unwrap();
+    assert_eq!(outbound["top_k"], 40, "缺省 passthrough 应保留未建模字段");
+}
