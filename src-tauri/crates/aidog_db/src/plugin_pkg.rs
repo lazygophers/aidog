@@ -322,6 +322,8 @@ pub struct PluginPlatformSeed {
     pub name: String,
     /// PlatformEndpoint[] JSON（PlatformRow 既有形状，取自条目 preset 的 default 端点分支）。
     pub endpoints_json: String,
+    /// 条目带 quota 合同（#280）：缺省来源走 auto（真查经插件合同），否则 manual。
+    pub quota_contract: bool,
 }
 
 /// 安装后建平台行（split 表，platform.db，走 call_platform_traced 路由）。
@@ -347,9 +349,12 @@ pub fn create_plugin_platform_row(
             return Ok(false);
         }
         let ts = now();
+        // #280：带 quota 合同的条目缺省来源 auto（真查经插件合同，分派见
+        // platform_cmd::quota.rs 的来源判定）；无合同条目照旧 manual（无脚本侧）。
+        let quota_source = if seed.quota_contract { "auto" } else { "manual" };
         conn.execute(
-            "INSERT INTO platform (name, platform_type, base_url, api_key, extra, models, available_models, endpoints, enabled, created_at, updated_at, quota_script, quota_source) VALUES (?1, ?2, '', '', '{}', '{}', '[]', ?3, 1, ?4, ?5, '', 'manual')",
-            params![seed.name, seed.code, seed.endpoints_json, ts, ts],
+            "INSERT INTO platform (name, platform_type, base_url, api_key, extra, models, available_models, endpoints, enabled, created_at, updated_at, quota_script, quota_source) VALUES (?1, ?2, '', '', '{}', '{}', '[]', ?3, 1, ?4, ?5, '', ?6)",
+            params![seed.name, seed.code, seed.endpoints_json, ts, ts, quota_source],
         )?;
         Ok(true)
     })
