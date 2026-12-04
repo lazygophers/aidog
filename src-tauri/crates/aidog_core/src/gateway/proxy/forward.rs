@@ -575,26 +575,11 @@ async fn model_supported_reasoning_efforts(
 /// 「客户端格式下双向转换均 supported」的端点协议，再在平台端点表取同协议实存端点。
 /// 选择失败返回 None（维持现有 route fail 兜底），与 candidates.rs::verify_plugin_wire
 /// 的跨协议放行同一契约口径。
-async fn select_plugin_cross_endpoint<'a>(
-    state: &Arc<ProxyState>,
+fn select_plugin_cross_endpoint<'a>(
     route: &'a RouteResult,
     source_protocol: &Protocol,
 ) -> Option<&'a super::models::PlatformEndpoint> {
-    let code = aidog_db::platform_raw_type(&state.db, route.platform.id)
-        .await
-        .ok()
-        .flatten()
-        .map(aidog_db::decode_platform_type)?;
-    let manifest_ref = code.clone();
-    let (_entry_id, manifest_json) =
-        aidog_db::active_plugin_manifest(&state.db, manifest_ref).await.ok()??;
-    let manifest = aidog_plugin::parse_package_manifest(&manifest_json).ok()?;
-    // 条目按 code 精确匹配（与 candidates.rs::verify_plugin_wire、plugin_cmd 同口径）：
-    // 多平台条目包里不得拿首个 Platform 条目的契约冒充本平台。
-    let entry = manifest
-        .entries
-        .iter()
-        .find(|e| matches!(e.kind, aidog_plugin::EntryKind::Platform) && e.code == code)?;
+    let entry = route.plugin_entry.as_ref()?.entry();
     entry.wasm.as_ref()?;
     let client_format = crate::plugin_cmd::client_format_for_wire(source_protocol);
     route
@@ -673,7 +658,7 @@ async fn select_endpoint_target<'a>(
     let matched_ep = match matched_ep {
         Some(ep) => Some(ep),
         None if route.platform.platform_type == Protocol::Unknown => {
-            select_plugin_cross_endpoint(state, route, source_protocol).await
+            select_plugin_cross_endpoint(route, source_protocol)
         }
         None => None,
     };
@@ -1194,23 +1179,16 @@ async fn self_plugin_conversion(
     {
         return Ok(None);
     }
-    let code = match aidog_db::platform_raw_type(&state.db, route.platform.id).await {
-        Ok(Some(raw)) => aidog_db::decode_platform_type(raw),
-        Ok(None) => {
-            return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, "插件平台原始 code 缺失", attempt_start, attempt_ts, lang, start, log_settings).await));
-        }
-        Err(error) => {
-            return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, &format!("插件平台读取失败: {error}"), attempt_start, attempt_ts, lang, start, log_settings).await));
-        }
+    let Some(pinned) = route.plugin_entry.as_deref() else {
+        return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, "插件路由缺少已验证的条目", attempt_start, attempt_ts, lang, start, log_settings).await));
     };
     let client_format = crate::plugin_cmd::client_format_for_wire(source_protocol);
     let (adapter, endpoint) = match crate::plugin_cmd::InstalledAdapter::for_chat(
-        &state.db,
-        &code,
+        pinned,
         &target.target_protocol_enum.wire_str(),
         client_format,
         crate::plugin_cmd::chat_limits(),
-    ).await {
+    ) {
         Ok(Some(adapter)) => adapter,
         Ok(None) => return Ok(None),
         Err(error) => return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, &format!("插件适配器加载失败: {}", error.message()), attempt_start, attempt_ts, lang, start, log_settings).await)),
