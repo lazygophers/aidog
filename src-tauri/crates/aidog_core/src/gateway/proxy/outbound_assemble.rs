@@ -309,6 +309,17 @@ pub(crate) fn assemble_outbound_with_plugin(input: AssembleInput<'_>, plugin_bod
     Assembled { req_body, url, field_trace }
 }
 
+/// 出站适配器 / 码义查询键（issue #278）：标准平台按平台协议 wire 名（issue 68：registry
+/// code = platform_type 的 wire 名）；插件平台（platform_type=Unknown）按目标端点 wire 名
+/// 取共享家族适配器——声明式 glm 端点由此复用 GlmFamilyAdapter，不复制第二份家族逻辑。
+pub(crate) fn outbound_adapter_key(platform_type: &Protocol, target_wire: &Protocol) -> String {
+    if *platform_type == Protocol::Unknown {
+        target_wire.wire_str()
+    } else {
+        platform_type.wire_str()
+    }
+}
+
 /// 同协议透传 body 内 `role:"system"` → `"user"`（返回改写条数）。仅 anthropic wire 上游、
 /// 非官方 host 时由透传分支调用；官方端点原样透传不改写。
 pub(crate) fn normalize_system_roles(body: &mut Value) -> usize {
@@ -366,5 +377,24 @@ mod tests {
         assert_eq!(normalize_system_roles(&mut body), 0);
         let mut no_msgs = serde_json::json!({"model": "m"});
         assert_eq!(normalize_system_roles(&mut no_msgs), 0);
+    }
+
+    // issue #278：插件平台（Unknown）出站键 = 目标 wire 名；标准平台维持平台 wire 名。
+    #[test]
+    fn outbound_adapter_key_selects_by_target_wire_for_plugin_platforms() {
+        use aidog_adapter::platform::adapter_for;
+        assert_eq!(outbound_adapter_key(&Protocol::Unknown, &Protocol::Glm), "glm");
+        assert_eq!(outbound_adapter_key(&Protocol::Unknown, &Protocol::Anthropic), "anthropic");
+        // 标准平台不随目标端点漂移：glm 平台开 anthropic 端点仍是 glm 家族。
+        assert_eq!(outbound_adapter_key(&Protocol::Glm, &Protocol::Anthropic), "glm");
+
+        // 行为断言：经该键选出的 glm 家族适配器，openai wire 禁思考写官方 thinking.type=disabled
+        // （GlmFamilyAdapter 覆写），基座写法是 vLLM 式 chat_template_kwargs.enable_thinking——
+        // 插件 glm 端点由此复用 GlmFamilyAdapter。
+        let pa = adapter_for(&outbound_adapter_key(&Protocol::Unknown, &Protocol::Glm));
+        let mut body = serde_json::json!({"model": "glm-4.6"});
+        pa.apply_disable_thinking(&mut body, true, &Protocol::OpenAI, "http://127.0.0.1:1/v1", false);
+        assert_eq!(body["thinking"]["type"], "disabled", "glm 家族适配器应写官方 thinking.type=disabled");
+        assert!(body.get("chat_template_kwargs").is_none());
     }
 }
