@@ -549,8 +549,10 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
                 b"text\ndata: {\"text\":\"wasm ",
                 b"converted\"}\n\n",
             ];
-            if call == 1 {
-                chunks.push(b"data: {\"partial\":");
+            if call == 0 {
+                chunks.extend([b"event: plugin_stop\ndata: {}\n\n".as_slice(), b"data: [DO", b"NE]\n", b"\n"]);
+            } else if call == 1 {
+                chunks.push(b"event: plugin_stop\ndata: [DONE]\n");
             }
             let stream = futures::StreamExt::then(futures::stream::iter(chunks), |chunk| async move {
                 tokio::time::sleep(std::time::Duration::from_millis(20)).await;
@@ -570,6 +572,19 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let state = make_state(three_file_db().await.0).await;
     setup_plugin_group_openai(&state, "gkstream", &format!("http://{addr}")).await;
+    state.db.call_proxy_log_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute_batch(
+            "CREATE TABLE stream_terminal_writes (request_id TEXT NOT NULL);
+             CREATE TRIGGER count_stream_terminal_insert AFTER INSERT ON proxy_log
+             WHEN NEW.done = 1 AND NEW.status_code != 0 BEGIN
+                 INSERT INTO stream_terminal_writes VALUES (NEW.id);
+             END;
+             CREATE TRIGGER count_stream_terminal_update AFTER UPDATE ON proxy_log
+             WHEN NEW.done = 1 AND NEW.status_code != 0 BEGIN
+                 INSERT INTO stream_terminal_writes VALUES (NEW.id);
+             END;",
+        )
+    }).await.unwrap();
 
     let mut manifest: serde_json::Value = serde_json::from_str(&wasm_manifest_json(None)).unwrap();
     let digest: String = Sha256::digest(&module).iter().map(|b| format!("{b:02x}")).collect();
@@ -598,14 +613,17 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
         if expected == 3 {
             use futures::StreamExt;
             let mut stream = response_body.into_data_stream();
-            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let received = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                let mut received = String::new();
                 while let Some(chunk) = stream.next().await {
-                    if String::from_utf8_lossy(&chunk.unwrap()).contains("plugin: wasm converted") {
-                        return;
+                    received.push_str(&String::from_utf8_lossy(&chunk.unwrap()));
+                    if received.contains("plugin: wasm converted") {
+                        return received;
                     }
                 }
                 panic!("取消前应收到完整插件事件");
             }).await.expect("取消前等待插件内容超时");
+            assert!(!received.contains("event: message_stop"), "取消必须发生在 Stop 前");
             drop(stream);
         } else {
             let result = axum::body::to_bytes(response_body, 1 << 20).await;
@@ -634,6 +652,13 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
             }
         }).await.expect("流式日志应在期限内全部终结");
         assert_eq!(logs.len(), expected, "每次请求恰好一行终态日志");
+        let mut statuses: Vec<_> = logs.iter().map(|log| log.status_code).collect();
+        statuses.sort_unstable();
+        assert_eq!(statuses, match expected {
+            1 => vec![200],
+            2 => vec![200, 502],
+            _ => vec![200, 499, 502],
+        }, "正常结束、半帧截断和取消必须分别记入终态");
         assert!(logs.iter().all(|log| log.attempts.len() == 1), "流式 2xx 后不得再尝试上游");
         if expected == 1 {
             assert_eq!(logs[0].input_tokens, 17, "日志输入 token 使用上游原始用量");
@@ -641,6 +666,16 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
         }
     }
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+    let terminal_writes = state.db.call_proxy_log_traced(
+        None,
+        std::panic::Location::caller(),
+        |conn| conn.query_row(
+            "SELECT COUNT(*), COUNT(DISTINCT request_id) FROM stream_terminal_writes",
+            [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        ),
+    ).await.unwrap();
+    assert_eq!(terminal_writes, (3, 3), "每次请求只写一次终态");
     server.abort();
 }
 

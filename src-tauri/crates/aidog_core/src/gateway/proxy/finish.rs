@@ -869,7 +869,10 @@ where
         };
         // 正常结束：本 chunk 含 [DONE] 即触发 flush（token 已累加完整）；否则由断连 Drop 兜底。
         // flush 幂等（est_fired 守卫），[DONE] 与 Drop 二者只生效一次。flush 内仅 tokio::spawn，不阻塞转发。
-        guard.flush_if_done(&text);
+        // 插件帧和终止语义由宿主分帧及插件决定，等上游结束才能判定最终状态。
+        if plugin.is_none() {
+            guard.flush_if_done(&text);
+        }
 
         Ok(out_bytes)
     });

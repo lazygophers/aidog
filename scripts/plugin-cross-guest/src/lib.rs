@@ -27,9 +27,10 @@ pub extern "C" fn parse_sse_claude_code(ptr: u32, len: u32) -> u64 {
         let data: Value = serde_json::from_str(event["data"].as_str().unwrap()).unwrap();
         json!([
             {"type":"start", "id":"plugin-stream", "model":"demo-model"},
-            {"type":"delta", "text":format!("plugin: {}", data["text"].as_str().unwrap())},
-            {"type":"stop", "finish_reason":"stop"}
+            {"type":"delta", "text":format!("plugin: {}", data["text"].as_str().unwrap())}
         ])
+    } else if event["event"] == "plugin_stop" {
+        json!([{"type":"stop", "finish_reason":"stop"}])
     } else {
         json!([])
     };
