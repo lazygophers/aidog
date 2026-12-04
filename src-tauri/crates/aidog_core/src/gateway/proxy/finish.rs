@@ -62,7 +62,18 @@ pub(crate) async fn finish_nonstream(
     } else {
         ctx.quota_base_url.clone()
     };
-    // usage 借用：lossy 不经 to_string 中转。
+    // 请求私有计价身份（issue #277）：插件平台从路由快照钉死原始 code 与路由模型，
+    // 终态日志计价与余额预估共用，不回读 DB（转换失败 502 / 并发改动漂移防护）。
+    let billing_identity = route.plugin_entry.as_ref().map(|pinned| {
+        (
+            pinned.entry().code.clone(),
+            log.attempts
+                .last()
+                .and_then(|a| a.model.clone())
+                .filter(|m| !m.is_empty())
+                .unwrap_or_else(|| actual_model.to_string()),
+        )
+    });
     // issue 68 / 298：usage 抽取无平台差异（原 adapter 钩子为唯一实现，已删假设性 seam），
     // 直接调自由函数（= stream::extract_usage 同一实现）。
     let pa = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
@@ -119,6 +130,21 @@ pub(crate) async fn finish_nonstream(
     log.cache_write_tokens = cache_write_tokens;
     log.cache_write_1h_tokens = cache_write_1h_tokens;
     log.tool_call_counts = tool_counts;
+    // 插件按次工具费按请求钉死的原始 code 查价（platform_type=Unknown 时 wire 查价恒 0）。
+    let tool_cost_usd = match &billing_identity {
+        Some((code, _)) => {
+            let refs: Vec<(&str, i64)> = log
+                .tool_call_counts
+                .iter()
+                .map(|(k, n)| (k.as_str(), *n))
+                .collect();
+            crate::gateway::billing::tools_cost(
+                crate::gateway::billing::default_tools_pricing(code).as_ref(),
+                &refs,
+            )
+        }
+        None => chat_tool_cost_usd(&route.platform.platform_type, &log.tool_call_counts),
+    };
 
     // 缓存亲和（票 magpie-08）：聊天主路径响应侧记录缓存信号（cache_affinity 开才有关键）。
     if let Some(key) = &ctx.cache_key {
@@ -148,9 +174,9 @@ pub(crate) async fn finish_nonstream(
                 log.user_response_body = if log_settings.log_user_request { error_body.clone() } else { String::new() };
                 log.user_response_headers = r#"{"content-type":"application/json"}"#.to_string();
                 let created_at_ms = log.created_at;
-                upsert_log(state, log, log_settings).await;
+                super::log::queue_upsert_with_billing(state, log, log_settings, billing_identity.clone()).await;
                 spawn_rate_limit(state, route.platform.id, upstream_resp_headers, tracing::Span::current());
-                spawn_estimate(state, route.platform.id, &route.platform.platform_type, quota_base_url, eff_api_key.to_string(), actual_model.to_string(), route.platform.extra.clone(), input_tokens, output_tokens, cache_tokens, cache_write_tokens, cache_write_1h_tokens, coding_plan, created_at_ms, chat_tool_cost_usd(&route.platform.platform_type, &log.tool_call_counts), 0, true, tracing::Span::current());
+                spawn_estimate(state, route.platform.id, &route.platform.platform_type, quota_base_url, eff_api_key.to_string(), actual_model.to_string(), route.platform.extra.clone(), input_tokens, output_tokens, cache_tokens, cache_write_tokens, cache_write_1h_tokens, coding_plan, created_at_ms, tool_cost_usd, 0, true, billing_identity.clone(), tracing::Span::current());
                 let mut response = (StatusCode::BAD_GATEWAY, error_body).into_response();
                 response.headers_mut().insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static("application/json"));
                 inject_trace_header(&mut response);
@@ -213,7 +239,7 @@ pub(crate) async fn finish_nonstream(
                 };
                 log.user_response_headers = r#"{"content-type":"application/json"}"#.to_string();
                 let created_at_ms = log.created_at;
-                upsert_log(state, log, log_settings).await;
+                super::log::queue_upsert_with_billing(state, log, log_settings, billing_identity.clone()).await;
                 spawn_rate_limit(
                     state,
                     route.platform.id,
@@ -235,9 +261,10 @@ pub(crate) async fn finish_nonstream(
                     cache_write_1h_tokens,
                     coding_plan,
                     created_at_ms,
-                    chat_tool_cost_usd(&route.platform.platform_type, &log.tool_call_counts),
+                    tool_cost_usd,
                     0,    // chat 路径无按次计量次数
                     true, // 额度窗口执行范围：聊天计入
+                    billing_identity.clone(),
                     tracing::Span::current(),
                 );
                 tracing::info!(
@@ -342,7 +369,7 @@ pub(crate) async fn finish_nonstream(
         "request completed"
     );
     let created_at_ms = log.created_at;
-    upsert_log(state, log, log_settings).await;
+    super::log::queue_upsert_with_billing(state, log, log_settings, billing_identity.clone()).await;
 
     // ── 上游速率限制余量落库（后台）──
     spawn_rate_limit(
@@ -368,9 +395,10 @@ pub(crate) async fn finish_nonstream(
         cache_write_1h_tokens,
         coding_plan,
         created_at_ms,
-        chat_tool_cost_usd(&route.platform.platform_type, &log.tool_call_counts),
+        tool_cost_usd,
         0,    // chat 路径无按次计量次数
         true, // 额度窗口执行范围：聊天计入
+        billing_identity.clone(),
         tracing::Span::current(),
     );
 
