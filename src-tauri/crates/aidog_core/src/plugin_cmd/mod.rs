@@ -26,16 +26,10 @@ static VERSION_PINS: std::sync::LazyLock<std::sync::Mutex<std::collections::Hash
     std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
 
 /// 持有一个版本目录的在途引用；drop 时释放。见 [`VERSION_PINS`]。
-/// 当前唯一调用方是测试：插件执行运行时（后续票）接请求路径时改成本 pin 的消费者。
-#[allow(dead_code)]
-pub(crate) async fn pinned_version(id: &str, version: &str) -> VersionPinGuard {
-    // 0→1 跃迁持 VERSION_SWITCH_LOCK，与 cleanup 的「snapshot + 判定 + 删除」互斥。
-    let _switch = VERSION_SWITCH_LOCK.lock().await;
-    {
-        let mut pins = VERSION_PINS.lock().unwrap();
-        *pins.entry((id.to_string(), version.to_string())).or_default() += 1;
-    }
-    VersionPinGuard { key: (id.to_string(), version.to_string()) }
+fn pinned_version(id: &str, version: &str, _switch: &tokio::sync::MutexGuard<'_, ()>) -> VersionPinGuard {
+    let key = (id.to_string(), version.to_string());
+    *VERSION_PINS.lock().unwrap().entry(key.clone()).or_default() += 1;
+    VersionPinGuard { key }
 }
 
 pub(crate) struct VersionPinGuard {
@@ -654,12 +648,16 @@ async fn adapt_installed_at(
 ) -> Result<Option<serde_json::Value>, AdapterCallError> {
     use std::io::Read;
     use sha2::{Digest, Sha256};
+    let switch = VERSION_SWITCH_LOCK.lock().await;
     let Some((entry_id, manifest_json)) = aidog_db::active_plugin_manifest(db, code.to_string()).await? else { return Ok(None); };
     let manifest = parse_package_manifest(&manifest_json).map_err(|e| e.to_string())?;
     let entry = manifest.entries.iter().find(|entry| entry.id == entry_id && entry.code == code).ok_or_else(|| AdapterCallError::Storage("插件条目缺失".into()))?;
     let Some(wasm) = &entry.wasm else { return Ok(None); };
     aidog_plugin::ensure_supported(&entry.contract, endpoint, operation, client_format).map_err(|error| AdapterCallError::Adapt(aidog_plugin::AdaptError::Unsupported(error)))?;
-    let path = root.join("platform").join(&manifest.id).join(manifest.version.to_string()).join(&wasm.path);
+    let version = manifest.version.to_string();
+    let _version_pin = pinned_version(&manifest.id, &version, &switch);
+    drop(switch);
+    let path = root.join("platform").join(&manifest.id).join(&version).join(&wasm.path);
     let mut module = Vec::new();
     std::fs::File::open(path).map_err(|e| e.to_string())?.take(16 * 1024 * 1024 + 1)
         .read_to_end(&mut module).map_err(|e| e.to_string())?;
