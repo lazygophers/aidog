@@ -123,6 +123,90 @@ impl Utf8ChunkReassembler {
     }
 }
 
+/// A complete SSE event. Termination markers remain ordinary data for the host to handle.
+#[allow(dead_code)]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct SseEvent {
+    pub(crate) event: Option<String>,
+    pub(crate) data: String,
+}
+
+/// Incremental byte-level framing for plugin events. EOF discards an incomplete event.
+#[allow(dead_code)]
+#[derive(Default)]
+pub(crate) struct SseEventFramer {
+    frame: Vec<u8>,
+    line_start: usize,
+    after_cr: bool,
+    failed: bool,
+}
+
+#[allow(dead_code)]
+impl SseEventFramer {
+    /// Delivers complete events synchronously; an oversized frame permanently fails the framer.
+    pub(crate) fn feed(
+        &mut self,
+        chunk: &[u8],
+        mut emit: impl FnMut(SseEvent),
+    ) -> Result<(), &'static str> {
+        if self.failed {
+            return Err("SSE event exceeds size limit");
+        }
+        for &byte in chunk {
+            if self.after_cr {
+                self.after_cr = false;
+                if byte == b'\n' {
+                    continue;
+                }
+            }
+            if byte == b'\r' || byte == b'\n' {
+                self.after_cr = byte == b'\r';
+                if self.line_start == self.frame.len() {
+                    self.dispatch(&mut emit);
+                    self.frame.clear();
+                    self.line_start = 0;
+                    continue;
+                }
+            }
+            if self.frame.len() == SSE_LINE_BUF_MAX_BYTES {
+                self.frame.clear();
+                self.failed = true;
+                return Err("SSE event exceeds size limit");
+            }
+            self.frame.push(if byte == b'\r' { b'\n' } else { byte });
+            if byte == b'\r' || byte == b'\n' {
+                self.line_start = self.frame.len();
+            }
+        }
+        Ok(())
+    }
+
+    fn dispatch(&self, emit: &mut impl FnMut(SseEvent)) {
+        let text = String::from_utf8_lossy(&self.frame);
+        let mut event = None;
+        let mut data = String::new();
+        let mut has_data = false;
+        for line in text.lines() {
+            let (field, value) = line.split_once(':').unwrap_or((line, ""));
+            let value = value.strip_prefix(' ').unwrap_or(value);
+            match field {
+                "event" => event = Some(value.to_owned()),
+                "data" => {
+                    if has_data {
+                        data.push('\n');
+                    }
+                    data.push_str(value);
+                    has_data = true;
+                }
+                _ => {}
+            }
+        }
+        if has_data {
+            emit(SseEvent { event, data });
+        }
+    }
+}
+
 /// 内容路径的跨 chunk SSE 行重组器（task `sse-chunk-line-reassembly`）。`parse_upstream_sse`
 /// 按 `data:` 分帧、对单个 chunk 无状态：一条 SSE 行若被网络 chunk 边界切成两半，前半无结束
 /// 换行、后半无 `data:` 前缀，两边都不构成合法帧，**整行被双双静默丢弃**——同一循环里
