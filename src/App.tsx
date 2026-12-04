@@ -39,7 +39,6 @@ const About = lazy(() => import("./pages/About").then(m => ({ default: m.About }
 const NotFound = lazy(() => import("./pages/NotFound").then(m => ({ default: m.NotFound })));
 import {
   notificationApi,
-  NOTIF_SPEAK,
   onRegistryUpdated,
 } from "./services/api";
 import { invalidateDefaultsDoc } from "./domains/platforms/defaults";
@@ -71,22 +70,6 @@ function App() {
     notificationApi.getSettings()
       .then(s => setNotifEnabled(s.enabled))
       .catch(() => {});
-  }, []);
-
-  // WebSpeech 播报：tts_backend=web_speech 时后端 emit NOTIF_SPEAK（payload=文本），前端朗读。
-  // 全局挂载（与当前页无关），保证任意页都能播报。
-  useEffect(() => {
-    const speak = (text: string) => {
-      if (!text || typeof window === "undefined" || !window.speechSynthesis) return;
-      try {
-        const u = new SpeechSynthesisUtterance(text);
-        window.speechSynthesis.speak(u);
-      } catch (e) {
-        console.error("web speech failed", e);
-      }
-    };
-    const unlistenPromise = listen<string>(NOTIF_SPEAK, (e) => { speak(e.payload); });
-    return () => { unlistenPromise.then((un) => un()).catch((e) => console.error(e)); };
   }, []);
 
   // 注册表远程同步落库有变更（Rust emit "registry-updated"）→ 失效 defaults docPromise，

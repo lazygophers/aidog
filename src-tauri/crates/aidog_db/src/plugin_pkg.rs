@@ -260,6 +260,50 @@ pub fn install_plugin_package(
     }
 }
 
+/// 插件平台种子行（#267 审查 B2）：安装后即建 platform 行，用户安装完即可选用。
+pub struct PluginPlatformSeed {
+    /// 带前缀的平台 code，platform_type 列原文直写（不经 Protocol 枚举往返）。
+    pub code: String,
+    /// 平台名（manifest 条目无显示名 → 用 code）。
+    pub name: String,
+    /// PlatformEndpoint[] JSON（PlatformRow 既有形状，取自条目 preset 的 default 端点分支）。
+    pub endpoints_json: String,
+}
+
+/// 安装后建平台行（split 表，platform.db，走 call_platform_traced 路由）。
+/// 幂等：同 code（裸串 / JSON 串两种存量形态）已有未删行 → 跳过，不覆盖用户改过的配置。
+/// 不自动进任何分组；status 走列默认 enabled。失败即整包安装报错（包已入库，重装幂等补行）。
+#[track_caller]
+pub fn create_plugin_platform_row(
+    db: &Db,
+    seed: PluginPlatformSeed,
+) -> impl std::future::Future<Output = Result<bool, String>> + '_ {
+    let caller = std::panic::Location::caller();
+    async move {
+        db.call_platform_traced(None, caller, move |conn| {
+        let quoted = serde_json::to_string(&seed.code).unwrap_or_else(|_| seed.code.clone());
+        let existing: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM platform WHERE deleted_at = 0 AND platform_type IN (?1, ?2) LIMIT 1",
+                params![seed.code, quoted],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if existing.is_some() {
+            return Ok(false);
+        }
+        let ts = now();
+        conn.execute(
+            "INSERT INTO platform (name, platform_type, base_url, api_key, extra, models, available_models, endpoints, enabled, created_at, updated_at, quota_script, quota_source) VALUES (?1, ?2, '', '', '{}', '{}', '[]', ?3, 1, ?4, ?5, '', 'manual')",
+            params![seed.name, seed.code, seed.endpoints_json, ts, ts],
+        )?;
+        Ok(true)
+    })
+        .await
+        .map_err(|e| format!("create plugin platform row: {e}"))
+    }
+}
+
 /// 在同一查询快照中读取活动平台条目与包清单。
 #[track_caller]
 pub fn active_plugin_manifest(db: &Db, code: String) -> impl std::future::Future<Output = Result<Option<(String, String)>, String>> + '_ {
@@ -267,7 +311,7 @@ pub fn active_plugin_manifest(db: &Db, code: String) -> impl std::future::Future
     async move {
         db.call_read_traced(None, caller, move |conn| {
             conn.query_row(
-                "SELECT e.entry_id, p.manifest_json FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND e.code = ?1",
+                "SELECT e.entry_id, p.manifest_json FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND p.enabled = 1 AND e.code = ?1",
                 params![code],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             ).optional()

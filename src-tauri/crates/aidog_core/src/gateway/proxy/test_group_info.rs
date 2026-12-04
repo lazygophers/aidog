@@ -83,7 +83,7 @@ async fn qianfan_group_info_refreshes_old_usage_without_request() {
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
     let mut input = sample_platform("qianfan");
-    input.platform_type = aidog_db::models::Protocol::QianfanCoding;
+    input.platform_type = aidog_db::models::Protocol::QianfanCoding.into();
     input.extra = "{}".into();
     let p = aidog_db::create_platform(&state.db, input).await.unwrap();
     let old = r#"{"tiers":[{"name":"weekly_limit","est_utilization":80,"window_start":1},{"name":"monthly","est_utilization":90,"window_start":1}]}"#;

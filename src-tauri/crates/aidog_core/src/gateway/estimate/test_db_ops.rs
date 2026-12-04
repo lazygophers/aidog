@@ -1,6 +1,6 @@
 use super::*;
 use aidog_db as db;
-use aidog_db::{Db, now};
+use aidog_db::{Db, models::PlatformTypeIn, now};
 use aidog_stats::DbInitTables;
 // TODO-unknown: self
 use crate::gateway::estimate::{EstCodingPlan, EstTier, UnifiedTier};
@@ -40,11 +40,11 @@ async fn mk_platform(db: &Db, coding: bool) -> u64 {
         db,
         CreatePlatform {
             name: "p".into(),
-            platform_type: if coding {
+            platform_type: PlatformTypeIn::from(if coding {
                 Protocol::Kimi
             } else {
                 Protocol::DeepSeek
-            },
+            }),
             base_url: "https://example.com".into(),
             api_key: "sk".into(),
             extra: String::new(),
@@ -174,7 +174,7 @@ async fn glm_coding_delta_uses_official_point_limit_on_existing_prompt_count_sta
         &db,
         CreatePlatform {
             name: "glm".into(),
-            platform_type: Protocol::GlmCoding,
+            platform_type: Protocol::GlmCoding.into(),
             base_url: "https://example.com".into(),
             api_key: "sk".into(),
             extra: String::new(),

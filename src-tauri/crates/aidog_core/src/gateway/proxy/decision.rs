@@ -298,6 +298,7 @@ pub(crate) async fn handle_decision(
         Some(&sched_ctx),
         RequestKind::Decision,
         client.clone(),
+        None,
     )
     .await
     {

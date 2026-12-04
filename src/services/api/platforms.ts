@@ -866,7 +866,8 @@ export function serializePlatformTimeWindows(extra: string, rules: TimeModelRule
 export const platformApi = {
   create: (input: {
     name: string;
-    platform_type: Protocol;
+    /** 标准 wire 名照旧解析成 Protocol；插件平台带前缀 code 原样透传落库（#267 B2）。 */
+    platform_type: Protocol | string;
     base_url: string;
     api_key: string;
     extra?: string;

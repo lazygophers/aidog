@@ -2041,7 +2041,6 @@
   "notif.testTtsTip": "اختبار الصوت فقط",
   "notif.ttsBackend.cross_platform": "متعدد المنصات",
   "notif.ttsBackend.mac_say": "macOS say",
-  "notif.ttsBackend.web_speech": "نطق المتصفح",
   "notif.ttsBackendLabel": "محرك النطق",
   "notif.ttsToggle": "الإعلانات الصوتية",
   "notif.ttsToggleDesc": "قراءة محتوى الإشعار حسب النوع عند التفعيل",

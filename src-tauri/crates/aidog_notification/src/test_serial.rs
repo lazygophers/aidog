@@ -64,10 +64,9 @@ fn user_rule(id: &str, typ: &str, channels: Vec<Channel>) -> Rule {
     }
 }
 
-/// 测试 AppCtx：弹窗 / speak_via_ui 只计数，不产生真实系统副作用。
+/// 测试 AppCtx：弹窗只计数，不产生真实系统副作用。
 struct Stub {
     popups: AtomicUsize,
-    speaks: AtomicUsize,
     proxy: ProxyHandle,
 }
 
@@ -75,7 +74,6 @@ impl Stub {
     fn leaked() -> &'static Stub {
         Box::leak(Box::new(Stub {
             popups: AtomicUsize::new(0),
-            speaks: AtomicUsize::new(0),
             proxy: ProxyHandle::new(),
         }))
     }
@@ -94,10 +92,6 @@ impl AppCtx for Stub {
     fn emit(&self, _: &str, _: serde_json::Value) {}
     fn show_popup(&self, _: &str, _: &str) -> bool {
         self.popups.fetch_add(1, Ordering::SeqCst);
-        true
-    }
-    fn speak_via_ui(&self, _: &str) -> bool {
-        self.speaks.fetch_add(1, Ordering::SeqCst);
         true
     }
 }
@@ -350,7 +344,6 @@ async fn r4_disabled_channels_skipped_without_side_effects() {
     assert!(r.dispatched && r.inbox);
     assert!(!r.popup && !r.sound && !r.tts);
     assert_eq!(ctx.popups.load(Ordering::SeqCst), 0, "弹窗未启用不应弹");
-    assert_eq!(ctx.speaks.load(Ordering::SeqCst), 0, "语音未启用不应交 UI");
     assert!(my_events("serial-S").is_empty(), "音频未启用不应进执行器");
     let rows = aidog_db::list_notification_deliveries(&db, None, 64).await.unwrap();
     assert!(rows.is_empty(), "外部渠道未启用不应有投递记录：{rows:?}");
