@@ -535,16 +535,33 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
     };
     let home = HomeGuard::new();
     let module = std::fs::read(wasm_path).expect("read guest WASM");
-    let app = axum::Router::new().fallback(axum::routing::any(|| async {
-        let chunks = [
-            "event: plugin_",
-            "text\ndata: {\"text\":\"wasm ",
-            "converted\"}\n\n",
-        ];
-        let body = Body::from_stream(futures::stream::iter(chunks.into_iter().map(|chunk| {
-            Ok::<_, std::convert::Infallible>(axum::body::Bytes::from_static(chunk.as_bytes()))
-        })));
-        ([ ("content-type", "text/event-stream") ], body)
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let upstream_calls = calls.clone();
+    let app = axum::Router::new().fallback(axum::routing::any(move || {
+        let call = upstream_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        async move {
+            let mut chunks: Vec<&'static [u8]> = vec![
+                b"data: {\"usage\":{\"prompt_tokens\":17,\"completion_tokens\":0}}\n\n",
+                b"data: {\"usage\":{\"prompt_tokens\":17,\"completion_tokens\":9}}\n\n",
+                b"event: plugin_",
+                b"text\ndata: {\"text\":\"wasm ",
+                b"converted\"}\n\n",
+            ];
+            if call == 1 {
+                chunks.push(b"data: {\"partial\":");
+            }
+            let stream = futures::StreamExt::then(futures::stream::iter(chunks), |chunk| async move {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                Ok::<_, std::convert::Infallible>(axum::body::Bytes::from_static(chunk))
+            });
+            let tail = if call == 2 {
+                futures::future::Either::Left(futures::stream::pending())
+            } else {
+                futures::future::Either::Right(futures::stream::empty())
+            };
+            let body = Body::from_stream(futures::StreamExt::chain(stream, tail));
+            ([ ("content-type", "text/event-stream") ], body)
+        }
     }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -572,12 +589,56 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
         .await.expect("真实安装管线应接受流式插件包");
 
     let body = anthropic_body("demo-model", false).replace("\"stream\":false", "\"stream\":true");
-    let resp = handle_proxy(AxumState(state), messages_request("gkstream", &body)).await;
-    assert_eq!(resp.status(), StatusCode::OK);
-    let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
-    let text = String::from_utf8(bytes.to_vec()).unwrap();
-    assert!(text.contains("plugin: wasm converted"), "客户端必须收到 WASM 转换的正文: {text}");
-    assert!(text.contains("message_stop"), "客户端必须收到终态: {text}");
+    for expected in 1..=3 {
+        let resp = handle_proxy(AxumState(state.clone()), messages_request("gkstream", &body)).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let response_body = resp.into_body();
+        if expected == 3 {
+            use futures::StreamExt;
+            let mut stream = response_body.into_data_stream();
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                while let Some(chunk) = stream.next().await {
+                    if String::from_utf8_lossy(&chunk.unwrap()).contains("plugin: wasm converted") {
+                        return;
+                    }
+                }
+                panic!("取消前应收到完整插件事件");
+            }).await.expect("取消前等待插件内容超时");
+            drop(stream);
+        } else {
+            let result = axum::body::to_bytes(response_body, 1 << 20).await;
+            if expected == 2 {
+                assert!(result.is_err(), "上游半帧结束必须返回响应体错误");
+            } else {
+                let text = String::from_utf8(result.unwrap().to_vec()).unwrap();
+                assert!(text.contains("plugin: wasm converted"), "客户端必须收到 WASM 转换的正文: {text}");
+                assert_eq!(text.matches("event: message_stop").count(), 1);
+            }
+        }
+        let logs = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                super::log::flush_log_queue(&state).await;
+                let summaries = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
+                let mut logs = Vec::new();
+                for summary in summaries {
+                    if let Some(log) = aidog_logs::get_proxy_log(&state.db, &summary.id).await.unwrap() {
+                        logs.push(log);
+                    }
+                }
+                if logs.len() == expected && logs.iter().all(|log| log.done) {
+                    break logs;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        }).await.expect("流式日志应在期限内全部终结");
+        assert_eq!(logs.len(), expected, "每次请求恰好一行终态日志");
+        assert!(logs.iter().all(|log| log.attempts.len() == 1), "流式 2xx 后不得再尝试上游");
+        if expected == 1 {
+            assert_eq!(logs[0].input_tokens, 17, "日志输入 token 使用上游原始用量");
+            assert_eq!(logs[0].output_tokens, 9, "日志输出 token 使用上游原始用量");
+        }
+    }
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
     server.abort();
 }
 
