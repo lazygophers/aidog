@@ -11,7 +11,8 @@ import { dirname, join } from "node:path";
 // CARGO_MANIFEST_DIR/../.tmp/issue-262/samples 同一目录）；env 可覆盖，CI 显式传参不受影响。
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const dir = process.env.PLUGIN_CROSS_SAMPLES_DIR ?? join(repoRoot, ".tmp/issue-262/samples");
-const file = join(dir, "dual-client-equivalence.json");
+for (const scenario of ["first", "second"]) {
+const file = join(dir, `dual-client-equivalence-${scenario}.json`);
 let samples;
 try {
   samples = JSON.parse(readFileSync(file, "utf8"));
@@ -55,3 +56,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`check-plugin-cross-samples: ${FIELDS.length} 类字段双客户端逐字段等价 (${file})`);
+}

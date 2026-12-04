@@ -595,9 +595,7 @@ async fn select_plugin_cross_endpoint<'a>(
         .entries
         .iter()
         .find(|e| matches!(e.kind, aidog_plugin::EntryKind::Platform) && e.code == code)?;
-    if entry.wasm.is_none() {
-        return None;
-    }
+    entry.wasm.as_ref()?;
     let client_format = crate::plugin_cmd::client_format_for_wire(source_protocol);
     route
         .platform
@@ -1175,7 +1173,7 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
 
 /// issue #262 请求侧：插件平台跨协议时调 wasm convert_request；返回 Some = 走插件转换。
 /// reject 命中 → 400（字段名 + 声明出处）；加载 / 转换失败 → 502 明确报错，不静默降级。
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::result_large_err)]
 async fn self_plugin_conversion(
     state: &Arc<ProxyState>,
     route: &RouteResult,
