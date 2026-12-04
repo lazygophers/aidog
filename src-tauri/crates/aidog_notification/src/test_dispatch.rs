@@ -328,6 +328,42 @@ async fn permission_request_default_template_uses_action() {
     assert_eq!(r.body, "P 有问题请你做选择");
 }
 
+/// R1（issue #344）：语音总开关关闭 → TTS 渠道不启动播放（无 start 事件）；
+/// 对照开 → 假执行器收到启动（不真出声）。
+#[tokio::test]
+async fn tts_disabled_does_not_start_audio() {
+    let _g = crate::audio::audio_test_lock().await;
+    let db = mem_db().await;
+    crate::audio::set_timeouts(5_000, 5_000);
+    let audio = crate::audio::test_audio();
+    audio.lock().unwrap().events.clear();
+    set_rules(&db, |s| {
+        s.tts_enabled = false;
+        s.rules = vec![user_rule("r1-off", "task_complete", vec![Channel::Tts], 0, false)];
+    })
+    .await;
+    let r = dispatch(&db, None, None, "task_complete", None, &vars(&[("project", "P")])).await;
+    assert!(!r.tts);
+    assert!(
+        audio.lock().unwrap().events.iter().all(|(_, ph, _)| *ph != "start"),
+        "语音关闭时不得启动播放: {:?}",
+        audio.lock().unwrap().events
+    );
+    // 对照：总开关开（规则 id 不同避开 dedup gate）→ 假执行器收到 start。
+    set_rules(&db, |s| {
+        s.tts_enabled = true;
+        s.rules = vec![user_rule("r1-on", "task_complete", vec![Channel::Tts], 0, false)];
+    })
+    .await;
+    let r2 = dispatch(&db, None, None, "task_complete", None, &vars(&[("project", "P")])).await;
+    assert!(r2.tts);
+    assert!(
+        audio.lock().unwrap().events.iter().any(|(_, ph, _)| *ph == "start"),
+        "开启对照应有播放启动: {:?}",
+        audio.lock().unwrap().events
+    );
+}
+
 #[tokio::test]
 async fn notification_permission_prompt_dedup() {
     let db = mem_db().await;
