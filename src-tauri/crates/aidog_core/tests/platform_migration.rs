@@ -5,6 +5,84 @@ use ed25519_dalek::{Signer, SigningKey};
 use std::path::PathBuf;
 
 #[tokio::test]
+async fn seed_prunes_only_stale_bundled_mirrors() {
+    let _home = HomeGuard::new();
+    let db = test_db().await;
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        for (code, source) in [
+            ("fixture-stale", "bundled"),
+            ("fixture-side", "sideload"),
+            ("fixture-catalog", "official_catalog"),
+        ] {
+            conn.execute(
+                "INSERT INTO platform_preset (code, preset_data, source) VALUES (?1, ?2, ?3)",
+                [code, "{\"fixture\":true}", source],
+            )?;
+            conn.execute(
+                "INSERT INTO model_entry (platform_code, model_id, price_data, source) VALUES (?1, ?2, ?3, ?4)",
+                [code, "fixture-model", "{\"input\":0.125}", source],
+            )?;
+        }
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    for _ in 0..2 {
+        let seed = aidog_core::gateway::price_sync::seed_registry_from_bundled(&db)
+            .await
+            .unwrap();
+        assert_eq!(seed.failed, 0, "{:?}", seed.failures);
+        let rows = db
+            .call_traced(None, std::panic::Location::caller(), |conn| {
+                let mut stmt = conn.prepare(
+                    "SELECT p.code, p.source, p.preset_data, m.source, m.price_data \
+                 FROM platform_preset p JOIN model_entry m ON m.platform_code = p.code \
+                 WHERE p.code LIKE 'fixture-%' ORDER BY p.code",
+                )?;
+                let rows = stmt.query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                    ))
+                })?;
+                rows.collect::<Result<Vec<_>, _>>()
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    "fixture-catalog".into(),
+                    "official_catalog".into(),
+                    "{\"fixture\":true}".into(),
+                    "official_catalog".into(),
+                    "{\"input\":0.125}".into()
+                ),
+                (
+                    "fixture-side".into(),
+                    "sideload".into(),
+                    "{\"fixture\":true}".into(),
+                    "sideload".into(),
+                    "{\"input\":0.125}".into()
+                ),
+            ]
+        );
+        let stale = db.call_traced(None, std::panic::Location::caller(), |conn| {
+            conn.query_row(
+                "SELECT (SELECT count(*) FROM platform_preset WHERE code = 'fixture-stale') + (SELECT count(*) FROM model_entry WHERE platform_code = 'fixture-stale')",
+                [], |row| row.get::<_, i64>(0),
+            )
+        }).await.unwrap();
+        assert_eq!(stale, 0);
+    }
+}
+
+#[tokio::test]
 async fn migrated_siliconflow_price_matches_original_registry() {
     let Some(stage) = std::env::var_os("PLATFORM_MIGRATION_STAGE") else {
         return;
@@ -69,7 +147,9 @@ async fn migrated_siliconflow_price_matches_original_registry() {
     let after = test_db().await;
     let mut platform_input = sample_platform("existing-siliconflow");
     platform_input.platform_type = aidog_db::Protocol::SiliconFlow.into();
-    let platform = aidog_db::create_platform(&after, platform_input).await.unwrap();
+    let platform = aidog_db::create_platform(&after, platform_input)
+        .await
+        .unwrap();
     let group = aidog_db::create_group(&after, sample_group("existing-group", vec![]))
         .await
         .unwrap();
@@ -85,7 +165,9 @@ async fn migrated_siliconflow_price_matches_original_registry() {
     )
     .await
     .unwrap();
-    let members = aidog_db::get_group_platforms(&after, group.id).await.unwrap();
+    let members = aidog_db::get_group_platforms(&after, group.id)
+        .await
+        .unwrap();
     assert_eq!(members.len(), 1);
     assert_eq!(members[0].platform.id, platform.id);
 
@@ -94,7 +176,15 @@ async fn migrated_siliconflow_price_matches_original_registry() {
             .await
             .unwrap();
     assert_eq!(report.platforms, ["siliconflow"]);
-    let members = aidog_db::get_group_platforms(&after, group.id).await.unwrap();
+    for _ in 0..2 {
+        let seed = aidog_core::gateway::price_sync::seed_registry_from_bundled(&after)
+            .await
+            .unwrap();
+        assert_eq!(seed.failed, 0, "{:?}", seed.failures);
+    }
+    let members = aidog_db::get_group_platforms(&after, group.id)
+        .await
+        .unwrap();
     assert_eq!(members.len(), 1);
     assert_eq!(members[0].platform.id, platform.id);
     assert_eq!(members[0].platform.name, "existing-siliconflow");
