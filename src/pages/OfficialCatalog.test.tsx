@@ -16,10 +16,10 @@ it("disables catalog updates for sideloaded packages", async () => {
   expect(await screen.findByTestId(/^catalog-preview-demo-/)).toBeDisabled();
 });
 
-it("asks before connecting an unknown package to the catalog", async () => {
+it("asks before connecting an unknown older package to the catalog", async () => {
   invoke.mockClear();
   invoke.mockImplementation(async (name: string) => {
-    if (name === "plugin_catalog_list") return [{ id: "demo", version: "1.0.0", sha256: "hash" }];
+    if (name === "plugin_catalog_list") return [{ id: "demo", version: "2.0.0", sha256: "hash" }];
     if (name === "plugin_package_list") return [{ id: "demo", version: "1.0.0", install_source: "unknown" }];
     return {};
   });
@@ -27,7 +27,7 @@ it("asks before connecting an unknown package to the catalog", async () => {
   fireEvent.click(await screen.findByTestId(/^catalog-preview-demo-/));
   expect(invoke).not.toHaveBeenCalledWith("plugin_catalog_adopt", expect.anything());
   fireEvent.click(await screen.findByTestId("catalog-confirm-install"));
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith("plugin_catalog_adopt", { id: "demo", version: "1.0.0", sha256: "hash" }));
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("plugin_catalog_adopt", { id: "demo", version: "2.0.0", sha256: "hash" }));
 });
 
 it("updates an installed package through the update command", async () => {

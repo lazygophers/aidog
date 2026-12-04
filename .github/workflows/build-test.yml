@@ -63,6 +63,8 @@ jobs:
         run: corepack enable
       - name: Install JS deps
         run: yarn install --immutable
+      - name: Official catalog UI tests
+        run: yarn test src/pages/OfficialCatalog.test.tsx
 
       # make lint-ci 内含 cargo clippy（CI 跳过 check:registry 存量基线红，Makefile lint-ci）；
       # lint 放在 test 前：最快的反馈面先行，失败即停，不为必挂的代码跑 90 分钟测试。

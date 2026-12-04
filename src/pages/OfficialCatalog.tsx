@@ -35,7 +35,7 @@ export function OfficialCatalog() {
     <ul className="flex flex-col gap-2">
       {entries.map((entry) => {
         const current = installed.find((item) => item.id === entry.id);
-        const adopt = current?.install_source === "unknown" && current.version === entry.version;
+        const adopt = current?.install_source === "unknown";
         const blocked = current && ((current.install_source !== "official_catalog" && !adopt) || (current.install_source === "official_catalog" && current.version === entry.version));
         return <li key={`${entry.id}:${entry.version}`} className="flex flex-wrap items-center gap-2 rounded-md border p-3">
         <span className="flex-1">{entry.id} · {entry.version}</span>
@@ -47,7 +47,7 @@ export function OfficialCatalog() {
       </li>})}
     </ul>
     {selection && <div className="flex flex-col gap-2 rounded-md border p-3">
-      <p>{t(installed.some((item) => item.id === selection.id && item.install_source === "unknown") ? "plugins.catalogAdoptConfirm" : "plugins.catalogConfirm", { id: selection.id, version: selection.version })}</p>
+      <p>{t(installed.some((item) => item.id === selection.id && item.install_source === "unknown") ? "plugins.catalogAdoptConfirm" : "plugins.catalogConfirm", { id: selection.id, version: installed.find((item) => item.id === selection.id && item.install_source === "unknown")?.version ?? selection.version })}</p>
       {overrides.length > 0 && <p>{t("plugins.catalogOverrides")}</p>}
       {overrides.map((code) => <label key={code} dir={i18n.dir() === "rtl" ? "ltr" : undefined} className="flex items-center gap-2">
         <Checkbox data-testid={`catalog-override-${code}`} checked={confirmed.includes(code)} onCheckedChange={(checked) => setConfirmed((current) => checked ? [...current, code] : current.filter((item) => item !== code))} />

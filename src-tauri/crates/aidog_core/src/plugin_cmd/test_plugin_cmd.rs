@@ -154,15 +154,25 @@ async fn catalog_wasm_download_validates_hash_before_install() {
     let body = serde_json::to_vec(&pkg).unwrap();
     let signature = sign_manifest(&body);
     let entry = super::catalog::CatalogEntry { id: "sample".into(), version: "1.0.0".into(), url: "pkg/package.json".into(), signature_url: "pkg/package.sig".into(), sha256: Sha256::digest(&body).iter().map(|byte| format!("{byte:02x}")).collect() };
+    pkg["version"] = serde_json::json!("2.0.0");
+    let next_body = serde_json::to_vec(&pkg).unwrap();
+    let next_signature = sign_manifest(&next_body);
+    let next = super::catalog::CatalogEntry { id: "sample".into(), version: "2.0.0".into(), url: "next/package.json".into(), signature_url: "next/package.sig".into(), sha256: Sha256::digest(&next_body).iter().map(|byte| format!("{byte:02x}")).collect() };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}/index.json", listener.local_addr().unwrap());
     let valid = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let served_valid = valid.clone();
+    let next_valid = valid.clone();
     let app = axum::Router::new()
         .route("/pkg/package.json", axum::routing::get(move || async move { body }))
         .route("/pkg/package.sig", axum::routing::get(move || async move { signature }))
         .route("/pkg/adapter.wasm", axum::routing::get(move || async move {
             if served_valid.load(std::sync::atomic::Ordering::SeqCst) { module } else { b"bad" }
+        }))
+        .route("/next/package.json", axum::routing::get(move || async move { next_body }))
+        .route("/next/package.sig", axum::routing::get(move || async move { next_signature }))
+        .route("/next/adapter.wasm", axum::routing::get(move || async move {
+            if next_valid.load(std::sync::atomic::Ordering::SeqCst) { module } else { b"bad" }
         }));
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     assert!(super::catalog::install(&db, &base, &entry, &test_pubkey(), &[]).await.unwrap_err().contains("WASM SHA-256"));
@@ -170,6 +180,18 @@ async fn catalog_wasm_download_validates_hash_before_install() {
     valid.store(true, std::sync::atomic::Ordering::SeqCst);
     super::catalog::install(&db, &base, &entry, &test_pubkey(), &[]).await.unwrap();
     assert_eq!(aidog_db::get_plugin_package(&db, "sample".into()).await.unwrap().unwrap().version, "1.0.0");
+    valid.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(super::catalog::update(&db, &base, &next, &test_pubkey(), &[]).await.unwrap_err().contains("WASM SHA-256"));
+    assert_eq!(aidog_db::get_plugin_package(&db, "sample".into()).await.unwrap().unwrap().version, "1.0.0");
+    let root = crate::shared::aidog_data_dir().unwrap().join("plugins");
+    assert_eq!(std::fs::read(root.join("platform/sample/1.0.0/adapter.wasm")).unwrap(), module);
+    let limits = aidog_plugin::RuntimeLimits { memory_bytes: 65536, timeout: std::time::Duration::from_secs(1) };
+    let input = serde_json::json!({"message":"still works"});
+    assert_eq!(super::adapt_installed_at((&db, &root), "sample/demo", "default/0", "convert_request", "default", &input, limits).await.unwrap(), Some(input));
+    valid.store(true, std::sync::atomic::Ordering::SeqCst);
+    super::catalog::update(&db, &base, &next, &test_pubkey(), &[]).await.unwrap();
+    assert_eq!(aidog_db::get_plugin_package(&db, "sample".into()).await.unwrap().unwrap().version, "2.0.0");
+    assert_eq!(std::fs::read(root.join("platform/sample/2.0.0/adapter.wasm")).unwrap(), module);
     server.abort();
 }
 
@@ -582,6 +604,10 @@ async fn catalog_local_source_checks_integrity_signature_and_version() {
     let entry = serde_json::json!({"id":"acme", "version":"1.0.0", "url":"package",
         "signature_url":"signature", "sha256":Sha256::digest(&body).iter().map(|byte| format!("{byte:02x}")).collect::<String>()});
     let catalog = serde_json::to_string(&vec![entry]).unwrap();
+    let history_body = body.clone();
+    let history_signature = signature.clone();
+    let history_valid = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let served_history_valid = history_valid.clone();
     let requests = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let package_requests = requests.clone();
     let router = axum::Router::new()
@@ -589,6 +615,10 @@ async fn catalog_local_source_checks_integrity_signature_and_version() {
         .route("/package", axum::routing::get(move || async move { package_requests.fetch_add(1, std::sync::atomic::Ordering::SeqCst); body }))
         .route("/redirect", axum::routing::get(|| async { axum::response::Redirect::temporary("/package") }))
         .route("/signature", axum::routing::get(move || async move { signature }))
+        .route("/packages/acme/1.0.0/package.json", axum::routing::get(move || async move { history_body }))
+        .route("/packages/acme/1.0.0/package.sig", axum::routing::get(move || async move {
+            if served_history_valid.load(std::sync::atomic::Ordering::SeqCst) { history_signature } else { "bad".into() }
+        }))
         .route("/bad-signature", axum::routing::get(|| async { "bad" }));
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let mut entries = super::catalog::list(&db, &format!("{base}/catalog")).await.unwrap();
@@ -622,6 +652,16 @@ async fn catalog_local_source_checks_integrity_signature_and_version() {
     super::catalog::adopt(&db, &format!("{base}/catalog"), &entry, &test_pubkey()).await.unwrap();
     let after_adopt = aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap();
     assert_eq!(before_adopt.manifest_json, after_adopt.manifest_json);
+    assert_eq!(aidog_db::plugin_package_install_source(&db, "acme".into()).await.unwrap().as_deref(), Some("official_catalog"));
+    db.call_traced(None, std::panic::Location::caller(), |conn| conn.execute("UPDATE plugin_package SET install_source='unknown' WHERE id='acme'", [])).await.unwrap();
+    let mut latest = entry.clone();
+    latest.version = "2.0.0".into();
+    assert!(super::catalog::adopt(&db, &format!("{base}/missing/catalog"), &latest, &test_pubkey()).await.is_err());
+    assert_eq!(aidog_db::plugin_package_install_source(&db, "acme".into()).await.unwrap().as_deref(), Some("unknown"));
+    assert!(super::catalog::adopt(&db, &format!("{base}/catalog"), &latest, &test_pubkey()).await.is_err());
+    assert_eq!(aidog_db::plugin_package_install_source(&db, "acme".into()).await.unwrap().as_deref(), Some("unknown"));
+    history_valid.store(true, std::sync::atomic::Ordering::SeqCst);
+    super::catalog::adopt(&db, &format!("{base}/catalog"), &latest, &test_pubkey()).await.unwrap();
     assert_eq!(aidog_db::plugin_package_install_source(&db, "acme".into()).await.unwrap().as_deref(), Some("official_catalog"));
     assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
     let mut bad = entry.clone();
