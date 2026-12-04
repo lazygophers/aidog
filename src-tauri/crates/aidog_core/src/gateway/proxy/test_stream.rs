@@ -2,6 +2,77 @@ use super::*;
 use aidog_stats::DbInitTables;
 
 #[test]
+fn event_framer_handles_every_split_and_multiline_data() {
+    let input = "event: delta\r\ndata: 你好\r\ndata: world\r\n\r\ndata: [DONE]\n\n".as_bytes();
+    for split in 0..=input.len() {
+        let mut framer = SseEventFramer::default();
+        let mut events = Vec::new();
+        framer
+            .feed(&input[..split], |event| events.push(event))
+            .unwrap();
+        framer
+            .feed(&input[split..], |event| events.push(event))
+            .unwrap();
+        assert_eq!(
+            events,
+            vec![
+                SseEvent {
+                    event: Some("delta".into()),
+                    data: "你好\nworld".into(),
+                },
+                SseEvent {
+                    event: None,
+                    data: "[DONE]".into(),
+                },
+            ],
+            "split at {split}"
+        );
+    }
+    let mut framer = SseEventFramer::default();
+    let mut events = Vec::new();
+    for byte in input {
+        framer
+            .feed(std::slice::from_ref(byte), |event| events.push(event))
+            .unwrap();
+    }
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].data, "你好\nworld");
+}
+
+#[test]
+fn event_framer_discards_truncation_and_rejects_oversize() {
+    let mut framer = SseEventFramer::default();
+    let mut events = Vec::new();
+    framer
+        .feed(b"data: complete\n\ndata: partial\n", |event| events.push(event))
+        .unwrap();
+    assert_eq!(events.len(), 1);
+    drop(framer);
+    assert_eq!(events[0].data, "complete");
+
+    let mut framer = SseEventFramer::default();
+    let oversized = vec![b'x'; SSE_LINE_BUF_MAX_BYTES + 1];
+    assert!(
+        framer
+            .feed(&oversized, |_| panic!("incomplete event"))
+            .is_err()
+    );
+    assert!(
+        framer
+            .feed(b"\n\ndata: later\n\n", |_| panic!("failed framer"))
+            .is_err()
+    );
+
+    let mut framer = SseEventFramer::default();
+    let mut events = Vec::new();
+    let mut bounded = b"data: ".to_vec();
+    bounded.extend(vec![b'x'; SSE_LINE_BUF_MAX_BYTES - bounded.len() - 1]);
+    bounded.extend_from_slice(b"\n\n");
+    framer.feed(&bounded, |event| events.push(event)).unwrap();
+    assert_eq!(events.len(), 1);
+}
+
+#[test]
 fn accumulate_sse_usage_anthropic_and_openai() {
     use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
     let i = AtomicI32::new(0);
