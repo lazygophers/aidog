@@ -84,6 +84,32 @@ fn install(id: &str, codes: &[&str], middleware: bool) -> PluginPackageInstall {
 }
 
 #[tokio::test]
+async fn install_source_tracks_install_and_failed_transaction() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute("INSERT INTO plugin_package (id, official) VALUES ('legacy', 1)", [])
+    }).await.unwrap();
+    assert_eq!(plugin_package_install_source(&db, "legacy".into()).await.unwrap().as_deref(), Some("unknown"));
+    install_plugin_package_with_source(&db, install("sample", &["sample/demo"], false), "official_catalog").await.unwrap();
+    assert_eq!(plugin_package_install_source(&db, "sample".into()).await.unwrap().as_deref(), Some("official_catalog"));
+    let mut invalid = install("sample", &["sample/demo"], false);
+    invalid.entries.push(invalid.entries[0].clone());
+    assert!(install_plugin_package_with_source(&db, invalid, "sideload").await.is_err());
+    assert_eq!(plugin_package_install_source(&db, "sample".into()).await.unwrap().as_deref(), Some("official_catalog"));
+    let old_identity = plugin_package_install_identity(&db, "sample".into()).await.unwrap().unwrap();
+    install_plugin_package(&db, install("sample", &["sample/demo"], false)).await.unwrap();
+    let new_identity = plugin_package_install_identity(&db, "sample".into()).await.unwrap().unwrap();
+    assert_ne!(old_identity.2, new_identity.2);
+    assert_eq!(plugin_package_install_source(&db, "sample".into()).await.unwrap().as_deref(), Some("sideload"));
+    uninstall_plugin_package(&db, "sample".into()).await.unwrap();
+    install_plugin_package_with_source(&db, install("sample", &["sample/demo"], false), "official_catalog").await.unwrap();
+    let reinstalled = plugin_package_install_identity(&db, "sample".into()).await.unwrap().unwrap();
+    assert_eq!(old_identity.0, reinstalled.0);
+    assert_eq!(old_identity.1, reinstalled.1);
+    assert_ne!(old_identity.2, reinstalled.2);
+}
+
+#[tokio::test]
 async fn active_manifest_requires_enabled_package() {
     let (db, _dir) = crate::test_support::three_file_db().await;
     install_plugin_package(&db, install("sample", &["sample/demo"], false)).await.unwrap();

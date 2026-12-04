@@ -479,16 +479,58 @@ async fn catalog_bytes_path_precheck_blocks_wasm_version_overwrite() {
     let mut plain = non_official_package("sample", &["sample/demo"]);
     plain["entries"][0]["models"][0]["price"]["input"] = serde_json::json!(9.0);
     let plain_bytes = serde_json::to_vec(&plain).unwrap();
-    let error = super::install_package_bytes(&db, &root, None, &plain_bytes, None, &key, &[], &[], None, None).await.unwrap_err();
+    let error = super::install_package_bytes(&db, &root, None, &plain_bytes, None, &key, &[], &[], None, None, "official_catalog").await.unwrap_err();
     assert!(error.contains("同版本"), "{error}");
     assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
     assert!(root.join("platform/sample/1.0.0/adapter.wasm").exists(), "wasm version dir untouched");
 
     // catalog 清单自带 WASM 条目 → 无 source_dir，拒。
     let wasm_bytes = serde_json::to_vec(&pkg).unwrap();
-    let error = super::install_package_bytes(&db, &root, None, &wasm_bytes, None, &key, &[], &[], None, None).await.unwrap_err();
+    let error = super::install_package_bytes(&db, &root, None, &wasm_bytes, None, &key, &[], &[], None, None, "official_catalog").await.unwrap_err();
     assert!(error.contains("WASM"), "{error}");
     assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
+}
+
+#[tokio::test]
+async fn catalog_update_requires_catalog_source_and_newer_signed_version() {
+    use sha2::{Digest, Sha256};
+    let _home = HomeGuard::new();
+    let db = test_db().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let first = non_official_package("acme", &["acme/a"]);
+    let first_dir = write_package(&tmp.path().join("v1"), &first, true);
+    install_package_from_dir(&db, &first_dir, &test_pubkey(), &[], &[], None).await.unwrap();
+    let mut second = first;
+    second["version"] = serde_json::json!("2.0.0");
+    let body = serde_json::to_vec(&second).unwrap();
+    let signature = sign_manifest(&body);
+    let entry = super::catalog::CatalogEntry {
+        id: "acme".into(), version: "2.0.0".into(), url: "package".into(), signature_url: "signature".into(),
+        sha256: Sha256::digest(&body).iter().map(|byte| format!("{byte:02x}")).collect(),
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/catalog", listener.local_addr().unwrap());
+    let app = axum::Router::new()
+        .route("/package", axum::routing::get(move || async move { body }))
+        .route("/signature", axum::routing::get(move || async move { signature }));
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    assert!(super::catalog::update(&db, &base, &entry, &test_pubkey(), &[]).await.unwrap_err().contains("official catalog"));
+    aidog_db::uninstall_plugin_package(&db, "acme".into()).await.unwrap();
+    // Reinstall through the database fixture with an explicit catalog origin.
+    let original = aidog_db::PluginPackageRow {
+        id: "acme".into(), version: "1.0.0".into(), official: true, trusted_author_fp: String::new(),
+        enabled: true, manifest_json: serde_json::to_string(&second).unwrap(), installed_at: 0, updated_at: 0,
+    };
+    aidog_db::install_plugin_package_with_source(&db, aidog_db::PluginPackageInstall {
+        package: original, entries: vec![], presets: vec![], models: vec![],
+    }, "official_catalog").await.unwrap();
+    let mut bad = entry.clone();
+    bad.sha256 = "0".into();
+    assert!(super::catalog::update(&db, &base, &bad, &test_pubkey(), &[]).await.is_err());
+    assert_eq!(aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap().version, "1.0.0");
+    super::catalog::update(&db, &base, &entry, &test_pubkey(), &[]).await.unwrap();
+    assert_eq!(aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap().version, "2.0.0");
+    server.abort();
 }
 
 #[tokio::test]
@@ -517,6 +559,7 @@ async fn catalog_local_source_checks_integrity_signature_and_version() {
     assert_eq!(entries.len(), 1);
     let entry = entries.pop().unwrap();
     assert!(super::catalog::preview(&db, &format!("{base}/catalog"), &entry, &test_pubkey()).await.unwrap().is_empty());
+    assert!(super::catalog::update(&db, &format!("{base}/catalog"), &entry, &test_pubkey(), &[]).await.is_err());
     assert!(package_summaries(&db).await.unwrap().is_empty());
     let before = requests.load(std::sync::atomic::Ordering::SeqCst);
     for invalid in ["../outside", "/outside", "https://example.invalid/package", "%2e%2e/package", "folder//package"] {
@@ -530,6 +573,8 @@ async fn catalog_local_source_checks_integrity_signature_and_version() {
     assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), before);
     let result = super::catalog::install(&db, &format!("{base}/catalog"), &entry, &test_pubkey(), &[]).await.unwrap();
     assert!(result.official);
+    assert_eq!(aidog_db::plugin_package_install_source(&db, entry.id.clone()).await.unwrap().as_deref(), Some("official_catalog"));
+    assert!(super::catalog::update(&db, &format!("{base}/catalog"), &entry, &test_pubkey(), &[]).await.unwrap_err().contains("newer"));
     assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
     let mut bad = entry.clone();
     bad.sha256 = "0".into();
@@ -956,7 +1001,12 @@ async fn rollback_restores_saved_version_after_reopen() {
     let error = super::rollback_with_root(&db, &root, "acme", "missing", &test_pubkey(), &[]).await.unwrap_err();
     assert!(error.contains("not found"));
     assert_eq!(package_summaries(&db).await.unwrap()[0].version, "2.0.0");
+    aidog_db::install_plugin_package_with_source(&db, aidog_db::PluginPackageInstall {
+        package: aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap(),
+        entries: vec![], presets: vec![], models: vec![],
+    }, "official_catalog").await.unwrap();
     super::rollback_with_root(&db, &root, "acme", "1.0.0", &test_pubkey(), &[]).await.unwrap();
+    assert_eq!(aidog_db::plugin_package_install_source(&db, "acme".into()).await.unwrap().as_deref(), Some("unknown"));
     assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
     let codes = aidog_db::sideload_preset_codes(&db).await.unwrap();
     assert!(codes.contains(&"acme/old".to_string()));

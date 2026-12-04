@@ -113,10 +113,35 @@ fn catalog_path_validation() {
     }
 }
 
+pub async fn update(db: &aidog_db::Db, catalog_url: &str, entry: &CatalogEntry, pubkey: &PublicKey, confirm_override_codes: &[String]) -> Result<PluginInstallReport, String> {
+    let identity = aidog_db::plugin_package_install_identity(db, entry.id.clone()).await?
+        .ok_or("package is not installed")?;
+    if identity.1 != "official_catalog" || identity.2.is_empty() {
+        return Err("package is not installed from the official catalog".into());
+    }
+    let current = semver::Version::parse(&identity.0).map_err(|e| format!("invalid installed version: {e}"))?;
+    let target = semver::Version::parse(&entry.version).map_err(|e| format!("invalid target version: {e}"))?;
+    if target <= current {
+        return Err("update requires a newer version".into());
+    }
+    let (bytes, signature) = verified_manifest(db, catalog_url, entry, pubkey).await?;
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    let _guard = super::VERSION_SWITCH_LOCK.lock().await;
+    if aidog_db::plugin_package_install_identity(db, entry.id.clone()).await?.as_ref() != Some(&identity) {
+        return Err("package changed during update".into());
+    }
+    install_package_bytes(db, &root, None, &bytes, Some(&signature), pubkey, &[], confirm_override_codes, None, None, "official_catalog").await
+        .map_err(|e| format!("installation: {e}"))
+}
+
 /// Downloads a manifest and its existing minisign signature, then uses the local installer.
 pub async fn install(db: &aidog_db::Db, catalog_url: &str, entry: &CatalogEntry, pubkey: &PublicKey, confirm_override_codes: &[String]) -> Result<PluginInstallReport, String> {
     let (bytes, signature) = verified_manifest(db, catalog_url, entry, pubkey).await?;
     let root = crate::shared::aidog_data_dir()?.join("plugins");
-    install_package_bytes(db, &root, None, &bytes, Some(&signature), pubkey, &[], confirm_override_codes, None, None).await
+    let _guard = super::VERSION_SWITCH_LOCK.lock().await;
+    if aidog_db::plugin_package_install_identity(db, entry.id.clone()).await?.is_some() {
+        return Err("package is already installed; use update".into());
+    }
+    install_package_bytes(db, &root, None, &bytes, Some(&signature), pubkey, &[], confirm_override_codes, None, None, "official_catalog").await
         .map_err(|e| format!("installation: {e}"))
 }

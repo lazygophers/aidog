@@ -482,7 +482,10 @@ pub async fn plugin_uninstall_preview(package_id: String) -> Result<Vec<(String,
 
 crate::tauri_command! {
 pub async fn plugin_uninstall(package_id: String) -> Result<(), String> {
-    aidog_db::uninstall_plugin_package(aidog_ctx::db(), package_id).await?;
+    {
+        let _guard = VERSION_SWITCH_LOCK.lock().await;
+        aidog_db::uninstall_plugin_package(aidog_ctx::db(), package_id).await?;
+    }
     aidog_ctx::emit_unit("registry-updated");
     Ok(())
 }
@@ -548,6 +551,17 @@ pub async fn plugin_catalog_install(id: String, version: String, sha256: String,
         .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
     let pubkey = catalog_pubkey()?;
     catalog::install(db, &source, entry, &pubkey, &confirm_override_codes).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_catalog_update(id: String, version: String, sha256: String, confirm_override_codes: Vec<String>) -> Result<PluginInstallReport, String> {
+    let db = aidog_ctx::db();
+    let source = catalog_url()?;
+    let entries = catalog::list(db, &source).await?;
+    let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
+        .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
+    catalog::update(db, &source, entry, &catalog_pubkey()?, &confirm_override_codes).await
 }
 }
 
@@ -725,7 +739,7 @@ async fn install_package_locked(
     let bytes = std::fs::read(&package_path)
         .map_err(|e| format!("读取 {}: {e}", package_path.display()))?;
     let sig_text = std::fs::read_to_string(dir.join(PACKAGE_SIG_FILE)).ok();
-    install_package_bytes(db, root, Some(dir), &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256, expected).await
+    install_package_bytes(db, root, Some(dir), &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256, expected, if expected.is_some() { "unknown" } else { "sideload" }).await
 }
 
 /// URL 安装：HTTPS 下载清单 + `<URL>.sig`，走同一校验链入库。
@@ -739,7 +753,8 @@ pub async fn install_package_from_url(
 ) -> Result<PluginInstallReport, String> {
     let (bytes, sig_text) = fetch_sideload_from_url(db, url).await?;
     let root = crate::shared::aidog_data_dir()?.join("plugins");
-    install_package_bytes(db, &root, None, &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256, None).await
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    install_package_bytes(db, &root, None, &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256, None, "sideload").await
 }
 
 /// 目录、URL 与官方目录共用安装管线；WASM 模块仅从本地包目录读取。
@@ -755,6 +770,7 @@ async fn install_package_bytes(
     confirm_override_codes: &[String],
     expected_sha256: Option<&str>,
     expected: Option<(&str, &str)>,
+    install_source: &'static str,
 ) -> Result<PluginInstallReport, String> {
     let _install_guard = INSTALL_LOCK.lock().await;
     // 摘要绑定闸（#273「摘要变化」）：检查页展示的哈希与实际包内容不一致 → 拒绝。
@@ -990,7 +1006,7 @@ async fn install_package_bytes(
     // 部分失败恢复边界：事务失败时回滚**本次新建**的版本目录（互斥下无并发发布
     // 者、事务未提交故运行时不引用）；既有目录（幂等命中 / 历史已提交版本）不删。
     // 回滚后该版本回到「无快照」状态，任意内容的合法重试都不被残留目录阻挡。
-    if let Err(error) = aidog_db::install_plugin_package(
+    if let Err(error) = aidog_db::install_plugin_package_with_source(
         db,
         aidog_db::PluginPackageInstall {
             package: aidog_db::PluginPackageRow {
@@ -1008,6 +1024,7 @@ async fn install_package_bytes(
             presets,
             models,
         },
+        install_source,
     )
     .await
     {

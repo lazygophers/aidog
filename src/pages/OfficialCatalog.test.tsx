@@ -5,6 +5,22 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("../services/transport", () => ({ invoke }));
 import { OfficialCatalog } from "./OfficialCatalog";
 
+it("updates an installed package through the update command", async () => {
+  invoke.mockClear();
+  invoke.mockImplementation(async (name: string) => {
+    if (name === "plugin_catalog_list") return [{ id: "demo", version: "2.0.0", sha256: "hash" }];
+    if (name === "plugin_package_list") return [{ id: "demo", version: "1.0.0" }];
+    if (name === "plugin_catalog_preview") return [];
+    return {};
+  });
+  render(<OfficialCatalog />);
+  fireEvent.click(await screen.findByTestId(/^catalog-preview-demo-/));
+  fireEvent.click(await screen.findByTestId("catalog-confirm-install"));
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("plugin_catalog_update", {
+    id: "demo", version: "2.0.0", sha256: "hash", confirmOverrideCodes: [],
+  }));
+});
+
 it("requires each override before installing the previewed version", async () => {
   invoke.mockImplementation(async (name: string) => {
     if (name === "plugin_catalog_list") return [{ id: "demo", version: "1.0.0", sha256: "hash" }];
