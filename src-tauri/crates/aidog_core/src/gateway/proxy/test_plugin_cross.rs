@@ -423,6 +423,12 @@ fn semantic_fixture_module(anthropic_response: bool) -> Vec<u8> {
 /// `scripts/check-plugin-cross-samples.mjs` 对归档样本复核同一口径）。
 #[tokio::test]
 async fn dual_client_semantic_equivalence_with_samples() {
+    // 样本任务同时提供 guest 和输出目录。常规测试无需安装 WASM 编译目标。
+    let Some(guest) = std::env::var_os("PLUGIN_CROSS_GUEST_WASM") else {
+        assert!(std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR").is_none(), "sample CI must provide the WASM guest");
+        return;
+    };
+    let module = std::fs::read(guest).expect("read guest WASM");
     let _home = HomeGuard::new();
     const SECOND_UPSTREAM: &str = r#"{"id":"chatcmpl-2","object":"chat.completion","model":"demo-model","choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_2","type":"function","function":{"name":"lookup","arguments":"{\"city\":\"ny\"}"}}]},"finish_reason":"length"}],"usage":{"prompt_tokens":19,"completion_tokens":8,"total_tokens":27}}"#;
     for (case, upstream_body, expected) in [
@@ -431,7 +437,6 @@ async fn dual_client_semantic_equivalence_with_samples() {
     ] {
     let upstream = spawn_stub(upstream_body).await;
     let state = make_state(three_file_db().await.0).await;
-    let module = std::fs::read(std::env::var("PLUGIN_CROSS_GUEST_WASM").expect("CI must build the WASM guest")).expect("read guest WASM");
     setup_plugin_group_openai(&state, "gkequiv", &upstream.0).await;
     let mut manifest: serde_json::Value = serde_json::from_str(&wasm_manifest_json(None)).unwrap();
     let digest: String = Sha256::digest(&module).iter().map(|b| format!("{b:02x}")).collect();
