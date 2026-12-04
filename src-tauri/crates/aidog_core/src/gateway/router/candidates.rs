@@ -487,7 +487,7 @@ impl RouteInputs {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) struct PluginRouteCapability {
     direct: Vec<Protocol>,
     cross: Vec<(Protocol, Protocol)>,
