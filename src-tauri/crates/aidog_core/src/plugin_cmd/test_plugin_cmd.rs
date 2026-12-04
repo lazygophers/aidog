@@ -1018,8 +1018,10 @@ async fn maintenance_preserves_current_unknown_and_in_flight_versions() {
     super::cleanup_retired_versions(&db, &root, deadline - 1).await.unwrap();
     assert!(parent.join("1.0.0").is_dir());
     {
-        let pin = super::pinned_version("acme", "1.0.0").await;
-        let nested = super::pinned_version("acme", "1.0.0").await;
+        let switch = super::VERSION_SWITCH_LOCK.lock().await;
+        let pin = super::pinned_version("acme", "1.0.0", &switch);
+        let nested = super::pinned_version("acme", "1.0.0", &switch);
+        drop(switch);
         super::cleanup_retired_versions(&db, &root, deadline).await.unwrap();
         assert!(parent.join("1.0.0").is_dir());
         drop(nested);
