@@ -13,6 +13,45 @@ pub mod catalog;
 
 static VERSION_SWITCH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// 在途版本引用计数（(package_id, version) → 持有数）。
+///
+/// 语义（issue #374）：在 `VERSION_SWITCH_LOCK` 之外读版本目录的代码（未来的
+/// 插件执行运行时、在途转发等）必须经 [`pinned_version`] 持引用、guard drop 时
+/// 释放；引用计数按持有次数累加（嵌套持有安全）。`0→1` 的跃迁由
+/// [`pinned_version`] 在 `VERSION_SWITCH_LOCK` 内完成：cleanup 持同一把锁做
+/// 「判定 + 删除」，判定时为 0 的引用不可能在删除前变为 1，不存在「引用刚
+/// 出现又删掉」的窗口；判定时 ≥1 的引用只会在 snapshot 之后递减，cleanup
+/// 照常跳过不删。释放（1→0）不取锁：递减不影响已做出的跳过判定。
+static VERSION_PINS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(String, String), usize>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// 持有一个版本目录的在途引用；drop 时释放。见 [`VERSION_PINS`]。
+fn pinned_version(id: &str, version: &str, _switch: &tokio::sync::MutexGuard<'_, ()>) -> VersionPinGuard {
+    let key = (id.to_string(), version.to_string());
+    *VERSION_PINS.lock().unwrap().entry(key.clone()).or_default() += 1;
+    VersionPinGuard { key }
+}
+
+pub(crate) struct VersionPinGuard {
+    key: (String, String),
+}
+
+impl Drop for VersionPinGuard {
+    fn drop(&mut self) {
+        let mut pins = VERSION_PINS.lock().unwrap();
+        if let Some(count) = pins.get_mut(&self.key) {
+            *count -= 1;
+            if *count == 0 {
+                pins.remove(&self.key);
+            }
+        }
+    }
+}
+
+fn pinned_version_set() -> std::collections::HashSet<(String, String)> {
+    VERSION_PINS.lock().unwrap().keys().cloned().collect()
+}
+
 use aidog_db::{list_plugin_entries, list_plugin_packages, refresh_presets_cache};
 use aidog_plugin::{
     check_platform_code, classify_signature, fingerprint_from_b64, parse_package_manifest,
@@ -428,15 +467,16 @@ pub async fn plugin_package_list() -> Result<Vec<PluginPackageSummary>, String> 
 }
 }
 
-/// 保守维护入口；未接入在途引用时不扫描或删除版本。
+/// 保守维护入口：退役超 7 天且无引用（非当前版本、无在途 pin）的版本目录删除。
+/// 在途引用 snapshot 与判定、删除同持 `VERSION_SWITCH_LOCK`（见 [`VERSION_PINS`]），
+/// 判定为无引用的版本不可能在删除前被新引用命中，无「刚出现又删掉」竞态窗口。
 pub(crate) async fn cleanup_retired_versions(
     db: &aidog_db::Db,
     root: &Path,
     now: i64,
-    in_flight: Option<&std::collections::HashSet<(String, String)>>,
 ) -> Result<(), String> {
-    let Some(in_flight) = in_flight else { return Ok(()); };
     let _guard = VERSION_SWITCH_LOCK.lock().await;
+    let in_flight = pinned_version_set();
     for package in list_plugin_packages(db).await? {
         for kind in ["platform", "middleware"] {
             let parent = root.join(kind).join(&package.id);
@@ -638,12 +678,16 @@ async fn adapt_installed_at(
 ) -> Result<Option<serde_json::Value>, AdapterCallError> {
     use std::io::Read;
     use sha2::{Digest, Sha256};
+    let switch = VERSION_SWITCH_LOCK.lock().await;
     let Some((entry_id, manifest_json)) = aidog_db::active_plugin_manifest(db, code.to_string()).await? else { return Ok(None); };
     let manifest = parse_package_manifest(&manifest_json).map_err(|e| e.to_string())?;
     let entry = manifest.entries.iter().find(|entry| entry.id == entry_id && entry.code == code).ok_or_else(|| AdapterCallError::Storage("插件条目缺失".into()))?;
     let Some(wasm) = &entry.wasm else { return Ok(None); };
     aidog_plugin::ensure_supported(&entry.contract, endpoint, operation, client_format).map_err(|error| AdapterCallError::Adapt(aidog_plugin::AdaptError::Unsupported(error)))?;
-    let path = root.join("platform").join(&manifest.id).join(manifest.version.to_string()).join(&wasm.path);
+    let version = manifest.version.to_string();
+    let _version_pin = pinned_version(&manifest.id, &version, &switch);
+    drop(switch);
+    let path = root.join("platform").join(&manifest.id).join(&version).join(&wasm.path);
     let mut module = Vec::new();
     std::fs::File::open(path).map_err(|e| e.to_string())?.take(16 * 1024 * 1024 + 1)
         .read_to_end(&mut module).map_err(|e| e.to_string())?;
