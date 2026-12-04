@@ -58,8 +58,19 @@ jobs:
         with:
           node-version: 22
 
-      - name: Check platform catalog preparation syntax
-        run: node --check scripts/prepare-platform-catalog.mjs
+      - name: Verify platform migration artifacts
+        env:
+          # Full registry snapshot used to reproduce the one-time migration after the bundled registry is reduced.
+          PLATFORM_MIGRATION_BASE: df83dea952de1fd8e6a4dcc9fe0f31d3047e11c4
+        run: |
+          set -eu
+          stage="$(mktemp -d "$RUNNER_TEMP/platform-migration.XXXXXX")"
+          mkdir "$stage/source"
+          git archive --format=tar --output="$stage/registry.tar" "$PLATFORM_MIGRATION_BASE" .version src-tauri/defaults/registry
+          tar -xf "$stage/registry.tar" -C "$stage/source"
+          node scripts/migrate-platform-packages.mjs generate "$stage/packages" 1.0.0 "$stage/source"
+          node scripts/migrate-platform-packages.mjs check "$stage/packages" 1.0.0 "$stage/source"
+          node scripts/prepare-platform-catalog.mjs "$stage/packages" "$stage/catalog"
 
       # yarn@4(berry) 经 packageManager 字段解析。
       - name: Enable corepack (yarn@4 via packageManager field)
