@@ -265,7 +265,10 @@ pub struct ProxyState {
 /// footprint 顶到 218 MB（峰值 337 MB）——预算上限即稳态在途内存上界，压到 64 MiB
 /// 收进「无 GUI 内核 <100 MB」目标；打满走既有降级链（丢正文保元数据），
 /// 条数兜底 LOG_QUEUE_SLOT_CAP 不变。**
-pub(crate) const LOG_QUEUE_BYTE_BUDGET: u64 = 64 * 1024 * 1024;
+/// **32 MiB（issue #325，2026-12-04）：64 MiB 下 50 并发 280K body 150s 压测，进程
+/// phys_footprint 仍到 689 MB（队列预算之外 mimalloc 段 swapped 535 MB）；预算再压半，
+/// 超限走既有降级链（丢正文保元数据），条数兜底 LOG_QUEUE_SLOT_CAP 不变。**
+pub(crate) const LOG_QUEUE_BYTE_BUDGET: u64 = 32 * 1024 * 1024;
 
 /// mpsc 必须有条数容量；这是纯兜底上限（正常情况字节预算先到），取值大到不先于字节预算
 /// 生效——只在「全部消息都已降级为 ~2 KB 元数据」的极端持续过载下才可能触达（触达时
