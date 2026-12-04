@@ -424,15 +424,34 @@ fn semantic_fixture_module(anthropic_response: bool) -> Vec<u8> {
 #[tokio::test]
 async fn dual_client_semantic_equivalence_with_samples() {
     let _home = HomeGuard::new();
-    let upstream = spawn_stub(OPENAI_UPSTREAM).await;
+    const SECOND_UPSTREAM: &str = r#"{"id":"chatcmpl-2","object":"chat.completion","model":"demo-model","choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_2","type":"function","function":{"name":"lookup","arguments":"{\"city\":\"ny\"}"}}]},"finish_reason":"length"}],"usage":{"prompt_tokens":19,"completion_tokens":8,"total_tokens":27}}"#;
+    for (case, upstream_body, expected) in [
+        ("first", OPENAI_UPSTREAM, serde_json::json!({"tool_call_id":"call_1","tool_call_name":"get_weather","tool_call_arguments":{"city":"sf"},"stop_reason":"tool_use","usage":{"input_tokens":7,"output_tokens":4}})),
+        ("second", SECOND_UPSTREAM, serde_json::json!({"tool_call_id":"call_2","tool_call_name":"lookup","tool_call_arguments":{"city":"ny"},"stop_reason":"max_tokens","usage":{"input_tokens":19,"output_tokens":8}})),
+    ] {
+    let upstream = spawn_stub(upstream_body).await;
     let state = make_state(three_file_db().await.0).await;
-    let module = semantic_fixture_module(true);
+    let module = std::fs::read(std::env::var("PLUGIN_CROSS_GUEST_WASM").expect("CI must build the WASM guest")).expect("read guest WASM");
+    setup_plugin_group_openai(&state, "gkequiv", &upstream.0).await;
     let mut manifest: serde_json::Value = serde_json::from_str(&wasm_manifest_json(None)).unwrap();
     let digest: String = Sha256::digest(&module).iter().map(|b| format!("{b:02x}")).collect();
     manifest["entries"][0]["wasm"]["sha256"] = digest.into();
-    install_wasm_package(&state.db, &_home, manifest.to_string(), &[CODE]).await;
-    std::fs::write(_home.dir.path().join(".aidog/plugins/platform/acme/1.0.0/adapter.wasm"), module).unwrap();
-    setup_plugin_group_openai(&state, "gkequiv", &upstream.0).await;
+    let package_dir = _home.dir.path().join("sample-package");
+    std::fs::create_dir_all(&package_dir).unwrap();
+    std::fs::write(package_dir.join("adapter.wasm"), &module).unwrap();
+    let pubkey = aidog_plugin::official_pubkey().unwrap();
+    let mut invalid = manifest.clone();
+    invalid["entries"][0]["contract"][0]["binding"] = "missing_binding".into();
+    invalid["entries"][0]["exports"][0] = "missing_binding".into();
+    std::fs::write(package_dir.join(aidog_plugin::PACKAGE_FILE), invalid.to_string()).unwrap();
+    let error = crate::plugin_cmd::install_package_from_dir(
+        &state.db, &package_dir, &pubkey, &[], &[], None,
+    ).await.expect_err("不存在的 WASM binding 必须拒装");
+    assert!(error.contains("无效 WASM"), "拒装原因应为 WASM 校验: {error}");
+    std::fs::write(package_dir.join(aidog_plugin::PACKAGE_FILE), manifest.to_string()).unwrap();
+    crate::plugin_cmd::install_package_from_dir(
+        &state.db, &package_dir, &pubkey, &[], &[], None,
+    ).await.expect("真实安装管线应接受样本包");
 
     let mut samples = serde_json::Map::new();
     for (name, req) in [
@@ -453,33 +472,31 @@ async fn dual_client_semantic_equivalence_with_samples() {
             assert_eq!(json["type"], "message");
             assert_eq!(json["role"], "assistant");
             assert_eq!(json["content"][0]["type"], "tool_use");
-            assert_eq!(json["stop_reason"], "tool_use");
+            assert_eq!(json["stop_reason"], expected["stop_reason"]);
             serde_json::json!({
                 "tool_call_id": json["content"][0]["id"],
                 "tool_call_name": json["content"][0]["name"],
                 "tool_call_arguments": json["content"][0]["input"],
-                "stop_reason": "tool_use",
+                "stop_reason": json["stop_reason"],
                 "usage": {"input_tokens": json["usage"]["input_tokens"], "output_tokens": json["usage"]["output_tokens"]},
             })
         } else {
             assert_eq!(json["object"], "chat.completion");
             assert_eq!(json["choices"][0]["message"]["role"], "assistant");
             assert_eq!(json["choices"][0]["message"]["tool_calls"][0]["type"], "function");
-            assert_eq!(json["choices"][0]["finish_reason"], "tool_calls");
+            let stop_reason = match json["choices"][0]["finish_reason"].as_str().unwrap() {
+                "tool_calls" => "tool_use", "length" => "max_tokens", other => panic!("unexpected finish reason: {other}"),
+            };
             let arguments = json["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"].as_str().unwrap();
             serde_json::json!({
                 "tool_call_id": json["choices"][0]["message"]["tool_calls"][0]["id"],
                 "tool_call_name": json["choices"][0]["message"]["tool_calls"][0]["function"]["name"],
                 "tool_call_arguments": serde_json::from_str::<serde_json::Value>(arguments).unwrap(),
-                "stop_reason": "tool_use",
+                "stop_reason": stop_reason,
                 "usage": {"input_tokens": json["usage"]["prompt_tokens"], "output_tokens": json["usage"]["completion_tokens"]},
             })
         };
-        assert_eq!(sample, serde_json::json!({
-            "tool_call_id": "call_1", "tool_call_name": "get_weather",
-            "tool_call_arguments": {"city": "sf"}, "stop_reason": "tool_use",
-            "usage": {"input_tokens": 7, "output_tokens": 4},
-        }), "{name} 的必要字段必须完整且匹配夹具");
+        assert_eq!(sample, expected, "{case}: {name} 的必要字段必须匹配上游");
         samples.insert(name.into(), sample);
     }
 
@@ -493,7 +510,7 @@ async fn dual_client_semantic_equivalence_with_samples() {
     let dir = samples_dir();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
-        dir.join("dual-client-equivalence.json"),
+        dir.join(format!("dual-client-equivalence-{case}.json")),
         serde_json::to_string_pretty(&serde_json::Value::Object(samples.clone())).unwrap(),
     )
     .unwrap();
@@ -503,6 +520,7 @@ async fn dual_client_semantic_equivalence_with_samples() {
     let b = &samples["openai_client"];
     for field in ["tool_call_id", "tool_call_name", "tool_call_arguments", "stop_reason", "usage"] {
         assert_eq!(a[field], b[field], "字段 {field} 双客户端须逐字段等价");
+    }
     }
 }
 
