@@ -132,9 +132,17 @@ pub(crate) async fn forward_attempt_model(
     // 票 10：预取两处出站整形读库进 OutboundCtx（M4「单入口 shape(body)」落选形状的前置：
     // 读库进 ctx 后整形链可再收成纯函数单入口）。上限按 (平台协议裸名, 实际请求模型) 查
     // model_entry —— 同一模型在不同平台上限可不同。
+    // issue #278：插件平台 model_entry 按插件原始 code 落库（install_plugin_package），
+    // 出站闸门读条目改按插件 code 查；标准平台维持 wire 裸名（「出站读取类按 wire 协议裸名查」）。
+    let gate_key = if route.platform.platform_type == Protocol::Unknown {
+        route.plugin_entry.as_ref().map(|p| p.entry().code.clone())
+    } else {
+        None
+    }
+    .unwrap_or_else(|| route.platform.platform_type.wire_str());
     let model_max = aidog_db::model_max_output_tokens(
         &state.db,
-        &route.platform.platform_type.wire_str(),
+        &gate_key,
         &actual_model,
     )
     .await
@@ -142,13 +150,13 @@ pub(crate) async fn forward_attempt_model(
     .flatten();
     let model_forces_thinking = model_forces_thinking(
         &state.db,
-        &route.platform.platform_type.wire_str(),
+        &gate_key,
         &actual_model,
     )
     .await;
     let supported_reasoning_efforts = model_supported_reasoning_efforts(
         &state.db,
-        &route.platform.platform_type.wire_str(),
+        &gate_key,
         &actual_model,
     )
     .await;
@@ -295,6 +303,8 @@ pub(crate) async fn forward_attempt_model(
                 ttfb_ms: Some(ttfb_ms),
                 candidate_total,
                 image: false,
+                adapter_wire: (route.platform.platform_type == Protocol::Unknown)
+                    .then(|| super::outbound_assemble::outbound_adapter_key(&route.platform.platform_type, target.target_protocol_enum)),
             },
         )
         .await;
@@ -1106,7 +1116,11 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
         .middleware_settings
         .clone();
     let btc_global = state.settings_cache.read().await.builtin_tool_compat.enabled;
-    let pa = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
+    // issue #278：插件平台按目标端点 wire 取共享家族适配器（glm 端点 → GlmFamilyAdapter）。
+    let pa = aidog_adapter::platform::adapter_for(&super::outbound_assemble::outbound_adapter_key(
+        &route.platform.platform_type,
+        target.target_protocol_enum,
+    ));
     // ── issue #262：插件平台跨协议聊天——wasm convert_request 直接产出出站 body。──
     // 插件体进组装链时跳过宿主 convert_request（pa.build_request）与 apply_field_passthrough，
     // omit 声明的未建模键不会被补回；URL / 鉴权 / max_tokens 等既有旁路保留。
@@ -1333,7 +1347,11 @@ async fn send_upstream(
         url,
         model,
     } = outbound;
-    let adapter = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
+    // issue #278：插件平台按目标端点 wire 取共享家族适配器（与 prepare_outbound 同键）。
+    let adapter = aidog_adapter::platform::adapter_for(&super::outbound_assemble::outbound_adapter_key(
+        &route.platform.platform_type,
+        target_protocol_enum,
+    ));
 
     // ── 解析超时：模型 > 分组 > 系统 ──（system_timeout + proxy_client 一次缓存借齐）
     let (system_timeout, proxy_client) = {
