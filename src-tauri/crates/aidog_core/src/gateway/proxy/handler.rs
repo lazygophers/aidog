@@ -770,6 +770,9 @@ pub(crate) async fn handle_proxy_core(
         Some(&sched_ctx),
         RequestKind::Chat,
         client_gate.clone(),
+        // 插件平台候选仅非流式聊天放行（issue #267 per-request，按请求 wire 核验）；
+        // 流式 / 其余类别保持 Unknown 拒绝。
+        (!is_stream).then(|| source_protocol.clone()),
     )
     .await
     {
@@ -920,8 +923,8 @@ pub(crate) async fn handle_proxy_core(
     //   每次尝试均 record 进 attempts；最大尝试次数用尽或无组合可选 → 返回 503。
     let mut attempts: Vec<ProxyAttempt> = Vec::new();
     // 重排按客户端请求的模型名（forward 会把 chat_req.model 改写成上游目标模型）。
-    let attempt_loop =
-        attempt_plan::AttemptLoop::new(group.max_retries, RequestKind::Chat, &requested_model, client_gate.clone(), candidates);
+    let attempt_loop = attempt_plan::AttemptLoop::new(group.max_retries, RequestKind::Chat, &requested_model, client_gate.clone(), candidates)
+        .plugin_chat((!is_stream).then(|| source_protocol.clone()));
 
     // 网关代执行服务端网页工具：按本次尝试选中的平台判定，官方 Anthropic 原样转发（on_selected 钩子）。
     let web_tool = super::web_takeover::detect(&req_value).filter(|_| matches!(source_protocol, Protocol::Anthropic));

@@ -1247,7 +1247,7 @@ mod test_prepare_http_request {
             &db,
             CreatePlatform {
                 name: "p".into(),
-                platform_type: Protocol::OpenAI,
+                platform_type: Protocol::OpenAI.into(),
                 base_url: "http://127.0.0.1:1/v1".into(),
                 api_key: "sk".into(),
                 extra: String::new(),
@@ -1422,7 +1422,7 @@ mod test_model_commands_ctx {
             db,
             CreatePlatform {
                 name: "mock".into(),
-                platform_type: Protocol::Mock,
+                platform_type: Protocol::Mock.into(),
                 base_url: "http://127.0.0.1:9".into(),
                 api_key: String::new(),
                 extra: String::new(),
@@ -1458,7 +1458,7 @@ mod test_model_commands_ctx {
             db,
             CreatePlatform {
                 name: "oai".into(),
-                platform_type: Protocol::OpenAI,
+                platform_type: Protocol::OpenAI.into(),
                 base_url: up.clone(),
                 api_key: "sk".into(),
                 extra: String::new(),
@@ -1487,7 +1487,7 @@ mod test_model_commands_ctx {
                 db,
                 CreatePlatform {
                     name,
-                    platform_type: Protocol::OpenAI,
+                    platform_type: Protocol::OpenAI.into(),
                     base_url: url,
                     api_key: "sk".into(),
                     extra: String::new(),
@@ -1530,7 +1530,7 @@ mod test_model_commands_ctx {
             db,
             CreatePlatform {
                 name: "img".into(),
-                platform_type: Protocol::OpenAI,
+                platform_type: Protocol::OpenAI.into(),
                 base_url: up.clone(),
                 api_key: "sk".into(),
                 extra: String::new(),
@@ -1552,7 +1552,7 @@ mod test_model_commands_ctx {
             db,
             CreatePlatform {
                 name: "img-none".into(),
-                platform_type: Protocol::OpenAI,
+                platform_type: Protocol::OpenAI.into(),
                 base_url: up.clone(),
                 api_key: "sk".into(),
                 extra: String::new(),
@@ -1580,7 +1580,7 @@ mod test_model_commands_ctx {
             db,
             CreatePlatform {
                 name: "img-empty".into(),
-                platform_type: Protocol::OpenAI,
+                platform_type: Protocol::OpenAI.into(),
                 base_url: " ".into(),
                 api_key: String::new(),
                 extra: String::new(),
@@ -1608,7 +1608,7 @@ mod test_model_commands_ctx {
             db,
             CreatePlatform {
                 name: "img-dead".into(),
-                platform_type: Protocol::OpenAI,
+                platform_type: Protocol::OpenAI.into(),
                 base_url: "http://127.0.0.1:9".into(),
                 api_key: "sk".into(),
                 extra: String::new(),
