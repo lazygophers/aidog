@@ -808,9 +808,11 @@ async fn stream_retry_keeps_installed_version_snapshot() {
     state.db.invalidate_group_details_cache();
     let body = anthropic_body("demo-model", true).replace("\"stream\":false", "\"stream\":true");
     let response = handle_proxy(AxumState(state.clone()), messages_request("gkretryversion", &body)).await;
-    assert_eq!(response.status(), StatusCode::OK, "重试必须继续使用旧契约");
+    let status = response.status();
     let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    assert!(String::from_utf8_lossy(&bytes).contains("plugin: wasm converted"));
+    let text = String::from_utf8_lossy(&bytes).to_string();
+    assert_eq!(status, StatusCode::OK, "重试必须继续使用旧契约，响应体: {text}");
+    assert!(text.contains("plugin: wasm converted"));
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
     let response = handle_proxy(AxumState(state.clone()), messages_request("gkretryversion", &body)).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST, "新请求必须使用新版本的 reject 契约");
