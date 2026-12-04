@@ -51,6 +51,7 @@ async fn mk_db_platform_cp(db: &db::Db, name: &str) -> Platform {
             available_models: None,
             endpoints: Some(vec![PlatformEndpoint {
                 protocol: Protocol::Anthropic,
+                protocol_raw: None,
                 base_url: "https://example.invalid".into(),
                 client_type: Default::default(),
                 coding_plan: true,
@@ -5423,6 +5424,7 @@ fn commandcode_endpoints(protocols: &[Protocol]) -> Vec<PlatformEndpoint> {
         .iter()
         .map(|proto| PlatformEndpoint {
             protocol: proto.clone(),
+            protocol_raw: None,
             base_url: "https://api.commandcode.ai/provider/v1".into(),
             client_type: Default::default(),
             coding_plan: false,
