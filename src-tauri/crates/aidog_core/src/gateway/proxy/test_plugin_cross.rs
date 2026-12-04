@@ -21,13 +21,6 @@ use axum::http::Request as HttpRequest;
 use sha2::{Digest, Sha256};
 use std::sync::Mutex;
 
-/// 恒等 wasm：alloc 返回 (0, len)，run 原样回读输入（test_plugin_cmd.rs 同字节）。
-const ECHO_MODULE: &[u8] = &[
-    0, 97, 115, 109, 1, 0, 0, 0, 1, 12, 2, 96, 1, 127, 1, 127, 96, 2, 127, 127, 1, 126, 3, 3, 2,
-    0, 1, 5, 3, 1, 0, 1, 7, 24, 3, 6, 109, 101, 109, 111, 114, 121, 2, 0, 5, 97, 108, 108, 111,
-    99, 0, 0, 3, 114, 117, 110, 0, 1, 10, 12, 2, 4, 0, 65, 0, 11, 5, 0, 32, 1, 173, 11,
-];
-
 const CODE: &str = "acme/demo";
 /// 同包第二平台条目 code（多平台条目包回归用）。
 const CODE2: &str = "acme/demo2";
@@ -119,7 +112,7 @@ fn wasm_manifest_json(extra_policy: Option<&str>) -> String {
 /// 多平台条目包 manifest：`entries` = (code, protocol) 列表，每条目独立契约
 /// （default/0 全格式 supported）与单端点 preset；wasm 模块共用同一文件。
 fn wasm_manifest_entries_json(entries: &[(&str, &str)], extra_policy: Option<&str>) -> String {
-    let digest: String = Sha256::digest(ECHO_MODULE)
+    let digest: String = Sha256::digest(semantic_fixture_module(false))
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
@@ -128,16 +121,19 @@ fn wasm_manifest_entries_json(entries: &[(&str, &str)], extra_policy: Option<&st
         .enumerate()
         .map(|(index, (code, protocol))| {
             let mut contract = Vec::new();
-            for operation in ["convert_request", "convert_response"] {
-                for format in ["claude_code", "codex_tui", "default"] {
+            for operation in aidog_plugin::OPERATIONS {
+                for format in aidog_plugin::CLIENT_FORMATS {
+                    let supported = matches!(*operation, "convert_request" | "convert_response");
                     let mut item = serde_json::json!({
                         "endpoint": "default/0",
                         "operation": operation,
                         "client_format": format,
-                        "state": "supported",
-                        "binding": "run",
+                        "state": if supported { "supported" } else { "unsupported" },
                     });
-                    if let Some(policy) = extra_policy.filter(|_| operation == "convert_request") {
+                    if supported {
+                        item["binding"] = format!("{operation}_{format}").into();
+                    }
+                    if let Some(policy) = extra_policy.filter(|_| *operation == "convert_request") {
                         item["extra_fields"] = serde_json::json!(policy);
                     }
                     contract.push(item);
@@ -156,6 +152,7 @@ fn wasm_manifest_entries_json(entries: &[(&str, &str)], extra_policy: Option<&st
                     { "model_id": "demo-model", "price": { "input": 0.000001, "output": 0.000002 } }
                 ],
                 "wasm": {"path": "adapter.wasm", "interface_version": "1", "sha256": digest},
+                "exports": contract.iter().filter_map(|item| item["binding"].as_str()).collect::<Vec<_>>(),
                 "contract": contract
             })
         })
@@ -184,7 +181,7 @@ async fn install_wasm_package(
 ) {
     let module_dir = home.dir.path().join(".aidog/plugins/platform/acme/1.0.0");
     std::fs::create_dir_all(&module_dir).unwrap();
-    std::fs::write(module_dir.join("adapter.wasm"), ECHO_MODULE).unwrap();
+    std::fs::write(module_dir.join("adapter.wasm"), semantic_fixture_module(false)).unwrap();
     let entries: Vec<PluginEntryRow> = codes
         .iter()
         .enumerate()
@@ -373,8 +370,8 @@ async fn cross_protocol_plugin_chat_via_wasm() {
     assert_eq!(outbound["messages"][0]["role"], "user");
 }
 
-/// 固定响应夹具：run 原样返回请求，response 返回 Anthropic 消息。
-fn semantic_fixture_module() -> Vec<u8> {
+/// 固定夹具：各操作使用独立导出名，语义样本的 Anthropic 响应使用固定消息。
+fn semantic_fixture_module(anthropic_response: bool) -> Vec<u8> {
     const RESPONSE: &str = r#"{"id":"msg_1","type":"message","role":"assistant","model":"demo-model","content":[{"type":"tool_use","id":"call_1","name":"get_weather","input":{"city":"sf"}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":7,"output_tokens":4}}"#;
     fn leb(mut n: u64) -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -394,7 +391,16 @@ fn semantic_fixture_module() -> Vec<u8> {
     section(&mut module, 1, &[2, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 2, 0x7f, 0x7f, 1, 0x7e]);
     section(&mut module, 3, &[3, 0, 1, 1]);
     section(&mut module, 5, &[1, 0, 1]);
-    section(&mut module, 7, &[4, 6, b'm', b'e', b'm', b'o', b'r', b'y', 2, 0, 5, b'a', b'l', b'l', b'o', b'c', 0, 0, 3, b'r', b'u', b'n', 0, 1, 8, b'r', b'e', b's', b'p', b'o', b'n', b's', b'e', 0, 2]);
+    let mut exports = vec![8, 6, b'm', b'e', b'm', b'o', b'r', b'y', 2, 0, 5, b'a', b'l', b'l', b'o', b'c', 0, 0];
+    for operation in ["convert_request", "convert_response"] {
+        for format in aidog_plugin::CLIENT_FORMATS {
+            let name = format!("{operation}_{format}");
+            exports.extend(leb(name.len() as u64));
+            exports.extend(name.as_bytes());
+            exports.extend([0, if anthropic_response && operation == "convert_response" && *format == "claude_code" { 2 } else { 1 }]);
+        }
+    }
+    section(&mut module, 7, &exports);
     let mut code = vec![3, 4, 0, 0x41, 0, 0x0b, 5, 0, 0x20, 1, 0xad, 0x0b];
     let mut response = vec![0, 0x42];
     let mut packed = leb((8192_u64 << 32) | RESPONSE.len() as u64);
@@ -420,14 +426,10 @@ async fn dual_client_semantic_equivalence_with_samples() {
     let _home = HomeGuard::new();
     let upstream = spawn_stub(OPENAI_UPSTREAM).await;
     let state = make_state(three_file_db().await.0).await;
-    let module = semantic_fixture_module();
+    let module = semantic_fixture_module(true);
     let mut manifest: serde_json::Value = serde_json::from_str(&wasm_manifest_json(None)).unwrap();
-    manifest["entries"][0]["wasm"]["sha256"] = format!("{:x}", Sha256::digest(&module)).into();
-    for contract in manifest["entries"][0]["contract"].as_array_mut().unwrap() {
-        if contract["operation"] == "convert_response" {
-            contract["binding"] = "response".into();
-        }
-    }
+    let digest: String = Sha256::digest(&module).iter().map(|b| format!("{b:02x}")).collect();
+    manifest["entries"][0]["wasm"]["sha256"] = digest.into();
     install_wasm_package(&state.db, &_home, manifest.to_string(), &[CODE]).await;
     std::fs::write(_home.dir.path().join(".aidog/plugins/platform/acme/1.0.0/adapter.wasm"), module).unwrap();
     setup_plugin_group_openai(&state, "gkequiv", &upstream.0).await;
