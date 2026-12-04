@@ -41,7 +41,7 @@ async fn match_platform_by_host_hits_main_base_url() {
         &db,
         CreatePlatform {
             name: "conn-hit".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "https://api.test-connect-hit.example/v1".into(),
             api_key: "sk-test".into(),
             extra: String::new(),
@@ -484,7 +484,7 @@ async fn mitm_forward_plaintext_request_hits_ai_path() {
         &state.db,
         CreatePlatform {
             name: "mitm-stub".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: upstream_url,
             api_key: "sk-up".into(),
             extra: String::new(),
@@ -760,7 +760,7 @@ async fn connect_failure_does_not_touch_breaker() {
         &db,
         CreatePlatform {
             name: "connect-fail".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "https://connect-fail.example/v1".into(),
             api_key: "sk".into(),
             extra: String::new(),
@@ -823,7 +823,7 @@ async fn connect_failure_sets_platform_last_error() {
         &db,
         CreatePlatform {
             name: "last-err".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "https://last-err.example/v1".into(),
             api_key: "sk".into(),
             extra: String::new(),
@@ -1240,7 +1240,7 @@ async fn bound_blind_relay_marks_mitm_opaque_row() {
         &state.db,
         CreatePlatform {
             name: "conn-blind-ai".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: format!("http://127.0.0.1:{}/v1", upstream_addr.port()),
             api_key: "sk-test".into(),
             extra: String::new(),
@@ -1568,7 +1568,7 @@ async fn tcp_connect_accounted_timeout_records_last_error() {
         &state.db,
         CreatePlatform {
             name: "slow-host".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "http://10.255.255.1:81/v1".into(),
             api_key: "sk".into(),
             extra: String::new(),
@@ -1603,7 +1603,7 @@ async fn connect_non_candidate_dead_target_returns_502() {
         &state.db,
         CreatePlatform {
             name: "dead".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: "http://127.0.0.1:9/v1".into(),
             api_key: "sk".into(),
             extra: String::new(),

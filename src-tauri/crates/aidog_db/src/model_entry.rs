@@ -879,10 +879,18 @@ pub async fn presets_doc_json(db: &Db) -> Result<String, String> {
 
 /// [`presets_doc_json`] 的未序列化版本（调用方只需查其中一两个字段时别再解析一遍文本）。
 pub async fn presets_doc_value(db: &Db) -> Result<serde_json::Value, String> {
+    presets_doc_value_inner(db, true).await
+}
+
+pub(crate) async fn presets_doc_value_inner(db: &Db, hide_disabled: bool) -> Result<serde_json::Value, String> {
     let mut rows = select_platform_presets(db).await?;
     // 停用包的平台不进文档（#363 添加平台入口声明层）：DB 行剔除 + bundled 不补回
     // （含被包覆盖的内置 code）；平台 status 三态不受影响，路由排除归 #267+。
-    let disabled_owned = crate::disabled_package_platform_codes(db).await?;
+    let disabled_owned = if hide_disabled {
+        crate::disabled_package_platform_codes(db).await?
+    } else {
+        Vec::new()
+    };
     let disabled: Vec<&str> = disabled_owned.iter().map(|s| s.as_str()).collect();
     if !disabled.is_empty() {
         rows.retain(|r| !disabled.contains(&r.code.as_str()));
@@ -945,7 +953,7 @@ pub async fn preset_entry(db: &Db, code: &str) -> Result<Option<serde_json::Valu
 /// 把 DB 里的 preset 合并视图装进进程内缓存，供热路径 `effective_presets()` 同步读取。
 /// 启动时与每轮 registry / logo 同步写库之后各跑一次。
 pub async fn refresh_presets_cache(db: &Db) -> Result<(), String> {
-    crate::registry::store_presets_cache(presets_doc_value(db).await?);
+    crate::registry::store_presets_cache(presets_doc_value_inner(db, false).await?);
     Ok(())
 }
 
@@ -957,11 +965,14 @@ pub async fn model_info_snapshot(db: &Db) -> Result<ModelInfoSnapshot, String> {
         .iter()
         .map(|e| (e.platform_code.as_str(), e.model_id.as_str()))
         .collect();
-    let entries = list_model_entries(db, None).await?;
+    let disabled = crate::disabled_package_platform_codes(db).await?;
+    let mut entries = list_model_entries(db, None).await?;
+    entries.retain(|entry| !disabled.contains(&entry.platform_code));
     let bundled = entries
         .iter()
         .any(|e| !db_keys.contains(&(e.platform_code.as_str(), e.model_id.as_str())));
-    let platforms = list_platform_presets(db).await?;
+    let mut platforms = list_platform_presets(db).await?;
+    platforms.retain(|platform| !disabled.contains(&platform.code));
     // 有模型条目却没有 platform.json 的 code = `index.json` 的 pricing_only 来源
     // （litellm / meta / mistral），是比价参考而非可选平台。
     let selectable: std::collections::HashSet<&str> =

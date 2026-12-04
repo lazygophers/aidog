@@ -119,6 +119,9 @@ pub(crate) struct AttemptPlanner {
     pub(crate) retry_at_ms: Option<i64>,
     /// 最近一次重排里是否有平台因额度窗口耗尽被挡（终态 429 据此沿用额度审计标记）。
     pub(crate) saw_quota_window: bool,
+    /// 非流式聊天资格（issue #267 per-request）：`Some(请求 wire 协议)` 时经活动清单核验、
+    /// 且该协议在声明集内的插件平台候选放行；其余类别 / 流式 `None`。
+    pub(crate) plugin_chat: Option<Protocol>,
 }
 
 impl AttemptPlanner {
@@ -133,11 +136,20 @@ impl AttemptPlanner {
         client: ClientGate,
     ) -> Result<Vec<RouteResult>, RouteFail> {
         if self.inputs.is_none() {
-            self.inputs = Some(RouteInputs::load(db, group, kind).await?);
+            self.inputs = Some(RouteInputs::load(db, group, kind, self.plugin_chat.is_some()).await?);
         }
         let inputs = self.inputs.clone().expect("inputs loaded above");
-        select_candidates_preloaded(db, group, Some(inputs), source_model, Some(ctx), kind, client)
-            .await
+        select_candidates_preloaded(
+            db,
+            group,
+            Some(inputs),
+            source_model,
+            Some(ctx),
+            kind,
+            client,
+            self.plugin_chat.clone(),
+        )
+        .await
             .map(|s| {
                 self.saw_rate_limit = s.routing.entries.iter().any(|e| e.reason == aidog_db::models::RouteReason::RateLimited);
                 self.saw_quota_window = s.routing.entries.iter().any(|e| e.reason == aidog_db::models::RouteReason::QuotaWindowExhausted);
@@ -228,6 +240,13 @@ impl<'k> AttemptLoop<'k> {
             round: 1,
             wait: if cfg!(test) { Duration::ZERO } else { ROUND_WAIT },
         }
+    }
+
+    /// 非流式聊天资格（issue #267 per-request）：链式设置在 planner 上，重排时按请求 wire
+    /// 放行经核验的插件平台候选。
+    pub(crate) fn plugin_chat(mut self, wire: Option<Protocol>) -> Self {
+        self.planner.plugin_chat = wire;
+        self
     }
 
     /// 下一次尝试的选择；None = 次数用尽 / 配置原因无组合可选 / 轮数用尽（调用方落终态 503）。
@@ -914,7 +933,7 @@ mod exhausted_terminal_tests {
         let state = unit_state().await;
         let mk = |base: &str, name: &str, extra: &str| db::CreatePlatform {
             name: name.into(),
-            platform_type: aidog_db::models::Protocol::Anthropic,
+            platform_type: aidog_db::models::Protocol::Anthropic.into(),
             base_url: base.into(),
             api_key: "k".into(),
             extra: extra.into(),

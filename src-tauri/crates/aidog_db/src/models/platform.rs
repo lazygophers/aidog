@@ -622,10 +622,37 @@ impl Platform {
     }
 }
 
+/// CreatePlatform.platform_type 输入（#267 审查 B2）：标准 wire 名照旧解析成 Protocol
+/// （`.1` 为 None）；枚举外非空字符串（插件平台带前缀 code）原样透传，Protocol 落 Unknown、
+/// 原文带在 `.1` 由写入路径直落 platform_type 列。
+#[derive(Debug, Clone)]
+pub struct PlatformTypeIn(pub Protocol, pub Option<String>);
+
+impl From<Protocol> for PlatformTypeIn {
+    fn from(p: Protocol) -> Self {
+        Self(p, None)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PlatformTypeIn {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        // 与 Protocol::from_db_str 同口径：认 JSON 串与裸 wire 名两种形态。
+        let bare = s.trim().trim_matches('"');
+        if let Ok(p) = serde_json::from_str::<Protocol>(&format!("\"{bare}\"")) {
+            return Ok(Self(p, None));
+        }
+        if bare.is_empty() {
+            return Ok(Self(Protocol::Unknown, None));
+        }
+        Ok(Self(Protocol::Unknown, Some(bare.to_string())))
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CreatePlatform {
     pub name: String,
-    pub platform_type: Protocol,
+    pub platform_type: PlatformTypeIn,
     pub base_url: String,
     pub api_key: String,
     #[serde(default)]

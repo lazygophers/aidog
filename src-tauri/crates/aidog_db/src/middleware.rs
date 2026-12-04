@@ -389,7 +389,11 @@ pub async fn get_notification_settings(db: &Db) -> crate::models::NotificationSe
                     .and_then(|x| x.as_u64())
                     .map(|r| r.min(u32::MAX as u64) as u32)
                     .unwrap_or(crate::models::NotificationSettings::default().inbox_retention_days);
+                let previous: crate::models::NotificationSettings =
+                    serde_json::from_value(v.clone()).unwrap_or_default();
                 let migrated = crate::models::NotificationSettings {
+                    tts_enabled: previous.tts_enabled,
+                    tts_backend: previous.tts_backend,
                     rules: crate::models::preset_rules(),
                     channels,
                     inbox_retention_days: retention,

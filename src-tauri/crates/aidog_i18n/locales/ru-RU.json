@@ -2041,7 +2041,6 @@
   "notif.testTtsTip": "Только голос",
   "notif.ttsBackend.cross_platform": "Кроссплатформенный",
   "notif.ttsBackend.mac_say": "macOS say",
-  "notif.ttsBackend.web_speech": "Синтез браузера",
   "notif.ttsBackendLabel": "Движок TTS",
   "notif.ttsToggle": "Голосовые объявления",
   "notif.ttsToggleDesc": "Зачитывать содержимое уведомлений по типу при включении",

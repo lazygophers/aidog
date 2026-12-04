@@ -15,7 +15,7 @@ use super::channels::{self, ExternalChannel};
 use super::render::{BRAND_FALLBACK, DispatchResult, default_title, render};
 use super::rules::{Channel, MatchInput, dedup_gate, rule_matches};
 use super::semantic::severity_for_type;
-use super::tts::{effective_backend, show_popup, speak};
+use super::tts::show_popup;
 use super::vars::substitute_vars_fill_empty;
 use aidog_ctx::AppCtx;
 use aidog_db::Db;
@@ -228,25 +228,16 @@ pub async fn dispatch(
         let out = crate::audio::play_audio(crate::audio::AudioKind::Sound, title.clone()).await;
         record_audio_result(db, &action_key, "sound", &out, started).await;
     }
-    // 系统语音：提示音结束后才开始；WebSpeech 仍为 UI 事件提交即终态。
+    // 系统语音：提示音结束后才开始；等待播报结束或停止确认。
     if do_tts {
         let speak_text = if body.is_empty() {
             title.clone()
         } else {
             body.clone()
         };
-        let backend = match ctx {
-            Some(c) => effective_backend(c.ui_exists(), settings.tts_backend),
-            None => settings.tts_backend,
-        };
-        if backend == aidog_db::models::TtsBackend::WebSpeech {
-            speak(ctx, backend, &speak_text);
-        } else {
-            let started = std::time::Instant::now();
-            let out =
-                crate::audio::play_audio(crate::audio::AudioKind::Speech, speak_text).await;
-            record_audio_result(db, &action_key, "tts", &out, started).await;
-        }
+        let started = std::time::Instant::now();
+        let out = crate::audio::play_audio(crate::audio::AudioKind::Speech, speak_text).await;
+        record_audio_result(db, &action_key, "tts", &out, started).await;
     }
 
     // 外部渠道：顺序投递到请求结束与结果记录（既有渠道顺序与渠道内部重试不变；
