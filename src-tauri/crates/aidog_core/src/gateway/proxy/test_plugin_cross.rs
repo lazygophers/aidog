@@ -549,16 +549,27 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
                 b"text\ndata: {\"text\":\"wasm ",
                 b"converted\"}\n\n",
             ];
-            if call == 0 {
+            if call == 0 || call == 3 || call == 4 || call == 5 {
                 chunks.extend([b"event: plugin_stop\ndata: {}\n\n".as_slice(), b"data: [DO", b"NE]\n", b"\n"]);
             } else if call == 1 {
                 chunks.push(b"event: plugin_stop\ndata: [DONE]\n");
             }
+            if call == 5 {
+                // Stop 发布后上游残帧：流末 framer 持半帧 → 哨兵按上游截断记 502
+                chunks.push(b"data: {\"truncated\"");
+            }
             let stream = futures::StreamExt::then(futures::stream::iter(chunks), |chunk| async move {
                 tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                Ok::<_, std::convert::Infallible>(axum::body::Bytes::from_static(chunk))
+                Ok::<_, std::io::Error>(axum::body::Bytes::from_static(chunk))
             });
-            let tail = if call == 2 {
+            // call 4：Stop 发布后上游掐断（错误帧路径）→ 502
+            let stream: std::pin::Pin<Box<dyn futures::Stream<Item = Result<axum::body::Bytes, std::io::Error>> + Send>> = if call == 4 {
+                let err = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "mock upstream reset");
+                Box::pin(futures::StreamExt::chain(stream, futures::stream::iter(vec![Err(err)])))
+            } else {
+                Box::pin(stream)
+            };
+            let tail = if call == 2 || call == 3 {
                 futures::future::Either::Left(futures::stream::pending())
             } else {
                 futures::future::Either::Right(futures::stream::empty())
@@ -606,29 +617,37 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
         .await.expect("真实安装管线应接受流式插件包");
 
     let body = anthropic_body("demo-model", false).replace("\"stream\":false", "\"stream\":true");
-    for expected in 1..=3 {
+    for expected in 1..=6 {
         let resp = handle_proxy(AxumState(state.clone()), messages_request("gkstream", &body)).await;
         assert_eq!(resp.status(), StatusCode::OK);
         let response_body = resp.into_body();
-        if expected == 3 {
+        if expected == 3 || expected == 4 {
             use futures::StreamExt;
             let mut stream = response_body.into_data_stream();
             let received = tokio::time::timeout(std::time::Duration::from_secs(5), async {
                 let mut received = String::new();
                 while let Some(chunk) = stream.next().await {
                     received.push_str(&String::from_utf8_lossy(&chunk.unwrap()));
-                    if received.contains("plugin: wasm converted") {
+                    if (expected == 3 && received.contains("plugin: wasm converted"))
+                        || (expected == 4 && received.contains("event: message_stop")) {
                         return received;
                     }
                 }
                 panic!("取消前应收到完整插件事件");
             }).await.expect("取消前等待插件内容超时");
-            assert!(!received.contains("event: message_stop"), "取消必须发生在 Stop 前");
+            if expected == 3 {
+                assert!(!received.contains("event: message_stop"), "取消必须发生在 Stop 前");
+            } else {
+                assert!(received.contains("event: message_delta"), "挂起场景客户端也须收到终帧");
+            }
             drop(stream);
         } else {
             let result = axum::body::to_bytes(response_body, 1 << 20).await;
-            if expected == 2 {
-                assert!(result.is_err(), "上游半帧结束必须返回响应体错误");
+            if expected == 2 || expected == 6 {
+                assert!(result.is_err(), "上游半帧 / Stop 后残帧结束必须返回响应体错误");
+            } else if expected == 5 {
+                let text = String::from_utf8(result.unwrap().to_vec()).unwrap();
+                assert!(text.contains("upstream stream interrupted"), "Stop 后上游错误必须下发错误帧: {text}");
             } else {
                 let text = String::from_utf8(result.unwrap().to_vec()).unwrap();
                 assert!(text.contains("plugin: wasm converted"), "客户端必须收到 WASM 转换的正文: {text}");
@@ -657,15 +676,18 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
         assert_eq!(statuses, match expected {
             1 => vec![200],
             2 => vec![200, 502],
-            _ => vec![200, 499, 502],
-        }, "正常结束、半帧截断和取消必须分别记入终态");
+            3 => vec![200, 499, 502],
+            4 => vec![200, 200, 499, 502],
+            5 => vec![200, 200, 499, 502, 502],
+            _ => vec![200, 200, 499, 502, 502, 502],
+        }, "正常结束、半帧截断、取消、挂起后关闭与 Stop 后截断必须分别记入终态");
         assert!(logs.iter().all(|log| log.attempts.len() == 1), "流式 2xx 后不得再尝试上游");
         if expected == 1 {
             assert_eq!(logs[0].input_tokens, 17, "日志输入 token 使用上游原始用量");
             assert_eq!(logs[0].output_tokens, 9, "日志输出 token 使用上游原始用量");
         }
     }
-    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 6);
     let terminal_writes = state.db.call_proxy_log_traced(
         None,
         std::panic::Location::caller(),
@@ -675,7 +697,7 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
             |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
         ),
     ).await.unwrap();
-    assert_eq!(terminal_writes, (3, 3), "每次请求只写一次终态");
+    assert_eq!(terminal_writes, (6, 6), "每次请求只写一次终态");
     server.abort();
 }
 
