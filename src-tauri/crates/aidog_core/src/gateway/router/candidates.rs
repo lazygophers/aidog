@@ -494,6 +494,7 @@ impl RouteInputs {
 pub(crate) struct PluginRouteCapability {
     direct: Vec<Protocol>,
     cross: Vec<(Protocol, Protocol)>,
+    entry: std::sync::Arc<crate::plugin_cmd::PinnedPluginEntry>,
 }
 
 /// 插件平台注册身份核验（issue #267）：原始 code 须在活动包清单（enabled 包 + active 条目）
@@ -501,13 +502,8 @@ pub(crate) struct PluginRouteCapability {
 /// ∩ 平台端点列表实存协议（per-request：守卫按请求 wire 是否在此集内放行，转发按 endpoint
 /// 选同一 wire，不会落到清单未声明的协议）。未注册 / 停用 / 无可承接 wire → None（保持拒绝）。
 async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Option<PluginRouteCapability> {
-    let (_entry_id, manifest_json) =
-        db::active_plugin_manifest(db, code.to_string()).await.ok()??;
-    let manifest = aidog_plugin::parse_package_manifest(&manifest_json).ok()?;
-    let entry = manifest
-        .entries
-        .iter()
-        .find(|e| matches!(e.kind, aidog_plugin::EntryKind::Platform) && e.code == code)?;
+    let pinned = crate::plugin_cmd::PinnedPluginEntry::read(db, code).await.ok()??;
+    let entry = pinned.entry();
     // preset.endpoints 形状对齐 validate_preset：对象含 default 分支（数组）。
     let declared = entry.preset.get("endpoints")?.get("default")?.as_array()?;
     let mut wires: Vec<Protocol> = Vec::new();
@@ -541,7 +537,11 @@ async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Opt
             }
         }
     }
-    (!wires.is_empty()).then_some(PluginRouteCapability { direct: wires, cross })
+    (!wires.is_empty()).then(|| PluginRouteCapability {
+        direct: wires,
+        cross,
+        entry: std::sync::Arc::new(pinned),
+    })
 }
 
 /// 插件平台按请求 wire 放行判定（issue #267 per-request）：请求 wire 在该平台「声明 ∩
@@ -648,6 +648,22 @@ async fn select_candidates_inner(
     if group_platforms.is_empty() {
         return Err(RouteFail::new(RouteFailReason::GroupNoPlatforms));
     }
+    let with_plugin_entries = |mut set: CandidateSet| {
+        for candidate in &mut set.candidates {
+            candidate.plugin_entry = plugin_verified.get(&candidate.platform.id)
+                .map(|capability| capability.entry.clone());
+        }
+        if set.inputs.is_none() && !plugin_verified.is_empty() {
+            set.inputs = Some(RouteInputs {
+                group_platforms: group_platforms.clone(),
+                decision_models: decision_models.clone(),
+                custom_defs: custom_defs.clone(),
+                quota_usage: quota_usage.clone(),
+                plugin_verified: plugin_verified.clone(),
+            });
+        }
+        set
+    };
 
     // R6：分组 model_mappings 显式指定的目标平台不支持该请求类型 → 直接报错（不忽略映射）。
     if let Some(target_id) = mapped_platform_id
@@ -766,7 +782,7 @@ async fn select_candidates_inner(
             usage_counts.as_ref(),
             Some(&pace_smart_keys),
             &quota_usage,
-        );
+        ).map(with_plugin_entries);
     }
 
     // ── 阶段 0: 单启用平台分组短路 ──
@@ -788,7 +804,7 @@ async fn select_candidates_inner(
             &plugin_verified,
             plugin_chat,
         )
-        .await;
+        .await.map(with_plugin_entries);
     }
 
     // ── 阶段 1: 候选分桶过滤 ──
@@ -1148,7 +1164,7 @@ async fn select_candidates_inner(
         "candidates selected"
     );
 
-    Ok(CandidateSet {
+    Ok(with_plugin_entries(CandidateSet {
         candidates,
         routing,
         inputs: Some(RouteInputs {
@@ -1158,7 +1174,7 @@ async fn select_candidates_inner(
             quota_usage: quota_usage.clone(),
             plugin_verified: plugin_verified.clone(),
         }),
-    })
+    }))
 }
 
 // ── Helper: 单平台分组短路逻辑 ──
@@ -1371,6 +1387,7 @@ async fn handle_single_platform(
             target_model,
             fallback_models,
             mapping: mapping.cloned(),
+            plugin_entry: None,
         }],
         routing,
         inputs: None,
@@ -1740,6 +1757,7 @@ fn select_direct_candidates(
             target_model: direct_model.to_string(),
             fallback_models: Vec::new(),
             mapping: mapping.cloned(),
+            plugin_entry: None,
         })
         .collect();
 
@@ -2201,6 +2219,7 @@ fn build_route_results(
                 target_model,
                 fallback_models: chain,
                 mapping: mapping.cloned(),
+                plugin_entry: None,
             })
         })
         .collect()

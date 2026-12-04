@@ -246,6 +246,7 @@ async fn same_version_wasm_content_change_rejected_even_after_version_switch() {
     write_package(&source, &a, false);
     std::fs::write(source.join("adapter.wasm"), module).unwrap();
     super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap();
+    let in_flight = super::PinnedPluginEntry::read(&db, "sample/demo").await.unwrap().unwrap();
     // A → B：升级到 2.0.0（声明式，无 WASM）。
     let mut b = a.clone();
     b["version"] = serde_json::json!("2.0.0");
@@ -254,6 +255,13 @@ async fn same_version_wasm_content_change_rejected_even_after_version_switch() {
     b["entries"][0].as_object_mut().unwrap().remove("exports");
     write_package(&source, &b, false);
     super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root).await.unwrap();
+    let latest = super::PinnedPluginEntry::read(&db, "sample/demo").await.unwrap().unwrap();
+    assert!(latest.entry().wasm.is_none());
+    assert!(in_flight.entry().wasm.is_some());
+    let adapter = super::InstalledAdapter::load(
+        &root, &in_flight.manifest, in_flight.entry(), super::chat_limits(),
+    ).unwrap().unwrap();
+    assert_eq!(adapter.package_id, "sample");
     // B → A：回到同 id、同版本 1.0.0，但换模块内容 → 拒（目录记录不被绕过）。
     a["entries"][0]["wasm"]["sha256"] = serde_json::json!(digest2);
     write_package(&source, &a, false);
@@ -1015,15 +1023,21 @@ async fn maintenance_preserves_current_unknown_and_in_flight_versions() {
     write_package(&unknown.join("1.0.0"), &non_official_package("unknown", &["unknown/a"]), false);
     std::fs::write(unknown.join(".retired-1.0.0"), "1000000").unwrap();
     let deadline = 1_000_000 + 7 * 24 * 60 * 60;
-    let mut pins = std::collections::HashSet::new();
-    super::cleanup_retired_versions(&db, &root, deadline, None).await.unwrap();
-    super::cleanup_retired_versions(&db, &root, deadline - 1, Some(&pins)).await.unwrap();
+    super::cleanup_retired_versions(&db, &root, deadline - 1).await.unwrap();
     assert!(parent.join("1.0.0").is_dir());
-    pins.insert(("acme".to_string(), "1.0.0".to_string()));
-    super::cleanup_retired_versions(&db, &root, deadline, Some(&pins)).await.unwrap();
-    assert!(parent.join("1.0.0").is_dir());
-    pins.clear();
-    super::cleanup_retired_versions(&db, &root, deadline, Some(&pins)).await.unwrap();
+    {
+        let switch = super::VERSION_SWITCH_LOCK.lock().await;
+        let pin = super::pinned_version("acme", "1.0.0", &switch);
+        let nested = super::pinned_version("acme", "1.0.0", &switch);
+        drop(switch);
+        super::cleanup_retired_versions(&db, &root, deadline).await.unwrap();
+        assert!(parent.join("1.0.0").is_dir());
+        drop(nested);
+        super::cleanup_retired_versions(&db, &root, deadline).await.unwrap();
+        assert!(parent.join("1.0.0").is_dir());
+        drop(pin);
+    }
+    super::cleanup_retired_versions(&db, &root, deadline).await.unwrap();
     assert!(!parent.join("1.0.0").exists());
     assert!(parent.join("2.0.0").is_dir());
     assert!(unknown.join("1.0.0").is_dir());
