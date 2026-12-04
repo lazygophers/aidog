@@ -1136,6 +1136,7 @@ async fn aux_attempt(
         0.0, // tools 按次费与 aux 请求无关
         request_units,
         true, // 额度窗口执行范围：向量化 / 重排序计入
+        None,
         tracing::Span::current(),
     );
 
@@ -1350,6 +1351,7 @@ impl Drop for ImageStreamGuard {
             0.0,
             units,
             true,
+            None,
             tracing::Span::current(),
         );
         // 终态落库走同步入队（queue_upsert_log 非阻塞；est_cost 在队列写库时按 registry 价计算）。

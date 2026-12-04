@@ -21,6 +21,7 @@ pub(crate) enum LogMsg {
     Upsert {
         log: Box<ProxyLog>,
         settings: ProxyLogSettings,
+        billing_identity: Option<(String, String)>,
         bytes: usize,
     },
     /// CONNECT 隧道一次性终态 INSERT（原 upsert_connect_log，见 `process_connect_log`）。
@@ -86,6 +87,15 @@ pub(crate) async fn upsert_log(
     queue_upsert_log(state, log, settings);
 }
 
+pub(crate) async fn queue_upsert_with_billing(
+    state: &Arc<ProxyState>,
+    log: &ProxyLog,
+    settings: &ProxyLogSettings,
+    billing_identity: Option<(String, String)>,
+) {
+    queue_upsert_inner(state, log, settings, billing_identity);
+}
+
 /// 同步非阻塞投递核心（O6，spec §3 修法 2）：`try_send` + 字节预算降级，无任何 `.await`，
 /// **代理永远不因写日志变慢**。除 `upsert_log` 外，`StreamLogGuard::flush_with` 在 Drop 路径
 /// （可能无 tokio runtime 上下文）也直调本函数——旧的「终态阻塞 send + 后台 spawn 等待」
@@ -123,10 +133,11 @@ fn try_send_log_msg(
     }
 }
 
-pub(crate) fn queue_upsert_log(
+fn queue_upsert_inner(
     state: &Arc<ProxyState>,
     log: &ProxyLog,
     settings: &ProxyLogSettings,
+    billing_identity: Option<(String, String)>,
 ) {
     let terminal = is_terminal_log(log);
     let mut msg_log = scoped_queue_log(state, log, settings, terminal);
@@ -149,6 +160,7 @@ pub(crate) fn queue_upsert_log(
     let msg = LogMsg::Upsert {
         log: Box::new(msg_log),
         settings: settings.clone(),
+        billing_identity,
         bytes,
     };
     try_send_log_msg(
@@ -163,6 +175,10 @@ pub(crate) fn queue_upsert_log(
         },
         || tracing::debug!(id = %log.id, "log writer channel closed, log dropped"),
     );
+}
+
+pub(crate) fn queue_upsert_log(state: &Arc<ProxyState>, log: &ProxyLog, settings: &ProxyLogSettings) {
+    queue_upsert_inner(state, log, settings, None);
 }
 
 /// O6 按需携带（spec §3 修法 1 + 内存根因 1）+ O9 终态携带：构造进队列的 ProxyLog 副本
@@ -268,8 +284,8 @@ pub(crate) fn spawn_log_writer(
                 std::sync::atomic::Ordering::Relaxed,
             );
             match msg {
-                LogMsg::Upsert { log, settings, .. } => {
-                    process_upsert(&state, &log, &settings).await
+                LogMsg::Upsert { log, settings, billing_identity, .. } => {
+                    process_upsert(&state, &log, &settings, billing_identity.as_ref()).await
                 }
                 LogMsg::Connect {
                     id,
@@ -332,6 +348,7 @@ pub(crate) async fn process_upsert(
     state: &Arc<ProxyState>,
     log: &ProxyLog,
     settings: &ProxyLogSettings,
+    billing_identity: Option<&(String, String)>,
 ) {
     // ── 聚合统计写入（解耦于原始信息开关）──
     // 仅终态请求计入
@@ -359,7 +376,10 @@ pub(crate) async fn process_upsert(
     // first_agg 也仅在 status_code != 0 时触发，二者天然对齐。无终态 upsert 的请求（被 abort）
     // 由 RequestLogGuard Drop 兜底写 status=499，仍会命中此分支计算。统计正确性不变。
     let has_usage = log.input_tokens > 0 || log.output_tokens > 0 || !log.tool_call_counts.is_empty();
-    let may_have_plugin_fee = log.done && log.status_code == 200 && !log.is_stream && log.fee_state.is_some();
+    // 请求私有计价身份（issue #277）：插件上游 2xx 但转换失败改写 502 时，上游已实际计费，
+    // 带身份的终态不再受 status==200 门控；身份由 finish_nonstream 从路由快照钉死传入，
+    // 查价不再回读 DB 平台类型（并发改动漂移防护）。
+    let may_have_plugin_fee = billing_identity.is_some() || (log.done && log.status_code == 200 && !log.is_stream && log.fee_state.is_some());
     let est_cost_value = if log.est_cost == 0.0
         && (has_usage || may_have_plugin_fee)
         && log.status_code != 0
@@ -375,16 +395,20 @@ pub(crate) async fn process_upsert(
             .flatten();
         // 插件平台（issue #267）：platform_type 落 Unknown 但原始 code 已计价注册，
         // 查价用原始插件 code，不得以 wire（"unknown"）取代——否则恒 0 / fallback。
-        let platform_type = match platform.as_ref().map(|p| &p.platform_type) {
-            Some(t) if !matches!(t, Protocol::Unknown) => t.wire_str(),
-            Some(_) => raw_plugin_type(&state.db, log.platform_id)
-                .await
-                .unwrap_or_default(),
-            None => String::new(),
+        let platform_type = if let Some((code, _)) = billing_identity {
+            code.clone()
+        } else {
+            match platform.as_ref().map(|p| &p.platform_type) {
+                Some(t) if !matches!(t, Protocol::Unknown) => t.wire_str(),
+                Some(_) => raw_plugin_type(&state.db, log.platform_id).await.unwrap_or_default(),
+                None => String::new(),
+            }
         };
-        let plugin_fee = may_have_plugin_fee && !platform_type.is_empty()
-            && platform.as_ref().is_some_and(|platform| platform.platform_type == Protocol::Unknown);
-        let model_name = if plugin_fee {
+        let plugin_fee = billing_identity.is_some() || (may_have_plugin_fee && !platform_type.is_empty()
+            && platform.as_ref().is_some_and(|platform| platform.platform_type == Protocol::Unknown));
+        let model_name = if let Some((_, model)) = billing_identity {
+            model.clone()
+        } else if plugin_fee {
             log.attempts.last().and_then(|attempt| attempt.model.as_deref())
                 .filter(|model| !model.is_empty()).unwrap_or(&model_name).to_string()
         } else {
@@ -760,24 +784,33 @@ pub(crate) fn spawn_estimate(
     request_units: i64,
     // 额度窗口执行范围（2026-11-16 拍板）：聊天 + aux true；搜索转发 tools false（豁免）。
     count_quota_windows: bool,
+    // 请求私有计价身份（issue #277）：Some((插件原始 code, 路由模型)) = 用请求钉死的身份查价，
+    // 不回读 DB；None = 旧路径（插件平台回读 raw_plugin_type）。
+    billing_identity: Option<(String, String)>,
     span: tracing::Span,
 ) {
     // 跳过判定在 estimate_after_request 内部、价格解析之后（评审 R1）：纯 token 计价
     // 条目上游缺 usage（token 全 0）→ 不扣不刷托盘；按次计价条目 token 全 0 仍按 1 次
     // 扣 request_fee，chat 不漏扣。同步段无法拿价格解析，不再提前 return。
-    let is_plugin = matches!(platform_type, Protocol::Unknown);
+    let is_plugin = matches!(platform_type, Protocol::Unknown) || billing_identity.is_some();
     let ptype_default = platform_type.wire_str();
     let db = state.db.clone();
     tokio::spawn(
         async move {
-            // 插件平台（issue #267）：余额扣减查价同样用原始插件 code，不以 wire 取代。
-            let ptype = if is_plugin {
+            // 插件平台（issue #267）：余额扣减查价同样用原始插件 code，不以 wire 取代；
+            // 请求私有身份（issue #277）优先于 DB 回读（转换失败 502 / 并发改动漂移防护）。
+            let ptype = if let Some((code, _)) = &billing_identity {
+                code.clone()
+            } else if is_plugin {
                 raw_plugin_type(&db, platform_id)
                     .await
                     .unwrap_or(ptype_default)
             } else {
                 ptype_default
             };
+            let model = billing_identity
+                .and_then(|(_, model)| (!model.is_empty()).then_some(model))
+                .unwrap_or(model);
             let processed = super::estimate::estimate_after_request(
                 &db,
                 platform_id,
