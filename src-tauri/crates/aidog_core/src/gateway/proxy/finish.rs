@@ -392,7 +392,7 @@ pub(crate) async fn finish_stream<S>(
     log_settings: &ProxyLogSettings,
     group: &Group,
     route: &RouteResult,
-    ctx: &AttemptCtx,
+    ctx: &mut AttemptCtx,
     upstream_resp_headers: &reqwest::header::HeaderMap,
     start: std::time::Instant,
     // 中间件可还原 mask 映射表：还原在 masker / 旧隐私还原之后；client 侧日志记还原前形态。
@@ -553,8 +553,17 @@ where
     }));
     // move 闭包带着 stream 逃出本函数：ctx 引用不能进闭包，提前拷出标量
     let include_usage = ctx.include_usage;
+    let plugin = ctx.plugin.take();
+    let plugin_entry = route.plugin_entry.clone();
+    let mut plugin_framer = super::stream::SseEventFramer::default();
     let stream = stream.map(move |item| {
+        // 流响应可能比路由函数活得更久，整个响应继续持有版本引用。
+        let _pin = &plugin_entry;
         let Some(chunk_result) = item else {
+            if plugin.is_some() && plugin_framer.has_incomplete_frame() {
+                guard.agg.mark_upstream_err();
+                return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "incomplete plugin SSE event"));
+            }
             // 流末哨兵：冲刷尾窗残留（已含终止符的那块已冲刷过 → 此处为空串，幂等）。
             // 票 02：masker 尾窗先过还原窗口再整体冲出（顺序 = 原文顺序）。
             let mut tail = mw_masker.finish();
@@ -734,13 +743,28 @@ where
                     .collect();
                 guard.agg.note_response_drops(&tokens);
             }
+            let events = if let Some(plugin) = &plugin {
+                match plugin_framer.convert_plugin_events(&chunk, |input| {
+                    if let Some(data) = input["data"].as_str()
+                        && let Ok(json) = serde_json::from_str(data)
+                    {
+                        guard.agg.record_upstream_sse_data(&json);
+                    }
+                    plugin.adapter.adapt(&plugin.endpoint, "parse_sse", plugin.client_format, input)
+                        .map_err(|error| error.message())
+                }) {
+                    Ok(events) => events,
+                    Err(error) => {
+                        guard.agg.mark_upstream_err();
+                        tracing::warn!(%error, "plugin SSE conversion failed");
+                        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, error));
+                    }
+                }
+            } else {
+                guard.agg.parse_sse_events_and_usage(&line_ready_text, pa, &protocol)
+            };
             let mut output = String::new();
-            // 上游帧格式（`data: ` 分帧 / DONE 哨兵 / 各协议 JSON 解析）知识全部收在 adapter 侧，
-            // 此处只负责 model 字段改写 + 按客户端协议渲染下发。
-            for event in guard
-                .agg
-                .parse_sse_events_and_usage(&line_ready_text, pa, &protocol)
-            {
+            for event in events {
                 // issue #176 流式留痕①：非 Anthropic 客户端状态机静默丢 ServerToolResult
                 // → 按 server_tool_use.name 记 token（Anthropic 客户端函数内返回空）。
                 guard.agg.note_response_drops(&server_tool_event_drop_tokens(

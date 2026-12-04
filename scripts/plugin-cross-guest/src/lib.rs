@@ -20,6 +20,26 @@ exports!(convert_request_claude_code, convert_request_codex_tui, convert_request
     convert_response_codex_tui, convert_response_default);
 
 #[no_mangle]
+pub extern "C" fn parse_sse_claude_code(ptr: u32, len: u32) -> u64 {
+    let bytes = unsafe { std::slice::from_raw_parts(ptr as *const u8, len as usize) };
+    let event: Value = serde_json::from_slice(bytes).unwrap();
+    let output = if event["event"] == "plugin_text" {
+        let data: Value = serde_json::from_str(event["data"].as_str().unwrap()).unwrap();
+        json!([
+            {"type":"start", "id":"plugin-stream", "model":"demo-model"},
+            {"type":"delta", "text":format!("plugin: {}", data["text"].as_str().unwrap())},
+            {"type":"stop", "finish_reason":"stop"}
+        ])
+    } else {
+        json!([])
+    };
+    let result = serde_json::to_vec(&output).unwrap().into_boxed_slice();
+    let len = result.len() as u32;
+    let ptr = Box::into_raw(result) as *mut u8 as u32;
+    identity(ptr, len)
+}
+
+#[no_mangle]
 pub extern "C" fn convert_response_claude_code(ptr: u32, len: u32) -> u64 {
     let bytes = unsafe { std::slice::from_raw_parts(ptr as *const u8, len as usize) };
     let upstream: Value = serde_json::from_slice(bytes).unwrap();

@@ -2,6 +2,43 @@ use super::*;
 use aidog_stats::DbInitTables;
 
 #[test]
+fn plugin_event_conversion_receives_complete_frames_across_chunks() {
+    let input = "event: delta\r\ndata: 你好\r\ndata: world\r\n\r\n".as_bytes();
+    for split in 0..=input.len() {
+        let mut framer = SseEventFramer::default();
+        let mut calls = 0;
+        let mut parse = |value: &serde_json::Value| {
+            calls += 1;
+            assert_eq!(value, &serde_json::json!({"event": "delta", "data": "你好\nworld"}));
+            Ok(serde_json::json!([{ "type": "delta", "text": "converted" }]))
+        };
+        let mut events = framer.convert_plugin_events(&input[..split], &mut parse).unwrap();
+        events.extend(framer.convert_plugin_events(&input[split..], &mut parse).unwrap());
+        assert_eq!(calls, 1, "split at {split}");
+        assert!(matches!(&events[..], [adapter::ChatStreamEvent::Delta { text }] if text == "converted"));
+    }
+}
+
+#[test]
+fn plugin_done_is_host_handled_and_keeps_the_first_stop() {
+    let mut framer = SseEventFramer::default();
+    let stop = serde_json::json!([{"type":"stop","finish_reason":"tool_use"}]);
+    let events = framer.convert_plugin_events(b"data: final\n\n", |_| Ok(stop.clone())).unwrap();
+    assert!(matches!(&events[..], [adapter::ChatStreamEvent::Stop { finish_reason: Some(reason) }] if reason == "tool_use"));
+    let events = framer.convert_plugin_events(b"data: [DONE]\n\ndata: ignored\n\n", |_| {
+        panic!("terminal marker and trailing data must not reach the plugin")
+    }).unwrap();
+    assert!(events.is_empty());
+    assert!(!framer.has_incomplete_frame());
+}
+
+#[test]
+fn plugin_event_conversion_rejects_invalid_result() {
+    let mut framer = SseEventFramer::default();
+    assert!(framer.convert_plugin_events(b"data: x\n\n", |_| Ok(serde_json::json!({}))).is_err());
+}
+
+#[test]
 fn event_framer_handles_every_split_and_multiline_data() {
     let input = "event: delta\r\ndata: 你好\r\ndata: world\r\n\r\ndata: [DONE]\n\n".as_bytes();
     for split in 0..=input.len() {

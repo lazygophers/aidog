@@ -139,9 +139,10 @@ pub(crate) struct SseEventFramer {
     line_start: usize,
     after_cr: bool,
     failed: bool,
+    plugin_sent_stop: bool,
+    plugin_done: bool,
 }
 
-#[allow(dead_code)]
 impl SseEventFramer {
     /// Delivers complete events synchronously; an oversized frame permanently fails the framer.
     pub(crate) fn feed(
@@ -179,6 +180,63 @@ impl SseEventFramer {
             }
         }
         Ok(())
+    }
+
+    /// Pass complete event/data pairs to parse_sse; its result is an array of ChatStreamEvent values.
+    pub(crate) fn convert_plugin_events(
+        &mut self,
+        chunk: &[u8],
+        mut parse: impl FnMut(&serde_json::Value) -> Result<serde_json::Value, String>,
+    ) -> Result<Vec<adapter::ChatStreamEvent>, String> {
+        use adapter::ChatStreamEvent;
+        if self.plugin_done {
+            return Ok(Vec::new());
+        }
+        let mut events = Vec::new();
+        let mut error = None;
+        let mut sent_stop = self.plugin_sent_stop;
+        let mut done = false;
+        self.feed(chunk, |frame| {
+            if done || error.is_some() {
+                return;
+            }
+            if frame.data.trim() == "[DONE]" {
+                if !sent_stop {
+                    events.push(ChatStreamEvent::Stop { finish_reason: None });
+                    sent_stop = true;
+                }
+                done = true;
+                return;
+            }
+            let input = serde_json::json!({"event": frame.event, "data": frame.data});
+            let parsed = parse(&input).and_then(|value| {
+                serde_json::from_value::<Vec<ChatStreamEvent>>(value).map_err(|error| error.to_string())
+            });
+            match parsed {
+                Ok(parsed) => {
+                    for event in parsed {
+                        if matches!(event, ChatStreamEvent::Stop { .. }) {
+                            if sent_stop {
+                                continue;
+                            }
+                            sent_stop = true;
+                        }
+                        events.push(event);
+                    }
+                }
+                Err(err) => error = Some(err),
+            }
+        }).map_err(str::to_owned)?;
+        self.plugin_sent_stop = sent_stop;
+        self.plugin_done = done;
+        match error {
+            Some(err) => Err(err),
+            None => Ok(events),
+        }
+    }
+
+    pub(crate) fn has_incomplete_frame(&self) -> bool {
+        !self.plugin_done && !self.frame.is_empty()
     }
 
     fn dispatch(&self, emit: &mut impl FnMut(SseEvent)) {
@@ -453,17 +511,7 @@ impl StreamAggregator {
                     continue;
                 }
                 if let Ok(json) = serde_json::from_str::<Value>(data) {
-                    accumulate_sse_usage(
-                        &json,
-                        &self.tokens_in,
-                        &self.tokens_out,
-                        &self.tokens_cache,
-                        &self.tokens_cache_write,
-                        &self.tokens_cache_write_1h,
-                        &self.tool_search,
-                        &self.tool_fetch,
-                    );
-                    self.observe_served_model(&json);
+                    self.record_upstream_sse_data(&json);
                 }
             }
         }
@@ -478,6 +526,20 @@ impl StreamAggregator {
         } else {
             *buf = remainder;
         }
+    }
+
+    pub(crate) fn record_upstream_sse_data(&self, json: &Value) {
+        accumulate_sse_usage(
+            json,
+            &self.tokens_in,
+            &self.tokens_out,
+            &self.tokens_cache,
+            &self.tokens_cache_write,
+            &self.tokens_cache_write_1h,
+            &self.tool_search,
+            &self.tool_fetch,
+        );
+        self.observe_served_model(json);
     }
 
     /// 响应头声明的平台实际模型优先于 SSE 帧模型。

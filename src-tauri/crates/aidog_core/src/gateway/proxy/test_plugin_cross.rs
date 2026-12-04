@@ -524,6 +524,63 @@ async fn dual_client_semantic_equivalence_with_samples() {
     }
 }
 
+#[tokio::test]
+async fn cross_protocol_plugin_stream_via_installed_wasm() {
+    let (Some(wasm_path), Some(_samples_dir)) = (
+        std::env::var_os("PLUGIN_CROSS_GUEST_WASM"),
+        std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR"),
+    ) else {
+        eprintln!("跳过插件流式用例：未配置 CI WASM 与样本目录");
+        return;
+    };
+    let home = HomeGuard::new();
+    let module = std::fs::read(wasm_path).expect("read guest WASM");
+    let app = axum::Router::new().fallback(axum::routing::any(|| async {
+        let chunks = [
+            "event: plugin_",
+            "text\ndata: {\"text\":\"wasm ",
+            "converted\"}\n\n",
+        ];
+        let body = Body::from_stream(futures::stream::iter(chunks.into_iter().map(|chunk| {
+            Ok::<_, std::convert::Infallible>(axum::body::Bytes::from_static(chunk.as_bytes()))
+        })));
+        ([ ("content-type", "text/event-stream") ], body)
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let state = make_state(three_file_db().await.0).await;
+    setup_plugin_group_openai(&state, "gkstream", &format!("http://{addr}")).await;
+
+    let mut manifest: serde_json::Value = serde_json::from_str(&wasm_manifest_json(None)).unwrap();
+    let digest: String = Sha256::digest(&module).iter().map(|b| format!("{b:02x}")).collect();
+    manifest["entries"][0]["wasm"]["sha256"] = digest.into();
+    let entry = &mut manifest["entries"][0];
+    let contract = entry["contract"].as_array_mut().unwrap();
+    let binding = contract.iter_mut().find(|item| {
+        item["operation"] == "parse_sse" && item["client_format"] == "claude_code"
+    }).unwrap();
+    binding["state"] = "supported".into();
+    binding["binding"] = "parse_sse_claude_code".into();
+    entry["exports"].as_array_mut().unwrap().push("parse_sse_claude_code".into());
+    let package_dir = home.dir.path().join("stream-package");
+    std::fs::create_dir_all(&package_dir).unwrap();
+    std::fs::write(package_dir.join("adapter.wasm"), module).unwrap();
+    std::fs::write(package_dir.join(aidog_plugin::PACKAGE_FILE), manifest.to_string()).unwrap();
+    let pubkey = aidog_plugin::official_pubkey().unwrap();
+    crate::plugin_cmd::install_package_from_dir(&state.db, &package_dir, &pubkey, &[], &[], None)
+        .await.expect("真实安装管线应接受流式插件包");
+
+    let body = anthropic_body("demo-model", false).replace("\"stream\":false", "\"stream\":true");
+    let resp = handle_proxy(AxumState(state), messages_request("gkstream", &body)).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    let text = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(text.contains("plugin: wasm converted"), "客户端必须收到 WASM 转换的正文: {text}");
+    assert!(text.contains("message_stop"), "客户端必须收到终态: {text}");
+    server.abort();
+}
+
 /// 行为 3（extra=reject）：契约声明 reject 且请求带未建模顶层字段 → 400，
 /// 错误含字段名与声明出处（package / endpoint / client_format / extra_fields=reject）。
 #[tokio::test]
