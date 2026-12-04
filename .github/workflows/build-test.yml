@@ -58,6 +58,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check platform catalog preparation syntax
+        run: node --check scripts/prepare-platform-catalog.mjs
+
       # yarn@4(berry) 经 packageManager 字段解析。
       - name: Enable corepack (yarn@4 via packageManager field)
         run: corepack enable
