@@ -41,7 +41,7 @@ const OPENAI_UPSTREAM: &str = r#"{
     "message": {
       "role": "assistant", "content": null,
       "tool_calls": [{"id": "call_1", "type": "function",
-        "function": {"name": "get_weather", "arguments": "{\"city\":\"sf\"}}"}]
+        "function": {"name": "get_weather", "arguments": "{\"city\":\"sf\"}"}}]
     },
     "finish_reason": "tool_calls"
   }],
@@ -373,6 +373,44 @@ async fn cross_protocol_plugin_chat_via_wasm() {
     assert_eq!(outbound["messages"][0]["role"], "user");
 }
 
+/// 固定响应夹具：run 原样返回请求，response 返回 Anthropic 消息。
+fn semantic_fixture_module() -> Vec<u8> {
+    const RESPONSE: &str = r#"{"id":"msg_1","type":"message","role":"assistant","model":"demo-model","content":[{"type":"tool_use","id":"call_1","name":"get_weather","input":{"city":"sf"}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":7,"output_tokens":4}}"#;
+    fn leb(mut n: u64) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        loop {
+            let byte = (n & 0x7f) as u8;
+            n >>= 7;
+            bytes.push(if n == 0 { byte } else { byte | 0x80 });
+            if n == 0 { return bytes; }
+        }
+    }
+    fn section(module: &mut Vec<u8>, id: u8, data: &[u8]) {
+        module.push(id);
+        module.extend(leb(data.len() as u64));
+        module.extend_from_slice(data);
+    }
+    let mut module = b"\0asm\x01\0\0\0".to_vec();
+    section(&mut module, 1, &[2, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 2, 0x7f, 0x7f, 1, 0x7e]);
+    section(&mut module, 3, &[3, 0, 1, 1]);
+    section(&mut module, 5, &[1, 0, 1]);
+    section(&mut module, 7, &[4, 6, b'm', b'e', b'm', b'o', b'r', b'y', 2, 0, 5, b'a', b'l', b'l', b'o', b'c', 0, 0, 3, b'r', b'u', b'n', 0, 1, 8, b'r', b'e', b's', b'p', b'o', b'n', b's', b'e', 0, 2]);
+    let mut code = vec![3, 4, 0, 0x41, 0, 0x0b, 5, 0, 0x20, 1, 0xad, 0x0b];
+    let mut response = vec![0, 0x42];
+    let mut packed = leb((8192_u64 << 32) | RESPONSE.len() as u64);
+    if packed.last().unwrap() & 0x40 != 0 { *packed.last_mut().unwrap() |= 0x80; packed.push(0); }
+    response.extend(packed);
+    response.push(0x0b);
+    code.extend(leb(response.len() as u64));
+    code.extend(response);
+    section(&mut module, 10, &code);
+    let mut data = vec![1, 0, 0x41, 0x80, 0xc0, 0, 0x0b];
+    data.extend(leb(RESPONSE.len() as u64));
+    data.extend(RESPONSE.as_bytes());
+    section(&mut module, 11, &data);
+    module
+}
+
 /// 行为 2（双客户端等价 + 样本归档）：同一上游响应对 anthropic（wasm 跨协议）/
 /// openai（同协议直配）两客户端各走完整链，提取工具调用 id/名称/参数、停止原因、
 /// usage 落样本文件；断言三类字段逐字段等价（对比脚本
@@ -382,7 +420,16 @@ async fn dual_client_semantic_equivalence_with_samples() {
     let _home = HomeGuard::new();
     let upstream = spawn_stub(OPENAI_UPSTREAM).await;
     let state = make_state(three_file_db().await.0).await;
-    install_wasm_acme(&state.db, &_home, None).await;
+    let module = semantic_fixture_module();
+    let mut manifest: serde_json::Value = serde_json::from_str(&wasm_manifest_json(None)).unwrap();
+    manifest["entries"][0]["wasm"]["sha256"] = format!("{:x}", Sha256::digest(&module)).into();
+    for contract in manifest["entries"][0]["contract"].as_array_mut().unwrap() {
+        if contract["operation"] == "convert_response" {
+            contract["binding"] = "response".into();
+        }
+    }
+    install_wasm_package(&state.db, &_home, manifest.to_string(), &[CODE]).await;
+    std::fs::write(_home.dir.path().join(".aidog/plugins/platform/acme/1.0.0/adapter.wasm"), module).unwrap();
     setup_plugin_group_openai(&state, "gkequiv", &upstream.0).await;
 
     let mut samples = serde_json::Map::new();
@@ -400,16 +447,44 @@ async fn dual_client_semantic_equivalence_with_samples() {
         assert_eq!(resp.status(), StatusCode::OK, "{name} 应成功");
         let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
         let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        samples.insert(
-            name.into(),
+        let sample = if name == "anthropic_client" {
+            assert_eq!(json["type"], "message");
+            assert_eq!(json["role"], "assistant");
+            assert_eq!(json["content"][0]["type"], "tool_use");
+            assert_eq!(json["stop_reason"], "tool_use");
+            serde_json::json!({
+                "tool_call_id": json["content"][0]["id"],
+                "tool_call_name": json["content"][0]["name"],
+                "tool_call_arguments": json["content"][0]["input"],
+                "stop_reason": "tool_use",
+                "usage": {"input_tokens": json["usage"]["input_tokens"], "output_tokens": json["usage"]["output_tokens"]},
+            })
+        } else {
+            assert_eq!(json["object"], "chat.completion");
+            assert_eq!(json["choices"][0]["message"]["role"], "assistant");
+            assert_eq!(json["choices"][0]["message"]["tool_calls"][0]["type"], "function");
+            assert_eq!(json["choices"][0]["finish_reason"], "tool_calls");
+            let arguments = json["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"].as_str().unwrap();
             serde_json::json!({
                 "tool_call_id": json["choices"][0]["message"]["tool_calls"][0]["id"],
                 "tool_call_name": json["choices"][0]["message"]["tool_calls"][0]["function"]["name"],
-                "tool_call_arguments": json["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"],
-                "stop_reason": json["choices"][0]["finish_reason"],
-                "usage": json["usage"],
-            }),
-        );
+                "tool_call_arguments": serde_json::from_str::<serde_json::Value>(arguments).unwrap(),
+                "stop_reason": "tool_use",
+                "usage": {"input_tokens": json["usage"]["prompt_tokens"], "output_tokens": json["usage"]["completion_tokens"]},
+            })
+        };
+        assert_eq!(sample, serde_json::json!({
+            "tool_call_id": "call_1", "tool_call_name": "get_weather",
+            "tool_call_arguments": {"city": "sf"}, "stop_reason": "tool_use",
+            "usage": {"input_tokens": 7, "output_tokens": 4},
+        }), "{name} 的必要字段必须完整且匹配夹具");
+        samples.insert(name.into(), sample);
+    }
+
+    {
+        let caps = upstream.1.lock().unwrap();
+        assert_eq!(caps.len(), 2, "两客户端均须调用同一假上游");
+        assert!(caps.iter().all(|cap| cap.uri == "/chat/completions"));
     }
 
     // 样本落盘归档（env 可重定向；CI 上传工件）。

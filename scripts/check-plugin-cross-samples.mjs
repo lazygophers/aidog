@@ -28,6 +28,22 @@ if (!a || !b) {
   process.exit(1);
 }
 const failures = [];
+for (const [name, sample] of [["anthropic_client", a], ["openai_client", b]]) {
+  for (const field of FIELDS) {
+    if (!Object.hasOwn(sample, field) || sample[field] == null) {
+      failures.push(`${name}: 缺少 ${field}`);
+    }
+  }
+  for (const field of ["tool_call_id", "tool_call_name", "stop_reason"]) {
+    if (typeof sample[field] !== "string" || sample[field].length === 0) failures.push(`${name}: ${field} 无效`);
+  }
+  if (!sample.tool_call_arguments || typeof sample.tool_call_arguments !== "object" || Array.isArray(sample.tool_call_arguments) || typeof sample.tool_call_arguments.city !== "string" || !sample.tool_call_arguments.city) {
+    failures.push(`${name}: tool_call_arguments 无效`);
+  }
+  for (const field of ["input_tokens", "output_tokens"]) {
+    if (!Number.isSafeInteger(sample.usage?.[field]) || sample.usage[field] < 0) failures.push(`${name}: usage.${field} 无效`);
+  }
+}
 for (const field of FIELDS) {
   const left = JSON.stringify(a[field]);
   const right = JSON.stringify(b[field]);
