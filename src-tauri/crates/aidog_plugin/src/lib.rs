@@ -36,7 +36,7 @@ pub use package::{
     check_platform_code, parse_package_manifest, EntryKind, PackageEntry, PackageManifest,
     ENTRY_KINDS,
 };
-pub use contract::{ensure_supported, validate_contract, EndpointContract, CLIENT_FORMATS, OPERATIONS};
+pub use contract::{ensure_supported, extra_fields_policy, validate_contract, EndpointContract, CLIENT_FORMATS, EXTRA_FIELDS_POLICIES, OPERATIONS};
 pub use runner::{
     CancelToken, HostFn, HostRegistry, ScriptError, ScriptErrorKind, ScriptLimits,
     DEFAULT_HOST_CALL_TIMEOUT, DEFAULT_INSTRUCTION_BUDGET, run_hook,

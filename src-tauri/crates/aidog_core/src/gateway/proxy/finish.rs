@@ -30,6 +30,8 @@ pub(crate) struct AttemptCtx {
     /// 客户端请求带 `stream_options.include_usage`（issue 71）：OpenAI Chat / Completions
     /// 客户端的流式 usage 块门控；其余客户端协议忽略。
     pub include_usage: bool,
+    /// issue #262：插件平台跨协议转换（仅非流式可达；流式请求不路由到插件平台）。
+    pub plugin: Option<super::forward::PluginChat>,
 }
 
 /// 非流式 2xx 成功响应处理：usage 提取 + 跨协议转换 + 模型回填 + 出站中间件 + 响应头透传。
@@ -60,18 +62,34 @@ pub(crate) async fn finish_nonstream(
     } else {
         ctx.quota_base_url.clone()
     };
-    // usage 借用：lossy 不经 to_string 中转。
+    // 请求私有计价身份（issue #277）：插件平台从路由快照钉死原始 code 与路由模型，
+    // 终态日志计价与余额预估共用，不回读 DB（转换失败 502 / 并发改动漂移防护）。
+    let billing_identity = route.plugin_entry.as_ref().map(|pinned| {
+        (
+            pinned.entry().code.clone(),
+            log.attempts
+                .last()
+                .and_then(|a| a.model.clone())
+                .filter(|m| !m.is_empty())
+                .unwrap_or_else(|| actual_model.to_string()),
+        )
+    });
     // issue 68 / 298：usage 抽取无平台差异（原 adapter 钩子为唯一实现，已删假设性 seam），
     // 直接调自由函数（= stream::extract_usage 同一实现）。
     let pa = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
     let (
-        input_tokens,
-        output_tokens,
-        cache_tokens,
-        cache_write_tokens,
-        cache_write_1h_tokens,
-        tool_counts,
-    ) = aidog_adapter::platform::usage::extract_usage(String::from_utf8_lossy(&body).as_ref());
+        (input_tokens, output_tokens, cache_tokens, cache_write_tokens, cache_write_1h_tokens, tool_counts),
+        (has_input, has_output, has_other),
+    ) = aidog_adapter::platform::usage::extract_usage_with_presence(String::from_utf8_lossy(&body).as_ref());
+    if route.plugin_entry.is_some() {
+        log.fee_state = Some(if has_input && has_output {
+            "known"
+        } else if has_input || has_output || has_other {
+            "incomplete"
+        } else {
+            "unknown"
+        }.to_string());
+    }
 
     // 实际模型口径（统计按上游自报模型聚合，2026-09-21）：actual_model 从路由目标模型改为
     // 上游响应自报的模型名，缺失回退客户端请求模型（用户口径，不回退路由映射名）。
@@ -112,6 +130,21 @@ pub(crate) async fn finish_nonstream(
     log.cache_write_tokens = cache_write_tokens;
     log.cache_write_1h_tokens = cache_write_1h_tokens;
     log.tool_call_counts = tool_counts;
+    // 插件按次工具费按请求钉死的原始 code 查价（platform_type=Unknown 时 wire 查价恒 0）。
+    let tool_cost_usd = match &billing_identity {
+        Some((code, _)) => {
+            let refs: Vec<(&str, i64)> = log
+                .tool_call_counts
+                .iter()
+                .map(|(k, n)| (k.as_str(), *n))
+                .collect();
+            crate::gateway::billing::tools_cost(
+                crate::gateway::billing::default_tools_pricing(code).as_ref(),
+                &refs,
+            )
+        }
+        None => chat_tool_cost_usd(&route.platform.platform_type, &log.tool_call_counts),
+    };
 
     // 缓存亲和（票 magpie-08）：聊天主路径响应侧记录缓存信号（cache_affinity 开才有关键）。
     if let Some(key) = &ctx.cache_key {
@@ -128,7 +161,29 @@ pub(crate) async fn finish_nonstream(
     // openai chat completion JSON（含 tool_calls）而非 anthropic messages → "empty or malformed (200)"。
     // 这里补齐：同协议透传跳过；否则按 (wire=target, client=source) 转换。返回 None 表示无需转换，透传原文。
     let mut response_drops: Vec<String> = Vec::new();
-    let body = if !same_protocol_passthrough {
+    let body = if let Some(plugin) = &ctx.plugin {
+        let converted = serde_json::from_slice::<Value>(&body)
+            .map_err(|error| error.to_string())
+            .and_then(|upstream| plugin.adapter.adapt(&plugin.endpoint, "convert_response", plugin.client_format, &upstream).map_err(|error| error.message()));
+        match converted {
+            Ok(value) => serde_json::to_vec(&value).unwrap_or_default(),
+            Err(error) => {
+                let message = format!("plugin convert_response failed: {error}");
+                let error_body = adapter::wire_error_body(source_protocol, "api_error", &message).to_string();
+                log.status_code = 502;
+                log.user_response_body = if log_settings.log_user_request { error_body.clone() } else { String::new() };
+                log.user_response_headers = r#"{"content-type":"application/json"}"#.to_string();
+                let created_at_ms = log.created_at;
+                super::log::queue_upsert_with_billing(state, log, log_settings, billing_identity.clone()).await;
+                spawn_rate_limit(state, route.platform.id, upstream_resp_headers, tracing::Span::current());
+                spawn_estimate(state, route.platform.id, &route.platform.platform_type, quota_base_url, eff_api_key.to_string(), actual_model.to_string(), route.platform.extra.clone(), input_tokens, output_tokens, cache_tokens, cache_write_tokens, cache_write_1h_tokens, coding_plan, created_at_ms, tool_cost_usd, 0, true, billing_identity.clone(), tracing::Span::current());
+                let mut response = (StatusCode::BAD_GATEWAY, error_body).into_response();
+                response.headers_mut().insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static("application/json"));
+                inject_trace_header(&mut response);
+                return response;
+            }
+        }
+    } else if !same_protocol_passthrough {
         let upstream_json: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
         // issue #176：响应侧原生服务端事件的丢弃留痕（识别与转换共用 adapter 判定）
         response_drops =
@@ -184,7 +239,7 @@ pub(crate) async fn finish_nonstream(
                 };
                 log.user_response_headers = r#"{"content-type":"application/json"}"#.to_string();
                 let created_at_ms = log.created_at;
-                upsert_log(state, log, log_settings).await;
+                super::log::queue_upsert_with_billing(state, log, log_settings, billing_identity.clone()).await;
                 spawn_rate_limit(
                     state,
                     route.platform.id,
@@ -206,9 +261,10 @@ pub(crate) async fn finish_nonstream(
                     cache_write_1h_tokens,
                     coding_plan,
                     created_at_ms,
-                    chat_tool_cost_usd(&route.platform.platform_type, &log.tool_call_counts),
+                    tool_cost_usd,
                     0,    // chat 路径无按次计量次数
                     true, // 额度窗口执行范围：聊天计入
+                    billing_identity.clone(),
                     tracing::Span::current(),
                 );
                 tracing::info!(
@@ -313,7 +369,7 @@ pub(crate) async fn finish_nonstream(
         "request completed"
     );
     let created_at_ms = log.created_at;
-    upsert_log(state, log, log_settings).await;
+    super::log::queue_upsert_with_billing(state, log, log_settings, billing_identity.clone()).await;
 
     // ── 上游速率限制余量落库（后台）──
     spawn_rate_limit(
@@ -339,9 +395,10 @@ pub(crate) async fn finish_nonstream(
         cache_write_1h_tokens,
         coding_plan,
         created_at_ms,
-        chat_tool_cost_usd(&route.platform.platform_type, &log.tool_call_counts),
+        tool_cost_usd,
         0,    // chat 路径无按次计量次数
         true, // 额度窗口执行范围：聊天计入
+        billing_identity.clone(),
         tracing::Span::current(),
     );
 

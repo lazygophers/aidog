@@ -128,6 +128,25 @@ fn manifest_json(protocols: &[&str], base_url: &str) -> String {
 /// 安装 acme 包（platform 条目，声明 protocols，模型价 input 1.0 / output 2.0 $/M，
 /// 即 price_data 每 token 1e-6 / 2e-6 $）。
 async fn install_acme(db: &aidog_db::Db, protocols: &[&str], base_url: &str) {
+    install_acme_with_model(
+        db,
+        protocols,
+        base_url,
+        r#"{"model_id":"demo-model","price":{"input":0.000001,"output":0.000002}}"#,
+        Some(32768),
+    )
+    .await;
+}
+
+/// 带条目定制的安装（issue #278 回归用）：`price_data` / `max_output_tokens` 可注入
+/// thinking_toggleable、max_output_tokens 等出站闸门字段。
+async fn install_acme_with_model(
+    db: &aidog_db::Db,
+    protocols: &[&str],
+    base_url: &str,
+    price_data: &str,
+    max_output_tokens: Option<i64>,
+) {
     install_plugin_package(
         db,
         PluginPackageInstall {
@@ -165,10 +184,10 @@ async fn install_acme(db: &aidog_db::Db, protocols: &[&str], base_url: &str) {
                 capabilities: vec!["text".into()],
                 builtin_tools_excluded: vec![],
                 max_input_tokens: Some(131072),
-                max_output_tokens: Some(32768),
+                max_output_tokens,
                 context_window: Some(131072),
                 official: true,
-                price_data: r#"{"model_id":"demo-model","price":{"input":0.000001,"output":0.000002}}"#.into(),
+                price_data: price_data.into(),
                 updated_at: 0,
             }],
         },
@@ -183,6 +202,7 @@ async fn setup_plugin_group(
     state: &Arc<ProxyState>,
     gk: &str,
     code: &str,
+    protocol: &str,
     base_url: &str,
     models_json: &str,
 ) -> u64 {
@@ -192,9 +212,7 @@ async fn setup_plugin_group(
             code: code.into(),
             name: "插件平台".into(),
             quota_contract: false,
-            endpoints_json: format!(
-                r#"[{{"protocol":"anthropic","base_url":"{base_url}"}}]"#
-            ),
+            endpoints_json: format!(r#"[{{"protocol":"{protocol}","base_url":"{base_url}"}}]"#),
         },
     )
     .await
@@ -276,7 +294,7 @@ fn chat_body(model: &str) -> String {
 async fn unregistered_plugin_platform_rejected_for_nonstream_chat() {
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
-    setup_plugin_group(&state, "gkghost", "ghost-1/noplatform", &upstream.0, "{}").await;
+    setup_plugin_group(&state, "gkghost", "ghost-1/noplatform", "anthropic", &upstream.0, "{}").await;
 
     let resp = handle_proxy(
         AxumState(state.clone()),
@@ -307,6 +325,7 @@ async fn registered_plugin_platform_forwards_nonstream_and_bills_raw_code() {
         &state,
         "gkplug",
         CODE,
+        "anthropic",
         &upstream.0,
         r#"{"default":["demo-model","demo-model-b"]}"#,
     )
@@ -378,6 +397,169 @@ async fn registered_plugin_platform_forwards_nonstream_and_bills_raw_code() {
     assert_eq!(row.attempts[0].exclusion, None, "成功尝试无排除项");
     assert!(row.attempts[0].error.is_empty(), "成功尝试无错误");
     assert_eq!(row.attempts[0].model.as_deref(), Some("demo-model"));
+}
+
+#[tokio::test]
+async fn plugin_nonstream_records_raw_usage_and_missing_fields() {
+    use axum::routing::any;
+    let app = axum::Router::new().fallback(any(|| async {
+        (
+            [("content-type", "application/json")],
+            r#"{"id":"msg_1","type":"message","role":"assistant","model":"demo-model","content":[{"type":"text","text":"hi"}],"stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":0,"cache_read_input_tokens":7,"cache_creation_input_tokens":3}}"#,
+        )
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let base_url = format!("http://{addr}");
+    let state = make_state(three_file_db().await.0).await;
+    install_acme(&state.db, &["anthropic"], &base_url).await;
+    setup_plugin_group(&state, "gkusage", CODE, "anthropic", &base_url, r#"{"default":["demo-model"]}"#).await;
+
+    let resp = handle_proxy(
+        AxumState(state.clone()),
+        messages_request("gkusage", &chat_body("requested-model")),
+    ).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    flush_log_queue(&state).await;
+    let logs = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
+    let summary = logs.iter().find(|l| l.group_key == "gkusage" && l.status_code == 200).unwrap();
+    let row = aidog_logs::get_proxy_log(&state.db, &summary.id).await.unwrap().unwrap();
+    assert_eq!(row.input_tokens, 5);
+    assert_eq!(row.output_tokens, 0);
+    assert_eq!(row.cache_tokens, 7);
+    assert_eq!(row.cache_write_tokens, 3);
+    assert_eq!(row.cache_write_1h_tokens, 0);
+    assert_eq!(row.fee_state.as_deref(), Some("known"));
+    assert!((row.est_cost - 5e-6).abs() < 1e-9);
+}
+
+#[tokio::test]
+async fn plugin_nonstream_zero_missing_and_cache_only() {
+    use axum::routing::any;
+    for (usage, expected_state, price, expected_cost) in [
+        (r#"{"input_tokens":0,"output_tokens":0}"#, "known", r#"{"price":{"unit":"request","unit_price":0.1}}"#, 0.1),
+        (r#"{}"#, "unknown", r#"{"price":{"unit":"char","unit_price":0.1}}"#, 0.0),
+        (r#"{"cache_read_input_tokens":7}"#, "incomplete", r#"{"price":{"input":0.000001,"cache_read":0.000002}}"#, 14e-6),
+    ] {
+        let body = format!(r#"{{"id":"msg","type":"message","role":"assistant","model":"demo-model","content":[{{"type":"text","text":"hi"}}],"stop_reason":"end_turn","usage":{usage}}}"#);
+        let app = axum::Router::new().fallback(any(move || {
+            let body = body.clone();
+            async move { ([ ("content-type", "application/json") ], body) }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let base_url = format!("http://{addr}");
+        let state = make_state(three_file_db().await.0).await;
+        install_acme(&state.db, &["anthropic"], &base_url).await;
+        state.db.call_traced(None, std::panic::Location::caller(), move |conn| {
+            conn.execute("UPDATE model_entry SET price_data = ?1 WHERE platform_code = ?2 AND model_id = 'demo-model'", rusqlite::params![price, CODE])
+        }).await.unwrap();
+        setup_plugin_group(&state, "gkpresence", CODE, "anthropic", &base_url, r#"{"default":["demo-model"]}"#).await;
+        let response = handle_proxy(AxumState(state.clone()), messages_request("gkpresence", &chat_body("requested-model"))).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        flush_log_queue(&state).await;
+        let logs = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
+        let summary = logs.iter().find(|l| l.group_key == "gkpresence" && l.status_code == 200).unwrap();
+        let row = aidog_logs::get_proxy_log(&state.db, &summary.id).await.unwrap().unwrap();
+        assert_eq!(row.fee_state.as_deref(), Some(expected_state));
+        assert_eq!(row.cache_tokens, if expected_state == "incomplete" { 7 } else { 0 });
+        assert!((row.est_cost - expected_cost).abs() < 1e-9, "{} != {expected_cost}", row.est_cost);
+    }
+}
+
+#[tokio::test]
+async fn plugin_nonstream_settlement_uses_routed_model_for_log_and_balance() {
+    use axum::routing::any;
+    for (usage, price, expected, state_name, cache) in [
+        (r#"{"input_tokens":0,"output_tokens":0}"#, r#"{"price":{"unit":"request","unit_price":0.1}}"#, 0.1, "known", 0),
+        (r#"{"cache_read_input_tokens":7}"#, r#"{"price":{"input":0.000001,"cache_read":0.000002}}"#, 14e-6, "incomplete", 7),
+    ] {
+        let body = format!(r#"{{"id":"msg","type":"message","role":"assistant","model":"reported-model","content":[{{"type":"text","text":"hi"}}],"stop_reason":"end_turn","usage":{usage}}}"#);
+        let app = axum::Router::new().fallback(any(move || {
+            let body = body.clone();
+            async move { ([ ("content-type", "application/json") ], body) }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let base_url = format!("http://{addr}");
+        let state = make_state(three_file_db().await.0).await;
+        install_acme(&state.db, &["anthropic"], &base_url).await;
+        state.db.call_traced(None, std::panic::Location::caller(), move |conn| {
+            conn.execute("UPDATE model_entry SET price_data = ?1 WHERE platform_code = ?2 AND model_id = 'demo-model'", rusqlite::params![price, CODE])
+        }).await.unwrap();
+        let id = setup_plugin_group(&state, "gksettle", CODE, "anthropic", &base_url, r#"{"default":["demo-model"]}"#).await;
+        state.db.call_platform_traced(None, std::panic::Location::caller(), move |conn| {
+            conn.execute("UPDATE platform SET est_balance_remaining = 100, last_real_query_at = ?1, manual_budgets = ?2 WHERE id = ?3", rusqlite::params![aidog_db::now(), r#"[{"id":"b1","kind":"total","unit":"usd","amount":10.0,"enabled":true}]"#, id as i64])
+        }).await.unwrap();
+        let response = handle_proxy(AxumState(state.clone()), messages_request("gksettle", &chat_body("requested-model"))).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        flush_log_queue(&state).await;
+        let logs = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
+        let summary = logs.iter().find(|l| l.group_key == "gksettle" && l.status_code == 200).unwrap();
+        let row = aidog_logs::get_proxy_log(&state.db, &summary.id).await.unwrap().unwrap();
+        assert_eq!(row.actual_model, "reported-model");
+        assert_eq!(row.attempts.last().unwrap().model.as_deref(), Some("demo-model"));
+        assert_eq!((row.input_tokens, row.output_tokens, row.cache_tokens), (0, 0, cache));
+        assert_eq!(row.fee_state.as_deref(), Some(state_name));
+        assert!((row.est_cost - expected).abs() < 1e-9);
+        let mut platform = aidog_db::get_platform(&state.db, id).await.unwrap().unwrap();
+        for _ in 0..100 {
+            if platform.estimate_count > 0 && (platform.manual_budgets[0].consumed - expected).abs() < 1e-9 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            platform = aidog_db::get_platform(&state.db, id).await.unwrap().unwrap();
+        }
+        assert!(platform.estimate_count > 0, "settlement did not finish");
+        assert!((100.0 - platform.est_balance_remaining - row.est_cost).abs() < 1e-9);
+        assert!((platform.manual_budgets[0].consumed - row.est_cost).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn plugin_usage_presence_distinguishes_zero_missing_and_partial() {
+    let extract = aidog_adapter::platform::usage::extract_usage_with_presence;
+    assert_eq!(extract(r#"{"usage":{"input_tokens":0,"output_tokens":0}}"#).1, (true, true, false));
+    assert_eq!(extract(r#"{"usage":{}}"#).1, (false, false, false));
+    assert_eq!(extract(r#"{"usage":{"cache_read_input_tokens":7}}"#).1, (false, false, true));
+    assert_eq!(extract(r#"{"usage":{"input_tokens":null,"prompt_tokens":4,"output_tokens":0}}"#).1, (false, true, false));
+    assert_eq!(extract(r#"{"usage":{"input_tokens":4,"output_tokens":2,"cachedContentTokenCount":1}}"#).1, (false, false, true));
+    assert_eq!(extract(r#"{"usage":{"prompt_tokens":0}}"#).1, (true, false, false));
+}
+
+#[tokio::test]
+async fn plugin_nonstream_price_matrix() {
+    let cases = [
+        ("peak", r#"{"price":{"input":0.000001,"output":0.000002,"peak":{"input":0.000004,"output":0.000005}}}"#, 35e-6),
+        ("tier", r#"{"price":{"input":0.000001,"output":0.000002,"context_tiers":[{"min_tokens":5,"input":0.000003,"output":0.000004}]}}"#, 81e-6),
+        ("missing", r#"{}"#, 72e-6),
+        ("request", r#"{"price":{"unit":"request","unit_price":0.1}}"#, 0.1),
+        ("char", r#"{"price":{"unit":"char","unit_price":0.1}}"#, 0.0),
+        ("second", r#"{"price":{"unit":"second","unit_price":0.1}}"#, 0.0),
+    ];
+    for (name, price, expected) in cases {
+        let upstream = spawn_recording_upstream(None).await;
+        let state = make_state(three_file_db().await.0).await;
+        install_acme(&state.db, &["anthropic"], &upstream.0).await;
+        let price = price.to_string();
+        state.db.call_traced(None, std::panic::Location::caller(), move |conn| {
+            conn.execute("UPDATE model_entry SET price_data = ?1 WHERE platform_code = ?2 AND model_id = 'demo-model'", rusqlite::params![price, CODE])
+        }).await.unwrap();
+        setup_plugin_group(&state, name, CODE, "anthropic", &upstream.0, r#"{"default":["demo-model"]}"#).await;
+        state.db.call_platform_traced(None, std::panic::Location::caller(), |conn| {
+            conn.execute("UPDATE platform SET extra = ?1 WHERE platform_type = ?2", rusqlite::params![r#"{"peak":[{"start_hour":0,"end_hour":24,"multiplier":3.0}]}"#, CODE])
+        }).await.unwrap();
+        let response = handle_proxy(AxumState(state.clone()), messages_request(name, &chat_body("requested-model"))).await;
+        assert_eq!(response.status(), StatusCode::OK, "{name}");
+        flush_log_queue(&state).await;
+        let logs = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
+        let summary = logs.iter().find(|l| l.group_key == name && l.status_code == 200).unwrap();
+        let row = aidog_logs::get_proxy_log(&state.db, &summary.id).await.unwrap().unwrap();
+        assert!((row.est_cost - expected).abs() < 1e-9, "{name}: {} != {expected}", row.est_cost);
+    }
 }
 
 /// 行为 3：停用包后候选选取排除该插件平台；启用即恢复（单元级，candidates 链）。
@@ -467,7 +649,7 @@ async fn wire_mismatch_request_rejected() {
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
     install_acme(&state.db, &["anthropic"], &upstream.0).await;
-    setup_plugin_group(&state, "gkmismatch", CODE, &upstream.0, "{}").await;
+    setup_plugin_group(&state, "gkmismatch", CODE, "anthropic", &upstream.0, "{}").await;
 
     let resp = handle_proxy(
         AxumState(state.clone()),
@@ -498,6 +680,7 @@ async fn model_class_failure_excludes_pair_and_keeps_platform_health() {
         &state,
         "gkfail",
         CODE,
+        "anthropic",
         &upstream.0,
         r#"{"default":["demo-fail","demo-model"]}"#,
     )
@@ -552,7 +735,7 @@ async fn disabled_package_platform_not_routable_end_to_end() {
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
     install_acme(&state.db, &["anthropic"], &upstream.0).await;
-    setup_plugin_group(&state, "gkdead", CODE, &upstream.0, "{}").await;
+    setup_plugin_group(&state, "gkdead", CODE, "anthropic", &upstream.0, "{}").await;
     set_plugin_package_enabled(&state.db, "acme".into(), false)
         .await
         .unwrap();
@@ -568,5 +751,67 @@ async fn disabled_package_platform_not_routable_end_to_end() {
         upstream.1.lock().unwrap().len(),
         0,
         "不得触达上游"
+    );
+}
+
+/// 行为 8（issue #278 R2）：插件模型条目的出站闸门生效——条目 max_output_tokens=8 时
+/// 客户端 max_tokens=64 被裁到 8。插件 model_entry 按插件原始 code 落库，闸门预取键
+/// 由 platform wire 名（"unknown"，恒 miss）改为插件 code 后命中。
+#[tokio::test]
+async fn plugin_model_entry_gates_cap_outbound_max_tokens() {
+    let upstream = spawn_recording_upstream(None).await;
+    let state = make_state(three_file_db().await.0).await;
+    install_acme_with_model(
+        &state.db,
+        &["openai"],
+        &upstream.0,
+        r#"{"model_id":"demo-model","price":{"input":0.000001,"output":0.000002}}"#,
+        Some(8),
+    )
+    .await;
+    setup_plugin_group(&state, "gkcap", CODE, "openai", &upstream.0, "{}").await;
+
+    let resp = handle_proxy(
+        AxumState(state.clone()),
+        openai_request("gkcap", &chat_body("demo-model")),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let caps = upstream.1.lock().unwrap();
+    assert_eq!(caps.len(), 1, "恰一次上游调用");
+    let outbound: serde_json::Value = serde_json::from_str(&caps[0].body).unwrap();
+    assert_eq!(outbound["model"], "demo-model");
+    assert_eq!(
+        outbound["max_tokens"], 8,
+        "出站 max_tokens 应按插件条目上限裁到 8: {outbound}"
+    );
+}
+
+/// 行为 9（issue #278 R2）：条目 `thinking_toggleable: false`（强制思考）时，客户端显式
+/// 禁用参数（reasoning_effort:"none"）在出站被剥除（hooks::strip_disable_shaped_params）。
+/// 闸门键未修复时条目查不到 → forced=false → 禁用参数原样上送。
+#[tokio::test]
+async fn plugin_forced_thinking_model_strips_disable_params() {
+    let upstream = spawn_recording_upstream(None).await;
+    let state = make_state(three_file_db().await.0).await;
+    install_acme_with_model(
+        &state.db,
+        &["openai"],
+        &upstream.0,
+        r#"{"model_id":"demo-model","price":{"input":0.000001,"output":0.000002},"thinking_toggleable":false}"#,
+        Some(32768),
+    )
+    .await;
+    setup_plugin_group(&state, "gkthink", CODE, "openai", &upstream.0, "{}").await;
+    let body = r#"{"model":"demo-model","max_tokens":64,"stream":false,"reasoning_effort":"none","messages":[{"role":"user","content":"hi"}]}"#;
+
+    let resp = handle_proxy(AxumState(state.clone()), openai_request("gkthink", body)).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let caps = upstream.1.lock().unwrap();
+    let outbound: serde_json::Value = serde_json::from_str(&caps[0].body).unwrap();
+    assert_eq!(outbound["model"], "demo-model");
+    assert!(
+        outbound.get("reasoning_effort").is_none(),
+        "强制思考模型应剥客户端显式禁用参数: {outbound}"
     );
 }
