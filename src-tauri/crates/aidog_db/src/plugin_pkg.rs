@@ -104,12 +104,49 @@ pub fn get_plugin_package(
     }
 }
 
+/// 读取已安装版本的来源；旧记录的来源为 unknown。
+#[track_caller]
+pub fn plugin_package_install_source(
+    db: &Db,
+    id: String,
+) -> impl std::future::Future<Output = Result<Option<String>, String>> + '_ {
+    let caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, caller, move |conn| {
+            conn.query_row("SELECT install_source FROM plugin_package WHERE id = ?1", params![id], |row| row.get(0)).optional()
+        }).await.map_err(|error| error.to_string())
+    }
+}
+
+/// 原子读取更新前的版本、来源和安装代次。
+#[track_caller]
+pub fn plugin_package_install_identity(
+    db: &Db,
+    id: String,
+) -> impl std::future::Future<Output = Result<Option<(String, String, String)>, String>> + '_ {
+    let caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, caller, move |conn| {
+            conn.query_row("SELECT version, install_source, install_generation FROM plugin_package WHERE id = ?1", params![id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?))).optional()
+        }).await.map_err(|error| error.to_string())
+    }
+}
+
 /// 安装 / 升级：单事务完成包行 + 条目行 + 镜像行 + 旧版本残留清理。
 #[track_caller]
 pub fn install_plugin_package(
     db: &Db,
     input: PluginPackageInstall,
 ) -> impl std::future::Future<Output = Result<(), String>> + '_ {
+    install_plugin_package_with_source(db, input, "sideload")
+}
+
+#[track_caller]
+pub fn install_plugin_package_with_source<'a>(
+    db: &'a Db,
+    input: PluginPackageInstall,
+    source: &'static str,
+) -> impl std::future::Future<Output = Result<(), String>> + 'a {
     let __db_caller = std::panic::Location::caller();
     async move {
         db.call_traced(None, __db_caller, move |conn| {
@@ -127,10 +164,10 @@ pub fn install_plugin_package(
             let ts = now();
             tx.execute(
                 // enabled 不进 ON CONFLICT UPDATE：升级/重装保留用户启停选择（#363）。
-                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1)
+                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled, install_source, install_generation)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9)
                  ON CONFLICT(id) DO UPDATE SET
-                   version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6, trusted_author_fp = ?7",
+                   version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6, trusted_author_fp = ?7, install_source = ?8, install_generation = ?9",
                 params![
                     input.package.id,
                     input.package.version,
@@ -138,7 +175,9 @@ pub fn install_plugin_package(
                     input.package.manifest_json,
                     input.package.installed_at,
                     ts,
-                    input.package.trusted_author_fp
+                    input.package.trusted_author_fp,
+                    source,
+                    uuid::Uuid::new_v4().to_string()
                 ],
             )?;
 

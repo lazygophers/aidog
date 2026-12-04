@@ -400,6 +400,20 @@ CREATE TABLE IF NOT EXISTS plugin_entry (
         "ALTER TABLE plugin_package ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1",
         [],
     );
+    let has_install_source = conn.prepare("PRAGMA table_info(plugin_package)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .iter().any(|name| name == "install_source");
+    if !has_install_source {
+        conn.execute("ALTER TABLE plugin_package ADD COLUMN install_source TEXT NOT NULL DEFAULT 'unknown'", [])?;
+    }
+    let has_install_generation = conn.prepare("PRAGMA table_info(plugin_package)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .iter().any(|name| name == "install_generation");
+    if !has_install_generation {
+        conn.execute("ALTER TABLE plugin_package ADD COLUMN install_generation TEXT NOT NULL DEFAULT ''", [])?;
+    }
     conn.execute_batch(
         r#"CREATE TABLE IF NOT EXISTS plugin_trusted_author (
     fingerprint TEXT NOT NULL PRIMARY KEY,

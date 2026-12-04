@@ -140,6 +140,7 @@ rpc_routes! {
     readonly aidog_core::plugin_cmd::plugin_catalog_list,
     readonly aidog_core::plugin_cmd::plugin_catalog_preview,
     mutating aidog_core::plugin_cmd::plugin_catalog_install,
+    mutating aidog_core::plugin_cmd::plugin_catalog_update,
     readonly aidog_core::plugin_cmd::plugin_sideload_inspect,
     mutating aidog_core::plugin_cmd::plugin_trusted_author_add,
     readonly aidog_core::plugin_cmd::plugin_trusted_author_list,

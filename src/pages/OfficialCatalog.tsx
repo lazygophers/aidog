@@ -39,7 +39,7 @@ export function OfficialCatalog() {
         <Button data-testid={`catalog-preview-${entry.id}-${entry.version}`} disabled={busy} onClick={() => void run(async () => {
           const codes = await invoke<string[]>("plugin_catalog_preview", { id: entry.id, version: entry.version, sha256: entry.sha256 });
           setOverrides(codes); setConfirmed([]); setSelection(entry);
-        })}>{t("plugins.addPlugin")}</Button>
+        })}>{t(installed.some((item) => item.id === entry.id) ? "plugins.claudeUpdate" : "plugins.addPlugin")}</Button>
       </li>)}
     </ul>
     {selection && <div className="flex flex-col gap-2 rounded-md border p-3">
@@ -51,9 +51,9 @@ export function OfficialCatalog() {
       </label>)}
       <div dir={i18n.dir() === "rtl" ? "ltr" : undefined} className="flex gap-2">
         <Button data-testid="catalog-confirm-install" disabled={busy || confirmed.length !== overrides.length} onClick={() => void run(async () => {
-          await invoke("plugin_catalog_install", { id: selection.id, version: selection.version, sha256: selection.sha256, confirmOverrideCodes: confirmed });
+          await invoke(installed.some((item) => item.id === selection.id) ? "plugin_catalog_update" : "plugin_catalog_install", { id: selection.id, version: selection.version, sha256: selection.sha256, confirmOverrideCodes: confirmed });
           setSelection(null); await refresh();
-        })}>{t("plugins.addPlugin")}</Button>
+        })}>{t(installed.some((item) => item.id === selection.id) ? "plugins.claudeUpdate" : "plugins.addPlugin")}</Button>
         <Button variant="outline" disabled={busy} onClick={() => setSelection(null)}>{t("common.cancel")}</Button>
       </div>
     </div>}
