@@ -404,7 +404,7 @@ pub(crate) struct RouteInputs {
     /// 中注册为 platform 条目的平台 → 条目 preset 声明且平台端点确实存在的标准 wire 协议集
     /// （声明 ∩ 端点实存）。仅非流式聊天（`plugin_chat=Some(请求 wire)`）按请求协议核验；
     /// 请求协议不在集内的平台由 Unknown 守卫照旧拒绝。
-    pub(crate) plugin_verified: HashMap<u64, Vec<Protocol>>,
+    pub(crate) plugin_verified: HashMap<u64, PluginRouteCapability>,
 }
 
 impl RouteInputs {
@@ -424,7 +424,7 @@ impl RouteInputs {
             RouteFail::new(RouteFailReason::InternalRead(e.into()))
         })?;
         let mut disabled_ids = HashSet::new();
-        let mut plugin_verified: HashMap<u64, Vec<Protocol>> = HashMap::new();
+        let mut plugin_verified: HashMap<u64, PluginRouteCapability> = HashMap::new();
         for gp in &group_platforms {
             let code = if gp.platform.platform_type == Protocol::Unknown {
                 let raw = db::platform_raw_type(db, gp.platform.id).await.map_err(|e| {
@@ -487,11 +487,17 @@ impl RouteInputs {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct PluginRouteCapability {
+    direct: Vec<Protocol>,
+    cross: Vec<(Protocol, Protocol)>,
+}
+
 /// 插件平台注册身份核验（issue #267）：原始 code 须在活动包清单（enabled 包 + active 条目）
 /// 中注册为 platform 条目；返回该平台可承接的标准 wire 协议全集 = 条目 preset 声明的协议
 /// ∩ 平台端点列表实存协议（per-request：守卫按请求 wire 是否在此集内放行，转发按 endpoint
 /// 选同一 wire，不会落到清单未声明的协议）。未注册 / 停用 / 无可承接 wire → None（保持拒绝）。
-async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Option<Vec<Protocol>> {
+async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Option<PluginRouteCapability> {
     let (_entry_id, manifest_json) =
         db::active_plugin_manifest(db, code.to_string()).await.ok()??;
     let manifest = aidog_plugin::parse_package_manifest(&manifest_json).ok()?;
@@ -502,7 +508,8 @@ async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Opt
     // preset.endpoints 形状对齐 validate_preset：对象含 default 分支（数组）。
     let declared = entry.preset.get("endpoints")?.get("default")?.as_array()?;
     let mut wires: Vec<Protocol> = Vec::new();
-    for ep in declared {
+    let mut cross = Vec::new();
+    for (index, ep) in declared.iter().enumerate() {
         let Some(proto) = ep.get("protocol").and_then(|v| v.as_str()) else {
             continue;
         };
@@ -511,23 +518,40 @@ async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Opt
             && platform.endpoints.iter().any(|pe| pe.protocol == wire)
             && !wires.contains(&wire)
         {
-            wires.push(wire);
+            wires.push(wire.clone());
+        }
+        if wire == Protocol::Unknown || !platform.endpoints.iter().any(|pe| pe.protocol == wire) || entry.wasm.is_none() {
+            continue;
+        }
+        let endpoint = format!("default/{index}");
+        for (client, format) in [
+            (Protocol::Anthropic, "claude_code"),
+            (Protocol::OpenAI, "codex_tui"),
+            (Protocol::OpenAIResponses, "codex_tui"),
+            (Protocol::OpenAICompletions, "codex_tui"),
+            (Protocol::Gemini, "default"),
+        ] {
+            if aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_request", format).is_ok()
+                && aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_response", format).is_ok()
+            {
+                cross.push((wire.clone(), client));
+            }
         }
     }
-    (!wires.is_empty()).then_some(wires)
+    (!wires.is_empty()).then_some(PluginRouteCapability { direct: wires, cross })
 }
 
 /// 插件平台按请求 wire 放行判定（issue #267 per-request）：请求 wire 在该平台「声明 ∩
 /// 端点实存」协议集内才放行；`req_wire=None`（非聊天资格调用方）恒不放行。
 fn plugin_admits(
-    plugin_verified: &HashMap<u64, Vec<Protocol>>,
+    plugin_verified: &HashMap<u64, PluginRouteCapability>,
     platform_id: u64,
     req_wire: Option<Protocol>,
 ) -> bool {
     req_wire.is_some_and(|w| {
         plugin_verified
             .get(&platform_id)
-            .is_some_and(|wires| wires.contains(&w))
+            .is_some_and(|cap| cap.direct.contains(&w) || cap.cross.iter().any(|(_, client)| *client == w))
     })
 }
 
@@ -1146,7 +1170,7 @@ async fn handle_single_platform(
     kind: RequestKind<'_>,
     decision_models: &DecisionModels,
     client: ClientGate,
-    plugin_verified: &HashMap<u64, Vec<Protocol>>,
+    plugin_verified: &HashMap<u64, PluginRouteCapability>,
     plugin_chat: Option<Protocol>,
 ) -> Result<CandidateSet, RouteFail> {
     // 未知协议（票 06）：无 wire 格式可转，唯一硬停之一（照 peak_disabled 先例，caller 落审计）。
@@ -1784,7 +1808,7 @@ fn filter_candidates<'a>(
     // 额度窗口用量（extra.quota_windows 执行）：platform_id → 用量行；空 map = 不筛。
     quota_usage: &HashMap<u64, Vec<crate::gateway::quota_window::QuotaUsage>>,
     // 插件平台注册身份（issue #267）：非流式聊天插件平台 → 可承接 wire 协议集；空 map = 不放行。
-    plugin_verified: &HashMap<u64, Vec<Protocol>>,
+    plugin_verified: &HashMap<u64, PluginRouteCapability>,
     // 非流式聊天资格（issue #267 per-request）：Some(请求 wire) 时按协议集放行插件平台。
     plugin_chat: Option<Protocol>,
 ) -> FilteredCandidates<'a> {
