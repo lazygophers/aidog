@@ -99,10 +99,11 @@ mod tests {
     async fn quota_client_obeys_platform_proxy_and_no_proxy() {
         let upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let upstream_addr = upstream.local_addr().unwrap();
-        // 占一个空闲端口后立刻释放：走代理的请求连这个已关闭端口，连接拒绝 = 流量确实经过了代理。
-        let dead_proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let proxy_port = dead_proxy.local_addr().unwrap().port();
-        drop(dead_proxy);
+        let proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_port = proxy.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            axum::serve(proxy, axum::Router::new().fallback(|| async { "proxied" })).await.unwrap();
+        });
         tokio::spawn(async move {
             axum::serve(upstream, axum::Router::new().fallback(|| async { "direct" })).await.unwrap();
         });
@@ -120,12 +121,8 @@ mod tests {
             }).await.unwrap();
             let extra = serde_json::json!({"proxy_enabled": enabled}).to_string();
             let client = crate::gateway::http_client::build_http_client_scoped_no_redirect(&db, Some(&extra)).await.unwrap();
-            let result = request(&client, url.clone(), "GET", b"", "").await;
-            if expect_proxy {
-                assert!(result.is_err(), "proxy_enabled=true 且目标不在免代理名单时应经代理（连接拒绝）失败");
-            } else {
-                assert_eq!(result.unwrap(), b"direct");
-            }
+            let expected = if expect_proxy { b"proxied".as_slice() } else { b"direct".as_slice() };
+            assert_eq!(request(&client, url.clone(), "GET", b"", "").await.unwrap(), expected);
         }
     }
 
