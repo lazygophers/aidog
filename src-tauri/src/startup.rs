@@ -102,6 +102,7 @@ pub fn run() {
             aidog_core::plugin_cmd::plugin_catalog_preview,
             aidog_core::plugin_cmd::plugin_catalog_install,
             aidog_core::plugin_cmd::plugin_catalog_update,
+            aidog_core::plugin_cmd::plugin_catalog_adopt,
             aidog_core::plugin_cmd::plugin_sideload_inspect,
             aidog_core::plugin_cmd::plugin_trusted_author_add,
             aidog_core::plugin_cmd::plugin_trusted_author_list,
