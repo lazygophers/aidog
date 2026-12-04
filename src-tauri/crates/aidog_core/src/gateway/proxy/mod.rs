@@ -96,6 +96,8 @@ mod test_outbound_shape;
 #[cfg(test)]
 mod test_plugin_chat;
 #[cfg(test)]
+mod test_plugin_cross;
+#[cfg(test)]
 mod test_integration;
 #[cfg(test)]
 mod test_mcp_http;
