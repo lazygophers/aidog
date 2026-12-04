@@ -1132,6 +1132,7 @@ async fn select_candidates_inner(
             decision_models: decision_models.clone(),
             custom_defs: custom_defs.clone(),
             quota_usage: quota_usage.clone(),
+            plugin_verified: plugin_verified.clone(),
         }),
     })
 }
