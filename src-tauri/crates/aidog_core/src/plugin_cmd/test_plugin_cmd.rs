@@ -648,14 +648,21 @@ async fn declarative_config_flows_through_host_consumers() {
     let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
-    let dir = write_package(&tmp.path().join("acmeflow"), &non_official_package("acmeflow", &["acmeflow/glm"]), false);
+    let mut package = non_official_package("acmeflow", &["acmeflow/glm"]);
+    package["entries"][0]["models"][0]["price"]["context_tiers"] =
+        serde_json::json!([{ "min_tokens": 200_000, "input": 4.0 }]);
+    let dir = write_package(&tmp.path().join("acmeflow"), &package, false);
     install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
 
     // 计价链：resolve_price 命中条目价（1.0 $/M in），不是 fallback（3.0）。
     let res = aidog_db::resolve_price(&db, "acmeflow/glm", "glm-4.6", 3.0, 7.5, 1_000_000, 0, false)
         .await
         .expect("resolve");
-    assert_eq!(res.price.input_cost_per_token, 1.0, "entry price used, got {}", res.price.input_cost_per_token);
+    assert_eq!(res.price.input_cost_per_token, 4.0, "context tier price used");
+    let short = aidog_db::resolve_price(&db, "acmeflow/glm", "glm-4.6", 3.0, 7.5, 100_000, 0, false)
+        .await
+        .expect("resolve short context");
+    assert_eq!(short.price.input_cost_per_token, 1.0, "base price used");
 
     // 高峰窗口：preset peak 走既有 default_peak（effective preset 缓存刷新后）。
     aidog_db::refresh_presets_cache(&db).await.unwrap();
@@ -668,7 +675,8 @@ async fn declarative_config_flows_through_host_consumers() {
             "preset": {
                 "endpoints": { "default": [{ "protocol": "openai", "base_url": "https://acme.example/v1" }] },
                 "name": { "zh-Hans": "pk" },
-                "rate_limit_policies": [ { "id": "d", "label": "d", "source_url": "https://example.invalid/pk", "rules": [ { "concurrency": 5 } ] } ],
+                "models": { "default": { "default": ["base"] }, "peak": { "default": ["peak"] } },
+                "rate_limit_policies": [ { "id": "d", "label": "d", "source_url": "https://example.invalid/pk", "rules": [ { "models": ["peak"], "concurrency": 5 } ] } ],
                 "peak": [ { "start_hour": 14, "end_hour": 18, "multiplier": 3.0 } ]
             },
             "models": []
@@ -683,11 +691,23 @@ async fn declarative_config_flows_through_host_consumers() {
     let peak = crate::gateway::peak::peak_in(&doc, "acmepk/pk");
     assert_eq!(peak.len(), 1, "peak window flows through host path");
     assert_eq!(peak[0].multiplier, 3.0);
-    let policies = aidog_db::registry::rate_limit_policies_in(&doc, "acmepk/pk");
-    assert!(
-        matches!(policies, aidog_db::registry::RegistryLookup::Found(ref v) if !v.is_empty()),
-        "rate limit policies flow through host path: {policies:?}"
+    let peak_models = crate::gateway::peak::peak_models_in(&doc, "acmepk/pk").unwrap();
+    assert_eq!(peak_models.default, vec!["peak"]);
+    // 1970-01-01 15:00 UTC lies inside the fixture window.
+    assert_eq!(crate::gateway::peak::resolve_multiplier(&peak, 54_000_000, ""), 3.0);
+    assert!(crate::gateway::peak::is_in_peak_window(&peak, 54_000_000, ""));
+    let override_windows = crate::gateway::peak::parse_platform_peak(
+        r#"{"peak":[{"start_hour":14,"end_hour":18,"multiplier":7.0}]}"#,
     );
+    assert_eq!(crate::gateway::peak::resolve_multiplier(&override_windows, 54_000_000, ""), 7.0);
+    let policies = aidog_db::registry::rate_limit_policies_in(&doc, "acmepk/pk");
+    let aidog_db::registry::RegistryLookup::Found(policies) = policies else {
+        panic!("installed preset must expose rate limit policies: {policies:?}");
+    };
+    assert_eq!(policies.len(), 1);
+    assert_eq!(policies[0].rules.len(), 1);
+    assert_eq!(policies[0].rules[0].models, vec!["peak"]);
+    assert_eq!(policies[0].rules[0].caps.concurrency, Some(5));
     // 缺省策略平台：不凭空生成。
     let doc2: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
