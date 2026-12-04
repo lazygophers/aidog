@@ -61,7 +61,8 @@ pub(crate) struct Assembled {
     pub field_trace: String,
 }
 
-pub(crate) fn assemble_outbound(input: AssembleInput<'_>) -> Assembled {
+pub(crate) fn assemble_outbound_with_plugin(input: AssembleInput<'_>, plugin_body: Option<Value>) -> Assembled {
+    let plugin_conversion = plugin_body.is_some();
     let AssembleInput {
         pa,
         chat_req,
@@ -89,7 +90,10 @@ pub(crate) fn assemble_outbound(input: AssembleInput<'_>) -> Assembled {
     // - 转换分支：wire format 由 endpoint 协议决定，API path 由平台类型决定。
     // issue 68：按平台 code 取出站适配器（registry code = platform_type 的 wire 名），
     // 请求构造 / 响应解析 / 差异钩子全部经它分派，不再直接按 wire 协议调通用转换。
-    let (mut req_body, api_path) = if same_protocol_passthrough {
+    let (mut req_body, api_path) = if let Some(body) = plugin_body {
+        let path = converter::passthrough_api_path(target_protocol, actual_model, platform_protocol, is_stream);
+        (body, path)
+    } else if same_protocol_passthrough {
         // O3 判定：保留 clone。model remap 对几乎每个透传请求都要改写 body（&mut 必需），
         // 下方 cap/strip/hoist 链也全按 &mut Value 写；Cow 只在「零改写」请求上省这一次拷贝，
         // 覆盖面太窄，不值当把整条链改成 to_mut。真正的全量拷贝已在 request.rs 从 raw 解析处省掉。
@@ -244,7 +248,11 @@ pub(crate) fn assemble_outbound(input: AssembleInput<'_>) -> Assembled {
     // 没有对应字段，转换分支经 wire struct 序列化后静默消失。本 seam 从客户端原体按**目标 wire
     // 协议的允许集合**补齐（键名按协议换名），允许集合外的字段一律不写出。
     // 原 adapter 钩子为唯一实现（issue 298 删假设性 seam），直接调自由函数。
-    let dropped = hooks::apply_field_passthrough(&mut req_body, req_value, target_protocol, target_base_url);
+    let dropped = if plugin_conversion {
+        Vec::new()
+    } else {
+        hooks::apply_field_passthrough(&mut req_body, req_value, target_protocol, target_base_url)
+    };
 
     // 票 10：留痕（无丢弃无改写时写空串，不产生噪音记录；本值随后续 upsert 入库，
     // 受 log_upstream_request 开关与 upstream_request_retention_days 清理约束）。
