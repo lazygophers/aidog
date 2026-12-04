@@ -123,14 +123,20 @@ crate::tauri_command! {
 }
 
 crate::tauri_command! {
-    /// 仅测 TTS 通道（绕过 dispatch，按当前 settings.tts_backend 播报 text）。
+    /// 仅测 TTS 通道（绕过 dispatch，走 Rust 系统执行路径；等待真实播报结束，
+    /// 失败 / 超时返回 Err——issue #344）。
     pub async fn notification_test_tts(
         text: String) -> Result<(), String> {
-    let db = aidog_ctx::db();
-        let db_arc = std::sync::Arc::new(db.clone());
-        let settings = aidog_db::get_notification_settings(&db_arc).await;
-        aidog_notification::speak(aidog_ctx::try_ctx(), settings.tts_backend, &text);
-        Ok(())
+        let out = aidog_notification::audio::play_audio(
+            aidog_notification::audio::AudioKind::Speech,
+            text,
+        )
+        .await;
+        if out.ok {
+            Ok(())
+        } else {
+            Err(out.error)
+        }
     }
 }
 
