@@ -413,7 +413,7 @@ async fn plugin_nonstream_records_raw_usage_and_missing_fields() {
     let base_url = format!("http://{addr}");
     let state = make_state(three_file_db().await.0).await;
     install_acme(&state.db, &["anthropic"], &base_url).await;
-    setup_plugin_group(&state, "gkusage", CODE, &base_url, r#"{"default":["demo-model"]}"#).await;
+    setup_plugin_group(&state, "gkusage", CODE, "anthropic", &base_url, r#"{"default":["demo-model"]}"#).await;
 
     let resp = handle_proxy(
         AxumState(state.clone()),
@@ -455,7 +455,7 @@ async fn plugin_nonstream_zero_missing_and_cache_only() {
         state.db.call_traced(None, std::panic::Location::caller(), move |conn| {
             conn.execute("UPDATE model_entry SET price_data = ?1 WHERE platform_code = ?2 AND model_id = 'demo-model'", rusqlite::params![price, CODE])
         }).await.unwrap();
-        setup_plugin_group(&state, "gkpresence", CODE, &base_url, r#"{"default":["demo-model"]}"#).await;
+        setup_plugin_group(&state, "gkpresence", CODE, "anthropic", &base_url, r#"{"default":["demo-model"]}"#).await;
         let response = handle_proxy(AxumState(state.clone()), messages_request("gkpresence", &chat_body("requested-model"))).await;
         assert_eq!(response.status(), StatusCode::OK);
         flush_log_queue(&state).await;
@@ -489,7 +489,7 @@ async fn plugin_nonstream_settlement_uses_routed_model_for_log_and_balance() {
         state.db.call_traced(None, std::panic::Location::caller(), move |conn| {
             conn.execute("UPDATE model_entry SET price_data = ?1 WHERE platform_code = ?2 AND model_id = 'demo-model'", rusqlite::params![price, CODE])
         }).await.unwrap();
-        let id = setup_plugin_group(&state, "gksettle", CODE, &base_url, r#"{"default":["demo-model"]}"#).await;
+        let id = setup_plugin_group(&state, "gksettle", CODE, "anthropic", &base_url, r#"{"default":["demo-model"]}"#).await;
         state.db.call_platform_traced(None, std::panic::Location::caller(), move |conn| {
             conn.execute("UPDATE platform SET est_balance_remaining = 100, last_real_query_at = ?1, manual_budgets = ?2 WHERE id = ?3", rusqlite::params![aidog_db::now(), r#"[{"id":"b1","kind":"total","unit":"usd","amount":10.0,"enabled":true}]"#, id as i64])
         }).await.unwrap();
@@ -547,7 +547,7 @@ async fn plugin_nonstream_price_matrix() {
         state.db.call_traced(None, std::panic::Location::caller(), move |conn| {
             conn.execute("UPDATE model_entry SET price_data = ?1 WHERE platform_code = ?2 AND model_id = 'demo-model'", rusqlite::params![price, CODE])
         }).await.unwrap();
-        setup_plugin_group(&state, name, CODE, &upstream.0, r#"{"default":["demo-model"]}"#).await;
+        setup_plugin_group(&state, name, CODE, "anthropic", &upstream.0, r#"{"default":["demo-model"]}"#).await;
         state.db.call_platform_traced(None, std::panic::Location::caller(), |conn| {
             conn.execute("UPDATE platform SET extra = ?1 WHERE platform_type = ?2", rusqlite::params![r#"{"peak":[{"start_hour":0,"end_hour":24,"multiplier":3.0}]}"#, CODE])
         }).await.unwrap();
