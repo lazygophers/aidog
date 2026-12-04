@@ -74,6 +74,7 @@ pub(crate) async fn handle_tools(
         RequestKind::Tools(path),
         "",
         client,
+        candidate_set.inputs.clone(),
         candidates,
     );
     let mut attempts: Vec<ProxyAttempt> = Vec::new();

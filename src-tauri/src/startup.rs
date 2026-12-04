@@ -92,6 +92,7 @@ pub fn run() {
             aidog_core::platform_cmd::model_fetch::plugin_refresh_models,
             aidog_core::plugin_cmd::plugin_install,
             aidog_core::plugin_cmd::plugin_install_from_url,
+            aidog_core::plugin_cmd::plugin_rollback,
             aidog_core::plugin_cmd::plugin_package_list,
             aidog_core::plugin_cmd::plugin_package_detail,
             aidog_core::plugin_cmd::plugin_uninstall_preview,
