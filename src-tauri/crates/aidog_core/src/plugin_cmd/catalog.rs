@@ -135,15 +135,38 @@ fn catalog_path_validation() {
     }
 }
 
+async fn verified_history(db: &aidog_db::Db, catalog_url: &str, id: &str, version: &str, pubkey: &PublicKey) -> Result<Vec<u8>, String> {
+    semver::Version::parse(version).map_err(|e| format!("invalid installed version: {e}"))?;
+    let base = catalog_base(catalog_url)?;
+    let prefix = format!("packages/{id}/{version}");
+    let package_url = resolve_path(&base, &format!("{prefix}/package.json"))?;
+    let signature_url = resolve_path(&base, &format!("{prefix}/package.sig"))?;
+    let client = crate::gateway::http_client::build_http_client_system_no_redirect(&Arc::new(db.clone())).await?;
+    let bytes = fetch(&client, package_url.as_str(), "historical package", 16 * 1024 * 1024).await?;
+    let signature = fetch(&client, signature_url.as_str(), "historical signature", 16 * 1024).await?;
+    let signature = std::str::from_utf8(&signature).map_err(|e| format!("validation: signature UTF-8: {e}"))?;
+    aidog_plugin::verify_signature(&bytes, signature, pubkey).map_err(|e| format!("validation: {e}"))?;
+    let text = std::str::from_utf8(&bytes).map_err(|e| format!("validation: manifest UTF-8: {e}"))?;
+    let manifest = aidog_plugin::parse_package_manifest(text).map_err(|e| format!("validation: {e}"))?;
+    if manifest.id != id || manifest.version.to_string() != version {
+        return Err("validation: historical id or version does not match signed manifest".into());
+    }
+    Ok(bytes)
+}
+
 pub async fn adopt(db: &aidog_db::Db, catalog_url: &str, entry: &CatalogEntry, pubkey: &PublicKey) -> Result<(), String> {
     let identity = aidog_db::plugin_package_install_identity(db, entry.id.clone()).await?
         .ok_or("package is not installed")?;
-    if identity.1 != "unknown" || identity.0 != entry.version {
-        return Err("only an unknown-source package at the catalog version can be adopted".into());
+    if identity.1 != "unknown" {
+        return Err("only an unknown-source package can be adopted".into());
     }
     let installed = aidog_db::get_plugin_package(db, entry.id.clone()).await?
         .ok_or("package is not installed")?;
-    let (bytes, _) = verified_manifest(db, catalog_url, entry, pubkey).await?;
+    let bytes = if identity.0 == entry.version {
+        verified_manifest(db, catalog_url, entry, pubkey).await?.0
+    } else {
+        verified_history(db, catalog_url, &entry.id, &identity.0, pubkey).await?
+    };
     let saved: serde_json::Value = serde_json::from_str(&installed.manifest_json).map_err(|e| format!("invalid installed manifest: {e}"))?;
     let official: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| format!("invalid catalog manifest: {e}"))?;
     if saved != official {

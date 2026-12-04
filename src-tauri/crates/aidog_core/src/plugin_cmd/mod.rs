@@ -571,8 +571,11 @@ pub async fn plugin_catalog_adopt(id: String, version: String, sha256: String) -
     let db = aidog_ctx::db();
     let source = catalog_url()?;
     let entries = catalog::list(db, &source).await?;
-    let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
+    let selected = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
         .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
+    let installed = aidog_db::plugin_package_install_identity(db, id.clone()).await?
+        .ok_or("package is not installed")?;
+    let entry = entries.iter().find(|entry| entry.id == id && entry.version == installed.0).unwrap_or(selected);
     catalog::adopt(db, &source, entry, &catalog_pubkey()?).await
 }
 }
