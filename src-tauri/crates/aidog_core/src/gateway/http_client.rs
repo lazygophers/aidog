@@ -334,6 +334,12 @@ pub async fn build_http_client_scoped_no_redirect(
     {
         builder = builder.dns_resolver(Arc::new(LoopbackOnlyResolver));
     }
+    // 仅供集成测试（kernel E2E 的本地自签 HTTPS 假上游）：feature + 环境变量双闸，
+    // 生产构建两闸均不存在 / 不触发。
+    #[cfg(feature = "test-tls-insecure")]
+    if std::env::var_os("AIDOG_TEST_TLS_INSECURE").is_some() {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
     builder.build().map_err(|e| format!("catalog client: {e}"))
 }
 

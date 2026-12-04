@@ -191,6 +191,7 @@ async fn setup_plugin_group(
         PluginPlatformSeed {
             code: code.into(),
             name: "插件平台".into(),
+            quota_contract: false,
             endpoints_json: format!(
                 r#"[{{"protocol":"anthropic","base_url":"{base_url}"}}]"#
             ),
@@ -389,6 +390,7 @@ async fn disabled_package_platform_excluded_from_candidates() {
         PluginPlatformSeed {
             code: CODE.into(),
             name: "插件平台".into(),
+            quota_contract: false,
             endpoints_json: r#"[{"protocol":"anthropic","base_url":"http://127.0.0.1:1"}]"#.into(),
         },
     )

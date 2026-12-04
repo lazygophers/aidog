@@ -952,6 +952,7 @@ async fn install_package_bytes(
                     code: entry.code.clone(),
                     name: entry.code.clone(),
                     endpoints_json: aidog_db::serialize_endpoints(&endpoints),
+                    quota_contract: entry.quota.is_some(),
                 });
             }
             EntryKind::Middleware => {
@@ -1115,6 +1116,7 @@ async fn install_package_bytes(
             code: seed.code.clone(),
             name: seed.name.clone(),
             endpoints_json: seed.endpoints_json.clone(),
+            quota_contract: seed.quota_contract,
         })
         .await?;
     }

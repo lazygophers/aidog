@@ -74,7 +74,7 @@ pub fn worker_main() {
     let mut registry = HostRegistry::new();
     for name in names {
         let call_name = name.clone();
-        registry = registry.register(name, move |args: &[serde_json::Value]| {
+        registry = registry.register(name, move |args: &[serde_json::Value], _cancel: &crate::runner::CancelToken| {
             let mut stdout = std::io::stdout().lock();
             write_message(&mut stdout, &serde_json::json!({"type":"call", "name":call_name, "args":args}))?;
             drop(stdout);
@@ -127,6 +127,10 @@ pub fn run_in_worker_with_host(worker_exe: &Path, req: &WorkerRequest, host: &Ho
     let started = Instant::now();
     let closed = Arc::new(AtomicBool::new(false));
     let callback_closed = Arc::clone(&closed);
+    // 回调取消令牌：deadline 绑定令牌，回调自查 is_cancelled / remaining 尽快中断
+    // 在途操作（如额度 HTTP 出站），超时后不再继续持有凭据发请求。
+    let cancel = crate::runner::CancelToken::with_deadline(started + deadline);
+    let callback_cancel = cancel.clone();
     std::thread::spawn(move || {
         let result = (|| -> Result<serde_json::Value, String> {
             write_message(&mut stdin, &initial)?;
@@ -138,10 +142,10 @@ pub fn run_in_worker_with_host(worker_exe: &Path, req: &WorkerRequest, host: &Ho
                     Some("call") => {
                         let name = message.get("name").and_then(|v| v.as_str()).ok_or("invalid callback name")?;
                         let args = message.get("args").and_then(|v| v.as_array()).ok_or("invalid callback arguments")?;
-                        if callback_closed.load(Ordering::Acquire) || started.elapsed() >= deadline {
+                        if callback_closed.load(Ordering::Acquire) || started.elapsed() >= deadline || callback_cancel.is_cancelled() {
                             return Err("worker callback attempted after shutdown".into());
                         }
-                        let response = match host.invoke(name, args).ok_or("unregistered callback")? {
+                        let response = match host.invoke(name, args, &callback_cancel).ok_or("unregistered callback")? {
                             Ok(result) => serde_json::json!({"ok":true, "result":result}),
                             Err(error) => serde_json::json!({"ok":false, "error":error}),
                         };
@@ -171,11 +175,13 @@ pub fn run_in_worker_with_host(worker_exe: &Path, req: &WorkerRequest, host: &Ho
             Ok(None) => {}
         }
         if started.elapsed() >= deadline {
+            cancel.cancel();
             break Err(ScriptError::new(ScriptErrorKind::WallClockTimeout, format!("worker exceeded wall clock deadline {:?}", deadline)));
         }
         std::thread::sleep(Duration::from_millis(10));
     };
     closed.store(true, Ordering::Release);
+    cancel.cancel();
     let _ = child.kill();
     let _ = child.wait();
     let envelope = envelope?;
