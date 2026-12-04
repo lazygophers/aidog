@@ -412,7 +412,7 @@ mod tests {
     /// adapter 会以 Err 失败——Err/Ok 即路径判据。
     #[tokio::test]
     async fn script_source_wins_over_plugin_contract() {
-        let db = Db::new(":memory:").await.unwrap();
+        let db = aidog_db::test_support::test_db().await;
         install_test_package(&db, "plugscript", "plugscript-entry").await;
         let id = create_test_platform(&db, "plugscript",
             r#"{"quota_custom_script":"return { success: false }"}"#).await;
@@ -424,7 +424,7 @@ mod tests {
     /// 无既有脚本来源 → 插件合同被选中（worker 以测试 exe 启动必失败 → Err 直返）。
     #[tokio::test]
     async fn plugin_contract_used_when_no_script_source() {
-        let db = Db::new(":memory:").await.unwrap();
+        let db = aidog_db::test_support::test_db().await;
         install_test_package(&db, "plugonly", "plugonly-entry").await;
         let id = create_test_platform(&db, "plugonly", "{}").await;
         let err = quota_command_adapter(&db, "platform_query_quota", "://invalid", "secret",
@@ -435,7 +435,7 @@ mod tests {
     /// NewApi / Devin 显式入口永不走插件合同（原语义不变）。
     #[tokio::test]
     async fn explicit_newapi_entry_never_uses_plugin() {
-        let db = Db::new(":memory:").await.unwrap();
+        let db = aidog_db::test_support::test_db().await;
         install_test_package(&db, "plugnewapi", "plugnewapi-entry").await;
         let id = create_test_platform(&db, "plugnewapi", "{}").await;
         let q = quota_command_adapter(&db, "platform_query_quota_newapi", "://invalid", "secret",
@@ -445,7 +445,7 @@ mod tests {
 
     #[tokio::test]
     async fn plugin_quota_skips_unsaved_platforms() {
-        let db = Arc::new(Db::new(":memory:").await.unwrap());
+        let db = Arc::new(aidog_db::test_support::test_db().await);
         let no_worker = std::path::Path::new("nonexistent-worker");
         assert!(plugin_saved_quota_with_worker(&db, None, "secret", no_worker).await.unwrap().is_none());
         assert!(plugin_saved_quota_with_worker(&db, Some(0), "secret", no_worker).await.unwrap().is_none());
@@ -454,7 +454,7 @@ mod tests {
 
     #[tokio::test]
     async fn adapter_preserves_query_failures_for_all_three_commands() {
-        let db = Db::new(":memory:").await.unwrap();
+        let db = aidog_db::test_support::test_db().await;
         for (command, kind, tiers) in [
             ("platform_query_quota", QuotaQueryKind::Auto(None), true),
             (
