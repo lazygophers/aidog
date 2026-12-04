@@ -385,7 +385,7 @@ pub async fn wait_next_retention_cycle(interval: std::time::Duration) -> bool {
 pub async fn run_retention_cleanup(db: &Db, settings: &ProxyLogSettings) {
     if let Ok(dir) = crate::shared::aidog_data_dir()
         && let Err(error) = crate::plugin_cmd::cleanup_retired_versions(
-            db, &dir.join("plugins"), aidog_db::now() / 1000, None,
+            db, &dir.join("plugins"), aidog_db::now() / 1000,
         ).await
     {
         tracing::warn!(%error, "plugin version cleanup failed");
