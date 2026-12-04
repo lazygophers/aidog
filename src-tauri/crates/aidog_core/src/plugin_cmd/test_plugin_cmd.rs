@@ -3,7 +3,7 @@
 //! fixture 在测试内构造（tempdir）：包目录 = package.json + 可选 package.sig；
 //! 测试签名用 ed25519-dalek 构造 minisign 形态（信任锚 = 测试公钥，与官方路径同码）。
 
-use super::{install_package_from_dir, package_summaries};
+use super::{install_package_from_dir, install_package_with_root, package_summaries};
 use aidog_db::test_support::{test_db, HomeGuard};
 use aidog_plugin::pubkey_from_b64;
 use ed25519_dalek::{Signer, SigningKey};
@@ -479,14 +479,14 @@ async fn catalog_bytes_path_precheck_blocks_wasm_version_overwrite() {
     let mut plain = non_official_package("sample", &["sample/demo"]);
     plain["entries"][0]["models"][0]["price"]["input"] = serde_json::json!(9.0);
     let plain_bytes = serde_json::to_vec(&plain).unwrap();
-    let error = super::install_package_bytes(&db, &root, None, &plain_bytes, None, &key, &[], &[], None).await.unwrap_err();
+    let error = super::install_package_bytes(&db, &root, None, &plain_bytes, None, &key, &[], &[], None, None).await.unwrap_err();
     assert!(error.contains("同版本"), "{error}");
     assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
     assert!(root.join("platform/sample/1.0.0/adapter.wasm").exists(), "wasm version dir untouched");
 
     // catalog 清单自带 WASM 条目 → 无 source_dir，拒。
     let wasm_bytes = serde_json::to_vec(&pkg).unwrap();
-    let error = super::install_package_bytes(&db, &root, None, &wasm_bytes, None, &key, &[], &[], None).await.unwrap_err();
+    let error = super::install_package_bytes(&db, &root, None, &wasm_bytes, None, &key, &[], &[], None, None).await.unwrap_err();
     assert!(error.contains("WASM"), "{error}");
     assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "1.0.0");
 }
@@ -952,6 +952,107 @@ async fn contract_entries_install_and_intercept_unsupported() {
     let dir3 = write_package(&tmp.path().join("acmemw"), &mw, false);
     let error = install_package_from_dir(&db, &dir3, &test_pubkey(), &[], &[], None).await.unwrap_err();
     assert!(error.contains("only platform entries"), "{error}");
+}
+
+#[tokio::test]
+async fn rollback_restores_saved_version_after_reopen() {
+    let (db, db_dir) = aidog_db::test_support::three_file_db().await;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("snapshots");
+    let v1 = non_official_package("acme", &["acme/old"]);
+    let mut v2 = non_official_package("acme", &["acme/new"]);
+    v2["version"] = serde_json::json!("2.0.0");
+    let dir1 = write_package(&temp.path().join("one"), &v1, false);
+    let dir2 = write_package(&temp.path().join("two"), &v2, false);
+    install_package_with_root(&db, &dir1, &test_pubkey(), &[], &root).await.unwrap();
+    let before_switch = aidog_db::now() / 1000;
+    install_package_with_root(&db, &dir2, &test_pubkey(), &[], &root).await.unwrap();
+    let retired: i64 = std::fs::read_to_string(root.join("platform/acme/.retired-1.0.0"))
+        .unwrap().parse().unwrap();
+    assert!(retired >= before_switch && retired <= aidog_db::now() / 1000);
+    drop(db);
+    let db = aidog_db::Db::new(db_dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    assert_eq!(package_summaries(&db).await.unwrap()[0].version, "2.0.0");
+    let error = super::rollback_with_root(&db, &root, "acme", "missing", &test_pubkey(), &[]).await.unwrap_err();
+    assert!(error.contains("not found"));
+    assert_eq!(package_summaries(&db).await.unwrap()[0].version, "2.0.0");
+    super::rollback_with_root(&db, &root, "acme", "1.0.0", &test_pubkey(), &[]).await.unwrap();
+    assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
+    let codes = aidog_db::sideload_preset_codes(&db).await.unwrap();
+    assert!(codes.contains(&"acme/old".to_string()));
+    assert!(!codes.contains(&"acme/new".to_string()));
+}
+
+#[tokio::test]
+async fn upgrade_rejects_missing_current_version_snapshot() {
+    let (db, _db_dir) = aidog_db::test_support::three_file_db().await;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("snapshots");
+    let v1 = non_official_package("acme", &["acme/old"]);
+    let mut v2 = non_official_package("acme", &["acme/new"]);
+    v2["version"] = serde_json::json!("2.0.0");
+    let dir1 = write_package(&temp.path().join("one"), &v1, true);
+    let dir2 = write_package(&temp.path().join("two"), &v2, false);
+    install_package_with_root(&db, &dir1, &test_pubkey(), &[], &root).await.unwrap();
+    std::fs::rename(root.join("platform/acme/1.0.0"), temp.path().join("missing")).unwrap();
+    let error = install_package_with_root(&db, &dir2, &test_pubkey(), &[], &root).await.unwrap_err();
+    assert!(error.contains("current package version cannot be preserved"), "{error}");
+    assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
+    assert!(aidog_db::sideload_preset_codes(&db).await.unwrap().contains(&"acme/old".to_string()));
+
+    let unsigned = write_package(&temp.path().join("unsigned"), &v1, false);
+    let error = install_package_with_root(&db, &unsigned, &test_pubkey(), &[], &root).await.unwrap_err();
+    assert!(error.contains("conflicts with installed manifest or trust"), "{error}");
+    let mut changed = v1.clone();
+    changed["description"] = serde_json::json!("changed");
+    let different = write_package(&temp.path().join("different"), &changed, true);
+    let error = install_package_with_root(&db, &different, &test_pubkey(), &[], &root).await.unwrap_err();
+    assert!(error.contains("conflicts with installed manifest or trust"), "{error}");
+    assert_eq!(package_summaries(&db).await.unwrap()[0].version, "1.0.0");
+
+    install_package_with_root(&db, &dir1, &test_pubkey(), &[], &root).await.unwrap();
+    assert!(root.join("platform/acme/1.0.0/package.json").is_file());
+    install_package_with_root(&db, &dir2, &test_pubkey(), &[], &root).await.unwrap();
+    assert_eq!(package_summaries(&db).await.unwrap()[0].version, "2.0.0");
+}
+
+#[tokio::test]
+async fn maintenance_preserves_current_unknown_and_in_flight_versions() {
+    let (db, _db_dir) = aidog_db::test_support::three_file_db().await;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("snapshots");
+    let v1 = non_official_package("acme", &["acme/old"]);
+    let mut v2 = non_official_package("acme", &["acme/new"]);
+    v2["version"] = serde_json::json!("2.0.0");
+    let dir1 = write_package(&temp.path().join("one"), &v1, false);
+    let dir2 = write_package(&temp.path().join("two"), &v2, false);
+    install_package_with_root(&db, &dir1, &test_pubkey(), &[], &root).await.unwrap();
+    install_package_with_root(&db, &dir2, &test_pubkey(), &[], &root).await.unwrap();
+    let parent = root.join("platform/acme");
+    std::fs::write(parent.join(".retired-1.0.0"), "1000000").unwrap();
+    std::fs::write(parent.join(".retired-2.0.0"), "1000000").unwrap();
+    let unknown = root.join("platform/unknown");
+    write_package(&unknown.join("1.0.0"), &non_official_package("unknown", &["unknown/a"]), false);
+    std::fs::write(unknown.join(".retired-1.0.0"), "1000000").unwrap();
+    let deadline = 1_000_000 + 7 * 24 * 60 * 60;
+    super::cleanup_retired_versions(&db, &root, deadline - 1).await.unwrap();
+    assert!(parent.join("1.0.0").is_dir());
+    {
+        let switch = super::VERSION_SWITCH_LOCK.lock().await;
+        let pin = super::pinned_version("acme", "1.0.0", &switch);
+        let nested = super::pinned_version("acme", "1.0.0", &switch);
+        drop(switch);
+        super::cleanup_retired_versions(&db, &root, deadline).await.unwrap();
+        assert!(parent.join("1.0.0").is_dir());
+        drop(nested);
+        super::cleanup_retired_versions(&db, &root, deadline).await.unwrap();
+        assert!(parent.join("1.0.0").is_dir());
+        drop(pin);
+    }
+    super::cleanup_retired_versions(&db, &root, deadline).await.unwrap();
+    assert!(!parent.join("1.0.0").exists());
+    assert!(parent.join("2.0.0").is_dir());
+    assert!(unknown.join("1.0.0").is_dir());
 }
 
 async fn count_user_platform_rows(db: &aidog_db::Db) -> usize {
