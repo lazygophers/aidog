@@ -1,6 +1,13 @@
 //! 下架平台启动期清理（DELISTED_PLATFORM_CODES）测试。
 //! （test_schema.rs 自 eedd2943 拆 crate 起为孤儿模块未编译，勿再往里加测试。）
 
+#[test]
+fn migrated_and_delisted_codes_are_disjoint() {
+    for code in super::MIGRATED_PACKAGE_PLATFORM_CODES {
+        assert!(!super::DELISTED_PLATFORM_CODES.contains(code), "{code}");
+    }
+}
+
 /// 2026-08-28 registry 下架 20 家中转站后的启动期清理：
 /// api_key 空的下架行软删 + 清 group_platform；填过 key 的下架行与其他平台行不动；
 /// 主库镜像表（platform_preset / model_entry）对应 code 行无条件清。

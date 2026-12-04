@@ -2,6 +2,26 @@
 use super::*;
 use aidog_db::test_support::test_db;
 
+#[test]
+fn migrated_retention_only_applies_after_platform_leaves_bundle() {
+    let migrated = HashSet::from(["migrated".to_string(), "still_bundled".to_string()]);
+    let bundled = HashSet::from(["still_bundled".to_string(), "retained".to_string()]);
+    let keep = migrated_retention_codes(&migrated, &bundled);
+    assert!(keep.contains("migrated"));
+    assert!(!keep.contains("still_bundled"));
+    assert!(!keep.contains("stale"));
+}
+
+#[test]
+fn migrated_codes_exclude_core_platforms_and_duplicates() {
+    let codes = aidog_db::schema::MIGRATED_PACKAGE_PLATFORM_CODES;
+    let unique: HashSet<_> = codes.iter().copied().collect();
+    assert_eq!(unique.len(), codes.len());
+    for retained in ["openai", "anthropic", "claude_code", "codex", "magpie", "glm", "kimi", "minimax", "deepseek", "newapi"] {
+        assert!(!unique.contains(retained), "retained platform: {retained}");
+    }
+}
+
 #[tokio::test]
 async fn seed_fresh_db_fills_all_bundled_rows() {
     let db = test_db().await;
