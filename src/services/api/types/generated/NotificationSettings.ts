@@ -18,7 +18,7 @@ enabled: boolean,
  */
 tts_enabled: boolean, 
 /**
- * TTS 后端。default CrossPlatform。
+ * TTS 后端。default CrossPlatform；存量 `web_speech` 读取时归一（issue #344）。
  */
 tts_backend: TtsBackend, 
 /**

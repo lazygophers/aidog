@@ -1253,9 +1253,11 @@ async fn package_detail_returns_rows_entries_and_sources() {
         ["openai", "glm", " glm ", "custom-wire", "custom-wire", "unknown", ""]
     );
     assert_eq!(preview.known_protocols, ["openai", "glm", " glm "]);
-    assert!(
-        serde_json::from_value::<aidog_db::models::PlatformEndpoint>(endpoints[3].clone()).is_err()
-    );
+    // issue #282 R1a：词表外协议解析成功，原值进 protocol_raw，protocol 落 Unknown（fail closed 不路由）。
+    let raw_ep = serde_json::from_value::<aidog_db::models::PlatformEndpoint>(endpoints[3].clone())
+        .expect("词表外协议解析成功");
+    assert_eq!(raw_ep.protocol_raw.as_deref(), Some("custom-wire"));
+    assert_eq!(raw_ep.protocol, aidog_db::models::Protocol::Unknown);
     install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
 
     let detail = super::package_detail(&db, "acme".into()).await.expect("detail");
