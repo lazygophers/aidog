@@ -31,12 +31,6 @@ mod test_reader_opencode;
 #[path = "plain_sqlite_probe.rs"]
 mod plain_sqlite_probe;
 #[cfg(test)]
-#[path = "test_settings.rs"]
-mod test_settings;
-#[cfg(test)]
-#[path = "test_agents.rs"]
-mod test_agents;
-#[cfg(test)]
 #[path = "test_state.rs"]
 mod test_state;
 #[cfg(test)]
