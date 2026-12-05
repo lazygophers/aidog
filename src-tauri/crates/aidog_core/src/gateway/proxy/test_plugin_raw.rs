@@ -253,6 +253,7 @@ async fn setup_raw_group(state: &Arc<ProxyState>, gk: &str, base_url: &str) -> u
             endpoints_json: format!(
                 r#"[{{"protocol":"{RAW_WIRE}","base_url":"{base_url}"}}]"#
             ),
+            quota_contract: false,
         },
     )
     .await
