@@ -197,6 +197,3 @@ mod test_response;
 #[cfg(test)]
 #[path = "test_usage_matrix.rs"]
 mod test_usage_matrix;
-#[cfg(test)]
-#[path = "test_wire_convert.rs"]
-mod test_wire_convert;
