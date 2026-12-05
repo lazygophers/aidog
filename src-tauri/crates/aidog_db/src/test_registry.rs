@@ -1651,3 +1651,734 @@ fn merge_presets_doc_hidden_code_drops_bundled_fill() {
         "普通内置平台不受 hidden 影响"
     );
 }
+
+// ═══ 合并自 aidog_db/src/test_custom_slots.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_custom_slots {
+use crate::test_support::*;
+use crate::*;
+
+fn with_extra(name: &str, extra: &str) -> CreatePlatform {
+    let mut p = sample_platform(name);
+    p.extra = extra.to_string();
+    p
+}
+
+/// 三文件库：计数只数 extra.custom_slots 含该键的平台；清理只删该键、保留其它键，写后重开读回无孤儿。
+#[tokio::test]
+async fn custom_slot_usage_and_purge_across_reopen() {
+    let (db, dir) = three_file_db().await;
+    let a = create_platform(&db, with_extra("a", r#"{"custom_slots":{"fast":["m1"],"bg":["m2"]},"breaker":{"open_secs":30}}"#)).await.unwrap();
+    let b = create_platform(&db, with_extra("b", r#"{"custom_slots":{"bg":["x"]}}"#)).await.unwrap();
+    let c = create_platform(&db, with_extra("c", "")).await.unwrap();
+    assert_eq!(count_custom_slot_usage(&db, "fast").await.unwrap(), 1);
+    assert_eq!(count_custom_slot_usage(&db, "bg").await.unwrap(), 2);
+    assert_eq!(purge_custom_slot(&db, "fast").await.unwrap(), 1);
+    drop(db);
+    let db = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    crate::schema::init_tables_raw(&db, std::sync::Arc::new(|_c, _m| Ok(()))).await.unwrap();
+    assert_eq!(count_custom_slot_usage(&db, "fast").await.unwrap(), 0);
+    let got = get_platform(&db, a.id).await.unwrap().unwrap();
+    let v: serde_json::Value = serde_json::from_str(&got.extra).unwrap();
+    assert!(v["custom_slots"].get("fast").is_none());
+    assert_eq!(v["custom_slots"]["bg"], serde_json::json!(["m2"]));
+    assert_eq!(v["breaker"]["open_secs"], 30);
+    let gb = get_platform(&db, b.id).await.unwrap().unwrap();
+    assert_eq!(gb.extra, r#"{"custom_slots":{"bg":["x"]}}"#);
+    assert_eq!(get_platform(&db, c.id).await.unwrap().unwrap().extra, "");
+}
+}
+
+// ═══ 合并自 aidog_db/src/test_startup_once.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_startup_once {
+//! 启动慢根因回归：proxy_log 的一次性回填 / ANALYZE 不得每次启动重跑（大库上全表重写 + 全表扫描）。
+use crate::test_support::*;
+
+async fn reinit(db: &crate::Db) {
+    crate::schema::init_tables_raw(db, std::sync::Arc::new(|_c, _m| Ok(())))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn done_backfill_runs_once_not_every_startup() {
+    let (db, _dir) = three_file_db().await;
+    db.call_proxy_log_traced(None, std::panic::Location::caller(), |c| {
+        c.execute(
+            "INSERT INTO proxy_log (id, platform_id, group_key, model, source_protocol, \
+             status_code, est_cost, blocked_by, blocked_reason, created_at, deleted_at, done) \
+             VALUES ('r', 1, '', 'm', 'anthropic', 200, 0, '', '', 1, 0, 0)",
+            [],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    reinit(&db).await; // = 重启
+    let done: i64 = db
+        .call_read_proxy_log_traced(None, std::panic::Location::caller(), |c| {
+            c.query_row("SELECT done FROM proxy_log WHERE id = 'r'", [], |r| r.get(0))
+        })
+        .await
+        .unwrap();
+    assert_eq!(done, 0, "一次性回填第二次启动不应再改写存量行");
+}
+}
+
+// ═══ 合并自 aidog_db/src/test_trace.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_trace {
+use crate::*;
+
+/// fmt_caller 取路径末段 + 行号，紧凑显示。
+#[test]
+fn fmt_caller_uses_basename_and_line() {
+    let loc = std::panic::Location::caller(); // 本测试函数所在位置
+    let out = fmt_caller(loc);
+    // 形如 "<basename>.rs:<line>"：仅文件名末段（无路径分隔符）+ 冒号 + 数字行号。
+    assert!(
+        !out.contains('/') && !out.contains('\\'),
+        "应只含文件名末段, got {out}"
+    );
+    assert!(out.contains(".rs:"), "got {out}");
+    assert!(
+        out.rsplit(':').next().unwrap().parse::<u32>().is_ok(),
+        "got {out}"
+    );
+}
+
+/// 空上下文（无 call_traced 设置）→ profile 回调取值应回退为 "-"。
+#[test]
+fn empty_ctx_renders_dash() {
+    CURRENT_DB_CTX.with(|c| *c.borrow_mut() = DbCallCtx::default());
+    let (req, caller) = CURRENT_DB_CTX.with(|c| {
+        let c = c.borrow();
+        (
+            c.req.clone().unwrap_or_else(|| "-".to_string()),
+            c.caller.map(fmt_caller).unwrap_or_else(|| "-".to_string()),
+        )
+    });
+    assert_eq!(req, "-");
+    assert_eq!(caller, "-");
+}
+}
+
+// ═══ 合并自 aidog_db/src/test_connect_log_purge.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_connect_log_purge {
+//! 代理日志-MITM隧道 票 01：一次性迁移删 proxy_log 中非 AI 隧道行
+//! （source_protocol='http-connect' AND platform_id=0）；AI 隧道行与普通请求行不动。
+use crate::test_support::*;
+
+#[tokio::test]
+async fn migration_purges_only_non_ai_connect_rows() {
+    let (db, _dir) = three_file_db().await;
+    db.call_proxy_log_traced(None, std::panic::Location::caller(), |c| {
+        c.execute(
+            "INSERT INTO proxy_log (id, platform_id, group_key, model, source_protocol, \
+             status_code, est_cost, blocked_by, blocked_reason, created_at, deleted_at) VALUES \
+             ('non_ai', 0, '', '', 'http-connect', 200, 0, '', 'mitm_opaque', 1, 0), \
+             ('ai', 7, '', '', 'http-connect', 200, 0, '', 'mitm_opaque', 1, 0), \
+             ('chat', 0, '', 'm', 'anthropic', 200, 0, '', '', 1, 0)",
+            [],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    // 迁移是一次性的（migration_done 标记）；清标记模拟尚未迁移的旧库
+    db.call_proxy_log_traced(None, std::panic::Location::caller(), |c| {
+        c.execute("DELETE FROM migration_done WHERE id = '20261109-01-purge'", [])
+    })
+    .await
+    .unwrap();
+    // 重跑 init（= 重启）触发 log.db 迁移，再读回
+    crate::schema::init_tables_raw(&db, std::sync::Arc::new(|_c, _m| Ok(())))
+        .await
+        .unwrap();
+    let ids: Vec<String> = db
+        .call_read_proxy_log_traced(None, std::panic::Location::caller(), |c| {
+            let mut s = c.prepare("SELECT id FROM proxy_log ORDER BY id")?;
+            s.query_map([], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()
+        })
+        .await
+        .unwrap();
+    assert_eq!(ids, vec!["ai".to_string(), "chat".to_string()]);
+}
+}
+
+// ═══ 合并自 aidog_db/src/test_health_state.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_health_state {
+use crate::health_state::*;
+use crate::test_support::*;
+
+// ── R4（routing-health-optim）：platform_health_state 持久化往返 ──
+
+#[tokio::test]
+async fn health_state_upsert_load_roundtrip() {
+    let db = test_db().await;
+    let row = PlatformHealthStateRow {
+        platform_id: 42,
+        breaker_state: "open".to_string(),
+        breaker_until_ms: 1_800_000,
+        quota_cooldown_until_ms: 1_700_000,
+        quota_verdict_until_ms: 1_600_000,
+        auth_cooldown_until_ms: 0,
+        balance_cooldown_until_ms: 1_650_000,
+        last_connect_fail_ms: 1_000_000,
+        updated_at: 900_000,
+        breaker_fails: 0,
+        breaker_last_fail_ms: 0,
+    };
+    upsert_platform_health_state(&db, row.clone())
+        .await
+        .unwrap();
+    // 二次 upsert（清除语义：整行覆盖）
+    let cleared = PlatformHealthStateRow {
+        platform_id: 42,
+        breaker_state: "closed".to_string(),
+        ..Default::default()
+    };
+    upsert_platform_health_state(&db, cleared).await.unwrap();
+    let rows = load_platform_health_states(&db).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].platform_id, 42);
+    assert_eq!(rows[0].breaker_state, "closed");
+    assert_eq!(rows[0].breaker_until_ms, 0);
+}
+
+#[tokio::test]
+async fn health_state_verdict_column_roundtrip() {
+    let (db, _dir) = three_file_db().await;
+    let row = PlatformHealthStateRow {
+        platform_id: 7,
+        quota_cooldown_until_ms: 1_700_000,
+        quota_verdict_until_ms: 1_600_000,
+        ..Default::default()
+    };
+    upsert_platform_health_state(&db, row.clone())
+        .await
+        .unwrap();
+    let rows = load_platform_health_states(&db).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].quota_cooldown_until_ms, 1_700_000);
+    assert_eq!(
+        rows[0].quota_verdict_until_ms, 1_600_000,
+        "判定列须独立落库"
+    );
+}
+
+#[tokio::test]
+async fn health_state_load_empty_table() {
+    let db = test_db().await;
+    assert!(load_platform_health_states(&db).await.unwrap().is_empty());
+}
+}
+
+// ═══ 合并自 aidog_db/src/test_api_call_log.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_api_call_log {
+use crate::test_support::*;
+use crate::*;
+use rusqlite::params;
+
+/// 三文件库：写后重开 DB 读回；字段正确、success 派生、倒序。
+#[tokio::test]
+async fn api_call_log_roundtrip_across_reopen() {
+    let (db, dir) = three_file_db().await;
+    insert_api_call_log(&db, "platform_list", 200, 12, "curl/8", API_CALL_SOURCE_THIRD_PARTY).await.unwrap();
+    insert_api_call_log(&db, "platform_delete", 403, 3, "", API_CALL_SOURCE_SETTINGS_TEST).await.unwrap();
+    drop(db);
+    let db = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    crate::schema::init_tables_raw(&db, std::sync::Arc::new(|_c, _m| Ok(()))).await.unwrap();
+    let rows = list_api_call_logs(&db, 10).await.unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].command, "platform_delete");
+    assert!(!rows[0].success);
+    assert_eq!(rows[0].status_code, 403);
+    assert_eq!(rows[0].source, "settings_test");
+    assert_eq!(rows[1].command, "platform_list");
+    assert!(rows[1].success);
+    assert_eq!(rows[1].duration_ms, 12);
+    assert_eq!(rows[1].user_agent, "curl/8");
+    assert_eq!(rows[1].source, "third_party");
+}
+
+/// 迁移幂等：同一 log.db 重复跑 early migration 不报错、不丢行。
+#[tokio::test]
+async fn api_call_log_migration_idempotent() {
+    let (db, _dir) = three_file_db().await;
+    insert_api_call_log(&db, "x", 200, 1, "", API_CALL_SOURCE_THIRD_PARTY).await.unwrap();
+    for _ in 0..2 {
+        db.call_proxy_log_traced(None, std::panic::Location::caller(), |c| {
+            crate::schema_early::run_migrations_proxy_log_early(c)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    }
+    assert_eq!(list_api_call_logs(&db, 10).await.unwrap().len(), 1);
+}
+
+/// 超过 7 天的行被清理，7 天内的保留。
+#[tokio::test]
+async fn api_call_log_cleanup_drops_rows_older_than_retention() {
+    let (db, _dir) = three_file_db().await;
+    insert_api_call_log(&db, "fresh", 200, 1, "", API_CALL_SOURCE_THIRD_PARTY).await.unwrap();
+    let old = now() - 8 * 86_400_000;
+    let edge = now() - 6 * 86_400_000;
+    db.call_proxy_log_traced(None, std::panic::Location::caller(), move |c| {
+        for (cmd, ts) in [("old", old), ("edge", edge)] {
+            c.execute(
+                "INSERT INTO api_call_log (created_at, command) VALUES (?1, ?2)",
+                params![ts, cmd],
+            )?;
+        }
+        Ok(())
+    })
+    .await
+    .unwrap();
+    cleanup_api_call_logs(&db, API_CALL_LOG_RETENTION_DAYS).await.unwrap();
+    let mut names: Vec<_> = list_api_call_logs(&db, 10).await.unwrap().into_iter().map(|r| r.command).collect();
+    names.sort();
+    assert_eq!(names, ["edge", "fresh"]);
+}
+}
+
+// ═══ 合并自 aidog_db/src/test_session_name.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_session_name {
+//! session_name_cache：三文件库（主库路由）写后重开读回 + 30 天清理。
+use crate::session_name::*;
+use crate::test_support::*;
+use crate::{Db, now};
+use rusqlite::params;
+
+async fn set_updated_at(db: &Db, client: &'static str, sid: &'static str, secs: i64) {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute(
+            "UPDATE session_name_cache SET updated_at = ?3 WHERE client = ?1 AND session_id = ?2",
+            params![client, sid, secs],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn put_then_reopen_reads_back_and_upserts() {
+    let (db, dir) = three_file_db().await;
+    assert_eq!(get_session_name_cache(&db, "claude_code", "s1").await.unwrap(), None);
+    put_session_name_cache(&db, "claude_code", "s1", r#"{"name":"a"}"#).await.unwrap();
+    put_session_name_cache(&db, "claude_code", "s1", r#"{"name":"b"}"#).await.unwrap();
+    put_session_name_cache(&db, "codex", "s1", r#"{"name":"c"}"#).await.unwrap();
+    drop(db);
+
+    // 重开同一组文件：数据真落盘；主键含 client，同 session_id 不串。
+    let db2 = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    assert_eq!(
+        get_session_name_cache(&db2, "claude_code", "s1").await.unwrap().as_deref(),
+        Some(r#"{"name":"b"}"#)
+    );
+    assert_eq!(
+        get_session_name_cache(&db2, "codex", "s1").await.unwrap().as_deref(),
+        Some(r#"{"name":"c"}"#)
+    );
+}
+
+#[tokio::test]
+async fn cleanup_drops_rows_older_than_30_days() {
+    let (db, dir) = three_file_db().await;
+    put_session_name_cache(&db, "claude_code", "old", "{}").await.unwrap();
+    put_session_name_cache(&db, "claude_code", "fresh", "{}").await.unwrap();
+    let day = 24 * 3600;
+    set_updated_at(&db, "claude_code", "old", now() / 1000 - 31 * day).await;
+    set_updated_at(&db, "claude_code", "fresh", now() / 1000 - 29 * day).await;
+
+    cleanup_session_name_cache(&db).await.unwrap();
+    drop(db);
+
+    let db2 = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    assert_eq!(get_session_name_cache(&db2, "claude_code", "old").await.unwrap(), None);
+    assert!(get_session_name_cache(&db2, "claude_code", "fresh").await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn startup_init_purges_stale_rows() {
+    let (db, _dir) = three_file_db().await;
+    put_session_name_cache(&db, "codex", "old", "{}").await.unwrap();
+    set_updated_at(&db, "codex", "old", now() / 1000 - 40 * 24 * 3600).await;
+    // 再跑一遍 init（= 下次启动）：迁移幂等且顺带清过期行。
+    crate::schema::init_tables_raw(&db, std::sync::Arc::new(|_c, _m| Ok(())))
+        .await
+        .unwrap();
+    assert_eq!(get_session_name_cache(&db, "codex", "old").await.unwrap(), None);
+}
+}
+
+// ═══ 合并自 aidog_db/src/test_session_key.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_session_key {
+//! 票 08 会话归组：proxy_log.session_key 列迁移（migration 20261107-01）+ 写读回。
+//! three_file_db：proxy_log 走 log.db 独立文件路径，错路由当场 `no such table`
+//! （db-pool-routing.md：内存库三 handle 同连接，路由错误测不出）。
+
+
+use crate::test_support::three_file_db;
+
+#[tokio::test]
+async fn session_key_column_exists_after_migration() {
+    let (db, _dir) = three_file_db().await;
+    db.call_read_proxy_log_traced(None, std::panic::Location::caller(), move |conn| {
+        let has = conn
+            .prepare("PRAGMA table_info(proxy_log)")?
+            .query_map([], |r| r.get::<_, String>(1))?
+            .filter_map(Result::ok)
+            .any(|c| c == "session_key");
+        assert!(has, "proxy_log 缺 session_key 列（migration 20261107-01 未生效）");
+        Ok(())
+    })
+    .await
+    .expect("pragma proxy_log");
+}
+
+#[tokio::test]
+async fn session_key_write_read_back() {
+    let (db, _dir) = three_file_db().await;
+    let id = "sk_roundtrip_0001".to_string();
+    db.call_proxy_log_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute(
+            "INSERT INTO proxy_log (id, group_key, session_key, created_at, status_code, done) \
+             VALUES (?1, 'gk_test', '3f2b8c9e-1111-2222-3333-444455556666', 1000, 200, 1)",
+            rusqlite::params![id],
+        )?;
+        Ok(())
+    })
+    .await
+    .expect("insert with session_key");
+    db.call_read_proxy_log_traced(None, std::panic::Location::caller(), move |conn| {
+        let got: String = conn.query_row(
+            "SELECT session_key FROM proxy_log WHERE id = 'sk_roundtrip_0001'",
+            [],
+            |r| r.get(0),
+        )?;
+        assert_eq!(got, "3f2b8c9e-1111-2222-3333-444455556666");
+        Ok(())
+    })
+    .await
+    .expect("read back session_key");
+}
+
+#[tokio::test]
+async fn session_key_defaults_empty_for_existing_rows() {
+    let (db, _dir) = three_file_db().await;
+    let id = "sk_default_0001".to_string();
+    db.call_proxy_log_traced(None, std::panic::Location::caller(), move |conn| {
+        // 不带 session_key 的插入（模拟旧写入方 / 存量行）→ DEFAULT ''
+        conn.execute(
+            "INSERT INTO proxy_log (id, group_key, created_at) VALUES (?1, 'gk_test', 1000)",
+            rusqlite::params![id],
+        )?;
+        Ok(())
+    })
+    .await
+    .expect("insert without session_key");
+    db.call_read_proxy_log_traced(None, std::panic::Location::caller(), move |conn| {
+        let got: String = conn.query_row(
+            "SELECT session_key FROM proxy_log WHERE id = 'sk_default_0001'",
+            [],
+            |r| r.get(0),
+        )?;
+        assert_eq!(got, "", "存量行 DEFAULT '' = 未归组（spec D4a）");
+        Ok(())
+    })
+    .await
+    .expect("read default session_key");
+}
+}
+
+// ═══ 合并自 aidog_db/src/test_group_max_attempts.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_group_max_attempts {
+//! 请求尝试-逐次重算 票 01：最大尝试次数 1–10 校验 + migration 20261110-12（全部分组置 10，一次性）。
+use crate::test_support::*;
+use crate::*;
+
+async fn set_raw(db: &Db, name: &str, n: i64) {
+    let name = name.to_string();
+    db.call_platform_traced(None, std::panic::Location::caller(), move |c| {
+        c.execute("UPDATE \"group\" SET max_retries = ?1 WHERE name = ?2", rusqlite::params![n, name])?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
+
+async fn run(db: &Db, reset: bool) -> u64 {
+    db.call_platform_traced(None, std::panic::Location::caller(), move |c| {
+        if reset {
+            c.execute("DELETE FROM migration_done", [])?;
+        }
+        Ok(crate::schema_late::reset_group_max_attempts(c))
+    })
+    .await
+    .unwrap()
+}
+
+async fn max_of(db: &Db, name: &str) -> u32 {
+    let name = name.to_string();
+    db.call_read_platform_traced(None, std::panic::Location::caller(), move |c| {
+        c.query_row("SELECT max_retries FROM \"group\" WHERE name = ?1", [name], |r| r.get::<_, u32>(0))
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn create_and_update_reject_out_of_range() {
+    let db = test_db().await;
+    for bad in [0u32, 11, 100] {
+        let mut input = sample_group(&format!("bad{bad}"), vec![]);
+        input.max_retries = bad;
+        assert!(create_group(&db, input).await.is_err(), "create {bad}");
+    }
+    for ok in [1u32, 10] {
+        let mut input = sample_group(&format!("ok{ok}"), vec![]);
+        input.max_retries = ok;
+        assert_eq!(create_group(&db, input).await.unwrap().max_retries, ok);
+    }
+    let g = create_group(&db, sample_group("upd", vec![])).await.unwrap();
+    for bad in [0u32, 11] {
+        let r = update_group(&db, UpdateGroup {
+            id: g.id, name: None, routing_mode: None, request_timeout_secs: 0, connect_timeout_secs: 0,
+            source_protocol: None, max_retries: Some(bad), model_mappings: vec![], is_default: None,
+        })
+        .await;
+        assert!(r.is_err(), "update {bad}");
+    }
+    assert_eq!(get_group(&db, g.id).await.unwrap().unwrap().max_retries, 10, "校验失败不落库");
+}
+
+#[tokio::test]
+async fn migration_sets_all_groups_to_10_and_is_one_shot() {
+    let (db, dir) = three_file_db().await;
+    for n in ["a", "b", "c"] {
+        create_group(&db, sample_group(n, vec![])).await.unwrap();
+    }
+    for (n, v) in [("a", 2i64), ("b", 5), ("c", 0)] {
+        set_raw(&db, n, v).await;
+    }
+    assert_eq!(run(&db, true).await, 3);
+
+    drop(db);
+    let db = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    for n in ["a", "b", "c"] {
+        assert_eq!(max_of(&db, n).await, 10, "{n}");
+    }
+
+    // 一次性：用户之后改成 3，二次运行 / 重启都不得再覆盖
+    set_raw(&db, "a", 3).await;
+    assert_eq!(run(&db, false).await, 0);
+    crate::schema::init_tables_raw(&db, std::sync::Arc::new(|_c, _m| Ok(()))).await.unwrap();
+    assert_eq!(max_of(&db, "a").await, 3);
+}
+}
+
+// ═══ 合并自 aidog_db/src/test_time_rule_slot_switch_migration.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_time_rule_slot_switch_migration {
+//! 时段档-模型配置对齐 票 03：migration 20261110-13（已有时段档补本档内置槽开关，取平台级开关，排除自定义槽名）。
+use crate::test_support::*;
+use serde_json::{Value, json};
+
+async fn insert_raw(db: &crate::Db, id: i64, extra: &str) {
+    let extra = extra.to_string();
+    db.call_platform_traced(None, std::panic::Location::caller(), move |c| {
+        c.execute(
+            "INSERT INTO platform (id, name, models, extra) VALUES (?1, ?2, '{}', ?3)",
+            rusqlite::params![id, format!("p{id}"), extra],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
+
+async fn read_extra(db: &crate::Db, id: i64) -> Value {
+    db.call_read_platform_traced(None, std::panic::Location::caller(), move |c| {
+        let e: String = c.query_row("SELECT extra FROM platform WHERE id = ?1", [id], |r| r.get(0))?;
+        Ok(serde_json::from_str(&e).unwrap_or(Value::Null))
+    })
+    .await
+    .unwrap()
+}
+
+async fn run(db: &crate::Db) -> u64 {
+    db.call_platform_traced(None, std::panic::Location::caller(), move |c| {
+        Ok(crate::schema_late::backfill_time_rule_slot_switches(c))
+    })
+    .await
+    .unwrap()
+}
+
+async fn reopen(db: crate::Db, dir: &tempfile::TempDir) -> crate::Db {
+    drop(db);
+    crate::Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap()
+}
+
+const RULE: &str = r#"{"windows":[],"models":{"default":["n"]}}"#;
+
+/// 缺开关集合的档写入平台级内置槽开关（含旧键，排除自定义槽名）；已有集合（含空数组）不覆盖。
+#[tokio::test]
+async fn migration_20261110_13_fills_builtin_switches_only() {
+    let (db, dir) = three_file_db().await;
+    insert_raw(
+        &db,
+        1,
+        &format!(
+            r#"{{"disabled_slots":["opus","fast","embedding"],"soft_disabled_slots":["gpt","opus"],
+              "time_windows":[{RULE},{{"windows":[],"models":{{}},"disabled_slots":[]}},{{"windows":[],"models":{{}},"disabled_slots":["haiku"]}}]}}"#
+        ),
+    )
+    .await;
+    // 平台级无开关：档写入空集合（表示「有集合」）
+    insert_raw(&db, 2, &format!(r#"{{"time_windows":[{RULE}]}}"#)).await;
+    // 无时段档：不动
+    insert_raw(&db, 3, r#"{"disabled_slots":["opus"]}"#).await;
+
+    assert_eq!(run(&db).await, 2, "平台 1、2 被改");
+
+    let db = reopen(db, &dir).await;
+    let e1 = read_extra(&db, 1).await;
+    assert_eq!(e1["time_windows"][0]["disabled_slots"], json!(["opus", "embedding", "gpt"]), "排除自定义槽 fast");
+    assert_eq!(e1["time_windows"][1]["disabled_slots"], json!([]), "已有空集合不覆盖");
+    assert_eq!(e1["time_windows"][2]["disabled_slots"], json!(["haiku"]), "已有集合不覆盖");
+    assert_eq!(e1["disabled_slots"], json!(["opus", "fast", "embedding"]), "平台级开关原样");
+    assert_eq!(read_extra(&db, 2).await["time_windows"][0]["disabled_slots"], json!([]));
+    assert_eq!(read_extra(&db, 3).await, json!({"disabled_slots":["opus"]}));
+}
+
+/// 幂等：二次运行零变化，档内结果不变。
+#[tokio::test]
+async fn migration_20261110_13_is_idempotent() {
+    let (db, _dir) = three_file_db().await;
+    insert_raw(&db, 1, &format!(r#"{{"disabled_slots":["opus"],"time_windows":[{RULE}]}}"#)).await;
+    assert_eq!(run(&db).await, 1);
+    let first = read_extra(&db, 1).await;
+    assert_eq!(run(&db).await, 0, "二次运行无变化");
+    assert_eq!(read_extra(&db, 1).await, first);
+}
+
+#[tokio::test]
+async fn migration_20261110_13_skips_broken_json() {
+    let (db, _dir) = three_file_db().await;
+    insert_raw(&db, 1, "{broken").await;
+    insert_raw(&db, 2, &format!(r#"{{"disabled_slots":["gpt"],"time_windows":[{RULE}]}}"#)).await;
+    assert_eq!(run(&db).await, 1, "损坏行跳过，不中断其余行");
+    assert_eq!(read_extra(&db, 2).await["time_windows"][0]["disabled_slots"], json!(["gpt"]));
+}
+}
+
+// ═══ 合并自 aidog_db/src/test_tool_log.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_tool_log {
+use crate::test_support::*;
+use crate::*;
+use crate::models::{ToolLog, ToolLogFilter};
+use rusqlite::params;
+
+fn row(tool: &str, trigger: &str, group: &str, query: &str) -> ToolLog {
+    ToolLog {
+        tool: tool.into(),
+        trigger: trigger.into(),
+        group_name: group.into(),
+        platform: "glm".into(),
+        query: query.into(),
+        result_count: 3,
+        engines: r#"[{"engine":"bing","count":3,"latency_ms":12,"error":null}]"#.into(),
+        duration_ms: 40,
+        success: true,
+        error: String::new(),
+        result: "R".into(),
+        ..Default::default()
+    }
+}
+
+/// 三文件库：写后重开读回；列表不带 result、详情带；按 tool/trigger/group 筛选；倒序分页。
+#[tokio::test]
+async fn tool_log_roundtrip_filter_and_detail_across_reopen() {
+    let (db, dir) = three_file_db().await;
+    let a = insert_tool_log(&db, &row("web_search", "gateway", "g1", "rust")).await.unwrap();
+    insert_tool_log(&db, &row("web_fetch", "mcp", "g2", "http://x")).await.unwrap();
+    let mut failed = row("web_search", "mcp", "g1", "boom");
+    failed.success = false;
+    failed.error = "all engines failed".into();
+    insert_tool_log(&db, &failed).await.unwrap();
+    drop(db);
+    let db = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    crate::schema::init_tables_raw(&db, std::sync::Arc::new(|_c, _m| Ok(()))).await.unwrap();
+
+    let all = list_tool_logs(&db, &ToolLogFilter::default(), 10, 0).await.unwrap();
+    assert_eq!(all.total, 3);
+    assert_eq!(all.rows[0].query, "boom", "倒序：最新在前");
+    assert!(!all.rows[0].success);
+    assert_eq!(all.rows[0].error, "all engines failed");
+    assert!(all.rows.iter().all(|r| r.result.is_empty()), "列表不带 result");
+
+    let f = ToolLogFilter { tool: Some("web_search".into()), ..Default::default() };
+    assert_eq!(list_tool_logs(&db, &f, 10, 0).await.unwrap().total, 2);
+    let f = ToolLogFilter { trigger: Some("gateway".into()), ..Default::default() };
+    let g = list_tool_logs(&db, &f, 10, 0).await.unwrap();
+    assert_eq!((g.total, g.rows.len(), g.rows[0].id), (1, 1, a));
+    let f = ToolLogFilter { group_name: Some("g2".into()), ..Default::default() };
+    assert_eq!(list_tool_logs(&db, &f, 10, 0).await.unwrap().rows[0].tool, "web_fetch");
+    let page2 = list_tool_logs(&db, &ToolLogFilter::default(), 2, 2).await.unwrap();
+    assert_eq!((page2.total, page2.rows.len()), (3, 1));
+
+    let d = get_tool_log(&db, a).await.unwrap().expect("detail");
+    assert_eq!(d.result, "R");
+    assert_eq!(d.platform, "glm");
+    assert!(d.engines.contains("bing"));
+    assert!(d.created_at > 0);
+    assert!(get_tool_log(&db, 9999).await.unwrap().is_none());
+}
+
+/// 迁移幂等：重复跑 log.db early migration 不报错、不丢行。
+#[tokio::test]
+async fn tool_log_migration_idempotent() {
+    let (db, _dir) = three_file_db().await;
+    insert_tool_log(&db, &row("web_search", "mcp", "g", "q")).await.unwrap();
+    for _ in 0..2 {
+        db.call_proxy_log_traced(None, std::panic::Location::caller(), |c| {
+            crate::schema_early::run_migrations_proxy_log_early(c)?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    }
+    assert_eq!(list_tool_logs(&db, &ToolLogFilter::default(), 10, 0).await.unwrap().total, 1);
+}
+
+/// 清理：超过 days 的删，days==0 不清。
+#[tokio::test]
+async fn tool_log_cleanup_respects_days_and_zero() {
+    let (db, _dir) = three_file_db().await;
+    insert_tool_log(&db, &row("web_search", "mcp", "g", "fresh")).await.unwrap();
+    let old = now() - 40 * 86_400_000;
+    db.call_proxy_log_traced(None, std::panic::Location::caller(), move |c| {
+        c.execute("INSERT INTO tool_log (created_at, tool, query) VALUES (?1,'web_search','old')", params![old])?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    cleanup_tool_logs(&db, 0).await.unwrap();
+    assert_eq!(list_tool_logs(&db, &ToolLogFilter::default(), 10, 0).await.unwrap().total, 2, "0=永久保留");
+    cleanup_tool_logs(&db, 30).await.unwrap();
+    let rows = list_tool_logs(&db, &ToolLogFilter::default(), 10, 0).await.unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].query, "fresh");
+}
+}
