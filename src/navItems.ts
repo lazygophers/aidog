@@ -2,8 +2,10 @@ import type { NavItem } from "./components/Sidebar";
 
 export const BASE_NAV: NavItem[] = [
   // G3 侧栏：概览第一位 / 监控 = 平台（分组内嵌 GroupsEmbedded，同页展示分组段 + 平台行）/ 日志。
-  { id: "home", icon: "home", labelKey: "nav.home", section: "nav.section.overview" },
+  // 无 section = 一级入口，不出节头。
+  { id: "home", icon: "home", labelKey: "nav.home" },
   { id: "platforms", icon: "platforms", labelKey: "nav.platforms", section: "nav.section.monitoring" },
+  { id: "platform-plugins", icon: "plugins", labelKey: "nav.platformPlugins" },
   { id: "stats", icon: "stats", labelKey: "nav.stats", section: "nav.section.logStats" },
   { id: "client-usage", icon: "clientUsage", labelKey: "nav.clientUsage", section: "nav.section.logStats" },
   { id: "logs", icon: "logs", labelKey: "nav.logs", section: "nav.section.logStats" },

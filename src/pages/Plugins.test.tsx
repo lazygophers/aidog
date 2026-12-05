@@ -29,7 +29,7 @@ vi.mock("../services/api/sideload", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/api/sideload")>()),
   sideloadApi: sideApi,
 }));
-vi.mock("../services/transport", () => ({ listen: api.listen }));
+vi.mock("../services/transport", () => ({ listen: api.listen, invoke: vi.fn(async () => []) }));
 
 let onPluginsUpdated: ((event: { payload: unknown }) => void) | undefined;
 
@@ -228,8 +228,8 @@ describe("Plugins sideload (#273)", () => {
   };
 
   it("install stays disabled until preview is official or trusted", async () => {
-    render(<Plugins />);
-    await screen.findByTestId("plugin-row-code-review");
+    render(<Plugins scope="platform" />);
+    await screen.findByTestId("plugins-tab-official");
     await act(async () => { const t = await screen.findByTestId("plugins-tab-sideload"); fireEvent.mouseDown(t, { button: 0 }); fireEvent.click(t); });
     expect(screen.queryByTestId("sideload-install")).toBeNull();
     fireEvent.change(screen.getByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
@@ -243,7 +243,7 @@ describe("Plugins sideload (#273)", () => {
 
   it("omits unknown and empty protocol values", async () => {
     sideApi.inspect.mockResolvedValue({ ...trustedPreview, protocols: ["unknown", '"unknown"', "  "] });
-    render(<Plugins />);
+    render(<Plugins scope="platform" />);
     await switchTab("plugins-tab-sideload");
     fireEvent.change(screen.getByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
     fireEvent.click(screen.getByTestId("sideload-inspect"));
@@ -254,8 +254,8 @@ describe("Plugins sideload (#273)", () => {
   it("enables install for trusted preview and installs via path", async () => {
     sideApi.inspect.mockResolvedValue(trustedPreview);
     sideApi.installPath.mockResolvedValue({ package_id: "acme", version: "1.0.0", official: false, trusted: true, platforms: ["acme/glm"], middleware: [] });
-    render(<Plugins />);
-    await screen.findByTestId("plugin-row-code-review");
+    render(<Plugins scope="platform" />);
+    await screen.findByTestId("plugins-tab-official");
     await act(async () => { const t = await screen.findByTestId("plugins-tab-sideload"); fireEvent.mouseDown(t, { button: 0 }); fireEvent.click(t); });
     fireEvent.change(await screen.findByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
     fireEvent.click(screen.getByTestId("sideload-inspect"));
@@ -274,8 +274,8 @@ describe("Plugins sideload (#273)", () => {
 
   it("imports an author key and shows the fingerprint for verification", async () => {
     sideApi.listAuthors.mockResolvedValue([{ fingerprint: "fp123", alias: "作者甲", added_at: 1 }]);
-    render(<Plugins />);
-    await screen.findByTestId("plugin-row-code-review");
+    render(<Plugins scope="platform" />);
+    await screen.findByTestId("plugins-tab-official");
     await act(async () => { const t = await screen.findByTestId("plugins-tab-sideload"); fireEvent.mouseDown(t, { button: 0 }); fireEvent.click(t); });
     fireEvent.change(await screen.findByTestId("sideload-author-key"), { target: { value: "AUTHORKEYB64" } });
     fireEvent.click(screen.getByTestId("sideload-author-add"));
@@ -283,5 +283,24 @@ describe("Plugins sideload (#273)", () => {
     expect(screen.getByTestId("sideload-imported-fp").textContent).toContain("plugins.sideload.authorImported");
     await screen.findByTestId("sideload-author-fp123");
     expect(sideApi.addAuthor).toHaveBeenCalledWith("", "AUTHORKEYB64");
+  });
+});
+
+describe("Plugins scope", () => {
+  it("agent scope shows only Claude / Codex tabs and skips sideload authors", async () => {
+    render(<Plugins />);
+    await screen.findByTestId("plugins-tab-claude");
+    expect(screen.queryByTestId("plugins-tab-sideload")).toBeNull();
+    expect(screen.queryByTestId("plugins-tab-official")).toBeNull();
+    expect(sideApi.listAuthors).not.toHaveBeenCalled();
+  });
+
+  it("platform scope shows only platform plugin tabs and skips agent lists", async () => {
+    render(<Plugins scope="platform" />);
+    await screen.findByTestId("plugins-tab-official");
+    expect(screen.getByTestId("plugins-tab-sideload")).toBeTruthy();
+    expect(screen.queryByTestId("plugins-tab-claude")).toBeNull();
+    expect(api.claudeList).not.toHaveBeenCalled();
+    expect(api.codexList).not.toHaveBeenCalled();
   });
 });

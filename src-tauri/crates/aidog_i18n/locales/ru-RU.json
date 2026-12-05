@@ -1699,6 +1699,7 @@
   "nav.contextCompress": "Сжатие контекста",
   "nav.variables": "Переменные",
   "nav.plugins": "Управление плагинами",
+  "nav.platformPlugins": "Плагины платформ",
   "variables.title": "Переменные",
   "variables.desc": "Управление переменными окружения Claude Code и Codex",
   "variables.invalid": "Имя переменной должно соответствовать [A-Za-z_][A-Za-z0-9_]* (не более 128 символов); значение — не более 8192 байт",

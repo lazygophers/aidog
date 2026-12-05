@@ -366,7 +366,7 @@ export function Sidebar({ navItems, activeId, onNavigate }: SidebarProps) {
           // 无 section key（空串）= 平铺区，不渲染节头。
           const hasHeader = sec.key !== "";
           return (
-            <div key={sec.key || "_"} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <div key={sec.key || `_${sec.items[0].id}`} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               {hasHeader && !collapsed && (
                 <Button
                   variant="ghost"

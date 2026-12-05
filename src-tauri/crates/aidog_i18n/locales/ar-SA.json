@@ -1699,6 +1699,7 @@
   "nav.contextCompress": "ضغط السياق",
   "nav.variables": "المتغيرات",
   "nav.plugins": "إدارة الإضافات",
+  "nav.platformPlugins": "إضافات المنصات",
   "variables.title": "المتغيرات",
   "variables.desc": "إدارة متغيرات البيئة لـ Claude Code وCodex",
   "variables.invalid": "يجب أن يطابق اسم المتغير [A-Za-z_][A-Za-z0-9_]* بحد أقصى 128 حرفًا؛ وقيمة المتغير بحد أقصى 8192 بايت",
