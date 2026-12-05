@@ -2,6 +2,11 @@
 
 /**
  * 平台协议端点：同一平台可支持多种协议，每种协议对应不同的 base_url
+ *
+ * serde 双向手写（issue #282 R1a）：JSON `protocol` 键是字符串，静态词表命中时照旧
+ * 解析；词表外的专有上游协议标识原值保留在 `protocol_raw`（`protocol` 字段落
+ * `Protocol::Unknown` 维持 fail closed，不参与路由）。序列化时 `protocol` 键输出
+ * `protocol_raw` 原值（有）或静态 wire 名（无），JSON 形状与输入一致，旧读者不受影响。
  */
 export type PlatformEndpoint = { 
 /**
@@ -12,7 +17,7 @@ protocol: import("../manual").Protocol, base_url: string,
 /**
  * 模拟的客户端类型（用于通过上游客户端校验）。
  * JSON 驱动字符串（13 entry 见 `defaults/client-types.json`）。
- * `deserialize_with` 容错：DB 中历史遗留空串 / null 归一化为 `"default"`，
+ * 序列化容错在下方手写 impl：DB 中历史遗留空串 / null 归一化为 `"default"`，
  * 非空未知值原值保留（String arbitrary，前端从 client-types.json 派生
  * label 时未知 value 直接展示原值，无反序列化失败风险）。
  */
