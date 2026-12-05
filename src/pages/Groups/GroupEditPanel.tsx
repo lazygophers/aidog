@@ -8,6 +8,7 @@ import type { Platform, RoutingMode } from "../../services/api";
 import type { EditState, EditAction } from "../../domains/groups";
 import { allConfiguredModelValues } from "../../domains/platforms";
 import { useProtocolLabelMap } from "../../domains/platforms/useProtocolMeta";
+import { platformSelectable, useInstalledPluginPlatformIds } from "../../domains/groups/useInstalledPluginPlatformIds";
 import { F, S } from "../../domains/shared/tokens";
 import { ROUTING_MODES, routingModeLabel, routingModeDesc, buildClaudeCommand, buildCodexCommand, buildPiCommand, PlatformPicker,
   PI_APIS, type PiApi, piApiLabel, parseGroupPiApi, setGroupPiApi } from "../../domains/groups";
@@ -33,7 +34,10 @@ export function GroupEditPanel({ edit, dispatchEdit, platforms, t, onCancel, onS
   const { target: editTarget, name: editName, mode: editMode, platformIds: editPlatformIds,
     mappings: editMappings, reqTimeout: editReqTimeout,
     connTimeout: editConnTimeout, maxRetries: editMaxRetries } = edit;
-  const editPlatformOptions = platforms.filter(p => p.enabled);
+  // raw 平台过滤（issue #282 棒 B，#258 未安装不可选）：包已卸载/停用但平台行残留的
+  // 插件平台不进可选列表。
+  const installedIds = useInstalledPluginPlatformIds();
+  const editPlatformOptions = platforms.filter(p => p.enabled && platformSelectable(p, installedIds));
   const { i18n } = useTranslation();
   // 协议 label 全表（共享 hook：首帧 {}，i18n.language 变化重取；PlatformPicker 下拉 option 共享）
   const labelMap = useProtocolLabelMap(i18n.language);
@@ -192,7 +196,7 @@ export function GroupEditPanel({ edit, dispatchEdit, platforms, t, onCancel, onS
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">{t("mapping.targetPlatform", "Target platform")}</SelectItem>
-                    {platforms.filter(p => p.enabled).map(p => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
+                    {platforms.filter(p => p.enabled && platformSelectable(p, installedIds)).map(p => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 {/* 透传平台不吃模型槽（模型名原样透传，共识稿 §4）→ 隐藏 target_model 输入 */}
