@@ -94,6 +94,7 @@ pub(crate) async fn forward_attempt_model(
             state,
             &route,
             source_protocol,
+            is_stream,
             orig_headers,
             attempts,
             attempt_start,
@@ -393,7 +394,7 @@ pub(crate) async fn forward_attempt_model(
     }
 
     // forward_attempt 本次路由决策的协议/模型元数据，finish_nonstream / finish_stream 共用（见 finish.rs::AttemptCtx）。
-    let attempt_ctx = AttemptCtx {
+    let mut attempt_ctx = AttemptCtx {
         source_protocol: source_protocol.clone(),
         plugin,
         target_protocol: target.target_protocol_enum.clone(),
@@ -459,6 +460,10 @@ pub(crate) async fn forward_attempt_model(
     let mut peek_text = String::new();
     let mut peek_bytes = 0usize;
     let peek_decision = loop {
+        // 插件流从 2xx 响应头开始就固定本次尝试，宿主通用探测不识别其事件。
+        if route.plugin_entry.is_some() {
+            break StreamPeek::Meaningful;
+        }
         match upstream_stream.next().await {
             Some(Ok(chunk)) => {
                 peek_bytes += chunk.len();
@@ -505,7 +510,7 @@ pub(crate) async fn forward_attempt_model(
             log_settings,
             group,
             &route,
-            &attempt_ctx,
+            &mut attempt_ctx,
             &upstream_resp_headers,
             start,
             mw_restore,
@@ -585,9 +590,14 @@ async fn model_supported_reasoning_efforts(
 /// 「客户端格式下双向转换均 supported」的端点协议，再在平台端点表取同协议实存端点。
 /// 选择失败返回 None（维持现有 route fail 兜底），与 candidates.rs::verify_plugin_wire
 /// 的跨协议放行同一契约口径。
+fn plugin_response_operation(is_stream: bool) -> &'static str {
+    if is_stream { "parse_sse" } else { "convert_response" }
+}
+
 fn select_plugin_cross_endpoint<'a>(
     route: &'a RouteResult,
     source_protocol: &Protocol,
+    response_operation: &str,
 ) -> Option<&'a super::models::PlatformEndpoint> {
     let entry = route.plugin_entry.as_ref()?.entry();
     entry.wasm.as_ref()?;
@@ -615,7 +625,7 @@ fn select_plugin_cross_endpoint<'a>(
                             && aidog_plugin::ensure_supported(
                                 &entry.contract,
                                 &format!("default/{index}"),
-                                "convert_response",
+                                response_operation,
                                 client_format,
                             )
                             .is_ok()
@@ -649,6 +659,7 @@ async fn select_endpoint_target<'a>(
     state: &Arc<ProxyState>,
     route: &'a RouteResult,
     source_protocol: &Protocol,
+    is_stream: bool,
     orig_headers: &axum::http::HeaderMap,
     attempts: &mut Vec<ProxyAttempt>,
     attempt_start: std::time::Instant,
@@ -662,15 +673,11 @@ async fn select_endpoint_target<'a>(
     // 尝试匹配端点：按 source_protocol 查找平台是否支持对应协议的端点。
     // 先精确匹配；openai_responses 源（Codex）若无 Responses 端点，回退到 openai 端点
     // （普通 chat/completions 平台），出站经 to_openai 转换。
-    let matched_ep = select_endpoint_for_protocol(&route.platform.endpoints, source_protocol);
-    // issue #262：插件平台跨协议——端点选择不看 source_protocol，改按 wasm 契约
-    // （convert_request + convert_response 对请求客户端格式均 supported）选实际端点。
-    let matched_ep = match matched_ep {
-        Some(ep) => Some(ep),
-        None if route.platform.platform_type == Protocol::Unknown => {
-            select_plugin_cross_endpoint(route, source_protocol)
-        }
-        None => None,
+    let matched_ep = if route.platform.platform_type == Protocol::Unknown {
+        route.platform.endpoints.iter().find(|ep| ep.protocol == *source_protocol)
+            .or_else(|| select_plugin_cross_endpoint(route, source_protocol, plugin_response_operation(is_stream)))
+    } else {
+        select_endpoint_for_protocol(&route.platform.endpoints, source_protocol)
     };
     // 模型 supported_protocols 约束（4dbbc7c4）：所选端点协议不在模型支持集内 → 在支持的
     // 端点子集内重选（converter 跨协议转换出站）；无 registry 数据 / 重选无果保持原选择。
@@ -1201,6 +1208,7 @@ async fn self_plugin_conversion(
         pinned,
         &target.target_protocol_enum.wire_str(),
         client_format,
+        plugin_response_operation(chat_req.stream.unwrap_or(false)),
         crate::plugin_cmd::chat_limits(),
     ) {
         Ok(Some(adapter)) => adapter,

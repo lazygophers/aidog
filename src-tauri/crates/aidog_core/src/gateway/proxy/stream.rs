@@ -123,6 +123,152 @@ impl Utf8ChunkReassembler {
     }
 }
 
+/// A complete SSE event. Termination markers remain ordinary data for the host to handle.
+#[allow(dead_code)]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct SseEvent {
+    pub(crate) event: Option<String>,
+    pub(crate) data: String,
+}
+
+/// Incremental byte-level framing for plugin events. EOF discards an incomplete event.
+#[allow(dead_code)]
+#[derive(Default)]
+pub(crate) struct SseEventFramer {
+    frame: Vec<u8>,
+    line_start: usize,
+    after_cr: bool,
+    failed: bool,
+    plugin_sent_stop: bool,
+    plugin_done: bool,
+}
+
+impl SseEventFramer {
+    /// Delivers complete events synchronously; an oversized frame permanently fails the framer.
+    pub(crate) fn feed(
+        &mut self,
+        chunk: &[u8],
+        mut emit: impl FnMut(SseEvent),
+    ) -> Result<(), &'static str> {
+        if self.failed {
+            return Err("SSE event exceeds size limit");
+        }
+        for &byte in chunk {
+            if self.after_cr {
+                self.after_cr = false;
+                if byte == b'\n' {
+                    continue;
+                }
+            }
+            if byte == b'\r' || byte == b'\n' {
+                self.after_cr = byte == b'\r';
+                if self.line_start == self.frame.len() {
+                    self.dispatch(&mut emit);
+                    self.frame.clear();
+                    self.line_start = 0;
+                    continue;
+                }
+            }
+            if self.frame.len() == SSE_LINE_BUF_MAX_BYTES {
+                self.frame.clear();
+                self.failed = true;
+                return Err("SSE event exceeds size limit");
+            }
+            self.frame.push(if byte == b'\r' { b'\n' } else { byte });
+            if byte == b'\r' || byte == b'\n' {
+                self.line_start = self.frame.len();
+            }
+        }
+        Ok(())
+    }
+
+    /// Pass complete event/data pairs to parse_sse; its result is an array of ChatStreamEvent values.
+    pub(crate) fn convert_plugin_events(
+        &mut self,
+        chunk: &[u8],
+        mut parse: impl FnMut(&serde_json::Value) -> Result<serde_json::Value, String>,
+    ) -> Result<Vec<adapter::ChatStreamEvent>, String> {
+        use adapter::ChatStreamEvent;
+        if self.plugin_done {
+            // Stop / [DONE] 已发布：继续喂 framer 以检出残帧（has_incomplete_frame 供
+            // 终态 502 判定），事件与解析结果全部丢弃（Stop 之后的输出不可达）。
+            let _ = self.feed(chunk, |_| {});
+            return Ok(Vec::new());
+        }
+        let mut events = Vec::new();
+        let mut error = None;
+        let mut sent_stop = self.plugin_sent_stop;
+        let mut done = false;
+        self.feed(chunk, |frame| {
+            if done || error.is_some() {
+                return;
+            }
+            if frame.data.trim() == "[DONE]" {
+                if !sent_stop {
+                    events.push(ChatStreamEvent::Stop { finish_reason: None });
+                    sent_stop = true;
+                }
+                done = true;
+                return;
+            }
+            let input = serde_json::json!({"event": frame.event, "data": frame.data});
+            let parsed = parse(&input).and_then(|value| {
+                serde_json::from_value::<Vec<ChatStreamEvent>>(value).map_err(|error| error.to_string())
+            });
+            match parsed {
+                Ok(parsed) => {
+                    for event in parsed {
+                        if matches!(event, ChatStreamEvent::Stop { .. }) {
+                            if sent_stop {
+                                continue;
+                            }
+                            sent_stop = true;
+                        }
+                        events.push(event);
+                    }
+                }
+                Err(err) => error = Some(err),
+            }
+        }).map_err(str::to_owned)?;
+        self.plugin_sent_stop = sent_stop;
+        self.plugin_done = done;
+        match error {
+            Some(err) => Err(err),
+            None => Ok(events),
+        }
+    }
+
+    pub(crate) fn has_incomplete_frame(&self) -> bool {
+        // 残帧判定与 plugin_done 无关：Stop 发布后上游断在半帧同样算截断。
+        !self.frame.is_empty()
+    }
+
+    fn dispatch(&self, emit: &mut impl FnMut(SseEvent)) {
+        let text = String::from_utf8_lossy(&self.frame);
+        let mut event = None;
+        let mut data = String::new();
+        let mut has_data = false;
+        for line in text.lines() {
+            let (field, value) = line.split_once(':').unwrap_or((line, ""));
+            let value = value.strip_prefix(' ').unwrap_or(value);
+            match field {
+                "event" => event = Some(value.to_owned()),
+                "data" => {
+                    if has_data {
+                        data.push('\n');
+                    }
+                    data.push_str(value);
+                    has_data = true;
+                }
+                _ => {}
+            }
+        }
+        if has_data {
+            emit(SseEvent { event, data });
+        }
+    }
+}
+
 /// 内容路径的跨 chunk SSE 行重组器（task `sse-chunk-line-reassembly`）。`parse_upstream_sse`
 /// 按 `data:` 分帧、对单个 chunk 无状态：一条 SSE 行若被网络 chunk 边界切成两半，前半无结束
 /// 换行、后半无 `data:` 前缀，两边都不构成合法帧，**整行被双双静默丢弃**——同一循环里
@@ -222,6 +368,8 @@ pub(crate) struct StreamAggregator {
     // 二者皆假 + guard 被 Drop = 流未读完就没人要了 = 客户端断连。
     upstream_err: std::sync::atomic::AtomicBool,
     exhausted: std::sync::atomic::AtomicBool,
+    plugin_stop_published: std::sync::atomic::AtomicBool,
+    plugin_incomplete: std::sync::atomic::AtomicBool,
     // filtered_empty：disable_thinking 过滤后无内容（thinking-only 上游）——终态 502 而非 200。
     filtered_empty: std::sync::atomic::AtomicBool,
     // issue #176 流式响应侧丢弃留痕：relay 闭包写入 drop:resp: token，flush_with 取出
@@ -247,6 +395,8 @@ impl StreamAggregator {
             served_model: std::sync::Mutex::new(None),
             upstream_err: std::sync::atomic::AtomicBool::new(false),
             exhausted: std::sync::atomic::AtomicBool::new(false),
+            plugin_stop_published: std::sync::atomic::AtomicBool::new(false),
+            plugin_incomplete: std::sync::atomic::AtomicBool::new(false),
             filtered_empty: std::sync::atomic::AtomicBool::new(false),
             response_drops: std::sync::Mutex::new(Vec::new()),
         }
@@ -282,6 +432,16 @@ impl StreamAggregator {
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
+    pub(crate) fn set_plugin_incomplete(&self, incomplete: bool) {
+        self.plugin_incomplete.store(incomplete, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// 插件完整终止帧已发布 Stop → 客户端读到 Stop 后关闭不再按取消记（finish.rs 事件循环调用）。
+    pub(crate) fn mark_plugin_stop_published(&self) {
+        self.plugin_stop_published
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// disable_thinking 过滤后无内容 → 日志终态从 200 改记 502（finish.rs 两分支调用）。
     pub(crate) fn mark_filtered_empty(&self) {
         self.filtered_empty
@@ -289,11 +449,16 @@ impl StreamAggregator {
     }
 
     /// 无终止符时的终态状态码：上游报错 / 过滤后无内容 502 / 自然耗尽 200 / 都不是则客户端断连 499。
+    /// 插件路径例外：完整终止帧已发布 Stop 后，客户端读到 Stop 关闭不算取消（成功 200）；
+    /// 上游截断（upstream_err 优先于发布位）仍按 502；发布前客户端断开仍按 499。
     fn end_status_code(&self) -> i32 {
         use std::sync::atomic::Ordering::Relaxed;
-        if self.upstream_err.load(Relaxed) || self.filtered_empty.load(Relaxed) {
+        if self.upstream_err.load(Relaxed)
+            || self.filtered_empty.load(Relaxed)
+            || (self.plugin_stop_published.load(Relaxed) && self.plugin_incomplete.load(Relaxed))
+        {
             502
-        } else if self.exhausted.load(Relaxed) {
+        } else if self.exhausted.load(Relaxed) || self.plugin_stop_published.load(Relaxed) {
             200
         } else {
             499
@@ -369,17 +534,7 @@ impl StreamAggregator {
                     continue;
                 }
                 if let Ok(json) = serde_json::from_str::<Value>(data) {
-                    accumulate_sse_usage(
-                        &json,
-                        &self.tokens_in,
-                        &self.tokens_out,
-                        &self.tokens_cache,
-                        &self.tokens_cache_write,
-                        &self.tokens_cache_write_1h,
-                        &self.tool_search,
-                        &self.tool_fetch,
-                    );
-                    self.observe_served_model(&json);
+                    self.record_upstream_sse_data(&json);
                 }
             }
         }
@@ -394,6 +549,20 @@ impl StreamAggregator {
         } else {
             *buf = remainder;
         }
+    }
+
+    pub(crate) fn record_upstream_sse_data(&self, json: &Value) {
+        accumulate_sse_usage(
+            json,
+            &self.tokens_in,
+            &self.tokens_out,
+            &self.tokens_cache,
+            &self.tokens_cache_write,
+            &self.tokens_cache_write_1h,
+            &self.tool_search,
+            &self.tool_fetch,
+        );
+        self.observe_served_model(json);
     }
 
     /// 响应头声明的平台实际模型优先于 SSE 帧模型。
@@ -514,8 +683,11 @@ pub(crate) struct StreamEstCtx {
     pub(crate) coding_plan: bool,
 }
 
-/// chunk 文本是否含 SSE 终止标记（`data: [DONE]` / Anthropic `message_stop` 两形态）。
-/// flush_if_done 与流式滑窗脱敏的尾窗冲刷（finish.rs）共用同一判定，二者不得各写一份。
+/// chunk 文本是否含 SSE 终止标记。插件路径可达的客户端协议终帧全形态：
+/// OpenAI 系 `data: [DONE]` / Anthropic `message_stop` / Responses `response.completed`
+/// （ResponsesSseState push(Stop) 即产出，flush 无缓冲）/ Gemini `finishReason` 终帧
+/// （gemini_stop_frame，流式无 [DONE]）。flush_if_done、流式滑窗脱敏的尾窗冲刷与插件
+/// 终态发布判定（finish.rs）共用同一判定，不得各写一份。
 pub(crate) fn has_stream_terminator(text: &str) -> bool {
     for line in text.lines() {
         let line = line.trim();
@@ -524,16 +696,22 @@ pub(crate) fn has_stream_terminator(text: &str) -> bool {
             if data == "[DONE]" {
                 return true;
             }
-            // Anthropic message_stop 也可能以 data 行携带 type 字段出现
+            // Anthropic message_stop / Responses response.completed 以 data 行携带 type 字段出现
             if data.contains("\"type\":\"message_stop\"")
                 || data.contains("\"type\": \"message_stop\"")
+                || data.contains("\"type\":\"response.completed\"")
+                || data.contains("\"type\": \"response.completed\"")
             {
                 return true;
             }
+            // Gemini 终帧：candidates[0].finishReason + usageMetadata 同帧收尾
+            if data.contains("\"finishReason\"") {
+                return true;
+            }
         }
-        // SSE event 行形式：`event: message_stop`
+        // SSE event 行形式：`event: message_stop` / `event: response.completed`
         if let Some(ev) = line.strip_prefix("event: ")
-            && ev.trim() == "message_stop"
+            && matches!(ev.trim(), "message_stop" | "response.completed")
         {
             return true;
         }
