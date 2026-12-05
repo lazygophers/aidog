@@ -139,11 +139,23 @@ pub async fn platform_fetch_models(
         },
     );
     let client = gateway::http_client::build_http_client(&settings, 30, 10, use_proxy).await;
+    fetch_model_ids(db, client, &protocol, &base_url, &api_key).await
+}
+}
 
+/// `platform_fetch_models` 与 `plugin_refresh_models`（#279）共用的拉取体：按协议拼
+/// /models URL 拉取并解析 `data[].id`（升序）。client 由调用方按各自代理归属构造。
+pub(crate) async fn fetch_model_ids(
+    db: &aidog_db::Db,
+    client: reqwest::Client,
+    protocol: &Protocol,
+    base_url: &str,
+    api_key: &str,
+) -> Result<Vec<String>, FetchModelsError> {
     let start = std::time::Instant::now();
     let request_id = uuid::Uuid::new_v4().simple().to_string();
     let created_at = aidog_db::now();
-    let target_protocol = format!("{:?}", protocol).to_lowercase();
+    let target_protocol = format!("{protocol:?}").to_lowercase();
     // 客户端模拟（2026-10-04）：client_type 按协议派生（anthropic→claude_code、openai 系→
     // codex_tui，registry::derive_client_type 与 proxy 端点缺省派生同源），UA + auth 全套
     // 走 client-types.json simulation —— 用 openai base_url 拉模型列表就模拟 openai 客户端。
@@ -164,7 +176,7 @@ pub async fn platform_fetch_models(
             id: request_id.clone(),
             target_protocol: target_protocol.clone(),
             request_headers: r#"{"source":"fetch-models"}"#.into(),
-            upstream_request_headers: models_request_headers_log(&client_type, &protocol),
+            upstream_request_headers: models_request_headers_log(&client_type, protocol),
             response_body: body.into(),
             request_url: "/fetch-models".into(),
             upstream_request_url: redact_models_url(log_url),
@@ -190,13 +202,13 @@ pub async fn platform_fetch_models(
     // 创建态批量 key 时 api_key 是多行文本（`k1\nk2`）——整串塞 header 会被 reqwest
     // 以 illegal header value 拒掉（症状「fetch models: builder error」）。取首行 +
     // trim：拉模型列表用第一个 key 探测即可（单 key 行为不变）。
-    let api_key = first_api_key(&api_key).to_string();
+    let api_key = first_api_key(api_key).to_string();
 
     // OpenCode Zen：api_key 留空时注入 $opencode（与 proxy 路径一致；/v1/models 无 auth 亦可）。
-    let is_zen = gateway::proxy::is_opencode_zen(&protocol, &base_url, None);
+    let is_zen = gateway::proxy::is_opencode_zen(protocol, base_url, None);
     let api_key = gateway::proxy::opencode_zen_fallback(&api_key, is_zen);
-    let url = gateway::proxy::build_models_url(&protocol, &base_url);
-    let rb = gateway::proxy::apply_client_headers(client.get(&url), &client_type, &protocol, &api_key);
+    let url = gateway::proxy::build_models_url(protocol, base_url);
+    let rb = gateway::proxy::apply_client_headers(client.get(&url), &client_type, protocol, &api_key);
     tracing::info!(method = "GET", url = %url, "fetch models request");
     let resp = match rb.send().await {
         Ok(r) => r,
@@ -265,23 +277,156 @@ pub async fn platform_fetch_models(
         FetchModelsError::from_status(status.as_u16(), format!("parse response: {e}"))
     })?;
 
-    // 解析 {"data": [{"id": "..."}, ...]} 格式
-    let models = resp
+    // 解析 {"data": [{"id": "..."}, ...]} 格式。
+    // 严格校验（#279 审查打回项 1）：data 缺失、缺 id、id 非字符串任一出现 → 整次失败，
+    // 不 filter_map 静默丢——部分保存会让「格式异常旧行保留」的验收失效。
+    let arr = resp
         .get("data")
         .and_then(|d| d.as_array())
-        .map(|arr| {
-            let mut ids: Vec<String> = arr
-                .iter()
-                .filter_map(|item| item.get("id").and_then(|v| v.as_str()).map(String::from))
-                .collect();
-            ids.sort();
-            ids
-        })
-        .unwrap_or_default();
+        .ok_or_else(|| {
+            FetchModelsError::from_status(status.as_u16(), "response is not a models list (missing data array)")
+        })?;
+    let mut models: Vec<String> = Vec::with_capacity(arr.len());
+    for item in arr {
+        let id = item
+            .get("id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| FetchModelsError::from_status(status.as_u16(), "model entry missing string id"))?;
+        models.push(id.to_string());
+    }
+    models.sort();
 
     Ok(models)
 }
+
+crate::tauri_command! {
+/// #279 从插件平台刷新模型清单：按获准端点（preset endpoints.default 首条）拉取并
+/// 校验（非空且唯一），成功后事务内原子替换该平台 sideload 模型行；任一步失败
+/// 不写库，已保存模型原样保留。未安装（无 active 平台条目）的平台拒绝刷新。
+pub async fn plugin_refresh_models(platform_code: String) -> Result<Vec<String>, FetchModelsError> {
+    let db = aidog_ctx::db();
+    plugin_refresh_models_inner(db, platform_code).await
 }
+}
+
+/// 刷新主体（db 注入点，测试直调）。
+pub(crate) async fn plugin_refresh_models_inner(
+    db: &aidog_db::Db,
+    platform_code: String,
+) -> Result<Vec<String>, FetchModelsError> {
+    // 后端过滤：未安装 / 停用的插件平台不提供刷新（前端按端点协议隐藏入口，此处兜底）。
+    let active = aidog_db::active_plugin_manifest(db, platform_code.clone())
+        .await
+        .map_err(|e| FetchModelsError::from_status(0, e))?;
+    if active.is_none() {
+        return Err(FetchModelsError::NotFound {
+            code: 0,
+            message: format!("plugin platform not installed: {platform_code}"),
+        });
+    }
+    // 包级停用（#363 停用只翻 plugin_package.enabled，plugin_entry.status 仍为 'active'，
+    // 上一条检查拦不住）→ 同样拒绝刷新。
+    let disabled = aidog_db::disabled_package_platform_codes(db)
+        .await
+        .map_err(|e| FetchModelsError::from_status(0, e))?;
+    if disabled.iter().any(|code| code == &platform_code) {
+        return Err(FetchModelsError::NotFound {
+            code: 0,
+            message: format!("plugin platform disabled: {platform_code}"),
+        });
+    }
+    // 获准端点约束：只向插件 preset 申报的端点发送查询。
+    let preset = aidog_db::select_platform_presets(db)
+        .await
+        .map_err(|e| FetchModelsError::from_status(0, e))?
+        .into_iter()
+        .find(|p| p.code == platform_code);
+    let Some(preset) = preset else {
+        return Err(FetchModelsError::NotFound {
+            code: 0,
+            message: format!("plugin platform preset missing: {platform_code}"),
+        });
+    };
+    let (protocol, base_url) = approved_endpoint(&preset.preset_data)?;
+    // 用户平台行的 api_key（解密）与代理开关；尚未创建平台配置时匿名、缺省直连。
+    let (api_key, extra) = aidog_db::platform_auth_for_code(db, platform_code.clone())
+        .await
+        .map_err(|e| FetchModelsError::from_status(0, e))?
+        .unwrap_or_default();
+    let db_arc = std::sync::Arc::new(db.clone());
+    let settings = gateway::http_client::load_proxy_client_settings(&db_arc).await;
+    let use_proxy = gateway::http_client::should_use_proxy(
+        &settings,
+        gateway::http_client::ProxyAttribution::Platform(
+            gateway::http_client::ProxySwitch::from_extra(&extra),
+        ),
+    );
+    let client = gateway::http_client::build_http_client(&settings, 30, 10, use_proxy).await;
+    let models = fetch_model_ids(db, client, &protocol, &base_url, &api_key).await?;
+    let models = validate_refresh_ids(&models)?;
+    aidog_db::replace_sideload_model_entries(db, platform_code, models.clone())
+        .await
+        .map_err(|e| FetchModelsError::from_status(0, format!("save models: {e}")))?;
+    Ok(models)
+}
+
+/// 获准端点：preset 的 endpoints.default 首条 → (protocol, base_url)。
+/// 宿主协议词表外（Unknown）或 mock / claude_code 端点不支持模型发现。
+fn approved_endpoint(preset_data: &str) -> Result<(Protocol, String), FetchModelsError> {
+    let fail = |m: String| FetchModelsError::from_status(0, m);
+    let doc: serde_json::Value =
+        serde_json::from_str(preset_data).map_err(|e| fail(format!("preset parse: {e}")))?;
+    let endpoint = &doc["endpoints"]["default"][0];
+    let protocol_raw = endpoint["protocol"].as_str().unwrap_or_default().trim();
+    let base_url = endpoint["base_url"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if protocol_raw.is_empty() || base_url.is_empty() {
+        return Err(fail("preset endpoint missing protocol or base_url".into()));
+    }
+    let protocol = Protocol::from_db_str(protocol_raw);
+    if matches!(
+        protocol,
+        Protocol::Unknown | Protocol::Mock | Protocol::ClaudeCode
+    ) {
+        return Err(fail(format!(
+            "protocol not supported for model discovery: {protocol_raw}"
+        )));
+    }
+    Ok((protocol, base_url))
+}
+
+/// 刷新结果校验：模型 ID 非空且唯一；空清单、空 ID、重复 ID 一律失败（保留已保存模型）。
+fn validate_refresh_ids(models: &[String]) -> Result<Vec<String>, FetchModelsError> {
+    if models.is_empty() {
+        return Err(FetchModelsError::from_status(
+            0,
+            "upstream returned no models",
+        ));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for id in models {
+        if id.trim().is_empty() {
+            return Err(FetchModelsError::from_status(
+                0,
+                "upstream returned an empty model id",
+            ));
+        }
+        if !seen.insert(id.as_str()) {
+            return Err(FetchModelsError::from_status(
+                0,
+                format!("duplicate model id: {id}"),
+            ));
+        }
+    }
+    Ok(models.to_vec())
+}
+
+#[cfg(test)]
+#[path = "test_model_fetch.rs"]
+mod test_model_fetch;
 
 #[cfg(test)]
 mod tests {

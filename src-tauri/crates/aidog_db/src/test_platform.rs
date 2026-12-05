@@ -41,7 +41,7 @@ async fn endpoints_with_unknown_client_type_still_parse() {
 async fn r3_platform_type_roundtrip() {
     let db = test_db().await;
     let mut input = sample_platform("pt");
-    input.platform_type = Protocol::Glm;
+    input.platform_type = Protocol::Glm.into();
     let p = create_platform(&db, input).await.unwrap();
     let fetched = get_platform(&db, p.id).await.unwrap().unwrap();
     assert_eq!(fetched.platform_type, Protocol::Glm);
@@ -68,7 +68,7 @@ async fn r3_platform_type_roundtrip() {
 async fn bare_platform_type_does_not_kill_db_thread() {
     let db = test_db().await;
     let mut input = sample_platform("bare");
-    input.platform_type = Protocol::Glm;
+    input.platform_type = Protocol::Glm.into();
     let p = create_platform(&db, input).await.unwrap();
     let pid = p.id as i64;
     // 绕过写路径，直接把列改成裸值（复现脏数据形态）
@@ -309,7 +309,7 @@ async fn api_key_change_recovers_auto_disabled() {
 async fn create_materializes_first_variant() {
     let db = test_db().await;
     let mut input = sample_platform("quota-glm");
-    input.platform_type = Protocol::Glm;
+    input.platform_type = Protocol::Glm.into();
     input.extra = String::new();
     let created = create_platform(&db, input).await.unwrap();
     let first = registry::quota_scripts_in(registry::presets(), "glm")
@@ -332,7 +332,7 @@ async fn create_materializes_first_variant() {
 async fn create_without_scripts_keeps_empty() {
     let db = test_db().await;
     let mut input = sample_platform("quota-none");
-    input.platform_type = Protocol::OpenAI;
+    input.platform_type = Protocol::OpenAI.into();
     let created = create_platform(&db, input).await.unwrap();
     assert_eq!(created.quota_script, "", "无脚本协议 → 空列");
 }
@@ -341,7 +341,7 @@ async fn create_without_scripts_keeps_empty() {
 async fn update_pins_custom_and_rematrializes_on_type_change() {
     let db = test_db().await;
     let mut input = sample_platform("quota-upd");
-    input.platform_type = Protocol::DeepSeek;
+    input.platform_type = Protocol::DeepSeek.into();
     input.extra = String::new();
     let created = create_platform(&db, input).await.unwrap();
     let ds = created.quota_script.clone();
@@ -443,7 +443,7 @@ async fn quota_source_switch_clears_opposite_side() {
         &db,
         CreatePlatform {
             name: "m".into(),
-            platform_type: Protocol::DeepSeek,
+            platform_type: Protocol::DeepSeek.into(),
             base_url: "https://ex.com".into(),
             api_key: "k".into(),
             extra: r#"{"quota_script_id":"default","breaker":{"threshold":3}}"#.into(),
@@ -503,7 +503,7 @@ async fn quota_source_default_by_protocol_capability() {
     let mk = |proto: Protocol| {
         CreatePlatform {
             name: "d".into(),
-            platform_type: proto,
+            platform_type: proto.into(),
             base_url: "https://ex.com".into(),
             api_key: "k".into(),
             extra: String::new(),
@@ -654,7 +654,7 @@ async fn api_key_whitespace_trimmed_on_create_and_update() {
 async fn list_passthrough_extras_only_live_passthrough_platforms() {
     let (db, _dir) = three_file_db().await;
     let mk = |name: &str, extra: &str| CreatePlatform {
-        platform_type: Protocol::Passthrough,
+        platform_type: Protocol::Passthrough.into(),
         extra: extra.to_string(),
         ..sample_platform(name)
     };
@@ -834,7 +834,7 @@ async fn update_empty_models_clears_slots_none_keeps() {
 async fn passthrough_extras_cache_hit_and_invalidation() {
     let (db, _dir) = three_file_db().await;
     let mk = |name: &str, extra: &str| CreatePlatform {
-        platform_type: Protocol::Passthrough,
+        platform_type: Protocol::Passthrough.into(),
         extra: extra.to_string(),
         ..sample_platform(name)
     };

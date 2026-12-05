@@ -16,7 +16,7 @@ async fn draft_magpie_account_is_used_without_persisting_platform_settings() {
         &db,
         CreatePlatform {
             name: "Magpie test".into(),
-            platform_type: Protocol::Magpie,
+            platform_type: Protocol::Magpie.into(),
             base_url: stub.clone(),
             api_key: "test-key".into(),
             extra: r#"{"magpie_name":"saved-account"}"#.into(),

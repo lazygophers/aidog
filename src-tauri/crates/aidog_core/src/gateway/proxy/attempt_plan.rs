@@ -119,6 +119,8 @@ pub(crate) struct AttemptPlanner {
     pub(crate) retry_at_ms: Option<i64>,
     /// 最近一次重排里是否有平台因额度窗口耗尽被挡（终态 429 据此沿用额度审计标记）。
     pub(crate) saw_quota_window: bool,
+    /// 聊天请求的客户端协议和流式标志，用于重试时核验插件契约。
+    pub(crate) plugin_chat: Option<(Protocol, bool)>,
 }
 
 impl AttemptPlanner {
@@ -133,11 +135,20 @@ impl AttemptPlanner {
         client: ClientGate,
     ) -> Result<Vec<RouteResult>, RouteFail> {
         if self.inputs.is_none() {
-            self.inputs = Some(RouteInputs::load(db, group, kind).await?);
+            self.inputs = Some(RouteInputs::load(db, group, kind, self.plugin_chat.is_some()).await?);
         }
         let inputs = self.inputs.clone().expect("inputs loaded above");
-        select_candidates_preloaded(db, group, Some(inputs), source_model, Some(ctx), kind, client)
-            .await
+        select_candidates_preloaded(
+            db,
+            group,
+            Some(inputs),
+            source_model,
+            Some(ctx),
+            kind,
+            client,
+            self.plugin_chat.clone(),
+        )
+        .await
             .map(|s| {
                 self.saw_rate_limit = s.routing.entries.iter().any(|e| e.reason == aidog_db::models::RouteReason::RateLimited);
                 self.saw_quota_window = s.routing.entries.iter().any(|e| e.reason == aidog_db::models::RouteReason::QuotaWindowExhausted);
@@ -212,20 +223,29 @@ pub(crate) const ROUND_WAIT: Duration = Duration::from_secs(1);
 
 impl<'k> AttemptLoop<'k> {
     /// `first` = 请求入口已算好的首次排序；之后每次尝试重排。
-    pub(crate) fn new(max_attempts: u32, kind: RequestKind<'k>, source_model: &str, client: ClientGate, first: Vec<RouteResult>) -> Self {
+    /// `inputs` = 入口 `select_candidates_gated` 读库快照（#274 请求入口快照：尝试间不换
+    /// 插件版本，重排复用入口那一次读库；单平台 / 直通短路路径没有，None 时首次重排照旧现读）。
+    pub(crate) fn new(max_attempts: u32, kind: RequestKind<'k>, source_model: &str, client: ClientGate, inputs: Option<RouteInputs>, first: Vec<RouteResult>) -> Self {
         Self {
             budget: CallBudget::new(max_attempts),
             kind,
             source_model: source_model.to_string(),
             client,
             excl: Exclusions::default(),
-            planner: AttemptPlanner::default(),
+            planner: AttemptPlanner { inputs, ..Default::default() },
             first: Some(first),
             dead_base_urls: HashSet::new(),
             cur: None,
             round: 1,
             wait: if cfg!(test) { Duration::ZERO } else { ROUND_WAIT },
         }
+    }
+
+    /// 非流式聊天资格（issue #267 per-request）：链式设置在 planner 上，重排时按请求 wire
+    /// 放行经核验的插件平台候选。
+    pub(crate) fn plugin_chat(mut self, wire: Option<(Protocol, bool)>) -> Self {
+        self.planner.plugin_chat = wire;
+        self
     }
 
     /// 下一次尝试的选择；None = 次数用尽 / 配置原因无组合可选 / 轮数用尽（调用方落终态 503）。
@@ -531,6 +551,7 @@ mod tests {
             target_model: models[0].to_string(),
             fallback_models: models[1..].iter().map(|s| s.to_string()).collect(),
             mapping: None,
+            plugin_entry: None,
         }
     }
 
@@ -585,7 +606,7 @@ mod tests {
     }
 
     fn lp(max: u32) -> AttemptLoop<'static> {
-        AttemptLoop::new(max, RequestKind::Chat, "m", ClientGate::Off, vec![])
+        AttemptLoop::new(max, RequestKind::Chat, "m", ClientGate::Off, None, vec![])
     }
 
     #[tokio::test]
@@ -648,11 +669,12 @@ mod exhausted_terminal_tests {
             target_model: models[0].to_string(),
             fallback_models: models[1..].iter().map(|s| s.to_string()).collect(),
             mapping: None,
+            plugin_entry: None,
         }
     }
 
     fn lp(max: u32) -> AttemptLoop<'static> {
-        AttemptLoop::new(max, RequestKind::Chat, "m", ClientGate::Off, vec![])
+        AttemptLoop::new(max, RequestKind::Chat, "m", ClientGate::Off, None, vec![])
     }
 
     async fn unit_state() -> Arc<ProxyState> {
@@ -839,7 +861,7 @@ mod exhausted_terminal_tests {
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let is_last_seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let sender = FakeNext { calls: calls.clone(), is_last_seen: is_last_seen.clone() };
-        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, vec![rr(1, &["a"])]);
+        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, None, vec![rr(1, &["a"])]);
         let resp = loop_
             .run(&state, &fake_group(), &sched_ctx, env, &mut log, &mut attempts, sender)
             .await;
@@ -877,7 +899,7 @@ mod exhausted_terminal_tests {
             log_settings: &log_settings,
             lang: Lang::EnUs,
         };
-        let loop_ = AttemptLoop::new(3, RequestKind::Chat, "m", ClientGate::Off, vec![rr(1, &["a"])]);
+        let loop_ = AttemptLoop::new(3, RequestKind::Chat, "m", ClientGate::Off, None, vec![rr(1, &["a"])]);
         let resp = loop_
             .run(&state, &fake_group(), &sched_ctx, env, &mut log, &mut attempts, FakeTakeover)
             .await;
@@ -912,7 +934,7 @@ mod exhausted_terminal_tests {
         let state = unit_state().await;
         let mk = |base: &str, name: &str, extra: &str| db::CreatePlatform {
             name: name.into(),
-            platform_type: aidog_db::models::Protocol::Anthropic,
+            platform_type: aidog_db::models::Protocol::Anthropic.into(),
             base_url: base.into(),
             api_key: "k".into(),
             extra: extra.into(),
@@ -1013,7 +1035,7 @@ mod exhausted_terminal_tests {
                 }
             }
         }
-        let loop_ = AttemptLoop::new(2, RequestKind::Chat, "m", ClientGate::Off, vec![rr_full(p1.id, "https://a.invalid", "", &["m"])]);
+        let loop_ = AttemptLoop::new(2, RequestKind::Chat, "m", ClientGate::Off, None, vec![rr_full(p1.id, "https://a.invalid", "", &["m"])]);
         let resp = loop_
             .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, SwitchAfterPair(seen.clone()))
             .await;
@@ -1081,7 +1103,7 @@ mod exhausted_terminal_tests {
                 AttemptOutcome::Next { connect_failed: true }
             }
         }
-        let loop_ = AttemptLoop::new(3, RequestKind::Chat, "m", ClientGate::Off, vec![rr_url(p1.id, "https://shared.invalid", &["m"])]);
+        let loop_ = AttemptLoop::new(3, RequestKind::Chat, "m", ClientGate::Off, None, vec![rr_url(p1.id, "https://shared.invalid", &["m"])]);
         let resp = loop_
             .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, AlwaysConnectFail(calls.clone(), seen_pids.clone()))
             .await;
@@ -1151,7 +1173,7 @@ mod exhausted_terminal_tests {
                 Some((StatusCode::OK, "takeover").into_response())
             }
         }
-        let loop_ = AttemptLoop::new(2, RequestKind::Chat, "m", ClientGate::Off, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
+        let loop_ = AttemptLoop::new(2, RequestKind::Chat, "m", ClientGate::Off, None, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
         let resp = loop_
             .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, TakeoverProbe(probe.clone()))
             .await;
@@ -1205,7 +1227,7 @@ mod exhausted_terminal_tests {
                 AttemptOutcome::Respond((StatusCode::OK, "ok").into_response())
             }
         }
-        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
+        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, None, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
         let resp = loop_
             .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, AssertOccupied(seen.clone()))
             .await;
@@ -1276,7 +1298,7 @@ mod exhausted_terminal_tests {
                 panic!("占位失败不应发送");
             }
         }
-        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
+        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, None, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
         let resp = loop_
             .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, PanicSend)
             .await;
@@ -1334,7 +1356,7 @@ mod exhausted_terminal_tests {
                 panic!("额度耗尽不应发送");
             }
         }
-        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
+        let loop_ = AttemptLoop::new(1, RequestKind::Chat, "m", ClientGate::Off, None, vec![rr_full(p1.id, "https://a.invalid", extra, &["m"])]);
         let resp = loop_
             .run(&state, &group, &sched_ctx, env, &mut log, &mut attempts, PanicSend)
             .await;

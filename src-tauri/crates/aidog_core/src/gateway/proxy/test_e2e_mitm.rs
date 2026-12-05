@@ -133,7 +133,7 @@ async fn mitm_e2e_h1_tls_round_trip() {
         &state.db,
         CreatePlatform {
             name: "mitm-e2e-stub".into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: upstream_url.clone(),
             api_key: "sk-e2e-up".into(),
             extra: String::new(),
@@ -525,7 +525,7 @@ async fn mitm_bound_group_claude_code_stats_closed_loop() {
         &state.db,
         CreatePlatform {
             name: "cc-stats-stub".into(),
-            platform_type: Protocol::ClaudeCode,
+            platform_type: Protocol::ClaudeCode.into(),
             base_url: upstream_url.clone(),
             api_key: String::new(), // 订阅透传：aidog 不持有凭证
             extra: String::new(),
@@ -673,7 +673,7 @@ async fn mitm_tunnel_ignores_x_aidog_group_header() {
         &state.db,
         CreatePlatform {
             name: "cc-hdr-stub".into(),
-            platform_type: Protocol::ClaudeCode,
+            platform_type: Protocol::ClaudeCode.into(),
             base_url: upstream_url.clone(),
             api_key: String::new(), // 订阅透传：aidog 不持有凭证
             extra: String::new(),

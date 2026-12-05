@@ -44,7 +44,7 @@ async fn setup_user_endpoint_group(
         &state.db,
         CreatePlatform {
             name: "stub".into(),
-            platform_type: Protocol::OpenAI,
+            platform_type: Protocol::OpenAI.into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: String::new(),
@@ -3653,7 +3653,7 @@ async fn opencode_zen_openai_endpoint_key_fallback() {
             &state.db,
             CreatePlatform {
                 name: name.into(),
-                platform_type: Protocol::OpenCodeZen,
+                platform_type: Protocol::OpenCodeZen.into(),
                 base_url: base.clone(),
                 api_key: api_key.into(),
                 extra: String::new(),
@@ -4680,7 +4680,7 @@ async fn cc_member_call(
         &state.db,
         CreatePlatform {
             name: "cc-stub".into(),
-            platform_type: Protocol::ClaudeCode,
+            platform_type: Protocol::ClaudeCode.into(),
             base_url: base.clone(),
             api_key: String::new(), // 订阅透传：aidog 不持有凭证
             extra: String::new(),
@@ -4972,7 +4972,7 @@ async fn passthrough_platform_endpoint_dispatch() {
         let key = format!("gk155-{i}");
         let platform = aidog_db::create_platform(&state.db, CreatePlatform {
             name: "passthrough-stub".into(),
-            platform_type: Protocol::Passthrough,
+            platform_type: Protocol::Passthrough.into(),
             base_url: base,
             api_key: "upstream-key".into(),
             extra: String::new(),

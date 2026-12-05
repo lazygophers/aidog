@@ -36,10 +36,10 @@ pub use package::{
     check_platform_code, parse_package_manifest, EntryKind, PackageEntry, PackageManifest,
     ENTRY_KINDS,
 };
-pub use contract::{ensure_supported, validate_contract, EndpointContract, CLIENT_FORMATS, OPERATIONS};
+pub use contract::{ensure_supported, extra_fields_policy, validate_contract, EndpointContract, CLIENT_FORMATS, EXTRA_FIELDS_POLICIES, OPERATIONS};
 pub use runner::{
-    HostFn, HostRegistry, ScriptError, ScriptErrorKind, ScriptLimits, DEFAULT_HOST_CALL_TIMEOUT,
-    DEFAULT_INSTRUCTION_BUDGET, run_hook,
+    CancelToken, HostFn, HostRegistry, ScriptError, ScriptErrorKind, ScriptLimits,
+    DEFAULT_HOST_CALL_TIMEOUT, DEFAULT_INSTRUCTION_BUDGET, run_hook,
 };
 pub use worker::{WorkerRequest, run_in_worker, worker_main};
 pub use signature::{

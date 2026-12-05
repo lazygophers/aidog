@@ -9,7 +9,7 @@
 //   node scripts/sync-version.mjs --set 0.1.13  # 指定 .version 后同步
 //   node scripts/sync-version.mjs --check       # 校验，不一致 exit 1
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -108,12 +108,32 @@ function cargoLockRead(relPath) {
   return readFileSync(join(ROOT, relPath), "utf8").replace(/\r\n/g, "\n");
 }
 
+// 独立定版 crate（Cargo.toml 自带字面 version，不用 workspace 继承）不随应用版本同步：
+// 全部按 aidog 前缀取/写版本会把它们撞进来，--check 的版本集 >1 时读出 null。
+function independentAidogCrates() {
+  const names = new Set();
+  const dir = join(ROOT, "src-tauri", "crates");
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const toml = readFileSync(join(dir, entry.name, "Cargo.toml"), "utf8");
+    const name = toml.match(/^name = "([^"]+)"$/m)?.[1];
+    if (name && (name === "aidog" || name.startsWith("aidog_")) && /^version\s*=\s*"/m.test(toml)) {
+      names.add(name);
+    }
+  }
+  return names;
+}
+
+const INDEPENDENT_CRATES = independentAidogCrates();
+const isAidogCrate = (name) =>
+  (name === "aidog" || name.startsWith("aidog_")) && !INDEPENDENT_CRATES.has(name);
+
 function aidogCargoLockVersions(text) {
   const versions = new Set();
   for (const block of text.split(/\n(?=\[\[package\]\]\n)/)) {
     const name = block.match(/^name = "([^"]+)"$/m)?.[1];
     const version = block.match(/^version = "([^"]+)"$/m)?.[1];
-    if (name && version && (name === "aidog" || name.startsWith("aidog_"))) versions.add(version);
+    if (name && version && isAidogCrate(name)) versions.add(version);
   }
   return versions;
 }
@@ -123,7 +143,7 @@ function updateAidogCargoLockVersions(text, version) {
     .split(/\n(?=\[\[package\]\]\n)/)
     .map((block) => {
       const name = block.match(/^name = "([^"]+)"$/m)?.[1];
-      if (name !== "aidog" && !name?.startsWith("aidog_")) return block;
+      if (!name || !isAidogCrate(name)) return block;
       return block.replace(/^version = "[^"]+"$/m, `version = "${version}"`);
     })
     .join("\n");

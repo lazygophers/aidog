@@ -383,6 +383,13 @@ pub async fn wait_next_retention_cycle(interval: std::time::Duration) -> bool {
 /// 每步 `tracing::warn!` 容错（单步失败不阻塞其余）。settings_set / cleanup_expired /
 /// app_setup 每日调度共用（&Db 入参脱离 State 绑定，便于后台 spawn 调用）。
 pub async fn run_retention_cleanup(db: &Db, settings: &ProxyLogSettings) {
+    if let Ok(dir) = crate::shared::aidog_data_dir()
+        && let Err(error) = crate::plugin_cmd::cleanup_retired_versions(
+            db, &dir.join("plugins"), aidog_db::now() / 1000,
+        ).await
+    {
+        tracing::warn!(%error, "plugin version cleanup failed");
+    }
     // Run field-level cleanup for user/upstream request data
     if let Err(e) = aidog_db::cleanup_user_request_fields(
         db,
