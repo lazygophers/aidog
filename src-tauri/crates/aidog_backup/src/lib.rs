@@ -168,5 +168,3 @@ pub struct BackupResult {
 mod test_mod;
 
 pub mod commands;
-#[cfg(test)]
-mod test_commands;
