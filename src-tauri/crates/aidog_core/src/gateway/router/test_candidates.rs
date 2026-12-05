@@ -5603,6 +5603,7 @@ async fn mk_raw_cand_platform(db: &db::Db, gk: &str) -> (u64, Group) {
         code: RAW_CAND_CODE.into(),
         name: "raw cand".into(),
         endpoints_json: format!(r#"[{{"protocol":"{RAW_CAND_WIRE}","base_url":"https://raw.invalid"}}]"#),
+        quota_contract: false,
     }).await.unwrap();
     let caller = std::panic::Location::caller();
     let code = RAW_CAND_CODE.to_string();
