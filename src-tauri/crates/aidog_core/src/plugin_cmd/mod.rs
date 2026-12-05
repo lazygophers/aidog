@@ -543,6 +543,14 @@ pub async fn plugin_package_set_enabled(package_id: String, enabled: bool) -> Re
 }
 }
 
+crate::tauri_command! {
+/// 已安装（活动条目 + enabled 包）插件平台 id 集（issue #282 棒 B，只读）：前端平台
+/// 可选列表据此过滤「包已卸载/停用但平台行残留」的 raw 平台（#258 未安装不可选）。
+pub async fn plugin_installed_platform_ids() -> Result<Vec<i64>, String> {
+    aidog_db::installed_plugin_platform_ids(aidog_ctx::db()).await
+}
+}
+
 #[cfg(test)]
 static CATALOG_TEST_CONFIG: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
 

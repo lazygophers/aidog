@@ -17,4 +17,7 @@ export const pluginPackagesApi = {
   /** 包级启停（#363）：停用后该包平台从添加平台入口消失（后端 emit registry-updated）。 */
   setEnabled: (packageId: string, enabled: boolean) =>
     invoke<void>("plugin_package_set_enabled", { packageId, enabled }),
+  /** 已安装（活动条目 + enabled 包）插件平台 id 集（#282 棒 B）：可选列表过滤
+   *  「包已卸载/停用但平台行残留」的 raw 平台（#258 未安装不可选）。 */
+  installedPlatformIds: () => invoke<number[]>("plugin_installed_platform_ids"),
 };

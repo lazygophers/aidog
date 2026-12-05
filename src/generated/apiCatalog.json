@@ -2842,6 +2842,15 @@
       "returns": "PluginInstallReport"
     },
     {
+      "name": "plugin_installed_platform_ids",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<i64>"
+    },
+    {
       "name": "plugin_package_detail",
       "category": "plugin",
       "kind": "readonly",

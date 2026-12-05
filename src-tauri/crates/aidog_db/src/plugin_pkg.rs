@@ -475,6 +475,51 @@ pub async fn disabled_package_platform_codes(db: &Db) -> Result<Vec<String>, Str
     .map_err(|e| e.to_string())
 }
 
+/// 已安装（活动条目 + enabled 包）插件平台的原始 code 集（issue #282 棒 B）。
+/// 主库读（plugin_entry / plugin_package 在 main db，`call_read_traced` 照
+/// disabled_package_platform_codes 同面）。
+pub async fn installed_plugin_platform_codes(db: &Db) -> Result<Vec<String>, String> {
+    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT e.code FROM plugin_entry e
+             JOIN plugin_package p ON p.id = e.package_id
+             WHERE e.kind = 'platform' AND e.status = 'active' AND e.code != '' AND p.enabled = 1",
+        )?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// 已安装插件平台关联的 platform 行 id 集（issue #282 棒 B）：前端平台可选列表据此
+/// 过滤「包已卸载/停用但平台行残留」的 raw 平台（#258 未安装不可选）。跨库两段读：
+/// 先 main db 取 codes，再 platform.db 按 platform_type 匹配（裸 code 与 JSON 串两种
+/// 存量形态都认，create_plugin_platform_row 同口径）。
+pub async fn installed_plugin_platform_ids(db: &Db) -> Result<Vec<i64>, String> {
+    let codes = installed_plugin_platform_codes(db).await?;
+    if codes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut params: Vec<String> = codes.clone();
+    params.extend(codes.iter().map(|c| format!("\"{c}\"")));
+    db.call_read_platform_traced(None, std::panic::Location::caller(), move |conn| {
+        let placeholders = params.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
+        let sql = format!(
+            "SELECT id FROM platform WHERE deleted_at = 0 AND platform_type IN ({placeholders})"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(params.iter()), |r| r.get::<_, i64>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// 全部已登记包（installed_at 升序）。
 #[track_caller]
 pub fn list_plugin_packages(
