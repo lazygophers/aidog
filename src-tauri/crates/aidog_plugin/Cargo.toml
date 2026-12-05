@@ -11,6 +11,7 @@ license.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
 semver = { workspace = true }
+url = { workspace = true }
 wasmtime = { version = "48", default-features = false, features = ["cranelift", "runtime", "std"] }
 # 包签名验签（#273）：minisign 形态，与更新器发布密钥同锚（纯 Rust、无外呼）。
 minisign-verify = "0.3"

@@ -18,6 +18,8 @@ license = { workspace = true }
 default = ["desktop", "http"]
 desktop = ["dep:tauri", "dep:tauri-plugin-notification", "dep:tauri-plugin-autostart", "menubar"]
 http = []
+# 集成测试专用：允许 client 信任自签证书（kernel E2E 本地 HTTPS 假上游）；须配 AIDOG_TEST_TLS_INSECURE 环境变量才生效。
+test-tls-insecure = []
 # 票 I20：macOS 菜单栏宿主（`menubar` 模块 + `tray_render` 里 3 个 objc2 直连 AppKit 的渲染
 # 函数）。从 `desktop` 拆出来是因为 Flutter 壳要在**不链 tauri** 的前提下拿到同一份宿主：
 # `aidog_menubar_ffi` 以 `default-features = false, features = ["menubar"]` 引本 crate，

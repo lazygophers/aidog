@@ -79,7 +79,7 @@ fn unregistered_host_call_is_denied() {
 
 #[test]
 fn whitelisted_host_call_round_trips() {
-    let host = HostRegistry::new().register("double", |args: &[serde_json::Value]| {
+    let host = HostRegistry::new().register("double", |args: &[serde_json::Value], _cancel: &crate::CancelToken| {
         let n = args.first().and_then(|v| v.as_u64()).ok_or("need number")?;
         Ok(json!({ "doubled": n * 2 }))
     });
@@ -97,7 +97,7 @@ fn whitelisted_host_call_round_trips() {
 fn host_call_timeout_discards_late_result() {
     let late_result = std::sync::Arc::new(std::sync::Mutex::new(None));
     let sink = late_result.clone();
-    let host = HostRegistry::new().register("slow", move |_args: &[serde_json::Value]| {
+    let host = HostRegistry::new().register("slow", move |_args: &[serde_json::Value], _cancel: &crate::CancelToken| {
         sleep(Duration::from_millis(120));
         let v = json!({ "late": true });
         *sink.lock().unwrap() = Some(v.clone());
