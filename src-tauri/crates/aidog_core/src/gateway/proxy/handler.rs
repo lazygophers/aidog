@@ -770,9 +770,8 @@ pub(crate) async fn handle_proxy_core(
         Some(&sched_ctx),
         RequestKind::Chat,
         client_gate.clone(),
-        // 插件平台候选仅非流式聊天放行（issue #267 per-request，按请求 wire 核验）；
-        // 流式 / 其余类别保持 Unknown 拒绝。
-        (!is_stream).then(|| source_protocol.clone()),
+        // 插件平台按请求协议与流式模式核验转换契约。
+        Some((source_protocol.clone(), is_stream)),
     )
     .await
     {
@@ -931,7 +930,7 @@ pub(crate) async fn handle_proxy_core(
         candidate_set.inputs.clone(),
         candidates,
     )
-    .plugin_chat((!is_stream).then(|| source_protocol.clone()));
+    .plugin_chat(Some((source_protocol.clone(), is_stream)));
 
     // 网关代执行服务端网页工具：按本次尝试选中的平台判定，官方 Anthropic 原样转发（on_selected 钩子）。
     let web_tool = super::web_takeover::detect(&req_value).filter(|_| matches!(source_protocol, Protocol::Anthropic));
