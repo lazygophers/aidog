@@ -428,4 +428,23 @@ async fn raw_identity_survives_restart() {
     );
     let pinned = crate::plugin_cmd::PinnedPluginEntry::read(&db, RAW_CODE).await.unwrap();
     assert!(pinned.is_some(), "重启后活动条目身份核验仍可解析");
+
+    // 重启后端到端（棒 B 口径）：身份 / 端点 / 计价三链完整——再发请求仍 200，
+    // est_cost 仍按原始 code 模型条目价计（7×1e-6 + 4×2e-6 = 1.5e-5）。
+    let state = make_state(db).await;
+    let resp = handle_proxy(
+        AxumState(state.clone()),
+        messages_request("gkrestart", &anthropic_body("demo-model")),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK, "重启后 raw 平台应承接非流式聊天");
+    assert_eq!(upstream.1.lock().unwrap().len(), 1, "重启后恰一次上游调用");
+    let summary = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
+    let summary = summary.first().expect("重启后请求落 proxy_log").clone();
+    let row = aidog_logs::get_proxy_log(&state.db, &summary.id).await.unwrap().unwrap();
+    assert!(
+        (row.est_cost - 1.5e-5).abs() < 1e-9,
+        "重启后 est_cost 仍按原始 code 价计，实得 {}",
+        row.est_cost
+    );
 }
