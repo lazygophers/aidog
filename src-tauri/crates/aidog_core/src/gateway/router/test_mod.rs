@@ -89,6 +89,7 @@ pub(super) fn mk_gp_cp(id: u64, weight: i32, priority: i32) -> GroupPlatformDeta
     let mut p = mk_platform_id(id);
     p.endpoints = vec![PlatformEndpoint {
         protocol: Protocol::Anthropic,
+        protocol_raw: None,
         base_url: String::new(),
         client_type: Default::default(),
         coding_plan: true,

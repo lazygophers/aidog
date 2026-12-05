@@ -552,6 +552,14 @@ pub async fn plugin_package_set_enabled(package_id: String, enabled: bool) -> Re
 }
 }
 
+crate::tauri_command! {
+/// 已安装（活动条目 + enabled 包）插件平台 id 集（issue #282 棒 B，只读）：前端平台
+/// 可选列表据此过滤「包已卸载/停用但平台行残留」的 raw 平台（#258 未安装不可选）。
+pub async fn plugin_installed_platform_ids() -> Result<Vec<i64>, String> {
+    aidog_db::installed_plugin_platform_ids(aidog_ctx::db()).await
+}
+}
+
 #[cfg(test)]
 static CATALOG_TEST_CONFIG: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
 
@@ -1037,6 +1045,34 @@ async fn install_package_bytes(
             EntryKind::Platform => {
                 check_platform_code(official, &manifest.id, &entry.code)
                     .map_err(|e| format!("条目 {}：{e}", entry.id))?;
+                // raw 专有协议端点强制契约段（issue #282 R1b，fail closed）：preset 端点
+                // protocol 落在宿主词表外（≠ "unknown" 字面量）→ 该端点引用必须五 op 全
+                // supported 且声明携带 upstream_format == protocol 原值；缺失即整包拒绝。
+                {
+                    let raw_endpoints: Vec<(String, String)> = entry
+                        .preset
+                        .get("endpoints")
+                        .and_then(|v| v.as_object())
+                        .into_iter()
+                        .flatten()
+                        .flat_map(|(branch, entries)| {
+                            entries.as_array().into_iter().flatten().enumerate().filter_map(
+                                move |(index, ep)| {
+                                    let proto = ep.get("protocol")?.as_str()?;
+                                    (aidog_db::Protocol::from_db_str(proto) == aidog_db::Protocol::Unknown
+                                        && proto.trim() != "unknown")
+                                        .then(|| (format!("{branch}/{index}"), proto.to_string()))
+                                },
+                            )
+                        })
+                        .collect();
+                    if !raw_endpoints.is_empty() {
+                        let refs: Vec<(&str, &str)> =
+                            raw_endpoints.iter().map(|(r, p)| (r.as_str(), p.as_str())).collect();
+                        aidog_plugin::validate_raw_protocol_contract(&entry.code, &entry.contract, &refs)
+                            .map_err(|e| format!("条目 {}：{e}", entry.id))?;
+                    }
+                }
                 for (j, m) in entry.models.iter().enumerate() {
                     let raw = serde_json::to_string(m)
                         .map_err(|e| format!("条目 {} models[{j}] 序列化失败：{e}", entry.id))?;

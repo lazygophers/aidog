@@ -91,7 +91,13 @@ pub(crate) fn assemble_outbound_with_plugin(input: AssembleInput<'_>, plugin_bod
     // issue 68：按平台 code 取出站适配器（registry code = platform_type 的 wire 名），
     // 请求构造 / 响应解析 / 差异钩子全部经它分派，不再直接按 wire 协议调通用转换。
     let (mut req_body, api_path) = if let Some(body) = plugin_body {
-        let path = converter::passthrough_api_path(target_protocol, actual_model, platform_protocol, is_stream);
+        // raw 专有协议（issue #282 R1b）：目标 wire 无宿主路径映射，插件端点 base_url
+        // 即完整上游 URL（不加路径后缀）。标准 wire 端点照旧按 wire 派生 path。
+        let path = if matches!(target_protocol, Protocol::Unknown) {
+            String::new()
+        } else {
+            converter::passthrough_api_path(target_protocol, actual_model, platform_protocol, is_stream)
+        };
         (body, path)
     } else if same_protocol_passthrough {
         // O3 判定：保留 clone。model remap 对几乎每个透传请求都要改写 body（&mut 必需），
