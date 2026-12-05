@@ -999,12 +999,29 @@ pub fn cleanup_proxy_logs(
         let Some(cutoff) = retention_cutoff_secs(unit.secs(value)) else {
             return Ok(());
         };
+        // issue #326 优化 4：拆批 DELETE + 批间让渡，缩短 log.db 单次写锁窗口；
+        // 循环到零行后最终态与原单条 DELETE 一致，vacuum / ANALYZE 收尾一次。
+        const BATCH: i64 = 1000;
+        loop {
+            let n = db.call_proxy_log_traced(None, __db_caller, move |conn| {
+                let n1 = conn.execute(
+                    "DELETE FROM proxy_log WHERE rowid IN (SELECT rowid FROM proxy_log WHERE created_at < ?1 AND deleted_at = 0 LIMIT ?2)",
+                    params![cutoff, BATCH],
+                )?;
+                let n2 = conn.execute(
+                    "DELETE FROM request_log WHERE rowid IN (SELECT rowid FROM request_log WHERE created_at < ?1 LIMIT ?2)",
+                    params![cutoff, BATCH],
+                )?;
+                Ok(n1 + n2)
+            })
+            .await
+            .map_err(|e| format!("cleanup proxy logs: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
         db.call_proxy_log_traced(None, __db_caller, move |conn| {
-            conn.execute(
-                "DELETE FROM proxy_log WHERE created_at < ?1 AND deleted_at = 0",
-                params![cutoff],
-            )?;
-            conn.execute("DELETE FROM request_log WHERE created_at < ?1", params![cutoff])?;
             incremental_vacuum_conn(conn, 100);
             // 行删 + free page 回收后选择度变化，重建 sqlite_stat1 给规划器真实统计
             // （ANALYZE proxy_log 仅扫该表索引，开销随表大小但远低于全库 VACUUM）。
@@ -1071,8 +1088,23 @@ pub fn purge_deleted_proxy_logs(
 ) -> impl std::future::Future<Output = Result<(), String>> + '_ {
     let __db_caller = std::panic::Location::caller();
     async move {
+        // issue #326 优化 4：拆批 DELETE + 批间让渡（同 cleanup_proxy_logs）。
+        const BATCH: i64 = 1000;
+        loop {
+            let n = db.call_proxy_log_traced(None, __db_caller, move |conn| {
+                conn.execute(
+                    "DELETE FROM proxy_log WHERE rowid IN (SELECT rowid FROM proxy_log WHERE deleted_at != 0 LIMIT ?1)",
+                    params![BATCH],
+                )
+            })
+            .await
+            .map_err(|e| format!("purge deleted proxy logs: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
         db.call_proxy_log_traced(None, __db_caller, move |conn| {
-            conn.execute("DELETE FROM proxy_log WHERE deleted_at != 0", [])?;
             incremental_vacuum_conn(conn, 100);
             Ok(())
         })
