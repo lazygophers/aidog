@@ -298,6 +298,7 @@ pub(crate) async fn handle_decision(
         Some(&sched_ctx),
         RequestKind::Decision,
         client.clone(),
+        None,
     )
     .await
     {
@@ -314,7 +315,7 @@ pub(crate) async fn handle_decision(
     let candidates = candidate_set.candidates;
 
     // ── 尝试编排：与聊天共用 AttemptLoop（逐次重排 + 按类排除 + 最大尝试次数）──
-    let attempt_loop = super::attempt_plan::AttemptLoop::new(group.max_retries, RequestKind::Decision, &requested_model, client, candidates);
+    let attempt_loop = super::attempt_plan::AttemptLoop::new(group.max_retries, RequestKind::Decision, &requested_model, client, candidate_set.inputs.clone(), candidates);
     let mut attempts: Vec<ProxyAttempt> = Vec::new();
 
     let (system_timeout, proxy_client) = {
@@ -462,6 +463,7 @@ async fn decision_attempt(
                 ttfb_ms: None,
                 candidate_total: scope.candidate_total,
                 image: false,
+                adapter_wire: None,
             },
         )
         .await

@@ -285,32 +285,55 @@ pub async fn align_loop() {
 /// 返回变更总数（新增明细数 + 成功删除数）。
 pub(super) async fn align_once(db: &Db) -> i64 {
     let consent = super::cached_consent(db).await;
-    let mut total = 0i64;
+    // issue #326 优化 5：全量 stat 收拢进一次 spawn_blocking，比对完再回异步段处理——
+    // 5 分钟一轮的同步 fs::metadata 扫描不再阻塞运行时线程。比对语义逐行不变。
+    let mut tasks: Vec<(String, aidog_db::ClientFileProgress)> = Vec::new();
     for code in super::adapter::codes() {
         if !super::consent_allows(&consent, code) {
             continue;
         }
-        let progress = aidog_db::list_client_file_progress(db, code).await.unwrap_or_default();
-        for row in progress {
-            match std::fs::metadata(&row.path) {
-                Err(_) => {
-                    match aidog_db::delete_client_file_state(db, code, &row.path).await {
-                        Ok(()) => total += 1,
-                        Err(e) => tracing::warn!(error = %e, path = %row.path, "client usage align delete failed"),
-                    }
+        for row in aidog_db::list_client_file_progress(db, code).await.unwrap_or_default() {
+            tasks.push((code.to_string(), row));
+        }
+    }
+    let paths: Vec<String> = tasks.iter().map(|(_, r)| r.path.clone()).collect();
+    let stats = tokio::task::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .map(|p| {
+                std::fs::metadata(&p)
+                    .ok()
+                    .map(|m| (m.len() as i64, meta_mtime_ms(&m)))
+            })
+            .collect::<Vec<Option<(i64, i64)>>>()
+    })
+    .await;
+    let stats = match stats {
+        Ok(stats) => stats,
+        Err(error) => {
+            tracing::warn!(%error, "client usage align metadata task failed");
+            return 0;
+        }
+    };
+    let mut total = 0i64;
+    for (i, (code, row)) in tasks.into_iter().enumerate() {
+        match stats.get(i).and_then(|s| s.as_ref()) {
+            None => {
+                match aidog_db::delete_client_file_state(db, &code, &row.path).await {
+                    Ok(()) => total += 1,
+                    Err(e) => tracing::warn!(error = %e, path = %row.path, "client usage align delete failed"),
                 }
-                Ok(meta) => {
-                    let mtime = meta_mtime_ms(&meta);
-                    if (meta.len() as i64) == row.file_size && mtime == row.mtime_ms {
-                        continue;
-                    }
-                    let path = row.path.clone();
-                    let sessions_root = client_root(code).unwrap_or_default();
-                    let res = super::scan_path(db, code, Path::new(&path), &sessions_root, Some(row)).await;
-                    match res {
-                        Ok(n) => total += n,
-                        Err(e) => tracing::warn!(error = %e, path = %path, "client usage align scan failed"),
-                    }
+            }
+            Some(&(size, mtime)) => {
+                if size == row.file_size && mtime == row.mtime_ms {
+                    continue;
+                }
+                let path = row.path.clone();
+                let sessions_root = client_root(&code).unwrap_or_default();
+                let res = super::scan_path(db, &code, Path::new(&path), &sessions_root, Some(row)).await;
+                match res {
+                    Ok(n) => total += n,
+                    Err(e) => tracing::warn!(error = %e, path = %path, "client usage align scan failed"),
                 }
             }
         }

@@ -52,6 +52,7 @@ pub(crate) async fn handle_tools(
         Some(&sched_ctx),
         RequestKind::Tools(path),
         client.clone(),
+        None,
     )
     .await
     {
@@ -73,6 +74,7 @@ pub(crate) async fn handle_tools(
         RequestKind::Tools(path),
         "",
         client,
+        candidate_set.inputs.clone(),
         candidates,
     );
     let mut attempts: Vec<ProxyAttempt> = Vec::new();
@@ -284,6 +286,7 @@ async fn tools_attempt(
                 ttfb_ms: None,
                 candidate_total: scope.candidate_total,
                 image: false,
+                adapter_wire: None,
             },
         )
         .await
@@ -344,6 +347,7 @@ async fn tools_attempt(
         log.est_cost,
         0,     // tools 按次费已并入 tool_cost_usd，无 search_units
         false, // 额度窗口豁免（2026-11-16 拍板，决策 / 搜索同列豁免范围）
+        None,
         tracing::Span::current(),
     );
 

@@ -21,12 +21,8 @@ lettre = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 
-# tts.rs 的 CrossPlatform 后端；macOS 走系统 `say`，不需要它。
-[target.'cfg(not(target_os = "macos"))'.dependencies]
-tts = { workspace = true }
-
 [features]
-# 依赖方测试（dev-dependencies 开启）：tts::speak 不真出声；生产构建不开。
+# 依赖方测试（dev-dependencies 开启）：audio 短路不真出声；生产构建不开。
 test-util = []
 
 [dev-dependencies]

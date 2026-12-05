@@ -4,10 +4,63 @@
 //! 无效整包拒绝、原列表不变」。签名验定与命名空间前缀规则在 `aidog_plugin`，
 //! 落库事务在 `aidog_db::install_plugin_package`；这里串流程 + 内置覆盖逐项确认。
 
+mod version_store;
+
 use std::path::Path;
 use std::sync::Arc;
 
 pub mod catalog;
+
+/// Run the isolated script entry point before starting the application.
+pub fn run_script_worker_if_requested() -> bool {
+    if std::env::args_os().nth(1).as_deref() != Some(std::ffi::OsStr::new("--script-worker")) {
+        return false;
+    }
+    aidog_plugin::worker::worker_main();
+    true
+}
+
+static VERSION_SWITCH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// 在途版本引用计数（(package_id, version) → 持有数）。
+///
+/// 语义（issue #374）：在 `VERSION_SWITCH_LOCK` 之外读版本目录的代码（未来的
+/// 插件执行运行时、在途转发等）必须经 [`pinned_version`] 持引用、guard drop 时
+/// 释放；引用计数按持有次数累加（嵌套持有安全）。`0→1` 的跃迁由
+/// [`pinned_version`] 在 `VERSION_SWITCH_LOCK` 内完成：cleanup 持同一把锁做
+/// 「判定 + 删除」，判定时为 0 的引用不可能在删除前变为 1，不存在「引用刚
+/// 出现又删掉」的窗口；判定时 ≥1 的引用只会在 snapshot 之后递减，cleanup
+/// 照常跳过不删。释放（1→0）不取锁：递减不影响已做出的跳过判定。
+static VERSION_PINS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(String, String), usize>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// 持有一个版本目录的在途引用；drop 时释放。见 [`VERSION_PINS`]。
+fn pinned_version(id: &str, version: &str, _switch: &tokio::sync::MutexGuard<'_, ()>) -> VersionPinGuard {
+    let key = (id.to_string(), version.to_string());
+    *VERSION_PINS.lock().unwrap().entry(key.clone()).or_default() += 1;
+    VersionPinGuard { key }
+}
+
+#[derive(Debug)]
+pub(crate) struct VersionPinGuard {
+    key: (String, String),
+}
+
+impl Drop for VersionPinGuard {
+    fn drop(&mut self) {
+        let mut pins = VERSION_PINS.lock().unwrap();
+        if let Some(count) = pins.get_mut(&self.key) {
+            *count -= 1;
+            if *count == 0 {
+                pins.remove(&self.key);
+            }
+        }
+    }
+}
+
+fn pinned_version_set() -> std::collections::HashSet<(String, String)> {
+    VERSION_PINS.lock().unwrap().keys().cloned().collect()
+}
 
 use aidog_db::{list_plugin_entries, list_plugin_packages, refresh_presets_cache};
 use aidog_plugin::{
@@ -66,6 +119,7 @@ pub struct PluginPackageSummary {
     pub id: String,
     pub version: String,
     pub official: bool,
+    pub install_source: String,
     /// 命中受信作者公钥（#273）。
     pub trusted: bool,
     /// 包级启用（#363）：停用后该包平台从添加平台入口消失。
@@ -392,10 +446,77 @@ pub async fn plugin_sideload_inspect(source: String) -> Result<PluginSideloadPre
 }
 
 crate::tauri_command! {
+pub async fn plugin_rollback(id: String, version: String, confirm_override_codes: Vec<String>) -> Result<PluginInstallReport, String> {
+    let db = aidog_ctx::db();
+    let pubkey = aidog_plugin::official_pubkey().map_err(|e| e.to_string())?;
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    rollback_with_root(db, &root, &id, &version, &pubkey, &confirm_override_codes).await
+}
+}
+
+async fn rollback_with_root(
+    db: &aidog_db::Db,
+    root: &Path,
+    id: &str,
+    version: &str,
+    pubkey: &PublicKey,
+    confirm_override_codes: &[String],
+) -> Result<PluginInstallReport, String> {
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    if !list_plugin_packages(db).await?.iter().any(|package| package.id == id) {
+        return Err("package is not installed".into());
+    }
+    let dir = version_store::find_version(root, id, version)?;
+    install_package_locked(db, &dir, pubkey, &[], confirm_override_codes, None, root, Some((id, version))).await
+}
+
+crate::tauri_command! {
 pub async fn plugin_package_list() -> Result<Vec<PluginPackageSummary>, String> {
     let db = aidog_ctx::db();
     package_summaries(db).await
 }
+}
+
+/// 保守维护入口：退役超 7 天且无引用（非当前版本、无在途 pin）的版本目录删除。
+/// 在途引用 snapshot 与判定、删除同持 `VERSION_SWITCH_LOCK`（见 [`VERSION_PINS`]），
+/// 判定为无引用的版本不可能在删除前被新引用命中，无「刚出现又删掉」竞态窗口。
+pub(crate) async fn cleanup_retired_versions(
+    db: &aidog_db::Db,
+    root: &Path,
+    now: i64,
+) -> Result<(), String> {
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    let in_flight = pinned_version_set();
+    for package in list_plugin_packages(db).await? {
+        for kind in ["platform", "middleware"] {
+            let parent = root.join(kind).join(&package.id);
+            match std::fs::symlink_metadata(&parent) {
+                Ok(metadata) if metadata.file_type().is_dir() => {},
+                Ok(_) => continue,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error.to_string()),
+            }
+            for item in std::fs::read_dir(&parent).map_err(|e| e.to_string())? {
+                let item = item.map_err(|e| e.to_string())?;
+                if !item.file_type().map_err(|e| e.to_string())?.is_file() { continue; }
+                let name = item.file_name();
+                let Some(version) = name.to_str().and_then(|name| name.strip_prefix(".retired-")) else { continue; };
+                let Ok(retired_at) = std::fs::read_to_string(item.path()).and_then(|value| value.trim().parse::<i64>().map_err(std::io::Error::other)) else { continue; };
+                if retired_at <= 0 || !version_store::may_remove_version(
+                    retired_at, now, version == package.version,
+                    in_flight.contains(&(package.id.clone(), version.to_string())),
+                ) { continue; }
+                let Ok(path) = version_store::find_version(root, &package.id, version) else { continue; };
+                if path.parent() != Some(parent.as_path()) { continue; }
+                let Ok(text) = std::fs::read_to_string(path.join(PACKAGE_FILE)) else { continue; };
+                let Ok(manifest) = parse_package_manifest(&text) else { continue; };
+                if manifest.id != package.id || manifest.version.to_string() != version { continue; }
+                std::fs::remove_dir_all(path).map_err(|e| e.to_string())?;
+                std::fs::remove_file(item.path()).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    Ok(())
 }
 
 crate::tauri_command! {
@@ -412,7 +533,10 @@ pub async fn plugin_uninstall_preview(package_id: String) -> Result<Vec<(String,
 
 crate::tauri_command! {
 pub async fn plugin_uninstall(package_id: String) -> Result<(), String> {
-    aidog_db::uninstall_plugin_package(aidog_ctx::db(), package_id).await?;
+    {
+        let _guard = VERSION_SWITCH_LOCK.lock().await;
+        aidog_db::uninstall_plugin_package(aidog_ctx::db(), package_id).await?;
+    }
     aidog_ctx::emit_unit("registry-updated");
     Ok(())
 }
@@ -481,6 +605,31 @@ pub async fn plugin_catalog_install(id: String, version: String, sha256: String,
 }
 }
 
+crate::tauri_command! {
+pub async fn plugin_catalog_update(id: String, version: String, sha256: String, confirm_override_codes: Vec<String>) -> Result<PluginInstallReport, String> {
+    let db = aidog_ctx::db();
+    let source = catalog_url()?;
+    let entries = catalog::list(db, &source).await?;
+    let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
+        .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
+    catalog::update(db, &source, entry, &catalog_pubkey()?, &confirm_override_codes).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_catalog_adopt(id: String, version: String, sha256: String) -> Result<(), String> {
+    let db = aidog_ctx::db();
+    let source = catalog_url()?;
+    let entries = catalog::list(db, &source).await?;
+    let selected = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
+        .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
+    let installed = aidog_db::plugin_package_install_identity(db, id.clone()).await?
+        .ok_or("package is not installed")?;
+    let entry = entries.iter().find(|entry| entry.id == id && entry.version == installed.0).unwrap_or(selected);
+    catalog::adopt(db, &source, entry, &catalog_pubkey()?).await
+}
+}
+
 /// 包列表摘要（安装层与测试共用）。
 pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSummary>, String> {
     let pkgs = list_plugin_packages(db).await?;
@@ -491,6 +640,7 @@ pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSum
             id: p.id.clone(),
             version: p.version.clone(),
             official: p.official,
+            install_source: aidog_db::plugin_package_install_source(db, p.id.clone()).await?.unwrap_or_else(|| "unknown".into()),
             trusted: !p.trusted_author_fp.is_empty(),
             enabled: p.enabled,
             installed_at: p.installed_at,
@@ -523,6 +673,34 @@ impl From<String> for AdapterCallError {
     fn from(error: String) -> Self { Self::Storage(error) }
 }
 
+impl AdapterCallError {
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::Storage(message) => message.clone(),
+            Self::Adapt(error) => format!("{error:?}"),
+        }
+    }
+}
+
+/// 聊天路径的插件客户端格式：请求来源协议 → wasm 契约的 client_format
+/// （镜像 candidates.rs::verify_plugin_wire 的映射与 registry derive_client_type）。
+pub(crate) fn client_format_for_wire(protocol: &aidog_db::models::Protocol) -> &'static str {
+    use aidog_db::models::Protocol;
+    match protocol {
+        Protocol::Anthropic => "claude_code",
+        Protocol::OpenAI | Protocol::OpenAIResponses | Protocol::OpenAICompletions => "codex_tui",
+        _ => "default",
+    }
+}
+
+/// 聊天路径的 wasm 运行上限（对齐插件上传校验的 16 MiB / 1s）。
+pub(crate) fn chat_limits() -> aidog_plugin::RuntimeLimits {
+    aidog_plugin::RuntimeLimits {
+        memory_bytes: 16 * 1024 * 1024,
+        timeout: std::time::Duration::from_secs(1),
+    }
+}
+
 /// 调用已安装的平台适配器；声明式平台返回 None。
 pub async fn adapt_installed(
     db: &aidog_db::Db, code: &str, endpoint: &str, operation: &str,
@@ -536,23 +714,117 @@ async fn adapt_installed_at(
     (db, root): (&aidog_db::Db, &Path), code: &str, endpoint: &str, operation: &str,
     client_format: &str, input: &serde_json::Value, limits: aidog_plugin::RuntimeLimits,
 ) -> Result<Option<serde_json::Value>, AdapterCallError> {
-    use std::io::Read;
-    use sha2::{Digest, Sha256};
+    let switch = VERSION_SWITCH_LOCK.lock().await;
     let Some((entry_id, manifest_json)) = aidog_db::active_plugin_manifest(db, code.to_string()).await? else { return Ok(None); };
-    let manifest = parse_package_manifest(&manifest_json).map_err(|e| e.to_string())?;
+    let manifest = parse_package_manifest(&manifest_json).map_err(|error| error.to_string())?;
     let entry = manifest.entries.iter().find(|entry| entry.id == entry_id && entry.code == code).ok_or_else(|| AdapterCallError::Storage("插件条目缺失".into()))?;
-    let Some(wasm) = &entry.wasm else { return Ok(None); };
+    if entry.wasm.is_none() {
+        return Ok(None);
+    }
     aidog_plugin::ensure_supported(&entry.contract, endpoint, operation, client_format).map_err(|error| AdapterCallError::Adapt(aidog_plugin::AdaptError::Unsupported(error)))?;
-    let path = root.join("platform").join(&manifest.id).join(manifest.version.to_string()).join(&wasm.path);
-    let mut module = Vec::new();
-    std::fs::File::open(path).map_err(|e| e.to_string())?.take(16 * 1024 * 1024 + 1)
-        .read_to_end(&mut module).map_err(|e| e.to_string())?;
-    if module.len() > 16 * 1024 * 1024 { return Err(AdapterCallError::Adapt(aidog_plugin::AdaptError::ResourceLimit)); }
-    let digest: String = Sha256::digest(&module).iter().map(|byte| format!("{byte:02x}")).collect();
-    if digest != wasm.sha256 { return Err(AdapterCallError::Storage("WASM SHA-256 不匹配".into())); }
-    let bindings: Vec<_> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
-    let runtime = aidog_plugin::Runtime::new(&module, &bindings, limits).map_err(AdapterCallError::Adapt)?;
-    runtime.adapt(&entry.contract, endpoint, operation, client_format, input).map(Some).map_err(AdapterCallError::Adapt)
+    let _version_pin = pinned_version(&manifest.id, &manifest.version.to_string(), &switch);
+    drop(switch);
+    let Some(adapter) = InstalledAdapter::load(root, &manifest, entry, limits)? else { return Ok(None); };
+    adapter.adapt(endpoint, operation, client_format, input).map(Some)
+}
+
+/// 路由与转发共用活动条目，并持有其版本目录引用。
+#[derive(Debug)]
+pub(crate) struct PinnedPluginEntry {
+    manifest: aidog_plugin::PackageManifest,
+    entry_index: usize,
+    _pin: VersionPinGuard,
+}
+
+impl PinnedPluginEntry {
+    pub(crate) async fn read(db: &aidog_db::Db, code: &str) -> Result<Option<Self>, AdapterCallError> {
+        let switch = VERSION_SWITCH_LOCK.lock().await;
+        let Some((entry_id, manifest_json)) = aidog_db::active_plugin_manifest(db, code.to_string()).await? else {
+            return Ok(None);
+        };
+        let manifest = parse_package_manifest(&manifest_json).map_err(|error| error.to_string())?;
+        let entry_index = manifest.entries.iter().position(|entry| {
+            entry.id == entry_id && entry.code == code && entry.kind == EntryKind::Platform
+        }).ok_or_else(|| AdapterCallError::Storage("插件条目缺失".into()))?;
+        let pin = pinned_version(&manifest.id, &manifest.version.to_string(), &switch);
+        Ok(Some(Self { manifest, entry_index, _pin: pin }))
+    }
+
+    pub(crate) fn entry(&self) -> &aidog_plugin::PackageEntry {
+        &self.manifest.entries[self.entry_index]
+    }
+}
+
+/// 同一请求的转换共用已验证的模块和契约，避免升级在请求与响应之间切换版本。
+pub(crate) struct InstalledAdapter {
+    contract: Vec<aidog_plugin::EndpointContract>,
+    pub(crate) package_id: String,
+    runtime: aidog_plugin::Runtime,
+}
+
+impl InstalledAdapter {
+    pub(crate) fn for_chat(
+        pinned: &PinnedPluginEntry,
+        wire: &str,
+        client_format: &str,
+        response_operation: &str,
+        limits: aidog_plugin::RuntimeLimits,
+    ) -> Result<Option<(Self, String)>, AdapterCallError> {
+        let entry = pinned.entry();
+        if entry.wasm.is_none() { return Ok(None); }
+        let endpoints = entry.preset.get("endpoints").and_then(|v| v.get("default")).and_then(|v| v.as_array())
+            .ok_or_else(|| AdapterCallError::Storage("插件端点缺失".into()))?;
+        let endpoint = endpoints.iter().enumerate().find_map(|(index, ep)| {
+            let endpoint = format!("default/{index}");
+            (ep.get("protocol").and_then(|v| v.as_str()) == Some(wire)
+                && aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_request", client_format).is_ok()
+                && aidog_plugin::ensure_supported(&entry.contract, &endpoint, response_operation, client_format).is_ok())
+                .then_some(endpoint)
+        }).ok_or_else(|| AdapterCallError::Storage(format!("插件端点不支持双向转换: {wire}, {client_format}")))?;
+        let root = crate::shared::aidog_data_dir()?.join("plugins");
+        let adapter = Self::load(&root, &pinned.manifest, entry, limits)?
+            .ok_or_else(|| AdapterCallError::Storage("插件模块缺失".into()))?;
+        Ok(Some((adapter, endpoint)))
+    }
+
+    pub(crate) fn load(
+        root: &Path,
+        manifest: &aidog_plugin::PackageManifest,
+        entry: &aidog_plugin::PackageEntry,
+        limits: aidog_plugin::RuntimeLimits,
+    ) -> Result<Option<Self>, AdapterCallError> {
+        use std::io::Read;
+        use sha2::{Digest, Sha256};
+        let Some(wasm) = &entry.wasm else { return Ok(None); };
+        let path = root.join("platform").join(&manifest.id).join(manifest.version.to_string()).join(&wasm.path);
+        let mut module = Vec::new();
+        std::fs::File::open(path).map_err(|error| error.to_string())?.take(16 * 1024 * 1024 + 1)
+            .read_to_end(&mut module).map_err(|error| error.to_string())?;
+        if module.len() > 16 * 1024 * 1024 {
+            return Err(AdapterCallError::Adapt(aidog_plugin::AdaptError::ResourceLimit));
+        }
+        let digest: String = Sha256::digest(&module).iter().map(|byte| format!("{byte:02x}")).collect();
+        if digest != wasm.sha256 {
+            return Err(AdapterCallError::Storage("WASM SHA-256 不匹配".into()));
+        }
+        let bindings: Vec<_> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
+        let runtime = aidog_plugin::Runtime::new(&module, &bindings, limits).map_err(AdapterCallError::Adapt)?;
+        Ok(Some(Self { contract: entry.contract.clone(), package_id: manifest.id.clone(), runtime }))
+    }
+
+    pub(crate) fn extra_fields_policy(&self, endpoint: &str, client_format: &str) -> &str {
+        aidog_plugin::extra_fields_policy(&self.contract, endpoint, "convert_request", client_format)
+    }
+
+    pub(crate) fn adapt(
+        &self,
+        endpoint: &str,
+        operation: &str,
+        client_format: &str,
+        input: &serde_json::Value,
+    ) -> Result<serde_json::Value, AdapterCallError> {
+        self.runtime.adapt(&self.contract, endpoint, operation, client_format, input).map_err(AdapterCallError::Adapt)
+    }
 }
 
 /// 发布 WASM 版本目录。Ok(true) = 本次新建目录（DB 事务失败时由调用方回滚——
@@ -634,11 +906,28 @@ async fn install_package_with_options(
     expected_sha256: Option<&str>,
     root: &Path,
 ) -> Result<PluginInstallReport, String> {
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    install_package_locked(db, dir, pubkey, trusted_keys, confirm_override_codes, expected_sha256, root, None).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn install_package_locked(
+    db: &aidog_db::Db,
+    dir: &Path,
+    pubkey: &PublicKey,
+    trusted_keys: &[(String, PublicKey)],
+    confirm_override_codes: &[String],
+    expected_sha256: Option<&str>,
+    root: &Path,
+    expected: Option<(&str, &str)>,
+) -> Result<PluginInstallReport, String> {
+    let stage = version_store::stage_package(root, dir)?;
+    let dir = stage.path();
     let package_path = dir.join(PACKAGE_FILE);
     let bytes = std::fs::read(&package_path)
         .map_err(|e| format!("读取 {}: {e}", package_path.display()))?;
     let sig_text = std::fs::read_to_string(dir.join(PACKAGE_SIG_FILE)).ok();
-    install_package_bytes(db, root, Some(dir), &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256).await
+    install_package_bytes(db, root, Some(dir), &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256, expected, if expected.is_some() { "unknown" } else { "sideload" }).await
 }
 
 /// URL 安装：HTTPS 下载清单 + `<URL>.sig`，走同一校验链入库。
@@ -652,7 +941,8 @@ pub async fn install_package_from_url(
 ) -> Result<PluginInstallReport, String> {
     let (bytes, sig_text) = fetch_sideload_from_url(db, url).await?;
     let root = crate::shared::aidog_data_dir()?.join("plugins");
-    install_package_bytes(db, &root, None, &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256).await
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    install_package_bytes(db, &root, None, &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256, None, "sideload").await
 }
 
 /// 目录、URL 与官方目录共用安装管线；WASM 模块仅从本地包目录读取。
@@ -667,6 +957,8 @@ async fn install_package_bytes(
     trusted_keys: &[(String, PublicKey)],
     confirm_override_codes: &[String],
     expected_sha256: Option<&str>,
+    expected: Option<(&str, &str)>,
+    install_source: &'static str,
 ) -> Result<PluginInstallReport, String> {
     let _install_guard = INSTALL_LOCK.lock().await;
     // 摘要绑定闸（#273「摘要变化」）：检查页展示的哈希与实际包内容不一致 → 拒绝。
@@ -681,6 +973,11 @@ async fn install_package_bytes(
         std::str::from_utf8(bytes).map_err(|e| format!("包清单非 UTF-8：{e}"))?,
     )
     .map_err(|e| e.to_string())?;
+    if let Some((id, version)) = expected
+        && (manifest.id != id || manifest.version.to_string() != version)
+    {
+        return Err("saved package id or version does not match requested version".into());
+    }
 
     // 验签分档（#273）：官方 → 受信作者 → 无匹配（不拒绝安装）；畸形签名 Err。
     let outcome = classify_signature(bytes, sig_text, pubkey, trusted_keys)
@@ -733,6 +1030,7 @@ async fn install_package_bytes(
     let mut middleware: Vec<String> = Vec::new();
     let mut presets: Vec<(String, String)> = Vec::new();
     let mut models: Vec<aidog_db::models::ModelEntry> = Vec::new();
+    let mut platform_seeds: Vec<aidog_db::PluginPlatformSeed> = Vec::new();
 
     for entry in &manifest.entries {
         match entry.kind {
@@ -758,6 +1056,23 @@ async fn install_package_bytes(
                     .map_err(|e| format!("条目 {} preset 序列化失败：{e}", entry.id))?;
                 presets.push((entry.code.clone(), preset_text));
                 platforms.push(entry.code.clone());
+                // 安装即建行种子（#267 审查 B2）：端点取 preset default 分支（标准 wire
+                // 形状），manifest 条目无显示名 → 名称用 code。
+                let endpoints: Vec<aidog_db::models::PlatformEndpoint> = match preset.get("endpoints") {
+                    Some(serde_json::Value::Object(branch)) => branch
+                        .get("default")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok()),
+                    Some(v) => serde_json::from_value(v.clone()).ok(),
+                    None => None,
+                }
+                .unwrap_or_default();
+                platform_seeds.push(aidog_db::PluginPlatformSeed {
+                    code: entry.code.clone(),
+                    name: entry.code.clone(),
+                    endpoints_json: aidog_db::serialize_endpoints(&endpoints),
+                    quota_contract: entry.quota.is_some(),
+                });
             }
             EntryKind::Middleware => {
                 middleware.push(entry.r#type.clone());
@@ -813,11 +1128,8 @@ async fn install_package_bytes(
 
     // 版本目录 = 两种形态共用的不可变历史记录（声明式包发布清单快照目录，
     // modules 为空）；目录层逐字节比对兜住 DB 行被升级覆盖后的 A→B→A 场景。
-    let published_dir = if publish_wasm_version(root, &manifest.id, &version_text, bytes, sig_text, &modules)? {
-        Some(root.join("platform").join(&manifest.id).join(&version_text))
-    } else {
-        None
-    };
+    // publish 在前置检查（版本保留 / 内容信任 / 异 kind 冲突）之后执行：
+    // 检查类 Err 返回零目录落盘，不留半版残留挡住后续合法重装。
     let entries: Vec<aidog_db::PluginEntryRow> = manifest
         .entries
         .iter()
@@ -843,10 +1155,47 @@ async fn install_package_bytes(
         })
         .collect();
 
+    let kind = if platforms.is_empty() { "middleware" } else { "platform" };
+    let other_kind = if platforms.is_empty() { "platform" } else { "middleware" };
+    let version = manifest.version.to_string();
+    let mut previous_version = None;
+    if let Some(current) = list_plugin_packages(db).await?.into_iter().find(|p| p.id == manifest.id) {
+        if current.version != version {
+            previous_version = Some(version_store::find_version(root, &manifest.id, &current.version)
+                .map_err(|e| format!("current package version cannot be preserved: {e}"))?);
+        } else if current.manifest_json.as_bytes() != bytes || current.official != official {
+            return Err("package version conflicts with installed manifest or trust".into());
+        }
+    }
+    if root.join(other_kind).join(&manifest.id).join(&version).exists() {
+        return Err("package version already exists in another kind".into());
+    }
+    if modules.is_empty() {
+        // 声明式包：版本快照由 save_version 从包字节物化落盘（wasm 包的版本目录
+        // 由 publish_wasm_version 落，不重复写）。不用安装源目录做快照源——源目录
+        // 可能残留历史文件（同一目录复用重装场景），会污染快照内容比对。
+        std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+        let materialized = tempfile::Builder::new().prefix(".src-").tempdir_in(root).map_err(|e| e.to_string())?;
+        std::fs::write(materialized.path().join(PACKAGE_FILE), bytes).map_err(|e| e.to_string())?;
+        if let Some(sig) = sig_text {
+            std::fs::write(materialized.path().join(PACKAGE_SIG_FILE), sig).map_err(|e| e.to_string())?;
+        }
+        version_store::save_version(&root.join(kind), &manifest.id, &version, materialized.path())?;
+    }
+    if let Some(previous) = &previous_version {
+        version_store::clear_retirement(previous)?;
+    }
+
+    let published_dir = if publish_wasm_version(root, &manifest.id, &version_text, bytes, sig_text, &modules)? {
+        Some(root.join("platform").join(&manifest.id).join(&version_text))
+    } else {
+        None
+    };
+
     // 部分失败恢复边界：事务失败时回滚**本次新建**的版本目录（互斥下无并发发布
     // 者、事务未提交故运行时不引用）；既有目录（幂等命中 / 历史已提交版本）不删。
     // 回滚后该版本回到「无快照」状态，任意内容的合法重试都不被残留目录阻挡。
-    if let Err(error) = aidog_db::install_plugin_package(
+    if let Err(error) = aidog_db::install_plugin_package_with_source(
         db,
         aidog_db::PluginPackageInstall {
             package: aidog_db::PluginPackageRow {
@@ -864,6 +1213,7 @@ async fn install_package_bytes(
             presets,
             models,
         },
+        install_source,
     )
     .await
     {
@@ -871,6 +1221,23 @@ async fn install_package_bytes(
             let _ = std::fs::remove_dir_all(&dir);
         }
         return Err(error);
+    }
+    if let Some(previous) = &previous_version
+        && let Err(error) = version_store::mark_retired(previous, aidog_db::now() / 1000)
+    {
+        tracing::warn!(%error, "cannot record plugin version retirement; version will be retained");
+    }
+
+    // 安装即建行（#267 审查 B2）：每个平台条目在 platform.db 建 platform 行，用户安装完
+    // 即可选用。幂等：行已存在跳过（不覆盖用户配置）。
+    for seed in &platform_seeds {
+        aidog_db::create_plugin_platform_row(db, aidog_db::PluginPlatformSeed {
+            code: seed.code.clone(),
+            name: seed.name.clone(),
+            endpoints_json: seed.endpoints_json.clone(),
+            quota_contract: seed.quota_contract,
+        })
+        .await?;
     }
 
     // 声明式配置即刻生效：preset 缓存重装（路由 / 计费 / 前端 doc 同一份），前端

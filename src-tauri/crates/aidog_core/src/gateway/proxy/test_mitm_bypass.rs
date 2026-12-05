@@ -583,7 +583,7 @@ async fn mitm_group_with_platform(
         &state.db,
         CreatePlatform {
             name: name.into(),
-            platform_type: Protocol::Anthropic,
+            platform_type: Protocol::Anthropic.into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: extra.to_string(),

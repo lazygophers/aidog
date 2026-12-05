@@ -87,11 +87,6 @@ impl AppCtx for TauriCtx {
         UI_PROBE.get().is_some_and(|p| p())
     }
 
-    fn speak_via_ui(&self, text: &str) -> bool {
-        let _ = self.app.emit(aidog_notification::NOTIF_SPEAK, text);
-        true
-    }
-
     fn autolaunch_enabled(&self) -> Result<bool, String> {
         use tauri_plugin_autostart::ManagerExt;
         self.app

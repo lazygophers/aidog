@@ -104,12 +104,64 @@ pub fn get_plugin_package(
     }
 }
 
+/// 读取已安装版本的来源；旧记录的来源为 unknown。
+#[track_caller]
+pub fn plugin_package_install_source(
+    db: &Db,
+    id: String,
+) -> impl std::future::Future<Output = Result<Option<String>, String>> + '_ {
+    let caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, caller, move |conn| {
+            conn.query_row("SELECT install_source FROM plugin_package WHERE id = ?1", params![id], |row| row.get(0)).optional()
+        }).await.map_err(|error| error.to_string())
+    }
+}
+
+/// 原子读取更新前的版本、来源和安装代次。
+#[track_caller]
+pub fn plugin_package_install_identity(
+    db: &Db,
+    id: String,
+) -> impl std::future::Future<Output = Result<Option<(String, String, String)>, String>> + '_ {
+    let caller = std::panic::Location::caller();
+    async move {
+        db.call_read_traced(None, caller, move |conn| {
+            conn.query_row("SELECT version, install_source, install_generation FROM plugin_package WHERE id = ?1", params![id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?))).optional()
+        }).await.map_err(|error| error.to_string())
+    }
+}
+
+/// 仅当旧记录及其清单保持不变时，确认接入目录。
+#[track_caller]
+pub fn adopt_catalog_package<'a>(db: &'a Db, id: String, version: String, generation: String, manifest: String)
+    -> impl std::future::Future<Output = Result<(), String>> + 'a {
+    let caller = std::panic::Location::caller();
+    async move {
+        let changed = db.call_traced(None, caller, move |conn| {
+            conn.execute("UPDATE plugin_package SET install_source = 'official_catalog', install_generation = ?1 WHERE id = ?2 AND version = ?3 AND install_source = 'unknown' AND install_generation = ?4 AND manifest_json = ?5",
+                params![uuid::Uuid::new_v4().to_string(), id, version, generation, manifest])
+        }).await.map_err(|e| e.to_string())?;
+        if changed != 1 { return Err("package changed or source is not unknown".into()); }
+        Ok(())
+    }
+}
+
 /// 安装 / 升级：单事务完成包行 + 条目行 + 镜像行 + 旧版本残留清理。
 #[track_caller]
 pub fn install_plugin_package(
     db: &Db,
     input: PluginPackageInstall,
 ) -> impl std::future::Future<Output = Result<(), String>> + '_ {
+    install_plugin_package_with_source(db, input, "sideload")
+}
+
+#[track_caller]
+pub fn install_plugin_package_with_source<'a>(
+    db: &'a Db,
+    input: PluginPackageInstall,
+    source: &'static str,
+) -> impl std::future::Future<Output = Result<(), String>> + 'a {
     let __db_caller = std::panic::Location::caller();
     async move {
         db.call_traced(None, __db_caller, move |conn| {
@@ -127,10 +179,10 @@ pub fn install_plugin_package(
             let ts = now();
             tx.execute(
                 // enabled 不进 ON CONFLICT UPDATE：升级/重装保留用户启停选择（#363）。
-                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1)
+                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled, install_source, install_generation)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9)
                  ON CONFLICT(id) DO UPDATE SET
-                   version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6, trusted_author_fp = ?7",
+                   version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6, trusted_author_fp = ?7, install_source = ?8, install_generation = ?9",
                 params![
                     input.package.id,
                     input.package.version,
@@ -138,7 +190,9 @@ pub fn install_plugin_package(
                     input.package.manifest_json,
                     input.package.installed_at,
                     ts,
-                    input.package.trusted_author_fp
+                    input.package.trusted_author_fp,
+                    source,
+                    uuid::Uuid::new_v4().to_string()
                 ],
             )?;
 
@@ -260,6 +314,55 @@ pub fn install_plugin_package(
     }
 }
 
+/// 插件平台种子行（#267 审查 B2）：安装后即建 platform 行，用户安装完即可选用。
+pub struct PluginPlatformSeed {
+    /// 带前缀的平台 code，platform_type 列原文直写（不经 Protocol 枚举往返）。
+    pub code: String,
+    /// 平台名（manifest 条目无显示名 → 用 code）。
+    pub name: String,
+    /// PlatformEndpoint[] JSON（PlatformRow 既有形状，取自条目 preset 的 default 端点分支）。
+    pub endpoints_json: String,
+    /// 条目带 quota 合同（#280）：缺省来源走 auto（真查经插件合同），否则 manual。
+    pub quota_contract: bool,
+}
+
+/// 安装后建平台行（split 表，platform.db，走 call_platform_traced 路由）。
+/// 幂等：同 code（裸串 / JSON 串两种存量形态）已有未删行 → 跳过，不覆盖用户改过的配置。
+/// 不自动进任何分组；status 走列默认 enabled。失败即整包安装报错（包已入库，重装幂等补行）。
+#[track_caller]
+pub fn create_plugin_platform_row(
+    db: &Db,
+    seed: PluginPlatformSeed,
+) -> impl std::future::Future<Output = Result<bool, String>> + '_ {
+    let caller = std::panic::Location::caller();
+    async move {
+        db.call_platform_traced(None, caller, move |conn| {
+        let quoted = serde_json::to_string(&seed.code).unwrap_or_else(|_| seed.code.clone());
+        let existing: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM platform WHERE deleted_at = 0 AND platform_type IN (?1, ?2) LIMIT 1",
+                params![seed.code, quoted],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if existing.is_some() {
+            return Ok(false);
+        }
+        let ts = now();
+        // #280：带 quota 合同的条目缺省来源 auto（真查经插件合同，分派见
+        // platform_cmd::quota.rs 的来源判定）；无合同条目照旧 manual（无脚本侧）。
+        let quota_source = if seed.quota_contract { "auto" } else { "manual" };
+        conn.execute(
+            "INSERT INTO platform (name, platform_type, base_url, api_key, extra, models, available_models, endpoints, enabled, created_at, updated_at, quota_script, quota_source) VALUES (?1, ?2, '', '', '{}', '{}', '[]', ?3, 1, ?4, ?5, '', ?6)",
+            params![seed.name, seed.code, seed.endpoints_json, ts, ts, quota_source],
+        )?;
+        Ok(true)
+    })
+        .await
+        .map_err(|e| format!("create plugin platform row: {e}"))
+    }
+}
+
 /// 在同一查询快照中读取活动平台条目与包清单。
 #[track_caller]
 pub fn active_plugin_manifest(db: &Db, code: String) -> impl std::future::Future<Output = Result<Option<(String, String)>, String>> + '_ {
@@ -267,7 +370,7 @@ pub fn active_plugin_manifest(db: &Db, code: String) -> impl std::future::Future
     async move {
         db.call_read_traced(None, caller, move |conn| {
             conn.query_row(
-                "SELECT e.entry_id, p.manifest_json FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND e.code = ?1",
+                "SELECT e.entry_id, p.manifest_json FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND p.enabled = 1 AND e.code = ?1",
                 params![code],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             ).optional()
@@ -608,6 +711,103 @@ pub fn sideload_preset_codes(
         })
         .await
         .map_err(|e| e.to_string())
+    }
+}
+
+/// #279 刷新取数用的用户平台凭据：按平台 code（原串与 JSON 编码两种存储形态，同
+/// [`plugin_uninstall_impact`] 的 IN 匹配）读首个未删平台行的 api_key（解密）与 extra。
+/// 无平台行 = 尚未创建该插件平台的用户配置，返回 None（匿名拉取）。
+#[track_caller]
+pub fn platform_auth_for_code(
+    db: &Db,
+    code: String,
+) -> impl std::future::Future<Output = Result<Option<(String, String)>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        let encoded = serde_json::to_string(&code).unwrap_or_else(|_| format!("\"{code}\""));
+        db.call_read_platform_traced(None, __db_caller, move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT api_key, extra FROM platform
+                 WHERE platform_type IN (?1, ?2) AND deleted_at = 0
+                 ORDER BY sort_order, created_at LIMIT 1",
+            )?;
+            stmt.query_row(params![code, encoded], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .optional()
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .map(|row| {
+            row.map(|(key, extra)| {
+                (
+                    crate::crypt::decrypt_col_err(4, &key).unwrap_or_default(),
+                    extra,
+                )
+            })
+        })
+    }
+}
+
+/// #279 刷新插件平台模型清单：事务内原子替换该平台的 sideload 模型行。
+/// 存活 model_id 的 price_data / display_name 保留（刷新只同步清单，不冲掉计价）；
+/// 新增行无价（price_data='{}'，计费走既有回退链）。bundled 行不碰；
+/// 校验（非空且唯一）在调用方完成，失败不进事务 → 已保存模型原样保留。
+#[track_caller]
+pub fn replace_sideload_model_entries(
+    db: &Db,
+    platform_code: String,
+    model_ids: Vec<String>,
+) -> impl std::future::Future<Output = Result<u32, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_traced(None, __db_caller, move |conn| {
+            let tx = conn.transaction()?;
+            let existing: std::collections::HashMap<String, (String, String)> = {
+                let mut stmt = tx.prepare(
+                    "SELECT model_id, price_data, display_name FROM model_entry
+                     WHERE platform_code = ?1 AND source = 'sideload' AND deleted_at = 0",
+                )?;
+                let rows = stmt
+                    .query_map(params![platform_code], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                rows.into_iter().map(|(m, p, d)| (m, (p, d))).collect()
+            };
+            let ts = now();
+            tx.execute(
+                "DELETE FROM model_entry WHERE platform_code = ?1 AND source = 'sideload'",
+                params![platform_code],
+            )?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO model_entry (platform_code, model_id, canonical_model, family,
+                        version, predecessor, capabilities, builtin_tools_excluded,
+                        max_input_tokens, max_output_tokens, context_window, official,
+                        price_data, created_at, updated_at, deleted_at, display_name, source)
+                     VALUES (?1, ?2, ?2, '', '', '', '[]', '[]', NULL, NULL, NULL, 0, ?3, ?4, ?4, 0, ?5, 'sideload')",
+                )?;
+                for id in &model_ids {
+                    let (price, display) = existing
+                        .get(id)
+                        .cloned()
+                        .unwrap_or_else(|| ("{}".to_string(), id.clone()));
+                    stmt.execute(params![platform_code, id, price, ts, display])?;
+                }
+            }
+            let n = model_ids.len() as u32;
+            tx.commit()?;
+            Ok(n)
+        })
+        .await
+        .map_err(|e| e.to_string())
+        // 写成功才失效计费缓存（镜像行被改写，同 install_plugin_package 的钩子位置）。
+        .inspect(|_| db.invalidate_model_entry_cache())
     }
 }
 

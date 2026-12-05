@@ -217,11 +217,25 @@ fn notif_form_and_backend_serde() {
         serde_json::to_string(&TtsBackend::MacSay).unwrap(),
         "\"mac_say\""
     );
-    assert_eq!(
-        serde_json::to_string(&TtsBackend::WebSpeech).unwrap(),
-        "\"web_speech\""
-    );
     assert_eq!(TtsBackend::default(), TtsBackend::CrossPlatform);
+}
+
+/// 存量迁移（issue #344 R1）：旧 `web_speech` 配置读取后归一到默认系统后端，
+/// 其余字段（总开关 / channels / rules）原样保留。
+#[test]
+fn legacy_web_speech_backend_normalizes_and_keeps_other_fields() {
+    let raw = serde_json::json!({
+        "enabled": true,
+        "tts_enabled": false,
+        "tts_backend": "web_speech",
+        "inbox_retention_days": 30,
+        "channels": { "bark": { "url": "https://example.invalid/hook" } },
+    });
+    let s: NotificationSettings = serde_json::from_value(raw).unwrap();
+    assert_eq!(s.tts_backend, TtsBackend::CrossPlatform);
+    assert!(!s.tts_enabled);
+    assert_eq!(s.inbox_retention_days, 30);
+    assert!(s.channels.bark.is_some());
 }
 
 #[test]

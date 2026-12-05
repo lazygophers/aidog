@@ -3,7 +3,7 @@
 //! 职责：
 //! - 变量替换（{project}/{status}/{time}/{session}/{group}，未知占位保留）。
 //! - 按 NotificationSettings.per_type[type].form 选择分发通道（Full/PopupOnly/InboxOnly/SoundOnly）。
-//! - TTS 三后端：CrossPlatform（tts crate）/ MacSay（std::process `say`）/ WebSpeech（emit 事件给前端 webview）。
+//! - 语音播报：Rust 系统执行路径（`audio` 模块，播放器子进程 + 真实结束检测；issue #344 起无网页播报）。
 //! - 弹窗（tauri_plugin_notification）+ 收件箱落库（db）+ 未读更新事件 emit。
 //!
 //! 总开关 OFF 时整体旁路。音量跟随系统（不设置）。
@@ -11,9 +11,10 @@
 //! 子模块拆分（纯结构搬移，对外路径 `gateway::notification::X` 不变）：
 //! - `vars`：占位变量替换（substitute_vars / fill_empty / utf8 推进）。
 //! - `render`：通道解析（Channels/channels_for_form）+ 标题正文渲染（render/default_title）+ DispatchResult。
-//! - `tts`：弹窗 / TTS 三后端 / 系统提示音（show_popup/speak/play_beep）。
+//! - `tts`：弹窗 / 系统提示音（show_popup/play_beep）；语音播报在 `audio`。
 //! - `dispatch`：核心分发入口（event 自含路径 + 类型兼容路径 + 唯一 action key 解析）。
 
+pub mod audio;
 pub mod channels;
 pub mod rules;
 pub mod semantic;
@@ -38,11 +39,11 @@ mod test_action;
 #[cfg(test)]
 mod test_render;
 #[cfg(test)]
+mod test_serial;
+#[cfg(test)]
 mod test_session_name;
 #[cfg(test)]
 mod test_vars;
-#[cfg(test)]
-mod test_tts;
 
 // reqwest is built with `rustls-no-provider`: the process entry points install the ring
 // provider at startup, so the unit-test binary installs it before any test runs.
