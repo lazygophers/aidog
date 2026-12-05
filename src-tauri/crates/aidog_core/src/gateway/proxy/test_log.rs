@@ -393,14 +393,14 @@ async fn body_omitted_sticky_across_subsequent_upserts() {
     let _ = std::fs::remove_file(path);
 }
 
-/// 13a) 预算值锁定（issue #325）：256 MB → 64 MiB，队列在途 = 稳态内存上界，
-///     50 并发流式压测下 256 MB 预算把稳态 footprint 顶到 218 MB。改预算必改本断言。
+/// 13a) 预算值锁定（issue #325）：64 MiB → 32 MiB，队列在途 = 稳态内存上界，
+///     64 MiB 下 50 并发 280K body 压测 phys_footprint 仍到 689 MB（见 mod.rs 常量注释）。改预算必改本断言。
 #[test]
-fn log_queue_budget_is_64_mib() {
+fn log_queue_budget_matches_constant() {
     assert_eq!(
         LOG_QUEUE_BYTE_BUDGET,
-        64 * 1024 * 1024,
-        "issue #325: 队列预算应为 64 MiB"
+        32 * 1024 * 1024,
+        "issue #325: 队列预算应为 32 MiB"
     );
 }
 
