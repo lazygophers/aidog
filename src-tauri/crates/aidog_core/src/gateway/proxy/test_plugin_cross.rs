@@ -744,7 +744,10 @@ async fn stream_retry_keeps_installed_version_snapshot() {
     let package_dir = home.dir.path().join("retry-package");
     std::fs::create_dir_all(&package_dir).unwrap();
     std::fs::write(package_dir.join("adapter.wasm"), &module).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
     let mut manifest: serde_json::Value = serde_json::from_str(&wasm_manifest_json(None)).unwrap();
+    manifest["entries"][0]["preset"]["endpoints"]["default"][0]["base_url"] = format!("http://{addr}").into();
     manifest["entries"][0]["wasm"]["sha256"] = Sha256::digest(&module).iter().map(|b| format!("{b:02x}")).collect::<String>().into();
     let entry = &mut manifest["entries"][0];
     let binding = entry["contract"].as_array_mut().unwrap().iter_mut().find(|item| {
@@ -795,8 +798,6 @@ async fn stream_retry_keeps_installed_version_snapshot() {
             }
         }
     }));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     setup_plugin_group_openai(&state, "gkretryversion", &format!("http://{addr}")).await;
     let group = aidog_db::list_groups(&state.db).await.unwrap().into_iter().find(|g| g.group_key == "gkretryversion").unwrap();
