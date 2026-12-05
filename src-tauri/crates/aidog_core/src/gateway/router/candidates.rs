@@ -494,14 +494,29 @@ impl RouteInputs {
 pub(crate) struct PluginRouteCapability {
     direct: Vec<Protocol>,
     cross: Vec<(Protocol, Protocol)>,
+    /// 词表外专有上游协议（issue #282 R1b）：(raw 协议名, 可承接的客户端协议)。
+    /// 转换由插件 wasm 承接，宿主按客户端协议放行（non-stream chat 资格）。
+    raw_wires: Vec<(String, Protocol)>,
     stream_cross: Vec<Protocol>,
     entry: std::sync::Arc<crate::plugin_cmd::PinnedPluginEntry>,
 }
 
+/// 客端协议 → wasm 契约 client_format 的映射表（verify_plugin_wire 与
+/// plugin_cmd::client_format_for_wire 同源口径）。
+const PLUGIN_CLIENT_FORMATS: [(Protocol, &str); 5] = [
+    (Protocol::Anthropic, "claude_code"),
+    (Protocol::OpenAI, "codex_tui"),
+    (Protocol::OpenAIResponses, "codex_tui"),
+    (Protocol::OpenAICompletions, "codex_tui"),
+    (Protocol::Gemini, "default"),
+];
+
 /// 插件平台注册身份核验（issue #267）：原始 code 须在活动包清单（enabled 包 + active 条目）
 /// 中注册为 platform 条目；返回该平台可承接的标准 wire 协议全集 = 条目 preset 声明的协议
 /// ∩ 平台端点列表实存协议（per-request：守卫按请求 wire 是否在此集内放行，转发按 endpoint
-/// 选同一 wire，不会落到清单未声明的协议）。未注册 / 停用 / 无可承接 wire → None（保持拒绝）。
+/// 选同一 wire，不会落到清单未声明的协议）。词表外专有协议端点（issue #282 R1b）按
+/// protocol_raw 相等 + 契约五 op supported + wasm 存在收进 raw_wires。
+/// 未注册 / 停用 / 无可承接 wire → None（保持拒绝）。
 async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Option<PluginRouteCapability> {
     let pinned = crate::plugin_cmd::PinnedPluginEntry::read(db, code).await.ok()??;
     let entry = pinned.entry();
@@ -509,6 +524,7 @@ async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Opt
     let declared = entry.preset.get("endpoints")?.get("default")?.as_array()?;
     let mut wires: Vec<Protocol> = Vec::new();
     let mut cross = Vec::new();
+    let mut raw_wires: Vec<(String, Protocol)> = Vec::new();
     let mut stream_cross = Vec::new();
     for (index, ep) in declared.iter().enumerate() {
         let Some(proto) = ep.get("protocol").and_then(|v| v.as_str()) else {
@@ -521,17 +537,29 @@ async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Opt
         {
             wires.push(wire.clone());
         }
+        // 词表外专有协议（issue #282 R1b）：放行三条件全满足才收——平台端点实存
+        // （protocol_raw 相等）、契约五 op supported（wasm 承接双向转换）、wasm 存在。
+        // "unknown" 字面量语义与 Unknown 一致（R1a 口径），照旧 fail closed 不进 raw。
+        if matches!(wire, Protocol::Unknown)
+            && proto.trim() != "unknown"
+            && platform.endpoints.iter().any(|pe| pe.protocol_raw.as_deref() == Some(proto))
+            && entry.wasm.is_some()
+        {
+            let endpoint = format!("default/{index}");
+            for (client, format) in PLUGIN_CLIENT_FORMATS {
+                if aidog_plugin::OPERATIONS.iter().all(|op| {
+                    aidog_plugin::ensure_supported(&entry.contract, &endpoint, op, format).is_ok()
+                }) && !raw_wires.iter().any(|(name, c)| name == proto && *c == client)
+                {
+                    raw_wires.push((proto.to_string(), client));
+                }
+            }
+        }
         if wire == Protocol::Unknown || !platform.endpoints.iter().any(|pe| pe.protocol == wire) || entry.wasm.is_none() {
             continue;
         }
         let endpoint = format!("default/{index}");
-        for (client, format) in [
-            (Protocol::Anthropic, "claude_code"),
-            (Protocol::OpenAI, "codex_tui"),
-            (Protocol::OpenAIResponses, "codex_tui"),
-            (Protocol::OpenAICompletions, "codex_tui"),
-            (Protocol::Gemini, "default"),
-        ] {
+        for (client, format) in PLUGIN_CLIENT_FORMATS {
             if aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_request", format).is_err() {
                 continue;
             }
@@ -543,16 +571,19 @@ async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Opt
             }
         }
     }
-    (!wires.is_empty()).then(|| PluginRouteCapability {
+    (!wires.is_empty() || !raw_wires.is_empty()).then(|| PluginRouteCapability {
         direct: wires,
         cross,
+        raw_wires,
         stream_cross,
         entry: std::sync::Arc::new(pinned),
     })
 }
 
 /// 插件平台按请求 wire 放行判定（issue #267 per-request）：请求 wire 在该平台「声明 ∩
-/// 端点实存」协议集内才放行；`req_wire=None`（非聊天资格调用方）恒不放行。
+/// 端点实存」协议集内（non-stream: direct / cross / raw_wires 任一，#282 R1b 扩 raw；
+/// stream: direct / stream_cross，raw 不承接流式）才放行；
+/// `req_wire=None`（非聊天资格调用方）恒不放行。
 fn plugin_admits(
     plugin_verified: &HashMap<u64, PluginRouteCapability>,
     platform_id: u64,
@@ -565,6 +596,7 @@ fn plugin_admits(
                     cap.stream_cross.contains(&wire)
                 } else {
                     cap.cross.iter().any(|(_, client)| *client == wire)
+                        || cap.raw_wires.iter().any(|(_, client)| *client == wire)
                 }
         })
     })

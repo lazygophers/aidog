@@ -31,6 +31,7 @@ fn embedding_usage_only_input() {
 fn openai_family_endpoint_priority() {
     let ep = |protocol, url: &str| super::models::PlatformEndpoint {
         protocol,
+        protocol_raw: None,
         base_url: url.into(),
         client_type: "default".into(),
         coding_plan: false,

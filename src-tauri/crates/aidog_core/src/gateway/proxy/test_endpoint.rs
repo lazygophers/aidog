@@ -59,6 +59,7 @@ fn select_endpoint_coding_plan_exclusivity() {
     use super::select_endpoint_for_protocol as sel;
     let ep = |proto: Protocol, url: &str, cp: bool| PlatformEndpoint {
         protocol: proto,
+        protocol_raw: None,
         base_url: url.to_string(),
         client_type: "claude_code".to_string(),
         coding_plan: cp,
@@ -347,6 +348,7 @@ fn select_endpoint_empty_endpoints_fallback_to_invalid_platform_type() {
     // 跨协议回退扩展：anthropic/gemini 入站 + 仅 openai endpoint → 回退 openai（而非 None）
     let only_openai = vec![PlatformEndpoint {
         protocol: Protocol::OpenAI,
+        protocol_raw: None,
         base_url: "https://api.example.com/v1".to_string(),
         client_type: "codex_tui".to_string(),
         coding_plan: false,
@@ -394,6 +396,7 @@ fn select_endpoint_cross_protocol_fallback() {
     use super::select_endpoint_for_protocol as sel;
     let ep = |proto: Protocol, url: &str, cp: bool| PlatformEndpoint {
         protocol: proto,
+        protocol_raw: None,
         base_url: url.to_string(),
         client_type: "claude_code".to_string(),
         coding_plan: cp,
@@ -522,6 +525,7 @@ fn decision_endpoint_prefers_typesafe_then_openai_family() {
     use super::super::models::{PlatformEndpoint, Protocol};
     let ep = |protocol| PlatformEndpoint {
         protocol,
+        protocol_raw: None,
         base_url: "https://example.invalid/v1".into(),
         client_type: "default".into(),
         coding_plan: false,
@@ -687,6 +691,7 @@ fn select_endpoint_for_model_respects_supported_protocols() {
     use super::select_endpoint_for_protocol as sel;
     let ep = |proto: Protocol, url: &str| PlatformEndpoint {
         protocol: proto,
+        protocol_raw: None,
         base_url: url.to_string(),
         client_type: "default".to_string(),
         coding_plan: false,
@@ -728,6 +733,7 @@ fn select_endpoint_for_decision_model_respects_supported_protocols() {
     use super::select_endpoint_for_decision_model as sel;
     let ep = |proto: Protocol, url: &str| PlatformEndpoint {
         protocol: proto,
+        protocol_raw: None,
         base_url: url.to_string(),
         client_type: "default".to_string(),
         coding_plan: false,
@@ -753,6 +759,7 @@ fn select_endpoint_for_openai_family_model_respects_supported_protocols() {
     use super::select_endpoint_for_openai_family_model as sel;
     let ep = |proto: Protocol, url: &str| PlatformEndpoint {
         protocol: proto,
+        protocol_raw: None,
         base_url: url.to_string(),
         client_type: "default".to_string(),
         coding_plan: false,

@@ -1234,14 +1234,13 @@ async fn package_detail_returns_rows_entries_and_sources() {
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let mut package = non_official_package("acme", &["acme/models"]);
+    // raw 协议端点不入本 fixture：R1b 安装层 fail closed 要求 wasm 绑定契约，
+    // raw 解析与契约语义由 aidog_db test_platform raw 段与 validate_raw_protocol_contract 单测覆盖。
     let endpoints = serde_json::json!([
         {"protocol": "openai", "base_url": "https://example.test/v1"},
         {"protocol": "glm", "base_url": "https://example.test/v1"},
         {"protocol": " glm ", "base_url": "https://example.test/v1"},
-        {"protocol": "custom-wire", "base_url": "https://example.test/v1"},
-        {"protocol": "custom-wire", "base_url": "https://example.test/v1"},
         {"protocol": "unknown", "base_url": "https://example.test/v1"},
-        {"protocol": "", "base_url": "https://example.test/v1"},
         {"base_url": "https://example.test/v1"}
     ]);
     package["entries"][0]["preset"]["endpoints"]["default"] = endpoints.clone();
@@ -1250,12 +1249,9 @@ async fn package_detail_returns_rows_entries_and_sources() {
     let preview = super::inspect_package_bytes(&bytes, None, &test_pubkey(), &[]).expect("preview");
     assert_eq!(
         preview.protocols,
-        ["openai", "glm", " glm ", "custom-wire", "custom-wire", "unknown", ""]
+        ["openai", "glm", " glm ", "unknown"]
     );
     assert_eq!(preview.known_protocols, ["openai", "glm", " glm "]);
-    assert!(
-        serde_json::from_value::<aidog_db::models::PlatformEndpoint>(endpoints[3].clone()).is_err()
-    );
     install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
 
     let detail = super::package_detail(&db, "acme".into()).await.expect("detail");

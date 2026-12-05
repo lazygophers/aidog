@@ -101,7 +101,7 @@ export function DetailHeader({ platform: p, membership, onBack, service }: {
           )}
         </div>
         <div className="text-secondary" style={{ fontSize: 14, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontFamily: "var(--font-mono, monospace)" }}>
-          {p.platform_type === "unknown" ? t("platform.unknownProtocol", "Unknown protocol") : protocolLabel || p.platform_type} · {url}
+          {p.platform_type === "unknown" ? t("plugins.pluginProtocol", "Plugin protocol") : protocolLabel || p.platform_type} · {url}
         </div>
         {membership && membership.length > 0 && (
           <div style={{ marginTop: 3, display: "flex", gap: 4, flexWrap: "wrap" }}>

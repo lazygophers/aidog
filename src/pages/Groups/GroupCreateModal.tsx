@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Platform, RoutingMode } from "../../services/api";
 import { useProtocolLabelMap } from "../../domains/platforms/useProtocolMeta";
+import { platformSelectable, useInstalledPluginPlatformIds } from "../../domains/groups/useInstalledPluginPlatformIds";
 import { F, S } from "../../domains/shared/tokens";
 import { ROUTING_MODES, routingModeLabel, routingModeDesc, PlatformPicker } from "../../domains/groups";
 import { Button } from "@/components/ui/button";
@@ -29,7 +30,10 @@ export function GroupCreateModal({
   onCName, onCGroupKey, onCMode, onCPlatformIds,
   onClose, onCreate,
 }: GroupCreateModalProps) {
-  const createPlatformOptions = platforms.filter(p => p.enabled);
+  // raw 平台过滤（issue #282 棒 B，#258 未安装不可选）：包已卸载/停用但平台行残留的
+  // 插件平台不进可选列表。
+  const installedIds = useInstalledPluginPlatformIds();
+  const createPlatformOptions = platforms.filter(p => p.enabled && platformSelectable(p, installedIds));
   const { i18n } = useTranslation();
   // 协议 label 全表（共享 hook：首帧 {}，i18n.language 变化重取；PlatformPicker 下拉 option 共享）
   const labelMap = useProtocolLabelMap(i18n.language);
