@@ -190,7 +190,7 @@ async fn plugin_saved_quota_with_worker(
 ) -> Result<Option<PlatformQuota>, String> {
     let Some(id) = platform_id.filter(|id| *id != 0) else { return Ok(None) };
     let Some(platform) = db::get_platform(db, id).await? else { return Ok(None) };
-    let code = platform.platform_type.wire_str();
+    let Some(code) = db::platform_raw_type(db, id).await?.map(db::decode_platform_type) else { return Ok(None) };
     let Some((entry_id, json)) = db::active_plugin_manifest(db, code.to_string()).await? else {
         return Ok(None);
     };
@@ -255,7 +255,10 @@ async fn auto_query_uses_plugin(db: &Db, platform: &gateway::models::Platform) -
         &platform.quota_script,
     )
     .is_none()
-        && plugin_quota_contract_active(db, &platform.platform_type.wire_str()).await.unwrap_or(false)
+        && match db::platform_raw_type(db, platform.id).await {
+            Ok(Some(raw)) => plugin_quota_contract_active(db, &db::decode_platform_type(raw)).await.unwrap_or(false),
+            _ => false,
+        }
 }
 
 /// 将 quota 真查结果写回 platform 表，并作为一次「校准」严格对齐 est = 真实。
@@ -364,10 +367,10 @@ mod tests {
             "permissions": [],
             "entries": [{ "id": entry_id, "kind": "platform", "version": "1.0.0",
                 "code": code,
-                "preset": { "endpoints": { "default": [ { "protocol": "openai", "base_url": "https://example.com/api" } ] },
+                "preset": { "endpoints": { "default": [ { "protocol": "openai", "base_url": "https://127.0.0.1:1/api" } ] },
                     "name": { "zh-Hans": code, "en-US": code } },
                 "models": [ { "model_id": "m", "price": { "input": 1.0, "output": 2.0 } } ],
-                "quota": { "script": "return {}", "endpoints": ["https://example.com/quota"] } }]
+                "quota": { "script": "return {}", "endpoints": ["https://127.0.0.1:1/quota"] } }]
         }).to_string()
     }
 
@@ -391,7 +394,7 @@ mod tests {
     async fn create_test_platform(db: &Db, code: &str, extra: &str) -> u64 {
         let platform = db::create_platform(db, db::models::CreatePlatform {
             name: code.into(),
-            platform_type: db::models::PlatformTypeIn(db::models::Protocol::OpenAI, Some(code.into())),
+            platform_type: db::models::PlatformTypeIn(db::models::Protocol::Unknown, Some(code.into())),
             base_url: "://invalid".into(),
             api_key: "secret".into(),
             extra: extra.into(),
@@ -421,14 +424,16 @@ mod tests {
         assert!(!q.success);
     }
 
-    /// 无既有脚本来源 → 插件合同被选中（worker 以测试 exe 启动必失败 → Err 直返）。
+    /// 无既有脚本来源 → 插件合同被选中，不存在的 worker 返回错误。
     #[tokio::test]
     async fn plugin_contract_used_when_no_script_source() {
         let db = aidog_db::test_support::test_db().await;
         install_test_package(&db, "plugonly", "plugonly-entry").await;
         let id = create_test_platform(&db, "plugonly", "{}").await;
-        let err = quota_command_adapter(&db, "platform_query_quota", "://invalid", "secret",
-            QuotaQueryKind::Auto(None), Some(id), true).await.unwrap_err();
+        let platform = db::get_platform(&db, id).await.unwrap().unwrap();
+        assert!(auto_query_uses_plugin(&db, &platform).await);
+        let err = quota_command_adapter_with_worker(&db, "platform_query_quota", "://invalid", "secret",
+            QuotaQueryKind::Auto(None), Some(id), true, std::path::Path::new("nonexistent-worker")).await.unwrap_err();
         assert!(err.contains("quota worker"), "{err}");
     }
 
