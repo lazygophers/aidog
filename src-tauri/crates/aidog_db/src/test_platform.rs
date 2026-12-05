@@ -958,3 +958,45 @@ async fn proprietary_endpoint_protocol_survives_db_roundtrip() {
     assert_eq!(ep.protocol, Protocol::Unknown);
     assert_eq!(ep.protocol_raw.as_deref(), Some("acme_gateway"), "DB 往返后原值必须保留");
 }
+
+/// 重启身份回归（issue #282 R1b，文件库）：raw code 平台行 + 端点 protocol_raw +
+/// 插件包 / 活动条目落库后 drop 连接重开，逐项保留（路由身份核验数据面不随重启漂移）。
+#[tokio::test]
+async fn proprietary_plugin_identity_survives_reopen() {
+    let (db, dir) = three_file_db().await;
+    let mut input = sample_platform("p282-reopen");
+    input.endpoints = Some(vec![PlatformEndpoint {
+        protocol: Protocol::Unknown,
+        protocol_raw: Some("acme_gateway".to_string()),
+        base_url: "https://acme.example/v1".to_string(),
+        client_type: "default".to_string(),
+        coding_plan: false,
+    }]);
+    create_platform(&db, input).await.unwrap();
+    install_plugin_package(&db, PluginPackageInstall {
+        package: PluginPackageRow {
+            id: "acmereopen".into(), version: "1.0.0".into(), official: false,
+            trusted_author_fp: String::new(), enabled: true, manifest_json: "{}".into(),
+            installed_at: 0, updated_at: 0,
+        },
+        entries: vec![PluginEntryRow {
+            package_id: "acmereopen".into(), entry_id: "e0".into(),
+            kind: "platform".into(), status: "active".into(), code: "acmereopen/demo".into(),
+            r#type: String::new(), config_json: "{}".into(),
+        }],
+        presets: vec![], models: vec![],
+    }).await.unwrap();
+    drop(db);
+
+    let reopened = Db::new(dir.path().join("aidog.db").to_str().unwrap())
+        .await
+        .expect("reopen");
+    let listed = list_platforms(&reopened).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].endpoints[0].protocol_raw.as_deref(), Some("acme_gateway"), "重启后端点 raw 协议标识保留");
+    assert_eq!(listed[0].endpoints[0].protocol, Protocol::Unknown);
+    let entry = plugin_entries_of(&reopened, "acmereopen".into()).await.unwrap();
+    assert_eq!(entry.len(), 1);
+    assert_eq!(entry[0].status, "active", "重启后活动条目保留");
+    assert_eq!(entry[0].code, "acmereopen/demo", "重启后原始 code 保留");
+}
