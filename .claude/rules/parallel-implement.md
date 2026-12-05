@@ -182,6 +182,8 @@ agent 把门禁链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 
 **下载方向**：直连包管理源偶发 `ENOTFOUND` 属当轮环境记录，不构成 DNS 故障的普遍归因或代理、镜像配置建议。git push 的 SSL 失败与 GitHub 合并结果分别核验，规则见 pr-merge-discipline.md §5。
 
+**git / gh 网络命令方向**：`git fetch` / `git push` / `gh` 走本机代理（Clash）常报 `SSL_ERROR_SYSCALL`——先 `env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy <命令>` 直连重试再归因，不把代理 SSL 失败当网络故障或 GitHub 故障处理（与全局「glab/git 访问内部 GitLab 前 unset 代理」同手法、不同动机：github.com 走代理不稳，直连可过）。
+
 ## 21. 「加功能」票派发前先审计存在性；外部协议字面量的来源分级
 
 先例：派发 prompt 照 CLAUDE.md 旧文写「新增」，实际 `passthrough.rs::group_model_ids` 早已按分组返回、`ENV_VAR_DEFS`（`src/services/claude-settings-schema.ts:340`）早有该条目，重复加条目只有 `yarn test` 拦下（CLAUDE.md 对应条目已过时）。

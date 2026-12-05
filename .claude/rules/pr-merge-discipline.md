@@ -37,3 +37,11 @@ code review 报出但裁决不修的项（判断题非违规），当轮写进 s
 - 已发生不等：合并后 `git fetch && git diff <本地验证commit>..origin/master` 核对差异仅含 base 差异、无内容丢失；实际合入的 sha 写进账本交付行。
 - **多 PR 同动 Cargo.lock / 同 crate：合并后对合并态跑一次全量测试再清理**——GitHub 文本合并零冲突 ≠ 语义组合已验证。
 - **PR head 在 READY 判定后变更，旧结论作废**：fetch 新 head 后核对增量 diff，确认新改动在审查范围内、必要测试和 CI 通过、冲突解法保留两侧意图，再更新 READY 与完整 SHA。冲突解法涉及行为两侧真值的，增量核对要独立源码比对，不以 GitHub 零冲突放行。
+
+## 6. 本地绿 admin 合并：授权开关 + 风险披露
+
+必需检查（CI、review）未完成时 `gh pr merge --admin` 可绕过合并闸门。**仅用户当轮明示**（如「本地测试通过就直接 merge」）才走 admin，授权不跨轮、不跨 PR 批次外推。
+
+- 本地判据照 §5 READY 三件 + 门禁与基线 diff 零新增、flaky 单跑定性（parallel-implement.md §10 / §17）；合并命令绑 `--match-head-commit <完整SHA>`。
+- **admin 跳过 secret-scan 必需检查**：合并当轮回报必须披露「admin 合并，GitHub 侧 secret-scan 未跑」；改动含凭据敏感面时先本地跑 gitleaks 区间扫描补位。
+- 批量合并逐 PR 核对 master 包含改动（CLAUDE.md「开发完成」条），合并完当场清 worktree 与分支，不留到收尾。
