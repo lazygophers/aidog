@@ -15,6 +15,10 @@ use std::path::Path;
 
 use aidog_db::truncate_name;
 
+/// 单次增量扫描的读入上限（issue #325 S6，照 `reader_gemini.rs` take(cap) 先例）：
+/// 超长 transcript 一次性 read_to_end 会整段进内存，封顶后超限部分留待下轮增量。
+const SCAN_READ_CAP: u64 = 8 * 1024 * 1024;
+
 /// 截断 / 替换信号：文件比已读偏移小（调用方删状态重读）。
 #[derive(Debug)]
 pub enum ScanErr {
@@ -131,7 +135,10 @@ pub fn scan_file(path: &Path, offset: u64, last_msg_id: &str) -> Result<ScanOut,
     };
     f.seek(SeekFrom::Start(offset))?;
     let mut buf = Vec::with_capacity(1 << 20);
-    f.read_to_end(&mut buf)?;
+    // take(cap) 先例 reader_gemini.rs::70：增量读封顶，超限行留待下轮（new_offset 只进到
+    // 已消费完整行）。shortcut: 单行 > SCAN_READ_CAP 时该行滞留、扫描停在原地，超大行（>8 MiB
+    // 的 transcript 行）出现时需改成分块续读。
+    f.take(SCAN_READ_CAP).read_to_end(&mut buf)?;
     // 只消费到末个完整换行；末行无换行但已是合法 JSON（写完未换行的静默尾行）→ 也消费。
     let end = if buf.ends_with(b"\n")
         || buf
