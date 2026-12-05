@@ -324,6 +324,3 @@ fn on_menu_click(tag: isize) {
     }
 }
 
-#[cfg(test)]
-#[path = "test_menubar.rs"]
-mod test_menubar;

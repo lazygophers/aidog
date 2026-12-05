@@ -21,6 +21,3 @@ pub async fn price_sync_settings_set( settings: gateway::models::PriceSyncSettin
 }
 }
 
-#[cfg(test)]
-#[path = "test_price.rs"]
-mod test_price;

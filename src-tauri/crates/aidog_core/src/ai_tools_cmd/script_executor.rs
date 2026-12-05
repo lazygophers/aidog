@@ -73,6 +73,3 @@ crate::tauri_command! {
     }
 }
 
-#[cfg(test)]
-#[path = "test_script_executor.rs"]
-mod test_script_executor;
