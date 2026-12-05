@@ -379,7 +379,7 @@ async fn raw_platform_toggles_with_package_enabled() {
         messages_request("gktoggle", &anthropic_body("demo-model")),
     )
     .await;
-    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR, "停用包的 raw 平台必须拒绝");
+    assert_eq!(resp.status(), StatusCode::NOT_IMPLEMENTED, "停用包的 raw 平台必须拒绝（停用即候选整组清空 → GroupNoPlatforms → 501 路由兜底映射）");
     assert_eq!(upstream.1.lock().unwrap().len(), 0, "不得触达上游");
 
     aidog_db::set_plugin_package_enabled(&state.db, "acmeraw".into(), true).await.unwrap();
