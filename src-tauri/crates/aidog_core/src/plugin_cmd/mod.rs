@@ -1027,6 +1027,34 @@ async fn install_package_bytes(
             EntryKind::Platform => {
                 check_platform_code(official, &manifest.id, &entry.code)
                     .map_err(|e| format!("条目 {}：{e}", entry.id))?;
+                // raw 专有协议端点强制契约段（issue #282 R1b，fail closed）：preset 端点
+                // protocol 落在宿主词表外（≠ "unknown" 字面量）→ 该端点引用必须五 op 全
+                // supported 且声明携带 upstream_format == protocol 原值；缺失即整包拒绝。
+                {
+                    let raw_endpoints: Vec<(String, String)> = entry
+                        .preset
+                        .get("endpoints")
+                        .and_then(|v| v.as_object())
+                        .into_iter()
+                        .flatten()
+                        .flat_map(|(branch, entries)| {
+                            entries.as_array().into_iter().flatten().enumerate().filter_map(
+                                move |(index, ep)| {
+                                    let proto = ep.get("protocol")?.as_str()?;
+                                    (aidog_db::Protocol::from_db_str(proto) == aidog_db::Protocol::Unknown
+                                        && proto.trim() != "unknown")
+                                        .then(|| (format!("{branch}/{index}"), proto.to_string()))
+                                },
+                            )
+                        })
+                        .collect();
+                    if !raw_endpoints.is_empty() {
+                        let refs: Vec<(&str, &str)> =
+                            raw_endpoints.iter().map(|(r, p)| (r.as_str(), p.as_str())).collect();
+                        aidog_plugin::validate_raw_protocol_contract(&entry.code, &entry.contract, &refs)
+                            .map_err(|e| format!("条目 {}：{e}", entry.id))?;
+                    }
+                }
                 for (j, m) in entry.models.iter().enumerate() {
                     let raw = serde_json::to_string(m)
                         .map_err(|e| format!("条目 {} models[{j}] 序列化失败：{e}", entry.id))?;
