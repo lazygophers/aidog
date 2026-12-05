@@ -80,6 +80,3 @@ pub(crate) async fn cleanup_expired_in_dir(
     Ok(removed)
 }
 
-#[cfg(test)]
-#[path = "test_cleanup.rs"]
-mod test_cleanup;

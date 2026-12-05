@@ -1162,3 +1162,256 @@ async fn fee_state_persisted_and_historical_empty_reads_none() {
     let hist = get_proxy_log(&db, "fee-hist").await.unwrap().unwrap();
     assert_eq!(hist.fee_state, None);
 }
+
+// ═══ 合并自 aidog_logs/src/test_oauth_raw_crypt.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_oauth_raw_crypt {
+//! db-obs-encryption 票 01：OAuth 观测表 raw 列写入加密验收——经写入层落库后直读主库
+//! aidog.db 断言 `enc1:` 密文形态 + `crypt::decrypt_field` 还原明文（raw 列零读侧消费者，
+//! 读回一致性走本测试，不为读侧新造 API）。全走 three_file_db（文件路径构造，错路由
+//! 当场 no such table）+ ensure_test_master_key，不触真 keychain。
+use crate::*;
+use aidog_db::test_support::{ensure_test_master_key, three_file_db};
+
+const RAW: &str = r#"{"email":"u@example.com","account_uuid":"acct-42"}"#;
+
+/// 经同一 Db 句柄读主库（db-sqlcipher-full 后 aidog.db 整库加密，裸 Connection::open
+/// 直接 NotADatabase；走 Db 的读池连接自动带 key）。
+async fn raw_col(db: &aidog_db::Db, sql: &str) -> String {
+    let sql = sql.to_string();
+    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.query_row(&sql, [], |r| r.get::<_, String>(0))
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn oauth_raw_stored_encrypted_and_roundtrips() {
+    ensure_test_master_key();
+    let (db, _dir) = three_file_db().await;
+    insert_oauth_usage_sample(&db, "cc", 11.0, 22.0, RAW)
+        .await
+        .unwrap();
+    upsert_cc_oauth_profile(&db, "cc", "default_claude_max_20x", RAW)
+        .await
+        .unwrap();
+
+    let sample_raw = raw_col(
+        &db,
+        "SELECT raw FROM oauth_usage_sample WHERE group_name = 'cc' ORDER BY sampled_at DESC LIMIT 1",
+    )
+    .await;
+    let profile_raw = raw_col(
+        &db,
+        "SELECT raw FROM cc_oauth_profile WHERE group_name = 'cc'",
+    )
+    .await;
+    for (name, raw) in [("sample", &sample_raw), ("profile", &profile_raw)] {
+        assert!(raw.starts_with(aidog_db::crypt::ENC_PREFIX), "{name} 列值须密文形态: {raw}");
+        assert!(!raw.contains("u@example.com"), "{name} 列值不得含明文 PII");
+    }
+    assert_eq!(aidog_db::crypt::decrypt_field(&sample_raw).unwrap(), RAW);
+    assert_eq!(aidog_db::crypt::decrypt_field(&profile_raw).unwrap(), RAW);
+}
+
+#[tokio::test]
+async fn empty_raw_stays_empty_and_upsert_rewrites() {
+    ensure_test_master_key();
+    let (db, _dir) = three_file_db().await;
+    // 空串保留空（encrypt_field 内置短路，无密可加）
+    insert_oauth_usage_sample(&db, "cc", 1.0, 2.0, "")
+        .await
+        .unwrap();
+    assert_eq!(
+        raw_col(&db, "SELECT raw FROM oauth_usage_sample LIMIT 1").await,
+        ""
+    );
+
+    // latest-wins upsert：新明文覆盖旧密文后仍是单行密文
+    upsert_cc_oauth_profile(&db, "cc", "t1", RAW).await.unwrap();
+    upsert_cc_oauth_profile(&db, "cc", "t2", RAW).await.unwrap();
+    let tier_raw = raw_col(
+        &db,
+        "SELECT tier || '|' || raw FROM cc_oauth_profile WHERE group_name = 'cc'",
+    )
+    .await;
+    let Some(cipher) = tier_raw.strip_prefix("t2|") else {
+        panic!("upsert 后须 latest-wins 单行 t2: {tier_raw}");
+    };
+    assert!(cipher.starts_with(aidog_db::crypt::ENC_PREFIX), "覆盖后须仍密文: {cipher}");
+}
+}
+
+// ═══ 合并自 aidog_logs/src/test_mitm_log.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_mitm_log {
+//! 票 12 读侧单测：旁路行列表 / 采样点升序与尾部截断 / mitm_opaque 计数窗口。
+use crate::*;
+use aidog_db::test_support::test_db;
+use aidog_db::Db;
+
+async fn seed() -> Db {
+    let db = test_db().await;
+    for (i, (host, code)) in [("datadog.example", 200), ("platform.claude.com", 503)].iter().enumerate() {
+        insert_mitm_log(
+            &db,
+            MitmLogInsert {
+                group_name: "cc".into(),
+                host: (*host).to_string(),
+                path: "/v1/track".into(),
+                status_code: *code,
+                req_bytes: 100,
+                resp_bytes: 200,
+                decrypted: true,
+                request_body: String::new(),
+                response_body: String::new(),
+                created_at: 1_000 + i as i64,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    db
+}
+
+#[tokio::test]
+async fn list_mitm_bypass_rows_orders_desc_and_omits_body() {
+    let db = seed().await;
+    let rows = list_mitm_bypass_rows(&db, 10).await.unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].host, "platform.claude.com"); // created_at 降序
+    assert_eq!(rows[0].status_code, 503);
+    assert!(rows[0].decrypted);
+}
+
+#[tokio::test]
+async fn usage_samples_asc_and_tail_limit() {
+    let db = test_db().await;
+    for pct in [10.0f64, 20.0, 30.0] {
+        insert_oauth_usage_sample(&db, "cc", pct, pct * 2.0, "{}").await.unwrap();
+        // sampled_at 用 now()（ms），同 ms 内插入顺序不定 → 依赖唯一性不可行，
+        // 用 pct 单调 + limit=2 断言尾部两条升序即可（10 被裁掉）。
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    }
+    let rows = list_oauth_usage_samples(&db, "cc", 2).await.unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].five_hour_pct, 20.0);
+    assert_eq!(rows[1].five_hour_pct, 30.0);
+    assert!(rows[0].sampled_at < rows[1].sampled_at); // 升序
+    // 其它 group 隔离
+    assert!(list_oauth_usage_samples(&db, "other", 10).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn count_mitm_opaque_filters_reason_and_window() {
+    let db = test_db().await;
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute(
+            "INSERT INTO proxy_log (id, platform_id, group_key, model, source_protocol, \
+             status_code, est_cost, blocked_by, blocked_reason, created_at, deleted_at) \
+             VALUES ('a', 2, '', 'm', 'anthropic', 0, 0, 'router', 'mitm_opaque', 5000, 0), \
+                    ('b', 3, '', 'm', 'anthropic', 0, 0, 'router', 'mitm_opaque', 9000, 0), \
+                    ('c', 0, '', 'm', 'anthropic', 0, 0, 'router', 'peak', 5000, 0), \
+                    ('d', 0, '', 'm', 'http-connect', 200, 0, '', 'mitm_opaque', 9000, 0)",
+            [],
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(count_mitm_opaque(&db, 0).await.unwrap(), 2);
+    assert_eq!(count_mitm_opaque(&db, 6000).await.unwrap(), 1);
+}
+}
+
+// ═══ 合并自 aidog_logs/src/test_user_agent.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_user_agent {
+//! proxy_log.user_agent / client 列：写入 → 详情读回 / 列表摘要读回（三文件库，错路由当场炸）。
+
+use crate::*;
+use aidog_db::models::ProxyLogFilter;
+use aidog_db::test_support::{ensure_test_master_key, sample_log, three_file_db};
+
+#[tokio::test]
+async fn user_agent_roundtrips_in_detail_and_summary() {
+    ensure_test_master_key();
+    let (db, _dir) = three_file_db().await;
+    let mut log = sample_log("ua-1", "g", aidog_db::now());
+    log.client = "claude_code".into();
+    log.user_agent = "claude-cli/2.0.1 (external, cli)".into();
+    upsert_proxy_log(&db, log).await.unwrap();
+
+    let got = get_proxy_log(&db, "ua-1").await.unwrap().unwrap();
+    assert_eq!(got.user_agent, "claude-cli/2.0.1 (external, cli)");
+    assert_eq!(got.client, "claude_code");
+
+    let page = filtered_list_proxy_logs(&db, &ProxyLogFilter::default(), 10, 0).await.unwrap();
+    let row = page.items.iter().find(|r| r.id == "ua-1").expect("summary row");
+    assert_eq!(row.user_agent, "claude-cli/2.0.1 (external, cli)");
+    assert_eq!(row.client, "claude_code");
+}
+
+/// Claude Code 网关提示头列（migration 20261110-01）：写入 → 详情 / 摘要读回；缺省 ''。
+#[tokio::test]
+async fn claude_hint_columns_roundtrip_in_detail_and_summary() {
+    ensure_test_master_key();
+    let (db, _dir) = three_file_db().await;
+    let mut log = sample_log("ch-1", "g", aidog_db::now());
+    log.request_class = "subagent".into();
+    log.agent_type = "Explore".into();
+    upsert_proxy_log(&db, log).await.unwrap();
+    upsert_proxy_log(&db, sample_log("ch-2", "g", aidog_db::now())).await.unwrap();
+
+    let got = get_proxy_log(&db, "ch-1").await.unwrap().unwrap();
+    assert_eq!((got.request_class.as_str(), got.agent_type.as_str()), ("subagent", "Explore"));
+    let page = filtered_list_proxy_logs(&db, &ProxyLogFilter::default(), 10, 0).await.unwrap();
+    let row = page.items.iter().find(|r| r.id == "ch-1").expect("summary row");
+    assert_eq!((row.request_class.as_str(), row.agent_type.as_str()), ("subagent", "Explore"));
+    let empty = page.items.iter().find(|r| r.id == "ch-2").expect("summary row");
+    assert_eq!((empty.request_class.as_str(), empty.agent_type.as_str()), ("", ""));
+}
+
+/// Claude Code 网关提示头七列（migration 20261110-03）：写入 → 详情读回；prompt_id / session_id 可筛选。
+#[tokio::test]
+async fn claude_hint_ids_roundtrip_and_filter() {
+    ensure_test_master_key();
+    let (db, _dir) = three_file_db().await;
+    let mut a = sample_log("ci-1", "g", aidog_db::now());
+    a.prompt_id = "p-1".into();
+    a.session_id = "s-1".into();
+    a.agent_id = "ag-1".into();
+    a.parent_agent_id = "ag-0".into();
+    a.compaction = "auto".into();
+    a.context_compacted = "manual".into();
+    a.prev_tool_durations = "Bash=742;Read=9".into();
+    upsert_proxy_log(&db, a).await.unwrap();
+    let mut b = sample_log("ci-2", "g", aidog_db::now());
+    b.prompt_id = "p-2".into();
+    b.session_id = "s-1".into();
+    upsert_proxy_log(&db, b).await.unwrap();
+    upsert_proxy_log(&db, sample_log("ci-3", "g", aidog_db::now())).await.unwrap();
+
+    let got = get_proxy_log(&db, "ci-1").await.unwrap().unwrap();
+    assert_eq!((got.prompt_id.as_str(), got.session_id.as_str()), ("p-1", "s-1"));
+    assert_eq!((got.agent_id.as_str(), got.parent_agent_id.as_str()), ("ag-1", "ag-0"));
+    assert_eq!((got.compaction.as_str(), got.context_compacted.as_str()), ("auto", "manual"));
+    assert_eq!(got.prev_tool_durations, "Bash=742;Read=9");
+    let none = get_proxy_log(&db, "ci-3").await.unwrap().unwrap();
+    assert_eq!(none.prompt_id, "");
+
+    let ids = |f: ProxyLogFilter| {
+        let db = &db;
+        async move {
+            let mut v: Vec<String> = filtered_list_proxy_logs(db, &f, 10, 0).await.unwrap().items.into_iter().map(|r| r.id).collect();
+            v.sort();
+            v
+        }
+    };
+    assert_eq!(ids(ProxyLogFilter { prompt_id: Some("p-1".into()), ..Default::default() }).await, ["ci-1"]);
+    assert_eq!(ids(ProxyLogFilter { session_id: Some(" s-1 ".into()), ..Default::default() }).await, ["ci-1", "ci-2"]);
+    assert_eq!(ids(ProxyLogFilter { prompt_id: Some("p-2".into()), session_id: Some("s-1".into()), ..Default::default() }).await, ["ci-2"]);
+    assert_eq!(ids(ProxyLogFilter { prompt_id: Some("".into()), ..Default::default() }).await.len(), 3);
+}
+}

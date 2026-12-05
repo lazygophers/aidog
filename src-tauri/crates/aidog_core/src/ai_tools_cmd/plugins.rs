@@ -166,6 +166,3 @@ crate::tauri_command! {
     }
 }
 
-#[cfg(test)]
-#[path = "test_plugins.rs"]
-mod test_plugins;

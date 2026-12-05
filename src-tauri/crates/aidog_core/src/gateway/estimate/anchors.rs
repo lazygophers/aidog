@@ -74,6 +74,3 @@ pub fn default_plan_quota_anchors(protocol: &str) -> Vec<EstTier> {
     anchors_in(&aidog_db::registry::effective_presets(), protocol)
 }
 
-#[cfg(test)]
-#[path = "test_anchors.rs"]
-mod test_anchors;

@@ -1370,10 +1370,6 @@ pub mod client_types_const;
 mod api_call_log;
 mod tool_log;
 pub mod client_usage;
-#[cfg(test)]
-mod test_tool_log;
-#[cfg(test)]
-mod test_api_call_log;
 mod group;
 pub mod health_state;
 pub mod session_name;
@@ -1407,7 +1403,6 @@ pub use ui_extra::*;
 #[cfg(test)]
 #[cfg(test)]
 mod test_group;
-mod test_health_state;
 #[cfg(test)]
 mod test_group_platform;
 #[cfg(test)]
@@ -1423,21 +1418,11 @@ mod test_mod;
 #[cfg(test)]
 mod test_flow_migration;
 #[cfg(test)]
-mod test_session_name;
-#[cfg(test)]
 mod test_models_list_migration;
 #[cfg(test)]
 mod test_time_rule_dedicated_migration;
 #[cfg(test)]
-mod test_time_rule_slot_switch_migration;
-#[cfg(test)]
 mod test_rate_limit_rules_migration;
-#[cfg(test)]
-mod test_group_max_attempts;
-#[cfg(test)]
-mod test_connect_log_purge;
-#[cfg(test)]
-mod test_startup_once;
 #[cfg(test)]
 mod test_model_entry;
 #[cfg(test)]
@@ -1453,14 +1438,8 @@ mod test_rw_pool;
 #[cfg(test)]
 mod test_sqlcipher;
 #[cfg(test)]
-mod test_trace;
-#[cfg(test)]
 mod test_ui_extra;
 #[cfg(test)]
-mod test_custom_slots;
-#[cfg(test)]
 mod test_client_usage;
-#[cfg(test)]
-mod test_session_key;
 #[cfg(test)]
 mod test_schema;
