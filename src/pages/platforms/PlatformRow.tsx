@@ -139,7 +139,7 @@ export function PlatformRow({
   onEdit, onDetail, onShare, onDuplicate, onViewLogs, onQuickTest, onCustomTest, onDelete, onLevelPriorityChange,
 }: PlatformRowProps) {
   const dispCur = useDisplayCurrency();
-  const { isCpProtocol, defaultModels, peakWindows, holidayCalendar } = useProtocolMeta(p.platform_type, p.extra ?? "", lang);
+  const { isCpProtocol, defaultModels, peakWindows, holidayCalendar, protocolLabel } = useProtocolMeta(p.platform_type, p.extra ?? "", lang);
   // 转发生效模型：显式槽位优先，没配回落 preset 默认。
   const configuredModels = useMemo(() => {
     const explicit = allConfiguredModelValues(p);
@@ -297,7 +297,8 @@ export function PlatformRow({
             )}
           </span>
           <span style={{ fontSize: 14, color: "var(--text-tertiary)", fontFamily: "var(--font-mono, monospace)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {p.platform_type} · {host}
+            {/* raw 专有协议平台（issue #282 棒 B）：platform_type "unknown" →「插件协议」 */}
+            {p.platform_type === "unknown" ? (protocolLabel || t("plugins.pluginProtocol", "Plugin protocol")) : p.platform_type} · {host}
           </span>
           {showLastOutcome && (() => {
             const failed = !!p.last_error;

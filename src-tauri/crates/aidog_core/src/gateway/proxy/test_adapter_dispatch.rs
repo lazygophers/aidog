@@ -52,6 +52,7 @@ async fn setup_user_endpoint_group(
             available_models: None,
             endpoints: Some(vec![PlatformEndpoint {
                 protocol: ep_protocol,
+                protocol_raw: None,
                 base_url: base_url.to_string(),
                 client_type: "default".to_string(),
                 coding_plan: false,
@@ -238,6 +239,7 @@ async fn outbound_follows_endpoint_protocol_after_user_change() {
             id: pid,
             endpoints: Some(vec![PlatformEndpoint {
                 protocol: Protocol::Anthropic,
+                protocol_raw: None,
                 base_url: upstream.clone(),
                 client_type: "default".to_string(),
                 coding_plan: false,
@@ -2183,6 +2185,7 @@ async fn kimi_member_outbound_raw(
     // fixture 恒 coding_plan:false，按用例直写 DB 覆盖端点
     let eps = aidog_db::serialize_endpoints(&[PlatformEndpoint {
         protocol: ep,
+        protocol_raw: None,
         base_url: base.clone(),
         client_type: "default".to_string(),
         coding_plan,
@@ -3661,6 +3664,7 @@ async fn opencode_zen_openai_endpoint_key_fallback() {
                 available_models: None,
                 endpoints: Some(vec![PlatformEndpoint {
                     protocol: Protocol::OpenAI,
+                    protocol_raw: None,
                     base_url: base.clone(),
                     client_type: "default".to_string(),
                     coding_plan: false,

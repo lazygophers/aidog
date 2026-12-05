@@ -731,6 +731,7 @@ fn passthrough_base_url_prefers_endpoint_fallback_platform() {
     };
     let ep = |u: &str| PlatformEndpoint {
         protocol: Protocol::Passthrough,
+        protocol_raw: None,
         base_url: u.into(),
         client_type: Default::default(),
         coding_plan: false,
