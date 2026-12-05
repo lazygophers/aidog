@@ -481,3 +481,127 @@ fn parse_pasted_invalid() {
     assert!(parse_pasted_json("[]").is_err()); // 非 object
     assert!(parse_pasted_json(r#"{"command":"npx"}"#).is_err()); // 无名 entry → 空
 }
+
+// ═══ 合并自 aidog_mcp/src/test_mask.rs（原 super = crate::mask） ═══
+#[cfg(test)]
+mod merged_from_mask {
+use crate::mask::*;
+use std::collections::BTreeMap;
+
+#[test]
+fn mask_env_sensitive_keys() {
+    let mut m = BTreeMap::new();
+    m.insert("API_KEY".into(), "sk-secret".into());
+    m.insert("AUTH_TOKEN".into(), "tok".into());
+    m.insert("PASSWORD".into(), "p".into());
+    m.insert("DEBUG".into(), "1".into());
+    m.insert("CREDS".into(), "c".into()); // 含 credential? no → 'creds' 不含
+    let masked = mask_env(m);
+    assert_eq!(masked.get("API_KEY").unwrap(), "***");
+    assert_eq!(masked.get("AUTH_TOKEN").unwrap(), "***");
+    assert_eq!(masked.get("PASSWORD").unwrap(), "***");
+    assert_eq!(masked.get("DEBUG").unwrap(), "1"); // 非敏感保留
+    // 'creds' 不含敏感词根 → 保留（credential 子串匹配，creds 无 'credential'）
+    assert_eq!(masked.get("CREDS").unwrap(), "c");
+}
+
+#[test]
+fn merge_masked_keeps_old_secret_for_placeholder() {
+    let mut old = BTreeMap::new();
+    old.insert("API_KEY".into(), "sk-real".into());
+    old.insert("DEBUG".into(), "0".into());
+    // 前端未改 API_KEY（*** 占位），改 DEBUG，加 NEW_VAR，删（不传）无
+    let mut incoming = BTreeMap::new();
+    incoming.insert("API_KEY".into(), "***".into());
+    incoming.insert("DEBUG".into(), "1".into());
+    incoming.insert("NEW_VAR".into(), "x".into());
+    let merged = merge_masked(incoming, &old);
+    assert_eq!(merged.get("API_KEY").unwrap(), "sk-real"); // *** → 旧明文
+    assert_eq!(merged.get("DEBUG").unwrap(), "1"); // 新值
+    assert_eq!(merged.get("NEW_VAR").unwrap(), "x"); // 新 key
+}
+
+#[test]
+fn merge_masked_placeholder_without_old_falls_back() {
+    // *** 但旧 DB 无该 key → 保留 ***（不应发生，但兜底不 panic）
+    let old = BTreeMap::new();
+    let mut incoming = BTreeMap::new();
+    incoming.insert("X".into(), "***".into());
+    let merged = merge_masked(incoming, &old);
+    assert_eq!(merged.get("X").unwrap(), "***");
+}
+}
+
+// ═══ 合并自 aidog_mcp/src/test_types.rs（原 super = crate::types） ═══
+#[cfg(test)]
+mod merged_from_types {
+use crate::types::*;
+
+#[test]
+fn agent_slug_roundtrip() {
+    assert_eq!(McpAgent::ClaudeCode.slug(), "claude-code");
+    assert_eq!(McpAgent::Codex.slug(), "codex");
+    assert_eq!(
+        McpAgent::from_slug("claude-code"),
+        Some(McpAgent::ClaudeCode)
+    );
+    assert_eq!(McpAgent::from_slug("codex"), Some(McpAgent::Codex));
+    assert_eq!(McpAgent::from_slug("claude"), None); // 非 "claude"
+    assert_eq!(McpAgent::from_slug("unknown"), None);
+}
+
+#[test]
+fn transport_parse_and_support() {
+    assert_eq!(McpTransport::parse("stdio"), McpTransport::Stdio);
+    assert_eq!(McpTransport::parse("HTTP"), McpTransport::Http);
+    assert_eq!(McpTransport::parse("Sse"), McpTransport::Sse);
+    assert_eq!(McpTransport::parse(""), McpTransport::Stdio);
+    // codex：stdio + streamable http（url + http_headers），不支持 sse
+    assert!(McpTransport::Stdio.supported_by(McpAgent::Codex));
+    assert!(McpTransport::Http.supported_by(McpAgent::Codex));
+    assert!(!McpTransport::Sse.supported_by(McpAgent::Codex));
+    // claude 全支持
+    assert!(McpTransport::Http.supported_by(McpAgent::ClaudeCode));
+}
+
+#[test]
+fn row_enabled_set_parse() {
+    let row = McpServerRow {
+        id: 1,
+        name: "foo".into(),
+        transport: "stdio".into(),
+        command: "".into(),
+        args_json: "[]".into(),
+        env_json: "{}".into(),
+        url: "".into(),
+        headers_json: "{}".into(),
+        enabled_agents: "claude-code,codex".into(),
+        created_at: 0,
+        updated_at: 0,
+    };
+    let set = row.enabled_set();
+    assert_eq!(set.len(), 2);
+    assert!(set.contains(&McpAgent::ClaudeCode));
+    assert!(set.contains(&McpAgent::Codex));
+}
+
+#[test]
+fn info_masks_sensitive_env() {
+    let row = McpServerRow {
+        id: 1,
+        name: "foo".into(),
+        transport: "stdio".into(),
+        command: "npx".into(),
+        args_json: "[]".into(),
+        env_json: r#"{"API_KEY":"secret","DEBUG":"1"}"#.into(),
+        url: "".into(),
+        headers_json: "{}".into(),
+        enabled_agents: "claude-code".into(),
+        created_at: 0,
+        updated_at: 0,
+    };
+    let info = McpServerInfo::from(row);
+    assert_eq!(info.env.get("API_KEY").unwrap(), "***");
+    assert_eq!(info.env.get("DEBUG").unwrap(), "1");
+}
+}

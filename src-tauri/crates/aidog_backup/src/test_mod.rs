@@ -154,3 +154,105 @@ async fn migration_idempotent_across_loads() {
     assert_eq!(stored.defaults_version, CURRENT_DEFAULTS_VERSION);
     assert!(stored.enabled);
 }
+
+// ═══ 合并自 aidog_backup/src/test_cleanup.rs（原 super = crate::cleanup） ═══
+#[cfg(test)]
+mod merged_from_cleanup {
+use crate::cleanup::*;
+use std::time::{Duration, SystemTime};
+
+#[tokio::test]
+async fn cleanup_removes_expired_files() {
+    // 唯一临时 dir (无 tempfile 依赖)。
+    let dir = std::env::temp_dir().join(format!(
+        "aidog-backup-test-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_millis()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // 旧文件 (10 天前 mtime) → 应删。
+    let old_path = dir.join("aidog-backup-old.aidogx");
+    std::fs::write(&old_path, b"x").unwrap();
+    set_mtime_days_ago(&old_path, 10);
+
+    // 新文件 (现在) → 保留。
+    let new_path = dir.join("aidog-backup-new.aidogx");
+    std::fs::write(&new_path, b"y").unwrap();
+
+    // 非 .aidogx → 不动。
+    let other = dir.join("notes.txt");
+    std::fs::write(&other, b"z").unwrap();
+
+    let removed = cleanup_expired_in_dir(&dir, 7).await.unwrap();
+    assert_eq!(removed, 1);
+    assert!(!old_path.exists());
+    assert!(new_path.exists());
+    assert!(other.exists());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 把文件 mtime 设为 `days_ago` 天前 (std FileTimes, Rust 1.75+)。
+fn set_mtime_days_ago(path: &std::path::Path, days_ago: i64) {
+    use std::fs::FileTimes;
+    let past = SystemTime::now() - Duration::from_secs((days_ago * 86400) as u64);
+    let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+    let times = FileTimes::new().set_modified(past).set_accessed(past);
+    f.set_times(times).unwrap();
+}
+}
+
+// ═══ 合并自 aidog_backup/src/test_commands.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_commands {
+use aidog_db::test_support::test_db;
+
+/// aidog_core 不能 dev-dep aidog_test_util（后者依赖 aidog_core，会成环），
+/// 故不经 tauri::State/AppHandle 走 command 包装层，直测 command 转发的 db:: / gateway:: 函数
+/// （command 本身只是薄转发 + tracing，逻辑等价）。
+#[tokio::test]
+async fn backup_settings_get_default() {
+    let db = test_db().await;
+    let settings = crate::BackupSettings::load(&db).await.sanitized();
+    // Default settings should be valid
+    let _ = settings;
+}
+
+#[tokio::test]
+async fn backup_settings_set_and_get_roundtrip() {
+    let db = test_db().await;
+
+    let mut settings = crate::BackupSettings::load(&db).await;
+    settings.enabled = true;
+    settings.interval_hours = 1;
+    settings.retention_days = 7;
+    settings.defaults_version = crate::CURRENT_DEFAULTS_VERSION;
+
+    let sanitized = settings.sanitized();
+    sanitized.save(&db).await.unwrap();
+    assert!(sanitized.enabled);
+    assert_eq!(sanitized.interval_hours, 1);
+    assert_eq!(sanitized.retention_days, 7);
+
+    let got = crate::BackupSettings::load(&db).await.sanitized();
+    assert!(got.enabled);
+    assert_eq!(got.interval_hours, 1);
+}
+
+#[tokio::test]
+async fn db_compact_returns_sizes() {
+    let db = test_db().await;
+    let result = aidog_db::compact_database(&db).await.unwrap();
+    // Memory DB: before_bytes may be 0 or small, but should not error
+    let _ = result;
+}
+
+#[tokio::test]
+async fn backup_run_now_returns_result() {
+    let db = test_db().await;
+    // run_backup may fail (no backup dir configured), but should return a result not panic
+    let result = crate::run_backup(&db).await;
+    let _ = result;
+}
+}

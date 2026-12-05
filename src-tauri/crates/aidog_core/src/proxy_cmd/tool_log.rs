@@ -66,6 +66,3 @@ crate::tauri_command! {
     }
 }
 
-#[cfg(test)]
-#[path = "test_tool_log.rs"]
-mod test_tool_log;

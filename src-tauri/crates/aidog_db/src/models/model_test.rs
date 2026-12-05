@@ -3,9 +3,6 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-#[cfg(test)]
-#[path = "test_model_test.rs"]
-mod test_model_test;
 
 #[derive(Debug, Deserialize, TS)]
 #[ts(export, export_to = "../../../../src/services/api/types/generated/")]
