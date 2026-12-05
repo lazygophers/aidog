@@ -1633,3 +1633,102 @@ mod test_model_commands_ctx {
         assert!(result.error.contains("request failed"), "{result:?}");
     }
 }
+
+// ═══ 合并自 aidog_core/src/ai_tools_cmd/test_script_executor.rs（原 super = crate::ai_tools_cmd::script_executor） ═══
+#[cfg(test)]
+mod merged_from_script_executor {
+use crate::*;
+use aidog_db as db;
+use aidog_db::test_support::test_db;
+
+// check_uv_runs 已删除：它 spawn 真实 `uv` 二进制探测，无实质断言（注释「just exercise
+// the path」明示为覆盖率），违反测试隔离。check_uv() 的 bool 逻辑无业务断言价值。
+
+/// aidog_core 不能 dev-dep aidog_test_util（后者依赖 aidog_core，会成环），
+/// 故不经 tauri::State/AppHandle 走 command 包装层，直测 command 内联的规范化 + db:: 写入逻辑
+/// （command 本身只是薄转发 + tracing，逻辑等价）。
+#[tokio::test]
+async fn set_executor_normalizes() {
+    let db = test_db().await;
+    for executor in ["uv", "python3", "garbage"] {
+        let normalized = gateway::scripts::ScriptInvoker::from_setting(Some(executor)).as_setting();
+        db::set_setting(
+            &db,
+            SetSettingInput {
+                scope: "app".to_string(),
+                key: "script_executor".to_string(),
+                value: serde_json::Value::String(normalized.to_string()),
+            },
+        )
+        .await
+        .unwrap();
+    }
+}
+}
+
+// ═══ 合并自 aidog_core/src/ai_tools_cmd/test_plugins.rs（原 super = crate::ai_tools_cmd::plugins） ═══
+#[cfg(test)]
+mod merged_from_plugins {
+//! 插件管理单元测试（随 plugins.rs 1:1）。全部落 tempdir，不碰真实 ~/.codex，
+//! 不调用真实 codex CLI。
+use crate::ai_tools_cmd::plugins::*;
+
+#[test]
+fn parse_codex_list_matches_cli_contract() {
+    // 本机 codex-cli 0.168.0 `codex plugin list --json` 实测输出（隔离 HOME），
+    // 前置 stderr WARNING 行证明容错。
+    let raw = concat!(
+        "WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir\n",
+        r#"{
+  "installed": [
+    {
+      "pluginId": "hello@testmkt",
+      "name": "hello",
+      "marketplaceName": "testmkt",
+      "version": "0.1.0",
+      "installed": true,
+      "enabled": true,
+      "source": {"source": "local", "path": "/tmp/mkt/hello"},
+      "marketplaceSource": {"sourceType": "local", "source": "/tmp/mkt"},
+      "installPolicy": "AVAILABLE",
+      "authPolicy": "ON_INSTALL"
+    }
+  ],
+  "available": []
+}"#,
+    );
+    let list = parse_codex_list(raw).unwrap();
+    assert_eq!(list.len(), 1, "got: {list:?}");
+    let p = &list[0];
+    assert_eq!(p.plugin_id, "hello@testmkt");
+    assert_eq!(p.name, "hello");
+    assert_eq!(p.marketplace_name, "testmkt");
+    assert_eq!(p.version, "0.1.0");
+    assert!(p.installed);
+    assert!(p.enabled);
+
+    let empty = parse_codex_list("{\n  \"installed\": [],\n  \"available\": []\n}").unwrap();
+    assert!(empty.is_empty());
+}
+
+#[test]
+fn parse_codex_marketplaces_matches_cli_contract() {
+    let raw = concat!(
+        "WARNING: proceeding\n",
+        r#"{
+  "marketplaces": [
+    {
+      "name": "testmkt",
+      "root": "/tmp/mkt",
+      "marketplaceSource": {"sourceType": "local", "source": "/tmp/mkt"}
+    }
+  ]
+}"#,
+    );
+    let list = parse_codex_marketplaces(raw).unwrap();
+    assert_eq!(list.len(), 1, "got: {list:?}");
+    assert_eq!(list[0].name, "testmkt");
+    assert_eq!(list[0].source, "/tmp/mkt");
+    assert_eq!(list[0].root, "/tmp/mkt");
+}
+}

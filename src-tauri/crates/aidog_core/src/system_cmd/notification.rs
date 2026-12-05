@@ -159,9 +159,6 @@ crate::tauri_command! {
     }
 }
 
-#[cfg(test)]
-#[path = "test_notification.rs"]
-mod test_notification;
 
 crate::tauri_command! {
     pub async fn notification_test_channel(
