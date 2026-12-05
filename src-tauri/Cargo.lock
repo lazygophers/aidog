@@ -291,6 +291,7 @@ dependencies = [
  "futures",
  "mimalloc",
  "minisign-verify",
+ "rcgen",
  "reqwest",
  "rustls",
  "semver",
@@ -298,6 +299,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tower-http 0.7.1",
  "tracing",
 ]
@@ -397,6 +399,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "tempfile",
+ "url",
  "wasmtime",
 ]
 

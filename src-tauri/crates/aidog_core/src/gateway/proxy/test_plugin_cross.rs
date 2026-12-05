@@ -254,6 +254,7 @@ async fn setup_plugin_group_proto(
         PluginPlatformSeed {
             code: code.into(),
             name: "插件平台".into(),
+            quota_contract: false,
             endpoints_json: format!(r#"[{{"protocol":"{protocol}","base_url":"{base_url}"}}]"#),
         },
     )
@@ -527,6 +528,298 @@ async fn dual_client_semantic_equivalence_with_samples() {
         assert_eq!(a[field], b[field], "字段 {field} 双客户端须逐字段等价");
     }
     }
+}
+
+#[tokio::test]
+async fn cross_protocol_plugin_stream_via_installed_wasm() {
+    let Some(wasm_path) = std::env::var_os("PLUGIN_CROSS_GUEST_WASM") else {
+        assert!(std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR").is_none(), "sample CI must provide the WASM guest");
+        return;
+    };
+    let home = HomeGuard::new();
+    let module = std::fs::read(wasm_path).expect("read guest WASM");
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let upstream_calls = calls.clone();
+    // 客户端收到终帧后才注入上游错误，避免断连抢在终帧之前。
+    let (terminal_tx, terminal_rx) = tokio::sync::watch::channel(false);
+    let app = axum::Router::new().fallback(axum::routing::any(move || {
+        let call = upstream_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let terminal_rx = terminal_rx.clone();
+        async move {
+            let mut chunks: Vec<&'static [u8]> = vec![
+                b"data: {\"usage\":{\"prompt_tokens\":17,\"completion_tokens\":0}}\n\n",
+                b"data: {\"usage\":{\"prompt_tokens\":17,\"completion_tokens\":9}}\n\n",
+                b"event: plugin_",
+                b"text\ndata: {\"text\":\"wasm ",
+                b"converted\"}\n\n",
+            ];
+            if call == 0 || call == 3 || call == 4 || call == 5 {
+                chunks.extend([b"event: plugin_stop\ndata: {}\n\n".as_slice(), b"data: [DO", b"NE]\n", b"\n"]);
+            } else if call == 1 {
+                chunks.push(b"event: plugin_stop\ndata: [DONE]\n");
+            }
+            if call == 5 {
+                // Stop 发布后上游残帧：流末 framer 持半帧 → 哨兵按上游截断记 502
+                chunks.push(b"data: {\"truncated\"");
+            }
+            let stream = futures::StreamExt::then(futures::stream::iter(chunks), |chunk| async move {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                Ok::<_, std::io::Error>(axum::body::Bytes::from_static(chunk))
+            });
+            // call 4：Stop 发布后上游掐断（错误帧路径）→ 502
+            let stream: std::pin::Pin<Box<dyn futures::Stream<Item = Result<axum::body::Bytes, std::io::Error>> + Send>> = if call == 4 {
+                let error = futures::stream::once(async move {
+                    let mut terminal_rx = terminal_rx;
+                    tokio::time::timeout(std::time::Duration::from_secs(5), terminal_rx.wait_for(|seen| *seen))
+                        .await.expect("客户端等待终帧超时").expect("终帧确认通道关闭");
+                    Err(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "mock upstream reset"))
+                });
+                Box::pin(futures::StreamExt::chain(stream, error))
+            } else {
+                Box::pin(stream)
+            };
+            let tail = if call == 2 || call == 3 {
+                futures::future::Either::Left(futures::stream::pending())
+            } else {
+                futures::future::Either::Right(futures::stream::empty())
+            };
+            let body = Body::from_stream(futures::StreamExt::chain(stream, tail));
+            ([ ("content-type", "text/event-stream") ], body)
+        }
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let state = make_state(three_file_db().await.0).await;
+    setup_plugin_group_openai(&state, "gkstream", &format!("http://{addr}")).await;
+    state.db.call_proxy_log_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute_batch(
+            "CREATE TABLE stream_terminal_writes (request_id TEXT NOT NULL);
+             CREATE TRIGGER count_stream_terminal_insert AFTER INSERT ON proxy_log
+             WHEN NEW.done = 1 AND NEW.status_code != 0 BEGIN
+                 INSERT INTO stream_terminal_writes VALUES (NEW.id);
+             END;
+             CREATE TRIGGER count_stream_terminal_update AFTER UPDATE ON proxy_log
+             WHEN NEW.done = 1 AND NEW.status_code != 0 BEGIN
+                 INSERT INTO stream_terminal_writes VALUES (NEW.id);
+             END;",
+        )
+    }).await.unwrap();
+
+    let mut manifest: serde_json::Value = serde_json::from_str(&wasm_manifest_json(None)).unwrap();
+    let digest: String = Sha256::digest(&module).iter().map(|b| format!("{b:02x}")).collect();
+    manifest["entries"][0]["wasm"]["sha256"] = digest.into();
+    let entry = &mut manifest["entries"][0];
+    let contract = entry["contract"].as_array_mut().unwrap();
+    let binding = contract.iter_mut().find(|item| {
+        item["operation"] == "parse_sse" && item["client_format"] == "claude_code"
+    }).unwrap();
+    binding["state"] = "supported".into();
+    binding["binding"] = "parse_sse_claude_code".into();
+    entry["exports"].as_array_mut().unwrap().push("parse_sse_claude_code".into());
+    let package_dir = home.dir.path().join("stream-package");
+    std::fs::create_dir_all(&package_dir).unwrap();
+    std::fs::write(package_dir.join("adapter.wasm"), module).unwrap();
+    std::fs::write(package_dir.join(aidog_plugin::PACKAGE_FILE), manifest.to_string()).unwrap();
+    let pubkey = aidog_plugin::official_pubkey().unwrap();
+    crate::plugin_cmd::install_package_from_dir(&state.db, &package_dir, &pubkey, &[], &[], None)
+        .await.expect("真实安装管线应接受流式插件包");
+
+    let body = anthropic_body("demo-model", false).replace("\"stream\":false", "\"stream\":true");
+    for expected in 1..=6 {
+        terminal_tx.send_replace(false);
+        let resp = handle_proxy(AxumState(state.clone()), messages_request("gkstream", &body)).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let response_body = resp.into_body();
+        if expected == 3 || expected == 4 {
+            use futures::StreamExt;
+            let mut stream = response_body.into_data_stream();
+            let received = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                let mut received = String::new();
+                while let Some(chunk) = stream.next().await {
+                    received.push_str(&String::from_utf8_lossy(&chunk.unwrap()));
+                    if (expected == 3 && received.contains("plugin: wasm converted"))
+                        || (expected == 4 && received.contains("event: message_stop")) {
+                        return received;
+                    }
+                }
+                panic!("取消前应收到完整插件事件");
+            }).await.expect("取消前等待插件内容超时");
+            if expected == 3 {
+                assert!(!received.contains("event: message_stop"), "取消必须发生在 Stop 前");
+            } else {
+                assert!(received.contains("event: message_delta"), "挂起场景客户端也须收到终帧");
+            }
+            drop(stream);
+        } else {
+            use futures::StreamExt;
+            let mut stream = response_body.into_data_stream();
+            let mut text = String::new();
+            let mut body_error = None;
+            while let Some(chunk) = stream.next().await {
+                match chunk {
+                    Ok(bytes) => {
+                        text.push_str(&String::from_utf8_lossy(&bytes));
+                        if expected == 5 && text.contains("event: message_stop") {
+                            terminal_tx.send_replace(true);
+                        }
+                    }
+                    Err(err) => {
+                        body_error = Some(err);
+                        break;
+                    }
+                }
+            }
+            assert!(text.contains("plugin: wasm converted"), "客户端必须收到 WASM 转换的正文: {text}");
+            if expected == 2 || expected == 6 {
+                assert!(body_error.is_some(), "上游半帧 / Stop 后残帧结束必须返回响应体错误");
+            } else if expected == 5 {
+                assert!(text.contains("upstream stream interrupted"), "Stop 后上游错误必须下发错误帧: {text}");
+            } else {
+                assert!(body_error.is_none(), "正常流不得返回响应体错误: {body_error:?}");
+            }
+            if expected == 1 {
+                assert_eq!(text.matches("event: message_stop").count(), 1);
+            } else if expected == 2 {
+                assert!(!text.contains("event: message_stop"), "不完整的 Stop 不得生成终态帧: {text}");
+            } else {
+                assert!(text.contains("event: message_stop"), "客户端必须收到终态帧: {text}");
+            }
+        }
+        let logs = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                super::log::flush_log_queue(&state).await;
+                let summaries = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
+                let mut logs = Vec::new();
+                for summary in summaries {
+                    if let Some(log) = aidog_logs::get_proxy_log(&state.db, &summary.id).await.unwrap() {
+                        logs.push(log);
+                    }
+                }
+                if logs.len() == expected && logs.iter().all(|log| log.done) {
+                    break logs;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        }).await.expect("流式日志应在期限内全部终结");
+        assert_eq!(logs.len(), expected, "每次请求恰好一行终态日志");
+        let mut statuses: Vec<_> = logs.iter().map(|log| log.status_code).collect();
+        statuses.sort_unstable();
+        assert_eq!(statuses, match expected {
+            1 => vec![200],
+            2 => vec![200, 502],
+            3 => vec![200, 499, 502],
+            4 => vec![200, 200, 499, 502],
+            5 => vec![200, 200, 499, 502, 502],
+            _ => vec![200, 200, 499, 502, 502, 502],
+        }, "正常结束、半帧截断、取消、挂起后关闭与 Stop 后截断必须分别记入终态");
+        assert!(logs.iter().all(|log| log.attempts.len() == 1), "流式 2xx 后不得再尝试上游");
+        if expected == 1 {
+            assert_eq!(logs[0].input_tokens, 17, "日志输入 token 使用上游原始用量");
+            assert_eq!(logs[0].output_tokens, 9, "日志输出 token 使用上游原始用量");
+        }
+    }
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 6);
+    let terminal_writes = state.db.call_proxy_log_traced(
+        None,
+        std::panic::Location::caller(),
+        |conn| conn.query_row(
+            "SELECT COUNT(*), COUNT(DISTINCT request_id) FROM stream_terminal_writes",
+            [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        ),
+    ).await.unwrap();
+    assert_eq!(terminal_writes, (6, 6), "每次请求只写一次终态");
+    server.abort();
+}
+
+#[tokio::test]
+async fn stream_retry_keeps_installed_version_snapshot() {
+    let Some(wasm_path) = std::env::var_os("PLUGIN_CROSS_GUEST_WASM") else {
+        assert!(std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR").is_none(), "sample CI must provide the WASM guest");
+        return;
+    };
+    let home = HomeGuard::new();
+    let module = std::fs::read(wasm_path).expect("read guest WASM");
+    let state = make_state(three_file_db().await.0).await;
+    let package_dir = home.dir.path().join("retry-package");
+    std::fs::create_dir_all(&package_dir).unwrap();
+    std::fs::write(package_dir.join("adapter.wasm"), &module).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut manifest: serde_json::Value = serde_json::from_str(&wasm_manifest_json(None)).unwrap();
+    manifest["entries"][0]["preset"]["endpoints"]["default"][0]["base_url"] = format!("http://{addr}").into();
+    manifest["entries"][0]["wasm"]["sha256"] = Sha256::digest(&module).iter().map(|b| format!("{b:02x}")).collect::<String>().into();
+    let entry = &mut manifest["entries"][0];
+    let binding = entry["contract"].as_array_mut().unwrap().iter_mut().find(|item| {
+        item["operation"] == "parse_sse" && item["client_format"] == "claude_code"
+    }).unwrap();
+    binding["state"] = "supported".into();
+    binding["binding"] = "parse_sse_claude_code".into();
+    entry["exports"].as_array_mut().unwrap().push("parse_sse_claude_code".into());
+    std::fs::write(package_dir.join(aidog_plugin::PACKAGE_FILE), manifest.to_string()).unwrap();
+    let pubkey = aidog_plugin::official_pubkey().unwrap();
+    crate::plugin_cmd::install_package_from_dir(&state.db, &package_dir, &pubkey, &[], &[], None)
+        .await.expect("安装旧版本");
+
+    manifest["version"] = "2.0.0".into();
+    manifest["entries"][0]["version"] = "2.0.0".into();
+    for item in manifest["entries"][0]["contract"].as_array_mut().unwrap() {
+        if item["operation"] == "convert_request" {
+            item["extra_fields"] = "reject".into();
+        }
+    }
+    let upgrade_dir = home.dir.path().join("retry-upgrade");
+    std::fs::create_dir_all(&upgrade_dir).unwrap();
+    std::fs::write(upgrade_dir.join("adapter.wasm"), &module).unwrap();
+    std::fs::write(upgrade_dir.join(aidog_plugin::PACKAGE_FILE), manifest.to_string()).unwrap();
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let upstream_calls = calls.clone();
+    let db = state.db.clone();
+    let app = axum::Router::new().fallback(axum::routing::any(move || {
+        let call = upstream_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let db = db.clone();
+        let upgrade_dir = upgrade_dir.clone();
+        let pubkey = pubkey.clone();
+        async move {
+            if call == 0 {
+                crate::plugin_cmd::install_package_from_dir(&db, &upgrade_dir, &pubkey, &[], &[], None)
+                    .await.expect("首次响应前安装新版本");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    [("content-type", "application/json")],
+                    r#"{"error":{"message":"model not found"}}"#,
+                )
+            } else {
+                (
+                    StatusCode::OK,
+                    [("content-type", "text/event-stream")],
+                    "event: plugin_text\ndata: {\"text\":\"wasm converted\"}\n\n",
+                )
+            }
+        }
+    }));
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    setup_plugin_group_openai(&state, "gkretryversion", &format!("http://{addr}")).await;
+    let group = aidog_db::list_groups(&state.db).await.unwrap().into_iter().find(|g| g.group_key == "gkretryversion").unwrap();
+    aidog_db::update_group(&state.db, aidog_db::models::UpdateGroup {
+        id: group.id, name: None, routing_mode: None, request_timeout_secs: 0, connect_timeout_secs: 0,
+        source_protocol: None, max_retries: Some(2), model_mappings: group.model_mappings,
+        is_default: None,
+    }).await.unwrap();
+    state.db.invalidate_group_details_cache();
+    let body = anthropic_body("demo-model", true).replace("\"stream\":false", "\"stream\":true");
+    let response = handle_proxy(AxumState(state.clone()), messages_request("gkretryversion", &body)).await;
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let text = String::from_utf8_lossy(&bytes).to_string();
+    assert_eq!(status, StatusCode::OK, "重试必须继续使用旧契约，响应体: {text}");
+    assert!(text.contains("plugin: wasm converted"));
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+    let response = handle_proxy(AxumState(state.clone()), messages_request("gkretryversion", &body)).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST, "新请求必须使用新版本的 reject 契约");
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+    server.abort();
 }
 
 /// 行为 3（extra=reject）：契约声明 reject 且请求带未建模顶层字段 → 400，

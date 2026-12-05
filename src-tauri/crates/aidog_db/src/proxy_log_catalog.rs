@@ -212,6 +212,34 @@ pub fn retention_sql(side: Side) -> &'static str {
     }
 }
 
+/// retention 清理 UPDATE 拆批形态（issue #326 优化 4）：`?1` = cutoff、`?2` = 批大小。
+/// 行集 = 同一谓词（created_at < cutoff + 脏列 guard）按 rowid 限量；循环到零行后
+/// 最终态与 [`retention_sql`] 一致，单批写锁窗口缩短，批间可让业务写插队。
+static USER_RETENTION_SQL_BATCHED: LazyLock<String> = LazyLock::new(|| {
+    let cols = raw_cols(Side::User);
+    format!(
+        "UPDATE proxy_log SET {} WHERE rowid IN (SELECT rowid FROM proxy_log WHERE created_at < ?1 AND ({}) LIMIT ?2)",
+        set_empty(cols),
+        nonempty_guard(cols)
+    )
+});
+static UPSTREAM_RETENTION_SQL_BATCHED: LazyLock<String> = LazyLock::new(|| {
+    let cols = raw_cols(Side::Upstream);
+    format!(
+        "UPDATE proxy_log SET {} WHERE rowid IN (SELECT rowid FROM proxy_log WHERE created_at < ?1 AND ({}) LIMIT ?2)",
+        set_empty(cols),
+        nonempty_guard(cols)
+    )
+});
+
+pub fn retention_sql_batched(side: Side) -> &'static str {
+    match side {
+        Side::User => USER_RETENTION_SQL_BATCHED.as_str(),
+        Side::Upstream => UPSTREAM_RETENTION_SQL_BATCHED.as_str(),
+        Side::Meta => "",
+    }
+}
+
 // ---- ProxyLog「原始信息」字段访问器 ------------------------------------------
 
 /// 列名 → `ProxyLog` 可变 String 字段（仅 11 个「原始信息」列，与 [`raw_cols`] 同集）。

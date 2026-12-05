@@ -497,6 +497,7 @@ pub(crate) struct PluginRouteCapability {
     /// 词表外专有上游协议（issue #282 R1b）：(raw 协议名, 可承接的客户端协议)。
     /// 转换由插件 wasm 承接，宿主按客户端协议放行（non-stream chat 资格）。
     raw_wires: Vec<(String, Protocol)>,
+    stream_cross: Vec<Protocol>,
     entry: std::sync::Arc<crate::plugin_cmd::PinnedPluginEntry>,
 }
 
@@ -524,6 +525,7 @@ async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Opt
     let mut wires: Vec<Protocol> = Vec::new();
     let mut cross = Vec::new();
     let mut raw_wires: Vec<(String, Protocol)> = Vec::new();
+    let mut stream_cross = Vec::new();
     for (index, ep) in declared.iter().enumerate() {
         let Some(proto) = ep.get("protocol").and_then(|v| v.as_str()) else {
             continue;
@@ -558,9 +560,13 @@ async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Opt
         }
         let endpoint = format!("default/{index}");
         for (client, format) in PLUGIN_CLIENT_FORMATS {
-            if aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_request", format).is_ok()
-                && aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_response", format).is_ok()
-            {
+            if aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_request", format).is_err() {
+                continue;
+            }
+            if aidog_plugin::ensure_supported(&entry.contract, &endpoint, "parse_sse", format).is_ok() {
+                stream_cross.push(client.clone());
+            }
+            if aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_response", format).is_ok() {
                 cross.push((wire.clone(), client));
             }
         }
@@ -569,26 +575,30 @@ async fn verify_plugin_wire(db: &db::Db, code: &str, platform: &Platform) -> Opt
         direct: wires,
         cross,
         raw_wires,
+        stream_cross,
         entry: std::sync::Arc::new(pinned),
     })
 }
 
 /// 插件平台按请求 wire 放行判定（issue #267 per-request）：请求 wire 在该平台「声明 ∩
-/// 端点实存」协议集内（direct / cross / raw_wires 任一，#282 R1b 扩 raw）才放行；
+/// 端点实存」协议集内（non-stream: direct / cross / raw_wires 任一，#282 R1b 扩 raw；
+/// stream: direct / stream_cross，raw 不承接流式）才放行；
 /// `req_wire=None`（非聊天资格调用方）恒不放行。
 fn plugin_admits(
     plugin_verified: &HashMap<u64, PluginRouteCapability>,
     platform_id: u64,
-    req_wire: Option<Protocol>,
+    req_wire: Option<(Protocol, bool)>,
 ) -> bool {
-    req_wire.is_some_and(|w| {
-        plugin_verified
-            .get(&platform_id)
-            .is_some_and(|cap| {
-                cap.direct.contains(&w)
-                    || cap.cross.iter().any(|(_, client)| *client == w)
-                    || cap.raw_wires.iter().any(|(_, client)| *client == w)
-            })
+    req_wire.is_some_and(|(wire, stream)| {
+        plugin_verified.get(&platform_id).is_some_and(|cap| {
+            cap.direct.contains(&wire)
+                || if stream {
+                    cap.stream_cross.contains(&wire)
+                } else {
+                    cap.cross.iter().any(|(_, client)| *client == wire)
+                        || cap.raw_wires.iter().any(|(_, client)| *client == wire)
+                }
+        })
     })
 }
 
@@ -605,8 +615,7 @@ pub async fn select_candidates_for_test(
 }
 
 /// 带客户端白名单闸门的候选选取（普通过滤 / 单平台 / 直通链 / 透传均受约束）。
-/// `plugin_chat` = 非流式聊天资格（issue #267）：`Some(请求 wire 协议)` 时经活动清单核验、
-/// 且该协议在其声明集内的插件平台候选放行；其余类别 / 流式传 `None`。
+/// 聊天请求携带客户端协议和流式标志，插件候选按活动清单的相应契约放行。
 pub async fn select_candidates_gated(
     db: &db::Db,
     group: &Group,
@@ -614,7 +623,7 @@ pub async fn select_candidates_gated(
     ctx: Option<&ScheduleCtx<'_>>,
     kind: RequestKind<'_>,
     client: ClientGate,
-    plugin_chat: Option<Protocol>,
+    plugin_chat: Option<(Protocol, bool)>,
 ) -> Result<CandidateSet, RouteFail> {
     select_candidates_preloaded(db, group, None, source_model, ctx, kind, client, plugin_chat).await
 }
@@ -630,7 +639,7 @@ pub(crate) async fn select_candidates_preloaded(
     ctx: Option<&ScheduleCtx<'_>>,
     kind: RequestKind<'_>,
     client: ClientGate,
-    plugin_chat: Option<Protocol>,
+    plugin_chat: Option<(Protocol, bool)>,
 ) -> Result<CandidateSet, RouteFail> {
     // 所有路径（成功 / 路由失败 / 透传 / embedding / tools）统一补记 max_retries：画布以它判「新格式快照」，
     // 此前只有 handler 主循环的 mark_retry_limit 写，其余路径的新日志被误显「未记录」。
@@ -658,7 +667,7 @@ async fn select_candidates_inner(
     ctx: Option<&ScheduleCtx<'_>>,
     kind: RequestKind<'_>,
     client: ClientGate,
-    plugin_chat: Option<Protocol>,
+    plugin_chat: Option<(Protocol, bool)>,
 ) -> Result<CandidateSet, RouteFail> {
     let mapping = group
         .model_mappings
@@ -1231,7 +1240,7 @@ async fn handle_single_platform(
     decision_models: &DecisionModels,
     client: ClientGate,
     plugin_verified: &HashMap<u64, PluginRouteCapability>,
-    plugin_chat: Option<Protocol>,
+    plugin_chat: Option<(Protocol, bool)>,
 ) -> Result<CandidateSet, RouteFail> {
     // 未知协议（票 06）：无 wire 格式可转，唯一硬停之一（照 peak_disabled 先例，caller 落审计）。
     // 例外（issue #267 per-request）：经活动清单核验的插件平台，且请求 wire 在其「声明 ∩
@@ -1874,7 +1883,7 @@ fn filter_candidates<'a>(
     // 插件平台注册身份（issue #267）：非流式聊天插件平台 → 可承接 wire 协议集；空 map = 不放行。
     plugin_verified: &HashMap<u64, PluginRouteCapability>,
     // 非流式聊天资格（issue #267 per-request）：Some(请求 wire) 时按协议集放行插件平台。
-    plugin_chat: Option<Protocol>,
+    plugin_chat: Option<(Protocol, bool)>,
 ) -> FilteredCandidates<'a> {
     let mut active = Vec::new();
     let mut probe = Vec::new();
