@@ -131,6 +131,13 @@ Bash 的 cwd 本就不跨调用保留（系统行为，主会话与派生 agent 
 - 动手前后各跑一次 `git -C <主 checkout> status --short`：多出来的脏文件就是误伤，当场还原并核对内容。
 - **改文档类文件（ADR / spec / md）同样走 worktree 绝对路径**。agent 回报前 `git -C <主 checkout> status --short` 必须为空；非空且 `cmp` 与 worktree 同内容 = 误写副本，撤掉主仓副本，保留 worktree 版。
 
+## worktree 路径解析锚：commit 后刷新，push 前断言落点
+
+脚本用先前落盘的 HEAD sha 当 worktree 解析锚时，commit 产生新 sha 使锚失效：解析结果为空，`git -C ""` 落回主仓执行——2026-12-05 事故因此把本地 master 误推上 origin（快进合法，GitHub 不拦）；次日同源复发一次（无害变体，只读命令）。
+
+- **解析锚不用过期 sha**：脚本内按 worktree 目录名或 `rev-parse --show-toplevel` 现场解析路径；commit 之后旧 HEAD 锚一律作废重取。
+- **push 类写命令前断言落点**：执行前 `git -C <worktree> rev-parse --show-toplevel` 输出必须等于目标 worktree 绝对路径才允许 push；输出为空或指回主仓即停。主仓 push 照「推送只走 origin」节判据，不在断言失败的回落路径里顺手执行。
+
 ## registry 盖戳脚本无参模式会盖到别人的脏文件
 
 `scripts/bump-registry-last-updated.mjs` 无参 = 「盖 git 变更（含 untracked）的 registry json」，共享 checkout 上 `git status` 里的脏文件可能含**别的会话未提交的改动**，无参跑会把对方全部脏文件重盖戳。盖戳内容中性（只动 last_updated 时间戳），但别人的 commit 会无声带上你的盖戳 diff。
@@ -189,7 +196,7 @@ GitHub issue 的开发不受文首「尽可能不要 worktree」约束，一 iss
 2. push 该分支到 origin + 创建 PR 永久授权（CLAUDE.md git 授权条）；push 前核 `git rev-list --count origin/master..<分支>` 只含本 issue 提交（「推送只走 origin」节的快进检查照跑）。master 与非 issue 分支不在授权内。
 3. PR 仅在该 issue 验收标准全部满足后创建；PR 合并（验收满足后）无需逐次确认，合并回 master 在主仓做，照「共享 checkout 合回 master」节只挪指针、不动工作区脏文件。
 4. 多 issue 并行时，每个 worktree 使用自己的 `<worktree>/target`，无需等待其他 worktree 的 cargo；构建前检查磁盘余量（见「构建目录」节）。
-5. PR 合入或废弃后清理 worktree 与分支（全局 `~/.claude/rules/worktree/git-worktree.md`「分支合入或废弃后清理」）。
+5. PR 合入或废弃后清理 worktree 与分支（全局 `~/.claude/rules/worktree/git-worktree.md`「分支合入或废弃后清理」）。删本地分支前核已合入：`git merge-base --is-ancestor <分支> origin/master` 退出码 0 直接删；未合入的逐分支查处置记录（issue 关闭 / 废弃拍板）后再删，删前把分支 tip sha 记进账本作恢复锚。
 6. 清理 worktree 前把评审与门禁证据日志移出存档到主仓 `.tmp/pr-<PR号>/`，再删 worktree（gate 日志留在 worktree 内，删 worktree 即丢证据）。
 
 ## 多个 agent 同时动主 checkout 的 master：串行
