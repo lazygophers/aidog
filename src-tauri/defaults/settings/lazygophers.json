@@ -5,6 +5,19 @@
         "diffTool": "terminal",
         "autoInstallIdeExtension": true
     },
+    "pluginConfigs": {
+      "ponytail@ponytail": {
+        "options": {
+          "ledger": false,
+          "sendNames": false
+        }
+      },
+      "cc-plugin-agents-md@builtin": {
+        "options": {
+          "instructionFiles": "claude-md-and-agents-md"
+        }
+      }
+    },
     "$schema": "https://json.schemastore.org/claude-code-settings.json",
     "language": "zh-SG",
     "autoCompactEnabled": true,
@@ -342,7 +355,6 @@
             "Read(**/.pgpass)",
             "Read(**/*.kdbx)",
             "Edit(**/go.sum)",
-            "Edit(**/mise.toml)",
             "Edit(**/yarn.lock)",
             "Edit(**/package-lock.json)",
             "Edit(**/pnpm-lock.yaml)",
@@ -587,16 +599,6 @@
                         "command": "mise exec node@24 -- node ~/.aidog/scripts/aidog-subagent-cap.mjs",
                         "timeout": 10,
                         "statusMessage": "Checking subagent concurrency cap..."
-                    }
-                ]
-            }
-        ],
-        "Stop": [
-            {
-                "hooks": [
-                    {
-                        "command": "python3 ~/.agents/skills/tracking-progress/scripts/tracking_progress.py",
-                        "type": "command"
                     }
                 ]
             }
