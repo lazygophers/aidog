@@ -1,6 +1,14 @@
 import type { Protocol, PlatformEndpoint, ModelSlot, ClientType, ClientVocabCategory, RateLimitRule } from "../../services/api";
 import { getDefaultsJson, getClientTypesJson, getClientVocab, hasCustomQuotaScript } from "../../services/api";
+import i18n from "../../locales";
 import type { ProtocolOption } from "./constants";
+
+/** raw 专有协议显示名（issue #282 棒 B，#258「动态协议在界面显示为插件协议」）：
+ *  platform_type / endpoint protocol 落 "unknown" 的插件平台统一定名「插件协议」。
+ *  复用既有 `plugins.pluginProtocol` 键（8 locale 全齐），不新增 key。 */
+export function pluginProtocolLabel(): string {
+  return i18n.t("plugins.pluginProtocol", "Plugin protocol");
+}
 
 /** 高峰/低峰时段倍率窗口（多窗口数组）。
  *  preset 给 per-protocol 默认；用户覆盖存 platform.extra.peak。
@@ -432,6 +440,7 @@ function resolveName(
  *  调用方: SearchableProtocolSelect 渲染 + 拼音搜索 + Sub2ApiImport option。
  *  ponytail: 复用 docPromise 单次 RPC，纯函数式派生，零状态机。 */
 export async function getProtocolLabel(protocol: Protocol, locale?: string): Promise<string> {
+  if (protocol === "unknown") return pluginProtocolLabel();
   const doc = await loadDoc();
   return resolveName(doc.protocols[protocol]?.name, protocol, locale);
 }
@@ -474,6 +483,8 @@ export async function getProtocolLabelMap(locale?: string): Promise<Record<Proto
   for (const proto of Object.keys(doc.protocols) as Protocol[]) {
     out[proto] = resolveName(doc.protocols[proto]?.name, proto, locale);
   }
+  // raw 专有协议（#282 棒 B）：registry 无 unknown 条目，徽标查表处显式补「插件协议」。
+  out.unknown = pluginProtocolLabel();
   return out;
 }
 

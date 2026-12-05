@@ -588,6 +588,8 @@ async fn model_supported_reasoning_efforts(
 /// 阶段 1：端点选择（含 UA 透传分支）+ target_protocol 合法性 / base_url guard。
 /// issue #262：插件平台（platform_type=Unknown）跨协议端点选择——按活动包清单契约选
 /// 「客户端格式下双向转换均 supported」的端点协议，再在平台端点表取同协议实存端点。
+/// issue #282 R1b：词表外专有协议端点（pe.protocol_raw 相等）同口径参与选择，
+/// 目标 wire 记为 raw 名（TargetSel::target_wire_raw）。
 /// 选择失败返回 None（维持现有 route fail 兜底），与 candidates.rs::verify_plugin_wire
 /// 的跨协议放行同一契约口径。
 fn plugin_response_operation(is_stream: bool) -> &'static str {
@@ -607,6 +609,15 @@ fn select_plugin_cross_endpoint<'a>(
         .endpoints
         .iter()
         .find(|pe| {
+            // preset 端点 protocol 与平台端点的匹配：raw 端点按 protocol_raw 原值相等，
+            // 标准端点按 wire 名（Unknown 平台端点不参与，与 verify_plugin_wire 同口径）。
+            let preset_matches_pe = |proto: Option<&str>| -> bool {
+                let Some(proto) = proto else { return false };
+                match pe.protocol_raw.as_deref() {
+                    Some(raw) => proto == raw,
+                    None => proto == pe.protocol.wire_str() && !matches!(pe.protocol, Protocol::Unknown),
+                }
+            };
             entry
                 .preset
                 .get("endpoints")
@@ -614,7 +625,7 @@ fn select_plugin_cross_endpoint<'a>(
                 .and_then(|v| v.as_array())
                 .is_some_and(|endpoints| {
                     endpoints.iter().enumerate().any(|(index, ep)| {
-                        ep.get("protocol").and_then(|v| v.as_str()) == Some(pe.protocol.wire_str().as_str())
+                        preset_matches_pe(ep.get("protocol").and_then(|v| v.as_str()))
                             && aidog_plugin::ensure_supported(
                                 &entry.contract,
                                 &format!("default/{index}"),
@@ -636,6 +647,9 @@ fn select_plugin_cross_endpoint<'a>(
 struct TargetSel<'a> {
     /// 端点协议（引用借用自 route.platform / matched endpoint）
     target_protocol_enum: &'a Protocol,
+    /// 词表外专有上游协议名（issue #282 R1b）：raw 端点选中时 Some（此时
+    /// target_protocol_enum == Unknown）；标准端点恒 None。
+    target_wire_raw: Option<String>,
     target_base_url: String,
     client_type: String,
     coding_plan: bool,
@@ -729,10 +743,11 @@ async fn select_endpoint_target<'a>(
         (matched_ep, None)
     };
 
-    let (target_protocol_enum, target_base_url, client_type, coding_plan) = matched_ep
+    let (target_protocol_enum, target_wire_raw, target_base_url, client_type, coding_plan) = matched_ep
         .map(|ep| {
             (
                 &ep.protocol,
+                ep.protocol_raw.clone(),
                 ep.base_url.clone(),
                 ep.client_type.clone(),
                 ep.coding_plan,
@@ -740,6 +755,7 @@ async fn select_endpoint_target<'a>(
         })
         .unwrap_or((
             &route.platform.platform_type,
+            None,
             route.platform.base_url.clone(),
             "default".to_string(),
             false,
@@ -751,7 +767,9 @@ async fn select_endpoint_target<'a>(
     // 这种情况下 target_protocol 会落库为平台名，导致后续统计/审计出错。
     //
     // 验收：endpoint 匹配失败时 target_protocol 必须落 5 协议之一；否则 route fail。
-    if !is_valid_wire_protocol(target_protocol_enum) {
+    // 例外（issue #282 R1b）：raw 专有协议端点（protocol_raw 有值）目标 wire 为
+    // Unknown 属预期，转换由插件 wasm 承接，不在此拦截。
+    if !is_valid_wire_protocol(target_protocol_enum) && target_wire_raw.is_none() {
         tracing::error!(
             platform = %route.platform.name, platform_id = route.platform.id,
             source_protocol = ?source_protocol, target_protocol = ?target_protocol_enum,
@@ -871,6 +889,7 @@ async fn select_endpoint_target<'a>(
     };
     Ok(TargetSel {
         target_protocol_enum,
+        target_wire_raw,
         target_base_url,
         client_type,
         coding_plan,
@@ -1204,9 +1223,15 @@ async fn self_plugin_conversion(
         return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, "插件路由缺少已验证的条目", attempt_start, attempt_ts, lang, start, log_settings).await));
     };
     let client_format = crate::plugin_cmd::client_format_for_wire(source_protocol);
+    // raw 专有协议端点（issue #282 R1b）：按 preset protocol 原值找端点（for_chat 的
+    // 匹配是字符串相等，raw 名直传即命中）。
+    let target_wire = target
+        .target_wire_raw
+        .clone()
+        .unwrap_or_else(|| target.target_protocol_enum.wire_str());
     let (adapter, endpoint) = match crate::plugin_cmd::InstalledAdapter::for_chat(
         pinned,
-        &target.target_protocol_enum.wire_str(),
+        &target_wire,
         client_format,
         plugin_response_operation(chat_req.stream.unwrap_or(false)),
         crate::plugin_cmd::chat_limits(),

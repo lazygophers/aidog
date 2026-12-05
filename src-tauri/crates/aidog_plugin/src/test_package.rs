@@ -198,7 +198,7 @@ fn endpoint_contract_matrix() {
     use crate::{ensure_supported, validate_contract, EndpointContract, CLIENT_FORMATS, OPERATIONS};
     let endpoints = vec!["default/0".to_owned()];
     let contract: Vec<_> = OPERATIONS.iter().flat_map(|operation| CLIENT_FORMATS.iter().map(move |format| EndpointContract {
-        endpoint: "default/0".into(), operation: (*operation).into(), client_format: (*format).into(), state: "unsupported".into(), binding: None, extra_fields: None,
+        endpoint: "default/0".into(), operation: (*operation).into(), client_format: (*format).into(), state: "unsupported".into(), binding: None, extra_fields: None, upstream_format: None,
     })).collect();
     let mut failures = Vec::new();
     if let Err(err) = validate_contract("pkg", "pkg/item", &contract, &[], &endpoints) { failures.push(format!("unsupported rejected: {err}")); }
@@ -305,7 +305,7 @@ fn extra_fields_policy_declared_and_validated() {
     let mk = |extra: Option<&str>| -> Vec<EndpointContract> {
         OPERATIONS.iter().flat_map(|operation| CLIENT_FORMATS.iter().map(move |format| EndpointContract {
             endpoint: "default/0".into(), operation: (*operation).into(), client_format: (*format).into(), state: "unsupported".into(), binding: None,
-            extra_fields: extra.map(|e| e.to_owned()),
+            extra_fields: extra.map(|e| e.to_owned()), upstream_format: None,
         })).collect()
     };
     let mut failures = Vec::new();
@@ -335,4 +335,56 @@ fn extra_fields_policy_declared_and_validated() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+// ── issue #282 R1b：upstream_format 字段与 raw 端点契约核验 ──
+
+/// upstream_format 反序列化：缺省 None，带值原样保留；deny_unknown_fields 不受影响。
+#[test]
+fn upstream_format_field_parses_optional() {
+    use crate::EndpointContract;
+    let item: EndpointContract = serde_json::from_str(
+        r#"{"endpoint":"default/0","operation":"convert_request","client_format":"claude_code","state":"supported","binding":"b","upstream_format":"acme_gateway"}"#,
+    ).unwrap();
+    assert_eq!(item.upstream_format.as_deref(), Some("acme_gateway"));
+    let plain: EndpointContract = serde_json::from_str(
+        r#"{"endpoint":"default/0","operation":"convert_request","client_format":"default","state":"unsupported"}"#,
+    ).unwrap();
+    assert_eq!(plain.upstream_format, None);
+}
+
+/// raw 端点核验：五 op 全 supported 且 upstream_format 匹配 → 通过；
+/// 缺 op / upstream_format 不匹配 / state=unsupported → 拒绝。
+#[test]
+fn raw_protocol_contract_requires_all_ops_supported_with_upstream_format() {
+    use crate::{validate_raw_protocol_contract, EndpointContract, OPERATIONS};
+    let mk = |operation: &str, upstream: Option<&str>| EndpointContract {
+        endpoint: "default/0".into(),
+        operation: operation.into(),
+        client_format: "claude_code".into(),
+        state: "supported".into(),
+        binding: Some(format!("b_{operation}")),
+        extra_fields: None,
+        upstream_format: upstream.map(|s| s.to_owned()),
+    };
+    let good: Vec<_> = OPERATIONS.iter().map(|op| mk(op, Some("acme_gateway"))).collect();
+    assert_eq!(
+        validate_raw_protocol_contract("acme", &good, &[("default/0", "acme_gateway")]),
+        Ok(())
+    );
+    // 缺一个 op 的 supported 声明 → 拒绝
+    let missing = good[..good.len() - 1].to_vec();
+    let err = validate_raw_protocol_contract("acme", &missing, &[("default/0", "acme_gateway")]).unwrap_err();
+    assert!(err.contains("requires a supported declaration") && err.contains("default/0"), "{err}");
+    // upstream_format 不匹配 → 拒绝
+    let mismatched: Vec<_> = OPERATIONS.iter().map(|op| mk(op, Some("other_format"))).collect();
+    let err = validate_raw_protocol_contract("acme", &mismatched, &[("default/0", "acme_gateway")]).unwrap_err();
+    assert!(err.contains("upstream_format") && err.contains("acme_gateway"), "{err}");
+    // state=unsupported → 视同缺声明，拒绝
+    let mut unsupported = good.clone();
+    unsupported.last_mut().unwrap().state = "unsupported".into();
+    unsupported.last_mut().unwrap().binding = None;
+    assert!(validate_raw_protocol_contract("acme", &unsupported, &[("default/0", "acme_gateway")]).is_err());
+    // 标准（无 raw 端点）包零约束
+    assert_eq!(validate_raw_protocol_contract("acme", &[], &[]), Ok(()));
 }
