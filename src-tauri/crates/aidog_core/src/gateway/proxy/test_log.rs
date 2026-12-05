@@ -393,14 +393,14 @@ async fn body_omitted_sticky_across_subsequent_upserts() {
     let _ = std::fs::remove_file(path);
 }
 
-/// 13a) 预算值锁定（issue #325）：256 MB → 64 MiB，队列在途 = 稳态内存上界，
-///     50 并发流式压测下 256 MB 预算把稳态 footprint 顶到 218 MB。改预算必改本断言。
+/// 13a) 预算值锁定（issue #325）：64 MiB → 32 MiB，队列在途 = 稳态内存上界，
+///     64 MiB 下 50 并发 280K body 压测 phys_footprint 仍到 689 MB（见 mod.rs 常量注释）。改预算必改本断言。
 #[test]
-fn log_queue_budget_is_64_mib() {
+fn log_queue_budget_matches_constant() {
     assert_eq!(
         LOG_QUEUE_BYTE_BUDGET,
-        64 * 1024 * 1024,
-        "issue #325: 队列预算应为 64 MiB"
+        32 * 1024 * 1024,
+        "issue #325: 队列预算应为 32 MiB"
     );
 }
 
@@ -503,4 +503,71 @@ fn chat_tool_cost_usd_bills_server_tool_use() {
     assert_eq!(chat_tool_cost_usd(&Protocol::Anthropic, &[]), 0.0);
     let c = chat_tool_cost_usd(&Protocol::Anthropic, &[("web_search".to_string(), 2)]);
     assert!((c - 0.02).abs() < 1e-12, "got {c}");
+}
+
+// 11) issue #277：插件上游 2xx 但响应转换失败改写 502 时，带请求私有计价身份
+//     （finish_nonstream 从 route.plugin_entry 钉死的插件 code + 路由模型）的终态
+//     照常计价——旧逻辑 status==200 门控会整行漏计；无身份的同形 502 行不计价（旧路径不变）。
+#[tokio::test]
+async fn plugin_billing_identity_bills_conversion_failure_502() {
+    let (db, path) = flush_test_db().await;
+    let state = flush_test_state(db.clone());
+    let settings = ProxyLogSettings::default();
+
+    let mut log = terminal_log("plugin_pin_0001");
+    log.status_code = 502; // 转换失败后的改写终态（上游已按 2xx 实际计费）
+    log.est_cost = 0.0; // 走 process_upsert 计价链
+    log.fee_state = Some("known".to_string());
+    log.attempts.push(ProxyAttempt {
+        model: Some("routed-plugin-model".to_string()),
+        ..Default::default()
+    });
+    super::log::queue_upsert_with_billing(
+        &state,
+        &log,
+        &settings,
+        Some(("plugin-pin-code".to_string(), "routed-plugin-model".to_string())),
+    )
+    .await;
+    super::flush_log_queue(&state).await;
+
+    let pinned_cost: f64 = state
+        .db
+        .write_conn()
+        .call(|c| -> rusqlite::Result<f64> {
+            c.query_row(
+                "SELECT est_cost FROM proxy_log WHERE id = 'plugin_pin_0001'",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    // registry 无该模型 → fallback 单价 × tokens，必非零：证明 502 + 身份照常计价。
+    assert!(pinned_cost > 0.0, "带身份的 502 终态应计价，got {pinned_cost}");
+
+    // 无身份的同形 502 行：保持旧行为不计价（status==200 门控仍生效）。
+    let mut log2 = terminal_log("plugin_noid_0002");
+    log2.status_code = 502;
+    log2.est_cost = 0.0;
+    log2.input_tokens = 0;
+    log2.output_tokens = 0;
+    log2.fee_state = Some("known".to_string());
+    super::log::queue_upsert_with_billing(&state, &log2, &settings, None).await;
+    super::flush_log_queue(&state).await;
+    let plain_cost: f64 = state
+        .db
+        .write_conn()
+        .call(|c| -> rusqlite::Result<f64> {
+            c.query_row(
+                "SELECT est_cost FROM proxy_log WHERE id = 'plugin_noid_0002'",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(plain_cost, 0.0, "无身份的 502 终态不应计价");
+
+    let _ = std::fs::remove_file(path);
 }

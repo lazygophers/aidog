@@ -495,6 +495,33 @@ mod tests {
         Failure::Http { code, body, retry_after: None, code_meaning: None, wire: "generic" }
     }
 
+    // issue #278：Failure wire 是家族码分派的唯一通道——wire="glm" 经 adapter_for 分派
+    // GlmFamilyAdapter::classify_error，业务码 1212（当前模型不支持该调用方式）归模型类
+    // （换模型、零平台记账）；同 body 走 generic wire 不命中家族覆写。插件平台的 wire
+    // 由 non_success 的 adapter_wire 覆写为目标端点协议，judge 仍是唯一裁决出口。
+    #[test]
+    fn judge_dispatches_family_classify_by_wire() {
+        let body: &'static str =
+            r#"{"error":{"code":1212,"message":"Current model does not support tool call"}}"#;
+        let f = |wire: &'static str| Failure::Http {
+            code: 400,
+            body,
+            retry_after: None,
+            code_meaning: None,
+            wire,
+        };
+        assert_eq!(
+            judge(&f("glm"), &ctx(false, true, false, false)).class,
+            UpstreamErrorClass::Model,
+            "glm wire 下 1212 应归模型类"
+        );
+        assert_ne!(
+            judge(&f("generic"), &ctx(false, true, false, false)).class,
+            UpstreamErrorClass::Model,
+            "generic wire 下同 body 不命中家族覆写"
+        );
+    }
+
     // ── 表驱动：形态 → (class, scope, blame, effects 字符串, next) ──
     #[test]
     fn judge_table() {

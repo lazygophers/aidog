@@ -183,7 +183,7 @@ fn endpoint_contract_matrix() {
     use crate::{ensure_supported, validate_contract, EndpointContract, CLIENT_FORMATS, OPERATIONS};
     let endpoints = vec!["default/0".to_owned()];
     let contract: Vec<_> = OPERATIONS.iter().flat_map(|operation| CLIENT_FORMATS.iter().map(move |format| EndpointContract {
-        endpoint: "default/0".into(), operation: (*operation).into(), client_format: (*format).into(), state: "unsupported".into(), binding: None,
+        endpoint: "default/0".into(), operation: (*operation).into(), client_format: (*format).into(), state: "unsupported".into(), binding: None, extra_fields: None,
     })).collect();
     let mut failures = Vec::new();
     if let Err(err) = validate_contract("pkg", "pkg/item", &contract, &[], &endpoints) { failures.push(format!("unsupported rejected: {err}")); }
@@ -281,4 +281,43 @@ fn interface_version_whitelist_matches_host_constant() {
             "名单外的接口版本 {version:?} 必须被拒绝"
         );
     }
+}
+
+#[test]
+fn extra_fields_policy_declared_and_validated() {
+    use crate::{extra_fields_policy, validate_contract, EndpointContract, CLIENT_FORMATS, OPERATIONS};
+    let endpoints = vec!["default/0".to_owned()];
+    let mk = |extra: Option<&str>| -> Vec<EndpointContract> {
+        OPERATIONS.iter().flat_map(|operation| CLIENT_FORMATS.iter().map(move |format| EndpointContract {
+            endpoint: "default/0".into(), operation: (*operation).into(), client_format: (*format).into(), state: "unsupported".into(), binding: None,
+            extra_fields: extra.map(|e| e.to_owned()),
+        })).collect()
+    };
+    let mut failures = Vec::new();
+    // 缺省与显式 passthrough / reject / omit 均合法。
+    for extra in [None, Some("passthrough"), Some("reject"), Some("omit")] {
+        if let Err(err) = validate_contract("pkg", "pkg/item", &mk(extra), &[], &endpoints) {
+            failures.push(format!("policy {extra:?} rejected: {err}"));
+        }
+    }
+    // 词表外值拒绝，诊断含 endpoint / operation。
+    if let Err(err) = validate_contract("pkg", "pkg/item", &mk(Some("strip")), &[], &endpoints) {
+        if !(err.contains("invalid extra_fields policy") && err.contains("default/0") && err.contains("convert_request")) {
+            failures.push(format!("invalid policy diagnostic mismatch: {err}"));
+        }
+    } else {
+        failures.push("invalid extra_fields policy accepted".into());
+    }
+    // 缺声明与显式 passthrough 同为 passthrough；声明值生效。
+    let none = mk(None);
+    let declared = mk(Some("reject"));
+    for format in CLIENT_FORMATS {
+        if extra_fields_policy(&none, "default/0", "convert_request", format) != "passthrough" {
+            failures.push(format!("missing declaration must default to passthrough ({format})"));
+        }
+        if extra_fields_policy(&declared, "default/0", "convert_request", format) != "reject" {
+            failures.push(format!("declared policy not honored ({format})"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }

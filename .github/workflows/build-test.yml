@@ -124,10 +124,30 @@ jobs:
       # --cargo-profile ci：src-tauri/Cargo.toml [profile.ci]（debug=0 + 依赖包 opt-level 1，
       # 测试执行提速三件套 2026-12-01 拍板）。
       # -j 2：DB 类 I/O 密集测试与计算重叠（非加核）；1G 内存若 OOM 降回 -j 1。
+      - name: Build plugin cross-protocol guest
+        run: |
+          rustup target add wasm32-unknown-unknown
+          CARGO_BUILD_JOBS=1 cargo build --manifest-path scripts/plugin-cross-guest/Cargo.toml --target wasm32-unknown-unknown --release --target-dir "$RUNNER_TEMP/plugin-cross-guest"
+
       - name: Rust tests
         run: cargo nextest run --manifest-path src-tauri/Cargo.toml --workspace --cargo-profile ci -j 2
         env:
           CARGO_INCREMENTAL: "0"
+          PLUGIN_CROSS_SAMPLES_DIR: ${{ runner.temp }}/plugin-cross-samples
+          PLUGIN_CROSS_GUEST_WASM: ${{ runner.temp }}/plugin-cross-guest/wasm32-unknown-unknown/release/plugin_cross_guest.wasm
+
+      - name: Compare plugin chat samples
+        run: node scripts/check-plugin-cross-samples.mjs
+        env:
+          PLUGIN_CROSS_SAMPLES_DIR: ${{ runner.temp }}/plugin-cross-samples
+
+      - name: Archive plugin chat samples
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-cross-samples
+          path: ${{ runner.temp }}/plugin-cross-samples/*.json
+          if-no-files-found: ignore
 
       # lint-ci 已跑两遍 tsc，此处不再重复类型检查。
       - name: Frontend build
