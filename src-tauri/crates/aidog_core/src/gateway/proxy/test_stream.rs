@@ -2,6 +2,114 @@ use super::*;
 use aidog_stats::DbInitTables;
 
 #[test]
+fn plugin_event_conversion_receives_complete_frames_across_chunks() {
+    let input = "event: delta\r\ndata: 你好\r\ndata: world\r\n\r\n".as_bytes();
+    for split in 0..=input.len() {
+        let mut framer = SseEventFramer::default();
+        let mut calls = 0;
+        let mut parse = |value: &serde_json::Value| {
+            calls += 1;
+            assert_eq!(value, &serde_json::json!({"event": "delta", "data": "你好\nworld"}));
+            Ok(serde_json::json!([{ "type": "delta", "text": "converted" }]))
+        };
+        let mut events = framer.convert_plugin_events(&input[..split], &mut parse).unwrap();
+        events.extend(framer.convert_plugin_events(&input[split..], &mut parse).unwrap());
+        assert_eq!(calls, 1, "split at {split}");
+        assert!(matches!(&events[..], [adapter::ChatStreamEvent::Delta { text }] if text == "converted"));
+    }
+}
+
+#[test]
+fn plugin_done_is_host_handled_and_keeps_the_first_stop() {
+    let mut framer = SseEventFramer::default();
+    let stop = serde_json::json!([{"type":"stop","finish_reason":"tool_use"}]);
+    let events = framer.convert_plugin_events(b"data: final\n\n", |_| Ok(stop.clone())).unwrap();
+    assert!(matches!(&events[..], [adapter::ChatStreamEvent::Stop { finish_reason: Some(reason) }] if reason == "tool_use"));
+    let events = framer.convert_plugin_events(b"data: [DONE]\n\ndata: ignored\n\n", |_| {
+        panic!("terminal marker and trailing data must not reach the plugin")
+    }).unwrap();
+    assert!(events.is_empty());
+    assert!(!framer.has_incomplete_frame());
+}
+
+#[test]
+fn plugin_event_conversion_rejects_invalid_result() {
+    let mut framer = SseEventFramer::default();
+    assert!(framer.convert_plugin_events(b"data: x\n\n", |_| Ok(serde_json::json!({}))).is_err());
+}
+
+#[test]
+fn event_framer_handles_every_split_and_multiline_data() {
+    let input = "event: delta\r\ndata: 你好\r\ndata: world\r\n\r\ndata: [DONE]\n\n".as_bytes();
+    for split in 0..=input.len() {
+        let mut framer = SseEventFramer::default();
+        let mut events = Vec::new();
+        framer
+            .feed(&input[..split], |event| events.push(event))
+            .unwrap();
+        framer
+            .feed(&input[split..], |event| events.push(event))
+            .unwrap();
+        assert_eq!(
+            events,
+            vec![
+                SseEvent {
+                    event: Some("delta".into()),
+                    data: "你好\nworld".into(),
+                },
+                SseEvent {
+                    event: None,
+                    data: "[DONE]".into(),
+                },
+            ],
+            "split at {split}"
+        );
+    }
+    let mut framer = SseEventFramer::default();
+    let mut events = Vec::new();
+    for byte in input {
+        framer
+            .feed(std::slice::from_ref(byte), |event| events.push(event))
+            .unwrap();
+    }
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].data, "你好\nworld");
+}
+
+#[test]
+fn event_framer_discards_truncation_and_rejects_oversize() {
+    let mut framer = SseEventFramer::default();
+    let mut events = Vec::new();
+    framer
+        .feed(b"data: complete\n\ndata: partial\n", |event| events.push(event))
+        .unwrap();
+    assert_eq!(events.len(), 1);
+    drop(framer);
+    assert_eq!(events[0].data, "complete");
+
+    let mut framer = SseEventFramer::default();
+    let oversized = vec![b'x'; SSE_LINE_BUF_MAX_BYTES + 1];
+    assert!(
+        framer
+            .feed(&oversized, |_| panic!("incomplete event"))
+            .is_err()
+    );
+    assert!(
+        framer
+            .feed(b"\n\ndata: later\n\n", |_| panic!("failed framer"))
+            .is_err()
+    );
+
+    let mut framer = SseEventFramer::default();
+    let mut events = Vec::new();
+    let mut bounded = b"data: ".to_vec();
+    bounded.extend(vec![b'x'; SSE_LINE_BUF_MAX_BYTES - bounded.len() - 1]);
+    bounded.extend_from_slice(b"\n\n");
+    framer.feed(&bounded, |event| events.push(event)).unwrap();
+    assert_eq!(events.len(), 1);
+}
+
+#[test]
 fn accumulate_sse_usage_anthropic_and_openai() {
     use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
     let i = AtomicI32::new(0);
