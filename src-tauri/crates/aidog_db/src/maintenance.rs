@@ -421,21 +421,31 @@ pub fn cleanup_user_request_fields(
         let Some(cutoff) = retention_cutoff_secs(unit.secs(value)) else {
             return Ok(());
         };
-        // proxy_log 在 log.db（proxy-log-db-split s3），走专用写连接。
-        db
-        .call_proxy_log_traced(None, __db_caller, move |conn| {
-            // 列集派生自 proxy_log_catalog（issue #56 票 02）：用户侧「原始信息」5 列。
-            conn.execute(crate::proxy_log_catalog::retention_sql(crate::proxy_log_catalog::Side::User), params![cutoff])?;
-            // 请求记录（request_log）复用同一 retention：只清用户侧原始信息，不删行。
-            conn.execute(
-                "UPDATE request_log SET request_headers = '', request_body = '', user_response_headers = '', user_response_body = '', request_url = '' \
-                 WHERE created_at < ?1 AND (request_headers != '' OR request_body != '' OR user_response_headers != '' OR user_response_body != '' OR request_url != '')",
-                params![cutoff],
-            )?;
-            Ok(())
-        })
-        .await
-        .map_err(|e| format!("cleanup user request fields: {e}"))
+        // issue #326 优化 4：拆批 UPDATE + 批间让渡，缩短 log.db 单次写锁窗口
+        // （大库全表 UPDATE 曾是秒级 IO 毛刺候选）。最终态与原单条 UPDATE 一致。
+        const BATCH: i64 = 200;
+        loop {
+            // proxy_log 在 log.db（proxy-log-db-split s3），走专用写连接。
+            let n = db
+            .call_proxy_log_traced(None, __db_caller, move |conn| {
+                // 列集派生自 proxy_log_catalog（issue #56 票 02）：用户侧「原始信息」5 列。
+                let n1 = conn.execute(crate::proxy_log_catalog::retention_sql_batched(crate::proxy_log_catalog::Side::User), params![cutoff, BATCH])?;
+                // 请求记录（request_log）复用同一 retention：只清用户侧原始信息，不删行。
+                let n2 = conn.execute(
+                    "UPDATE request_log SET request_headers = '', request_body = '', user_response_headers = '', user_response_body = '', request_url = '' \
+                     WHERE rowid IN (SELECT rowid FROM request_log WHERE created_at < ?1 AND (request_headers != '' OR request_body != '' OR user_response_headers != '' OR user_response_body != '' OR request_url != '') LIMIT ?2)",
+                    params![cutoff, BATCH],
+                )?;
+                Ok(n1 + n2)
+            })
+            .await
+            .map_err(|e| format!("cleanup user request fields: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        Ok(())
     }
 }
 
@@ -459,20 +469,29 @@ pub fn cleanup_upstream_request_fields(
         let Some(cutoff) = retention_cutoff_secs(unit.secs(value)) else {
             return Ok(());
         };
-        // proxy_log 在 log.db（proxy-log-db-split s3），走专用写连接。
-        db
-        .call_proxy_log_traced(None, __db_caller, move |conn| {
-            // 列集派生自 proxy_log_catalog（issue #56 票 02）：上游侧「原始信息」6 列。
-            conn.execute(crate::proxy_log_catalog::retention_sql(crate::proxy_log_catalog::Side::Upstream), params![cutoff])?;
-            conn.execute(
-                "UPDATE request_log SET upstream_request_headers = '', upstream_request_body = '', upstream_response_headers = '', response_body = '', upstream_request_url = '' \
-                 WHERE created_at < ?1 AND (upstream_request_headers != '' OR upstream_request_body != '' OR upstream_response_headers != '' OR response_body != '' OR upstream_request_url != '')",
-                params![cutoff],
-            )?;
-            Ok(())
-        })
-        .await
-        .map_err(|e| format!("cleanup upstream request fields: {e}"))
+        // issue #326 优化 4：拆批 UPDATE + 批间让渡（同 cleanup_user_request_fields）。
+        const BATCH: i64 = 200;
+        loop {
+            // proxy_log 在 log.db（proxy-log-db-split s3），走专用写连接。
+            let n = db
+            .call_proxy_log_traced(None, __db_caller, move |conn| {
+                // 列集派生自 proxy_log_catalog（issue #56 票 02）：上游侧「原始信息」6 列。
+                let n1 = conn.execute(crate::proxy_log_catalog::retention_sql_batched(crate::proxy_log_catalog::Side::Upstream), params![cutoff, BATCH])?;
+                let n2 = conn.execute(
+                    "UPDATE request_log SET upstream_request_headers = '', upstream_request_body = '', upstream_response_headers = '', response_body = '', upstream_request_url = '' \
+                     WHERE rowid IN (SELECT rowid FROM request_log WHERE created_at < ?1 AND (upstream_request_headers != '' OR upstream_request_body != '' OR upstream_response_headers != '' OR response_body != '' OR upstream_request_url != '') LIMIT ?2)",
+                    params![cutoff, BATCH],
+                )?;
+                Ok(n1 + n2)
+            })
+            .await
+            .map_err(|e| format!("cleanup upstream request fields: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        Ok(())
     }
 }
 

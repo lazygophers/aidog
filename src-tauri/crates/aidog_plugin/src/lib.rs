@@ -8,18 +8,43 @@
 //!
 //! 加载层负责重复插件 id 判定（DB 唯一约束兜底在票 05 落）。
 
+mod contract;
 mod loader;
 mod manifest;
+mod package;
+mod runner;
+mod signature;
+mod runtime;
+pub mod worker;
 
 #[cfg(test)]
 mod test_loader;
 #[cfg(test)]
 mod test_manifest;
+#[cfg(test)]
+mod test_package;
+#[cfg(test)]
+mod test_runner;
 
+pub use runtime::{AdaptError, Runtime, RuntimeLimits};
 pub use loader::{discover_plugins, LoadedPlugin};
 pub use manifest::{
     Badge, BadgeSlot, EngineReqs, FieldType, Manifest, Panel, PanelSlot, PluginKind, SettingField,
     Ui, KINDS,
+};
+pub use package::{
+    check_platform_code, parse_package_manifest, EntryKind, PackageEntry, PackageManifest,
+    ENTRY_KINDS,
+};
+pub use contract::{ensure_supported, extra_fields_policy, validate_contract, EndpointContract, CLIENT_FORMATS, EXTRA_FIELDS_POLICIES, OPERATIONS};
+pub use runner::{
+    CancelToken, HostFn, HostRegistry, ScriptError, ScriptErrorKind, ScriptLimits,
+    DEFAULT_HOST_CALL_TIMEOUT, DEFAULT_INSTRUCTION_BUDGET, run_hook,
+};
+pub use worker::{WorkerRequest, run_in_worker, worker_main};
+pub use signature::{
+    classify_signature, detect_official, fingerprint_from_b64, official_pubkey, pubkey_from_b64,
+    verify_signature, SigOutcome, SignatureError, PACKAGE_FILE, PACKAGE_SIG_FILE, UPDATER_RPK_B64,
 };
 
 /// 业务错误：消息定位到字段 / 目录路径，可直接映射装前确认弹窗与安装失败提示。

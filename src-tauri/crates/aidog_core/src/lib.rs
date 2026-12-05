@@ -64,6 +64,7 @@ pub mod settings;
 // C3 c3-commands 第 3 批：commands_system / commands_ai_tools 下沉。
 pub mod ai_tools_cmd;
 pub mod platform_cmd;
+pub mod plugin_cmd;
 pub mod proxy_cmd;
 pub mod system_cmd;
 
@@ -78,10 +79,6 @@ pub use tray_render::{TrayMenuBuild, refresh_tray_menu};
 mod test_ui_notice;
 #[cfg(test)]
 mod test_update_check;
-/// 测试态 AppCtx 安装器：让吃 `aidog_ctx::db()` 的命令体（client_usage / plugin_bundle 等）
-/// 在无 Tauri 的单测里可达。全测试二进制共享一份内存 Db，用例经 `ctx_tests_lock()` 串行。
-#[cfg(test)]
-pub(crate) mod test_app_ctx;
 
 // reqwest is built with `rustls-no-provider`: the process entry points install the ring
 // provider at startup, so the unit-test binary installs it before any test runs.
@@ -92,3 +89,5 @@ ctor::declarative::ctor! {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
 }
+#[cfg(test)]
+pub(crate) mod test_app_ctx;

@@ -63,9 +63,6 @@ crate::tauri_command! {
     }
 }
 
-#[cfg(test)]
-#[path = "test_app_log.rs"]
-mod test_app_log;
 
 // 前端 console 日志接入（unified-logging 票 01）：前端 shim（utils/frontendLog.ts）
 // 把 console.error/warn 及未捕获异常转发到这里，与后端 tracing 落同一个

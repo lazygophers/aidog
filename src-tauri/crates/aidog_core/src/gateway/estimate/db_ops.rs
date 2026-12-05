@@ -231,33 +231,58 @@ pub async fn seed_plan_anchor_if_empty(db: &Db, platform_id: u64, protocol: &str
         tiers: anchors,
         level: None,
     };
-    write_real_quota(db, platform_id, 0.0, &plan.to_json(), now())
+    // 锚点是官方公布的静态额度，不是真查结果：不带 manual CAS 守卫（issue #383 只守真查回写）。
+    write_real_quota_inner(db, platform_id, 0.0, &plan.to_json(), now(), false)
         .await
-        .is_ok()
+        .unwrap_or(false)
 }
 
 /// 校准覆盖（短写）：用真值覆盖 est_balance_remaining + est_coding_plan，
 /// 重置 last_real_query_at + estimate_count。coding plan 在闭包外已拟合好。
+/// 返回是否实际写入。带 manual CAS 守卫（issue #383）：探针在途期间用户把额度来源
+/// 切成手动并保存后，返回的真值不再覆盖手动预算（单条条件 UPDATE，原子无 TOCTOU 窗口）。
 pub async fn write_real_quota(
     db: &Db,
     platform_id: u64,
     est_balance: f64,
     est_coding_plan_json: &str,
     now_ms: i64,
-) -> Result<(), String> {
+) -> Result<bool, String> {
+    write_real_quota_inner(db, platform_id, est_balance, est_coding_plan_json, now_ms, true).await
+}
+
+/// [`write_real_quota`] 的本体。`guard_manual=false` 供静态锚点播种（spec B2）等
+/// 非真查回写路径复用，语义与守卫前完全一致。
+async fn write_real_quota_inner(
+    db: &Db,
+    platform_id: u64,
+    est_balance: f64,
+    est_coding_plan_json: &str,
+    now_ms: i64,
+    guard_manual: bool,
+) -> Result<bool, String> {
     let est_coding_plan_json = est_coding_plan_json.to_string();
-    db.platform_write_conn()
-        .call(move |conn| -> rusqlite::Result<()> {
-            conn.execute(
-                "UPDATE platform SET est_balance_remaining = ?1, est_coding_plan = ?2, last_real_query_at = ?3, estimate_count = 0 WHERE id = ?4",
-                params![est_balance, est_coding_plan_json, now_ms, platform_id as i64],
-            )?;
-            Ok(())
+    let sql = if guard_manual {
+        "UPDATE platform SET est_balance_remaining = ?1, est_coding_plan = ?2, last_real_query_at = ?3, estimate_count = 0 WHERE id = ?4 AND quota_source != 'manual'"
+    } else {
+        "UPDATE platform SET est_balance_remaining = ?1, est_coding_plan = ?2, last_real_query_at = ?3, estimate_count = 0 WHERE id = ?4"
+    };
+    let written = db
+        .platform_write_conn()
+        .call(move |conn| -> rusqlite::Result<usize> {
+            conn.execute(sql, params![est_balance, est_coding_plan_json, now_ms, platform_id as i64])
         })
         .await
         .map_err(|e| e.to_string())?;
+    if written == 0 {
+        tracing::info!(
+            platform_id,
+            "write_real_quota skipped: quota_source switched to manual before write-back"
+        );
+        return Ok(false);
+    }
     db.invalidate_group_details_cache();
-    Ok(())
+    Ok(true)
 }
 
 /// 根据真查结果 + 上一窗口预估状态，构造校准后的 est_coding_plan JSON（纯计算 + 一次短读拿 prev）。
@@ -391,7 +416,7 @@ pub async fn calibrate_from_quota_with(
     if !is_coding_plan && let Some(b) = &quota.balance {
         record_balance_currency(db, platform_id, &b.currency).await;
     }
-    if result.is_ok() {
+    if matches!(result, Ok(true)) {
         // 校准改写了 est_balance / est_coding_plan：复用 proxy-log-updated 通知前端停留页面
         // 轻刷（各页 refreshStats 合并派生字段）。校准全在后台 spawn（阈值触发 / 重置时刻 /
         // 冷启动），此刻没有代理日志终态写入；不复用则 UI 要等下一次请求终态才看到新余额。

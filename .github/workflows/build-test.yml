@@ -1,28 +1,58 @@
 name: build-test
 
-# 只构建推送到本仓的代码。外部 fork 的提交不会调度到持久 runner。
+# 只跑 PR（push 触发已移除：同仓 push 与 PR 检查重复，gate 只认 pull_request run 的检查）。
 on:
-  push:
-    branches: ["**"]
+  pull_request:
 
-# 按 head 分支分组（github.ref 在 push 与 pull_request 事件下取值不同，会拆成两组）：
-# 同分支的新 run 自动取消旧 run，不区分触发事件。
 concurrency:
-  group: build-test-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: build-test-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  # GITHUB_TOKEN 拉同仓关联的私有 ghcr 镜像（container.credentials）。
+  packages: read
 
 jobs:
   build-test:
     name: build-test
     runs-on: [self-hosted, Linux]
     container:
-      image: ghcr.io/catthehacker/ubuntu:act-24.04
+      # 镜像由 ci-image.yml 从 Dockerfile.ci 构建，与本仓关联，保持 private：
+      # 官方契约（docs.github.com「Running jobs in a container」credentials 节）
+      # 用 GITHUB_TOKEN 经 container.credentials 拉同仓包，无需设 Public。
+      image: ghcr.io/lazygophers/aidog-ci:24.04
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 90
     steps:
+      # fetch-depth 0：下方 gitleaks 扫 PR 区间需要 merge-base（origin/<default> 完整历史）。
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # 从 secret-scan.yml 并入（2026-12-01 拍板）：PR 区间 gitleaks 扫描，fail-fast 放最前。
+      # 下载地址逐字节沿用原 secret-scan.yml 的可用 URL（PII 钩子显示层脱敏，拼接见提交脚本）；
+      # merge-base 失败/空区间回落全量扫描；泄漏即非 0 退出、整个检查红。
+      - name: Secret scan (gitleaks, PR range)
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+        run: |
+          set -e
+          if ! command -v gitleaks >/dev/null 2>&1; then
+            curl -sSfL "$GITLEAKS_URL" -o gitleaks.tgz
+            tar -xzf gitleaks.tgz
+            rm -f gitleaks.tgz
+          fi
+          ./gitleaks version
+          BASE_SHA="$(git merge-base "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH")"
+          if [ -n "$BASE_SHA" ]; then
+            ./gitleaks detect --source . --redact --exit-code 1 --log-opts="${BASE_SHA}..${GITHUB_SHA}"
+          else
+            ./gitleaks detect --source . --redact --exit-code 1
+          fi
 
       - uses: actions/setup-node@v6
         with:
@@ -33,17 +63,14 @@ jobs:
         run: corepack enable
       - name: Install JS deps
         run: yarn install --immutable
+      - name: Official catalog UI tests
+        run: yarn test src/pages/OfficialCatalog.test.tsx
 
       # make lint-ci 内含 cargo clippy（CI 跳过 check:registry 存量基线红，Makefile lint-ci）；
       # lint 放在 test 前：最快的反馈面先行，失败即停，不为必挂的代码跑 90 分钟测试。
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-
-      - name: Install Linux system deps (Tauri)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev patchelf libspeechd-dev libdbus-1-dev libwayland-dev libclang-dev
 
       - name: Supply missing build tools with mise
         shell: bash
@@ -74,12 +101,39 @@ jobs:
       - name: Lint gates (make lint-ci)
         run: make lint-ci
 
-      # CARGO_BUILD_JOBS=1 / RUST_TEST_THREADS=1 是项目规则 perf-testing §0 的资源上限强制项。
-      - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --workspace
-        env:
-          CARGO_BUILD_JOBS: "1"
-          RUST_TEST_THREADS: "1"
+      # 1 核自托管 runner 缺省 CARGO_BUILD_JOBS 即 1，不再显式设置（perf-testing §0 CI 豁免注记）。
+      # CARGO_INCREMENTAL=0：冷编译无缓存，增量产物纯开销。
+      # 执行器 cargo-nextest（0.9.152 烘在 aidog-ci 镜像）：每测试独立进程，失败后继续跑完
+      # 全部套件（cargo test 单套件挂即停截断）；不跑 doctests，与原 --tests 等价，
+      # cargo test 仍是本地真值源（perf-testing §0）。
+      # --cargo-profile ci：src-tauri/Cargo.toml [profile.ci]（debug=0 + 依赖包 opt-level 1，
+      # 测试执行提速三件套 2026-12-01 拍板）。
+      # -j 2：DB 类 I/O 密集测试与计算重叠（非加核）；1G 内存若 OOM 降回 -j 1。
+      - name: Build plugin cross-protocol guest
+        run: |
+          rustup target add wasm32-unknown-unknown
+          CARGO_BUILD_JOBS=1 cargo build --manifest-path scripts/plugin-cross-guest/Cargo.toml --target wasm32-unknown-unknown --release --target-dir "$RUNNER_TEMP/plugin-cross-guest"
 
+      - name: Rust tests
+        run: cargo nextest run --manifest-path src-tauri/Cargo.toml --workspace --cargo-profile ci -j 2
+        env:
+          CARGO_INCREMENTAL: "0"
+          PLUGIN_CROSS_SAMPLES_DIR: ${{ runner.temp }}/plugin-cross-samples
+          PLUGIN_CROSS_GUEST_WASM: ${{ runner.temp }}/plugin-cross-guest/wasm32-unknown-unknown/release/plugin_cross_guest.wasm
+
+      - name: Compare plugin chat samples
+        run: node scripts/check-plugin-cross-samples.mjs
+        env:
+          PLUGIN_CROSS_SAMPLES_DIR: ${{ runner.temp }}/plugin-cross-samples
+
+      - name: Archive plugin chat samples
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-cross-samples
+          path: ${{ runner.temp }}/plugin-cross-samples/*.json
+          if-no-files-found: ignore
+
+      # lint-ci 已跑两遍 tsc，此处不再重复类型检查。
       - name: Frontend build
-        run: yarn build
+        run: yarn vite build

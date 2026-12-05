@@ -135,7 +135,7 @@ pub async fn test_db() -> Db {
 pub fn sample_platform(name: &str) -> CreatePlatform {
     CreatePlatform {
         name: name.to_string(),
-        platform_type: Protocol::Anthropic,
+        platform_type: Protocol::Anthropic.into(),
         base_url: "https://example.com".to_string(),
         api_key: "sk-test".to_string(),
         extra: String::new(),
@@ -311,6 +311,28 @@ pub async fn three_file_db() -> (Db, tempfile::TempDir) {
     (db, dir)
 }
 
+/// 测试专用裸 SQL（#264 镜像表来源列断言）：主库 handle 执行无参写语句。
+/// 只供测试造外装行 / 改 source 标签，生产代码禁用。
+pub async fn raw_execute(db: &Db, sql: &str) {
+    let sql = sql.to_owned();
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute(&sql, [])
+    })
+    .await
+    .expect("raw execute");
+}
+
+/// 测试专用裸 SQL：主库 handle 查第一行第一列（i64 标量），供 source / price_data
+/// 级断言（读层结构体不带 source 列）。
+pub async fn raw_count(db: &Db, sql: &str) -> i64 {
+    let sql = sql.to_owned();
+    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.query_row(&sql, [], |r| r.get::<_, i64>(0))
+    })
+    .await
+    .expect("raw count")
+}
+
 /// 四文件夹具（issue #65 票 01）：three_file_db 现状即四文件——client_usage.db 由 Db::new
 /// 随主库派生（主库同目录），init_tables_raw Phase 5 建三表。别名保语义清晰，
 /// 供 client_usage 路由 / 幂等 / 清理测试显式声明「四个独立临时文件」验收口径。
@@ -332,7 +354,7 @@ pub async fn create_platform_at_fake_upstream(
         db,
         CreatePlatform {
             name: format!("p_{}", ptype.wire_str()),
-            platform_type: ptype,
+            platform_type: ptype.into(),
             base_url: base_url.to_string(),
             api_key: "sk-up".into(),
             extra: String::new(),

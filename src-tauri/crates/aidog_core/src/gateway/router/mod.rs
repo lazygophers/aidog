@@ -37,6 +37,7 @@ pub struct RouteResult {
     pub fallback_models: Vec<String>,
     /// 匹配到的模型映射（如果有），用于读取超时等维度配置
     pub mapping: Option<ModelMapping>,
+    pub(crate) plugin_entry: Option<std::sync::Arc<crate::plugin_cmd::PinnedPluginEntry>>,
 }
 
 /// 判定平台当前是否可作为候选纳入：

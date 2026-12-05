@@ -28,6 +28,7 @@ aidog_stats = { path = "../aidog_stats" }
 aidog_middleware = { path = "../aidog_middleware" }
 aidog_notification = { path = "../aidog_notification" }
 aidog_adapter = { path = "../aidog_adapter" }
+aidog_plugin = { path = "../aidog_plugin" }
 axum = { workspace = true }
 tokio = { workspace = true, features = ["signal", "io-std"] }
 tower-http = { workspace = true }
@@ -46,6 +47,11 @@ mimalloc = { workspace = true }
 
 [dev-dependencies]
 ctor = { workspace = true }
+# quota E2E（#280）：注入 worker 进程 + 本地自签 HTTPS 假上游（test-tls-insecure 双闸）
+aidog_core = { path = "../aidog_core", default-features = false, features = ["http", "test-tls-insecure"] }
+rcgen = { workspace = true }
+tokio-rustls = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
 # test_kernel.rs：HTTP 客户端与 SSE 流断言
 reqwest = { workspace = true }
 futures = { workspace = true }

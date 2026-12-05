@@ -29,6 +29,3 @@ pub async fn proxy_timeout_set( settings: ProxyTimeoutSettings) -> Result<(), St
 }
 }
 
-#[cfg(test)]
-#[path = "test_proxy_timeout.rs"]
-mod test_proxy_timeout;

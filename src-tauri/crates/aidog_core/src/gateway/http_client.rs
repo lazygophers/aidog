@@ -308,6 +308,41 @@ pub async fn build_http_client_system(
     build_http_client(&settings, timeout_secs, conn_timeout_secs, use_proxy).await
 }
 
+/// 非平台出站的无重定向 client：目录下载不得跟随未验证的目标。
+pub async fn build_http_client_system_no_redirect(db: &Arc<Db>) -> Result<reqwest::Client, String> {
+    build_http_client_scoped_no_redirect(db, None).await
+}
+
+/// 按归属构建无重定向客户端；构建失败时不回退到默认客户端。
+pub async fn build_http_client_scoped_no_redirect(
+    db: &Arc<Db>,
+    platform_extra: Option<&str>,
+) -> Result<reqwest::Client, String> {
+    let settings = load_proxy_client_settings(db).await;
+    let use_proxy = scoped_use_proxy(&settings, platform_extra);
+    let mut builder = reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none());
+    if use_proxy {
+        let proxy = settings.to_reqwest_proxy().ok_or("catalog client: invalid proxy settings")?;
+        builder = builder.proxy(proxy);
+    } else {
+        builder = builder.no_proxy();
+    }
+    #[cfg(test)]
+    {
+        builder = builder.dns_resolver(Arc::new(LoopbackOnlyResolver));
+    }
+    // 仅供集成测试（kernel E2E 的本地自签 HTTPS 假上游）：feature + 环境变量双闸，
+    // 生产构建两闸均不存在 / 不触发。
+    #[cfg(feature = "test-tls-insecure")]
+    if std::env::var_os("AIDOG_TEST_TLS_INSECURE").is_some() {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
+    builder.build().map_err(|e| format!("catalog client: {e}"))
+}
+
 /// 构造 search 出站 client 工厂（无 DB → Err，调用方显式处理；不静默回落直连绕过代理判定）。
 /// 拆出独立函数供测试直接调用——全局 OnceLock 注入有跨测试污染（register 后 media 等测试
 /// 的回落路径被改写）。
@@ -407,6 +442,34 @@ mod tests {
         let c = build_http_client(&ProxyClientSettings::default(), 5, 5, false).await;
         let r = c.get(format!("http://localhost:{port}/")).send().await.unwrap();
         assert_eq!(r.text().await.unwrap(), "ok");
+    }
+
+    /// `build_http_client_system_no_redirect` 不得跟随重定向（issue #273 URL 侧载仅 HTTPS：
+    /// https→http 降级重定向同样被 Policy::none 拦下，307 原样返回、目标路由零命中）。
+    #[tokio::test]
+    async fn no_redirect_client_does_not_follow_redirect() {
+        let db = Arc::new(aidog_db::test_support::test_db().await);
+        let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let target_hits = hits.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let router = axum::Router::new()
+            .route(
+                "/redirect",
+                axum::routing::get(|| async { axum::response::Redirect::temporary("/target") }),
+            )
+            .route(
+                "/target",
+                axum::routing::get(move || async move {
+                    target_hits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    "reached"
+                }),
+            );
+        tokio::spawn(async move { axum::serve(listener, router).await.ok() });
+        let c = build_http_client_system_no_redirect(&db).await.unwrap();
+        let r = c.get(format!("http://{addr}/redirect")).send().await.unwrap();
+        assert_eq!(r.status(), 307);
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[test]

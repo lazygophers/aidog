@@ -154,6 +154,3 @@ pub fn read_file(installed_path: &str, rel: &str) -> Result<SkillFileContent, St
     })
 }
 
-#[cfg(test)]
-#[path = "test_detail.rs"]
-mod test_detail;

@@ -679,7 +679,8 @@ impl SchedulerState {
     }
 
     /// 成功：更新延迟 EMA、清熔断连续失败计数（含半开探测成功）、inflight-1、清 connect 失败标记。
-    pub fn record_success(&self, platform_id: u64, latency_ms: i64) {
+    /// latency_ms 用 f64：本地桩上游的亚毫秒成功请求按整毫秒截断会记 0，EMA 恒 0。
+    pub fn record_success(&self, platform_id: u64, latency_ms: f64) {
         let (needs_clear, breaker_was_nonclosed) = if let Ok(mut g) = self.health.write() {
             let h = g.entry(platform_id).or_default();
             let non_default = h.breaker_fails > 0
@@ -691,7 +692,7 @@ impl SchedulerState {
                 || h.last_connect_fail_ms > 0;
             let breaker_was_nonclosed = h.breaker_fails > 0;
             Self::dec_inflight(h);
-            let sample = latency_ms.max(0) as f64;
+            let sample = latency_ms.max(0.0);
             h.latency_ema_ms = if h.latency_ema_ms <= 0.0 {
                 sample
             } else {
@@ -1018,7 +1019,7 @@ mod tests {
         let until_passed = now + 60 * 1000 + 1;
         assert_eq!(s.admission(1, &th, until_passed, true), Admission::Probe);
         // 探测成功 → Closed
-        s.record_success(1, 120);
+        s.record_success(1, 120.0);
         assert_eq!(s.breaker_fails(1), 0);
         assert_eq!(s.admission(1, &th, until_passed, true), Admission::Allow);
     }
@@ -1264,7 +1265,7 @@ mod tests {
         let later = now + 5_000;
         assert_ne!(s.admission(1, &th, later, true), Admission::Reject);
         s.inc_inflight(1);
-        s.record_success(1, 50);
+        s.record_success(1, 50.0);
         assert_eq!(s.breaker_fails(1), 0);
         // 下次失败重新从 1 秒起
         fail(&s, 1, &th, later);
@@ -1349,10 +1350,10 @@ mod tests {
     fn latency_ema_updates() {
         let s = SchedulerState::new();
         s.inc_inflight(5);
-        s.record_success(5, 100);
+        s.record_success(5, 100.0);
         assert_eq!(s.latency_ema(5), Some(100.0));
         s.inc_inflight(5);
-        s.record_success(5, 200);
+        s.record_success(5, 200.0);
         // EMA = 0.3*200 + 0.7*100 = 130
         let ema = s.latency_ema(5).unwrap();
         assert!((ema - 130.0).abs() < 0.001, "ema={ema}");
@@ -1364,7 +1365,7 @@ mod tests {
         s.inc_inflight(6);
         s.inc_inflight(6);
         assert_eq!(s.inflight(6), 2);
-        s.record_success(6, 50);
+        s.record_success(6, 50.0);
         assert_eq!(s.inflight(6), 1);
         s.record_failure(6, &thresholds(5, 2), 0);
         assert_eq!(s.inflight(6), 0);
@@ -1445,7 +1446,7 @@ mod tests {
         let now = 1_000_000i64;
         s.record_penalty(1, PenaltyTier::Server, now);
         s.record_penalty(1, PenaltyTier::Server, now); // 连败窗口 120s
-        s.record_success(1, 100);
+        s.record_success(1, 100.0);
         assert!(!s.penalty_active(1, now + 1));
         // 成功后从起步窗口重新计
         s.record_penalty(1, PenaltyTier::Server, now + 10);
@@ -1470,7 +1471,7 @@ mod tests {
             now += w;
         }
         // 任意一次成功清零：回起步 1 秒
-        s.record_success(1, 50);
+        s.record_success(1, 50.0);
         assert!(!s.rate_limit_cooled(1, now));
         s.set_rate_limit_cooldown(1, now, None);
         assert!(s.rate_limit_cooled(1, now + 999), "成功后重新从 1 秒起");

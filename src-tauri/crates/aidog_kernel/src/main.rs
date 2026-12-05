@@ -133,6 +133,10 @@ fn tune_mimalloc_purge_delay() {
 }
 
 fn main() {
+    // 受管脚本 worker 在初始化内核状态之前分派。
+    if aidog_core::plugin_cmd::run_script_worker_if_requested() {
+        return;
+    }
     tune_mimalloc_purge_delay();
     let outcome = parse_args(std::env::args().skip(1));
     let opts = match outcome {

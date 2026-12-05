@@ -5,10 +5,10 @@ pub mod dsml;
 pub mod platform;
 pub mod protocols;
 pub mod quota;
-pub mod reasoning_tags;
-pub mod thinking;
 pub mod thinking_strip;
-pub mod types;
+
+// issue 261：types / thinking / reasoning_tags 实现迁入 aidog_protocol SDK，模块路径保持
+pub use aidog_protocol::{reasoning_tags, thinking, types};
 
 // 平台专属模块（原 66 个平台目录已删至 3 个：mock=模型测试/代理假上游，devin/newapi=quota 特例）
 pub mod devin;

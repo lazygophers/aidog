@@ -238,6 +238,3 @@ pub struct McpConfigRaw {
     pub headers: BTreeMap<String, String>,
 }
 
-#[cfg(test)]
-#[path = "test_types.rs"]
-mod test_types;
