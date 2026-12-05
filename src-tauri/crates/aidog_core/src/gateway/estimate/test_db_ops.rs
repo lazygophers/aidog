@@ -55,7 +55,7 @@ async fn mk_platform(db: &Db, coding: bool) -> u64 {
             auto_group: None,
             join_group_ids: None,
             expires_at: None,
-            quota_source: None,
+            quota_source: Some("auto".into()),
         },
     )
     .await
@@ -557,6 +557,46 @@ async fn read_estimate_state_returns_fields() {
     let (last_real, count) = read_estimate_state(&db, id).await.unwrap();
     assert_eq!(last_real, 555);
     assert_eq!(count, 0);
+}
+
+// ── issue #383：探针在途期间用户切手动 → 真值回写不覆盖手动预算（CAS）──
+#[tokio::test]
+async fn write_real_quota_skipped_when_source_switched_to_manual() {
+    let db = mem_db().await;
+    let id = mk_platform(&db, false).await;
+    // 模拟探针在途期间的用户保存：切 manual + 写入手动余额 777
+    db.platform_write_conn()
+        .call(move |conn| -> rusqlite::Result<()> {
+            conn.execute(
+                "UPDATE platform SET quota_source = 'manual', est_balance_remaining = 777.0 WHERE id = ?1",
+                rusqlite::params![id as i64],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let written = write_real_quota(&db, id, 100.0, "", now()).await.unwrap();
+    assert!(!written, "来源已切 manual → 放弃回写");
+
+    let after = db::get_platform(&db, id).await.unwrap().unwrap();
+    assert!(
+        (after.est_balance_remaining - 777.0).abs() < 1e-9,
+        "手动值不被覆盖, got {}",
+        after.est_balance_remaining
+    );
+    assert_eq!(after.last_real_query_at, 0, "被放弃的回写不重置真查时间戳");
+}
+
+#[tokio::test]
+async fn write_real_quota_writes_when_source_auto() {
+    let db = mem_db().await;
+    let id = mk_platform(&db, false).await;
+    let written = write_real_quota(&db, id, 100.0, "", 4321).await.unwrap();
+    assert!(written);
+    let after = db::get_platform(&db, id).await.unwrap().unwrap();
+    assert!((after.est_balance_remaining - 100.0).abs() < 1e-9);
+    assert_eq!(after.last_real_query_at, 4321);
 }
 
 #[test]

@@ -712,6 +712,18 @@ async fn e2e_tool_fee_deducted_from_cny_balance() {
     let (stub, _) = spawn_capture_upstream(200, SEARCH_OK).await;
     store_tools_preset_redirect(&stub, &["deepseek"]);
     let plat_id = setup_platform_group(&state, "g1", "ds", Protocol::DeepSeek, "", &stub, 0).await;
+    state
+        .db
+        .platform_write_conn()
+        .call(move |conn| -> rusqlite::Result<()> {
+            conn.execute(
+                "UPDATE platform SET quota_source = 'auto' WHERE id = ?1",
+                rusqlite::params![plat_id as i64],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
     let quota = crate::gateway::quota::PlatformQuota {
         success: true,
         error: None,
@@ -763,6 +775,18 @@ async fn e2e_chat_server_tool_use_fee_deducted_from_balance() {
     )
     .await;
     let plat_id = setup_platform_group(&state, "gchat", "an", Protocol::Anthropic, "", &stub, 0).await;
+    state
+        .db
+        .platform_write_conn()
+        .call(move |conn| -> rusqlite::Result<()> {
+            conn.execute(
+                "UPDATE platform SET quota_source = 'auto' WHERE id = ?1",
+                rusqlite::params![plat_id as i64],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
     let quota = crate::gateway::quota::PlatformQuota {
         success: true,
         error: None,
