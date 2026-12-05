@@ -492,6 +492,7 @@ async fn plugin_platform_row_written_and_raw_type_read_back() {
         PluginPlatformSeed {
             code: code.into(),
             name: "我的插件平台".into(),
+            quota_contract: false,
             endpoints_json: r#"[{"protocol":"openai","base_url":"https://x.example/v1"}]"#.into(),
         },
     )
@@ -529,6 +530,7 @@ async fn plugin_platform_row_idempotent_skips_existing() {
     let seed = |name: &str| PluginPlatformSeed {
         code: "myplug-1/myplat".into(),
         name: name.into(),
+        quota_contract: false,
         endpoints_json: "[]".into(),
     };
     assert!(create_plugin_platform_row(&db, seed("first")).await.expect("first"));
@@ -565,6 +567,7 @@ async fn update_platform_without_type_change_preserves_raw_type() {
         PluginPlatformSeed {
             code: code.into(),
             name: "插件平台".into(),
+            quota_contract: false,
             endpoints_json: r#"[{"protocol":"openai","base_url":"https://x.example/v1"}]"#.into(),
         },
     )

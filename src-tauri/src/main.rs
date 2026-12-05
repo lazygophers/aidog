@@ -7,5 +7,7 @@ use mimalloc::MiMalloc;
 static GLOBAL_ALLOCATOR: MiMalloc = MiMalloc;
 
 fn main() {
-    aidog_lib::run()
+    if !aidog_core::plugin_cmd::run_script_worker_if_requested() {
+        aidog_lib::run();
+    }
 }

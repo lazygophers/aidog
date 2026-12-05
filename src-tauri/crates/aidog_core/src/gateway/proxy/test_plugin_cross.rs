@@ -254,6 +254,7 @@ async fn setup_plugin_group_proto(
         PluginPlatformSeed {
             code: code.into(),
             name: "插件平台".into(),
+            quota_contract: false,
             endpoints_json: format!(r#"[{{"protocol":"{protocol}","base_url":"{base_url}"}}]"#),
         },
     )

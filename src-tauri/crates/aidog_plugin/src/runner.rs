@@ -89,11 +89,41 @@ impl std::fmt::Display for ScriptError {
 }
 impl std::error::Error for ScriptError {}
 
-/// 宿主调用：入参 JSON 数组（\`host.call(name, a, b)\` 各参 to_json），返回 JSON 值。
-/// 只接受纯操作（同线程同步返回）；会挂死的宿主能力禁止登记——worker 硬截止
-/// 只是兜底，登记即承诺可停。
-pub trait HostFn: Fn(&[serde_json::Value]) -> Result<serde_json::Value, String> + Send + Sync {}
-impl<T> HostFn for T where T: Fn(&[serde_json::Value]) -> Result<serde_json::Value, String> + Send + Sync {}
+/// 取消令牌：worker 墙钟 deadline 到点即置位。宿主回调须先查
+/// [`CancelToken::is_cancelled`]，并用 [`CancelToken::remaining`] 把自己的执行窗口
+/// 限制在总 deadline 内——超时后在途回调（如额度 HTTP 出站）据此尽快中断，
+/// 不再继续持有凭据发请求。
+#[derive(Clone, Default)]
+pub struct CancelToken {
+    cancelled: Arc<std::sync::atomic::AtomicBool>,
+    deadline: Option<Instant>,
+}
+
+impl CancelToken {
+    /// 绑定绝对 deadline 的令牌（worker 墙钟截止用）。
+    pub(crate) fn with_deadline(deadline: Instant) -> Self {
+        Self { cancelled: Arc::new(std::sync::atomic::AtomicBool::new(false)), deadline: Some(deadline) }
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    /// 距总 deadline 的剩余时间；未设 deadline 时返回 None。
+    pub fn remaining(&self) -> Option<Duration> {
+        self.deadline.map(|d| d.checked_duration_since(Instant::now()).unwrap_or(Duration::ZERO))
+    }
+}
+
+/// 宿主调用：入参 JSON 数组（\`host.call(name, a, b)\` 各参 to_json）+ 取消令牌，
+/// 返回 JSON 值。只接受纯操作（同线程同步返回）；会挂死且不理会取消令牌的
+/// 宿主能力禁止登记——worker 硬截止只是兜底，登记即承诺可停。
+pub trait HostFn: Fn(&[serde_json::Value], &CancelToken) -> Result<serde_json::Value, String> + Send + Sync {}
+impl<T> HostFn for T where T: Fn(&[serde_json::Value], &CancelToken) -> Result<serde_json::Value, String> + Send + Sync {}
 
 /// 宿主能力白名单：键 = JS 侧 \`host.call(name, ...)\` 的 name。
 #[derive(Default, Clone)]
@@ -104,6 +134,14 @@ impl HostRegistry {
     pub fn new() -> Self {
         Self::default()
     }
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.calls.keys().cloned().collect()
+    }
+
+    pub(crate) fn invoke(&self, name: &str, args: &[serde_json::Value], cancel: &CancelToken) -> Option<Result<serde_json::Value, String>> {
+        self.calls.get(name).map(|f| f(args, cancel))
+    }
+
     pub fn register(
         mut self,
         name: impl Into<String>,
@@ -116,11 +154,12 @@ impl HostRegistry {
     }
 }
 
-/// 注入 Boa 的宿主状态（本次执行的 registry + 计时），经 insert_data 取用。
+/// 注入 Boa 的宿主状态（本次执行的 registry + 计时 + 取消令牌），经 insert_data 取用。
 #[derive(Clone)]
 struct HostState {
     registry: HostRegistry,
     timeout: Duration,
+    cancel: CancelToken,
 }
 impl Finalize for HostState {}
 // SAFETY: 字段均非 boa Gc 可追踪类型。
@@ -134,7 +173,7 @@ impl JsData for HostState {}
 const HOST_ERR_PREFIX: &str = "AIDOG_HOST_ERR:";
 
 fn host_call(_this: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<JsValue> {
-    let HostState { registry, timeout, .. } = ctx.get_data::<HostState>().cloned().ok_or_else(|| {
+    let HostState { registry, timeout, cancel } = ctx.get_data::<HostState>().cloned().ok_or_else(|| {
         JsError::from(JsNativeError::error().with_message("host state missing"))
     })?;
     // 计时按单次宿主调用起算（非整个脚本累计）。
@@ -155,7 +194,7 @@ fn host_call(_this: &JsValue, args: &[JsValue], ctx: &mut Context) -> JsResult<J
         )
             
     })?;
-    let out = f(&json_args);
+    let out = f(&json_args, &cancel);
     // 宿主 wrapper 超时：结果（含迟到结果）一律丢弃，返回类别化错误。
     if started.elapsed() > timeout {
         return Err(JsError::from(JsNativeError::error()
@@ -212,6 +251,7 @@ pub fn run_hook(
     ctx.insert_data(HostState {
         registry: host.clone(),
         timeout: limits.host_call_timeout,
+        cancel: CancelToken::default(),
     });
 
     let input_js = JsValue::from_json(input, &mut ctx)

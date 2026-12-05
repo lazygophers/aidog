@@ -47,6 +47,21 @@ fn middleware_entry_json(id: &str, type_name: &str) -> serde_json::Value {
 }
 
 #[test]
+fn quota_manifest_rejects_untrusted_endpoints() {
+    let mut entry = platform_entry_json("glm", "glm");
+    entry["quota"] = serde_json::json!({"script": "return {}", "endpoints": ["https://example.com/quota"]});
+    let parse = |entry| parse_package_manifest(&base_package(serde_json::json!([entry])));
+    assert!(parse(entry.clone()).unwrap().entries[0].quota.is_some());
+    for endpoint in ["http://example.com/quota", "https://user@example.com/quota", "https://example.com/quota?x=1", "https://example.com/a/../quota"] {
+        entry["quota"]["endpoints"] = serde_json::json!([endpoint]);
+        assert!(parse(entry.clone()).is_err(), "{endpoint}");
+    }
+    let mut middleware = middleware_entry_json("other", "logger");
+    middleware["quota"] = serde_json::json!({"script": "return {}", "endpoints": ["https://example.com/quota"]});
+    assert!(parse(middleware).is_err());
+}
+
+#[test]
 fn wasm_manifest_checks_version_and_path() {
     let mut entry = platform_entry_json("glm", "glm");
     entry["wasm"] = serde_json::json!({"path":"adapter.wasm", "interface_version":"1", "sha256":"0".repeat(64)});
