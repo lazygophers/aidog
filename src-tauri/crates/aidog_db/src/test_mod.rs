@@ -74,6 +74,7 @@ fn parse_endpoints_corrupt_returns_empty() {
 fn serialize_endpoints_roundtrip() {
     let eps = vec![crate::models::PlatformEndpoint {
         protocol: crate::models::Protocol::OpenAI,
+        protocol_raw: None,
         base_url: "https://api.openai.com/v1".to_string(),
         client_type: "default".to_string(),
         coding_plan: false,

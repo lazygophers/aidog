@@ -51,6 +51,7 @@ async fn mk_db_platform_cp(db: &db::Db, name: &str) -> Platform {
             available_models: None,
             endpoints: Some(vec![PlatformEndpoint {
                 protocol: Protocol::Anthropic,
+                protocol_raw: None,
                 base_url: "https://example.invalid".into(),
                 client_type: Default::default(),
                 coding_plan: true,
@@ -5423,6 +5424,7 @@ fn commandcode_endpoints(protocols: &[Protocol]) -> Vec<PlatformEndpoint> {
         .iter()
         .map(|proto| PlatformEndpoint {
             protocol: proto.clone(),
+            protocol_raw: None,
             base_url: "https://api.commandcode.ai/provider/v1".into(),
             client_type: Default::default(),
             coding_plan: false,
@@ -5525,4 +5527,131 @@ async fn qianfan_health_key_uses_current_calendar_window() {
         r#"{"tiers":[{"name":"weekly_limit","est_utilization":90,"window_start":1}]}"#.into();
     let keys = compute_health_order_keys(&db, &[gp], "", &Default::default(), now).await;
     assert_eq!(keys.get(&1), Some(&HealthOrderKey::CodingRemaining(1.0)));
+}
+// ── issue #282 R1b：词表外 raw 协议插件平台的候选核验 ──
+
+const RAW_CAND_CODE: &str = "acme/rawcand";
+const RAW_CAND_WIRE: &str = "acme_gateway";
+
+/// raw 包 manifest：preset 端点 protocol 词表外，契约五 op × 三格式 supported
+/// （携带 upstream_format）；`drop_op` = 缺一个 op（运行时核验 fail closed 用，
+/// 版本随之区分，避开同版本不同内容重装冲突）。
+fn raw_cand_manifest(drop_op: Option<&str>) -> String {
+    let version = if drop_op.is_some() { "0.9.0" } else { "1.0.0" };
+    let mut contract = Vec::new();
+    for operation in aidog_plugin::OPERATIONS {
+        if drop_op == Some(*operation) {
+            continue;
+        }
+        for format in aidog_plugin::CLIENT_FORMATS {
+            contract.push(serde_json::json!({
+                "endpoint": "default/0",
+                "operation": operation,
+                "client_format": format,
+                "state": "supported",
+                "binding": format!("b_{operation}_{format}"),
+                "upstream_format": RAW_CAND_WIRE,
+            }));
+        }
+    }
+    serde_json::json!({
+        "id": "acmecand",
+        "name": "Acme Cand",
+        "version": version,
+        "author": "acme",
+        "description": "raw protocol candidates test package",
+        "engines": { "aidog": ">=0.1.0" },
+        "permissions": [],
+        "entries": [{
+            "id": "cand0",
+            "kind": "platform",
+            "version": "1.0.0",
+            "code": RAW_CAND_CODE,
+            "preset": {
+                "name": { "zh-Hans": "Acme Cand" },
+                "endpoints": { "default": [{"protocol": RAW_CAND_WIRE, "base_url": "http://127.0.0.1:1"}] }
+            },
+            "models": [ { "model_id": "demo-model", "price": { "input": 0.000001, "output": 0.000002 } } ],
+            "wasm": { "path": "adapter.wasm", "interface_version": "1", "sha256": "aa".repeat(32) },
+            "exports": contract.iter().filter_map(|item| item["binding"].as_str()).collect::<Vec<_>>(),
+            "contract": contract,
+        }]
+    })
+    .to_string()
+}
+
+async fn install_raw_cand_package(db: &db::Db, manifest_json: String) {
+    let version = serde_json::from_str::<serde_json::Value>(&manifest_json).unwrap()["version"]
+        .as_str().unwrap().to_string();
+    db::install_plugin_package(db, db::PluginPackageInstall {
+        package: db::PluginPackageRow {
+            id: "acmecand".into(), version, official: false,
+            trusted_author_fp: String::new(), enabled: true, manifest_json,
+            installed_at: 0, updated_at: 0,
+        },
+        entries: vec![db::PluginEntryRow {
+            package_id: "acmecand".into(), entry_id: "cand0".into(),
+            kind: "platform".into(), status: "active".into(), code: RAW_CAND_CODE.into(),
+            r#type: String::new(), config_json: "{}".into(),
+        }],
+        presets: vec![], models: vec![],
+    }).await.unwrap();
+}
+
+async fn mk_raw_cand_platform(db: &db::Db, gk: &str) -> (u64, Group) {
+    db::create_plugin_platform_row(db, db::PluginPlatformSeed {
+        code: RAW_CAND_CODE.into(),
+        name: "raw cand".into(),
+        endpoints_json: format!(r#"[{{"protocol":"{RAW_CAND_WIRE}","base_url":"https://raw.invalid"}}]"#),
+        quota_contract: false,
+    }).await.unwrap();
+    let caller = std::panic::Location::caller();
+    let code = RAW_CAND_CODE.to_string();
+    let id: i64 = db.call_read_platform_traced(None, caller, move |conn| {
+        conn.query_row(
+            "SELECT id FROM platform WHERE platform_type = ?1 AND deleted_at = 0",
+            rusqlite::params![code],
+            |r| r.get(0),
+        )
+    }).await.unwrap();
+    let g = mk_db_group(db, gk, &[id as u64]).await;
+    (id as u64, g)
+}
+
+/// 已注册 raw 平台（契约五 op 全 supported + 端点 protocol_raw 相等 + wasm 声明）
+/// 经核验进 plugin_verified，Unknown 守卫按请求 wire 放行的前置成立。
+#[tokio::test]
+async fn raw_protocol_platform_verified_for_candidates() {
+    let db = mk_test_db().await;
+    let (pid, g) = mk_raw_cand_platform(&db, "rawcand-verified").await;
+    // 未注册：Unknown 平台不进核验表（fail closed 前置）
+    let inputs = RouteInputs::load(&db, &g, RequestKind::Chat, true).await.unwrap();
+    assert!(inputs.plugin_verified.is_empty(), "未注册 raw 平台不得核验通过");
+
+    install_raw_cand_package(&db, raw_cand_manifest(None)).await;
+    let inputs = RouteInputs::load(&db, &g, RequestKind::Chat, true).await.unwrap();
+    assert!(inputs.plugin_verified.contains_key(&pid), "注册 raw 平台应核验通过");
+    // 平台保留在候选列表（Unknown 平台不被剔除，由守卫按 wire 放行）
+    assert_eq!(inputs.group_platforms.len(), 1);
+}
+
+/// 契约缺 op / 包停用 → 核验不过（Unknown 隔离语义不变）。
+#[tokio::test]
+async fn raw_protocol_platform_fail_closed_on_missing_op_or_disabled() {
+    let db = mk_test_db().await;
+    let (pid, g) = mk_raw_cand_platform(&db, "rawcand-closed").await;
+    install_raw_cand_package(&db, raw_cand_manifest(Some("parse_sse"))).await;
+    let inputs = RouteInputs::load(&db, &g, RequestKind::Chat, true).await.unwrap();
+    assert!(inputs.plugin_verified.is_empty(), "契约缺 op 的 raw 平台不得核验通过");
+
+    // 补齐契约后核验通过；停用包后核验落空；重新启用恢复。
+    install_raw_cand_package(&db, raw_cand_manifest(None)).await;
+    let inputs = RouteInputs::load(&db, &g, RequestKind::Chat, true).await.unwrap();
+    assert!(inputs.plugin_verified.contains_key(&pid));
+    db::set_plugin_package_enabled(&db, "acmecand".into(), false).await.unwrap();
+    let inputs = RouteInputs::load(&db, &g, RequestKind::Chat, true).await.unwrap();
+    assert!(inputs.plugin_verified.is_empty(), "停用包的 raw 平台不得核验通过");
+    db::set_plugin_package_enabled(&db, "acmecand".into(), true).await.unwrap();
+    let inputs = RouteInputs::load(&db, &g, RequestKind::Chat, true).await.unwrap();
+    assert!(inputs.plugin_verified.contains_key(&pid));
 }

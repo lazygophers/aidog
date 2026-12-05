@@ -29,6 +29,11 @@ pub struct EndpointContract {
     /// `passthrough`（缺省，随请求透传）/ `reject`（明确报错）/ `omit`（剥离）。
     #[serde(default)]
     pub extra_fields: Option<String>,
+    /// 上游 wire 格式标识（issue #282 R1b）：词表外专有协议端点的声明必带，
+    /// 值 = 端点 preset `protocol` 原值；标准协议端点缺省 None。分发键仍是
+    /// `client_format`（Runtime::adapt 按它找 binding），本字段只作路由匹配标签。
+    #[serde(default)]
+    pub upstream_format: Option<String>,
 }
 
 pub const EXTRA_FIELDS_POLICIES: &[&str] = &["passthrough", "reject", "omit"];
@@ -87,4 +92,27 @@ pub fn ensure_supported(contract: &[EndpointContract], endpoint: &str, operation
         Some(_) => Err(format!("unsupported endpoint={endpoint} operation={operation} client_format={client_format}")),
         None => Err(format!("missing declaration endpoint={endpoint} operation={operation} client_format={client_format}")),
     }
+}
+
+/// 词表外专有协议端点的契约核验（issue #282 R1b，安装层 fail closed）：
+/// 每个 raw 端点引用（`<分支>/<下标>`）必须五操作全部有 supported 声明，
+/// 且该声明携带 `upstream_format` == 端点 preset `protocol` 原值。
+/// 词表（哪些协议算 raw）由调用方持有——本 crate 不依赖宿主协议枚举；
+/// `raw_endpoints` 元素 = (endpoint 引用, raw 协议名)。
+pub fn validate_raw_protocol_contract(code: &str, contract: &[EndpointContract], raw_endpoints: &[(&str, &str)]) -> Result<(), String> {
+    for (endpoint, upstream) in raw_endpoints {
+        for operation in OPERATIONS {
+            let fail = |message: String| format!("code={code} endpoint={endpoint} operation={operation}: {message}");
+            let Some(item) = contract.iter().find(|item| item.endpoint == *endpoint && item.operation == *operation && item.state == "supported") else {
+                return Err(fail("raw protocol endpoint requires a supported declaration".into()));
+            };
+            if item.upstream_format.as_deref() != Some(*upstream) {
+                return Err(fail(format!(
+                    "supported declaration carries upstream_format {:?}, expected {upstream:?}",
+                    item.upstream_format
+                )));
+            }
+        }
+    }
+    Ok(())
 }

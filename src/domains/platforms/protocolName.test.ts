@@ -99,6 +99,12 @@ describe("getProtocolLabel — 三层回落", () => {
     expect(await getProtocolLabel("nameless" as Protocol, "zh-Hans")).toBe("nameless");
     expect(await getProtocolLabel("not_in_registry" as Protocol, "zh-Hans")).toBe("not_in_registry");
   });
+
+  it("raw 专有协议 unknown →「插件协议」（issue #282 棒 B，复用 plugins.pluginProtocol）", async () => {
+    expect(await getProtocolLabel("unknown" as Protocol)).toBe("插件协议");
+    const zh = await getProtocolLabelMap("zh-Hans");
+    expect(zh.unknown).toBe("插件协议");
+  });
 });
 
 describe("getProtocolLabelMap / buildProtocolsFromPresets — 与 getProtocolLabel 同一回落链", () => {

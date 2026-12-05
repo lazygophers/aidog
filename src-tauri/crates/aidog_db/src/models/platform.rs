@@ -305,26 +305,29 @@ where
 }
 
 /// 平台协议端点：同一平台可支持多种协议，每种协议对应不同的 base_url
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+///
+/// serde 双向手写（issue #282 R1a）：JSON `protocol` 键是字符串，静态词表命中时照旧
+/// 解析；词表外的专有上游协议标识原值保留在 `protocol_raw`（`protocol` 字段落
+/// `Protocol::Unknown` 维持 fail closed，不参与路由）。序列化时 `protocol` 键输出
+/// `protocol_raw` 原值（有）或静态 wire 名（无），JSON 形状与输入一致，旧读者不受影响。
+#[derive(Debug, Clone, TS)]
 #[ts(export, export_to = "../../../../src/services/api/types/generated/")]
 pub struct PlatformEndpoint {
     /// Protocol 定义于锁定文件 protocol.rs（c4-protocol 并行任务），本轮不加 TS derive；
     /// 手写 union 落 `types/manual.ts`，此处指向之，禁二次定义漂移源。
     #[ts(type = "import(\"../manual\").Protocol")]
     pub protocol: Protocol,
+    /// 词表外的专有上游协议标识原值；静态协议恒 None。不落 TS（前端只见静态词表）。
+    #[ts(skip)]
+    pub protocol_raw: Option<String>,
     pub base_url: String,
     /// 模拟的客户端类型（用于通过上游客户端校验）。
     /// JSON 驱动字符串（13 entry 见 `defaults/client-types.json`）。
-    /// `deserialize_with` 容错：DB 中历史遗留空串 / null 归一化为 `"default"`，
+    /// 序列化容错在下方手写 impl：DB 中历史遗留空串 / null 归一化为 `"default"`，
     /// 非空未知值原值保留（String arbitrary，前端从 client-types.json 派生
     /// label 时未知 value 直接展示原值，无反序列化失败风险）。
-    #[serde(
-        default = "default_client_type",
-        deserialize_with = "deserialize_client_type_lenient"
-    )]
     pub client_type: ClientType,
     /// 是否为 Coding Plan（针对支持编程代理订阅的平台，如 Kimi Code Plan）
-    #[serde(default)]
     pub coding_plan: bool,
 }
 
@@ -332,6 +335,54 @@ pub struct PlatformEndpoint {
 /// 与旧 enum `#[default] Default` 变体的 serde rename 值一致（向后兼容旧 JSON）。
 fn default_client_type() -> ClientType {
     "default".to_string()
+}
+
+impl Serialize for PlatformEndpoint {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let protocol_str = match &self.protocol_raw {
+            Some(raw) => raw.as_str(),
+            None => &self.protocol.wire_str(),
+        };
+        let mut st = serializer.serialize_struct("PlatformEndpoint", 4)?;
+        st.serialize_field("protocol", protocol_str)?;
+        st.serialize_field("base_url", &self.base_url)?;
+        st.serialize_field("client_type", &self.client_type)?;
+        st.serialize_field("coding_plan", &self.coding_plan)?;
+        st.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for PlatformEndpoint {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Raw {
+            protocol: String,
+            base_url: String,
+            #[serde(
+                default = "default_client_type",
+                deserialize_with = "deserialize_client_type_lenient"
+            )]
+            client_type: ClientType,
+            #[serde(default)]
+            coding_plan: bool,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        let protocol = Protocol::from_db_str(&raw.protocol);
+        // 枚举吞掉信息（词表外）才保留原值；"unknown" 字面量语义与 Unknown 一致，不另存。
+        let protocol_raw = if protocol == Protocol::Unknown && raw.protocol.trim() != "unknown" {
+            Some(raw.protocol)
+        } else {
+            None
+        };
+        Ok(Self {
+            protocol,
+            protocol_raw,
+            base_url: raw.base_url,
+            client_type: raw.client_type,
+            coding_plan: raw.coding_plan,
+        })
+    }
 }
 
 // ─── Platform ──────────────────────────────────────────────
