@@ -1339,6 +1339,8 @@ fn non_manual_quota_source_ignores_manual_budgets() {
 }
 
 // ═══ 合并自 aidog_core/src/test_menubar.rs（原 super = crate::menubar） ═══
+#[cfg(all(target_os = "macos", feature = "menubar"))]
+// 原 test_menubar.rs 声明在 menubar 模块内、同受该 cfg 门保护；整合外提后门须随内容走，否则 Linux/无 menubar feature 下 use crate::menubar 即 E0432。
 #[cfg(test)]
 mod merged_from_menubar {
 //! `menubar` 纯逻辑单测（票 I10）。
