@@ -7,7 +7,7 @@ fn migrated_codes_exclude_core_platforms_and_duplicates() {
     let codes = aidog_db::schema::MIGRATED_PACKAGE_PLATFORM_CODES;
     let unique: HashSet<_> = codes.iter().copied().collect();
     assert_eq!(unique.len(), codes.len());
-    for retained in ["openai", "anthropic", "claude_code", "codex", "magpie", "glm", "kimi", "minimax", "deepseek", "newapi"] {
+    for retained in ["openai", "anthropic", "claude_code", "codex", "magpie", "glm", "kimi", "minimax", "deepseek", "newapi", "passthrough"] {
         assert!(!unique.contains(retained), "retained platform: {retained}");
     }
 }

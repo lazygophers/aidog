@@ -40,9 +40,9 @@ const DELISTED_PLATFORM_CODES: &[&str] = &[
     "cherryin",
 ];
 
-/// #270 精简包迁移：明确随插件包迁出内置清单的平台 code（内置保留 10 家 =
+/// #270 精简包迁移：明确随插件包迁出内置清单的平台 code（内置保留 11 家 =
 /// openai / anthropic / claude_code / codex / magpie / glm / kimi / minimax /
-/// deepseek / newapi，名单 = 全部内置平台 − 保留集）。与 DELISTED_PLATFORM_CODES
+/// deepseek / newapi / passthrough，名单 = 全部内置平台 − 保留集）。与 DELISTED_PLATFORM_CODES
 /// 互斥。平台实际移出内置清单后，旧 bundled 镜像由正常灌种 prune；
 /// 用户平台和分组引用保留，对应插件未启用时该平台不可用。
 pub const MIGRATED_PACKAGE_PLATFORM_CODES: &[&str] = &[
@@ -84,7 +84,6 @@ pub const MIGRATED_PACKAGE_PLATFORM_CODES: &[&str] = &[
     "opencode",
     "opencode_zen",
     "openrouter",
-    "passthrough",
     "pipellm",
     "qianfan",
     "qianfan_coding",

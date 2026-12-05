@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const usage = 'Usage: node scripts/migrate-platform-packages.mjs generate|check <output-directory> <package-version> [source-checkout]';
-const retained = new Set(['openai', 'anthropic', 'claude_code', 'codex', 'magpie', 'glm', 'kimi', 'minimax', 'deepseek', 'newapi']);
+const retained = new Set(['openai', 'anthropic', 'claude_code', 'codex', 'magpie', 'glm', 'kimi', 'minimax', 'deepseek', 'newapi', 'passthrough']);
 const slug = /^[a-z0-9][a-z0-9_-]*$/;
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'), (_key, value) => {
   if (typeof value === 'number' && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
