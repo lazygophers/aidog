@@ -179,7 +179,7 @@ async fn plugin_quota_full_chain_https_proxy_and_persist() {
     let tunnels = Arc::new(AtomicUsize::new(0));
     let proxy = spawn_connect_proxy(tunnels.clone()).await;
 
-    let db = Db::new(":memory:").await.unwrap();
+    let db = aidog_db::test_support::test_db().await;
     install_test_package(&db, "plugquota", &format!("https://127.0.0.1:{upstream}/quota")).await;
     aidog_db::create_plugin_platform_row(&db, PluginPlatformSeed {
         code: "plugquota".into(),
