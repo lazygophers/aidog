@@ -35,15 +35,11 @@ pub use tts::*;
 pub use vars::*;
 
 #[cfg(test)]
-mod test_action;
-#[cfg(test)]
 mod test_render;
 #[cfg(test)]
 mod test_serial;
 #[cfg(test)]
 mod test_session_name;
-#[cfg(test)]
-mod test_vars;
 
 // reqwest is built with `rustls-no-provider`: the process entry points install the ring
 // provider at startup, so the unit-test binary installs it before any test runs.

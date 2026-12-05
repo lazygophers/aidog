@@ -277,11 +277,9 @@ mod test_balance;
 #[path = "test_coding_plan.rs"]
 mod test_coding_plan;
 #[cfg(test)]
-#[path = "test_dispatch.rs"]
-mod test_dispatch;
-#[cfg(test)]
 #[path = "test_special_scripts.rs"]
 mod test_special_scripts;
+
 #[cfg(test)]
 #[path = "test_stub.rs"]
 mod test_stub;

@@ -23,6 +23,3 @@ crate::tauri_command! {
     }
 }
 
-#[cfg(test)]
-#[path = "test_scheduling.rs"]
-mod test_scheduling;

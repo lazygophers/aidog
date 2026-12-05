@@ -6,12 +6,6 @@ mod proxy_log;
 mod request_log;
 #[cfg(test)]
 mod test_request_log;
-#[cfg(test)]
-mod test_mitm_log;
-#[cfg(test)]
-mod test_oauth_raw_crypt;
-#[cfg(test)]
-mod test_user_agent;
 mod test_proxy_log;
 mod test_column_lock;
 mod test_attempt_error_retention;

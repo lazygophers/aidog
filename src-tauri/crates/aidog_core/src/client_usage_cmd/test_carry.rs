@@ -464,3 +464,132 @@ async fn carry_gates_transcribes_and_hands_off() {
     assert_eq!(asked.lock().unwrap().len(), 2, "交接不问版本");
     assert_eq!(counts(&db).await, before, "不写 client_usage.db 与 proxy_log");
 }
+
+// ═══ 合并自 aidog_core/src/client_usage_cmd/test_settings.rs（原 super = crate::client_usage_cmd） ═══
+#[cfg(test)]
+mod merged_from_settings {
+//! 设置子页「客户端会话读取」的读写往返：保留天数 + 允许读取对话原文。
+use crate::client_usage_cmd::*;
+use aidog_db::test_support::three_file_db;
+
+#[tokio::test]
+async fn transcript_consent_defaults_false_and_roundtrips() {
+    let (db, _dir) = three_file_db().await;
+    assert!(!load_transcript_consent(&db).await, "缺省 false");
+    save_transcript_consent(&db, true).await.unwrap();
+    assert!(load_transcript_consent(&db).await, "写 true 读回 true");
+    let raw = aidog_db::get_setting(&db, "client_usage", "transcript_consent").await.unwrap();
+    assert_eq!(raw, Some(serde_json::json!(true)), "存 client_usage/transcript_consent");
+    save_transcript_consent(&db, false).await.unwrap();
+    assert!(!load_transcript_consent(&db).await);
+}
+
+#[tokio::test]
+async fn transcript_consent_does_not_touch_read_gate() {
+    let (db, _dir) = three_file_db().await;
+    save_transcript_consent(&db, true).await.unwrap();
+    let c = load_consent(&db).await;
+    assert!(adapter::codes().all(|code| !consent_allows(&c, code)), "原文开关不改读取闸门");
+}
+
+#[tokio::test]
+async fn retention_defaults_to_90_and_roundtrips() {
+    let (db, _dir) = three_file_db().await;
+    assert_eq!(aidog_db::client_usage::load_retention_days(&db).await, 90);
+    aidog_db::client_usage::save_retention_days(&db, 0).await.unwrap();
+    assert_eq!(aidog_db::client_usage::load_retention_days(&db).await, 0, "0 = 永久");
+}
+}
+
+// ═══ 合并自 aidog_core/src/client_usage_cmd/test_agents.rs（原 super = crate::client_usage_cmd） ═══
+#[cfg(test)]
+mod merged_from_agents {
+//! 票 04：会话详情主线 / 子代理分组。meta.json 夹具落 tempdir，不碰真 ~/.claude。
+use crate::client_usage_cmd::agents::group_agents;
+use aidog_db::{ClientUsageAgentGroup, ClientUsageFileGroup};
+
+fn file(path: &str, side: bool, calls: i64, cost: f64, unpriced: i64) -> ClientUsageFileGroup {
+    ClientUsageFileGroup {
+        source_file_id: path.into(),
+        is_sidechain: side,
+        calls,
+        input_tokens: calls,
+        output_tokens: 2 * calls,
+        cache_read_tokens: 3 * calls,
+        cache_write_tokens: 4 * calls,
+        cost,
+        unpriced_calls: unpriced,
+    }
+}
+
+fn group(kind: &str, id: Option<&str>, ty: Option<&str>, calls: i64, cost: f64, unpriced: i64) -> ClientUsageAgentGroup {
+    ClientUsageAgentGroup {
+        kind: kind.into(),
+        agent_id: id.map(Into::into),
+        agent_type: ty.map(Into::into),
+        calls,
+        input_tokens: calls,
+        output_tokens: 2 * calls,
+        cache_read_tokens: 3 * calls,
+        cache_write_tokens: 4 * calls,
+        cost,
+        unpriced_calls: unpriced,
+    }
+}
+
+#[test]
+fn claude_code_splits_subagents_by_file_and_reads_agent_type_only() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let sub = dir.path().join("s1").join("subagents");
+    std::fs::create_dir_all(&sub).expect("mkdir");
+    std::fs::write(sub.join("agent-a1.meta.json"), r#"{"agentType":"Explore","description":"演示派发文本-机密A"}"#).expect("meta a");
+    std::fs::write(sub.join("agent-b2.meta.json"), r#"{"agentType":"general-purpose","description":"演示派发文本-机密B"}"#).expect("meta b");
+    std::fs::write(sub.join("agent-d4.meta.json"), "not json").expect("meta d");
+    let p = |name: &str| sub.join(name).to_string_lossy().into_owned();
+    let main = dir.path().join("s1.jsonl").to_string_lossy().into_owned();
+
+    let out = group_agents(
+        "claude_code",
+        vec![
+            file(&main, false, 3, 0.75, 0),
+            file(&p("agent-a1.jsonl"), true, 2, 1.0, 1),
+            file(&p("agent-b2.jsonl"), true, 1, 0.5, 0),
+            file(&p("agent-c3.jsonl"), true, 1, 0.0, 1),
+            file(&p("agent-d4.jsonl"), true, 1, 0.25, 0),
+        ],
+    );
+    assert_eq!(
+        out,
+        vec![
+            group("main", None, None, 3, 0.75, 0),
+            group("subagent", Some("a1"), Some("Explore"), 2, 1.0, 1),
+            group("subagent", Some("b2"), Some("general-purpose"), 1, 0.5, 0),
+            group("subagent", Some("c3"), None, 1, 0.0, 1),
+            group("subagent", Some("d4"), None, 1, 0.25, 0),
+        ],
+        "主线单列；子代理按文件拆分，agentType 作名称；缺 meta / 坏 meta 回落 None"
+    );
+    let json = serde_json::to_string(&out).expect("serialize");
+    assert!(!json.contains("机密"), "description 不得进返回值: {json}");
+}
+
+#[test]
+fn non_claude_clients_only_split_main_and_subagent() {
+    for code in ["codex", "gemini_cli", "opencode"] {
+        let out = group_agents(
+            code,
+            vec![
+                file("/x/a.jsonl", false, 2, 0.5, 0),
+                file("/x/s1/subagents/agent-z.jsonl", true, 1, 0.25, 1),
+                file("/x/b.jsonl", true, 3, 1.0, 0),
+                file("/x/c.jsonl", false, 1, 0.25, 1),
+            ],
+        );
+        assert_eq!(
+            out,
+            vec![group("main", None, None, 3, 0.75, 1), group("subagent", None, None, 4, 1.25, 1)],
+            "{code} 只返回主线 / 子代理两组"
+        );
+    }
+}
+}
