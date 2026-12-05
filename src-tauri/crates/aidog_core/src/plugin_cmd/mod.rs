@@ -758,6 +758,7 @@ impl InstalledAdapter {
         pinned: &PinnedPluginEntry,
         wire: &str,
         client_format: &str,
+        response_operation: &str,
         limits: aidog_plugin::RuntimeLimits,
     ) -> Result<Option<(Self, String)>, AdapterCallError> {
         let entry = pinned.entry();
@@ -768,7 +769,7 @@ impl InstalledAdapter {
             let endpoint = format!("default/{index}");
             (ep.get("protocol").and_then(|v| v.as_str()) == Some(wire)
                 && aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_request", client_format).is_ok()
-                && aidog_plugin::ensure_supported(&entry.contract, &endpoint, "convert_response", client_format).is_ok())
+                && aidog_plugin::ensure_supported(&entry.contract, &endpoint, response_operation, client_format).is_ok())
                 .then_some(endpoint)
         }).ok_or_else(|| AdapterCallError::Storage(format!("插件端点不支持双向转换: {wire}, {client_format}")))?;
         let root = crate::shared::aidog_data_dir()?.join("plugins");
