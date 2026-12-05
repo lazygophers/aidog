@@ -6888,6 +6888,18 @@ async fn chat_per_request_price_no_usage_deducts_once() {
         setup_group_with_upstream(&state, gk, &upstream).await;
         let plats = aidog_db::list_platforms(&state.db).await.unwrap();
         let plat_id = plats.iter().find(|p| p.name == "stub").unwrap().id;
+        state
+            .db
+            .platform_write_conn()
+            .call(move |conn| -> rusqlite::Result<()> {
+                conn.execute(
+                    "UPDATE platform SET quota_source = 'auto' WHERE id = ?1",
+                    rusqlite::params![plat_id as i64],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
         let quota = crate::gateway::quota::PlatformQuota {
             success: true,
             error: None,
