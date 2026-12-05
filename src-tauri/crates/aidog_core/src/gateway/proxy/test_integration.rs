@@ -6762,12 +6762,26 @@ async fn aux_request_deducts_balance_by_est_cost() {
             .await
             .unwrap();
         setup_aux_group(&state, gk, &[(&up, slot, Protocol::OpenAI, "a")]).await;
+        // create_platform 缺省落 manual（无 quota 脚本协议），manual 会被 issue #383 的
+        // 回写 CAS 挡住、校准写不进 100；本测走真查回写链，显式 auto
         let plats = aidog_db::list_platforms(&state.db).await.unwrap();
         let plat_id = plats
             .iter()
             .find(|p| p.name == format!("{gk}-a"))
             .unwrap()
             .id;
+        state
+            .db
+            .platform_write_conn()
+            .call(move |conn| -> rusqlite::Result<()> {
+                conn.execute(
+                    "UPDATE platform SET quota_source = 'auto' WHERE id = ?1",
+                    rusqlite::params![plat_id as i64],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
         let quota = crate::gateway::quota::PlatformQuota {
             success: true,
             error: None,
@@ -6874,6 +6888,18 @@ async fn chat_per_request_price_no_usage_deducts_once() {
         setup_group_with_upstream(&state, gk, &upstream).await;
         let plats = aidog_db::list_platforms(&state.db).await.unwrap();
         let plat_id = plats.iter().find(|p| p.name == "stub").unwrap().id;
+        state
+            .db
+            .platform_write_conn()
+            .call(move |conn| -> rusqlite::Result<()> {
+                conn.execute(
+                    "UPDATE platform SET quota_source = 'auto' WHERE id = ?1",
+                    rusqlite::params![plat_id as i64],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
         let quota = crate::gateway::quota::PlatformQuota {
             success: true,
             error: None,
