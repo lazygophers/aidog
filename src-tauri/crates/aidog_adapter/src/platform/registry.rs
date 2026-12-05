@@ -2621,12 +2621,46 @@ static LONGCAT: LongcatAdapter = LongcatAdapter;
 ///   但框架 `classify_upstream_error` 读 error.message/code/type，message 文本仍可参与分类，
 ///   数字 code 的映射语义未证实，不扩展错误分类，保持框架默认。
 ///
-/// 结论：官方文档不可抓取，无可证实的家族级覆写；两成员继承 trait 默认实现。
+/// 结论：国际站文档已核对（2026-11-19，见 SenseNovaEnAdapter 注释），国际版成员
+/// 禁思考带官方 `thinking.type=disabled` 覆写；其余行为继承 trait 默认实现。
 pub struct SenseNovaFamilyAdapter;
 
 impl PlatformAdapter for SenseNovaFamilyAdapter {}
 
+/// 国际版成员：可切换思考模型禁思考时用官方 `thinking.type=disabled`；强制思考模型由 registry 标记。
+struct SenseNovaEnAdapter;
+
+impl PlatformAdapter for SenseNovaEnAdapter {
+    fn apply_disable_thinking(
+        &self,
+        body: &mut Value,
+        disable: bool,
+        wire: &Protocol,
+        upstream_url: &str,
+        forced_thinking: bool,
+    ) {
+        if wire != &Protocol::OpenAI || forced_thinking {
+            return hooks::apply_disable_thinking(body, disable, wire, upstream_url, forced_thinking);
+        }
+        let Some(obj) = body.as_object_mut() else {
+            return;
+        };
+        obj.remove("disable_thinking");
+        if !disable {
+            return;
+        }
+        for key in ["thinking", "reasoning_effort", "enable_thinking"] {
+            obj.remove(key);
+        }
+        obj.insert(
+            "thinking".to_string(),
+            serde_json::json!({"type": "disabled"}),
+        );
+    }
+}
+
 static SENSENOVA: SenseNovaFamilyAdapter = SenseNovaFamilyAdapter;
+static SENSENOVA_EN: SenseNovaEnAdapter = SenseNovaEnAdapter;
 static OPENAI: OpenAIFamilyAdapter = OpenAIFamilyAdapter;
 static ANTHROPIC_FAMILY: AnthropicFamilyAdapter = AnthropicFamilyAdapter;
 static COMPSHARE: CompshareFamilyAdapter = CompshareFamilyAdapter;
@@ -3061,7 +3095,7 @@ static REGISTRY: &[(&str, &dyn PlatformAdapter)] = &[
     ("qianfan", &QIANFAN),
     ("qianfan_coding", &QIANFAN),
     ("sensenova", &SENSENOVA),
-    ("sensenova_en", &SENSENOVA),
+    ("sensenova_en", &SENSENOVA_EN),
     ("shengsuanyun", &SHENGSUANYUN),
     ("siliconflow", &SILICONFLOW),
     ("siliconflow_en", &SILICONFLOW),
@@ -3281,13 +3315,14 @@ mod tencent_family_tests {
 mod sensenova_family_tests {
     use super::*;
 
-    /// 两成员注册了同一家族基座单例，不再回落通用适配（GENERIC 与 deepseek 等平台共享）。
+    /// 两成员各注册专属家族单例：cn 走家族基座，en 走禁思考覆写适配器（SenseNovaEnAdapter），
+    /// 均不回落通用适配（GENERIC 与 deepseek 等平台共享）。
     #[test]
-    fn members_share_registered_family_adapter() {
+    fn members_use_registered_family_adapters() {
         let cn = lookup("sensenova").expect("SenseNova adapter must be registered");
         let en = lookup("sensenova_en").expect("SenseNova En adapter must be registered");
 
-        assert!(std::ptr::eq(cn, en));
+        assert!(!std::ptr::eq(cn, en));
         // GENERIC 也是显式注册项（lookup 对它同样 Some），须断言成员不再回落通用适配。
         // 对照件用 devin（issue 153 起为专属单例但零覆写，行为仍与 GENERIC 等价）。
         assert!(!std::ptr::eq(cn, adapter_for("devin")));
