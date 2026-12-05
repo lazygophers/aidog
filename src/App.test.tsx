@@ -178,40 +178,13 @@ describe("路由行为（票 B）", () => {
   });
 });
 
-// ── 批次 13 补测：全局事件接线（NOTIF_SPEAK / deep-link / 更新提示 / nav-reset / topbar）──
+// ── 批次 13 补测：全局事件接线（deep-link / 更新提示 / nav-reset / topbar）──
 
 describe("App 事件接线（批次 13）", () => {
   afterEach(() => {
     h.isTauri.mockReturnValue(false);
     h.updateCb = null;
     delete (window as unknown as { __aidogDeepLink?: unknown }).__aidogDeepLink;
-    Reflect.deleteProperty(window, "speechSynthesis");
-    Reflect.deleteProperty(window, "SpeechSynthesisUtterance");
-  });
-
-  it("NOTIF_SPEAK：WebSpeech 朗读 + 空文本短路 + 播报异常吞错", async () => {
-    const speak = vi.fn();
-    (window as unknown as { speechSynthesis: unknown }).speechSynthesis = { speak };
-    class FakeUtterance {
-      text: string;
-      constructor(text: string) { this.text = text; }
-    }
-    (window as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance = FakeUtterance;
-    renderApp(["/home"]);
-    await screen.findByTestId("page-stub-home");
-    // 未挂完 handler 前不发
-    const speakHandler = h.listenHandlers["notif-speak"];
-    expect(speakHandler).toBeTruthy();
-    speakHandler!({ payload: "" });   // 空文本 → 短路
-    expect(speak).not.toHaveBeenCalled();
-    speakHandler!({ payload: "播报一下" });
-    expect(speak).toHaveBeenCalledTimes(1);
-    // speak 抛错 → console.error 兜底
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    speak.mockImplementation(() => { throw new Error("tts-broken"); });
-    speakHandler!({ payload: "再播一次" });
-    await waitFor(() => expect(errSpy).toHaveBeenCalled());
-    errSpy.mockRestore();
   });
 
   it("aidog-deep-link：缓存 + 分发 + platform/mcp/skill 三路导航；桌面形态 emit ui-ready", async () => {

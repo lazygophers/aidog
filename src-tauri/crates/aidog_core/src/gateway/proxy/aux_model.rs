@@ -633,6 +633,7 @@ pub(crate) async fn handle_aux_model(
         Some(&sched_ctx),
         spec.kind,
         client.clone(),
+        None,
     )
     .await
     {
@@ -653,6 +654,7 @@ pub(crate) async fn handle_aux_model(
         spec.kind,
         &requested_model,
         client,
+        candidate_set.inputs.clone(),
         candidates,
     );
     let mut attempts: Vec<ProxyAttempt> = Vec::new();
@@ -973,6 +975,7 @@ async fn aux_attempt(
                 candidate_total: scope.candidate_total,
                 // 票 07：生图审核拒绝按模型类裁决（judge 生图特例分岔）。
                 image: matches!(spec.kind, RequestKind::Image),
+                adapter_wire: None,
             },
         )
         .await
@@ -1134,6 +1137,7 @@ async fn aux_attempt(
         0.0, // tools 按次费与 aux 请求无关
         request_units,
         true, // 额度窗口执行范围：向量化 / 重排序计入
+        None,
         tracing::Span::current(),
     );
 
@@ -1348,6 +1352,7 @@ impl Drop for ImageStreamGuard {
             0.0,
             units,
             true,
+            None,
             tracing::Span::current(),
         );
         // 终态落库走同步入队（queue_upsert_log 非阻塞；est_cost 在队列写库时按 registry 价计算）。

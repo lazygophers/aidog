@@ -926,7 +926,7 @@ fn ticket09_text_only_no_regression() {
 
 // ─── ticket 07: 富流式 SSE parse 侧 ───
 
-use crate::converter::response::parse_upstream_sse;
+use crate::converter::parse_upstream_sse;
 
 /// Anthropic 真实 SSE chunk 序列 → 中立事件序列（文本+thinking+工具混合）
 #[test]
@@ -1131,7 +1131,7 @@ fn ticket07_text_only_sse_no_regression() {
 
 // ─── ticket 08: 富流式 SSE to_sse 状态机 ───
 
-use crate::converter::response::AnthropicSseState;
+use crate::converter::AnthropicSseState;
 
 /// 中立事件流（文本+思考+工具分片）→ Anthropic SSE 逐 chunk 断言：
 /// block index 连续分配、thinking block、tool content_block_start/stop、input_json_delta 分片
@@ -1276,7 +1276,7 @@ fn ticket08_multi_tool_interleaved() {
     // OpenAI：出站 tool_calls[].index 用中立 index，无状态即可
     let openai_frames: Vec<String> = events
         .iter()
-        .filter_map(|e| crate::converter::response::to_client_sse(e, &Protocol::OpenAI, "m"))
+        .filter_map(|e| crate::converter::to_client_sse(e, &Protocol::OpenAI, "m"))
         .collect();
     let o = openai_frames.join("");
     assert!(o.contains("\"id\":\"a\"") && o.contains("\"id\":\"b\""));
@@ -2418,4 +2418,59 @@ fn fa11_cache_control_sample_shape_survives_anthropic_conversion() {
     // （DB 实测 anthropic→openai 1297 条入站带标记、出站 0 条，本断言锁住这个现状）。
     let (oa, _) = convert_request(&req, &Protocol::OpenAI, &Protocol::OpenAI);
     assert!(!oa.to_string().contains("cache_control"), "{oa}");
+}
+
+// ═══ 合并自 aidog_adapter/src/converter/test_wire_convert.rs（原 super = crate::converter） ═══
+#[cfg(test)]
+mod merged_from_wire_convert {
+//! 宿主转换层测试（issue 261）：`Protocol` ↔ SDK `WireProtocol` 双向转换，
+//! 含词表外值行为断言。全部本地构造，无真实外呼。
+
+use aidog_db::models::Protocol;
+use aidog_protocol::WireProtocol;
+
+use crate::converter::{protocol_from_wire, to_wire};
+
+#[test]
+fn wire_roundtrip_for_wire_and_platform_variants() {
+    // wire 协议（endpoint 可用）与平台变体都要能双向走（wire_str 同源，词表不漂移）
+    let cases = [
+        Protocol::Anthropic,
+        Protocol::OpenAI,
+        Protocol::OpenAIResponses,
+        Protocol::OpenAICompletions,
+        Protocol::Gemini,
+        Protocol::TypeSafe,
+        Protocol::GlmCoding,
+        Protocol::KimiCoding,
+        Protocol::Devin,
+        Protocol::Unknown,
+    ];
+    for p in cases {
+        let w = to_wire(&p);
+        assert_eq!(protocol_from_wire(&w), p, "roundtrip failed for {w}");
+    }
+}
+
+#[test]
+fn to_wire_uses_serde_rename_vocabulary() {
+    assert_eq!(to_wire(&Protocol::Anthropic).as_str(), "anthropic");
+    assert_eq!(to_wire(&Protocol::OpenAIResponses).as_str(), "openai_responses");
+    assert_eq!(to_wire(&Protocol::GlmCoding).as_str(), "glm_coding");
+}
+
+#[test]
+fn out_of_vocabulary_wire_name_maps_to_unknown() {
+    // 词表外 wire 名：SDK 侧合法保留（OpenAI 族兜底），宿主侧映射 Protocol::Unknown
+    let w = WireProtocol::from_wire_str("no_such_wire_protocol");
+    assert_eq!(protocol_from_wire(&w), Protocol::Unknown);
+}
+
+#[test]
+fn sdk_wire_name_without_host_enum_variant() {
+    // SDK 任意 wire 名都能被宿主层消化（Unknown 回落），不 panic
+    let w = WireProtocol::from_wire_str("  future_wire  ");
+    assert_eq!(w.as_str(), "future_wire");
+    assert_eq!(protocol_from_wire(&w), Protocol::Unknown);
+}
 }

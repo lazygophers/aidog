@@ -291,8 +291,9 @@ pub type WriteFailure = (String, String);
 /// 同步路径请用 [`upsert_model_entries_best_effort`]。
 ///
 /// 来源列（#264）：这是内置灌种路径，INSERT 不带 `source` → 新行落列 DEFAULT
-/// `'bundled'`；ON CONFLICT UPDATE 不触碰 `source`，同键外装行的来源标签保留。
-/// 插件写入路径（#275 起）须显式写自己的来源值。
+/// `'bundled'`；ON CONFLICT 仅当既有行 `source = 'bundled'` 才改写——同键外装行
+/// （已获准的覆盖 / 外装条目）的来源标签与数据都原样保留，bundled 真值不静默改写
+/// 外装内容。插件写入路径（#275 起）须显式写自己的来源值。
 #[track_caller]
 pub fn upsert_model_entries(
     db: &Db,
@@ -313,7 +314,11 @@ pub fn upsert_model_entries(
                        canonical_model = ?3, family = ?4, version = ?5, predecessor = ?6,
                        capabilities = ?7, builtin_tools_excluded = ?8,
                        max_input_tokens = ?9, max_output_tokens = ?10, context_window = ?11,
-                       official = ?12, price_data = ?13, updated_at = ?14, display_name = ?15, deleted_at = 0",
+                       official = ?12, price_data = ?13, updated_at = ?14, display_name = ?15, deleted_at = 0
+                     WHERE EXISTS(SELECT 1 FROM model_entry t
+                                  WHERE t.platform_code = excluded.platform_code
+                                    AND t.model_id = excluded.model_id
+                                    AND t.source = 'bundled')",
                 )?;
                 for e in &entries {
                     stmt.execute(params![
@@ -371,7 +376,11 @@ pub fn upsert_model_entries_best_effort(
                        canonical_model = ?3, family = ?4, version = ?5, predecessor = ?6,
                        capabilities = ?7, builtin_tools_excluded = ?8,
                        max_input_tokens = ?9, max_output_tokens = ?10, context_window = ?11,
-                       official = ?12, price_data = ?13, updated_at = ?14, display_name = ?15, deleted_at = 0",
+                       official = ?12, price_data = ?13, updated_at = ?14, display_name = ?15, deleted_at = 0
+                     WHERE EXISTS(SELECT 1 FROM model_entry t
+                                  WHERE t.platform_code = excluded.platform_code
+                                    AND t.model_id = excluded.model_id
+                                    AND t.source = 'bundled')",
                 )?;
                 for e in &entries {
                     let r = stmt.execute(params![
@@ -413,8 +422,8 @@ pub fn upsert_model_entries_best_effort(
 /// DB 旧行原样保留（票 12 的 best-effort 语义靠「不调用」实现，不靠部分字段合并）。
 /// 单行写失败只记账并继续（票 13-F）。返回 `(成功行数, 失败清单)`。
 ///
-/// 来源列同 [`upsert_model_entries`]：新行 DEFAULT `'bundled'`，ON CONFLICT 不触碰
-/// `source`（#264）。
+/// 来源列同 [`upsert_model_entries`]：新行 DEFAULT `'bundled'`，ON CONFLICT 仅当既有
+/// 行 `source = 'bundled'` 才改写，同键外装行的来源标签与数据原样保留（#264）。
 ///
 /// 写完作废 preset 缓存：热路径的 `effective_presets()` 会退回 bundled，
 /// 直到调用方跑 [`refresh_presets_cache`] 把新值装回去。
@@ -435,7 +444,9 @@ pub fn upsert_platform_presets(
                     let mut stmt = tx.prepare(
                         "INSERT INTO platform_preset (code, preset_data, created_at, updated_at, deleted_at)
                          VALUES (?1, ?2, ?3, ?3, 0)
-                         ON CONFLICT(code) DO UPDATE SET preset_data = ?2, updated_at = ?3, deleted_at = 0",
+                         ON CONFLICT(code) DO UPDATE SET preset_data = ?2, updated_at = ?3, deleted_at = 0
+                         WHERE EXISTS(SELECT 1 FROM platform_preset t
+                                      WHERE t.code = excluded.code AND t.source = 'bundled')",
                     )?;
                     for p in &presets {
                         match stmt.execute(params![p.code, p.preset_data, ts]) {
@@ -791,6 +802,36 @@ pub fn prune_platform_presets<'a>(
     }
 }
 
+/// 删除指定来源的全部镜像行（#264 卸载恢复用，供 `price_sync.rs::
+/// restore_bundled_after_uninstall` 调）：model_entry + platform_preset 两表硬删
+/// （对齐 prune 语义），随后由调用方立即灌种补回内置行。返回删除总行数。
+#[track_caller]
+pub fn delete_mirror_rows_by_source<'a>(
+    db: &'a Db,
+    source: &'a str,
+) -> impl std::future::Future<Output = Result<u32, String>> + 'a {
+    let source = source.to_string();
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_traced(None, __db_caller, move |conn| {
+            let tx = conn.unchecked_transaction()?;
+            let mut removed =
+                tx.execute("DELETE FROM model_entry WHERE source = ?1", params![source])? as u32;
+            removed += tx
+                .execute("DELETE FROM platform_preset WHERE source = ?1", params![source])?
+                as u32;
+            tx.commit()?;
+            Ok(removed)
+        })
+        .await
+        .map_err(|e| format!("delete mirror rows by source: {e}"))
+        .inspect(|_| {
+            db.invalidate_model_entry_cache();
+            crate::registry::invalidate_presets_cache();
+        })
+    }
+}
+
 /// 列平台预设裸行（无 bundled 兜底）。空 = DB 从未同步过。
 #[track_caller]
 pub fn select_platform_presets(
@@ -838,12 +879,32 @@ pub async fn presets_doc_json(db: &Db) -> Result<String, String> {
 
 /// [`presets_doc_json`] 的未序列化版本（调用方只需查其中一两个字段时别再解析一遍文本）。
 pub async fn presets_doc_value(db: &Db) -> Result<serde_json::Value, String> {
-    let rows = select_platform_presets(db).await?;
+    presets_doc_value_inner(db, true).await
+}
+
+pub(crate) async fn presets_doc_value_inner(db: &Db, hide_disabled: bool) -> Result<serde_json::Value, String> {
+    let mut rows = select_platform_presets(db).await?;
+    // 停用包的平台不进文档（#363 添加平台入口声明层）：DB 行剔除 + bundled 不补回
+    // （含被包覆盖的内置 code）；平台 status 三态不受影响，路由排除归 #267+。
+    let disabled_owned = if hide_disabled {
+        crate::disabled_package_platform_codes(db).await?
+    } else {
+        Vec::new()
+    };
+    let disabled: Vec<&str> = disabled_owned.iter().map(|s| s.as_str()).collect();
+    if !disabled.is_empty() {
+        rows.retain(|r| !disabled.contains(&r.code.as_str()));
+    }
     let last_updated = rows.iter().map(|r| r.updated_at).max().map(|ms| ms / 1000);
-    Ok(crate::registry::merge_presets_doc(
+    // sideload 行（插件包）无条件胜 bundled，不比 last_updated（#259 审查修复）。
+    let sideload_owned = crate::sideload_preset_codes(db).await?;
+    let sideload: Vec<&str> = sideload_owned.iter().map(|s| s.as_str()).collect();
+    Ok(crate::registry::merge_presets_doc_with_sideload(
         rows.iter()
             .map(|r| (r.code.as_str(), r.preset_data.as_str())),
         last_updated,
+        &sideload,
+        &disabled,
     ))
 }
 
@@ -852,13 +913,13 @@ pub async fn presets_doc_value(db: &Db) -> Result<serde_json::Value, String> {
 /// logo 懒加载这类「只查一个协议的一两个字段」的场景走它，别为一次查询重建整篇文档。
 pub async fn preset_entry(db: &Db, code: &str) -> Result<Option<serde_json::Value>, String> {
     let owned = code.to_string();
-    let row: Option<String> = db
+    let row: Option<(String, String)> = db
         .call_read_traced(None, std::panic::Location::caller(), move |conn| {
             conn
                 .query_row(
-                    "SELECT preset_data FROM platform_preset WHERE code = ?1 AND deleted_at = 0",
+                    "SELECT preset_data, source FROM platform_preset WHERE code = ?1 AND deleted_at = 0",
                     params![owned],
-                    |r| r.get::<_, String>(0),
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
                 )
                 .optional()
         })
@@ -868,8 +929,12 @@ pub async fn preset_entry(db: &Db, code: &str) -> Result<Option<serde_json::Valu
         .get("protocols")
         .and_then(|p| p.get(code))
         .cloned();
-    if let Some(raw) = row {
+    if let Some((raw, source)) = row {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+            // sideload（插件包）行无条件返回 DB 内容，不比 bundled 戳（#259 审查修复）。
+            if source != "bundled" {
+                return Ok(Some(v));
+            }
             let stamp = |x: Option<&serde_json::Value>| {
                 x.and_then(|v| v.get("last_updated"))
                     .and_then(serde_json::Value::as_i64)
@@ -888,7 +953,7 @@ pub async fn preset_entry(db: &Db, code: &str) -> Result<Option<serde_json::Valu
 /// 把 DB 里的 preset 合并视图装进进程内缓存，供热路径 `effective_presets()` 同步读取。
 /// 启动时与每轮 registry / logo 同步写库之后各跑一次。
 pub async fn refresh_presets_cache(db: &Db) -> Result<(), String> {
-    crate::registry::store_presets_cache(presets_doc_value(db).await?);
+    crate::registry::store_presets_cache(presets_doc_value_inner(db, false).await?);
     Ok(())
 }
 
@@ -900,11 +965,14 @@ pub async fn model_info_snapshot(db: &Db) -> Result<ModelInfoSnapshot, String> {
         .iter()
         .map(|e| (e.platform_code.as_str(), e.model_id.as_str()))
         .collect();
-    let entries = list_model_entries(db, None).await?;
+    let disabled = crate::disabled_package_platform_codes(db).await?;
+    let mut entries = list_model_entries(db, None).await?;
+    entries.retain(|entry| !disabled.contains(&entry.platform_code));
     let bundled = entries
         .iter()
         .any(|e| !db_keys.contains(&(e.platform_code.as_str(), e.model_id.as_str())));
-    let platforms = list_platform_presets(db).await?;
+    let mut platforms = list_platform_presets(db).await?;
+    platforms.retain(|platform| !disabled.contains(&platform.code));
     // 有模型条目却没有 platform.json 的 code = `index.json` 的 pricing_only 来源
     // （litellm / meta / mistral），是比价参考而非可选平台。
     let selectable: std::collections::HashSet<&str> =

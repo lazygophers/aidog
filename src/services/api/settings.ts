@@ -29,9 +29,6 @@ export const getManagedPaths = (): Promise<string[]> =>
 
 /** 单次平台尝试快照（proxy_log.attempts JSON 数组元素）。 */
 
-
-export const NOTIF_SPEAK = "notif-speak";
-
 // ─── Settings API ──────────────────────────────────────────
 
 

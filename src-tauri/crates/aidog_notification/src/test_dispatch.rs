@@ -328,6 +328,42 @@ async fn permission_request_default_template_uses_action() {
     assert_eq!(r.body, "P 有问题请你做选择");
 }
 
+/// R1（issue #344）：语音总开关关闭 → TTS 渠道不启动播放（无 start 事件）；
+/// 对照开 → 假执行器收到启动（不真出声）。
+#[tokio::test]
+async fn tts_disabled_does_not_start_audio() {
+    let _g = crate::audio::audio_test_lock().await;
+    let db = mem_db().await;
+    crate::audio::set_timeouts(5_000, 5_000);
+    let audio = crate::audio::test_audio();
+    audio.lock().unwrap().events.clear();
+    set_rules(&db, |s| {
+        s.tts_enabled = false;
+        s.rules = vec![user_rule("r1-off", "task_complete", vec![Channel::Tts], 0, false)];
+    })
+    .await;
+    let r = dispatch(&db, None, None, "task_complete", None, &vars(&[("project", "P")])).await;
+    assert!(!r.tts);
+    assert!(
+        audio.lock().unwrap().events.iter().all(|(_, ph, _)| *ph != "start"),
+        "语音关闭时不得启动播放: {:?}",
+        audio.lock().unwrap().events
+    );
+    // 对照：总开关开（规则 id 不同避开 dedup gate）→ 假执行器收到 start。
+    set_rules(&db, |s| {
+        s.tts_enabled = true;
+        s.rules = vec![user_rule("r1-on", "task_complete", vec![Channel::Tts], 0, false)];
+    })
+    .await;
+    let r2 = dispatch(&db, None, None, "task_complete", None, &vars(&[("project", "P")])).await;
+    assert!(r2.tts);
+    assert!(
+        audio.lock().unwrap().events.iter().any(|(_, ph, _)| *ph == "start"),
+        "开启对照应有播放启动: {:?}",
+        audio.lock().unwrap().events
+    );
+}
+
 #[tokio::test]
 async fn notification_permission_prompt_dedup() {
     let db = mem_db().await;
@@ -347,4 +383,162 @@ async fn notification_permission_prompt_dedup() {
     .await;
     let r = dispatch(&db, None, Some("Notification"), "", None, &v).await;
     assert!(r.popup && r.tts);
+}
+
+// ═══ 合并自 aidog_notification/src/test_vars.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_vars {
+use crate::*;
+use std::collections::HashMap;
+
+fn vars_from_vars(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+    pairs
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+}
+
+#[test]
+fn substitute_known_and_unknown() {
+    let v = vars_from_vars(&[("project", "aidog"), ("status", "done")]);
+    assert_eq!(substitute_vars("{project} {status}", &v), "aidog done");
+    // 未知占位保留
+    assert_eq!(substitute_vars("{project} {time}", &v), "aidog {time}");
+    // 无占位
+    assert_eq!(substitute_vars("plain text", &v), "plain text");
+    // 非法键（含空格）原样保留
+    assert_eq!(substitute_vars("{not a key}", &v), "{not a key}");
+    // 孤立 {
+    assert_eq!(substitute_vars("a { b", &v), "a { b");
+    // 多字节中文不被切断
+    assert_eq!(
+        substitute_vars("项目 {project} 完成", &v),
+        "项目 aidog 完成"
+    );
+}
+
+#[test]
+fn substitute_all_vars() {
+    let v = vars_from_vars(&[
+        ("project", "p"),
+        ("status", "s"),
+        ("time", "t"),
+        ("session", "se"),
+        ("group", "g"),
+    ]);
+    assert_eq!(
+        substitute_vars("{project}/{status}/{time}/{session}/{group}", &v),
+        "p/s/t/se/g"
+    );
+}
+
+#[test]
+fn optional_prefix_placeholder() {
+    let named = vars_from_vars(&[("project", "aidog"), ("session_name", "托盘重做")]);
+    let empty = vars_from_vars(&[("project", "aidog"), ("session_name", "")]);
+    let missing = vars_from_vars(&[("project", "aidog")]);
+    let tpl = "{project}{ · |session_name} 完成";
+    for f in [substitute_vars, substitute_vars_fill_empty] {
+        assert_eq!(f(tpl, &named), "aidog · 托盘重做 完成");
+        assert_eq!(f(tpl, &empty), "aidog 完成");
+        // 类型路径也不保留缺失的可选占位
+        assert_eq!(f(tpl, &missing), "aidog 完成");
+    }
+    // 普通占位语义不变：类型路径保留未知，事件路径置空
+    assert_eq!(substitute_vars("{x}", &missing), "{x}");
+    assert_eq!(substitute_vars_fill_empty("{x}", &missing), "");
+    // 前缀含空格 / 与普通占位混用 / 多个可选占位
+    let v = vars_from_vars(&[("a", "1"), ("b", "")]);
+    assert_eq!(substitute_vars("[{ - |a}][{ - |b}]{a}", &v), "[ - 1][]1");
+    // 变量名非法 → 原样；前缀含 '{' → 内层 '{' 不被吞
+    assert_eq!(substitute_vars("{p|bad name}", &v), "{p|bad name}");
+    assert_eq!(substitute_vars("{{ -|a}", &v), "{ -1");
+}
+}
+
+// ═══ 合并自 aidog_notification/src/test_action.rs（原 super = crate） ═══
+#[cfg(test)]
+mod merged_from_action {
+use crate::action::*;
+use aidog_db::models::NotificationSettings;
+use std::collections::HashMap;
+use aidog_i18n::Lang;
+
+const ZH: Lang = Lang::ZhCn;
+
+fn v(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+    pairs.iter().map(|(k, x)| (k.to_string(), x.to_string())).collect()
+}
+
+fn perm(tool: &str) -> Option<String> {
+    derive_action("PermissionRequest", &v(&[("tool_name", tool)]), ZH)
+}
+
+#[test]
+fn permission_action_per_tool() {
+    let cases = [
+        ("AskUserQuestion", "有问题请你做选择"),
+        ("ExitPlanMode", "计划已就绪，请批准"),
+        ("Bash", "请求运行命令"),
+        ("PowerShell", "请求运行命令"),
+        ("Edit", "请求修改文件"),
+        ("NotebookEdit", "请求修改文件"),
+        ("Write", "请求写入文件"),
+        ("WebFetch", "请求访问网页"),
+        ("WebSearch", "请求联网搜索"),
+        ("Agent", "请求启动子代理"),
+        ("mcp__github__create_issue", "请求调用 github 的 create_issue"),
+        ("mcp__plugin_x_y__do__it", "请求调用 plugin_x_y 的 do__it"),
+        ("MultiEdit", "请求授权使用 MultiEdit"),
+    ];
+    for (tool, want) in cases {
+        assert_eq!(perm(tool).as_deref(), Some(want), "{tool}");
+    }
+    // 缺 tool_name → 不派生（模板 fill_empty 兜底）
+    assert_eq!(derive_action("PermissionRequest", &v(&[]), ZH), None);
+    // 非目标事件不派生
+    assert_eq!(derive_action("Stop", &v(&[("tool_name", "Bash")]), ZH), None);
+}
+
+#[test]
+fn notification_action_per_type() {
+    let a = |t: &str, m: &str| derive_action("Notification", &v(&[("notification_type", t), ("message", m)]), ZH);
+    assert_eq!(a("idle_prompt", "x").as_deref(), Some("空闲一分钟了，在等你回话"));
+    assert_eq!(a("elicitation_dialog", "x").as_deref(), Some("MCP 服务请你填写信息"));
+    assert_eq!(a("permission_prompt", "x").as_deref(), Some("还在等你授权"));
+    assert_eq!(a("plugin_notification", "raw msg").as_deref(), Some("raw msg"));
+    assert_eq!(a("weird", "raw msg").as_deref(), Some("raw msg"));
+    assert_eq!(a("weird", "").as_deref(), Some("Claude Code 有新通知"));
+}
+
+#[test]
+fn duplicate_permission_prompt_branches() {
+    let n = v(&[("notification_type", "permission_prompt")]);
+    let mut s = NotificationSettings::default();
+    // per_event 缺省 → PermissionRequest 默认 ON
+    assert!(is_duplicate_permission_prompt("Notification", &n, &s));
+    // 其它类型 / 其它事件不去重
+    assert!(!is_duplicate_permission_prompt("Notification", &v(&[("notification_type", "idle_prompt")]), &s));
+    assert!(!is_duplicate_permission_prompt("Stop", &n, &s));
+    // 显式关闭 PermissionRequest → 照常提醒
+    s.per_event.insert(
+        "PermissionRequest".into(),
+        serde_json::from_value(serde_json::json!({ "enabled": false })).unwrap(),
+    );
+    assert!(!is_duplicate_permission_prompt("Notification", &n, &s));
+}
+
+#[test]
+fn action_follows_lang() {
+    let en = |e: &str, p: &[(&str, &str)]| derive_action(e, &v(p), Lang::EnUs);
+    assert_eq!(en("PermissionRequest", &[("tool_name", "Bash")]).as_deref(), Some("wants to run a command"));
+    assert_eq!(
+        en("PermissionRequest", &[("tool_name", "mcp__github__create_issue")]).as_deref(),
+        Some("wants to call create_issue on github")
+    );
+    assert_eq!(en("PermissionRequest", &[("tool_name", "MultiEdit")]).as_deref(), Some("wants permission to use MultiEdit"));
+    assert_eq!(en("Notification", &[("notification_type", "weird")]).as_deref(), Some("Claude Code has a new notification"));
+    // 用户 / 上游原文（message）不翻译。
+    assert_eq!(en("Notification", &[("notification_type", "weird"), ("message", "原文")]).as_deref(), Some("原文"));
+}
 }

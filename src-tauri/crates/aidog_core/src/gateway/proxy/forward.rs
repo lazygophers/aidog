@@ -94,6 +94,7 @@ pub(crate) async fn forward_attempt_model(
             state,
             &route,
             source_protocol,
+            is_stream,
             orig_headers,
             attempts,
             attempt_start,
@@ -132,9 +133,17 @@ pub(crate) async fn forward_attempt_model(
     // 票 10：预取两处出站整形读库进 OutboundCtx（M4「单入口 shape(body)」落选形状的前置：
     // 读库进 ctx 后整形链可再收成纯函数单入口）。上限按 (平台协议裸名, 实际请求模型) 查
     // model_entry —— 同一模型在不同平台上限可不同。
+    // issue #278：插件平台 model_entry 按插件原始 code 落库（install_plugin_package），
+    // 出站闸门读条目改按插件 code 查；标准平台维持 wire 裸名（「出站读取类按 wire 协议裸名查」）。
+    let gate_key = if route.platform.platform_type == Protocol::Unknown {
+        route.plugin_entry.as_ref().map(|p| p.entry().code.clone())
+    } else {
+        None
+    }
+    .unwrap_or_else(|| route.platform.platform_type.wire_str());
     let model_max = aidog_db::model_max_output_tokens(
         &state.db,
-        &route.platform.platform_type.wire_str(),
+        &gate_key,
         &actual_model,
     )
     .await
@@ -142,18 +151,18 @@ pub(crate) async fn forward_attempt_model(
     .flatten();
     let model_forces_thinking = model_forces_thinking(
         &state.db,
-        &route.platform.platform_type.wire_str(),
+        &gate_key,
         &actual_model,
     )
     .await;
     let supported_reasoning_efforts = model_supported_reasoning_efforts(
         &state.db,
-        &route.platform.platform_type.wire_str(),
+        &gate_key,
         &actual_model,
     )
     .await;
 
-    let Prepared { mut req_body, url } = match prepare_outbound(OutboundCtx {
+    let Prepared { mut req_body, url, plugin } = match prepare_outbound(OutboundCtx {
         state,
         group,
         route: &route,
@@ -162,6 +171,7 @@ pub(crate) async fn forward_attempt_model(
         req_value,
         header_injects: &mut header_injects,
         target: &target,
+        source_protocol,
         actual_model: actual_model.clone(),
         model_max,
         model_forces_thinking,
@@ -294,6 +304,8 @@ pub(crate) async fn forward_attempt_model(
                 ttfb_ms: Some(ttfb_ms),
                 candidate_total,
                 image: false,
+                adapter_wire: (route.platform.platform_type == Protocol::Unknown)
+                    .then(|| super::outbound_assemble::outbound_adapter_key(&route.platform.platform_type, target.target_protocol_enum)),
             },
         )
         .await;
@@ -302,7 +314,8 @@ pub(crate) async fn forward_attempt_model(
     // ── 2xx：状态码成功，但「200 + 空/无效响应」按决策 B 仍当作失败重试。──
     // 成功记账（record_success / 恢复 auto_disabled / 清 strike / attempts.push 成功 / log.attempts）
     // 推迟到「确认非空有效响应」之后，由 commit_2xx_success! 宏统一执行（避免重复且保证仅真成功才记账）。
-    let attempt_latency_ms = attempt_start.elapsed().as_millis() as i64;
+    // f64 毫秒：as_millis 截断会把亚毫秒成功请求记成 0，EMA 恒 0（CI 偶发红根因）。
+    let attempt_latency_ms = attempt_start.elapsed().as_secs_f64() * 1000.0;
 
     // 决策 B 失败（200 空响应）时记一次失败 attempt 并 failover；候选耗尽则返回 502。
     // 不降权（2026-09-15 用户裁决）：不计熔断、不 auto_disable，仅 inflight-1。
@@ -332,7 +345,7 @@ pub(crate) async fn forward_attempt_model(
                 platform_name: route.platform.name.clone(),
                 status_code: 200,
                 error: $reason.to_string(),
-                duration_ms: attempt_latency_ms,
+                duration_ms: attempt_latency_ms as i64,
                 ts: attempt_ts,
                 model: Some(route.target_model.clone()),
                 ..Default::default()
@@ -381,8 +394,9 @@ pub(crate) async fn forward_attempt_model(
     }
 
     // forward_attempt 本次路由决策的协议/模型元数据，finish_nonstream / finish_stream 共用（见 finish.rs::AttemptCtx）。
-    let attempt_ctx = AttemptCtx {
+    let mut attempt_ctx = AttemptCtx {
         source_protocol: source_protocol.clone(),
+        plugin,
         target_protocol: target.target_protocol_enum.clone(),
         same_protocol_passthrough: target.same_protocol_passthrough,
         coding_plan: target.coding_plan,
@@ -446,6 +460,10 @@ pub(crate) async fn forward_attempt_model(
     let mut peek_text = String::new();
     let mut peek_bytes = 0usize;
     let peek_decision = loop {
+        // 插件流从 2xx 响应头开始就固定本次尝试，宿主通用探测不识别其事件。
+        if route.plugin_entry.is_some() {
+            break StreamPeek::Meaningful;
+        }
         match upstream_stream.next().await {
             Some(Ok(chunk)) => {
                 peek_bytes += chunk.len();
@@ -492,7 +510,7 @@ pub(crate) async fn forward_attempt_model(
             log_settings,
             group,
             &route,
-            &attempt_ctx,
+            &mut attempt_ctx,
             &upstream_resp_headers,
             start,
             mw_restore,
@@ -568,6 +586,53 @@ async fn model_supported_reasoning_efforts(
 // 阶段早退使用 StageExit，由 forward_attempt 转成外层 AttemptOutcome；保留原早退副作用。
 
 /// 阶段 1：端点选择（含 UA 透传分支）+ target_protocol 合法性 / base_url guard。
+/// issue #262：插件平台（platform_type=Unknown）跨协议端点选择——按活动包清单契约选
+/// 「客户端格式下双向转换均 supported」的端点协议，再在平台端点表取同协议实存端点。
+/// 选择失败返回 None（维持现有 route fail 兜底），与 candidates.rs::verify_plugin_wire
+/// 的跨协议放行同一契约口径。
+fn plugin_response_operation(is_stream: bool) -> &'static str {
+    if is_stream { "parse_sse" } else { "convert_response" }
+}
+
+fn select_plugin_cross_endpoint<'a>(
+    route: &'a RouteResult,
+    source_protocol: &Protocol,
+    response_operation: &str,
+) -> Option<&'a super::models::PlatformEndpoint> {
+    let entry = route.plugin_entry.as_ref()?.entry();
+    entry.wasm.as_ref()?;
+    let client_format = crate::plugin_cmd::client_format_for_wire(source_protocol);
+    route
+        .platform
+        .endpoints
+        .iter()
+        .find(|pe| {
+            entry
+                .preset
+                .get("endpoints")
+                .and_then(|v| v.get("default"))
+                .and_then(|v| v.as_array())
+                .is_some_and(|endpoints| {
+                    endpoints.iter().enumerate().any(|(index, ep)| {
+                        ep.get("protocol").and_then(|v| v.as_str()) == Some(pe.protocol.wire_str().as_str())
+                            && aidog_plugin::ensure_supported(
+                                &entry.contract,
+                                &format!("default/{index}"),
+                                "convert_request",
+                                client_format,
+                            )
+                            .is_ok()
+                            && aidog_plugin::ensure_supported(
+                                &entry.contract,
+                                &format!("default/{index}"),
+                                response_operation,
+                                client_format,
+                            )
+                            .is_ok()
+                    })
+                })
+        })
+}
 struct TargetSel<'a> {
     /// 端点协议（引用借用自 route.platform / matched endpoint）
     target_protocol_enum: &'a Protocol,
@@ -594,6 +659,7 @@ async fn select_endpoint_target<'a>(
     state: &Arc<ProxyState>,
     route: &'a RouteResult,
     source_protocol: &Protocol,
+    is_stream: bool,
     orig_headers: &axum::http::HeaderMap,
     attempts: &mut Vec<ProxyAttempt>,
     attempt_start: std::time::Instant,
@@ -607,7 +673,12 @@ async fn select_endpoint_target<'a>(
     // 尝试匹配端点：按 source_protocol 查找平台是否支持对应协议的端点。
     // 先精确匹配；openai_responses 源（Codex）若无 Responses 端点，回退到 openai 端点
     // （普通 chat/completions 平台），出站经 to_openai 转换。
-    let matched_ep = select_endpoint_for_protocol(&route.platform.endpoints, source_protocol);
+    let matched_ep = if route.platform.platform_type == Protocol::Unknown {
+        route.platform.endpoints.iter().find(|ep| ep.protocol == *source_protocol)
+            .or_else(|| select_plugin_cross_endpoint(route, source_protocol, plugin_response_operation(is_stream)))
+    } else {
+        select_endpoint_for_protocol(&route.platform.endpoints, source_protocol)
+    };
     // 模型 supported_protocols 约束（4dbbc7c4）：所选端点协议不在模型支持集内 → 在支持的
     // 端点子集内重选（converter 跨协议转换出站）；无 registry 数据 / 重选无果保持原选择。
     let matched_ep = if let Some(ep) = matched_ep
@@ -809,9 +880,18 @@ async fn select_endpoint_target<'a>(
 
 /// 阶段 2：出站 body 预备——chat_req 裁剪、中间件入站/预算、协议转换或透传分叉、
 /// 字段级出站处理与留痕；产出最终上游 body 与 URL。
+pub(crate) struct PluginChat {
+    pub adapter: crate::plugin_cmd::InstalledAdapter,
+    pub endpoint: String,
+    pub client_format: &'static str,
+    /// wasm convert_request 的产物（即出站 body）；响应侧仅用 adapter 本体。
+    pub converted: Value,
+}
+
 struct Prepared {
     req_body: Value,
     url: String,
+    plugin: Option<PluginChat>,
 }
 
 /// 阶段 2（prepare_outbound）的入参聚合（票 10，参照 NonSuccessCtx 先例）：
@@ -826,6 +906,7 @@ struct OutboundCtx<'a> {
     req_value: &'a Value,
     header_injects: &'a mut Vec<(String, String)>,
     target: &'a TargetSel<'a>,
+    source_protocol: &'a Protocol,
     actual_model: String,
     model_max: Option<i64>,
     model_forces_thinking: bool,
@@ -852,6 +933,7 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
         req_value,
         header_injects,
         target,
+        source_protocol,
         actual_model,
         model_max,
         model_forces_thinking,
@@ -1041,8 +1123,18 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
         .middleware_settings
         .clone();
     let btc_global = state.settings_cache.read().await.builtin_tool_compat.enabled;
-    let pa = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
-    let assembled = super::outbound_assemble::assemble_outbound(
+    // issue #278：插件平台按目标端点 wire 取共享家族适配器（glm 端点 → GlmFamilyAdapter）。
+    let pa = aidog_adapter::platform::adapter_for(&super::outbound_assemble::outbound_adapter_key(
+        &route.platform.platform_type,
+        target.target_protocol_enum,
+    ));
+    // ── issue #262：插件平台跨协议聊天——wasm convert_request 直接产出出站 body。──
+    // 插件体进组装链时跳过宿主 convert_request（pa.build_request）与 apply_field_passthrough，
+    // omit 声明的未建模键不会被补回；URL / 鉴权 / max_tokens 等既有旁路保留。
+    // Ok(None)（声明式条目 / 无 wasm）→ 维持声明式路径，宿主转换照旧。
+    let plugin = self_plugin_conversion(state, route, target, source_protocol, chat_req, log, attempts, attempt_start, attempt_ts, lang, start, log_settings).await?;
+    let plugin_body = plugin.as_ref().map(|chat| chat.converted.clone());
+    let assembled = super::outbound_assemble::assemble_outbound_with_plugin(
         super::outbound_assemble::AssembleInput {
             pa,
             chat_req,
@@ -1074,13 +1166,150 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
                 )
             },
         },
+        plugin_body,
     );
     log.field_trace = assembled.field_trace;
     log.upstream_request_url = assembled.url.clone();
     Ok(Prepared {
         req_body: assembled.req_body,
         url: assembled.url,
+        plugin,
     })
+}
+
+/// issue #262 请求侧：插件平台跨协议时调 wasm convert_request；返回 Some = 走插件转换。
+/// reject 命中 → 400（字段名 + 声明出处）；加载 / 转换失败 → 502 明确报错，不静默降级。
+#[allow(clippy::too_many_arguments, clippy::result_large_err)]
+async fn self_plugin_conversion(
+    state: &Arc<ProxyState>,
+    route: &RouteResult,
+    target: &TargetSel<'_>,
+    source_protocol: &Protocol,
+    chat_req: &ChatRequest,
+    log: &mut ProxyLog,
+    attempts: &mut Vec<ProxyAttempt>,
+    attempt_start: std::time::Instant,
+    attempt_ts: i64,
+    lang: Lang,
+    start: std::time::Instant,
+    log_settings: &ProxyLogSettings,
+) -> Result<Option<PluginChat>, StageExit> {
+    if route.platform.platform_type != Protocol::Unknown
+        || target.same_protocol_passthrough
+        || target.target_protocol_enum == source_protocol
+    {
+        return Ok(None);
+    }
+    let Some(pinned) = route.plugin_entry.as_deref() else {
+        return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, "插件路由缺少已验证的条目", attempt_start, attempt_ts, lang, start, log_settings).await));
+    };
+    let client_format = crate::plugin_cmd::client_format_for_wire(source_protocol);
+    let (adapter, endpoint) = match crate::plugin_cmd::InstalledAdapter::for_chat(
+        pinned,
+        &target.target_protocol_enum.wire_str(),
+        client_format,
+        plugin_response_operation(chat_req.stream.unwrap_or(false)),
+        crate::plugin_cmd::chat_limits(),
+    ) {
+        Ok(Some(adapter)) => adapter,
+        Ok(None) => return Ok(None),
+        Err(error) => return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, &format!("插件适配器加载失败: {}", error.message()), attempt_start, attempt_ts, lang, start, log_settings).await)),
+    };
+    let policy = adapter.extra_fields_policy(&endpoint, client_format).to_string();
+    let extra_keys: Vec<&str> = chat_req
+        .extra
+        .as_ref()
+        .and_then(Value::as_object)
+        .map(|map| map.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    if policy == "reject" && !extra_keys.is_empty() {
+        let message = format!(
+            "unmodeled request fields not accepted by plugin adapter: [{}]; package={} endpoint={} client_format={} extra_fields=reject",
+            extra_keys.join(", "),
+            adapter.package_id,
+            endpoint,
+            client_format
+        );
+        let body = adapter::wire_error_body(source_protocol, "invalid_request_error", &message).to_string();
+        log.platform_id = route.platform.id;
+        log.status_code = 400;
+        log.done = true;
+        log.response_body = body.clone();
+        log.user_response_body = if log_settings.log_user_request { body.clone() } else { String::new() };
+        log.user_response_headers = r#"{"content-type":"application/json"}"#.to_string();
+        log.duration_ms = start.elapsed().as_millis() as i32;
+        attempts.push(ProxyAttempt {
+            chain_stop: None,
+            platform_id: route.platform.id,
+            platform_name: route.platform.name.clone(),
+            status_code: 400,
+            error: message,
+            duration_ms: attempt_start.elapsed().as_millis() as i64,
+            ts: attempt_ts,
+            model: Some(route.target_model.clone()),
+            ..Default::default()
+        });
+        upsert_log(state, log, log_settings).await;
+        let mut response = (StatusCode::BAD_REQUEST, body).into_response();
+        inject_trace_header(&mut response);
+        return Err(StageExit::Respond(response));
+    }
+    let input = serde_json::to_value(chat_req).unwrap_or(Value::Null);
+    let mut converted = match adapter.adapt(&endpoint, "convert_request", client_format, &input) {
+        Ok(converted) => converted,
+        Err(error) => {
+            return Err(StageExit::Respond(plugin_fail(state, log, attempts, route, &format!("插件 convert_request 失败: {}", error.message()), attempt_start, attempt_ts, lang, start, log_settings).await));
+        }
+    };
+    if policy == "omit" {
+        let keys: Vec<String> = chat_req.extra.as_ref().and_then(Value::as_object).map(|m| m.keys().cloned().collect()).unwrap_or_default();
+        if let Some(obj) = converted.as_object_mut() {
+            for key in &keys {
+                obj.remove(key);
+            }
+        }
+    }
+    Ok(Some(PluginChat { adapter, endpoint, client_format, converted }))
+}
+
+/// 插件路径失败：502 明确报错（不换模型不静默降级），attempt 记录 + 单行 proxy_log。
+#[allow(clippy::too_many_arguments)]
+async fn plugin_fail(
+    state: &Arc<ProxyState>,
+    log: &mut ProxyLog,
+    attempts: &mut Vec<ProxyAttempt>,
+    route: &RouteResult,
+    error: &str,
+    attempt_start: std::time::Instant,
+    attempt_ts: i64,
+    lang: Lang,
+    start: std::time::Instant,
+    log_settings: &ProxyLogSettings,
+) -> axum::response::Response {
+    let _ = lang;
+    let message = format!("plugin adapter: {error}");
+    attempts.push(ProxyAttempt {
+        chain_stop: None,
+        platform_id: route.platform.id,
+        platform_name: route.platform.name.clone(),
+        status_code: 502,
+        error: message.clone(),
+        duration_ms: attempt_start.elapsed().as_millis() as i64,
+        ts: attempt_ts,
+        model: Some(route.target_model.clone()),
+        ..Default::default()
+    });
+    finalize_proxy_502(
+        state,
+        log,
+        attempts,
+        route.platform.id,
+        message.clone(),
+        message,
+        start,
+        log_settings,
+    )
+    .await
 }
 
 /// 阶段 3：建上游请求（超时/HTTP client/请求头/日志镜像/beta 备用 builder）→
@@ -1126,7 +1355,11 @@ async fn send_upstream(
         url,
         model,
     } = outbound;
-    let adapter = aidog_adapter::platform::adapter_for(&route.platform.platform_type.wire_str());
+    // issue #278：插件平台按目标端点 wire 取共享家族适配器（与 prepare_outbound 同键）。
+    let adapter = aidog_adapter::platform::adapter_for(&super::outbound_assemble::outbound_adapter_key(
+        &route.platform.platform_type,
+        target_protocol_enum,
+    ));
 
     // ── 解析超时：模型 > 分组 > 系统 ──（system_timeout + proxy_client 一次缓存借齐）
     let (system_timeout, proxy_client) = {

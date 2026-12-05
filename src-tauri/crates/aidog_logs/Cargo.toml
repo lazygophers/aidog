@@ -13,6 +13,8 @@ rusqlite = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
 tracing = { workspace = true }
+# issue #326 优化 4：retention 拆批循环批间 tokio::time::sleep（生产代码）
+tokio = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true }

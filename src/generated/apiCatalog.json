@@ -2709,6 +2709,299 @@
       "returns": "gateway::models::PlatformUsageStats"
     },
     {
+      "name": "plugin_catalog_adopt",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "version",
+          "type": "String"
+        },
+        {
+          "name": "sha256",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "plugin_catalog_install",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "version",
+          "type": "String"
+        },
+        {
+          "name": "sha256",
+          "type": "String"
+        },
+        {
+          "name": "confirmOverrideCodes",
+          "type": "Vec<String>"
+        }
+      ],
+      "returns": "PluginInstallReport"
+    },
+    {
+      "name": "plugin_catalog_list",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "serde_json::Value"
+    },
+    {
+      "name": "plugin_catalog_preview",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "version",
+          "type": "String"
+        },
+        {
+          "name": "sha256",
+          "type": "String"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
+      "name": "plugin_catalog_update",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "version",
+          "type": "String"
+        },
+        {
+          "name": "sha256",
+          "type": "String"
+        },
+        {
+          "name": "confirmOverrideCodes",
+          "type": "Vec<String>"
+        }
+      ],
+      "returns": "PluginInstallReport"
+    },
+    {
+      "name": "plugin_install",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "input",
+          "type": "PluginInstallInput"
+        }
+      ],
+      "returns": "PluginInstallReport"
+    },
+    {
+      "name": "plugin_install_from_url",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "input",
+          "type": "PluginInstallFromUrlInput"
+        }
+      ],
+      "returns": "PluginInstallReport"
+    },
+    {
+      "name": "plugin_package_detail",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "packageId",
+          "type": "String"
+        }
+      ],
+      "returns": "PluginPackageDetail"
+    },
+    {
+      "name": "plugin_package_list",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<PluginPackageSummary>"
+    },
+    {
+      "name": "plugin_package_set_enabled",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "packageId",
+          "type": "String"
+        },
+        {
+          "name": "enabled",
+          "type": "bool"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "plugin_refresh_models",
+      "category": "platform",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "platformCode",
+          "type": "String"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
+      "name": "plugin_rollback",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "version",
+          "type": "String"
+        },
+        {
+          "name": "confirmOverrideCodes",
+          "type": "Vec<String>"
+        }
+      ],
+      "returns": "PluginInstallReport"
+    },
+    {
+      "name": "plugin_sideload_inspect",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "source",
+          "type": "String"
+        }
+      ],
+      "returns": "PluginSideloadPreview"
+    },
+    {
+      "name": "plugin_trusted_author_add",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "alias",
+          "type": "String"
+        },
+        {
+          "name": "pubkeyB64",
+          "type": "String"
+        }
+      ],
+      "returns": "TrustedAuthorInfo"
+    },
+    {
+      "name": "plugin_trusted_author_list",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<TrustedAuthorInfo>"
+    },
+    {
+      "name": "plugin_trusted_author_remove",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "fingerprint",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "plugin_uninstall",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "packageId",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "plugin_uninstall_preview",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "packageId",
+          "type": "String"
+        }
+      ],
+      "returns": "Vec<(String, Vec<String>)>"
+    },
+    {
       "name": "plugins_bundle_install",
       "category": "ai_tools",
       "kind": "mutating",

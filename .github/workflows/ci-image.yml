@@ -1,0 +1,77 @@
+name: ci-image
+
+# 从 Dockerfile.ci 构建 CI 依赖镜像并推 ghcr.io/<owner>/aidog-ci:24.04。
+# 镜像包保持 private：build-test.yml 经 container.credentials（GITHUB_TOKEN，
+# packages: read）拉同仓关联包，无需设 Public。
+on:
+  push:
+    # 仅 master：非 master 分支改 Dockerfile.ci / workflow 不触发构建推镜像
+    branches:
+      - master
+    paths:
+      - Dockerfile.ci
+      - .github/workflows/ci-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    name: build-and-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.ci
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/aidog-ci:24.04
+          # 关闭 provenance/SBOM 附加 manifest：默认会多推一个 attestations 版本，
+          # package 里每次推送出现两个 version，干扰「单版本」语义。
+          provenance: false
+          # 全量新构建：2026-12-01 build-test 连续报 tag 索引可达、子 manifest
+          # sha256:afe7ee… not found（run 46672646225，非传播延迟）；缓存在多轮
+          # 取消/重推后可能复用已失效的 manifest digest，no-cache 保证推送的
+          # 索引与子清单全部 freshly 生成、零复用。后续如需提速可改回缓存 +
+          # 每次推送后核对 pull 可用再加回。
+          no-cache: true
+
+      # 镜像生命周期全由 CI 维护。只删「无 tag 且超过 24h」的版本，带 tag 与当天版本永不删：
+      # 两轮事故证据——① 按 created_at 删旧版把 tag 指向的版本删掉（run 46665882429
+      # manifest not found）；② 只按「无 tag」判据仍在注册/tag 挂载竞态窗口内删掉了
+      # 刚推送的新版本（run 46671715603 的 prune 在推送同分钟删了 2 个连号新 version）。
+      # GHCR 的 version 注册与 tag 挂载是异步的，「无 tag」不等于「废弃」；24h 年龄闸
+      # 让本 run 刚推的版本存活，遗留垃圾由下一次 prune 收走（每推一次最多滞后一天）。
+      # GITHUB_TOKEN 带 packages: write 即可删同仓关联包版本（官方文档
+      # https://docs.github.com/en/rest/packages/packages?apiVersion=2022-11-28
+      # 「Delete a package version for an organization」）。清理失败即让本 job 红。
+      - name: Prune untagged package versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -e
+          VERSIONS="$(gh api "/orgs/${OWNER}/packages/container/aidog-ci/versions")"
+          CUTOFF="$(($(date +%s) - 86400))"
+          IDS="$(printf '%s' "$VERSIONS" | jq -r --argjson cutoff "$CUTOFF" '
+            .[]
+            | select((.metadata.container.tags // []) | length == 0)
+            | select((.created_at | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) < $cutoff)
+            | .id')"
+          COUNT="$(printf '%s' "$IDS" | grep -c . || true)"
+          echo "Untagged versions older than 24h to delete: ${COUNT:-0}"
+          for id in $IDS; do
+            gh api -X DELETE "/orgs/${OWNER}/packages/container/aidog-ci/versions/${id}"
+            echo "Deleted untagged version: $id"
+          done

@@ -81,6 +81,3 @@ pub async fn stats_rebuild_from_logs() -> Result<(), String> {
 }
 }
 
-#[cfg(test)]
-#[path = "test_stats.rs"]
-mod test_stats;

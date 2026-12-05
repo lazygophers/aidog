@@ -1,6 +1,6 @@
 use super::*;
 use aidog_db as db;
-use aidog_db::{Db, now};
+use aidog_db::{Db, models::PlatformTypeIn, now};
 use aidog_stats::DbInitTables;
 // TODO-unknown: self
 use crate::gateway::estimate::{EstCodingPlan, EstTier, UnifiedTier};
@@ -40,11 +40,11 @@ async fn mk_platform(db: &Db, coding: bool) -> u64 {
         db,
         CreatePlatform {
             name: "p".into(),
-            platform_type: if coding {
+            platform_type: PlatformTypeIn::from(if coding {
                 Protocol::Kimi
             } else {
                 Protocol::DeepSeek
-            },
+            }),
             base_url: "https://example.com".into(),
             api_key: "sk".into(),
             extra: String::new(),
@@ -55,7 +55,7 @@ async fn mk_platform(db: &Db, coding: bool) -> u64 {
             auto_group: None,
             join_group_ids: None,
             expires_at: None,
-            quota_source: None,
+            quota_source: Some("auto".into()),
         },
     )
     .await
@@ -174,7 +174,7 @@ async fn glm_coding_delta_uses_official_point_limit_on_existing_prompt_count_sta
         &db,
         CreatePlatform {
             name: "glm".into(),
-            platform_type: Protocol::GlmCoding,
+            platform_type: Protocol::GlmCoding.into(),
             base_url: "https://example.com".into(),
             api_key: "sk".into(),
             extra: String::new(),
@@ -401,6 +401,35 @@ fn plan_quota(util: f64) -> PlatformQuota {
     }
 }
 
+#[tokio::test]
+async fn plugin_quota_results_persist_in_existing_platform_fields() {
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let balance_id = mk_platform(&db, false).await;
+    let plan_id = mk_platform(&db, true).await;
+    let balance = PlatformQuota {
+        success: true,
+        error: None,
+        queried_at: now(),
+        balance: Some(crate::gateway::quota::BalanceInfo {
+            remaining: 87.5, total: None, used: None, currency: "USD".into(), is_valid: true,
+        }),
+        coding_plan: None,
+        newapi_user_id: None,
+    };
+    for (id, result) in [(balance_id, balance), (plan_id, plan_quota(42.0))] {
+        let wire = serde_json::to_value(result).unwrap();
+        let decoded: PlatformQuota = serde_json::from_value(wire).unwrap();
+        crate::platform_cmd::quota::persist_quota_to_db(&db, Some(id), &decoded).await;
+    }
+    let stored_balance = db::get_platform(&db, balance_id).await.unwrap().unwrap();
+    assert!((stored_balance.est_balance_remaining - 87.5).abs() < 1e-9);
+    let stored_plan = db::get_platform(&db, plan_id).await.unwrap().unwrap();
+    let plan = EstCodingPlan::from_json(&stored_plan.est_coding_plan);
+    assert_eq!(plan.tiers.len(), 1);
+    assert_eq!(plan.tiers[0].name, "weekly_limit");
+    assert!((plan.tiers[0].est_utilization - 42.0).abs() < 1e-9);
+}
+
 // 请求后校准路径传的是端点 coding_plan 标记（Codex 平台为 false）：套餐判定必须看真查结果，
 // 不能因标记为 false 把已有套餐清空。
 #[tokio::test]
@@ -528,6 +557,46 @@ async fn read_estimate_state_returns_fields() {
     let (last_real, count) = read_estimate_state(&db, id).await.unwrap();
     assert_eq!(last_real, 555);
     assert_eq!(count, 0);
+}
+
+// ── issue #383：探针在途期间用户切手动 → 真值回写不覆盖手动预算（CAS）──
+#[tokio::test]
+async fn write_real_quota_skipped_when_source_switched_to_manual() {
+    let db = mem_db().await;
+    let id = mk_platform(&db, false).await;
+    // 模拟探针在途期间的用户保存：切 manual + 写入手动余额 777
+    db.platform_write_conn()
+        .call(move |conn| -> rusqlite::Result<()> {
+            conn.execute(
+                "UPDATE platform SET quota_source = 'manual', est_balance_remaining = 777.0 WHERE id = ?1",
+                rusqlite::params![id as i64],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let written = write_real_quota(&db, id, 100.0, "", now()).await.unwrap();
+    assert!(!written, "来源已切 manual → 放弃回写");
+
+    let after = db::get_platform(&db, id).await.unwrap().unwrap();
+    assert!(
+        (after.est_balance_remaining - 777.0).abs() < 1e-9,
+        "手动值不被覆盖, got {}",
+        after.est_balance_remaining
+    );
+    assert_eq!(after.last_real_query_at, 0, "被放弃的回写不重置真查时间戳");
+}
+
+#[tokio::test]
+async fn write_real_quota_writes_when_source_auto() {
+    let db = mem_db().await;
+    let id = mk_platform(&db, false).await;
+    let written = write_real_quota(&db, id, 100.0, "", 4321).await.unwrap();
+    assert!(written);
+    let after = db::get_platform(&db, id).await.unwrap().unwrap();
+    assert!((after.est_balance_remaining - 100.0).abs() < 1e-9);
+    assert_eq!(after.last_real_query_at, 4321);
 }
 
 #[test]
@@ -1611,4 +1680,66 @@ async fn quota_window_settles_usage_the_skip_would_swallow() {
         "cache_write-only 用量照常结算，got {}",
         row.consumed
     );
+}
+
+// ═══ 合并自 aidog_core/src/gateway/estimate/test_anchors.rs（原 super = crate::gateway::estimate::anchors） ═══
+#[cfg(test)]
+mod merged_from_anchors {
+use crate::gateway::estimate::anchors::*;
+use serde_json::json;
+
+#[test]
+fn anchors_in_maps_bailian_budgets() {
+    let doc = json!({
+        "protocols": {
+            "bailian_coding": {
+                "plan_quotas": [
+                    { "id": "pro", "budgets": [
+                        { "kind": "rolling", "unit": "count", "amount": 6000, "window_hours": 5, "window_unit": "hour" },
+                        { "kind": "rolling", "unit": "count", "amount": 45000, "window_unit": "week" },
+                        { "kind": "rolling", "unit": "count", "amount": 90000, "window_unit": "month" },
+                        { "kind": "rolling", "unit": "token", "amount": 1e9, "window_unit": "week" }
+                    ]}
+                ]
+            }
+        }
+    });
+    let anchors = anchors_in(&doc, "bailian_coding");
+    assert_eq!(anchors.len(), 3, "token 型 budget 不造锚点");
+    let five = &anchors[0];
+    assert_eq!(five.name, "five_hour");
+    assert!(five.has_base);
+    assert!((five.limit - 6000.0).abs() < 1e-9);
+    assert_eq!(five.unit, "prompt_count");
+    assert_eq!(anchors[1].name, "weekly_limit");
+    assert_eq!(anchors[2].name, "monthly");
+    // 每请求增量：100/6000
+    let mut t = five.clone();
+    super::super::super::apply_tier_delta(&mut t, 1, 0.0);
+    assert!((t.est_utilization - 100.0 / 6000.0).abs() < 1e-12);
+}
+
+#[test]
+fn anchors_in_missing_or_noncount() {
+    let doc = json!({ "protocols": { "qianfan_coding": {} } });
+    assert!(anchors_in(&doc, "qianfan_coding").is_empty());
+    assert!(anchors_in(&doc, "never_exists").is_empty());
+    // 全 token 型 / 非整小时窗口 → 无锚点
+    let doc2 = json!({ "protocols": { "x": { "plan_quotas": [
+        { "budgets": [{ "unit": "token", "amount": 100, "window_unit": "week" }] },
+        { "budgets": [{ "unit": "count", "amount": 100, "window_hours": 3, "window_unit": "hour" }] }
+    ]}}});
+    assert!(anchors_in(&doc2, "x").is_empty());
+}
+
+// bundled registry（编译期 include）的 bailian_coding 带 plan_quotas → 默认入口可取到
+#[test]
+fn default_anchors_from_bundled_registry() {
+    let anchors = default_plan_quota_anchors("bailian_coding");
+    assert!(
+        anchors
+            .iter()
+            .any(|t| t.name == "five_hour" && (t.limit - 6000.0).abs() < 1e-9)
+    );
+}
 }

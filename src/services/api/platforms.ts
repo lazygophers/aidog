@@ -866,7 +866,8 @@ export function serializePlatformTimeWindows(extra: string, rules: TimeModelRule
 export const platformApi = {
   create: (input: {
     name: string;
-    platform_type: Protocol;
+    /** 标准 wire 名照旧解析成 Protocol；插件平台带前缀 code 原样透传落库（#267 B2）。 */
+    platform_type: Protocol | string;
     base_url: string;
     api_key: string;
     extra?: string;
@@ -945,6 +946,10 @@ export const platformApi = {
 
   fetchModels: (protocol: Protocol, baseUrl: string, apiKey: string, proxyEnabled?: boolean) =>
     invoke<string[]>("platform_fetch_models", { protocol, baseUrl, apiKey, proxyEnabled }),
+
+  /** 插件平台刷新模型清单（#279）：宿主按 preset 获准端点拉取，校验后原子保存。 */
+  refreshPluginModels: (platformCode: string) =>
+    invoke<string[]>("plugin_refresh_models", { platformCode }),
 
   usageStats: (platformId: number, window?: "today" | "7d" | "30d" | "all") =>
     invoke<PlatformUsageStats>("platform_usage_stats", { platformId, window: window ?? null }),

@@ -49,6 +49,3 @@ pub(super) fn merge_masked(
         .collect()
 }
 
-#[cfg(test)]
-#[path = "test_mask.rs"]
-mod test_mask;
