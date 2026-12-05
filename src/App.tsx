@@ -226,6 +226,7 @@ function App() {
             {effectiveNav === "context-compress" && <ContextCompress />}
             {effectiveNav === "variables" && <Variables />}
             {effectiveNav === "plugins" && <Plugins />}
+            {effectiveNav === "platform-plugins" && <Plugins scope="platform" />}
             {effectiveNav === "middleware" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
                 <MiddlewareSettingsTab />

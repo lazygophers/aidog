@@ -1611,6 +1611,7 @@
   "nav.contextCompress": "上下文压缩",
   "nav.variables": "变量",
   "nav.plugins": "插件管理",
+  "nav.platformPlugins": "平台插件",
   "variables.title": "变量",
   "variables.desc": "为 Claude Code 与 Codex 管理环境变量",
   "variables.invalid": "变量名须符合 [A-Za-z_][A-Za-z0-9_]*，最多 128 字符；变量值最多 8192 字节",

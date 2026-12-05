@@ -1699,6 +1699,7 @@
   "nav.contextCompress": "Compression du contexte",
   "nav.variables": "Variables",
   "nav.plugins": "Gestion des plugins",
+  "nav.platformPlugins": "Plugins de plateforme",
   "variables.title": "Variables",
   "variables.desc": "Gérer les variables d'environnement de Claude Code et Codex",
   "variables.invalid": "Le nom de variable doit correspondre à [A-Za-z_][A-Za-z0-9_]* (128 caractères max.) ; la valeur est limitée à 8192 octets",

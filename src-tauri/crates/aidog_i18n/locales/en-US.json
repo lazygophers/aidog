@@ -1611,6 +1611,7 @@
   "nav.contextCompress": "Context compression",
   "nav.variables": "Variables",
   "nav.plugins": "Plugins",
+  "nav.platformPlugins": "Platform Plugins",
   "variables.title": "Variables",
   "variables.desc": "Manage environment variables for Claude Code and Codex",
   "variables.invalid": "Variable names must match [A-Za-z_][A-Za-z0-9_]* with at most 128 characters; values are limited to 8192 bytes",

@@ -1,6 +1,7 @@
 // ─── 扩展 → 插件管理（Claude 插件捆绑包 / Codex）───────────────
 // Claude：文件夹 / git / marketplace 安装 → 拆包分发到 agent 自己的位置；
 // Codex：经 codex CLI 管理 plugin / marketplace，操作后后端回传新列表。
+// scope="platform"：侧栏一级「平台插件」页，只含官方目录 / 已安装包 / 侧载三个 tab。
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../components/ui/badge";
@@ -28,7 +29,8 @@ import {
   type TrustedAuthorInfo,
 } from "../services/api/sideload";
 
-export function Plugins() {
+export function Plugins({ scope = "agent" }: { scope?: "agent" | "platform" } = {}) {
+  const isPlatform = scope === "platform";
   const { t, i18n } = useTranslation();
   const [claude, setClaude] = useState<ClaudePluginView[]>([]);
   const [codex, setCodex] = useState<CodexPluginsView | null>(null);
@@ -67,6 +69,7 @@ export function Plugins() {
   }, [applyClaude]);
 
   useEffect(() => {
+    if (isPlatform) return;
     let active = true;
     let unlisten: (() => void) | undefined;
     void listen("plugins-updated", () => {
@@ -90,7 +93,7 @@ export function Plugins() {
       unlisten?.();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [run, refreshClaude]);
+  }, [run, refreshClaude, isPlatform]);
 
   const setClaudeEnabled = (p: ClaudePluginView, enabled: boolean) =>
     void run(async () => applyClaude(await pluginsApi.claudeSet(p.name, enabled)));
@@ -116,8 +119,8 @@ export function Plugins() {
     [],
   );
   useEffect(() => {
-    void run(refreshAuthors);
-  }, [run, refreshAuthors]);
+    if (isPlatform) void run(refreshAuthors);
+  }, [run, refreshAuthors, isPlatform]);
 
   const reinspect = useCallback(
     (src: string) => sideloadApi.inspect(src).then((p) => { setSidePreview(p); setSideReport(null); }),
@@ -161,10 +164,10 @@ export function Plugins() {
     <div className="flex flex-1 flex-col gap-4 p-5" data-testid="plugins-page">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{t("plugins.title")}</h2>
-          <p className="text-sm text-muted-foreground">{t("plugins.desc")}</p>
+          <h2 className="text-lg font-semibold">{t(isPlatform ? "nav.platformPlugins" : "plugins.title")}</h2>
+          {!isPlatform && <p className="text-sm text-muted-foreground">{t("plugins.desc")}</p>}
         </div>
-        <Button
+        {!isPlatform && <Button
           type="button"
           variant="outline"
           data-testid="plugins-refresh"
@@ -172,19 +175,22 @@ export function Plugins() {
           onClick={() => void run(refreshClaude)}
         >
           {t("plugins.refresh")}
-        </Button>
+        </Button>}
       </div>
       {error && <p className="text-sm text-destructive" data-testid="plugins-error">{error}</p>}
       {warnings.length > 0 && <div className="text-sm text-muted-foreground" data-testid="plugins-warnings">
         {warnings.map((w, i) => <p key={i}>{noteText(w)}</p>)}
       </div>}
-      <Tabs defaultValue="claude">
+      <Tabs defaultValue={isPlatform ? "official" : "claude"}>
         <TabsList>
-          <TabsTrigger value="claude" data-testid="plugins-tab-claude">Claude Code</TabsTrigger>
-          <TabsTrigger value="codex" data-testid="plugins-tab-codex">Codex</TabsTrigger>
-          <TabsTrigger value="official" data-testid="plugins-tab-official">{t("plugins.catalog")}</TabsTrigger>
-          <TabsTrigger value="packages" data-testid="plugins-tab-packages">{t("plugins.packagesTab")}</TabsTrigger>
-          <TabsTrigger value="sideload" data-testid="plugins-tab-sideload">{t("plugins.sideload.tab")}</TabsTrigger>
+          {isPlatform ? <>
+            <TabsTrigger value="official" data-testid="plugins-tab-official">{t("plugins.catalog")}</TabsTrigger>
+            <TabsTrigger value="packages" data-testid="plugins-tab-packages">{t("plugins.packagesTab")}</TabsTrigger>
+            <TabsTrigger value="sideload" data-testid="plugins-tab-sideload">{t("plugins.sideload.tab")}</TabsTrigger>
+          </> : <>
+            <TabsTrigger value="claude" data-testid="plugins-tab-claude">Claude Code</TabsTrigger>
+            <TabsTrigger value="codex" data-testid="plugins-tab-codex">Codex</TabsTrigger>
+          </>}
         </TabsList>
         <TabsContent value="official"><OfficialCatalog /></TabsContent>
         <TabsContent value="packages"><PluginPackages /></TabsContent>

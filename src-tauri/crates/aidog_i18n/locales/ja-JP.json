@@ -1699,6 +1699,7 @@
   "nav.contextCompress": "コンテキスト圧縮",
   "nav.variables": "環境変数",
   "nav.plugins": "プラグイン管理",
+  "nav.platformPlugins": "プラットフォームプラグイン",
   "variables.title": "環境変数",
   "variables.desc": "Claude Code と Codex の環境変数を管理します",
   "variables.invalid": "変数名は [A-Za-z_][A-Za-z0-9_]* に一致し、128 文字以内である必要があります。値は 8192 バイト以内です",
