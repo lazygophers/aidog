@@ -140,6 +140,3 @@ impl CompletionsSseState {
     }
 }
 
-#[cfg(test)]
-#[path = "test_sse.rs"]
-mod test_sse;

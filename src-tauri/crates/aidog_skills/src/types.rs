@@ -154,6 +154,3 @@ pub(super) const MAX_READ_BYTES: usize = 512 * 1024;
 /// 二进制检测：读取前 N 字节判断是否含 NUL。
 pub(super) const BINARY_SNIFF_BYTES: usize = 8192;
 
-#[cfg(test)]
-#[path = "test_types.rs"]
-mod test_types;

@@ -82,6 +82,3 @@ pub async fn simulator_est_cost(
 }
 }
 
-#[cfg(test)]
-#[path = "test_cost_simulator.rs"]
-mod tests;

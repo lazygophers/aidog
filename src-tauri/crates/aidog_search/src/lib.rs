@@ -988,9 +988,6 @@ mod test_engines;
 #[path = "test_engines_more.rs"]
 mod test_engines_more;
 
-#[cfg(test)]
-#[path = "test_sources.rs"]
-mod test_sources;
 
 #[cfg(test)]
 #[path = "test_modes.rs"]

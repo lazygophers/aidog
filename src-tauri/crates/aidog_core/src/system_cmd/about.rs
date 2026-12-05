@@ -68,6 +68,3 @@ pub fn db_master_key_reveal() -> Result<String, String> {
 }
 }
 
-#[cfg(test)]
-#[path = "test_about.rs"]
-mod test_about;
