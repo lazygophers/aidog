@@ -401,6 +401,35 @@ fn plan_quota(util: f64) -> PlatformQuota {
     }
 }
 
+#[tokio::test]
+async fn plugin_quota_results_persist_in_existing_platform_fields() {
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let balance_id = mk_platform(&db, false).await;
+    let plan_id = mk_platform(&db, true).await;
+    let balance = PlatformQuota {
+        success: true,
+        error: None,
+        queried_at: now(),
+        balance: Some(crate::gateway::quota::BalanceInfo {
+            remaining: 87.5, total: None, used: None, currency: "USD".into(), is_valid: true,
+        }),
+        coding_plan: None,
+        newapi_user_id: None,
+    };
+    for (id, result) in [(balance_id, balance), (plan_id, plan_quota(42.0))] {
+        let wire = serde_json::to_value(result).unwrap();
+        let decoded: PlatformQuota = serde_json::from_value(wire).unwrap();
+        crate::platform_cmd::quota::persist_quota_to_db(&db, Some(id), &decoded).await;
+    }
+    let stored_balance = db::get_platform(&db, balance_id).await.unwrap().unwrap();
+    assert!((stored_balance.est_balance_remaining - 87.5).abs() < 1e-9);
+    let stored_plan = db::get_platform(&db, plan_id).await.unwrap().unwrap();
+    let plan = EstCodingPlan::from_json(&stored_plan.est_coding_plan);
+    assert_eq!(plan.tiers.len(), 1);
+    assert_eq!(plan.tiers[0].name, "weekly_limit");
+    assert!((plan.tiers[0].est_utilization - 42.0).abs() < 1e-9);
+}
+
 // 请求后校准路径传的是端点 coding_plan 标记（Codex 平台为 false）：套餐判定必须看真查结果，
 // 不能因标记为 false 把已有套餐清空。
 #[tokio::test]
