@@ -173,9 +173,10 @@ fn identity_fixture_module() -> Vec<u8> {
     }
     let mut module = b"\0asm\x01\0\0\0".to_vec();
     section(&mut module, 1, &[2, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 2, 0x7f, 0x7f, 1, 0x7e]);
-    section(&mut module, 3, &[3, 0, 1, 1]);
+    section(&mut module, 3, &[2, 0, 1]);
     section(&mut module, 5, &[1, 0, 1]);
-    let mut exports = vec![8, 6, b'm', b'e', b'm', b'o', b'r', b'y', 2, 0, 5, b'a', b'l', b'l', b'o', b'c', 0, 0];
+    let export_count = 2u8 + (aidog_plugin::OPERATIONS.len() * aidog_plugin::CLIENT_FORMATS.len()) as u8;
+    let mut exports = vec![export_count, 6, b'm', b'e', b'm', b'o', b'r', b'y', 2, 0, 5, b'a', b'l', b'l', b'o', b'c', 0, 0];
     // 契约声明的全部 op × format 均导出为同一恒等函数（Runtime::new 校验导出齐全）。
     for operation in aidog_plugin::OPERATIONS {
         for format in aidog_plugin::CLIENT_FORMATS {
@@ -187,7 +188,7 @@ fn identity_fixture_module() -> Vec<u8> {
     }
     section(&mut module, 7, &exports);
     // func0（alloc）= i32.const 0；func1（恒等）= local.get 1 → i64（out_ptr=0, out_len=输入长）。
-    section(&mut module, 10, &[3, 4, 0, 0x41, 0, 0x0b, 5, 0, 0x20, 1, 0xad, 0x0b]);
+    section(&mut module, 10, &[2, 4, 0, 0x41, 0, 0x0b, 5, 0, 0x20, 1, 0xad, 0x0b]);
     module
 }
 
@@ -440,6 +441,7 @@ async fn raw_identity_survives_restart() {
     .await;
     assert_eq!(resp.status(), StatusCode::OK, "重启后 raw 平台应承接非流式聊天");
     assert_eq!(upstream.1.lock().unwrap().len(), 1, "重启后恰一次上游调用");
+    super::log::flush_log_queue(&state).await;
     let summary = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
     let summary = summary.first().expect("重启后请求落 proxy_log").clone();
     let row = aidog_logs::get_proxy_log(&state.db, &summary.id).await.unwrap().unwrap();
