@@ -140,25 +140,25 @@ export function PluginPackages() {
   const timeText = (unixSeconds: bigint) => formatDateTime(Number(unixSeconds) * 1000) ?? String(unixSeconds);
 
   return (
-    <div dir="auto" className="flex flex-col gap-3" data-testid="plugin-packages">
-      {listError && <p role="alert" className="text-destructive" data-testid="pkg-list-error">{listError}</p>}
-      {toggleError && <p role="alert" className="text-destructive" data-testid="pkg-toggle-error">{t("plugins.pkgToggleError")}{toggleError}</p>}
+    <div className="flex flex-col gap-3" data-testid="plugin-packages">
+      {listError && <p role="alert" className="text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]" data-testid="pkg-list-error">{listError}</p>}
+      {toggleError && <p role="alert" className="text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]" data-testid="pkg-toggle-error">{t("plugins.pkgToggleError")}{toggleError}</p>}
 
       {selected === null && (
         <>
           {packages.length === 0 && !listError && (
-            <p className="text-sm text-muted-foreground" data-testid="pkg-empty">{t("plugins.packagesEmpty")}</p>
+            <p className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" data-testid="pkg-empty">{t("plugins.packagesEmpty")}</p>
           )}
           {packages.length > 0 && (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{t("plugins.pkgColId")}</TableHead>
-                  <TableHead>{t("plugins.pkgColEntries")}</TableHead>
-                  <TableHead>{t("plugins.pkgColVersion")}</TableHead>
-                  <TableHead>{t("plugins.pkgColInstalledAt")}</TableHead>
-                  <TableHead>{t("plugins.pkgColEnabled")}</TableHead>
-                  <TableHead>{t("plugins.pkgColActions")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgColId")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgColEntries")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgColVersion")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgColInstalledAt")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgColEnabled")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgColActions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -180,13 +180,13 @@ export function PluginPackages() {
                     <TableCell className="text-sm">
                       {t("plugins.pkgPlatformCount", { count: p.platforms.length })}
                       {p.pending.length > 0 && (
-                        <span className="block text-muted-foreground">
+                        <span className="block text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">
                           {t("plugins.pkgPendingCount", { count: p.pending.length })}
                         </span>
                       )}
                     </TableCell>
                     <TableCell className="font-mono text-sm">{p.version}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{timeText(p.installed_at)}</TableCell>
+                    <TableCell className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{timeText(p.installed_at)}</TableCell>
                     <TableCell>
                       <Switch
                         checked={p.enabled}
@@ -211,7 +211,7 @@ export function PluginPackages() {
 
       {selected !== null && (
         <div dir="auto" className="flex flex-col gap-4" data-testid="pkg-detail">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2 text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">
             <Button size="sm" variant="ghost" data-testid="pkg-back" onClick={() => setSelected(null)}>
               ← {t("plugins.pkgBack")}
             </Button>
@@ -225,7 +225,7 @@ export function PluginPackages() {
               <h3 className="text-xl font-semibold font-mono break-all" data-testid="pkg-detail-title">
                 {selected.package.id}
               </h3>
-              {manifest?.name && <span className="text-sm text-muted-foreground" data-testid="pkg-detail-name">{pickLocalized(manifest.name, i18n.language)}</span>}
+              {manifest?.name && <span className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" data-testid="pkg-detail-name">{pickLocalized(manifest.name, i18n.language)}</span>}
             </div>
             {selected.package.install_source !== "builtin" && (
               <Button
@@ -239,30 +239,30 @@ export function PluginPackages() {
               </Button>
             )}
           </div>
-          {detailError && <p role="alert" className="text-destructive" data-testid="pkg-detail-error">{detailError}</p>}
+          {detailError && <p role="alert" className="text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]" data-testid="pkg-detail-error">{detailError}</p>}
           <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             <div>
-              <span className="block text-sm text-muted-foreground">{t("plugins.pkgVersion")}</span>
+              <span className="block text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgVersion")}</span>
               <span className="font-mono">{selected.package.version}</span>
             </div>
             <div>
-              <span className="block text-sm text-muted-foreground">{t("plugins.pkgIntegrity")}</span>
+              <span className="block text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgIntegrity")}</span>
               <span data-testid="pkg-detail-integrity">
                 {t(selected.package.official ? "plugins.signatureOfficial" : "plugins.signatureUnsigned")}
               </span>
             </div>
             <div>
-              <span className="block text-sm text-muted-foreground">{t("plugins.pkgInstalledAt")}</span>
+              <span className="block text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgInstalledAt")}</span>
               <span>{timeText(selected.package.installed_at)}</span>
             </div>
             {manifest?.author && (
               <div>
-                <span className="block text-sm text-muted-foreground">{t("plugins.pkgAuthor")}</span>
+                <span className="block text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgAuthor")}</span>
                 <span data-testid="pkg-detail-author">{pickLocalized(manifest.author, i18n.language)}</span>
               </div>
             )}
             <div className="sm:col-span-2">
-              <span className="block text-sm text-muted-foreground">{t("plugins.pkgSource")}</span>
+              <span className="block text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgSource")}</span>
               <div className="flex flex-col gap-1">
                 {selected.sources.map((s) => {
                   const key = sourceLabelKey(s.source);
@@ -274,12 +274,12 @@ export function PluginPackages() {
                     </span>
                   );
                 })}
-                {selected.sources.length === 0 && <span className="text-muted-foreground">—</span>}
+                {selected.sources.length === 0 && <span className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">—</span>}
               </div>
             </div>
             {manifest?.description && (
               <div className="sm:col-span-2">
-                <span className="block text-sm text-muted-foreground">{t("plugins.pkgDescription")}</span>
+                <span className="block text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgDescription")}</span>
                 <span data-testid="pkg-detail-description">{pickLocalized(manifest.description, i18n.language)}</span>
               </div>
             )}
@@ -290,11 +290,11 @@ export function PluginPackages() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{t("plugins.entryColId")}</TableHead>
-                  <TableHead>{t("plugins.entryColKind")}</TableHead>
-                  <TableHead>{t("plugins.entryColStatus")}</TableHead>
-                  <TableHead>{t("plugins.entryColTarget")}</TableHead>
-                  <TableHead>{t("plugins.entryColProtocol")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.entryColId")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.entryColKind")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.entryColStatus")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.entryColTarget")}</TableHead>
+                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.entryColProtocol")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -319,13 +319,13 @@ export function PluginPackages() {
 
           <div className="flex flex-col gap-2">
             <h4 className="text-sm font-semibold">{t("plugins.pkgPermissions")}</h4>
-            <p className="text-sm text-muted-foreground">{t("plugins.pkgPermissionsNote")}</p>
+            <p className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgPermissionsNote")}</p>
             <div data-testid="pkg-permissions" className="flex flex-wrap gap-2">
               {(manifest?.permissions ?? []).map((perm) => (
                 <Badge key={perm} variant="outline">{perm}</Badge>
               ))}
               {(manifest?.permissions ?? []).length === 0 && (
-                <span className="text-sm text-muted-foreground">{t("plugins.pkgPermissionsEmpty")}</span>
+                <span className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.pkgPermissionsEmpty")}</span>
               )}
             </div>
           </div>
@@ -340,9 +340,9 @@ export function PluginPackages() {
           </DialogHeader>
           <div className="flex flex-col gap-2 text-sm">
             <h5 className="font-medium">{t("plugins.uninstallImpactTitle")}</h5>
-            {previewLoading && <p className="text-muted-foreground" data-testid="pkg-uninstall-previewing">{t("plugins.uninstallPreviewing")}</p>}
-            {previewError && <p role="alert" className="text-destructive" data-testid="pkg-uninstall-error">{previewError}</p>}
-            {!previewError && uninstallError && <p role="alert" className="text-destructive" data-testid="pkg-uninstall-error">{uninstallError}</p>}
+            {previewLoading && <p className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" data-testid="pkg-uninstall-previewing">{t("plugins.uninstallPreviewing")}</p>}
+            {previewError && <p role="alert" className="text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]" data-testid="pkg-uninstall-error">{previewError}</p>}
+            {!previewError && uninstallError && <p role="alert" className="text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]" data-testid="pkg-uninstall-error">{uninstallError}</p>}
             {!previewLoading && !previewError && impact !== null && (
               <div className="flex flex-col gap-1" data-testid="pkg-impact-list">
                 {impact.map(([code, groups]) => (
@@ -352,7 +352,7 @@ export function PluginPackages() {
                     {groups.length > 0 ? groups.join(", ") : t("plugins.uninstallImpactNone")}
                   </p>
                 ))}
-                {impact.length === 0 && <p className="text-muted-foreground">{t("plugins.uninstallImpactNone")}</p>}
+                {impact.length === 0 && <p className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.uninstallImpactNone")}</p>}
               </div>
             )}
           </div>

@@ -87,7 +87,7 @@ export function SideloadDialog({ open, onOpenChange, onInstalled }: {
       <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto" data-testid="sideload-dialog">
         <DialogHeader>
           <DialogTitle>{t("plugins.addMenu.sideload")}</DialogTitle>
-          <DialogDescription data-testid="sideload-desc">{t("plugins.sideload.desc")}</DialogDescription>
+          <DialogDescription data-testid="sideload-desc" className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.sideload.desc")}</DialogDescription>
         </DialogHeader>
         <div dir={i18n.dir()} className="flex flex-col gap-4">
           {error && <p className="text-sm text-destructive" data-testid="sideload-error">{error}</p>}
