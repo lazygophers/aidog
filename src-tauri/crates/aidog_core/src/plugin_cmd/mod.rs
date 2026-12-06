@@ -571,20 +571,51 @@ fn catalog_pubkey() -> Result<PublicKey, String> {
     aidog_plugin::official_pubkey().map_err(|e| format!("validation: {e}"))
 }
 
-fn catalog_url() -> Result<String, String> {
+const CATALOG_GITHUB_URL: &str = "https://raw.githubusercontent.com/lazygophers/aidog/master/src-tauri/defaults/plugin-catalog/v1/index.json";
+/// 同一仓库文件的 jsDelivr 镜像；GitHub 读不到时才用。包与签名按目录相对路径从同一来源下载，签名校验不变。
+const CATALOG_JSDELIVR_URL: &str = "https://cdn.jsdelivr.net/gh/lazygophers/aidog@master/src-tauri/defaults/plugin-catalog/v1/index.json";
+
+/// 按顺序尝试的目录地址：测试配置或 `AIDOG_PLUGIN_CATALOG_URL` 只用该地址，否则 GitHub → jsDelivr。
+fn catalog_urls() -> Vec<String> {
     #[cfg(test)]
     if let Some((url, _)) = CATALOG_TEST_CONFIG.lock().unwrap().as_ref() {
-        return Ok(url.clone());
+        return vec![url.clone()];
     }
-    Ok(std::env::var("AIDOG_PLUGIN_CATALOG_URL")
-        .ok()
-        .filter(|url| !url.trim().is_empty())
-        .unwrap_or_else(|| "https://raw.githubusercontent.com/lazygophers/aidog/master/src-tauri/defaults/plugin-catalog/v1/index.json".into()))
+    catalog_urls_for(std::env::var("AIDOG_PLUGIN_CATALOG_URL").ok())
+}
+
+fn catalog_urls_for(override_url: Option<String>) -> Vec<String> {
+    match override_url.filter(|url| !url.trim().is_empty()) {
+        Some(url) => vec![url],
+        None => vec![CATALOG_GITHUB_URL.into(), CATALOG_JSDELIVR_URL.into()],
+    }
+}
+
+#[test]
+fn catalog_urls_fall_back_to_jsdelivr_only_without_override() {
+    assert_eq!(catalog_urls_for(None), vec![CATALOG_GITHUB_URL.to_string(), CATALOG_JSDELIVR_URL.to_string()]);
+    assert_eq!(catalog_urls_for(Some("  ".into())).len(), 2);
+    assert_eq!(catalog_urls_for(Some("https://x.invalid/v1/index.json".into())), vec!["https://x.invalid/v1/index.json".to_string()]);
+}
+
+/// 读目录：返回实际读成功的地址（后续包下载沿用它）与条目；全部失败时报各地址的错误。
+async fn catalog_fetch(db: &aidog_db::Db) -> Result<(String, Vec<catalog::CatalogEntry>), String> {
+    let mut errors = Vec::new();
+    for url in catalog_urls() {
+        match catalog::list(db, &url).await {
+            Ok(entries) => return Ok((url, entries)),
+            Err(e) => {
+                tracing::warn!(url = %url, error = %e, "plugin catalog fetch failed");
+                errors.push(e);
+            }
+        }
+    }
+    Err(errors.join("; "))
 }
 
 crate::tauri_command! {
 pub async fn plugin_catalog_list() -> Result<serde_json::Value, String> {
-    let entries = catalog::list(aidog_ctx::db(), &catalog_url()?).await?;
+    let (_, entries) = catalog_fetch(aidog_ctx::db()).await?;
     serde_json::to_value(entries).map_err(|e| format!("catalog: {e}"))
 }
 }
@@ -592,8 +623,7 @@ pub async fn plugin_catalog_list() -> Result<serde_json::Value, String> {
 crate::tauri_command! {
 pub async fn plugin_catalog_preview(id: String, version: String, sha256: String) -> Result<Vec<String>, String> {
     let db = aidog_ctx::db();
-    let source = catalog_url()?;
-    let entries = catalog::list(db, &source).await?;
+    let (source, entries) = catalog_fetch(db).await?;
     let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
         .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
     let pubkey = catalog_pubkey()?;
@@ -604,8 +634,7 @@ pub async fn plugin_catalog_preview(id: String, version: String, sha256: String)
 crate::tauri_command! {
 pub async fn plugin_catalog_install(id: String, version: String, sha256: String, confirm_override_codes: Vec<String>) -> Result<PluginInstallReport, String> {
     let db = aidog_ctx::db();
-    let source = catalog_url()?;
-    let entries = catalog::list(db, &source).await?;
+    let (source, entries) = catalog_fetch(db).await?;
     let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
         .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
     let pubkey = catalog_pubkey()?;
@@ -616,8 +645,7 @@ pub async fn plugin_catalog_install(id: String, version: String, sha256: String,
 crate::tauri_command! {
 pub async fn plugin_catalog_update(id: String, version: String, sha256: String, confirm_override_codes: Vec<String>) -> Result<PluginInstallReport, String> {
     let db = aidog_ctx::db();
-    let source = catalog_url()?;
-    let entries = catalog::list(db, &source).await?;
+    let (source, entries) = catalog_fetch(db).await?;
     let entry = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
         .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
     catalog::update(db, &source, entry, &catalog_pubkey()?, &confirm_override_codes).await
@@ -627,8 +655,7 @@ pub async fn plugin_catalog_update(id: String, version: String, sha256: String, 
 crate::tauri_command! {
 pub async fn plugin_catalog_adopt(id: String, version: String, sha256: String) -> Result<(), String> {
     let db = aidog_ctx::db();
-    let source = catalog_url()?;
-    let entries = catalog::list(db, &source).await?;
+    let (source, entries) = catalog_fetch(db).await?;
     let selected = entries.iter().find(|entry| entry.id == id && entry.version == version && entry.sha256 == sha256)
         .ok_or_else(|| "catalog: selected package version has changed".to_string())?;
     let installed = aidog_db::plugin_package_install_identity(db, id.clone()).await?
