@@ -188,7 +188,7 @@ pub fn install_plugin_package_with_source<'a>(
                 "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled, install_source, install_generation)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9)
                  ON CONFLICT(id) DO UPDATE SET
-                   version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6, trusted_author_fp = ?7, install_source = ?8, install_generation = ?9",
+                   version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6, trusted_author_fp = ?7, install_source = ?8, install_generation = ?9, market_id = ''",
                 params![
                     input.package.id,
                     input.package.version,
@@ -892,4 +892,82 @@ pub fn sideload_model_keys(
         .await
         .map_err(|e| e.to_string())
     }
+}
+
+/// 用户添加的第三方插件市场（官方市场内置，不入表）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PluginMarketRow {
+    pub id: String,
+    pub index_url: String,
+    /// 用户填的 minisign 公钥（公钥文件全文 base64）；空 = 未填。
+    pub pubkey_b64: Option<String>,
+    pub created_at: i64,
+}
+
+fn market_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<PluginMarketRow> {
+    Ok(PluginMarketRow { id: r.get(0)?, index_url: r.get(1)?, pubkey_b64: r.get(2)?, created_at: r.get(3)? })
+}
+
+pub async fn list_plugin_markets(db: &Db) -> Result<Vec<PluginMarketRow>, String> {
+    db.call_read_traced(None, std::panic::Location::caller(), |conn| {
+        let mut stmt = conn.prepare("SELECT id, index_url, pubkey_b64, created_at FROM plugin_market ORDER BY created_at, id")?;
+        stmt.query_map([], market_row)?.collect::<rusqlite::Result<Vec<_>>>()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+pub async fn get_plugin_market(db: &Db, id: String) -> Result<Option<PluginMarketRow>, String> {
+    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.query_row("SELECT id, index_url, pubkey_b64, created_at FROM plugin_market WHERE id = ?1", params![id], market_row).optional()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// 同 id 或同地址已存在 → `market_already_exists`。
+pub async fn insert_plugin_market(db: &Db, row: PluginMarketRow) -> Result<(), String> {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute(
+            "INSERT OR IGNORE INTO plugin_market (id, index_url, pubkey_b64, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![row.id, row.index_url, row.pubkey_b64, row.created_at],
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|n| if n == 1 { Ok(()) } else { Err("market_already_exists".into()) })
+}
+
+/// 返回是否真删了一行；已安装的包不受影响（只记来源市场 id）。
+pub async fn delete_plugin_market(db: &Db, id: String) -> Result<bool, String> {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute("DELETE FROM plugin_market WHERE id = ?1", params![id])
+    })
+    .await
+    .map(|n| n == 1)
+    .map_err(|e| e.to_string())
+}
+
+/// 记录包的来源市场（`install_source='market'` 的安装在入库后调用）。
+pub async fn set_plugin_package_market(db: &Db, package_id: String, market_id: String) -> Result<(), String> {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute("UPDATE plugin_package SET market_id = ?2 WHERE id = ?1", params![package_id, market_id])
+    })
+    .await
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// 已装包的 (版本, 安装来源, 来源市场 id)；市场 id 仅 `market` 来源有值，其余为空串。
+pub async fn plugin_package_origin(db: &Db, id: String) -> Result<Option<(String, String, String)>, String> {
+    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.query_row(
+            "SELECT version, install_source, market_id FROM plugin_package WHERE id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+    })
+    .await
+    .map_err(|e| e.to_string())
 }

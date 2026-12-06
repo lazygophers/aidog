@@ -13,6 +13,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub mod catalog;
+pub mod market;
 
 /// Run the isolated script entry point before starting the application.
 pub fn run_script_worker_if_requested() -> bool {
@@ -564,6 +565,42 @@ crate::tauri_command! {
 /// 可选列表据此过滤「包已卸载/停用但平台行残留」的 raw 平台（#258 未安装不可选）。
 pub async fn plugin_installed_platform_ids() -> Result<Vec<i64>, String> {
     aidog_db::installed_plugin_platform_ids(aidog_ctx::db()).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_market_list() -> Result<Vec<market::PluginMarket>, String> {
+    market::market_list(aidog_ctx::db()).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_market_add(index_url: String, pubkey_b64: Option<String>) -> Result<market::PluginMarket, String> {
+    market::market_add(aidog_ctx::db(), index_url, pubkey_b64).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_market_remove(market_id: String) -> Result<(), String> {
+    market::market_remove(aidog_ctx::db(), market_id).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_market_plugins(market_id: String) -> Result<Vec<market::MarketPluginRow>, String> {
+    market::market_plugins(aidog_ctx::db(), market_id).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_catalog_all() -> Result<market::CatalogAll, String> {
+    market::catalog_all(aidog_ctx::db()).await
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_market_install(market_id: String, plugin_id: String) -> Result<PluginInstallReport, String> {
+    market::market_install(aidog_ctx::db(), market_id, plugin_id, &[]).await
 }
 }
 

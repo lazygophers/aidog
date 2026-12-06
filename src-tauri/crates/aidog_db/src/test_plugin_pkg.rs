@@ -656,3 +656,38 @@ async fn platform_preset_sources_reads_main_db_mirror_rows() {
         ]
     );
 }
+
+#[tokio::test]
+async fn plugin_market_rows_survive_reopen_and_reject_duplicates() {
+    let (db, dir) = crate::test_support::three_file_db().await;
+    let row = PluginMarketRow { id: "m1".into(), index_url: "https://a.example/index.json".into(), pubkey_b64: Some("k".into()), created_at: 5 };
+    insert_plugin_market(&db, row.clone()).await.unwrap();
+    assert_eq!(insert_plugin_market(&db, row.clone()).await.unwrap_err(), "market_already_exists");
+    let same_url = PluginMarketRow { id: "m2".into(), ..row.clone() };
+    assert_eq!(insert_plugin_market(&db, same_url).await.unwrap_err(), "market_already_exists");
+    drop(db);
+    // 写后重开：三库拆分下主库表经另一个 Db 句柄读回；再跑一次建表验证迁移幂等。
+    let db = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    crate::schema::init_tables_raw(&db, std::sync::Arc::new(|_c, _m| Ok(()))).await.unwrap();
+    let rows = list_plugin_markets(&db).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].index_url, "https://a.example/index.json");
+    assert_eq!(rows[0].pubkey_b64.as_deref(), Some("k"));
+    assert_eq!(get_plugin_market(&db, "m1".into()).await.unwrap().unwrap().created_at, 5);
+    assert!(delete_plugin_market(&db, "m1".into()).await.unwrap());
+    assert!(!delete_plugin_market(&db, "m1".into()).await.unwrap());
+    assert!(list_plugin_markets(&db).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn package_market_id_is_set_then_cleared_by_other_source_install() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    install_plugin_package_with_source(&db, install("sample", &["sample/demo"], false), "market").await.unwrap();
+    set_plugin_package_market(&db, "sample".into(), "m1".into()).await.unwrap();
+    let origin = plugin_package_origin(&db, "sample".into()).await.unwrap().unwrap();
+    assert_eq!((origin.1.as_str(), origin.2.as_str()), ("market", "m1"));
+    install_plugin_package_with_source(&db, install("sample", &["sample/demo"], false), "sideload").await.unwrap();
+    let origin = plugin_package_origin(&db, "sample".into()).await.unwrap().unwrap();
+    assert_eq!((origin.1.as_str(), origin.2.as_str()), ("sideload", ""));
+    assert!(plugin_package_origin(&db, "none".into()).await.unwrap().is_none());
+}

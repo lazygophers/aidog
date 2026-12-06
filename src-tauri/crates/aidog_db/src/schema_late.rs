@@ -414,6 +414,21 @@ CREATE TABLE IF NOT EXISTS plugin_entry (
     if !has_install_generation {
         conn.execute("ALTER TABLE plugin_package ADD COLUMN install_generation TEXT NOT NULL DEFAULT ''", [])?;
     }
+    // Migration 20261206-01 (插件市场): 第三方市场表 + 包的来源市场 id 列。官方市场
+    // 内置不入表；market_id 仅 install_source='market' 的包有值，其余为空串。幂等：
+    // CREATE TABLE IF NOT EXISTS + `let _ =` 加列 idiom。
+    let _ = conn.execute(
+        "ALTER TABLE plugin_package ADD COLUMN market_id TEXT NOT NULL DEFAULT ''",
+        [],
+    );
+    conn.execute_batch(
+        r#"CREATE TABLE IF NOT EXISTS plugin_market (
+    id         TEXT NOT NULL PRIMARY KEY,
+    index_url  TEXT NOT NULL UNIQUE,
+    pubkey_b64 TEXT,
+    created_at INTEGER NOT NULL DEFAULT 0
+);"#,
+    )?;
     conn.execute_batch(
         r#"CREATE TABLE IF NOT EXISTS plugin_trusted_author (
     fingerprint TEXT NOT NULL PRIMARY KEY,
