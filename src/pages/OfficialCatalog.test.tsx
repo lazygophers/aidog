@@ -67,3 +67,15 @@ it("requires each override before installing the previewed version", async () =>
     id: "demo", version: "1.0.0", sha256: "hash", confirmOverrideCodes: ["glm", "openai"],
   }));
 });
+
+it("shows a built-in label and no action button for a builtin package", async () => {
+  invoke.mockClear();
+  invoke.mockImplementation(async (name: string) => {
+    if (name === "plugin_catalog_list") return [{ id: "demo", version: "2.0.0", sha256: "hash" }];
+    if (name === "plugin_package_list") return [{ id: "demo", version: "1.0.0", install_source: "builtin" }];
+    return {};
+  });
+  render(<OfficialCatalog />);
+  expect((await screen.findByTestId("catalog-builtin-demo")).textContent).toBe("plugins.sourceBuiltin");
+  expect(screen.queryByTestId(/^catalog-preview-demo-/)).toBeNull();
+});

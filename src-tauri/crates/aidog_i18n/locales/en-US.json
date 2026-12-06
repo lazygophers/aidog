@@ -1662,6 +1662,7 @@
   "plugins.pkgPermissionsNote": "Declared in the package contract (shown at install time).",
   "plugins.pkgPermissionsEmpty": "No permissions declared",
   "plugins.sourceBundled": "Built-in",
+  "plugins.sourceBuiltin": "Built-in",
   "plugins.sourceSideload": "Sideloaded",
   "plugins.sourceOfficialCatalog": "Official catalog",
   "plugins.uninstall": "Uninstall",

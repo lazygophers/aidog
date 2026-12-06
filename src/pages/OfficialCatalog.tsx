@@ -40,10 +40,10 @@ export function OfficialCatalog() {
         return <li key={`${entry.id}:${entry.version}`} className="flex flex-wrap items-center gap-2 rounded-md border p-3">
         <span className="flex-1">{entry.id} · {entry.version}</span>
         {installed.some((item) => item.id === entry.id && item.version === entry.version) && <span>{t("plugins.claudeAlreadyInstalled")}</span>}
-        <Button data-testid={`catalog-preview-${entry.id}-${entry.version}`} disabled={busy || Boolean(blocked)} onClick={() => void run(async () => {
+        {current?.install_source === "builtin" ? <span data-testid={`catalog-builtin-${entry.id}`}>{t("plugins.sourceBuiltin")}</span> : <Button data-testid={`catalog-preview-${entry.id}-${entry.version}`} disabled={busy || Boolean(blocked)} onClick={() => void run(async () => {
           const codes = adopt ? [] : await invoke<string[]>("plugin_catalog_preview", { id: entry.id, version: entry.version, sha256: entry.sha256 });
           setOverrides(codes); setConfirmed([]); setSelection(entry);
-        })}>{t(blocked ? "plugins.catalogUnavailable" : adopt ? "plugins.catalogAdopt" : current ? "plugins.claudeUpdate" : "plugins.addPlugin")}</Button>
+        })}>{t(blocked ? "plugins.catalogUnavailable" : adopt ? "plugins.catalogAdopt" : current ? "plugins.claudeUpdate" : "plugins.addPlugin")}</Button>}
       </li>})}
     </ul>
     {selection && <div className="flex flex-col gap-2 rounded-md border p-3">

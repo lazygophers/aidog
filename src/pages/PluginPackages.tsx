@@ -24,6 +24,7 @@ import { pickLocalized, type LocalizedText } from "../utils/localizedText";
 
 const SOURCE_LABEL_KEYS: Record<string, string> = {
   bundled: "plugins.sourceBundled",
+  builtin: "plugins.sourceBuiltin",
   sideload: "plugins.sourceSideload",
   official_catalog: "plugins.sourceOfficialCatalog",
 };
@@ -169,6 +170,11 @@ export function PluginPackages() {
                         <Badge variant="outline" className="self-start" data-testid={`pkg-origin-${p.id}`}>
                           {t(p.official ? "plugins.originOfficial" : "plugins.originSideload")}
                         </Badge>
+                        {p.install_source === "builtin" && (
+                          <Badge variant="secondary" className="self-start" data-testid={`pkg-builtin-badge-${p.id}`}>
+                            {t("plugins.sourceBuiltin")}
+                          </Badge>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className="text-sm">
@@ -221,15 +227,17 @@ export function PluginPackages() {
               </h3>
               {manifest?.name && <span className="text-sm text-muted-foreground" data-testid="pkg-detail-name">{pickLocalized(manifest.name, i18n.language)}</span>}
             </div>
-            <Button
-              size="sm"
-              variant="destructive"
-              data-testid="pkg-uninstall"
-              disabled={confirming}
-              onClick={() => startUninstall(selected.package.id)}
-            >
-              {t("plugins.uninstall")}
-            </Button>
+            {selected.package.install_source !== "builtin" && (
+              <Button
+                size="sm"
+                variant="destructive"
+                data-testid="pkg-uninstall"
+                disabled={confirming}
+                onClick={() => startUninstall(selected.package.id)}
+              >
+                {t("plugins.uninstall")}
+              </Button>
+            )}
           </div>
           {detailError && <p role="alert" className="text-destructive" data-testid="pkg-detail-error">{detailError}</p>}
           <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">

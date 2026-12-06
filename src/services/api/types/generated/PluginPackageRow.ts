@@ -19,4 +19,4 @@ enabled: boolean,
 /**
  * 包清单原文（确认页 / 管理界面与卸载恢复都从这里读）。
  */
-manifest_json: string, installed_at: bigint, updated_at: bigint, };
+manifest_json: string, installed_at: bigint, updated_at: bigint, install_source: string, };
