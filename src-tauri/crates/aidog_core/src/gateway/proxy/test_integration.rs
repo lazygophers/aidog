@@ -8952,6 +8952,7 @@ const HI: &str = r#"{"model":"claude-3","messages":[{"role":"user","content":"hi
 
 #[tokio::test]
 async fn registry_code_rate_limit_cools_platform_to_minute_boundary() {
+    let _zhipu = aidog_db::test_support::zhipu_cache().await; // glm 码义随智谱包
     let up = spawn_stub_upstream(
         429,
         r#"{"error":{"code":"1302","message":"您的账户已达到速率限制"}}"#,
@@ -8973,6 +8974,7 @@ async fn registry_code_rate_limit_cools_platform_to_minute_boundary() {
 
 #[tokio::test]
 async fn registry_code_overloaded_is_service_class_fails_over_with_rate_limit_cooldown() {
+    let _zhipu = aidog_db::test_support::zhipu_cache().await; // glm 码义随智谱包
     let bad = spawn_stub_upstream(
         400,
         r#"{"error":{"code":"1305","message":"该模型当前访问量过大"}}"#,
