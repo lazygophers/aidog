@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import { installBlockedBy, pluginMarketApi, type MarketPluginRow } from "../../services/api/pluginMarket";
+import { installBlockedBy, marketErrorText, pluginMarketApi, type MarketPluginRow } from "../../services/api/pluginMarket";
 import { pickLocalized } from "../../utils/localizedText";
 
 const SOURCE_KEYS: Record<string, string> = {
@@ -31,7 +31,7 @@ export function MarketPluginList({ rows, marketName, onInstalled }: {
       await pluginMarketApi.install(row.market_id, row.id);
       onInstalled();
     } catch (e) {
-      setError(String(e));
+      setError(marketErrorText(e, t));
     } finally {
       setBusyKey(null);
     }
