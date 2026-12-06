@@ -74,7 +74,7 @@ fn every_platform_entry_carries_platform_file() {
         "非纯协议平台不得豁免 platform.json: {:?}",
         po.iter().map(|e| e.code.clone()).collect::<Vec<_>>()
     );
-    for code in ["litellm", "meta", "mistral", "xai"] {
+    for code in ["litellm", "meta", "mistral"] {
         let e = idx.iter().find(|e| e.code == code).expect(code);
         assert!(e.platform_file.is_some(), "{code} 必须有 platform.json");
         assert!(!e.models.is_empty(), "{code} 模型清单不可为空");
@@ -744,6 +744,19 @@ const NO_OFFICIAL_CHANNEL: &[&str] = &[
     "kling-2.6pro-image-to-video",
     "kat-coder-air-v2.5",
     "deepseek-v4-1-flash-economy",
+    // xai / bailian* 移出编译期 registry（插件包 plugins/xai、plugins/aliyun，不内置）后：以下 11 条的官方渠道
+    // 条目只在这两个插件包里（official:true），bundled 内剩下聚合/中转平台的 official:false 条目。
+    "DeepSeek-V3.1",
+    "grok-imagine-image-2.0",
+    "qwen-mt-flash",
+    "qwen3-coder-plus",
+    "qwen3-max-preview",
+    "qwen3-vl-235b-a22b-thinking",
+    "qwen3-vl-flash",
+    "qwen3.6-max-preview",
+    "qwen3.7-max-2026-05-20",
+    "qwen3.7-max-2026-06-08",
+    "qwen3.7-plus-2026-05-26",
 ];
 
 /// 每个 `model_id` 至少有一个 `official` 平台条目（模型维度列表默认展示官方条目，
@@ -786,16 +799,18 @@ fn every_model_has_an_official_platform() {
             official_platforms.insert(*code);
         }
     }
+    // 收集全量违例再一次性 panic（逐条 panic 每修一个才暴露下一个）。
+    let mut violations = Vec::new();
     for (id, codes) in &official {
         if !codes.is_empty() || NO_OFFICIAL_CHANNEL.contains(&id.as_str()) {
             continue;
         }
         let hosts = &hosted_on[id];
-        assert!(
-            hosts.iter().all(|c| !official_platforms.contains(c)),
-            "{id} 无 official 条目，上架平台 {hosts:?} 中有官方渠道"
-        );
+        if hosts.iter().any(|c| official_platforms.contains(c)) {
+            violations.push(format!("{id} 无 official 条目，上架平台 {hosts:?} 中有官方渠道"));
+        }
     }
+    assert!(violations.is_empty(), "{} 条违例:\n{}", violations.len(), violations.join("\n"));
 }
 
 /// T2 加载测试：bundled 全部 platform.json 的 `quota_scripts` 可解析（当前 0 条，
@@ -1436,18 +1451,6 @@ fn cny_entries_store_native_cny_and_resolve_to_usd() {
         r.cache_read_input_token_cost,
         0.4e-6 / CNY_PER_USD,
         "sf V3.2 cache_read",
-    );
-
-    let r = resolve(&price_of("bailian", "qwen3-vl-8b-thinking.json"));
-    approx(
-        r.input_cost_per_token,
-        0.8424e-6 / CNY_PER_USD,
-        "bailian qwen3-vl-8b input",
-    );
-    approx(
-        r.output_cost_per_token,
-        9.828e-6 / CNY_PER_USD,
-        "bailian qwen3-vl-8b output",
     );
 
     let r = resolve(&price_of("kimi_coding", "kimi-for-coding.json"));

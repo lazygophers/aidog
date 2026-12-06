@@ -1734,14 +1734,14 @@ fn anchors_in_missing_or_noncount() {
     assert!(anchors_in(&doc2, "x").is_empty());
 }
 
-// bundled registry（编译期 include）的 bailian_coding 带 plan_quotas → 默认入口可取到
+// bundled registry（编译期 include）的 qianfan_coding 带 plan_quotas → 默认入口可取到
 #[test]
 fn default_anchors_from_bundled_registry() {
-    let anchors = default_plan_quota_anchors("bailian_coding");
+    let anchors = default_plan_quota_anchors("qianfan_coding");
     assert!(
         anchors
             .iter()
-            .any(|t| t.name == "five_hour" && (t.limit - 6000.0).abs() < 1e-9)
+            .any(|t| t.name == "five_hour" && (t.limit - 1200.0).abs() < 1e-9)
     );
 }
 }

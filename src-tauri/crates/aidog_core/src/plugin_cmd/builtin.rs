@@ -9,7 +9,7 @@ use super::{install_package_bytes, sha256_hex, PluginInstallReport, VERSION_SWIT
 
 include!(concat!(env!("OUT_DIR"), "/builtin_sig.rs"));
 
-pub(super) const ZHIPU_PACKAGE: &[u8] = include_bytes!("../../../../defaults/builtin-plugins/zhipu/package.json");
+pub(super) const ZHIPU_PACKAGE: &[u8] = include_bytes!("../../../../../plugins/zhipu/package.json");
 
 /// 内置包 id；非 builtin 来源的安装一律拒绝使用。
 pub const BUILTIN_PACKAGE_ID: &str = "zhipu";

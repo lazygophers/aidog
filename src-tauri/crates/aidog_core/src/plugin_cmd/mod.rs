@@ -622,9 +622,9 @@ fn catalog_pubkey() -> Result<PublicKey, String> {
     aidog_plugin::official_pubkey().map_err(|e| format!("validation: {e}"))
 }
 
-const CATALOG_GITHUB_URL: &str = "https://raw.githubusercontent.com/lazygophers/aidog/master/src-tauri/defaults/plugin-catalog/v1/index.json";
+const CATALOG_GITHUB_URL: &str = "https://raw.githubusercontent.com/lazygophers/aidog/master/plugins/index.json";
 /// 同一仓库文件的 jsDelivr 镜像；GitHub 读不到时才用。包与签名按目录相对路径从同一来源下载，签名校验不变。
-const CATALOG_JSDELIVR_URL: &str = "https://cdn.jsdelivr.net/gh/lazygophers/aidog@master/src-tauri/defaults/plugin-catalog/v1/index.json";
+const CATALOG_JSDELIVR_URL: &str = "https://cdn.jsdelivr.net/gh/lazygophers/aidog@master/plugins/index.json";
 
 /// 按顺序尝试的目录地址：测试配置或 `AIDOG_PLUGIN_CATALOG_URL` 只用该地址，否则 GitHub → jsDelivr。
 fn catalog_urls() -> Vec<String> {
