@@ -957,6 +957,15 @@ pub async fn refresh_presets_cache(db: &Db) -> Result<(), String> {
     Ok(())
 }
 
+/// 进程内 presets 缓存未填充时从 DB 装一次。保存平台等同步读 `effective_presets()` 的路径
+/// 先调它：插件包提供的平台不在编译期内置里，缓存冷时读到的内置那份没有它们的端点与脚本。
+pub async fn ensure_presets_cache(db: &Db) -> Result<(), String> {
+    if crate::registry::cached_presets().is_some() {
+        return Ok(());
+    }
+    refresh_presets_cache(db).await
+}
+
 /// 模型信息页一次性数据源：模型维度聚合行 + 全部平台预设（含品牌字段）。
 /// `bundled = true` 表示返回结果含有 DB 尚未同步的 bundled 条目。
 pub async fn model_info_snapshot(db: &Db) -> Result<ModelInfoSnapshot, String> {

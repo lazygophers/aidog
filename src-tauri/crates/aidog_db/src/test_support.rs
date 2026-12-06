@@ -392,3 +392,97 @@ pub async fn create_platform_at_fake_upstream(
     .expect("point endpoints at fake upstream");
     id
 }
+
+/// 内置智谱包清单（签名对象的字节，真值源）。registry 已不含 glm* 四平台，
+/// 需要真实 glm 数据的测试经 [`install_zhipu_builtin`] 装入它。
+pub const ZHIPU_PACKAGE_JSON: &str =
+    include_str!("../../../defaults/builtin-plugins/zhipu/package.json");
+
+/// 把 [`ZHIPU_PACKAGE_JSON`] 展开成安装入参（不验签，只给 DB 层测试用）。
+pub fn zhipu_package_install() -> crate::plugin_pkg::PluginPackageInstall {
+    use crate::plugin_pkg::{PluginEntryRow, PluginPackageInstall, PluginPackageRow};
+    let m: serde_json::Value = serde_json::from_str(ZHIPU_PACKAGE_JSON).expect("zhipu package json");
+    let version = m["version"].as_str().expect("version").to_string();
+    let mut entries = Vec::new();
+    let mut presets = Vec::new();
+    let mut models = Vec::new();
+    for e in m["entries"].as_array().expect("entries") {
+        let code = e["code"].as_str().expect("code").to_string();
+        entries.push(PluginEntryRow {
+            package_id: "zhipu".into(),
+            entry_id: e["id"].as_str().expect("entry id").to_string(),
+            kind: "platform".into(),
+            status: "active".into(),
+            code: code.clone(),
+            r#type: String::new(),
+            config_json: "{}".into(),
+        });
+        presets.push((code.clone(), e["preset"].to_string()));
+        for raw in e["models"].as_array().expect("models") {
+            models.push(
+                crate::model_entry::model_entry_from_json(&code, &raw.to_string())
+                    .expect("zhipu model entry"),
+            );
+        }
+    }
+    PluginPackageInstall {
+        package: PluginPackageRow {
+            id: "zhipu".into(),
+            version,
+            official: true,
+            trusted_author_fp: String::new(),
+            manifest_json: ZHIPU_PACKAGE_JSON.to_string(),
+            installed_at: 1000,
+            updated_at: 1000,
+            install_source: "builtin".into(),
+            enabled: true,
+        },
+        entries,
+        presets,
+        models,
+    }
+}
+
+/// 以 builtin 来源装入智谱包（镜像行 source='builtin'）并刷新进程内 presets 缓存。
+pub async fn install_zhipu_builtin(db: &Db) {
+    crate::plugin_pkg::install_plugin_package_with_source(db, zhipu_package_install(), "builtin")
+        .await
+        .expect("install zhipu builtin");
+    crate::model_entry::refresh_presets_cache(db).await.expect("refresh presets cache");
+}
+
+/// 进程内 presets 缓存是全局态：装入智谱包并改缓存的测试持此锁串行，收尾调
+/// `registry::invalidate_presets_cache()` 还原。
+pub static PRESET_CACHE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// 内置智谱包预设并入 bundled 文档（纯函数，不写全局缓存）：供 `*_in(&doc, code)` 型解析。
+pub fn zhipu_presets_doc() -> serde_json::Value {
+    let pkg = zhipu_package_install();
+    crate::registry::merge_presets_doc(
+        pkg.presets.iter().map(|(c, j)| (c.as_str(), j.as_str())),
+        None,
+    )
+}
+
+/// 持 [`PRESET_CACHE_LOCK`] 期间进程内 presets 缓存装着「内置 + 智谱包」文档；Drop 时作废缓存。
+pub struct ZhipuCacheGuard(#[allow(dead_code)] tokio::sync::MutexGuard<'static, ()>);
+
+impl Drop for ZhipuCacheGuard {
+    fn drop(&mut self) {
+        crate::registry::invalidate_presets_cache();
+    }
+}
+
+/// 同步测试用（`#[test]`；在 tokio 运行时内调用会 panic，异步测试用 [`zhipu_cache`]）。
+pub fn zhipu_cache_blocking() -> ZhipuCacheGuard {
+    let guard = PRESET_CACHE_LOCK.blocking_lock();
+    crate::registry::store_presets_cache(zhipu_presets_doc());
+    ZhipuCacheGuard(guard)
+}
+
+/// 异步测试用：同 [`zhipu_cache_blocking`]。
+pub async fn zhipu_cache() -> ZhipuCacheGuard {
+    let guard = PRESET_CACHE_LOCK.lock().await;
+    crate::registry::store_presets_cache(zhipu_presets_doc());
+    ZhipuCacheGuard(guard)
+}

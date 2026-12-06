@@ -239,6 +239,7 @@ pub fn create_platform(
         let models_str = serialize_models(&models);
         let available_models = input.available_models.unwrap_or_default();
         let available_str = serialize_available_models(&available_models);
+        crate::model_entry::ensure_presets_cache(db).await?;
         // 厂商直连平台端点锁死：忽略传入，强制内置 preset 端点（Protocol::endpoints_locked）
         let endpoints = if platform_type.endpoints_locked() {
             crate::registry::default_endpoints(&platform_type.wire_str())
@@ -515,6 +516,7 @@ pub fn update_platform(
         let platform_type = input
             .platform_type
             .unwrap_or(existing.platform_type.clone());
+        crate::model_entry::ensure_presets_cache(db).await?;
         // 厂商直连平台端点锁死：忽略传入，强制内置 preset 端点（Protocol::endpoints_locked）
         let endpoints = if platform_type.endpoints_locked() {
             crate::registry::default_endpoints(&platform_type.wire_str())
