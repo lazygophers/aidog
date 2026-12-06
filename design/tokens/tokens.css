@@ -24,7 +24,7 @@
   --live-halo: 0 0 18px -6px rgba(139,92,217,.55);
   --live-ring: 0 0 0 3px rgba(62,158,111,.20);
   --live-fill: rgba(139,92,217,.16);
-  --live-edge: rgba(139,92,217,.45);
+  --live-edge: #A377E8;
   --shadow-tile: none;
   --shadow-float: 0 16px 40px -12px rgba(0,0,0,.55);
   --shadow-rail-card: 0 1px 3px rgba(0,0,0,.4);
@@ -111,7 +111,7 @@
   --live-halo: none;
   --live-ring: 0 0 0 3px rgba(31,157,97,.22);
   --live-fill: rgba(122,70,201,.10);
-  --live-edge: rgba(122,70,201,.35);
+  --live-edge: #7A46C9;
   --shadow-tile: 0 1px 3px rgba(28,36,48,.05);
   --shadow-float: 0 16px 40px -14px rgba(28,36,48,.14);
   --shadow-rail-card: 0 1px 3px rgba(28,36,48,.05);
