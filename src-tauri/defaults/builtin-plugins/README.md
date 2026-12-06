@@ -4,8 +4,8 @@
 
 ## zhipu
 
-- 生成：`node scripts/build-builtin-plugin.mjs`（从 `src-tauri/defaults/registry/platforms/{glm,glm_coding,glm_en,glm_coding_en}/` 原样搬运），`--check` 校验已提交文件与生成结果一致。
-- registry 目录删除后，`zhipu/package.json` 即真值源：直接编辑它，递增版本，然后重新签名；不再运行生成脚本。
+- 真值源：`zhipu/package.json`（编译期 registry 已不含 `glm` / `glm_coding` / `glm_en` / `glm_coding_en`）。改平台预设或模型条目就直接编辑它，递增 `version`，然后重新签名。
+- 不要手改后忘记重签：安装会拒绝验签失败的内置包，`package.json` 与 `package.sig` 必须成对提交。
 - 签名内容是 `package.json` 的字节；任何改动（含换行）后都必须重签，否则验签失败。
 
 ## 签名步骤（持私钥者执行）

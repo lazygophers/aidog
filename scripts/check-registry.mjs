@@ -155,7 +155,7 @@ const EXEMPT_NO_MODELS = new Set([
   "newapi", // 自部署中转，价目随部署方
   "kimi_coding", "qianfan_coding", "xiaomi_mimo_coding", "xiaomi_mimo_coding_en", "bailian_coding",
   "bailian_coding_en",
-  "compshare_coding", "minimax_coding", "glm_coding_en", // coding 订阅套餐
+  "compshare_coding", "minimax_coding", // coding 订阅套餐
 ]);
 const indexDoc = JSON.parse(readFileSync(join(registryDir, "index.json"), "utf8"));
 
