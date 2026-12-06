@@ -396,7 +396,7 @@ pub async fn create_platform_at_fake_upstream(
 /// 内置智谱包清单（签名对象的字节，真值源）。registry 已不含 glm* 四平台，
 /// 需要真实 glm 数据的测试经 [`install_zhipu_builtin`] 装入它。
 pub const ZHIPU_PACKAGE_JSON: &str =
-    include_str!("../../../defaults/builtin-plugins/zhipu/package.json");
+    include_str!("../../../../plugins/zhipu/package.json");
 
 /// 把 [`ZHIPU_PACKAGE_JSON`] 展开成安装入参（不验签，只给 DB 层测试用）。
 pub fn zhipu_package_install() -> crate::plugin_pkg::PluginPackageInstall {

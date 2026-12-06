@@ -43,8 +43,8 @@ fn main() {
     std::fs::write(out, src).expect("write claude_presets.rs");
 
     // 内置智谱插件签名：package.sig 存在才编入；缺失时常量为 None，启动安装报错而不是构建失败
-    // （签名由官方私钥另行生成，见 defaults/builtin-plugins/README.md）。
-    let sig = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../defaults/builtin-plugins/zhipu/package.sig");
+    // （签名由官方私钥另行生成，见 plugins/README.md）。
+    let sig = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/zhipu/package.sig");
     println!("cargo:rerun-if-changed={}", sig.display());
     let sig_src = if sig.exists() {
         let abs = sig.canonicalize().expect("canonicalize package.sig");

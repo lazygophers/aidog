@@ -1,0 +1,113 @@
+[
+  {
+    "id": "zhipu",
+    "version": "1.0.0",
+    "url": "zhipu/package.json",
+    "signature_url": "zhipu/package.sig",
+    "sha256": "4e84214377e4318e169aa9e8ed306a2efba9b57583ea508a837f75e881f945e5",
+    "name": {
+      "zh-Hans": "智谱 GLM",
+      "en-US": "Zhipu GLM",
+      "ar-SA": "Zhipu GLM",
+      "fr-FR": "Zhipu GLM",
+      "de-DE": "Zhipu GLM",
+      "ru-RU": "Zhipu GLM",
+      "ja-JP": "智譜 GLM",
+      "es-ES": "Zhipu GLM"
+    },
+    "description": {
+      "zh-Hans": "智谱 GLM 官方内置平台（BigModel 与 Z.ai，标准版与 Coding Plan）",
+      "en-US": "Official built-in Zhipu GLM platforms (BigModel and Z.ai, standard and Coding Plan)",
+      "ar-SA": "منصات Zhipu GLM الرسمية المدمجة (BigModel وZ.ai، النسخة القياسية وخطة Coding Plan)",
+      "fr-FR": "Plateformes Zhipu GLM officielles intégrées (BigModel et Z.ai, standard et Coding Plan)",
+      "de-DE": "Offizielle integrierte Zhipu-GLM-Plattformen (BigModel und Z.ai, Standard und Coding Plan)",
+      "ru-RU": "Официальные встроенные платформы Zhipu GLM (BigModel и Z.ai, стандартный тариф и Coding Plan)",
+      "ja-JP": "智譜 GLM 公式内蔵プラットフォーム（BigModel と Z.ai、標準版と Coding Plan）",
+      "es-ES": "Plataformas oficiales integradas de Zhipu GLM (BigModel y Z.ai, estándar y Coding Plan)"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    }
+  },
+  {
+    "id": "xai",
+    "version": "1.0.0",
+    "url": "xai/package.json",
+    "signature_url": "xai/package.sig",
+    "sha256": "97dc7379e965ec859ac8f1c779f787623c404facc0ec95a6eeec9dceb394fa71",
+    "name": {
+      "zh-Hans": "xAI",
+      "en-US": "xAI",
+      "ar-SA": "xAI",
+      "fr-FR": "xAI",
+      "de-DE": "xAI",
+      "ru-RU": "xAI",
+      "ja-JP": "xAI",
+      "es-ES": "xAI"
+    },
+    "description": {
+      "zh-Hans": "xAI 官方平台（Grok 系列模型）",
+      "en-US": "Official xAI platform (Grok models)",
+      "ar-SA": "منصة xAI الرسمية (نماذج Grok)",
+      "fr-FR": "Plateforme xAI officielle (modèles Grok)",
+      "de-DE": "Offizielle xAI-Plattform (Grok-Modelle)",
+      "ru-RU": "Официальная платформа xAI (модели Grok)",
+      "ja-JP": "xAI 公式プラットフォーム（Grok シリーズ）",
+      "es-ES": "Plataforma oficial de xAI (modelos Grok)"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    }
+  },
+  {
+    "id": "aliyun",
+    "version": "1.0.0",
+    "url": "aliyun/package.json",
+    "signature_url": "aliyun/package.sig",
+    "sha256": "544dbf83fb4b5fc121b6b80d09cdcce483062eac17b4bb3bf33eb172ce31c9f1",
+    "name": {
+      "zh-Hans": "阿里云百炼",
+      "en-US": "Alibaba Cloud Model Studio",
+      "ar-SA": "Alibaba Cloud Model Studio",
+      "fr-FR": "Alibaba Cloud Model Studio",
+      "de-DE": "Alibaba Cloud Model Studio",
+      "ru-RU": "Alibaba Cloud Model Studio",
+      "ja-JP": "Alibaba Cloud Model Studio（百煉）",
+      "es-ES": "Alibaba Cloud Model Studio"
+    },
+    "description": {
+      "zh-Hans": "阿里云百炼官方平台（国内站、国际站、香港与美国地域，标准版与 Coding Plan）",
+      "en-US": "Official Alibaba Cloud Model Studio platforms (China, international, Hong Kong and US regions; standard and Coding Plan)",
+      "ar-SA": "منصات Alibaba Cloud Model Studio الرسمية (الصين والدولية وهونغ كونغ والولايات المتحدة، النسخة القياسية وخطة Coding Plan)",
+      "fr-FR": "Plateformes Alibaba Cloud Model Studio officielles (Chine, international, Hong Kong et États-Unis ; standard et Coding Plan)",
+      "de-DE": "Offizielle Alibaba-Cloud-Model-Studio-Plattformen (China, International, Hongkong und USA; Standard und Coding Plan)",
+      "ru-RU": "Официальные платформы Alibaba Cloud Model Studio (Китай, международный сайт, Гонконг и США; стандартный тариф и Coding Plan)",
+      "ja-JP": "Alibaba Cloud Model Studio 公式プラットフォーム（中国、国際、香港、米国リージョン、標準版と Coding Plan）",
+      "es-ES": "Plataformas oficiales de Alibaba Cloud Model Studio (China, internacional, Hong Kong y EE. UU.; estándar y Coding Plan)"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    }
+  }
+]

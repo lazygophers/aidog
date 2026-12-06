@@ -1798,3 +1798,54 @@ async fn control_seed_without_builtin_install_prunes_old_bundled_glm_rows() {
     assert_eq!(source_counts(&db, "model_entry", "bundled").await, 0, "旧 bundled glm 模型被 prune");
     aidog_db::registry::invalidate_presets_cache();
 }
+
+// ---------- 市场官方包（仓库根 plugins/）：xai / aliyun 不内置，经市场安装 ----------
+
+const MARKET_INDEX: &str = include_str!("../../../../../plugins/index.json");
+const XAI_PACKAGE: &[u8] = include_bytes!("../../../../../plugins/xai/package.json");
+const ALIYUN_PACKAGE: &[u8] = include_bytes!("../../../../../plugins/aliyun/package.json");
+
+const ALIYUN_CODES: [&str; 8] = [
+    "bailian", "bailian_coding", "bailian_coding_en", "bailian_en",
+    "bailian_hk_global", "bailian_hk_local", "bailian_us_global", "bailian_us_local",
+];
+
+/// 市场清单与仓库内包字节一致：版本、相对路径、sha256 都对得上（改包后须重算清单摘要）。
+#[test]
+fn market_index_matches_repo_packages() {
+    let index = super::catalog::parse_index(MARKET_INDEX.as_bytes()).unwrap();
+    let packages: [(&str, &[u8]); 3] = [("zhipu", super::builtin::ZHIPU_PACKAGE), ("xai", XAI_PACKAGE), ("aliyun", ALIYUN_PACKAGE)];
+    assert_eq!(index.plugins.len(), packages.len());
+    for (id, bytes) in packages {
+        let entry = index.plugins.iter().find(|m| m.entry.id == id).unwrap_or_else(|| panic!("{id} 未列入市场清单")).entry.clone();
+        let manifest = aidog_plugin::parse_package_manifest(std::str::from_utf8(bytes).unwrap()).unwrap();
+        assert_eq!(manifest.id, id);
+        assert_eq!(entry.version, manifest.version.to_string(), "{id}");
+        assert_eq!(entry.url, format!("{id}/package.json"));
+        assert_eq!(entry.signature_url, format!("{id}/package.sig"));
+        assert_eq!(entry.sha256, super::sha256_hex(bytes), "{id} 清单摘要与包字节不符");
+    }
+}
+
+/// xai / aliyun 以官方签名经目录安装：不需要覆盖确认（不在编译期 registry）、不撞保留名，
+/// 声明的 code 都是已知 Protocol。
+#[tokio::test]
+async fn xai_and_aliyun_install_from_catalog_without_override() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let bundled: Vec<&str> = aidog_db::registry::bundled_platform_files().iter().map(|(c, _)| *c).collect();
+    for (id, bytes, expect) in [("xai", XAI_PACKAGE, vec!["xai"]), ("aliyun", ALIYUN_PACKAGE, ALIYUN_CODES.to_vec())] {
+        for code in &expect {
+            assert!(!bundled.contains(code), "{code} 仍在编译期 registry");
+            assert_ne!(aidog_db::Protocol::from_db_str(code), aidog_db::Protocol::Unknown, "{code} 不在 Protocol 枚举");
+        }
+        let root = tempfile::tempdir().unwrap();
+        let report = super::install_package_bytes(&db, root.path(), None, bytes, Some(&sign_manifest(bytes)), &test_pubkey(), &[], &[], None, None, "official_catalog")
+            .await
+            .unwrap_or_else(|e| panic!("{id}: {e}"));
+        assert!(report.official);
+        let mut platforms = report.platforms.clone();
+        platforms.sort();
+        assert_eq!(platforms, expect, "{id}");
+    }
+}
