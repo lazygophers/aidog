@@ -128,6 +128,7 @@ PreToolUse hook 把 `git worktree add` 改写经 rtk 执行时，可能输出 "o
 Bash 的 cwd 本就不跨调用保留（系统行为，主会话与派生 agent 皆然），相对路径命令会静默打到主 checkout。
 
 - **脚本 / 命令里引用文件一律绝对路径**——不止 worktree 场景。worktree 里同理：绝对路径，或单条 `(cd <worktree 绝对路径> && <cmd>)`。不能信任上一条命令切过去的目录——那条 cd 已经没了。
+- **主会话与 ctx_execute 的 shell 被 `Bash(cd:*)` 拒绝策略拦截**（含 `cd x && cmd` 与 `(cd x && cmd)`，会话 4253c427 重发约 10 次）：首次写法就用 `git -C` / `cargo --manifest-path` / `yarn --cwd` / `make -C` / 绝对路径，不写 `cd`；ctx_execute 要指定目录用其 `cwd` 参数。
 - 动手前后各跑一次 `git -C <主 checkout> status --short`：多出来的脏文件就是误伤，当场还原并核对内容。
 - **改文档类文件（ADR / spec / md）同样走 worktree 绝对路径**。agent 回报前 `git -C <主 checkout> status --short` 必须为空；非空且 `cmp` 与 worktree 同内容 = 误写副本，撤掉主仓副本，保留 worktree 版。
 
