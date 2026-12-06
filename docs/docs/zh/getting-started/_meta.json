@@ -33,5 +33,10 @@
     "type": "file",
     "name": "first-request",
     "label": "验证首个请求"
+  },
+  {
+    "type": "file",
+    "name": "upgrade-notes",
+    "label": "升级说明"
   }
 ]

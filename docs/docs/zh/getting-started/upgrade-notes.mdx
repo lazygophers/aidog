@@ -1,0 +1,54 @@
+---
+title: 升级说明
+description: 移除 MITM、CONNECT 隧道与 claude_code 订阅平台后，升级时自动完成的处理和需要手动做的清理。
+---
+
+# 升级说明
+
+## 移除内容
+
+- MITM 旁路观测，包括 AiDog 根证书（AirDog MITM CA）、解密白名单、MITM 页面和 MITM 观测记录。
+- CONNECT 隧道（代理端口不再接受 `CONNECT` 请求）。
+- `claude_code` 订阅平台，以及对应的 `claude-code` 插件包。`claude_code` 仍作为客户端形态和客户端统计读取器存在，自定义透传平台不受影响。
+
+## 升级时自动完成
+
+- 数据库迁移删除 MITM 相关数据表和设置，其中包括 CA 私钥。
+- 硬删除 `claude_code` 平台及其分组绑定。变空的分组保留，不会被删除。
+- 删除代理日志中 `claude_code` 订阅请求和 `http-connect` 隧道的历史记录。
+- 启动时自动卸载已安装的 `claude-code` 插件包。
+- 同步 Claude Code 设置时，清除 `env.HTTPS_PROXY` 中指向本机 AiDog 代理地址和端口的值。其他地址的 `HTTPS_PROXY` 与 `HTTP_PROXY` 不改动。
+
+## 需要手动处理
+
+### 移除系统信任库中的 AiDog 根证书
+
+旧版本把证书（通用名 `AirDog MITM CA`）装进了系统信任库。升级不会触碰系统信任库，需要手动删除。
+
+macOS：
+
+1. 打开「钥匙串访问」，选择「系统」钥匙串，在「证书」分类中搜索 `AirDog`，删除该证书。
+2. 或在终端执行：
+
+```bash
+sudo security delete-certificate -t -c "AirDog MITM CA" /Library/Keychains/System.keychain
+```
+
+Windows：以管理员身份打开 PowerShell 或命令提示符，执行：
+
+```powershell
+certutil -delstore Root "AirDog MITM CA"
+```
+
+也可在 `certmgr.msc` 的「受信任的根证书颁发机构」中删除同名证书。
+
+Linux（Debian 系，旧版本写入 `/usr/local/share/ca-certificates/aidog-ca.crt`）：
+
+```bash
+sudo rm -f /usr/local/share/ca-certificates/aidog-ca.crt
+sudo update-ca-certificates --fresh
+```
+
+### 清理残留的 HTTPS_PROXY
+
+如果 `~/.claude/settings.json` 的 `env` 中仍有指向 `127.0.0.1` 的 `HTTPS_PROXY`（形如 `http://<分组名>:<口令>@127.0.0.1:<端口>`），且没有被设置同步清除，手动删除这一项。保留时 Claude Code 会向本机发 `CONNECT` 请求，并被拒绝。

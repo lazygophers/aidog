@@ -3,6 +3,8 @@
 日期: 2026-10-08
 状态: accepted
 
+> 更正（2026-12-07）：文中提到的 `claude_code` 订阅透传平台已移除；自定义透传平台（`passthrough`）不受影响。原文按历史保留。
+
 ## 背景
 
 新增平台类型 `passthrough`（透传）：用户只配 base_url + apikey + 认证头形式，请求原样转发（原始 path、body 字节不动、头仅换认证），不识别协议不做转换。usage 出现在响应里就提取，解析不出照常落 proxy_log 记 tokens=0。三期 ask-ui 拍板（共识稿 `.scratch/passthrough-platform/consensus.md`，2026-10-08）。

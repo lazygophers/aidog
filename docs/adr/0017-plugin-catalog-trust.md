@@ -16,7 +16,7 @@ v1 清单是 JSON 数组。每项必含 `id`、`version`、`sha256`、`url`、`s
 
 ## 补充：平台数据全部插件化（2026-12-06）
 
-编译期 registry（`src-tauri/defaults/registry/platforms/`）不再承载任何平台；原 56 个平台按厂商分入 `plugins/` 下 40 个新包，与既有 `zhipu`、`xai`、`aliyun` 共 43 个包。包内容由原 `platform.json` 与 `models/*.json` 逐值转换（数字字面量原样保留），格式同 `aliyun`。
+编译期 registry（`src-tauri/defaults/registry/platforms/`）不再承载任何平台；原 56 个平台按厂商分入 `plugins/` 下 40 个新包，与既有 `zhipu`、`xai`、`aliyun` 共 43 个包。后续移除 `claude-code` 包（`claude_code` 订阅平台下线），现共 42 个包。包内容由原 `platform.json` 与 `models/*.json` 逐值转换（数字字面量原样保留），格式同 `aliyun`。
 
 - 内置（随程序编译，启动验签安装，`install_source=builtin`）：`zhipu`、`anthropic`、`openai`、`google`、`deepseek`、`moonshot`、`minimax`、`magpie`、`passthrough`、`newapi`。清单在 `aidog_core/build.rs` 的 `BUILTIN_IDS`；内置包保留的 id 与平台 code 取自内置包字节，其他来源的包不得声明。
 - 其余包只经市场安装。清单项新增可选字段 `codes`（该包声明的平台 code），解析器忽略未知字段，旧客户端不受影响。
