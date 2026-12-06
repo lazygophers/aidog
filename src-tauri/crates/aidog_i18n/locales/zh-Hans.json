@@ -1677,6 +1677,8 @@
   "plugins.market.addSubmit": "添加市场",
   "plugins.market.official": "官方市场",
   "plugins.market.noPlugins": "没有插件",
+  "plugins.market.sectionInstalled": "已安装（{{count}}）",
+  "plugins.market.sectionAvailable": "未安装（{{count}}）",
   "plugins.market.searchPlaceholder": "按名称、ID、说明搜索",
   "plugins.market.fetchFailed": "市场「{{market}}」拉取失败：{{message}}",
   "plugins.market.back": "返回市场列表",

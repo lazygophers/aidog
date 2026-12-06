@@ -1765,6 +1765,8 @@
   "plugins.market.addSubmit": "إضافة السوق",
   "plugins.market.official": "السوق الرسمي",
   "plugins.market.noPlugins": "لا توجد إضافات",
+  "plugins.market.sectionInstalled": "المثبتة ({{count}})",
+  "plugins.market.sectionAvailable": "غير المثبتة ({{count}})",
   "plugins.market.searchPlaceholder": "ابحث بالاسم أو المعرّف أو الوصف",
   "plugins.market.fetchFailed": "تعذّر تحميل السوق \"{{market}}\": {{message}}",
   "plugins.market.back": "العودة إلى الأسواق",

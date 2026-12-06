@@ -1765,6 +1765,8 @@
   "plugins.market.addSubmit": "Hinzufügen",
   "plugins.market.official": "Offizieller Marktplatz",
   "plugins.market.noPlugins": "Keine Plugins",
+  "plugins.market.sectionInstalled": "Installiert ({{count}})",
+  "plugins.market.sectionAvailable": "Nicht installiert ({{count}})",
   "plugins.market.searchPlaceholder": "Nach Name, ID oder Beschreibung suchen",
   "plugins.market.fetchFailed": "Marktplatz „{{market}}“ konnte nicht geladen werden: {{message}}",
   "plugins.market.back": "Zurück zu den Marktplätzen",

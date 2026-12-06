@@ -1677,6 +1677,8 @@
   "plugins.market.addSubmit": "Add marketplace",
   "plugins.market.official": "Official marketplace",
   "plugins.market.noPlugins": "No plugins",
+  "plugins.market.sectionInstalled": "Installed ({{count}})",
+  "plugins.market.sectionAvailable": "Not installed ({{count}})",
   "plugins.market.searchPlaceholder": "Search by name, ID or description",
   "plugins.market.fetchFailed": "Failed to load marketplace \"{{market}}\": {{message}}",
   "plugins.market.back": "Back to marketplaces",

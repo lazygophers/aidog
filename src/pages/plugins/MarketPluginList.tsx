@@ -6,7 +6,7 @@ import { Button } from "../../components/ui/button";
 import { installBlockedBy, marketErrorText, pluginMarketApi, type MarketPluginRow } from "../../services/api/pluginMarket";
 import { pickLocalized } from "../../utils/localizedText";
 
-const SOURCE_KEYS: Record<string, string> = {
+export const SOURCE_KEYS: Record<string, string> = {
   bundled: "plugins.sourceBundled",
   builtin: "plugins.sourceBuiltin",
   sideload: "plugins.sourceSideload",
@@ -74,15 +74,17 @@ export function MarketPluginList({ rows, marketName, onInstalled }: {
                 </div>
               )}
             </div>
-            <Button
-              type="button"
-              size="sm"
-              data-testid={`market-install-${key}`}
-              disabled={busyKey !== null || blockedBy !== null || sameVersion}
-              onClick={() => void install(row)}
-            >
-              {t(row.installed_version !== null && !sameVersion && blockedBy === null ? "plugins.claudeUpdate" : "plugins.addPlugin")}
-            </Button>
+            {!sameVersion && (
+              <Button
+                type="button"
+                size="sm"
+                data-testid={`market-install-${key}`}
+                disabled={busyKey !== null || blockedBy !== null}
+                onClick={() => void install(row)}
+              >
+                {t(row.installed_version !== null && blockedBy === null ? "plugins.claudeUpdate" : "plugins.addPlugin")}
+              </Button>
+            )}
           </div>
         );
       })}
