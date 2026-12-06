@@ -1,7 +1,7 @@
 // ─── 扩展 → 插件管理（Claude 插件捆绑包 / Codex）───────────────
 // Claude：文件夹 / git / marketplace 安装 → 拆包分发到 agent 自己的位置；
 // Codex：经 codex CLI 管理 plugin / marketplace，操作后后端回传新列表。
-// scope="platform"：侧栏一级「平台插件」页，只含官方目录 / 已安装包 / 侧载三个 tab。
+// 平台插件页见 PlatformPlugins.tsx。tab（claude / codex）写进网址 /plugins/<tab>。
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../components/ui/badge";
@@ -10,10 +10,8 @@ import { Checkbox } from "../components/ui/checkbox";
 import { Input } from "../components/ui/input";
 import { Switch } from "../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { usePageTab } from "../utils/pageTabs";
 import { listen } from "../services/transport";
-import { OfficialCatalog } from "./OfficialCatalog";
-import { PluginPackages } from "./PluginPackages";
-import { pickLocalized } from "../utils/localizedText";
 import {
   pluginsApi,
   type ClaudePluginCandidate,
@@ -22,16 +20,9 @@ import {
   type CodexPluginsView,
   type PluginNote,
 } from "../services/api/plugins";
-import {
-  sideloadApi,
-  protocolLabels,
-  type PluginInstallReport,
-  type PluginSideloadPreview,
-  type TrustedAuthorInfo,
-} from "../services/api/sideload";
 
-export function Plugins({ scope = "agent" }: { scope?: "agent" | "platform" } = {}) {
-  const isPlatform = scope === "platform";
+export function Plugins() {
+  const { tab, setTab } = usePageTab("plugins");
   const { t, i18n } = useTranslation();
   const [claude, setClaude] = useState<ClaudePluginView[]>([]);
   const [codex, setCodex] = useState<CodexPluginsView | null>(null);
@@ -70,7 +61,6 @@ export function Plugins({ scope = "agent" }: { scope?: "agent" | "platform" } = 
   }, [applyClaude]);
 
   useEffect(() => {
-    if (isPlatform) return;
     let active = true;
     let unlisten: (() => void) | undefined;
     void listen("plugins-updated", () => {
@@ -94,7 +84,7 @@ export function Plugins({ scope = "agent" }: { scope?: "agent" | "platform" } = 
       unlisten?.();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [run, refreshClaude, isPlatform]);
+  }, [run, refreshClaude]);
 
   const setClaudeEnabled = (p: ClaudePluginView, enabled: boolean) =>
     void run(async () => applyClaude(await pluginsApi.claudeSet(p.name, enabled)));
@@ -106,58 +96,6 @@ export function Plugins({ scope = "agent" }: { scope?: "agent" | "platform" } = 
 
   const noteText = (n: PluginNote) => t(`plugins.note.${n.code}`, n.args);
 
-  // ── 侧载安装（#273）：本地目录 / URL → 检查 → 信任作者 → 安装 ──
-  const [sideSource, setSideSource] = useState("");
-  const [sidePreview, setSidePreview] = useState<PluginSideloadPreview | null>(null);
-  const [sideReport, setSideReport] = useState<PluginInstallReport | null>(null);
-  const [authors, setAuthors] = useState<TrustedAuthorInfo[]>([]);
-  const [authorKey, setAuthorKey] = useState("");
-  const [authorAlias, setAuthorAlias] = useState("");
-  const [authorFp, setAuthorFp] = useState("");
-
-  const refreshAuthors = useCallback(
-    () => sideloadApi.listAuthors().then(setAuthors),
-    [],
-  );
-  useEffect(() => {
-    if (isPlatform) void run(refreshAuthors);
-  }, [run, refreshAuthors, isPlatform]);
-
-  const reinspect = useCallback(
-    (src: string) => sideloadApi.inspect(src).then((p) => { setSidePreview(p); setSideReport(null); }),
-    [],
-  );
-
-  const isUrlSource = sideSource.trim().startsWith("https://");
-  const canInstall = sidePreview !== null && (sidePreview.official || sidePreview.trusted);
-
-  const sideInstall = () =>
-    void run(async () => {
-      if (!sidePreview) return;
-      // 摘要绑定：安装时回传检查页展示的 SHA-256，后端复验（检查后被替换即拒绝）。
-      const report = isUrlSource
-        ? await sideloadApi.installUrl(sideSource.trim(), sidePreview.sha256)
-        : await sideloadApi.installPath(sideSource.trim(), sidePreview.sha256);
-      setSideReport(report);
-    });
-
-  const addAuthor = () =>
-    void run(async () => {
-      const info = await sideloadApi.addAuthor(authorAlias.trim(), authorKey.trim());
-      setAuthorFp(info.fingerprint);
-      setAuthorKey("");
-      setAuthorAlias("");
-      await refreshAuthors();
-      if (sideSource.trim()) await reinspect(sideSource.trim());
-    });
-
-  const sigBadge = (p: PluginSideloadPreview) => {
-    const key = `plugins.sideload.sig.${p.sig_state}`;
-    const tone = p.official || p.trusted ? "default" : "outline";
-    return <Badge variant={tone} data-testid="sideload-sig-state">{t(key)}</Badge>;
-  };
-
-
   const codexAction = (fn: () => Promise<CodexPluginsView>) =>
     run(async () => setCodex(await fn()));
 
@@ -165,10 +103,10 @@ export function Plugins({ scope = "agent" }: { scope?: "agent" | "platform" } = 
     <div className="flex flex-1 flex-col gap-4 p-5" data-testid="plugins-page">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{t(isPlatform ? "nav.platformPlugins" : "plugins.title")}</h2>
-          {!isPlatform && <p className="text-sm text-muted-foreground">{t("plugins.desc")}</p>}
+          <h2 className="text-lg font-semibold">{t("plugins.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("plugins.desc")}</p>
         </div>
-        {!isPlatform && <Button
+        <Button
           type="button"
           variant="outline"
           data-testid="plugins-refresh"
@@ -176,25 +114,17 @@ export function Plugins({ scope = "agent" }: { scope?: "agent" | "platform" } = 
           onClick={() => void run(refreshClaude)}
         >
           {t("plugins.refresh")}
-        </Button>}
+        </Button>
       </div>
       {error && <p className="text-sm text-destructive" data-testid="plugins-error">{error}</p>}
       {warnings.length > 0 && <div className="text-sm text-muted-foreground" data-testid="plugins-warnings">
         {warnings.map((w, i) => <p key={i}>{noteText(w)}</p>)}
       </div>}
-      <Tabs defaultValue={isPlatform ? "official" : "claude"}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v)}>
         <TabsList>
-          {isPlatform ? <>
-            <TabsTrigger value="official" data-testid="plugins-tab-official">{t("plugins.catalog")}</TabsTrigger>
-            <TabsTrigger value="packages" data-testid="plugins-tab-packages">{t("plugins.packagesTab")}</TabsTrigger>
-            <TabsTrigger value="sideload" data-testid="plugins-tab-sideload">{t("plugins.sideload.tab")}</TabsTrigger>
-          </> : <>
-            <TabsTrigger value="claude" data-testid="plugins-tab-claude">Claude Code</TabsTrigger>
-            <TabsTrigger value="codex" data-testid="plugins-tab-codex">Codex</TabsTrigger>
-          </>}
+          <TabsTrigger value="claude" data-testid="plugins-tab-claude">Claude Code</TabsTrigger>
+          <TabsTrigger value="codex" data-testid="plugins-tab-codex">Codex</TabsTrigger>
         </TabsList>
-        <TabsContent value="official"><OfficialCatalog /></TabsContent>
-        <TabsContent value="packages"><PluginPackages /></TabsContent>
         <TabsContent value="claude" className="flex flex-col gap-4">
           <div className="flex flex-col gap-2 rounded-md border p-3">
             <div className="flex items-end gap-2">
@@ -413,137 +343,6 @@ export function Plugins({ scope = "agent" }: { scope?: "agent" | "platform" } = 
             >
               {t("plugins.addMarketplace")}
             </Button>
-          </div>
-        </TabsContent>
-        <TabsContent value="sideload" className="flex flex-col gap-4">
-          <p className="text-sm text-muted-foreground" data-testid="sideload-desc">{t("plugins.sideload.desc")}</p>
-          <div className="flex items-end gap-2">
-            <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm" htmlFor="sideload-source">
-              {t("plugins.sideload.sourceLabel")}
-              <Input
-                id="sideload-source"
-                data-testid="sideload-source"
-                value={sideSource}
-                placeholder={t("plugins.sideload.sourcePlaceholder")}
-                onChange={(e) => { setSideSource(e.target.value); setSidePreview(null); setSideReport(null); setAuthorFp(""); }}
-              />
-            </label>
-            <Button
-              type="button"
-              variant="outline"
-              data-testid="sideload-inspect"
-              disabled={busy || !sideSource.trim()}
-              onClick={() => void run(() => reinspect(sideSource.trim()))}
-            >
-              {t("plugins.sideload.inspect")}
-            </Button>
-          </div>
-
-          {sideReport && (
-            <p className="text-sm" data-testid="sideload-report">
-              {t("plugins.sideload.installDone", { id: sideReport.package_id, version: sideReport.version })}
-            </p>
-          )}
-
-          {sidePreview && (
-            <div className="flex flex-col gap-2 rounded-md border p-3" data-testid="sideload-preview">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-sm font-medium">{pickLocalized(sidePreview.name, i18n.language)}</span>
-                <Badge variant="outline">v{sidePreview.version}</Badge>
-                {sigBadge(sidePreview)}
-              </div>
-              <div className="text-sm text-muted-foreground">{pickLocalized(sidePreview.description, i18n.language)}</div>
-              <div className="text-sm">{t("plugins.sideload.authorLabel")}: {pickLocalized(sidePreview.author, i18n.language)}</div>
-              {protocolLabels(sidePreview.protocols ?? [], t("plugins.pluginProtocol"), sidePreview.known_protocols).length > 0 && (
-                <div className="text-sm" data-testid="sideload-protocols">
-                  {t("plugins.entryColProtocol")}: {protocolLabels(sidePreview.protocols, t("plugins.pluginProtocol"), sidePreview.known_protocols).join(", ")}
-                </div>
-              )}
-              <div className="text-sm font-mono break-all" data-testid="sideload-sha256">
-                {t("plugins.sideload.sha256")}: {sidePreview.sha256}
-              </div>
-              {sidePreview.trusted && (
-                <div className="text-sm font-mono" data-testid="sideload-author-fp">
-                  {t("plugins.sideload.fingerprint")}: {sidePreview.author_fingerprint}
-                </div>
-              )}
-              {sidePreview.permissions.length > 0 && (
-                <div className="text-sm" data-testid="sideload-permissions">
-                  {t("plugins.sideload.permissions")}: {sidePreview.permissions.join(", ")}
-                </div>
-              )}
-              {(sidePreview.official || sidePreview.trusted) ? (
-                <p className="text-sm text-muted-foreground">{t("plugins.sideload.trustedNote")}</p>
-              ) : (
-                <p className="text-sm text-destructive" data-testid="sideload-untrusted-note">
-                  {t("plugins.sideload.untrustedNote")}
-                </p>
-              )}
-              <Button
-                type="button"
-                data-testid="sideload-install"
-                disabled={busy || !canInstall}
-                onClick={sideInstall}
-              >
-                {t("plugins.sideload.install")}
-              </Button>
-            </div>
-          )}
-
-          <fieldset className="flex flex-col gap-2 rounded-md border p-3">
-            <legend dir={i18n.dir()} className="w-full text-start text-sm font-medium" data-testid="sideload-author-title">
-              {t("plugins.sideload.authorTitle")}
-            </legend>
-            <p className="text-sm text-muted-foreground">{t("plugins.sideload.authorNote")}</p>
-            {authorFp && (
-              <p className="text-sm font-mono" data-testid="sideload-imported-fp">
-                {t("plugins.sideload.authorImported", { fp: authorFp })}
-              </p>
-            )}
-            <textarea
-              className="min-h-20 w-full rounded-md border bg-transparent p-2 font-mono text-sm"
-              data-testid="sideload-author-key"
-              placeholder={t("plugins.sideload.authorKeyPlaceholder")}
-              value={authorKey}
-              onChange={(e) => setAuthorKey(e.target.value)}
-            />
-            <div className="flex items-end gap-2">
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm" htmlFor="sideload-author-alias">
-                {t("plugins.sideload.authorAliasLabel")}
-                <Input
-                  id="sideload-author-alias"
-                  data-testid="sideload-author-alias"
-                  value={authorAlias}
-                  placeholder={t("plugins.sideload.authorAliasPlaceholder")}
-                  onChange={(e) => setAuthorAlias(e.target.value)}
-                />
-              </label>
-              <Button type="button" variant="outline" data-testid="sideload-author-add" disabled={busy || !authorKey.trim()} onClick={addAuthor}>
-                {t("plugins.sideload.authorAdd")}
-              </Button>
-            </div>
-          </fieldset>
-
-          <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium" data-testid="sideload-authors-title">{t("plugins.sideload.authorsTitle")}</p>
-            {authors.length === 0 && <p className="text-sm text-muted-foreground">{t("plugins.sideload.noAuthors")}</p>}
-            {authors.map((a) => (
-              <div key={a.fingerprint} className="flex items-center gap-4 rounded-md border p-3" data-testid={`sideload-author-${a.fingerprint}`}>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium">{a.alias || t("plugins.sideload.authorUnnamed")}</div>
-                  <div className="font-mono text-sm text-muted-foreground">{a.fingerprint}</div>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  data-testid={`sideload-author-remove-${a.fingerprint}`}
-                  onClick={() => void run(async () => { await sideloadApi.removeAuthor(a.fingerprint); await refreshAuthors(); })}
-                >
-                  {t("plugins.remove")}
-                </Button>
-              </div>
-            ))}
           </div>
         </TabsContent>
       </Tabs>

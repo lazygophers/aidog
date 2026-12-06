@@ -219,88 +219,12 @@ describe("Plugins", () => {
   });
 });
 
-
-describe("Plugins sideload (#273)", () => {
-  const trustedPreview = {
-    source: "/tmp/pkg", name: "acme", version: "1.0.0", author: "acme", description: "demo",
-    permissions: ["net"], protocols: ["openai", "glm", "custom-wire", "custom-wire", "unknown", ""], known_protocols: ["openai", "glm"], official: false, trusted: true, author_fingerprint: "fp123",
-    sig_state: "trusted", sha256: "cd".repeat(32),
-  };
-
-  it("install stays disabled until preview is official or trusted", async () => {
-    render(<Plugins scope="platform" />);
-    await screen.findByTestId("plugins-tab-official");
-    await act(async () => { const t = await screen.findByTestId("plugins-tab-sideload"); fireEvent.mouseDown(t, { button: 0 }); fireEvent.click(t); });
-    expect(screen.queryByTestId("sideload-install")).toBeNull();
-    fireEvent.change(screen.getByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
-    fireEvent.click(screen.getByTestId("sideload-inspect"));
-    await screen.findByTestId("sideload-preview");
-    // unsigned 预览：安装仍禁用，且显示未受信提示。
-    expect(screen.getByTestId("sideload-install")).toBeDisabled();
-    expect(screen.getByTestId("sideload-untrusted-note")).toBeTruthy();
-    expect(sideApi.inspect).toHaveBeenCalledWith("/tmp/pkg");
-  });
-
-  it("omits unknown and empty protocol values", async () => {
-    sideApi.inspect.mockResolvedValue({ ...trustedPreview, protocols: ["unknown", '"unknown"', "  "] });
-    render(<Plugins scope="platform" />);
-    await switchTab("plugins-tab-sideload");
-    fireEvent.change(screen.getByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
-    fireEvent.click(screen.getByTestId("sideload-inspect"));
-    await screen.findByTestId("sideload-preview");
-    expect(screen.queryByTestId("sideload-protocols")).toBeNull();
-  });
-
-  it("enables install for trusted preview and installs via path", async () => {
-    sideApi.inspect.mockResolvedValue(trustedPreview);
-    sideApi.installPath.mockResolvedValue({ package_id: "acme", version: "1.0.0", official: false, trusted: true, platforms: ["acme/glm"], middleware: [] });
-    render(<Plugins scope="platform" />);
-    await screen.findByTestId("plugins-tab-official");
-    await act(async () => { const t = await screen.findByTestId("plugins-tab-sideload"); fireEvent.mouseDown(t, { button: 0 }); fireEvent.click(t); });
-    fireEvent.change(await screen.findByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
-    fireEvent.click(screen.getByTestId("sideload-inspect"));
-    await screen.findByTestId("sideload-author-fp");
-    expect(screen.getByTestId("sideload-protocols").textContent).toContain("OpenAI Chat");
-    expect(screen.getByTestId("sideload-protocols").textContent).toContain("plugins.pluginProtocol");
-    expect(screen.getByTestId("sideload-protocols").textContent).not.toContain("custom-wire");
-    expect(screen.getByTestId("sideload-protocols").textContent).not.toContain("unknown");
-    expect(screen.getByText("plugins.entryColProtocol: OpenAI Chat, glm, plugins.pluginProtocol")).toBeTruthy();
-    const installBtn = screen.getByTestId("sideload-install");
-    expect(installBtn).not.toBeDisabled();
-    fireEvent.click(installBtn);
-    await screen.findByTestId("sideload-report");
-    expect(sideApi.installPath).toHaveBeenCalledWith("/tmp/pkg", "cd".repeat(32));
-  });
-
-  it("imports an author key and shows the fingerprint for verification", async () => {
-    sideApi.listAuthors.mockResolvedValue([{ fingerprint: "fp123", alias: "作者甲", added_at: 1 }]);
-    render(<Plugins scope="platform" />);
-    await screen.findByTestId("plugins-tab-official");
-    await act(async () => { const t = await screen.findByTestId("plugins-tab-sideload"); fireEvent.mouseDown(t, { button: 0 }); fireEvent.click(t); });
-    fireEvent.change(await screen.findByTestId("sideload-author-key"), { target: { value: "AUTHORKEYB64" } });
-    fireEvent.click(screen.getByTestId("sideload-author-add"));
-    await screen.findByTestId("sideload-imported-fp");
-    expect(screen.getByTestId("sideload-imported-fp").textContent).toContain("plugins.sideload.authorImported");
-    await screen.findByTestId("sideload-author-fp123");
-    expect(sideApi.addAuthor).toHaveBeenCalledWith("", "AUTHORKEYB64");
-  });
-});
-
 describe("Plugins scope", () => {
-  it("agent scope shows only Claude / Codex tabs and skips sideload authors", async () => {
+  it("shows only Claude / Codex tabs and no platform tabs", async () => {
     render(<Plugins />);
     await screen.findByTestId("plugins-tab-claude");
-    expect(screen.queryByTestId("plugins-tab-sideload")).toBeNull();
-    expect(screen.queryByTestId("plugins-tab-official")).toBeNull();
+    expect(screen.queryByTestId("plugins-tab-installed")).toBeNull();
+    expect(screen.queryByTestId("plugins-tab-markets")).toBeNull();
     expect(sideApi.listAuthors).not.toHaveBeenCalled();
-  });
-
-  it("platform scope shows only platform plugin tabs and skips agent lists", async () => {
-    render(<Plugins scope="platform" />);
-    await screen.findByTestId("plugins-tab-official");
-    expect(screen.getByTestId("plugins-tab-sideload")).toBeTruthy();
-    expect(screen.queryByTestId("plugins-tab-claude")).toBeNull();
-    expect(api.claudeList).not.toHaveBeenCalled();
-    expect(api.codexList).not.toHaveBeenCalled();
   });
 });
