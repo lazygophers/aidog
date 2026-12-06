@@ -59,6 +59,28 @@ pub struct CatalogAll {
     pub errors: Vec<MarketError>,
 }
 
+/// 安装前预览：验真通过的包清单摘要（不写库、不落盘）。
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct MarketPreview {
+    pub id: String,
+    pub version: String,
+    #[ts(type = "string | Record<string, string>")]
+    pub name: LocalizedText,
+    #[ts(type = "string | Record<string, string>")]
+    pub description: LocalizedText,
+    #[ts(type = "string | Record<string, string>")]
+    pub author: LocalizedText,
+    /// official / signed / sha256_only
+    pub verify: String,
+    pub permissions: Vec<String>,
+    /// 包内全部平台条目的 code。
+    pub platforms: Vec<String>,
+    /// not_installed / same_version / upgrade / downgrade / installed_from_other_source
+    pub installed_relation: String,
+    pub installed_version: Option<String>,
+}
+
 struct Source {
     id: String,
     index_url: String,
@@ -133,12 +155,16 @@ fn latest(entries: &[catalog::MarketEntry]) -> Vec<&catalog::MarketEntry> {
     out
 }
 
-async fn rows_of(db: &aidog_db::Db, market_id: &str, loaded: &Loaded) -> Result<Vec<MarketPluginRow>, String> {
-    let verify = match loaded.key_source {
+fn verify_level(key_source: &str) -> &'static str {
+    match key_source {
         "official" => "official",
         "none" => "sha256_only",
         _ => "signed",
-    };
+    }
+}
+
+async fn rows_of(db: &aidog_db::Db, market_id: &str, loaded: &Loaded) -> Result<Vec<MarketPluginRow>, String> {
+    let verify = verify_level(loaded.key_source);
     let mut rows = Vec::new();
     for e in latest(&loaded.index.plugins) {
         let origin = aidog_db::plugin_package_origin(db, e.entry.id.clone()).await?;
@@ -255,15 +281,57 @@ async fn check_origin(db: &aidog_db::Db, market_id: &str, plugin_id: &str) -> Re
     if same { Ok(Some(version)) } else { Err("installed_from_other_source".into()) }
 }
 
+/// 安装与预览共用：定位市场、读清单、取该插件最新版条目。
+async fn resolve(db: &aidog_db::Db, market_id: &str, plugin_id: &str) -> Result<(Source, Loaded, catalog::CatalogEntry), String> {
+    let src = find_source(db, market_id).await?;
+    let loaded = load(db, &src).await?;
+    let entry = latest(&loaded.index.plugins).into_iter().find(|e| e.entry.id == plugin_id).ok_or("plugin_not_found")?.entry.clone();
+    Ok((src, loaded, entry))
+}
+
+/// 下载并验真（签名 / sha256 / 路径与大小限制同安装），解析清单后返回摘要；不写库、不落盘。
+pub async fn market_preview(db: &aidog_db::Db, market_id: String, plugin_id: String) -> Result<MarketPreview, String> {
+    let (_, loaded, entry) = resolve(db, &market_id, &plugin_id).await?;
+    let (bytes, _) = catalog::verified_manifest_with(db, &loaded.index_url, &entry, loaded.key.as_ref()).await?;
+    let text = std::str::from_utf8(&bytes).map_err(|e| format!("validation: manifest UTF-8: {e}"))?;
+    let m = aidog_plugin::parse_package_manifest(text).map_err(|e| format!("validation: {e}"))?;
+    let (installed_relation, installed_version) = match aidog_db::plugin_package_origin(db, plugin_id).await? {
+        None => ("not_installed", None),
+        Some((v, source, mid)) => {
+            let same = if market_id == OFFICIAL_MARKET_ID { source == "official_catalog" } else { source == "market" && mid == market_id };
+            let rel = if !same {
+                "installed_from_other_source"
+            } else {
+                match semver::Version::parse(&v) {
+                    Ok(cur) if cur == m.version => "same_version",
+                    Ok(cur) if cur > m.version => "downgrade",
+                    _ => "upgrade",
+                }
+            };
+            (rel, Some(v))
+        }
+    };
+    Ok(MarketPreview {
+        id: m.id,
+        version: m.version.to_string(),
+        name: m.name,
+        description: m.description,
+        author: m.author,
+        verify: verify_level(loaded.key_source).into(),
+        permissions: m.permissions,
+        platforms: m.entries.iter().filter(|e| e.kind == aidog_plugin::EntryKind::Platform).map(|e| e.code.clone()).collect(),
+        installed_relation: installed_relation.into(),
+        installed_version,
+    })
+}
+
 pub async fn market_install(
     db: &aidog_db::Db,
     market_id: String,
     plugin_id: String,
     confirm_override_codes: &[String],
 ) -> Result<PluginInstallReport, String> {
-    let src = find_source(db, &market_id).await?;
-    let loaded = load(db, &src).await?;
-    let entry = latest(&loaded.index.plugins).into_iter().find(|e| e.entry.id == plugin_id).ok_or("plugin_not_found")?.entry.clone();
+    let (src, loaded, entry) = resolve(db, &market_id, &plugin_id).await?;
     let installed = check_origin(db, &market_id, &plugin_id).await?;
     if src.builtin {
         let key = loaded.key.as_ref().ok_or("validation: missing official key")?;

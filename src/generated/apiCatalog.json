@@ -2919,6 +2919,24 @@
       "returns": "Vec<market::MarketPluginRow>"
     },
     {
+      "name": "plugin_market_preview",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "marketId",
+          "type": "String"
+        },
+        {
+          "name": "pluginId",
+          "type": "String"
+        }
+      ],
+      "returns": "market::MarketPreview"
+    },
+    {
       "name": "plugin_market_remove",
       "category": "plugin",
       "kind": "mutating",

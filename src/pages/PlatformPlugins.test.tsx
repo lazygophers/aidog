@@ -9,6 +9,7 @@ const market = vi.hoisted(() => ({
   plugins: vi.fn(),
   catalogAll: vi.fn(),
   install: vi.fn(),
+  preview: vi.fn(),
 }));
 vi.mock("../services/api/pluginMarket", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/api/pluginMarket")>()),
@@ -51,6 +52,10 @@ beforeEach(() => {
   market.catalogAll.mockResolvedValue({ rows: ROWS, errors: [{ market_id: "m1abc", message: "boom" }] });
   market.plugins.mockImplementation(async (id: string) => ROWS.filter((r) => r.market_id === id));
   market.install.mockResolvedValue({ package_id: "alpha", version: "1.0.0" });
+  market.preview.mockResolvedValue({
+    id: "alpha", version: "1.0.0", name: "Alpha Tool", description: "d", author: "me", verify: "official",
+    permissions: ["network", "fs.read"], platforms: ["alpha/one", "alpha/two"], installed_relation: "not_installed", installed_version: null,
+  });
   side.listAuthors.mockResolvedValue([]);
   pkgs.list.mockResolvedValue([]);
 });
@@ -132,8 +137,51 @@ describe("PlatformPlugins 插件清单", () => {
   it("安装调用 plugin_market_install", async () => {
     renderAt("/platform-plugins/catalog");
     fireEvent.click(await screen.findByTestId("market-install-official:alpha"));
+    await screen.findByTestId("market-preview-permissions");
     fireEvent.click(await screen.findByTestId("market-install-confirm"));
     await waitFor(() => expect(market.install).toHaveBeenCalledWith("official", "alpha"));
+  });
+
+  it("确认框读出权限与将新增的平台，且预览用同一市场与插件 id", async () => {
+    let finish!: (v: unknown) => void;
+    market.preview.mockReturnValue(new Promise((r) => { finish = r; }));
+    renderAt("/platform-plugins/catalog");
+    fireEvent.click(await screen.findByTestId("market-install-official:alpha"));
+    expect(await screen.findByTestId("market-preview-loading")).not.toBeNull();
+    expect(screen.getByTestId("market-install-confirm")).toBeDisabled();
+    finish({
+      id: "alpha", version: "1.0.0", name: "Alpha Tool", description: "d", author: "me", verify: "official",
+      permissions: ["network", "fs.read"], platforms: ["alpha/one", "alpha/two"], installed_relation: "not_installed", installed_version: null,
+    });
+    const perms = await screen.findByTestId("market-preview-permissions");
+    expect(Array.from(perms.querySelectorAll("li")).map((li) => li.textContent)).toEqual(["network", "fs.read"]);
+    const plats = screen.getByTestId("market-preview-platforms");
+    expect(Array.from(plats.querySelectorAll("li")).map((li) => li.textContent)).toEqual(["alpha/one", "alpha/two"]);
+    expect(screen.queryByTestId("market-preview-loading")).toBeNull();
+    expect(market.preview).toHaveBeenCalledWith("official", "alpha");
+    expect(screen.getByTestId("market-install-confirm")).not.toBeDisabled();
+  });
+
+  it("预览失败：显示错误并禁用确认安装", async () => {
+    market.preview.mockRejectedValue("validation: SHA-256 mismatch");
+    renderAt("/platform-plugins/catalog");
+    fireEvent.click(await screen.findByTestId("market-install-official:alpha"));
+    await screen.findByTestId("market-preview-error");
+    expect(screen.queryByTestId("market-preview-permissions")).toBeNull();
+    expect(screen.getByTestId("market-install-confirm")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("market-install-confirm"));
+    expect(market.install).not.toHaveBeenCalled();
+  });
+
+  it("预览无权限无平台时显示空说明", async () => {
+    market.preview.mockResolvedValue({
+      id: "alpha", version: "1.0.0", name: "A", description: "d", author: "me", verify: "official",
+      permissions: [], platforms: [], installed_relation: "not_installed", installed_version: null,
+    });
+    renderAt("/platform-plugins/catalog");
+    fireEvent.click(await screen.findByTestId("market-install-official:alpha"));
+    await screen.findByTestId("market-preview-permissions-empty");
+    expect(screen.getByTestId("market-preview-platforms-empty")).not.toBeNull();
   });
 });
 
@@ -232,6 +280,7 @@ describe("平台插件页评审修复", () => {
     fireEvent.click(await screen.findByTestId("market-install-official:alpha"));
     await waitFor(() => expect(screen.queryByTestId("market-install-dialog")).not.toBeNull());
     expect(market.install).not.toHaveBeenCalled();
+    await screen.findByTestId("market-preview-permissions");
     fireEvent.click(screen.getByTestId("market-install-confirm"));
     await waitFor(() => expect(screen.getByTestId("market-install-official:alpha").textContent).toBe("plugins.market.installing"));
     expect(screen.getByTestId("market-install-m1abc:beta")).not.toBeDisabled();

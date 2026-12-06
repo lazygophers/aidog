@@ -233,3 +233,81 @@ async fn same_id_from_other_source_is_rejected() {
     assert_eq!(rows[0].installed_source.as_deref(), Some("sideload"));
     assert_eq!(rows[0].installed_market_id, None);
 }
+
+/// 预览不写库、不落安装文件：包与 plugins 目录都保持原样。
+fn plugins_dir_empty() -> bool {
+    let dir = crate::shared::aidog_data_dir().unwrap().join("plugins");
+    !dir.exists() || std::fs::read_dir(dir).unwrap().next().is_none()
+}
+
+#[tokio::test]
+async fn preview_returns_permissions_and_platforms_without_installing() {
+    let _lock = crate::test_app_ctx::ctx_tests_lock().await;
+    let _home = HomeGuard::new();
+    let (db, _dir) = three_file_db().await;
+    let mut pkg = non_official_package("acme", &["acme/a", "acme/b"]);
+    pkg["permissions"] = serde_json::json!(["network", "fs.read"]);
+    let body = serde_json::to_vec(&pkg).unwrap();
+    let fx = serve("acme", body.clone(), sign(&body, 21), true, None, 7, sha(&body)).await;
+    set_official(&fx.base);
+    let m = add_market(&db, &fx, Some(21)).await.unwrap();
+    let p = market_preview(&db, m.id.clone(), "acme".into()).await.unwrap();
+    assert_eq!((p.id.as_str(), p.version.as_str(), p.verify.as_str()), ("acme", "1.0.0", "signed"));
+    assert_eq!(p.permissions, ["network", "fs.read"]);
+    assert_eq!(p.platforms, ["acme/a", "acme/b"]);
+    assert_eq!((p.installed_relation.as_str(), p.installed_version), ("not_installed", None));
+    assert!(aidog_db::plugin_package_origin(&db, "acme".into()).await.unwrap().is_none());
+    assert!(plugins_dir_empty());
+    // 无公钥市场：verify 为 sha256_only
+    let fx2 = serve("acme", body.clone(), String::new(), false, None, 7, sha(&body)).await;
+    set_official(&fx2.base);
+    let m2 = add_market(&db, &fx2, None).await.unwrap();
+    assert_eq!(market_preview(&db, m2.id, "acme".into()).await.unwrap().verify, "sha256_only");
+}
+
+#[tokio::test]
+async fn preview_rejects_bad_signature_and_sha_mismatch() {
+    let _lock = crate::test_app_ctx::ctx_tests_lock().await;
+    let _home = HomeGuard::new();
+    let (db, _dir) = three_file_db().await;
+    let body = serde_json::to_vec(&non_official_package("acme", &["acme/a"])).unwrap();
+    let fx = serve("acme", body.clone(), sign(&body, 22), true, None, 7, sha(&body)).await;
+    set_official(&fx.base);
+    let m = add_market(&db, &fx, Some(21)).await.unwrap();
+    let err = market_preview(&db, m.id, "acme".into()).await.unwrap_err();
+    assert!(err.contains("validation"), "{err}");
+    drop(fx);
+    let fx = serve("acme", body.clone(), String::new(), false, None, 7, "0".repeat(64)).await;
+    set_official(&fx.base);
+    let m = add_market(&db, &fx, None).await.unwrap();
+    let err = market_preview(&db, m.id, "acme".into()).await.unwrap_err();
+    assert!(err.contains("SHA-256"), "{err}");
+    assert!(plugins_dir_empty());
+}
+
+#[tokio::test]
+async fn preview_reports_relation_to_installed_package() {
+    let _lock = crate::test_app_ctx::ctx_tests_lock().await;
+    let pkg = non_official_package("acme", &["acme/a"]);
+    let body = serde_json::to_vec(&pkg).unwrap();
+    let fx = serve("acme", body.clone(), String::new(), false, None, 7, sha(&body)).await;
+    set_official(&fx.base);
+    // 同市场已装：同版本
+    {
+        let _home = HomeGuard::new();
+        let (db, _dir) = three_file_db().await;
+        let m = add_market(&db, &fx, None).await.unwrap();
+        market_install(&db, m.id.clone(), "acme".into(), &[]).await.unwrap();
+        let p = market_preview(&db, m.id, "acme".into()).await.unwrap();
+        assert_eq!((p.installed_relation.as_str(), p.installed_version.as_deref()), ("same_version", Some("1.0.0")));
+    }
+    // 别处（本地导入）已装
+    let _home = HomeGuard::new();
+    let (db, _dir) = three_file_db().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = write_package(&tmp.path().join("p"), &pkg, true);
+    super::super::install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.unwrap();
+    let m = add_market(&db, &fx, None).await.unwrap();
+    let p = market_preview(&db, m.id, "acme".into()).await.unwrap();
+    assert_eq!((p.installed_relation.as_str(), p.installed_version.as_deref()), ("installed_from_other_source", Some("1.0.0")));
+}
