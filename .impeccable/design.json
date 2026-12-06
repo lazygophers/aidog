@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T00:00:00+08:00",
+  "title": "Design System: AiDog · 观测台 G3",
+  "extensions": {
+    "colorMeta": {
+      "iris-violet": { "role": "primary", "displayName": "鸢尾紫 Iris Violet", "canonical": "#7A46C9", "tonalRamp": ["#3B2264", "#4E2E85", "#5F38A0", "#6D40B4", "#7A46C9", "#9E74DA", "#BCA0E6", "#F0EAF9"] },
+      "night-iris": { "role": "primary", "displayName": "夜鸢尾 Night Iris", "canonical": "#8B5CD9", "tonalRamp": ["#3B2264", "#4E2E85", "#5F38A0", "#7549BE", "#8B5CD9", "#A377E8", "#BCA0E6", "#F0EAF9"] },
+      "night-iris-text": { "role": "primary", "displayName": "夜鸢尾文字", "canonical": "#A377E8" },
+      "iris-wash": { "role": "primary", "displayName": "鸢尾淡底 wash", "canonical": "rgba(122,70,201,.10)", "tonalRamp": ["rgba(122,70,201,.04)", "rgba(122,70,201,.06)", "rgba(122,70,201,.08)", "rgba(122,70,201,.10)", "rgba(122,70,201,.14)", "rgba(122,70,201,.20)", "rgba(122,70,201,.30)", "rgba(122,70,201,.45)"] },
+      "graphite-paper": { "role": "neutral", "displayName": "石墨纸", "canonical": "#F6F7F9", "tonalRamp": ["#16181D", "#1E2127", "#262A32", "#5B6878", "#8E98A6", "#C9D2DD", "#E3E7EC", "#F6F7F9"] },
+      "paper": { "role": "neutral", "displayName": "纸面", "canonical": "#FFFFFF" },
+      "graphite-surface-2": { "role": "neutral", "displayName": "次表面", "canonical": "#F1F3F6" },
+      "night-bg": { "role": "neutral", "displayName": "石墨夜", "canonical": "#16181D" },
+      "night-surface": { "role": "neutral", "displayName": "夜表面", "canonical": "#1E2127" },
+      "night-surface-2": { "role": "neutral", "displayName": "夜次表面", "canonical": "#262A32" },
+      "ink": { "role": "neutral", "displayName": "墨色", "canonical": "#1C2430" },
+      "night-ink": { "role": "neutral", "displayName": "夜墨（近白）", "canonical": "#E4E7EC" },
+      "line": { "role": "neutral", "displayName": "线", "canonical": "#E3E7EC" },
+      "night-line": { "role": "neutral", "displayName": "夜线", "canonical": "#2A2E36" },
+      "morandi-ok": { "role": "tertiary", "displayName": "莫兰迪绿", "canonical": "#1F9D61", "tonalRamp": ["#14523A", "#187A4E", "#1F9D61", "#3E9E6F", "#5FB184", "#84C6A0", "#AFDCC3", "#E2F2EA"] },
+      "morandi-peak": { "role": "tertiary", "displayName": "莫兰迪橙（高峰）", "canonical": "#C77E1E", "tonalRamp": ["#6B4410", "#8A5A16", "#C77E1E", "#D9963C", "#E2AC60", "#EBC488", "#F3DAB4", "#FAF0E0"] },
+      "morandi-danger": { "role": "tertiary", "displayName": "莫兰迪红", "canonical": "#D14B4B", "tonalRamp": ["#6E2626", "#933636", "#D14B4B", "#E06A6A", "#E88C8C", "#F0AEAE", "#F7D0D0", "#FBEBEB"] },
+      "morandi-info": { "role": "tertiary", "displayName": "莫兰迪蓝", "canonical": "#3D74D6", "tonalRamp": ["#1F3D70", "#2A5299", "#3D74D6", "#6E9AE8", "#8FB4EE", "#AFCBF3", "#CFE0F8", "#EBF2FC"] },
+      "chart-secondary": { "role": "secondary", "displayName": "图表次系列紫", "canonical": "#A377E8" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "页面主标题，22px/600。" },
+      "title": { "displayName": "Title", "purpose": "卡片与区块标题，15px/600。" },
+      "tile": { "displayName": "Tile", "purpose": "平台卡瓦片标题，13px/600。" },
+      "body": { "displayName": "Body", "purpose": "正文与控件文字，13px，根字号 14px。" },
+      "label": { "displayName": "Label", "purpose": "表单标签，12.5px。" },
+      "micro": { "displayName": "Micro", "purpose": "大写徽标，11px/500/+0.06em；全系统字号下限 12px 的唯一豁免档。" },
+      "num-xl": { "displayName": "Num XL", "purpose": "余额等大数字，IBM Plex Mono 28px/600。" },
+      "num-md": { "displayName": "Num MD", "purpose": "行内数值，IBM Plex Mono 13.5px。" }
+    },
+    "shadows": [
+      { "name": "rail-card", "value": "0 1px 3px rgba(28,36,48,.05)", "purpose": "卡片、瓦片默认细影（dark: 0 1px 3px rgba(0,0,0,.4)）。" },
+      { "name": "mid", "value": "0 4px 20px rgba(28,36,48,.06)", "purpose": "中间态（dark: 0 4px 20px rgba(0,0,0,.5)）；token 表缺档，沿用原值。" },
+      { "name": "float", "value": "0 16px 40px -14px rgba(28,36,48,.14)", "purpose": "Dialog / Popover / DropdownMenu 浮层深影（dark: 0 16px 40px -12px rgba(0,0,0,.55)）。" },
+      { "name": "live-halo", "value": "0 0 18px -6px rgba(139,92,217,.55)", "purpose": "活动节点紫色光晕，仅 dark，状态标记非装饰。" }
+    ],
+    "motion": [
+      { "name": "fast", "value": "140ms", "purpose": "hover 等快速状态反馈。" },
+      { "name": "base", "value": "180ms", "purpose": "默认过渡。" },
+      { "name": "slow", "value": "260ms", "purpose": "弹层进出。" },
+      { "name": "breathe", "value": "3000ms", "purpose": "呼吸态（活动指示循环）。" },
+      { "name": "ease-standard", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "默认缓动。" },
+      { "name": "ease-exit", "value": "cubic-bezier(0.4, 0, 1, 1)", "purpose": "退场缓动。" }
+    ],
+    "breakpoints": [
+      { "name": "narrow", "value": "940px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "主操作：鸢尾紫实底白字，7px 圆角，hover 加深一档。",
+      "html": "<button class=\"ds-btn-primary\">保存</button>",
+      "css": ".ds-btn-primary { background: #7A46C9; color: #FFFFFF; border-radius: 7px; height: 36px; padding: 8px 16px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; border: none; box-shadow: 0 1px 2px rgba(28,36,48,.1); cursor: pointer; transition: background 140ms cubic-bezier(0.2,0,0,1); } .ds-btn-primary:hover { background: rgba(122,70,201,.9); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 1px rgba(122,70,201,.45); }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "次操作：透明底，hover 落 accent-wash 淡底（禁 bg-accent 惯用法）。",
+      "html": "<button class=\"ds-btn-ghost\">取消</button>",
+      "css": ".ds-btn-ghost { background: transparent; color: #1C2430; border-radius: 7px; height: 36px; padding: 8px 16px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; border: none; cursor: pointer; transition: background 140ms cubic-bezier(0.2,0,0,1); } .ds-btn-ghost:hover { background: rgba(122,70,201,.10); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "描边按钮：纸面底 + 1px 强线，hover accent-wash。",
+      "html": "<button class=\"ds-btn-outline\">选择文件</button>",
+      "css": ".ds-btn-outline { background: #FFFFFF; color: #1C2430; border: 1px solid #C9D2DD; border-radius: 7px; height: 36px; padding: 8px 16px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; box-shadow: 0 1px 2px rgba(28,36,48,.05); cursor: pointer; transition: background 140ms cubic-bezier(0.2,0,0,1); } .ds-btn-outline:hover { background: rgba(122,70,201,.10); }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "description": "观测台瓦片：纸面底、10px 圆角、1px 线、rail-card 细影。",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">GLM Coding</div><div class=\"ds-card-num\">$12.40</div></div>",
+      "css": ".ds-card { background: #FFFFFF; border: 1px solid #E3E7EC; border-radius: 10px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(28,36,48,.05); font-family: 'IBM Plex Sans', system-ui, sans-serif; } .ds-card-title { font-size: 13px; font-weight: 600; color: #1C2430; } .ds-card-num { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; color: #1C2430; margin-top: 6px; }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "description": "文本输入：纸面底、强线描边、8px 圆角、焦点环 = live-edge。",
+      "html": "<input class=\"ds-input\" placeholder=\"sk-...\" />",
+      "css": ".ds-input { background: #FFFFFF; color: #1C2430; border: 1px solid #C9D2DD; border-radius: 8px; height: 36px; padding: 0 12px; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 13.5px; width: 220px; } .ds-input:focus { outline: none; border-color: rgba(122,70,201,.45); box-shadow: 0 0 0 1px rgba(122,70,201,.45); } .ds-input::placeholder { color: #6B7686; }"
+    },
+    {
+      "name": "Side Navigation Item",
+      "kind": "nav",
+      "description": "左侧 rail 导航项：激活态 accent-wash 淡底 + 紫字。",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-nav-active\"><span>AI 平台</span></a><a class=\"ds-nav-item\"><span>代理日志</span></a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; gap: 2px; width: 200px; font-family: 'IBM Plex Sans', system-ui, sans-serif; } .ds-nav-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 13px; color: #5B6878; text-decoration: none; transition: background 140ms cubic-bezier(0.2,0,0,1); } .ds-nav-item:hover { background: rgba(122,70,201,.10); } .ds-nav-active { background: rgba(122,70,201,.10); color: #7A46C9; font-weight: 600; }"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "description": "莫兰迪语义状态徽标：4px 圆角、10% 语义淡底、12px 字号下限。",
+      "html": "<span class=\"ds-chip ds-chip-ok\">正常</span> <span class=\"ds-chip ds-chip-peak\">高峰</span> <span class=\"ds-chip ds-chip-bad\">异常</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; border-radius: 4px; padding: 2px 8px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 12px; line-height: 1.5; } .ds-chip-ok { background: rgba(31,157,97,.10); color: #1F9D61; } .ds-chip-peak { background: rgba(199,126,30,.10); color: #C77E1E; } .ds-chip-bad { background: rgba(209,75,75,.10); color: #D14B4B; }"
+    },
+    {
+      "name": "Dialog Surface",
+      "kind": "custom",
+      "description": "居中弹窗面板：纸面、16px 圆角、float 深影——浮层影是层级信号。",
+      "html": "<div class=\"ds-dialog\"><div class=\"ds-dialog-title\">添加平台</div><div class=\"ds-dialog-body\">填写协议、Base URL 与上游 API Key。</div></div>",
+      "css": ".ds-dialog { background: #FFFFFF; border-radius: 16px; padding: 20px 24px; box-shadow: 0 16px 40px -14px rgba(28,36,48,.14), 0 0 0 1px #E3E7EC; width: 360px; font-family: 'IBM Plex Sans', system-ui, sans-serif; } .ds-dialog-title { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; color: #1C2430; } .ds-dialog-body { font-size: 13px; color: #5B6878; margin-top: 8px; line-height: 1.5; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "观测台（Observation Deck）",
+    "overview": "AiDog 的界面是一台盯着本机请求流的观测仪器：白底紫（light）/ 石墨夜（dark）两态，饱和紫是唯一的高声部，其余一切是安静的石墨中性色阶。IBM Plex Sans 负责界面语言，IBM Plex Mono 专门承载机器吐出来的东西——数值、协议名、密钥、标签。路由画布铺 16px 点阵网格，像坐标纸；界面 8 种语言含阿拉伯语 RTL。组件性格（用户拍板）：触感坚实，敢于按压——状态反馈必须可感知。",
+    "keyCharacteristics": [
+      "唯一高声部：饱和紫做主色，两模式同族，占比克制",
+      "双字体制度：IBM Plex Sans 界面 / IBM Plex Mono 数据",
+      "石墨中性色阶 + 莫兰迪去饱和语义色，dark 语义色调亮一档保 4.5:1",
+      "16px 点阵网格画布（数据流画布）",
+      "字号下限 12px，根字号 14px"
+    ],
+    "rules": [
+      { "name": "The One Voice Rule", "body": "饱和紫是唯一高声部，任何一屏 ≤10% 面积。状态色只许表状态，禁当装饰。", "section": "colors" },
+      { "name": "The Wash Rule", "body": "hover / 选中淡底一律用 accent-wash token，禁止从 --primary 现场混色——dark 下混出近黑不可见（select.tsx 先例）。", "section": "colors" },
+      { "name": "The Dark-Lift Rule", "body": "dark 模式语义色全体调亮一档保 4.5:1；新加颜色必须给两模式各验一次对比度。", "section": "colors" },
+      { "name": "The Mono-Is-Data Rule", "body": "数值、协议名、密钥、模型名一律 IBM Plex Mono；正文叙述禁用等宽。", "section": "typography" },
+      { "name": "The 12px Floor Rule", "body": "任何新文字不得低于 12px，micro 档只给大写徽标用。", "section": "typography" }
+    ],
+    "dos": [
+      "Do 改色先改 design/tokens/tokens.json 跑 yarn tokens，组件样式挂在主题变量上。",
+      "Do hover / 选中淡底用 --accent-subtle（accent-wash）；浓 accent 底必须配对 text-accent-foreground。",
+      "Do 每个新颜色深浅两模式各验一次对比度（dark 语义色调亮一档保 4.5:1）。",
+      "Do 数字、协议名、密钥、模型名用 IBM Plex Mono；间距只用 7 档 token 值。",
+      "Do 弹窗居中 + createPortal(document.body)，祖先有 transform / backdrop-filter 时 position:fixed 会退化。"
+    ],
+    "donts": [
+      "Don't 用 bg-accent 当 hover 淡底（本仓 --accent 是文字紫，dark 下出近白块）；淡底一律 accent-subtle。",
+      "Don't 让图表跟随主色单色化——图表主系列保留蓝紫（用户拍板）。",
+      "Don't 在 globals.css 裸写（unlayered）position；Tailwind 的 .fixed/.absolute 在 layer 里会被压过，弹窗会脱位。",
+      "Don't 硬编码界面中文字面量（门禁 check:no-cjk-literal 强制走 i18n），布局禁写死 left/right（RTL）。",
+      "Don't 字号低于 12px、间距用档外数值、新增 side 抽屉（编辑流程用独立全页，浮层只用居中 Dialog）。"
+    ]
+  }
+}
