@@ -2339,6 +2339,8 @@
   "platform.missingPlugins.title": "一部のプラットフォームにはプラグインが必要です",
   "platform.missingPlugins.desc": "プラットフォーム対応はプラグイン提供に変わりました。引き続き使うには、下記のプラグインをインストールしてください。",
   "platform.missingPlugins.open": "プラグインマーケットを開く",
+  "platform.missingPlugins.install": "インストール",
+  "platform.missingPlugins.installing": "インストール中…",
   "platform.mitmExportLabel": "ターミナルからの接続（Claude Desktop は設定ファイルの env ブロックを無視するため、export 文を使用）：",
   "platform.mitmNoteRestart": "Claude Code は起動時にプロキシ環境変数を一度しか読み込みません。グループ切替後は再起動してください。",
   "platform.mitmNoteName": "グループ名は英数字と - _ . のみ使用可能です。それ以外の文字を含むグループは名前を変更してからご利用ください。",

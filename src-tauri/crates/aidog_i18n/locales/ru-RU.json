@@ -2339,6 +2339,8 @@
   "platform.missingPlugins.title": "Некоторым платформам нужен плагин",
   "platform.missingPlugins.desc": "Поддержка платформ теперь поставляется в виде плагинов. Установите перечисленные плагины, чтобы продолжить использовать эти платформы.",
   "platform.missingPlugins.open": "Открыть маркет плагинов",
+  "platform.missingPlugins.install": "Установить",
+  "platform.missingPlugins.installing": "Установка…",
   "platform.mitmExportLabel": "Доступ из терминала (Claude Desktop игнорирует блок env файла конфигурации; используйте команду export):",
   "platform.mitmNoteRestart": "Claude Code читает переменные окружения прокси только один раз при запуске: после смены группы перезапустите Claude Code.",
   "platform.mitmNoteName": "Имена групп допускают только буквы, цифры и - _ . ; переименуйте группы с другими символами, прежде чем использовать сквозную подписку.",

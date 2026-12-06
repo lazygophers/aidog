@@ -2339,6 +2339,8 @@
   "platform.missingPlugins.title": "بعض المنصات تحتاج إلى إضافة",
   "platform.missingPlugins.desc": "أصبح دعم المنصات يُقدَّم عبر الإضافات. ثبّت الإضافات التالية لمواصلة استخدام هذه المنصات.",
   "platform.missingPlugins.open": "فتح سوق الإضافات",
+  "platform.missingPlugins.install": "تثبيت",
+  "platform.missingPlugins.installing": "جارٍ التثبيت…",
   "platform.mitmExportLabel": "الوصول من الطرفية (يتجاهل Claude Desktop كتلة env في ملف الإعداد؛ استخدم أمر export):",
   "platform.mitmNoteRestart": "يقرأ Claude Code متغيرات بيئة الوكيل مرة واحدة فقط عند الإقلاع: أعد تشغيله بعد تبديل المجموعة.",
   "platform.mitmNoteName": "أسماء المجموعات محصورة في الحروف والأرقام و - _ . ؛ أعِد تسمية المجموعات التي تحوي أحرفًا أخرى قبل استخدام تمرير الاشتراك.",

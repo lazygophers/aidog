@@ -2339,6 +2339,8 @@
   "platform.missingPlugins.title": "Einige Plattformen benötigen ein Plugin",
   "platform.missingPlugins.desc": "Plattform-Unterstützung wird jetzt über Plugins bereitgestellt. Installieren Sie die folgenden Plugins, um diese Plattformen weiter zu nutzen.",
   "platform.missingPlugins.open": "Plugin-Markt öffnen",
+  "platform.missingPlugins.install": "Installieren",
+  "platform.missingPlugins.installing": "Wird installiert…",
   "platform.mitmExportLabel": "Terminal-Zugang (Claude Desktop ignoriert den env-Block der Konfigurationsdatei; verwenden Sie die export-Anweisung):",
   "platform.mitmNoteRestart": "Claude Code liest die Proxy-Umgebungsvariablen nur einmal beim Start: Claude Code nach Gruppenwechsel neu starten.",
   "platform.mitmNoteName": "Gruppennamen dürfen nur Buchstaben, Ziffern und - _ . enthalten; benennen Sie Gruppen mit anderen Zeichen um, bevor Sie die Abo-Durchleitung nutzen.",

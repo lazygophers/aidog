@@ -2251,6 +2251,8 @@
   "platform.missingPlugins.title": "Some platforms need a plugin",
   "platform.missingPlugins.desc": "Platform support now ships as plugins. Install the plugins below to keep using these platforms.",
   "platform.missingPlugins.open": "Open plugin market",
+  "platform.missingPlugins.install": "Install",
+  "platform.missingPlugins.installing": "Installing…",
   "platform.mitmExportLabel": "Terminal access (Claude Desktop ignores the config env block; use the export statement):",
   "platform.mitmNoteRestart": "Claude Code reads proxy env vars only once at startup: restart Claude Code after switching groups.",
   "platform.mitmNoteName": "Group names may only contain letters, digits and - _ . ; rename groups with other characters before using subscription passthrough.",

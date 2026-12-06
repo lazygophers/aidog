@@ -2339,6 +2339,8 @@
   "platform.missingPlugins.title": "Certaines plateformes nécessitent un plugin",
   "platform.missingPlugins.desc": "La prise en charge des plateformes est désormais fournie par des plugins. Installez les plugins ci-dessous pour continuer à utiliser ces plateformes.",
   "platform.missingPlugins.open": "Ouvrir le marché de plugins",
+  "platform.missingPlugins.install": "Installer",
+  "platform.missingPlugins.installing": "Installation…",
   "platform.mitmExportLabel": "Accès terminal (Claude Desktop ignore le bloc env du fichier de config ; utilisez l'instruction export) :",
   "platform.mitmNoteRestart": "Claude Code ne lit les variables d'environnement du proxy qu'une seule fois au démarrage : redémarrez Claude Code après avoir changé de groupe.",
   "platform.mitmNoteName": "Les noms de groupes n'acceptent que lettres, chiffres et - _ . ; renommez les groupes contenant d'autres caractères avant d'utiliser le relais d'abonnement.",
