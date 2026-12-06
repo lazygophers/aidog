@@ -1125,6 +1125,8 @@ mod test_body_error_code {
 
     #[test]
     fn meaning_comes_from_registry_only() {
+        // glm 的 1302/1305 码义随内置智谱包，经缓存装入后读取；registry 本身不再带它。
+        let _zhipu = aidog_db::test_support::zhipu_cache_blocking();
         assert_eq!(registry_code_meaning("glm", r#"{"error":{"code":"1302"}}"#).as_deref(), Some("rate_limit"));
         assert_eq!(registry_code_meaning("glm", r#"{"error":{"code":1305}}"#).as_deref(), Some("overloaded"));
         assert_eq!(registry_code_meaning("glm", r#"{"error":{"code":"9999"}}"#), None);

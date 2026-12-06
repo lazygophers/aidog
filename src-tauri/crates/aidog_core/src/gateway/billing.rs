@@ -520,15 +520,13 @@ mod tests {
         assert_eq!(an["web_search"]["currency"].as_str(), None, "缺省 USD");
     }
 
-    /// 票 18：accessor 读出 7 code 全部 tools_endpoints（bundled registry）。
+    /// 票 18：accessor 读出 5 code 全部 tools_endpoints（bundled registry；glm* 由内置智谱包提供，见下一条）。
     #[test]
     fn default_tools_endpoints_reads_bundled_registry() {
         let expected: &[(&str, &[(&str, &str)])] = &[
             ("deepseek", &[("search", "https://api.deepseek.com/v1/tools/search"), ("fetch", "https://api.deepseek.com/v1/tools/fetch")]),
             ("kimi", &[("search", "https://api.moonshot.cn/v1/tools/search"), ("search_pro", "https://api.moonshot.cn/v1/tools/search_pro"), ("fetch", "https://api.moonshot.cn/v1/tools/fetch")]),
             ("kimi_en", &[("search", "https://api.moonshot.ai/v1/tools/search"), ("search_pro", "https://api.moonshot.ai/v1/tools/search_pro"), ("fetch", "https://api.moonshot.ai/v1/tools/fetch")]),
-            ("glm", &[("web_search", "https://open.bigmodel.cn/api/paas/v4/web_search")]),
-            ("glm_en", &[("web_search", "https://api.z.ai/api/paas/v4/web_search")]),
             ("stepfun", &[("search", "https://api.stepfun.com/v1/search")]),
             ("qianfan", &[("ai_search_chat", "https://qianfan.baidubce.com/v2/ai_search/chat/completions")]),
         ];
@@ -545,6 +543,20 @@ mod tests {
         assert!(
             tools_endpoints_in(crate::gateway::registry::presets(), "anthropic").is_none(),
             "未声明平台返 None"
+        );
+    }
+
+    /// glm / glm_en 的 tools_endpoints 随内置智谱包，不在编译期 registry。
+    #[test]
+    fn zhipu_package_provides_glm_tools_endpoints() {
+        let doc = aidog_db::test_support::zhipu_presets_doc();
+        let glm = tools_endpoints_in(&doc, "glm").expect("glm tools_endpoints");
+        assert_eq!(glm.get("web_search").map(String::as_str), Some("https://open.bigmodel.cn/api/paas/v4/web_search"));
+        let en = tools_endpoints_in(&doc, "glm_en").expect("glm_en tools_endpoints");
+        assert_eq!(en.get("web_search").map(String::as_str), Some("https://api.z.ai/api/paas/v4/web_search"));
+        assert!(
+            tools_endpoints_in(crate::gateway::registry::presets(), "glm").is_none(),
+            "编译期 registry 不再带 glm"
         );
     }
 

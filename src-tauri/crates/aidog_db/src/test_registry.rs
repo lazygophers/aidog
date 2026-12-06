@@ -204,26 +204,26 @@ fn merge_presets_doc_unions_db_over_bundled() {
 /// （如 quota_scripts / plan_quotas）被旧行整篇盖掉，界面上表现为该能力凭空消失。
 #[test]
 fn merge_presets_doc_keeps_newer_bundled_over_stale_db_row() {
-    let bundled_stamp = presets()["protocols"]["glm_coding"]["last_updated"]
+    let bundled_stamp = presets()["protocols"]["kimi_coding"]["last_updated"]
         .as_i64()
-        .expect("bundled glm_coding 须带 last_updated");
+        .expect("bundled kimi_coding 须带 last_updated");
     let stale = format!(
         r#"{{"last_updated":{},"homepage":"https://stale"}}"#,
         bundled_stamp - 1
     );
-    let doc = merge_presets_doc([("glm_coding", stale.as_str())], Some(bundled_stamp - 1));
+    let doc = merge_presets_doc([("kimi_coding", stale.as_str())], Some(bundled_stamp - 1));
     // 旧行被忽略：bundled 的 quota_scripts 仍在，homepage 不是旧行那个
-    assert_ne!(doc["protocols"]["glm_coding"]["homepage"], "https://stale");
-    assert!(doc["protocols"]["glm_coding"]["quota_scripts"].is_array());
+    assert_ne!(doc["protocols"]["kimi_coding"]["homepage"], "https://stale");
+    assert!(doc["protocols"]["kimi_coding"]["quota_scripts"].is_array());
     // 文档级 last_updated 取 bundled 与 DB 的较大值
     assert!(doc["last_updated"].as_i64().unwrap() >= bundled_stamp - 1);
     // 无 last_updated 的旧行（戳缺失按 0 处理）同样不覆盖
     let doc2 = merge_presets_doc(
-        [("glm_coding", r#"{"homepage":"https://nostamp"}"#)],
+        [("kimi_coding", r#"{"homepage":"https://nostamp"}"#)],
         Some(1),
     );
     assert_ne!(
-        doc2["protocols"]["glm_coding"]["homepage"],
+        doc2["protocols"]["kimi_coding"]["homepage"],
         "https://nostamp"
     );
 }
@@ -260,8 +260,8 @@ fn default_endpoints_present_for_direct_vendors() {
         "openai",
         "gemini",
         "deepseek",
-        "glm_coding",
-        "glm_coding_en",
+        "kimi_coding",
+        "minimax_coding",
     ] {
         assert!(
             !default_endpoints(code).is_empty(),
@@ -271,15 +271,28 @@ fn default_endpoints_present_for_direct_vendors() {
 }
 
 /// glm_coding 是唯一带 peak 与 models.peak 的协议（路由/计费硬依赖）。
+/// 它由内置智谱插件提供，不在编译期 registry 里：断言对象是签名包清单。
 #[test]
 fn glm_coding_keeps_peak_branches() {
-    let glm = &protocols()["glm_coding"];
+    let pkg: Value = serde_json::from_str(crate::test_support::ZHIPU_PACKAGE_JSON).unwrap();
+    let glm = pkg["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["code"] == "glm_coding")
+        .map(|e| &e["preset"])
+        .expect("zhipu 包含 glm_coding");
     assert!(glm["peak"].as_array().is_some_and(|a| !a.is_empty()));
     assert_eq!(
         glm["models"]["peak"]["default"],
         serde_json::json!(["glm-5.3-flash"])
     );
     assert_eq!(glm["is_coding_plan"], true);
+    // 编译期 registry 里再无任何 models.peak 分支：该能力只来自插件包。
+    assert!(
+        protocols().values().all(|p| p["models"].get("peak").is_none()),
+        "内置 registry 不应再带 models.peak"
+    );
 }
 
 /// siliconflow 官方 per-model 时段价（registry-计费形状扩展 票 01；一手出处
@@ -845,9 +858,9 @@ fn quota_scripts_parse_fields_and_defaults() {
 /// T4：`quota_scripts_in`（presets 文档形状）+ 变体选中 / 脚本解析回落链。
 #[test]
 fn quota_scripts_in_and_selection() {
-    // bundled 文档：glm 有脚本、kimi_en 无
+    // bundled 文档：kimi 有脚本、kimi_en 无
     assert!(
-        !quota_scripts_in(presets(), "glm")
+        !quota_scripts_in(presets(), "kimi")
             .unwrap_or_default()
             .is_empty()
     );
@@ -861,7 +874,7 @@ fn quota_scripts_in_and_selection() {
     );
 
     // 选中：id 命中 / 缺省首条 / id 失效回落首条
-    let vs = quota_scripts_in(presets(), "glm").unwrap_or_default();
+    let vs = quota_scripts_in(presets(), "kimi").unwrap_or_default();
     assert_eq!(
         select_quota_variant(&vs, Some("default")).unwrap().id,
         "default"
@@ -883,14 +896,6 @@ fn quota_code_for_base_url_matches_bundled_keywords() {
     assert_eq!(
         quota_code_for_base_url("https://api.kimi.com/coding/v1").as_deref(),
         Some("kimi")
-    );
-    assert_eq!(
-        quota_code_for_base_url("https://open.bigmodel.cn/api/paas/v4").as_deref(),
-        Some("glm")
-    );
-    assert_eq!(
-        quota_code_for_base_url("https://api.z.ai/api/paas/v4").as_deref(),
-        Some("glm")
     );
     assert_eq!(
         quota_code_for_base_url("https://api.minimaxi.com/v1").as_deref(),
@@ -975,16 +980,16 @@ fn resolve_quota_script_fallback_chain() {
 
 #[test]
 fn materialize_quota_script_rules() {
-    let first = quota_scripts_in(presets(), "glm").unwrap_or_default()[0]
+    let first = quota_scripts_in(presets(), "kimi").unwrap_or_default()[0]
         .script
         .clone();
     // 全新（列空）→ 首条变体；无脚本协议 → 空串
-    assert_eq!(materialize_quota_script("glm", "{}", "", true), first);
+    assert_eq!(materialize_quota_script("kimi", "{}", "", true), first);
     assert_eq!(materialize_quota_script("kimi_en", "{}", "", true), "");
     // 自定义脚本优先（即使 id 也在）
     assert_eq!(
         materialize_quota_script(
-            "glm",
+            "kimi",
             r#"{"quota_script_id":"default","quota_custom_script":"return 9"}"#,
             "OLD",
             false
@@ -993,19 +998,19 @@ fn materialize_quota_script_rules() {
     );
     // id 有值 → 重写为选中变体（远程更新待拉入）
     assert_eq!(
-        materialize_quota_script("glm", r#"{"quota_script_id":"default"}"#, "OLD", false),
+        materialize_quota_script("kimi", r#"{"quota_script_id":"default"}"#, "OLD", false),
         first
     );
     // id 失效 → 回落首条重写
     assert_eq!(
-        materialize_quota_script("glm", r#"{"quota_script_id":"gone"}"#, "OLD", false),
+        materialize_quota_script("kimi", r#"{"quota_script_id":"gone"}"#, "OLD", false),
         first
     );
     // 无 id + 列已有值 + 协议未变 → 保留（已物化脚本不随远程同步自动换）
-    assert_eq!(materialize_quota_script("glm", "{}", "OLD", false), "OLD");
+    assert_eq!(materialize_quota_script("kimi", "{}", "OLD", false), "OLD");
     // 协议变更（旧列是别的协议的脚本）→ 重物化
     assert_eq!(
-        materialize_quota_script("glm", "{}", "OLD-OTHER-PROTO", true),
+        materialize_quota_script("kimi", "{}", "OLD-OTHER-PROTO", true),
         first
     );
     // 协议变更为无脚本协议 → 清列
@@ -1040,9 +1045,9 @@ fn derive_client_type_for_platform_resolves_alias_via_registry_endpoints() {
         derive_client_type_for_platform(PlatformCode("newapi")),
         "codex_tui"
     );
-    // glm_coding registry 第一条端点是 openai 协议（/api/coding/paas/v4）→ codex_tui
+    // kimi_coding registry 第一条端点是 openai 协议 → codex_tui
     assert_eq!(
-        derive_client_type_for_platform(PlatformCode("glm_coding")),
+        derive_client_type_for_platform(PlatformCode("kimi_coding")),
         "codex_tui"
     );
     // 纯 wire 协议名直接派生（registry 有条目，同样命中端点派生）
@@ -1087,7 +1092,7 @@ fn derive_client_type_newtypes_reject_cross_namespace_at_compile_time() {
 /// 本 crate 测试二进制内操作 merged 缓存的测试共用一把锁：测试互相之间不踩
 /// （外部 invalidate 只会清缓存，由各测试的重试 / 重装逻辑消化）。
 /// tokio Mutex：异步测试持锁跨 await 不触发 clippy await_holding_lock。
-static CACHE_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+use crate::test_support::PRESET_CACHE_LOCK as CACHE_TEST_LOCK;
 
 /// 票 14 ①：解析失败不再静默混同「没配置」——坏配置走 `Corrupt`（结构化 error 已在
 /// 读取点记协议 code + 原始错误），没配置是 `Absent`，正常路径 `Found` 值不变。
@@ -1247,12 +1252,14 @@ async fn presets_cache_concurrent_reads_are_consistent() {
 
 /// glm 四个内置限频策略可解析，V0~V3 官方并发数落在模型级；glm_en 是骨架；
 /// glm_coding / glm_coding_en 在 default 骨架后追加智谱用户权益 V0~V3（并发落在规则级）；
-/// 四个 GLM 平台都带 1302/1305 码义；其余带限频字段的平台（registry-数据补齐轮
-/// 落库 14 平台）经 default_rate_limit_policies / default_rate_limit_error_codes
-/// 全部可解析。
+/// 四个 GLM 平台都带 1302/1305 码义（来自内置智谱包，不在编译期 registry）。
 #[test]
 fn glm_rate_limit_policies_parse() {
-    let glm = default_rate_limit_policies("glm");
+    // glm* 由内置智谱包提供：把包内预设合并成 presets 文档后用纯函数 `_in` 解析，不碰全局缓存。
+    let zhipu = crate::test_support::zhipu_presets_doc();
+    let policies = |code: &str| rate_limit_policies_in(&zhipu, code).unwrap_or_default();
+    let error_codes = |code: &str| rate_limit_error_codes_in(&zhipu, code).unwrap_or_default();
+    let glm = policies("glm");
     let ids: Vec<&str> = glm.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, ["v0", "v1", "v2", "v3"]);
     assert!(
@@ -1270,11 +1277,11 @@ fn glm_rate_limit_policies_parse() {
         .collect();
     assert_eq!(plus, [Some(50), Some(100), Some(300), Some(500)]);
 
-    let en = default_rate_limit_policies("glm_en");
+    let en = policies("glm_en");
     assert_eq!(en.len(), 1);
     assert!(en[0].rules.is_empty() && en[0].caps == RateLimitCaps::default());
     for code in ["glm_coding", "glm_coding_en"] {
-        let ps = default_rate_limit_policies(code);
+        let ps = policies(code);
         let ids: Vec<&str> = ps.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["default", "v0", "v1", "v2", "v3"], "{code}");
         assert!(
@@ -1289,7 +1296,7 @@ fn glm_rate_limit_policies_parse() {
         );
     }
     for code in ["glm", "glm_en", "glm_coding", "glm_coding_en"] {
-        let codes = default_rate_limit_error_codes(code);
+        let codes = error_codes(code);
         assert_eq!(
             codes.get("1302").map(String::as_str),
             Some("rate_limit"),
@@ -1301,6 +1308,11 @@ fn glm_rate_limit_policies_parse() {
             "{code}"
         );
     }
+}
+
+/// 其余带限频字段的平台（registry-数据补齐轮落库）全部可解析。
+#[test]
+fn rate_limit_fields_parse_for_all_registry_platforms() {
     for (code, doc) in protocols() {
         // 对 bundled presets() 断言而非 effective_presets()：后者走 OnceLock 缓存，
         // 并行的缓存测试会临时装回只含测试平台的 DB 文档（CACHE_TEST_LOCK 不覆盖本测试）。
@@ -1341,7 +1353,6 @@ fn glm_rate_limit_policies_parse() {
 /// 双重换算，计费系统性低 7.2 倍；票 04 已全量 rescale ×7.2 回原币。
 /// 抽样条目锚定官方 CNY/M（取证出处见票 04 ## Answer）：
 /// - compshare glm-4.6：¥2 / ¥8 / ¥0.4（bigmodel 官方表；glm 平台同名条目互证）
-/// - glm glm-4-32b-0414-128k：¥0.72
 /// - minimax MiniMax-M2：¥2.1 / ¥8.4 / ¥0.21 / ¥2.625（tokenrhythm.studio/models 2026-11-07 raw curl 同族官方原价互证）
 /// - siliconflow Pro/deepseek-ai/DeepSeek-V3.2：¥4 / ¥6 / ¥0.4（siliconflow.cn/pricing 2026-11-07，票 01 同源）
 /// - bailian qwen3-vl-8b-thinking：¥0.8424 / ¥9.828（条目两值均 3 位小数 ÷7.2 精确整除；
@@ -1383,13 +1394,6 @@ fn cny_entries_store_native_cny_and_resolve_to_usd() {
         r.cache_read_input_token_cost,
         0.4e-6 / CNY_PER_USD,
         "compshare glm-4.6 cache_read",
-    );
-
-    let r = resolve(&price_of("glm", "glm-4-32b-0414-128k.json"));
-    approx(
-        r.input_cost_per_token,
-        0.72e-6 / CNY_PER_USD,
-        "glm-4-32b input",
     );
 
     let r = resolve(&price_of("minimax", "MiniMax-M2.json"));
@@ -1601,22 +1605,22 @@ fn model_supported_protocols_returns_none_for_inferred_values() {
 /// 不可见）。sideload 行的所有权在插件包，bundled 戳再新也不得夺回。
 #[test]
 fn merge_presets_doc_sideload_row_beats_newer_bundled() {
-    let bundled_stamp = presets()["protocols"]["glm_coding"]["last_updated"]
+    let bundled_stamp = presets()["protocols"]["kimi_coding"]["last_updated"]
         .as_i64()
-        .expect("bundled glm_coding 须带 last_updated");
+        .expect("bundled kimi_coding 须带 last_updated");
     // sideload 行带「旧」戳（安装时刻 < 发版后的 bundled 戳）
     let sideload = format!(
         r#"{{"last_updated":{},"homepage":"https://sideload-wins"}}"#,
         bundled_stamp - 1000
     );
     let doc = merge_presets_doc_with_sideload(
-        [("glm_coding", sideload.as_str())],
+        [("kimi_coding", sideload.as_str())],
         Some(bundled_stamp - 1000),
-        &["glm_coding"],
+        &["kimi_coding"],
         &[],
     );
     assert_eq!(
-        doc["protocols"]["glm_coding"]["homepage"],
+        doc["protocols"]["kimi_coding"]["homepage"],
         "https://sideload-wins",
         "sideload 行必须无条件胜出，bundled 戳更新也不得回退"
     );
@@ -1625,8 +1629,8 @@ fn merge_presets_doc_sideload_row_beats_newer_bundled() {
         r#"{{"last_updated":{},"homepage":"https://stale"}}"#,
         bundled_stamp - 1
     );
-    let doc2 = merge_presets_doc_with_sideload([("glm_coding", stale.as_str())], Some(bundled_stamp - 1), &[], &[]);
-    assert_ne!(doc2["protocols"]["glm_coding"]["homepage"], "https://stale");
+    let doc2 = merge_presets_doc_with_sideload([("kimi_coding", stale.as_str())], Some(bundled_stamp - 1), &[], &[]);
+    assert_ne!(doc2["protocols"]["kimi_coding"]["homepage"], "https://stale");
 }
 
 /// #363：hidden code（停用包平台）DB 行与 bundled 补齐双双剔除；
@@ -1635,15 +1639,15 @@ fn merge_presets_doc_sideload_row_beats_newer_bundled() {
 fn merge_presets_doc_hidden_code_drops_bundled_fill() {
     let stale = r#"{"last_updated":1}"#;
     let doc = merge_presets_doc_with_sideload(
-        [("glm_coding", stale)],
+        [("kimi_coding", stale)],
         Some(1),
-        &["glm_coding"],
-        &["glm"],
+        &["kimi_coding"],
+        &["kimi"],
     );
     let protocols = doc["protocols"].as_object().expect("protocols");
-    assert!(!protocols.contains_key("glm"), "停用包平台不得经 bundled 补回");
+    assert!(!protocols.contains_key("kimi"), "停用包平台不得经 bundled 补回");
     assert!(
-        protocols.contains_key("glm_coding"),
+        protocols.contains_key("kimi_coding"),
         "未停用的 sideload 行照常胜出"
     );
     assert!(

@@ -523,7 +523,7 @@ async fn mirror_platform_borrows_official_price() {
 async fn resolve_price_falls_back_to_bundled_when_db_empty() {
     let db = test_db().await;
     // DB 未同步 → get_model_entry 回落编译期 registry，而非直接掉进 settings fallback
-    let r = resolve_price(&db, "glm_coding", "glm-5.2", 3.0, 3.0, 0, 0, false)
+    let r = resolve_price(&db, "kimi", "kimi-k3", 3.0, 3.0, 0, 0, false)
         .await
         .unwrap();
     assert_ne!(

@@ -619,9 +619,10 @@ mod tests {
         );
         // 未被 DB 覆盖的协议照旧走 bundled 值
         assert_eq!(
-            peak_in(&synced, "glm_coding").len(),
-            peak_in(aidog_db::registry::presets(), "glm_coding").len()
+            peak_in(&synced, "deepseek").len(),
+            peak_in(aidog_db::registry::presets(), "deepseek").len()
         );
+        assert!(!peak_in(&synced, "deepseek").is_empty(), "deepseek 自带高峰窗口，对照才有意义");
     }
 
     // ── is_in_peak_window ──
@@ -684,14 +685,19 @@ mod tests {
 
     #[test]
     fn default_peak_models_glm_coding_present() {
-        // glm_coding preset 带 models.{default,peak} 双分支（PRD 07-11）
-        let m = default_peak_models("glm_coding").expect("glm_coding preset has models.peak");
-        // peak 分支值（platform-presets.json 真值，禁硬编码第二份 — 此处仅锁 schema 解析正确）
+        // glm_coding 由内置智谱包提供：用包内预设合并出的文档解析 models.{default,peak} 双分支
+        let doc = aidog_db::test_support::zhipu_presets_doc();
+        let m = peak_models_in(&doc, "glm_coding").expect("glm_coding preset has models.peak");
+        // peak 分支值以签名包为真值，此处仅锁 schema 解析正确
         assert_eq!(m.default, vec!["glm-5.3-flash"]);
         assert_eq!(m.opus, vec!["glm-5.3-flash"]);
         assert_eq!(m.sonnet, vec!["glm-5.3-flash"]);
         assert_eq!(m.gpt, vec!["glm-5.3-flash"]);
         assert_eq!(m.haiku, vec!["glm-5.3-flash"]);
+        assert!(
+            peak_models_in(aidog_db::registry::presets(), "glm_coding").is_none(),
+            "编译期 registry 不再带 glm_coding"
+        );
     }
 
     #[test]

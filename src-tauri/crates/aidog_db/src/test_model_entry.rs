@@ -87,8 +87,8 @@ async fn list_filters_by_platform_and_orders_stably() {
     upsert_model_entries(
         &db,
         vec![
-            entry("glm", "glm-4.6", "glm-4.6", true),
-            entry("glm", "glm-4.5", "glm-4.5", true),
+            entry("kimi", "kimi-k3", "kimi-k3", true),
+            entry("kimi", "kimi-k2.6", "kimi-k2.6", true),
             entry("aihubmix", "glm-4.6", "glm-4.6", false),
         ],
     )
@@ -103,18 +103,18 @@ async fn list_filters_by_platform_and_orders_stably() {
         .collect::<Vec<_>>();
     assert!(keys.windows(2).all(|pair| pair[0] <= pair[1]));
     assert!(keys.contains(&("aihubmix", "glm-4.6")));
-    assert!(keys.contains(&("glm", "glm-4.5")));
-    assert!(keys.contains(&("glm", "glm-4.6")));
+    assert!(keys.contains(&("kimi", "kimi-k2.6")));
+    assert!(keys.contains(&("kimi", "kimi-k3")));
 
-    let one = list_model_entries(&db, Some("glm")).await.unwrap();
+    let one = list_model_entries(&db, Some("kimi")).await.unwrap();
     assert_eq!(
         one.len(),
         bundled_model_entries()
             .iter()
-            .filter(|e| e.platform_code == "glm")
+            .filter(|e| e.platform_code == "kimi")
             .count()
     );
-    assert!(one.iter().all(|e| e.platform_code == "glm"));
+    assert!(one.iter().all(|e| e.platform_code == "kimi"));
     // 不存在的平台没有 bundled 基线 → 返回空。
     assert!(
         list_model_entries(&db, Some("no-such-platform"))
@@ -531,7 +531,7 @@ async fn presets_doc_json_prefers_db_over_bundled() {
     upsert_platform_presets(
         &db,
         vec![PlatformPreset {
-            code: "glm".into(),
+            code: "kimi".into(),
             preset_data: r#"{"last_updated":9999999999,"name":{"en-US":"Zhipu Renamed"}}"#.into(),
             updated_at: 0,
         }],
@@ -543,7 +543,7 @@ async fn presets_doc_json_prefers_db_over_bundled() {
         serde_json::from_str(&presets_doc_json(&db).await.unwrap()).unwrap();
     let protocols = doc["protocols"].as_object().expect("protocols");
     assert_eq!(
-        protocols["glm"]["name"]["en-US"], "Zhipu Renamed",
+        protocols["kimi"]["name"]["en-US"], "Zhipu Renamed",
         "同 code 以 DB 行为准"
     );
     // 票 13-C：DB 里没有的协议由 bundled 补齐，不能整篇接管
@@ -562,7 +562,7 @@ async fn presets_doc_json_prefers_db_over_bundled() {
     assert_eq!(rows.len(), bundled_platform_presets().len());
     assert!(
         rows.iter()
-            .find(|p| p.code == "glm")
+            .find(|p| p.code == "kimi")
             .unwrap()
             .preset_data
             .contains("Zhipu Renamed")
@@ -603,14 +603,14 @@ async fn preset_entry_reads_single_row_with_bundled_fallback() {
     upsert_platform_presets(
         &db,
         vec![PlatformPreset {
-            code: "glm_coding".into(),
+            code: "kimi_coding".into(),
             preset_data: r#"{"last_updated":1,"logo_url":"stale"}"#.into(),
             updated_at: 0,
         }],
     )
     .await
     .unwrap();
-    let v = preset_entry(&db, "glm_coding")
+    let v = preset_entry(&db, "kimi_coding")
         .await
         .unwrap()
         .expect("entry");
@@ -964,23 +964,23 @@ async fn delisted_mirror_cleanup_keeps_sideload_rows_across_reopen() {
 #[tokio::test]
 async fn preset_entry_sideload_row_beats_newer_bundled() {
     let db = test_db().await;
-    let bundled_stamp = crate::registry::presets()["protocols"]["glm"]["last_updated"]
+    let bundled_stamp = crate::registry::presets()["protocols"]["kimi"]["last_updated"]
         .as_i64()
-        .expect("bundled glm 须带 last_updated");
+        .expect("bundled kimi 须带 last_updated");
     let sideload = format!(
         r#"{{"last_updated":{},"homepage":"https://sideload-preset-entry"}}"#,
         bundled_stamp - 1000
     );
     db.call_traced(None, std::panic::Location::caller(), move |conn| {
         conn.execute(
-            "INSERT INTO platform_preset (code, preset_data, updated_at, source) VALUES ('glm', ?1, 1, 'sideload')",
+            "INSERT INTO platform_preset (code, preset_data, updated_at, source) VALUES ('kimi', ?1, 1, 'sideload')",
             rusqlite::params![sideload],
         )
     })
     .await
     .expect("insert sideload row");
 
-    let got = preset_entry(&db, "glm").await.expect("q").expect("row");
+    let got = preset_entry(&db, "kimi").await.expect("q").expect("row");
     assert_eq!(
         got.get("homepage").and_then(|h| h.as_str()),
         Some("https://sideload-preset-entry"),

@@ -169,6 +169,8 @@ async fn coding_plan_delta_persists() {
 
 #[tokio::test]
 async fn glm_coding_delta_uses_official_point_limit_on_existing_prompt_count_state() {
+    // glm_coding 的 quota 脚本随智谱包：缓存里没有它时新建平台 quota_source 落 manual，写不进真实额度。
+    let _zhipu = aidog_db::test_support::zhipu_cache().await;
     let db = mem_db().await;
     let p = db::create_platform(
         &db,
