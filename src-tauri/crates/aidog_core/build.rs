@@ -42,6 +42,18 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("claude_presets.rs");
     std::fs::write(out, src).expect("write claude_presets.rs");
 
+    // 内置智谱插件签名：package.sig 存在才编入；缺失时常量为 None，启动安装报错而不是构建失败
+    // （签名由官方私钥另行生成，见 defaults/builtin-plugins/README.md）。
+    let sig = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../defaults/builtin-plugins/zhipu/package.sig");
+    println!("cargo:rerun-if-changed={}", sig.display());
+    let sig_src = if sig.exists() {
+        let abs = sig.canonicalize().expect("canonicalize package.sig");
+        format!("pub(super) const ZHIPU_SIG: Option<&str> = Some(include_str!({:?}));\n", abs.display().to_string())
+    } else {
+        "pub(super) const ZHIPU_SIG: Option<&str> = None;\n".to_string()
+    };
+    std::fs::write(PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("builtin_sig.rs"), sig_src).expect("write builtin_sig.rs");
+
     // HF tokenizer.json 构建期 zstd 压缩（约 27 MB → 约 3.8 MB 嵌入体积），
     // gateway/proxy/tokenizer.rs 首次使用时解压。
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));

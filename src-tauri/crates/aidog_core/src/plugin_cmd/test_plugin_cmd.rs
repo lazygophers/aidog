@@ -591,6 +591,7 @@ async fn catalog_update_requires_catalog_source_and_newer_signed_version() {
     let original = aidog_db::PluginPackageRow {
         id: "acme".into(), version: "1.0.0".into(), official: true, trusted_author_fp: String::new(),
         enabled: true, manifest_json: serde_json::to_string(&second).unwrap(), installed_at: 0, updated_at: 0,
+        install_source: "sideload".into(),
     };
     aidog_db::install_plugin_package_with_source(&db, aidog_db::PluginPackageInstall {
         package: original, entries: vec![], presets: vec![], models: vec![],
@@ -1525,4 +1526,154 @@ async fn official_package_missing_locale_rejected_on_install() {
     write_package(&source, &zhipu_package("1.0.0", 1.0), true);
     let confirm = ["glm".to_string(), "glm_coding".to_string()];
     install_package_from_dir(&db, &source, &test_pubkey(), &[], &confirm, None).await.unwrap();
+}
+
+// ---------- 内置智谱插件：启动安装与来源保护（票 02）----------
+
+fn builtin_bytes_with(version: &str) -> Vec<u8> {
+    let text = std::str::from_utf8(super::builtin::ZHIPU_PACKAGE).unwrap();
+    text.replacen("\"version\": \"1.0.0\"", &format!("\"version\": \"{version}\""), 1).into_bytes()
+}
+
+#[tokio::test]
+async fn builtin_install_first_time_marks_source_and_creates_no_platform_rows() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let root = tempfile::tempdir().unwrap();
+    let bytes = builtin_bytes_with("1.0.0");
+    let report = super::builtin::install_builtin_package(&db, root.path(), &bytes, &sign_manifest(&bytes), &test_pubkey())
+        .await
+        .unwrap()
+        .expect("first install writes");
+    assert!(report.official);
+    let row = aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().unwrap();
+    assert_eq!(row.install_source, "builtin");
+    assert!(row.enabled);
+    let sources: Vec<(String, String)> = db
+        .call_read_traced(None, std::panic::Location::caller(), |conn| {
+            let mut stmt = conn.prepare("SELECT code, source FROM platform_preset WHERE deleted_at = 0 AND code IN ('glm','glm_coding','glm_en','glm_coding_en')")?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .unwrap();
+    assert_eq!(sources.len(), 4, "{sources:?}");
+    assert!(sources.iter().all(|(_, s)| s == "builtin"), "{sources:?}");
+    assert!(aidog_db::installed_plugin_platform_ids(&db).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn builtin_install_second_call_is_noop() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let root = tempfile::tempdir().unwrap();
+    let bytes = builtin_bytes_with("1.0.0");
+    let sig = sign_manifest(&bytes);
+    super::builtin::install_builtin_package(&db, root.path(), &bytes, &sig, &test_pubkey()).await.unwrap();
+    let before = aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    let again = super::builtin::install_builtin_package(&db, root.path(), &bytes, &sig, &test_pubkey()).await.unwrap();
+    assert!(again.is_none(), "same version and sha256 must skip (no write, no event)");
+    let after = aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().unwrap();
+    assert_eq!(before.updated_at, after.updated_at);
+}
+
+#[tokio::test]
+async fn builtin_reinstall_keeps_disabled_state() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let root = tempfile::tempdir().unwrap();
+    let v1 = builtin_bytes_with("1.0.0");
+    super::builtin::install_builtin_package(&db, root.path(), &v1, &sign_manifest(&v1), &test_pubkey()).await.unwrap();
+    aidog_db::set_plugin_package_enabled(&db, "zhipu".into(), false).await.unwrap();
+    let v2 = builtin_bytes_with("1.0.1");
+    let report = super::builtin::install_builtin_package(&db, root.path(), &v2, &sign_manifest(&v2), &test_pubkey()).await.unwrap();
+    assert!(report.is_some());
+    let row = aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().unwrap();
+    assert_eq!(row.version, "1.0.1");
+    assert!(!row.enabled);
+}
+
+#[tokio::test]
+async fn builtin_install_rejects_bad_signature() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let root = tempfile::tempdir().unwrap();
+    let bytes = builtin_bytes_with("1.0.0");
+    let other = builtin_bytes_with("9.9.9");
+    let err = super::builtin::install_builtin_package(&db, root.path(), &bytes, &sign_manifest(&other), &test_pubkey())
+        .await
+        .unwrap_err();
+    assert!(err.contains("signature"), "{err}");
+    assert!(aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn builtin_package_cannot_be_uninstalled() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let root = tempfile::tempdir().unwrap();
+    let bytes = builtin_bytes_with("1.0.0");
+    super::builtin::install_builtin_package(&db, root.path(), &bytes, &sign_manifest(&bytes), &test_pubkey()).await.unwrap();
+    let err = aidog_db::uninstall_plugin_package(&db, "zhipu".into()).await.unwrap_err();
+    assert!(err.contains("builtin_not_removable"), "{err}");
+    let err = aidog_db::plugin_uninstall_impact(&db, "zhipu".into()).await.unwrap_err();
+    assert!(err.contains("builtin_not_removable"), "{err}");
+    assert!(aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().is_some());
+    // 启停不受保护影响。
+    aidog_db::set_plugin_package_enabled(&db, "zhipu".into(), false).await.unwrap();
+}
+
+#[tokio::test]
+async fn non_builtin_install_of_reserved_id_or_code_is_rejected() {
+    let _reserved = super::ReservedCheckGuard::on();
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let root = tempfile::tempdir().unwrap();
+    let pkg = tempfile::tempdir().unwrap();
+    // 冒用包 id zhipu。
+    let spoof = builtin_bytes_with("1.0.0");
+    std::fs::write(pkg.path().join("package.json"), &spoof).unwrap();
+    std::fs::write(pkg.path().join("package.sig"), sign_manifest(&spoof)).unwrap();
+    let err = install_package_with_root(&db, pkg.path(), &test_pubkey(), &[], root.path()).await.unwrap_err();
+    assert!(err.contains("builtin_reserved"), "{err}");
+    // 换 id、仍声明保留 code。
+    let renamed = String::from_utf8(spoof).unwrap().replacen("\"id\": \"zhipu\"", "\"id\": \"acme\"", 1).into_bytes();
+    std::fs::write(pkg.path().join("package.json"), &renamed).unwrap();
+    std::fs::write(pkg.path().join("package.sig"), sign_manifest(&renamed)).unwrap();
+    let err = install_package_with_root(&db, pkg.path(), &test_pubkey(), &[], root.path()).await.unwrap_err();
+    assert!(err.contains("builtin_reserved"), "{err}");
+    assert!(aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().is_none());
+    assert!(aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().is_none());
+}
+
+#[test]
+fn builtin_reserved_codes_match_compiled_manifest() {
+    let manifest = aidog_plugin::parse_package_manifest(std::str::from_utf8(super::builtin::ZHIPU_PACKAGE).unwrap()).unwrap();
+    assert_eq!(manifest.id, super::BUILTIN_PACKAGE_ID);
+    let mut codes: Vec<&str> = manifest.entries.iter().map(|e| e.code.as_str()).collect();
+    codes.sort();
+    let mut reserved = super::BUILTIN_RESERVED_CODES.to_vec();
+    reserved.sort();
+    assert_eq!(codes, reserved);
+}
+
+/// 门禁：编进程序的包必须通过官方公钥验签。
+/// 签名文件 `defaults/builtin-plugins/zhipu/package.sig` 生成后（票 05），删掉下面的 `#[ignore]`。
+#[test]
+#[ignore = "package.sig 尚未由官方私钥生成；票 05 签名后取消 ignore"]
+fn builtin_package_signature_valid() {
+    let sig = super::builtin::ZHIPU_SIG.expect("package.sig present at build time");
+    aidog_plugin::verify_signature(super::builtin::ZHIPU_PACKAGE, sig, &aidog_plugin::official_pubkey().unwrap())
+        .expect("builtin package signature verifies with the official key");
+}
+
+#[tokio::test]
+async fn install_builtin_plugins_errors_without_signature() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    if super::builtin::ZHIPU_SIG.is_none() {
+        let err = super::install_builtin_plugins(&db).await.unwrap_err();
+        assert!(err.contains("signature missing"), "{err}");
+        assert!(aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().is_none());
+    }
 }

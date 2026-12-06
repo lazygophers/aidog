@@ -50,6 +50,7 @@ async fn install_test_package(db: &Db, code: &str, quota_endpoint: &str) {
             trusted_author_fp: String::new(), enabled: true,
             manifest_json: manifest,
             installed_at: aidog_db::now(), updated_at: aidog_db::now(),
+            install_source: "sideload".into(),
         },
         entries: vec![PluginEntryRow {
             package_id: format!("{code}-pkg"), entry_id: format!("{code}-entry"),

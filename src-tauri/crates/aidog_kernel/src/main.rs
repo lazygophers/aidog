@@ -447,6 +447,8 @@ fn spawn_scheduled_jobs() {
     // registry 灌种：启动一次（编译期内置 → 镜像表，幂等 diff，内容变才写；
     // 远程同步已删 2026-10-21，无周期任务）。
     tokio::spawn(async move {
+        // 内置插件先装（镜像行 source='builtin'），灌种才会跳过它们；失败已在内部记 error。
+        let _ = aidog_core::plugin_cmd::install_builtin_plugins(aidog_ctx::db()).await;
         if let Err(e) =
             aidog_core::gateway::price_sync::seed_registry_from_bundled(aidog_ctx::db()).await
         {

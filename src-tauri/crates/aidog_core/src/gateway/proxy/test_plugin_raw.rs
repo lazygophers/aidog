@@ -209,6 +209,7 @@ async fn install_raw_package(db: &aidog_db::Db, home: &HomeGuard, manifest_json:
                 manifest_json,
                 installed_at: 1000,
                 updated_at: 1000,
+                install_source: "sideload".into(),
                 enabled: true,
             },
             entries: vec![PluginEntryRow {

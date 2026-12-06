@@ -34,6 +34,9 @@ pub struct PluginPackageRow {
     pub manifest_json: String,
     pub installed_at: i64,
     pub updated_at: i64,
+    /// 安装来源：builtin / sideload / official_catalog / unknown（旧记录）。
+    /// 写入以 `install_plugin_package_with_source` 的 source 参数为准，此字段仅读出。
+    pub install_source: String,
 }
 
 /// 一条已登记条目。
@@ -84,7 +87,7 @@ pub fn get_plugin_package(
     async move {
         db.call_read_traced(None, __db_caller, move |conn| {
             conn.query_row(
-                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled
+                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled, install_source
                  FROM plugin_package WHERE id = ?1",
                 params![id],
                 |r| Ok(PluginPackageRow {
@@ -96,6 +99,7 @@ pub fn get_plugin_package(
                     updated_at: r.get(5)?,
                     trusted_author_fp: r.get(6)?,
                     enabled: r.get::<_, i64>(7)? != 0,
+                    install_source: r.get(8)?,
                 }),
             ).optional()
         })
@@ -163,6 +167,8 @@ pub fn install_plugin_package_with_source<'a>(
     source: &'static str,
 ) -> impl std::future::Future<Output = Result<(), String>> + 'a {
     let __db_caller = std::panic::Location::caller();
+    // 镜像行来源随安装来源：内置包写 'builtin'（灌种与 prune 都跳过非 bundled 行），其余写 'sideload'。
+    let mirror = if source == "builtin" { "builtin" } else { "sideload" };
     async move {
         db.call_traced(None, __db_caller, move |conn| {
             let tx = conn.transaction()?;
@@ -227,12 +233,12 @@ pub fn install_plugin_package_with_source<'a>(
                     continue;
                 }
                 tx.execute(
-                    "DELETE FROM platform_preset WHERE code = ?1 AND source = 'sideload'",
-                    params![code],
+                    "DELETE FROM platform_preset WHERE code = ?1 AND source = ?2",
+                    params![code, mirror],
                 )?;
                 tx.execute(
-                    "DELETE FROM model_entry WHERE platform_code = ?1 AND source = 'sideload'",
-                    params![code],
+                    "DELETE FROM model_entry WHERE platform_code = ?1 AND source = ?2",
+                    params![code, mirror],
                 )?;
             }
 
@@ -263,12 +269,12 @@ pub fn install_plugin_package_with_source<'a>(
             {
                 let mut stmt = tx.prepare(
                     "INSERT INTO platform_preset (code, preset_data, created_at, updated_at, deleted_at, source)
-                     VALUES (?1, ?2, ?3, ?3, 0, 'sideload')
+                     VALUES (?1, ?2, ?3, ?3, 0, ?4)
                      ON CONFLICT(code) DO UPDATE SET
-                       preset_data = ?2, updated_at = ?3, deleted_at = 0, source = 'sideload'",
+                       preset_data = ?2, updated_at = ?3, deleted_at = 0, source = ?4",
                 )?;
                 for (code, preset) in &input.presets {
-                    stmt.execute(params![code, preset, ts])?;
+                    stmt.execute(params![code, preset, ts, mirror])?;
                 }
             }
             {
@@ -276,13 +282,13 @@ pub fn install_plugin_package_with_source<'a>(
                     "INSERT INTO model_entry (platform_code, model_id, canonical_model, family, version, predecessor,
                         capabilities, builtin_tools_excluded, max_input_tokens, max_output_tokens, context_window,
                         official, price_data, created_at, updated_at, deleted_at, display_name, source)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, 0, ?15, 'sideload')
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, 0, ?15, ?16)
                      ON CONFLICT(platform_code, model_id) DO UPDATE SET
                        canonical_model = ?3, family = ?4, version = ?5, predecessor = ?6,
                        capabilities = ?7, builtin_tools_excluded = ?8,
                        max_input_tokens = ?9, max_output_tokens = ?10, context_window = ?11,
                        official = ?12, price_data = ?13, updated_at = ?14, display_name = ?15,
-                       deleted_at = 0, source = 'sideload'",
+                       deleted_at = 0, source = ?16",
                 )?;
                 for e in &input.models {
                     stmt.execute(params![
@@ -300,7 +306,8 @@ pub fn install_plugin_package_with_source<'a>(
                         e.official as i64,
                         e.price_data,
                         ts,
-                        e.display_name
+                        e.display_name,
+                        mirror
                     ])?;
                 }
             }
@@ -378,11 +385,17 @@ pub fn active_plugin_manifest(db: &Db, code: String) -> impl std::future::Future
     }
 }
 
+/// 内置包不可卸载的错误串（前端按子串识别）。
+pub const BUILTIN_NOT_REMOVABLE: &str = "builtin_not_removable: built-in plugin cannot be uninstalled";
+
 /// 卸载预览：按原始平台 code 查询分组引用。
 pub async fn plugin_uninstall_impact(db: &Db, package_id: String) -> Result<Vec<(String, Vec<String>)>, String> {
     let packages = list_plugin_packages(db).await?;
-    if !packages.iter().any(|p| p.id == package_id) {
+    let Some(pkg) = packages.iter().find(|p| p.id == package_id) else {
         return Err("plugin package not found".into());
+    };
+    if pkg.install_source == "builtin" {
+        return Err(BUILTIN_NOT_REMOVABLE.into());
     }
     let codes: Vec<String> = plugin_entries_of(db, package_id).await?.into_iter()
         .filter(|e| e.kind == "platform" && !e.code.is_empty()).map(|e| e.code).collect();
@@ -400,6 +413,9 @@ pub async fn plugin_uninstall_impact(db: &Db, package_id: String) -> Result<Vec<
 
 /// 卸载指定插件包及其镜像数据。
 pub async fn uninstall_plugin_package(db: &Db, package_id: String) -> Result<(), String> {
+    if plugin_package_install_source(db, package_id.clone()).await?.as_deref() == Some("builtin") {
+        return Err(BUILTIN_NOT_REMOVABLE.into());
+    }
     db.call_traced(None, std::panic::Location::caller(), move |conn| {
         let tx = conn.transaction()?;
         let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM plugin_package WHERE id = ?1)", params![package_id], |row| row.get(0))?;
@@ -534,7 +550,7 @@ pub fn list_plugin_packages(
     async move {
         db.call_read_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled
+                "SELECT id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled, install_source
                  FROM plugin_package ORDER BY installed_at ASC",
             )?;
             let rows = stmt
@@ -548,6 +564,7 @@ pub fn list_plugin_packages(
                         updated_at: r.get(5)?,
                         trusted_author_fp: r.get(6)?,
                         enabled: r.get::<_, i64>(7)? != 0,
+                    install_source: r.get(8)?,
                     })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;

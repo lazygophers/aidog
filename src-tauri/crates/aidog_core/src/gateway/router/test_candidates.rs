@@ -119,6 +119,7 @@ async fn disabled_package_excludes_single_and_multiple_platforms() {
             id: "package".into(), version: "1".into(), official: true,
             trusted_author_fp: String::new(), enabled: true, manifest_json: "{}".into(),
             installed_at: 0, updated_at: 0,
+            install_source: "sideload".into(),
         },
         entries: vec![db::PluginEntryRow {
             package_id: "package".into(), entry_id: "platform".into(),
@@ -5588,6 +5589,7 @@ async fn install_raw_cand_package(db: &db::Db, manifest_json: String) {
             id: "acmecand".into(), version, official: false,
             trusted_author_fp: String::new(), enabled: true, manifest_json,
             installed_at: 0, updated_at: 0,
+            install_source: "sideload".into(),
         },
         entries: vec![db::PluginEntryRow {
             package_id: "acmecand".into(), entry_id: "cand0".into(),
