@@ -56,6 +56,7 @@ import { DonutChart, LineChart, StackedAreaChart, HourHeatmap, DimensionHeatmap,
 import type { ChartConfig } from "@/components/ui/chart";
 import { useDisplayCurrency } from "../utils/displayCurrency";
 import { subscribeTopic, type WsStatus } from "../services/transport";
+import { usePageTab } from "../utils/pageTabs";
 
 // 桶解析已收编公共层（charts/ticks.ts）；re-export 维持 Stats.test.ts 既有导入路径。
 export { bucketMs };
@@ -337,7 +338,9 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
   const [page, setPage] = useState(0);
 
   // 四 tab（spec C1）：本地 state 切主图区，筛选条/Overview 卡/维度表不受影响
-  const [activeTab, setActiveTab] = useState<StatsTab>("trend");
+  const pageTab = usePageTab("stats");
+  const activeTab = pageTab.tab as StatsTab;
+  const setActiveTab = (id: StatsTab) => pageTab.setTab(id);
   // 时间序列 tab 视图切换（#39 批次二）：多序列时折线 / 堆叠面积两态
   const [trendStacked, setTrendStacked] = useState(false);
   // 密度 tab 按需 hourly 桶（主查询粒度可能是 daily，无小时信息可用）

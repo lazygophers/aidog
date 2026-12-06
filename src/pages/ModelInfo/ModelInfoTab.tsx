@@ -41,6 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { usePageTab } from "../../utils/pageTabs";
 import { ModelDetailDialog } from "./ModelDetailDialog";
 import { CostSimulator } from "./CostSimulator";
 import { CAPABILITIES, CapabilityBadges, capabilityLabel } from "./CapabilityBadges";
@@ -59,6 +60,7 @@ const DEFAULT_SYNC_SETTINGS: PriceSyncSettings = {
 };
 
 export function ModelInfoTab() {
+  const pageTab = usePageTab("settings/pricing");
   const { t, i18n } = useTranslation();
   const [snapshot, setSnapshot] = useState<ModelInfoSnapshot | null>(null);
   const labelMap = useProtocolLabelMap(i18n.language);
@@ -253,7 +255,7 @@ export function ModelInfoTab() {
           <div className="text-tertiary" style={{ fontSize: F.hint }}>{t("modelInfo.empty")}</div>
         </div>
       ) : (
-        <Tabs defaultValue="models">
+        <Tabs value={pageTab.tab} onValueChange={(v) => pageTab.setTab(v)}>
           <TabsList>
             <TabsTrigger value="models">{t("modelInfo.tabModels")}</TabsTrigger>
             <TabsTrigger value="platforms">{t("modelInfo.tabPlatforms")}</TabsTrigger>

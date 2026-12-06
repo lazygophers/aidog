@@ -16,6 +16,7 @@ import { deriveState, nextFlipDelay } from "../components/sessions/sessionState"
 import { clientUsageApi, type ClientUsageSessionRow, type ClientUsageSessionState, type ClientUsageStatus } from "../services/api/clientUsage";
 import { listen } from "../services/transport";
 import { homeDir, revealItemInDir } from "../services/platform";
+import { usePageTab } from "../utils/pageTabs";
 
 type Range = "today" | "7d" | "30d";
 
@@ -50,7 +51,7 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState("");
   const [range, setRange] = useState<Range>("7d");
-  const [tab, setTab] = useState<string>("all");
+  const { tab, setTab } = usePageTab("sessions");
   const [query, setQuery] = useState("");
 
   const enabled = useMemo(() => status?.consent.enabled ?? {}, [status]);
