@@ -1750,6 +1750,7 @@
   "plugins.pkgPermissionsNote": "مُعلنة في عقد الحزمة (تُعرض عند التثبيت).",
   "plugins.pkgPermissionsEmpty": "لا صلاحيات مُعلنة",
   "plugins.sourceBundled": "مدمج",
+  "plugins.sourceBuiltin": "مدمج",
   "plugins.sourceSideload": "تحميل جانبي",
   "plugins.sourceOfficialCatalog": "الكتالوج الرسمي",
   "plugins.uninstall": "إزالة التثبيت",

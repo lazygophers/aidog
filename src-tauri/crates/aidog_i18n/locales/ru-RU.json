@@ -1750,6 +1750,7 @@
   "plugins.pkgPermissionsNote": "Объявлены в контракте пакета (показываются при установке).",
   "plugins.pkgPermissionsEmpty": "Разрешения не объявлены",
   "plugins.sourceBundled": "Встроенный",
+  "plugins.sourceBuiltin": "Встроенный",
   "plugins.sourceSideload": "Сторонний импорт",
   "plugins.sourceOfficialCatalog": "Официальный каталог",
   "plugins.uninstall": "Удалить",

@@ -217,3 +217,34 @@ describe("PluginPackages manifest locale text", () => {
     expect(screen.getByTestId("pkg-detail-name").textContent).toBe("glm-family");
   });
 });
+
+describe("PluginPackages builtin", () => {
+  const BUILTIN = { ...SUMMARY[0], id: "aidog.zhipu-demo", install_source: "builtin" };
+  const BUILTIN_DETAIL = { ...DETAIL, package: { ...DETAIL.package, id: "aidog.zhipu-demo", install_source: "builtin" } };
+
+  it("shows the built-in badge only on builtin rows and keeps the enable switch", async () => {
+    api.list.mockResolvedValue([BUILTIN, { ...SUMMARY[1], install_source: "sideload" }]);
+    render(<PluginPackages />);
+    const badge = await screen.findByTestId("pkg-builtin-badge-aidog.zhipu-demo");
+    expect(badge.textContent).toBe("plugins.sourceBuiltin");
+    expect(screen.queryByTestId("pkg-builtin-badge-com.example.weather")).toBeNull();
+    expect(screen.getByTestId("pkg-enabled-aidog.zhipu-demo")).toBeTruthy();
+  });
+
+  it("hides uninstall in detail for a builtin package", async () => {
+    api.list.mockResolvedValue([BUILTIN]);
+    api.detail.mockResolvedValue(BUILTIN_DETAIL);
+    render(<PluginPackages />);
+    fireEvent.click(await screen.findByTestId("pkg-open-aidog.zhipu-demo"));
+    await screen.findByTestId("pkg-detail");
+    expect(screen.queryByTestId("pkg-uninstall")).toBeNull();
+  });
+
+  it("keeps uninstall in detail for a non-builtin package", async () => {
+    api.detail.mockResolvedValue({ ...DETAIL, package: { ...DETAIL.package, install_source: "official_catalog" } });
+    render(<PluginPackages />);
+    fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
+    await screen.findByTestId("pkg-detail");
+    expect(screen.getByTestId("pkg-uninstall")).toBeTruthy();
+  });
+});

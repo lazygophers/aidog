@@ -1750,6 +1750,7 @@
   "plugins.pkgPermissionsNote": "Déclarées dans le contrat du paquet (affichées à l'installation).",
   "plugins.pkgPermissionsEmpty": "Aucune permission déclarée",
   "plugins.sourceBundled": "Intégré",
+  "plugins.sourceBuiltin": "Intégré",
   "plugins.sourceSideload": "Importé",
   "plugins.sourceOfficialCatalog": "Catalogue officiel",
   "plugins.uninstall": "Désinstaller",

@@ -1750,6 +1750,7 @@
   "plugins.pkgPermissionsNote": "パッケージ契約で宣言（インストール時に表示）。",
   "plugins.pkgPermissionsEmpty": "権限の宣言なし",
   "plugins.sourceBundled": "内蔵",
+  "plugins.sourceBuiltin": "内蔵",
   "plugins.sourceSideload": "サイドロード",
   "plugins.sourceOfficialCatalog": "公式カタログ",
   "plugins.uninstall": "アンインストール",

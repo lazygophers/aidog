@@ -1750,6 +1750,7 @@
   "plugins.pkgPermissionsNote": "Im Paketvertrag deklariert (bei der Installation angezeigt).",
   "plugins.pkgPermissionsEmpty": "Keine Berechtigungen deklariert",
   "plugins.sourceBundled": "Eingebaut",
+  "plugins.sourceBuiltin": "Integriert",
   "plugins.sourceSideload": "Sideloading",
   "plugins.sourceOfficialCatalog": "Offizieller Katalog",
   "plugins.uninstall": "Deinstallieren",
