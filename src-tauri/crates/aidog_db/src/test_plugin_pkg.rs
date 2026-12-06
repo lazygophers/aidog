@@ -194,16 +194,16 @@ async fn uninstall_restores_overridden_bundled_and_preserves_references() {
     let (db, _dir) = crate::test_support::three_file_db().await;
     let builtin = crate::bundled_model_entries()
         .iter()
-        .find(|e| e.platform_code == "glm")
+        .find(|e| e.platform_code == "kimi")
         .unwrap();
     let builtin_id = builtin.model_id.clone();
     let builtin_price = builtin.price_data.clone();
-    let mut input = install("target", &["glm", "target/b"], false);
-    input.models[0] = model("glm", &builtin_id);
+    let mut input = install("target", &["kimi", "target/b"], false);
+    input.models[0] = model("kimi", &builtin_id);
     install_plugin_package(&db, input).await.unwrap();
     db.call_platform_traced(None, std::panic::Location::caller(), |conn| {
         conn.execute(
-            "INSERT INTO platform (id, name, platform_type) VALUES (42, 'keep', '\"glm\"')",
+            "INSERT INTO platform (id, name, platform_type) VALUES (42, 'keep', '\"kimi\"')",
             [],
         )?;
         conn.execute("INSERT INTO \"group\" (id, name) VALUES (13, 'demo group')", [])?;
@@ -217,18 +217,18 @@ async fn uninstall_restores_overridden_bundled_and_preserves_references() {
     .unwrap();
 
     let impact = plugin_uninstall_impact(&db, "target".into()).await.unwrap();
-    assert!(impact.contains(&("glm".to_string(), vec!["demo group".to_string()])));
+    assert!(impact.contains(&("kimi".to_string(), vec!["demo group".to_string()])));
     assert!(impact.contains(&("target/b".to_string(), vec![])));
     uninstall_plugin_package(&db, "target".into())
         .await
         .unwrap();
     let actual = db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
-        conn.query_row("SELECT source, price_data FROM model_entry WHERE platform_code = 'glm' AND model_id = ?1", [builtin_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        conn.query_row("SELECT source, price_data FROM model_entry WHERE platform_code = 'kimi' AND model_id = ?1", [builtin_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
     }).await.unwrap();
     assert_eq!(actual, ("bundled".into(), builtin_price));
     let preset = crate::test_support::raw_count(
         &db,
-        "SELECT count(*) FROM platform_preset WHERE code = 'glm' AND source = 'bundled'",
+        "SELECT count(*) FROM platform_preset WHERE code = 'kimi' AND source = 'bundled'",
     )
     .await;
     assert_eq!(preset, 1);
@@ -281,27 +281,27 @@ async fn reinstall_after_uninstall_restores_mirrors_and_entries() {
 #[tokio::test]
 async fn install_writes_package_entries_and_mirror_rows() {
     let db = test_db().await;
-    install_plugin_package(&db, install("zhipu", &["glm", "glm_coding"], true))
+    install_plugin_package(&db, install("acme", &["acme", "acme_pro"], true))
         .await
         .expect("install");
 
     let pkgs = list_plugin_packages(&db).await.unwrap();
     assert_eq!(pkgs.len(), 1);
-    assert_eq!(pkgs[0].id, "zhipu");
+    assert_eq!(pkgs[0].id, "acme");
     assert!(pkgs[0].official);
 
-    let entries = plugin_entries_of(&db, "zhipu".into()).await.unwrap();
+    let entries = plugin_entries_of(&db, "acme".into()).await.unwrap();
     assert_eq!(entries.len(), 3);
     let mw = entries
         .iter()
         .find(|e| e.kind == "middleware")
         .expect("mw row");
     assert_eq!(mw.status, "registered");
-    let plat = entries.iter().find(|e| e.code == "glm").expect("plat row");
+    let plat = entries.iter().find(|e| e.code == "acme").expect("plat row");
     assert_eq!(plat.status, "active");
 
     let codes = sideload_preset_codes(&db).await.unwrap();
-    assert!(codes.contains(&"glm".to_string()) && codes.contains(&"glm_coding".to_string()));
+    assert!(codes.contains(&"acme".to_string()) && codes.contains(&"acme_pro".to_string()));
     let keys = sideload_model_keys(&db).await.unwrap();
     assert_eq!(keys.len(), 2);
 }
@@ -309,24 +309,24 @@ async fn install_writes_package_entries_and_mirror_rows() {
 #[tokio::test]
 async fn upgrade_prunes_removed_codes_and_replaces_entries() {
     let db = test_db().await;
-    install_plugin_package(&db, install("zhipu", &["glm", "glm_coding"], false))
+    install_plugin_package(&db, install("acme", &["acme", "acme_pro"], false))
         .await
         .expect("install v1");
 
-    // v2：只剩 glm。
-    install_plugin_package(&db, install("zhipu", &["glm"], false))
+    // v2：只剩 acme。
+    install_plugin_package(&db, install("acme", &["acme"], false))
         .await
         .expect("install v2");
 
     let codes = sideload_preset_codes(&db).await.unwrap();
-    assert!(codes.contains(&"glm".to_string()));
+    assert!(codes.contains(&"acme".to_string()));
     assert!(
-        !codes.contains(&"glm_coding".to_string()),
+        !codes.contains(&"acme_pro".to_string()),
         "removed code pruned: {codes:?}"
     );
     let keys = sideload_model_keys(&db).await.unwrap();
     assert_eq!(keys.len(), 1);
-    let entries = plugin_entries_of(&db, "zhipu".into()).await.unwrap();
+    let entries = plugin_entries_of(&db, "acme".into()).await.unwrap();
     assert_eq!(entries.len(), 1);
 }
 
@@ -353,7 +353,7 @@ async fn mirror_rows_carry_sideload_source() {
 #[tokio::test]
 async fn list_plugin_entries_spans_packages() {
     let db = test_db().await;
-    install_plugin_package(&db, install("zhipu", &["glm"], false))
+    install_plugin_package(&db, install("other", &["other"], false))
         .await
         .unwrap();
     install_plugin_package(&db, install("acme", &["acme/models"], false))
@@ -628,4 +628,31 @@ async fn update_platform_without_type_change_preserves_raw_type() {
         .await
         .expect("read raw");
     assert_eq!(raw, code, "不改类型时原始 platform_type 列须原样保留");
+}
+
+#[tokio::test]
+async fn platform_preset_sources_reads_main_db_mirror_rows() {
+    // platform_preset 在主库；三库分离下读错 handle 会 no such table。
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    install_plugin_package_with_source(&db, install("acme", &["acme", "acme_pro"], false), "builtin")
+        .await
+        .unwrap();
+    install_plugin_package_with_source(&db, install("side", &["side/x"], false), "sideload")
+        .await
+        .unwrap();
+    let mut got = platform_preset_sources(
+        &db,
+        vec!["acme".into(), "acme_pro".into(), "side/x".into(), "absent".into()],
+    )
+    .await
+    .unwrap();
+    got.sort();
+    assert_eq!(
+        got,
+        vec![
+            ("acme".to_string(), "builtin".to_string()),
+            ("acme_pro".to_string(), "builtin".to_string()),
+            ("side/x".to_string(), "sideload".to_string()),
+        ]
+    );
 }

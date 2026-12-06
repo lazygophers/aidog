@@ -734,7 +734,7 @@ pub fn platform_preset_sources(
         if codes.is_empty() {
             return Ok(Vec::new());
         }
-        db.call_read_platform_traced(None, __db_caller, move |conn| {
+        db.call_read_traced(None, __db_caller, move |conn| {
             let mut result = Vec::new();
             for code in codes {
                 let source: Option<String> = conn

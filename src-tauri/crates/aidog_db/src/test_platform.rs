@@ -309,11 +309,11 @@ async fn api_key_change_recovers_auto_disabled() {
 #[tokio::test]
 async fn create_materializes_first_variant() {
     let db = test_db().await;
-    let mut input = sample_platform("quota-glm");
-    input.platform_type = Protocol::Glm.into();
+    let mut input = sample_platform("quota-kimi");
+    input.platform_type = Protocol::Kimi.into();
     input.extra = String::new();
     let created = create_platform(&db, input).await.unwrap();
-    let first = registry::quota_scripts_in(registry::presets(), "glm")
+    let first = registry::quota_scripts_in(registry::presets(), "kimi")
         .unwrap_or_default()[0]
         .script
         .clone();
@@ -1000,4 +1000,56 @@ async fn proprietary_plugin_identity_survives_reopen() {
     assert_eq!(entry.len(), 1);
     assert_eq!(entry[0].status, "active", "重启后活动条目保留");
     assert_eq!(entry[0].code, "acmereopen/demo", "重启后原始 code 保留");
+}
+
+// ── 智谱内置插件：glm* 不在编译期 registry，锁定端点 / quota 脚本读 DB 镜像 ──
+
+/// 缓存冷（未 refresh）时保存厂商直连平台，端点与 quota 脚本必须取自 DB 的 builtin 预设，
+/// 不能写进空端点（读到的只有编译期内置那份，glm* 已不在其中）。
+#[tokio::test]
+async fn locked_endpoints_and_quota_come_from_db_preset_when_cache_cold() {
+    let _g = PRESET_CACHE_LOCK.lock().await;
+    let (db, _dir) = three_file_db().await;
+    crate::plugin_pkg::install_plugin_package_with_source(&db, zhipu_package_install(), "builtin")
+        .await
+        .unwrap();
+    crate::registry::invalidate_presets_cache();
+
+    let mut input = sample_platform("zp-create");
+    input.platform_type = Protocol::GlmCoding.into();
+    input.quota_source = Some("auto".into());
+    let created = create_platform(&db, input).await.unwrap();
+    assert!(!created.endpoints.is_empty(), "create：锁定端点取自 DB 预设");
+    assert!(
+        created.endpoints.iter().any(|e| e.base_url.contains("bigmodel.cn")),
+        "{:?}",
+        created.endpoints
+    );
+    assert!(!created.quota_script.is_empty(), "create：quota 脚本取自 DB 预设");
+
+    // update 路径同样：缓存冷 + 改 platform_type（走锁定端点分支）。
+    crate::registry::invalidate_presets_cache();
+    let mut other = sample_platform("zp-upd");
+    other.platform_type = Protocol::OpenAI.into();
+    let other = create_platform(&db, other).await.unwrap();
+    crate::registry::invalidate_presets_cache();
+    let upd = update_platform(
+        &db,
+        UpdatePlatform { id: other.id, platform_type: Some(Protocol::GlmCoding), ..empty_update() },
+    )
+    .await
+    .unwrap();
+    assert!(!upd.endpoints.is_empty(), "update：锁定端点取自 DB 预设");
+    crate::registry::invalidate_presets_cache();
+}
+
+/// 节假日日历随预设走 DB 缓存：插件包提供的 glm* 也要有 CN / SG 日历。
+#[tokio::test]
+async fn default_holiday_calendar_reads_effective_presets() {
+    let _g = PRESET_CACHE_LOCK.lock().await;
+    let (db, _dir) = three_file_db().await;
+    install_zhipu_builtin(&db).await;
+    assert_eq!(crate::registry::default_holiday_calendar("glm_coding").as_deref(), Some("CN"));
+    assert_eq!(crate::registry::default_holiday_calendar("glm_en").as_deref(), Some("SG"));
+    crate::registry::invalidate_presets_cache();
 }

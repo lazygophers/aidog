@@ -382,6 +382,17 @@ pub fn presets_json() -> &'static str {
     PRESETS_JSON.get_or_init(|| presets().to_string())
 }
 
+/// 平台级默认节假日日历 code（`holiday_calendar`）。读 [`effective_presets`]：
+/// 插件包提供的平台（如智谱）不在编译期内置里，只能从 DB 缓存取。
+pub fn default_holiday_calendar(protocol: &str) -> Option<String> {
+    effective_presets()
+        .get("protocols")?
+        .get(protocol)?
+        .get("holiday_calendar")?
+        .as_str()
+        .map(str::to_owned)
+}
+
 /// 按 protocol 名（serde rename 裸名）查 registry 默认端点。
 /// 厂商直连平台（`Protocol::endpoints_locked()`）保存时强制用此值，忽略用户传入。
 /// protocol 缺失 / 无 endpoints 字段 → `Absent`；字段存在但解析失败 → `Corrupt`
@@ -389,15 +400,6 @@ pub fn presets_json() -> &'static str {
 ///
 /// 读 [`effective_presets`]（DB 同步值优先）：否则平台保存会把刚同步下来的新 `base_url`
 /// 重置回二进制内置的旧值。
-pub fn default_holiday_calendar(protocol: &str) -> Option<String> {
-    let raw = PLATFORM_FILES.iter().find(|(code, _)| *code == protocol)?.1;
-    serde_json::from_str::<Value>(raw)
-        .ok()?
-        .get("holiday_calendar")?
-        .as_str()
-        .map(str::to_owned)
-}
-
 pub fn default_endpoints(protocol: &str) -> Vec<crate::models::PlatformEndpoint> {
     endpoints_in(&effective_presets(), protocol).unwrap_or_default()
 }
