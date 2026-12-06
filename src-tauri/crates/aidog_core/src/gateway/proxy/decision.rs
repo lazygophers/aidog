@@ -395,7 +395,7 @@ async fn decision_attempt(
         &route.platform.platform_type.wire_str(),
         &route.target_model,
     );
-    let ep = select_endpoint_for_decision_model(&route.platform.endpoints, supported.unwrap_or(&[]));
+    let ep = select_endpoint_for_decision_model(&route.platform.endpoints, supported.as_deref().unwrap_or(&[]));
     let base_url = ep
         .map(|e| e.base_url.clone())
         .unwrap_or_else(|| route.platform.base_url.clone());

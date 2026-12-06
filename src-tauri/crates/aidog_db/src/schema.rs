@@ -460,6 +460,7 @@ pub const BUILTIN_DB_URI_PATTERN: &str = r#"(?i)\b(?:mysql|postgres(?:ql)?|redis
 pub const BUILTIN_KEY_VALUE_PATTERN: &str = r#"(?i)\b(password|passwd|pwd|secret|api_key|apikey|access_token)\s*["']?\s*[=:]\s*["']?[A-Za-z0-9_\-./+=]{8,}"#;
 
 /// 单条内置规则种子定义（统一引擎模型：conditions/actions 为 ConditionNode/ActionStep JSON）。
+#[derive(Clone)]
 pub struct BuiltinRuleSpec {
     pub name: &'static str,
     pub description: &'static str,
@@ -475,11 +476,11 @@ pub struct BuiltinRuleSpec {
 //    supported entities 里正则可判定的那部分，不引 NLP。──
 
 /// 云厂商密钥：AWS Access Key Id / Secret Access Key（带上下文词，纯 40 字符串误报太高）
-/// 加各 LLM 平台 token 前缀。**平台前缀段由 registry `key_prefixes` 数据驱动生成**
+/// 加各 LLM 平台 token 前缀。**平台前缀段由平台预设（插件包）的 `key_prefixes` 数据驱动生成，读运行期 `effective_presets()`；内置包装入后须重播种（`reseed_builtin_middleware_rules`）**
 /// （项目 CLAUDE.md 硬约束：平台前缀禁在代码硬编码）。
-static CLOUD_SECRET_PATTERN: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+fn cloud_secret_pattern() -> String {
     let mut prefixes: Vec<String> = Vec::new();
-    if let Some(protocols) = crate::registry::presets()
+    if let Some(protocols) = crate::registry::effective_presets()
         .get("protocols")
         .and_then(Value::as_object)
     {
@@ -505,7 +506,7 @@ static CLOUD_SECRET_PATTERN: std::sync::LazyLock<String> = std::sync::LazyLock::
     format!(
         r"(?:\b(?:AKIA|ASIA)[0-9A-Z]{{16}}\b|(?i:aws)[A-Za-z_\-]{{0,20}}(?:secret|key)[A-Za-z_\-]{{0,20}}\s*[=:]\s*[\x22']?[A-Za-z0-9/+]{{40}}{vendor})"
     )
-});
+}
 
 /// IP（IPv4 点分 + IPv6 全写/压缩常见形）与 MAC 地址。
 pub const BUILTIN_IP_MAC_PATTERN: &str = r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b|\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\b|\b(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}\b";
@@ -551,10 +552,25 @@ fn regex_leaf_conditions(pattern: &str, validator: &str) -> String {
     .to_string()
 }
 
-/// 票 09 六条内置识别器的 conditions JSON（正则常量单点生成，禁再抄字面量）。
-static PII_CONDITIONS: std::sync::LazyLock<[String; 6]> = std::sync::LazyLock::new(|| {
+/// 云厂商密钥识别器的 conditions JSON：前缀段随运行期 presets 变化，按 pattern 缓存并 leak
+/// （仅在前缀集变化时产生新串：启动一次、内置包装入后一次）。
+fn pii_condition_cloud() -> &'static str {
+    static CACHE: std::sync::Mutex<Option<(String, &'static str)>> = std::sync::Mutex::new(None);
+    let pattern = cloud_secret_pattern();
+    let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((p, cond)) = guard.as_ref()
+        && *p == pattern
+    {
+        return cond;
+    }
+    let cond: &'static str = Box::leak(regex_leaf_conditions(&pattern, "").into_boxed_str());
+    *guard = Some((pattern, cond));
+    cond
+}
+
+/// 票 09 其余五条内置识别器的 conditions JSON（正则常量单点生成，禁再抄字面量）。
+static PII_CONDITIONS: std::sync::LazyLock<[String; 5]> = std::sync::LazyLock::new(|| {
     [
-        regex_leaf_conditions(&CLOUD_SECRET_PATTERN, ""),
         regex_leaf_conditions(BUILTIN_IP_MAC_PATTERN, ""),
         regex_leaf_conditions(BUILTIN_CREDIT_CARD_PATTERN, "luhn"),
         regex_leaf_conditions(BUILTIN_IBAN_PATTERN, "iban"),
@@ -590,7 +606,7 @@ static EXTRA_PRIVACY_CONDITIONS: std::sync::LazyLock<[String; 2]> = std::sync::L
 /// 内置预设规则清单（票 03：密钥/邮箱/手机/DB-Redis 凭据脱敏 + 日期改写 + 默认错误分类；
 /// 票 09 追加六条内置识别器，默认关闭）。
 /// 全部显式 regex 条件（无空 pattern 隐藏兜底，ADR 0003）；error 分类按 response_body 命中。
-pub fn builtin_rule_specs() -> &'static [BuiltinRuleSpec] {
+fn base_rule_specs() -> &'static [BuiltinRuleSpec] {
     static SPECS: std::sync::LazyLock<Vec<BuiltinRuleSpec>> = std::sync::LazyLock::new(|| {
         vec![
             BuiltinRuleSpec {
@@ -721,7 +737,7 @@ pub fn builtin_rule_specs() -> &'static [BuiltinRuleSpec] {
             BuiltinRuleSpec {
                 name: "内置·云厂商密钥脱敏",
                 description: "脱敏 AWS Access Key / Secret 与各 LLM 平台 token 前缀（前缀清单来自 registry key_prefixes，随平台数据自动扩展）。",
-                conditions: PII_CONDITIONS[0].as_str(),
+                conditions: pii_condition_cloud(),
                 actions: reversible_all_actions!("CLOUD_SECRET"),
                 priority: 30,
                 default_enabled: false,
@@ -729,7 +745,7 @@ pub fn builtin_rule_specs() -> &'static [BuiltinRuleSpec] {
             BuiltinRuleSpec {
                 name: "内置·IP/MAC 地址脱敏",
                 description: "脱敏 IPv4 / IPv6 地址与 MAC 地址。",
-                conditions: PII_CONDITIONS[1].as_str(),
+                conditions: PII_CONDITIONS[0].as_str(),
                 actions: reversible_all_actions!("IP_MAC"),
                 priority: 31,
                 default_enabled: false,
@@ -737,7 +753,7 @@ pub fn builtin_rule_specs() -> &'static [BuiltinRuleSpec] {
             BuiltinRuleSpec {
                 name: "内置·信用卡号脱敏",
                 description: "脱敏 12–19 位银行卡号；正则命中后再跑 Luhn 校验位，校验不过的数字串原样保留。",
-                conditions: PII_CONDITIONS[2].as_str(),
+                conditions: PII_CONDITIONS[1].as_str(),
                 actions: reversible_all_actions!("BANK_CARD"),
                 priority: 32,
                 default_enabled: false,
@@ -745,7 +761,7 @@ pub fn builtin_rule_specs() -> &'static [BuiltinRuleSpec] {
             BuiltinRuleSpec {
                 name: "内置·IBAN 脱敏",
                 description: "脱敏国际银行账号 IBAN；正则命中后再跑 ISO 13616 mod-97 校验，校验不过的不算命中。",
-                conditions: PII_CONDITIONS[3].as_str(),
+                conditions: PII_CONDITIONS[2].as_str(),
                 actions: reversible_all_actions!("IBAN"),
                 priority: 33,
                 default_enabled: false,
@@ -753,7 +769,7 @@ pub fn builtin_rule_specs() -> &'static [BuiltinRuleSpec] {
             BuiltinRuleSpec {
                 name: "内置·中国身份证号脱敏",
                 description: "脱敏 18 位中国大陆身份证号；正则命中后再跑 GB 11643 校验位，校验不过的 18 位数字原样保留。",
-                conditions: PII_CONDITIONS[4].as_str(),
+                conditions: PII_CONDITIONS[3].as_str(),
                 actions: reversible_all_actions!("ID_NUMBER"),
                 priority: 34,
                 default_enabled: false,
@@ -761,7 +777,7 @@ pub fn builtin_rule_specs() -> &'static [BuiltinRuleSpec] {
             BuiltinRuleSpec {
                 name: "内置·美国社保号脱敏",
                 description: "脱敏美国社保号 SSN（按官方有效号段判定，排除 000/666/9xx 等无效段）。",
-                conditions: PII_CONDITIONS[5].as_str(),
+                conditions: PII_CONDITIONS[4].as_str(),
                 actions: reversible_all_actions!("US_SSN"),
                 priority: 35,
                 default_enabled: false,
@@ -770,6 +786,30 @@ pub fn builtin_rule_specs() -> &'static [BuiltinRuleSpec] {
     });
     &SPECS
 }
+
+/// 内置规则规格。云厂商密钥识别器的 conditions 随运行期 presets 的 `key_prefixes` 变化，
+/// 因此在静态规格上按当前 pattern 替换该条并缓存（前缀集不变时返回同一份）。
+pub fn builtin_rule_specs() -> &'static [BuiltinRuleSpec] {
+    static CURRENT: std::sync::Mutex<Option<(&'static str, &'static [BuiltinRuleSpec])>> =
+        std::sync::Mutex::new(None);
+    let cloud = pii_condition_cloud();
+    let mut guard = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((c, specs)) = guard.as_ref()
+        && std::ptr::eq(*c, cloud)
+    {
+        return specs;
+    }
+    let mut specs = base_rule_specs().to_vec();
+    if let Some(spec) = specs.iter_mut().find(|s| s.name == CLOUD_SECRET_RULE_NAME) {
+        spec.conditions = cloud;
+    }
+    let leaked: &'static [BuiltinRuleSpec] = Box::leak(specs.into_boxed_slice());
+    *guard = Some((cloud, leaked));
+    leaked
+}
+
+/// 云厂商密钥内置规则名。
+const CLOUD_SECRET_RULE_NAME: &str = "内置·云厂商密钥脱敏";
 
 /// 首启/升级 seed 内置预设中间件规则。幂等：按 (name, is_builtin=1) 判定；
 /// 已存在 → **强制覆盖内容**（description/conditions/actions/priority），保留 enabled
@@ -887,3 +927,12 @@ pub fn builtin_rule_spec_by_name(name: &str) -> Option<&'static BuiltinRuleSpec>
 #[cfg(test)]
 #[path = "test_delisted_cleanup.rs"]
 mod test_delisted_cleanup;
+
+/// 按当前运行期 presets 重播种内置中间件规则（内置包装入、`key_prefixes` 可用之后调用）。
+pub async fn reseed_builtin_middleware_rules(db: &crate::Db) -> Result<(), String> {
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        seed_builtin_middleware_rules(conn)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}

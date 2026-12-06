@@ -279,6 +279,7 @@ fn corrupt_lines_and_zero_usage_skipped_gemini() {
 async fn gemini_import_e2e() {
     let _g = STATE_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::four_file_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic", "openai", "gemini", "deepseek", "kimi", "minimax", "claude_code", "codex"]).await;
     let d = tmpdir();
     let _p = write_lines(
         d.path(),

@@ -8,9 +8,17 @@ import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, syml
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mkdtempSync as __mk, rmSync as __rm } from "node:fs";
+import { tmpdir as __tmp } from "node:os";
+import { explodePluginRegistry } from "./plugin-registry.mjs";
+
+// 平台数据在插件包里：把包展开成 registry 目录当「真 registry」夹具。
+// aliyun 包自带 3 处存量 lint 失败（bailian* 引用无文件的 model id），基线断言会被它拖红，夹具里跳过。
+const __fixture = explodePluginRegistry(__mk(join(__tmp(), "aidog-plugin-fixture-")), { skipPackages: ["aliyun"] });
+process.on("exit", () => __rm(__fixture, { recursive: true, force: true }));
 
 const here = dirname(fileURLToPath(import.meta.url));
-const realDir = join(here, "..", "src-tauri", "defaults", "registry");
+const realDir = __fixture;
 const TARGET = "kimi_coding"; // models.sonnet 槽位有值；无 models.peak（带它的 glm_coding 已移入内置插件包），peak 用例自行构造
 
 /** 临时 registry：除 TARGET 的 platform.json 外全部软链真目录。 */

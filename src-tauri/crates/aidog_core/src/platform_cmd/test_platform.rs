@@ -425,6 +425,7 @@ use aidog_db::test_support::test_db;
 #[tokio::test]
 async fn resolve_price_falls_back_to_bundled_registry() {
     let db = test_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic"]).await;
 
     // 计费解析查 model_entry（票 T4；旧 model_price 表票 T6 已 DROP）：DB 未同步过，
     // 落到 bundled registry 的 (anthropic, claude-opus-4-6) 条目上。

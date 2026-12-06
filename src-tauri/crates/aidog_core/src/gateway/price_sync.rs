@@ -152,7 +152,19 @@ pub async fn seed_registry_from_bundled(db: &Db) -> Result<PriceSyncResult, Stri
         )
         .collect();
 
-    let bundled_preset_codes: HashSet<String> = presets_all_codes();
+    // 插件化后内置清单可能为空：用户已有平台所用的 code，其旧 bundled 预设 / 模型行是该平台
+    // 唯一的默认配置来源（对应插件可能尚未安装），不得被 prune；装了插件后行归插件来源，
+    // 本就不受 prune 影响。
+    let in_use_codes: HashSet<String> = aidog_db::platform_codes_in_use(db).await?;
+    let mut bundled_preset_codes: HashSet<String> = presets_all_codes();
+    bundled_preset_codes.extend(in_use_codes.iter().cloned());
+    let mut bundled_model_keys = bundled_model_keys;
+    bundled_model_keys.extend(
+        old_entries
+            .keys()
+            .filter(|(code, _)| in_use_codes.contains(code))
+            .cloned(),
+    );
     failures.extend(write_failures(
         "platform_preset",
         aidog_db::upsert_platform_presets(db, presets).await,

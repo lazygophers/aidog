@@ -1,0 +1,4132 @@
+{
+  "id": "compshare",
+  "name": {
+    "zh-Hans": "优云智算",
+    "en-US": "Compshare",
+    "ar-SA": "Compshare",
+    "fr-FR": "Compshare",
+    "de-DE": "Compshare",
+    "ru-RU": "Compshare",
+    "ja-JP": "Compshare",
+    "es-ES": "Compshare"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "优云智算 平台预设与模型条目",
+    "en-US": "Compshare platform presets and model entries",
+    "ar-SA": "إعدادات منصة Compshare المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles Compshare",
+    "de-DE": "Compshare-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы Compshare и записи моделей",
+    "ja-JP": "Compshare プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de Compshare"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "compshare",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "compshare",
+      "preset": {
+        "last_updated": 1795488925,
+        "holiday_calendar": "CN",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.modelverse.cn"
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://api.modelverse.cn/v1"
+            },
+            {
+              "protocol": "gemini",
+              "base_url": "https://api.modelverse.cn"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "glm-5.3-flash"
+            ],
+            "sonnet": [
+              "glm-5.3-flash"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "ByteDance/doubao-1-5-pro-32k-250115",
+            "MiniMax-M2",
+            "MiniMax-M2.1",
+            "MiniMax-M2.1-lightning",
+            "MiniMax-M2.5",
+            "MiniMax-M2.5-lightning",
+            "MiniMax-M2.7",
+            "MiniMax-M2.7-highspeed",
+            "MiniMax-M3",
+            "Qwen/Qwen3-30B-A3B-Thinking",
+            "Qwen/Qwen3-Coder",
+            "Qwen/Qwen3-Max",
+            "Qwen/Qwen3-VL-235B-A22B-Instruct",
+            "baidu/ernie-4.5-turbo-128k",
+            "baidu/ernie-4.5-turbo-vl-32k",
+            "deepseek-v4-flash-0731",
+            "deepseek-v4-flash-sg",
+            "deepseek-v4-flash-vision-exp",
+            "deepseek-v4-pro-0813",
+            "deepseek-v4-pro-0813-sg",
+            "deepseek-v4-pro-sg",
+            "deepseek-v4.1-flash",
+            "doubao-seed-2-0-code-preview-260215",
+            "doubao-seed-2-0-lite-260215",
+            "doubao-seed-2-0-mini-260215",
+            "doubao-seed-2-0-pro-260215",
+            "doubao-seed-2-1-pro-260628",
+            "doubao-seed-2-1-turbo-260628",
+            "doubao-seed-evolving",
+            "glm-5-turbo",
+            "glm-5.1",
+            "glm-5.2",
+            "glm-5.2-sg",
+            "glm-5.3",
+            "glm-5.3-flash",
+            "kimi-k2.6",
+            "kimi-k2.7-code",
+            "kimi-k2.7-code-highspeed",
+            "kimi-k3",
+            "mimo-v2.5",
+            "mimo-v2.5-pro",
+            "mimo-v2.6-flash",
+            "mimo-v2.6-pro",
+            "qwen-mt-flash",
+            "qwen3-30b-a3b",
+            "qwen3-coder-30b-a3b-instruct",
+            "qwen3-coder-plus",
+            "qwen3-max-preview",
+            "qwen3-vl-flash",
+            "qwen3.5-plus",
+            "qwen3.6-35b-a3b",
+            "qwen3.6-plus",
+            "qwen3.7-max",
+            "qwen3.7-max-batch",
+            "qwen3.7-plus",
+            "qwen3.7-plus-batch",
+            "qwen3.8-max",
+            "zai-org/glm-4.6",
+            "zai-org/glm-4.6v",
+            "zai-org/glm-4.7",
+            "zai-org/glm-5",
+            "BAAI/bge-large-zh-v1.5",
+            "BAAI/bge-m3",
+            "bge-reranker-v2-m3",
+            "cicada-customised-audio",
+            "cicada-tts",
+            "cicada-video-lip-sync",
+            "doubao-seedance-2-0-fast-260128",
+            "doubao-seedream-5-0-260128",
+            "doubao-seedream-5-0-pro-260628",
+            "doubao-web-search-custom",
+            "easydoc-emr-mask",
+            "easydoc-extract",
+            "easydoc-fin-chat",
+            "easydoc-parse-premium",
+            "happyhorse-1.0-i2v",
+            "happyhorse-1.0-r2v",
+            "happyhorse-1.0-t2v",
+            "happyhorse-1.0-video-edit",
+            "happyhorse-1.1-i2v",
+            "happyhorse-1.1-r2v",
+            "happyhorse-1.1-t2v",
+            "IndexTeam/IndexTTS-2",
+            "kling-v2-6",
+            "kling-v3",
+            "kling-v3-omni",
+            "kling-video-o1",
+            "MiniMax-H3",
+            "MiniMax-Hailuo-2.3",
+            "MiniMax-Hailuo-2.3-Fast",
+            "Qwen/Qwen-Image",
+            "Qwen/Qwen-Image-Edit",
+            "qwen3-embedding-8b",
+            "qwen3-reranker-8b",
+            "qwen3-tts-flash",
+            "speech-2.6-hd",
+            "speech-2.6-turbo",
+            "speech-2.8-hd",
+            "speech-2.8-turbo",
+            "vidu-lip-sync",
+            "vidu-mv",
+            "viduq2",
+            "viduq2-pro",
+            "viduq2-pro-fast",
+            "viduq2-pro-fast-abroad",
+            "viduq2-turbo",
+            "viduq3-pro",
+            "viduq3-turbo",
+            "Wan-AI/Wan2.5-I2V",
+            "Wan-AI/Wan2.5-T2V",
+            "Wan-AI/Wan2.6-I2V",
+            "Wan-AI/Wan2.6-T2V",
+            "wan2.6-r2v",
+            "wan2.6-r2v-flash",
+            "wan2.7-i2v",
+            "wan2.7-image",
+            "wan2.7-image-pro",
+            "wan2.7-r2v",
+            "wan2.7-t2v",
+            "wan2.7-videoedit",
+            "wan3.0-video",
+            "wan3.0-video-prime",
+            "IndexTTS-2.5",
+            "LingDT-3.0-flash",
+            "auto",
+            "glm-5.3-flashx",
+            "hy4-flash",
+            "hy4",
+            "kimi-k3.1-pro-highspeed",
+            "kimi-k3.1-pro",
+            "mimo-v2.6-pro-ultraspeed",
+            "minimax-h3-context-ir",
+            "minimax-m3.1-flash",
+            "moss-tts-1.5-flash",
+            "qwen-audio-3.1-tts-flash",
+            "qwen-audio-3.1-tts-plus",
+            "qwen3.8-flash",
+            "qwen3.8-omni-flash",
+            "qwen4-max",
+            "seed-audio-1.0"
+          ]
+        },
+        "peak": [
+          {
+            "start_hour": 9,
+            "end_hour": 12,
+            "multiplier": 2,
+            "timezone": "Asia/Shanghai",
+            "models": [
+              "deepseek-v4*"
+            ]
+          },
+          {
+            "start_hour": 14,
+            "end_hour": 18,
+            "multiplier": 2,
+            "timezone": "Asia/Shanghai",
+            "models": [
+              "deepseek-v4*"
+            ]
+          }
+        ],
+        "name": {
+          "en-US": "Compshare (YouYun)",
+          "zh-Hans": "Compshare（优云）",
+          "ar-SA": "Compshare (YouYun)",
+          "fr-FR": "Compshare (YouYun)",
+          "de-DE": "Compshare (YouYun)",
+          "ru-RU": "Compshare (YouYun)",
+          "ja-JP": "Compshare（優雲）",
+          "es-ES": "Compshare (YouYun)"
+        },
+        "source_urls": {
+          "docs": "https://www.compshare.cn/docs/modelverse/models/quick-start",
+          "pricing": "https://www.compshare.cn/docs/modelverse/price"
+        },
+        "homepage": "https://www.compshare.cn",
+        "logo_url": "",
+        "keywords": [
+          "compshare",
+          "优云",
+          "ucloud",
+          "youyun",
+          "yy"
+        ],
+        "color": "#00A67E"
+      },
+      "models": [
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "BAAI/bge-large-zh-v1.5",
+          "max_input_tokens": 512,
+          "context_window": 512,
+          "display_name": "Bge Large Zh V1.5",
+          "canonical_model": "bge-large-zh-v1.5",
+          "family": "bge",
+          "version": "1.5",
+          "capabilities": [
+            "embedding"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0.0,
+            "output": 0.0
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "BAAI/bge-m3",
+          "max_input_tokens": 8192,
+          "context_window": 8192,
+          "display_name": "BGE-M3",
+          "canonical_model": "bge-m3",
+          "family": "bge",
+          "capabilities": [
+            "embedding"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0.0,
+            "output": 0.0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "ByteDance/doubao-1-5-pro-32k-250115",
+          "display_name": "Doubao 1.5 Pro 32K 250115",
+          "canonical_model": "doubao-1-5-pro-32k-250115",
+          "family": "doubao-pro",
+          "version": "1.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 33000,
+          "max_output_tokens": 16000,
+          "context_window": 33000,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.99999e-07,
+            "output": 2.000002e-06,
+            "cache_read": 1.6e-07
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "IndexTTS-2.5",
+          "canonical_model": "IndexTTS-2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.5e-10
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "IndexTeam/IndexTTS-2",
+          "display_name": "IndexTTS-2",
+          "canonical_model": "IndexTTS-2",
+          "family": "indextts",
+          "version": "2",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 4.0000032e-05,
+            "output": 0.0
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "LingDT-3.0-flash",
+          "canonical_model": "LingDT-3.0-flash",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.4e-7,
+            "output": 4.2e-7
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3",
+          "display_name": "MiniMax-H3",
+          "canonical_model": "MiniMax-H3",
+          "family": "minimax",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.5
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-Hailuo-2.3-Fast",
+          "display_name": "MiniMax-Hailuo-2.3-Fast",
+          "canonical_model": "MiniMax-Hailuo-2.3-Fast",
+          "family": "minimax",
+          "version": "2.3",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.225
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-Hailuo-2.3",
+          "display_name": "MiniMax-Hailuo-2.3",
+          "canonical_model": "MiniMax-Hailuo-2.3",
+          "family": "minimax",
+          "version": "2.3",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.333333
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.1-lightning",
+          "display_name": "MiniMax M2.1 Lightning",
+          "canonical_model": "MiniMax-M2.1-lightning",
+          "family": "minimax",
+          "version": "2.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 200000,
+          "max_output_tokens": 131000,
+          "context_window": 200000,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.100002e-06,
+            "output": 1.6799976e-05,
+            "cache_read": 2.1e-7
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.1",
+          "display_name": "MiniMax M2.1",
+          "canonical_model": "MiniMax-M2.1",
+          "family": "minimax",
+          "version": "2.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 196608,
+          "context_window": 204800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.100002e-06,
+            "output": 8.400024e-06,
+            "cache_read": 2.1e-7
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.5-lightning",
+          "display_name": "MiniMax M2.5 Lightning",
+          "canonical_model": "MiniMax-M2.5-lightning",
+          "family": "minimax",
+          "version": "2.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 196608,
+          "max_output_tokens": 32768,
+          "context_window": 204800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.100002e-06,
+            "output": 1.6799976e-05
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.5",
+          "display_name": "MiniMax M2.5",
+          "canonical_model": "MiniMax-M2.5",
+          "family": "minimax",
+          "version": "2.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 196608,
+          "context_window": 204800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.100002e-06,
+            "output": 8.400024e-06,
+            "cache_read": 2.1e-7
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.7-highspeed",
+          "display_name": "MiniMax M2.7 Highspeed",
+          "canonical_model": "MiniMax-M2.7-highspeed",
+          "family": "minimax",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 131072,
+          "context_window": 204800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 4.199998e-06,
+            "output": 1.6799976e-05,
+            "cache_read": 4.2e-7
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.7",
+          "display_name": "MiniMax M2.7",
+          "canonical_model": "MiniMax-M2.7",
+          "family": "minimax",
+          "version": "2.7",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 196608,
+          "context_window": 204800,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.100002e-06,
+            "output": 8.400024e-06,
+            "cache_read": 4.2e-7
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2",
+          "display_name": "MiniMax M2",
+          "canonical_model": "MiniMax-M2",
+          "family": "minimax",
+          "version": "2",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 196608,
+          "context_window": 204800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.100002e-06,
+            "output": 8.400024e-06,
+            "cache_read": 2.1e-7
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "MiniMax-M3",
+          "display_name": "MiniMax-M3",
+          "canonical_model": "MiniMax-M3",
+          "family": "minimax",
+          "version": "3",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 131072,
+          "context_window": 1000000,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 4.199998e-06,
+            "cache_read": 8.400020000000001e-07,
+            "output": 1.6799976e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 524289,
+                "input": 8.400024e-06,
+                "cache_read": 1.6799980000000002e-06,
+                "output": 3.3600023999999996e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "Qwen/Qwen-Image-Edit",
+          "display_name": "Qwen Image Edit",
+          "canonical_model": "qwen-image-edit",
+          "family": "qwen",
+          "capabilities": [
+            "image_edit"
+          ],
+          "official": false,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.3
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "Qwen/Qwen-Image",
+          "display_name": "Qwen Image",
+          "canonical_model": "qwen-image",
+          "family": "qwen",
+          "capabilities": [
+            "text_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.25
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "Qwen/Qwen3-30B-A3B-Thinking",
+          "display_name": "Qwen3-30B-A3B-Thinking",
+          "thinking_supported": true,
+          "canonical_model": "qwen3-30b-a3b-thinking",
+          "family": "qwen",
+          "version": "3",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 131072,
+          "max_output_tokens": 32768,
+          "context_window": 131072,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.50002e-07,
+            "output": 7.500024e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "Qwen/Qwen3-Coder",
+          "display_name": "Qwen: Qwen3 Coder 480B A35B",
+          "canonical_model": "qwen3-coder",
+          "version": "3",
+          "family": "qwen",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 65536,
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 5.999998e-06,
+            "output": 2.3999976e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 9e-06,
+                "output": 3.6e-05
+              },
+              {
+                "min_tokens": 131073,
+                "input": 1.4999976e-05,
+                "output": 5.9999975999999996e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "Qwen/Qwen3-Max",
+          "display_name": "Qwen3 Max",
+          "canonical_model": "qwen3-max",
+          "version": "3",
+          "family": "qwen",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 65536,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.499998e-06,
+            "output": 1.0000008e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 4.0000030000000005e-06,
+                "output": 1.5999984e-05
+              },
+              {
+                "min_tokens": 131073,
+                "input": 6.999997999999999e-06,
+                "output": 2.8000008e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "Qwen/Qwen3-VL-235B-A22B-Instruct",
+          "display_name": "Qwen3 VL 235B A22B Instruct",
+          "canonical_model": "qwen3-vl-235b-a22b-instruct",
+          "version": "3",
+          "family": "qwen",
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 32768,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.000002e-06,
+            "output": 7.999992e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "Wan-AI/Wan2.5-I2V",
+          "display_name": "Wan2.5-I2V",
+          "canonical_model": "wan2.5-i2v",
+          "family": "wan",
+          "version": "2.5",
+          "capabilities": [
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.730001
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "Wan-AI/Wan2.5-T2V",
+          "display_name": "Wan2.5-T2V",
+          "canonical_model": "wan2.5-t2v",
+          "family": "wan",
+          "version": "2.5",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.730001
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "Wan-AI/Wan2.6-I2V",
+          "display_name": "Wan2.6 I2v",
+          "canonical_model": "wan2.6-i2v",
+          "family": "wan",
+          "version": "2.6",
+          "capabilities": [
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "Wan-AI/Wan2.6-T2V",
+          "display_name": "Wan2.6 T2v",
+          "canonical_model": "wan2.6-t2v",
+          "family": "wan",
+          "version": "2.6",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "auto",
+          "canonical_model": "auto",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 0
+          },
+          "context_window": 2000000
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "baidu/ernie-4.5-turbo-128k",
+          "thinking_supported": true,
+          "display_name": "ERNIE 4.5 Turbo 128K",
+          "canonical_model": "ernie-4.5-turbo-128k",
+          "version": "4.5",
+          "family": "ernie",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 128000,
+          "max_output_tokens": 123000,
+          "context_window": 131072,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.99999e-07,
+            "output": 3.1999970000000004e-06,
+            "cache_read": 2.0000000000000002e-07
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "baidu/ernie-4.5-turbo-vl-32k",
+          "display_name": "ERNIE 4.5 Turbo VL 32K",
+          "canonical_model": "ernie-4.5-turbo-vl-32k",
+          "version": "4.5",
+          "family": "ernie",
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 33000,
+          "max_output_tokens": 8000,
+          "context_window": 33000,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3.0000019999999997e-06,
+            "output": 9e-06
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "bge-reranker-v2-m3",
+          "display_name": "BGE-Reranker-V2-M3",
+          "canonical_model": "bge-reranker-v2-m3",
+          "family": "bge",
+          "version": "2",
+          "capabilities": [
+            "rerank"
+          ],
+          "max_input_tokens": 8192,
+          "context_window": 8192,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0.0,
+            "output": 0.0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "cicada-customised-audio",
+          "canonical_model": "cicada-customised-audio",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 2.399998
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "cicada-tts",
+          "canonical_model": "cicada-tts",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.0018
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "cicada-video-lip-sync",
+          "display_name": "Cicada Video Lip Sync",
+          "canonical_model": "cicada-video-lip-sync",
+          "capabilities": [
+            "video_edit"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.03
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "deepseek-v4-flash-0731",
+          "display_name": "DeepSeek V4 Flash 0731",
+          "canonical_model": "deepseek-v4-flash-0731",
+          "family": "deepseek",
+          "version": "4",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 393216,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.499998e-06,
+            "cache_read": 5.0000000000000004e-08,
+            "output": 4.5e-06
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "deepseek-v4-flash-sg",
+          "display_name": "DeepSeek-V4.1-Flash",
+          "canonical_model": "deepseek-v4-flash-sg",
+          "family": "deepseek",
+          "version": "4",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.4989969999999999e-06,
+            "output": 2.9980009999999997e-06,
+            "cache_read": 3e-07
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "deepseek-v4-flash-vision-exp",
+          "display_name": "DeepSeek V4 Flash Vision Exp",
+          "canonical_model": "deepseek-v4-flash-vision-exp",
+          "family": "deepseek",
+          "version": "4",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 393216,
+          "context_window": 1048576,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.499998e-06,
+            "cache_read": 5.0000000000000004e-08,
+            "output": 4.5e-06
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "deepseek-v4-pro-0813-sg",
+          "display_name": "DeepSeek-V4-Pro-0813",
+          "canonical_model": "deepseek-v4-pro-0813-sg",
+          "family": "deepseek",
+          "version": "4",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 393216,
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 4.812998000000001e-06,
+            "cache_read": 4.81e-07,
+            "output": 1.4438016e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "deepseek-v4-pro-0813",
+          "display_name": "DeepSeek V4 Pro 0813",
+          "canonical_model": "deepseek-v4-pro-0813",
+          "family": "deepseek",
+          "version": "4",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 393216,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 4.5e-06,
+            "cache_read": 1.5e-07,
+            "output": 1.35e-05
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "deepseek-v4-pro-sg",
+          "display_name": "DeepSeek-V4-Pro",
+          "canonical_model": "deepseek-v4-pro-sg",
+          "family": "deepseek",
+          "version": "4",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.7986032e-05,
+            "output": 3.5971992e-05,
+            "cache_read": 1.4989969999999999e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "deepseek-v4.1-flash",
+          "display_name": "DeepSeek V4.1 Flash",
+          "canonical_model": "deepseek-v4.1-flash",
+          "version": "4.1",
+          "family": "deepseek",
+          "predecessor": "deepseek-v4-flash",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "context_window": 1000000,
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1e-06,
+            "output": 4e-06,
+            "cache_read": 2e-08
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-seed-2-0-code-preview-260215",
+          "display_name": "Doubao-Seed-2.0-Code-Preview（260215 快照）",
+          "canonical_model": "doubao-seed-2-0-code-preview-260215",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 128000,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3.1999970000000004e-06,
+            "cache_read": 6.4e-07,
+            "output": 1.5999984e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 4.800002e-06,
+                "cache_read": 9.59998e-07,
+                "output": 2.3999976e-05
+              },
+              {
+                "min_tokens": 131073,
+                "input": 9.599976e-06,
+                "cache_read": 1.920002e-06,
+                "output": 4.8000024e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-seed-2-0-lite-260215",
+          "display_name": "Doubao Seed 2.0 Lite 260215",
+          "canonical_model": "doubao-seed-2-0-lite-260215",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 128000,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "CNY",
+            "input": 6e-07,
+            "output": 3.6000000000000003e-06,
+            "cache_read": 1.2e-07,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 1.8000000000000001e-06,
+                "output": 1.08e-05,
+                "cache_read": 1.8e-07
+              },
+              {
+                "min_tokens": 131073,
+                "input": 1.8000000000000001e-06,
+                "output": 1.08e-05,
+                "cache_read": 3.6e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-seed-2-0-mini-260215",
+          "display_name": "Doubao-Seed-2.0-Mini（260215 快照）",
+          "thinking_supported": true,
+          "canonical_model": "doubao-seed-2-0-mini-260215",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 128000,
+          "context_window": 262144,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.0000000000000002e-07,
+            "output": 2.000002e-06,
+            "cache_read": 4e-08,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 7.99999e-07,
+                "output": 7.999992e-06,
+                "cache_read": 8e-08
+              },
+              {
+                "min_tokens": 131073,
+                "input": 7.99999e-07,
+                "output": 7.999992e-06,
+                "cache_read": 1.6e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-seed-2-0-pro-260215",
+          "display_name": "Doubao-Seed-2.0-Pro（260215 快照）",
+          "canonical_model": "doubao-seed-2-0-pro-260215",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 128000,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3.1999970000000004e-06,
+            "cache_read": 6.4e-07,
+            "output": 1.5999984e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 4.800002e-06,
+                "cache_read": 9.59998e-07,
+                "output": 2.3999976e-05
+              },
+              {
+                "min_tokens": 131073,
+                "input": 9.599976e-06,
+                "cache_read": 1.920002e-06,
+                "output": 4.8000024e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-seed-2-1-pro-260628",
+          "display_name": "Doubao Seed 2.1 Pro 260628",
+          "canonical_model": "doubao-seed-2-1-pro-260628",
+          "family": "doubao-seed",
+          "version": "2.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 65536,
+          "context_window": 262144,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 5.999998e-06,
+            "output": 3.0000024e-05,
+            "cache_read": 1.200002e-06
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-seed-2-1-turbo-260628",
+          "display_name": "Doubao-Seed-2.1-Turbo（260628 快照）",
+          "canonical_model": "doubao-seed-2-1-turbo-260628",
+          "family": "doubao-seed",
+          "version": "2.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 65536,
+          "context_window": 262144,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3.0000019999999997e-06,
+            "output": 1.4999976e-05,
+            "cache_read": 6e-07
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-seed-evolving",
+          "display_name": "Doubao-Seed-Evolving",
+          "thinking_supported": true,
+          "canonical_model": "doubao-seed-evolving",
+          "family": "doubao-seed-evolving",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 256000,
+          "context_window": 262144,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 5.999998e-06,
+            "output": 3.0000024e-05,
+            "cache_read": 1.200002e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-seedance-2-0-fast-260128",
+          "display_name": "Doubao Seedance 2.0 Fast 260128",
+          "canonical_model": "doubao-seedance-2-0-fast-260128",
+          "family": "doubao-seedance",
+          "version": "2.0",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0.0,
+            "output": 3.7000008e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-seedream-5-0-260128",
+          "display_name": "Doubao Seedream 5.0 260128",
+          "canonical_model": "doubao-seedream-5-0-260128",
+          "family": "doubao-seedream",
+          "version": "5.0",
+          "capabilities": [
+            "text_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.22
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-seedream-5-0-pro-260628",
+          "display_name": "Doubao Seedream 5.0 Pro 260628",
+          "canonical_model": "doubao-seedream-5-0-pro-260628",
+          "family": "doubao-seedream",
+          "version": "5.0",
+          "capabilities": [
+            "text_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.3
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "doubao-web-search-custom",
+          "canonical_model": "doubao-web-search-custom",
+          "capabilities": [],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 0.02
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "easydoc-emr-mask",
+          "canonical_model": "easydoc-emr-mask",
+          "family": "easydoc",
+          "capabilities": [],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "easydoc-extract",
+          "canonical_model": "easydoc-extract",
+          "family": "easydoc",
+          "capabilities": [],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 0.3
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "easydoc-fin-chat",
+          "canonical_model": "easydoc-fin-chat",
+          "family": "easydoc",
+          "capabilities": [],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.0000008e-05,
+            "output": 9e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "easydoc-parse-premium",
+          "canonical_model": "easydoc-parse-premium",
+          "family": "easydoc",
+          "capabilities": [],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 0.22
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "glm-5-turbo",
+          "display_name": "GLM 5 Turbo",
+          "canonical_model": "glm-5-turbo",
+          "family": "glm",
+          "version": "5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 202800,
+          "max_output_tokens": 131072,
+          "context_window": 202800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 4.999997e-06,
+            "cache_read": 1.200002e-06,
+            "output": 2.2000032e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 6.999997999999999e-06,
+                "cache_read": 1.8000000000000001e-06,
+                "output": 2.5999992e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "glm-5.1",
+          "display_name": "GLM-5.1",
+          "canonical_model": "glm-5.1",
+          "family": "glm",
+          "version": "5.1",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 131072,
+          "context_window": 204800,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 5.999998e-06,
+            "output": 2.3999976e-05,
+            "cache_read": 1.300003e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 7.999992e-06,
+                "output": 2.8000008e-05,
+                "cache_read": 2.000002e-06
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "glm-5.2-sg",
+          "display_name": "GLM-5.2",
+          "canonical_model": "glm-5.2-sg",
+          "family": "glm",
+          "version": "5.2",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 8000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.0491984e-05,
+            "output": 3.2973984e-05,
+            "cache_read": 2.098001e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "glm-5.2",
+          "display_name": "GLM-5.2",
+          "canonical_model": "glm-5.2",
+          "family": "glm",
+          "version": "5.2",
+          "predecessor": "glm-5.1",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.999992e-06,
+            "output": 2.8000008e-05,
+            "cache_read": 2.000002e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "glm-5.3-flash",
+          "display_name": "GLM-5.3-Flash",
+          "canonical_model": "glm-5.3-flash",
+          "family": "glm",
+          "version": "5.3",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1310720,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.99999e-07,
+            "output": 2.800001e-06,
+            "cache_read": 2.3000000000000002e-07
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "glm-5.3-flashx",
+          "canonical_model": "glm-5.3-flashx",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.000002,
+            "output": 0.000007
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "glm-5.3",
+          "display_name": "GLM 5.3",
+          "canonical_model": "glm-5.3",
+          "family": "glm",
+          "version": "5.3",
+          "predecessor": "glm-5.2",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.999992e-06,
+            "output": 2.8000008e-05,
+            "cache_read": 2.000002e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "happyhorse-1.0-i2v",
+          "display_name": "Happyhorse 1.0 I2v",
+          "canonical_model": "happyhorse-1.0-i2v",
+          "family": "happyhorse",
+          "version": "1.0",
+          "capabilities": [
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.9
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "happyhorse-1.0-r2v",
+          "display_name": "Happyhorse 1.0 R2v",
+          "canonical_model": "happyhorse-1.0-r2v",
+          "family": "happyhorse",
+          "version": "1.0",
+          "capabilities": [
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.9
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "happyhorse-1.0-t2v",
+          "display_name": "Happyhorse 1.0 T2v",
+          "canonical_model": "happyhorse-1.0-t2v",
+          "family": "happyhorse",
+          "version": "1.0",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.9
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "happyhorse-1.0-video-edit",
+          "display_name": "Happyhorse 1.0 Video Edit",
+          "canonical_model": "happyhorse-1.0-video-edit",
+          "family": "happyhorse",
+          "version": "1.0",
+          "capabilities": [
+            "video_edit"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.9
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "happyhorse-1.1-i2v",
+          "display_name": "Happyhorse 1.1 I2v",
+          "canonical_model": "happyhorse-1.1-i2v",
+          "family": "happyhorse",
+          "version": "1.1",
+          "capabilities": [
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.9
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "happyhorse-1.1-r2v",
+          "display_name": "Happyhorse 1.1 R2v",
+          "canonical_model": "happyhorse-1.1-r2v",
+          "family": "happyhorse",
+          "version": "1.1",
+          "capabilities": [
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.9
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "happyhorse-1.1-t2v",
+          "display_name": "Happyhorse 1.1 T2v",
+          "canonical_model": "happyhorse-1.1-t2v",
+          "family": "happyhorse",
+          "version": "1.1",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.9
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "hy4-flash",
+          "canonical_model": "hy4-flash",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.5e-7,
+            "output": 0.000001
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "hy4",
+          "canonical_model": "hy4",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.000003,
+            "output": 0.000009
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "kimi-k2.6",
+          "display_name": "Kimi-K2.6",
+          "canonical_model": "kimi-k2.6",
+          "family": "kimi",
+          "version": "2.6",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 262144,
+          "context_window": 262144,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 6.500002e-06,
+            "output": 2.7e-05,
+            "cache_read": 1.100002e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "kimi-k2.7-code-highspeed",
+          "display_name": "Kimi K2.7 Code Highspeed",
+          "canonical_model": "kimi-k2.7-code-highspeed",
+          "family": "kimi",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 262144,
+          "context_window": 262144,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.3000031999999998e-05,
+            "output": 5.4e-05,
+            "cache_read": 2.599999e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "kimi-k2.7-code",
+          "display_name": "Kimi K2.7 Code",
+          "canonical_model": "kimi-k2.7-code",
+          "family": "kimi",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 262144,
+          "context_window": 262144,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 6.500002e-06,
+            "output": 2.7e-05,
+            "cache_read": 1.300003e-06
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "kimi-k3.1-pro-highspeed",
+          "canonical_model": "kimi-k3.1-pro-highspeed",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.000026,
+            "output": 0.000136
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "kimi-k3.1-pro",
+          "canonical_model": "kimi-k3.1-pro",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.000013,
+            "output": 0.000068
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "kimi-k3",
+          "display_name": "Kimi-K3",
+          "canonical_model": "kimi-k3",
+          "family": "kimi",
+          "version": "3",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 1048576,
+          "context_window": 1048576,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.0000016e-05,
+            "output": 0.00010000008,
+            "cache_read": 2.000002e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "kling-v2-6",
+          "display_name": "Kling V2.6",
+          "canonical_model": "kling-v2-6",
+          "family": "kling",
+          "version": "2.6",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.5
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "kling-v3-omni",
+          "display_name": "Kling V3 Omni",
+          "canonical_model": "kling-v3-omni",
+          "family": "kling",
+          "version": "3",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "kling-v3",
+          "display_name": "Kling V3",
+          "canonical_model": "kling-v3",
+          "family": "kling",
+          "version": "3",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "kling-video-o1",
+          "display_name": "Kling Video O1",
+          "canonical_model": "kling-video-o1",
+          "family": "kling",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "mimo-v2.5-pro",
+          "display_name": "MiMo-V2.5-Pro",
+          "canonical_model": "mimo-v2.5-pro",
+          "family": "mimo",
+          "version": "2.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 6.999997999999999e-06,
+            "cache_read": 1.3999969999999999e-06,
+            "output": 2.1000024e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 262145,
+                "input": 1.3999968e-05,
+                "cache_read": 2.800001e-06,
+                "output": 4.1999976e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "mimo-v2.5",
+          "display_name": "MiMo-V2.5",
+          "canonical_model": "mimo-v2.5",
+          "family": "mimo",
+          "version": "2.5",
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.800001e-06,
+            "cache_read": 5.6e-07,
+            "output": 1.3999968e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 262145,
+                "input": 5.600002e-06,
+                "cache_read": 1.1200030000000002e-06,
+                "output": 2.8000008e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "mimo-v2.6-flash",
+          "display_name": "MiMo-V2.6-Flash",
+          "canonical_model": "mimo-v2.6-flash",
+          "family": "mimo",
+          "version": "2.6",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "context_window": 1000000,
+          "max_output_tokens": 128000,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1e-06,
+            "output": 2e-06,
+            "cache_read": 2e-08
+          }
+        },
+        {
+          "last_updated": 1795499858,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "mimo-v2.6-pro-ultraspeed",
+          "canonical_model": "mimo-v2.6-pro-ultraspeed",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.00003,
+            "output": 0.00006
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "mimo-v2.6-pro",
+          "display_name": "MiMo-V2.6-Pro",
+          "canonical_model": "mimo-v2.6-pro",
+          "family": "mimo",
+          "version": "2.6",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "context_window": 1000000,
+          "max_output_tokens": 128000,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3e-06,
+            "output": 6e-06,
+            "cache_read": 2.5000000000000002e-08
+          }
+        },
+        {
+          "last_updated": 1795524334,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "minimax-h3-context-ir",
+          "canonical_model": "MiniMax-H3-Context-IR",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.0000057999999999999995,
+            "output": 0.000023
+          }
+        },
+        {
+          "last_updated": 1795524334,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "minimax-m3.1-flash",
+          "canonical_model": "MiniMax-M3.1-Flash",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.000001,
+            "output": 0.000004
+          },
+          "context_window": 1000000
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "moss-tts-1.5-flash",
+          "canonical_model": "moss-tts-1.5-flash",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2e-10
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen-audio-3.1-tts-flash",
+          "canonical_model": "qwen-audio-3.1-tts-flash",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.0000015,
+            "output": 0.000012
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen-audio-3.1-tts-plus",
+          "canonical_model": "qwen-audio-3.1-tts-plus",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.3999999999999998e-10,
+            "output": 0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen-mt-flash",
+          "display_name": "Qwen-MT-Flash",
+          "canonical_model": "qwen-mt-flash",
+          "family": "qwen",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 16000,
+          "max_output_tokens": 16000,
+          "context_window": 16000,
+          "official": false,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7e-07,
+            "output": 1.949998e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3-30b-a3b",
+          "display_name": "Qwen3 30B A3B",
+          "canonical_model": "qwen3-30b-a3b",
+          "family": "qwen",
+          "version": "3",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 131072,
+          "max_output_tokens": 16384,
+          "context_window": 131072,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.50002e-07,
+            "output": 3.0000019999999997e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3-coder-30b-a3b-instruct",
+          "display_name": "Qwen3 Coder 30B A3B Instruct",
+          "canonical_model": "Qwen3-Coder-30B-A3B-Instruct",
+          "family": "qwen",
+          "version": "3",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 160000,
+          "max_output_tokens": 32768,
+          "context_window": 160000,
+          "official": false,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.499998e-06,
+            "output": 5.999998e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 2.25e-06,
+                "output": 9e-06
+              },
+              {
+                "min_tokens": 131073,
+                "input": 3.749998e-06,
+                "output": 1.4999976e-05
+              },
+              {
+                "min_tokens": 262145,
+                "input": 7.500024e-06,
+                "output": 3.7499976e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3-coder-plus",
+          "display_name": "Qwen3 Coder Plus",
+          "canonical_model": "qwen3-coder-plus",
+          "version": "3",
+          "family": "qwen",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "context_window": 1000000,
+          "official": false,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 4.0000030000000005e-06,
+            "cache_read": 7.99999e-07,
+            "output": 1.5999984e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 5.999998e-06,
+                "cache_read": 1.200002e-06,
+                "output": 2.3999976e-05
+              },
+              {
+                "min_tokens": 131073,
+                "input": 1.0000008e-05,
+                "cache_read": 2.000002e-06,
+                "output": 4.0000032e-05
+              },
+              {
+                "min_tokens": 262145,
+                "input": 2.0000016e-05,
+                "cache_read": 4.0000030000000005e-06,
+                "output": 0.00020000016
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3-embedding-8b",
+          "display_name": "Qwen3 Embedding 8B",
+          "canonical_model": "Qwen3-Embedding-8B",
+          "family": "qwen",
+          "version": "3",
+          "capabilities": [
+            "embedding"
+          ],
+          "max_input_tokens": 32768,
+          "context_window": 32768,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.8e-07,
+            "output": 0.0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3-max-preview",
+          "display_name": "Qwen3 Max Preview",
+          "canonical_model": "qwen3-max-preview",
+          "version": "3",
+          "family": "qwen",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 32768,
+          "context_window": 262144,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 5.999998e-06,
+            "cache_read": 1.200002e-06,
+            "output": 2.3999976e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 1.0000008e-05,
+                "cache_read": 2.000002e-06,
+                "output": 4.0000032e-05
+              },
+              {
+                "min_tokens": 131073,
+                "input": 1.4999976e-05,
+                "cache_read": 3.0000019999999997e-06,
+                "output": 5.9999975999999996e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3-reranker-8b",
+          "display_name": "Qwen3 Reranker 8B",
+          "canonical_model": "Qwen3-Reranker-8B",
+          "family": "qwen",
+          "version": "3",
+          "capabilities": [
+            "rerank"
+          ],
+          "max_input_tokens": 32768,
+          "context_window": 32768,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.8e-07,
+            "output": 0.0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3-tts-flash",
+          "display_name": "Qwen3-TTS-Flash",
+          "canonical_model": "qwen3-tts-flash",
+          "family": "qwen",
+          "version": "3",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.999992e-05,
+            "output": 7.999992e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3-vl-flash",
+          "display_name": "Qwen3 VL Flash",
+          "canonical_model": "qwen3-vl-flash",
+          "version": "3",
+          "family": "qwen",
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 32768,
+          "context_window": 262144,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.5e-07,
+            "output": 1.5e-06,
+            "cache_read": 8.175e-07,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 3e-07,
+                "output": 3e-06,
+                "cache_read": 3.75e-07
+              },
+              {
+                "min_tokens": 131073,
+                "input": 6e-07,
+                "output": 6e-06,
+                "cache_read": 7.5e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3.5-plus",
+          "display_name": "Qwen3.5 Plus",
+          "canonical_model": "qwen3.5-plus",
+          "version": "3.5",
+          "family": "qwen",
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "context_window": 1000000,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.99999e-07,
+            "output": 4.800002e-06,
+            "cache_read": 8e-08,
+            "cache_write": 1.000001e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 131073,
+                "input": 2.000002e-06,
+                "output": 1.2000024e-05,
+                "cache_read": 2.0000000000000002e-07
+              },
+              {
+                "min_tokens": 262145,
+                "input": 4.0000030000000005e-06,
+                "output": 2.3999976e-05,
+                "cache_read": 4.0000000000000003e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3.6-35b-a3b",
+          "display_name": "Qwen3.6-35B-A3B",
+          "canonical_model": "qwen3.6-35b-a3b",
+          "version": "3.6",
+          "family": "qwen",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 262144,
+          "context_window": 262144,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.8000000000000001e-06,
+            "output": 1.08e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3.6-plus",
+          "display_name": "Qwen3.6 Plus",
+          "canonical_model": "qwen3.6-plus",
+          "version": "3.6",
+          "family": "qwen",
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "context_window": 1000000,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.000002e-06,
+            "output": 1.2000024e-05,
+            "cache_read": 2.0000000000000002e-07,
+            "cache_write": 2.499998e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 262145,
+                "input": 7.999992e-06,
+                "output": 4.8000024e-05,
+                "cache_read": 7.99999e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3.7-max-batch",
+          "display_name": "Qwen3.7-Max-Batch",
+          "canonical_model": "qwen3.7-max-batch",
+          "family": "qwen",
+          "version": "3.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 991808,
+          "max_output_tokens": 131072,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 5.999998e-06,
+            "output": 1.8e-05
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3.7-max",
+          "display_name": "Qwen3.7 Max",
+          "canonical_model": "qwen3.7-max",
+          "family": "qwen",
+          "version": "3.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "context_window": 1000000,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.2000024e-05,
+            "output": 3.6e-05,
+            "cache_read": 0.0000012
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3.7-plus-batch",
+          "display_name": "Qwen3.7-Plus-Batch",
+          "canonical_model": "qwen3.7-plus-batch",
+          "family": "qwen",
+          "version": "3.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 131072,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.000001e-06,
+            "output": 4.0000030000000005e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 262145,
+                "input": 3.0000019999999997e-06,
+                "output": 1.2000024e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3.7-plus",
+          "display_name": "Qwen3.7 Plus",
+          "canonical_model": "qwen3.7-plus",
+          "family": "qwen",
+          "version": "3.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 131072,
+          "context_window": 1000000,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.000002e-06,
+            "output": 7.999992e-06,
+            "cache_read": 2.0000000000000002e-07,
+            "cache_write": 2.499998e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 262145,
+                "input": 5.999998e-06,
+                "output": 2.3999976e-05,
+                "cache_read": 6e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3.8-flash",
+          "canonical_model": "qwen3.8-flash",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 8.000000000000001e-7,
+            "output": 0.0000027,
+            "cache_read": 1.0000000000000001e-7,
+            "cache_write": 0.00000125
+          },
+          "context_window": 1000000
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3.8-max",
+          "display_name": "Qwen3.8 Max",
+          "canonical_model": "qwen3.8-max",
+          "family": "qwen",
+          "version": "3.8",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 131072,
+          "context_window": 1000000,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.2000024e-05,
+            "output": 3.6e-05,
+            "cache_read": 0.0000015,
+            "cache_write": 0.000015
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen3.8-omni-flash",
+          "canonical_model": "qwen3.8-omni-flash",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 8.000000000000001e-7,
+            "output": 0.0000027
+          },
+          "context_window": 1000000
+        },
+        {
+          "last_updated": 1795499858,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "qwen4-max",
+          "canonical_model": "qwen4-max",
+          "family": "qwen",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.00001,
+            "output": 0.00003,
+            "cache_read": 5e-7
+          },
+          "context_window": 1000000
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "seed-audio-1.0",
+          "canonical_model": "seed-audio-1.0",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "speech-2.6-hd",
+          "display_name": "Speech 2.6 HD",
+          "canonical_model": "speech-2.6-hd",
+          "family": "minimax",
+          "version": "2.6",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0.00034999992,
+            "output": 0.0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "speech-2.6-turbo",
+          "display_name": "Speech 2.6 Turbo",
+          "canonical_model": "speech-2.6-turbo",
+          "family": "minimax",
+          "version": "2.6",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0.00020000016,
+            "output": 0.0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "speech-2.8-hd",
+          "display_name": "Speech 2.8 HD",
+          "canonical_model": "speech-2.8-hd",
+          "family": "minimax",
+          "version": "2.8",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0.00034999992,
+            "output": 0.0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "speech-2.8-turbo",
+          "display_name": "Speech 2.8 Turbo",
+          "canonical_model": "speech-2.8-turbo",
+          "family": "minimax",
+          "version": "2.8",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0.00020000016,
+            "output": 0.0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "vidu-lip-sync",
+          "canonical_model": "vidu-lip-sync",
+          "family": "vidu",
+          "capabilities": [
+            "video_edit"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.125
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "vidu-mv",
+          "canonical_model": "vidu-mv",
+          "family": "vidu",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.25
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "viduq2-pro-fast-abroad",
+          "display_name": "Vidu Q2 Pro Fast",
+          "canonical_model": "viduq2-pro-fast-abroad",
+          "family": "vidu",
+          "version": "2",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.1
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "viduq2-pro-fast",
+          "display_name": "Vidu Q2 Pro Fast",
+          "canonical_model": "viduq2-pro-fast",
+          "family": "vidu",
+          "version": "2",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.1
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "viduq2-pro",
+          "display_name": "Vidu Q2 Pro",
+          "canonical_model": "viduq2-pro",
+          "family": "vidu",
+          "version": "2",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.344
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "viduq2-turbo",
+          "display_name": "Vidu Q2 Turbo",
+          "canonical_model": "viduq2-turbo",
+          "family": "vidu",
+          "version": "2",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.25
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "viduq2",
+          "display_name": "Vidu Q2 系列",
+          "canonical_model": "viduq2",
+          "family": "vidu",
+          "version": "2",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.218
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "viduq3-pro",
+          "display_name": "Vidu Q3 Pro",
+          "canonical_model": "viduq3-pro",
+          "family": "vidu",
+          "version": "3",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.625
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "viduq3-turbo",
+          "display_name": "Vidu Q3 Turbo",
+          "canonical_model": "viduq3-turbo",
+          "family": "vidu",
+          "version": "3",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.375
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "wan2.6-r2v-flash",
+          "display_name": "Wan2.6-R2V-Flash",
+          "canonical_model": "wan2.6-r2v-flash",
+          "family": "wan",
+          "version": "2.6",
+          "capabilities": [
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.15
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "wan2.6-r2v",
+          "display_name": "Wan2.6-R2V",
+          "canonical_model": "wan2.6-r2v",
+          "family": "wan",
+          "version": "2.6",
+          "capabilities": [
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "wan2.7-i2v",
+          "display_name": "Wan2.7 I2v",
+          "canonical_model": "wan2.7-i2v",
+          "family": "wan",
+          "version": "2.7",
+          "capabilities": [
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "wan2.7-image-pro",
+          "display_name": "Wan2.7 Image Pro",
+          "canonical_model": "wan2.7-image-pro",
+          "family": "wan",
+          "version": "2.7",
+          "capabilities": [
+            "text_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.5
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "wan2.7-image",
+          "display_name": "Wan2.7 Image",
+          "canonical_model": "wan2.7-image",
+          "family": "wan",
+          "version": "2.7",
+          "capabilities": [
+            "text_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.2
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "wan2.7-r2v",
+          "display_name": "Wan2.7 R2v",
+          "canonical_model": "wan2.7-r2v",
+          "family": "wan",
+          "version": "2.7",
+          "capabilities": [
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "wan2.7-t2v",
+          "display_name": "Wan2.7 T2v",
+          "canonical_model": "wan2.7-t2v",
+          "family": "wan",
+          "version": "2.7",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "wan2.7-videoedit",
+          "display_name": "Wan2.7 Videoedit",
+          "canonical_model": "wan2.7-videoedit",
+          "family": "wan",
+          "version": "2.7",
+          "capabilities": [
+            "video_edit"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "wan3.0-video-prime",
+          "display_name": "Wan3.0 Video Prime",
+          "canonical_model": "wan3.0-video-prime",
+          "family": "wan",
+          "version": "3.0",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.9
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "wan3.0-video",
+          "display_name": "Wan3.0 Video",
+          "canonical_model": "wan3.0-video",
+          "family": "wan",
+          "version": "3.0",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.6
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "zai-org/glm-4.6",
+          "display_name": "GLM 4.6",
+          "canonical_model": "glm-4.6",
+          "family": "glm",
+          "version": "4.6",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 131072,
+          "context_window": 204800,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.000002e-06,
+            "cache_read": 4.0000000000000003e-07,
+            "output": 7.999992e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 4.0000030000000005e-06,
+                "cache_read": 7.99999e-07,
+                "output": 1.5999984e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "zai-org/glm-4.6v",
+          "display_name": "GLM-4.6V",
+          "canonical_model": "glm-4.6v",
+          "family": "glm",
+          "version": "4.6",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use"
+          ],
+          "max_input_tokens": 131072,
+          "max_output_tokens": 32768,
+          "context_window": 131072,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.000001e-06,
+            "cache_read": 2.0000000000000002e-07,
+            "output": 3.0000019999999997e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 2.000002e-06,
+                "cache_read": 4.0000000000000003e-07,
+                "output": 5.999998e-06
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "zai-org/glm-4.7",
+          "display_name": "GLM-4.7",
+          "canonical_model": "glm-4.7",
+          "family": "glm",
+          "version": "4.7",
+          "predecessor": "glm-4.6",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 131072,
+          "context_window": 204800,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.000002e-06,
+            "cache_read": 4.0000000000000003e-07,
+            "output": 7.999992e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 4.0000030000000005e-06,
+                "cache_read": 7.99999e-07,
+                "output": 1.5999984e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "gemini",
+            "openai"
+          ],
+          "model_id": "zai-org/glm-5",
+          "display_name": "GLM-5",
+          "canonical_model": "glm-5",
+          "family": "glm",
+          "version": "5",
+          "predecessor": "glm-4.7",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 202800,
+          "max_output_tokens": 131072,
+          "context_window": 202800,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 4.0000030000000005e-06,
+            "cache_read": 1.000001e-06,
+            "output": 1.8e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 5.999998e-06,
+                "cache_read": 1.499998e-06,
+                "output": 2.2000032e-05
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "compshare_coding",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "compshare_coding",
+      "preset": {
+        "last_updated": 1795776665,
+        "is_coding_plan": true,
+        "holiday_calendar": "CN",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://cp.compshare.cn",
+              "coding_plan": true
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://cp.compshare.cn/v1",
+              "coding_plan": true
+            }
+          ]
+        },
+        "models": {
+          "default": {}
+        },
+        "model_list": {
+          "default": []
+        },
+        "rate_limit_policies": [
+          {
+            "id": "mini",
+            "label": "Mini 迷你版",
+            "source_url": "https://www.compshare.cn/docs/modelverse/package_plan/package",
+            "concurrency": 3
+          },
+          {
+            "id": "lite",
+            "label": "Lite 入门版",
+            "source_url": "https://www.compshare.cn/docs/modelverse/package_plan/package",
+            "concurrency": 5
+          },
+          {
+            "id": "basic",
+            "label": "Basic 基础版",
+            "source_url": "https://www.compshare.cn/docs/modelverse/package_plan/package",
+            "concurrency": 10
+          },
+          {
+            "id": "pro",
+            "label": "Pro 增强版",
+            "source_url": "https://www.compshare.cn/docs/modelverse/package_plan/package",
+            "concurrency": 10
+          },
+          {
+            "id": "max",
+            "label": "Max 高级版",
+            "source_url": "https://www.compshare.cn/docs/modelverse/package_plan/package",
+            "concurrency": 10
+          },
+          {
+            "id": "ultra",
+            "label": "Ultra 畅享版",
+            "source_url": "https://www.compshare.cn/docs/modelverse/package_plan/package",
+            "concurrency": 10
+          }
+        ],
+        "rate_limit_error_codes": {
+          "429": "rate_limit",
+          "500": "overloaded",
+          "504": "overloaded"
+        },
+        "name": {
+          "en-US": "Compshare Coding Plan",
+          "zh-Hans": "Compshare Coding Plan",
+          "ar-SA": "Compshare Coding Plan",
+          "fr-FR": "Compshare Coding Plan",
+          "de-DE": "Compshare Coding Plan",
+          "ru-RU": "Compshare Coding Plan",
+          "ja-JP": "Compshare プログラミングプラン",
+          "es-ES": "Compshare Coding Plan"
+        },
+        "source_urls": {
+          "docs": "https://www.compshare.cn/docs/modelverse/models/quick-start",
+          "pricing": "https://www.compshare.cn/price-list"
+        },
+        "homepage": "https://www.compshare.cn",
+        "logo_url": "",
+        "keywords": [
+          "compshare coding",
+          "优云编程",
+          "compshare",
+          "优云",
+          "ucloud",
+          "youyunbiancheng",
+          "yybc",
+          "youyun",
+          "yy",
+          "puroguramingupuran"
+        ],
+        "color": "#00A67E"
+      },
+      "models": []
+    }
+  ]
+}

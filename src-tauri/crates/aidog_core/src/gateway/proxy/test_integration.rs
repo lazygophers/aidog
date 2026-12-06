@@ -1597,7 +1597,9 @@ fn get_request(gk: &str, uri: &str) -> Request {
 /// GET /v1/models（含 group token）→ handle_models_list：openai 格式列表，不 relay 上游。
 #[tokio::test]
 async fn models_endpoint_returns_static_openai() {
-    let state = make_state(test_db().await).await;
+    let db = test_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic", "openai", "typesafe"]).await;
+    let state = make_state(db).await;
     setup_group_with_upstream(&state, "gkm", "http://unused.invalid").await;
 
     let req = get_request("gkm", "/v1/models");
@@ -1624,7 +1626,9 @@ async fn models_endpoint_returns_static_openai() {
 /// GET /proxy/models 无 Authorization（tokenless）→ 200 + anthropic 格式静态列表（不再 404）。
 #[tokio::test]
 async fn models_endpoint_tokenless_returns_static_anthropic() {
-    let state = make_state(test_db().await).await;
+    let db = test_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic", "openai", "typesafe"]).await;
+    let state = make_state(db).await;
     let req = HttpRequest::builder()
         .method("GET")
         .uri("/proxy/models")
@@ -1730,6 +1734,7 @@ async fn models_discovery_group_token_returns_slot_chain_union_direct() {
 #[tokio::test]
 async fn models_discovery_tokenless_returns_default_list() {
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic", "openai", "typesafe"]).await;
     let state = make_state(db).await;
     setup_group_models(&state, "gdisc", &["claude-slot-a"], &["claude-direct-x"]).await;
     let ids = models_ids(&state, &[]).await;
@@ -1741,6 +1746,7 @@ async fn models_discovery_tokenless_returns_default_list() {
 #[tokio::test]
 async fn models_discovery_unknown_group_returns_default_list() {
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic", "openai", "typesafe"]).await;
     let state = make_state(db).await;
     setup_group_models(&state, "gdisc", &["claude-slot-a"], &["claude-direct-x"]).await;
     let ids = models_ids(&state, &[("authorization", "Bearer nope")]).await;
@@ -14830,6 +14836,7 @@ async fn direct_quota_window_exhausted_returns_429_with_retry_after() {
 /// 2xx 回客户端 anthropic 形状。
 #[tokio::test]
 async fn chat_routes_to_model_supported_endpoint_protocol() {
+    let _cache = aidog_db::test_support::all_packages_cache().await;
     const OPENAI_OK: &str = r#"{"id":"c1","choices":[{"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3}}"#;
     let (up, hits) = spawn_embedding_upstream(vec![(200, OPENAI_OK)]).await;
     let state = make_state(test_db().await).await;

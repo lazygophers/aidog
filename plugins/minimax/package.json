@@ -1,0 +1,1978 @@
+{
+  "id": "minimax",
+  "name": {
+    "zh-Hans": "MiniMax",
+    "en-US": "MiniMax",
+    "ar-SA": "MiniMax",
+    "fr-FR": "MiniMax",
+    "de-DE": "MiniMax",
+    "ru-RU": "MiniMax",
+    "ja-JP": "MiniMax",
+    "es-ES": "MiniMax"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "MiniMax 平台预设与模型条目",
+    "en-US": "MiniMax platform presets and model entries",
+    "ar-SA": "إعدادات منصة MiniMax المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles MiniMax",
+    "de-DE": "MiniMax-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы MiniMax и записи моделей",
+    "ja-JP": "MiniMax プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de MiniMax"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "minimax",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "minimax",
+      "preset": {
+        "rate_limit_policies": [
+          {
+            "id": "free",
+            "label": "LLM（MiniMax-M3.1-Flash / MiniMax-M3）免费用户：20 RPM / 1,000,000 TPM",
+            "source_url": "https://platform.minimax.cn/docs/guides/rate-limits",
+            "rpm": 20,
+            "tpm": 1000000
+          },
+          {
+            "id": "paid",
+            "label": "LLM（MiniMax-M3.1-Flash / MiniMax-M3）充值用户：200 RPM / 10,000,000 TPM",
+            "source_url": "https://platform.minimax.cn/docs/guides/rate-limits",
+            "rpm": 200,
+            "tpm": 10000000
+          },
+          {
+            "id": "media",
+            "label": "视频：Hailuo 系列 20 RPM；Video Generation V2（MiniMax-H3）300 RPM + 最大并行 30 任务；音乐 Music Generation 充值用户 120 RPM + CONN 20（免费 3/3）；语音 T2A v2 免费 10 RPM、充值 20 RPM；图片：H3-Image 文生图/图片编辑 IPM 1000（两模型各计）、H3-Image-Context-IR 200 RPM、image-01 / image-01-live 10 RPM + TPM 60；asr-1.0 并发 2 / TPM 30,000（按音频秒计，仅充值用户）",
+            "source_url": "https://platform.minimax.cn/docs/guides/rate-limits",
+            "rules": [
+              {
+                "models": [
+                  "MiniMax-H3"
+                ],
+                "rpm": 300
+              },
+              {
+                "models": [
+                  "MiniMax-Hailuo-02",
+                  "MiniMax-Hailuo-2.3",
+                  "MiniMax-Hailuo-2.3-Fast"
+                ],
+                "rpm": 20
+              },
+              {
+                "models": [
+                  "MiniMax-H3-Context-IR"
+                ],
+                "rpm": 200
+              },
+              {
+                "models": [
+                  "image-01",
+                  "image-01-live"
+                ],
+                "rpm": 10,
+                "tpm": 60
+              }
+            ]
+          }
+        ],
+        "last_updated": 1795756463,
+        "holiday_calendar": "CN",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "openai",
+              "base_url": "https://api.minimaxi.com/v1"
+            },
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.minimaxi.com/anthropic"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "MiniMax-M3"
+            ],
+            "sonnet": [
+              "MiniMax-M2.7"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "MiniMax-M3.1-Flash",
+            "MiniMax-M3",
+            "MiniMax-M2.7",
+            "MiniMax-M2.7-highspeed",
+            "MiniMax-M2.5",
+            "MiniMax-M2.5-highspeed",
+            "MiniMax-M2.1",
+            "MiniMax-M2.1-highspeed",
+            "MiniMax-M2",
+            "image-01",
+            "image-01-live",
+            "MiniMax-H3-Image",
+            "MiniMax-H3-Image-Highspeed",
+            "MiniMax-H3",
+            "MiniMax-H3-Context-IR",
+            "MiniMax-H3-Max",
+            "MiniMax-H3-Regeneration",
+            "MiniMax-Hailuo-02",
+            "MiniMax-Hailuo-2.3",
+            "MiniMax-Hailuo-2.3-Fast",
+            "speech-02-hd",
+            "speech-02-turbo",
+            "speech-2.6-hd",
+            "speech-2.6-turbo",
+            "speech-2.8-hd",
+            "speech-2.8-turbo",
+            "MiniMax-M2.1-lightning",
+            "MiniMax-M2.5-lightning"
+          ]
+        },
+        "name": {
+          "en-US": "MiniMax",
+          "zh-Hans": "MiniMax（海螺）",
+          "ar-SA": "MiniMax",
+          "fr-FR": "MiniMax",
+          "de-DE": "MiniMax",
+          "ru-RU": "MiniMax",
+          "ja-JP": "MiniMax（海螺）",
+          "es-ES": "MiniMax"
+        },
+        "source_urls": {
+          "docs": "https://platform.minimaxi.com/docs",
+          "pricing": "https://platform.minimaxi.com/docs/pricing/overview"
+        },
+        "homepage": "https://www.minimaxi.com",
+        "logo_url": "minimax",
+        "keywords": [
+          "海螺",
+          "minimax",
+          "海螺编程",
+          "minimax coding",
+          "minimax code",
+          "hailuo",
+          "hl",
+          "hailuobiancheng",
+          "hlbc"
+        ],
+        "color": "#FF6B6B",
+        "quota_url_match": [
+          "api.minimaxi.com"
+        ],
+        "quota_scripts": [
+          {
+            "id": "default",
+            "name": {
+              "en-US": "Coding Plan Query",
+              "zh-Hans": "Coding Plan 查询",
+              "ar-SA": "استعلام Coding Plan",
+              "fr-FR": "Requête Coding Plan",
+              "de-DE": "Coding Plan-Abfrage",
+              "ru-RU": "Запрос Coding Plan",
+              "ja-JP": "Coding Plan 照会",
+              "es-ES": "Consulta de Coding Plan"
+            },
+            "requires": [],
+            "returns": {
+              "balance": false,
+              "coding_plan": true,
+              "mcp": false,
+              "tiers": [
+                "five_hour",
+                "weekly_limit"
+              ]
+            },
+            "script": "function httpErr(e) {\n  var m = e && e.message ? String(e.message) : String(e);\n  if (m.indexOf(\"HTTP \") === 0) return m;\n  if (m.indexOf(\"JSON parse: \") === 0) return \"Parse: \" + m.slice(12);\n  return \"Network: \" + m;\n}\nfunction intVal(v) {\n  return typeof v === \"number\" && Number.isInteger(v) ? v : null;\n}\nfunction msToIso(ms) {\n  try {\n    var iso = new Date(ms).toISOString();\n  } catch (e) {\n    return null;\n  }\n  if (ms % 1000 === 0) return iso.slice(0, 19) + \"+00:00\";\n  return iso.slice(0, 23) + \"+00:00\";\n}\nvar body;\ntry {\n  body = http.get(\"https://api.minimaxi.com/v1/api/openplatform/coding_plan/remains\", {\n    \"Authorization\": \"Bearer \" + ctx.apiKey,\n    \"Content-Type\": \"application/json\"\n  });\n} catch (e) {\n  return { success: false, error: httpErr(e) };\n}\nif (body == null || typeof body !== \"object\" || Array.isArray(body)) body = {};\nif (body.base_resp !== undefined) {\n  var br = body.base_resp;\n  var code = br == null ? null : intVal(br.status_code);\n  if (code === null) code = -1;\n  if (code !== 0) {\n    var msg = br != null && typeof br.status_msg === \"string\" ? br.status_msg : \"Unknown\";\n    return { success: false, error: \"API error (code \" + code + \"): \" + msg };\n  }\n}\nvar tiers = [];\nif (Array.isArray(body.model_remains)) {\n  var item = null;\n  for (var i = 0; i < body.model_remains.length; i++) {\n    var m = body.model_remains[i];\n    if (m != null && typeof m.model_name === \"string\" && m.model_name === \"general\") {\n      item = m;\n      break;\n    }\n  }\n  if (item != null) {\n    var pct5 = typeof item.current_interval_remaining_percent === \"number\"\n      ? item.current_interval_remaining_percent\n      : null;\n    if (pct5 !== null) {\n      var et = intVal(item.end_time);\n      tiers.push({\n        name: \"five_hour\",\n        utilization: 100.0 - pct5,\n        resets_at: et === null ? null : msToIso(et)\n      });\n    }\n    var ws = intVal(item.current_weekly_status);\n    var wpct = typeof item.current_weekly_remaining_percent === \"number\"\n      ? item.current_weekly_remaining_percent\n      : null;\n    if ((ws === 1 || ws === 2) && wpct !== null) {\n      var wet = intVal(item.weekly_end_time);\n      var totalC = typeof item.current_weekly_total_count === \"number\"\n        ? item.current_weekly_total_count\n        : null;\n      var limit = totalC !== null && totalC > 0.0 ? totalC : null;\n      var remaining = null;\n      if (limit !== null) {\n        var uc = typeof item.current_weekly_usage_count === \"number\"\n          ? item.current_weekly_usage_count\n          : null;\n        if (uc !== null) remaining = Math.max(limit - uc, 0.0);\n      }\n      tiers.push({\n        name: \"weekly_limit\",\n        utilization: 100.0 - wpct,\n        resets_at: wet === null ? null : msToIso(wet),\n        limit: limit,\n        remaining: remaining\n      });\n    }\n  }\n}\nreturn {\n  success: true,\n  error: null,\n  balance: null,\n  coding_plan: { level: null, tiers: tiers }\n};"
+          }
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3-Context-IR",
+          "canonical_model": "MiniMax-H3-Context-IR",
+          "family": "minimax",
+          "display_name": "MiniMax-H3-Context-IR",
+          "capabilities": [
+            "video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 5.800003e-06,
+            "output": 2.2999968e-05
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3-Image-Highspeed",
+          "canonical_model": "MiniMax-H3-Image-Highspeed",
+          "family": "minimax",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.000015,
+            "output": 0.00005
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3-Image",
+          "canonical_model": "MiniMax-H3-Image",
+          "family": "minimax",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.000015,
+            "output": 0.000025
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3-Max",
+          "canonical_model": "MiniMax-H3-Max",
+          "family": "minimax",
+          "display_name": "MiniMax-H3-Max",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.33
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3-Regeneration",
+          "canonical_model": "MiniMax-H3-Regeneration",
+          "family": "minimax",
+          "display_name": "MiniMax-H3-Regeneration",
+          "capabilities": [
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.3
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3",
+          "canonical_model": "MiniMax-H3",
+          "family": "minimax",
+          "display_name": "MiniMax-H3",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.5
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-Hailuo-02",
+          "canonical_model": "MiniMax-Hailuo-02",
+          "family": "minimax",
+          "version": "02",
+          "display_name": "MiniMax-Hailuo-02",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 2.000002
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-Hailuo-2.3-Fast",
+          "canonical_model": "MiniMax-Hailuo-2.3-Fast",
+          "family": "minimax",
+          "version": "2.3",
+          "display_name": "MiniMax-Hailuo-2.3-Fast",
+          "capabilities": [
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 1.35
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-Hailuo-2.3",
+          "canonical_model": "MiniMax-Hailuo-2.3",
+          "family": "minimax",
+          "version": "2.3",
+          "display_name": "MiniMax-Hailuo-2.3",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 2.000002
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.1-highspeed",
+          "canonical_model": "MiniMax-M2.1-highspeed",
+          "family": "minimax",
+          "version": "2.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 100000,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 4.2000000000000004e-06,
+            "output": 1.6800000000000002e-05,
+            "cache_read": 2.1e-07,
+            "cache_write": 2.625e-06
+          },
+          "display_name": "MiniMax M2.1 Highspeed"
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.1-lightning",
+          "canonical_model": "MiniMax-M2.1-lightning",
+          "family": "minimax",
+          "version": "2.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 8192,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.16e-06,
+            "output": 1.728e-05,
+            "cache_read": 2.16e-07,
+            "cache_write": 2.7e-06
+          },
+          "display_name": "MiniMax M2.1 Lightning"
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.1",
+          "display_name": "MiniMax M2.1",
+          "canonical_model": "MiniMax-M2.1",
+          "version": "2.1",
+          "family": "minimax",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 8192,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.1000000000000002e-06,
+            "output": 8.400000000000001e-06,
+            "cache_read": 2.1e-07,
+            "cache_write": 2.625e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.5-highspeed",
+          "canonical_model": "MiniMax-M2.5-highspeed",
+          "family": "minimax",
+          "version": "2.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 4.2000000000000004e-06,
+            "output": 1.6800000000000002e-05,
+            "cache_read": 2.1e-07,
+            "cache_write": 2.625e-06
+          },
+          "max_output_tokens": 8192,
+          "display_name": "MiniMax M2.5 Highspeed"
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.5-lightning",
+          "canonical_model": "MiniMax-M2.5-lightning",
+          "family": "minimax",
+          "version": "2.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 8192,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.16e-06,
+            "output": 1.728e-05,
+            "cache_read": 2.16e-07,
+            "cache_write": 2.7e-06
+          },
+          "display_name": "MiniMax M2.5 Lightning"
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.5",
+          "display_name": "MiniMax M2.5",
+          "canonical_model": "MiniMax-M2.5",
+          "family": "minimax",
+          "version": "2.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 8192,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.1000000000000002e-06,
+            "output": 8.400000000000001e-06,
+            "cache_read": 2.1e-07,
+            "cache_write": 2.625e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.7-highspeed",
+          "canonical_model": "MiniMax-M2.7-highspeed",
+          "family": "minimax",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 4.2000000000000004e-06,
+            "output": 1.6800000000000002e-05,
+            "cache_read": 4.2e-07,
+            "cache_write": 2.625e-06
+          },
+          "max_output_tokens": 8192,
+          "display_name": "MiniMax M2.7 Highspeed"
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.7",
+          "display_name": "MiniMax M2.7",
+          "canonical_model": "MiniMax-M2.7",
+          "family": "minimax",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.1000000000000002e-06,
+            "output": 8.400000000000001e-06,
+            "cache_read": 4.2e-07,
+            "cache_write": 2.625e-06
+          },
+          "max_output_tokens": 8192
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2",
+          "display_name": "MiniMax M2",
+          "canonical_model": "MiniMax-M2",
+          "family": "minimax",
+          "version": "2",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 8192,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.1000000000000002e-06,
+            "output": 8.400000000000001e-06,
+            "cache_read": 2.1e-07,
+            "cache_write": 2.625e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M3.1-Flash",
+          "display_name": "MiniMax M3.1 Flash",
+          "canonical_model": "MiniMax-M3.1-Flash",
+          "family": "minimax",
+          "version": "3.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.000001e-06,
+            "output": 4.0000030000000005e-06,
+            "cache_read": 1.0000000000000001e-07
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M3",
+          "display_name": "MiniMax M3",
+          "canonical_model": "MiniMax-M3",
+          "family": "minimax",
+          "version": "3",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.1000000000000002e-06,
+            "output": 8.400000000000001e-06,
+            "cache_read": 4.2e-07,
+            "context_tiers": [
+              {
+                "min_tokens": 524289,
+                "input": 4.2000000000000004e-06,
+                "output": 1.6800000000000002e-05,
+                "cache_read": 8.4e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "image-01-live",
+          "canonical_model": "image-01-live",
+          "family": "minimax",
+          "version": "01",
+          "display_name": "Image-01-Live",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.025
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "image-01",
+          "canonical_model": "image-01",
+          "family": "minimax",
+          "version": "01",
+          "display_name": "Image-01",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.025
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-02-hd",
+          "canonical_model": "speech-02-hd",
+          "family": "minimax",
+          "version": "02",
+          "display_name": "Speech 02 HD",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.35
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-02-turbo",
+          "canonical_model": "speech-02-turbo",
+          "family": "minimax",
+          "version": "02",
+          "display_name": "Speech 02 Turbo",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.2
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-2.6-hd",
+          "canonical_model": "speech-2.6-hd",
+          "family": "minimax",
+          "version": "2.6",
+          "display_name": "Speech 2.6 HD",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.35
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-2.6-turbo",
+          "canonical_model": "speech-2.6-turbo",
+          "family": "minimax",
+          "version": "2.6",
+          "display_name": "Speech 2.6 Turbo",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.2
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-2.8-hd",
+          "canonical_model": "speech-2.8-hd",
+          "version": "2.8",
+          "family": "minimax",
+          "display_name": "Speech 2.8 HD",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.35
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-2.8-turbo",
+          "canonical_model": "speech-2.8-turbo",
+          "version": "2.8",
+          "family": "minimax",
+          "display_name": "Speech 2.8 Turbo",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.2
+          }
+        }
+      ]
+    },
+    {
+      "id": "minimax_coding",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "minimax_coding",
+      "preset": {
+        "last_updated": 1795776665,
+        "is_coding_plan": true,
+        "holiday_calendar": "CN",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "openai",
+              "base_url": "https://api.minimax.cn/v1",
+              "coding_plan": true
+            },
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.minimax.cn/anthropic",
+              "coding_plan": true
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "MiniMax-M3"
+            ],
+            "sonnet": [
+              "MiniMax-M2.7"
+            ],
+            "opus": [
+              "MiniMax-M3"
+            ],
+            "gpt": [
+              "MiniMax-M3"
+            ],
+            "haiku": [
+              "MiniMax-M2.7-highspeed"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "MiniMax-M3",
+            "MiniMax-M2.7",
+            "MiniMax-M2.7-highspeed",
+            "MiniMax-M2.5-highspeed",
+            "MiniMax-M2.5"
+          ]
+        },
+        "rate_limit_policies": [
+          {
+            "id": "free",
+            "label": "免费用户（开放平台按量页口径，订阅 Key 是否同值官方未明示）",
+            "source_url": "https://platform.minimaxi.com/docs/guides/rate-limits",
+            "rpm": 20,
+            "tpm": 1000000
+          },
+          {
+            "id": "paid",
+            "label": "充值用户（开放平台按量页口径，订阅 Key 是否同值官方未明示）",
+            "source_url": "https://platform.minimaxi.com/docs/guides/rate-limits",
+            "rpm": 200,
+            "tpm": 10000000
+          }
+        ],
+        "name": {
+          "en-US": "MiniMax Coding Plan (Token Plan)",
+          "zh-Hans": "MiniMax 编程套餐（Token Plan）",
+          "ar-SA": "MiniMax Coding Plan (Token Plan)",
+          "fr-FR": "MiniMax Coding Plan (Token Plan)",
+          "de-DE": "MiniMax Coding Plan (Token Plan)",
+          "ru-RU": "MiniMax Coding Plan (Token Plan)",
+          "ja-JP": "MiniMax コーディングプラン（Token Plan）",
+          "es-ES": "MiniMax Coding Plan (Token Plan)"
+        },
+        "source_urls": {
+          "docs": "https://platform.minimaxi.com/docs/token-plan/other-tools",
+          "pricing": "https://platform.minimaxi.com/subscribe/token-plan"
+        },
+        "homepage": "https://platform.minimaxi.com",
+        "logo_url": "minimax",
+        "keywords": [
+          "minimax编程",
+          "minimax coding",
+          "minimax token plan",
+          "sk-cp",
+          "minimax coding plan",
+          "MiniMax-M3",
+          "海螺",
+          "minimax",
+          "海螺编程",
+          "minimax code",
+          "hailuo",
+          "hl",
+          "hailuobiancheng",
+          "hlbc",
+          "minimaxbiancheng",
+          "mbc",
+          "bianchengtaocan",
+          "bctc",
+          "koodingupuran"
+        ],
+        "color": "#FF6B6B",
+        "key_prefixes": [
+          "sk-cp-"
+        ],
+        "quota_url_match": [
+          "api.minimaxi.com"
+        ],
+        "quota_scripts": [
+          {
+            "id": "default",
+            "name": {
+              "en-US": "Coding Plan Query",
+              "zh-Hans": "Coding Plan 查询",
+              "ar-SA": "استعلام Coding Plan",
+              "fr-FR": "Requête Coding Plan",
+              "de-DE": "Coding Plan-Abfrage",
+              "ru-RU": "Запрос Coding Plan",
+              "ja-JP": "Coding Plan 照会",
+              "es-ES": "Consulta de Coding Plan"
+            },
+            "requires": [],
+            "returns": {
+              "balance": false,
+              "coding_plan": true,
+              "mcp": false,
+              "tiers": [
+                "five_hour",
+                "weekly_limit"
+              ]
+            },
+            "script": "function httpErr(e) {\n  var m = e && e.message ? String(e.message) : String(e);\n  if (m.indexOf(\"HTTP \") === 0) return m;\n  if (m.indexOf(\"JSON parse: \") === 0) return \"Parse: \" + m.slice(12);\n  return \"Network: \" + m;\n}\nfunction intVal(v) {\n  return typeof v === \"number\" && Number.isInteger(v) ? v : null;\n}\nfunction msToIso(ms) {\n  try {\n    var iso = new Date(ms).toISOString();\n  } catch (e) {\n    return null;\n  }\n  if (ms % 1000 === 0) return iso.slice(0, 19) + \"+00:00\";\n  return iso.slice(0, 23) + \"+00:00\";\n}\nvar body;\ntry {\n  body = http.get(\"https://api.minimax.cn/v1/api/openplatform/coding_plan/remains\", {\n    \"Authorization\": \"Bearer \" + ctx.apiKey,\n    \"Content-Type\": \"application/json\"\n  });\n} catch (e) {\n  return { success: false, error: httpErr(e) };\n}\nif (body == null || typeof body !== \"object\" || Array.isArray(body)) body = {};\nif (body.base_resp !== undefined) {\n  var br = body.base_resp;\n  var code = br == null ? null : intVal(br.status_code);\n  if (code === null) code = -1;\n  if (code !== 0) {\n    var msg = br != null && typeof br.status_msg === \"string\" ? br.status_msg : \"Unknown\";\n    return { success: false, error: \"API error (code \" + code + \"): \" + msg };\n  }\n}\nvar tiers = [];\nif (Array.isArray(body.model_remains)) {\n  var item = null;\n  for (var i = 0; i < body.model_remains.length; i++) {\n    var m = body.model_remains[i];\n    if (m != null && typeof m.model_name === \"string\" && m.model_name === \"general\") {\n      item = m;\n      break;\n    }\n  }\n  if (item != null) {\n    var pct5 = typeof item.current_interval_remaining_percent === \"number\"\n      ? item.current_interval_remaining_percent\n      : null;\n    if (pct5 !== null) {\n      var et = intVal(item.end_time);\n      tiers.push({\n        name: \"five_hour\",\n        utilization: 100.0 - pct5,\n        resets_at: et === null ? null : msToIso(et),\n        unit: \"prompt_count\"\n      });\n    }\n    var ws = intVal(item.current_weekly_status);\n    var wpct = typeof item.current_weekly_remaining_percent === \"number\"\n      ? item.current_weekly_remaining_percent\n      : null;\n    if ((ws === 1 || ws === 2) && wpct !== null) {\n      var wet = intVal(item.weekly_end_time);\n      var totalC = typeof item.current_weekly_total_count === \"number\"\n        ? item.current_weekly_total_count\n        : null;\n      var limit = totalC !== null && totalC > 0.0 ? totalC : null;\n      var remaining = null;\n      if (limit !== null) {\n        var uc = typeof item.current_weekly_usage_count === \"number\"\n          ? item.current_weekly_usage_count\n          : null;\n        if (uc !== null) remaining = Math.max(limit - uc, 0.0);\n      }\n      tiers.push({\n        name: \"weekly_limit\",\n        utilization: 100.0 - wpct,\n        resets_at: wet === null ? null : msToIso(wet),\n        limit: limit,\n        remaining: remaining,\n        unit: \"prompt_count\"\n      });\n    }\n  }\n}\nreturn {\n  success: true,\n  error: null,\n  balance: null,\n  coding_plan: { level: null, tiers: tiers }\n};"
+          }
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.5-highspeed",
+          "canonical_model": "MiniMax-M2.5-highspeed",
+          "family": "minimax",
+          "version": "2.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "context_window": 204800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          },
+          "max_output_tokens": 8192,
+          "display_name": "MiniMax M2.5 Highspeed"
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.5",
+          "display_name": "MiniMax M2.5",
+          "canonical_model": "MiniMax-M2.5",
+          "version": "2.5",
+          "family": "minimax",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 8192,
+          "context_window": 204800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.7-highspeed",
+          "canonical_model": "MiniMax-M2.7-highspeed",
+          "family": "minimax",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "context_window": 204800,
+          "max_input_tokens": 204800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.7",
+          "display_name": "MiniMax M2.7",
+          "canonical_model": "MiniMax-M2.7",
+          "family": "minimax",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "context_window": 204800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M3",
+          "display_name": "MiniMax-M3",
+          "canonical_model": "MiniMax-M3",
+          "version": "3",
+          "family": "minimax",
+          "capabilities": [
+            "text"
+          ],
+          "context_window": 1000000,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          }
+        }
+      ]
+    },
+    {
+      "id": "minimax_en",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "minimax_en",
+      "preset": {
+        "rate_limit_policies": [
+          {
+            "id": "default",
+            "label": "LLM（MiniMax-M3.1-Flash / MiniMax-M3）：200 RPM / 10,000,000 TPM",
+            "source_url": "https://platform.minimax.io/docs/guides/rate-limits",
+            "rpm": 200,
+            "tpm": 10000000,
+            "rules": [
+              {
+                "models": [
+                  "MiniMax-M3"
+                ],
+                "rpm": 200,
+                "tpm": 10000000
+              }
+            ]
+          },
+          {
+            "id": "media",
+            "label": "视频：Hailuo series 20 RPM；Video Generation V2（MiniMax-H3）300 RPM + 30 max inflight tasks；音乐 120 RPM + CONN 20；T2A 语音 60 RPM；asr-1.0 CONN 2 / TPM 30,000（按音频秒计）",
+            "source_url": "https://platform.minimax.io/docs/guides/rate-limits",
+            "rules": [
+              {
+                "models": [
+                  "MiniMax-H3"
+                ],
+                "rpm": 300
+              },
+              {
+                "models": [
+                  "MiniMax-Hailuo-02",
+                  "MiniMax-Hailuo-2.3",
+                  "MiniMax-Hailuo-2.3-Fast"
+                ],
+                "rpm": 20
+              }
+            ]
+          }
+        ],
+        "last_updated": 1795756463,
+        "holiday_calendar": "SG",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "openai",
+              "base_url": "https://api.minimax.io/v1"
+            },
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.minimax.io/anthropic"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "MiniMax-M3"
+            ],
+            "sonnet": [
+              "MiniMax-M2.7"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "MiniMax-M3.1-Flash",
+            "MiniMax-M3",
+            "MiniMax-M2.7",
+            "MiniMax-M2.7-highspeed",
+            "MiniMax-M2.5",
+            "MiniMax-M2.5-highspeed",
+            "MiniMax-M2.1",
+            "MiniMax-M2.1-highspeed",
+            "MiniMax-M2",
+            "image-01",
+            "MiniMax-H3-Image",
+            "MiniMax-H3-Image-Highspeed",
+            "MiniMax-H3",
+            "MiniMax-H3-Context-IR",
+            "MiniMax-H3-Max",
+            "MiniMax-H3-Regeneration",
+            "MiniMax-Hailuo-02",
+            "MiniMax-Hailuo-2.3",
+            "MiniMax-Hailuo-2.3-Fast",
+            "speech-02-hd",
+            "speech-02-turbo",
+            "speech-2.6-hd",
+            "speech-2.6-turbo",
+            "speech-2.8-hd",
+            "speech-2.8-turbo"
+          ]
+        },
+        "name": {
+          "en-US": "MiniMax International",
+          "zh-Hans": "MiniMax 国际版",
+          "ar-SA": "MiniMax International",
+          "fr-FR": "MiniMax International",
+          "de-DE": "MiniMax International",
+          "ru-RU": "MiniMax International",
+          "ja-JP": "MiniMax 国際版",
+          "es-ES": "MiniMax International"
+        },
+        "source_urls": {
+          "docs": "https://platform.minimax.io/docs",
+          "pricing": "https://platform.minimax.io/docs/pricing/overview"
+        },
+        "homepage": "https://www.minimax.io",
+        "logo_url": "minimax",
+        "keywords": [
+          "minimax io",
+          "minimax en",
+          "minimax coding intl",
+          "海螺编程国际",
+          "海螺",
+          "minimax",
+          "海螺编程",
+          "minimax coding",
+          "minimax code",
+          "hailuobianchengguoji",
+          "hlbcgj",
+          "hailuo",
+          "hl",
+          "hailuobiancheng",
+          "hlbc",
+          "guojiban",
+          "gjb"
+        ],
+        "color": "#FF6B6B",
+        "quota_url_match": [
+          "api.minimax.io"
+        ],
+        "quota_scripts": [
+          {
+            "id": "default",
+            "name": {
+              "en-US": "Coding Plan Query",
+              "zh-Hans": "Coding Plan 查询",
+              "ar-SA": "استعلام Coding Plan",
+              "fr-FR": "Requête Coding Plan",
+              "de-DE": "Coding Plan-Abfrage",
+              "ru-RU": "Запрос Coding Plan",
+              "ja-JP": "Coding Plan 照会",
+              "es-ES": "Consulta de Coding Plan"
+            },
+            "requires": [],
+            "returns": {
+              "balance": false,
+              "coding_plan": true,
+              "mcp": false,
+              "tiers": [
+                "five_hour",
+                "weekly_limit"
+              ]
+            },
+            "script": "function httpErr(e) {\n  var m = e && e.message ? String(e.message) : String(e);\n  if (m.indexOf(\"HTTP \") === 0) return m;\n  if (m.indexOf(\"JSON parse: \") === 0) return \"Parse: \" + m.slice(12);\n  return \"Network: \" + m;\n}\nfunction intVal(v) {\n  return typeof v === \"number\" && Number.isInteger(v) ? v : null;\n}\nfunction msToIso(ms) {\n  try {\n    var iso = new Date(ms).toISOString();\n  } catch (e) {\n    return null;\n  }\n  if (ms % 1000 === 0) return iso.slice(0, 19) + \"+00:00\";\n  return iso.slice(0, 23) + \"+00:00\";\n}\nvar body;\ntry {\n  body = http.get(\"https://api.minimax.io/v1/api/openplatform/coding_plan/remains\", {\n    \"Authorization\": \"Bearer \" + ctx.apiKey,\n    \"Content-Type\": \"application/json\"\n  });\n} catch (e) {\n  return { success: false, error: httpErr(e) };\n}\nif (body == null || typeof body !== \"object\" || Array.isArray(body)) body = {};\nif (body.base_resp !== undefined) {\n  var br = body.base_resp;\n  var code = br == null ? null : intVal(br.status_code);\n  if (code === null) code = -1;\n  if (code !== 0) {\n    var msg = br != null && typeof br.status_msg === \"string\" ? br.status_msg : \"Unknown\";\n    return { success: false, error: \"API error (code \" + code + \"): \" + msg };\n  }\n}\nvar tiers = [];\nif (Array.isArray(body.model_remains)) {\n  var item = null;\n  for (var i = 0; i < body.model_remains.length; i++) {\n    var m = body.model_remains[i];\n    if (m != null && typeof m.model_name === \"string\" && m.model_name === \"general\") {\n      item = m;\n      break;\n    }\n  }\n  if (item != null) {\n    var pct5 = typeof item.current_interval_remaining_percent === \"number\"\n      ? item.current_interval_remaining_percent\n      : null;\n    if (pct5 !== null) {\n      var et = intVal(item.end_time);\n      tiers.push({\n        name: \"five_hour\",\n        utilization: 100.0 - pct5,\n        resets_at: et === null ? null : msToIso(et)\n      });\n    }\n    var ws = intVal(item.current_weekly_status);\n    var wpct = typeof item.current_weekly_remaining_percent === \"number\"\n      ? item.current_weekly_remaining_percent\n      : null;\n    if ((ws === 1 || ws === 2) && wpct !== null) {\n      var wet = intVal(item.weekly_end_time);\n      var totalC = typeof item.current_weekly_total_count === \"number\"\n        ? item.current_weekly_total_count\n        : null;\n      var limit = totalC !== null && totalC > 0.0 ? totalC : null;\n      var remaining = null;\n      if (limit !== null) {\n        var uc = typeof item.current_weekly_usage_count === \"number\"\n          ? item.current_weekly_usage_count\n          : null;\n        if (uc !== null) remaining = Math.max(limit - uc, 0.0);\n      }\n      tiers.push({\n        name: \"weekly_limit\",\n        utilization: 100.0 - wpct,\n        resets_at: wet === null ? null : msToIso(wet),\n        limit: limit,\n        remaining: remaining\n      });\n    }\n  }\n}\nreturn {\n  success: true,\n  error: null,\n  balance: null,\n  coding_plan: { level: null, tiers: tiers }\n};"
+          }
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3-Context-IR",
+          "canonical_model": "MiniMax-H3-Context-IR",
+          "family": "minimax",
+          "display_name": "MiniMax-H3-Context-IR",
+          "capabilities": [
+            "video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 9e-07,
+            "output": 3.6e-06,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3-Image-Highspeed",
+          "canonical_model": "MiniMax-H3-Image-Highspeed",
+          "family": "minimax",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 0.0000023,
+            "output": 0.0000076
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3-Image",
+          "canonical_model": "MiniMax-H3-Image",
+          "family": "minimax",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 0.0000023,
+            "output": 0.0000038
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3-Max",
+          "canonical_model": "MiniMax-H3-Max",
+          "family": "minimax",
+          "display_name": "MiniMax-H3-Max",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "second",
+            "unit_price": 0.05,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3-Regeneration",
+          "canonical_model": "MiniMax-H3-Regeneration",
+          "family": "minimax",
+          "display_name": "MiniMax-H3-Regeneration",
+          "capabilities": [
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "second",
+            "unit_price": 0.05,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-H3",
+          "canonical_model": "MiniMax-H3",
+          "family": "minimax",
+          "display_name": "MiniMax-H3",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "second",
+            "unit_price": 0.08,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-Hailuo-02",
+          "canonical_model": "MiniMax-Hailuo-02",
+          "family": "minimax",
+          "version": "02",
+          "display_name": "MiniMax-Hailuo-02",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "request",
+            "unit_price": 0.28,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-Hailuo-2.3-Fast",
+          "canonical_model": "MiniMax-Hailuo-2.3-Fast",
+          "family": "minimax",
+          "version": "2.3",
+          "display_name": "MiniMax-Hailuo-2.3-Fast",
+          "capabilities": [
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "request",
+            "unit_price": 0.19,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-Hailuo-2.3",
+          "canonical_model": "MiniMax-Hailuo-2.3",
+          "family": "minimax",
+          "version": "2.3",
+          "display_name": "MiniMax-Hailuo-2.3",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "request",
+            "unit_price": 0.28,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.1-highspeed",
+          "canonical_model": "MiniMax-M2.1-highspeed",
+          "family": "minimax",
+          "version": "2.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 100000,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 6e-07,
+            "output": 2.4e-06,
+            "cache_read": 3e-08,
+            "cache_write": 3.75e-07
+          },
+          "display_name": "MiniMax M2.1 Highspeed"
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.1",
+          "display_name": "MiniMax M2.1",
+          "canonical_model": "MiniMax-M2.1",
+          "version": "2.1",
+          "family": "minimax",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 100000,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 3e-07,
+            "output": 1.2e-06,
+            "cache_read": 3e-08,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.5-highspeed",
+          "canonical_model": "MiniMax-M2.5-highspeed",
+          "family": "minimax",
+          "version": "2.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 100000,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 6e-07,
+            "output": 2.4e-06,
+            "cache_read": 3e-08,
+            "cache_write": 3.75e-07
+          },
+          "display_name": "MiniMax M2.5 Highspeed"
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.5",
+          "display_name": "MiniMax M2.5",
+          "canonical_model": "MiniMax-M2.5",
+          "family": "minimax",
+          "version": "2.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 100000,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 3e-07,
+            "output": 1.2e-06,
+            "cache_read": 3e-08,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.7-highspeed",
+          "canonical_model": "MiniMax-M2.7-highspeed",
+          "family": "minimax",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 100000,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 6e-07,
+            "output": 2.4e-06,
+            "cache_read": 6e-08,
+            "cache_write": 3.75e-07
+          },
+          "display_name": "MiniMax M2.7 Highspeed"
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2.7",
+          "display_name": "MiniMax M2.7",
+          "canonical_model": "MiniMax-M2.7",
+          "family": "minimax",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 100000,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 3e-07,
+            "output": 1.2e-06,
+            "cache_read": 6e-08,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M2",
+          "display_name": "MiniMax M2",
+          "canonical_model": "MiniMax-M2",
+          "family": "minimax",
+          "version": "2",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 100000,
+          "context_window": 204800,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 3e-07,
+            "output": 1.2e-06,
+            "cache_read": 3e-08,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M3.1-Flash",
+          "canonical_model": "MiniMax-M3.1-Flash",
+          "family": "minimax",
+          "version": "3.1",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.5e-7,
+            "output": 6e-7
+          },
+          "context_window": 524288
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "MiniMax-M3",
+          "display_name": "MiniMax M3",
+          "canonical_model": "MiniMax-M3",
+          "family": "minimax",
+          "version": "3",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 3e-07,
+            "output": 1.2e-06,
+            "cache_read": 6e-08,
+            "context_tiers": [
+              {
+                "min_tokens": 512000,
+                "input": 6e-07,
+                "output": 2.4e-06,
+                "cache_read": 1.2e-07
+              }
+            ],
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "image-01",
+          "canonical_model": "image-01",
+          "family": "minimax",
+          "version": "01",
+          "display_name": "Image-01",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "image",
+            "unit_price": 0.0035,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-02-hd",
+          "canonical_model": "speech-02-hd",
+          "family": "minimax",
+          "version": "02",
+          "display_name": "Speech 02 HD",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "char",
+            "unit_price": 0.1,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-02-turbo",
+          "canonical_model": "speech-02-turbo",
+          "family": "minimax",
+          "version": "02",
+          "display_name": "Speech 02 Turbo",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "char",
+            "unit_price": 0.06,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-2.6-hd",
+          "canonical_model": "speech-2.6-hd",
+          "family": "minimax",
+          "version": "2.6",
+          "display_name": "Speech 2.6 HD",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "char",
+            "unit_price": 0.1,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-2.6-turbo",
+          "canonical_model": "speech-2.6-turbo",
+          "family": "minimax",
+          "version": "2.6",
+          "display_name": "Speech 2.6 Turbo",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "char",
+            "unit_price": 0.06,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-2.8-hd",
+          "canonical_model": "speech-2.8-hd",
+          "version": "2.8",
+          "family": "minimax",
+          "display_name": "Speech 2.8 HD",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "char",
+            "unit_price": 0.1,
+            "cache_write": 3.75e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "speech-2.8-turbo",
+          "canonical_model": "speech-2.8-turbo",
+          "version": "2.8",
+          "family": "minimax",
+          "display_name": "Speech 2.8 Turbo",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "char",
+            "unit_price": 0.06,
+            "cache_write": 3.75e-07
+          }
+        }
+      ]
+    }
+  ]
+}

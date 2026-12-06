@@ -1,0 +1,291 @@
+{
+  "id": "devin",
+  "name": {
+    "zh-Hans": "Devin",
+    "en-US": "Devin",
+    "ar-SA": "Devin",
+    "fr-FR": "Devin",
+    "de-DE": "Devin",
+    "ru-RU": "Devin",
+    "ja-JP": "Devin",
+    "es-ES": "Devin"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "Devin 平台预设与模型条目",
+    "en-US": "Devin platform presets and model entries",
+    "ar-SA": "إعدادات منصة Devin المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles Devin",
+    "de-DE": "Devin-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы Devin и записи моделей",
+    "ja-JP": "Devin プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de Devin"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "devin",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "devin",
+      "preset": {
+        "last_updated": 1794657886,
+        "holiday_calendar": "US-CA",
+        "endpoints": {
+          "default": []
+        },
+        "models": {
+          "default": {
+            "default": [
+              "swe-2-high"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "swe-2-high",
+            "swe-2-max",
+            "swe-2-medium",
+            "swe-check",
+            "swe-1-6",
+            "swe-1-7",
+            "swe-1-7-medium"
+          ]
+        },
+        "name": {
+          "en-US": "Devin",
+          "zh-Hans": "Devin",
+          "ar-SA": "Devin",
+          "fr-FR": "Devin",
+          "de-DE": "Devin",
+          "ru-RU": "Devin",
+          "ja-JP": "Devin",
+          "es-ES": "Devin"
+        },
+        "source_urls": {
+          "docs": "https://docs.devin.ai/api-reference/overview"
+        },
+        "homepage": "https://devin.ai",
+        "logo_url": "",
+        "keywords": [
+          "devin",
+          "cognition"
+        ],
+        "color": "#317CFF",
+        "quota_scripts": [
+          {
+            "id": "default",
+            "name": {
+              "en-US": "Balance Query",
+              "zh-Hans": "余额查询",
+              "ar-SA": "استعلام الرصيد",
+              "fr-FR": "Requête solde",
+              "de-DE": "Guthaben-Abfrage",
+              "ru-RU": "Запрос баланса",
+              "ja-JP": "残高照会",
+              "es-ES": "Consulta de saldo"
+            },
+            "requires": [
+              {
+                "key": "org_id",
+                "label": {
+                  "en-US": "Organization ID",
+                  "zh-Hans": "组织 ID",
+                  "ar-SA": "معرف المؤسسة",
+                  "fr-FR": "ID d'organisation",
+                  "de-DE": "Organisations-ID",
+                  "ru-RU": "ID организации",
+                  "ja-JP": "組織 ID",
+                  "es-ES": "ID de organización"
+                }
+              }
+            ],
+            "returns": {
+              "balance": true,
+              "coding_plan": false,
+              "mcp": false,
+              "tiers": []
+            },
+            "script": "function httpErr(e) {\n  var m = e && e.message ? String(e.message) : String(e);\n  if (m.indexOf(\"HTTP \") === 0) return m;\n  if (m.indexOf(\"JSON parse: \") === 0) return \"Parse: \" + m.slice(12);\n  return \"Network: \" + m;\n}\nfunction num(v) {\n  if (typeof v === \"number\") return v;\n  if (typeof v === \"string\" && v.trim() !== \"\" && !isNaN(Number(v))) return Number(v);\n  return 0.0;\n}\nfunction parseNum(v) {\n  if (typeof v === \"number\") return v;\n  if (typeof v === \"string\" && v.trim() !== \"\" && !isNaN(Number(v))) return Number(v);\n  return null;\n}\nif (ctx.apiKey == null || ctx.apiKey.trim() === \"\") {\n  return { success: false, error: \"Devin: api_key required\" };\n}\nvar extra = {};\ntry { extra = JSON.parse(ctx.extra); } catch (e) { extra = {}; }\nif (extra == null || typeof extra !== \"object\") extra = {};\nvar nested = extra.devin != null && typeof extra.devin === \"object\" ? extra.devin : {};\nvar orgId = typeof nested.org_id === \"string\" ? nested.org_id : \"\";\nif (orgId === \"\" && typeof extra.org_id === \"string\") orgId = extra.org_id;\norgId = orgId.trim();\nif (orgId === \"\") {\n  return { success: false, error: 'Devin: missing org_id in platform.extra (expected {\"devin\":{\"org_id\":\"<id>\"}})' };\n}\nvar body;\ntry {\n  body = http.get(\"https://api.devin.ai/v3/organizations/\" + encodeURIComponent(orgId) + \"/consumption/daily\", { Authorization: \"Bearer \" + ctx.apiKey });\n} catch (e) {\n  return { success: false, error: httpErr(e) };\n}\nif (body == null) body = {};\nvar totalAcus = parseNum(body.total_acus);\nif (totalAcus === null) {\n  return { success: false, error: \"Missing total_acus field\" };\n}\nreturn {\n  success: true,\n  error: null,\n  balance: {\n    remaining: 0.0,\n    total: null,\n    used: totalAcus,\n    currency: \"ACU\",\n    is_valid: true\n  },\n  coding_plan: null\n};"
+          }
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1795524334,
+          "supported_protocols": [
+            "devin"
+          ],
+          "model_id": "swe-1-6",
+          "canonical_model": "swe-1-6",
+          "family": "swe",
+          "display_name": "SWE-1.6",
+          "capabilities": [
+            "tool_use"
+          ],
+          "official": true,
+          "price": {
+            "input": 5e-07,
+            "output": 2.5e-06,
+            "cache_read": 2e-07
+          }
+        },
+        {
+          "last_updated": 1794030037,
+          "supported_protocols": [
+            "devin"
+          ],
+          "model_id": "swe-1-7-medium",
+          "canonical_model": "swe-1-7-medium",
+          "family": "devin",
+          "display_name": "SWE-1.7 Medium",
+          "capabilities": [
+            "tool_use"
+          ],
+          "official": true,
+          "price": {
+            "input": 5e-07,
+            "output": 2.5e-06,
+            "cache_read": 2e-07
+          }
+        },
+        {
+          "last_updated": 1795524334,
+          "supported_protocols": [
+            "devin"
+          ],
+          "model_id": "swe-1-7",
+          "canonical_model": "swe-1-7",
+          "family": "swe",
+          "display_name": "SWE-1.7 Max",
+          "capabilities": [
+            "tool_use"
+          ],
+          "official": true,
+          "price": {
+            "input": 5e-07,
+            "output": 2.5e-06,
+            "cache_read": 2e-07
+          }
+        },
+        {
+          "last_updated": 1794026233,
+          "supported_protocols": [
+            "devin"
+          ],
+          "model_id": "swe-2-high",
+          "canonical_model": "swe-2-high",
+          "family": "devin",
+          "display_name": "SWE-2 High",
+          "capabilities": [
+            "tool_use"
+          ],
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-07,
+            "output": 2.5e-06,
+            "cache_read": 5e-08,
+            "time_tiers": [
+              {
+                "start_at": 1798790400,
+                "input": 3e-06,
+                "output": 1.5e-05,
+                "cache_read": 3e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794026233,
+          "supported_protocols": [
+            "devin"
+          ],
+          "model_id": "swe-2-max",
+          "canonical_model": "swe-2-max",
+          "family": "devin",
+          "display_name": "SWE-2 Max",
+          "capabilities": [
+            "tool_use"
+          ],
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-07,
+            "output": 2.5e-06,
+            "cache_read": 5e-08,
+            "time_tiers": [
+              {
+                "start_at": 1798790400,
+                "input": 3e-06,
+                "output": 1.5e-05,
+                "cache_read": 3e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794026233,
+          "supported_protocols": [
+            "devin"
+          ],
+          "model_id": "swe-2-medium",
+          "canonical_model": "swe-2-medium",
+          "family": "devin",
+          "display_name": "SWE-2 Medium",
+          "capabilities": [
+            "tool_use"
+          ],
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-07,
+            "output": 2.5e-06,
+            "cache_read": 5e-08,
+            "time_tiers": [
+              {
+                "start_at": 1798790400,
+                "input": 3e-06,
+                "output": 1.5e-05,
+                "cache_read": 3e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794026233,
+          "supported_protocols": [
+            "devin"
+          ],
+          "model_id": "swe-check",
+          "canonical_model": "swe-check",
+          "family": "devin",
+          "display_name": "SWE-check",
+          "capabilities": [
+            "tool_use"
+          ],
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "free": true,
+            "input": 0.0,
+            "output": 0.0
+          }
+        }
+      ]
+    }
+  ]
+}

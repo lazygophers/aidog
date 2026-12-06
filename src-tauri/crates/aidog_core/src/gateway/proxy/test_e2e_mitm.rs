@@ -45,6 +45,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 /// 测试用 ProxyState（内存 DB + 空 middleware/scheduler）。
 async fn make_state_with_ca() -> (Arc<ProxyState>, RootCa) {
     let db = test_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["claude_code", "anthropic"]).await;
     let ca = create_and_store_root_ca(&db)
         .await
         .expect("create root CA in test db");

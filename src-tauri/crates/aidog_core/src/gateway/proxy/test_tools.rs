@@ -45,7 +45,7 @@ fn tools_url_matches_exact_and_variants() {
 #[test]
 fn tools_endpoint_predicate_follows_registry() {
     // glm 的 web_search 端点随智谱包（装入缓存）；其余来自 bundled registry（票 18）
-    let _zhipu = aidog_db::test_support::zhipu_cache_blocking();
+    let _zhipu = aidog_db::test_support::all_packages_cache_blocking();
     assert!(is_tools_endpoint("/v1/tools/search"));
     assert!(is_tools_endpoint("/v1/tools/fetch"));
     assert!(is_tools_endpoint("/api/paas/v4/web_search"));
@@ -150,7 +150,7 @@ async fn spawn_capture_upstream(status: u16, body: &'static str) -> (String, Arc
 /// 装「bundled 克隆 + 指定协议 tools_endpoints 重定向到 stub」的 preset 文档（保留其余字段，
 /// 其它测试读到与 bundled 等价数据）。测完须 `invalidate_presets_cache()` 恢复回落。
 fn store_tools_preset_redirect(stub: &str, codes: &[&str]) {
-    let mut doc = crate::gateway::registry::presets().clone();
+    let mut doc = aidog_db::test_support::package_presets().clone();
     let protos = doc.get_mut("protocols").and_then(|p| p.as_object_mut()).unwrap();
     for c in codes {
         let po = protos.get_mut(*c).and_then(|p| p.as_object_mut()).unwrap();
@@ -573,6 +573,7 @@ async fn e2e_connect_failure_skips_sibling_same_base_url() {
 #[tokio::test]
 async fn e2e_no_tools_platform_returns_404() {
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    crate::gateway::registry::store_presets_cache(aidog_db::test_support::package_presets().clone());
     let (db, dir) = three_file_db().await;
     let state = make_state(db).await;
     // anthropic 平台无 tools_endpoints 声明；分流仍触发（bundled registry 有该 path 声明），
@@ -768,6 +769,7 @@ async fn e2e_tool_fee_deducted_from_cny_balance() {
 #[tokio::test]
 async fn e2e_chat_server_tool_use_fee_deducted_from_balance() {
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    crate::gateway::registry::store_presets_cache(aidog_db::test_support::package_presets().clone());
     let (db, _dir) = three_file_db().await;
     let state = make_state(db).await;
     let (stub, _) = spawn_capture_upstream(
@@ -841,7 +843,9 @@ async fn spawn_dead_base() -> String {
 /// 链式多次调用可把多个协议分别指向不同 stub（store_tools_preset_redirect 每次从
 /// bundled 克隆，链式调用会互相覆盖）。
 fn store_tools_redirect_accum(stub: &str, codes: &[&str]) {
-    let mut doc = crate::gateway::registry::effective_presets().as_ref().clone();
+    let mut doc = crate::gateway::registry::cached_presets()
+        .map(|(d, _)| d.as_ref().clone())
+        .unwrap_or_else(|| aidog_db::test_support::package_presets().clone());
     let protos = doc.get_mut("protocols").and_then(|p| p.as_object_mut()).unwrap();
     for c in codes {
         let po = protos.get_mut(*c).and_then(|p| p.as_object_mut()).unwrap();
@@ -997,6 +1001,7 @@ async fn lock_tools_success_resets_state() {
 #[tokio::test]
 async fn exhausted_503_lock_tools() {
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    crate::gateway::registry::store_presets_cache(aidog_db::test_support::package_presets().clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let dead = format!("http://{}", listener.local_addr().unwrap());
     drop(listener);

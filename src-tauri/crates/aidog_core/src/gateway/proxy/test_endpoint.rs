@@ -698,8 +698,8 @@ fn select_endpoint_for_model_respects_supported_protocols() {
     };
 
     // commandcode 形状：anthropic + openai 双端点，deepseek 只支持 openai 系（registry 实数据）
-    let sup = aidog_db::model_supported_protocols("commandcode", "deepseek/deepseek-v4-flash")
-        .expect("registry 实数据应有该条目");
+    let sup = aidog_db::test_support::package_supported_protocols("commandcode", "deepseek/deepseek-v4-flash")
+        .expect("commandcode 包实数据应有该条目");
     assert!(!sup.contains(&Protocol::Anthropic));
     let cc = vec![
         ep(Protocol::Anthropic, "https://api.commandcode.ai/provider/v1"),
@@ -712,16 +712,16 @@ fn select_endpoint_for_model_respects_supported_protocols() {
     );
     // 模型约束版改选 openai 端点（converter 跨协议转换出站）
     assert_eq!(
-        sel_model(&cc, &Protocol::Anthropic, sup).unwrap().protocol,
+        sel_model(&cc, &Protocol::Anthropic, &sup).unwrap().protocol,
         Protocol::OpenAI
     );
 
     // 模型支持集含 anthropic（如 claude 条目）：行为与无约束版一致
     let claude_sup =
-        aidog_db::model_supported_protocols("commandcode", "claude-sonnet-5-5").unwrap();
+        aidog_db::test_support::package_supported_protocols("commandcode", "claude-sonnet-5-5").unwrap();
     assert!(claude_sup.contains(&Protocol::Anthropic));
     assert_eq!(
-        sel_model(&cc, &Protocol::Anthropic, claude_sup).unwrap().protocol,
+        sel_model(&cc, &Protocol::Anthropic, &claude_sup).unwrap().protocol,
         Protocol::Anthropic
     );
 }

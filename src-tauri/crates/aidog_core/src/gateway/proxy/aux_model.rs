@@ -816,7 +816,7 @@ async fn aux_attempt(
         );
         let ep = select_endpoint_for_openai_family_model(
             &route.platform.endpoints,
-            supported.unwrap_or(&[]),
+            supported.as_deref().unwrap_or(&[]),
         );
         (
             ep.map(|e| e.base_url.clone())

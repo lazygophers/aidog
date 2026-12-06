@@ -143,70 +143,83 @@ pub fn bundled_model_entries() -> &'static [ModelEntry] {
     })
 }
 
-/// 编译期内置 registry 的模型条目 `supported_protocols` 查询：`(platform_code, model_id)` →
-/// 解析后的 wire 协议集（schema 必填非空，2026-10-01 起）。`None` = bundled 无该条目（用户自建
-/// 平台 / 条目缺数据）**或条目值属推断回填**，调用方按「不约束」处理。路由层用它过滤「端点
-/// 协议服务不了的模型」（4dbbc7c4：OSS 模型被打到 anthropic-only 端点 400）。推断判定
-/// （issue 185）：条目值恰等于该平台 `endpoints.default` 协议并集 = registry 缺省规则的
-/// 回填值、非第一方数据，返回 None（宁可不过滤，不可误排除）。registry 只读内置、无远程
-/// 同步，DB 镜像 `model_entry` 无该列，bundled 即真值源。
-pub fn model_supported_protocols(platform_code: &str, model_id: &str) -> Option<&'static [Protocol]> {
-    static SUPPORTED: OnceLock<std::collections::HashMap<(String, String), Vec<Protocol>>> =
-        OnceLock::new();
-    SUPPORTED
-        .get_or_init(|| {
-            crate::registry::bundled_model_files()
-                .iter()
-                .filter_map(|(code, _file, raw)| {
-                    let v: serde_json::Value = serde_json::from_str(raw).ok()?;
-                    let model_id = v.get("model_id")?.as_str()?.to_string();
-                    let list: Vec<Protocol> = v
-                        .get("supported_protocols")?
-                        .as_array()?
-                        .iter()
-                        .filter_map(|p| p.as_str())
-                        .map(Protocol::from_db_str)
-                        .filter(|p| !matches!(p, Protocol::Unknown))
-                        .collect();
-                    // 推断回填判定（issue 185）：恰等于平台端点并集的值不是第一方数据，不约束
-                    if platform_default_endpoint_union()
-                        .get(*code)
-                        .is_some_and(|u| same_protocol_set(u, &list))
-                    {
-                        return None;
-                    }
-                    Some(((code.to_string(), model_id), list))
-                })
-                .collect()
-        })
+type SupportedMap = std::collections::HashMap<(String, String), std::sync::Arc<[Protocol]>>;
+
+/// 运行期 `supported_protocols` 索引：由 [`refresh_presets_cache`] 从 DB 镜像表（`model_entry.price_data`
+/// 存条目原文）与当前 preset 文档重建。平台与模型数据都由插件包提供，编译期 registry 不再承载。
+static SUPPORTED_RT: std::sync::RwLock<Option<std::sync::Arc<SupportedMap>>> = std::sync::RwLock::new(None);
+
+/// 测试用：直接装 / 清运行期 supported 索引（生产路径只经 `refresh_presets_cache`）。
+pub(crate) fn set_supported_index(map: Option<SupportedMap>) {
+    if let Ok(mut guard) = SUPPORTED_RT.write() {
+        *guard = map.map(std::sync::Arc::new);
+    }
+}
+
+/// 模型条目 `supported_protocols` 查询：`(platform_code, model_id)` → 解析后的 wire 协议集
+/// （schema 必填非空）。`None` = 无该条目（用户自建平台 / 条目缺数据 / 缓存未装载）**或条目值属推断回填**，
+/// 调用方按「不约束」处理。路由层用它过滤「端点协议服务不了的模型」（4dbbc7c4：OSS 模型被打到
+/// anthropic-only 端点 400）。推断判定（issue 185）：条目值恰等于该平台 `endpoints.default` 协议并集 =
+/// registry 缺省规则的回填值、非第一方数据，不收录（宁可不过滤，不可误排除）。
+pub fn model_supported_protocols(platform_code: &str, model_id: &str) -> Option<std::sync::Arc<[Protocol]>> {
+    let guard = SUPPORTED_RT.read().ok()?;
+    guard
+        .as_ref()?
         .get(&(platform_code.to_string(), model_id.to_string()))
-        .map(|v| v.as_slice())
+        .cloned()
+}
+
+/// 由模型条目原文 + preset 文档构建 supported 索引（纯函数，测试直接调用）。
+pub(crate) fn build_supported_map<'a>(
+    rows: impl IntoIterator<Item = (&'a str, &'a str)>,
+    presets_doc: &serde_json::Value,
+) -> SupportedMap {
+    let union = platform_default_endpoint_union(presets_doc);
+    rows.into_iter()
+        .filter_map(|(code, raw)| {
+            let v: serde_json::Value = serde_json::from_str(raw).ok()?;
+            let model_id = v.get("model_id")?.as_str()?.to_string();
+            let list: Vec<Protocol> = v
+                .get("supported_protocols")?
+                .as_array()?
+                .iter()
+                .filter_map(|p| p.as_str())
+                .map(Protocol::from_db_str)
+                .filter(|p| !matches!(p, Protocol::Unknown))
+                .collect();
+            // 推断回填判定（issue 185）：恰等于平台端点并集的值不是第一方数据，不约束
+            if union.get(code).is_some_and(|u| same_protocol_set(u, &list)) {
+                return None;
+            }
+            Some(((code.to_string(), model_id), list.into()))
+        })
+        .collect()
 }
 
 /// 各平台预设 `endpoints.default` 的协议并集（CLAUDE.md registry 缺省规则：缺省 =
 /// 该平台 endpoints.default 的 protocol 并集，属推断值）。
-fn platform_default_endpoint_union() -> &'static std::collections::HashMap<&'static str, Vec<Protocol>> {
-    static UNION: OnceLock<std::collections::HashMap<&'static str, Vec<Protocol>>> =
-        OnceLock::new();
-    UNION.get_or_init(|| {
-        crate::registry::bundled_platform_files()
-            .iter()
-            .filter_map(|(code, raw)| {
-                let v: serde_json::Value = serde_json::from_str(raw).ok()?;
-                let arr = v.get("endpoints")?.get("default")?.as_array()?;
-                let mut ps: Vec<Protocol> = Vec::new();
-                for e in arr {
-                    if let Some(s) = e.get("protocol").and_then(|p| p.as_str()) {
-                        let p = Protocol::from_db_str(s);
-                        if !matches!(p, Protocol::Unknown) && !ps.contains(&p) {
-                            ps.push(p);
-                        }
+fn platform_default_endpoint_union(
+    doc: &serde_json::Value,
+) -> std::collections::HashMap<String, Vec<Protocol>> {
+    let Some(protocols) = doc.get("protocols").and_then(|p| p.as_object()) else {
+        return Default::default();
+    };
+    protocols
+        .iter()
+        .filter_map(|(code, v)| {
+            let arr = v.get("endpoints")?.get("default")?.as_array()?;
+            let mut ps: Vec<Protocol> = Vec::new();
+            for e in arr {
+                if let Some(s) = e.get("protocol").and_then(|p| p.as_str()) {
+                    let p = Protocol::from_db_str(s);
+                    if !matches!(p, Protocol::Unknown) && !ps.contains(&p) {
+                        ps.push(p);
                     }
                 }
-                (!ps.is_empty()).then_some((*code, ps))
-            })
-            .collect()
-    })
+            }
+            (!ps.is_empty()).then_some((code.clone(), ps))
+        })
+        .collect()
 }
 
 /// 无序集合相等（n ≤ 8，逐元素 contains 足够）。
@@ -766,6 +779,29 @@ pub fn prune_model_entries<'a>(
     }
 }
 
+/// 用户已有（未删除）平台所用的平台 code 集合。`platform.platform_type` 存裸 code 或 JSON 编码串，
+/// 两种形态都归一成裸 code。灌种 prune 与「缺插件清单」共用这一处。
+#[track_caller]
+pub fn platform_codes_in_use(
+    db: &Db,
+) -> impl std::future::Future<Output = Result<std::collections::HashSet<String>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_platform_traced(None, __db_caller, move |conn| {
+            let mut stmt =
+                conn.prepare("SELECT DISTINCT platform_type FROM platform WHERE deleted_at = 0")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<SqlResult<Vec<_>>>()?;
+            Ok(rows
+                .into_iter()
+                .map(|t| t.trim().trim_matches('"').to_string())
+                .filter(|t| !t.is_empty())
+                .collect())
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
 /// 删 DB 里已不在远程清单的**内置来源** platform_preset 镜像行（上游下架平台时跟随清理；
 /// 与 prune_model_entries 对称——此前只 prune model_entry，死平台 preset 滞留下拉
 /// 直到二进制升级，审计发现 20）。插件外装行不被清理（#264）。
@@ -953,7 +989,16 @@ pub async fn preset_entry(db: &Db, code: &str) -> Result<Option<serde_json::Valu
 /// 把 DB 里的 preset 合并视图装进进程内缓存，供热路径 `effective_presets()` 同步读取。
 /// 启动时与每轮 registry / logo 同步写库之后各跑一次。
 pub async fn refresh_presets_cache(db: &Db) -> Result<(), String> {
-    crate::registry::store_presets_cache(presets_doc_value_inner(db, false).await?);
+    let doc = presets_doc_value_inner(db, false).await?;
+    let entries = select_model_entries(db, None).await?;
+    let map = build_supported_map(
+        entries.iter().map(|e| (e.platform_code.as_str(), e.price_data.as_str())),
+        &doc,
+    );
+    crate::registry::store_presets_cache(doc);
+    if let Ok(mut guard) = SUPPORTED_RT.write() {
+        *guard = Some(std::sync::Arc::new(map));
+    }
     Ok(())
 }
 

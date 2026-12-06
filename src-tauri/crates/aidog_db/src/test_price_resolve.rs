@@ -520,17 +520,13 @@ async fn mirror_platform_borrows_official_price() {
 }
 
 #[tokio::test]
-async fn resolve_price_falls_back_to_bundled_when_db_empty() {
+async fn resolve_price_falls_back_to_settings_when_db_empty() {
     let db = test_db().await;
-    // DB 未同步 → get_model_entry 回落编译期 registry，而非直接掉进 settings fallback
+    // DB 未同步且编译期 registry 已空（平台数据在插件包里）→ 落到 settings 兜底单价。
     let r = resolve_price(&db, "kimi", "kimi-k3", 3.0, 3.0, 0, 0, false)
         .await
         .unwrap();
-    assert_ne!(
-        r.price.source, "fallback",
-        "DB 未同步时应命中 bundled registry 兜底"
-    );
-    assert!(r.price.input_cost_per_token > 0.0);
+    assert_eq!(r.price.source, "fallback");
 }
 
 #[tokio::test]

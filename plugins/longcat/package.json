@@ -1,0 +1,154 @@
+{
+  "id": "longcat",
+  "name": {
+    "zh-Hans": "LongCat",
+    "en-US": "LongCat",
+    "ar-SA": "LongCat",
+    "fr-FR": "LongCat",
+    "de-DE": "LongCat",
+    "ru-RU": "LongCat",
+    "ja-JP": "LongCat",
+    "es-ES": "LongCat"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "LongCat 平台预设与模型条目",
+    "en-US": "LongCat platform presets and model entries",
+    "ar-SA": "إعدادات منصة LongCat المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles LongCat",
+    "de-DE": "LongCat-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы LongCat и записи моделей",
+    "ja-JP": "LongCat プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de LongCat"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "longcat",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "longcat",
+      "preset": {
+        "last_updated": 1794657886,
+        "holiday_calendar": "CN",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.longcat.chat/anthropic"
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://api.longcat.chat/openai/v1"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "LongCat-2.0"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "LongCat-2.0",
+            "LongCat-2.5-Preview"
+          ]
+        },
+        "name": {
+          "en-US": "Longcat",
+          "zh-Hans": "Longcat（龙猫）",
+          "ar-SA": "Longcat",
+          "fr-FR": "Longcat",
+          "de-DE": "Longcat",
+          "ru-RU": "Longcat",
+          "ja-JP": "Longcat（竜猫）",
+          "es-ES": "Longcat"
+        },
+        "source_urls": {
+          "docs": "https://longcat.chat/",
+          "pricing": "https://longcat.chat/platform/docs/APIPayAsYouGo.html"
+        },
+        "homepage": "https://longcat.chat",
+        "logo_url": "",
+        "keywords": [
+          "longcat",
+          "龙猫",
+          "longmao",
+          "lm"
+        ],
+        "color": "#29E154"
+      },
+      "models": [
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "LongCat-2.0",
+          "display_name": "LongCat 2.0",
+          "canonical_model": "LongCat-2.0",
+          "family": "longcat",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 131072,
+          "max_output_tokens": 32768,
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.16e-06,
+            "output": 8.64e-06,
+            "cache_read": 4.32e-08
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "LongCat-2.5-Preview",
+          "display_name": "LongCat-2.5-Preview",
+          "canonical_model": "longcat-2.5-preview",
+          "family": "longcat",
+          "version": "2.5",
+          "capabilities": [
+            "text"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 131072,
+          "max_output_tokens": 262144,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.16e-06,
+            "output": 8.64e-06,
+            "cache_read": 4.32e-08
+          }
+        }
+      ]
+    }
+  ]
+}

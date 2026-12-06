@@ -3,7 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import Ajv from "ajv";
 
-const registry = new URL("../src-tauri/defaults/registry/", import.meta.url);
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { explodePluginRegistry } from "./plugin-registry.mjs";
+
+// 平台数据在插件包里：把包展开成 registry 目录当夹具。
+const fixture = explodePluginRegistry(mkdtempSync(join(tmpdir(), "aidog-plugin-fixture-")));
+process.on("exit", () => rmSync(fixture, { recursive: true, force: true }));
+const registry = pathToFileURL(fixture + "/");
 const read = (path) => JSON.parse(readFileSync(new URL(path, registry), "utf8"));
 
 test("calendar reset modes are validated by the platform schema", () => {

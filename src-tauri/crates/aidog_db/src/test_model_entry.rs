@@ -96,7 +96,7 @@ async fn list_filters_by_platform_and_orders_stably() {
     .unwrap();
 
     let all = list_model_entries(&db, None).await.unwrap();
-    assert_eq!(all.len(), bundled_model_entries().len());
+    assert_eq!(all.len(), 3, "编译期 registry 已空，只有 DB 行");
     let keys = all
         .iter()
         .map(|e| (e.platform_code.as_str(), e.model_id.as_str()))
@@ -107,13 +107,7 @@ async fn list_filters_by_platform_and_orders_stably() {
     assert!(keys.contains(&("kimi", "kimi-k3")));
 
     let one = list_model_entries(&db, Some("kimi")).await.unwrap();
-    assert_eq!(
-        one.len(),
-        bundled_model_entries()
-            .iter()
-            .filter(|e| e.platform_code == "kimi")
-            .count()
-    );
+    assert_eq!(one.len(), 2);
     assert!(one.iter().all(|e| e.platform_code == "kimi"));
     // 不存在的平台没有 bundled 基线 → 返回空。
     assert!(
@@ -255,65 +249,20 @@ async fn prune_model_entries_removes_only_keys_absent_from_registry() {
     assert!(get_model_entry(&db, "remove", "remove-1").await.unwrap().is_none());
 }
 
+/// 平台数据已全部迁入插件包：编译期 registry 为空，DB 也空时各读取入口返回空，不 panic。
 #[tokio::test]
-async fn bundled_fallback_serves_empty_db() {
+async fn empty_registry_and_empty_db_serve_nothing() {
     let db = test_db().await;
     assert_eq!(count_model_entries(&db).await.unwrap(), 0);
-
-    let all = list_model_entries(&db, None).await.unwrap();
-    assert!(!all.is_empty(), "DB 空时应回落编译期内置 registry");
-    assert_eq!(all.len(), bundled_model_entries().len());
-
-    let presets = list_platform_presets(&db).await.unwrap();
-    assert_eq!(presets.len(), bundled_platform_presets().len());
-    assert!(presets.iter().any(|p| p.code == "anthropic"));
-
-    let sample = &bundled_model_entries()[0];
-    let got = get_model_entry(&db, &sample.platform_code, &sample.model_id)
-        .await
-        .unwrap();
-    assert_eq!(got.map(|e| e.model_id), Some(sample.model_id.clone()));
-
+    assert!(bundled_model_entries().is_empty());
+    assert!(bundled_platform_presets().is_empty());
+    assert!(list_model_entries(&db, None).await.unwrap().is_empty());
+    assert!(list_platform_presets(&db).await.unwrap().is_empty());
+    assert!(get_model_entry(&db, "kimi", "kimi-k3").await.unwrap().is_none());
     let snap = model_info_snapshot(&db).await.unwrap();
-    assert!(snap.bundled);
-    assert!(!snap.groups.is_empty());
-    assert!(!snap.platforms.is_empty());
-}
-
-#[tokio::test]
-async fn db_rows_override_same_key_and_preserve_bundled_missing_rows() {
-    let db = test_db().await;
-    let bundled = bundled_model_entries();
-    let db_row = &bundled[0];
-    let missing_row = &bundled[1];
-    let mut override_row = db_row.clone();
-    override_row.family = "db-override".to_string();
-
-    upsert_model_entries(&db, vec![override_row]).await.unwrap();
-
-    let all = list_model_entries(&db, None).await.unwrap();
-    assert_eq!(all.len(), bundled.len());
-    assert_eq!(
-        all.iter()
-            .find(|e| e.platform_code == db_row.platform_code && e.model_id == db_row.model_id)
-            .unwrap()
-            .family,
-        "db-override"
-    );
-    assert!(all.iter().any(|e| {
-        e.platform_code == missing_row.platform_code && e.model_id == missing_row.model_id
-    }));
-
-    let snap = model_info_snapshot(&db).await.unwrap();
-    assert!(snap.bundled, "部分 DB 同步仍包含 bundled 条目");
-    let expected_groups = bundled
-        .iter()
-        .map(|e| e.canonical_model.as_str())
-        .collect::<std::collections::BTreeSet<_>>()
-        .len();
-    assert_eq!(snap.groups.len(), expected_groups);
-    // 平台预设表仍为空 → 该维度独立回落 bundled。
-    assert_eq!(snap.platforms.len(), bundled_platform_presets().len());
+    assert!(!snap.bundled);
+    assert!(snap.groups.is_empty());
+    assert!(snap.platforms.is_empty());
 }
 
 #[tokio::test]
@@ -494,12 +443,17 @@ fn from_json_defaults_canonical_to_model_id() {
     assert!(model_entry_from_json("glm", "not json").is_none());
 }
 
+/// 插件包里的模型条目与平台预设形状良好（原编译期 registry 同名断言的包版本）。
 #[test]
-fn bundled_registry_entries_are_wellformed() {
-    let entries = bundled_model_entries();
+fn package_registry_entries_are_wellformed() {
+    let entries: Vec<ModelEntry> = crate::test_support::package_model_files()
+        .iter()
+        .filter_map(|(code, _, raw)| model_entry_from_json(code, raw))
+        .collect();
+    assert_eq!(entries.len(), crate::test_support::package_model_files().len(), "有条目解析失败");
     assert!(
         entries.len() > 500,
-        "registry 现有 900+ 模型条目，实测 {}",
+        "插件包现有 900+ 模型条目，实测 {}",
         entries.len()
     );
     assert!(
@@ -508,10 +462,10 @@ fn bundled_registry_entries_are_wellformed() {
             .all(|e| !e.model_id.is_empty() && !e.canonical_model.is_empty())
     );
     assert!(entries.iter().all(|e| !e.platform_code.is_empty()));
-    let presets = bundled_platform_presets();
-    assert!(presets.iter().all(|p| p.preset_data.starts_with('{')));
+    let presets = crate::test_support::package_platform_files();
+    assert!(presets.iter().all(|(_, text)| text.starts_with('{')));
     assert!(
-        presets.windows(2).all(|w| w[0].code < w[1].code),
+        presets.windows(2).all(|w| w[0].0 < w[1].0),
         "code 升序且无重复"
     );
 }
@@ -547,11 +501,7 @@ async fn presets_doc_json_prefers_db_over_bundled() {
         "同 code 以 DB 行为准"
     );
     // 票 13-C：DB 里没有的协议由 bundled 补齐，不能整篇接管
-    assert_eq!(protocols.len(), bundled_platform_presets().len());
-    assert!(
-        protocols["anthropic"]["homepage"].is_string(),
-        "DB 缺的协议须由 bundled 补齐"
-    );
+    assert_eq!(protocols.len(), 1, "编译期 registry 为空，文档只含 DB 行");
     assert!(
         doc["last_updated"].as_i64().unwrap_or(0) > 0,
         "last_updated 取行 updated_at 最大值（秒）"
@@ -559,7 +509,7 @@ async fn presets_doc_json_prefers_db_over_bundled() {
 
     // 同一条链在 list 视图上同样是并集
     let rows = list_platform_presets(&db).await.unwrap();
-    assert_eq!(rows.len(), bundled_platform_presets().len());
+    assert_eq!(rows.len(), 1);
     assert!(
         rows.iter()
             .find(|p| p.code == "kimi")
@@ -569,20 +519,11 @@ async fn presets_doc_json_prefers_db_over_bundled() {
     );
 }
 
-/// 票 13-H：单协议查询不重建整篇文档，DB 行优先、缺失回落 bundled。
+/// 票 13-H：单协议查询不重建整篇文档，只读 DB 行（编译期 registry 为空，无 bundled 回落）。
 #[tokio::test]
-async fn preset_entry_reads_single_row_with_bundled_fallback() {
+async fn preset_entry_reads_single_row() {
     let db = test_db().await;
-    assert!(
-        preset_entry(&db, "anthropic").await.unwrap().is_some(),
-        "DB 空 → 回落 bundled"
-    );
-    assert!(
-        preset_entry(&db, "__never_exists__")
-            .await
-            .unwrap()
-            .is_none()
-    );
+    assert!(preset_entry(&db, "anthropic").await.unwrap().is_none(), "DB 空且无 bundled → None");
 
     upsert_platform_presets(
         &db,
@@ -596,60 +537,8 @@ async fn preset_entry_reads_single_row_with_bundled_fallback() {
     .unwrap();
     let v = preset_entry(&db, "anthropic").await.unwrap().expect("row");
     assert_eq!(v["logo_url"], "newslug");
-    // 未同步的协议照旧由 bundled 供给
-    assert!(preset_entry(&db, "openai").await.unwrap().is_some());
-
-    // 同步源比二进制旧时不得覆盖：旧行读回来仍是 bundled 那份（与 merge_presets_doc 同规则）
-    upsert_platform_presets(
-        &db,
-        vec![PlatformPreset {
-            code: "kimi_coding".into(),
-            preset_data: r#"{"last_updated":1,"logo_url":"stale"}"#.into(),
-            updated_at: 0,
-        }],
-    )
-    .await
-    .unwrap();
-    let v = preset_entry(&db, "kimi_coding")
-        .await
-        .unwrap()
-        .expect("entry");
-    assert_ne!(v["logo_url"], "stale", "旧行不得盖掉更新的 bundled");
-    assert!(
-        v["quota_scripts"].is_array(),
-        "bundled 的 quota_scripts 须仍可见"
-    );
-}
-
-/// 票 13-E：bundled 兜底逐键生效——首轮只成功一部分，失败那批仍读得到内置价，
-/// 不会因为「表已非空」就整批掉进 fallback。
-#[tokio::test]
-async fn bundled_fallback_is_per_key_not_whole_table() {
-    let db = test_db().await;
-    let sample = &bundled_model_entries()[0];
-    // 只同步了一个无关条目 → 表非空
-    upsert_model_entries(
-        &db,
-        vec![entry("zzz-only", "zzz-model", "zzz-model", false)],
-    )
-    .await
-    .unwrap();
-    assert!(count_model_entries(&db).await.unwrap() > 0);
-
-    let got = get_model_entry(&db, &sample.platform_code, &sample.model_id)
-        .await
-        .unwrap();
-    assert_eq!(
-        got.map(|e| e.model_id),
-        Some(sample.model_id.clone()),
-        "该键 DB 缺失 → 回落 bundled"
-    );
-    assert!(
-        get_model_entry(&db, "zzz-only", "no-such-model")
-            .await
-            .unwrap()
-            .is_none()
-    );
+    assert!(preset_entry(&db, "openai").await.unwrap().is_none(), "未同步的协议无回落");
+    assert!(preset_entry(&db, "__never_exists__").await.unwrap().is_none());
 }
 
 /// 票 13-I：`pricing_only` 来源不能当聚合行的代表平台（用户根本选不到）。
@@ -964,9 +853,8 @@ async fn delisted_mirror_cleanup_keeps_sideload_rows_across_reopen() {
 #[tokio::test]
 async fn preset_entry_sideload_row_beats_newer_bundled() {
     let db = test_db().await;
-    let bundled_stamp = crate::registry::presets()["protocols"]["kimi"]["last_updated"]
-        .as_i64()
-        .expect("bundled kimi 须带 last_updated");
+    // 编译期 registry 已空：用固定戳模拟「bundled 戳更新」的历史场景（机制保留）。
+    let bundled_stamp = 2_000_000_000_i64;
     let sideload = format!(
         r#"{{"last_updated":{},"homepage":"https://sideload-preset-entry"}}"#,
         bundled_stamp - 1000

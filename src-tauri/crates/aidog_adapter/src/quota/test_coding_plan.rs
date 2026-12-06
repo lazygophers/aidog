@@ -6,9 +6,9 @@ use super::script::{CustomQueryCtx, run_custom_query};
 use super::test_stub::{spawn_capture, spawn_stub};
 use aidog_db::registry;
 
-/// glm* 的脚本随内置智谱包，不在编译期 registry：脚本一律从「内置 + 智谱包」合并文档取（纯函数，不碰全局缓存）。
+/// 脚本一律从全部插件包合成的文档取（纯函数，不碰全局缓存）。
 fn script_for(code: &str) -> String {
-    registry::quota_scripts_in(&aidog_db::test_support::zhipu_presets_doc(), code)
+    registry::quota_scripts_in(aidog_db::test_support::package_presets(), code)
         .unwrap_or_default()
         .into_iter()
         .next()
@@ -538,6 +538,7 @@ use aidog_db::models::{CreatePlatform, Protocol};
 
 #[tokio::test]
 async fn draft_magpie_account_is_used_without_persisting_platform_settings() {
+    let _cache = aidog_db::test_support::all_packages_cache().await;
     let (db, _temp_dir) = aidog_db::test_support::three_file_db().await;
     let (stub, requests) = crate::quota::test_stub::spawn_capture(vec![
         ("/", 200, r#"{"data":[{"name":"draft-account","kind":"balance","balance":"12 USD"}]}"#),

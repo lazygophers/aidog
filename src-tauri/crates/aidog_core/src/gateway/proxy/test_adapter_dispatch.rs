@@ -301,7 +301,10 @@ async fn outbound_body_for_model(platform_type: Protocol, ep: Protocol, gk: &str
 async fn outbound_body_with(platform_type: Protocol, ep: Protocol, gk: &str, req_body: serde_json::Value) -> serde_json::Value {
     let resp_ok = if ep == Protocol::Anthropic { ANTHROPIC_OK } else { OPENAI_OK };
     let (upstream, hits) = spawn_recording_upstream(resp_ok).await;
-    let state = make_state(test_db().await).await;
+    let db = test_db().await;
+    // 强制思考 / 最大输出等出站闸门读 model_entry：装入各厂商包的模型行（编译期 registry 已空）。
+    aidog_db::test_support::seed_package_rows(&db, &["kimi", "kimi_en", "minimax", "minimax_en", "deepseek", "openai", "anthropic"]).await;
+    let state = make_state(db).await;
     // 厂商直连协议建库端点被锁成 preset 域名，用 fixture 直写 DB 指向本地假上游
     let pid = aidog_db::test_support::create_platform_at_fake_upstream(
         &state.db,

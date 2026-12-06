@@ -326,6 +326,8 @@ async fn raw_protocol_plugin_chat_end_to_end() {
         assert_eq!(outbound["max_tokens"], 64);
     }
 
+    // 日志经队列异步落库：读行前先冲队列，否则读到的是首写的待完成行（est_cost 尚未回填）。
+    super::log::flush_log_queue(&state).await;
     let summary = aidog_logs::list_proxy_logs(&state.db, 100, 0).await.unwrap();
     let summary = summary.first().expect("成功请求落 proxy_log").clone();
     let row = aidog_logs::get_proxy_log(&state.db, &summary.id).await.unwrap().unwrap();

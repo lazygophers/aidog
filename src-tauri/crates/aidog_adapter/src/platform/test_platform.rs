@@ -7,13 +7,13 @@ use crate::types::{ChatRequest, ChatStreamEvent};
 use aidog_db::models::Protocol;
 use serde_json::{json, Value};
 
-/// 门禁（issue 68）：registry 全量平台（含无内置默认端点的 devin / newapi / passthrough）
+/// 门禁（issue 68）：插件包全量平台（含无内置默认端点的 devin / newapi / passthrough）
 /// 都有适配器注册项；收集全量缺失后一次报错，不逐条 panic。
 #[test]
 fn every_registry_platform_has_adapter_registration() {
-    let missing: Vec<&str> = aidog_db::bundled_platform_files()
+    let missing: Vec<&str> = aidog_db::test_support::package_platform_files()
         .iter()
-        .map(|(code, _)| *code)
+        .map(|(code, _)| code.as_str())
         .filter(|code| super::lookup(code).is_none())
         .collect();
     assert!(

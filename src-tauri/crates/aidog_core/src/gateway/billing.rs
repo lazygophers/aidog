@@ -511,6 +511,7 @@ mod tests {
     /// 可经 default_tools_pricing 取到（无 DB 时回落编译期内置那份）。
     #[test]
     fn default_tools_pricing_reads_bundled_registry() {
+    let _cache = aidog_db::test_support::all_packages_cache_blocking();
         let ds = default_tools_pricing("deepseek").expect("deepseek tools_pricing bundled");
         assert_eq!(ds["search"]["per_1000"].as_f64(), Some(0.75));
         assert_eq!(ds["search"]["currency"].as_str(), Some("USD"));
@@ -533,7 +534,7 @@ mod tests {
         for (code, eps) in expected {
             // 纯函数直读 bundled（不经 effective_presets 缓存）：tools 端到端测试会向全局
             // cache 装 stub 文档，本测试不与其互踩（test_tools.rs TOOLS_E2E_LOCK 只串行自身）。
-            let m = tools_endpoints_in(crate::gateway::registry::presets(), code)
+            let m = tools_endpoints_in(aidog_db::test_support::package_presets(), code)
                 .unwrap_or_else(|| panic!("{code} tools_endpoints bundled"));
             assert_eq!(m.len(), eps.len(), "{code} key count");
             for (k, v) in *eps {
@@ -541,7 +542,7 @@ mod tests {
             }
         }
         assert!(
-            tools_endpoints_in(crate::gateway::registry::presets(), "anthropic").is_none(),
+            tools_endpoints_in(aidog_db::test_support::package_presets(), "anthropic").is_none(),
             "未声明平台返 None"
         );
     }
@@ -556,7 +557,7 @@ mod tests {
         assert_eq!(en.get("web_search").map(String::as_str), Some("https://api.z.ai/api/paas/v4/web_search"));
         assert!(
             tools_endpoints_in(crate::gateway::registry::presets(), "glm").is_none(),
-            "编译期 registry 不再带 glm"
+            "编译期 registry 已空，不再带 glm"
         );
     }
 
@@ -621,6 +622,7 @@ mod tests {
     /// web_search $10/1k USD）。1000 token fallback 价 3 $/M = 0.003，100 次 × $0.01 = 1.0。
     #[tokio::test]
     async fn calc_est_cost_merges_tool_counts() {
+    let _cache = aidog_db::test_support::all_packages_cache().await;
         use aidog_stats::DbInitTables;
         let db = Db::new(":memory:").await.expect("open memory db");
         db.init_tables().await.expect("init tables");
