@@ -28,7 +28,7 @@
 ## 签名步骤（持私钥者执行，把 `<id>` 换成包目录名）
 
 ```sh
-# 1. 签名（密码在提示处手输；产出 package.json.sig，为 minisign 文本的 base64）
+# 1. 签名（本仓密钥无密码，可加 -p "" 非交互执行；产出 package.json.sig，为 minisign 文本的 base64）
 yarn tauri signer sign -f ~/.tauri/aidog.key /Users/luoxin/persons/lyxamour/aidog/plugins/<id>/package.json
 
 # 2. 转成 aidog_plugin 验签用的 minisign 文本
