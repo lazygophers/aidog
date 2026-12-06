@@ -105,7 +105,7 @@ Foo,
 ## 5. client_type 陷阱（协议 ≠ 身份）
 
 - **Protocol** = 报文格式；**ClientType** = 模拟哪个客户端（注入 UA / `X-Stainless-*` 指纹头过上游校验）。二者正交。
-- 缺省派生：`clientTypeForProtocol`（anthropic → claude_code、openai 系 → codex_tui、其余 default）；例外平台在 endpoint 显式标 `client_type`（如官方 claude_code 直连端点标 default）。
+- 缺省派生：`clientTypeForProtocol`（anthropic → claude_code、openai 系 → codex_tui、其余 default）；例外平台在 endpoint 显式标 `client_type`（如官方 anthropic 直连端点标 default）。
 - 🔴 coding plan 上游对 client_type 有**身份白名单**（如 Kimi coding 只接 Claude Code 身份拒 Codex）：配 coding endpoint 的 client_type 要匹配上游实际白名单，别按 wire 协议想当然。
 
 ---

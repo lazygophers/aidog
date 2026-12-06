@@ -1,0 +1,54 @@
+---
+title: Upgrade notes
+description: What the upgrade handles automatically and what to clean up by hand after MITM, CONNECT tunnels and the claude_code subscription platform were removed.
+---
+
+# Upgrade notes
+
+## What was removed
+
+- MITM side-channel observation, including the AiDog root certificate (AirDog MITM CA), the decryption allowlist, the MITM page and MITM observation records.
+- CONNECT tunnels (the proxy port no longer accepts `CONNECT` requests).
+- The `claude_code` subscription platform and the matching `claude-code` plugin package. `claude_code` remains as a client type and as a client-usage reader; custom passthrough platforms are not affected.
+
+## What the upgrade does automatically
+
+- A database migration drops the MITM tables and settings, including the CA private key.
+- The `claude_code` platform and its group bindings are hard-deleted. Groups that become empty are kept.
+- Proxy log history for `claude_code` subscription requests and `http-connect` tunnels is deleted.
+- On startup, an installed `claude-code` plugin package is uninstalled.
+- When Claude Code settings are synced, an `env.HTTPS_PROXY` that points at the local AiDog proxy host and port is removed. `HTTPS_PROXY` values for other addresses and `HTTP_PROXY` are left alone.
+
+## What you need to do by hand
+
+### Remove the AiDog root certificate from the system trust store
+
+Earlier versions installed the certificate (common name `AirDog MITM CA`) into the system trust store. The upgrade does not touch the trust store, so delete it yourself.
+
+macOS:
+
+1. Open Keychain Access, select the System keychain, search the Certificates category for `AirDog`, and delete the certificate.
+2. Or run in a terminal:
+
+```bash
+sudo security delete-certificate -t -c "AirDog MITM CA" /Library/Keychains/System.keychain
+```
+
+Windows: open PowerShell or Command Prompt as administrator and run:
+
+```powershell
+certutil -delstore Root "AirDog MITM CA"
+```
+
+You can also delete the certificate with the same name under "Trusted Root Certification Authorities" in `certmgr.msc`.
+
+Linux (Debian family; earlier versions wrote `/usr/local/share/ca-certificates/aidog-ca.crt`):
+
+```bash
+sudo rm -f /usr/local/share/ca-certificates/aidog-ca.crt
+sudo update-ca-certificates --fresh
+```
+
+### Clean up a leftover HTTPS_PROXY
+
+If `env` in `~/.claude/settings.json` still has an `HTTPS_PROXY` pointing at `127.0.0.1` (shaped like `http://<group name>:<password>@127.0.0.1:<port>`) and settings sync did not remove it, delete that entry. Left in place, Claude Code sends `CONNECT` requests to the local proxy and they are rejected.
