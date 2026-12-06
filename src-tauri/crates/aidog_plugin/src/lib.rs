@@ -33,8 +33,8 @@ pub use manifest::{
     Ui, KINDS,
 };
 pub use package::{
-    check_platform_code, parse_package_manifest, EntryKind, PackageEntry, PackageManifest,
-    ENTRY_KINDS,
+    check_platform_code, parse_package_manifest, EntryKind, LocalizedText, PackageEntry,
+    PackageManifest, ENTRY_KINDS, LOCALES,
 };
 pub use contract::{ensure_supported, extra_fields_policy, validate_contract, validate_raw_protocol_contract, EndpointContract, CLIENT_FORMATS, EXTRA_FIELDS_POLICIES, OPERATIONS};
 pub use runner::{

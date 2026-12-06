@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "../test/render";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, testI18n, waitFor } from "../test/render";
 
 const api = vi.hoisted(() => ({
   list: vi.fn(),
@@ -168,5 +168,52 @@ describe("PluginPackages toggle (#363)", () => {
     // 失败回滚：开关回到 checked（乐观更新撤销）。
     await waitFor(() => expect(sw.getAttribute("data-state")).toBe("checked"));
     expect(api.setEnabled).toHaveBeenCalledWith("aidog.glm-family", false);
+  });
+});
+
+describe("PluginPackages manifest locale text", () => {
+  const LOCALIZED = JSON.stringify({
+    name: { "zh-Hans": "zh name", "en-US": "Zhipu", "ja-JP": "ja name" },
+    author: { "en-US": "Zhipu AI", "zh-Hans": "zh author" },
+    description: { "en-US": "en desc", "zh-Hans": "zh desc" },
+    entries: [],
+  });
+
+  async function openDetail(manifest: string) {
+    api.list.mockResolvedValue(SUMMARY);
+    api.detail.mockResolvedValue({ ...DETAIL, package: { ...DETAIL.package, manifest_json: manifest } });
+    render(<PluginPackages />);
+    fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
+    await screen.findByTestId("pkg-detail");
+  }
+
+  const texts = () => ["name", "author", "description"].map((f) => screen.getByTestId(`pkg-detail-${f}`).textContent);
+
+  afterEach(async () => {
+    await testI18n.changeLanguage("zh-Hans");
+  });
+
+  it("shows the text of the current UI language", async () => {
+    await testI18n.changeLanguage("zh-Hans");
+    await openDetail(LOCALIZED);
+    expect(texts()).toEqual(["zh name", "zh author", "zh desc"]);
+  });
+
+  it("switching language switches the text; missing language falls back to en-US", async () => {
+    await testI18n.changeLanguage("ja-JP");
+    await openDetail(LOCALIZED);
+    expect(texts()).toEqual(["ja name", "Zhipu AI", "en desc"]);
+  });
+
+  it("falls back to any present locale when neither current language nor en-US exists", async () => {
+    await testI18n.changeLanguage("fr-FR");
+    await openDetail(JSON.stringify({ name: { "de-DE": "nur de" }, entries: [] }));
+    expect(screen.getByTestId("pkg-detail-name").textContent).toBe("nur de");
+  });
+
+  it("keeps plain string manifests working", async () => {
+    await testI18n.changeLanguage("ar-SA");
+    await openDetail(MANIFEST);
+    expect(screen.getByTestId("pkg-detail-name").textContent).toBe("glm-family");
   });
 });

@@ -3,7 +3,11 @@
 /**
  * 侧载安装预览（检查结果；确认页展示与安装校验同一条验签链）。
  */
-export type PluginSideloadPreview = { source: string, name: string, version: string, author: string, description: string, permissions: Array<string>, protocols: Array<string>, known_protocols: Array<string>, official: boolean, trusted: boolean, 
+export type PluginSideloadPreview = { source: string, 
+/**
+ * 纯字符串或「语言代码 → 文本」对象，原样交前端按当前语言取值。
+ */
+name: string | Record<string, string>, version: string, author: string | Record<string, string>, description: string | Record<string, string>, permissions: Array<string>, protocols: Array<string>, known_protocols: Array<string>, official: boolean, trusted: boolean, 
 /**
  * 命中受信作者时为其指纹，否则空串。
  */

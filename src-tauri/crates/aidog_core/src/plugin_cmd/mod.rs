@@ -231,10 +231,14 @@ pub struct TrustedAuthorInfo {
 #[ts(export, export_to = "../../../../src/services/api/types/generated/")]
 pub struct PluginSideloadPreview {
     pub source: String,
-    pub name: String,
+    /// 纯字符串或「语言代码 → 文本」对象，原样交前端按当前语言取值。
+    #[ts(type = "string | Record<string, string>")]
+    pub name: aidog_plugin::LocalizedText,
     pub version: String,
-    pub author: String,
-    pub description: String,
+    #[ts(type = "string | Record<string, string>")]
+    pub author: aidog_plugin::LocalizedText,
+    #[ts(type = "string | Record<string, string>")]
+    pub description: aidog_plugin::LocalizedText,
     pub permissions: Vec<String>,
     pub protocols: Vec<String>,
     pub known_protocols: Vec<String>,
@@ -1023,6 +1027,11 @@ async fn install_package_bytes(
         SigOutcome::Unsigned | SigOutcome::Unmatched => (false, String::new()),
     };
     let trusted = matches!(outcome, SigOutcome::Trusted(_));
+    if official {
+        manifest.name.check_official("package.name").map_err(|e| e.to_string())?;
+        manifest.author.check_official("package.author").map_err(|e| e.to_string())?;
+        manifest.description.check_official("package.description").map_err(|e| e.to_string())?;
+    }
 
     let mut modules = std::collections::BTreeMap::new();
     for entry in &manifest.entries {
