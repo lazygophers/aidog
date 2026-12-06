@@ -342,6 +342,7 @@ mod tests {
     #[tokio::test]
     async fn logo_source_follows_synced_registry_row() {
         let db = aidog_db::test_support::test_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic"]).await;
         // DB 空 → 回落 bundled：真实 registry 里 anthropic 带 slug
         let (bundled_slug, _) = read_one_protocol(&db, "anthropic").await.unwrap();
         assert!(

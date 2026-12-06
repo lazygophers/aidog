@@ -1384,6 +1384,8 @@ fn ip_mac_and_ssn_pattern_samples() {
 
 #[test]
 fn cloud_secret_pattern_is_registry_driven() {
+    // 前缀来自插件包 key_prefixes：装入全量包数据的运行期缓存后再生成 conditions。
+    let _cache = aidog_db::test_support::all_packages_cache_blocking();
     // 平台前缀来自 registry key_prefixes（禁代码硬编码）：抽两个 registry 里确有的前缀验证，
     // 并确认 seed 出来的 conditions JSON 里带着它们。
     let conds = aidog_db::builtin_rule_specs()

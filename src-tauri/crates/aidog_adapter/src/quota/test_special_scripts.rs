@@ -7,7 +7,7 @@ use super::test_stub::spawn_capture;
 use aidog_db::registry;
 
 fn script_for(code: &str) -> String {
-    registry::quota_scripts_in(registry::presets(), code)
+    registry::quota_scripts_in(aidog_db::test_support::package_presets(), code)
         .unwrap_or_default()
         .into_iter()
         .next()
@@ -39,7 +39,7 @@ async fn run(
 
 /// 按变体 id 取脚本（与运行时 `select_quota_variant` 同语义：id 失效回落首条）。
 fn newapi_script(id: &str) -> String {
-    let variants = registry::quota_scripts_in(registry::presets(), "newapi").unwrap_or_default();
+    let variants = registry::quota_scripts_in(aidog_db::test_support::package_presets(), "newapi").unwrap_or_default();
     registry::select_quota_variant(&variants, Some(id))
         .map(|v| v.script.clone())
         .expect("registry newapi 无 quota 脚本")
@@ -54,7 +54,7 @@ async fn newapi_step1(body: &'static str) -> String {
 
 #[test]
 fn newapi_default_variant_is_api_key() {
-    let variants = registry::quota_scripts_in(registry::presets(), "newapi").unwrap_or_default();
+    let variants = registry::quota_scripts_in(aidog_db::test_support::package_presets(), "newapi").unwrap_or_default();
     let ids: Vec<&str> = variants.iter().map(|v| v.id.as_str()).collect();
     assert_eq!(ids, ["api_key", "access_token"]);
     assert!(variants[0].requires.is_empty(), "api-key 脚本无额外参数");
@@ -355,6 +355,7 @@ async fn devin_org_id_priority_and_errors() {
 
 #[tokio::test]
 async fn specialized_entries_delegate_to_scripts() {
+    let _cache = aidog_db::test_support::all_packages_cache().await;
     // query_quota_newapi / query_quota_devin 签名不变，内部走统一脚本路径：
     // 空 key 时返回脚本自带文案（而非 dispatch 的 "API key is empty"）
     let q = crate::newapi::quota::query_quota_newapi(None, "https://x.com/v1", " ", "{}", 0).await;

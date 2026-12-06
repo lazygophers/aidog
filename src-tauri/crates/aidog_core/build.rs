@@ -42,17 +42,30 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("claude_presets.rs");
     std::fs::write(out, src).expect("write claude_presets.rs");
 
-    // 内置智谱插件签名：package.sig 存在才编入；缺失时常量为 None，启动安装报错而不是构建失败
-    // （签名由官方私钥另行生成，见 plugins/README.md）。
-    let sig = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/zhipu/package.sig");
-    println!("cargo:rerun-if-changed={}", sig.display());
-    let sig_src = if sig.exists() {
-        let abs = sig.canonicalize().expect("canonicalize package.sig");
-        format!("pub(super) const ZHIPU_SIG: Option<&str> = Some(include_str!({:?}));\n", abs.display().to_string())
-    } else {
-        "pub(super) const ZHIPU_SIG: Option<&str> = None;\n".to_string()
-    };
-    std::fs::write(PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("builtin_sig.rs"), sig_src).expect("write builtin_sig.rs");
+    // 内置插件包（随程序编译、启动验签安装）：包字节与签名一并编入。package.sig 存在才编入，
+    // 缺失时签名为 None，启动安装报错而不是构建失败（签名由官方私钥另行生成，见 plugins/README.md）。
+    // 新增内置包 = 在此列表加 id（包目录 plugins/<id>/）。
+    const BUILTIN_IDS: [&str; 10] = [
+        "zhipu", "anthropic", "openai", "google", "deepseek", "moonshot", "minimax", "magpie", "passthrough", "newapi",
+    ];
+    let plugins_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../plugins");
+    let mut pkg_src = String::from("pub(super) static BUILTIN_PACKAGES: &[(&str, &[u8], Option<&str>)] = &[\n");
+    for id in BUILTIN_IDS {
+        let pkg = plugins_dir.join(id).join("package.json");
+        let sig = plugins_dir.join(id).join("package.sig");
+        println!("cargo:rerun-if-changed={}", pkg.display());
+        println!("cargo:rerun-if-changed={}", sig.display());
+        let pkg_abs = pkg.canonicalize().unwrap_or_else(|e| panic!("builtin package {id}: {e}"));
+        let sig_lit = if sig.exists() {
+            let abs = sig.canonicalize().expect("canonicalize package.sig");
+            format!("Some(include_str!({:?}))", abs.display().to_string())
+        } else {
+            "None".to_string()
+        };
+        pkg_src.push_str(&format!("    ({id:?}, include_bytes!({:?}) as &[u8], {sig_lit}),\n", pkg_abs.display().to_string()));
+    }
+    pkg_src.push_str("];\n");
+    std::fs::write(PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("builtin_sig.rs"), pkg_src).expect("write builtin_sig.rs");
 
     // HF tokenizer.json 构建期 zstd 压缩（约 27 MB → 约 3.8 MB 嵌入体积），
     // gateway/proxy/tokenizer.rs 首次使用时解压。

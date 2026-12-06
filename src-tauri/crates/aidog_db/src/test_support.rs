@@ -470,6 +470,7 @@ pub struct ZhipuCacheGuard(#[allow(dead_code)] tokio::sync::MutexGuard<'static, 
 impl Drop for ZhipuCacheGuard {
     fn drop(&mut self) {
         crate::registry::invalidate_presets_cache();
+        crate::model_entry::set_supported_index(None);
     }
 }
 
@@ -485,4 +486,150 @@ pub async fn zhipu_cache() -> ZhipuCacheGuard {
     let guard = PRESET_CACHE_LOCK.lock().await;
     crate::registry::store_presets_cache(zhipu_presets_doc());
     ZhipuCacheGuard(guard)
+}
+
+// ── 插件包数据夹具：平台预设与模型条目只存在于 `plugins/<id>/package.json`，编译期 registry 为空。
+// 需要真实平台数据的测试经下列函数读盘（运行期按 CARGO_MANIFEST_DIR 定位仓库根 plugins/）。
+
+/// 仓库根 `plugins/` 目录。
+pub fn plugins_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../plugins")
+}
+
+/// 全部插件包清单（`plugins/*/package.json` 解析后），按包 id 升序。进程内只读一次。
+pub fn all_package_manifests() -> &'static Vec<serde_json::Value> {
+    static ALL: std::sync::OnceLock<Vec<serde_json::Value>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut dirs: Vec<_> = std::fs::read_dir(plugins_dir())
+            .expect("read plugins dir")
+            .map(|e| e.expect("dir entry").path())
+            .filter(|p| p.join("package.json").is_file())
+            .collect();
+        dirs.sort();
+        dirs.iter()
+            .map(|d| {
+                let raw = std::fs::read_to_string(d.join("package.json")).expect("read package.json");
+                serde_json::from_str(&raw).expect("parse package.json")
+            })
+            .collect()
+    })
+}
+
+/// 某个包的清单；包不存在 → panic（测试夹具错误）。
+pub fn package_manifest(id: &str) -> &'static serde_json::Value {
+    all_package_manifests()
+        .iter()
+        .find(|m| m["id"] == id)
+        .unwrap_or_else(|| panic!("plugin package {id} not found under plugins/"))
+}
+
+/// 全部包的平台预设文本 `(code, platform.json 文本)`，按 code 升序。
+pub fn package_platform_files() -> &'static Vec<(String, String)> {
+    static FILES: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+    FILES.get_or_init(|| {
+        let mut out: Vec<(String, String)> = all_package_manifests()
+            .iter()
+            .flat_map(|m| m["entries"].as_array().into_iter().flatten())
+            .filter(|e| e["kind"] == "platform")
+            .map(|e| (e["code"].as_str().expect("code").to_string(), e["preset"].to_string()))
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    })
+}
+
+/// 全部包的模型条目文本 `(platform_code, model_id, 条目 json 文本)`，按 (code, model_id) 升序。
+pub fn package_model_files() -> &'static Vec<(String, String, String)> {
+    static FILES: std::sync::OnceLock<Vec<(String, String, String)>> = std::sync::OnceLock::new();
+    FILES.get_or_init(|| {
+        let mut out: Vec<(String, String, String)> = Vec::new();
+        for m in all_package_manifests() {
+            for e in m["entries"].as_array().into_iter().flatten() {
+                if e["kind"] != "platform" {
+                    continue;
+                }
+                let code = e["code"].as_str().expect("code");
+                for raw in e["models"].as_array().into_iter().flatten() {
+                    let id = raw["model_id"].as_str().expect("model_id").to_string();
+                    out.push((code.to_string(), id, raw.to_string()));
+                }
+            }
+        }
+        out.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+        out
+    })
+}
+
+/// 全部包预设合成的旧 presets 文档形状（`{last_updated, protocols}`），替代原编译期 `registry::presets()`。
+pub fn package_presets() -> &'static serde_json::Value {
+    static DOC: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    DOC.get_or_init(|| {
+        crate::registry::presets_doc(
+            package_platform_files().iter().map(|(c, j)| (c.as_str(), j.as_str())),
+            serde_json::Value::from(0),
+        )
+    })
+}
+
+/// 把 [`package_presets`] 装进进程内 presets 缓存的守卫（持 [`PRESET_CACHE_LOCK`]，Drop 作废缓存）。
+/// 路由 / 计费 / 峰谷等读 `effective_presets()` 的测试用它还原「全量平台数据已装入」的运行态。
+pub async fn all_packages_cache() -> ZhipuCacheGuard {
+    let guard = PRESET_CACHE_LOCK.lock().await;
+    crate::registry::store_presets_cache(package_presets().clone());
+    install_package_supported_index();
+    ZhipuCacheGuard(guard)
+}
+
+/// 同步版（`#[test]`，不在 tokio 运行时内调用）。
+pub fn all_packages_cache_blocking() -> ZhipuCacheGuard {
+    let guard = PRESET_CACHE_LOCK.blocking_lock();
+    crate::registry::store_presets_cache(package_presets().clone());
+    install_package_supported_index();
+    ZhipuCacheGuard(guard)
+}
+
+fn install_package_supported_index() {
+    crate::model_entry::set_supported_index(Some(crate::model_entry::build_supported_map(
+        package_model_files().iter().map(|(c, _, raw)| (c.as_str(), raw.as_str())),
+        package_presets(),
+    )));
+}
+
+/// 包条目的原始 `supported_protocols`（不做「推断回填不收录」过滤），无条目 → None。
+pub fn package_supported_protocols(platform_code: &str, model_id: &str) -> Option<Vec<crate::Protocol>> {
+    let (_, _, raw) = package_model_files()
+        .iter()
+        .find(|(c, id, _)| c == platform_code && id == model_id)?;
+    let v: serde_json::Value = serde_json::from_str(raw).ok()?;
+    Some(
+        v.get("supported_protocols")?
+            .as_array()?
+            .iter()
+            .filter_map(|p| p.as_str())
+            .map(crate::Protocol::from_db_str)
+            .collect(),
+    )
+}
+
+/// [`package_platform_files`] 的 `&str` 切片视图（供 `merge_presets_doc_from` 等接收 `&[(&str, &str)]` 的函数）。
+pub fn package_platform_pairs() -> &'static [(&'static str, &'static str)] {
+    static V: std::sync::OnceLock<Vec<(&'static str, &'static str)>> = std::sync::OnceLock::new();
+    V.get_or_init(|| package_platform_files().iter().map(|(c, j)| (c.as_str(), j.as_str())).collect())
+}
+
+/// 把指定平台 code 的包预设与模型条目写进镜像表（来源 bundled，模拟「平台数据已装入」），
+/// 供按 DB 查价 / 折算的测试使用。
+pub async fn seed_package_rows(db: &Db, codes: &[&str]) {
+    let presets: Vec<crate::models::PlatformPreset> = package_platform_files()
+        .iter()
+        .filter(|(c, _)| codes.contains(&c.as_str()))
+        .map(|(c, j)| crate::models::PlatformPreset { code: c.clone(), preset_data: j.clone(), updated_at: 0 })
+        .collect();
+    crate::upsert_platform_presets(db, presets).await.expect("seed presets");
+    let entries: Vec<_> = package_model_files()
+        .iter()
+        .filter(|(c, _, _)| codes.contains(&c.as_str()))
+        .filter_map(|(c, _, raw)| crate::model_entry::model_entry_from_json(c, raw))
+        .collect();
+    crate::upsert_model_entries(db, entries).await.expect("seed entries");
 }

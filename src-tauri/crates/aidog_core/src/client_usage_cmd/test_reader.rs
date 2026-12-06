@@ -259,6 +259,7 @@ async fn transcript_dual_consent_skips_injected_adapter() {
 async fn cost_resolved_and_unpriced() {
     let _g = STATE_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::four_file_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic", "openai", "gemini", "deepseek", "kimi", "minimax", "claude_code", "codex"]).await;
     let d = tmpdir();
     write_lines(
         d.path(),

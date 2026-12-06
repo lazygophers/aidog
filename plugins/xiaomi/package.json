@@ -1,0 +1,607 @@
+{
+  "id": "xiaomi",
+  "name": {
+    "zh-Hans": "小米 MiMo",
+    "en-US": "Xiaomi MiMo",
+    "ar-SA": "Xiaomi MiMo",
+    "fr-FR": "Xiaomi MiMo",
+    "de-DE": "Xiaomi MiMo",
+    "ru-RU": "Xiaomi MiMo",
+    "ja-JP": "Xiaomi MiMo",
+    "es-ES": "Xiaomi MiMo"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "小米 MiMo 平台预设与模型条目",
+    "en-US": "Xiaomi MiMo platform presets and model entries",
+    "ar-SA": "إعدادات منصة Xiaomi MiMo المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles Xiaomi MiMo",
+    "de-DE": "Xiaomi MiMo-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы Xiaomi MiMo и записи моделей",
+    "ja-JP": "Xiaomi MiMo プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de Xiaomi MiMo"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "xiaomi_mimo",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "xiaomi_mimo",
+      "preset": {
+        "rate_limit_policies": [
+          {
+            "id": "default",
+            "label": "逐模型单账号合计限速（全部 API Key 调同一模型合计）：chat 与 TTS 族 100 RPM / 10,000,000 TPM；asr 100 RPM / 10,000 TPM；预留配额模型需联系官方",
+            "source_url": "https://mimo.mi.com/static/docs/api/guidance/rate-limit.md",
+            "rules": [
+              {
+                "models": [
+                  "mimo-v2.6-flash",
+                  "mimo-v2.6-pro"
+                ],
+                "rpm": 100,
+                "tpm": 10000000
+              },
+              {
+                "models": [
+                  "mimo-v2.5-asr"
+                ],
+                "rpm": 100,
+                "tpm": 10000
+              },
+              {
+                "models": [
+                  "mimo-v2.5-tts",
+                  "mimo-v2.5-tts-voiceclone",
+                  "mimo-v2.5-tts-voicedesign"
+                ],
+                "rpm": 100,
+                "tpm": 10000000
+              }
+            ]
+          }
+        ],
+        "last_updated": 1795756463,
+        "holiday_calendar": "CN",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.xiaomimimo.com/anthropic"
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://api.xiaomimimo.com/v1"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "mimo-v2.6-pro"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "mimo-v2.5-asr",
+            "mimo-v2.5-tts",
+            "mimo-v2.5-tts-voiceclone",
+            "mimo-v2.5-tts-voicedesign",
+            "mimo-v2.6-pro",
+            "mimo-v2.6-flash",
+            "mimo-v2.6-ultraspeed"
+          ]
+        },
+        "name": {
+          "en-US": "Xiaomi MiMo",
+          "zh-Hans": "小米 MiMo",
+          "ar-SA": "Xiaomi MiMo",
+          "fr-FR": "Xiaomi MiMo",
+          "de-DE": "Xiaomi MiMo",
+          "ru-RU": "Xiaomi MiMo",
+          "ja-JP": "小米 MiMo",
+          "es-ES": "Xiaomi MiMo"
+        },
+        "source_urls": {
+          "docs": "https://mimo.mi.com/docs",
+          "pricing": "https://mimo.mi.com/docs/en-US/price/pay-as-you-go"
+        },
+        "homepage": "https://mimo.xiaomi.com",
+        "logo_url": "xiaomi",
+        "keywords": [
+          "xiaomi",
+          "小米",
+          "mimo",
+          "xiaomi coding",
+          "小米编程",
+          "mimo token plan",
+          "token plan",
+          "xm",
+          "xiaomibiancheng",
+          "xmbc"
+        ],
+        "color": "#FF6900"
+      },
+      "models": [
+        {
+          "last_updated": 1794191265,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "mimo-v2.5-asr",
+          "display_name": "MiMo-V2.5-ASR",
+          "canonical_model": "mimo-v2.5-asr",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "family": "mimo",
+          "version": "2.5",
+          "context_window": 8000,
+          "max_output_tokens": 2000,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.00013889
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "mimo-v2.5-tts-voiceclone",
+          "display_name": "MiMo-V2.5-TTS-VoiceClone",
+          "canonical_model": "mimo-v2.5-tts-voiceclone",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "family": "mimo",
+          "version": "2.5",
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.0
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "mimo-v2.5-tts-voicedesign",
+          "display_name": "MiMo-V2.5-TTS-VoiceDesign",
+          "canonical_model": "mimo-v2.5-tts-voicedesign",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "family": "mimo",
+          "version": "2.5",
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.0
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "mimo-v2.5-tts",
+          "display_name": "MiMo-V2.5-TTS",
+          "canonical_model": "mimo-v2.5-tts",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "family": "mimo",
+          "version": "2.5",
+          "context_window": 8000,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.0
+          }
+        },
+        {
+          "family": "mimo",
+          "version": "2.6",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "official": true,
+          "model_id": "mimo-v2.6-flash",
+          "canonical_model": "mimo-v2.6-flash",
+          "price": {
+            "currency": "CNY",
+            "input": 0.000001,
+            "output": 0.000002,
+            "cache_read": 2e-8
+          },
+          "last_updated": 1795488926,
+          "context_window": 1000000
+        },
+        {
+          "family": "mimo",
+          "version": "2.6",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "official": true,
+          "model_id": "mimo-v2.6-pro",
+          "canonical_model": "mimo-v2.6-pro",
+          "price": {
+            "currency": "CNY",
+            "input": 0.000003,
+            "output": 0.000006,
+            "cache_read": 2.5e-8
+          },
+          "last_updated": 1795488926,
+          "context_window": 1000000
+        },
+        {
+          "family": "mimo",
+          "version": "2.6",
+          "capabilities": [
+            "audio"
+          ],
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "official": true,
+          "model_id": "mimo-v2.6-ultraspeed",
+          "canonical_model": "mimo-v2.6-ultraspeed",
+          "price": {
+            "currency": "CNY",
+            "input": 0.00003,
+            "output": 0.00006,
+            "cache_read": 2.5e-7
+          },
+          "last_updated": 1795488926
+        }
+      ]
+    },
+    {
+      "id": "xiaomi_mimo_coding",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "xiaomi_mimo_coding",
+      "preset": {
+        "last_updated": 1795776665,
+        "holiday_calendar": "CN",
+        "is_coding_plan": true,
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://token-plan-cn.xiaomimimo.com/anthropic",
+              "coding_plan": true
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://token-plan-cn.xiaomimimo.com/v1",
+              "coding_plan": true
+            },
+            {
+              "protocol": "anthropic",
+              "base_url": "https://token-plan-sgp.xiaomimimo.com/anthropic",
+              "coding_plan": true
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://token-plan-sgp.xiaomimimo.com/v1",
+              "coding_plan": true
+            },
+            {
+              "protocol": "anthropic",
+              "base_url": "https://token-plan-ams.xiaomimimo.com/anthropic",
+              "coding_plan": true
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://token-plan-ams.xiaomimimo.com/v1",
+              "coding_plan": true
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "mimo-v2.6-pro"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "mimo-v2.6-pro",
+            "mimo-v2.6-flash"
+          ]
+        },
+        "rate_limit_policies": [
+          {
+            "id": "default",
+            "label": "每账号同模型 100 RPM / 10M TPM（模型页通用口径，Token Plan 内是否同值官方未单独声明）",
+            "source_url": "https://mimo.mi.com/static/docs/quick-start/summary/model",
+            "rpm": 100,
+            "tpm": 10000000
+          }
+        ],
+        "name": {
+          "en-US": "Xiaomi MiMo Token Plan",
+          "zh-Hans": "小米 MiMo 套餐",
+          "ar-SA": "Xiaomi MiMo Token Plan",
+          "fr-FR": "Xiaomi MiMo Token Plan",
+          "de-DE": "Xiaomi MiMo Token Plan",
+          "ru-RU": "Xiaomi MiMo Token Plan",
+          "ja-JP": "小米 MiMo トークンプラン",
+          "es-ES": "Xiaomi MiMo Token Plan"
+        },
+        "source_urls": {
+          "docs": "https://mimo.mi.com/docs/zh-CN/tokenplan/Token%20Plan/subscription",
+          "pricing": "https://platform.xiaomimimo.com/#/token-plan"
+        },
+        "homepage": "https://mimo.mi.com",
+        "logo_url": "xiaomi",
+        "keywords": [
+          "xiaomi coding",
+          "小米编程",
+          "mimo token plan",
+          "token plan",
+          "小米套餐",
+          "mimo 套餐",
+          "xiaomibiancheng",
+          "xmbc",
+          "xiaomitaocan",
+          "xmtc",
+          "taocan",
+          "tc",
+          "xiaomi",
+          "xm",
+          "tookunpuran"
+        ],
+        "color": "#FF6900",
+        "key_prefixes": [
+          "tp-"
+        ]
+      },
+      "models": [
+        {
+          "family": "mimo",
+          "version": "2.6",
+          "capabilities": [
+            "text"
+          ],
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "model_id": "mimo-v2.6-flash",
+          "context_window": 1048576,
+          "max_output_tokens": 131072,
+          "canonical_model": "mimo-v2.6-flash",
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          },
+          "last_updated": 1795776239
+        },
+        {
+          "family": "mimo",
+          "version": "2.6",
+          "capabilities": [
+            "text"
+          ],
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "model_id": "mimo-v2.6-pro",
+          "context_window": 1048576,
+          "max_output_tokens": 131072,
+          "canonical_model": "mimo-v2.6-pro",
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          },
+          "last_updated": 1795776239
+        }
+      ]
+    },
+    {
+      "id": "xiaomi_mimo_coding_en",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "xiaomi_mimo_coding_en",
+      "preset": {
+        "last_updated": 1794657886,
+        "holiday_calendar": "CN",
+        "is_coding_plan": true,
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://token-plan-sgp.xiaomimimo.com/anthropic",
+              "coding_plan": true
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://token-plan-sgp.xiaomimimo.com/v1",
+              "coding_plan": true
+            },
+            {
+              "protocol": "anthropic",
+              "base_url": "https://token-plan-ams.xiaomimimo.com/anthropic",
+              "coding_plan": true
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://token-plan-ams.xiaomimimo.com/v1",
+              "coding_plan": true
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "mimo-v2.6-pro"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "mimo-v2.6-pro",
+            "mimo-v2.6-flash"
+          ]
+        },
+        "name": {
+          "en-US": "Xiaomi MiMo Token Plan International",
+          "zh-Hans": "小米 MiMo 套餐国际版",
+          "ar-SA": "Xiaomi MiMo Token Plan International",
+          "fr-FR": "Xiaomi MiMo Token Plan International",
+          "de-DE": "Xiaomi MiMo Token Plan International",
+          "ru-RU": "Xiaomi MiMo Token Plan International",
+          "ja-JP": "小米 MiMo トークンプラン国際版",
+          "es-ES": "Xiaomi MiMo Token Plan International"
+        },
+        "source_urls": {
+          "docs": "https://platform.xiaomimimo.com/docs/welcome",
+          "pricing": "https://platform.xiaomimimo.com/token-plan"
+        },
+        "homepage": "https://platform.xiaomimimo.com",
+        "logo_url": "xiaomi",
+        "keywords": [
+          "xiaomi coding intl",
+          "mimo token plan sgp",
+          "token-plan-sgp",
+          "小米编程国际",
+          "小米套餐国际",
+          "mimo international",
+          "xiaomi",
+          "mimo",
+          "小米",
+          "xiaomi coding",
+          "小米编程",
+          "mimo token plan",
+          "token plan",
+          "xiaomibianchengguoji",
+          "xmbcgj",
+          "xiaomitaocanguoji",
+          "xmtcgj",
+          "xm",
+          "xiaomibiancheng",
+          "xmbc",
+          "taocanguojiban",
+          "tcgjb",
+          "tookunpuran",
+          "guojiban",
+          "gjb"
+        ],
+        "color": "#FF6900",
+        "key_prefixes": [
+          "tp-"
+        ]
+      },
+      "models": [
+        {
+          "family": "mimo",
+          "version": "2.6",
+          "capabilities": [
+            "text"
+          ],
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "model_id": "mimo-v2.6-flash",
+          "context_window": 1048576,
+          "canonical_model": "mimo-v2.6-flash",
+          "price": {
+            "currency": "USD",
+            "input": 1e-08,
+            "output": 1e-08
+          },
+          "last_updated": 1794017726
+        },
+        {
+          "family": "mimo",
+          "version": "2.6",
+          "capabilities": [
+            "text"
+          ],
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "model_id": "mimo-v2.6-pro",
+          "context_window": 1048576,
+          "canonical_model": "mimo-v2.6-pro",
+          "price": {
+            "currency": "USD",
+            "input": 1e-08,
+            "output": 1e-08
+          },
+          "last_updated": 1794017726
+        }
+      ]
+    }
+  ]
+}

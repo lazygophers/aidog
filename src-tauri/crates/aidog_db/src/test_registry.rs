@@ -1,6 +1,33 @@
 #![cfg(test)]
 use super::*;
 
+/// 全部插件包合成的 presets 文档（替代原编译期 `presets()`；编译期清单已空）。
+fn presets() -> &'static Value {
+    crate::test_support::package_presets()
+}
+
+/// 全部包的平台预设 `(code, platform.json 文本)`。
+fn pkg_platforms() -> &'static [(&'static str, &'static str)] {
+    static V: std::sync::OnceLock<Vec<(&'static str, &'static str)>> = std::sync::OnceLock::new();
+    V.get_or_init(|| {
+        crate::test_support::package_platform_files()
+            .iter()
+            .map(|(c, j)| (c.as_str(), j.as_str()))
+            .collect()
+    })
+}
+
+/// 全部包的模型条目 `(code, 文件名, 条目文本)`；文件名 = model_id + `.json`。
+fn pkg_models() -> &'static [(&'static str, &'static str, &'static str)] {
+    static V: std::sync::OnceLock<Vec<(&'static str, &'static str, &'static str)>> = std::sync::OnceLock::new();
+    V.get_or_init(|| {
+        crate::test_support::package_model_files()
+            .iter()
+            .map(|(c, id, j)| (c.as_str(), &*Box::leak(format!("{id}.json").into_boxed_str()), j.as_str()))
+            .collect()
+    })
+}
+
 const LOCALES: [&str; 8] = [
     "en-US", "zh-Hans", "ar-SA", "fr-FR", "de-DE", "ru-RU", "ja-JP", "es-ES",
 ];
@@ -26,11 +53,12 @@ fn index_platform_list_matches_platform_files() {
         listed, found,
         "index.json 平台清单须与 platforms/*/platform.json 一致"
     );
-    assert_eq!(
-        protocols().len(),
-        PLATFORM_FILES.len(),
-        "有 platform.json 解析失败被跳过"
+    // 平台数据已全部迁入插件包：编译期 registry 清单必须为空（再有平台落进来即回退了插件化）。
+    assert!(
+        found.is_empty(),
+        "编译期 registry 不应再承载平台，应放进 plugins/<id>/package.json: {found:?}"
     );
+    assert!(bundled_index().is_empty());
 }
 
 /// index.json 的 `models` 数组是远程同步的逐文件拉取清单：漏一个文件 = 该模型永远同步不下来，
@@ -61,7 +89,7 @@ fn index_model_list_matches_model_files() {
 }
 
 /// 所有登记平台必带 platform.json；`pricing_only` 只允许纯协议豁免（现应为空）。
-/// 2026-08-31 用户决策：禁止非纯协议豁免——litellm / mistral 已升级正式平台。
+/// 编译期 registry 现为空，本断言守住机制（清单一致性由上一条覆盖）。
 #[test]
 fn every_platform_entry_carries_platform_file() {
     let idx = bundled_index();
@@ -73,18 +101,6 @@ fn every_platform_entry_carries_platform_file() {
         po.is_empty(),
         "非纯协议平台不得豁免 platform.json: {:?}",
         po.iter().map(|e| e.code.clone()).collect::<Vec<_>>()
-    );
-    for code in ["litellm", "meta", "mistral"] {
-        let e = idx.iter().find(|e| e.code == code).expect(code);
-        assert!(e.platform_file.is_some(), "{code} 必须有 platform.json");
-        assert!(!e.models.is_empty(), "{code} 模型清单不可为空");
-    }
-    assert!(
-        idx.iter()
-            .find(|e| e.code == "anthropic")
-            .expect("anthropic")
-            .platform_file
-            .is_some()
     );
 }
 
@@ -176,26 +192,25 @@ fn model_file_paths_use_forward_slash() {
     for (code, file, _) in MODEL_FILES {
         assert!(!file.contains('\\'), "{code}/{file} 路径分隔符须归一成 /");
     }
-    // vendor 子目录的模型确实存在，否则本断言恒真而无意义
-    assert!(
-        MODEL_FILES.iter().any(|(_, f, _)| f.contains('/')),
-        "registry 应有 vendor 子目录模型"
-    );
 }
 
 /// 票 13-C：更新的 DB 行覆盖 bundled 同 code，bundled 里 DB 缺的补齐。
 #[test]
 fn merge_presets_doc_unions_db_over_bundled() {
-    // DB 一行都没有 → 与 bundled 逐字节相同
+    // DB 一行都没有 → 与 bundled 逐字节相同（bundled 取包夹具清单）
+    assert_eq!(
+        merge_presets_doc_from(pkg_platforms(), [], None)["protocols"],
+        presets_doc(pkg_platforms().iter().copied(), Value::Null)["protocols"]
+    );
     assert_eq!(merge_presets_doc([], None).to_string(), presets_json());
 
     let newer = r#"{"last_updated":9999999999,"homepage":"https://from-db"}"#;
-    let doc = merge_presets_doc([("anthropic", newer)], Some(9_999_999_999));
+    let doc = merge_presets_doc_from(pkg_platforms(), [("anthropic", newer)], Some(9_999_999_999));
     let p = doc["protocols"].as_object().expect("protocols");
     // 覆盖：DB 那条整份替换
     assert_eq!(p["anthropic"]["homepage"], "https://from-db");
     // 补齐：DB 没有的协议照样在
-    assert_eq!(p.len(), PLATFORM_FILES.len());
+    assert_eq!(p.len(), pkg_platforms().len());
     assert!(p["openai"]["homepage"].is_string());
     assert_eq!(doc["last_updated"], 9_999_999_999i64);
 }
@@ -211,14 +226,15 @@ fn merge_presets_doc_keeps_newer_bundled_over_stale_db_row() {
         r#"{{"last_updated":{},"homepage":"https://stale"}}"#,
         bundled_stamp - 1
     );
-    let doc = merge_presets_doc([("kimi_coding", stale.as_str())], Some(bundled_stamp - 1));
+    let doc = merge_presets_doc_from(pkg_platforms(), [("kimi_coding", stale.as_str())], Some(bundled_stamp - 1));
     // 旧行被忽略：bundled 的 quota_scripts 仍在，homepage 不是旧行那个
     assert_ne!(doc["protocols"]["kimi_coding"]["homepage"], "https://stale");
     assert!(doc["protocols"]["kimi_coding"]["quota_scripts"].is_array());
     // 文档级 last_updated 取 bundled 与 DB 的较大值
     assert!(doc["last_updated"].as_i64().unwrap() >= bundled_stamp - 1);
     // 无 last_updated 的旧行（戳缺失按 0 处理）同样不覆盖
-    let doc2 = merge_presets_doc(
+    let doc2 = merge_presets_doc_from(
+        pkg_platforms(),
         [("kimi_coding", r#"{"homepage":"https://nostamp"}"#)],
         Some(1),
     );
@@ -237,7 +253,7 @@ fn endpoints_follow_db_synced_preset() {
     assert_ne!(bundled[0].base_url, "https://db.example/v1");
 
     let patched = r#"{"last_updated":9999999999,"endpoints":{"default":[{"protocol":"anthropic","base_url":"https://db.example/v1"}]}}"#;
-    let merged = merge_presets_doc([("anthropic", patched)], Some(9_999_999_999));
+    let merged = merge_presets_doc_from(pkg_platforms(), [("anthropic", patched)], Some(9_999_999_999));
     let got = endpoints_in(&merged, "anthropic").unwrap_or_default();
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].base_url, "https://db.example/v1");
@@ -255,6 +271,8 @@ fn endpoints_follow_db_synced_preset() {
 /// R12：`endpoints_locked()` 协议保存时强制用 preset 端点，读空会清空用户端点。
 #[test]
 fn default_endpoints_present_for_direct_vendors() {
+    // 平台预设来自插件包：装入全量包数据的缓存后再读，等价于内置包启动安装后的运行态。
+    let _cache = crate::test_support::all_packages_cache_blocking();
     for code in [
         "anthropic",
         "openai",
@@ -290,7 +308,9 @@ fn glm_coding_keeps_peak_branches() {
     assert_eq!(glm["is_coding_plan"], true);
     // 编译期 registry 里再无任何 models.peak 分支：该能力只来自插件包。
     assert!(
-        protocols().values().all(|p| p["models"].get("peak").is_none()),
+        crate::registry::presets()["protocols"]
+            .as_object()
+            .is_none_or(|m| m.values().all(|p| p["models"].get("peak").is_none())),
         "内置 registry 不应再带 models.peak"
     );
 }
@@ -351,7 +371,7 @@ fn siliconflow_per_model_peak_pricing() {
     );
     // 条目价 = 官方 off-peak 价（CNY/M × 1e-6 原币 CNY/token，票 04）
     let price_of = |rel: &str| {
-        let (_, _, json) = MODEL_FILES
+        let (_, _, json) = pkg_models()
             .iter()
             .find(|(c, f, _)| *c == "siliconflow" && *f == rel)
             .unwrap_or_else(|| panic!("siliconflow 缺模型条目 {rel}"));
@@ -404,7 +424,7 @@ fn siliconflow_per_model_peak_pricing() {
 fn devin_swe2_promo_list_tiers() {
     let approx = |a: f64, b: f64| (a - b).abs() <= b * 1e-9;
     let price_of = |rel: &str| {
-        let (_, _, json) = MODEL_FILES
+        let (_, _, json) = pkg_models()
             .iter()
             .find(|(c, f, _)| *c == "devin" && *f == rel)
             .unwrap_or_else(|| panic!("devin 缺模型条目 {rel}"));
@@ -464,7 +484,7 @@ fn devin_swe2_promo_list_tiers() {
 #[test]
 fn devin_uid_rename_and_legacy_cleanup() {
     let approx = |a: f64, b: f64| (a - b).abs() <= b * 1e-9;
-    let devin_files: Vec<(&str, &str)> = MODEL_FILES
+    let devin_files: Vec<(&str, &str)> = pkg_models()
         .iter()
         .filter(|(c, _, _)| *c == "devin")
         .map(|(_, f, j)| (*f, *j))
@@ -532,28 +552,6 @@ fn devin_uid_rename_and_legacy_cleanup() {
             "{rel} cache_read 0.20 $/M"
         );
     }
-    // index.json devin 清单 = 磁盘 7 文件（3 改名 + 4 现役）
-    let index = parse("index.json", INDEX_JSON);
-    let devin = index["platforms"]
-        .as_array()
-        .expect("platforms array")
-        .iter()
-        .find(|p| p["code"] == serde_json::json!("devin"))
-        .expect("devin in index");
-    let mut listed: Vec<&str> = devin["models"]
-        .as_array()
-        .expect("models array")
-        .iter()
-        .map(|m| m.as_str().expect("filename"))
-        .collect();
-    listed.sort_unstable();
-    let mut on_disk: Vec<&str> = {
-        let mut v: Vec<&str> = devin_files.iter().map(|(f, _)| *f).collect();
-        v.sort_unstable();
-        v
-    };
-    on_disk.sort_unstable();
-    assert_eq!(listed, on_disk, "index.json devin 清单与 models 目录零差集");
 }
 
 /// 票 registry-计费形状扩展 03：meta sam-3.1 官方按图计费（$2.50 / 1,000 images = 0.0025 $/图），
@@ -561,7 +559,7 @@ fn devin_uid_rename_and_legacy_cleanup() {
 /// 一手出处 https://dev.meta.ai/docs/pricing-rate-limits #sam-pricing（2026-11-07 raw curl）。
 #[test]
 fn meta_sam31_per_image_pricing() {
-    let (_, _, json) = MODEL_FILES
+    let (_, _, json) = pkg_models()
         .iter()
         .find(|(c, f, _)| *c == "meta" && *f == "sam-3.1.json")
         .unwrap_or_else(|| panic!("meta 缺模型条目 sam-3.1.json"));
@@ -783,7 +781,7 @@ fn every_model_has_an_official_platform() {
     let mut official: std::collections::BTreeMap<String, Vec<&str>> = Default::default();
     let mut hosted_on: std::collections::BTreeMap<String, Vec<&str>> = Default::default();
     let mut official_platforms = std::collections::HashSet::new();
-    for (code, _file, json) in MODEL_FILES {
+    for (code, _file, json) in pkg_models() {
         let e = parse(code, json);
         let id = e["model_id"].as_str().expect("model_id");
         assert!(
@@ -817,7 +815,7 @@ fn every_model_has_an_official_platform() {
 /// 空集须过；T3 起逐族写入后本测试自动兜住可解析性与基本不变量）。
 #[test]
 fn bundled_quota_scripts_parse() {
-    for (code, json) in bundled_platform_files() {
+    for (code, json) in pkg_platforms() {
         for v in parse_quota_scripts(json).unwrap_or_default() {
             assert!(!v.id.is_empty(), "{code} quota_scripts 有空 id");
             assert!(!v.script.trim().is_empty(), "{code}/{} script 为空", v.id);
@@ -908,6 +906,7 @@ fn quota_scripts_in_and_selection() {
 /// 锁 bundled 文档的关键词 → 协议映射（同族共享关键词取文档序首个 = base 变体）。
 #[test]
 fn quota_code_for_base_url_matches_bundled_keywords() {
+    let _cache = crate::test_support::all_packages_cache_blocking();
     assert_eq!(
         quota_code_for_base_url("https://api.kimi.com/coding/v1").as_deref(),
         Some("kimi")
@@ -961,6 +960,7 @@ fn quota_code_for_base_url_matches_bundled_keywords() {
 
 #[test]
 fn resolve_quota_script_fallback_chain() {
+    let _cache = crate::test_support::all_packages_cache_blocking();
     let first = quota_scripts_in(presets(), "deepseek").unwrap_or_default()[0]
         .script
         .clone();
@@ -995,6 +995,7 @@ fn resolve_quota_script_fallback_chain() {
 
 #[test]
 fn materialize_quota_script_rules() {
+    let _cache = crate::test_support::all_packages_cache_blocking();
     let first = quota_scripts_in(presets(), "kimi").unwrap_or_default()[0]
         .script
         .clone();
@@ -1055,6 +1056,7 @@ fn every_registry_platform_code_parses_as_protocol() {
 /// 用平台级派生（2026-10-07 cometapi quota 出站无 UA 实锤）。
 #[test]
 fn derive_client_type_for_platform_resolves_alias_via_registry_endpoints() {
+    let _cache = crate::test_support::all_packages_cache_blocking();
     // 别名平台 → registry 默认端点的 client_type（endpoints_in 缺省已按协议补派生）
     assert_eq!(
         derive_client_type_for_platform(PlatformCode("newapi")),
@@ -1213,13 +1215,13 @@ async fn presets_cache_concurrent_reads_are_consistent() {
     // docA/docB 只改 last_updated，protocols 与 bundled 全同：并发期间其他测试
     // 读 effective_presets 的 bundled 依赖不受影响。
     let variant = |tag: i64| {
-        let mut doc = presets_arc().as_ref().clone();
+        let mut doc = presets().clone();
         doc["last_updated"] = Value::from(1_000_000_000 + tag);
         doc
     };
     let doc_a = Arc::new(variant(1));
     let doc_b = Arc::new(variant(2));
-    store_presets_cache(presets_arc().as_ref().clone());
+    store_presets_cache(presets().clone());
 
     let read_batches = 500u32;
     let mut readers = Vec::new();
@@ -1377,7 +1379,7 @@ fn rate_limit_fields_parse_for_all_registry_platforms() {
 fn cny_entries_store_native_cny_and_resolve_to_usd() {
     use crate::{CNY_PER_USD, price_resolve::resolve_price_from};
     let price_of = |code: &str, file: &str| -> Value {
-        let (_, _, json) = MODEL_FILES
+        let (_, _, json) = pkg_models()
             .iter()
             .find(|(c, f, _)| *c == code && *f == file)
             .unwrap_or_else(|| panic!("{code} 缺模型条目 {file}"));
@@ -1546,7 +1548,7 @@ fn bundled_holiday_calendars_parse_and_merge_real_region_dates() {
 /// https://platform.kimi.com/docs/api/messages.md
 #[test]
 fn kimi_k2_models_exclude_anthropic_protocol() {
-    for &(code, file, json) in MODEL_FILES.iter() {
+    for &(code, file, json) in pkg_models().iter() {
         if !matches!(code, "kimi" | "kimi_en") {
             continue;
         }
@@ -1566,22 +1568,32 @@ fn kimi_k2_models_exclude_anthropic_protocol() {
     }
 }
 
-/// `model_supported_protocols` 读取入口：bundled 实数据命中 / 缺条目 None（4dbbc7c4 路由过滤的数据面）。
+/// 由包夹具数据构建 supported 索引（与 `refresh_presets_cache` 同一纯函数）。
+fn pkg_supported_map() -> std::collections::HashMap<(String, String), std::sync::Arc<[crate::Protocol]>> {
+    crate::model_entry::build_supported_map(
+        crate::test_support::package_model_files()
+            .iter()
+            .map(|(c, _, raw)| (c.as_str(), raw.as_str())),
+        presets(),
+    )
+}
+
+/// supported_protocols 索引：包实数据命中 / 缺条目 None（4dbbc7c4 路由过滤的数据面）。
 #[test]
-fn model_supported_protocols_looks_up_bundled_entries() {
-    let sup = crate::model_supported_protocols("commandcode", "deepseek/deepseek-v4-flash")
-        .expect("bundled commandcode deepseek 条目应存在");
+fn model_supported_protocols_looks_up_package_entries() {
+    let map = pkg_supported_map();
+    let get = |c: &str, m: &str| map.get(&(c.to_string(), m.to_string())).cloned();
+    let sup = get("commandcode", "deepseek/deepseek-v4-flash").expect("commandcode deepseek 条目应存在");
     assert!(sup.contains(&crate::Protocol::OpenAI));
     assert!(sup.contains(&crate::Protocol::OpenAIResponses));
     assert!(!sup.contains(&crate::Protocol::Anthropic));
 
-    let claude = crate::model_supported_protocols("commandcode", "claude-sonnet-5-5")
-        .expect("bundled commandcode claude 条目应存在");
+    let claude = get("commandcode", "claude-sonnet-5-5").expect("commandcode claude 条目应存在");
     assert!(claude.contains(&crate::Protocol::Anthropic));
 
     // 缺条目（用户自建平台名 / 未登记模型）→ None，路由层按不约束处理
-    assert!(crate::model_supported_protocols("my-own-platform", "some-model").is_none());
-    assert!(crate::model_supported_protocols("commandcode", "not-a-real-model").is_none());
+    assert!(get("my-own-platform", "some-model").is_none());
+    assert!(get("commandcode", "not-a-real-model").is_none());
 }
 
 /// 推断回填判定（issue 185 设计口径）：条目 `supported_protocols` 恰等于该平台
@@ -1589,17 +1601,55 @@ fn model_supported_protocols_looks_up_bundled_entries() {
 /// （路由层不约束，宁可不过滤不可误排除）；不等（显式第一方数据）→ Some。
 #[test]
 fn model_supported_protocols_returns_none_for_inferred_values() {
+    let map = pkg_supported_map();
+    let get = |c: &str, m: &str| map.get(&(c.to_string(), m.to_string())).cloned();
     // kimi-k3 实数据 ['anthropic','openai'] 恰等于 kimi 端点并集（anthropic+openai）→ 推断，None
     assert!(
-        crate::model_supported_protocols("kimi", "kimi-k3").is_none(),
+        get("kimi", "kimi-k3").is_none(),
         "恰等于端点并集的条目值属推断回填，不得当第一方约束数据"
     );
 
     // kimi-k2.6 实数据 ['openai'] ≠ kimi 并集 → 显式第一方数据，Some 且不含 anthropic
-    let k2 = crate::model_supported_protocols("kimi", "kimi-k2.6")
-        .expect("显式条目（值 ≠ 端点并集）应返回 Some");
+    let k2 = get("kimi", "kimi-k2.6").expect("显式条目（值 ≠ 端点并集）应返回 Some");
     assert!(k2.contains(&crate::Protocol::OpenAI));
     assert!(!k2.contains(&crate::Protocol::Anthropic));
+}
+
+/// 运行期索引由 `refresh_presets_cache` 从 DB 镜像行重建：未装载 → None，装载后命中，
+/// 卸载（行删除）后再刷新又回到 None。
+#[tokio::test]
+async fn model_supported_protocols_runtime_index_follows_db_rows() {
+    let _cache = crate::test_support::PRESET_CACHE_LOCK.lock().await;
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    let doc = crate::test_support::package_manifest("moonshot");
+    let kimi = doc["entries"].as_array().unwrap().iter().find(|e| e["code"] == "kimi").unwrap();
+    crate::upsert_platform_presets(
+        &db,
+        vec![crate::models::PlatformPreset {
+            code: "kimi".into(),
+            preset_data: kimi["preset"].to_string(),
+            updated_at: 0,
+        }],
+    )
+    .await
+    .unwrap();
+    let models: Vec<_> = kimi["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| crate::model_entry::model_entry_from_json("kimi", &m.to_string()))
+        .collect();
+    assert!(!models.is_empty());
+    crate::upsert_model_entries(&db, models).await.unwrap();
+    crate::refresh_presets_cache(&db).await.unwrap();
+    let k2 = crate::model_supported_protocols("kimi", "kimi-k2.6").expect("DB 行装载后命中");
+    assert!(k2.contains(&crate::Protocol::OpenAI) && !k2.contains(&crate::Protocol::Anthropic));
+    assert!(crate::model_supported_protocols("kimi", "kimi-k3").is_none(), "推断回填不收录");
+
+    crate::delete_mirror_rows_by_source(&db, "bundled").await.unwrap();
+    crate::refresh_presets_cache(&db).await.unwrap();
+    assert!(crate::model_supported_protocols("kimi", "kimi-k2.6").is_none());
+    crate::registry::invalidate_presets_cache();
 }
 
 /// #259 审查修复：sideload（插件包）行无条件胜过 bundled——不比 last_updated。
@@ -1616,7 +1666,8 @@ fn merge_presets_doc_sideload_row_beats_newer_bundled() {
         r#"{{"last_updated":{},"homepage":"https://sideload-wins"}}"#,
         bundled_stamp - 1000
     );
-    let doc = merge_presets_doc_with_sideload(
+    let doc = merge_presets_doc_with_sideload_from(
+        pkg_platforms(),
         [("kimi_coding", sideload.as_str())],
         Some(bundled_stamp - 1000),
         &["kimi_coding"],
@@ -1632,7 +1683,7 @@ fn merge_presets_doc_sideload_row_beats_newer_bundled() {
         r#"{{"last_updated":{},"homepage":"https://stale"}}"#,
         bundled_stamp - 1
     );
-    let doc2 = merge_presets_doc_with_sideload([("kimi_coding", stale.as_str())], Some(bundled_stamp - 1), &[], &[]);
+    let doc2 = merge_presets_doc_with_sideload_from(pkg_platforms(), [("kimi_coding", stale.as_str())], Some(bundled_stamp - 1), &[], &[]);
     assert_ne!(doc2["protocols"]["kimi_coding"]["homepage"], "https://stale");
 }
 
@@ -1641,7 +1692,8 @@ fn merge_presets_doc_sideload_row_beats_newer_bundled() {
 #[test]
 fn merge_presets_doc_hidden_code_drops_bundled_fill() {
     let stale = r#"{"last_updated":1}"#;
-    let doc = merge_presets_doc_with_sideload(
+    let doc = merge_presets_doc_with_sideload_from(
+        pkg_platforms(),
         [("kimi_coding", stale)],
         Some(1),
         &["kimi_coding"],

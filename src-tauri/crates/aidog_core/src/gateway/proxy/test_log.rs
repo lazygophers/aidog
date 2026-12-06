@@ -499,6 +499,7 @@ async fn scoped_queue_log_carries_bodies_only_at_terminal() {
 /// 空计数 / 未声明键 → 0。
 #[test]
 fn chat_tool_cost_usd_bills_server_tool_use() {
+    let _cache = aidog_db::test_support::all_packages_cache_blocking();
     use super::*;
     assert_eq!(chat_tool_cost_usd(&Protocol::Anthropic, &[]), 0.0);
     let c = chat_tool_cost_usd(&Protocol::Anthropic, &[("web_search".to_string(), 2)]);

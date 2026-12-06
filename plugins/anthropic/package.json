@@ -1,0 +1,857 @@
+{
+  "id": "anthropic",
+  "name": {
+    "zh-Hans": "Anthropic",
+    "en-US": "Anthropic",
+    "ar-SA": "Anthropic",
+    "fr-FR": "Anthropic",
+    "de-DE": "Anthropic",
+    "ru-RU": "Anthropic",
+    "ja-JP": "Anthropic",
+    "es-ES": "Anthropic"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "Anthropic 平台预设与模型条目",
+    "en-US": "Anthropic platform presets and model entries",
+    "ar-SA": "إعدادات منصة Anthropic المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles Anthropic",
+    "de-DE": "Anthropic-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы Anthropic и записи моделей",
+    "ja-JP": "Anthropic プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de Anthropic"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "anthropic",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "anthropic",
+      "preset": {
+        "rate_limit_policies": [
+          {
+            "id": "start",
+            "label": "Start tier",
+            "source_url": "https://docs.claude.com/en/api/rate-limits",
+            "rules": [
+              {
+                "models": [
+                  "claude-fable-5",
+                  "claude-fable-5-1",
+                  "claude-fable-5-2"
+                ],
+                "rpm": 4000,
+                "tpm": 500000
+              },
+              {
+                "models": [
+                  "claude-opus-5-5",
+                  "claude-sonnet-5-5",
+                  "claude-haiku-5-5"
+                ],
+                "rpm": 4000,
+                "tpm": 2000000
+              },
+              {
+                "models": [
+                  "claude-opus-5",
+                  "claude-opus-4-8",
+                  "claude-opus-4-7",
+                  "claude-opus-4-6",
+                  "claude-opus-4-5",
+                  "claude-opus-4-5-20251101",
+                  "claude-sonnet-5",
+                  "claude-sonnet-4-6",
+                  "claude-sonnet-4-5",
+                  "claude-sonnet-4-5-20250929",
+                  "claude-haiku-4-5",
+                  "claude-haiku-4-5-20251001"
+                ],
+                "rpm": 1000,
+                "tpm": 2000000
+              }
+            ]
+          },
+          {
+            "id": "build",
+            "label": "Build tier",
+            "source_url": "https://docs.claude.com/en/api/rate-limits",
+            "rules": [
+              {
+                "models": [
+                  "claude-fable-5",
+                  "claude-fable-5-1",
+                  "claude-fable-5-2"
+                ],
+                "rpm": 10000,
+                "tpm": 1500000
+              },
+              {
+                "models": [
+                  "claude-opus-5-5",
+                  "claude-sonnet-5-5",
+                  "claude-haiku-5-5"
+                ],
+                "rpm": 10000,
+                "tpm": 5000000
+              },
+              {
+                "models": [
+                  "claude-opus-5",
+                  "claude-opus-4-8",
+                  "claude-opus-4-7",
+                  "claude-opus-4-6",
+                  "claude-opus-4-5",
+                  "claude-opus-4-5-20251101",
+                  "claude-sonnet-5",
+                  "claude-sonnet-4-6",
+                  "claude-sonnet-4-5",
+                  "claude-sonnet-4-5-20250929",
+                  "claude-haiku-4-5",
+                  "claude-haiku-4-5-20251001"
+                ],
+                "rpm": 5000,
+                "tpm": 5000000
+              }
+            ]
+          },
+          {
+            "id": "scale",
+            "label": "Scale tier",
+            "source_url": "https://docs.claude.com/en/api/rate-limits",
+            "rules": [
+              {
+                "models": [
+                  "claude-fable-5",
+                  "claude-fable-5-1",
+                  "claude-fable-5-2"
+                ],
+                "rpm": 13000,
+                "tpm": 4000000
+              },
+              {
+                "models": [
+                  "claude-opus-5-5",
+                  "claude-sonnet-5-5",
+                  "claude-haiku-5-5"
+                ],
+                "rpm": 13000,
+                "tpm": 10000000
+              },
+              {
+                "models": [
+                  "claude-opus-5",
+                  "claude-opus-4-8",
+                  "claude-opus-4-7",
+                  "claude-opus-4-6",
+                  "claude-opus-4-5",
+                  "claude-opus-4-5-20251101",
+                  "claude-sonnet-5",
+                  "claude-sonnet-4-6",
+                  "claude-sonnet-4-5",
+                  "claude-sonnet-4-5-20250929",
+                  "claude-haiku-4-5",
+                  "claude-haiku-4-5-20251001"
+                ],
+                "rpm": 10000,
+                "tpm": 10000000
+              }
+            ]
+          },
+          {
+            "id": "mythos",
+            "label": "Claude Mythos 5 / 5.1 / 5.2 共享独立合并桶（官方页未公布数值）",
+            "source_url": "https://docs.claude.com/en/api/rate-limits",
+            "rules": [
+              {
+                "models": [
+                  "claude-mythos-5",
+                  "claude-mythos-5-1"
+                ]
+              }
+            ]
+          }
+        ],
+        "last_updated": 1795756463,
+        "tools_pricing": {
+          "web_search": {
+            "per_1000": 10.0
+          }
+        },
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.anthropic.com"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "claude-opus-5"
+            ],
+            "opus": [
+              "claude-opus-5"
+            ],
+            "fable": [
+              "claude-fable-5-2"
+            ],
+            "sonnet": [
+              "claude-sonnet-5"
+            ],
+            "haiku": [
+              "claude-haiku-4-5"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "claude-fable-5-2",
+            "claude-fable-5-1",
+            "claude-fable-5",
+            "claude-haiku-4-5",
+            "claude-haiku-5-5",
+            "claude-opus-4-5-20251101",
+            "claude-opus-4-6",
+            "claude-opus-4-7",
+            "claude-opus-4-8",
+            "claude-opus-5",
+            "claude-sonnet-4-5-20250929",
+            "claude-sonnet-4-6",
+            "claude-sonnet-5",
+            "claude-haiku-4-5-20251001",
+            "claude-opus-4-5",
+            "claude-sonnet-4-5",
+            "claude-opus-5-5",
+            "claude-sonnet-5-5",
+            "claude-mythos-5",
+            "claude-mythos-5-1"
+          ]
+        },
+        "name": {
+          "en-US": "Anthropic",
+          "zh-Hans": "Anthropic",
+          "ar-SA": "Anthropic",
+          "fr-FR": "Anthropic",
+          "de-DE": "Anthropic",
+          "ru-RU": "Anthropic",
+          "ja-JP": "Anthropic",
+          "es-ES": "Anthropic"
+        },
+        "source_urls": {
+          "docs": "https://docs.anthropic.com/en/api/overview",
+          "pricing": "https://www.anthropic.com/pricing"
+        },
+        "homepage": "https://www.anthropic.com",
+        "holiday_calendar": "US-CA",
+        "logo_url": "anthropic",
+        "keywords": [
+          "claude",
+          "克劳德",
+          "官方",
+          "kelaode",
+          "kld",
+          "guanfang",
+          "gf"
+        ],
+        "color": "#D97757",
+        "key_prefixes": [
+          "sk-ant-"
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-fable-5-1",
+          "display_name": "Claude Fable 5.1",
+          "canonical_model": "claude-fable-5-1",
+          "family": "claude",
+          "version": "5.1",
+          "predecessor": "claude-fable-5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 1e-05,
+            "output": 5e-05,
+            "cache_read": 2.5e-07,
+            "cache_write": 1.25e-05,
+            "cache_write_1h": 2e-05
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-fable-5-2",
+          "display_name": "Claude Fable 5.2",
+          "canonical_model": "claude-fable-5-2",
+          "family": "claude",
+          "version": "5.2",
+          "predecessor": "claude-fable-5-1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 0.000008,
+            "output": 0.00004,
+            "cache_read": 2e-7,
+            "cache_write": 0.00001,
+            "cache_write_1h": 0.000016
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-fable-5",
+          "display_name": "Claude Fable 5",
+          "canonical_model": "claude-fable-5",
+          "family": "claude",
+          "version": "5",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 1e-05,
+            "output": 5e-05,
+            "cache_read": 1e-06,
+            "cache_write": 1.25e-05,
+            "cache_write_1h": 2e-05
+          }
+        },
+        {
+          "last_updated": 1793244702,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-haiku-4-5-20251001",
+          "display_name": "Claude Haiku 4.5",
+          "canonical_model": "claude-haiku-4-5-20251001",
+          "family": "claude",
+          "version": "4.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 200000,
+          "max_output_tokens": 64000,
+          "context_window": 200000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1e-06,
+            "output": 5e-06,
+            "cache_read": 1e-07,
+            "cache_write": 1.25e-06,
+            "cache_write_1h": 2e-06
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-haiku-4-5",
+          "display_name": "Claude Haiku 4.5",
+          "canonical_model": "claude-haiku-4-5",
+          "family": "claude",
+          "version": "4.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 200000,
+          "max_output_tokens": 64000,
+          "context_window": 200000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1e-06,
+            "output": 5e-06,
+            "cache_read": 1.0000000000000001e-07,
+            "cache_write": 1.25e-06,
+            "cache_write_1h": 2e-06
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-haiku-5-5",
+          "display_name": "Claude Haiku 5.5",
+          "canonical_model": "claude-haiku-5-5",
+          "family": "claude",
+          "version": "5.5",
+          "predecessor": "claude-haiku-4-5",
+          "capabilities": [
+            "text"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 1e-07,
+            "output": 5e-07,
+            "cache_read": 1e-08,
+            "cache_write": 1.25e-07,
+            "cache_write_1h": 2e-07,
+            "context_tiers": [
+              {
+                "min_tokens": 100001,
+                "input": 5e-07,
+                "output": 2.5e-06,
+                "cache_read": 5e-08,
+                "cache_write": 6.25e-7,
+                "cache_write_1h": 0.000001
+              }
+            ]
+          }
+        },
+        {
+          "model_id": "claude-mythos-5-1",
+          "display_name": "Claude Mythos 5.1",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "canonical_model": "claude-mythos-5-1",
+          "family": "claude",
+          "version": "5.1",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "price": {
+            "currency": "USD",
+            "input": 1e-05,
+            "output": 5e-05,
+            "cache_read": 2.5e-07,
+            "cache_write": 0.0000125,
+            "cache_write_1h": 0.00002
+          },
+          "last_updated": 1795488925
+        },
+        {
+          "model_id": "claude-mythos-5",
+          "display_name": "Claude Mythos 5",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "canonical_model": "claude-mythos-5",
+          "family": "claude",
+          "version": "5",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "price": {
+            "currency": "USD",
+            "input": 1e-05,
+            "output": 5e-05,
+            "cache_read": 1e-06,
+            "cache_write": 0.0000125,
+            "cache_write_1h": 0.00002
+          },
+          "last_updated": 1795488925
+        },
+        {
+          "last_updated": 1793244702,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-opus-4-5-20251101",
+          "display_name": "Claude Opus 4.5",
+          "canonical_model": "claude-opus-4-5-20251101",
+          "family": "claude",
+          "version": "4.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 200000,
+          "max_output_tokens": 64000,
+          "context_window": 200000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-06,
+            "output": 2.5e-05,
+            "cache_read": 5e-07,
+            "cache_write": 6.25e-06,
+            "cache_write_1h": 1e-05
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-opus-4-5",
+          "display_name": "Claude Opus 4.5",
+          "canonical_model": "claude-opus-4-5",
+          "family": "claude",
+          "version": "4.5",
+          "thinking_supported": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 200000,
+          "max_output_tokens": 64000,
+          "context_window": 200000,
+          "official": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-06,
+            "output": 2.5e-05,
+            "cache_read": 5e-07,
+            "cache_write": 6.25e-06,
+            "cache_write_1h": 1e-05
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-opus-4-6",
+          "display_name": "Claude Opus 4.6",
+          "canonical_model": "claude-opus-4-6",
+          "family": "claude",
+          "version": "4.6",
+          "thinking_supported": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-06,
+            "output": 2.5e-05,
+            "cache_read": 5e-07,
+            "cache_write": 6.25e-06,
+            "cache_write_1h": 1e-05
+          }
+        },
+        {
+          "last_updated": 1793244702,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-opus-4-7",
+          "display_name": "Claude Opus 4.7",
+          "canonical_model": "claude-opus-4-7",
+          "family": "claude",
+          "version": "4.7",
+          "thinking_supported": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 131072,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-06,
+            "output": 2.5e-05,
+            "cache_read": 5e-07,
+            "cache_write": 6.25e-06,
+            "cache_write_1h": 1e-05
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-opus-4-8",
+          "display_name": "Claude Opus 4.8",
+          "canonical_model": "claude-opus-4-8",
+          "family": "claude",
+          "version": "4.8",
+          "thinking_supported": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-06,
+            "output": 2.5e-05,
+            "cache_read": 5e-07,
+            "cache_write": 6.25e-06,
+            "cache_write_1h": 1e-05
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-opus-5-5",
+          "display_name": "Claude Opus 5.5",
+          "canonical_model": "claude-opus-5-5",
+          "family": "claude",
+          "version": "5.5",
+          "predecessor": "claude-opus-5",
+          "capabilities": [
+            "text"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 4e-06,
+            "output": 2e-05,
+            "cache_read": 2e-07,
+            "cache_write": 5e-06,
+            "cache_write_1h": 8e-06
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-opus-5",
+          "display_name": "Claude Opus 5",
+          "canonical_model": "claude-opus-5",
+          "family": "claude",
+          "version": "5",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-06,
+            "output": 2.5e-05,
+            "cache_read": 5e-07,
+            "cache_write": 6.25e-06,
+            "cache_write_1h": 1e-05
+          }
+        },
+        {
+          "last_updated": 1793244702,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-sonnet-4-5-20250929",
+          "display_name": "Claude Sonnet 4.5",
+          "canonical_model": "claude-sonnet-4-5-20250929",
+          "family": "claude",
+          "version": "4.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 200000,
+          "max_output_tokens": 64000,
+          "context_window": 200000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 3e-06,
+            "output": 1.5e-05,
+            "cache_read": 3e-07,
+            "cache_write": 3.75e-06,
+            "cache_write_1h": 6e-06
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-sonnet-4-5",
+          "display_name": "Claude Sonnet 4.5",
+          "canonical_model": "claude-sonnet-4-5",
+          "family": "claude",
+          "version": "4.5",
+          "thinking_supported": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 200000,
+          "max_output_tokens": 64000,
+          "context_window": 200000,
+          "official": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 3e-06,
+            "output": 1.5e-05,
+            "cache_read": 3e-07,
+            "cache_write": 3.75e-06,
+            "cache_write_1h": 6e-06
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-sonnet-4-6",
+          "display_name": "Claude Sonnet 4.6",
+          "canonical_model": "claude-sonnet-4-6",
+          "family": "claude",
+          "version": "4.6",
+          "thinking_supported": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 3e-06,
+            "output": 1.5e-05,
+            "cache_read": 3e-07,
+            "cache_write": 3.75e-06,
+            "cache_write_1h": 6e-06
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-sonnet-5-5",
+          "display_name": "Claude Sonnet 5.5",
+          "canonical_model": "claude-sonnet-5-5",
+          "family": "claude",
+          "version": "5.5",
+          "predecessor": "claude-sonnet-5",
+          "capabilities": [
+            "text"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 2e-06,
+            "output": 1e-05,
+            "cache_read": 1e-07,
+            "cache_write": 2.5e-06,
+            "cache_write_1h": 4e-06
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic"
+          ],
+          "model_id": "claude-sonnet-5",
+          "display_name": "Claude Sonnet 5",
+          "canonical_model": "claude-sonnet-5",
+          "family": "claude",
+          "version": "5",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "predecessor": "claude-sonnet-4-6",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 2e-06,
+            "output": 1e-05,
+            "cache_read": 2e-07,
+            "cache_write": 2.5e-06,
+            "cache_write_1h": 4e-06
+          }
+        }
+      ]
+    }
+  ]
+}

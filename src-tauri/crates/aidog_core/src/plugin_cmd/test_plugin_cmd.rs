@@ -58,7 +58,7 @@ fn all_locales(text: &str) -> serde_json::Value {
     aidog_plugin::LOCALES.iter().map(|c| (c.to_string(), serde_json::json!(text))).collect::<serde_json::Map<_, _>>().into()
 }
 
-/// 官方形态供应商包 fixture（codes 取仍在编译期 registry 的 kimi / kimi_coding；kimi 无限频与高峰策略
+/// 官方形态供应商包 fixture（codes 取仍在编译期 registry 的 novita / cline；novita 无限频与高峰策略
 /// —— 验证「缺省策略不凭空生成」）。
 fn vendor_package(version: &str, price: f64) -> serde_json::Value {
     serde_json::json!({
@@ -66,12 +66,12 @@ fn vendor_package(version: &str, price: f64) -> serde_json::Value {
         "name": all_locales("acme"),
         "version": version,
         "author": all_locales("acme"),
-        "description": all_locales("vendor bundle: kimi + kimi_coding"),
+        "description": all_locales("vendor bundle: novita + cline"),
         "engines": { "aidog": ">=0.1.0" },
         "permissions": [],
         "entries": [
             {
-                "id": "kimi", "kind": "platform", "version": "1.0.0", "code": "kimi",
+                "id": "novita", "kind": "platform", "version": "1.0.0", "code": "novita",
                 "preset": {
                     "endpoints": { "default": [{ "protocol": "openai", "base_url": "https://fixture.vendor.example/api/paas/v4" }] },
                     "models": { "default": { "default": ["kimi-k3"] } },
@@ -80,12 +80,12 @@ fn vendor_package(version: &str, price: f64) -> serde_json::Value {
                 },
                 "models": [
                     { "model_id": "kimi-k3", "display_name": "GLM-4.6", "canonical_model": "kimi-k3",
-                      "family": "kimi", "supported_protocols": ["openai"],
+                      "family": "novita", "supported_protocols": ["openai"],
                       "price": { "input": price, "output": 2.0 } }
                 ]
             },
             {
-                "id": "kimi_coding", "kind": "platform", "version": "1.0.0", "code": "kimi_coding",
+                "id": "cline", "kind": "platform", "version": "1.0.0", "code": "cline",
                 "preset": {
                     "endpoints": { "default": [{ "protocol": "openai", "base_url": "https://fixture.vendor.example/coding/v4", "coding_plan": true }] },
                     "models": { "default": { "default": ["kimi-k3"] } },
@@ -99,7 +99,7 @@ fn vendor_package(version: &str, price: f64) -> serde_json::Value {
                 },
                 "models": [
                     { "model_id": "kimi-k3", "display_name": "GLM-4.6", "canonical_model": "kimi-k3",
-                      "family": "kimi", "supported_protocols": ["openai"],
+                      "family": "novita", "supported_protocols": ["openai"],
                       "price": { "input": 0.5, "output": 1.0 } }
                 ]
             }
@@ -757,34 +757,34 @@ async fn vendor_fixture_installs_and_separates_per_platform_config() {
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acme"), &vendor_package("1.0.0", 1.0), true);
 
-    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
+    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["novita".to_string(), "cline".to_string()], None)
         .await
         .expect("official vendor package installs");
     assert!(report.official);
-    assert_eq!(report.platforms, vec!["kimi", "kimi_coding"]);
+    assert_eq!(report.platforms, vec!["novita", "cline"]);
     assert_eq!(report.version, "1.0.0");
 
     // 添加平台入口数据源 = presets doc：两个 code 都可选中，配置分别归属。
     let doc: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
     let protocols = doc.get("protocols").expect("protocols");
-    let kimi = protocols.get("kimi").expect("kimi preset present");
-    let coding = protocols.get("kimi_coding").expect("kimi_coding preset present");
-    assert!(kimi.get("rate_limit_policies").is_none(), "kimi 无限频策略 → 不凭空生成");
-    assert!(kimi.get("peak").is_none(), "kimi 无高峰窗口 → 不凭空生成");
-    assert!(coding.get("rate_limit_policies").is_some(), "kimi_coding 带限频策略");
-    assert!(coding.get("peak").is_some(), "kimi_coding 带高峰窗口");
+    let novita = protocols.get("novita").expect("novita preset present");
+    let coding = protocols.get("cline").expect("cline preset present");
+    assert!(novita.get("rate_limit_policies").is_none(), "novita 无限频策略 → 不凭空生成");
+    assert!(novita.get("peak").is_none(), "novita 无高峰窗口 → 不凭空生成");
+    assert!(coding.get("rate_limit_policies").is_some(), "cline 带限频策略");
+    assert!(coding.get("peak").is_some(), "cline 带高峰窗口");
     assert_eq!(
         coding.get("peak").and_then(|p| p.get(0)).and_then(|w| w.get("multiplier")).and_then(|m| m.as_f64()),
         Some(3.0)
     );
-    assert!(kimi.get("endpoints").and_then(|e| e.get("default")).and_then(|d| d.get(0)).is_some(), "kimi 端点归属 kimi");
+    assert!(novita.get("endpoints").and_then(|e| e.get("default")).and_then(|d| d.get(0)).is_some(), "novita 端点归属 novita");
 
-    // 模型价格分别归属：kimi 1.0 vs kimi_coding 0.5（各自 resolve 走各自条目）。
-    let r1 = aidog_db::resolve_price(&db, "kimi", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false).await.expect("resolve kimi");
-    let r2 = aidog_db::resolve_price(&db, "kimi_coding", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false).await.expect("resolve coding");
-    assert_eq!(r1.price.input_cost_per_token, 1.0, "kimi 条目价 1.0，非 fallback");
-    assert_eq!(r2.price.input_cost_per_token, 0.5, "kimi_coding 条目价 0.5，各自归属");
+    // 模型价格分别归属：novita 1.0 vs cline 0.5（各自 resolve 走各自条目）。
+    let r1 = aidog_db::resolve_price(&db, "novita", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false).await.expect("resolve novita");
+    let r2 = aidog_db::resolve_price(&db, "cline", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false).await.expect("resolve coding");
+    assert_eq!(r1.price.input_cost_per_token, 1.0, "novita 条目价 1.0，非 fallback");
+    assert_eq!(r2.price.input_cost_per_token, 0.5, "cline 条目价 0.5，各自归属");
 }
 
 // ── 验收 2：真实宿主消费者（计价链 / 限频 / 高峰）──
@@ -949,31 +949,28 @@ async fn cross_package_code_conflict_rejected() {
     pkg2["id"] = serde_json::json!("other");
     pkg2["entries"][0]["code"] = serde_json::json!("acmecross/x");
     let d2 = write_package(&tmp.path().join("other"), &pkg2, true);
-    let err = install_package_from_dir(&db, &d2, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
+    let err = install_package_from_dir(&db, &d2, &test_pubkey(), &[], &["novita".to_string(), "cline".to_string()], None)
         .await
         .expect_err("conflict");
     assert!(err.contains("跨包同 code 冲突"), "{err}");
     assert_eq!(package_summaries(&db).await.expect("list").len(), 1, "原列表不变");
 }
 
+/// 内置 code 由内置包独占：非内置来源的包（含官方签名的目录包）声明内置平台 code 一律拒绝，
+/// 不再有「覆盖内置 registry 条目」的逐项确认通道（编译期 registry 已空）。
 #[tokio::test]
-async fn builtin_override_requires_per_item_confirmation() {
-    // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
+async fn package_declaring_builtin_code_is_rejected_even_when_official() {
     let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
-    let dir = write_package(&tmp.path().join("acme"), &vendor_package("1.0.0", 1.0), true);
-    // 内置 code 未确认 → 整包失败并点名。
-    let err = install_package_from_dir(&db, &dir.clone(), &test_pubkey(), &[], &[], None)
+    let mut pkg = vendor_package("1.0.0", 1.0);
+    pkg["entries"][0]["code"] = serde_json::json!("kimi");
+    let dir = write_package(&tmp.path().join("acme"), &pkg, true);
+    let err = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["kimi".to_string()], None)
         .await
-        .expect_err("unconfirmed override");
-    assert!(err.contains("覆盖内置条目") && err.contains("kimi"), "{err}");
+        .expect_err("builtin code reserved");
+    assert!(err.contains("builtin_reserved"), "{err}");
     assert!(package_summaries(&db).await.expect("list").is_empty());
-    // 逐项确认后激活成功。
-    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
-        .await
-        .expect("confirmed override installs");
-    assert_eq!(package_summaries(&db).await.expect("list").len(), 1);
 }
 
 #[tokio::test]
@@ -983,21 +980,21 @@ async fn upgrade_applies_new_defaults_and_keeps_user_rows() {
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     let v1 = write_package(&tmp.path().join("v1"), &vendor_package("1.0.0", 1.0), true);
-    install_package_from_dir(&db, &v1, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
+    install_package_from_dir(&db, &v1, &test_pubkey(), &[], &["novita".to_string(), "cline".to_string()], None)
         .await
         .expect("v1");
 
-    // 用户覆盖：用户 platform 行引用 kimi（安装路径不写 platform 表，天然保留）。
+    // 用户覆盖：用户 platform 行引用 novita（安装路径不写 platform 表，天然保留）。
     let user_before = count_user_platform_rows(&db).await;
 
     let v2 = write_package(&tmp.path().join("v2"), &vendor_package("1.1.0", 2.5), true);
-    let report = install_package_from_dir(&db, &v2, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
+    let report = install_package_from_dir(&db, &v2, &test_pubkey(), &[], &["novita".to_string(), "cline".to_string()], None)
         .await
         .expect("v2");
     assert_eq!(report.version, "1.1.0");
 
     // 新默认价随版本生效。
-    let res = aidog_db::resolve_price(&db, "kimi", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false)
+    let res = aidog_db::resolve_price(&db, "novita", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false)
         .await
         .expect("resolve");
     assert_eq!(res.price.input_cost_per_token, 2.5, "upgraded entry price applies");
@@ -1204,27 +1201,34 @@ async fn seed_registry_leaves_sideload_rows_alone() {
     let _home = HomeGuard::new();
     let db = test_db().await;
     crate::gateway::price_sync::seed_registry_from_bundled(&db).await.expect("seed");
-    let bundled_kimi = aidog_db::registry::bundled_platform_files()
+    // 编译期 registry 已空：用 novita 包的预设模拟「旧版本留下的 bundled 镜像行」。
+    let bundled_novita = aidog_db::test_support::package_platform_files()
         .iter()
-        .find(|(c, _)| *c == "kimi")
-        .map(|(_, json)| json.to_string())
-        .expect("bundled kimi exists");
+        .find(|(c, _)| c == "novita")
+        .map(|(_, json)| json.clone())
+        .expect("novita package carries its preset");
+    aidog_db::upsert_platform_presets(
+        &db,
+        vec![aidog_db::models::PlatformPreset { code: "novita".into(), preset_data: bundled_novita.clone(), updated_at: 0 }],
+    )
+    .await
+    .unwrap();
 
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acme"), &vendor_package("1.0.0", 1.0), true);
-    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["novita".to_string(), "cline".to_string()], None)
         .await
         .expect("override install");
 
     // 再灌种：sideload 覆盖行不被内置内容冲掉。
     crate::gateway::price_sync::seed_registry_from_bundled(&db).await.expect("seed again");
-    let row = aidog_db::preset_entry(&db, "kimi").await.expect("q").expect("row");
+    let row = aidog_db::preset_entry(&db, "novita").await.expect("q").expect("row");
     let row_text = serde_json::to_string(&row).unwrap();
     assert!(row_text.contains("fixture.vendor.example"), "插件 preset 保留（唯一标记）：{row_text}");
-    assert!(!row_text.contains(&bundled_kimi), "未被灌种覆盖");
+    assert!(!row_text.contains(&bundled_novita), "未被灌种覆盖");
     let keys = aidog_db::sideload_model_keys(&db).await.unwrap();
-    assert!(keys.contains(&("kimi".to_string(), "kimi-k3".to_string())), "模型 sideload 行保留");
-    let res = aidog_db::resolve_price(&db, "kimi", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false)
+    assert!(keys.contains(&("novita".to_string(), "kimi-k3".to_string())), "模型 sideload 行保留");
+    let res = aidog_db::resolve_price(&db, "novita", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false)
         .await
         .expect("resolve after seed");
     assert_eq!(res.price.input_cost_per_token, 1.0, "模型价未被灌种冲掉");
@@ -1420,9 +1424,10 @@ async fn disabled_package_platforms_leave_presets_doc() {
     // #363 验收 2 声明层：停用包的平台从添加平台入口（presets doc）消失，启用后恢复。
     let _home = HomeGuard::new();
     let db = test_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic"]).await;
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acme"), &vendor_package("1.0.0", 1.0), true);
-    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["novita".to_string(), "cline".to_string()], None)
         .await
         .expect("install");
 
@@ -1431,20 +1436,20 @@ async fn disabled_package_platforms_leave_presets_doc() {
     };
     let doc: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
-    assert!(present(&doc, "kimi"), "启用 → 平台在添加平台入口可选");
+    assert!(present(&doc, "novita"), "启用 → 平台在添加平台入口可选");
 
     aidog_db::set_plugin_package_enabled(&db, "acme".into(), false)
         .await
         .expect("disable");
     let doc: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
-    assert!(!present(&doc, "kimi"), "停用 → 平台从添加平台入口消失");
-    assert!(!present(&doc, "kimi_coding"), "停用 → 第二个平台同样消失");
+    assert!(!present(&doc, "novita"), "停用 → 平台从添加平台入口消失");
+    assert!(!present(&doc, "cline"), "停用 → 第二个平台同样消失");
     assert!(present(&doc, "anthropic"), "与停用包无关的普通内置平台照常可选");
 
     // 平台 status 三态不受包停用影响：包行 enabled 翻转不改 platform 表（本仓无
     // platform 表行写入该链路，这里核 plugin_package.enabled 之外的镜像行仍在）。
-    let sources = aidog_db::platform_preset_sources(&db, vec!["kimi".into()])
+    let sources = aidog_db::platform_preset_sources(&db, vec!["novita".into()])
         .await
         .expect("sources");
     assert_eq!(sources.len(), 1, "停用只隐藏文档条目，镜像行保留");
@@ -1454,7 +1459,7 @@ async fn disabled_package_platforms_leave_presets_doc() {
         .expect("enable");
     let doc: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
-    assert!(present(&doc, "kimi"), "重新启用 → 平台恢复可选");
+    assert!(present(&doc, "novita"), "重新启用 → 平台恢复可选");
 }
 
 /// #285 R2/R3：宿主版本过低或接口版本无法识别 → 激活拒绝（错误含原因），
@@ -1524,14 +1529,14 @@ async fn official_package_missing_locale_rejected_on_install() {
     }
     // 8 种齐全放行
     write_package(&source, &vendor_package("1.0.0", 1.0), true);
-    let confirm = ["kimi".to_string(), "kimi_coding".to_string()];
+    let confirm = ["novita".to_string(), "cline".to_string()];
     install_package_from_dir(&db, &source, &test_pubkey(), &[], &confirm, None).await.unwrap();
 }
 
 // ---------- 内置智谱插件：启动安装与来源保护（票 02）----------
 
 fn builtin_bytes_with(version: &str) -> Vec<u8> {
-    let text = std::str::from_utf8(super::builtin::ZHIPU_PACKAGE).unwrap();
+    let text = std::str::from_utf8(super::builtin::builtin_package("zhipu").expect("zhipu builtin").0).unwrap();
     text.replacen("\"version\": \"1.0.0\"", &format!("\"version\": \"{version}\""), 1).into_bytes()
 }
 
@@ -1646,29 +1651,85 @@ async fn non_builtin_install_of_reserved_id_or_code_is_rejected() {
 }
 
 #[test]
-fn builtin_reserved_codes_match_compiled_manifest() {
-    let manifest = aidog_plugin::parse_package_manifest(std::str::from_utf8(super::builtin::ZHIPU_PACKAGE).unwrap()).unwrap();
-    assert_eq!(manifest.id, super::BUILTIN_PACKAGE_ID);
-    let mut codes: Vec<&str> = manifest.entries.iter().map(|e| e.code.as_str()).collect();
-    codes.sort();
-    let mut reserved = super::BUILTIN_RESERVED_CODES.to_vec();
-    reserved.sort();
-    assert_eq!(codes, reserved);
+fn builtin_reserved_codes_match_compiled_manifests() {
+    let ids = super::builtin_package_ids();
+    assert!(ids.contains(&"zhipu"));
+    let mut all_codes: std::collections::BTreeSet<String> = Default::default();
+    let mut failures: Vec<String> = Vec::new();
+    for id in &ids {
+        let (bytes, _) = super::builtin::builtin_package(id).unwrap();
+        match aidog_plugin::parse_package_manifest(std::str::from_utf8(bytes).unwrap()) {
+            Ok(m) => {
+                if m.id != *id {
+                    failures.push(format!("{id}: manifest id {}", m.id));
+                }
+                all_codes.extend(m.entries.iter().map(|e| e.code.clone()));
+            }
+            Err(e) => failures.push(format!("{id}: {e}")),
+        }
+    }
+    let reserved: std::collections::BTreeSet<String> = super::builtin_reserved_codes().iter().cloned().collect();
+    assert_eq!(all_codes, reserved);
+    assert!(failures.is_empty(), "{failures:?}");
 }
 
-/// 门禁：编进程序的包必须通过官方公钥验签。
+/// 门禁：编进程序的每个内置包都必须通过官方公钥验签（收集全量失败）。
 #[test]
-fn builtin_package_signature_valid() {
-    let sig = super::builtin::ZHIPU_SIG.expect("package.sig present at build time");
-    aidog_plugin::verify_signature(super::builtin::ZHIPU_PACKAGE, sig, &aidog_plugin::official_pubkey().unwrap())
-        .expect("builtin package signature verifies with the official key");
+fn builtin_package_signatures_valid() {
+    let key = aidog_plugin::official_pubkey().unwrap();
+    let mut failures: Vec<String> = Vec::new();
+    for id in super::builtin_package_ids() {
+        let (bytes, sig) = super::builtin::builtin_package(id).unwrap();
+        match sig {
+            None => failures.push(format!("{id}: package.sig missing at build time")),
+            Some(sig) => {
+                if let Err(e) = aidog_plugin::verify_signature(bytes, sig, &key) {
+                    failures.push(format!("{id}: {e}"));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+/// 启动入口把每个内置包都装进库：来源 builtin、包行 + 平台预设行齐全，且不建平台行。
+#[tokio::test]
+async fn install_builtin_plugins_installs_every_builtin_package() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    super::install_builtin_plugins(&db).await.expect("install builtin plugins");
+    let mut failures: Vec<String> = Vec::new();
+    for id in super::builtin_package_ids() {
+        match aidog_db::get_plugin_package(&db, id.to_string()).await.unwrap() {
+            None => failures.push(format!("{id}: package row missing")),
+            Some(row) => {
+                if row.install_source != "builtin" {
+                    failures.push(format!("{id}: source {}", row.install_source));
+                }
+            }
+        }
+        let manifest = aidog_db::test_support::package_manifest(id);
+        for e in manifest["entries"].as_array().unwrap() {
+            let code = e["code"].as_str().unwrap();
+            let n = aidog_db::test_support::raw_count(
+                &db,
+                &format!("SELECT COUNT(*) FROM platform_preset WHERE code = '{code}' AND source = 'builtin' AND deleted_at = 0"),
+            )
+            .await;
+            if n != 1 {
+                failures.push(format!("{id}/{code}: builtin preset rows = {n}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+    assert!(aidog_db::installed_plugin_platform_ids(&db).await.unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn install_builtin_plugins_errors_without_signature() {
     let _home = HomeGuard::new();
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
-    if super::builtin::ZHIPU_SIG.is_none() {
+    if super::builtin::builtin_package("zhipu").unwrap().1.is_none() {
         let err = super::install_builtin_plugins(&db).await.unwrap_err();
         assert!(err.contains("signature missing"), "{err}");
         assert!(aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().is_none());
@@ -1810,21 +1871,86 @@ const ALIYUN_CODES: [&str; 8] = [
     "bailian_hk_global", "bailian_hk_local", "bailian_us_global", "bailian_us_local",
 ];
 
-/// 市场清单与仓库内包字节一致：版本、相对路径、sha256 都对得上（改包后须重算清单摘要）。
+/// 市场清单与仓库全部包一致（收集全量失败）：每个包目录都在清单里、清单每项都有包目录，
+/// 版本 / 相对路径 / sha256 / codes 都对得上；改包后须重算清单摘要。
 #[test]
-fn market_index_matches_repo_packages() {
+fn official_catalog_matches_repo_packages() {
     let index = super::catalog::parse_index(MARKET_INDEX.as_bytes()).unwrap();
-    let packages: [(&str, &[u8]); 3] = [("zhipu", super::builtin::ZHIPU_PACKAGE), ("xai", XAI_PACKAGE), ("aliyun", ALIYUN_PACKAGE)];
-    assert_eq!(index.plugins.len(), packages.len());
-    for (id, bytes) in packages {
-        let entry = index.plugins.iter().find(|m| m.entry.id == id).unwrap_or_else(|| panic!("{id} 未列入市场清单")).entry.clone();
-        let manifest = aidog_plugin::parse_package_manifest(std::str::from_utf8(bytes).unwrap()).unwrap();
-        assert_eq!(manifest.id, id);
-        assert_eq!(entry.version, manifest.version.to_string(), "{id}");
-        assert_eq!(entry.url, format!("{id}/package.json"));
-        assert_eq!(entry.signature_url, format!("{id}/package.sig"));
-        assert_eq!(entry.sha256, super::sha256_hex(bytes), "{id} 清单摘要与包字节不符");
+    let raw: serde_json::Value = serde_json::from_str(MARKET_INDEX).unwrap();
+    let plugins_dir = aidog_db::test_support::plugins_dir();
+    let mut dirs: Vec<String> = std::fs::read_dir(&plugins_dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().join("package.json").is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    dirs.sort();
+    let mut listed: Vec<String> = index.plugins.iter().map(|m| m.entry.id.clone()).collect();
+    listed.sort();
+    let mut failures: Vec<String> = Vec::new();
+    if dirs != listed {
+        failures.push(format!("包目录 {dirs:?} 与清单 {listed:?} 不一致"));
     }
+    for id in &dirs {
+        let bytes = std::fs::read(plugins_dir.join(id).join("package.json")).unwrap();
+        let Some(m) = index.plugins.iter().find(|m| &m.entry.id == id) else { continue };
+        let entry = &m.entry;
+        let manifest = match aidog_plugin::parse_package_manifest(std::str::from_utf8(&bytes).unwrap()) {
+            Ok(m) => m,
+            Err(e) => {
+                failures.push(format!("{id}: 包清单解析失败 {e}"));
+                continue;
+            }
+        };
+        if manifest.id != *id {
+            failures.push(format!("{id}: 包内 id {}", manifest.id));
+        }
+        if entry.version != manifest.version.to_string() {
+            failures.push(format!("{id}: 清单版本 {} 与包版本 {}", entry.version, manifest.version));
+        }
+        if entry.url != format!("{id}/package.json") || entry.signature_url != format!("{id}/package.sig") {
+            failures.push(format!("{id}: url/signature_url {} {}", entry.url, entry.signature_url));
+        }
+        if entry.sha256 != super::sha256_hex(&bytes) {
+            failures.push(format!("{id}: 清单摘要与包字节不符"));
+        }
+        let mut pkg_codes: Vec<String> = manifest.entries.iter().map(|e| e.code.clone()).collect();
+        pkg_codes.sort();
+        let mut idx_codes: Vec<String> = raw
+            .as_array()
+            .and_then(|a| a.iter().find(|x| x["id"] == id.as_str()))
+            .and_then(|x| x["codes"].as_array())
+            .map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default();
+        idx_codes.sort();
+        if pkg_codes != idx_codes {
+            failures.push(format!("{id}: 清单 codes {idx_codes:?} 与包内平台 {pkg_codes:?}"));
+        }
+        if !dirs.is_empty() && !plugins_dir.join(id).join("package.sig").is_file() {
+            failures.push(format!("{id}: package.sig 缺失"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// 全部平台 code 恰好分属一个包，且都是已知 Protocol。
+#[test]
+fn every_platform_code_belongs_to_exactly_one_package() {
+    let mut seen: std::collections::BTreeMap<String, String> = Default::default();
+    let mut failures: Vec<String> = Vec::new();
+    for m in aidog_db::test_support::all_package_manifests() {
+        let id = m["id"].as_str().unwrap().to_string();
+        for e in m["entries"].as_array().unwrap() {
+            let code = e["code"].as_str().unwrap().to_string();
+            if aidog_db::Protocol::from_db_str(&code) == aidog_db::Protocol::Unknown {
+                failures.push(format!("{id}/{code}: 不在 Protocol 枚举"));
+            }
+            if let Some(prev) = seen.insert(code.clone(), id.clone()) {
+                failures.push(format!("{code}: 同时在 {prev} 与 {id}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
 }
 
 /// xai / aliyun 以官方签名经目录安装：不需要覆盖确认（不在编译期 registry）、不撞保留名，
@@ -1848,4 +1974,157 @@ async fn xai_and_aliyun_install_from_catalog_without_override() {
         platforms.sort();
         assert_eq!(platforms, expect, "{id}");
     }
+}
+
+// ---------- 全量插件化：缺插件清单与灌种 prune 保护 ----------
+
+/// code → 包 id 取自编进程序的官方清单 `codes` 字段：多平台包映射到包 id，不在清单里的 code 不提醒。
+#[test]
+fn missing_in_maps_codes_to_packages_and_skips_unknown() {
+    use std::collections::HashSet;
+    let catalog = super::missing::parse_code_map(MARKET_INDEX);
+    assert!(catalog.len() >= 40, "清单应列出全部包，实测 {}", catalog.len());
+    let set = |v: &[&str]| -> HashSet<String> { v.iter().map(|s| s.to_string()).collect() };
+    let got = super::missing::missing_in(
+        &set(&["openrouter", "kimi_coding", "anthropic", "mock", "my-custom"]),
+        &set(&["anthropic"]),
+        &catalog,
+    );
+    let pairs: Vec<(&str, &str)> = got.iter().map(|m| (m.code.as_str(), m.package_id.as_str())).collect();
+    assert_eq!(pairs, vec![("kimi_coding", "moonshot"), ("openrouter", "openrouter")]);
+    assert!(super::missing::missing_in(&set(&["openrouter"]), &set(&["openrouter"]), &catalog).is_empty());
+    // 清单损坏不让命令报错
+    assert!(super::missing::parse_code_map("not json").is_empty());
+}
+
+/// 命令：已有平台所用 code 中，没有已安装插件的才列出；装了对应包（这里装 zhipu）后消失。
+#[tokio::test]
+async fn missing_plugin_platforms_lists_in_use_codes_without_installed_plugin() {
+    use aidog_db::models::Protocol;
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    for (name, proto) in [("p-or", Protocol::OpenRouter), ("p-glm", Protocol::Glm)] {
+        let mut input = aidog_db::test_support::sample_platform(name);
+        input.platform_type = proto.into();
+        aidog_db::create_platform(&db, input).await.unwrap();
+    }
+    let before = super::missing::missing_plugin_platforms(&db).await.unwrap();
+    let pairs: Vec<(&str, &str)> = before.iter().map(|m| (m.code.as_str(), m.package_id.as_str())).collect();
+    assert_eq!(pairs, vec![("glm", "zhipu"), ("openrouter", "openrouter")]);
+
+    let root = tempfile::tempdir().unwrap();
+    let bytes = builtin_bytes_with("1.0.0");
+    super::builtin::install_builtin_package(&db, root.path(), &bytes, &sign_manifest(&bytes), &test_pubkey())
+        .await
+        .unwrap();
+    let after = super::missing::missing_plugin_platforms(&db).await.unwrap();
+    let pairs: Vec<(&str, &str)> = after.iter().map(|m| (m.code.as_str(), m.package_id.as_str())).collect();
+    assert_eq!(pairs, vec![("openrouter", "openrouter")]);
+}
+
+/// 灌种 prune：用户已有平台所用 code 的旧 bundled 行保留（对应市场插件可能未装），没有平台引用的 code 照旧被清。
+#[tokio::test]
+async fn seed_keeps_old_bundled_rows_of_in_use_codes_only() {
+    use aidog_db::models::Protocol;
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    // 旧版本留下的 bundled 行：openrouter（有用户平台）与 litellm（无平台引用）。
+    for (code, pkg) in [("openrouter", "openrouter"), ("litellm", "litellm")] {
+        let m = aidog_db::test_support::package_manifest(pkg);
+        let e = &m["entries"].as_array().unwrap()[0];
+        aidog_db::upsert_platform_presets(
+            &db,
+            vec![aidog_db::models::PlatformPreset { code: code.into(), preset_data: e["preset"].to_string(), updated_at: 0 }],
+        )
+        .await
+        .unwrap();
+        let models: Vec<_> = e["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .take(3)
+            .filter_map(|x| aidog_db::model_entry_from_json(code, &x.to_string()))
+            .collect();
+        assert_eq!(models.len(), 3);
+        aidog_db::upsert_model_entries(&db, models).await.unwrap();
+    }
+    let mut input = aidog_db::test_support::sample_platform("my-or");
+    input.platform_type = Protocol::OpenRouter.into();
+    aidog_db::create_platform(&db, input).await.unwrap();
+
+    crate::gateway::price_sync::seed_registry_from_bundled(&db).await.expect("seed");
+
+    let count = |sql: &'static str| aidog_db::test_support::raw_count(&db, sql);
+    assert_eq!(count("SELECT COUNT(*) FROM platform_preset WHERE code = 'openrouter' AND source = 'bundled'").await, 1, "在用 code 的预设行保留");
+    assert_eq!(count("SELECT COUNT(*) FROM model_entry WHERE platform_code = 'openrouter' AND source = 'bundled'").await, 3, "在用 code 的模型行保留");
+    assert_eq!(count("SELECT COUNT(*) FROM platform_preset WHERE code = 'litellm'").await, 0, "无平台引用的预设行被清");
+    assert_eq!(count("SELECT COUNT(*) FROM model_entry WHERE platform_code = 'litellm'").await, 0, "无平台引用的模型行被清");
+    aidog_db::registry::invalidate_presets_cache();
+}
+
+/// 仓库全部包（用测试密钥签名）都能装进同一个库：内置包走内置通道、其余走目录通道，
+/// 失败逐个收集（改包字节后签名失效，本测试不依赖仓库里的 package.sig）。
+#[tokio::test]
+async fn every_repo_package_installs() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let root = tempfile::tempdir().unwrap();
+    let plugins_dir = aidog_db::test_support::plugins_dir();
+    let builtin: Vec<&str> = super::builtin_package_ids();
+    let mut failures: Vec<String> = Vec::new();
+    let mut installed = 0usize;
+    let mut ids: Vec<String> = std::fs::read_dir(&plugins_dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().join("package.json").is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    ids.sort();
+    for id in &ids {
+        let bytes = std::fs::read(plugins_dir.join(id).join("package.json")).unwrap();
+        let sig = sign_manifest(&bytes);
+        let result = if builtin.contains(&id.as_str()) {
+            super::builtin::install_builtin_package(&db, root.path(), &bytes, &sig, &test_pubkey()).await.map(|_| ())
+        } else {
+            super::install_package_bytes(&db, root.path(), None, &bytes, Some(&sig), &test_pubkey(), &[], &[], None, None, "official_catalog")
+                .await
+                .map(|_| ())
+        };
+        match result {
+            Ok(()) => installed += 1,
+            Err(e) => failures.push(format!("{id}: {e}")),
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+    assert_eq!(installed, ids.len());
+    assert!(ids.len() >= 43);
+}
+
+/// 内置包装入后，云厂商密钥识别器重播种并带上包内 `key_prefixes`（例：anthropic 的 `sk-ant-`）。
+#[tokio::test]
+async fn builtin_install_reseeds_pii_recognizer_with_package_key_prefixes() {
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
+    aidog_db::registry::invalidate_presets_cache();
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let read_pattern = || async {
+        let cond: String = db
+            .call_read_traced(None, std::panic::Location::caller(), |conn| {
+                conn.query_row(
+                    "SELECT conditions FROM middleware_rule WHERE is_builtin = 1 AND name = '内置·云厂商密钥脱敏'",
+                    [],
+                    |r| r.get(0),
+                )
+            })
+            .await
+            .unwrap();
+        let v: serde_json::Value = serde_json::from_str(&cond).unwrap();
+        regex::Regex::new(v["children"][0]["pattern"].as_str().unwrap()).unwrap()
+    };
+    let key = "token sk-ant-api03-abcdefghijklmnopqrstuvwx";
+    assert!(!read_pattern().await.is_match(key), "装入前没有包提供的前缀");
+    super::install_builtin_plugins(&db).await.expect("install builtin plugins");
+    assert!(read_pattern().await.is_match(key), "装入内置包后识别器应识别 sk-ant- 前缀");
+    aidog_db::registry::invalidate_presets_cache();
 }

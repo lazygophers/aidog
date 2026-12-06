@@ -272,6 +272,7 @@ async fn write_default_claude_settings_drops_legacy_marker() {
 async fn group_max_context_window_ignores_haiku_and_gpt_slots() {
     use aidog_db::test_support::test_db;
     let db = test_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["glm", "deepseek"]).await;
 
     let pm = aidog_db::models::PlatformModels {
         default: vec!["glm-4.5".to_string()], // 131072

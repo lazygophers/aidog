@@ -483,13 +483,14 @@ mod tests {
 
     #[test]
     fn tencent_weekends() {
+    let _cache = aidog_db::test_support::all_packages_cache_blocking();
         use chrono::Datelike;
 
         let calendar = aidog_db::registry::holiday_calendar_get("CN").unwrap();
         let workdays = &calendar.years["2027"].workdays;
         assert_eq!(workdays.len(), 5);
         for protocol in ["tencent_tokenhub", "tencent_tokenhub_intl"] {
-            let windows = peak_in(aidog_db::registry::presets(), protocol);
+            let windows = peak_in(aidog_db::test_support::package_presets(), protocol);
             assert_eq!(windows.len(), 2, "{protocol}");
             for hour in [10, 15] {
                 for date in workdays {
@@ -533,7 +534,7 @@ mod tests {
                     .timestamp_millis();
             for protocol in ["tencent_tokenhub", "tencent_tokenhub_intl"] {
                 assert_eq!(
-                    is_in_peak_window(&peak_in(aidog_db::registry::presets(), protocol), ms, ""),
+                    is_in_peak_window(&peak_in(aidog_db::test_support::package_presets(), protocol), ms, ""),
                     protocol == "tencent_tokenhub",
                     "{protocol} 2026 makeup weekend {date}"
                 );
@@ -546,7 +547,7 @@ mod tests {
                 .timestamp_millis();
             for protocol in ["tencent_tokenhub", "tencent_tokenhub_intl"] {
                 assert!(
-                    !is_in_peak_window(&peak_in(aidog_db::registry::presets(), protocol), ms, ""),
+                    !is_in_peak_window(&peak_in(aidog_db::test_support::package_presets(), protocol), ms, ""),
                     "{protocol} plain weekend 2026-03-07"
                 );
             }
@@ -560,7 +561,7 @@ mod tests {
             assert!(calendar.years["2027"].holidays.contains(&"2027-01-02".to_string()));
             for protocol in ["tencent_tokenhub", "tencent_tokenhub_intl"] {
                 assert!(
-                    !is_in_peak_window(&peak_in(aidog_db::registry::presets(), protocol), ms, ""),
+                    !is_in_peak_window(&peak_in(aidog_db::test_support::package_presets(), protocol), ms, ""),
                     "{protocol} holiday 2027-01-02"
                 );
             }
@@ -599,9 +600,10 @@ mod tests {
     #[test]
     fn peak_windows_follow_db_synced_preset() {
         // bundled 里 anthropic 没有窗口
-        assert!(peak_in(aidog_db::registry::presets(), "anthropic").is_empty());
+        assert!(peak_in(aidog_db::test_support::package_presets(), "anthropic").is_empty());
         // 上游新增了 anthropic 的高峰窗口并同步入库 → 同一读取链立刻给出新窗口
-        let synced = aidog_db::registry::merge_presets_doc(
+        let synced = aidog_db::registry::merge_presets_doc_from(
+            aidog_db::test_support::package_platform_pairs(),
             [(
                 "anthropic",
                 r#"{"last_updated":9999999999,
@@ -620,7 +622,7 @@ mod tests {
         // 未被 DB 覆盖的协议照旧走 bundled 值
         assert_eq!(
             peak_in(&synced, "deepseek").len(),
-            peak_in(aidog_db::registry::presets(), "deepseek").len()
+            peak_in(aidog_db::test_support::package_presets(), "deepseek").len()
         );
         assert!(!peak_in(&synced, "deepseek").is_empty(), "deepseek 自带高峰窗口，对照才有意义");
     }

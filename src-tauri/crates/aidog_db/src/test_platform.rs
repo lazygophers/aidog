@@ -308,12 +308,13 @@ async fn api_key_change_recovers_auto_disabled() {
 
 #[tokio::test]
 async fn create_materializes_first_variant() {
+    let _cache = crate::test_support::all_packages_cache().await;
     let db = test_db().await;
     let mut input = sample_platform("quota-kimi");
     input.platform_type = Protocol::Kimi.into();
     input.extra = String::new();
     let created = create_platform(&db, input).await.unwrap();
-    let first = registry::quota_scripts_in(registry::presets(), "kimi")
+    let first = registry::quota_scripts_in(crate::test_support::package_presets(), "kimi")
         .unwrap_or_default()[0]
         .script
         .clone();
@@ -340,6 +341,7 @@ async fn create_without_scripts_keeps_empty() {
 
 #[tokio::test]
 async fn update_pins_custom_and_rematrializes_on_type_change() {
+    let _cache = crate::test_support::all_packages_cache().await;
     let db = test_db().await;
     let mut input = sample_platform("quota-upd");
     input.platform_type = Protocol::DeepSeek.into();
@@ -500,6 +502,7 @@ async fn quota_source_switch_clears_opposite_side() {
 /// 新建缺省 source：按协议能力推断（anthropic 有内置变体 → auto；无变体协议 → manual）。
 #[tokio::test]
 async fn quota_source_default_by_protocol_capability() {
+    let _cache = crate::test_support::all_packages_cache().await;
     let db = test_support::test_db().await;
     let mk = |proto: Protocol| {
         CreatePlatform {

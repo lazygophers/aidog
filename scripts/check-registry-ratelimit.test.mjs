@@ -8,9 +8,16 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mkdtempSync as __mk, rmSync as __rm } from "node:fs";
+import { tmpdir as __tmp } from "node:os";
+import { explodePluginRegistry } from "./plugin-registry.mjs";
+
+// 平台数据在插件包里：把包展开成 registry 目录当「真 registry」夹具。
+const __fixture = explodePluginRegistry(__mk(join(__tmp(), "aidog-plugin-fixture-")));
+process.on("exit", () => __rm(__fixture, { recursive: true, force: true }));
 
 const here = dirname(fileURLToPath(import.meta.url));
-const realDir = join(here, "..", "src-tauri", "defaults", "registry");
+const realDir = __fixture;
 const TARGET = "kimi"; // 带 models 目录（kimi-k3 存在）
 
 /** 临时 registry 仅包含被测平台，避免其他平台的存量问题影响限频测试。 */

@@ -1,0 +1,926 @@
+{
+  "id": "moonshot",
+  "name": {
+    "zh-Hans": "月之暗面 Kimi",
+    "en-US": "Moonshot Kimi",
+    "ar-SA": "Moonshot Kimi",
+    "fr-FR": "Moonshot Kimi",
+    "de-DE": "Moonshot Kimi",
+    "ru-RU": "Moonshot Kimi",
+    "ja-JP": "Moonshot Kimi",
+    "es-ES": "Moonshot Kimi"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "月之暗面 Kimi 平台预设与模型条目",
+    "en-US": "Moonshot Kimi platform presets and model entries",
+    "ar-SA": "إعدادات منصة Moonshot Kimi المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles Moonshot Kimi",
+    "de-DE": "Moonshot Kimi-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы Moonshot Kimi и записи моделей",
+    "ja-JP": "Moonshot Kimi プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de Moonshot Kimi"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "kimi",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "kimi",
+      "preset": {
+        "rate_limit_policies": [
+          {
+            "id": "tier0",
+            "label": "Tier0（累计充值 ¥0，TPD 1,500,000，联网搜索 QPS 1）",
+            "source_url": "https://platform.kimi.com/docs/pricing/limits",
+            "concurrency": 1,
+            "rpm": 3,
+            "tpm": 500000
+          },
+          {
+            "id": "tier1",
+            "label": "Tier1（累计充值 ¥50，联网搜索 QPS 3）",
+            "source_url": "https://platform.kimi.com/docs/pricing/limits",
+            "concurrency": 15,
+            "rpm": 100,
+            "tpm": 2000000
+          },
+          {
+            "id": "tier2",
+            "label": "Tier2（累计充值 ¥100，联网搜索 QPS 5）",
+            "source_url": "https://platform.kimi.com/docs/pricing/limits",
+            "concurrency": 40,
+            "rpm": 100,
+            "tpm": 3000000
+          },
+          {
+            "id": "tier3",
+            "label": "Tier3（累计充值 ¥500，联网搜索 QPS 10）",
+            "source_url": "https://platform.kimi.com/docs/pricing/limits",
+            "concurrency": 50,
+            "rpm": 200,
+            "tpm": 3000000
+          },
+          {
+            "id": "tier4",
+            "label": "Tier4（累计充值 ¥5,000，联网搜索 QPS 20）",
+            "source_url": "https://platform.kimi.com/docs/pricing/limits",
+            "concurrency": 60,
+            "rpm": 200,
+            "tpm": 4000000
+          },
+          {
+            "id": "tier5",
+            "label": "Tier5（累计充值 ¥20,000，联网搜索 QPS 50）",
+            "source_url": "https://platform.kimi.com/docs/pricing/limits",
+            "concurrency": 100,
+            "rpm": 300,
+            "tpm": 5000000
+          }
+        ],
+        "tools_endpoints": {
+          "search": "https://api.moonshot.cn/v1/tools/search",
+          "search_pro": "https://api.moonshot.cn/v1/tools/search_pro",
+          "fetch": "https://api.moonshot.cn/v1/tools/fetch"
+        },
+        "tools_pricing": {
+          "search": {
+            "per_1000": 10.0,
+            "currency": "CNY"
+          },
+          "search_pro": {
+            "per_1000": 15.0,
+            "currency": "CNY"
+          },
+          "fetch": {
+            "per_1000": 10.0,
+            "currency": "CNY"
+          }
+        },
+        "last_updated": 1795756463,
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "openai",
+              "base_url": "https://api.moonshot.cn/v1"
+            },
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.moonshot.cn/anthropic"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "kimi-k3"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "kimi-k2.6",
+            "kimi-k2.7-code",
+            "kimi-k2.7-code-highspeed",
+            "kimi-k3",
+            "kimi-k3.1-pro",
+            "kimi-k3.1-pro-highspeed"
+          ]
+        },
+        "name": {
+          "en-US": "Kimi (Moonshot AI)",
+          "zh-Hans": "Kimi（月之暗面）",
+          "ar-SA": "Kimi (Moonshot AI)",
+          "fr-FR": "Kimi (Moonshot AI)",
+          "de-DE": "Kimi (Moonshot AI)",
+          "ru-RU": "Kimi (Moonshot AI)",
+          "ja-JP": "Kimi（月之暗面）",
+          "es-ES": "Kimi (Moonshot AI)"
+        },
+        "source_urls": {
+          "docs": "https://platform.moonshot.cn/docs",
+          "pricing": "https://platform.moonshot.cn/docs/pricing/chat"
+        },
+        "homepage": "https://www.moonshot.cn",
+        "holiday_calendar": "CN",
+        "logo_url": "moonshotai",
+        "keywords": [
+          "moonshot",
+          "月之暗面",
+          "kimi编程",
+          "kimi code",
+          "kimi coding",
+          "yuezhianmian",
+          "yzam",
+          "kimibiancheng",
+          "kbc"
+        ],
+        "color": "#1783FF",
+        "key_prefixes": [
+          "sk-kimi-"
+        ],
+        "quota_url_match": [
+          "api.kimi.com/coding"
+        ],
+        "quota_scripts": [
+          {
+            "id": "default",
+            "name": {
+              "en-US": "Coding Plan Query",
+              "zh-Hans": "Coding Plan 查询",
+              "ar-SA": "استعلام Coding Plan",
+              "fr-FR": "Requête Coding Plan",
+              "de-DE": "Coding Plan-Abfrage",
+              "ru-RU": "Запрос Coding Plan",
+              "ja-JP": "Coding Plan 照会",
+              "es-ES": "Consulta de Coding Plan"
+            },
+            "requires": [],
+            "returns": {
+              "balance": false,
+              "coding_plan": true,
+              "mcp": false,
+              "tiers": [
+                "five_hour",
+                "weekly_limit"
+              ]
+            },
+            "script": "function httpErr(e) {\n  var m = e && e.message ? String(e.message) : String(e);\n  if (m.indexOf(\"HTTP \") === 0) return m;\n  if (m.indexOf(\"JSON parse: \") === 0) return \"Parse: \" + m.slice(12);\n  return \"Network: \" + m;\n}\nfunction intVal(v) {\n  return typeof v === \"number\" && Number.isInteger(v) ? v : null;\n}\nfunction msToIso(ms) {\n  try {\n    var iso = new Date(ms).toISOString();\n  } catch (e) {\n    return null;\n  }\n  if (ms % 1000 === 0) return iso.slice(0, 19) + \"+00:00\";\n  return iso.slice(0, 23) + \"+00:00\";\n}\nfunction numField(obj, f, d) {\n  if (obj == null) return d;\n  var v = obj[f];\n  if (typeof v === \"number\") return v;\n  if (typeof v === \"string\" && v.trim() !== \"\" && !isNaN(Number(v))) return Number(v);\n  return d;\n}\nfunction tier(name, src) {\n  if (src == null || typeof src !== \"object\" || Array.isArray(src)) src = {};\n  var limit = numField(src, \"limit\", 1.0);\n  var remaining = numField(src, \"remaining\", 0.0);\n  var used = Math.max(limit - remaining, 0.0);\n  var utilization = limit > 0.0 ? (used / limit) * 100.0 : 0.0;\n  var rt = src.resetTime;\n  var resets_at = typeof rt === \"string\" ? rt : (intVal(rt) === null ? null : msToIso(intVal(rt)));\n  return { name: name, utilization: utilization, resets_at: resets_at, limit: limit, remaining: remaining };\n}\nvar body;\ntry {\n  body = http.get(\"https://api.kimi.com/coding/v1/usages\", { \"Authorization\": \"Bearer \" + ctx.apiKey });\n} catch (e) {\n  return { success: false, error: httpErr(e) };\n}\nif (body == null || typeof body !== \"object\" || Array.isArray(body)) body = {};\nvar tiers = [];\nif (Array.isArray(body.limits)) {\n  for (var i = 0; i < body.limits.length; i++) {\n    var item = body.limits[i];\n    if (item == null) continue;\n    if (item.detail === undefined) continue;\n    tiers.push(tier(\"five_hour\", item.detail));\n  }\n}\nif (body.usage !== undefined) {\n  tiers.push(tier(\"weekly_limit\", body.usage));\n}\nreturn {\n  success: true,\n  error: null,\n  balance: null,\n  coding_plan: { level: null, tiers: tiers }\n};"
+          }
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1794836914,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "kimi-k2.6",
+          "display_name": "Kimi K2.6",
+          "canonical_model": "kimi-k2.6",
+          "version": "2.6",
+          "family": "kimi",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 262144,
+          "context_window": 262144,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 6.5e-06,
+            "output": 2.7e-05,
+            "cache_read": 1.1e-06
+          }
+        },
+        {
+          "last_updated": 1794839127,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "kimi-k2.7-code-highspeed",
+          "display_name": "Kimi K2.7 Code Highspeed",
+          "canonical_model": "kimi-k2.7-code-highspeed",
+          "family": "kimi",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 262144,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.3e-05,
+            "output": 5.4e-05,
+            "cache_read": 2.6e-06
+          }
+        },
+        {
+          "last_updated": 1794836914,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "kimi-k2.7-code",
+          "display_name": "Kimi K2.7 Code",
+          "canonical_model": "kimi-k2.7-code",
+          "family": "kimi",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 262144,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 6.5e-06,
+            "output": 2.7e-05,
+            "cache_read": 1.3e-06
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "kimi-k3.1-pro-highspeed",
+          "display_name": "Kimi K3.1 Pro Highspeed",
+          "canonical_model": "kimi-k3.1-pro-highspeed",
+          "version": "3.1",
+          "family": "kimi",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.000026,
+            "output": 0.000136,
+            "cache_read": 2e-07,
+            "cache_write": 4e-06,
+            "cache_write_1h": 8e-06
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "kimi-k3.1-pro",
+          "display_name": "Kimi K3.1 Pro",
+          "canonical_model": "kimi-k3.1-pro",
+          "version": "3.1",
+          "family": "kimi",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.000013,
+            "output": 0.000068,
+            "cache_read": 2e-07,
+            "cache_write": 2e-06,
+            "cache_write_1h": 4e-06
+          }
+        },
+        {
+          "last_updated": 1794823449,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "kimi-k3",
+          "display_name": "Kimi K3",
+          "canonical_model": "kimi-k3",
+          "version": "3",
+          "family": "kimi",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 1048576,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2e-05,
+            "output": 0.0001,
+            "cache_read": 2e-06,
+            "cache_write": 2.0000001999999997e-05
+          }
+        }
+      ]
+    },
+    {
+      "id": "kimi_coding",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "kimi_coding",
+      "preset": {
+        "last_updated": 1794648844,
+        "is_coding_plan": true,
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "openai",
+              "base_url": "https://api.kimi.com/coding/v1",
+              "coding_plan": true
+            },
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.kimi.com/coding/",
+              "coding_plan": true
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "kimi-for-coding"
+            ],
+            "opus": [
+              "kimi-for-coding-highspeed"
+            ],
+            "sonnet": [
+              "kimi-for-coding"
+            ],
+            "haiku": [
+              "kimi-for-coding"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "kimi-for-coding",
+            "kimi-for-coding-highspeed",
+            "k3",
+            "k3-256k"
+          ]
+        },
+        "name": {
+          "en-US": "Kimi Code Plan (Moonshot Membership)",
+          "zh-Hans": "Kimi 编程套餐（月之暗面会员）",
+          "ar-SA": "Kimi Code Plan (Moonshot Membership)",
+          "fr-FR": "Kimi Code Plan (Moonshot Membership)",
+          "de-DE": "Kimi Code Plan (Moonshot Membership)",
+          "ru-RU": "Kimi Code Plan (Moonshot Membership)",
+          "ja-JP": "Kimi コーディングプラン（月之暗面メンバーシップ）",
+          "es-ES": "Kimi Code Plan (Moonshot Membership)"
+        },
+        "source_urls": {
+          "docs": "https://www.kimi.com/code/docs/",
+          "pricing": "https://www.kimi.com/membership/pricing"
+        },
+        "homepage": "https://www.kimi.com/code/",
+        "holiday_calendar": "CN",
+        "logo_url": "moonshotai",
+        "keywords": [
+          "kimi编程",
+          "kimi code",
+          "kimi coding",
+          "kimi-for-coding",
+          "kimi code plan",
+          "kimi membership",
+          "moonshot",
+          "月之暗面",
+          "yuezhianmian",
+          "yzam",
+          "kimibiancheng",
+          "kbc",
+          "bianchengtaocan",
+          "bctc",
+          "yuezhianmianhuiyuan",
+          "yzamhy",
+          "koodingupuran"
+        ],
+        "color": "#1783FF",
+        "key_prefixes": [
+          "sk-kimi-"
+        ],
+        "quota_url_match": [
+          "api.kimi.com/coding"
+        ],
+        "quota_scripts": [
+          {
+            "id": "default",
+            "name": {
+              "en-US": "Coding Plan Query",
+              "zh-Hans": "Coding Plan 查询",
+              "ar-SA": "استعلام Coding Plan",
+              "fr-FR": "Requête Coding Plan",
+              "de-DE": "Coding Plan-Abfrage",
+              "ru-RU": "Запрос Coding Plan",
+              "ja-JP": "Coding Plan 照会",
+              "es-ES": "Consulta de Coding Plan"
+            },
+            "requires": [],
+            "returns": {
+              "balance": false,
+              "coding_plan": true,
+              "mcp": false,
+              "tiers": [
+                "five_hour",
+                "weekly_limit"
+              ]
+            },
+            "script": "function httpErr(e) {\n  var m = e && e.message ? String(e.message) : String(e);\n  if (m.indexOf(\"HTTP \") === 0) return m;\n  if (m.indexOf(\"JSON parse: \") === 0) return \"Parse: \" + m.slice(12);\n  return \"Network: \" + m;\n}\nfunction intVal(v) {\n  return typeof v === \"number\" && Number.isInteger(v) ? v : null;\n}\nfunction msToIso(ms) {\n  try {\n    var iso = new Date(ms).toISOString();\n  } catch (e) {\n    return null;\n  }\n  if (ms % 1000 === 0) return iso.slice(0, 19) + \"+00:00\";\n  return iso.slice(0, 23) + \"+00:00\";\n}\nfunction numField(obj, f, d) {\n  if (obj == null) return d;\n  var v = obj[f];\n  if (typeof v === \"number\") return v;\n  if (typeof v === \"string\" && v.trim() !== \"\" && !isNaN(Number(v))) return Number(v);\n  return d;\n}\nfunction tier(name, src) {\n  if (src == null || typeof src !== \"object\" || Array.isArray(src)) src = {};\n  var limit = numField(src, \"limit\", 1.0);\n  var remaining = numField(src, \"remaining\", 0.0);\n  var used = Math.max(limit - remaining, 0.0);\n  var utilization = limit > 0.0 ? (used / limit) * 100.0 : 0.0;\n  var rt = src.resetTime;\n  var resets_at = typeof rt === \"string\" ? rt : (intVal(rt) === null ? null : msToIso(intVal(rt)));\n  return { name: name, utilization: utilization, resets_at: resets_at, limit: limit, remaining: remaining, unit: \"prompt_count\" };\n}\nvar body;\ntry {\n  body = http.get(\"https://api.kimi.com/coding/v1/usages\", { \"Authorization\": \"Bearer \" + ctx.apiKey });\n} catch (e) {\n  return { success: false, error: httpErr(e) };\n}\nif (body == null || typeof body !== \"object\" || Array.isArray(body)) body = {};\nvar tiers = [];\nif (Array.isArray(body.limits)) {\n  for (var i = 0; i < body.limits.length; i++) {\n    var item = body.limits[i];\n    if (item == null) continue;\n    if (item.detail === undefined) continue;\n    tiers.push(tier(\"five_hour\", item.detail));\n  }\n}\nif (body.usage !== undefined) {\n  tiers.push(tier(\"weekly_limit\", body.usage));\n}\nreturn {\n  success: true,\n  error: null,\n  balance: null,\n  coding_plan: { level: null, tiers: tiers }\n};"
+          }
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1795776239,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "k3-256k",
+          "canonical_model": "k3-256k",
+          "family": "kimi",
+          "version": "3",
+          "display_name": "Kimi K3 (256K)",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          }
+        },
+        {
+          "last_updated": 1795776239,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "k3",
+          "canonical_model": "k3",
+          "family": "kimi",
+          "version": "3",
+          "display_name": "Kimi K3",
+          "capabilities": [
+            "text",
+            "vision",
+            "video",
+            "tool_use",
+            "reasoning"
+          ],
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          }
+        },
+        {
+          "last_updated": 1795776239,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "kimi-for-coding-highspeed",
+          "canonical_model": "kimi-for-coding-highspeed",
+          "family": "kimi",
+          "version": "2.7",
+          "display_name": "Kimi K2.7 Code HighSpeed",
+          "capabilities": [
+            "text",
+            "vision",
+            "video",
+            "tool_use",
+            "reasoning"
+          ],
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "kimi-for-coding",
+          "canonical_model": "kimi-for-coding",
+          "family": "kimi",
+          "version": "2.8",
+          "display_name": "Kimi K2.8 Preview",
+          "capabilities": [
+            "text",
+            "vision",
+            "video",
+            "tool_use",
+            "reasoning"
+          ],
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.2e-08,
+            "output": 7.2e-08
+          }
+        }
+      ]
+    },
+    {
+      "id": "kimi_en",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "kimi_en",
+      "preset": {
+        "rate_limit_policies": [
+          {
+            "id": "tier0",
+            "label": "Tier0（累计充值 $1）：并发 1 / RPM 3 / TPM 500,000 / TPD 1,500,000 / Web Search QPS 1",
+            "source_url": "https://platform.kimi.ai/docs/pricing/limits",
+            "concurrency": 1,
+            "rpm": 3,
+            "tpm": 500000
+          },
+          {
+            "id": "tier1",
+            "label": "Tier1（累计充值 $10）：并发 15 / RPM 100 / TPM 2,000,000 / TPD 不限 / Web Search QPS 3",
+            "source_url": "https://platform.kimi.ai/docs/pricing/limits",
+            "concurrency": 15,
+            "rpm": 100,
+            "tpm": 2000000
+          },
+          {
+            "id": "tier2",
+            "label": "Tier2（累计充值 $20）：并发 40 / RPM 100 / TPM 3,000,000 / TPD 不限 / Web Search QPS 5",
+            "source_url": "https://platform.kimi.ai/docs/pricing/limits",
+            "concurrency": 40,
+            "rpm": 100,
+            "tpm": 3000000
+          },
+          {
+            "id": "tier3",
+            "label": "Tier3（累计充值 $100）：并发 50 / RPM 200 / TPM 3,000,000 / TPD 不限 / Web Search QPS 10",
+            "source_url": "https://platform.kimi.ai/docs/pricing/limits",
+            "concurrency": 50,
+            "rpm": 200,
+            "tpm": 3000000
+          },
+          {
+            "id": "tier4",
+            "label": "Tier4（累计充值 $1,000）：并发 60 / RPM 200 / TPM 4,000,000 / TPD 不限 / Web Search QPS 20",
+            "source_url": "https://platform.kimi.ai/docs/pricing/limits",
+            "concurrency": 60,
+            "rpm": 200,
+            "tpm": 4000000
+          },
+          {
+            "id": "tier5",
+            "label": "Tier5（累计充值 $3,000）：并发 100 / RPM 300 / TPM 5,000,000 / TPD 不限 / Web Search QPS 50",
+            "source_url": "https://platform.kimi.ai/docs/pricing/limits",
+            "concurrency": 100,
+            "rpm": 300,
+            "tpm": 5000000
+          }
+        ],
+        "tools_endpoints": {
+          "search": "https://api.moonshot.ai/v1/tools/search",
+          "search_pro": "https://api.moonshot.ai/v1/tools/search_pro",
+          "fetch": "https://api.moonshot.ai/v1/tools/fetch"
+        },
+        "tools_pricing": {
+          "search": {
+            "per_1000": 10.0,
+            "currency": "CNY"
+          },
+          "search_pro": {
+            "per_1000": 15.0,
+            "currency": "CNY"
+          },
+          "fetch": {
+            "per_1000": 10.0,
+            "currency": "CNY"
+          }
+        },
+        "last_updated": 1794657886,
+        "holiday_calendar": "SG",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "openai",
+              "base_url": "https://api.moonshot.ai/v1"
+            },
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.moonshot.ai/anthropic"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "kimi-k3"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "kimi-k3",
+            "kimi-k2.7-code",
+            "kimi-k2.7-code-highspeed",
+            "kimi-k2.6",
+            "kimi-k3.1-pro",
+            "kimi-k3.1-pro-highspeed"
+          ]
+        },
+        "name": {
+          "en-US": "Kimi International (Moonshot AI)",
+          "zh-Hans": "Kimi 国际版（月之暗面）",
+          "ar-SA": "Kimi International (Moonshot AI)",
+          "fr-FR": "Kimi International (Moonshot AI)",
+          "de-DE": "Kimi International (Moonshot AI)",
+          "ru-RU": "Kimi International (Moonshot AI)",
+          "ja-JP": "Kimi 国際版（Moonshot AI）",
+          "es-ES": "Kimi International (Moonshot AI)"
+        },
+        "source_urls": {
+          "docs": "https://platform.kimi.ai/docs",
+          "pricing": "https://platform.kimi.ai/docs/pricing/chat"
+        },
+        "homepage": "https://platform.kimi.ai",
+        "logo_url": "moonshotai",
+        "keywords": [
+          "moonshot intl",
+          "kimi international",
+          "月之暗面国际",
+          "moonshot",
+          "月之暗面",
+          "kimi编程",
+          "kimi code",
+          "kimi coding",
+          "yuezhianmianguoji",
+          "yzamgj",
+          "yuezhianmian",
+          "yzam",
+          "kimibiancheng",
+          "kbc",
+          "guojiban",
+          "gjb"
+        ],
+        "color": "#1783FF",
+        "key_prefixes": [
+          "sk-kimi-"
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1794836914,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "kimi-k2.6",
+          "display_name": "Kimi K2.6",
+          "canonical_model": "kimi-k2.6",
+          "version": "2.6",
+          "family": "kimi",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 9.499999999999999e-07,
+            "output": 4e-06,
+            "cache_read": 1.6e-07
+          }
+        },
+        {
+          "last_updated": 1794839127,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "kimi-k2.7-code-highspeed",
+          "display_name": "Kimi K2.7 Code Highspeed",
+          "canonical_model": "kimi-k2.7-code-highspeed",
+          "family": "kimi",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 1.8999999999999998e-06,
+            "output": 8e-06,
+            "cache_read": 3.8e-07
+          }
+        },
+        {
+          "last_updated": 1794836914,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "kimi-k2.7-code",
+          "display_name": "Kimi K2.7 Code",
+          "canonical_model": "kimi-k2.7-code",
+          "family": "kimi",
+          "version": "2.7",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 9.499999999999999e-07,
+            "output": 4e-06,
+            "cache_read": 1.9e-07
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "kimi-k3.1-pro-highspeed",
+          "display_name": "Kimi K3.1 Pro Highspeed",
+          "canonical_model": "kimi-k3.1-pro-highspeed",
+          "version": "3.1",
+          "family": "kimi",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 4e-06,
+            "output": 2e-05,
+            "cache_read": 2e-07,
+            "cache_write": 4e-06,
+            "cache_write_1h": 8e-06
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "kimi-k3.1-pro",
+          "display_name": "Kimi K3.1 Pro",
+          "canonical_model": "kimi-k3.1-pro",
+          "version": "3.1",
+          "family": "kimi",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 2e-06,
+            "output": 1e-05,
+            "cache_read": 2e-07,
+            "cache_write": 2e-06,
+            "cache_write_1h": 4e-06
+          }
+        },
+        {
+          "last_updated": 1794823449,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "kimi-k3",
+          "display_name": "Kimi K3",
+          "canonical_model": "kimi-k3",
+          "version": "3",
+          "family": "kimi",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 3e-06,
+            "output": 1.5e-05,
+            "cache_read": 3e-07,
+            "cache_write": 3e-06
+          }
+        }
+      ]
+    }
+  ]
+}

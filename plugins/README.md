@@ -7,11 +7,51 @@
 
 | 包 | 平台 | 是否随程序内置 |
 |---|---|---|
-| `zhipu` | `glm` `glm_coding` `glm_en` `glm_coding_en` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
-| `xai` | `xai` | 否：只能从市场安装 |
+| `aihubmix` | `aihubmix` | 否：只能从市场安装 |
 | `aliyun` | `bailian` `bailian_coding` `bailian_coding_en` `bailian_en` `bailian_hk_global` `bailian_hk_local` `bailian_us_global` `bailian_us_local` | 否：只能从市场安装 |
+| `anthropic` | `anthropic` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
+| `atlascloud` | `atlascloud` | 否：只能从市场安装 |
+| `baidu` | `qianfan` `qianfan_coding` | 否：只能从市场安装 |
+| `bytedance` | `byteplus` `doubao` | 否：只能从市场安装 |
+| `claude-code` | `claude_code` | 否：只能从市场安装 |
+| `cline` | `cline` `cline_pass` | 否：只能从市场安装 |
+| `codex` | `codex` | 否：只能从市场安装 |
+| `commandcode` | `commandcode` | 否：只能从市场安装 |
+| `compshare` | `compshare` `compshare_coding` | 否：只能从市场安装 |
+| `crazyrouter` | `crazyrouter` | 否：只能从市场安装 |
+| `deepseek` | `deepseek` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
+| `devin` | `devin` | 否：只能从市场安装 |
+| `google` | `gemini` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
+| `intern` | `intern_inkstone` | 否：只能从市场安装 |
+| `litellm` | `litellm` | 否：只能从市场安装 |
+| `longcat` | `longcat` | 否：只能从市场安装 |
+| `magpie` | `magpie` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
+| `meta` | `meta` | 否：只能从市场安装 |
+| `minimax` | `minimax` `minimax_coding` `minimax_en` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
+| `mistral` | `mistral` | 否：只能从市场安装 |
+| `modelscope` | `modelscope` | 否：只能从市场安装 |
+| `moonshot` | `kimi` `kimi_coding` `kimi_en` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
+| `newapi` | `newapi` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
+| `novita` | `novita` | 否：只能从市场安装 |
+| `nvidia` | `nvidia` | 否：只能从市场安装 |
+| `openai` | `openai` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
+| `opencode` | `opencode` `opencode_zen` | 否：只能从市场安装 |
+| `openrouter` | `openrouter` | 否：只能从市场安装 |
+| `passthrough` | `passthrough` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
+| `pipellm` | `pipellm` | 否：只能从市场安装 |
+| `sensenova` | `sensenova` `sensenova_en` | 否：只能从市场安装 |
+| `shengsuanyun` | `shengsuanyun` | 否：只能从市场安装 |
+| `siliconflow` | `siliconflow` `siliconflow_en` | 否：只能从市场安装 |
+| `stepfun` | `stepfun` `stepfun_en` | 否：只能从市场安装 |
+| `tencent` | `tencent_coding` `tencent_tokenhub` `tencent_tokenhub_intl` | 否：只能从市场安装 |
+| `therouter` | `therouter` | 否：只能从市场安装 |
+| `tokenrhythm` | `tokenrhythm` | 否：只能从市场安装 |
+| `typesafe` | `typesafe` | 否：只能从市场安装 |
+| `xai` | `xai` | 否：只能从市场安装 |
+| `xiaomi` | `xiaomi_mimo` `xiaomi_mimo_coding` `xiaomi_mimo_coding_en` | 否：只能从市场安装 |
+| `zhipu` | `glm` `glm_coding` `glm_en` `glm_coding_en` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
 
-这些平台都不在编译期 registry（`src-tauri/defaults/registry/`）里。Protocol 枚举（`aidog_db/src/models/protocol.rs` 与 `src/services/api/types/manual.ts`）仍保留它们的 code。
+全部平台预设与模型条目都只存在于这些包里，编译期 registry（`src-tauri/defaults/registry/`）已为空（`platforms/` 只留 `.gitkeep`，`index.json` 的清单为空，机制保留）。内置包列表在 `aidog_core/build.rs` 的 `BUILTIN_IDS`，新增内置包 = 加 id 并签名。`index.json` 每项带 `codes`（该包声明的平台 code），供「缺插件清单」命令（`plugin_missing_platforms`）映射 code → 包 id。老用户升级后不会自动安装市场包，灌种也不会清掉他们已有平台所用 code 的旧预设行。Protocol 枚举（`aidog_db/src/models/protocol.rs` 与 `src/services/api/types/manual.ts`）仍保留它们的 code。
 
 ## 改包
 
@@ -23,7 +63,8 @@
    shasum -a 256 /Users/luoxin/persons/lyxamour/aidog/plugins/<id>/package.json
    ```
 
-4. 内置的 `zhipu` 还会被 `aidog_core/src/plugin_cmd/builtin.rs` 与 `aidog_core/build.rs` 在编译期读入，改后重新构建才生效。
+4. 内置包（上表「是」）还会被 `aidog_core/src/plugin_cmd/builtin.rs` 与 `aidog_core/build.rs` 在编译期读入，改后重新构建才生效。
+5. 包内容变更后，`index.json` 的 `codes` 与包内平台 code 必须一致（测试 `official_catalog_matches_repo_packages` 校验）。
 
 ## 签名步骤（持私钥者执行，把 `<id>` 换成包目录名）
 

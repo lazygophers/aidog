@@ -706,7 +706,7 @@ async fn select_endpoint_target<'a>(
             platform = %route.platform.name, model = %route.target_model,
             "model supported_protocols excludes selected endpoint protocol, re-selecting endpoint"
         );
-        select_endpoint_for_model(&route.platform.endpoints, source_protocol, sup).or(Some(ep))
+        select_endpoint_for_model(&route.platform.endpoints, source_protocol, &sup).or(Some(ep))
     } else {
         matched_ep
     };

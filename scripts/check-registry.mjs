@@ -167,7 +167,7 @@ const indexDoc = JSON.parse(readFileSync(join(registryDir, "index.json"), "utf8"
 const pricingOnly = new Set((indexDoc.pricing_only ?? []).map((e) => e.code));
 const registered = new Set([...indexDoc.platforms.map((e) => e.code), ...pricingOnly]);
 for (const name of readdirSync(join(registryDir, "platforms"))) {
-  if (name === ".DS_Store") continue;
+  if (name === ".DS_Store" || name.startsWith(".")) continue;
   if (!registered.has(name)) failures.push([`platforms/${name}`, "目录未登记进 index.json（platforms / pricing_only 都没有）"]);
 }
 for (const code of pricingOnly) {

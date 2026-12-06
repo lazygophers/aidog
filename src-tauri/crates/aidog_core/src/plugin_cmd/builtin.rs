@@ -1,4 +1,4 @@
-//! 内置插件（智谱）启动安装：包与签名编进二进制，启动时验签入库。
+//! 内置插件（智谱、官方厂商、网关类等，列表见 build.rs `BUILTIN_IDS`）启动安装：包与签名编进二进制，启动时验签入库。
 //!
 //! 与侧载 / 目录安装的区别：来源写 `builtin`、镜像行 `source='builtin'`（灌种与 prune
 //! 都跳过非 bundled 行）、不建平台行、覆盖内置 registry 无需逐项确认。
@@ -9,26 +9,65 @@ use super::{install_package_bytes, sha256_hex, PluginInstallReport, VERSION_SWIT
 
 include!(concat!(env!("OUT_DIR"), "/builtin_sig.rs"));
 
-pub(super) const ZHIPU_PACKAGE: &[u8] = include_bytes!("../../../../../plugins/zhipu/package.json");
+/// 内置包 id 与包字节、签名（build.rs 生成的 `BUILTIN_PACKAGES`）。仅测试按 id 取包。
+#[cfg(test)]
+pub(super) fn builtin_package(id: &str) -> Option<(&'static [u8], Option<&'static str>)> {
+    BUILTIN_PACKAGES.iter().find(|(pid, _, _)| *pid == id).map(|(_, bytes, sig)| (*bytes, *sig))
+}
 
-/// 内置包 id；非 builtin 来源的安装一律拒绝使用。
-pub const BUILTIN_PACKAGE_ID: &str = "zhipu";
-/// 内置包声明的平台 code；其他包声明同名 code 一律拒绝。
-pub const BUILTIN_RESERVED_CODES: [&str; 4] = ["glm", "glm_coding", "glm_en", "glm_coding_en"];
+/// 全部内置包 id。
+pub fn builtin_package_ids() -> Vec<&'static str> {
+    BUILTIN_PACKAGES.iter().map(|(id, _, _)| *id).collect()
+}
 
-/// 启动入口：安装编进程序的内置包。失败只记 error 日志并返回 Err，不 panic。
+/// 内置包声明的全部平台 code；其他包声明同名 code 一律拒绝。从内置包字节读出，不在代码里写死平台名。
+pub fn builtin_reserved_codes() -> &'static std::collections::HashSet<String> {
+    static CODES: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
+    CODES.get_or_init(|| {
+        BUILTIN_PACKAGES
+            .iter()
+            .filter_map(|(_, bytes, _)| serde_json::from_slice::<serde_json::Value>(bytes).ok())
+            .flat_map(|v| {
+                v["entries"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|e| e["code"].as_str().map(str::to_owned)).collect::<Vec<_>>())
+                    .unwrap_or_default()
+            })
+            .collect()
+    })
+}
+
+/// 包 id 是否属内置包。
+pub fn is_builtin_package_id(id: &str) -> bool {
+    BUILTIN_PACKAGES.iter().any(|(pid, _, _)| *pid == id)
+}
+
+/// 启动入口：安装编进程序的全部内置包。单包失败只记 error 日志、继续装其余包；有失败时返回 Err（首个错误）。
 pub async fn install_builtin_plugins(db: &aidog_db::Db) -> Result<(), String> {
-    let result = async {
-        let sig = ZHIPU_SIG.ok_or("builtin package signature missing")?;
-        let pubkey = aidog_plugin::official_pubkey().map_err(|e| e.to_string())?;
-        let root = crate::shared::aidog_data_dir()?.join("plugins");
-        install_builtin_package(db, &root, ZHIPU_PACKAGE, sig, &pubkey).await.map(|_| ())
+    let mut first_error: Option<String> = None;
+    for (id, bytes, sig) in BUILTIN_PACKAGES {
+        let result = async {
+            let sig = sig.ok_or_else(|| format!("builtin package {id}: signature missing"))?;
+            let pubkey = aidog_plugin::official_pubkey().map_err(|e| e.to_string())?;
+            let root = crate::shared::aidog_data_dir()?.join("plugins");
+            install_builtin_package(db, &root, bytes, sig, &pubkey).await.map(|_| ())
+        }
+        .await;
+        if let Err(error) = result {
+            tracing::error!(%error, package = id, "install built-in plugin failed");
+            first_error.get_or_insert(error);
+        }
     }
-    .await;
-    if let Err(error) = &result {
-        tracing::error!(%error, "install built-in plugin failed");
+    // 内置包的 `key_prefixes` 此刻才进入运行期 presets：刷新缓存后重播种内置识别器（PII 密钥前缀段）。
+    if let Err(error) = aidog_db::refresh_presets_cache(db).await {
+        tracing::warn!(%error, "builtin plugins: refresh presets cache failed");
+    } else if let Err(error) = aidog_db::reseed_builtin_middleware_rules(db).await {
+        tracing::warn!(%error, "builtin plugins: reseed builtin middleware rules failed");
     }
-    result
+    match first_error {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
 }
 
 /// 验签 → 版本与摘要都一致则跳过（`Ok(None)`，不写库不发事件）→ 否则安装。

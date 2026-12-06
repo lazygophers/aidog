@@ -1,0 +1,83 @@
+{
+  "id": "passthrough",
+  "name": {
+    "zh-Hans": "透传",
+    "en-US": "Passthrough",
+    "ar-SA": "Passthrough",
+    "fr-FR": "Passthrough",
+    "de-DE": "Passthrough",
+    "ru-RU": "Passthrough",
+    "ja-JP": "Passthrough",
+    "es-ES": "Passthrough"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "透传 平台预设与模型条目",
+    "en-US": "Passthrough platform presets and model entries",
+    "ar-SA": "إعدادات منصة Passthrough المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles Passthrough",
+    "de-DE": "Passthrough-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы Passthrough и записи моделей",
+    "ja-JP": "Passthrough プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de Passthrough"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "passthrough",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "passthrough",
+      "preset": {
+        "last_updated": 1791468066,
+        "endpoints": {
+          "default": []
+        },
+        "models": {
+          "default": {}
+        },
+        "model_list": {
+          "default": []
+        },
+        "name": {
+          "en-US": "Passthrough",
+          "zh-Hans": "透传",
+          "ar-SA": "تمرير",
+          "fr-FR": "Transfert direct",
+          "de-DE": "Durchleitung",
+          "ru-RU": "Сквозная передача",
+          "ja-JP": "パススルー",
+          "es-ES": "Paso a través"
+        },
+        "source_urls": {
+          "docs": "https://github.com/lazygophers/aidog"
+        },
+        "homepage": "https://github.com/lazygophers/aidog",
+        "logo_url": "",
+        "keywords": [
+          "passthrough",
+          "透传",
+          "touchuan",
+          "tc",
+          "自定义",
+          "custom"
+        ],
+        "color": "#8B5CF6"
+      },
+      "models": []
+    }
+  ]
+}

@@ -1,0 +1,1232 @@
+{
+  "id": "stepfun",
+  "name": {
+    "zh-Hans": "阶跃星辰",
+    "en-US": "StepFun",
+    "ar-SA": "StepFun",
+    "fr-FR": "StepFun",
+    "de-DE": "StepFun",
+    "ru-RU": "StepFun",
+    "ja-JP": "StepFun",
+    "es-ES": "StepFun"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "阶跃星辰 平台预设与模型条目",
+    "en-US": "StepFun platform presets and model entries",
+    "ar-SA": "إعدادات منصة StepFun المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles StepFun",
+    "de-DE": "StepFun-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы StepFun и записи моделей",
+    "ja-JP": "StepFun プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de StepFun"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "stepfun",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "stepfun",
+      "preset": {
+        "rate_limit_policies": [
+          {
+            "id": "v0",
+            "label": "V0：累计充值不足 ¥100",
+            "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/rate-limits",
+            "concurrency": 5,
+            "rpm": 100,
+            "tpm": 500000
+          },
+          {
+            "id": "v1",
+            "label": "V1：累计充值 ¥100 – ¥499",
+            "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/rate-limits",
+            "concurrency": 20,
+            "rpm": 400,
+            "tpm": 2000000
+          },
+          {
+            "id": "v2",
+            "label": "V2：累计充值 ¥500 – ¥1,999",
+            "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/rate-limits",
+            "concurrency": 30,
+            "rpm": 600,
+            "tpm": 3000000
+          },
+          {
+            "id": "v3",
+            "label": "V3：累计充值 ¥2,000 – ¥9,999",
+            "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/rate-limits",
+            "concurrency": 40,
+            "rpm": 800,
+            "tpm": 4000000
+          },
+          {
+            "id": "v4",
+            "label": "V4：累计充值 ¥10,000 及以上",
+            "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/rate-limits",
+            "concurrency": 130,
+            "rpm": 2600,
+            "tpm": 13000000
+          }
+        ],
+        "tools_endpoints": {
+          "search": "https://api.stepfun.com/v1/search"
+        },
+        "tools_pricing": {
+          "search": {
+            "per_1000": 40.0,
+            "currency": "CNY"
+          }
+        },
+        "last_updated": 1794657886,
+        "holiday_calendar": "CN",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.stepfun.com/step_plan"
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://api.stepfun.com/v1"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "step-3.7-flash"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "step-3.7-flash",
+            "step-3.5-flash",
+            "step-3.5-flash-2603",
+            "step-1o-turbo-vision",
+            "step-1o-audio",
+            "step-2x-large",
+            "step-asr",
+            "step-asr-1.1",
+            "step-asr-1.1-stream",
+            "step-audio-2",
+            "step-audio-r1.5",
+            "step-router-v1",
+            "step-tts-2",
+            "step-tts-mini",
+            "stepaudio-2-asr-pro",
+            "stepaudio-2.5-asr",
+            "stepaudio-2.5-asr-stream",
+            "stepaudio-2.5-chat",
+            "stepaudio-2.5-realtime",
+            "stepaudio-2.5-tts",
+            "step-5-preview",
+            "stepaudio-3-tts",
+            "stepaudio-3-asr-max",
+            "stepaudio-3-chat",
+            "stepaudio-3-realtime-preview",
+            "stepaudio-3-gen",
+            "stepaudio-3-music-preview"
+          ]
+        },
+        "name": {
+          "en-US": "StepFun",
+          "zh-Hans": "阶跃星辰（StepFun）",
+          "ar-SA": "StepFun",
+          "fr-FR": "StepFun",
+          "de-DE": "StepFun",
+          "ru-RU": "StepFun",
+          "ja-JP": "StepFun",
+          "es-ES": "StepFun"
+        },
+        "source_urls": {
+          "docs": "https://platform.stepfun.com/docs",
+          "pricing": "https://platform.stepfun.com/docs/zh/guides/pricing/details"
+        },
+        "homepage": "https://www.stepfun.com",
+        "logo_url": "",
+        "keywords": [
+          "stepfun",
+          "阶跃",
+          "jieyue",
+          "jy",
+          "jieyuexingchen",
+          "jyxc"
+        ],
+        "color": "#16D6D2",
+        "quota_url_match": [
+          "api.stepfun.com"
+        ],
+        "quota_scripts": [
+          {
+            "id": "default",
+            "name": {
+              "en-US": "Balance Query",
+              "zh-Hans": "余额查询",
+              "ar-SA": "استعلام الرصيد",
+              "fr-FR": "Requête solde",
+              "de-DE": "Guthaben-Abfrage",
+              "ru-RU": "Запрос баланса",
+              "ja-JP": "残高照会",
+              "es-ES": "Consulta de saldo"
+            },
+            "requires": [],
+            "returns": {
+              "balance": true,
+              "coding_plan": false,
+              "mcp": false,
+              "tiers": []
+            },
+            "script": "function httpErr(e) {\n  var m = e && e.message ? String(e.message) : String(e);\n  if (m.indexOf(\"HTTP \") === 0) return m;\n  if (m.indexOf(\"JSON parse: \") === 0) return \"Parse: \" + m.slice(12);\n  return \"Network: \" + m;\n}\nfunction num(v) {\n  if (typeof v === \"number\") return v;\n  if (typeof v === \"string\" && v.trim() !== \"\" && !isNaN(Number(v))) return Number(v);\n  return 0.0;\n}\nvar body;\ntry {\n  body = http.get(\"https://api.stepfun.com/v1/accounts\", { Authorization: \"Bearer \" + ctx.apiKey });\n} catch (e) {\n  return { success: false, error: httpErr(e) };\n}\nif (body == null) body = {};\nreturn {\n  success: true,\n  error: null,\n  balance: {\n    remaining: num(body.balance),\n    total: null,\n    used: null,\n    currency: \"CNY\",\n    is_valid: true\n  },\n  coding_plan: null\n};"
+          }
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-1o-audio",
+          "display_name": "Step-1o Audio",
+          "canonical_model": "step-1o-audio",
+          "family": "stepfun",
+          "version": "1o",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.4999984e-05,
+            "output": 5.9999975999999996e-05,
+            "cache_read": 4.999997e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-1o-turbo-vision",
+          "display_name": "Step-1o Turbo Vision",
+          "canonical_model": "step-1o-turbo-vision",
+          "family": "stepfun",
+          "version": "1o",
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 32768,
+          "context_window": 32768,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 2.5e-06,
+            "output": 8e-06,
+            "cache_read": 4.99997e-07
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-2x-large",
+          "display_name": "Step 2X Large",
+          "canonical_model": "step-2x-large",
+          "family": "stepfun",
+          "version": "2x",
+          "capabilities": [
+            "text_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.1
+          }
+        },
+        {
+          "last_updated": 1795524336,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-3.5-flash-2603",
+          "display_name": "Step 3.5 Flash (2603)",
+          "canonical_model": "step-3.5-flash-2603",
+          "family": "step",
+          "version": "3.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 16384,
+          "context_window": 256000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7e-07,
+            "output": 2.1000000000000002e-06,
+            "cache_read": 1.4e-07
+          }
+        },
+        {
+          "last_updated": 1795524336,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-3.5-flash",
+          "display_name": "Step 3.5 Flash",
+          "canonical_model": "step-3.5-flash",
+          "family": "step",
+          "version": "3.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 16384,
+          "context_window": 256000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7e-07,
+            "output": 2.100002e-06,
+            "cache_read": 1.4e-07
+          }
+        },
+        {
+          "last_updated": 1795524336,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-3.7-flash",
+          "display_name": "Step 3.7 Flash",
+          "canonical_model": "step-3.7-flash",
+          "family": "step",
+          "version": "3.7",
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 256000,
+          "max_output_tokens": 65536,
+          "context_window": 256000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1.35e-06,
+            "output": 8.1e-06,
+            "cache_read": 2.7e-07
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-5-preview",
+          "display_name": "Step-5-Preview",
+          "canonical_model": "step-5-preview",
+          "family": "stepfun",
+          "version": "5",
+          "predecessor": "step-3.7-flash",
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 256000,
+          "max_output_tokens": 65536,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7e-06,
+            "output": 2e-05,
+            "cache_read": 3.5e-07
+          }
+        },
+        {
+          "last_updated": 1794191265,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-asr-1.1-stream",
+          "display_name": "Step ASR 1.1 Stream",
+          "canonical_model": "step-asr-1.1-stream",
+          "family": "stepfun",
+          "version": "1.1",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.00152778
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-asr-1.1",
+          "display_name": "Step ASR 1.1",
+          "canonical_model": "step-asr-1.1",
+          "family": "stepfun",
+          "version": "1.1",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.000611
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-asr",
+          "display_name": "Step ASR",
+          "canonical_model": "step-asr",
+          "family": "stepfun",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.00025
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-audio-2",
+          "display_name": "Step Audio 2",
+          "canonical_model": "step-audio-2",
+          "family": "stepfun",
+          "version": "2",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.0000008e-05,
+            "output": 6.9999984e-05,
+            "cache_read": 2.000002e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-audio-r1.5",
+          "display_name": "Step Audio R1.5",
+          "canonical_model": "step-audio-r1.5",
+          "family": "stepfun",
+          "version": "r1.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.0000008e-05,
+            "output": 0.00010499976,
+            "cache_read": 2.000002e-06
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-router-v1",
+          "canonical_model": "step-router-v1",
+          "family": "stepfun",
+          "version": "v1",
+          "display_name": "Step Router V1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 256000,
+          "max_output_tokens": 65536,
+          "context_window": 256000,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0.0,
+            "output": 0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-tts-2",
+          "display_name": "Step TTS 2",
+          "canonical_model": "step-tts-2",
+          "family": "stepfun",
+          "version": "2",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.28
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-tts-mini",
+          "display_name": "Step TTS Mini",
+          "canonical_model": "step-tts-mini",
+          "family": "stepfun",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.09
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2-asr-pro",
+          "display_name": "StepAudio 2 ASR Pro",
+          "canonical_model": "stepaudio-2-asr-pro",
+          "family": "stepfun",
+          "version": "2",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.000556
+          }
+        },
+        {
+          "last_updated": 1794191265,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2.5-asr-stream",
+          "display_name": "StepAudio 2.5 ASR Stream",
+          "canonical_model": "stepaudio-2.5-asr-stream",
+          "family": "stepfun",
+          "version": "2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.00116667
+          }
+        },
+        {
+          "last_updated": 1794191265,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2.5-asr",
+          "display_name": "StepAudio 2.5 ASR",
+          "canonical_model": "stepaudio-2.5-asr",
+          "family": "stepfun",
+          "version": "2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.000125
+          }
+        },
+        {
+          "last_updated": 1795524336,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2.5-chat",
+          "display_name": "StepAudio 2.5 Chat",
+          "canonical_model": "stepaudio-2.5-chat",
+          "family": "step",
+          "version": "2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.3e-05,
+            "output": 3.2e-05,
+            "cache_read": 2.000002e-06
+          }
+        },
+        {
+          "last_updated": 1795488926,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2.5-realtime",
+          "display_name": "StepAudio 2.5 Realtime",
+          "canonical_model": "stepaudio-2.5-realtime",
+          "family": "stepfun",
+          "version": "2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.3e-05,
+            "output": 9e-05,
+            "cache_read": 2.000002e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2.5-tts",
+          "display_name": "StepAudio 2.5 TTS",
+          "canonical_model": "stepaudio-2.5-tts",
+          "family": "stepfun",
+          "version": "2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.58
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-3-asr-max",
+          "display_name": "StepAudio-3-ASR-Max",
+          "version": "3",
+          "canonical_model": "stepaudio-3-asr-max",
+          "family": "stepfun",
+          "capabilities": [
+            "audio"
+          ],
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "unit": "second",
+            "unit_price": 0.000778,
+            "time_tiers": [
+              {
+                "start_at": 1794844800,
+                "unit_price": 0.00208333
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1795524336,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-3-chat",
+          "display_name": "StepAudio-3-Chat",
+          "version": "3",
+          "canonical_model": "stepaudio-3-chat",
+          "family": "step",
+          "capabilities": [
+            "audio"
+          ],
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 0,
+            "free": true
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-3-gen",
+          "display_name": "StepAudio-3-Gen",
+          "version": "3",
+          "canonical_model": "stepaudio-3-gen",
+          "family": "stepfun",
+          "capabilities": [
+            "audio"
+          ],
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 0,
+            "free": true
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-3-music-preview",
+          "display_name": "StepAudio-3-Music-Preview",
+          "version": "3",
+          "canonical_model": "stepaudio-3-music-preview",
+          "family": "stepfun",
+          "capabilities": [
+            "audio"
+          ],
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 0,
+            "free": true
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-3-realtime-preview",
+          "display_name": "StepAudio-3-Realtime-Preview",
+          "version": "3",
+          "canonical_model": "stepaudio-3-realtime-preview",
+          "family": "stepfun",
+          "capabilities": [
+            "audio"
+          ],
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 0,
+            "free": true
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-3-tts",
+          "display_name": "StepAudio-3-TTS",
+          "version": "3",
+          "canonical_model": "stepaudio-3-tts",
+          "family": "stepfun",
+          "capabilities": [
+            "audio"
+          ],
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "unit": "char",
+            "unit_price": 0.25,
+            "time_tiers": [
+              {
+                "start_at": 1794844800,
+                "unit_price": 0.095
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stepfun_en",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "stepfun_en",
+      "preset": {
+        "holiday_calendar": "HK",
+        "rate_limit_policies": [
+          {
+            "id": "v0",
+            "label": "V0: cumulative top-up under $15",
+            "source_url": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+            "concurrency": 5,
+            "rpm": 100,
+            "tpm": 500000
+          },
+          {
+            "id": "v1",
+            "label": "V1: cumulative top-up $15 to $69",
+            "source_url": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+            "concurrency": 20,
+            "rpm": 400,
+            "tpm": 2000000
+          },
+          {
+            "id": "v2",
+            "label": "V2: cumulative top-up $70 to $299",
+            "source_url": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+            "concurrency": 30,
+            "rpm": 600,
+            "tpm": 3000000
+          },
+          {
+            "id": "v3",
+            "label": "V3: cumulative top-up $300 to $1,499",
+            "source_url": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+            "concurrency": 40,
+            "rpm": 800,
+            "tpm": 4000000
+          },
+          {
+            "id": "v4",
+            "label": "V4: cumulative top-up $1,500 and above",
+            "source_url": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+            "concurrency": 130,
+            "rpm": 2600,
+            "tpm": 13000000
+          }
+        ],
+        "last_updated": 1794657886,
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.stepfun.ai/step_plan"
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://api.stepfun.ai/v1"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "step-3.7-flash"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "step-3.7-flash",
+            "step-3.5-flash",
+            "step-3.5-flash-2603",
+            "stepaudio-2.5-asr",
+            "stepaudio-2.5-asr-stream",
+            "stepaudio-2.5-chat",
+            "stepaudio-2.5-realtime",
+            "stepaudio-2.5-tts",
+            "step-5-preview"
+          ]
+        },
+        "name": {
+          "en-US": "StepFun International",
+          "zh-Hans": "StepFun 国际版",
+          "ar-SA": "StepFun International",
+          "fr-FR": "StepFun International",
+          "de-DE": "StepFun International",
+          "ru-RU": "StepFun International",
+          "ja-JP": "StepFun 国際版",
+          "es-ES": "StepFun International"
+        },
+        "source_urls": {
+          "docs": "https://platform.stepfun.ai/docs",
+          "pricing": "https://platform.stepfun.ai/docs/en/guides/pricing/details"
+        },
+        "homepage": "https://www.stepfun.ai",
+        "logo_url": "",
+        "keywords": [
+          "stepfun ai",
+          "阶跃国际",
+          "stepfun",
+          "阶跃",
+          "jieyueguoji",
+          "jygj",
+          "jieyue",
+          "jy",
+          "guojiban",
+          "gjb"
+        ],
+        "color": "#16D6D2",
+        "quota_url_match": [
+          "api.stepfun.ai"
+        ],
+        "quota_scripts": [
+          {
+            "id": "default",
+            "name": {
+              "en-US": "Balance Query",
+              "zh-Hans": "余额查询",
+              "ar-SA": "استعلام الرصيد",
+              "fr-FR": "Requête solde",
+              "de-DE": "Guthaben-Abfrage",
+              "ru-RU": "Запрос баланса",
+              "ja-JP": "残高照会",
+              "es-ES": "Consulta de saldo"
+            },
+            "requires": [],
+            "returns": {
+              "balance": true,
+              "coding_plan": false,
+              "mcp": false,
+              "tiers": []
+            },
+            "script": "function httpErr(e) {\n  var m = e && e.message ? String(e.message) : String(e);\n  if (m.indexOf(\"HTTP \") === 0) return m;\n  if (m.indexOf(\"JSON parse: \") === 0) return \"Parse: \" + m.slice(12);\n  return \"Network: \" + m;\n}\nfunction num(v) {\n  if (typeof v === \"number\") return v;\n  if (typeof v === \"string\" && v.trim() !== \"\" && !isNaN(Number(v))) return Number(v);\n  return 0.0;\n}\nvar body;\ntry {\n  body = http.get(\"https://api.stepfun.com/v1/accounts\", { Authorization: \"Bearer \" + ctx.apiKey });\n} catch (e) {\n  return { success: false, error: httpErr(e) };\n}\nif (body == null) body = {};\nreturn {\n  success: true,\n  error: null,\n  balance: {\n    remaining: num(body.balance),\n    total: null,\n    used: null,\n    currency: \"CNY\",\n    is_valid: true\n  },\n  coding_plan: null\n};"
+          }
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1795524336,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-3.5-flash-2603",
+          "display_name": "Step 3.5 Flash (2603)",
+          "canonical_model": "step-3.5-flash-2603",
+          "family": "step",
+          "version": "3.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 16384,
+          "context_window": 256000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.0000000000000001e-07,
+            "output": 3e-07,
+            "cache_read": 2e-08
+          }
+        },
+        {
+          "last_updated": 1795524336,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-3.5-flash",
+          "display_name": "Step 3.5 Flash",
+          "canonical_model": "step-3.5-flash",
+          "family": "step",
+          "version": "3.5",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 16384,
+          "context_window": 256000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.0000000000000001e-07,
+            "output": 3e-07,
+            "cache_read": 2e-08
+          }
+        },
+        {
+          "last_updated": 1795524336,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-3.7-flash",
+          "display_name": "Step 3.7 Flash",
+          "canonical_model": "step-3.7-flash",
+          "family": "step",
+          "version": "3.7",
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 16384,
+          "context_window": 256000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 2.0000000000000002e-07,
+            "output": 1.15e-06,
+            "cache_read": 4e-08
+          }
+        },
+        {
+          "last_updated": 1794017726,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "step-5-preview",
+          "canonical_model": "step-5-preview",
+          "family": "stepfun",
+          "version": "5",
+          "capabilities": [
+            "text",
+            "vision"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 64000,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "input": 1e-06,
+            "cache_read": 1e-07,
+            "output": 2.7e-06
+          }
+        },
+        {
+          "last_updated": 1794191265,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2.5-asr-stream",
+          "display_name": "StepAudio 2.5 ASR Stream",
+          "canonical_model": "stepaudio-2.5-asr-stream",
+          "family": "stepfun",
+          "version": "2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": false,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "second",
+            "unit_price": 0.000111111
+          }
+        },
+        {
+          "last_updated": 1794191265,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2.5-asr",
+          "display_name": "StepAudio 2.5 ASR",
+          "canonical_model": "stepaudio-2.5-asr",
+          "family": "stepfun",
+          "version": "2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": false,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "second",
+            "unit_price": 0.0000138889
+          }
+        },
+        {
+          "last_updated": 1795524336,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2.5-chat",
+          "display_name": "StepAudio 2.5 Chat",
+          "canonical_model": "stepaudio-2.5-chat",
+          "family": "step",
+          "version": "2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": false,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 1.5e-06,
+            "output": 3.5e-06,
+            "cache_read": 3e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2.5-realtime",
+          "display_name": "StepAudio 2.5 Realtime",
+          "canonical_model": "stepaudio-2.5-realtime",
+          "family": "stepfun",
+          "version": "2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": false,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 1.5e-06,
+            "output": 1e-05,
+            "cache_read": 3e-07
+          }
+        },
+        {
+          "last_updated": 1793244705,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "stepaudio-2.5-tts",
+          "display_name": "StepAudio 2.5 TTS",
+          "canonical_model": "stepaudio-2.5-tts",
+          "family": "stepfun",
+          "version": "2.5",
+          "capabilities": [
+            "audio"
+          ],
+          "official": false,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "char",
+            "unit_price": 0.085
+          }
+        }
+      ]
+    }
+  ]
+}

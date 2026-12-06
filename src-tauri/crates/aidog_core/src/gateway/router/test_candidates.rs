@@ -5442,6 +5442,7 @@ fn commandcode_endpoints(protocols: &[Protocol]) -> Vec<PlatformEndpoint> {
 /// 有交集（含 converter 跨协议可用）→ 保留。
 #[test]
 fn resolve_target_chain_filters_models_without_matching_endpoint_protocol() {
+    let _cache = aidog_db::test_support::all_packages_cache_blocking();
     let deepseek = "deepseek/deepseek-v4-flash";
     let models = PlatformModels { default: chain(&[deepseek]), ..Default::default() };
 
@@ -5472,6 +5473,7 @@ fn resolve_target_chain_filters_models_without_matching_endpoint_protocol() {
 /// （复用既有原因字符串，不新增三处手写点；旧代码不剔链，本测试先红）。
 #[tokio::test]
 async fn single_platform_unsupported_model_protocol_rejects() {
+    let _cache = aidog_db::test_support::all_packages_cache().await;
     let (db, _dir) = db::test_support::three_file_db().await;
     let p = db::create_platform(
         &db,

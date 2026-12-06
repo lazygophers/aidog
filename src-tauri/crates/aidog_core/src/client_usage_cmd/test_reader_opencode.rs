@@ -75,6 +75,7 @@ fn consent_on(clients: &[&str]) -> ClientUsageConsent {
 async fn opencode_json_store_import_e2e() {
     let _g = STATE_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::four_file_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic", "openai", "gemini", "deepseek", "kimi", "minimax", "claude_code", "codex"]).await;
     let d = tmpdir();
     // 根会话 sess-r + 子会话 sess-c（parentID → sess-r）。
     json_file(
@@ -317,6 +318,7 @@ async fn opencode_db_v2_import_e2e() {
 async fn opencode_db_v1_import() {
     let _g = STATE_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::four_file_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic", "openai", "gemini", "deepseek", "kimi", "minimax", "claude_code", "codex"]).await;
     let d = tmpdir();
     let dbp = db_root(&d);
     build_db_v1(&dbp);

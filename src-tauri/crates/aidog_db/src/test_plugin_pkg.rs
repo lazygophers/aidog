@@ -190,16 +190,11 @@ async fn uninstall_removes_only_target_package_mirrors() {
 }
 
 #[tokio::test]
-async fn uninstall_restores_overridden_bundled_and_preserves_references() {
+async fn uninstall_removes_overriding_rows_and_preserves_references() {
+    // 编译期 registry 已空：卸载覆盖包后没有 bundled 行可恢复，镜像行随包删除；用户平台与分组引用原样保留。
     let (db, _dir) = crate::test_support::three_file_db().await;
-    let builtin = crate::bundled_model_entries()
-        .iter()
-        .find(|e| e.platform_code == "kimi")
-        .unwrap();
-    let builtin_id = builtin.model_id.clone();
-    let builtin_price = builtin.price_data.clone();
     let mut input = install("target", &["kimi", "target/b"], false);
-    input.models[0] = model("kimi", &builtin_id);
+    input.models[0] = model("kimi", "kimi-k3");
     install_plugin_package(&db, input).await.unwrap();
     db.call_platform_traced(None, std::panic::Location::caller(), |conn| {
         conn.execute(
@@ -222,16 +217,10 @@ async fn uninstall_restores_overridden_bundled_and_preserves_references() {
     uninstall_plugin_package(&db, "target".into())
         .await
         .unwrap();
-    let actual = db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
-        conn.query_row("SELECT source, price_data FROM model_entry WHERE platform_code = 'kimi' AND model_id = ?1", [builtin_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-    }).await.unwrap();
-    assert_eq!(actual, ("bundled".into(), builtin_price));
-    let preset = crate::test_support::raw_count(
-        &db,
-        "SELECT count(*) FROM platform_preset WHERE code = 'kimi' AND source = 'bundled'",
-    )
-    .await;
-    assert_eq!(preset, 1);
+    let models = crate::test_support::raw_count(&db, "SELECT count(*) FROM model_entry WHERE platform_code = 'kimi'").await;
+    assert_eq!(models, 0);
+    let preset = crate::test_support::raw_count(&db, "SELECT count(*) FROM platform_preset WHERE code = 'kimi'").await;
+    assert_eq!(preset, 0);
     let refs: (i64, i64) = db
         .call_read_platform_traced(None, std::panic::Location::caller(), |conn| {
             Ok((

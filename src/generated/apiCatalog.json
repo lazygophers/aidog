@@ -2951,6 +2951,15 @@
       "returns": "()"
     },
     {
+      "name": "plugin_missing_platforms",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<missing::MissingPluginPlatform>"
+    },
+    {
       "name": "plugin_package_detail",
       "category": "plugin",
       "kind": "readonly",

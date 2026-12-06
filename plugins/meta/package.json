@@ -1,0 +1,443 @@
+{
+  "id": "meta",
+  "name": {
+    "zh-Hans": "Meta",
+    "en-US": "Meta",
+    "ar-SA": "Meta",
+    "fr-FR": "Meta",
+    "de-DE": "Meta",
+    "ru-RU": "Meta",
+    "ja-JP": "Meta",
+    "es-ES": "Meta"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "Meta 平台预设与模型条目",
+    "en-US": "Meta platform presets and model entries",
+    "ar-SA": "إعدادات منصة Meta المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles Meta",
+    "de-DE": "Meta-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы Meta и записи моделей",
+    "ja-JP": "Meta プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de Meta"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "meta",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "meta",
+      "preset": {
+        "rate_limit_policies": [
+          {
+            "id": "default",
+            "label": "Per-model limits, per team (all API keys in a team share): token-priced reasoning models 3,000 RPM / 4,000,000 TPM (contributor variants 150 RPM / 3,000,000 TPM); sam-3.1 3,000 RPM (no TPM); muse-image-1.0 150 RPM; muse-voice-transcribe-1.0 256 concurrent streams + 16,000 streams per hour",
+            "source_url": "https://dev.meta.ai/docs/pricing-rate-limits",
+            "rules": [
+              {
+                "models": [
+                  "muse-wonder-1.0",
+                  "muse-spark-1.1",
+                  "muse-spark-1.2",
+                  "muse-spark-1.3",
+                  "muse-ember-1.0"
+                ],
+                "rpm": 3000,
+                "tpm": 4000000
+              },
+              {
+                "models": [
+                  "muse-spark-1.2-contributor",
+                  "muse-spark-1.3-contributor"
+                ],
+                "rpm": 150,
+                "tpm": 3000000
+              },
+              {
+                "models": [
+                  "sam-3.1"
+                ],
+                "rpm": 3000
+              },
+              {
+                "models": [
+                  "muse-image-1.0"
+                ],
+                "rpm": 150
+              },
+              {
+                "models": [
+                  "muse-voice-transcribe-1.0"
+                ],
+                "concurrency": 256
+              }
+            ]
+          },
+          {
+            "id": "background",
+            "label": "Background responses (background: true): 600 submissions per minute, per team; over the cap new submissions return HTTP 429 with Retry-After",
+            "source_url": "https://dev.meta.ai/docs/pricing-rate-limits",
+            "rpm": 600
+          }
+        ],
+        "rate_limit_error_codes": {
+          "429": "rate_limit"
+        },
+        "last_updated": 1795756463,
+        "holiday_calendar": "US-CA",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "openai",
+              "base_url": "https://api.meta.ai/v1"
+            },
+            {
+              "protocol": "anthropic",
+              "base_url": "https://api.meta.ai"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "muse-spark-1.3"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "muse-spark-1.3",
+            "muse-spark-1.3-contributor",
+            "muse-image-1.0",
+            "muse-spark-1.1",
+            "muse-spark-1.2-contributor",
+            "muse-spark-1.2",
+            "muse-voice-transcribe-1.0",
+            "muse-wonder-1.0",
+            "muse-ember-1.0",
+            "sam-3.1"
+          ]
+        },
+        "name": {
+          "en-US": "Meta Model API",
+          "zh-Hans": "Meta Model API",
+          "ar-SA": "Meta Model API",
+          "fr-FR": "Meta Model API",
+          "de-DE": "Meta Model API",
+          "ru-RU": "Meta Model API",
+          "ja-JP": "Meta Model API",
+          "es-ES": "Meta Model API"
+        },
+        "source_urls": {
+          "docs": "https://dev.meta.ai/docs/",
+          "pricing": "https://dev.meta.ai/docs/pricing-rate-limits"
+        },
+        "homepage": "https://llama.com/ai/",
+        "logo_url": "meta",
+        "keywords": [
+          "meta",
+          "llama",
+          "muse",
+          "muse-spark",
+          "muse-code",
+          "llama-api",
+          "meta-model-api"
+        ],
+        "color": "#0668E1"
+      },
+      "models": [
+        {
+          "last_updated": 1796043837,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "muse-ember-1.0",
+          "canonical_model": "muse-ember-1.0",
+          "family": "muse",
+          "version": "1.0",
+          "capabilities": [
+            "text"
+          ],
+          "context_window": 1048576,
+          "thinking_supported": true,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 1e-7,
+            "output": 5e-7,
+            "cache_read": 4e-9,
+            "context_tiers": [
+              {
+                "min_tokens": 200001,
+                "input": 3e-7,
+                "output": 0.0000015,
+                "cache_read": 1.2e-8
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "muse-image-1.0",
+          "canonical_model": "muse-image-1.0",
+          "display_name": "Muse Image 1.0",
+          "family": "muse",
+          "version": "1.0",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image",
+            "image_edit"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "image",
+            "unit_price": 0.01
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "muse-spark-1.1",
+          "canonical_model": "muse-spark-1.1",
+          "display_name": "Muse Spark 1.1",
+          "family": "muse",
+          "version": "1.1",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.25e-06,
+            "output": 4.25e-06,
+            "cache_read": 1.5e-07
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "muse-spark-1.2-contributor",
+          "canonical_model": "muse-spark-1.2",
+          "display_name": "Muse Spark 1.2 Contributor",
+          "family": "muse",
+          "version": "1.2",
+          "predecessor": "muse-spark-1.1",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1e-07,
+            "output": 2e-07,
+            "cache_read": 2e-09
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "muse-spark-1.2",
+          "canonical_model": "muse-spark-1.2",
+          "display_name": "Muse Spark 1.2",
+          "family": "muse",
+          "version": "1.2",
+          "predecessor": "muse-spark-1.1",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.25e-06,
+            "output": 4.25e-06,
+            "cache_read": 1.5e-07
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "muse-spark-1.3-contributor",
+          "canonical_model": "muse-spark-1.3",
+          "display_name": "Muse Spark 1.3 Contributor",
+          "family": "muse",
+          "version": "1.3",
+          "predecessor": "muse-spark-1.2",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1e-07,
+            "output": 2e-07,
+            "cache_read": 2e-09
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "muse-spark-1.3",
+          "canonical_model": "muse-spark-1.3",
+          "display_name": "Muse Spark 1.3",
+          "family": "muse",
+          "version": "1.3",
+          "predecessor": "muse-spark-1.2",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.25e-06,
+            "output": 4.25e-06,
+            "cache_read": 1.5e-07
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "muse-voice-transcribe-1.0",
+          "canonical_model": "muse-voice-transcribe-1.0",
+          "display_name": "Muse Voice Transcribe 1.0",
+          "family": "muse",
+          "version": "1.0",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "second",
+            "unit_price": 5e-05
+          }
+        },
+        {
+          "model_id": "muse-wonder-1.0",
+          "canonical_model": "muse-wonder-1.0",
+          "family": "muse",
+          "version": "1.0",
+          "capabilities": [
+            "audio"
+          ],
+          "official": true,
+          "thinking_supported": true,
+          "display_name": "Muse Wonder",
+          "context_window": 1048576,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "price": {
+            "input": 4e-06,
+            "output": 2e-05,
+            "cache_read": 2e-07
+          },
+          "last_updated": 1795488926
+        },
+        {
+          "last_updated": 1794026972,
+          "supported_protocols": [
+            "anthropic",
+            "openai"
+          ],
+          "model_id": "sam-3.1",
+          "canonical_model": "sam-3.1",
+          "display_name": "SAM 3.1",
+          "family": "sam",
+          "version": "3.1",
+          "capabilities": [
+            "vision",
+            "video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "image",
+            "unit_price": 0.0025
+          }
+        }
+      ]
+    }
+  ]
+}

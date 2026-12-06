@@ -1,0 +1,2576 @@
+{
+  "id": "bytedance",
+  "name": {
+    "zh-Hans": "字节跳动",
+    "en-US": "ByteDance",
+    "ar-SA": "ByteDance",
+    "fr-FR": "ByteDance",
+    "de-DE": "ByteDance",
+    "ru-RU": "ByteDance",
+    "ja-JP": "ByteDance",
+    "es-ES": "ByteDance"
+  },
+  "version": "1.0.0",
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "description": {
+    "zh-Hans": "字节跳动 平台预设与模型条目",
+    "en-US": "ByteDance platform presets and model entries",
+    "ar-SA": "إعدادات منصة ByteDance المسبقة وإدخالات النماذج",
+    "fr-FR": "Préréglages de plateforme et modèles ByteDance",
+    "de-DE": "ByteDance-Plattformvorgaben und Modelleinträge",
+    "ru-RU": "Пресеты платформы ByteDance и записи моделей",
+    "ja-JP": "ByteDance プラットフォームのプリセットとモデルエントリ",
+    "es-ES": "Preajustes de plataforma y modelos de ByteDance"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "permissions": [],
+  "entries": [
+    {
+      "id": "byteplus",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "byteplus",
+      "preset": {
+        "peak": [
+          {
+            "start_hour": 9,
+            "end_hour": 12,
+            "multiplier": 2,
+            "days_of_week": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "timezone": "Asia/Shanghai",
+            "models": [
+              "deepseek-v4-1*"
+            ]
+          },
+          {
+            "start_hour": 14,
+            "end_hour": 18,
+            "multiplier": 2,
+            "days_of_week": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "timezone": "Asia/Shanghai",
+            "models": [
+              "deepseek-v4-1*"
+            ]
+          }
+        ],
+        "last_updated": 1795488925,
+        "holiday_calendar": "SG",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://ark.ap-southeast.bytepluses.com/api/plan"
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://ark.ap-southeast.bytepluses.com/api/plan/v3"
+            },
+            {
+              "protocol": "openai_responses",
+              "base_url": "https://ark.ap-southeast.bytepluses.com/api/plan/v3"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "seed-2-0-pro-260328"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "seed-2-0-pro-260328",
+            "seed-2-0-code-preview-260328",
+            "seed-2-0-lite-260428",
+            "seed-2-0-mini-260428",
+            "glm-5-2-260617",
+            "deepseek-v4-pro-ga-260813",
+            "deepseek-v4-flash-ga-260731",
+            "deepseek-v4-flash-260425",
+            "deepseek-v4-pro-260425",
+            "dola-seed-2-1-turbo-260628",
+            "seed-2-0-lite-260215",
+            "seed-2-0-lite-260228",
+            "seed-2-0-mini-260215",
+            "dola-seedream-5-0-pro-260628",
+            "dreamina-seedance-2-0-260128",
+            "dreamina-seedance-2-0-fast-260128",
+            "dreamina-seedance-2-0-mini-260615",
+            "dreamina-seedance-2-5-260628",
+            "Hitem3d-2.0",
+            "Hyper3d-Rodin-Gen2",
+            "seedance-1-0-pro-250528",
+            "seedance-1-0-pro-fast-251015",
+            "seededit-3-0-i2i-250628",
+            "seedream-4-0-250828",
+            "seedream-4-5-251128",
+            "seedream-5-0-260128",
+            "skylark-embedding-vision-251215",
+            "glm-5-3-flash-260828",
+            "deepseek-v4-1-flash-260910",
+            "dola-seedream-5-0-flash-260915",
+            "deepseek-v4-1-flash-economy-261017",
+            "deepseek-v4-1-flash-261017"
+          ]
+        },
+        "name": {
+          "en-US": "BytePlus",
+          "zh-Hans": "BytePlus",
+          "ar-SA": "BytePlus",
+          "fr-FR": "BytePlus",
+          "de-DE": "BytePlus",
+          "ru-RU": "BytePlus",
+          "ja-JP": "BytePlus",
+          "es-ES": "BytePlus"
+        },
+        "source_urls": {
+          "docs": "https://docs.byteplus.com/en/docs/ModelArk",
+          "pricing": "https://docs.byteplus.com/en/docs/ModelArk/1544106"
+        },
+        "homepage": "https://www.byteplus.com",
+        "logo_url": "bytedance",
+        "keywords": [
+          "byteplus",
+          "字节国际",
+          "zijieguoji",
+          "zjgj"
+        ],
+        "color": "#3370FF"
+      },
+      "models": [
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "Hitem3d-2.0",
+          "display_name": "Hitem3D 2.0",
+          "version": "2.0",
+          "canonical_model": "Hitem3d-2.0",
+          "family": "hitem3d",
+          "capabilities": [],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "request",
+            "unit_price": 0.8
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "Hyper3d-Rodin-Gen2",
+          "display_name": "Hyper3D Rodin Gen2",
+          "version": "2",
+          "canonical_model": "Hyper3d-Rodin-Gen2",
+          "family": "hyper3d",
+          "capabilities": [],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "request",
+            "unit_price": 0.399
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-1-flash-260910",
+          "display_name": "DeepSeek-V4.1-Flash-260910",
+          "canonical_model": "deepseek-v4-1-flash-260910",
+          "family": "deepseek",
+          "capabilities": [
+            "text"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.5e-07,
+            "output": 6e-07,
+            "cache_read": 3e-09
+          }
+        },
+        {
+          "last_updated": 1795499858,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-1-flash-261017",
+          "context_window": 1000000,
+          "canonical_model": "deepseek-v4-1-flash-261017",
+          "family": "deepseek",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.5e-7,
+            "output": 6e-7,
+            "cache_read": 3e-9
+          }
+        },
+        {
+          "last_updated": 1795499858,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-1-flash-economy-261017",
+          "context_window": 1000000,
+          "canonical_model": "deepseek-v4-1-flash-economy-261017",
+          "family": "deepseek",
+          "capabilities": [
+            "text"
+          ],
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.2e-7,
+            "output": 4.8e-7,
+            "cache_read": 2e-9
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-flash-260425",
+          "display_name": "DeepSeek-V4-Flash (260425)",
+          "canonical_model": "deepseek-v4-flash-260425",
+          "family": "deepseek",
+          "version": "4",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "context_window": 1000000,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 4.4e-07,
+            "output": 1.32e-06,
+            "cache_read": 1.4e-08
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-flash-ga-260731",
+          "display_name": "DeepSeek-V4-Flash-GA (260731)",
+          "canonical_model": "deepseek-v4-flash-ga-260731",
+          "family": "deepseek",
+          "version": "4",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 4.4e-07,
+            "output": 1.32e-06,
+            "cache_read": 1.4e-08
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-pro-260425",
+          "display_name": "DeepSeek-V4-Pro (260425)",
+          "canonical_model": "deepseek-v4-pro-260425",
+          "family": "deepseek",
+          "version": "4",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "context_window": 1000000,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.32e-06,
+            "output": 3.96e-06,
+            "cache_read": 4.4e-08
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-pro-ga-260813",
+          "display_name": "DeepSeek-V4-Pro-GA (260813)",
+          "canonical_model": "deepseek-v4-pro-ga-260813",
+          "family": "deepseek",
+          "version": "4",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "context_window": 1000000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.32e-06,
+            "output": 3.96e-06,
+            "cache_read": 4.4e-08
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "dola-seed-2-1-turbo-260628",
+          "canonical_model": "dola-seed-2-1-turbo-260628",
+          "family": "seed",
+          "version": "2.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-07,
+            "output": 2.5e-06,
+            "cache_read": 1e-07
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "dola-seedream-5-0-flash-260915",
+          "display_name": "Dola-Seedream-5.0-Flash-260915",
+          "version": "5.0",
+          "canonical_model": "dola-seedream-5-0-flash-260915",
+          "family": "doubao-seedream",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "unit": "image",
+            "unit_price": 0.018
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "dola-seedream-5-0-pro-260628",
+          "display_name": "Doubao Seedream 5.0 Pro 260628",
+          "canonical_model": "dola-seedream-5-0-pro-260628",
+          "family": "seedream",
+          "version": "5.0",
+          "capabilities": [
+            "text_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "image",
+            "unit_price": 0.045
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "dreamina-seedance-2-0-260128",
+          "display_name": "Doubao Seedance 2.0 260128",
+          "canonical_model": "dreamina-seedance-2-0-260128",
+          "family": "seedance",
+          "version": "2.0",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 0.0,
+            "output": 7e-06
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "dreamina-seedance-2-0-fast-260128",
+          "display_name": "Doubao Seedance 2.0 Fast 260128",
+          "canonical_model": "dreamina-seedance-2-0-fast-260128",
+          "family": "seedance",
+          "version": "2.0",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 0.0,
+            "output": 5.6e-06
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "dreamina-seedance-2-0-mini-260615",
+          "display_name": "Doubao Seedance 2.0 Mini 260615",
+          "canonical_model": "dreamina-seedance-2-0-mini-260615",
+          "family": "seedance",
+          "version": "2.0",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 0,
+            "output": 3.5e-06
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "dreamina-seedance-2-5-260628",
+          "display_name": "Doubao Seedance 2.5 260628",
+          "canonical_model": "dreamina-seedance-2-5-260628",
+          "family": "seedance",
+          "version": "2.5",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 0,
+            "output": 1.07e-05
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "glm-5-2-260617",
+          "display_name": "GLM-5.2 260617",
+          "canonical_model": "glm-5-2-260617",
+          "family": "glm",
+          "version": "5.2",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.4e-06,
+            "output": 4.4e-06,
+            "cache_read": 2.6e-07
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "glm-5-3-flash-260828",
+          "display_name": "GLM-5.3-Flash-260828",
+          "version": "5.3",
+          "canonical_model": "glm-5-3-flash-260828",
+          "family": "glm",
+          "capabilities": [
+            "text"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "context_window": 1000000,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.5e-07,
+            "output": 5e-07,
+            "cache_read": 3e-08
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seed-2-0-code-preview-260328",
+          "canonical_model": "seed-2-0-code-preview-260328",
+          "family": "seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-07,
+            "output": 3e-06,
+            "cache_read": 1.0000000000000001e-07,
+            "context_tiers": [
+              {
+                "min_tokens": 131073,
+                "input": 1e-06,
+                "output": 6e-06,
+                "cache_read": 2.0000000000000002e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seed-2-0-lite-260215",
+          "display_name": "Doubao Seed 2.0 Lite 260215",
+          "canonical_model": "seed-2-0-lite-260215",
+          "family": "seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "USD",
+            "input": 2.5e-07,
+            "output": 2e-06,
+            "cache_read": 5e-08,
+            "context_tiers": [
+              {
+                "min_tokens": 131073,
+                "input": 5e-07,
+                "output": 4e-06,
+                "cache_read": 1e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seed-2-0-lite-260228",
+          "display_name": "Doubao Seed 2.0 Lite 260228",
+          "thinking_supported": true,
+          "canonical_model": "seed-2-0-lite-260228",
+          "family": "seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "price": {
+            "currency": "USD",
+            "input": 2.5e-07,
+            "output": 2e-06,
+            "cache_read": 5e-08,
+            "context_tiers": [
+              {
+                "min_tokens": 131073,
+                "input": 5e-07,
+                "output": 4e-06,
+                "cache_read": 1e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seed-2-0-lite-260428",
+          "display_name": "Doubao Seed 2.0 Lite 260428",
+          "canonical_model": "seed-2-0-lite-260428",
+          "family": "seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "USD",
+            "input": 2.5e-07,
+            "output": 2e-06,
+            "cache_read": 5.0000000000000004e-08,
+            "context_tiers": [
+              {
+                "min_tokens": 131073,
+                "input": 5e-07,
+                "output": 4e-06,
+                "cache_read": 1.0000000000000001e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seed-2-0-mini-260215",
+          "display_name": "Doubao Seed 2.0 Mini 260215",
+          "canonical_model": "seed-2-0-mini-260215",
+          "family": "seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "USD",
+            "input": 1e-07,
+            "output": 4e-07,
+            "cache_read": 2e-08,
+            "context_tiers": [
+              {
+                "min_tokens": 131073,
+                "input": 2e-07,
+                "output": 8e-07,
+                "cache_read": 4e-08
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seed-2-0-mini-260428",
+          "display_name": "Doubao Seed 2.0 Mini 260428",
+          "canonical_model": "seed-2-0-mini-260428",
+          "family": "seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "USD",
+            "input": 1.0000000000000001e-07,
+            "output": 4.0000000000000003e-07,
+            "cache_read": 2e-08,
+            "context_tiers": [
+              {
+                "min_tokens": 131073,
+                "input": 2e-07,
+                "output": 8e-07,
+                "cache_read": 4e-08
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seed-2-0-pro-260328",
+          "display_name": "Doubao Seed 2.0 Pro 260328",
+          "canonical_model": "seed-2-0-pro-260328",
+          "family": "seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "USD",
+            "input": 5e-07,
+            "output": 3e-06,
+            "cache_read": 1.0000000000000001e-07,
+            "context_tiers": [
+              {
+                "min_tokens": 131073,
+                "input": 1e-06,
+                "output": 6e-06,
+                "cache_read": 2.0000000000000002e-07
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seedance-1-0-pro-250528",
+          "display_name": "Doubao Seedance 1.0 Pro 250528",
+          "canonical_model": "seedance-1-0-pro-250528",
+          "family": "seedance",
+          "version": "1.0",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 0.0,
+            "output": 2.5e-06
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seedance-1-0-pro-fast-251015",
+          "display_name": "Doubao Seedance 1.0 Pro Fast 251015",
+          "canonical_model": "seedance-1-0-pro-fast-251015",
+          "family": "seedance",
+          "version": "1.0",
+          "capabilities": [
+            "text_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 0.0,
+            "output": 1e-06
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seededit-3-0-i2i-250628",
+          "display_name": "Doubao Seededit 3.0 I2I 250628",
+          "canonical_model": "seededit-3-0-i2i-250628",
+          "family": "seededit",
+          "version": "3.0",
+          "capabilities": [
+            "image_edit",
+            "image_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "image",
+            "unit_price": 0.03
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seedream-4-0-250828",
+          "display_name": "Doubao Seedream 4.0 250828",
+          "canonical_model": "seedream-4-0-250828",
+          "family": "seedream",
+          "version": "4.0",
+          "capabilities": [
+            "text_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "image",
+            "unit_price": 0.03
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seedream-4-5-251128",
+          "display_name": "Doubao Seedream 4.5 251128",
+          "canonical_model": "seedream-4-5-251128",
+          "family": "seedream",
+          "version": "4.5",
+          "capabilities": [
+            "text_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "image",
+            "unit_price": 0.04
+          }
+        },
+        {
+          "last_updated": 1793289610,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "seedream-5-0-260128",
+          "display_name": "Doubao Seedream 5.0 260128",
+          "canonical_model": "seedream-5-0-260128",
+          "family": "seedream",
+          "version": "5.0",
+          "capabilities": [
+            "text_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "unit": "image",
+            "unit_price": 0.035
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "skylark-embedding-vision-251215",
+          "max_input_tokens": 131072,
+          "context_window": 131072,
+          "display_name": "Skylark Embedding Vision 251215",
+          "canonical_model": "skylark-embedding-vision-251215",
+          "family": "skylark",
+          "capabilities": [
+            "embedding",
+            "vision"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "USD",
+            "input": 1.25e-07,
+            "output": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "doubao",
+      "kind": "platform",
+      "version": "1.0.0",
+      "code": "doubao",
+      "preset": {
+        "peak": [
+          {
+            "start_hour": 9,
+            "end_hour": 12,
+            "multiplier": 2,
+            "days_of_week": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "timezone": "Asia/Shanghai",
+            "models": [
+              "deepseek-v4-1*"
+            ]
+          },
+          {
+            "start_hour": 14,
+            "end_hour": 18,
+            "multiplier": 2,
+            "days_of_week": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "timezone": "Asia/Shanghai",
+            "models": [
+              "deepseek-v4-1*"
+            ]
+          }
+        ],
+        "last_updated": 1795488925,
+        "is_coding_plan": true,
+        "holiday_calendar": "CN",
+        "endpoints": {
+          "default": [
+            {
+              "protocol": "anthropic",
+              "base_url": "https://ark.cn-beijing.volces.com/api/plan"
+            },
+            {
+              "protocol": "openai",
+              "base_url": "https://ark.cn-beijing.volces.com/api/plan/v3"
+            },
+            {
+              "protocol": "openai_responses",
+              "base_url": "https://ark.cn-beijing.volces.com/api/plan/v3"
+            }
+          ]
+        },
+        "models": {
+          "default": {
+            "default": [
+              "doubao-seed-2-0-code"
+            ]
+          }
+        },
+        "model_list": {
+          "default": [
+            "doubao-seed-evolving",
+            "doubao-seed-2-1-pro-260628",
+            "doubao-seed-2-1-turbo-260628",
+            "doubao-seed-2-0-code",
+            "doubao-seed-2-0-pro",
+            "doubao-seed-2-0-lite",
+            "doubao-seed-2-0-mini",
+            "doubao-seed-character",
+            "glm-5.2",
+            "deepseek-v4-flash",
+            "deepseek-v4-pro",
+            "deepseek-v4-flash-260425",
+            "deepseek-v4-flash-ga-260731",
+            "deepseek-v4-pro-260425",
+            "deepseek-v4-pro-ga-260813",
+            "doubao-embedding-vision-250615",
+            "doubao-embedding-vision-251215",
+            "doubao-seed-2-0-code-preview-260215",
+            "doubao-seed-2-0-lite-260215",
+            "doubao-seed-2-0-lite-260428",
+            "doubao-seed-2-0-mini-260215",
+            "doubao-seed-2-0-mini-260428",
+            "doubao-seed-2-0-pro-260215",
+            "doubao-seed-character-251128",
+            "doubao-seed-character-260628",
+            "doubao-seed-translation-250915",
+            "doubao-seed3d-2-0-260328",
+            "doubao-seedance-1-0-pro-250528",
+            "doubao-seedance-1-0-pro-fast-251015",
+            "doubao-seedance-2-0-260128",
+            "doubao-seedance-2-0-fast-260128",
+            "doubao-seedance-2-0-mini-260615",
+            "doubao-seedance-2-5-260628",
+            "doubao-seedream-4-0-250828",
+            "doubao-seedream-4-5-251128",
+            "doubao-seedream-5-0-lite-260128",
+            "doubao-seedream-5-0-pro-260628",
+            "glm-4-7-251222",
+            "glm-5-2-260617",
+            "hitem3d-2-0-251223",
+            "hyper3d-gen2-260112",
+            "doubao-seed-2-1-lite-260915",
+            "doubao-seed-2-1-pro-260915",
+            "doubao-seedream-5-0-flash-260915",
+            "glm-5-3-flash-260828",
+            "deepseek-v4-1-flash-260910",
+            "kimi-k3-1-pro",
+            "deepseek-v4-1-flash-economy"
+          ]
+        },
+        "name": {
+          "en-US": "Volcano Engine (ByteDance)",
+          "zh-Hans": "火山引擎（字节跳动）",
+          "ar-SA": "Volcano Engine (ByteDance)",
+          "fr-FR": "Volcano Engine (ByteDance)",
+          "de-DE": "Volcano Engine (ByteDance)",
+          "ru-RU": "Volcano Engine (ByteDance)",
+          "ja-JP": "火山エンジン（ByteDance）",
+          "es-ES": "Volcano Engine (ByteDance)"
+        },
+        "source_urls": {
+          "docs": "https://www.volcengine.com/docs/82379",
+          "pricing": "https://www.volcengine.com/docs/82379/1544106"
+        },
+        "homepage": "https://www.volcengine.com",
+        "logo_url": "bytedance",
+        "keywords": [
+          "火山",
+          "volcengine",
+          "agentplan",
+          "豆包",
+          "doubao",
+          "seed",
+          "volces",
+          "huoshan",
+          "hs",
+          "db",
+          "huoshanyinqing",
+          "hsyq",
+          "zijietiaodong",
+          "zjtd",
+          "enjin"
+        ],
+        "color": "#3370FF",
+        "key_prefixes": [
+          "ark-"
+        ]
+      },
+      "models": [
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-1-flash-260910",
+          "display_name": "DeepSeek-V4.1-Flash-260910",
+          "version": "4.1",
+          "canonical_model": "deepseek-v4-1-flash-260910",
+          "family": "deepseek",
+          "capabilities": [
+            "text"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 262144,
+          "max_output_tokens": 65536,
+          "context_window": 262144,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 1e-06,
+            "output": 4e-06,
+            "cache_read": 2e-08
+          }
+        },
+        {
+          "last_updated": 1795789237,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-1-flash-economy",
+          "display_name": "DeepSeek V4.1 Flash Eco",
+          "canonical_model": "deepseek-v4-1-flash-economy",
+          "version": "4.1",
+          "family": "deepseek",
+          "capabilities": [
+            "text"
+          ],
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 8.000000000000001e-7,
+            "output": 0.0000032000000000000003,
+            "cache_read": 1.6e-08
+          },
+          "context_window": 1000000
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-flash-260425",
+          "display_name": "DeepSeek-V4-Flash (260425)",
+          "canonical_model": "deepseek-v4-flash-260425",
+          "version": "4",
+          "family": "deepseek",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 393216,
+          "context_window": 1048576,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 3.0000019999999997e-06,
+            "output": 9e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-flash-ga-260731",
+          "display_name": "DeepSeek-V4-Flash-GA (260731)",
+          "canonical_model": "deepseek-v4-flash-ga-260731",
+          "version": "4",
+          "family": "deepseek",
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 393216,
+          "context_window": 1048576,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3.0000019999999997e-06,
+            "output": 9e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-flash",
+          "display_name": "DeepSeek V4 Flash",
+          "canonical_model": "deepseek-v4-flash",
+          "version": "4",
+          "family": "deepseek",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 393216,
+          "context_window": 1048576,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 3.0000019999999997e-06,
+            "output": 9e-06,
+            "cache_read": 5.04e-08
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-pro-260425",
+          "display_name": "DeepSeek-V4-Pro (260425)",
+          "canonical_model": "deepseek-v4-pro-260425",
+          "version": "4",
+          "family": "deepseek",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 393216,
+          "context_window": 1048576,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 9e-06,
+            "output": 2.7e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-pro-ga-260813",
+          "display_name": "DeepSeek-V4-Pro-GA (260813)",
+          "canonical_model": "deepseek-v4-pro-ga-260813",
+          "version": "4",
+          "family": "deepseek",
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 393216,
+          "context_window": 1048576,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 9e-06,
+            "output": 2.7e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "deepseek-v4-pro",
+          "display_name": "DeepSeek V4 Pro",
+          "canonical_model": "deepseek-v4-pro",
+          "version": "4",
+          "family": "deepseek",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 393216,
+          "context_window": 1048576,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 9e-06,
+            "output": 2.7e-05,
+            "cache_read": 1.5840000000000002e-07
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-embedding-vision-250615",
+          "max_input_tokens": 131072,
+          "display_name": "Doubao Embedding Vision 250615",
+          "canonical_model": "doubao-embedding-vision-250615",
+          "family": "doubao-embedding",
+          "capabilities": [
+            "embedding",
+            "vision"
+          ],
+          "context_window": 131072,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7e-07,
+            "output": 0
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-embedding-vision-251215",
+          "max_input_tokens": 131072,
+          "display_name": "Doubao Embedding Vision 251215",
+          "canonical_model": "doubao-embedding-vision-251215",
+          "family": "doubao-embedding",
+          "capabilities": [
+            "embedding",
+            "vision"
+          ],
+          "context_window": 131072,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7e-07,
+            "output": 0
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-0-code-preview-260215",
+          "canonical_model": "doubao-seed-2-0-code-preview-260215",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3.1999970000000004e-06,
+            "output": 1.5999984e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 4.800002e-06,
+                "output": 2.3999976e-05
+              },
+              {
+                "min_tokens": 131073,
+                "input": 9.599976e-06,
+                "output": 4.8000024e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-0-code",
+          "display_name": "Doubao Seed 2.0 Code",
+          "canonical_model": "doubao-seed-2-0-code",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 65536,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3.2000000000000003e-06,
+            "output": 1.6e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-0-lite-260215",
+          "display_name": "Doubao Seed 2.0 Lite 260215",
+          "canonical_model": "doubao-seed-2-0-lite-260215",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "CNY",
+            "input": 6e-07,
+            "output": 3.6000000000000003e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 9.000000000000001e-07,
+                "output": 5.4e-06
+              },
+              {
+                "min_tokens": 131073,
+                "input": 1.8000000000000001e-06,
+                "output": 1.08e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-0-lite-260428",
+          "display_name": "Doubao Seed 2.0 Lite 260428",
+          "canonical_model": "doubao-seed-2-0-lite-260428",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 6e-07,
+            "output": 3.6000000000000003e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 9.000000000000001e-07,
+                "output": 5.4e-06
+              },
+              {
+                "min_tokens": 131073,
+                "input": 1.8000000000000001e-06,
+                "output": 1.08e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-0-lite",
+          "display_name": "Doubao Seed 2.0 Lite",
+          "canonical_model": "doubao-seed-2-0-lite",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 128000,
+          "max_output_tokens": 32768,
+          "context_window": 128000,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 6e-07,
+            "output": 3.6000000000000003e-06
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-0-mini-260215",
+          "display_name": "Doubao Seed 2.0 Mini 260215",
+          "thinking_supported": true,
+          "canonical_model": "doubao-seed-2-0-mini-260215",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.0000000000000002e-07,
+            "output": 2.000002e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 4.0000000000000003e-07,
+                "output": 4.0000030000000005e-06
+              },
+              {
+                "min_tokens": 131073,
+                "input": 7.99999e-07,
+                "output": 7.999992e-06
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-0-mini-260428",
+          "display_name": "Doubao Seed 2.0 Mini 260428",
+          "canonical_model": "doubao-seed-2-0-mini-260428",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.0000000000000002e-07,
+            "output": 2.000002e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 4.0000000000000003e-07,
+                "output": 4.0000030000000005e-06
+              },
+              {
+                "min_tokens": 131073,
+                "input": 7.99999e-07,
+                "output": 7.999992e-06
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-0-mini",
+          "display_name": "Doubao Seed 2.0 Mini",
+          "canonical_model": "doubao-seed-2-0-mini",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 128000,
+          "max_output_tokens": 32768,
+          "context_window": 128000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.0000000000000002e-07,
+            "output": 2e-06
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-0-pro-260215",
+          "display_name": "Doubao Seed 2.0 Pro 260215",
+          "canonical_model": "doubao-seed-2-0-pro-260215",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 229376,
+          "max_output_tokens": 131072,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3.1999970000000004e-06,
+            "output": 1.5999984e-05,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 4.800002e-06,
+                "output": 2.3999976e-05
+              },
+              {
+                "min_tokens": 131073,
+                "input": 9.599976e-06,
+                "output": 4.8000024e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-0-pro",
+          "display_name": "Doubao Seed 2.0 Pro",
+          "canonical_model": "doubao-seed-2-0-pro",
+          "family": "doubao-seed",
+          "version": "2.0",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 128000,
+          "max_output_tokens": 32768,
+          "context_window": 128000,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3.2000000000000003e-06,
+            "output": 1.6e-05
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-1-lite-260915",
+          "display_name": "Doubao-Seed-2.1-lite-260915",
+          "version": "2.1",
+          "canonical_model": "doubao-seed-2-1-lite-260915",
+          "family": "doubao-seed",
+          "capabilities": [
+            "text"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 262144,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 8.000000000000001e-07,
+            "output": 2.7e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-1-pro-260628",
+          "display_name": "Doubao Seed 2.1 Pro 260628",
+          "canonical_model": "doubao-seed-2-1-pro-260628",
+          "family": "doubao-seed",
+          "version": "2.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 262144,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 6e-06,
+            "output": 3e-05
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-1-pro-260915",
+          "display_name": "Doubao-Seed-2.1-pro-260915",
+          "version": "2.1",
+          "canonical_model": "doubao-seed-2-1-pro-260915",
+          "family": "doubao-seed",
+          "capabilities": [
+            "text"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 262144,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 6e-06,
+            "output": 3e-05
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-2-1-turbo-260628",
+          "display_name": "Doubao Seed 2.1 Turbo 260628",
+          "canonical_model": "doubao-seed-2-1-turbo-260628",
+          "family": "doubao-seed",
+          "version": "2.1",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 262144,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 3e-06,
+            "output": 1.5e-05
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-character-251128",
+          "display_name": "Doubao Seed Character 251128",
+          "canonical_model": "doubao-seed-character-251128",
+          "family": "doubao-seed-character",
+          "capabilities": [
+            "text",
+            "tool_use"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 262144,
+          "context_window": 1048576,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.99999e-07,
+            "output": 2.000002e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 1.200002e-06,
+                "output": 5.999998e-06
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-character-260628",
+          "display_name": "Doubao Seed Character 260628",
+          "canonical_model": "doubao-seed-character-260628",
+          "family": "doubao-seed-character",
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 98304,
+          "max_output_tokens": 32768,
+          "context_window": 131072,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.99999e-07,
+            "output": 2.000002e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 1.200002e-06,
+                "output": 5.999998e-06
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-character",
+          "display_name": "Doubao Seed Character",
+          "canonical_model": "doubao-seed-character",
+          "family": "doubao-seed-character",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 262144,
+          "max_output_tokens": 65536,
+          "context_window": 262144,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 7.99999e-07,
+            "output": 2.000002e-06
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-evolving",
+          "display_name": "Doubao Seed Evolving",
+          "thinking_supported": true,
+          "canonical_model": "doubao-seed-evolving",
+          "family": "doubao-seed-evolving",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 262144,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 5.999998e-06,
+            "output": 3.0000024e-05,
+            "cache_read": 1.200002e-06
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed-translation-250915",
+          "display_name": "Doubao Seed Translation 250915",
+          "canonical_model": "doubao-seed-translation-250915",
+          "family": "doubao-seed-translation",
+          "capabilities": [
+            "text"
+          ],
+          "max_input_tokens": 1024,
+          "max_output_tokens": 3072,
+          "context_window": 4096,
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 1.200002e-06,
+            "output": 3.6000000000000003e-06
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seed3d-2-0-260328",
+          "canonical_model": "doubao-seed3d-2-0-260328",
+          "family": "doubao-seed3d",
+          "version": "2.0",
+          "capabilities": [],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 2.4
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedance-1-0-pro-250528",
+          "display_name": "Doubao Seedance 1.0 Pro 250528",
+          "canonical_model": "doubao-seedance-1-0-pro-250528",
+          "family": "doubao-seedance",
+          "version": "1.0",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 1.4999976e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedance-1-0-pro-fast-251015",
+          "display_name": "Doubao Seedance 1.0 Pro Fast 251015",
+          "canonical_model": "doubao-seedance-1-0-pro-fast-251015",
+          "family": "doubao-seedance",
+          "version": "1.0",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 4.199998e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedance-2-0-260128",
+          "display_name": "Doubao Seedance 2.0 260128",
+          "canonical_model": "doubao-seedance-2-0-260128",
+          "family": "doubao-seedance",
+          "version": "2.0",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video",
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 4.6000008e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedance-2-0-fast-260128",
+          "display_name": "Doubao Seedance 2.0 Fast 260128",
+          "canonical_model": "doubao-seedance-2-0-fast-260128",
+          "family": "doubao-seedance",
+          "version": "2.0",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video",
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 3.7000008e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedance-2-0-mini-260615",
+          "display_name": "Doubao Seedance 2.0 Mini 260615",
+          "canonical_model": "doubao-seedance-2-0-mini-260615",
+          "family": "doubao-seedance",
+          "version": "2.0",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video",
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 2.2999968e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedance-2-5-260628",
+          "display_name": "Doubao Seedance 2.5 260628",
+          "canonical_model": "doubao-seedance-2-5-260628",
+          "family": "doubao-seedance",
+          "version": "2.5",
+          "capabilities": [
+            "text_to_video",
+            "image_to_video",
+            "video_to_video"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0,
+            "output": 6.9999984e-05
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedream-4-0-250828",
+          "display_name": "Doubao Seedream 4.0 250828",
+          "canonical_model": "doubao-seedream-4-0-250828",
+          "family": "doubao-seedream",
+          "version": "4.0",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.2
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedream-4-5-251128",
+          "display_name": "Doubao Seedream 4.5 251128",
+          "canonical_model": "doubao-seedream-4-5-251128",
+          "family": "doubao-seedream",
+          "version": "4.5",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.25
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedream-5-0-flash-260915",
+          "display_name": "Doubao-Seedream-5.0-flash-260915",
+          "version": "5.0",
+          "canonical_model": "doubao-seedream-5-0-flash-260915",
+          "family": "doubao-seedream",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 262144,
+          "max_output_tokens": 65536,
+          "context_window": 262144,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.12
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedream-5-0-lite-260128",
+          "display_name": "Doubao Seedream 5.0 Lite 260128",
+          "canonical_model": "doubao-seedream-5-0-lite-260128",
+          "family": "doubao-seedream",
+          "version": "5.0",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.22
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "doubao-seedream-5-0-pro-260628",
+          "display_name": "Doubao Seedream 5.0 Pro 260628",
+          "canonical_model": "doubao-seedream-5-0-pro-260628",
+          "family": "doubao-seedream",
+          "version": "5.0",
+          "capabilities": [
+            "text_to_image",
+            "image_to_image",
+            "image_edit"
+          ],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "image",
+            "unit_price": 0.3
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "glm-4-7-251222",
+          "display_name": "GLM-4.7 251222",
+          "canonical_model": "glm-4-7-251222",
+          "version": "4.7",
+          "family": "glm",
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 204800,
+          "max_output_tokens": 131072,
+          "context_window": 204800,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 2.000002e-06,
+            "output": 7.999992e-06,
+            "context_tiers": [
+              {
+                "min_tokens": 32769,
+                "input": 4.0000030000000005e-06,
+                "output": 1.5999984e-05
+              }
+            ]
+          }
+        },
+        {
+          "last_updated": 1794592077,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "glm-5-2-260617",
+          "display_name": "GLM-5.2 260617",
+          "canonical_model": "glm-5-2-260617",
+          "version": "5.2",
+          "family": "glm",
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": false,
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "price": {
+            "currency": "CNY",
+            "input": 7.999992e-06,
+            "output": 2.8000008e-05
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "glm-5-3-flash-260828",
+          "display_name": "GLM-5.3-Flash-260828",
+          "version": "5.3",
+          "canonical_model": "glm-5-3-flash-260828",
+          "family": "glm",
+          "capabilities": [
+            "text"
+          ],
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": true,
+          "price": {
+            "currency": "CNY",
+            "input": 8.000000000000001e-07,
+            "output": 2.8e-06
+          }
+        },
+        {
+          "last_updated": 1794028978,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "glm-5.2",
+          "display_name": "GLM-5.2",
+          "canonical_model": "glm-5.2",
+          "family": "glm",
+          "version": "5.2",
+          "predecessor": "glm-5.1",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "context_window": 1048576,
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 8e-06,
+            "output": 2.8e-05,
+            "cache_read": 2e-06
+          }
+        },
+        {
+          "last_updated": 1795488925,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "hitem3d-2-0-251223",
+          "display_name": "Hitem3D 2.0 251223",
+          "version": "2.0",
+          "canonical_model": "hitem3d-2-0-251223",
+          "family": "hitem3d",
+          "capabilities": [],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 5.8
+          }
+        },
+        {
+          "last_updated": 1794627749,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "hyper3d-gen2-260112",
+          "display_name": "Hyper3D gen2 260112",
+          "version": "2",
+          "canonical_model": "hyper3d-gen2-260112",
+          "family": "hyper3d",
+          "capabilities": [],
+          "official": true,
+          "thinking_supported": false,
+          "thinking_toggleable": false,
+          "price": {
+            "currency": "CNY",
+            "unit": "request",
+            "unit_price": 1.8
+          }
+        },
+        {
+          "last_updated": 1795789237,
+          "supported_protocols": [
+            "anthropic",
+            "openai",
+            "openai_responses"
+          ],
+          "model_id": "kimi-k3-1-pro",
+          "display_name": "Kimi K3.1 Pro",
+          "canonical_model": "kimi-k3.1-pro",
+          "version": "3.1",
+          "family": "kimi",
+          "capabilities": [
+            "text"
+          ],
+          "official": false,
+          "price": {
+            "currency": "CNY",
+            "input": 0.000013,
+            "output": 0.000068,
+            "cache_read": 1.3e-06
+          },
+          "context_window": 1048576
+        }
+      ]
+    }
+  ]
+}

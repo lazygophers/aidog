@@ -59,9 +59,12 @@ async fn seed_prunes_stale_rows_from_older_binary() {
     );
 }
 
+/// 编译期 registry 已空：用户已有平台所用 code 的旧 bundled 行经灌种保留，计费仍命中 model_entry。
 #[tokio::test]
-async fn seeded_row_feeds_resolve_price() {
+async fn seeded_rows_of_in_use_code_feed_resolve_price() {
     let db = test_db().await;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic"]).await;
+    aidog_db::create_platform(&db, aidog_db::test_support::sample_platform("in-use-anthropic")).await.unwrap();
     seed_registry_from_bundled(&db).await.unwrap();
     let settings = get_sync_settings(&db).await;
     let r = aidog_db::resolve_price(
@@ -86,7 +89,7 @@ async fn seeded_row_feeds_resolve_price() {
 async fn seed_preserves_external_rows_across_reopen() {
     use aidog_db::test_support::{raw_count, raw_execute, three_file_db};
     let (db, dir) = three_file_db().await;
-    seed_registry_from_bundled(&db).await.unwrap();
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic"]).await;
     raw_execute(
         &db,
         "UPDATE model_entry SET source = 'sideload', price_data = '{\"override\":1}'
@@ -153,20 +156,13 @@ async fn seed_preserves_external_rows_across_reopen() {
     );
 }
 
-/// #264 验收 4：卸载插件来源后立即恢复内置条目——被覆盖的同键行回到 bundled 真值，
-/// 纯外装行清除，其它来源行不碰；函数直调即生效，无需重启；重开库后恢复结果持久。
+/// #264 验收 4：卸载插件来源后删除该来源的镜像行（编译期 registry 已空，没有 bundled 真值可恢复）；
+/// 其它来源行不碰；函数直调即生效；重开库后结果持久。
 #[tokio::test]
-async fn restore_bundled_after_uninstall_restores_overridden_entries() {
+async fn restore_after_uninstall_removes_only_the_plugin_source_rows() {
     use aidog_db::test_support::{raw_count, raw_execute, three_file_db};
     let (db, dir) = three_file_db().await;
-    seed_registry_from_bundled(&db).await.unwrap();
-    let bundled_price = aidog_db::select_model_entries(&db, None)
-        .await
-        .unwrap()
-        .into_iter()
-        .find(|e| e.platform_code == "anthropic" && e.model_id == "claude-opus-4-6")
-        .expect("bundled row")
-        .price_data;
+    aidog_db::test_support::seed_package_rows(&db, &["anthropic"]).await;
     raw_execute(
         &db,
         "UPDATE model_entry SET source = 'sideload', price_data = '{\"override\":1}'
@@ -194,24 +190,10 @@ async fn restore_bundled_after_uninstall_restores_overridden_entries() {
 
     let removed = restore_bundled_after_uninstall(&db, "sideload").await.unwrap();
     assert!(removed >= 2, "sideload 行应被删（覆盖行 + 纯外装行）: {removed}");
-    let esc = bundled_price.replace('\'', "''");
-    assert_eq!(
-        raw_count(
-            &db,
-            &format!(
-                "SELECT COUNT(*) FROM model_entry WHERE platform_code = 'anthropic'
-                 AND model_id = 'claude-opus-4-6' AND source = 'bundled'
-                 AND price_data = '{esc}'"
-            )
-        )
-        .await,
-        1,
-        "被覆盖的内置条目立即恢复 bundled 真值（无需重启）"
-    );
     assert_eq!(
         raw_count(&db, "SELECT COUNT(*) FROM model_entry WHERE source = 'sideload'").await,
         0,
-        "卸载来源的纯外装 model 行清除"
+        "卸载来源的 model 行清除"
     );
     assert_eq!(
         raw_count(
@@ -231,18 +213,9 @@ async fn restore_bundled_after_uninstall_restores_overridden_entries() {
     aidog_db::schema::init_tables_raw(&db2, std::sync::Arc::new(|_conn, _map| Ok(())))
         .await
         .expect("rerun migrations on existing db");
-    let esc = bundled_price.replace('\'', "''");
     assert_eq!(
-        raw_count(
-            &db2,
-            &format!(
-                "SELECT COUNT(*) FROM model_entry WHERE platform_code = 'anthropic'
-                 AND model_id = 'claude-opus-4-6' AND source = 'bundled'
-                 AND price_data = '{esc}'"
-            )
-        )
-        .await,
-        1,
-        "恢复结果跨重开持久"
+        raw_count(&db2, "SELECT COUNT(*) FROM model_entry WHERE source = 'sideload'").await,
+        0,
+        "删除结果跨重开持久"
     );
 }

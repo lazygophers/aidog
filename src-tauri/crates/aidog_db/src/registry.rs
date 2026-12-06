@@ -1,5 +1,8 @@
 //! registry 真值源（`src-tauri/defaults/registry/`）的只读合并视图。
 //!
+//! **编译期清单现为空**：全部平台已迁入 `plugins/<id>/package.json` 插件包，运行期数据来自 DB 镜像表
+//! （内置包启动时安装）。本模块的编译期合并机制保留，清单为空时 [`presets`] 是空文档。
+//!
 //! 真值源人工维护：`index.json` + `platforms/<code>/platform.json` + `platforms/<code>/models/<model>.json`。
 //! 全部文件由 `build.rs` 在编译期枚举并 `include_str!`（新增文件自动纳入，无需改 Rust）。
 //! 模型文件名只求稳定唯一，真值是文件内的 `model_id`；同目录大小写撞名的后一个带 `~N` 后缀
@@ -187,7 +190,7 @@ pub fn presets_arc() -> &'static Arc<Value> {
     })
 }
 
-/// 合并 65 份 `platform.json` → 旧 presets 文档。首次访问解析一次，后续共享同一静态实例。
+/// 合并编译期 `platform.json` 清单（现为空）→ 旧 presets 文档。首次访问解析一次，后续共享同一静态实例。
 /// **这是编译期内置那份**：需要「DB 同步值优先」的读取方一律走 [`effective_presets`]。
 pub fn presets() -> &'static Value {
     presets_arc().as_ref()
@@ -226,7 +229,16 @@ pub fn merge_presets_doc<'a>(
     db_rows: impl IntoIterator<Item = (&'a str, &'a str)>,
     db_last_updated_secs: Option<i64>,
 ) -> Value {
-    let mut entries: BTreeMap<&str, &str> = PLATFORM_FILES.iter().map(|(c, j)| (*c, *j)).collect();
+    merge_presets_doc_from(PLATFORM_FILES, db_rows, db_last_updated_secs)
+}
+
+/// [`merge_presets_doc`] 的 bundled 清单可注入版（编译期清单为空时测试用夹具清单驱动同一合并逻辑）。
+pub fn merge_presets_doc_from<'a>(
+    bundled: &[(&'a str, &'a str)],
+    db_rows: impl IntoIterator<Item = (&'a str, &'a str)>,
+    db_last_updated_secs: Option<i64>,
+) -> Value {
+    let mut entries: BTreeMap<&str, &str> = bundled.iter().map(|(c, j)| (*c, *j)).collect();
     for (code, json) in db_rows {
         match entries.get(code) {
             // bundled 更新 → 保留 bundled（同戳按 DB 走，维持旧行为）
@@ -339,12 +351,20 @@ pub fn merge_presets_doc_with_sideload<'a>(
     sideload_codes: &[&str],
     hidden_codes: &[&str],
 ) -> Value {
+    merge_presets_doc_with_sideload_from(PLATFORM_FILES, db_rows, db_last_updated_secs, sideload_codes, hidden_codes)
+}
+
+/// [`merge_presets_doc_with_sideload`] 的 bundled 清单可注入版。
+pub fn merge_presets_doc_with_sideload_from<'a>(
+    bundled: &[(&'a str, &'a str)],
+    db_rows: impl IntoIterator<Item = (&'a str, &'a str)>,
+    db_last_updated_secs: Option<i64>,
+    sideload_codes: &[&str],
+    hidden_codes: &[&str],
+) -> Value {
     let sideload: std::collections::HashSet<&str> = sideload_codes.iter().copied().collect();
     let hidden: std::collections::HashSet<&str> = hidden_codes.iter().copied().collect();
-    let entries: BTreeMap<&str, &str> = PLATFORM_FILES
-        .iter()
-        .map(|(c, j)| (*c, *j))
-        .collect();
+    let entries: BTreeMap<&str, &str> = bundled.iter().map(|(c, j)| (*c, *j)).collect();
     let mut merged: BTreeMap<&str, &str> = BTreeMap::new();
     for (code, json) in db_rows {
         if hidden.contains(code) {
@@ -838,9 +858,7 @@ pub fn parse_index(json: &str) -> Result<Vec<IndexEntry>, String> {
             });
         }
     }
-    if out.is_empty() {
-        return Err("index.json: 平台清单为空".into());
-    }
+    // 清单可以为空：平台数据已迁入插件包，编译期 registry 只保留机制。
     out.sort_by(|a, b| a.code.cmp(&b.code));
     Ok(out)
 }

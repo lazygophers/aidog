@@ -6,8 +6,9 @@
 
 mod version_store;
 mod builtin;
+mod missing;
 
-pub use builtin::{install_builtin_plugins, BUILTIN_PACKAGE_ID, BUILTIN_RESERVED_CODES};
+pub use builtin::{builtin_package_ids, builtin_reserved_codes, install_builtin_plugins, is_builtin_package_id};
 
 use std::path::Path;
 use std::sync::Arc;
@@ -599,6 +600,13 @@ pub async fn plugin_catalog_all() -> Result<market::CatalogAll, String> {
 }
 
 crate::tauri_command! {
+/// 缺插件清单：用户已有平台所用 code 中没有对应已安装插件的那些，附应装的包 id（只读）。
+pub async fn plugin_missing_platforms() -> Result<Vec<missing::MissingPluginPlatform>, String> {
+    missing::missing_plugin_platforms(aidog_ctx::db()).await
+}
+}
+
+crate::tauri_command! {
 /// 安装前预览：下载验真后读出权限与平台清单，不安装、不写库。
 pub async fn plugin_market_preview(market_id: String, plugin_id: String) -> Result<market::MarketPreview, String> {
     market::market_preview(aidog_ctx::db(), market_id, plugin_id).await
@@ -1061,8 +1069,8 @@ async fn install_package_bytes(
     .map_err(|e| e.to_string())?;
     let builtin_install = install_source == "builtin";
     if !builtin_install
-        && (manifest.id == BUILTIN_PACKAGE_ID
-            || manifest.entries.iter().any(|e| BUILTIN_RESERVED_CODES.contains(&e.code.as_str())))
+        && (is_builtin_package_id(&manifest.id)
+            || manifest.entries.iter().any(|e| builtin_reserved_codes().contains(e.code.as_str())))
     {
         return Err("builtin_reserved: package id or platform code is reserved by the built-in plugin".into());
     }

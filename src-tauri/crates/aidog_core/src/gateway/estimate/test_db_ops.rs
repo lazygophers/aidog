@@ -1737,6 +1737,7 @@ fn anchors_in_missing_or_noncount() {
 // bundled registry（编译期 include）的 qianfan_coding 带 plan_quotas → 默认入口可取到
 #[test]
 fn default_anchors_from_bundled_registry() {
+    let _cache = aidog_db::test_support::all_packages_cache_blocking();
     let anchors = default_plan_quota_anchors("qianfan_coding");
     assert!(
         anchors
