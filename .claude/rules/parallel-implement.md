@@ -160,7 +160,8 @@ completed 的后台 subagent 不会从列表消失，界面一直显示最后一
 - **先红要严格**：先只写测试跑出红（`{ cmd; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/red.log 2>&1`），回报**贴 EXIT 值与失败测试名**，再写实现；确实做不到（测试与实现不可分）写明原因并改用「改坏实现→红→按行号还原」反证，回报标「非严格先红」。回报只写「先红已验」而无 EXIT 值和失败名，按没验处理。**红必须是断言红，不是编译红**：先加桩（新符号只给签名 + 默认返回值，夹具补全）使测试编译通过，再跑出断言失败。review 修复补的测试同样适用：派 review-fix agent 时 prompt 照贴本条。
 - **`make lint` 整条跑**：收尾门禁以 `{ make lint; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/lint.log 2>&1` 为准，分项绿不算；收尾 agent 回报贴 EXIT 值，没跑写「做了没验证」。**agent 级派发同样适用**：改动含前端文件（tsx / css / locale）的修复类派发，prompt 门禁清单写 `make lint` 整条，不枚举 cargo 子集——字号下限 / tsc / biome 都不在 cargo 子集里，cargo 全绿证不了前端门禁。
 - **绕开脏文件另建模块只是权宜**：占用解除后并回原模块，账本遗留写明并入条件；不把「文件被占」当拆文件的设计理由。
-- **票 `Status:` 只有 `claimed` → `resolved`**：与 wayfinder-session.md §2 同口径，派发 prompt 三行词表照贴；合并后当场 grep `Status:`。
+- **票 `Status:` 只有 `claimed` → `resolved`**：与 wayfinder-session.md §2 同口径，派发 prompt 三行词表照贴；合并后当场 grep `Status:`。to-tickets 本地票（初始 `Status: open`）同口径：票提交后当轮改 `resolved`，不留到收尾批量补（先例：智谱内置插件 6 张票全部做完后仍是 `open`，收尾才用脚本批量改）。
+- **两个写码 agent 并行时 `make lint` 与全量 `cargo test` 不让任一 agent 跑**：各 agent 只跑自己文件集的子集门禁，整条 lint 与全量测试由主会话在两者都回报后统一跑一次（按 §19 主会话后台 Bash 跑即可）（两线同时跑会互相读到对方半截改动，出假红）；派发 prompt 写明「全量门禁由主会话统一跑」。
 - **新增带密钥的写命令，同提交登记 `RESTORERS`**（`aidog_rpc/src/secret_fields.rs:114`）：派发含新增写命令且涉及 `SECRET_PATHS` 字段的票时，prompt 写明此登记要求，review 时对照检查。建议做成机械检查：「`SECRET_PATHS` 涉及的写命令 ⊆ `RESTORERS`」测试（未做，属代码改动；重审触发：再新增带密钥写命令）。
 
 ## 18b. 门禁日志与构建目录收回仓库（原编号重复，18b）
