@@ -1,10 +1,13 @@
-// 导入本地插件包（#273 侧载安装）：本地目录 / URL → 检查 → 信任作者 → 安装。原「侧载安装」tab 的内容，搬进「添加」弹窗。
+// 导入本地插件包（#273）：来源 → 检查 → 安装两步；仅当检查结果为作者未受信时才展开「导入作者公钥」，受信作者列表折叠在「管理受信作者」。
+// 关闭即重置全部输入（与添加市场弹窗一致）。
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
+import { Textarea } from "../../components/ui/textarea";
 import {
   sideloadApi,
   protocolLabels,
@@ -12,7 +15,9 @@ import {
   type PluginSideloadPreview,
   type TrustedAuthorInfo,
 } from "../../services/api/sideload";
+import { PRIMARY_DARK } from "./marketUtil";
 import { pickLocalized } from "../../utils/localizedText";
+import { ERROR_TEXT, ErrorNote, friendlyError, type FriendlyError } from "./ErrorNote";
 
 export function SideloadDialog({ open, onOpenChange, onInstalled }: {
   open: boolean;
@@ -20,7 +25,8 @@ export function SideloadDialog({ open, onOpenChange, onInstalled }: {
   onInstalled?: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<FriendlyError | null>(null);
+  const [showAuthors, setShowAuthors] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sideSource, setSideSource] = useState("");
   const [sidePreview, setSidePreview] = useState<PluginSideloadPreview | null>(null);
@@ -32,20 +38,23 @@ export function SideloadDialog({ open, onOpenChange, onInstalled }: {
 
   /** 失败信息显示在弹窗内。 */
   const run = useCallback(async (fn: () => Promise<void>) => {
-    setError("");
+    setError(null);
     setBusy(true);
     try {
       await fn();
     } catch (e) {
-      setError(String(e));
+      setError(friendlyError(e, t));
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [t]);
 
   const refreshAuthors = useCallback(() => sideloadApi.listAuthors().then(setAuthors), []);
   useEffect(() => {
-    if (open) void run(refreshAuthors);
+    if (open) { void run(refreshAuthors); return; }
+    setError(null); setBusy(false); setShowAuthors(false);
+    setSideSource(""); setSidePreview(null); setSideReport(null);
+    setAuthorKey(""); setAuthorAlias(""); setAuthorFp("");
   }, [open, run, refreshAuthors]);
 
   const reinspect = useCallback(
@@ -55,6 +64,7 @@ export function SideloadDialog({ open, onOpenChange, onInstalled }: {
 
   const isUrlSource = sideSource.trim().startsWith("https://");
   const canInstall = sidePreview !== null && (sidePreview.official || sidePreview.trusted);
+  const untrusted = sidePreview !== null && !canInstall;
 
   const sideInstall = () =>
     void run(async () => {
@@ -90,7 +100,7 @@ export function SideloadDialog({ open, onOpenChange, onInstalled }: {
           <DialogDescription data-testid="sideload-desc" className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.sideload.desc")}</DialogDescription>
         </DialogHeader>
         <div dir={i18n.dir()} className="flex flex-col gap-4">
-          {error && <p className="text-sm text-destructive" data-testid="sideload-error">{error}</p>}
+          <ErrorNote error={error} testId="sideload-error" />
           <div className="flex items-end gap-2">
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm" htmlFor="sideload-source">
               {t("plugins.sideload.sourceLabel")}
@@ -104,7 +114,8 @@ export function SideloadDialog({ open, onOpenChange, onInstalled }: {
             </label>
             <Button
               type="button"
-              variant="outline"
+              variant={sidePreview === null && sideSource.trim() ? "default" : "outline"}
+              className={sidePreview === null ? PRIMARY_DARK : undefined}
               data-testid="sideload-inspect"
               disabled={busy || !sideSource.trim()}
               onClick={() => void run(() => reinspect(sideSource.trim()))}
@@ -126,7 +137,7 @@ export function SideloadDialog({ open, onOpenChange, onInstalled }: {
                 <Badge variant="outline">v{sidePreview.version}</Badge>
                 {sigBadge(sidePreview)}
               </div>
-              <div className="text-sm text-muted-foreground">{pickLocalized(sidePreview.description, i18n.language)}</div>
+              <div className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{pickLocalized(sidePreview.description, i18n.language)}</div>
               <div className="text-sm">{t("plugins.sideload.authorLabel")}: {pickLocalized(sidePreview.author, i18n.language)}</div>
               {protocolLabels(sidePreview.protocols ?? [], t("plugins.pluginProtocol"), sidePreview.known_protocols).length > 0 && (
                 <div className="text-sm" data-testid="sideload-protocols">
@@ -147,31 +158,33 @@ export function SideloadDialog({ open, onOpenChange, onInstalled }: {
                 </div>
               )}
               {(sidePreview.official || sidePreview.trusted) ? (
-                <p className="text-sm text-muted-foreground">{t("plugins.sideload.trustedNote")}</p>
+                <p className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.sideload.trustedNote")}</p>
               ) : (
-                <p className="text-sm text-destructive" data-testid="sideload-untrusted-note">
+                <p className={`text-sm ${ERROR_TEXT}`} data-testid="sideload-untrusted-note">
                   {t("plugins.sideload.untrustedNote")}
                 </p>
               )}
-              <Button type="button" data-testid="sideload-install" disabled={busy || !canInstall} onClick={sideInstall}>
+              <Button type="button" className={PRIMARY_DARK} data-testid="sideload-install" disabled={busy || !canInstall} onClick={sideInstall}>
                 {t("plugins.sideload.install")}
               </Button>
             </div>
           )}
 
-          <fieldset className="flex flex-col gap-2 rounded-md border p-3">
-            <legend dir={i18n.dir()} className="w-full text-start text-sm font-medium" data-testid="sideload-author-title">
+          {authorFp && (
+            <p className="text-sm font-mono" data-testid="sideload-imported-fp">
+              {t("plugins.sideload.authorImported", { fp: authorFp })}
+            </p>
+          )}
+          {untrusted && (
+          <fieldset className="flex flex-col gap-2 rounded-md border p-3" data-testid="sideload-author-import">
+            <legend dir={i18n.dir()} className="px-1 text-start text-sm font-medium" data-testid="sideload-author-title">
               {t("plugins.sideload.authorTitle")}
             </legend>
-            <p className="text-sm text-muted-foreground">{t("plugins.sideload.authorNote")}</p>
-            {authorFp && (
-              <p className="text-sm font-mono" data-testid="sideload-imported-fp">
-                {t("plugins.sideload.authorImported", { fp: authorFp })}
-              </p>
-            )}
-            <textarea
-              className="min-h-20 w-full rounded-md border bg-transparent p-2 font-mono text-sm"
+            <p className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.sideload.authorNote")}</p>
+            <Textarea
+              className="min-h-20 font-mono"
               data-testid="sideload-author-key"
+              aria-label={t("plugins.sideload.authorTitle")}
               placeholder={t("plugins.sideload.authorKeyPlaceholder")}
               value={authorKey}
               onChange={(e) => setAuthorKey(e.target.value)}
@@ -192,15 +205,31 @@ export function SideloadDialog({ open, onOpenChange, onInstalled }: {
               </Button>
             </div>
           </fieldset>
+          )}
 
           <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="self-start"
+              aria-expanded={showAuthors}
+              aria-controls="sideload-authors-panel"
+              data-testid="sideload-authors-toggle"
+              onClick={() => setShowAuthors((v) => !v)}
+            >
+              {showAuthors ? <ChevronDown /> : <ChevronRight className="rtl:rotate-180" />}
+              {t("plugins.sideload.manageAuthors", { count: authors.length })}
+            </Button>
+            {showAuthors && (
+            <div id="sideload-authors-panel" className="flex flex-col gap-2" data-testid="sideload-authors-panel">
             <p className="text-sm font-medium" data-testid="sideload-authors-title">{t("plugins.sideload.authorsTitle")}</p>
-            {authors.length === 0 && <p className="text-sm text-muted-foreground">{t("plugins.sideload.noAuthors")}</p>}
+            {authors.length === 0 && <p className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.sideload.noAuthors")}</p>}
             {authors.map((a) => (
               <div key={a.fingerprint} className="flex items-center gap-4 rounded-md border p-3" data-testid={`sideload-author-${a.fingerprint}`}>
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium">{a.alias || t("plugins.sideload.authorUnnamed")}</div>
-                  <div className="font-mono text-sm text-muted-foreground">{a.fingerprint}</div>
+                  <div className="font-mono text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{a.fingerprint}</div>
                 </div>
                 <Button
                   size="sm"
@@ -213,6 +242,8 @@ export function SideloadDialog({ open, onOpenChange, onInstalled }: {
                 </Button>
               </div>
             ))}
+            </div>
+            )}
           </div>
         </div>
       </DialogContent>

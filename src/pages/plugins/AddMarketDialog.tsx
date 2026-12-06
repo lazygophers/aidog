@@ -1,13 +1,15 @@
 // 添加插件市场：清单地址 + 可选公钥；后端先拉一次清单校验可用。
 // 地址内联校验：非 http(s) 视为无效；http 明文要勾选确认；不填公钥的后果直接写在公钥框下方。
 import { TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
-import { marketErrorText, pluginMarketApi, type PluginMarket } from "../../services/api/pluginMarket";
+import { Textarea } from "../../components/ui/textarea";
+import { pluginMarketApi, type PluginMarket } from "../../services/api/pluginMarket";
+import { ErrorNote, friendlyError, type FriendlyError } from "./ErrorNote";
 import { PRIMARY_DARK, WARN_TEXT } from "./marketUtil";
 
 function protocolOf(raw: string): string | null {
@@ -28,7 +30,13 @@ export function AddMarketDialog({ open, onOpenChange, onAdded }: {
   const [pubkey, setPubkey] = useState("");
   const [httpOk, setHttpOk] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<FriendlyError | null>(null);
+
+  // 关闭即重置：取消、点遮罩、Esc 都清空输入与错误，与「导入本地插件包」弹窗行为一致。
+  useEffect(() => {
+    if (open) return;
+    setUrl(""); setPubkey(""); setHttpOk(false); setError(null); setBusy(false);
+  }, [open]);
 
   const trimmed = url.trim();
   const proto = protocolOf(trimmed);
@@ -38,7 +46,7 @@ export function AddMarketDialog({ open, onOpenChange, onAdded }: {
 
   const submit = async () => {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const market = await pluginMarketApi.add(trimmed, pubkey.trim() || undefined);
       setUrl("");
@@ -47,7 +55,7 @@ export function AddMarketDialog({ open, onOpenChange, onAdded }: {
       onAdded(market);
       onOpenChange(false);
     } catch (e) {
-      setError(marketErrorText(e, t));
+      setError(friendlyError(e, t));
     } finally {
       setBusy(false);
     }
@@ -85,10 +93,10 @@ export function AddMarketDialog({ open, onOpenChange, onAdded }: {
           )}
           <label className="flex flex-col gap-1 text-sm" htmlFor="market-pubkey">
             {t("plugins.market.pubkeyLabel")}
-            <textarea
+            <Textarea
               id="market-pubkey"
               data-testid="market-pubkey"
-              className="min-h-16 w-full rounded-md border bg-transparent p-2 font-mono text-sm"
+              className="min-h-16 font-mono"
               value={pubkey}
               placeholder={t("plugins.market.pubkeyPlaceholder")}
               onChange={(e) => setPubkey(e.target.value)}
@@ -101,7 +109,7 @@ export function AddMarketDialog({ open, onOpenChange, onAdded }: {
             </p>
           )}
           <p className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.market.pubkeyHint")}</p>
-          {error && <p role="alert" className="text-sm text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]" data-testid="market-add-error">{error}</p>}
+          <ErrorNote error={error} testId="market-add-error" />
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>

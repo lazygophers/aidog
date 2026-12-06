@@ -1,5 +1,5 @@
-// 平台插件页（侧栏一级）：已安装 / 插件清单 / 插件市场三 tab，tab 与市场详情写进网址
-// （/platform-plugins/<tab>[/<市场 id>]）；页头「添加来源」按钮含「添加插件市场」「导入本地插件包」两项。
+// 平台插件页（侧栏一级）：已安装 / 插件清单 / 插件市场三 tab，tab 与已安装包 / 市场详情写进网址
+// （/platform-plugins/<tab>[/<包 id 或市场 id>]）；页头「添加来源」按钮含「添加插件市场」「导入本地插件包」两项。
 // 页标题由外壳顶栏显示，页内不再重复；页根按语言设 dir，阿拉伯语下整页镜像。
 import { FileUp, Plus, Store } from "lucide-react";
 import { useState } from "react";
@@ -48,8 +48,16 @@ export function PlatformPlugins() {
           <TabsTrigger value="catalog" data-testid="plugins-tab-catalog">{t("plugins.tab.catalog")}</TabsTrigger>
           <TabsTrigger value="markets" data-testid="plugins-tab-markets">{t("plugins.tab.markets")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="installed"><PluginPackages key={reloadKey} /></TabsContent>
-        <TabsContent value="catalog"><CatalogTab reloadKey={reloadKey} onInstalled={bump} /></TabsContent>
+        <TabsContent value="installed">
+          <PluginPackages
+            reloadKey={reloadKey}
+            detailId={tab === "installed" ? sub : undefined}
+            onOpen={(id) => setTab("installed", id)}
+            onBack={() => setTab("installed")}
+            onOpenMarket={(id) => setTab("markets", id)}
+          />
+        </TabsContent>
+        <TabsContent value="catalog"><CatalogTab reloadKey={reloadKey} onInstalled={bump} onOpenInstalled={(id) => setTab("installed", id)} /></TabsContent>
         <TabsContent value="markets">
           <MarketsTab
             detailId={sub}
@@ -57,6 +65,7 @@ export function PlatformPlugins() {
             onOpen={(id) => setTab("markets", id)}
             onBack={() => setTab("markets")}
             onChanged={bump}
+            onOpenInstalled={(id) => setTab("installed", id)}
           />
         </TabsContent>
       </Tabs>

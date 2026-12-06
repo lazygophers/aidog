@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
 import { Badge } from "../../components/ui/badge";
+import { KeySourceBadge } from "./KeySourceBadge";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
 import { marketErrorText, pluginMarketApi, type MarketPluginRow, type PluginMarket } from "../../services/api/pluginMarket";
@@ -17,12 +18,13 @@ const introDismissed = () => {
   try { return localStorage.getItem(INTRO_KEY) === "1"; } catch { return false; }
 };
 
-export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged }: {
+export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onOpenInstalled }: {
   detailId: string | undefined;
   reloadKey: number;
   onOpen: (id: string) => void;
   onBack: () => void;
   onChanged: () => void;
+  onOpenInstalled?: (packageId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [markets, setMarkets] = useState<PluginMarket[] | null>(null);
@@ -44,9 +46,7 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged }: {
   useEffect(() => { void load(); }, [load, reloadKey]);
 
   const label = (m: PluginMarket) => marketDisplayName(m, i18n.language, t("plugins.market.official"));
-  const keyBadge = (m: PluginMarket) => (
-    <Badge variant="outline" data-testid={`market-key-${m.id}`}>{t(`plugins.market.keySource.${m.key_source}`)}</Badge>
-  );
+  const keyBadge = (m: PluginMarket) => <KeySourceBadge source={m.key_source} testId={`market-key-${m.id}`} />;
   const dismissIntro = () => {
     try { localStorage.setItem(INTRO_KEY, "1"); } catch { /* 无存储时只对本次生效 */ }
     setIntro(false);
@@ -90,7 +90,7 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged }: {
               </div>
             )}
           </div>
-          <MarketPluginList rows={rows} marketName={() => label(market)} onInstalled={() => { onChanged(); void load(); }} />
+          <MarketPluginList rows={rows} marketName={() => label(market)} onOpenInstalled={onOpenInstalled} onInstalled={() => { onChanged(); void load(); }} />
         </>}
       </div>
     );

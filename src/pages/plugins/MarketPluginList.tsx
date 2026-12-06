@@ -19,12 +19,14 @@ export const SOURCE_KEYS: Record<string, string> = {
   market: "plugins.sourceMarket",
 };
 
-export function MarketPluginList({ rows, marketName, showMarket = false, onInstalled }: {
+export function MarketPluginList({ rows, marketName, showMarket = false, onInstalled, onOpenInstalled }: {
   rows: MarketPluginRow[];
   marketName: (marketId: string) => string;
   /** 每行元信息里显示来源市场（插件清单 tab）；市场详情内不显示。 */
   showMarket?: boolean;
   onInstalled: () => void;
+  /** 点「已安装 vX」跳到该包的已安装详情。 */
+  onOpenInstalled?: (packageId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const goPlatforms = useGoPlatforms();
@@ -82,9 +84,23 @@ export function MarketPluginList({ rows, marketName, showMarket = false, onInsta
                 <span className="text-sm font-medium">{name}</span>
                 <span className="font-mono text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{row.id}</span>
                 {row.installed_version !== null && (
-                  <Badge variant="outline" data-testid={`market-row-installed-${key}`}>
-                    {t("plugins.market.installedVersion", { version: row.installed_version })}
-                  </Badge>
+                  onOpenInstalled ? (
+                    <button
+                      type="button"
+                      className="rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      title={t("plugins.market.openInstalled")}
+                      data-testid={`market-row-installed-${key}`}
+                      onClick={() => onOpenInstalled(row.id)}
+                    >
+                      <Badge variant="outline" className="cursor-pointer underline decoration-dotted underline-offset-2">
+                        {t("plugins.market.installedVersion", { version: row.installed_version })}
+                      </Badge>
+                    </button>
+                  ) : (
+                    <Badge variant="outline" data-testid={`market-row-installed-${key}`}>
+                      {t("plugins.market.installedVersion", { version: row.installed_version })}
+                    </Badge>
+                  )
                 )}
               </div>
               <div className="flex flex-wrap gap-x-3 text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" data-testid={`market-row-meta-${key}`}>

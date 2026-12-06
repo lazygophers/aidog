@@ -1,4 +1,5 @@
 import { useState, useEffect, useTransition, lazy, Suspense } from "react";
+import { useTranslation } from "react-i18next";
 import { listen } from "./services/transport";
 import { isTauri } from "./services/platform";
 import { PathPickerHost } from "./components/shared/PathPickerHost";
@@ -9,7 +10,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { Topbar } from "./components/Topbar";
 import type { Tab } from "./pages/AppSettings";
 import { UpdatePromptModal } from "./components/UpdatePromptModal";
-import i18n from "./locales";
+import "./locales"; // 初始化 i18n
 
 // ponytail: 每个侧栏页单独 chunk（React.lazy + 具名导出适配）。
 // 首屏只加载 effectiveNav 对应的一个 chunk；切页由 startTransition
@@ -51,6 +52,8 @@ import { usePersistedNav } from "./utils/lastNav";
 import { useRouteNavSync } from "./utils/routeSync";
 
 function App() {
+  // 订阅语言变化：面包屑标题随语言重算（原先用裸 i18n.t，设置里的语言晚于首帧生效时顶栏停在旧语言）。
+  const { t: tr } = useTranslation();
   const [activeNav, setActiveNav] = usePersistedNav(NAV_IDS, "home", NAV_ALIASES);
   useCloseGuard();
   const [navContext, setNavContext] = useState<NavContext>({});
@@ -162,7 +165,7 @@ function App() {
   const settingsTab: Tab = activeNav.startsWith("settings/") ? (activeNav.slice(9) as Tab) : "system";
 
   // 面包屑：section 标签 / 页标签（从 BASE_NAV 解析；settings 子页用子页标签）。
-  const t0 = (k: string) => i18n.t(k);
+  const t0 = (k: string) => tr(k);
   const crumb = showNotFound ? (["", ""] as [string, string]) : (() => {
     const item = BASE_NAV.find(n => n.id === resolvedNav.split("/")[0]);
     if (!item) return ["", ""] as [string, string];
@@ -178,6 +181,15 @@ function App() {
       height: "100%",
       width: "100%",
     }}>
+      {/* 键盘第一个 Tab 停靠点：聚焦时显形，回车把焦点移到主内容区。 */}
+      <a
+        href="#g3-main"
+        data-testid="skip-to-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[100] focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:text-foreground focus:shadow focus:ring-2 focus:ring-ring"
+        onClick={(e) => { e.preventDefault(); document.getElementById("g3-main")?.focus(); }}
+      >
+        {tr("nav.skipToMain")}
+      </a>
       <Sidebar
         navItems={navItems}
         activeId={resolvedNav}
@@ -194,11 +206,13 @@ function App() {
       <Topbar crumb={crumb} onOpenNotifications={() => handleNavigate("notifications")} notifHidden={!notifEnabled} onOpenSearch={() => setPaletteOpen(true)} />
         <main
           id="g3-main"
+          tabIndex={-1}
           className={canvasPages.has(effectiveNav) ? "g3-canvas-grid" : undefined}
           style={{
             flex: 1,
             overflow: "auto",
             padding: "20px 26px",
+            outline: "none",
           }}>
         {/* fallback=null：startTransition 已保证挂起时旧树留屏, fallback 正常路径不会被看到；
             仅冷启动首帧（无旧树可留）时短暂命中，此时页面本就空白，null 与骨架视觉等价。 */}
