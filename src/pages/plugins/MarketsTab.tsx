@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import { marketLabel, pluginMarketApi, type MarketPluginRow, type PluginMarket } from "../../services/api/pluginMarket";
+import { marketErrorText, marketLabel, pluginMarketApi, type MarketPluginRow, type PluginMarket } from "../../services/api/pluginMarket";
 import { pickLocalized } from "../../utils/localizedText";
 import { MarketPluginList } from "./MarketPluginList";
 
@@ -26,7 +26,7 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged }: {
       setMarkets(list);
       if (detailId && list.some((m) => m.id === detailId)) setRows(await pluginMarketApi.plugins(detailId));
     } catch (e) {
-      setError(String(e));
+      setError(marketErrorText(e, t));
     }
   }, [detailId]);
   useEffect(() => { void load(); }, [load, reloadKey]);
@@ -92,7 +92,7 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged }: {
               size="sm"
               variant="ghost"
               data-testid={`market-remove-${m.id}`}
-              onClick={() => void pluginMarketApi.remove(m.id).then(() => { onChanged(); return load(); }).catch((e) => setError(String(e)))}
+              onClick={() => void pluginMarketApi.remove(m.id).then(() => { onChanged(); return load(); }).catch((e) => setError(marketErrorText(e, t)))}
             >
               {t("plugins.remove")}
             </Button>

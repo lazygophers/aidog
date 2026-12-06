@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
-import { pluginMarketApi, type PluginMarket } from "../../services/api/pluginMarket";
+import { marketErrorText, pluginMarketApi, type PluginMarket } from "../../services/api/pluginMarket";
 
 export function AddMarketDialog({ open, onOpenChange, onAdded }: {
   open: boolean;
@@ -27,7 +27,7 @@ export function AddMarketDialog({ open, onOpenChange, onAdded }: {
       onAdded(market);
       onOpenChange(false);
     } catch (e) {
-      setError(String(e));
+      setError(marketErrorText(e, t));
     } finally {
       setBusy(false);
     }
