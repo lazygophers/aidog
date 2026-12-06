@@ -203,35 +203,6 @@ fn official_anthropic_host_detection() {
     ));
 }
 
-// ── build_upstream_headers：透传入站（脱敏）+ 覆盖 UA/auth，日志反映真实上游头 ──
-#[test]
-fn passthrough_does_not_invoke_convert_request() {
-    let src = include_str!("passthrough.rs");
-    // 定位 handle_passthrough 函数体范围
-    let start = src
-        .find("async fn handle_passthrough(")
-        .expect("fn present");
-    // 下一个 fn（default_model_ids）作为结束边界
-    let rest = &src[start + 1..];
-    let end = rest
-        .find("pub(crate) async fn default_model_ids")
-        .map(|i| start + 1 + i)
-        .unwrap_or(src.len());
-    let body = &src[start..end];
-    assert!(
-        !body.contains("convert_request"),
-        "passthrough must bypass convert_request"
-    );
-    assert!(
-        !body.contains("build_upstream_headers"),
-        "passthrough must bypass build_upstream_headers"
-    );
-    assert!(
-        !body.contains("apply_client_headers"),
-        "passthrough must bypass apply_client_headers"
-    );
-}
-
 // ── 模型列表端点识别：strip 任意前缀后尾段 /v1/models | /models ──
 #[test]
 fn models_endpoint_detection() {

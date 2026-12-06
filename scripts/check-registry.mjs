@@ -151,7 +151,7 @@ const strict = process.env.AIDOG_REGISTRY_STRICT === "1";
 // 豁免平台缺文件仍报 warning，strict 模式升级为错。
 const EXEMPT_NO_MODELS = new Set([
   "mock", // 假协议
-  "claude_code", "codex", "devin", // 订阅/虚拟映射，无 per-token 价
+  "codex", "devin", // 订阅/虚拟映射，无 per-token 价
   "newapi", // 自部署中转，价目随部署方
   "kimi_coding", "qianfan_coding", "xiaomi_mimo_coding", "xiaomi_mimo_coding_en", "bailian_coding",
   "bailian_coding_en",

@@ -38,8 +38,6 @@ export type Protocol =
   | "commandcode" | "litellm" | "meta" | "mistral" | "xai" | "magpie"
   // ── 中转平台 ──
   | "newapi"
-  // ── 订阅透传 ──
-  | "claude_code"
   // ── 自定义透传（用户配 base_url + apikey header，其余原样转发）──
   | "passthrough"
   // ── Devin（Cognition）：特殊平台，接入走 handler.rs 平台分支不经 wire 协议层，preset 无标准 endpoint ──

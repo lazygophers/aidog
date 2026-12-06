@@ -88,11 +88,6 @@ export function DetailHeader({ platform: p, membership, onBack, service }: {
               {t("platform.codingPlanBadge", "Coding Plan")}
             </Pill>
           )}
-          {p.platform_type === "claude_code" && (
-            <Pill color="var(--accent)">
-              {t("platform.subscriptionBadge", "Subscription")}
-            </Pill>
-          )}
           {p.status === "auto_disabled" && (
             <Pill color="var(--color-warning)" title={t("platform.autoDisabledHint", "Auto-disabled on 401/403, next probe at {{time}}")
               .replace("{{time}}", p.auto_disabled_until > 0 ? (formatDateTime(p.auto_disabled_until) ?? "-") : "-")}>

@@ -13,7 +13,6 @@
 | `atlascloud` | `atlascloud` | 否：只能从市场安装 |
 | `baidu` | `qianfan` `qianfan_coding` | 否：只能从市场安装 |
 | `bytedance` | `byteplus` `doubao` | 否：只能从市场安装 |
-| `claude-code` | `claude_code` | 否：只能从市场安装 |
 | `cline` | `cline` `cline_pass` | 否：只能从市场安装 |
 | `codex` | `codex` | 否：只能从市场安装 |
 | `commandcode` | `commandcode` | 否：只能从市场安装 |

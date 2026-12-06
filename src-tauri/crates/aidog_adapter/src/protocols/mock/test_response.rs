@@ -84,7 +84,7 @@ fn build_response_gemini_shape() {
 
 #[test]
 fn build_response_unknown_protocol_falls_back_anthropic() {
-    let v = build_response(&cfg_with_tokens(), &Protocol::ClaudeCode, "m");
+    let v = build_response(&cfg_with_tokens(), &Protocol::Unknown, "m");
     assert_eq!(v["type"], "message");
     assert_eq!(v["content"][0]["text"], "hello-mock");
 }

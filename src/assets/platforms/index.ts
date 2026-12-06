@@ -27,7 +27,6 @@ const ALIASES: Partial<Record<Protocol, string>> = {
 // `turbopack.rules["*.svg"] = { type: "asset" }` 提供同一行为。
 import anthropicSvg from "./anthropic.svg";
 import bailianSvg from "./bailian.svg";
-import claudeCodeSvg from "./claude_code.svg";
 import clineSvg from "./cline.svg";
 import doubaoSvg from "./doubao.svg";
 import exaSvg from "./exa.svg";
@@ -45,7 +44,6 @@ import sensenovaSvg from "./sensenova.svg";
 const SVG_URLS: Record<string, string> = {
   anthropic: anthropicSvg,
   bailian: bailianSvg,
-  claude_code: claudeCodeSvg,
   cline: clineSvg,
   doubao: doubaoSvg,
   exa: exaSvg,

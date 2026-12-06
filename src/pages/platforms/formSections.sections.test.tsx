@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, fireEvent, waitFor, screen } from "../../test/render";
 import { useState } from "react";
-import { ManualBudgetsFields, RateLimitsSection, PeakSection, DirectModelsSection, AppbuilderKeySection, ClientWhitelistSection, ApiKeyField, QuotaScriptFields, DevinConfigSection, PassthroughConfigSection, PassThroughSection, BreakerSection, GroupAssignSection, ExpirySection, QuotaSection, draftToBundle } from "./formSections";
+import { ManualBudgetsFields, RateLimitsSection, PeakSection, DirectModelsSection, AppbuilderKeySection, ClientWhitelistSection, ApiKeyField, QuotaScriptFields, DevinConfigSection, PassThroughSection, BreakerSection, GroupAssignSection, ExpirySection, QuotaSection, draftToBundle } from "./formSections";
 import type { ManualBudget, RateLimitsBundle, TimeWindow, ClientUaRule, DevinConfig } from "../../services/api";
 import type { PlanQuotaTier } from "../domains/platforms/defaults";
 import { getDefaultModelList, getDefaultPeak, getDefaultPlanQuotas } from "../../domains/platforms";
@@ -729,35 +729,6 @@ describe("DevinConfigSection — 超时与默认模式", () => {
     await waitFor(() => expect(container.querySelectorAll('[role="combobox"]')[0].textContent).toContain("fast"));
     await pickCombobox(container, 0, "Auto-map by model");
     await waitFor(() => expect(container.querySelectorAll('[role="combobox"]')[0].textContent).toContain("Auto-map by model"));
-  });
-});
-
-describe("PassthroughConfigSection — 端点与 Token", () => {
-  const propsOf = (draft: PlatformDraft) => {
-    const patch = vi.fn();
-    const setShowKey = vi.fn();
-    return { draft, patch, showKey: false, setShowKey, t };
-  };
-  it("空端点：首键入创建 anthropic 端点；已有端点：改 base_url", () => {
-    const p1 = propsOf(d());
-    const { container, unmount } = render(<PassthroughConfigSection {...p1} />);
-    fireEvent.change(container.querySelector('input[placeholder="https://api.anthropic.com"]')!, { target: { value: "https://h" } });
-    expect(p1.patch.mock.lastCall![0].endpoints[0]).toMatchObject({ protocol: "anthropic", base_url: "https://h" });
-    unmount();
-    const p2 = propsOf(d({ endpoints: [{ protocol: "anthropic", base_url: "old", client_type: "default", coding_plan: false }] }));
-    const r2 = render(<PassthroughConfigSection {...p2} />);
-    fireEvent.change(r2.container.querySelector('input[placeholder="https://api.anthropic.com"]')!, { target: { value: "new" } });
-    expect(p2.patch.mock.lastCall![0].endpoints[0].base_url).toBe("new");
-    expect(p2.patch.mock.lastCall![0].endpoints).toHaveLength(1);
-  });
-
-  it("Token 键入 → patch apiKey；显隐按钮 → setShowKey", () => {
-    const p = propsOf(d({ apiKey: "" }));
-    const { container } = render(<PassthroughConfigSection {...p} />);
-    fireEvent.change(container.querySelector('input[type="password"]')!, { target: { value: "kk" } });
-    expect(p.patch).toHaveBeenCalledWith({ apiKey: "kk" });
-    fireEvent.click(Array.from(container.querySelectorAll("button")).find(b => b.title === "Show token")!);
-    expect(p.setShowKey).toHaveBeenCalled();
   });
 });
 

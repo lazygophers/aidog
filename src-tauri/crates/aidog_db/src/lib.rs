@@ -1406,6 +1406,8 @@ mod test_group;
 #[cfg(test)]
 mod test_group_platform;
 #[cfg(test)]
+mod test_claude_code_removal;
+#[cfg(test)]
 mod test_maintenance;
 #[cfg(test)]
 mod test_middleware;

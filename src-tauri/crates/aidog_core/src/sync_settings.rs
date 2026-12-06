@@ -258,6 +258,21 @@ fn pi_model_candidates(
     }
 }
 
+/// 删掉指向本机 AiDog 代理的 `env.HTTPS_PROXY`（旧版纯订阅组写入的 `http://<组>:<口令>@127.0.0.1:<端口>`）。
+/// 只认 host 为 127.0.0.1 / localhost 且端口 = AiDog 代理端口的值；其它代理（含本机别的端口）不动。
+fn strip_local_https_proxy(env: &mut serde_json::Map<String, serde_json::Value>, port: u16) {
+    let local = env.get("HTTPS_PROXY").and_then(|v| v.as_str()).is_some_and(|v| {
+        let rest = v.split_once("://").map_or(v, |(_, r)| r);
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+        let Some((host, p)) = host_port.rsplit_once(':') else { return false };
+        matches!(host, "127.0.0.1" | "localhost") && p.parse::<u16>().ok() == Some(port)
+    });
+    if local {
+        env.remove("HTTPS_PROXY");
+    }
+}
+
 /// 出站代理 URL：取 claude config 的 `env.HTTPS_PROXY`，退 `env.HTTP_PROXY`。
 /// 这两个键就是「Coding 设置」代理卡片写入的位置，pi 有原生 `httpProxy` 设置项承接。
 fn proxy_url_from_config(config: &serde_json::Value) -> Option<String> {
@@ -400,22 +415,7 @@ pub async fn do_sync_group_settings(db: &Db, port: u16) -> Result<Vec<String>, S
 
     let mut written = Vec::new();
 
-    // 纯 claude_code（订阅透传）组集合：关联平台全部为 Protocol::ClaudeCode。
-    // 透传客户端自带订阅 OAuth，settings 注入 ANTHROPIC_AUTH_TOKEN=group_key 会覆盖
-    // OAuth 致上游 401（spec claude-code-passthrough：aidog 不注入 token）—— 这类组
-    // 跳过路由 env 注入，改写空串中性化（防 --settings 与全局文件深合并时残留泄漏，
-    // 见循环内 skip_routing_env 分支注释）。details 同时供下方 pi 段使用，只查一次。
     let group_details = aidog_db::list_group_details(db).await?;
-    let pure_cc_groups: std::collections::HashSet<String> = group_details
-        .iter()
-        .filter(|d| {
-            !d.platforms.is_empty()
-                && d.platforms
-                    .iter()
-                    .all(|gp| gp.platform.platform_type == gateway::models::Protocol::ClaudeCode)
-        })
-        .map(|d| d.group.group_key.clone())
-        .collect();
 
     // 默认分组捕获：循环内为默认组算出的 config（已 strip 内部 marker），循环结束后
     // merge 写入 ~/.claude/settings.json 全局。None = 无默认组（循环后跳过全局写入）。
@@ -427,83 +427,61 @@ pub async fn do_sync_group_settings(db: &Db, port: u16) -> Result<Vec<String>, S
 
         let mut config = base_config.clone();
 
-        // Set proxy routing fields inside env（纯 claude_code 透传组跳过路由字段：见 pure_cc_groups 注释）
+        // Set proxy routing fields inside env
         if let Some(obj) = config.as_object_mut() {
             if !obj.contains_key("env") {
                 obj.insert("env".into(), serde_json::Value::Object(Default::default()));
             }
             if let Some(env_map) = obj.get_mut("env").and_then(|v| v.as_object_mut()) {
-                let skip_routing_env = pure_cc_groups.contains(group_key.as_str());
-                if !skip_routing_env {
+                env_map.insert(
+                    "ANTHROPIC_BASE_URL".to_string(),
+                    serde_json::Value::String(format!("http://127.0.0.1:{}/proxy", port)),
+                );
+                env_map.insert(
+                    "ANTHROPIC_AUTH_TOKEN".to_string(),
+                    serde_json::Value::String(group_key.clone()),
+                );
+                strip_local_https_proxy(env_map, port);
+                // Claude Code 上下文窗口对齐：真实后端窗口 < CC 按假模型名
+                // 认定的窗口时，CC 压缩时机会偏晚 → 按组内模型窗口最大值收窄。
+                // 含各时段档的模型配置（路由可能落到时段档模型）
+                let configs: Vec<aidog_db::models::PlatformModels> = group_details
+                    .iter()
+                    .find(|d| d.group.group_key == *group_key)
+                    .map(|d| {
+                        d.platforms
+                            .iter()
+                            .flat_map(|gp| {
+                                gateway::time_windows::model_configs(&gp.platform.models, &gp.platform.extra)
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                let platform_models: Vec<&aidog_db::models::PlatformModels> = configs.iter().collect();
+                if let Some(window) =
+                    group_max_context_window(db, &group.model_mappings, &platform_models).await
+                {
+                    // CC 只认纯整数 token 数，且窗口合法区间 [100k, 1M]。
+                    let clamped = window.clamp(100_000, 1_000_000);
                     env_map.insert(
-                        "ANTHROPIC_BASE_URL".to_string(),
-                        serde_json::Value::String(format!("http://127.0.0.1:{}/proxy", port)),
-                    );
-                    env_map.insert(
-                        "ANTHROPIC_AUTH_TOKEN".to_string(),
-                        serde_json::Value::String(group_key.clone()),
-                    );
-                }
-                // Claude Code 上下文窗口对齐（非透传组）：真实后端窗口 < CC 按假模型名
-                // 认定的窗口时，CC 压缩时机会偏晚 → 按组内模型窗口最小值收窄。
-                // 纯 claude_code 透传组 CC 认识真实模型，跳过（同 skip_routing_env）。
-                if !skip_routing_env {
-                    // 含各时段档的模型配置（路由可能落到时段档模型）
-                    let configs: Vec<aidog_db::models::PlatformModels> = group_details
-                        .iter()
-                        .find(|d| d.group.group_key == *group_key)
-                        .map(|d| {
-                            d.platforms
-                                .iter()
-                                .flat_map(|gp| {
-                                    gateway::time_windows::model_configs(&gp.platform.models, &gp.platform.extra)
-                                })
-                                .collect::<Vec<_>>()
-                        })
-                        .unwrap_or_default();
-                    let platform_models: Vec<&aidog_db::models::PlatformModels> = configs.iter().collect();
-                    if let Some(window) =
-                        group_max_context_window(db, &group.model_mappings, &platform_models).await
-                    {
-                        // CC 只认纯整数 token 数，且窗口合法区间 [100k, 1M]。
-                        let clamped = window.clamp(100_000, 1_000_000);
-                        env_map.insert(
-                            "CLAUDE_CODE_AUTO_COMPACT_WINDOW".to_string(),
-                            serde_json::Value::String(clamped.to_string()),
-                        );
-                    }
-                    // 未识别模型 ID（如网关别名）改为被动压缩：API 报 too-long 才压，
-                    // 避免 CC 按 200k 默认值过早压缩。对 claude- 名字无副作用。
-                    env_map.insert(
-                        "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT".to_string(),
-                        serde_json::Value::String("1".to_string()),
+                        "CLAUDE_CODE_AUTO_COMPACT_WINDOW".to_string(),
+                        serde_json::Value::String(clamped.to_string()),
                     );
                 }
-                if skip_routing_env {
-                    // 中和残留路由 env：`--settings` 与 ~/.claude/settings.json（默认组
-                    // 写入）按 key 深合并，只在本文件 absent 的 key 会从全局文件漏进来
-                    // —— ANTHROPIC_BASE_URL 残留把订阅流量劫去默认组的本地代理、
-                    // ANTHROPIC_AUTH_TOKEN 残留覆盖 OAuth。settings 文件只能设值
-                    // 不能删 key，空串是唯一中性化手段；CC 视空串为未设
-                    //（cli 2.1.283 `if(e)return \`Bearer ${e}\`` / `if(!r)return` 空串
-                    // falsy；官方 env-vars 文档同款 empty-string idiom）。
-                    env_map.insert(
-                        "ANTHROPIC_BASE_URL".to_string(),
-                        serde_json::Value::String(String::new()),
-                    );
-                    env_map.insert(
-                        "ANTHROPIC_AUTH_TOKEN".to_string(),
-                        serde_json::Value::String(String::new()),
-                    );
-                }
-                // X-Aidog-Group 显式选组头：非透传组写入（值 = group_key，与 AUTH_TOKEN 同口径）；
-                // 透传组 / 不安全 key 只清掉旧行并写回（可能为空串），防默认组写进全局文件的头
+                // 未识别模型 ID（如网关别名）改为被动压缩：API 报 too-long 才压，
+                // 避免 CC 按 200k 默认值过早压缩。对 claude- 名字无副作用。
+                env_map.insert(
+                    "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT".to_string(),
+                    serde_json::Value::String("1".to_string()),
+                );
+                // X-Aidog-Group 显式选组头：安全 key 写入（值 = group_key，与 AUTH_TOKEN 同口径）；
+                // 不安全 key 只清掉旧行并写回（可能为空串），防默认组写进全局文件的头
                 // 经深合并漏进来，把本组流量选到默认组。用户自己的头行（base）保留。
                 let existing_headers = env_map
                     .get("ANTHROPIC_CUSTOM_HEADERS")
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
-                let hdr_key = (!skip_routing_env && is_header_safe_group_key(group_key))
+                let hdr_key = is_header_safe_group_key(group_key)
                     .then_some(group_key.as_str());
                 let merged = merge_custom_headers(existing_headers, hdr_key);
                 env_map.insert(

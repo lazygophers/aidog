@@ -394,169 +394,58 @@ fn pi_models_fall_back_to_caller_defaults_when_group_has_none() {
     assert_eq!(models, fallback);
 }
 
-/// 纯 claude_code（订阅透传）组：settings.{group}.json 不注入路由 env 值，改写空串
-/// 中性化（ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN = ""）—— 透传客户端自带订阅
-/// OAuth，AUTH_TOKEN=group_key 会覆盖 OAuth 致上游 401；absent 会让全局文件（默认组
-/// 写入）的同名 key 在 --settings 深合并时漏进来，劫走订阅流量。混合组照常注入。
+/// 本机代理端口的 `HTTPS_PROXY` 残留（旧版纯订阅组写入）：分组文件与默认分组写的全局
+/// `~/.claude/settings.json` 都清掉；指向其它代理的值原样保留。
 #[tokio::test]
-async fn do_sync_group_settings_skips_routing_env_for_pure_claude_code_group() {
+async fn sync_strips_local_https_proxy_residue_keeps_foreign() {
     use crate::gateway::models::{CreateGroup, RoutingMode};
-    use aidog_db::models::Protocol;
+    use aidog_db::SetSettingInput;
     use aidog_db::test_support::{HomeGuard, test_db};
-
     let h = HomeGuard::new();
     let db = test_db().await;
+    let read = |rel: &str| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(h.home().join(rel)).unwrap()).unwrap()
+    };
+    let mk_group = |name: &str| CreateGroup {
+        name: name.to_string(),
+        group_key: Some(name.to_string()),
+        routing_mode: RoutingMode::Failover,
+        auto_from_platform: String::new(),
+        request_timeout_secs: 0,
+        connect_timeout_secs: 0,
+        source_protocol: None,
+        max_retries: 2,
+        model_mappings: vec![],
+    };
+    let g = aidog_db::create_group(&db, mk_group("gk_proxy")).await.unwrap();
+    aidog_db::set_default_group(&db, Some(g.id)).await.unwrap();
 
-    // 纯透传组：单平台 Protocol::ClaudeCode
-    let cc_platform = aidog_db::create_platform(
-        &db,
-        aidog_db::models::CreatePlatform {
-            name: "cc-sub".to_string(),
-            platform_type: Protocol::ClaudeCode.into(),
-            base_url: "https://api.anthropic.com".to_string(),
-            api_key: String::new(),
-            extra: String::new(),
-            models: None,
-            available_models: None,
-            endpoints: None,
-            manual_budgets: None,
-            auto_group: Some(false),
-            join_group_ids: None,
-            expires_at: None,
-            quota_source: None,
-        },
-    )
-    .await
-    .unwrap();
-
-    let g_cc = aidog_db::create_group(
-        &db,
-        CreateGroup {
-            name: "cc".to_string(),
-            group_key: Some("gk_cc".to_string()),
-            routing_mode: RoutingMode::Failover,
-            auto_from_platform: String::new(),
-            request_timeout_secs: 0,
-            connect_timeout_secs: 0,
-            source_protocol: None,
-            max_retries: 2,
-            model_mappings: Vec::new(),
-        },
-    )
-    .await
-    .unwrap();
-    aidog_db::set_group_platforms(
-        &db,
-        g_cc.id,
-        &[aidog_db::models::GroupPlatformInput {
-            platform_id: cc_platform.id,
-            priority: None,
-            weight: None,
-            level_priority: None,
-        }],
-    )
-    .await
-    .unwrap();
-
-    // 对照组：普通平台 → 照常注入
-    let normal = aidog_db::create_platform(
-        &db,
-        aidog_db::models::CreatePlatform {
-            name: "normal".to_string(),
-            platform_type: Protocol::Anthropic.into(),
-            base_url: "https://api.example.com".to_string(),
-            api_key: "sk-x".to_string(),
-            extra: String::new(),
-            models: None,
-            available_models: None,
-            endpoints: None,
-            manual_budgets: None,
-            auto_group: Some(false),
-            join_group_ids: None,
-            expires_at: None,
-            quota_source: None,
-        },
-    )
-    .await
-    .unwrap();
-    let g_norm = aidog_db::create_group(
-        &db,
-        CreateGroup {
-            name: "norm".to_string(),
-            group_key: Some("gk_norm".to_string()),
-            routing_mode: RoutingMode::Failover,
-            auto_from_platform: String::new(),
-            request_timeout_secs: 0,
-            connect_timeout_secs: 0,
-            source_protocol: None,
-            max_retries: 2,
-            model_mappings: Vec::new(),
-        },
-    )
-    .await
-    .unwrap();
-    aidog_db::set_group_platforms(
-        &db,
-        g_norm.id,
-        &[aidog_db::models::GroupPlatformInput {
-            platform_id: normal.id,
-            priority: None,
-            weight: None,
-            level_priority: None,
-        }],
-    )
-    .await
-    .unwrap();
-
-    super::do_sync_group_settings(&db, 9912).await.unwrap();
-
-    let cc: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(h.home().join(".aidog/settings.gk_cc.json")).unwrap(),
-    )
-    .unwrap();
-    // 透传组：路由 env 写空串中性化（非 absent）—— --settings 与全局文件深合并时
-    // absent key 会从 ~/.claude/settings.json（默认组写入）漏进来，劫走订阅流量；
-    // 空串 CC 视为未设（保留订阅 OAuth 直连 api.anthropic.com）。
-    assert_eq!(
-        cc["env"]["ANTHROPIC_BASE_URL"], "",
-        "pure claude_code group must neutralize ANTHROPIC_BASE_URL with empty string, got: {}",
-        cc["env"]
-    );
-    // 透传组：CC 认识真实模型，压缩窗口 env 同样不注入
-    assert!(
-        cc["env"].get("CLAUDE_CODE_AUTO_COMPACT_WINDOW").is_none(),
-        "pure claude_code group must not set CLAUDE_CODE_AUTO_COMPACT_WINDOW, got: {}",
-        cc["env"]
-    );
-    assert!(
-        cc["env"]
-            .get("CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT")
-            .is_none(),
-        "pure claude_code group must not set DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT, got: {}",
-        cc["env"]
-    );
-    assert_eq!(
-        cc["env"]["ANTHROPIC_AUTH_TOKEN"], "",
-        "pure claude_code group must neutralize ANTHROPIC_AUTH_TOKEN with empty string, got: {}",
-        cc["env"]
-    );
-
-    let norm: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(h.home().join(".aidog/settings.gk_norm.json")).unwrap(),
-    )
-    .unwrap();
-    // 对照：普通组照常注入
-    assert_eq!(
-        norm["env"]["ANTHROPIC_BASE_URL"],
-        "http://127.0.0.1:9912/proxy"
-    );
-    assert_eq!(norm["env"]["ANTHROPIC_AUTH_TOKEN"], "gk_norm");
-    // 同步不再注入 HTTPS_PROXY（AiDog 不再接 CONNECT）：透传组与普通组都没有。
-    assert!(norm["env"].get("HTTPS_PROXY").is_none());
-    assert!(cc["env"].get("HTTPS_PROXY").is_none());
-
-    aidog_db::delete_group(&db, g_cc.id).await.unwrap();
-    aidog_db::delete_group(&db, g_norm.id).await.unwrap();
+    for (value, kept) in [
+        ("http://gk_proxy:pw@127.0.0.1:9912", false),
+        ("http://localhost:9912", false),
+        ("http://127.0.0.1:7890", true),
+        ("http://corp-proxy.example:9912", true),
+    ] {
+        aidog_db::set_setting(
+            &db,
+            SetSettingInput {
+                scope: "global".to_string(),
+                key: "claude_code".to_string(),
+                value: json!({ "env": { "HTTPS_PROXY": value, "HTTP_PROXY": "http://127.0.0.1:9912" } }),
+            },
+        )
+        .await
+        .unwrap();
+        super::do_sync_group_settings(&db, 9912).await.unwrap();
+        for rel in [".aidog/settings.gk_proxy.json", ".claude/settings.json"] {
+            let env = &read(rel)["env"];
+            assert_eq!(env.get("HTTPS_PROXY").is_some(), kept, "{rel}: {value}: {env}");
+            if kept {
+                assert_eq!(env["HTTPS_PROXY"], value);
+            }
+            assert!(env.get("HTTP_PROXY").is_some(), "只处理 HTTPS_PROXY：{rel}");
+        }
+    }
 }
 
 /// 预设显示名 `_aidog_preset_name`：兜底 helper、分组文件、全局 ~/.claude/settings.json 均不含。
@@ -945,54 +834,6 @@ async fn do_sync_group_settings_skips_group_header_for_unsafe_key() {
     super::do_sync_group_settings(&db, 9914).await.unwrap();
     let v = read_group_settings(&h, "组_hdr");
     assert_eq!(v["env"]["ANTHROPIC_CUSTOM_HEADERS"], "");
-}
-
-/// 纯 claude_code 透传组：路由 env 被跳过，头不写，写空串中和默认组的全局头
-/// （订阅流量不带 X-Aidog-Group 直连 Anthropic）。
-#[tokio::test]
-async fn do_sync_group_settings_pure_claude_code_group_has_no_group_header() {
-    use aidog_db::models::Protocol;
-    use aidog_db::test_support::{HomeGuard, test_db};
-    let h = HomeGuard::new();
-    let db = test_db().await;
-    let p = aidog_db::create_platform(
-        &db,
-        aidog_db::models::CreatePlatform {
-            name: "cc-sub".to_string(),
-            platform_type: Protocol::ClaudeCode.into(),
-            base_url: "https://api.anthropic.com".to_string(),
-            api_key: String::new(),
-            extra: String::new(),
-            models: None,
-            available_models: None,
-            endpoints: None,
-            manual_budgets: None,
-            auto_group: Some(false),
-            join_group_ids: None,
-            expires_at: None,
-            quota_source: None,
-        },
-    )
-    .await
-    .unwrap();
-    for (name, key) in [("cc1", "gk_hdr_cc1"), ("cc2", "gk_hdr_cc2")] {
-        let g = mk_group(&db, name, key).await;
-        aidog_db::set_group_platforms(
-            &db,
-            g.id,
-            &[aidog_db::models::GroupPlatformInput {
-                platform_id: p.id,
-                priority: None,
-                weight: None,
-                level_priority: None,
-            }],
-        )
-        .await
-        .unwrap();
-    }
-    super::do_sync_group_settings(&db, 9915).await.unwrap();
-    assert_eq!(read_group_settings(&h, "gk_hdr_cc1")["env"]["ANTHROPIC_CUSTOM_HEADERS"], "");
-    assert_eq!(read_group_settings(&h, "gk_hdr_cc2")["env"]["ANTHROPIC_CUSTOM_HEADERS"], "");
 }
 
 /// 时段档独有的模型计入分组上下文窗口上限与 pi 候选（模型配置 = 默认 ∪ 各时段档）。

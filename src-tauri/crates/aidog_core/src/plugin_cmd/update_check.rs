@@ -102,6 +102,10 @@ pub async fn updates_available(db: &aidog_db::Db) -> Result<Vec<PluginUpdateInfo
 /// 启动任务（内置包安装之后）：清孤儿目录，再检查更新；失败只记日志，不影响启动。
 pub async fn startup_tasks(db: &aidog_db::Db) {
     match crate::shared::aidog_data_dir() {
+        Ok(dir) => super::retire_claude_code_package(db, &dir.join("plugins")).await,
+        Err(error) => tracing::warn!(%error, "retire claude-code package: data dir unavailable"),
+    }
+    match crate::shared::aidog_data_dir() {
         Ok(dir) => match super::cache::cleanup_orphan_dirs(db, &dir.join("plugins")).await {
             Ok(removed) if removed.dirs > 0 => {
                 tracing::info!(dirs = removed.dirs, bytes = removed.bytes, "plugin orphan directories removed");

@@ -669,6 +669,27 @@ fn purge_non_ai_connect_rows(conn: &Connection) {
     });
 }
 
+/// Migration 20261207-01 (移除 MITM 票 05): 删 proxy_log 中 claude_code 订阅透传行与 http-connect 隧道行。
+pub(crate) fn delete_claude_code_log_rows(conn: &Connection) -> SqlResult<()> {
+    let n = conn.execute(
+        "DELETE FROM proxy_log WHERE source_protocol IN ('claude_code', 'http-connect') \
+         OR target_protocol = 'claude_code'",
+        [],
+    )?;
+    if n > 0 {
+        tracing::info!(deleted = n, "migration 20261207-01: claude_code 订阅 / 隧道历史行已清出 proxy_log");
+    }
+    Ok(())
+}
+
+/// Migration 20261207-02 (移除 MITM 票 05): 硬删 claude_code 订阅平台行与 group_platform 绑定（保留变空分组）。
+/// 幂等：无命中行时 DELETE 0 行；谓词覆盖老库两种持久形态（裸串与 JSON 带引号）。
+pub(crate) fn purge_claude_code_platform_rows(conn: &Connection) {
+    const CC: &str = "SELECT id FROM platform WHERE platform_type IN ('claude_code', '\"claude_code\"')";
+    let _ = conn.execute(&format!("DELETE FROM group_platform WHERE platform_id IN ({CC})"), []);
+    let _ = conn.execute("DELETE FROM platform WHERE platform_type IN ('claude_code', '\"claude_code\"')", []);
+}
+
 /// Migration 20261114-01: 请求记录（测试 / 余额 / 拉模型）独立建表 `request_log`（log.db），
 /// 不含 model / actual_model / token / cost 列；并把 proxy_log 里 source_protocol 属这三类的存量行
 /// 搬进新表后从 proxy_log 删除（不可逆；单事务；INSERT OR IGNORE + 删后无源行 → 重跑幂等）。
@@ -1008,6 +1029,8 @@ pub fn run_migrations_proxy_log_late(
         [],
     );
     purge_non_ai_connect_rows(conn);
+    // Migration 20261207-01: 订阅透传与隧道功能下线；谓词用不上偏索引，一次性标记门控。
+    run_once(conn, "20261207-01-purge-cc", delete_claude_code_log_rows);
     // Migration 20261109-02 (代理日志-MITM隧道 票 02): proxy_log 加隧道上/下行字节数两列，
     // 仅 http-connect（AI 隧道）行写值，存量行 0 无需回填。
     for col in ["up_bytes", "down_bytes"] {

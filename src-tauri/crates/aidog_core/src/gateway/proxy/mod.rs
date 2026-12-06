@@ -163,7 +163,7 @@ pub(crate) use mock::handle_mock;
 pub(crate) use notify::handle_notify;
 pub(crate) use passthrough::{
     build_url_from_host, default_model_ids, handle_models_list,
-    handle_passthrough, is_models_endpoint, join_upstream_path, merge_group_model_names,
+    is_models_endpoint, join_upstream_path, merge_group_model_names,
 };
 // kind_route_error_message 仅测试 unqualified 消费（no_tools_platform 分支），同 is_official_anthropic_host 先例。
 #[allow(unused_imports)]

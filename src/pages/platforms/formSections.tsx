@@ -443,51 +443,6 @@ export function DevinConfigSection({ config, onChange, t }: {
   );
 }
 
-export function PassthroughConfigSection({ draft, patch, showKey, setShowKey, t }: {
-  draft: PlatformDraft;
-  patch: (p: Partial<PlatformDraft>) => void;
-  showKey: boolean; setShowKey: React.Dispatch<React.SetStateAction<boolean>>;
-  t: TFunction;
-}) {
-  const endpoints = draft.endpoints;
-  const setEndpoints = draftSetter(draft, patch, "endpoints");
-  const apiKey = draft.apiKey;
-  const setApiKey = draftSetter(draft, patch, "apiKey");
-  return (
-    <FormSection title={t("platform.sectionPassthrough", "Passthrough Config")}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-secondary)" }}>
-          {t("platform.passthroughBaseUrl", "Upstream Base URL")}
-        </div>
-        <Input
-          className="input"
-          placeholder="https://api.anthropic.com"
-          value={endpoints[0]?.base_url ?? ""}
-          onChange={(e) => {
-            const next = [...endpoints];
-            if (next.length === 0) {
-              next.push({ protocol: "anthropic" as Protocol, base_url: e.target.value, client_type: "default", coding_plan: false });
-            } else {
-              next[0] = { ...next[0], base_url: e.target.value };
-            }
-            setEndpoints(next);
-          }}
-        />
-        <div style={{ fontSize: 14, color: "var(--text-tertiary)", lineHeight: 1.5 }}>
-          {t("platform.passthroughBaseUrlHint", "Enter host root (e.g. https://api.anthropic.com). Passthrough forwards original path/query directly, do not include version prefix.")}
-        </div>
-      </div>
-      <ApiKeyField
-        value={apiKey} onChange={setApiKey} show={showKey} onToggleShow={() => setShowKey(!showKey)}
-        placeholder={t("platform.apiKeyOptional", "Token (optional, leave empty for passthrough)")}
-      />
-      <div style={{ fontSize: 14, color: "var(--text-tertiary)", lineHeight: 1.5 }}>
-        {t("platform.passthroughNote", "Passthrough: client headers (including OAuth) and body are forwarded as-is. aidog performs no conversion or auth injection. Token can be empty.")}
-      </div>
-    </FormSection>
-  );
-}
-
 // ─── 自定义透传（passthrough 协议）专属配置 ─────────────────────────────
 
 /** header 预设（共识稿 2026-10-08 §2）：Authorization Bearer 默认 / 三家裸 key header / psfix-03 补 4 种授权前缀形态（Key / token / APIKey / API-KEY）/ 自定义。 */

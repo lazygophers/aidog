@@ -773,7 +773,7 @@ pub(crate) async fn handle_proxy_core(
     log.routing = Some(routing);
     let candidates: Vec<RouteResult> = candidate_set.candidates;
 
-    // ── Mock / ClaudeCode 透传：不参与重试（非目标），仅按首选候选终态处理。
+    // ── Mock 透传：不参与重试（非目标），仅按首选候选终态处理。
     // 二者本地生成 / 1:1 relay，无候选切换语义；放在重试循环外避免 move-in-loop 与无意义重试。──
     {
         let first = &candidates[0];
@@ -797,27 +797,8 @@ pub(crate) async fn handle_proxy_core(
             )
             .await;
         }
-        if matches!(first.platform.platform_type, Protocol::ClaudeCode) {
-            log.platform_id = first.platform.id;
-            tracing::info!(platform = %first.platform.name, base_url = %first.platform.base_url, "claude-code passthrough intercept (1:1 relay)");
-            let base_url = first.platform.base_url.clone();
-            return handle_passthrough(
-                &state,
-                &mut log,
-                &log_settings,
-                orig_method,
-                orig_uri,
-                orig_headers,
-                bytes,
-                &base_url,
-                Some(&first.platform.extra),
-                start,
-                lang,
-            )
-            .await;
-        }
         // ── Devin（Cognition）：stateful session API，接入走 handle_devin（不经 forward_attempt / wire 层）。
-        // 重试循环外拦截（与 Mock / ClaudeCode 同层）：Devin 单 session 即终态，无候选切换语义。──
+        // 重试循环外拦截（与 Mock 同层）：Devin 单 session 即终态，无候选切换语义。──
         if matches!(first.platform.platform_type, Protocol::Devin) {
             let platform = first.platform.clone();
             log.target_protocol = "devin".to_string();
@@ -839,7 +820,7 @@ pub(crate) async fn handle_proxy_core(
             .await;
         }
         // ── 透传平台（ADR 0008）：1:1 relay 到 base_url，仅认证头按平台配置重写。
-        // 重试循环外拦截（与 Mock / ClaudeCode 同层）：候选已是透传平台时 wire 层无从转发。──
+        // 重试循环外拦截（与 Mock 同层）：候选已是透传平台时 wire 层无从转发。──
         if matches!(first.platform.platform_type, Protocol::Passthrough) {
             let platform = first.platform.clone();
             tracing::info!(platform = %platform.name, base_url = %platform.base_url, "passthrough platform intercept (1:1 relay + auth header injection)");
