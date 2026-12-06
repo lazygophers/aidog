@@ -66,6 +66,12 @@
     margin: 0;
     padding: 0;
   }
+
+  /* 全局键盘焦点环：未自带环的原生元素也用 --ring 实色 2px（带 focus-visible:outline-none 的 shadcn 组件走自己的 ring，不受影响）。 */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
 /* preflight 禁用(line 3)后 UA 样式表的 `color: buttontext` 仍作用于表单元素——它是显式
@@ -449,7 +455,7 @@ body {
 }
 
 .btn:focus-visible {
-  box-shadow: 0 0 0 3px var(--accent-subtle);
+  box-shadow: 0 0 0 2px var(--ring);
 }
 
 .btn-primary {
@@ -515,7 +521,7 @@ input[type="checkbox"] {
 
 .input:focus {
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px var(--accent-subtle);
+  box-shadow: 0 0 0 2px var(--ring);
   background: var(--bg-surface);
 }
 
@@ -1231,7 +1237,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   .aidog-search:hover { border-color: color-mix(in srgb, var(--foreground) 15%, var(--border)); }
   .aidog-search:focus-within {
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
   /* 列表内条目错峰入场（同容器前 4 项） */
   .aidog-anim-rise:nth-child(2) { animation-delay: .06s; }
@@ -1507,4 +1513,11 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 }
 @media (prefers-reduced-motion: reduce) {
   .tools-flow-src { animation: none; }
+}
+
+/* 内联 all:unset 的按钮（DOM 里展开成 *: unset 长手写，首项 color-scheme）会连带清掉焦点样式；
+   键盘聚焦时补回全局焦点环（!important 压内联）。 */
+button[style*="color-scheme: unset"]:focus-visible {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: 2px !important;
 }
