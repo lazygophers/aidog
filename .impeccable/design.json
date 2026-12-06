@@ -1,55 +1,278 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-06T00:00:00+08:00",
+  "generatedAt": "2026-12-06T12:00:00+08:00",
   "title": "Design System: AiDog · 观测台 G3",
   "extensions": {
     "colorMeta": {
-      "iris-violet": { "role": "primary", "displayName": "鸢尾紫 Iris Violet", "canonical": "#7A46C9", "tonalRamp": ["#3B2264", "#4E2E85", "#5F38A0", "#6D40B4", "#7A46C9", "#9E74DA", "#BCA0E6", "#F0EAF9"] },
-      "night-iris": { "role": "primary", "displayName": "夜鸢尾 Night Iris", "canonical": "#8B5CD9", "tonalRamp": ["#3B2264", "#4E2E85", "#5F38A0", "#7549BE", "#8B5CD9", "#A377E8", "#BCA0E6", "#F0EAF9"] },
-      "night-iris-text": { "role": "primary", "displayName": "夜鸢尾文字", "canonical": "#A377E8" },
-      "iris-wash": { "role": "primary", "displayName": "鸢尾淡底 wash", "canonical": "rgba(122,70,201,.10)", "tonalRamp": ["rgba(122,70,201,.04)", "rgba(122,70,201,.06)", "rgba(122,70,201,.08)", "rgba(122,70,201,.10)", "rgba(122,70,201,.14)", "rgba(122,70,201,.20)", "rgba(122,70,201,.30)", "rgba(122,70,201,.45)"] },
-      "graphite-paper": { "role": "neutral", "displayName": "石墨纸", "canonical": "#F6F7F9", "tonalRamp": ["#16181D", "#1E2127", "#262A32", "#5B6878", "#8E98A6", "#C9D2DD", "#E3E7EC", "#F6F7F9"] },
-      "paper": { "role": "neutral", "displayName": "纸面", "canonical": "#FFFFFF" },
-      "graphite-surface-2": { "role": "neutral", "displayName": "次表面", "canonical": "#F1F3F6" },
-      "night-bg": { "role": "neutral", "displayName": "石墨夜", "canonical": "#16181D" },
-      "night-surface": { "role": "neutral", "displayName": "夜表面", "canonical": "#1E2127" },
-      "night-surface-2": { "role": "neutral", "displayName": "夜次表面", "canonical": "#262A32" },
-      "ink": { "role": "neutral", "displayName": "墨色", "canonical": "#1C2430" },
-      "night-ink": { "role": "neutral", "displayName": "夜墨（近白）", "canonical": "#E4E7EC" },
-      "line": { "role": "neutral", "displayName": "线", "canonical": "#E3E7EC" },
-      "night-line": { "role": "neutral", "displayName": "夜线", "canonical": "#2A2E36" },
-      "morandi-ok": { "role": "tertiary", "displayName": "莫兰迪绿", "canonical": "#1F9D61", "tonalRamp": ["#14523A", "#187A4E", "#1F9D61", "#3E9E6F", "#5FB184", "#84C6A0", "#AFDCC3", "#E2F2EA"] },
-      "morandi-peak": { "role": "tertiary", "displayName": "莫兰迪橙（高峰）", "canonical": "#C77E1E", "tonalRamp": ["#6B4410", "#8A5A16", "#C77E1E", "#D9963C", "#E2AC60", "#EBC488", "#F3DAB4", "#FAF0E0"] },
-      "morandi-danger": { "role": "tertiary", "displayName": "莫兰迪红", "canonical": "#D14B4B", "tonalRamp": ["#6E2626", "#933636", "#D14B4B", "#E06A6A", "#E88C8C", "#F0AEAE", "#F7D0D0", "#FBEBEB"] },
-      "morandi-info": { "role": "tertiary", "displayName": "莫兰迪蓝", "canonical": "#3D74D6", "tonalRamp": ["#1F3D70", "#2A5299", "#3D74D6", "#6E9AE8", "#8FB4EE", "#AFCBF3", "#CFE0F8", "#EBF2FC"] },
-      "chart-secondary": { "role": "secondary", "displayName": "图表次系列紫", "canonical": "#A377E8" }
+      "iris-violet": {
+        "role": "primary",
+        "displayName": "鸢尾紫 Iris Violet",
+        "canonical": "#7A46C9",
+        "tonalRamp": [
+          "#3B2264",
+          "#4E2E85",
+          "#5F38A0",
+          "#6D40B4",
+          "#7A46C9",
+          "#9E74DA",
+          "#BCA0E6",
+          "#F0EAF9"
+        ]
+      },
+      "night-iris": {
+        "role": "primary",
+        "displayName": "夜鸢尾 Night Iris",
+        "canonical": "#8B5CD9",
+        "tonalRamp": [
+          "#3B2264",
+          "#4E2E85",
+          "#5F38A0",
+          "#7549BE",
+          "#8B5CD9",
+          "#A377E8",
+          "#BCA0E6",
+          "#F0EAF9"
+        ]
+      },
+      "night-iris-text": {
+        "role": "primary",
+        "displayName": "夜鸢尾文字",
+        "canonical": "#A377E8"
+      },
+      "iris-wash": {
+        "role": "primary",
+        "displayName": "鸢尾淡底 wash",
+        "canonical": "rgba(122,70,201,.10)",
+        "tonalRamp": [
+          "rgba(122,70,201,.04)",
+          "rgba(122,70,201,.06)",
+          "rgba(122,70,201,.08)",
+          "rgba(122,70,201,.10)",
+          "rgba(122,70,201,.14)",
+          "rgba(122,70,201,.20)",
+          "rgba(122,70,201,.30)",
+          "rgba(122,70,201,.45)"
+        ]
+      },
+      "graphite-paper": {
+        "role": "neutral",
+        "displayName": "石墨纸",
+        "canonical": "#F6F7F9",
+        "tonalRamp": [
+          "#16181D",
+          "#1E2127",
+          "#262A32",
+          "#5B6878",
+          "#8E98A6",
+          "#C9D2DD",
+          "#E3E7EC",
+          "#F6F7F9"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "纸面",
+        "canonical": "#FFFFFF"
+      },
+      "graphite-surface-2": {
+        "role": "neutral",
+        "displayName": "次表面",
+        "canonical": "#F1F3F6"
+      },
+      "night-bg": {
+        "role": "neutral",
+        "displayName": "石墨夜",
+        "canonical": "#16181D"
+      },
+      "night-surface": {
+        "role": "neutral",
+        "displayName": "夜表面",
+        "canonical": "#1E2127"
+      },
+      "night-surface-2": {
+        "role": "neutral",
+        "displayName": "夜次表面",
+        "canonical": "#262A32"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "墨色",
+        "canonical": "#1C2430"
+      },
+      "night-ink": {
+        "role": "neutral",
+        "displayName": "夜墨（近白）",
+        "canonical": "#E4E7EC"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "线",
+        "canonical": "#E3E7EC"
+      },
+      "night-line": {
+        "role": "neutral",
+        "displayName": "夜线",
+        "canonical": "#2A2E36"
+      },
+      "morandi-ok": {
+        "role": "tertiary",
+        "displayName": "莫兰迪绿",
+        "canonical": "#1F9D61",
+        "tonalRamp": [
+          "#14523A",
+          "#187A4E",
+          "#1F9D61",
+          "#3E9E6F",
+          "#5FB184",
+          "#84C6A0",
+          "#AFDCC3",
+          "#E2F2EA"
+        ]
+      },
+      "morandi-peak": {
+        "role": "tertiary",
+        "displayName": "莫兰迪橙（高峰）",
+        "canonical": "#C77E1E",
+        "tonalRamp": [
+          "#6B4410",
+          "#8A5A16",
+          "#C77E1E",
+          "#D9963C",
+          "#E2AC60",
+          "#EBC488",
+          "#F3DAB4",
+          "#FAF0E0"
+        ]
+      },
+      "morandi-danger": {
+        "role": "tertiary",
+        "displayName": "莫兰迪红",
+        "canonical": "#D14B4B",
+        "tonalRamp": [
+          "#6E2626",
+          "#933636",
+          "#D14B4B",
+          "#E06A6A",
+          "#E88C8C",
+          "#F0AEAE",
+          "#F7D0D0",
+          "#FBEBEB"
+        ]
+      },
+      "morandi-info": {
+        "role": "tertiary",
+        "displayName": "莫兰迪蓝",
+        "canonical": "#3D74D6",
+        "tonalRamp": [
+          "#1F3D70",
+          "#2A5299",
+          "#3D74D6",
+          "#6E9AE8",
+          "#8FB4EE",
+          "#AFCBF3",
+          "#CFE0F8",
+          "#EBF2FC"
+        ]
+      },
+      "chart-secondary": {
+        "role": "secondary",
+        "displayName": "图表次系列紫",
+        "canonical": "#A377E8"
+      }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "页面主标题，22px/600。" },
-      "title": { "displayName": "Title", "purpose": "卡片与区块标题，15px/600。" },
-      "tile": { "displayName": "Tile", "purpose": "平台卡瓦片标题，13px/600。" },
-      "body": { "displayName": "Body", "purpose": "正文与控件文字，13px，根字号 14px。" },
-      "label": { "displayName": "Label", "purpose": "表单标签，12.5px。" },
-      "micro": { "displayName": "Micro", "purpose": "大写徽标，11px/500/+0.06em；全系统字号下限 12px 的唯一豁免档。" },
-      "num-xl": { "displayName": "Num XL", "purpose": "余额等大数字，IBM Plex Mono 28px/600。" },
-      "num-md": { "displayName": "Num MD", "purpose": "行内数值，IBM Plex Mono 13.5px。" }
+      "display": {
+        "displayName": "Display",
+        "purpose": "页面主标题，22px/600。"
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "卡片与区块标题，15px/600。"
+      },
+      "tile": {
+        "displayName": "Tile",
+        "purpose": "平台卡瓦片标题，13px/600。"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "正文与控件文字，13px，根字号 14px。"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "表单标签，12.5px。"
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "大写徽标，11px/500/+0.06em；全系统字号下限 12px 的唯一豁免档。"
+      },
+      "num-xl": {
+        "displayName": "Num XL",
+        "purpose": "余额等大数字，IBM Plex Mono 28px/600。"
+      },
+      "num-md": {
+        "displayName": "Num MD",
+        "purpose": "行内数值，IBM Plex Mono 13.5px。"
+      }
     },
     "shadows": [
-      { "name": "rail-card", "value": "0 1px 3px rgba(28,36,48,.05)", "purpose": "卡片、瓦片默认细影（dark: 0 1px 3px rgba(0,0,0,.4)）。" },
-      { "name": "mid", "value": "0 4px 20px rgba(28,36,48,.06)", "purpose": "中间态（dark: 0 4px 20px rgba(0,0,0,.5)）；token 表缺档，沿用原值。" },
-      { "name": "float", "value": "0 16px 40px -14px rgba(28,36,48,.14)", "purpose": "Dialog / Popover / DropdownMenu 浮层深影（dark: 0 16px 40px -12px rgba(0,0,0,.55)）。" },
-      { "name": "live-halo", "value": "0 0 18px -6px rgba(139,92,217,.55)", "purpose": "活动节点紫色光晕，仅 dark，状态标记非装饰。" }
+      {
+        "name": "rail-card",
+        "value": "0 1px 3px rgba(28,36,48,.05)",
+        "purpose": "卡片、瓦片默认细影（dark: 0 1px 3px rgba(0,0,0,.4)）。"
+      },
+      {
+        "name": "mid",
+        "value": "0 4px 20px rgba(28,36,48,.06)",
+        "purpose": "中间态（dark: 0 4px 20px rgba(0,0,0,.5)）；token 表缺档，沿用原值。"
+      },
+      {
+        "name": "float",
+        "value": "0 16px 40px -14px rgba(28,36,48,.14)",
+        "purpose": "Dialog / Popover / DropdownMenu 浮层深影（dark: 0 16px 40px -12px rgba(0,0,0,.55)）。"
+      },
+      {
+        "name": "live-halo",
+        "value": "0 0 18px -6px rgba(139,92,217,.55)",
+        "purpose": "活动节点紫色光晕，仅 dark，状态标记非装饰。"
+      }
     ],
     "motion": [
-      { "name": "fast", "value": "140ms", "purpose": "hover 等快速状态反馈。" },
-      { "name": "base", "value": "180ms", "purpose": "默认过渡。" },
-      { "name": "slow", "value": "260ms", "purpose": "弹层进出。" },
-      { "name": "breathe", "value": "3000ms", "purpose": "呼吸态（活动指示循环）。" },
-      { "name": "ease-standard", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "默认缓动。" },
-      { "name": "ease-exit", "value": "cubic-bezier(0.4, 0, 1, 1)", "purpose": "退场缓动。" }
+      {
+        "name": "fast",
+        "value": "140ms",
+        "purpose": "hover 等快速状态反馈。"
+      },
+      {
+        "name": "base",
+        "value": "180ms",
+        "purpose": "默认过渡。"
+      },
+      {
+        "name": "slow",
+        "value": "260ms",
+        "purpose": "弹层进出。"
+      },
+      {
+        "name": "breathe",
+        "value": "3000ms",
+        "purpose": "呼吸态（活动指示循环）。"
+      },
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "默认缓动。"
+      },
+      {
+        "name": "ease-exit",
+        "value": "cubic-bezier(0.4, 0, 1, 1)",
+        "purpose": "退场缓动。"
+      }
     ],
     "breakpoints": [
-      { "name": "narrow", "value": "940px" }
+      {
+        "name": "narrow",
+        "value": "940px"
+      }
     ]
   },
   "components": [
@@ -124,11 +347,31 @@
       "字号下限 12px，根字号 14px"
     ],
     "rules": [
-      { "name": "The One Voice Rule", "body": "饱和紫是唯一高声部，任何一屏 ≤10% 面积。状态色只许表状态，禁当装饰。", "section": "colors" },
-      { "name": "The Wash Rule", "body": "hover / 选中淡底一律用 accent-wash token，禁止从 --primary 现场混色——dark 下混出近黑不可见（select.tsx 先例）。", "section": "colors" },
-      { "name": "The Dark-Lift Rule", "body": "dark 模式语义色全体调亮一档保 4.5:1；新加颜色必须给两模式各验一次对比度。", "section": "colors" },
-      { "name": "The Mono-Is-Data Rule", "body": "数值、协议名、密钥、模型名一律 IBM Plex Mono；正文叙述禁用等宽。", "section": "typography" },
-      { "name": "The 12px Floor Rule", "body": "任何新文字不得低于 12px，micro 档只给大写徽标用。", "section": "typography" }
+      {
+        "name": "The One Voice Rule",
+        "body": "饱和紫是唯一高声部，任何一屏 ≤10% 面积。状态色只许表状态，禁当装饰。",
+        "section": "colors"
+      },
+      {
+        "name": "The Wash Rule",
+        "body": "hover / 选中淡底一律用 accent-wash token，禁止从 --primary 现场混色——dark 下混出近黑不可见（select.tsx 先例）。",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark-Lift Rule",
+        "body": "dark 模式语义色全体调亮一档保 4.5:1；新加颜色必须给两模式各验一次对比度。",
+        "section": "colors"
+      },
+      {
+        "name": "The Mono-Is-Data Rule",
+        "body": "数值、协议名、密钥、模型名一律 IBM Plex Mono；正文叙述禁用等宽。",
+        "section": "typography"
+      },
+      {
+        "name": "The 12px Floor Rule",
+        "body": "任何新文字不得低于 12px，micro 档只给大写徽标用。",
+        "section": "typography"
+      }
     ],
     "dos": [
       "Do 改色先改 design/tokens/tokens.json 跑 yarn tokens，组件样式挂在主题变量上。",
