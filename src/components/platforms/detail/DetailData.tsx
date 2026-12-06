@@ -48,7 +48,7 @@ export function DetailData({ platform: p, col3Extra }: { platform: Platform; col
     return () => { alive = false; };
   }, [p.platform_type]);
   const estPlan = useMemo(() => parseEstCodingPlan(p.est_coding_plan), [p.est_coding_plan]);
-  const isSubscription = p.platform_type === "claude_code" || codingProtocol === p.platform_type || (estPlan !== null && estPlan.tiers.length > 0);
+  const isSubscription = codingProtocol === p.platform_type || (estPlan !== null && estPlan.tiers.length > 0);
 
   // 窗口相关：统计 + 模型分布
   useEffect(() => {

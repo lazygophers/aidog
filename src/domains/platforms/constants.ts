@@ -42,7 +42,7 @@ export const PROTOCOL_LABELS: Partial<Record<Protocol, string>> = {
  *  跨层对称：Rust `Protocol::endpoints_locked()`（gateway/models/protocol.rs）为唯一真值，
  *  本集合必须与其 matches! 分支一致，禁单侧改。 MiniMax 家族支持用户配置端点。 */
 export const ENDPOINTS_LOCKED_PROTOCOLS: ReadonlySet<Protocol> = new Set<Protocol>([
-  "mock", "claude_code",
+  "mock",
   "glm", "glm_coding", "glm_en", "glm_coding_en", "kimi", "kimi_en", "kimi_coding",
   "codex", "cline", "cline_pass", "bailian", "bailian_en", "bailian_coding", "bailian_coding_en",
   "deepseek", "stepfun", "stepfun_en", "doubao", "byteplus",

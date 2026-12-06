@@ -193,8 +193,8 @@ pub(crate) async fn fetch_model_ids(
         // 不经代理出站 body 构造 seam，无字段留痕（票 10）。
     };
 
-    // Mock / Claude Code 透传平台无真实上游模型列表，不拉取模型
-    if matches!(protocol, Protocol::Mock | Protocol::ClaudeCode) {
+    // Mock 平台无真实上游模型列表，不拉取模型
+    if matches!(protocol, Protocol::Mock) {
         return Ok(Vec::new());
     }
 
@@ -371,7 +371,7 @@ pub(crate) async fn plugin_refresh_models_inner(
 }
 
 /// 获准端点：preset 的 endpoints.default 首条 → (protocol, base_url)。
-/// 宿主协议词表外（Unknown）或 mock / claude_code 端点不支持模型发现。
+/// 宿主协议词表外（Unknown）或 mock 端点不支持模型发现。
 fn approved_endpoint(preset_data: &str) -> Result<(Protocol, String), FetchModelsError> {
     let fail = |m: String| FetchModelsError::from_status(0, m);
     let doc: serde_json::Value =
@@ -389,7 +389,7 @@ fn approved_endpoint(preset_data: &str) -> Result<(Protocol, String), FetchModel
     let protocol = Protocol::from_db_str(protocol_raw);
     if matches!(
         protocol,
-        Protocol::Unknown | Protocol::Mock | Protocol::ClaudeCode
+        Protocol::Unknown | Protocol::Mock
     ) {
         return Err(fail(format!(
             "protocol not supported for model discovery: {protocol_raw}"

@@ -23,9 +23,6 @@ pub enum Protocol {
     // ── 平台类型（仅作为平台主协议，不作为 endpoint 协议）──
     #[serde(rename = "mock")]
     Mock,
-    /// Claude Code 原始订阅平台（纯透传，客户端自带 OAuth 认证）
-    #[serde(rename = "claude_code")]
-    ClaudeCode,
     #[serde(rename = "glm")]
     Glm,
     /// 智谱 GLM Coding Plan 独立协议（PRD 07-09 D1）：编码套餐端点
@@ -314,7 +311,7 @@ impl Protocol {
         use Protocol::*;
         matches!(
             self,
-            Mock | ClaudeCode
+            Mock
                 | Glm
                 | GlmCoding
                 | GlmEn
@@ -414,7 +411,6 @@ mod test_endpoints_locked {
             ("qianfan_coding", true),
             ("xiaomi_mimo", true),
             ("mock", true),
-            ("claude_code", true),
             ("devin", true),
             ("passthrough", true),
             ("anthropic", false),

@@ -251,14 +251,14 @@ export function quotaScriptIndexSync(protocol: string): { loaded: boolean; varia
 }
 
 /** 该平台是否具备配额查询入口（quota-scripts T6：registry 有变体或带自定义脚本）。
- *  索引未就绪回落旧启发式（mock/claude_code 排除 —— 两协议本就无脚本，回落等价）。
+ *  索引未就绪回落旧启发式（mock 排除 —— 该协议本就无脚本，回落等价）。
  *  消费点：PlatformRow.quotaCapable（刷新按钮 / 余额区渲染门控）。
  *  manual 配额方式（quota-ia 票 03/07）恒 false：脚本侧整体不生效（刷新按钮隐藏、
  *  余额区不渲染冻结的 est_balance，卡片只走预算块）。 */
 export function platformHasQuotaScript(p: { platform_type: string; extra?: string; quota_source?: string }): boolean {
   if (p.quota_source === "manual") return false;
   const idx = quotaScriptIndexSync(p.platform_type);
-  if (!idx.loaded) return p.platform_type !== "mock" && p.platform_type !== "claude_code";
+  if (!idx.loaded) return p.platform_type !== "mock";
   return idx.variants.length > 0 || hasCustomQuotaScript(p.extra ?? "");
 }
 
@@ -297,7 +297,7 @@ function pickModelsBranch<T>(
 /** endpoint 协议 → 默认客户端形态（registry 已不存 client_type 字段，缺省按此派生）。
  *  与 Rust `aidog_db::registry::derive_client_type` 对称（跨层一致）。
  *  anthropic → claude_code、openai 系 → codex_tui、其余（gemini / typesafe / 未知）→ default。
- *  仅例外平台在 preset endpoint 显式标注（如官方 claude_code 直连端点标 default 不模拟）。 */
+ *  仅例外平台在 preset endpoint 显式标注（如官方 anthropic 直连端点标 default 不模拟）。 */
 export function clientTypeForProtocol(protocol: string): ClientType {
   if (isOpenAIFamilyProtocol(protocol)) return "codex_tui";
   return protocol === "anthropic" ? "claude_code" : "default";

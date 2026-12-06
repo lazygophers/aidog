@@ -114,8 +114,7 @@ export interface PlatformFormState {
   /** 全局自定义槽位定义（null = 未加载，此时保存不清孤儿键）。 */
   customSlotDefs: CustomSlotDef[] | null;
   isMock: boolean;
-  isPassthrough: boolean;
-  /** 自定义透传协议（passthrough，非 claude_code 订阅透传）：专属编辑器门 + 模型槽/测试全隐藏。 */
+  /** 自定义透传协议（passthrough）：专属编辑器门 + 模型槽/测试全隐藏。 */
   isPassThrough: boolean;
   keyOptional: boolean;
   apiKeyMissing: boolean;
@@ -225,9 +224,6 @@ export function usePlatformForm(listDeps: PlatformFormListDeps): PlatformFormSta
   const [expiryEnabled, setExpiryEnabled] = useState(false);
 
   const isMock = protocol === "mock";
-  // Claude Code 订阅纯透传：客户端自带订阅 OAuth 认证，aidog 原样转发。
-  // 仅需 base_url（host 根），api_key 可空，隐藏 endpoints/models 编辑。
-  const isPassthrough = protocol === "claude_code";
   // 自定义透传：用户定义 base_url + apikey 注入 header，其余原样转发（共识稿 2026-10-08）。
   const isPassThrough = protocol === "passthrough";
   // OpenCode Zen：免费匿名访问（api_key 留空时 proxy 兜底 $opencode），全程不校验 key 存在。
@@ -673,7 +669,7 @@ export function usePlatformForm(listDeps: PlatformFormListDeps): PlatformFormSta
     windowsTz, setWindowsTz,
     expiryEnabled, setExpiryEnabled,
     customSlotDefs,
-    isMock, isPassthrough, isPassThrough, keyOptional, apiKeyMissing,
+    isMock, isPassThrough, keyOptional, apiKeyMissing,
     resetForm, openCreatePlatform, handleEdit, handleDuplicate, handleProtocolChange,
     handleModelsChange, handleFetchModels, handleFillAll, buildModelsPayload,
     handleSave, handleViewLogs, applyPaste, runBatchCreateFromPaste,

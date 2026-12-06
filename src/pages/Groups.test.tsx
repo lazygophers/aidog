@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor } from "../test/render";
 
 const plat = { id: 11, name: "P11", platform_type: "openai", base_url: "https://example.test", status: "enabled", enabled: true, models: {}, available_models: ["m1"], extra: "{}" };
 // 批量操作四流程（票 08）+ 平台列表刷新计数的可控 mock。
-// platList 可变：批次 5 的新用例在自身内追加 claude_code 平台（跑完恢复），不影响既有用例。
+// platList 可变：批次 5 的新用例在自身内追加带 api_key 平台（跑完恢复），不影响既有用例。
 const platList: Record<string, unknown>[] = [];
 const listMock = vi.hoisted(() => vi.fn(async () => platList));
 const batchMocks = vi.hoisted(() => ({
@@ -34,8 +34,8 @@ const modelTestMock = vi.hoisted(() => ({ test: vi.fn(async () => ({ success: tr
 const quotaMock = vi.hoisted(() => ({ query: vi.fn(async () => ({ success: true })) }));
 const setUiExtraMock = vi.hoisted(() => vi.fn(async () => {}));
 const plat2 = { ...plat, id: 12, name: "P12" };
-// claude_code 订阅平台（solo 组成校验 + quota 自动初拉 + 行展开持久化回灌）。
-const platcc = { ...plat, id: 13, name: "PCC", platform_type: "claude_code", api_key: "sk-test", extra: '{"_ui_expand_grp":true}' };
+// 带 api_key 的平台（quota 自动初拉 + 行展开持久化回灌）。
+const platcc = { ...plat, id: 13, name: "PCC", api_key: "sk-test", extra: '{"_ui_expand_grp":true}' };
 const g1 = {
   group: { id: 1, name: "First", group_key: "k1", routing_mode: "failover", is_default: false },
   platforms: [plat, plat2].map((platform, i) => ({ platform, priority: i + 1, weight: 1, level_priority: 5 })),
@@ -754,7 +754,7 @@ describe("批次 5 — 分组菜单（删除 / 默认 / 清理 / 一键测试）
   });
 });
 
-describe("批次 5 — claude_code solo 组成校验 + quota 自动初拉 + 行展开回灌", () => {
+describe("批次 5 — quota 自动初拉 + 行展开回灌", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} unobserve() {} });
@@ -764,7 +764,7 @@ describe("批次 5 — claude_code solo 组成校验 + quota 自动初拉 + 行�
     Element.prototype.scrollIntoView ??= () => {};
   });
 
-  it("移组目标含 cc 平台且组成 >1 → 前端拦截 toast，不发批量请求", async () => {
+  it("api_key 平台：quota 自动初拉 + 行展开持久化回灌", async () => {
     platList.push(platcc);
     g1.platforms.push({ platform: platcc, priority: 3, weight: 1, level_priority: 5 });
     try {
@@ -777,16 +777,6 @@ describe("批次 5 — claude_code solo 组成校验 + quota 自动初拉 + 行�
       const section = document.querySelector<HTMLElement>("[data-group-id='1']")!;
       if (section.getAttribute("data-expanded") !== "true") fireEvent.click(section.querySelector("[data-testid='group-section-chev']")!);
       await waitFor(() => expect(section.querySelector("[data-platform-id='13'] [data-testid='row-detail']")).toBeTruthy());
-      // 批量移组 → solo 拦截
-      fireEvent.click(section.querySelector("[data-testid='group-batch-start']")!);
-      fireEvent.click(await screen.findByText(/selectAll|全选|Select all/i));
-      fireEvent.click(await screen.findByText("group.batchMoveGroup"));
-      expect(await screen.findByText("group.batchMoveGroupTitle")).toBeTruthy();
-      const select = screen.getAllByTestId("native-select").find(s => Array.from((s as HTMLSelectElement).options).some(o => o.value === "2"))!;
-      fireEvent.change(select, { target: { value: "2" } });
-      fireEvent.click(await screen.findByText(/batchMoveGroupConfirm/));
-      await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ ok: false, text: expect.stringContaining("group.soloHint") })));
-      expect(batchMocks.batchMoveGroup).not.toHaveBeenCalled();
     } finally {
       platList.pop();
       g1.platforms.pop();

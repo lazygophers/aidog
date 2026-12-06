@@ -17,9 +17,7 @@ fn opencode_zen_fallback_non_zen_passthrough_empty() {
     assert_eq!(opencode_zen_fallback("", false), "");
 }
 
-// ── 透传分支不调 convert_request（结构性确认）──
-// ClaudeCode 命中拦截分支后直接 return handle_passthrough，
-// handle_passthrough 不引用 convert_request / build_upstream_headers / apply_client_headers。
+// ── 同协议透传条件 ──
 #[test]
 fn same_protocol_passthrough_condition() {
     // 入站 anthropic + 平台显式 anthropic 端点 → 透传

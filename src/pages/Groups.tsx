@@ -412,25 +412,10 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [platforms]);
 
-  /** BatchMoveGroupModal 确认：调 batch_move_group → toast → 刷新 → 关 modal → batchDoneSignal。
-   *  claude_code 订阅独占分组：前端先按目标组合组成拦截（后端 batch_move_group 亦有硬校验兜底）。 */
+  /** BatchMoveGroupModal 确认：调 batch_move_group → toast → 刷新 → 关 modal → batchDoneSignal。 */
   const confirmBatchMoveGroup = useCallback(async (targetGroupId: number, mode: "move" | "add") => {
     if (!batchMoveGroupTarget) return;
     const ids = batchMoveGroupTarget.platforms.map(p => p.id);
-    // 目标组合并组成（move/add 语义下最终成员同集：现有 + 本次进入者）。
-    // claude_code 订阅独占分组：前端先按目标组合成拦截（API 前分支，独占校验不属于执行样板）。
-    const targetDetail = details.find(d => d.group.id === targetGroupId);
-    const composition = new Set<number>(ids);
-    targetDetail?.platforms.forEach(gp => composition.add(gp.platform.id));
-    const compositionCc = [...composition].some(id => {
-      const p = platforms.find(pp => pp.id === id) ?? batchMoveGroupTarget.platforms.find(pp => pp.id === id);
-      return p?.platform_type === "claude_code";
-    });
-    if (compositionCc && composition.size > 1) {
-      onToast?.({ text: t("group.soloHint", "Claude Code subscription platform must be in a solo group — no other platforms allowed"), ok: false });
-      setTimeout(() => onToast?.(null), 3000);
-      return;
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     batchMoveGroup.runBatch({
       api: () => platformApi.batchMoveGroup(ids, targetGroupId, mode),
@@ -441,7 +426,7 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       failPrefix: t("group.batchMoveGroupFailed", "Batch move failed"),
       onSuccess: () => setBatchDoneSignal(n => n + 1),
     });
-  }, [batchMoveGroupTarget, batchMoveGroup, t, onToast]);
+  }, [batchMoveGroupTarget, batchMoveGroup, t]);
 
   // 分组上下文 card actions（按 gid 派生）：onDelete 改为「移除」语义（删 vs 移出二分）。
   // 拖拽 no-op（分组内禁拖拽）。

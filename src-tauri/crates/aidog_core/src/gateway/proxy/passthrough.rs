@@ -5,30 +5,26 @@ use super::*;
 /// relay_passthrough 内单点设，禁 caller 重复设 guard.record_*（曾致 flush 跳过 user_response_body 回写 bug）。
 pub(crate) struct PassthroughOpts<'a> {
     /// 写入 log.source_protocol / log.target_protocol。
-    /// - handle_passthrough: "claude_code"
     pub protocol_tag: &'static str,
     /// 是否提取 usage（非流式 extract_usage / 流式 feed_sse_usage）。
-    /// handle=true（claude_code 订阅需 token 落库）。
     pub extract_usage: bool,
     /// 流式上游 chunk error 时合成 anthropic `message_stop` 干净收尾。
-    /// handle=true（wire=anthropic，避免 CC "error decoding response body"）。
+    /// 现无 true 调用方（原订阅透传已下线）。
     pub stream_error_msg_stop: bool,
     /// 流式静默超 `IDLE_PING_INTERVAL` 时自发 anthropic ping 帧。
-    /// handle=true（wire=anthropic，上游若长思考期间不发 ping，客户端 300s 静默即 abort）。
+    /// 现无 true 调用方（原订阅透传已下线）。
     /// 转换分支的同一兜底在 `finish.rs::finish_stream`，两处共用 `stream::with_idle_ping`。
     pub idle_ping: bool,
     /// 剥入站认证头（authorization / x-api-key / api-key / x-goog-api-key）。
     /// 透传平台专用（ADR 0008：认证完全由平台配置接管，客户端带来的 key 一律不外泄）；
-    /// 其余透传分支 false（claude_code 客户端自带 OAuth，须原样转发）。
+    /// 其余透传分支 false。
     pub strip_inbound_auth: bool,
     /// 注入的认证头 `(头名, 已填 key 的值)`。日志记录时该头值脱敏（scheme 保留、key 置 [REDACTED]）。
     /// 透传平台专用；api_key 为空时 None（只剥不注，strip_inbound_auth 仍生效）。
     pub auth_inject: Option<(String, String)>,
-    /// 透传平台（platform_id, 名称）：Some 时本次转发记一条真实 ProxyAttempt（路由画布据此连响应）；
-    /// claude_code 订阅透传为 None（不属于平台路由）。
+    /// 透传平台（platform_id, 名称）：Some 时本次转发记一条真实 ProxyAttempt（路由画布据此连响应）。
     pub attempt_platform: Option<(u64, String)>,
-    /// 透传平台行 extra JSON（issue #64 T04：出站按平台归属判定代理）；无平台分支
-    /// （claude_code 订阅透传）为 None（非平台归属）。
+    /// 透传平台行 extra JSON（issue #64 T04：出站按平台归属判定代理）；无平台分支为 None（非平台归属）。
     pub platform_extra: Option<&'a str>,
 }
 
@@ -46,50 +42,6 @@ fn push_passthrough_attempt(log: &mut ProxyLog, opts: &PassthroughOpts<'_>, stat
         ttfb_ms: (status_code != 0).then_some(ms),
         ..Default::default()
     });
-}
-
-/// Claude Code 订阅平台纯透传：把客户端原始请求 1:1 relay 到 base_url，原样返回响应，记 proxy_log。
-/// 不做任何协议 / header / 认证转换；客户端自带订阅 OAuth header。
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn handle_passthrough(
-    state: &Arc<ProxyState>,
-    log: &mut ProxyLog,
-    log_settings: &ProxyLogSettings,
-    orig_method: axum::http::Method,
-    orig_uri: axum::http::Uri,
-    orig_headers: axum::http::HeaderMap,
-    bytes: axum::body::Bytes,
-    base_url: &str,
-    platform_extra: Option<&str>,
-    start: std::time::Instant,
-    lang: Lang,
-) -> Response {
-    // 目标 URL = base_url(host 根) + 客户端原始 path(+query)
-    let url = build_passthrough_url(base_url, &orig_uri);
-    let opts = PassthroughOpts {
-        protocol_tag: "claude_code",
-        extract_usage: true,
-        stream_error_msg_stop: true,
-        idle_ping: true,
-        strip_inbound_auth: false,
-        auth_inject: None,
-        attempt_platform: None,
-        // claude_code 订阅透传出站同样按该平台开关判定（issue #64：平台开关覆盖该平台全部出站）。
-        platform_extra,
-    };
-    relay_passthrough(
-        state,
-        log,
-        log_settings,
-        url,
-        orig_method,
-        orig_headers,
-        bytes,
-        start,
-        lang,
-        &opts,
-    )
-    .await
 }
 
 /// 日志列 `upstream_request_headers` 的装配（透传形态：redact authorization + 用户自定义
@@ -122,7 +74,7 @@ pub(crate) fn passthrough_request_headers_json_for_log(
 
 /// 透传共享骨架：URL → http client → headers → send → resp headers → 非流式 relay / 流式 StreamLogGuard。
 ///
-/// ponytail: 抽自 handle_passthrough / forward_passthrough_to_orig_host 的高重合度（~95%）骨架，
+/// ponytail: 抽自两个透传 caller 的高重合度（~95%）骨架，
 /// 差异项由 opts 携带；StreamLogGuard.record_upstream_body / record_client_body 单点设于此处
 /// （消除两 caller 各写一遍的双写漂移 —— 曾因 forward 误设 false 致 user_response_body 永空 bug，memory symmetric-body-cap）。
 ///
@@ -162,7 +114,7 @@ async fn relay_passthrough(
     };
     // 透传出站归属：平台分支带 extra（读 `extra.proxy_enabled`，issue #64 T04；
     // 空白 extra = 平台缺省直连，不回落 others_enabled——review 需求轴 3）；
-    // 无平台分支（claude_code 订阅透传）= 非平台归属（读「其它请求使用代理」）。
+    // 无平台分支 = 非平台归属（读「其它请求使用代理」）。
     // 判定收口 scoped_use_proxy（review 判断项 1，与 build_http_client_scoped 同源）。
     let use_proxy = super::http_client::scoped_use_proxy(&proxy_client, opts.platform_extra);
     let client = super::http_client::build_http_client(&proxy_client, req_timeout, conn_timeout, use_proxy)
@@ -187,13 +139,7 @@ async fn relay_passthrough(
 
     let method = match reqwest::Method::from_bytes(orig_method.as_str().as_bytes()) {
         Ok(m) => m,
-        Err(_) => {
-            if opts.protocol_tag == "claude_code" {
-                reqwest::Method::POST
-            } else {
-                reqwest::Method::GET
-            }
-        }
+        Err(_) => reqwest::Method::GET,
     };
     let mut req_builder = client.request(method, &url).body(bytes.to_vec());
     req_builder = req_builder.headers(fwd_headers);

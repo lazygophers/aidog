@@ -24,7 +24,7 @@ import { Alert } from "@/components/ui/alert";
 // ponytail: 抽到 formSections.tsx 以控制本文件行数；主组件仅消费 props 派发。
 import {
   FormSection, ApiKeyField,
-  DevinConfigSection, PassthroughConfigSection, PassThroughSection, EndpointsSection,
+  DevinConfigSection, PassThroughSection, EndpointsSection,
   BreakerSection, PeakSection, RateLimitsSection, GroupAssignSection,
   ExpirySection, QuotaSection, DirectModelsSection, AppbuilderKeySection, ClientWhitelistSection,
   ProxyEnabledSection,
@@ -43,7 +43,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const {
     draft, patch,
     editing, showPaste, pasteInitialText, setShowPaste, setPasteInitialText,
-    isMock, isPassthrough, isPassThrough, keyOptional, apiKeyMissing,
+    isMock, isPassThrough, keyOptional, apiKeyMissing,
     showKey, setShowKey,
     batchPreviewKeys, handleApiKeyChange, previewNames,
     quotaVariants, handleQuotaVariantChange, setQuotaSourceExplicit,
@@ -70,16 +70,16 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
 
   // ── 高级设置 tab（2026-10-20 拆 7 tab）：内容全被条件隐藏的 tab 不进列表；只剩 1 个 → 不出条直接平铺 ──
   const advTabs = [
-    ...(!isMock && !isPassthrough && !isPassThrough ? [{ id: "quota", label: t("platform.tabQuota", "Quota Query") }] : []),
-    ...(!isMock && !isPassthrough && !isPassThrough ? [{ id: "timemodels", label: t("platform.tabTimemodels", "Time-based models") }] : []),
-    ...(!isMock && !isPassthrough && !isPassThrough ? [{ id: "peak", label: t("platform.tabPeak", "Peak hours multiplier") }] : []),
-    ...(!isMock && !isPassthrough && !isPassThrough ? [{ id: "direct", label: t("platform.tabDirect", "Direct models") }] : []),
+    ...(!isMock && !isPassThrough ? [{ id: "quota", label: t("platform.tabQuota", "Quota Query") }] : []),
+    ...(!isMock && !isPassThrough ? [{ id: "timemodels", label: t("platform.tabTimemodels", "Time-based models") }] : []),
+    ...(!isMock && !isPassThrough ? [{ id: "peak", label: t("platform.tabPeak", "Peak hours multiplier") }] : []),
+    ...(!isMock && !isPassThrough ? [{ id: "direct", label: t("platform.tabDirect", "Direct models") }] : []),
     ...(protocol === "qianfan" ? [{ id: "appbuilder", label: t("platform.tabAppbuilder", "AppBuilder") }] : []),
-    ...(!isPassthrough && !isPassThrough ? [{ id: "ratelimits", label: t("platform.tabRateLimits", "Rate Limits") }] : []),
-    ...(!isPassthrough && !isPassThrough ? [{ id: "breaker", label: t("platform.tabBreaker", "Circuit breaker") }] : []),
+    ...(!isPassThrough ? [{ id: "ratelimits", label: t("platform.tabRateLimits", "Rate Limits") }] : []),
+    ...(!isPassThrough ? [{ id: "breaker", label: t("platform.tabBreaker", "Circuit breaker") }] : []),
     ...(!isMock ? [{ id: "clients", label: t("platform.tabClients", "Client allowlist") }] : []),
     { id: "expiry", label: t("platform.tabExpiry", "Expires at") },
-    ...(!isPassthrough ? [{ id: "group", label: t("platform.tabGroupAssign", "Group Assignment") }] : []),
+    { id: "group", label: t("platform.tabGroupAssign", "Group Assignment") },
   ];
   const [advTab, setAdvTab] = useState("quota");
   const activeAdvTab = advTabs.some(x => x.id === advTab) ? advTab : advTabs[0].id;
@@ -148,7 +148,6 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
             disabled={!name || protocol === "unknown" || (protocol === "qianfan_coding" && !validSubscriptionStartDate(parseSubscriptionStartDate(extra)))
               // passthrough（自定义透传）：base_url 与 api_key 都必填（共识稿 §2）
               || (isPassThrough ? (endpoints.length === 0 || !apiKey)
-              : isPassthrough ? endpoints.length === 0
               : (!isMock && !keyOptional && (endpoints.length === 0 || !apiKey)))}>
             {editing
               ? t("action.save")
@@ -218,15 +217,6 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
           <DevinConfigSection config={draft.devinConfig} onChange={patchOf("devinConfig")} t={t} />
         )}
 
-        {/* Claude Code 订阅（透传）配置：仅 base_url（host 根）+ 可空 api_key */}
-        {isPassthrough && (
-          <PassthroughConfigSection
-            draft={draft} patch={patch}
-            showKey={showKey} setShowKey={setShowKey}
-            t={t}
-          />
-        )}
-
         {/* 自定义透传（passthrough）配置：base_url + apikey + 认证 header 预设（共识稿 §2） */}
         {isPassThrough && (
           <PassThroughSection
@@ -237,7 +227,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
         )}
 
         {/* Protocol Endpoints（mock / 透传平台隐藏，无可编辑上游） */}
-        {!isMock && !isPassthrough && !isPassThrough && (
+        {!isMock && !isPassThrough && (
         <>
         <EndpointsSection draft={draft} patch={patch} protocol={protocol} t={t} />
 
@@ -254,7 +244,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
 
         {/* 多 key 批量创建实时预览（创建态 + 非 keyOptional + 多 key 时触发，D1/D2/D3）。
             只读确认：name 自动生成 `{base}-{key尾4位}` 撞名追号，确认后复用 runBatchCreateFromPaste。 */}
-        {batchPreviewKeys && batchPreviewKeys.length > 1 && !isMock && !isPassthrough && !isPassThrough && !keyOptional && (
+        {batchPreviewKeys && batchPreviewKeys.length > 1 && !isMock && !isPassThrough && !keyOptional && (
           <MultiKeyPreview
             keys={batchPreviewKeys}
             previewNames={previewNames}
@@ -298,7 +288,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
         )}
         {/* 配额查询（quota-ia 票 03；2026-10-20 从计费 tab 拆出独立 tab）：Tab「自动脚本 / 手动预算」互斥；
             表单内切换只弹确认 + 记忆目标，清空在保存时由后端执行。mock / 透传无上游配额，整块不渲染。 */}
-        {!isMock && !isPassthrough && !isPassThrough && (advTabs.length === 1 || activeAdvTab === "quota") && (
+        {!isMock && !isPassThrough && (advTabs.length === 1 || activeAdvTab === "quota") && (
           <QuotaSection
             onSourceChange={setQuotaSourceExplicit}
             protocol={protocol}
@@ -314,7 +304,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
         )}
 
         {/* 高峰时段倍率（2026-10-20 从计费 tab 拆出；仅编辑态可配；空数组 = 用 preset 默认 / 1.0） */}
-        {!isPassthrough && !isPassThrough && (advTabs.length === 1 || activeAdvTab === "peak") && (
+        {!isPassThrough && (advTabs.length === 1 || activeAdvTab === "peak") && (
           <PeakSection
             draft={draft} patch={patch}
             tzMode={windowsTz} setTzMode={setWindowsTz}
@@ -326,7 +316,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
         )}
 
         {/* 直通模型（直接模型转发）：extra.direct_models；仅编辑态可配（声明即生效），mock 无路由不渲染 */}
-        {!isMock && !isPassthrough && !isPassThrough && (advTabs.length === 1 || activeAdvTab === "direct") && (
+        {!isMock && !isPassThrough && (advTabs.length === 1 || activeAdvTab === "direct") && (
           <DirectModelsSection
             draft={draft} patch={patch}
             availableModels={availableModels} protocol={protocol}
@@ -343,7 +333,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
         )}
 
         {/* 时段档（时段模型切换）：独立 tab，2026-10-08 二轮裁决（原塞计费 tab） */}
-        {(!isMock && !isPassthrough && !isPassThrough) && (advTabs.length === 1 || activeAdvTab === "timemodels") && (
+        {(!isMock && !isPassThrough) && (advTabs.length === 1 || activeAdvTab === "timemodels") && (
           <>
         <ModelsMatrixSection
           columns="time"
@@ -363,12 +353,12 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
           </>
         )}
         {/* 限频（2026-10-20 从稳定性 tab 拆出；rate-limit-aware 票 04：extra.rate_limits / extra.quota_windows） */}
-        {!isPassthrough && !isPassThrough && (advTabs.length === 1 || activeAdvTab === "ratelimits") && (
+        {!isPassThrough && (advTabs.length === 1 || activeAdvTab === "ratelimits") && (
           <RateLimitsSection draft={draft} patch={patch} protocol={protocol} modelOptions={allConfiguredModelValues({ models, extra: serializePlatformTimeWindows("", draft.timeModels) })} platformCalendar={platformCalendar} t={t} />
         )}
 
         {/* 熔断（2026-10-20 从稳定性 tab 拆出）：Circuit Breaker 覆盖（仅编辑态可配；空 = 继承全局默认） */}
-        {!isPassthrough && !isPassThrough && (advTabs.length === 1 || activeAdvTab === "breaker") && (
+        {!isPassThrough && (advTabs.length === 1 || activeAdvTab === "breaker") && (
           <BreakerSection
             defaults={breakerDefaults}
             draft={draft} patch={patch}
@@ -395,8 +385,8 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
           />
         )}
 
-        {/* 分组归属（2026-10-20 从生命周期 tab 拆出；透传平台隐藏） */}
-        {!isPassthrough && (advTabs.length === 1 || activeAdvTab === "group") && (
+        {/* 分组归属（2026-10-20 从生命周期 tab 拆出） */}
+        {(advTabs.length === 1 || activeAdvTab === "group") && (
           <GroupAssignSection
             editing={editing} groupDetails={groupDetails}
             draft={draft} patch={patch}

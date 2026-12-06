@@ -143,14 +143,6 @@ describe("PlatformRow", () => {
         expect(screen.getByTestId("platform-row").textContent).toContain("Peak ×");
       } finally { metaCfg.v = prev; }
     });
-
-    it("订阅徽标: claude_code 协议显示、其它不显示", () => {
-      const { unmount } = render(<PlatformRow {...base} platform={{ ...platform, platform_type: "claude_code" } as never as Platform} />);
-      expect(screen.getByText("Subscription")).toBeTruthy();
-      unmount();
-      render(<PlatformRow {...base} />);
-      expect(screen.queryByText("Subscription")).toBeNull();
-    });
   });
 
   describe("「代理」徽标显隐（开关 × 全局代理地址，issue #64 T03）", () => {

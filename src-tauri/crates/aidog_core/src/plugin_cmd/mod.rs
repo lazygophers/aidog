@@ -566,6 +566,19 @@ async fn uninstall_with_root(db: &aidog_db::Db, root: &Path, package_id: String)
     Ok(())
 }
 
+/// 启动时一次性退役已下线的 `claude-code` 包（claude_code 订阅平台下线）：未装则空转（幂等）。
+pub(crate) async fn retire_claude_code_package(db: &aidog_db::Db, root: &Path) {
+    const ID: &str = "claude-code";
+    match aidog_db::get_plugin_package(db, ID.into()).await {
+        Ok(Some(_)) => match uninstall_with_root(db, root, ID.into()).await {
+            Ok(()) => tracing::info!("retired plugin package claude-code"),
+            Err(error) => tracing::warn!(%error, "retire plugin package claude-code failed"),
+        },
+        Ok(None) => {}
+        Err(error) => tracing::warn!(%error, "retire plugin package claude-code: lookup failed"),
+    }
+}
+
 crate::tauri_command! {
 /// 包级启停（#363）：emit registry-updated 让前端 defaults 文档缓存失效，
 /// 停用包的平台即从添加平台入口消失。

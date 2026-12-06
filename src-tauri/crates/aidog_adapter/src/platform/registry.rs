@@ -1988,7 +1988,7 @@ impl PlatformAdapter for ClineFamilyAdapter {
     }
 }
 
-/// Anthropic 家族基座（issue 89；成员 anthropic / claude_code 共用，成员差异见各成员 issue）。
+/// Anthropic 家族基座（issue 89；成员 anthropic 共用，成员差异见各成员 issue）。
 ///
 /// 官方文档核对日期：2026-11-23。
 /// - 协议与端点（`anthropic`）：Messages API `POST /v1/messages`，`model` 与 `messages`
@@ -2019,33 +2019,9 @@ impl PlatformAdapter for ClineFamilyAdapter {
 /// - 错误体：`{"type":"error","error":{"type":"<error type>","message":"..."}}`，状态码
 ///   400/401/403/404/405/409/413/429/500/529（overloaded）。框架 `classify_upstream_error`
 ///   已按该形状分类，无覆写。https://docs.anthropic.com/en/api/errors
-/// - `claude_code`（Claude Code 订阅）成员级核对（issue 150，核对日期 2026-11-27，
-///   依据官方文档镜像 claude-api 参考库缓存 2026-11-03，出处 URL 见段末）：
-///   订阅流量走官方 Messages API 同一协议面，`adapter_for("claude_code")` 指向本基座
-///   （与 `anthropic` 成员指针相同），继承 trait 默认 = 家族基座，无成员级覆写。
-///   `Protocol::ClaudeCode` 平台为透传平台（ADR 0008）：请求在 handler.rs 透传拦截分支
-///   1:1 relay（handler.rs:784 起，test_endpoint.rs 注释明示不引用 convert_request /
-///   build_upstream_headers），不经过 PlatformAdapter 转换链；认证由客户端 OAuth 自带，
-///   authorization / x-api-key 原样转发（passthrough.rs `strip_inbound_auth=false`），
-///   透传提取 usage 落 proxy_log（`extract_usage=true`）。逐项核对均与基座 anthropic 臂
-///   一致（同一 API）：请求字段（model / messages / max_tokens 必填，stream 缺省 false）；
-///   思考（现行模型 adaptive / disabled / between_tools 按模型而定，budget_tokens 已自
-///   4.6 之后模型移除，4.6 及更早仍接受）；工具（客户端 `tools[]` + 服务端
-///   `web_search_*` / `web_fetch_*` / `code_execution` 等，服务端工具错误以 HTTP 200 +
-///   错误结果块返回，不抛 HTTP 错误）；图片（base64 / url `source`；音视频输入官方
-///   Messages 文档未列 → 未证实，保持基座默认）；system（顶层字符串或内容块数组，可带
-///   cache_control）；max_tokens（per-model 上限，现行模型最高 128K，由 cap_max_tokens
-///   按 registry 条目裁剪）；usage / 错误体与状态码 / 流式事件集与 message_stop 结束
-///   同上列基座核对。官方出处：
-///   https://docs.anthropic.com/en/api/messages
-///   https://docs.anthropic.com/en/api/errors
-///   https://docs.anthropic.com/en/docs/claude-code/overview
-///   未证实（保持基座默认，不改行为）：订阅侧配额 / 计费专用请求头与响应字段、
-///   OAuth token 刷新语义（客户端自理，透传不触碰）。
 /// - `anthropic`（Anthropic 官方 API）成员级核对（issue 149，核对日期 2026-11-28，
-///   依据官方文档 raw markdown 直取，出处 URL 见段末）：API 平台（非透传，仅
-///   `Protocol::ClaudeCode` 走透传拦截），请求完整经过 PlatformAdapter 转换链，
-///   `adapter_for("anthropic")` 指向本基座（与 `claude_code` 成员指针相同），
+///   依据官方文档 raw markdown 直取，出处 URL 见段末）：API 平台（非透传），
+///   请求完整经过 PlatformAdapter 转换链，`adapter_for("anthropic")` 指向本基座，
 ///   零成员级覆写。复核与基座 anthropic 臂逐项一致：协议与端点（`POST /v1/messages`，
 ///   model / messages / max_tokens 必填）；思考（`{"type":"adaptive"}` / `{"type":"enabled"}`
 ///   带 `budget_tokens`——现行官方文案下限「at least 1,024」）/ `{"type":"disabled"}`）；
@@ -3054,7 +3030,6 @@ static REGISTRY: &[(&str, &dyn PlatformAdapter)] = &[
     ("bailian_us_global", &BAILIAN),
     ("bailian_us_local", &BAILIAN),
     ("byteplus", &ARK),
-    ("claude_code", &ANTHROPIC_FAMILY),
     ("cline", &CLINE),
     ("cline_pass", &CLINE),
     ("codex", &OPENAI),
@@ -3231,7 +3206,7 @@ mod compshare_family_tests {
     use super::*;
 
     #[test]
-    fn members_share_registered_family_adapter() {
+    fn anthropic_member_registered_distinct_from_openai() {
         let standard = lookup("compshare").unwrap();
         let coding = lookup("compshare_coding").unwrap();
         assert!(std::ptr::eq(standard, coding));
@@ -3417,9 +3392,6 @@ mod anthropic_family_tests {
     #[test]
     fn members_share_registered_family_adapter() {
         let anthropic = lookup("anthropic").expect("Anthropic adapter must be registered");
-        let claude_code = lookup("claude_code").expect("Claude Code adapter must be registered");
-
-        assert!(std::ptr::eq(anthropic, claude_code));
         assert!(!std::ptr::eq(anthropic, adapter_for("openai")));
     }
 }

@@ -25,7 +25,6 @@ vi.mock("./formSections", () => ({
     <button data-testid="apikey-toggle" onClick={() => onToggleShow()} />
   ),
   DevinConfigSection: () => null,
-  PassthroughConfigSection: () => null,
   PassThroughSection: () => null,
   EndpointsSection: () => null,
   BreakerSection: () => <div data-testid="breaker-section" />,
@@ -86,7 +85,7 @@ function state(original: "unknown" | "openai", protocol: string = original): Pla
       },
       patch: vi.fn(),
       showPaste: false, pasteInitialText: undefined, setShowPaste: vi.fn(), setPasteInitialText: vi.fn(),
-      isMock: false, isPassthrough: false, isPassThrough: false, keyOptional: false, apiKeyMissing: false,
+      isMock: false, isPassThrough: false, keyOptional: false, apiKeyMissing: false,
       showKey: false, setShowKey: vi.fn(),
       batchPreviewKeys: null, handleApiKeyChange: vi.fn(), previewNames: [],
       activeDropdown: null, setActiveDropdown: vi.fn(),
@@ -184,9 +183,9 @@ describe("PlatformEditForm advanced tabs (8-tab split)", () => {
 
   it("passthrough shows only clients + expiry tabs (透传同受白名单约束)", () => {
     const s = state("openai");
-    (s.form as { isPassthrough: boolean }).isPassthrough = true;
+    (s.form as { isPassThrough: boolean }).isPassThrough = true;
     render(<PlatformEditForm s={s} />);
-    expect(screen.getAllByRole("tab").map(b => b.textContent)).toEqual(["Client allowlist", "Expires at"]);
+    expect(screen.getAllByRole("tab").map(b => b.textContent)).toEqual(["Client allowlist", "Expires at", "Group Assignment"]);
   });
 });
 

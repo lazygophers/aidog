@@ -367,7 +367,7 @@ fn error_and_usage_defaults_match_legacy_helpers() {
     );
     assert_eq!((i, c), (10, 9));
     // 禁用路径不动：devin / passthrough 等无内置端点平台同样有默认实现
-    for code in ["devin", "newapi", "passthrough", "claude_code"] {
+    for code in ["devin", "newapi", "passthrough"] {
         assert!(super::lookup(code).is_some(), "code {code} 应有注册项");
     }
 }

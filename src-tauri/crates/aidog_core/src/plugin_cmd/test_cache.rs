@@ -130,3 +130,28 @@ async fn clear_cache_keeps_retired_version_pinned_by_in_flight_request() {
     assert!(version_dir(&root, "1.0.0").is_dir());
     drop(pin);
 }
+
+#[tokio::test]
+async fn retire_claude_code_package_removes_package_files_and_preset_rows_idempotently() {
+    use super::super::retire_claude_code_package;
+    let _home = HomeGuard::new();
+    let (db, _dir) = three_file_db().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("plugins");
+    install_acme(&db, &root, &tmp.path().join("src"), "1.0.0").await;
+    let dir = write_package(&tmp.path().join("cc-src"), &non_official_package("claude-code", &["claude-code/cc"]), false);
+    install_package_with_root(&db, &dir, &test_pubkey(), &[], &root).await.unwrap();
+    let preset_codes = |db: &aidog_db::Db| {
+        let db = db.clone();
+        async move { aidog_db::list_platform_presets(&db).await.unwrap().into_iter().map(|p| p.code).collect::<Vec<_>>() }
+    };
+    assert!(preset_codes(&db).await.contains(&"claude-code/cc".to_string()));
+
+    retire_claude_code_package(&db, &root).await;
+    assert!(aidog_db::get_plugin_package(&db, "claude-code".into()).await.unwrap().is_none());
+    assert!(!root.join("platform").join("claude-code").exists());
+    assert!(!preset_codes(&db).await.contains(&"claude-code/cc".to_string()), "镜像预设行随包清掉");
+    assert!(aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().is_some(), "其它包不动");
+
+    retire_claude_code_package(&db, &root).await; // 未装：空转不报错
+}

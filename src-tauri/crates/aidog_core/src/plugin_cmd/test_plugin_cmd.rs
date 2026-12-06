@@ -2144,7 +2144,7 @@ async fn every_repo_package_installs() {
     }
     assert!(failures.is_empty(), "{failures:#?}");
     assert_eq!(installed, ids.len());
-    assert!(ids.len() >= 43);
+    assert!(ids.len() >= 42);
 }
 
 /// 内置包装入后，云厂商密钥识别器重播种并带上包内 `key_prefixes`（例：anthropic 的 `sk-ant-`）。

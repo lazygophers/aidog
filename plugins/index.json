@@ -249,46 +249,6 @@
     ]
   },
   {
-    "id": "claude-code",
-    "version": "1.0.0",
-    "url": "claude-code/package.json",
-    "signature_url": "claude-code/package.sig",
-    "sha256": "964c2d9e5c83075933d17706b97074f0b2815cd396dfd50e905a48a7d39f612c",
-    "name": {
-      "zh-Hans": "Claude Code",
-      "en-US": "Claude Code",
-      "ar-SA": "Claude Code",
-      "fr-FR": "Claude Code",
-      "de-DE": "Claude Code",
-      "ru-RU": "Claude Code",
-      "ja-JP": "Claude Code",
-      "es-ES": "Claude Code"
-    },
-    "description": {
-      "zh-Hans": "Claude Code 平台预设与模型条目",
-      "en-US": "Claude Code platform presets and model entries",
-      "ar-SA": "إعدادات منصة Claude Code المسبقة وإدخالات النماذج",
-      "fr-FR": "Préréglages de plateforme et modèles Claude Code",
-      "de-DE": "Claude Code-Plattformvorgaben und Modelleinträge",
-      "ru-RU": "Пресеты платформы Claude Code и записи моделей",
-      "ja-JP": "Claude Code プラットフォームのプリセットとモデルエントリ",
-      "es-ES": "Preajustes de plataforma y modelos de Claude Code"
-    },
-    "author": {
-      "zh-Hans": "AiDog",
-      "en-US": "AiDog",
-      "ar-SA": "AiDog",
-      "fr-FR": "AiDog",
-      "de-DE": "AiDog",
-      "ru-RU": "AiDog",
-      "ja-JP": "AiDog",
-      "es-ES": "AiDog"
-    },
-    "codes": [
-      "claude_code"
-    ]
-  },
-  {
     "id": "cline",
     "version": "1.0.0",
     "url": "cline/package.json",

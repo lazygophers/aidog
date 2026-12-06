@@ -258,11 +258,6 @@ export function PlatformRow({
                 {t("platform.codingPlanBadge", "Coding Plan")}
               </span>
             )}
-            {p.platform_type === "claude_code" && (
-              <span style={badgeStyle("var(--primary)", "var(--accent-subtle)", "color-mix(in srgb, var(--primary) 40%, transparent)")}>
-                {t("platform.subBadge", "Subscription")}
-              </span>
-            )}
             {showProxyBadge && (
               <span data-testid="row-proxy-badge" title={t("platform.useProxyDesc", "Outbound requests of this platform go through the proxy configured in Settings → Proxy.")} style={badgeStyle("var(--text-secondary)", "color-mix(in srgb, var(--foreground) 5%, transparent)", "var(--border)")}>
                 {t("platform.proxyBadge", "Proxy")}

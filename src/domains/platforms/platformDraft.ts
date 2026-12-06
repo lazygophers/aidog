@@ -264,7 +264,6 @@ export function draftToPayload(d: PlatformDraft, env: DraftPayloadEnv): SharedCr
   if (d.protocol === "qianfan_coding" && !validSubscriptionStartDate(parseSubscriptionStartDate(d.extra))) {
     throw new Error("Enter a valid date no later than today in Beijing.");
   }
-  const isPassthrough = d.protocol === "claude_code";
   const isPassThrough = d.protocol === "passthrough";
   let extraPayload = d.extra;
   // mock 平台：把配置写回 extra；其余协议 mock 键原样保留（verbatim）。
@@ -313,7 +312,7 @@ export function draftToPayload(d: PlatformDraft, env: DraftPayloadEnv): SharedCr
     modelsPayload[slot.key] = v.length > 0 ? v : undefined;
   }
   // 全空也返回对象（JSON 序列化为 {}）：后端 update 对 models 缺省=保留旧值。
-  const mb: ManualBudget[] = isPassthrough || isPassThrough ? [] : d.manualBudgets;
+  const mb: ManualBudget[] = isPassThrough ? [] : d.manualBudgets;
   return {
     platform_type: d.protocol,
     quota_source: d.quotaSource,
