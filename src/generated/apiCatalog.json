@@ -2731,6 +2731,15 @@
       "returns": "()"
     },
     {
+      "name": "plugin_catalog_all",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "market::CatalogAll"
+    },
+    {
       "name": "plugin_catalog_install",
       "category": "plugin",
       "kind": "mutating",
@@ -2849,6 +2858,79 @@
       "desktopOnly": false,
       "params": [],
       "returns": "Vec<i64>"
+    },
+    {
+      "name": "plugin_market_add",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "indexUrl",
+          "type": "String"
+        },
+        {
+          "name": "pubkeyB64",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "market::PluginMarket"
+    },
+    {
+      "name": "plugin_market_install",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "marketId",
+          "type": "String"
+        },
+        {
+          "name": "pluginId",
+          "type": "String"
+        }
+      ],
+      "returns": "PluginInstallReport"
+    },
+    {
+      "name": "plugin_market_list",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<market::PluginMarket>"
+    },
+    {
+      "name": "plugin_market_plugins",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "marketId",
+          "type": "String"
+        }
+      ],
+      "returns": "Vec<market::MarketPluginRow>"
+    },
+    {
+      "name": "plugin_market_remove",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "marketId",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
     },
     {
       "name": "plugin_package_detail",

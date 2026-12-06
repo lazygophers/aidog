@@ -10,7 +10,7 @@ use ed25519_dalek::{Signer, SigningKey};
 use minisign_verify::PublicKey;
 use std::path::Path;
 
-fn b64(data: &[u8]) -> String {
+pub(super) fn b64(data: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for chunk in data.chunks(3) {
@@ -24,7 +24,7 @@ fn b64(data: &[u8]) -> String {
     out
 }
 
-fn test_pubkey() -> PublicKey {
+pub(super) fn test_pubkey() -> PublicKey {
     let signing = SigningKey::from_bytes(&[7u8; 32]);
     let mut blob = Vec::new();
     blob.extend_from_slice(b"Ed");
@@ -35,7 +35,7 @@ fn test_pubkey() -> PublicKey {
 }
 
 /// minisign 签名文件文本（Ed + keynum + sig；global sig 覆盖 sig || trusted comment）。
-fn sign_manifest(msg: &[u8]) -> String {
+pub(super) fn sign_manifest(msg: &[u8]) -> String {
     let signing = SigningKey::from_bytes(&[7u8; 32]);
     let sig = signing.sign(msg);
     let mut blob = Vec::new();
@@ -108,7 +108,7 @@ fn vendor_package(version: &str, price: f64) -> serde_json::Value {
 }
 
 /// 写包目录：package.json（+ 可选签名）。
-fn write_package(dir: &Path, pkg: &serde_json::Value, sign: bool) -> std::path::PathBuf {
+pub(super) fn write_package(dir: &Path, pkg: &serde_json::Value, sign: bool) -> std::path::PathBuf {
     let text = serde_json::to_string_pretty(pkg).expect("pkg json");
     std::fs::create_dir_all(dir).expect("mkdir");
     std::fs::write(dir.join(aidog_plugin::PACKAGE_FILE), &text).expect("write pkg");
@@ -119,7 +119,7 @@ fn write_package(dir: &Path, pkg: &serde_json::Value, sign: bool) -> std::path::
     dir.to_path_buf()
 }
 
-fn non_official_package(id: &str, codes: &[&str]) -> serde_json::Value {
+pub(super) fn non_official_package(id: &str, codes: &[&str]) -> serde_json::Value {
     let entries: Vec<serde_json::Value> = codes
         .iter()
         .map(|code| {
