@@ -140,7 +140,7 @@
     "donts": [
       "Don't 用 bg-accent 当 hover 淡底（本仓 --accent 是文字紫，dark 下出近白块）；淡底一律 accent-subtle。",
       "Don't 让图表跟随主色单色化——图表主系列保留蓝紫（用户拍板）。",
-      "Don't 在 globals.css 裸写（unlayered）position；Tailwind 的 .fixed/.absolute 在 layer 里会被压过，弹窗会脱位。",
+      "Don't 在 globals.css 裸写（unlayered）position；Tailwind 的 fixed / absolute 工具类在 layer 里会被压过，弹窗会脱位。",
       "Don't 硬编码界面中文字面量（门禁 check:no-cjk-literal 强制走 i18n），布局禁写死 left/right（RTL）。",
       "Don't 字号低于 12px、间距用档外数值、新增 side 抽屉（编辑流程用独立全页，浮层只用居中 Dialog）。"
     ]
