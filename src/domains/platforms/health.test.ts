@@ -1,5 +1,5 @@
 // health.ts 全量导出纯函数测试（批次 10 覆盖率）：健康态派生 / 配额展示合并 / 手动预算 / 重置时间格式化。
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   healthStatus,
   keyInvalidFromStatus,
@@ -111,6 +111,8 @@ describe("formatResetCountdown", () => {
 
 describe("formatResetClock", () => {
   it("null / 非法 / 已过期 → 空；当天 HH:mm，跨天 M/D HH:mm", () => {
+    // 固定在本地正午：「+1 小时仍是当天」不随实际运行时刻（23 点后跨午夜）变化。
+    vi.useFakeTimers({ now: new Date(2026, 0, 15, 12, 0, 0) });
     expect(formatResetClock(null)).toBe("");
     expect(formatResetClock("bad")).toBe("");
     expect(formatResetClock(new Date(Date.now() - 1000).toISOString())).toBe("");
@@ -122,6 +124,7 @@ describe("formatResetClock", () => {
     const farClock = formatResetClock(far.toISOString());
     expect(farClock).toContain("/");
     expect(farClock.endsWith(farClock.slice(-5))).toBe(true);
+    vi.useRealTimers();
   });
 });
 
