@@ -1765,6 +1765,8 @@
   "plugins.market.addSubmit": "Ajouter",
   "plugins.market.official": "Place de marché officielle",
   "plugins.market.noPlugins": "Aucun plugin",
+  "plugins.market.sectionInstalled": "Installés ({{count}})",
+  "plugins.market.sectionAvailable": "Non installés ({{count}})",
   "plugins.market.searchPlaceholder": "Rechercher par nom, ID ou description",
   "plugins.market.fetchFailed": "Échec du chargement de « {{market}} » : {{message}}",
   "plugins.market.back": "Retour aux places de marché",

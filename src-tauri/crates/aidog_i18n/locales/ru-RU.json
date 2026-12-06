@@ -1765,6 +1765,8 @@
   "plugins.market.addSubmit": "Добавить",
   "plugins.market.official": "Официальный маркетплейс",
   "plugins.market.noPlugins": "Нет плагинов",
+  "plugins.market.sectionInstalled": "Установленные ({{count}})",
+  "plugins.market.sectionAvailable": "Не установленные ({{count}})",
   "plugins.market.searchPlaceholder": "Поиск по названию, ID или описанию",
   "plugins.market.fetchFailed": "Не удалось загрузить «{{market}}»: {{message}}",
   "plugins.market.back": "К списку маркетплейсов",

@@ -1765,6 +1765,8 @@
   "plugins.market.addSubmit": "追加する",
   "plugins.market.official": "公式マーケット",
   "plugins.market.noPlugins": "プラグインはありません",
+  "plugins.market.sectionInstalled": "インストール済み（{{count}}）",
+  "plugins.market.sectionAvailable": "未インストール（{{count}}）",
   "plugins.market.searchPlaceholder": "名前・ID・説明で検索",
   "plugins.market.fetchFailed": "市場「{{market}}」の取得に失敗: {{message}}",
   "plugins.market.back": "市場一覧へ戻る",

@@ -14,9 +14,8 @@ vi.mock("../services/api/pluginMarket", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/api/pluginMarket")>()),
   pluginMarketApi: market,
 }));
-vi.mock("../services/api/pluginPackages", () => ({
-  pluginPackagesApi: { list: vi.fn(async () => []), detail: vi.fn(), setEnabled: vi.fn(), uninstallPreview: vi.fn(), uninstall: vi.fn() },
-}));
+const pkgs = vi.hoisted(() => ({ list: vi.fn(), detail: vi.fn(), setEnabled: vi.fn(), uninstallPreview: vi.fn(), uninstall: vi.fn() }));
+vi.mock("../services/api/pluginPackages", () => ({ pluginPackagesApi: pkgs }));
 const side = vi.hoisted(() => ({ inspect: vi.fn(), installPath: vi.fn(), installUrl: vi.fn(), addAuthor: vi.fn(), listAuthors: vi.fn(), removeAuthor: vi.fn() }));
 vi.mock("../services/api/sideload", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/api/sideload")>()),
@@ -52,6 +51,7 @@ beforeEach(() => {
   market.plugins.mockImplementation(async (id: string) => ROWS.filter((r) => r.market_id === id));
   market.install.mockResolvedValue({ package_id: "alpha", version: "1.0.0" });
   side.listAuthors.mockResolvedValue([]);
+  pkgs.list.mockResolvedValue([]);
 });
 
 const loc = () => screen.getByTestId("loc").textContent;
@@ -98,6 +98,34 @@ describe("PlatformPlugins 插件清单", () => {
     fireEvent.change(screen.getByTestId("catalog-search"), { target: { value: "beta" } });
     expect(screen.getByTestId("market-row-m1abc:beta")).toBeTruthy();
     expect(screen.queryByTestId("market-row-official:alpha")).toBeNull();
+  });
+
+  it("分已安装 / 未安装两段：已安装含不在任何市场的包，未安装不重复列已装 id，搜索两段同时生效", async () => {
+    const pkg = (id: string, install_source: string) => ({
+      id, version: "1.0.0", official: false, install_source, trusted: false, enabled: true,
+      installed_at: 0n, platforms: [], pending: [],
+    });
+    pkgs.list.mockResolvedValue([pkg("zhipu", "builtin"), pkg("alpha", "official_catalog")]);
+    market.catalogAll.mockResolvedValue({
+      rows: [row({ id: "alpha", name: "Alpha Tool", installed_version: "1.0.0", installed_source: "official_catalog", installed_market_id: "official" }),
+        row({ market_id: "m1abc", id: "alpha", verify: "sha256_only", installed_version: "1.0.0", installed_source: "official_catalog", installed_market_id: "official" }),
+        row({ market_id: "m1abc", id: "beta" })],
+      errors: [],
+    });
+    renderAt("/platform-plugins/catalog");
+    const installed = await screen.findByTestId("catalog-section-installed");
+    const available = screen.getByTestId("catalog-section-available");
+    await waitFor(() => expect(installed.querySelector('[data-testid="catalog-installed-only-zhipu"]')).toBeTruthy());
+    expect(installed.querySelector('[data-testid="market-row-official:alpha"]')).toBeTruthy();
+    expect(screen.queryByTestId("market-install-official:alpha")).toBeNull();
+    expect(screen.queryByTestId("market-row-m1abc:alpha")).toBeNull();
+    expect(available.querySelector('[data-testid="market-row-m1abc:beta"]')).toBeTruthy();
+    expect(installed.querySelector('[data-testid="market-row-m1abc:beta"]')).toBeNull();
+
+    fireEvent.change(screen.getByTestId("catalog-search"), { target: { value: "zhipu" } });
+    expect(screen.getByTestId("catalog-installed-only-zhipu")).toBeTruthy();
+    expect(screen.queryByTestId("market-row-official:alpha")).toBeNull();
+    expect(screen.queryByTestId("market-row-m1abc:beta")).toBeNull();
   });
 
   it("安装调用 plugin_market_install", async () => {
