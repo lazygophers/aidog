@@ -44,7 +44,8 @@ fn tools_url_matches_exact_and_variants() {
 
 #[test]
 fn tools_endpoint_predicate_follows_registry() {
-    // bundled registry 已声明（票 18）
+    // glm 的 web_search 端点随智谱包（装入缓存）；其余来自 bundled registry（票 18）
+    let _zhipu = aidog_db::test_support::zhipu_cache_blocking();
     assert!(is_tools_endpoint("/v1/tools/search"));
     assert!(is_tools_endpoint("/v1/tools/fetch"));
     assert!(is_tools_endpoint("/api/paas/v4/web_search"));

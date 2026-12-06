@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const realDir = join(here, "..", "src-tauri", "defaults", "registry");
-const TARGET = "glm"; // 带 models 目录（glm-4-plus 存在）
+const TARGET = "kimi"; // 带 models 目录（kimi-k3 存在）
 
 /** 临时 registry 仅包含被测平台，避免其他平台的存量问题影响限频测试。 */
 function run(mutate) {
@@ -46,9 +46,9 @@ const policy = (over = {}) => ({
   rps: 5,
   tpm: 100000,
   rules: [
-    { models: ["glm-4-plus"], concurrency: 20, rps: 2 },
+    { models: ["kimi-k3"], concurrency: 20, rps: 2 },
     { start_hour: 0, end_hour: 8, timezone: "Asia/Shanghai", days_of_week: [1, 2], concurrency: 10 },
-    { models: ["glm-4-plus"], start_hour: 9, end_hour: 18, rpm: 5 },
+    { models: ["kimi-k3"], start_hour: 9, end_hour: 18, rpm: 5 },
   ],
   ...over,
 });
@@ -79,13 +79,13 @@ test("数字非正整数硬错（0 / 负数 / 小数 / 字符串）", () => {
 });
 test("每秒调用上限在平台和模型规则中必须为正整数", () => {
   bad(withPolicies(policy({ rps: 0 })), /rate_limit_policies.*rps.*>= 1/);
-  bad(withPolicies(rules({ models: ["glm-4-plus"], rps: 1.5 })), /rate_limit_policies.*rps.*integer/);
+  bad(withPolicies(rules({ models: ["kimi-k3"], rps: 1.5 })), /rate_limit_policies.*rps.*integer/);
 });
 test("策略 id 重复硬错", () => {
   bad(withPolicies(policy(), policy()), /id 重复/);
 });
 test("旧键 models（对象）/ windows 不再合法", () => {
-  bad(withPolicies(policy({ models: { "glm-4-plus": { concurrency: 1 } } })), /rate_limit_policies.*additional properties/);
+  bad(withPolicies(policy({ models: { "kimi-k3": { concurrency: 1 } } })), /rate_limit_policies.*additional properties/);
   bad(withPolicies(policy({ windows: [{ start_hour: 0, end_hour: 8 }] })), /rate_limit_policies.*additional properties/);
 });
 test("规则没有任何条件硬错（无 models、无时段）", () => {
@@ -121,7 +121,7 @@ test("规则 models 项不在 models 目录硬错", () => {
   bad(withPolicies(rules({ models: ["zz-not-a-model"], concurrency: 1 })), /不在 models 目录/);
 });
 test("规则 models 通配 prefix* 命中至少一个模型合法，零命中 / 单星号硬错", () => {
-  const ok = run(withPolicies(rules({ models: ["glm-4*"], concurrency: 1 })));
+  const ok = run(withPolicies(rules({ models: ["kimi-k*"], concurrency: 1 })));
   assert.equal(ok.code, 0, ok.out);
   bad(withPolicies(rules({ models: ["zz-nothing*"], concurrency: 1 })), /通配.*零命中|不在 models 目录/);
   bad(withPolicies(rules({ models: ["*"], concurrency: 1 })), /通配/);

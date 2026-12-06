@@ -58,48 +58,48 @@ fn all_locales(text: &str) -> serde_json::Value {
     aidog_plugin::LOCALES.iter().map(|c| (c.to_string(), serde_json::json!(text))).collect::<serde_json::Map<_, _>>().into()
 }
 
-/// 智谱包 fixture（官方形态：codes = 内置 glm / glm_coding；glm 无限频与高峰策略
+/// 官方形态供应商包 fixture（codes 取仍在编译期 registry 的 kimi / kimi_coding；kimi 无限频与高峰策略
 /// —— 验证「缺省策略不凭空生成」）。
-fn zhipu_package(version: &str, glm_price: f64) -> serde_json::Value {
+fn vendor_package(version: &str, price: f64) -> serde_json::Value {
     serde_json::json!({
-        "id": "zhipu",
-        "name": all_locales("zhipu"),
+        "id": "acme",
+        "name": all_locales("acme"),
         "version": version,
-        "author": all_locales("zhipu"),
-        "description": all_locales("zhipu bundle: glm + glm_coding"),
+        "author": all_locales("acme"),
+        "description": all_locales("vendor bundle: kimi + kimi_coding"),
         "engines": { "aidog": ">=0.1.0" },
         "permissions": [],
         "entries": [
             {
-                "id": "glm", "kind": "platform", "version": "1.0.0", "code": "glm",
+                "id": "kimi", "kind": "platform", "version": "1.0.0", "code": "kimi",
                 "preset": {
-                    "endpoints": { "default": [{ "protocol": "openai", "base_url": "https://fixture.zhipu.example/api/paas/v4" }] },
-                    "models": { "default": { "default": ["glm-4.6"] } },
-                    "model_list": { "default": ["glm-4.6"] },
-                    "name": { "zh-Hans": "智谱", "en-US": "Zhipu" }
+                    "endpoints": { "default": [{ "protocol": "openai", "base_url": "https://fixture.vendor.example/api/paas/v4" }] },
+                    "models": { "default": { "default": ["kimi-k3"] } },
+                    "model_list": { "default": ["kimi-k3"] },
+                    "name": { "zh-Hans": "供应商", "en-US": "Vendor" }
                 },
                 "models": [
-                    { "model_id": "glm-4.6", "display_name": "GLM-4.6", "canonical_model": "glm-4.6",
-                      "family": "glm", "supported_protocols": ["openai"],
-                      "price": { "input": glm_price, "output": 2.0 } }
+                    { "model_id": "kimi-k3", "display_name": "GLM-4.6", "canonical_model": "kimi-k3",
+                      "family": "kimi", "supported_protocols": ["openai"],
+                      "price": { "input": price, "output": 2.0 } }
                 ]
             },
             {
-                "id": "glm_coding", "kind": "platform", "version": "1.0.0", "code": "glm_coding",
+                "id": "kimi_coding", "kind": "platform", "version": "1.0.0", "code": "kimi_coding",
                 "preset": {
-                    "endpoints": { "default": [{ "protocol": "openai", "base_url": "https://open.bigmodel.cn/api/coding/paas/v4", "coding_plan": true }] },
-                    "models": { "default": { "default": ["glm-4.6"] } },
-                    "model_list": { "default": ["glm-4.6"] },
-                    "name": { "zh-Hans": "智谱编码套餐", "en-US": "Zhipu Coding" },
+                    "endpoints": { "default": [{ "protocol": "openai", "base_url": "https://fixture.vendor.example/coding/v4", "coding_plan": true }] },
+                    "models": { "default": { "default": ["kimi-k3"] } },
+                    "model_list": { "default": ["kimi-k3"] },
+                    "name": { "zh-Hans": "供应商编码套餐", "en-US": "Vendor Coding" },
                     "rate_limit_policies": [
                         { "id": "v0", "label": "V0", "source_url": "https://example.invalid",
-                          "rules": [ { "models": ["glm-4.6"], "concurrency": 10 } ] }
+                          "rules": [ { "models": ["kimi-k3"], "concurrency": 10 } ] }
                     ],
                     "peak": [ { "start_hour": 14, "end_hour": 18, "multiplier": 3, "timezone": "Asia/Shanghai" } ]
                 },
                 "models": [
-                    { "model_id": "glm-4.6", "display_name": "GLM-4.6", "canonical_model": "glm-4.6",
-                      "family": "glm", "supported_protocols": ["openai"],
+                    { "model_id": "kimi-k3", "display_name": "GLM-4.6", "canonical_model": "kimi-k3",
+                      "family": "kimi", "supported_protocols": ["openai"],
                       "price": { "input": 0.5, "output": 1.0 } }
                 ]
             }
@@ -750,41 +750,41 @@ async fn catalog_http_commands_install_signed_fixture() {
 // ── 验收 1：智谱 fixture 安装 + 各配置分别归属 ──
 
 #[tokio::test]
-async fn zhipu_fixture_installs_and_separates_per_platform_config() {
+async fn vendor_fixture_installs_and_separates_per_platform_config() {
     // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
     let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
-    let dir = write_package(&tmp.path().join("zhipu"), &zhipu_package("1.0.0", 1.0), true);
+    let dir = write_package(&tmp.path().join("acme"), &vendor_package("1.0.0", 1.0), true);
 
-    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
+    let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
         .await
-        .expect("official zhipu package installs");
+        .expect("official vendor package installs");
     assert!(report.official);
-    assert_eq!(report.platforms, vec!["glm", "glm_coding"]);
+    assert_eq!(report.platforms, vec!["kimi", "kimi_coding"]);
     assert_eq!(report.version, "1.0.0");
 
     // 添加平台入口数据源 = presets doc：两个 code 都可选中，配置分别归属。
     let doc: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
     let protocols = doc.get("protocols").expect("protocols");
-    let glm = protocols.get("glm").expect("glm preset present");
-    let coding = protocols.get("glm_coding").expect("glm_coding preset present");
-    assert!(glm.get("rate_limit_policies").is_none(), "glm 无限频策略 → 不凭空生成");
-    assert!(glm.get("peak").is_none(), "glm 无高峰窗口 → 不凭空生成");
-    assert!(coding.get("rate_limit_policies").is_some(), "glm_coding 带限频策略");
-    assert!(coding.get("peak").is_some(), "glm_coding 带高峰窗口");
+    let kimi = protocols.get("kimi").expect("kimi preset present");
+    let coding = protocols.get("kimi_coding").expect("kimi_coding preset present");
+    assert!(kimi.get("rate_limit_policies").is_none(), "kimi 无限频策略 → 不凭空生成");
+    assert!(kimi.get("peak").is_none(), "kimi 无高峰窗口 → 不凭空生成");
+    assert!(coding.get("rate_limit_policies").is_some(), "kimi_coding 带限频策略");
+    assert!(coding.get("peak").is_some(), "kimi_coding 带高峰窗口");
     assert_eq!(
         coding.get("peak").and_then(|p| p.get(0)).and_then(|w| w.get("multiplier")).and_then(|m| m.as_f64()),
         Some(3.0)
     );
-    assert!(glm.get("endpoints").and_then(|e| e.get("default")).and_then(|d| d.get(0)).is_some(), "glm 端点归属 glm");
+    assert!(kimi.get("endpoints").and_then(|e| e.get("default")).and_then(|d| d.get(0)).is_some(), "kimi 端点归属 kimi");
 
-    // 模型价格分别归属：glm 1.0 vs glm_coding 0.5（各自 resolve 走各自条目）。
-    let r1 = aidog_db::resolve_price(&db, "glm", "glm-4.6", 3.0, 7.5, 1_000_000, 0, false).await.expect("resolve glm");
-    let r2 = aidog_db::resolve_price(&db, "glm_coding", "glm-4.6", 3.0, 7.5, 1_000_000, 0, false).await.expect("resolve coding");
-    assert_eq!(r1.price.input_cost_per_token, 1.0, "glm 条目价 1.0，非 fallback");
-    assert_eq!(r2.price.input_cost_per_token, 0.5, "glm_coding 条目价 0.5，各自归属");
+    // 模型价格分别归属：kimi 1.0 vs kimi_coding 0.5（各自 resolve 走各自条目）。
+    let r1 = aidog_db::resolve_price(&db, "kimi", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false).await.expect("resolve kimi");
+    let r2 = aidog_db::resolve_price(&db, "kimi_coding", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false).await.expect("resolve coding");
+    assert_eq!(r1.price.input_cost_per_token, 1.0, "kimi 条目价 1.0，非 fallback");
+    assert_eq!(r2.price.input_cost_per_token, 0.5, "kimi_coding 条目价 0.5，各自归属");
 }
 
 // ── 验收 2：真实宿主消费者（计价链 / 限频 / 高峰）──
@@ -945,11 +945,11 @@ async fn cross_package_code_conflict_rejected() {
     let d1 = write_package(&tmp.path().join("acmecross"), &non_official_package("acmecross", &["acmecross/x"]), false);
     install_package_from_dir(&db, &d1, &test_pubkey(), &[], &[], None).await.expect("first");
     // 跨包冲突走官方包（前缀规则先于冲突检查，非官方包同 code 会先被前缀规则拦）。
-    let mut pkg2 = zhipu_package("1.0.0", 1.0);
+    let mut pkg2 = vendor_package("1.0.0", 1.0);
     pkg2["id"] = serde_json::json!("other");
     pkg2["entries"][0]["code"] = serde_json::json!("acmecross/x");
     let d2 = write_package(&tmp.path().join("other"), &pkg2, true);
-    let err = install_package_from_dir(&db, &d2, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
+    let err = install_package_from_dir(&db, &d2, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
         .await
         .expect_err("conflict");
     assert!(err.contains("跨包同 code 冲突"), "{err}");
@@ -962,15 +962,15 @@ async fn builtin_override_requires_per_item_confirmation() {
     let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
-    let dir = write_package(&tmp.path().join("zhipu"), &zhipu_package("1.0.0", 1.0), true);
+    let dir = write_package(&tmp.path().join("acme"), &vendor_package("1.0.0", 1.0), true);
     // 内置 code 未确认 → 整包失败并点名。
     let err = install_package_from_dir(&db, &dir.clone(), &test_pubkey(), &[], &[], None)
         .await
         .expect_err("unconfirmed override");
-    assert!(err.contains("覆盖内置条目") && err.contains("glm"), "{err}");
+    assert!(err.contains("覆盖内置条目") && err.contains("kimi"), "{err}");
     assert!(package_summaries(&db).await.expect("list").is_empty());
     // 逐项确认后激活成功。
-    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
         .await
         .expect("confirmed override installs");
     assert_eq!(package_summaries(&db).await.expect("list").len(), 1);
@@ -982,22 +982,22 @@ async fn upgrade_applies_new_defaults_and_keeps_user_rows() {
     let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
-    let v1 = write_package(&tmp.path().join("v1"), &zhipu_package("1.0.0", 1.0), true);
-    install_package_from_dir(&db, &v1, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
+    let v1 = write_package(&tmp.path().join("v1"), &vendor_package("1.0.0", 1.0), true);
+    install_package_from_dir(&db, &v1, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
         .await
         .expect("v1");
 
-    // 用户覆盖：用户 platform 行引用 glm（安装路径不写 platform 表，天然保留）。
+    // 用户覆盖：用户 platform 行引用 kimi（安装路径不写 platform 表，天然保留）。
     let user_before = count_user_platform_rows(&db).await;
 
-    let v2 = write_package(&tmp.path().join("v2"), &zhipu_package("1.1.0", 2.5), true);
-    let report = install_package_from_dir(&db, &v2, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
+    let v2 = write_package(&tmp.path().join("v2"), &vendor_package("1.1.0", 2.5), true);
+    let report = install_package_from_dir(&db, &v2, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
         .await
         .expect("v2");
     assert_eq!(report.version, "1.1.0");
 
     // 新默认价随版本生效。
-    let res = aidog_db::resolve_price(&db, "glm", "glm-4.6", 3.0, 7.5, 1_000_000, 0, false)
+    let res = aidog_db::resolve_price(&db, "kimi", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false)
         .await
         .expect("resolve");
     assert_eq!(res.price.input_cost_per_token, 2.5, "upgraded entry price applies");
@@ -1204,27 +1204,27 @@ async fn seed_registry_leaves_sideload_rows_alone() {
     let _home = HomeGuard::new();
     let db = test_db().await;
     crate::gateway::price_sync::seed_registry_from_bundled(&db).await.expect("seed");
-    let bundled_glm = aidog_db::registry::bundled_platform_files()
+    let bundled_kimi = aidog_db::registry::bundled_platform_files()
         .iter()
-        .find(|(c, _)| *c == "glm")
+        .find(|(c, _)| *c == "kimi")
         .map(|(_, json)| json.to_string())
-        .expect("bundled glm exists");
+        .expect("bundled kimi exists");
 
     let tmp = tempfile::tempdir().expect("tmp");
-    let dir = write_package(&tmp.path().join("zhipu"), &zhipu_package("1.0.0", 1.0), true);
-    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
+    let dir = write_package(&tmp.path().join("acme"), &vendor_package("1.0.0", 1.0), true);
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
         .await
         .expect("override install");
 
     // 再灌种：sideload 覆盖行不被内置内容冲掉。
     crate::gateway::price_sync::seed_registry_from_bundled(&db).await.expect("seed again");
-    let row = aidog_db::preset_entry(&db, "glm").await.expect("q").expect("row");
+    let row = aidog_db::preset_entry(&db, "kimi").await.expect("q").expect("row");
     let row_text = serde_json::to_string(&row).unwrap();
-    assert!(row_text.contains("fixture.zhipu.example"), "插件 preset 保留（唯一标记）：{row_text}");
-    assert!(!row_text.contains(&bundled_glm), "未被灌种覆盖");
+    assert!(row_text.contains("fixture.vendor.example"), "插件 preset 保留（唯一标记）：{row_text}");
+    assert!(!row_text.contains(&bundled_kimi), "未被灌种覆盖");
     let keys = aidog_db::sideload_model_keys(&db).await.unwrap();
-    assert!(keys.contains(&("glm".to_string(), "glm-4.6".to_string())), "模型 sideload 行保留");
-    let res = aidog_db::resolve_price(&db, "glm", "glm-4.6", 3.0, 7.5, 1_000_000, 0, false)
+    assert!(keys.contains(&("kimi".to_string(), "kimi-k3".to_string())), "模型 sideload 行保留");
+    let res = aidog_db::resolve_price(&db, "kimi", "kimi-k3", 3.0, 7.5, 1_000_000, 0, false)
         .await
         .expect("resolve after seed");
     assert_eq!(res.price.input_cost_per_token, 1.0, "模型价未被灌种冲掉");
@@ -1421,8 +1421,8 @@ async fn disabled_package_platforms_leave_presets_doc() {
     let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
-    let dir = write_package(&tmp.path().join("zhipu"), &zhipu_package("1.0.0", 1.0), true);
-    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["glm".to_string(), "glm_coding".to_string()], None)
+    let dir = write_package(&tmp.path().join("acme"), &vendor_package("1.0.0", 1.0), true);
+    install_package_from_dir(&db, &dir, &test_pubkey(), &[], &["kimi".to_string(), "kimi_coding".to_string()], None)
         .await
         .expect("install");
 
@@ -1431,30 +1431,30 @@ async fn disabled_package_platforms_leave_presets_doc() {
     };
     let doc: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
-    assert!(present(&doc, "glm"), "启用 → 平台在添加平台入口可选");
+    assert!(present(&doc, "kimi"), "启用 → 平台在添加平台入口可选");
 
-    aidog_db::set_plugin_package_enabled(&db, "zhipu".into(), false)
+    aidog_db::set_plugin_package_enabled(&db, "acme".into(), false)
         .await
         .expect("disable");
     let doc: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
-    assert!(!present(&doc, "glm"), "停用 → 平台从添加平台入口消失");
-    assert!(!present(&doc, "glm_coding"), "停用 → 第二个平台同样消失");
+    assert!(!present(&doc, "kimi"), "停用 → 平台从添加平台入口消失");
+    assert!(!present(&doc, "kimi_coding"), "停用 → 第二个平台同样消失");
     assert!(present(&doc, "anthropic"), "与停用包无关的普通内置平台照常可选");
 
     // 平台 status 三态不受包停用影响：包行 enabled 翻转不改 platform 表（本仓无
     // platform 表行写入该链路，这里核 plugin_package.enabled 之外的镜像行仍在）。
-    let sources = aidog_db::platform_preset_sources(&db, vec!["glm".into()])
+    let sources = aidog_db::platform_preset_sources(&db, vec!["kimi".into()])
         .await
         .expect("sources");
     assert_eq!(sources.len(), 1, "停用只隐藏文档条目，镜像行保留");
 
-    aidog_db::set_plugin_package_enabled(&db, "zhipu".into(), true)
+    aidog_db::set_plugin_package_enabled(&db, "acme".into(), true)
         .await
         .expect("enable");
     let doc: serde_json::Value =
         serde_json::from_str(&aidog_db::presets_doc_json(&db).await.expect("doc")).unwrap();
-    assert!(present(&doc, "glm"), "重新启用 → 平台恢复可选");
+    assert!(present(&doc, "kimi"), "重新启用 → 平台恢复可选");
 }
 
 /// #285 R2/R3：宿主版本过低或接口版本无法识别 → 激活拒绝（错误含原因），
@@ -1513,7 +1513,7 @@ async fn official_package_missing_locale_rejected_on_install() {
             m.as_object_mut().unwrap().remove("es-ES");
             m
         }] {
-            let mut pkg = zhipu_package("1.0.0", 1.0);
+            let mut pkg = vendor_package("1.0.0", 1.0);
             pkg[field] = bad;
             write_package(&source, &pkg, true);
             let err = super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root)
@@ -1523,8 +1523,8 @@ async fn official_package_missing_locale_rejected_on_install() {
         }
     }
     // 8 种齐全放行
-    write_package(&source, &zhipu_package("1.0.0", 1.0), true);
-    let confirm = ["glm".to_string(), "glm_coding".to_string()];
+    write_package(&source, &vendor_package("1.0.0", 1.0), true);
+    let confirm = ["kimi".to_string(), "kimi_coding".to_string()];
     install_package_from_dir(&db, &source, &test_pubkey(), &[], &confirm, None).await.unwrap();
 }
 
@@ -1625,7 +1625,6 @@ async fn builtin_package_cannot_be_uninstalled() {
 
 #[tokio::test]
 async fn non_builtin_install_of_reserved_id_or_code_is_rejected() {
-    let _reserved = super::ReservedCheckGuard::on();
     let _home = HomeGuard::new();
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let root = tempfile::tempdir().unwrap();
@@ -1658,9 +1657,7 @@ fn builtin_reserved_codes_match_compiled_manifest() {
 }
 
 /// 门禁：编进程序的包必须通过官方公钥验签。
-/// 签名文件 `defaults/builtin-plugins/zhipu/package.sig` 生成后（票 05），删掉下面的 `#[ignore]`。
 #[test]
-#[ignore = "package.sig 尚未由官方私钥生成；票 05 签名后取消 ignore"]
 fn builtin_package_signature_valid() {
     let sig = super::builtin::ZHIPU_SIG.expect("package.sig present at build time");
     aidog_plugin::verify_signature(super::builtin::ZHIPU_PACKAGE, sig, &aidog_plugin::official_pubkey().unwrap())
@@ -1676,4 +1673,128 @@ async fn install_builtin_plugins_errors_without_signature() {
         assert!(err.contains("signature missing"), "{err}");
         assert!(aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().is_none());
     }
+}
+
+// ---------- 升级场景：glm* 移出编译期 registry 后，老库照常工作（票 03，spec D5 / D7）----------
+
+/// 模拟旧版本留下的状态：glm* 四平台的预设与模型行以 `bundled` 来源躺在镜像表里。
+async fn seed_old_bundled_glm_rows(db: &aidog_db::Db) {
+    let pkg = aidog_db::test_support::zhipu_package_install();
+    let presets = pkg
+        .presets
+        .iter()
+        .map(|(code, json)| aidog_db::models::PlatformPreset { code: code.clone(), preset_data: json.clone(), updated_at: 0 })
+        .collect();
+    aidog_db::upsert_platform_presets(db, presets).await.unwrap();
+    aidog_db::upsert_model_entries(db, pkg.models).await.unwrap();
+}
+
+async fn source_counts(db: &aidog_db::Db, table: &str, source: &str) -> i64 {
+    aidog_db::test_support::raw_count(
+        db,
+        &format!(
+            "SELECT COUNT(*) FROM {table} WHERE {col} LIKE 'glm%' AND source = '{source}'",
+            col = if table == "model_entry" { "platform_code" } else { "code" },
+        ),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn upgrade_keeps_glm_rows_platforms_pricing_peak_calendar_and_quota() {
+    use aidog_db::models::Protocol;
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+
+    // 旧版本状态：bundled 镜像行 + 用户的 glm_coding 平台（带自定义时段档）+ 分组关联。
+    seed_old_bundled_glm_rows(&db).await;
+    aidog_db::refresh_presets_cache(&db).await.unwrap();
+    assert_eq!(source_counts(&db, "platform_preset", "bundled").await, 4);
+    let old_models = source_counts(&db, "model_entry", "bundled").await;
+    assert_eq!(old_models, 63 + 6 + 26 + 23);
+
+    let extra = r#"{"custom_marker":"keep-me","time_windows":[{"windows":[{"start_hour":9,"end_hour":10}],"models":{"default":["glm-5.2"]}}]}"#;
+    let group = aidog_db::create_group(&db, aidog_db::test_support::sample_group("g-upgrade", vec![])).await.unwrap();
+    let mut input = aidog_db::test_support::sample_platform("my-glm-coding");
+    input.platform_type = Protocol::GlmCoding.into();
+    input.extra = extra.into();
+    input.quota_source = Some("auto".into());
+    input.join_group_ids = Some(vec![group.id]);
+    let platform = aidog_db::create_platform(&db, input).await.unwrap();
+    assert!(!platform.endpoints.is_empty(), "旧版：锁定端点来自镜像行");
+
+    let platform_before = serde_json::to_value(aidog_db::get_platform(&db, platform.id).await.unwrap().unwrap()).unwrap();
+    let group_before = serde_json::to_value(aidog_db::get_group_platforms(&db, group.id).await.unwrap()).unwrap();
+    const PEAK_MS: i64 = 1_704_178_800_000; // 周二 15:00 Asia/Shanghai
+    const OFF_MS: i64 = 1_704_164_400_000; // 周二 11:00 Asia/Shanghai
+    let cost = |model: &'static str, at: i64| {
+        let db = &db;
+        let extra = platform.extra.clone();
+        async move {
+            crate::gateway::billing::calc_est_cost_detail(db, model, "glm_coding", &extra, 1_000_000, 500_000, 0, 0, 0, platform.id as i64, at, &[]).await
+        }
+    };
+    let (peak_before, off_before) = (cost("glm-5.3", PEAK_MS).await, cost("glm-5.3", OFF_MS).await);
+
+    // 升级：内置安装 → 灌种 → 刷新缓存（与启动顺序一致）。
+    let root = tempfile::tempdir().unwrap();
+    let bytes = builtin_bytes_with("1.0.0");
+    super::builtin::install_builtin_package(&db, root.path(), &bytes, &sign_manifest(&bytes), &test_pubkey())
+        .await
+        .unwrap()
+        .expect("builtin install writes");
+    crate::gateway::price_sync::seed_registry_from_bundled(&db).await.expect("seed");
+    aidog_db::refresh_presets_cache(&db).await.unwrap();
+
+    // 镜像行：仍在，来源改写为 builtin，没有被灌种 prune。
+    assert_eq!(source_counts(&db, "platform_preset", "builtin").await, 4);
+    assert_eq!(source_counts(&db, "model_entry", "builtin").await, old_models);
+    assert_eq!(source_counts(&db, "platform_preset", "bundled").await, 0);
+    assert_eq!(source_counts(&db, "model_entry", "bundled").await, 0);
+
+    // 用户平台与分组关联原样。
+    let platform_after = serde_json::to_value(aidog_db::get_platform(&db, platform.id).await.unwrap().unwrap()).unwrap();
+    assert_eq!(platform_after, platform_before, "用户平台行零改动");
+    assert_eq!(platform_after["extra"], extra, "自定义时段档与标记原样");
+    let group_after = serde_json::to_value(aidog_db::get_group_platforms(&db, group.id).await.unwrap()).unwrap();
+    assert_eq!(group_after, group_before, "分组关联零改动");
+
+    // 计价：est_cost 与升级前一致，且等于包内价格 × 高峰倍率（glm-5.3 窗口 ×3，1M 入 + 0.5M 出，CNY 原币 ÷ 汇率）。
+    let (peak_after, off_after) = (cost("glm-5.3", PEAK_MS).await, cost("glm-5.3", OFF_MS).await);
+    let base = (1_000_000.0 * 7.2e-8 + 500_000.0 * 7.2e-8) / aidog_db::CNY_PER_USD;
+    assert!((off_after.est_cost - base).abs() < 1e-12, "off {} vs {}", off_after.est_cost, base);
+    assert!((peak_after.est_cost - base * 3.0).abs() < 1e-12, "peak {} vs {}", peak_after.est_cost, base * 3.0);
+    assert!(peak_after.is_peak && !off_after.is_peak);
+    assert_eq!((peak_after.est_cost, off_after.est_cost), (peak_before.est_cost, off_before.est_cost));
+    assert_ne!(off_after.price_source, "fallback");
+
+    // 高峰窗口与 models.peak 分支。
+    let windows = crate::gateway::peak::default_peak("glm_coding");
+    assert_eq!(windows.len(), 2);
+    let peak_models = crate::gateway::peak::default_peak_models("glm_coding").expect("models.peak");
+    assert_eq!(peak_models.default, vec!["glm-5.3-flash"]);
+
+    // 节假日日历与余额查询脚本。
+    assert_eq!(aidog_db::registry::default_holiday_calendar("glm_coding").as_deref(), Some("CN"));
+    assert_eq!(aidog_db::registry::default_holiday_calendar("glm_en").as_deref(), Some("SG"));
+    assert!(aidog_db::registry::resolve_quota_script("glm_coding", "{}", "").is_some_and(|s| !s.is_empty()));
+    assert_eq!(aidog_db::registry::quota_code_for_base_url("https://open.bigmodel.cn/api/paas/v4").as_deref(), Some("glm"));
+    assert_eq!(aidog_db::registry::quota_code_for_base_url("https://api.z.ai/api/paas/v4").as_deref(), Some("glm"));
+
+    aidog_db::registry::invalidate_presets_cache();
+}
+
+/// 对照：没有内置安装这一步时，灌种会把旧 bundled glm* 行当作「清单外」清掉——
+/// 内置安装先于灌种正是为了避免这个后果。
+#[tokio::test]
+async fn control_seed_without_builtin_install_prunes_old_bundled_glm_rows() {
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    seed_old_bundled_glm_rows(&db).await;
+    crate::gateway::price_sync::seed_registry_from_bundled(&db).await.expect("seed");
+    assert_eq!(source_counts(&db, "platform_preset", "bundled").await, 0, "旧 bundled glm 预设被 prune");
+    assert_eq!(source_counts(&db, "model_entry", "bundled").await, 0, "旧 bundled glm 模型被 prune");
+    aidog_db::registry::invalidate_presets_cache();
 }

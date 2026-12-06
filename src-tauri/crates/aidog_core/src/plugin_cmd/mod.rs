@@ -987,30 +987,6 @@ pub async fn install_package_from_url(
     install_package_bytes(db, &root, None, &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256, None, "sideload").await
 }
 
-// 保留名检查在生产恒开；单测默认关闭（既有夹具用 zhipu / glm 作示例包），由
-// `ReservedCheckGuard::on()` 在本线程开启。tokio::test 默认单线程运行时，线程局部即测试局部。
-#[cfg(not(test))]
-fn builtin_reserved_enforced() -> bool { true }
-
-#[cfg(test)]
-thread_local! { static RESERVED_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-
-#[cfg(test)]
-fn builtin_reserved_enforced() -> bool { RESERVED_CHECK.with(|c| c.get()) }
-
-#[cfg(test)]
-pub(crate) struct ReservedCheckGuard;
-
-#[cfg(test)]
-impl ReservedCheckGuard {
-    pub(crate) fn on() -> Self { RESERVED_CHECK.with(|c| c.set(true)); Self }
-}
-
-#[cfg(test)]
-impl Drop for ReservedCheckGuard {
-    fn drop(&mut self) { RESERVED_CHECK.with(|c| c.set(false)); }
-}
-
 /// 目录、URL 与官方目录共用安装管线；WASM 模块仅从本地包目录读取。
 #[allow(clippy::too_many_arguments)]
 async fn install_package_bytes(
@@ -1041,7 +1017,6 @@ async fn install_package_bytes(
     .map_err(|e| e.to_string())?;
     let builtin_install = install_source == "builtin";
     if !builtin_install
-        && builtin_reserved_enforced()
         && (manifest.id == BUILTIN_PACKAGE_ID
             || manifest.entries.iter().any(|e| BUILTIN_RESERVED_CODES.contains(&e.code.as_str())))
     {

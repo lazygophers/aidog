@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const realDir = join(here, "..", "src-tauri", "defaults", "registry");
-const TARGET = "glm_coding"; // 唯一带 models.peak 的平台
+const TARGET = "kimi_coding"; // models.sonnet 槽位有值；无 models.peak（带它的 glm_coding 已移入内置插件包），peak 用例自行构造
 
 /** 临时 registry：除 TARGET 的 platform.json 外全部软链真目录。 */
 function run(mutate) {
@@ -48,7 +48,7 @@ test("旧字符串形态硬错", () => {
   assert.notEqual(run((d) => { d.models.default.sonnet = first(d.models.default.sonnet); }).code, 0);
 });
 test("peak 分支旧字符串形态硬错", () => {
-  assert.notEqual(run((d) => { d.models.peak.default = first(d.models.peak.default); }).code, 0);
+  assert.notEqual(run((d) => { d.models.peak = { default: first(d.models.default.sonnet) }; }).code, 0);
 });
 test("空数组硬错", () => {
   assert.notEqual(run((d) => { d.models.default.sonnet = []; }).code, 0);
@@ -65,5 +65,5 @@ test("槽位值不在 model_list.default 硬错", () => {
   assert.match(r.out, /model_list/);
 });
 test("peak 槽位值不在 model_list.default 硬错", () => {
-  assert.notEqual(run((d) => { d.models.peak.default = ["zz-not-in-list"]; }).code, 0);
+  assert.notEqual(run((d) => { d.models.peak = { default: ["zz-not-in-list"] }; }).code, 0);
 });

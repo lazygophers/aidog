@@ -1437,6 +1437,7 @@ const OFF_MS: i64 = (1_704_067_200 + 12 * 3600) * 1000;
 
 #[test]
 fn resolve_effective_models_peak_branch_replaces_default_when_in_peak_window() {
+    let _zhipu = aidog_db::test_support::zhipu_cache_blocking();
     // preset.glm_coding.models.default 填入 platform.models（创建时常见路径）
     let platform_models = PlatformModels {
         default: vec!["glm-5.2".into()],
@@ -1447,7 +1448,7 @@ fn resolve_effective_models_peak_branch_replaces_default_when_in_peak_window() {
         jev: vec![],
         ..Default::default()
     };
-    // extra 无用户覆盖 → peak_for 回落 bundled preset glm_coding 默认窗口（6-10 ×3.0）
+    // extra 无用户覆盖 → peak_for 回落 preset glm_coding 默认窗口（6-10 ×3.0；由智谱包装入缓存）
     let p = glm_coding_platform("", platform_models);
     let eff = resolve_effective_models(&p, &[], PEAK_MS, "");
     // 命中高峰 → 切到 preset.models.peak（当前 registry 全档 glm-5.3-flash）
@@ -1470,6 +1471,7 @@ fn resolve_effective_models_peak_branch_replaces_default_when_in_peak_window() {
 
 #[test]
 fn resolve_effective_models_no_peak_when_off_peak() {
+    let _zhipu = aidog_db::test_support::zhipu_cache_blocking();
     let platform_models = PlatformModels {
         default: vec!["glm-5.2".into()],
         sonnet: vec!["glm-4.7".into()],
@@ -1523,6 +1525,7 @@ fn resolve_effective_models_protocol_without_peak_branch_unchanged() {
 
 #[test]
 fn resolve_effective_models_user_peak_override_takes_effect() {
+    let _zhipu = aidog_db::test_support::zhipu_cache_blocking();
     // 用户 extra.peak 覆盖 preset 默认（peak_for 优先返用户值）
     // 此处用户窗口设为非时段（start=end=0 退化 = 全天命中）→ is_in_peak_window=true
     let platform_models = PlatformModels {
@@ -3033,6 +3036,7 @@ async fn rerank_ignores_time_windows_and_direct_models() {
 
 #[test]
 fn model_via_peak_branch_then_slot() {
+    let _zhipu = aidog_db::test_support::zhipu_cache_blocking();
     let pm = PlatformModels {
         default: vec!["glm-5.2".into()],
         sonnet: vec!["glm-4.7".into()],
@@ -3299,6 +3303,7 @@ fn chain_slot_selection_and_passthrough() {
 /// 三层级联各层多模型：time_windows / preset peak / platform.models 的链顺序都原样输出。
 #[test]
 fn chain_three_layers_keep_order() {
+    let _zhipu = aidog_db::test_support::zhipu_cache_blocking();
     // 层 3：platform.models
     let pm = PlatformModels {
         default: chain(&["a", "b", "c"]),

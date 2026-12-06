@@ -6,8 +6,9 @@ use super::script::{CustomQueryCtx, run_custom_query};
 use super::test_stub::{spawn_capture, spawn_stub};
 use aidog_db::registry;
 
+/// glm* 的脚本随内置智谱包，不在编译期 registry：脚本一律从「内置 + 智谱包」合并文档取（纯函数，不碰全局缓存）。
 fn script_for(code: &str) -> String {
-    registry::quota_scripts_in(registry::presets(), code)
+    registry::quota_scripts_in(&aidog_db::test_support::zhipu_presets_doc(), code)
         .unwrap_or_default()
         .into_iter()
         .next()

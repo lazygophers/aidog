@@ -377,6 +377,7 @@ async fn glm_case(body: &'static str, status: u16) -> (aidog_db::models::ProxyAt
 
 #[tokio::test]
 async fn lk12_registry_rate_limit_code_cooldown_minute() {
+    let _zhipu = aidog_db::test_support::zhipu_cache().await; // glm 码义随智谱包
     let (a, state, pid) = glm_case(r#"{"error":{"code":"1302","message":"您的账户已达到速率限制"}}"#, 429).await;
     assert_attempt(&a, &["cooldown_minute"], None, "service", "1302");
     assert!(state.scheduler.quota_cooled(pid, aidog_db::now() + 1), "1302 归每分钟限流桶");
@@ -386,6 +387,7 @@ async fn lk12_registry_rate_limit_code_cooldown_minute() {
 
 #[tokio::test]
 async fn lk13_registry_overloaded_code_rate_limit_cooldown() {
+    let _zhipu = aidog_db::test_support::zhipu_cache().await; // glm 码义随智谱包
     let (a, state, pid) = glm_case(r#"{"error":{"code":"1305","message":"该模型当前访问量过大"}}"#, 400).await;
     assert_attempt(&a, &["penalty_client", "cooldown_rate_limit"], None, "service", "1305");
     assert!(state.scheduler.rate_limit_cooled(pid, aidog_db::now() + 100), "1305 进限频冷却");
