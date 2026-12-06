@@ -46,6 +46,7 @@ const renderAt = (path: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   market.list.mockResolvedValue(MARKETS);
   market.catalogAll.mockResolvedValue({ rows: ROWS, errors: [{ market_id: "m1abc", message: "boom" }] });
   market.plugins.mockImplementation(async (id: string) => ROWS.filter((r) => r.market_id === id));
@@ -131,6 +132,7 @@ describe("PlatformPlugins 插件清单", () => {
   it("安装调用 plugin_market_install", async () => {
     renderAt("/platform-plugins/catalog");
     fireEvent.click(await screen.findByTestId("market-install-official:alpha"));
+    fireEvent.click(await screen.findByTestId("market-install-confirm"));
     await waitFor(() => expect(market.install).toHaveBeenCalledWith("official", "alpha"));
   });
 });
@@ -192,5 +194,181 @@ describe("PlatformPlugins 添加按钮", () => {
     await screen.findByTestId("sideload-preview");
     expect(screen.getByTestId("sideload-install")).toBeDisabled();
     expect(side.inspect).toHaveBeenCalledWith("/tmp/pkg");
+  });
+});
+
+const pkgOf = (id: string, version = "1.0.0") => ({
+  id, version, official: true, install_source: "official_catalog", trusted: false, enabled: true,
+  installed_at: 0n, platforms: [], pending: [],
+});
+const BAD_MARKET = { id: "bad1", index_url: "https://broken.test/x.json", builtin: false, name: null, description: null, key_source: "none", plugin_count: null, error: "HTTP 404" };
+
+describe("平台插件页评审修复", () => {
+  it("F1/F17 页根带 dir，页内无重复的 h2 标题", async () => {
+    renderAt("/platform-plugins/installed");
+    const page = await screen.findByTestId("plugins-page");
+    expect(page.getAttribute("dir")).toBe("ltr");
+    expect(page.querySelector("h2")).toBeNull();
+  });
+
+  it("F2 添加菜单项带图标", async () => {
+    renderAt("/platform-plugins/installed");
+    fireEvent.keyDown(await screen.findByTestId("plugins-add"), { key: "Enter" });
+    const item = await screen.findByTestId("plugins-add-market");
+    expect(item.querySelector("svg")).not.toBeNull();
+  });
+
+  it("F3 验真等级是行首信任标识，带 data-verify", async () => {
+    renderAt("/platform-plugins/catalog");
+    await screen.findByTestId("market-row-official:alpha");
+    expect(screen.getByTestId("market-row-verify-m1abc:beta").getAttribute("data-verify")).toBe("sha256_only");
+    expect(screen.getByTestId("market-row-verify-official:alpha").querySelector("svg")).not.toBeNull();
+  });
+
+  it("F4/F12 安装先弹确认；确认后本行显示安装中且只禁本行；成功后提示并可跳到 AI 平台", async () => {
+    let done!: (v: unknown) => void;
+    market.install.mockReturnValue(new Promise((r) => { done = r; }));
+    renderAt("/platform-plugins/catalog");
+    fireEvent.click(await screen.findByTestId("market-install-official:alpha"));
+    await waitFor(() => expect(screen.queryByTestId("market-install-dialog")).not.toBeNull());
+    expect(market.install).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("market-install-confirm"));
+    await waitFor(() => expect(screen.getByTestId("market-install-official:alpha").textContent).toBe("plugins.market.installing"));
+    expect(screen.getByTestId("market-install-m1abc:beta")).not.toBeDisabled();
+    done({ package_id: "alpha", version: "1.0.0" });
+    await waitFor(() => expect(screen.queryByTestId("market-install-notice")).not.toBeNull());
+    fireEvent.click(screen.getByTestId("market-install-goto-platforms"));
+    await waitFor(() => expect(loc()).toBe("/platforms"));
+  });
+
+  it("F12 未签名插件必须勾选确认才能安装", async () => {
+    renderAt("/platform-plugins/catalog");
+    fireEvent.click(await screen.findByTestId("market-install-m1abc:beta"));
+    await waitFor(() => expect(screen.queryByTestId("market-install-dialog")).not.toBeNull());
+    expect(screen.getByTestId("market-install-confirm")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("market-install-ack"));
+    await waitFor(() => expect(screen.getByTestId("market-install-confirm")).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId("market-install-confirm"));
+    await waitFor(() => expect(market.install).toHaveBeenCalledWith("m1abc", "beta"));
+  });
+
+  it("F5 市场失败：写后果、可重试、数量未知不显示、无名称用域名", async () => {
+    market.list.mockResolvedValue([...MARKETS, BAD_MARKET]);
+    renderAt("/platform-plugins/markets");
+    await screen.findByTestId("market-card-bad1");
+    expect(screen.queryByTestId("market-error-impact-bad1")).not.toBeNull();
+    expect(screen.queryByTestId("market-count-bad1")).toBeNull();
+    expect(screen.getByTestId("market-name-bad1").textContent).toBe("broken.test");
+    const before = market.list.mock.calls.length;
+    fireEvent.click(screen.getByTestId("market-retry-bad1"));
+    await waitFor(() => expect(market.list.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("F14 移除市场先弹确认，确认后才调用", async () => {
+    market.remove.mockResolvedValue(undefined);
+    renderAt("/platform-plugins/markets");
+    fireEvent.click(await screen.findByTestId("market-remove-m1abc"));
+    await waitFor(() => expect(screen.queryByTestId("market-remove-dialog")).not.toBeNull());
+    expect(market.remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("market-remove-confirm"));
+    await waitFor(() => expect(market.remove).toHaveBeenCalledWith("m1abc"));
+  });
+
+  it("F13 加载态：清单与市场 tab 请求未返回时显示加载指示", async () => {
+    market.catalogAll.mockReturnValue(new Promise(() => {}));
+    renderAt("/platform-plugins/catalog");
+    await waitFor(() => expect(screen.queryByTestId("catalog-loading")).not.toBeNull());
+  });
+
+  it("F13 市场 tab 加载态", async () => {
+    market.list.mockReturnValue(new Promise(() => {}));
+    renderAt("/platform-plugins/markets");
+    await waitFor(() => expect(screen.queryByTestId("markets-loading")).not.toBeNull());
+  });
+
+  it("F13 搜索无结果显示专用文案并可清除", async () => {
+    renderAt("/platform-plugins/catalog");
+    await screen.findByTestId("market-row-official:alpha");
+    fireEvent.change(screen.getByTestId("catalog-search"), { target: { value: "zzzz" } });
+    expect(screen.queryByTestId("catalog-no-match")).not.toBeNull();
+    fireEvent.click(screen.getByTestId("catalog-clear-search"));
+    expect((screen.getByTestId("catalog-search") as HTMLInputElement).value).toBe("");
+  });
+
+  it("F13 清单为空 / 全部市场失败文案不同", async () => {
+    market.catalogAll.mockResolvedValue({ rows: [], errors: [] });
+    const a = renderAt("/platform-plugins/catalog");
+    await waitFor(() => expect(screen.queryByTestId("catalog-empty-none")).not.toBeNull());
+    expect(screen.queryByTestId("catalog-empty-failed")).toBeNull();
+    a.unmount();
+    market.catalogAll.mockResolvedValue({ rows: [], errors: [{ market_id: "official", message: "x" }] });
+    renderAt("/platform-plugins/catalog");
+    await waitFor(() => expect(screen.queryByTestId("catalog-empty-failed")).not.toBeNull());
+    expect(screen.queryByTestId("catalog-empty-none")).toBeNull();
+  });
+
+  it("F21 有更新的行按钮写更新到哪个版本", async () => {
+    pkgs.list.mockResolvedValue([pkgOf("alpha")]);
+    market.catalogAll.mockResolvedValue({
+      rows: [row({ id: "alpha", version: "2.0.0", installed_version: "1.0.0", installed_source: "official_catalog", installed_market_id: "official" })],
+      errors: [],
+    });
+    renderAt("/platform-plugins/catalog");
+    expect((await screen.findByTestId("market-install-official:alpha")).textContent).toBe("plugins.market.updateTo");
+  });
+
+  it("F22 已安装段有更新的置顶；可按验真等级与市场过滤", async () => {
+    pkgs.list.mockResolvedValue([pkgOf("alpha"), pkgOf("delta")]);
+    market.catalogAll.mockResolvedValue({
+      rows: [
+        row({ id: "alpha", installed_version: "1.0.0", installed_source: "official_catalog", installed_market_id: "official" }),
+        row({ id: "delta", version: "2.0.0", installed_version: "1.0.0", installed_source: "official_catalog", installed_market_id: "official" }),
+        row({ market_id: "m1abc", id: "beta", verify: "sha256_only" }),
+        row({ id: "eps" }),
+      ],
+      errors: [],
+    });
+    renderAt("/platform-plugins/catalog");
+    const installed = await screen.findByTestId("catalog-section-installed");
+    await waitFor(() => expect(installed.querySelectorAll('[data-testid^="market-row-official:"]').length).toBe(2));
+    expect(installed.querySelector('[data-testid^="market-row-official:"]')?.getAttribute("data-testid")).toBe("market-row-official:delta");
+    const available = screen.getByTestId("catalog-section-available");
+    fireEvent.click(screen.getByTestId("catalog-filter-verify-sha256_only"));
+    expect(available.querySelector('[data-testid="market-row-official:eps"]')).toBeNull();
+    expect(available.querySelector('[data-testid="market-row-m1abc:beta"]')).not.toBeNull();
+    fireEvent.click(screen.getByTestId("catalog-filter-verify-all"));
+    fireEvent.click(screen.getByTestId("catalog-filter-market-official"));
+    expect(available.querySelector('[data-testid="market-row-m1abc:beta"]')).toBeNull();
+    expect(available.querySelector('[data-testid="market-row-official:eps"]')).not.toBeNull();
+  });
+
+  it("F26 市场 tab 说明条可关闭且记住", async () => {
+    const a = renderAt("/platform-plugins/markets");
+    await screen.findByTestId("market-card-official");
+    expect(screen.queryByTestId("market-intro")).not.toBeNull();
+    fireEvent.click(screen.getByTestId("market-intro-dismiss"));
+    expect(screen.queryByTestId("market-intro")).toBeNull();
+    a.unmount();
+    renderAt("/platform-plugins/markets");
+    await screen.findByTestId("market-card-official");
+    expect(screen.queryByTestId("market-intro")).toBeNull();
+  });
+
+  it("F6 添加市场：http 要勾选确认、地址无效禁提交、无公钥警示", async () => {
+    renderAt("/platform-plugins/installed");
+    fireEvent.keyDown(await screen.findByTestId("plugins-add"), { key: "Enter" });
+    fireEvent.click(await screen.findByTestId("plugins-add-market"));
+    const url = await screen.findByTestId("market-url");
+    expect(screen.queryByTestId("market-pubkey-warn")).not.toBeNull();
+    fireEvent.change(url, { target: { value: "abc" } });
+    expect(screen.queryByTestId("market-url-invalid")).not.toBeNull();
+    expect(screen.getByTestId("market-add-submit")).toBeDisabled();
+    fireEvent.change(url, { target: { value: "http://x.test/i.json" } });
+    expect(screen.queryByTestId("market-url-http-warn")).not.toBeNull();
+    expect(screen.getByTestId("market-add-submit")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("market-http-confirm"));
+    await waitFor(() => expect(screen.getByTestId("market-add-submit")).not.toBeDisabled());
+    fireEvent.change(screen.getByTestId("market-pubkey"), { target: { value: "KEY" } });
+    expect(screen.queryByTestId("market-pubkey-warn")).toBeNull();
   });
 });
