@@ -29,7 +29,6 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-deep-link = "2"
-tauri-plugin-shell = "2"
 # 序列化 / 数据格式
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -75,24 +74,21 @@ chrono-tz = "0.10"
 dirs = "7"
 regex = "1"
 semver = "1"
-ipnet = "2"
 # Rust→TS 类型 codegen（c1b：单一真值 Rust struct，禁手写 TS 与之漂移）
 ts-rs = { version = "12", features = ["no-serde-warnings"] }
 # 加密 / 杂项
 aes-gcm = "0.11"
 keyring = "4"
 sha2 = "0.11"
-sha1 = "0.11"
 base64 = "0.23"
 hmac = "0.13"
 rand = "0.10"
-# MITM TLS（rustls 生态）
+# TLS（rustls 生态；rcgen / tokio-rustls 仅内核 e2e 测试的本地自签假上游使用）
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"] }
 rcgen = { version = "0.14", features = ["x509-parser", "pem"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["logging", "tls12"] }  # 关默认 aws_lc_rs，与 rustls 同用 ring
 # 单测进程启动前安装 rustls ring provider（reqwest rustls-no-provider 的测试侧前提）
 ctor = { version = "1", default-features = false }
-webpki-roots = "1"
 # 测试期 dev-deps（C3+ 各 commands crate dev-deps 引）
 tempfile = "3"
 flate2 = "1"
@@ -201,13 +197,8 @@ chrono = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 
-# P3 MITM 解密隧道（CONNECT 升级，ST1+ST2+ST3）。
-# rustls 0.23 已是 tauri/rustls-platform-verifier 的间接依赖（Cargo.lock 已锁 0.23.40），
-# 这里显式声明 + ring provider 让 ca.rs 的 ResolvesServerCert / CertifiedKey 类型可用。
+# rustls：进程入口显式安装 ring CryptoProvider（startup.rs），否则首次 TLS builder() panic。
 rustls = { workspace = true }
-# 装 MITM 假 CA 到系统信任库（macOS security / Windows certutil / Linux update-ca-certificates）。
-# scope 在 capabilities/mitm-ca.json 限定仅装 CA 命令，默认 capability 不开放 shell。
-tauri-plugin-shell = { workspace = true }
 
 # macOS 托盘小字：直接操作 NSStatusItem button 的 attributedTitle（NSAttributedString + 小号 NSFont）。
 # 版本与 Tauri 2.11 内部依赖对齐（tauri 透传 tray_icon::TrayIcon，其 ns_status_item() 返回 objc2-app-kit NSStatusItem）。

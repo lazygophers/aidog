@@ -35,7 +35,6 @@ const Variables = lazy(() => import("./pages/Variables").then(m => ({ default: m
 const Plugins = lazy(() => import("./pages/Plugins").then(m => ({ default: m.Plugins })));
 const PlatformPlugins = lazy(() => import("./pages/PlatformPlugins").then(m => ({ default: m.PlatformPlugins })));
 const RequestLog = lazy(() => import("./pages/RequestLog").then(m => ({ default: m.RequestLog })));
-const MitmLog = lazy(() => import("./pages/MitmLog").then(m => ({ default: m.MitmLog })));
 const ToolLog = lazy(() => import("./pages/ToolLog").then(m => ({ default: m.ToolLog })));
 const About = lazy(() => import("./pages/About").then(m => ({ default: m.About })));
 const NotFound = lazy(() => import("./pages/NotFound").then(m => ({ default: m.NotFound })));
@@ -226,10 +225,9 @@ function App() {
             {effectiveNav === "home" && <Home onNavigate={handleNavigate} />}
                 {effectiveNav === "platforms" && <Platforms onNavigate={handleNavigate} initialFilter={navContext} />}
             {effectiveNav === "request-log" && <RequestLog />}
-            {effectiveNav === "mitm-log" && <MitmLog />}
             {effectiveNav === "tool-log" && <ToolLog />}
             {effectiveNav === "settings" && <AppSettings tab={settingsTab} onNotifSettingsChanged={(enabled) => setNotifEnabled(enabled)} />}
-            {effectiveNav === "logs" && <Logs initialFilter={navContext} onNavigate={handleNavigate} />}
+            {effectiveNav === "logs" && <Logs initialFilter={navContext} />}
             {effectiveNav === "stats" && <Stats initialFilter={navContext} />}
             {effectiveNav === "client-usage" && <ClientUsage onNavigate={handleNavigate} />}
             {effectiveNav === "notifications" && <Notifications onNavigate={handleNavigate} />}

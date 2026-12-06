@@ -3,7 +3,6 @@ use super::*;
 /// 主代理处理函数 — 渐进式日志：每个阶段即时 upsert，用 request_id 串联
 pub async fn handle_proxy(state: AxumState<Arc<ProxyState>>, req: Request) -> Response {
     // 更新排空（票 magpie-05）：确认安装后拒新请求；管理接口 / 健康端点不经此处不受影响。
-    // CONNECT 升级握手不包流式 guard（见 drain::track_response 注释）。
     let guard = match admit() {
         Some(g) => g,
         None => {
@@ -85,21 +84,6 @@ async fn handle_proxy_inner(
     req: Request,
     request_id: String,
 ) -> Response {
-    // P1 CONNECT 隧道早期分流：authority-form URI（`host:port`）走 CONNECT handler，
-    // 不破现有 /proxy AI 协议 path 路由。fallback 命中 CONNECT 时 request_id 已生成，
-    // 直接复用；CONNECT handler 内部自管日志（upsert_connect_log，独立路径）。
-    //
-    // ponytail: CONNECT 分流前置于 guard + handle_proxy_core —— CONNECT 走独立日志路径
-    // （upsert_connect_log），不经 RequestLogGuard 499 兜底（CONNECT 自管 spawn 内终态）。
-    // 分流从 handle_proxy_core 顶部移到此处的关键原因：打破 handle_proxy_core ↔ handle_connect
-    // 互递归（ST5 明文路径在 connect.rs::handle_connect spawn 内调 handle_proxy_core，若分流
-    // 仍在 core 内则递归类型无法证 Send，tokio::spawn 拒绝）。
-    if req.method() == axum::http::Method::CONNECT {
-        // P2-D：复用 handle_proxy 已生成的 request_id（已挂 req span），传入 handle_connect
-        // 使 CONNECT 子日志行串回 proxy_log.id（与 AI 路径同款 span 对齐）。
-        return super::connect::handle_connect(state, req, request_id).await;
-    }
-
     // WS 透传（ADR 0008 票 03）：GET + Upgrade: websocket 走独立处理（连接级字节泵，
     // 不进 RequestLogGuard 的 HTTP 请求生命周期——终态在 on_upgrade 收尾自管落库）。
     if super::ws::is_ws_upgrade(req.method(), req.headers()) {
@@ -113,7 +97,7 @@ async fn handle_proxy_inner(
         start: std::time::Instant::now(),
         armed: true,
     };
-    let resp = handle_proxy_core(state, req, request_id, None).await;
+    let resp = handle_proxy_core(state, req, request_id).await;
     // 已正常返回 Response（含流式占位）→ 解除兜底：非流式终态已在 DB 非 0，流式由 StreamLogGuard 接管。
     guard.disarm();
     resp
@@ -123,7 +107,6 @@ pub(crate) async fn handle_proxy_core(
     AxumState(state): AxumState<Arc<ProxyState>>,
     mut req: Request,
     request_id: String,
-    bound_group: Option<Group>,
 ) -> Response {
     let start = std::time::Instant::now();
     let created_at = aidog_db::now();
@@ -154,8 +137,7 @@ pub(crate) async fn handle_proxy_core(
     let custom_key_channels = load_custom_key_channels(&state.db).await;
     let custom_key_headers = custom_key_header_names(&custom_key_channels);
     let key_cands = key_candidates(req.headers(), req.uri().query(), &custom_key_channels);
-    // X-Aidog-Group 显式选组（网关模式下优先于 token；MITM 隧道请求在 serve_plaintext 已剥头，
-    // 故不会覆盖 CONNECT 绑定）；头本身入口即剥，不转发上游。
+    // X-Aidog-Group 显式选组（网关模式下优先于 token）；头本身入口即剥，不转发上游。
     let group_hint = super::endpoint::group_hint(req.headers());
 
     // ── 捕获请求头（自定义密钥通道头同敏感头脱敏）──
@@ -187,9 +169,8 @@ pub(crate) async fn handle_proxy_core(
     }
 
     // ── 记录用户请求 URL（含 host 完整 url：scheme://host/path?query）──
-    // origin-form URI（MITM 解密灌入 / reverse proxy）只有 path 段，须从 Host header 重构完整 url。
-    // absolute-form（forward proxy `GET http://host/path`）req.uri() 本身含 scheme+host，build_url_from_host
-    // 兼容（直接取 uri.scheme_str）；缺 Host header 时 fallback origin-form path-only 行为（不破坏旧日志）。
+    // origin-form URI 只有 path 段，须从 Host header 重构完整 url；absolute-form 的 req.uri()
+    // 本身含 scheme+host，build_url_from_host 直接取 uri.scheme_str；缺 Host header 时回落 path-only。
     // ?api_key=<group_key> 是鉴权通道（WS 客户端），query 值即凭证，落库前脱敏
     log.request_url = redact_api_key_query(
         &build_url_from_host(req.headers(), req.uri()).unwrap_or_else(|| req.uri().to_string()),
@@ -266,10 +247,7 @@ pub(crate) async fn handle_proxy_core(
     // token 在这里只用来挑清单（认得出就报该分组真配的模型，认不出就报默认清单），不做准入。
     if orig_method == axum::http::Method::GET && is_models_endpoint(&path) {
         // 例外：透传分组（ADR 0008）原样转发上游，客户端拿上游真实模型列表。
-        let group = match (&bound_group, &group_hint) {
-            (Some(g), None) => Some((g.clone(), None)),
-            _ => resolve_group(&state.db, &key_cands, group_hint.as_deref()).await,
-        };
+        let group = resolve_group(&state.db, &key_cands, group_hint.as_deref()).await;
         // 探测端点不受客户端白名单约束（定组前、无 UA 语义），故 ClientGate::Off。
         if let Some((g, matched_key)) = group
             && let Ok(Some((platform, _))) = super::passthrough::passthrough_first_candidate(
@@ -302,60 +280,29 @@ pub(crate) async fn handle_proxy_core(
     }
 
     // ── 查找分组 ──
-    // CONNECT 层绑定的 group 优先（spec cc-sub-mitm D2）：MITM 明文请求的 Authorization 是
-    // 订阅 OAuth Bearer（resolve_group 必落空），归属由隧道绑定注入；绑定仅出现在 AI API
-    // 端点请求（serve_plaintext 归属注入门），非 API 流量仍走下方 resolve_group → fallback。
-    let (group, matched_key) = match bound_group.filter(|_| group_hint.is_none()) {
-        Some(g) => (g, None),
+    let (group, matched_key) = match resolve_group(&state.db, &key_cands, group_hint.as_deref()).await {
+        Some((g, c)) => (g, c),
         None => {
-            match resolve_group(&state.db, &key_cands, group_hint.as_deref()).await {
-                Some((g, c)) => (g, c),
-                None => {
-                    // fallback 直通判定：MITM 解密的非 API 流量（Host ≠ 代理自身监听 host）
-                    // 直通原 host 透明转发，落虚拟「未匹配」桶统计（不计费）。
-                    // API 流量（错 token / 无 token 直连代理自身）仍 404，不旁路。
-                    let host_header = orig_headers
-                        .get(axum::http::header::HOST)
-                        .and_then(|v| v.to_str().ok())
-                        .unwrap_or("");
-                    if should_fallback_passthrough(host_header, state.listen_addr.get().copied()) {
-                        tracing::info!(host = %host_header, path = %path, "no matching group → fallback passthrough to orig host");
-                        return forward_passthrough_to_orig_host(
-                            &state,
-                            &mut log,
-                            &log_settings,
-                            orig_method,
-                            orig_uri,
-                            orig_headers,
-                            bytes,
-                            start,
-                            lang,
-                        )
-                        .await;
-                    }
-                    // 未匹配分组：没发生上游请求，回给客户端的内容记用户侧两列（上游侧留空），
-                    // 这样「记录用户请求」开着就能看到完整的请求与 404 回应。
-                    let body = match key_cands.first() {
-                        // 候选值是凭证，回显/落库前脱敏（同 request_headers 的 REDACT 口径）
-                        Some(c) => format!(
-                            "no matching group for token '{}' or path '{}'",
-                            redact_key(&c.key),
-                            path
-                        ),
-                        None => i18n::t(lang, ErrorKey::NoMatchingGroup).to_string(),
-                    };
-                    log.user_response_headers =
-                        r#"{"content-type":"text/plain; charset=utf-8"}"#.into();
-                    log.user_response_body = body.clone();
-                    log.status_code = 404;
-                    log.done = true;
-                    log.duration_ms = start.elapsed().as_millis() as i32;
-                    upsert_log(&state, &log, &log_settings).await;
-                    let mut r = (StatusCode::NOT_FOUND, body).into_response();
-                    inject_trace_header(&mut r);
-                    return r;
-                }
-            }
+            // 未匹配分组：没发生上游请求，回给客户端的内容记用户侧两列（上游侧留空），
+            // 这样「记录用户请求」开着就能看到完整的请求与 404 回应。
+            let body = match key_cands.first() {
+                // 候选值是凭证，回显/落库前脱敏（同 request_headers 的 REDACT 口径）
+                Some(c) => format!(
+                    "no matching group for token '{}' or path '{}'",
+                    redact_key(&c.key),
+                    path
+                ),
+                None => i18n::t(lang, ErrorKey::NoMatchingGroup).to_string(),
+            };
+            log.user_response_headers = r#"{"content-type":"text/plain; charset=utf-8"}"#.into();
+            log.user_response_body = body.clone();
+            log.status_code = 404;
+            log.done = true;
+            log.duration_ms = start.elapsed().as_millis() as i32;
+            upsert_log(&state, &log, &log_settings).await;
+            let mut r = (StatusCode::NOT_FOUND, body).into_response();
+            inject_trace_header(&mut r);
+            return r;
         }
     };
 

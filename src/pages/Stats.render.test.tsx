@@ -8,7 +8,6 @@ const api = vi.hoisted(() => ({
   sessionStats: vi.fn(),
   scatterHistogram: vi.fn(),
   quotaSnapshots: vi.fn(),
-  opaqueCount: vi.fn(),
   groups: vi.fn(),
   platforms: vi.fn(),
   openTerminal: vi.fn(),
@@ -22,7 +21,6 @@ vi.mock("../services/api", () => ({
     scatterHistogram: api.scatterHistogram,
     quotaSnapshots: api.quotaSnapshots,
   },
-  mitmStatsApi: { opaqueCount: api.opaqueCount },
   groupDetailApi: { list: api.groups },
   platformApi: { list: api.platforms },
   sessionApi: { openTerminal: api.openTerminal },
@@ -182,7 +180,6 @@ beforeEach(() => {
     seenStarts.add(q.start);
     return result();
   });
-  api.opaqueCount.mockResolvedValue(5);
   api.groups.mockResolvedValue([{ group: { group_key: "gk", name: "G1" }, platforms: [] }]);
   api.platforms.mockResolvedValue([
     { id: 1, name: "P1", platform_type: "openai" },
@@ -212,7 +209,6 @@ describe("Stats 渲染：trend tab / Overview / 筛选", () => {
       expect(screen.getAllByText(k).length).toBeGreaterThan(0);
     }
     expect(screen.getAllByTitle("stats.vsPrevPeriod").length).toBeGreaterThan(0); // 环比 delta 箭头
-    expect(document.body.textContent).toContain("stats.mitmOpaqueNote"); // opaqueCount=5
     // 多序列 → 视图切换按钮 + LineChart
     expect(screen.getByText("stats.viewLine")).toBeTruthy();
     expect(screen.getByText("stats.viewStacked")).toBeTruthy();

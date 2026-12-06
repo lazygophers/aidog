@@ -15,7 +15,7 @@ const items: NavItem[] = [
   { id: "home", icon: "home", labelKey: "nav.home" },
   { id: "settings", icon: "settings", labelKey: "nav.settings", section: "sec.setup", children: [
     { id: "settings/api", labelKey: "nav.clientUsage", group: "nav.section.overview" },
-    { id: "settings/mitm", labelKey: "appSettings.mitmTab", group: "nav.section.system" },
+    { id: "settings/importexport", labelKey: "appSettings.importExportTab", group: "nav.section.system" },
   ] },
   { id: "logs", icon: "logs", labelKey: "nav.logs", badge: 150 },
 ];
@@ -104,8 +104,8 @@ describe("Sidebar — 导航与子菜单", () => {
     expect(onNavigate).toHaveBeenCalledWith("settings/api");
     expect(screen.getByText("nav.section.overview")).toBeTruthy();
     expect(screen.getByText("nav.section.system")).toBeTruthy();
-    fireEvent.click(screen.getByText("appSettings.mitmTab"));
-    expect(onNavigate).toHaveBeenCalledWith("settings/mitm");
+    fireEvent.click(screen.getByText("appSettings.importExportTab"));
+    expect(onNavigate).toHaveBeenCalledWith("settings/importexport");
   });
 
   it("active 在组内时点击 header：只收起不跳转", () => {

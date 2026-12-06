@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
   statsApi,
-  mitmStatsApi,
   groupDetailApi,
   platformApi,
   sessionApi,
@@ -350,8 +349,6 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
   // 散点矩阵（D2 bin 化）与配额快照序列（D4）均按需拉取
   const [scatterHist, setScatterHist] = useState<ScatterHistogram | null>(null);
   const [quotaSnaps, setQuotaSnaps] = useState<QuotaSnapshot[] | null>(null);
-  // MITM 盲转行数（当前时间窗内 blocked_reason=mitm_opaque；票 12「未计入」提示行）
-  const [opaqueCount, setOpaqueCount] = useState(0);
   // 会话 tab（magpie 票 09）：天数 7/14/30（对齐后端 clamp 1..=90）+ 按需拉聚合行
   const [sessionDays, setSessionDays] = useState(7);
   const [sessions, setSessions] = useState<SessionStats[] | null>(null);
@@ -442,8 +439,6 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
         statsApi.query({ ...base, start: prevR.start, end: prevR.end }).catch(() => null),
       ]);
       setPrevOverview(prev?.overview ?? null);
-      // 盲转计数随主查询同窗拉取（失败不阻塞主统计）
-      mitmStatsApi.opaqueCount(range.start).then(n => setOpaqueCount(n)).catch(() => {});
 
       // ── 自动降级粒度 ──
       // hourly/daily 走聚合表（agg）；minute/5min 走 proxy_log。聚合表稀疏（hourly 非空桶 < 4）时
@@ -791,13 +786,6 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
               t={t}
             />
           </div>
-
-          {/* MITM 盲转「未计入」提示（blocked_reason=mitm_opaque：解不开的请求 est_cost=0，不进上方成本） */}
-          {opaqueCount > 0 && (
-            <div style={{ fontSize: F.hint, color: "var(--text-tertiary)" }}>
-              {t("stats.mitmOpaqueNote", "{{n}} additional MITM opaque requests not counted in cost (undecryptable, metadata only)", { n: formatNumber(opaqueCount) })}
-            </div>
-          )}
 
           {/* 主图区四 tab（spec C1）：tab 本地 state 切换，筛选条作用于所有 tab */}
           <div role="tablist" aria-label={t("page.stats", "Usage Statistics")} style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -1232,7 +1220,7 @@ interface OverviewCardProps {
   delta: number | null;
   /** 反向指标（成本 / 延迟）：上升为「差」，箭头着 danger 色。 */
   deltaInverse?: boolean;
-  /** 卡片底部小字注释（如成本卡的「参考成本，非实付」，票 cc-sub-mitm 09）。 */
+  /** 卡片底部小字注释（如成本卡的「参考成本，非实付」）。 */
   hint?: string;
   t: TFunction;
 }

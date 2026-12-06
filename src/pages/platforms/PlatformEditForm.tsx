@@ -30,7 +30,6 @@ import {
   ProxyEnabledSection,
 } from "./formSections";
 import { ModelsMatrixSection } from "./ModelsMatrixSection";
-import { CcMitmAccessSection } from "./CcMitmAccessSection";
 import { MultiKeyPreview } from "./MultiKeyPreview";
 import { SectionTabs } from "../../components/shared";
 import { makeRipple } from "../../components/shared";
@@ -60,7 +59,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const {
     name, protocol, codingPlan, apiKey, models, availableModels, endpoints, extra,
     appbuilderKey, customSlotValues, disabledSlots,
-    mitmStats, proxyEnabled,
+    proxyEnabled,
   } = draft;
   // 草稿单字段 SetStateAction setter（ModelsMatrixSection props 适配；其余 section 直接收 draft + patch）。
   const patchOf = <K extends keyof PlatformDraft>(k: K) => (v: React.SetStateAction<PlatformDraft[K]>) =>
@@ -234,19 +233,6 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
             draft={draft} patch={patch}
             showKey={showKey} setShowKey={setShowKey}
             t={t}
-          />
-        )}
-
-        {/* 订阅透传 MITM 接入形态开关 + Root CA 引导（cc-sub-mitm 票 12） */}
-        {isPassthrough && (
-          <CcMitmAccessSection
-            enabled={mitmStats}
-            onToggle={(v) => patch({ mitmStats: v })}
-            groupName={
-              editing
-                ? groupDetails.find(g => g.platforms.some(gp => gp.platform.id === editing.id))?.group.name
-                : undefined
-            }
           />
         )}
 

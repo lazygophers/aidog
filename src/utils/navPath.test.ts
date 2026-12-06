@@ -3,8 +3,8 @@ import { NAV_ALIASES, NAV_IDS } from "../navItems";
 import { isNotFoundPath, navIdFromPath, routerBasename } from "./navPath";
 
 // R1：全部导航 id（含 settings 两段子页）都能从 URL 往返解析。
-it("全部 NAV_IDS 逐页 URL 直达（35 个 id 往返一致）", () => {
-  expect(NAV_IDS).toHaveLength(35);
+it("全部 NAV_IDS 逐页 URL 直达（33 个 id 往返一致）", () => {
+  expect(NAV_IDS).toHaveLength(33);
   for (const id of NAV_IDS) expect(navIdFromPath(`/${id}`)).toBe(id);
 });
 

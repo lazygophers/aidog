@@ -1,7 +1,6 @@
 //! 更新排空闸门（票 magpie-05）：确认更新后拒新代理请求、等在途清零再退出。
 //!
-//! 计数随 `handle_proxy` 生命周期；流式响应延到 body 结束。CONNECT 升级后的 tunnel
-//! 生命周期未计入；在此约束补证和实现前，不得宣称 CONNECT 长连接已排空。
+//! 计数随 `handle_proxy` 生命周期；流式响应延到 body 结束。
 use super::{Body, Bytes, Response};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};

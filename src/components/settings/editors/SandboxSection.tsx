@@ -359,7 +359,7 @@ function SandboxEditor({
 
             <FieldRow label={t("settings.sandbox.weakNet", "Weaker Network Isolation")}>
               <Toggle active={!!sb.enableWeakerNetworkIsolation} onChange={(v) => toggleSb("enableWeakerNetworkIsolation", v)} />
-              <Hint>{t("settings.sandbox.weakNetDesc", "Enable for MITM proxy + custom CA scenarios")}</Hint>
+              <Hint>{t("settings.sandbox.weakNetDesc", "Enable for custom CA scenarios")}</Hint>
             </FieldRow>
 
             <FieldRow label={t("settings.sandbox.weakNested", "Weaker Nested Sandbox")}>

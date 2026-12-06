@@ -33,8 +33,6 @@ pub fn run() {
         // aidog:// deep link 协议：scheme 注册（macOS bundle / Win registry / Linux .desktop）
         // + URL 唤起回调。setup 阶段经 DeepLinkExt 挂 on_open_url + 冷启动 get_current 补发。
         .plugin(tauri_plugin_deep_link::init())
-        // P3 MITM：装假 CA 到系统信任库。shell scope 在 capabilities/mitm-ca.json 限定仅装/卸 CA 命令。
-        .plugin(tauri_plugin_shell::init())
         // popover 失焦即隐 (v1 handler)。tao macOS windowDidResignKey → Rust 此回调
         // (同步派发, 先于 webview IPC); 旧实现走 popover.tsx onFocusChanged (依赖 webview
         // 就绪 + JS→Rust IPC), 实测 macOS 偶发不触发.
@@ -445,33 +443,8 @@ pub fn run() {
             aidog_core::client_usage_cmd::client_usage_retention_set,
             aidog_core::client_usage_cmd::client_usage_transcript_consent_get,
             aidog_core::client_usage_cmd::client_usage_transcript_consent_set,
-            // MITM (P3 ST7) — 白名单配置 + CA 安装状态/引导
-            aidog_core::proxy_cmd::mitm::mitm_status,
-            aidog_core::proxy_cmd::mitm::mitm_enable,
-            aidog_core::proxy_cmd::mitm::mitm_disable,
-            aidog_core::proxy_cmd::mitm::mitm_install_ca_prepare,
-            aidog_core::proxy_cmd::mitm::mitm_install_ca,
-            aidog_core::proxy_cmd::mitm::mitm_uninstall_ca_prepare,
-            aidog_core::proxy_cmd::mitm::mitm_set_ca_installed,
-            aidog_core::proxy_cmd::mitm::mitm_classify_trust_error,
-            aidog_core::proxy_cmd::mitm::mitm_whitelist_add,
-            aidog_core::proxy_cmd::mitm::mitm_whitelist_remove,
-            aidog_core::proxy_cmd::mitm::mitm_whitelist_toggle,
-            aidog_core::proxy_cmd::mitm::mitm_whitelist_import_defaults,
-            aidog_core::proxy_cmd::mitm::mitm_whitelist_clear,
-            aidog_core::proxy_cmd::mitm::mitm_whitelist_test_url,
-            // C8 mitm seam 收敛：手动清空 pinning_suspect 集合（TTL 内强制重试 MITM）
-            aidog_core::proxy_cmd::mitm::mitm_reset_suspects,
-            // cc-sub-mitm 票 12：MITM 统计读侧（趋势 / refresh 计数 / 旁路 / 盲转 / export 文案）
-            aidog_core::proxy_cmd::mitm_stats::mitm_usage_trend,
             // 计费预计算票 11：事前花费模拟器
             aidog_core::proxy_cmd::cost_simulator::simulator_est_cost,
-            aidog_core::proxy_cmd::mitm_stats::mitm_oauth_refresh_stats,
-            aidog_core::proxy_cmd::mitm_stats::mitm_bypass_list,
-            aidog_core::proxy_cmd::mitm_stats::mitm_opaque_count,
-            aidog_core::proxy_cmd::mitm_stats::cc_plan_info,
-            aidog_core::proxy_cmd::mitm_stats::mitm_bypass_detail,
-            aidog_core::proxy_cmd::mitm_stats::cc_proxy_export,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

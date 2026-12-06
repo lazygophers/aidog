@@ -72,7 +72,7 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
 
   // ── 数据加载（分页 / 统计 / 余额聚合）──
   const {
-    details, platforms, setDetails, groupStats, groupBalance, groupLast, unmatchedStat,
+    details, platforms, setDetails, groupStats, groupBalance, groupLast,
     loading, loadingMore, hasMore, sentinelRef, proxyBaseUrl,
     silentReload, patchPlatform, refreshSingleGroup,
   } = useGroupData({ onCountChange });
@@ -877,7 +877,6 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       groupStats={groupStats}
       groupLast={groupLast}
       groupBalance={groupBalance}
-      unmatchedStat={unmatchedStat}
       groupSearch={groupSearch}
       collapsedGroups={collapsedGroups}
       setCollapsedGroups={setCollapsedGroups}

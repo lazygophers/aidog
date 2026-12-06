@@ -42,7 +42,6 @@ const shareExtra = JSON.stringify({
   direct_models: ["dm1"],
   allowed_clients: ["claude_code"],
   client_ua_rules: [{ kind: "prefix", pattern: "claude" }],
-  mitm_stats: true,
   custom_slots: { team: ["a1"] },
   disabled_slots: ["image"],
   appbuilder_key: "abk-123",
@@ -62,7 +61,7 @@ const share = {
 // 断言这些键保存后仍在 payload.extra（票 04 验收口径：键在，非逐值恒等）
 const mustSurvive = [
   "rate_limits", "time_windows", "peak", "disable_during_peak", "direct_models",
-  "allowed_clients", "client_ua_rules", "mitm_stats", "disabled_slots",
+  "allowed_clients", "client_ua_rules", "disabled_slots",
   "auth_header", "auth_template", "proxy_enabled",
 ];
 

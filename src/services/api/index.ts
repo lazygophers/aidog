@@ -19,7 +19,6 @@ export * from "./currency";
 export * from "./skills";
 export * from "./mcp";
 export * from "./exchange";
-export * from "./mitm";
 export * from "./toolLog";
 export * from "./search";
 export * from "./ui_extra";

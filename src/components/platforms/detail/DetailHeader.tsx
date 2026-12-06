@@ -89,7 +89,7 @@ export function DetailHeader({ platform: p, membership, onBack, service }: {
             </Pill>
           )}
           {p.platform_type === "claude_code" && (
-            <Pill color="var(--accent)" title={t("platform.subscriptionHint", "Subscription passthrough: OAuth-bound, traffic observed via MITM (not billed, window-limited)")}>
+            <Pill color="var(--accent)">
               {t("platform.subscriptionBadge", "Subscription")}
             </Pill>
           )}

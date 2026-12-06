@@ -4,16 +4,12 @@ import type { GroupDetail, GroupLastRequest, Platform, PlatformUsageStats } from
 import type { PlatformCardActions, PlatformCardService } from "../../components/platforms/usePlatformCards";
 import type { usePlatformCards } from "../../components/platforms/usePlatformCards";
 import { SortableList } from "../../components/SortableList";
-import { CopyButton, StatChip, successRateLevel, costLevel } from "../../components/shared";
-import { formatNumber, formatMoney, formatPercent, successRate as calcSuccessRate } from "../../utils/formatters";
-import { IconBolt, IconCost, IconCheck } from "../../components/icons";
+import { CopyButton } from "../../components/shared";
 import { ModelTestPanel } from "../ModelTestPanel";
 import { ShareModal } from "../../components/platforms/ShareModal";
 import { GroupTestPanel, type GroupRow } from "../../domains/groups";
 import { GroupListItem, type CardsSnapshot } from "./GroupListItem";
 import type { GroupTestState } from "./useGroupTest";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,7 +20,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useDisplayCurrency } from "../../utils/displayCurrency";
 
 export interface GroupListViewProps {
   details: GroupDetail[];
@@ -42,8 +37,6 @@ export interface GroupListViewProps {
   groupStats: Record<string, PlatformUsageStats>;
   groupLast: Record<string, GroupLastRequest>;
   groupBalance: Record<number, number>;
-  /** 虚拟桶「未匹配」（MITM 解密非 API fallback 直通）：undefined = 无此类请求，不渲染卡片 */
-  unmatchedStat: PlatformUsageStats | undefined;
   groupSearch: Map<number, { visibleIds: Set<number> | null }> | null;
   collapsedGroups: Set<number>;
   setCollapsedGroups: React.Dispatch<React.SetStateAction<Set<number>>>;
@@ -86,7 +79,7 @@ export interface GroupListViewProps {
 export function GroupListView(props: GroupListViewProps) {
   const {
     details, platforms, t, loading, loadingMore, hasMore, sentinelRef, proxyBaseUrl,
-    groupRows, groupIndexById, groupStats, groupLast, groupBalance, unmatchedStat, groupSearch,
+    groupRows, groupIndexById, groupStats, groupLast, groupBalance, groupSearch,
     collapsedGroups, setCollapsedGroups, toggleGroupExpanded,
     dropIndicator, dragOverGroup, onPlatPointerDown,
     cards, makeGroupCardActions, cardService,
@@ -228,10 +221,6 @@ export function GroupListView(props: GroupListViewProps) {
               {t("status.loading")}
             </div>
           )}
-          {/* 虚拟桶「未匹配」只读卡片：MITM 解密非 API 流量 fallback 直通的统计，无平台/余额/编辑。 */}
-          {unmatchedStat && unmatchedStat.total_requests > 0 && (
-            <UnmatchedBucketCard stat={unmatchedStat} t={t} />
-          )}
         </div>
       )}
 
@@ -295,42 +284,5 @@ export function GroupListView(props: GroupListViewProps) {
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  );
-}
-
-
-/** 虚拟桶「未匹配」只读卡片：MITM 解密非 API 流量未匹配分组 → fallback 直通原 host 的统计。
- *  非真实分组（不入 groups 表），仅展示请求数/token/cost(恒0)/成功率，灰色徽标区分，无编辑/平台/余额。 */
-function UnmatchedBucketCard({ stat: u, t }: { stat: PlatformUsageStats; t: TFunction }) {
-  useDisplayCurrency();
-  const totalTokens = u.total_input_tokens + u.total_output_tokens;
-  const sRate = calcSuccessRate(u.success_count, u.total_requests);
-  return (
-    <Card className="glass-surface" style={{
-      padding: "14px 18px", display: "flex", flexDirection: "column", gap: 8,
-      opacity: 0.85, border: "1px dashed var(--border)", borderRadius: "var(--radius-md)",
-    }}>
-      <CardHeader style={{ padding: 0, gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <CardTitle style={{ fontSize: 14, fontWeight: 600 }}>{t("group.unmatched", "Unmatched")}</CardTitle>
-          <Badge variant="secondary" style={{ fontSize: 14, padding: "0 6px", fontWeight: 500 }}>
-            {t("group.unmatchedBadge", "virtual")}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent style={{ padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-        <div className="text-tertiary" style={{ fontSize: 14, lineHeight: 1.5 }}>
-          {t("group.unmatchedHint", "MITM-decrypted non-API traffic with no matching group is transparently forwarded to the origin host. Not billed; request count only.")}
-        </div>
-        <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-          <StatChip icon={<IconBolt size={13} />} value={formatNumber(totalTokens)} label="tokens" />
-          <StatChip icon={<IconCost size={13} />} value={formatMoney(u.total_cost)} label="cost" level={costLevel(u.total_cost)} />
-          {u.total_requests > 0 && (
-            <StatChip icon={<IconCheck size={13} />} value={formatPercent(sRate, 0)} label="ok"
-              level={successRateLevel(sRate, u.total_requests)} />
-          )}
-        </div>
-      </CardContent>
-    </Card>
   );
 }

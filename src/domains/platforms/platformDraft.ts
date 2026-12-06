@@ -13,7 +13,6 @@ import {
   parseDevinConfig, serializeDevinConfig,
   parseQuotaScriptConfig, serializeQuotaScriptConfig,
   parsePlatformBreaker, serializePlatformBreaker,
-  parseMitmStats, serializeMitmStats,
   parseRateLimitsBundle, serializeRateLimitsBundle,
   parsePassthroughAuth, serializePassthroughAuth,
   parseAppbuilderKey, serializeAppbuilderKey,
@@ -67,7 +66,6 @@ export interface PlatformDraft {
   allowedClients: string[];
   uaRules: ClientUaRule[];
   rateLimits: RateLimitsBundle;
-  mitmStats: boolean;
   devinConfig: DevinConfig;
   passAuth: PassthroughAuth;
   appbuilderKey: string;
@@ -133,7 +131,6 @@ export function emptyDraft(): PlatformDraft {
     allowedClients: [],
     uaRules: [],
     rateLimits: {},
-    mitmStats: false,
     devinConfig: { ...DEFAULT_DEVIN_CONFIG },
     passAuth: { ...DEFAULT_PASSTHROUGH_AUTH },
     appbuilderKey: "",
@@ -180,7 +177,7 @@ function hydrateExtra(ex: string): Pick<PlatformDraft,
   "mockConfig" | "quotaVariantId" | "quotaCustomScript" | "quotaRequires"
   | "breakerFailureThreshold" | "breakerHalfOpenMax"
   | "peak" | "disableDuringPeak" | "timeModels" | "directModels" | "allowedClients" | "uaRules"
-  | "rateLimits" | "mitmStats" | "devinConfig" | "passAuth" | "appbuilderKey"
+  | "rateLimits" | "devinConfig" | "passAuth" | "appbuilderKey"
   | "customSlotValues" | "disabledSlots" | "proxyEnabled"
 > {
   const qs = parseQuotaScriptConfig(ex);
@@ -199,7 +196,6 @@ function hydrateExtra(ex: string): Pick<PlatformDraft,
     allowedClients: parseAllowedClients(ex),
     uaRules: parseClientUaRules(ex),
     rateLimits: parseRateLimitsBundle(ex),
-    mitmStats: parseMitmStats(ex),
     devinConfig: parseDevinConfig(ex),
     passAuth: parsePassthroughAuth(ex),
     appbuilderKey: parseAppbuilderKey(ex),
@@ -261,7 +257,7 @@ export function draftFromShare(s: SharePlatform): PlatformDraft {
 /** 草稿 → SharedCreateFields（除 name/api_key 外全部；含整个 extra 序列化）。
  *  序列化顺序固定（平移自 usePlatformForm.buildSharedCreateFields）：mock → devin →
  *  passthrough 认证 → appbuilder → custom_slots → disabled_slots → quota → breaker →
- *  时段 6 键 → mitm → proxy → rate_limits。devin 必须先于 quota（org_id 镜像写 extra.devin）。
+ *  时段 6 键 → proxy → rate_limits。devin 必须先于 quota（org_id 镜像写 extra.devin）。
  *  校验抛错与序列化同时机，留在此处（spec 5.1 错误模式）；unknown 协议拒绝保存属交互
  *  校验，留在 hook。 */
 export function draftToPayload(d: PlatformDraft, env: DraftPayloadEnv): SharedCreateFields {
@@ -306,8 +302,6 @@ export function draftToPayload(d: PlatformDraft, env: DraftPayloadEnv): SharedCr
   extraPayload = serializeAllowedClients(extraPayload, d.allowedClients);
   extraPayload = serializeClientUaRules(extraPayload, d.uaRules);
   extraPayload = serializePlatformTimeWindows(extraPayload, d.timeModels);
-  // mitm_stats：false → 移除键（默认行为）；true → 写入。
-  extraPayload = serializeMitmStats(extraPayload, d.mitmStats);
   // 使用代理：显式写 bool（两态都落库）。
   extraPayload = serializeProxyEnabled(extraPayload, d.proxyEnabled);
   // 限频配置：空 bundle → 删键（无覆盖）。

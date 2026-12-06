@@ -86,14 +86,11 @@ pub fn platform_proxy_enabled(extra: &str) -> Option<bool> {
 }
 
 /// 出站归属：本次出站属于哪一类（issue #64 T01，代理判定唯一 seam 的输入）。
-pub enum ProxyAttribution<'a> {
+pub enum ProxyAttribution {
     /// 平台出站：该平台 `extra.proxy_enabled` 三态开关（构造一律走 `ProxySwitch`）。
     Platform(ProxySwitch),
     /// 非平台出站（余额/logo/model_fetch/skills 等）：读「其它请求使用代理」。
     NonPlatform,
-    /// MITM 旁路出站：连接绑定分组内官方平台的三态开关集合（元素 = 各平台 `extra.proxy_enabled`）。
-    /// 任一显式开即走代理；集合为空回落非平台规则（已接入 `mitm_bypass.rs`）。
-    MitmBypass(&'a [ProxySwitch]),
 }
 
 /// 平台代理开关三态（review smell 3：封装裸 `Option<bool>`，语义单点在此）。
@@ -125,17 +122,12 @@ impl ProxySwitch {
     pub fn allows_proxy(self) -> bool {
         matches!(self, Self::On)
     }
-
-    /// 旁路集合语义：任一显式开即开。
-    pub fn any_on(flags: &[ProxySwitch]) -> bool {
-        flags.contains(&Self::On)
-    }
 }
 
 /// 代理判定 seam（纯函数）：本次出站是否走代理。
 /// 共同前置：代理主机为空 → 恒直连。免代理名单仍由 HTTP 客户端在走代理时按域名排除
 /// （名单优先于平台开关，现状不变），不入本判定。
-pub fn should_use_proxy(settings: &ProxyClientSettings, attribution: ProxyAttribution<'_>) -> bool {
+pub fn should_use_proxy(settings: &ProxyClientSettings, attribution: ProxyAttribution) -> bool {
     // 共同前置：代理主机为空 = 未配置代理，恒直连。
     if settings.host.trim().is_empty() {
         return false;
@@ -144,14 +136,6 @@ pub fn should_use_proxy(settings: &ProxyClientSettings, attribution: ProxyAttrib
         // 平台开关：缺省（Default）按直连（后端防御，不跟随全局）。
         ProxyAttribution::Platform(s) => s.allows_proxy(),
         ProxyAttribution::NonPlatform => settings.others_enabled,
-        // 分组内官方平台任一显式开即走代理；集合为空回落非平台规则。
-        ProxyAttribution::MitmBypass(flags) => {
-            if flags.is_empty() {
-                settings.others_enabled
-            } else {
-                ProxySwitch::any_on(flags)
-            }
-        }
     }
 }
 
@@ -233,10 +217,8 @@ pub async fn build_http_client(
     // - `use_proxy=true`（用户显式配 DB proxy）：`.proxy(explicit)` 自动关 auto_sys_proxy
     //   （reqwest 文档：调 .proxy() 后不再读 env），env 代理天然失效。
     // - `use_proxy=false`：必须显式 `.no_proxy()` 关闭 reqwest 默认的 auto_sys_proxy。
-    //   否则 reqwest 读 HTTPS_PROXY/HTTP_PROXY env —— AirDog 自身就是代理，用户场景常设
-    //   HTTPS_PROXY=127.0.0.1:<aidog_port>，致 forward 到上游的请求又走回 AirDog 自己，
-    //   形成 CONNECT 隧道递归（MITM→forward→reqwest(env proxy=AirDog)→CONNECT→MITM→…），
-    //   最终某层资源耗尽 / h2 stream 中途被 reset，客户端看到 HTTP/2 stream CANCEL。
+    //   否则 reqwest 读 HTTPS_PROXY/HTTP_PROXY env —— 用户场景可能设 HTTPS_PROXY=127.0.0.1:<aidog_port>，
+    //   致 forward 到上游的请求又走回 AirDog 自己而递归。
     //   转发链禁依赖 env proxy —— 上游连通性由用户在 DB 显式配的 proxy 负责。
     let mut builder = reqwest::Client::builder();
     if timeout_secs > 0 {
@@ -523,8 +505,6 @@ mod tests {
         };
         assert!(!should_use_proxy(&s, ProxyAttribution::Platform(ProxySwitch::On)));
         assert!(!should_use_proxy(&s, ProxyAttribution::NonPlatform));
-        let flags = [ProxySwitch::On, ProxySwitch::Off];
-        assert!(!should_use_proxy(&s, ProxyAttribution::MitmBypass(&flags)));
         // 空白主机同样视为未配置
         let s2 = ProxyClientSettings {
             host: "   ".into(),
@@ -589,22 +569,6 @@ mod tests {
         assert!(!platform_should_use_proxy(&s, r#"{"proxy_enabled":false}"#));
         assert!(!platform_should_use_proxy(&s, "{}"));
         assert!(!platform_should_use_proxy(&s, ""), "空白 extra = 平台缺省直连");
-    }
-
-    #[test]
-    fn seam_mitm_bypass_any_on_and_empty_fallback() {
-        let s = seam_settings(false);
-        // 任一显式开 → 走代理
-        let flags = [ProxySwitch::Off, ProxySwitch::On, ProxySwitch::Default];
-        assert!(should_use_proxy(&s, ProxyAttribution::MitmBypass(&flags)));
-        // 全关（显式 false / 缺省）→ 直连
-        let all_off = [ProxySwitch::Off, ProxySwitch::Default];
-        assert!(!should_use_proxy(&s, ProxyAttribution::MitmBypass(&all_off)));
-        // 集合为空 → 回落非平台规则
-        let empty: [ProxySwitch; 0] = [];
-        assert!(!should_use_proxy(&s, ProxyAttribution::MitmBypass(&empty)));
-        let s_on = seam_settings(true);
-        assert!(should_use_proxy(&s_on, ProxyAttribution::MitmBypass(&empty)));
     }
 
     /// 判断项 7：非平台出站工厂构造后调用即生效（工厂被调用、判定生效）。直接调构造函数

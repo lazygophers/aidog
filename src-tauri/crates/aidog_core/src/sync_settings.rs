@@ -1,7 +1,7 @@
 use crate::gateway;
 use crate::hooks::{enabled_hook_events, generate_hook_scripts};
 use crate::shared::*;
-use aidog_db::{CC_PROXY_AUTH_SCOPE, Db};
+use aidog_db::Db;
 
 crate::tauri_command! {
 pub async fn export_claude_config(port: u16) -> Result<String, String> {
@@ -269,45 +269,6 @@ fn proxy_url_from_config(config: &serde_json::Value) -> Option<String> {
         .map(str::to_string)
 }
 
-/// 生成 pure cc 组的 HTTPS_PROXY URL：username = group 名（CONNECT 端 `resolve_connect_auth`
-/// 按名匹配，是记账载体），密码占位非空（仅满足 URL 形状）。
-fn cc_proxy_url(group_name: &str, password: &str, port: u16) -> String {
-    format!("http://{group_name}:{password}@127.0.0.1:{port}")
-}
-
-/// Desktop / 多 shell 场景的 export 文案（#96258：CC Desktop 忽略 settings.json env 块）。
-/// 纯函数，票 12 UI 拼同一形状；CLI 手动切组也可直接贴（CC 启动只读一次 env，换组需重启）。
-pub fn cc_proxy_export_line(group_name: &str, password: &str, port: u16) -> String {
-    format!("export HTTPS_PROXY='{}'", cc_proxy_url(group_name, password, port))
-}
-
-/// pure cc 组 HTTPS_PROXY 占位密码：随机生成一次后持久化 KV。CONNECT 端不校验密码，
-/// 但每次同步重新随机会让 settings 文件每轮必写（diff 永远不等），持久化后跨同步稳定。
-pub(crate) async fn cc_proxy_password(db: &Db, group_key: &str) -> Result<String, String> {
-    if let Ok(Some(v)) = aidog_db::get_setting(db, CC_PROXY_AUTH_SCOPE, group_key).await
-        && let Some(s) = v.as_str()
-        && !s.is_empty()
-    {
-        return Ok(s.to_string());
-    }
-    use rand::RngExt;
-    let password: String = rand::rng()
-        .sample_iter(rand::distr::Alphanumeric)
-        .take(16)
-        .map(char::from)
-        .collect();
-    aidog_db::set_setting(
-        db,
-        gateway::models::SetSettingInput {
-            scope: CC_PROXY_AUTH_SCOPE.to_string(),
-            key: group_key.to_string(),
-            value: serde_json::Value::String(password.clone()),
-        },
-    )
-    .await?;
-    Ok(password)
-}
-
 /// `ANTHROPIC_CUSTOM_HEADERS`（Claude Code：换行分隔的 `Name: Value`）合并：保留用户其它行，
 /// 去掉旧的 `X-Aidog-Group` 行（名字不分大小写），`group_key` 为 Some 时追加新行。
 /// 返回值可能为空串（调用方照写，空串 = 中和全局文件里默认组漏进来的同名 key）。
@@ -438,8 +399,6 @@ pub async fn do_sync_group_settings(db: &Db, port: u16) -> Result<Vec<String>, S
         };
 
     let mut written = Vec::new();
-    // pure cc 组名字不 URL-safe 的清单：注入跳过、循环后统一报错（见 Ok(written) 前）。
-    let mut blocked_cc_renames: Vec<String> = Vec::new();
 
     // 纯 claude_code（订阅透传）组集合：关联平台全部为 Protocol::ClaudeCode。
     // 透传客户端自带订阅 OAuth，settings 注入 ANTHROPIC_AUTH_TOKEN=group_key 会覆盖
@@ -520,17 +479,11 @@ pub async fn do_sync_group_settings(db: &Db, port: u16) -> Result<Vec<String>, S
                         serde_json::Value::String("1".to_string()),
                     );
                 }
-                // 纯 claude_code（订阅透传）组：注入 HTTPS_PROXY 指向本机 CONNECT 网关
-                //（spec D9）。username = group.name，密码占位随机。CC 启动只读一次 env，
-                // 换组 = 重启 Claude Code。名字不 URL-safe → 跳过注入记名、循环后报错
-                //（undici 对 proxy URL userinfo 做 decodeURIComponent，坏名字写出去就是
-                // 坏 URL，宁可不出）。
                 if skip_routing_env {
                     // 中和残留路由 env：`--settings` 与 ~/.claude/settings.json（默认组
                     // 写入）按 key 深合并，只在本文件 absent 的 key 会从全局文件漏进来
                     // —— ANTHROPIC_BASE_URL 残留把订阅流量劫去默认组的本地代理、
-                    // ANTHROPIC_AUTH_TOKEN 残留覆盖 OAuth，MITM 隧道零流量（真机 bug：
-                    // 订阅统计无数据 + settings 缺 proxy 配置）。settings 文件只能设值
+                    // ANTHROPIC_AUTH_TOKEN 残留覆盖 OAuth。settings 文件只能设值
                     // 不能删 key，空串是唯一中性化手段；CC 视空串为未设
                     //（cli 2.1.283 `if(e)return \`Bearer ${e}\`` / `if(!r)return` 空串
                     // falsy；官方 env-vars 文档同款 empty-string idiom）。
@@ -542,17 +495,6 @@ pub async fn do_sync_group_settings(db: &Db, port: u16) -> Result<Vec<String>, S
                         "ANTHROPIC_AUTH_TOKEN".to_string(),
                         serde_json::Value::String(String::new()),
                     );
-                    if gateway::proxy::is_url_safe_group_name(&group.name) {
-                        let password = cc_proxy_password(db, group_key).await?;
-                        env_map.insert(
-                            "HTTPS_PROXY".to_string(),
-                            serde_json::Value::String(cc_proxy_url(&group.name, &password, port)),
-                        );
-                    } else {
-                        tracing::warn!(group = %group_key, name = %group.name,
-                            "pure claude_code group name not URL-safe, HTTPS_PROXY injection skipped");
-                        blocked_cc_renames.push(group.name.clone());
-                    }
                 }
                 // X-Aidog-Group 显式选组头：非透传组写入（值 = group_key，与 AUTH_TOKEN 同口径）；
                 // 透传组 / 不安全 key 只清掉旧行并写回（可能为空串），防默认组写进全局文件的头
@@ -722,15 +664,6 @@ pub async fn do_sync_group_settings(db: &Db, port: u16) -> Result<Vec<String>, S
     match gateway::pi::sync_groups(&pi_groups, port, &pi_settings) {
         Ok(paths) => written.extend(paths),
         Err(e) => tracing::warn!(error = %e, "pi config sync failed"),
-    }
-
-    // pure cc 组名字不 URL-safe：各组配置文件照写（坏名组保持现状不注入，不阻断别的组），
-    // 但同步整体报错提示改名 —— 坏名字写进 HTTPS_PROXY 就是坏 URL，改名前订阅透传不可用。
-    if !blocked_cc_renames.is_empty() {
-        return Err(format!(
-            "订阅透传分组名不 URL-safe（仅限字母、数字与 - _ .），请改名后重试: {}",
-            blocked_cc_renames.join(", ")
-        ));
     }
 
     Ok(written)

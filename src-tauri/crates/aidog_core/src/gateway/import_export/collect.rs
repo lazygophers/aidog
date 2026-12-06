@@ -62,13 +62,7 @@ pub async fn collect(db: &Db, scopes: &[String]) -> Result<Payload, String> {
 
     if scope_set.contains(super::SCOPE_SETTING) {
         let rows = aidog_db::list_all_settings_raw(db).await?;
-        // db-field-encryption 票 04：解密后导出——cc_proxy_auth 列值是密文（票 03），解出后
-        // 进 payload；导出文件内凭据为明文、主密钥不随导出走：新机器凭导出文件即可恢复
-        //（导入侧重加密落库）。
-        payload.setting = rows
-            .into_iter()
-            .map(|(s, k, v)| Ok([s.clone(), k, decrypt_setting_export(&s, &v)?]))
-            .collect::<Result<Vec<_>, String>>()?;
+        payload.setting = rows.into_iter().map(|(s, k, v)| [s, k, v]).collect();
     }
 
     if scope_set.contains(super::SCOPE_CODEX) {
@@ -261,11 +255,4 @@ fn hostname_or_unknown() -> String {
     std::env::var("HOSTNAME")
         .or_else(|_| std::env::var("COMPUTERNAME"))
         .unwrap_or_else(|_| "unknown".to_string())
-}
-
-/// db-field-encryption 票 04：导出侧解密 cc_proxy_auth setting。列值是 JSON 串包裹的密文
-/// db-field-encryption 票 04：导出侧解密收口（aidog_db::decrypt_setting_value 单一真值源，
-/// 与 get_setting 读侧判定对称；其它 scope 与非密文 / 非串形态原样返回，存量明文兼容）。
-fn decrypt_setting_export(scope: &str, raw: &str) -> Result<String, String> {
-    aidog_db::decrypt_setting_value(scope, raw)
 }

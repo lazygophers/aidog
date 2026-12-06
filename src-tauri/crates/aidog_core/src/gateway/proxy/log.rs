@@ -24,23 +24,6 @@ pub(crate) enum LogMsg {
         billing_identity: Option<(String, String)>,
         bytes: usize,
     },
-    /// CONNECT 隧道一次性终态 INSERT（原 upsert_connect_log，见 `process_connect_log`）。
-    /// `blocked_reason`：空串 = 普通盲转行；`MITM_OPAQUE_REASON` = 认证绑定的隧道未能解密
-    /// （spec cc-sub-mitm D4：盲转保通 + est_cost=0 + mitm_opaque 标记）。
-    Connect {
-        id: String,
-        group_key: String,
-        /// 绑定 group 名（认证命中时）；空串 = 未绑定。
-        group_name: String,
-        platform_id: u64,
-        request_url: String,
-        status_code: i32,
-        duration_ms: i32,
-        blocked_reason: String,
-        /// 双向透传字节数（client→upstream / upstream→client）；仅盲转路径统计。
-        req_bytes: i64,
-        resp_bytes: i64,
-    },
     /// 测试用同步屏障：writer 处理到此消息即 ack，供测试在断言前等待此前所有入队消息落库
     /// 完成（FIFO 单 consumer 保证屏障之前的消息必已处理）。生产路径不发送。
     #[cfg(test)]
@@ -48,19 +31,15 @@ pub(crate) enum LogMsg {
 }
 
 impl LogMsg {
-    /// 入队时核算的字节数（writer 出队时归还字节预算用）。Connect 是纯元数据定长消息。
+    /// 入队时核算的字节数（writer 出队时归还字节预算用）。
     pub(crate) fn queued_bytes(&self) -> usize {
         match self {
             LogMsg::Upsert { bytes, .. } => *bytes,
-            LogMsg::Connect { .. } => CONNECT_MSG_BYTES,
             #[cfg(test)]
             LogMsg::Barrier(_) => 0,
         }
     }
 }
-
-/// CONNECT 隧道一次性终态消息的固定核算字节数（纯元数据，无 body 列内容）。
-const CONNECT_MSG_BYTES: usize = 1024;
 
 /// 终态判定（与 `process_upsert` 内 is_terminal 同判定）：O6 后所有投递一律非阻塞
 /// `try_send`（超字节预算先降级为只含元数据），中间态与终态的差别只剩队满时的日志级别。
@@ -286,33 +265,6 @@ pub(crate) fn spawn_log_writer(
             match msg {
                 LogMsg::Upsert { log, settings, billing_identity, .. } => {
                     process_upsert(&state, &log, &settings, billing_identity.as_ref()).await
-                }
-                LogMsg::Connect {
-                    id,
-                    group_key,
-                    group_name,
-                    platform_id,
-                    request_url,
-                    status_code,
-                    duration_ms,
-                    blocked_reason,
-                    req_bytes,
-                    resp_bytes,
-                } => {
-                    process_connect_log(
-                        &state,
-                        id,
-                        group_key,
-                        group_name,
-                        platform_id,
-                        request_url,
-                        status_code,
-                        duration_ms,
-                        blocked_reason,
-                        req_bytes,
-                        resp_bytes,
-                    )
-                    .await;
                 }
                 #[cfg(test)]
                 LogMsg::Barrier(ack) => {
@@ -561,17 +513,10 @@ pub(crate) async fn process_upsert(
     }
 }
 
-/// 终态写入成功后统一触发前端 + 托盘刷新事件（`process_upsert` 终态分支与
-/// `process_connect_log` CONNECT 一次性终态共用同一 idiom——CONNECT 本身就是单次终态写入，
-/// 天然满足与上方相同的 gate 语义；消费侧 `app_setup.rs` 对 `"tray-refresh"` 事件统一做
-/// 200ms trailing debounce，对所有来源一视同仁，此处不重复造节流机制，只负责发出事件）。
-///
-/// 实测数据（s4 proxy-hotpath-buffers，一次性临时计数埋点跑 mock 流后已移除，非估算）：
-/// 模拟单请求生命周期 40 次 `upsert_log`（1 insert + 38 流式中间 chunk + 1 终态）+ 5 次
-/// CONNECT 隧道完成，共 45 次落库路径调用，仅本函数被触发 6 次（1 终态 upsert + 5 connect）
-/// ——emit/托盘重建频次降至请求量的 6/45 ≈ 13.3%（降幅 86.7%）。`is_terminal_log` 的 gate
-/// 语义见下方 `emit_gate_pass_rate_across_request_lifecycle` 测试（用真实 `is_terminal_log`
-/// 判定逐条计数，避免跨测试共享 static 计数器在默认并行 `cargo test` 下的 flaky 风险）。
+/// 终态写入成功后统一触发前端 + 托盘刷新事件（`process_upsert` 终态分支）。
+/// 消费侧 `app_setup.rs` 对 `"tray-refresh"` 事件统一做 200ms trailing debounce，
+/// 此处不重复造节流机制，只负责发出事件；`is_terminal_log` 的 gate 语义见
+/// `emit_gate_pass_rate_across_request_lifecycle` 测试。
 fn emit_log_events(
     _state: &Arc<ProxyState>,
     platform_id: u64,
@@ -581,14 +526,14 @@ fn emit_log_events(
     aidog_ctx::emit("proxy-log-updated", platform_id.into());
     aidog_ctx::emit_unit("tray-refresh");
     // 会话级终态事件（统一 WS 通道 `sessions` topic，/api/events SSE 同广播源可见）。
-    // session_key 为空的行（CONNECT 隧道 / 未派生会话）不发。与上面两个事件同一处调用，
+    // session_key 为空的行（未派生会话）不发。与上面两个事件同一处调用，
     // 频次口径不变（每终态请求 1-2 次），broadcast send 非阻塞，不改热路径时序。
     if let Some(payload) = log.and_then(|l| session_event_payload(l, final_cost)) {
         aidog_ctx::emit("sessions", payload);
     }
 }
 
-/// `sessions` topic 事件载荷：`None` = session_key 为空（CONNECT / 未派生会话），不发。
+/// `sessions` topic 事件载荷：`None` = session_key 为空（未派生会话），不发。
 fn session_event_payload(l: &ProxyLog, final_cost: f64) -> Option<serde_json::Value> {
     (!l.session_key.is_empty()).then(|| {
         serde_json::json!({
@@ -865,229 +810,6 @@ pub(crate) fn spawn_rate_limit(
         }
         .instrument(span),
     );
-}
-
-/// 盲转不透明标记（spec cc-sub-mitm D4）：CONNECT 认证绑定了 group 但隧道未能解密
-/// （白名单未命中 / MITM 降级 / CA 未启用），字节盲转保通。proxy_log 落
-// mitm_opaque 常量真值源在 aidog_logs（读侧 count_mitm_opaque 同值共用），此处重导出。
-pub(crate) use aidog_logs::MITM_OPAQUE_REASON;
-
-/// P1 CONNECT 隧道元数据写入：独立路径，**不走 upsert_log**。
-///
-/// 原因：upsert_log 会触发 `upsert_stats_agg`（污染今日统计 — 隧道不计费，token=0）+
-/// calc_est_cost（0 token 无意义）+ log_snapshots 渐进式 diff（隧道一次性终态，无中间节点）。
-/// 本函数直接构造 `ProxyLogColumns`（全空 body / 0 token / 0 cost）→ insert_proxy_log_columns
-/// 落一行（元数据恒记录，无总开关）。
-///
-/// 热路径入口：一次性终态入队（同 upsert_log 终态分支——队满阻塞等待腾位，不丢），不 `.await`
-/// 落库；实际 INSERT 移入 `process_connect_log`（`spawn_log_writer` 单 writer 串行执行）。
-/// ponytail: 8 参数是隧道一次性终态上下文（同 spawn_blind_relay 先例），allow too_many_arguments。
-#[allow(clippy::too_many_arguments)]
-/// CONNECT 隧道的 proxy_log 记账上下文：request_id / platform_id / conn_group_key /
-/// start + blocked_reason（空串 = 普通盲转行；`MITM_OPAQUE_REASON` =
-/// 认证绑定但未解密的盲转行），spawn_blind_relay → blind_relay_after_connect →
-/// handle_mitm → upsert_connect_log 一路同传（替代六层散参）。
-#[derive(Clone)]
-pub(crate) struct ConnectLogCtx {
-    pub(crate) request_id: String,
-    pub(crate) platform_id: u64,
-    pub(crate) conn_group_key: String,
-    pub(crate) start: std::time::Instant,
-    /// 与 proxy_log.blocked_reason 列同名同义。
-    pub(crate) blocked_reason: &'static str,
-    /// 绑定 group 名（认证命中时）；空串 = 未绑定。mitm_log 观测行消费。
-    pub(crate) group_name: String,
-    /// 双向透传字节数（bridge_bidir 落终态时回填）。
-    pub(crate) req_bytes: i64,
-    pub(crate) resp_bytes: i64,
-}
-
-impl ConnectLogCtx {
-    /// 终态无字节盲转发生（TCP 失败 / TLS 握手失败 / 隧道未建立即断）→ 不标 mitm_opaque。
-    pub(crate) fn no_opaque(&self) -> Self {
-        Self {
-            blocked_reason: "",
-            ..self.clone()
-        }
-    }
-
-    /// 写一行 CONNECT 终态（200 = 隧道建立成功 / 502 = 上游失败 / 499 = upgrade 断）。
-    pub(crate) async fn log_terminal(
-        &self,
-        state: &Arc<ProxyState>,
-        request_url: String,
-        status_code: i32,
-    ) {
-        upsert_connect_log(
-            state,
-            self,
-            request_url,
-            status_code,
-            self.start.elapsed().as_millis() as i32,
-        )
-        .await;
-    }
-}
-
-pub(crate) async fn upsert_connect_log(
-    state: &Arc<ProxyState>,
-    ctx: &ConnectLogCtx,
-    request_url: String,
-    status_code: i32,
-    duration_ms: i32,
-) {
-    let msg = LogMsg::Connect {
-        id: ctx.request_id.clone(),
-        group_key: ctx.conn_group_key.clone(),
-        group_name: ctx.group_name.clone(),
-        platform_id: ctx.platform_id,
-        request_url,
-        status_code,
-        duration_ms,
-        blocked_reason: ctx.blocked_reason.to_string(),
-        req_bytes: ctx.req_bytes,
-        resp_bytes: ctx.resp_bytes,
-    };
-    // O6 非阻塞投递：Connect 消息本就只含元数据（无 body 列内容，无可降级项），队满即丢 + warn
-    //（同 upsert_log 背压链第 2 档；正常消费速率下到不了这里）。
-    try_send_log_msg(
-        state,
-        msg,
-        || tracing::warn!(id = %ctx.request_id, "log queue full, connect log dropped"),
-        || tracing::warn!(id = %ctx.request_id, "log writer channel closed, connect log dropped"),
-    );
-}
-
-/// connect log 落库主逻辑（原 upsert_connect_log 函数体，现只在 writer 内单 writer 串行调用）。
-///
-/// 字段语义（PRD 锁）:
-/// - `source_protocol`/`target_protocol` = `"http-connect"`（Logs 页区分隧道请求）
-/// - `platform_id` = host 命中平台 else 0；=0（非 AI 隧道）不写 proxy_log，只写 mitm_log
-/// - `request_url` = CONNECT target（`host:port`）
-/// - `status_code` = 200（隧道建立成功）/ 502（上游连不上）/ 499（客户端断）
-/// - tokens/cost = 0（P1 不解析 body）
-/// - `blocked_reason` = `MITM_OPAQUE_REASON`（认证绑定 + 盲转未解密）或空串（普通盲转）
-#[allow(clippy::too_many_arguments)]
-async fn process_connect_log(
-    state: &Arc<ProxyState>,
-    id: String,
-    group_key: String,
-    group_name: String,
-    platform_id: u64,
-    request_url: String,
-    status_code: i32,
-    duration_ms: i32,
-    blocked_reason: String,
-    req_bytes: i64,
-    resp_bytes: i64,
-) {
-    let now = aidog_db::now();
-    // 是否认证绑定的盲转（mitm_opaque）——cols move 掉 blocked_reason 前先取。
-    let is_opaque = blocked_reason == aidog_logs::MITM_OPAQUE_REASON;
-    // 传过字节的隧道（含非认证盲转）都要有观测行；早断（TCP/TLS 失败，0 字节）维持原行为。
-    let want_mitm_row = is_opaque || req_bytes + resp_bytes > 0;
-    // ponytail: host 从 request_url（"host:port"）剥端口，IPv6 字面量不处理——CONNECT 目标
-    // 几乎恒为域名/IPv4，真出现时 host 记原样可用。先取（下面 cols move 掉 request_url）。
-    let host = if want_mitm_row {
-        request_url
-            .rsplit_once(':')
-            .map(|(h, _)| h)
-            .unwrap_or(&request_url)
-            .to_string()
-    } else {
-        String::new()
-    };
-    let cols = aidog_logs::ProxyLogColumns {
-        id,
-        group_key,
-        model: String::new(),
-        actual_model: String::new(),
-        source_protocol: "http-connect".to_string(),
-        target_protocol: "http-connect".to_string(),
-        platform_id: platform_id as i64,
-        request_headers: String::new(),
-        request_body: String::new(),
-        upstream_request_headers: String::new(),
-        upstream_request_body: String::new(),
-        response_body: String::new(),
-        request_url,
-        upstream_request_url: String::new(),
-        upstream_response_headers: String::new(),
-        upstream_status_code: 0,
-        routing: String::new(),
-        client: String::new(),
-        user_agent: String::new(),
-        user_response_headers: String::new(),
-        user_response_body: String::new(),
-        status_code,
-        duration_ms,
-        input_tokens: 0,
-        output_tokens: 0,
-        cache_tokens: 0,
-        cache_write_1h_tokens: 0,
-        cache_write_tokens: 0,
-        est_cost: 0.0,
-        is_stream: 0,
-        attempts: String::new(),
-        retry_count: 0,
-        blocked_by: String::new(),
-        blocked_reason,
-        created_at: now,
-        updated_at: now,
-        deleted_at: 0,
-        done: 1,
-        // CONNECT 隧道日志不经出站 body 构造 seam，无字段留痕（票 10）。
-        field_trace: String::new(),
-        // 一次性终态 INSERT，无后续节点，位掩码无消费方（O1）。
-        raw_written_mask: 0,
-        // CONNECT 隧道不携带 body 列内容，无降级一说（O6）。
-        body_omitted: 0,
-        // CONNECT 隧道无会话归组（无 JSON body 可派生）。
-        session_key: String::new(),
-        request_class: String::new(),
-        agent_type: String::new(),
-        prompt_id: String::new(),
-        session_id: String::new(),
-        agent_id: String::new(),
-        parent_agent_id: String::new(),
-        compaction: String::new(),
-        context_compacted: String::new(),
-        prev_tool_durations: String::new(),
-        // CONNECT 隧道非生图路径，无费用状态。
-        fee_state: String::new(),
-        up_bytes: req_bytes,
-        down_bytes: resp_bytes,
-    };
-    // 只有 AI 隧道（host 命中平台）进代理日志；非 AI 隧道只留 mitm_log 观测行。
-    if platform_id != 0
-        && let Err(e) = aidog_logs::insert_proxy_log_columns(&state.db, cols).await
-    {
-        tracing::warn!(error = %e, "connect log insert failed (non-fatal)");
-        return;
-    }
-    // 传过字节的隧道补一行 mitm_log 观测行（decrypted=false / body 恒空），
-    // MITM 观测页才能看到全部走代理的请求；0 字节早断（502/499）不产生行（opaque 仍保留原行为）。
-    if want_mitm_row {
-        let row = aidog_logs::MitmLogInsert {
-            group_name,
-            host,
-            path: String::new(),
-            status_code,
-            req_bytes,
-            resp_bytes,
-            decrypted: false,
-            request_body: String::new(),
-            response_body: String::new(),
-            created_at: now,
-        };
-        if let Err(e) = aidog_logs::insert_mitm_log(&state.db, row).await {
-            tracing::warn!(error = %e, "mitm opaque mitm_log insert failed (non-fatal)");
-        }
-    }
-    // 通知前端 Platforms/Stats 刷新（platform_id 可能为 0，前端按需处理）。CONNECT 一次性终态
-    // 写入，复用与 `process_upsert` 终态分支相同的 emit idiom（s4 proxy-hotpath-buffers）。
-    // CONNECT 隧道无会话上下文：log=None，不发 sessions 事件。
-    emit_log_events(state, platform_id, 0.0, None);
 }
 
 /// 入站请求派生会话归组键（magpie 票 08 / spec D4）。规则：

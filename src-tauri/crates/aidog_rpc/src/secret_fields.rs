@@ -19,7 +19,6 @@ pub const SECRET_PATHS: &[&[&str]] = &[
     &["bot_token"],       // 通知渠道：Telegram
     &["password"],        // 通知渠道：Email SMTP / 出站代理
     &["passphrase"],      // 备份 / 导出口令
-    &["private_key_pem"], // MITM 证书私钥
     &["private_key"],
     &["webhook", "url"], // 通知渠道：webhook 类（URL 即凭据）
     &["bark", "url"],
@@ -256,7 +255,7 @@ mod tests {
                 "webhook": {"url": "https://h/hook?token=1"},
                 "bark": {"url": "https://bark/k"}
             },
-            "auth_token": "bearer-1", "passphrase": "pp", "private_key_pem": "-----BEGIN",
+            "auth_token": "bearer-1", "passphrase": "pp", "private_key": "-----BEGIN",
             "empty": {"api_key": ""}
         }]);
         mask_value(&mut v);

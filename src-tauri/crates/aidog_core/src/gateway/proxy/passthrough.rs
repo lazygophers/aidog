@@ -6,20 +6,15 @@ use super::*;
 pub(crate) struct PassthroughOpts<'a> {
     /// 写入 log.source_protocol / log.target_protocol。
     /// - handle_passthrough: "claude_code"
-    /// - forward_passthrough_to_orig_host: "passthrough_unmatched"
     pub protocol_tag: &'static str,
     /// 是否提取 usage（非流式 extract_usage / 流式 feed_sse_usage）。
-    /// handle=true（claude_code 订阅需 token 落库）；forward=false（普通浏览流量 cost=0，token 无意义）。
+    /// handle=true（claude_code 订阅需 token 落库）。
     pub extract_usage: bool,
-    /// 是否剥 Proxy-* headers（Proxy-Authorization / Proxy-Connection / Proxy-Authenticate）。
-    /// handle=false（CC 订阅客户端不发代理协商头）；forward=true（MITM 解密灌入可能携带代理协商头）。
-    pub strip_proxy_headers: bool,
     /// 流式上游 chunk error 时合成 anthropic `message_stop` 干净收尾。
-    /// handle=true（wire=anthropic，避免 CC "error decoding response body"）；forward=false（普通流量空收尾）。
+    /// handle=true（wire=anthropic，避免 CC "error decoding response body"）。
     pub stream_error_msg_stop: bool,
     /// 流式静默超 `IDLE_PING_INTERVAL` 时自发 anthropic ping 帧。
-    /// handle=true（wire=anthropic，上游若长思考期间不发 ping，客户端 300s 静默即 abort）；
-    /// forward=false（普通浏览流量不是 SSE，插帧只会污染响应体）。
+    /// handle=true（wire=anthropic，上游若长思考期间不发 ping，客户端 300s 静默即 abort）。
     /// 转换分支的同一兜底在 `finish.rs::finish_stream`，两处共用 `stream::with_idle_ping`。
     pub idle_ping: bool,
     /// 剥入站认证头（authorization / x-api-key / api-key / x-goog-api-key）。
@@ -30,10 +25,10 @@ pub(crate) struct PassthroughOpts<'a> {
     /// 透传平台专用；api_key 为空时 None（只剥不注，strip_inbound_auth 仍生效）。
     pub auth_inject: Option<(String, String)>,
     /// 透传平台（platform_id, 名称）：Some 时本次转发记一条真实 ProxyAttempt（路由画布据此连响应）；
-    /// 无平台的直通 / claude_code 订阅透传为 None（不属于平台路由）。
+    /// claude_code 订阅透传为 None（不属于平台路由）。
     pub attempt_platform: Option<(u64, String)>,
     /// 透传平台行 extra JSON（issue #64 T04：出站按平台归属判定代理）；无平台分支
-    /// （未匹配直通）为 None（非平台归属）。
+    /// （claude_code 订阅透传）为 None（非平台归属）。
     pub platform_extra: Option<&'a str>,
 }
 
@@ -74,7 +69,6 @@ pub(crate) async fn handle_passthrough(
     let opts = PassthroughOpts {
         protocol_tag: "claude_code",
         extract_usage: true,
-        strip_proxy_headers: false,
         stream_error_msg_stop: true,
         idle_ping: true,
         strip_inbound_auth: false,
@@ -168,24 +162,14 @@ async fn relay_passthrough(
     };
     // 透传出站归属：平台分支带 extra（读 `extra.proxy_enabled`，issue #64 T04；
     // 空白 extra = 平台缺省直连，不回落 others_enabled——review 需求轴 3）；
-    // 无平台分支（claude_code 订阅透传 / 未匹配直通）= 非平台归属（读「其它请求使用代理」）。
+    // 无平台分支（claude_code 订阅透传）= 非平台归属（读「其它请求使用代理」）。
     // 判定收口 scoped_use_proxy（review 判断项 1，与 build_http_client_scoped 同源）。
     let use_proxy = super::http_client::scoped_use_proxy(&proxy_client, opts.platform_extra);
     let client = super::http_client::build_http_client(&proxy_client, req_timeout, conn_timeout, use_proxy)
         .await;
 
-    // 原样转发 header，剔除 hop-by-hop（Host / Content-Length 由 reqwest 按目标 URL + body 重设）；
-    // forward 分支额外剥 Proxy-* 协商头（避免上游收到代理协商头）。
+    // 原样转发 header，剔除 hop-by-hop（Host / Content-Length 由 reqwest 按目标 URL + body 重设）。
     let mut fwd_headers = passthrough_headers(&orig_headers);
-    if opts.strip_proxy_headers {
-        for name in &[
-            "proxy-authorization",
-            "proxy-connection",
-            "proxy-authenticate",
-        ] {
-            fwd_headers.remove(*name);
-        }
-    }
     // 透传平台认证接管（ADR 0008）：剥入站认证头 + 注入平台配置的认证头。
     // 注入头名不在 SENSITIVE_AUTH_HEADERS 固定清单内（用户可自定义），下方日志记录对其单独 redact。
     if opts.strip_inbound_auth {
@@ -674,7 +658,6 @@ pub(crate) async fn handle_passthrough_platform(
     let opts = PassthroughOpts {
         protocol_tag: "passthrough",
         extract_usage: true,
-        strip_proxy_headers: false,
         stream_error_msg_stop: false, // wire 未知，空收尾（不合成 anthropic message_stop）
         idle_ping: false,             // 同理：非 anthropic SSE 插 ping 帧只会污染响应体
         strip_inbound_auth: true,
@@ -788,13 +771,11 @@ pub(crate) async fn passthrough_first_candidate(
 
 /// 从 Host header + URI 重构完整 url（`scheme://host/path?query`）。
 ///
-/// 用途：origin-form URI（MITM 解密灌入 / reverse proxy）的 `req.uri()` 只含 path 段，
+/// 用途：origin-form URI 的 `req.uri()` 只含 path 段，
 /// 落 `proxy_log.request_url` / `upstream_request_url` 时缺 host 不可读，须从 Host header 重构。
-/// absolute-form（forward proxy `GET http://host/path`）的 uri 自带 scheme+host，本函数仍兼容
-/// （优先取 uri.scheme_str，fallback "https"）。
+/// absolute-form 的 uri 自带 scheme+host，本函数仍兼容（优先取 uri.scheme_str，fallback "https"）。
 ///
 /// 返回 None：缺 Host header / Host 非可见 ASCII（调用方 fallback 到 `uri.to_string()` path-only 行为）。
-/// ponytail: 抽公共 helper 消除 handler.rs / forward_passthrough_to_orig_host 双份 host 重构。
 pub(crate) fn build_url_from_host(
     headers: &axum::http::HeaderMap,
     uri: &axum::http::Uri,
@@ -803,8 +784,7 @@ pub(crate) fn build_url_from_host(
     build_url_from_host_pq(headers, uri.scheme_str(), pq)
 }
 
-/// scheme/pq 显式版：回落原 host 出站拼 URL 前剥挂载前缀（票 01）；
-/// 日志侧 request_url（handler.rs）保留客户端原样，不走剥离。
+/// scheme/pq 显式版（日志侧 request_url 保留客户端原样，不走挂载前缀剥离）。
 pub(crate) fn build_url_from_host_pq(
     headers: &axum::http::HeaderMap,
     scheme: Option<&str>,
@@ -815,79 +795,6 @@ pub(crate) fn build_url_from_host_pq(
         return None;
     }
     Some(format!("{}://{host}{pq}", scheme.unwrap_or("https")))
-}
-
-/// 虚拟「未匹配」桶 group_key（proxy_log.group_key + stats_agg_hourly 聚合键）。
-/// 不入 groups 表；前端 Groups 页只读卡片识别此 key 渲染虚拟桶。
-pub(crate) const UNMATCHED_GROUP_KEY: &str = "未匹配";
-
-/// MITM 解密的非 API 流量未匹配分组时，直通原 host 透明转发。
-/// - URL：`https://{orig Host}{orig path}?{query}`（CONNECT target = orig Host，TLS 由 reqwest 自带 webpki 验证）。
-/// - 透传 method/headers/body，剥 proxy-only headers（Proxy-Authorization / Proxy-Connection / Proxy-Authenticate）。
-/// - proxy_log 落虚拟桶：`group_key="未匹配"` + `platform_id=0` + `cost=0`（不计费），保留 url/status/duration/model 元数据。
-/// - 上游错误（TLS / 超时）→ 返 502 + 落 proxy_log 终态。
-///
-/// ponytail: 复用 relay_passthrough 共享骨架（与 handle_passthrough 同源，~95% 同构），仅设差异 opts；
-/// 此处保留虚拟桶标记 + Host header URL 重构 + 缺 Host 400 兜底（forward 独有，不入共享骨架）。
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn forward_passthrough_to_orig_host(
-    state: &Arc<ProxyState>,
-    log: &mut ProxyLog,
-    log_settings: &ProxyLogSettings,
-    orig_method: axum::http::Method,
-    orig_uri: axum::http::Uri,
-    orig_headers: axum::http::HeaderMap,
-    bytes: axum::body::Bytes,
-    start: std::time::Instant,
-    lang: Lang,
-) -> Response {
-    // 虚拟桶标记：group_key/platform_id/cost 全部归零位（cost=0 不计费由 est_cost 默认 0.0 保证）。
-    log.group_key = UNMATCHED_GROUP_KEY.to_string();
-
-    // 目标 URL = {scheme}://{Host header}{path}?{query}，复用 build_url_from_host_pq helper（与
-    // handler.rs request_url 重构同源；出站在拼 URL 前剥挂载前缀，日志侧保留原样）。
-    // scheme 自适应：absolute-form 保留原 scheme 透传，
-    // MITM 解密灌入（无 scheme，明文 Request URI 仅 path 段）默认 https 保持原行为。
-    let orig_pq = orig_uri
-        .path_and_query()
-        .map(|pq| pq.as_str())
-        .unwrap_or("/");
-    let Some(url) = build_url_from_host_pq(&orig_headers, orig_uri.scheme_str(), strip_proxy_mount(orig_pq)) else {
-        // 缺 Host header / 非可见 ASCII → 400（fallback 直通无目标 host 无法转发）。
-        log.response_body = "passthrough unmatched: missing Host header".to_string();
-        log.status_code = 400;
-        log.done = true;
-        log.duration_ms = start.elapsed().as_millis() as i32;
-        upsert_log(state, log, log_settings).await;
-        let mut r = (StatusCode::BAD_REQUEST, "missing Host header").into_response();
-        inject_trace_header(&mut r);
-        return r;
-    };
-
-    let opts = PassthroughOpts {
-        protocol_tag: "passthrough_unmatched",
-        extract_usage: false,         // 普通浏览流量 cost=0，token 无意义
-        strip_proxy_headers: true,    // MITM 解密灌入可能携带代理协商头
-        stream_error_msg_stop: false, // 非 anthropic wire，空收尾即可
-        idle_ping: false,             // 同理：普通浏览流量不是 SSE，不插 ping 帧
-        strip_inbound_auth: false,
-        auth_inject: None,
-        attempt_platform: None,
-        platform_extra: None,
-    };
-    relay_passthrough(
-        state,
-        log,
-        log_settings,
-        url,
-        orig_method,
-        orig_headers,
-        bytes,
-        start,
-        lang,
-        &opts,
-    )
-    .await
 }
 
 /// 判定请求 path（已含 group/proxy 前缀）是否为模型列表端点。

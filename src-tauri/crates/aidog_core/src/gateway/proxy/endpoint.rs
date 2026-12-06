@@ -469,8 +469,7 @@ fn percent_decode(s: &str) -> String {
 }
 
 /// 显式选组请求头：值 = 分组 group_key（与 token 同一命名空间）。命中时优先于密钥候选；
-/// 值未知则按「未匹配分组」处理，不回落到 token 定组。入口剥掉，不转发上游。仅网关模式生效：
-/// MITM / CONNECT 隧道请求在 `connect.rs::serve_plaintext` 已先剥头，归组不受它影响。
+/// 值未知则按「未匹配分组」处理，不回落到 token 定组。入口剥掉，不转发上游。
 pub(crate) const GROUP_HEADER: &str = "x-aidog-group";
 
 /// 读 `X-Aidog-Group`：trim 后非空才算有值（空 / 全空白 = 头缺席，保持 token 定组的现行为）。
@@ -574,118 +573,6 @@ pub fn opencode_zen_fallback(api_key: &str, is_zen: bool) -> String {
     } else {
         "$opencode".to_string()
     }
-}
-
-/// P1 CONNECT 隧道：仅按 CONNECT target host 段比对平台 base_url host。
-///
-/// 复用 `endpoint_host()`（剥 scheme/userinfo/port，小写化）。命中任一启用态平台
-/// （enabled/auto_disabled）的主 base_url 或 endpoints[].base_url host 即返回 `(platform_id, Platform)`
-/// 元组（P2 CONNECT 熔断需 Platform 解析 per-platform breaker 阈值，单次扫描一并返回避免二次 DB
-/// 查询）；未命中返回 None（调用方写 platform_id=0）。P1 隧道无 apikey（HTTPS 未解密），无法做
-/// group 路由——不计费、不入候选选择，仅 host 标记 proxy_log.platform_id。平台数量小，O(n) 全表
-/// 扫描可接受（CONNECT 每连接一次）。
-pub(crate) async fn match_platform_by_host(
-    db: &Db,
-    connect_host: &str,
-) -> Option<(u64, super::models::Platform)> {
-    let target = connect_host.to_lowercase();
-    let platforms = match aidog_db::list_platforms(db).await {
-        Ok(p) => p,
-        Err(e) => {
-            tracing::warn!(error = %e, "match_platform_by_host: list_platforms failed");
-            return None;
-        }
-    };
-    platforms
-        .iter()
-        .filter(|p| p.status != super::models::PlatformStatus::Disabled)
-        .find(|p| {
-            endpoint_host(&p.base_url).as_deref() == Some(&target)
-                || p.endpoints
-                    .iter()
-                    .any(|ep| endpoint_host(&ep.base_url).as_deref() == Some(&target))
-        })
-        .map(|p| (p.id, p.clone()))
-}
-
-/// 判定 path 是否为 AI API 端点（未匹配 token 时应 404，不走 fallback 直通）。
-/// 复用既有 is_models_endpoint / is_responses_subendpoint / is_count_tokens_endpoint，
-/// 补 chat/completions / messages / embeddings 等主路径。
-/// path 已含可能的 /proxy 前缀；按「尾段匹配 / 包含子串」宽松判定，宁误判为 API（保留 404）
-/// 也不漏判（漏判会把配错 token 的 API 流量旁路直通到原 host，违反 PRD 非目标）。
-///
-/// ponytail: Bug B 修复后 should_fallback_passthrough 不再调此函数（host 判定前置，path 不参与）。
-/// 保留供 serve_plaintext 归属注入门（票 08：CONNECT 绑定 group 仅注入 AI API 端点请求）复用 +
-/// 单测覆盖锁定 AI 端点识别语义（is_api_endpoint_covers_main_paths）。
-pub(crate) fn is_api_endpoint(path: &str) -> bool {
-    if super::is_models_endpoint(path) {
-        return true;
-    }
-    if super::is_responses_subendpoint(path) {
-        return true;
-    }
-    if super::is_count_tokens_endpoint(path) {
-        return true;
-    }
-    // 主路径前缀匹配（find 跳过 /proxy 等前缀，与 detect_source_protocol 同款定位逻辑）。
-    let api_path = if let Some(idx) = path.find("/v1/").or_else(|| path.find("/v2/")) {
-        &path[idx..]
-    } else {
-        return false;
-    };
-    api_path.starts_with("/v1/messages")
-        || api_path.starts_with("/v1/chat/completions")
-        || api_path.starts_with("/v1/completions")
-        || api_path.starts_with("/v1/responses")
-        || api_path.starts_with("/v1/embeddings")
-        || api_path.starts_with("/v1/rerank")
-        || api_path.starts_with("/v2/rerank")
-        || api_path.starts_with("/v1/images")
-        || api_path.starts_with("/v1/audio")
-        || api_path.starts_with("/v1/systemone")
-}
-
-/// fallback 直通判定：Host ≠ 代理自身监听 host → MITM 解密灌入 / forward proxy
-/// absolute-form → 透明直通原 host。
-/// Host = 代理自身直连（含错 token 探测代理自身）→ false（保留 resolve_group → 404 语义）。
-///
-/// 关键设计（Bug B 修法）：原顺序把 `is_api_endpoint(path)` early-return 置顶于 host 判定之前，
-/// 致 MITM 解密灌入的 `/api/anthropic/v1/messages`（含 `/v1/messages` → is_api_endpoint=true）
-/// 被拦死不直通 → 上游真实 key 落 resolve_group 返 None → 404。修后 host 判定**前置**：
-/// host 非自身 → 直接 true（MITM 灌入直通原 host，Authorization 上游真实 key 由原 host 验证）；
-/// host 自身 → false（保留 404 语义）。path 不再参与判定（已删除原入参）。
-///
-/// - `host`：请求 Host header（含端口，如 `www.baidu.com` 或 `127.0.0.1:9892`）。
-/// - `listen_addr`：代理实际监听 (ip, port)（state.listen_addr）；None 走保守分支不直通。
-pub(crate) fn should_fallback_passthrough(
-    host: &str,
-    listen_addr: Option<(std::net::IpAddr, u16)>,
-) -> bool {
-    let Some((ip, port)) = listen_addr else {
-        // 测试 state 或未启动：保守不直通（保留原 404 语义，避免误旁路）。
-        return false;
-    };
-    // 拆 Host header 的 host:port（host 不带端口时整个当作 host）。
-    let (req_host, req_port) = match host.rsplit_once(':') {
-        Some((h, p)) => (h, p.parse::<u16>().ok()),
-        None => (host, None),
-    };
-    let req_host = req_host.trim().to_lowercase();
-    // 代理自身监听 host 候选名（loopback 各形态）。
-    let is_self_host = matches!(req_host.as_str(), "localhost" | "127.0.0.1" | "0.0.0.0");
-    // 判定 Host 是否为「代理自身」：
-    // - loopback 名 + 监听端口匹配 → 自身直连（端口不同 = 本机其他服务，视为非自身允许直通）。
-    // - 非 loopback 名 → 字面量 IP 与 listen ip 比较（含非 loopback bind，如 LAN 192.168.x.x）。
-    //   port 不匹配仍判自身（避免代理换端口探测被旁路；非 API 流量直连代理本就异常）。
-    let is_self = if is_self_host {
-        req_port.is_some_and(|rp| rp == port)
-    } else if let Ok(req_ip) = req_host.parse::<std::net::IpAddr>() {
-        req_ip == ip
-    } else {
-        false // 既非 loopback 名也非 IP 字面量 → MITM 解密灌入 / forward proxy absolute-form host
-    };
-    // host 自身 → false（保留 404）；非自身 → true（透明直通原 host）。
-    !is_self
 }
 
 #[cfg(test)]

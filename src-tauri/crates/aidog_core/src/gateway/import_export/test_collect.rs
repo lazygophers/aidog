@@ -382,10 +382,8 @@ async fn collect_platform_strips_ui_keys_from_extra() {
     );
 }
 
-/// db-field-encryption 票 04：导出 payload 三处凭据（平台 api_key / MCP env+headers /
-/// cc_proxy_auth setting 值）必须是明文——导出文件不携带原机器密钥加密的密文，新机器
-/// 凭导出文件即可恢复。platform / MCP 走行 struct 透明解密（票 01/02 已覆盖），setting
-/// 走 raw 读取，解密责任在 collect 层。
+/// db-field-encryption 票 04：导出 payload 凭据（平台 api_key / MCP env+headers）必须是明文——
+/// 导出文件不携带原机器密钥加密的密文，新机器凭导出文件即可恢复。platform / MCP 走行 struct 透明解密。
 #[tokio::test]
 async fn collect_exports_credentials_plaintext() {
     use crate::gateway::mcp::McpServerRow;
@@ -412,17 +410,6 @@ async fn collect_exports_credentials_plaintext() {
     )
     .await
     .unwrap();
-    aidog_db::set_setting(
-        &db,
-        crate::gateway::models::SetSettingInput {
-            scope: aidog_db::CC_PROXY_AUTH_SCOPE.into(),
-            key: "g1".into(),
-            value: serde_json::json!("pw-secret"),
-        },
-    )
-    .await
-    .unwrap();
-
     let p = collect::collect(
         &db,
         &[
@@ -443,12 +430,6 @@ async fn collect_exports_credentials_plaintext() {
         p.mcp[0]["headers_json"].as_str().unwrap(),
         r#"{"Authorization":"Bearer hdr-secret"}"#
     );
-    let cc = p
-        .setting
-        .iter()
-        .find(|[s, _, _]| s == aidog_db::CC_PROXY_AUTH_SCOPE)
-        .expect("cc_proxy_auth setting exported");
-    assert_eq!(cc[2], serde_json::json!("pw-secret").to_string());
 }
 
 #[tokio::test]

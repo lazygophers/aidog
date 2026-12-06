@@ -47,7 +47,6 @@ aidog_i18n = { path = "../aidog_i18n" }
 aidog_logs = { path = "../aidog_logs" }
 aidog_mcp = { path = "../aidog_mcp" }
 aidog_skills = { path = "../aidog_skills" }
-aidog_mitm = { path = "../aidog_mitm" }
 aidog_notification = { path = "../aidog_notification" }
 aidog_hooks = { path = "../aidog_hooks" }
 aidog_adapter = { path = "../aidog_adapter" }

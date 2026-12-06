@@ -18,7 +18,6 @@ const SHARE_EXTRA = {
   quota_script_id: "voapi",
   breaker: { failure_threshold: 5, half_open_max: 2 },
   rate_limits: { rpm: 60, rules: [{ models: ["glm-4"], rpm: 10 }] },
-  mitm_stats: true,
   proxy_enabled: true,
   disabled_slots: ["image"],
   time_windows: [{ windows: [{ start_hour: 8, end_hour: 12, multiplier: 1 }], models: { default: "w1" } }],
