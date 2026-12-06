@@ -32,6 +32,7 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<PluginMarket | null>(null);
   const [intro, setIntro] = useState(() => !introDismissed());
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     setError("");
@@ -45,6 +46,26 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
   }, [detailId]);
   useEffect(() => { void load(); }, [load, reloadKey]);
 
+  // 强制刷新：清单缓存全部标记过期后重读，绕过 24 小时有效期。
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await pluginMarketApi.refresh();
+      await load();
+    } catch (e) {
+      setError(marketErrorText(e, t));
+    } finally {
+      setRefreshing(false);
+    }
+  };
+  const refreshButton = (
+    <Button type="button" size="sm" variant="outline" disabled={refreshing} data-testid="markets-refresh" onClick={() => void refresh()}>
+      {t("plugins.market.refresh", "Refresh")}
+    </Button>
+  );
+  const offlineBadge = (m: PluginMarket) => m.offline && (
+    <Badge variant="outline" className={WARN_TEXT} data-testid={`market-offline-${m.id}`}>{t("plugins.market.offlineBadge", "Offline, may be outdated")}</Badge>
+  );
   const label = (m: PluginMarket) => marketDisplayName(m, i18n.language, t("plugins.market.official"));
   const keyBadge = (m: PluginMarket) => <KeySourceBadge source={m.key_source} testId={`market-key-${m.id}`} />;
   const dismissIntro = () => {
@@ -62,10 +83,11 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
     const market = markets?.find((m) => m.id === detailId);
     return (
       <div className="flex flex-col gap-3" data-testid="market-detail">
-        <div>
+        <div className="flex items-center justify-between gap-2">
           <Button type="button" variant="ghost" size="sm" data-testid="market-detail-back" onClick={onBack}>
             {t("plugins.market.back")}
           </Button>
+          {refreshButton}
         </div>
         {!markets && !error && (
           <div className="flex items-center gap-2 text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" role="status"><Spinner /> {t("plugins.market.loading")}</div>
@@ -78,8 +100,15 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
               <h3 className="text-base font-semibold" data-testid="market-detail-title">{label(market)}</h3>
               {market.builtin && <Badge className={PRIMARY_DARK} data-testid="market-detail-builtin">{t("plugins.sourceBuiltin")}</Badge>}
               {keyBadge(market)}
+              {offlineBadge(market)}
             </div>
             <div className="break-all font-mono text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{market.index_url}</div>
+            {market.offline && (
+              <div className={`mt-1 flex items-start gap-2 p-2 text-sm ${WARN_BOX} ${WARN_TEXT}`} role="status" data-testid="market-detail-offline">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>{t("plugins.market.offlineNote", "Cannot reach the market. Showing the locally cached list, which may be out of date.")}</span>
+              </div>
+            )}
             {pickLocalized(market.description, i18n.language) && (
               <div className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{pickLocalized(market.description, i18n.language)}</div>
             )}
@@ -113,6 +142,7 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
         </div>
       )}
       {error && <p role="alert" className="text-sm text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]">{error}</p>}
+      {markets && <div className="flex justify-end">{refreshButton}</div>}
       {markets?.map((m) => (
         <div key={m.id} data-testid={`market-card-${m.id}`} className="flex flex-col gap-2 rounded-md border p-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -121,6 +151,7 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
                 <span className="text-sm font-medium" data-testid={`market-name-${m.id}`}>{label(m)}</span>
                 {m.builtin && <Badge className={PRIMARY_DARK} data-testid={`market-builtin-${m.id}`}>{t("plugins.sourceBuiltin")}</Badge>}
                 {keyBadge(m)}
+                {offlineBadge(m)}
                 {m.plugin_count !== null && (
                   <Badge variant="outline" data-testid={`market-count-${m.id}`}>
                     {t("plugins.market.pluginCount", { count: m.plugin_count })}

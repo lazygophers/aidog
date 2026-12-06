@@ -1599,6 +1599,52 @@ async fn builtin_reinstall_keeps_disabled_state() {
 }
 
 #[tokio::test]
+async fn builtin_install_never_downgrades_a_newer_installed_version() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let root = tempfile::tempdir().unwrap();
+    let newer = builtin_bytes_with("1.0.2");
+    super::builtin::install_builtin_package(&db, root.path(), &newer, &sign_manifest(&newer), &test_pubkey()).await.unwrap();
+    let older = builtin_bytes_with("1.0.1");
+    let again = super::builtin::install_builtin_package(&db, root.path(), &older, &sign_manifest(&older), &test_pubkey()).await.unwrap();
+    assert!(again.is_none(), "程序自带版本低于已装版本时不动");
+    let row = aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().unwrap();
+    assert_eq!(row.version, "1.0.2");
+}
+
+#[tokio::test]
+async fn builtin_install_keeps_newer_version_installed_from_market() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let root = tempfile::tempdir().unwrap();
+    let newer = builtin_bytes_with("1.0.2");
+    super::builtin::install_builtin_package(&db, root.path(), &newer, &sign_manifest(&newer), &test_pubkey()).await.unwrap();
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute("UPDATE plugin_package SET install_source = 'official_catalog' WHERE id = 'zhipu'", [])
+    })
+    .await
+    .unwrap();
+    let older = builtin_bytes_with("1.0.1");
+    let again = super::builtin::install_builtin_package(&db, root.path(), &older, &sign_manifest(&older), &test_pubkey()).await.unwrap();
+    assert!(again.is_none());
+    let row = aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().unwrap();
+    assert_eq!((row.version.as_str(), row.install_source.as_str()), ("1.0.2", "official_catalog"));
+}
+
+#[tokio::test]
+async fn builtin_install_upgrades_when_bundled_version_is_strictly_higher() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let root = tempfile::tempdir().unwrap();
+    let old = builtin_bytes_with("1.0.0");
+    super::builtin::install_builtin_package(&db, root.path(), &old, &sign_manifest(&old), &test_pubkey()).await.unwrap();
+    let newer = builtin_bytes_with("1.0.3");
+    let report = super::builtin::install_builtin_package(&db, root.path(), &newer, &sign_manifest(&newer), &test_pubkey()).await.unwrap();
+    assert!(report.is_some());
+    assert_eq!(aidog_db::get_plugin_package(&db, "zhipu".into()).await.unwrap().unwrap().version, "1.0.3");
+}
+
+#[tokio::test]
 async fn builtin_install_rejects_bad_signature() {
     let _home = HomeGuard::new();
     let (db, _dir) = aidog_db::test_support::three_file_db().await;

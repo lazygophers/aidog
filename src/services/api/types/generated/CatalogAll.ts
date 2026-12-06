@@ -2,4 +2,8 @@
 import type { MarketError } from "./MarketError";
 import type { MarketPluginRow } from "./MarketPluginRow";
 
-export type CatalogAll = { rows: Array<MarketPluginRow>, errors: Array<MarketError>, };
+export type CatalogAll = { rows: Array<MarketPluginRow>, errors: Array<MarketError>, 
+/**
+ * 清单取自本地旧缓存的市场 id（非最新）。
+ */
+offline_markets: Array<string>, };

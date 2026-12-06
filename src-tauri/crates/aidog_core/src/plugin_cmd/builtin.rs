@@ -5,7 +5,7 @@
 
 use minisign_verify::PublicKey;
 
-use super::{install_package_bytes, sha256_hex, PluginInstallReport, VERSION_SWITCH_LOCK};
+use super::{install_package_bytes, PluginInstallReport, VERSION_SWITCH_LOCK};
 
 include!(concat!(env!("OUT_DIR"), "/builtin_sig.rs"));
 
@@ -70,7 +70,7 @@ pub async fn install_builtin_plugins(db: &aidog_db::Db) -> Result<(), String> {
     }
 }
 
-/// 验签 → 版本与摘要都一致则跳过（`Ok(None)`，不写库不发事件）→ 否则安装。
+/// 验签 → 已装且已装版本不低于程序自带版本则跳过（`Ok(None)`，不写库不发事件）→ 否则安装。
 pub(super) async fn install_builtin_package(
     db: &aidog_db::Db,
     root: &std::path::Path,
@@ -84,10 +84,11 @@ pub(super) async fn install_builtin_package(
     )
     .map_err(|e| e.to_string())?;
     let _guard = VERSION_SWITCH_LOCK.lock().await;
+    // 首次启动才装；之后只有程序自带版本严格高于已装版本才升级。已装版本相同或更高（含从市场
+    // 装的新版）一律不动，停用状态也随之保持。已装版本号解析不出时按需要升级处理。
     if let Some(row) = aidog_db::get_plugin_package(db, manifest.id.clone()).await?
-        && row.install_source == "builtin"
-        && row.version == manifest.version.to_string()
-        && sha256_hex(row.manifest_json.as_bytes()) == sha256_hex(bytes)
+        && let Ok(installed) = semver::Version::parse(&row.version)
+        && manifest.version <= installed
     {
         return Ok(None);
     }

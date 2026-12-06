@@ -7,11 +7,13 @@ import type { MarketPreview } from "./types/generated/MarketPreview";
 import type { MarketPluginRow } from "./types/generated/MarketPluginRow";
 import type { PluginMarket } from "./types/generated/PluginMarket";
 import type { MissingPluginPlatform } from "./types/generated/MissingPluginPlatform";
+import type { PluginCacheClearReport } from "./types/generated/PluginCacheClearReport";
+import type { PluginUpdateInfo } from "./types/generated/PluginUpdateInfo";
 import type { PluginInstallReport } from "./sideload";
 
 export const OFFICIAL_MARKET_ID = "official";
 
-export type { MissingPluginPlatform, PluginMarket, MarketPluginRow, CatalogAll, MarketPreview };
+export type { MissingPluginPlatform, PluginMarket, MarketPluginRow, CatalogAll, MarketPreview, PluginCacheClearReport, PluginUpdateInfo };
 
 export const pluginMarketApi = {
   list: () => invoke<PluginMarket[]>("plugin_market_list"),
@@ -27,6 +29,15 @@ export const pluginMarketApi = {
     invoke<MarketPreview>("plugin_market_preview", { marketId, pluginId }),
   install: (marketId: string, pluginId: string) =>
     invoke<PluginInstallReport>("plugin_market_install", { marketId, pluginId }),
+  /** 强制刷新：全部市场清单缓存标记过期，之后重新读取的清单向上游确认（返回受影响条数）。 */
+  refresh: () => invoke<number>("plugin_market_refresh"),
+  /** 清理插件缓存：市场清单缓存 + 已退役旧版本；在用版本不动。 */
+  cacheClear: () => invoke<PluginCacheClearReport>("plugin_cache_clear"),
+  /** 「自动更新插件」全局开关（缺省关）。 */
+  autoUpdateGet: () => invoke<boolean>("plugin_auto_update_get"),
+  autoUpdateSet: (enabled: boolean) => invoke<void>("plugin_auto_update_set", { enabled }),
+  /** 启动检查记录下来的可更新插件。 */
+  updatesAvailable: () => invoke<PluginUpdateInfo[]>("plugin_updates_available"),
 };
 
 /** 该行能否从本市场安装/更新：已从别处装的（来源 ≠ 本市场）不能。 */

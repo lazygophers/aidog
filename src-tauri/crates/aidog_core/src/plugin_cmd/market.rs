@@ -24,6 +24,8 @@ pub struct PluginMarket {
     pub key_source: String,
     pub plugin_count: Option<u32>,
     pub error: Option<String>,
+    /// 清单取自本地旧缓存（网络读取失败的回落，非最新）。
+    pub offline: bool,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -57,6 +59,8 @@ pub struct MarketError {
 pub struct CatalogAll {
     pub rows: Vec<MarketPluginRow>,
     pub errors: Vec<MarketError>,
+    /// 清单取自本地旧缓存的市场 id（非最新）。
+    pub offline_markets: Vec<String>,
 }
 
 /// 安装前预览：验真通过的包清单摘要（不写库、不落盘）。
@@ -81,18 +85,18 @@ pub struct MarketPreview {
     pub installed_version: Option<String>,
 }
 
-struct Source {
-    id: String,
-    index_url: String,
-    builtin: bool,
-    user_key: Option<String>,
+pub(super) struct Source {
+    pub(super) id: String,
+    pub(super) index_url: String,
+    pub(super) builtin: bool,
+    pub(super) user_key: Option<String>,
 }
 
-struct Loaded {
-    index_url: String,
-    key: Option<PublicKey>,
-    key_source: &'static str,
-    index: catalog::MarketIndex,
+pub(super) struct Loaded {
+    pub(super) index_url: String,
+    pub(super) key: Option<PublicKey>,
+    pub(super) key_source: &'static str,
+    pub(super) index: catalog::MarketIndex,
 }
 
 async fn sources(db: &aidog_db::Db) -> Result<Vec<Source>, String> {
@@ -108,22 +112,28 @@ async fn sources(db: &aidog_db::Db) -> Result<Vec<Source>, String> {
     Ok(out)
 }
 
-async fn find_source(db: &aidog_db::Db, id: &str) -> Result<Source, String> {
+pub(super) async fn find_source(db: &aidog_db::Db, id: &str) -> Result<Source, String> {
     sources(db).await?.into_iter().find(|s| s.id == id).ok_or_else(|| "market_not_found".to_string())
 }
 
-async fn load(db: &aidog_db::Db, src: &Source) -> Result<Loaded, String> {
-    if src.builtin {
-        let mut errors = Vec::new();
-        for url in catalog_urls() {
-            match catalog::fetch_index(db, &url).await {
-                Ok(index) => return Ok(Loaded { index_url: url, key: Some(catalog_pubkey()?), key_source: "official", index }),
-                Err(e) => errors.push(e),
-            }
+pub(super) async fn load(db: &aidog_db::Db, src: &Source) -> Result<Loaded, String> {
+    load_with(db, src, false).await
+}
+
+/// `revalidate`：忽略清单缓存有效期，向上游确认是否有更新（启动更新检查用）。
+pub(super) async fn load_with(db: &aidog_db::Db, src: &Source, revalidate: bool) -> Result<Loaded, String> {
+    let fetch = |urls: Vec<String>| async move {
+        if revalidate {
+            catalog::fetch_index_revalidate(db, &urls).await
+        } else {
+            catalog::fetch_index_any(db, &urls).await
         }
-        return Err(errors.join("; "));
+    };
+    if src.builtin {
+        let (index_url, index) = fetch(catalog_urls()).await?;
+        return Ok(Loaded { index_url, key: Some(catalog_pubkey()?), key_source: "official", index });
     }
-    let index = catalog::fetch_index(db, &src.index_url).await?;
+    let index = fetch(vec![src.index_url.clone()]).await?.1;
     // 清单声明了公钥地址却取不到时直接失败，不降级成只校验 sha256。
     let (key, key_source) = if let Some(b64) = &src.user_key {
         (Some(aidog_plugin::pubkey_from_b64(b64).map_err(|e| format!("public key: {e}"))?), "user")
@@ -136,7 +146,7 @@ async fn load(db: &aidog_db::Db, src: &Source) -> Result<Loaded, String> {
 }
 
 /// 同 id 多个版本时只保留最高版本。
-fn latest(entries: &[catalog::MarketEntry]) -> Vec<&catalog::MarketEntry> {
+pub(super) fn latest(entries: &[catalog::MarketEntry]) -> Vec<&catalog::MarketEntry> {
     let mut out: Vec<&catalog::MarketEntry> = Vec::new();
     for e in entries {
         match out.iter().position(|o| o.entry.id == e.entry.id) {
@@ -207,6 +217,7 @@ async fn describe(db: &aidog_db::Db, src: &Source) -> PluginMarket {
             key_source: l.key_source.into(),
             plugin_count: Some(latest(&l.index.plugins).len() as u32),
             error: None,
+            offline: l.index.offline,
         },
         Err(e) => PluginMarket {
             id: src.id.clone(),
@@ -217,6 +228,7 @@ async fn describe(db: &aidog_db::Db, src: &Source) -> PluginMarket {
             key_source: if src.builtin { "official" } else { fallback_key }.into(),
             plugin_count: None,
             error: Some(e),
+            offline: false,
         },
     }
 }
@@ -246,7 +258,20 @@ pub async fn market_remove(db: &aidog_db::Db, market_id: String) -> Result<(), S
     if market_id == OFFICIAL_MARKET_ID {
         return Err("builtin_market_not_removable".into());
     }
-    if aidog_db::delete_plugin_market(db, market_id).await? { Ok(()) } else { Err("market_not_found".into()) }
+    let url = aidog_db::get_plugin_market(db, market_id.clone()).await?.map(|row| row.index_url);
+    if !aidog_db::delete_plugin_market(db, market_id).await? {
+        return Err("market_not_found".into());
+    }
+    // 市场已移除：同步删除它的清单缓存，避免留下无人维护的缓存行。
+    if let Some(url) = url {
+        aidog_db::delete_plugin_index_cache(db, url).await?;
+    }
+    Ok(())
+}
+
+/// 强制刷新：全部清单缓存标记过期，下次读取重新请求（带校验头，未变化则 304 复用）。
+pub async fn market_refresh(db: &aidog_db::Db) -> Result<u32, String> {
+    Ok(aidog_db::expire_plugin_index_cache(db).await? as u32)
 }
 
 pub async fn market_plugins(db: &aidog_db::Db, market_id: String) -> Result<Vec<MarketPluginRow>, String> {
@@ -259,13 +284,18 @@ pub async fn catalog_all(db: &aidog_db::Db) -> Result<CatalogAll, String> {
     let srcs = sources(db).await?;
     let results = futures::future::join_all(srcs.iter().map(|s| async move {
         let loaded = load(db, s).await?;
-        rows_of(db, &s.id, &loaded).await
+        Ok::<_, String>((rows_of(db, &s.id, &loaded).await?, loaded.index.offline))
     }))
     .await;
-    let mut all = CatalogAll { rows: Vec::new(), errors: Vec::new() };
+    let mut all = CatalogAll { rows: Vec::new(), errors: Vec::new(), offline_markets: Vec::new() };
     for (s, r) in srcs.iter().zip(results) {
         match r {
-            Ok(rows) => all.rows.extend(rows),
+            Ok((rows, offline)) => {
+                all.rows.extend(rows);
+                if offline {
+                    all.offline_markets.push(s.id.clone());
+                }
+            }
             Err(message) => all.errors.push(MarketError { market_id: s.id.clone(), message }),
         }
     }

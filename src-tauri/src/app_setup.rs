@@ -373,6 +373,8 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
             if let Err(e) = gateway::price_sync::seed_registry_from_bundled(&db).await {
                 tracing::warn!(error = %e, "registry seed from bundled failed at startup");
             }
+            // 内置包与灌种完成后：清孤儿目录并检查已装市场插件的更新（开启自动更新则直接装）。
+            aidog_core::plugin_cmd::update_check::startup_tasks(&db).await;
         });
         // 客户端本地会话用量：启动增量导入（只认同意开关 + 进度表已有偏移；不阻塞启动）。
         tauri::async_runtime::spawn(async move {

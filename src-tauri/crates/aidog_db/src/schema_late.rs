@@ -437,6 +437,18 @@ CREATE TABLE IF NOT EXISTS plugin_entry (
     added_at    INTEGER NOT NULL DEFAULT 0
 );"#,
     )?;
+    // Migration 20261206-02 (插件市场缓存): 市场清单 index.json 本地缓存，按清单地址分条。
+    // fetched_at 为 Unix 秒，0 = 已标记过期（强制刷新）；etag / last_modified 供条件请求。
+    // 幂等：CREATE TABLE IF NOT EXISTS。
+    conn.execute_batch(
+        r#"CREATE TABLE IF NOT EXISTS plugin_index_cache (
+    url           TEXT NOT NULL PRIMARY KEY,
+    body          BLOB NOT NULL,
+    etag          TEXT NOT NULL DEFAULT '',
+    last_modified TEXT NOT NULL DEFAULT '',
+    fetched_at    INTEGER NOT NULL DEFAULT 0
+);"#,
+    )?;
 
     // Migration 20260927-01 (cc-sub-mitm 票 07): mitm_log + oauth_usage_sample 两张新表。
     //

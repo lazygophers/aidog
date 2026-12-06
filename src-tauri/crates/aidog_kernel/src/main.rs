@@ -454,6 +454,8 @@ fn spawn_scheduled_jobs() {
         {
             tracing::warn!(error = %e, "startup: registry seed from bundled failed");
         }
+        // 内置包与灌种完成后：清孤儿目录并检查已装市场插件的更新（开启自动更新则直接装）。
+        aidog_core::plugin_cmd::update_check::startup_tasks(aidog_ctx::db()).await;
     });
     // 客户端本地会话用量：启动增量导入（同意开关闸门 + 只读进度表已有偏移）。
     tokio::spawn(async move {

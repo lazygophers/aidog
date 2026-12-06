@@ -680,3 +680,36 @@ async fn package_market_id_is_set_then_cleared_by_other_source_install() {
     assert_eq!((origin.1.as_str(), origin.2.as_str()), ("sideload", ""));
     assert!(plugin_package_origin(&db, "none".into()).await.unwrap().is_none());
 }
+
+fn cache_row(url: &str, body: &[u8], fetched_at: i64) -> PluginIndexCacheRow {
+    PluginIndexCacheRow {
+        url: url.into(),
+        body: body.to_vec(),
+        etag: "\"e1\"".into(),
+        last_modified: "Sat, 01 Jan 2026 00:00:00 GMT".into(),
+        fetched_at,
+    }
+}
+
+#[tokio::test]
+async fn index_cache_roundtrip_touch_expire_delete_clear() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    assert!(get_plugin_index_cache(&db, "https://a/x.json".into()).await.unwrap().is_none());
+    put_plugin_index_cache(&db, cache_row("https://a/x.json", b"[1]", 100)).await.unwrap();
+    put_plugin_index_cache(&db, cache_row("https://b/y.json", b"[22]", 200)).await.unwrap();
+    let got = get_plugin_index_cache(&db, "https://a/x.json".into()).await.unwrap().unwrap();
+    assert_eq!(got, cache_row("https://a/x.json", b"[1]", 100));
+    // upsert：同地址覆盖
+    put_plugin_index_cache(&db, cache_row("https://a/x.json", b"[333]", 150)).await.unwrap();
+    assert_eq!(get_plugin_index_cache(&db, "https://a/x.json".into()).await.unwrap().unwrap().body, b"[333]");
+    touch_plugin_index_cache(&db, "https://a/x.json".into(), 999).await.unwrap();
+    assert_eq!(get_plugin_index_cache(&db, "https://a/x.json".into()).await.unwrap().unwrap().fetched_at, 999);
+    // 过期：保留正文与校验头
+    assert_eq!(expire_plugin_index_cache(&db).await.unwrap(), 2);
+    let expired = get_plugin_index_cache(&db, "https://b/y.json".into()).await.unwrap().unwrap();
+    assert_eq!((expired.fetched_at, expired.body.as_slice(), expired.etag.as_str()), (0, &b"[22]"[..], "\"e1\""));
+    delete_plugin_index_cache(&db, "https://b/y.json".into()).await.unwrap();
+    assert!(get_plugin_index_cache(&db, "https://b/y.json".into()).await.unwrap().is_none());
+    assert_eq!(clear_plugin_index_cache(&db).await.unwrap(), (1, 5));
+    assert!(get_plugin_index_cache(&db, "https://a/x.json".into()).await.unwrap().is_none());
+}

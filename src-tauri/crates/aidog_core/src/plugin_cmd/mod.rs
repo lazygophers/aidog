@@ -7,6 +7,8 @@
 mod version_store;
 mod builtin;
 mod missing;
+pub mod cache;
+pub mod update_check;
 
 pub use builtin::{builtin_package_ids, builtin_reserved_codes, install_builtin_plugins, is_builtin_package_id};
 
@@ -493,7 +495,8 @@ pub(crate) async fn cleanup_retired_versions(
     db: &aidog_db::Db,
     root: &Path,
     now: i64,
-) -> Result<(), String> {
+) -> Result<cache::RemovedStats, String> {
+    let mut removed = cache::RemovedStats::default();
     let _guard = VERSION_SWITCH_LOCK.lock().await;
     let in_flight = pinned_version_set();
     for package in list_plugin_packages(db).await? {
@@ -520,12 +523,15 @@ pub(crate) async fn cleanup_retired_versions(
                 let Ok(text) = std::fs::read_to_string(path.join(PACKAGE_FILE)) else { continue; };
                 let Ok(manifest) = parse_package_manifest(&text) else { continue; };
                 if manifest.id != package.id || manifest.version.to_string() != version { continue; }
+                let bytes = cache::dir_size(&path);
                 std::fs::remove_dir_all(path).map_err(|e| e.to_string())?;
                 std::fs::remove_file(item.path()).map_err(|e| e.to_string())?;
+                removed.dirs += 1;
+                removed.bytes += bytes;
             }
         }
     }
-    Ok(())
+    Ok(removed)
 }
 
 crate::tauri_command! {
@@ -542,13 +548,22 @@ pub async fn plugin_uninstall_preview(package_id: String) -> Result<Vec<(String,
 
 crate::tauri_command! {
 pub async fn plugin_uninstall(package_id: String) -> Result<(), String> {
-    {
-        let _guard = VERSION_SWITCH_LOCK.lock().await;
-        aidog_db::uninstall_plugin_package(aidog_ctx::db(), package_id).await?;
-    }
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    uninstall_with_root(aidog_ctx::db(), &root, package_id).await?;
     aidog_ctx::emit_unit("registry-updated");
     Ok(())
 }
+}
+
+/// 卸载：先删数据库记录（内置包在这里被拒），成功后立即删该包全部版本文件。
+async fn uninstall_with_root(db: &aidog_db::Db, root: &Path, package_id: String) -> Result<(), String> {
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    aidog_db::uninstall_plugin_package(db, package_id.clone()).await?;
+    // 数据库记录已删：立即删该包全部版本文件。失败只记日志，残留目录由启动清理收走。
+    if let Err(error) = cache::remove_package_files(root, &package_id) {
+        tracing::warn!(%error, package = %package_id, "remove uninstalled plugin files failed");
+    }
+    Ok(())
 }
 
 crate::tauri_command! {
@@ -572,6 +587,41 @@ pub async fn plugin_installed_platform_ids() -> Result<Vec<i64>, String> {
 crate::tauri_command! {
 pub async fn plugin_market_list() -> Result<Vec<market::PluginMarket>, String> {
     market::market_list(aidog_ctx::db()).await
+}
+}
+
+crate::tauri_command! {
+/// 强制刷新：全部市场清单缓存标记过期，之后读取清单时向上游确认（返回受影响条数）。
+pub async fn plugin_market_refresh() -> Result<u32, String> {
+    market::market_refresh(aidog_ctx::db()).await
+}
+}
+
+crate::tauri_command! {
+/// 清理插件缓存：市场清单缓存 + 已退役旧版本；在用版本与在途请求引用的版本不动。
+pub async fn plugin_cache_clear() -> Result<cache::PluginCacheClearReport, String> {
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    cache::clear_cache(aidog_ctx::db(), &root).await
+}
+}
+
+crate::tauri_command! {
+/// 「自动更新插件」全局开关（缺省关）。
+pub async fn plugin_auto_update_get() -> Result<bool, String> {
+    Ok(update_check::auto_update_enabled(aidog_ctx::db()).await)
+}
+}
+
+crate::tauri_command! {
+pub async fn plugin_auto_update_set(enabled: bool) -> Result<(), String> {
+    update_check::set_auto_update(aidog_ctx::db(), enabled).await
+}
+}
+
+crate::tauri_command! {
+/// 启动检查记录下来的可更新插件（已装到最新的自动剔除）。
+pub async fn plugin_updates_available() -> Result<Vec<update_check::PluginUpdateInfo>, String> {
+    update_check::updates_available(aidog_ctx::db()).await
 }
 }
 
@@ -658,18 +708,11 @@ fn catalog_urls_fall_back_to_jsdelivr_only_without_override() {
 }
 
 /// 读目录：返回实际读成功的地址（后续包下载沿用它）与条目；全部失败时报各地址的错误。
+/// 清单经本地缓存（有效期、条件请求、离线回落见 `catalog::fetch_index_any`）；包字节仍按目录条目的
+/// sha256 与签名逐包校验，缓存只省清单下载。
 async fn catalog_fetch(db: &aidog_db::Db) -> Result<(String, Vec<catalog::CatalogEntry>), String> {
-    let mut errors = Vec::new();
-    for url in catalog_urls() {
-        match catalog::list(db, &url).await {
-            Ok(entries) => return Ok((url, entries)),
-            Err(e) => {
-                tracing::warn!(url = %url, error = %e, "plugin catalog fetch failed");
-                errors.push(e);
-            }
-        }
-    }
-    Err(errors.join("; "))
+    let (url, index) = catalog::fetch_index_any(db, &catalog_urls()).await?;
+    Ok((url, index.plugins.into_iter().map(|m| m.entry).collect()))
 }
 
 crate::tauri_command! {
