@@ -978,6 +978,7 @@ async fn proprietary_plugin_identity_survives_reopen() {
             id: "acmereopen".into(), version: "1.0.0".into(), official: false,
             trusted_author_fp: String::new(), enabled: true, manifest_json: "{}".into(),
             installed_at: 0, updated_at: 0,
+            install_source: "sideload".into(),
         },
         entries: vec![PluginEntryRow {
             package_id: "acmereopen".into(), entry_id: "e0".into(),

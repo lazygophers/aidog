@@ -381,6 +381,7 @@ mod tests {
                 trusted_author_fp: String::new(), enabled: true,
                 manifest_json: manifest_json(code, entry_id),
                 installed_at: db::now(), updated_at: db::now(),
+                install_source: "sideload".into(),
             },
             entries: vec![aidog_db::PluginEntryRow {
                 package_id: format!("{code}-pkg"), entry_id: entry_id.into(),

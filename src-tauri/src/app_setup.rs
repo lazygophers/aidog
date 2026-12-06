@@ -368,6 +368,8 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     {
         let db = app.state::<Db>().inner().clone();
         tauri::async_runtime::spawn(async move {
+            // 内置插件先装（镜像行 source='builtin'），灌种才会跳过它们；失败已在内部记 error。
+            let _ = aidog_core::plugin_cmd::install_builtin_plugins(&db).await;
             if let Err(e) = gateway::price_sync::seed_registry_from_bundled(&db).await {
                 tracing::warn!(error = %e, "registry seed from bundled failed at startup");
             }

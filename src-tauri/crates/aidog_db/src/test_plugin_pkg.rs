@@ -14,6 +14,7 @@ fn pkg_row(id: &str, version: &str) -> PluginPackageRow {
         manifest_json: format!(r#"{{"id":"{id}","version":"{version}"}}"#),
         installed_at: 1000,
         updated_at: 1000,
+        install_source: "sideload".into(),
         enabled: true,
     }
 }

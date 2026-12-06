@@ -19,4 +19,9 @@ enabled: boolean,
 /**
  * 包清单原文（确认页 / 管理界面与卸载恢复都从这里读）。
  */
-manifest_json: string, installed_at: bigint, updated_at: bigint, install_source: string, };
+manifest_json: string, installed_at: bigint, updated_at: bigint, 
+/**
+ * 安装来源：builtin / sideload / official_catalog / unknown（旧记录）。
+ * 写入以 `install_plugin_package_with_source` 的 source 参数为准，此字段仅读出。
+ */
+install_source: string, };

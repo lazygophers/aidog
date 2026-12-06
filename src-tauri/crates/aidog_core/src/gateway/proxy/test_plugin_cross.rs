@@ -226,6 +226,7 @@ async fn install_wasm_package(
                 manifest_json,
                 installed_at: 1000,
                 updated_at: 1000,
+                install_source: "sideload".into(),
                 enabled: true,
             },
             entries,

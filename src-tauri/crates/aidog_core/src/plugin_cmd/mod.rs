@@ -5,6 +5,9 @@
 //! 落库事务在 `aidog_db::install_plugin_package`；这里串流程 + 内置覆盖逐项确认。
 
 mod version_store;
+mod builtin;
+
+pub use builtin::{install_builtin_plugins, BUILTIN_PACKAGE_ID, BUILTIN_RESERVED_CODES};
 
 use std::path::Path;
 use std::sync::Arc;
@@ -984,6 +987,30 @@ pub async fn install_package_from_url(
     install_package_bytes(db, &root, None, &bytes, sig_text.as_deref(), pubkey, trusted_keys, confirm_override_codes, expected_sha256, None, "sideload").await
 }
 
+// 保留名检查在生产恒开；单测默认关闭（既有夹具用 zhipu / glm 作示例包），由
+// `ReservedCheckGuard::on()` 在本线程开启。tokio::test 默认单线程运行时，线程局部即测试局部。
+#[cfg(not(test))]
+fn builtin_reserved_enforced() -> bool { true }
+
+#[cfg(test)]
+thread_local! { static RESERVED_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+#[cfg(test)]
+fn builtin_reserved_enforced() -> bool { RESERVED_CHECK.with(|c| c.get()) }
+
+#[cfg(test)]
+pub(crate) struct ReservedCheckGuard;
+
+#[cfg(test)]
+impl ReservedCheckGuard {
+    pub(crate) fn on() -> Self { RESERVED_CHECK.with(|c| c.set(true)); Self }
+}
+
+#[cfg(test)]
+impl Drop for ReservedCheckGuard {
+    fn drop(&mut self) { RESERVED_CHECK.with(|c| c.set(false)); }
+}
+
 /// 目录、URL 与官方目录共用安装管线；WASM 模块仅从本地包目录读取。
 #[allow(clippy::too_many_arguments)]
 async fn install_package_bytes(
@@ -1012,6 +1039,14 @@ async fn install_package_bytes(
         std::str::from_utf8(bytes).map_err(|e| format!("包清单非 UTF-8：{e}"))?,
     )
     .map_err(|e| e.to_string())?;
+    let builtin_install = install_source == "builtin";
+    if !builtin_install
+        && builtin_reserved_enforced()
+        && (manifest.id == BUILTIN_PACKAGE_ID
+            || manifest.entries.iter().any(|e| BUILTIN_RESERVED_CODES.contains(&e.code.as_str())))
+    {
+        return Err("builtin_reserved: package id or platform code is reserved by the built-in plugin".into());
+    }
     if let Some((id, version)) = expected
         && (manifest.id != id || manifest.version.to_string() != version)
     {
@@ -1027,6 +1062,9 @@ async fn install_package_bytes(
         SigOutcome::Unsigned | SigOutcome::Unmatched => (false, String::new()),
     };
     let trusted = matches!(outcome, SigOutcome::Trusted(_));
+    if builtin_install && !official {
+        return Err("builtin package signature is not official".into());
+    }
     if official {
         manifest.name.check_official("package.name").map_err(|e| e.to_string())?;
         manifest.author.check_official("package.author").map_err(|e| e.to_string())?;
@@ -1139,12 +1177,15 @@ async fn install_package_bytes(
                     None => None,
                 }
                 .unwrap_or_default();
-                platform_seeds.push(aidog_db::PluginPlatformSeed {
-                    code: entry.code.clone(),
-                    name: entry.code.clone(),
-                    endpoints_json: aidog_db::serialize_endpoints(&endpoints),
-                    quota_contract: entry.quota.is_some(),
-                });
+                // 内置包不建平台行：用户在界面按需添加。
+                if !builtin_install {
+                    platform_seeds.push(aidog_db::PluginPlatformSeed {
+                        code: entry.code.clone(),
+                        name: entry.code.clone(),
+                        endpoints_json: aidog_db::serialize_endpoints(&endpoints),
+                        quota_contract: entry.quota.is_some(),
+                    });
+                }
             }
             EntryKind::Middleware => {
                 middleware.push(entry.r#type.clone());
@@ -1170,7 +1211,7 @@ async fn install_package_bytes(
     // 都须出现在确认清单里，缺一项整包失败并点名缺哪个。
     let builtin_codes: std::collections::HashSet<&str> =
         aidog_db::registry::bundled_platform_files().iter().map(|(c, _)| *c).collect();
-    if official {
+    if official && !builtin_install {
         for code in &platforms {
             if builtin_codes.contains(code.as_str())
                 && !confirm_override_codes.iter().any(|c| c == code)
@@ -1280,6 +1321,7 @@ async fn install_package_bytes(
                 updated_at: ts,
                 // 新装包恒启用；INSERT 的 ON CONFLICT 分支不写 enabled，重装保留用户选择。
                 enabled: true,
+                install_source: install_source.into(),
             },
             entries,
             presets,

@@ -158,6 +158,7 @@ async fn install_acme_with_model(
                 manifest_json: manifest_json(protocols, base_url),
                 installed_at: 1000,
                 updated_at: 1000,
+                install_source: "sideload".into(),
                 enabled: true,
             },
             entries: vec![PluginEntryRow {
