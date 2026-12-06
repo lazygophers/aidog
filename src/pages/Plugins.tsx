@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { listen } from "../services/transport";
 import { OfficialCatalog } from "./OfficialCatalog";
 import { PluginPackages } from "./PluginPackages";
+import { pickLocalized } from "../utils/localizedText";
 import {
   pluginsApi,
   type ClaudePluginCandidate,
@@ -447,12 +448,12 @@ export function Plugins({ scope = "agent" }: { scope?: "agent" | "platform" } = 
           {sidePreview && (
             <div className="flex flex-col gap-2 rounded-md border p-3" data-testid="sideload-preview">
               <div className="flex items-center gap-2">
-                <span className="font-mono text-sm font-medium">{sidePreview.name}</span>
+                <span className="font-mono text-sm font-medium">{pickLocalized(sidePreview.name, i18n.language)}</span>
                 <Badge variant="outline">v{sidePreview.version}</Badge>
                 {sigBadge(sidePreview)}
               </div>
-              <div className="text-sm text-muted-foreground">{sidePreview.description}</div>
-              <div className="text-sm">{t("plugins.sideload.authorLabel")}: {sidePreview.author}</div>
+              <div className="text-sm text-muted-foreground">{pickLocalized(sidePreview.description, i18n.language)}</div>
+              <div className="text-sm">{t("plugins.sideload.authorLabel")}: {pickLocalized(sidePreview.author, i18n.language)}</div>
               {protocolLabels(sidePreview.protocols ?? [], t("plugins.pluginProtocol"), sidePreview.known_protocols).length > 0 && (
                 <div className="text-sm" data-testid="sideload-protocols">
                   {t("plugins.entryColProtocol")}: {protocolLabels(sidePreview.protocols, t("plugins.pluginProtocol"), sidePreview.known_protocols).join(", ")}

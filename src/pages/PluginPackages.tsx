@@ -20,6 +20,7 @@ import { presetProtocols, protocolLabels } from "../services/api/sideload";
 import type { PluginPackageDetail } from "../services/api/types/generated/PluginPackageDetail";
 import type { PluginPackageSummary } from "../services/api/types/generated/PluginPackageSummary";
 import { formatDateTime } from "../utils/formatters";
+import { pickLocalized, type LocalizedText } from "../utils/localizedText";
 
 const SOURCE_LABEL_KEYS: Record<string, string> = {
   bundled: "plugins.sourceBundled",
@@ -28,9 +29,9 @@ const SOURCE_LABEL_KEYS: Record<string, string> = {
 };
 
 interface ManifestJson {
-  name?: string;
-  author?: string;
-  description?: string;
+  name?: LocalizedText;
+  author?: LocalizedText;
+  description?: LocalizedText;
   permissions?: string[];
   entries?: { id: string; preset?: unknown }[];
 }
@@ -61,7 +62,7 @@ function entryStatusLabelKey(status: string): string | null {
 }
 
 export function PluginPackages() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [packages, setPackages] = useState<PluginPackageSummary[]>([]);
   const [listError, setListError] = useState("");
   const [selected, setSelected] = useState<PluginPackageDetail | null>(null);
@@ -218,7 +219,7 @@ export function PluginPackages() {
               <h3 className="text-xl font-semibold font-mono break-all" data-testid="pkg-detail-title">
                 {selected.package.id}
               </h3>
-              {manifest?.name && <span className="text-sm text-muted-foreground">{manifest.name}</span>}
+              {manifest?.name && <span className="text-sm text-muted-foreground" data-testid="pkg-detail-name">{pickLocalized(manifest.name, i18n.language)}</span>}
             </div>
             <Button
               size="sm"
@@ -249,7 +250,7 @@ export function PluginPackages() {
             {manifest?.author && (
               <div>
                 <span className="block text-sm text-muted-foreground">{t("plugins.pkgAuthor")}</span>
-                <span>{manifest.author}</span>
+                <span data-testid="pkg-detail-author">{pickLocalized(manifest.author, i18n.language)}</span>
               </div>
             )}
             <div className="sm:col-span-2">
@@ -271,7 +272,7 @@ export function PluginPackages() {
             {manifest?.description && (
               <div className="sm:col-span-2">
                 <span className="block text-sm text-muted-foreground">{t("plugins.pkgDescription")}</span>
-                <span>{manifest.description}</span>
+                <span data-testid="pkg-detail-description">{pickLocalized(manifest.description, i18n.language)}</span>
               </div>
             )}
           </div>

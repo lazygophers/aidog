@@ -2,6 +2,7 @@
 // 类型对齐后端 tauri_command! 结构（snake_case wire 字段）。
 
 import { invoke } from "../transport";
+import type { LocalizedText } from "../../utils/localizedText";
 import { ENDPOINT_PROTOCOLS } from "../../domains/platforms/constants";
 
 export function protocolLabels(protocols: string[], pluginLabel: string, knownProtocols: string[] = []): string[] {
@@ -30,10 +31,10 @@ export function presetProtocols(preset: unknown): string[] {
 /** 检查结果（安装确认预览；sig_state: unsigned / official / trusted / untrusted）。 */
 export interface PluginSideloadPreview {
   source: string;
-  name: string;
+  name: LocalizedText;
   version: string;
-  author: string;
-  description: string;
+  author: LocalizedText;
+  description: LocalizedText;
   permissions: string[];
   protocols: string[];
   known_protocols: string[];

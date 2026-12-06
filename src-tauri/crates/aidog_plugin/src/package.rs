@@ -32,15 +32,63 @@ pub const SUPPORTED_INTERFACE_VERSIONS: &[&str] = &["1"];
 /// （scripts/sync-version.mjs），与 aidog_core 的 env!("CARGO_PKG_VERSION") 同值。
 pub const HOST_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// 程序支持的界面语言（与前端 8 个 locale 一致）。
+pub const LOCALES: [&str; 8] = [
+    "zh-Hans", "en-US", "ar-SA", "fr-FR", "de-DE", "ru-RU", "ja-JP", "es-ES",
+];
+
+/// 清单文案：纯字符串（旧写法）或「语言代码 → 文本」对象。原样序列化，前端按当前语言取值。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LocalizedText {
+    Plain(String),
+    Map(std::collections::BTreeMap<String, String>),
+}
+
+impl LocalizedText {
+    /// 通用校验：非空；对象写法的语言代码须在 [`LOCALES`] 内、值非空，且含 `en-US`。
+    pub fn validate(&self, field: &str) -> Result<(), PluginError> {
+        match self {
+            Self::Plain(s) => check_non_empty(s, field),
+            Self::Map(m) => {
+                for (code, text) in m {
+                    if !LOCALES.contains(&code.as_str()) {
+                        return Err(invalid(field, format!("unsupported locale \"{code}\" (allowed: {})", LOCALES.join(", "))));
+                    }
+                    check_non_empty(text, &format!("{field}.{code}"))?;
+                }
+                if !m.contains_key("en-US") {
+                    return Err(invalid(field, "locale map must contain en-US".into()));
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// 官方包要求：8 种语言齐全（纯字符串视为缺全部）。
+    pub fn check_official(&self, field: &str) -> Result<(), PluginError> {
+        let missing: Vec<&str> = LOCALES
+            .iter()
+            .copied()
+            .filter(|c| !matches!(self, Self::Map(m) if m.contains_key(*c)))
+            .collect();
+        if missing.is_empty() {
+            Ok(())
+        } else {
+            Err(invalid(field, format!("official package must provide all 8 locales, missing: {}", missing.join(", "))))
+        }
+    }
+}
+
 /// 通过校验的包清单。
 #[derive(Debug, Clone, PartialEq)]
 pub struct PackageManifest {
     /// 包 id（slug；非官方包的平台 code 命名空间前缀）。
     pub id: String,
-    pub name: String,
+    pub name: LocalizedText,
     pub version: semver::Version,
-    pub author: String,
-    pub description: String,
+    pub author: LocalizedText,
+    pub description: LocalizedText,
     pub engines: EngineReqs,
     pub permissions: Vec<String>,
     pub entries: Vec<PackageEntry>,
@@ -108,10 +156,10 @@ impl EntryKind {
 #[serde(deny_unknown_fields)]
 struct RawPackage {
     id: String,
-    name: String,
+    name: LocalizedText,
     version: String,
-    author: String,
-    description: String,
+    author: LocalizedText,
+    description: LocalizedText,
     engines: RawEngines,
     #[serde(default)]
     permissions: Vec<String>,
@@ -211,9 +259,9 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
             ),
         ));
     }
-    check_non_empty(&raw.name, "package.name")?;
-    check_non_empty(&raw.author, "package.author")?;
-    check_non_empty(&raw.description, "package.description")?;
+    raw.name.validate("package.name")?;
+    raw.author.validate("package.author")?;
+    raw.description.validate("package.description")?;
     let version: semver::Version = raw.version.parse().map_err(|_| {
         invalid(
             "package.version",

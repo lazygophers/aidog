@@ -53,15 +53,20 @@ fn sign_manifest(msg: &[u8]) -> String {
     )
 }
 
+/// 官方包文案需 8 种语言齐全（D6b）。
+fn all_locales(text: &str) -> serde_json::Value {
+    aidog_plugin::LOCALES.iter().map(|c| (c.to_string(), serde_json::json!(text))).collect::<serde_json::Map<_, _>>().into()
+}
+
 /// 智谱包 fixture（官方形态：codes = 内置 glm / glm_coding；glm 无限频与高峰策略
 /// —— 验证「缺省策略不凭空生成」）。
 fn zhipu_package(version: &str, glm_price: f64) -> serde_json::Value {
     serde_json::json!({
         "id": "zhipu",
-        "name": "智谱",
+        "name": all_locales("zhipu"),
         "version": version,
-        "author": "zhipu",
-        "description": "智谱平台包：glm + glm_coding",
+        "author": all_locales("zhipu"),
+        "description": all_locales("zhipu bundle: glm + glm_coding"),
         "engines": { "aidog": ">=0.1.0" },
         "permissions": [],
         "entries": [
@@ -132,7 +137,7 @@ fn non_official_package(id: &str, codes: &[&str]) -> serde_json::Value {
         })
         .collect();
     serde_json::json!({
-        "id": id, "name": id, "version": "1.0.0", "author": "acme", "description": "acme 包",
+        "id": id, "name": all_locales(id), "version": "1.0.0", "author": all_locales("acme"), "description": all_locales("acme 包"),
         "engines": { "aidog": ">=0.1.0" }, "permissions": [], "entries": entries
     })
 }
@@ -1130,7 +1135,7 @@ async fn upgrade_rejects_missing_current_version_snapshot() {
     let error = install_package_with_root(&db, &unsigned, &test_pubkey(), &[], &root).await.unwrap_err();
     assert!(error.contains("conflicts with installed manifest or trust"), "{error}");
     let mut changed = v1.clone();
-    changed["description"] = serde_json::json!("changed");
+    changed["description"] = all_locales("changed");
     let different = write_package(&temp.path().join("different"), &changed, true);
     let error = install_package_with_root(&db, &different, &test_pubkey(), &[], &root).await.unwrap_err();
     assert!(error.contains("conflicts with installed manifest or trust"), "{error}");
@@ -1370,9 +1375,9 @@ async fn inspect_preview_reports_sig_state_and_sha256() {
     assert!(p.trusted && !p.official);
     assert!(!p.author_fingerprint.is_empty());
     assert_eq!(p.sha256.len(), 64, "SHA-256 hex 全长");
-    assert_eq!(p.name, "acme");
+    assert_eq!(serde_json::to_value(&p.name).unwrap(), all_locales("acme"));
     assert_eq!(p.version, "1.0.0");
-    assert_eq!(p.author, "acme");
+    assert_eq!(serde_json::to_value(&p.author).unwrap(), all_locales("acme"));
     assert_eq!(p.protocols, vec!["openai"]);
 
     // 无签名预览：unsigned 档，不拒绝。
@@ -1383,6 +1388,7 @@ async fn inspect_preview_reports_sig_state_and_sha256() {
 
 #[tokio::test]
 async fn digest_mismatch_rejects_install() {
+    let _home = HomeGuard::new();
     let db = test_db().await;
     let tmp = tempfile::tempdir().expect("tmp");
     // 先按包内容算「检查页展示」的摘要，再改写文件模拟检查后被替换。
@@ -1491,4 +1497,32 @@ async fn incompatible_package_rejected_preserving_active_version() {
     let v4 = write_package(&tmp.path().join("v4"), &good, false);
     install_package_from_dir(&db, &v4, &test_pubkey(), &[], &[], None).await.unwrap();
     assert_eq!(aidog_db::list_plugin_packages(&db).await.unwrap()[0].version, "2.0.0");
+}
+
+#[tokio::test]
+async fn official_package_missing_locale_rejected_on_install() {
+    let _home = HomeGuard::new();
+    let tmp = tempfile::tempdir().unwrap();
+    let db = test_db().await;
+    let root = tmp.path().join("plugins");
+    let source = tmp.path().join("source");
+    for field in ["name", "author", "description"] {
+        for bad in [serde_json::json!("plain"), {
+            let mut m = all_locales("x");
+            m.as_object_mut().unwrap().remove("es-ES");
+            m
+        }] {
+            let mut pkg = zhipu_package("1.0.0", 1.0);
+            pkg[field] = bad;
+            write_package(&source, &pkg, true);
+            let err = super::install_package_with_root(&db, &source, &test_pubkey(), &[], &root)
+                .await
+                .unwrap_err();
+            assert!(err.contains(&format!("package.{field}")), "{field}: {err}");
+        }
+    }
+    // 8 种齐全放行
+    write_package(&source, &zhipu_package("1.0.0", 1.0), true);
+    let confirm = ["glm".to_string(), "glm_coding".to_string()];
+    install_package_from_dir(&db, &source, &test_pubkey(), &[], &confirm, None).await.unwrap();
 }

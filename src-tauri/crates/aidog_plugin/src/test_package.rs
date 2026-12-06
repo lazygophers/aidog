@@ -388,3 +388,64 @@ fn raw_protocol_contract_requires_all_ops_supported_with_upstream_format() {
     // 标准（无 raw 端点）包零约束
     assert_eq!(validate_raw_protocol_contract("acme", &[], &[]), Ok(()));
 }
+
+// ── 清单文案多语言（D6b）──
+
+fn locale_map(codes: &[&str]) -> serde_json::Value {
+    codes.iter().map(|c| (c.to_string(), serde_json::json!(format!("text-{c}")))).collect::<serde_json::Map<_, _>>().into()
+}
+
+fn package_with(field: &str, value: serde_json::Value) -> Result<crate::package::PackageManifest, crate::PluginError> {
+    let mut doc: serde_json::Value = serde_json::from_str(&base_package(serde_json::json!([platform_entry_json("glm", "zhipu/glm")]))).unwrap();
+    doc[field] = value;
+    parse_package_manifest(&doc.to_string())
+}
+
+#[test]
+fn localized_plain_string_still_passes() {
+    for f in ["name", "author", "description"] {
+        assert!(package_with(f, serde_json::json!("plain")).is_ok(), "{f}");
+    }
+}
+
+#[test]
+fn localized_map_with_en_us_passes_and_roundtrips() {
+    let map = locale_map(&["en-US", "zh-Hans"]);
+    for f in ["name", "author", "description"] {
+        let m = package_with(f, map.clone()).unwrap_or_else(|e| panic!("{f}: {e}"));
+        let got = match f { "name" => &m.name, "author" => &m.author, _ => &m.description };
+        assert_eq!(serde_json::to_value(got).unwrap(), map, "{f}");
+    }
+}
+
+#[test]
+fn localized_map_without_en_us_rejected_for_unofficial() {
+    for f in ["name", "author", "description"] {
+        let err = package_with(f, locale_map(&["zh-Hans", "ja-JP"])).expect_err(f);
+        assert!(err.to_string().contains(&format!("package.{f}")), "{err}");
+    }
+}
+
+#[test]
+fn localized_map_with_unknown_locale_rejected() {
+    for f in ["name", "author", "description"] {
+        assert!(package_with(f, locale_map(&["en-US", "xx-XX"])).is_err(), "{f}");
+    }
+}
+
+#[test]
+fn localized_map_with_empty_value_rejected() {
+    assert!(package_with("name", serde_json::json!({"en-US": "  "})).is_err());
+}
+
+#[test]
+fn official_requires_all_eight_locales() {
+    use crate::package::{LocalizedText, LOCALES};
+    let full: LocalizedText = serde_json::from_value(locale_map(&LOCALES)).unwrap();
+    assert!(full.check_official("package.name").is_ok());
+    let seven: LocalizedText = serde_json::from_value(locale_map(&LOCALES[..7])).unwrap();
+    let err = seven.check_official("package.name").unwrap_err().to_string();
+    assert!(err.contains("package.name") && err.contains("es-ES"), "{err}");
+    let plain = LocalizedText::Plain("x".into());
+    assert!(plain.check_official("package.name").is_err());
+}
