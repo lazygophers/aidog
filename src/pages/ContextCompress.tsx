@@ -5,6 +5,7 @@ import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts"
 import { Button } from "../components/ui/button";
 import { Switch } from "../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { usePageTab } from "../utils/pageTabs";
 import { ChartContainer, type ChartConfig } from "../components/ui/chart";
 import { ChartCard, ChartsTooltip, PRIMARY_COLOR, niceTicks, useDrawIn } from "../components/charts";
 import { contextCompressApi, type ContextCompressStats, type ContextCompressStatus, type ContextModeSessionRatio, type RtkSetResult } from "../services/api/contextCompress";
@@ -51,6 +52,7 @@ const isoDay = (d: Date) => {
 };
 
 export function ContextCompress() {
+  const pageTab = usePageTab("context-compress");
   const { t } = useTranslation();
   const [status, setStatus] = useState<ContextCompressStatus | null>(null);
   const [stats, setStats] = useState<ContextCompressStats | null>(null);
@@ -301,7 +303,7 @@ export function ContextCompress() {
         <p className="mt-1 text-sm text-muted-foreground">{t("contextCompress.desc")}</p>
       </header>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Tabs defaultValue="rtk">
+      <Tabs value={pageTab.tab} onValueChange={(v) => pageTab.setTab(v)}>
         <TabsList>
           <TabsTrigger value="rtk" data-testid="cc-tab-rtk">RTK</TabsTrigger>
           <TabsTrigger value="sqz" data-testid="cc-tab-sqz">sqz</TabsTrigger>
