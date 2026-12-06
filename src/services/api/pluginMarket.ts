@@ -6,11 +6,12 @@ import type { CatalogAll } from "./types/generated/CatalogAll";
 import type { MarketPreview } from "./types/generated/MarketPreview";
 import type { MarketPluginRow } from "./types/generated/MarketPluginRow";
 import type { PluginMarket } from "./types/generated/PluginMarket";
+import type { MissingPluginPlatform } from "./types/generated/MissingPluginPlatform";
 import type { PluginInstallReport } from "./sideload";
 
 export const OFFICIAL_MARKET_ID = "official";
 
-export type { PluginMarket, MarketPluginRow, CatalogAll, MarketPreview };
+export type { MissingPluginPlatform, PluginMarket, MarketPluginRow, CatalogAll, MarketPreview };
 
 export const pluginMarketApi = {
   list: () => invoke<PluginMarket[]>("plugin_market_list"),
@@ -19,6 +20,8 @@ export const pluginMarketApi = {
   remove: (marketId: string) => invoke<void>("plugin_market_remove", { marketId }),
   plugins: (marketId: string) => invoke<MarketPluginRow[]>("plugin_market_plugins", { marketId }),
   catalogAll: () => invoke<CatalogAll>("plugin_catalog_all"),
+  /** 已有平台所用 code 中没有已装插件的清单（只读，提醒用）。 */
+  missingPlatforms: () => invoke<MissingPluginPlatform[]>("plugin_missing_platforms"),
   /** 下载验真后读出权限与平台清单；不安装、不写库。 */
   preview: (marketId: string, pluginId: string) =>
     invoke<MarketPreview>("plugin_market_preview", { marketId, pluginId }),

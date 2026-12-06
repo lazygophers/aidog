@@ -12,6 +12,7 @@ import { ModelTestPanel } from "../ModelTestPanel";
 import { GroupsEmbedded } from "../Groups";
 import type { PlatformCardService } from "../../components/platforms/usePlatformCards";
 import { PlatformRow, PlatformRowCols } from "./PlatformRow";
+import { MissingPluginsNotice } from "./MissingPluginsNotice";
 import { ShareModal } from "../../components/platforms/ShareModal";
 import { useProtocolColorMap, useProtocolLabelMap } from "../../domains/platforms/useProtocolMeta";
 import type { PlatformsState } from "./usePlatformsState";
@@ -136,6 +137,8 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
           </Button>
         </div>
       </header>)}
+
+      {!groupFullscreen && <MissingPluginsNotice onNavigate={onNavigate} />}
 
       {/* 分组段（内嵌） */}
       <GroupsEmbedded onNavigate={onNavigate} onGroupsChanged={handleGroupsChanged} onPlatformDeleted={(ids: number[]) => removePlatformsByIds(ids)} onCreatePlatform={openCreatePlatform} onEditPlatform={handleEdit} onDuplicatePlatform={handleDuplicate} onToast={setToast} onViewModeChange={setGroupFullscreen} openCreateGroupRef={openCreateGroupRef} onCountChange={setProgressiveCount} searchQuery={searchQuery} />
