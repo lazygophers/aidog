@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { fireEvent, render, screen, testI18n, waitFor } from "../test/render";
 
 const api = vi.hoisted(() => ({
@@ -9,8 +10,19 @@ const api = vi.hoisted(() => ({
   setEnabled: vi.fn(),
 }));
 vi.mock("../services/api/pluginPackages", () => ({ pluginPackagesApi: api }));
+const market = vi.hoisted(() => ({ list: vi.fn(), catalogAll: vi.fn() }));
+vi.mock("../services/api/pluginMarket", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/api/pluginMarket")>()),
+  pluginMarketApi: market,
+}));
 
 import { PluginPackages } from "./PluginPackages";
+
+// 详情由网址驱动：测试里用本地 state 充当网址。
+function Host({ initial, onOpenMarket }: { initial?: string; onOpenMarket?: (id: string) => void }) {
+  const [id, setId] = useState<string | undefined>(initial);
+  return <PluginPackages detailId={id} onOpen={setId} onBack={() => setId(undefined)} onOpenMarket={onOpenMarket} />;
+}
 
 const MANIFEST = JSON.stringify({
   id: "aidog.glm-family",
@@ -63,11 +75,13 @@ beforeEach(() => {
   api.uninstallPreview.mockResolvedValue([["glm", ["default-group"]]]);
   api.uninstall.mockResolvedValue(undefined);
   api.setEnabled.mockResolvedValue(undefined);
+  market.list.mockResolvedValue([]);
+  market.catalogAll.mockResolvedValue({ rows: [], errors: [] });
 });
 
 describe("PluginPackages", () => {
   it("lists installed packages with version and origin", async () => {
-    render(<PluginPackages />);
+    render(<Host />);
     const row = await screen.findByTestId("pkg-row-aidog.glm-family");
     expect(row.textContent).toContain("1.4.0");
     expect(screen.getByTestId("pkg-origin-aidog.glm-family").textContent).toContain("plugins.originOfficial");
@@ -78,12 +92,12 @@ describe("PluginPackages", () => {
 
   it("shows an empty state without packages", async () => {
     api.list.mockResolvedValue([]);
-    render(<PluginPackages />);
+    render(<Host />);
     expect(await screen.findByTestId("pkg-empty")).toBeTruthy();
   });
 
   it("opens detail with manifest name, permissions and entries", async () => {
-    render(<PluginPackages />);
+    render(<Host />);
     fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
     await waitFor(() => expect(api.detail).toHaveBeenCalledWith("aidog.glm-family"));
     const detail = await screen.findByTestId("pkg-detail");
@@ -102,7 +116,7 @@ describe("PluginPackages", () => {
 
   it("omits unknown and missing protocol values in installed entries", async () => {
     api.detail.mockResolvedValue({ ...DETAIL, package: { ...DETAIL.package, manifest_json: JSON.stringify({ entries: [{ id: "glm", preset: { endpoints: { default: [{ protocol: "unknown" }, { protocol: "" }, {}] } } }] }) } });
-    render(<PluginPackages />);
+    render(<Host />);
     fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
     const platform = await screen.findByTestId("pkg-entry-glm");
     expect(platform.textContent).not.toContain("plugins.pluginProtocol");
@@ -110,7 +124,7 @@ describe("PluginPackages", () => {
   });
 
   it("uninstalls after impact preview confirm and refreshes the list", async () => {
-    render(<PluginPackages />);
+    render(<Host />);
     fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
     fireEvent.click(await screen.findByTestId("pkg-uninstall"));
     await waitFor(() => expect(api.uninstallPreview).toHaveBeenCalledWith("aidog.glm-family"));
@@ -127,7 +141,7 @@ describe("PluginPackages", () => {
 
   it("shows a preview error and blocks confirm", async () => {
     api.uninstallPreview.mockRejectedValue("boom");
-    render(<PluginPackages />);
+    render(<Host />);
     fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
     fireEvent.click(await screen.findByTestId("pkg-uninstall"));
     expect((await screen.findByTestId("pkg-uninstall-error")).textContent).toContain("boom");
@@ -137,7 +151,7 @@ describe("PluginPackages", () => {
 
   it("keeps the dialog and shows the error when uninstall fails", async () => {
     api.uninstall.mockRejectedValue("denied");
-    render(<PluginPackages />);
+    render(<Host />);
     fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
     fireEvent.click(await screen.findByTestId("pkg-uninstall"));
     fireEvent.click(await screen.findByTestId("pkg-uninstall-confirm"));
@@ -148,7 +162,7 @@ describe("PluginPackages", () => {
 
 describe("PluginPackages toggle (#363)", () => {
   it("calls setEnabled when the row switch is clicked", async () => {
-    render(<PluginPackages />);
+    render(<Host />);
     const sw = await screen.findByTestId("pkg-enabled-com.example.weather");
     expect(sw.getAttribute("data-state")).toBe("unchecked");
     fireEvent.click(sw);
@@ -159,7 +173,7 @@ describe("PluginPackages toggle (#363)", () => {
 
   it("reverts the switch and shows feedback when the toggle fails", async () => {
     api.setEnabled.mockRejectedValueOnce("db unavailable");
-    render(<PluginPackages />);
+    render(<Host />);
     const sw = await screen.findByTestId("pkg-enabled-aidog.glm-family");
     expect(sw.getAttribute("data-state")).toBe("checked");
     fireEvent.click(sw);
@@ -182,7 +196,7 @@ describe("PluginPackages manifest locale text", () => {
   async function openDetail(manifest: string) {
     api.list.mockResolvedValue(SUMMARY);
     api.detail.mockResolvedValue({ ...DETAIL, package: { ...DETAIL.package, manifest_json: manifest } });
-    render(<PluginPackages />);
+    render(<Host />);
     fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
     await screen.findByTestId("pkg-detail");
   }
@@ -224,7 +238,7 @@ describe("PluginPackages builtin", () => {
 
   it("shows the built-in badge only on builtin rows and keeps the enable switch", async () => {
     api.list.mockResolvedValue([BUILTIN, { ...SUMMARY[1], install_source: "sideload" }]);
-    render(<PluginPackages />);
+    render(<Host />);
     const badge = await screen.findByTestId("pkg-builtin-badge-aidog.zhipu-demo");
     expect(badge.textContent).toBe("plugins.sourceBuiltin");
     expect(screen.queryByTestId("pkg-builtin-badge-com.example.weather")).toBeNull();
@@ -234,7 +248,7 @@ describe("PluginPackages builtin", () => {
   it("hides uninstall in detail for a builtin package", async () => {
     api.list.mockResolvedValue([BUILTIN]);
     api.detail.mockResolvedValue(BUILTIN_DETAIL);
-    render(<PluginPackages />);
+    render(<Host />);
     fireEvent.click(await screen.findByTestId("pkg-open-aidog.zhipu-demo"));
     await screen.findByTestId("pkg-detail");
     expect(screen.queryByTestId("pkg-uninstall")).toBeNull();
@@ -242,9 +256,94 @@ describe("PluginPackages builtin", () => {
 
   it("keeps uninstall in detail for a non-builtin package", async () => {
     api.detail.mockResolvedValue({ ...DETAIL, package: { ...DETAIL.package, install_source: "official_catalog" } });
-    render(<PluginPackages />);
+    render(<Host />);
     fireEvent.click(await screen.findByTestId("pkg-open-aidog.glm-family"));
     await screen.findByTestId("pkg-detail");
     expect(screen.getByTestId("pkg-uninstall")).toBeTruthy();
+  });
+});
+
+describe("PluginPackages 评审修复（乙）", () => {
+  it("F9 无平台与待执行项给出警示说明", async () => {
+    api.list.mockResolvedValue([{ ...SUMMARY[0], platforms: [] }, SUMMARY[1]]);
+    render(<Host />);
+    expect((await screen.findByTestId("pkg-noplatform-aidog.glm-family")).textContent).toContain("plugins.pkgNoPlatformHint");
+    expect(screen.getByTestId("pkg-pending-com.example.weather").textContent).toContain("plugins.pkgPendingHint");
+  });
+
+  it("F10 开关旁写已启用 / 已停用", async () => {
+    render(<Host />);
+    expect((await screen.findByTestId("pkg-state-aidog.glm-family")).textContent).toBe("plugins.pkgStateOn");
+    expect(screen.getByTestId("pkg-state-com.example.weather").textContent).toBe("plugins.pkgStateOff");
+  });
+
+  it("F19 开关 aria-label 带包 id；切换中只禁用本行", async () => {
+    testI18n.addResourceBundle("zh-Hans", "translation", { "plugins.pkgToggleLabel": "toggle {{id}}" }, true, true);
+    api.setEnabled.mockReturnValue(new Promise(() => {}));
+    render(<Host />);
+    const a = await screen.findByTestId("pkg-enabled-aidog.glm-family");
+    const b = screen.getByTestId("pkg-enabled-com.example.weather");
+    expect(a.getAttribute("aria-label")).toBe("toggle aidog.glm-family");
+    expect(b.getAttribute("aria-label")).toBe("toggle com.example.weather");
+    fireEvent.click(a);
+    expect((a as HTMLButtonElement).disabled).toBe(true);
+    expect((b as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("F11 详情随 detailId：深链直达；无效包 id 给未找到并可返回", async () => {
+    const { unmount } = render(<PluginPackages detailId="aidog.glm-family" />);
+    expect(await screen.findByTestId("pkg-detail")).toBeTruthy();
+    expect(api.detail).toHaveBeenCalledWith("aidog.glm-family");
+    unmount();
+    const onBack = vi.fn();
+    render(<PluginPackages detailId="no.such.pkg" onBack={onBack} />);
+    expect(await screen.findByTestId("pkg-detail-missing")).toBeTruthy();
+    expect(api.detail).not.toHaveBeenCalledWith("no.such.pkg");
+    fireEvent.click(screen.getByTestId("pkg-back"));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it("F30 reloadKey 变化只刷新数据，不重挂载已打开的详情", async () => {
+    const { rerender } = render(<PluginPackages detailId="aidog.glm-family" reloadKey={0} />);
+    const detail = await screen.findByTestId("pkg-detail");
+    rerender(<PluginPackages detailId="aidog.glm-family" reloadKey={1} />);
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("pkg-detail")).toBe(detail);
+  });
+
+  it("F23 勾选后批量启用，失败项汇总提示并保持勾选", async () => {
+    api.setEnabled.mockImplementation(async (id: string) => { if (id === "com.example.weather") throw new Error("denied"); });
+    api.list.mockResolvedValue([{ ...SUMMARY[0], enabled: false }, SUMMARY[1]]);
+    render(<Host />);
+    fireEvent.click(await screen.findByTestId("pkg-select-all"));
+    expect(screen.getByTestId("pkg-batch-bar")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("pkg-batch-enable"));
+    await waitFor(() => expect(api.setEnabled).toHaveBeenCalledWith("aidog.glm-family", true));
+    expect(api.setEnabled).toHaveBeenCalledWith("com.example.weather", true);
+    expect((await screen.findByTestId("pkg-batch-error")).textContent).toContain("plugins.pkgBatchFailed");
+    expect(screen.getByTestId("pkg-check-com.example.weather").getAttribute("data-state")).toBe("checked");
+    expect(screen.getByTestId("pkg-check-aidog.glm-family").getAttribute("data-state")).toBe("unchecked");
+  });
+
+  it("F25 未知错误给通用文案 + 可展开原文；已知错误码映射", async () => {
+    api.list.mockRejectedValue("weird failure 0x1");
+    const { unmount } = render(<Host />);
+    const err = await screen.findByTestId("pkg-list-error");
+    expect(err.getAttribute("role")).toBe("alert");
+    expect(err.textContent).toContain("plugins.error.generic");
+    expect(screen.getByTestId("pkg-list-error-raw").textContent).toContain("weird failure 0x1");
+    unmount();
+    api.list.mockRejectedValue("market_not_found");
+    render(<Host />);
+    expect((await screen.findByTestId("pkg-list-error")).textContent).toContain("plugins.market.error.market_not_found");
+  });
+
+  it("F29 详情里来源为官方目录时可点回官方市场详情", async () => {
+    api.list.mockResolvedValue([{ ...SUMMARY[0], install_source: "official_catalog" }]);
+    market.list.mockResolvedValue([{ id: "official", index_url: "https://e.test/i.json", builtin: true, name: null, description: null, key_source: "official", plugin_count: 1, error: null }]);
+    const onOpenMarket = vi.fn();
+    render(<Host initial="aidog.glm-family" onOpenMarket={onOpenMarket} />);
+    fireEvent.click(await screen.findByTestId("pkg-source-market"));
+    expect(onOpenMarket).toHaveBeenCalledWith("official");
   });
 });

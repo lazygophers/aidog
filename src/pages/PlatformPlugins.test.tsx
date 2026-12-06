@@ -372,3 +372,127 @@ describe("平台插件页评审修复", () => {
     expect(screen.queryByTestId("market-pubkey-warn")).toBeNull();
   });
 });
+
+describe("平台插件页评审修复（乙）", () => {
+  const openMenu = async (itemId: string) => {
+    const btn = await screen.findByTestId("plugins-add");
+    fireEvent.keyDown(btn, { key: "Enter" });
+    fireEvent.click(await screen.findByTestId(itemId));
+  };
+  const preview = (over: Record<string, unknown> = {}) => ({
+    source: "/tmp/pkg", name: "acme", version: "1.0.0", author: "acme", description: "demo", permissions: [],
+    protocols: [], known_protocols: [], official: false, trusted: false, author_fingerprint: "", sig_state: "unsigned", sha256: "ab".repeat(32), ...over,
+  });
+  const detailOf = (id: string) => ({
+    package: { id, version: "1.0.0", official: true, manifest_json: "{}", installed_at: 0n, updated_at: 0n, install_source: "official_catalog" },
+    entries: [], sources: [], known_protocols: [],
+  });
+
+  it("F7 公钥来源徽标可聚焦并给出 tooltip 解释", async () => {
+    renderAt("/platform-plugins/markets");
+    const badge = await screen.findByTestId("market-key-m1abc");
+    expect(badge.getAttribute("tabindex")).toBe("0");
+    fireEvent.focus(badge);
+    expect((await screen.findAllByText("plugins.market.keySourceTip.none")).length).toBeGreaterThan(0);
+  });
+
+  it("F11 已安装详情进网址：打开写 installed/<id>，深链直达，返回回列表", async () => {
+    pkgs.list.mockResolvedValue([pkgOf("alpha")]);
+    pkgs.detail.mockResolvedValue(detailOf("alpha"));
+    renderAt("/platform-plugins/installed");
+    fireEvent.click(await screen.findByTestId("pkg-open-alpha"));
+    await waitFor(() => expect(loc()).toBe("/platform-plugins/installed/alpha"));
+    await screen.findByTestId("pkg-detail");
+    fireEvent.click(screen.getByTestId("pkg-back"));
+    await waitFor(() => expect(loc()).toBe("/platform-plugins/installed"));
+    expect(screen.queryByTestId("pkg-detail")).toBeNull();
+  });
+
+  it("F11 已安装详情深链直达；无效包 id 显示未找到", async () => {
+    pkgs.list.mockResolvedValue([pkgOf("alpha")]);
+    pkgs.detail.mockResolvedValue(detailOf("alpha"));
+    const { unmount } = renderAt("/platform-plugins/installed/alpha");
+    await screen.findByTestId("pkg-detail");
+    unmount();
+    renderAt("/platform-plugins/installed/ghost");
+    expect(await screen.findByTestId("pkg-detail-missing")).toBeTruthy();
+  });
+
+  it("F29 清单里「已安装 vX」可点进已安装详情", async () => {
+    renderAt("/platform-plugins/catalog");
+    fireEvent.click(await screen.findByTestId("market-row-installed-official:gamma"));
+    await waitFor(() => expect(loc()).toBe("/platform-plugins/installed/gamma"));
+  });
+
+  it("F15 添加市场弹窗：关闭即重置输入", async () => {
+    renderAt("/platform-plugins/installed");
+    await openMenu("plugins-add-market");
+    fireEvent.change(await screen.findByTestId("market-url"), { target: { value: "https://x.test/i.json" } });
+    fireEvent.keyDown(screen.getByTestId("add-market-dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("add-market-dialog")).toBeNull());
+    await openMenu("plugins-add-market");
+    expect((await screen.findByTestId("market-url") as HTMLInputElement).value).toBe("");
+  });
+
+  it("F15 本地导入弹窗：关闭即重置输入与检查结果", async () => {
+    side.inspect.mockResolvedValue(preview());
+    renderAt("/platform-plugins/installed");
+    await openMenu("plugins-add-sideload");
+    fireEvent.change(await screen.findByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
+    fireEvent.click(screen.getByTestId("sideload-inspect"));
+    await screen.findByTestId("sideload-preview");
+    fireEvent.keyDown(screen.getByTestId("sideload-dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("sideload-dialog")).toBeNull());
+    await openMenu("plugins-add-sideload");
+    expect((await screen.findByTestId("sideload-source") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByTestId("sideload-preview")).toBeNull();
+  });
+
+  it("F24 本地导入分两步：作者未受信才展开导入公钥，受信作者折叠", async () => {
+    side.inspect.mockResolvedValueOnce(preview());
+    renderAt("/platform-plugins/installed");
+    await openMenu("plugins-add-sideload");
+    expect(await screen.findByTestId("sideload-dialog")).toBeTruthy();
+    expect(screen.queryByTestId("sideload-author-import")).toBeNull();
+    expect(screen.queryByTestId("sideload-authors-panel")).toBeNull();
+    const inspect = screen.getByTestId("sideload-inspect");
+    expect(inspect.className).not.toContain("bg-primary");
+    fireEvent.change(screen.getByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
+    expect(screen.getByTestId("sideload-inspect").className).toContain("bg-primary");
+    fireEvent.click(screen.getByTestId("sideload-inspect"));
+    await screen.findByTestId("sideload-preview");
+    expect(screen.getByTestId("sideload-author-import")).toBeTruthy();
+    expect(screen.getByTestId("sideload-author-key").className).toContain("border-input");
+    expect(screen.getByTestId("sideload-inspect").className).not.toContain("bg-primary");
+    fireEvent.click(screen.getByTestId("sideload-authors-toggle"));
+    expect(screen.getByTestId("sideload-authors-panel")).toBeTruthy();
+  });
+
+  it("F24 作者已受信时不展开导入公钥", async () => {
+    side.inspect.mockResolvedValue(preview({ trusted: true, sig_state: "trusted", author_fingerprint: "fp1" }));
+    renderAt("/platform-plugins/installed");
+    await openMenu("plugins-add-sideload");
+    fireEvent.change(await screen.findByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
+    fireEvent.click(screen.getByTestId("sideload-inspect"));
+    await screen.findByTestId("sideload-preview");
+    expect(screen.queryByTestId("sideload-author-import")).toBeNull();
+  });
+
+  it("F25 本地导入错误：role=alert，未知错误通用文案 + 原文可展开", async () => {
+    side.inspect.mockRejectedValue("kaboom 0xdead");
+    renderAt("/platform-plugins/installed");
+    await openMenu("plugins-add-sideload");
+    fireEvent.change(await screen.findByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
+    fireEvent.click(screen.getByTestId("sideload-inspect"));
+    const err = await screen.findByTestId("sideload-error");
+    expect(err.getAttribute("role")).toBe("alert");
+    expect(err.textContent).toContain("plugins.error.generic");
+    expect(screen.getByTestId("sideload-error-raw").textContent).toContain("kaboom 0xdead");
+  });
+
+  it("F27 添加市场公钥框使用统一 Textarea", async () => {
+    renderAt("/platform-plugins/installed");
+    await openMenu("plugins-add-market");
+    expect((await screen.findByTestId("market-pubkey")).className).toContain("border-input");
+  });
+});

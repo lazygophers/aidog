@@ -51,7 +51,7 @@ function Chips({ label, testPrefix, value, options, onChange }: {
   );
 }
 
-export function CatalogTab({ reloadKey, onInstalled }: { reloadKey: number; onInstalled: () => void }) {
+export function CatalogTab({ reloadKey, onInstalled, onOpenInstalled }: { reloadKey: number; onInstalled: () => void; onOpenInstalled?: (packageId: string) => void }) {
   const { t, i18n } = useTranslation();
   const [data, setData] = useState<CatalogAll | null>(null);
   const [markets, setMarkets] = useState<PluginMarket[]>([]);
@@ -179,10 +179,14 @@ export function CatalogTab({ reloadKey, onInstalled }: { reloadKey: number; onIn
         <>
           <section className="flex flex-col gap-2" data-testid="catalog-section-installed">
             <h3 className="text-sm font-medium">{t("plugins.market.sectionInstalled", { count: installedCount })}</h3>
-            {installedRows.length > 0 && <MarketPluginList rows={installedRows} marketName={nameOf} showMarket onInstalled={refresh} />}
+            {installedRows.length > 0 && <MarketPluginList rows={installedRows} marketName={nameOf} showMarket onInstalled={refresh} onOpenInstalled={onOpenInstalled} />}
             {installedOnly.map((p) => (
               <div key={p.id} data-testid={`catalog-installed-only-${p.id}`} className="flex flex-wrap items-center gap-2 rounded-md border p-3">
-                <span className="font-mono text-sm">{p.id}</span>
+                {onOpenInstalled ? (
+                  <button type="button" className="rounded-md font-mono text-sm underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" title={t("plugins.market.openInstalled")} data-testid={`catalog-installed-open-${p.id}`} onClick={() => onOpenInstalled(p.id)}>{p.id}</button>
+                ) : (
+                  <span className="font-mono text-sm">{p.id}</span>
+                )}
                 <Badge variant="outline">v{p.version}</Badge>
                 <Badge variant="outline">{SOURCE_KEYS[p.install_source] ? t(SOURCE_KEYS[p.install_source]) : p.install_source}</Badge>
               </div>
@@ -191,7 +195,7 @@ export function CatalogTab({ reloadKey, onInstalled }: { reloadKey: number; onIn
           </section>
           <section className="flex flex-col gap-2" data-testid="catalog-section-available">
             <h3 className="text-sm font-medium">{t("plugins.market.sectionAvailable", { count: available.length })}</h3>
-            <MarketPluginList rows={available} marketName={nameOf} showMarket onInstalled={refresh} />
+            <MarketPluginList rows={available} marketName={nameOf} showMarket onInstalled={refresh} onOpenInstalled={onOpenInstalled} />
             {available.length === 0 && <p className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.market.noPlugins")}</p>}
           </section>
         </>

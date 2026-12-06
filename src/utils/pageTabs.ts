@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useInRouterContext, useLocation, useNavigate } from "react-router";
 
 // 页面级 tab 写进网址：`/ui/<nav id>/<tab>`（settings 子页为 `settings/<页>/<tab>`）。
-// 表里登记的页面才有 tab 段；`sub` 里的 tab 允许再带一段详情 id（如 platform-plugins/markets/<市场 id>）。
+// 表里登记的页面才有 tab 段；`sub` 里的 tab 允许再带一段详情 id（如 platform-plugins/markets/<市场 id>、platform-plugins/installed/<包 id>）。
 // navPath.navIdFromPath 与 usePageTab 共用这张表，是 tab 段合法性的唯一来源。
 export interface PageTabDef {
   tabs: readonly string[];
@@ -11,7 +11,7 @@ export interface PageTabDef {
 }
 
 export const PAGE_TABS: Record<string, PageTabDef> = {
-  "platform-plugins": { tabs: ["installed", "catalog", "markets"], default: "installed", sub: ["markets"] },
+  "platform-plugins": { tabs: ["installed", "catalog", "markets"], default: "installed", sub: ["markets", "installed"] },
   plugins: { tabs: ["claude", "codex"], default: "claude" },
   "context-compress": { tabs: ["rtk", "sqz", "ctxmode"], default: "rtk" },
   stats: { tabs: ["trend", "share", "density", "quota", "sessions"], default: "trend" },

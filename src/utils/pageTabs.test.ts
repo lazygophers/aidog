@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SESSION_CLIENTS } from "../components/sessions/ClientIcon";
 import { NAV_IDS } from "../navItems";
 import { isNotFoundPath, navIdFromPath } from "./navPath";
-import { PAGE_TABS } from "./pageTabs";
+import { PAGE_TABS, isValidTabRest } from "./pageTabs";
 
 describe("页面级 tab 路由", () => {
   it("PAGE_TABS 的页面都是合法 nav id，默认 tab 在清单内", () => {
@@ -35,5 +35,14 @@ describe("页面级 tab 路由", () => {
     expect(isNotFoundPath("/settings/pricing/bogus")).toBe(true);
     expect(isNotFoundPath("/settings/nope/models")).toBe(true);
     expect(isNotFoundPath("/platform-plugins/installed")).toBe(false);
+  });
+});
+
+describe("platform-plugins 已安装详情段（F11）", () => {
+  it("installed/<包 id> 合法，installed 无详情也合法，catalog 不允许详情", () => {
+    const def = PAGE_TABS["platform-plugins"];
+    expect(isValidTabRest(def, ["installed", "some.pkg"])).toBe(true);
+    expect(isValidTabRest(def, ["installed"])).toBe(true);
+    expect(isValidTabRest(def, ["catalog", "x"])).toBe(false);
   });
 });

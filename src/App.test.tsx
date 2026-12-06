@@ -1,6 +1,6 @@
 // 票 B R1：路由行为测试——深链优先、别名兼容、404 不进历史、navGuard 拦后退、弹层不碰 history。
 // 渲染真 App（createMemoryRouter），页面 chunk 用桩替身：本文件测的是 App 的路由接线，不是页面内容。
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -50,6 +50,7 @@ vi.mock("./pages/AppSettings", () => ({
   },
 }));
 vi.mock("./pages/Platforms", () => ({ Platforms: () => <div data-testid="page-stub-platforms" /> }));
+vi.mock("./pages/PlatformPlugins", () => ({ PlatformPlugins: () => <div data-testid="page-stub-platform-plugins" /> }));
 vi.mock("./pages/Mcp", () => ({ Mcp: () => <div data-testid="page-stub-mcp" /> }));
 vi.mock("./pages/Skills", () => ({ Skills: () => <div data-testid="page-stub-skills" /> }));
 vi.mock("./pages/Notifications", () => ({ Notifications: () => <div data-testid="page-stub-notifications" /> }));
@@ -64,6 +65,7 @@ vi.mock("./components/settings/MiddlewareTryPanel", () => ({ MiddlewareTryPanel:
 import App from "./App";
 import { AppProvider } from "./context/AppContext";
 import { registerNavGuard } from "./utils/navGuard";
+import i18n from "./locales";
 
 function renderApp(initial: string[], index = initial.length - 1) {
   const router = createMemoryRouter([{ path: "*", element: <App /> }], {
@@ -238,5 +240,32 @@ describe("App 事件接线（批次 13）", () => {
   it("settings 页挂载回报通知开关（onNotifSettingsChanged 接线）", async () => {
     renderApp(["/settings"]);
     expect(await screen.findByTestId("page-stub-settings")).toBeInTheDocument();
+  });
+});
+
+describe("评审修复（乙）：顶栏标题与跳转链接", () => {
+  afterEach(async () => { await i18n.changeLanguage("zh-Hans"); });
+
+  it("F18 子路由（catalog）顶栏标题随语言切换重算：语言晚于首帧生效时不停在旧语言", async () => {
+    await i18n.changeLanguage("zh-Hans");
+    // 设置里存的语言与下面切换的目标一致，AppProvider 不会把语言改回去。
+    localStorage.setItem("aidog-settings", JSON.stringify({ locale: "en-US" }));
+    renderApp(["/platform-plugins/catalog"]);
+    await screen.findByTestId("page-stub-platform-plugins");
+    await new Promise((r) => setTimeout(r, 100)); // 等启动期的异步状态更新全部落定
+    await act(async () => { await i18n.changeLanguage("en-US"); });
+    expect(document.querySelector("#g3-topbar-crumb-page")?.textContent).toBe(i18n.t("nav.platformPlugins", { lng: "en-US" }));
+  });
+
+  it("F20 「跳到主内容」是第一个可聚焦元素，回车后焦点移到 main 地标", async () => {
+    renderApp(["/home"]);
+    await screen.findByTestId("page-stub-home");
+    const link = screen.getByTestId("skip-to-main");
+    const focusables = Array.from(document.querySelectorAll<HTMLElement>("a[href],button,[tabindex]:not([tabindex='-1'])"));
+    expect(focusables[0]).toBe(link);
+    const main = document.querySelector("main#g3-main") as HTMLElement;
+    expect(main).toBeTruthy();
+    fireEvent.click(link);
+    expect(document.activeElement).toBe(main);
   });
 });
