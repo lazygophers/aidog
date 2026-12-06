@@ -41,6 +41,8 @@ pub struct MarketIndex {
     /// 公钥文件地址（同源 https，可相对清单地址）。
     pub public_key_url: Option<String>,
     pub plugins: Vec<MarketEntry>,
+    /// 清单来自本地旧缓存（网络读取失败时的回落，非最新）。
+    pub offline: bool,
 }
 
 pub fn parse_index(bytes: &[u8]) -> Result<MarketIndex, String> {
@@ -57,7 +59,7 @@ pub fn parse_index(bytes: &[u8]) -> Result<MarketIndex, String> {
         return Ok(MarketIndex { plugins, ..Default::default() });
     }
     let o: Object = serde_json::from_value(value).map_err(|e| format!("catalog: {e}"))?;
-    Ok(MarketIndex { name: o.name, description: o.description, public_key_url: o.public_key_url, plugins: o.plugins })
+    Ok(MarketIndex { name: o.name, description: o.description, public_key_url: o.public_key_url, plugins: o.plugins, offline: false })
 }
 
 fn catalog_base(url: &str) -> Result<reqwest::Url, String> {
@@ -83,12 +85,40 @@ fn resolve_path(base: &reqwest::Url, path: &str) -> Result<reqwest::Url, String>
     Ok(resolved)
 }
 
-async fn fetch(client: &reqwest::Client, url: &str, stage: &str, limit: usize) -> Result<Vec<u8>, String> {
-    let mut response = client.get(url).send().await
-        .map_err(|e| format!("{stage}: {e}"))?;
+/// 响应正文与校验头（条件请求下次带回）。
+struct Fetched {
+    bytes: Vec<u8>,
+    etag: String,
+    last_modified: String,
+}
+
+/// `validators = Some((etag, last_modified))` 时发条件请求，304 返回 `Ok(None)`。
+async fn fetch_full(
+    client: &reqwest::Client,
+    url: &str,
+    stage: &str,
+    limit: usize,
+    validators: Option<(&str, &str)>,
+) -> Result<Option<Fetched>, String> {
+    let mut request = client.get(url);
+    if let Some((etag, last_modified)) = validators {
+        if !etag.is_empty() {
+            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+        }
+        if !last_modified.is_empty() {
+            request = request.header(reqwest::header::IF_MODIFIED_SINCE, last_modified);
+        }
+    }
+    let mut response = request.send().await.map_err(|e| format!("{stage}: {e}"))?;
+    if validators.is_some() && response.status() == reqwest::StatusCode::NOT_MODIFIED {
+        return Ok(None);
+    }
     if !response.status().is_success() {
         return Err(format!("{stage}: HTTP {}", response.status()));
     }
+    let header = |name| response.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    let etag = header(reqwest::header::ETAG);
+    let last_modified = header(reqwest::header::LAST_MODIFIED);
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|e| format!("{stage}: {e}"))? {
         if chunk.len() > limit.saturating_sub(bytes.len()) {
@@ -96,7 +126,11 @@ async fn fetch(client: &reqwest::Client, url: &str, stage: &str, limit: usize) -
         }
         bytes.extend_from_slice(&chunk);
     }
-    Ok(bytes)
+    Ok(Some(Fetched { bytes, etag, last_modified }))
+}
+
+async fn fetch(client: &reqwest::Client, url: &str, stage: &str, limit: usize) -> Result<Vec<u8>, String> {
+    fetch_full(client, url, stage, limit, None).await?.map(|f| f.bytes).ok_or_else(|| format!("{stage}: unexpected 304"))
 }
 
 /// Fetch the configured catalog without following redirects.
@@ -105,11 +139,85 @@ pub async fn list(db: &aidog_db::Db, url: &str) -> Result<Vec<CatalogEntry>, Str
 }
 
 pub async fn fetch_index(db: &aidog_db::Db, url: &str) -> Result<MarketIndex, String> {
-    let url = catalog_base(url)?;
+    fetch_index_any(db, &[url.to_string()]).await.map(|(_, index)| index)
+}
+
+/// 按顺序尝试多个清单地址，返回实际读成功的地址与清单。
+pub async fn fetch_index_any(db: &aidog_db::Db, urls: &[String]) -> Result<(String, MarketIndex), String> {
+    fetch_index_any_at(db, urls, aidog_db::now() / 1000).await
+}
+
+/// 启动更新检查用：忽略有效期，带校验头向上游确认（未变化即 304，开销很小）。
+pub async fn fetch_index_revalidate(db: &aidog_db::Db, urls: &[String]) -> Result<(String, MarketIndex), String> {
+    fetch_index_with(db, urls, aidog_db::now() / 1000, true).await
+}
+
+pub(super) async fn fetch_index_any_at(db: &aidog_db::Db, urls: &[String], now: i64) -> Result<(String, MarketIndex), String> {
+    fetch_index_with(db, urls, now, false).await
+}
+
+/// 清单缓存有效期：期内直接用本地，过期后带校验头向上游确认。
+pub const INDEX_TTL_SECS: i64 = 24 * 3600;
+const INDEX_LIMIT: usize = 2 * 1024 * 1024;
+
+/// 逐个地址读取；某地址失败再试下一个，全部失败时用靠前且有缓存的旧清单（标 `offline`）。
+async fn fetch_index_with(db: &aidog_db::Db, urls: &[String], now: i64, ignore_ttl: bool) -> Result<(String, MarketIndex), String> {
+    let mut errors = Vec::new();
+    for url in urls {
+        match load_one(db, url, now, ignore_ttl).await {
+            Ok(index) => return Ok((url.clone(), index)),
+            Err(e) => errors.push(e),
+        }
+    }
+    for url in urls {
+        let Some(row) = aidog_db::get_plugin_index_cache(db, url.clone()).await.ok().flatten() else { continue };
+        if let Ok(mut index) = parse_index(&row.body) {
+            tracing::warn!(url = %url, "plugin market unreachable; using the locally cached index");
+            index.offline = true;
+            return Ok((url.clone(), index));
+        }
+    }
+    Err(errors.join("; "))
+}
+
+async fn load_one(db: &aidog_db::Db, url: &str, now: i64, ignore_ttl: bool) -> Result<MarketIndex, String> {
+    let parsed = catalog_base(url)?;
+    let cached = aidog_db::get_plugin_index_cache(db, url.to_string()).await?;
+    if let Some(row) = &cached
+        && !ignore_ttl
+        && (0..INDEX_TTL_SECS).contains(&(now - row.fetched_at))
+        && row.fetched_at > 0
+        && let Ok(index) = parse_index(&row.body)
+    {
+        return Ok(index);
+    }
     // Catalog and package requests are non-platform outbound traffic.
     let client = crate::gateway::http_client::build_http_client_system_no_redirect(&Arc::new(db.clone())).await?;
-    let bytes = fetch(&client, url.as_str(), "catalog", 2 * 1024 * 1024).await?;
-    parse_index(&bytes)
+    let validators = cached.as_ref().map(|r| (r.etag.as_str(), r.last_modified.as_str())).filter(|(e, m)| !e.is_empty() || !m.is_empty());
+    match fetch_full(&client, parsed.as_str(), "catalog", INDEX_LIMIT, validators).await? {
+        None => {
+            let row = cached.ok_or("catalog: unexpected 304")?;
+            let index = parse_index(&row.body)?;
+            if let Err(error) = aidog_db::touch_plugin_index_cache(db, url.to_string(), now).await {
+                tracing::warn!(%error, "plugin index cache touch failed");
+            }
+            Ok(index)
+        }
+        Some(fetched) => {
+            let index = parse_index(&fetched.bytes)?;
+            let row = aidog_db::PluginIndexCacheRow {
+                url: url.to_string(),
+                body: fetched.bytes,
+                etag: fetched.etag,
+                last_modified: fetched.last_modified,
+                fetched_at: now,
+            };
+            if let Err(error) = aidog_db::put_plugin_index_cache(db, row).await {
+                tracing::warn!(%error, "plugin index cache write failed");
+            }
+            Ok(index)
+        }
+    }
 }
 
 /// 取市场公钥：地址须与清单同源（相对路径按清单地址解析）、https、4 KiB 上限。
@@ -290,3 +398,7 @@ pub async fn install(db: &aidog_db::Db, catalog_url: &str, entry: &CatalogEntry,
     install_package_bytes(db, &root, Some(stage.path()), &bytes, Some(&signature), pubkey, &[], confirm_override_codes, None, None, "official_catalog").await
         .map_err(|e| format!("installation: {e}"))
 }
+
+#[cfg(test)]
+#[path = "test_index_cache.rs"]
+mod test_index_cache;

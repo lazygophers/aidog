@@ -60,6 +60,7 @@ export function CatalogTab({ reloadKey, onInstalled, onOpenInstalled }: { reload
   const [query, setQuery] = useState("");
   const [marketFilter, setMarketFilter] = useState("all");
   const [verifyFilter, setVerifyFilter] = useState("all");
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     setError("");
@@ -74,11 +75,26 @@ export function CatalogTab({ reloadKey, onInstalled, onOpenInstalled }: { reload
   }, []);
   useEffect(() => { void load(); }, [load, reloadKey]);
 
+  // 强制刷新：清单缓存全部标记过期后重读，绕过 24 小时有效期。
+  const forceRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await pluginMarketApi.refresh();
+      await load();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const nameOf = useCallback((id: string) => {
     const m = markets.find((x) => x.id === id);
     return m ? marketDisplayName(m, i18n.language, t("plugins.market.official")) : id;
   }, [markets, i18n.language, t]);
 
+  // 老后端 / 测试替身可能不带该字段，按空处理。
+  const offlineMarkets = data?.offline_markets ?? [];
   const filtersOn = marketFilter !== "all" || verifyFilter !== "all";
   const { installedRows, installedOnly, available } = useMemo(() => {
     const rows = data?.rows ?? [];
@@ -124,16 +140,30 @@ export function CatalogTab({ reloadKey, onInstalled, onOpenInstalled }: { reload
 
   return (
     <div className="flex flex-col gap-3" data-testid="catalog-tab">
-      <div className="relative">
-        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" aria-hidden="true" />
-        <Input
-          data-testid="catalog-search"
-          className="ps-9"
-          value={query}
-          placeholder={t("plugins.market.searchPlaceholder")}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" aria-hidden="true" />
+          <Input
+            data-testid="catalog-search"
+            className="ps-9"
+            value={query}
+            placeholder={t("plugins.market.searchPlaceholder")}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <Button type="button" variant="outline" disabled={refreshing} data-testid="catalog-refresh" onClick={() => void forceRefresh()}>
+          {t("plugins.market.refresh", "Refresh")}
+        </Button>
       </div>
+      {offlineMarkets.length > 0 && (
+        <p role="status" className={`flex items-start gap-2 p-3 text-sm ${WARN_BOX} ${WARN_TEXT}`} data-testid="catalog-offline">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>
+            {t("plugins.market.offlineNote", "Cannot reach the market. Showing the locally cached list, which may be out of date.")}
+            {" "}({offlineMarkets.map((id) => nameOf(id)).join(", ")})
+          </span>
+        </p>
+      )}
       {data && (
         <div className="flex flex-col gap-2" data-testid="catalog-filters">
           <Chips

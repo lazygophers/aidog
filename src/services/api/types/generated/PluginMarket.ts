@@ -4,4 +4,8 @@ export type PluginMarket = { id: string, index_url: string, builtin: boolean, na
 /**
  * official / user / index / none
  */
-key_source: string, plugin_count: number | null, error: string | null, };
+key_source: string, plugin_count: number | null, error: string | null, 
+/**
+ * 清单取自本地旧缓存（网络读取失败的回落，非最新）。
+ */
+offline: boolean, };

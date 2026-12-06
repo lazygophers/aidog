@@ -98,6 +98,8 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchFailed, setBatchFailed] = useState<string[]>([]);
+  // 启动检查记录的可更新插件（包 id → 最新版本）；读失败只是不显示标记。
+  const [updates, setUpdates] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     setPackages(await pluginPackagesApi.list());
@@ -108,6 +110,17 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
     refresh().catch((e) => setListError(friendlyError(e, t)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh, reloadKey]);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const list = await pluginMarketApi.updatesAvailable();
+        if (live) setUpdates(Object.fromEntries(list.map((u) => [u.package_id, u.latest_version])));
+      } catch { /* 无标记 */ }
+    })();
+    return () => { live = false; };
+  }, [reloadKey]);
 
   const missing = detailId !== undefined && loaded && !packages.some((p) => p.id === detailId);
 
@@ -299,7 +312,14 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className={`font-mono text-sm ${p.enabled ? "" : MUTED}`}>{p.version}</TableCell>
+                      <TableCell className={`font-mono text-sm ${p.enabled ? "" : MUTED}`}>
+                        {p.version}
+                        {updates[p.id] && (
+                          <Badge variant="outline" className={`ms-2 ${WARN_TEXT}`} data-testid={`pkg-update-${p.id}`}>
+                            {t("plugins.pkgUpdateAvailable", { version: updates[p.id] })}
+                          </Badge>
+                        )}
+                      </TableCell>
                       <TableCell className={`text-sm ${MUTED}`}>{timeText(p.installed_at)}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">

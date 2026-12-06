@@ -971,3 +971,80 @@ pub async fn plugin_package_origin(db: &Db, id: String) -> Result<Option<(String
     .await
     .map_err(|e| e.to_string())
 }
+
+/// 市场清单 index.json 的本地缓存行（按清单地址分条）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginIndexCacheRow {
+    pub url: String,
+    pub body: Vec<u8>,
+    pub etag: String,
+    pub last_modified: String,
+    /// 最近一次确认内容有效的时间（Unix 秒）；0 = 已标记过期。
+    pub fetched_at: i64,
+}
+
+pub async fn get_plugin_index_cache(db: &Db, url: String) -> Result<Option<PluginIndexCacheRow>, String> {
+    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.query_row(
+            "SELECT url, body, etag, last_modified, fetched_at FROM plugin_index_cache WHERE url = ?1",
+            params![url],
+            |r| Ok(PluginIndexCacheRow { url: r.get(0)?, body: r.get(1)?, etag: r.get(2)?, last_modified: r.get(3)?, fetched_at: r.get(4)? }),
+        )
+        .optional()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+pub async fn put_plugin_index_cache(db: &Db, row: PluginIndexCacheRow) -> Result<(), String> {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute(
+            "INSERT INTO plugin_index_cache (url, body, etag, last_modified, fetched_at) VALUES (?1, ?2, ?3, ?4, ?5) \
+             ON CONFLICT(url) DO UPDATE SET body = excluded.body, etag = excluded.etag, \
+             last_modified = excluded.last_modified, fetched_at = excluded.fetched_at",
+            params![row.url, row.body, row.etag, row.last_modified, row.fetched_at],
+        )
+    })
+    .await
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// 304 复用：只刷新 `fetched_at`。
+pub async fn touch_plugin_index_cache(db: &Db, url: String, fetched_at: i64) -> Result<(), String> {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute("UPDATE plugin_index_cache SET fetched_at = ?2 WHERE url = ?1", params![url, fetched_at])
+    })
+    .await
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// 强制刷新：全部缓存行标记过期（保留正文与校验头，离线时仍可回落），返回受影响行数。
+pub async fn expire_plugin_index_cache(db: &Db) -> Result<usize, String> {
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute("UPDATE plugin_index_cache SET fetched_at = 0", [])
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+pub async fn delete_plugin_index_cache(db: &Db, url: String) -> Result<(), String> {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute("DELETE FROM plugin_index_cache WHERE url = ?1", params![url])
+    })
+    .await
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// 清空全部缓存行，返回 (行数, 正文字节数)。
+pub async fn clear_plugin_index_cache(db: &Db) -> Result<(usize, u64), String> {
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        let bytes: i64 = conn.query_row("SELECT COALESCE(SUM(LENGTH(body)), 0) FROM plugin_index_cache", [], |r| r.get(0))?;
+        let rows = conn.execute("DELETE FROM plugin_index_cache", [])?;
+        Ok((rows, bytes.max(0) as u64))
+    })
+    .await
+    .map_err(|e| e.to_string())
+}

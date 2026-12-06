@@ -2709,6 +2709,38 @@
       "returns": "gateway::models::PlatformUsageStats"
     },
     {
+      "name": "plugin_auto_update_get",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "plugin_auto_update_set",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "enabled",
+          "type": "bool"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "plugin_cache_clear",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "cache::PluginCacheClearReport"
+    },
+    {
       "name": "plugin_catalog_adopt",
       "category": "plugin",
       "kind": "mutating",
@@ -2937,6 +2969,15 @@
       "returns": "market::MarketPreview"
     },
     {
+      "name": "plugin_market_refresh",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "u32"
+    },
+    {
       "name": "plugin_market_remove",
       "category": "plugin",
       "kind": "mutating",
@@ -3118,6 +3159,15 @@
         }
       ],
       "returns": "Vec<(String, Vec<String>)>"
+    },
+    {
+      "name": "plugin_updates_available",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<update_check::PluginUpdateInfo>"
     },
     {
       "name": "plugins_bundle_install",
