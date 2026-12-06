@@ -113,6 +113,7 @@ pub fn run() {
             aidog_core::plugin_cmd::plugin_market_remove,
             aidog_core::plugin_cmd::plugin_market_plugins,
             aidog_core::plugin_cmd::plugin_catalog_all,
+            aidog_core::plugin_cmd::plugin_market_preview,
             aidog_core::plugin_cmd::plugin_market_install,
             // Batch Operations
             aidog_core::platform_cmd::batch::batch_delete_platforms,

@@ -3,13 +3,14 @@
 import { invoke } from "../transport";
 import { pickLocalized } from "../../utils/localizedText";
 import type { CatalogAll } from "./types/generated/CatalogAll";
+import type { MarketPreview } from "./types/generated/MarketPreview";
 import type { MarketPluginRow } from "./types/generated/MarketPluginRow";
 import type { PluginMarket } from "./types/generated/PluginMarket";
 import type { PluginInstallReport } from "./sideload";
 
 export const OFFICIAL_MARKET_ID = "official";
 
-export type { PluginMarket, MarketPluginRow, CatalogAll };
+export type { PluginMarket, MarketPluginRow, CatalogAll, MarketPreview };
 
 export const pluginMarketApi = {
   list: () => invoke<PluginMarket[]>("plugin_market_list"),
@@ -18,6 +19,9 @@ export const pluginMarketApi = {
   remove: (marketId: string) => invoke<void>("plugin_market_remove", { marketId }),
   plugins: (marketId: string) => invoke<MarketPluginRow[]>("plugin_market_plugins", { marketId }),
   catalogAll: () => invoke<CatalogAll>("plugin_catalog_all"),
+  /** 下载验真后读出权限与平台清单；不安装、不写库。 */
+  preview: (marketId: string, pluginId: string) =>
+    invoke<MarketPreview>("plugin_market_preview", { marketId, pluginId }),
   install: (marketId: string, pluginId: string) =>
     invoke<PluginInstallReport>("plugin_market_install", { marketId, pluginId }),
 };

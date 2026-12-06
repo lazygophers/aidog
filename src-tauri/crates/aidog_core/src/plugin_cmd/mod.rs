@@ -599,6 +599,13 @@ pub async fn plugin_catalog_all() -> Result<market::CatalogAll, String> {
 }
 
 crate::tauri_command! {
+/// 安装前预览：下载验真后读出权限与平台清单，不安装、不写库。
+pub async fn plugin_market_preview(market_id: String, plugin_id: String) -> Result<market::MarketPreview, String> {
+    market::market_preview(aidog_ctx::db(), market_id, plugin_id).await
+}
+}
+
+crate::tauri_command! {
 pub async fn plugin_market_install(market_id: String, plugin_id: String) -> Result<PluginInstallReport, String> {
     market::market_install(aidog_ctx::db(), market_id, plugin_id, &[]).await
 }
