@@ -347,10 +347,7 @@ pub(super) async fn upsert_setting_row(
 ) -> Result<(), String> {
     let scope = scope.to_string();
     let key = key.to_string();
-    // db-field-encryption 票 04：cc_proxy_auth 值经 aidog_db::encrypt_setting_value 加密落库
-    // （set_setting 同源收口）；导出 payload 是明文（见 collect），老导出文件若带密文，
-    // 收口内防双重加密原样保留；非串值原样（该 scope 语义上必为串）。
-    let value = aidog_db::encrypt_setting_value(&scope, value_json)?;
+    let value = value_json.to_string();
     db.write_conn()
         .call(move |conn| -> rusqlite::Result<()> {
             let now = now_ts();

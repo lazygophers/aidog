@@ -116,7 +116,7 @@ export function About() {
   })();
 
   // ─── 本地环境：检查版本 / 安装 / 升级 / 诊断冲突 ───────────────
-  // 复用 mitm importDefaults 模式：loading 态 + toast 反馈。
+  // loading 态 + toast 反馈。
 
   const handleCliCheck = async () => {
     setCliBusy("check");

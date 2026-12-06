@@ -1273,7 +1273,7 @@ impl ImageStreamAcc {
 }
 
 /// 流式终态落库 guard：随响应 stream Drop（流耗尽 / 客户端断连）触发，spawn 异步收尾
-///——mitm_bypass MitmStreamGuard 同 idiom（Drop 不能 await）。
+/// （Drop 不能 await，故 spawn 异步收尾）。
 struct ImageStreamGuard {
     state: Arc<ProxyState>,
     log: ProxyLog,

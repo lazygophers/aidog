@@ -23,8 +23,6 @@ import {
   parseCustomSlots,
   serializeCustomSlots,
   serializeAppbuilderKey,
-  parseMitmStats,
-  serializeMitmStats,
   parsePlatformTimeWindows,
   serializePlatformTimeWindows,
 } from "./platforms";
@@ -397,31 +395,6 @@ describe("serializeAppbuilderKey", () => {
   });
 });
 
-describe("parseMitmStats", () => {
-  it.each(BAD)("非法/缺键 %s 回 false", (extra) => {
-    expect(parseMitmStats(extra)).toBe(false);
-  });
-
-  it("严格布尔：只有 true 才为 true", () => {
-    expect(parseMitmStats('{"mitm_stats":true}')).toBe(true);
-    expect(parseMitmStats('{"mitm_stats":1}')).toBe(false);
-  });
-});
-
-describe("serializeMitmStats", () => {
-  it("false → 删键（默认行为不入库），保留兄弟键", () => {
-    const o = JSON.parse(serializeMitmStats('{"mock":{},"mitm_stats":true}', false));
-    expect(o.mitm_stats).toBeUndefined();
-    expect(o.mock).toEqual({});
-  });
-
-  it("true → 写键；非法/数组 extra 重建", () => {
-    expect(JSON.parse(serializeMitmStats("", true)).mitm_stats).toBe(true);
-    expect(JSON.parse(serializeMitmStats("bad", true)).mitm_stats).toBe(true);
-    expect(JSON.parse(serializeMitmStats("[]", true)).mitm_stats).toBe(true);
-  });
-});
-
 describe("parsePlatformTimeWindows", () => {
   it.each(BAD)("非法/缺键 %s 回空数组", (extra) => {
     expect(parsePlatformTimeWindows(extra)).toEqual([]);
@@ -487,13 +460,13 @@ describe("多特性共享 extra 串", () => {
 // ─── Rate Limits（rate-limit-aware 票 04）──────────────────
 describe("rate limits bundle parse/serialize", () => {
   it("roundtrip 保留其余 extra 键", () => {
-    let extra = '{"mitm_stats":true}';
+    let extra = '{"keep_me":true}';
     extra = serializeRateLimitsBundle(extra, {
       rate_limits: { rpm: 60, tpm: 2000000, models: { "glm-5.3": { tpm: 500000 } } },
       quota_windows: [{ window: 18000, budget_tokens: 5000000 }, { window: 604800, budget_points: 50 }],
     });
     const o = JSON.parse(extra);
-    expect(o.mitm_stats).toBe(true);
+    expect(o.keep_me).toBe(true);
     const parsed = parseRateLimitsBundle(extra);
     expect(parsed.rate_limits?.rpm).toBe(60);
     expect(parsed.rate_limits?.models?.["glm-5.3"]?.tpm).toBe(500000);

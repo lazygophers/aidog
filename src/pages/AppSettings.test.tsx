@@ -22,7 +22,6 @@ vi.mock("../components/settings/SchedulingSettings", () => stubDefault("scheduli
 vi.mock("../components/settings/NotificationSettings", () => stubDefault("notifications", "NotificationSettingsTab"));
 vi.mock("../components/settings/ImportExport/ImportExportTab", () => stubDefault("importexport", "ImportExportTab"));
 vi.mock("../components/settings/CodingToolsSettings", () => stubDefault("coding_tools", "CodingToolsSettingsTab"));
-vi.mock("../components/settings/MitmConfig", () => stubDefault("mitm", "MitmConfigTab"));
 vi.mock("../components/settings/ClientUsageSettings", () => stubDefault("client_usage", "ClientUsageSettings"));
 
 vi.mock("./AppSettings/ProxyStatusSection", () => ({
@@ -71,7 +70,6 @@ const TABS: [string, string][] = [
   ["pi", "stub-pi"],
   ["coding_tools", "stub-coding_tools"],
   ["importexport", "stub-importexport"],
-  ["mitm", "stub-mitm"],
   ["api", "stub-kernel"],
   ["client_usage", "stub-client_usage"],
   ["claude", "stub-settings"],

@@ -1,6 +1,6 @@
 //! CLI 工具环境检测：Claude Code / Codex CLI 版本 / 安装 / 升级 / 冲突诊断。
 //!
-//! 抄 `install_uv` 后端 spawn 模式（不动 capability / tauri-plugin-shell 配置）。
+//! 抄 `install_uv` 后端 spawn 模式（不依赖 tauri-plugin-shell）。
 //! 本模块各真 spawn 入口（`probe_version`/`which_first`/`which_all`/`cli_install`/
 //! `cli_upgrade`）自调 `gateway::skills::runtime_path()` 拿登录 shell 合并 PATH（幂等缓存，
 //! 仅首次真跑），逐个 `Command` 上 `.env("PATH", p)` 显式注入（不改进程全局 env），

@@ -504,6 +504,10 @@ async fn apply_db(
 
     // setting
     for [scope, key, val] in &payload.setting {
+        // MITM 已移除：旧导出包里的 mitm（含 CA 私钥）/ cc_proxy_auth 设置无消费者，不写回。
+        if matches!(scope.as_str(), "mitm" | "cc_proxy_auth") {
+            continue;
+        }
         let ck = format!("{scope}:{key}");
         if !is_selected(selection, super::SCOPE_SETTING, &ck) {
             continue;

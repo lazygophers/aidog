@@ -1,6 +1,6 @@
 use crate::helpers::*;
 use crate::models::*;
-use crate::{STATS_AGG_HOURLY_SQL, load_auto_from_map, now};
+use crate::{STATS_AGG_HOURLY_SQL, load_auto_from_map};
 use rusqlite::{Connection, Result as SqlResult, params};
 use std::collections::HashMap;
 
@@ -47,15 +47,6 @@ pub fn run_migrations_late(
     tracing::info!(
         "migration 20260727-14 (原 035): dropped redundant indexes (proxy_log/stats_agg部分在proxy_log_late)"
     );
-
-    // Migration 原编号 040–042 已移除：旧 mitm_ca / mitm_whitelist 两表数据迁 setting（scope=mitm）
-    // + DROP 两表。新库不再建两表，MITM 配置复用 setting 的 get_setting/set_setting + 缓存机制。
-    // 详见 migration 20260727-15（原 043）（migrate_mitm_legacy_tables_to_setting）。
-    // 注意：migrate_mitm_legacy_tables_to_setting 内部 SELECT platform.base_url 提取 host
-    // 入默认白名单 —— config-db-split 后 platform 表在 platform.db（主库无此表），
-    // SELECT 失败被 `if let Ok` 吞，entries 仅含 37 条 Clash 默认规则，无平台 host。
-    // 仅影响首启新装（无 platform 数据可提取）；老库首迁 Phase 1 时主库仍有 platform 表，host 正常。
-    migrate_mitm_legacy_tables_to_setting(conn);
 
     // Migration 20260727-16 (原 051): stats_agg_hourly DDL 迁回主库（原落 log.db，
     // 拆库后 retention/VACUUM 误伤 + backup 归属错位 + 语义归属主库）。
@@ -457,59 +448,9 @@ CREATE TABLE IF NOT EXISTS plugin_entry (
         [],
     );
 
-    // Migration 20260927-01 (cc-sub-mitm 票 07): mitm_log + oauth_usage_sample 两张新表。
-    //
-    // mitm_log：CONNECT 代理旁路流量观测（D7，不进 proxy_log 防 telemetry 行污染统计）。
-    // body 两列空串缺省，gate 在写入层（票 10，受 log_upstream_request 开关 + 脱敏约束，
-    // 语义同 proxy_log from_log）；本 migration 只建形状。decrypted 0/1 布尔（SQLite 无 bool，
-    // 沿 proxy_log done 列同款 INTEGER）。created_at 毫秒 Unix（与 proxy_log / now() 口径一致）。
-    conn.execute_batch(
-        r#"CREATE TABLE IF NOT EXISTS mitm_log (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    group_name   TEXT NOT NULL DEFAULT '',
-    host         TEXT NOT NULL DEFAULT '',
-    path         TEXT NOT NULL DEFAULT '',
-    status_code  INTEGER NOT NULL DEFAULT 0,
-    req_bytes    INTEGER NOT NULL DEFAULT 0,
-    resp_bytes   INTEGER NOT NULL DEFAULT 0,
-    decrypted    INTEGER NOT NULL DEFAULT 0,
-    request_body  TEXT NOT NULL DEFAULT '',
-    response_body TEXT NOT NULL DEFAULT '',
-    created_at   INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE INDEX IF NOT EXISTS idx_mitm_log_group_created ON mitm_log(group_name, created_at);"#,
-    )?;
-
-    // oauth_usage_sample：蹭 /api/oauth/usage 自然流量采样的 5h/7d 窗口利用率（D8，
-    // 绝不主动轮询）。raw 存响应 JSON 原文（趋势图之外的口径核对用），
-    // sampled_at 毫秒 Unix 同上。five_hour_pct / seven_day_pct 存百分数 0-100。
-    conn.execute_batch(
-        r#"CREATE TABLE IF NOT EXISTS oauth_usage_sample (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    group_name    TEXT NOT NULL DEFAULT '',
-    five_hour_pct REAL NOT NULL DEFAULT 0,
-    seven_day_pct REAL NOT NULL DEFAULT 0,
-    raw           TEXT NOT NULL DEFAULT '',
-    sampled_at    INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE INDEX IF NOT EXISTS idx_oauth_usage_sample_group_sampled ON oauth_usage_sample(group_name, sampled_at);"#,
-    )?;
-
-    // Migration 20260928-01 (cc-sub-mitm 增量 balance-full): cc_oauth_profile 套餐档位表。
-    //
-    // 蹭 GET /api/oauth/profile 自然流量 upsert（每组一行，latest-wins），绝不主动请求。
-    // tier 如 "default_claude_max_20x"（research/02 #87419）；raw 存响应原文（口径核对）。
-    // 落主库（mitm_log / oauth_usage_sample 同语义归属）。updated_at 毫秒 Unix。
-    conn.execute_batch(
-        r#"CREATE TABLE IF NOT EXISTS cc_oauth_profile (
-    group_name TEXT PRIMARY KEY,
-    tier       TEXT NOT NULL DEFAULT '',
-    raw        TEXT NOT NULL DEFAULT '',
-    updated_at INTEGER NOT NULL DEFAULT 0
-);"#,
-    )?;
+    // Migration 20261206-04 (移除 MITM)：删 mitm_log / oauth_usage_sample / cc_oauth_profile
+    // 三表（原 20260927-01 / 20260928-01 的建表已移除）与 setting scope mitm / cc_proxy_auth。
+    drop_mitm_data(conn)?;
 
     // Migration 20261102-02 (通知-会话名 票 01，main.db): session_name_cache 会话名解析缓存。
     // 主键 (client, session_id)；value JSON；updated_at Unix 秒。每次启动顺带清 30 天前的行。
@@ -2392,155 +2333,18 @@ fn reextract_legacy_last_error(conn: &Connection) {
     }
 }
 
-/// Migration 20260727-15 (原 043): MITM 配置从专属表（mitm_ca / mitm_whitelist）迁到通用 setting 表
-///（scope=mitm，2 key：ca 对象 + whitelist 数组），并 DROP 两旧表。
-///
-/// 三种库状态全覆盖：
-///  1. 旧库（有 mitm_ca / mitm_whitelist 表 + 数据）：读旧表 → 构造 JSON → INSERT OR IGNORE setting
-///     → DROP 两表。数据不丢。
-///  2. 旧库已迁（无两表，setting 已有 mitm 行）：INSERT OR IGNORE 幂等跳过，DROP IF EXISTS 空操作。
-///  3. 新库（从未建两表）：跳过数据迁移，仅 seed 默认白名单到 setting（若 setting 无 mitm:whitelist）。
-///
-/// seed 并入 migration（单源，避免 seed 函数与新表脱节）：新库或旧库无白名单数据时，
-/// 填 38 条 DEFAULT_RULES + 已配平台 base_url host 到 setting (mitm, whitelist)。
-/// 幂等：INSERT OR IGNORE setting + DROP TABLE IF EXISTS。
-fn migrate_mitm_legacy_tables_to_setting(conn: &Connection) {
-    let now = now();
-    let scope = "mitm";
-
-    // ── 1. mitm_ca → setting (mitm, ca) ──
-    let has_mitm_ca = table_exists(conn, "mitm_ca");
-    if has_mitm_ca {
-        if let Ok(ca_json) = conn.query_row(
-            "SELECT private_key_pem, cert_pem, fingerprint, created_at, enabled, ca_installed \
-             FROM mitm_ca WHERE id = 1",
-            [],
-            |r| {
-                let private_key_pem: String = r.get(0)?;
-                let cert_pem: String = r.get(1)?;
-                let fingerprint: String = r.get(2)?;
-                let created_at: i64 = r.get(3)?;
-                let enabled: bool = r.get::<_, i64>(4)? != 0;
-                let ca_installed: bool = r.get::<_, i64>(5)? != 0;
-                Ok(serde_json::json!({
-                    "private_key_pem": private_key_pem,
-                    "cert_pem": cert_pem,
-                    "fingerprint": fingerprint,
-                    "created_at": created_at,
-                    "enabled": enabled,
-                    "ca_installed": ca_installed,
-                }))
-            },
-        ) {
-            let _ = conn.execute(
-                "INSERT OR IGNORE INTO setting (scope, key, value, created_at, updated_at, deleted_at) \
-                 VALUES (?1, 'ca', ?2, ?3, ?3, 0)",
-                params![scope, ca_json.to_string(), now],
-            );
-        }
-        let _ = conn.execute("DROP TABLE IF EXISTS mitm_ca", []);
+/// Migration 20261206-04 (移除 MITM)：删 mitm_log / oauth_usage_sample / cc_oauth_profile 三表
+/// 与更早迁移遗留的 mitm_ca / mitm_whitelist，并硬删 setting scope `mitm`（含 CA 私钥）与
+/// `cc_proxy_auth`。幂等（DROP IF EXISTS + 按 scope DELETE）。
+pub(crate) fn drop_mitm_data(conn: &Connection) -> SqlResult<()> {
+    for t in ["mitm_log", "oauth_usage_sample", "cc_oauth_profile", "mitm_ca", "mitm_whitelist"] {
+        conn.execute(&format!("DROP TABLE IF EXISTS {t}"), [])?;
     }
-
-    // ── 2. mitm_whitelist → setting (mitm, whitelist) ──
-    let has_mitm_whitelist = table_exists(conn, "mitm_whitelist");
-    if has_mitm_whitelist {
-        // 读全表 ORDER BY created_at ASC（数组顺序 = created_at 升序，保旧行为）。
-        let Ok(mut stmt) = conn.prepare(
-            "SELECT host_pattern, rule_type, enabled, source FROM mitm_whitelist \
-             ORDER BY created_at ASC",
-        ) else {
-            let _ = conn.execute("DROP TABLE IF EXISTS mitm_whitelist", []);
-            return;
-        };
-        let entries: Vec<serde_json::Value> = stmt
-            .query_map([], |r| {
-                let host_pattern: String = r.get(0)?;
-                let rule_type: String = r.get(1)?;
-                let enabled: bool = r.get::<_, i64>(2)? != 0;
-                let source: String = r.get(3)?;
-                Ok(serde_json::json!({
-                    "host_pattern": host_pattern,
-                    "rule_type": rule_type,
-                    "enabled": enabled,
-                    "source": source,
-                }))
-            })
-            .ok()
-            .map(|rows| rows.filter_map(Result::ok).collect())
-            .unwrap_or_default();
-        let whitelist_json = serde_json::Value::Array(entries);
-        let _ = conn.execute(
-            "INSERT OR IGNORE INTO setting (scope, key, value, created_at, updated_at, deleted_at) \
-             VALUES (?1, 'whitelist', ?2, ?3, ?3, 0)",
-            params![scope, whitelist_json.to_string(), now],
-        );
-        let _ = conn.execute("DROP TABLE IF EXISTS mitm_whitelist", []);
+    // setting 表在迁移早期阶段可能尚未建（单测裸库）；缺表时无行可删。
+    if table_exists(conn, "setting") {
+        conn.execute("DELETE FROM setting WHERE scope IN ('mitm', 'cc_proxy_auth')", [])?;
     }
-
-    // ── 3. seed 默认白名单（新库 / setting 无 mitm:whitelist）──
-    // 仅 setting (mitm, whitelist) 不存在或空数组时填默认。已迁过的库（whitelist 有数据）跳过。
-    let need_seed: bool = conn
-        .query_row(
-            "SELECT value FROM setting WHERE scope = ?1 AND key = 'whitelist' AND deleted_at = 0",
-            params![scope],
-            |r| {
-                let v: String = r.get(0)?;
-                // 空数组 `[]` 或无行 → 需 seed；非空数组 → 跳过。
-                let parsed: serde_json::Value =
-                    serde_json::from_str(&v).unwrap_or(serde_json::Value::Null);
-                Ok(parsed.as_array().map(|a| a.is_empty()).unwrap_or(true))
-            },
-        )
-        .unwrap_or(true); // 无行 → 需 seed
-    if !need_seed {
-        return;
-    }
-
-    let mut entries: Vec<serde_json::Value> = Vec::new();
-    // Clash 规则集 37 条（Claude 3 + OpenAI 34）— 单源常量在 whitelist.rs。
-    for (rule_type, pattern) in crate::DEFAULT_RULES {
-        entries.push(serde_json::json!({
-            "host_pattern": pattern,
-            "rule_type": rule_type,
-            "enabled": true,
-            "source": "default",
-        }));
-    }
-    // 已配平台 base_url host（domain 精确 host）。仅未删除平台。
-    if let Ok(mut stmt) =
-        conn.prepare("SELECT base_url FROM platform WHERE deleted_at = 0 AND base_url != ''")
-    {
-        let hosts: Vec<String> = stmt
-            .query_map([], |r| r.get::<_, String>(0))
-            .ok()
-            .map(|rows| rows.filter_map(Result::ok).collect())
-            .unwrap_or_default();
-        for base_url in hosts {
-            if let Some(host) = crate::endpoint_host(&base_url) {
-                // 去重：不与 DEFAULT_RULES / 已加平台 host 重复。
-                let dup = entries
-                    .iter()
-                    .any(|e| e.get("host_pattern").and_then(|v| v.as_str()) == Some(host.as_str()));
-                if !dup {
-                    entries.push(serde_json::json!({
-                        "host_pattern": host,
-                        "rule_type": "domain",
-                        "enabled": true,
-                        "source": "default",
-                    }));
-                }
-            }
-        }
-    }
-    let whitelist_json = serde_json::Value::Array(entries);
-    // upsert（INSERT OR IGNORE 已迁过的会跳过，但本路径已判 need_seed，这里用 INSERT OR REPLACE
-    // 确保空数组被覆盖为 seed）。幂等：再跑 need_seed=false 跳过。
-    let _ = conn.execute(
-        "INSERT INTO setting (scope, key, value, created_at, updated_at, deleted_at) \
-         VALUES (?1, 'whitelist', ?2, ?3, ?3, 0) \
-         ON CONFLICT(scope, key) DO UPDATE SET value = ?2, updated_at = ?3, deleted_at = 0",
-        params![scope, whitelist_json.to_string(), now],
-    );
+    Ok(())
 }
 
 /// 检查表是否存在（PRAGMA table_info 返 0 行 = 表不存在）。
@@ -2549,60 +2353,6 @@ fn table_exists(conn: &Connection, table: &str) -> bool {
         .and_then(|mut stmt| stmt.query_map([], |_| Ok(())).map(|i| i.count()))
         .map(|n| n > 0)
         .unwrap_or(false)
-}
-
-/// db-obs-encryption 票 01：oauth_usage_sample / cc_oauth_profile 存量明文 raw 列迁移
-/// （init_tables_raw Phase 1 主库 conn 内调用，每次启动跑）。模式照抄
-/// migrate_mcp_server_json：幂等（密文行不再命中）、单行失败 warn 后继续明文保留
-/// 下次启动重试、主密钥不可得整体跳过（读侧无 raw 消费者，明文兼容兜底不适用，
-/// 但保留下次启动重迁语义）。
-pub fn migrate_oauth_raw_columns(conn: &Connection) {
-    let Ok(key) = crate::crypt::master_key() else {
-        tracing::warn!("oauth raw migration skipped: master key unavailable");
-        return;
-    };
-    // 两表 raw 列语义相同，仅主键形态不同（id INTEGER / group_name TEXT），
-    // 统一以 rusqlite::Value 传递。
-    for (table, key_col) in [("oauth_usage_sample", "id"), ("cc_oauth_profile", "group_name")] {
-        let keys: Vec<rusqlite::types::Value> = match conn
-            .prepare(&format!(
-                "SELECT {key_col} FROM {table} WHERE raw NOT LIKE '{p}%' AND raw != ''",
-                p = crate::crypt::ENC_PREFIX
-            ))
-            .and_then(|mut s| {
-                s.query_map([], |r| r.get::<_, rusqlite::types::Value>(0))?
-                    .collect()
-            })
-        {
-            Ok(v) => v,
-            Err(e) => {
-                tracing::warn!(table, error = %e, "oauth raw migration: select failed");
-                return;
-            }
-        };
-        for k in keys {
-            let row: Result<(), String> = (|| {
-                let raw: String = conn
-                    .query_row(
-                        &format!("SELECT raw FROM {table} WHERE {key_col} = ?1"),
-                        params![k],
-                        |r| r.get(0),
-                    )
-                    .map_err(|e| e.to_string())?;
-                let enc = crate::crypt::encrypt_with(key, &raw)?;
-                conn.execute(
-                    &format!("UPDATE {table} SET raw = ?1 WHERE {key_col} = ?2"),
-                    params![enc, k],
-                )
-                .map_err(|e| e.to_string())?;
-                Ok(())
-            })();
-
-            if let Err(e) = row {
-                tracing::warn!(table, key = ?k, error = %e, "oauth raw migration row failed, plaintext kept for next startup");
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -2622,6 +2372,42 @@ mod tests {
             .query_row(r#"SELECT env_vars FROM "group""#, [], |r| r.get(0))
             .unwrap();
         assert_eq!(value, "[]");
+    }
+
+    #[test]
+    fn drop_mitm_data_removes_tables_and_settings_idempotently() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            r#"CREATE TABLE mitm_log (id INTEGER PRIMARY KEY);
+CREATE TABLE oauth_usage_sample (id INTEGER PRIMARY KEY);
+CREATE TABLE cc_oauth_profile (group_name TEXT PRIMARY KEY);
+CREATE TABLE mitm_ca (id INTEGER PRIMARY KEY);
+CREATE TABLE mitm_whitelist (id INTEGER PRIMARY KEY);
+CREATE TABLE setting (scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0,
+    deleted_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (scope, key));
+INSERT INTO setting (scope, key, value) VALUES ('mitm','ca','{"private_key_pem":"x"}'),
+    ('mitm','whitelist','[]'), ('cc_proxy_auth','g1','pw'), ('global','keep','1');"#,
+        )
+        .unwrap();
+        for _ in 0..2 {
+            drop_mitm_data(&conn).unwrap();
+            for t in ["mitm_log", "oauth_usage_sample", "cc_oauth_profile", "mitm_ca", "mitm_whitelist"] {
+                assert!(!table_exists(&conn, t), "{t} 应已删除");
+            }
+            let n: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM setting WHERE scope IN ('mitm','cc_proxy_auth')",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(n, 0, "mitm / cc_proxy_auth 设置应全删");
+            let keep: i64 = conn
+                .query_row("SELECT COUNT(*) FROM setting WHERE scope='global'", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(keep, 1, "其它设置不动");
+        }
     }
 
     fn no_op_backfill() -> crate::schema::BackfillFn {
@@ -3348,278 +3134,6 @@ mod tests {
         assert_eq!(get_last_error("plain"), "HTTP 429: Too many requests");
     }
 
-    /// Migration 20260727-15 (原 040–043): MITM 两表迁 setting + 默认白名单 seed。
-    /// 验证（新库路径）：① 两表不建；② setting (mitm, whitelist) 含 37 条默认 + 平台 host；
-    /// ③ setting (mitm, ca) 无行（首次启用时 ensure_root_ca 写入）；④ 幂等。
-    #[test]
-    fn migrations_late_mitm_seed_to_setting_043() {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(r#"
-            CREATE TABLE "group" (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT '',
-                group_key TEXT NOT NULL DEFAULT '', routing_mode TEXT NOT NULL DEFAULT '',
-                auto_from_platform TEXT NOT NULL DEFAULT '', source_protocol TEXT NOT NULL DEFAULT 'anthropic',
-                model_mappings TEXT NOT NULL DEFAULT '[]', request_timeout_secs INTEGER NOT NULL DEFAULT 0,
-                connect_timeout_secs INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0,
-                updated_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER NOT NULL DEFAULT 0,
-                sort_order INTEGER NOT NULL DEFAULT 0, max_retries INTEGER NOT NULL DEFAULT 2,
-                UNIQUE(name), UNIQUE(group_key)
-            );
-            CREATE TABLE model_price (id INTEGER PRIMARY KEY, model TEXT, input_price REAL, output_price REAL);
-            CREATE TABLE platform (
-                id INTEGER PRIMARY KEY, name TEXT, platform_type TEXT NOT NULL DEFAULT '',
-                base_url TEXT NOT NULL DEFAULT '', endpoints TEXT NOT NULL DEFAULT '[]',
-                extra TEXT NOT NULL DEFAULT '{}', last_error TEXT NOT NULL DEFAULT '',
-                last_error_at INTEGER NOT NULL DEFAULT 0, env_vars TEXT NOT NULL DEFAULT '[]',
-                expires_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER NOT NULL DEFAULT 0
-            );
-            -- 插一个已配平台，验证 base_url host 被提取进默认白名单
-            INSERT INTO platform (name, platform_type, base_url) VALUES ('test-anthropic', 'anthropic', 'https://api.anthropic.com/v1');
-            CREATE TABLE proxy_log (id TEXT PRIMARY KEY, group_key TEXT, platform_id INTEGER, model TEXT, actual_model TEXT, source_protocol TEXT, target_protocol TEXT, status_code INTEGER, duration_ms INTEGER, input_tokens INTEGER, output_tokens INTEGER, cache_tokens INTEGER, est_cost REAL, is_stream INTEGER, retry_count INTEGER, blocked_by TEXT, blocked_reason TEXT, request_url TEXT, request_headers TEXT, request_body TEXT, upstream_request_url TEXT, upstream_request_headers TEXT, upstream_request_body TEXT, upstream_status_code INTEGER, upstream_response_headers TEXT, user_response_headers TEXT, user_response_body TEXT, response_body TEXT, created_at INTEGER, updated_at INTEGER, deleted_at INTEGER NOT NULL DEFAULT 0, attempts TEXT);
-            CREATE TABLE IF NOT EXISTS setting (id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL DEFAULT '', key TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER NOT NULL DEFAULT 0, UNIQUE(scope, key));
-            CREATE TABLE IF NOT EXISTS group_platform (id INTEGER PRIMARY KEY, group_id INTEGER, platform_id INTEGER, priority INTEGER, weight INTEGER, level_priority INTEGER NOT NULL DEFAULT 5);
-            CREATE TABLE IF NOT EXISTS notification (id TEXT PRIMARY KEY, created_at INTEGER);
-        "#).unwrap();
-
-        let result = run_migrations_late(&conn, no_op_backfill());
-        assert!(result.is_ok(), "run_migrations_late failed: {:?}", result);
-
-        // ① 两表不再建（DROP / 新库从不建）
-        let has_mitm_ca = table_exists(&conn, "mitm_ca");
-        assert!(
-            !has_mitm_ca,
-            "mitm_ca table must NOT exist (migrated to setting)"
-        );
-        let has_mitm_whitelist = table_exists(&conn, "mitm_whitelist");
-        assert!(
-            !has_mitm_whitelist,
-            "mitm_whitelist table must NOT exist (migrated to setting)"
-        );
-
-        // ② setting (mitm, whitelist) 含 37 条默认 + 已配平台 host（api.anthropic.com）
-        let whitelist_json: String = conn
-            .query_row(
-                "SELECT value FROM setting WHERE scope='mitm' AND key='whitelist' AND deleted_at=0",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        let entries: serde_json::Value = serde_json::from_str(&whitelist_json).unwrap();
-        let arr = entries.as_array().expect("whitelist value must be array");
-        assert!(
-            arr.len() >= 37,
-            "default whitelist should contain 37 Clash ruleset entries, got {}",
-            arr.len()
-        );
-        // 已配平台 host（api.anthropic.com，domain）
-        let has_platform_host = arr.iter().any(|e| {
-            e.get("host_pattern").and_then(|v| v.as_str()) == Some("api.anthropic.com")
-                && e.get("rule_type").and_then(|v| v.as_str()) == Some("domain")
-        });
-        assert!(
-            has_platform_host,
-            "platform base_url host 'api.anthropic.com' (domain) should be seeded"
-        );
-
-        // ③ setting (mitm, ca) 无行（首次启用时 ensure_root_ca 写入）
-        let ca_count: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM setting WHERE scope='mitm' AND key='ca' AND deleted_at=0",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(ca_count, 0, "mitm:ca should not exist until ensure_root_ca");
-
-        // ④ 幂等：再跑一次，whitelist 行数不变
-        let _ = run_migrations_late(&conn, no_op_backfill());
-        let whitelist_json2: String = conn
-            .query_row(
-                "SELECT value FROM setting WHERE scope='mitm' AND key='whitelist' AND deleted_at=0",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        let entries2: serde_json::Value = serde_json::from_str(&whitelist_json2).unwrap();
-        assert_eq!(
-            entries2.as_array().unwrap().len(),
-            arr.len(),
-            "re-running migration should not duplicate whitelist entries"
-        );
-
-        // ⑤ 4 类型各有代表（domain/suffix/keyword/ipcidr）
-        for (rule_type, expected) in [
-            ("domain", "cdn.usefathom.com"),
-            ("suffix", "openai.com"),
-            ("keyword", "openai"),
-            ("ipcidr", "24.199.123.28/32"),
-        ] {
-            let has = arr.iter().any(|e| {
-                e.get("rule_type").and_then(|v| v.as_str()) == Some(rule_type)
-                    && e.get("host_pattern").and_then(|v| v.as_str()) == Some(expected)
-            });
-            assert!(
-                has,
-                "default whitelist should contain rule_type={rule_type} host_pattern={expected}"
-            );
-        }
-    }
-
-    /// Migration 20260727-15 (原 043) 验收（旧库迁移路径）：旧 mitm_ca + mitm_whitelist 行 →
-    /// setting JSON + 两表 DROP。数据不丢，旧 schema 退出。
-    #[test]
-    fn migrations_late_043_legacy_tables_to_setting() {
-        let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(r#"
-            CREATE TABLE "group" (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT '',
-                group_key TEXT NOT NULL DEFAULT '', routing_mode TEXT NOT NULL DEFAULT '',
-                auto_from_platform TEXT NOT NULL DEFAULT '', source_protocol TEXT NOT NULL DEFAULT 'anthropic',
-                model_mappings TEXT NOT NULL DEFAULT '[]', request_timeout_secs INTEGER NOT NULL DEFAULT 0,
-                connect_timeout_secs INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0,
-                updated_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER NOT NULL DEFAULT 0,
-                sort_order INTEGER NOT NULL DEFAULT 0, max_retries INTEGER NOT NULL DEFAULT 2,
-                UNIQUE(name), UNIQUE(group_key)
-            );
-            CREATE TABLE model_price (id INTEGER PRIMARY KEY, model TEXT, input_price REAL, output_price REAL);
-            CREATE TABLE platform (
-                id INTEGER PRIMARY KEY, name TEXT, platform_type TEXT NOT NULL DEFAULT '',
-                base_url TEXT NOT NULL DEFAULT '', endpoints TEXT NOT NULL DEFAULT '[]',
-                extra TEXT NOT NULL DEFAULT '{}', last_error TEXT NOT NULL DEFAULT '',
-                last_error_at INTEGER NOT NULL DEFAULT 0, env_vars TEXT NOT NULL DEFAULT '[]',
-                expires_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER NOT NULL DEFAULT 0
-            );
-            CREATE TABLE proxy_log (id TEXT PRIMARY KEY, group_key TEXT, platform_id INTEGER, model TEXT, actual_model TEXT, source_protocol TEXT, target_protocol TEXT, status_code INTEGER, duration_ms INTEGER, input_tokens INTEGER, output_tokens INTEGER, cache_tokens INTEGER, est_cost REAL, is_stream INTEGER, retry_count INTEGER, blocked_by TEXT, blocked_reason TEXT, request_url TEXT, request_headers TEXT, request_body TEXT, upstream_request_url TEXT, upstream_request_headers TEXT, upstream_request_body TEXT, upstream_status_code INTEGER, upstream_response_headers TEXT, user_response_headers TEXT, user_response_body TEXT, response_body TEXT, created_at INTEGER, updated_at INTEGER, deleted_at INTEGER NOT NULL DEFAULT 0, attempts TEXT);
-            CREATE TABLE IF NOT EXISTS setting (id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL DEFAULT '', key TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '{}', created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER NOT NULL DEFAULT 0, UNIQUE(scope, key));
-            CREATE TABLE IF NOT EXISTS group_platform (id INTEGER PRIMARY KEY, group_id INTEGER, platform_id INTEGER, priority INTEGER, weight INTEGER, level_priority INTEGER NOT NULL DEFAULT 5);
-            CREATE TABLE IF NOT EXISTS notification (id TEXT PRIMARY KEY, created_at INTEGER);
-            -- 旧 mitm_ca 表（含已装 CA 行）
-            CREATE TABLE mitm_ca (
-                id INTEGER PRIMARY KEY,
-                private_key_pem TEXT NOT NULL,
-                cert_pem TEXT NOT NULL,
-                fingerprint TEXT NOT NULL DEFAULT '',
-                created_at INTEGER NOT NULL DEFAULT 0,
-                enabled INTEGER NOT NULL DEFAULT 0,
-                ca_installed INTEGER NOT NULL DEFAULT 0
-            );
-            INSERT INTO mitm_ca (id, private_key_pem, cert_pem, fingerprint, created_at, enabled, ca_installed)
-                VALUES (1, 'TEST_PRIV_KEY', 'TEST_CERT_PEM', 'AB:CD', 12345, 1, 1);
-            -- 旧 mitm_whitelist 表（含 rule_type 列 + 3 条数据）
-            CREATE TABLE mitm_whitelist (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                host_pattern TEXT NOT NULL,
-                rule_type TEXT NOT NULL DEFAULT 'suffix',
-                enabled INTEGER NOT NULL DEFAULT 1,
-                source TEXT NOT NULL DEFAULT 'user',
-                created_at INTEGER NOT NULL DEFAULT 0,
-                UNIQUE(host_pattern)
-            );
-            INSERT INTO mitm_whitelist (host_pattern, rule_type, enabled, source, created_at) VALUES
-                ('anthropic.com', 'suffix', 1, 'default', 100),
-                ('api.openai.com', 'domain', 1, 'default', 101),
-                ('my-custom.example.com', 'suffix', 0, 'user', 102);
-        "#).unwrap();
-
-        let result = run_migrations_late(&conn, no_op_backfill());
-        assert!(result.is_ok(), "run_migrations_late failed: {:?}", result);
-
-        // ① 两表已 DROP
-        assert!(
-            !table_exists(&conn, "mitm_ca"),
-            "mitm_ca must be DROPped after migration"
-        );
-        assert!(
-            !table_exists(&conn, "mitm_whitelist"),
-            "mitm_whitelist must be DROPped after migration"
-        );
-
-        // ② setting (mitm, ca) 含旧 CA 数据
-        let ca_json: String = conn
-            .query_row(
-                "SELECT value FROM setting WHERE scope='mitm' AND key='ca' AND deleted_at=0",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        let ca: serde_json::Value = serde_json::from_str(&ca_json).unwrap();
-        assert_eq!(
-            ca.get("private_key_pem").and_then(|v| v.as_str()),
-            Some("TEST_PRIV_KEY")
-        );
-        assert_eq!(
-            ca.get("cert_pem").and_then(|v| v.as_str()),
-            Some("TEST_CERT_PEM")
-        );
-        assert_eq!(
-            ca.get("fingerprint").and_then(|v| v.as_str()),
-            Some("AB:CD")
-        );
-        assert_eq!(ca.get("created_at").and_then(|v| v.as_i64()), Some(12345));
-        assert_eq!(ca.get("enabled").and_then(|v| v.as_bool()), Some(true));
-        assert_eq!(ca.get("ca_installed").and_then(|v| v.as_bool()), Some(true));
-
-        // ③ setting (mitm, whitelist) 含旧白名单数组（非空，seed 跳过）
-        let wl_json: String = conn
-            .query_row(
-                "SELECT value FROM setting WHERE scope='mitm' AND key='whitelist' AND deleted_at=0",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        let wl: serde_json::Value = serde_json::from_str(&wl_json).unwrap();
-        let arr = wl.as_array().unwrap();
-        // 旧表 3 条（非空 → seed 不触发，不补 37 条默认）
-        assert_eq!(
-            arr.len(),
-            3,
-            "legacy whitelist (non-empty) should migrate as-is, seed skipped"
-        );
-        // 验 created_at 升序：第一条 anthropic.com（created_at=100），第二条 api.openai.com（101）
-        assert_eq!(
-            arr[0].get("host_pattern").and_then(|v| v.as_str()),
-            Some("anthropic.com")
-        );
-        assert_eq!(
-            arr[1].get("host_pattern").and_then(|v| v.as_str()),
-            Some("api.openai.com")
-        );
-        // 验 rule_type / enabled / source 字段迁移正确
-        assert_eq!(
-            arr[0].get("rule_type").and_then(|v| v.as_str()),
-            Some("suffix")
-        );
-        assert_eq!(arr[2].get("enabled").and_then(|v| v.as_bool()), Some(false)); // disabled 用户条目
-        assert_eq!(arr[2].get("source").and_then(|v| v.as_str()), Some("user"));
-
-        // ④ 幂等：再跑一次，两表仍不存在，setting 数据不变
-        let _ = run_migrations_late(&conn, no_op_backfill());
-        let ca_count2: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM setting WHERE scope='mitm' AND key='ca' AND deleted_at=0",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(
-            ca_count2, 1,
-            "re-running migration must not duplicate mitm:ca"
-        );
-        let wl_json2: String = conn
-            .query_row(
-                "SELECT value FROM setting WHERE scope='mitm' AND key='whitelist' AND deleted_at=0",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        let wl2: serde_json::Value = serde_json::from_str(&wl_json2).unwrap();
-        assert_eq!(
-            wl2.as_array().unwrap().len(),
-            3,
-            "re-running migration must not change whitelist"
-        );
-    }
-
     /// Migration 20260829-01（peak-rename 票 03）：platform.extra 键 `time_models` → `time_windows`。
     /// 覆盖：旧键→新键 + 无关键原样、新旧并存取新键、无旧键空转、跑两遍幂等。
     #[test]
@@ -3772,66 +3286,6 @@ mod tests {
             assert_eq!(&s2, s, "id {id}: source changed on rerun");
             assert_eq!(&b2, b, "id {id}: budgets changed on rerun");
         }
-    }
-
-    /// Migration 20260927-01（cc-sub-mitm 票 07）：mitm_log + oauth_usage_sample 两表
-    /// 从无到有 + 索引 + 幂等重跑。列形状/默认值由写入层（票 10）消费，这里只验形状。
-    #[test]
-    fn migrations_mitm_log_and_oauth_usage_sample_20260927() {
-        let conn = make_modern_conn();
-        let r1 = run_migrations_late(&conn, no_op_backfill());
-        assert!(r1.is_ok(), "run_migrations_late failed: {:?}", r1);
-
-        conn.execute_batch(r#"
-            INSERT INTO mitm_log (group_name, host, path, status_code, req_bytes, resp_bytes,
-                                  decrypted, request_body, response_body, created_at)
-            VALUES ('dev', 'stats.anthropic.com', '/v1/telemetry', 200, 512, 0, 1, '{"a":1}', '', 1790000000000);
-            INSERT INTO oauth_usage_sample (group_name, five_hour_pct, seven_day_pct, raw, sampled_at)
-            VALUES ('dev', 42.5, 17.25, '{"five_hour":{"pct":42.5}}', 1790000000001);
-        "#).unwrap();
-
-        // 形状抽查：一行往返 + 两索引存在
-        let (host, body): (String, String) = conn
-            .query_row(
-                "SELECT host, request_body FROM mitm_log WHERE group_name='dev'",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .unwrap();
-        assert_eq!(host, "stats.anthropic.com");
-        assert_eq!(body, r#"{"a":1}"#);
-        let (fh, sd): (f64, f64) = conn
-            .query_row(
-                "SELECT five_hour_pct, seven_day_pct FROM oauth_usage_sample",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .unwrap();
-        assert_eq!((fh, sd), (42.5, 17.25));
-        for (table, idx) in [
-            ("mitm_log", "idx_mitm_log_group_created"),
-            ("oauth_usage_sample", "idx_oauth_usage_sample_group_sampled"),
-        ] {
-            let n: i64 = conn
-                .query_row(
-                    "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND tbl_name=?1 AND name=?2",
-                    params![table, idx],
-                    |r| r.get(0),
-                )
-                .unwrap();
-            assert_eq!(n, 1, "{idx} missing");
-        }
-
-        // 幂等：重跑不改数据、不报错
-        let r2 = run_migrations_late(&conn, no_op_backfill());
-        assert!(r2.is_ok(), "second run failed: {:?}", r2);
-        let n_mitm: i64 = conn
-            .query_row("SELECT COUNT(*) FROM mitm_log", [], |r| r.get(0))
-            .unwrap();
-        let n_usage: i64 = conn
-            .query_row("SELECT COUNT(*) FROM oauth_usage_sample", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!((n_mitm, n_usage), (1, 1), "rerun must not duplicate/clear rows");
     }
 
     /// Migration 20260829-02（peak-rename 票 04）：platform.extra 键 `peak_hours` → `peak`。

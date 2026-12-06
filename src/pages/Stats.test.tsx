@@ -45,7 +45,6 @@ vi.mock("../services/api", async () => {
     ...actual,
     statsApi: { ...actual.statsApi, query: vi.fn(async () => result), sessionStats: vi.fn(async () => sessions) },
     sessionApi: { openTerminal: vi.fn(async () => {}) },
-    mitmStatsApi: { ...actual.mitmStatsApi, opaqueCount: vi.fn(async () => 0) },
     groupDetailApi: { ...actual.groupDetailApi, list: vi.fn(async () => []) },
     platformApi: { ...actual.platformApi, list: vi.fn(async () => []) },
     onProxyLogUpdated: vi.fn(() => () => {}),

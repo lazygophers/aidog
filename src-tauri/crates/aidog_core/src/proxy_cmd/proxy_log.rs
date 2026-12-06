@@ -409,16 +409,6 @@ pub async fn run_retention_cleanup(db: &Db, settings: &ProxyLogSettings) {
     {
         tracing::warn!(command = "proxy_log_cleanup", error = %e, "cleanup upstream_request fields failed");
     }
-    // mitm_log body 两列对称清空（cc-sub-mitm 票 10：同 upstream 侧口径，SET '' 不删行）。
-    if let Err(e) = aidog_logs::cleanup_mitm_log_bodies(
-        db,
-        settings.upstream_request_retention_days,
-        settings.upstream_request_retention_unit,
-    )
-    .await
-    {
-        tracing::warn!(command = "proxy_log_cleanup", error = %e, "cleanup mitm_log bodies failed");
-    }
     // Delete entire log rows older than overall retention (hard delete → physical row removal)
     if settings.retention_days > 0
         && let Err(e) =
@@ -429,7 +419,6 @@ pub async fn run_retention_cleanup(db: &Db, settings: &ProxyLogSettings) {
     }
     // quota_snapshot 同策略删整行（chart-engine T4 / #34，spec D4「retention 对齐 90d」：
     // 与 proxy_log retention_days 共用同一清理链与同一设置）。
-    // mitm_log 整行同策略删（cc-sub-mitm 票 10 spec §3.2：跟随现有 retention_days，90d）。
     if settings.retention_days > 0
         && let Err(e) = aidog_stats::cleanup_quota_snapshots(
             db,
@@ -450,13 +439,6 @@ pub async fn run_retention_cleanup(db: &Db, settings: &ProxyLogSettings) {
         .await
     {
         tracing::warn!(command = "proxy_log_cleanup", error = %e, "cleanup tier snapshots failed");
-    }
-    if settings.retention_days > 0
-        && let Err(e) =
-            aidog_logs::cleanup_mitm_logs(db, settings.retention_days, settings.retention_unit)
-                .await
-    {
-        tracing::warn!(command = "proxy_log_cleanup", error = %e, "cleanup mitm_log failed");
     }
     // 管理接口调用记录：固定 7 天（API 票 03），不随 retention_days 设置。
     if let Err(e) = aidog_db::cleanup_api_call_logs(db, aidog_db::API_CALL_LOG_RETENTION_DAYS).await

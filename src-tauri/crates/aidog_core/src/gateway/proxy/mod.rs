@@ -29,13 +29,10 @@ pub(crate) use aidog_adapter::{self as adapter, ChatRequest, ChatStreamEvent};
 pub(crate) use aidog_db::Db;
 pub(crate) use aidog_db::models::ExcludeScope;
 pub(crate) use aidog_middleware::{InboundOutcome, MiddlewareEngine};
-// sync 端 HTTPS_PROXY 注入与 CONNECT 端共用同一 URL-safe 判定（spec D9 两端对称）。
-pub(crate) use connect::is_url_safe_group_name;
 pub(crate) use endpoint::GROUP_HEADER;
 
 mod builtin_tools;
 mod client_detect;
-mod connect;
 mod count_tokens;
 mod aux_model;
 mod decision;
@@ -55,7 +52,6 @@ mod mcp_http;
 mod middleware_body;
 pub(crate) mod middleware_try;
 mod management;
-mod mitm_bypass;
 mod mock;
 mod non_success;
 mod notify;
@@ -84,10 +80,6 @@ mod test_agg_dedup;
 #[cfg(test)]
 mod test_bind;
 #[cfg(test)]
-mod test_connect;
-#[cfg(test)]
-mod test_e2e_mitm;
-#[cfg(test)]
 mod test_group_info;
 #[cfg(test)]
 mod test_failure_verdict;
@@ -103,8 +95,6 @@ mod test_plugin_raw;
 mod test_integration;
 #[cfg(test)]
 mod test_mcp_http;
-#[cfg(test)]
-mod test_mitm_bypass;
 
 // 对外路径保持 `gateway::proxy::X` 不变：re-export 全部对外 pub 项。
 pub use drain::{abort_drain, admit, begin_drain, inflight, wait_empty, InflightGuard};
@@ -117,9 +107,6 @@ pub use management::{
 };
 /// settings_set 写 DB 后调此重建 ProxyState 设置缓存（跨 crate：commands_config 调用）。
 pub use settings_cache::refresh_proxy_settings_cache;
-// ST5：明文 MITM 路径灌入用（CONNECT 分流已移至 handle_proxy_inner，core 只处理 AI 请求，
-// 打破与 handle_connect 的互递归 Send 死锁）。
-pub(crate) use handler::handle_proxy_core;
 pub use headers::{
     apply_client_headers, apply_client_headers_for_model, build_upstream_headers,
     build_upstream_headers_for_model, inject_coding_plan_fields,
@@ -133,11 +120,11 @@ pub use passthrough::build_models_url;
 pub(crate) use count_tokens::{estimate_input_tokens, handle_count_tokens, is_count_tokens_endpoint};
 pub(crate) use aux_model::image_usage;
 pub(crate) use endpoint::{
-    detect_source_protocol, infer_passthrough_protocol_from_ua, is_api_endpoint,
-    match_platform_by_host, model_from_gemini_path, resolve_group, select_endpoint_for_protocol,
+    detect_source_protocol, infer_passthrough_protocol_from_ua,
+    model_from_gemini_path, resolve_group, select_endpoint_for_protocol,
     select_endpoint_for_model, select_endpoint_for_decision_model,
     select_endpoint_for_openai_family, select_endpoint_for_openai_family_model,
-    should_fallback_passthrough, is_decision_endpoint, is_tools_endpoint,
+    is_decision_endpoint, is_tools_endpoint,
     is_embedding_endpoint, is_rerank_endpoint, is_image_endpoint, is_image_edit_endpoint,
     is_image_variation_endpoint,
     KeyCandidate, KeyChannel, custom_key_header_names, key_candidates, load_custom_key_channels};
@@ -167,18 +154,15 @@ pub(crate) use health::{handle_root, handle_root_or_ui, is_hello_endpoint};
 pub(crate) use log::flush_log_queue;
 #[allow(unused_imports)]
 pub(crate) use log::{
-    ConnectLogCtx, LogMsg, MITM_OPAQUE_REASON, block_inbound, block_privacy_fail_closed,
+    LogMsg, block_inbound, block_privacy_fail_closed,
     get_log_settings, record_observed,
-    chat_tool_cost_usd, remove_log_snapshot, spawn_estimate, spawn_log_writer, spawn_rate_limit, upsert_connect_log,
+    chat_tool_cost_usd, remove_log_snapshot, spawn_estimate, spawn_log_writer, spawn_rate_limit,
     upsert_log,
 };
 pub(crate) use mock::handle_mock;
-pub(crate) use mitm_bypass::{
-    MitmRoute, classify_mitm_route, handle_mitm_observed, log_core_mitm_observed,
-};
 pub(crate) use notify::handle_notify;
 pub(crate) use passthrough::{
-    build_url_from_host, default_model_ids, forward_passthrough_to_orig_host, handle_models_list,
+    build_url_from_host, default_model_ids, handle_models_list,
     handle_passthrough, is_models_endpoint, join_upstream_path, merge_group_model_names,
 };
 // kind_route_error_message 仅测试 unqualified 消费（no_tools_platform 分支），同 is_official_anthropic_host 先例。
@@ -199,7 +183,7 @@ pub(crate) use retry::{
 };
 pub(crate) use settings_cache::{ProxySettingsCache, register as register_settings_cache};
 pub(crate) use stream::{
-    ANTHROPIC_PING_FRAME, IDLE_PING_INTERVAL, NONSTREAM_BODY_MAX_BYTES, SseLineReassembler,
+    ANTHROPIC_PING_FRAME, IDLE_PING_INTERVAL, SseLineReassembler,
     StreamAggregator, StreamEstCtx, StreamLogGuard, Utf8ChunkReassembler, cap_nonstream_body,
     extract_usage, replace_model_in_json, replace_model_in_sse_text, resolve_is_stream,
     with_idle_ping,
@@ -242,10 +226,6 @@ pub struct ProxyState {
         std::collections::VecDeque<String>,
         std::collections::HashSet<String>,
     )>,
-    /// 代理实际监听地址（bind_ip, port）。start_proxy 绑定成功后填入，
-    /// 供 fallback 直通判定识别「代理自身 host 直连」vs「MITM 解密灌入」（Host ≠ 自身）。
-    /// None = 未启动 / 测试构造的 state；fallback 走保守分支（不直通，保留 404）。
-    pub listen_addr: std::sync::OnceLock<(std::net::IpAddr, u16)>,
     /// 请求路径设置缓存（log_settings/lang/middleware_settings/system_timeout/proxy_client），
     /// start_proxy 初始化；settings_set 写 DB 后 refresh_proxy_settings_cache 重建。
     /// 详见 settings_cache.rs。请求路径 read().await 一借即得 typed struct，零 serde 反序列化。
@@ -376,7 +356,6 @@ pub async fn start_proxy(
                 std::collections::VecDeque::new(),
                 std::collections::HashSet::new(),
             )),
-            listen_addr: std::sync::OnceLock::new(),
             settings_cache,
             log_tx,
             log_queue_bytes: std::sync::atomic::AtomicU64::new(0),
@@ -405,15 +384,6 @@ pub async fn start_proxy(
     };
 
     tracing::info!(port, "proxy server bound, starting");
-
-    // 记录实际监听地址供 fallback 直通判定（识别代理自身 host vs MITM 解密灌入）。
-    // OnceLock：bind 成功后地址不变，忽略 set 失败（state 被复用场景理论不存在）。
-    let _ = state.listen_addr.set((
-        std::net::IpAddr::V4(std::net::Ipv4Addr::new(
-            bind_ip[0], bind_ip[1], bind_ip[2], bind_ip[3],
-        )),
-        port,
-    ));
 
     let app = build_router(state);
 
@@ -457,30 +427,5 @@ fn build_router(state: Arc<ProxyState>) -> Router {
         .route("/", get(handle_root_or_ui))
         .route("/proxy", get(handle_root))
         .fallback(handle_proxy)
-        .with_state(state.clone())
-        .layer(axum::middleware::from_fn_with_state(
-            state,
-            absolute_form_forward_mw,
-        ))
-}
-
-/// forward proxy absolute-form 识别 middleware：HTTP forward 客户端（curl `-x`）发出
-/// `GET http://www.baidu.com/` 这类 absolute-form URI（含 scheme + authority），
-/// axum 按 `uri.path()`=`/` 匹配 `.route("/")` → 健康端点劫持。
-/// 此处识别 scheme+host 同时存在 → 直接转 handle_proxy（进 fallback 直通原 host），
-/// 不进 axum path 匹配。CONNECT 已在 handle_proxy 入口分流（不触发此 middleware 路径问题）。
-///
-/// ponytail: 复用 handle_proxy 完整请求生命周期（req span / RequestLogGuard / fallback），
-/// 不新写 forward handler；与 MITM fallback 同语义（虚拟桶「未匹配」+ cost=0）。
-async fn absolute_form_forward_mw(
-    axum::extract::State(state): axum::extract::State<Arc<ProxyState>>,
-    req: Request,
-    next: axum::middleware::Next,
-) -> Response {
-    let uri = req.uri();
-    if uri.scheme_str().is_some() && uri.host().is_some() {
-        // absolute-form → forward proxy 客户端请求 → 走 handle_proxy（fallback 直通原 host）。
-        return handle_proxy(axum::extract::State(state), req).await;
-    }
-    next.run(req).await
+        .with_state(state)
 }

@@ -574,7 +574,6 @@ async fn secrets_are_masked_over_http_and_restored_on_write() {
     for name in [
         "platform_share_export",
         "export_to_file",
-        "cc_proxy_export",
         "mcp_share_export",
     ] {
         let r = rpc(name, serde_json::json!({})).await;

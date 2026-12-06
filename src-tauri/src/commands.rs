@@ -5,7 +5,7 @@
 // hooks / sync_settings / tray_render 下沉 aidog_core（C2 core-extract）；
 // startup.rs generate_handler 直接用 `aidog_core::hooks::*` / `aidog_core::sync_settings::*`
 // 路径调用，不再走 `crate::commands::*` 别名（C3+ 拆 commands-config crate 时再统一）。
-// middleware/mitm/proxy/proxy_log/proxy_timeout 原下沉 commands_proxy crate（C4），C3
+// middleware/proxy/proxy_log/proxy_timeout 原下沉 commands_proxy crate（C4），C3
 // c3-commands 第 4 批（收官）再迁入 aidog_core::proxy_cmd，crate 删除。startup.rs
 // generate_handler 直接用 `aidog_core::proxy_cmd::*` 路径调用。
 // settings/defaults 原下沉 commands_config crate（C5），C3 c3-commands 第 2 批再迁入

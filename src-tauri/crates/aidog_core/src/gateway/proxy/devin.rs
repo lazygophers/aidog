@@ -2023,7 +2023,6 @@ mod tests_handle_devin {
                 std::collections::VecDeque::new(),
                 std::collections::HashSet::new(),
             )),
-            listen_addr: std::sync::OnceLock::new(),
             settings_cache: Arc::new(tokio::sync::RwLock::new(Default::default())),
             log_tx,
             log_queue_bytes: std::sync::atomic::AtomicU64::new(0),

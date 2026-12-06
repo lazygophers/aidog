@@ -19,11 +19,10 @@ export type GroupBalanceRaw = Record<number, { id: number; amount: number }[]>;
 export async function fetchGroupStats(
   details: GroupDetail[],
   platforms: Platform[],
-): Promise<{ statsMap: Record<string, PlatformUsageStats>; balanceRaw: GroupBalanceRaw; unmatchedStat?: PlatformUsageStats }> {
+): Promise<{ statsMap: Record<string, PlatformUsageStats>; balanceRaw: GroupBalanceRaw}> {
   const platById = new Map(platforms.map(pp => [pp.id, pp]));
   const statsMap: Record<string, PlatformUsageStats> = {};
   const balanceRaw: GroupBalanceRaw = {};
-  let unmatchedStat: PlatformUsageStats | undefined;
   // usage stats：单次批量 invoke（后端 GROUP BY group_key），消除逐 group N+1 往返。
   try {
     const all = await groupUsageApi.statsAll();
@@ -31,9 +30,6 @@ export async function fetchGroupStats(
       const s = all[g.group.group_key];
       if (s && s.total_requests > 0) statsMap[g.group.group_key] = s;
     }
-    // 虚拟桶「未匹配」：后端 fallback 直通落库的 group_key（非真实分组），单列只读展示。
-    const u = all["未匹配"];
-    if (u && u.total_requests > 0) unmatchedStat = u;
   } catch { /* ignore */ }
   // balance：关联平台余额求和（保持平台级语义）。est_balance_remaining 是各平台原币种，
   // 只收原币种明细，折 USD 在渲染期做（汇率 / 币种映射变化即时生效）；币种映射走节流版刷新。
@@ -46,7 +42,7 @@ export async function fetchGroupStats(
     }
     if (items.length) balanceRaw[g.group.id] = items;
   }
-  return { statsMap, balanceRaw, unmatchedStat };
+  return { statsMap, balanceRaw };
 }
 
 /** 各分组最后一次请求（独立于 fetchGroupStats：走 log.db，失败不影响统计/余额）。 */
@@ -72,8 +68,6 @@ export function useGroupData({ onCountChange }: UseGroupDataArgs = {}) {
   const [details, setDetails] = useState<GroupDetail[]>([]);
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [groupStats, setGroupStats] = useState<Record<string, PlatformUsageStats>>({});
-  // 虚拟桶「未匹配」（MITM 解密非 API 流量 fallback 直通）：只读卡片展示，无平台/余额/编辑。
-  const [unmatchedStat, setUnmatchedStat] = useState<PlatformUsageStats | undefined>(undefined);
   const [groupLast, setGroupLast] = useState<Record<string, GroupLastRequest>>({});
   // 聚合余额：关联 platforms 的 est_balance_remaining 求和（platformApi.list 已带，无额外 HTTP）。
   const [groupBalanceRaw, setGroupBalanceRaw] = useState<GroupBalanceRaw>({});
@@ -113,13 +107,12 @@ export function useGroupData({ onCountChange }: UseGroupDataArgs = {}) {
 
   /** 已拉全部组 detail + 全量平台 → 重算统计/余额（增量加载后复用，无额外组 invoke 往返）。 */
   const recomputeStats = async (seqAlive: () => boolean) => {
-    const { statsMap, balanceRaw, unmatchedStat: u } = await fetchGroupStats(loadedDetailsRef.current, allPlatformsRef.current);
+    const { statsMap, balanceRaw } = await fetchGroupStats(loadedDetailsRef.current, allPlatformsRef.current);
     const last = await fetchGroupLast(loadedDetailsRef.current);
     if (!seqAlive()) return;
     setGroupLast(last);
     setGroupStats(statsMap);
     setGroupBalanceRaw(balanceRaw);
-    setUnmatchedStat(u);
   };
 
   /** 轻量刷新：刷新全量平台快照（含 est_balance_remaining）+ 按已加载组重算 usage stats / 余额聚合，
@@ -151,11 +144,10 @@ export function useGroupData({ onCountChange }: UseGroupDataArgs = {}) {
       const statsBase = patchDetails(loadedDetailsRef.current);
       loadedDetailsRef.current = statsBase;
       setDetails(prev => patchDetails(prev));
-      const { statsMap, balanceRaw, unmatchedStat: u } = await fetchGroupStats(statsBase, p);
+      const { statsMap, balanceRaw } = await fetchGroupStats(statsBase, p);
       setGroupLast(await fetchGroupLast(statsBase));
       setGroupStats(statsMap);
       setGroupBalanceRaw(balanceRaw);
-      setUnmatchedStat(u);
     } catch { /* ignore */ }
   };
 
@@ -369,7 +361,6 @@ export function useGroupData({ onCountChange }: UseGroupDataArgs = {}) {
   return {
     details, platforms, setDetails,
     groupStats, groupBalance, groupLast,
-    unmatchedStat,
     loading, loadingMore, hasMore, sentinelRef,
     proxyBaseUrl, allPlatformsRef,
     load, silentReload, patchPlatform, refreshStats, refreshSingleGroup,

@@ -322,11 +322,6 @@ export const LogRow = memo(function LogRow({ log, idx = 0, platformName, groupNa
         <TdCell colSpan={2}>
           <span style={INLINE_FLEX_STYLE}>
             <span style={MODEL_NAME_STYLE} data-testid="log-row-tunnel-host">{log.request_url}</span>
-            {log.blocked_reason === "mitm_opaque" && (
-              <span className="badge" style={RETRY_BADGE_STYLE} data-testid="log-row-opaque-badge">
-                {t("logs.tunnelOpaque", "Not decrypted")}
-              </span>
-            )}
             <span style={MODEL_NAME_STYLE} data-testid="log-row-bytes">
               ↑{formatBytes(log.up_bytes)} ↓{formatBytes(log.down_bytes)}
             </span>

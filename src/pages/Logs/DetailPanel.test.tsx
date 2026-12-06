@@ -50,7 +50,7 @@ function detailFixture(attempts: unknown[]) {
   } as unknown as ProxyLogDetail;
 }
 
-function renderPanel(detail: ProxyLogDetail | null, setDetail: (d: null) => void = () => {}, onNavigate?: (id: string) => void, tOverride?: (key: string, fallback?: string) => string) {
+function renderPanel(detail: ProxyLogDetail | null, setDetail: (d: null) => void = () => {}, tOverride?: (key: string, fallback?: string) => string) {
   return render(
     <DetailPanel
       d={{
@@ -64,7 +64,6 @@ function renderPanel(detail: ProxyLogDetail | null, setDetail: (d: null) => void
         platformMap: new Map(),
         groupName: (k) => k,
         setDetail,
-        onNavigate,
       }}
     />,
   );
@@ -131,7 +130,7 @@ describe("DetailPanel fee state", () => {
 
   it("生图费用状态四态展示", () => {
     for (const state of ["known", "estimated", "unknown", "incomplete"]) {
-      const { unmount } = renderPanel({ ...detailFixture([attempt(1, 200)]), fee_state: state } as unknown as ProxyLogDetail, undefined, undefined, t);
+      const { unmount } = renderPanel({ ...detailFixture([attempt(1, 200)]), fee_state: state } as unknown as ProxyLogDetail, undefined, t);
       expect(screen.getByTestId("detail-fee-state").textContent).toBe(feeStateLabels[`logs.feeState.${state}`]);
       unmount();
     }
@@ -205,28 +204,5 @@ describe("DetailPanel 独立页", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByTestId("detail-back"));
     expect(setDetail).toHaveBeenCalledWith(null);
-  });
-});
-
-describe("DetailPanel 隧道行", () => {
-  const tunnel = () => ({
-    ...detailFixture([]),
-    source_protocol: "http-connect",
-    target_protocol: "http-connect",
-    blocked_reason: "mitm_opaque",
-    request_url: "api.anthropic.com:443",
-  }) as unknown as ProxyLogDetail;
-
-  it("未解密隧道：显示说明，链接跳 settings/mitm", () => {
-    const nav = vi.fn();
-    renderPanel(tunnel(), () => {}, nav);
-    expect(screen.getByTestId("detail-tunnel-notice")).not.toBeNull();
-    fireEvent.click(screen.getByTestId("detail-tunnel-mitm-link"));
-    expect(nav).toHaveBeenCalledWith("settings/mitm");
-  });
-
-  it("普通请求无隧道说明", () => {
-    renderPanel(detailFixture([attempt(1, 200)]));
-    expect(screen.queryByTestId("detail-tunnel-notice")).toBeNull();
   });
 });

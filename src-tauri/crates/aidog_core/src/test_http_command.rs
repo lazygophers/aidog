@@ -150,23 +150,6 @@ async fn about_info_http_matches_direct_call() {
 }
 
 #[tokio::test]
-async fn mitm_classify_trust_error_http_matches_direct_call() {
-    use crate::proxy_cmd::mitm::mitm_classify_trust_error;
-
-    let args = json!({ "name": "security", "stderr": "user canceled" });
-    let Json(got) = mitm_classify_trust_error::http(Json(args)).await.unwrap();
-    assert_eq!(
-        got,
-        serde_json::to_value(
-            mitm_classify_trust_error("security".to_string(), None, "user canceled".to_string())
-                .await
-                .unwrap()
-        )
-        .unwrap()
-    );
-}
-
-#[tokio::test]
 async fn platform_share_parse_http_matches_direct_call() {
     use crate::platform_cmd::platform::platform_share_parse;
 

@@ -59,14 +59,6 @@ vi.mock("./ModelsMatrixSection", () => ({
     </div>
   ),
 }));
-vi.mock("./CcMitmAccessSection", () => ({
-  CcMitmAccessSection: (p: { enabled: boolean; onToggle: (v: boolean) => void; groupName?: string }) => (
-    <div>
-      <span data-testid="mitm-group-name">{p.groupName ?? "no-group"}</span>
-      <button data-testid="mitm-toggle" onClick={() => p.onToggle(!p.enabled)} />
-    </div>
-  ),
-}));
 vi.mock("../../components/platforms/SmartPasteModal", () => ({
   SmartPasteModal: (p: { onClose: () => void; onApply: (x: unknown) => void }) => (
     <div>
@@ -293,21 +285,6 @@ describe("PlatformEditForm callbacks (batch15)", () => {
     render(<PlatformEditForm s={s} />);
     fireEvent.click(screen.getByTestId("mock-cfg-change"));
     expect(patch).toHaveBeenCalledWith(expect.objectContaining({ mockConfig: { patched: true } }));
-  });
-
-  it("passthrough: mitm toggle patches mitmStats; groupName resolved from groupDetails", () => {
-    const s = state("openai");
-    (s.form as { isPassthrough: boolean }).isPassthrough = true;
-    const patch = vi.fn();
-    Object.assign(s.form, { patch, editing: { id: 999, name: "Existing", platform_type: "openai", endpoints: [] } });
-    (s.list as { groupDetails: unknown }).groupDetails = [{
-      group: { id: 5, name: "G5" },
-      platforms: [{ platform: { id: 999 }, priority: 1 }],
-    }];
-    render(<PlatformEditForm s={s} />);
-    expect(screen.getByTestId("mitm-group-name").textContent).toBe("G5");
-    fireEvent.click(screen.getByTestId("mitm-toggle"));
-    expect(patch).toHaveBeenCalledWith(expect.objectContaining({ mitmStats: true }));
   });
 
   it("ApiKeyField show toggle flips showKey", () => {
