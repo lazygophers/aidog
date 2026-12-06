@@ -449,6 +449,13 @@ CREATE TABLE IF NOT EXISTS plugin_entry (
     fetched_at    INTEGER NOT NULL DEFAULT 0
 );"#,
     )?;
+    // Migration 20261206-03 (插件逐包自动更新): plugin_package 加 auto_update 开关列，
+    // 缺省 0 = 关；升级重装不进 ON CONFLICT UPDATE，保留用户选择，卸载随行删除。
+    // 幂等：`let _ =` 加列 idiom。
+    let _ = conn.execute(
+        "ALTER TABLE plugin_package ADD COLUMN auto_update INTEGER NOT NULL DEFAULT 0",
+        [],
+    );
 
     // Migration 20260927-01 (cc-sub-mitm 票 07): mitm_log + oauth_usage_sample 两张新表。
     //

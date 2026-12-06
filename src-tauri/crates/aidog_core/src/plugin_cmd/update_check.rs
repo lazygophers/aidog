@@ -1,4 +1,4 @@
-//! 启动检查插件更新：已装市场插件与市场清单对比，开启「自动更新插件」时直接装新版本。
+//! 启动检查插件更新：已装市场插件与市场清单对比，开了自动更新的包直接装新版本。
 
 use serde::Serialize;
 use ts_rs::TS;
@@ -16,37 +16,23 @@ pub struct PluginUpdateInfo {
     pub market_id: String,
 }
 
-const SETTING_SCOPE: &str = "plugin";
-const SETTING_KEY: &str = "auto_update";
-
 /// 启动检查记录下来的可更新列表（只在内存，每次检查整体替换）。
 static AVAILABLE: std::sync::Mutex<Vec<PluginUpdateInfo>> = std::sync::Mutex::new(Vec::new());
 
-/// 自动更新开关（全局设置，缺省关）。
-pub async fn auto_update_enabled(db: &aidog_db::Db) -> bool {
-    aidog_db::get_setting(db, SETTING_SCOPE, SETTING_KEY)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false)
+/// 设置某个已装市场包的自动更新开关（缺省关）；内置包与侧载包没有市场可更新，拒绝。
+pub async fn set_auto_update(db: &aidog_db::Db, package_id: String, enabled: bool) -> Result<(), String> {
+    match aidog_db::plugin_package_origin(db, package_id.clone()).await? {
+        Some((_, source, _)) if source == "official_catalog" || source == "market" => {}
+        Some(_) => return Err("only market packages support auto update".into()),
+        None => return Err(format!("plugin package not installed: {package_id}")),
+    }
+    aidog_db::set_plugin_package_auto_update(db, package_id, enabled).await
 }
 
-pub async fn set_auto_update(db: &aidog_db::Db, enabled: bool) -> Result<(), String> {
-    aidog_db::set_setting(
-        db,
-        aidog_db::SetSettingInput {
-            scope: SETTING_SCOPE.into(),
-            key: SETTING_KEY.into(),
-            value: serde_json::json!(enabled),
-        },
-    )
-    .await
-}
-
-/// 对比已装市场插件与市场清单；`auto_install` 时逐个安装新版本。内置包与非市场来源不参与。
+/// 对比已装市场插件与市场清单；开了自动更新的包逐个安装新版本，其余只记录。内置包与非市场来源不参与。
 /// 清单读取忽略 24 小时有效期（带校验头向上游确认）；只有离线旧清单时只记录、不自动安装。
-pub async fn check_updates(db: &aidog_db::Db, auto_install: bool) -> Result<Vec<PluginUpdateInfo>, String> {
+pub async fn check_updates(db: &aidog_db::Db) -> Result<Vec<PluginUpdateInfo>, String> {
+    let auto_ids = aidog_db::plugin_package_auto_update_ids(db).await?;
     let mut by_market: std::collections::BTreeMap<String, Vec<(String, semver::Version)>> = Default::default();
     for package in aidog_db::list_plugin_packages(db).await? {
         let Some((version, source, market_id)) = aidog_db::plugin_package_origin(db, package.id.clone()).await? else { continue };
@@ -81,7 +67,7 @@ pub async fn check_updates(db: &aidog_db::Db, auto_install: bool) -> Result<Vec<
                 latest_version: newer.to_string(),
                 market_id: market_id.clone(),
             });
-            if auto_install && !loaded.index.offline {
+            if auto_ids.contains(&id) && !loaded.index.offline {
                 to_install.push((market_id.clone(), id));
             }
         }
@@ -125,8 +111,7 @@ pub async fn startup_tasks(db: &aidog_db::Db) {
         },
         Err(error) => tracing::warn!(%error, "plugin orphan cleanup: data dir unavailable"),
     }
-    let auto = auto_update_enabled(db).await;
-    if let Err(error) = check_updates(db, auto).await {
+    if let Err(error) = check_updates(db).await {
         tracing::warn!(%error, "plugin update check failed");
     }
 }

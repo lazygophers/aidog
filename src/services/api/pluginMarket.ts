@@ -33,9 +33,10 @@ export const pluginMarketApi = {
   refresh: () => invoke<number>("plugin_market_refresh"),
   /** 清理插件缓存：市场清单缓存 + 已退役旧版本；在用版本不动。 */
   cacheClear: () => invoke<PluginCacheClearReport>("plugin_cache_clear"),
-  /** 「自动更新插件」全局开关（缺省关）。 */
-  autoUpdateGet: () => invoke<boolean>("plugin_auto_update_get"),
-  autoUpdateSet: (enabled: boolean) => invoke<void>("plugin_auto_update_set", { enabled }),
+  /** 开着自动更新的已装市场包 id（逐包开关，缺省关）。 */
+  autoUpdateList: () => invoke<string[]>("plugin_package_auto_update_list"),
+  autoUpdateSet: (packageId: string, enabled: boolean) =>
+    invoke<void>("plugin_package_auto_update_set", { packageId, enabled }),
   /** 启动检查记录下来的可更新插件。 */
   updatesAvailable: () => invoke<PluginUpdateInfo[]>("plugin_updates_available"),
 };

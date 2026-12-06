@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, testI18n, waitFor } from "../../test/render";
 
-const api = vi.hoisted(() => ({ autoUpdateGet: vi.fn(), autoUpdateSet: vi.fn(), cacheClear: vi.fn() }));
+const api = vi.hoisted(() => ({ cacheClear: vi.fn() }));
 vi.mock("../../services/api/pluginMarket", () => ({ pluginMarketApi: api }));
 
 import { PluginSettingsSection } from "./PluginSettingsSection";
@@ -11,35 +11,14 @@ beforeEach(() => {
   testI18n.addResourceBundle(
     "zh-Hans",
     "translation",
-    { plugins: { cache: { saveFailed: "SAVE {{message}}", cleared: "CLEARED {{index}}/{{versions}}/{{size}}", clearFailed: "CLEAR {{message}}" } } },
+    { plugins: { cache: { cleared: "CLEARED {{index}}/{{versions}}/{{size}}", clearFailed: "CLEAR {{message}}" } } },
     true,
     true,
   );
   vi.clearAllMocks();
-  api.autoUpdateGet.mockResolvedValue(false);
-  api.autoUpdateSet.mockResolvedValue(undefined);
 });
 
 describe("PluginSettingsSection", () => {
-  it("自动更新开关缺省关，读到开则显示开", async () => {
-    api.autoUpdateGet.mockResolvedValue(true);
-    render(<PluginSettingsSection />);
-    await waitFor(() => expect(screen.getByTestId("plugin-auto-update").getAttribute("data-state")).toBe("checked"));
-  });
-
-  it("切换开关写入后端；写入失败回滚并提示", async () => {
-    render(<PluginSettingsSection />);
-    const sw = await screen.findByTestId("plugin-auto-update");
-    await waitFor(() => expect((sw as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(sw);
-    await waitFor(() => expect(api.autoUpdateSet).toHaveBeenCalledWith(true));
-    expect(sw.getAttribute("data-state")).toBe("checked");
-    api.autoUpdateSet.mockRejectedValueOnce("boom");
-    fireEvent.click(sw);
-    await waitFor(() => expect(sw.getAttribute("data-state")).toBe("checked"));
-    expect((await screen.findByTestId("plugin-cache-message")).textContent).toContain("boom");
-  });
-
   it("清理按钮显示清掉的清单数、旧版本数和体积", async () => {
     api.cacheClear.mockResolvedValue({ index_entries: 2, retired_versions: 3, bytes: 2048 });
     render(<PluginSettingsSection />);

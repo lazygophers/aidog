@@ -606,15 +606,16 @@ pub async fn plugin_cache_clear() -> Result<cache::PluginCacheClearReport, Strin
 }
 
 crate::tauri_command! {
-/// 「自动更新插件」全局开关（缺省关）。
-pub async fn plugin_auto_update_get() -> Result<bool, String> {
-    Ok(update_check::auto_update_enabled(aidog_ctx::db()).await)
+/// 开着自动更新的已装市场包 id（逐包开关，缺省关）。
+pub async fn plugin_package_auto_update_list() -> Result<Vec<String>, String> {
+    aidog_db::plugin_package_auto_update_ids(aidog_ctx::db()).await
 }
 }
 
 crate::tauri_command! {
-pub async fn plugin_auto_update_set(enabled: bool) -> Result<(), String> {
-    update_check::set_auto_update(aidog_ctx::db(), enabled).await
+/// 设置某个已装市场包的自动更新开关；内置包与侧载包报错。
+pub async fn plugin_package_auto_update_set(package_id: String, enabled: bool) -> Result<(), String> {
+    update_check::set_auto_update(aidog_ctx::db(), package_id, enabled).await
 }
 }
 

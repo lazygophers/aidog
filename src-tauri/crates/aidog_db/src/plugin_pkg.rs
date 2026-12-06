@@ -478,6 +478,33 @@ pub async fn set_plugin_package_enabled(db: &Db, package_id: String, enabled: bo
     .map_err(|e| e.to_string())
 }
 
+/// 逐包自动更新开关（缺省关）：只翻 auto_update 位；包不存在报错。
+pub async fn set_plugin_package_auto_update(db: &Db, package_id: String, enabled: bool) -> Result<(), String> {
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        let changed = conn.execute(
+            "UPDATE plugin_package SET auto_update = ?2 WHERE id = ?1",
+            params![package_id, enabled as i64],
+        )?;
+        if changed == 0 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// 开着自动更新的包 id 集。
+pub async fn plugin_package_auto_update_ids(db: &Db) -> Result<Vec<String>, String> {
+    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        let mut stmt = conn.prepare("SELECT id FROM plugin_package WHERE auto_update = 1 ORDER BY id")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// 被停用包占有的平台 code 集（#363）：presets 文档读取层据此把这些 sideload
 /// 平台从添加平台入口剔除；同 code 的内置 registry 行不受影响（回落内置）。
 pub async fn disabled_package_platform_codes(db: &Db) -> Result<Vec<String>, String> {
