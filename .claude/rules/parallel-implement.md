@@ -263,7 +263,7 @@ agent 把门禁链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 - **脏文件归属先核对再下结论**：说归属前先对照主会话派发清单与 `git status --short`；清单内的 agent 改动属本会话，不当外来脏文件回避或上报。
 - **`.tmp/<任务名>/` 清理前核对在用者**：收尾删目录前确认同任务全部 agent 已回报；多个 agent 共用任务名时，各用子目录 `.tmp/<任务名>/<agent名>/`，只删自己的。
 - **审计结论落笔前复核时效**：过期的「某测试每次必红」类审计断言会被当成现状引用。引用审计结论写进 issue / 规则前，用当前 HEAD 跑一次对应命令（同 §26「前序数字先复核」）。跨轮回报前读取任务状态文件和相关票面的最新结论，再写「未核实」或阻塞状态；已有核查结论时引用结论及其证据，不沿用旧状态。
-- **zsh 变量后接 `:` 要加花括号**：`$B:src` 会被当作 `:s` 修饰符展开，写 `${B}:src`（例：`git show "${B}:src/x.rs"`）。
+- **zsh 变量后接 `:` 要加花括号**：`$B:src` 会被当作 `:s` 修饰符展开，写 `${B}:src`（例：`git show "${B}:src/x.rs"`）；push 的 refspec 同理，写 `"${S}:refs/heads/master"`，不写 `$S:refs/heads/master`（2026-12-07 push 因此失败一次）。
 
 ## 32. 执行 agent 的依赖性命令前台运行；自动后台由主会话接续
 
@@ -330,3 +330,11 @@ agent 把门禁链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 - 派单前 grep 读该数据源的全部消费者（Rust 之外含 `scripts/*.mjs` 与前端测试，如 `grep -rn 'defaults/registry\|readPresets' scripts src`），清单写进派发 prompt；搬迁后每个消费者读到的条目数要与搬迁前对账。
 - 门禁清单必含全量 `yarn test`，与 `make lint`、`cargo test --workspace` 并列；检查类脚本 EXIT=0 但输入为空（读到 0 条）属假通过，回报贴各检查脚本实际扫描的条目数。
 - 搬迁 agent 预计耗时按全量 cargo 测试多轮估：本轮预计 90 分钟、实际 127 分钟。
+
+## 40. 删除类票：引用面含 screenshots / docs，计数断言随删减同轮改，改断言后重跑全量
+
+先例（2026-12-07 移除 MITM / claude_code 轮）：两张 MITM 截图 `git grep` 零引用，到收尾才发现是残留；删包后 `plugin_cmd/test_plugin_cmd.rs` 里 `ids.len() >= 42` 一类包数下限断言变红；票 05 agent 改完该断言后只跑了该测试，主会话补跑全量 cargo 才确认。
+
+- 派删除类票前，引用面 grep 覆盖 `screenshots/`、`docs/docs/public/`、`assets/`（三处图片目录，见 docs-site.md）与 README 八语言：按功能名与文件名模式找无引用的图片，列入票面删除清单。
+- 删包、删平台、删条目前，`grep -rnE 'len\(\) *(>=|==) *[0-9]+|>= ?[0-9]{2}' <相关 crate 测试与 scripts>` 找写死数量的断言，同票改成新数量或改为按真值源计算；清单写进派发 prompt。
+- agent 改断言（含计数断言）后，重跑该断言所在 crate 的全量测试再回报（§7 同口径）；只跑单测不算。
