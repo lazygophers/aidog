@@ -322,3 +322,11 @@ agent 把门禁链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 - 涉及打包 / 分发的票（插件、预设、内置资源），派单前用一张 ask-me 问齐三项：哪些内置、落点目录、签名由谁执行；答案写进派发 prompt。
 - 签名密钥操作由主会话执行，派单写「agent 不碰密钥、不读 `~/.tauri`」；agent 只产出待签的 `package.json`，签名与验签（`yarn tauri signer sign -f ~/.tauri/aidog.key -p ""` 非交互可用）回主会话做。
 - 对应步骤见 `plugins/README.md`。
+
+### 数据源迁移（清空 / 搬走编译期数据）：先 grep 全部消费者，门禁含 `yarn test`
+
+先例（2026-12-06 其余 56 平台插件化轮）：编译期 registry 清空后，`scripts/registry.mjs::readPresets` 读到空数据，`platformPaste.test.ts` 7 个测试失败；`check-i18n` / `check-protocol-sync` 静默变成空检查却仍 EXIT=0。搬迁 agent 只跑了 `make lint`，问题到下一个 agent 跑全量 `yarn test` 才暴露，主会话补修。
+
+- 派单前 grep 读该数据源的全部消费者（Rust 之外含 `scripts/*.mjs` 与前端测试，如 `grep -rn 'defaults/registry\|readPresets' scripts src`），清单写进派发 prompt；搬迁后每个消费者读到的条目数要与搬迁前对账。
+- 门禁清单必含全量 `yarn test`，与 `make lint`、`cargo test --workspace` 并列；检查类脚本 EXIT=0 但输入为空（读到 0 条）属假通过，回报贴各检查脚本实际扫描的条目数。
+- 搬迁 agent 预计耗时按全量 cargo 测试多轮估：本轮预计 90 分钟、实际 127 分钟。
