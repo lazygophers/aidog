@@ -32,6 +32,7 @@ const Subagents = lazy(() => import("./pages/Subagents").then(m => ({ default: m
 const ContextCompress = lazy(() => import("./pages/ContextCompress").then(m => ({ default: m.ContextCompress })));
 const Variables = lazy(() => import("./pages/Variables").then(m => ({ default: m.Variables })));
 const Plugins = lazy(() => import("./pages/Plugins").then(m => ({ default: m.Plugins })));
+const PlatformPlugins = lazy(() => import("./pages/PlatformPlugins").then(m => ({ default: m.PlatformPlugins })));
 const RequestLog = lazy(() => import("./pages/RequestLog").then(m => ({ default: m.RequestLog })));
 const MitmLog = lazy(() => import("./pages/MitmLog").then(m => ({ default: m.MitmLog })));
 const ToolLog = lazy(() => import("./pages/ToolLog").then(m => ({ default: m.ToolLog })));
@@ -226,7 +227,7 @@ function App() {
             {effectiveNav === "context-compress" && <ContextCompress />}
             {effectiveNav === "variables" && <Variables />}
             {effectiveNav === "plugins" && <Plugins />}
-            {effectiveNav === "platform-plugins" && <Plugins scope="platform" />}
+            {effectiveNav === "platform-plugins" && <PlatformPlugins />}
             {effectiveNav === "middleware" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
                 <MiddlewareSettingsTab />

@@ -1,0 +1,168 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, useLocation } from "react-router";
+import { fireEvent, render, screen, waitFor } from "../test/render";
+
+const market = vi.hoisted(() => ({
+  list: vi.fn(),
+  add: vi.fn(),
+  remove: vi.fn(),
+  plugins: vi.fn(),
+  catalogAll: vi.fn(),
+  install: vi.fn(),
+}));
+vi.mock("../services/api/pluginMarket", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/api/pluginMarket")>()),
+  pluginMarketApi: market,
+}));
+vi.mock("../services/api/pluginPackages", () => ({
+  pluginPackagesApi: { list: vi.fn(async () => []), detail: vi.fn(), setEnabled: vi.fn(), uninstallPreview: vi.fn(), uninstall: vi.fn() },
+}));
+const side = vi.hoisted(() => ({ inspect: vi.fn(), installPath: vi.fn(), installUrl: vi.fn(), addAuthor: vi.fn(), listAuthors: vi.fn(), removeAuthor: vi.fn() }));
+vi.mock("../services/api/sideload", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/api/sideload")>()),
+  sideloadApi: side,
+}));
+
+import { PlatformPlugins } from "./PlatformPlugins";
+
+const MARKETS = [
+  { id: "official", index_url: "https://example.test/official.json", builtin: true, name: null, description: null, key_source: "official", plugin_count: 2, error: null },
+  { id: "m1abc", index_url: "https://third.test/index.json", builtin: false, name: { "zh-Hans": "第三方", "en-US": "Third" }, description: null, key_source: "none", plugin_count: 1, error: null },
+];
+const row = (over: Record<string, unknown>) => ({
+  market_id: "official", id: "alpha", version: "1.0.0", name: null, description: null, author: null, verify: "official",
+  installed_version: null, installed_source: null, installed_market_id: null, ...over,
+});
+const ROWS = [
+  row({ id: "alpha", name: "Alpha Tool", description: "does alpha" }),
+  row({ market_id: "m1abc", id: "beta", verify: "sha256_only", name: { "zh-Hans": "贝塔", "en-US": "Beta" } }),
+  row({ id: "gamma", installed_version: "0.9.0", installed_source: "sideload" }),
+];
+
+function Probe() {
+  return <div data-testid="loc">{useLocation().pathname}</div>;
+}
+const renderAt = (path: string) =>
+  render(<MemoryRouter initialEntries={[path]}><Probe /><PlatformPlugins /></MemoryRouter>);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  market.list.mockResolvedValue(MARKETS);
+  market.catalogAll.mockResolvedValue({ rows: ROWS, errors: [{ market_id: "m1abc", message: "boom" }] });
+  market.plugins.mockImplementation(async (id: string) => ROWS.filter((r) => r.market_id === id));
+  market.install.mockResolvedValue({ package_id: "alpha", version: "1.0.0" });
+  side.listAuthors.mockResolvedValue([]);
+});
+
+const loc = () => screen.getByTestId("loc").textContent;
+const tabTrigger = async (id: string) => {
+  const t = await screen.findByTestId(`plugins-tab-${id}`);
+  fireEvent.mouseDown(t, { button: 0 });
+  fireEvent.click(t);
+};
+
+describe("PlatformPlugins 路由", () => {
+  it("无 tab 段 replace 到 installed", async () => {
+    renderAt("/platform-plugins");
+    await waitFor(() => expect(loc()).toBe("/platform-plugins/installed"));
+    expect(screen.getByTestId("plugins-tab-installed").getAttribute("data-state")).toBe("active");
+  });
+
+  it("深链直达 catalog 与市场详情", async () => {
+    renderAt("/platform-plugins/catalog");
+    await screen.findByTestId("catalog-tab");
+    expect(screen.getByTestId("plugins-tab-catalog").getAttribute("data-state")).toBe("active");
+  });
+
+  it("点 tab 切换写进网址", async () => {
+    renderAt("/platform-plugins/installed");
+    await tabTrigger("markets");
+    await waitFor(() => expect(loc()).toBe("/platform-plugins/markets"));
+    await screen.findByTestId("markets-tab");
+  });
+});
+
+describe("PlatformPlugins 插件清单", () => {
+  it("按名称 / id / 说明搜索，标市场与验真，禁用已从别处安装的行", async () => {
+    renderAt("/platform-plugins/catalog");
+    await screen.findByTestId("market-row-official:alpha");
+    expect(screen.getByTestId("market-row-market-m1abc:beta").textContent).toBe("第三方");
+    expect(screen.getByTestId("market-row-verify-m1abc:beta").textContent).toBe("plugins.market.verify.sha256_only");
+    expect(screen.getByTestId("catalog-market-error-m1abc").textContent).toContain("plugins.market.fetchFailed");
+    expect(screen.getByTestId("market-install-official:gamma")).toBeDisabled();
+    expect(screen.getByTestId("market-row-blocked-official:gamma").textContent).toContain("plugins.market.installedFrom");
+
+    fireEvent.change(screen.getByTestId("catalog-search"), { target: { value: "does alpha" } });
+    expect(screen.queryByTestId("market-row-m1abc:beta")).toBeNull();
+    expect(screen.getByTestId("market-row-official:alpha")).toBeTruthy();
+    fireEvent.change(screen.getByTestId("catalog-search"), { target: { value: "beta" } });
+    expect(screen.getByTestId("market-row-m1abc:beta")).toBeTruthy();
+    expect(screen.queryByTestId("market-row-official:alpha")).toBeNull();
+  });
+
+  it("安装调用 plugin_market_install", async () => {
+    renderAt("/platform-plugins/catalog");
+    fireEvent.click(await screen.findByTestId("market-install-official:alpha"));
+    await waitFor(() => expect(market.install).toHaveBeenCalledWith("official", "alpha"));
+  });
+});
+
+describe("PlatformPlugins 插件市场", () => {
+  it("官方带内置且无删除，第三方可删", async () => {
+    renderAt("/platform-plugins/markets");
+    await screen.findByTestId("market-card-official");
+    expect(screen.getByTestId("market-builtin-official")).toBeTruthy();
+    expect(screen.queryByTestId("market-remove-official")).toBeNull();
+    expect(screen.getByTestId("market-remove-m1abc")).toBeTruthy();
+    expect(screen.getByTestId("market-count-m1abc").textContent).toContain("plugins.market.pluginCount");
+  });
+
+  it("进详情写网址，详情列出该市场插件，返回回到列表", async () => {
+    renderAt("/platform-plugins/markets");
+    fireEvent.click(await screen.findByTestId("market-open-m1abc"));
+    await waitFor(() => expect(loc()).toBe("/platform-plugins/markets/m1abc"));
+    await screen.findByTestId("market-row-m1abc:beta");
+    expect(screen.queryByTestId("market-row-official:alpha")).toBeNull();
+    fireEvent.click(screen.getByTestId("market-detail-back"));
+    await waitFor(() => expect(loc()).toBe("/platform-plugins/markets"));
+  });
+
+  it("详情深链直达", async () => {
+    renderAt("/platform-plugins/markets/m1abc");
+    await screen.findByTestId("market-row-m1abc:beta");
+    expect(market.plugins).toHaveBeenCalledWith("m1abc");
+  });
+});
+
+describe("PlatformPlugins 添加按钮", () => {
+  const openMenu = async (itemId: string) => {
+    const btn = await screen.findByTestId("plugins-add");
+    fireEvent.keyDown(btn, { key: "Enter" });
+    fireEvent.click(await screen.findByTestId(itemId));
+  };
+
+  it("添加插件市场：提交地址与公钥", async () => {
+    market.add.mockResolvedValue({ ...MARKETS[1], id: "new1" });
+    renderAt("/platform-plugins/installed");
+    await openMenu("plugins-add-market");
+    fireEvent.change(await screen.findByTestId("market-url"), { target: { value: " https://x.test/i.json " } });
+    fireEvent.change(screen.getByTestId("market-pubkey"), { target: { value: "KEYB64" } });
+    fireEvent.click(screen.getByTestId("market-add-submit"));
+    await waitFor(() => expect(market.add).toHaveBeenCalledWith("https://x.test/i.json", "KEYB64"));
+    await waitFor(() => expect(loc()).toBe("/platform-plugins/markets/new1"));
+  });
+
+  it("导入本地插件包：弹窗内检查 + 未受信禁用安装", async () => {
+    side.inspect.mockResolvedValue({
+      source: "/tmp/pkg", name: "acme", version: "1.0.0", author: "acme", description: "demo", permissions: [],
+      protocols: [], known_protocols: [], official: false, trusted: false, author_fingerprint: "", sig_state: "unsigned", sha256: "ab".repeat(32),
+    });
+    renderAt("/platform-plugins/installed");
+    await openMenu("plugins-add-sideload");
+    fireEvent.change(await screen.findByTestId("sideload-source"), { target: { value: "/tmp/pkg" } });
+    fireEvent.click(screen.getByTestId("sideload-inspect"));
+    await screen.findByTestId("sideload-preview");
+    expect(screen.getByTestId("sideload-install")).toBeDisabled();
+    expect(side.inspect).toHaveBeenCalledWith("/tmp/pkg");
+  });
+});
