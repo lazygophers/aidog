@@ -2709,29 +2709,6 @@
       "returns": "gateway::models::PlatformUsageStats"
     },
     {
-      "name": "plugin_auto_update_get",
-      "category": "plugin",
-      "kind": "readonly",
-      "exportsSecret": false,
-      "desktopOnly": false,
-      "params": [],
-      "returns": "bool"
-    },
-    {
-      "name": "plugin_auto_update_set",
-      "category": "plugin",
-      "kind": "mutating",
-      "exportsSecret": false,
-      "desktopOnly": false,
-      "params": [
-        {
-          "name": "enabled",
-          "type": "bool"
-        }
-      ],
-      "returns": "()"
-    },
-    {
       "name": "plugin_cache_clear",
       "category": "plugin",
       "kind": "mutating",
@@ -2999,6 +2976,33 @@
       "desktopOnly": false,
       "params": [],
       "returns": "Vec<missing::MissingPluginPlatform>"
+    },
+    {
+      "name": "plugin_package_auto_update_list",
+      "category": "plugin",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<String>"
+    },
+    {
+      "name": "plugin_package_auto_update_set",
+      "category": "plugin",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "packageId",
+          "type": "String"
+        },
+        {
+          "name": "enabled",
+          "type": "bool"
+        }
+      ],
+      "returns": "()"
     },
     {
       "name": "plugin_package_detail",

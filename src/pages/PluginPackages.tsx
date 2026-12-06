@@ -1,6 +1,7 @@
 // 平台插件包（#266）：包列表 / 详情 / 卸载（先影响预览 → 用户确认）。
 // 数据源 = #259 包注册表；来源列 = #264 镜像表 source；权限 = 包契约 permissions[]（只展示）。
 // 包级启停 = #363：行内 Switch，停用后该包平台从添加平台入口消失；行首勾选可批量启用 / 停用。
+// 逐包自动更新：市场来源（official_catalog / market）的包一个 Switch，缺省关；内置与侧载包无此开关。
 // 详情由网址驱动（/platform-plugins/installed/<包 id>），列表数据随 reloadKey 刷新，不重挂载。
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -100,6 +101,8 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
   const [batchFailed, setBatchFailed] = useState<string[]>([]);
   // 启动检查记录的可更新插件（包 id → 最新版本）；读失败只是不显示标记。
   const [updates, setUpdates] = useState<Record<string, string>>({});
+  // 逐包自动更新开关（只有市场来源的包有）：开着的包 id 集合；读失败按全关显示。
+  const [autoIds, setAutoIds] = useState<Set<string>>(new Set());
 
   const refresh = useCallback(async () => {
     setPackages(await pluginPackagesApi.list());
@@ -118,6 +121,10 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
         const list = await pluginMarketApi.updatesAvailable();
         if (live) setUpdates(Object.fromEntries(list.map((u) => [u.package_id, u.latest_version])));
       } catch { /* 无标记 */ }
+      try {
+        const ids = await pluginMarketApi.autoUpdateList();
+        if (live) setAutoIds(new Set(ids));
+      } catch { /* 按全关显示 */ }
     })();
     return () => { live = false; };
   }, [reloadKey]);
@@ -172,6 +179,16 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
         setPackages((prev) => prev.map((x) => (x.id === p.id ? { ...x, enabled: !enabled } : x)));
       })
       .finally(() => setPending(p.id, false));
+  };
+
+  const toggleAuto = (id: string, on: boolean) => {
+    setToggleError(null);
+    setAutoIds((prev) => { const n = new Set(prev); if (on) n.add(id); else n.delete(id); return n; });
+    pluginMarketApi.autoUpdateSet(id, on).catch((e) => {
+      const fe = friendlyError(e, t);
+      setToggleError({ text: `${t("plugins.pkgAutoUpdateError")}${fe.text}`, raw: fe.raw });
+      setAutoIds((prev) => { const n = new Set(prev); if (on) n.delete(id); else n.add(id); return n; });
+    });
   };
 
   const batchSet = async (enabled: boolean) => {
@@ -269,6 +286,7 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                     <TableHead className={MUTED}>{t("plugins.pkgColVersion")}</TableHead>
                     <TableHead className={MUTED}>{t("plugins.pkgColInstalledAt")}</TableHead>
                     <TableHead className={MUTED}>{t("plugins.pkgColEnabled")}</TableHead>
+                    <TableHead className={MUTED}>{t("plugins.pkgColAutoUpdate")}</TableHead>
                     <TableHead className={MUTED}>{t("plugins.pkgColActions")}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -336,6 +354,19 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                         </div>
                       </TableCell>
                       <TableCell>
+                        {p.install_source === "official_catalog" || p.install_source === "market" ? (
+                          <Switch
+                            checked={autoIds.has(p.id)}
+                            aria-label={t("plugins.pkgAutoUpdateLabel", { id: p.id })}
+                            data-testid={`pkg-auto-update-${p.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            onCheckedChange={(v) => toggleAuto(p.id, v)}
+                          />
+                        ) : (
+                          <span className={MUTED}>—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
                         <Button size="sm" variant="outline" data-testid={`pkg-open-${p.id}`} onClick={() => openDetail(p.id)}>
                           {t("plugins.pkgOpenDetail")}
                         </Button>
@@ -344,6 +375,7 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                   ))}
                 </TableBody>
               </Table>
+              <p className={`text-sm ${MUTED}`} data-testid="pkg-auto-update-note">{t("plugins.pkgAutoUpdateNote")}</p>
             </>
           )}
         </>

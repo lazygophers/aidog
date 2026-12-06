@@ -86,23 +86,43 @@ async fn setup_installed_from_market() -> (aidog_db::Db, tempfile::TempDir, Mark
 }
 
 #[tokio::test]
-async fn auto_update_setting_defaults_off_and_persists() {
+async fn auto_update_switch_defaults_off_persists_and_rejects_non_market() {
     let _lock = crate::test_app_ctx::ctx_tests_lock().await;
-    let (db, _dir) = three_file_db().await;
-    assert!(!auto_update_enabled(&db).await);
-    set_auto_update(&db, true).await.unwrap();
-    assert!(auto_update_enabled(&db).await);
-    set_auto_update(&db, false).await.unwrap();
-    assert!(!auto_update_enabled(&db).await);
+    let _home = HomeGuard::new();
+    let (db, _dir, _m, _) = setup_installed_from_market().await;
+    assert!(aidog_db::plugin_package_auto_update_ids(&db).await.unwrap().is_empty());
+    set_auto_update(&db, "acme".into(), true).await.unwrap();
+    assert_eq!(aidog_db::plugin_package_auto_update_ids(&db).await.unwrap(), vec!["acme".to_string()]);
+    set_auto_update(&db, "acme".into(), false).await.unwrap();
+    assert!(aidog_db::plugin_package_auto_update_ids(&db).await.unwrap().is_empty());
+    assert!(set_auto_update(&db, "nope".into(), true).await.is_err(), "未安装的包报错");
+    // 侧载包不是市场来源，开关被拒。
+    let (db2, _dir2) = three_file_db().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = write_package(&tmp.path().join("src"), &serde_json::from_slice(&package_bytes("1.0.0")).unwrap(), false);
+    install_package_with_root(&db2, &dir, &test_pubkey(), &[], &tmp.path().join("plugins")).await.unwrap();
+    assert!(set_auto_update(&db2, "acme".into(), true).await.is_err());
 }
 
 #[tokio::test]
-async fn check_records_available_update_without_installing_when_auto_is_off() {
+async fn auto_update_switch_survives_reinstall_of_new_version() {
+    let _lock = crate::test_app_ctx::ctx_tests_lock().await;
+    let _home = HomeGuard::new();
+    let (db, _dir, m, _) = setup_installed_from_market().await;
+    set_auto_update(&db, "acme".into(), true).await.unwrap();
+    m.publish("2.0.0");
+    check_updates(&db).await.unwrap();
+    assert_eq!(aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap().version, "2.0.0");
+    assert_eq!(aidog_db::plugin_package_auto_update_ids(&db).await.unwrap(), vec!["acme".to_string()]);
+}
+
+#[tokio::test]
+async fn check_records_available_update_without_installing_when_switch_is_off() {
     let _lock = crate::test_app_ctx::ctx_tests_lock().await;
     let _home = HomeGuard::new();
     let (db, _dir, m, market_id) = setup_installed_from_market().await;
     m.publish("2.0.0");
-    let found = check_updates(&db, false).await.unwrap();
+    let found = check_updates(&db).await.unwrap();
     assert_eq!(
         found,
         vec![PluginUpdateInfo {
@@ -117,12 +137,13 @@ async fn check_records_available_update_without_installing_when_auto_is_off() {
 }
 
 #[tokio::test]
-async fn check_installs_new_version_when_auto_is_on() {
+async fn check_installs_only_packages_with_switch_on() {
     let _lock = crate::test_app_ctx::ctx_tests_lock().await;
     let _home = HomeGuard::new();
     let (db, _dir, m, _) = setup_installed_from_market().await;
+    set_auto_update(&db, "acme".into(), true).await.unwrap();
     m.publish("2.0.0");
-    check_updates(&db, true).await.unwrap();
+    check_updates(&db).await.unwrap();
     assert_eq!(aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap().version, "2.0.0");
     assert!(updates_available(&db).await.unwrap().is_empty(), "装完后不再列为可更新");
 }
@@ -132,7 +153,7 @@ async fn check_reports_nothing_when_already_latest() {
     let _lock = crate::test_app_ctx::ctx_tests_lock().await;
     let _home = HomeGuard::new();
     let (db, _dir, _m, _) = setup_installed_from_market().await;
-    assert!(check_updates(&db, true).await.unwrap().is_empty());
+    assert!(check_updates(&db).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -145,13 +166,13 @@ async fn check_ignores_sideload_packages_and_removed_markets() {
     // 侧载安装的同名包：来源不是市场，不参与。
     let dir = write_package(&tmp.path().join("src"), &serde_json::from_slice(&package_bytes("1.0.0")).unwrap(), false);
     install_package_with_root(&db, &dir, &test_pubkey(), &[], &tmp.path().join("plugins")).await.unwrap();
-    assert!(check_updates(&db, true).await.unwrap().is_empty());
+    assert!(check_updates(&db).await.unwrap().is_empty());
     assert_eq!(aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap().version, "1.0.0");
     // 市场被移除后，来自它的包被跳过且不报错。
     let (db2, _dir2, m2, market_id) = setup_installed_from_market().await;
     m2.publish("2.0.0");
     market::market_remove(&db2, market_id).await.unwrap();
-    assert!(check_updates(&db2, true).await.unwrap().is_empty());
+    assert!(check_updates(&db2).await.unwrap().is_empty());
     drop(m);
 }
 
@@ -161,30 +182,31 @@ async fn check_does_not_auto_install_from_stale_offline_index() {
     let _home = HomeGuard::new();
     let (db, _dir, m, _) = setup_installed_from_market().await;
     m.publish("2.0.0");
-    // 先让缓存里有 2.0.0，再断网。
-    check_updates(&db, false).await.unwrap();
+    // 先让缓存里有 2.0.0（开关还关着，只记录），再开开关、断网。
+    check_updates(&db).await.unwrap();
+    set_auto_update(&db, "acme".into(), true).await.unwrap();
     m.up.store(false, std::sync::atomic::Ordering::SeqCst);
-    let found = check_updates(&db, true).await.unwrap();
+    let found = check_updates(&db).await.unwrap();
     assert_eq!(found.len(), 1, "离线旧清单仍记录可更新");
     assert_eq!(aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap().version, "1.0.0");
 }
 
 #[tokio::test]
-async fn startup_tasks_clean_orphans_then_auto_update_when_enabled() {
+async fn startup_tasks_clean_orphans_then_auto_update_switched_on_packages() {
     let _lock = crate::test_app_ctx::ctx_tests_lock().await;
     let _home = HomeGuard::new();
     let (db, _dir, m, _) = setup_installed_from_market().await;
     let root = crate::shared::aidog_data_dir().unwrap().join("plugins");
     std::fs::create_dir_all(root.join("platform/ghost/1.0.0")).unwrap();
     m.publish("2.0.0");
-    set_auto_update(&db, true).await.unwrap();
+    set_auto_update(&db, "acme".into(), true).await.unwrap();
     startup_tasks(&db).await;
     assert!(!root.join("platform/ghost").exists());
     assert_eq!(aidog_db::get_plugin_package(&db, "acme".into()).await.unwrap().unwrap().version, "2.0.0");
 }
 
 #[tokio::test]
-async fn startup_tasks_only_record_when_auto_update_off() {
+async fn startup_tasks_only_record_when_switch_off() {
     let _lock = crate::test_app_ctx::ctx_tests_lock().await;
     let _home = HomeGuard::new();
     let (db, _dir, m, _) = setup_installed_from_market().await;
