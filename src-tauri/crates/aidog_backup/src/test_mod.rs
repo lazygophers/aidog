@@ -2,6 +2,27 @@ use super::*;
 use aidog_db as db;
 use aidog_stats::DbInitTables;
 
+#[tokio::test]
+async fn backup_and_export_exclude_redaction_records() {
+    let _home = aidog_db::test_support::HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let original = "synthetic-original-for-backup";
+    let rule = "synthetic-rule-for-backup";
+    let now = aidog_db::now() / 1000;
+    let records = aidog_db::redaction_get_or_create_batch(&db, vec![original.into()], now).await.unwrap();
+    aidog_db::redaction_record_fixed(&db, "synthetic-request".into(), 1, rule.into(), now).await.unwrap();
+    let scopes = crate::ALL_SCOPES.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let mut payload = aidog_core::gateway::import_export::collect::collect(&db, &scopes).await.unwrap();
+    let export = payload.serialize_with_checksum().unwrap();
+    let path = crate::run_backup(&db).await.unwrap();
+    let backup = aidog_core::gateway::import_export::decrypt(&std::fs::read(path).unwrap()).unwrap();
+    for bytes in [export, backup] {
+        for value in [original, rule, records[0].placeholder.as_str()] {
+            assert!(!bytes.windows(value.len()).any(|window| window == value.as_bytes()));
+        }
+    }
+}
+
 #[test]
 fn settings_roundtrip() {
     let s = BackupSettings {

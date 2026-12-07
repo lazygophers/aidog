@@ -23,6 +23,8 @@ pub mod schema_early;
 pub mod schema_client_usage;
 pub mod schema_late;
 pub mod settings;
+pub mod redaction;
+pub use redaction::*;
 pub mod test_support;
 pub use cache::*;
 pub use helpers::*;
@@ -188,6 +190,8 @@ pub struct Db(
     Arc<std::sync::Mutex<AsyncConnection>>,
     /// client_usage 只读池。
     ReadPoolHandle,
+    /// 独立脱敏记录库，不启用 SQL 跟踪或整库迁移备份。
+    AsyncConnection,
 );
 
 /// eff_pid 回溯映射：`group_key → 源平台 id`（单一事实源，替代旧 SQL 标量子查询 `eff_pid_case`）。
@@ -385,6 +389,27 @@ impl Db {
             Self::build_read_pool(client_usage_path.as_deref().unwrap_or(path), &client_usage_conn)
                 .await?;
 
+        let redaction_path = if is_memory {
+            ":memory:".to_string()
+        } else {
+            std::path::Path::new(path)
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new("."))
+                .join("redaction.db")
+                .to_string_lossy()
+                .into_owned()
+        };
+        let redaction_key = if is_memory {
+            String::new()
+        } else {
+            format!("PRAGMA key = \"x'{}'\";", crate::sqlcipher::hex_key(crate::crypt::master_key()?))
+        };
+        let redaction_conn = AsyncConnection::open(&redaction_path).await.map_err(|e| e.to_string())?;
+        redaction_conn.call(move |c| -> rusqlite::Result<()> {
+            c.execute_batch(&format!("{redaction_key} PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;"))?;
+            crate::redaction::init(c)
+        }).await.map_err(|e| e.to_string())?;
+
         Ok(Self(
             Arc::new(std::sync::Mutex::new(conn)),
             Arc::new(DbCache::default()),
@@ -402,6 +427,7 @@ impl Db {
             platform_read_pool,
             Arc::new(std::sync::Mutex::new(client_usage_conn)),
             client_usage_read_pool,
+            redaction_conn,
         ))
     }
 

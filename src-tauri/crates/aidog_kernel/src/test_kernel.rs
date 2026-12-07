@@ -446,12 +446,47 @@ async fn headless_ctx_reports_ui_present_for_update_check() {
 
 // ─── 密钥信息只写不读（API 票 02）──────────────────────────────────────────
 
+async fn assert_redaction_rpc(base: &str) {
+    let db = aidog_ctx::db();
+    let settings = with_token("synthetic-admin-test");
+    aidog_core::kernel_settings::save_kernel_settings(db, &settings).await.unwrap();
+    let now = aidog_db::now() / 1000;
+    let record = aidog_db::redaction_get_or_create_batch(db, vec!["synthetic-redaction-value".into()], now - 10)
+        .await.unwrap().remove(0);
+    let list = format!("{base}/api/rpc/middleware_redaction_list");
+    let input = serde_json::json!({"input":{"offset":0}});
+    let client = client();
+    assert_eq!(client.post(&list).json(&input).send().await.unwrap().status(), 401);
+    let listing = client.post(&list).bearer_auth(&settings.auth_token).json(&input).send().await.unwrap();
+    assert_eq!(listing.status(), 200);
+    assert_eq!(listing.headers()["cache-control"], "no-store");
+    let page: serde_json::Value = listing.json().await.unwrap();
+    assert_eq!(page["mappings"][0]["original"], record.original);
+    assert_eq!(page["mappings"][0]["placeholder"], record.placeholder);
+    assert_eq!(page["mappings"][0]["last_used_at"], record.last_used_at);
+    let transform = format!("{base}/api/rpc/middleware_redaction_transform");
+    for (direction, text, expected) in [
+        ("mask", &record.original, &record.placeholder),
+        ("restore", &record.placeholder, &record.original),
+    ] {
+        let input = serde_json::json!({"input":{"id":record.id,"text":text,"direction":direction}});
+        let response = client.post(&transform).bearer_auth(&settings.auth_token).json(&input).send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.headers()["cache-control"], "no-store");
+        assert_eq!(&response.json::<String>().await.unwrap(), expected);
+    }
+    let updated = aidog_db::redaction_get(db, record.id, now).await.unwrap().unwrap();
+    assert!(updated.last_used_at > record.last_used_at);
+    aidog_core::kernel_settings::save_kernel_settings(db, &KernelSettings::default()).await.unwrap();
+}
+
 /// 一个进程只能装一次 `AppCtx`，所以密钥相关的 HTTP 行为合在一个测试里按序断言。
 /// 全程只打本地回环代理与临时库，无外呼。
 #[tokio::test]
 async fn secrets_are_masked_over_http_and_restored_on_write() {
     let (base, ctx) = spawn_test_proxy(KernelSettings::default()).await;
     aidog_ctx::install(ctx.clone());
+    assert_redaction_rpc(&base).await;
     let rpc = |name: &str, body: serde_json::Value| {
         let url = format!("{base}/api/rpc/{name}");
         async move { client().post(url).json(&body).send().await.unwrap() }

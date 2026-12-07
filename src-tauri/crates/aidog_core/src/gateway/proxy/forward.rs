@@ -192,7 +192,7 @@ pub(crate) async fn forward_attempt_model(
         };
 
     // ── 中间件可还原 mask（Reversible Mask）：在最终出站 body 上执行（协议转换之后），
-    // 命中片段换成占位符；映射表只在本 attempt 内存，响应侧还原。应用失败 → fail-closed 503。
+    // 出站使用已保存的占位符，下发响应仅还原当前尝试的映射。脱敏失败时返回 503。
     // 用户请求侧日志同步改成占位符形态（日志库任何列不留原文）。──
     let mw_restore = {
         let mw_settings = state.settings_cache.read().await.middleware_settings.clone();
@@ -208,7 +208,10 @@ pub(crate) async fn forward_attempt_model(
         ) {
             Ok(map) if map.is_empty() => None,
             Ok(map) => {
-                log.request_body = map.mask_log_body(&log.request_body);
+                let map = middleware_body::persist_reversible_mask(
+                    state.db.clone(), &mut req_body, map,
+                ).await;
+                log.request_body = map.map.mask_log_body(&log.request_body);
                 Some(Arc::new(map))
             }
             Err(e) => {
@@ -1000,7 +1003,8 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
             .middleware_settings
             .clone();
         // request_headers 条件同 group 层：用已脱敏的 log.request_headers。
-        let outcome = state.middleware.apply_inbound_platform(
+        let outcome = super::middleware_body::observe_fixed_masks(&state.db, &log.id, || {
+            state.middleware.apply_inbound_platform(
             &mw_settings,
             chat_req,
             // group_key 必须透传：同时限定 groups + platforms 的规则只在本挂载点判定，
@@ -1009,7 +1013,8 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
             route.platform.id as i64,
             Some(&log.request_headers),
             header_injects,
-        );
+        )
+        });
         match outcome {
             InboundOutcome::Blocked {
                 blocked_by,
@@ -1173,16 +1178,18 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
             capped_on_chat_req,
             platform_id: route.platform.id as i64,
             middleware_rewrite: &mut |body| {
-                middleware_body::apply_middleware_body(
-                    &state.middleware,
-                    &mw_settings,
-                    body,
-                    target.target_protocol_enum,
-                    &actual_model,
-                    Some(&group.group_key),
-                    route.platform.id as i64,
-                    Some(&log.request_headers),
-                )
+                super::middleware_body::observe_fixed_masks(&state.db, &log.id, || {
+                    middleware_body::apply_middleware_body(
+                        &state.middleware,
+                        &mw_settings,
+                        body,
+                        target.target_protocol_enum,
+                        &actual_model,
+                        Some(&group.group_key),
+                        route.platform.id as i64,
+                        Some(&log.request_headers),
+                    )
+                })
             },
         },
         plugin_body,

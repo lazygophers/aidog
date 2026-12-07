@@ -653,13 +653,15 @@ pub(crate) async fn handle_proxy_core(
             .clone();
         // request_headers 条件求值用 log.request_headers（已按 proxy_log 规则脱敏的
         // 请求头 JSON），规则可匹配 header 名/非敏感值，敏感头值脱敏（scheme 保留）不落明文。
-        let outcome = state.middleware.apply_inbound(
-            &mw_settings,
-            &mut chat_req,
-            Some(&group.group_key),
-            Some(&log.request_headers),
-            &mut group_header_injects,
-        );
+        let outcome = super::middleware_body::observe_fixed_masks(&state.db, &log.id, || {
+            state.middleware.apply_inbound(
+                &mw_settings,
+                &mut chat_req,
+                Some(&group.group_key),
+                Some(&log.request_headers),
+                &mut group_header_injects,
+            )
+        });
         match outcome {
             InboundOutcome::Blocked {
                 blocked_by,

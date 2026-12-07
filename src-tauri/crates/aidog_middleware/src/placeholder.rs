@@ -1,5 +1,5 @@
-//! 可还原占位符引擎（唯一实现）：确定性占位符 `{{PII_<TYPE>_<8hex>}}`、映射表、
-//! JSON 转义还原、流式还原窗口。映射表只在内存，原值不进 `Debug` / `Display`。
+//! 可还原占位符、请求内映射、JSON 转义和流式还原窗口。
+//! 请求内映射的原值不进入 `Debug` 或 `Display`。
 
 use std::collections::HashMap;
 use std::fmt;
@@ -25,12 +25,15 @@ pub fn placeholder_for(kind: &str, original: &str) -> String {
 
 /// 占位符形态匹配（已被替换的片段：后续规则不得再匹配 / 改写）。
 pub static PLACEHOLDER_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\{\{PII_[A-Z0-9_]+_[0-9a-f]{8}\}\}").expect("placeholder regex"));
+    LazyLock::new(|| Regex::new(r"\{\{PII_[A-Z0-9_]+_(?:[0-9a-f]{8}|[0-9a-f]{32})\}\}").expect("placeholder regex"));
+
+type RestoreGuard = Box<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// 脱敏映射表：占位符 → 原值。原值不进 `Debug` / `Display`。
 #[derive(Default)]
 pub struct ScrubMap {
     inner: HashMap<String, String>,
+    restore_guard: Option<RestoreGuard>,
 }
 
 impl ScrubMap {
@@ -59,6 +62,16 @@ impl ScrubMap {
     /// 占位符 → 原值，未登记返回 `None`。
     pub fn get(&self, placeholder: &str) -> Option<&str> {
         self.inner.get(placeholder).map(String::as_str)
+    }
+
+    /// 仅已登记的占位符可调用本次请求的还原许可检查。
+    pub fn set_restore_guard(&mut self, guard: impl Fn(&str) -> bool + Send + Sync + 'static) {
+        self.restore_guard = Some(Box::new(guard));
+    }
+
+    fn restore_original(&self, placeholder: &str) -> Option<&str> {
+        let original = self.get(placeholder)?;
+        self.restore_guard.as_ref().is_none_or(|guard| guard(placeholder)).then_some(original)
     }
 
     pub fn len(&self) -> usize {
@@ -159,11 +172,10 @@ impl fmt::Debug for ScrubMap {
 
 /// 把 `text` 中登记过的占位符换回原值（纯文本）。
 pub fn restore(text: &str, map: &ScrubMap) -> String {
-    let mut out = text.to_string();
-    for (placeholder, original) in map.iter() {
-        out = out.replace(placeholder, original);
-    }
-    out
+    PLACEHOLDER_RE.replace_all(text, |matched: &regex::Captures<'_>| {
+        let token = matched.get(0).expect("full match").as_str();
+        map.restore_original(token).unwrap_or(token).to_owned()
+    }).into_owned()
 }
 
 /// JSON 字符串字面量转义（不加外层引号）。
@@ -195,14 +207,10 @@ pub fn restore_json_escaped(text: &str, map: &ScrubMap) -> String {
     if !text.contains(PLACEHOLDER_HEAD_STR) {
         return text.to_string();
     }
-    let mut out = text.to_string();
-    for (placeholder, original) in map.iter() {
-        if !out.contains(placeholder.as_str()) {
-            continue;
-        }
-        out = out.replace(placeholder.as_str(), &json_escape_inner(original));
-    }
-    out
+    PLACEHOLDER_RE.replace_all(text, |matched: &regex::Captures<'_>| {
+        let token = matched.get(0).expect("full match").as_str();
+        map.restore_original(token).map_or_else(|| token.to_owned(), json_escape_inner)
+    }).into_owned()
 }
 
 /// 流式还原窗口：每次 `push_bytes` 扣留尾部可能的半截占位符，攒齐再还原下发，
@@ -313,11 +321,17 @@ pub struct SseStreamRestorer {
     bytes: Vec<u8>,
     fields: HashMap<String, DeltaTextRestorer>,
     deferred: Vec<DeferredSseFrame>,
+    assembled: bool,
 }
 
 impl SseStreamRestorer {
     pub fn new(map: Arc<ScrubMap>) -> Self {
-        Self { map, bytes: Vec::new(), fields: HashMap::new(), deferred: Vec::new() }
+        Self { map, bytes: Vec::new(), fields: HashMap::new(), deferred: Vec::new(), assembled: false }
+    }
+
+    /// Restore only complete tokens in frames from an earlier coalescing pass.
+    pub fn from_assembled_frames(map: Arc<ScrubMap>) -> Self {
+        Self { assembled: true, ..Self::new(map) }
     }
 
     pub fn push_bytes(&mut self, data: &[u8]) -> String {
@@ -442,6 +456,9 @@ impl SseStreamRestorer {
     }
 
     fn field_push(&mut self, key: String, text: &str) -> String {
+        if self.assembled {
+            return restore(text, &self.map);
+        }
         self.fields.entry(key).or_insert_with(|| DeltaTextRestorer::new(self.map.clone())).push(text)
     }
 }
@@ -473,6 +490,27 @@ fn last_head_occurrence(haystack: &[u8]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redaction_guard_checks_each_completed_stream_token() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let token = format!("{}{}{}", PLACEHOLDER_HEAD_STR, "MASK_".to_owned() + &"a".repeat(32), "}}");
+        let active = Arc::new(AtomicBool::new(true));
+        let mut map = ScrubMap::new();
+        map.insert(&token, "synthetic original");
+        let enabled = active.clone();
+        map.set_restore_guard(move |_| enabled.load(Ordering::Relaxed));
+        let mut stream = SseStreamRestorer::new(Arc::new(map));
+        let frame = |fragment: &str| format!("data: {}\n\n", serde_json::json!({"choices":[{"delta":{"content": fragment}}]}));
+        let (first, second) = token.split_at(16);
+        assert!(stream.push_bytes(frame(first).as_bytes()).is_empty());
+        assert!(stream.push_bytes(frame(second).as_bytes()).contains("synthetic original"));
+        active.store(false, Ordering::Relaxed);
+        assert!(stream.push_bytes(frame(first).as_bytes()).is_empty());
+        let output = stream.push_bytes(frame(second).as_bytes());
+        assert!(output.contains(&token));
+        assert!(!output.contains("synthetic original"));
+    }
 
     fn map_with(kind: &str, orig: &str) -> (ScrubMap, String) {
         let mut m = ScrubMap::new();
