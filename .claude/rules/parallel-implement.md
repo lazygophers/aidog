@@ -64,7 +64,7 @@ worktree 基点落后主 checkout 时，agent 在旧代码上写补丁、门禁�
 
 agent 可能只跑部分 target 或 crate，导致子集门禁全绿、完整门禁失败。**「agent 报绿」和「门禁真绿」之间隔着命令面和 crate 面两个盲区，口头回报不构成证据。**
 
-- **新增 `test_*.rs` 文件必须接线 `mod` 声明**。新增测试文件的回报加一条证据：`grep -rn 'mod <文件名去.rs>' <crate>/src/` 命中挂载处；机械门禁已落地：`scripts/check-orphan-tests.mjs`（walk 全部 test_*.rs 对照 mod 声明，已进 `make lint`）。
+- **新增 `test_*.rs` 文件必须接线 `mod` 声明**。新增测试文件的回报加一条证据：`grep -rn 'mod <文件名去.rs>' <crate>/src/` 命中挂载处；机械门禁已落地：`scripts/check-orphan-tests.mjs`（walk 全部 test_*.rs 对照 mod 声明，已进 `make lint`）。补声明前先 grep `#[path=`：同一文件可能已在他处以 `#[path]` 挂载，重复 `mod` 声明会把同一文件编成两个模块（先例 commit 8fdba617d 轮排坑）。
 - 派发 prompt 的门禁命令写全文不写缩写：clippy 一律 `cargo clippy --all-targets -- -D warnings`，要求 agent 回报贴命令行原文 + warning/failed 计数；修完必须重跑同一条命令再报。
 - **子集门禁的范围按数据流向定，不按改动 crate 定**：spec 改共享层（写入层——列加密、列改格式、写入语义变更）时，验收范围 = grep 该列/表名找所有 select 它的测试所在 crate（`grep -rn '<列名>' src-tauri/crates/*/src/ --include='*test*'`），grep 一圈比事后跑全量门禁便宜。
 - 主会话采信 agent 门禁前自己复跑一次（合并轮的「全量重跑门禁」三前提已含此条，无 PR / 直合路径同样成立）。
@@ -154,6 +154,8 @@ completed 的后台 subagent 不会从列表消失，界面一直显示最后一
 ## 17. 门禁里的计时断言偶发红：`--no-fail-fast` 取全量，重跑定性
 
 `cargo test --workspace` 遇一个 suite 失败就停，后面的 suite 不跑，拿不到全量结果。门禁命令写 `{ cargo test --workspace --no-fail-fast; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/x.log 2>&1`。计时断言（如 `aidog_stats::test_usage_stats::flow_breakdown_7d_scale_guard`）首轮红先单跑该测试一次：绿 = 负载抖动，记账本遗留；仍红才按回归处理。重跑定性前先分清两类红：负载抖动 vs **结构必红**——以「>0」断言计时量的测试，计时源必须用不掉精度的单位（`f64` 秒），`elapsed().as_millis()` 整毫秒截断会把亚毫秒成功请求记 0，本地桩上游（亚毫秒响应）下必偶发红，单跑也复现；修法是改计时源精度而非放宽断言（先例：`lock_aux_decision_success_resets_state`，`record_success` 参数改 f64）。同族挂钟断言：`aidog_core::gateway::proxy::test_integration::mock_platform_ttft_and_inter_chunk_split`（ttft 阈值 40–160ms、chunk 间隔 ≤60ms，已加预热请求兜底）。再红先查机器负载 / 内存压力，不当回归。
+
+- **单跑绿、全量红的第二类成因是进程级全局态竞态**：静态表 / 全局原子量跨测试窗口滞后写入（断言的是状态或响应码，不是计时，与上句的抖动区分）。修法 = `cfg(test)` 全局 Mutex + 触碰该全局的测试首行持锁（先例 commit 8fdba617d：`PROXY_E2E_LOCK` 串行化经 `handle_proxy` 的全部测试、`audio_test_lock` 串行化 `AUDIO_SUSPENDED` 写入）；批量补锁写落盘脚本机械插入，不手工逐处。补锁只锁触碰面——全局锁把套件串行化有耗时代价（aidog_core 205s→256s）。
 
 ## 18. 网络断连中断、先红严格性、票状态词、带密钥写命令登记
 
