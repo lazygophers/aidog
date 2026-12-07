@@ -109,7 +109,11 @@ export function CatalogTab({ reloadKey, onInstalled, onOpenInstalled }: { reload
     const installedOnly: PluginPackageSummary[] = [];
     for (const p of packages) {
       const r = sourceRow(p, rows);
-      if (r) { if (rowHit(r)) installedRows.push(r); } else if (!filtersOn && hit(p.id)) installedOnly.push(p);
+      if (r) {
+        if (rowHit(r)) installedRows.push(r);
+      } else if (!filtersOn && hit(pickLocalized(p.name, i18n.language), p.id, pickLocalized(p.description, i18n.language))) {
+        installedOnly.push(p);
+      }
     }
     installedRows.sort((a, b) => Number(hasUpdate(b)) - Number(hasUpdate(a)));
     return { installedRows, installedOnly, available: rows.filter((r) => !installedIds.has(r.id) && rowHit(r)) };
@@ -210,17 +214,29 @@ export function CatalogTab({ reloadKey, onInstalled, onOpenInstalled }: { reload
           <section className="flex flex-col gap-2" data-testid="catalog-section-installed">
             <h3 className="text-sm font-medium">{t("plugins.market.sectionInstalled", { count: installedCount })}</h3>
             {installedRows.length > 0 && <MarketPluginList rows={installedRows} marketName={nameOf} showMarket onInstalled={refresh} onOpenInstalled={onOpenInstalled} />}
-            {installedOnly.map((p) => (
-              <div key={p.id} data-testid={`catalog-installed-only-${p.id}`} className="flex flex-wrap items-center gap-2 rounded-md border p-3">
-                {onOpenInstalled ? (
-                  <button type="button" className="rounded-md font-mono text-sm underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" title={t("plugins.market.openInstalled")} data-testid={`catalog-installed-open-${p.id}`} onClick={() => onOpenInstalled(p.id)}>{p.id}</button>
-                ) : (
-                  <span className="font-mono text-sm">{p.id}</span>
-                )}
-                <Badge variant="outline">v{p.version}</Badge>
-                <Badge variant="outline">{SOURCE_KEYS[p.install_source] ? t(SOURCE_KEYS[p.install_source]) : p.install_source}</Badge>
-              </div>
-            ))}
+            {installedOnly.map((p) => {
+              const name = pickLocalized(p.name, i18n.language) || p.id;
+              const description = pickLocalized(p.description, i18n.language);
+              return (
+                <div key={p.id} data-testid={`catalog-installed-only-${p.id}`} className="flex flex-wrap items-center gap-2 rounded-md border p-3">
+                  {onOpenInstalled ? (
+                    <button
+                      type="button"
+                      className="rounded-md text-sm underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      title={description || t("plugins.market.openInstalled")}
+                      data-testid={`catalog-installed-open-${p.id}`}
+                      onClick={() => onOpenInstalled(p.id)}
+                    >
+                      {name}
+                    </button>
+                  ) : (
+                    <span className="text-sm" title={description || undefined}>{name}</span>
+                  )}
+                  <Badge variant="outline">v{p.version}</Badge>
+                  <Badge variant="outline">{SOURCE_KEYS[p.install_source] ? t(SOURCE_KEYS[p.install_source]) : p.install_source}</Badge>
+                </div>
+              );
+            })}
             {installedCount === 0 && <p className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.market.noPlugins")}</p>}
           </section>
           <section className="flex flex-col gap-2" data-testid="catalog-section-available">

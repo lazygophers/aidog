@@ -4,7 +4,7 @@ import type { PluginPendingEntry } from "./PluginPendingEntry";
 /**
  * 管理界面列表行（包级摘要 + 条目归类）。
  */
-export type PluginPackageSummary = { id: string, version: string, official: boolean, install_source: string, 
+export type PluginPackageSummary = { id: string, name: string | Record<string, string> | null, description: string | Record<string, string> | null, features: Array<string>, version: string, official: boolean, install_source: string, 
 /**
  * 命中受信作者公钥（#273）。
  */
