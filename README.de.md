@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="public/logo.svg" width="112" alt="AiDog">
+
 # AiDog
 
 **Verwalte KI-Plattformen auf deinem Rechner und leite Client-Anfragen an die Plattformen deiner Wahl weiter.**

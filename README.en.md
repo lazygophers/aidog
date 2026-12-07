@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="public/logo.svg" width="112" alt="AiDog">
+
 # AiDog
 
 **Manage AI platforms on your machine and forward client requests to the platforms you choose.**

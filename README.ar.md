@@ -1,5 +1,7 @@
 <div dir="rtl" align="center">
 
+<img src="public/logo.svg" width="112" alt="AiDog">
+
 # AiDog
 
 **أدِر منصات الذكاء الاصطناعي على جهازك، ووجّه طلبات العملاء إلى المنصات التي تختارها.**

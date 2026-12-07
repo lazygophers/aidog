@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="public/logo.svg" width="112" alt="AiDog">
+
 # AiDog
 
 **AIプラットフォームをローカルで管理し、クライアントのリクエストを選択したプラットフォームへ転送します。**
