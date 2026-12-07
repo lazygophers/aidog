@@ -10,7 +10,7 @@
     "ja-JP": "Cline",
     "es-ES": "Cline"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "cline",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "cline",
       "preset": {
         "last_updated": 1794657886,
@@ -221,7 +221,7 @@
     {
       "id": "cline_pass",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "cline_pass",
       "preset": {
         "last_updated": 1795488925,

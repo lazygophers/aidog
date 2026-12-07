@@ -3,7 +3,8 @@
 本目录是官方插件的唯一来源，也是官方插件市场的发布位置。
 
 - `index.json`：市场清单（条目数组），应用从 `https://raw.githubusercontent.com/lazygophers/aidog/master/plugins/index.json` 读取，GitHub 不可达时回退 jsDelivr 镜像。条目里的 `url` / `signature_url` 是相对本目录的路径。
-- 每个子目录是一个包：`package.json`（清单）+ `package.sig`（minisign 签名文本，用应用更新器发布密钥签）。
+- 每个子目录是一个包，包含 `package.json`（平台预设、模型及可选的 JS 配额脚本）和 `package.sig`（用应用更新器发布密钥生成的 minisign 签名）。
+- 截至 2026-12-07，仓库内的插件包均未声明 WASM。官方目录和自定义市场的安装流程可按清单下载并校验 WASM，本地目录侧载可读取包内 WASM。内置安装只嵌入清单和签名，尚未嵌入 WASM。CI 编译的 `plugin-cross-guest` 用于跨协议测试。
 
 | 包 | 平台 | 是否随程序内置 |
 |---|---|---|
@@ -54,7 +55,7 @@
 
 ## 改包
 
-1. 直接编辑 `<id>/package.json`（它是平台预设与模型条目的真值源），递增 `version`。
+1. 直接编辑 `<id>/package.json`（它是平台预设与模型条目的真值源）。版本 4 级点分 `major.minor.patch.fix`（`aidog_plugin::PluginVersion`）：第 4 级随每次 bug 修复递增并分发；第 3 级只在确认没问题的大版本发布时递增，平时改内容不动第 3 级。存量 3 级字符串按第 4 级 = 0 解析。
 2. 重新签名（下节）。`package.json` 与 `package.sig` 必须成对提交：签名内容是 `package.json` 的字节，任何改动（含换行）都要重签，否则验签失败。
 3. 更新 `index.json` 对应条目的 `version` 与 `sha256`：
 

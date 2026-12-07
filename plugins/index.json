@@ -1,10 +1,10 @@
 [
   {
     "id": "aihubmix",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "aihubmix/package.json",
     "signature_url": "aihubmix/package.sig",
-    "sha256": "9830a7de2a0408c4b85a53608bbae53bbfb5472fac6d719cb19e0bed32e29a6f",
+    "sha256": "aec5b4cde75b068031eecb360d0c3d88f28b001adfedc9e61ce20add920362be",
     "name": {
       "zh-Hans": "AiHubMix",
       "en-US": "AiHubMix",
@@ -41,10 +41,10 @@
   },
   {
     "id": "aliyun",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "aliyun/package.json",
     "signature_url": "aliyun/package.sig",
-    "sha256": "371a8ef4737ab5ffdfbf8b178f4ca0c1266e9f0fd4bfde0f1b47023103f37531",
+    "sha256": "dcfed1650b72a1747764b95c57a6694732e54b147736cb5e3c6ab30505b2d586",
     "name": {
       "zh-Hans": "阿里云百炼",
       "en-US": "Alibaba Cloud Model Studio",
@@ -88,10 +88,10 @@
   },
   {
     "id": "anthropic",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "anthropic/package.json",
     "signature_url": "anthropic/package.sig",
-    "sha256": "9b37d5f633d0ec9c006da8b79c234b61417a3ece731fbf4c40deb0ac346f7703",
+    "sha256": "8e3002af217d9ce65db8125421872d32585b636769832b84838e00ca0367f708",
     "name": {
       "zh-Hans": "Anthropic",
       "en-US": "Anthropic",
@@ -128,10 +128,10 @@
   },
   {
     "id": "atlascloud",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "atlascloud/package.json",
     "signature_url": "atlascloud/package.sig",
-    "sha256": "5e67b21b9dc33d76f1ffc6cc1ae704228395752fc0ac9c229598292e5d204ac5",
+    "sha256": "f367882bb687ccc5c310e5ea1c4e4621b73809f21343b0939a8bc18f910ad725",
     "name": {
       "zh-Hans": "Atlas Cloud",
       "en-US": "Atlas Cloud",
@@ -168,10 +168,10 @@
   },
   {
     "id": "baidu",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "baidu/package.json",
     "signature_url": "baidu/package.sig",
-    "sha256": "b54ee974c62320bb595138892a974739ee2599cf018d19e846e34d6d3df53319",
+    "sha256": "7e330f37f101d270b3a797cb6e06b01a253341ba832ab35540335f79f6c72b92",
     "name": {
       "zh-Hans": "百度千帆",
       "en-US": "Baidu Qianfan",
@@ -209,10 +209,10 @@
   },
   {
     "id": "bytedance",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "bytedance/package.json",
     "signature_url": "bytedance/package.sig",
-    "sha256": "ebfed30cdbeb67ccdf3075bfa0c3301f4fe0511435a68df7fe18960f86426d4f",
+    "sha256": "c585694c8de4b9be2e1ceaec015fe9df604bb54803bc58e671a61b506bfe028a",
     "name": {
       "zh-Hans": "字节跳动",
       "en-US": "ByteDance",
@@ -250,10 +250,10 @@
   },
   {
     "id": "cline",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "cline/package.json",
     "signature_url": "cline/package.sig",
-    "sha256": "5d365af0f126da89072ebbfda24ff97f6485d19408ffbe5959a576dad23fafbd",
+    "sha256": "05dd21f3df7b1d5cd4cfba7a817b7c902aa774ae3b7ea89dd0a35e23b42f8337",
     "name": {
       "zh-Hans": "Cline",
       "en-US": "Cline",
@@ -291,10 +291,10 @@
   },
   {
     "id": "codex",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "codex/package.json",
     "signature_url": "codex/package.sig",
-    "sha256": "4115c78086b1806072ba5b9252befa18c2d8243fc240f7dadd5477c98cfd8519",
+    "sha256": "f3a7e054ace65d2c33fe6a7d951c1a24eb7e40cae74ea33b95d0552183697931",
     "name": {
       "zh-Hans": "Codex",
       "en-US": "Codex",
@@ -331,10 +331,10 @@
   },
   {
     "id": "commandcode",
-    "version": "0.0.2",
+    "version": "0.0.0.1",
     "url": "commandcode/package.json",
     "signature_url": "commandcode/package.sig",
-    "sha256": "20ff42318401da6b649781a6a8cfc3282aec650a89a21e8e8ee13e69c8dd4ec3",
+    "sha256": "5a243034fdc4ce55d54ab66a88ebf47a5c789824df52415de3061c1b41e79093",
     "name": {
       "zh-Hans": "Command Code",
       "en-US": "Command Code",
@@ -371,10 +371,10 @@
   },
   {
     "id": "compshare",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "compshare/package.json",
     "signature_url": "compshare/package.sig",
-    "sha256": "216cd8a01a9ea4743140d4580364f98280162ba3afb73191bda1a1d3857256f0",
+    "sha256": "a680327e639f145cbf0ec78e790a661801e572b4fdc9a0af0f6bfbe97186132f",
     "name": {
       "zh-Hans": "优云智算",
       "en-US": "Compshare",
@@ -412,10 +412,10 @@
   },
   {
     "id": "crazyrouter",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "crazyrouter/package.json",
     "signature_url": "crazyrouter/package.sig",
-    "sha256": "da54540d1824b9c1efdfdd8ac1a6cc96f7e83fd251ea103b9d136ce5956fd70f",
+    "sha256": "45542f78874aef7949fd76ec252279e54b6b8890171f00f9c1e50364a0e121cf",
     "name": {
       "zh-Hans": "Crazyrouter",
       "en-US": "Crazyrouter",
@@ -452,10 +452,10 @@
   },
   {
     "id": "deepseek",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "deepseek/package.json",
     "signature_url": "deepseek/package.sig",
-    "sha256": "9ca180520b2512cab57aeb17bf898c68be517ccd73cbd7de34ef4d7daedd7e1d",
+    "sha256": "c85f1bd80f086068098ef390faf8f49ba4aaf78ce8550a456b3c82f6cf2d11d8",
     "name": {
       "zh-Hans": "DeepSeek",
       "en-US": "DeepSeek",
@@ -492,10 +492,10 @@
   },
   {
     "id": "devin",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "devin/package.json",
     "signature_url": "devin/package.sig",
-    "sha256": "1e1a9b0ccb5d2499bce98d54104f726e769d769e0d5864e1e25415c1c2baed03",
+    "sha256": "13ec4ad7f2c5a5ec971e63ea4ae4ed04122ae0398321ff3c4c39c72ede9a97ee",
     "name": {
       "zh-Hans": "Devin",
       "en-US": "Devin",
@@ -532,10 +532,10 @@
   },
   {
     "id": "google",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "google/package.json",
     "signature_url": "google/package.sig",
-    "sha256": "222a75496209db10f7b7bdf22b18089d144e0fe80e5a0c3060a6f071219ed530",
+    "sha256": "b25391aeee7c2e017027097003c32bbb9f4af268a0dacc5fcfc6700a5f130cff",
     "name": {
       "zh-Hans": "谷歌 Gemini",
       "en-US": "Google Gemini",
@@ -572,10 +572,10 @@
   },
   {
     "id": "intern",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "intern/package.json",
     "signature_url": "intern/package.sig",
-    "sha256": "ee423509041043be45a438d9571ee531987567c183a35e3bb68f082d783dda6a",
+    "sha256": "c1e1a1fa487f3a5091f50744982e5117d852ea099fe5f380b668ff90d06efe92",
     "name": {
       "zh-Hans": "书生浦语",
       "en-US": "Intern",
@@ -612,10 +612,10 @@
   },
   {
     "id": "litellm",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "litellm/package.json",
     "signature_url": "litellm/package.sig",
-    "sha256": "eb3e85c1538a6c90ca6818ad87cdc292afc1cf1924f3fb84c0171da52d1f0e73",
+    "sha256": "58279032b1d453a0af1e1b6754c26f5c28020374aba950d98d2c1ad9a916b9df",
     "name": {
       "zh-Hans": "LiteLLM",
       "en-US": "LiteLLM",
@@ -652,10 +652,10 @@
   },
   {
     "id": "longcat",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "longcat/package.json",
     "signature_url": "longcat/package.sig",
-    "sha256": "8a84fad4d7b63e32d3798acf786add0027bb14cbd319730fe1e3c9a9e8a47997",
+    "sha256": "6cc48106905ee656d116d1870532fdebc68f7acaeafda31ade1cafb8b24d4909",
     "name": {
       "zh-Hans": "LongCat",
       "en-US": "LongCat",
@@ -692,10 +692,10 @@
   },
   {
     "id": "magpie",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "magpie/package.json",
     "signature_url": "magpie/package.sig",
-    "sha256": "a23d983974aebbda540fbe29dc22820f35cec990655200ca2b3b6ff8d73aaf16",
+    "sha256": "633db032d5d27fe2c40c8cdc2327a1c733dc06883e7a64cee03b14ff5e318a74",
     "name": {
       "zh-Hans": "Magpie",
       "en-US": "Magpie",
@@ -732,10 +732,10 @@
   },
   {
     "id": "meta",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "meta/package.json",
     "signature_url": "meta/package.sig",
-    "sha256": "7063d91cbed533c7ff88c74c184d61fb6118ee5fce0b22e871e89a3029b77d83",
+    "sha256": "782a1f788a7fcbba3b532648aaef1a366712f791297fcadcb17209b8a95d3cb0",
     "name": {
       "zh-Hans": "Meta",
       "en-US": "Meta",
@@ -772,10 +772,10 @@
   },
   {
     "id": "minimax",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "minimax/package.json",
     "signature_url": "minimax/package.sig",
-    "sha256": "29c26db2f59c3769b035919571ab661ed71abff6aa6546e42ce3d7edafe82ad9",
+    "sha256": "ba842c57122efd7a3fed5d6afb39de4c2508e4b6cc3d1ae098c0115608f84c24",
     "name": {
       "zh-Hans": "MiniMax",
       "en-US": "MiniMax",
@@ -814,10 +814,10 @@
   },
   {
     "id": "mistral",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "mistral/package.json",
     "signature_url": "mistral/package.sig",
-    "sha256": "727ca42f33c66876c11fde8b47da6a15928d021341cffd68ce36cf05cf499b97",
+    "sha256": "70db55e0dfbaf4e9ad2e9e7b143cca6d833abfbcdf48630d0c5d57ac7dbbcd17",
     "name": {
       "zh-Hans": "Mistral",
       "en-US": "Mistral",
@@ -854,10 +854,10 @@
   },
   {
     "id": "modelscope",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "modelscope/package.json",
     "signature_url": "modelscope/package.sig",
-    "sha256": "6521c71201f4e14878db61c7d6d84d9c619eeca0d99cf1d4bdca609dae1ebda2",
+    "sha256": "ea1f5f711da7b18d0635ccec1778abfe5848510d9ddbc942eb7791ba154e525f",
     "name": {
       "zh-Hans": "魔搭社区",
       "en-US": "ModelScope",
@@ -894,10 +894,10 @@
   },
   {
     "id": "moonshot",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "moonshot/package.json",
     "signature_url": "moonshot/package.sig",
-    "sha256": "5f02464ef36d39a92b89be788a80c4fd8929c54719becb49845dd2debdc82c76",
+    "sha256": "991b4dee090d21136ec686d5cc2eb9f5142674568c1aa739aa6ae2d4f5dadc3d",
     "name": {
       "zh-Hans": "月之暗面 Kimi",
       "en-US": "Moonshot Kimi",
@@ -936,10 +936,10 @@
   },
   {
     "id": "newapi",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "newapi/package.json",
     "signature_url": "newapi/package.sig",
-    "sha256": "e3b1adea5e9c7d54d9456df71c9ba9edddb5ba7f96057b04dd81bb7882c1de4c",
+    "sha256": "dfa44d6e6dfe5887752111043d09da71a8b526173ddca5f3defa187eb0269a39",
     "name": {
       "zh-Hans": "New API",
       "en-US": "New API",
@@ -976,10 +976,10 @@
   },
   {
     "id": "novita",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "novita/package.json",
     "signature_url": "novita/package.sig",
-    "sha256": "309430d264f36ad7108081ff62ac6aab73a3ae4673f4d190688cf844df8ab0c5",
+    "sha256": "4c1213c4b1b6816c0ef6464ccb49a0b6234f7561de18e32b4dfc1fa6de6cedc0",
     "name": {
       "zh-Hans": "Novita",
       "en-US": "Novita",
@@ -1016,10 +1016,10 @@
   },
   {
     "id": "nvidia",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "nvidia/package.json",
     "signature_url": "nvidia/package.sig",
-    "sha256": "d492edc697a77d00987773c9f17adc285e4c859d6a78ce5686857177132ffe54",
+    "sha256": "db48ae3d84ef75fe9e2226be366bdc86bff12c7ad809b0d181afc702a76f1af7",
     "name": {
       "zh-Hans": "NVIDIA",
       "en-US": "NVIDIA",
@@ -1056,10 +1056,10 @@
   },
   {
     "id": "openai",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "openai/package.json",
     "signature_url": "openai/package.sig",
-    "sha256": "de29489b47d30b1a46033086090b170a92654205995b4118fa6920826f797dea",
+    "sha256": "d45cb7598b23464c6d2962459e9629d24963b438c83f593eafbfff4116c1f1b8",
     "name": {
       "zh-Hans": "OpenAI",
       "en-US": "OpenAI",
@@ -1096,10 +1096,10 @@
   },
   {
     "id": "opencode",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "opencode/package.json",
     "signature_url": "opencode/package.sig",
-    "sha256": "61f5c644d009b6eb12900e37926fe234f13c6d94dc6420dfebe7b7f4ad1c3dbc",
+    "sha256": "57e8f22fa723617433f5792aaa0aa530fd810dff5f612ca94dcf806171dc89a3",
     "name": {
       "zh-Hans": "OpenCode",
       "en-US": "OpenCode",
@@ -1137,10 +1137,10 @@
   },
   {
     "id": "openrouter",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "openrouter/package.json",
     "signature_url": "openrouter/package.sig",
-    "sha256": "8a515325dc591df2b7212ee4b6aa655aa07ae57340895e02c4486d7c12791060",
+    "sha256": "63b99791fb9b51a5a71189257cb96b6291598047b1da7bbdc0320954afc5958b",
     "name": {
       "zh-Hans": "OpenRouter",
       "en-US": "OpenRouter",
@@ -1177,10 +1177,10 @@
   },
   {
     "id": "passthrough",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "passthrough/package.json",
     "signature_url": "passthrough/package.sig",
-    "sha256": "ffe49006fb63605e4970cae21a72af7af1373d00988f731bb73541039ede208d",
+    "sha256": "4011c34cbe480eab181a5db0ec1721e449d983b37794700b501dc237eb333cc9",
     "name": {
       "zh-Hans": "透传",
       "en-US": "Passthrough",
@@ -1217,10 +1217,10 @@
   },
   {
     "id": "pipellm",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "pipellm/package.json",
     "signature_url": "pipellm/package.sig",
-    "sha256": "07f429e7ce8ae38b7cd5b2d99df0a931ae9404237762ba35aa16a159f1f3ff03",
+    "sha256": "70747689f56d2d34b54670e1934c9f2fa80c0b331a72ed61e2302fd0a4a49a2f",
     "name": {
       "zh-Hans": "PipeLLM",
       "en-US": "PipeLLM",
@@ -1257,10 +1257,10 @@
   },
   {
     "id": "sensenova",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "sensenova/package.json",
     "signature_url": "sensenova/package.sig",
-    "sha256": "22b788716febb986f2fe31427b4210bd0baae54ea3bcea00fd6f5d3a0798a679",
+    "sha256": "41d1503509deeda533ee6ed00bf393a3fef696a90b56243573c797dc02babb32",
     "name": {
       "zh-Hans": "商汤日日新",
       "en-US": "SenseNova",
@@ -1298,10 +1298,10 @@
   },
   {
     "id": "shengsuanyun",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "shengsuanyun/package.json",
     "signature_url": "shengsuanyun/package.sig",
-    "sha256": "c1ed0aff0b8ac5fa4b2c436c485570244bc3a3a30d75d637231de3a53d0a7c51",
+    "sha256": "e171c3c89ac6c6327112ce05ba764b28a0ae873949e729c63079bec3576aeb6f",
     "name": {
       "zh-Hans": "胜算云",
       "en-US": "Shengsuanyun",
@@ -1338,10 +1338,10 @@
   },
   {
     "id": "siliconflow",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "siliconflow/package.json",
     "signature_url": "siliconflow/package.sig",
-    "sha256": "8c6f67dbdec8fdf44e7ac0c8aff1fc2757c66bf96ca8bfe21b92f9f68755e49a",
+    "sha256": "d329853ab39357e6d7e58f6b4baa6d50f310b8dd7ac8cc178615f5ac98255aaf",
     "name": {
       "zh-Hans": "硅基流动",
       "en-US": "SiliconFlow",
@@ -1379,10 +1379,10 @@
   },
   {
     "id": "stepfun",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "stepfun/package.json",
     "signature_url": "stepfun/package.sig",
-    "sha256": "ac047adecbef068b663853b5cf9ebebdcd0e45ea84ff8cb54b28f7e5023e6284",
+    "sha256": "cb3e8667264202cf915f5ad6ad57d09ceb06544768f021bbe797d26441078a71",
     "name": {
       "zh-Hans": "阶跃星辰",
       "en-US": "StepFun",
@@ -1420,10 +1420,10 @@
   },
   {
     "id": "tencent",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "tencent/package.json",
     "signature_url": "tencent/package.sig",
-    "sha256": "70fb0574fc9b55c34c3bfe4a355e67fc618656be6da71b82b00bdecda3147b33",
+    "sha256": "38fc21db731a73562ae7ca7f644011218cd1dc25398c75b8d4fb224ba425b61e",
     "name": {
       "zh-Hans": "腾讯云",
       "en-US": "Tencent Cloud",
@@ -1462,10 +1462,10 @@
   },
   {
     "id": "therouter",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "therouter/package.json",
     "signature_url": "therouter/package.sig",
-    "sha256": "6ca0401054f2a27cc8ebf2fdb28375a07f583e6192d7dacddfb17abd79cd2e52",
+    "sha256": "5931f2d7108c063b8ddaaa0c41abc7d49ef5a407d518637a6809ade8ff37e006",
     "name": {
       "zh-Hans": "TheRouter",
       "en-US": "TheRouter",
@@ -1502,10 +1502,10 @@
   },
   {
     "id": "tokenrhythm",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "tokenrhythm/package.json",
     "signature_url": "tokenrhythm/package.sig",
-    "sha256": "bfe0b8cf0442db19e658eb03d344b4260b923ed8aa2d9f5967a3d782a9f2e435",
+    "sha256": "4696326689bf76a4fec192f5a3870ffffe390ae38c21acbfd5af531ca683832c",
     "name": {
       "zh-Hans": "TokenRhythm",
       "en-US": "TokenRhythm",
@@ -1542,10 +1542,10 @@
   },
   {
     "id": "typesafe",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "typesafe/package.json",
     "signature_url": "typesafe/package.sig",
-    "sha256": "573f36e94d97071fcb1f72e0888fd6af927af558b3235d34d21db1b2d6a758b0",
+    "sha256": "660c833aacf042210a8938d617e3748a2c36ed90ba885f4bb3bbe1813ec02f2b",
     "name": {
       "zh-Hans": "Typesafe",
       "en-US": "Typesafe",
@@ -1582,10 +1582,10 @@
   },
   {
     "id": "xai",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "xai/package.json",
     "signature_url": "xai/package.sig",
-    "sha256": "059d3b3e031a35791020362f3a58d2da5420678bbb27fb00a66ea791047e6987",
+    "sha256": "af514d196d2045480d0d756297b6d20e0f210c112fb0193b31c1cb33f9beb1e4",
     "name": {
       "zh-Hans": "xAI",
       "en-US": "xAI",
@@ -1622,10 +1622,10 @@
   },
   {
     "id": "xiaomi",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "xiaomi/package.json",
     "signature_url": "xiaomi/package.sig",
-    "sha256": "4b780da12492ef93809f5547dd87c3f3ac81bdca25e9777a312a72b66865c5f3",
+    "sha256": "fd0ebb68ba19e569e4014890927d18dc9359b7ba2fffafdb48908f10bf2496f6",
     "name": {
       "zh-Hans": "小米 MiMo",
       "en-US": "Xiaomi MiMo",
@@ -1664,10 +1664,10 @@
   },
   {
     "id": "zhipu",
-    "version": "0.0.1",
+    "version": "0.0.0.1",
     "url": "zhipu/package.json",
     "signature_url": "zhipu/package.sig",
-    "sha256": "26d77d988ff7048ecf1e7bda3d63840141ecbd76ae13ef0530937c849914dc38",
+    "sha256": "e812e0cac4bb60be3a0f2f6a9bff37b01633e075e10cc6d057afd90cfba3dd07",
     "name": {
       "zh-Hans": "智谱 GLM",
       "en-US": "Zhipu GLM",

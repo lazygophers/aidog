@@ -10,7 +10,7 @@
     "ja-JP": "New API",
     "es-ES": "New API"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "newapi",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "newapi",
       "preset": {
         "last_updated": 1794754532,

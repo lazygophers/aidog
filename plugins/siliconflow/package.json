@@ -10,7 +10,7 @@
     "ja-JP": "SiliconFlow",
     "es-ES": "SiliconFlow"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "siliconflow",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "siliconflow",
       "preset": {
         "rate_limit_policies": [
@@ -2597,7 +2597,7 @@
     {
       "id": "siliconflow_en",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "siliconflow_en",
       "preset": {
         "last_updated": 1794657886,

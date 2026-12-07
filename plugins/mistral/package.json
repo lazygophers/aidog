@@ -10,7 +10,7 @@
     "ja-JP": "Mistral",
     "es-ES": "Mistral"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "mistral",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "mistral",
       "preset": {
         "last_updated": 1794651308,
