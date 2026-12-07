@@ -10,7 +10,7 @@
     "ja-JP": "Xiaomi MiMo",
     "es-ES": "Xiaomi MiMo"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "xiaomi_mimo",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "xiaomi_mimo",
       "preset": {
         "rate_limit_policies": [
@@ -309,7 +309,7 @@
     {
       "id": "xiaomi_mimo_coding",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "xiaomi_mimo_coding",
       "preset": {
         "last_updated": 1795776665,
@@ -463,7 +463,7 @@
     {
       "id": "xiaomi_mimo_coding_en",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "xiaomi_mimo_coding_en",
       "preset": {
         "last_updated": 1794657886,

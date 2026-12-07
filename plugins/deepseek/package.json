@@ -10,7 +10,7 @@
     "ja-JP": "DeepSeek",
     "es-ES": "DeepSeek"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "deepseek",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "deepseek",
       "preset": {
         "rate_limit_policies": [

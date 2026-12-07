@@ -10,7 +10,7 @@
     "ja-JP": "LiteLLM",
     "es-ES": "LiteLLM"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "litellm",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "litellm",
       "preset": {
         "last_updated": 1788189046,

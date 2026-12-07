@@ -10,7 +10,7 @@
     "ja-JP": "Compshare",
     "es-ES": "Compshare"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "compshare",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "compshare",
       "preset": {
         "last_updated": 1795488925,
@@ -4027,7 +4027,7 @@
     {
       "id": "compshare_coding",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "compshare_coding",
       "preset": {
         "last_updated": 1795776665,

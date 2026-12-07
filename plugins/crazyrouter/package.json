@@ -10,7 +10,7 @@
     "ja-JP": "Crazyrouter",
     "es-ES": "Crazyrouter"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "crazyrouter",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "crazyrouter",
       "preset": {
         "holiday_calendar": "HK",

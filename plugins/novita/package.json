@@ -10,7 +10,7 @@
     "ja-JP": "Novita",
     "es-ES": "Novita"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "novita",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "novita",
       "preset": {
         "last_updated": 1795488926,

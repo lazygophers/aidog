@@ -10,7 +10,7 @@
     "ja-JP": "Moonshot Kimi",
     "es-ES": "Moonshot Kimi"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "kimi",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "kimi",
       "preset": {
         "rate_limit_policies": [
@@ -379,7 +379,7 @@
     {
       "id": "kimi_coding",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "kimi_coding",
       "preset": {
         "last_updated": 1794648844,
@@ -606,7 +606,7 @@
     {
       "id": "kimi_en",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "kimi_en",
       "preset": {
         "rate_limit_policies": [

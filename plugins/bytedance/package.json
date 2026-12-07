@@ -10,7 +10,7 @@
     "ja-JP": "ByteDance",
     "es-ES": "ByteDance"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "byteplus",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "byteplus",
       "preset": {
         "peak": [
@@ -1037,7 +1037,7 @@
     {
       "id": "doubao",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "doubao",
       "preset": {
         "peak": [
