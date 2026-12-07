@@ -151,7 +151,7 @@ pub(super) fn latest(entries: &[catalog::MarketEntry]) -> Vec<&catalog::MarketEn
     for e in entries {
         match out.iter().position(|o| o.entry.id == e.entry.id) {
             Some(i) => {
-                let newer = match (semver::Version::parse(&e.entry.version), semver::Version::parse(&out[i].entry.version)) {
+                let newer = match (aidog_plugin::PluginVersion::parse(&e.entry.version), aidog_plugin::PluginVersion::parse(&out[i].entry.version)) {
                     (Ok(a), Ok(b)) => a > b,
                     _ => true,
                 };
@@ -332,7 +332,7 @@ pub async fn market_preview(db: &aidog_db::Db, market_id: String, plugin_id: Str
             let rel = if !same {
                 "installed_from_other_source"
             } else {
-                match semver::Version::parse(&v) {
+                match aidog_plugin::PluginVersion::parse(&v) {
                     Ok(cur) if cur == m.version => "same_version",
                     Ok(cur) if cur > m.version => "downgrade",
                     _ => "upgrade",

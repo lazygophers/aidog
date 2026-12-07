@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::version::PluginVersion;
 use crate::PluginError;
 
 pub const KINDS: &[&str] = &["platform", "middleware"];
@@ -130,7 +131,7 @@ pub struct Ui {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Manifest {
     pub name: String,
-    pub version: semver::Version,
+    pub version: PluginVersion,
     pub author: String,
     pub description: String,
     pub engines: EngineReqs,
@@ -236,11 +237,8 @@ pub(crate) fn parse_manifest(json: &str) -> Result<Manifest, PluginError> {
     check_non_empty(&raw.name, "manifest.name")?;
     check_non_empty(&raw.author, "manifest.author")?;
     check_non_empty(&raw.description, "manifest.description")?;
-    let version: semver::Version = raw.version.parse().map_err(|_| {
-        invalid(
-            "manifest.version",
-            format!("\"{}\" is not a valid semver version", raw.version),
-        )
+    let version = PluginVersion::parse(&raw.version).map_err(|e| {
+        invalid("manifest.version", e)
     })?;
     let aidog: semver::VersionReq = raw.engines.aidog.parse().map_err(|_| {
         invalid(

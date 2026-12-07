@@ -33,7 +33,7 @@ pub async fn set_auto_update(db: &aidog_db::Db, package_id: String, enabled: boo
 /// 清单读取忽略 24 小时有效期（带校验头向上游确认）；只有离线旧清单时只记录、不自动安装。
 pub async fn check_updates(db: &aidog_db::Db) -> Result<Vec<PluginUpdateInfo>, String> {
     let auto_ids = aidog_db::plugin_package_auto_update_ids(db).await?;
-    let mut by_market: std::collections::BTreeMap<String, Vec<(String, semver::Version)>> = Default::default();
+    let mut by_market: std::collections::BTreeMap<String, Vec<(String, aidog_plugin::PluginVersion)>> = Default::default();
     for package in aidog_db::list_plugin_packages(db).await? {
         let Some((version, source, market_id)) = aidog_db::plugin_package_origin(db, package.id.clone()).await? else { continue };
         let market_id = match source.as_str() {
@@ -41,7 +41,7 @@ pub async fn check_updates(db: &aidog_db::Db) -> Result<Vec<PluginUpdateInfo>, S
             "market" if !market_id.is_empty() => market_id,
             _ => continue,
         };
-        let Ok(installed) = semver::Version::parse(&version) else { continue };
+        let Ok(installed) = aidog_plugin::PluginVersion::parse(&version) else { continue };
         by_market.entry(market_id).or_default().push((package.id, installed));
     }
     let mut found = Vec::new();
@@ -57,7 +57,7 @@ pub async fn check_updates(db: &aidog_db::Db) -> Result<Vec<PluginUpdateInfo>, S
         let latest = market::latest(&loaded.index.plugins);
         for (id, installed) in packages {
             let Some(entry) = latest.iter().find(|e| e.entry.id == id) else { continue };
-            let Ok(newer) = semver::Version::parse(&entry.entry.version) else { continue };
+            let Ok(newer) = aidog_plugin::PluginVersion::parse(&entry.entry.version) else { continue };
             if newer <= installed {
                 continue;
             }
@@ -91,7 +91,7 @@ pub async fn updates_available(db: &aidog_db::Db) -> Result<Vec<PluginUpdateInfo
     let mut out = Vec::new();
     for update in recorded {
         let Some((version, _, _)) = aidog_db::plugin_package_origin(db, update.package_id.clone()).await? else { continue };
-        let (Ok(installed), Ok(latest)) = (semver::Version::parse(&version), semver::Version::parse(&update.latest_version)) else { continue };
+        let (Ok(installed), Ok(latest)) = (aidog_plugin::PluginVersion::parse(&version), aidog_plugin::PluginVersion::parse(&update.latest_version)) else { continue };
         if installed < latest {
             out.push(PluginUpdateInfo { installed_version: version, ..update });
         }

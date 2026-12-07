@@ -522,7 +522,7 @@ pub(crate) async fn cleanup_retired_versions(
                 if path.parent() != Some(parent.as_path()) { continue; }
                 let Ok(text) = std::fs::read_to_string(path.join(PACKAGE_FILE)) else { continue; };
                 let Ok(manifest) = parse_package_manifest(&text) else { continue; };
-                if manifest.id != package.id || manifest.version.to_string() != version { continue; }
+                if manifest.id != package.id || !manifest.version.equals_text(version) { continue; }
                 let bytes = cache::dir_size(&path);
                 std::fs::remove_dir_all(path).map_err(|e| e.to_string())?;
                 std::fs::remove_file(item.path()).map_err(|e| e.to_string())?;
@@ -1132,7 +1132,7 @@ async fn install_package_bytes(
         return Err("builtin_reserved: package id or platform code is reserved by the built-in plugin".into());
     }
     if let Some((id, version)) = expected
-        && (manifest.id != id || manifest.version.to_string() != version)
+        && (manifest.id != id || !manifest.version.equals_text(version))
     {
         return Err("saved package id or version does not match requested version".into());
     }

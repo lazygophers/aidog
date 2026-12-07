@@ -87,7 +87,7 @@ pub(super) async fn install_builtin_package(
     // 首次启动才装；之后只有程序自带版本严格高于已装版本才升级。已装版本相同或更高（含从市场
     // 装的新版）一律不动，停用状态也随之保持。已装版本号解析不出时按需要升级处理。
     if let Some(row) = aidog_db::get_plugin_package(db, manifest.id.clone()).await?
-        && let Ok(installed) = semver::Version::parse(&row.version)
+        && let Ok(installed) = aidog_plugin::PluginVersion::parse(&row.version)
         && manifest.version <= installed
     {
         return Ok(None);
