@@ -414,6 +414,7 @@ async fn lk14_censorship_disable_no_penalty() {
 
 #[tokio::test]
 async fn lk15_rule_non_retryable_blocks_all_switches() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use aidog_db::models::{
         ActionKind, ActionParams, ActionStep, AppliesTo, ConditionLeaf, ConditionNode, MatchType, MiddlewareRule, Target,
     };
@@ -458,6 +459,7 @@ async fn lk15_rule_non_retryable_blocks_all_switches() {
 
 #[tokio::test]
 async fn lk16_model_class_switches_model_no_accounting() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_seq_upstream(vec![(404, E404_MODEL, None), (200, OK, None)]).await;
     let state = make_state(test_db().await).await;
     setup_chat_group(&state, "gklks", &[(&up, &["m-a", "m-b"], Protocol::Anthropic, "p")]).await;
@@ -472,6 +474,7 @@ async fn lk16_model_class_switches_model_no_accounting() {
 
 #[tokio::test]
 async fn lk17_model_chain_exhausted_switches_platform_no_blame() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up1, hits1) = spawn_seq_upstream(vec![(404, E404_MODEL, None)]).await;
     let (up2, hits2) = spawn_seq_upstream(vec![(200, OK, None)]).await;
     let state = make_state(test_db().await).await;
@@ -492,6 +495,7 @@ async fn lk17_model_chain_exhausted_switches_platform_no_blame() {
 
 #[tokio::test]
 async fn lk18_model_chain_exhausted_last_candidate_responds_no_blame() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up = spawn_stub_upstream(404, E404_MODEL).await;
     let state = make_state(test_db().await).await;
     setup_chat_group(&state, "gklkt", &[(&up, &["m-a"], Protocol::Anthropic, "p")]).await;
@@ -512,6 +516,7 @@ async fn lk18_model_chain_exhausted_last_candidate_responds_no_blame() {
 
 #[tokio::test]
 async fn lk19_service_error_fails_over_with_exclusion_and_penalty() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up1 = spawn_stub_upstream(500, r#"{"error":{"message":"boom"}}"#).await;
     let (up2, hits2) = spawn_seq_upstream(vec![(200, OK, None)]).await;
     let state = make_state(test_db().await).await;
@@ -533,6 +538,7 @@ async fn lk19_service_error_fails_over_with_exclusion_and_penalty() {
 
 #[tokio::test]
 async fn lk20_401_health_aware_fails_over_next() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up1 = spawn_stub_upstream(401, E401).await;
     let (up2, _hits2) = spawn_seq_upstream(vec![(200, OK, None)]).await;
     let state = make_state(test_db().await).await;

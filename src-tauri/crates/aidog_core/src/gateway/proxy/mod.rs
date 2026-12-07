@@ -96,6 +96,13 @@ mod test_integration;
 #[cfg(test)]
 mod test_mcp_http;
 
+/// 端到端请求测试的进程级互斥：`plugin_cmd::middleware_hooks::HOOKS` 是静态真全局，
+/// test_plugin_chat 的 block 钩子测试在钩子活跃窗口内会让并行请求吃到 403。
+/// 所有经 `handle_proxy` 发请求的测试一律先持此锁（锁内再取 TOOLS_E2E_LOCK /
+/// PRESET_CACHE_LOCK 等，不出现反向嵌套）。
+#[cfg(test)]
+pub(crate) static PROXY_E2E_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 // 对外路径保持 `gateway::proxy::X` 不变：re-export 全部对外 pub 项。
 pub use drain::{abort_drain, admit, begin_drain, inflight, wait_empty, InflightGuard};
 // crate 内消费（handler.rs 的响应包装），不进对外 API。

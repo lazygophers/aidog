@@ -4,6 +4,8 @@ use aidog_db::test_support::test_db;
 
 #[tokio::test]
 async fn seed_fresh_db_fills_all_bundled_rows() {
+    // seed_registry_from_bundled 会刷新进程级 presets 缓存：持锁与其他读方互斥。
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let db = test_db().await;
     let r = seed_registry_from_bundled(&db).await.unwrap();
     let want_platforms = aidog_db::registry::bundled_platform_files().len() as u32;
@@ -16,6 +18,8 @@ async fn seed_fresh_db_fills_all_bundled_rows() {
 
 #[tokio::test]
 async fn seed_is_idempotent_second_run_no_writes() {
+    // seed_registry_from_bundled 会刷新进程级 presets 缓存：持锁与其他读方互斥。
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let db = test_db().await;
     seed_registry_from_bundled(&db).await.unwrap();
     let r2 = seed_registry_from_bundled(&db).await.unwrap();
@@ -26,6 +30,8 @@ async fn seed_is_idempotent_second_run_no_writes() {
 
 #[tokio::test]
 async fn seed_prunes_stale_rows_from_older_binary() {
+    // seed_registry_from_bundled 会刷新进程级 presets 缓存：持锁与其他读方互斥。
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let db = test_db().await;
     seed_registry_from_bundled(&db).await.unwrap();
     // 模拟上一版二进制残留：塞一行不在内置清单的镜像行
@@ -62,6 +68,8 @@ async fn seed_prunes_stale_rows_from_older_binary() {
 /// 编译期 registry 已空：用户已有平台所用 code 的旧 bundled 行经灌种保留，计费仍命中 model_entry。
 #[tokio::test]
 async fn seeded_rows_of_in_use_code_feed_resolve_price() {
+    // seed_registry_from_bundled 会刷新进程级 presets 缓存：持锁与其他读方互斥。
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let db = test_db().await;
     aidog_db::test_support::seed_package_rows(&db, &["anthropic"]).await;
     aidog_db::create_platform(&db, aidog_db::test_support::sample_platform("in-use-anthropic")).await.unwrap();
@@ -87,6 +95,8 @@ async fn seeded_rows_of_in_use_code_feed_resolve_price() {
 /// source 标签与数据原样保留，断言落到「写后重开 DB 读回」级别。
 #[tokio::test]
 async fn seed_preserves_external_rows_across_reopen() {
+    // seed_registry_from_bundled 会刷新进程级 presets 缓存：持锁与其他读方互斥。
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     use aidog_db::test_support::{raw_count, raw_execute, three_file_db};
     let (db, dir) = three_file_db().await;
     aidog_db::test_support::seed_package_rows(&db, &["anthropic"]).await;
@@ -160,6 +170,8 @@ async fn seed_preserves_external_rows_across_reopen() {
 /// 其它来源行不碰；函数直调即生效；重开库后结果持久。
 #[tokio::test]
 async fn restore_after_uninstall_removes_only_the_plugin_source_rows() {
+    // seed_registry_from_bundled 会刷新进程级 presets 缓存：持锁与其他读方互斥。
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     use aidog_db::test_support::{raw_count, raw_execute, three_file_db};
     let (db, dir) = three_file_db().await;
     aidog_db::test_support::seed_package_rows(&db, &["anthropic"]).await;

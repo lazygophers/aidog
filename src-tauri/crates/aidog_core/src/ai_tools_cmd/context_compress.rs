@@ -1067,7 +1067,13 @@ async fn run_cmd(program: &str, args: &[&str], envs: &[(&str, &Path)]) -> Result
     let mut c = tokio::process::Command::new(program);
     c.args(args).stdin(std::process::Stdio::null());
     // GUI 进程 PATH 极简，补登录 shell PATH（同 skills 的 npx 探测）
-    if let Some(p) = aidog_skills::runtime_path() {
+    // 测试覆盖优先：rtk / sqz 探测按名字查找，宿主机装了真工具时测试无法模拟「未装」，
+    // 用空目录 PATH 钉死探测结果（见 test_context_compress::hermetic_tool_path）。
+    #[cfg(test)]
+    let spawn_path: Option<String> = test_tool_path();
+    #[cfg(not(test))]
+    let spawn_path: Option<String> = aidog_skills::runtime_path().map(str::to_string);
+    if let Some(p) = spawn_path {
         c.env("PATH", p);
     }
     for (k, v) in envs {
@@ -1645,6 +1651,20 @@ crate::tauri_command! {
         };
         tokio::task::spawn_blocking(move || context_mode_sessions_from_dir(&dir)).await.map_err(|e| e.to_string())
     }
+}
+
+/// 测试专用：rtk / sqz 探测用的空 PATH 目录（进程级一次创建，泄漏复用）。
+/// 空目录 = 两个工具恒「未装」，测试不再受宿主机安装状态影响。
+#[cfg(test)]
+pub(crate) fn test_tool_path() -> Option<String> {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let dir = DIR.get_or_init(|| {
+        let d = tempfile::tempdir().expect("create hermetic tool path dir");
+        let p = d.path().to_path_buf();
+        std::mem::forget(d);
+        p
+    });
+    Some(dir.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

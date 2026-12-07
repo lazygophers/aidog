@@ -172,6 +172,7 @@ fn hello_endpoint_matches_prefixed_paths() {
 /// 应 200 + 落请求记录（request_log 表，kind=test；不进 proxy_log），方便用户从请求记录页看到探测请求。
 #[tokio::test]
 async fn hello_probe_returns_ok_and_records_request_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     set_log_settings(
         &state,
@@ -220,6 +221,7 @@ async fn hello_probe_returns_ok_and_records_request_log() {
 
 #[tokio::test]
 async fn no_auth_returns_404() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let req = HttpRequest::builder()
         .method("POST")
@@ -232,6 +234,7 @@ async fn no_auth_returns_404() {
 
 #[tokio::test]
 async fn unknown_group_token_returns_404() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let req = messages_request("ghost", r#"{"model":"m","messages":[]}"#);
     let resp = handle_proxy(AxumState(state), req).await;
@@ -241,6 +244,7 @@ async fn unknown_group_token_returns_404() {
 /// Anthropic SDK / claude-cli 只发 x-api-key（无 Authorization）→ 也应解析到 group 并转发，不再 404。
 #[tokio::test]
 async fn x_api_key_resolves_group_and_forwards() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkxapi", &upstream).await;
@@ -271,6 +275,7 @@ async fn x_api_key_resolves_group_and_forwards() {
 /// 修复后：明确报错（502 + api_error），保留上游 stop_reason；思考文本不泄漏；不重试不换模型。
 #[tokio::test]
 async fn disable_thinking_thinking_only_response_errors_clearly() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const THINKING_ONLY: &str = r#"{"id":"msg_t","type":"message","role":"assistant","model":"MiniMax-M2","content":[{"type":"thinking","thinking":"让我分析…","signature":"sig"}],"stop_reason":"max_tokens","usage":{"input_tokens":726,"output_tokens":300}}"#;
     let upstream = spawn_stub_upstream(200, THINKING_ONLY).await;
     let state = make_state(test_db().await).await;
@@ -325,6 +330,7 @@ async fn disable_thinking_thinking_only_response_errors_clearly() {
 /// （保留上游 stop_reason），不再收到空 content 的「成功」流；思考文本不泄漏。
 #[tokio::test]
 async fn disable_thinking_thinking_only_stream_errors_clearly() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const SSE_THINKING_ONLY: &str = concat!(
         r#"data: {"type":"message_start","message":{"id":"m1","type":"message","role":"assistant","model":"m","usage":{"input_tokens":10,"output_tokens":0}}}"#,
         "\n\n",
@@ -381,6 +387,7 @@ async fn disable_thinking_thinking_only_stream_errors_clearly() {
 /// tool_use 块保留（重编号）、message_stop 原样下发、无 error 帧。
 #[tokio::test]
 async fn disable_thinking_stream_with_tool_use_not_misreported() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const SSE_THINKING_PLUS_TOOL: &str = concat!(
         r#"data: {"type":"message_start","message":{"id":"m1","type":"message","role":"assistant","model":"m","usage":{"input_tokens":10,"output_tokens":0}}}"#,
         "\n\n",
@@ -430,6 +437,7 @@ async fn disable_thinking_stream_with_tool_use_not_misreported() {
 /// → 事件过滤后无正文无工具调用 → Stop 换 error 帧（保留上游 finish_reason），不补发 message_stop。
 #[tokio::test]
 async fn disable_thinking_converted_stream_errors_when_only_reasoning() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const SSE_OPENAI_REASONING_ONLY: &str = concat!(
         r#"data: {"id":"c1","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"想"}}"#,
         r#","finish_reason":null}]}"#,
@@ -467,6 +475,7 @@ async fn disable_thinking_converted_stream_errors_when_only_reasoning() {
 /// G1：OpenAI chat 客户端的 thinking-only 非流式响应使用 OpenAI error JSON，而非 Anthropic error body。
 #[tokio::test]
 async fn disable_thinking_openai_nonstream_errors_in_openai_wire_shape() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const ONLY_REASONING: &str = r#"{"id":"c1","choices":[{"message":{"role":"assistant","content":null,"reasoning_content":"想"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3}}"#;
     let upstream = spawn_unified_upstream(200, "application/json", ONLY_REASONING).await;
     let state = make_state(test_db().await).await;
@@ -500,6 +509,7 @@ async fn disable_thinking_openai_nonstream_errors_in_openai_wire_shape() {
 /// G1：OpenAI Responses 客户端的 thinking-only 非流式响应使用其 wire error JSON。
 #[tokio::test]
 async fn disable_thinking_responses_nonstream_errors_in_openai_wire_shape() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const ONLY_REASONING: &str = r#"{"id":"r1","status":"completed","output":[{"type":"reasoning","summary":[{"type":"summary_text","text":"想"}]}],"usage":{"input_tokens":5,"output_tokens":3}}"#;
     let upstream = spawn_unified_upstream(200, "application/json", ONLY_REASONING).await;
     let state = make_state(test_db().await).await;
@@ -541,6 +551,7 @@ async fn disable_thinking_responses_nonstream_errors_in_openai_wire_shape() {
 /// G1：Gemini 客户端的 thinking-only 非流式响应使用 Gemini UNAVAILABLE error JSON。
 #[tokio::test]
 async fn disable_thinking_gemini_nonstream_errors_in_gemini_wire_shape() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const ONLY_THOUGHT: &str = r#"{"candidates":[{"content":{"parts":[{"thought":true,"text":"想"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":3}}"#;
     let upstream = spawn_unified_upstream(200, "application/json", ONLY_THOUGHT).await;
     let state = make_state(test_db().await).await;
@@ -574,6 +585,7 @@ async fn disable_thinking_gemini_nonstream_errors_in_gemini_wire_shape() {
 /// （Gemini 这类无 [DONE]/message_stop 哨兵的上游同病；此处用 openai 透传复现接线）。
 #[tokio::test]
 async fn disable_thinking_passthrough_flushes_unterminated_tail_frame() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const SSE: &str = concat!(
         "data: {\"id\":\"c1\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"想\"}}]}\n\n",
         "data: {\"id\":\"c1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"答\"}}]}",
@@ -606,6 +618,7 @@ async fn disable_thinking_passthrough_flushes_unterminated_tail_frame() {
 /// 过滤后无内容 → 流末哨兵补发 error 帧（与 Stop 事件兑换同形），日志记 502。
 #[tokio::test]
 async fn disable_thinking_converted_stream_errors_on_sentinel_without_stop() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const SSE_NO_STOP: &str = "data: {\"id\":\"c1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"让我分析…\"},\"finish_reason\":null}]}\n\n";
     let upstream = spawn_unified_upstream(200, "text/event-stream", SSE_NO_STOP).await;
     let state = make_state(test_db().await).await;
@@ -646,6 +659,7 @@ async fn disable_thinking_converted_stream_errors_on_sentinel_without_stop() {
 /// 未禁用思考时不动上游 thinking 块（避免上一条修复误伤正常思考链路）。
 #[tokio::test]
 async fn thinking_blocks_preserved_without_disable_flag() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const WITH_THINKING: &str = r#"{"id":"msg_t2","type":"message","role":"assistant","model":"m","content":[{"type":"thinking","thinking":"想","signature":"sig"},{"type":"text","text":"答案"}],"stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":3}}"#;
     let upstream = spawn_stub_upstream(200, WITH_THINKING).await;
     let state = make_state(test_db().await).await;
@@ -666,6 +680,7 @@ async fn thinking_blocks_preserved_without_disable_flag() {
 
 #[tokio::test]
 async fn successful_forward_to_stub_upstream() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gk1", &upstream).await;
@@ -690,6 +705,7 @@ async fn successful_forward_to_stub_upstream() {
 
 #[tokio::test]
 async fn magpie_provider_sets_nonstream_actual_model_and_is_not_forwarded() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_upstream_with_header(
         200,
         "application/json",
@@ -724,6 +740,7 @@ async fn magpie_provider_sets_nonstream_actual_model_and_is_not_forwarded() {
 
 #[tokio::test]
 async fn magpie_provider_sets_stream_actual_model_and_is_not_forwarded() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_upstream_with_header(
         200,
         "text/event-stream",
@@ -769,6 +786,7 @@ data: {"type":"message_stop"}
 
 #[tokio::test]
 async fn converted_audio_drop_is_recorded_in_proxy_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkdropconverted", &upstream).await;
@@ -806,6 +824,7 @@ async fn converted_audio_drop_is_recorded_in_proxy_log() {
 
 #[tokio::test]
 async fn openai_audio_passthrough_does_not_record_drop() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(
         200,
         r#"{"choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}"#,
@@ -850,6 +869,7 @@ const NO_MODEL_OK: &str = r#"{"id":"msg_2","type":"message","role":"assistant","
 
 #[tokio::test]
 async fn nonstream_actual_model_uses_upstream_served_model() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await; // 响应 model = "claude-3"
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gk_am1", &upstream).await;
@@ -871,6 +891,7 @@ async fn nonstream_actual_model_uses_upstream_served_model() {
 
 #[tokio::test]
 async fn nonstream_actual_model_falls_back_to_requested_when_upstream_silent() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, NO_MODEL_OK).await; // 响应无 model 字段
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gk_am2", &upstream).await;
@@ -929,6 +950,7 @@ async fn last_log_for(state: &Arc<ProxyState>, gk: &str) -> aidog_db::models::Pr
 /// user_response_body）为空；auth 头脱敏。
 #[tokio::test]
 async fn log_switches_record_upstream_side_only() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gklogup", &upstream).await;
@@ -980,6 +1002,7 @@ async fn log_switches_record_upstream_side_only() {
 /// 对称矩阵：log_user_request=true / log_upstream_request=false——用户侧记录、上游侧清空。
 #[tokio::test]
 async fn log_switches_record_user_side_only() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkloguser", &upstream).await;
@@ -1024,6 +1047,7 @@ async fn log_switches_record_user_side_only() {
 /// cookie/set-cookie）脱敏（带 scheme 的凭证保留 scheme），名单外头原样落库。浏览器型客户端发 cookie 也不明文进 log.db。
 #[tokio::test]
 async fn user_side_request_headers_redact_cookie_and_auth() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkredact", &upstream).await;
@@ -1070,6 +1094,7 @@ async fn user_side_request_headers_redact_cookie_and_auth() {
 /// 「首 4 + **** + 尾 4」残段——首尾 8 字符跨行一致，可当关联指纹。
 #[tokio::test]
 async fn upstream_request_headers_no_partial_key_fragment() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     let key = "sk-upstream-long-key-1234567890";
@@ -1108,6 +1133,7 @@ async fn upstream_request_headers_no_partial_key_fragment() {
 /// 名单外头原样；无 **** 残段。
 #[tokio::test]
 async fn passthrough_upstream_headers_full_redaction() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_passthrough_group(&state, "gkptred", &upstream).await;
@@ -1156,6 +1182,7 @@ async fn passthrough_upstream_headers_full_redaction() {
 /// 原始列（headers/body/url）按侧清空。
 #[tokio::test]
 async fn log_raw_off_writes_metadata_row() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gklogoff", &upstream).await;
@@ -1201,6 +1228,7 @@ async fn log_raw_off_writes_metadata_row() {
 
 #[tokio::test]
 async fn upstream_500_records_attempt_and_returns_error() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(500, r#"{"error":"boom"}"#).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gk2", &upstream).await;
@@ -1216,6 +1244,7 @@ async fn upstream_500_records_attempt_and_returns_error() {
 
 #[tokio::test]
 async fn censorship_blocked_fails_over_and_auto_disables_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let blocked = spawn_stub_upstream(
         400,
         r#"{"error":{"message":"The content you provided or machine outputted is blocked.","type":"censorship_blocked"}}"#,
@@ -1313,6 +1342,7 @@ async fn censorship_blocked_fails_over_and_auto_disables_platform() {
 
 #[tokio::test]
 async fn upstream_400_hard_error_no_retry() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(400, r#"{"error":"bad request body"}"#).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gk3", &upstream).await;
@@ -1327,6 +1357,7 @@ async fn upstream_400_hard_error_no_retry() {
 
 #[tokio::test]
 async fn upstream_401_cools_platform_in_memory() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     // 2026-09-15：401 不再写 DB auto_disabled（旧路径 1 小时起指数退避），
     // 改调度器内存 auth 冷却（固定 5 分钟），到点自动回调度。
     let upstream = spawn_stub_upstream(401, r#"{"error":"unauthorized"}"#).await;
@@ -1437,6 +1468,7 @@ async fn t03_402_balance_cooldown_in_both_modes() {
 
 #[tokio::test]
 async fn upstream_403_does_not_auto_disable_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     // 403 一律不自动禁用（区域封锁常返 403，误禁用代价高）
     let upstream = spawn_stub_upstream(403, r#"{"error":"forbidden"}"#).await;
     let state = make_state(test_db().await).await;
@@ -1498,6 +1530,7 @@ async fn ticket04_529_rate_limit_cooldown_no_breaker() {
 
 #[tokio::test]
 async fn ticket04_body_hint_parsed_not_default_doubling() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     // 票 04 补充口径：正文里说了「try again in 30 seconds」（非标准字段）→ 按 30s 冷却，
     // 不落默认 1s 翻倍（默认窗口下 now+29s 早已放行）。
     let (cooled_long, fails, _) = rate_limit_hit(
@@ -1538,6 +1571,7 @@ async fn ticket04_body_hint_parsed_not_default_doubling() {
 
 #[tokio::test]
 async fn ticket04_rate_limit_effect_recorded_in_attempts() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up = spawn_stub_upstream(429, r#"{"error":{"message":"rate limited"}}"#).await;
     let state = make_state(test_db().await).await;
     let pid = mk_platform_of(&state, Protocol::Anthropic, up.clone()).await;
@@ -1551,6 +1585,7 @@ async fn ticket04_rate_limit_effect_recorded_in_attempts() {
 
 #[tokio::test]
 async fn upstream_401_region_blocked_does_not_auto_disable_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     // 区域封锁的 401 不自动禁用（换代理即恢复，禁用无意义）
     let upstream = spawn_stub_upstream(
         401,
@@ -1576,6 +1611,7 @@ async fn upstream_401_region_blocked_does_not_auto_disable_platform() {
 
 #[tokio::test]
 async fn malformed_json_body_returns_400() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_group_with_upstream(&state, "gk5", &upstream).await;
@@ -1596,6 +1632,7 @@ fn get_request(gk: &str, uri: &str) -> Request {
 /// GET /v1/models（含 group token）→ handle_models_list：openai 格式列表，不 relay 上游。
 #[tokio::test]
 async fn models_endpoint_returns_static_openai() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let db = test_db().await;
     aidog_db::test_support::seed_package_rows(&db, &["anthropic", "openai", "typesafe"]).await;
     let state = make_state(db).await;
@@ -1625,6 +1662,7 @@ async fn models_endpoint_returns_static_openai() {
 /// GET /proxy/models 无 Authorization（tokenless）→ 200 + anthropic 格式静态列表（不再 404）。
 #[tokio::test]
 async fn models_endpoint_tokenless_returns_static_anthropic() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let db = test_db().await;
     aidog_db::test_support::seed_package_rows(&db, &["anthropic", "openai", "typesafe"]).await;
     let state = make_state(db).await;
@@ -1771,6 +1809,7 @@ async fn models_discovery_group_header_selects_union() {
 /// POST /v1/messages/count_tokens → handle_count_tokens（透传优先 / 本地估算兜底）。
 #[tokio::test]
 async fn count_tokens_endpoint_returns_count() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, r#"{"input_tokens":42}"#).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkct", &upstream).await;
@@ -1797,6 +1836,7 @@ async fn count_tokens_endpoint_returns_count() {
 /// count_tokens 上游失败 → 本地估算兜底仍返回 200 + input_tokens。
 #[tokio::test]
 async fn count_tokens_upstream_fail_local_estimate() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(500, r#"{"error":"down"}"#).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkce", &upstream).await;
@@ -1857,6 +1897,7 @@ async fn setup_mock_group(state: &Arc<ProxyState>, gk: &str, extra: &str) {
 /// Mock 平台拦截非流式请求 → handle_mock 本地生成 JSON 响应（不触上游）。
 #[tokio::test]
 async fn mock_platform_intercepts_nonstream() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_mock_group(
         &state,
@@ -1888,6 +1929,7 @@ async fn mock_platform_intercepts_nonstream() {
 /// Mock 平台 error_mode=http_error → 本地生成错误响应（自定义 status）。
 #[tokio::test]
 async fn mock_platform_error_mode() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_mock_group(
         &state,
@@ -1907,6 +1949,7 @@ async fn mock_platform_error_mode() {
 /// Mock 平台 error_rate=0.05 + error_mode=rate_limit_429 → 200 次真实请求中 429 比例落 5%±3%。
 #[tokio::test]
 async fn mock_platform_error_rate_ratio() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_mock_group(
         &state,
@@ -1938,6 +1981,7 @@ async fn mock_platform_error_rate_ratio() {
 /// Mock 平台 stream_override=true → 本地生成 SSE 流。
 #[tokio::test]
 async fn mock_platform_stream_override() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_mock_group(
         &state,
@@ -1961,6 +2005,7 @@ async fn mock_platform_stream_override() {
 /// 断言只用下界与相对比例，不用挂钟上限（issue 166）：负载只会推高实测值，上限必抖。
 #[tokio::test]
 async fn mock_platform_ttft_and_inter_chunk_split() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_mock_group(
         &state,
@@ -2043,6 +2088,7 @@ async fn mock_platform_ttft_and_inter_chunk_split() {
 /// 两者各自回落 delay_ms，首包与逐 chunk 间隔均 ≈ delay_ms。
 #[tokio::test]
 async fn mock_platform_delay_ms_only_backward_compat() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_mock_group(
         &state,
@@ -2144,6 +2190,7 @@ async fn setup_passthrough_group_for_protocol(
 /// 同协议透传：入站 anthropic + 平台显式 Anthropic endpoint → 跳过有损转换直转上游。
 #[tokio::test]
 async fn same_protocol_passthrough_skips_conversion() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_passthrough_group(&state, "gkpt", &upstream).await;
@@ -2167,6 +2214,7 @@ async fn same_protocol_passthrough_skips_conversion() {
 /// 同协议透传 + 流式：anthropic endpoint + stream:true → 透传 SSE 不重格式化。
 #[tokio::test]
 async fn same_protocol_passthrough_stream() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let sse = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":0}}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":3}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n";
     let upstream = spawn_stub_upstream(200, sse).await;
     let state = make_state(test_db().await).await;
@@ -2186,6 +2234,7 @@ async fn same_protocol_passthrough_stream() {
 /// 流式请求 stream:true → finish 走 SSE 聚合分支（StreamAggregator）。
 #[tokio::test]
 async fn streaming_request_passes_through() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let sse = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":0}}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":3}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n";
     let upstream = spawn_stub_upstream(200, sse).await;
     let state = make_state(test_db().await).await;
@@ -2207,6 +2256,7 @@ async fn streaming_request_passes_through() {
 /// 且 ttfb_ms ≤ duration_ms；非流式 + 流式两条路径各验一次。
 #[tokio::test]
 async fn routing_eval_ms_and_attempt_ttfb_recorded_nonstream_and_stream() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let sse = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":0}}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":3}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n";
     for (gk, body, stream) in [("gktt1", ANTHROPIC_OK, false), ("gktt2", sse, true)] {
         let upstream = spawn_stub_upstream(200, body).await;
@@ -2238,6 +2288,7 @@ async fn routing_eval_ms_and_attempt_ttfb_recorded_nonstream_and_stream() {
 /// 连接失败的尝试没有响应头 → ttfb_ms 为 None（eval_ms 照常有）。
 #[tokio::test]
 async fn connect_failure_attempt_has_no_ttfb() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_reset_upstream().await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gktt3", &upstream).await;
@@ -2322,6 +2373,7 @@ fn responses_get(gk: &str, uri: &str) -> Request {
 /// GET /v1/responses/{id} → handle_responses_subendpoint 选 OpenAIResponses 平台透传上游。
 #[tokio::test]
 async fn responses_subendpoint_get_relays_upstream() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, r#"{"id":"resp_1","object":"response"}"#).await;
     let state = make_state(test_db().await).await;
     setup_responses_group(&state, "gkresp", &upstream).await;
@@ -2348,6 +2400,7 @@ async fn responses_subendpoint_get_relays_upstream() {
 /// POST /v1/responses/{id}/cancel(带 body) → 原样转发 body + method 保留。
 #[tokio::test]
 async fn responses_subendpoint_post_cancel_forwards_body() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, r#"{"id":"resp_2","status":"cancelled"}"#).await;
     let state = make_state(test_db().await).await;
     set_log_settings(
@@ -2391,6 +2444,7 @@ async fn responses_subendpoint_post_cancel_forwards_body() {
 /// 子端点上游 5xx → 透传上游状态码（不重试，记录真实 status）。
 #[tokio::test]
 async fn responses_subendpoint_upstream_error_passthrough() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(404, r#"{"error":"not found"}"#).await;
     let state = make_state(test_db().await).await;
     setup_responses_group(&state, "gkr404", &upstream).await;
@@ -2403,6 +2457,7 @@ async fn responses_subendpoint_upstream_error_passthrough() {
 /// 子端点回退路径：组内平台无 OpenAIResponses endpoint → 取首个 enabled 平台 base_url。
 #[tokio::test]
 async fn responses_subendpoint_fallback_first_enabled_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, r#"{"id":"resp_fb","object":"response"}"#).await;
     let state = make_state(test_db().await).await;
     // setup_group_with_upstream 注册的是 Anthropic 平台，无 OpenAIResponses endpoint → 走回退
@@ -2424,6 +2479,7 @@ async fn responses_subendpoint_fallback_first_enabled_platform() {
 /// 子端点：组内无任何 enabled 平台 → 503。
 #[tokio::test]
 async fn responses_subendpoint_no_platform_503() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     aidog_db::create_group(
         &state.db,
@@ -2439,6 +2495,7 @@ async fn responses_subendpoint_no_platform_503() {
 /// 子端点：上游不可达(连接被 reset) → 502 Bad Gateway。
 #[tokio::test]
 async fn responses_subendpoint_upstream_unreachable_502() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     // 用本地 reset stub 替代死端口 TCP（避免真发起 connect 占 FD + 依赖宿主网络栈）。
     let upstream = spawn_reset_upstream().await;
@@ -2504,6 +2561,7 @@ async fn disable_platform_named(state: &Arc<ProxyState>, name: &str) {
 /// 未配白名单的组零变化。
 #[tokio::test]
 async fn whitelist_responses_subendpoints_all_methods() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, r#"{"id":"resp_1","object":"response"}"#).await;
     setup_multi_platform_group(
@@ -2566,6 +2624,7 @@ async fn whitelist_responses_subendpoints_all_methods() {
 /// 票 06 缺口收口：组内有透传平台时 responses 子端点先被透传路径认领，同样受白名单约束。
 #[tokio::test]
 async fn whitelist_responses_subendpoint_on_passthrough_group_417() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, seen) = spawn_recording_upstream(r#"{"id":"resp_1"}"#).await;
     let state = make_state(test_db().await).await;
     setup_passthrough_platform_group_extra(&state, "gkprs", &upstream, WL_CC_EXTRA).await;
@@ -2599,6 +2658,7 @@ async fn whitelist_responses_subendpoint_on_passthrough_group_417() {
 /// 字面单平台组被拦 → 403。blocked_reason 恒为 client_not_allowed（responses 只认 enabled，无「真混合」形态，混合 503 见聊天路径）。
 #[tokio::test]
 async fn whitelist_responses_fallthrough_degenerate_and_mixed() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, r#"{"id":"resp_1"}"#).await;
     setup_multi_platform_group(
@@ -2665,6 +2725,7 @@ fn ws_handshake_req(gk: &str, ua: Option<&str>) -> Request {
 /// 单透传平台即「等效退化形态」：select_candidates 单平台短路绕过过滤，由 ws.rs 对选中平台再判。
 #[tokio::test]
 async fn whitelist_ws_handshake_rejects_417_and_allows() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let dead = spawn_reset_upstream().await;
     setup_passthrough_platform_group_extra(&state, "gkws", &dead, WL_CC_EXTRA).await;
@@ -2713,6 +2774,7 @@ const OV_UA: &str = "OpenViking/0.5.2 (darwin)";
 /// 内置认出（curl）即使规则含 curl 也拒（内置优先）；claude-cli 被内置认出且未勾 → 拒。
 #[tokio::test]
 async fn ua_rules_multi_platform_group() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(
@@ -2743,6 +2805,7 @@ async fn ua_rules_multi_platform_group() {
 /// 多平台组：A 规则命中 → 两平台都在；A 规则不命中被拦 → 落到未配白名单的 B。
 #[tokio::test]
 async fn ua_rules_multi_platform_fallthrough() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(
@@ -2774,6 +2837,7 @@ async fn ua_rules_multi_platform_fallthrough() {
 /// 勾选 + 规则并存：勾的内置放行，规则放行未知；其余拒。
 #[tokio::test]
 async fn ua_rules_combined_with_ticked_clients() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(&state, "gkurc", &[("A", &up, UA_RULE_PLUS_CC_EXTRA)]).await;
@@ -2795,6 +2859,7 @@ async fn ua_rules_combined_with_ticked_clients() {
 /// 字面单平台组（len==1，单平台短路路径）与等效退化形态（多平台组只剩 1 个可用平台）分开验证。
 #[tokio::test]
 async fn ua_rules_literal_single_and_degenerate_single() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(&state, "gkurl", &[("A", &up, UA_RULE_EXTRA)]).await;
@@ -2855,6 +2920,7 @@ async fn ua_rules_literal_single_and_degenerate_single() {
 /// 单平台 + status bypass：白名单规则优先级高于 bypass。
 #[tokio::test]
 async fn ua_rules_beat_status_bypass_single_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(&state, "gkurb", &[("A", &up, UA_RULE_EXTRA)]).await;
@@ -2880,6 +2946,7 @@ async fn ua_rules_beat_status_bypass_single_platform() {
 /// responses 子端点路径认规则。
 #[tokio::test]
 async fn ua_rules_responses_subendpoints() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, r#"{"id":"resp_1","object":"response"}"#).await;
     setup_multi_platform_group(
@@ -2911,6 +2978,7 @@ async fn ua_rules_responses_subendpoints() {
 /// 透传平台（聊天路径）与 WebSocket 握手路径认规则。
 #[tokio::test]
 async fn ua_rules_passthrough_chat_and_ws() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, seen) = spawn_recording_upstream(r#"{"id":"x"}"#).await;
     let state = make_state(test_db().await).await;
     setup_passthrough_platform_group_extra(&state, "gkurp", &upstream, UA_RULE_EXTRA).await;
@@ -3280,6 +3348,7 @@ async fn spawn_truncating_sse_upstream() -> String {
 /// 修复前 is_last_candidate=true 直接落 502（DB 实证 2763/2771 条 502 的 retry_count 全为 0）。
 #[tokio::test]
 async fn transport_error_retries_same_platform_then_succeeds() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_flaky_upstream(1).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkflaky", &upstream).await;
@@ -3315,6 +3384,7 @@ async fn transport_error_retries_same_platform_then_succeeds() {
 /// "error sending request for url (...)"，那句在 2771 条 502 里完全一致、零诊断价值）。
 #[tokio::test]
 async fn transport_error_exhausted_logs_error_chain() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_flaky_upstream(usize::MAX).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkdead", &upstream).await;
@@ -3354,6 +3424,7 @@ async fn transport_error_exhausted_logs_error_chain() {
 /// 2231 条 output_tokens=0 且 body 停在半截 JSON —— 全是被掐断却记成成功的流。
 #[tokio::test]
 async fn truncated_stream_logs_502_not_200() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_truncating_sse_upstream().await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gktrunc", &upstream).await;
@@ -3490,6 +3561,7 @@ async fn setup_gemini_passthrough_group(state: &Arc<ProxyState>, gk: &str, base_
 /// 且 body 不含顶层 `model` 键（Gemini generateContent 规范无此字段，多送会被判未知字段）。
 #[tokio::test]
 async fn gemini_passthrough_uses_remapped_model_in_path_not_body() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, rec) = spawn_recording_upstream(GEMINI_OK).await;
     let state = make_state(test_db().await).await;
     setup_gemini_passthrough_group(&state, "gkgem", &upstream).await;
@@ -3532,6 +3604,7 @@ async fn gemini_passthrough_uses_remapped_model_in_path_not_body() {
 
 #[tokio::test]
 async fn stage_prepare_send_preserves_remapped_body_and_upstream_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, rec) = spawn_recording_upstream(GEMINI_OK).await;
     let state = make_state(test_db().await).await;
     setup_gemini_passthrough_group(&state, "stage-seam", &upstream).await;
@@ -3589,6 +3662,7 @@ async fn stage_prepare_send_preserves_remapped_body_and_upstream_log() {
 
 #[tokio::test]
 async fn gemini_cross_protocol_usage_is_logged_and_response_is_converted() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, _rec) = spawn_recording_upstream(GEMINI_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_platform(&state, "gem-cross", Protocol::Gemini, &upstream, "").await;
@@ -3741,6 +3815,7 @@ async fn agg_counts(db: &aidog_db::Db, gk: &str) -> (i64, i64) {
 /// 修复前实测：3×500 + 3×400 → 0 条事件、done=0、stats_agg_hourly 零行。
 #[tokio::test]
 async fn upstream_non_success_marks_done_and_enters_stats_agg() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for (upstream_status, gk) in [(500u16, "gkdone500"), (400u16, "gkdone400")] {
         let upstream = spawn_stub_upstream(upstream_status, r#"{"error":"boom"}"#).await;
         let state = make_state(test_db().await).await;
@@ -3772,6 +3847,7 @@ async fn upstream_non_success_marks_done_and_enters_stats_agg() {
 /// timeout 分支 sleep 600s 不可测，与 http_error 共用同一形状，不单测。
 #[tokio::test]
 async fn mock_platform_terminal_logs_are_done() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let cases = [
         (
             "gkmkerr",
@@ -3831,6 +3907,7 @@ fn count_tokens_request(gk: &str) -> Request {
 /// 本修复只让日志页对它实时刷新。
 #[tokio::test]
 async fn count_tokens_terminal_logs_are_done() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for (upstream_status, upstream_body, gk) in [
         (200u16, r#"{"input_tokens":42}"#, "gkct200"),
         (500u16, r#"{"error":"unsupported"}"#, "gkctfb"),
@@ -3853,6 +3930,7 @@ async fn count_tokens_terminal_logs_are_done() {
 /// responses 子端点：上游正常响应 / 上游连不上（502）两条终态路径都 done=1。
 #[tokio::test]
 async fn responses_subendpoint_terminal_logs_are_done() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for (gk, upstream, want) in [
         (
             "gkrsok",
@@ -3912,6 +3990,7 @@ async fn spawn_stub_devin(session_status: &'static str) -> String {
 /// devin 的四条终态路径（配置错误统一出口 / 会话 error / 非流式 exit / 伪流式）都 done=1。
 #[tokio::test]
 async fn devin_terminal_logs_are_done() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const ORG: &str = r#"{"devin":{"org_id":"org_1"}}"#;
     let ok_upstream = spawn_stub_devin("exit").await;
     let err_upstream = spawn_stub_devin("error").await;
@@ -4077,6 +4156,7 @@ const OR_RESPONSE: &str = r#"{"id":"gen_1","provider":"openrouter","model":"jev-
 /// R10 URL + R8 model 改写 + R12 剥离 + R14 usage.cost 采用，全链路。
 #[tokio::test]
 async fn decision_request_end_to_end() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, hits) = spawn_decision_upstream(vec![(200, OR_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     setup_decision_group(
@@ -4148,6 +4228,7 @@ async fn decision_request_end_to_end() {
 /// `server_tool_use` 按次计数（本票已提取入库），本地也不重算、不叠加按次项。
 #[tokio::test]
 async fn decision_upstream_cost_wins_over_tool_counts() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let resp_body = r#"{"id":"g1","provider":"p","model":"jev-1.13","answers":[],"usage":{"input_tokens":1000,"output_tokens":50,"cost":0.000125,"server_tool_use":{"web_search_requests":100}}}"#;
     let (upstream, _hits) = spawn_decision_upstream(vec![(200, resp_body)]).await;
     let state = make_state(test_db().await).await;
@@ -4187,6 +4268,7 @@ async fn decision_upstream_cost_wins_over_tool_counts() {
 /// registry 标 `free: true` → 0；全 0 价未标 free 视同未定价 → PriceSyncSettings 默认价（3 $/M）。
 #[tokio::test]
 async fn decision_upstream_zero_cost_uses_registry_price() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let resp_body = r#"{"model":"jev-1.13","answers":[],"usage":{"input_tokens":1000,"output_tokens":0,"cost":0}}"#;
     for (gk, price, expected) in [
         ("gkz1", r#"{"input":4.2e-8,"output":0}"#, 1000.0 * 4.2e-8),
@@ -4245,6 +4327,7 @@ async fn decision_upstream_zero_cost_uses_registry_price() {
 /// R14 回落：无 usage.cost → registry 价 × input_tokens（output 价 0）。
 #[tokio::test]
 async fn decision_cost_falls_back_to_registry_price() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let resp_body = r#"{"id":"x","provider":"y","model":"jev-1.13","answers":[],"usage":{"input_tokens":1000,"output_tokens":0}}"#;
     let (upstream, _hits) = spawn_decision_upstream(vec![(200, resp_body)]).await;
     let state = make_state(test_db().await).await;
@@ -4303,6 +4386,7 @@ async fn decision_cost_falls_back_to_registry_price() {
 /// R13：上游 529 → 换下个候选平台成功。
 #[tokio::test]
 async fn decision_529_fails_over_to_next_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up1, hits1) = spawn_decision_upstream(vec![(529, r#"{"error":"overloaded"}"#)]).await;
     let (up2, hits2) = spawn_decision_upstream(vec![(200, OR_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
@@ -4395,6 +4479,7 @@ async fn decision_529_fails_over_to_next_platform() {
 /// R7：分组无决策平台 → 400 + proxy_log blocked_by/blocked_reason。
 #[tokio::test]
 async fn decision_no_platform_400_and_audit_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gknone", "https://example.invalid").await;
 
@@ -4410,6 +4495,7 @@ async fn decision_no_platform_400_and_audit_log() {
 /// R3 端到端：聊天请求打到只有纯决策平台的分组 → 404 + blocked_reason=no_chat_platform。
 #[tokio::test]
 async fn chat_no_chat_platform_404_and_audit_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_decision_group(
         &state,
@@ -4498,6 +4584,7 @@ async fn setup_two_decision_platforms(state: &Arc<ProxyState>, gk: &str, up1: &s
 /// R13：决策路径上游 429 / 401 换下个候选；400 / 422 是请求硬错，不换平台直接回给客户端。
 #[tokio::test]
 async fn decision_upstream_4xx_handling() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for (code, fails_over) in [(429u16, true), (401, true), (400, false), (422, false)] {
         let gk = format!("gk4xx{code}");
         let (up1, hits1) =
@@ -4537,6 +4624,7 @@ async fn decision_upstream_4xx_handling() {
 /// 日志开关全关：决策请求的用户侧 / 上游侧 body 都不入库，只留元数据。
 #[tokio::test]
 async fn decision_log_switches_off_drop_bodies() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, _hits) = spawn_decision_upstream(vec![(200, OR_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     setup_decision_group(
@@ -4593,6 +4681,7 @@ async fn set_all_platforms_peak_disabled(state: &Arc<ProxyState>) {
 /// 决策路径高峰禁用对齐聊天路径：503 + blocked_reason='peak'（不是 400）。
 #[tokio::test]
 async fn decision_peak_disabled_503_and_audit_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_decision_group(
         &state,
@@ -4620,6 +4709,7 @@ async fn decision_peak_disabled_503_and_audit_log() {
 /// 聊天路径高峰禁用（共用 route_fail_response 后行为不变）：503 + blocked_reason='peak'。
 #[tokio::test]
 async fn chat_peak_disabled_503_and_audit_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkchatpeak", "https://example.invalid").await;
     set_all_platforms_peak_disabled(&state).await;
@@ -4642,6 +4732,7 @@ async fn chat_peak_disabled_503_and_audit_log() {
 /// 高峰禁用开关再关掉（extra 移除 disable_during_peak 键，前端 false=删键语义）后恢复路由。
 #[tokio::test]
 async fn chat_peak_disabled_toggle_off_restores_routing() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_group_with_upstream(&state, "gkpeakoff", &upstream).await;
@@ -4705,6 +4796,7 @@ async fn chat_peak_disabled_toggle_off_restores_routing() {
 /// DB 直写脏值模拟降级读新数据（UpdatePlatform API 走 Option<Protocol>，写不进枚举外值）。
 #[tokio::test]
 async fn chat_unknown_protocol_500_and_audit_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkunknown", "https://example.invalid").await;
     for p in aidog_db::list_platforms(&state.db).await.unwrap() {
@@ -4793,6 +4885,7 @@ async fn setup_passthrough_platform_group_extra(
 /// 能解析出 usage 时照常记 tokens。
 #[tokio::test]
 async fn passthrough_platform_relays_unparseable_requests_verbatim() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const OPENAI_USAGE: &str = r#"{"id":"x","usage":{"prompt_tokens":7,"completion_tokens":2}}"#;
     let (upstream, seen) = spawn_recording_upstream(OPENAI_USAGE).await;
     let state = make_state(test_db().await).await;
@@ -4860,6 +4953,7 @@ async fn spawn_hit_counting_proxy() -> (std::net::SocketAddr, Arc<std::sync::ato
 /// others_enabled=false：平台开 → 走代理；平台无开关 → 直连上游（不跟随其它请求开关）。
 #[tokio::test]
 async fn passthrough_platform_extra_proxy_switch() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use crate::gateway::models::ProxyClientSettings;
     use std::sync::atomic::Ordering;
 
@@ -4970,6 +5064,7 @@ fn request_with(uri: &str, headers: &[(&str, &str)]) -> Request {
 /// 404 文本只进用户侧两列，上游侧留空（没发生上游请求）。
 #[tokio::test]
 async fn no_group_404_records_user_side_request_and_response() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     set_log_settings(
         &state,
@@ -5017,6 +5112,7 @@ async fn no_group_404_records_user_side_request_and_response() {
 /// WS 握手路径（不经 handle_proxy_core）也要识别入站客户端并记原始 UA。
 #[tokio::test]
 async fn ws_handshake_records_client_and_user_agent() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let req = HttpRequest::builder()
         .method("GET")
@@ -5038,6 +5134,7 @@ async fn ws_handshake_records_client_and_user_agent() {
 /// （Authorization 里是客户端自带的上游 key，x-api-key 才是分组密钥）。
 #[tokio::test]
 async fn default_key_channels_resolve_group_first_match() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkch", &upstream).await;
@@ -5068,6 +5165,7 @@ async fn default_key_channels_resolve_group_first_match() {
 /// 其它凭证头一律剥。
 #[tokio::test]
 async fn passthrough_replaces_key_in_the_channel_client_used() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, seen) = spawn_header_recording_upstream(r#"{"ok":true}"#).await;
     let state = make_state(test_db().await).await;
     setup_passthrough_platform_group(&state, "gkpt", &upstream).await;
@@ -5138,6 +5236,7 @@ async fn passthrough_replaces_key_in_the_channel_client_used() {
 /// 日志里该头值脱敏。
 #[tokio::test]
 async fn passthrough_auth_config_doubles_as_inbound_key_channel() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, seen) = spawn_header_recording_upstream(r#"{"ok":true}"#).await;
     let state = make_state(test_db().await).await;
     set_log_settings(
@@ -5178,6 +5277,7 @@ async fn passthrough_auth_config_doubles_as_inbound_key_channel() {
 /// ADR 0009 决策 4：自定义通道头与 api-key 不得透给转换路径的上游（装的是分组密钥）。
 #[tokio::test]
 async fn convert_path_strips_key_channel_headers() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, seen) = spawn_header_recording_upstream(ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkconv", &upstream).await;
@@ -5238,6 +5338,7 @@ async fn create_plain_platform(
 /// 候选须含两个 Enabled 平台，否则命中 sole_platform 单启用短路。
 #[tokio::test]
 async fn routing_snapshot_records_excluded_candidates() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     let live = create_plain_platform(&state, "live", &upstream).await;
@@ -5325,6 +5426,7 @@ async fn routing_snapshot_records_excluded_candidates() {
 /// 连接建立后被重置，不算 connect_failed，不触发 R3 死站联动。
 #[tokio::test]
 async fn routing_snapshot_marks_skipped_dead_upstream() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let p1 = create_plain_platform(&state, "d1", "http://127.0.0.1:1").await;
     let p2 = create_plain_platform(&state, "d2", "http://127.0.0.1:1").await;
@@ -5390,6 +5492,7 @@ async fn routing_snapshot_marks_skipped_dead_upstream() {
 /// 三文件库 fixture（platform 冷却状态跨库，db-pool-routing.md）；上游为不可达占位，路由层即拦。
 #[tokio::test]
 async fn chat_all_quota_cooled_402_and_audit_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
     let p1 = create_plain_platform(&state, "q1", "http://127.0.0.1:1").await;
@@ -5456,6 +5559,7 @@ async fn chat_all_quota_cooled_402_and_audit_log() {
 /// 同上但 openai 入站（/v1/chat/completions）→ body 无 anthropic 外壳，`{"error":{...}}`。
 #[tokio::test]
 async fn chat_all_quota_cooled_402_openai_shape() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
     let p1 = create_plain_platform(&state, "qo1", "http://127.0.0.1:1").await;
@@ -5516,6 +5620,7 @@ async fn chat_all_quota_cooled_402_openai_shape() {
 /// 组 ≥2、两平台均声明 m1（直通链 len>1 guard）。
 #[tokio::test]
 async fn chat_direct_model_all_quota_cooled_402() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
     setup_group_with_upstream(&state, "gkdirquota", "https://example.invalid").await;
@@ -5626,6 +5731,7 @@ async fn chat_direct_model_all_quota_cooled_402() {
 /// 直通模型混合原因（额度冷却 + 手动 Disabled）→ 仍 503 direct_model_unavailable。
 #[tokio::test]
 async fn chat_direct_model_mixed_reason_still_503() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
     setup_group_with_upstream(&state, "gkdirmix", "https://example.invalid").await;
@@ -5730,6 +5836,7 @@ async fn chat_direct_model_mixed_reason_still_503() {
 /// 三文件库 fixture（proxy_log / platform split 表，db-pool-routing.md）。
 #[tokio::test]
 async fn chat_direct_model_unavailable_503_and_audit_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
     setup_group_with_upstream(&state, "gkdirectfail", "https://example.invalid").await;
@@ -5956,6 +6063,7 @@ fn embedding_entry(price: &str) -> ModelEntry {
 /// 路径 /embeddings、model 被槽位覆盖、其它字段原样、Authorization 为平台 key、响应 model 回写、usage 入账。
 #[tokio::test]
 async fn embedding_request_end_to_end() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, EMB_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -6021,6 +6129,7 @@ async fn embedding_request_end_to_end() {
 /// 计费口径：registry 价 / free:true / 全 0 价未标 free → 兜底价。
 #[tokio::test]
 async fn embedding_cost_registry_free_and_fallback() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for (gk, price, expected) in [
         ("gke1", r#"{"input":2e-8,"output":0}"#, 8.0 * 2e-8),
         ("gke2", r#"{"free":true,"input":0,"output":0}"#, 0.0),
@@ -6056,6 +6165,7 @@ async fn embedding_cost_registry_free_and_fallback() {
 /// 三种成因：槽位未配 / 槽位纯空白 / 非 OpenAI 系协议平台。
 #[tokio::test]
 async fn embedding_no_candidate_404_and_audit_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
     let (up, hits) = spawn_embedding_upstream(vec![]).await;
@@ -6086,6 +6196,7 @@ async fn embedding_no_candidate_404_and_audit_log() {
 /// 三平台：槽位为空的被排除；首个 529 故障转移到第二个。
 #[tokio::test]
 async fn embedding_skips_empty_slot_and_fails_over() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up_empty, hits_empty) = spawn_embedding_upstream(vec![]).await;
     let (up1, hits1) = spawn_embedding_upstream(vec![(529, r#"{"error":"overloaded"}"#)]).await;
     let (up2, hits2) = spawn_embedding_upstream(vec![(200, EMB_RESPONSE)]).await;
@@ -6120,6 +6231,7 @@ async fn embedding_skips_empty_slot_and_fails_over() {
 /// 非 JSON body → 400（不走 openai messages 解析）。
 #[tokio::test]
 async fn embedding_non_json_body_400() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![]).await;
     let state = make_state(test_db().await).await;
     setup_embedding_group(
@@ -6166,6 +6278,7 @@ fn rerank_entry(price: &str) -> ModelEntry {
 /// 响应 model 回写、usage 入账、日志协议标签 rerank。
 #[tokio::test]
 async fn rerank_request_end_to_end() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, RR_JINA)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -6222,6 +6335,7 @@ async fn rerank_request_end_to_end() {
 /// unit:"request" → unit_price × search_units（缺省 1 次），Cohere tokens 记 0，上游若返回 token 照记。
 #[tokio::test]
 async fn rerank_cost_matrix() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let cases: [(&str, &str, &str, f64, i32); 7] = [
         (
             "gkr1",
@@ -6306,6 +6420,7 @@ async fn rerank_cost_matrix() {
 /// spawn_estimate 在后台，轮询 estimate_count（有界）等落库。
 #[tokio::test]
 async fn aux_request_deducts_balance_by_est_cost() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     async fn run(
         gk: &str,
         path: &str,
@@ -6426,6 +6541,7 @@ async fn aux_request_deducts_balance_by_est_cost() {
 /// 纯 token 计价条目 token 全 0 照旧跳过（不扣费、不进预估链），无双扣。
 #[tokio::test]
 async fn chat_per_request_price_no_usage_deducts_once() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const NO_USAGE_OK: &str = r#"{"id":"msg_1","type":"message","role":"assistant","model":"claude-3","content":[{"type":"text","text":"hi"}],"stop_reason":"end_turn"}"#;
     async fn run(gk: &str, price: &str) -> aidog_db::models::Platform {
         let upstream = spawn_stub_upstream(200, NO_USAGE_OK).await;
@@ -6526,6 +6642,7 @@ async fn chat_per_request_price_no_usage_deducts_once() {
 /// 无候选 → 404 + no_rerank_platform（槽位空 / 非 OpenAI 系 / 只配了 embedding 槽）。
 #[tokio::test]
 async fn rerank_no_candidate_404_and_audit_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
     let (up, hits) = spawn_embedding_upstream(vec![]).await;
@@ -6566,6 +6683,7 @@ async fn rerank_no_candidate_404_and_audit_log() {
 /// 同一平台两槽都配：embedding / rerank 请求各取各自槽位，互不串。
 #[tokio::test]
 async fn embedding_and_rerank_slots_do_not_cross() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, EMB_RESPONSE), (200, RR_JINA)]).await;
     let state = make_state(test_db().await).await;
     let both = PlatformModels {
@@ -6600,6 +6718,7 @@ async fn embedding_and_rerank_slots_do_not_cross() {
 /// （≠ actual_model）。用三文件库 + 另开一个 Db 句柄读回（写后重开级断言，防错库路由）。
 #[tokio::test]
 async fn client_and_req_model_land_in_log_and_stats_agg() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_stub_upstream(200, ANTHROPIC_OK).await; // 响应 model = "claude-3"
     let (db, dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
@@ -6716,6 +6835,7 @@ const PEAK_ALL_DAY_EXTRA: &str =
 /// claude_code 与其变体命中 → 200；无 UA → 403。
 #[tokio::test]
 async fn whitelist_all_blocked_417_and_hit_matrix() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(
@@ -6773,6 +6893,7 @@ async fn whitelist_all_blocked_417_and_hit_matrix() {
 /// A 白名单拦下、B 未配 → 请求落到 B；未配白名单的存量组行为不变。
 #[tokio::test]
 async fn whitelist_falls_through_to_unrestricted_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(&state, "gkfall", &[("A", &up, WL_CC_EXTRA), ("B", &up, "")]).await;
@@ -6804,6 +6925,7 @@ async fn whitelist_falls_through_to_unrestricted_platform() {
 /// 白名单与其他排除原因（高峰禁用）并存 → 503，blocked_reason 为 client_not_allowed_mixed。
 #[tokio::test]
 async fn whitelist_mixed_with_peak_disabled_503() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(
@@ -6876,6 +6998,7 @@ async fn assert_client_417_log(state: &Arc<ProxyState>, gk: &str, ua: &str) {
 /// guard 在短路之内：白名单拦下 → 403，不得静默打到唯一平台；放行 UA 照常 200。
 #[tokio::test]
 async fn whitelist_degenerate_single_enabled_returns_417() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(&state, "gkdeg", &[("A", &up, WL_CC_EXTRA), ("B", &up, "")]).await;
@@ -6898,6 +7021,7 @@ async fn whitelist_degenerate_single_enabled_returns_417() {
 /// 字面单平台组（len==1）：403；放行 UA 200；无白名单存量不变。与等效退化形态分开验证。
 #[tokio::test]
 async fn whitelist_literal_single_platform_group_417() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(&state, "gklit", &[("A", &up, WL_CC_EXTRA)]).await;
@@ -6929,6 +7053,7 @@ async fn whitelist_literal_single_platform_group_417() {
 /// status bypass：单平台 auto_disabled 本会无视状态强制请求；白名单优先级高于 bypass。
 #[tokio::test]
 async fn whitelist_beats_status_bypass_single_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(&state, "gkbyp", &[("A", &up, WL_CC_EXTRA)]).await;
@@ -6955,6 +7080,7 @@ async fn whitelist_beats_status_bypass_single_platform() {
 /// 单平台组 + 高峰禁用 + 白名单：既有硬停先判（与多平台路径同位次），错误码仍为 peak_disabled 503。
 #[tokio::test]
 async fn whitelist_single_platform_with_peak_disabled_keeps_peak_error() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let extra = r#"{"allowed_clients":["claude_code"],"disable_during_peak":true,"peak":[{"start_hour":0,"end_hour":24,"multiplier":1.5}]}"#;
@@ -6972,6 +7098,7 @@ async fn whitelist_single_platform_with_peak_disabled_keeps_peak_error() {
 /// 其余不可用 → 沿用 direct_model_unavailable（503）。
 #[tokio::test]
 async fn whitelist_direct_model_chain() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let direct_wl = r#"{"direct_models":["claude-3"],"allowed_clients":["claude_code"]}"#;
@@ -7027,6 +7154,7 @@ async fn whitelist_direct_model_chain() {
 /// models 探测端点不受约束；无白名单存量不变。
 #[tokio::test]
 async fn whitelist_constrains_passthrough_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const OK: &str = r#"{"id":"x"}"#;
     let (upstream, seen) = spawn_recording_upstream(OK).await;
     let state = make_state(test_db().await).await;
@@ -7099,6 +7227,7 @@ async fn whitelist_constrains_passthrough_platform() {
 /// 槽位筛选），无 UA（认不出）→ 整组被白名单拦下 → 403 + 审计行；放行 UA 不在本例（无头请求）。
 #[tokio::test]
 async fn whitelist_constrains_aux_and_decision_routes() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, EMB_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     let both = PlatformModels {
@@ -7889,6 +8018,7 @@ async fn setup_aux_chain(
 /// 单平台组与等效单平台（第二个平台槽位为空被剔除）各一遍。
 #[tokio::test]
 async fn aux_model_error_switches_to_next_model() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for kind in AUX_KINDS {
         for equivalent in [false, true] {
             let (up, hits) =
@@ -7922,6 +8052,7 @@ async fn aux_model_error_switches_to_next_model() {
 /// 服务类错误（429）不换模型，直接换平台：上游 1 只收到 m-a 一次，上游 2 从 m-a 起。
 #[tokio::test]
 async fn aux_service_error_switches_platform_not_model() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for kind in AUX_KINDS {
         let (up1, hits1) = spawn_embedding_upstream(vec![(429, E429)]).await;
         let (up2, hits2) = spawn_embedding_upstream(vec![(200, kind.ok_body())]).await;
@@ -7946,6 +8077,7 @@ async fn aux_service_error_switches_platform_not_model() {
 /// 链长 1 回归：模型类错误无下一个模型可换，行为同改造前（上游只收到一次，错误回客户端）。
 #[tokio::test]
 async fn aux_chain_len_one_does_not_switch() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for kind in AUX_KINDS {
         let (up, hits) =
             spawn_embedding_upstream(vec![(404, E404_MODEL), (200, kind.ok_body())]).await;
@@ -8065,6 +8197,7 @@ async fn stream_usage_body(resp: axum::response::Response) -> String {
 /// input/output/cache 与上游一致，[DONE] 在 usage 块之后。
 #[tokio::test]
 async fn cross_protocol_stream_usage_openai_client_include_usage() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_unified_upstream(200, "text/event-stream", SSE_ANTHROPIC_USAGE).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gk71a", &upstream).await;
@@ -8093,6 +8226,7 @@ async fn cross_protocol_stream_usage_openai_client_include_usage() {
 /// anthropic 上游 → openai 客户端（未带 include_usage）：无 usage 块，[DONE] 照常收尾。
 #[tokio::test]
 async fn cross_protocol_stream_usage_openai_client_without_include_usage() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_unified_upstream(200, "text/event-stream", SSE_ANTHROPIC_USAGE).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gk71b", &upstream).await;
@@ -8116,6 +8250,7 @@ async fn cross_protocol_stream_usage_openai_client_without_include_usage() {
 /// （input 10 / output 9 / cache_read 6 / cache_creation 2），message_stop 恰一次。
 #[tokio::test]
 async fn cross_protocol_stream_usage_anthropic_client_message_delta() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_unified_upstream(200, "text/event-stream", SSE_ANTHROPIC_USAGE).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gk71c", &upstream).await;
@@ -8238,6 +8373,7 @@ async fn ratelimit_degenerate_single_enabled_503() {
 /// 用户故事 4：并发上限 + 释放。两个重叠请求：一个占 A、另一个换 B；结束后 A 释放可再用。
 #[tokio::test]
 async fn ratelimit_concurrency_limits_and_releases() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_slow_upstream(300).await;
     setup_multi_platform_group(
@@ -8280,6 +8416,7 @@ async fn ratelimit_concurrency_limits_and_releases() {
 /// 并发释放覆盖流式断连：单平台组并发 1，流式请求在途 → 第二个 429；客户端丢弃响应后释放 → 再次 200。
 #[tokio::test]
 async fn ratelimit_concurrency_released_on_stream_disconnect() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let hang = spawn_hanging_sse_upstream().await;
     setup_multi_platform_group(
@@ -8304,6 +8441,7 @@ async fn ratelimit_concurrency_released_on_stream_disconnect() {
 /// 后续小请求才得以继续；累计到 >= 20 后被挡。
 #[tokio::test]
 async fn ratelimit_tpm_reserve_then_settle_to_usage() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(
@@ -8389,6 +8527,7 @@ fn oversize_chat_body() -> String {
 /// （旧：筛选估算 0 放行，begin 必败，末候选回无 blocked_reason 的通用 503）。
 #[tokio::test]
 async fn ratelimit_tpm_oversize_request_single_platform_503_rate_limit() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(
@@ -8418,6 +8557,7 @@ async fn ratelimit_tpm_oversize_request_single_platform_503_rate_limit() {
 /// 同上，等效单平台组（多平台组只剩 1 个 Enabled）。
 #[tokio::test]
 async fn ratelimit_tpm_oversize_request_equivalent_single_503_rate_limit() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(
@@ -8443,6 +8583,7 @@ async fn ratelimit_tpm_oversize_request_equivalent_single_503_rate_limit() {
 /// aux（embedding / rerank / jev）同样占限频名额：rpm=1 → 第二个请求 429 + rate_limit（路由层整组限频同语义）。
 #[tokio::test]
 async fn ratelimit_embedding_takes_slot_rpm1() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, _hits) =
         spawn_embedding_upstream(vec![(200, EMB_RESPONSE), (200, EMB_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
@@ -8505,6 +8646,7 @@ const HI: &str = r#"{"model":"claude-3","messages":[{"role":"user","content":"hi
 
 #[tokio::test]
 async fn registry_code_rate_limit_cools_platform_to_minute_boundary() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _zhipu = aidog_db::test_support::zhipu_cache().await; // glm 码义随智谱包
     let up = spawn_stub_upstream(
         429,
@@ -8527,6 +8669,7 @@ async fn registry_code_rate_limit_cools_platform_to_minute_boundary() {
 
 #[tokio::test]
 async fn registry_code_overloaded_is_service_class_fails_over_with_rate_limit_cooldown() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _zhipu = aidog_db::test_support::zhipu_cache().await; // glm 码义随智谱包
     let bad = spawn_stub_upstream(
         400,
@@ -8558,6 +8701,7 @@ async fn registry_code_overloaded_is_service_class_fails_over_with_rate_limit_co
 
 #[tokio::test]
 async fn undeclared_code_keeps_old_behaviour() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     // glm 未声明 9999；anthropic 平台没有任何码义——同样的 1302 body 不得触发冷却
     let up = spawn_stub_upstream(429, r#"{"error":{"code":"9999","message":"x"}}"#).await;
     let up2 = spawn_stub_upstream(429, r#"{"error":{"code":"1302","message":"x"}}"#).await;
@@ -8580,6 +8724,7 @@ const RC01_BODY: &str =
 /// 单平台短路（字面 / 等效）端到端：快照带 shortcut 标记。
 #[tokio::test]
 async fn rc01_single_platform_shortcut_in_log_snapshot() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkrc1", &up).await;
@@ -8618,6 +8763,7 @@ async fn rc01_single_platform_shortcut_in_log_snapshot() {
 /// 最大尝试次数=2 + 4 个全失败平台：第 3、4 个入选候选因总次数用尽未尝试，快照可读出上限与原因。
 #[tokio::test]
 async fn rc01_max_retries_truncation_in_log_snapshot() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up = spawn_stub_upstream(500, r#"{"error":"boom"}"#).await;
     let state = make_state(test_db().await).await;
     setup_multi_platform_group(
@@ -8663,6 +8809,7 @@ async fn rc01_max_retries_truncation_in_log_snapshot() {
 /// 路由失败（全部候选手动禁用）：快照带 eval_ms。
 #[tokio::test]
 async fn rc01_route_failure_snapshot_has_eval_ms() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_multi_platform_group(&state, "gkrc3", &[("FA", &up, ""), ("FB", &up, "")]).await;
@@ -8685,6 +8832,7 @@ async fn rc01_route_failure_snapshot_has_eval_ms() {
 /// 透传平台认领成功（解析失败分流 + count_tokens 子端点分流两条路径）：写快照。
 #[tokio::test]
 async fn rc01_passthrough_claim_writes_snapshot() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const OK: &str = r#"{"id":"x","usage":{"prompt_tokens":7,"completion_tokens":2}}"#;
     let (upstream, _seen) = spawn_recording_upstream(OK).await;
     let state = make_state(test_db().await).await;
@@ -8720,6 +8868,7 @@ async fn rc01_passthrough_claim_writes_snapshot() {
 /// （单候选组触发本地网络保护，不计熔断）。
 #[tokio::test]
 async fn rc02_transport_retry_kind_and_exhausted_class() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up = spawn_flaky_upstream(1).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkrc02a", &up).await;
@@ -8761,6 +8910,7 @@ async fn rc02_transport_retry_kind_and_exhausted_class() {
 /// anthropic-beta 400 剔头重试：被降级的那次 400 标 beta_downgrade，重试成功项为正常。
 #[tokio::test]
 async fn rc02_beta_downgrade_kind() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use axum::routing::any;
     let app = axum::Router::new().fallback(any(|req: HttpRequest<Body>| async move {
         if req.headers().contains_key("anthropic-beta") {
@@ -8844,6 +8994,7 @@ async fn rc02_empty_200_kind_class_and_chain_stop() {
 /// 错误类别 / registry 码义 / 副作用：每行 (协议, 状态码, body, 期望类别, 期望码义, 期望副作用)。
 #[tokio::test]
 async fn rc02_error_class_code_meaning_and_effects() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _zhipu = aidog_db::test_support::zhipu_cache().await; // glm 码义随智谱包
     #[allow(clippy::type_complexity)] // 测试表行，拆 type 反而难读
     let cases: [(Protocol, u16, &'static str, &str, Option<&str>, &[&str]); 5] = [
@@ -9318,6 +9469,7 @@ async fn ra03_dead_base() -> String {
 /// 第 1 次尝试期间 P2 熔断打开 → 第 2 次尝试重排，跳过 P2 直接选 P3（旧固定顺序会去撞 P2）。
 #[tokio::test]
 async fn ra03_aux_state_change_between_attempts_reranks() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use axum::routing::any;
     for kind in AUX_KINDS {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -9373,6 +9525,7 @@ async fn ra03_aux_state_change_between_attempts_reranks() {
 /// 连接失败属服务类：排除整个平台并在尝试记录上标 platform；共享同一 base_url 的兄弟平台在本次请求内跳过（R3）。
 #[tokio::test]
 async fn ra03_aux_connect_failure_excludes_platform_and_dead_siblings() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for kind in AUX_KINDS {
         let dead = ra03_dead_base().await;
         let (up3, h3) = spawn_embedding_upstream(vec![(200, kind.ok_body())]).await;
@@ -9412,6 +9565,7 @@ async fn ra03_aux_connect_failure_excludes_platform_and_dead_siblings() {
 /// 服务类失败排除整个平台（链上第二个模型不再试）+ 每次记一次；模型类失败换同平台下一个模型且不碰平台健康（三库读回）。
 #[tokio::test]
 async fn ra03_aux_service_excludes_platform_model_switches_same_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for kind in AUX_KINDS {
         let (db, _dir) = aidog_db::test_support::three_file_db().await;
         let (up1, h1) = spawn_embedding_upstream(vec![(500, E500_PLAIN); 3]).await;
@@ -9469,6 +9623,7 @@ async fn ra03_aux_service_excludes_platform_model_switches_same_platform() {
 /// 最大尝试次数 3：首平台链 4 个模型全模型类失败 → 只调用 3 次，次平台零调用。
 #[tokio::test]
 async fn ra03_aux_budget_cap_counts_model_switches() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for kind in AUX_KINDS {
         let (up1, h1) = spawn_embedding_upstream(vec![(404, E404_MODEL); 6]).await;
         let (up2, h2) = spawn_embedding_upstream(vec![(200, kind.ok_body())]).await;
@@ -10105,6 +10260,7 @@ fn rc_chat_req(gk: &str) -> Request {
 /// 路由画布修复 1：透传平台转发成功 → attempts 记一条真实 ProxyAttempt（platform / status / 耗时），retry_count 仍 0。
 #[tokio::test]
 async fn rcfix_passthrough_platform_success_records_attempt() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, r#"{"ok":true}"#).await;
     setup_passthrough_platform_group(&state, "gkrcpa", &up).await;
@@ -10124,6 +10280,7 @@ async fn rcfix_passthrough_platform_success_records_attempt() {
 /// 同上：上游 500 与连接失败也各记一条（500 附 `HTTP 500`，连接失败 status=0 + 错误文本）。
 #[tokio::test]
 async fn rcfix_passthrough_platform_failure_records_attempt() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(500, r#"{"e":1}"#).await;
     setup_passthrough_platform_group(&state, "gkrcpf", &up).await;
@@ -10317,6 +10474,7 @@ async fn log_all_sides(state: &Arc<ProxyState>) {
 
 #[tokio::test]
 async fn mw_reversible_nonstream_roundtrip_and_four_side_logs() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use aidog_db::models::MaskMode;
     let _g = PRIVACY_TEST_LOCK.lock().await;
     let state = make_state(test_db().await).await;
@@ -10381,6 +10539,7 @@ async fn mw_reversible_nonstream_roundtrip_and_four_side_logs() {
 
 #[tokio::test]
 async fn mw_reversible_stream_restores_across_chunks() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use aidog_db::models::MaskMode;
     let _g = PRIVACY_TEST_LOCK.lock().await;
     let state = make_state(test_db().await).await;
@@ -10445,6 +10604,7 @@ fn mw_all_secret_rule() -> aidog_db::models::MiddlewareRule {
 
 #[tokio::test]
 async fn mw_all_scope_masks_tool_result_and_restores_to_client() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _g = PRIVACY_TEST_LOCK.lock().await;
     let secret = "sk-proj-abcdefghijklmnop1234";
     let state = make_state(test_db().await).await;
@@ -10492,6 +10652,7 @@ async fn mw_all_scope_masks_tool_result_and_restores_to_client() {
 
 #[tokio::test]
 async fn mw_all_scope_skip_list_reaches_upstream_unchanged() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _g = PRIVACY_TEST_LOCK.lock().await;
     // 每个值都能被密钥通用长随机 token 分支命中（字母数字前缀 + `_`/`-` + 15+ 含数字），
     // 若不在跳过名单里就会被替换。
@@ -10545,6 +10706,7 @@ async fn mw_all_scope_skip_list_reaches_upstream_unchanged() {
 
 #[tokio::test]
 async fn mw_fixed_mask_behaviour_unchanged() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use aidog_db::models::MaskMode;
     let _g = PRIVACY_TEST_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, ANTHROPIC_OK)]).await;
@@ -10575,6 +10737,7 @@ async fn mw_fixed_mask_behaviour_unchanged() {
 
 #[tokio::test]
 async fn mw_two_reversible_rules_second_leaves_placeholder_alone() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use aidog_db::models::MaskMode;
     let _g = PRIVACY_TEST_LOCK.lock().await;
     let state = make_state(test_db().await).await;
@@ -10613,6 +10776,7 @@ async fn mw_two_reversible_rules_second_leaves_placeholder_alone() {
 
 #[tokio::test]
 async fn mw_reversible_failure_is_503_zero_upstream_and_scoped() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use aidog_db::models::MaskMode;
     let _g = PRIVACY_TEST_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, ANTHROPIC_OK)]).await;
@@ -10667,6 +10831,7 @@ fn messages_request_hints(gk: &str, hints: &[(&str, &str)]) -> Request {
 
 #[tokio::test]
 async fn claude_hint_headers_recorded_in_proxy_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_passthrough_group(&state, "gkhint", &up).await;
@@ -10717,6 +10882,7 @@ async fn claude_hint_headers_recorded_in_proxy_log() {
 
 #[tokio::test]
 async fn claude_hint_ids_recorded_in_proxy_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_passthrough_group(&state, "gkhint2", &up).await;
@@ -10795,6 +10961,7 @@ async fn setup_two_groups_recording(state: &Arc<ProxyState>) -> (SeenHeaders, Se
 /// 头指向已存在分组 → 该组胜过 token 定的组；头不转发上游；值 trim。
 #[tokio::test]
 async fn group_header_overrides_token_and_is_not_forwarded() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let (seen_a, seen_b) = setup_two_groups_recording(&state).await;
     let resp = handle_proxy(
@@ -10825,6 +10992,7 @@ async fn group_header_overrides_token_and_is_not_forwarded() {
 /// 头指向不存在的分组 → 同未知 token：404，不回落 token 的组，上游零命中。
 #[tokio::test]
 async fn group_header_unknown_group_404_without_token_fallback() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let (seen_a, seen_b) = setup_two_groups_recording(&state).await;
     let resp = handle_proxy(
@@ -10845,6 +11013,7 @@ async fn group_header_unknown_group_404_without_token_fallback() {
 /// 头缺席 / 空 / 全空白 → 行为不变，仍按 token 定组。
 #[tokio::test]
 async fn group_header_absent_or_blank_keeps_token_behaviour() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let (seen_a, seen_b) = setup_two_groups_recording(&state).await;
     for hdrs in [
@@ -10874,6 +11043,7 @@ async fn group_header_absent_or_blank_keeps_token_behaviour() {
 /// 无任何 token，只带头也能定组（订阅 OAuth Bearer 场景：Authorization 是别的东西）。
 #[tokio::test]
 async fn group_header_alone_selects_group_with_foreign_bearer() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let (_seen_a, seen_b) = setup_two_groups_recording(&state).await;
     let resp = handle_proxy(
@@ -10894,6 +11064,7 @@ async fn group_header_alone_selects_group_with_foreign_bearer() {
 /// 透传平台：头选组后不转发该头；Authorization 里的非分组 key 被剥，换成平台 key。
 #[tokio::test]
 async fn group_header_passthrough_strips_header_and_foreign_auth() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, seen) = spawn_header_recording_upstream(r#"{"ok":true}"#).await;
     let state = make_state(test_db().await).await;
     setup_passthrough_platform_group(&state, "hgpt", &upstream).await;
@@ -10927,6 +11098,7 @@ async fn group_header_passthrough_strips_header_and_foreign_auth() {
 /// /v1/models：头指向的组决定清单来源（透传组 → 原样转发上游），头不转发。
 #[tokio::test]
 async fn group_header_selects_group_for_models_list() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, seen) = spawn_header_recording_upstream(r#"{"data":[]}"#).await;
     let state = make_state(test_db().await).await;
     setup_passthrough_platform_group(&state, "hgm", &upstream).await;
@@ -10946,6 +11118,7 @@ async fn group_header_selects_group_for_models_list() {
 /// WS 握手同一套：头指向未知组 → 404，不回落 token。
 #[tokio::test]
 async fn group_header_unknown_group_ws_404() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let (_a, _b) = setup_two_groups_recording(&state).await;
     let req = HttpRequest::builder()
@@ -11021,6 +11194,7 @@ fn assert_unified_plan(plan: &crate::gateway::estimate::EstCodingPlan) {
 
 #[tokio::test]
 async fn unified_headers_nonstream_200_update_subscription_usage() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_unified_upstream(200, "application/json", ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gku1", &upstream).await;
@@ -11035,6 +11209,7 @@ async fn unified_headers_nonstream_200_update_subscription_usage() {
 
 #[tokio::test]
 async fn unified_headers_stream_200_update_subscription_usage() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let sse = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":0}}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n";
     let upstream = spawn_unified_upstream(200, "text/event-stream", sse).await;
     let state = make_state(test_db().await).await;
@@ -11052,6 +11227,7 @@ async fn unified_headers_stream_200_update_subscription_usage() {
 
 #[tokio::test]
 async fn unified_headers_on_429_update_subscription_usage() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream =
         spawn_unified_upstream(429, "application/json", r#"{"error":"rate limited"}"#).await;
     let state = make_state(test_db().await).await;
@@ -11073,6 +11249,7 @@ const OPENAI_OK_MIN: &str = r#"{"id":"c1","object":"chat.completion","model":"m"
 /// tool_reference 换文字；非流式与流式请求侧一致。
 #[tokio::test]
 async fn tool_search_emulation_anthropic_third_party_passthrough() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, rec) = spawn_recording_upstream(ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkts1", &upstream).await;
@@ -11105,6 +11282,7 @@ async fn tool_search_emulation_anthropic_third_party_passthrough() {
 /// OpenAI 系平台（转换分支）：同样的剔除/降级在协议转换之前生效。
 #[tokio::test]
 async fn tool_search_emulation_openai_convert() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, rec) = spawn_recording_upstream(OPENAI_OK_MIN).await;
     let state = make_state(test_db().await).await;
     setup_group_with_platform(&state, "gkts2", Protocol::OpenAI, &upstream, "").await;
@@ -11164,6 +11342,7 @@ async fn set_all_day_rule(state: &Arc<ProxyState>, name: &str, models: serde_jso
 /// 档里有值的平台照常用档值发往上游。
 #[tokio::test]
 async fn time_rule_without_embedding_or_rerank_404_and_with_uses_rule() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, EMB_RESPONSE)]).await;
@@ -11325,6 +11504,7 @@ async fn ra01_chat_cap_counts_across_platforms() {
 /// 向量化 / 重排序：上限 1 → 首平台失败后不换平台。
 #[tokio::test]
 async fn ra01_aux_cap_stops_platform_switch() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up1, hits1) = spawn_embedding_upstream(vec![(529, r#"{"error":"overloaded"}"#)]).await;
     let (up2, hits2) = spawn_embedding_upstream(vec![(200, EMB_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
@@ -11351,6 +11531,7 @@ async fn ra01_aux_cap_stops_platform_switch() {
 /// 向量化同平台换模型也计数：上限 2，链 3 个模型全 404 → 2 次调用。
 #[tokio::test]
 async fn ra01_aux_cap_counts_model_switches() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(404, E404_MODEL); 6]).await;
     let state = make_state(test_db().await).await;
     let slot = PlatformModels {
@@ -11371,6 +11552,7 @@ async fn ra01_aux_cap_counts_model_switches() {
 /// 决策请求：上限 2，jev 链 3 个模型全 404 → 2 次调用。
 #[tokio::test]
 async fn ra01_decision_cap_counts_model_switches() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_decision_upstream(vec![
         (404, E404_MODEL),
         (404, E404_MODEL),
@@ -11531,6 +11713,7 @@ async fn spawn_silent_upstream() -> String {
 /// attempt.status_code=0；失败平台被整平台排除后次候选成功。
 #[tokio::test]
 async fn lock_chat_connect_failure_records_accounting() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let dead = ra03_dead_base().await;
     let upb = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let upc = spawn_stub_upstream(200, ANTHROPIC_OK).await;
@@ -11574,6 +11757,7 @@ async fn lock_chat_connect_failure_records_accounting() {
 /// 非 connect 传输失败（读超时）：不碰熔断，仅 ignored + 降权 + last_error + attempt.status_code=0。
 #[tokio::test]
 async fn lock_chat_read_timeout_no_breaker() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up = spawn_silent_upstream().await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkt04b", &up).await;
@@ -11605,6 +11789,7 @@ async fn lock_chat_read_timeout_no_breaker() {
 /// 2xx 成功：EMA 记延迟（breaker_fails 清零）+ last_error 清空 + AutoDisabled → Enabled。
 #[tokio::test]
 async fn lock_chat_success_resets_state() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkt04c", &up).await;
@@ -11650,6 +11835,7 @@ async fn lock_chat_success_resets_state() {
 /// attempt.status_code=0，次候选成功。
 #[tokio::test]
 async fn lock_aux_decision_connect_failure_records_accounting() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for kind in AUX_KINDS {
         let dead = ra03_dead_base().await;
         let (upb, _hb) = spawn_embedding_upstream(vec![(200, kind.ok_body())]).await;
@@ -11690,6 +11876,7 @@ async fn lock_aux_decision_connect_failure_records_accounting() {
 /// 非 connect 传输失败（读超时，aux emb/rerank 与 decision）：不碰熔断，仅 ignored + 降权。
 #[tokio::test]
 async fn lock_aux_decision_read_timeout_no_breaker() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for kind in AUX_KINDS {
         let up = spawn_silent_upstream().await;
         let state = make_state(test_db().await).await;
@@ -11721,6 +11908,7 @@ async fn lock_aux_decision_read_timeout_no_breaker() {
 /// 2xx 成功（aux emb/rerank 与 decision）：last_error 清空 + AutoDisabled → Enabled + EMA。
 #[tokio::test]
 async fn lock_aux_decision_success_resets_state() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for kind in AUX_KINDS {
         let (up, _hits) = spawn_embedding_upstream(vec![(200, kind.ok_body())]).await;
         let state = make_state(test_db().await).await;
@@ -11766,6 +11954,7 @@ async fn lock_aux_decision_success_resets_state() {
 /// 占位失败不计次数、轮数耗尽 → AttemptLoop 走到统一终态。
 #[tokio::test]
 async fn exhausted_429_lock_aux_and_chat() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for kind in [AuxKind::Emb, AuxKind::Rerank] {
         let up = spawn_stub_upstream(500, E500_PLAIN).await;
         let state = make_state(test_db().await).await;
@@ -11869,6 +12058,7 @@ async fn setup_openai_group(state: &Arc<ProxyState>, gk: &str, base_url: &str) {
 
 #[tokio::test]
 async fn opencode_family_members_forward_openai_chat_stream_and_nonstream() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const CHAT_OK: &str = r#"{"id":"chatcmpl-opencode","object":"chat.completion","created":0,"model":"glm-5.3","choices":[{"index":0,"message":{"role":"assistant","content":"opencode-family-ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}"#;
     const CHAT_SSE: &str = "data: {\"id\":\"chatcmpl-opencode\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"opencode-family-stream\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-opencode\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}\n\ndata: [DONE]\n\n";
 
@@ -11930,6 +12120,7 @@ async fn opencode_family_members_forward_openai_chat_stream_and_nonstream() {
 
 #[tokio::test]
 async fn opencode_family_members_reach_upstream_record_usage_and_forward_errors() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const CHAT_OK: &str = r#"{"id":"chatcmpl-opencode","object":"chat.completion","created":0,"model":"glm-5.3","choices":[{"index":0,"message":{"role":"assistant","content":"opencode-family-ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}"#;
     const UPSTREAM_ERROR: &str =
         r#"{"error":{"type":"invalid_request_error","message":"opencode-family-error"}}"#;
@@ -12051,6 +12242,7 @@ async fn setup_aihubmix_wire_group(
 /// 特判（issue 91 现状 grep），本组测试同时锁定行为不变。
 #[tokio::test]
 async fn aihubmix_adapters_forward_all_three_wires_with_usage_and_errors() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const ANTHROPIC_OK: &str = r#"{"id":"msg-aihubmix","type":"message","role":"assistant","model":"claude-sonnet","content":[{"type":"text","text":"aihubmix-ok"}],"stop_reason":"end_turn","usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":2,"cache_creation_input_tokens":4}}"#;
     const OPENAI_OK: &str = r#"{"id":"chatcmpl-aihubmix","object":"chat.completion","created":0,"model":"gpt-x","choices":[{"index":0,"message":{"role":"assistant","content":"aihubmix-openai"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12,"prompt_tokens_details":{"cached_tokens":4}}}"#;
     const GEMINI_OK: &str = r#"{"candidates":[{"content":{"parts":[{"text":"aihubmix-gemini"}],"role":"model"}}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":2}}"#;
@@ -12385,6 +12577,7 @@ async fn setup_compshare_wire_group(
 
 #[tokio::test]
 async fn anthropic_family_forwards_messages_and_records_cache_usage() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const RESPONSE: &str = r#"{"id":"msg-family","type":"message","role":"assistant","model":"claude-sonnet","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":2,"cache_creation_input_tokens":4}}"#;
     let (upstream, requests) = spawn_recording_response_upstream(200, RESPONSE).await;
     let state = make_state(test_db().await).await;
@@ -12442,6 +12635,7 @@ async fn setup_sensenova_wire_group(
 /// 流式记录型 helper 只回 JSON content-type，喂不了 SSE，仍用 unified）。
 #[tokio::test]
 async fn sensenova_family_members_forward_openai_wire_with_usage_and_errors() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const CHAT_OK: &str = r#"{"id":"chatcmpl-sensenova","object":"chat.completion","created":0,"model":"nova-2","choices":[{"index":0,"message":{"role":"assistant","content":"sensenova-family-ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}"#;
     const CHAT_SSE: &str = "data: {\"id\":\"chatcmpl-sensenova\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"nova-2\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"sensenova-family-stream\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-sensenova\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"nova-2\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\n\ndata: [DONE]\n\n";
     const UPSTREAM_ERROR: &str =
@@ -12584,6 +12778,7 @@ async fn sensenova_family_members_forward_openai_wire_with_usage_and_errors() {
 /// 请求头（x-api-key / anthropic-version）与 body 到达上游。
 #[tokio::test]
 async fn sensenova_family_anthropic_wire_forwards_messages_and_cache_usage() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const RESPONSE: &str = r#"{"id":"msg-sensenova","type":"message","role":"assistant","model":"nova-2","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":2,"cache_creation_input_tokens":4}}"#;
 
     for (member, platform) in [("cn", Protocol::SenseNova), ("en", Protocol::SenseNovaEn)] {
@@ -12641,6 +12836,7 @@ async fn sensenova_family_anthropic_wire_forwards_messages_and_cache_usage() {
 
 #[tokio::test]
 async fn compshare_family_members_forward_stream_and_nonstream_on_openai_wire() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const CHAT_OK: &str = r#"{"id":"chatcmpl-compshare","object":"chat.completion","created":0,"model":"glm-5.3","choices":[{"index":0,"message":{"role":"assistant","content":"compshare-family-ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}"#;
     const CHAT_SSE: &str = "data: {\"id\":\"chatcmpl-compshare\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"compshare-family-stream\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-compshare\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}\n\ndata: [DONE]\n\n";
 
@@ -12709,6 +12905,7 @@ async fn compshare_family_members_forward_stream_and_nonstream_on_openai_wire() 
 /// 非流式半边），真实代理 + 本地假上游，usage 记账进 proxy_log。
 #[tokio::test]
 async fn compshare_family_anthropic_and_gemini_wires_forward_with_usage() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let anthropic_sse = concat!(
         "data: {\"type\":\"message_start\",\"message\":{\"id\":\"m1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-3\",\"usage\":{\"input_tokens\":5,\"output_tokens\":1}}}\n\n",
         "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"hi\"}}\n\n",
@@ -12795,6 +12992,7 @@ async fn compshare_family_anthropic_and_gemini_wires_forward_with_usage() {
 /// （本地假上游，禁真实外呼）。
 #[tokio::test]
 async fn compshare_family_forwards_upstream_errors_to_client() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const UPSTREAM_ERROR: &str =
         r#"{"error":{"type":"invalid_request_error","message":"compshare-family-error"}}"#;
 
@@ -12892,6 +13090,7 @@ async fn compshare_family_forwards_upstream_errors_to_client() {
 /// 出站写 `thinking.type=disabled`（无 vLLM 式参数），未证实模型保持基座第三方端点默认。
 #[tokio::test]
 async fn compshare_family_disable_thinking_gated_on_official_models_at_gateway() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const CHAT_OK: &str = r#"{"id":"chatcmpl-compshare","object":"chat.completion","created":0,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}"#;
 
     for (model, expect_official) in [
@@ -12988,6 +13187,7 @@ async fn setup_family_wire_group(
 
 #[tokio::test]
 async fn openai_family_sends_upstream_authorization_on_both_wires() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     for (member, platform, wire, suffix, body) in [
         (
             "openai",
@@ -13032,6 +13232,7 @@ async fn openai_family_sends_upstream_authorization_on_both_wires() {
 /// prompt → input 扣减）落 proxy_log。
 #[tokio::test]
 async fn openai_family_members_forward_stream_and_nonstream_on_openai_wire() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let openai_adapter = aidog_adapter::platform::lookup("openai").unwrap();
     let codex_adapter = aidog_adapter::platform::lookup("codex").unwrap();
     assert!(std::ptr::eq(openai_adapter, codex_adapter));
@@ -13135,6 +13336,7 @@ async fn openai_family_members_forward_stream_and_nonstream_on_openai_wire() {
 /// （input_tokens_details.cached_tokens 从 input_tokens 扣减）落 proxy_log。
 #[tokio::test]
 async fn openai_family_members_forward_on_openai_responses_wire() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const RESPONSES_OK: &str = r#"{"id":"resp-openai","object":"response","created_at":0,"model":"gpt-5.5","output":[{"type":"message","role":"assistant","id":"msg-1","content":[{"type":"output_text","text":"openai-family-responses-ok","annotations":[]}]}],"usage":{"input_tokens":7,"output_tokens":2,"total_tokens":9,"input_tokens_details":{"cached_tokens":3},"output_tokens_details":{"reasoning_tokens":0}}}"#;
     const RESPONSES_SSE: &str = concat!(
         "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-openai\",\"model\":\"gpt-5.5\"}}\n\n",
@@ -13241,6 +13443,7 @@ async fn openai_family_members_forward_on_openai_responses_wire() {
 /// 请求确实到达上游（URI 按端点协议分派 /chat/completions 或 /responses）。
 #[tokio::test]
 async fn openai_family_forwards_upstream_errors_to_client() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const UPSTREAM_ERROR: &str =
         r#"{"error":{"message":"openai-family-error","type":"invalid_request_error","code":"invalid_value"}}"#;
 
@@ -13300,6 +13503,7 @@ async fn openai_family_forwards_upstream_errors_to_client() {
 /// 终态记账。官方错误体格式：https://docs.anthropic.com/en/api/errors（核对 2026-11-23）。
 #[tokio::test]
 async fn anthropic_family_forwards_upstream_errors_to_client() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const UPSTREAM_ERROR: &str =
         r#"{"type":"error","error":{"type":"invalid_request_error","message":"anthropic-family-error"}}"#;
     let (error_upstream, error_requests) =
@@ -13458,6 +13662,7 @@ async fn seed_model_cap(db: &aidog_db::Db, model: &str) {
 /// （不丢不重），出站 body 的 max_tokens 裁到模型上限。
 #[tokio::test]
 async fn max_tokens_cap_converter_branch_traces_once() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, rec) = spawn_recording_upstream(OPENAI_OK_MIN).await;
     let state = make_state(test_db().await).await;
     setup_openai_group(&state, "gkcap1", &upstream).await;
@@ -13507,6 +13712,7 @@ async fn max_tokens_cap_converter_branch_traces_once() {
 /// 出站 body 的 max_tokens 裁到模型上限。
 #[tokio::test]
 async fn max_tokens_cap_passthrough_branch_traces_once() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, rec) = spawn_recording_upstream(OPENAI_OK_MIN).await;
     let state = make_state(test_db().await).await;
     setup_openai_group(&state, "gkcap2", &upstream).await;
@@ -13556,6 +13762,7 @@ async fn max_tokens_cap_passthrough_branch_traces_once() {
 /// `thinking.type=disabled`）；未建模顶层字段 `top_k` 照常透传出站。
 #[tokio::test]
 async fn disable_thinking_and_field_passthrough_body_end_state() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, rec) = spawn_recording_upstream(ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_group_with_upstream(&state, "gkdt", &upstream).await;
@@ -13674,6 +13881,7 @@ fn exhausted_status_follows_rate_limit_mark() {
 /// GLM 家族上游 529 → 回客户端 429；尝试记录仍是上游原码 529。
 #[tokio::test]
 async fn glm_upstream_529_returned_as_429() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up = spawn_stub_upstream(529, r#"{"error":{"message":"overloaded"}}"#).await;
     let state = make_state(test_db().await).await;
     let pid = mk_platform_of(&state, Protocol::Glm, up).await;
@@ -13688,6 +13896,7 @@ async fn glm_upstream_529_returned_as_429() {
 /// 非 GLM 平台的 529 照旧透传。
 #[tokio::test]
 async fn non_glm_upstream_529_stays_529() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let up = spawn_stub_upstream(529, r#"{"error":{"message":"overloaded"}}"#).await;
     let state = make_state(test_db().await).await;
     let pid = mk_platform_of(&state, Protocol::Anthropic, up.clone()).await;
@@ -13771,6 +13980,7 @@ async fn single_manually_disabled_returns_503() {
 /// 回归护栏（旧码已绿）：白名单拦下一个、另一个限频 → 混合原因仍 429。
 #[tokio::test]
 async fn whitelist_mixed_with_ratelimit_stays_429() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(
@@ -13795,6 +14005,7 @@ async fn whitelist_mixed_with_ratelimit_stays_429() {
 
 #[tokio::test]
 async fn ratelimit_429_carries_retry_after() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(&state, "gkra1", &[("A", &up, RPM1), ("B", &up, RPM1)]).await;
@@ -13817,6 +14028,7 @@ async fn ratelimit_429_carries_retry_after() {
 /// 上游限频冷却挡掉整组 → 429，Retry-After 取冷却剩余秒数。
 #[tokio::test]
 async fn upstream_cooldown_429_carries_retry_after() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     setup_multi_platform_group(&state, "gkra3", &[("A", &up, ""), ("B", &up, "")]).await;
@@ -13866,6 +14078,7 @@ fn add_retry_after_rounds_up_and_only_on_429() {
 /// 断言 proxy_log 落的 token 计数与上游一致、est_cost 非 0。
 #[tokio::test]
 async fn responses_streaming_usage_logged() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let sse = concat!(
         "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"r1\",\"model\":\"gpt-5.1\"}}\n\n",
         "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n",
@@ -13905,6 +14118,7 @@ async fn responses_streaming_usage_logged() {
 /// issue 72 非流式核对：anthropic 客户端 → openai_responses 上游非流式 JSON（顶层 usage）。
 #[tokio::test]
 async fn responses_nonstream_usage_logged() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let body = r#"{"id":"resp_1","model":"gpt-5.1","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hi"}]}],"usage":{"input_tokens":11,"output_tokens":7,"input_tokens_details":{"cached_tokens":4}}}"#;
     let upstream = spawn_unified_upstream(200, "application/json", body).await;
     let state = make_state(test_db().await).await;
@@ -13933,6 +14147,7 @@ async fn responses_nonstream_usage_logged() {
 /// MiniMax 家族平台均采用用户配置的 base_url；OpenAI 与 Anthropic wire 均经本地假上游。
 #[tokio::test]
 async fn minimax_member_uses_configured_endpoint_for_both_wires() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use crate::gateway::models::PlatformEndpoint;
 
     for (
@@ -14138,6 +14353,7 @@ async fn setup_minimax_coding_wire_group(
 /// MiniMaxCoding 的 OpenAI 与 Anthropic wire 均走真实代理与本地假上游。
 #[tokio::test]
 async fn minimax_coding_stream_error_and_usage_use_configured_wires() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let openai_sse = concat!(
         "data: {\"id\":\"c1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}] }\n\n",
         "data: {\"id\":\"c1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2,\"prompt_tokens_details\":{\"cached_tokens\":1}}}\n\n",
@@ -14227,6 +14443,7 @@ async fn minimax_coding_stream_error_and_usage_use_configured_wires() {
 /// `usageMetadata`。断言 token 计数与上游一致（input 扣缓存、output 含 thinking）。
 #[tokio::test]
 async fn gemini_streaming_usage_logged() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let sse = concat!(
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"he\"}]}}],\"usageMetadata\":{\"promptTokenCount\":5,\"candidatesTokenCount\":2,\"thoughtsTokenCount\":1}}\n\n",
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"llo\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":5,\"candidatesTokenCount\":3,\"thoughtsTokenCount\":1,\"cachedContentTokenCount\":2}}\n\n",
@@ -14268,6 +14485,7 @@ async fn gemini_streaming_usage_logged() {
 /// 429 + blocked_reason='quota_window_exhausted' + Retry-After（锚点=窗口结束时刻）。
 #[tokio::test]
 async fn direct_quota_window_exhausted_returns_429_with_retry_after() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _dir) = aidog_db::test_support::three_file_db().await;
     let state = make_state(db).await;
     setup_group_with_upstream(&state, "gkdirwin", "https://example.invalid").await;
@@ -14401,6 +14619,7 @@ async fn direct_quota_window_exhausted_returns_429_with_retry_after() {
 /// 2xx 回客户端 anthropic 形状。
 #[tokio::test]
 async fn chat_routes_to_model_supported_endpoint_protocol() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _cache = aidog_db::test_support::all_packages_cache().await;
     const OPENAI_OK: &str = r#"{"id":"c1","choices":[{"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3}}"#;
     let (up, hits) = spawn_embedding_upstream(vec![(200, OPENAI_OK)]).await;
@@ -14561,6 +14780,7 @@ fn audio_entry(model: &str, unit: &str, unit_price: &str) -> ModelEntry {
 /// speech：JSON 入站、模型名直转、est_cost = input 字符数 × char 单价（issue #167）。
 #[tokio::test]
 async fn audio_speech_bills_input_chars() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_audio_upstream(vec![(200, "audio/mpeg", "FAKEAUDIOBYTES")]).await;
     let state = make_state(test_db().await).await;
     set_log_settings(
@@ -14612,6 +14832,7 @@ async fn audio_speech_bills_input_chars() {
 /// transcriptions：multipart 原样透传（含 boundary），est_cost = duration 秒 × second 单价。
 #[tokio::test]
 async fn audio_transcriptions_bills_audio_seconds() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_audio_upstream(vec![(200, "application/json", r#"{"text":"hi there","duration":12.4}"#)])
         .await;
     let state = make_state(test_db().await).await;
@@ -14650,6 +14871,7 @@ async fn audio_transcriptions_bills_audio_seconds() {
 /// 组内无 OpenAI 系平台 → 404 + blocked_reason=no_audio_platform，不打上游。
 #[tokio::test]
 async fn audio_route_fail_no_audio_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_audio_upstream(vec![]).await;
     let state = make_state(test_db().await).await;
     setup_embedding_group(&state, "gkaa", &[(&up, None, Protocol::Anthropic, "a")]).await;
@@ -14696,6 +14918,7 @@ fn image_entry(price: &str) -> ModelEntry {
 /// 响应 model 回写、usage 入账、日志协议标签 images。
 #[tokio::test]
 async fn image_request_end_to_end() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, IMG_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -14754,6 +14977,7 @@ async fn image_request_end_to_end() {
 /// 响应缺 data 按请求 n 推算；都缺按官方缺省 1 张。
 #[tokio::test]
 async fn image_cost_units_per_image() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let cases: [(&str, &str, &str, &str, f64); 4] = [
         (
             "gku1",
@@ -14816,6 +15040,7 @@ async fn image_cost_units_per_image() {
 /// 无候选 → 404 + blocked_reason=no_image_platform。三种成因：槽位未配 / 纯空白 / 非 OpenAI 系协议。
 #[tokio::test]
 async fn image_route_fail_no_image_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![]).await;
     let state = make_state(test_db().await).await;
     setup_aux_group(
@@ -14861,6 +15086,7 @@ async fn image_route_fail_no_image_platform() {
 /// Authorization 为平台 key、响应原样回传、est_cost 恒 0、usage 照记。
 #[tokio::test]
 async fn passthrough_platform_image_generations_relayed_verbatim() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, IMG_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     setup_passthrough_platform_group(&state, "gkptimg", &up).await;
@@ -14895,6 +15121,7 @@ async fn passthrough_platform_image_generations_relayed_verbatim() {
 /// 认证头按平台凭据注入。
 #[tokio::test]
 async fn passthrough_platform_image_edits_multipart_relayed_verbatim() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, IMG_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     setup_passthrough_platform_group(&state, "gkptedit", &up).await;
@@ -15194,6 +15421,7 @@ const EDIT_RESPONSE: &str = r#"{"created":1730000000,"model":"img-slot","data":[
 /// 其余 part 字节原样、响应 model 回写、usage 入账、日志协议标签 image_edits。
 #[tokio::test]
 async fn image_edit_end_to_end_multi_ref() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, EDIT_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -15257,6 +15485,7 @@ async fn image_edit_end_to_end_multi_ref() {
 /// 上游侧 upstream_request_body 恒空（multipart 不落原文，开与不开一致）。
 #[tokio::test]
 async fn image_edit_log_switches_hide_image_bytes() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, _h) = spawn_embedding_upstream(vec![(200, EDIT_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -15406,6 +15635,7 @@ const GEMINI_INTERACTION: &str = r#"{"id":"abc","object":"interaction","model":"
 /// ImagesResponse（b64_json + usage 换算），x-goog-api-key / Api-Revision 头，token 计价。
 #[tokio::test]
 async fn gemini_image_generation_end_to_end() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_gemini_upstream(vec![(200, GEMINI_INTERACTION)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -15486,6 +15716,7 @@ async fn gemini_image_generation_end_to_end() {
 /// mime 取 part Content-Type。
 #[tokio::test]
 async fn gemini_image_edit_end_to_end() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_gemini_upstream(vec![(200, GEMINI_INTERACTION)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -15553,6 +15784,7 @@ async fn gemini_image_edit_end_to_end() {
 /// 明确报 501 不支持，不发上游（票 00：不伪装不降级）。
 #[tokio::test]
 async fn gemini_stream_explicitly_unsupported() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_gemini_upstream(vec![(200, GEMINI_INTERACTION)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -15606,6 +15838,7 @@ async fn gemini_stream_explicitly_unsupported() {
 /// attempts 留 param_incompatible 标记（可核查，非静默）。
 #[tokio::test]
 async fn cross_dialect_non_equivalent_param_fails_over() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (gem_up, gem_hits) = spawn_gemini_upstream(vec![(200, GEMINI_INTERACTION)]).await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, IMG_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
@@ -15660,6 +15893,7 @@ async fn cross_dialect_non_equivalent_param_fails_over() {
 /// 单 gemini 平台 + 不可等价参数 → 末位直返 400 并点名参数。
 #[tokio::test]
 async fn gemini_non_equivalent_param_terminal_bad_request() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_gemini_upstream(vec![(200, GEMINI_INTERACTION)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -15720,6 +15954,7 @@ const IMAGE_SSE_INTERRUPTED: &str = concat!(
 /// usage 从 completed 事件入账，is_stream、done 落库。
 #[tokio::test]
 async fn image_stream_end_to_end() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_typed_upstream(200, "text/event-stream", IMAGE_SSE).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -15773,6 +16008,7 @@ async fn image_stream_end_to_end() {
 /// 只有 JSON 平台 → 明确 501（attempts 留 stream_unsupported），绝不回非流式结果。
 #[tokio::test]
 async fn image_stream_upstream_unsupported_no_silent_downgrade() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up_json, _h1) = spawn_embedding_upstream(vec![(200, IMG_RESPONSE)]).await;
     let (up_sse, _h2) = spawn_typed_upstream(200, "text/event-stream", IMAGE_SSE).await;
     let state = make_state(test_db().await).await;
@@ -15842,6 +16078,7 @@ async fn image_stream_upstream_unsupported_no_silent_downgrade() {
 ///（每张 partial 官方附加费 100 输出 token），标不完整；attempts 留 stream_interrupted 标记。
 #[tokio::test]
 async fn image_stream_interrupted_marks_incomplete() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, _h) = spawn_typed_upstream(200, "text/event-stream", IMAGE_SSE_INTERRUPTED).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -15897,6 +16134,7 @@ async fn image_stream_interrupted_marks_incomplete() {
 /// 按张计价条目 est_cost = 2 × unit_price（此前恒记 1 → 0.05 假少计）。
 #[tokio::test]
 async fn image_stream_units_count_completed_events() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let sse = concat!(
         "data: {\"type\":\"image_generation.completed\",\"b64_json\":\"QQ==\",\"usage\":{\"input_tokens\":10,\"output_tokens\":50}}\r\n\r\n",
         "data: {\"type\":\"image_generation.completed\",\"b64_json\":\"Qg==\",\"usage\":{\"input_tokens\":10,\"output_tokens\":50}}\r\n\r\n",
@@ -15947,6 +16185,7 @@ async fn image_stream_units_count_completed_events() {
 /// 回 200 空体并照估算计费——按传输类失败走 failover，末位 502 终态落库。
 #[tokio::test]
 async fn image_response_body_read_error_failover() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     // 原始 TCP 上游：回完整响应头（content-length: 100）但只发 4 字节即断开
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -16000,6 +16239,7 @@ async fn image_response_body_read_error_failover() {
 /// 不落聊天解析（那会报无关 messages/JSON 错误），不打上游。
 #[tokio::test]
 async fn image_variations_endpoint_clearly_rejected() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![(200, IMG_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -16037,6 +16277,7 @@ async fn image_variations_endpoint_clearly_rejected() {
 /// stream + output_format=gif → 官方契约不支持流式，400 明确拒（先于路由，不打上游）。
 #[tokio::test]
 async fn image_stream_gif_rejected_before_upstream() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) = spawn_embedding_upstream(vec![]).await;
     let state = make_state(test_db().await).await;
     setup_aux_group(
@@ -16124,6 +16365,7 @@ const IMAGE_CENSORSHIP_ERROR: &str = r#"{"error":{"type":"censorship_blocked","m
 /// 自动禁用口径）——官方 moderation_blocked 码也归模型类，换同平台下一模型重试。
 #[tokio::test]
 async fn image_moderation_blocked_switches_model_same_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) =
         spawn_model_aware_upstream("img-a", IMAGE_MODERATION_ERROR, IMG_RESPONSE).await;
     let state = make_state(test_db().await).await;
@@ -16185,6 +16427,7 @@ async fn image_moderation_blocked_switches_model_same_platform() {
 /// 形状）在生图链路必须按模型类换同平台下一模型，不触发平台自动禁用。
 #[tokio::test]
 async fn image_censorship_blocked_shape_is_model_class_not_platform_disable() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, hits) =
         spawn_model_aware_upstream("img-a", IMAGE_CENSORSHIP_ERROR, IMG_RESPONSE).await;
     let state = make_state(test_db().await).await;
@@ -16238,6 +16481,7 @@ async fn image_censorship_blocked_shape_is_model_class_not_platform_disable() {
 /// 100 图像输出 token）：IMAGE_SSE 带 1 张 partial → output = 50 + 100 = 150。
 #[tokio::test]
 async fn image_stream_partial_surcharge_billed() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, _h) = spawn_typed_upstream(200, "text/event-stream", IMAGE_SSE).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -16287,6 +16531,7 @@ async fn image_stream_partial_surcharge_billed() {
 /// 第一次 200，第二次整组耗尽 429 + quota_window_exhausted。
 #[tokio::test]
 async fn image_quota_window_count_blocks_second_request() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, _h) = spawn_embedding_upstream(vec![(200, IMG_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -16337,6 +16582,7 @@ async fn image_quota_window_count_blocks_second_request() {
 /// 额度窗口按金额生效：budget_usd=0.01，预置用量 $1 → 首个请求即被候选筛选排除。
 #[tokio::test]
 async fn image_quota_window_usd_blocks_when_exhausted() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, _h) = spawn_embedding_upstream(vec![(200, IMG_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -16374,6 +16620,7 @@ async fn image_quota_window_usd_blocks_when_exhausted() {
 /// 限频占位对生图生效（回归护栏，机制在 aux 骨架）：rpm=1 → 第一次 200，第二次 429 rate_limit。
 #[tokio::test]
 async fn image_rate_limit_rpm_blocks_second_request() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (up, _h) = spawn_embedding_upstream(vec![(200, IMG_RESPONSE)]).await;
     let state = make_state(test_db().await).await;
     aidog_db::upsert_model_entries(
@@ -16519,6 +16766,7 @@ async fn setup_devin_group(state: &Arc<ProxyState>, gk: &str, base_url: &str) {
 /// 请求转换 + 非流式响应 + usage（ACU→est_cost）全链路。
 #[tokio::test]
 async fn devin_session_nonstream_full_lifecycle() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let (up, hits) = spawn_devin_upstream(200, DEVIN_CREATE_OK, DEVIN_POLL_EXIT).await;
     setup_devin_group(&state, "gkdevin", &up).await;
@@ -16557,6 +16805,7 @@ async fn devin_session_nonstream_full_lifecycle() {
 /// 流式：伪 SSE Start→Delta→Stop（anthropic message_stop 收官），est_cost 落 ACU。
 #[tokio::test]
 async fn devin_session_stream_pseudo_sse() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let (up, _hits) = spawn_devin_upstream(200, DEVIN_CREATE_OK, DEVIN_POLL_EXIT).await;
     setup_devin_group(&state, "gkdevins", &up).await;
@@ -16578,6 +16827,7 @@ async fn devin_session_stream_pseudo_sse() {
 /// 终态 error → 502 + anthropic error body；est_cost 仍记 ACU（契约 9）。
 #[tokio::test]
 async fn devin_session_error_terminal_maps_502() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let (up, _hits) = spawn_devin_upstream(200, DEVIN_CREATE_OK, DEVIN_POLL_ERROR).await;
     setup_devin_group(&state, "gkdevine", &up).await;
@@ -16600,6 +16850,7 @@ async fn devin_session_error_terminal_maps_502() {
 /// 终态 suspended（欠费）→ 402 + 可读消息。
 #[tokio::test]
 async fn devin_session_suspended_maps_402() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let (up, _hits) = spawn_devin_upstream(200, DEVIN_CREATE_OK, DEVIN_POLL_SUSPENDED).await;
     setup_devin_group(&state, "gkdevinsp", &up).await;
@@ -16624,6 +16875,7 @@ async fn devin_session_suspended_maps_402() {
 /// 上游 create 非 2xx（官方 RFC 9457 ProblemDetail）→ 502 + 摘要，错误体不透传。
 #[tokio::test]
 async fn devin_session_create_failure_maps_502() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let state = make_state(test_db().await).await;
     let problem = r#"{"type":"about:blank","title":"Conflict","status":409,"detail":"session limit"}"#;
     let (up, _hits) =
@@ -16694,6 +16946,7 @@ async fn mk_raw_platform(
 
 #[tokio::test]
 async fn empty_base_url_single_platform_returns_502() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     // 单平台 + base_url 空 + 无端点 → 末位候选 502 + attempts 记 base_url missing
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let _ = &up;
@@ -16712,6 +16965,7 @@ async fn empty_base_url_single_platform_returns_502() {
 
 #[tokio::test]
 async fn empty_base_url_first_candidate_fails_over_to_second() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     // 首候选 base_url 空 → Retry 记录后换第二候选成功（非末位分支）
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
@@ -16733,6 +16987,7 @@ async fn empty_base_url_first_candidate_fails_over_to_second() {
 
 #[tokio::test]
 async fn manual_budget_exhausted_returns_402_before_forward() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     // 手动预算耗尽（total / consumed>=amount）→ 转发前 402 + body manual_budget_exhausted
     let up = spawn_stub_upstream(200, ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;

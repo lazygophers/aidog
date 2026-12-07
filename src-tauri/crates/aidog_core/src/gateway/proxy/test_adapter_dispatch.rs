@@ -91,6 +91,7 @@ const RESPONSES_OK: &str = r#"{"id":"resp_1","object":"response","model":"gpt-x"
 /// Doubao 适配器经本地假上游覆盖三种内置端点，断言实际出站路径与请求体。
 #[tokio::test]
 async fn doubao_disable_thinking_reaches_local_upstream_for_each_wire() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let cases = [
         (
             Protocol::OpenAI,
@@ -180,6 +181,7 @@ async fn doubao_disable_thinking_reaches_local_upstream_for_each_wire() {
 /// openai 端点协议转 openai 形状、打用户 base_url 的 /chat/completions。
 #[tokio::test]
 async fn outbound_follows_user_endpoint_protocol_and_base_url() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, hits) = spawn_recording_upstream(OPENAI_OK).await;
     let state = make_state(test_db().await).await;
     setup_user_endpoint_group(&state, "gkuep", Protocol::OpenAI, &upstream).await;
@@ -212,6 +214,7 @@ async fn outbound_follows_user_endpoint_protocol_and_base_url() {
 /// anthropic 形状、打 /v1/messages——端点协议是运行时唯一真值。
 #[tokio::test]
 async fn outbound_follows_endpoint_protocol_after_user_change() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (upstream, hits) = spawn_recording_upstream(ANTHROPIC_OK).await;
     let state = make_state(test_db().await).await;
     setup_user_endpoint_group(&state, "gkchg", Protocol::OpenAI, &upstream).await;
@@ -1726,6 +1729,7 @@ async fn glm_coding_en_anthropic_endpoint_error_body() {
 /// 1212 归模型类：客户端拿到 B 的 200，A 只被打一次，A 的 last_error 与熔断计数不动。
 #[tokio::test]
 async fn glm_family_1212_fails_over_without_touching_platform_health() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (base_a, hits_a) = spawn_glm_upstream(400, "application/json", GLM_EN_ERR_1212).await;
     let (base_b, hits_b) = spawn_glm_upstream(200, "application/json", GLM_OPENAI_RESP).await;
     let state = make_state(test_db().await).await;
@@ -2412,6 +2416,7 @@ async fn make_state(db: aidog_db::Db) -> Arc<ProxyState> {
 /// （文本生成 API 默认值，https://cloud.baidu.com/doc/qianfan-api/s/3m7of64lb ）。
 #[tokio::test]
 async fn qianfan_disable_thinking_reaches_local_upstream_for_each_wire() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let cases = [
         ("qianfan", Protocol::QianFan, Protocol::Anthropic, "/v1/messages", ANTHROPIC_OK),
         ("qianfan_coding", Protocol::QianfanCoding, Protocol::OpenAI, "/chat/completions", OPENAI_OK),
@@ -3330,6 +3335,7 @@ const CLINE_ERROR: &str = r#"{"error":{"message":"insufficient credits","code":4
 /// 非流式请求必须发出官方格式头，并覆盖客户端提供的冲突值。
 #[tokio::test]
 async fn cline_family_gateway_sends_openai_response_header() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let requests = [
         (
             "/chat/completions",
@@ -3630,6 +3636,7 @@ async fn opencode_zen_openai_endpoint_non_stream_stream_and_error() {
 /// opencode_zen_openai_endpoint_non_stream_stream_and_error 覆盖。
 #[tokio::test]
 async fn opencode_zen_openai_endpoint_key_fallback() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let sink = seen.clone();
     let app = axum::Router::new().fallback(
@@ -3902,6 +3909,7 @@ async fn commandcode_openai_responses_endpoint_request_response_stream_usage() {
 /// model 改写为 jev 槽位（R8），usage.input_tokens 落 proxy_log。
 #[tokio::test]
 async fn commandcode_typesafe_endpoint_decision_dispatch_usage() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (base, hits) = spawn_glm_upstream(200, "application/json", CC_DECISION_RESP).await;
     let state = make_state(test_db().await).await;
     let pid = aidog_db::test_support::create_platform_at_fake_upstream(
@@ -4786,6 +4794,7 @@ fn openai_injection_is_noop() {
 /// 认证替换，响应（非流式 / 流式 / 错误）逐字节原样回客户端，usage 尽力落库。
 #[tokio::test]
 async fn passthrough_platform_endpoint_dispatch() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     const REQUEST: &str = r#"{ "model":"client-model", "messages":[{"role":"user","content":"hello"}], "custom":true }"#;
     const RESPONSE: &str = r#"{"model":"upstream-model","usage":{"prompt_tokens":7,"completion_tokens":4,"prompt_tokens_details":{"cached_tokens":2}}}"#;
     const STREAM: &str = "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":4}}\n\ndata: [DONE]\n\n";

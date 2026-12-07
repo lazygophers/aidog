@@ -536,6 +536,8 @@ mod update_test;
 
 #[cfg(test)]
 mod batch8 {
+    /// AIDOG_UPDATE_MANIFEST_URL 是进程级 env：涉它的测试串行持锁（同 update_test.rs TEST_LOCK idiom）。
+    static UPDATE_ENV_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     use super::*;
     use axum::extract::Request;
     use axum::response::IntoResponse;
@@ -587,6 +589,7 @@ mod batch8 {
 
     #[tokio::test]
     async fn entry_https_downgrade_rejected_and_http_override_allowed() {
+        let _env = UPDATE_ENV_TEST_LOCK.lock().await;
         reset_state_for_test();
         // 清单走 TLS 时资产禁明文 http
         unsafe { std::env::set_var("AIDOG_UPDATE_MANIFEST_URL", "https://updates.example/latest.json"); }
@@ -645,6 +648,7 @@ mod batch8 {
 
     #[tokio::test]
     async fn check_update_via_local_manifest_stub() {
+        let _env = UPDATE_ENV_TEST_LOCK.lock().await;
         reset_state_for_test();
         // 与当前版本相同的清单 → None（无更新）
         let same = manifest_json(env!("CARGO_PKG_VERSION"), "http://127.0.0.1:1/pkg");
@@ -680,6 +684,7 @@ mod batch8 {
 
     #[tokio::test]
     async fn rpc_download_background_fails_quietly_without_platform_entry() {
+        let _env = UPDATE_ENV_TEST_LOCK.lock().await;
         reset_state_for_test();
         // 平台键缺失的清单 → download 后台失败（只验不 panic、rpc 立即 started）
         let body = r#"{"version":"9.9.9","platforms":{}}"#.to_string();

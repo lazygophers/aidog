@@ -143,6 +143,7 @@ async fn proxy_log_count_and_tool_rows(state: &Arc<ProxyState>) -> (usize, Vec<a
 
 #[tokio::test]
 async fn nonstream_takeover_blocks_usage_tool_log_no_proxy_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _d) = three_file_db().await;
     let state = make_state(db).await;
     let (up, up_hits) = spawn_fake(200, "application/json", "{}").await;
@@ -186,6 +187,7 @@ async fn nonstream_takeover_blocks_usage_tool_log_no_proxy_log() {
 
 #[tokio::test]
 async fn stream_takeover_sse_event_sequence() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _d) = three_file_db().await;
     let state = make_state(db).await;
     let (up, up_hits) = spawn_fake(200, "application/json", "{}").await;
@@ -239,6 +241,7 @@ async fn stream_takeover_sse_event_sequence() {
 
 #[tokio::test]
 async fn domain_filters_apply_and_all_filtered_gives_explained_empty_result() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _d) = three_file_db().await;
     let state = make_state(db).await;
     let (up, _) = spawn_fake(200, "application/json", "{}").await;
@@ -273,6 +276,7 @@ async fn domain_filters_apply_and_all_filtered_gives_explained_empty_result() {
 
 #[tokio::test]
 async fn all_engines_fail_returns_unavailable_error_block_not_http_error() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _d) = three_file_db().await;
     let state = make_state(db).await;
     let (up, _) = spawn_fake(200, "application/json", "{}").await;
@@ -294,6 +298,7 @@ async fn all_engines_fail_returns_unavailable_error_block_not_http_error() {
 
 #[tokio::test]
 async fn web_fetch_takeover_returns_fetch_result_block() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _d) = three_file_db().await;
     let state = make_state(db).await;
     let (up, up_hits) = spawn_fake(200, "application/json", "{}").await;
@@ -317,6 +322,7 @@ async fn web_fetch_takeover_returns_fetch_result_block() {
 
 #[tokio::test]
 async fn web_fetch_disabled_gives_fetch_error_block_and_failed_tool_log() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _d) = three_file_db().await;
     let state = make_state(db).await;
     let (up, up_hits) = spawn_fake(200, "application/json", "{}").await;
@@ -382,6 +388,7 @@ fn mixed_tools_are_not_taken_over_but_web_only_is() {
 
 #[tokio::test]
 async fn mixed_tools_request_is_forwarded_to_upstream() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let (db, _d) = three_file_db().await;
     let state = make_state(db).await;
     let (up, up_hits) = spawn_fake(200, "application/json", "{}").await;

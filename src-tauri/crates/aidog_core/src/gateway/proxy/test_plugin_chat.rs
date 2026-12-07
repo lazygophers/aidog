@@ -291,6 +291,7 @@ fn chat_body(model: &str) -> String {
 
 #[tokio::test]
 async fn enabled_wasm_middleware_blocks_before_upstream() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use crate::plugin_cmd::{load_installed_middleware_hooks, middleware_hooks::tests::fixed_verdict_module};
     use sha2::{Digest, Sha256};
 
@@ -346,6 +347,7 @@ async fn enabled_wasm_middleware_blocks_before_upstream() {
 /// 行为 1：未注册插件平台（Unknown 且无活动包条目）非流式请求被拒，不转发上游。
 #[tokio::test]
 async fn unregistered_plugin_platform_rejected_for_nonstream_chat() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
     setup_plugin_group(&state, "gkghost", "ghost-1/noplatform", "anthropic", &upstream.0, "{}").await;
@@ -372,6 +374,7 @@ async fn unregistered_plugin_platform_rejected_for_nonstream_chat() {
 /// ≠ fallback 单价）。
 #[tokio::test]
 async fn registered_plugin_platform_forwards_nonstream_and_bills_raw_code() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
     install_acme(&state.db, &["anthropic"], &upstream.0).await;
@@ -455,6 +458,7 @@ async fn registered_plugin_platform_forwards_nonstream_and_bills_raw_code() {
 
 #[tokio::test]
 async fn plugin_nonstream_records_raw_usage_and_missing_fields() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use axum::routing::any;
     let app = axum::Router::new().fallback(any(|| async {
         (
@@ -490,6 +494,7 @@ async fn plugin_nonstream_records_raw_usage_and_missing_fields() {
 
 #[tokio::test]
 async fn plugin_nonstream_zero_missing_and_cache_only() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use axum::routing::any;
     for (usage, expected_state, price, expected_cost) in [
         (r#"{"input_tokens":0,"output_tokens":0}"#, "known", r#"{"price":{"unit":"request","unit_price":0.1}}"#, 0.1),
@@ -525,6 +530,7 @@ async fn plugin_nonstream_zero_missing_and_cache_only() {
 
 #[tokio::test]
 async fn plugin_nonstream_settlement_uses_routed_model_for_log_and_balance() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     use axum::routing::any;
     for (usage, price, expected, state_name, cache) in [
         (r#"{"input_tokens":0,"output_tokens":0}"#, r#"{"price":{"unit":"request","unit_price":0.1}}"#, 0.1, "known", 0),
@@ -586,6 +592,7 @@ fn plugin_usage_presence_distinguishes_zero_missing_and_partial() {
 
 #[tokio::test]
 async fn plugin_nonstream_price_matrix() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let cases = [
         ("peak", r#"{"price":{"input":0.000001,"output":0.000002,"peak":{"input":0.000004,"output":0.000005}}}"#, 35e-6),
         ("tier", r#"{"price":{"input":0.000001,"output":0.000002,"context_tiers":[{"min_tokens":5,"input":0.000003,"output":0.000004}]}}"#, 81e-6),
@@ -700,6 +707,7 @@ async fn disabled_package_platform_excluded_from_candidates() {
 /// 行为 4：per-request 协议不匹配（请求 openai wire，声明/端点仅 anthropic）被拒。
 #[tokio::test]
 async fn wire_mismatch_request_rejected() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
     install_acme(&state.db, &["anthropic"], &upstream.0).await;
@@ -727,6 +735,7 @@ async fn wire_mismatch_request_rejected() {
 /// last_error 全不变（failure_verdict.rs::judge：Model → ExcludeScope::Pair）。
 #[tokio::test]
 async fn model_class_failure_excludes_pair_and_keeps_platform_health() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_recording_upstream(Some("demo-fail")).await;
     let state = make_state(three_file_db().await.0).await;
     install_acme(&state.db, &["anthropic"], &upstream.0).await;
@@ -786,6 +795,7 @@ async fn model_class_failure_excludes_pair_and_keeps_platform_health() {
 /// 行为 7：enabled=false 包的平台端到端不可路由（请求路径整链拒绝，非仅候选过滤）。
 #[tokio::test]
 async fn disabled_package_platform_not_routable_end_to_end() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
     install_acme(&state.db, &["anthropic"], &upstream.0).await;
@@ -813,6 +823,7 @@ async fn disabled_package_platform_not_routable_end_to_end() {
 /// 由 platform wire 名（"unknown"，恒 miss）改为插件 code 后命中。
 #[tokio::test]
 async fn plugin_model_entry_gates_cap_outbound_max_tokens() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
     install_acme_with_model(
@@ -846,6 +857,7 @@ async fn plugin_model_entry_gates_cap_outbound_max_tokens() {
 /// 闸门键未修复时条目查不到 → forced=false → 禁用参数原样上送。
 #[tokio::test]
 async fn plugin_forced_thinking_model_strips_disable_params() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let upstream = spawn_recording_upstream(None).await;
     let state = make_state(three_file_db().await.0).await;
     install_acme_with_model(

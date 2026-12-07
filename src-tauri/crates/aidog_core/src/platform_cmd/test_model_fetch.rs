@@ -298,6 +298,8 @@ async fn plugin_refresh_rejects_disabled_package() {
 /// 审查打回项 4（R2）：刷新保存后跑启动灌种（含 prune），插件来源行不被 prune / 误删。
 #[tokio::test]
 async fn plugin_refresh_models_survive_seed_prune() {
+    // seed_registry_from_bundled 会刷新进程级 presets 缓存：持锁与其他读方互斥。
+    let _cache = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, _dir) = three_file_db().await;
     let base = spawn_upstream(
         200,
