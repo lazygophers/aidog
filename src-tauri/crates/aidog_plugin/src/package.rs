@@ -19,6 +19,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::manifest::EngineReqs;
+use crate::version::PluginVersion;
 use crate::PluginError;
 
 /// 平台条目 kind（复用宿主词表，与 manifest.kind 同源）。
@@ -86,7 +87,7 @@ pub struct PackageManifest {
     /// 包 id（slug；非官方包的平台 code 命名空间前缀）。
     pub id: String,
     pub name: LocalizedText,
-    pub version: semver::Version,
+    pub version: PluginVersion,
     pub author: LocalizedText,
     pub description: LocalizedText,
     pub engines: EngineReqs,
@@ -101,7 +102,7 @@ pub struct PackageEntry {
     pub id: String,
     pub kind: EntryKind,
     /// 条目实现版本（独立于包版本）。
-    pub version: semver::Version,
+    pub version: PluginVersion,
     /// platform 专属：平台 code（官方包可为内置 code；非官方必须带 `<包 id>/` 前缀）。
     pub code: String,
     /// platform 专属：platform.json 形状的默认配置（端点 / 模型链 / 计价 / 限频 / 高峰）。
@@ -262,12 +263,7 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
     raw.name.validate("package.name")?;
     raw.author.validate("package.author")?;
     raw.description.validate("package.description")?;
-    let version: semver::Version = raw.version.parse().map_err(|_| {
-        invalid(
-            "package.version",
-            format!("\"{}\" is not a valid semver version", raw.version),
-        )
-    })?;
+    let version = PluginVersion::parse(&raw.version).map_err(|e| invalid("package.version", e))?;
     let aidog: semver::VersionReq = raw.engines.aidog.parse().map_err(|_| {
         invalid(
             "package.engines.aidog",
@@ -301,9 +297,7 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
         if !entry_ids.insert(e.id.clone()) {
             return Err(invalid(&field("id"), format!("duplicate entry id \"{}\"", e.id)));
         }
-        let version: semver::Version = e.version.parse().map_err(|_| {
-            invalid(&field("version"), format!("\"{}\" is not a valid semver version", e.version))
-        })?;
+        let version = PluginVersion::parse(&e.version).map_err(|e| invalid(&field("version"), e))?;
         let kind = match e.kind.as_str() {
             "platform" => EntryKind::Platform,
             "middleware" => EntryKind::Middleware,

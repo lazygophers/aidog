@@ -13,6 +13,7 @@ mod loader;
 mod manifest;
 mod package;
 mod runner;
+mod version;
 mod signature;
 mod runtime;
 pub mod worker;
@@ -42,6 +43,7 @@ pub use runner::{
     DEFAULT_HOST_CALL_TIMEOUT, DEFAULT_INSTRUCTION_BUDGET, run_hook,
 };
 pub use worker::{WorkerRequest, run_in_worker, worker_main};
+pub use version::PluginVersion;
 pub use signature::{
     classify_signature, detect_official, fingerprint_from_b64, official_pubkey, pubkey_from_b64,
     verify_signature, SigOutcome, SignatureError, PACKAGE_FILE, PACKAGE_SIG_FILE, UPDATER_RPK_B64,

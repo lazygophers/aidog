@@ -324,7 +324,7 @@ fn catalog_path_validation() {
 }
 
 async fn verified_history(db: &aidog_db::Db, catalog_url: &str, id: &str, version: &str, pubkey: &PublicKey) -> Result<Vec<u8>, String> {
-    semver::Version::parse(version).map_err(|e| format!("invalid installed version: {e}"))?;
+    aidog_plugin::PluginVersion::parse(version).map_err(|e| format!("invalid installed version: {e}"))?;
     let base = catalog_base(catalog_url)?;
     let prefix = format!("packages/{id}/{version}");
     let package_url = resolve_path(&base, &format!("{prefix}/package.json"))?;
@@ -336,7 +336,7 @@ async fn verified_history(db: &aidog_db::Db, catalog_url: &str, id: &str, versio
     aidog_plugin::verify_signature(&bytes, signature, pubkey).map_err(|e| format!("validation: {e}"))?;
     let text = std::str::from_utf8(&bytes).map_err(|e| format!("validation: manifest UTF-8: {e}"))?;
     let manifest = aidog_plugin::parse_package_manifest(text).map_err(|e| format!("validation: {e}"))?;
-    if manifest.id != id || manifest.version.to_string() != version {
+    if manifest.id != id || !manifest.version.equals_text(version) {
         return Err("validation: historical id or version does not match signed manifest".into());
     }
     Ok(bytes)
@@ -370,8 +370,8 @@ pub async fn update(db: &aidog_db::Db, catalog_url: &str, entry: &CatalogEntry, 
     if identity.1 != "official_catalog" || identity.2.is_empty() {
         return Err("package is not installed from the official catalog".into());
     }
-    let current = semver::Version::parse(&identity.0).map_err(|e| format!("invalid installed version: {e}"))?;
-    let target = semver::Version::parse(&entry.version).map_err(|e| format!("invalid target version: {e}"))?;
+    let current = aidog_plugin::PluginVersion::parse(&identity.0).map_err(|e| format!("invalid installed version: {e}"))?;
+    let target = aidog_plugin::PluginVersion::parse(&entry.version).map_err(|e| format!("invalid target version: {e}"))?;
     if target <= current {
         return Err("update requires a newer version".into());
     }

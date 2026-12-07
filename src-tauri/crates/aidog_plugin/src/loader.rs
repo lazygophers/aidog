@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::manifest::{parse_manifest, KINDS};
+use crate::version::PluginVersion;
 use crate::PluginError;
 
 const MANIFEST_FILE: &str = "manifest.json";
@@ -89,10 +90,10 @@ pub fn discover_plugins(root: &Path) -> Result<Vec<LoadedPlugin>, PluginError> {
                     .and_then(|n| n.to_str())
                     .unwrap_or_default()
                     .to_string();
-                let dir_version: semver::Version = version_name.parse().map_err(|_| {
+                let dir_version = PluginVersion::parse(&version_name).map_err(|_| {
                     PluginError::BadLayout {
                         path: version_dir.display().to_string(),
-                        message: format!("\"{version_name}\" is not a valid semver version directory"),
+                        message: format!("\"{version_name}\" is not a valid plugin version directory"),
                     }
                 })?;
 

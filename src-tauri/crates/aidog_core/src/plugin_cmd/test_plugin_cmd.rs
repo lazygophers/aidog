@@ -1537,7 +1537,15 @@ async fn official_package_missing_locale_rejected_on_install() {
 
 fn builtin_bytes_with(version: &str) -> Vec<u8> {
     let text = std::str::from_utf8(super::builtin::builtin_package("zhipu").expect("zhipu builtin").0).unwrap();
-    text.replacen("\"version\": \"1.0.0\"", &format!("\"version\": \"{version}\""), 1).into_bytes()
+    // 文本级替换首个版本键（保科学计数法字面），不依赖仓库包当前版本值
+    let key = "\"version\": \"";
+    let start = text.find(key).expect("zhipu package has version key") + key.len();
+    let end = start + text[start..].find('"').unwrap();
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..start]);
+    out.push_str(version);
+    out.push_str(&text[end..]);
+    out.into_bytes()
 }
 
 #[tokio::test]
