@@ -45,3 +45,4 @@ code review 报出但裁决不修的项（判断题非违规），当轮写进 s
 - 本地判据照 §5 READY 三件 + 门禁与基线 diff 零新增、flaky 单跑定性（parallel-implement.md §10 / §17）；合并命令绑 `--match-head-commit <完整SHA>`。
 - **admin 跳过 secret-scan 必需检查**：合并当轮回报必须披露「admin 合并，GitHub 侧 secret-scan 未跑」；改动含凭据敏感面时先本地跑 gitleaks 区间扫描补位。
 - 批量合并逐 PR 核对 master 包含改动（CLAUDE.md「开发完成」条），合并完当场清 worktree 与分支，不留到收尾。
+- **直推 master 同样绕过必需检查**：分支保护设了必需检查（secret-scan 等）时，本地直推 origin master 后 GitHub 侧标记 bypassed；当轮回报必须披露「直推绕过 GitHub 必需检查，以本地门禁 EXIT 补位」，与 admin 合并同口径（先例：2026-12-07 直推 e545f8fe3，远端提示 bypassed，本地三门禁已跑）。
