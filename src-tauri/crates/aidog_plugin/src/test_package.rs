@@ -76,6 +76,33 @@ fn wasm_manifest_checks_version_and_path() {
 }
 
 #[test]
+fn middleware_hooks_manifest_contract() {
+    let mut entry = middleware_entry_json("filter", "hooks");
+    entry["wasm"] = serde_json::json!({"path":"filter.wasm", "interface_version":"1", "sha256":"0".repeat(64)});
+    entry["config"] = serde_json::json!({"hooks": [
+        {"phase":"inbound_group", "binding":"group"},
+        {"phase":"inbound_platform", "binding":"platform"},
+        {"phase":"outbound", "binding":"out"},
+        {"phase":"classify", "binding":"classify"}
+    ]});
+    let parse = |value| parse_package_manifest(&base_package(serde_json::json!([value])));
+    let parsed = parse(entry.clone()).unwrap();
+    assert_eq!(parsed.entries[0].middleware_hooks().unwrap().hooks.len(), 4);
+    let mut invalid = Vec::new();
+    let mut value = entry.clone(); value.as_object_mut().unwrap().remove("wasm"); invalid.push(value);
+    let mut value = entry.clone(); value["config"]["hooks"][1]["phase"] = serde_json::json!("inbound_group"); invalid.push(value);
+    let mut value = entry.clone(); value["config"]["hooks"][0]["binding"] = serde_json::json!("  "); invalid.push(value);
+    let mut value = entry.clone(); value["config"]["hooks"][0]["phase"] = serde_json::json!("unknown"); invalid.push(value);
+    let mut value = entry.clone(); value["config"]["hooks"][0]["extra"] = serde_json::json!(true); invalid.push(value);
+    let mut value = entry.clone(); value["config"]["extra"] = serde_json::json!(true); invalid.push(value);
+    let mut value = entry.clone(); value["config"]["hooks"] = serde_json::json!([]); invalid.push(value);
+    let mut value = entry.clone(); value["wasm"]["path"] = serde_json::json!("../filter.wasm"); invalid.push(value);
+    let mut value = entry.clone(); value["wasm"]["sha256"] = serde_json::json!("bad"); invalid.push(value);
+    for value in invalid { assert!(parse(value.clone()).is_err(), "accepted {value}"); }
+    assert!(parse(middleware_entry_json("old", "example.http-logger")).is_ok());
+}
+
+#[test]
 fn parses_multi_platform_package() {
     let json = base_package(serde_json::json!([
         platform_entry_json("glm", "glm"),
@@ -161,7 +188,7 @@ fn middleware_entry_must_not_carry_platform_fields() {
 }
 
 #[test]
-fn rejects_unknown_kind_and_bad_id_and_bad_semver() {
+fn rejects_unknown_kind_and_invalid_id_and_version() {
     let mut e = platform_entry_json("a", "glm");
     e["kind"] = serde_json::json!("hook");
     let err = parse_package_manifest(&base_package(serde_json::json!([e])))
@@ -175,8 +202,8 @@ fn rejects_unknown_kind_and_bad_id_and_bad_semver() {
 
     let pkg = base_package(serde_json::json!([platform_entry_json("a", "glm")]))
         .replace("\"version\": \"1.0.0\"", "\"version\": \"abc\"");
-    let err = parse_package_manifest(&pkg).expect_err("bad semver must fail");
-    assert!(err.to_string().contains("not a valid semver"), "{err}");
+    let err = parse_package_manifest(&pkg).expect_err("invalid plugin version must fail");
+    assert!(err.to_string().contains("not a valid plugin version"), "{err}");
 }
 
 #[test]

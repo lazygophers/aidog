@@ -375,6 +375,16 @@ CREATE TABLE IF NOT EXISTS plugin_entry (
 );"#,
     )?;
 
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS plugin_middleware_rule (
+            package_id TEXT NOT NULL,
+            entry_id TEXT NOT NULL,
+            rule_key TEXT NOT NULL,
+            middleware_rule_id INTEGER NOT NULL UNIQUE,
+            PRIMARY KEY (package_id, entry_id, rule_key)
+        );",
+    )?;
+
     // Migration 20261202-01 (issue #273 侧载安装·第三方作者信任): 受信作者公钥表 +
     // plugin_package 命中作者指纹列。plugin_trusted_author = 用户导入的作者公钥（指纹
     // 即主键，同钥重导覆盖别名；包内公钥不自证身份——信任只来自这里）。trusted_author_fp

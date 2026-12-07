@@ -1153,7 +1153,7 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
     // Ok(None)（声明式条目 / 无 wasm）→ 维持声明式路径，宿主转换照旧。
     let plugin = self_plugin_conversion(state, route, target, source_protocol, chat_req, log, attempts, attempt_start, attempt_ts, lang, start, log_settings).await?;
     let plugin_body = plugin.as_ref().map(|chat| chat.converted.clone());
-    let assembled = super::outbound_assemble::assemble_outbound_with_plugin(
+    let mut assembled = super::outbound_assemble::assemble_outbound_with_plugin(
         super::outbound_assemble::AssembleInput {
             pa,
             chat_req,
@@ -1187,6 +1187,17 @@ async fn prepare_outbound(ctx: OutboundCtx<'_>) -> Result<Prepared, StageExit> {
         },
         plugin_body,
     );
+    if mw_settings.enabled {
+        let (blocked, _) = crate::plugin_cmd::middleware_hooks::apply_request(
+            aidog_plugin::MiddlewarePhase::InboundPlatform, &actual_model, &mut assembled.req_body, None,
+        ).await;
+        if blocked {
+            log.platform_id = route.platform.id;
+            return Err(StageExit::Respond(block_inbound(
+                state, log.clone(), log_settings, lang, "plugin middleware".into(), "block".into(), start,
+            ).await));
+        }
+    }
     log.field_trace = assembled.field_trace;
     log.upstream_request_url = assembled.url.clone();
     Ok(Prepared {

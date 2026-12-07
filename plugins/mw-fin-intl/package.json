@@ -1,0 +1,117 @@
+{
+  "id": "mw-fin-intl",
+  "name": {
+    "zh-Hans": "国际金融账号脱敏",
+    "en-US": "International financial identifier redaction",
+    "ar-SA": "International financial identifier redaction",
+    "fr-FR": "International financial identifier redaction",
+    "de-DE": "International financial identifier redaction",
+    "ru-RU": "International financial identifier redaction",
+    "ja-JP": "International financial identifier redaction",
+    "es-ES": "International financial identifier redaction"
+  },
+  "version": "0.0.0.1",
+  "description": {
+    "zh-Hans": "国际金融账号脱敏",
+    "en-US": "International financial identifier redaction",
+    "ar-SA": "International financial identifier redaction",
+    "fr-FR": "International financial identifier redaction",
+    "de-DE": "International financial identifier redaction",
+    "ru-RU": "International financial identifier redaction",
+    "ja-JP": "International financial identifier redaction",
+    "es-ES": "International financial identifier redaction"
+  },
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "entries": [
+    {
+      "id": "rules",
+      "kind": "middleware",
+      "version": "0.0.0.1",
+      "type": "rules",
+      "config": {
+        "rules": [
+          {
+            "id": "rule-32",
+            "name": "内置·信用卡号脱敏",
+            "description": "脱敏 12–19 位银行卡号；正则命中后再跑 Luhn 校验位，校验不过的数字串原样保留。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "\\b(?:\\d[ \\-]?){11,18}\\d\\b",
+                  "validator": "luhn"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "mode": "reversible",
+                  "fields": [
+                    "all"
+                  ],
+                  "placeholder_type": "BANK_CARD"
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 32,
+            "enabled": false
+          },
+          {
+            "id": "rule-33",
+            "name": "内置·IBAN 脱敏",
+            "description": "脱敏国际银行账号 IBAN；正则命中后再跑 ISO 13616 mod-97 校验，校验不过的不算命中。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b",
+                  "validator": "iban"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "mode": "reversible",
+                  "fields": [
+                    "all"
+                  ],
+                  "placeholder_type": "IBAN"
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 33,
+            "enabled": false
+          }
+        ]
+      }
+    }
+  ]
+}

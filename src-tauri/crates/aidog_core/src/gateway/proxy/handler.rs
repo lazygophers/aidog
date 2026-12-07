@@ -324,6 +324,24 @@ pub(crate) async fn handle_proxy_core(
     // 入站客户端识别（只看 UA）：此后所有选平台转发的路径共用同一闸门（客户端白名单）。
     let client_gate = ClientGate::On(super::client_detect::client_probe(&orig_headers));
 
+    let mut req_value_opt = req_value_opt;
+    let mut bytes = bytes;
+    let phase = aidog_plugin::MiddlewarePhase::InboundGroup;
+    if crate::plugin_cmd::middleware_hooks::has_phase(phase)
+        && let Some(body) = req_value_opt.as_mut()
+        && state.settings_cache.read().await.middleware_settings.enabled
+    {
+        let (blocked, changed) = crate::plugin_cmd::middleware_hooks::apply_request(phase, &raw_model, body, Some(&bytes)).await;
+        if blocked {
+            return block_inbound(
+                &state, log, &log_settings, lang, "plugin middleware".into(), "block".into(), start,
+            ).await;
+        }
+        if changed && let Ok(rewritten) = serde_json::to_vec(body) {
+            bytes = rewritten.into();
+        }
+    }
+
     // ── 透传平台（ADR 0008）认领协议子端点：下方各分流按协议处理、不认识透传平台 ──
     // 生图 / 编辑（票 09）与 embeddings / rerank 同列：透传平台不识别协议，
     // 原样转发（model 不改写），不进 image 槽位分流。

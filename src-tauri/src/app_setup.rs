@@ -264,8 +264,16 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
     {
         let engine = Arc::new(MiddlewareEngine::new());
         let db_state = app.state::<Db>();
+        tauri::async_runtime::block_on(
+            aidog_core::plugin_cmd::install_builtin_middleware_plugins(&db_state),
+        ).map_err(std::io::Error::other)?;
         if let Err(e) = tauri::async_runtime::block_on(engine.reload(&db_state)) {
             tracing::warn!(error = %e, "middleware engine initial load failed");
+        }
+        if let Err(error) = tauri::async_runtime::block_on(
+            aidog_core::plugin_cmd::load_installed_middleware_hooks(&db_state),
+        ) {
+            tracing::warn!(%error, "middleware WASM initial load failed");
         }
         // 票 06：装进程级 AppCtx。必须在 Db + MiddlewareEngine 就绪之后、任何命令可能被
         // 调用之前（命令走 invoke，webview 起来才可能触发，此处已足够早）。

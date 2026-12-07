@@ -87,7 +87,7 @@ pub async fn collect(db: &Db, scopes: &[String]) -> Result<Payload, String> {
     }
 
     if scope_set.contains(super::SCOPE_MIDDLEWARE) {
-        let rows = aidog_db::list_middleware_rules(db).await?;
+        let rows = aidog_db::list_exportable_middleware_rules(db).await?;
         payload.middleware = rows
             .into_iter()
             .map(serde_json::to_value)

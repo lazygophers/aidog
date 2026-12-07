@@ -9,8 +9,7 @@
 //!   卸载恢复（#275）负责写回。
 //! - 升级（同包 id 再装）：先读旧条目行得旧 code 集，事务内删掉新清单没有的
 //!   sideload 镜像行；用户 `platform` 表行零接触（用户覆盖天然保留）。
-//! - middleware 条目只落 `plugin_entry`，status='registered'（已登记、未执行）；
-//!   宿主不认识 type 不报错（schema 校验仅最小字段，类型语义归对应票）。
+//! - middleware 的 rules 条目同步规则表；不认识的 type 仅登记，不执行。
 
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -149,6 +148,159 @@ pub fn adopt_catalog_package<'a>(db: &'a Db, id: String, version: String, genera
         if changed != 1 { return Err("package changed or source is not unknown".into()); }
         Ok(())
     }
+}
+
+#[derive(Deserialize)]
+struct PluginRuleConfig {
+    rules: Vec<PluginRule>,
+}
+
+#[derive(Deserialize)]
+struct PluginRule {
+    id: String,
+    #[serde(flatten)]
+    rule: crate::models::CreateMiddlewareRule,
+}
+
+fn parse_plugin_rule_config(config_json: &str) -> Result<PluginRuleConfig, String> {
+    let config: PluginRuleConfig = serde_json::from_str(config_json).map_err(|e| e.to_string())?;
+    let mut ids = std::collections::HashSet::new();
+    for item in &config.rules {
+        if item.id.trim().is_empty() || !ids.insert(&item.id) {
+            return Err("empty or duplicate plugin rule id".into());
+        }
+        crate::models::validate_rule_phases(&item.rule.conditions)?;
+        crate::models::validate_rule_actions(&item.rule.actions)?;
+        validate_plugin_matchers(&item.rule.conditions)?;
+        for action in &item.rule.actions {
+            if action.kind == crate::models::ActionKind::Classify
+                && !matches!(action.params.category.as_str(),
+                    "prompt_limit" | "content_filter" | "pdf_limit" | "thinking_error"
+                    | "parameter_error" | "invalid_request" | "cache_limit")
+            {
+                return Err("unknown plugin error classification category".into());
+            }
+        }
+    }
+    Ok(config)
+}
+
+fn validate_plugin_matchers(node: &crate::models::ConditionNode) -> Result<(), String> {
+    use crate::models::{ConditionNode, MatchType};
+
+    match node {
+        ConditionNode::All { children } | ConditionNode::Any { children } => {
+            for child in children {
+                validate_plugin_matchers(child)?;
+            }
+        }
+        ConditionNode::Not { child } => validate_plugin_matchers(child)?,
+        ConditionNode::Leaf(leaf) => {
+            if !matches!(leaf.validator.as_str(), "" | "luhn" | "iban" | "cn_id") {
+                return Err("unknown plugin rule validator".into());
+            }
+            if leaf.match_type == MatchType::Regex {
+                aidog_middleware_sdk::matcher(&leaf.pattern)
+                    .map_err(|_| "invalid or oversized plugin rule regex".to_owned())?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 校验 middleware / rules 条目的 config JSON；安装事务使用同一套校验。
+pub fn validate_plugin_middleware_rules_config(config_json: &str) -> Result<(), String> {
+    parse_plugin_rule_config(config_json).map(|_| ())
+}
+
+/// 按 middleware_rule.id 判断规则是否来自插件。
+pub async fn is_plugin_middleware_rule(db: &Db, id: i64) -> Result<bool, String> {
+    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.query_row("SELECT EXISTS(SELECT 1 FROM plugin_middleware_rule WHERE middleware_rule_id = ?1)", params![id], |r| r.get(0))
+    }).await.map_err(|e| e.to_string())
+}
+
+fn sync_plugin_rules(
+    tx: &rusqlite::Transaction<'_>,
+    package_id: &str,
+    entries: &[PluginEntryRow],
+    ts: i64,
+    builtin: bool,
+) -> rusqlite::Result<()> {
+    let mut keep = std::collections::HashSet::new();
+    for entry in entries.iter().filter(|e| e.kind == "middleware" && e.r#type == "rules") {
+        let config = parse_plugin_rule_config(&entry.config_json)
+            .map_err(rusqlite::Error::InvalidParameterName)?;
+        for item in config.rules {
+            if item.id.trim().is_empty() || !keep.insert((entry.entry_id.clone(), item.id.clone())) {
+                return Err(rusqlite::Error::InvalidParameterName("empty or duplicate plugin rule id".into()));
+            }
+            let conditions = serde_json::to_string(&item.rule.conditions).map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
+            let actions = serde_json::to_string(&item.rule.actions).map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
+            let applies = serde_json::to_string(&item.rule.applies_to).map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
+            let old: Option<i64> = tx.query_row(
+                "SELECT middleware_rule_id FROM plugin_middleware_rule WHERE package_id=?1 AND entry_id=?2 AND rule_key=?3",
+                params![package_id, entry.entry_id, item.id], |r| r.get(0),
+            ).optional()?;
+            let mut enabled = item.rule.enabled;
+            let legacy = if old.is_none() && builtin {
+                tx.query_row(
+                    "SELECT id, user_modified FROM middleware_rule r
+                     WHERE name = ?1 AND is_builtin = 1
+                       AND NOT EXISTS (SELECT 1 FROM plugin_middleware_rule pm WHERE pm.middleware_rule_id = r.id)
+                     ORDER BY id LIMIT 1",
+                    [&item.rule.name],
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?)),
+                ).optional()?
+            } else {
+                None
+            };
+            let adopt_id = match legacy {
+                Some((id, true)) => {
+                    // Keep the user's edited rule and its enabled flag. The new default
+                    // starts disabled to avoid executing both copies on the same request.
+                    tx.execute("UPDATE middleware_rule SET is_builtin = 0, user_modified = 0 WHERE id = ?1", [id])?;
+                    enabled = false;
+                    None
+                }
+                Some((id, false)) => Some(id),
+                None => None,
+            };
+            let rule_id = if let Some(id) = old.or(adopt_id) {
+                tx.execute(
+                    "UPDATE middleware_rule SET name=?2, description=?3, conditions=?4, actions=?5,
+                     applies_to=?6, priority=?7, updated_at=?8, failed=0 WHERE id=?1",
+                    params![id, item.rule.name, item.rule.description, conditions, actions, applies, item.rule.priority, ts],
+                )?;
+                id
+            } else {
+                tx.execute(
+                    "INSERT INTO middleware_rule (name, description, conditions, actions, applies_to, priority,
+                     enabled, is_builtin, failed, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?9)",
+                    params![item.rule.name, item.rule.description, conditions, actions, applies, item.rule.priority, enabled, builtin, ts],
+                )?;
+                tx.last_insert_rowid()
+            };
+            if old.is_none() {
+                tx.execute(
+                    "INSERT INTO plugin_middleware_rule (package_id, entry_id, rule_key, middleware_rule_id) VALUES (?1, ?2, ?3, ?4)",
+                    params![package_id, entry.entry_id, item.id, rule_id],
+                )?;
+            }
+        }
+    }
+    let old: Vec<(String, String, i64)> = {
+        let mut stmt = tx.prepare("SELECT entry_id, rule_key, middleware_rule_id FROM plugin_middleware_rule WHERE package_id=?1")?;
+        let rows = stmt.query_map(params![package_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    for (entry, key, id) in old {
+        if !keep.contains(&(entry, key)) {
+            tx.execute("DELETE FROM plugin_middleware_rule WHERE middleware_rule_id=?1", params![id])?;
+            tx.execute("DELETE FROM middleware_rule WHERE id=?1", params![id])?;
+        }
+    }
+    Ok(())
 }
 
 /// 安装 / 升级：单事务完成包行 + 条目行 + 镜像行 + 旧版本残留清理。
@@ -311,6 +463,7 @@ pub fn install_plugin_package_with_source<'a>(
                     ])?;
                 }
             }
+            sync_plugin_rules(&tx, &input.package.id, &input.entries, ts, source == "builtin")?;
             tx.commit()?;
             Ok(())
         })
@@ -450,6 +603,8 @@ pub async fn uninstall_plugin_package(db: &Db, package_id: String) -> Result<(),
                 )?;
             }
         }
+        tx.execute("DELETE FROM middleware_rule WHERE id IN (SELECT middleware_rule_id FROM plugin_middleware_rule WHERE package_id = ?1)", params![package_id])?;
+        tx.execute("DELETE FROM plugin_middleware_rule WHERE package_id = ?1", params![package_id])?;
         tx.execute("DELETE FROM plugin_entry WHERE package_id = ?1", params![package_id])?;
         tx.execute("DELETE FROM plugin_package WHERE id = ?1", params![package_id])?;
         tx.commit()

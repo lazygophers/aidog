@@ -289,6 +289,60 @@ fn chat_body(model: &str) -> String {
     )
 }
 
+#[tokio::test]
+async fn enabled_wasm_middleware_blocks_before_upstream() {
+    use crate::plugin_cmd::{load_installed_middleware_hooks, middleware_hooks::tests::fixed_verdict_module};
+    use sha2::{Digest, Sha256};
+
+    let _home = aidog_db::test_support::HomeGuard::new();
+    let (db, _dir) = three_file_db().await;
+    let state = make_state(db).await;
+    let upstream = spawn_recording_upstream(None).await;
+    install_acme(&state.db, &["anthropic"], &upstream.0).await;
+    setup_plugin_group(&state, "gkmiddleware", CODE, "anthropic", &upstream.0,
+        r#"{"default":["demo-model"]}"#).await;
+
+    let module = fixed_verdict_module(br#"{"action":"block"}"#);
+    let digest: String = Sha256::digest(&module).iter().map(|byte| format!("{byte:02x}")).collect();
+    let manifest = serde_json::json!({
+        "id": "test-wasm-hook", "name": "Test middleware", "description": "Local fixture", "author": "Test",
+        "version": "0.0.0.1", "engines": { "aidog": "*" },
+        "entries": [{"id": "hooks", "kind": "middleware", "type": "hooks", "version": "0.0.0.1",
+            "config": {"hooks": [{"phase": "inbound_group", "binding": "run"}]},
+            "wasm": {"path": "hook.wasm", "interface_version": "1", "sha256": digest}}]
+    });
+    let root = crate::shared::aidog_data_dir().unwrap().join("plugins/middleware/test-wasm-hook/0.0.0.1");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("hook.wasm"), module).unwrap();
+    let now = aidog_db::now();
+    install_plugin_package(&state.db, PluginPackageInstall {
+        package: PluginPackageRow {
+            id: "test-wasm-hook".into(), version: "0.0.0.1".into(), official: false,
+            trusted_author_fp: String::new(), enabled: true, manifest_json: manifest.to_string(),
+            installed_at: now, updated_at: now, install_source: "sideload".into(),
+        },
+        entries: vec![PluginEntryRow {
+            package_id: "test-wasm-hook".into(), entry_id: "hooks".into(), kind: "middleware".into(),
+            status: "active".into(), code: String::new(), r#type: "hooks".into(),
+            config_json: manifest["entries"][0]["config"].to_string(),
+        }],
+        presets: Vec::new(), models: Vec::new(),
+    }).await.unwrap();
+
+    load_installed_middleware_hooks(&state.db).await.unwrap();
+    let request = || messages_request("gkmiddleware", &chat_body("demo-model"));
+    let blocked = handle_proxy(AxumState(state.clone()), request()).await;
+    let before = upstream.1.lock().unwrap().len();
+    set_plugin_package_enabled(&state.db, "test-wasm-hook".into(), false).await.unwrap();
+    load_installed_middleware_hooks(&state.db).await.unwrap();
+    let allowed = handle_proxy(AxumState(state), request()).await;
+
+    assert_eq!(blocked.status(), StatusCode::FORBIDDEN);
+    assert_eq!(before, 0);
+    assert_eq!(allowed.status(), StatusCode::OK);
+    assert_eq!(upstream.1.lock().unwrap().len(), 1);
+}
+
 /// 行为 1：未注册插件平台（Unknown 且无活动包条目）非流式请求被拒，不转发上游。
 #[tokio::test]
 async fn unregistered_plugin_platform_rejected_for_nonstream_chat() {

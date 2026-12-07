@@ -9,6 +9,7 @@ license = { workspace = true }
 # aidog_core::gateway::middleware，2026-08-16）。
 [dependencies]
 aidog_db = { path = "../aidog_db" }
+aidog_middleware_sdk = { path = "../aidog_middleware_sdk" }
 aidog_adapter = { path = "../aidog_adapter" }
 aidog_stats = { path = "../aidog_stats" }
 serde_json = { workspace = true }

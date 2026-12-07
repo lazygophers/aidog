@@ -6,11 +6,12 @@
 
 mod version_store;
 mod builtin;
+pub(crate) mod middleware_hooks;
 mod missing;
 pub mod cache;
 pub mod update_check;
 
-pub use builtin::{builtin_package_ids, builtin_reserved_codes, install_builtin_plugins, is_builtin_package_id};
+pub use builtin::{builtin_package_ids, builtin_reserved_codes, install_builtin_middleware_plugins, install_builtin_plugins, is_builtin_package_id};
 
 use std::path::Path;
 use std::sync::Arc;
@@ -555,10 +556,31 @@ pub async fn plugin_uninstall(package_id: String) -> Result<(), String> {
 }
 }
 
+/// Load installed middleware modules before the proxy starts serving requests.
+pub async fn load_installed_middleware_hooks(db: &aidog_db::Db) -> Result<(), String> {
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    middleware_hooks::reload(db, &root).await
+}
+
+async fn reload_middleware_rules(db: &aidog_db::Db, root: &Path) {
+    let Some(ctx) = aidog_ctx::try_ctx() else { return; };
+    if let Err(error) = aidog_db::refresh_plugin_middleware_key_prefixes(db).await {
+        tracing::warn!(%error, "refresh middleware key prefixes after plugin change failed");
+    }
+    if let Err(error) = ctx.middleware().reload(db).await {
+        tracing::warn!(%error, "reload middleware rules after plugin change failed");
+    }
+    if let Err(error) = middleware_hooks::reload(db, root).await {
+        tracing::warn!(%error, "reload middleware WASM modules after plugin change failed");
+    }
+}
+
 /// 卸载：先删数据库记录（内置包在这里被拒），成功后立即删该包全部版本文件。
 async fn uninstall_with_root(db: &aidog_db::Db, root: &Path, package_id: String) -> Result<(), String> {
     let _guard = VERSION_SWITCH_LOCK.lock().await;
     aidog_db::uninstall_plugin_package(db, package_id.clone()).await?;
+    reload_middleware_rules(db, root).await;
     // 数据库记录已删：立即删该包全部版本文件。失败只记日志，残留目录由启动清理收走。
     if let Err(error) = cache::remove_package_files(root, &package_id) {
         tracing::warn!(%error, package = %package_id, "remove uninstalled plugin files failed");
@@ -583,7 +605,11 @@ crate::tauri_command! {
 /// 包级启停（#363）：emit registry-updated 让前端 defaults 文档缓存失效，
 /// 停用包的平台即从添加平台入口消失。
 pub async fn plugin_package_set_enabled(package_id: String, enabled: bool) -> Result<(), String> {
-    aidog_db::set_plugin_package_enabled(aidog_ctx::db(), package_id, enabled).await?;
+    let db = aidog_ctx::db();
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    let _guard = VERSION_SWITCH_LOCK.lock().await;
+    aidog_db::set_plugin_package_enabled(db, package_id, enabled).await?;
+    reload_middleware_rules(db, &root).await;
     aidog_ctx::emit_unit("registry-updated");
     Ok(())
 }
@@ -981,7 +1007,7 @@ impl InstalledAdapter {
 /// 发布 WASM 版本目录。Ok(true) = 本次新建目录（DB 事务失败时由调用方回滚——
 /// 安装互斥下无并发发布者，且事务未提交故运行时读取也不会引用它）；Ok(false) =
 /// 命中既有目录且内容一致（幂等，不删——可能是已提交版本的记录）。
-fn publish_wasm_version(
+fn publish_package_version(
     root: &Path,
     id: &str,
     version: &str,
@@ -989,7 +1015,7 @@ fn publish_wasm_version(
     signature: Option<&str>,
     modules: &std::collections::BTreeMap<String, Vec<u8>>,
 ) -> Result<bool, String> {
-    let parent = root.join("platform").join(id);
+    let parent = root.join(id);
     std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
     let target = parent.join(version);
     let stage = tempfile::Builder::new().prefix(".stage-").tempdir_in(&parent).map_err(|e| e.to_string())?;
@@ -1179,7 +1205,12 @@ async fn install_package_bytes(
             if digest != wasm.sha256 {
                 return Err("WASM SHA-256 不匹配".into());
             }
-            let bindings: Vec<&str> = entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect();
+            let hooks = entry.middleware_hooks();
+            let bindings: Vec<&str> = if let Some(hooks) = &hooks {
+                hooks.hooks.iter().map(|hook| hook.binding.as_str()).collect()
+            } else {
+                entry.contract.iter().filter_map(|item| item.binding.as_deref()).collect()
+            };
             let runtime = aidog_plugin::Runtime::new(&module, &bindings, aidog_plugin::RuntimeLimits {
                 memory_bytes: 16 * 1024 * 1024,
                 timeout: std::time::Duration::from_secs(1),
@@ -1272,6 +1303,10 @@ async fn install_package_bytes(
                 }
             }
             EntryKind::Middleware => {
+                if entry.r#type == "rules" {
+                    aidog_db::validate_plugin_middleware_rules_config(&entry.config.to_string())
+                        .map_err(|error| format!("middleware entry {}: {error}", entry.id))?;
+                }
                 middleware.push(entry.r#type.clone());
             }
         }
@@ -1344,7 +1379,7 @@ async fn install_package_bytes(
                 package_id: manifest.id.clone(),
                 entry_id: e.id.clone(),
                 kind: "middleware".into(),
-                status: "registered".into(),
+                status: if matches!(e.r#type.as_str(), "rules" | "hooks") { "active" } else { "registered" }.into(),
                 code: String::new(),
                 r#type: e.r#type.clone(),
                 config_json: e.config.to_string(),
@@ -1367,27 +1402,27 @@ async fn install_package_bytes(
     if root.join(other_kind).join(&manifest.id).join(&version).exists() {
         return Err("package version already exists in another kind".into());
     }
-    if modules.is_empty() {
-        // 声明式包：版本快照由 save_version 从包字节物化落盘（wasm 包的版本目录
-        // 由 publish_wasm_version 落，不重复写）。不用安装源目录做快照源——源目录
-        // 可能残留历史文件（同一目录复用重装场景），会污染快照内容比对。
-        std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
-        let materialized = tempfile::Builder::new().prefix(".src-").tempdir_in(root).map_err(|e| e.to_string())?;
-        std::fs::write(materialized.path().join(PACKAGE_FILE), bytes).map_err(|e| e.to_string())?;
-        if let Some(sig) = sig_text {
-            std::fs::write(materialized.path().join(PACKAGE_SIG_FILE), sig).map_err(|e| e.to_string())?;
-        }
-        version_store::save_version(&root.join(kind), &manifest.id, &version, materialized.path())?;
-    }
     if let Some(previous) = &previous_version {
         version_store::clear_retirement(previous)?;
     }
 
-    let published_dir = if publish_wasm_version(root, &manifest.id, &version_text, bytes, sig_text, &modules)? {
-        Some(root.join("platform").join(&manifest.id).join(&version_text))
+    let kind_root = root.join(kind);
+    let target = kind_root.join(&manifest.id).join(&version_text);
+    let published = if modules.is_empty() {
+        let new = !target.exists();
+        std::fs::create_dir_all(root).map_err(|error| error.to_string())?;
+        let materialized = tempfile::Builder::new().prefix(".src-").tempdir_in(root)
+            .map_err(|error| error.to_string())?;
+        std::fs::write(materialized.path().join(PACKAGE_FILE), bytes).map_err(|error| error.to_string())?;
+        if let Some(sig) = sig_text {
+            std::fs::write(materialized.path().join(PACKAGE_SIG_FILE), sig).map_err(|error| error.to_string())?;
+        }
+        version_store::save_version(&kind_root, &manifest.id, &version_text, materialized.path())?;
+        new
     } else {
-        None
+        publish_package_version(&kind_root, &manifest.id, &version_text, bytes, sig_text, &modules)?
     };
+    let published_dir = published.then_some(target);
 
     // 部分失败恢复边界：事务失败时回滚**本次新建**的版本目录（互斥下无并发发布
     // 者、事务未提交故运行时不引用）；既有目录（幂等命中 / 历史已提交版本）不删。
@@ -1441,6 +1476,7 @@ async fn install_package_bytes(
     // 声明式配置即刻生效：preset 缓存重装（路由 / 计费 / 前端 doc 同一份），前端
     // docPromise 经既有 registry-updated 事件失效重拉。
     refresh_presets_cache(db).await?;
+    reload_middleware_rules(db, root).await;
     aidog_ctx::emit_unit("registry-updated");
 
     Ok(PluginInstallReport {

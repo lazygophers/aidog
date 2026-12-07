@@ -9,6 +9,7 @@ license = { workspace = true }
 # 从 aidog_core 拆出（2026-08-16 logs-stats-crates），被 aidog_core / aidog_logs / aidog_stats 依赖。
 [dependencies]
 aidog_i18n = { path = "../aidog_i18n" }
+aidog_middleware_sdk = { path = "../aidog_middleware_sdk" }
 dirs = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

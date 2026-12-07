@@ -1,0 +1,248 @@
+{
+  "id": "mw-secrets",
+  "name": {
+    "zh-Hans": "密钥与凭据脱敏",
+    "en-US": "Credential redaction",
+    "ar-SA": "Credential redaction",
+    "fr-FR": "Credential redaction",
+    "de-DE": "Credential redaction",
+    "ru-RU": "Credential redaction",
+    "ja-JP": "Credential redaction",
+    "es-ES": "Credential redaction"
+  },
+  "version": "0.0.0.1",
+  "description": {
+    "zh-Hans": "密钥与凭据脱敏",
+    "en-US": "Credential redaction",
+    "ar-SA": "Credential redaction",
+    "fr-FR": "Credential redaction",
+    "de-DE": "Credential redaction",
+    "ru-RU": "Credential redaction",
+    "ja-JP": "Credential redaction",
+    "es-ES": "Credential redaction"
+  },
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "entries": [
+    {
+      "id": "rules",
+      "kind": "middleware",
+      "version": "0.0.0.1",
+      "type": "rules",
+      "config": {
+        "rules": [
+          {
+            "id": "rule-9",
+            "name": "内置·私钥脱敏",
+            "description": "脱敏 PEM 私钥块（-----BEGIN ... PRIVATE KEY----- 到 END，整块换成占位符）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+                  "validator": ""
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "mode": "reversible",
+                  "fields": [
+                    "all"
+                  ],
+                  "placeholder_type": "PRIVATE_KEY"
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 9,
+            "enabled": true
+          },
+          {
+            "id": "rule-10",
+            "name": "内置·密钥脱敏",
+            "description": "脱敏各平台 API 密钥（sk- 系 / ghp_ / AKIA / AIza / bfl_ / key_ / AQ. 等，含未知厂商的长随机 token）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)\\b(?:sk-[A-Za-z0-9._\\-]{16,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9._\\-]{16,}|xox[baprs]-[A-Za-z0-9\\-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[A-Za-z0-9_\\-]{20,}|(?:ya29|AQ)\\.[A-Za-z0-9._\\-]{16,}|eyJ[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}|(?:bfl|gsk|hf|fal|r8|nvapi|pplx|tvly|csk|ark|tp|xai|dop_v1|rk|pk|ak)[_\\-][A-Za-z0-9._\\-]{8,}|(?:key|token|auth|sess|session|cred|bearer)[_\\-](?:[A-Za-z0-9._\\-]{11,}[0-9][A-Za-z0-9._\\-]*|[A-Za-z0-9._\\-]*[0-9][A-Za-z0-9._\\-]{11,})|[A-Za-z][A-Za-z0-9]{1,11}[_\\-](?:[A-Za-z0-9._\\-]{15,}[0-9][A-Za-z0-9._\\-]*|[A-Za-z0-9._\\-]*[0-9][A-Za-z0-9._\\-]{15,}))"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "mode": "reversible",
+                  "fields": [
+                    "all"
+                  ],
+                  "placeholder_type": "SECRET"
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 10,
+            "enabled": true
+          },
+          {
+            "id": "rule-13",
+            "name": "内置·数据库/Redis 凭据脱敏",
+            "description": "脱敏连接串中的明文凭据（mysql/postgres/redis/mongodb 等 scheme://user:pass@host）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)\\b(?:mysql|postgres(?:ql)?|redis|mssql|mongodb(?:\\+srv)?|amqp)://[^\\s@/:\"']+(?::[^\\s/'\"]+)?@"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "fields": [
+                    "messages",
+                    "system"
+                  ]
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 13,
+            "enabled": true
+          },
+          {
+            "id": "rule-14",
+            "name": "内置·配置式密钥脱敏",
+            "description": "脱敏 password/secret/api_key 等显式 key=value 形式的明文密钥。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)\\b(password|passwd|pwd|secret|api_key|apikey|access_token)\\s*[=:]\\s*[\"']?[A-Za-z0-9_\\-./+=]{8,}"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "fields": [
+                    "messages",
+                    "system"
+                  ]
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 14,
+            "enabled": true
+          },
+          {
+            "id": "rule-16",
+            "name": "内置·Bearer token 脱敏",
+            "description": "脱敏 Authorization 头式 `Bearer <token>`（token ≥ 16 位）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)\\bbearer\\s+[A-Za-z0-9._~+/=\\-]{16,}",
+                  "validator": ""
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "mode": "reversible",
+                  "fields": [
+                    "all"
+                  ],
+                  "placeholder_type": "BEARER_TOKEN"
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 16,
+            "enabled": true
+          },
+          {
+            "id": "rule-30",
+            "name": "内置·云厂商密钥脱敏",
+            "description": "脱敏 AWS Access Key / Secret 与各 LLM 平台 token 前缀（前缀清单来自 registry key_prefixes，随平台数据自动扩展）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?:\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b|(?i:aws)[A-Za-z_\\-]{0,20}(?:secret|key)[A-Za-z_\\-]{0,20}\\s*[=:]\\s*[\\x22']?[A-Za-z0-9/+]{40})",
+                  "validator": ""
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "mode": "reversible",
+                  "fields": [
+                    "all"
+                  ],
+                  "placeholder_type": "CLOUD_SECRET"
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 30,
+            "enabled": false
+          }
+        ]
+      }
+    }
+  ]
+}

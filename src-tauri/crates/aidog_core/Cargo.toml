@@ -37,7 +37,7 @@ serde = { workspace = true }
 # 插件包契约与包签名验定（#259 安装路径）。
 aidog_plugin = { path = "../aidog_plugin" }
 minisign-verify = "0.3"
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
 serde_norway = { workspace = true }
 # logo 缓存文件 → data: URL（浏览器形态没有 asset:// 协议，见 defaults.rs）。
 base64 = { workspace = true }

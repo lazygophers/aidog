@@ -297,6 +297,9 @@ pub struct MiddlewareRule {
     pub enabled: bool,
     #[serde(default)]
     pub is_builtin: bool,
+    /// 由插件包管理，用户只能切换启用状态。
+    #[serde(default)]
+    pub is_plugin: bool,
     /// 旧模型残留无法翻译 → 前端展示失败态引导手删；引擎跳过。
     #[serde(default)]
     pub failed: bool,

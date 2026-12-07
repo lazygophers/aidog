@@ -1,0 +1,223 @@
+{
+  "id": "mw-error-classify",
+  "name": {
+    "zh-Hans": "上游错误分类",
+    "en-US": "Upstream error classification",
+    "ar-SA": "Upstream error classification",
+    "fr-FR": "Upstream error classification",
+    "de-DE": "Upstream error classification",
+    "ru-RU": "Upstream error classification",
+    "ja-JP": "Upstream error classification",
+    "es-ES": "Upstream error classification"
+  },
+  "version": "0.0.0.1",
+  "description": {
+    "zh-Hans": "上游错误分类",
+    "en-US": "Upstream error classification",
+    "ar-SA": "Upstream error classification",
+    "fr-FR": "Upstream error classification",
+    "de-DE": "Upstream error classification",
+    "ru-RU": "Upstream error classification",
+    "ja-JP": "Upstream error classification",
+    "es-ES": "Upstream error classification"
+  },
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "entries": [
+    {
+      "id": "rules",
+      "kind": "middleware",
+      "version": "0.0.0.1",
+      "type": "rules",
+      "config": {
+        "rules": [
+          {
+            "id": "rule-20",
+            "name": "内置·上下文超限",
+            "description": "上游报上下文/prompt 过长 → prompt_limit（不可重试，换候选无益）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "response_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)(context length|context window|maximum context|prompt is too long|too many tokens|reduce the length|maximum.*tokens)"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "classify",
+                "params": {
+                  "category": "prompt_limit",
+                  "retryable": false
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 20,
+            "enabled": true
+          },
+          {
+            "id": "rule-22",
+            "name": "内置·PDF/文件超限",
+            "description": "上游报 PDF/文件页数或大小超限 → pdf_limit（不可重试）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "response_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)(pdf.*(too many pages|exceed|too large|limit)|too many pages|file.*too large|maximum.*pages)"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "classify",
+                "params": {
+                  "category": "pdf_limit",
+                  "retryable": false
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 22,
+            "enabled": true
+          },
+          {
+            "id": "rule-23",
+            "name": "内置·思考链错误",
+            "description": "上游报 thinking/reasoning 字段错误 → thinking_error（不可重试）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "response_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)(thinking|reasoning).*(not (supported|allowed|enabled)|invalid|must be|required|error)"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "classify",
+                "params": {
+                  "category": "thinking_error",
+                  "retryable": false
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 23,
+            "enabled": true
+          },
+          {
+            "id": "rule-24",
+            "name": "内置·参数错误",
+            "description": "上游报参数非法 → parameter_error（不可重试，换候选同样会失败）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "response_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)(invalid.*parameter|unsupported parameter|unknown parameter|parameter.*(invalid|not supported)|unexpected.*field)"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "classify",
+                "params": {
+                  "category": "parameter_error",
+                  "retryable": false
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 24,
+            "enabled": true
+          },
+          {
+            "id": "rule-25",
+            "name": "内置·非法请求",
+            "description": "上游报 invalid_request → invalid_request（不可重试）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "response_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)(invalid_request_error|invalid request|bad request|malformed)"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "classify",
+                "params": {
+                  "category": "invalid_request",
+                  "retryable": false
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 25,
+            "enabled": true
+          },
+          {
+            "id": "rule-26",
+            "name": "内置·缓存超限",
+            "description": "上游报 prompt cache 写入/数量超限 → cache_limit（不可重试）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "response_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)(cache.*(limit|exceed|too many)|prompt cache|cache_control.*(limit|exceed|maximum))"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "classify",
+                "params": {
+                  "category": "cache_limit",
+                  "retryable": false
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 26,
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -233,6 +233,7 @@ version = "0.1.21"
 dependencies = [
  "aes-gcm",
  "aidog_i18n",
+ "aidog_middleware_sdk",
  "base64 0.23.1",
  "chrono",
  "dirs 7.0.0",
@@ -337,11 +338,20 @@ version = "0.1.21"
 dependencies = [
  "aidog_adapter",
  "aidog_db",
+ "aidog_middleware_sdk",
  "aidog_stats",
  "chrono",
  "regex",
  "serde_json",
  "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "aidog_middleware_sdk"
+version = "0.1.21"
+dependencies = [
+ "regex",
  "tracing",
 ]
 
@@ -370,6 +380,7 @@ dependencies = [
 name = "aidog_plugin"
 version = "0.1.21"
 dependencies = [
+ "aidog_middleware_sdk",
  "boa_engine",
  "ed25519-dalek",
  "minisign-verify",

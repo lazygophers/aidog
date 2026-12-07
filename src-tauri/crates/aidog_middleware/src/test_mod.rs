@@ -17,6 +17,7 @@ pub(crate) fn mk_rule(
 ) -> MiddlewareRule {
     MiddlewareRule {
         id,
+        is_plugin: false,
         name: name.to_string(),
         description: String::new(),
         conditions,

@@ -1704,5 +1704,309 @@
       "glm_en",
       "glm_coding_en"
     ]
+  },
+  {
+    "id": "mw-contact-pii",
+    "version": "0.0.0.1",
+    "url": "mw-contact-pii/package.json",
+    "signature_url": "mw-contact-pii/package.sig",
+    "sha256": "7c57831ce4873a9c3f8709a191506668891d979d5c351a79df893f50fcba9ee5",
+    "name": {
+      "zh-Hans": "邮箱与网络标识脱敏",
+      "en-US": "Email and network identifier redaction",
+      "ar-SA": "Email and network identifier redaction",
+      "fr-FR": "Email and network identifier redaction",
+      "de-DE": "Email and network identifier redaction",
+      "ru-RU": "Email and network identifier redaction",
+      "ja-JP": "Email and network identifier redaction",
+      "es-ES": "Email and network identifier redaction"
+    },
+    "description": {
+      "zh-Hans": "邮箱与网络标识脱敏",
+      "en-US": "Email and network identifier redaction",
+      "ar-SA": "Email and network identifier redaction",
+      "fr-FR": "Email and network identifier redaction",
+      "de-DE": "Email and network identifier redaction",
+      "ru-RU": "Email and network identifier redaction",
+      "ja-JP": "Email and network identifier redaction",
+      "es-ES": "Email and network identifier redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-content-filter",
+    "version": "0.0.0.1",
+    "url": "mw-content-filter/package.json",
+    "signature_url": "mw-content-filter/package.sig",
+    "sha256": "53511402a8ba27710876c45f94a33bfb2e7e528a2e514775bab708ecc5c233f8",
+    "name": {
+      "zh-Hans": "上游内容审查分类",
+      "en-US": "Upstream content moderation classification",
+      "ar-SA": "Upstream content moderation classification",
+      "fr-FR": "Upstream content moderation classification",
+      "de-DE": "Upstream content moderation classification",
+      "ru-RU": "Upstream content moderation classification",
+      "ja-JP": "Upstream content moderation classification",
+      "es-ES": "Upstream content moderation classification"
+    },
+    "description": {
+      "zh-Hans": "上游内容审查分类",
+      "en-US": "Upstream content moderation classification",
+      "ar-SA": "Upstream content moderation classification",
+      "fr-FR": "Upstream content moderation classification",
+      "de-DE": "Upstream content moderation classification",
+      "ru-RU": "Upstream content moderation classification",
+      "ja-JP": "Upstream content moderation classification",
+      "es-ES": "Upstream content moderation classification"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-error-classify",
+    "version": "0.0.0.1",
+    "url": "mw-error-classify/package.json",
+    "signature_url": "mw-error-classify/package.sig",
+    "sha256": "00ecccce3597a9a3df8deec2e0573a4aa5b66f2c8a2b8f8c33c173dea14e8b0a",
+    "name": {
+      "zh-Hans": "上游错误分类",
+      "en-US": "Upstream error classification",
+      "ar-SA": "Upstream error classification",
+      "fr-FR": "Upstream error classification",
+      "de-DE": "Upstream error classification",
+      "ru-RU": "Upstream error classification",
+      "ja-JP": "Upstream error classification",
+      "es-ES": "Upstream error classification"
+    },
+    "description": {
+      "zh-Hans": "上游错误分类",
+      "en-US": "Upstream error classification",
+      "ar-SA": "Upstream error classification",
+      "fr-FR": "Upstream error classification",
+      "de-DE": "Upstream error classification",
+      "ru-RU": "Upstream error classification",
+      "ja-JP": "Upstream error classification",
+      "es-ES": "Upstream error classification"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-fin-intl",
+    "version": "0.0.0.1",
+    "url": "mw-fin-intl/package.json",
+    "signature_url": "mw-fin-intl/package.sig",
+    "sha256": "1aec3decabeb0fab10c86e40fa1f0db7a206efd938dda87c463293b78ff7058e",
+    "name": {
+      "zh-Hans": "国际金融账号脱敏",
+      "en-US": "International financial identifier redaction",
+      "ar-SA": "International financial identifier redaction",
+      "fr-FR": "International financial identifier redaction",
+      "de-DE": "International financial identifier redaction",
+      "ru-RU": "International financial identifier redaction",
+      "ja-JP": "International financial identifier redaction",
+      "es-ES": "International financial identifier redaction"
+    },
+    "description": {
+      "zh-Hans": "国际金融账号脱敏",
+      "en-US": "International financial identifier redaction",
+      "ar-SA": "International financial identifier redaction",
+      "fr-FR": "International financial identifier redaction",
+      "de-DE": "International financial identifier redaction",
+      "ru-RU": "International financial identifier redaction",
+      "ja-JP": "International financial identifier redaction",
+      "es-ES": "International financial identifier redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-id-cn",
+    "version": "0.0.0.1",
+    "url": "mw-id-cn/package.json",
+    "signature_url": "mw-id-cn/package.sig",
+    "sha256": "9af44d30d8910990591d8b4dd58495587fd84afeca89977de819310c669373f4",
+    "name": {
+      "zh-Hans": "中国身份证号脱敏",
+      "en-US": "China identity number redaction",
+      "ar-SA": "China identity number redaction",
+      "fr-FR": "China identity number redaction",
+      "de-DE": "China identity number redaction",
+      "ru-RU": "China identity number redaction",
+      "ja-JP": "China identity number redaction",
+      "es-ES": "China identity number redaction"
+    },
+    "description": {
+      "zh-Hans": "中国身份证号脱敏",
+      "en-US": "China identity number redaction",
+      "ar-SA": "China identity number redaction",
+      "fr-FR": "China identity number redaction",
+      "de-DE": "China identity number redaction",
+      "ru-RU": "China identity number redaction",
+      "ja-JP": "China identity number redaction",
+      "es-ES": "China identity number redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-id-us",
+    "version": "0.0.0.1",
+    "url": "mw-id-us/package.json",
+    "signature_url": "mw-id-us/package.sig",
+    "sha256": "98e8b5674d65ffcee1a7d0e7e05c7a9d3bf7a28477a7dc0ccc2891ce99cd7b18",
+    "name": {
+      "zh-Hans": "美国社保号脱敏",
+      "en-US": "US Social Security number redaction",
+      "ar-SA": "US Social Security number redaction",
+      "fr-FR": "US Social Security number redaction",
+      "de-DE": "US Social Security number redaction",
+      "ru-RU": "US Social Security number redaction",
+      "ja-JP": "US Social Security number redaction",
+      "es-ES": "US Social Security number redaction"
+    },
+    "description": {
+      "zh-Hans": "美国社保号脱敏",
+      "en-US": "US Social Security number redaction",
+      "ar-SA": "US Social Security number redaction",
+      "fr-FR": "US Social Security number redaction",
+      "de-DE": "US Social Security number redaction",
+      "ru-RU": "US Social Security number redaction",
+      "ja-JP": "US Social Security number redaction",
+      "es-ES": "US Social Security number redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-phone",
+    "version": "0.0.0.1",
+    "url": "mw-phone/package.json",
+    "signature_url": "mw-phone/package.sig",
+    "sha256": "b903e68bbd661d16ddb25a431b2c01d366e923232855b7525c6f247e361c263d",
+    "name": {
+      "zh-Hans": "电话号码脱敏",
+      "en-US": "Phone number redaction",
+      "ar-SA": "Phone number redaction",
+      "fr-FR": "Phone number redaction",
+      "de-DE": "Phone number redaction",
+      "ru-RU": "Phone number redaction",
+      "ja-JP": "Phone number redaction",
+      "es-ES": "Phone number redaction"
+    },
+    "description": {
+      "zh-Hans": "电话号码脱敏",
+      "en-US": "Phone number redaction",
+      "ar-SA": "Phone number redaction",
+      "fr-FR": "Phone number redaction",
+      "de-DE": "Phone number redaction",
+      "ru-RU": "Phone number redaction",
+      "ja-JP": "Phone number redaction",
+      "es-ES": "Phone number redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-secrets",
+    "version": "0.0.0.1",
+    "url": "mw-secrets/package.json",
+    "signature_url": "mw-secrets/package.sig",
+    "sha256": "6b24f4343fbdf00862ed15ce5ac0170361ae97c2b3d96741162f533a83611f02",
+    "name": {
+      "zh-Hans": "密钥与凭据脱敏",
+      "en-US": "Credential redaction",
+      "ar-SA": "Credential redaction",
+      "fr-FR": "Credential redaction",
+      "de-DE": "Credential redaction",
+      "ru-RU": "Credential redaction",
+      "ja-JP": "Credential redaction",
+      "es-ES": "Credential redaction"
+    },
+    "description": {
+      "zh-Hans": "密钥与凭据脱敏",
+      "en-US": "Credential redaction",
+      "ar-SA": "Credential redaction",
+      "fr-FR": "Credential redaction",
+      "de-DE": "Credential redaction",
+      "ru-RU": "Credential redaction",
+      "ja-JP": "Credential redaction",
+      "es-ES": "Credential redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
   }
 ]

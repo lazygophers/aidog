@@ -15,6 +15,9 @@ vi.mock("../../services/api/currency", () => ({
 }));
 const cny = { code: "CNY", symbol: "¥", decimals: 2, rate: 7, table: [] };
 
+const onRegistryUpdated = vi.hoisted(() => vi.fn(() => () => {}));
+vi.mock("../../services/api/pricing", () => ({ onRegistryUpdated }));
+
 const listRules = vi.hoisted(() => vi.fn());
 const updateRule = vi.hoisted(() => vi.fn());
 const resetRule = vi.hoisted(() => vi.fn());
@@ -59,6 +62,7 @@ const mk = (over: Partial<MiddlewareRule>): MiddlewareRule => ({
   priority: 0,
   enabled: true,
   is_builtin: false,
+  is_plugin: false,
   failed: false,
   user_modified: false,
   created_at: 0,
@@ -88,6 +92,19 @@ describe("MiddlewareRulesPanel（统一引擎列表）", () => {
     expect(screen.getByText("middleware.action.mask")).toBeTruthy();
     // 「一键导入默认」前后端入口已废（内置规则不可删，无导入场景）
     expect(screen.queryByText("导入默认规则")).toBeNull();
+  });
+
+  it("keeps plugin rules read-only and allows toggling", async () => {
+    const rule = mk({ name: "plugin-rule", is_plugin: true });
+    listRules.mockResolvedValue([rule]);
+    updateRule.mockResolvedValue({ ...rule, enabled: false });
+    render(<MiddlewareRulesPanel />);
+    await screen.findByText("plugin-rule");
+    expect(screen.queryByTitle("action.edit")).toBeNull();
+    expect(screen.queryByTitle("action.delete")).toBeNull();
+    expect(screen.queryByTitle("middleware.resetBuiltin")).toBeNull();
+    await userEvent.click(screen.getByRole("switch"));
+    expect(updateRule).toHaveBeenCalledWith(expect.objectContaining({ id: rule.id, enabled: false }));
   });
 
   it("内置规则：可启停 + 可编辑保存，无删除按钮", async () => {
