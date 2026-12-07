@@ -344,7 +344,7 @@ export function Sidebar({ navItems, activeId, onNavigate }: SidebarProps) {
           alt="logo"
           style={{ width: 26, height: 26, flexShrink: 0 }}
         />
-        {!collapsed && <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--primary)" }}>{t("app.title")}</span>}
+        {!collapsed && <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-primary)" }}>{t("app.title")}</span>}
         <Button
           id="g3-sidebar-collapse"
           variant="ghost"
