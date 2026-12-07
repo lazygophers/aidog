@@ -10,7 +10,7 @@
     "ja-JP": "Alibaba Cloud Model Studio（百煉）",
     "es-ES": "Alibaba Cloud Model Studio"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "bailian",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "bailian",
       "preset": {
         "rate_limit_policies": [
@@ -12224,7 +12224,7 @@
     {
       "id": "bailian_coding",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "bailian_coding",
       "preset": {
         "last_updated": 1794657886,
@@ -12469,7 +12469,7 @@
     {
       "id": "bailian_coding_en",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "bailian_coding_en",
       "preset": {
         "last_updated": 1794657886,
@@ -12714,7 +12714,7 @@
     {
       "id": "bailian_en",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "bailian_en",
       "preset": {
         "rate_limit_policies": [
@@ -22180,7 +22180,7 @@
     {
       "id": "bailian_hk_global",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "bailian_hk_global",
       "preset": {
         "last_updated": 1795772675,
@@ -22267,7 +22267,7 @@
     {
       "id": "bailian_hk_local",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "bailian_hk_local",
       "preset": {
         "last_updated": 1795772675,
@@ -22354,7 +22354,7 @@
     {
       "id": "bailian_us_global",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "bailian_us_global",
       "preset": {
         "last_updated": 1795772675,
@@ -22441,7 +22441,7 @@
     {
       "id": "bailian_us_local",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "bailian_us_local",
       "preset": {
         "last_updated": 1795772675,

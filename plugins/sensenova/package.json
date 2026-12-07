@@ -10,7 +10,7 @@
     "ja-JP": "SenseNova",
     "es-ES": "SenseNova"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "sensenova",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "sensenova",
       "preset": {
         "last_updated": 1794657886,
@@ -513,7 +513,7 @@
     {
       "id": "sensenova_en",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "sensenova_en",
       "preset": {
         "last_updated": 1794657886,

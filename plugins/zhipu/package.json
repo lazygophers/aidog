@@ -10,7 +10,7 @@
     "ja-JP": "智譜 GLM",
     "es-ES": "Zhipu GLM"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "glm",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "glm",
       "preset": {
         "tools_endpoints": {
@@ -2175,7 +2175,7 @@
     {
       "id": "glm_coding",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "glm_coding",
       "preset": {
         "is_coding_plan": true,
@@ -2678,7 +2678,7 @@
     {
       "id": "glm_en",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "glm_en",
       "preset": {
         "tools_endpoints": {
@@ -3542,7 +3542,7 @@
     {
       "id": "glm_coding_en",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "glm_coding_en",
       "preset": {
         "is_coding_plan": true,

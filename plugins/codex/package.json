@@ -10,7 +10,7 @@
     "ja-JP": "Codex",
     "es-ES": "Codex"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "codex",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "codex",
       "preset": {
         "last_updated": 1795488925,

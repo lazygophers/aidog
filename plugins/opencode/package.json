@@ -10,7 +10,7 @@
     "ja-JP": "OpenCode",
     "es-ES": "OpenCode"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "opencode",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "opencode",
       "preset": {
         "last_updated": 1795488926,
@@ -942,7 +942,7 @@
     {
       "id": "opencode_zen",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "opencode_zen",
       "preset": {
         "endpoints": {

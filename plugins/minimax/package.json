@@ -10,7 +10,7 @@
     "ja-JP": "MiniMax",
     "es-ES": "MiniMax"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "minimax",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "minimax",
       "preset": {
         "rate_limit_policies": [
@@ -914,7 +914,7 @@
     {
       "id": "minimax_coding",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "minimax_coding",
       "preset": {
         "last_updated": 1795776665,
@@ -1180,7 +1180,7 @@
     {
       "id": "minimax_en",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "minimax_en",
       "preset": {
         "rate_limit_policies": [

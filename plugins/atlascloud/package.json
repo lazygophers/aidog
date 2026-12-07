@@ -10,7 +10,7 @@
     "ja-JP": "Atlas Cloud",
     "es-ES": "Atlas Cloud"
   },
-  "version": "1.0.0",
+  "version": "0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "atlascloud",
       "kind": "platform",
-      "version": "1.0.0",
+      "version": "0.0.1",
       "code": "atlascloud",
       "preset": {
         "last_updated": 1795488925,
