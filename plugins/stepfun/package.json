@@ -10,7 +10,7 @@
     "ja-JP": "StepFun",
     "es-ES": "StepFun"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "stepfun",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "stepfun",
       "preset": {
         "rate_limit_policies": [
@@ -867,7 +867,7 @@
     {
       "id": "stepfun_en",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "stepfun_en",
       "preset": {
         "holiday_calendar": "HK",

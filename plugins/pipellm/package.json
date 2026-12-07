@@ -10,7 +10,7 @@
     "ja-JP": "PipeLLM",
     "es-ES": "PipeLLM"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "pipellm",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "pipellm",
       "preset": {
         "rate_limit_policies": [

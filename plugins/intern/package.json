@@ -10,7 +10,7 @@
     "ja-JP": "Intern",
     "es-ES": "Intern"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "intern_inkstone",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "intern_inkstone",
       "preset": {
         "last_updated": 1795488925,

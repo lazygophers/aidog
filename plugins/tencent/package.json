@@ -10,7 +10,7 @@
     "ja-JP": "Tencent Cloud",
     "es-ES": "Tencent Cloud"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "tencent_coding",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "tencent_coding",
       "preset": {
         "last_updated": 1794657886,
@@ -136,7 +136,7 @@
     {
       "id": "tencent_tokenhub",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "tencent_tokenhub",
       "preset": {
         "last_updated": 1795762629,
@@ -1499,7 +1499,7 @@
     {
       "id": "tencent_tokenhub_intl",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "tencent_tokenhub_intl",
       "preset": {
         "last_updated": 1795488926,

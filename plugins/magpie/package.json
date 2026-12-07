@@ -10,7 +10,7 @@
     "ja-JP": "Magpie",
     "es-ES": "Magpie"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "magpie",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "magpie",
       "preset": {
         "last_updated": 1794493690,

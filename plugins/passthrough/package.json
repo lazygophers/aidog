@@ -10,7 +10,7 @@
     "ja-JP": "Passthrough",
     "es-ES": "Passthrough"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "passthrough",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "passthrough",
       "preset": {
         "last_updated": 1791468066,

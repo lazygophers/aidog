@@ -10,7 +10,7 @@
     "ja-JP": "Baidu Qianfan",
     "es-ES": "Baidu Qianfan"
   },
-  "version": "0.0.1",
+  "version": "0.0.0.1",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -39,7 +39,7 @@
     {
       "id": "qianfan",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "qianfan",
       "preset": {
         "tools_endpoints": {
@@ -1274,7 +1274,7 @@
     {
       "id": "qianfan_coding",
       "kind": "platform",
-      "version": "0.0.1",
+      "version": "0.0.0.1",
       "code": "qianfan_coding",
       "preset": {
         "last_updated": 1795773010,
