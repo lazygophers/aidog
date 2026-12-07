@@ -8,6 +8,8 @@
 |---|---|---|
 | platform / group（platform.db） | `call_platform_traced` | `call_read_platform_traced` |
 | proxy_log（log.db） | `call_proxy_log_traced` | `call_read_proxy_log_traced` |
+| 客户端统计（client_usage.db） | `call_client_usage_traced` | `call_read_client_usage_traced` |
+| 脱敏记录（redaction.db） | `Db.10.call`，见 `aidog_db/src/redaction.rs` | 同一连接 |
 | 其余（aidog.db 主库） | `call_traced` | `call_read_traced` |
 
 ## 规则
@@ -23,6 +25,12 @@
 ## 错路由可以零报错
 
 split 表 call 站点的错路由还有一种症状：**完全不炸**——真机错误被前端吞成「UI 态永不持久化」这类静默失效，比 `no such table` 更难发现，只能靠整仓审计抓到。因此新增/改动这类站点时 three_file_db 测试不是可选项，且断言要落到「写后重开 DB 读回」级别，不能只断言不 panic。
+
+## 脱敏记录的边界
+
+`redaction.db` 含原文，保持独立加密库且不注册 SQL 跟踪。调整备份、导出或数据库迁移时，检查整库复制路径，验证脱敏记录不会进入备份或导出；仅检查表级导出不足以覆盖整库复制。
+
+占位符跨请求复用不等于代理可跨请求还原：还原前只取本次请求实际脱敏的映射，并在数据库事务中检查有效期和续期。修改还原或清理时，覆盖过期、并发清理和迟到续期，避免过期映射复活。现有实现与测试见 `aidog_db/src/redaction.rs`。
 
 ## 测试不得弹系统 GUI 窗
 
