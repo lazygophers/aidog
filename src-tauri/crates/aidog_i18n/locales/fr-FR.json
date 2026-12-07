@@ -1605,6 +1605,7 @@
   "middleware.records.mask": "Masquer",
   "middleware.records.restore": "Restaurer",
   "middleware.records.result": "Résultat",
+  "middleware.records.noChange": "Aucun mappage unique trouvé ; le texte est inchangé.",
   "middleware.globalRules": "Règles globales",
   "middleware.globalRulesHint": "Les règles globales s'appliquent à tous les groupes/plateformes et peuvent être remplacées par des règles de groupe/plateforme (la plus proche l'emporte)",
   "middleware.importDefaults": "Importer les règles par défaut",

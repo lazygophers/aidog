@@ -1605,6 +1605,7 @@
   "middleware.records.mask": "إخفاء",
   "middleware.records.restore": "استعادة",
   "middleware.records.result": "النتيجة",
+  "middleware.records.noChange": "لم يُعثر على تعيين فريد؛ النص بدون تغيير.",
   "middleware.globalRules": "القواعد العامة",
   "middleware.globalRulesHint": "تنطبق القواعد العامة على جميع المجموعات/المنصات ويمكن تجاوزها بقواعد المجموعة/المنصة (الأقرب يفوز)",
   "middleware.importDefaults": "استيراد القواعد الافتراضية",

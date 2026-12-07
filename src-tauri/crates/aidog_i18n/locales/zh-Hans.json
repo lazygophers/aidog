@@ -1517,6 +1517,7 @@
   "middleware.records.mask": "脱敏",
   "middleware.records.restore": "还原",
   "middleware.records.result": "转换结果",
+  "middleware.records.noChange": "没有找到唯一匹配的映射，文本未改动",
   "middleware.globalRules": "全局规则",
   "middleware.globalRulesHint": "全局规则对所有分组 / 平台生效，可被分组 / 平台级规则就近覆盖",
   "middleware.importDefaults": "导入默认规则",
