@@ -1685,6 +1685,34 @@
       "returns": "Vec<MiddlewareRule>"
     },
     {
+      "name": "middleware_redaction_list",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "input",
+          "type": "RedactionListInput"
+        }
+      ],
+      "returns": "RedactionPage"
+    },
+    {
+      "name": "middleware_redaction_transform",
+      "category": "proxy",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "input",
+          "type": "RedactionTransformInput"
+        }
+      ],
+      "returns": "String"
+    },
+    {
       "name": "middleware_reset_rule",
       "category": "proxy",
       "kind": "mutating",

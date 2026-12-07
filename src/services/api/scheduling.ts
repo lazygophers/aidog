@@ -3,7 +3,16 @@
 import { invoke } from "../transport";
 import type { MiddlewareRule, CreateMiddlewareRule, UpdateMiddlewareRule, MiddlewareSettings, MiddlewareBudgetStatus, MiddlewareTryResult, SchedulingBreakerSettings } from "./types";
 
+export type RedactionPage = {
+  mappings: { id: number; placeholder: string; original: string; last_used_at: number; expires_at: number }[];
+  fixed_events: { rule_name: string; matched_at: number }[];
+  has_more: boolean;
+};
+
 export const middlewareApi = {
+  redactionList: (offset: number) => invoke<RedactionPage>("middleware_redaction_list", { input: { offset } }),
+  redactionTransform: (id: number, text: string, direction: "mask" | "restore") =>
+    invoke<string>("middleware_redaction_transform", { input: { id, text, direction } }),
   /** 列出全部规则（后端按 priority 升序、id 升序）。 */
   listRules: () => invoke<MiddlewareRule[]>("middleware_list_rules"),
   /** 创建规则，返回新规则；后端写库后自动 reload 引擎缓存。 */

@@ -174,6 +174,10 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
                     .await
         });
     }
+    let redaction_db = db.clone();
+    tauri::async_runtime::spawn(async move {
+        aidog_core::proxy_cmd::redaction::run_redaction_cleanup(&redaction_db).await;
+    });
     app.manage(db);
 
     // 初始化日志（DB 已开，读 DB 设置；迁移遗留文件）+ 清理过期日志文件：

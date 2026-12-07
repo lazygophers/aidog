@@ -434,6 +434,7 @@ async fn startup_tasks(db: &Db) {
 /// 价格（registry）同步、定时备份、通知（由清理链内的 `cleanup_notifications` 与
 /// 代理热路径的 `dispatch` 覆盖，无独立 loop）。
 fn spawn_scheduled_jobs() {
+    tokio::spawn(aidog_core::proxy_cmd::redaction::run_redaction_cleanup(aidog_ctx::db()));
     // 保留期清理链。周期由 `ProxyLogSettings::cleanup_interval_secs` 派生（票 01 特意把
     // 派生逻辑放在 aidog_db 上，就是为了内核这份能原样复用同一份规则）。
     tokio::spawn(async move {

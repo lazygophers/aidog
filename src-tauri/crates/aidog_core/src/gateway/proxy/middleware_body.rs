@@ -140,6 +140,163 @@ pub(crate) fn apply_reversible_mask_body(
     Ok(map)
 }
 
+type FixedObserver = std::sync::Arc<dyn Fn(i64, &str) + Send + Sync>;
+
+pub(super) fn fixed_mask_observer(db: &std::sync::Arc<aidog_db::Db>, request_id: &str) -> FixedObserver {
+    let db = db.clone();
+    let request_id = request_id.to_owned();
+    let seen = std::sync::Mutex::new(std::collections::HashSet::new());
+    std::sync::Arc::new(move |id, name| {
+        if !seen.lock().expect("fixed mask observation").insert(id) {
+            return;
+        }
+        let (db, request_id, name) = (db.clone(), request_id.clone(), name.to_owned());
+        let now = aidog_db::now() / 1000;
+        tokio::spawn(async move {
+            if aidog_db::redaction_record_fixed(&db, request_id, id, name, now).await.is_err() {
+                tracing::warn!("could not store fixed mask event");
+            }
+        });
+    })
+}
+
+pub(super) fn observe_fixed_masks<T>(
+    db: &std::sync::Arc<aidog_db::Db>, request_id: &str, apply: impl FnOnce() -> T,
+) -> T {
+    aidog_middleware::observe_fixed_masks(fixed_mask_observer(db, request_id), apply)
+}
+
+pub(crate) struct RestoreMappings {
+    pub(super) map: std::sync::Arc<ScrubMap>,
+    ids: std::collections::HashMap<String, i64>,
+}
+
+impl RestoreMappings {
+    fn temporary(map: ScrubMap) -> Self {
+        Self { map: std::sync::Arc::new(map), ids: Default::default() }
+    }
+
+    pub(super) fn stream_coalescer(&self) -> aidog_middleware::placeholder::SseStreamRestorer {
+        let mut map = ScrubMap::new();
+        map.extend(&self.map);
+        map.set_restore_guard(|_| false);
+        aidog_middleware::placeholder::SseStreamRestorer::new(std::sync::Arc::new(map))
+    }
+
+    pub(super) async fn authorize(&self, db: &aidog_db::Db, text: &str, sse: bool) -> Option<std::sync::Arc<ScrubMap>> {
+        use aidog_middleware::placeholder::{PLACEHOLDER_RE, SseStreamRestorer};
+        let tokens = PLACEHOLDER_RE.find_iter(text)
+            .map(|m| m.as_str())
+            .filter(|token| self.map.get(token).is_some())
+            .collect::<std::collections::HashSet<_>>();
+        if tokens.is_empty() {
+            return None;
+        }
+        if self.ids.is_empty() {
+            return Some(self.map.clone());
+        }
+        let mut probe_map = ScrubMap::new();
+        let hits = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
+        if sse {
+            for token in &tokens {
+                probe_map.insert(token, "");
+            }
+            let hits = hits.clone();
+            let ids = self.ids.clone();
+            probe_map.set_restore_guard(move |token| {
+                if let Some(id) = ids.get(token) {
+                    hits.lock().expect("SSE redaction hits").insert(*id);
+                }
+                false
+            });
+            let mut probe = SseStreamRestorer::from_assembled_frames(std::sync::Arc::new(probe_map));
+            probe.push_bytes(text.as_bytes());
+            probe.finish();
+        } else {
+            hits.lock().expect("redaction hits").extend(tokens.iter().filter_map(|token| self.ids.get(*token).copied()));
+        }
+        let ids = hits.lock().expect("redaction hits").iter().copied().collect::<Vec<_>>();
+        if ids.is_empty() {
+            return None;
+        }
+        let authorized = match aidog_db::redaction_use_batch(db, ids).await {
+            Ok(ids) => ids.into_iter().collect::<std::collections::HashSet<_>>(),
+            Err(_) => {
+                tracing::warn!("could not authorize restoration of redaction mappings");
+                return None;
+            }
+        };
+        let mut allowed = ScrubMap::new();
+        for token in tokens {
+            if self.ids.get(token).is_some_and(|id| authorized.contains(id))
+                && let Some(original) = self.map.get(token)
+            {
+                allowed.insert(token, original);
+            }
+        }
+        (!allowed.is_empty()).then(|| std::sync::Arc::new(allowed))
+    }
+}
+
+/// Resolve only originals produced by this attempt's rules.
+pub(crate) async fn persist_reversible_mask(
+    db: std::sync::Arc<aidog_db::Db>,
+    body: &mut Value,
+    temporary: ScrubMap,
+) -> RestoreMappings {
+    use std::collections::{HashMap, HashSet};
+
+    let mut surviving = ScrubMap::new();
+    visit_all(body, &mut |text| {
+        for matched in aidog_middleware::placeholder::PLACEHOLDER_RE.find_iter(text) {
+            let token = matched.as_str();
+            if let Some(original) = temporary.get(token) {
+                surviving.insert(token, original);
+            }
+        }
+        None
+    });
+    let temporary = surviving;
+    if temporary.is_empty() {
+        return RestoreMappings::temporary(temporary);
+    }
+    let now = aidog_db::now() / 1000;
+    let originals = temporary.iter().map(|(_, value)| value.clone()).collect::<HashSet<_>>();
+    let records = match aidog_db::redaction_get_or_create_batch(&db, originals.into_iter().collect(), now).await {
+        Ok(records) => records,
+        Err(_) => {
+            tracing::warn!("could not persist reversible mask; using request-local mapping");
+            return RestoreMappings::temporary(temporary);
+        }
+    };
+    let ids = records.iter().map(|record| record.id).collect::<Vec<_>>();
+    if !matches!(aidog_db::redaction_use_batch(&db, ids).await, Ok(used) if used.len() == records.len()) {
+        tracing::warn!("could not renew reversible mask; using request-local mapping");
+        return RestoreMappings::temporary(temporary);
+    }
+    let by_original = records.iter().map(|r| (r.original.as_str(), r.placeholder.as_str())).collect::<HashMap<_, _>>();
+    let remap = temporary.iter().filter_map(|(token, original)| {
+        by_original.get(original.as_str()).map(|replacement| (token.as_str(), *replacement))
+    }).collect::<HashMap<_, _>>();
+    visit_all(body, &mut |text| {
+        let replaced = aidog_middleware::placeholder::PLACEHOLDER_RE.replace_all(text, |cap: &regex::Captures<'_>| {
+            let token = cap.get(0).expect("full match").as_str();
+            remap.get(token).copied().unwrap_or(token).to_owned()
+        });
+        match replaced {
+            std::borrow::Cow::Owned(value) => Some(value),
+            std::borrow::Cow::Borrowed(_) => None,
+        }
+    });
+    let mut map = ScrubMap::new();
+    let mut ids = HashMap::with_capacity(records.len());
+    for record in records {
+        map.insert(&record.placeholder, &record.original);
+        ids.insert(record.placeholder, record.id);
+    }
+    RestoreMappings { map: std::sync::Arc::new(map), ids }
+}
+
 // ───────────────────────── 文本槽遍历（wire 协议分叉） ─────────────────────────
 
 /// 按 wire 协议遍历 body 内某一侧的可读文本槽。`f` 返回 `Some(new)` 即原地改写，

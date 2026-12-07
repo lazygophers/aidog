@@ -10298,8 +10298,9 @@ fn mw_mask_rule(
 
 const MW_EMAIL_RE: &str = r"[a-z]+@[a-z]+\.com";
 
-fn mw_placeholder() -> String {
-    aidog_middleware::placeholder::placeholder_for("MASK", PRIVACY_EMAIL)
+async fn mw_placeholder(db: &Db, original: &str) -> String {
+    aidog_db::redaction_get_or_create_batch(db, vec![original.into()], aidog_db::now() / 1000)
+        .await.unwrap().remove(0).placeholder
 }
 
 async fn log_all_sides(state: &Arc<ProxyState>) {
@@ -10318,15 +10319,15 @@ async fn log_all_sides(state: &Arc<ProxyState>) {
 async fn mw_reversible_nonstream_roundtrip_and_four_side_logs() {
     use aidog_db::models::MaskMode;
     let _g = PRIVACY_TEST_LOCK.lock().await;
-    let ph = mw_placeholder();
+    let state = make_state(test_db().await).await;
+    let ph = mw_placeholder(&state.db, PRIVACY_EMAIL).await;
     let upstream_body: &'static str = Box::leak(
         format!(
             r#"{{"id":"msg_1","type":"message","role":"assistant","model":"claude-3","content":[{{"type":"text","text":"echo {ph}"}}],"stop_reason":"end_turn","usage":{{"input_tokens":5,"output_tokens":3}}}}"#
         )
         .into_boxed_str(),
     );
-    let (up, hits) = spawn_embedding_upstream(vec![(200, upstream_body)]).await;
-    let state = make_state(test_db().await).await;
+    let (up, hits) = spawn_embedding_upstream(vec![(200, upstream_body); 3]).await;
     state.middleware.rebuild_from_rules(vec![mw_mask_rule(
         1,
         MW_EMAIL_RE,
@@ -10335,6 +10336,7 @@ async fn mw_reversible_nonstream_roundtrip_and_four_side_logs() {
         &[],
     )]);
     setup_group_with_upstream(&state, "gkm1", &up).await;
+    setup_group_with_upstream(&state, "gkm1-other", &up).await;
     log_all_sides(&state).await;
 
     let req = format!(
@@ -10365,13 +10367,24 @@ async fn mw_reversible_nonstream_roundtrip_and_four_side_logs() {
         assert!(!body.contains(PRIVACY_EMAIL), "{side} 含原文: {body}");
         assert!(body.contains(&ph), "{side} 应为占位符形态: {body}");
     }
+    let resp = handle_proxy(AxumState(state.clone()), messages_request("gkm1-other", &req)).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let sent = hits.lock().unwrap()[1].1.clone();
+    assert!(sent.contains(&ph));
+    let unmapped = r#"{"model":"claude-3","messages":[{"role":"user","content":"no match"}]}"#;
+    let resp = handle_proxy(AxumState(state), messages_request("gkm1-other", unmapped)).await;
+    let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    let body = String::from_utf8_lossy(&bytes);
+    assert!(body.contains(&ph));
+    assert!(!body.contains(PRIVACY_EMAIL));
 }
 
 #[tokio::test]
 async fn mw_reversible_stream_restores_across_chunks() {
     use aidog_db::models::MaskMode;
     let _g = PRIVACY_TEST_LOCK.lock().await;
-    let ph = mw_placeholder();
+    let state = make_state(test_db().await).await;
+    let ph = mw_placeholder(&state.db, PRIVACY_EMAIL).await;
     let sse = format!(
         "event: message_start\ndata: {{\"type\":\"message_start\",\"message\":{{\"usage\":{{\"input_tokens\":5,\"output_tokens\":0}}}}}}\n\nevent: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{{\"type\":\"text_delta\",\"text\":\"token {ph} done\"}}}}\n\nevent: message_stop\ndata: {{\"type\":\"message_stop\"}}\n\n"
     );
@@ -10381,7 +10394,6 @@ async fn mw_reversible_stream_restores_across_chunks() {
         sse.as_bytes()[cut..].to_vec(),
     ])
     .await;
-    let state = make_state(test_db().await).await;
     state.middleware.rebuild_from_rules(vec![mw_mask_rule(
         1,
         MW_EMAIL_RE,
@@ -10435,7 +10447,8 @@ fn mw_all_secret_rule() -> aidog_db::models::MiddlewareRule {
 async fn mw_all_scope_masks_tool_result_and_restores_to_client() {
     let _g = PRIVACY_TEST_LOCK.lock().await;
     let secret = "sk-proj-abcdefghijklmnop1234";
-    let ph = aidog_middleware::placeholder::placeholder_for("MASK", secret);
+    let state = make_state(test_db().await).await;
+    let ph = mw_placeholder(&state.db, secret).await;
     let upstream_body: &'static str = Box::leak(
         format!(
             r#"{{"id":"m","type":"message","role":"assistant","model":"claude-3","content":[{{"type":"text","text":"saw {ph}"}}],"stop_reason":"end_turn","usage":{{"input_tokens":5,"output_tokens":3}}}}"#
@@ -10443,7 +10456,6 @@ async fn mw_all_scope_masks_tool_result_and_restores_to_client() {
         .into_boxed_str(),
     );
     let (up, hits) = spawn_embedding_upstream(vec![(200, upstream_body)]).await;
-    let state = make_state(test_db().await).await;
     state
         .middleware
         .rebuild_from_rules(vec![mw_all_secret_rule()]);
@@ -10555,13 +10567,18 @@ async fn mw_fixed_mask_behaviour_unchanged() {
         sent.contains("****") && !sent.contains("{{PII_") && !sent.contains(PRIVACY_EMAIL),
         "{sent}"
     );
+    let events = aidog_db::redaction_list_fixed(&state.db, aidog_db::now() / 1000, 0, 10).await.unwrap();
+    assert_eq!(events.len(), 1, "固定脱敏命中应记录事件: {:?}", events);
+    assert_eq!(events[0].rule_name, "mask-1");
+    assert_eq!(events[0].rule_id, 1);
 }
 
 #[tokio::test]
 async fn mw_two_reversible_rules_second_leaves_placeholder_alone() {
     use aidog_db::models::MaskMode;
     let _g = PRIVACY_TEST_LOCK.lock().await;
-    let ph = mw_placeholder();
+    let state = make_state(test_db().await).await;
+    let ph = mw_placeholder(&state.db, PRIVACY_EMAIL).await;
     let upstream_body: &'static str = Box::leak(
         format!(
             r#"{{"id":"m","type":"message","role":"assistant","model":"claude-3","content":[{{"type":"text","text":"echo {ph}"}}],"stop_reason":"end_turn","usage":{{"input_tokens":5,"output_tokens":3}}}}"#
@@ -10569,7 +10586,6 @@ async fn mw_two_reversible_rules_second_leaves_placeholder_alone() {
         .into_boxed_str(),
     );
     let (up, hits) = spawn_embedding_upstream(vec![(200, upstream_body)]).await;
-    let state = make_state(test_db().await).await;
     state.middleware.rebuild_from_rules(vec![
         mw_mask_rule(1, MW_EMAIL_RE, 1, MaskMode::Reversible, &[]),
         mw_mask_rule(2, "PII|MASK|example", 2, MaskMode::Reversible, &[]),

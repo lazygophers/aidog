@@ -47,7 +47,7 @@ pub(crate) async fn finish_nonstream(
     upstream_resp_headers: &reqwest::header::HeaderMap,
     start: std::time::Instant,
     // 中间件可还原 mask 映射表：响应在出站中间件之后还原；日志侧（user_response_body）保持占位符形态。
-    mw_restore: Option<Arc<aidog_middleware::placeholder::ScrubMap>>,
+    mw_restore: Option<Arc<super::middleware_body::RestoreMappings>>,
     body: Bytes,
 ) -> Response {
     let source_protocol = &ctx.source_protocol;
@@ -320,14 +320,16 @@ pub(crate) async fn finish_nonstream(
             .middleware_settings
             .clone();
         let mw_resp_headers = upstream_headers_to_json(upstream_resp_headers);
-        state.middleware.apply_outbound(
-            &mw_settings,
-            &mut s,
-            Some(&group.group_key),
-            Some(route.platform.id as i64),
-            requested_model,
-            Some(&mw_resp_headers),
-        );
+        super::middleware_body::observe_fixed_masks(&state.db, &log.id, || {
+            state.middleware.apply_outbound(
+                &mw_settings,
+                &mut s,
+                Some(&group.group_key),
+                Some(route.platform.id as i64),
+                requested_model,
+                Some(&mw_resp_headers),
+            )
+        });
         if mw_settings.enabled
             && let Some(rewritten) = crate::plugin_cmd::middleware_hooks::rewrite_response(requested_model, s.as_bytes()).await
         {
@@ -344,13 +346,14 @@ pub(crate) async fn finish_nonstream(
     };
 
     // 中间件可还原 mask：日志已记占位符形态，下发客户端前还原（替换值做 JSON 转义）。
-    let body = match &mw_restore {
-        Some(map) => aidog_middleware::placeholder::restore_json_escaped(
-            &String::from_utf8_lossy(&body),
-            map,
-        )
-        .into_bytes(),
-        None => body,
+    let body = if let Some(mappings) = mw_restore.as_ref() {
+        let text = String::from_utf8_lossy(&body);
+        match mappings.authorize(&state.db, &text, false).await {
+            Some(map) => aidog_middleware::placeholder::restore_json_escaped(&text, &map).into_bytes(),
+            None => body,
+        }
+    } else {
+        body
     };
 
     // ── 透传上游响应头（黑名单剔除 content-encoding/content-length/hop-by-hop）──
@@ -434,7 +437,7 @@ pub(crate) async fn finish_stream<S>(
     upstream_resp_headers: &reqwest::header::HeaderMap,
     start: std::time::Instant,
     // 中间件可还原 mask 映射表：还原在 masker / 旧隐私还原之后；client 侧日志记还原前形态。
-    mw_restore: Option<Arc<aidog_middleware::placeholder::ScrubMap>>,
+    mw_restore: Option<Arc<super::middleware_body::RestoreMappings>>,
 ) -> Response
 where
     S: futures::Stream<Item = reqwest::Result<Bytes>> + Unpin + Send + 'static,
@@ -484,6 +487,7 @@ where
     let mw_group = group.group_key.clone();
     let mw_platform_id = route.platform.id as i64;
     // 滑窗脱敏器（票 05）：窗口大小在建流时按当前生效规则一次性定死（流中途改规则不影响本流）。
+    let fixed_masks = super::middleware_body::fixed_mask_observer(&state.db, &log.id);
     let mut mw_masker = mw_engine.stream_masker(
         &mw_settings,
         Some(mw_group.as_str()),
@@ -496,7 +500,7 @@ where
     //   覆盖 passthrough / 转换两分支的正文、工具调用参数与思维链；上游原文聚合
     //   （push_upstream）不受影响，log 保持占位符形态。──
     // 中间件可还原 mask 的还原窗口（串在旧隐私还原之后）；client 侧日志取其输入（占位符形态）。
-    let mut mw_restorer = mw_restore.map(aidog_middleware::placeholder::SseStreamRestorer::new);
+    let mut mw_restorer = mw_restore.as_ref().map(|map| map.stream_coalescer());
 
     // ── 旁路聚合器：累积 token + 上游 SSE 原文 + 转换后下发客户端的 SSE。
     // 闭包内对其加同步锁是短临界区（push），禁持锁跨 await（闭包本身同步，不 await）。──
@@ -605,7 +609,7 @@ where
             }
             // 流末哨兵：冲刷尾窗残留（已含终止符的那块已冲刷过 → 此处为空串，幂等）。
             // 票 02：masker 尾窗先过还原窗口再整体冲出（顺序 = 原文顺序）。
-            let mut tail = mw_masker.finish();
+            let mut tail = aidog_middleware::observe_fixed_masks(fixed_masks.clone(), || mw_masker.finish());
             if let Some(s) = sse_thinking_stripper.as_mut() {
                 let pending = sse_line_buf.finish();
                 guard.agg.feed_sse_usage(&pending);
@@ -636,9 +640,6 @@ where
                 .then(|| client_sse_state.flush())
                 .flatten()
                 .unwrap_or_default();
-            if tail.is_empty() && flushed.is_empty() {
-                return Ok::<_, std::io::Error>(Bytes::new());
-            }
             let tail = match mw_restorer.as_mut() {
                 Some(r) => {
                     let mut s = r.push_bytes(tail.as_bytes());
@@ -671,7 +672,7 @@ where
                 // 上游中断也要把滑窗扣住的正文先冲出去（在 error 帧之前，顺序即原文顺序），
                 // 否则最后 window 字节被静默吞掉。冲刷后 masker 为空，不再卡任何字节。
                 // 票 02：masker 尾窗过还原窗口后连同其残留一并冲出。
-                let mut out = mw_masker.finish();
+                let mut out = aidog_middleware::observe_fixed_masks(fixed_masks.clone(), || mw_masker.finish());
                 if !out.is_empty() && record_client_body {
                     guard.agg.push_client(&Bytes::from(out.clone()));
                 }
@@ -893,11 +894,11 @@ where
         //   走 push_bytes 而非 push(from_utf8_lossy(..))：SSE 可在任意字节切块，lossy 会把
         //   被切成两半的中文字符变成 `�`（评审 F1）。──
         let out_bytes = if mw_masker.is_active() {
-            let mut rewritten = mw_masker.push_bytes(&out_bytes);
+            let mut rewritten = aidog_middleware::observe_fixed_masks(fixed_masks.clone(), || mw_masker.push_bytes(&out_bytes));
             // 插件终帧（状态机 flush 产物）不在上游原文 text 里，见 Stop 即同块冲刷尾窗；
             // finish 幂等，后续 chunk 重复调用返回空串。
             if has_stream_terminator(&text) || (plugin.is_some() && plugin_stop_seen) {
-                rewritten.push_str(&mw_masker.finish());
+                rewritten.push_str(&aidog_middleware::observe_fixed_masks(fixed_masks.clone(), || mw_masker.finish()));
             }
             Bytes::from(rewritten)
         } else {
@@ -936,6 +937,22 @@ where
         }
 
         Ok(out_bytes)
+    });
+
+    let redaction_db = state.db.clone();
+    let stream = stream.then(move |result| {
+        let mappings = mw_restore.clone();
+        let db = redaction_db.clone();
+        async move {
+            let bytes = result?;
+            let Some(mappings) = mappings else { return Ok(bytes) };
+            let text = String::from_utf8_lossy(&bytes);
+            let Some(map) = mappings.authorize(&db, &text, true).await else { return Ok(bytes) };
+            let mut restorer = aidog_middleware::placeholder::SseStreamRestorer::from_assembled_frames(map);
+            let mut restored = restorer.push_bytes(&bytes);
+            restored.push_str(&restorer.finish());
+            Ok(Bytes::from(restored))
+        }
     });
 
     // ── 长思考静默兜底：客户端是 Anthropic 系时，静默超 IDLE_PING_INTERVAL 自发一个 ping 帧。

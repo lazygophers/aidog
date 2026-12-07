@@ -15,7 +15,7 @@ aidog_stats = { path = "../aidog_stats" }
 serde_json = { workspace = true }
 regex = { workspace = true }
 tracing = { workspace = true }
+tokio = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true }
 chrono = { workspace = true }

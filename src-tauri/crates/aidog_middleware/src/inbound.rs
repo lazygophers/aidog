@@ -308,6 +308,7 @@ fn rewrite_texts(
         for p in &leaves {
             out = replace_match(p.match_type, &p.regex, &p.pattern, &p.validator, &out, replacement);
         }
+        crate::record_fixed_mask(cr, step.kind, s, &out);
         out
     };
     if touch_system {
@@ -376,6 +377,7 @@ fn apply_rewrite_inbound(
         for p in &leaves {
             out = replace_match(p.match_type, &p.regex, &p.pattern, &p.validator, &out, replacement);
         }
+        crate::record_fixed_mask(cr, step.kind, s, &out);
         out
     };
     if touch_system && let Some(sys) = chat_req.system.as_mut() {

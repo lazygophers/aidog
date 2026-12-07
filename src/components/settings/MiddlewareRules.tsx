@@ -19,6 +19,7 @@ import {
   type ActionKind,
   type MiddlewareBudgetStatus,
 } from "../../services/api";
+import { MiddlewareRedactionRecords } from "./MiddlewareRedactionRecords";
 import { formatMoney } from "../../utils/formatters";
 import { F, S } from "./editors";
 import { IconClose, IconEdit, IconRotateCcw } from "../icons";
@@ -1271,6 +1272,7 @@ export function MiddlewareRulesPanel() {
 // ── 中间件设置 tab（总开关 + 全局规则列表）──
 
 export function MiddlewareSettingsTab() {
+  const [tab, setTab] = useState<"rules" | "records">("rules");
   const { t } = useTranslation();
   const [settings, setSettings] = useState<MiddlewareSettings>({ enabled: true });
   const [loading, setLoading] = useState(true);
@@ -1312,6 +1314,11 @@ export function MiddlewareSettingsTab() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <div role="tablist" style={{ display: "flex", gap: 12 }}>
+        <button type="button" role="tab" aria-selected={tab === "rules"} onClick={() => setTab("rules")}>{t("middleware.globalRules", "Global Rules")}</button>
+        <button type="button" role="tab" aria-selected={tab === "records"} onClick={() => setTab("records")}>{t("middleware.records.title", "Redaction records")}</button>
+      </div>
+      {tab === "records" ? <MiddlewareRedactionRecords /> : <>
       {/* 总开关（默认 ON） */}
       <MwSectionCard
         staggerMs={0}
@@ -1340,6 +1347,7 @@ export function MiddlewareSettingsTab() {
           {error}
         </div>
       )}
+      </>}
     </div>
   );
 }

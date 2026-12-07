@@ -12,6 +12,23 @@
 
 mod budget;
 mod inbound;
+
+type FixedMaskObserver = std::sync::Arc<dyn Fn(i64, &str) + Send + Sync>;
+
+tokio::task_local! {
+    static FIXED_MASK_OBSERVER: FixedMaskObserver;
+}
+
+pub fn observe_fixed_masks<T>(observer: FixedMaskObserver, apply: impl FnOnce() -> T) -> T {
+    FIXED_MASK_OBSERVER.sync_scope(observer, apply)
+}
+
+fn record_fixed_mask(rule: &CompiledRule, kind: aidog_db::models::ActionKind, before: &str, after: &str) {
+    if kind == aidog_db::models::ActionKind::Mask && before != after {
+        let _ = FIXED_MASK_OBSERVER.try_with(|observer| observer(rule.rule.id, &rule.rule.name));
+    }
+}
+
 mod outbound;
 pub mod placeholder;
 mod reversible;

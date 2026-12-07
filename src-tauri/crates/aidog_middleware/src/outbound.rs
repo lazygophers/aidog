@@ -74,7 +74,7 @@ impl MiddlewareEngine {
                 match step.kind {
                     ActionKind::Mask | ActionKind::Override => {
                         for leaf in collect_patterns(&cr.conditions, Target::ResponseBody) {
-                            *body = replace_match(
+                            let rewritten = replace_match(
                                 leaf.match_type,
                                 &leaf.regex,
                                 &leaf.pattern,
@@ -82,6 +82,8 @@ impl MiddlewareEngine {
                                 body,
                                 &step.params.replacement,
                             );
+                            crate::record_fixed_mask(&cr, step.kind, body, &rewritten);
+                            *body = rewritten;
                         }
                     }
                     ActionKind::Warn => {
@@ -175,7 +177,7 @@ impl MiddlewareEngine {
                 match step.kind {
                     ActionKind::Mask | ActionKind::Override => {
                         for leaf in &leaves {
-                            out = replace_match(
+                            let rewritten = replace_match(
                                 leaf.match_type,
                                 &leaf.regex,
                                 &leaf.pattern,
@@ -183,6 +185,8 @@ impl MiddlewareEngine {
                                 &out,
                                 &step.params.replacement,
                             );
+                            crate::record_fixed_mask(&cr, step.kind, &out, &rewritten);
+                            out = rewritten;
                         }
                     }
                     // warn/inject/classify 流式不适用：仅记日志（spec：disabled with a log line）。

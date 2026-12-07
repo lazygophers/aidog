@@ -140,7 +140,17 @@ pub(crate) async fn handle_management(
         aidog_db::API_CALL_SOURCE_THIRD_PARTY
     };
     let db = state.db.clone();
-    let resp = handle_management_inner(state, addr, req).await;
+    let contains_redaction_data = matches!(
+        command.as_deref(),
+        Some("middleware_redaction_list" | "middleware_redaction_transform")
+    );
+    let mut resp = handle_management_inner(state, addr, req).await;
+    if contains_redaction_data {
+        resp.headers_mut().insert(
+            axum::http::header::CACHE_CONTROL,
+            axum::http::HeaderValue::from_static("no-store"),
+        );
+    }
     if let Some(command) = command
         && let Err(e) = aidog_db::insert_api_call_log(
             &db,

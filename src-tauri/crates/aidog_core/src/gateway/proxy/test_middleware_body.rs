@@ -485,3 +485,34 @@ fn visit_all_write_back_same_order() {
     assert_eq!(body["messages"][1]["content"][0]["text"], "<B>");
     assert_eq!(body["model"], "m", "顶层 model 不改");
 }
+
+#[tokio::test]
+async fn redaction_reuses_persisted_token_and_restores_only_current_matches() {
+    use aidog_middleware::placeholder::{ScrubMap, restore};
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let db = std::sync::Arc::new(db);
+    let original = "synthetic@example.test";
+    let mut left = ScrubMap::new();
+    let left_token = left.register("EMAIL", original);
+    let mut right = ScrubMap::new();
+    let right_token = right.register("TEST", original);
+    let mut left_body = serde_json::json!({"content": left_token});
+    let mut right_body = serde_json::json!({"content": right_token});
+    let (left, right) = tokio::join!(
+        super::persist_reversible_mask(db.clone(), &mut left_body, left),
+        super::persist_reversible_mask(db.clone(), &mut right_body, right),
+    );
+    let token = left_body["content"].as_str().unwrap();
+    assert_ne!(token, left_token);
+    assert_eq!(left_body, right_body);
+    for mappings in [left, right] {
+        let allowed = mappings.authorize(&db, token, false).await.unwrap();
+        assert_eq!(restore(token, &allowed), original);
+    }
+    assert_eq!(restore(token, &ScrubMap::new()), token);
+    let mut omitted = ScrubMap::new();
+    omitted.register("TEST", "synthetic removed value");
+    let omitted = super::persist_reversible_mask(db.clone(), &mut serde_json::json!({"content":"rewritten"}), omitted).await;
+    assert!(omitted.map.is_empty());
+    assert_eq!(aidog_db::redaction_list(&db, aidog_db::now() / 1000, 0, 10).await.unwrap().len(), 1);
+}
