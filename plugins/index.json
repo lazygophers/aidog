@@ -331,10 +331,10 @@
   },
   {
     "id": "commandcode",
-    "version": "0.0.1",
+    "version": "0.0.2",
     "url": "commandcode/package.json",
     "signature_url": "commandcode/package.sig",
-    "sha256": "feba5d15f96663d82492465c4b650924a531d75cdc333cd29e46f7a1b5d7e19c",
+    "sha256": "20ff42318401da6b649781a6a8cfc3282aec650a89a21e8e8ee13e69c8dd4ec3",
     "name": {
       "zh-Hans": "Command Code",
       "en-US": "Command Code",
