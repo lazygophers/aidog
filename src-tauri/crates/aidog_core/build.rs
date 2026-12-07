@@ -45,8 +45,9 @@ fn main() {
     // 内置插件包（随程序编译、启动验签安装）：包字节与签名一并编入。package.sig 存在才编入，
     // 缺失时签名为 None，启动安装报错而不是构建失败（签名由官方私钥另行生成，见 plugins/README.md）。
     // 新增内置包 = 在此列表加 id（包目录 plugins/<id>/）。
-    const BUILTIN_IDS: [&str; 10] = [
+    const BUILTIN_IDS: &[&str] = &[
         "zhipu", "anthropic", "openai", "google", "deepseek", "moonshot", "minimax", "magpie", "passthrough", "newapi",
+        "mw-contact-pii", "mw-content-filter", "mw-error-classify", "mw-id-cn", "mw-phone", "mw-secrets",
     ];
     let plugins_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../plugins");
     let mut pkg_src = String::from("pub(super) static BUILTIN_PACKAGES: &[(&str, &[u8], Option<&str>)] = &[\n");

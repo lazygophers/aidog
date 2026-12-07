@@ -586,7 +586,7 @@ pub(crate) async fn handle_passthrough_platform(
     orig_method: axum::http::Method,
     orig_uri: axum::http::Uri,
     mut orig_headers: axum::http::HeaderMap,
-    bytes: axum::body::Bytes,
+    mut bytes: axum::body::Bytes,
     platform: &super::models::Platform,
     matched_key: Option<&KeyCandidate>,
     custom_key_headers: &[String],
@@ -594,6 +594,15 @@ pub(crate) async fn handle_passthrough_platform(
     lang: Lang,
 ) -> Response {
     log.platform_id = platform.id;
+    let phase = aidog_plugin::MiddlewarePhase::InboundPlatform;
+    if crate::plugin_cmd::middleware_hooks::has_phase(phase) {
+        let enabled = state.settings_cache.read().await.middleware_settings.enabled;
+        if enabled && crate::plugin_cmd::middleware_hooks::apply_request_bytes(phase, &log.model, &mut bytes).await {
+            return super::log::block_inbound(
+                state, log.clone(), log_settings, lang, "plugin middleware".into(), "block".into(), start,
+            ).await;
+        }
+    }
     let (url, auth_inject) = passthrough_outbound_auth(
         platform,
         &build_passthrough_url(&passthrough_base_url(platform), &orig_uri),
@@ -801,7 +810,7 @@ async fn relay_passthrough_nonstream(
     resp: reqwest::Response,
     status: reqwest::StatusCode,
     resp_status: axum::http::StatusCode,
-    resp_header_map: axum::http::HeaderMap,
+    mut resp_header_map: axum::http::HeaderMap,
     start: std::time::Instant,
     opts: &PassthroughOpts<'_>,
 ) -> Response {
@@ -838,12 +847,24 @@ async fn relay_passthrough_nonstream(
         log.cache_write_tokens = cache_write_tokens;
         log.cache_write_1h_tokens = cache_write_1h;
     }
-    // 透传：upstream body == client body（无协议转换），仍按侧 gate 落库
     log.response_body = if record_upstream_body {
         cap_nonstream_body(&body)
     } else {
         String::new()
     };
+    let mut body = body;
+    if status.is_success()
+        && crate::plugin_cmd::middleware_hooks::has_phase(aidog_plugin::MiddlewarePhase::Outbound)
+    {
+        let enabled = state.settings_cache.read().await.middleware_settings.enabled;
+        if enabled
+            && let Some(rewritten) = crate::plugin_cmd::middleware_hooks::rewrite_response(&log.model, &body).await
+        {
+            body = rewritten.into();
+            resp_header_map.remove(axum::http::header::ETAG);
+            resp_header_map.remove(axum::http::header::CONTENT_LENGTH);
+        }
+    }
     log.user_response_body = if record_client_body {
         cap_nonstream_body(&body)
     } else {

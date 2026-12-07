@@ -18,6 +18,7 @@ fn settings_on() -> MiddlewareSettings {
 fn rule(conditions: ConditionNode, actions: Vec<ActionStep>) -> MiddlewareRule {
     MiddlewareRule {
         id: 1,
+        is_plugin: false,
         name: "t".to_string(),
         description: String::new(),
         conditions,

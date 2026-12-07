@@ -7627,6 +7627,7 @@ async fn chain_error_rule_non_retryable_blocks_model_switch() {
     let state = make_state(test_db().await).await;
     state.middleware.rebuild_from_rules(vec![MiddlewareRule {
         id: 1,
+        is_plugin: false,
         name: "no-retry-404".into(),
         description: String::new(),
         conditions: ConditionNode::Leaf(ConditionLeaf {
@@ -8935,6 +8936,7 @@ async fn rc02_model_class_no_effects_and_error_rule_recorded() {
     let (up, _hits) = spawn_embedding_upstream(vec![(404, E404_MODEL), (200, ANTHROPIC_OK)]).await;
     state.middleware.rebuild_from_rules(vec![MiddlewareRule {
         id: 1,
+        is_plugin: false,
         name: "no-retry-404".into(),
         description: String::new(),
         conditions: ConditionNode::Leaf(ConditionLeaf {
@@ -10263,6 +10265,7 @@ fn mw_mask_rule(
     use aidog_db::models::*;
     MiddlewareRule {
         id,
+        is_plugin: false,
         name: format!("mask-{id}"),
         description: String::new(),
         conditions: ConditionNode::Leaf(ConditionLeaf {

@@ -3,7 +3,7 @@
 本目录是官方插件的唯一来源，也是官方插件市场的发布位置。
 
 - `index.json`：市场清单（条目数组），应用从 `https://raw.githubusercontent.com/lazygophers/aidog/master/plugins/index.json` 读取，GitHub 不可达时回退 jsDelivr 镜像。条目里的 `url` / `signature_url` 是相对本目录的路径。
-- 每个子目录是一个包，包含 `package.json`（平台预设、模型及可选的 JS 配额脚本）和 `package.sig`（用应用更新器发布密钥生成的 minisign 签名）。
+- 每个子目录是一个包，包含 `package.json` 和 minisign 签名 `package.sig`。平台包声明平台预设、模型及可选配额脚本，中间件包声明规则或 WASM 管线段。
 - 截至 2026-12-07，仓库内的插件包均未声明 WASM。官方目录和自定义市场的安装流程可按清单下载并校验 WASM，本地目录侧载可读取包内 WASM。内置安装只嵌入清单和签名，尚未嵌入 WASM。CI 编译的 `plugin-cross-guest` 用于跨协议测试。
 
 | 包 | 平台 | 是否随程序内置 |
@@ -52,6 +52,23 @@
 | `zhipu` | `glm` `glm_coding` `glm_en` `glm_coding_en` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
 
 全部平台预设与模型条目都只存在于这些包里，编译期 registry（`src-tauri/defaults/registry/`）已为空（`platforms/` 只留 `.gitkeep`，`index.json` 的清单为空，机制保留）。内置包列表在 `aidog_core/build.rs` 的 `BUILTIN_IDS`，新增内置包 = 加 id 并签名。`index.json` 每项带 `codes`（该包声明的平台 code），供「缺插件清单」命令（`plugin_missing_platforms`）映射 code → 包 id。老用户升级后不会自动安装市场包，灌种也不会清掉他们已有平台所用 code 的旧预设行。Protocol 枚举（`aidog_db/src/models/protocol.rs` 与 `src/services/api/types/manual.ts`）仍保留它们的 code。
+
+## 中间件包
+
+中间件条目使用 `kind: "middleware"`，市场清单的 `codes` 为空。`type: "rules"` 的 `config.rules` 每项包含稳定规则 `id`、名称、条件树和动作链，可附应用范围、优先级和默认启用状态。插件规则可查看和启停，内容随包升级，规则启停选择保留。
+
+| 包 | 规则 | 随程序内置 |
+|---|---|---|
+| `mw-secrets` | API 密钥、私钥、连接串和其他凭据脱敏 | 是 |
+| `mw-contact-pii` | 邮箱和网络标识脱敏 | 是 |
+| `mw-phone` | 电话号码脱敏 | 是 |
+| `mw-id-cn` | 中国大陆身份证号脱敏 | 是 |
+| `mw-content-filter` | 上游内容审查错误分类 | 是 |
+| `mw-error-classify` | 其他上游错误分类 | 是 |
+| `mw-fin-intl` | 信用卡号和 IBAN 脱敏 | 否 |
+| `mw-id-us` | 美国社保号脱敏 | 否 |
+
+`type: "hooks"` 条目在 `config.hooks` 以 `{phase, binding}` 声明管线阶段及 WASM 导出名，并在条目 `wasm` 声明模块路径、接口版本和摘要。支持 `inbound_group`、`inbound_platform`、`outbound` 和 `classify`。调用接口沿用 ABI 1。输入是 JSON 对象，字段为 `phase`、`model`、`status` 和 `body`。模块返回带 `action` 的对象。`continue` 继续处理，入站 `block` 返回 403，`rewrite` 用 `pointer` 和 `replacement` 替换现有 `content` 或 `text` 字符串，`classify` 的 `retryable` 交给现有重试规则处理。每次输入和输出上限为 1 MiB，模块只接收正文和上述上下文。流式逐块处理由宿主执行。第三方可用 `src-tauri/crates/aidog_middleware_sdk` 编译匹配、固定脱敏及校验位函数。
 
 ## 改包
 

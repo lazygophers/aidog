@@ -369,6 +369,9 @@ pub(super) async fn upsert_middleware_rule_by_name(
     db: &Db,
     rule: &crate::gateway::models::MiddlewareRule,
 ) -> Result<(), String> {
+    if rule.is_plugin {
+        return Err("plugin middleware rules cannot be imported".into());
+    }
     let r = rule.clone();
     db.write_conn()
         .call(
@@ -376,7 +379,9 @@ pub(super) async fn upsert_middleware_rule_by_name(
                 let now = now_ts();
                 let existing_id: Option<i64> = conn
                 .query_row(
-                    "SELECT id FROM middleware_rule WHERE name = ?1",
+                    "SELECT id FROM middleware_rule WHERE name = ?1
+                     AND NOT EXISTS (SELECT 1 FROM plugin_middleware_rule
+                                     WHERE middleware_rule_id = middleware_rule.id)",
                     [&r.name],
                     |row| row.get(0),
                 )

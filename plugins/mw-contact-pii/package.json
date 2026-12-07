@@ -1,0 +1,116 @@
+{
+  "id": "mw-contact-pii",
+  "name": {
+    "zh-Hans": "邮箱与网络标识脱敏",
+    "en-US": "Email and network identifier redaction",
+    "ar-SA": "Email and network identifier redaction",
+    "fr-FR": "Email and network identifier redaction",
+    "de-DE": "Email and network identifier redaction",
+    "ru-RU": "Email and network identifier redaction",
+    "ja-JP": "Email and network identifier redaction",
+    "es-ES": "Email and network identifier redaction"
+  },
+  "version": "0.0.0.1",
+  "description": {
+    "zh-Hans": "邮箱与网络标识脱敏",
+    "en-US": "Email and network identifier redaction",
+    "ar-SA": "Email and network identifier redaction",
+    "fr-FR": "Email and network identifier redaction",
+    "de-DE": "Email and network identifier redaction",
+    "ru-RU": "Email and network identifier redaction",
+    "ja-JP": "Email and network identifier redaction",
+    "es-ES": "Email and network identifier redaction"
+  },
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "entries": [
+    {
+      "id": "rules",
+      "kind": "middleware",
+      "version": "0.0.0.1",
+      "type": "rules",
+      "config": {
+        "rules": [
+          {
+            "id": "rule-11",
+            "name": "内置·邮箱脱敏",
+            "description": "脱敏邮箱地址。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "mode": "reversible",
+                  "fields": [
+                    "all"
+                  ],
+                  "placeholder_type": "EMAIL"
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 11,
+            "enabled": true
+          },
+          {
+            "id": "rule-31",
+            "name": "内置·IP/MAC 地址脱敏",
+            "description": "脱敏 IPv4 / IPv6 地址与 MAC 地址。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "\\b(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\b|\\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\\b|\\b(?:[0-9A-Fa-f]{2}[:\\-]){5}[0-9A-Fa-f]{2}\\b",
+                  "validator": ""
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "mode": "reversible",
+                  "fields": [
+                    "all"
+                  ],
+                  "placeholder_type": "IP_MAC"
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 31,
+            "enabled": false
+          }
+        ]
+      }
+    }
+  ]
+}

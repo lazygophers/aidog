@@ -11,6 +11,10 @@ import type { ConditionNode } from "./ConditionNode";
  */
 export type MiddlewareRule = { id: number, name: string, description: string, conditions: ConditionNode, actions: Array<ActionStep>, applies_to: AppliesTo, priority: number, enabled: boolean, is_builtin: boolean, 
 /**
+ * 由插件包管理，用户只能切换启用状态。
+ */
+is_plugin: boolean, 
+/**
  * 旧模型残留无法翻译 → 前端展示失败态引导手删；引擎跳过。
  */
 failed: boolean, 

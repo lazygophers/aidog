@@ -4,7 +4,8 @@ use rusqlite::{Result as SqlResult, params};
 use crate::models::{CreateMiddlewareRule, MiddlewareRule, UpdateMiddlewareRule};
 
 /// middleware_rule 全列序（INSERT 列子集 + SELECT 共用，与表定义列序一致）。
-const MIDDLEWARE_RULE_COLUMNS: &str = "id, name, description, conditions, actions, applies_to, priority, enabled, is_builtin, failed, created_at, updated_at, user_modified";
+const MIDDLEWARE_RULE_COLUMNS: &str = "id, name, description, conditions, actions, applies_to, priority, enabled, is_builtin, failed, created_at, updated_at, user_modified,
+    EXISTS (SELECT 1 FROM plugin_middleware_rule WHERE middleware_rule_id = middleware_rule.id)";
 
 /// 从查询行构造 MiddlewareRule。JSON 列解析失败不在此兜底（迁移后 schema 保证可解析）；
 /// 若手改 DB 产生坏行，list 时 serde 失败由 unwrap_or 兜底为 failed 标记（前端引导手删）。
@@ -31,6 +32,7 @@ fn row_to_middleware_rule(row: &rusqlite::Row) -> SqlResult<MiddlewareRule> {
         priority: row.get(6)?,
         enabled: row.get::<_, i64>(7)? == 1,
         is_builtin: row.get::<_, i64>(8)? == 1,
+        is_plugin: row.get(13)?,
         failed: row.get::<_, i64>(9)? == 1 || json_failed,
         user_modified: row.get::<_, i64>(12)? == 1,
         created_at: row.get(10)?,
@@ -74,18 +76,35 @@ pub fn list_middleware_rules(
     db: &Db,
 ) -> impl std::future::Future<Output = Result<Vec<MiddlewareRule>, String>> + '_ {
     let __db_caller = std::panic::Location::caller();
-    async move {
-        let sql = format!(
-            "SELECT {MIDDLEWARE_RULE_COLUMNS} FROM middleware_rule ORDER BY priority ASC, id ASC"
-        );
-        db.call_read_traced(None, __db_caller, move |conn| {
-            let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map([], row_to_middleware_rule)?;
-            rows.collect::<SqlResult<Vec<_>>>()
-        })
-        .await
-        .map_err(|e| e.to_string())
-    }
+    select_middleware_rules(db, "JOIN plugin_package p ON p.id = pm.package_id", "AND p.enabled = 0", __db_caller)
+}
+
+#[track_caller]
+pub fn list_exportable_middleware_rules(
+    db: &Db,
+) -> impl std::future::Future<Output = Result<Vec<MiddlewareRule>, String>> + '_ {
+    select_middleware_rules(db, "", "", std::panic::Location::caller())
+}
+
+async fn select_middleware_rules(
+    db: &Db,
+    package_join: &'static str,
+    package_filter: &'static str,
+    caller: &'static std::panic::Location<'static>,
+) -> Result<Vec<MiddlewareRule>, String> {
+    let sql = format!(
+        "SELECT {MIDDLEWARE_RULE_COLUMNS} FROM middleware_rule
+         WHERE NOT EXISTS (SELECT 1 FROM plugin_middleware_rule pm {package_join}
+                           WHERE pm.middleware_rule_id = middleware_rule.id {package_filter})
+         ORDER BY priority ASC, id ASC"
+    );
+    db.call_read_traced(None, caller, move |conn| {
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map([], row_to_middleware_rule)?;
+        rows.collect::<SqlResult<Vec<_>>>()
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[track_caller]
@@ -153,6 +172,18 @@ pub fn update_middleware_rule(
                 params![input.id],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)),
             )?;
+            let plugin_rule: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM plugin_middleware_rule WHERE middleware_rule_id = ?1)", params![input.id], |r| r.get(0))?;
+            if plugin_rule {
+                let unchanged = old_name == input.name && old_desc == input.description && old_priority == input.priority
+                    && spec_typed_json_eq::<crate::models::ConditionNode>(&old_conditions, &serde_json::to_value(&input.conditions).unwrap_or_default())
+                    && spec_typed_json_eq::<Vec<crate::models::ActionStep>>(&old_actions, &serde_json::to_value(&input.actions).unwrap_or_default())
+                    && spec_typed_json_eq::<crate::models::AppliesTo>(&old_applies, &serde_json::to_value(&input.applies_to).unwrap_or_default());
+                if !unchanged {
+                    return Err(rusqlite::Error::InvalidParameterName("plugin middleware rule is read-only".into()));
+                }
+                conn.execute("UPDATE middleware_rule SET enabled = ?2, updated_at = ?3 WHERE id = ?1", params![input.id, input.enabled as i64, ts])?;
+                return conn.query_row(&format!("SELECT {MIDDLEWARE_RULE_COLUMNS} FROM middleware_rule WHERE id = ?1"), params![input.id], row_to_middleware_rule);
+            }
             if is_builtin == 1 {
                 // 内置规则禁改名（seed 按 name 幂等判定、还原默认按 name 定位规格；
                 // 改名会让 seed 重复 INSERT / 还原找不到规格）。内容编辑放开。
@@ -282,6 +313,10 @@ pub fn delete_middleware_rule(
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 ?;
+            let plugin_rule: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM plugin_middleware_rule WHERE middleware_rule_id = ?1)", params![id], |r| r.get(0))?;
+            if plugin_rule {
+                return Err(rusqlite::Error::InvalidParameterName("plugin middleware rule cannot be deleted".into()));
+            }
             // failed 判定与 row_to_middleware_rule 对齐：DB 列或 conditions JSON 解析失败均算失效
             if is_builtin == 1 && !is_effective_failed(failed, &conditions) {
                 return Err(rusqlite::Error::SqliteFailure(

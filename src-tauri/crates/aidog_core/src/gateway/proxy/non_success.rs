@@ -79,7 +79,7 @@ pub(crate) async fn handle_non_success(
             .await
             .middleware_settings
             .clone();
-        state.middleware.classify_error(
+        let rule = state.middleware.classify_error(
             &mw_settings,
             code,
             &body,
@@ -87,7 +87,20 @@ pub(crate) async fn handle_non_success(
             Some(route.platform.id as i64),
             requested_model,
             Some(&resp_headers_json),
-        )
+        );
+        if rule.is_some() || !mw_settings.enabled {
+            rule
+        } else {
+            crate::plugin_cmd::middleware_hooks::classify_error(requested_model, code, &body)
+                .await
+                .map(|retryable| aidog_middleware::ErrorClassification {
+                    matched_by: "plugin middleware".into(),
+                    category: "upstream_error".into(),
+                    retryable,
+                    override_status: None,
+                    override_body: None,
+                })
+        }
     };
     // issue #278：插件平台按出站 wire（目标端点协议）查码义并分派 judge——GLM 1212 等
     // 家族业务码由此经 adapter_for(wire).classify_error 归模型类，仍走 judge 单一裁决出口。

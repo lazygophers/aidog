@@ -135,6 +135,40 @@ pub struct WasmModule {
     pub sha256: String,
 }
 
+/// 独立中间件管线声明，供宿主按阶段查找 WASM 导出函数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MiddlewareHooks {
+    pub hooks: Vec<MiddlewareHook>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MiddlewareHook {
+    pub phase: MiddlewarePhase,
+    pub binding: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MiddlewarePhase {
+    InboundGroup,
+    InboundPlatform,
+    Outbound,
+    Classify,
+}
+
+impl PackageEntry {
+    /// 返回已校验的 hooks 声明；其他中间件类型返回 None。
+    pub fn middleware_hooks(&self) -> Option<MiddlewareHooks> {
+        if self.kind == EntryKind::Middleware && self.r#type == "hooks" {
+            serde_json::from_value(self.config.clone()).ok()
+        } else {
+            None
+        }
+    }
+}
+
 /// 条目类型词表（宿主枚举）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum EntryKind {
@@ -335,8 +369,8 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
             if !is_slug(&e.id) {
                 return Err(invalid(&field("id"), "WASM entry id must be a slug".into()));
             }
-            if kind != EntryKind::Platform {
-                return Err(invalid(&field("wasm"), "only platform entries may declare wasm".into()));
+            if kind != EntryKind::Platform && !(kind == EntryKind::Middleware && e.r#type == "hooks") {
+                return Err(invalid(&field("wasm"), "only platform and hooks middleware entries may declare wasm".into()));
             }
             if !SUPPORTED_INTERFACE_VERSIONS.contains(&wasm.interface_version.as_str()) {
                 return Err(invalid(
@@ -394,6 +428,23 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
                     return Err(invalid(&field("contract"), "only platform entries may declare contract or exports".into()));
                 }
                 check_non_empty(&e.r#type, &field("type"))?;
+                if e.r#type == "hooks" {
+                    if e.wasm.is_none() {
+                        return Err(invalid(&field("wasm"), "hooks middleware requires wasm".into()));
+                    }
+                    let hooks: MiddlewareHooks = serde_json::from_value(e.config.clone().unwrap_or(serde_json::Value::Null))
+                        .map_err(|err| invalid(&field("config"), err.to_string()))?;
+                    if hooks.hooks.is_empty() {
+                        return Err(invalid(&field("config.hooks"), "must declare at least one hook".into()));
+                    }
+                    let mut phases = std::collections::BTreeSet::new();
+                    for (j, hook) in hooks.hooks.iter().enumerate() {
+                        check_non_empty(&hook.binding, &field(&format!("config.hooks[{j}].binding")))?;
+                        if !phases.insert(hook.phase) {
+                            return Err(invalid(&field(&format!("config.hooks[{j}].phase")), "duplicate phase".into()));
+                        }
+                    }
+                }
                 if !e.code.is_empty() {
                     return Err(invalid(&field("code"), "only platform entries may declare code".into()));
                 }

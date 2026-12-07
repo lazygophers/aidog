@@ -85,6 +85,92 @@ fn install(id: &str, codes: &[&str], middleware: bool) -> PluginPackageInstall {
 }
 
 #[tokio::test]
+async fn plugin_rules_transaction_and_crud() {
+    let db = test_db().await;
+    let template = list_middleware_rules(&db).await.unwrap().into_iter().next().unwrap();
+    let mut rule = serde_json::to_value(&template).unwrap();
+    rule["id"] = serde_json::json!("stable");
+    rule["name"] = serde_json::json!("plugin rule");
+    rule["is_builtin"] = serde_json::json!(false);
+    let mut package = install("rules-test", &[], false);
+    let mut e = entry("rules-test", "rules", "middleware", "");
+    e.r#type = "rules".into();
+    e.config_json = serde_json::json!({"rules": [rule.clone()]}).to_string();
+    assert!(validate_plugin_middleware_rules_config(&e.config_json).is_ok());
+    assert!(validate_plugin_middleware_rules_config(&serde_json::json!({"rules": [rule.clone(), rule]}).to_string()).is_err());
+    assert!(validate_plugin_middleware_rules_config("{}").is_err());
+    package.entries.push(e.clone());
+    install_plugin_package(&db, package).await.unwrap();
+    let installed = list_middleware_rules(&db).await.unwrap().into_iter().find(|r| r.name == "plugin rule").unwrap();
+    assert!(is_plugin_middleware_rule(&db, installed.id).await.unwrap());
+    assert!(!is_plugin_middleware_rule(&db, template.id).await.unwrap());
+    let mut update: crate::models::UpdateMiddlewareRule = serde_json::from_value(serde_json::to_value(&installed).unwrap()).unwrap();
+    update.enabled = false;
+    update_middleware_rule(&db, update.clone()).await.unwrap();
+    update.name = "changed".into();
+    assert!(update_middleware_rule(&db, update).await.is_err());
+    assert!(delete_middleware_rule(&db, installed.id).await.is_err());
+    assert!(reset_middleware_rule_to_builtin(&db, installed.id).await.is_err());
+    let mut upgrade = install("rules-test", &[], false);
+    upgrade.entries.push(e.clone());
+    install_plugin_package(&db, upgrade).await.unwrap();
+    let upgraded = list_middleware_rules(&db).await.unwrap().into_iter().find(|r| r.id == installed.id).unwrap();
+    assert!(!upgraded.enabled);
+    set_plugin_package_enabled(&db, "rules-test".into(), false).await.unwrap();
+    assert!(!list_middleware_rules(&db).await.unwrap().iter().any(|r| r.id == installed.id));
+    set_plugin_package_enabled(&db, "rules-test".into(), true).await.unwrap();
+    assert!(!list_middleware_rules(&db).await.unwrap().into_iter().find(|r| r.id == installed.id).unwrap().enabled);
+    let mut invalid = install("rules-test", &[], false);
+    e.config_json = "{}".into();
+    invalid.entries.push(e);
+    assert!(install_plugin_package(&db, invalid).await.is_err());
+    assert!(list_middleware_rules(&db).await.unwrap().iter().any(|r| r.id == installed.id));
+    uninstall_plugin_package(&db, "rules-test".into()).await.unwrap();
+    assert!(!list_middleware_rules(&db).await.unwrap().iter().any(|r| r.id == installed.id));
+}
+
+#[tokio::test]
+async fn builtin_rule_packages_keep_legacy_toggle_and_user_edits() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    let rules = list_middleware_rules(&db).await.unwrap();
+    let mut legacy = rules.into_iter().filter(|rule| rule.is_builtin && rule.enabled);
+    let disabled = legacy.next().unwrap();
+    let edited = legacy.next().unwrap();
+    for rule in [&disabled, &edited] {
+        let mut update: crate::models::UpdateMiddlewareRule =
+            serde_json::from_value(serde_json::to_value(rule).unwrap()).unwrap();
+        if rule.id == disabled.id {
+            update.enabled = false;
+        } else {
+            update.description = "user description".into();
+        }
+        update_middleware_rule(&db, update).await.unwrap();
+    }
+
+    let mut package = install("builtin-rules-test", &[], false);
+    package.package.official = true;
+    let mut entry = entry("builtin-rules-test", "rules", "middleware", "");
+    entry.r#type = "rules".into();
+    let sources: Vec<_> = [(&disabled, "disabled"), (&edited, "edited")].into_iter()
+        .map(|(rule, key)| {
+            let mut value = serde_json::to_value(rule).unwrap();
+            value["id"] = serde_json::json!(key);
+            value
+        }).collect();
+    entry.config_json = serde_json::json!({"rules": sources}).to_string();
+    package.entries.push(entry);
+    install_plugin_package_with_source(&db, package, "builtin").await.unwrap();
+
+    let rules = list_middleware_rules(&db).await.unwrap();
+    let adopted = rules.iter().find(|rule| rule.id == disabled.id).unwrap();
+    assert!(adopted.is_plugin && !adopted.enabled);
+    let custom = rules.iter().find(|rule| rule.id == edited.id).unwrap();
+    assert!(!custom.is_plugin && custom.enabled);
+    assert_eq!(custom.description, "user description");
+    assert!(rules.iter().any(|rule| rule.name == edited.name && rule.is_plugin && !rule.enabled));
+}
+
+#[tokio::test]
 async fn install_source_tracks_install_and_failed_transaction() {
     let (db, _dir) = crate::test_support::three_file_db().await;
     db.call_traced(None, std::panic::Location::caller(), |conn| {

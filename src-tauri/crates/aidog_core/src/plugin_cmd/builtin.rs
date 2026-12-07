@@ -42,7 +42,19 @@ pub fn is_builtin_package_id(id: &str) -> bool {
     BUILTIN_PACKAGES.iter().any(|(pid, _, _)| *pid == id)
 }
 
-/// 启动入口：安装编进程序的全部内置包。单包失败只记 error 日志、继续装其余包；有失败时返回 Err（首个错误）。
+/// 代理启动前安装内置规则包，完成后才清理改走市场的旧规则。
+pub async fn install_builtin_middleware_plugins(db: &aidog_db::Db) -> Result<(), String> {
+    let root = crate::shared::aidog_data_dir()?.join("plugins");
+    let pubkey = aidog_plugin::official_pubkey().map_err(|error| error.to_string())?;
+    for (id, bytes, sig) in BUILTIN_PACKAGES.iter().filter(|(id, _, _)| id.starts_with("mw-")) {
+        let sig = sig.ok_or_else(|| format!("builtin package {id}: signature missing"))?;
+        install_builtin_package(db, &root, bytes, sig, &pubkey).await?;
+    }
+    aidog_db::refresh_plugin_middleware_key_prefixes(db).await?;
+    aidog_db::finish_builtin_middleware_migration(db).await
+}
+
+/// 检查所有内置包的安装版本，记录首个失败并继续处理其他包。
 pub async fn install_builtin_plugins(db: &aidog_db::Db) -> Result<(), String> {
     let mut first_error: Option<String> = None;
     for (id, bytes, sig) in BUILTIN_PACKAGES {

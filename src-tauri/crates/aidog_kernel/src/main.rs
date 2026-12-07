@@ -228,9 +228,14 @@ async fn run(opts: Options) -> Result<(), String> {
 
     // 中间件规则引擎：必须在代理开始接请求之前同步装好（空桶 fail-open 会静默绕过规则，
     // 理由见桌面壳 app_setup 同段注释）。
+    aidog_core::plugin_cmd::install_builtin_middleware_plugins(&db).await?;
     let middleware = Arc::new(MiddlewareEngine::new());
     if let Err(e) = middleware.reload(&db).await {
         tracing::warn!(error = %e, "middleware engine initial load failed");
+    }
+
+    if let Err(error) = aidog_core::plugin_cmd::load_installed_middleware_hooks(&db).await {
+        tracing::warn!(%error, "middleware WASM initial load failed");
     }
 
     let ctx = Arc::new(ctx::HeadlessCtx::new(db.clone(), middleware));

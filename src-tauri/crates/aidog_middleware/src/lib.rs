@@ -15,7 +15,8 @@ mod inbound;
 mod outbound;
 pub mod placeholder;
 mod reversible;
-mod validators;
+
+use aidog_middleware_sdk as validators;
 
 #[cfg(test)]
 mod test_budget;
@@ -38,12 +39,6 @@ use serde_json::Value;
 
 use aidog_db::Db;
 use aidog_db::models::{ConditionLeaf, ConditionNode, MatchType, MiddlewareRule, Target};
-
-/// 正则编译大小上限（字节）。regex crate 无回溯 DFA 本身抗 ReDoS；
-/// 此上限进一步约束病态大模式。超限 → 编译失败 → 跳过该叶子（fail-open）。
-const REGEX_SIZE_LIMIT: usize = 1 << 20; // 1 MiB
-/// DFA 状态缓存上限（字节）。
-const REGEX_DFA_SIZE_LIMIT: usize = 1 << 20; // 1 MiB
 
 /// 编译后的条件树：叶子带预编译正则（仅 match_type=regex 且编译成功时 Some）。
 #[derive(Debug, Clone)]
@@ -423,12 +418,7 @@ pub(crate) struct RewriteLeaf {
 
 /// 编译正则，附带 size/dfa 上限防护。失败返回 None（调用方记日志 + 跳过）。
 fn compile_regex(pattern: &str) -> Option<Arc<Regex>> {
-    regex::RegexBuilder::new(pattern)
-        .size_limit(REGEX_SIZE_LIMIT)
-        .dfa_size_limit(REGEX_DFA_SIZE_LIMIT)
-        .build()
-        .ok()
-        .map(Arc::new)
+    aidog_middleware_sdk::matcher(pattern).ok().map(Arc::new)
 }
 
 /// 收集条件树内指定 target 的叶子（mask/override 按这些 pattern 替换文本命中片段）。

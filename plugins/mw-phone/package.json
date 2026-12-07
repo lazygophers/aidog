@@ -1,0 +1,81 @@
+{
+  "id": "mw-phone",
+  "name": {
+    "zh-Hans": "电话号码脱敏",
+    "en-US": "Phone number redaction",
+    "ar-SA": "Phone number redaction",
+    "fr-FR": "Phone number redaction",
+    "de-DE": "Phone number redaction",
+    "ru-RU": "Phone number redaction",
+    "ja-JP": "Phone number redaction",
+    "es-ES": "Phone number redaction"
+  },
+  "version": "0.0.0.1",
+  "description": {
+    "zh-Hans": "电话号码脱敏",
+    "en-US": "Phone number redaction",
+    "ar-SA": "Phone number redaction",
+    "fr-FR": "Phone number redaction",
+    "de-DE": "Phone number redaction",
+    "ru-RU": "Phone number redaction",
+    "ja-JP": "Phone number redaction",
+    "es-ES": "Phone number redaction"
+  },
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "entries": [
+    {
+      "id": "rules",
+      "kind": "middleware",
+      "version": "0.0.0.1",
+      "type": "rules",
+      "config": {
+        "rules": [
+          {
+            "id": "rule-12",
+            "name": "内置·手机号脱敏",
+            "description": "脱敏手机号（中国大陆 11 位 + E.164 国际形式）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?:\\+?\\d{1,3}[\\s\\-]?)?1[3-9]\\d{9}|\\+\\d{6,15}"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "fields": [
+                    "messages",
+                    "system"
+                  ]
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 12,
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ]
+}

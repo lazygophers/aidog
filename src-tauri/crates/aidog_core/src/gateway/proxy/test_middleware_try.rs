@@ -17,6 +17,7 @@ fn on() -> MiddlewareSettings {
 fn rule(id: i64, name: &str, pat: &str, mode: MaskMode, repl: &str) -> MiddlewareRule {
     MiddlewareRule {
         id,
+        is_plugin: false,
         name: name.to_string(),
         description: String::new(),
         conditions: ConditionNode::Leaf(ConditionLeaf {

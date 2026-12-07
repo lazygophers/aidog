@@ -421,6 +421,7 @@ async fn lk15_rule_non_retryable_blocks_all_switches() {
     let state = make_state(test_db().await).await;
     state.middleware.rebuild_from_rules(vec![MiddlewareRule {
         id: 1,
+        is_plugin: false,
         name: "no-retry-404".into(),
         description: String::new(),
         conditions: ConditionNode::Leaf(ConditionLeaf {

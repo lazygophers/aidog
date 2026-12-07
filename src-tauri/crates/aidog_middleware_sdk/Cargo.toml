@@ -1,0 +1,13 @@
+[package]
+name = "aidog_middleware_sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+regex = { workspace = true }
+tracing = { workspace = true }
+
+[[example]]
+name = "validator_guest"
+crate-type = ["cdylib"]

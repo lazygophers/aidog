@@ -1,0 +1,78 @@
+{
+  "id": "mw-content-filter",
+  "name": {
+    "zh-Hans": "上游内容审查分类",
+    "en-US": "Upstream content moderation classification",
+    "ar-SA": "Upstream content moderation classification",
+    "fr-FR": "Upstream content moderation classification",
+    "de-DE": "Upstream content moderation classification",
+    "ru-RU": "Upstream content moderation classification",
+    "ja-JP": "Upstream content moderation classification",
+    "es-ES": "Upstream content moderation classification"
+  },
+  "version": "0.0.0.1",
+  "description": {
+    "zh-Hans": "上游内容审查分类",
+    "en-US": "Upstream content moderation classification",
+    "ar-SA": "Upstream content moderation classification",
+    "fr-FR": "Upstream content moderation classification",
+    "de-DE": "Upstream content moderation classification",
+    "ru-RU": "Upstream content moderation classification",
+    "ja-JP": "Upstream content moderation classification",
+    "es-ES": "Upstream content moderation classification"
+  },
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "entries": [
+    {
+      "id": "rules",
+      "kind": "middleware",
+      "version": "0.0.0.1",
+      "type": "rules",
+      "config": {
+        "rules": [
+          {
+            "id": "rule-21",
+            "name": "内置·内容审查拦截",
+            "description": "上游内容安全过滤拦截 → content_filter（不可重试）。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "response_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(?i)(content filter|content_filter|content policy|safety|flagged|moderation|responsible_ai_policy)"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "classify",
+                "params": {
+                  "category": "content_filter",
+                  "retryable": false
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 21,
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ]
+}

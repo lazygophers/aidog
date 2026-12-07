@@ -328,6 +328,11 @@ pub(crate) async fn finish_nonstream(
             requested_model,
             Some(&mw_resp_headers),
         );
+        if mw_settings.enabled
+            && let Some(rewritten) = crate::plugin_cmd::middleware_hooks::rewrite_response(requested_model, s.as_bytes()).await
+        {
+            s = rewritten;
+        }
         s.into_bytes()
     };
     // 客户端侧 body gate（受 log_user_request）+ 16MB cap

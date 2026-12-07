@@ -9,7 +9,7 @@
 //! 不命中 = 什么都不改，是这里唯一安全的失败方向；warn 让拼错在日志里可见。
 
 /// 按名字跑校验位校验。`s` 是命中片段（正则的 match、contains/exact 的 pattern 本身）。
-pub(crate) fn validate(name: &str, s: &str) -> bool {
+pub fn validate(name: &str, s: &str) -> bool {
     match name {
         "" => true,
         "luhn" => luhn(s),

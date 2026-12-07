@@ -1,0 +1,83 @@
+{
+  "id": "mw-id-cn",
+  "name": {
+    "zh-Hans": "中国身份证号脱敏",
+    "en-US": "China identity number redaction",
+    "ar-SA": "China identity number redaction",
+    "fr-FR": "China identity number redaction",
+    "de-DE": "China identity number redaction",
+    "ru-RU": "China identity number redaction",
+    "ja-JP": "China identity number redaction",
+    "es-ES": "China identity number redaction"
+  },
+  "version": "0.0.0.1",
+  "description": {
+    "zh-Hans": "中国身份证号脱敏",
+    "en-US": "China identity number redaction",
+    "ar-SA": "China identity number redaction",
+    "fr-FR": "China identity number redaction",
+    "de-DE": "China identity number redaction",
+    "ru-RU": "China identity number redaction",
+    "ja-JP": "China identity number redaction",
+    "es-ES": "China identity number redaction"
+  },
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "entries": [
+    {
+      "id": "rules",
+      "kind": "middleware",
+      "version": "0.0.0.1",
+      "type": "rules",
+      "config": {
+        "rules": [
+          {
+            "id": "rule-34",
+            "name": "内置·中国身份证号脱敏",
+            "description": "脱敏 18 位中国大陆身份证号；正则命中后再跑 GB 11643 校验位，校验不过的 18 位数字原样保留。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "\\b\\d{17}[\\dXx]\\b",
+                  "validator": "cn_id"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "****",
+                  "mode": "reversible",
+                  "fields": [
+                    "all"
+                  ],
+                  "placeholder_type": "ID_NUMBER"
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 34,
+            "enabled": false
+          }
+        ]
+      }
+    }
+  ]
+}

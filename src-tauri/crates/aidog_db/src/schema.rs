@@ -518,22 +518,6 @@ pub const BUILTIN_CN_ID_PATTERN: &str = r"\b\d{17}[\dXx]\b";
 /// serial 0001–9999）降误报。Rust regex 无 lookahead，故把合法区间正面展开而非负向排除。
 pub const BUILTIN_US_SSN_PATTERN: &str = r"\b(?:0(?:0[1-9]|[1-9][0-9])|[1-5][0-9]{2}|6[0-5][0-9]|66[0-57-9]|6[7-9][0-9]|[78][0-9]{2})[ \-]?(?:0[1-9]|[1-9][0-9])[ \-]?(?:000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})\b";
 
-/// 密钥脱敏规则的 conditions JSON：pattern 由 [`BUILTIN_SECRET_PATTERN`] 单点生成，
-/// 禁在此再抄一份正则字面量（抄第二份必漂移；schema_late 迁移路径同样引用该常量）。
-static SECRET_RULE_CONDITIONS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    serde_json::json!({
-        "kind": "any",
-        "children": [{
-            "kind": "leaf",
-            "target": "request_body",
-            "field": "",
-            "match_type": "regex",
-            "pattern": BUILTIN_SECRET_PATTERN,
-        }],
-    })
-    .to_string()
-});
-
 /// 单叶子 regex 条件树 JSON（票 09 内置识别器共用）。`validator` 空 = 只按正则判定。
 fn regex_leaf_conditions(pattern: &str, validator: &str) -> String {
     serde_json::json!({
@@ -566,103 +550,36 @@ fn pii_condition_cloud() -> &'static str {
     cond
 }
 
-/// 票 09 其余五条内置识别器的 conditions JSON（正则常量单点生成，禁再抄字面量）。
-static PII_CONDITIONS: std::sync::LazyLock<[String; 5]> = std::sync::LazyLock::new(|| {
-    [
-        regex_leaf_conditions(BUILTIN_IP_MAC_PATTERN, ""),
-        regex_leaf_conditions(BUILTIN_CREDIT_CARD_PATTERN, "luhn"),
-        regex_leaf_conditions(BUILTIN_IBAN_PATTERN, "iban"),
-        regex_leaf_conditions(BUILTIN_CN_ID_PATTERN, "cn_id"),
-        regex_leaf_conditions(BUILTIN_US_SSN_PATTERN, ""),
-    ]
-});
-
-/// 内置隐私脱敏动作：可还原 mask + 全部内容范围，占位符 TYPE 由规则指定（编译期拼接 JSON）。
-macro_rules! reversible_all_actions {
-    ($ty:literal) => {
-        concat!(
-            r#"[{"kind":"mask","params":{"replacement":"****","mode":"reversible","fields":["all"],"placeholder_type":""#,
-            $ty,
-            r#""}}]"#
-        )
-    };
-}
-
-/// PEM 私钥块（BEGIN/END ... PRIVATE KEY 整块，跨行）。
-const BUILTIN_PRIVATE_KEY_PATTERN: &str =
-    r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----";
-/// Bearer 凭据。shortcut: regex crate 无 lookbehind，命中含 `Bearer ` 前缀，整段换成占位符；还原后无损。
-const BUILTIN_BEARER_PATTERN: &str = r"(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{16,}";
-
-static EXTRA_PRIVACY_CONDITIONS: std::sync::LazyLock<[String; 2]> = std::sync::LazyLock::new(|| {
-    [
-        regex_leaf_conditions(BUILTIN_PRIVATE_KEY_PATTERN, ""),
-        regex_leaf_conditions(BUILTIN_BEARER_PATTERN, ""),
-    ]
-});
-
-/// 内置预设规则清单（票 03：密钥/邮箱/手机/DB-Redis 凭据脱敏 + 日期改写 + 默认错误分类；
-/// 票 09 追加六条内置识别器，默认关闭）。
-/// 全部显式 regex 条件（无空 pattern 隐藏兜底，ADR 0003）；error 分类按 response_body 命中。
+/// 旧库接管和测试夹具共用签名包的规则规格。新装启动由包安装事务生效。
 fn base_rule_specs() -> &'static [BuiltinRuleSpec] {
     static SPECS: std::sync::LazyLock<Vec<BuiltinRuleSpec>> = std::sync::LazyLock::new(|| {
-        vec![
-            BuiltinRuleSpec {
-                name: "内置·密钥脱敏",
-                description: "脱敏各平台 API 密钥（sk- 系 / ghp_ / AKIA / AIza / bfl_ / key_ / AQ. 等，含未知厂商的长随机 token）。",
-                conditions: SECRET_RULE_CONDITIONS.as_str(),
-                actions: reversible_all_actions!("SECRET"),
-                priority: 10,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·邮箱脱敏",
-                description: "脱敏邮箱地址。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"request_body","field":"","match_type":"regex","pattern":"[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}"}]}"#,
-                actions: reversible_all_actions!("EMAIL"),
-                priority: 11,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·私钥脱敏",
-                description: "脱敏 PEM 私钥块（-----BEGIN ... PRIVATE KEY----- 到 END，整块换成占位符）。",
-                conditions: EXTRA_PRIVACY_CONDITIONS[0].as_str(),
-                actions: reversible_all_actions!("PRIVATE_KEY"),
-                priority: 9,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·Bearer token 脱敏",
-                description: "脱敏 Authorization 头式 `Bearer <token>`（token ≥ 16 位）。",
-                conditions: EXTRA_PRIVACY_CONDITIONS[1].as_str(),
-                actions: reversible_all_actions!("BEARER_TOKEN"),
-                priority: 16,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·手机号脱敏",
-                description: "脱敏手机号（中国大陆 11 位 + E.164 国际形式）。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"request_body","field":"","match_type":"regex","pattern":"(?:\\+?\\d{1,3}[\\s\\-]?)?1[3-9]\\d{9}|\\+\\d{6,15}"}]}"#,
-                actions: r#"[{"kind":"mask","params":{"replacement":"****","fields":["messages","system"]}}]"#,
-                priority: 12,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·数据库/Redis 凭据脱敏",
-                description: "脱敏连接串中的明文凭据（mysql/postgres/redis/mongodb 等 scheme://user:pass@host）。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"request_body","field":"","match_type":"regex","pattern":"(?i)\\b(?:mysql|postgres(?:ql)?|redis|mssql|mongodb(?:\\+srv)?|amqp)://[^\\s@/:\"']+(?::[^\\s/'\"]+)?@"}]}"#,
-                actions: r#"[{"kind":"mask","params":{"replacement":"****","fields":["messages","system"]}}]"#,
-                priority: 13,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·配置式密钥脱敏",
-                description: "脱敏 password/secret/api_key 等显式 key=value 形式的明文密钥。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"request_body","field":"","match_type":"regex","pattern":"(?i)\\b(password|passwd|pwd|secret|api_key|apikey|access_token)\\s*[=:]\\s*[\"']?[A-Za-z0-9_\\-./+=]{8,}"}]}"#,
-                actions: r#"[{"kind":"mask","params":{"replacement":"****","fields":["messages","system"]}}]"#,
-                priority: 14,
-                default_enabled: true,
-            },
+        const RULE_PACKAGES: &[&str] = &[
+            include_str!("../../../../plugins/mw-contact-pii/package.json"),
+            include_str!("../../../../plugins/mw-content-filter/package.json"),
+            include_str!("../../../../plugins/mw-error-classify/package.json"),
+            include_str!("../../../../plugins/mw-fin-intl/package.json"),
+            include_str!("../../../../plugins/mw-id-cn/package.json"),
+            include_str!("../../../../plugins/mw-id-us/package.json"),
+            include_str!("../../../../plugins/mw-phone/package.json"),
+            include_str!("../../../../plugins/mw-secrets/package.json"),
+        ];
+        let mut rules = Vec::new();
+        for package in RULE_PACKAGES {
+            let manifest: Value = serde_json::from_str(package).expect("embedded middleware package JSON");
+            for entry in manifest["entries"].as_array().expect("embedded package entries") {
+                for rule in entry["config"]["rules"].as_array().expect("embedded middleware rules") {
+                    rules.push(BuiltinRuleSpec {
+                        name: rule["name"].as_str().expect("rule name").to_owned().leak(),
+                        description: rule["description"].as_str().expect("rule description").to_owned().leak(),
+                        conditions: rule["conditions"].to_string().leak(),
+                        actions: rule["actions"].to_string().leak(),
+                        priority: rule["priority"].as_i64().expect("rule priority"),
+                        default_enabled: rule["enabled"].as_bool().expect("rule enabled flag"),
+                    });
+                }
+            }
+        }
+        rules.extend([
             // ── 日期格式改写防检测（request_body 改写，regex capture $1-$2-$3）──
             // Claude Code system prompt 注入斜杠日期 YYYY/MM/DD（中文区惯用格式），
             // 易被上游针对性检测识别为中文用户 → 封禁风险。改 ISO 横杠 YYYY-MM-DD。
@@ -674,113 +591,9 @@ fn base_rule_specs() -> &'static [BuiltinRuleSpec] {
                 priority: 15,
                 default_enabled: true,
             },
-            // ── 默认错误分类（response_body 条件 + classify 动作，retryable=false）──
-            BuiltinRuleSpec {
-                name: "内置·上下文超限",
-                description: "上游报上下文/prompt 过长 → prompt_limit（不可重试，换候选无益）。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"response_body","field":"","match_type":"regex","pattern":"(?i)(context length|context window|maximum context|prompt is too long|too many tokens|reduce the length|maximum.*tokens)"}]}"#,
-                actions: r#"[{"kind":"classify","params":{"category":"prompt_limit","retryable":false}}]"#,
-                priority: 20,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·内容审查拦截",
-                description: "上游内容安全过滤拦截 → content_filter（不可重试）。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"response_body","field":"","match_type":"regex","pattern":"(?i)(content filter|content_filter|content policy|safety|flagged|moderation|responsible_ai_policy)"}]}"#,
-                actions: r#"[{"kind":"classify","params":{"category":"content_filter","retryable":false}}]"#,
-                priority: 21,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·PDF/文件超限",
-                description: "上游报 PDF/文件页数或大小超限 → pdf_limit（不可重试）。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"response_body","field":"","match_type":"regex","pattern":"(?i)(pdf.*(too many pages|exceed|too large|limit)|too many pages|file.*too large|maximum.*pages)"}]}"#,
-                actions: r#"[{"kind":"classify","params":{"category":"pdf_limit","retryable":false}}]"#,
-                priority: 22,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·思考链错误",
-                description: "上游报 thinking/reasoning 字段错误 → thinking_error（不可重试）。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"response_body","field":"","match_type":"regex","pattern":"(?i)(thinking|reasoning).*(not (supported|allowed|enabled)|invalid|must be|required|error)"}]}"#,
-                actions: r#"[{"kind":"classify","params":{"category":"thinking_error","retryable":false}}]"#,
-                priority: 23,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·参数错误",
-                description: "上游报参数非法 → parameter_error（不可重试，换候选同样会失败）。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"response_body","field":"","match_type":"regex","pattern":"(?i)(invalid.*parameter|unsupported parameter|unknown parameter|parameter.*(invalid|not supported)|unexpected.*field)"}]}"#,
-                actions: r#"[{"kind":"classify","params":{"category":"parameter_error","retryable":false}}]"#,
-                priority: 24,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·非法请求",
-                description: "上游报 invalid_request → invalid_request（不可重试）。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"response_body","field":"","match_type":"regex","pattern":"(?i)(invalid_request_error|invalid request|bad request|malformed)"}]}"#,
-                actions: r#"[{"kind":"classify","params":{"category":"invalid_request","retryable":false}}]"#,
-                priority: 25,
-                default_enabled: true,
-            },
-            BuiltinRuleSpec {
-                name: "内置·缓存超限",
-                description: "上游报 prompt cache 写入/数量超限 → cache_limit（不可重试）。",
-                conditions: r#"{"kind":"any","children":[{"kind":"leaf","target":"response_body","field":"","match_type":"regex","pattern":"(?i)(cache.*(limit|exceed|too many)|prompt cache|cache_control.*(limit|exceed|maximum))"}]}"#,
-                actions: r#"[{"kind":"classify","params":{"category":"cache_limit","retryable":false}}]"#,
-                priority: 26,
-                default_enabled: true,
-            },
-            // ── 票 09 内置识别器：默认关闭，用户在「中间件规则」里勾选启用 ──
-            BuiltinRuleSpec {
-                name: "内置·云厂商密钥脱敏",
-                description: "脱敏 AWS Access Key / Secret 与各 LLM 平台 token 前缀（前缀清单来自 registry key_prefixes，随平台数据自动扩展）。",
-                conditions: pii_condition_cloud(),
-                actions: reversible_all_actions!("CLOUD_SECRET"),
-                priority: 30,
-                default_enabled: false,
-            },
-            BuiltinRuleSpec {
-                name: "内置·IP/MAC 地址脱敏",
-                description: "脱敏 IPv4 / IPv6 地址与 MAC 地址。",
-                conditions: PII_CONDITIONS[0].as_str(),
-                actions: reversible_all_actions!("IP_MAC"),
-                priority: 31,
-                default_enabled: false,
-            },
-            BuiltinRuleSpec {
-                name: "内置·信用卡号脱敏",
-                description: "脱敏 12–19 位银行卡号；正则命中后再跑 Luhn 校验位，校验不过的数字串原样保留。",
-                conditions: PII_CONDITIONS[1].as_str(),
-                actions: reversible_all_actions!("BANK_CARD"),
-                priority: 32,
-                default_enabled: false,
-            },
-            BuiltinRuleSpec {
-                name: "内置·IBAN 脱敏",
-                description: "脱敏国际银行账号 IBAN；正则命中后再跑 ISO 13616 mod-97 校验，校验不过的不算命中。",
-                conditions: PII_CONDITIONS[2].as_str(),
-                actions: reversible_all_actions!("IBAN"),
-                priority: 33,
-                default_enabled: false,
-            },
-            BuiltinRuleSpec {
-                name: "内置·中国身份证号脱敏",
-                description: "脱敏 18 位中国大陆身份证号；正则命中后再跑 GB 11643 校验位，校验不过的 18 位数字原样保留。",
-                conditions: PII_CONDITIONS[3].as_str(),
-                actions: reversible_all_actions!("ID_NUMBER"),
-                priority: 34,
-                default_enabled: false,
-            },
-            BuiltinRuleSpec {
-                name: "内置·美国社保号脱敏",
-                description: "脱敏美国社保号 SSN（按官方有效号段判定，排除 000/666/9xx 等无效段）。",
-                conditions: PII_CONDITIONS[4].as_str(),
-                actions: reversible_all_actions!("US_SSN"),
-                priority: 35,
-                default_enabled: false,
-            },
-        ]
+        ]);
+        rules.sort_by_key(|rule| rule.priority);
+        rules
     });
     &SPECS
 }
@@ -840,13 +653,22 @@ pub fn seed_builtin_middleware_rules_counted(conn: &rusqlite::Connection) -> Sql
     if !has_conditions {
         return Ok((0, 0));
     }
+    let has_settings: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'setting')",
+        [], |row| row.get(0),
+    )?;
+    let plugin_rules_installed = has_settings && conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM setting WHERE scope = 'middleware' AND key = 'builtin_packages_migrated'
+                        AND value = 'true' AND deleted_at = 0)",
+        [], |row| row.get::<_, bool>(0),
+    )?;
     // failed 内置行（旧模型残留翻译失败或 conditions JSON 损坏）自动清除：内置内容由
     // 本 seed 全权管理，失效即删 + 重新 INSERT 干净版本，不留给用户手动清理。
     // 失效判定与读时对齐（DB 列或 JSON 解析失败）。
     {
         let stale: Vec<i64> = conn
-            .prepare("SELECT id, failed, conditions FROM middleware_rule WHERE is_builtin = 1")?
-            .query_map([], |r| {
+            .prepare("SELECT id, failed, conditions FROM middleware_rule WHERE is_builtin = 1 AND (?1 = 0 OR priority = 15)")?
+            .query_map([plugin_rules_installed], |r| {
                 let id: i64 = r.get(0)?;
                 let failed: i64 = r.get(1)?;
                 let cond: String = r.get(2)?;
@@ -866,7 +688,7 @@ pub fn seed_builtin_middleware_rules_counted(conn: &rusqlite::Connection) -> Sql
     let ts = now();
     let mut inserted = 0u32;
     let mut updated = 0u32;
-    for spec in builtin_rule_specs() {
+    for spec in builtin_rule_specs().iter().filter(|spec| !plugin_rules_installed || spec.priority == 15) {
         let exists: Option<(i64, i64)> = conn
             .query_row(
                 "SELECT id, user_modified FROM middleware_rule WHERE name = ?1 AND is_builtin = 1 LIMIT 1",
@@ -926,7 +748,45 @@ pub fn builtin_rule_spec_by_name(name: &str) -> Option<&'static BuiltinRuleSpec>
 #[path = "test_delisted_cleanup.rs"]
 mod test_delisted_cleanup;
 
-/// 按当前运行期 presets 重播种内置中间件规则（内置包装入、`key_prefixes` 可用之后调用）。
+/// 在内置规则包全部安装后结束旧规则播种，并退役改为市场安装的规则行。
+pub async fn finish_builtin_middleware_migration(db: &crate::Db) -> Result<(), String> {
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        let tx = conn.transaction()?;
+        for spec in builtin_rule_specs().iter().filter(|spec| matches!(spec.priority, 32 | 33 | 35)) {
+            tx.execute(
+                "UPDATE middleware_rule SET is_builtin = 0, user_modified = 0
+                 WHERE name = ?1 AND is_builtin = 1 AND user_modified = 1
+                 AND NOT EXISTS (SELECT 1 FROM plugin_middleware_rule WHERE middleware_rule_id = middleware_rule.id)",
+                [spec.name],
+            )?;
+            tx.execute(
+                "DELETE FROM middleware_rule WHERE name = ?1 AND is_builtin = 1 AND user_modified = 0
+                 AND NOT EXISTS (SELECT 1 FROM plugin_middleware_rule WHERE middleware_rule_id = middleware_rule.id)",
+                [spec.name],
+            )?;
+        }
+        tx.execute(
+            "INSERT INTO setting (scope, key, value) VALUES ('middleware', 'builtin_packages_migrated', 'true')
+             ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value, deleted_at = 0",
+            [],
+        )?;
+        tx.commit()
+    }).await.map_err(|error| error.to_string())
+}
+
+/// 按当前平台预设更新包提供的云厂商密钥识别规则。
+pub async fn refresh_plugin_middleware_key_prefixes(db: &crate::Db) -> Result<(), String> {
+    let conditions = regex_leaf_conditions(&cloud_secret_pattern(), "");
+    db.call_traced(None, std::panic::Location::caller(), move |conn| {
+        conn.execute(
+            "UPDATE middleware_rule SET conditions = ?1 WHERE conditions != ?1 AND name = ?2
+             AND id IN (SELECT middleware_rule_id FROM plugin_middleware_rule WHERE package_id = 'mw-secrets' AND rule_key = 'rule-30')",
+            params![conditions, CLOUD_SECRET_RULE_NAME],
+        )
+    }).await.map(|_| ()).map_err(|error| error.to_string())
+}
+
+/// 按当前运行期 presets 重播种仍由宿主管理的规则。
 pub async fn reseed_builtin_middleware_rules(db: &crate::Db) -> Result<(), String> {
     db.call_traced(None, std::panic::Location::caller(), |conn| {
         seed_builtin_middleware_rules(conn)

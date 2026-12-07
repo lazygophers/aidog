@@ -92,7 +92,16 @@ impl Runtime {
         let entry = contract.iter().find(|item| item.endpoint == endpoint && item.operation == operation && item.client_format == client_format)
             .and_then(|item| item.binding.as_deref()).ok_or_else(|| AdaptError::InvalidModule("missing binding".into()))?;
         let input = serde_json::to_vec(input).map_err(|e| AdaptError::Trap(e.to_string()))?;
-        if input.len() > self.limits.memory_bytes || input.len() > i32::MAX as usize { return Err(AdaptError::ResourceLimit); }
+        let output = self.invoke(entry, &input, self.limits.memory_bytes)?;
+        serde_json::from_slice(&output).map_err(|e| AdaptError::Trap(format!("invalid adapter JSON: {e}")))
+    }
+
+    /// Invoke an ABI 1 binding with an input and output ceiling independent of guest memory.
+    pub fn invoke(&self, entry: &str, input: &[u8], max_io_bytes: usize) -> Result<Vec<u8>, AdaptError> {
+        let io_limit = max_io_bytes.min(self.limits.memory_bytes);
+        if input.len() > io_limit || input.len() > i32::MAX as usize {
+            return Err(AdaptError::ResourceLimit);
+        }
         let _guard = CALL_ADMISSION.lock().map_err(|e| AdaptError::Trap(e.to_string()))?;
         let limits = StoreLimitsBuilder::new().memory_size(self.limits.memory_bytes).trap_on_grow_failure(true).build();
         let mut store = Store::new(&self.engine, LimitedStore { limits, denied: false });
@@ -108,11 +117,11 @@ impl Runtime {
             let alloc = instance.get_typed_func::<i32, i32>(&mut store, "alloc")?;
             let binding = instance.get_typed_func::<(i32, i32), i64>(&mut store, entry)?;
             let ptr = alloc.call(&mut store, input.len() as i32)? as u32 as usize;
-            memory.write(&mut store, ptr, &input)?;
+            memory.write(&mut store, ptr, input)?;
             let output = binding.call(&mut store, (ptr as i32, input.len() as i32))? as u64;
             let out_ptr = (output >> 32) as usize;
             let out_len = (output as u32) as usize;
-            if out_len > self.limits.memory_bytes {
+            if out_len > io_limit {
                 store.data_mut().denied = true;
                 return Err(wasmtime::Error::msg("output exceeds resource limit"));
             }
@@ -122,12 +131,11 @@ impl Runtime {
         })();
         let _ = cancel.send(());
         let _ = timer.join();
-        let output = result.map_err(|error| {
+        result.map_err(|error| {
             if matches!(error.downcast_ref::<Trap>(), Some(Trap::Interrupt)) { AdaptError::Timeout }
             else if store.data().denied { AdaptError::ResourceLimit }
             else { AdaptError::Trap(format!("{error:#}")) }
-        })?;
-        serde_json::from_slice(&output).map_err(|e| AdaptError::Trap(format!("invalid adapter JSON: {e}")))
+        })
     }
 
     #[cfg(test)]
@@ -225,6 +233,20 @@ mod tests {
         assert_eq!(runtime.adapt(&contract, "default/0", "convert_request", "default", &large), Err(AdaptError::ResourceLimit));
         let constrained = Runtime::new(JSON_MODULE, &["run", "alloc"], RuntimeLimits { memory_bytes: 32768, timeout: Duration::from_secs(1) }).unwrap();
         assert_eq!(constrained.adapt(&contract, "default/0", "convert_request", "default", &serde_json::json!({})), Err(AdaptError::ResourceLimit));
+    }
+
+    #[test]
+    fn binding_io_ceiling_is_independent_of_guest_memory() {
+        let echo = Runtime::new(JSON_MODULE, &["run"], limits()).unwrap();
+        assert_eq!(echo.invoke("run", b"{}", 2).unwrap(), b"{}");
+        assert_eq!(echo.invoke("run", b"{}", 1), Err(AdaptError::ResourceLimit));
+
+        // Return a fixed-length buffer, independent of input length.
+        let mut module = JSON_MODULE.to_vec();
+        let body = module.len() - 4;
+        module[body..body + 3].copy_from_slice(&[65, 2, 173]);
+        let fixed = Runtime::new(&module, &["run"], limits()).unwrap();
+        assert_eq!(fixed.invoke("run", b"", 1), Err(AdaptError::ResourceLimit));
     }
 
     #[test]

@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
   middlewareApi,
+  onRegistryUpdated,
   type MiddlewareRule,
   type MiddlewareSettings,
   type CreateMiddlewareRule,
@@ -1075,12 +1076,12 @@ function RuleRow({ rule, budget, onEdit, onToggle, onDelete, onReset }: RuleRowP
       />
 
       {/* 内置规则已修改时提供还原默认；Failed 规则（含内置残留）只可删除 */}
-      {!rule.failed && (
+      {!rule.is_plugin && !rule.failed && (
         <Button variant="ghost" onClick={() => onEdit(rule)} title={t("action.edit", "Edit")}>
           <IconEdit size={14} />
         </Button>
       )}
-      {rule.is_builtin && rule.user_modified && !rule.failed && (
+      {!rule.is_plugin && rule.is_builtin && rule.user_modified && !rule.failed && (
         <Button
           variant="ghost"
           onClick={() => onReset(rule.id)}
@@ -1090,7 +1091,7 @@ function RuleRow({ rule, budget, onEdit, onToggle, onDelete, onReset }: RuleRowP
           <IconRotateCcw size={14} />
         </Button>
       )}
-      {!rule.is_builtin || rule.failed ? (
+      {!rule.is_plugin && (!rule.is_builtin || rule.failed) ? (
         <Button
           variant="ghost"
           onClick={() => onDelete(rule.id)}
@@ -1139,7 +1140,8 @@ export function MiddlewareRulesPanel() {
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
+    return onRegistryUpdated(() => void load(true));
   }, [load]);
 
   const handleSave = async (draft: CreateMiddlewareRule) => {

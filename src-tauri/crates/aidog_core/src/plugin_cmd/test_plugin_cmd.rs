@@ -485,18 +485,18 @@ fn source_join_bytes(dir: &Path) -> Vec<u8> {
 }
 
 #[test]
-fn publish_wasm_version_is_idempotent_for_same_content() {
+fn publish_package_version_is_idempotent_for_same_content() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().to_path_buf();
+    let root = tmp.path().join("platform");
     let module = std::collections::BTreeMap::from([("adapter.wasm".to_string(), vec![0,97,115,109,1,0,0,0])]);
     std::thread::scope(|scope| {
-        let a = scope.spawn(|| super::publish_wasm_version(&root, "sample", "1.0.0", b"{}", None, &module));
-        let b = scope.spawn(|| super::publish_wasm_version(&root, "sample", "1.0.0", b"{}", None, &module));
+        let a = scope.spawn(|| super::publish_package_version(&root, "sample", "1.0.0", b"{}", None, &module));
+        let b = scope.spawn(|| super::publish_package_version(&root, "sample", "1.0.0", b"{}", None, &module));
         a.join().unwrap().unwrap();
         b.join().unwrap().unwrap();
     });
-    assert!(super::publish_wasm_version(&root, "sample", "1.0.0", b"different", None, &module).is_err());
-    assert_eq!(std::fs::read(root.join("platform/sample/1.0.0/package.json")).unwrap(), b"{}");
+    assert!(super::publish_package_version(&root, "sample", "1.0.0", b"different", None, &module).is_err());
+    assert_eq!(std::fs::read(root.join("sample/1.0.0/package.json")).unwrap(), b"{}");
 }
 
 #[tokio::test]
@@ -1717,7 +1717,7 @@ fn builtin_reserved_codes_match_compiled_manifests() {
                 if m.id != *id {
                     failures.push(format!("{id}: manifest id {}", m.id));
                 }
-                all_codes.extend(m.entries.iter().map(|e| e.code.clone()));
+                all_codes.extend(m.entries.iter().filter(|entry| entry.kind == aidog_plugin::EntryKind::Platform).map(|entry| entry.code.clone()));
             }
             Err(e) => failures.push(format!("{id}: {e}")),
         }
@@ -1746,6 +1746,29 @@ fn builtin_package_signatures_valid() {
     assert!(failures.is_empty(), "{failures:?}");
 }
 
+#[tokio::test]
+async fn builtin_middleware_startup_migrates_and_does_not_reseed_market_rules() {
+    let _home = HomeGuard::new();
+    let (db, _dir) = aidog_db::test_support::three_file_db().await;
+    let before = aidog_db::list_middleware_rules(&db).await.unwrap();
+    let original = before.into_iter().find(|rule| rule.priority == 32 && rule.is_builtin).unwrap();
+    let mut edited: aidog_db::models::UpdateMiddlewareRule =
+        serde_json::from_value(serde_json::to_value(&original).unwrap()).unwrap();
+    edited.description = "user description".into();
+    edited.enabled = true;
+    aidog_db::update_middleware_rule(&db, edited).await.unwrap();
+    super::install_builtin_middleware_plugins(&db).await.unwrap();
+    aidog_db::reseed_builtin_middleware_rules(&db).await.unwrap();
+    super::install_builtin_middleware_plugins(&db).await.unwrap();
+    let after = aidog_db::list_middleware_rules(&db).await.unwrap();
+    assert_eq!(after.iter().filter(|rule| rule.is_plugin).count(), 17);
+    let saved = after.iter().find(|rule| rule.id == original.id).unwrap();
+    assert_eq!(saved.description, "user description");
+    assert!(saved.enabled && !saved.is_builtin && !saved.is_plugin);
+    assert!(after.iter().all(|rule| !matches!(rule.priority, 33 | 35)));
+    assert!(after.iter().any(|rule| rule.priority == 15 && !rule.is_plugin));
+}
+
 /// 启动入口把每个内置包都装进库：来源 builtin、包行 + 平台预设行齐全，且不建平台行。
 #[tokio::test]
 async fn install_builtin_plugins_installs_every_builtin_package() {
@@ -1763,7 +1786,7 @@ async fn install_builtin_plugins_installs_every_builtin_package() {
             }
         }
         let manifest = aidog_db::test_support::package_manifest(id);
-        for e in manifest["entries"].as_array().unwrap() {
+        for e in manifest["entries"].as_array().unwrap().iter().filter(|entry| entry["kind"] == "platform") {
             let code = e["code"].as_str().unwrap();
             let n = aidog_db::test_support::raw_count(
                 &db,
@@ -1968,7 +1991,10 @@ fn official_catalog_matches_repo_packages() {
         if entry.sha256 != super::sha256_hex(&bytes) {
             failures.push(format!("{id}: 清单摘要与包字节不符"));
         }
-        let mut pkg_codes: Vec<String> = manifest.entries.iter().map(|e| e.code.clone()).collect();
+        let mut pkg_codes: Vec<String> = manifest.entries.iter()
+            .filter(|entry| entry.kind == aidog_plugin::EntryKind::Platform)
+            .map(|entry| entry.code.clone())
+            .collect();
         pkg_codes.sort();
         let mut idx_codes: Vec<String> = raw
             .as_array()
@@ -1994,7 +2020,7 @@ fn every_platform_code_belongs_to_exactly_one_package() {
     let mut failures: Vec<String> = Vec::new();
     for m in aidog_db::test_support::all_package_manifests() {
         let id = m["id"].as_str().unwrap().to_string();
-        for e in m["entries"].as_array().unwrap() {
+        for e in m["entries"].as_array().unwrap().iter().filter(|entry| entry["kind"] == "platform") {
             let code = e["code"].as_str().unwrap().to_string();
             if aidog_db::Protocol::from_db_str(&code) == aidog_db::Protocol::Unknown {
                 failures.push(format!("{id}/{code}: 不在 Protocol 枚举"));
