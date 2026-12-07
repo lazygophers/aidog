@@ -1517,6 +1517,7 @@
   "middleware.records.mask": "Ocultar",
   "middleware.records.restore": "Restaurar",
   "middleware.records.result": "Resultado",
+  "middleware.records.noChange": "No se encontró una asignación única; el texto no se ha modificado.",
   "middleware.globalRules": "Reglas globales",
   "middleware.globalRulesHint": "Las reglas globales aplican a todos los grupos/plataformas y pueden sobrescribirse por reglas de nivel grupo/plataforma (gana el más cercano)",
   "middleware.importDefaults": "Importar reglas predeterminadas",

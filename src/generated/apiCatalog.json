@@ -1710,7 +1710,7 @@
           "type": "RedactionTransformInput"
         }
       ],
-      "returns": "String"
+      "returns": "RedactionTransformOutput"
     },
     {
       "name": "middleware_reset_rule",

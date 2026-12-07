@@ -1605,6 +1605,7 @@
   "middleware.records.mask": "Schwärzen",
   "middleware.records.restore": "Wiederherstellen",
   "middleware.records.result": "Ergebnis",
+  "middleware.records.noChange": "Keine eindeutige Zuordnung gefunden; der Text ist unverändert.",
   "middleware.globalRules": "Globale Regeln",
   "middleware.globalRulesHint": "Globale Regeln gelten für alle Gruppen/Plattformen und können durch Gruppen-/Plattformregeln überschrieben werden (näheste gewinnt)",
   "middleware.importDefaults": "Standard-Regeln importieren",

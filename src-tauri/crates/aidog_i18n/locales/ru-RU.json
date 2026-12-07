@@ -1605,6 +1605,7 @@
   "middleware.records.mask": "Маскировать",
   "middleware.records.restore": "Восстановить",
   "middleware.records.result": "Результат",
+  "middleware.records.noChange": "Уникальное сопоставление не найдено; текст не изменён.",
   "middleware.globalRules": "Глобальные правила",
   "middleware.globalRulesHint": "Глобальные правила действуют для всех групп/платформ и могут переопределяться правилами группы/платформы (ближайшее побеждает)",
   "middleware.importDefaults": "Импортировать правила по умолчанию",

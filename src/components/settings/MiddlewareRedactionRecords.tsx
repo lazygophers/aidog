@@ -12,6 +12,7 @@ export function MiddlewareRedactionRecords() {
   const [selected, setSelected] = useState<number | null>(null);
   const [text, setText] = useState("");
   const [result, setResult] = useState("");
+  const [unchanged, setUnchanged] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -21,6 +22,7 @@ export function MiddlewareRedactionRecords() {
     setSelected(null);
     setText("");
     setResult("");
+    setUnchanged(false);
     middlewareApi.redactionList(offset).then(
       (value) => { if (active) setPage(value); },
       () => { if (active) setError(true); },
@@ -29,13 +31,16 @@ export function MiddlewareRedactionRecords() {
   }, [offset]);
 
   const transform = async (direction: "mask" | "restore") => {
-    if (selected === null) return;
     setBusy(true);
     setError(false);
     try {
-      setResult(await middlewareApi.redactionTransform(selected, text, direction));
+      const output = await middlewareApi.redactionTransform(text, direction);
+      setResult(output.output);
+      setUnchanged(output.output === text);
+      setSelected(output.matched_id);
     } catch {
       setResult("");
+      setUnchanged(false);
       setError(true);
     } finally {
       setBusy(false);
@@ -49,7 +54,7 @@ export function MiddlewareRedactionRecords() {
     {page && <>
       {page.mappings.length === 0 && page.fixed_events.length === 0 && <div>{t("middleware.records.empty", "No redaction records")}</div>}
       {page.mappings.map((item) => <div key={item.id} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 12, overflowWrap: "anywhere" }}>
-        <label><input type="radio" name="redaction-record" checked={selected === item.id} disabled={busy} onChange={() => { setSelected(item.id); setResult(""); }} /> {t("middleware.records.select", "Select mapping")}</label>
+        <label><input type="radio" name="redaction-record" checked={selected === item.id} disabled={busy} onChange={() => { setSelected(item.id); setResult(""); setUnchanged(false); }} /> {t("middleware.records.select", "Select mapping")}</label>
         <dl className="mt-2 grid grid-cols-2 gap-3">
           <div className="min-w-0">
             <dt className="text-sm font-medium">{t("middleware.records.original", "Original")}</dt>
@@ -70,16 +75,17 @@ export function MiddlewareRedactionRecords() {
         <Button type="button" variant="outline" disabled={busy || offset === 0} onClick={() => setOffset(Math.max(0, offset - 25))}>{t("middleware.records.previous", "Previous")}</Button>
         <Button type="button" variant="outline" disabled={busy || !page.has_more} onClick={() => setOffset(offset + 25)}>{t("middleware.records.next", "Next")}</Button>
       </div>
-      {selected !== null && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <label htmlFor="redaction-input">{t("middleware.records.input", "Text to transform")}</label>
-        <Textarea id="redaction-input" dir="auto" disabled={busy} value={text} onChange={(event) => setText(event.target.value)} />
+        <Textarea id="redaction-input" dir="auto" disabled={busy} value={text} onChange={(event) => { setText(event.target.value); setUnchanged(false); }} />
         <div style={{ display: "flex", gap: 8 }}>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void transform("mask")}>{t("middleware.records.mask", "Mask")}</Button>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void transform("restore")}>{t("middleware.records.restore", "Restore")}</Button>
+          <Button type="button" variant="outline" disabled={busy || text.length === 0} onClick={() => void transform("mask")}>{t("middleware.records.mask", "Mask")}</Button>
+          <Button type="button" variant="outline" disabled={busy || text.length === 0} onClick={() => void transform("restore")}>{t("middleware.records.restore", "Restore")}</Button>
         </div>
         <label htmlFor="redaction-result">{t("middleware.records.result", "Result")}</label>
         <Textarea id="redaction-result" dir="auto" readOnly value={result} />
-      </div>}
+        {unchanged && <div role="status">{t("middleware.records.noChange", "No match for the selected mapping; the text is unchanged.")}</div>}
+      </div>
     </>}
   </section>;
 }

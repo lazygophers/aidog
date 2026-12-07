@@ -11,8 +11,8 @@ export type RedactionPage = {
 
 export const middlewareApi = {
   redactionList: (offset: number) => invoke<RedactionPage>("middleware_redaction_list", { input: { offset } }),
-  redactionTransform: (id: number, text: string, direction: "mask" | "restore") =>
-    invoke<string>("middleware_redaction_transform", { input: { id, text, direction } }),
+  redactionTransform: (text: string, direction: "mask" | "restore") =>
+    invoke<{ output: string; matched_id: number | null }>("middleware_redaction_transform", { input: { text, direction } }),
   /** 列出全部规则（后端按 priority 升序、id 升序）。 */
   listRules: () => invoke<MiddlewareRule[]>("middleware_list_rules"),
   /** 创建规则，返回新规则；后端写库后自动 reload 引擎缓存。 */

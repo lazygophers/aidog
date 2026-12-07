@@ -469,12 +469,22 @@ async fn assert_redaction_rpc(base: &str) {
         ("mask", &record.original, &record.placeholder),
         ("restore", &record.placeholder, &record.original),
     ] {
-        let input = serde_json::json!({"input":{"id":record.id,"text":text,"direction":direction}});
+        let input = serde_json::json!({"input":{"text":text,"direction":direction}});
         let response = client.post(&transform).bearer_auth(&settings.auth_token).json(&input).send().await.unwrap();
         assert_eq!(response.status(), 200);
         assert_eq!(response.headers()["cache-control"], "no-store");
-        assert_eq!(&response.json::<String>().await.unwrap(), expected);
+        let body: serde_json::Value = response.json().await.unwrap();
+        assert_eq!(body["output"], *expected);
+        assert_eq!(body["matched_id"], record.id);
     }
+    // 输入不含任何映射内容：原样返回、不续期、不选中。
+    let miss = client.post(&transform).bearer_auth(&settings.auth_token)
+        .json(&serde_json::json!({"input":{"text":"nothing here","direction":"restore"}}))
+        .send().await.unwrap();
+    assert_eq!(miss.status(), 200);
+    let miss_body: serde_json::Value = miss.json().await.unwrap();
+    assert_eq!(miss_body["output"], "nothing here");
+    assert!(miss_body["matched_id"].is_null());
     let updated = aidog_db::redaction_get(db, record.id, now).await.unwrap().unwrap();
     assert!(updated.last_used_at > record.last_used_at);
     aidog_core::kernel_settings::save_kernel_settings(db, &KernelSettings::default()).await.unwrap();

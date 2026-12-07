@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 const PAGE_SIZE: i64 = 25;
 const MAX_TRANSFORM_BYTES: usize = 2 * 1024 * 1024;
+const TRANSFORM_SCAN_LIMIT: i64 = 1_000_000;
 
 #[derive(Deserialize)]
 pub struct RedactionListInput {
@@ -23,9 +24,14 @@ struct FixedEvent {
 
 #[derive(Deserialize)]
 pub struct RedactionTransformInput {
-    id: i64,
     text: String,
     direction: Direction,
+}
+
+#[derive(Serialize)]
+pub struct RedactionTransformOutput {
+    output: String,
+    matched_id: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -59,31 +65,45 @@ pub async fn middleware_redaction_list(input: RedactionListInput) -> Result<Reda
 }
 
 crate::tauri_command! {
-pub async fn middleware_redaction_transform(input: RedactionTransformInput) -> Result<String, String> {
+pub async fn middleware_redaction_transform(input: RedactionTransformInput) -> Result<RedactionTransformOutput, String> {
     if input.text.len() > MAX_TRANSFORM_BYTES {
         return Err("Redaction input is too large".into());
     }
     let db = aidog_ctx::db();
-    let record = aidog_db::redaction_get(db, input.id, aidog_db::now() / 1000)
-        .await?
-        .ok_or("Redaction mapping has expired or is unavailable")?;
-    let (pattern, replacement) = match input.direction {
-        Direction::Mask => (&record.original, &record.placeholder),
-        Direction::Restore => (&record.placeholder, &record.original),
-    };
-    let matches = input.text.matches(pattern.as_str()).count();
-    if matches == 0 || pattern.is_empty() {
-        return Ok(input.text);
+    let now = aidog_db::now() / 1000;
+    let mappings = aidog_db::redaction_list(db, now, 0, TRANSFORM_SCAN_LIMIT).await?;
+    let mut match_record: Option<aidog_db::RedactionRecord> = None;
+    for record in mappings {
+        let pattern = match input.direction {
+            Direction::Mask => record.original.as_str(),
+            Direction::Restore => record.placeholder.as_str(),
+        };
+        if pattern.is_empty() || !input.text.contains(pattern) {
+            continue;
+        }
+        if match_record.is_some() {
+            // 输入同时命中多条映射，无法唯一确定改写对象：不改写、不续期。
+            return Ok(RedactionTransformOutput { output: input.text, matched_id: None });
+        }
+        match_record = Some(record);
     }
+    let Some(record) = match_record else {
+        return Ok(RedactionTransformOutput { output: input.text, matched_id: None });
+    };
+    let (pattern, replacement) = match input.direction {
+        Direction::Mask => (record.original.as_str(), record.placeholder.as_str()),
+        Direction::Restore => (record.placeholder.as_str(), record.original.as_str()),
+    };
+    let matches = input.text.matches(pattern).count();
     let additional = matches.saturating_mul(replacement.len().saturating_sub(pattern.len()));
     if input.text.len().saturating_add(additional) > MAX_TRANSFORM_BYTES {
         return Err("Redaction result is too large".into());
     }
-    let output = input.text.replace(pattern.as_str(), replacement);
+    let output = input.text.replace(pattern, replacement);
     if aidog_db::redaction_use_batch(db, vec![record.id]).await?.is_empty() {
         return Err("Redaction mapping has expired or is unavailable".into());
     }
-    Ok(output)
+    Ok(RedactionTransformOutput { output, matched_id: Some(record.id) })
 }
 }
 

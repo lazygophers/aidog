@@ -1605,6 +1605,7 @@
   "middleware.records.mask": "マスク",
   "middleware.records.restore": "復元",
   "middleware.records.result": "結果",
+  "middleware.records.noChange": "一意に一致するマッピングがなく、テキストは変更されていません。",
   "middleware.globalRules": "グローバルルール",
   "middleware.globalRulesHint": "グローバルルールは全グループ／プラットフォームに適用され、グループ／プラットフォーム単位のルールで上書きされます（最も近いものが優先）",
   "middleware.importDefaults": "デフォルトルールをインポート",
