@@ -125,6 +125,11 @@ pub struct PluginInstallReport {
 #[ts(export, export_to = "../../../../src/services/api/types/generated/")]
 pub struct PluginPackageSummary {
     pub id: String,
+    #[ts(type = "string | Record<string, string> | null")]
+    pub name: Option<aidog_plugin::LocalizedText>,
+    #[ts(type = "string | Record<string, string> | null")]
+    pub description: Option<aidog_plugin::LocalizedText>,
+    pub features: Vec<String>,
     pub version: String,
     pub official: bool,
     pub install_source: String,
@@ -813,8 +818,27 @@ pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSum
     let mut out = Vec::with_capacity(pkgs.len());
     for p in &pkgs {
         let entries = aidog_db::plugin_entries_of(db, p.id.clone()).await?;
+        let mut manifest: serde_json::Value = serde_json::from_str(&p.manifest_json).unwrap_or_default();
+        let mut features = Vec::new();
+        if let Some(declared) = manifest["entries"].as_array() {
+            for (feature, present) in [
+                ("models", declared.iter().any(|entry| entry["models"].as_array().is_some_and(|models| !models.is_empty()))),
+                ("quota", declared.iter().any(|entry| !entry["quota"].is_null() || entry["preset"]["quota_scripts"].as_array().is_some_and(|scripts| !scripts.is_empty()))),
+                ("wasm", declared.iter().any(|entry| !entry["wasm"].is_null())),
+            ] {
+                if present {
+                    features.push(feature.into());
+                }
+            }
+        }
+        if entries.iter().any(|entry| entry.kind == "middleware" && entry.status == "active") {
+            features.push("middleware".into());
+        }
         out.push(PluginPackageSummary {
             id: p.id.clone(),
+            name: manifest.get_mut("name").and_then(|value| serde_json::from_value(value.take()).ok()),
+            description: manifest.get_mut("description").and_then(|value| serde_json::from_value(value.take()).ok()),
+            features,
             version: p.version.clone(),
             official: p.official,
             install_source: aidog_db::plugin_package_install_source(db, p.id.clone()).await?.unwrap_or_else(|| "unknown".into()),

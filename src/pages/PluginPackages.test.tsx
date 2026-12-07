@@ -186,6 +186,23 @@ describe("PluginPackages toggle (#363)", () => {
 });
 
 describe("PluginPackages manifest locale text", () => {
+  it("shows localized names, hover descriptions, and middleware capabilities in the installed list", async () => {
+    await testI18n.changeLanguage("zh-Hans");
+    api.list.mockResolvedValue([{
+      ...SUMMARY[0],
+      name: { "zh-Hans": "本地规则包", "en-US": "Local rules" },
+      description: { "zh-Hans": "用于脱敏", "en-US": "Masks sensitive text" },
+      platforms: [],
+      features: ["middleware"],
+    }]);
+    render(<Host />);
+    const name = await screen.findByTestId("pkg-name-aidog.glm-family");
+    expect(name.textContent).toBe("本地规则包");
+    expect(name.getAttribute("title")).toBe("用于脱敏");
+    expect(screen.getByTestId("pkg-features-aidog.glm-family").textContent).toContain("plugins.kindMiddleware");
+    expect(screen.queryByTestId("pkg-noplatform-aidog.glm-family")).toBeNull();
+  });
+
   const LOCALIZED = JSON.stringify({
     name: { "zh-Hans": "zh name", "en-US": "Zhipu", "ja-JP": "ja name" },
     author: { "en-US": "Zhipu AI", "zh-Hans": "zh author" },

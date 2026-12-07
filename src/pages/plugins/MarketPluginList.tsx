@@ -81,7 +81,7 @@ export function MarketPluginList({ rows, marketName, showMarket = false, onInsta
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <VerifyBadge level={row.verify} testId={`market-row-verify-${key}`} />
-                <span className="text-sm font-medium">{name}</span>
+                <span className="text-sm font-medium" title={desc || undefined}>{name}</span>
                 <span className="font-mono text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{row.id}</span>
                 {row.installed_version !== null && (
                   onOpenInstalled ? (
@@ -108,7 +108,6 @@ export function MarketPluginList({ rows, marketName, showMarket = false, onInsta
                 {showMarket && <span data-testid={`market-row-market-${key}`}>{marketName(row.market_id)}</span>}
                 {author && <span>{t("plugins.sideload.authorLabel")}: {author}</span>}
               </div>
-              {desc && <div className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{desc}</div>}
               {blockedBy && (
                 <div className="text-sm text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]" data-testid={`market-row-blocked-${key}`}>
                   {t("plugins.market.installedFrom", { source: sourceKey ? t(sourceKey) : blockedBy })}

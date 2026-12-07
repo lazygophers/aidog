@@ -281,7 +281,7 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                         onCheckedChange={(v) => setChecked(v === true ? new Set(packages.map((p) => p.id)) : new Set())}
                       />
                     </TableHead>
-                    <TableHead className={MUTED}>{t("plugins.pkgColId")}</TableHead>
+                    <TableHead className={MUTED}>{t("plugins.entryColId")}</TableHead>
                     <TableHead className={MUTED}>{t("plugins.pkgColEntries")}</TableHead>
                     <TableHead className={MUTED}>{t("plugins.pkgColVersion")}</TableHead>
                     <TableHead className={MUTED}>{t("plugins.pkgColInstalledAt")}</TableHead>
@@ -303,7 +303,13 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-1">
-                          <span className={`font-mono text-sm font-medium ${p.enabled ? "" : MUTED}`}>{p.id}</span>
+                          <span
+                            className={`text-sm font-medium ${p.enabled ? "" : MUTED}`}
+                            data-testid={`pkg-name-${p.id}`}
+                            title={pickLocalized(p.description, i18n.language) || undefined}
+                          >
+                            {pickLocalized(p.name, i18n.language) || p.id}
+                          </span>
                           <Badge variant="outline" className="self-start" data-testid={`pkg-origin-${p.id}`}>
                             {t(p.official ? "plugins.originOfficial" : "plugins.originSideload")}
                           </Badge>
@@ -315,13 +321,18 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                         </div>
                       </TableCell>
                       <TableCell className={`text-sm ${p.enabled ? "" : MUTED}`}>
-                        {p.platforms.length === 0 ? (
+                        <div className="flex flex-wrap gap-1" data-testid={`pkg-features-${p.id}`}>
+                          {p.platforms.map((code) => <Badge key={code} variant="outline">{code}</Badge>)}
+                          {p.features?.includes("models") && <Badge variant="secondary">{t("platform.col.models")}</Badge>}
+                          {p.features?.includes("quota") && <Badge variant="secondary">{t("platform.quotaSection.title")}</Badge>}
+                          {p.features?.includes("middleware") && <Badge variant="secondary">{t("plugins.kindMiddleware")}</Badge>}
+                          {p.features?.includes("wasm") && <Badge variant="secondary">WASM</Badge>}
+                        </div>
+                        {p.platforms.length === 0 && !p.features?.length && p.pending.length === 0 && (
                           <span className={`block ${WARN_TEXT}`} data-testid={`pkg-noplatform-${p.id}`}>
                             {t("plugins.pkgNoPlatform")}
                             <span className="block">{t("plugins.pkgNoPlatformHint")}</span>
                           </span>
-                        ) : (
-                          t("plugins.pkgPlatformCount", { count: p.platforms.length })
                         )}
                         {p.pending.length > 0 && (
                           <span className={`mt-1 block ${WARN_TEXT}`} data-testid={`pkg-pending-${p.id}`}>
