@@ -405,12 +405,14 @@ async fn commandcode_windows_balance_and_chain() {
         t[1].resets_at.as_deref(),
         Some("2025-06-15T15:06:40.123+00:00")
     );
-    // 月档：used = summary.totalCost，上限 = credits.credits.monthlyCredits，
-    // resets_at = subscriptions.data.currentPeriodEnd；monthlyCredits<=0 / 缺字段不输出
+    // 月档对齐官方 CLI projectUsageView：monthlyCredits 是剩余额度，
+    // 池 = max(套餐额度 individual-pro=30, 剩余 25) + 购买 5 + 免费 2 = 37，
+    // 用量 = (37 − 32)/37；resets_at = subscriptions.data.currentPeriodEnd；
+    // monthlyCredits 缺字段不输出
     assert_eq!(t[2].name, "monthly");
-    assert!((t[2].utilization - 50.0).abs() < 1e-9, "12.5/25");
-    assert_eq!(t[2].limit, Some(25.0));
-    assert_eq!(t[2].remaining, Some(12.5));
+    assert!((t[2].utilization - 500.0 / 37.0).abs() < 1e-9, "(37−32)/37");
+    assert_eq!(t[2].limit, Some(37.0));
+    assert_eq!(t[2].remaining, Some(32.0));
     assert_eq!(
         t[2].resets_at.as_deref(),
         Some("2026-12-01T00:00:00Z"),
@@ -511,13 +513,13 @@ async fn commandcode_org_null_personal_account() {
     assert_eq!(b.remaining, 20.0);
     assert_eq!(b.used.unwrap(), 12.5);
     assert_eq!(b.total, Some(32.5));
-    // 月档 org:null 照常输出：utilization = 12.5/20
+    // 月档 org:null 照常输出：池 = max(individual-pro 30, 剩余 20) = 30，用量 = (30−20)/30
     let t = &q.coding_plan.as_ref().unwrap().tiers;
     assert_eq!(t.len(), 1);
     assert_eq!(t[0].name, "monthly");
-    assert!((t[0].utilization - 62.5).abs() < 1e-9, "12.5/20");
-    assert_eq!(t[0].limit, Some(20.0));
-    assert_eq!(t[0].remaining, Some(7.5));
+    assert!((t[0].utilization - 100.0 / 3.0).abs() < 1e-9, "(30−20)/30");
+    assert_eq!(t[0].limit, Some(30.0));
+    assert_eq!(t[0].remaining, Some(20.0));
     assert_eq!(t[0].resets_at.as_deref(), Some("2026-12-01T00:00:00Z"));
     assert_eq!(
         q.coding_plan.as_ref().unwrap().level.as_deref(),
