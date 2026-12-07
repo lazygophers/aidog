@@ -262,7 +262,11 @@ const SEARCH_EMPTY: &str = r#"{"results":[]}"#;
 /// model 列 = tools:search。proxy_log 行写后重开 DB 读回验证。
 #[tokio::test]
 async fn e2e_success_bills_per_call_with_fx() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, dir) = three_file_db().await;
     let state = make_state(db).await;
     let (stub, _) = spawn_capture_upstream(200, SEARCH_OK).await;
@@ -296,7 +300,11 @@ async fn e2e_success_bills_per_call_with_fx() {
 /// 用例 2：200 空结果不计费（官方明文「搜索无结果不计费」）→ est_cost 0，客户端仍拿 200。
 #[tokio::test]
 async fn e2e_empty_results_not_billed() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, dir) = three_file_db().await;
     let state = make_state(db).await;
     let (stub, _) = spawn_capture_upstream(200, SEARCH_EMPTY).await;
@@ -323,7 +331,11 @@ async fn e2e_empty_results_not_billed() {
 /// 用例 3：非 200 不计费且走共享熔断（500 → Server penalty 计数，penalty_active 可查）。
 #[tokio::test]
 async fn e2e_upstream_500_not_billed_and_counts_breaker() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, dir) = three_file_db().await;
     let state = make_state(db).await;
     let (stub, _) = spawn_capture_upstream(500, r#"{"error":"boom"}"#).await;
@@ -358,7 +370,11 @@ async fn e2e_upstream_500_not_billed_and_counts_breaker() {
 /// kimi 无 tools_pricing 声明 → est_cost 0（语义 8 兜底），model 列 = tools:search。
 #[tokio::test]
 async fn e2e_failover_to_second_platform() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, dir) = three_file_db().await;
     let state = make_state(db).await;
     let (stub500, _) = spawn_capture_upstream(500, r#"{"error":"down"}"#).await;
@@ -413,7 +429,11 @@ async fn e2e_failover_to_second_platform() {
 /// 最大尝试次数（请求尝试-逐次重算 票 01）：上限 1 → 首平台 500 后不换平台，次平台零调用。
 #[tokio::test]
 async fn e2e_cap_one_stops_failover() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, _dir) = three_file_db().await;
     let state = make_state(db).await;
     let (stub500, _) = spawn_capture_upstream(500, r#"{"error":"down"}"#).await;
@@ -452,7 +472,11 @@ async fn e2e_cap_one_stops_failover() {
 /// 连接失败属服务类：尝试记录标 platform 排除范围（逐次重算 票 03），随后换平台成功。
 #[tokio::test]
 async fn e2e_connect_failure_records_platform_exclusion_then_fails_over() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, dir) = three_file_db().await;
     let state = make_state(db).await;
     let dead = {
@@ -496,7 +520,11 @@ async fn e2e_connect_failure_records_platform_exclusion_then_fails_over() {
 /// 同 base_url 的兄弟平台按 R3 在本次请求内被跳过——attempts 无其记录，路由快照标 skipped-dead-upstream。
 #[tokio::test]
 async fn e2e_connect_failure_skips_sibling_same_base_url() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, _dir) = three_file_db().await;
     let state = make_state(db).await;
     // 死站：取一个空闲端口后立即释放（connect refused）。
@@ -571,7 +599,11 @@ async fn e2e_connect_failure_skips_sibling_same_base_url() {
 /// 用例 5：组内无声明平台 → 404 + no_tools_platform 白名单 reason，落审计 proxy_log。
 #[tokio::test]
 async fn e2e_no_tools_platform_returns_404() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     crate::gateway::registry::store_presets_cache(aidog_db::test_support::package_presets().clone());
     let (db, dir) = three_file_db().await;
     let state = make_state(db).await;
@@ -610,7 +642,11 @@ async fn e2e_no_tools_platform_returns_404() {
 /// <extra.appbuilder_key>，不带 Authorization；body 原样透传（自带 model 不改写）。
 #[tokio::test]
 async fn e2e_qianfan_appbuilder_header_and_passthrough_body() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, dir) = three_file_db().await;
     let state = make_state(db).await;
     let qianfan_ok = r#"{"choices":[{"message":{"content":"answer"}}],"references":[]}"#;
@@ -672,7 +708,11 @@ async fn e2e_qianfan_appbuilder_header_and_passthrough_body() {
 /// 不进 tools 分流（行为与现状一致，落聊天链既有 4xx/404 路径）。
 #[tokio::test]
 async fn e2e_undeclared_path_not_intercepted() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, dir) = three_file_db().await;
     let state = make_state(db).await;
     let (stub, _) = spawn_capture_upstream(200, SEARCH_OK).await;
@@ -707,7 +747,11 @@ async fn e2e_undeclared_path_not_intercepted() {
 /// 空结果不扣。spawn_estimate 在后台，轮询 estimate_count（有界）等它落库。
 #[tokio::test]
 async fn e2e_tool_fee_deducted_from_cny_balance() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     let (db, _dir) = three_file_db().await;
     let state = make_state(db).await;
     let (stub, _) = spawn_capture_upstream(200, SEARCH_OK).await;
@@ -767,7 +811,11 @@ async fn e2e_tool_fee_deducted_from_cny_balance() {
 /// → USD 余额 100 扣 ≈ 0.02（token 极小，fallback 价贡献 <1e-4）。本地 stub 上游，无外呼。
 #[tokio::test]
 async fn e2e_chat_server_tool_use_fee_deducted_from_balance() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     crate::gateway::registry::store_presets_cache(aidog_db::test_support::package_presets().clone());
     let (db, _dir) = three_file_db().await;
     let state = make_state(db).await;
@@ -881,7 +929,11 @@ async fn spawn_silent_upstream() -> String {
 /// connect 失败（候选 ≥3 绕开本地网络保护）：熔断计数 + 降权 + last_error + attempt.status_code=0。
 #[tokio::test]
 async fn lock_tools_connect_failure_records_accounting() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     crate::gateway::registry::invalidate_presets_cache();
     let dead = spawn_dead_base().await;
     let (stubb, _cb) = spawn_capture_upstream(200, r#"{"search_results":[{"title":"t"}]}"#).await;
@@ -924,7 +976,11 @@ async fn lock_tools_connect_failure_records_accounting() {
 /// 非 connect 传输失败（读超时）：不碰熔断，仅 ignored + 降权 + last_error。
 #[tokio::test]
 async fn lock_tools_read_timeout_no_breaker() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     crate::gateway::registry::invalidate_presets_cache();
     let up = spawn_silent_upstream().await;
     store_tools_preset_redirect(&up, &["deepseek"]);
@@ -958,7 +1014,11 @@ async fn lock_tools_read_timeout_no_breaker() {
 /// 2xx 成功：last_error 清空 + AutoDisabled → Enabled + EMA。
 #[tokio::test]
 async fn lock_tools_success_resets_state() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     crate::gateway::registry::invalidate_presets_cache();
     let (stub, _cap) = spawn_capture_upstream(200, r#"{"results":[{"url":"https://x"}]}"#).await;
     store_tools_preset_redirect(&stub, &["deepseek"]);
@@ -999,7 +1059,11 @@ async fn lock_tools_success_resets_state() {
 /// attempts 留痕、retry_count 与 attempts 一致。
 #[tokio::test]
 async fn exhausted_503_lock_tools() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _guard = TOOLS_E2E_LOCK.lock().await;
+    // presets 缓存是进程级全局：与 plugin_cmd / price_sync / model_fetch 的写方互斥，
+    // 否则并行测试覆写缓存 → tools_endpoints 重定向丢失，E2E 半路打到非预期端点。
+    let _preset = aidog_db::test_support::PRESET_CACHE_LOCK.lock().await;
     crate::gateway::registry::store_presets_cache(aidog_db::test_support::package_presets().clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let dead = format!("http://{}", listener.local_addr().unwrap());

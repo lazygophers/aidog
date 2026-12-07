@@ -344,6 +344,7 @@ fn samples_dir() -> std::path::PathBuf {
 /// 端点 /chat/completions；响应经 convert_response 原样回客户端。
 #[tokio::test]
 async fn cross_protocol_plugin_chat_via_wasm() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _home = HomeGuard::new();
     let upstream = spawn_stub(OPENAI_UPSTREAM).await;
     let state = make_state(three_file_db().await.0).await;
@@ -424,6 +425,7 @@ fn semantic_fixture_module(anthropic_response: bool) -> Vec<u8> {
 /// `scripts/check-plugin-cross-samples.mjs` 对归档样本复核同一口径）。
 #[tokio::test]
 async fn dual_client_semantic_equivalence_with_samples() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     // 样本任务同时提供 guest 和输出目录。常规测试无需安装 WASM 编译目标。
     let Some(guest) = std::env::var_os("PLUGIN_CROSS_GUEST_WASM") else {
         assert!(std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR").is_none(), "sample CI must provide the WASM guest");
@@ -532,6 +534,7 @@ async fn dual_client_semantic_equivalence_with_samples() {
 
 #[tokio::test]
 async fn cross_protocol_plugin_stream_via_installed_wasm() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let Some(wasm_path) = std::env::var_os("PLUGIN_CROSS_GUEST_WASM") else {
         assert!(std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR").is_none(), "sample CI must provide the WASM guest");
         return;
@@ -735,6 +738,7 @@ async fn cross_protocol_plugin_stream_via_installed_wasm() {
 
 #[tokio::test]
 async fn stream_retry_keeps_installed_version_snapshot() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let Some(wasm_path) = std::env::var_os("PLUGIN_CROSS_GUEST_WASM") else {
         assert!(std::env::var_os("PLUGIN_CROSS_SAMPLES_DIR").is_none(), "sample CI must provide the WASM guest");
         return;
@@ -826,6 +830,7 @@ async fn stream_retry_keeps_installed_version_snapshot() {
 /// 错误含字段名与声明出处（package / endpoint / client_format / extra_fields=reject）。
 #[tokio::test]
 async fn extra_fields_reject_lists_fields_and_origin() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _home = HomeGuard::new();
     let upstream = spawn_stub(OPENAI_UPSTREAM).await;
     let state = make_state(three_file_db().await.0).await;
@@ -855,6 +860,7 @@ async fn extra_fields_reject_lists_fields_and_origin() {
 /// 200 正常转发（apply_field_passthrough 不得补回）。
 #[tokio::test]
 async fn extra_fields_omit_strips_and_does_not_return() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _home = HomeGuard::new();
     let upstream = spawn_stub(OPENAI_UPSTREAM).await;
     let state = make_state(three_file_db().await.0).await;
@@ -875,6 +881,7 @@ async fn extra_fields_omit_strips_and_does_not_return() {
 /// 行为 5（extra=passthrough 缺省）：未声明策略时未建模字段随 wasm 转换透传出站。
 #[tokio::test]
 async fn extra_fields_passthrough_default_keeps_fields() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _home = HomeGuard::new();
     let upstream = spawn_stub(OPENAI_UPSTREAM).await;
     let state = make_state(three_file_db().await.0).await;
@@ -899,6 +906,7 @@ async fn extra_fields_passthrough_default_keeps_fields() {
 /// 请求 CODE 平台回归直配（stub1 /chat/completions），两 stub 互不串。
 #[tokio::test]
 async fn multi_entry_package_routes_by_code() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _home = HomeGuard::new();
     let stub_openai = spawn_stub(OPENAI_UPSTREAM).await;
     let stub_anthropic = spawn_stub(OPENAI_UPSTREAM).await;

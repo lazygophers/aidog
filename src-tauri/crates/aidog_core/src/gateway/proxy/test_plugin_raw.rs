@@ -299,6 +299,7 @@ async fn setup_raw_group(state: &Arc<ProxyState>, gk: &str, base_url: &str) -> u
 /// 模型条目价计（7×1e-6 + 4×2e-6 = 1.5e-5）。
 #[tokio::test]
 async fn raw_protocol_plugin_chat_end_to_end() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _home = HomeGuard::new();
     let upstream = spawn_stub(RAW_UPSTREAM).await;
     let state = make_state(three_file_db().await.0).await;
@@ -341,6 +342,7 @@ async fn raw_protocol_plugin_chat_end_to_end() {
 /// 隔离——500、不触达上游。
 #[tokio::test]
 async fn raw_platform_stays_fail_closed_without_verified_package() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _home = HomeGuard::new();
     let upstream = spawn_stub(RAW_UPSTREAM).await;
     let state = make_state(three_file_db().await.0).await;
@@ -369,6 +371,7 @@ async fn raw_platform_stays_fail_closed_without_verified_package() {
 /// 行为 3（停用即时生效）：完整契约包停用 → 拒绝；重新启用 → 恢复承接。
 #[tokio::test]
 async fn raw_platform_toggles_with_package_enabled() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _home = HomeGuard::new();
     let upstream = spawn_stub(RAW_UPSTREAM).await;
     let state = make_state(three_file_db().await.0).await;
@@ -398,6 +401,7 @@ async fn raw_platform_toggles_with_package_enabled() {
 /// raw code / 端点 protocol_raw / 条目激活态逐项保留（再发请求仍 200）。
 #[tokio::test]
 async fn raw_identity_survives_restart() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
     let _home = HomeGuard::new();
     let upstream = spawn_stub(RAW_UPSTREAM).await;
     let (db, dir) = three_file_db().await;

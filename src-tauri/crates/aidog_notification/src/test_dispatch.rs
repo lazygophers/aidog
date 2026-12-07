@@ -35,6 +35,7 @@ async fn set_locale(db: &Arc<Db>, locale: &str) {
 
 #[tokio::test]
 async fn event_default_template_follows_app_locale() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |_| {}).await;
     set_locale(&db, "en-US").await;
@@ -71,6 +72,7 @@ fn user_rule(id: &str, typ: &str, channels: Vec<Channel>, dedup: u32, bypass_dnd
 
 #[tokio::test]
 async fn presets_deliver_task_complete_all_local_channels() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |_| {}).await; // rules 空 → 预置
     let r = dispatch(&db, None, None, "task_complete", None, &vars(&[("project", "P1")])).await;
@@ -91,6 +93,7 @@ async fn presets_deliver_task_complete_all_local_channels() {
 
 #[tokio::test]
 async fn presets_match_cc_hook_event_by_semantic_type() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |_| {}).await;
     let r = dispatch(&db, None, Some("Stop"), "", None, &vars(&[("project", "P1")])).await;
@@ -103,6 +106,7 @@ async fn presets_match_cc_hook_event_by_semantic_type() {
 
 #[tokio::test]
 async fn breaker_event_source_proxy_and_severity_error() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |_| {}).await;
     let r = dispatch(
@@ -123,6 +127,7 @@ async fn breaker_event_source_proxy_and_severity_error() {
 
 #[tokio::test]
 async fn no_matching_rule_suppressed() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |s| {
         s.rules = vec![user_rule("only-task", "task_complete", vec![Channel::Inbox], 0, false)];
@@ -137,6 +142,7 @@ async fn no_matching_rule_suppressed() {
 
 #[tokio::test]
 async fn master_switch_off_bypasses() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |s| {
         s.enabled = false;
@@ -149,6 +155,7 @@ async fn master_switch_off_bypasses() {
 
 #[tokio::test]
 async fn dnd_suppresses_interruptible_inbox_persists_and_bypass_pierces() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |s| {
         s.dnd_enabled = true;
@@ -168,6 +175,7 @@ async fn dnd_suppresses_interruptible_inbox_persists_and_bypass_pierces() {
 
 #[tokio::test]
 async fn dedup_window_suppresses_second_dispatch() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |s| {
         s.rules = vec![user_rule("r-dedup", "quota_exhaust_forecast", vec![Channel::Inbox], 3600, false)];
@@ -183,6 +191,7 @@ async fn dedup_window_suppresses_second_dispatch() {
 
 #[tokio::test]
 async fn action_key_unique_and_prefers_caller_request_id() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |_| {}).await;
     // 调用方 request_id 优先
@@ -201,6 +210,7 @@ async fn action_key_unique_and_prefers_caller_request_id() {
 
 #[tokio::test]
 async fn event_path_template_fallback_and_fill_empty() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |s| {
         s.rules = vec![user_rule("r-stop", "Stop", vec![Channel::Inbox], 0, false)];
@@ -217,6 +227,7 @@ async fn event_path_template_fallback_and_fill_empty() {
 
 #[tokio::test]
 async fn external_channel_rule_triggers_delivery_record() {
+    let _g = crate::audio::audio_test_lock().await;
     // 隔离本机代理（fake endpoint 直连）
     unsafe {
         std::env::set_var("NO_PROXY", "127.0.0.1,localhost");
@@ -268,6 +279,7 @@ async fn external_channel_rule_triggers_delivery_record() {
 // ── 会话名（通知-会话名 票 01）：给定 vars + fixture transcript，断言渲染出的正文 ──
 #[tokio::test]
 async fn event_default_template_shows_session_name_from_transcript() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |_| {}).await;
     let d = tempfile::tempdir().unwrap();
@@ -293,6 +305,7 @@ async fn event_default_template_shows_session_name_from_transcript() {
 
 #[tokio::test]
 async fn type_default_template_and_custom_template_session_name() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |_| {}).await;
     // 类型路径默认模板
@@ -314,6 +327,7 @@ async fn type_default_template_and_custom_template_session_name() {
 
 #[tokio::test]
 async fn gateway_event_template_has_no_session_name() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |_| {}).await;
     let r = dispatch(&db, None, Some("breaker_on"), "", None, &vars(&[("platform", "openai"), ("session_name", "X")])).await;
@@ -322,6 +336,7 @@ async fn gateway_event_template_has_no_session_name() {
 
 #[tokio::test]
 async fn permission_request_default_template_uses_action() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     set_rules(&db, |_| {}).await;
     let r = dispatch(&db, None, Some("PermissionRequest"), "", None, &vars(&[("project", "P"), ("tool_name", "AskUserQuestion")])).await;
@@ -336,7 +351,9 @@ async fn tts_disabled_does_not_start_audio() {
     let db = mem_db().await;
     crate::audio::set_timeouts(5_000, 5_000);
     let audio = crate::audio::test_audio();
-    audio.lock().unwrap().events.clear();
+    // 进程级隔离位可能被同二进制更早的音频测试置位：锁内复位，否则对照分支被短路不进执行器。
+    crate::audio::reset_audio_suspended();
+    *audio.lock().unwrap() = crate::audio::TestAudioState::default();
     set_rules(&db, |s| {
         s.tts_enabled = false;
         s.rules = vec![user_rule("r1-off", "task_complete", vec![Channel::Tts], 0, false)];
@@ -366,6 +383,7 @@ async fn tts_disabled_does_not_start_audio() {
 
 #[tokio::test]
 async fn notification_permission_prompt_dedup() {
+    let _g = crate::audio::audio_test_lock().await;
     let db = mem_db().await;
     let v = vars(&[("project", "P"), ("notification_type", "permission_prompt"), ("message", "m")]);
     // PermissionRequest 默认 ON → 只落收件箱，不弹窗/播报/提示音

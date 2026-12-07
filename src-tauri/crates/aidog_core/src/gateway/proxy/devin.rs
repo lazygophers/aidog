@@ -43,10 +43,10 @@ fn lookup_session_at(client_id: &str, now: std::time::Instant) -> Option<String>
     Some(devin_id)
 }
 
-/// 存映射 + 惰性 sweep（size > 128 时清过期项，避免长跑泄漏）。
+/// 存映射 + 惰性 sweep（size ≥ 128 时清过期项再插入，上限钉死 128，避免长跑泄漏）。
 fn store_session_at(client_id: String, devin_id: String, now: std::time::Instant) {
     let map = session_map();
-    if map.len() > 128 {
+    if map.len() >= 128 {
         map.retain(|_, v| now.duration_since(v.created_at).as_secs() <= DEVIN_SESSION_TTL_SECS);
         // TTL 内全新鲜时 retain 删不掉任何条目：仍超限按 created_at 最旧硬淘汰
         while map.len() >= 128
@@ -1679,8 +1679,9 @@ mod tests {
         )
     }
 
-    #[test]
-    fn session_map_store_and_lookup_hit() {
+    #[tokio::test]
+    async fn session_map_store_and_lookup_hit() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let now = std::time::Instant::now();
         let k = fresh_key("hit");
         let id = format!("devin-{k}");
@@ -1688,15 +1689,17 @@ mod tests {
         assert_eq!(lookup_session_at(&k, now), Some(id));
     }
 
-    #[test]
-    fn session_map_miss_returns_none() {
+    #[tokio::test]
+    async fn session_map_miss_returns_none() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let now = std::time::Instant::now();
         let k = fresh_key("miss");
         assert_eq!(lookup_session_at(&k, now), None);
     }
 
-    #[test]
-    fn session_map_expired_returns_none() {
+    #[tokio::test]
+    async fn session_map_expired_returns_none() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         // ponytail: 用 Instant 减法模拟过期（30min TTL，回拨 31min）
         let now = std::time::Instant::now();
         let past = now - std::time::Duration::from_secs(31 * 60);
@@ -1706,8 +1709,9 @@ mod tests {
         assert_eq!(lookup_session_at(&k, now), None);
     }
 
-    #[test]
-    fn session_map_lookup_slides_ttl() {
+    #[tokio::test]
+    async fn session_map_lookup_slides_ttl() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         // 命中刷新 created_at，再过 20min（< 30min）仍命中
         let t0 = std::time::Instant::now();
         let k = fresh_key("slide");
@@ -1926,6 +1930,10 @@ mod tests {
 
 /// handle_devin 集成：真 ProxyState（内存 DB）+ 本地 stub 上游（127.0.0.1）。
 /// 不触真实 devin.ai，不写真实文件；日志走内存 DB。
+/// 会话映射表是进程级全局 DashMap：devin 测试（E2E 与 sweep）串行持锁，防并行 sweep 淘汰在途映射。
+#[cfg(test)]
+static DEVIN_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[cfg(test)]
 mod tests_handle_devin {
     use super::*;
@@ -2119,6 +2127,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn happy_path_exit_returns_openai_chat_response_with_session_header() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-happy", vec![("exit", None, 1.5)], EXIT_MESSAGES, false, false).await;
         let state = make_state().await;
         let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
@@ -2135,6 +2144,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn missing_org_id_returns_400() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-x", vec![("exit", None, 0.0)], EXIT_MESSAGES, false, false).await;
         let state = make_state().await;
         let plat = devin_platform(&state, &up, "{}").await;
@@ -2148,6 +2158,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn missing_api_key_returns_400() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-x", vec![("exit", None, 0.0)], EXIT_MESSAGES, false, false).await;
         let state = make_state().await;
         let mut plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
@@ -2159,6 +2170,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn empty_messages_returns_400() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-x", vec![("exit", None, 0.0)], EXIT_MESSAGES, false, false).await;
         let state = make_state().await;
         let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
@@ -2169,6 +2181,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn create_session_upstream_500_returns_502() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let h: Handler = Arc::new(|_m, _p| (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "boom".into()));
         let up = spawn_devin_stub(h).await;
         let state = make_state().await;
@@ -2180,6 +2193,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn create_session_bad_json_returns_502() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let h: Handler = Arc::new(|m, p| {
             if m == axum::http::Method::POST && p == "/sessions" {
                 (axum::http::StatusCode::OK, "not-json".into())
@@ -2197,6 +2211,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn create_session_missing_session_id_field_returns_502() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let h: Handler = Arc::new(|m, p| {
             if m == axum::http::Method::POST && p == "/sessions" {
                 (axum::http::StatusCode::OK, j(serde_json::json!({"other": 1})))
@@ -2214,6 +2229,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn poll_upstream_error_returns_502() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         // poll GET 非 2xx → PollError::Other → 502
         let h: Handler = Arc::new(|m, p| {
             if m == axum::http::Method::POST && p == "/sessions" {
@@ -2232,6 +2248,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn poll_decode_error_returns_502() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let h: Handler = Arc::new(|m, p| {
             if m == axum::http::Method::POST && p == "/sessions" {
                 (axum::http::StatusCode::OK, j(serde_json::json!({"session_id": "devin-pd"})))
@@ -2251,6 +2268,7 @@ mod tests_handle_devin {
     // 假上游响应路径全部误判超时；改真实时钟 + dev_timeout=1（poll 间隔 10s → ~10s/例）。
     #[tokio::test]
     async fn poll_timeout_nonstream_returns_504_with_timeout_body() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-tt", vec![("running", None, 0.4)], EXIT_MESSAGES, false, false).await;
         let state = make_state().await;
         let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h","dev_timeout":1}}"#).await;
@@ -2265,6 +2283,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn poll_timeout_stream_returns_504_sse_with_error_chunk() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-ts", vec![("running", None, 0.0)], EXIT_MESSAGES, false, false).await;
         let state = make_state().await;
         let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h","dev_timeout":1}}"#).await;
@@ -2282,6 +2301,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn exit_stream_returns_sse_with_delta_and_done() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-sse", vec![("exit", None, 2.0)], EXIT_MESSAGES, false, false).await;
         let state = make_state().await;
         let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
@@ -2297,6 +2317,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn error_terminal_returns_502_anthropic_error_shape() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-err", vec![("error", Some("crashed"), 3.0)], EXIT_MESSAGES, false, false).await;
         let state = make_state().await;
         let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
@@ -2309,6 +2330,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn suspended_terminal_returns_402_with_human_message() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub(
             "devin-sus",
             vec![("suspended", Some("out_of_credits"), 4.0)],
@@ -2332,6 +2354,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn get_messages_failure_after_exit_returns_502() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-gm", vec![("exit", None, 1.0)], EXIT_MESSAGES, true, false).await;
         let state = make_state().await;
         let plat = devin_platform(&state, &up, r#"{"devin":{"org_id":"org-h"}}"#).await;
@@ -2342,6 +2365,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn session_header_reuse_posts_message_and_keeps_client_id() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-live", vec![("running", None, 0.0), ("exit", None, 1.0)], EXIT_MESSAGES, false, false).await;
         // 预置映射：client-1 → devin-live
         store_session("client-1".into(), "devin-live".into());
@@ -2358,6 +2382,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn session_header_reuse_post_message_failure_returns_502_with_header() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         let up = spawn_lifecycle_stub("devin-dead", vec![("running", None, 0.0)], EXIT_MESSAGES, false, true).await;
         store_session("client-2".into(), "devin-dead".into());
         let state = make_state().await;
@@ -2374,6 +2399,7 @@ mod tests_handle_devin {
 
     #[tokio::test]
     async fn session_header_mapped_but_terminal_creates_new_session() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         // 映射命中但 probe 到终态 → 新建；client_id 仍用客户端 header
         let up = spawn_lifecycle_stub("devin-fresh", vec![("exit", None, 0.0)], EXIT_MESSAGES, false, false).await;
         store_session("client-3".into(), "devin-stale".into());
@@ -2400,8 +2426,9 @@ mod tests_handle_devin {
         );
     }
 
-    #[test]
-    fn store_session_at_sweeps_when_over_limit() {
+    #[tokio::test]
+    async fn store_session_at_sweeps_when_over_limit() {
+        let _g = DEVIN_TEST_LOCK.lock().await;
         // >128 条全新鲜 + 再存一条 → retain 删不掉 → 按 created_at 最旧硬淘汰到 128 以内
         let now = std::time::Instant::now();
         for i in 0..129 {
