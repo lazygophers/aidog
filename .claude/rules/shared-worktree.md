@@ -82,7 +82,7 @@ PreToolUse hook 把 `git worktree add` 改写经 rtk 执行时，可能输出 "o
 
 - **worktree 的建/删/查一律 `/usr/bin/git` 直跑**，绕开 rtk 包装。建完当场 `rev-parse --show-toplevel` 验一次 toplevel 指向新目录——「命令输出 ok」不等于「worktree 存在」（registry-data-edit.md「判脚本干了什么以输出数字为准」同模式）。
 - **判断工作区状态也走 `/usr/bin/git status --short`**：rtk 包装的 `git status --short` 输出可能被截断、只列部分已改文件。rtk 版只当摘要，数文件数以 `/usr/bin/git` 为准。
-- **`/usr/bin` 前缀只适用于 git**：本机 `/usr/bin` 下无 `rm` 等其它命令（`rm` 在 `/bin/rm`）。rtk 不只包装 git，`grep` / `ls` / `wc` 也会被改写成 `rtk …`；`/usr/bin/git` 不被改写。派发 prompt 与脚本里的删改类命令照常规路径写，不照抄 `/usr/bin` 前缀。
+- **`/usr/bin` 前缀只适用于 git**：本机 `/usr/bin` 下无 `rm` 等其它命令（`rm` 在 `/bin/rm`）。rtk 不只包装 git，`grep` / `ls` / `wc` 也会被改写成 `rtk …`；`/usr/bin/git` 不被改写。**`git status --porcelain` 输出同样会被 rtk / sqz 钩子截断**（2026-12-07 按截断清单做 pathspec 提交，漏 30 个文件）：要按文件清单提交或核对，先 `/usr/bin/git status --porcelain > .tmp/<任务名>/st.txt`，再读文件、数行数；提交后 `git status --short` 复核无残留。派发 prompt 与脚本里的删改类命令照常规路径写，不照抄 `/usr/bin` 前缀。
 - **rtk 改写触发自动模式分类器 no verdict**：hook 改写命令后，分类器报 `a hook changed this call's input`。这不是拒绝。处置：按报错原样重发一次 hook 给出的改写后命令。只读查询改用 Read 工具，或直接写 `rtk grep …` / `/usr/bin/git …` 等不会再被改写的形式，从源头省掉这一轮重发。同一调用重发后仍无裁决，就停手改用 Read，不换写法硬绕。
 
 ## 构建目录：主仓默认 target，worktree 才用独立 target
