@@ -7,6 +7,7 @@ import { notificationApi, type NotificationSettings, type Rule, type Channel } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { StSec } from "./st";
 import { parseToVisual, toText, type Visual } from "../../domains/notifications/ruleExpr";
 
 type Persist = (f: (prev: NotificationSettings) => NotificationSettings) => void;
@@ -224,65 +225,39 @@ export function NotificationRulesSection({ settings, persist }: { settings: Noti
   }]);
 
   return (
-    <div className="glass-surface" style={{ padding: "14px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("notif.rules.title", "Notification Rules")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("notif.rules.desc", "Matched rules deliver to the union of channels; preset rules can only be toggled/copied")}
-          </div>
-        </div>
-        <Button variant="ghost" size="sm" style={{ fontSize: 14, height: "auto", padding: "4px 10px" }}
-          onClick={() => setEditing(blankRule(rules.length + 1))}>
-          + {t("notif.rules.add", "Add Rule")}
-        </Button>
-      </div>
-      {rules.length === 0 && (
-        <div className="text-secondary" style={{ fontSize: 14 }}>
-          {t("notif.rules.emptyHint", "No rules stored — dispatch falls back to built-in presets (one per type)")}
-        </div>
-      )}
+    <StSec
+      id="rules"
+      title={t("notif.rules.title", "Notification Rules")}
+      sub={t("notif.rules.desc", "Matched rules deliver to the union of channels; preset rules can only be toggled/copied")}
+      right={<Button variant="outline" size="sm" onClick={() => setEditing(blankRule(rules.length + 1))}>+ {t("notif.rules.add", "Add Rule")}</Button>}
+    >
+      {rules.length === 0 && <div className="st-empty">{t("notif.rules.emptyHint", "No rules stored — dispatch falls back to built-in presets (one per type)")}</div>}
       {editing && (
         <RuleEditor rule={editing}
           onSave={r => { setRules(rs => rs.some(x => x.id === r.id) ? rs.map(x => x.id === r.id ? r : x) : [...rs, r]); setEditing(null); }}
           onCancel={() => setEditing(null)} />
       )}
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div>
         {rules.map(r => (
-          <div key={r.id} id={`notif-rule-${r.id}`} data-enabled={r.enabled ? "yes" : "no"}
-            style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 8px", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)" }}>
+          <div key={r.id} id={`notif-rule-${r.id}`} data-enabled={r.enabled ? "yes" : "no"} className="st-lrow" style={{ gridTemplateColumns: "auto minmax(0,1fr) auto" }}>
             <Switch checked={r.enabled}
               onCheckedChange={v => setRules(rs => rs.map(x => x.id === r.id ? { ...x, enabled: v } : x))} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>{r.name || r.id}</span>
-              {r.preset && <span style={{ fontSize: 14, marginLeft: 6, padding: "0 5px", borderRadius: "var(--radius-sm)", background: "var(--accent-subtle)", color: "var(--accent)" }}>{t("notif.rules.preset", "Preset")}</span>}
-              <span style={{ fontSize: 14, color: "var(--text-tertiary)", marginLeft: 8 }}>
-                {r.match_type ?? t("notif.rules.anyType", "Any type")}{r.condition ? ` · ${r.condition}` : ""}
-              </span>
-              <span style={{ fontSize: 14, color: "var(--text-secondary)", marginLeft: 8 }}>
-                → {r.action.channels.map(c => t(`notif.channel.${c}`, c)).join(", ")}
-              </span>
+            <div style={{ minWidth: 0 }}>
+              <b>{r.name || r.id}</b>
+              {r.preset && <span className="st-tg b" style={{ marginInlineStart: 6 }}>{t("notif.rules.preset", "Preset")}</span>}
+              <small>{r.match_type ?? t("notif.rules.anyType", "Any type")}{r.condition ? ` · ${r.condition}` : ""} → {r.action.channels.map(c => t(`notif.channel.${c}`, c)).join(", ")}</small>
             </div>
             {r.preset ? (
-              <Button variant="ghost" size="sm" style={{ fontSize: 14, height: "auto", padding: "2px 8px" }}
-                onClick={() => copyPreset(r)}>
-                {t("notif.rules.copyAction", "Copy")}
-              </Button>
+              <Button variant="outline" size="sm" onClick={() => copyPreset(r)}>{t("notif.rules.copyAction", "Copy")}</Button>
             ) : (
               <div style={{ display: "flex", gap: 4 }}>
-                <Button variant="ghost" size="sm" style={{ fontSize: 14, height: "auto", padding: "2px 8px" }}
-                  onClick={() => setEditing(r)}>
-                  {t("notif.rules.edit", "Edit")}
-                </Button>
-                <Button variant="ghost" size="sm" style={{ fontSize: 14, height: "auto", padding: "2px 8px" }}
-                  onClick={() => setRules(rs => rs.filter(x => x.id !== r.id))}>
-                  {t("notif.rules.delete", "Delete")}
-                </Button>
+                <Button variant="outline" size="sm" onClick={() => setEditing(r)}>{t("notif.rules.edit", "Edit")}</Button>
+                <Button variant="ghost" size="sm" onClick={() => setRules(rs => rs.filter(x => x.id !== r.id))}>{t("notif.rules.delete", "Delete")}</Button>
               </div>
             )}
           </div>
         ))}
       </div>
-    </div>
+    </StSec>
   );
 }

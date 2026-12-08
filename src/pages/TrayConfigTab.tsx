@@ -16,6 +16,7 @@ import {
   onProxyLogUpdated,
 } from "../services/api";
 import { CostTrendCard, buildTrendQuery, type PopoverData } from "../components/PopoverCards";
+import { StDialogMenu, StPageHead, StSec } from "../components/settings/st";
 import { useReveal } from "../components/shared";
 import { getDisplayCurrency, useDisplayCurrency } from "../utils/displayCurrency";
 import { formatMoney } from "../utils/formatters";
@@ -29,7 +30,7 @@ import {
   type CollisionDetection, type DragEndEvent,
 } from "@dnd-kit/core";
 import {
-  SortableContext, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable,
+  SortableContext, verticalListSortingStrategy, sortableKeyboardCoordinates, useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
@@ -61,15 +62,6 @@ function TraySectionCard({
 }
 
 /** 卡片节头：标题 + mono 小标签 + 右侧提示。 */
-function SecHead({ title, lab, hint }: { title: string; lab: string; hint?: string }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "13px 18px", borderBottom: "1px solid var(--border)" }}>
-      <div style={{ fontSize: 14, fontWeight: 700 }}>{title}</div>
-      <div style={{ fontFamily: MONO, fontSize: 14, letterSpacing: 1.2, color: "var(--muted-foreground)", textTransform: "uppercase" }}>{lab}</div>
-      {hint && <div style={{ marginLeft: "auto", fontSize: 14, color: "var(--muted-foreground)" }}>{hint}</div>}
-    </div>
-  );
-}
 
 /** 去除尾部多余的零：0.111000 → 0.111, 10.10100 → 10.101, 0.000 → 0 */
 function trimZeros(s: string): string {
@@ -724,7 +716,7 @@ export function SegmentEditor({
   );
 }
 
-const SLOT_LABEL: React.CSSProperties = { position: "absolute", top: -9, left: 12, fontFamily: MONO, fontSize: 14, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 4, padding: "1px 7px", letterSpacing: 1, lineHeight: 1.4 };
+const SLOT_LABEL: React.CSSProperties = { whiteSpace: "nowrap", fontFamily: MONO, fontSize: 14, fontWeight: 600, letterSpacing: "0.06em", color: "var(--muted-foreground)" };
 const OVER_BG = "var(--accent-subtle)";
 
 // 指针拖拽按指针落点判定；键盘拖拽无指针坐标，回退最近中心。
@@ -734,15 +726,16 @@ const collision: CollisionDetection = (args) =>
 function EmptySlot({ i, tag, label }: { i: number; tag: string; label: string }) {
   const { setNodeRef, isOver } = useDroppable({ id: `empty:${i}` });
   return (
-    <div ref={setNodeRef} data-testid={`tray-slot-${i}`} data-state="empty" data-over={isOver || undefined} style={{ flex: 1, border: "1.5px dashed var(--input)", background: isOver ? OVER_BG : undefined, borderRadius: 9, minHeight: 66, display: "flex", alignItems: "center", padding: "10px 14px", fontSize: 14, color: "var(--muted-foreground)", position: "relative" }}>
+    <div ref={setNodeRef} data-testid={`tray-slot-${i}`} data-state="empty" data-over={isOver || undefined} style={{ border: "1.5px dashed var(--input)", background: isOver ? OVER_BG : undefined, borderRadius: 12, height: 44, display: "grid", gridTemplateColumns: "22px 72px minmax(0,1fr)", gap: 10, alignItems: "center", padding: "0 6px", fontSize: 14, color: "var(--muted-foreground)" }}>
+      <span />
       <span style={SLOT_LABEL}>{tag}</span>
-      {label}
+      <span style={{ textAlign: "center" }}>{label}</span>
     </div>
   );
 }
 
-function SortableSlot({ i, tag, id, onEdit, handleLabel, children }: {
-  i: number; tag: string; id: string; onEdit: () => void; handleLabel: string; children: React.ReactNode;
+function SortableSlot({ i, tag, id, onEdit, onRemove, handleLabel, editLabel, removeLabel, children }: {
+  i: number; tag: string; id: string; onEdit: () => void; onRemove?: () => void; handleLabel: string; editLabel: string; removeLabel: string; children: React.ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging, isOver } = useSortable({ id: `slot:${id}` });
   return (
@@ -752,9 +745,8 @@ function SortableSlot({ i, tag, id, onEdit, handleLabel, children }: {
       data-state="filled"
       data-dragging={isDragging || undefined}
       onClick={onEdit}
-      style={{ flex: 1, border: "1px solid var(--border)", background: isOver && !isDragging ? OVER_BG : "var(--secondary)", borderRadius: 9, minHeight: 66, display: "flex", flexDirection: "column", justifyContent: "center", gap: 3, padding: "10px 14px", position: "relative", cursor: "pointer", transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1, zIndex: isDragging ? 10 : undefined }}
+      style={{ display: "grid", gridTemplateColumns: "22px 72px minmax(0,1fr) auto", gap: 10, alignItems: "center", height: 44, padding: "0 6px", borderRadius: 12, border: "1px solid var(--border)", background: isOver && !isDragging ? OVER_BG : "var(--secondary)", cursor: "pointer", transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1, zIndex: isDragging ? 10 : undefined, position: "relative" }}
     >
-      <span style={SLOT_LABEL}>{tag}</span>
       {/* 拖拽手柄：点槽 = 编辑，故只有手柄起拖；键盘 Space 起拖、方向键移动 */}
       <button
         type="button"
@@ -762,13 +754,18 @@ function SortableSlot({ i, tag, id, onEdit, handleLabel, children }: {
         data-testid={`tray-slot-handle-${i}`}
         aria-label={handleLabel}
         onClick={(e) => e.stopPropagation()}
-        style={{ position: "absolute", top: 6, right: 8, border: "none", background: "transparent", color: "var(--muted-foreground)", cursor: "grab", fontSize: 14, lineHeight: 1, padding: 2, touchAction: "none" }}
+        style={{ border: "none", background: "transparent", color: "var(--muted-foreground)", cursor: "grab", fontSize: 14, lineHeight: 1, padding: 2, touchAction: "none" }}
         {...attributes}
         {...listeners}
       >
         ⠿
       </button>
-      {children}
+      <span style={SLOT_LABEL}>{tag}</span>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10, minWidth: 0, overflow: "hidden", whiteSpace: "nowrap" }}>{children}</div>
+      <span style={{ display: "inline-flex", gap: 4 }}>
+        <button type="button" aria-label={editLabel} title={editLabel} onClick={(e) => { e.stopPropagation(); onEdit(); }} style={{ border: 0, background: "transparent", cursor: "pointer", color: "var(--muted-foreground)", padding: 4 }}>✎</button>
+        {onRemove && <button type="button" data-testid={`tray-slot-remove-${i}`} aria-label={removeLabel} title={removeLabel} onClick={(e) => { e.stopPropagation(); onRemove(); }} style={{ border: 0, background: "transparent", cursor: "pointer", color: "var(--muted-foreground)", padding: 4 }}>✕</button>}
+      </span>
     </div>
   );
 }
@@ -802,7 +799,7 @@ function GapSlot({ i, display, removeLabel, dropLabel, onRemove }: {
       data-testid={`tray-gap-${i}`}
       data-state={display ? "filled" : "empty"}
       data-over={isOver || undefined}
-      style={{ width: 28, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 7, border: display ? "none" : "1.5px dashed var(--input)", background: isOver ? OVER_BG : undefined }}
+      style={{ height: display ? 34 : 18, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 7, border: display ? "none" : "1px dashed var(--input)", background: isOver ? OVER_BG : undefined }}
     >
       {display ? (
         <button
@@ -818,7 +815,7 @@ function GapSlot({ i, display, removeLabel, dropLabel, onRemove }: {
           {display}
         </button>
       ) : (
-        <span aria-label={dropLabel} title={dropLabel} style={{ color: "var(--muted-foreground)", fontSize: 14 }}>·</span>
+        <span aria-label={dropLabel} title={dropLabel} style={{ color: "var(--muted-foreground)", fontSize: 14 }}>{dropLabel}</span>
       )}
     </div>
   );
@@ -953,205 +950,7 @@ export function TrayConfigTab() {
   }
 
   // 候选库按域分行：统计（今日 4 指标）/ 状态（命中·高峰）/ 平台余额。
-  const libRows: [string, SegmentOption[]][] = [
-    [t("tray.catStats", "Stats"), options.filter((o) => o.key.startsWith("today_usage:"))],
-    [t("tray.catStatus", "Status"), options.filter((o) => o.key === "routed_platform" || o.key === "peak")],
-    [t("tray.catPlatform", "Platform"), options.filter((o) => o.key.startsWith("platform:"))],
-    [t("tray.catSeparator", "Separator"), options.filter((o) => o.key.startsWith("separator:"))],
-  ];
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%" }}>
-      {/* ── 页头：标题 + 已装段数 ── */}
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 14 }}>
-        <div>
-          <h1 style={{ fontSize: 21, fontWeight: 800, margin: 0 }}>{t("tray.title", "Tray")}</h1>
-          <div style={{ fontSize: 14, color: "var(--muted-foreground)", marginTop: 3 }}>
-            {t("tray.pageDesc", "Menu bar gauge — loaded segments show live in order; today's stats sync on the right.")}
-          </div>
-        </div>
-        <div data-testid="tray-count" style={{ marginLeft: "auto", display: "flex", alignItems: "baseline", gap: 8, fontFamily: MONO, fontSize: 14, color: "var(--muted-foreground)" }}>
-          <span style={{ fontSize: 15, fontWeight: 700, color: "var(--foreground)" }}>{selected.length}</span>
-          {t("tray.slotCountUnit", "seg")}
-        </div>
-      </div>
-
-      {/* 窄窗（<lg）单列堆叠：280px 预览栏会把左侧编辑区挤到逐字换行 */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_280px] lg:gap-4">
-        <DndContext sensors={sensors} collisionDetection={collision} onDragEnd={onDragEnd}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-          {/* ── 卡 1：菜单栏预览 + 装载槽 ── */}
-          <TraySectionCard staggerMs={0}>
-            <SecHead
-              title={t("tray.previewTitle", "Menu Bar Preview")}
-              lab={t("tray.realScale", "REAL SCALE")}
-              hint={t("tray.liveHint", "Values refresh with proxy logs · preview follows system theme")}
-            />
-            {/* 菜单栏模拟条：颜色全走 --mb-* 主题 token（light=浅色菜单栏 / dark=深色），双主题自动换色 */}
-            <div
-              data-testid="tray-menubar"
-              style={{
-                margin: "16px 18px 8px", background: "var(--mb-bg)", border: "1px solid var(--mb-border)",
-                borderRadius: 8, height: 28, display: "flex", alignItems: "center", padding: "0 14px",
-                fontSize: 14, color: "var(--mb-fg)",
-                fontFamily: '-apple-system, "SF Pro Text", system-ui, sans-serif',
-                userSelect: "none",
-              }}
-            >
-              <div style={{ display: "flex", gap: 14, color: "var(--mb-fg-dim)", fontSize: 14 }}>
-                <b style={{ color: "var(--mb-fg-strong)", fontWeight: 600 }}>⌘ AiDog</b>
-                <span>{t("nav.groups", "Groups")}</span>
-                <span>{t("nav.logs", "Proxy Log")}</span>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 18, fontFamily: MONO, fontWeight: 600, fontSize: 14, marginLeft: "auto", paddingRight: 18, borderRight: "1px solid var(--mb-border)", marginRight: 16 }}>
-                {selected.length === 0 ? (
-                  <span style={{ color: "var(--mb-fg-dim)", fontStyle: "italic" }}>{t("tray.previewEmpty", "No items")}</span>
-                ) : selected.map((seg, idx) => {
-                  const opt = options.find((o) => o.key === segmentKey(seg));
-                  const two = seg.line_mode === "two";
-                  return (
-                    <Fragment key={segmentKey(seg)}>
-                    {gaps[idx] && <span data-testid={`tray-preview-sep-${idx}`} style={{ color: "var(--mb-fg-dim)" }}>{gaps[idx]}</span>}
-                    <span
-                      data-testid={`tray-segment-${segmentKey(seg)}`}
-                      style={{
-                        display: "flex", flexDirection: two ? "column" : "row",
-                        alignItems: two ? (ALIGN_FLEX[seg.align] ?? "flex-start") : "center",
-                        gap: two ? 1 : 5, whiteSpace: "nowrap", textAlign: seg.align as React.CSSProperties["textAlign"],
-                        fontSize: seg.font_size,
-                      }}
-                    >
-                      {seg.label || opt?.label || segmentKey(seg)}
-                      <span
-                        style={{
-                          color: segColor(seg.color, previewLevel(seg, platforms)),
-                          alignSelf: two ? (ALIGN_FLEX[seg.align_row2 ?? seg.align] ?? "flex-start") : undefined,
-                        }}
-                      >
-                        {previewValue(seg, platforms, todayStats, peak, cur)}
-                      </span>
-                    </span>
-                    </Fragment>
-                  );
-                })}
-                {selected.length > 0 && gaps[selected.length] && (
-                  <span data-testid={`tray-preview-sep-${selected.length}`} style={{ color: "var(--mb-fg-dim)" }}>{gaps[selected.length]}</span>
-                )}
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 14, opacity: 0.85 }}>
-                <svg width="15" height="12" viewBox="0 0 16 12"><path d="M8 10.5 5.6 8.1a3.4 3.4 0 0 1 4.8 0ZM3.2 5.7a6.8 6.8 0 0 1 9.6 0l-1.4 1.4a4.8 4.8 0 0 0-6.8 0ZM.8 3.3a10.2 10.2 0 0 1 14.4 0l-1.4 1.4a8.2 8.2 0 0 0-11.6 0Z" fill="currentColor" /></svg>
-                <svg width="22" height="11" viewBox="0 0 24 12"><rect x=".5" y=".5" width="20" height="11" rx="3" fill="none" stroke="currentColor" opacity=".5" /><rect x="2" y="2" width="13" height="8" rx="1.5" fill="currentColor" /><rect x="21.5" y="3.5" width="2" height="5" rx="1" fill="currentColor" opacity=".5" /></svg>
-                <span style={{ fontFamily: MONO, fontSize: 14 }}>
-                  {new Date().toLocaleDateString(undefined, { weekday: "short" })} {new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
-                </span>
-              </div>
-            </div>
-            <div style={{ margin: "16px 18px 8px", fontFamily: MONO, fontSize: 14, letterSpacing: 1.2, color: "var(--muted-foreground)", textTransform: "uppercase" }}>
-              {t("tray.slotsLabel", "Slots")}
-            </div>
-            <div style={{ margin: "0 18px 18px", display: "flex", gap: 10 }}>
-              <SortableContext items={selected.map((x) => `slot:${segmentKey(x)}`)} strategy={horizontalListSortingStrategy}>
-                {Array.from({ length: selected.length + 1 }, (_, i) => i).map((i) => {
-                  const seg = selected[i];
-                  // 间隙 i 在第 i 槽左侧；尾部空槽左侧即末段右侧的间隙（无段时不出间隙）。
-                  const gap = i === 0 && !seg ? null : (
-                    <GapSlot
-                      i={i}
-                      display={gaps[i]}
-                      removeLabel={t("tray.separatorRemove", "Remove separator")}
-                      dropLabel={t("tray.separatorDrop", "Drop a separator here")}
-                      onRemove={() => persist({ ...config, items: setGapSeparator(config.items, i, null) })}
-                    />
-                  );
-                  if (!seg) return <Fragment key={i}>{gap}<EmptySlot i={i} tag={t("tray.slotIndex", "SLOT {{n}}", { n: i + 1 })} label={t("tray.slotEmpty", "Empty slot — load from the library")} /></Fragment>;
-                  const opt = options.find((o) => o.key === segmentKey(seg));
-                  return (
-                    <Fragment key={segmentKey(seg)}>
-                    {gap}
-                    <SortableSlot i={i} tag={t("tray.slotIndex", "SLOT {{n}}", { n: i + 1 })} id={segmentKey(seg)} onEdit={() => setEditingKey(segmentKey(seg))} handleLabel={t("tray.dragHandle", "Drag to reorder")}>
-                      <div style={{ fontSize: 14, fontWeight: 650 }}>{seg.label || opt?.label || segmentKey(seg)}</div>
-                      <div style={{ fontFamily: MONO, fontSize: 19, fontWeight: 700, color: ACCENT_TEXT, letterSpacing: 0.3 }}>{previewValue(seg, platforms, todayStats, peak, cur)}</div>
-                    </SortableSlot>
-                    </Fragment>
-                  );
-                })}
-              </SortableContext>
-            </div>
-            {/* 票 03：段编辑面板 —— 点已装载槽就地展开，编辑即持久化 */}
-            {editingSeg && (
-              <div
-                data-testid="tray-editor"
-                data-editing={editingKey}
-                style={{ margin: "0 18px 18px", borderTop: "1px solid var(--border)", paddingTop: 14 }}
-              >
-                {/* key=editingKey：切段重挂，清掉上一段的 hex/customOn 局部 state */}
-                <div style={{ fontFamily: MONO, fontSize: 14, letterSpacing: 1.2, color: "var(--muted-foreground)", textTransform: "uppercase", marginBottom: 10 }}>
-                  {t("tray.editTitle", "Edit segment")}
-                </div>
-                <SegmentEditor
-                  key={editingKey}
-                  seg={editingSeg}
-                  t={t}
-                  onPatch={(p) => patchItem(editingKey!, p)}
-                  platform={platforms.find((pp) => pp.id === editingSeg.platform_id) ?? null}
-                />
-              </div>
-            )}
-          </TraySectionCard>
-
-          {/* ── 卡 2：候选库（静态壳，装载交互在票 02 接 toggleSegment + persist）── */}
-          <TraySectionCard staggerMs={60}>
-            <SecHead
-              title={t("tray.libraryTitle", "Library")}
-              lab="LIBRARY"
-              hint={t("tray.libraryHint", "Shown in load order")}
-            />
-            <LibraryDrop>
-              {libRows.map(([cat, rows]) => rows.length > 0 && (
-                <div key={cat} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <span style={{ width: 58, flexShrink: 0, fontFamily: MONO, fontSize: 14, letterSpacing: 1.2, color: "var(--muted-foreground)", textTransform: "uppercase" }}>{cat}</span>
-                  {rows.map((opt) => {
-                    const isSep = opt.item.item_type === "separator"; // 分隔符不占槽、可重复，恒不禁用
-                    const state = !isSep && selectedKeys.has(opt.key) ? "loaded" : "";
-                    // 分隔符点选/回车 = 放进第一个空间隙（拖拽可指定任意间隙）。
-                    const toggle = () => {
-                      if (!isSep) return persist({ ...config, items: toggleSegment(config.items, opt) });
-                      const free = gaps.findIndex((g) => !g);
-                      if (free >= 0 && selected.length > 0) persist({ ...config, items: setGapSeparator(config.items, free, opt.item.display) });
-                    };
-                    return (
-                      <DraggableChip
-                        key={opt.key}
-                        id={opt.key}
-                        disabled={state !== ""}
-                        className="tray-chip"
-                        data-testid={`tray-chip-${opt.key}`}
-                        data-state={state}
-                        role="button"
-                        tabIndex={0}
-                        aria-pressed={state === "loaded"}
-                        onClick={toggle}
-                        onKeyDown={(e) => {
-                          if (e.key !== "Enter" && e.key !== " ") return;
-                          e.preventDefault();
-                          toggle();
-                        }}
-                      >
-                        {opt.label}
-                        <span className="tray-chip-v">
-                          {previewValue(opt.item, platforms, todayStats, peak, cur)}
-                        </span>
-                      </DraggableChip>
-                    );
-                  })}
-                </div>
-              ))}
-            </LibraryDrop>
-          </TraySectionCard>
-        </div>
-        </DndContext>
-
-        {/* ── 右栏 · 实时观测 ── */}
+  const liveNode = (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <TraySectionCard staggerMs={60}>
             <div style={{ padding: "14px 16px" }}>
@@ -1200,7 +999,187 @@ export function TrayConfigTab() {
             <CostTrendCard item={TREND_ITEM} data={{} as PopoverData} size="s" t={t} stats={trend ?? undefined} statsLoaded={trendLoaded} />
           </div>
         </div>
-      </div>
+  );
+
+  const libRows: [string, SegmentOption[]][] = [
+    [t("tray.catStats", "Stats"), options.filter((o) => o.key.startsWith("today_usage:"))],
+    [t("tray.catStatus", "Status"), options.filter((o) => o.key === "routed_platform" || o.key === "peak")],
+    [t("tray.catPlatform", "Platform"), options.filter((o) => o.key.startsWith("platform:"))],
+    [t("tray.catSeparator", "Separator"), options.filter((o) => o.key.startsWith("separator:"))],
+  ];
+
+  return (
+    <div data-testid="tray-config">
+      <StPageHead
+        testId="tray-head"
+        title={t("appSettings.trayTab")}
+        sub={t("tray.pageDesc", "Menu bar gauge — loaded segments show live in order; today's stats sync on the right.")}
+        acts={
+          <>
+            <span data-testid="tray-count" className="st-tg mono"><b>{selected.length}</b> {t("tray.slotCountUnit", "seg")}</span>
+            <StDialogMenu testId="tray-more" items={[{ key: "live", label: t("st.tray.live", "Live stats"), title: t("tray.todayUsage", "Today's Usage"), content: liveNode }]} />
+          </>
+        }
+      />
+
+      <DndContext sensors={sensors} collisionDetection={collision} onDragEnd={onDragEnd}>
+          <StSec
+            id="preview"
+            first
+            title={t("tray.previewTitle", "Menu Bar Preview")}
+            sub={`${t("tray.realScale", "REAL SCALE")} · ${t("tray.liveHint", "Values refresh with proxy logs · preview follows system theme")}`}
+          >
+            {/* 菜单栏模拟条：颜色全走 --mb-* 主题 token（light=浅色菜单栏 / dark=深色），双主题自动换色 */}
+            <div
+              data-testid="tray-menubar"
+              style={{
+                margin: "10px 0 8px", background: "var(--mb-bg)", border: "1px solid var(--mb-border)",
+                borderRadius: 8, height: 28, display: "flex", alignItems: "center", padding: "0 14px",
+                fontSize: 14, color: "var(--mb-fg)", overflow: "hidden", whiteSpace: "nowrap",
+                fontFamily: '-apple-system, "SF Pro Text", system-ui, sans-serif',
+                userSelect: "none",
+              }}
+            >
+              <div style={{ display: "flex", gap: 14, color: "var(--mb-fg-dim)", fontSize: 14, flexShrink: 0 }}>
+                <b style={{ color: "var(--mb-fg-strong)", fontWeight: 600 }}>⌘ AiDog</b>
+                <span>{t("nav.groups", "Groups")}</span>
+                <span>{t("nav.logs", "Proxy Log")}</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 18, fontFamily: MONO, fontWeight: 600, fontSize: 14, marginLeft: "auto", paddingRight: 18, borderRight: "1px solid var(--mb-border)", marginRight: 16 }}>
+                {selected.length === 0 ? (
+                  <span style={{ color: "var(--mb-fg-dim)", fontStyle: "italic" }}>{t("tray.previewEmpty", "No items")}</span>
+                ) : selected.map((seg, idx) => {
+                  const opt = options.find((o) => o.key === segmentKey(seg));
+                  const two = seg.line_mode === "two";
+                  return (
+                    <Fragment key={segmentKey(seg)}>
+                    {gaps[idx] && <span data-testid={`tray-preview-sep-${idx}`} style={{ color: "var(--mb-fg-dim)" }}>{gaps[idx]}</span>}
+                    <span
+                      data-testid={`tray-segment-${segmentKey(seg)}`}
+                      style={{
+                        display: "flex", flexDirection: two ? "column" : "row",
+                        alignItems: two ? (ALIGN_FLEX[seg.align] ?? "flex-start") : "center",
+                        gap: two ? 1 : 5, whiteSpace: "nowrap", textAlign: seg.align as React.CSSProperties["textAlign"],
+                        fontSize: seg.font_size,
+                      }}
+                    >
+                      {seg.label || opt?.label || segmentKey(seg)}
+                      <span
+                        style={{
+                          color: segColor(seg.color, previewLevel(seg, platforms)),
+                          alignSelf: two ? (ALIGN_FLEX[seg.align_row2 ?? seg.align] ?? "flex-start") : undefined,
+                        }}
+                      >
+                        {previewValue(seg, platforms, todayStats, peak, cur)}
+                      </span>
+                    </span>
+                    </Fragment>
+                  );
+                })}
+                {selected.length > 0 && gaps[selected.length] && (
+                  <span data-testid={`tray-preview-sep-${selected.length}`} style={{ color: "var(--mb-fg-dim)" }}>{gaps[selected.length]}</span>
+                )}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 14, opacity: 0.85 }}>
+                <svg width="15" height="12" viewBox="0 0 16 12"><path d="M8 10.5 5.6 8.1a3.4 3.4 0 0 1 4.8 0ZM3.2 5.7a6.8 6.8 0 0 1 9.6 0l-1.4 1.4a4.8 4.8 0 0 0-6.8 0ZM.8 3.3a10.2 10.2 0 0 1 14.4 0l-1.4 1.4a8.2 8.2 0 0 0-11.6 0Z" fill="currentColor" /></svg>
+                <svg width="22" height="11" viewBox="0 0 24 12"><rect x=".5" y=".5" width="20" height="11" rx="3" fill="none" stroke="currentColor" opacity=".5" /><rect x="2" y="2" width="13" height="8" rx="1.5" fill="currentColor" /><rect x="21.5" y="3.5" width="2" height="5" rx="1" fill="currentColor" opacity=".5" /></svg>
+                <span style={{ fontFamily: MONO, fontSize: 14 }}>
+                  {new Date().toLocaleDateString(undefined, { weekday: "short" })} {new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                </span>
+              </div>
+            </div>
+          </StSec>
+          <StSec id="slots" title={t("tray.slotsLabel", "Slots")} sub={t("st.tray.slotsDesc", "Shown in load order; drag the handle to reorder, drop a separator to split groups.")} right={<span className="st-hint num">{selected.length} / {options.filter((o) => o.item.item_type !== "separator").length}</span>}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <SortableContext items={selected.map((x) => `slot:${segmentKey(x)}`)} strategy={verticalListSortingStrategy}>
+                {Array.from({ length: selected.length + 1 }, (_, i) => i).map((i) => {
+                  const seg = selected[i];
+                  // 间隙 i 在第 i 槽左侧；尾部空槽左侧即末段右侧的间隙（无段时不出间隙）。
+                  const gap = i === 0 && !seg ? null : (
+                    <GapSlot
+                      i={i}
+                      display={gaps[i]}
+                      removeLabel={t("tray.separatorRemove", "Remove separator")}
+                      dropLabel={t("tray.separatorDrop", "Drop a separator here")}
+                      onRemove={() => persist({ ...config, items: setGapSeparator(config.items, i, null) })}
+                    />
+                  );
+                  if (!seg) return <Fragment key={i}>{gap}<EmptySlot i={i} tag={t("tray.slotIndex", "SLOT {{n}}", { n: i + 1 })} label={t("tray.slotEmpty", "Empty slot — load from the library")} /></Fragment>;
+                  const opt = options.find((o) => o.key === segmentKey(seg));
+                  return (
+                    <Fragment key={segmentKey(seg)}>
+                    {gap}
+                    <SortableSlot i={i} tag={t("tray.slotIndex", "SLOT {{n}}", { n: i + 1 })} id={segmentKey(seg)} onEdit={() => setEditingKey(segmentKey(seg))} onRemove={opt ? () => persist({ ...config, items: toggleSegment(config.items, opt) }) : undefined} handleLabel={t("tray.dragHandle", "Drag to reorder")} editLabel={t("tray.editTitle", "Edit segment")} removeLabel={t("st.tray.remove", "Remove from slots")}>
+                      <span style={{ fontSize: 14, fontWeight: 650 }}>{seg.label || opt?.label || segmentKey(seg)}</span>
+                      <span style={{ fontFamily: MONO, fontSize: 14, fontWeight: 600, color: ACCENT_TEXT }}>{previewValue(seg, platforms, todayStats, peak, cur)}</span>
+                    </SortableSlot>
+                    </Fragment>
+                  );
+                })}
+              </SortableContext>
+            </div>
+            {/* 票 03：段编辑面板 —— 点已装载槽就地展开，编辑即持久化 */}
+          </StSec>
+          {editingSeg && (
+            <StSec id="edit" title={`${t("tray.editTitle", "Edit segment")}: ${editingSeg.label || options.find((o) => o.key === segmentKey(editingSeg))?.label || segmentKey(editingSeg)}`}>
+              <div data-testid="tray-editor" data-editing={editingKey}>
+                {/* key=editingKey：切段重挂，清掉上一段的 hex/customOn 局部 state */}
+                <SegmentEditor
+                  key={editingKey}
+                  seg={editingSeg}
+                  t={t}
+                  onPatch={(p) => patchItem(editingKey!, p)}
+                  platform={platforms.find((pp) => pp.id === editingSeg.platform_id) ?? null}
+                />
+              </div>
+            </StSec>
+          )}
+
+          {/* ── 卡 2：候选库（静态壳，装载交互在票 02 接 toggleSegment + persist）── */}
+          <StSec id="library" title={t("tray.libraryTitle", "Library")} sub={t("tray.libraryHint", "Shown in load order")}>
+            <LibraryDrop>
+              {libRows.map(([cat, rows]) => rows.length > 0 && (
+                <div key={cat} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <span style={{ width: 58, flexShrink: 0, fontFamily: MONO, fontSize: 14, letterSpacing: 1.2, color: "var(--muted-foreground)", textTransform: "uppercase" }}>{cat}</span>
+                  {rows.map((opt) => {
+                    const isSep = opt.item.item_type === "separator"; // 分隔符不占槽、可重复，恒不禁用
+                    const state = !isSep && selectedKeys.has(opt.key) ? "loaded" : "";
+                    // 分隔符点选/回车 = 放进第一个空间隙（拖拽可指定任意间隙）。
+                    const toggle = () => {
+                      if (!isSep) return persist({ ...config, items: toggleSegment(config.items, opt) });
+                      const free = gaps.findIndex((g) => !g);
+                      if (free >= 0 && selected.length > 0) persist({ ...config, items: setGapSeparator(config.items, free, opt.item.display) });
+                    };
+                    return (
+                      <DraggableChip
+                        key={opt.key}
+                        id={opt.key}
+                        disabled={state !== ""}
+                        className="tray-chip"
+                        data-testid={`tray-chip-${opt.key}`}
+                        data-state={state}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={state === "loaded"}
+                        onClick={toggle}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Enter" && e.key !== " ") return;
+                          e.preventDefault();
+                          toggle();
+                        }}
+                      >
+                        {opt.label}
+                        <span className="tray-chip-v">
+                          {previewValue(opt.item, platforms, todayStats, peak, cur)}
+                        </span>
+                      </DraggableChip>
+                    );
+                  })}
+                </div>
+              ))}
+            </LibraryDrop>
+          </StSec>
+      </DndContext>
 
       {error && (
         <div data-testid="tray-error" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: "var(--destructive)", padding: "10px 14px", border: "1px solid color-mix(in srgb, var(--destructive) 40%, transparent)", borderRadius: 8 }}>

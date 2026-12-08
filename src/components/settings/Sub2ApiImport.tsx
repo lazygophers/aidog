@@ -148,8 +148,11 @@ export function Sub2ApiImportSection({
   return (
     <section
       ref={sectionReveal.ref}
-      className={`glass glass-highlight hover-lift reveal${sectionReveal.shown ? " in" : ""}`}
-      style={{ padding: 20, display: "flex", flexDirection: "column", gap: 16 }}
+      className="st-ss"
+      data-st-sec="sub2api"
+      data-st-title={t("importExport.sub2api.title", "Import from sub2api")}
+      id="st-sub2api"
+      style={{ display: "flex", flexDirection: "column", gap: 12 }}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

@@ -35,7 +35,7 @@ beforeEach(() => {
 describe("SchedulingSettingsTab", () => {
   it("加载成功：默认 routing mode 选中，两个开关与阈值输入呈现", async () => {
     render(<SchedulingSettingsTab />);
-    await waitFor(() => expect((screen.getByTestId("routing-mode") as HTMLSelectElement).value).toBe("health_aware"));
+    await waitFor(() => expect(screen.getByTestId("routing-mode-health_aware")).toHaveAttribute("aria-checked", "true"));
     const [master, affinity] = switches();
     expect(master).toHaveAttribute("data-state", "checked");
     expect(affinity).toHaveAttribute("data-state", "unchecked");
@@ -63,7 +63,7 @@ describe("SchedulingSettingsTab", () => {
 
   it("切换缓存亲和", async () => {
     render(<SchedulingSettingsTab />);
-    await screen.findByTestId("routing-mode");
+    await screen.findByTestId("routing-mode-health_aware");
     const [, affinity] = switches();
     fireEvent.click(affinity);
     await waitFor(() => expect(schedulingApi.setSettings).toHaveBeenCalledTimes(1));
@@ -72,8 +72,8 @@ describe("SchedulingSettingsTab", () => {
 
   it("路由模式切换：persist 新 mode", async () => {
     render(<SchedulingSettingsTab />);
-    const sel = await screen.findByTestId("routing-mode");
-    fireEvent.change(sel, { target: { value: "sticky" } });
+    const sel = await screen.findByTestId("routing-mode-sticky");
+    fireEvent.click(sel);
     await waitFor(() => expect(schedulingApi.setSettings).toHaveBeenCalledTimes(1));
     expect((schedulingApi.setSettings as ReturnType<typeof vi.fn>).mock.calls[0][0].default_routing_mode).toBe("sticky");
   });
@@ -94,8 +94,8 @@ describe("SchedulingSettingsTab", () => {
     vi.spyOn(schedulingApi, "getSettings").mockRejectedValue(new Error("load boom"));
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     render(<SchedulingSettingsTab />);
-    await screen.findByTestId("routing-mode");
-    expect((screen.getByTestId("routing-mode") as HTMLSelectElement).value).toBe("health_aware");
+    await screen.findByTestId("routing-mode-health_aware");
+    expect(screen.getByTestId("routing-mode-health_aware")).toHaveAttribute("aria-checked", "true");
     expect(err).toHaveBeenCalled();
     err.mockRestore();
   });
@@ -103,7 +103,7 @@ describe("SchedulingSettingsTab", () => {
   it("保存失败：错误提示出现", async () => {
     vi.spyOn(schedulingApi, "setSettings").mockRejectedValue(new Error("boom"));
     render(<SchedulingSettingsTab />);
-    await screen.findByTestId("routing-mode");
+    await screen.findByTestId("routing-mode-health_aware");
     const [master] = switches();
     fireEvent.click(master);
     await screen.findByText(/boom/);

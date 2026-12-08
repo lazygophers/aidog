@@ -63,7 +63,7 @@ export function ScheduledBackupSection() {
 
   if (!settings) {
     return (
-      <section className="glass" style={{ padding: 20 }}>
+      <section className="st-ss">
         <div style={{ fontSize: 14, color: "var(--text-secondary)" }}>…</div>
       </section>
     );
@@ -106,7 +106,7 @@ export function ScheduledBackupSection() {
     : 0;
 
   return (
-    <section className="glass" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 16 }}>
+    <section className="st-ss" data-st-sec="backup" data-st-title={t("settings.backup.title", "Scheduled Backup")} id="st-backup" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <SectionHeader
         icon="backup"
         title={t("settings.backup.title", "Scheduled Backup")}

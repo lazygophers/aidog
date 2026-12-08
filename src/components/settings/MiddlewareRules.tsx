@@ -1193,7 +1193,7 @@ export function MiddlewareSettingsTab() {
           {tab === "records" ? <MiddlewareRedactionRecords /> : <MiddlewareRulesPanel hideAdd createTick={createTick} onRules={setRules} />}
         </div>
         <div className="vl" />
-        <div className="rc"><MiddlewareTryPanel embedded /></div>
+        <div className="rc"><MiddlewareTryPanel /></div>
       </div>
       {error && <div className="wb-msg err" role="alert">{error}</div>}
     </InsightPage>

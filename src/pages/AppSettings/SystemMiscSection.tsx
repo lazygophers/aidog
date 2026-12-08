@@ -14,80 +14,33 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { makeRipple } from "@/components/shared";
+import { StNote, StRow, StSec } from "../../components/settings/st";
 
-/**
- * Timeout + DB Maintenance + Aggregate Stats + App version + toast（原 L519-560 + L680-755 + L820-837）。
- */
+/** 超时与兼容区块：请求 / 连接超时、内置工具兼容总开关。 */
 export function SystemMiscSection({ s }: { s: SystemSettings }) {
   const { t } = useTranslation();
   const { reqTimeout, connTimeout, handleTimeoutChange, btcGlobalEnabled, handleBtcGlobalChange } = s;
 
   return (
-    <>
-      {/* Timeout */}
-      <div className="glass-surface" style={{
-        padding: "16px 20px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t("proxy.timeout", "Timeout Settings")}</div>
-        <div className="text-secondary" style={{ fontSize: 14 }}>
-          {t("proxy.timeoutDesc", "System default timeouts; group and model levels can override")}
-        </div>
-        <div style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 4 }}>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <label style={{ fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
-              {t("proxy.requestTimeout", "Request Timeout")}
-            </label>
-            <Input
-              type="number"
-              min={0}
-              value={reqTimeout}
-              onChange={(e) => handleTimeoutChange(Math.max(0, Number(e.target.value)), connTimeout)}
-              style={{ width: 80 }}
-            />
-            <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t("unit.sec", "sec")}</span>
-          </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <label style={{ fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
-              {t("proxy.connectTimeout", "Connect Timeout")}
-            </label>
-            <Input
-              type="number"
-              min={0}
-              value={connTimeout}
-              onChange={(e) => handleTimeoutChange(reqTimeout, Math.max(0, Number(e.target.value)))}
-              style={{ width: 80 }}
-            />
-            <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t("unit.sec", "sec")}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Builtin tool compat global switch — 全局总开关（两级 AND 的第一级，默认关闭） */}
-      <div className="glass-surface" style={{
-        padding: "16px 20px",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 12,
-      }}>
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("proxy.btcGlobal", "Builtin tool compat master switch")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("proxy.btcGlobalDesc", "When on, Claude Code builtin tool definitions (ToolSearch/Read/Bash, etc.) are stripped from every platform’s outbound request; off = forward unchanged")}
-          </div>
-        </div>
+    <StSec id="timeouts" title={t("st.system.timeouts", "Timeouts and compatibility")} sub={t("proxy.timeoutDesc", "System default timeouts; group and model levels can override")}>
+      <StRow title={t("proxy.requestTimeout", "Request Timeout")}>
+        <Input type="number" min={0} value={reqTimeout} onChange={(e) => handleTimeoutChange(Math.max(0, Number(e.target.value)), connTimeout)} style={{ width: 96 }} />
+        <span className="st-hint">{t("unit.sec", "sec")}</span>
+      </StRow>
+      <StRow title={t("proxy.connectTimeout", "Connect Timeout")}>
+        <Input type="number" min={0} value={connTimeout} onChange={(e) => handleTimeoutChange(reqTimeout, Math.max(0, Number(e.target.value)))} style={{ width: 96 }} />
+        <span className="st-hint">{t("unit.sec", "sec")}</span>
+      </StRow>
+      {/* 内置工具兼容全局总开关：两级 AND 的第一级，默认关闭 */}
+      <StRow title={t("proxy.btcGlobal", "Builtin tool compat master switch")} desc={t("proxy.btcGlobalDesc", "When on, Claude Code builtin tool definitions (ToolSearch/Read/Bash, etc.) are stripped from every platform’s outbound request; off = forward unchanged")}>
         <Switch checked={btcGlobalEnabled} onCheckedChange={handleBtcGlobalChange} />
-      </div>
-    </>
+      </StRow>
+    </StSec>
   );
 }
 
 /**
- * DB Maintenance + Aggregate Stats（原 L680-755）。
- * 与 Timeout/App version 拆为两组以便顺序编排（Timeout 先, DB/Stats 中段, App version + toast 尾）。
+ * 数据库区块：整库压缩、聚合统计保留与重建。
  */
 export function DbStatsSection({ s }: { s: SystemSettings }) {
   const { t } = useTranslation();
@@ -97,32 +50,13 @@ export function DbStatsSection({ s }: { s: SystemSettings }) {
   } = s;
 
   return (
-    <>
-      {/* DB Maintenance — 全量 VACUUM 压缩数据库（Tier 1 手动回收入口） */}
-      <div className="glass-surface" style={{
-        padding: "16px 20px",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-      }}>
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("settings.dbCompact", "Compact database now")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("settings.dbCompactHint", "Full VACUUM; proxy requests will briefly queue during compaction")}
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          onClick={requestDbCompact}
-          disabled={dbCompacting}
-          style={{
-            padding: "7px 16px", fontSize: 14,
-            opacity: dbCompacting ? 0.6 : 1,
-          }}
-        >
+    <StSec id="database" title={t("st.system.database", "Database")} sub={t("st.system.databaseDesc", "Compaction and aggregate statistics.")}>
+      {/* 全量 VACUUM 压缩数据库（手动回收入口） */}
+      <StRow title={t("settings.dbCompact", "Compact database now")} desc={t("settings.dbCompactHint", "Full VACUUM; proxy requests will briefly queue during compaction")}>
+        <Button size="sm" variant="outline" onClick={requestDbCompact} disabled={dbCompacting}>
           {dbCompacting ? t("common.loading", "Loading...") : t("settings.dbCompact", "Compact database now")}
         </Button>
-      </div>
+      </StRow>
 
       {/* 压缩确认弹窗 — AlertDialog（Radix Portal，替代原生 window.confirm：破坏 Tauri，项目禁用）。 */}
       <AlertDialog open={dbCompactConfirm} onOpenChange={setDbCompactConfirm}>
@@ -150,100 +84,36 @@ export function DbStatsSection({ s }: { s: SystemSettings }) {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Aggregate Stats — 聚合统计表保留与重建（与日志开关解耦：关日志也累计统计） */}
-      <div className="glass-surface" style={{
-        padding: "16px 20px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}>
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("stats.aggSettings", "Aggregate Stats")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("stats.aggSettingsHint", "Usage stats are accumulated independently, unaffected by the request log toggle")}
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <label style={{ fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap", minWidth: 120 }}>
-            {t("stats.aggRetention", "Stats retention days")}
-          </label>
-          <Input
-            type="number"
-            min={0}
-            value={statsRetention}
-            onChange={(e) => handleStatsRetentionChange(Math.max(0, Number(e.target.value)))}
-            style={{ width: 70 }}
-          />
-          <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-            {statsRetention === 0 ? t("proxy.logRetentionForever", "Keep forever") : t("unit.days", "days")}
-          </span>
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-          <div className="text-secondary" style={{ fontSize: 14 }}>
-            {t("stats.rebuildHint", "Fully rebuild the aggregate stats table from historical request logs")}
-          </div>
-          <Button
-            variant="outline"
-            onClick={handleStatsRebuild}
-            disabled={statsRebuilding}
-            style={{
-              padding: "7px 16px", fontSize: 14,
-              opacity: statsRebuilding ? 0.6 : 1, whiteSpace: "nowrap",
-            }}
-          >
-            {statsRebuilding ? t("common.loading", "Loading...") : t("stats.rebuild", "Rebuild from logs")}
-          </Button>
-        </div>
-      </div>
-    </>
+      {/* 聚合统计表保留与重建（与日志开关解耦：关日志也累计统计） */}
+      <StRow title={t("stats.aggRetention", "Stats retention days")} desc={t("stats.aggSettingsHint", "Usage stats are accumulated independently, unaffected by the request log toggle")}>
+        <Input type="number" min={0} value={statsRetention} onChange={(e) => handleStatsRetentionChange(Math.max(0, Number(e.target.value)))} style={{ width: 96 }} />
+        <span className="st-hint">{statsRetention === 0 ? t("proxy.logRetentionForever", "Keep forever") : t("unit.days", "days")}</span>
+      </StRow>
+      <StRow title={t("stats.aggSettings", "Aggregate Stats")} desc={t("stats.rebuildHint", "Fully rebuild the aggregate stats table from historical request logs")}>
+        <Button size="sm" variant="outline" onClick={handleStatsRebuild} disabled={statsRebuilding}>
+          {statsRebuilding ? t("common.loading", "Loading...") : t("stats.rebuild", "Rebuild from logs")}
+        </Button>
+      </StRow>
+    </StSec>
   );
 }
 
-/**
- * App version + toast（原 L820 + L822-837）。
- */
+/** 应用版本区块：自动检查更新开关（关闭仅跳过启动时的每日检查，手动检查仍可用）、只读版本号、操作提示。 */
 export function VersionToastSection({ s }: { s: SystemSettings }) {
   const { t } = useTranslation();
   const { message, appVersion, autoUpdateEnabled, handleAutoUpdateChange } = s;
 
   return (
-    <>
-      {message && <div className="toast">{message}</div>}
-
-      {/* Auto-update toggle — 关闭仅跳过启动 daily check；手动按钮仍可查。
-          ponytail: toggle 紧跟版本行，复用 StartupSection 同款 toggle 组件 */}
-      <div className="glass-surface" style={{
-        padding: "16px 20px",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-      }}>
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("settings.autoUpdate")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("settings.autoUpdateHint")}
-          </div>
-        </div>
+    <StSec id="version" title={t("st.system.version", "Version and updates")}>
+      {message && <StNote kind="i"><span className="toast">{message}</span></StNote>}
+      <StRow title={t("settings.autoUpdate")} desc={t("settings.autoUpdateHint")}>
         <Switch checked={autoUpdateEnabled} onCheckedChange={handleAutoUpdateChange} />
-      </div>
-
-      {/* App version — 只读展示, 单一事实源 = tauri.conf.json (经 getVersion API) */}
+      </StRow>
       {appVersion && (
-        <div className="glass-surface" style={{
-          padding: "16px 20px",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("app.version")}</div>
-          <div style={{
-            fontSize: 14,
-            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-            color: "var(--text-secondary)",
-          }}>v{appVersion}</div>
-        </div>
+        <StRow title={t("app.version")}>
+          <span className="mono" style={{ fontSize: 14 }}>v{appVersion}</span>
+        </StRow>
       )}
-    </>
+    </StSec>
   );
 }
-

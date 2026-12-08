@@ -13,10 +13,8 @@
 // dirtyRef 防 React 19 StrictMode 双 mount 下慢 get() resolve 覆盖用户已操作值（见 runCommit）。
 
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  builtinToolCompatGlobalApi,
   codingToolsSettingsApi,
   codexApi,
   middlewareApi,
@@ -26,36 +24,13 @@ import {
   type MiddlewareRule,
 } from "../../services/api";
 import { LANGUAGE_GROUPS } from "../../services/claude-settings-schema";
-import { Toggle } from "./editors";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from "@/components/ui/select";
-import { useReveal } from "../../components/shared";
 import { ProfilesSection } from "./ProfilesSection";
 import { AgentUpdateSection } from "./AgentUpdateSection";
+import { StDialogMenu, StNote, StPageHead, StRow, StSec, StSeg, StField, StTag } from "./st";
 import { isImeComposing } from "../../utils/ime";
-
-// ponytail: 单卡片包装 — 每实例独立 useReveal (React 规则禁 map 内条件 hook),
-// hover-lift + reveal 萤火虫入场 (stagger idx*60)。
-function CodingSectionCard({
-  staggerMs,
-  style,
-  children,
-}: {
-  staggerMs: number;
-  style?: React.CSSProperties;
-  children: ReactNode;
-}) {
-  const { ref, shown } = useReveal<HTMLDivElement>(staggerMs);
-  return (
-    <div
-      ref={ref}
-      className={`glass-surface glass-highlight hover-lift reveal${shown ? " in" : ""}`}
-      style={style}
-    >
-      {children}
-    </div>
-  );
-}
 
 // 内置·日期格式改写防检测 规则名（与 schema.rs builtin_rule_specs 一致）。
 // 该开关镜像 middleware_rule.enabled，不写 coding_tools_settings。
@@ -76,44 +51,6 @@ const emptyProxy = (): { url: string; no: string } => ({ url: "", no: "" });
 // datalist 原生允许下拉选 + 自由输入任意 URL。
 const PROXY_URL_PRESETS = ["7890", "8080", "1080", "7899"].map((p) => `http://127.0.0.1:${p}`);
 
-// 3 个同构开关卡片：标题 + 描述 + 落点 hint + Toggle。抽出消除 JSX 复制。
-// ponytail: 每实例独立 useReveal (React 规则禁 map 内条件 hook) +
-// hover-lift + reveal 萤火虫入场 (stagger idx*60)。
-function ToggleCard({
-  titleKey, descKey, hint, active, disabled, onToggle, staggerMs,
-}: {
-  titleKey: string;
-  descKey: string;
-  hint: string;
-  active: boolean;
-  disabled?: boolean;
-  onToggle: (next: boolean) => void;
-  staggerMs: number;
-}) {
-  const { t } = useTranslation();
-  const { ref, shown } = useReveal<HTMLDivElement>(staggerMs);
-  return (
-    <div ref={ref} className={`glass-surface glass-highlight hover-lift reveal${shown ? " in" : ""}`} style={{
-      padding: "16px 20px",
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "center",
-    }}>
-      <div style={{ flex: 1, minWidth: 0, paddingRight: 16 }}>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t(titleKey)}</div>
-        <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>{t(descKey)}</div>
-        <div className="text-tertiary" style={{ fontSize: 14, marginTop: 6, fontFamily: "ui-monospace, monospace" }}>
-          {hint}
-        </div>
-      </div>
-      <Toggle
-        active={active}
-        onChange={disabled ? () => {} : () => onToggle(!active)}
-      />
-    </div>
-  );
-}
-
 export function CodingToolsSettingsTab() {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<CodingToolsSettings>({
@@ -123,9 +60,6 @@ export function CodingToolsSettingsTab() {
   const [language, setLanguage] = useState<string>("");
   // 努力级别：claude 顶层 effortLevel 优先，codex model_reasoning_effort 回落。
   const [effort, setEffort] = useState<string>("");
-  // 内置工具兼容总开关：与系统 tab 同一 setting（scope proxy / key builtin_tool_compat），
-  // 非本页私有态 —— 两处入口读写同源，改一处另一处重挂载即同步。
-  const [btcGlobal, setBtcGlobal] = useState(false);
   // 日期改写开关：null = 加载中/规则未找到（Toggle 不响应）；true/false = 镜像 rule.enabled。
   const [dateRewriteEnabled, setDateRewriteEnabled] = useState<boolean | null>(null);
   const [dateRewriteRuleId, setDateRewriteRuleId] = useState<number | null>(null);
@@ -197,16 +131,6 @@ export function CodingToolsSettingsTab() {
     }).catch(() => {
       // 读失败不阻塞开关加载：language 留空
     });
-
-    // 内置工具兼容总开关：settings scope proxy / key builtin_tool_compat（缺省 = 关）。
-    builtinToolCompatGlobalApi.get()
-      .then((v) => {
-        if (cancelled || dirtyRef.current) return;
-        setBtcGlobal(!!v?.enabled);
-      })
-      .catch(() => {
-        // 读失败不阻塞其余开关加载：保持默认关闭
-      });
 
     // 日期改写规则态：从 middleware_rule 读 enabled。
     middlewareApi.listRules()
@@ -287,17 +211,6 @@ export function CodingToolsSettingsTab() {
       },
     );
 
-  // 内置工具兼容总开关：两级 AND 的第一级，关闭时所有平台级配置均不生效。
-  const handleBtcGlobalToggle = (next: boolean) =>
-    runCommit(
-      () => setBtcGlobal(next),
-      () => setBtcGlobal(!next),
-      async () => {
-        await builtinToolCompatGlobalApi.set(next);
-        return next;
-      },
-    );
-
   const handleLanguageChange = (next: string) => {
     if (busy || next === language) return;
     runCommit(
@@ -365,154 +278,72 @@ export function CodingToolsSettingsTab() {
     return <div style={{ padding: 20, color: "var(--text-secondary)" }}>{t("common.loading", "Loading...")}</div>;
   }
 
+  const switchRow = (titleKey: string, descKey: string, hint: string, active: boolean, disabled: boolean, onToggle: (next: boolean) => void) => (
+    <StRow title={t(titleKey)} desc={t(descKey)} children2={<div className="st-hint mono" style={{ marginTop: 4 }}>{hint}</div>}>
+      <Switch checked={active} onCheckedChange={disabled ? () => {} : () => onToggle(!active)} disabled={disabled} />
+    </StRow>
+  );
+
+  const effortLabel = (lv: string) => t(`st.effort.${lv}`, lv);
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20, width: "100%" }}>
-      {/* 说明卡片 */}
-      <CodingSectionCard staggerMs={0} style={{ padding: "16px 20px" }}>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t("codingTools.cliIntegrationTitle", "Coding Setting")}</div>
-        <div className="text-secondary" style={{ fontSize: 14, marginTop: 4 }}>
-          {t("codingTools.introDesc", "These toggles write to the Claude Code CLI local config files, routing the extension and CLI through aidog and skipping first-run onboarding.")}
-        </div>
-      </CodingSectionCard>
-
-      {/* 配置方案：保存 / 一键切回（magpie 票 06） */}
-      <ProfilesSection />
-
-      {/* agent 版本更新：版本对照 + 按安装来源单项更新（magpie 票 07） */}
-      <AgentUpdateSection />
-
-      <ToggleCard
-        titleKey="codingTools.applyPlugin.title"
-        descKey="codingTools.applyPlugin.desc"
-        hint={'~/.claude/config.json · primaryApiKey="any"'}
-        active={settings.apply_to_claude_plugin}
-        disabled={busy}
-        onToggle={(next) => handleToggle("apply_to_claude_plugin", next)}
-        staggerMs={60}
+    <div data-testid="coding-tools-settings">
+      <StPageHead
+        title={t("codingTools.cliIntegrationTitle", "Coding Setting")}
+        sub={t("codingTools.introDesc", "These toggles write to the Claude Code CLI local config files, routing the extension and CLI through aidog and skipping first-run onboarding.")}
+        saved={error ? false : message ? message : t("st.written", "Written")}
+        acts={
+          <StDialogMenu
+            testId="coding-tools-more"
+            items={[
+              { key: "profiles", label: t("st.coding.profiles", "Config profiles"), title: t("st.coding.profiles", "Config profiles"), content: <ProfilesSection /> },
+              { key: "agent-update", label: t("st.coding.agentUpdate", "Agent version updates"), title: t("st.coding.agentUpdate", "Agent version updates"), content: <AgentUpdateSection /> },
+            ]}
+          />
+        }
       />
 
-      <ToggleCard
-        titleKey="codingTools.skipOnboarding.title"
-        descKey="codingTools.skipOnboarding.desc"
-        hint={"~/.claude.json · hasCompletedOnboarding=true"}
-        active={settings.skip_claude_onboarding}
-        disabled={busy}
-        onToggle={(next) => handleToggle("skip_claude_onboarding", next)}
-        staggerMs={120}
-      />
+      <StSec id="switches" first title={t("st.coding.switches", "Write switches")} sub={t("st.coding.switchesDesc", "Turning a switch off removes the matching field.")}>
+        {switchRow("codingTools.applyPlugin.title", "codingTools.applyPlugin.desc", '~/.claude/config.json · primaryApiKey="any"', settings.apply_to_claude_plugin, busy, (next) => handleToggle("apply_to_claude_plugin", next))}
+        {switchRow("codingTools.skipOnboarding.title", "codingTools.skipOnboarding.desc", "~/.claude.json · hasCompletedOnboarding=true", settings.skip_claude_onboarding, busy, (next) => handleToggle("skip_claude_onboarding", next))}
+        {switchRow("codingTools.dateRewrite.title", "codingTools.dateRewrite.desc", "middleware · redaction · YYYY/MM/DD → YYYY-MM-DD", dateRewriteEnabled ?? false, busy || dateRewriteEnabled == null, (next) => { if (dateRewriteRuleId != null) void handleDateRewriteToggle(next); })}
+      </StSec>
 
-      <ToggleCard
-        titleKey="codingTools.dateRewrite.title"
-        descKey="codingTools.dateRewrite.desc"
-        hint={"middleware · redaction · YYYY/MM/DD → YYYY-MM-DD"}
-        active={dateRewriteEnabled ?? false}
-        disabled={busy || dateRewriteEnabled == null}
-        onToggle={(next) => dateRewriteRuleId != null && handleDateRewriteToggle(next)}
-        staggerMs={180}
-      />
-
-      {/* 内置工具兼容总开关：settings scope proxy / key builtin_tool_compat。
-          与「设置 → 系统」的同名开关同源（同一 setting），非独立副本。
-          内置工具剔除的唯一配置入口，无平台级覆盖。 */}
-      <ToggleCard
-        titleKey="proxy.btcGlobal"
-        descKey="proxy.btcGlobalDesc"
-        hint={"settings · proxy · builtin_tool_compat"}
-        active={btcGlobal}
-        disabled={busy}
-        onToggle={handleBtcGlobalToggle}
-        staggerMs={240}
-      />
-
-      {/* 语言选择：写 ~/.claude/settings.json 的 language key */}
-      <CodingSectionCard staggerMs={300} style={{
-        padding: "16px 20px",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 16,
-      }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("codingTools.language.title")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("codingTools.language.desc")}
-          </div>
-        </div>
-        <Select
-
-
-          value={language}
-          onValueChange={(v) => handleLanguageChange(v === "__none__" ? "" : v)}
-          disabled={busy}
-        >
-<SelectTrigger style={{ fontSize: 14, width: "auto", padding: "4px 28px 4px 8px" }}><SelectValue placeholder="—"/></SelectTrigger>
-<SelectContent>
-          {!language && <SelectItem value="__none__">—</SelectItem>}
-          {LANGUAGE_GROUPS.map((g) => (
-            <SelectGroup><SelectLabel>{g.family}</SelectLabel>
-              {g.options.map((o) => (
-                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+      <StSec id="reasoning" title={t("st.coding.reasoning", "Reasoning and language")}>
+        <StRow title={t("codingTools.effort.title")} desc={t("codingTools.effort.desc")} children2={<div className="st-hint mono" style={{ marginTop: 4 }}>claude · effortLevel · codex · model_reasoning_effort</div>}>
+          <StSeg
+            value={effort}
+            onChange={(v) => handleEffortChange(v)}
+            options={EFFORT_OPTIONS.map((lv) => ({ id: lv, label: effortLabel(lv), testId: `effort-${lv}` }))}
+            label={t("codingTools.effort.title")}
+          />
+        </StRow>
+        <StRow title={t("codingTools.language.title")} desc={t("codingTools.language.desc")}>
+          <Select value={language} onValueChange={(v) => handleLanguageChange(v === "__none__" ? "" : v)} disabled={busy}>
+            <SelectTrigger style={{ width: 180 }}><SelectValue placeholder="—" /></SelectTrigger>
+            <SelectContent>
+              {!language && <SelectItem value="__none__">—</SelectItem>}
+              {LANGUAGE_GROUPS.map((g) => (
+                <SelectGroup key={g.family}>
+                  <SelectLabel>{g.family}</SelectLabel>
+                  {g.options.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                  ))}
+                </SelectGroup>
               ))}
-            </SelectGroup>
-          ))}
-        </SelectContent>
-</Select>
-      </CodingSectionCard>
+            </SelectContent>
+          </Select>
+        </StRow>
+      </StSec>
 
-      {/* 努力级别：claude 顶层 effortLevel + codex model_reasoning_effort 双写 */}
-      <CodingSectionCard staggerMs={360} style={{
-        padding: "16px 20px",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 16,
-      }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("codingTools.effort.title")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("codingTools.effort.desc")}
-          </div>
-          <div className="text-tertiary" style={{ fontSize: 14, marginTop: 6, fontFamily: "ui-monospace, monospace" }}>
-            claude · effortLevel · codex · model_reasoning_effort
-          </div>
-        </div>
-        <Select
-
-
-          value={effort}
-          onValueChange={(v) => handleEffortChange(v === "__none__" ? "" : v)}
-          disabled={busy}
-        >
-<SelectTrigger style={{ fontSize: 14, width: "auto", padding: "4px 28px 4px 8px" }}><SelectValue placeholder="—"/></SelectTrigger>
-<SelectContent>
-          {!effort && <SelectItem value="__none__">—</SelectItem>}
-          {EFFORT_OPTIONS.map((lv) => (
-            <SelectItem key={lv} value={lv}>{lv}</SelectItem>
-          ))}
-        </SelectContent>
-</Select>
-      </CodingSectionCard>
-
-      {/* 代理设置：URL 写 HTTP/HTTPS/ALL 三键同值 + NO_PROXY 单独（onBlur 批量提交）。
+      {/* 代理设置：URL 写 HTTP/HTTPS/ALL 三键同值 + NO_PROXY 单独（失焦批量提交）。
           Codex 无 config 级 proxy 字段，由「复制启动命令」注入 env（另见 Groups 启动命令复制点）。 */}
-      <CodingSectionCard staggerMs={420} style={{ padding: "16px 20px" }}>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t("codingTools.proxy.title")}</div>
-        <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-          {t("codingTools.proxy.desc")}
-        </div>
-        <div className="text-tertiary" style={{ fontSize: 14, marginTop: 6, fontFamily: "ui-monospace, monospace" }}>
-          claude · env.HTTP_PROXY / HTTPS_PROXY / ALL_PROXY · NO_PROXY
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <label className="text-secondary" style={{ fontSize: 14, fontWeight: 600 }}>
-              {t("codingTools.proxy.title")}
-            </label>
+      <StSec id="cli-proxy" title={t("codingTools.proxy.title")} sub={t("codingTools.proxy.desc")}>
+        <div className="st-fgrid">
+          <StField label={t("codingTools.proxy.title")}>
             <Input
-
               type="text"
               list="coding-proxy-url-presets"
-              style={{ fontSize: 14, padding: "4px 8px" }}
               value={proxyDraft.url}
               placeholder="http://host:port"
               onChange={(e) => setProxyDraft((d) => ({ ...d, url: e.target.value }))}
@@ -521,21 +352,17 @@ export function CodingToolsSettingsTab() {
               }}
               onBlur={handleProxyCommit}
               disabled={busy}
+              className="mono"
             />
             <datalist id="coding-proxy-url-presets">
               {PROXY_URL_PRESETS.map((u) => (
                 <option key={u} value={u} />
               ))}
             </datalist>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <label className="text-secondary" style={{ fontSize: 14, fontWeight: 600 }}>
-              NO_PROXY
-            </label>
+          </StField>
+          <StField label="NO_PROXY">
             <Input
-
               type="text"
-              style={{ fontSize: 14, padding: "4px 8px" }}
               value={proxyDraft.no}
               placeholder="localhost,127.0.0.1,*.local"
               onChange={(e) => setProxyDraft((d) => ({ ...d, no: e.target.value }))}
@@ -544,41 +371,35 @@ export function CodingToolsSettingsTab() {
               }}
               onBlur={handleProxyCommit}
               disabled={busy}
+              className="mono"
             />
-          </div>
+          </StField>
         </div>
-      </CodingSectionCard>
+        <div className="st-hint mono">claude · env.HTTP_PROXY / HTTPS_PROXY / ALL_PROXY · NO_PROXY</div>
+      </StSec>
 
-      {/* 常驻错误态：写外部文件失败时不可错过，红色 inline、不自动消失。
-          与 Sub2ApiImport/CcSwitchImport 约定对齐（var(--color-danger-bg) + 1px danger border）。 */}
+      <StSec id="targets" title={t("st.coding.targets", "Write targets")} sub={t("st.coding.targetsDesc", "Files this page can change.")}>
+        <div className="st-tw">
+          <table className="st-tb">
+            <thead><tr><th>{t("st.coding.file", "File")}</th><th>{t("st.coding.fields", "Fields")}</th></tr></thead>
+            <tbody>
+              <tr><td className="mono">~/.claude/config.json</td><td><StTag mono>primaryApiKey</StTag></td></tr>
+              <tr><td className="mono">~/.claude.json</td><td><StTag mono>hasCompletedOnboarding</StTag></td></tr>
+              <tr><td className="mono">~/.claude/settings.json</td><td className="w"><StTag mono>language</StTag> <StTag mono>effortLevel</StTag> <StTag mono>env.*_PROXY</StTag></td></tr>
+              <tr><td className="mono">~/.codex/config.toml</td><td><StTag mono>model_reasoning_effort</StTag></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </StSec>
+
+      {/* 常驻错误态：写外部文件失败时不可错过，不自动消失。 */}
       {error && (
-        <div
-          role="alert"
-          className="toast"
-          style={{
-            border: "1px solid var(--color-danger)",
-            background: "var(--color-danger-bg)",
-            color: "var(--color-danger)",
-            fontSize: 14,
-            lineHeight: 1.6,
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-            wordBreak: "break-word",
-          }}
-        >
-          <div style={{ fontWeight: 600 }}>{t("codingTools.errorTitle", "Switch not applied")}</div>
-          <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 14, opacity: 0.92 }}>
-            {error}
-          </div>
-          <div style={{ fontSize: 14, opacity: 0.85 }}>
-            {t("codingTools.errorHint", "Please check the file's JSON format and read/write permissions, then retry.")}
-          </div>
-        </div>
+        <StNote kind="e" testId="coding-tools-error">
+          <b>{t("codingTools.errorTitle", "Switch not applied")}</b>
+          <div className="mono" style={{ wordBreak: "break-word" }}>{error}</div>
+          <div>{t("codingTools.errorHint", "Please check the file's JSON format and read/write permissions, then retry.")}</div>
+        </StNote>
       )}
-
-      {/* 瞬时成功提示（仅在无错误时显示） */}
-      {message && !error && <div className="toast">{message}</div>}
     </div>
   );
 }

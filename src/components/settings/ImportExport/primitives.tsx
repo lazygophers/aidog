@@ -2,20 +2,17 @@
 // 抽自原 ImportExport.tsx L700-1140。SectionHeader/TextButton 合并了 CcSwitchImport.tsx 的
 // SectionHeaderSimple/TextButtonSimple（签名一致、实现等价），CcSwitchImport 改 import 消重。
 
-import { useState } from "react";
-import { SectionIcon } from "../editors";
 import { IconCheck } from "../../icons";
 import { Button } from "@/components/ui/button";
 
-/** section 头：图标 + 标题 + 描述。 */
-export function SectionHeader({ icon, title, desc }: { icon: string; title: string; desc: string }) {
+/** section 头：标题 + 描述（设置页区块标题样式）。 */
+export function SectionHeader({ title, desc }: { icon?: string; title: string; desc: string }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <SectionIcon name={icon} size={18} style={{ color: "var(--accent)" }} />
-        <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: "var(--text-primary)" }}>{title}</h3>
+    <div className="st-sh2">
+      <div>
+        <h3>{title}</h3>
+        <p>{desc}</p>
       </div>
-      <p style={{ margin: 0, fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.5 }}>{desc}</p>
     </div>
   );
 }
@@ -40,29 +37,27 @@ export function TextButton({ onClick, children }: { onClick: () => void; childre
   );
 }
 
-/** scope 选择卡：整卡可点 toggle，选中态 accent 边 + subtle 底 + 右上角 ✓。 */
+/** scope 选择行：整行可点 toggle，左侧复选框 + 标题 + 说明。 */
 export function ScopeCard({
-  icon,
   label,
   desc,
   selected,
   indeterminate,
   onToggle,
 }: {
-  icon: string;
+  icon?: string;
   label: string;
   desc: string;
   selected: boolean;
   indeterminate?: boolean;
   onToggle: () => void;
 }) {
-  const [hover, setHover] = useState(false);
-  const on = selected || indeterminate;
   return (
     <div
-      className="glass-surface"
+      className="st-sr"
       role="button"
       tabIndex={0}
+      aria-pressed={selected}
       onClick={onToggle}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -70,47 +65,13 @@ export function ScopeCard({
           onToggle();
         }
       }}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        position: "relative",
-        padding: 14,
-        borderRadius: "var(--radius-lg)",
-        cursor: "pointer",
-        border: `1px solid ${on ? "var(--accent-edge)" : "var(--border)"}`,
-        background: on ? "var(--accent-subtle)" : "transparent",
-        boxShadow: hover ? "var(--shadow-md)" : "var(--shadow-sm)",
-        transform: hover ? "translateY(-1px)" : "none",
-        transition: "var(--transition)",
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-      }}
+      style={{ gridTemplateColumns: "auto minmax(0,1fr)", gap: 14, cursor: "pointer" }}
     >
-      {/* 右上角选中指示 */}
-      <span
-        style={{
-          position: "absolute",
-          top: 10,
-          right: 10,
-          width: 18,
-          height: 18,
-          borderRadius: "50%",
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          border: `1px solid ${on ? "var(--accent-edge)" : "var(--border)"}`,
-          background: on ? "var(--primary)" : "transparent",
-          transition: "var(--transition)",
-        }}
-      >
-        {selected && !indeterminate && <IconCheck size={12} color="var(--primary-foreground)" strokeWidth={2.5} />}
-        {indeterminate && <span style={{ width: 8, height: 2, background: "var(--primary-foreground)", borderRadius: 1 }} />}
-      </span>
-
-      <SectionIcon name={icon} size={20} style={{ color: on ? "var(--accent)" : "var(--text-secondary)" }} />
-      <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", paddingRight: 24 }}>{label}</div>
-      <div style={{ fontSize: 14, color: "var(--text-tertiary)", lineHeight: 1.4 }}>{desc}</div>
+      <CheckBox checked={selected} indeterminate={indeterminate} />
+      <div className="l">
+        <b>{label}</b>
+        <small>{desc}</small>
+      </div>
     </div>
   );
 }
@@ -147,14 +108,13 @@ export function SuccessPathCard({ message }: { message: string }) {
   );
 }
 
-/** 导入入口（虚线 glass 区）：点击触发 open；原生拖入时 active=true 高亮。 */
+/** 导入入口（虚线区）：点击触发 open；原生拖入时 active=true 高亮。 */
 export function DropZone({ onClick, active, title, hint }: { onClick: () => void; active: boolean; title: string; hint: string }) {
-  const [hover, setHover] = useState(false);
-  const lit = hover || active;
   return (
     <div
       role="button"
       tabIndex={0}
+      className="st-drop"
       onClick={onClick}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -162,26 +122,10 @@ export function DropZone({ onClick, active, title, hint }: { onClick: () => void
           onClick();
         }
       }}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        padding: "28px 20px",
-        borderRadius: "var(--radius-lg)",
-        border: `1.5px dashed ${lit ? "var(--accent-edge)" : "var(--border)"}`,
-        background: lit ? "var(--accent-subtle)" : "var(--bg-glass)",
-        cursor: "pointer",
-        transition: "var(--transition)",
-        transform: active ? "scale(1.01)" : "none",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 8,
-        textAlign: "center",
-      }}
+      style={{ cursor: "pointer", borderColor: active ? "var(--accent)" : undefined, background: active ? "var(--accent-subtle)" : undefined }}
     >
-      <SectionIcon name="file" size={28} style={{ color: lit ? "var(--accent)" : "var(--text-secondary)" }} />
-      <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>{title}</div>
-      <div style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{hint}</div>
+      <b>{title}</b>
+      {hint}
     </div>
   );
 }

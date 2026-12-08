@@ -282,7 +282,7 @@ describe("LogSettingsSection 清理与清空 / 应用日志", () => {
     fireEvent.change(screen.getByDisplayValue("3"), { target: { value: "0" } });
     await waitFor(() => expect(screen.getByText("appLog.retentionForever")).toBeTruthy());
     // 总开关关掉 → 明细区收起
-    const fileSwitch = levelSel().closest(".glass-surface")!.querySelector('[data-state="checked"]') as HTMLElement;
+    const fileSwitch = screen.getByText("appLog.title").closest(".st-sr")!.querySelector('[role="switch"]') as HTMLElement;
     fireEvent.click(fileSwitch);
     await waitFor(() => expect(levelSel()).toBeUndefined());
   });

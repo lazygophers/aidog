@@ -56,6 +56,17 @@ beforeEach(() => {
   vi.stubGlobal("IntersectionObserver", observer);
 });
 
+// 页头「…」菜单在 jsdom 下难驱动：替身把各项平铺成按钮。
+vi.mock("../components/settings/st", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../components/settings/st")>();
+  return {
+    ...orig,
+    StDialogMenu: ({ items }: { items: { key: string; label: React.ReactNode; onSelect?: () => void }[] }) => (
+      <div>{items.map((i) => <button key={i.key} type="button" onClick={i.onSelect}>{i.label}</button>)}</div>
+    ),
+  };
+});
+
 const clickMode = (mode: "gui" | "json") => fireEvent.click(screen.getByRole("button", { name: `settings.${mode}Mode` }));
 const save = () => screen.getByRole("button", { name: "action.save" });
 async function loadedJson() {
@@ -196,7 +207,10 @@ describe("Settings GUI mode", () => {
     await waitFor(() => expect(api.get).toHaveBeenCalled());
     await act(async () => {});
   };
-  const searchBox = () => screen.getByPlaceholderText("settings.search") as HTMLInputElement;
+  const searchBox = () => {
+    if (!screen.queryByPlaceholderText("settings.search")) fireEvent.click(screen.getByTestId("settings-search-toggle"));
+    return screen.getByPlaceholderText("settings.search") as HTMLInputElement;
+  };
 
   it("渲染全部 inline 区块与字段卡；字段键入 → config 变化 → dirty 可保存", async () => {
     await renderGui();
@@ -255,15 +269,6 @@ describe("Settings GUI mode", () => {
     // 无命中 → 空态提示
     fireEvent.change(searchBox(), { target: { value: "no-such-thing" } });
     expect(screen.getByText("settings.searchNoMatch")).toBeInTheDocument();
-  });
-
-  it("滚动 spy：IntersectionObserver 命中 → activeSection；chip 点击 → scrollIntoView", async () => {
-    await renderGui();
-    const el = document.querySelector('[data-section-id="env"]') as HTMLElement;
-    ioCbs.forEach((cb) => cb([{ isIntersecting: true, intersectionRatio: 1, target: el }]));
-    // 锚点 chip 点击 → jumpToSection
-    fireEvent.click(screen.getByRole("button", { name: "settings.sectionAdvanced" }));
-    expect(scrollIntoViewSpy).toHaveBeenCalled();
   });
 
   it("loadRecommended：空 presets → toast；同配置 → noRecommendedDiff；有 diff → 弹窗应用", async () => {

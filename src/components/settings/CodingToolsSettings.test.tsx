@@ -7,8 +7,6 @@ import { fireEvent, render, screen, waitFor, within } from "../../test/render";
 const h = vi.hoisted(() => ({
   ctsGet: vi.fn(),
   ctsSet: vi.fn(),
-  btcGet: vi.fn(),
-  btcSet: vi.fn(),
   codexRead: vi.fn(),
   codexWrite: vi.fn(),
   listRules: vi.fn(),
@@ -22,7 +20,6 @@ vi.mock("../../services/api", async (importOriginal) => {
   return {
     ...actual,
     codingToolsSettingsApi: { get: h.ctsGet, set: h.ctsSet },
-    builtinToolCompatGlobalApi: { get: h.btcGet, set: h.btcSet },
     codexApi: { read: h.codexRead, write: h.codexWrite },
     middlewareApi: { listRules: h.listRules, updateRule: h.updateRule },
     settingsApi: { get: h.settingsGet },
@@ -73,8 +70,8 @@ const BUILTIN_RULE = {
 };
 
 function switchByHint(hint: string): HTMLElement {
-  // ToggleCard 根类名带 hover-lift，从 hint 文本向上找到卡片根再取 switch
-  const card = screen.getByText(hint).closest('[class*="hover-lift"]')!;
+  // 开关行根类名 st-sr，从 hint 文本向上找到行再取 switch
+  const card = screen.getByText(hint).closest(".st-sr")!;
   return within(card as HTMLElement).getByRole("switch");
 }
 
@@ -85,8 +82,6 @@ beforeEach(() => {
     apply_to_claude_plugin: patch.apply_to_claude_plugin ?? true,
     skip_claude_onboarding: patch.skip_claude_onboarding ?? false,
   }));
-  h.btcGet.mockResolvedValue({ enabled: true });
-  h.btcSet.mockResolvedValue(undefined);
   h.codexRead.mockResolvedValue({});
   h.codexWrite.mockResolvedValue(undefined);
   h.listRules.mockResolvedValue([BUILTIN_RULE]);
@@ -106,15 +101,14 @@ describe("CodingToolsSettings — 加载", () => {
     await waitFor(() => expect(screen.queryByText("common.loading")).toBeNull());
     // language 从 claude 配置读入 → select-${value} 存在
     expect(screen.getByTestId("select-en-US")).toBeTruthy();
-    expect(screen.getByTestId("select-high")).toBeTruthy();
+    expect(screen.getByTestId("effort-high").getAttribute("aria-pressed")).toBe("true");
     const url = screen.getByPlaceholderText("http://host:port") as HTMLInputElement;
     const no = screen.getByPlaceholderText("localhost,127.0.0.1,*.local") as HTMLInputElement;
     expect(url.value).toBe("http://127.0.0.1:7890");
     expect(no.value).toBe("localhost");
-    // 三开关初值：applyPlugin 开、skipOnboarding 关、btc 开、日期改写镜像规则 enabled
+    // 三开关初值：applyPlugin 开、skipOnboarding 关、日期改写镜像规则 enabled
     expect(switchByHint('~/.claude/config.json · primaryApiKey="any"').getAttribute("data-state")).toBe("checked");
     expect(switchByHint("~/.claude.json · hasCompletedOnboarding=true").getAttribute("data-state")).toBe("unchecked");
-    expect(switchByHint("settings · proxy · builtin_tool_compat").getAttribute("data-state")).toBe("checked");
     expect(switchByHint("middleware · redaction · YYYY/MM/DD → YYYY-MM-DD").getAttribute("data-state")).toBe("checked");
   });
 
@@ -132,13 +126,12 @@ describe("CodingToolsSettings — 加载", () => {
     const out = updater({ env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: 60000, KEEP: 1 } }) as { env: Record<string, unknown> };
     expect(out.env).toEqual({ KEEP: 1 });
     // effort 回落 codex 侧值
-    await waitFor(() => expect(screen.getByTestId("select-low")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("effort-low").getAttribute("aria-pressed")).toBe("true"));
   });
 
   it("读取失败各自静默，get 失败显常驻错误", async () => {
     h.settingsGet.mockRejectedValue("cfg-fail");
     h.codexRead.mockRejectedValue("codex-fail");
-    h.btcGet.mockRejectedValue("btc-fail");
     const first = render(<CodingToolsSettingsTab />);
     await waitFor(() => expect(screen.queryByText("common.loading")).toBeNull());
     expect(screen.queryByRole("alert")).toBeNull();
@@ -200,16 +193,6 @@ describe("CodingToolsSettings — 开关提交", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("not found"));
   });
 
-  it("内置工具兼容总开关成功提交", async () => {
-    render(<CodingToolsSettingsTab />);
-    await waitFor(() => expect(screen.queryByText("common.loading")).toBeNull());
-    const sw = switchByHint("settings · proxy · builtin_tool_compat");
-    await waitFor(() => expect(sw.getAttribute("data-state")).toBe("checked"));
-    fireEvent.click(sw);
-    await waitFor(() => expect(h.btcSet).toHaveBeenCalledWith(false));
-    expect(await screen.findByText("codingTools.cleared")).toBeTruthy();
-  });
-
   it("skip_onboarding 开关提交", async () => {
     render(<CodingToolsSettingsTab />);
     await waitFor(() => expect(screen.queryByText("common.loading")).toBeNull());
@@ -221,17 +204,9 @@ describe("CodingToolsSettings — 开关提交", () => {
     expect(await screen.findByText("codingTools.applied")).toBeTruthy();
   });
 
-  it("btc / language / effort / proxy 提交失败各自回滚并显错误", async () => {
+  it("language / effort / proxy 提交失败各自回滚并显错误", async () => {
     render(<CodingToolsSettingsTab />);
     await waitFor(() => expect(screen.queryByText("common.loading")).toBeNull());
-
-    // btc 失败回滚
-    const btc = switchByHint("settings · proxy · builtin_tool_compat");
-    h.btcSet.mockRejectedValueOnce("btc-fail");
-    fireEvent.click(btc);
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("btc-fail"));
-    expect(btc.getAttribute("data-state")).toBe("checked");
-    await waitFor(() => expect((btc as HTMLButtonElement).disabled).toBe(false));
 
     // language 失败回滚
     h.writeCfg.mockRejectedValueOnce("lang-fail");
@@ -242,9 +217,9 @@ describe("CodingToolsSettings — 开关提交", () => {
 
     // effort 失败回滚
     h.writeCfg.mockRejectedValueOnce("effort-fail");
-    fireEvent.click(screen.getByTestId("opt-xhigh"));
+    fireEvent.click(screen.getByTestId("effort-xhigh"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("effort-fail"));
-    expect(screen.getByTestId("select-high")).toBeTruthy();
+    expect(screen.getByTestId("effort-high").getAttribute("aria-pressed")).toBe("true");
 
     // proxy 失败回滚 draft 与 applied
     h.writeCfg.mockRejectedValueOnce("proxy-fail");
@@ -265,15 +240,15 @@ describe("CodingToolsSettings — 开关提交", () => {
 
   it("努力级别双写 claude effortLevel + codex model_reasoning_effort", async () => {
     render(<CodingToolsSettingsTab />);
-    await waitFor(() => expect(screen.getByTestId("select-high")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("opt-xhigh"));
+    await waitFor(() => expect(screen.getByTestId("effort-high").getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(screen.getByTestId("effort-xhigh"));
     await waitFor(() => expect(h.codexWrite).toHaveBeenCalled());
     expect(h.writeCfg).toHaveBeenCalledWith(expect.any(Function));
     expect(h.codexWrite.mock.calls[0][0].model_reasoning_effort).toBe("xhigh");
     // 同值不重复提交
     h.writeCfg.mockClear();
     h.codexWrite.mockClear();
-    fireEvent.click(screen.getByTestId("opt-xhigh"));
+    fireEvent.click(screen.getByTestId("effort-xhigh"));
     expect(h.writeCfg).not.toHaveBeenCalled();
   });
 

@@ -48,7 +48,7 @@ describe("PiSettings", () => {
     render(<PiSettings />);
     await screen.findByDisplayValue("aidog");
     expect(screen.getByText("pi.sectionCore")).toBeTruthy();
-    expect(screen.getByText("pi.title", { exact: false })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Pi" })).toBeTruthy();
     // 未存值字段空显示；额外键在 FieldRenderer 之外（PI_SECTIONS 只渲染 schema 字段）
     expect(screen.getByText("pi.sectionThinking")).toBeTruthy();
   });

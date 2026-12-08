@@ -228,8 +228,11 @@ export function CcSwitchImportSection({
   return (
     <section
       ref={sectionReveal.ref}
-      className={`glass glass-highlight hover-lift reveal${sectionReveal.shown ? " in" : ""}`}
-      style={{ padding: 20, display: "flex", flexDirection: "column", gap: 16 }}
+      className="st-ss"
+      data-st-sec="ccswitch"
+      data-st-title={t("importExport.ccswitch.title", "Import from cc-switch")}
+      id="st-ccswitch"
+      style={{ display: "flex", flexDirection: "column", gap: 12 }}
     >
       <SectionHeader
         icon="download"

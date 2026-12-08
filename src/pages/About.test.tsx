@@ -182,7 +182,7 @@ describe("About — 本地环境 CLI", () => {
     expect(screen.getByText("about.localEnv.installed")).toBeDefined();
     expect(screen.getByText("about.localEnv.notInstalled")).toBeDefined();
     expect(screen.getByText("about.localEnv.broken")).toBeDefined();
-    expect(screen.getByText("about.localEnv.latest")).toBeDefined();
+    expect(screen.getByText("2.0")).toBeDefined();
     expect(screen.getByText("/bin/claude")).toBeDefined();
     expect(screen.getByText("about.localEnv.upgrade")).toBeDefined();
     expect(screen.getByText("about.localEnv.install")).toBeDefined();
@@ -251,7 +251,7 @@ describe("About — 本地环境 CLI", () => {
     expect(screen.getAllByText("about.localEnv.broken").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/about\.localEnv\.suggestion/)).toBeDefined();
     expect(screen.getByText("remove one")).toBeDefined();
-    expect(screen.getByText(/about\.localEnv\.installations/)).toBeDefined();
+    expect(screen.getAllByText(/about\.localEnv\.installations/).length).toBeGreaterThanOrEqual(1);
   });
 
   it("诊断失败显示错误 toast", async () => {

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { customSlotsApi, type CustomSlotDef, type CustomSlotMatch } from "../../services/api/customSlots";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { StRow, StSec } from "./st";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -88,14 +89,9 @@ export function CustomModelSlotsSection() {
   };
 
   return (
-    <div className="glass-surface" data-testid="custom-slots-section" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
-      <div>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t("customSlots.title")}</div>
-        <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>{t("customSlots.desc")}</div>
-      </div>
+    <StSec id="slots" title={t("customSlots.title")} sub={t("customSlots.desc")} testId="custom-slots-section">
       {list.map((s) => (
-        <div key={s.name} data-testid={`slot-row-${s.name}`} data-match={s.match} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14 }}>
-          <span style={{ fontWeight: 600, minWidth: 120 }}>{s.name}</span>
+        <StRow key={s.name} title={<span className="mono">{s.name}</span>} testId={`slot-row-${s.name}`} extra={{ "data-match": s.match }}>
           <select
             data-testid={`slot-match-${s.name}`}
             value={s.match}
@@ -106,21 +102,21 @@ export function CustomModelSlotsSection() {
           <Button variant="ghost" size="sm" data-testid={`slot-delete-${s.name}`} onClick={() => askDelete(s.name)}>
             {t("customSlots.delete")}
           </Button>
-        </div>
+        </StRow>
       ))}
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <StRow title={t("customSlots.add")}>
         <Input
           data-testid="slot-name-input"
           value={name}
           placeholder={t("customSlots.namePlaceholder")}
-          style={{ maxWidth: 200 }}
+          style={{ width: 200 }}
           onChange={(e) => { setName(e.target.value); setError(null); }}
         />
         <select data-testid="slot-match-new" value={match} onChange={(e) => setMatch(e.target.value as CustomSlotMatch)}>
           {MATCHES.map((m) => <option key={m} value={m}>{matchLabel(m)}</option>)}
         </select>
         <Button size="sm" data-testid="slot-add" onClick={add}>{t("customSlots.add")}</Button>
-      </div>
+      </StRow>
       {error && (
         <div data-testid="slot-error" data-state={error} style={{ fontSize: 14, color: "var(--destructive, #d33)" }}>
           {errorLabel(error)}
@@ -141,6 +137,6 @@ export function CustomModelSlotsSection() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </StSec>
   );
 }

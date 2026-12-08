@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { kernelApi, type ApiCallLog } from "../../services/api";
 import { formatDateTime, formatDurationMs } from "../../utils/formatters";
+import { Button } from "@/components/ui/button";
+import { StSec } from "../../components/settings/st";
 
 /** 最近的管理接口调用记录（只含元数据，不含请求与响应正文，保留 7 天）。 */
 export function ApiCallLogSection({ refreshKey = 0 }: { refreshKey?: number }) {
@@ -25,61 +27,44 @@ export function ApiCallLogSection({ refreshKey = 0 }: { refreshKey?: number }) {
   const state = rows === null ? "loading" : failed ? "error" : rows.length === 0 ? "empty" : "ready";
 
   return (
-    <div className="glass-surface" data-testid="api-call-log" data-state={state} style={{ padding: "16px 20px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("apiCallLog.title")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("apiCallLog.desc")}
-          </div>
-        </div>
-        <button type="button" data-testid="api-call-log-refresh" onClick={load} style={{ fontSize: 14 }}>
-          {t("apiCallLog.refresh")}
-        </button>
-      </div>
-      {failed && (
-        <div className="text-secondary" data-testid="api-call-log-error" style={{ fontSize: 14, marginTop: 10 }}>
-          {t("apiCallLog.loadFailed")}
-        </div>
-      )}
-      {state === "empty" && (
-        <div className="text-secondary" data-testid="api-call-log-empty" style={{ fontSize: 14, marginTop: 10 }}>
-          {t("apiCallLog.empty")}
-        </div>
-      )}
+    <StSec
+      id="call-log"
+      title={t("apiCallLog.title")}
+      sub={t("apiCallLog.desc")}
+      testId="api-call-log"
+      extra={{ "data-state": state }}
+      right={<Button type="button" size="sm" variant="outline" data-testid="api-call-log-refresh" onClick={load}>{t("apiCallLog.refresh")}</Button>}
+    >
+      {failed && <div className="st-empty" data-testid="api-call-log-error">{t("apiCallLog.loadFailed")}</div>}
+      {state === "empty" && <div className="st-empty" data-testid="api-call-log-empty">{t("apiCallLog.empty")}</div>}
       {state === "ready" && rows && (
-        <table style={{ width: "100%", marginTop: 10, fontSize: 14, borderCollapse: "collapse" }}>
-          <thead>
-            <tr className="text-secondary" style={{ textAlign: "start" }}>
-              <th>{t("apiCallLog.colTime")}</th>
-              <th>{t("apiCallLog.colCommand")}</th>
-              <th>{t("apiCallLog.colResult")}</th>
-              <th>{t("apiCallLog.colDuration")}</th>
-              <th>{t("apiCallLog.colUserAgent")}</th>
-              <th>{t("apiCallLog.colSource")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr
-                key={r.id}
-                data-testid={`api-call-log-row-${r.id}`}
-                data-state={r.success ? "ok" : "failed"}
-                data-source={r.source}
-              >
-                <td>{formatDateTime(r.created_at)}</td>
-                <td><code>{r.command}</code></td>
-                <td>{`${r.status_code} ${r.success ? t("apiCallLog.resultOk") : t("apiCallLog.resultFailed")}`}</td>
-                <td>{formatDurationMs(r.duration_ms)}</td>
-                <td style={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.user_agent}>
-                  {r.user_agent || "-"}
-                </td>
-                <td>{r.source === "settings_test" ? t("apiCallLog.sourceSettingsTest") : t("apiCallLog.sourceThirdParty")}</td>
+        <div className="st-tw">
+          <table className="st-tb">
+            <thead>
+              <tr>
+                <th>{t("apiCallLog.colTime")}</th>
+                <th>{t("apiCallLog.colCommand")}</th>
+                <th>{t("apiCallLog.colResult")}</th>
+                <th>{t("apiCallLog.colDuration")}</th>
+                <th>{t("apiCallLog.colUserAgent")}</th>
+                <th>{t("apiCallLog.colSource")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} data-testid={`api-call-log-row-${r.id}`} data-state={r.success ? "ok" : "failed"} data-source={r.source}>
+                  <td className="num">{formatDateTime(r.created_at)}</td>
+                  <td><code className="mono">{r.command}</code></td>
+                  <td><span className={`st-tg ${r.success ? "ok" : "e"} mono`}>{`${r.status_code} ${r.success ? t("apiCallLog.resultOk") : t("apiCallLog.resultFailed")}`}</span></td>
+                  <td className="num">{formatDurationMs(r.duration_ms)}</td>
+                  <td style={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis" }} title={r.user_agent}>{r.user_agent || "-"}</td>
+                  <td>{r.source === "settings_test" ? t("apiCallLog.sourceSettingsTest") : t("apiCallLog.sourceThirdParty")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-    </div>
+    </StSec>
   );
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { settingsApi, claudeSettingsImportApi, configApi, settingsPresetApi, type SettingsPreset } from "../services/api";
 import { planPresetLoad } from "../services/preset-select";
@@ -9,9 +9,6 @@ import { UnsavedChangesModal } from "../components/settings/UnsavedChangesModal"
 import { SECTIONS } from "../services/claude-settings-schema";
 import { updateConfigField } from "../services/settings-env-pairs";
 import {
-  F,
-  S,
-  SectionIcon,
   FieldRenderer,
   EnvEditor,
   PermissionsSectionInline,
@@ -29,50 +26,14 @@ import {
 } from "../components/settings/editors";
 import { applySelectedPaths } from "../components/settings/applySelectedPaths";
 import { SettingsHeader } from "../components/settings/SettingsHeader";
-import { SectionAnchorNav } from "../components/settings/SectionAnchorNav";
+import { StNote, StRow, StSec } from "../components/settings/st";
 import { stableStringify, JsonCodeEditor } from "../components/shared";
-import { useReveal } from "../utils/motion";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 const CONFIG_KEY = "claude_code";
 
-// Header + anchor-nav heights drive sticky offsets & scroll-spy margins.
-const HEADER_H = 58;
-const NAV_H = 50;
-
 // ─── Main Settings Page ────────────────────────────────────
-
-// ponytail: 单卡片包装 — 每实例独立 useReveal (React 规则禁 map 内条件 hook),
-// 替代在 visibleSections.map 里直接调 hook。保留 data-section-id + ref 回调
-// (scroll-spy 依赖), 加 hover-lift + reveal 萤火虫入场 (stagger index*60)。
-function SettingsSectionCard({
-  sectionId,
-  scrollMarginTop,
-  staggerMs,
-  sectionRef,
-  children,
-}: {
-  sectionId: string;
-  scrollMarginTop: number;
-  staggerMs: number;
-  sectionRef: (el: HTMLDivElement | null) => void;
-  children: React.ReactNode;
-}) {
-  const { ref: revealRef, shown } = useReveal<HTMLDivElement>(staggerMs);
-  return (
-    <div
-      data-section-id={sectionId}
-      ref={(el) => {
-        revealRef.current = el;
-        sectionRef(el);
-      }}
-      className={`glass-surface glass-highlight hover-lift settings-section-card reveal${shown ? " in" : ""}`}
-      style={{ padding: S.pad, borderRadius: "var(--radius-lg)", scrollMarginTop }}
-    >
-      {children}
-    </div>
-  );
-}
 
 export function Settings() {
   const { t } = useTranslation();
@@ -83,7 +44,6 @@ export function Settings() {
   const [saveError, setSaveError] = useState("");
   const [toast, setToast] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeSection, setActiveSection] = useState(SECTIONS[0]?.id ?? "core");
   const [presets, setPresets] = useState<SettingsPreset[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [importDiff, setImportDiff] = useState<{
@@ -97,16 +57,6 @@ export function Settings() {
   // Pending navigation awaiting unsaved-changes confirmation.
   const [pendingNav, setPendingNav] = useState<{ proceed: () => void; cancel?: () => void } | null>(null);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  // 粘性顶栏 / 锚点栏的实际渲染高度（chip 可能换行成 2 行）。用 ResizeObserver 量测，
-  // 替代写死的 HEADER_H/NAV_H，驱动 scroll-spy rootMargin + section scrollMarginTop + nav top。
-  const headerElRef = useRef<HTMLDivElement | null>(null);
-  const navElRef = useRef<HTMLDivElement | null>(null);
-  const [headerH, setHeaderH] = useState(HEADER_H);
-  const [navH, setNavH] = useState(NAV_H);
-  const setHeaderEl = useCallback((el: HTMLDivElement | null) => { headerElRef.current = el; }, []);
-  const setNavEl = useCallback((el: HTMLDivElement | null) => { navElRef.current = el; }, []);
 
   // Current draft signature: in JSON mode use the textarea (best-effort parse),
   // otherwise the structured config object.
@@ -304,64 +254,6 @@ export function Settings() {
     [search],
   );
 
-  // ── 量测粘性顶栏 + 锚点栏实际高度（换行时 > 单行常量），驱动偏移 ──
-  useEffect(() => {
-    if (mode !== "gui") return;
-    const hEl = headerElRef.current;
-    const nEl = navElRef.current;
-    const ro = new ResizeObserver(() => {
-      if (hEl) setHeaderH(Math.round(hEl.getBoundingClientRect().height));
-      if (nEl) setNavH(Math.round(nEl.getBoundingClientRect().height));
-    });
-    if (hEl) ro.observe(hEl);
-    if (nEl) ro.observe(nEl);
-    // 首帧立即量一次（observe 回调虽会触发，但确保初值准确）
-    if (hEl) setHeaderH(Math.round(hEl.getBoundingClientRect().height));
-    if (nEl) setNavH(Math.round(nEl.getBoundingClientRect().height));
-    return () => ro.disconnect();
-  }, [mode]);
-
-  // ── Scroll-spy: highlight the section currently in view ──
-  useEffect(() => {
-    if (mode !== "gui") return;
-    const root = scrollRef.current;
-    if (!root) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (visible.length > 0) {
-          const id = (visible[0].target as HTMLElement).dataset.sectionId;
-          if (id) setActiveSection(id);
-        }
-      },
-      { root, rootMargin: `-${headerH + navH}px 0px -55% 0px`, threshold: [0, 0.25, 0.5, 1] },
-    );
-    visibleSections.forEach((s) => {
-      const el = sectionRefs.current[s.id];
-      if (el) observer.observe(el);
-    });
-    return () => observer.disconnect();
-  }, [mode, visibleSections, headerH, navH]);
-
-  // ── R8: on search, scroll the first matching section into view ──
-  useEffect(() => {
-    if (mode !== "gui") return;
-    if (!search) return; // Cleared → keep current position.
-    const first = visibleSections[0];
-    if (!first) return;
-    const el = sectionRefs.current[first.id];
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [searchQuery, mode]); // Re-run when the query text changes.
-
-  // ── Smooth-scroll to a section on chip click ──
-  const jumpToSection = useCallback((id: string) => {
-    setActiveSection(id);
-    const el = sectionRefs.current[id];
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, []);
-
   // ── Cmd/Ctrl+S → save (only when dirty) ──
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -457,7 +349,7 @@ export function Settings() {
       return true;
     });
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: S.gap }}>
+      <div>
         {visibleFields.map((field) => {
           const hasDefault = Object.prototype.hasOwnProperty.call(defaultConfig, field.key);
           const defaultValue = hasDefault ? defaultConfig[field.key] : undefined;
@@ -477,102 +369,70 @@ export function Settings() {
         {/* Attribution fixed editor (commit + pr only) — hidden when search narrows to specific fields */}
         {section.id === "advanced" && !(fieldFilter instanceof Set) && (() => {
           const attr = (config.attribution ?? {}) as Record<string, string>;
-          const rowStyle: React.CSSProperties = { display: "flex", alignItems: "center", gap: 12 };
-          return (
-            <div style={{ display: "flex", flexDirection: "column", gap: S.row, borderTop: "1px solid var(--border)", paddingTop: S.gap }}>
-              <div style={{ fontSize: F.label, fontWeight: 600, color: "var(--text-secondary)" }}>
-                {t("settings.f_attribution", "Attribution")}
-              </div>
-              {(["commit", "pr"] as const).map((field) => (
-                <div key={field} style={rowStyle}>
-                  <label style={{ flexShrink: 0, width: S.labelW, fontSize: F.label, fontWeight: 500, color: "var(--text-primary)", paddingTop: 10 }}>
-                    {field === "commit" ? t("settings.attribution.commit", "Commit Author") : t("settings.attribution.pr", "PR Author")}
-                    <span style={{ display: "block", fontSize: F.hint, color: "var(--text-tertiary)", fontWeight: 400, marginTop: 2 }}>{field}</span>
-                  </label>
-                  <Input  style={{ flex: 1, fontSize: F.body, padding: S.inputPad }}
-                    placeholder="e.g. Your Name <you@example.com>"
-                    value={attr[field] ?? ""}
-                    onChange={(e) => {
-                      const next = { ...attr, [field]: e.target.value };
-                      updateField("attribution", Object.values(next).some(Boolean) ? next : undefined);
-                    }} />
-                </div>
-              ))}
-            </div>
-          );
+          return (["commit", "pr"] as const).map((field) => (
+            <StRow key={field} title={field === "commit" ? t("settings.attribution.commit", "Commit Author") : t("settings.attribution.pr", "PR Author")} desc={`${t("settings.f_attribution", "Attribution")} · ${field}`}>
+              <Input
+                style={{ width: 320 }}
+                placeholder="e.g. Your Name <you@example.com>"
+                value={attr[field] ?? ""}
+                onChange={(e) => {
+                  const next = { ...attr, [field]: e.target.value };
+                  updateField("attribution", Object.values(next).some(Boolean) ? next : undefined);
+                }}
+              />
+            </StRow>
+          ));
         })()}
       </div>
     );
   };
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 48px)", width: "100%" }}>
-      {mode === "json" ? (
-        <>
-          <SettingsHeader
-            mode={mode}
-            onModeChange={handleModeChange}
-            search={searchQuery}
-            onSearchChange={setSearchQuery}
-            onLoadRecommended={handleLoadRecommended}
-            onImport={handleImportFromClaudeCode}
-            onSave={handleSave}
-            saving={saving}
-            toast={toast}
-            dirty={dirty}
-          />
-          <div
-            className="glass-surface"
-            style={{ flex: 1, display: "flex", flexDirection: "column", padding: S.pad, borderRadius: "var(--radius-lg)", overflow: "hidden", marginTop: 12 }}
-          >
-            <JsonCodeEditor fill value={editJson} onChange={setEditJson} error={saveError} />
-          </div>
-        </>
-      ) : (
-        <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-          <SettingsHeader
-            mode={mode}
-            onModeChange={handleModeChange}
-            search={searchQuery}
-            onSearchChange={setSearchQuery}
-            onLoadRecommended={handleLoadRecommended}
-            onImport={handleImportFromClaudeCode}
-            onSave={handleSave}
-            saving={saving}
-            toast={toast}
-            dirty={dirty}
-            rootRef={setHeaderEl}
-          />
-          <SectionAnchorNav activeId={activeSection} onJump={jumpToSection} top={headerH} rootRef={setNavEl} />
+  // 与推荐值不同的项（顶层键，内部 _aidog_* 不计）：提示条 + 「查看差异」走与「加载推荐配置」同一套逐项勾选。
+  const recDiffKeys = useMemo(
+    () => Object.keys(defaultConfig).filter((k) => !k.startsWith("_aidog") && stableStringify(config[k]) !== stableStringify(defaultConfig[k])),
+    [config, defaultConfig],
+  );
 
-          <div style={{ display: "flex", flexDirection: "column", gap: S.sectionGap, padding: "20px 4px 80px" }}>
-            {visibleSections.length === 0 && (
-              <div
-                className="glass-surface"
-                style={{ padding: S.pad, borderRadius: "var(--radius-lg)", textAlign: "center", color: "var(--text-tertiary)", fontSize: F.body }}
-              >
-                {t("settings.searchNoMatch")}
-              </div>
-            )}
-            {visibleSections.map((section, idx) => (
-              <SettingsSectionCard
-                key={section.id}
-                sectionId={section.id}
-                scrollMarginTop={headerH + navH + 12}
-                staggerMs={idx * 60}
-                sectionRef={(el) => { sectionRefs.current[section.id] = el; }}
-              >
-                <div style={{ marginBottom: S.gap + 4 }}>
-                  <div style={{ fontSize: F.title, fontWeight: 600, color: "var(--text-primary)", letterSpacing: "-0.01em", display: "flex", alignItems: "center", gap: 8 }}>
-                    <SectionIcon name={section.id} size={20} />
-                    {t(section.labelKey)}
-                  </div>
-                </div>
-                {renderSectionContent(section)}
-              </SettingsSectionCard>
-            ))}
-          </div>
+  return (
+    <div data-testid="claude-settings">
+      <SettingsHeader
+        title="Claude Code"
+        sub={t("st.claude.sub", "Edit ~/.claude/settings.json. It is backed up before saving and only the keys you changed are touched.")}
+        mode={mode}
+        onModeChange={handleModeChange}
+        search={searchQuery}
+        onSearchChange={setSearchQuery}
+        onLoadRecommended={handleLoadRecommended}
+        onImport={handleImportFromClaudeCode}
+        onSave={handleSave}
+        saving={saving}
+        toast={toast}
+        dirty={dirty}
+      />
+      {mode === "json" ? (
+        <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 300px)", minHeight: 320 }}>
+          <JsonCodeEditor fill value={editJson} onChange={setEditJson} error={saveError} />
         </div>
+      ) : (
+        <>
+          {recDiffKeys.length > 0 && (
+            <StNote kind="i" testId="settings-rec-diff">
+              <span>
+                {t("st.claude.recDiff", "{{n}} items differ from the recommended values: {{names}}.", {
+                  n: recDiffKeys.length,
+                  names: recDiffKeys.slice(0, 3).map((k) => t(`settings.f_${k}`, k)).join(", "),
+                })}
+              </span>{" "}
+              <Button type="button" size="sm" variant="outline" onClick={handleLoadRecommended}>{t("st.claude.viewDiff", "View differences")}</Button>
+            </StNote>
+          )}
+          {visibleSections.length === 0 && <div className="st-empty">{t("settings.searchNoMatch")}</div>}
+          {visibleSections.map((section, idx) => (
+            <StSec key={section.id} id={section.id} first={idx === 0} title={t(section.labelKey)}>
+              {renderSectionContent(section)}
+            </StSec>
+          ))}
+        </>
       )}
 
       {pickerOpen && (

@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { useReveal, makeRipple, JsonCodeEditor } from "../../shared";
+import { useReveal, JsonCodeEditor } from "../../shared";
 import { isImeComposing } from "../../../utils/ime";
 
 /** Toggle switch — shadcn Switch under the hood, legacy `active`/`onChange` props kept for callers */
@@ -128,46 +128,27 @@ export function FieldLabel({ field, t, style, nonDefault, onReset, highlight }: 
 }) {
   const translated = t(`settings.f_${field.key}`, field.label);
   return (
-    <label
-      style={{
-        flexShrink: 0,
-        width: S.labelW,
-        fontSize: F.label,
-        fontWeight: 500,
-        color: "var(--text-primary)",
-        lineHeight: 1.5,
-        paddingTop: 10,
-        ...style,
-      }}
-    >
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+    <label className="l" style={style}>
+      <b style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <Highlighted text={translated} query={highlight} />
         {nonDefault && onReset && (
-          <Button variant="outline"
+          <button
             type="button"
-            className="ripple"
-            onClick={(e) => { e.preventDefault(); makeRipple(e); onReset(); }}
+            className="st-tg w"
+            onClick={(e) => { e.preventDefault(); onReset(); }}
             title={t("settings.resetToDefault")}
             aria-label={t("settings.resetToDefault")}
-            style={{
-              display: "inline-flex", alignItems: "center", gap: 3,
-              padding: "1px 6px", borderRadius: 999, cursor: "pointer",
-              border: "1px solid var(--accent)", background: "transparent",
-              color: "var(--accent)", fontSize: 14, fontWeight: 600, lineHeight: 1.4,
-            }}
+            style={{ cursor: "pointer", border: 0 }}
           >
-            <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--accent)", flexShrink: 0 }} />
             {t("settings.reset")}
-          </Button>
+          </button>
         )}
-      </span>
-      <span style={{ display: "block", fontSize: F.hint, color: "var(--text-tertiary)", fontWeight: 400, marginTop: 3, fontFamily: '"SF Mono", "Fira Code", monospace' }}>
+      </b>
+      <small className="mono" style={{ fontSize: 14, color: "var(--muted-foreground)", marginTop: 1 }}>
         <Highlighted text={field.key} query={highlight} />
-      </span>
+      </small>
       {field.description && (
-        <span style={{ display: "block", fontWeight: 400, fontSize: F.hint, color: "var(--text-tertiary)", marginTop: 3, lineHeight: 1.5 }}>
-          {t(`settings.d_${field.key}`, field.description)}
-        </span>
+        <small>{t(`settings.d_${field.key}`, field.description)}</small>
       )}
     </label>
   );

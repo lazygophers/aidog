@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { notificationApi, type NotificationSettings } from "../../services/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { StSec } from "./st";
 
 type Persist = (f: (prev: NotificationSettings) => NotificationSettings) => void;
 
@@ -18,12 +19,11 @@ function Field({ label, value, onChange, placeholder, password }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string; password?: boolean;
 }) {
   return (
-    <label style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 14, minWidth: 180, flex: 1 }}>
-      <span className="text-secondary">{label}</span>
+    <label style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 180, flex: 1 }}>
+      <span className="st-hint" style={{ fontWeight: 600 }}>{label}</span>
       <Input
         className="input"
         type={password ? "password" : "text"}
-        style={{ fontSize: 14 }}
         value={value}
         placeholder={placeholder}
         onChange={e => onChange(e.target.value)}
@@ -63,14 +63,12 @@ function ChannelCard({ channel, settings, persist, test, setTest }: {
     : !!ch.webhook?.url;
 
   return (
-    <div id={`notif-channel-${channel}`} data-configured={configured ? "yes" : "no"}
-      className="glass-surface" style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+    <div id={`notif-channel-${channel}`} data-configured={configured ? "yes" : "no"} style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span style={{ fontSize: 14, fontWeight: 600 }}>
-          {t(`notif.channel.${channel}`, channel)}{configured ? "" : ` · ${t("notif.channels.bypass", "unconfigured = bypass")}`}
+        <span className={`st-tg ${configured ? "ok" : ""}`}>
+          {configured ? t("notif.channels.enabled", "Enabled") : t("notif.channels.bypass", "unconfigured = bypass")}
         </span>
-        <Button variant="ghost" size="sm" style={{ fontSize: 14, height: "auto", padding: "2px 8px" }}
-          disabled={test.busy} onClick={handleTest}>
+        <Button variant="outline" size="sm" disabled={test.busy} onClick={handleTest}>
           {test.busy ? t("notif.channels.testing", "Sending…") : t("notif.channels.test", "Test Send")}
         </Button>
       </div>
@@ -120,20 +118,28 @@ function ChannelCard({ channel, settings, persist, test, setTest }: {
 export function NotificationChannelsSection({ settings, persist }: { settings: NotificationSettings; persist: Persist }) {
   const { t } = useTranslation();
   const [tests, setTests] = useState<Record<string, TestState>>({});
+  const [active, setActive] = useState<ChannelKey>("webhook");
+  const ch = settings.channels;
+  const isConfigured = (c: ChannelKey) =>
+    c === "telegram" ? !!ch.telegram?.bot_token && !!ch.telegram?.chat_id
+    : c === "email" ? !!ch.email?.smtp_host && !!ch.email?.from && !!ch.email?.to
+    : !!(ch as Record<string, { url: string } | null>)[c]?.url;
   return (
-    <div className="glass-surface" style={{ padding: "14px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
-      <div>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t("notif.channels.title", "External Channels")}</div>
-        <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-          {t("notif.channels.desc", "Unconfigured = bypass; configured = enabled. Failed deliveries retry (≤3); records in inbox")}
-        </div>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {CHANNELS.map(c => (
-          <ChannelCard key={c} channel={c} settings={settings} persist={persist}
-            test={tests[c] ?? { busy: false }} setTest={t2 => setTests(prev => ({ ...prev, [c]: t2 }))} />
+    <StSec id="channels" title={t("notif.channels.title", "External Channels")} sub={t("notif.channels.desc", "Unconfigured = bypass; configured = enabled. Failed deliveries retry (≤3); records in inbox")}>
+      <div className="st-tab2" role="tablist">
+        {CHANNELS.map((c) => (
+          <button key={c} type="button" role="tab" aria-selected={active === c} className={active === c ? "on" : ""} onClick={() => setActive(c)} data-testid={`notif-channel-tab-${c}`}>
+            {t(`notif.channel.${c}`, c)}
+            <span className={`st-tg ${isConfigured(c) ? "ok" : ""}`}>{isConfigured(c) ? t("notif.channels.enabled", "Enabled") : t("notif.channels.bypassShort", "Bypass")}</span>
+          </button>
         ))}
       </div>
-    </div>
+      {CHANNELS.map((c) => (
+        <div key={c} hidden={active !== c}>
+          <ChannelCard channel={c} settings={settings} persist={persist}
+            test={tests[c] ?? { busy: false }} setTest={t2 => setTests(prev => ({ ...prev, [c]: t2 }))} />
+        </div>
+      ))}
+    </StSec>
   );
 }

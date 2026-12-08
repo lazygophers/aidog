@@ -22,6 +22,7 @@ import { F } from "../../domains/shared/tokens";
 import { useReveal } from "../../components/shared";
 import { IconClose } from "../../components/icons";
 import { Badge } from "@/components/ui/badge";
+import { StPageHead, StRow, StSec } from "../../components/settings/st";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -184,39 +185,43 @@ export function ModelInfoTab() {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%" }}>
-      <div className="glass-surface hover-lift" style={{ padding: "12px 20px", display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ fontSize: F.small, fontWeight: 600 }}>{t("modelInfo.fallback")}</span>
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <label style={{ fontSize: F.small, color: "var(--text-secondary)" }}>{t("modelInfo.input")}</label>
+    <div data-testid="model-info">
+      <StPageHead
+        title={t("appSettings.modelInfoTab")}
+        sub={t("st.pricing.sub", "Built-in read-only model and price catalog, used for cost estimates and routing; it updates with the app and installed platform plugins, with no remote sync.")}
+      />
+      <StSec id="fallback" first title={t("modelInfo.fallback")} sub={t("st.pricing.fallbackDesc", "Used to estimate cost when a platform has no entry for a model; entries priced at 0 and not marked free fall back too.")}>
+        <StRow title={t("st.pricing.fallbackRow", "Fallback price $ / M tokens")}>
           <Input
             type="number" min={0} step={0.1}
             value={settings.fallback_input_price}
+            aria-label={t("modelInfo.input")}
             onChange={(e) => updateSettings({ fallback_input_price: Math.max(0, Number(e.target.value)) })}
-            style={{ width: 70, padding: "3px 6px", fontSize: F.small, height: 30 }}
+            style={{ width: 96 }}
           />
-        </div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <label style={{ fontSize: F.small, color: "var(--text-secondary)" }}>{t("modelInfo.output")}</label>
+          <span className="st-hint">{t("modelInfo.input")}</span>
           <Input
             type="number" min={0} step={0.1}
             value={settings.fallback_output_price}
+            aria-label={t("modelInfo.output")}
             onChange={(e) => updateSettings({ fallback_output_price: Math.max(0, Number(e.target.value)) })}
-            style={{ width: 70, padding: "3px 6px", fontSize: F.small, height: 30 }}
+            style={{ width: 96 }}
           />
-        </div>
-      </div>
+          <span className="st-hint">{t("modelInfo.output")}</span>
+        </StRow>
+      </StSec>
 
+      <StSec id="catalog" title={t("st.pricing.catalog", "Model catalog")}>
       {/* 筛选栏（两个 tab 共用；平台维度下平台下拉退化为左侧平台列表的选中态） */}
-      <div ref={filterCard.ref} className={`glass-surface hover-lift reveal${filterCard.shown ? " in" : ""}`} style={{ padding: "10px 16px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+      <div ref={filterCard.ref} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", margin: "6px 0 10px" }}>
         <Input
           placeholder={t("modelInfo.searchPlaceholder")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          style={{ flex: "1 1 180px", fontSize: F.small, padding: "6px 10px", height: 32 }}
+          style={{ flex: "1 1 180px" }}
         />
         <Select value={platformFilter || NONE} onValueChange={(v) => setPlatformFilter(v === NONE ? "" : v)}>
-          <SelectTrigger style={{ fontSize: F.small, padding: "6px 8px", width: 160, height: 32 }}>
+          <SelectTrigger style={{ width: 170 }}>
             <SelectValue placeholder={t("modelInfo.allPlatforms")} />
           </SelectTrigger>
           <SelectContent>
@@ -227,7 +232,7 @@ export function ModelInfoTab() {
           </SelectContent>
         </Select>
         <Select value={capabilityFilter || NONE} onValueChange={(v) => setCapabilityFilter(v === NONE ? "" : v)}>
-          <SelectTrigger style={{ fontSize: F.small, padding: "6px 8px", width: 140, height: 32 }}>
+          <SelectTrigger style={{ width: 150 }}>
             <SelectValue placeholder={t("modelInfo.allCapabilities")} />
           </SelectTrigger>
           <SelectContent>
@@ -237,12 +242,12 @@ export function ModelInfoTab() {
             ))}
           </SelectContent>
         </Select>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: F.small }}>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14 }}>
           <Switch checked={officialOnly} onCheckedChange={setOfficialOnly} />
           {t("modelInfo.officialOnly")}
         </label>
         {hasFilter && (
-          <Button variant="ghost" onClick={clearFilter} style={{ fontSize: F.small, padding: "4px 8px", height: "auto", color: "var(--text-tertiary)" }}>
+          <Button variant="ghost" size="sm" onClick={clearFilter}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><IconClose size={11} /> {t("modelInfo.clearFilter")}</span>
           </Button>
         )}
@@ -251,9 +256,7 @@ export function ModelInfoTab() {
       {loading ? (
         <div className="text-secondary" style={{ padding: 20 }}>{t("status.loading")}</div>
       ) : groups.length === 0 ? (
-        <div className="glass-surface" style={{ padding: 40, textAlign: "center" }}>
-          <div className="text-tertiary" style={{ fontSize: F.hint }}>{t("modelInfo.empty")}</div>
-        </div>
+        <div className="st-empty" style={{ textAlign: "center" }}>{t("modelInfo.empty")}</div>
       ) : (
         <Tabs value={pageTab.tab} onValueChange={(v) => pageTab.setTab(v)}>
           <TabsList>
@@ -264,8 +267,8 @@ export function ModelInfoTab() {
 
           <TabsContent value="models">
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="glass-surface" style={{ overflow: "auto" }}>
-                <Table className="glass-table" style={{ fontSize: F.hint }}>
+              <div className="st-tw">
+                <Table style={{ fontSize: F.small }}>
                   <TableHeader>
                     <TableRow>
                       <Th>{t("modelInfo.colModel")}</Th>
@@ -320,9 +323,11 @@ export function ModelInfoTab() {
         </Tabs>
       )}
 
+      </StSec>
+
       <ModelDetailDialog group={selectedGroup} labelMap={labelMap} pricingOnly={pricingOnly} onClose={() => setSelected(null)} />
 
-      {message && <div className="toast">{message}</div>}
+      {message && <div className="st-hint">{message}</div>}
     </div>
   );
 }
@@ -341,7 +346,7 @@ function ModelRow({ group, labelMap, onOpen }: {
 
   return (
     <TableRow
-      className="hover-lift"
+      
       style={{ cursor: "pointer" }}
       onClick={onOpen}
       title={group.canonical_model}
@@ -394,7 +399,7 @@ function PlatformPane({ platformCodes, byPlatform, labelMap, active, onSelect, q
 
   return (
     <div style={{ display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
-      <div className="glass-surface" style={{ flex: "0 0 220px", maxHeight: 520, overflow: "auto", padding: 6 }}>
+      <div style={{ flex: "0 0 220px", maxHeight: 520, overflow: "auto", padding: 6, borderInlineEnd: "1px solid var(--border)" }}>
         {visibleCodes.map(code => (
           <button
             key={code}
@@ -420,13 +425,13 @@ function PlatformPane({ platformCodes, byPlatform, labelMap, active, onSelect, q
         ))}
       </div>
 
-      <div className="glass-surface" style={{ flex: "1 1 420px", overflow: "auto" }}>
+      <div className="st-tw" style={{ flex: "1 1 420px" }}>
         {current === null ? (
           <div className="text-tertiary" style={{ padding: 30, textAlign: "center", fontSize: F.hint }}>
             {t("modelInfo.selectPlatform")}
           </div>
         ) : (
-          <Table className="glass-table" style={{ fontSize: F.hint }}>
+          <Table style={{ fontSize: F.small }}>
             <TableHeader>
               <TableRow>
                 <Th>{t("modelInfo.colModel")}</Th>
@@ -440,7 +445,7 @@ function PlatformPane({ platformCodes, byPlatform, labelMap, active, onSelect, q
               {entries.map(e => {
                 const price = parsePriceData(e.price_data);
                 return (
-                  <TableRow key={e.model_id} className="hover-lift">
+                  <TableRow key={e.model_id} >
                     <Td>
                       <ModelNameCell canonicalModel={e.canonical_model} />
                     </Td>

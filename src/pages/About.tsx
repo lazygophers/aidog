@@ -12,7 +12,7 @@ import { UpdatePromptModal } from "../components/UpdatePromptModal";
 import { IconGlobe } from "../components/icons";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "../utils/formatters";
-import { useReveal, makeRipple } from "../components/shared";
+import { StNote, StRow, StSec } from "../components/settings/st";
 
 type UpdateState = "idle" | "checking" | "uptodate" | "error";
 
@@ -46,12 +46,6 @@ export function About() {
   const [cliErr, setCliErr] = useState("");
   const [cliPendingTool, setCliPendingTool] = useState<CliTool | null>(null);
 
-  // 萤火虫动效：4 区块 reveal 错峰（0/80/160/240ms）。
-  const revealVersion = useReveal<HTMLDivElement>(0);
-  const revealUpdate = useReveal<HTMLDivElement>(80);
-  const revealGithub = useReveal<HTMLDivElement>(160);
-  const revealCli = useReveal<HTMLDivElement>(240);
-  const revealDbKey = useReveal<HTMLDivElement>(320);
 
   // ─── 数据库密钥（SQLCipher master key；管理员验证后才显示）──────────
   const [dbKey, setDbKey] = useState("");
@@ -229,385 +223,177 @@ export function About() {
     { key: "reportIssue", label: t("about.reportIssue", "Report Issue") },
   ];
 
+  const toolLabel = (name: string) => {
+    const label = CLI_TOOL_LABELS[name as CliTool];
+    return label ? t(label.key, label.fallback) : name;
+  };
+  const conflictNotes = cliConflicts.filter((c) => c.installations.length > 0);
+  const rootStyle = { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" } as const;
+
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 20,
-        width: "100%",
-        maxWidth: 1200,
-        margin: "0 auto",
-        boxSizing: "border-box",
-        minWidth: 0,
-      }}
-    >
-      <div className="section-header">
-        <div style={{ flex: 1 }}>
-          <div className="section-title">{t("about.title", "About")}</div>
-          <div className="section-desc">{t("about.subtitle", "Version info and project links")}</div>
-        </div>
-      </div>
-
-      {/* 版本信息 */}
-      <div ref={revealVersion.ref} className={`glass-surface hover-lift reveal${revealVersion.shown ? " in" : ""}`} style={{ padding: "8px 20px" }}>
-        {rows.length === 0 ? (
-          <div style={{ padding: "16px 0", fontSize: 14, color: "var(--text-secondary)" }}>
-            {t("status.loading", "Loading...")}
-          </div>
-        ) : (
-          rows.map((r, i) => (
-            <div
-              key={r.label}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "12px 0",
-                borderTop: i === 0 ? "none" : "1px solid var(--border)",
-                gap: 16,
-                minWidth: 0,
-              }}
-            >
-              <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", flex: "0 0 auto" }}>{r.label}</div>
-              <div
-                style={{
-                  fontSize: 14,
-                  color: "var(--text-secondary)",
-                  wordBreak: "break-all",
-                  textAlign: "end",
-                  flex: 1,
-                  minWidth: 0,
-                  fontFamily: r.mono
-                    ? "ui-monospace, SFMono-Regular, Menlo, monospace"
-                    : undefined,
-                }}
-              >
-                {r.value}
-              </div>
+    <div className="st-sheet st-nonav" data-testid="about-page">
+      <div className="st-main">
+        <div className="st-w">
+          <div className="ab" style={{ display: "grid", gridTemplateColumns: "auto minmax(0,1fr) auto", gap: 22, alignItems: "center", paddingBottom: 22 }}>
+            <span style={{ width: 76, height: 76, borderRadius: 22, background: "linear-gradient(135deg,var(--chart-3,#EE8460),var(--chart-7,#8D6AE6))", display: "grid", placeItems: "center", color: "#fff", fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 36, boxShadow: "0 10px 30px -10px color-mix(in srgb, var(--chart-7,#8D6AE6) 70%, transparent)" }} aria-hidden>A</span>
+            <div>
+              <h1 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 34, lineHeight: 1.1, letterSpacing: "-.03em", fontWeight: 700 }}>
+                AiDog{info && <span style={{ color: "var(--muted-foreground)" }}> {info.app_version}</span>}
+              </h1>
+              <p style={{ margin: "6px 0 0", color: "var(--text-secondary)" }}>{t("about.subtitle", "Version info and project links")}</p>
             </div>
-          ))
-        )}
-      </div>
-
-      {/* 检查更新 */}
-      <div ref={revealUpdate.ref} className={`glass-surface hover-lift reveal${revealUpdate.shown ? " in" : ""}`} style={{ padding: "16px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
-            {t("about.updateTitle", "Software Update")}
-          </div>
-          {updStatusText && (
-            <div style={{ fontSize: 14, color: updState === "error" ? "var(--color-danger)" : "var(--text-secondary)", wordBreak: "break-all" }}>
-              {updStatusText}
-            </div>
-          )}
-        </div>
-        {/* 票 10：自动更新换的是本机安装包，只有桌面壳有意义。浏览器形态下按钮必然报错，
-            换成一句说明，别给一个点了只会失败的按钮。 */}
-        {isTauri() ? (
-          <Button
-            variant="default"
-            className="ripple"
-            disabled={updBusy}
-            onClick={(e) => { makeRipple(e); handleCheckUpdate(); }}
-          >
-            {updBusy ? t("about.checking", "Checking…") : t("about.checkUpdate", "Check for Updates")}
-          </Button>
-        ) : (
-          <div style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-            {t("about.updateDesktopOnly", "No update check in the browser — upgrade the kernel on the machine it runs on")}
-          </div>
-        )}
-      </div>
-
-      {/* GitHub 链接 */}
-      <div ref={revealGithub.ref} className={`glass-surface hover-lift reveal${revealGithub.shown ? " in" : ""}`} style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
-          {t("about.githubTitle", "GitHub")}
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          {linkBtns.map((b) => (
-            <Button
-              variant="default"
-              className="ripple"
-              key={b.key}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, height: "auto", padding: "6px 12px" }}
-              onClick={(e) => { makeRipple(e); openUrl(GITHUB_LINKS[b.key]); }}
-            >
-              <IconGlobe size={14} />
-              {b.label}
-            </Button>
-          ))}
-        </div>
-        <div style={{ fontSize: 14, color: "var(--text-tertiary)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
-          {GITHUB_REPO}
-        </div>
-      </div>
-
-      {/* 数据库密钥：管理员验证后显示（SQLCipher master key，供 sqlcipher 工具开库） */}
-      <div ref={revealDbKey.ref} className={`glass-surface hover-lift reveal${revealDbKey.shown ? " in" : ""}`} style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }} data-testid="about-db-key">
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
-              {t("about.dbKey.title", "Database key")}
-            </div>
-            <div style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-              {t("about.dbKey.desc", "Encryption key of the local database (SQLite / SQLCipher); shown after admin verification")}
-            </div>
-          </div>
-          {!dbKey && (
-            <Button onClick={(e) => { makeRipple(e); void handleRevealDbKey(); }} disabled={dbKeyBusy}>
-              {dbKeyBusy ? t("status.loading") : t("about.dbKey.reveal", "Verify & show")}
-            </Button>
-          )}
-        </div>
-        {dbKey && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <code data-testid="about-db-key-value" style={{ flex: 1, minWidth: 0, fontSize: 14, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", wordBreak: "break-all", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--bg-glass, rgba(127,127,127,.06))" }}>{dbKey}</code>
-            <Button variant="outline" onClick={() => void navigator.clipboard.writeText(dbKey)}>{t("action.copy", "Copy")}</Button>
-          </div>
-        )}
-        {dbKey && (
-          <div style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-            {t("about.dbKey.hint", "To open with sqlcipher: ")}<code style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{t("about.dbKey.pragma", "PRAGMA key = \"x'{key}'\"")}</code>
-          </div>
-        )}
-        {dbKeyErr && (
-          <div className="toast" style={{ fontSize: 14, wordBreak: "break-all", color: "var(--color-danger)" }}>
-            {t("about.dbKey.fail", "Verification failed or cancelled")}
-          </div>
-        )}
-      </div>
-
-      {/* 本地环境：Claude Code / Codex CLI */}
-      <div ref={revealCli.ref} className={`glass-surface hover-lift reveal${revealCli.shown ? " in" : ""}`} style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
-              {t("about.localEnv.title", "Local Environment")}
-            </div>
-            <div style={{ fontSize: 14, color: "var(--text-secondary)" }}>
-              {t("about.localEnv.subtitle", "Claude Code / Codex CLI / pi installation status")}
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Button
-              variant="default"
-              className="ripple"
-              style={{ fontSize: 14, padding: "6px 12px", height: "auto" }}
-              disabled={cliBusy !== ""}
-              onClick={(e) => { makeRipple(e); handleCliCheck(); }}
-            >
-              {cliBusy === "check" ? t("about.localEnv.checking", "Checking…") : t("about.localEnv.check", "Check Versions")}
-            </Button>
-            <Button
-              variant="default"
-              className="ripple"
-              style={{ fontSize: 14, padding: "6px 12px", height: "auto" }}
-              disabled={cliBusy !== ""}
-              onClick={(e) => { makeRipple(e); handleCliDiagnose(); }}
-            >
-              {cliBusy === "diagnose" ? t("about.localEnv.diagnosing", "Diagnosing…") : t("about.localEnv.diagnose", "Diagnose Conflicts")}
-            </Button>
-          </div>
-        </div>
-
-        {cliTools.map((s) => {
-          const st = cliStatusText(s);
-          const conflict = conflictFor(s.name);
-          const isPending = cliPendingTool === s.name;
-          return (
-            <div
-              key={s.name}
-              style={{
-                padding: "12px 0",
-                borderTop: "1px solid var(--border)",
-                display: "flex",
-                flexDirection: "column",
-                gap: 8,
-                minWidth: 0,
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
-                    {(() => {
-                      const label = CLI_TOOL_LABELS[s.name as CliTool];
-                      return t(label.key, label.fallback);
-                    })()}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 14,
-                      padding: "2px 8px",
-                      borderRadius: 4,
-                      color: st.color,
-                      background: "var(--bg-glass)",
-                    }}
-                  >
-                    {st.text}
-                  </span>
-                </div>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {!s.installed && (
-                    <Button
-                      variant="default"
-                      className="ripple"
-                      style={{ fontSize: 14, padding: "4px 10px", height: "auto" }}
-                      disabled={cliBusy !== "" || isPending}
-                      onClick={(e) => { makeRipple(e); handleCliInstall(s.name as CliTool); }}
-                    >
-                      {cliBusy === "install" && isPending
-                        ? t("about.localEnv.installing", "Installing…")
-                        : t("about.localEnv.install", "Install")}
-                    </Button>
-                  )}
-                  {s.installed && !s.broken && s.has_update === true && (
-                    <Button
-                      variant="default"
-                      className="ripple"
-                      style={{ fontSize: 14, padding: "4px 10px", height: "auto" }}
-                      disabled={cliBusy !== "" || isPending}
-                      onClick={(e) => { makeRipple(e); handleCliUpgrade(s.name as CliTool); }}
-                    >
-                      {cliBusy === "upgrade" && isPending
-                        ? t("about.localEnv.upgrading", "Upgrading…")
-                        : t("about.localEnv.upgrade", "Upgrade")}
-                    </Button>
-                  )}
-                  {s.broken && (
-                    <Button
-                      variant="default"
-                      className="ripple"
-                      style={{ fontSize: 14, padding: "4px 10px", height: "auto" }}
-                      disabled={cliBusy !== "" || isPending}
-                      onClick={(e) => { makeRipple(e); handleCliUpgrade(s.name as CliTool); }}
-                      title={t("about.localEnv.brokenHint", "Broken, try reinstall to repair")}
-                    >
-                      {cliBusy === "upgrade" && isPending
-                        ? t("about.localEnv.upgrading", "Upgrading…")
-                        : t("about.localEnv.repair", "Repair")}
-                    </Button>
-                  )}
-                </div>
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 14, color: "var(--text-secondary)" }}>
-                <div>
-                  <span style={{ color: "var(--text-tertiary)" }}>{t("about.localEnv.version", "Version")}: </span>
-                  <span style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
-                    {s.version || (s.installed ? t("about.localEnv.unknown", "unknown") : "—")}
-                  </span>
-                  {s.latest_version && (
-                    <span style={{ marginLeft: 8, color: "var(--color-success)" }}>
-                      {t("about.localEnv.latest", "Latest {{version}}", { version: s.latest_version })}
-                    </span>
-                  )}
-                </div>
-                <div style={{ wordBreak: "break-all" }}>
-                  <span style={{ color: "var(--text-tertiary)" }}>{t("about.localEnv.path", "Path")}: </span>
-                  <span style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
-                    {s.path || "—"}
-                  </span>
-                </div>
-              </div>
-
-              {/* 冲突诊断结果 */}
-              {conflict && conflict.installations.length > 0 && (
-                <div
-                  style={{
-                    marginTop: 4,
-                    padding: 10,
-                    borderRadius: 8,
-                    border: conflict.is_conflicting
-                      ? "1px solid var(--color-warning)"
-                      : "1px solid var(--border)",
-                    background: conflict.is_conflicting
-                      ? "color-mix(in srgb, var(--color-warning) 8%, transparent)"
-                      : "var(--bg-glass)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 6,
-                    minWidth: 0,
-                    overflowX: "auto",
-                  }}
-                >
-                  <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
-                    {t("about.localEnv.installations", "{{count}} installation(s)", { count: conflict.installations.length })}
-                    {conflict.is_conflicting && (
-                      <span style={{ color: "var(--color-warning)", marginLeft: 6 }}>
-                        {t("about.localEnv.conflict", "Conflict")}
-                      </span>
-                    )}
-                  </div>
-                  {conflict.installations.map((inst, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        display: "flex",
-                        gap: 8,
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        fontSize: 14,
-                        color: "var(--text-secondary)",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                          wordBreak: "break-all",
-                        }}
-                      >
-                        {inst.path}
-                      </span>
-                      <span
-                        style={{
-                          padding: "1px 6px",
-                          borderRadius: 3,
-                          background: "var(--bg-glass)",
-                          color: "var(--text-secondary)",
-                        }}
-                      >
-                        {inst.source}
-                      </span>
-                      {inst.version && (
-                        <span style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
-                          v{inst.version}
-                        </span>
-                      )}
-                      {!inst.runnable && (
-                        <span style={{ color: "var(--color-danger)" }}>
-                          {t("about.localEnv.broken", "Broken")}
-                        </span>
-                      )}
-                      {inst.is_path_default && (
-                        <span style={{ color: "var(--color-success)" }}>
-                          {t("about.localEnv.pathDefault", "PATH default")}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                  {conflict.suggestion && (
-                    <div style={{ fontSize: 14, color: "var(--text-secondary)", marginTop: 2 }}>
-                      <span style={{ color: "var(--text-tertiary)" }}>{t("about.localEnv.suggestion", "Suggestion")}: </span>
-                      {conflict.suggestion}
-                    </div>
-                  )}
-                </div>
+            <div className="acts" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {updState === "uptodate" && <span className="st-tg ok">{updStatusText}</span>}
+              {updState === "error" && <span className="st-tg e" style={{ wordBreak: "break-all" }}>{updStatusText}</span>}
+              {updState === "checking" && <span className="st-hint">{updStatusText}</span>}
+              {/* 票 10：自动更新换的是本机安装包，只有桌面壳有意义。浏览器形态下按钮必然报错，
+                  换成一句说明，别给一个点了只会失败的按钮。 */}
+              {isTauri() ? (
+                <Button variant="default" disabled={updBusy} onClick={handleCheckUpdate}>
+                  {updBusy ? t("about.checking", "Checking…") : t("about.checkUpdate", "Check for Updates")}
+                </Button>
+              ) : (
+                <span className="st-hint">{t("about.updateDesktopOnly", "No update check in the browser — upgrade the kernel on the machine it runs on")}</span>
               )}
             </div>
-          );
-        })}
+          </div>
 
-        {cliMsg && (
-          <div className="toast" style={{ fontSize: 14, wordBreak: "break-all", color: "var(--color-success)" }}>
-            {cliMsg}
-          </div>
-        )}
-        {cliErr && (
-          <div className="toast" style={{ fontSize: 14, wordBreak: "break-all", color: "var(--color-danger)" }}>
-            {cliErr}
-          </div>
-        )}
+          <StSec id="version" first title={t("st.about.versionInfo", "Version information")}>
+            {rows.length === 0 ? (
+              <div className="st-empty">{t("status.loading", "Loading...")}</div>
+            ) : (
+              <div className="st-kv">
+                {rows.map((r) => (
+                  <div key={r.label}>
+                    <small>{r.label}</small>
+                    <b className={r.mono ? "mono" : ""}>{r.value}</b>
+                  </div>
+                ))}
+              </div>
+            )}
+          </StSec>
+
+          <StSec
+            id="env"
+            title={t("about.localEnv.title", "Local Environment")}
+            sub={t("about.localEnv.subtitle", "Claude Code / Codex CLI / pi installation status")}
+          >
+            <div className="st-tw">
+              <table className="st-tb">
+                <thead>
+                  <tr>
+                    <th>{t("st.about.tool", "Tool")}</th>
+                    <th>{t("st.about.status", "Status")}</th>
+                    <th>{t("about.localEnv.version", "Version")}</th>
+                    <th>{t("st.about.latest", "Latest")}</th>
+                    <th>{t("about.localEnv.path", "Path")}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {cliTools.map((s) => {
+                    const st = cliStatusText(s);
+                    const conflict = conflictFor(s.name);
+                    const isPending = cliPendingTool === s.name;
+                    return (
+                      <tr key={s.name}>
+                        <td><b>{toolLabel(s.name)}</b></td>
+                        <td>
+                          <span className={`st-tg ${!s.installed ? "" : s.broken ? "e" : s.conflict ? "w" : "ok"}`}>{st.text}</span>
+                          {conflict && conflict.installations.length > 0 && (
+                            <span className="st-hint" style={{ marginInlineStart: 6 }}>{t("about.localEnv.installations", "{{count}} installation(s)", { count: conflict.installations.length })}</span>
+                          )}
+                        </td>
+                        <td className="mono">{s.version || (s.installed ? t("about.localEnv.unknown", "unknown") : "—")}</td>
+                        <td className="mono">{s.latest_version || "—"}</td>
+                        <td className="mono" style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis" }} title={s.path || undefined}>{s.path || "—"}</td>
+                        <td className="r">
+                          {!s.installed && (
+                            <Button size="sm" disabled={cliBusy !== "" || isPending} onClick={() => handleCliInstall(s.name as CliTool)}>
+                              {cliBusy === "install" && isPending ? t("about.localEnv.installing", "Installing…") : t("about.localEnv.install", "Install")}
+                            </Button>
+                          )}
+                          {s.installed && !s.broken && s.has_update === true && (
+                            <Button size="sm" variant="outline" disabled={cliBusy !== "" || isPending} onClick={() => handleCliUpgrade(s.name as CliTool)}>
+                              {cliBusy === "upgrade" && isPending ? t("about.localEnv.upgrading", "Upgrading…") : t("about.localEnv.upgrade", "Upgrade")}
+                            </Button>
+                          )}
+                          {s.broken && (
+                            <Button size="sm" variant="outline" disabled={cliBusy !== "" || isPending} onClick={() => handleCliUpgrade(s.name as CliTool)} title={t("about.localEnv.brokenHint", "Broken, try reinstall to repair")}>
+                              {cliBusy === "upgrade" && isPending ? t("about.localEnv.upgrading", "Upgrading…") : t("about.localEnv.repair", "Repair")}
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {conflictNotes.map((c) => (
+              <StNote key={c.tool} kind={c.is_conflicting ? "w" : "i"}>
+                <b>{toolLabel(c.tool)}</b> · {t("about.localEnv.installations", "{{count}} installation(s)", { count: c.installations.length })}
+                {c.installations.map((inst, idx) => (
+                  <div key={idx} style={rootStyle}>
+                    <span className="mono" style={{ wordBreak: "break-all" }}>{inst.path}</span>
+                    <span className="st-tg">{inst.source}</span>
+                    {inst.version && <span className="mono">v{inst.version}</span>}
+                    {!inst.runnable && <span className="st-tg e">{t("about.localEnv.broken", "Broken")}</span>}
+                    {inst.is_path_default && <span className="st-tg ok">{t("about.localEnv.pathDefault", "PATH default")}</span>}
+                  </div>
+                ))}
+                {c.suggestion && <div><span className="st-hint">{t("about.localEnv.suggestion", "Suggestion")}: </span>{c.suggestion}</div>}
+              </StNote>
+            ))}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+              <Button size="sm" variant="outline" disabled={cliBusy !== ""} onClick={handleCliCheck}>
+                {cliBusy === "check" ? t("about.localEnv.checking", "Checking…") : t("about.localEnv.check", "Check Versions")}
+              </Button>
+              <Button size="sm" variant="outline" disabled={cliBusy !== ""} onClick={handleCliDiagnose}>
+                {cliBusy === "diagnose" ? t("about.localEnv.diagnosing", "Diagnosing…") : t("about.localEnv.diagnose", "Diagnose Conflicts")}
+              </Button>
+            </div>
+            {cliMsg && <StNote kind="g">{cliMsg}</StNote>}
+            {cliErr && <StNote kind="e">{cliErr}</StNote>}
+          </StSec>
+
+          {/* 数据库密钥：管理员验证后显示（SQLCipher master key，供 sqlcipher 工具开库） */}
+          <StSec id="dbkey" title={t("about.dbKey.title", "Database key")} testId="about-db-key">
+            <StRow
+              title={t("about.dbKey.title", "Database key")}
+              desc={t("about.dbKey.desc", "Encryption key of the local database (SQLite / SQLCipher); shown after admin verification")}
+            >
+              {!dbKey && (
+                <Button variant="outline" onClick={() => void handleRevealDbKey()} disabled={dbKeyBusy}>
+                  {dbKeyBusy ? t("status.loading") : t("about.dbKey.reveal", "Verify & show")}
+                </Button>
+              )}
+            </StRow>
+            {dbKey && (
+              <>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <code className="st-cb" data-testid="about-db-key-value" style={{ flex: 1, minWidth: 0, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{dbKey}</code>
+                  <Button variant="outline" onClick={() => void navigator.clipboard.writeText(dbKey)}>{t("action.copy", "Copy")}</Button>
+                </div>
+                <div className="st-hint" style={{ marginTop: 6 }}>
+                  {t("about.dbKey.hint", "To open with sqlcipher: ")}<code className="mono">{t("about.dbKey.pragma", "PRAGMA key = \"x'{key}'\"")}</code>
+                </div>
+              </>
+            )}
+            {dbKeyErr && <StNote kind="e">{t("about.dbKey.fail", "Verification failed or cancelled")}</StNote>}
+          </StSec>
+
+          <StSec id="links" title={t("st.about.links", "Project links")} sub={GITHUB_REPO}>
+            <div className="st-chips" style={{ paddingTop: 8 }}>
+              {linkBtns.map((b) => (
+                <button key={b.key} type="button" className="st-chip" onClick={() => openUrl(GITHUB_LINKS[b.key])}>
+                  <IconGlobe size={14} />
+                  {b.label}
+                </button>
+              ))}
+            </div>
+          </StSec>
+        </div>
       </div>
 
       {pendingUpdate && (

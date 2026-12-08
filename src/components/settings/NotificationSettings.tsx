@@ -5,7 +5,6 @@
 // 「按类型配置」已移除（仅保留逐 Hook 事件触发）；单 group 注入按钮已删（API 仍保留: injectHooks/removeHooks）。
 
 import { useState, useEffect, useRef } from "react";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "../../services/platform";
 import {
@@ -21,30 +20,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { useReveal, makeRipple, PiUnsupportedNote } from "../../components/shared";
-
-// ponytail: 单卡片包装 — 每实例独立 useReveal (React 规则禁 map 内条件 hook),
-// 替代直接调 hook。hover-lift + reveal 萤火虫入场 (stagger idx*60)。
-function NotifSectionCard({
-  staggerMs,
-  style,
-  children,
-}: {
-  staggerMs: number;
-  style?: React.CSSProperties;
-  children: ReactNode;
-}) {
-  const { ref, shown } = useReveal<HTMLDivElement>(staggerMs);
-  return (
-    <div
-      ref={ref}
-      className={`glass-surface glass-highlight hover-lift reveal${shown ? " in" : ""}`}
-      style={style}
-    >
-      {children}
-    </div>
-  );
-}
+import { PiUnsupportedNote } from "../../components/shared";
+import { StDialogMenu, StNote, StPageHead, StRow, StSec } from "./st";
 
 // 与 api.ts 契约对齐（禁裸 string）；web_speech 已移除（issue #344）。
 const TTS_BACKENDS: TtsBackend[] = ["cross_platform", "mac_say"];
@@ -272,239 +249,125 @@ export function NotificationSettingsTab({ onEnabledChanged }: { onEnabledChanged
     );
   }
 
+  const retention = settings.inbox_retention_days ?? 7;
+  const cleanupOn = retention > 0;
+  const dim = { opacity: settings.enabled ? 1 : 0.55 } as const;
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      {/* 总开关 */}
-      <NotifSectionCard
-        staggerMs={0}
-        style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}
-      >
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("notif.masterToggle", "Notifications")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("notif.masterToggleDesc", "When off, all notification dispatch is bypassed")}
-          </div>
-        </div>
-        <Switch
-          checked={settings.enabled}
-          onCheckedChange={() => persist(prev => ({ ...prev, enabled: !prev.enabled }))}
-        />
-      </NotifSectionCard>
+    <div data-testid="notification-settings">
+      <StPageHead
+        title={t("appSettings.notificationsTab")}
+        sub={t("st.notif.sub", "System popups, alert sounds, voice announcements and external channels. Rules in the inbox combine channels as a union.")}
+        acts={
+          <StDialogMenu
+            testId="notif-more"
+            items={[
+              {
+                key: "events",
+                label: t("st.notif.events", "Per-hook event triggers"),
+                title: t("st.notif.events", "Per-hook event triggers"),
+                content: <NotificationEventList perEvent={settings.per_event} disabled={hooksDisabled} onUpdate={updateEvent} />,
+              },
+            ]}
+          />
+        }
+      />
 
-      {/* 免打扰总闸（票 04）：压掉打断性渠道（弹窗/提示音/TTS/外部），收件箱照落；规则可穿透 */}
-      <NotifSectionCard
-        staggerMs={40}
-        style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}
-      >
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("notif.dnd", "Do Not Disturb")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("notif.dndDesc", "Suppresses popup/sound/TTS/external channels; inbox still records. Rules can pierce DND")}
-          </div>
+      <StSec id="local" first title={t("st.notif.local", "Master switch and local channels")}>
+        <StRow title={t("notif.masterToggle", "Notifications")} desc={t("notif.masterToggleDesc", "When off, all notification dispatch is bypassed")}>
+          <Switch checked={settings.enabled} onCheckedChange={() => persist(prev => ({ ...prev, enabled: !prev.enabled }))} />
+        </StRow>
+        {/* 免打扰总闸（票 04）：压掉打断性渠道（弹窗/提示音/TTS/外部），收件箱照落；规则可穿透 */}
+        <StRow title={t("notif.dnd", "Do Not Disturb")} desc={t("notif.dndDesc", "Suppresses popup/sound/TTS/external channels; inbox still records. Rules can pierce DND")}>
+          <Switch checked={settings.dnd_enabled} onCheckedChange={() => persist(prev => ({ ...prev, dnd_enabled: !prev.dnd_enabled }))} />
+        </StRow>
+        <div style={dim}>
+          <StRow title={t("notif.ttsToggle", "Voice Announcements")} desc={t("notif.ttsToggleDesc", "Read out notification content per type when enabled")}>
+            <Switch checked={settings.tts_enabled} onCheckedChange={() => persist(prev => ({ ...prev, tts_enabled: !prev.tts_enabled }))} />
+            {settings.tts_enabled && (
+              <Select value={settings.tts_backend} onValueChange={(v) => persist(prev => ({ ...prev, tts_backend: v as TtsBackend }))}>
+                <SelectTrigger style={{ width: 180 }} aria-label={t("notif.ttsBackendLabel", "TTS Backend")}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {TTS_BACKENDS.map((b) => (
+                    <SelectItem key={b} value={b}>{ttsBackendLabel(t, b)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </StRow>
+          {/* 通道独立测试：绕过 dispatch 直接触发某通道，便于诊断（语音后端 / 弹窗权限 / 系统提示音 / 端到端） */}
+          <StRow title={t("notif.testChannels", "Channel test")}>
+            <Button size="sm" variant="outline" onClick={handleTestTts} disabled={!settings.enabled} title={t("notif.testTtsTip", "Test voice only")}>{t("notif.testTtsLabel", "Voice")}</Button>
+            <Button size="sm" variant="outline" onClick={handleTestPopup} disabled={!settings.enabled} title={t("notif.testPopupTip", "Test system popup only")}>{t("notif.testPopupLabel", "Popup")}</Button>
+            <Button size="sm" variant="outline" onClick={handleTestBeep} disabled={!settings.enabled} title={t("notif.testBeepTip", "Test system beep only")}>{t("notif.testBeepLabel", "Beep")}</Button>
+            <Button size="sm" variant="outline" onClick={handleTest} disabled={!settings.enabled}>{t("notif.test", "Test")}</Button>
+          </StRow>
         </div>
-        <Switch
-          checked={settings.dnd_enabled}
-          onCheckedChange={() => persist(prev => ({ ...prev, dnd_enabled: !prev.dnd_enabled }))}
-        />
-      </NotifSectionCard>
+        {/* macOS 授权引导：通知静默不出现时，一键打开系统通知设置允许 aidog。仅 macOS 显示。 */}
+        {IS_MACOS && (
+          <StNote kind="i">
+            <span>{t("notif.permGuideTitle", "Not receiving system notifications?")} {t("notif.permGuideDesc", "You may need to allow aidog to send notifications in System Settings.")}</span>{" "}
+            <Button size="sm" variant="outline" onClick={handleOpenNotifSettings}>{t("notif.permGuideButton", "Open notification settings")}</Button>
+          </StNote>
+        )}
+      </StSec>
 
-      {/* 规则列表（票 04）：通道由规则并集驱动 */}
-      <NotificationRulesSection settings={settings} persist={persist} />
+      <StSec id="hooks" title={t("st.notif.hooks", "Hook injection")}>
+        {/* 默认注入总开关：控制基线 _aidog_hooks.enabled，全分组生效 */}
+        <StRow
+          title={t("notif.defaultHooksTitle", "Inject Notification Hooks for All Groups by Default")}
+          desc={<>{t("notif.defaultHooksDesc", "When enabled, all groups automatically get Claude Code hooks and Codex notify, no per-group manual injection needed")}{hooksDisabled && <> · {t("notif.defaultHooksDisabledHint", "Enable notifications first")}</>}</>}
+        >
+          <Switch
+            checked={defaultHooks && !hooksDisabled}
+            disabled={hooksDisabled || defaultHooksBusy}
+            onCheckedChange={() => handleToggleDefaultHooks()}
+            aria-label={t("notif.defaultHooksTitle", "Inject Notification Hooks for All Groups by Default")}
+          />
+        </StRow>
+        <PiUnsupportedNote
+          reasonKey="pi.unsupportedHooks"
+          reasonFallback="pi has no config-driven hooks; event handlers live in TypeScript extensions, so aidog cannot inject them for you."
+        />
+      </StSec>
 
       {/* 外部渠道配置（票 03/04） */}
       <NotificationChannelsSection settings={settings} persist={persist} />
 
-      {/* macOS 授权引导：通知静默不出现时，一键打开系统通知设置允许 aidog。仅 macOS 显示。 */}
-      {IS_MACOS && (
-        <NotifSectionCard
-          staggerMs={60}
-          style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}
-        >
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>{t("notif.permGuideTitle", "Not receiving system notifications?")}</div>
-            <div className="text-secondary" style={{ fontSize: 14, marginTop: 2, lineHeight: 1.5 }}>
-              {t("notif.permGuideDesc", "You may need to allow aidog to send notifications in System Settings.")}
-            </div>
-          </div>
-          <Button variant="ghost"
-            className="ripple"
-            style={{ fontSize: 14, padding: "6px 12px", whiteSpace: "nowrap" }}
-            onClick={(e) => { makeRipple(e); handleOpenNotifSettings(); }}
-          >
-            {t("notif.permGuideButton", "Open notification settings")}
-          </Button>
-        </NotifSectionCard>
-      )}
-
-      {/* TTS 总开关 + 后端 */}
-      <NotifSectionCard
-        staggerMs={120}
-        style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12, opacity: settings.enabled ? 1 : 0.55 }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>{t("notif.ttsToggle", "Voice Announcements")}</div>
-            <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-              {t("notif.ttsToggleDesc", "Read out notification content per type when enabled")}
-            </div>
-          </div>
-          <Switch
-            checked={settings.tts_enabled}
-            onCheckedChange={() => persist(prev => ({ ...prev, tts_enabled: !prev.tts_enabled }))}
-          />
-        </div>
-        {settings.tts_enabled && (
-          <div style={{ display: "flex", gap: 8, alignItems: "center", paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-            <label style={{ fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
-              {t("notif.ttsBackendLabel", "TTS Backend")}
-            </label>
-            <Select
-              
-              
-              value={settings.tts_backend}
-              onValueChange={(v) => persist(prev => ({ ...prev, tts_backend: v as TtsBackend }))}
-            >
-<SelectTrigger style={{ maxWidth: 220, padding: "4px 8px", fontSize: 14 }}><SelectValue/></SelectTrigger>
-<SelectContent>
-              {TTS_BACKENDS.map((b) => (
-                <SelectItem key={b} value={b}>{ttsBackendLabel(t, b)}</SelectItem>
-              ))}
-            </SelectContent>
-</Select>
-          </div>
-        )}
-      </NotifSectionCard>
-
-      {/* 通道独立测试：绕过 dispatch 直接触发某通道，便于诊断（语音后端 / 弹窗权限 / 系统提示音 / 端到端） */}
-      <NotifSectionCard
-        staggerMs={180}
-        style={{ padding: "12px 20px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", opacity: settings.enabled ? 1 : 0.55 }}
-      >
-        <span style={{ fontSize: 14, fontWeight: 600 }}>{t("notif.testChannels", "Channel test")}</span>
-        <Button variant="ghost"
-          className="ripple"
-          style={{ fontSize: 14, padding: "4px 10px" }}
-          onClick={(e) => { makeRipple(e); handleTestTts(); }}
-          disabled={!settings.enabled}
-          title={t("notif.testTtsTip", "Test voice only")}
-        >
-          🔊 {t("notif.testTtsLabel", "Voice")}
-        </Button>
-        <Button variant="ghost"
-          className="ripple"
-          style={{ fontSize: 14, padding: "4px 10px" }}
-          onClick={(e) => { makeRipple(e); handleTestPopup(); }}
-          disabled={!settings.enabled}
-          title={t("notif.testPopupTip", "Test system popup only")}
-        >
-          🪟 {t("notif.testPopupLabel", "Popup")}
-        </Button>
-        <Button variant="ghost"
-          className="ripple"
-          style={{ fontSize: 14, padding: "4px 10px" }}
-          onClick={(e) => { makeRipple(e); handleTestBeep(); }}
-          disabled={!settings.enabled}
-          title={t("notif.testBeepTip", "Test system beep only")}
-        >
-          🔔 {t("notif.testBeepLabel", "Beep")}
-        </Button>
-        <Button variant="ghost"
-          className="ripple"
-          style={{ fontSize: 14, padding: "4px 10px" }}
-          onClick={(e) => { makeRipple(e); handleTest(); }}
-          disabled={!settings.enabled}
-        >
-          {t("notif.test", "Test")}
-        </Button>
-      </NotifSectionCard>
-
+      {/* 规则列表（票 04）：通道由规则并集驱动 */}
+      <NotificationRulesSection settings={settings} persist={persist} />
 
       {/* 收件箱历史自动清理：开关（不清理↔保留 N 天）+ 天数输入。后端硬删过期行。 */}
-      {(() => {
-        const retention = settings.inbox_retention_days ?? 7;
-        const cleanupOn = retention > 0;
-        return (
-          <NotifSectionCard
-            staggerMs={240}
-            style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>{t("notif.retentionTitle", "Auto-clean notification history")}</div>
-                <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-                  {t("notif.retentionDesc", "History older than the retention period is permanently deleted; off keeps it forever")}
-                </div>
-              </div>
-              {/* 关 → 0（不清理）；开 → 回 7 天默认。 */}
-              <Switch
-                checked={cleanupOn}
-                onCheckedChange={() => persist(prev => ({ ...prev, inbox_retention_days: cleanupOn ? 0 : 7 }))}
-                aria-label={t("notif.retentionTitle", "Auto-clean notification history")}
-              />
-            </div>
-            {cleanupOn && (
-              <div style={{ display: "flex", gap: 8, alignItems: "center", paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-                <label style={{ fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
-                  {t("notif.retentionDaysLabel", "Retention days")}
-                </label>
-                <Input
-                  type="number"
+      <StSec id="retention" title={t("notif.retentionTitle", "Auto-clean notification history")} sub={t("notif.retentionDesc", "History older than the retention period is permanently deleted; off keeps it forever")}>
+        {/* 关 → 0（不清理）；开 → 回 7 天默认。 */}
+        <StRow title={t("notif.retentionTitle", "Auto-clean notification history")}>
+          <Switch
+            checked={cleanupOn}
+            onCheckedChange={() => persist(prev => ({ ...prev, inbox_retention_days: cleanupOn ? 0 : 7 }))}
+            aria-label={t("notif.retentionTitle", "Auto-clean notification history")}
+          />
+        </StRow>
+        {cleanupOn && (
+          <StRow title={t("notif.retentionDaysLabel", "Retention days")}>
+            <Input
+              type="number"
+              min={1}
+              max={3650}
+              style={{ width: 96 }}
+              value={retention}
+              onChange={(e) => {
+                // 限 [1,3650]；非法输入回退 1（0 仅由开关切「不清理」）。
+                const n = Math.min(3650, Math.max(1, Math.floor(Number(e.target.value) || 1)));
+                persist(prev => ({ ...prev, inbox_retention_days: n }));
+              }}
+            />
+            <span className="st-hint">{t("notif.retentionDaysUnit", "days")}</span>
+          </StRow>
+        )}
+      </StSec>
 
-                  min={1}
-                  max={3650}
-                  style={{ maxWidth: 120, padding: "4px 8px", fontSize: 14 }}
-                  value={retention}
-                  onChange={(e) => {
-                    // 限 [1,3650]；非法输入回退 1（0 仅由开关切「不清理」）。
-                    const n = Math.min(3650, Math.max(1, Math.floor(Number(e.target.value) || 1)));
-                    persist(prev => ({ ...prev, inbox_retention_days: n }));
-                  }}
-                />
-                <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>{t("notif.retentionDaysUnit", "days")}</span>
-              </div>
-            )}
-          </NotifSectionCard>
-        );
-      })()}
-
-      {/* 默认注入总开关：控制基线 _aidog_hooks.enabled，全分组生效 */}
-      <NotifSectionCard
-        staggerMs={300}
-        style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}
-      >
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("notif.defaultHooksTitle", "Inject Notification Hooks for All Groups by Default")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("notif.defaultHooksDesc", "When enabled, all groups automatically get Claude Code hooks and Codex notify, no per-group manual injection needed")}
-            {hooksDisabled && <span style={{ marginLeft: 4 }}>· {t("notif.defaultHooksDisabledHint", "Enable notifications first")}</span>}
-          </div>
-        </div>
-        <Switch
-          checked={defaultHooks && !hooksDisabled}
-          disabled={hooksDisabled || defaultHooksBusy}
-          onCheckedChange={() => handleToggleDefaultHooks()}
-          aria-label={t("notif.defaultHooksTitle", "Inject Notification Hooks for All Groups by Default")}
-        />
-      </NotifSectionCard>
-
-      <PiUnsupportedNote
-        reasonKey="pi.unsupportedHooks"
-        reasonFallback="pi has no config-driven hooks; event handlers live in TypeScript extensions, so aidog cannot inject them for you."
-      />
-
-      {/* N2：逐 hook 事件触发配置（仅 claude_code；通知总开关关时禁用整区） */}
-      <NotificationEventList
-        perEvent={settings.per_event}
-        disabled={hooksDisabled}
-        onUpdate={updateEvent}
-      />
-
-      {error && (
-        <div className="toast" style={{ fontSize: 14, wordBreak: "break-all" }}>{error}</div>
-      )}
-      {message && (
-        <div className="toast" style={{ fontSize: 14, wordBreak: "break-all" }}>{message}</div>
-      )}
+      {error && <StNote kind="e"><span style={{ wordBreak: "break-all" }}>{error}</span></StNote>}
+      {message && <StNote kind="i"><span style={{ wordBreak: "break-all" }}>{message}</span></StNote>}
 
       {/* uv 询问 modal：通知 hook 脚本为 Python，uv 缺失时让用户选自动安装或回退 python3。
           shadcn Dialog (Radix Portal) 满足 createPortal(document.body) 居中规则。 */}
@@ -518,25 +381,22 @@ export function NotificationSettingsTab({ onEnabledChanged }: { onEnabledChanged
           </DialogHeader>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
             <Button variant="ghost"
-              className="ripple"
               style={{ fontSize: 14, padding: "6px 12px" }}
-              onClick={(e) => { makeRipple(e); handleUvCancel(); }}
+              onClick={() => handleUvCancel()}
               disabled={uvInstalling}
             >
               {t("notif.uvModalCancel", "Cancel")}
             </Button>
             <Button variant="ghost"
-              className="ripple"
               style={{ fontSize: 14, padding: "6px 12px" }}
-              onClick={(e) => { makeRipple(e); handleUvUsePython(); }}
+              onClick={() => handleUvUsePython()}
               disabled={uvInstalling}
             >
               {t("notif.uvModalUsePython", "Use python3")}
             </Button>
             <Button variant="default"
-              className="ripple"
               style={{ fontSize: 14, padding: "6px 12px" }}
-              onClick={(e) => { makeRipple(e); handleUvInstall(); }}
+              onClick={() => handleUvInstall()}
               disabled={uvInstalling}
             >
               {uvInstalling ? t("notif.uvModalInstalling", "Installing…") : t("notif.uvModalInstall", "Install uv automatically")}

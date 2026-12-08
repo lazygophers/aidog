@@ -1,12 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { codexApi, settingsPresetApi, type SettingsPreset } from "../services/api";
-import {
-  F,
-  S,
-  SectionIcon,
-  FieldRenderer,
-} from "../components/settings/editors";
+import { FieldRenderer } from "../components/settings/editors";
 import { PresetPickerDialog } from "../components/settings/PresetPickerDialog";
 import { planPresetLoad, renderPresetPlaceholders } from "../services/preset-select";
 import {
@@ -15,8 +10,8 @@ import {
 } from "../services/codex-settings-schema";
 import { deepMerge } from "../utils/deepMerge";
 import { stableStringify, JsonCodeEditor } from "../components/shared";
-import { useReveal } from "../utils/motion";
-import { Button } from "@/components/ui/button";
+import { SettingsHeader } from "../components/settings/SettingsHeader";
+import { StSec } from "../components/settings/st";
 
 type CodexConfig = Record<string, unknown>;
 
@@ -25,27 +20,6 @@ const render = (p: SettingsPreset): CodexConfig =>
   renderPresetPlaceholders(p.config, { port: AIDOG_DEFAULT_PORT });
 
 // ─── Codex Global Settings Page ────────────────────────────
-
-// ponytail: 卡片包装 — 每实例独立 useReveal (React 规则禁 map 内条件 hook),
-// hover-lift + reveal 萤火虫入场 (stagger idx*60)。
-function CodexSectionCard({
-  staggerMs,
-  children,
-}: {
-  staggerMs: number;
-  children: React.ReactNode;
-}) {
-  const { ref, shown } = useReveal<HTMLDivElement>(staggerMs);
-  return (
-    <div
-      ref={ref}
-      className={`glass-surface glass-highlight hover-lift settings-section-card reveal${shown ? " in" : ""}`}
-      style={{ padding: S.pad, borderRadius: "var(--radius-lg)" }}
-    >
-      {children}
-    </div>
-  );
-}
 
 export function CodexSettings() {
   const { t } = useTranslation();
@@ -151,7 +125,7 @@ export function CodexSettings() {
   };
 
   const renderSection = (section: (typeof CODEX_SECTIONS)[number]) => (
-    <div style={{ display: "flex", flexDirection: "column", gap: S.gap }}>
+    <div>
       {section.fields.map((field) => {
         const hasDefault = Object.prototype.hasOwnProperty.call(recommended, field.key);
         const defaultValue = hasDefault ? recommended[field.key] : undefined;
@@ -171,115 +145,37 @@ export function CodexSettings() {
   );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 48px)", width: "100%" }}>
-      {/* Sticky header */}
-      <div
-        className="settings-sticky-bar"
-        style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 30,
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          flexWrap: "wrap",
-          padding: "12px 4px",
-          background: "var(--bg-glass)",
-          // ponytail: backdrop-filter 已删，理由同 SectionAnchorNav.tsx（var(--bg-glass) 全不透明）
+    <div data-testid="codex-settings">
+      <SettingsHeader
+        title="Codex"
+        sub={t("st.codex.sub", "Edit ~/.codex/config.toml. It is backed up before saving and only the keys you changed are touched.")}
+        mode={mode}
+        onModeChange={(m) => {
+          if (m === "json") setEditJson(JSON.stringify(config, null, 2));
+          setMode(m);
         }}
-      >
-        <div style={{ fontSize: F.title, fontWeight: 600, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: 8, marginRight: 8 }}>
-          <SectionIcon name="bolt" size={18} />
-          {t("codex.title", "Codex Config")}
-        </div>
-
-        <Button variant={mode === "gui" ? "default" : "outline"}
-          style={{ fontSize: F.body, padding: S.btnPad }}
-          onClick={() => setMode("gui")}
-        >
-          {t("settings.guiMode", "GUI")}
-        </Button>
-        <Button variant={mode === "json" ? "default" : "outline"}
-          style={{ fontSize: F.body, padding: S.btnPad }}
-          onClick={() => {
-            setEditJson(JSON.stringify(config, null, 2));
-            setMode("json");
-          }}
-        >
-          {t("settings.jsonMode", "JSON")}
-        </Button>
-
-        <div style={{ flex: 1 }} />
-
-        <Button variant="ghost"
-          style={{ fontSize: F.hint, padding: "6px 14px" }}
-          onClick={handleLoadRecommended}
-        >
-          <SectionIcon name="bolt" size={14} /> {t("settings.loadRecommended", "Load Recommended")}
-        </Button>
-
-        {toast && <span style={{ fontSize: F.body, color: "var(--color-success)" }}>{toast}</span>}
-        {!toast && (
-          <span
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: F.hint,
-              color: dirty ? "var(--color-warning)" : "var(--text-tertiary)",
-            }}
-          >
-            <span
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: "50%",
-                background: dirty ? "var(--color-warning)" : "var(--text-tertiary)",
-                opacity: dirty ? 1 : 0.5,
-                flexShrink: 0,
-              }}
-            />
-            {dirty ? t("settings.unsavedChanges", "Unsaved changes") : t("settings.allSaved", "Saved")}
-          </span>
-        )}
-
-        <Button variant={dirty ? "default" : "outline"}
-          style={{ fontSize: F.body, padding: S.btnPad, minWidth: 80 }}
-          onClick={handleSave}
-          disabled={saving || !dirty}
-        >
-          {saving ? t("status.loading", "Loading...") : t("action.save", "Save")}
-        </Button>
-      </div>
+        onLoadRecommended={handleLoadRecommended}
+        onSave={handleSave}
+        saving={saving}
+        toast={toast}
+        dirty={dirty}
+      />
 
       {mode === "json" ? (
-        <div
-          className="glass-surface"
-          style={{ flex: 1, display: "flex", flexDirection: "column", padding: S.pad, borderRadius: "var(--radius-lg)", overflow: "hidden", marginTop: 12 }}
-        >
+        <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 300px)", minHeight: 320 }}>
           <JsonCodeEditor fill value={editJson} onChange={setEditJson} error={saveError} />
         </div>
       ) : (
-        <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: S.sectionGap, padding: "20px 4px 80px" }}>
-            {CODEX_SECTIONS.map((section, idx) => (
-              <CodexSectionCard key={section.id} staggerMs={idx * 60}>
-                <div style={{ marginBottom: S.gap + 4 }}>
-                  <div style={{ fontSize: F.title, fontWeight: 600, color: "var(--text-primary)", letterSpacing: "-0.01em", display: "flex", alignItems: "center", gap: 8 }}>
-                    <SectionIcon name={section.id} size={20} />
-                    {t(section.labelKey)}
-                  </div>
-                </div>
-                {renderSection(section)}
-              </CodexSectionCard>
-            ))}
-            {saveError && (
-              <div style={{ fontSize: F.body, color: "var(--color-danger)", wordBreak: "break-all", padding: "0 4px" }}>
-                {saveError}
-              </div>
-            )}
-          </div>
-        </div>
+        <>
+          {CODEX_SECTIONS.map((section, idx) => (
+            <StSec key={section.id} id={section.id} first={idx === 0} title={t(section.labelKey)}>
+              {renderSection(section)}
+            </StSec>
+          ))}
+          {saveError && (
+            <div style={{ fontSize: 14, color: "var(--color-danger)", wordBreak: "break-all" }}>{saveError}</div>
+          )}
+        </>
       )}
       {pickerOpen && (
         <PresetPickerDialog

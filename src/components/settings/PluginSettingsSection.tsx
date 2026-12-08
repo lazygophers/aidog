@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { pluginMarketApi } from "../../services/api/pluginMarket";
 import { formatBytes } from "../../utils/formatters";
+import { StRow, StSec } from "./st";
 
 export function PluginSettingsSection() {
   const { t } = useTranslation();
@@ -31,21 +32,17 @@ export function PluginSettingsSection() {
   };
 
   return (
-    <div className="glass-surface" data-testid="plugin-settings" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ fontSize: 14, fontWeight: 600 }}>{t("plugins.cache.title", "Plugin cache and updates")}</div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-        <div className="text-secondary" style={{ fontSize: 14 }}>
-          {t("plugins.cache.clearDesc", "Removes the locally stored market lists and retired old versions. Versions in use are kept.")}
-        </div>
+    <StSec id="plugin-cache" title={t("plugins.cache.title", "Plugin cache and updates")} testId="plugin-settings">
+      <StRow title={t("plugins.cache.clear", "Clear plugin cache")} desc={t("plugins.cache.clearDesc", "Removes the locally stored market lists and retired old versions. Versions in use are kept.")}>
         <Button type="button" variant="outline" size="sm" disabled={clearing} data-testid="plugin-cache-clear" onClick={() => void clear()}>
           {t("plugins.cache.clear", "Clear plugin cache")}
         </Button>
-      </div>
+      </StRow>
       {message && (
-        <div role={message.ok ? "status" : "alert"} className="text-secondary" style={{ fontSize: 14 }} data-testid="plugin-cache-message">
+        <div role={message.ok ? "status" : "alert"} className="st-hint" data-testid="plugin-cache-message">
           {message.text}
         </div>
       )}
-    </div>
+    </StSec>
   );
 }

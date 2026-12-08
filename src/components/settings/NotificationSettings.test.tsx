@@ -53,6 +53,11 @@ vi.mock("../../services/api", async (importOriginal) => {
 vi.mock("../../services/platform", () => ({ openUrl: h.openUrl }));
 vi.mock("./NotificationRules", () => ({ NotificationRulesSection: () => null }));
 vi.mock("./NotificationChannels", () => ({ NotificationChannelsSection: () => null }));
+// 「…」菜单内容在居中对话框里，jsdom 下菜单难驱动：替身直接把各项 content 平铺渲染。
+vi.mock("./st", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("./st")>();
+  return { ...orig, StDialogMenu: ({ items }: { items: { key: string; content?: React.ReactNode }[] }) => <div>{items.map((i) => <div key={i.key}>{i.content}</div>)}</div> };
+});
 vi.mock("./NotificationEventList", () => ({
   NotificationEventList: ({ onUpdate }: { onUpdate: (event: string, setting: unknown) => void }) => (
     <button data-testid="evt-update" onClick={() => onUpdate("evt1", { enabled: true })} />
@@ -97,7 +102,7 @@ const SETTINGS = {
 };
 
 function switchNear(text: string): HTMLElement {
-  const el = screen.getByText(text).closest('[class*="hover-lift"]')!;
+  const el = screen.getByText(text).closest(".st-sr")!;
   return within(el as HTMLElement).getByRole("switch");
 }
 

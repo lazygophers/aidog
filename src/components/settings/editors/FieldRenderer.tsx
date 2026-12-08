@@ -134,13 +134,6 @@ export function FieldRenderer({
   /** R8: search query to highlight within the field label/key */
   highlight?: string;
 }) {
-  // Shared left-right row style
-  const rowStyle: React.CSSProperties = {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 12,
-  };
-
   // R10: a reset marker is shown only when a default exists AND the current
   // value diverges from it. Fields absent from RECOMMENDED_CONFIG have no default.
   const hasDefault = defaultValue !== undefined;
@@ -149,30 +142,23 @@ export function FieldRenderer({
     <FieldLabel field={field} t={t} style={style} nonDefault={nonDefault} onReset={onReset} highlight={highlight} />
   );
 
+  // 行式：左 标题 + 键名 + 说明，右 控件；复杂编辑器（json / kv / object / 列表）占整行。
+  const row = (control: React.ReactNode, opts?: { full?: boolean; top?: boolean }) => (
+    <div className={`st-sr${opts?.full ? " full" : ""}${opts?.top ? " top" : ""}`}>
+      {label()}
+      {opts?.full ? <div style={{ minWidth: 0 }}>{control}</div> : <div className="c">{control}</div>}
+    </div>
+  );
+
   switch (field.type) {
     case "boolean":
-      return (
-        <div style={{ ...rowStyle, alignItems: "center" }}>
-          {label({ paddingTop: 0 })}
-          <div style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: "flex-end", paddingTop: 2 }}>
-            <Toggle active={!!value} onChange={(v) => onChange(v || undefined)} />
-          </div>
-        </div>
-      );
+      return row(<Toggle active={!!value} onChange={(v) => onChange(v || undefined)} />);
 
     case "select":
-      return (
-        <div style={rowStyle}>
-          {label()}
-          <Select
-
-
-
-            value={!value ? "__none__" : value}
-            onValueChange={(v) => onChange(v === "__none__" ? undefined : v)}
-          >
-<SelectTrigger style={{ fontSize: F.body, padding: S.inputPad, flex: 1, minWidth: 0 }}><SelectValue/></SelectTrigger>
-<SelectContent>
+      return row(
+        <Select value={!value ? "__none__" : value} onValueChange={(v) => onChange(v === "__none__" ? undefined : v)}>
+          <SelectTrigger style={{ width: 200 }}><SelectValue /></SelectTrigger>
+          <SelectContent>
             <SelectItem value="__none__">—</SelectItem>
             {field.options?.map((opt) => (
               <SelectItem key={opt} value={opt}>
@@ -180,118 +166,73 @@ export function FieldRenderer({
               </SelectItem>
             ))}
           </SelectContent>
-</Select>
-        </div>
+        </Select>,
       );
 
     case "json":
-      return (
-        <div style={rowStyle}>
-          {label()}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <JsonEditor value={value} onChange={onChange} placeholder="{}" />
-          </div>
-        </div>
-      );
+      return row(<JsonEditor value={value} onChange={onChange} placeholder="{}" />, { full: true });
 
     case "kv":
-      return (
-        <div style={rowStyle}>
-          {label()}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <KvEditor
-              items={(value && typeof value === "object" && !Array.isArray(value)) ? value as Record<string, string> : {}}
-              onChange={(kv) => onChange(Object.keys(kv).length > 0 ? kv : undefined)}
-              keyPlaceholder={field.keyPlaceholder}
-            />
-          </div>
-        </div>
+      return row(
+        <KvEditor
+          items={(value && typeof value === "object" && !Array.isArray(value)) ? value as Record<string, string> : {}}
+          onChange={(kv) => onChange(Object.keys(kv).length > 0 ? kv : undefined)}
+          keyPlaceholder={field.keyPlaceholder}
+        />,
+        { full: true },
       );
 
     case "kv-select":
-      return (
-        <div style={rowStyle}>
-          {label()}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <KvSelectEditor
-              items={(value && typeof value === "object" && !Array.isArray(value)) ? value as Record<string, string> : {}}
-              onChange={(kv) => onChange(Object.keys(kv).length > 0 ? kv : undefined)}
-              valueOptions={field.valueOptions ?? []}
-              keyPlaceholder={field.keyPlaceholder}
-            />
-          </div>
-        </div>
+      return row(
+        <KvSelectEditor
+          items={(value && typeof value === "object" && !Array.isArray(value)) ? value as Record<string, string> : {}}
+          onChange={(kv) => onChange(Object.keys(kv).length > 0 ? kv : undefined)}
+          valueOptions={field.valueOptions ?? []}
+          keyPlaceholder={field.keyPlaceholder}
+        />,
+        { full: true },
       );
 
     case "object":
-      return (
-        <div style={rowStyle}>
-          {label()}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <ObjectEditor
-              value={(value && typeof value === "object" && !Array.isArray(value)) ? value as Record<string, any> : {}}
-              onChange={onChange}
-              fields={field.objectFields ?? []}
-              addLabel={t("settings.addRule")}
-            />
-          </div>
-        </div>
+      return row(
+        <ObjectEditor
+          value={(value && typeof value === "object" && !Array.isArray(value)) ? value as Record<string, any> : {}}
+          onChange={onChange}
+          fields={field.objectFields ?? []}
+          addLabel={t("settings.addRule")}
+        />,
+        { full: true },
       );
 
     case "string[]":
-      return (
-        <div style={rowStyle}>
-          {label()}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <StringListEditor
-              items={Array.isArray(value) ? value : []}
-              onChange={(list) => onChange(list.length > 0 ? list : undefined)}
-              addLabel={t("settings.addRule")}
-            />
-          </div>
-        </div>
+      return row(
+        <StringListEditor
+          items={Array.isArray(value) ? value : []}
+          onChange={(list) => onChange(list.length > 0 ? list : undefined)}
+          addLabel={t("settings.addRule")}
+        />,
+        { full: true },
       );
 
     case "string":
     default:
       // Path-type string fields get picker + hint
       if (field.pathType) {
-        return (
-          <div style={rowStyle}>
-            {label()}
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <PathInput
-                value={value}
-                onChange={onChange}
-                pathType={field.pathType}
-                placeholder={field.placeholder}
-              />
-            </div>
-          </div>
-        );
+        return row(<PathInput value={value} onChange={onChange} pathType={field.pathType} placeholder={field.placeholder} />, { full: true });
       }
-      return (
-        <div style={rowStyle}>
-          {label()}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            {field.options?.length ? (
-              <OptionCombobox
-                id={field.key}
-                value={value}
-                onChange={onChange}
-                options={field.options}
-                placeholder={field.placeholder}
-              />
-            ) : (
-              <Input
-                style={{ fontSize: F.body, padding: S.inputPad, width: "100%" }}
-                placeholder={field.placeholder}
-                value={value ?? ""}
-                onChange={(e) => onChange(e.target.value || undefined)}
-              />
-            )}
+      return row(
+        field.options?.length ? (
+          <div style={{ width: 240 }}>
+            <OptionCombobox id={field.key} value={value} onChange={onChange} options={field.options} placeholder={field.placeholder} />
           </div>
-        </div>
+        ) : (
+          <Input
+            style={{ width: 280 }}
+            placeholder={field.placeholder}
+            value={value ?? ""}
+            onChange={(e) => onChange(e.target.value || undefined)}
+          />
+        ),
       );
   }
 }

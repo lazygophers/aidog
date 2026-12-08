@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { kernelApi, proxyApi, type KernelSettings } from "../../services/api";
 import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { StNote, StRow, StSec } from "../../components/settings/st";
 
 /**
  * 管理接口设置（ADR 0010）：开关、可选凭据、当前地址。
@@ -47,45 +50,25 @@ export function KernelSection({ onSaved }: { onSaved?: () => void } = {}) {
     }
   };
 
+  const addr = port !== null ? `http://127.0.0.1:${port}/api/rpc/<command>` : "";
   return (
-    <>
-      <div
-        className="glass-surface"
-        style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}
-      >
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("kernel.enabled")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("kernel.enabledDesc")}
-          </div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("kernel.loopbackOnly")}
-          </div>
-        </div>
+    <StSec id="mgmt" first title={t("st.api.mgmt", "Management interface")} sub={t("st.api.mgmtDesc", "POST /api/rpc/<command> and GET /api/events (SSE) on the proxy port; identical on desktop and kernel builds.")}>
+      <StRow title={t("kernel.enabled")} desc={`${t("kernel.enabledDesc")} ${t("kernel.loopbackOnly")}`}>
         <Switch
           checked={settings.api_enabled}
           onCheckedChange={(v) => persist({ ...settings, api_enabled: v })}
         />
-      </div>
+      </StRow>
 
       {port !== null && (
-        <div className="glass-surface" style={{ padding: "16px 20px" }}>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("kernel.address")}</div>
-          <code style={{ display: "block", marginTop: 6, fontSize: 14 }}>
-            {`http://127.0.0.1:${port}/api/rpc/<command>`}
-          </code>
-          <code style={{ display: "block", marginTop: 2, fontSize: 14 }}>
-            {`http://127.0.0.1:${port}/api/events`}
-          </code>
-        </div>
+        <StRow title={t("kernel.address")} desc={`http://127.0.0.1:${port}/api/events`}>
+          <code className="st-tg mono" style={{ fontSize: 14, padding: "6px 10px" }}>{addr}</code>
+          <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(addr); }}>{t("apiCatalog.copy")}</Button>
+        </StRow>
       )}
 
-      <div className="glass-surface" style={{ padding: "16px 20px" }}>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t("kernel.authToken")}</div>
-        <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-          {t("kernel.authTokenDesc")}
-        </div>
-        <input
+      <StRow top title={t("kernel.authToken")} desc={t("kernel.authTokenDesc")}>
+        <Input
           type="password"
           value={token}
           placeholder={t("kernel.authTokenPlaceholder")}
@@ -93,15 +76,16 @@ export function KernelSection({ onSaved }: { onSaved?: () => void } = {}) {
           onBlur={() => {
             if (token !== settings.auth_token) persist({ ...settings, auth_token: token });
           }}
-          style={{ marginTop: 10, width: "100%", fontSize: 14, padding: "6px 10px" }}
+          style={{ width: 280 }}
         />
-      </div>
+      </StRow>
+      {settings.api_enabled && !settings.auth_token && (
+        <StNote>{t("st.api.noToken", "No access token is set: any program on this machine can call management commands, including ones that read platform keys. The web UI at /ui/ shows a login page once a token is set.")}</StNote>
+      )}
 
       {(error || saved) && (
-        <div className="text-secondary" style={{ fontSize: 14, padding: "0 20px" }}>
-          {error || saved}
-        </div>
+        <div className="st-hint" role={error ? "alert" : "status"}>{error || saved}</div>
       )}
-    </>
+    </StSec>
   );
 }

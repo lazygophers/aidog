@@ -26,7 +26,6 @@ const Notifications = lazy(() => import("./pages/Notifications").then(m => ({ de
 const Sessions = lazy(() => import("./pages/Sessions").then(m => ({ default: m.Sessions })));
 const Skills = lazy(() => import("./pages/Skills").then(m => ({ default: m.Skills })));
 const MiddlewareSettingsTab = lazy(() => import("./components/settings/MiddlewareRules").then(m => ({ default: m.MiddlewareSettingsTab })));
-const MiddlewareTryPanel = lazy(() => import("./components/settings/MiddlewareTryPanel").then(m => ({ default: m.MiddlewareTryPanel })));
 const Mcp = lazy(() => import("./pages/Mcp").then(m => ({ default: m.Mcp })));
 const Tools = lazy(() => import("./pages/Tools").then(m => ({ default: m.Tools })));
 const Subagents = lazy(() => import("./pages/Subagents").then(m => ({ default: m.Subagents })));
@@ -161,7 +160,7 @@ function App() {
     : activeNav;
   const effectiveNav = resolvedNav.split("/")[0];
   // settings 子页：activeNav 形如 "settings/system"；裸 "settings" 回退 system。
-  const settingsTab: Tab = activeNav.startsWith("settings/") ? (activeNav.slice(9) as Tab) : "system";
+  const settingsTab: Tab = activeNav.startsWith("settings/") ? (activeNav.slice(9) as Tab) : "overview";
 
   // 面包屑：section 标签 / 页标签（从 BASE_NAV 解析；settings 子页用子页标签）。
   const t0 = (k: string) => tr(k);
@@ -229,7 +228,7 @@ function App() {
                 {effectiveNav === "platforms" && <Platforms onNavigate={handleNavigate} initialFilter={navContext} />}
             {effectiveNav === "request-log" && <RequestLog />}
             {effectiveNav === "tool-log" && <ToolLog />}
-            {effectiveNav === "settings" && <AppSettings tab={settingsTab} onNotifSettingsChanged={(enabled) => setNotifEnabled(enabled)} />}
+            {effectiveNav === "settings" && <AppSettings tab={settingsTab} onNotifSettingsChanged={(enabled) => setNotifEnabled(enabled)} onNavigate={handleNavigate} />}
             {effectiveNav === "logs" && <Logs initialFilter={navContext} />}
             {effectiveNav === "stats" && <Stats initialFilter={navContext} />}
             {effectiveNav === "client-usage" && <ClientUsage onNavigate={handleNavigate} />}
@@ -243,12 +242,7 @@ function App() {
             {effectiveNav === "variables" && <Variables />}
             {effectiveNav === "plugins" && <Plugins />}
             {effectiveNav === "platform-plugins" && <PlatformPlugins />}
-            {effectiveNav === "middleware" && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-                <MiddlewareSettingsTab />
-                <MiddlewareTryPanel />
-              </div>
-            )}
+            {effectiveNav === "middleware" && <MiddlewareSettingsTab />}
             {effectiveNav === "about" && <About />}
               </>
             )}

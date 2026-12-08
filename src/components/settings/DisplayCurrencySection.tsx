@@ -7,6 +7,7 @@ import { setDisplayCurrency, useDisplayCurrency } from "../../utils/displayCurre
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StRow, StSec } from "./st";
 
 const parseRate = (v: string): number | null => {
   const n = Number(v);
@@ -57,62 +58,61 @@ export function DisplayCurrencySection() {
   };
 
   return (
-    <div className="glass-surface" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
-      <div>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t("displayCurrency.title")}</div>
-        <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>{t("displayCurrency.desc")}</div>
-      </div>
-      <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14 }}>
-        {t("displayCurrency.select")}
+    <StSec id="currency" title={t("displayCurrency.title")} sub={t("displayCurrency.desc")}>
+      <StRow title={t("displayCurrency.select")}>
         <Select value={code} onValueChange={setCode}>
-          <SelectTrigger data-testid="currency-select" style={{ maxWidth: 160 }}><SelectValue /></SelectTrigger>
+          <SelectTrigger data-testid="currency-select" style={{ width: 160 }}><SelectValue /></SelectTrigger>
           <SelectContent>
             {cur.table.map((r) => (
               <SelectItem key={r.code} value={r.code}>{currencyLabel(r)}</SelectItem>
             ))}
           </SelectContent>
         </Select>
-      </label>
-      <div style={{ display: "grid", gridTemplateColumns: "auto 1fr auto auto", alignItems: "center", gap: "8px 12px", fontSize: 14 }}>
-        {cur.table.map((r) => {
-          const usd = r.code === "USD";
-          return (
-            <div key={r.code} style={{ display: "contents" }}>
-              <span data-testid={`currency-label-${r.code}`} style={{ fontWeight: 600 }}>{currencyLabel(r)}</span>
-              <div>
-                <Input
-                  data-testid={`currency-rate-${r.code}`}
-                  value={draft[r.code] ?? ""}
-                  disabled={usd}
-                  title={usd ? t("displayCurrency.usdFixed") : t("displayCurrency.rate")}
-                  onChange={(e) => setDraft({ ...draft, [r.code]: e.target.value })}
-                />
-                {errors[r.code] && (
-                  <div data-testid={`currency-error-${r.code}`} style={{ color: "var(--destructive, #d33)" }}>
-                    {t("displayCurrency.invalidRate")}
-                  </div>
-                )}
-              </div>
-              <span className="text-secondary">{t("displayCurrency.defaultRate")} {r.default_rate}</span>
-              {usd ? <span /> : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  data-testid={`currency-restore-${r.code}`}
-                  onClick={() => setDraft({ ...draft, [r.code]: String(r.default_rate) })}
-                >
-                  {t("displayCurrency.restore")}
-                </Button>
-              )}
-            </div>
-          );
-        })}
+      </StRow>
+      <div className="st-tw">
+        <table className="st-tb">
+          <thead>
+            <tr><th>{t("displayCurrency.select")}</th><th>{t("displayCurrency.rate")}</th><th>{t("displayCurrency.defaultRate")}</th><th /></tr>
+          </thead>
+          <tbody>
+            {cur.table.map((r) => {
+              const usd = r.code === "USD";
+              return (
+                <tr key={r.code}>
+                  <td data-testid={`currency-label-${r.code}`} style={{ fontWeight: 600 }}>{currencyLabel(r)}</td>
+                  <td>
+                    <Input
+                      data-testid={`currency-rate-${r.code}`}
+                      value={draft[r.code] ?? ""}
+                      disabled={usd}
+                      title={usd ? t("displayCurrency.usdFixed") : t("displayCurrency.rate")}
+                      onChange={(e) => setDraft({ ...draft, [r.code]: e.target.value })}
+                      style={{ width: 120 }}
+                    />
+                    {errors[r.code] && (
+                      <div data-testid={`currency-error-${r.code}`} style={{ color: "var(--destructive, #d33)" }}>
+                        {t("displayCurrency.invalidRate")}
+                      </div>
+                    )}
+                  </td>
+                  <td className="num">{r.default_rate}</td>
+                  <td className="r">
+                    {!usd && (
+                      <Button variant="ghost" size="sm" data-testid={`currency-restore-${r.code}`} onClick={() => setDraft({ ...draft, [r.code]: String(r.default_rate) })}>
+                        {t("displayCurrency.restore")}
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <Button data-testid="currency-save" size="sm" onClick={save}>{t("displayCurrency.save")}</Button>
-        {saved && <span className="text-secondary" style={{ fontSize: 14 }}>{t("displayCurrency.saved")}</span>}
+      <StRow title={t("displayCurrency.save")} desc={saved ? t("displayCurrency.saved") : undefined}>
         {saveError && <span data-testid="currency-save-error" style={{ fontSize: 14, color: "var(--destructive, #d33)" }}>{saveError}</span>}
-      </div>
-    </div>
+        <Button data-testid="currency-save" size="sm" onClick={save}>{t("displayCurrency.save")}</Button>
+      </StRow>
+    </StSec>
   );
 }

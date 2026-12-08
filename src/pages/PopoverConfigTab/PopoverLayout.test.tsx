@@ -83,8 +83,8 @@ describe("PopoverLayout", () => {
     render(<PopoverLayout {...data({})} />);
     expect(screen.getAllByText('popover.empty')).toHaveLength(2);
     expect(h.renderGrid).not.toHaveBeenCalled();
-    expect(screen.getByText("popover.title")).toBeInTheDocument();
-    expect(screen.getByText("popover.preview")).toBeInTheDocument();
+    expect(screen.getByText("appSettings.popoverTab")).toBeInTheDocument();
+    expect(screen.getByText("popover.previewHint")).toBeInTheDocument();
   });
 
   it("renders rows + live preview via renderGrid with synthesized PopoverData", () => {
@@ -108,14 +108,11 @@ describe("PopoverLayout", () => {
     expect(gData.today_stats).toEqual({ tokens: 0, input_tokens: 0, output_tokens: 0, cache_tokens: 0, cache_rate: 0, cost: 0, total_requests: 0 });
   });
 
-  it("Add button toggles menu; menu items dispatch addItem", () => {
-    const { rerender } = render(<PopoverLayout {...data({ availableTypes: ["cost_trend", "proxy_status"] })} />);
-    const addBtn = screen.getByRole("button", { name: "+ popover.addItem" });
-    fireEvent.click(addBtn);
-    expect(h.setShowAddMenu).toHaveBeenCalledTimes(1);
-    rerender(<PopoverLayout {...data({ availableTypes: ["cost_trend", "proxy_status"], showAddMenu: true })} />);
-    fireEvent.click(screen.getByRole("button", { name: "popover.itemCostTrend" }));
+  it("available items render as chips; clicking one dispatches addItem", () => {
+    render(<PopoverLayout {...data({ availableTypes: ["cost_trend", "proxy_status"] })} />);
+    fireEvent.click(screen.getByTestId("popover-add-cost_trend"));
     expect(h.addItem).toHaveBeenCalledWith("cost_trend");
+    expect(screen.getByTestId("popover-add-proxy_status")).toBeInTheDocument();
   });
 
   it("layout help button calls showLayoutHint; message renders when set", () => {

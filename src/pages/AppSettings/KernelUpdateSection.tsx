@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { kernelUpdateApi, type KernelUpdateStatus } from "../../services/api";
 import { formatBytes } from "../../utils/formatters";
 import { Button } from "@/components/ui/button";
+import { StNote, StRow, StSec } from "../../components/settings/st";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -93,92 +94,63 @@ export function KernelUpdateSection() {
       : formatBytes(dl.downloaded)
     : "";
 
-  return (
-    <div
-      className="glass-surface"
-      data-testid="kernel-update-section"
-      data-phase={phase}
-      style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 10 }}
-    >
-      <div>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t("kernelUpdate.title", "Kernel Update")}</div>
-        <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-          {t(
-            "kernelUpdate.desc",
-            "Checks the running kernel's new version and drives its self-update flow via the management API.",
+  const statusLine = (
+    <>
+      {phase === "checking" && <span className="st-hint">{t("kernelUpdate.checking", "Checking…")}</span>}
+      {dl && (
+        <span data-testid="kernel-update-progress" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <span className="st-hint">{t("kernelUpdate.downloading", { progress, defaultValue: "Downloading {{progress}}" })}</span>
+          {dl.total !== null && dl.total > 0 && (
+            <span className="st-pbar" style={{ width: 120 }}><i style={{ width: `${Math.min(100, (dl.downloaded / dl.total) * 100)}%` }} /></span>
           )}
-        </div>
-      </div>
-
-      {unreachable && (
-        <div className="text-secondary" data-testid="kernel-update-unreachable" style={{ fontSize: 14 }}>
-          {t("kernelUpdate.unavailable", "Kernel management API unreachable")}
-        </div>
+        </span>
       )}
+      {phase === "ready_to_install" && st?.phase.phase === "ready_to_install" && (
+        <span className="st-tg b" data-testid="kernel-update-ready">
+          {installed
+            ? t("kernelUpdate.restartHint", { version: st.phase.version, defaultValue: "Installed v{{version}}; restart the kernel to apply" })
+            : t("kernelUpdate.ready", { version: st.phase.version, defaultValue: "v{{version}} downloaded and verified, ready to install" })}
+        </span>
+      )}
+      {phase === "installing" && <span className="st-hint">{t("kernelUpdate.installing", "Installing…")}</span>}
+      {phase === "restarting" && st && (
+        <span className="st-tg w" data-testid="kernel-update-restarting">
+          {t("kernelUpdate.restarting", { count: st.inflight, defaultValue: "Restarting: new requests rejected, draining {{count}} in-flight…" })}
+        </span>
+      )}
+      {phase === "failed" && st?.phase.phase === "failed" && (
+        <span className="st-tg e" data-testid="kernel-update-failed">{t("kernelUpdate.failedLabel", "Update failed")}: {st.phase.error}</span>
+      )}
+      {phase === "idle" && upToDate && (
+        <span className="st-tg ok" data-testid="kernel-update-uptodate">{t("kernelUpdate.upToDate", "Already up to date")}</span>
+      )}
+      {phase === "idle" && available !== null && (
+        <span className="st-tg b" data-testid="kernel-update-available" data-version={available}>
+          {t("kernelUpdate.available", { version: available, defaultValue: "New version v{{version}} available" })}
+        </span>
+      )}
+    </>
+  );
 
-      {st && (
-        <>
-          <div className="text-secondary" data-testid="kernel-update-version" data-version={st.current_version} style={{ fontSize: 14 }}>
-            {t("kernelUpdate.currentVersion", { version: st.current_version, defaultValue: "Current version v{{version}}" })}
-          </div>
-
-          {phase === "checking" && (
-            <div className="text-secondary" style={{ fontSize: 14 }}>{t("kernelUpdate.checking", "Checking…")}</div>
-          )}
-          {dl && (
-            <div data-testid="kernel-update-progress" style={{ fontSize: 14 }}>
-              <div className="text-secondary">{t("kernelUpdate.downloading", { progress, defaultValue: "Downloading {{progress}}" })}</div>
-              {dl.total !== null && dl.total > 0 && (
-                <div style={{ marginTop: 6, height: 4, borderRadius: 2, background: "var(--border)", overflow: "hidden" }}>
-                  <div style={{ width: `${Math.min(100, (dl.downloaded / dl.total) * 100)}%`, height: "100%", background: "var(--primary)" }} />
-                </div>
-              )}
-            </div>
-          )}
-          {phase === "ready_to_install" && st.phase.phase === "ready_to_install" && (
-            <div className="text-secondary" data-testid="kernel-update-ready" style={{ fontSize: 14 }}>
-              {installed
-                ? t("kernelUpdate.restartHint", { version: st.phase.version, defaultValue: "Installed v{{version}}; restart the kernel to apply" })
-                : t("kernelUpdate.ready", { version: st.phase.version, defaultValue: "v{{version}} downloaded and verified, ready to install" })}
-            </div>
-          )}
-          {phase === "installing" && (
-            <div className="text-secondary" style={{ fontSize: 14 }}>{t("kernelUpdate.installing", "Installing…")}</div>
-          )}
-          {phase === "restarting" && (
-            <div className="text-secondary" data-testid="kernel-update-restarting" style={{ fontSize: 14 }}>
-              {t("kernelUpdate.restarting", { count: st.inflight, defaultValue: "Restarting: new requests rejected, draining {{count}} in-flight…" })}
-            </div>
-          )}
-          {phase === "failed" && st.phase.phase === "failed" && (
-            <div data-testid="kernel-update-failed" style={{ fontSize: 14, color: "var(--color-danger)" }}>
-              {t("kernelUpdate.failedLabel", "Update failed")}: {st.phase.error}
-            </div>
-          )}
-          {phase === "idle" && upToDate && (
-            <div className="text-secondary" data-testid="kernel-update-uptodate" style={{ fontSize: 14 }}>
-              {t("kernelUpdate.upToDate", "Already up to date")}
-            </div>
-          )}
-          {phase === "idle" && available !== null && (
-            <div className="text-secondary" data-testid="kernel-update-available" data-version={available} style={{ fontSize: 14 }}>
-              {t("kernelUpdate.available", { version: available, defaultValue: "New version v{{version}} available" })}
-            </div>
-          )}
-          {actionErr && (
-            <div data-testid="kernel-update-action-error" style={{ fontSize: 14, color: "var(--color-danger)" }}>
-              {actionErr}
-            </div>
-          )}
-
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <Button
-              data-testid="kernel-update-check"
-              size="sm"
-              variant="outline"
-              disabled={busy || !canCheck}
-              onClick={check}
-            >
+  return (
+    <StSec
+      id="kernel-update"
+      title={t("kernelUpdate.title", "Kernel Update")}
+      sub={t("kernelUpdate.desc", "Checks the running kernel's new version and drives its self-update flow via the management API.")}
+      testId="kernel-update-section"
+      extra={{ "data-phase": phase }}
+    >
+      <>
+        {unreachable && (
+          <StNote kind="i"><span data-testid="kernel-update-unreachable">{t("kernelUpdate.unavailable", "Kernel management API unreachable")}</span></StNote>
+        )}
+        {st && (
+          <StRow
+            title={t("st.api.curVersion", "Current version")}
+            desc={<span data-testid="kernel-update-version" data-version={st.current_version} className="mono">{t("kernelUpdate.currentVersion", { version: st.current_version, defaultValue: "Current version v{{version}}" })}</span>}
+          >
+            {statusLine}
+            <Button data-testid="kernel-update-check" size="sm" variant="outline" disabled={busy || !canCheck} onClick={check}>
               {phase === "checking" ? t("kernelUpdate.checking", "Checking…") : t("kernelUpdate.check", "Check for updates")}
             </Button>
             {available !== null && (
@@ -196,9 +168,12 @@ export function KernelUpdateSection() {
                 {t("kernelUpdate.restart", "Restart kernel")}
               </Button>
             )}
-          </div>
-        </>
-      )}
+          </StRow>
+        )}
+        {actionErr && (
+          <StNote kind="e"><span data-testid="kernel-update-action-error">{actionErr}</span></StNote>
+        )}
+      </>
 
       <AlertDialog open={pendingConfirm} onOpenChange={(o) => !o && setPendingConfirm(false)}>
         <AlertDialogContent>
@@ -219,6 +194,6 @@ export function KernelUpdateSection() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </StSec>
   );
 }

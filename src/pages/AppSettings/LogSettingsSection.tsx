@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import { StNote, StRow, StSec } from "../../components/settings/st";
 
 /**
  * Log recording + Application Logging 两个日志相关 section（原 L562-678 + L757-818）。
@@ -92,7 +93,7 @@ export function LogSettingsSection({ s }: { s: SystemSettings }) {
   // ponytail: 单位 Select 复用，三 option (hour/day/week) 固定。
   const UnitSelect = ({ value, onChange, testId }: { value: RetentionUnit; onChange: (u: RetentionUnit) => void; testId: string }) => (
     <Select value={value} onValueChange={(v) => onChange(v as RetentionUnit)}>
-      <SelectTrigger data-testid={testId} style={{ width: 80, height: 28, fontSize: 14 }}>
+      <SelectTrigger data-testid={testId} style={{ width: 96 }}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -103,217 +104,86 @@ export function LogSettingsSection({ s }: { s: SystemSettings }) {
     </Select>
   );
 
+  const retentionRow = (title: string, value: number, setValue: (v: number) => void, unit: RetentionUnit, setUnit: (u: RetentionUnit) => void, field: "user_request_retention_days" | "upstream_request_retention_days" | "retention_days", unitField: "user_request_retention_unit" | "upstream_request_retention_unit" | "retention_unit", testId: string) => (
+    <StRow title={title}>
+      <Input
+        type="number"
+        min={0}
+        data-testid={testId}
+        value={value}
+        onChange={(e) => { const v = Math.max(0, Number(e.target.value)); setValue(v); void saveLog({ [field]: v }); }}
+        style={{ width: 96 }}
+      />
+      {value === 0 ? (
+        <span className="st-hint">{t("proxy.logRetentionForever", "Keep forever")}</span>
+      ) : (
+        <UnitSelect value={unit} testId={`${testId}-unit`} onChange={(u) => { setUnit(u); void saveLog({ [unitField]: u }); }} />
+      )}
+    </StRow>
+  );
+
   return (
     <>
-      {/* Log recording */}
-      <div className="glass-surface" style={{
-        padding: "16px 20px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>{t("proxy.logRequests", "Log Requests")}</div>
-            <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-              {t("proxy.logRequestsDesc", "Metadata (model, duration, tokens, cost) is always recorded; bodies and headers follow the toggles below")}
-            </div>
-          </div>
-        </div>
+      <StSec id="logs" title={t("st.system.logs", "Logs")} sub={t("proxy.logRequestsDesc", "Metadata (model, duration, tokens, cost) is always recorded; bodies and headers follow the toggles below")}>
+        <StRow title={t("proxy.logUserReq", "Log original user request")} desc={t("proxy.logUserReqDesc", "Request headers and body sent by the client")}>
+          <Switch data-testid="log-user-req-switch" checked={logUserReq} onCheckedChange={(c) => { setLogUserReq(c); void saveLog({ log_user_request: c }); }} />
+        </StRow>
+        <StRow title={t("proxy.logUpstreamReq", "Log upstream request")} desc={t("proxy.logUpstreamReqDesc", "Request headers and body sent to the upstream platform; upstream error digests (up to 500 characters) are metadata and always retained")}>
+          <Switch data-testid="log-upstream-req-switch" checked={logUpstreamReq} onCheckedChange={(c) => { setLogUpstreamReq(c); void saveLog({ log_upstream_request: c }); }} />
+        </StRow>
+        {logUserReq && retentionRow(t("proxy.userReqRetention", "User request retention time"), userReqRetention, setUserReqRetention, userReqRetentionUnit, setUserReqRetentionUnit, "user_request_retention_days", "user_request_retention_unit", "user-req-retention")}
+        {logUpstreamReq && retentionRow(t("proxy.upstreamReqRetention", "Upstream request retention time"), upstreamReqRetention, setUpstreamReqRetention, upstreamReqRetentionUnit, setUpstreamReqRetentionUnit, "upstream_request_retention_days", "upstream_request_retention_unit", "upstream-req-retention")}
+        {retentionRow(t("proxy.logRetention", "Log retention time"), logRetention, setLogRetention, logRetentionUnit, setLogRetentionUnit, "retention_days", "retention_unit", "log-retention")}
 
-        {/* Sub-toggles for recording scope */}
-            <div style={{ paddingTop: 8, borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 10 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 600 }}>{t("proxy.logUserReq", "Log original user request")}</div>
-                  <div className="text-tertiary" style={{ fontSize: 14, marginTop: 1 }}>
-                    {t("proxy.logUserReqDesc", "Request headers and body sent by the client")}
-                  </div>
-                </div>
-                <Switch data-testid="log-user-req-switch" checked={logUserReq} onCheckedChange={(c) => { setLogUserReq(c); void saveLog({ log_user_request: c }); }} />
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 600 }}>{t("proxy.logUpstreamReq", "Log upstream request")}</div>
-                  <div className="text-tertiary" style={{ fontSize: 14, marginTop: 1 }}>
-                    {t("proxy.logUpstreamReqDesc", "Request headers and body sent to the upstream platform; upstream error digests (up to 500 characters) are metadata and always retained")}
-                  </div>
-                </div>
-                <Switch data-testid="log-upstream-req-switch" checked={logUpstreamReq} onCheckedChange={(c) => { setLogUpstreamReq(c); void saveLog({ log_upstream_request: c }); }} />
-              </div>
-            </div>
+        {/* 清理：独立于记录开关，关闭记录后仍需可清已存日志。预估三个数常驻，清理后自动刷新。 */}
+        <StRow
+          title={t("st.system.cleanup", "Clean up logs")}
+          desc={estimate
+            ? t("logs.cleanupEstimate", "{{rows}} rows expired, using {{bytes}}; database total {{size}}", {
+                rows: formatNumber(estimate.overdue_rows),
+                bytes: formatBytes(estimate.overdue_body_bytes),
+                size: formatBytes(estimate.db_size_bytes),
+              })
+            : t("logs.cleanupEstimateLoading", "Counting expired logs...")}
+        >
+          <Button size="sm" variant="outline"
+            onClick={() => setShowCleanupConfirm(true)}
+            disabled={busy || logRetention === 0}
+            title={logRetention === 0 ? t("logs.cleanupDisabledHint", "Retention forever mode — no expired logs to clean up") : undefined}
+          >
+            {busy ? t("logs.cleaning", "Cleaning...") : t("logs.cleanupExpired", "Cleanup Expired")}
+          </Button>
+          <Button size="sm" variant="destructive" onClick={() => setShowClearConfirm(true)} disabled={busy}>
+            {busy ? t("logs.cleaning", "Cleaning...") : t("logs.clear", "Clear All")}
+          </Button>
+        </StRow>
+        {message && (
+          <StNote kind={message.type === "success" ? "g" : "e"} testId="log-settings-message">{message.text}</StNote>
+        )}
 
-            {/* Retention settings */}
-            <div style={{ paddingTop: 8, borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 8 }}>
-              {logUserReq && (
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <label style={{ fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap", minWidth: 120 }}>
-                    {t("proxy.userReqRetention", "User request retention time")}
-                  </label>
-                  <Input
-                    type="number"
-                    min={0}
-                    data-testid="user-req-retention"
-                    value={userReqRetention}
-                    onChange={(e) => { const v = Math.max(0, Number(e.target.value)); setUserReqRetention(v); void saveLog({ user_request_retention_days: v }); }}
-                    style={{ width: 70, height: 28, fontSize: 14 }}
-                  />
-                  {userReqRetention === 0 ? (
-                    <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-                      {t("proxy.logRetentionForever", "Keep forever")}
-                    </span>
-                  ) : (
-                    <UnitSelect value={userReqRetentionUnit} testId="user-req-retention-unit" onChange={(u) => { setUserReqRetentionUnit(u); void saveLog({ user_request_retention_unit: u }); }} />
-                  )}
-                </div>
-              )}
-              {logUpstreamReq && (
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <label style={{ fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap", minWidth: 120 }}>
-                    {t("proxy.upstreamReqRetention", "Upstream request retention time")}
-                  </label>
-                  <Input
-                    type="number"
-                    min={0}
-                    data-testid="upstream-req-retention"
-                    value={upstreamReqRetention}
-                    onChange={(e) => { const v = Math.max(0, Number(e.target.value)); setUpstreamReqRetention(v); void saveLog({ upstream_request_retention_days: v }); }}
-                    style={{ width: 70, height: 28, fontSize: 14 }}
-                  />
-                  {upstreamReqRetention === 0 ? (
-                    <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-                      {t("proxy.logRetentionForever", "Keep forever")}
-                    </span>
-                  ) : (
-                    <UnitSelect value={upstreamReqRetentionUnit} testId="upstream-req-retention-unit" onChange={(u) => { setUpstreamReqRetentionUnit(u); void saveLog({ upstream_request_retention_unit: u }); }} />
-                  )}
-                </div>
-              )}
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <label style={{ fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap", minWidth: 120 }}>
-                  {t("proxy.logRetention", "Log retention time")}
-                </label>
-                <Input
-                  type="number"
-                  min={0}
-                  data-testid="log-retention"
-                  value={logRetention}
-                  onChange={(e) => { const v = Math.max(0, Number(e.target.value)); setLogRetention(v); void saveLog({ retention_days: v }); }}
-                  style={{ width: 70, height: 28, fontSize: 14 }}
-                />
-                {logRetention === 0 ? (
-                  <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-                    {t("proxy.logRetentionForever", "Keep forever")}
-                  </span>
-                ) : (
-                  <UnitSelect value={logRetentionUnit} testId="log-retention-unit" onChange={(u) => { setLogRetentionUnit(u); void saveLog({ retention_unit: u }); }} />
-                )}
-              </div>
-            </div>
-
-
-        {/* Cleanup actions — 独立于 logEnabled：关闭记录后仍需可清已存日志 */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingTop: 8, borderTop: "1px solid var(--border)" }}>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <Button variant="outline"
-              onClick={() => setShowCleanupConfirm(true)}
-              disabled={busy || logRetention === 0}
-              title={logRetention === 0 ? t("logs.cleanupDisabledHint", "Retention forever mode — no expired logs to clean up") : undefined}
-              style={{ fontSize: 14, padding: "4px 12px", height: 28, opacity: busy ? 0.6 : 1 }}
-            >
-              {busy ? t("logs.cleaning", "Cleaning...") : t("logs.cleanupExpired", "Cleanup Expired")}
-            </Button>
-            <Button variant="destructive"
-              onClick={() => setShowClearConfirm(true)}
-              disabled={busy}
-              style={{ fontSize: 14, padding: "4px 12px", height: 28, opacity: busy ? 0.6 : 1 }}
-            >
-              {busy ? t("logs.cleaning", "Cleaning...") : t("logs.clear", "Clear All")}
-            </Button>
-          </div>
-          {/* 预估三个数：超期行数 / 可回收 body 体积 / 库总大小。按钮旁常驻，清理后自动刷新。 */}
-          <div className="text-tertiary" style={{ fontSize: 14, marginTop: 2 }}>
-            {estimate
-              ? t("logs.cleanupEstimate", "{{rows}} rows expired, using {{bytes}}; database total {{size}}", {
-                  rows: formatNumber(estimate.overdue_rows),
-                  bytes: formatBytes(estimate.overdue_body_bytes),
-                  size: formatBytes(estimate.db_size_bytes),
-                })
-              : t("logs.cleanupEstimateLoading", "Counting expired logs...")}
-          </div>
-          {message && (
-            <div
-              data-testid="log-settings-message"
-              className="toast"
-              style={{
-                fontSize: 14,
-                marginTop: 4,
-                color: message.type === "success"
-                  ? "var(--color-success)"
-                  : "var(--color-danger)",
-              }}
-            >
-              {message.text}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Application Logging */}
-      <div className="glass-surface" style={{
-        padding: "16px 20px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>{t("appLog.title", "Application Log")}</div>
-            <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-              {t("appLog.desc", "Console logs are always output; settings below only affect log files")}
-            </div>
-          </div>
+        {/* 应用日志：控制台恒输出，下面只影响日志文件 */}
+        <StRow title={t("appLog.title", "Application Log")} desc={t("appLog.desc", "Console logs are always output; settings below only affect log files")}>
           <Switch checked={logFileEnabled} onCheckedChange={(c) => handleLogSettingsChange({ file_enabled: c })} />
-        </div>
-
+        </StRow>
         {logFileEnabled && (
-          <div style={{ display: "flex", gap: 16, alignItems: "center", paddingTop: 8, borderTop: "1px solid var(--border)", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <label style={{ fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
-                {t("appLog.level", "Log Level")}
-              </label>
+          <>
+            <StRow title={t("appLog.level", "Log Level")}>
               <Select value={logLevel} onValueChange={(v) => handleLogSettingsChange({ level: v })}>
-                <SelectTrigger style={{ width: 100, height: 28, fontSize: 14 }}>
-                  <SelectValue />
-                </SelectTrigger>
+                <SelectTrigger style={{ width: 110 }}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {["trace", "debug", "info", "warn", "error"].map((l) => (
                     <SelectItem key={l} value={l}>{l.toUpperCase()}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <label style={{ fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
-                {t("appLog.retention", "Retention")}
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={logRetHours}
-                onChange={(e) => handleLogSettingsChange({ retention_hours: Math.max(0, Number(e.target.value)) })}
-                style={{ width: 70, height: 28, fontSize: 14 }}
-              />
-              <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-                {t("appLog.retentionUnit", "hours")}
-              </span>
-            </div>
-            <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-              {logRetHours === 0 ? t("appLog.retentionForever", "Keep forever") : ""}
-            </span>
-          </div>
+            </StRow>
+            <StRow title={t("appLog.retention", "Retention")}>
+              <Input type="number" min={0} value={logRetHours} onChange={(e) => handleLogSettingsChange({ retention_hours: Math.max(0, Number(e.target.value)) })} style={{ width: 96 }} />
+              <span className="st-hint">{logRetHours === 0 ? t("appLog.retentionForever", "Keep forever") : t("appLog.retentionUnit", "hours")}</span>
+            </StRow>
+          </>
         )}
-      </div>
+      </StSec>
 
       {/* 清理过期确认 modal — 文案带预估数字（行数 / 可回收体积），删数据前的二次确认。 */}
       <Dialog open={showCleanupConfirm} onOpenChange={(o) => { if (!busy) setShowCleanupConfirm(o); }}>

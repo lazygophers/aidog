@@ -112,7 +112,6 @@ describe("NotificationChannelsSection", () => {
     fireEvent.click(card("webhook").getByText("notif.channels.test"));
     await waitFor(() => expect(card("webhook").getByText("✓ 5ms")).toBeTruthy());
     expect(spy).toHaveBeenCalledWith("webhook");
-    expect(card("webhook").queryByText("notif.channels.bypass")).toBeNull();
   });
 
   it("测试发送上游失败：显示 ✗ 与错误", async () => {

@@ -235,6 +235,11 @@ const api = vi.hoisted(() => ({
   peakStatus: vi.fn(),
   statsQuery: vi.fn(),
 }));
+// 页头「…」菜单在 jsdom 下难驱动：替身把各项 content 平铺渲染（今日实时数据在其中）。
+vi.mock("../components/settings/st", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../components/settings/st")>();
+  return { ...orig, StDialogMenu: ({ items }: { items: { key: string; content?: React.ReactNode }[] }) => <div>{items.map((i) => <div key={i.key}>{i.content}</div>)}</div> };
+});
 vi.mock("../services/api", () => ({
   platformApi: { list: api.list },
   trayConfigApi: { get: api.get, set: api.set, todayStats: api.todayStats, peakStatus: api.peakStatus },

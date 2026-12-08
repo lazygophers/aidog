@@ -5,7 +5,7 @@ import {
 } from "./primitives";
 
 describe("ImportExport primitives", () => {
-  it("SectionHeader renders icon + title + desc", () => {
+  it("SectionHeader renders title + desc", () => {
     render(<SectionHeader icon="file" title="T-HEAD" desc="D-HEAD" />);
     expect(screen.getByText("T-HEAD")).toBeInTheDocument();
     expect(screen.getByText("D-HEAD")).toBeInTheDocument();
@@ -18,7 +18,7 @@ describe("ImportExport primitives", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("ScopeCard: click toggles; keyboard Enter/Space toggles; hover styles flip", () => {
+  it("ScopeCard: click toggles; keyboard Enter/Space toggles; aria-pressed follows selected", () => {
     const onToggle = vi.fn();
     const { rerender } = render(
       <ScopeCard icon="file" label="L" desc="D" selected={false} onToggle={onToggle} />,
@@ -29,10 +29,9 @@ describe("ImportExport primitives", () => {
     fireEvent.keyDown(card, { key: "Enter" });
     fireEvent.keyDown(card, { key: " " });
     expect(onToggle).toHaveBeenCalledTimes(3);
-    fireEvent.mouseEnter(card);
-    fireEvent.mouseLeave(card);
+    expect(card).toHaveAttribute("aria-pressed", "false");
     rerender(<ScopeCard icon="file" label="L" desc="D" selected={true} onToggle={onToggle} />);
-    expect((screen.getByRole("button") as HTMLElement).style.border).toBe("1px solid var(--accent-edge)");
+    expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("ScopeCard indeterminate shows bar instead of check", () => {
@@ -47,7 +46,7 @@ describe("ImportExport primitives", () => {
     expect(screen.getByText("PATH-OK")).toBeInTheDocument();
   });
 
-  it("DropZone: click, keyboard, hover and active prop", () => {
+  it("DropZone: click, keyboard and active prop", () => {
     const onClick = vi.fn();
     const { rerender } = render(<DropZone onClick={onClick} active={false} title="DROP" hint="H" />);
     const zone = screen.getByRole("button");
@@ -56,10 +55,8 @@ describe("ImportExport primitives", () => {
     fireEvent.keyDown(zone, { key: "Enter" });
     fireEvent.keyDown(zone, { key: " " });
     expect(onClick).toHaveBeenCalledTimes(3);
-    fireEvent.mouseEnter(zone);
-    fireEvent.mouseLeave(zone);
     rerender(<DropZone onClick={onClick} active={true} title="DROP" hint="H" />);
-    expect((screen.getByRole("button") as HTMLElement).style.transform).toBe("scale(1.01)");
+    expect((screen.getByRole("button") as HTMLElement).style.background).toBe("var(--accent-subtle)");
   });
 
   it("CheckBox states", () => {

@@ -4,41 +4,17 @@
 // 消费 GA 冻结的 services/api.ts 契约（schedulingApi / SchedulingBreakerSettings），只读不改。
 
 import { useState, useEffect } from "react";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   schedulingApi,
   type SchedulingBreakerSettings,
   type RoutingMode,
 } from "../../services/api";
-import { ROUTING_MODES, routingModeLabel } from "../../domains/groups/routing";
+import { routingModeLabel } from "../../domains/groups/routing";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { useReveal } from "../../components/shared";
-
-// ponytail: 单卡片包装 — 每实例独立 useReveal (React 规则禁 map 内条件 hook),
-// hover-lift + reveal 萤火虫入场 (stagger idx*60)。
-function SchedSectionCard({
-  staggerMs,
-  style,
-  children,
-}: {
-  staggerMs: number;
-  style?: React.CSSProperties;
-  children: ReactNode;
-}) {
-  const { ref, shown } = useReveal<HTMLDivElement>(staggerMs);
-  return (
-    <div
-      ref={ref}
-      className={`glass-surface glass-highlight hover-lift reveal${shown ? " in" : ""}`}
-      style={style}
-    >
-      {children}
-    </div>
-  );
-}
+import { ROUTING_MODES, routingModeDesc } from "../../domains/groups/routing";
+import { StNote, StPageHead, StRow, StSec } from "./st";
 
 const DEFAULT_SETTINGS: SchedulingBreakerSettings = {
   default_routing_mode: "health_aware",
@@ -93,96 +69,52 @@ export function SchedulingSettingsTab() {
     );
   }
 
-  const rowStyle = { display: "grid", gridTemplateColumns: "auto 1fr", alignItems: "center", gap: "10px 12px" } as const;
-
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      {/* 熔断总开关 */}
-      <SchedSectionCard
-        staggerMs={0}
-        style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}
-      >
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("scheduling.masterToggle", "Circuit breaker master switch")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("scheduling.masterToggleDesc", "When off, the breaker is bypassed: failing platforms are no longer temporarily removed.")}
-          </div>
-        </div>
-        <Switch checked={settings.enabled} onCheckedChange={toggleEnabled} />
-      </SchedSectionCard>
+    <div data-testid="scheduling-settings">
+      <StPageHead
+        title={t("appSettings.schedulingTab")}
+        sub={t("st.sched.sub", "Global default routing strategy and breaker thresholds. Groups and platforms can override them.")}
+      />
+      <StSec id="breaker" first title={t("st.sched.breaker", "Breaker and affinity")}>
+        <StRow title={t("scheduling.masterToggle", "Circuit breaker master switch")} desc={t("scheduling.masterToggleDesc", "When off, the breaker is bypassed: failing platforms are no longer temporarily removed.")}>
+          <Switch checked={settings.enabled} onCheckedChange={toggleEnabled} />
+        </StRow>
+        <StRow title={t("scheduling.cacheAffinity", "Cache affinity")} desc={t("scheduling.cacheAffinityDesc", "Keep conversations pinned to the platform that served them while cache hits continue; unbinds after two consecutive cache-less responses")}>
+          <Switch checked={settings.cache_affinity} onCheckedChange={toggleCacheAffinity} />
+        </StRow>
+      </StSec>
 
-      {/* 缓存亲和（票 magpie-08） */}
-      <SchedSectionCard
-        staggerMs={60}
-        style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}
-      >
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("scheduling.cacheAffinity", "Cache affinity")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("scheduling.cacheAffinityDesc", "Keep conversations pinned to the platform that served them while cache hits continue; unbinds after two consecutive cache-less responses")}
-          </div>
-        </div>
-        <Switch checked={settings.cache_affinity} onCheckedChange={toggleCacheAffinity} />
-      </SchedSectionCard>
-
-      {/* 默认调度策略 */}
-      <SchedSectionCard
-        staggerMs={60}
-        style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}
-      >
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("scheduling.defaultRoutingMode", "Default routing mode")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("scheduling.defaultRoutingModeDesc", "Global default strategy used when a group does not specify its own.")}
-          </div>
-        </div>
-        <Select
-
-
-          value={settings.default_routing_mode}
-          onValueChange={v => persist({ ...settings, default_routing_mode: v as RoutingMode })}
-        >
-<SelectTrigger style={{ maxWidth: 240 }}><SelectValue/></SelectTrigger>
-<SelectContent>
-          {ROUTING_MODES.map(m => (
-            <SelectItem key={m} value={m}>{routingModeLabel(t, m)}</SelectItem>
+      <StSec id="routing" title={t("scheduling.defaultRoutingMode", "Default routing mode")} sub={t("scheduling.defaultRoutingModeDesc", "Global default strategy used when a group does not specify its own.")}>
+        <div className="st-cards c2" role="radiogroup" aria-label={t("scheduling.defaultRoutingMode", "Default routing mode")}>
+          {ROUTING_MODES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={settings.default_routing_mode === m}
+              className={`st-opt${settings.default_routing_mode === m ? " on" : ""}`}
+              data-testid={`routing-mode-${m}`}
+              onClick={() => persist({ ...settings, default_routing_mode: m as RoutingMode })}
+            >
+              <b>{routingModeLabel(t, m)}<span className="rd0" /></b>
+              <small>{routingModeDesc(t, m)}</small>
+            </button>
           ))}
-        </SelectContent>
-</Select>
-      </SchedSectionCard>
+        </div>
+      </StSec>
 
-      {/* 全局熔断默认阈值 */}
-      <SchedSectionCard
-        staggerMs={120}
-        style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12, opacity: settings.enabled ? 1 : 0.55 }}
-      >
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("scheduling.breakerDefaults", "Global breaker defaults")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("scheduling.breakerDefaultsDesc", "Default breaker thresholds used when a platform does not override them (empty / 0).")}
-          </div>
+      <StSec id="breaker-defaults" title={t("scheduling.breakerDefaults", "Global breaker defaults")} sub={t("scheduling.breakerDefaultsDesc", "Default breaker thresholds used when a platform does not override them (empty / 0).")}>
+        <div style={{ opacity: settings.enabled ? 1 : 0.55 }}>
+          <StRow title={t("platform.breakerFailureThreshold", "Failure threshold")}>
+            <Input type="number" min={0} style={{ width: 96 }} value={settings.breaker_failure_threshold} onChange={(e) => setNum("breaker_failure_threshold", e.target.value)} />
+          </StRow>
+          <StRow title={t("platform.breakerHalfOpenMax", "Half-open probes")}>
+            <Input type="number" min={0} style={{ width: 96 }} value={settings.breaker_half_open_max} onChange={(e) => setNum("breaker_half_open_max", e.target.value)} />
+          </StRow>
         </div>
-        <div style={rowStyle}>
-          <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>{t("platform.breakerFailureThreshold", "Failure threshold")}</span>
-          <Input
-             type="number" min={0} style={{ width: 140 }}
-            value={settings.breaker_failure_threshold}
-            onChange={e => setNum("breaker_failure_threshold", e.target.value)}
-          />
-          <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>{t("platform.breakerHalfOpenMax", "Half-open probes")}</span>
-          <Input
-             type="number" min={0} style={{ width: 140 }}
-            value={settings.breaker_half_open_max}
-            onChange={e => setNum("breaker_half_open_max", e.target.value)}
-          />
-        </div>
-      </SchedSectionCard>
+      </StSec>
 
-      {error && (
-        <div className="toast" style={{ fontSize: 14, wordBreak: "break-all" }}>
-          {error}
-        </div>
-      )}
+      {error && <StNote kind="e"><span style={{ wordBreak: "break-all" }}>{error}</span></StNote>}
     </div>
   );
 }

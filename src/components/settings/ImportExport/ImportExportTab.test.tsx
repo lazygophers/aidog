@@ -161,7 +161,7 @@ describe("ImportExportTab — 导出侧", () => {
 
   it("多 scope 菜单组卡片切换（system 组 add/delete 两分支）", async () => {
     await renderLoaded();
-    const card = screen.getByText("importExport.menuGroup.system").closest(".glass-surface")! as HTMLElement;
+    const card = screen.getByText("importExport.menuGroup.system").closest(".st-sr")! as HTMLElement;
     fireEvent.click(card);
     await waitFor(() => expect(screen.queryByTestId("item-selector")).toBeNull());
     fireEvent.click(card);

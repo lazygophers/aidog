@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { kernelApi, proxyApi } from "../../services/api";
 import catalogJson from "../../generated/apiCatalog.json";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { StRow, StSec } from "../../components/settings/st";
 import { FORWARD_API, LOCAL_API, curlForCommand, curlForStatic, type StaticEndpoint } from "./apiEndpoints";
 
 interface Cmd {
@@ -16,12 +19,13 @@ function CurlBlock({ testId, text }: { testId: string; text: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   return (
-    <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 4 }}>
-      <code data-testid={testId} style={{ flex: 1, fontSize: 14, wordBreak: "break-all" }}>{text}</code>
-      <button
+    <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 6 }}>
+      <code className="st-cb" data-testid={testId} style={{ flex: 1, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{text}</code>
+      <Button
         type="button"
+        size="sm"
+        variant="outline"
         data-testid={`${testId}-copy`}
-        style={{ fontSize: 14 }}
         onClick={() => {
           void navigator.clipboard?.writeText(text);
           setCopied(true);
@@ -29,7 +33,7 @@ function CurlBlock({ testId, text }: { testId: string; text: string }) {
         }}
       >
         {copied ? t("apiCatalog.copied") : t("apiCatalog.copy")}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -37,16 +41,11 @@ function CurlBlock({ testId, text }: { testId: string; text: string }) {
 function StaticList({ group, items, port }: { group: "local" | "forward"; items: StaticEndpoint[]; port: number | null }) {
   const { t } = useTranslation();
   return (
-    <div className="glass-surface" data-testid={`api-${group}`} style={{ padding: "16px 20px" }}>
-      <div style={{ fontSize: 14, fontWeight: 600 }}>{t(`apiCatalog.${group}Title`)}</div>
-      <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>{t(`apiCatalog.${group}Desc`)}</div>
+    <StSec id={`api-${group}`} title={t(`apiCatalog.${group}Title`)} sub={t(`apiCatalog.${group}Desc`)} testId={`api-${group}`}>
       {items.map((e) => (
-        <div key={e.id} data-testid={`api-${group}-${e.id}`} style={{ marginTop: 10, fontSize: 14 }}>
-          <code>{`${e.method} ${e.path}`}</code>
-          <CurlBlock testId={`api-${group}-curl-${e.id}`} text={curlForStatic(e, port)} />
-        </div>
+        <StRow key={e.id} full title={<code className="mono" style={{ fontSize: 14 }}>{`${e.method} ${e.path}`}</code>} testId={`api-${group}-${e.id}`} children2={<CurlBlock testId={`api-${group}-curl-${e.id}`} text={curlForStatic(e, port)} />} />
       ))}
-    </div>
+    </StSec>
   );
 }
 
@@ -70,61 +69,64 @@ export function ApiCatalogSection({ refreshKey = 0 }: { refreshKey?: number }) {
   }, [query, category]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div
-        className="glass-surface"
-        data-testid="api-catalog"
-        data-state={rows.length ? "ready" : "empty"}
-        data-port={port ?? ""}
-        style={{ padding: "16px 20px" }}
+    <>
+      <StSec
+        id="catalog"
+        title={t("apiCatalog.title")}
+        sub={t("apiCatalog.desc")}
+        testId="api-catalog"
+        extra={{ "data-state": rows.length ? "ready" : "empty", "data-port": port ?? "" }}
       >
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t("apiCatalog.title")}</div>
-        <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>{t("apiCatalog.desc")}</div>
-        <div style={{ display: "flex", gap: 8, marginTop: 10, alignItems: "center" }}>
-          <input
-            data-testid="api-catalog-search"
-            value={query}
-            placeholder={t("apiCatalog.search")}
-            onChange={(e) => setQuery(e.target.value)}
-            style={{ flex: 1, fontSize: 14 }}
-          />
-          <select data-testid="api-catalog-category" value={category} onChange={(e) => setCategory(e.target.value)} style={{ fontSize: 14 }}>
+        <div style={{ display: "flex", gap: 8, margin: "10px 0 4px", alignItems: "center", flexWrap: "wrap" }}>
+          <Input data-testid="api-catalog-search" value={query} placeholder={t("apiCatalog.search")} onChange={(e) => setQuery(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+          <select data-testid="api-catalog-category" value={category} onChange={(e) => setCategory(e.target.value)} style={{ height: 36, borderRadius: 10, padding: "0 10px", background: "var(--card)", boxShadow: "inset 0 0 0 1px var(--input)", border: 0 }}>
             <option value="">{t("apiCatalog.allCategories")}</option>
             {CATEGORIES.map((c) => <option key={c} value={c} data-testid={`api-catalog-category-opt-${c}`}>{catLabel(c)}</option>)}
           </select>
-          <span className="text-secondary" data-testid="api-catalog-count" style={{ fontSize: 14 }}>
-            {t("apiCatalog.count", { count: rows.length })}
-          </span>
+          <span className="st-hint num" data-testid="api-catalog-count">{t("apiCatalog.count", { count: rows.length })}</span>
         </div>
-        {rows.length === 0 && (
-          <div className="text-secondary" data-testid="api-catalog-empty" style={{ fontSize: 14, marginTop: 10 }}>
-            {t("apiCatalog.empty")}
+        {rows.length === 0 && <div className="st-empty" data-testid="api-catalog-empty">{t("apiCatalog.empty")}</div>}
+        {rows.length > 0 && (
+          <div className="st-tw">
+            <table className="st-tb">
+              <thead>
+                <tr><th>{t("st.api.colCommand", "Command")}</th><th>{t("st.api.colCategory", "Category")}</th><th>{t("st.api.colKind", "Kind")}</th><th>{t("apiCatalog.params")}</th></tr>
+              </thead>
+              <tbody>
+                {rows.map((c) => (
+                  <tr
+                    key={c.name}
+                    data-testid={`api-cmd-${c.name}`}
+                    data-kind={c.desktopOnly ? "desktop" : c.kind ?? undefined}
+                    data-secret={String(c.exportsSecret)}
+                  >
+                    <td><code className="mono" style={{ fontWeight: 600 }}>{c.name}</code></td>
+                    <td data-testid={`api-cmd-category-${c.name}`}>{catLabel(c.category)}</td>
+                    <td>
+                      <span className={`st-tg${c.desktopOnly ? "" : c.kind === "readonly" ? " ok" : " w"}`}>
+                        {c.desktopOnly ? t("apiCatalog.desktopOnly") : c.kind === "readonly" ? t("apiCatalog.readonly") : t("apiCatalog.mutating")}
+                      </span>
+                      {c.exportsSecret && <span className="st-tg e" style={{ marginInlineStart: 6 }}>{t("apiCatalog.secret")}</span>}
+                    </td>
+                    <td className="w">
+                      <div className="mono st-hint">{c.params.length ? c.params.map((p) => `${p.name}: ${p.type}`).join(", ") : "-"}</div>
+                      <div className="mono st-hint">{`${t("apiCatalog.returns")}: ${c.returns}`}</div>
+                      {!c.desktopOnly && (
+                        <details>
+                          <summary className="st-hint" style={{ cursor: "pointer" }}>curl</summary>
+                          <CurlBlock testId={`api-cmd-curl-${c.name}`} text={curlForCommand(c.name, c.params, { port, hasToken })} />
+                        </details>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-        {rows.map((c) => (
-          <div
-            key={c.name}
-            data-testid={`api-cmd-${c.name}`}
-            data-kind={c.desktopOnly ? "desktop" : c.kind}
-            data-secret={String(c.exportsSecret)}
-            style={{ marginTop: 12, fontSize: 14 }}
-          >
-            <code style={{ fontWeight: 600 }}>{c.name}</code>
-            <span className="text-secondary" data-testid={`api-cmd-category-${c.name}`}>{` · ${catLabel(c.category)} · `}</span>
-            <span>
-              {c.desktopOnly ? t("apiCatalog.desktopOnly") : c.kind === "readonly" ? t("apiCatalog.readonly") : t("apiCatalog.mutating")}
-            </span>
-            {c.exportsSecret && <span>{` · ${t("apiCatalog.secret")}`}</span>}
-            <div className="text-secondary">
-              {`${t("apiCatalog.params")}: ${c.params.length ? c.params.map((p) => `${p.name}: ${p.type}`).join(", ") : "-"}`}
-            </div>
-            <div className="text-secondary">{`${t("apiCatalog.returns")}: ${c.returns}`}</div>
-            {!c.desktopOnly && <CurlBlock testId={`api-cmd-curl-${c.name}`} text={curlForCommand(c.name, c.params, { port, hasToken })} />}
-          </div>
-        ))}
-      </div>
+      </StSec>
       <StaticList group="local" items={LOCAL_API} port={port} />
       <StaticList group="forward" items={FORWARD_API} port={port} />
-    </div>
+    </>
   );
 }

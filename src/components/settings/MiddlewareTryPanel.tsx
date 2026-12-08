@@ -1,17 +1,12 @@
 // 「试一试」：样例文本按当前启用的全部请求侧规则依次执行（后端与转发同一引擎），只读。
-// 页面（MiddlewareSettingsTab）把它嵌进右列（embedded）；App 仍会单独挂一份，已有嵌入实例时那一份不渲染。
+// 页面（MiddlewareSettingsTab）把它嵌进右列。
 
-import { Fragment, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { middlewareApi } from "../../services/api/scheduling";
 import type { MiddlewareTryResult } from "../../services/api";
 import "../../pages/Mcp/wb.css";
 import "./middleware.css";
-
-let embeddedCount = 0;
-const subs = new Set<() => void>();
-const notify = () => subs.forEach((f) => f());
-const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
 /** 占位符（[[KEY_01]] 形）高亮；其余原样。 */
 function Marked({ text }: { text: string }) {
@@ -22,19 +17,12 @@ function Marked({ text }: { text: string }) {
   );
 }
 
-export function MiddlewareTryPanel({ embedded = false }: { embedded?: boolean } = {}) {
+export function MiddlewareTryPanel() {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [result, setResult] = useState<MiddlewareTryResult | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
-  const otherEmbedded = useSyncExternalStore(subscribe, () => embeddedCount > 0);
-  useLayoutEffect(() => {
-    if (!embedded) return;
-    embeddedCount++;
-    notify();
-    return () => { embeddedCount--; notify(); };
-  }, [embedded]);
 
   const run = async () => {
     setRunning(true);
@@ -48,7 +36,6 @@ export function MiddlewareTryPanel({ embedded = false }: { embedded?: boolean } 
     }
   };
 
-  if (!embedded && otherEmbedded) return null;
   return (
     <div className="mw-try" data-testid="mw-try">
       <h3>{t("middleware.try.title", "Try it")}</h3>

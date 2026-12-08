@@ -41,7 +41,6 @@ import {
   type MenuGroupId,
 } from "./meta";
 import {
-  SectionHeader,
   TextButton,
   ScopeCard,
   SuccessPathCard,
@@ -53,6 +52,7 @@ import { ConflictRow } from "./ConflictRow";
 import { ReportView } from "./ReportView";
 import { ScheduledBackupSection } from "./ScheduledBackupSection";
 import { Button } from "@/components/ui/button";
+import { StNote, StPageHead, StSec } from "../st";
 
 export function ImportExportTab() {
   const { t } = useTranslation();
@@ -373,17 +373,17 @@ export function ImportExportTab() {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 24, width: "100%" }}>
+    <div data-testid="import-export">
+      <StPageHead
+        title={t("appSettings.importExportTab")}
+        sub={t("st.ie.sub", "Export to an encrypted single .aidogx file, for moving machines or backup. Conflicts are decided item by item on import.")}
+      />
       {/* ── 导出区 ── */}
-      <section className="glass" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 16 }}>
-        <SectionHeader icon="folder" title={t("importExport.exportTitle", "Export")} desc={t("importExport.exportDesc", "Select what to export; it is encrypted into a single .aidogx file (key hidden inside, unreadable to humans).")} />
+      <StSec id="export" first title={t("importExport.exportTitle", "Export")} sub={t("importExport.exportDesc", "Select what to export; it is encrypted into a single .aidogx file (key hidden inside, unreadable to humans).")}>
 
         {/* scope 区头：标题 + 全选/反选 + 选中计数 */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "6px 0" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
-              {t("importExport.scopeHeader", "Export scope")}
-            </span>
             <TextButton onClick={() => { selectAll(); setExportPreview(null); }}>{t("importExport.selectAll", "Select all")}</TextButton>
             <TextButton onClick={() => { deselectAll(); setExportPreview(null); }}>{t("importExport.deselectAll", "Deselect all")}</TextButton>
           </div>
@@ -395,7 +395,7 @@ export function ImportExportTab() {
         </div>
 
         {/* scope 卡片网格：按菜单组聚合（platform/group/group_platform 各自一张卡）。 */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 10 }}>
+        <div>
           {scopeCardGroups.map((g) => {
             // 单 scope 组沿用该 scope 的 label/desc/icon；多 scope 组用菜单组标题 + 子 scope 列表描述。
             const multi = g.scopeIds.length > 1;
@@ -482,11 +482,10 @@ export function ImportExportTab() {
         </Button>
 
         {exportMsg && <SuccessPathCard message={exportMsg} />}
-      </section>
+      </StSec>
 
       {/* ── 导入区 ── */}
-      <section className="glass" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 16 }}>
-        <SectionHeader icon="worktree" title={t("importExport.importTitle", "Import")} desc={t("importExport.importDesc", "Pick a .aidogx file; it's auto-decrypted. Decide each conflict; Skills auto-install with original enable state.")} />
+      <StSec id="import" title={t("importExport.importTitle", "Import")} sub={t("importExport.importDesc", "Pick a .aidogx file; it's auto-decrypted. Decide each conflict; Skills auto-install with original enable state.")}>
 
         {/* 导入入口：点击选文件 或 原生拖入 .aidogx（dragActive 高亮）。
             票 10：浏览器形态下拖入拿不到绝对路径（沙箱只给文件内容），而导入按路径走后端，
@@ -586,7 +585,7 @@ export function ImportExportTab() {
         )}
 
         {report && <ReportView report={report} t={t} scopeLabel={(s: string) => scopeLabel(t, s)} />}
-      </section>
+      </StSec>
 
       {/* ── 从 cc-switch 导入区（异源单向，仅 claude + codex provider）── */}
       <CcSwitchImportSection onReport={(r) => { setReport(r); reloadFromDB().catch(() => {}); }} />
@@ -596,20 +595,7 @@ export function ImportExportTab() {
 
       <ScheduledBackupSection />
 
-      {error && (
-        <div
-          style={{
-            padding: "10px 14px",
-            borderRadius: "var(--radius-md)",
-            background: "var(--color-danger-bg)",
-            border: "1px solid var(--color-danger)",
-            color: "var(--color-danger)",
-            fontSize: 14,
-          }}
-        >
-          {error}
-        </div>
-      )}
+      {error && <StNote kind="e">{error}</StNote>}
     </div>
   );
 }
