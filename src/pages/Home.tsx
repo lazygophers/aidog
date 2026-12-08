@@ -191,8 +191,8 @@ function Reading({ id, name, value, unit }: { id: string; name: string; value: s
 }
 
 /** 把含 {{x}} 的译文按占位符拆成「文字 / 高亮数值」片段（语序随语言，不拼接字符串）。 */
-function Hero({ text }: { text: string }) {
-  const parts = text.split(/\u0001(\w+)\u0002/);
+export function Hero({ text }: { text: string }) {
+  const parts = text.split(/\u0001([^\u0002]*)\u0002/);
   return (
     <>{parts.map((p, i) => (i % 2 === 1
       ? <span key={i} style={{ color: "var(--primary)" }}>{p}</span>
@@ -338,7 +338,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
         </div>
 
         {/* 整行流向图 */}
-        <div data-testid="home-flow-row" style={{ ...section, overflowX: "auto" }}>
+        <div data-testid="home-flow-row" style={{ ...section, paddingInline: 12, overflowX: "auto" }}>
           <HomeFlowCard rows={flowRows} platforms={platforms} ungroupedLabel={ungroupedLabel} loading={loading} innerH={140} />
         </div>
 

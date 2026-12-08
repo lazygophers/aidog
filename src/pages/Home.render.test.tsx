@@ -7,7 +7,7 @@ import {
   proxyApi, trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi,
   type StatsResult, type StatsBucket, type TodayStats, type Platform, type ProxyLogSummary,
 } from "../services/api";
-import { Home } from "./Home";
+import { Home, Hero } from "./Home";
 import { writeText } from "../services/platform";
 
 vi.mock("../services/transport", () => ({
@@ -59,6 +59,15 @@ beforeEach(() => {
   spyAll();
 });
 
+describe("Hero 句子", () => {
+  it("含千分位 / 百分号 / 小数点的数值单独高亮，不残留占位控制符，标点前后无多余空格", () => {
+    const { container } = render(<Hero text={"成功率\u000199.4%\u0002，共\u000112,486\u0002次"} />);
+    expect(container.textContent).toBe("成功率99.4%，共12,486次");
+    const hi = [...container.querySelectorAll("span")].filter(e => e.style.color === "var(--primary)").map(e => e.textContent);
+    expect(hi).toEqual(["99.4%", "12,486"]);
+  });
+});
+
 describe("Home 渲染", () => {
   it("状态行 / 读数 / 花费条 / 最近请求恰 5 行 / 节律格 168 个", async () => {
     render(<Home onNavigate={vi.fn()} />);
@@ -66,7 +75,9 @@ describe("Home 渲染", () => {
     await waitFor(() => expect(screen.getAllByTestId("home-recent-row")).toHaveLength(5));
     expect(screen.getByTestId("home-read-tokens").textContent).toContain("130");
     expect(screen.getByTestId("home-read-clients").textContent).toContain("2");
-    expect(screen.getByTestId("home-hero-text")).toBeTruthy();
+    const hero = screen.getByTestId("home-hero-text");
+    expect(hero.textContent).not.toMatch(/[\u0001\u0002]/);
+    // 数值（含千分位与百分号）被单独高亮，且文字里没有残留占位控制符
     expect(screen.getByTestId("home-strip").textContent).toContain("home.totalBalance");
     expect(screen.getByTestId("home-flow")).toBeTruthy();
     expect(screen.getAllByTestId("home-rhythm-cell")).toHaveLength(168);

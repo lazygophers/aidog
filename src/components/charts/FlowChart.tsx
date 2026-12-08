@@ -31,7 +31,7 @@ const OTHER = "__other__";
 const GAP_MIN = 150; // 相邻列节点左缘最小间距（窄容器；再窄出横向滚动）
 const GAP_MAX = 340; // 宽容器最大间距：随容器宽度在 MIN~MAX 间自适应，避免超宽下标签压进相邻列
 const NODE_W = 10;
-const LABEL_W = 220; // 末列标签留白（容纳长模型名 + 数值）
+const LABEL_W = 190; // 末列标签留白（容纳长模型名 + 数值）
 const TOP = 22; // 列标题高度
 const INNER_H = 260; // 最高一列的绘图高度
 const NODE_GAP = 18; // 节点间距 ≥ 一行标签高：相邻小节点的标签不纵向互碰
@@ -48,14 +48,16 @@ export function formatPct(p: number): string {
 
 // 标签宽度估算（mono 14px ≈ 0.6em/字符，CJK ≈ 1em）与按预算截断（带省略号）——
 // 标签只能占本列与相邻列之间的间隙，超预算截断，不压绸带不压下一列。
-const charW = (ch: string) => (ch.charCodeAt(0) > 0x2e7f ? 14 : 8.4);
-const textW = (s: string) => [...s].reduce((w, ch) => w + charW(ch), 0);
+// 名称走无衬线（拉丁 ≈7.6px/字符，CJK 14px），数值走等宽（8.4px/字符）。
+const SANS_NAME = '"Geist Variable","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+const nameW = (s: string) => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e7f ? 14 : 7.9), 0);
+const monoW = (s: string) => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e7f ? 14 : 8.4), 0);
 const ELL = 8.4; // 「…」宽
-const fit = (s: string, budget: number) => {
-  if (textW(s) <= budget) return s;
+const fit = (s: string, budget: number, w: (x: string) => number = nameW) => {
+  if (w(s) <= budget) return s;
   const cs = [...s];
   let n = cs.length;
-  while (n > 0 && textW(cs.slice(0, n).join("")) + ELL > budget) n--;
+  while (n > 0 && w(cs.slice(0, n).join("")) + ELL > budget) n--;
   return n > 0 ? cs.slice(0, n).join("") + "…" : "…";
 };
 
@@ -376,11 +378,13 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
           const p = pct(ci, n.v);
           const on = lit ? lit.nodes.has(n.key) : null;
           const cy = a[0] + a[1] / 2;
-          const two = n.h >= 20; // 两行标签（名 + 值）约 24px 高，节点条 ≥20 放得下；更矮的节点一行式并按预算截名
-          const avail = (ci === columns.length - 1 ? LABEL_W : gap) - NODE_W - 14; // 本列标签可用宽（间隙）
-          const vpW = textW(fmtValue(metric, n.v)) + textW(formatPct(p)) + 12; // 一行式尾部 value+pct（含 dx 间距）
-          const nameText = two ? fit(label(ci, n.id), avail) : fit(label(ci, n.id), Math.max(24, avail - vpW));
+          const two = n.h >= 26; // 设计稿口径：节点条 ≥26 放两行（名 + 「值 · 占比」），更矮的一行式（名 + 值）
+          const avail = (ci === columns.length - 1 ? LABEL_W : gap) - NODE_W - 14; // 本列标签可用宽（本列节点右缘到下一列节点左缘）
+          const valText = fmtValue(metric, n.v);
+          const nameText = two ? fit(label(ci, n.id), avail) : fit(label(ci, n.id), Math.max(24, avail - monoW(valText) - 12));
+          const valLine = fit(`${valText} · ${formatPct(p)}`, avail, monoW);
           const grow = Math.min(1, Math.max(0, a[1] / n.h)); // 标签随节点条生长淡入
+          const halo = { stroke: surface, strokeWidth: 5, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
           return (
             <g key={n.key} data-testid={`flow-node-${columns[ci].key}-${n.id}`} data-value={n.v} data-height={n.h}
               data-state={on === null ? "idle" : on ? "on" : "off"}
@@ -388,16 +392,16 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
               style={{ opacity: on === false ? DIM_OPACITY : 1, transition: "opacity .18s", cursor: "pointer", ...(reduced ? { animationDelay: `${ci * 60}ms` } : {}) }}
               onMouseEnter={() => setHov({ kind: "node", key: n.key })} onMouseMove={move}>
               <rect x={nx(ci)} y={a[0]} width={NODE_W} height={a[1]} rx={2} fill={n.color} />
-              <text x={nx(ci) + NODE_W + 6} y={two ? cy - 2 : cy + 3.5} fontSize={14} fill="var(--foreground)" opacity={grow}
-                stroke={surface} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">
-                {nameText}<title>{label(ci, n.id)}</title>
-                {!two && <tspan fill="var(--text-tertiary)" dx={6} fontSize={14}>{fmtValue(metric, n.v)}<tspan data-testid="flow-pct" data-value={p} dx={6}>{formatPct(p)}</tspan></tspan>}
+              <text data-testid="flow-label-name" x={nx(ci) + NODE_W + 6} y={two ? cy - 2 : cy + 4.5} fontSize={14} fontWeight={600} fill="var(--foreground)" opacity={grow}
+                style={{ fontFamily: SANS_NAME }} {...halo}>
+                <tspan style={{ unicodeBidi: "isolate" }}>{nameText}</tspan><title>{label(ci, n.id)}</title>
+                {!two && <tspan data-testid="flow-label-value" fill="var(--text-secondary)" dx={6} fontSize={14} fontWeight={400} style={{ fontFamily: "var(--font-mono, monospace)" }}>{valText}</tspan>}
+                {!two && <tspan data-testid="flow-pct" data-value={p} display="none">{formatPct(p)}</tspan>}
               </text>
               {two && (
-                <text x={nx(ci) + NODE_W + 6} y={cy + 11} fontSize={14} fill="var(--text-tertiary)" opacity={grow}
-                  stroke={surface} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">
-                  {fmtValue(metric, n.v)}
-                  <tspan data-testid="flow-pct" data-value={p} dx={6}>{formatPct(p)}</tspan>
+                <text data-testid="flow-label-value" x={nx(ci) + NODE_W + 6} y={cy + 13} fontSize={14} fill="var(--text-secondary)" opacity={grow} {...halo}>
+                  {valLine}
+                  <tspan data-testid="flow-pct" data-value={p} display="none">{formatPct(p)}</tspan>
                 </text>
               )}
             </g>
