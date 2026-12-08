@@ -31,8 +31,9 @@ import {
 } from "./formSections";
 import { ModelsMatrixSection } from "./ModelsMatrixSection";
 import { MultiKeyPreview } from "./MultiKeyPreview";
-import { SectionTabs } from "../../components/shared";
 import { makeRipple } from "../../components/shared";
+import { EditNav, EditSectionBlock, useActiveSection, useResetScrollOnMount, type EditSection } from "./EditNav";
+import "./pe.css";
 
 export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const { t, i18n } = useTranslation();
@@ -68,30 +69,32 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const { groupDetails } = s.list;
   const { getPrimaryBaseUrl } = s;
 
-  // ── 高级设置 tab（2026-10-20 拆 7 tab）：内容全被条件隐藏的 tab 不进列表；只剩 1 个 → 不出条直接平铺 ──
-  const advTabs = [
-    ...(!isMock && !isPassThrough ? [{ id: "quota", label: t("platform.tabQuota", "Quota Query") }] : []),
-    ...(!isMock && !isPassThrough ? [{ id: "timemodels", label: t("platform.tabTimemodels", "Time-based models") }] : []),
-    ...(!isMock && !isPassThrough ? [{ id: "peak", label: t("platform.tabPeak", "Peak hours multiplier") }] : []),
-    ...(!isMock && !isPassThrough ? [{ id: "direct", label: t("platform.tabDirect", "Direct models") }] : []),
-    ...(protocol === "qianfan" ? [{ id: "appbuilder", label: t("platform.tabAppbuilder", "AppBuilder") }] : []),
-    ...(!isPassThrough ? [{ id: "ratelimits", label: t("platform.tabRateLimits", "Rate Limits") }] : []),
-    ...(!isPassThrough ? [{ id: "breaker", label: t("platform.tabBreaker", "Circuit breaker") }] : []),
-    ...(!isMock ? [{ id: "clients", label: t("platform.tabClients", "Client allowlist") }] : []),
-    { id: "expiry", label: t("platform.tabExpiry", "Expires at") },
-    { id: "group", label: t("platform.tabGroupAssign", "Group Assignment") },
+  // ── 分区（设计稿 J2c 平台编辑）：全部平铺，左侧导航随滚动高亮；字段与保存逻辑不变，只改布局 ──
+  const showQuota = !isMock && !isPassThrough;
+  const showPeak = !isMock && !isPassThrough;
+  const showModels = !isMock && !isPassThrough;
+  const showRateLimits = !isPassThrough;
+  const sections: EditSection[] = [
+    { id: "basic", label: t("platform.edit.secBasic", "Basic info"), desc: t("platform.edit.descBasic", "Name, protocol, proxy, expiry and client allowlist.") },
+    { id: "api", label: t("platform.edit.secApi", "Endpoints & keys"), desc: t("platform.edit.descApi", "Upstream endpoints, API keys and circuit breaker.") },
+    ...(showQuota ? [{ id: "quota", label: t("platform.edit.secQuota", "Quota windows"), desc: t("platform.edit.descQuota", "Balance and plan quota queries, manual budgets and quota windows.") }] : []),
+    ...(showRateLimits ? [{ id: "ratelimits", label: t("platform.edit.secRateLimits", "Rate limits"), desc: t("platform.edit.descRateLimits", "Concurrency, RPM, TPM and per-model rules; scheduling excludes the platform when exceeded.") }] : []),
+    ...(showPeak ? [{ id: "peak", label: t("platform.edit.secPeak", "Peak hours"), desc: t("platform.edit.descPeak", "Peak windows with price multipliers and the disable-during-peak switch.") }] : []),
+    ...(showModels ? [{ id: "models", label: t("platform.edit.secModels", "Model slots"), desc: t("platform.edit.descModels", "Pick the upstream model per request category; time-based switching and direct models.") }] : []),
+    { id: "groups", label: t("platform.edit.secGroups", "Groups & order"), desc: t("platform.edit.descGroups", "Tick the groups this platform joins; adjust order, tier L and in-group priority P.") },
   ];
-  const [advTab, setAdvTab] = useState("quota");
-  const activeAdvTab = advTabs.some(x => x.id === advTab) ? advTab : advTabs[0].id;
-  // 客户端词表（只读 command）：白名单 tab 激活时才拉。
+  useResetScrollOnMount();
+  const [active, setActive] = useActiveSection(sections.map((x) => x.id));
+  // 客户端词表（只读 command）：白名单区块渲染时拉一次。
   const [clientVocab, setClientVocab] = useState<ClientVocabCategory[]>([]);
   useEffect(() => {
-    if (activeAdvTab !== "clients" && advTabs.length > 1) return;
+    if (isMock) return;
     let cancelled = false;
     getClientVocab().then(v => { if (!cancelled) setClientVocab(v); });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAdvTab]);
+  }, [isMock]);
+  // 额度窗口编辑块挂进「额度窗口」区块的插槽（RateLimitsSection 内部状态不拆，只经 portal 搬位置）。
+  const [windowsSlot, setWindowsSlot] = useState<HTMLElement | null>(null);
 
   // 协议本地化 label 映射（共享 hook 全表）。fallback: PROTOCOL_LABELS 硬编码 → key；
   // 切语言重拉。全表覆盖原「仅 2 key」最小拉取（docPromise 单例缓存，无额外 RPC）。
@@ -120,24 +123,22 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
     return () => { cancelled = true; };
   }, [protocol, i18n.language]);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20, width: "100%" }}>
-      {/* Edit page header */}
-      <div className="section-header" style={{ gap: 10 }}>
-        <Button variant="ghost" style={{ padding: "4px 8px", fontSize: 14 }} onClick={resetForm}>
+    <div className="pe" data-testid="platform-edit-page">
+      {/* 粘顶标题栏：在页面滚动容器内 sticky */}
+      <div className="pe-h" data-testid="pe-header">
+        <Button variant="ghost" className="pe-back" onClick={resetForm}>
           ← {t("action.back", "Back")}
         </Button>
-        <div style={{ flex: 1 }}>
-          <div className="section-title">
-            {editing ? editing.name : t("platform.add")}
-          </div>
+        <div className="pe-title">
+          <h2>{editing ? t("platform.edit.title", "Edit platform · {{name}}", { name: editing.name }) : t("platform.add")}</h2>
           {editing && (
-            <div className="section-desc">
+            <div className="pe-sub-title">
               {/* unknown = DB platform_type 落了枚举外的值（票 06）：显式「未知协议」，提示重选平台类型 */}
               {editing.platform_type === "unknown" ? t("platform.unknownProtocol", "Unknown protocol") : labelMap[editing.platform_type] || editing.platform_type} · {getPrimaryBaseUrl(editing.platform_type, editing.endpoints ?? []) || editing.base_url}
             </div>
           )}
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div className="pe-actions">
           {!editing && (
             <Button variant="outline" onClick={() => setShowPaste(true)}>
               {t("platform.paste.title", "Smart Detect")}
@@ -167,238 +168,239 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
         />
       )}
 
-      <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        {/* 基础信息：名称 + 协议 */}
-        <FormSection title={t("platform.sectionBasic", "Basic Info")}>
-          <Input className="input" placeholder={t("platform.name")} value={name}
-            onChange={(e) => patch({ name: e.target.value })} />
-          {/* 协议可改（2026-10-27 用户拍板）：编辑态与创建态同款选择器；unknown 修复/正常切换共用 handleProtocolChange */}
-          <SearchableProtocolSelect
-            value={protocol}
-            codingPlan={codingPlan}
-            onChange={handleProtocolChange}
-          />
-          <HolidayCalendarSelect
-            value={parsePlatformHolidayCalendar(extra)}
-            inheritedValue={defaultHolidayCalendar}
-            onChange={calendar => patch({ extra: serializePlatformHolidayCalendar(extra, calendar) })}
-            t={t}
-          />
-          {protocol === "qianfan_coding" && (
-            <label>
-              {t("platform.subscriptionStartDate", "Subscription start date (Beijing time)")}
-              <Input type="date" max={beijingToday()} data-testid="subscription-start-date" value={parseSubscriptionStartDate(extra)}
-                onChange={e => {
-                  const date = e.target.value;
-                  patch({ extra: serializeSubscriptionStartDate(extra, date) });
-                }} />
-              {!parseSubscriptionStartDate(extra) && <span>{t("platform.subscriptionDateMissing", "Set a start date to estimate the monthly quota.")}</span>}
-              {!validSubscriptionStartDate(parseSubscriptionStartDate(extra)) && <span role="alert">{t("platform.subscriptionDateInvalid", "Enter a valid date no later than today in Beijing.")} <button type="button" data-testid="subscription-date-clear" onClick={() => patch({ extra: serializeSubscriptionStartDate(extra, "") })}>{t("action.clear", "Clear")}</button></span>}
-            </label>
+      <div className="pe-grid">
+        <EditNav sections={sections} active={active} onSelect={setActive} label={t("platform.edit.navLabel", "Sections")} />
+        <div className="pe-main animate-fade-in">
+          <EditSectionBlock id="basic" section={sections[0]}>
+            <div className="pe-fields">
+              <Input className="input" placeholder={t("platform.name")} value={name}
+                onChange={(e) => patch({ name: e.target.value })} />
+              {/* 协议可改（2026-10-27 用户拍板）：编辑态与创建态同款选择器；unknown 修复/正常切换共用 handleProtocolChange */}
+              <SearchableProtocolSelect
+                value={protocol}
+                codingPlan={codingPlan}
+                onChange={handleProtocolChange}
+              />
+              <HolidayCalendarSelect
+                value={parsePlatformHolidayCalendar(extra)}
+                inheritedValue={defaultHolidayCalendar}
+                onChange={calendar => patch({ extra: serializePlatformHolidayCalendar(extra, calendar) })}
+                t={t}
+              />
+              {protocol === "qianfan_coding" && (
+                <label>
+                  {t("platform.subscriptionStartDate", "Subscription start date (Beijing time)")}
+                  <Input type="date" max={beijingToday()} data-testid="subscription-start-date" value={parseSubscriptionStartDate(extra)}
+                    onChange={e => {
+                      const date = e.target.value;
+                      patch({ extra: serializeSubscriptionStartDate(extra, date) });
+                    }} />
+                  {!parseSubscriptionStartDate(extra) && <span>{t("platform.subscriptionDateMissing", "Set a start date to estimate the monthly quota.")}</span>}
+                  {!validSubscriptionStartDate(parseSubscriptionStartDate(extra)) && <span role="alert">{t("platform.subscriptionDateInvalid", "Enter a valid date no later than today in Beijing.")} <button type="button" data-testid="subscription-date-clear" onClick={() => patch({ extra: serializeSubscriptionStartDate(extra, "") })}>{t("action.clear", "Clear")}</button></span>}
+                </label>
+              )}
+              {usageWarning && (
+                <Alert variant="destructive" data-testid="platform-usage-warning">{usageWarning}</Alert>
+              )}
+              {protocol === "unknown" && (
+                <p role="alert">{t("platform.unknownProtocolSave", "Select a valid protocol before saving")}</p>
+              )}
+            </div>
+
+            {/* Mock 平台配置编辑器（仅 mock 平台显示，替代 endpoints / API Key / 模型） */}
+            {isMock && (
+              <FormSection title={t("platform.sectionSpecial", "Special Config")}>
+                <MockConfigEditor config={draft.mockConfig} onChange={(c) => patch({ mockConfig: c })} />
+              </FormSection>
+            )}
+
+            {/* Devin 平台配置（可选 timeout/mode，仅 devin 协议显示；org_id 走上方 requires 表单） */}
+            {protocol === "devin" && (
+              <DevinConfigSection config={draft.devinConfig} onChange={patchOf("devinConfig")} t={t} />
+            )}
+
+            {/* 使用代理（issue #64 T03）：写 extra.proxy_enabled；mock 无出站不渲染 */}
+            {!isMock && (
+              <ProxyEnabledSection
+                enabled={proxyEnabled}
+                onChange={(v) => patch({ proxyEnabled: v })}
+                t={t}
+              />
+            )}
+
+            {/* 过期时间（可选） */}
+            <ExpirySection
+              draft={draft} patch={patch}
+              expiryEnabled={expiryEnabled} setExpiryEnabled={setExpiryEnabled}
+              themeMode={themeMode}
+              t={t}
+            />
+
+            {/* 客户端白名单：extra.allowed_clients；空 = 全放行（路由拦截见票 04） */}
+            {!isMock && (
+              <ClientWhitelistSection
+                vocab={clientVocab}
+                draft={draft} patch={patch}
+                t={t}
+              />
+            )}
+          </EditSectionBlock>
+
+          <EditSectionBlock id="api" section={sections[1]}>
+            {/* 自定义透传（passthrough）配置：base_url + apikey + 认证 header 预设（共识稿 §2） */}
+            {isPassThrough && (
+              <PassThroughSection
+                draft={draft} patch={patch}
+                showKey={showKey} setShowKey={setShowKey}
+                t={t}
+              />
+            )}
+
+            {/* Protocol Endpoints（mock / 透传平台隐藏，无可编辑上游） */}
+            {!isMock && !isPassThrough && (
+              <>
+                <EndpointsSection draft={draft} patch={patch} protocol={protocol} t={t} />
+
+                {/* Token（创建态多行 = 每行一个，批量创建；编辑态单行单平台） */}
+                <FormSection title={t("platform.sectionAuth", "Authentication")}>
+                  <ApiKeyField
+                    value={apiKey} onChange={handleApiKeyChange} show={showKey} onToggleShow={() => setShowKey(!showKey)}
+                    editing={!!editing} multiline={!editing}
+                    placeholder={editing
+                      ? t("platform.tokenPlaceholderEdit", "Token")
+                      : t("platform.tokenPlaceholder", "Token (one per line; multiple lines create multiple platforms)")}
+                  />
+                </FormSection>
+
+                {/* 多 key 批量创建实时预览（创建态 + 非 keyOptional + 多 key 时触发，D1/D2/D3）。
+                    只读确认：name 自动生成 `{base}-{key尾4位}` 撞名追号，确认后复用 runBatchCreateFromPaste。 */}
+                {batchPreviewKeys && batchPreviewKeys.length > 1 && !keyOptional && (
+                  <MultiKeyPreview
+                    keys={batchPreviewKeys}
+                    previewNames={previewNames}
+                    protocol={protocol}
+                    baseUrl={getPrimaryBaseUrl(protocol, endpoints)}
+                    t={t}
+                  />
+                )}
+              </>
+            )}
+
+            {/* qianfan AppBuilder 凭据（独立搜索转发，票 20）：extra.appbuilder_key，仅 qianfan 平台展示 */}
+            {protocol === "qianfan" && (
+              <AppbuilderKeySection
+                value={appbuilderKey} onChange={(v) => patch({ appbuilderKey: v })}
+                t={t}
+              />
+            )}
+
+            {/* 熔断（Circuit Breaker 覆盖；空 = 继承全局默认） */}
+            {!isPassThrough && (
+              <BreakerSection
+                defaults={breakerDefaults}
+                draft={draft} patch={patch}
+                t={t}
+              />
+            )}
+          </EditSectionBlock>
+
+          {showQuota && (
+            <EditSectionBlock id="quota" section={sections.find((x) => x.id === "quota")!}>
+              {/* 配额查询（quota-ia 票 03）：Tab「自动脚本 / 手动预算」互斥；表单内切换只弹确认 + 记忆目标，清空在保存时由后端执行。 */}
+              <QuotaSection
+                onSourceChange={setQuotaSourceExplicit}
+                protocol={protocol}
+                variants={quotaVariants}
+                onVariantChange={handleQuotaVariantChange}
+                baseUrl={getPrimaryBaseUrl(protocol, endpoints)}
+                apiKey={apiKey}
+                platformId={editing?.id ?? null}
+                draft={draft} patch={patch}
+                editing={!!editing}
+                t={t}
+              />
+              <div ref={setWindowsSlot} data-testid="pe-windows-slot" />
+            </EditSectionBlock>
           )}
-          {usageWarning && (
-            <Alert variant="destructive" data-testid="platform-usage-warning">{usageWarning}</Alert>
+
+          {showRateLimits && (
+            <EditSectionBlock id="ratelimits" section={sections.find((x) => x.id === "ratelimits")!}>
+              {/* 限频（rate-limit-aware 票 04：extra.rate_limits / extra.quota_windows；额度窗口编辑块经 portal 显示在上一区块） */}
+              <RateLimitsSection draft={draft} patch={patch} protocol={protocol} modelOptions={allConfiguredModelValues({ models, extra: serializePlatformTimeWindows("", draft.timeModels) })} platformCalendar={platformCalendar} windowsTarget={showQuota ? windowsSlot : null} t={t} />
+            </EditSectionBlock>
           )}
-          {protocol === "unknown" && (
-            <p role="alert">{t("platform.unknownProtocolSave", "Select a valid protocol before saving")}</p>
+
+          {showPeak && (
+            <EditSectionBlock id="peak" section={sections.find((x) => x.id === "peak")!}>
+              {/* 高峰时段倍率（空数组 = 用 preset 默认 / 1.0） */}
+              <PeakSection
+                draft={draft} patch={patch}
+                tzMode={windowsTz} setTzMode={setWindowsTz}
+                protocol={protocol}
+                platformCalendar={platformCalendar}
+                themeMode={themeMode}
+                t={t}
+              />
+            </EditSectionBlock>
           )}
-        </FormSection>
 
-        {/* Mock 平台配置编辑器（仅 mock 平台显示，替代 endpoints / API Key / 模型） */}
-        {isMock && (
-          <FormSection title={t("platform.sectionSpecial", "Special Config")}>
-            <MockConfigEditor config={draft.mockConfig} onChange={(c) => patch({ mockConfig: c })} />
-          </FormSection>
-        )}
+          {showModels && (
+            <EditSectionBlock id="models" section={sections.find((x) => x.id === "models")!}>
+              {/* Models Matrix — 默认列 + 时段档列合并 card（PRD 07-09） */}
+              <ModelsMatrixSection
+                models={models} onModelsChange={handleModelsChange}
+                activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
+                availableModels={availableModels} protocol={protocol}
+                fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
+                onFillAll={handleFillAll} onFetchModels={handleFetchModels}
+                apiKeyMissing={apiKeyMissing} endpointsCount={endpoints.length} endpoints={endpoints}
+                rules={draft.timeModels} setRules={patchOf("timeModels")} peak={draft.peak}
+                tzMode={windowsTz} setTzMode={setWindowsTz}
+                customSlotDefs={customSlotDefs ?? []} customSlotValues={customSlotValues}
+                onCustomSlotChange={(slotName, chain) => patch({ customSlotValues: { ...customSlotValues, [slotName]: chain } })}
+                disabledSlots={disabledSlots}
+                onSlotEnabledChange={(slot, enabled) => patch({ disabledSlots: enabled ? disabledSlots.filter((x) => x !== slot) : [...new Set([...disabledSlots, slot])] })}
+                t={t}
+              />
+              {/* 时段档（时段模型切换） */}
+              <ModelsMatrixSection
+                columns="time"
+                titleOverride={t("platform.time_windows_section_title", "Time-based models")}
+                models={models} onModelsChange={handleModelsChange}
+                activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
+                availableModels={availableModels} protocol={protocol}
+                fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
+                onFillAll={handleFillAll} onFetchModels={handleFetchModels}
+                apiKeyMissing={apiKeyMissing} endpointsCount={endpoints.length}
+                rules={draft.timeModels} setRules={patchOf("timeModels")} peak={draft.peak}
+                tzMode={windowsTz} setTzMode={setWindowsTz}
+                disabledSlots={disabledSlots}
+                platformCalendar={platformCalendar}
+                t={t}
+              />
+              {/* 直通模型（直接模型转发）：extra.direct_models */}
+              <DirectModelsSection
+                draft={draft} patch={patch}
+                availableModels={availableModels} protocol={protocol}
+                t={t}
+              />
+            </EditSectionBlock>
+          )}
 
+          <EditSectionBlock id="groups" section={sections[sections.length - 1]}>
+            <GroupAssignSection
+              editing={editing} groupDetails={groupDetails}
+              draft={draft} patch={patch}
+              t={t}
+            />
+          </EditSectionBlock>
 
-        {/* Devin 平台配置（可选 timeout/mode，仅 devin 协议显示；org_id 走上方 requires 表单） */}
-        {protocol === "devin" && (
-          <DevinConfigSection config={draft.devinConfig} onChange={patchOf("devinConfig")} t={t} />
-        )}
-
-        {/* 自定义透传（passthrough）配置：base_url + apikey + 认证 header 预设（共识稿 §2） */}
-        {isPassThrough && (
-          <PassThroughSection
-            draft={draft} patch={patch}
-            showKey={showKey} setShowKey={setShowKey}
-            t={t}
-          />
-        )}
-
-        {/* Protocol Endpoints（mock / 透传平台隐藏，无可编辑上游） */}
-        {!isMock && !isPassThrough && (
-        <>
-        <EndpointsSection draft={draft} patch={patch} protocol={protocol} t={t} />
-
-        {/* Token（创建态多行 = 每行一个，批量创建；编辑态单行单平台） */}
-        <FormSection title={t("platform.sectionAuth", "Authentication")}>
-          <ApiKeyField
-            value={apiKey} onChange={handleApiKeyChange} show={showKey} onToggleShow={() => setShowKey(!showKey)}
-            editing={!!editing} multiline={!editing}
-            placeholder={editing
-              ? t("platform.tokenPlaceholderEdit", "Token")
-              : t("platform.tokenPlaceholder", "Token (one per line; multiple lines create multiple platforms)")}
-          />
-        </FormSection>
-
-        {/* 多 key 批量创建实时预览（创建态 + 非 keyOptional + 多 key 时触发，D1/D2/D3）。
-            只读确认：name 自动生成 `{base}-{key尾4位}` 撞名追号，确认后复用 runBatchCreateFromPaste。 */}
-        {batchPreviewKeys && batchPreviewKeys.length > 1 && !isMock && !isPassThrough && !keyOptional && (
-          <MultiKeyPreview
-            keys={batchPreviewKeys}
-            previewNames={previewNames}
-            protocol={protocol}
-            baseUrl={getPrimaryBaseUrl(protocol, endpoints)}
-            t={t}
-          />
-        )}
-
-        {/* Models Matrix — 默认列 + 时段档列合并 card（PRD 07-09） */}
-        <ModelsMatrixSection
-          models={models} onModelsChange={handleModelsChange}
-          activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
-          availableModels={availableModels} protocol={protocol}
-          fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
-          onFillAll={handleFillAll} onFetchModels={handleFetchModels}
-          apiKeyMissing={apiKeyMissing} endpointsCount={endpoints.length} endpoints={endpoints}
-          rules={draft.timeModels} setRules={patchOf("timeModels")} peak={draft.peak}
-          tzMode={windowsTz} setTzMode={setWindowsTz}
-          customSlotDefs={customSlotDefs ?? []} customSlotValues={customSlotValues}
-          onCustomSlotChange={(slotName, chain) => patch({ customSlotValues: { ...customSlotValues, [slotName]: chain } })}
-          disabledSlots={disabledSlots}
-          onSlotEnabledChange={(slot, enabled) => patch({ disabledSlots: enabled ? disabledSlots.filter((x) => x !== slot) : [...new Set([...disabledSlots, slot])] })}
-          t={t}
-        />
-        </>
-        )}
-
-        {/* 使用代理（issue #64 T03）：写 extra.proxy_enabled；mock 无出站不渲染 */}
-        {!isMock && (
-          <ProxyEnabledSection
-            enabled={proxyEnabled}
-            onChange={(v) => patch({ proxyEnabled: v })}
-            t={t}
-          />
-        )}
-
-        {/* ── 高级设置（2026-10-08）：顶部 sticky 分段条 + panels；左菜单样式只用于时段档 tab 内部 ── */}
-        {advTabs.length > 1 && (
-          <SectionTabs tabs={advTabs} active={activeAdvTab} onChange={setAdvTab} />
-        )}
-        {/* 配额查询（quota-ia 票 03；2026-10-20 从计费 tab 拆出独立 tab）：Tab「自动脚本 / 手动预算」互斥；
-            表单内切换只弹确认 + 记忆目标，清空在保存时由后端执行。mock / 透传无上游配额，整块不渲染。 */}
-        {!isMock && !isPassThrough && (advTabs.length === 1 || activeAdvTab === "quota") && (
-          <QuotaSection
-            onSourceChange={setQuotaSourceExplicit}
-            protocol={protocol}
-            variants={quotaVariants}
-            onVariantChange={handleQuotaVariantChange}
-            baseUrl={getPrimaryBaseUrl(protocol, endpoints)}
-            apiKey={apiKey}
-            platformId={editing?.id ?? null}
-            draft={draft} patch={patch}
-            editing={!!editing}
-            t={t}
-          />
-        )}
-
-        {/* 高峰时段倍率（2026-10-20 从计费 tab 拆出；仅编辑态可配；空数组 = 用 preset 默认 / 1.0） */}
-        {!isPassThrough && (advTabs.length === 1 || activeAdvTab === "peak") && (
-          <PeakSection
-            draft={draft} patch={patch}
-            tzMode={windowsTz} setTzMode={setWindowsTz}
-            protocol={protocol}
-            platformCalendar={platformCalendar}
-            themeMode={themeMode}
-            t={t}
-          />
-        )}
-
-        {/* 直通模型（直接模型转发）：extra.direct_models；仅编辑态可配（声明即生效），mock 无路由不渲染 */}
-        {!isMock && !isPassThrough && (advTabs.length === 1 || activeAdvTab === "direct") && (
-          <DirectModelsSection
-            draft={draft} patch={patch}
-            availableModels={availableModels} protocol={protocol}
-            t={t}
-          />
-        )}
-
-        {/* qianfan AppBuilder 凭据（独立搜索转发，票 20）：extra.appbuilder_key，仅 qianfan 平台展示 */}
-        {protocol === "qianfan" && (advTabs.length === 1 || activeAdvTab === "appbuilder") && (
-          <AppbuilderKeySection
-            value={appbuilderKey} onChange={(v) => patch({ appbuilderKey: v })}
-            t={t}
-          />
-        )}
-
-        {/* 时段档（时段模型切换）：独立 tab，2026-10-08 二轮裁决（原塞计费 tab） */}
-        {(!isMock && !isPassThrough) && (advTabs.length === 1 || activeAdvTab === "timemodels") && (
-          <>
-        <ModelsMatrixSection
-          columns="time"
-          titleOverride={t("platform.time_windows_section_title", "Time-based models")}
-          models={models} onModelsChange={handleModelsChange}
-          activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
-          availableModels={availableModels} protocol={protocol}
-          fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
-          onFillAll={handleFillAll} onFetchModels={handleFetchModels}
-          apiKeyMissing={apiKeyMissing} endpointsCount={endpoints.length}
-          rules={draft.timeModels} setRules={patchOf("timeModels")} peak={draft.peak}
-          tzMode={windowsTz} setTzMode={setWindowsTz}
-          disabledSlots={disabledSlots}
-          platformCalendar={platformCalendar}
-          t={t}
-        />
-          </>
-        )}
-        {/* 限频（2026-10-20 从稳定性 tab 拆出；rate-limit-aware 票 04：extra.rate_limits / extra.quota_windows） */}
-        {!isPassThrough && (advTabs.length === 1 || activeAdvTab === "ratelimits") && (
-          <RateLimitsSection draft={draft} patch={patch} protocol={protocol} modelOptions={allConfiguredModelValues({ models, extra: serializePlatformTimeWindows("", draft.timeModels) })} platformCalendar={platformCalendar} t={t} />
-        )}
-
-        {/* 熔断（2026-10-20 从稳定性 tab 拆出）：Circuit Breaker 覆盖（仅编辑态可配；空 = 继承全局默认） */}
-        {!isPassThrough && (advTabs.length === 1 || activeAdvTab === "breaker") && (
-          <BreakerSection
-            defaults={breakerDefaults}
-            draft={draft} patch={patch}
-            t={t}
-          />
-        )}
-
-        {/* 客户端白名单：extra.allowed_clients；空 = 全放行（路由拦截见票 04） */}
-        {!isMock && (advTabs.length === 1 || activeAdvTab === "clients") && (
-          <ClientWhitelistSection
-            vocab={clientVocab}
-            draft={draft} patch={patch}
-            t={t}
-          />
-        )}
-
-        {/* 过期时间（2026-10-20 从生命周期 tab 拆出；可选） */}
-        {(advTabs.length === 1 || activeAdvTab === "expiry") && (
-          <ExpirySection
-            draft={draft} patch={patch}
-            expiryEnabled={expiryEnabled} setExpiryEnabled={setExpiryEnabled}
-            themeMode={themeMode}
-            t={t}
-          />
-        )}
-
-        {/* 分组归属（2026-10-20 从生命周期 tab 拆出） */}
-        {(advTabs.length === 1 || activeAdvTab === "group") && (
-          <GroupAssignSection
-            editing={editing} groupDetails={groupDetails}
-            draft={draft} patch={patch}
-            t={t}
-          />
-        )}
-
-        {saveError && (
-          <div className="toast" style={{ fontSize: 14, wordBreak: "break-all" }}>
-            {saveError}
-          </div>
-        )}
+          {saveError && (
+            <div className="toast" style={{ fontSize: 14, wordBreak: "break-all" }}>
+              {saveError}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

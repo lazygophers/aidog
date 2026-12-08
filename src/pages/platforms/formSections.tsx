@@ -6,6 +6,7 @@
 // 共用 helpers（FormSection / ApiKeyField / toDatetimeLocal）也在此导出，供 PlatformEditForm 主组件消费。
 //   EndpointsSection 已移到 formSectionsEndpoints.tsx（体积大），通过末尾 re-export 暴露。
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { RateLimitPolicyLibrary } from "./RateLimitPolicyLibrary";
 import { RateLimitRulesList, ruleToDraft, draftToRule, type RateLimitRuleDraft } from "./RateLimitRules";
 import type { TFunction } from "i18next";
@@ -30,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { TimePicker } from "./WindowsEditModal";
 import { HolidayCalendarSelect } from "./HolidayCalendarSelect";
+import { GroupOrderList } from "./GroupOrderList";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -69,13 +71,10 @@ function localInputToSec(v: string): number | null {
   return Math.floor(ms / 1000);
 }
 
-/** 编辑页分区卡片：glass-surface 容器 + 标题 + 可选描述 + 内容区，统一视觉层次。 */
+/** 编辑页分区内的子块：无卡片底，标题 + 可选描述 + 内容区；子块之间的细线由 pe.css 的 .pe-subsec 相邻规则给出。 */
 export function FormSection({ title, desc, action, children }: { title: string; desc?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div
-      className="glass-surface"
-      style={{ display: "flex", flexDirection: "column", gap: 12, padding: 16, borderRadius: "var(--radius-md)" }}
-    >
+    <div className="pe-subsec">
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-primary)" }}>{title}</div>
@@ -1109,7 +1108,7 @@ export function PeakSection({ draft, patch, tzMode, setTzMode, protocol, platfor
                     title={t("platform.days_of_week", "Days of week (0=Sun…6=Sat, empty=every day)")}
                     onClick={() => toggleDay(idx, di)}
                     style={{
-                      width: 22, height: 22, padding: 0, fontSize: 14, lineHeight: 1,
+                      minWidth: 28, width: "auto", height: 22, padding: "0 4px", fontSize: 14, lineHeight: 1,
                       borderRadius: "var(--radius-sm)", cursor: "pointer",
                       background: active ? "var(--primary)" : "transparent",
                       color: active ? "var(--primary-foreground)" : "var(--text-secondary)",
@@ -1301,35 +1300,12 @@ export function GroupAssignSection({ editing, groupDetails, draft, patch, t }: {
           <div style={{ fontSize: 14, color: "var(--text-secondary)", margin: "10px 0 6px" }}>
             {t("platform.groupAssignJoin", "Join existing groups")}
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {groupDetails
-              // 编辑态隐藏该平台自己的 auto 分组（由上方 toggle 管理）。
-              .filter(gd => !editing || gd.group.auto_from_platform !== String(editing.id))
-              .map(gd => {
-                const checked = joinGroupIds.includes(gd.group.id);
-                return (
-                  <Button
-                    key={gd.group.id}
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setJoinGroupIds(prev => checked
-                      ? prev.filter(id => id !== gd.group.id)
-                      : [...prev, gd.group.id])}
-                    style={{
-                      display: "inline-flex", alignItems: "center", height: "auto",
-                      padding: "4px 12px", borderRadius: 999, fontSize: 14, fontWeight: 500,
-                      cursor: "pointer",
-                      border: `1px solid ${checked ? "var(--accent-edge)" : "var(--border)"}`,
-                      background: checked ? "var(--accent-subtle)" : "var(--bg-glass)",
-                      color: checked ? "var(--accent)" : "var(--text-secondary)",
-                      transition: "all 200ms cubic-bezier(0.4, 0, 0.2, 1)",
-                    }}
-                  >
-                    {gd.group.name}
-                  </Button>
-                );
-              })}
-          </div>
+          <GroupOrderList
+            editing={editing} groupDetails={groupDetails} joinGroupIds={joinGroupIds} t={t}
+            onToggle={(id, checked) => setJoinGroupIds(prev => checked
+              ? (prev.includes(id) ? prev : [...prev, id])
+              : prev.filter(x => x !== id))}
+          />
         </>
       )}
     </FormSection>
@@ -1726,12 +1702,14 @@ export function draftToBundle(d: RateLimitsDraft): RateLimitsBundle {
   };
 }
 
-export function RateLimitsSection({ draft, patch, protocol, modelOptions, platformCalendar, t }: {
+export function RateLimitsSection({ draft, patch, protocol, modelOptions, platformCalendar, windowsTarget, t }: {
   draft: PlatformDraft;
   patch: (p: Partial<PlatformDraft>) => void;
   protocol: Protocol;
   modelOptions: string[];
   platformCalendar?: string;
+  /** 提供时，额度窗口编辑块经 portal 渲染进该节点（编辑页把它放进「额度窗口」区块）；缺省 = 留在本区块内。 */
+  windowsTarget?: HTMLElement | null;
   t: TFunction;
 }) {
   const bundle = draft.rateLimits;
@@ -1759,6 +1737,105 @@ export function RateLimitsSection({ draft, patch, protocol, modelOptions, platfo
   const inputStyle = { fontSize: 14, height: 28, minWidth: 70 };
   const numStyle = { ...inputStyle, textAlign: "center", fontVariantNumeric: "tabular-nums" } as React.CSSProperties;
   const labelStyle = { fontSize: 14, opacity: 0.7, color: "var(--text-tertiary)" }; // 稿 .lb/.lb2 = fg-3
+  // 额度窗口（2026-10-23 A2 定稿：时长自由数字+单位，预算三选一 token|金额|次数，预设只是快捷填充；
+  // 2026-11-16 执行上线：每窗口启用开关 + 重置方式）
+  const windowsNode = (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 10 }}>
+      <span style={labelStyle}>{t("platform.rateLimits.quotaWindows", "Quota windows (5h=18000 / 7d=604800 sec)")}</span>
+      {rl.windows.map((w, i) => (
+        <div key={i} className={C.rowClass} style={{ ...C.row, opacity: w.enabled ? undefined : 0.65 }}>
+          <Input
+            type="number" min={1} step={1}
+            value={w.num}
+            aria-label={t("platform.rateLimits.windowLength", "Window length")}
+            placeholder="5"
+            onChange={e => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, num: e.target.value } : x))}
+            style={{ ...numStyle, width: 64, minWidth: 64, flexShrink: 0 }}
+          />
+          <Select
+            value={w.unit}
+            onValueChange={(v) => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, unit: v } : x))}
+          >
+            <SelectTrigger className="input" style={{ width: 76, flexShrink: 0, height: 28, fontSize: 14 }}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="60">{t("platform.windowUnitMinute", "Minutes")}</SelectItem>
+              <SelectItem value="3600">{t("platform.windowUnitHour", "Hours")}</SelectItem>
+              <SelectItem value="86400">{t("platform.windowUnitDay", "Days")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={w.mode}
+            onValueChange={(v) => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, mode: v as QuotaBudgetMode, amount: "" } : x))}
+          >
+            <SelectTrigger className="input" style={{ width: 96, flexShrink: 0, height: 28, fontSize: 14 }}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="tokens">{t("platform.rateLimits.budgetTokens", "token budget")}</SelectItem>
+              <SelectItem value="usd">{t("platform.rateLimits.budgetUsd", "Budget ($)")}</SelectItem>
+              <SelectItem value="count">{t("platform.rateLimits.budgetCount", "Request count")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Input
+            type="number"
+            min={0}
+            step={w.mode === "usd" ? "any" : 1}
+            value={w.amount}
+            data-testid={`quota-window-amount-${i}`}
+            aria-invalid={w.amount.trim() !== "" && !(Number(w.amount) > 0) ? true : undefined}
+            aria-label={t("platform.rateLimits.budgetAmount", "Budget amount")}
+            placeholder={t("platform.manualBudgetAmount", "Amount")}
+            onChange={e => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, amount: e.target.value } : x))}
+            style={{ ...numStyle, width: 96, minWidth: 96, flexShrink: 0 }}
+          />
+          <span style={{ fontSize: 14, color: "var(--text-tertiary)", flexShrink: 0 }}>
+            {w.mode === "usd" ? "$" : w.mode === "count" ? t("platform.rateLimits.unitCount", "req") : "tokens"}
+          </span>
+          {/* 重置方式（额度窗口执行 2026-11-16）：sliding / 自然日 / 自然小时 */}
+          <Select
+            value={w.resetMode}
+            onValueChange={(v) => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, resetMode: v } : x))}
+          >
+            <SelectTrigger
+              data-testid={`quota-window-reset-${i}`}
+              className="input"
+              style={{ width: 108, flexShrink: 0, height: 28, fontSize: 14 }}
+              aria-label={t("platform.rateLimits.resetMode", "Reset mode")}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="sliding">{t("platform.rateLimits.resetModeSliding", "Sliding window")}</SelectItem>
+              <SelectItem value="calendar_day">{t("platform.rateLimits.resetModeCalendarDay", "Calendar day")}</SelectItem>
+              <SelectItem value="calendar_hour">{t("platform.rateLimits.resetModeCalendarHour", "Calendar hour")}</SelectItem>
+            </SelectContent>
+          </Select>
+          {/* 启用开关（关掉 = 不参与阻断与计数；行内控件阻断冒泡到行容器） */}
+          <span onClick={(e) => e.stopPropagation()}>
+            <Switch
+              data-testid={`quota-window-enabled-${i}`}
+              aria-label={t("platform.rateLimits.windowEnabled", "Enabled")}
+              checked={w.enabled}
+              onCheckedChange={v => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, enabled: v === true } : x))}
+            />
+          </span>
+          <Button variant="ghost" size="icon" className="btn-danger" style={{ height: 28, width: 28, marginLeft: "auto" }} onClick={() => upd("windows", rl.windows.filter((_, j) => j !== i))}>×</Button>
+        </div>
+      ))}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {([["5", "3600", t("platform.quickAdd.hours", "+ {{n}} h", { n: 5 })], ["1", "86400", t("platform.quickAdd.days", "+ {{n}} d", { n: 1 })], ["7", "86400", t("platform.quickAdd.days", "+ {{n}} d", { n: 7 })], ["30", "60", t("platform.quickAdd.minutes", "+ {{n}} min", { n: 30 })]] as const).map(([n, u, label]) => (
+          <button key={label} type="button" className={C.addBtnClass}
+            onClick={() => upd("windows", [...rl.windows, { num: n, unit: u, mode: "tokens", amount: "", enabled: true, resetMode: "sliding" }])}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  const windowsInline = windowsTarget ? null : windowsNode;
+  const windowsPortal = windowsTarget ? createPortal(windowsNode, windowsTarget) : null;
   return (
     <FormSection
       title={t("platform.rateLimits.title", "Rate Limits")}
@@ -1822,101 +1899,8 @@ export function RateLimitsSection({ draft, patch, protocol, modelOptions, platfo
         <RateLimitRulesList rules={rl.rules} onChange={rules => upd("rules", rules)} modelOptions={modelOptions} protocol={protocol} platformCalendar={platformCalendar} t={t} />
       </div>
 
-      {/* 额度窗口（2026-10-23 A2 定稿：时长自由数字+单位，预算三选一 token|金额|次数，预设只是快捷填充；
-          2026-11-16 执行上线：每窗口启用开关 + 重置方式） */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 10 }}>
-        <span style={labelStyle}>{t("platform.rateLimits.quotaWindows", "Quota windows (5h=18000 / 7d=604800 sec)")}</span>
-        {rl.windows.map((w, i) => (
-          <div key={i} className={C.rowClass} style={{ ...C.row, opacity: w.enabled ? undefined : 0.65 }}>
-            <Input
-              type="number" min={1} step={1}
-              value={w.num}
-              aria-label={t("platform.rateLimits.windowLength", "Window length")}
-              placeholder="5"
-              onChange={e => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, num: e.target.value } : x))}
-              style={{ ...numStyle, width: 64, minWidth: 64, flexShrink: 0 }}
-            />
-            <Select
-              value={w.unit}
-              onValueChange={(v) => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, unit: v } : x))}
-            >
-              <SelectTrigger className="input" style={{ width: 76, flexShrink: 0, height: 28, fontSize: 14 }}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="60">{t("platform.windowUnitMinute", "Minutes")}</SelectItem>
-                <SelectItem value="3600">{t("platform.windowUnitHour", "Hours")}</SelectItem>
-                <SelectItem value="86400">{t("platform.windowUnitDay", "Days")}</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={w.mode}
-              onValueChange={(v) => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, mode: v as QuotaBudgetMode, amount: "" } : x))}
-            >
-              <SelectTrigger className="input" style={{ width: 96, flexShrink: 0, height: 28, fontSize: 14 }}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="tokens">{t("platform.rateLimits.budgetTokens", "token budget")}</SelectItem>
-                <SelectItem value="usd">{t("platform.rateLimits.budgetUsd", "Budget ($)")}</SelectItem>
-                <SelectItem value="count">{t("platform.rateLimits.budgetCount", "Request count")}</SelectItem>
-              </SelectContent>
-            </Select>
-            <Input
-              type="number"
-              min={0}
-              step={w.mode === "usd" ? "any" : 1}
-              value={w.amount}
-              data-testid={`quota-window-amount-${i}`}
-              aria-invalid={w.amount.trim() !== "" && !(Number(w.amount) > 0) ? true : undefined}
-              aria-label={t("platform.rateLimits.budgetAmount", "Budget amount")}
-              placeholder={t("platform.manualBudgetAmount", "Amount")}
-              onChange={e => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, amount: e.target.value } : x))}
-              style={{ ...numStyle, width: 96, minWidth: 96, flexShrink: 0 }}
-            />
-            <span style={{ fontSize: 14, color: "var(--text-tertiary)", flexShrink: 0 }}>
-              {w.mode === "usd" ? "$" : w.mode === "count" ? t("platform.rateLimits.unitCount", "req") : "tokens"}
-            </span>
-            {/* 重置方式（额度窗口执行 2026-11-16）：sliding / 自然日 / 自然小时 */}
-            <Select
-              value={w.resetMode}
-              onValueChange={(v) => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, resetMode: v } : x))}
-            >
-              <SelectTrigger
-                data-testid={`quota-window-reset-${i}`}
-                className="input"
-                style={{ width: 108, flexShrink: 0, height: 28, fontSize: 14 }}
-                aria-label={t("platform.rateLimits.resetMode", "Reset mode")}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="sliding">{t("platform.rateLimits.resetModeSliding", "Sliding window")}</SelectItem>
-                <SelectItem value="calendar_day">{t("platform.rateLimits.resetModeCalendarDay", "Calendar day")}</SelectItem>
-                <SelectItem value="calendar_hour">{t("platform.rateLimits.resetModeCalendarHour", "Calendar hour")}</SelectItem>
-              </SelectContent>
-            </Select>
-            {/* 启用开关（关掉 = 不参与阻断与计数；行内控件阻断冒泡到行容器） */}
-            <span onClick={(e) => e.stopPropagation()}>
-              <Switch
-                data-testid={`quota-window-enabled-${i}`}
-                aria-label={t("platform.rateLimits.windowEnabled", "Enabled")}
-                checked={w.enabled}
-                onCheckedChange={v => upd("windows", rl.windows.map((x, j) => j === i ? { ...x, enabled: v === true } : x))}
-              />
-            </span>
-            <Button variant="ghost" size="icon" className="btn-danger" style={{ height: 28, width: 28, marginLeft: "auto" }} onClick={() => upd("windows", rl.windows.filter((_, j) => j !== i))}>×</Button>
-          </div>
-        ))}
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {([["5", "3600", t("platform.quickAdd.hours", "+ {{n}} h", { n: 5 })], ["1", "86400", t("platform.quickAdd.days", "+ {{n}} d", { n: 1 })], ["7", "86400", t("platform.quickAdd.days", "+ {{n}} d", { n: 7 })], ["30", "60", t("platform.quickAdd.minutes", "+ {{n}} min", { n: 30 })]] as const).map(([n, u, label]) => (
-            <button key={label} type="button" className={C.addBtnClass}
-              onClick={() => upd("windows", [...rl.windows, { num: n, unit: u, mode: "tokens", amount: "", enabled: true, resetMode: "sliding" }])}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+      {windowsInline}
+      {windowsPortal}
     </FormSection>
   );
 }

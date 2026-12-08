@@ -31,6 +31,7 @@ vi.mock("./formSections", () => ({
   PeakSection: () => null,
   RateLimitsSection: () => null,
   GroupAssignSection: () => null,
+  DirectModelsSection: () => null,
   ExpirySection: () => null,
   QuotaSection: () => null,
   ClientWhitelistSection: () => null,
@@ -168,53 +169,58 @@ describe("PlatformEditForm usage warning", () => {
   });
 });
 
-describe("PlatformEditForm advanced tabs (8-tab split)", () => {
-  it("shows 8 tabs in order with quota first selected, old labels gone", () => {
+const navIds = () => screen.getAllByTestId(/^pe-nav-/).map((b) => b.getAttribute("data-testid")!.replace("pe-nav-", ""));
+const sectionIds = () => Array.from(document.querySelectorAll("[data-testid^='pe-section-']")).map((el) => el.getAttribute("data-testid")!.replace("pe-section-", ""));
+
+describe("PlatformEditForm section layout (flat sections + left nav)", () => {
+  it("renders 7 sections in design order, nav mirrors sections, no tablist", () => {
     render(<PlatformEditForm s={state("openai")} />);
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs.map(b => b.textContent)).toEqual([
-      "Quota Query", "Time-based models", "Peak hours multiplier", "Direct models", "Rate Limits", "Circuit breaker", "Client allowlist", "Expires at", "Group Assignment",
-    ]);
-    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByText("计费")).not.toBeInTheDocument();
-    expect(screen.queryByText("稳定性")).not.toBeInTheDocument();
-    expect(screen.queryByText("生命周期")).not.toBeInTheDocument();
+    const order = ["basic", "api", "quota", "ratelimits", "peak", "models", "groups"];
+    expect(navIds()).toEqual(order);
+    expect(sectionIds()).toEqual(order);
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.getByTestId("pe-nav-basic")).toHaveAttribute("aria-current", "true");
   });
 
-  it("passthrough shows only clients + expiry tabs (透传同受白名单约束)", () => {
+  it("nav click marks the section current and scrolls to it", () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    render(<PlatformEditForm s={state("openai")} />);
+    fireEvent.click(screen.getByTestId("pe-nav-peak"));
+    expect(screen.getByTestId("pe-nav-peak")).toHaveAttribute("aria-current", "true");
+    expect(screen.getByTestId("pe-nav-basic")).not.toHaveAttribute("aria-current");
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("header is sticky-class and keeps back / cancel / save", () => {
     const s = state("openai");
-    (s.form as { isPassThrough: boolean }).isPassThrough = true;
     render(<PlatformEditForm s={s} />);
-    expect(screen.getAllByRole("tab").map(b => b.textContent)).toEqual(["Client allowlist", "Expires at", "Group Assignment"]);
-  });
-});
-
-describe("PlatformEditForm advanced tabs visibility matrix (spec)", () => {
-  const labels = () => screen.getAllByRole("tab").map(b => b.textContent);
-
-  it("create state matches edit tabs and can open their sections", () => {
-    const s = state("openai");
-    (s.form as { editing: unknown }).editing = null;
-    render(<PlatformEditForm s={s} />);
-    expect(labels()).toEqual([
-      "Quota Query", "Time-based models", "Peak hours multiplier", "Direct models", "Rate Limits", "Circuit breaker", "Client allowlist", "Expires at", "Group Assignment",
-    ]);
-    fireEvent.click(screen.getByRole("tab", { name: "Circuit breaker" }));
-    expect(screen.getByTestId("breaker-section")).toBeInTheDocument();
+    expect(screen.getByTestId("pe-header")).toHaveClass("pe-h");
+    fireEvent.click(screen.getByRole("button", { name: "action.cancel" }));
+    expect((s.form as { resetForm: ReturnType<typeof vi.fn> }).resetForm).toHaveBeenCalledTimes(1);
   });
 
-  it("mock platform hides quota/timemodels/peak, keeps ratelimits/breaker/expiry/group", () => {
+  it("mock platform keeps basic / api(breaker) / ratelimits / groups only", () => {
     const s = state("openai");
     (s.form as { isMock: boolean }).isMock = true;
     render(<PlatformEditForm s={s} />);
-    expect(labels()).toEqual(["Rate Limits", "Circuit breaker", "Expires at", "Group Assignment"]);
+    expect(navIds()).toEqual(["basic", "api", "ratelimits", "groups"]);
+    expect(screen.getByTestId("breaker-section")).toBeInTheDocument();
   });
 
-  it("passThrough platform shows only clients + expiry + group tabs", () => {
+  it("passThrough platform keeps basic / api / groups only", () => {
     const s = state("openai");
     (s.form as { isPassThrough: boolean }).isPassThrough = true;
     render(<PlatformEditForm s={s} />);
-    expect(labels()).toEqual(["Client allowlist", "Expires at", "Group Assignment"]);
+    expect(navIds()).toEqual(["basic", "api", "groups"]);
+  });
+
+  it("create state shows the same sections and the breaker block without any tab click", () => {
+    const s = state("openai");
+    (s.form as { editing: unknown }).editing = null;
+    render(<PlatformEditForm s={s} />);
+    expect(navIds()).toEqual(["basic", "api", "quota", "ratelimits", "peak", "models", "groups"]);
+    expect(screen.getByTestId("breaker-section")).toBeInTheDocument();
   });
 });
 
@@ -264,14 +270,14 @@ describe("PlatformEditForm callbacks (batch15)", () => {
     const patch = vi.fn();
     Object.assign(s.form, { patch });
     render(<PlatformEditForm s={s} />);
-    fireEvent.click(screen.getByTestId("mm-slot-toggle"));
+    fireEvent.click(screen.getAllByTestId("mm-slot-toggle")[0]);
     const last = patch.mock.calls.at(-1)![0] as Record<string, unknown>;
     expect(last.disabledSlots).toEqual(["sonnet"]);
-    fireEvent.click(screen.getByTestId("mm-custom-slot"));
+    fireEvent.click(screen.getAllByTestId("mm-custom-slot")[0]);
     const last2 = patch.mock.calls.at(-1)![0] as { customSlotValues: Record<string, string[]> };
     expect(last2.customSlotValues.cs1).toEqual(["m1"]);
     // patchOf 的 SetStateAction 函数形态：以 draft.timeModels 当前值回写
-    fireEvent.click(screen.getByTestId("mm-set-rules"));
+    fireEvent.click(screen.getAllByTestId("mm-set-rules")[0]);
     const last3 = patch.mock.calls.at(-1)![0] as { timeModels: unknown };
     expect(last3).toHaveProperty("timeModels");
   });
@@ -304,12 +310,11 @@ describe("PlatformEditForm callbacks (batch15)", () => {
     expect(patch).toHaveBeenCalledWith(expect.objectContaining({ proxyEnabled: true }));
   });
 
-  it("qianfan: AppBuilder tab exposes credential section and patches appbuilderKey", () => {
+  it("qianfan: AppBuilder credential section is in the endpoints block and patches appbuilderKey", () => {
     const s = state("openai", "qianfan" as "openai");
     const patch = vi.fn();
     Object.assign(s.form, { patch });
     render(<PlatformEditForm s={s} />);
-    fireEvent.click(screen.getByRole("tab", { name: "AppBuilder" }));
     fireEvent.click(screen.getByTestId("appbuilder-change"));
     expect(patch).toHaveBeenCalledWith(expect.objectContaining({ appbuilderKey: "ab-key" }));
   });

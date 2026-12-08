@@ -1,0 +1,62 @@
+/* 平台编辑全页（J2c）：粘顶标题栏 + 左侧分区导航 + 右侧分区表单。
+   滚动容器是 App.tsx 的页面区（padding 24px 28px）：标题栏用负外边距铺满并在该容器内 sticky。 */
+@layer components {
+  .pe { --pe-hh: 68px; display: flex; flex-direction: column; width: 100%; }
+  .pe-h {
+    position: sticky; top: -24px; z-index: 20; box-sizing: border-box; height: var(--pe-hh);
+    margin: -24px -28px 0; padding: 0 28px; display: flex; align-items: center; gap: 12px;
+    background: var(--background); border-bottom: 1px solid var(--border);
+  }
+  .pe-back { padding: 4px 8px; font-size: 14px; flex: none; }
+  .pe-title { flex: 1; min-width: 0; }
+  .pe-title h2 {
+    margin: 0; font-family: var(--font-display, inherit); font-size: 20px; font-weight: 700; line-height: 1.2;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pe-sub-title { font-size: 14px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pe-actions { display: flex; gap: 8px; flex: none; }
+  .pe-grid { display: grid; grid-template-columns: 188px minmax(0, 1fr); column-gap: 36px; padding-top: 12px; align-items: start; }
+  .pe-nav { position: sticky; top: calc(var(--pe-hh) - 8px); display: flex; flex-direction: column; gap: 2px; }
+  .pe-nav-i {
+    text-align: start; font-size: 14px; padding: 8px 12px; border-radius: 10px; border: 0; background: transparent;
+    color: var(--text-secondary); cursor: pointer; border-inline-start: 2px solid transparent;
+  }
+  .pe-nav-i:hover { background: var(--accent-subtle); }
+  .pe-nav-i[aria-current="true"] { background: var(--accent-subtle); color: var(--foreground); font-weight: 600; border-inline-start-color: var(--primary); }
+  .pe-main { min-width: 0; display: flex; flex-direction: column; }
+  .pe-sec { scroll-margin-top: calc(var(--pe-hh) + 12px); padding: 24px 0 28px; border-top: 1px solid var(--border); min-width: 0; }
+  .pe-sec:first-child { border-top: 0; padding-top: 12px; }
+  .pe-sec:last-of-type { min-height: calc(100vh - 150px); }
+  .pe-sec h3 { margin: 0; font-family: var(--font-display, inherit); font-size: 18px; font-weight: 700; }
+  .pe-sec-desc { margin: 4px 0 16px; font-size: 14px; color: var(--text-tertiary); line-height: 1.5; }
+  .pe-sec-body { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+  .pe-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+  .pe-subsec { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .pe-sec-body > .pe-subsec + .pe-subsec, .pe-sec-body > .pe-fields + .pe-subsec { padding-top: 20px; border-top: 1px dashed var(--border); }
+  .pe-gtable { display: flex; flex-direction: column; }
+  .pe-grow {
+    display: grid; align-items: center; column-gap: 14px; padding: 10px 0; border-top: 1px solid var(--border);
+    grid-template-columns: 24px minmax(110px, 1fr) 96px 230px 280px;
+  }
+  .pe-grow.pe-ghead { border-top: 0; padding-top: 0; font-size: 14px; color: var(--text-tertiary); }
+  .pe-grow > * { min-width: 0; }
+  .pe-step { display: inline-flex; align-items: center; gap: 4px; }
+  .pe-step button {
+    width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border); background: transparent;
+    color: var(--foreground); cursor: pointer; font-size: 14px; line-height: 1; padding: 0;
+  }
+  .pe-step button:disabled { opacity: 0.4; cursor: default; }
+  @media (max-width: 1100px) {
+    .pe-grid { grid-template-columns: 150px minmax(0, 1fr); column-gap: 24px; }
+    .pe-grow { grid-template-columns: 24px minmax(0, 1fr) auto; row-gap: 8px; }
+    .pe-grow > :nth-child(3) { display: none; }
+    .pe-grow > :nth-child(4), .pe-grow > :nth-child(5) { grid-column: 2 / -1; }
+    .pe-ghead { display: none; }
+  }
+  @media (max-width: 900px) {
+    .pe-grid { grid-template-columns: minmax(0, 1fr); }
+    .pe-nav { top: calc(var(--pe-hh) - 24px); z-index: 10; flex-direction: row; overflow-x: auto; background: var(--background); padding: 6px 0; margin: 0 -28px; padding-inline: 28px; }
+    .pe-nav-i { white-space: nowrap; }
+  }
+  @media (prefers-reduced-motion: reduce) { .pe-nav-i { transition: none; } }
+}

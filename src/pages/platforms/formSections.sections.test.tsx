@@ -974,20 +974,19 @@ describe("GroupAssignSection — 锁组 / 建组开关 / 加入分组", () => {
     expect(r2.container.textContent).toContain("#5");
   });
 
-  it("创建态：建组开关 toggle；分组 chip 点击加入 / 再点移除；编辑态隐藏自身 auto 组", () => {
+  it("创建态：建组开关 toggle；勾选分组加入 / 再点移除；编辑态隐藏自身 auto 组", () => {
     const patch = vi.fn();
     const r = render(<GroupAssignSection editing={null} groupDetails={[gd(9, "G9"), gd(10, "G10")]} draft={d({ autoGroup: true })} patch={patch} t={t} />);
     fireEvent.click(r.container.querySelector('[role="switch"]')!);
     expect(patch).toHaveBeenCalledWith({ autoGroup: false });
-    fireEvent.click(Array.from(r.container.querySelectorAll("button")).find(b => b.textContent === "G9")!);
+    fireEvent.click(r.container.querySelector('[data-testid="group-join-9"]')!);
     expect(patch.mock.lastCall![0].joinGroupIds).toEqual([9]);
     const r2 = render(<GroupAssignSection editing={null} groupDetails={[gd(9, "G9")]} draft={d({ joinGroupIds: [9] })} patch={patch} t={t} />);
-    fireEvent.click(Array.from(r2.container.querySelectorAll("button")).find(b => b.textContent === "G9")!);
+    fireEvent.click(r2.container.querySelector('[data-testid="group-join-9"]')!);
     expect(patch.mock.lastCall![0].joinGroupIds).toEqual([]);
     const r3 = render(<GroupAssignSection editing={{ id: 3 } as any} groupDetails={[gd(9, "G9", "3"), gd(10, "G10")]} draft={d()} patch={patch} t={t} />);
-    const chips = Array.from(r3.container.querySelectorAll("button")).filter(b => b.textContent === "G9" || b.textContent === "G10");
-    expect(chips.map(c => c.textContent)).toEqual(["G10"]);
-    fireEvent.click(chips[0]);
+    expect(r3.container.querySelector('[data-testid="group-row-9"]')).toBeNull();
+    fireEvent.click(r3.container.querySelector('[data-testid="group-join-10"]')!);
     expect(patch.mock.lastCall![0].joinGroupIds).toEqual([10]);
   });
 });
