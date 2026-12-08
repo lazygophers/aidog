@@ -358,10 +358,23 @@ svg.lp-i.lp-s {
   position: relative;
 }
 .lp-hero-top {
+  display: block;
+}
+.lp-hero-sub {
   display: grid;
-  grid-template-columns: 5fr 7fr;
-  gap: 44px;
-  align-items: center;
+  grid-template-columns: 3fr 2fr;
+  gap: 24px;
+  align-items: end;
+  margin-top: 22px;
+}
+.lp-hero-sub .lp-sub {
+  margin-top: 0;
+}
+.lp-hero-cta .lp-cta {
+  margin-top: 0;
+}
+.lp-today {
+  margin-top: 28px;
 }
 .lp-badge {
   display: inline-flex;
@@ -1491,20 +1504,6 @@ html.lp-rp-dark .lp-final .lp-btn.lp-ghost {
     border-top: 1px solid var(--line);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .lp html {
-    scroll-behavior: auto;
-  }
-  .lp-dot {
-    animation-duration: 7s;
-  }
-  .lp-btn,
-  .lp-pill,
-  .lp-bar i,
-  .lp-tl {
-    transition: none;
-  }
-}
 
 /* Rspress 适配：官网页不用 Rspress 自带导航，页头由 LandingPage 自带 */
 html:has(.lp) .rp-nav {
@@ -1554,11 +1553,6 @@ html:has(.lp) {
     padding: 0 11px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  html:has(.lp) {
-    scroll-behavior: auto;
-  }
-}
 
 .lp-hero h1 {
   text-wrap: balance;
@@ -1570,22 +1564,6 @@ html:has(.lp) {
 
 .lp-flowwrap .lp-cap {
   margin-top: 8px;
-}
-
-.lp-hero-top .lp-reads {
-  grid-template-columns: repeat(2, 1fr);
-}
-
-.lp-hero-top .lp-reads > div:nth-child(odd) {
-  border-left: 0;
-}
-
-.lp-hero-top .lp-reads > div:nth-child(n + 3) {
-  border-top: 1px solid var(--line);
-}
-
-.lp-hero-top .lp-reads b {
-  font-size: 34px;
 }
 
 .lp-final h3 {
@@ -1604,4 +1582,30 @@ html:has(.lp) {
   .lp-ar svg {
     transform: rotate(90deg);
   }
+}
+
+@media (width <= 900px) {
+  .lp-hero-sub {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+}
+
+/* 官网内的流向图按钮与页头胶囊：压过 .lp button 的 font: inherit */
+.lp .af-b {
+  color: var(--tx2);
+  font: 500 12px var(--f-sans);
+}
+
+.lp .af-b:hover {
+  color: var(--tx);
+}
+
+.lp .af-b.on {
+  color: var(--brandx);
+  font-weight: 600;
+}
+
+.lp .lp-pill {
+  font-size: 13px;
 }

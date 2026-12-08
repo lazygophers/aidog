@@ -8,8 +8,8 @@ export default defineConfig({
   description: 'aidog AI API 聚合、路由与用量管理文档。',
   lang: 'zh',
   icon: '/aidog-logo.svg',
-  logo: { light: '/aidog-logo-light.svg', dark: '/aidog-logo-dark.svg' },
-  logoText: 'aidog',
+  logo: '/aidog-logo-a.svg',
+  logoText: 'AiDog',
   search: {
     mode: 'local',
     codeBlocks: true,
@@ -23,6 +23,10 @@ export default defineConfig({
         ignoreWarnings: [/Accessing unknown `import\.meta` property/],
       },
     },
+  },
+  i18nSource: {
+    searchPlaceholderText: { zh: '搜索文档', en: 'Search docs' },
+    outlineTitle: { zh: '本页内容', en: 'On this page' },
   },
   locales: [
     {

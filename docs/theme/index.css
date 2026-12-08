@@ -99,7 +99,7 @@ body {
   order: 2;
   display: inline-flex;
   align-items: center;
-  min-width: 228px;
+  min-width: 230px;
   height: 36px;
   padding: 0 8px 0 14px;
   border: 0;
@@ -765,13 +765,6 @@ body {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .rp-nav-menu__item__container,
-  .rp-prev-next-page__item {
-    transition: none;
-  }
-}
-
 /* 搜索面板覆盖：提高特异性以压过默认样式 */
 html .rp-search-panel__input:focus-visible,
 html .rp-search-panel__input-form:focus-within {
@@ -863,4 +856,126 @@ html[lang^="en"].rp-dark .rp-switch-appearance::after {
     width: 36px;
     padding: 0;
   }
+}
+
+/* 页头图标：深色钮显示目标模式（浅色下为月亮）；语言钮前加地球图标 */
+.rp-switch-appearance__icon--sun {
+  display: none;
+}
+
+.rp-switch-appearance__icon--moon {
+  display: block;
+}
+
+html.rp-dark .rp-switch-appearance__icon--sun {
+  display: block;
+}
+
+html.rp-dark .rp-switch-appearance__icon--moon {
+  display: none;
+}
+
+.rp-nav__others > .rp-nav-menu__item .rp-nav-menu__item__container::before {
+  width: 14px;
+  height: 14px;
+  background: currentcolor;
+  content: "";
+  mask:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9S14.5 18.5 12 21c-2.5-2.5-3.5-5.5-3.5-9S9.5 5.5 12 3z'/></svg>")
+    center / contain no-repeat;
+}
+
+.rp-nav__others .rp-switch-appearance svg,
+.rp-nav__others .rp-social-links__item svg {
+  width: 14px;
+  height: 14px;
+}
+
+.rp-nav__others .rp-switch-appearance__icon--moon,
+.rp-nav__others .rp-switch-appearance__icon--moon path {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+}
+
+/* 正文页面包屑 */
+.ah-crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: var(--tx3);
+  font: 500 13px var(--f-sans);
+}
+
+.ah-crumb a {
+  color: var(--tx3);
+  text-decoration: none;
+}
+
+.ah-crumb a:hover {
+  color: var(--tx);
+}
+
+.ah-crumb span:last-child {
+  color: var(--tx2);
+}
+
+/* 搜索面板：去掉条目卡片底色，输入框透明，右上角用 Esc 键帽，底部快捷键提示 */
+html .rp-search-panel__modal {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+html .rp-search-panel__input-form,
+html .rp-search-panel__input {
+  background: transparent;
+}
+
+html .rp-suggest-item {
+  background: transparent;
+  box-shadow: none;
+}
+
+html .rp-suggest-item:hover:not(.rp-suggest-item--current) {
+  background: var(--track);
+}
+
+html .rp-search-panel__cancel {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 3px 7px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--panel2);
+  color: var(--tx2);
+  font: 500 11px / 1 var(--f-mono);
+}
+
+html .rp-search-panel__cancel {
+  font-size: 0;
+}
+
+html .rp-search-panel__cancel::after {
+  content: "Esc";
+  font-size: 11px;
+}
+
+html .rp-search-panel__close {
+  display: none;
+}
+
+html .rp-search-panel__modal::after {
+  flex: none;
+  padding: 10px 20px;
+  border-top: 1px solid var(--line);
+  color: var(--tx3);
+  content: "↑ ↓ 选择　↵ 打开　Esc 关闭";
+  font: 500 12px var(--f-sans);
+}
+
+html[lang^="en"] .rp-search-panel__modal::after {
+  content: "↑ ↓ select　↵ open　Esc close";
 }

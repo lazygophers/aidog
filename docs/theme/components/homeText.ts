@@ -15,6 +15,13 @@ interface FlowText {
   unitRequests: string;
   demoNote: string;
   ariaLabel: string;
+  view3d: string;
+  viewSankey: string;
+  hint3d: string;
+  legend: string;
+  rest: string;
+  chain: string;
+  aria3d: string;
 }
 
 interface HomeText {
@@ -29,6 +36,7 @@ interface HomeText {
   note: string;
   groups: Record<HomeGroupId, { title: string; desc: string }>;
   maintenance: { lead: string; link: string; tail: string; path: string };
+  fnav: { aria: string; home: string; guide: string; ref: string; search: string };
   flow: FlowText;
 }
 
@@ -89,6 +97,7 @@ export const HOME_TEXT: Record<HomeLang, HomeText> = {
       tail: '：文档结构、MDX 组件、命令字典生成与贡献流程。',
       path: '/maintenance/doc-structure',
     },
+    fnav: { aria: '页内快捷导航', home: '文档首页', guide: '指南', ref: '参考', search: '搜索' },
     flow: {
       title: '请求流量 · 24 小时',
       hint: '带宽 = 当前度量 · 每列前 6 + 其他',
@@ -110,6 +119,13 @@ export const HOME_TEXT: Record<HomeLang, HomeText> = {
       unitRequests: '次',
       demoNote: '界面示意，数据为模拟。',
       ariaLabel: '请求流向',
+      view3d: '3D 视图',
+      viewSankey: '桑基图',
+      hint3d: '悬停管道或右侧图例查看完整链路',
+      legend: '链路排行',
+      rest: '其他 {n} 条',
+      chain: '完整链路 · 第 {n} 大',
+      aria3d: '请求流向立体图',
     },
   },
   en: {
@@ -171,6 +187,7 @@ export const HOME_TEXT: Record<HomeLang, HomeText> = {
       tail: ': documentation structure, MDX components, command dictionary generation and the contribution flow.',
       path: '/maintenance/doc-structure',
     },
+    fnav: { aria: 'Quick navigation', home: 'Docs home', guide: 'Guide', ref: 'Reference', search: 'Search' },
     flow: {
       title: 'Request traffic · 24 hours',
       hint: 'Band width = current metric · top 6 per column + other',
@@ -203,6 +220,13 @@ export const HOME_TEXT: Record<HomeLang, HomeText> = {
       unitRequests: 'requests',
       demoNote: 'Illustrative UI with mock data.',
       ariaLabel: 'Request flow',
+      view3d: '3D view',
+      viewSankey: 'Sankey',
+      hint3d: 'Hover a pipe or the legend to see the full path',
+      legend: 'Path ranking',
+      rest: 'Other {n}',
+      chain: 'Full path · #{n}',
+      aria3d: 'Request flow, 3D view',
     },
   },
 };
