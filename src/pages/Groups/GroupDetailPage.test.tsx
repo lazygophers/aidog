@@ -308,10 +308,10 @@ describe("GroupDetailPage — 批次 12", () => {
     render(<GroupDetailPage {...baseProps} />);
     expect(document.querySelector('[data-testid="row-detail"]')).toBeNull();
     // 展开点击锚在行内 prow-grid（platform-row 容器无 onClick）
-    const grid = document.querySelector('[data-plat-id="1"] .prow-grid')!;
+    const grid = document.querySelector('[data-plat-id="1"] .prow2-grid')!;
     fireEvent.click(grid);
     expect(document.querySelector('[data-testid="row-detail"]')).toBeTruthy();
-    fireEvent.click(document.querySelector('[data-plat-id="1"] .prow-grid')!);
+    fireEvent.click(document.querySelector('[data-plat-id="1"] .prow2-grid')!);
     expect(document.querySelector('[data-testid="row-detail"]')).toBeNull();
   });
 

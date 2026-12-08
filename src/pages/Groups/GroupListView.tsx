@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { RoutingMode, PlatformModels } from "../../services/api";
+import { PlatformRow, PlatformRowCols, type GroupLp } from "../platforms/PlatformRow";
+import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { GroupDetail, GroupLastRequest, Platform, PlatformUsageStats } from "../../services/api";
 import type { PlatformCardActions, PlatformCardService } from "../../components/platforms/usePlatformCards";
@@ -61,6 +64,9 @@ export interface GroupListViewProps {
   handleToggleDefault: (group: GroupDetail["group"]) => void;
   handleTestGroup: (group: GroupDetail["group"], gps: GroupDetail["platforms"]) => void;
   handleSetLevelPriority: (gid: number, pid: number, v: number) => void;
+  handleSetPosition?: (gid: number, pid: number, pos: number) => void;
+  handleSetRoutingMode?: (gid: number, mode: RoutingMode) => void;
+  handleSaveModels?: (p: Platform, models: PlatformModels) => Promise<void> | void;
   handlePurgeDisabled: (gid: number) => void;
   /** 打开独立详情页（观测台三栏） */
   onOpenDetail?: (id: number) => void;
@@ -87,7 +93,7 @@ export function GroupListView(props: GroupListViewProps) {
     onToast,
     handleReorderGroups, openEdit, handleDeleteGroup, handleToggleDefault,
     handleTestGroup,
-    handleSetLevelPriority, handlePurgeDisabled, onOpenDetail,
+    handleSetLevelPriority, handleSetPosition, handleSetRoutingMode, handleSaveModels, handlePurgeDisabled, onOpenDetail,
     onCreatePlatform, onNavigate,
     onBatchDelete, onBatchOverrideModels, batchDoneSignal, onBatchSetStatus, onBatchMoveGroup,
   } = props;
@@ -101,18 +107,79 @@ export function GroupListView(props: GroupListViewProps) {
   const deleteGroupName =
     details.find((d) => d.group.id === deleteGroupId)?.group.name ?? "";
 
+  const { i18n } = useTranslation();
+  // 页内切换「按分组看（默认）/ 按平台看」
+  const [viewMode, setViewMode] = useState<"group" | "platform">(() => {
+    try { return localStorage.getItem("aidog.platforms.view") === "platform" ? "platform" : "group"; } catch { return "group"; }
+  });
+  const switchView = (m: "group" | "platform") => {
+    setViewMode(m);
+    try { localStorage.setItem("aidog.platforms.view", m); } catch { /* ignore */ }
+  };
+  // 平台 -> 所属分组（L / P / 路由方式）
+  const membership = useMemo(() => {
+    const m = new Map<number, GroupLp[]>();
+    for (const d of details) {
+      d.platforms.forEach((gp, i) => {
+        const list = m.get(gp.platform.id) ?? [];
+        list.push({ gid: d.group.id, name: d.group.name, mode: d.group.routing_mode, level: gp.level_priority, position: i + 1, total: d.platforms.length });
+        m.set(gp.platform.id, list);
+      });
+    }
+    return m;
+  }, [details]);
+  const totalTodayRequests = useMemo(
+    () => details.reduce((s, d) => s + (groupStats[d.group.group_key]?.today_requests ?? 0), 0),
+    [details, groupStats],
+  );
+  const summary = useMemo(() => {
+    const ids = new Set<number>();
+    let online = 0;
+    let alerts = 0;
+    let firstAlert = "";
+    for (const d of details) for (const gp of d.platforms) {
+      const p = platforms.find((x) => x.id === gp.platform.id) ?? gp.platform;
+      if (ids.has(p.id)) continue;
+      ids.add(p.id);
+      if (p.status === "enabled") online += 1;
+      if (p.status === "auto_disabled") { alerts += 1; if (!firstAlert) firstAlert = p.name; }
+    }
+    return { total: ids.size, online, alerts, firstAlert };
+  }, [details, platforms]);
+  const platformsInGroups = useMemo(
+    () => platforms.filter((p) => membership.has(p.id)),
+    [platforms, membership],
+  );
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20, width: "100%" }}>
+      {/* 汇总行 + 视图切换（按分组看 / 按平台看） */}
+      <div data-testid="groups-summary" style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", fontSize: 14, color: "var(--text-secondary)" }}>
+        <span data-testid="summary-groups"><b className="num" style={{ color: "var(--foreground)" }}>{details.length}</b> {t("group.summary.groups", "groups")}</span>
+        <span data-testid="summary-online"><b className="num" style={{ color: "var(--foreground)" }}>{summary.online} / {summary.total}</b> {t("group.summary.online", "platforms online")}</span>
+        <span data-testid="summary-today">{t("group.summary.today", "Requests today")} <b className="num" style={{ color: "var(--foreground)" }}>{totalTodayRequests.toLocaleString()}</b></span>
+        {summary.alerts > 0 && (
+          <span data-testid="summary-alerts" style={{ color: "var(--color-warning)", fontWeight: 600 }}>
+            {t("group.summary.alerts", "{{n}} alerts", { n: summary.alerts })}{" \u00b7 "}{summary.firstAlert}
+          </span>
+        )}
+        <span style={{ marginLeft: "auto", display: "inline-flex", border: "1px solid var(--border)", borderRadius: 99, padding: 2, background: "var(--card)" }} role="tablist">
+          {(["group", "platform"] as const).map((m) => (
+            <button key={m} type="button" role="tab" aria-selected={viewMode === m} data-testid={`view-${m}`} data-state={viewMode === m ? "on" : "off"}
+              onClick={() => switchView(m)}
+              style={{
+                border: "none", borderRadius: 99, padding: "3px 14px", fontSize: 14, cursor: "pointer", fontWeight: viewMode === m ? 650 : 500,
+                background: viewMode === m ? "var(--accent-subtle)" : "transparent", color: viewMode === m ? "var(--primary)" : "var(--text-secondary)",
+              }}>
+              {m === "group" ? t("group.view.byGroup", "By group") : t("group.view.byPlatform", "By platform")}
+            </button>
+          ))}
+        </span>
+      </div>
+
       {/* 子区块标题 + 操作栏 */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-          {details.length > 0 && (
-            <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-              {details.length} {t("nav.groups").toLowerCase()}
-            </span>
-          )}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: "auto" }}>
           {/* 代理 base_url：只读小字 + 复制按钮 */}
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <code style={{
@@ -146,6 +213,48 @@ export function GroupListView(props: GroupListViewProps) {
               <div className="text-tertiary" style={{ fontSize: 14 }}>{t("group.empty")}</div>
             </div>
           )}
+          {viewMode === "platform" ? (
+            <div data-testid="by-platform-list" style={{ border: "1px solid var(--border)", borderRadius: 18, background: "var(--card)", overflow: "hidden" }}>
+              {platformsInGroups.length > 0 && <PlatformRowCols t={t} byPlatform />}
+              {platformsInGroups.map((p, i) => {
+                const gl = membership.get(p.id) ?? [];
+                const actions = makeGroupCardActions(gl[0]?.gid ?? 0);
+                return (
+                  <PlatformRow
+                    key={p.id}
+                    platform={p}
+                    byPlatform
+                    groupsOf={gl}
+                    riseDelay={60 + i * 40}
+                    usage={cards.usageMap[p.id]}
+                    quotaRaw={cards.quotaMap[p.id]}
+                    quotaPreferReal={!!cards.quotaRealIds[p.id]}
+                    lastTest={cards.lastTestMap[p.id]}
+                    manualResult={cards.testResults[p.id]}
+                    testing={cards.testingId === p.id}
+                    expanded={cards.expandedIds.has(p.id)}
+                    t={t}
+                    lang={i18n.language}
+                    onToggleExpanded={(next) => actions.onToggleExpanded(p.id, next)}
+                    onToggle={(pp) => cardService.onToggleEnabled(pp)}
+                    onEdit={(pp) => cardService.onEdit(pp)}
+                    onDetail={(pp) => cardService.onDetail(pp)}
+                    onShare={(pp) => cardService.onShare(pp)}
+                    onDuplicate={(pp) => cardService.onDuplicate(pp)}
+                    onViewLogs={(pp) => cardService.onViewLogs(pp)}
+                    onQuickTest={(pp) => cardService.onQuickTest(pp)}
+                    onCustomTest={(pp) => cardService.onCustomTest(pp)}
+                    onDelete={(id) => actions.onDelete(id)}
+                    onRefreshQuota={(pp) => actions.onRefreshQuota(pp)}
+                    refreshing={!!cards.quotaRefreshing[p.id]}
+                    onGroupLevelChange={(gid, v) => handleSetLevelPriority(gid, p.id, v)}
+                    onGroupPositionChange={(gid, v) => handleSetPosition?.(gid, p.id, v)}
+                    onSaveModels={handleSaveModels}
+                  />
+                );
+              })}
+            </div>
+          ) : (
           <SortableList<GroupRow>
             items={groupRows}
             onReorder={handleReorderGroups}
@@ -201,6 +310,11 @@ export function GroupListView(props: GroupListViewProps) {
                 onNavigate={onNavigate}
                 onPlatPointerDown={onPlatPointerDown}
                 onSetLevelPriority={handleSetLevelPriority}
+                onSetPosition={handleSetPosition}
+                onSetRoutingMode={handleSetRoutingMode}
+                onSaveModels={handleSaveModels}
+                membership={membership}
+                totalTodayRequests={totalTodayRequests}
                 onPurgeDisabled={handlePurgeDisabled}
                 onBatchDelete={onBatchDelete}
                 onBatchOverrideModels={onBatchOverrideModels}
@@ -212,6 +326,7 @@ export function GroupListView(props: GroupListViewProps) {
             );
             }}
           />
+          )}
           {/* 触底加载哨兵：进入视口触发 loadMore 拉下一页（hasMore 时常驻）。 */}
           {hasMore && details.length > 0 && (
             <div ref={sentinelRef} style={{ height: 1 }} aria-hidden="true" />

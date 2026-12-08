@@ -33,6 +33,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { routingModeLabel } from "../domains/groups/routing";
 import { useGroupData } from "./Groups/useGroupData";
 import { useGroupTest } from "./Groups/useGroupTest";
 import { usePlatformDrag } from "./Groups/usePlatformDrag";
@@ -495,6 +496,53 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
     });
   }, [onToast, t, setDetails]);
 
+  // ── P（组内位置）就地编辑：priority = 位置 + 1（group_platform_reorder，与拖拽一致），乐观更新 + 失败回滚 ──
+  const handleSetPosition = useCallback((gid: number, pid: number, pos: number) => {
+    const d = details.find(x => x.group.id === gid);
+    if (!d) return;
+    const ids = d.platforms.map(gp => gp.platform.id);
+    const from = ids.indexOf(pid);
+    const to = Math.min(ids.length, Math.max(1, pos)) - 1;
+    if (from < 0 || from === to) return;
+    const reordered = ids.filter(id => id !== pid);
+    reordered.splice(to, 0, pid);
+    setDetails(prev => prev.map(x => x.group.id !== gid ? x : {
+      ...x,
+      platforms: reordered.map((id, i) => ({ ...x.platforms.find(g => g.platform.id === id)!, priority: i + 1 })),
+    }));
+    groupDetailApi.reorderPlatforms(gid, reordered).catch((err: unknown) => {
+      console.error("[aidog] reorderPlatforms failed", err);
+      onToast?.({ text: t("group.levelPriorityFailed", "Failed to save priority: {{err}}", { err: String(err) }), ok: false });
+      void silentReload();
+    });
+  }, [details, setDetails, onToast, t, silentReload]);
+
+  // ── 路由方式下拉：直接保存 + toast 反馈（失败回滚到服务端值）──
+  const handleSetRoutingMode = useCallback((gid: number, mode: RoutingMode) => {
+    const d = details.find(x => x.group.id === gid);
+    if (!d || d.group.routing_mode === mode) return;
+    setDetails(prev => prev.map(x => x.group.id !== gid ? x : { ...x, group: { ...x.group, routing_mode: mode } }));
+    groupApi.update({ id: gid, routing_mode: mode }).then(() => {
+      onToast?.({ text: t("group.routingSwitched", "{{name}} now uses {{mode}}", { name: d.group.name, mode: routingModeLabel(t, mode) }), ok: true });
+      setTimeout(() => onToast?.(null), 3000);
+    }).catch((err: unknown) => {
+      console.error("[aidog] group routing_mode update failed", err);
+      onToast?.({ text: String(err), ok: false });
+      void silentReload();
+    });
+  }, [details, setDetails, onToast, t, silentReload]);
+
+  // ── 展开面板槽位格保存：整体覆盖该平台 models（batch_override_models 单平台）──
+  const handleSaveModels = useCallback(async (p: Platform, models: PlatformModels) => {
+    try {
+      await platformApi.batchOverrideModels([p.id], models);
+      patchPlatform({ ...p, models });
+    } catch (err) {
+      console.error("[aidog] save slot models failed", err);
+      onToast?.({ text: String(err), ok: false });
+    }
+  }, [patchPlatform, onToast]);
+
   // ── 一键测试本组全部平台 ──
   const { groupTest, setGroupTest, handleTestGroup } = useGroupTest();
 
@@ -881,6 +929,9 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       handleToggleDefault={handleToggleDefault}
       handleTestGroup={handleTestGroup}
       handleSetLevelPriority={handleSetLevelPriority}
+      handleSetPosition={handleSetPosition}
+      handleSetRoutingMode={handleSetRoutingMode}
+      handleSaveModels={handleSaveModels}
       handlePurgeDisabled={handlePurgeDisabled}
       onOpenDetail={setDetailTarget}
       onCreatePlatform={onCreatePlatform}

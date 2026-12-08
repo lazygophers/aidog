@@ -1,73 +1,29 @@
-// PlatformRow — G3 设计稿「平台管理页」行式布局（.scratch/重设计-终稿/5-平台管理页.html）。
-// 10 列 grid（稿 .row）：handle 26 / logo 34 / ident 1.35fr / 配额 1fr / 今日 74 / 成功率 62 /
-// 延迟 58 / 模型 58 / 最近测速 150 / 操作 108。色一律走主题 token（稿的 #08090A 画布映射
-// var(--background) 系），几何（列宽/间距/字号）1:1 按稿。
-import { useEffect, useMemo, useState } from "react";
+// PlatformRow — J2c「J2b 平台行」：序号 + L·P 芯片 | 名称与标签 | 额度 / 限频 / 高峰期三列 | 延迟 | 操作；
+// 折叠态不出现模型信息，模型只在展开面板的 8 槽位网格里（点格编辑）。≤1360px 折成两行（样式见 prow.css）。
+import { useMemo } from "react";
 import type { TFunction } from "i18next";
 import type { Platform, PlatformUsageStats, PlatformQuota, LastTestResult } from "../../services/api";
 import { parseRateLimitsBundle, parseProxyEnabled, parseDisableDuringPeak } from "../../services/api";
 import { useProxyConfigured } from "../../domains/platforms/proxyConfig";
-import { formatNumber, formatMoney, formatAmount, formatPercent, formatDurationMs, formatRelativeTime, successRate as calcSuccessRate } from "../../utils/formatters";
-import { isCurrentlyPeak } from "../../utils/timeWindow";
+import { formatNumber, formatMoney, formatPercent, formatDurationMs, formatRelativeTime, successRate as calcSuccessRate } from "../../utils/formatters";
+import { isCurrentlyPeak, currentPeakMultiplier } from "../../utils/timeWindow";
 import { ProtocolLogo } from "../../domains/platforms/ProtocolLogo";
 import { useProtocolMeta } from "../../domains/platforms/useProtocolMeta";
-import { allConfiguredModelValues, computeQuotaDisplay, computeManualBudgetDisplay, tierLabel, formatResetCountdown, formatResetClock } from "../../domains/platforms/health";
+import { allConfiguredModelValues, computeQuotaDisplay, computeManualBudgetDisplay, formatResetCountdown } from "../../domains/platforms/health";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { useDisplayCurrency } from "../../utils/displayCurrency";
 import { useBalanceCurrencies } from "../../utils/balanceCurrency";
-
-// 行 grid 列宽模板与窄屏收列规则见 globals.css 的 .prow-grid（行外层 .prow-c 是容器，随卡片宽度而非视口宽度）。
-
-/** 未分组段列头（稿 .cols），与行 grid 同列宽。 */
-export function PlatformRowCols({ t, riseDelay }: { t: TFunction; riseDelay?: number }) {
-  return (
-    <div className="prow-c"><div data-testid="platform-row-cols" className={`prow-grid${riseDelay != null ? " aidog-anim-rise" : ""}`}
-      style={{
-      display: "grid", gap: 10,
-      padding: "0 14px 0 8px", fontSize: 14, color: "var(--text-tertiary)", letterSpacing: "0.02em",
-      ...(riseDelay != null ? { animationDelay: `${riseDelay}ms` } : {}),
-    }}>
-      <span /><span />
-      <span>{t("platform.col.name", "Platform")}</span>
-      <span>{t("platform.col.quota", "Balance / quota")}</span>
-      <span style={{ textAlign: "right" }}>{t("platform.col.today", "Today")}</span>
-      <span style={{ textAlign: "right" }}>{t("platform.col.successRate", "Success")}</span>
-      <span style={{ textAlign: "right" }}>{t("platform.col.latency", "Latency")}</span>
-      <span style={{ textAlign: "right" }}>{t("platform.col.models", "Models")}</span>
-      <span>{t("platform.col.lastTest", "Last test")}</span>
-      <span style={{ textAlign: "right" }}>{t("platform.col.ops", "Actions")}</span>
-    </div></div>
-  );
-}
-
-/** per-group 候选优先级（1-10）数字输入框：失焦/回车提交，clamp 1-10，Esc 还原。列表页行与分组详情成员表共用。 */
-export function LevelPriorityInput({ value, onChange, testId, title }: {
-  value: number; onChange: (v: number) => void; testId: string; title?: string;
-}) {
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => { setDraft(String(value)); }, [value]);
-  const commit = () => {
-    const n = Math.round(Number(draft));
-    const clamped = draft.trim() !== "" && Number.isFinite(n) ? Math.min(10, Math.max(1, n)) : value;
-    setDraft(String(clamped));
-    if (clamped !== value) onChange(clamped);
-  };
-  return (
-    <input data-testid={testId} type="text" inputMode="numeric" title={title} value={draft}
-      onChange={(e) => { if (/^-?\d{0,2}$/.test(e.target.value)) setDraft(e.target.value); }}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        else if (e.key === "Escape") { setDraft(String(value)); e.currentTarget.blur(); }
-      }}
-      onClick={(e) => e.stopPropagation()}
-      style={{ width: 26, height: 18, lineHeight: 1, border: "1px solid var(--border)", borderRadius: 4,
-        background: "transparent", color: "var(--text-secondary)", cursor: "pointer", fontSize: 14, padding: 0,
-        fontFamily: "var(--font-mono, monospace)", textAlign: "center", flexShrink: 0, marginLeft: 2 }} />
-  );
-}
+import "./prow.css";
+import { LpChip } from "./LpChip";
+import { SlotGrid } from "./SlotGrid";
+import { useRowLive } from "./rowLive";
+import { QuotaCell, RateCell, PeakCell, PeakTimeline, buildQuotaItems, computePeakInfo, cooldownSecs, dimLabel, modeLabel } from "./RowMetrics";
+import { routingModeDesc, routingModeLabel } from "../../domains/groups/routing";
+import type { PlatformModels, RoutingMode } from "../../services/api";
+import { LevelPriorityInput } from "./LevelPriorityInput";
+export { LevelPriorityInput };
 
 function hostOf(base_url: string): string {
   try { return new URL(base_url).host; } catch { return base_url; }
@@ -79,106 +35,151 @@ function hhmm(ms: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+
+
+
+/** 平台在某个分组里的位置（L / P / 路由方式），供芯片、展开面板「各组优先级」、按平台看使用。 */
+export interface GroupLp {
+  gid: number;
+  name: string;
+  mode: RoutingMode;
+  level: number;
+  position: number;
+  total: number;
+}
+
+/** 未分组段列头，与行 grid 同列宽（≤1360px 折成两行时隐藏，由各列自带小标题代替）。 */
+export function PlatformRowCols({ t, riseDelay, byPlatform }: { t: TFunction; riseDelay?: number; byPlatform?: boolean }) {
+  return (
+    <div className="prow2-c"><div data-testid="platform-row-cols" className={`prow2-grid prow2-cols${byPlatform ? " prow2-byplat" : ""}${riseDelay != null ? " aidog-anim-rise" : ""}`}
+      style={{ ...(riseDelay != null ? { animationDelay: `${riseDelay}ms` } : {}) }}>
+      <span /><span>{byPlatform ? t("group.col.groupLp", "Group · L · P") : t("group.col.orderLp", "Order · L · P")}</span>
+      <span>{t("platform.col.name", "Platform")}</span>
+      <span className="prow2-metrics">
+        <span>{t("platform.col.quota", "Quota")}</span>
+        <span>{t("platform.col.rate", "Rate limit · used / cap")}</span>
+        <span>{t("platform.col.peak", "Peak · 24 h")}</span>
+      </span>
+      <span style={{ textAlign: "right" }}>{t("platform.col.latency", "Latency")}</span>
+      <span style={{ textAlign: "right" }}>{t("platform.col.ops", "Actions")}</span>
+    </div></div>
+  );
+}
+
 export interface PlatformRowProps {
   platform: Platform;
   usage?: PlatformUsageStats;
   quotaRaw?: PlatformQuota;
-  quotaPreferReal?: boolean; // 真查校准标记：命中时配额列优先真实 quota（computeQuotaDisplay 口径）
+  quotaPreferReal?: boolean;
   lastTest?: LastTestResult;
   manualResult?: "ok" | "fail";
   testing?: boolean;
-  /** 稿 5 stagger 入场 delay（ms，封顶 720）；不传不播动画。 */
   riseDelay?: number;
   expanded?: boolean;
   selecting?: boolean;
   selected?: boolean;
+  /** 旧版单一 L 输入（分组详情成员表用）；未传 groupsOf 时退回该输入框。 */
   levelPriority?: number;
-  /** 身份列底部显示该平台最近一次请求结果（成功/失败 + 原因 + 相对时间，读 last_error / last_error_at）。分组成员表用。 */
   showLastOutcome?: boolean;
   t: TFunction;
   lang: string;
-  /** 列 1 插槽：多选 checkbox 或拖拽把手（组内排序把手 / 未分组 pointer 拖拽把手由父级渲染）。 */
   lead?: React.ReactNode;
+  /** 当前分组上下文（组内视图）：序号 + L·P 芯片 + 角色文字。 */
+  currentGid?: number;
+  /** 平台所属全部分组（L / P / 路由方式）：芯片、「各组优先级」、按平台看列表。 */
+  groupsOf?: GroupLp[];
+  /** 序号下方的角色文字（首选 / 备选 / 分流占比），由分组头按路由方式算好。 */
+  roleText?: string;
+  /** 按平台看：用「所属分组 · 档位 L · 优先 P」列替代序号。 */
+  byPlatform?: boolean;
+  onGroupLevelChange?: (gid: number, v: number) => void;
+  onGroupPositionChange?: (gid: number, v: number) => void;
+  /** 展开面板槽位格保存（整体覆盖 models）；不传则槽位格只读。 */
+  onSaveModels?: (p: Platform, models: PlatformModels) => Promise<void> | void;
   onSelect?: () => void;
   onToggleExpanded?: (next: boolean) => void;
   onToggle?: (p: Platform) => void;
   onEdit?: (p: Platform) => void;
-  /** 详情全页入口（T2）：与编辑按钮并列显示。 */
   onDetail?: (p: Platform) => void;
   onShare?: (p: Platform) => void;
   onDuplicate?: (p: Platform) => void;
   onViewLogs?: (p: Platform) => void;
   onQuickTest?: (p: Platform) => void;
-  /** 自定义测试（ModelTestPanel，含生图测试模式）：⋯ 菜单项；不传不渲染。 */
   onCustomTest?: (p: Platform) => void;
   onDelete?: (id: number) => void;
   onLevelPriorityChange?: (v: number) => void;
-  /** 余额手动刷新（放余额条右侧；不传不渲染） */
   onRefreshQuota?: (p: Platform) => void;
   refreshing?: boolean;
 }
 
-const STAT_GAP = 10;
+const badgeStyle = (fg: string, bg: string, bd: string): React.CSSProperties => ({
+  fontSize: 14, fontWeight: 600, borderRadius: 6, padding: "0 6px", whiteSpace: "nowrap", flexShrink: 0,
+  color: fg, background: bg, border: `1px solid ${bd}`,
+});
 
-function StatCell({ v, l, tone, testId }: { v: string; l: string; tone?: "ok" | "warn" | "dim"; testId?: string }) {
+function Card({ title, hint, children, testId }: { title: string; hint?: string; children: React.ReactNode; testId?: string }) {
   return (
-    <div data-testid={testId} style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
-      <span className="num" style={{
-        fontSize: 14, fontWeight: 580, textAlign: "right", fontVariantNumeric: "tabular-nums",
-        color: tone === "ok" ? "var(--color-success)" : tone === "warn" ? "var(--color-warning)" : tone === "dim" ? "var(--text-tertiary)" : "var(--foreground)",
-      }}>{v}</span>
-      <span style={{ fontSize: 14, color: "var(--text-tertiary)", textAlign: "right" }}>{l}</span>
+    <div data-testid={testId} style={{ border: "1px solid var(--border)", borderRadius: 14, background: "var(--card)", padding: "12px 14px", minWidth: 0 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 10, fontSize: 14 }}>
+        <b style={{ fontWeight: 650 }}>{title}</b>
+        {hint && <span style={{ color: "var(--text-tertiary)" }}>{hint}</span>}
+      </div>
+      {children}
     </div>
   );
 }
 
+const thStyle: React.CSSProperties = { textAlign: "left", color: "var(--text-tertiary)", fontWeight: 500, padding: "0 8px 6px 0" };
+const tdStyle: React.CSSProperties = { padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)" };
+
 export function PlatformRow({
   platform: p, usage: u, quotaRaw, quotaPreferReal, lastTest, manualResult, testing, onRefreshQuota, refreshing,
   riseDelay, expanded, selecting, selected, levelPriority, showLastOutcome,
-  t, lang, lead, onSelect, onToggleExpanded, onToggle,
+  t, lang, lead, currentGid, groupsOf, roleText, byPlatform, onGroupLevelChange, onGroupPositionChange, onSaveModels,
+  onSelect, onToggleExpanded, onToggle,
   onEdit, onDetail, onShare, onDuplicate, onViewLogs, onQuickTest, onCustomTest, onDelete, onLevelPriorityChange,
 }: PlatformRowProps) {
   const dispCur = useDisplayCurrency();
   const { isCpProtocol, defaultModels, peakWindows, holidayCalendar, protocolLabel } = useProtocolMeta(p.platform_type, p.extra ?? "", lang);
-  // 转发生效模型：显式槽位优先，没配回落 preset 默认。
-  const configuredModels = useMemo(() => {
-    const explicit = allConfiguredModelValues(p);
-    return explicit.length > 0 ? explicit : defaultModels;
-  }, [p.models, p.extra, defaultModels]);
   const rateLimitsBundle = useMemo(() => parseRateLimitsBundle(p.extra ?? ""), [p.extra]);
-  // 限频徽标计数：平台级 RPM/TPM 配置记 1 窗 + 额度窗口数（稿 5「限频 N 窗口」）。
   const rlBase = rateLimitsBundle.rate_limits;
-  const rlConfigured = !!(rlBase && ((rlBase.rpm ?? 0) > 0 || (rlBase.rps ?? 0) > 0 || (rlBase.tpm ?? 0) > 0 || !!rlBase.rules?.some(r => r.enabled !== false)));
+  const rlConfigured = !!(rlBase && ((rlBase.rpm ?? 0) > 0 || (rlBase.rps ?? 0) > 0 || (rlBase.tpm ?? 0) > 0 || (rlBase.concurrency ?? 0) > 0 || !!rlBase.rules?.some(r => r.enabled !== false)));
   const qwCount = rateLimitsBundle.quota_windows?.length ?? 0;
-  const rlCount = (rlConfigured ? 1 : 0) + qwCount;
   const disableDuringPeak = useMemo(() => parseDisableDuringPeak(p.extra ?? ""), [p.extra]);
-  // 「代理」徽标（issue #64 T03）：平台开关开 且 全局代理地址非空才显示（地址空 = 实际直连）。
   const proxyConfigured = useProxyConfigured();
-  const showProxyBadge = useMemo(
-    () => parseProxyEnabled(p.extra ?? "") && proxyConfigured,
-    [p.extra, proxyConfigured],
-  );
+  const showProxyBadge = useMemo(() => parseProxyEnabled(p.extra ?? "") && proxyConfigured, [p.extra, proxyConfigured]);
   const nowMs = Date.now();
   const inPeak = isCurrentlyPeak(peakWindows, nowMs, "", holidayCalendar);
   const hitWin = inPeak ? peakWindows.find(w => isCurrentlyPeak([w], nowMs, "", holidayCalendar)) : undefined;
-  // 配额列统一口径：真查校准（quotaPreferReal）→ est 预估 → 无数据。
+  const peakInfo = useMemo(
+    () => computePeakInfo(peakWindows, inPeak, hitWin?.multiplier ?? currentPeakMultiplier(peakWindows, nowMs, "", holidayCalendar), nowMs),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [peakWindows, inPeak, hitWin, holidayCalendar, Math.floor(nowMs / 60000)],
+  );
+  const live = useRowLive(p.id, qwCount > 0, rlConfigured);
   const balCcys = useBalanceCurrencies();
   const quota = useMemo(() => computeQuotaDisplay(p, quotaRaw, !!quotaPreferReal, balCcys[String(p.id)]), [p, quotaRaw, quotaPreferReal, balCcys, dispCur]);
   const mb = useMemo(() => computeManualBudgetDisplay(p.manual_budgets), [p.manual_budgets]);
-  const sRate = u && u.total_requests > 0 ? calcSuccessRate(u.success_count, u.total_requests) : null;
+  const quotaItems = useMemo(
+    () => buildQuotaItems({ t, quota, mb, windows: live.windows, currencySymbolMoney: formatMoney }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [quota, mb, live.windows, dispCur],
+  );
+  const sRate = u && u.today_requests > 0 ? calcSuccessRate(u.today_success, u.today_requests) : null;
   const host = hostOf(p.base_url);
   const hasCodingEndpoint = (p.endpoints ?? []).some(ep => ep.coding_plan);
   const status = p.status;
   const enabled = status === "enabled";
   const testOk = manualResult ? manualResult === "ok" : lastTest ? lastTest.success : null;
   const ago = lastTest ? formatRelativeTime(lastTest.created_at) : null;
-  const badgeStyle = (fg: string, bg: string, bd: string): React.CSSProperties => ({
-    fontSize: 14, fontWeight: 600, borderRadius: 5, padding: "1.5px 6px", whiteSpace: "nowrap", flexShrink: 0,
-    color: fg, background: bg, border: `1px solid ${bd}`,
-  });
+  const configuredModels = useMemo(() => {
+    const explicit = allConfiguredModelValues(p);
+    return explicit.length > 0 ? explicit : defaultModels;
+  }, [p.models, p.extra, defaultModels]);
+  const cdSecs = cooldownSecs(live.health);
 
   const iconBtn = (extra?: React.CSSProperties): React.CSSProperties => ({
-    width: 24, height: 24, borderRadius: 7, display: "inline-flex", alignItems: "center", justifyContent: "center",
+    width: 28, height: 28, borderRadius: 9, display: "inline-flex", alignItems: "center", justifyContent: "center",
     color: "var(--text-tertiary)", cursor: "pointer", border: "1px solid transparent", background: "transparent",
     transition: "background .15s, color .15s, border-color .15s", ...extra,
   });
@@ -187,7 +188,7 @@ export function PlatformRow({
     <button type="button" data-testid="row-refresh-quota" title={t("platform.quotaRefresh", "Refresh quota")}
       disabled={refreshing} onClick={(e) => { e.stopPropagation(); onRefreshQuota(p); }}
       style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", color: "var(--text-tertiary)", display: "inline-flex", lineHeight: 0 }}>
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
         className={refreshing ? "spin" : undefined}>
         <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -196,9 +197,20 @@ export function PlatformRow({
     </button>
   );
 
+  const cur = groupsOf?.find(g => g.gid === currentGid);
+  const effectText = (g: GroupLp) =>
+    `${t("group.lp.effectPos", "Now #{{pos}} of {{total}} in this group.", { pos: g.position, total: g.total })} ${routingModeDesc(t, g.mode)}`;
+  const chipFor = (g: GroupLp) => (
+    <LpChip key={g.gid} level={g.level} position={g.position} total={g.total} effect={effectText(g)} t={t}
+      onLevel={(v) => onGroupLevelChange?.(g.gid, v)} onPosition={(v) => onGroupPositionChange?.(g.gid, v)} />
+  );
+  const otherGroups = (groupsOf ?? []).filter(g => g.gid !== currentGid);
+
+  const manualRemainingMain = quotaItems.length > 0 && quotaItems[0].id === "manual";
+
   return (
     <div data-testid="platform-row" data-platform-id={p.id} data-status={status} data-selected={selected ? "true" : undefined}
-      className={riseDelay != null ? "prow-c aidog-anim-rise" : "prow-c"}
+      className={riseDelay != null ? "prow2-c aidog-anim-rise" : "prow2-c"}
       style={{
         position: "relative",
         opacity: enabled ? undefined : 0.62,
@@ -207,12 +219,8 @@ export function PlatformRow({
       }}>
       <div
         onClick={() => { if (!selecting) onToggleExpanded?.(!expanded); }}
-        className="aidog-row-hover prow-grid"
-        style={{
-          display: "grid", alignItems: "center", gap: STAT_GAP,
-          padding: "11px 14px 11px 8px", borderBottom: "1px solid var(--border)",
-          transition: "background .15s", cursor: "default",
-        }}
+        className={`aidog-row-hover prow2-grid${byPlatform ? " prow2-byplat" : ""}`}
+        style={{ borderBottom: "1px solid var(--border)", transition: "background .15s", cursor: "default" }}
         onMouseEnter={e => { if (!selected) (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--foreground) 3%, transparent)"; }}
         onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}
       >
@@ -224,14 +232,14 @@ export function PlatformRow({
                 onClick={() => onSelect?.()}
                 onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); onSelect?.(); } }}
                 style={{
-                  width: 15, height: 15, borderRadius: 4.5, cursor: "pointer", padding: 0,
+                  width: 16, height: 16, borderRadius: 5, cursor: "pointer", padding: 0,
                   display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 0,
                   border: `1px solid ${selected ? "var(--primary)" : "var(--border)"}`,
                   background: selected ? "var(--primary)" : "transparent",
                   color: selected ? "#fff" : "var(--text-tertiary)",
                 }}>
                 {selected && (
-                  <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                     <path d="M1.5 5.5L4 8l4.5-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 )}
@@ -239,20 +247,67 @@ export function PlatformRow({
             )
             : lead}
         </span>
-        {/* 列 2：logo + 状态点 */}
-        <span style={{ position: "relative", width: 30, height: 30, flexShrink: 0 }}>
+        {/* 列 2：序号 + L·P 芯片（组内视图）/ 所属分组芯片列表（按平台看） */}
+        <span className="prow2-order" data-testid="row-order" onClick={e => e.stopPropagation()}>
+          {byPlatform ? (
+            <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+              {(groupsOf ?? []).length === 0 && <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t("platform.ungrouped", "Ungrouped platforms")}</span>}
+              {(groupsOf ?? []).map(g => (
+                <span key={g.gid} data-testid="row-group-lp" style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 14 }}>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{g.name}</span>
+                  {chipFor(g)}
+                </span>
+              ))}
+            </span>
+          ) : cur ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, width: 36, flexShrink: 0 }}>
+                <span data-testid="row-order-num" className="num" style={{
+                  width: 26, height: 26, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center",
+                  fontSize: 14, fontWeight: 650, fontVariantNumeric: "tabular-nums",
+                  background: cur.position === 1 ? "var(--primary)" : "var(--secondary)",
+                  color: cur.position === 1 ? "var(--primary-foreground)" : "var(--foreground)",
+                }}>{cur.position}</span>
+                {roleText && <span data-testid="row-role" title={roleText} style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap", maxWidth: 36, overflow: "hidden", textOverflow: "ellipsis" }}>{roleText}</span>}
+              </span>
+              {chipFor(cur)}
+            </span>
+          ) : onLevelPriorityChange ? (
+            <LevelPriorityInput testId="row-level" title={t("platform.levelPriority", "Candidate priority")}
+              value={levelPriority ?? 5} onChange={onLevelPriorityChange} />
+          ) : null}
+        </span>
+        {/* 列 3：logo + 状态点 + 身份（名 + 标签 / 协议 · host）；折叠态不出现模型信息 */}
+        <span style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 9, overflow: "hidden" }}>
+        <span style={{ position: "relative", width: 30, height: 30, flexShrink: 0, marginTop: 2 }}>
           <ProtocolLogo protocol={p.platform_type} size={30} />
           <span data-testid="row-status-dot" title={status}
             style={{
-              position: "absolute", top: -3, right: -3, width: 9, height: 9, borderRadius: "50%",
+              position: "absolute", top: -3, right: -3, width: 10, height: 10, borderRadius: "50%",
               border: "2px solid var(--background)",
               background: enabled ? "var(--color-success)" : status === "auto_disabled" ? "var(--color-danger)" : "var(--color-warning)",
             }} />
         </span>
-        {/* 列 3：身份（名 + 徽标 / 协议 · host） */}
-        <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
-            <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
+        <span style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 2, overflow: "hidden" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+            <span style={{ fontSize: 14, fontWeight: 650, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
+          </span>
+          <span style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap", minWidth: 0 }}>
+            {status === "auto_disabled" && (
+              <span style={badgeStyle("var(--color-warning)", "color-mix(in srgb, var(--color-warning) 12%, transparent)", "color-mix(in srgb, var(--color-warning) 35%, transparent)")}>
+                {p.auto_disabled_until > nowMs
+                  ? t("platform.autoDisabledRetry", "Auto-disabled · retry {{time}}", { time: hhmm(p.auto_disabled_until) })
+                  : t("platform.autoDisabledBadge", "Auto-disabled")}
+              </span>
+            )}
+            {status === "disabled" && (
+              <span style={badgeStyle("var(--text-secondary)", "var(--secondary)", "var(--border)")}>{t("platform.disable", "Disabled")}</span>
+            )}
+            {cdSecs > 0 && status === "enabled" && (
+              <span data-testid="row-cooldown-badge" style={badgeStyle("var(--color-warning)", "color-mix(in srgb, var(--color-warning) 12%, transparent)", "color-mix(in srgb, var(--color-warning) 35%, transparent)")}>
+                {t("platform.rateCooldown", "Rate-limit cooldown")}
+              </span>
+            )}
             {(isCpProtocol || hasCodingEndpoint) && (
               <span style={badgeStyle("var(--color-success)", "color-mix(in srgb, var(--color-success) 12%, transparent)", "color-mix(in srgb, var(--color-success) 32%, transparent)")}>
                 {t("platform.codingPlanBadge", "Coding Plan")}
@@ -263,37 +318,22 @@ export function PlatformRow({
                 {t("platform.proxyBadge", "Proxy")}
               </span>
             )}
-            {rlCount > 0 && (
-              <span style={badgeStyle("var(--text-secondary)", "color-mix(in srgb, var(--foreground) 5%, transparent)", "var(--border)")}>
-                {t("platform.rateLimitBadge", "{{n}} rate windows", { n: rlCount })}
-              </span>
-            )}
             {disableDuringPeak && inPeak && (
               <span data-testid="row-peak-disabled-badge" style={badgeStyle("var(--color-warning)", "color-mix(in srgb, var(--color-warning) 12%, transparent)", "color-mix(in srgb, var(--color-warning) 35%, transparent)")}>
                 {t("platform.peak_disabled_badge", "Peak-disabled")}
               </span>
             )}
-            {!disableDuringPeak && hitWin && (
-              <span style={badgeStyle("var(--primary)", "color-mix(in srgb, var(--primary) 10%, transparent)", "color-mix(in srgb, var(--primary) 30%, transparent)")}>
-                {t("platform.peakX", "Peak ×{{x}}", { x: hitWin.multiplier ?? 1 })}
+            {!byPlatform && otherGroups.map(g => (
+              <span key={g.gid} data-testid="row-other-group" style={{ ...badgeStyle("var(--text-secondary)", "var(--secondary)", "var(--border)"), flexShrink: 1, minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {t("group.alsoIn", "also in {{name}} #{{n}}", { name: g.name, n: g.position })}
               </span>
-            )}
-            {status === "auto_disabled" && (
-              <span style={badgeStyle("var(--color-warning)", "color-mix(in srgb, var(--color-warning) 12%, transparent)", "color-mix(in srgb, var(--color-warning) 35%, transparent)")}>
-                {p.auto_disabled_until > nowMs
-                  ? t("platform.autoDisabledRetry", "Auto-disabled · retry {{time}}", { time: hhmm(p.auto_disabled_until) })
-                  : t("platform.autoDisabledBadge", "Auto-disabled")}
-              </span>
-            )}
-            {/* per-group 候选优先级（1-10）：数字输入直改（值域真值源 RouteCandidate.level_priority） */}
-            {onLevelPriorityChange && (
-              <LevelPriorityInput testId="row-level" title={t("platform.levelPriority", "Candidate priority")}
-                value={levelPriority ?? 5} onChange={onLevelPriorityChange} />
-            )}
+            ))}
           </span>
-          <span style={{ fontSize: 14, color: "var(--text-tertiary)", fontFamily: "var(--font-mono, monospace)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {/* raw 专有协议平台（issue #282 棒 B）：platform_type "unknown" →「插件协议」 */}
-            {p.platform_type === "unknown" ? (protocolLabel || t("plugins.pluginProtocol", "Plugin protocol")) : p.platform_type} · {host}
+          <span style={{ display: "flex", gap: 8, minWidth: 0, fontSize: 14, color: "var(--text-tertiary)" }}>
+            <span style={{ fontFamily: "var(--font-mono, monospace)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+              {p.platform_type === "unknown" ? (protocolLabel || t("plugins.pluginProtocol", "Plugin protocol")) : p.platform_type} · {host}
+            </span>
+            <span data-testid="row-today-cost" className="num" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>{u ? formatMoney(u.today_cost) : "—"}</span>
           </span>
           {showLastOutcome && (() => {
             const failed = !!p.last_error;
@@ -311,128 +351,51 @@ export function PlatformRow({
             );
           })()}
         </span>
-        {/* 列 4：余额 / 配额（coding 档位 / 余额条 / 手动预算，口径同 computeQuotaDisplay） */}
-        <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
-          {quota.tiers.length > 0 ? (
-            quota.tiers.map((tier, i) => {
-              const tierColor = tier.level === "danger" ? "var(--color-danger)" : tier.level === "warning" ? "var(--color-warning)" : tier.level === "success" ? "var(--color-success)" : "var(--text-secondary)";
-              const countdown = formatResetCountdown(tier.resetsAt);
-              const resetClock = formatResetClock(tier.resetsAt);
-              return (
-                <span key={tier.name} data-testid="row-quota-tier" data-tier={tier.name}
-                  title={`${tierLabel(tier.name)} ${t("platform.quotaRemainSuffix", "left")} ${tier.remainPct.toFixed(0)}%${countdown ? ` · ${countdown}` : ""}`}
-                  style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: "var(--text-tertiary)", minWidth: 0 }}>
-                  <span style={{ width: 32, flexShrink: 0 }}>{tierLabel(tier.name)}</span>
-                  <span style={{ flex: 1, height: 4, borderRadius: 99, background: "color-mix(in srgb, var(--foreground) 7%, transparent)", overflow: "hidden", display: "block" }}>
-                    <span style={{ display: "block", height: "100%", borderRadius: 99, width: `${Math.max(0, Math.min(100, tier.remainPct))}%`, background: tierColor }} />
-                  </span>
-                  <span className="num" style={{ fontVariantNumeric: "tabular-nums", color: tierColor, fontWeight: 600 }}>{tier.remainPct.toFixed(0)}%</span>
-                  {resetClock && <span style={{ whiteSpace: "nowrap" }} title={`${t("platform.quotaResetAt", "resets at")} ${resetClock}`}>{resetClock}</span>}
-                  {i === 0 && refreshBtn}
-                </span>
-              );
-            })
-          ) : quota.balanceRemaining != null ? (
-            (() => {
-              const isAcu = quota.currency === "ACU";
-              const pct = quota.balanceTotal != null && quota.balanceTotal > 0
-                ? Math.max(0, Math.min(100, (quota.balanceRemaining / quota.balanceTotal) * 100))
-                : null;
-              const barColor = p.balance_level === "red" || (pct != null && pct < 15) ? "var(--color-danger)"
-                : p.balance_level === "yellow" || (pct != null && pct < 30) ? "var(--color-warning)" : "var(--color-success)";
-              return (
-                <>
-                  <span style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--text-secondary)" }}>
-                    <span className="num" style={{ color: "var(--foreground)", fontWeight: 560, fontVariantNumeric: "tabular-nums" }}>
-                      {isAcu ? formatAmount(quota.balanceRemaining, "") : formatMoney(quota.balanceRemaining)}
-                    </span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                      <span className="num" style={{ fontVariantNumeric: "tabular-nums" }}>
-                        {quota.balanceTotal != null ? `/ ${formatMoney(quota.balanceTotal)}` : isAcu ? "ACU" : t("platform.col.balance", "Balance")}
-                      </span>
-                      {refreshBtn}
-                    </span>
-                  </span>
-                  <span style={{ height: 4, borderRadius: 99, background: "color-mix(in srgb, var(--foreground) 7%, transparent)", overflow: "hidden", display: "block" }}>
-                    <span data-testid="row-quota-bar" className="aidog-barfill" style={{ display: "block", height: "100%", borderRadius: 99, width: `${pct ?? 0}%`, background: barColor }} />
-                  </span>
-                </>
-              );
-            })()
-          ) : mb && mb.hasData ? (
-            (() => {
-              const isUsd = mb.unit === "usd";
-              return (
-                <>
-                  <span style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--text-secondary)" }}>
-                    <span data-testid="row-manual-remaining" className="num" style={{ color: mb.depleted ? "var(--color-danger)" : "var(--foreground)", fontWeight: 560, fontVariantNumeric: "tabular-nums" }}>
-                      {isUsd ? formatMoney(Math.max(0, mb.remaining)) : formatNumber(Math.max(0, mb.remaining))}
-                    </span>
-                    <span className="num" style={{ fontVariantNumeric: "tabular-nums", color: "var(--text-tertiary)" }}>
-                      {isUsd ? `/ ${formatMoney(mb.amount)}` : `/ ${formatNumber(mb.amount)} ${mb.unit === "count" ? t("platform.manualBudgetUnitCountShort", "req") : "tok"}`}
-                    </span>
-                  </span>
-                  <span style={{ height: 4, borderRadius: 99, background: "color-mix(in srgb, var(--foreground) 7%, transparent)", overflow: "hidden", display: "block" }}>
-                    <span data-testid="row-quota-bar" className="aidog-barfill" style={{ display: "block", height: "100%", borderRadius: 99, width: `${mb.ratio * 100}%`, background: mb.depleted ? "var(--color-danger)" : mb.ratio < 0.2 ? "var(--color-warning)" : "var(--color-success)" }} />
-                  </span>
-                </>
-              );
-            })()
-          ) : (
-            <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>—</span>
-          )}
         </span>
-        {/* 列 5-8：今日 / 成功率 / 延迟 / 模型 */}
-        <StatCell testId="row-today-cost" v={u ? formatMoney(u.today_cost) : "—"} l={t("platform.col.today", "Today")} tone={u ? undefined : "dim"} />
-        <StatCell v={sRate != null ? formatPercent(sRate, 1) : "—"} l={t("platform.col.successRate", "Success")}
-          tone={sRate == null ? "dim" : sRate >= 98 ? "ok" : sRate >= 90 ? "warn" : undefined} />
-        <StatCell v={lastTest ? formatDurationMs(lastTest.duration_ms) : "—"} l={t("platform.col.latency", "Latency")} tone={lastTest ? undefined : "dim"} />
-        <StatCell testId="row-models-count" v={String(configuredModels.length)} l={t("platform.col.models", "Models")} />
-
-        {/* 列 9：最近测速 */}
+        {/* 列 4：额度 / 限频 / 高峰期（≤1360px 折到第二行，自带小标题） */}
+        <span className="prow2-metrics">
+          <span className="prow2-m"><span className="prow2-cap">{t("platform.col.quota", "Quota")}</span>
+            <QuotaCell items={quotaItems} t={t} refreshBtn={refreshBtn} manualRemainingTestId={manualRemainingMain} /></span>
+          <span className="prow2-m"><span className="prow2-cap">{t("platform.col.rate", "Rate limit · used / cap")}</span>
+            <RateCell limits={rlBase} occ={live.occ} health={live.health} t={t} /></span>
+          <span className="prow2-m"><span className="prow2-cap">{t("platform.col.peak", "Peak · 24 h")}</span>
+            <PeakCell info={peakInfo} disableDuringPeak={disableDuringPeak} t={t} /></span>
+        </span>
+        {/* 列 8：延迟 + 今日失败率 */}
         <span data-testid="row-last-test" data-result={testOk == null ? "none" : testOk ? "ok" : "fail"}
-          style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: "var(--text-secondary)", minWidth: 0 }}>
+          style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 1, fontSize: 14, minWidth: 0 }}>
           {testing ? (
             <span style={{ color: "var(--text-tertiary)" }}>{t("status.testing", "Testing…")}</span>
-          ) : testOk == null ? (
-            <span style={{ color: "var(--text-tertiary)" }}>—</span>
           ) : (
             <>
-              <span style={{
-                width: 15, height: 15, borderRadius: 5, display: "inline-flex", alignItems: "center", justifyContent: "center",
-                flexShrink: 0, fontSize: 14, fontWeight: 700,
-                background: testOk ? "color-mix(in srgb, var(--color-success) 15%, transparent)" : "color-mix(in srgb, var(--color-danger) 15%, transparent)",
-                color: testOk ? "var(--color-success)" : "var(--color-danger)",
-              }}>{testOk ? "✓" : "✕"}</span>
-              <span className="num" style={{ fontVariantNumeric: "tabular-nums" }}>
-                {testOk ? (lastTest ? formatDurationMs(lastTest.duration_ms) : "") : (lastTest?.status_code ?? t("platform.testFail", "Test failed"))}
+              <span className="num" style={{ fontWeight: 650, fontVariantNumeric: "tabular-nums", color: testOk === false ? "var(--color-danger)" : "var(--foreground)", whiteSpace: "nowrap" }}>
+                {lastTest ? (testOk ? formatDurationMs(lastTest.duration_ms) : String(lastTest.status_code ?? t("platform.testFail", "Test failed"))) : testOk === false ? t("platform.testFail", "Test failed") : "—"}
               </span>
-              {ago && <span style={{ color: "var(--text-tertiary)" }}>{ago}</span>}
+              <span className="num" style={{ fontVariantNumeric: "tabular-nums", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>
+                {sRate != null ? t("platform.failRate", "fail {{v}}", { v: formatPercent(100 - sRate, 1) }) : ago ?? ""}
+              </span>
             </>
           )}
         </span>
-        {/* 列 10：操作（稿 .ops：⚡ 测速 · ✎ 编辑 · ⋯ 菜单 · 启用开关） */}
-        <span style={{ display: "flex", alignItems: "center", gap: 3, justifyContent: "flex-end" }} onClick={e => e.stopPropagation()}>
-          <button type="button" className="ripple" title={t("platform.quickTest", "Quick Test")} style={iconBtn({ color: "var(--color-warning)" })}
-            onClick={() => onQuickTest?.(p)}>
-            <svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor"><path d="M8.2 1.2L3 8h3.4l-.8 4.8L11 6H7.4z" /></svg>
-          </button>
+        {/* 列 9：操作 */}
+        <span style={{ display: "flex", alignItems: "center", gap: 2, justifyContent: "flex-end" }} onClick={e => e.stopPropagation()}>
           <button type="button" className="ripple" title={t("action.edit", "Edit")} style={iconBtn()} onClick={() => onEdit?.(p)}>
-            <svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M9.8 1.8l2.4 2.4L5 11.4l-3 .6.6-3z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9.8 1.8l2.4 2.4L5 11.4l-3 .6.6-3z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
           </button>
           {onDetail && <button type="button" className="ripple" data-testid="row-detail-button"
             aria-label={t("platform.detailHint", "View platform details")} title={t("platform.detailHint", "View platform details")} style={iconBtn()} onClick={() => onDetail(p)}>
-            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
               <circle cx="7" cy="7" r="5.2" /><path d="M7 6.4v3.2M7 4.5h.01" />
             </svg>
           </button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" data-testid="row-menu" title={t("platform.more", "More")} style={iconBtn()}>
-                <svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor"><circle cx="3" cy="7" r="1.3" /><circle cx="7" cy="7" r="1.3" /><circle cx="11" cy="7" r="1.3" /></svg>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="3" cy="7" r="1.3" /><circle cx="7" cy="7" r="1.3" /><circle cx="11" cy="7" r="1.3" /></svg>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" style={{ minWidth: 142 }}>
+              {onQuickTest && <DropdownMenuItem data-testid="row-quick-test" onSelect={() => onQuickTest(p)}>{t("platform.quickTest", "Quick Test")}</DropdownMenuItem>}
               {onViewLogs && <DropdownMenuItem onSelect={() => onViewLogs(p)}>{t("platform.viewLogs", "View Logs")}</DropdownMenuItem>}
               {onCustomTest && <DropdownMenuItem data-testid="row-custom-test" onSelect={() => onCustomTest(p)}>{t("platform.customTest", "Custom Test")}</DropdownMenuItem>}
               {onShare && <DropdownMenuItem onSelect={() => onShare(p)}>{t("platform.share.button", "Share")}</DropdownMenuItem>}
@@ -444,119 +407,170 @@ export function PlatformRow({
             title={enabled ? t("platform.disable", "Disable") : t("platform.enable", "Enable")}
             onClick={() => onToggle?.(p)}
             style={{
-              width: 32, height: 19, borderRadius: 99, position: "relative", cursor: "pointer", flexShrink: 0,
+              width: 34, height: 20, borderRadius: 99, position: "relative", cursor: "pointer", flexShrink: 0, margin: "0 4px",
               border: "none", padding: 0,
               background: enabled ? "var(--primary)" : "color-mix(in srgb, var(--foreground) 14%, transparent)",
               transition: "background .18s",
             }}>
             <span style={{
-              position: "absolute", top: 2.5, left: 2.5, width: 14, height: 14, borderRadius: "50%",
+              position: "absolute", top: 3, left: 3, width: 14, height: 14, borderRadius: "50%",
               background: enabled ? "var(--primary-foreground)" : "var(--text-secondary)",
-              transform: enabled ? "translateX(13px)" : undefined, transition: "transform .18s, background .18s", display: "block",
+              transform: enabled ? "translateX(14px)" : undefined, transition: "transform .18s, background .18s", display: "block",
             }} />
+          </button>
+          <button type="button" data-testid="row-chevron" aria-expanded={!!expanded} title={t("platform.expand", "Expand")} style={iconBtn()}
+            onClick={() => { if (!selecting) onToggleExpanded?.(!expanded); }}>
+            <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transform: expanded ? "rotate(180deg)" : undefined, transition: "transform .18s" }}>
+              <path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
         </span>
       </div>
-      {/* 展开明细（稿 .detail：模型 pills + 限频 / 预算 / 高峰 两栏） */}
+      {/* 展开明细：额度窗口 / 限频策略 / 高峰时段 三卡 + 各组优先级 + 8 槽位网格 */}
       {expanded && (
-        <div data-testid="row-detail" style={{
-          padding: "14px 18px 16px 66px", borderBottom: "1px solid var(--border)",
-          background: "color-mix(in srgb, var(--foreground) 1.5%, transparent)",
-          display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 26,
-        }}>
-          <div>
-            <h4 style={{ fontSize: 14, fontWeight: 600, color: "var(--text-tertiary)", letterSpacing: "0.02em", margin: "0 0 9px" }}>
-              {t("platform.detail.models", "Models ({{n}})", { n: configuredModels.length })}
-            </h4>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {configuredModels.slice(0, 12).map((m, i) => (
-                <span key={m} style={{
-                  fontSize: 14, padding: "3px 9px", borderRadius: 6, color: "var(--text-secondary)",
-                  background: "var(--secondary)", border: "1px solid var(--border)",
-                  ...(i === 0 ? { color: "var(--primary)", borderColor: "color-mix(in srgb, var(--primary) 40%, transparent)", background: "var(--accent-subtle)" } : {}),
-                }}>{m}</span>
-              ))}
-              {configuredModels.length > 12 && (
-                <span style={{ fontSize: 14, color: "var(--text-tertiary)", alignSelf: "center" }}>+{configuredModels.length - 12}</span>
+        <div data-testid="row-detail" className="prow2-detail" onClick={e => e.stopPropagation()}>
+          <div className="prow2-cards">
+            <Card title={t("platform.detail.quotaWindowTitle", "Quota windows")} hint={t("platform.detail.windowsCount", "{{n}} windows", { n: Math.max(quotaItems.length, qwCount) })} testId="row-detail-quota">
+              {live.windows.map((w) => {
+                const pct = w.budget > 0 ? (w.used / w.budget) * 100 : 0;
+                const col = pct >= 85 ? "var(--color-danger)" : pct >= 60 ? "var(--color-warning)" : "var(--color-success)";
+                const fmt = (v: number) => (w.dimension === "usd" ? formatMoney(v) : formatNumber(v));
+                return (
+                  <div key={w.key} data-testid="row-detail-window" style={{ marginBottom: 10 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
+                      <span style={{ color: "var(--text-secondary)" }}>{dimLabel(t, w.dimension)} · {modeLabel(t, w.reset_mode)}</span>
+                      <span className="num" style={{ color: col, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{pct.toFixed(0)}%</span>
+                    </div>
+                    <span style={{ display: "block", height: 5, borderRadius: 99, background: "color-mix(in srgb, var(--foreground) 8%, transparent)", overflow: "hidden", margin: "4px 0" }}>
+                      <span style={{ display: "block", height: "100%", width: `${Math.min(100, pct)}%`, background: col, borderRadius: 99 }} />
+                    </span>
+                    <div className="num" style={{ fontSize: 14, color: "var(--text-tertiary)", fontVariantNumeric: "tabular-nums" }}>
+                      {fmt(w.used)} / {fmt(w.budget)}{w.resets_at_ms > 0 ? ` · ${formatResetCountdown(new Date(w.resets_at_ms).toISOString())}` : ""}
+                    </div>
+                  </div>
+                );
+              })}
+              {(rateLimitsBundle.quota_windows?.length ?? 0) > 0 && (
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+                  <thead><tr>
+                    <th style={thStyle}>{t("platform.detail.quotaWindow", "Quota window")}</th>
+                    <th style={thStyle}>{t("platform.detail.budget", "Budget")}</th>
+                  </tr></thead>
+                  <tbody>
+                    {rateLimitsBundle.quota_windows!.map((w, i) => (
+                      <tr key={i}>
+                        <td style={{ ...tdStyle, color: "var(--foreground)" }}>{formatWindowSecs(w.window)}</td>
+                        <td className="num" style={{ ...tdStyle, color: "var(--text-secondary)" }}>
+                          {w.budget_tokens != null ? formatNumber(w.budget_tokens) + " tokens"
+                            : w.budget_usd != null ? formatMoney(w.budget_usd)
+                            : w.budget_count != null ? formatNumber(w.budget_count) + " " + t("platform.detail.countUnit", "reqs")
+                            : w.budget_points != null ? formatNumber(w.budget_points) + " pts" : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
-              {configuredModels.length === 0 && <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>—</span>}
-            </div>
+              {(p.manual_budgets ?? []).length > 0 && (
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, marginTop: 10 }}>
+                  <thead><tr>
+                    <th style={thStyle}>{t("platform.detail.budget", "Budget")}</th>
+                    <th style={thStyle}>{t("platform.detail.used", "Used")}</th>
+                  </tr></thead>
+                  <tbody>
+                    {p.manual_budgets.filter(b => b.enabled).map(b => (
+                      <tr key={b.id}>
+                        <td className="num" style={{ ...tdStyle, color: "var(--foreground)" }}>
+                          {b.unit === "usd" ? formatMoney(b.amount) : `${formatNumber(b.amount)} ${b.unit === "token" ? "tokens" : t("platform.detail.countUnit", "reqs")}`}
+                        </td>
+                        <td className="num" style={{ ...tdStyle, color: "var(--text-secondary)" }}>
+                          {b.unit === "usd" ? formatMoney(b.consumed) : formatNumber(b.consumed)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {live.windows.length === 0 && qwCount === 0 && (p.manual_budgets ?? []).length === 0 && quotaItems.length === 0 && (
+                <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>—</span>
+              )}
+              {quotaItems.length > 0 && live.windows.length === 0 && qwCount === 0 && (p.manual_budgets ?? []).length === 0 && quotaItems.map((it) => (
+                <div key={it.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}>
+                  <span style={{ color: "var(--text-secondary)" }}>{it.label}</span>
+                  <span className="num">{it.remainText}{it.usedPct != null ? ` · ${it.usedPct.toFixed(0)}%` : ""}</span>
+                </div>
+              ))}
+            </Card>
+            <Card title={t("platform.detail.rateTitle", "Rate limits")} hint={t("platform.detail.rateUsedCap", "used / cap")} testId="row-detail-rate">
+              <RateCell limits={rlBase} occ={live.occ} health={live.health} t={t} />
+              {rlConfigured && (
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, marginTop: 10 }}>
+                  <thead><tr>
+                    <th style={thStyle}>{t("platform.detail.window", "Window")}</th>
+                    <th style={thStyle}>RPM</th>
+                    {rlBase?.rps != null && <th style={thStyle}>RPS</th>}
+                    <th style={thStyle}>TPM</th>
+                  </tr></thead>
+                  <tbody>
+                    <tr>
+                      <td style={{ ...tdStyle, color: "var(--foreground)" }}>{t("platform.detail.allDay", "All day")}</td>
+                      <td className="num" style={{ ...tdStyle, color: "var(--text-secondary)" }}>{rlBase?.rpm ?? "—"}</td>
+                      {rlBase?.rps != null && <td className="num" style={{ ...tdStyle, color: "var(--text-secondary)" }}>{rlBase.rps}</td>}
+                      <td className="num" style={{ ...tdStyle, color: "var(--text-secondary)" }}>{rlBase?.tpm != null ? formatNumber(rlBase.tpm) : "—"}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
+              {cdSecs > 0 && (
+                <div style={{ marginTop: 10, fontSize: 14, color: "var(--text-secondary)" }}>{t("platform.detail.cooldownNote", "While cooling down the platform is skipped; requests move to the next platform in the group.")}</div>
+              )}
+            </Card>
+            <Card title={t("platform.detail.peakTitle", "Peak hours")} hint={disableDuringPeak ? t("platform.peakDisableOn", "Disable on") : t("platform.peakDisableOff", "Disable off")} testId="row-detail-peak">
+              {peakInfo.state === "none" ? (
+                <div style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t("platform.peakNone", "No peak window")}</div>
+              ) : (
+                <>
+                  <PeakTimeline info={peakInfo} height={10} ticks />
+                  {hitWin && (
+                    <div style={{ marginTop: 12, fontSize: 14, color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: 7 }}>
+                      <span style={badgeStyle("var(--primary)", "color-mix(in srgb, var(--primary) 10%, transparent)", "color-mix(in srgb, var(--primary) 30%, transparent)")}>Peak</span>
+                      {peakWindows.map((w, i) => (
+                        <span key={i}>{w.start_hour}–{w.end_hour}{i < peakWindows.length - 1 ? " / " : ""}</span>
+                      ))}
+                      · <span style={{ color: "var(--primary)", fontFamily: "var(--font-mono, monospace)", fontWeight: 600 }}>×{hitWin.multiplier ?? 1}</span>
+                    </div>
+                  )}
+                  {!hitWin && (
+                    <div style={{ marginTop: 10, fontSize: 14, color: "var(--text-secondary)" }}>
+                      {peakWindows.map((w, i) => (
+                        <span key={i}>{w.start_hour}–{w.end_hour} ×{w.multiplier ?? 1}{i < peakWindows.length - 1 ? " / " : ""}</span>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </Card>
           </div>
-          <div>
-            <h4 style={{ fontSize: 14, fontWeight: 600, color: "var(--text-tertiary)", letterSpacing: "0.02em", margin: "0 0 9px" }}>
-              {t("platform.detail.limits", "Rate limits & budgets")}
-            </h4>
-            {rlConfigured && (
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-                <thead><tr>
-                  <th style={{ textAlign: "left", color: "var(--text-tertiary)", fontWeight: 500, padding: "0 8px 6px 0" }}>{t("platform.detail.window", "Window")}</th>
-                  <th style={{ textAlign: "left", color: "var(--text-tertiary)", fontWeight: 500, padding: "0 8px 6px 0" }}>RPM</th>
-                  {rlBase?.rps != null && <th style={{ textAlign: "left", color: "var(--text-tertiary)", fontWeight: 500, padding: "0 8px 6px 0" }}>RPS</th>}
-                  <th style={{ textAlign: "left", color: "var(--text-tertiary)", fontWeight: 500, padding: "0 8px 6px 0" }}>TPM</th>
-                </tr></thead>
-                <tbody>
-                  <tr>
-                    <td style={{ padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)", color: "var(--foreground)" }}>{t("platform.detail.allDay", "All day")}</td>
-                    <td className="num" style={{ padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)", color: "var(--text-secondary)" }}>{rlBase?.rpm ?? "—"}</td>
-                    {rlBase?.rps != null && <td className="num" style={{ padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)", color: "var(--text-secondary)" }}>{rlBase.rps}</td>}
-                    <td className="num" style={{ padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)", color: "var(--text-secondary)" }}>{rlBase?.tpm != null ? formatNumber(rlBase.tpm) : "—"}</td>
-                  </tr>
-                </tbody>
-              </table>
-            )}
-            {(rateLimitsBundle.quota_windows?.length ?? 0) > 0 && (
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, marginTop: 10 }}>
-                <thead><tr>
-                  <th style={{ textAlign: "left", color: "var(--text-tertiary)", fontWeight: 500, padding: "0 8px 6px 0" }}>{t("platform.detail.quotaWindow", "Quota window")}</th>
-                  <th style={{ textAlign: "left", color: "var(--text-tertiary)", fontWeight: 500, padding: "0 8px 6px 0" }}>{t("platform.detail.budget", "Budget")}</th>
-                </tr></thead>
-                <tbody>
-                  {rateLimitsBundle.quota_windows!.map((w, i) => (
-                    <tr key={i}>
-                      <td style={{ padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)", color: "var(--foreground)" }}>{formatWindowSecs(w.window)}</td>
-                      <td className="num" style={{ padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)", color: "var(--text-secondary)" }}>
-                        {w.budget_tokens != null ? formatNumber(w.budget_tokens) + " tokens"
-                          : w.budget_usd != null ? formatMoney(w.budget_usd)
-                          : w.budget_count != null ? formatNumber(w.budget_count) + " " + t("platform.detail.countUnit", "reqs")
-                          : w.budget_points != null ? formatNumber(w.budget_points) + " pts" : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            {(p.manual_budgets ?? []).length > 0 && (
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, marginTop: 10 }}>
-                <thead><tr>
-                  <th style={{ textAlign: "left", color: "var(--text-tertiary)", fontWeight: 500, padding: "0 8px 6px 0" }}>{t("platform.detail.budget", "Budget")}</th>
-                  <th style={{ textAlign: "left", color: "var(--text-tertiary)", fontWeight: 500, padding: "0 8px 6px 0" }}>{t("platform.detail.used", "Used")}</th>
-                </tr></thead>
-                <tbody>
-                  {p.manual_budgets.filter(b => b.enabled).map(b => (
-                    <tr key={b.id}>
-                      <td className="num" style={{ padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)", color: "var(--foreground)" }}>
-                        {b.unit === "usd" ? formatMoney(b.amount) : `${formatNumber(b.amount)} ${b.unit === "token" ? "tokens" : t("platform.detail.countUnit", "reqs")}`}
-                      </td>
-                      <td className="num" style={{ padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)", color: "var(--text-secondary)" }}>
-                        {b.unit === "usd" ? formatMoney(b.consumed) : formatNumber(b.consumed)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            {rlCount === 0 && (p.manual_budgets ?? []).length === 0 && (
-              <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>—</span>
-            )}
-            {hitWin && (
-              <div style={{ marginTop: 12, fontSize: 14, color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: 7 }}>
-                <span style={badgeStyle("var(--primary)", "color-mix(in srgb, var(--primary) 10%, transparent)", "color-mix(in srgb, var(--primary) 30%, transparent)")}>Peak</span>
-                {peakWindows.map((w, i) => (
-                  <span key={i}>{w.start_hour}–{w.end_hour}{i < peakWindows.length - 1 ? " / " : ""}</span>
-                ))}
-                · <span style={{ color: "var(--primary)", fontFamily: "var(--font-mono, monospace)", fontWeight: 600 }}>×{hitWin.multiplier ?? 1}</span>
+          {(groupsOf ?? []).length > 0 && (
+            <div data-testid="row-detail-groups" style={{ marginTop: 14 }}>
+              <div style={{ fontSize: 14, marginBottom: 6 }}>
+                <b style={{ fontWeight: 650 }}>{t("group.lp.sectionTitle", "Priority in each group")}</b>
+                <span style={{ color: "var(--text-tertiary)", marginLeft: 8 }}>{t("group.lp.sectionHint", "Tier L descending, then P ascending; click L · P to edit")}</span>
               </div>
-            )}
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                {(groupsOf ?? []).map(g => (
+                  <div key={g.gid} style={{ display: "grid", gridTemplateColumns: "minmax(120px,1fr) 120px 110px minmax(0,3fr)", gap: 10, alignItems: "center", border: "1px solid var(--border)", borderRadius: 10, padding: "6px 12px", fontSize: 14 }}>
+                    <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name}</span>
+                    <span style={badgeStyle("var(--primary)", "color-mix(in srgb, var(--primary) 10%, transparent)", "color-mix(in srgb, var(--primary) 30%, transparent)")}>{routingModeLabel(t, g.mode)}</span>
+                    <span>{chipFor(g)}</span>
+                    <span style={{ color: "var(--text-secondary)" }}>{effectText(g)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div style={{ marginTop: 14 }}>
+            <SlotGrid platform={p} t={t} onSave={onSaveModels} fallbackModels={configuredModels} />
           </div>
         </div>
       )}

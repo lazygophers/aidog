@@ -90,15 +90,20 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
     <div style={{ display: "flex", flexDirection: "column", gap: 20, width: "100%" }}>
       {/* Header（稿 5 .top：大标题 + active 计数点 + 搜索 + 添加分组 / 添加平台 / 清理失效）——只在列表态显示，分组全屏视图（创建/编辑/详情）独立成页不带页头 */}
       {!groupFullscreen && (<header data-testid="platforms-header" className="aidog-anim-rise" style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 24, paddingBottom: 4, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
-          <h1 style={{ fontSize: 21, fontWeight: 650, letterSpacing: "-0.01em", margin: 0 }}>{t("page.platforms")}</h1>
-          <div data-testid="platforms-counter" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--text-secondary)" }}>
-            <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--color-success)", boxShadow: "0 0 6px color-mix(in srgb, var(--color-success) 70%, transparent)", display: "inline-block" }} />
-            <b className="num" style={{ color: "var(--foreground)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{headerActive}</b>
-            <span style={{ opacity: 0.6 }}>/</span>
-            <span className="num" style={{ fontVariantNumeric: "tabular-nums" }}>{headerTotal}</span>
-            <span>active</span>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
+            <h1 style={{ fontSize: 28, fontWeight: 650, letterSpacing: "-0.015em", margin: 0 }}>{t("nav.platforms")}</h1>
+            <div data-testid="platforms-counter" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--text-secondary)" }}>
+              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--color-success)", display: "inline-block" }} />
+              <b className="num" style={{ color: "var(--foreground)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{headerActive}</b>
+              <span style={{ opacity: 0.6 }}>/</span>
+              <span className="num" style={{ fontVariantNumeric: "tabular-nums" }}>{headerTotal}</span>
+              <span>active</span>
+            </div>
           </div>
+          <span data-testid="platforms-subtitle" style={{ fontSize: 14, color: "var(--text-secondary)" }}>
+            {t("group.pageHint", "Groups decide routing; platforms are the ordered candidates inside a group. Drag to reorder, click L · P to edit tier and order.")}
+          </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           {/* 稿 5 .search：surface 底 + 搜索图标 + 功能 Input + ⌘K */}
@@ -154,7 +159,7 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
         {loading ? (
           <div className="text-secondary" style={{ padding: 20 }}>{t("status.loading")}</div>
         ) : (
-          <div style={{ border: "1px solid var(--border)", borderRadius: 11, background: "var(--card)", overflow: "hidden", boxShadow: "var(--shadow-sm)" }}>
+          <div style={{ border: "1px solid var(--border)", borderRadius: 18, background: "var(--card)", overflow: "hidden", boxShadow: "var(--shadow-sm)" }}>
             {standalonePlatforms.length === 0 && (
               <div className="text-tertiary" style={{ padding: 40, textAlign: "center", fontSize: 14 }}>{t("platform.empty")}</div>
             )}

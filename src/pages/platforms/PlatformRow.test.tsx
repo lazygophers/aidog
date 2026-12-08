@@ -51,10 +51,47 @@ const base = {
 };
 
 describe("PlatformRow", () => {
-  it("「模型」计数含时段档独有模型", () => {
-    const p = { ...platform, models: { default: "a" }, extra: JSON.stringify({ time_windows: [{ windows: [], models: { default: "w1", opus: "w2" } }] }) } as never as Platform;
-    render(<PlatformRow {...base} platform={p} />);
-    expect(screen.getByTestId("row-models-count").textContent).toContain("3");
+  it("折叠行不出现模型信息；展开后槽位网格出现（含 8 槽位计数）", () => {
+    const p = { ...platform, models: { default: "model-aaa", opus: "model-bbb" } } as never as Platform;
+    const { unmount } = render(<PlatformRow {...base} platform={p} />);
+    expect(screen.queryByTestId("row-models-count")).toBeNull();
+    expect(screen.queryByTestId("row-slot-grid")).toBeNull();
+    expect(screen.getByTestId("platform-row").textContent).not.toContain("model-aaa");
+    unmount();
+    render(<PlatformRow {...base} platform={p} expanded />);
+    expect(screen.getByTestId("row-slot-grid")).toBeTruthy();
+    expect(screen.getByTestId("row-slot-count").textContent).toBe("2/8");
+    expect(screen.getByTestId("slot-opus").textContent).toContain("model-bbb");
+  });
+  it("点槽位格变输入框，回车保存整体 models（onSaveModels）", async () => {
+    const onSaveModels = vi.fn();
+    const p = { ...platform, models: { default: "model-aaa" } } as never as Platform;
+    render(<PlatformRow {...base} platform={p} expanded onSaveModels={onSaveModels} />);
+    fireEvent.click(screen.getByTestId("slot-haiku"));
+    const input = screen.getByTestId("slot-input-haiku") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "model-h" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await Promise.resolve();
+    expect(onSaveModels).toHaveBeenCalledTimes(1);
+    expect(onSaveModels.mock.calls[0][1]).toEqual({ default: "model-aaa", haiku: ["model-h"] });
+  });
+  it("L·P 芯片：点击弹浮层步进 L / P，不触发行展开", () => {
+    const onToggleExpanded = vi.fn();
+    const onGroupLevelChange = vi.fn();
+    const onGroupPositionChange = vi.fn();
+    const groupsOf = [{ gid: 5, name: "G", mode: "failover" as const, level: 8, position: 2, total: 4 }];
+    render(<PlatformRow {...base} currentGid={5} groupsOf={groupsOf} onToggleExpanded={onToggleExpanded}
+      onGroupLevelChange={onGroupLevelChange} onGroupPositionChange={onGroupPositionChange} />);
+    expect(screen.getByTestId("row-order-num").textContent).toBe("2");
+    const chip = screen.getByTestId("row-lp-chip");
+    expect(chip.textContent).toContain("L8");
+    expect(chip.textContent).toContain("P2");
+    fireEvent.click(chip);
+    expect(onToggleExpanded).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("row-level-inc"));
+    expect(onGroupLevelChange).toHaveBeenCalledWith(5, 9);
+    fireEvent.click(screen.getByTestId("row-priority-dec"));
+    expect(onGroupPositionChange).toHaveBeenCalledWith(5, 1);
   });
   it("手动测速 ok 但无最近测速记录：不崩，状态为 ok", () => {
     render(<PlatformRow {...base} lastTest={undefined} manualResult="ok" />);
@@ -75,7 +112,10 @@ describe("PlatformRow", () => {
     render(<PlatformRow {...base} onToggleExpanded={onToggleExpanded} onToggle={onToggle} onQuickTest={onQuickTest} />);
     fireEvent.click(screen.getByTestId("platform-row").querySelector("[data-testid='row-toggle']")!);
     expect(onToggle).toHaveBeenCalledWith(platform);
-    fireEvent.click(screen.getByTitle("Quick Test"));
+    const menuBtn = screen.getByTestId("row-menu");
+    fireEvent.pointerDown(menuBtn, { button: 0, ctrlKey: false });
+    fireEvent.click(menuBtn);
+    fireEvent.click(screen.getByTestId("row-quick-test"));
     expect(onQuickTest).toHaveBeenCalledWith(platform);
     fireEvent.click(screen.getByTestId("platform-row").firstElementChild!);
     expect(onToggleExpanded).toHaveBeenCalledWith(true);
@@ -233,7 +273,9 @@ describe("PlatformRow 批次 14 补测", () => {
       ] },
     } as never;
     render(<PlatformRow {...base} platform={p} quotaRaw={quotaRaw} onRefreshQuota={vi.fn()} />);
-    expect(screen.getAllByTestId("row-quota-tier")).toHaveLength(3);
+    // 已用比例最高者（5h 95%）作主角，其余两档缩成「其它」小字
+    expect(screen.getAllByTestId("row-quota-tier")).toHaveLength(1);
+    expect(screen.getAllByTestId("row-quota-other")).toHaveLength(2);
     expect(screen.getByTestId("row-refresh-quota")).toBeTruthy();
   });
 

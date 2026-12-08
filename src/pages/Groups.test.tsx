@@ -149,6 +149,33 @@ describe("GroupsEmbedded — 列表→详情全链", () => {
     expect(screen.getByText("Work")).toBeTruthy();
   });
 
+  it("J2c：列表芯片 P 步进 → reorderPlatforms（priority = 位置 + 1）；L 步进 → setPlatformLevelPriority", async () => {
+    render(<GroupsEmbedded onToast={() => {}} />);
+    const section = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-group-id='1']");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    if (section.getAttribute("data-expanded") !== "true") fireEvent.click(section.querySelector("[data-testid='group-section-chev']")!);
+    const row = section.querySelector<HTMLElement>("[data-platform-id='11']")!;
+    fireEvent.click(row.querySelector("[data-testid='row-lp-chip']")!);
+    fireEvent.click(screen.getByTestId("row-priority-inc"));
+    await waitFor(() => expect(groupDetailApi.reorderPlatforms).toHaveBeenCalledWith(1, [12, 11]));
+    fireEvent.click(screen.getByTestId("row-level-inc"));
+    await waitFor(() => expect(apiMocks.setLevelPriority).toHaveBeenCalledWith(1, 11, expect.any(Number)));
+  });
+
+  it("J2c：按平台看切换后渲染平台列表（行首为所属分组芯片）", async () => {
+    render(<GroupsEmbedded onToast={() => {}} />);
+    await waitFor(() => expect(document.querySelector("[data-group-id='1']")).not.toBeNull());
+    fireEvent.click(screen.getByTestId("view-platform"));
+    await waitFor(() => expect(screen.getByTestId("by-platform-list")).toBeTruthy());
+    expect(screen.getAllByTestId("row-group-lp").length).toBeGreaterThan(0);
+    expect(screen.queryAllByTestId("group-section").length).toBe(0);
+    fireEvent.click(screen.getByTestId("view-group"));
+    await waitFor(() => expect(screen.getAllByTestId("group-section").length).toBeGreaterThan(0));
+  });
+
   it("组内平台首项拖到末尾时保存新顺序", async () => {
     render(<GroupsEmbedded onToast={() => {}} />);
     const section = await waitFor(() => {

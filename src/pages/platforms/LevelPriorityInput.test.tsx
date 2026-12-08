@@ -1,7 +1,7 @@
 // 就近测试（frontend-refactor-tests 规则）：选择器只锚 data-testid，不锚文案/DOM 层级。
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { LevelPriorityInput } from "./PlatformRow";
+import { LevelPriorityInput } from "./LevelPriorityInput";
 
 describe("LevelPriorityInput", () => {
   const base = { testId: "row-level", onChange: vi.fn() };

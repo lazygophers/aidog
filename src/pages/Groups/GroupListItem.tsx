@@ -7,7 +7,9 @@ import { platformApi } from "../../services/api";
 import { formatMoney, formatPercent, formatNumber, successRate as calcSuccessRate } from "../../utils/formatters";
 import { makeRipple } from "../../components/shared";
 import type { PlatformCardActions, PlatformCardService } from "../../components/platforms/usePlatformCards";
-import { PlatformRow } from "../platforms/PlatformRow";
+import { PlatformRow, type GroupLp } from "../platforms/PlatformRow";
+import type { PlatformModels, RoutingMode } from "../../services/api";
+import { ROUTING_MODES, routingModeLabel, routingModeDesc } from "../../domains/groups/routing";
 import { GroupLastRequest as GroupLastRequestBadge } from "./GroupLastRequest";
 import type { DragHandleProps } from "../../components/SortableList";
 import { buildClaudeCommand, buildCodexCommand, buildPiCommand } from "../../domains/groups";
@@ -28,6 +30,19 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useDisplayCurrency } from "../../utils/displayCurrency";
+
+/** 令牌脱敏：前 10 位 + 省略 + 后 4 位（过短原样）。 */
+function maskToken(k: string): string {
+  return k.length <= 16 ? k : `${k.slice(0, 10)}\u00b7\u00b7\u00b7${k.slice(-4)}`;
+}
+
+/** 「优先级如何生效」：三种主路由方式有专属说明，其余沿用路由方式说明。 */
+function priorityNote(t: TFunction, mode: RoutingMode): string {
+  if (mode === "failover") return t("group.priorityNote.failover", "Higher L first, then lower P; on failure the request falls to the next; broken or cooling platforms are skipped.");
+  if (mode === "health_aware") return t("group.priorityNote.health_aware", "L always leads; within the same tier, plans with more quota left and pay-as-you-go platforms with lower unit price go first, ties split by weighted random.");
+  if (mode === "load_balance") return t("group.priorityNote.load_balance", "Effective weight = weight × L; P does not take part.");
+  return routingModeDesc(t, mode);
+}
 
 /** usePlatformCards 的卡片展示状态快照（memo 化子组件按需接收） */
 export interface CardsSnapshot {
@@ -87,6 +102,16 @@ export interface GroupListItemProps {
   onNavigate?: (id: string, context?: { groupId?: string; groupKey?: string; platformId?: number; platformName?: string; duplicate?: boolean; logId?: string }) => void;
   onPlatPointerDown: (e: React.PointerEvent, pid: number, gid: number) => void;
   onSetLevelPriority: (gid: number, pid: number, v: number) => void;
+  /** P（组内位置，1 起）：写回 priority = 位置 + 1（group_platform_reorder） */
+  onSetPosition?: (gid: number, pid: number, pos: number) => void;
+  /** 路由方式下拉切换（直接保存，toast 反馈） */
+  onSetRoutingMode?: (gid: number, mode: RoutingMode) => void;
+  /** 展开面板槽位格保存（整体覆盖 models） */
+  onSaveModels?: (p: Platform, models: PlatformModels) => Promise<void> | void;
+  /** 平台所属全部分组（L / P / 路由方式），按平台 id 索引 */
+  membership?: Map<number, GroupLp[]>;
+  /** 各组今日请求之和（算「占总请求」） */
+  totalTodayRequests?: number;
   onPurgeDisabled: (gid: number) => void | Promise<void>;
   /** 批量删除：收 selectedIds + gid → 开 BatchDeleteModal（父级渲染 modal）。 */
   onBatchDelete: (ids: number[], gid: number) => void;
@@ -119,7 +144,7 @@ export const GroupListItem = memo(function GroupListItem({
   onToggleExpanded: _onToggleExpanded, onSetCollapsed, onOpenDetail, onEdit, onDelete, onToggleDefault,
   onTestGroup, onCreatePlatform, onNavigate,
   onPlatPointerDown,
-  onSetLevelPriority, onPurgeDisabled,
+  onSetLevelPriority, onSetPosition, onSetRoutingMode, onSaveModels, membership, totalTodayRequests, onPurgeDisabled,
   onBatchDelete,
   onBatchOverrideModels,
   onBatchSetStatus,
@@ -187,11 +212,21 @@ export const GroupListItem = memo(function GroupListItem({
     ? buildStatusOptions(errStatus, fullPlats)
     : [];
 
+  // 序号下方角色：负载均衡 = 按 权重 × L 的分流占比；其余 = 首选 / 备选（启用平台中的第一个为首选）
+  const enabledGps = gps.filter(gp => gp.platform.status === "enabled");
+  const weightSum = enabledGps.reduce((s, gp) => s + Math.max(1, gp.level_priority) * Math.max(1, gp.weight ?? 1), 0);
+  const roleTextOf = (pid: number): string => {
+    const gp = gps.find(x => x.platform.id === pid);
+    if (!gp || gp.platform.status !== "enabled") return "";
+    if (group.routing_mode === "load_balance") {
+      return weightSum > 0 ? `${Math.round((Math.max(1, gp.level_priority) * Math.max(1, gp.weight ?? 1) / weightSum) * 100)}%` : "";
+    }
+    return enabledGps[0]?.platform.id === pid ? t("group.role.primary", "Primary") : t("group.role.backup", "Backup");
+  };
+
   const headBtn: React.CSSProperties = { fontSize: 14, height: 26, padding: "0 9px", borderRadius: 6 };
   // 稿 5 .batchbar .bact：批量条按钮基础款
   const bactBtn: React.CSSProperties = { fontSize: 14, padding: "3px 9px", height: "auto", borderRadius: 6, background: "var(--secondary)", border: "1px solid var(--border)" };
-
-  const gstatStyle: React.CSSProperties = { fontSize: 14, color: "var(--text-secondary)", display: "inline-flex", gap: 18, marginLeft: 10 };
 
   return (
     <div
@@ -203,7 +238,7 @@ export const GroupListItem = memo(function GroupListItem({
         // 稿 5 .group margin 26：父容器 gap 12 + 此处 14 = 净距 26（首组 0）
         marginTop: index === 0 ? 0 : 14,
         border: "1px solid var(--border)",
-        borderRadius: 11,
+        borderRadius: 18,
         background: "var(--card)",
         overflow: "hidden",
         boxShadow: "var(--shadow-sm)",
@@ -220,12 +255,15 @@ export const GroupListItem = memo(function GroupListItem({
           const s = new Set(prev); isExpanded ? s.add(group.id) : s.delete(group.id); return s;
         }); }}
         style={{
-          display: "flex", alignItems: "center", gap: 12, padding: "11px 16px",
-          background: "var(--bg-chrome, var(--secondary))",
+          display: "flex", flexDirection: "column", gap: 8, padding: "14px 18px 12px",
+          background: "transparent",
           borderBottom: (forceExpanded || isExpanded || mode === "select") ? "1px solid var(--border)" : undefined,
           cursor: mode === "select" ? "default" : "pointer",
         }}
       >
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "10px 24px", minWidth: 0 }}>
+          <div style={{ flex: "1 1 460px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", minWidth: 0 }}>
         {/* 卡头左侧（箭头 + 组名 + 计数）整体是分组拖拽手柄；统计 / 操作按钮与平台行不参与分组排序。 */}
         <span
           ref={handle.ref}
@@ -253,7 +291,7 @@ export const GroupListItem = memo(function GroupListItem({
           </span>
           <svg aria-hidden="true" width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="3" cy="3" r="1.4" /><circle cx="7" cy="3" r="1.4" /><circle cx="3" cy="8" r="1.4" /><circle cx="7" cy="8" r="1.4" /><circle cx="3" cy="13" r="1.4" /><circle cx="7" cy="13" r="1.4" /></svg>
           {/* 组名 + 默认星标 */}
-          <span data-testid="group-section-name" style={{ fontSize: 14, fontWeight: 620, letterSpacing: "-0.005em", display: "inline-flex", alignItems: "center", gap: 5 }}>
+          <span data-testid="group-section-name" style={{ fontSize: 20, fontWeight: 650, letterSpacing: "-0.01em", fontFamily: "var(--font-display)", display: "inline-flex", alignItems: "center", gap: 6, borderLeft: "5px solid var(--primary)", paddingLeft: 10, lineHeight: 1.2 }}>
             {group.name}
             {group.is_default && (
               <span title={t("group.isDefaultTitle", "Default group: config merged into ~/.claude/settings.json + ~/.codex/config.toml (Codex needs export AIDOG_KEY=<group key>)")} style={{ color: "var(--color-warning)", fontSize: 14 }}>★</span>
@@ -270,23 +308,47 @@ export const GroupListItem = memo(function GroupListItem({
             {gps.length} {t("group.platforms", "Platforms")}
           </span>
         </span>
-        {/* 三统计（稿 .gstats：今日 / 请求 / 成功率） */}
-        <span style={gstatStyle}>
-          <span><span style={{ color: "var(--text-tertiary)", marginRight: 5 }}>{t("group.detail.todayShort", "Today")}</span><b className="num" style={{ color: "var(--foreground)", fontWeight: 560 }}>{formatMoney(u ? u.today_cost : 0)}</b></span>
-          <span><span style={{ color: "var(--text-tertiary)", marginRight: 5 }}>{t("group.todayRequests", "Requests today")}</span><b className="num" style={{ color: "var(--foreground)", fontWeight: 560 }}>{u ? formatNumber(u.today_requests) : "0"}</b></span>
-          <span><span style={{ color: "var(--text-tertiary)", marginRight: 5 }}>{t("group.todaySuccessRate", "Success rate today")}</span><b className="num" style={{ color: "var(--foreground)", fontWeight: 560 }}>{u && u.today_requests > 0 ? formatPercent(calcSuccessRate(u.today_success, u.today_requests), 1) : "—"}</b></span>
-          {balance != null && (
-            <span><span style={{ color: "var(--text-tertiary)", marginRight: 5 }}>{t("platform.col.balance", "Balance")}</span><b className="num" style={{ color: "var(--foreground)", fontWeight: 560 }}>{formatMoney(balance)}</b></span>
-          )}
+        {/* 路由方式下拉（直接切换） */}
+        <span onClick={e => e.stopPropagation()} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <Select value={group.routing_mode} onValueChange={(v) => onSetRoutingMode?.(group.id, v as RoutingMode)} disabled={!onSetRoutingMode}>
+            <SelectTrigger data-testid="group-routing-select" style={{ fontSize: 14, height: 28, minHeight: 28, width: "auto", padding: "0 10px", borderRadius: 99, background: "var(--accent-subtle)", color: "var(--primary)", fontWeight: 600 }}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ROUTING_MODES.map((m) => (
+                <SelectItem key={m} value={m} style={{ fontSize: 14 }}>{routingModeLabel(t, m)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span data-testid="group-avail" style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>
+            {t("group.availSummary", "{{n}} platforms · {{m}} available", { n: gps.length, m: gps.filter(gp => gp.platform.status === "enabled").length })}
+          </span>
         </span>
-        <span onClick={e => e.stopPropagation()} style={{ minWidth: 0 }}>
-          <GroupLastRequestBadge
-            last={lastRequest}
-            onOpen={onNavigate ? (logId) => onNavigate("logs", { groupKey: group.group_key, logId }) : undefined}
-          />
-        </span>
+            </div>
+        {/* 令牌 + 用途 */}
+        <div data-testid="group-meta" onClick={e => e.stopPropagation()} style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", fontSize: 14, color: "var(--text-secondary)" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            {t("group.token", "Token")}
+            <code data-testid="group-token" style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, padding: "1px 8px", borderRadius: 8, background: "var(--secondary)", border: "1px solid var(--border)" }}>{maskToken(group.group_key)}</code>
+            <button type="button" data-testid="group-token-copy" title={t("group.copyToken", "Copy token")} aria-label={t("group.copyToken", "Copy token")}
+              onClick={() => { void navigator.clipboard?.writeText(group.group_key); }}
+              style={{ width: 24, height: 24, borderRadius: 7, border: "1px solid var(--border)", background: "transparent", color: "var(--text-tertiary)", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" /><path d="M10.5 3.5v-.2A1.8 1.8 0 0 0 8.7 1.5H3.8A1.8 1.8 0 0 0 2 3.3v4.9a1.8 1.8 0 0 0 1.8 1.8h.2" /></svg>
+            </button>
+          </span>
+          <span data-testid="group-purpose">
+            {t("group.purpose", "Purpose")} <b style={{ color: "var(--foreground)", fontWeight: 600 }}>{t("group.purposeValue", "{{proto}} clients", { proto: group.source_protocol || "anthropic" })}</b>
+          </span>
+        </div>
+        {/* 优先级如何生效：随路由方式切换 */}
+        <div data-testid="group-priority-note" onClick={e => e.stopPropagation()} style={{ display: "flex", alignItems: "flex-start", gap: 7, fontSize: 14, color: "var(--text-secondary)" }}>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--primary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 3 }}><path d="M8 1.8l5 1.8v4c0 3-2.1 5.2-5 6.4-2.9-1.2-5-3.4-5-6.4v-4z" /><path d="M5.8 8l1.6 1.6L10.4 6.6" /></svg>
+          <span><b style={{ color: "var(--foreground)", fontWeight: 650 }}>{t("group.priorityNote.title", "How priority applies")}</b> {"\u00b7"} {priorityNote(t, group.routing_mode)}</span>
+        </div>
+          </div>
+          <div style={{ flex: "0 0 auto", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10, marginLeft: "auto" }}>
         {/* 右侧操作（稿 .gactions：拖入提示 / 多选 / 设置 / ⋯） */}
-        <span style={{ marginLeft: "auto", display: "inline-flex", gap: 6, alignItems: "center" }} onClick={e => e.stopPropagation()}>
+        <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }} onClick={e => e.stopPropagation()}>
           <span style={{
             marginLeft: 2, fontSize: 14, color: "var(--text-tertiary)",
             border: "1px dashed var(--input)", borderRadius: 6, padding: "2px 8px",
@@ -346,6 +408,33 @@ export const GroupListItem = memo(function GroupListItem({
             </DropdownMenuContent>
           </DropdownMenu>
         </span>
+        {/* 今日三数（请求 / 成功率 / 占总请求），分组级口径 */}
+        <span data-testid="group-stats" style={{ display: "inline-flex", alignItems: "stretch", gap: 0, fontSize: 14 }}>
+          {[
+            { k: "req", label: t("group.todayRequests", "Requests today"), v: u ? formatNumber(u.today_requests) : "0" },
+            { k: "ok", label: t("group.todaySuccessRate", "Success rate today"), v: u && u.today_requests > 0 ? formatPercent(calcSuccessRate(u.today_success, u.today_requests), 1) : "—" },
+            { k: "share", label: t("group.shareOfTotal", "Share of total"), v: totalTodayRequests && totalTodayRequests > 0 && u ? formatPercent((u.today_requests / totalTodayRequests) * 100, 0) : "—" },
+          ].map((s, i) => (
+            <span key={s.k} data-testid={`group-stat-${s.k}`} style={{ display: "flex", flexDirection: "column", padding: "0 14px", borderLeft: i === 0 ? undefined : "1px solid var(--border)" }}>
+              <span style={{ color: "var(--text-tertiary)" }}>{s.label}</span>
+              <b className="num" style={{ fontSize: 20, fontWeight: 650, fontVariantNumeric: "tabular-nums", fontFamily: "var(--font-display, inherit)" }}>{s.v}</b>
+            </span>
+          ))}
+          {balance != null && (
+            <span style={{ display: "flex", flexDirection: "column", padding: "0 14px", borderLeft: "1px solid var(--border)" }}>
+              <span style={{ color: "var(--text-tertiary)" }}>{t("platform.col.balance", "Balance")}</span>
+              <b className="num" style={{ fontSize: 20, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{formatMoney(balance)}</b>
+            </span>
+          )}
+        </span>
+        <span onClick={e => e.stopPropagation()} style={{ minWidth: 0 }}>
+          <GroupLastRequestBadge
+            last={lastRequest}
+            onOpen={onNavigate ? (logId) => onNavigate("logs", { groupKey: group.group_key, logId }) : undefined}
+          />
+        </span>
+          </div>
+        </div>
       </div>
 
       {/* ── 批量条（稿 .batchbar）：多选模式下成员行上方常驻 ── */}
@@ -438,6 +527,12 @@ export const GroupListItem = memo(function GroupListItem({
                 selecting={mode === "select"}
                 selected={selectedIds.has(p.id)}
                 levelPriority={gps.find(gp => gp.platform.id === p.id)?.level_priority ?? 5}
+                currentGid={group.id}
+                groupsOf={membership?.get(p.id)}
+                roleText={roleTextOf(p.id)}
+                onGroupLevelChange={(gid, v) => onSetLevelPriority(gid, p.id, v)}
+                onGroupPositionChange={(gid, v) => onSetPosition?.(gid, p.id, v)}
+                onSaveModels={onSaveModels}
                 t={t}
                 lang={i18n.language}
                 onSelect={() => setSelectedIds(prev => {
@@ -455,7 +550,6 @@ export const GroupListItem = memo(function GroupListItem({
                 onQuickTest={(pp) => cardService.onQuickTest(pp)}
                 onCustomTest={(pp) => cardService.onCustomTest(pp)}
                 onDelete={(id) => actions.onDelete(id)}
-                onLevelPriorityChange={(v) => onSetLevelPriority(group.id, p.id, v)}
                 onRefreshQuota={(pp) => actions.onRefreshQuota(pp)}
                 refreshing={!!cards.quotaRefreshing[p.id]}
                 lead={

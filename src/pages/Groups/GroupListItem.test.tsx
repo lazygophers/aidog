@@ -175,3 +175,53 @@ describe("GroupListItem — 分组拖拽激活区", () => {
     expect(nameEl.closest("[data-drag-activator]")!.getAttribute("data-testid")).toBe("group-drag-handle");
   });
 });
+
+describe("GroupListItem — J2c 分组头与 L·P 芯片", () => {
+  beforeAll(() => {
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.setPointerCapture ??= () => {};
+    Element.prototype.releasePointerCapture ??= () => {};
+    Element.prototype.scrollIntoView ??= () => {};
+  });
+  const mk = (id: number) => ({ ...platform, id, name: `P${id}`, last_error: "", last_error_at: 0 }) as never as Platform;
+  const plats = [mk(1), mk(2), mk(3)];
+  const det = {
+    group: { id: 3, name: "g", group_key: "gk_abcdefghijklmnopqrstuvwxyz0123456789", routing_mode: "health_aware", source_protocol: "anthropic", is_default: false },
+    platforms: plats.map((p, i) => ({ platform: { id: p.id, status: "enabled" }, priority: i + 1, weight: 1, level_priority: 8 - i })),
+    model_mappings: [],
+  } as never as GroupDetail;
+  const membership = new Map(plats.map((p, i) => [p.id, [{ gid: 3, name: "g", mode: "health_aware" as const, level: 8 - i, position: i + 1, total: 3 }]]));
+
+  it("分组头：令牌脱敏 + 用途 + 优先级如何生效（随路由方式）+ 今日三数 + 汇总可用数", () => {
+    const usage = { today_requests: 200, today_success: 190 } as never;
+    render(<GroupListItem {...baseProps} platforms={plats} detail={det} membership={membership} usageStat={usage} totalTodayRequests={400} />);
+    expect(screen.getByTestId("group-token").textContent).toContain("gk_abcdefg");
+    expect(screen.getByTestId("group-token").textContent).not.toContain("0123456789");
+    expect(screen.getByTestId("group-purpose")).toBeTruthy();
+    expect(screen.getByTestId("group-priority-note").textContent).toContain("L always leads");
+    expect(screen.getByTestId("group-stat-req").textContent).toContain("200");
+    expect(screen.getByTestId("group-stat-share").textContent).toContain("50");
+    expect(screen.getByTestId("group-avail").textContent).toBeTruthy();
+  });
+
+  it("芯片：L 步进 → onSetLevelPriority(gid,pid,v)；P 步进 → onSetPosition(gid,pid,pos)", () => {
+    const onSetLevelPriority = vi.fn();
+    const onSetPosition = vi.fn();
+    render(<GroupListItem {...baseProps} platforms={plats} detail={det} membership={membership} onSetLevelPriority={onSetLevelPriority} onSetPosition={onSetPosition} />);
+    const row2 = document.querySelector('[data-platform-id="2"]')!;
+    fireEvent.click(row2.querySelector('[data-testid="row-lp-chip"]')!);
+    fireEvent.click(screen.getByTestId("row-level-dec"));
+    expect(onSetLevelPriority).toHaveBeenCalledWith(3, 2, 6);
+    fireEvent.click(screen.getByTestId("row-priority-inc"));
+    expect(onSetPosition).toHaveBeenCalledWith(3, 2, 3);
+  });
+
+  it("路由方式下拉：选「故障转移」→ onSetRoutingMode(gid, mode)", async () => {
+    const onSetRoutingMode = vi.fn();
+    render(<GroupListItem {...baseProps} platforms={plats} detail={det} membership={membership} onSetRoutingMode={onSetRoutingMode} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("group-routing-select"));
+    await user.click(await screen.findByText("Failover"));
+    expect(onSetRoutingMode).toHaveBeenCalledWith(3, "failover");
+  });
+});
