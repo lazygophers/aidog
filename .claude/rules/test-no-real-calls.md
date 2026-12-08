@@ -1,40 +1,38 @@
-# 单元测试禁真实外呼：TTS、HTTP 一律 mock 或本地假上游
+# 单元测试不调用外部服务
 
-单元测试不得真实调用 TTS 或任何外部服务。真实外呼花钱（计费 API）、慢（网络往返进测试耗时）、不确定（外网行为变了测试就 flaky）。TTS 的 MacSay 后端会真出声（`aidog_notification/src/tts.rs:38` `speak()` 调系统 `say` 命令），CrossPlatform 后端调 `tts` crate 真发声——测试碰这两个路径就是对着用户喇叭播报。
+单元测试不调用 TTS 和任何外部服务：真实调用产生计费，网络等待拉长运行时间，外部行为变化造成偶发失败。TTS 后端会真实发声：`aidog_notification/src/tts.rs:38` 的 `speak()` 调系统 `say` 命令，CrossPlatform 后端调用 `tts` crate。
 
-1. 测 TTS 只断言数据与分发（现例：`test_dispatch.rs:59` `assert!(r.tts)`；`test_kernel.rs:514` show_popup 走事件广播不真弹窗），禁真调 `speak()` / `say` / `tts` crate / 前端 SpeechSynthesis。
-2. 测 HTTP 逻辑一律打本地假上游，禁直连外部域名。现成手法：
-   - Rust 配额脚本：`aidog_adapter/src/quota/test_balance.rs:22` `retarget()` 把脚本内真域名替换成本地 stub 地址，`spawn_capture` 起本地假上游；
-   - 通知 webhook：`test_dispatch.rs:207` `http://127.0.0.1:{port}/hook`；
-   - 内核压测假上游：`scripts/perf/mock_upstream.mjs`（真协议、`base_url` 指假上游，见 perf-testing.md §2）；
-   - DB：`aidog_db::test_support::three_file_db()` 临时文件库，不碰真数据。
-3. base_url 用 `https://x.com` 这类占位符时，必须确认代码在发请求**之前**就短路返回（如脚本内空 key 检查，`test_special_scripts.rs:181`），否则换成本地 stub。
+1. 测 TTS 只断言数据和分发，如 `test_dispatch.rs:59` 的 `assert!(r.tts)`。不调用 `speak()`、`say`、`tts` crate 或浏览器 SpeechSynthesis。
+2. 测 HTTP 用本地假上游：
+   - Rust 配额脚本：`aidog_adapter/src/quota/test_balance.rs:22` 的 `retarget()` 把脚本内域名换成本地地址，`spawn_capture` 起本地假上游；
+   - 通知 webhook：`test_dispatch.rs:207` 的 `http://127.0.0.1:{port}/hook`；
+   - 内核压测假上游：`scripts/perf/mock_upstream.mjs`（见 perf-testing.md §2）；
+   - 数据库：`aidog_db::test_support::three_file_db()` 临时文件库。
+3. `base_url` 写 `https://x.com` 等占位符时，确认代码在发送请求前直接返回，如 `test_special_scripts.rs:181` 的空 key 检查。否则换成本地地址。
 
-## 拉起外部进程（osascript / open / 终端）：必须等退出码并回传 stderr
+## 拉起外部进程
 
-`spawn()` 后直接回报成功会丢退出码和 stderr（含自动化授权被拒），且每次调用残留一个僵尸进程；重复点击会重复拉起。
+`spawn()` 后直接回报成功会丢退出码和标准错误（含自动化授权被拒），每次调用残留一个僵尸进程，重复点击重复拉起。
 
-1. 后端 command 拉起外部进程并据此回报成功时，用 `output()` 等它结束（async 里放 `spawn_blocking` / `block_in_place`）；非 0 退出码返回 `Err(stderr)`，前端走既有错误提示。只有确实要常驻的子进程才 `spawn()`，并注明谁回收。
-2. 要把窗口带到前台的 AppleScript 必须带 `activate`。
-3. 参数构造抽成纯函数，执行器做注入点（`session_resume_with` 的 `run` 先例），测试断言参数与非 0 → Err，不真跑 osascript（本文件规则 1、2）。触发按钮在命令返回前禁用，防重复点击。
-4. 「点了能拉起」只能真机验证：回报列入人工验收，不以单测或 mock 截图代替。
-5. **生成给用户复制粘贴的 shell 命令，派单前先拿到用户认可的一条完整样例**：路径写法以样例为准（`'~'` 放单引号内不展开，`$HOME` 须在引号外）。样例写进票面，单测按样例逐字断言；家目录内外、路径含空格或引号各测一例。
+1. 命令拉起外部进程并据此回报时，用 `output()` 等它结束；async 中放 `spawn_blocking` 或 `block_in_place`。非 0 退出码返回 `Err(stderr)`，前端走既有错误提示。确需常驻的子进程才 `spawn()`，并注明谁回收。
+2. 把窗口带到前台的 AppleScript 必须带 `activate`。
+3. 参数构造抽成纯函数，执行器做注入点，如 `session_resume_with` 的 `run`。测试断言参数，非 0 退出返回 `Err`，不真跑 osascript。触发按钮在命令返回前禁用。
+4. 「点击能拉起」只能真机验证，列入人工验收。
+5. 生成给用户复制粘贴的 shell 命令时，先取一条用户认可的完整样例。按样例写路径，注意 `'~'` 在单引号内不展开、`$HOME` 须在引号外。样例写进票面，单测逐字断言，并覆盖家目录内外、路径含空格或引号的情况。
 
-## 测试 HOME 隔离检测脚本
+## 测试写入真实主目录的检测
 
-全部已知写入者用 `aidog_db/src/test_support.rs` 的 `HomeGuard` 隔离，但无全局拦截，未来新测试漏用会静默写真实 HOME（真实用户的 `~/.aidog`）。
+触碰 `HOME`、`CODEX_HOME`、配置目录的测试一律 `HomeGuard::new()` 隔离：临时目录作为唯一 `HOME`，通过 `ENV_LOCK` 与其它 HomeGuard 测试串行。测试内拉子进程时单独 `env("HOME", 独立 tempdir)`。共用进程级 `HOME` 的测试相互污染，表现为偶发失败，单跑不能作为修复证据，用 `--test-threads=4` 多轮复跑验证。
 
-- **触碰 HOME / CODEX_HOME / 配置点目录的测试一律 `HomeGuard::new()`**（tempdir 唯一 HOME + ENV_LOCK 与其它 HomeGuard 测试串行）；测试内拉子进程时单独 `env("HOME", 独立 tempdir)`。cargo test 默认并行，共用进程级 HOME env 的两个测试互相污染，症状是间歇红、单跑绿——单跑绿不构成修复证据，验证加 `--test-threads=4` 多轮复跑。
-
-- **何时跑**：改动 `test_support.rs` / `HomeGuard`、新增触碰 FS 的测试、或怀疑有测试写真实 HOME 时手动跑；不挂 `make lint` 常规链（全量一轮太重），可选定期执行。
-- **怎么跑**：
+- 何时运行检测：改动 `test_support.rs` 或 `HomeGuard`、新增触碰文件系统的测试、怀疑有测试写真实 `HOME` 时。运行成本高，不挂在 `make lint`。
+- 运行：
   ```sh
   node scripts/check-test-home-isolation.mjs                              # 全量
   node scripts/check-test-home-isolation.mjs -- -p aidog_db test_rw_pool  # 子集
   ```
-  脚本把 HOME / CODEX_HOME / CLAUDE_CONFIG_DIR 指向 tempdir（与 HomeGuard 同源三变量）、去掉六个代理变量后跑 cargo test；cargo 步骤取 `/tmp/aidog-cargo.lock`（node mkdir 轮询）。
-- **报警怎么看**（双侧检测，退出码 1 = 泄漏，报两条口径）：
-  1. **fakeHome 侧（主信号）**：HOME 指向 tempdir 后，走 env HOME 的漏隔离测试写的是 fakeHome、碰不到真实 HOME——cargo 跑完后 fakeHome 的 `.aidog`/`.codex`/`.claude`/`.pi` 点目录下出现文件 = 有测试写 HOME 未用 `HomeGuard`，按清单 grep 写入路径补守卫（只查点目录：cargo/mise toolchain 会往 fake HOME 写 `Library/Caches` 类缓存，全目录对比全是工具噪声）；
-  2. **真实 `~/.aidog` 新增文件侧（兜底）**：只抓硬编码绝对路径的泄漏；排除常驻侧新建噪声（`logs/aidog.*.log` 整点轮转、`subagent-cap/<会话id>` 会话注册、`settings.<group>.json` 用户新建分组时落盘，模式与依据均在脚本 `NOISE` 数组注释内），报出即人工判断。
-  退出码 2 = 无泄漏但 cargo test 红（测试本身的问题，分开归因）；0 = 通过。
-- **为什么只比新增文件不比 mtime**：常驻 AiDog 每秒都在改已有文件（db-wal/shm、日志追加），mtime 对比全是噪声。
+  脚本把 `HOME` / `CODEX_HOME` / `CLAUDE_CONFIG_DIR` 指向临时目录，去掉代理变量后跑 cargo test；cargo 步骤取 `/tmp/aidog-cargo.lock`（node mkdir 轮询）。
+- 结果判读（退出码 1 = 泄漏）：
+  1. 临时 `HOME` 侧：cargo 跑完后 `.aidog`、`.codex`、`.claude`、`.pi` 出现文件即有测试漏隔离，按清单补守卫。只查点目录：工具链会往临时 `HOME` 写 `Library/Caches` 类缓存，全目录对比全是噪声。
+  2. 真实 `~/.aidog` 侧：只抓硬编码绝对路径的泄漏；排除常驻进程的噪声（`logs/aidog.*.log` 整点轮转、`subagent-cap/<会话id>` 会话注册、用户新建分组的 `settings.<group>.json`，模式在脚本 `NOISE` 数组注释内）。
+  退出码 2 = 无泄漏但 cargo test 失败，测试问题分开归因；0 = 通过。
+- 只比新增文件不比 mtime：常驻进程持续改已有文件（db-wal/shm、日志追加），mtime 全是噪声。

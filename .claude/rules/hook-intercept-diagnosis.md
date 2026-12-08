@@ -1,15 +1,13 @@
-# 「钩子/规则没拦住」类报告：先查会话记录里的实际决策
+# 核对钩子和权限规则是否拦截
 
-用户报「没拦截」时，先在会话 jsonl（`~/.claude/projects/<项目>/*.jsonl`）里 grep 对应 tool_use 前后的
-`permissionDecision` / `reasonCode`：钩子返回 ask 而后被人点放行，属人为放行，不是规则漏洞。
+用户报告命令未被拦截时，在 `~/.claude/projects/<项目>/*.jsonl` 中找对应的 `tool_use`，核对前后的 `permissionDecision` 和 `reasonCode`。若钩子返回 `ask` 且用户批准，记录实际决策。确认规则失效后再修。
 
-确认是规则漏洞再改：ask 规则按命令前缀匹配（如 `Bash(mysql:*)`），`docker exec … mysql` 这类嵌套命令
-匹配不到，只能靠钩子拦；`src-tauri/defaults/settings/*.json` 改完跑 `yarn check:defaults` 验 JSON。
+`Bash(mysql:*)` 按命令前缀匹配。`docker exec … mysql` 这类嵌套命令需由钩子拦截。改动 `src-tauri/defaults/settings/*.json` 后运行 `yarn check:defaults`。
 
-## hook 事件能否注入/阻断：速查
+## 按钩子事件能力选择
 
-写预设钩子（`src-tauri/defaults/settings/*.json`）前先对能力选事件：能注入上下文或阻断的只有
-PreToolUse（permissionDecision 可 deny/ask）、UserPromptSubmit（additionalContext 可注入）、
-SessionStart / PostToolUse 等同步事件；InstructionsLoaded、CwdChanged、Stop 等异步事件的
-JSON 输出（含 systemMessage / additionalContext）被 Claude Code **丢弃**，只适合做通知/落盘类副作用。
-出处：code.claude.com/docs/zh-CN/hooks「决策控制」节。靠提示文案影响行为的钩子，别挂到异步事件上。
+- `PreToolUse` 可用 `permissionDecision` 返回 `deny` 或 `ask`。
+- `UserPromptSubmit` 可用 `additionalContext` 添加上下文。`SessionStart`、`PostToolUse` 等同步事件也可按各自契约传回结果。
+- `InstructionsLoaded`、`CwdChanged`、`Stop` 等异步事件的 JSON 输出会被丢弃，包括 `systemMessage` 和 `additionalContext`。这些事件可用于通知或写文件。依靠提示改变行为时，使用支持传回提示的事件。
+
+[Claude Code 钩子文档的「决策控制」节](https://code.claude.com/docs/zh-CN/hooks)
