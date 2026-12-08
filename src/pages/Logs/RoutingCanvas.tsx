@@ -434,7 +434,7 @@ export function RoutingCanvas({
                             <span className="rc-sub" data-testid="routing-platform-total" data-ms={totalMs}>{formatDurationMs(totalMs)}</span>
                           )}
                           {!excluded && (
-                            <span className="rc-ord mono" data-testid="routing-order" data-order={e.order}>#{e.order} · P{e.level_priority}·{e.priority}</span>
+                            <span className="rc-ord mono" data-testid="routing-order" data-order={e.order}>#{e.order} · L{e.level_priority}</span>
                           )}
                         </div>
                         <div className="rc-tags">

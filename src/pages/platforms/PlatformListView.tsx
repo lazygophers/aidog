@@ -102,7 +102,7 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
             </div>
           </div>
           <span data-testid="platforms-subtitle" style={{ fontSize: 14, color: "var(--text-secondary)" }}>
-            {t("group.pageHint", "Groups decide routing; platforms are the ordered candidates inside a group. Drag to reorder, click L · P to edit tier and order.")}
+            {t("group.pageHint", "Groups decide routing; platforms are the candidates inside a group. Drag to reorder, click L to edit the tier.")}
           </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

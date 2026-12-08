@@ -496,27 +496,6 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
     });
   }, [onToast, t, setDetails]);
 
-  // ── P（组内位置）就地编辑：priority = 位置 + 1（group_platform_reorder，与拖拽一致），乐观更新 + 失败回滚 ──
-  const handleSetPosition = useCallback((gid: number, pid: number, pos: number) => {
-    const d = details.find(x => x.group.id === gid);
-    if (!d) return;
-    const ids = d.platforms.map(gp => gp.platform.id);
-    const from = ids.indexOf(pid);
-    const to = Math.min(ids.length, Math.max(1, pos)) - 1;
-    if (from < 0 || from === to) return;
-    const reordered = ids.filter(id => id !== pid);
-    reordered.splice(to, 0, pid);
-    setDetails(prev => prev.map(x => x.group.id !== gid ? x : {
-      ...x,
-      platforms: reordered.map((id, i) => ({ ...x.platforms.find(g => g.platform.id === id)!, priority: i + 1 })),
-    }));
-    groupDetailApi.reorderPlatforms(gid, reordered).catch((err: unknown) => {
-      console.error("[aidog] reorderPlatforms failed", err);
-      onToast?.({ text: t("group.levelPriorityFailed", "Failed to save priority: {{err}}", { err: String(err) }), ok: false });
-      void silentReload();
-    });
-  }, [details, setDetails, onToast, t, silentReload]);
-
   // ── 路由方式下拉：直接保存 + toast 反馈（失败回滚到服务端值）──
   const handleSetRoutingMode = useCallback((gid: number, mode: RoutingMode) => {
     const d = details.find(x => x.group.id === gid);
@@ -929,7 +908,6 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       handleToggleDefault={handleToggleDefault}
       handleTestGroup={handleTestGroup}
       handleSetLevelPriority={handleSetLevelPriority}
-      handleSetPosition={handleSetPosition}
       handleSetRoutingMode={handleSetRoutingMode}
       handleSaveModels={handleSaveModels}
       handlePurgeDisabled={handlePurgeDisabled}

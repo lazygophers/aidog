@@ -10,8 +10,8 @@ use super::model_mapping::{
 };
 use super::ordering::{
     HealthOrderKey, PaceSmartKey, apply_coding_plan_priority, apply_sticky,
-    coding_remaining_ratio, compute_pace_smart_keys, expiry_sort_key, is_coding_plan,
-    next_rotate_offset, order_health_aware, order_load_balance, order_pace, order_rotate,
+    coding_remaining_ratio, compute_pace_smart_keys, is_coding_plan,
+    next_rotate_offset, order_failover, order_health_aware, order_load_balance, order_pace, order_rotate,
     order_smart, order_usage, pace_falls_back_to_usage, smart_falls_back_to_health_aware,
 };
 use super::{RouteResult, candidate_state, sole_platform};
@@ -779,7 +779,10 @@ async fn select_candidates_inner(
 
     // ── Pace/Smart 排序键快照（票 magpie 06）：est_coding_plan 纯解析（零查库），
     //    剩余额度 = 各 tier 剩余比例最小值，重置时间 = window_start + cycle 最小值。
-    let pace_smart_keys = if matches!(effective_mode, RoutingMode::Pace | RoutingMode::Smart) {
+    let pace_smart_keys = if matches!(
+        effective_mode,
+        RoutingMode::Pace | RoutingMode::Smart | RoutingMode::Failover | RoutingMode::Rotate
+    ) {
         compute_pace_smart_keys(&group_platforms, now_ms)
     } else {
         HashMap::new()
@@ -2092,20 +2095,10 @@ fn sort_by_routing_mode(
 ) -> (Option<u64>, Vec<u64>) {
     let sticky_id = match mode {
         RoutingMode::Failover => {
-            active.sort_by_key(|gp| {
-                (
-                    std::cmp::Reverse(gp.level_priority),
-                    gp.priority,
-                    expiry_sort_key(gp.platform.expires_at),
-                )
-            });
-            probe.sort_by_key(|gp| {
-                (
-                    std::cmp::Reverse(gp.level_priority),
-                    gp.priority,
-                    expiry_sort_key(gp.platform.expires_at),
-                )
-            });
+            let empty_p = HashMap::new();
+            let keys = pace_smart_keys.unwrap_or(&empty_p);
+            order_failover(active, keys);
+            order_failover(probe, keys);
             apply_coding_plan_priority(active);
             apply_coding_plan_priority(probe);
             None
@@ -2135,8 +2128,10 @@ fn sort_by_routing_mode(
         // 同一张计数表；均不改 coding plan 上浮与降权沉底（轮换 / 计数只定档内 / 计数次序）。
         RoutingMode::Rotate => {
             let offset = next_rotate_offset(group_id);
-            order_rotate(active, offset);
-            order_rotate(probe, offset);
+            let empty_p = HashMap::new();
+            let keys = pace_smart_keys.unwrap_or(&empty_p);
+            order_rotate(active, offset, keys);
+            order_rotate(probe, offset, keys);
             None
         }
         RoutingMode::Usage => {

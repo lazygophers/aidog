@@ -22,7 +22,7 @@ pub(crate) fn is_coding_plan(p: &Platform) -> bool {
 ///
 /// 仅对未过期候选调用（已过期的由 `candidate_state` 提前过滤）。
 /// 作为各路由模式**同档位 tiebreak**的强 "用掉它" 信号：
-/// - Failover：同 priority 内（插在 priority 之后）。
+/// - Failover / Rotate：同 level_priority 档内（首键）。
 /// - LoadBalance / HealthAware / Sticky：同有效权重档内（影响基础重试序，不参与加权随机选首）。
 ///
 /// 各模式均不改主排序键；统一在 `apply_coding_plan_priority` 与显式 mapping 提首之前。
@@ -59,6 +59,7 @@ pub(crate) fn order_load_balance(platforms: &mut Vec<&GroupPlatformDetail>, seed
             .then_with(|| {
                 expiry_sort_key(a.platform.expires_at).cmp(&expiry_sort_key(b.platform.expires_at))
             })
+            .then_with(|| a.platform.id.cmp(&b.platform.id))
     });
     if total_weight <= 0 {
         return;
@@ -175,6 +176,7 @@ pub(crate) fn order_health_aware(
             .then_with(|| {
                 expiry_sort_key(a.platform.expires_at).cmp(&expiry_sort_key(b.platform.expires_at))
             })
+            .then_with(|| a.platform.id.cmp(&b.platform.id))
     });
     // 首部同键并列组（level / 桶 / 键 / 权重 / expiry 全同）内加权随机选首：维持分流性
     let mut tied = 1usize;
@@ -228,22 +230,50 @@ pub(crate) fn next_rotate_offset(group_id: u64) -> u64 {
         .fetch_add(1, AtomicOrdering::Relaxed)
 }
 
-/// Rotate 排序（spec D3「严格轮换，同档请求级轮换」）：档键 = (level_priority 降序,
-/// priority 升序)，档间顺序保持优先级语义；每档内按 `offset % 档长` 严格轮换
-/// （不吃权重 / expires_at / coding plan 等其它键）。
-pub(crate) fn order_rotate(platforms: &mut [&GroupPlatformDetail], offset: u64) {
+/// 同一档位（level_priority）内的统一次序：快过期先 → 剩余额度比例大者先（无数据排后）
+/// → 平台 id 升序。组内优先级 priority 仅用于界面展示排序，不参与调度。
+fn tier_cmp(
+    a: &GroupPlatformDetail,
+    b: &GroupPlatformDetail,
+    keys: &HashMap<u64, PaceSmartKey>,
+) -> std::cmp::Ordering {
+    let rem = |gp: &GroupPlatformDetail| keys.get(&gp.platform.id).and_then(|k| k.remaining);
+    expiry_sort_key(a.platform.expires_at)
+        .cmp(&expiry_sort_key(b.platform.expires_at))
+        .then_with(|| opt_descending_none_last(rem(a), rem(b)))
+        .then_with(|| a.platform.id.cmp(&b.platform.id))
+}
+
+/// Failover 排序：level_priority 降序，档内按 `tier_cmp`。
+pub(crate) fn order_failover(
+    platforms: &mut [&GroupPlatformDetail],
+    keys: &HashMap<u64, PaceSmartKey>,
+) {
+    platforms.sort_by(|a, b| {
+        b.level_priority
+            .cmp(&a.level_priority)
+            .then_with(|| tier_cmp(a, b, keys))
+    });
+}
+
+/// Rotate 排序（spec D3「严格轮换，同档请求级轮换」）：档键 = level_priority（降序），
+/// 档间顺序保持优先级语义；每档内先按 `tier_cmp` 排好，再按 `offset % 档长` 严格轮换
+/// （不吃权重 / coding plan 等其它键）。
+pub(crate) fn order_rotate(
+    platforms: &mut [&GroupPlatformDetail],
+    offset: u64,
+    keys: &HashMap<u64, PaceSmartKey>,
+) {
     if platforms.len() <= 1 {
         return;
     }
-    platforms.sort_by_key(|gp| (std::cmp::Reverse(gp.level_priority), gp.priority));
+    order_failover(platforms, keys);
     let n = platforms.len();
     let mut start = 0usize;
     while start < n {
-        let tier = (platforms[start].level_priority, platforms[start].priority);
+        let tier = platforms[start].level_priority;
         let mut end = start + 1;
-        while end < n
-            && (platforms[end].level_priority, platforms[end].priority) == tier
-        {
+        while end < n && platforms[end].level_priority == tier {
             end += 1;
         }
         let k = (offset % (end - start) as u64) as usize;
@@ -271,6 +301,7 @@ pub(crate) fn order_usage(platforms: &mut [&GroupPlatformDetail], counts: &HashM
             .then_with(|| {
                 expiry_sort_key(a.platform.expires_at).cmp(&expiry_sort_key(b.platform.expires_at))
             })
+            .then_with(|| a.platform.id.cmp(&b.platform.id))
     });
 }
 
@@ -398,6 +429,7 @@ pub(crate) fn order_pace(
             .then_with(|| {
                 expiry_sort_key(a.platform.expires_at).cmp(&expiry_sort_key(b.platform.expires_at))
             })
+            .then_with(|| a.platform.id.cmp(&b.platform.id))
     });
 }
 
@@ -429,6 +461,7 @@ pub(crate) fn order_smart(
             .then_with(|| {
                 expiry_sort_key(a.platform.expires_at).cmp(&expiry_sort_key(b.platform.expires_at))
             })
+            .then_with(|| a.platform.id.cmp(&b.platform.id))
     });
 }
 

@@ -64,7 +64,6 @@ export interface GroupListViewProps {
   handleToggleDefault: (group: GroupDetail["group"]) => void;
   handleTestGroup: (group: GroupDetail["group"], gps: GroupDetail["platforms"]) => void;
   handleSetLevelPriority: (gid: number, pid: number, v: number) => void;
-  handleSetPosition?: (gid: number, pid: number, pos: number) => void;
   handleSetRoutingMode?: (gid: number, mode: RoutingMode) => void;
   handleSaveModels?: (p: Platform, models: PlatformModels) => Promise<void> | void;
   handlePurgeDisabled: (gid: number) => void;
@@ -93,7 +92,7 @@ export function GroupListView(props: GroupListViewProps) {
     onToast,
     handleReorderGroups, openEdit, handleDeleteGroup, handleToggleDefault,
     handleTestGroup,
-    handleSetLevelPriority, handleSetPosition, handleSetRoutingMode, handleSaveModels, handlePurgeDisabled, onOpenDetail,
+    handleSetLevelPriority, handleSetRoutingMode, handleSaveModels, handlePurgeDisabled, onOpenDetail,
     onCreatePlatform, onNavigate,
     onBatchDelete, onBatchOverrideModels, batchDoneSignal, onBatchSetStatus, onBatchMoveGroup,
   } = props;
@@ -116,13 +115,13 @@ export function GroupListView(props: GroupListViewProps) {
     setViewMode(m);
     try { localStorage.setItem("aidog.platforms.view", m); } catch { /* ignore */ }
   };
-  // 平台 -> 所属分组（L / P / 路由方式）
+  // 平台 -> 所属分组（L / 路由方式）
   const membership = useMemo(() => {
     const m = new Map<number, GroupLp[]>();
     for (const d of details) {
       d.platforms.forEach((gp, i) => {
         const list = m.get(gp.platform.id) ?? [];
-        list.push({ gid: d.group.id, name: d.group.name, mode: d.group.routing_mode, level: gp.level_priority, position: i + 1, total: d.platforms.length });
+        list.push({ gid: d.group.id, name: d.group.name, mode: d.group.routing_mode, level: gp.level_priority, position: i + 1 });
         m.set(gp.platform.id, list);
       });
     }
@@ -248,7 +247,6 @@ export function GroupListView(props: GroupListViewProps) {
                     onRefreshQuota={(pp) => actions.onRefreshQuota(pp)}
                     refreshing={!!cards.quotaRefreshing[p.id]}
                     onGroupLevelChange={(gid, v) => handleSetLevelPriority(gid, p.id, v)}
-                    onGroupPositionChange={(gid, v) => handleSetPosition?.(gid, p.id, v)}
                     onSaveModels={handleSaveModels}
                   />
                 );
@@ -310,7 +308,6 @@ export function GroupListView(props: GroupListViewProps) {
                 onNavigate={onNavigate}
                 onPlatPointerDown={onPlatPointerDown}
                 onSetLevelPriority={handleSetLevelPriority}
-                onSetPosition={handleSetPosition}
                 onSetRoutingMode={handleSetRoutingMode}
                 onSaveModels={handleSaveModels}
                 membership={membership}

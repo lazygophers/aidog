@@ -75,23 +75,21 @@ describe("PlatformRow", () => {
     expect(onSaveModels).toHaveBeenCalledTimes(1);
     expect(onSaveModels.mock.calls[0][1]).toEqual({ default: "model-aaa", haiku: ["model-h"] });
   });
-  it("L·P 芯片：点击弹浮层步进 L / P，不触发行展开", () => {
+  it("L 芯片：点击弹浮层步进 L，不展示 P，不触发行展开", () => {
     const onToggleExpanded = vi.fn();
     const onGroupLevelChange = vi.fn();
-    const onGroupPositionChange = vi.fn();
-    const groupsOf = [{ gid: 5, name: "G", mode: "failover" as const, level: 8, position: 2, total: 4 }];
+    const groupsOf = [{ gid: 5, name: "G", mode: "failover" as const, level: 8, position: 2 }];
     render(<PlatformRow {...base} currentGid={5} groupsOf={groupsOf} onToggleExpanded={onToggleExpanded}
-      onGroupLevelChange={onGroupLevelChange} onGroupPositionChange={onGroupPositionChange} />);
+      onGroupLevelChange={onGroupLevelChange} />);
     expect(screen.getByTestId("row-order-num").textContent).toBe("2");
     const chip = screen.getByTestId("row-lp-chip");
     expect(chip.textContent).toContain("L8");
-    expect(chip.textContent).toContain("P2");
+    expect(chip.textContent).not.toMatch(/P\d/);
     fireEvent.click(chip);
     expect(onToggleExpanded).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("row-level-inc"));
     expect(onGroupLevelChange).toHaveBeenCalledWith(5, 9);
-    fireEvent.click(screen.getByTestId("row-priority-dec"));
-    expect(onGroupPositionChange).toHaveBeenCalledWith(5, 1);
+    expect(screen.queryByTestId("row-priority-dec")).toBeNull();
   });
   it("手动测速 ok 但无最近测速记录：不崩，状态为 ok", () => {
     render(<PlatformRow {...base} lastTest={undefined} manualResult="ok" />);
