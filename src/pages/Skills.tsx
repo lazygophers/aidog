@@ -17,9 +17,9 @@ import { SkillModals } from "./Skills/SkillModals";
 export function Skills() {
   const s = useSkillsData();
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%" }}>
+    <>
       <SkillsView s={s} />
       <SkillModals s={s} />
-    </div>
+    </>
   );
 }

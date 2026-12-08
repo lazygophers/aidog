@@ -18,9 +18,9 @@ import { McpModals } from "./Mcp/McpModals";
 export function Mcp() {
   const d = useMcpData();
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%" }}>
+    <>
       <McpView d={d} />
       <McpModals d={d} />
-    </div>
+    </>
   );
 }

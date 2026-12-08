@@ -179,7 +179,6 @@ describe("Sessions 页（票 02）", () => {
     render(<Sessions onNavigate={vi.fn()} />);
     await screen.findAllByTestId("sessions-row");
     const [from7] = api.sessions.mock.calls[0];
-    await user.click(screen.getByTestId("sessions-range"));
     await user.click(screen.getByTestId("range-opt-30d"));
     await waitFor(() => expect(api.sessions).toHaveBeenCalledTimes(2));
     const [from30] = api.sessions.mock.calls[1];

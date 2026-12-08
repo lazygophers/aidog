@@ -2,7 +2,8 @@
 // Claude Code（$CLAUDE_CONFIG_DIR/agents/<name>.md）与 Codex（$CODEX_HOME/agents/<name>.toml）
 // 的子代理。每个 agent 一个开关；后端只撤回 aidog 写出且未被修改的文件，
 // 用户改过标「已被修改」，同名外来文件标「同名文件已存在」（不覆盖）。
-import { useCallback, useEffect, useState } from "react";
+// 版面（J3 扩展与工作台稿）：左列表 + 右侧内嵌编辑区；导入 / 删除确认仍是居中弹窗。
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   subagentsApi,
@@ -16,12 +17,11 @@ import {
 import { skillsApi } from "../services/api/skills";
 import { mcpApi } from "../services/api/mcp";
 import { Button } from "../components/ui/button";
-import { Badge } from "../components/ui/badge";
 import { Input } from "../components/ui/input";
-import { Textarea } from "../components/ui/textarea";
-import { Switch } from "../components/ui/switch";
 import { Checkbox } from "../components/ui/checkbox";
 import { PluginOriginBadge } from "../components/PluginOrigin";
+import { InsightPage, PageHead, Tag } from "../components/stats/insight";
+import { AgentChip } from "./Mcp/wb";
 import {
   Dialog,
   DialogContent,
@@ -35,6 +35,8 @@ const AGENT_LABEL: Record<SubagentAgent, string> = {
   "claude-code": "mcp.agent.claude-code",
   codex: "mcp.agent.codex",
 };
+const AGENT_CODE: Record<SubagentAgent, string> = { "claude-code": "CC", codex: "CX" };
+const AGENT_DIR: Record<SubagentAgent, string> = { "claude-code": "~/.claude/agents", codex: "~/.codex/agents" };
 const STATUS_LABEL: Partial<Record<string, string>> = {
   modified: "subagents.status.modified",
   conflict: "subagents.status.conflict",
@@ -71,9 +73,16 @@ export function Subagents() {
       setBusy(false);
     }
   }, []);
+  const autoPicked = useRef(false);
   useEffect(() => {
     void run(async () => setList(await subagentsApi.list()));
   }, [run]);
+  // 设计稿默认选中第一项（仅首次加载一次，之后由用户操作决定）
+  useEffect(() => {
+    if (autoPicked.current || list.length === 0) return;
+    autoPicked.current = true;
+    setEditing({ old: list[0].name, draft: { ...list[0] } });
+  }, [list]);
   useEffect(() => {
     void skillsApi.listInstalled({ kind: "global" }).then((c) => setSkillOptions((c.items ?? []).map((s) => s.name)), (e) => setError(String(e)));
     void mcpApi.list().then((rows) => setMcpOptions(rows.map((r) => r.name)), (e) => setError(String(e)));
@@ -95,217 +104,194 @@ export function Subagents() {
     void save(s.name, { ...s, agents });
   };
 
+  const draft = editing?.draft;
+  const setDraft = (patch: Partial<Subagent>) => editing && setEditing({ ...editing, draft: { ...editing.draft, ...patch } });
+  const capLabel: Partial<Record<SubagentCapability, string>> = {
+    skills: t("subagents.cap.skills"),
+    mcpServers: t("subagents.cap.mcp"),
+    model: t("subagents.cap.model"),
+  };
+  /** 绑定项 chips：已绑定带 ×，未绑定（来自选项）显示 + 名称；testid 沿用 subagent-<kind>-opt-<name>。 */
+  const bindChips = (kind: "skill" | "mcp", options: string[], bound: string[], set: (next: string[]) => void) => {
+    const custom = bound.filter((n) => !options.includes(n));
+    return (
+      <span className="wb-ag" style={{ flexWrap: "wrap" }}>
+        {[...custom, ...options].map((n) => {
+          const on = bound.includes(n);
+          const id = `subagent-${kind}-opt-${n}`;
+          return (
+            <button
+              key={n}
+              type="button"
+              id={id}
+              data-testid={id}
+              aria-pressed={on}
+              className={`wb-chip sq ${on ? "on" : "off"}`}
+              style={{ fontFamily: "var(--font-mono)", fontWeight: 500 }}
+              onClick={() => set(on ? bound.filter((x) => x !== n) : [...bound, n])}
+            >{on ? `${n} ×` : `+ ${n}`}</button>
+          );
+        })}
+      </span>
+    );
+  };
+
   return (
-    <div className="flex flex-1 flex-col gap-4 p-5" data-testid="subagents-page">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold">{t("subagents.title")}</h2>
-          <p className="text-sm text-muted-foreground">{t("subagents.desc")}</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" data-testid="subagent-import" onClick={() => { setReport(null); setCands(null); setChecked([]); setImportOpen(true); }}>
-            {t("subagents.import")}
-          </Button>
-          <Button data-testid="subagent-add" onClick={() => setEditing({ old: null, draft: { ...EMPTY } })}>
-            {t("subagents.add")}
-          </Button>
-        </div>
-      </div>
-      {error && <p className="text-sm text-destructive" data-testid="subagent-error">{error}</p>}
-      {list.length === 0 && <p className="text-sm text-muted-foreground">{t("subagents.empty")}</p>}
-      <div className="flex flex-col gap-2">
-        {list.map((s) => (
-          <div key={s.name} data-testid={`subagent-row-${s.name}`} className="flex items-center gap-4 rounded-md border p-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-sm font-medium">{s.name}</span>
-                <PluginOriginBadge plugin={s.bundle} testId={`subagent-plugin-${s.name}`} />
-              </div>
-              <div className="truncate text-sm text-muted-foreground">{s.description}</div>
-              {s.from && <div className="truncate text-sm text-muted-foreground">{t("subagents.from", { from: s.from })}</div>}
-            </div>
-            {AGENTS.map((a) => {
-              const label = STATUS_LABEL[s.status?.[a]];
-              const caps: SubagentCapability[] = s.capabilities?.[a] ?? [];
-              const capLabel: Partial<Record<SubagentCapability, string>> = {
-                skills: t("subagents.cap.skills"),
-                mcpServers: t("subagents.cap.mcp"),
-                model: t("subagents.cap.model"),
-              };
-              return (
-                <label key={a} className="flex items-center gap-2 text-sm">
-                  <Switch
-                    aria-label={`${s.name} ${t(AGENT_LABEL[a])}`}
-                    data-testid={`subagent-toggle-${s.name}-${a}`}
-                    checked={s.agents.includes(a)}
-                    disabled={busy}
-                    onCheckedChange={(on) => toggle(s, a, on)}
-                  />
-                  {t(AGENT_LABEL[a])}
-                  {/* 能力表：支持的能力显徽标，绑定了的亮显数量；不支持的灰显 */}
-                  {(["skills", "mcpServers", "model"] as SubagentCapability[]).map((c) => {
-                    const supported = caps.includes(c);
-                    const n = !supported ? 0 : c === "skills" ? s.skills?.length ?? 0 : c === "mcpServers" ? s.mcp_servers?.length ?? 0 : s.codex_model ? 1 : 0;
-                    const bound = n > 0;
+    <InsightPage testId="subagents-page" flat>
+      <PageHead title={t("subagents.title")} sub={t("subagents.pageDesc", "Maintain subagents for Claude Code and Codex and write them to each agents directory by toggle; files AiDog wrote and that are unmodified are removed together on delete.")}>
+        <button type="button" className="ins-btn g" data-testid="subagent-import" onClick={() => { setReport(null); setCands(null); setChecked([]); setImportOpen(true); }}>
+          {t("subagents.import")}
+        </button>
+        <button type="button" className="ins-btn" data-testid="subagent-add" onClick={() => setEditing({ old: null, draft: { ...EMPTY } })}>
+          {t("subagents.add")}
+        </button>
+      </PageHead>
+      {error && <div className="wb-msg err" data-testid="subagent-error">{error}</div>}
+
+      <div className="wb-split">
+        <div className="l" style={{ paddingInlineEnd: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--muted-foreground)", marginBottom: 6 }}>
+            <span>{t("subagents.listTitle", "Subagents ({{count}})", { count: list.length })}</span>
+            <span>{t("subagents.agents")}</span>
+          </div>
+          {list.length === 0 && <div className="ins-empty">{t("subagents.empty")}</div>}
+          {list.map((s) => {
+            const selected = editing?.old === s.name;
+            return (
+              <div
+                key={s.name}
+                data-testid={`subagent-row-${s.name}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => setEditing({ old: s.name, draft: { ...s } })}
+                onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setEditing({ old: s.name, draft: { ...s } }); }}
+                style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "10px 12px", borderRadius: 12, cursor: "pointer", background: selected ? "var(--accent-subtle)" : undefined, borderBottom: selected ? undefined : "1px solid var(--border)" }}
+              >
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span className="wb-mono" style={{ fontWeight: 600, color: selected ? "var(--accent)" : undefined }}>{s.name}</span>
+                    <PluginOriginBadge plugin={s.bundle} testId={`subagent-plugin-${s.name}`} />
+                  </div>
+                  <div style={{ fontSize: 14, color: "var(--muted-foreground)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.description}</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+                    {AGENTS.map((a) => {
+                      const caps: SubagentCapability[] = s.capabilities?.[a] ?? [];
+                      return (["skills", "mcpServers", "model"] as SubagentCapability[]).map((c) => {
+                        const supported = caps.includes(c);
+                        const n = !supported ? 0 : c === "skills" ? s.skills?.length ?? 0 : c === "mcpServers" ? s.mcp_servers?.length ?? 0 : s.codex_model ? 1 : 0;
+                        const bound = n > 0;
+                        // 未绑定的能力徽标只保留 DOM（测试与读屏用），不占版面
+                        return (
+                          <span key={`${a}-${c}`} hidden={!bound}>
+                            <Tag
+                              tone={bound ? "bd" : undefined}
+                              testId={bound ? `subagent-binding-${s.name}-${a}-${c}` : `subagent-cap-${s.name}-${a}-${c}`}
+                              title={bound ? `${AGENT_CODE[a]} ${capLabel[c]}: ${n}` : AGENT_CODE[a]}
+                            >{bound ? `${capLabel[c]} ${n}` : capLabel[c]}</Tag>
+                          </span>
+                        );
+                      });
+                    })}
+                    {s.from && <span style={{ fontSize: 14, color: "var(--muted-foreground)" }}>{t("subagents.from", { from: s.from })}</span>}
+                  </div>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-end" }} onClick={(e) => e.stopPropagation()}>
+                  {AGENTS.map((a) => {
+                    const label = STATUS_LABEL[s.status?.[a]];
                     return (
-                      <Badge
-                        key={c}
-                        variant={bound ? "default" : "outline"}
-                        data-testid={bound ? `subagent-binding-${s.name}-${a}-${c}` : `subagent-cap-${s.name}-${a}-${c}`}
-                        className={bound ? "" : "opacity-40"}
-                        title={bound ? `${capLabel[c]}: ${n}` : undefined}
-                      >
-                        {bound ? `${capLabel[c]} ${n}` : capLabel[c]}
-                      </Badge>
+                      <span key={a} className="wb-ag">
+                        {label && <Tag tone="wr" testId={`subagent-status-${s.name}-${a}`}>{t(label)}</Tag>}
+                        <AgentChip
+                          code={AGENT_CODE[a]}
+                          on={s.agents.includes(a)}
+                          disabled={busy}
+                          title={`${s.name} ${t(AGENT_LABEL[a])}`}
+                          testId={`subagent-toggle-${s.name}-${a}`}
+                          onClick={() => toggle(s, a, !s.agents.includes(a))}
+                        />
+                      </span>
                     );
                   })}
-                  {label && (
-                    <Badge variant="outline" data-testid={`subagent-status-${s.name}-${a}`}>{t(label)}</Badge>
-                  )}
-                </label>
-              );
-            })}
-            <Button size="sm" variant="ghost" onClick={() => setEditing({ old: s.name, draft: { ...s } })}>
-              {t("subagents.edit")}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setDeleting(s.name)}>
-              {t("subagents.delete")}
-            </Button>
-          </div>
-        ))}
-      </div>
-
-      <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t(editing?.old ? "subagents.edit" : "subagents.add")}</DialogTitle>
-          </DialogHeader>
-          {editing && (
-            <div className="flex flex-col gap-3">
-              <label className="flex flex-col gap-1 text-sm">
-                {t("subagents.name")}
-                <Input
-                  data-testid="subagent-edit-name"
-                  value={editing.draft.name}
-                  placeholder={t("subagents.nameHint")}
-                  onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, name: e.target.value } })}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                {t("subagents.description")}
-                <Input
-                  data-testid="subagent-edit-description"
-                  value={editing.draft.description}
-                  onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, description: e.target.value } })}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                {t("subagents.prompt")}
-                <Textarea
-                  data-testid="subagent-edit-prompt"
-                  rows={8}
-                  value={editing.draft.prompt}
-                  onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, prompt: e.target.value } })}
-                />
-              </label>
-              <fieldset className="flex flex-col gap-1 text-sm" data-testid="subagent-edit-skills">
-                <legend>{t("subagents.skills")}</legend>
-                <div className="flex flex-wrap gap-2">
-                  {(editing.draft.skills ?? []).filter((n) => !skillOptions.includes(n)).map((n) => {
-                    const id = `subagent-skill-opt-${n}`;
-                    return <div key={n} className="flex min-h-11 items-center gap-1">
-                      <Checkbox
-                        id={id}
-                        checked
-                        data-testid={id}
-                        onCheckedChange={() =>
-                          setEditing({ ...editing, draft: { ...editing.draft, skills: (editing.draft.skills ?? []).filter((x) => x !== n) } })
-                        }
-                      />
-                      <label htmlFor={id} className="font-mono text-sm">{n}</label>
-                    </div>;
-                  })}
-                  {skillOptions.map((n) => {
-                    const id = `subagent-skill-opt-${n}`;
-                    return <div key={n} className="flex min-h-11 items-center gap-1">
-                      <Checkbox
-                        id={id}
-                        checked={(editing.draft.skills ?? []).includes(n)}
-                        data-testid={id}
-                        onCheckedChange={(on) =>
-                          setEditing({
-                            ...editing,
-                            draft: { ...editing.draft, skills: on ? [...(editing.draft.skills ?? []), n] : (editing.draft.skills ?? []).filter((x) => x !== n) },
-                          })
-                        }
-                      />
-                      <label htmlFor={id} className="font-mono text-sm">{n}</label>
-                    </div>;
-                  })}
                 </div>
-              </fieldset>
-              <fieldset className="flex flex-col gap-1 text-sm" data-testid="subagent-edit-mcp">
-                <legend>{t("subagents.mcpServers")}</legend>
-                <div className="flex flex-wrap gap-2">
-                  {(editing.draft.mcp_servers ?? []).filter((n) => !mcpOptions.includes(n)).map((n) => {
-                    const id = `subagent-mcp-opt-${n}`;
-                    return <div key={n} className="flex min-h-11 items-center gap-1">
-                      <Checkbox
-                        id={id}
-                        checked
-                        data-testid={id}
-                        onCheckedChange={() =>
-                          setEditing({ ...editing, draft: { ...editing.draft, mcp_servers: (editing.draft.mcp_servers ?? []).filter((x) => x !== n) } })
-                        }
-                      />
-                      <label htmlFor={id} className="font-mono text-sm">{n}</label>
-                    </div>;
-                  })}
-                  {mcpOptions.map((n) => {
-                    const id = `subagent-mcp-opt-${n}`;
-                    return <div key={n} className="flex min-h-11 items-center gap-1">
-                      <Checkbox
-                        id={id}
-                        checked={(editing.draft.mcp_servers ?? []).includes(n)}
-                        data-testid={id}
-                        onCheckedChange={(on) =>
-                          setEditing({
-                            ...editing,
-                            draft: { ...editing.draft, mcp_servers: on ? [...(editing.draft.mcp_servers ?? []), n] : (editing.draft.mcp_servers ?? []).filter((x) => x !== n) },
-                          })
-                        }
-                      />
-                      <label htmlFor={id} className="font-mono text-sm">{n}</label>
-                    </div>;
-                  })}
-                </div>
-              </fieldset>
-              <label className="flex flex-col gap-1 text-sm">
-                {t("subagents.codexModel")}
-                <Input
-                  data-testid="subagent-edit-codex-model"
-                  value={editing.draft.codex_model ?? ""}
-                  onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, codex_model: e.target.value } })}
-                />
+              </div>
+            );
+          })}
+        </div>
+        <div className="vl" />
+        <div className="r" data-testid="subagent-editor">
+          {!editing || !draft ? (
+            <div className="ins-empty">{t("subagents.pickHint", "Select a subagent on the left, or create a new one.")}</div>
+          ) : (
+            <div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 12 }}>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t("subagents.editTitle", "Edit")}{editing.old ? <> · <span className="wb-mono">{editing.old}</span></> : null}</h3>
+                <span style={{ flex: 1 }} />
+                {editing.old && <button type="button" className="wb-lnk dg" data-testid="subagent-delete" onClick={() => setDeleting(editing.old)}>{t("subagents.delete")}</button>}
+              </div>
+              <label className="wb-fld">
+                <small>{t("subagents.name")}<em>{t("subagents.nameHint")}</em></small>
+                <input className="ins-in wb-mono" style={{ width: "100%" }} data-testid="subagent-edit-name" value={draft.name} placeholder={t("subagents.nameHint")} onChange={(e) => setDraft({ name: e.target.value })} />
               </label>
+              <label className="wb-fld">
+                <small>{t("subagents.description")}</small>
+                <input className="ins-in" style={{ width: "100%" }} data-testid="subagent-edit-description" value={draft.description} onChange={(e) => setDraft({ description: e.target.value })} />
+              </label>
+              <label className="wb-fld">
+                <small>{t("subagents.prompt")}</small>
+                <textarea className="wb-ta" rows={8} data-testid="subagent-edit-prompt" value={draft.prompt} onChange={(e) => setDraft({ prompt: e.target.value })} />
+              </label>
+              <div className="wb-fld" data-testid="subagent-edit-skills" role="group" aria-label={t("subagents.skills")}>
+                <small>{t("subagents.skills")}</small>
+                {bindChips("skill", skillOptions, draft.skills ?? [], (next) => setDraft({ skills: next }))}
+              </div>
+              <div className="wb-fld" data-testid="subagent-edit-mcp" role="group" aria-label={t("subagents.mcpServers")}>
+                <small>{t("subagents.mcpServers")}</small>
+                {bindChips("mcp", mcpOptions, draft.mcp_servers ?? [], (next) => setDraft({ mcp_servers: next }))}
+              </div>
+              <label className="wb-fld">
+                <small>{t("subagents.codexModel")}</small>
+                <input className="ins-in wb-mono" style={{ width: "100%" }} data-testid="subagent-edit-codex-model" value={draft.codex_model ?? ""} onChange={(e) => setDraft({ codex_model: e.target.value })} />
+              </label>
+              <div className="wb-fld">
+                <small>{t("subagents.agents")}</small>
+                <span className="wb-ag" style={{ flexWrap: "wrap" }}>
+                  {AGENTS.map((a) => {
+                    const on = draft.agents.includes(a);
+                    return (
+                      <button key={a} type="button" className={`wb-chip sq ${on ? "on" : "off"}`} aria-pressed={on} data-testid={`subagent-edit-agent-${a}`} onClick={() => setDraft({ agents: on ? draft.agents.filter((x) => x !== a) : [...draft.agents, a] })}>
+                        <i />{t(AGENT_LABEL[a])} · {AGENT_DIR[a]}
+                      </button>
+                    );
+                  })}
+                </span>
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+                <button
+                  type="button"
+                  className="ins-btn"
+                  data-testid="subagent-edit-save"
+                  disabled={busy}
+                  onClick={() => {
+                    const { old, draft: d } = editing;
+                    void save(old, d).then((ok) => ok && setEditing(null));
+                  }}
+                >{t("subagents.save")}</button>
+                <button
+                  type="button"
+                  className="ins-btn g"
+                  data-testid="subagent-edit-cancel"
+                  onClick={() => {
+                    if (editing.old) {
+                      const orig = list.find((x) => x.name === editing.old);
+                      if (orig) setEditing({ old: editing.old, draft: { ...orig } });
+                    } else setEditing(null);
+                  }}
+                >{editing.old ? t("subagents.revert", "Revert") : t("subagents.cancel")}</button>
+              </div>
             </div>
           )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditing(null)}>{t("subagents.cancel")}</Button>
-            <Button
-              data-testid="subagent-edit-save"
-              disabled={busy}
-              onClick={() => {
-                if (!editing) return;
-                const { old, draft } = editing;
-                void save(old, draft).then((ok) => ok && setEditing(null));
-              }}
-            >
-              {t("subagents.save")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        </div>
+      </div>
 
       <Dialog open={deleting !== null} onOpenChange={(o) => !o && setDeleting(null)}>
         <DialogContent>
@@ -325,6 +311,7 @@ export function Subagents() {
                 void run(async () => {
                   const kept = await subagentsApi.delete(name);
                   setList(await subagentsApi.list());
+                  setEditing((cur) => (cur?.old === name ? null : cur));
                   if (kept.length) setError(t("subagents.keptFiles", { paths: kept.join(", ") }));
                 });
               }}
@@ -427,7 +414,7 @@ export function Subagents() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </InsightPage>
   );
 }
 export default Subagents;

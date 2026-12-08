@@ -17,7 +17,7 @@ import { agentSupported } from "./constants";
  * 14 useState + 数据加载/扫描/导入/编辑/删除/分享/deep-link，无逻辑变更。
  */
 export function useMcpData() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [servers, setServers] = useState<McpServerInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -447,7 +447,7 @@ export function useMcpData() {
   };
 
   return {
-    t,
+    t, i18n, loadRecommended,
     // list state
     servers, loading, busyKey, message,
     // scan modal

@@ -137,7 +137,7 @@ describe("Subagents — 新建 / 编辑弹窗", () => {
   it("编辑既有：draft 带旧字段；不在选项内的自定义 skill/mcp 可勾除；取消关窗", async () => {
     h.list.mockResolvedValue([row({ skills: ["sk1", "custom-skill"], mcp_servers: ["srv1", "custom-srv"] })]);
     await mount();
-    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.edit")!);
+    fireEvent.click(screen.getByTestId("subagent-row-reviewer"));
     expect(screen.getByTestId("subagent-edit-name")).toHaveValue("reviewer");
     // 自定义项（不在 skillOptions）：sk2 是选项但 draft 没有 → 未勾选
     expect(screen.getByTestId("subagent-skill-opt-sk2")).toBeTruthy();
@@ -147,15 +147,15 @@ describe("Subagents — 新建 / 编辑弹窗", () => {
     fireEvent.click(screen.getByTestId("subagent-skill-opt-custom-skill"));
     fireEvent.click(screen.getByTestId("subagent-mcp-opt-custom-srv"));
     // 取消
-    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.cancel")!);
-    await waitFor(() => expect(screen.queryByTestId("subagent-edit-name")).toBeNull());
+    fireEvent.click(screen.getByTestId("subagent-edit-cancel"));
+    expect(screen.getByTestId("subagent-edit-name")).toHaveValue("reviewer");
     expect(h.save).not.toHaveBeenCalled();
   });
 
   it("编辑保存失败：窗口保留 + 错误上屏（部分失败刷新列表）", async () => {
     h.save.mockRejectedValue(new Error("partial fail"));
     await mount();
-    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.edit")!);
+    fireEvent.click(screen.getByTestId("subagent-row-reviewer"));
     fireEvent.click(screen.getByTestId("subagent-edit-save"));
     await waitFor(() => expect(screen.getByTestId("subagent-error").textContent).toContain("partial fail"));
     expect(screen.getByTestId("subagent-edit-name")).toBeTruthy();
@@ -176,7 +176,8 @@ describe("Subagents — 删除", () => {
   it("删除确认：delete + 刷新；无保留文件不提示", async () => {
     h.delete.mockResolvedValue([]);
     await mount();
-    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.delete")!);
+    fireEvent.click(screen.getByTestId("subagent-row-reviewer"));
+    fireEvent.click(screen.getByTestId("subagent-delete"));
     expect(screen.getByText("subagents.deleteConfirm")).toBeTruthy();
     fireEvent.click(screen.getByTestId("subagent-delete-confirm"));
     await waitFor(() => expect(h.delete).toHaveBeenCalledWith("reviewer"));
@@ -187,14 +188,16 @@ describe("Subagents — 删除", () => {
   it("有保留文件 → keptFiles 提示上屏", async () => {
     h.delete.mockResolvedValue(["/a/reviewer.md"]);
     await mount();
-    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.delete")!);
+    fireEvent.click(screen.getByTestId("subagent-row-reviewer"));
+    fireEvent.click(screen.getByTestId("subagent-delete"));
     fireEvent.click(screen.getByTestId("subagent-delete-confirm"));
     await waitFor(() => expect(screen.getByTestId("subagent-error").textContent).toContain("subagents.keptFiles"));
   });
 
   it("删除弹窗取消不删", async () => {
     await mount();
-    fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.delete")!);
+    fireEvent.click(screen.getByTestId("subagent-row-reviewer"));
+    fireEvent.click(screen.getByTestId("subagent-delete"));
     fireEvent.click(screen.getAllByRole("button").find((b) => b.textContent === "subagents.cancel")!);
     await waitFor(() => expect(screen.queryByTestId("subagent-delete-confirm")).toBeNull());
     expect(h.delete).not.toHaveBeenCalled();

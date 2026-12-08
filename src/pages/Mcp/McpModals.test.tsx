@@ -1,6 +1,7 @@
 // 票 09：添加弹窗推荐区 + 预填流行为测试（文本/交互断言，禁快照）。
 // 测试 i18n 空 resources → t 返回 key 本身，按 key 断言（同 PlatformRow.test 惯例）。
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { within } from "@testing-library/react";
 import { render, screen, fireEvent, waitFor } from "../../test/render";
 import { McpModals } from "./McpModals";
 import { McpView } from "./McpView";
@@ -68,7 +69,7 @@ describe("McpModals 推荐区（票 09）", () => {
     expect(screen.getByText("mcp.category.search")).toBeTruthy();
     // 卡片内容
     expect(screen.getByText("Playwright")).toBeTruthy();
-    expect(screen.getByText("自然语言驱动真实浏览器")).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByText("自然语言驱动真实浏览器")).toBeTruthy();
     expect(screen.getByText("npx @playwright/mcp@latest")).toBeTruthy();
     // icon 空串（deepwiki）走首字母 fallback
     expect(screen.getByText("D")).toBeTruthy();

@@ -69,11 +69,17 @@ beforeEach(() => {
   });
 });
 
+async function openDetail() {
+  fireEvent.keyDown(await screen.findByTestId("cc-more"), { key: "Enter" });
+  fireEvent.click(await screen.findByTestId("cc-more-detail"));
+  await screen.findByTestId("cc-detail-dialog");
+}
+
 async function openSqz() {
   const trigger = await screen.findByTestId("cc-tab-sqz");
   fireEvent.mouseDown(trigger, { button: 0 });
   fireEvent.click(trigger);
-  return screen.findByTestId("sqz-toggle");
+  return screen.findByTestId("cc-stats-sqz");
 }
 
 const sum = (rows: { saved_tokens: number }[]) => rows.reduce((a, r) => a + r.saved_tokens, 0);
@@ -122,7 +128,7 @@ describe("ContextCompress", () => {
 
   it("sqz switch reads off with missing items and enables via setSqz", async () => {
     render(<ContextCompress />);
-    const toggle = await openSqz();
+    const toggle = await screen.findByTestId("sqz-toggle");
     await waitFor(() => expect(toggle.getAttribute("data-state")).toBe("unchecked"));
     expect(screen.getByTestId("sqz-missing").textContent).toContain("wrap:claude:octo");
     fireEvent.click(toggle);
@@ -134,14 +140,13 @@ describe("ContextCompress", () => {
   it("offers sqz install when sqz-mcp is missing", async () => {
     api.status.mockResolvedValue({ ...STATUS, sqz_mcp_version: null });
     render(<ContextCompress />);
-    fireEvent.mouseDown(await screen.findByTestId("cc-tab-sqz"), { button: 0 });
-    fireEvent.click(screen.getByTestId("cc-tab-sqz"));
     fireEvent.click(await screen.findByTestId("sqz-install"));
     await waitFor(() => expect(api.install).toHaveBeenCalledWith("sqz"));
   });
 
   it("stats live in their own tab: rtk visible by default, sqz after switching", async () => {
     render(<ContextCompress />);
+    await openDetail();
     await waitFor(() => expect(screen.getByTestId("cc-stats-rtk")).toBeTruthy());
     expect(screen.queryByTestId("cc-stats-sqz")).toBeNull();
     await openSqz();
@@ -151,6 +156,7 @@ describe("ContextCompress", () => {
 
   it("rtk tiles default to 30-day range and match the daily sums", async () => {
     render(<ContextCompress />);
+    await openDetail();
     await waitFor(() => expect(screen.getByTestId("cc-stat-rtk-saved").textContent).toBe(fmt(2400)));
     const in30 = RTK_DAILY.slice(0, 3);
     expect(screen.getByTestId("cc-stat-rtk-pct").textContent).toBe("40.0%");
@@ -162,11 +168,12 @@ describe("ContextCompress", () => {
 
   it("rtk chart: used + compressed bars per day with a ratio line; range selector 90/all widens it", async () => {
     const { container } = render(<ContextCompress />);
+    await openDetail();
     await waitFor(() => expect(screen.getByTestId("cc-chart-rtk")).toBeTruthy());
-    const bars = () => container.querySelectorAll('[data-testid="cc-chart-rtk"] .recharts-bar-rectangle').length;
+    const bars = () => document.body.querySelectorAll('[data-testid="cc-chart-rtk"] .recharts-bar-rectangle').length;
     // 每天两根柱（已使用 / 已压缩）
     await waitFor(() => expect(bars()).toBe(6));
-    expect(container.querySelector('[data-testid="cc-chart-rtk"] .recharts-line')).toBeTruthy();
+    expect(document.body.querySelector('[data-testid="cc-chart-rtk"] .recharts-line')).toBeTruthy();
     const legend = screen.getByTestId("cc-legend-rtk");
     expect(legend.textContent).toContain("contextCompress.statsColUsed");
     expect(legend.textContent).toContain("contextCompress.statsColCompressed");
@@ -199,6 +206,7 @@ describe("ContextCompress", () => {
 
   it("rtk range pct is the weighted rate over the selected range", async () => {
     render(<ContextCompress />);
+    await openDetail();
     await waitFor(() => expect(screen.getByTestId("cc-stat-rtk-saved")).toBeTruthy());
     fireEvent.click(screen.getByTestId("cc-range-90"));
     // 90 天：saved 4000 / input 10000 → 40.0%
@@ -207,6 +215,7 @@ describe("ContextCompress", () => {
 
   it("sqz tiles from compression_log are range-scoped like rtk, without the aggregate note", async () => {
     render(<ContextCompress />);
+    await openDetail();
     await openSqz();
     // 30 天：仅 day0 → used 1000 / saved 300 / 10 次
     await waitFor(() => expect(screen.getByTestId("cc-stat-sqz-saved").textContent).toBe(fmt(300)));
@@ -226,9 +235,10 @@ describe("ContextCompress", () => {
 
   it("sqz chart matches rtk: used + compressed bars with a ratio line", async () => {
     const { container } = render(<ContextCompress />);
+    await openDetail();
     await openSqz();
-    await waitFor(() => expect(container.querySelectorAll('[data-testid="cc-chart-sqz"] .recharts-bar-rectangle').length).toBe(2));
-    expect(container.querySelector('[data-testid="cc-chart-sqz"] .recharts-line')).toBeTruthy();
+    await waitFor(() => expect(document.body.querySelectorAll('[data-testid="cc-chart-sqz"] .recharts-bar-rectangle').length).toBe(2));
+    expect(document.body.querySelector('[data-testid="cc-chart-sqz"] .recharts-line')).toBeTruthy();
     const legend = screen.getByTestId("cc-legend-sqz");
     expect(legend.textContent).toContain("contextCompress.statsColUsed");
     expect(legend.textContent).toContain("contextCompress.statsColCompressed");
@@ -243,9 +253,10 @@ describe("ContextCompress", () => {
       sqz_daily: SQZ_DAILY.map(r => ({ ...r, used_tokens: null, compressions: null })),
     });
     const { container } = render(<ContextCompress />);
+    await openDetail();
     await openSqz();
-    await waitFor(() => expect(container.querySelectorAll('[data-testid="cc-chart-sqz"] .recharts-bar-rectangle').length).toBe(1));
-    expect(container.querySelector('[data-testid="cc-chart-sqz"] .recharts-line')).toBeNull();
+    await waitFor(() => expect(document.body.querySelectorAll('[data-testid="cc-chart-sqz"] .recharts-bar-rectangle').length).toBe(1));
+    expect(document.body.querySelector('[data-testid="cc-chart-sqz"] .recharts-line')).toBeNull();
     expect(screen.getByTestId("cc-legend-sqz").textContent).not.toContain("contextCompress.statsColUsed");
     expect(screen.getByTestId("cc-stat-sqz-saved").textContent).toBe(fmt(300));
     expect(screen.getByTestId("cc-stat-sqz-pct").textContent).toBe("30.0%");
@@ -256,6 +267,7 @@ describe("ContextCompress", () => {
   it("slow stats do not hold back status; stats show a loading state", async () => {
     api.stats.mockReturnValue(new Promise(() => {}));
     render(<ContextCompress />);
+    await openDetail();
     await waitFor(() => expect(screen.getByTestId("rtk-version").getAttribute("data-version")).toBe("1.2.0"));
     expect(screen.getByTestId("cc-stats-rtk").getAttribute("data-state")).toBe("loading");
   });
@@ -263,6 +275,7 @@ describe("ContextCompress", () => {
   it("does not claim 'not installed' while status is still loading", async () => {
     api.status.mockReturnValue(new Promise(() => {}));
     render(<ContextCompress />);
+    await openDetail();
     await waitFor(() => expect(screen.getByTestId("cc-stats-rtk").getAttribute("data-state")).toBe("ok"));
     expect(screen.getByTestId("rtk-version").getAttribute("data-state")).toBe("loading");
     expect(screen.queryByTestId("rtk-install")).toBeNull();
@@ -272,6 +285,7 @@ describe("ContextCompress", () => {
     api.status.mockResolvedValue({ ...STATUS, sqz_version: null, sqz_mcp_version: null });
     api.stats.mockResolvedValue({ rtk: null, sqz: null, rtk_daily: [], sqz_daily: [] });
     render(<ContextCompress />);
+    await openDetail();
     await waitFor(() => expect(screen.getByTestId("cc-stats-rtk").getAttribute("data-state")).toBe("empty"));
     expect(screen.getByTestId("cc-stats-rtk-msg").textContent).toBe("contextCompress.statsEmpty");
     const trigger = screen.getByTestId("cc-tab-sqz");
@@ -284,6 +298,7 @@ describe("ContextCompress", () => {
   it("shows the error text when the stats call fails, and refresh retries", async () => {
     api.stats.mockRejectedValueOnce("boom");
     render(<ContextCompress />);
+    await openDetail();
     await waitFor(() => expect(screen.getByTestId("cc-stats-rtk").getAttribute("data-state")).toBe("error"));
     expect(screen.getByTestId("cc-stats-rtk-msg").textContent).toContain("boom");
     fireEvent.click(screen.getByTestId("cc-stats-refresh"));
@@ -302,6 +317,7 @@ describe("ContextCompress", () => {
     api.stats.mockReset().mockReturnValue(new Promise(r => { resolveLive = r; }));
     api.statsCached.mockResolvedValue(CACHED);
     render(<ContextCompress />);
+    await openDetail();
     await waitFor(() => expect(screen.queryByTestId("cc-stat-rtk-saved")?.textContent).toBe(fmt(111)));
     const updated = screen.getByTestId("cc-stats-updated");
     expect(updated.getAttribute("data-refreshing")).toBe("true");
@@ -316,6 +332,7 @@ describe("ContextCompress", () => {
     api.statsCached.mockResolvedValue(CACHED);
     api.stats.mockRejectedValueOnce("boom");
     render(<ContextCompress />);
+    await openDetail();
     await waitFor(() => expect(screen.getByTestId("cc-stats-updated").getAttribute("data-refreshing")).toBe("false"));
     expect(screen.getByTestId("cc-stats-rtk").getAttribute("data-state")).toBe("ok");
     expect(screen.queryByTestId("cc-stat-rtk-saved")?.textContent).toBe(fmt(111));
@@ -328,6 +345,7 @@ describe("ContextCompress", () => {
       context_mode: { total_calls: 77, kept_out: 540204, total_processed: 1072399, tokens_saved: 135051, dollars_saved: 0.68, tokens_saved_lifetime: 12560640, dollars_saved_lifetime: 62.8, sessions: 32 },
     });
     const { container } = render(<ContextCompress />);
+    await openDetail();
     const trigger = await screen.findByTestId("cc-tab-ctxmode");
     fireEvent.mouseDown(trigger, { button: 0 });
     fireEvent.click(trigger);
@@ -338,7 +356,7 @@ describe("ContextCompress", () => {
     expect(screen.getByTestId("cc-stat-ctxmode-dollarsTotal").textContent).toContain("62.8");
     expect(screen.getByTestId("cc-stat-ctxmode-calls").textContent).toBe(fmt(77));
     // 每会话压缩比图：与 rtk / sqz 每日图同款卡片结构（ChartCard + Bar）
-    await waitFor(() => expect(container.querySelectorAll('[data-testid="cc-chart-ctxmode"] .recharts-bar-rectangle').length).toBe(2));
+    await waitFor(() => expect(document.body.querySelectorAll('[data-testid="cc-chart-ctxmode"] .recharts-bar-rectangle').length).toBe(2));
     expect(screen.getByTestId("cc-legend-ctxmode").textContent).toContain("contextCompress.statsColRatio");
 
     api.stats.mockResolvedValue({ rtk: null, sqz: null, rtk_daily: [], sqz_daily: [], context_mode: null });

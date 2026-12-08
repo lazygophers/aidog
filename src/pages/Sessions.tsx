@@ -5,8 +5,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { InsightPage, PageHead, Readouts, Seg } from "../components/stats/insight";
+import { formatMoney, formatNumber } from "../utils/formatters";
+import "./Mcp/wb.css";
 import { Trash2, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { SessionGroups } from "../components/sessions/SessionGroups";
@@ -234,25 +235,41 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
   const importing = status?.import.running ?? false;
 
   return (
-    <section className="space-y-5" data-testid="sessions-page">
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">{t("sessions.title", "Sessions")}</h1>
-        <span className="text-sm text-muted-foreground">{t("sessions.desc", "Usage records of local AI client sessions, without conversation content")}</span>
-        <span className="flex-1" />
-        <Select value={range} onValueChange={(v) => setRange(v as Range)}>
-          <SelectTrigger className="w-36" data-testid="sessions-range"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="today" data-testid="range-opt-today">{t("stats.today", "Today")}</SelectItem>
-            <SelectItem value="7d" data-testid="range-opt-7d">{t("stats.7d", "Last 7d")}</SelectItem>
-            <SelectItem value="30d" data-testid="range-opt-30d">{t("stats.30d", "Last 30d")}</SelectItem>
-          </SelectContent>
-        </Select>
+    <InsightPage testId="sessions-page" flat>
+      <PageHead title={t("sessions.title", "Sessions")} sub={t("sessions.pageDesc", "Usage of local AI client sessions: only title, working directory, tokens and cost are recorded, never the conversation.")}>
+        <Seg
+          label={t("sessions.range", "Range")}
+          value={range}
+          onChange={(v) => setRange(v)}
+          options={[
+            { id: "today", label: t("stats.today", "Today"), testId: "range-opt-today" },
+            { id: "7d", label: t("stats.7d", "Last 7d"), testId: "range-opt-7d" },
+            { id: "30d", label: t("stats.30d", "Last 30d"), testId: "range-opt-30d" },
+          ]}
+        />
         {anyEnabled && (
-          <Button variant="outline" data-testid="sessions-refresh" disabled={importing} onClick={() => void rescan()}>
+          <button type="button" className="ins-btn g" data-testid="sessions-refresh" disabled={importing} onClick={() => void rescan()}>
             {importing ? t("clientUsage.refreshing", "Importing…") : t("clientUsage.refresh", "Refresh Now")}
-          </Button>
+          </button>
         )}
-      </header>
+        {status && anyEnabled && (
+          <button type="button" className="ins-btn g" data-testid="sessions-trash" onClick={() => setTrashOpen(true)}>
+            <Trash2 aria-hidden className="size-4" />
+            {t("sessions.trash", "Trash")}
+          </button>
+        )}
+      </PageHead>
+      {status && anyEnabled && (
+        <Readouts
+          testId="sessions-readouts"
+          items={[
+            { key: "n", label: t("sessions.ro.sessions", "Sessions"), value: enabledRows.length, sub: t("sessions.ro.clientsSub", "{{n}} clients", { n: SESSION_CLIENTS.filter((c) => enabled[c.code]).length }) },
+            { key: "tok", label: t("sessions.ro.tokens", "Total tokens"), value: formatNumber(enabledRows.reduce((a, r) => a + r.inputTokens + r.outputTokens, 0)), sub: t("sessions.tokenSplit", "in {{input}} / out {{output}}", { input: formatNumber(enabledRows.reduce((a, r) => a + r.inputTokens, 0)), output: formatNumber(enabledRows.reduce((a, r) => a + r.outputTokens, 0)) }) },
+            { key: "cost", label: t("sessions.ro.cost", "Estimated cost"), value: `${formatMoney(enabledRows.reduce((a, r) => a + r.cost, 0))}${enabledRows.some((r) => r.unpricedCalls > 0) ? "+" : ""}`, sub: t("sessions.ro.costSub", "A + means some calls are unpriced") },
+            { key: "calls", label: t("sessions.ro.calls", "Calls"), value: formatNumber(enabledRows.reduce((a, r) => a + r.calls, 0)), sub: t("sessions.ro.callsSub", "{{n}} sessions running", { n: pinned.length }) },
+          ]}
+        />
+      )}
 
       {error && (
         <div role="alert" className="flex items-center gap-3 text-sm text-destructive" data-testid="sessions-load-error">
@@ -295,40 +312,36 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
             </div>
           )}
 
-          {/* 窄窗：放不下时回收站 + 搜索框换到第二行；搜索框不超行宽 */}
-          <div className="flex flex-wrap items-center gap-2.5" data-testid="sessions-toolbar">
-            <div role="tablist" className="flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1" aria-label={t("sessions.title", "Sessions")}>
-              {[{ code: "all", name: t("sessions.tabAll", "All") }, ...SESSION_CLIENTS].map((c) => {
-                const off = c.code !== "all" && !enabled[c.code];
-                const selected = activeTab === c.code;
-                return (
-                  <button
-                    key={c.code}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    disabled={off}
-                    title={off ? t("sessions.tileOff", "Reading off") : undefined}
-                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm ${selected ? "bg-[var(--accent-subtle)] font-medium text-foreground" : "text-muted-foreground hover:bg-muted"} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent`}
-                    data-testid={`sessions-tab-${c.code}`}
-                    onClick={() => setTab(c.code)}
-                  >
-                    {c.code !== "all" && <ClientIcon code={c.code} size={14} />}
-                    {c.name}
-                  </button>
-                );
-              })}
-            </div>
-            <span className="font-mono text-sm text-muted-foreground tabular-nums" data-testid="sessions-count" data-count={String(shown.length)}>
+          {/* 筛选条：客户端芯片（带会话数）+ 搜索框；窄窗换行，搜索框不超行宽 */}
+          <div className="ins-fb" data-testid="sessions-toolbar" role="tablist" aria-label={t("sessions.title", "Sessions")}>
+            {[{ code: "all", name: t("sessions.tabAll", "All") }, ...SESSION_CLIENTS].map((c) => {
+              const off = c.code !== "all" && !enabled[c.code];
+              const selected = activeTab === c.code;
+              const n = c.code === "all" ? enabledRows.length : enabledRows.filter((r) => r.clientCode === c.code).length;
+              return (
+                <button
+                  key={c.code}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  disabled={off}
+                  title={off ? t("sessions.tileOff", "Reading off") : undefined}
+                  className="ins-chip wb-tab"
+                  data-testid={`sessions-tab-${c.code}`}
+                  onClick={() => setTab(c.code)}
+                >
+                  {c.code !== "all" && <ClientIcon code={c.code} size={14} />}
+                  {c.name}{off ? "" : ` ${n}`}
+                </button>
+              );
+            })}
+            <span className="hint num" data-testid="sessions-count" data-count={String(shown.length)} style={{ marginInlineStart: 4 }}>
               {t("sessions.count", "{{n}} sessions", { n: shown.length })}
             </span>
-            <span className="flex-1" />
-            <Button variant="outline" data-testid="sessions-trash" onClick={() => setTrashOpen(true)}>
-              <Trash2 aria-hidden className="size-4" />
-              {t("sessions.trash", "Trash")}
-            </Button>
-            <Input
-              className="w-64 max-w-full"
+            <span className="gap" />
+            <input
+              className="ins-in w"
+              style={{ width: 260, maxWidth: "100%" }}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("sessions.search", "Search title or directory")}
@@ -400,6 +413,6 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
         </>
       )}
       <SessionTrash open={trashOpen} onOpenChange={setTrashOpen} onRestored={() => void load()} />
-    </section>
+    </InsightPage>
   );
 }

@@ -1,17 +1,6 @@
 // SkillsView 就近测试：SkillsData 全 mock 桩，覆盖 header 按钮 / portal / 筛选 / SkillRow 交互。
-// Radix Select 换原生 select 桩（照 editors/_shared.test.tsx idiom）。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "../../test/render";
-
-vi.mock("@/components/ui/select", () => ({
-  Select: ({ children, value, onValueChange }: { children: import("react").ReactNode; value: string; onValueChange: (v: string) => void }) => (
-    <select data-testid="select" value={value} onChange={(e) => onValueChange(e.target.value)}>{children}</select>
-  ),
-  SelectTrigger: () => null,
-  SelectValue: () => null,
-  SelectContent: ({ children }: { children: import("react").ReactNode }) => <>{children}</>,
-  SelectItem: ({ children, value }: { children: import("react").ReactNode; value: string }) => <option value={value}>{children}</option>,
-}));
 
 vi.mock("../SkillInstallView", () => ({
   SkillInstallView: ({ onBack }: { onBack: () => void }) => (
@@ -93,44 +82,54 @@ beforeEach(() => {
 });
 
 describe("SkillsView — header 按钮", () => {
-  it("六个 header 按钮各触发对应回调", () => {
+  it("页头与筛选条按钮各触发对应回调", () => {
     const s = makeData();
     render(<SkillsView s={s} />);
-    fireEvent.click(screen.getByTitle("skills.install.addBtn"));
+    fireEvent.click(screen.getByTestId("skills-add"));
     expect(s.setSubView).toHaveBeenCalledWith("install");
-    fireEvent.click(screen.getByTitle("skills.importFromShare"));
+    fireEvent.click(screen.getByTestId("skills-import-share"));
     expect(s.setPasteText).toHaveBeenCalledWith("");
     expect(s.setMessage).toHaveBeenCalledWith(null);
     expect(s.setPasteOpen).toHaveBeenCalledWith(true);
-    fireEvent.click(screen.getByTitle("skills.refresh"));
+    fireEvent.click(screen.getByTestId("skills-refresh"));
     expect(s.refreshInstalled).toHaveBeenCalled();
-    fireEvent.click(screen.getByText("skills.updateAll"));
+    fireEvent.click(screen.getByTestId("skills-update-all"));
     expect(s.handleUpdate).toHaveBeenCalled();
-    fireEvent.click(screen.getByText("skills.uninstallAll"));
+    fireEvent.click(screen.getByTestId("skills-uninstall-all"));
     expect(s.setConfirmUninstall).toHaveBeenCalledWith(true);
-    // batch 按钮无选中 → disabled
-    expect((screen.getByText(/skills.uninstallSelected/) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByText("skills.alignTitle"));
+    // 批量卸载按钮仅在有勾选时出现
+    expect(screen.queryByTestId("skills-uninstall-selected")).toBeNull();
+    fireEvent.click(screen.getByTestId("skills-align"));
     expect(s.setAlignOpen).toHaveBeenCalledWith(true);
   });
 
-  it("Enable All：该 agent 未全启用时可点，触发 handleEnableAll", () => {
+  it("有勾选时出现批量卸载按钮", () => {
+    const s = makeData({ selectedNames: new Set(["demo-skill"]) });
+    render(<SkillsView s={s} />);
+    fireEvent.click(screen.getByTestId("skills-uninstall-selected"));
+    expect(s.setConfirmUninstallBatch).toHaveBeenCalledWith(true);
+  });
+
+  it("更多菜单：该 agent 未全启用时可点，触发 handleEnableAll", () => {
     const s = makeData();
     render(<SkillsView s={s} />);
-    // 两个 agent 各一枚 Enable All；claude（0/1 未全启用）可点，codex（1/1）disabled
-    const btns = screen.getAllByTitle("skills.enableAll") as HTMLButtonElement[];
-    expect(btns).toHaveLength(2);
-    expect(btns[0].disabled).toBe(false);
-    expect(btns[1].disabled).toBe(true);
-    fireEvent.click(btns[0]);
+    fireEvent.keyDown(screen.getByTestId("skills-more"), { key: "Enter" });
+    // claude（0/1 未全启用）可点，codex（1/1）disabled
+    const claude = screen.getByTestId("skills-more-enableall-claude");
+    expect(claude.getAttribute("aria-disabled")).not.toBe("true");
+    expect(screen.getByTestId("skills-more-enableall-codex").getAttribute("aria-disabled")).toBe("true");
+    vi.useFakeTimers();
+    fireEvent.click(claude);
+    vi.runAllTimers();
+    vi.useRealTimers();
     expect(s.handleEnableAll).toHaveBeenCalledWith("claude");
   });
 
-  it("消息 portal：点 ✕ 清除 message", () => {
+  it("消息浮层：点 × 清除 message", () => {
     const s = makeData({ message: "op-done" });
     render(<SkillsView s={s} />);
     expect(document.body.textContent).toContain("op-done");
-    fireEvent.click(screen.getByRole("button", { name: "action.dismiss" }));
+    fireEvent.click(screen.getByRole("button", { name: "close" }));
     expect(s.setMessage).toHaveBeenCalledWith(null);
   });
 
@@ -144,12 +143,11 @@ describe("SkillsView — scope 与筛选", () => {
   it("scope 切 project 出路径输入与 Browse", () => {
     const s = makeData();
     const { rerender } = render(<SkillsView s={s} />);
-    fireEvent.change(screen.getAllByTestId("select")[0], { target: { value: "project" } });
+    fireEvent.click(screen.getByTestId("skills-scope-project"));
     expect(s.setScopeKind).toHaveBeenCalledWith("project");
     const s2 = makeData({ scopeKind: "project" });
     rerender(<SkillsView s={s2} />);
-    const pathInput = screen.getByPlaceholderText("skills.projectPathPlaceholder");
-    fireEvent.change(pathInput, { target: { value: "/tmp/proj" } });
+    fireEvent.change(screen.getByTestId("skills-project-path"), { target: { value: "/tmp/proj" } });
     expect(s2.setProjectPath).toHaveBeenCalledWith("/tmp/proj");
     fireEvent.click(screen.getByText("skills.browse"));
     expect(s2.pickProjectDir).toHaveBeenCalled();
@@ -158,10 +156,9 @@ describe("SkillsView — scope 与筛选", () => {
   it("搜索框与启用态筛选", () => {
     const s = makeData();
     render(<SkillsView s={s} />);
-    fireEvent.change(screen.getByPlaceholderText("skills.searchPlaceholder"), { target: { value: "demo" } });
+    fireEvent.change(screen.getByTestId("skills-search"), { target: { value: "demo" } });
     expect(s.setSearchQuery).toHaveBeenCalledWith("demo");
-    // 两个 select：[0]=scope，[1]=启用态筛选
-    fireEvent.change(screen.getAllByTestId("select")[1], { target: { value: "enabled" } });
+    fireEvent.click(screen.getByTestId("skills-filter-enabled"));
     expect(s.setEnabledFilter).toHaveBeenCalledWith("enabled");
   });
 

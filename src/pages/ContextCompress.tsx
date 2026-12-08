@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { useTranslation } from "react-i18next";
 import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import { Button } from "../components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
+import { InsightPage, PageHead, Readouts, SectionHead, Seg, Tag } from "../components/stats/insight";
+import { MoreMenu } from "./Mcp/wb";
 import { Switch } from "../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { usePageTab } from "../utils/pageTabs";
@@ -63,6 +66,7 @@ export function ContextCompress() {
   const [sideErrors, setSideErrors] = useState<{ claude?: string | null; codex?: string | null }>({});
   const [busy, setBusy] = useState(false);
   const [range, setRange] = useState<Range>("30");
+  const [detailOpen, setDetailOpen] = useState(false);
   const drawIn = useDrawIn();
 
   const [fetchedAt, setFetchedAt] = useState<number | null>(null);
@@ -296,56 +300,173 @@ export function ContextCompress() {
     </div>;
   })();
 
+  const rtkOn = !!status && (status.rtk_claude || status.rtk_codex);
+  const enabledTools = (rtkOn ? 1 : 0) + (status?.sqz_enabled ? 1 : 0);
+  const allIn = rtkIn + sqzIn;
+  const allSaved = rtkSaved + sqzSaved;
+  const ratioOf = (inn: number, saved: number) => (inn > saved && inn > 0 ? `${(inn / (inn - saved)).toFixed(1)}×` : "—");
+  const dayMap = new Map<string, number>();
+  for (const r of rtkRange) dayMap.set(r.date, (dayMap.get(r.date) ?? 0) + r.saved_tokens);
+  for (const r of sqzRange) dayMap.set(r.date, (dayMap.get(r.date) ?? 0) + r.saved_tokens);
+  const overviewDaily = [...dayMap].sort((a, b) => a[0].localeCompare(b[0])).map(([date, compressed]) => ({ date, compressed }));
+  const ovTicks = niceTicks(0, Math.max(0, ...overviewDaily.map(r => r.compressed)), 4);
+  const byTool: { key: string; name: string; saved: number; ratio: string; color: string }[] = [
+    { key: "rtk", name: t("contextCompress.byToolRtk", "RTK command output"), saved: rtkSaved, ratio: ratioOf(rtkIn, rtkSaved), color: "var(--chart-1, #5566EE)" },
+    { key: "sqz", name: t("contextCompress.byToolSqz", "sqz tool and MCP results"), saved: sqzSaved, ratio: sqzHasUsed ? ratioOf(sqzIn, sqzSaved) : "—", color: "var(--chart-2, #16A99A)" },
+    { key: "ctx", name: t("contextCompress.byToolCtx", "context-mode knowledge base"), saved: cm?.tokens_saved_lifetime ?? 0, ratio: cm && cm.total_processed > 0 ? ratioOf(cm.total_processed, cm.kept_out) : "—", color: "var(--chart-3, #EE8460)" },
+  ];
+  const maxSaved = Math.max(1, ...byTool.map(b => b.saved));
+  const rangeLabel = t(`contextCompress.statsRange${range === "all" ? "All" : range}`);
+  const sideTxt = (on: boolean) => on ? t("plugins.enabled") : t("plugins.disabled");
+
   return (
-    <section className="space-y-5" data-testid="context-compress-page">
-      <header>
-        <h1 className="text-xl font-semibold">{t("contextCompress.title")}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t("contextCompress.desc")}</p>
-      </header>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Tabs value={pageTab.tab} onValueChange={(v) => pageTab.setTab(v)}>
-        <TabsList>
-          <TabsTrigger value="rtk" data-testid="cc-tab-rtk">RTK</TabsTrigger>
-          <TabsTrigger value="sqz" data-testid="cc-tab-sqz">sqz</TabsTrigger>
-          <TabsTrigger value="ctxmode" data-testid="cc-tab-ctxmode">context-mode</TabsTrigger>
-        </TabsList>
-        <TabsContent value="rtk" className="space-y-4">
-          <p className="text-sm text-muted-foreground">{t("contextCompress.rtkDesc")}</p>
-          <p className="text-sm" data-testid="rtk-version" data-version={status?.rtk_version ?? ""} data-state={!status ? "loading" : status.rtk_version ? "installed" : "missing"}>{label(status?.rtk_version ?? null)}</p>
-          {status && !status.rtk_version && <Button disabled={busy} onClick={() => void install("rtk")} data-testid="rtk-install">{t("contextCompress.install")}</Button>}
-          {status?.rtk_version && <div className="space-y-3">
-            <label className="flex items-center justify-between gap-4 rounded-lg border p-4">
-              <span>RTK</span>
-              <Switch checked={status.rtk_claude || status.rtk_codex} disabled={busy} onCheckedChange={on => void run(() => contextCompressApi.setRtk(on))} aria-label="RTK" data-testid="rtk-toggle" />
-            </label>
-            <div className="flex flex-col gap-1 px-1 text-sm text-muted-foreground">
-              <span data-testid="rtk-side-claude-code">Claude Code: {status.rtk_claude ? t("plugins.enabled") : t("plugins.disabled")}</span>
-              <span data-testid="rtk-side-codex">Codex: {status.rtk_codex ? t("plugins.enabled") : t("plugins.disabled")}{!status.codex_present && ` · ${t("contextCompress.codexMissing")}`}</span>
-              {sideErrors.claude && <span className="text-destructive" data-testid="rtk-error-claude-code">{sideErrors.claude}</span>}
-              {sideErrors.codex && <span className="text-destructive" data-testid="rtk-error-codex">{sideErrors.codex}</span>}
-            </div>
-          </div>}
-          {card("rtk", rtkTiles, rtkChart)}
-        </TabsContent>
-        <TabsContent value="sqz" className="space-y-4">
-          <p className="text-sm text-muted-foreground">{t("contextCompress.sqzDesc")}</p>
-          <p className="text-sm" data-testid="sqz-version">sqz: {label(status?.sqz_version ?? null)} · sqz-mcp: {label(status?.sqz_mcp_version ?? null)}</p>
-          {status && (!status.sqz_version || !status.sqz_mcp_version) && <Button disabled={busy} onClick={() => void install("sqz")} data-testid="sqz-install">{t("contextCompress.install")}</Button>}
-          {status?.sqz_version && status.sqz_mcp_version && <label className="flex items-center justify-between gap-4 rounded-lg border p-4">
-            <span>{t("contextCompress.sqzSwitch")}</span>
-            <Switch checked={status.sqz_enabled} disabled={busy} onCheckedChange={on => void run(() => contextCompressApi.setSqz(on))} aria-label={t("contextCompress.sqzSwitch")} data-testid="sqz-toggle" />
-          </label>}
-          {!!status?.sqz_missing.length && <div className="text-sm text-muted-foreground" data-testid="sqz-missing">
-            <p>{t("contextCompress.sqzMissing")}</p>
-            <ul className="list-disc pl-5">{status.sqz_missing.map(item => <li key={item}>{item}</li>)}</ul>
-          </div>}
-          {card("sqz", sqzTiles, sqzChart)}
-        </TabsContent>
-        <TabsContent value="ctxmode" className="space-y-4">
-          <p className="text-sm text-muted-foreground">{t("contextCompress.ctxDesc")}</p>
-          {card("ctxmode", ctxTiles, contextSessionChart)}
-        </TabsContent>
-      </Tabs>
-    </section>
+    <InsightPage testId="context-compress-page" flat>
+      <PageHead title={t("contextCompress.title")} sub={t("contextCompress.desc")}>
+        <button type="button" className="ins-btn g" disabled={refreshing} onClick={() => { void contextCompressApi.status().then(setStatus, e => setError(String(e))); void loadStats(); }} data-testid="cc-recheck">{t("contextCompress.recheck", "Re-detect")}</button>
+        <MoreMenu testId="cc-more" items={[{ key: "detail", label: t("contextCompress.detail", "Per-tool details…"), onSelect: () => setDetailOpen(true) }]} />
+      </PageHead>
+      {error && <div className="wb-msg err" role="alert">{error}</div>}
+
+      <Readouts
+        testId="cc-readouts"
+        items={[
+          { key: "saved", label: t("contextCompress.ro.saved", "Tokens saved"), value: statsState === "ok" ? formatNumber(allSaved) : "—", sub: rangeLabel },
+          { key: "pct", label: t("contextCompress.statsPct"), value: statsState === "ok" && allIn > 0 ? formatPercent(allSaved / allIn * 100) : "—", sub: t("contextCompress.ro.pctSub", "saved / original") },
+          { key: "money", label: t("contextCompress.ro.money", "Estimated savings"), value: cm ? formatNumber(cm.dollars_saved_lifetime) : "—", sub: t("contextCompress.ro.moneySub", "context-mode lifetime amount") },
+          { key: "tools", label: t("contextCompress.ro.tools", "Tools enabled"), value: `${enabledTools} / 3`, display: true, sub: "RTK · sqz" },
+        ]}
+      />
+
+      <div className="ins-s2">
+        <table className="ins-lt" data-testid="cc-tools-table">
+          <thead>
+            <tr>
+              <th>{t("contextCompress.col.tool", "Tool")}</th>
+              <th>{t("contextCompress.col.status", "Status")}</th>
+              <th>Claude Code</th>
+              <th>Codex</th>
+              <th>{t("contextCompress.col.mount", "Mount point")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style={{ height: 64 }}>
+              <td style={{ whiteSpace: "normal", maxWidth: 360 }}>
+                <b>RTK</b>
+                <span className="sub2">{t("contextCompress.rtkDesc")}</span>
+                {status?.rtk_version && <span className="sub2" data-testid="rtk-sides">
+                  <span data-testid="rtk-side-claude-code">Claude Code: {sideTxt(status.rtk_claude)}</span>{" · "}
+                  <span data-testid="rtk-side-codex">Codex: {sideTxt(status.rtk_codex)}{!status.codex_present && ` · ${t("contextCompress.codexMissing")}`}</span>
+                </span>}
+                {sideErrors.claude && <span className="sub2" style={{ color: "var(--err)" }} data-testid="rtk-error-claude-code">{sideErrors.claude}</span>}
+                {sideErrors.codex && <span className="sub2" style={{ color: "var(--err)" }} data-testid="rtk-error-codex">{sideErrors.codex}</span>}
+              </td>
+              <td>
+                <Tag tone={status?.rtk_version ? "ok" : undefined}><span data-testid="rtk-version" data-version={status?.rtk_version ?? ""} data-state={!status ? "loading" : status.rtk_version ? "installed" : "missing"}>{label(status?.rtk_version ?? null)}</span></Tag>
+                {status && !status.rtk_version && <div style={{ marginTop: 6 }}><button type="button" className="ins-btn" style={{ height: 28 }} disabled={busy} onClick={() => void install("rtk")} data-testid="rtk-install">{t("contextCompress.install")}</button></div>}
+              </td>
+              <td>{status?.rtk_version ? <Switch checked={status.rtk_claude || status.rtk_codex} disabled={busy} onCheckedChange={on => void run(() => contextCompressApi.setRtk(on))} aria-label="RTK" data-testid="rtk-toggle" /> : <Switch checked={false} disabled aria-label="RTK" />}</td>
+              <td>{status?.rtk_version ? <Switch checked={status.rtk_codex} disabled title={t("contextCompress.toggleLinked", "Linked with the Claude Code switch")} aria-label="RTK Codex" data-testid="rtk-linked-codex" /> : <Switch checked={false} disabled aria-label="RTK Codex" />}</td>
+              <td className="wb-mono" style={{ color: "var(--muted-foreground)" }}>{t("contextCompress.rtkMount", "PreToolUse hook")}</td>
+            </tr>
+            <tr style={{ height: 64 }}>
+              <td style={{ whiteSpace: "normal", maxWidth: 360 }}>
+                <b>sqz</b>
+                <span className="sub2">{t("contextCompress.sqzDesc")}</span>
+                {!!status?.sqz_missing.length && <span className="sub2" data-testid="sqz-missing">
+                  {t("contextCompress.sqzMissing")}
+                  <ul style={{ listStyle: "disc", paddingInlineStart: 18 }}>{status.sqz_missing.map(item => <li key={item}>{item}</li>)}</ul>
+                </span>}
+              </td>
+              <td>
+                <Tag tone={status?.sqz_version ? "ok" : undefined}><span data-testid="sqz-version">{label(status?.sqz_version ?? null)}</span></Tag>
+                <span className="sub2">sqz-mcp: {label(status?.sqz_mcp_version ?? null)}</span>
+                {status && (!status.sqz_version || !status.sqz_mcp_version) && <div style={{ marginTop: 6 }}><button type="button" className="ins-btn" style={{ height: 28 }} disabled={busy} onClick={() => void install("sqz")} data-testid="sqz-install">{t("contextCompress.install")}</button></div>}
+              </td>
+              <td>{status?.sqz_version && status.sqz_mcp_version ? <Switch checked={status.sqz_enabled} disabled={busy} onCheckedChange={on => void run(() => contextCompressApi.setSqz(on))} aria-label={t("contextCompress.sqzSwitch")} data-testid="sqz-toggle" /> : <Switch checked={false} disabled aria-label={t("contextCompress.sqzSwitch")} />}</td>
+              <td>—</td>
+              <td className="wb-mono" style={{ color: "var(--muted-foreground)" }}>{t("contextCompress.sqzMount", "PostToolUse · PreCompact")}</td>
+            </tr>
+            <tr style={{ height: 64 }}>
+              <td style={{ whiteSpace: "normal", maxWidth: 360 }}>
+                <b>context-mode</b>
+                <span className="sub2">{t("contextCompress.ctxDescShort", "The plugin intercepts tool output in-session, stores large results in a local knowledge base and sends only a summary to the model.")}</span>
+              </td>
+              <td>—</td>
+              <td><Switch checked={false} disabled aria-label="context-mode" /></td>
+              <td><Switch checked={false} disabled aria-label="context-mode Codex" /></td>
+              <td className="wb-mono" style={{ color: "var(--muted-foreground)" }}>{t("contextCompress.ctxMount", "Claude Code plugin")}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div className="ins-s2" data-testid="cc-overview-stats">
+        <SectionHead
+          title={t("contextCompress.statsTitle")}
+          hint={fetchedAt ? t("contextCompress.statsUpdatedAt", { time: formatDateTime(fetchedAt) }) : undefined}
+          right={<>
+            <Seg value={range} onChange={setRange} label={t("contextCompress.statsRange")} options={[
+              { id: "30", label: t("contextCompress.statsRange30"), testId: "cc-ov-range-30" },
+              { id: "90", label: t("contextCompress.statsRange90"), testId: "cc-ov-range-90" },
+              { id: "all", label: t("contextCompress.statsRangeAll"), testId: "cc-ov-range-all" },
+            ]} />
+            <button type="button" className="ins-btn g" style={{ height: 28 }} disabled={refreshing} onClick={() => void loadStats()} data-testid="cc-ov-refresh">{t("contextCompress.statsRefresh")}</button>
+          </>}
+        />
+        <div className="ins-cols" style={{ marginTop: 6 }}>
+          <div className="lc">
+            <div className="hint" style={{ marginBottom: 6 }}>{t("contextCompress.dailySaved", "Tokens saved per day")}</div>
+            <ChartCard empty={overviewDaily.length === 0}>
+              <ChartContainer config={chartConfig} className="w-full" style={{ height: 200 }}>
+                <ComposedChart data={overviewDaily} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                  <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(5)} tickLine={false} axisLine={false} tickMargin={8} interval={overviewDaily.length > 15 ? Math.ceil(overviewDaily.length / 12) : 0} />
+                  <YAxis width={56} tickLine={false} axisLine={false} tickFormatter={(v: number) => formatNumber(v)}
+                    {...(ovTicks.length > 0 && { ticks: ovTicks, domain: [ovTicks[0], ovTicks[ovTicks.length - 1]] as [number, number] })} />
+                  <ChartsTooltip content={<DailyTooltip />} />
+                  <Bar dataKey="compressed" fill="var(--color-compressed)" radius={[4, 4, 0, 0]} {...drawIn} />
+                </ComposedChart>
+              </ChartContainer>
+            </ChartCard>
+          </div>
+          <div className="vl" />
+          <div className="rc" data-testid="cc-by-tool">
+            <div className="hint" style={{ marginBottom: 8 }}>{t("contextCompress.byTool", "By tool")}</div>
+            {byTool.map(b => (
+              <div key={b.key} style={{ marginBottom: 12 }}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8, fontSize: 14 }}>
+                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.name}</span>
+                  <b className="num">{formatNumber(b.saved)}</b>
+                  <span className="num hint">{b.ratio}</span>
+                </div>
+                <div className="ins-bar" style={{ marginTop: 4 }}><i style={{ width: `${Math.round(b.saved / maxSaved * 100)}%`, background: b.color }} /></div>
+              </div>
+            ))}
+            <div className="hint">{t("contextCompress.byToolNote", "The context-mode ratio comes from its own statistics; RTK and sqz are summed from hook logs.")}</div>
+          </div>
+        </div>
+      </div>
+
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="ins-dlg" data-testid="cc-detail-dialog" aria-describedby={undefined}>
+          <div className="ins-dh"><DialogTitle asChild><h3>{t("contextCompress.statsTitle")}</h3></DialogTitle></div>
+          <div className="ins-db">
+            <Tabs value={pageTab.tab} onValueChange={(v) => pageTab.setTab(v)}>
+              <TabsList>
+                <TabsTrigger value="rtk" data-testid="cc-tab-rtk">RTK</TabsTrigger>
+                <TabsTrigger value="sqz" data-testid="cc-tab-sqz">sqz</TabsTrigger>
+                <TabsTrigger value="ctxmode" data-testid="cc-tab-ctxmode">context-mode</TabsTrigger>
+              </TabsList>
+              <TabsContent value="rtk" className="space-y-4">{card("rtk", rtkTiles, rtkChart)}</TabsContent>
+              <TabsContent value="sqz" className="space-y-4">{card("sqz", sqzTiles, sqzChart)}</TabsContent>
+              <TabsContent value="ctxmode" className="space-y-4">
+                <p className="text-sm text-muted-foreground">{t("contextCompress.ctxDesc")}</p>
+                {card("ctxmode", ctxTiles, contextSessionChart)}
+              </TabsContent>
+            </Tabs>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </InsightPage>
   );
 }

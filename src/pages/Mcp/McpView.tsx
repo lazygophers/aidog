@@ -1,122 +1,159 @@
+import { useEffect, useRef } from "react";
 import type { McpData } from "./useMcpData";
-import { McpRow } from "./primitives";
-import { Button } from "@/components/ui/button";
-import { makeRipple } from "@/utils/motion";
+import { TransportBadge } from "./primitives";
+import { AgentChip } from "./wb";
+import { AGENTS, agentSupported, cmdSummary, descFor } from "./constants";
+import { InsightPage, PageHead, Readouts, SectionHead, TableWrap, Tag } from "@/components/stats/insight";
 import { PiUnsupportedNote } from "@/components/shared";
-import { usePluginOrigins } from "@/components/PluginOrigin";
+import { usePluginOrigins, PluginOriginBadge } from "@/components/PluginOrigin";
+
+/** 客户端缩写（设计稿芯片）。 */
+const AGENT_CODE: Record<string, string> = { "claude-code": "CC", codex: "CX" };
+/** 设计稿里还有 Gemini CLI / OpenCode 两枚芯片；现有 MCP RPC 没有这两个客户端的写入接口，只占位。 */
+const PLACEHOLDER_CODES = ["GM", "OC"];
 
 /**
- * 主列表视图（自原 Mcp.tsx L446-536 外迁）。
- * 顶栏（标题 + 4 个操作按钮）/ 消息条 / 列表（含空态与 loading 态）。
+ * 主列表视图（J3 扩展与工作台稿）：页头 + 读数条 + 服务器细线表格 + 推荐清单。
+ * 扫描导入 / 粘贴导入 / 重新同步 / 添加仍在页头；消息条保留。
  */
 export function McpView({ d }: { d: McpData }) {
   const {
-    t, servers, loading, busyKey, message,
-    openAdd, openScan, handleResync, setPasteOpen, setPasteText, setMessage,
+    t, i18n, servers, loading, busyKey, message,
+    openAdd, openScan, handleResync, setPasteOpen, setPasteText, setMessage, loadRecommended, recommended,
   } = d;
   const origins = usePluginOrigins("servers");
+  const lang = i18n.resolvedLanguage ?? i18n.language ?? "en-US";
+
+  const recOnce = useRef(false);
+  useEffect(() => { if (!recOnce.current) { recOnce.current = true; void loadRecommended(); } }, [loadRecommended]);
+
+  const transports = ["stdio", "http", "sse"].map((k) => [k, servers.filter((s) => s.transport === k).length] as const).filter(([, n]) => n > 0);
+  const agentsUsed = AGENTS.filter((a) => servers.some((s) => s.enabledAgents.includes(a)));
+  const enabledCount = servers.reduce((n, s) => n + s.enabledAgents.length, 0);
+  const installed = new Set(servers.map((s) => s.name));
+  const recs = (recommended ?? []).filter((e) => !installed.has(e.name));
 
   return (
-    <>
-      {/* 顶栏 */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0, color: "var(--text-primary)" }}>
-          {t("mcp.title", "MCP")}
-        </h1>
-        <span style={{ color: "var(--text-tertiary)", fontSize: 14 }}>
-          {t("mcp.subtitle", { count: servers.length, defaultValue: `${servers.length}` })}
-        </span>
-        <div style={{ flex: 1 }} />
-        <Button
-          variant="outline"
-          className="ripple"
-          onClick={(e) => { makeRipple(e); openAdd(); }}
-          disabled={busyKey !== null}
-        >
-          {t("mcp.add", "Add MCP")}
-        </Button>
-        <Button
-          variant="outline"
-          className="ripple"
-          onClick={(e) => { makeRipple(e); setPasteText(""); setMessage(null); setPasteOpen(true); }}
-          disabled={busyKey !== null}
-        >
-          {t("mcp.pasteImport", "Paste JSON")}
-        </Button>
-        <Button
-          variant="outline"
-          className="ripple"
-          onClick={(e) => { makeRipple(e); void handleResync(); }}
-          disabled={busyKey !== null}
-          title={t("mcp.resyncHint", "Rewrite all enabled agent config files from the aidog database, fixing entries polluted by external tools")}
-        >
-          {t("mcp.resync", "Resync")}
-        </Button>
-        <Button
-          className="ripple"
-          onClick={(e) => { makeRipple(e); void openScan(); }}
-          disabled={busyKey !== null}
-        >
-          {t("mcp.scanImport", "Scan & Import")}
-        </Button>
-      </div>
+    <InsightPage testId="mcp-page" flat>
+      <PageHead title={t("mcp.title", "MCP")} sub={t("mcp.pageDesc", "Manage MCP servers for every client in one place and write them to each client config by toggle.")}>
+        <button type="button" className="ins-btn g" disabled={busyKey !== null} onClick={() => void openScan()} data-testid="mcp-scan">{t("mcp.scanImport", "Scan & Import")}</button>
+        <button type="button" className="ins-btn g" disabled={busyKey !== null} onClick={() => { setPasteText(""); setMessage(null); setPasteOpen(true); }} data-testid="mcp-paste">{t("mcp.pasteImport", "Paste JSON")}</button>
+        <button type="button" className="ins-btn g" disabled={busyKey !== null} onClick={() => void handleResync()} title={t("mcp.resyncHint", "Rewrite all enabled agent config files from the aidog database, fixing entries polluted by external tools")} data-testid="mcp-resync">{t("mcp.resync", "Resync")}</button>
+        <button type="button" className="ins-btn" disabled={busyKey !== null} onClick={openAdd} data-testid="mcp-add"><span aria-hidden>+ </span>{t("mcp.add", "Add MCP")}</button>
+      </PageHead>
+
+      <Readouts
+        testId="mcp-readouts"
+        items={[
+          { key: "srv", label: t("mcp.ro.servers", "Servers"), value: servers.length, sub: transports.map(([k, n]) => `${k} ${n}`).join(" · ") || "—" },
+          { key: "agents", label: t("mcp.ro.agents", "Clients written"), value: agentsUsed.length, sub: agentsUsed.map((a) => t(`mcp.agent.${a}`, a)).join(" · ") || "—" },
+          { key: "on", label: t("mcp.ro.enabled", "Enabled entries"), value: enabledCount, sub: t("mcp.ro.enabledSub", "server × client") },
+          { key: "sync", label: t("mcp.ro.sync", "Config sync"), value: "—", display: true, sub: t("mcp.ro.syncSub", "No last-reconcile time yet") },
+        ]}
+      />
 
       <PiUnsupportedNote
         reasonKey="pi.unsupportedMcp"
         reasonFallback="pi deliberately ships no built-in MCP; capabilities come from TypeScript extensions, so there is no MCP config file to write."
       />
 
-      {/* 消息条 */}
-      {message && (
-        <div
-          style={{
-            padding: "8px 12px",
-            borderRadius: 8,
-            border: `1px solid ${message.kind === "ok" ? "var(--success)" : "var(--danger)"}`,
-            background: "var(--bg-elevated)",
-            color: message.kind === "ok" ? "var(--success)" : "var(--danger)",
-            fontSize: 14,
-          }}
-        >
-          {message.text}
-        </div>
-      )}
+      {message && <div className={`wb-msg ${message.kind}`} role={message.kind === "err" ? "alert" : "status"} data-testid="mcp-message">{message.text}</div>}
 
-      {/* 列表 */}
-      {loading ? (
-        <div style={{ color: "var(--text-tertiary)", fontSize: 14 }}>
-          {t("common.loading", "Loading...")}
-        </div>
-      ) : servers.length === 0 ? (
-        <div
-          style={{
-            padding: 32,
-            textAlign: "center",
-            color: "var(--text-tertiary)",
-            fontSize: 14,
-            border: "1px dashed var(--border)",
-            borderRadius: 12,
-          }}
-        >
-          {t("mcp.empty", "No MCP yet. Click \"Scan & Import\" to pull from agent configs.")}
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {servers.map((srv, idx) => (
-            <McpRow
-              key={srv.name}
-              srv={srv}
-              idx={idx}
-              busyKey={busyKey}
-              origin={origins[srv.name]}
-              onToggle={d.handleToggle}
-              onEdit={() => d.openEdit(srv)}
-              onDelete={() => d.setDeleteTarget(srv)}
-              onShare={() => void d.handleShare(srv)}
-            />
-          ))}
+      <div className="ins-s2">
+        {loading ? (
+          <div className="ins-empty">{t("common.loading", "Loading...")}</div>
+        ) : servers.length === 0 ? (
+          <div className="ins-empty" data-testid="mcp-empty">{t("mcp.empty", "No MCP yet. Click \"Scan & Import\" to pull from agent configs.")}</div>
+        ) : (
+          <TableWrap>
+            <table className="ins-lt" data-testid="mcp-table">
+              <thead>
+                <tr>
+                  <th>{t("mcp.col.name", "Name")}</th>
+                  <th>{t("mcp.col.cmd", "Command / URL")}</th>
+                  <th>{t("mcp.col.agents", "Enabled for")}</th>
+                  <th className="r">{t("mcp.col.actions", "Actions")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {servers.map((srv) => {
+                  const envKeys = Object.entries({ ...srv.headers, ...srv.env });
+                  return (
+                    <tr key={srv.name} data-testid={`mcp-row-${srv.name}`} style={{ height: 56 }}>
+                      <td style={{ verticalAlign: "middle" }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                          <b style={{ fontWeight: 600, maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "inline-block" }} title={srv.name}>{srv.name}</b>
+                          <TransportBadge transport={srv.transport} />
+                          <PluginOriginBadge plugin={origins[srv.name]} testId={`mcp-plugin-${srv.name}`} />
+                        </span>
+                      </td>
+                      <td style={{ verticalAlign: "middle" }}>
+                        <span className="wb-cmd" title={cmdSummary(srv)}>{cmdSummary(srv)}</span>
+                        {envKeys.length > 0 && (
+                          <span className="wb-lock" title={envKeys.map(([k, v]) => `${k}=${v}`).join("\n")}>
+                            <svg width="12" height="12" viewBox="0 0 15 15" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden><rect x="3" y="6.5" width="9" height="6.5" rx="1.5" /><path d="M5 6.5V5a2.5 2.5 0 0 1 5 0v1.5" /></svg>
+                            {envKeys.map(([k, v]) => `${k} = ${v}`).join(" · ")}
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ verticalAlign: "middle" }}>
+                        <span className="wb-ag">
+                          {AGENTS.map((agent) => {
+                            const on = srv.enabledAgents.includes(agent);
+                            const supported = agentSupported(srv.transport, agent);
+                            return (
+                              <AgentChip
+                                key={agent}
+                                code={AGENT_CODE[agent]}
+                                on={on}
+                                disabled={!supported}
+                                busy={busyKey === `${srv.name}::${agent}`}
+                                testId={`mcp-toggle-${srv.name}-${agent}`}
+                                title={!supported ? t("mcp.unsupportedTransportTip", { transport: srv.transport, defaultValue: "{{transport}} unsupported" }) : t(`mcp.agent.${agent}`, agent)}
+                                onClick={() => d.handleToggle(srv, agent)}
+                              />
+                            );
+                          })}
+                          {PLACEHOLDER_CODES.map((c) => <AgentChip key={c} code={c} on={false} disabled title="—" />)}
+                        </span>
+                      </td>
+                      <td className="r" style={{ verticalAlign: "middle" }}>
+                        <span className="wb-act">
+                          <button type="button" data-testid={`mcp-share-${srv.name}`} onClick={() => void d.handleShare(srv)}>{t("mcp.share", "Share")}</button>
+                          <button type="button" data-testid={`mcp-edit-${srv.name}`} disabled={busyKey?.startsWith(`edit::${srv.name}`) ?? false} onClick={() => d.openEdit(srv)}>{t("mcp.edit", "Edit")}</button>
+                          <button type="button" className="dg" data-testid={`mcp-del-${srv.name}`} disabled={busyKey?.startsWith(`del::${srv.name}`) ?? false} onClick={() => d.setDeleteTarget(srv)}>{t("common.delete", "Delete")}</button>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </div>
+
+      {recs.length > 0 && (
+        <div className="ins-s2" data-testid="mcp-recommended">
+          <SectionHead title={t("mcp.recTitle", "Recommended")} hint={t("mcp.recHint", "Common MCP servers; install to write them to the chosen clients.")} />
+          <TableWrap>
+            <table className="ins-lt">
+              <tbody>
+                {recs.map((e) => (
+                  <tr key={e.name} data-recommended={e.name}>
+                    <td className="wb-mono" style={{ fontWeight: 600, width: 260 }}>{e.name}</td>
+                    <td className="ell" style={{ maxWidth: 520, color: "var(--muted-foreground)" }}>{descFor(e, lang)}</td>
+                    <td className="r"><Tag>{e.transport}</Tag></td>
+                    <td className="r" style={{ width: 90 }}>
+                      <button type="button" className="ins-btn g" style={{ height: 28 }} data-testid={`mcp-install-${e.name}`} onClick={() => { openAdd(); d.pickRecommended(e); }}>{t("mcp.install", "Install")}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
         </div>
       )}
-    </>
+    </InsightPage>
   );
 }
