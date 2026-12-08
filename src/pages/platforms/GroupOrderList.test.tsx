@@ -27,10 +27,8 @@ describe("GroupOrderList", () => {
   const editing = { id: 2 } as never;
   it("member row: down moves to the next position (priority = position + 1), up is disabled at the top", async () => {
     render(<GroupOrderList editing={editing} groupDetails={[gd(7, "G7", [1, 2, 3])]} joinGroupIds={[7]} onToggle={vi.fn()} t={t} />);
-    expect(screen.getByTestId("group-row-7")).toHaveTextContent("#2 of 3");
     fireEvent.click(screen.getByTestId("group-down-7"));
     await waitFor(() => expect(reorderPlatforms).toHaveBeenCalledWith(7, [1, 3, 2]));
-    expect(screen.getByTestId("group-row-7")).toHaveTextContent("#3 of 3");
     expect(screen.getByTestId("group-down-7")).toBeDisabled();
   });
 
@@ -40,15 +38,15 @@ describe("GroupOrderList", () => {
     await waitFor(() => expect(setPlatformLevelPriority).toHaveBeenCalledWith(7, 2, 6));
   });
 
-  it("P stepper moves to that position", async () => {
+  it("no P stepper or position text is rendered", () => {
     render(<GroupOrderList editing={editing} groupDetails={[gd(7, "G7", [1, 2, 3])]} joinGroupIds={[7]} onToggle={vi.fn()} t={t} />);
-    fireEvent.click(screen.getByTestId("group-pos-7-dec"));
-    await waitFor(() => expect(reorderPlatforms).toHaveBeenCalledWith(7, [2, 1, 3]));
+    expect(screen.queryByTestId("group-pos-7-dec")).toBeNull();
+    expect(screen.getByTestId("group-row-7").textContent).not.toMatch(/P\d|#\d of/);
   });
 
-  it("newly ticked group previews L5 and P = max + 1 without calling the API", () => {
+  it("newly ticked group previews L5 (no P) without calling the API", () => {
     render(<GroupOrderList editing={editing} groupDetails={[gd(8, "G8", [1, 3])]} joinGroupIds={[8]} onToggle={vi.fn()} t={t} />);
-    expect(screen.getByTestId("group-pending-8")).toHaveTextContent("L5 · P3");
+    expect(screen.getByTestId("group-pending-8")).toHaveTextContent("L5");
     expect(reorderPlatforms).not.toHaveBeenCalled();
   });
 

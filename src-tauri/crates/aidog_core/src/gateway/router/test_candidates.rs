@@ -998,9 +998,9 @@ async fn failover_prefers_coding_plan_over_priority() {
     assert_eq!(set.candidates[1].platform.id, non.id);
 }
 
-/// Failover 同 bucket 内 priority 不变：两个 coding plan 平台仍按 priority 升序。
+/// Failover 同 bucket 内 priority 不参与调度：两个 coding plan 平台其余键全平局 → 平台 id 升序。
 #[tokio::test]
-async fn failover_intra_coding_plan_bucket_keeps_priority() {
+async fn failover_intra_coding_plan_bucket_ignores_priority() {
     let db = mk_test_db().await;
     let cp_a = mk_db_platform_cp(&db, "cp-a").await;
     let cp_b = mk_db_platform_cp(&db, "cp-b").await;
@@ -1020,7 +1020,7 @@ async fn failover_intra_coding_plan_bucket_keeps_priority() {
     )
     .await
     .expect("create group");
-    // cp_b priority 更优(0) → 应排 cp_a(1) 之前（桶内 priority 升序）
+    // cp_b priority 更优(0)，但 P 不参与调度 → 仍按 id 升序 cp_a 在前
     let inputs = vec![
         GroupPlatformInput {
             platform_id: cp_a.id,
@@ -1052,10 +1052,10 @@ async fn failover_intra_coding_plan_bucket_keeps_priority() {
         .await
         .expect("ok");
     assert_eq!(
-        set.candidates[0].platform.id, cp_b.id,
-        "intra-bucket priority asc preserved"
+        set.candidates[0].platform.id, cp_a.id,
+        "intra-bucket: priority ignored, platform id asc"
     );
-    assert_eq!(set.candidates[1].platform.id, cp_a.id);
+    assert_eq!(set.candidates[1].platform.id, cp_b.id);
 }
 
 /// LoadBalance 混合分组：coding plan bucket 整体在前；bucket 内加权随机不变。
@@ -1321,9 +1321,9 @@ async fn failover_prefers_earliest_expiry_within_same_priority() {
     );
 }
 
-/// expires_at=0（永不过期）排在所有有期限平台之后，即便 priority 更优也不跨 priority。
+/// expires_at=0（永不过期）排在所有有期限平台之后，即便 priority 更优（P 不参与调度）。
 #[tokio::test]
-async fn failover_priority_dominates_over_expiry_in_db() {
+async fn failover_expiry_dominates_priority_in_db() {
     let db = mk_test_db().await;
     let now = db::now();
     // 永不过期但 priority 更优(0) vs 快过期但 priority 较差(1)
@@ -1377,12 +1377,12 @@ async fn failover_priority_dominates_over_expiry_in_db() {
     let set = select_candidates_for_test(&db, &g, "claude-opus-4-8", Some(&ctx), RequestKind::Chat)
         .await
         .expect("ok");
-    // priority 主序：p_noexp(0) 居首，即便永不过期；expires_at 不跨 priority
+    // P 不参与调度：快过期的 p_expiring 居首
     assert_eq!(
-        set.candidates[0].platform.id, p_noexp.id,
-        "priority dominates over expiry"
+        set.candidates[0].platform.id, p_expiring.id,
+        "expiry dominates; priority ignored"
     );
-    assert_eq!(set.candidates[1].platform.id, p_expiring.id);
+    assert_eq!(set.candidates[1].platform.id, p_noexp.id);
 }
 
 /// 已过期平台（now >= expires_at）被 candidate_state 过滤，不参与本需求优先调度。

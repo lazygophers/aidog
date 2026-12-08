@@ -266,90 +266,75 @@ fn expiry_sort_key_zero_maps_to_max() {
     assert_eq!(expiry_sort_key(i64::MAX), i64::MAX);
 }
 
+fn rem_key(remaining: Option<f64>) -> PaceSmartKey {
+    PaceSmartKey { reset_at: None, remaining }
+}
+
+// 同档（level_priority）内：快过期先 → 剩余比例大先（无数据排后）→ 平台 id 升序；P（priority）不参与。
+
 #[test]
-fn failover_sorts_by_expiry_asc_within_same_priority() {
-    // 同 level_priority / priority 的三平台，仅 expires_at 不同：
-    // p1: 永不过期(0) / p2: 远未来 / p3: 近未来（快过期）
-    // 期望升序：p3（近）→ p2（远）→ p1（永不过期，末尾）
-    let gp1 = mk_gp_exp(1, 1, 0, 0);
-    let gp2 = mk_gp_exp(2, 1, 0, 10_000_000_000);
-    let gp3 = mk_gp_exp(3, 1, 0, 1_000_000_000);
+fn failover_expiry_first_ignoring_priority() {
+    let gp1 = mk_gp_exp(1, 1, 0, 0); // 永不过期，P 最优
+    let gp2 = mk_gp_exp(2, 1, 9, 10_000_000_000);
+    let gp3 = mk_gp_exp(3, 1, 5, 1_000_000_000);
     let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2, &gp3];
-    v.sort_by_key(|gp| {
-        (
-            std::cmp::Reverse(gp.level_priority),
-            gp.priority,
-            expiry_sort_key(gp.platform.expires_at),
-        )
-    });
-    assert_eq!(
-        v.iter().map(|g| g.platform.id).collect::<Vec<_>>(),
-        vec![3, 2, 1],
-        "expires_at 升序：快过期先（3），远未来次（2），永不过期末（1）"
-    );
+    order_failover(&mut v, &HashMap::new());
+    assert_eq!(ids(&v), vec![3, 2, 1], "快过期先，永不过期末，P 不参与");
 }
 
 #[test]
-fn failover_priority_dominates_expiry() {
-    // priority 主序不变：priority 更优(0) 的平台即便永不过期，仍排在 priority 较差(1) 但快过期平台之前。
-    // 即 expires_at 仅在同 priority 内生效（prd 边界决策 3）。
-    let gp_p0_noexp = mk_gp_exp(1, 1, 0, 0); // priority 0, 永不过期
-    let gp_p1_expiring = mk_gp_exp(2, 1, 1, 1_000); // priority 1, 快过期
-    let mut v: Vec<&GroupPlatformDetail> = vec![&gp_p1_expiring, &gp_p0_noexp];
-    v.sort_by_key(|gp| {
-        (
-            std::cmp::Reverse(gp.level_priority),
-            gp.priority,
-            expiry_sort_key(gp.platform.expires_at),
-        )
-    });
-    assert_eq!(
-        v.iter().map(|g| g.platform.id).collect::<Vec<_>>(),
-        vec![1, 2],
-        "priority 主序：p0 永不过期仍先于 p1 快过期（expires_at 不跨 priority）"
-    );
+fn failover_level_priority_still_dominates() {
+    let gp1 = mk_gp_lp(1, 1, 0, 3);
+    let gp2 = mk_gp_lp(2, 1, 9, 8);
+    let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2];
+    order_failover(&mut v, &HashMap::new());
+    assert_eq!(ids(&v), vec![2, 1], "L 高者先");
 }
 
 #[test]
-fn failover_same_expiry_falls_through_to_stable_order() {
-    // 同 priority + 同 expires_at → 排序键全平局，Rust sort 稳定 → 保持入参相对序。
-    let gp_a = mk_gp_exp(1, 1, 0, 5_000);
-    let gp_b = mk_gp_exp(2, 1, 0, 5_000);
-    let gp_c = mk_gp_exp(3, 1, 0, 5_000);
-    let mut v: Vec<&GroupPlatformDetail> = vec![&gp_a, &gp_b, &gp_c];
-    v.sort_by_key(|gp| {
-        (
-            std::cmp::Reverse(gp.level_priority),
-            gp.priority,
-            expiry_sort_key(gp.platform.expires_at),
-        )
-    });
-    assert_eq!(
-        v.iter().map(|g| g.platform.id).collect::<Vec<_>>(),
-        vec![1, 2, 3],
-        "同 priority + 同 expires_at → 稳定保持入参序（prd 边界决策 4）"
-    );
+fn failover_same_expiry_prefers_more_remaining_then_data_over_none() {
+    let gp1 = mk_gp_exp(1, 1, 0, 5_000); // 无数据
+    let gp2 = mk_gp_exp(2, 1, 9, 5_000); // 剩 0.2
+    let gp3 = mk_gp_exp(3, 1, 5, 5_000); // 剩 0.8
+    let keys = HashMap::from([(2, rem_key(Some(0.2))), (3, rem_key(Some(0.8)))]);
+    let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2, &gp3];
+    order_failover(&mut v, &keys);
+    assert_eq!(ids(&v), vec![3, 2, 1], "剩余多者先，无数据排有数据之后");
 }
 
 #[test]
-fn failover_mixed_expiry_zero_at_end_within_priority() {
-    // 混合场景：同 priority 内，有期限平台（不论快慢）均排在 expires_at=0 之前。
-    let gp_noexp = mk_gp_exp(1, 1, 5, 0); // 永不过期
-    let gp_far = mk_gp_exp(2, 1, 5, 99_999_999_999); // 远未来
-    let gp_near = mk_gp_exp(3, 1, 5, 1_111); // 近未来
-    let mut v: Vec<&GroupPlatformDetail> = vec![&gp_noexp, &gp_far, &gp_near];
-    v.sort_by_key(|gp| {
-        (
-            std::cmp::Reverse(gp.level_priority),
-            gp.priority,
-            expiry_sort_key(gp.platform.expires_at),
-        )
-    });
-    assert_eq!(
-        v.iter().map(|g| g.platform.id).collect::<Vec<_>>(),
-        vec![3, 2, 1],
-        "有期限 升序（3 近 → 2 远）→ 永不过期末（1）"
-    );
+fn failover_full_tie_falls_to_platform_id_asc() {
+    let gp1 = mk_gp_exp(1, 1, 7, 5_000);
+    let gp2 = mk_gp_exp(2, 1, 3, 5_000);
+    let gp3 = mk_gp_exp(3, 1, 0, 5_000);
+    let mut v: Vec<&GroupPlatformDetail> = vec![&gp3, &gp1, &gp2];
+    order_failover(&mut v, &HashMap::new());
+    assert_eq!(ids(&v), vec![1, 2, 3], "全平局按平台 id 升序，与入参序和 P 无关");
+}
+
+#[test]
+fn usage_full_tie_falls_to_platform_id_asc() {
+    // 计数 / 权重 / 过期全同：与入参序、P 无关，按平台 id 升序
+    let gp1 = mk_gp(1, 1, 7);
+    let gp2 = mk_gp(2, 1, 0);
+    let mut v: Vec<&GroupPlatformDetail> = vec![&gp2, &gp1];
+    order_usage(&mut v, &HashMap::new());
+    assert_eq!(ids(&v), vec![1, 2]);
+}
+
+#[test]
+fn rotate_tier_is_level_only_and_presorted() {
+    // 同 L、P 各异：同一档一起轮换；轮换前先排成 快过期 → 剩余多 → id。
+    let gp1 = mk_gp_exp(1, 1, 9, 0);
+    let gp2 = mk_gp_exp(2, 1, 0, 1_000);
+    let gp3 = mk_gp_exp(3, 1, 5, 0);
+    let keys = HashMap::from([(1, rem_key(Some(0.1))), (3, rem_key(Some(0.9)))]);
+    let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2, &gp3];
+    order_rotate(&mut v, 0, &keys);
+    assert_eq!(ids(&v), vec![2, 3, 1], "预排：2(快过期) → 3(余多) → 1");
+    let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2, &gp3];
+    order_rotate(&mut v, 1, &keys);
+    assert_eq!(ids(&v), vec![3, 1, 2], "P 不分档，整档轮换");
 }
 
 // ── LoadBalance 同权重档内 expiry tiebreak（基础重试序，不影响加权随机选首） ──
@@ -553,31 +538,31 @@ fn rotate_same_tier_cycles_by_offset() {
     let gp3 = mk_gp(3, 1, 0);
     // 同档（level_priority / priority 全同）：offset 0/1/2 依次轮换
     let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2, &gp3];
-    order_rotate(&mut v, 0);
+    order_rotate(&mut v, 0, &HashMap::new());
     assert_eq!(ids(&v), vec![1, 2, 3], "offset 0 keeps order");
     let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2, &gp3];
-    order_rotate(&mut v, 1);
+    order_rotate(&mut v, 1, &HashMap::new());
     assert_eq!(ids(&v), vec![2, 3, 1], "offset 1 rotates left by 1");
     let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2, &gp3];
-    order_rotate(&mut v, 2);
+    order_rotate(&mut v, 2, &HashMap::new());
     assert_eq!(ids(&v), vec![3, 1, 2], "offset 2 rotates left by 2");
     let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2, &gp3];
-    order_rotate(&mut v, 3);
+    order_rotate(&mut v, 3, &HashMap::new());
     assert_eq!(ids(&v), vec![1, 2, 3], "offset wraps modulo len");
 }
 
 #[test]
 fn rotate_preserves_tier_order_between_tiers() {
-    // 两档：档 1 = (lp 5, prio 0) 的 p1/p2，档 2 = (lp 5, prio 1) 的 p3。
+    // 两档：档 1 = lp 5 的 p1/p2，档 2 = lp 3 的 p3。
     // 档间顺序固定，档内各自轮换。
     let gp1 = mk_gp(1, 1, 0);
     let gp2 = mk_gp(2, 1, 0);
-    let gp3 = mk_gp(3, 1, 1);
+    let gp3 = mk_gp_lp(3, 1, 0, 3);
     let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2, &gp3];
-    order_rotate(&mut v, 1);
+    order_rotate(&mut v, 1, &HashMap::new());
     assert_eq!(ids(&v), vec![2, 1, 3], "tier1 rotates, tier2 pinned");
     let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2, &gp3];
-    order_rotate(&mut v, 2);
+    order_rotate(&mut v, 2, &HashMap::new());
     assert_eq!(ids(&v), vec![1, 2, 3], "tier1 wraps at 2 members");
 }
 
@@ -587,7 +572,7 @@ fn rotate_ignores_weight_and_expiry() {
     let gp1 = mk_gp_exp(1, 9, 0, 100);
     let gp2 = mk_gp_exp(2, 1, 0, 0);
     let mut v: Vec<&GroupPlatformDetail> = vec![&gp1, &gp2];
-    order_rotate(&mut v, 1);
+    order_rotate(&mut v, 1, &HashMap::new());
     assert_eq!(ids(&v), vec![2, 1], "strict rotation ignores weight/expiry");
 }
 

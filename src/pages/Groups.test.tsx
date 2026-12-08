@@ -149,7 +149,7 @@ describe("GroupsEmbedded — 列表→详情全链", () => {
     expect(screen.getByText("Work")).toBeTruthy();
   });
 
-  it("J2c：列表芯片 P 步进 → reorderPlatforms（priority = 位置 + 1）；L 步进 → setPlatformLevelPriority", async () => {
+  it("J2c：列表芯片只有 L 步进器 → setPlatformLevelPriority；无 P 步进器", async () => {
     render(<GroupsEmbedded onToast={() => {}} />);
     const section = await waitFor(() => {
       const found = document.querySelector<HTMLElement>("[data-group-id='1']");
@@ -159,8 +159,7 @@ describe("GroupsEmbedded — 列表→详情全链", () => {
     if (section.getAttribute("data-expanded") !== "true") fireEvent.click(section.querySelector("[data-testid='group-section-chev']")!);
     const row = section.querySelector<HTMLElement>("[data-platform-id='11']")!;
     fireEvent.click(row.querySelector("[data-testid='row-lp-chip']")!);
-    fireEvent.click(screen.getByTestId("row-priority-inc"));
-    await waitFor(() => expect(groupDetailApi.reorderPlatforms).toHaveBeenCalledWith(1, [12, 11]));
+    expect(screen.queryByTestId("row-priority-inc")).toBeNull();
     fireEvent.click(screen.getByTestId("row-level-inc"));
     await waitFor(() => expect(apiMocks.setLevelPriority).toHaveBeenCalledWith(1, 11, expect.any(Number)));
   });

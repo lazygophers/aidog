@@ -1,4 +1,4 @@
-// PlatformRow — J2c「J2b 平台行」：序号 + L·P 芯片 | 名称与标签 | 额度 / 限频 / 高峰期三列 | 延迟 | 操作；
+// PlatformRow — J2c「J2b 平台行」：序号 + L 芯片 | 名称与标签 | 额度 / 限频 / 高峰期三列 | 延迟 | 操作；
 // 折叠态不出现模型信息，模型只在展开面板的 8 槽位网格里（点格编辑）。≤1360px 折成两行（样式见 prow.css）。
 import { useMemo } from "react";
 import type { TFunction } from "i18next";
@@ -38,14 +38,14 @@ function hhmm(ms: number): string {
 
 
 
-/** 平台在某个分组里的位置（L / P / 路由方式），供芯片、展开面板「各组优先级」、按平台看使用。 */
+/** 平台在某个分组里的档位 L 与路由方式，供芯片、展开面板「各组优先级」、按平台看使用。 */
 export interface GroupLp {
   gid: number;
   name: string;
   mode: RoutingMode;
   level: number;
+  /** 列表里的显示序号（行首序号、「也在 X #n」），不参与调度。 */
   position: number;
-  total: number;
 }
 
 /** 未分组段列头，与行 grid 同列宽（≤1360px 折成两行时隐藏，由各列自带小标题代替）。 */
@@ -53,7 +53,7 @@ export function PlatformRowCols({ t, riseDelay, byPlatform }: { t: TFunction; ri
   return (
     <div className="prow2-c"><div data-testid="platform-row-cols" className={`prow2-grid prow2-cols${byPlatform ? " prow2-byplat" : ""}${riseDelay != null ? " aidog-anim-rise" : ""}`}
       style={{ ...(riseDelay != null ? { animationDelay: `${riseDelay}ms` } : {}) }}>
-      <span /><span>{byPlatform ? t("group.col.groupLp", "Group · L · P") : t("group.col.orderLp", "Order · L · P")}</span>
+      <span /><span>{byPlatform ? t("group.col.groupLp", "Group · L") : t("group.col.orderLp", "Order · L")}</span>
       <span>{t("platform.col.name", "Platform")}</span>
       <span className="prow2-metrics">
         <span>{t("platform.col.quota", "Quota")}</span>
@@ -84,16 +84,15 @@ export interface PlatformRowProps {
   t: TFunction;
   lang: string;
   lead?: React.ReactNode;
-  /** 当前分组上下文（组内视图）：序号 + L·P 芯片 + 角色文字。 */
+  /** 当前分组上下文（组内视图）：序号 + L 芯片 + 角色文字。 */
   currentGid?: number;
-  /** 平台所属全部分组（L / P / 路由方式）：芯片、「各组优先级」、按平台看列表。 */
+  /** 平台所属全部分组（L / 路由方式）：芯片、「各组优先级」、按平台看列表。 */
   groupsOf?: GroupLp[];
   /** 序号下方的角色文字（首选 / 备选 / 分流占比），由分组头按路由方式算好。 */
   roleText?: string;
-  /** 按平台看：用「所属分组 · 档位 L · 优先 P」列替代序号。 */
+  /** 按平台看：用「所属分组 · 档位 L」列替代序号。 */
   byPlatform?: boolean;
   onGroupLevelChange?: (gid: number, v: number) => void;
-  onGroupPositionChange?: (gid: number, v: number) => void;
   /** 展开面板槽位格保存（整体覆盖 models）；不传则槽位格只读。 */
   onSaveModels?: (p: Platform, models: PlatformModels) => Promise<void> | void;
   onSelect?: () => void;
@@ -135,7 +134,7 @@ const tdStyle: React.CSSProperties = { padding: "5px 8px 5px 0", borderTop: "1px
 export function PlatformRow({
   platform: p, usage: u, quotaRaw, quotaPreferReal, lastTest, manualResult, testing, onRefreshQuota, refreshing,
   riseDelay, expanded, selecting, selected, levelPriority, showLastOutcome,
-  t, lang, lead, currentGid, groupsOf, roleText, byPlatform, onGroupLevelChange, onGroupPositionChange, onSaveModels,
+  t, lang, lead, currentGid, groupsOf, roleText, byPlatform, onGroupLevelChange, onSaveModels,
   onSelect, onToggleExpanded, onToggle,
   onEdit, onDetail, onShare, onDuplicate, onViewLogs, onQuickTest, onCustomTest, onDelete, onLevelPriorityChange,
 }: PlatformRowProps) {
@@ -198,11 +197,10 @@ export function PlatformRow({
   );
 
   const cur = groupsOf?.find(g => g.gid === currentGid);
-  const effectText = (g: GroupLp) =>
-    `${t("group.lp.effectPos", "Now #{{pos}} of {{total}} in this group.", { pos: g.position, total: g.total })} ${routingModeDesc(t, g.mode)}`;
+  const effectText = (g: GroupLp) => routingModeDesc(t, g.mode);
   const chipFor = (g: GroupLp) => (
-    <LpChip key={g.gid} level={g.level} position={g.position} total={g.total} effect={effectText(g)} t={t}
-      onLevel={(v) => onGroupLevelChange?.(g.gid, v)} onPosition={(v) => onGroupPositionChange?.(g.gid, v)} />
+    <LpChip key={g.gid} level={g.level} effect={effectText(g)} t={t}
+      onLevel={(v) => onGroupLevelChange?.(g.gid, v)} />
   );
   const otherGroups = (groupsOf ?? []).filter(g => g.gid !== currentGid);
 
@@ -247,7 +245,7 @@ export function PlatformRow({
             )
             : lead}
         </span>
-        {/* 列 2：序号 + L·P 芯片（组内视图）/ 所属分组芯片列表（按平台看） */}
+        {/* 列 2：序号 + L 芯片（组内视图）/ 所属分组芯片列表（按平台看） */}
         <span className="prow2-order" data-testid="row-order" onClick={e => e.stopPropagation()}>
           {byPlatform ? (
             <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
@@ -555,7 +553,7 @@ export function PlatformRow({
             <div data-testid="row-detail-groups" style={{ marginTop: 14 }}>
               <div style={{ fontSize: 14, marginBottom: 6 }}>
                 <b style={{ fontWeight: 650 }}>{t("group.lp.sectionTitle", "Priority in each group")}</b>
-                <span style={{ color: "var(--text-tertiary)", marginLeft: 8 }}>{t("group.lp.sectionHint", "Tier L descending, then P ascending; click L · P to edit")}</span>
+                <span style={{ color: "var(--text-tertiary)", marginLeft: 8 }}>{t("group.lp.sectionHint", "Tier L descending; click L to edit")}</span>
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {(groupsOf ?? []).map(g => (

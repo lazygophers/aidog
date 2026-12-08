@@ -190,7 +190,7 @@ describe("GroupListItem — J2c 分组头与 L·P 芯片", () => {
     platforms: plats.map((p, i) => ({ platform: { id: p.id, status: "enabled" }, priority: i + 1, weight: 1, level_priority: 8 - i })),
     model_mappings: [],
   } as never as GroupDetail;
-  const membership = new Map(plats.map((p, i) => [p.id, [{ gid: 3, name: "g", mode: "health_aware" as const, level: 8 - i, position: i + 1, total: 3 }]]));
+  const membership = new Map(plats.map((p, i) => [p.id, [{ gid: 3, name: "g", mode: "health_aware" as const, level: 8 - i, position: i + 1 }]]));
 
   it("分组头：令牌脱敏 + 用途 + 优先级如何生效（随路由方式）+ 今日三数 + 汇总可用数", () => {
     const usage = { today_requests: 200, today_success: 190 } as never;
@@ -204,16 +204,14 @@ describe("GroupListItem — J2c 分组头与 L·P 芯片", () => {
     expect(screen.getByTestId("group-avail").textContent).toBeTruthy();
   });
 
-  it("芯片：L 步进 → onSetLevelPriority(gid,pid,v)；P 步进 → onSetPosition(gid,pid,pos)", () => {
+  it("芯片：L 步进 → onSetLevelPriority(gid,pid,v)；无 P 步进器", () => {
     const onSetLevelPriority = vi.fn();
-    const onSetPosition = vi.fn();
-    render(<GroupListItem {...baseProps} platforms={plats} detail={det} membership={membership} onSetLevelPriority={onSetLevelPriority} onSetPosition={onSetPosition} />);
+    render(<GroupListItem {...baseProps} platforms={plats} detail={det} membership={membership} onSetLevelPriority={onSetLevelPriority} />);
     const row2 = document.querySelector('[data-platform-id="2"]')!;
     fireEvent.click(row2.querySelector('[data-testid="row-lp-chip"]')!);
     fireEvent.click(screen.getByTestId("row-level-dec"));
     expect(onSetLevelPriority).toHaveBeenCalledWith(3, 2, 6);
-    fireEvent.click(screen.getByTestId("row-priority-inc"));
-    expect(onSetPosition).toHaveBeenCalledWith(3, 2, 3);
+    expect(screen.queryByTestId("row-priority-inc")).toBeNull();
   });
 
   it("路由方式下拉：选「故障转移」→ onSetRoutingMode(gid, mode)", async () => {

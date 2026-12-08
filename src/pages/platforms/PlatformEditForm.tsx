@@ -81,7 +81,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
     ...(showRateLimits ? [{ id: "ratelimits", label: t("platform.edit.secRateLimits", "Rate limits"), desc: t("platform.edit.descRateLimits", "Concurrency, RPM, TPM and per-model rules; scheduling excludes the platform when exceeded.") }] : []),
     ...(showPeak ? [{ id: "peak", label: t("platform.edit.secPeak", "Peak hours"), desc: t("platform.edit.descPeak", "Peak windows with price multipliers and the disable-during-peak switch.") }] : []),
     ...(showModels ? [{ id: "models", label: t("platform.edit.secModels", "Model slots"), desc: t("platform.edit.descModels", "Pick the upstream model per request category; time-based switching and direct models.") }] : []),
-    { id: "groups", label: t("platform.edit.secGroups", "Groups & order"), desc: t("platform.edit.descGroups", "Tick the groups this platform joins; adjust order, tier L and in-group priority P.") },
+    { id: "groups", label: t("platform.edit.secGroups", "Groups & order"), desc: t("platform.edit.descGroups", "Tick the groups this platform joins; adjust order and tier L.") },
   ];
   useResetScrollOnMount();
   const [active, setActive] = useActiveSection(sections.map((x) => x.id));

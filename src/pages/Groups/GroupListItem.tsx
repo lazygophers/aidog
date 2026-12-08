@@ -38,9 +38,9 @@ function maskToken(k: string): string {
 
 /** 「优先级如何生效」：三种主路由方式有专属说明，其余沿用路由方式说明。 */
 function priorityNote(t: TFunction, mode: RoutingMode): string {
-  if (mode === "failover") return t("group.priorityNote.failover", "Higher L first, then lower P; on failure the request falls to the next; broken or cooling platforms are skipped.");
+  if (mode === "failover") return t("group.priorityNote.failover", "Higher L first; within a tier, expiring sooner first, then more quota left; on failure the request falls to the next; broken or cooling platforms are skipped.");
   if (mode === "health_aware") return t("group.priorityNote.health_aware", "L always leads; within the same tier, plans with more quota left and pay-as-you-go platforms with lower unit price go first, ties split by weighted random.");
-  if (mode === "load_balance") return t("group.priorityNote.load_balance", "Effective weight = weight × L; P does not take part.");
+  if (mode === "load_balance") return t("group.priorityNote.load_balance", "Effective weight = weight × L.");
   return routingModeDesc(t, mode);
 }
 
@@ -102,13 +102,11 @@ export interface GroupListItemProps {
   onNavigate?: (id: string, context?: { groupId?: string; groupKey?: string; platformId?: number; platformName?: string; duplicate?: boolean; logId?: string }) => void;
   onPlatPointerDown: (e: React.PointerEvent, pid: number, gid: number) => void;
   onSetLevelPriority: (gid: number, pid: number, v: number) => void;
-  /** P（组内位置，1 起）：写回 priority = 位置 + 1（group_platform_reorder） */
-  onSetPosition?: (gid: number, pid: number, pos: number) => void;
   /** 路由方式下拉切换（直接保存，toast 反馈） */
   onSetRoutingMode?: (gid: number, mode: RoutingMode) => void;
   /** 展开面板槽位格保存（整体覆盖 models） */
   onSaveModels?: (p: Platform, models: PlatformModels) => Promise<void> | void;
-  /** 平台所属全部分组（L / P / 路由方式），按平台 id 索引 */
+  /** 平台所属全部分组（L / 路由方式），按平台 id 索引 */
   membership?: Map<number, GroupLp[]>;
   /** 各组今日请求之和（算「占总请求」） */
   totalTodayRequests?: number;
@@ -144,7 +142,7 @@ export const GroupListItem = memo(function GroupListItem({
   onToggleExpanded: _onToggleExpanded, onSetCollapsed, onOpenDetail, onEdit, onDelete, onToggleDefault,
   onTestGroup, onCreatePlatform, onNavigate,
   onPlatPointerDown,
-  onSetLevelPriority, onSetPosition, onSetRoutingMode, onSaveModels, membership, totalTodayRequests, onPurgeDisabled,
+  onSetLevelPriority, onSetRoutingMode, onSaveModels, membership, totalTodayRequests, onPurgeDisabled,
   onBatchDelete,
   onBatchOverrideModels,
   onBatchSetStatus,
@@ -531,7 +529,6 @@ export const GroupListItem = memo(function GroupListItem({
                 groupsOf={membership?.get(p.id)}
                 roleText={roleTextOf(p.id)}
                 onGroupLevelChange={(gid, v) => onSetLevelPriority(gid, p.id, v)}
-                onGroupPositionChange={(gid, v) => onSetPosition?.(gid, p.id, v)}
                 onSaveModels={onSaveModels}
                 t={t}
                 lang={i18n.language}
