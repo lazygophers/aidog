@@ -949,7 +949,7 @@
   "logs.routing.mode.health_aware": "Consciente de salud",
   "logs.routing.mode.sticky": "Sesión fija",
   "logs.routing.reason.selected": "Seleccionado",
-  "logs.copy.priority": "Prioridad L{{level}}/P{{prio}}",
+  "logs.copy.priority": "Prioridad L{{level}}",
   "logs.routing.reason.disabled-manual": "Desactivado manualmente",
   "logs.routing.reason.disabled-auto": "Desactivación automática",
   "logs.routing.reason.peak-disabled": "Desactivado en hora punta",

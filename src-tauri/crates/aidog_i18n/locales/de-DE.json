@@ -1037,7 +1037,7 @@
   "logs.routing.mode.health_aware": "Health-aware",
   "logs.routing.mode.sticky": "Sticky-Session",
   "logs.routing.reason.selected": "Ausgewählt",
-  "logs.copy.priority": "Priorität L{{level}}/P{{prio}}",
+  "logs.copy.priority": "Priorität L{{level}}",
   "logs.routing.reason.disabled-manual": "Manuell deaktiviert",
   "logs.routing.reason.disabled-auto": "Automatisch deaktiviert",
   "logs.routing.reason.peak-disabled": "Spitzenzeit gesperrt",

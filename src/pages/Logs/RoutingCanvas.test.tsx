@@ -141,6 +141,7 @@ describe("RoutingCanvas 场景 A：换模型后换平台成功", () => {
     expect(tags("c-1")).toEqual(["coding-plan"]);
     expect(tags("c-3")).toEqual(["demoted"]);
     expect(c.querySelector('[data-node-id="c-1"] [data-testid="routing-order"]')!.getAttribute("data-order")).toBe("1");
+    expect(c.querySelector('[data-node-id="c-1"] [data-testid="routing-order"]')!.textContent).toMatch(/^#1 · L\d+$/);
   });
 
   it("响应节点：状态码、总耗时、首字、tokens、费用、重试次数", () => {

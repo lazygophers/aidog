@@ -949,7 +949,7 @@
   "logs.routing.mode.health_aware": "Health aware",
   "logs.routing.mode.sticky": "Sticky",
   "logs.routing.reason.selected": "Selected",
-  "logs.copy.priority": "Priority L{{level}}/P{{prio}}",
+  "logs.copy.priority": "Priority L{{level}}",
   "logs.routing.reason.disabled-manual": "Manually disabled",
   "logs.routing.reason.disabled-auto": "Auto-disabled",
   "logs.routing.reason.peak-disabled": "Peak disabled",

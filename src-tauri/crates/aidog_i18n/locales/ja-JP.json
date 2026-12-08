@@ -1037,7 +1037,7 @@
   "logs.routing.mode.health_aware": "ヘルス考慮",
   "logs.routing.mode.sticky": "セッション維持",
   "logs.routing.reason.selected": "選択",
-  "logs.copy.priority": "優先度 L{{level}}/P{{prio}}",
+  "logs.copy.priority": "優先度 L{{level}}",
   "logs.routing.reason.disabled-manual": "手動無効",
   "logs.routing.reason.disabled-auto": "自動無効",
   "logs.routing.reason.peak-disabled": "ピーク時無効",

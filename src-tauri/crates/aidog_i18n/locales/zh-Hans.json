@@ -949,7 +949,7 @@
   "logs.routing.mode.health_aware": "健康感知",
   "logs.routing.mode.sticky": "会话保持",
   "logs.routing.reason.selected": "选中",
-  "logs.copy.priority": "优先级 L{{level}}/P{{prio}}",
+  "logs.copy.priority": "优先级 L{{level}}",
   "logs.routing.reason.disabled-manual": "手动禁用",
   "logs.routing.reason.disabled-auto": "自动禁用",
   "logs.routing.reason.peak-disabled": "高峰禁用",

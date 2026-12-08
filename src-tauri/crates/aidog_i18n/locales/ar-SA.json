@@ -1037,7 +1037,7 @@
   "logs.routing.mode.health_aware": "واعٍ بالصحة",
   "logs.routing.mode.sticky": "تثبيت الجلسة",
   "logs.routing.reason.selected": "مختار",
-  "logs.copy.priority": "الأولوية L{{level}}/P{{prio}}",
+  "logs.copy.priority": "الأولوية L{{level}}",
   "logs.routing.reason.disabled-manual": "معطّل يدويًا",
   "logs.routing.reason.disabled-auto": "معطّل تلقائيًا",
   "logs.routing.reason.peak-disabled": "معطّل في الذروة",

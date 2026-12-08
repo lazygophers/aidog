@@ -1037,7 +1037,7 @@
   "logs.routing.mode.health_aware": "С учётом здоровья",
   "logs.routing.mode.sticky": "Закрепление сессии",
   "logs.routing.reason.selected": "Выбран",
-  "logs.copy.priority": "Приоритет L{{level}}/P{{prio}}",
+  "logs.copy.priority": "Приоритет L{{level}}",
   "logs.routing.reason.disabled-manual": "Отключено вручную",
   "logs.routing.reason.disabled-auto": "Автоотключение",
   "logs.routing.reason.peak-disabled": "Отключено в пик",
