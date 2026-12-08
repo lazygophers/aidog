@@ -804,3 +804,63 @@ html .rp-suggest-item--current .rp-suggest-item__title {
 html .rp-suggest-item--current .rp-suggest-item__mark {
   color: inherit;
 }
+
+/* ---------- 页头补充（L-文档站）：「文档」标签与主题 / GitHub 文字胶囊 ---------- */
+.rp-nav__title__link::after {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--track);
+  color: var(--tx2);
+  content: "文档";
+  font: 600 12px var(--f-sans);
+  letter-spacing: 0.02em;
+}
+
+html[lang^="en"] .rp-nav__title__link::after {
+  content: "Docs";
+}
+
+.rp-nav__others .rp-switch-appearance,
+.rp-nav__others .rp-social-links__item {
+  width: auto;
+  padding: 0 14px;
+}
+
+.rp-switch-appearance::after,
+.rp-social-links__item::after {
+  font-size: 13px;
+}
+
+.rp-switch-appearance::after {
+  content: "深色";
+}
+
+html.rp-dark .rp-switch-appearance::after {
+  content: "浅色";
+}
+
+.rp-social-links__item::after {
+  content: "GitHub";
+}
+
+html[lang^="en"] .rp-switch-appearance::after {
+  content: "Dark";
+}
+
+html[lang^="en"].rp-dark .rp-switch-appearance::after {
+  content: "Light";
+}
+
+@media (width <= 900px) {
+  .rp-nav__title__link::after,
+  .rp-switch-appearance::after,
+  .rp-social-links__item::after {
+    display: none;
+  }
+
+  .rp-nav__others .rp-switch-appearance,
+  .rp-nav__others .rp-social-links__item {
+    width: 36px;
+    padding: 0;
+  }
+}

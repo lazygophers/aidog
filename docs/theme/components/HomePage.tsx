@@ -32,7 +32,7 @@ function openSearch() {
 
 /**
  * 文档首页（L-文档站 设计）：定位句、搜索框、请求流向图（界面示意）、四步上手、五组入口。
- * 做成独立组件，由 index.mdx 引用；批次 10 把根路径换成官网时，整块移到文档首页的新位置即可。
+ * 做成独立组件，由 index.mdx 引用；挂在 /docs/（zh|en/docs/index.mdx），根路径是官网 LandingPage。
  */
 export function HomePage() {
   const lang: HomeLang = useLang() === 'en' ? 'en' : 'zh';
