@@ -1,7 +1,7 @@
 // Home 命令面板（#36）纯函数单测：sparkline / 趋势线共用归一化。
 // 三维度行列表（buildDimRows 维度无关，platform/model/group 共用）与今日窗口口径同此范式。
 import { describe, it, expect } from "vitest";
-import { normPoints, buildDimRows, todayStartMs, DIM_TOP_N } from "./Home";
+import { normPoints, buildDimRows, todayStartMs, DIM_TOP_N, buildRhythm } from "./Home";
 import type { DimensionEntry } from "../services/api";
 
 describe("todayStartMs（今日窗口口径）", () => {
@@ -109,5 +109,21 @@ describe("buildDimRows 空名维度（未知平台修复）", () => {
     expect(ungrouped.other).toBe(false); // label 显示自己的名字，不是「其它」
     expect(ungrouped.d.input_tokens).toBe(300);
     expect(r.total).toBe(800);
+  });
+});
+
+describe("buildRhythm（请求节律 7×24）", () => {
+  const b = (tb: string, n: number) => ({ time_bucket: tb, total_requests: n, success_count: n, error_count: 0, input_tokens: 0, output_tokens: 0, cache_tokens: 0, avg_duration_ms: 0, total_cost: 0 });
+  it("空 → 全零矩阵、无峰值窗口", () => {
+    const r = buildRhythm([]);
+    expect(r.grid).toHaveLength(7);
+    expect(r.max).toBe(0);
+    expect(r.window).toBeNull();
+  });
+  it("2026-11-30 周一 15:00 最大 → wd=0 hour=15；周日落第 7 行", () => {
+    const r = buildRhythm([b("2026-11-30 15:00:00", 10), b("2026-11-30 16:00:00", 2), b("2026-12-06 09:00:00", 4)]);
+    expect(r.peak).toEqual({ wd: 0, hour: 15 });
+    expect(r.grid[6][9]).toBe(4);
+    expect(r.window).toEqual([15, 16]);
   });
 });

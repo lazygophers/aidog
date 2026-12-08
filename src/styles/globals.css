@@ -1043,21 +1043,21 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   gap: 7px;
   font-size: 14px;
   font-weight: 600;
-  color: #f5f5f0;
-  background: #151514;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 8px;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
   padding: 7px 11px;
   cursor: pointer;
   font-family: inherit;
   transition: border-color 0.15s ease;
 }
-.cmd-kb:hover { border-color: rgba(232, 197, 71, 0.4); }
+.cmd-kb:hover { border-color: var(--accent-edge); }
 .cmd-kb .k {
   font-family: var(--font-mono);
   font-size: 14px;
-  color: #8a8580;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--muted-foreground);
+  border: 1px solid var(--border);
   border-radius: 4px;
   padding: 1px 5px;
 }

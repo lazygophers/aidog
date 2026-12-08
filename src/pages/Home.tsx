@@ -1,41 +1,19 @@
-// ─── 首页 · 命令面板（Command Palette · #36 / spec C3）─────────────────
-// 单块命令面板：琥珀渐变眉条 → 搜索栏式状态行（运行态点 + 端口 + ⌘C 复制地址）
-// → 四 KPI 紧凑行（每格行内 sparkline，花费=琥珀其余灰阶）→ 维度趋势
-// （按平台 / 按模型 / 按分组堆叠面积 + 右轴请求线，2026-09-27 起由面板外玻璃卡移入，
-// 窗口恒为滚动 24h；默认指标 Token）→ 三维度行列表（平台 / 模型 / 分组，DimPanel
-// 同构，今日窗口 + tokens 降序 Top8 + 迷你走势，2026-09-27 起三面板统一此形态，
-// 原平台 MiniRing 环形卡删除）→ 总余额行 → 快捷键 footer（⌘N/⌘S/⌘L/⌘C chip
-// 可点击 + keydown 绑定同动作）。数据源（各区独立 catch）/ reveal 入场 / RTL /
-// i18n 不变。两套窗口并存：行列表 = 今日（本地 00:00 起，同 tray todayStats 口径），
-// 趋势图与 KPI sparkline = 滚动 24h，数据互不混用。
+// 首页（J2c 重设计，批次 03）：状态大字 + 2×2 读数 → 整行流向图 → 花费条 → 最近请求 5 行 + 请求节律热力格。
+// 数据源（各区独立 catch）：今日统计 / 平台列表 / 今日与 24h 与 28 天 hourly 统计 / 流向 / 最近日志。
+// 缺数据源未实现：提醒条、额度同心环、预算与涨跌幅、首字延迟中位（现有 RPC 无对应聚合，见批次回报）。
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  proxyApi,
-  trayConfigApi,
-  platformApi,
-  statsApi,
-  groupFlowApi,
-  onProxyLogUpdated,
-  type TodayStats,
-  type Platform,
-  type Protocol,
-  type StatsBucket,
-  type DimensionEntry,
-  type StatsSeries,
-  type FlowRow,
+  proxyApi, trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi, onProxyLogUpdated,
+  type TodayStats, type Platform, type StatsBucket, type FlowRow, type ProxyLogSummary, type DimensionEntry,
 } from "../services/api";
 import type { NavContext } from "../components/Sidebar";
-import { formatNumber, formatMoney, formatPercent, formatDurationMs } from "../utils/formatters";
+import { formatNumber, formatInteger, formatMoney, formatPercent, formatDurationMs, formatClockTime } from "../utils/formatters";
 import { writeText } from "../services/platform";
-import { useReveal } from "../components/shared";
-import { seriesColor } from "@/components/charts";
-import { HomeTrendChart, buildSparkMap } from "./HomeTrendChart";
 import { HomeFlowCard } from "./HomeFlowCard";
-import { ProtocolLogo } from "../domains/platforms/ProtocolLogo";
-import { F } from "../domains/shared/tokens";
-import { useThemeMode } from "../themes/useThemeMode";
+import { bucketMs } from "../components/charts/ticks";
+import { clientLabel } from "../utils/clientLabel";
 import { useDisplayCurrency } from "../utils/displayCurrency";
 import { platformBalanceUsd, useBalanceCurrencies } from "../utils/balanceCurrency";
 
@@ -94,38 +72,22 @@ export function buildDimRows(
   return { rows, total: sorted.reduce((s, d) => s + dimTokens(d), 0) };
 }
 
-// 命令面板视觉 token（direction-approved.md 锁定）：分层中性面 s1/s2、行线、SF Mono 数字栈。
-// 导出供 HomeTrendChart（嵌面板内的维度趋势）取同一份显式浅色文字。
+// 面板色：直接引用主题 CSS 变量（J2c token，随浅 / 深色切换），不再持有第二份色值。
 export const PANEL = {
-  // G3 石墨夜（整体风格票 05）：值 = token 真值表 dark 列
-  fg: "#E4E7EC",
-  muted: "#8E98A6",
-  s1: "#1E2127",
-  s2: "#262A32",
-  line: "#2A2E36",
-  mono: '"IBM Plex Mono", "SF Mono", ui-monospace, Menlo, monospace',
+  fg: "var(--foreground)",
+  muted: "var(--muted-foreground)",
+  s1: "var(--card)",
+  s2: "var(--secondary)",
+  line: "var(--border)",
+  mono: "var(--font-mono)",
 } as const;
 
-// 浅色面板调色板（2026-10-03 用户报告浅色模式主页未适配）：暖纸面系，
-// 与暗色 PANEL 同构，由 usePanel 按主题切换。
 export type PanelTokens = { -readonly [K in keyof typeof PANEL]: string };
-const PANEL_LIGHT: PanelTokens = {
-  // G3 light（票 05）：值 = token 真值表 light 列
-  fg: "#1C2430",
-  muted: "#6B7686",
-  s1: "#FFFFFF",
-  s2: "#F1F3F6",
-  line: "#E3E7EC",
-  mono: PANEL.mono,
-};
 
-/** 主题感知面板色（订阅 data-mode，切主题即 re-render）。 */
+/** 面板色（保留 hook 形态供 HomeFlowCard / HomeTrendChart 调用）。 */
 export function usePanel(): PanelTokens {
-  const mode = useThemeMode();
-  return mode === "light" ? PANEL_LIGHT : PANEL;
+  return PANEL;
 }
-// 眉条渐变（G3 票 05：紫系 = 主色 → chart-2）。
-const BROW_GRADIENT = "linear-gradient(90deg, #4C2D7E, #7A46C9 55%, #A377E8)";
 
 /**
  * 数值序列 → 归一化 [x,y] 点集（KPI sparkline 用）：
@@ -150,8 +112,8 @@ export function normPoints(
 const ptsToPolyline = (pts: Array<[number, number]>) =>
   pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 
-/** KPI 格行内 sparkline：viewBox 无填充折线（公共层无现成组件，最小 SVG 内联）。
- *  width 缺省占满父格（KPI 用）；DimPanel 行尾传定宽。 */
+/** 行内 sparkline：viewBox 无填充折线（公共层无现成组件，最小 SVG 内联）。
+ *  width 缺省占满父格（KPI 用）。 */
 function Sparkline({
   values,
   color,
@@ -186,192 +148,129 @@ function Sparkline({
   );
 }
 
-/** KPI 紧凑格：等宽 label + 等宽 tabular-nums 大数字 + 行内 sparkline。 */
-function KpiCell({ label, value, spark, amber }: { label: string; value: string; spark: number[]; amber?: boolean }) {
-  const P = usePanel();
+
+/** 请求节律：28 天 hourly 桶 → 星期（周一起）× 小时 的请求数矩阵 + 峰值 / 工作日均值 / 高峰窗口。 */
+export function buildRhythm(buckets: StatsBucket[]) {
+  const grid: number[][] = Array.from({ length: 7 }, () => Array(24).fill(0));
+  const days = new Set<string>();
+  for (const b of buckets) {
+    const ms = bucketMs(b.time_bucket);
+    if (!Number.isFinite(ms)) continue;
+    const d = new Date(ms);
+    const wd = (d.getDay() + 6) % 7;
+    grid[wd][d.getHours()] += b.total_requests;
+    days.add(d.toDateString());
+  }
+  let max = 0, pk = { wd: 0, hour: 0 };
+  grid.forEach((row, wd) => row.forEach((v, hour) => { if (v > max) { max = v; pk = { wd, hour }; } }));
+  const hourSum = Array.from({ length: 24 }, (_, h) => grid.reduce((s, r) => s + r[h], 0));
+  const hmax = Math.max(0, ...hourSum);
+  const hot = hourSum.map((v, h) => (hmax > 0 && v >= hmax * 0.7 ? h : -1)).filter(h => h >= 0);
+  const workTotal = grid.slice(0, 5).reduce((s, r) => s + r.reduce((a, v) => a + v, 0), 0);
+  const workDays = Math.max(1, Math.round(days.size * 5 / 7));
+  return { grid, max, peak: pk, workdayAvg: Math.round(workTotal / workDays), window: hot.length ? [hot[0], hot[hot.length - 1] + 1] as [number, number] : null };
+}
+
+const statusChip = (code: number) =>
+  code >= 200 && code < 400 ? { fg: "var(--ok)", bg: "var(--ok-bg)" }
+    : code === 429 ? { fg: "var(--warn)", bg: "var(--warn-bg)" }
+      : { fg: "var(--err)", bg: "var(--err-bg)" };
+
+const CARD = { fontSize: 14, color: "var(--muted-foreground)" } as const;
+const label = { fontSize: 14, color: "var(--muted-foreground)" } as const;
+
+function Reading({ id, name, value, unit }: { id: string; name: string; value: string; unit?: string }) {
   return (
-    <div style={{ padding: "14px 16px", minWidth: 0 }}>
-      <div style={{ fontFamily: P.mono, fontSize: 14, letterSpacing: ".1em", color: P.muted, whiteSpace: "nowrap" }}>
-        {label}
+    <div data-testid={`home-read-${id}`} style={{ padding: "6px 16px", minWidth: 0 }}>
+      <div style={label}>{name}</div>
+      <div style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 600, lineHeight: 1.25, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {value}{unit && <span style={{ ...CARD, marginInlineStart: 4 }}>{unit}</span>}
       </div>
-      <div
-        style={{
-          fontFamily: P.mono,
-          fontSize: 24,
-          fontWeight: 700,
-          fontVariantNumeric: "tabular-nums",
-          color: P.fg,
-          marginTop: 3,
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-        }}
-      >
-        {value}
-      </div>
-      <Sparkline values={spark} color={amber ? seriesColor(0) : seriesColor(1)} />
     </div>
+  );
+}
+
+/** 把含 {{x}} 的译文按占位符拆成「文字 / 高亮数值」片段（语序随语言，不拼接字符串）。 */
+function Hero({ text }: { text: string }) {
+  const parts = text.split(/\u0001(\w+)\u0002/);
+  return (
+    <>{parts.map((p, i) => (i % 2 === 1
+      ? <span key={i} style={{ color: "var(--primary)" }}>{p}</span>
+      : <span key={i}>{p}</span>))}</>
   );
 }
 
 export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavContext) => void }) {
   useDisplayCurrency();
   useBalanceCurrencies();
-  const P = usePanel();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [running, setRunning] = useState<boolean | null>(null);
   const [port, setPort] = useState<number>(DEFAULT_PORT);
   const [today, setToday] = useState<TodayStats | null>(null);
+  const [todayBuckets, setTodayBuckets] = useState<StatsBucket[]>([]);
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [trendBuckets, setTrendBuckets] = useState<StatsBucket[]>([]);
-  // 三维度行列表数据（今日窗口）：platform/model/group 各一份 DimensionEntry[]。
-  const [dimPlatforms, setDimPlatforms] = useState<DimensionEntry[]>([]);
-  const [dimModels, setDimModels] = useState<DimensionEntry[]>([]);
-  const [dimGroups, setDimGroups] = useState<DimensionEntry[]>([]);
-  // 维度小时序列（两套窗口并存，数据不混）：
-  //  - series*（滚动 24h）→ 只喂 HomeTrendChart 趋势图（窗口恒 24h）。
-  //  - todaySeries*（今日）→ 喂 DimPanel 行迷你走势（跟随面板窗口）。
-  const [seriesPlatforms, setSeriesPlatforms] = useState<StatsSeries[]>([]);
-  const [seriesModels, setSeriesModels] = useState<StatsSeries[]>([]);
-  const [seriesGroups, setSeriesGroups] = useState<StatsSeries[]>([]);
-  const [todaySeriesPlatforms, setTodaySeriesPlatforms] = useState<StatsSeries[]>([]);
-  const [todaySeriesModels, setTodaySeriesModels] = useState<StatsSeries[]>([]);
-  const [todaySeriesGroups, setTodaySeriesGroups] = useState<StatsSeries[]>([]);
+  const [rhythmBuckets, setRhythmBuckets] = useState<StatsBucket[]>([]);
   const [flowRows, setFlowRows] = useState<FlowRow[]>([]);
+  const [recent, setRecent] = useState<ProxyLogSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
 
-  // 并行拉取，各区独立 catch 兜底（单 API 失败该区空态，不整页崩）。
   const load = useCallback(async () => {
-    // 最近 24 小时 hourly 趋势：now-24h → now 滚动窗口（24 桶），喂 KPI sparkline
-    // 与维度趋势图；行列表走今日窗口（本地 00:00 起），两套窗口互不混用。
     const now = new Date();
-    const windowStart = now.getTime() - 24 * 3600 * 1000;
     const todayStart = todayStartMs(now);
     await Promise.all([
       trayConfigApi.todayStats().then(setToday).catch(() => setToday(null)),
       platformApi.list().then(setPlatforms).catch(() => setPlatforms([])),
-      statsApi.query({ start: windowStart, end: now.getTime(), granularity: "hourly" })
+      statsApi.query({ start: todayStart, end: now.getTime(), granularity: "hourly" })
+        .then(r => setTodayBuckets(r.buckets)).catch(() => setTodayBuckets([])),
+      statsApi.query({ start: now.getTime() - 24 * 3600 * 1000, end: now.getTime(), granularity: "hourly" })
         .then(r => setTrendBuckets(r.buckets)).catch(() => setTrendBuckets([])),
-      // 一次 batch 六条查询：前三条 24h 只取 series（趋势图，不带 group_by 免算
-      // dimension_data），后三条今日窗口取行 + 行迷你走势。维度排序（TopN 截断）
-      // 必须按各自窗口聚合，前端从 24h series 切今日会错序且要重算 cache_rate 等
-      // 不可加指标，故走服务端双窗口而非单查询前端过滤。
-      statsApi.queryBatch([
-        { start: windowStart, end: now.getTime(), granularity: "hourly", series_by: "platform" },
-        { start: windowStart, end: now.getTime(), granularity: "hourly", series_by: "model" },
-        { start: windowStart, end: now.getTime(), granularity: "hourly", series_by: "group" },
-        { start: todayStart, end: now.getTime(), granularity: "hourly", group_by: "platform", series_by: "platform" },
-        { start: todayStart, end: now.getTime(), granularity: "hourly", group_by: "model", series_by: "model" },
-        { start: todayStart, end: now.getTime(), granularity: "hourly", group_by: "group", series_by: "group" },
-      ])
-        .then(([p24, m24, g24, pT, mT, gT]) => {
-          setSeriesPlatforms(p24?.series ?? []);
-          setSeriesModels(m24?.series ?? []);
-          setSeriesGroups(g24?.series ?? []);
-          setDimPlatforms(pT?.dimension_data ?? []);
-          setDimModels(mT?.dimension_data ?? []);
-          setDimGroups(gT?.dimension_data ?? []);
-          setTodaySeriesPlatforms(pT?.series ?? []);
-          setTodaySeriesModels(mT?.series ?? []);
-          setTodaySeriesGroups(gT?.series ?? []);
-        })
-        .catch(() => {
-          setSeriesPlatforms([]); setSeriesModels([]); setSeriesGroups([]);
-          setDimPlatforms([]); setDimModels([]); setDimGroups([]);
-          setTodaySeriesPlatforms([]); setTodaySeriesModels([]); setTodaySeriesGroups([]);
-        }),
+      proxyLogApi.listFiltered({}, 5, 0).then(p => setRecent(p.items.slice(0, 5))).catch(() => setRecent([])),
     ]);
     setLoading(false);
   }, []);
+  const loadFlow = useCallback(() => groupFlowApi.flow("24h").then(setFlowRows).catch(() => setFlowRows([])), []);
 
-  // 请求流量卡独立拉取：只重拉这一路，不牵动 KPI / 趋势。
-  const loadFlow = useCallback(
-    () => groupFlowApi.flow("24h").then(setFlowRows).catch(() => setFlowRows([])),
-    [],
-  );
-
-  // 代理状态与端口不随请求变化：只在挂载时拉一次，不跟 proxy-log-updated 重拉。
   useEffect(() => {
     proxyApi.status().then(setRunning).catch(() => setRunning(null));
     proxyApi.getSettings().then(s => setPort(s.port)).catch(() => {});
+    const now = Date.now();
+    statsApi.query({ start: now - 28 * 24 * 3600 * 1000, end: now, granularity: "hourly" })
+      .then(r => setRhythmBuckets(r.buckets)).catch(() => setRhythmBuckets([]));
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadFlow(); }, [loadFlow]);
-  // 请求完成后后端 emit "proxy-log-updated" → 重载今日 / 平台余额与用量 / 趋势 / 请求流量
-  // （余额校准也复用此事件，见 estimate/db_ops.rs，故平台列表保留在 load 里）。
   useEffect(() => onProxyLogUpdated(() => { load(); loadFlow(); }), [load, loadFlow]);
 
   const proxyBaseUrl = `http://127.0.0.1:${port}/proxy`;
   const copyUrl = useCallback(() => {
-    writeText(proxyBaseUrl)
-      .then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1500);
-      })
-      .catch(() => {});
+    writeText(proxyBaseUrl).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }).catch(() => {});
   }, [proxyBaseUrl]);
 
-  // 今日是否有数据：requests/cost/tokens 任一 > 0。
-  const hasTodayData = !!today && (today.total_requests > 0 || today.cost > 0 || today.tokens > 0);
-
-  // 总余额 = 关联平台 est_balance_remaining 求和（平台级属性，无 per-group 概念）。
-  const totalBalance = platforms.reduce((acc, p) => acc + platformBalanceUsd(p.id, p.est_balance_remaining || 0), 0);
-
-  // 24h 趋势 / KPI sparkline 序列（hourly 桶；维度趋势图 / KPI sparkline 消费）。
-  const reqSeries = trendBuckets.map(b => b.total_requests);
-  const costSeries = trendBuckets.map(b => b.total_cost);
-  const tokensSeries = trendBuckets.map(b => b.input_tokens + b.output_tokens + b.cache_tokens);
-  const cacheSeries = trendBuckets.map(b => b.cache_tokens);
-
-  // ── 三维度行列表（今日窗口）──
-  const modelRows = useMemo(() => buildDimRows(dimModels), [dimModels]);
   const ungroupedLabel = t("platform.ungrouped", "Ungrouped platforms");
-  const groupRows = useMemo(
-    () => buildDimRows(dimGroups, ungroupedLabel),
-    [dimGroups, ungroupedLabel],
-  );
-  const platformRows = useMemo(() => buildDimRows(dimPlatforms), [dimPlatforms]);
-  // 平台名 → 平台对象（行 logo 与下钻 id 用；维度名 = 平台显示名，后端回填）。
-  const platformByName = useMemo(
-    () => new Map(platforms.map(p => [p.name, p])),
-    [platforms],
-  );
-  const platformLogoOf = useCallback(
-    (name: string): Protocol | undefined => platformByName.get(name)?.platform_type,
-    [platformByName],
-  );
-  // 行迷你曲线数据（今日窗口）：维度 → 今日逐桶 token 序列。
-  const modelSparks = useMemo(() => buildSparkMap(todaySeriesModels), [todaySeriesModels]);
-  const groupSparks = useMemo(
-    () => buildSparkMap(todaySeriesGroups, ungroupedLabel),
-    [todaySeriesGroups, ungroupedLabel],
-  );
-  const platformSparks = useMemo(() => buildSparkMap(todaySeriesPlatforms), [todaySeriesPlatforms]);
+  const totalBalance = platforms.reduce((acc, p) => acc + platformBalanceUsd(p.id, p.est_balance_remaining || 0), 0);
+  const costSeries = trendBuckets.map(b => b.total_cost);
+  const platName = useMemo(() => new Map(platforms.map(p => [p.id, p.name])), [platforms]);
+  const enabled = platforms.filter(p => p.status === "enabled").length;
 
-  const statusColor = running == null
-    ? P.muted
-    : running ? "var(--color-success)" : P.muted;
-  const statusText = running == null
-    ? t("home.statusUnknown", "Unknown")
-    : running ? t("home.statusRunning", "Running") : t("home.statusStopped", "Stopped");
+  const reqToday = today?.total_requests ?? 0;
+  const okToday = todayBuckets.reduce((s, b) => s + b.success_count, 0);
+  const totToday = todayBuckets.reduce((s, b) => s + b.total_requests, 0);
+  const rate = totToday > 0 ? (okToday / totToday) * 100 : 0;
+  const avgMs = totToday > 0 ? todayBuckets.reduce((s, b) => s + b.avg_duration_ms * b.total_requests, 0) / totToday : 0;
+  const clients = new Set(flowRows.map(r => r.client).filter(Boolean)).size;
+  const hasToday = !!today && (today.total_requests > 0 || today.cost > 0 || today.tokens > 0);
 
-  // 萤火虫动效：面板内 5 区块 reveal 入场错峰（0/70/140/210/280ms）。
-  const revealSearch = useReveal<HTMLDivElement>(0);
-  const revealKpi = useReveal<HTMLDivElement>(70);
-  const revealFlow = useReveal<HTMLDivElement>(105);
-  const revealTrend = useReveal<HTMLDivElement>(140);
-  const revealDims = useReveal<HTMLDivElement>(210);
-  const revealFoot = useReveal<HTMLDivElement>(280);
-
-  const kpis = hasTodayData && today
-    ? [
-      { label: t("home.cost", "Cost"), value: formatMoney(today.cost), spark: costSeries, amber: true },
-      { label: t("home.tokens", "Token"), value: formatNumber(today.tokens), spark: tokensSeries },
-      { label: t("home.requests", "Requests"), value: formatNumber(today.total_requests), spark: reqSeries },
-      { label: t("home.cacheRate", "Cache Rate"), value: formatPercent(today.cache_rate), spark: cacheSeries },
-    ]
-    : [];
+  const statusText = running == null ? t("home.statusUnknown", "Unknown") : running ? t("home.statusRunning", "Running") : t("home.statusStopped", "Stopped");
+  const mark = (k: string) => `\u0001${k}\u0002`;
+  const heroParts = (() => {
+    const raw = t("home.hero", "Forwarded {{requests}} requests today, success rate {{rate}}, {{online}} of {{total}} platforms enabled.", {
+      requests: mark("1"), rate: mark("2"), online: mark("3"), total: mark("4"),
+    });
+    const vals: Record<string, string> = { "1": formatInteger(reqToday), "2": formatPercent(rate), "3": String(enabled), "4": String(platforms.length) };
+    return raw.replace(/\u0001(\w+)\u0002/g, (_m, k) => `\u0001${vals[k] ?? ""}\u0002`);
+  })();
 
   const footChips = useMemo(
     () => [
@@ -382,10 +281,6 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
     ],
     [t, onNavigate, copyUrl],
   );
-
-  // 快捷键绑定（footer chip 同动作）：Mac ⌘ 为主、Ctrl 兼容；焦点在输入类元素时不触发，
-  // 防打断输入；命中即 preventDefault 抢占 —— ⌘C 是复制代理地址（chip onClick 同语义），
-  // 不抢占会变成系统复制。卸载 / chips 变化时摘监听。
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || !(e.metaKey || e.ctrlKey)) return;
@@ -402,299 +297,135 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
     return () => window.removeEventListener("keydown", onKey);
   }, [footChips]);
 
+  const rhythm = useMemo(() => buildRhythm(rhythmBuckets), [rhythmBuckets]);
+  const wdName = useMemo(() => {
+    const f = new Intl.DateTimeFormat(i18n.language || "en", { weekday: "short" });
+    return Array.from({ length: 7 }, (_, i) => f.format(new Date(2024, 0, 1 + i)));
+  }, [i18n.language]);
+
+  const section = { padding: "14px 20px", borderTop: "1px solid var(--border)" } as const;
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%" }}>
-      {/* Header */}
-      <div>
-        <div className="section-title">{t("page.home", "Home")}</div>
-        <div className="section-desc">{t("home.desc", "Proxy status, today's usage, and group/platform overview")}</div>
-      </div>
-
-      {/* 琥珀渐变眉条（Raycast 品牌渐变位换琥珀系） */}
-      <div style={{ height: 3, borderRadius: 2, background: BROW_GRADIENT }} />
-
-      {/* 命令面板单块 */}
-      <div
-        style={{
-          background: P.s1,
-          border: `1px solid ${P.line}`,
-          borderRadius: 14,
-          overflow: "hidden",
-          boxShadow: "0 8px 32px rgba(0,0,0,.35)",
-        }}
-      >
-        {/* 1. 搜索栏式状态行：运行态点 + 端口 + ⌘C 复制地址 */}
-        <div
-          ref={revealSearch.ref}
-          className={`reveal${revealSearch.shown ? " in" : ""}`}
-          style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderBottom: `1px solid ${P.line}`, flexWrap: "wrap" }}
-        >
-          <span
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: "50%",
-              flexShrink: 0,
-              background: statusColor,
-              boxShadow: running ? "0 0 0 4px color-mix(in srgb, var(--color-success) 14%, transparent)" : "none",
-            }}
-          />
-          <span style={{ fontSize: F.body, fontWeight: 600, color: P.fg, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {t("home.proxyStatus", "Proxy Service")} {statusText} · {t("home.port", "Port")} {port}
-          </span>
-          <button
-            type="button"
-            className="cmd-kb"
-            style={{ marginInlineStart: "auto" }}
-            title={t("home.copyBaseUrlTitle", "Copy proxy base_url")}
-            onClick={copyUrl}
-          >
-            <span className="k">⌘C</span>
-            {copied ? "✓" : t("home.copyBaseUrl", "Copy Proxy URL")}
-          </button>
-        </div>
-
-        {/* 2. 四 KPI 紧凑行：今日花费（琥珀 sparkline）/ Token / 请求 / 缓存率（灰阶）。
-            分隔线走 gap:1 + 容器底色（DimPanel 容器同 idiom）：auto-fit 换行时线仍正确。 */}
-        <div
-          ref={revealKpi.ref}
-          className={`reveal${revealKpi.shown ? " in" : ""}`}
-          style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 1, background: P.line, borderBottom: `1px solid ${P.line}` }}
-        >
-          {kpis.length > 0 ? (
-            kpis.map(k => (
-              <div key={k.label} style={{ background: P.s1 }}>
-                <KpiCell {...k} />
-              </div>
-            ))
-          ) : (
-            <div style={{ padding: "14px 16px", fontSize: F.hint, color: P.muted, background: P.s1 }}>
-              {loading ? "" : t("home.noToday", "No requests today")}
-            </div>
-          )}
-        </div>
-
-        {/* 2b. 请求流量（请求流向票 05）：24h 五列流向图，维度趋势上方。 */}
-        <div
-          ref={revealFlow.ref}
-          className={`reveal${revealFlow.shown ? " in" : ""}`}
-          style={{ padding: "14px 16px", borderBottom: `1px solid ${P.line}`, overflowX: "auto" }}
-        >
-          <HomeFlowCard rows={flowRows} platforms={platforms} ungroupedLabel={ungroupedLabel} loading={loading} />
-        </div>
-
-        {/* 3. 维度趋势（home-dim-trend）：2026-09-27 由面板外独立玻璃卡移入面板
-            （原 24h 总量双线趋势位）。bare 拆外壳融入面板，文字走 PANEL 显式色。 */}
-        <div
-          ref={revealTrend.ref}
-          className={`reveal${revealTrend.shown ? " in" : ""}`}
-          style={{ padding: "14px 16px", borderBottom: `1px solid ${P.line}` }}
-        >
-          <HomeTrendChart
-            modelSeries={seriesModels}
-            groupSeries={seriesGroups}
-            platformSeries={seriesPlatforms}
-            ungroupedLabel={ungroupedLabel}
-            loading={loading}
-          />
-        </div>
-
-        {/* 4. 三维度行列表（今日窗口，DimPanel 同构）：平台（带 logo，下钻 Stats 平台
-            维度）/ 模型 / 分组。tokens 降序 Top8 + 「其它」，行内占比条 + 五指标 +
-            今日迷你走势；形态与排序三维度完全一致。 */}
-        <div
-          ref={revealDims.ref}
-          className={`reveal${revealDims.shown ? " in" : ""}`}
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))",
-            gap: 1,
-            background: P.line,
-            borderBottom: `1px solid ${P.line}`,
-          }}
-        >
-          <DimPanel
-            titleKey="home.byPlatform"
-            titleDefault="By platform · Today"
-            rows={platformRows.rows}
-            totalTokens={platformRows.total}
-            sparks={platformSparks}
-            loading={loading}
-            logoOf={platformLogoOf}
-            onRow={name => {
-              const p = platformByName.get(name);
-              onNavigate("stats", p ? { platformId: p.id, platformName: p.name } : { platformName: name });
-            }}
-          />
-          <DimPanel
-            titleKey="home.byModel"
-            titleDefault="By model · Today"
-            rows={modelRows.rows}
-            totalTokens={modelRows.total}
-            sparks={modelSparks}
-            loading={loading}
-            onRow={name => onNavigate("stats", { model: name })}
-          />
-          <DimPanel
-            titleKey="home.byGroup"
-            titleDefault="By group · Today"
-            rows={groupRows.rows}
-            totalTokens={groupRows.total}
-            sparks={groupSparks}
-            loading={loading}
-            onRow={name => onNavigate("stats", { groupKey: name })}
-          />
-        </div>
-
-        {/* 5. 总余额行 + 快捷键 footer */}
-        <div ref={revealFoot.ref} className={`reveal${revealFoot.shown ? " in" : ""}`}>
-          {totalBalance > 0 && (
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "baseline",
-                gap: 12,
-                padding: "12px 16px",
-                borderBottom: `1px solid ${P.line}`,
-                fontSize: F.small,
-                color: P.muted,
-              }}
-            >
-              <span>{t("home.totalBalance", "Total Balance")}</span>
-              <b style={{ fontSize: 17, color: P.fg, fontFamily: P.mono, fontVariantNumeric: "tabular-nums" }}>
-                {formatMoney(totalBalance)}
-              </b>
-            </div>
-          )}
-          <div style={{ display: "flex", gap: 8, padding: "12px 14px", flexWrap: "wrap" }}>
-            {footChips.map(c => (
-              <button key={c.kbd} type="button" className="cmd-kb" onClick={c.run}>
-                {c.label} <span className="k">{c.kbd}</span>
+    <div data-testid="home-root" style={{ display: "flex", flexDirection: "column", width: "100%" }}>
+      <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius-lg)", overflow: "hidden", boxShadow: "var(--shadow-sm)" }}>
+        {/* 首屏：渐变只铺顶部 */}
+        <div data-testid="home-hero" style={{ padding: "12px 20px 10px", background: "linear-gradient(135deg, color-mix(in srgb, var(--hero-1) 45%, transparent), color-mix(in srgb, var(--hero-2) 45%, transparent) 55%, color-mix(in srgb, var(--hero-3) 45%, transparent))" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 4 }}>
+            <span data-testid="home-status-dot" style={{ width: 10, height: 10, borderRadius: "50%", flexShrink: 0, background: running ? "var(--ok)" : "var(--muted-foreground)", boxShadow: running ? "0 0 0 4px color-mix(in srgb, var(--ok) 20%, transparent)" : "none" }} />
+            <span style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+              {t("home.proxyStatus", "Proxy Service")} {statusText} · {t("home.port", "Port")} {port}
+            </span>
+            <span style={{ marginInlineStart: "auto", display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <button type="button" className="cmd-kb" title={t("home.copyBaseUrlTitle", "Copy proxy base_url")} onClick={copyUrl}>
+                <span className="k">⌘C</span>{copied ? "✓" : t("home.copyBaseUrl", "Copy Proxy URL")}
               </button>
-            ))}
+              {footChips.filter(c => c.key !== "c").map(c => (
+                <button key={c.kbd} type="button" className="cmd-kb" onClick={c.run}>{c.label} <span className="k">{c.kbd}</span></button>
+              ))}
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "stretch" }}>
+            <h1 data-testid="home-hero-text" style={{ flex: "1 1 420px", minWidth: 0, margin: 0, alignSelf: "center", fontFamily: "var(--font-display)", fontSize: "clamp(24px, 2.4vw, 34px)", lineHeight: 1.2, fontWeight: 600 }}>
+              {hasToday ? <Hero text={heroParts} /> : (loading ? "" : t("home.noToday", "No requests today"))}
+            </h1>
+            <div data-testid="home-readings" style={{ flex: "0 1 400px", display: "grid", gridTemplateColumns: "1fr 1fr", background: "color-mix(in srgb, var(--card) 70%, transparent)", border: "1px solid var(--border)", borderRadius: 14 }}>
+              <Reading id="tokens" name={t("home.tokens", "Token")} value={hasToday ? formatNumber(today!.tokens) : "--"} />
+              <Reading id="cost" name={t("home.cost", "Cost")} value={hasToday ? formatMoney(today!.cost) : "--"} />
+              <Reading id="clients" name={t("home.activeClients", "Active clients")} value={String(clients)} />
+              <Reading id="latency" name={t("home.avgLatency", "Avg latency")} value={totToday > 0 ? formatDurationMs(avgMs) : "--"} />
+            </div>
+          </div>
+        </div>
+
+        {/* 整行流向图 */}
+        <div data-testid="home-flow-row" style={{ ...section, overflowX: "auto" }}>
+          <HomeFlowCard rows={flowRows} platforms={platforms} ungroupedLabel={ungroupedLabel} loading={loading} innerH={140} />
+        </div>
+
+        {/* 图下一条：花费 + 总余额 + 24h 花费走势 */}
+        <div data-testid="home-strip" style={{ ...section, display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap", paddingBlock: 6 }}>
+          <span style={{ fontWeight: 600 }}>{t("home.spend", "Spend")}</span>
+          <span style={label}>{t("home.spendToday", "Today")}</span>
+          <b style={{ fontFamily: "var(--font-display)", fontSize: 22, fontVariantNumeric: "tabular-nums" }}>{hasToday ? formatMoney(today!.cost) : "--"}</b>
+          {totalBalance > 0 && (
+            <>
+              <span style={label}>{t("home.totalBalance", "Total Balance")}</span>
+              <b style={{ fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums" }}>{formatMoney(totalBalance)}</b>
+            </>
+          )}
+          <span style={{ flex: "1 1 160px", minWidth: 120, maxWidth: 420, marginInlineStart: "auto" }}>
+            <Sparkline values={costSeries} color="var(--chart-1)" marginTop={0} />
+          </span>
+          <span style={label}>{t("home.spendTrend", "Last 24 h")}</span>
+        </div>
+
+        {/* 最近请求 + 节律 */}
+        <div style={{ ...section, display: "flex", gap: 20, flexWrap: "wrap", paddingBlock: 8 }}>
+          <div data-testid="home-recent" style={{ flex: "3 1 560px", minWidth: 0, overflowX: "auto" }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 4 }}>
+              <b>{t("home.recent", "Recent requests")}</b>
+              <button type="button" onClick={() => onNavigate("logs")} style={{ all: "unset", cursor: "pointer", marginInlineStart: "auto", color: "var(--primary)", fontSize: 14 }}>
+                {t("home.recentAll", "All logs")} →
+              </button>
+            </div>
+            {recent.length === 0 ? (
+              <div style={label}>{loading ? "" : t("home.noToday", "No requests today")}</div>
+            ) : (
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+                <thead>
+                  <tr style={{ color: "var(--muted-foreground)", textAlign: "start" }}>
+                    {["time", "client", "group", "platform", "model", "status", "latency"].map(c => (
+                      <th key={c} style={{ fontWeight: 400, textAlign: "start", padding: "2px 8px 2px 0", whiteSpace: "nowrap" }}>{t(`home.recent.${c}`, c)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {recent.map(r => {
+                    const chip = statusChip(r.status_code);
+                    const ms = r.created_at < 1e12 ? r.created_at * 1000 : r.created_at;
+                    return (
+                      <tr key={r.id} data-testid="home-recent-row" style={{ borderTop: "1px solid var(--border)" }}>
+                        <td style={{ fontFamily: "var(--font-mono)", padding: "3px 8px 3px 0", whiteSpace: "nowrap" }}>{formatClockTime(ms)}</td>
+                        <td style={{ padding: "3px 8px 3px 0", whiteSpace: "nowrap" }}>{r.client ? clientLabel(t, r.client) : "-"}</td>
+                        <td style={{ padding: "3px 8px 3px 0", whiteSpace: "nowrap", maxWidth: 110, overflow: "hidden", textOverflow: "ellipsis" }}>{r.group_key || ungroupedLabel}</td>
+                        <td style={{ padding: "3px 8px 3px 0", whiteSpace: "nowrap", maxWidth: 120, overflow: "hidden", textOverflow: "ellipsis" }}>{platName.get(r.platform_id) ?? `#${r.platform_id}`}</td>
+                        <td style={{ fontFamily: "var(--font-mono)", padding: "3px 8px 3px 0", whiteSpace: "nowrap", maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis" }} title={r.actual_model || r.model}>{r.actual_model || r.model}</td>
+                        <td style={{ padding: "3px 8px 3px 0" }}>
+                          <span style={{ fontFamily: "var(--font-mono)", padding: "1px 7px", borderRadius: 6, color: chip.fg, background: chip.bg }}>{r.status_code}</span>
+                        </td>
+                        <td style={{ fontFamily: "var(--font-mono)", whiteSpace: "nowrap", textAlign: "end" }}>{formatDurationMs(r.duration_ms)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div data-testid="home-rhythm" style={{ flex: "2 1 300px", minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 6, flexWrap: "wrap" }}>
+              <b>{t("home.rhythm", "Request rhythm")}</b>
+              <span style={label}>{t("home.rhythmSub", "Hour × weekday · last 4 weeks")}</span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "auto repeat(24, minmax(0, 1fr))", gap: 2, alignItems: "center" }}>
+              {rhythm.grid.map((row, wd) => (
+                <div key={wd} style={{ display: "contents" }}>
+                  <span style={{ ...label, paddingInlineEnd: 4 }}>{wdName[wd]}</span>
+                  {row.map((v, h) => (
+                    <span key={h} data-testid="home-rhythm-cell" data-value={v} title={`${wdName[wd]} ${h}:00 · ${formatNumber(v)}`}
+                      style={{ height: 12, borderRadius: 3, background: v > 0 && rhythm.max > 0 ? `color-mix(in srgb, var(--chart-1) ${Math.round(15 + 85 * (v / rhythm.max))}%, transparent)` : "var(--secondary)" }} />
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 20, marginTop: 8, flexWrap: "wrap" }}>
+              <div><div style={label}>{t("home.rhythmPeak", "Peak")}</div><b>{rhythm.max > 0 ? `${wdName[rhythm.peak.wd]} ${String(rhythm.peak.hour).padStart(2, "0")}:00` : "--"}</b></div>
+              <div><div style={label}>{t("home.rhythmWorkday", "Workday avg")}</div><b>{rhythm.max > 0 ? `${formatNumber(rhythm.workdayAvg)} / ${t("home.rhythmDay", "day")}` : "--"}</b></div>
+              <div><div style={label}>{t("home.rhythmWindow", "Peak window")}</div><b>{rhythm.window ? `${rhythm.window[0]}–${rhythm.window[1]}` : "--"}</b></div>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-// ── 三维度行列表面板（platform / model / group 同构，今日窗口）─────────
-// 行结构：logo（仅平台维度）｜名称（弹性省略）｜tokens 占比条｜tokens｜cost｜请求数｜
-// 成功率｜缓存率｜延迟｜今日迷你走势。「其它」行灰显不可点；缓存率/延迟分母不可加，合并行显 --。
-function DimPanel({
-  titleKey,
-  titleDefault,
-  rows,
-  totalTokens,
-  sparks,
-  loading,
-  logoOf,
-  onRow,
-}: {
-  titleKey: string;
-  titleDefault: string;
-  rows: { name: string; d: DimensionEntry; other: boolean; unclickable: boolean }[];
-  totalTokens: number;
-  /** 行名 → 今日逐桶 token 序列（缺名不画）。 */
-  sparks: Map<string, number[]>;
-  loading: boolean;
-  /** 行名 → 协议（仅平台维度传）：命中画 ProtocolLogo（缓存 logo + 首字母圆圈 fallback）。 */
-  logoOf?: (name: string) => Protocol | undefined;
-  onRow: (name: string) => void;
-}) {
-  useDisplayCurrency();
-  const P = usePanel();
-  const { t } = useTranslation();
-  return (
-    <div className="aidog-dimpanel" style={{ padding: "14px 16px", background: P.s1 }}>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 4, flexWrap: "wrap" }}>
-        <b style={{ fontSize: F.small + 1, color: P.fg }}>{t(titleKey, titleDefault)}</b>
-        <span style={{ fontFamily: P.mono, fontSize: 14, color: P.muted }}>
-          TODAY · {t("home.dimMetric", "tokens / cost / requests")}
-        </span>
-      </div>
-      {rows.length > 0 ? (
-        // 窄窗口横向滚动（行内定宽指标列 ~486px），不挤压裁切
-        <div style={{ display: "flex", flexDirection: "column", overflowX: "auto" }}>
-          {rows.map((r, i) => {
-            const proto = r.other ? undefined : logoOf?.(r.name);
-            return (
-              <div
-                key={r.other ? "__other__" : r.name}
-                role={r.unclickable ? undefined : "button"}
-                onClick={r.unclickable ? undefined : () => onRow(r.name)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "9px 0",
-                  borderBottom: i < rows.length - 1 ? "1px solid rgba(127,127,127,.12)" : undefined,
-                  cursor: r.unclickable ? undefined : "pointer",
-                  opacity: r.unclickable ? 0.55 : 1,
-                }}
-              >
-                {proto && <ProtocolLogo protocol={proto} size={18} />}
-                <span
-                  title={r.other ? t("home.dimOther", "Other") : r.name}
-                  style={{
-                    fontSize: F.small + 1,
-                    fontWeight: 600,
-                    color: r.unclickable ? P.muted : P.fg,
-                    flex: 1,
-                    minWidth: 0,
-                    maxWidth: 180,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    textAlign: "start",
-                  }}
-                >
-                  {r.other ? t("home.dimOther", "Other") : r.name}
-                </span>
-                {/* 条长 = 该行 tokens 占全量比例（不是相对 top1，读者期望占比和为 100%） */}
-                <span style={{ flex: 1, height: 3, background: "rgba(232,197,71,.12)", borderRadius: 2, overflow: "hidden" }}>
-                  <span
-                    style={{
-                      display: "block",
-                      width: `${totalTokens > 0 ? (dimTokens(r.d) / totalTokens) * 100 : 0}%`,
-                      height: "100%",
-                      background: r.unclickable ? P.muted : seriesColor(0),
-                      borderRadius: 2,
-                      transition: "width 0.3s ease",
-                    }}
-                  />
-                </span>
-                <span style={{ fontFamily: P.mono, fontSize: 14, color: P.muted, whiteSpace: "nowrap", minWidth: 64, textAlign: "end" }}>
-                  {formatNumber(dimTokens(r.d))}
-                </span>
-                <span style={{ fontFamily: P.mono, fontSize: 14, color: seriesColor(0), whiteSpace: "nowrap", minWidth: 56, textAlign: "end" }}>
-                  {formatMoney(r.d.total_cost)}
-                </span>
-                <span style={{ fontFamily: P.mono, fontSize: 14, color: P.muted, whiteSpace: "nowrap", minWidth: 44, textAlign: "end" }}>
-                  {formatNumber(r.d.total_requests)}
-                </span>
-                <span className="aidog-dim-success" style={{ fontFamily: P.mono, fontSize: 14, color: P.muted, whiteSpace: "nowrap", minWidth: 42, textAlign: "end" }}>
-                  {r.d.total_requests > 0 ? formatPercent((r.d.success_count / r.d.total_requests) * 100, 0) : "--"}
-                </span>
-                <span className="aidog-dim-cache" style={{ fontFamily: P.mono, fontSize: 14, color: P.muted, whiteSpace: "nowrap", minWidth: 42, textAlign: "end" }}>
-                  {r.other ? "--" : formatPercent(r.d.cache_rate, 0)}
-                </span>
-                <span className="aidog-dim-latency" style={{ fontFamily: P.mono, fontSize: 14, color: P.muted, whiteSpace: "nowrap", minWidth: 46, textAlign: "end" }}>
-                  {r.other || r.d.total_requests === 0 ? "--" : formatDurationMs(r.d.avg_duration_ms)}
-                </span>
-                {/* 行尾今日 token 迷你走势（跟随面板窗口）：逐小时走势，灰阶不与占比条抢焦点 */}
-                <Sparkline className="aidog-dim-spark" values={sparks.get(r.name) ?? []} color={seriesColor(1)} width={72} marginTop={0} />
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div style={{ fontSize: F.hint, color: P.muted, padding: "4px 0" }}>
-          {loading ? "" : t("home.noToday", "No requests today")}
-        </div>
-      )}
     </div>
   );
 }

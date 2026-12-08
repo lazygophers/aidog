@@ -7,7 +7,6 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { formatMoney, formatNumber } from "../../utils/formatters";
-import { useThemeMode } from "../../themes/useThemeMode";
 
 export type FlowMetric = "tokens" | "requests" | "cost";
 export type FlowChartRow = Record<string, string | number>;
@@ -23,14 +22,16 @@ export interface FlowChartProps {
   metric: FlowMetric;
   /** 标签描边（halo）色，应与所在卡片底色一致；缺省 var(--card)。 */
   surface?: string;
+  /** 最高一列的绘图高度（px），缺省 INNER_H；首页整行流向图用较矮值。 */
+  innerH?: number;
 }
 
 const TOP_N = 6;
 const OTHER = "__other__";
-const GAP_MIN = 170; // 相邻列节点左缘最小间距（窄容器；再窄出横向滚动）
+const GAP_MIN = 150; // 相邻列节点左缘最小间距（窄容器；再窄出横向滚动）
 const GAP_MAX = 340; // 宽容器最大间距：随容器宽度在 MIN~MAX 间自适应，避免超宽下标签压进相邻列
 const NODE_W = 10;
-const LABEL_W = 300; // 末列标签留白（容纳长模型名 + 数值）
+const LABEL_W = 220; // 末列标签留白（容纳长模型名 + 数值）
 const TOP = 22; // 列标题高度
 const INNER_H = 260; // 最高一列的绘图高度
 const NODE_GAP = 18; // 节点间距 ≥ 一行标签高：相邻小节点的标签不纵向互碰
@@ -63,13 +64,15 @@ const ribbon = (x1: number, x2: number, ya: number, yb: number, w: number) => {
   const m = (x1 + x2) / 2, h = w / 2;
   return `M ${x1} ${ya - h} C ${m} ${ya - h}, ${m} ${yb - h}, ${x2} ${yb - h} L ${x2} ${yb + h} C ${m} ${yb + h}, ${m} ${ya + h}, ${x1} ${ya + h} Z`;
 };
-// 流光：沿中线的淡色亮段，静止态停在各自相位；只有 hover 高亮的链路才流动（加快加亮），
-// 常驻无限动画会让 SVG 每帧重绘（首页 CPU）。reduced-motion 完全不动、更淡。
-const CSS = `@keyframes fc-flow{from{stroke-dashoffset:0}to{stroke-dashoffset:-100}}
-.fc-shine{stroke-opacity:.14;animation:fc-flow 4.5s linear infinite paused;transition:stroke-opacity .18s}
-.fc-shine.fc-hot{stroke-opacity:.5;animation-duration:1.6s;animation-play-state:running}
-@keyframes fc-fade{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion: reduce){.fc-shine,.fc-shine.fc-hot{stroke-opacity:.07;animation:none}.fc-in{animation:fc-fade .25s ease-out backwards}}`;
+// 空心流动小点（J2c 设计稿）：只有流量占比 > DOT_MIN_SHARE 的连线才有，按占比 1~3 个，沿连线中线匀速流动。
+// reduced-motion：周期 ×3、透明度 0.5（不消失）；入场改纯淡入。
+const DOT_MIN_SHARE = 0.035;
+const dotCount = (share: number) => (share > DOT_MIN_SHARE ? (share > 0.2 ? 3 : share > 0.1 ? 2 : 1) : 0);
+const RIB_ALPHA = 0.3; // 色带透明度（浅 / 深一致）
+const RIB_ALPHA_ON = 0.5;
+const DIM_OPACITY = 0.15; // 悬停时上下游之外降到 15%
+const CSS = `@keyframes fc-fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.fc-in{animation:fc-fade .25s ease-out backwards}}`;
 
 const fmtValue = (metric: FlowMetric, v: number) => (metric === "cost" ? formatMoney(v) : formatNumber(Math.round(v)));
 
@@ -130,7 +133,7 @@ export function orderColumns(init: string[][], edges: Map<string, number>[], rou
 }
 
 /** 纯布局：行 → 节点（Top N + 其他，0 值不入）与连线（宽度 ∝ 值，节点处堆叠对齐）。 */
-export function computeLayout(columns: FlowChartColumn[], rows: FlowChartRow[], metric: FlowMetric) {
+export function computeLayout(columns: FlowChartColumn[], rows: FlowChartRow[], metric: FlowMetric, innerH = INNER_H) {
   const val = (r: FlowChartRow) => Number(r[metric]) || 0;
   const pos = rows.filter(r => val(r) > 0);
   const cols = columns.map(c => {
@@ -160,7 +163,7 @@ export function computeLayout(columns: FlowChartColumn[], rows: FlowChartRow[], 
   });
   orderColumns(cols.map(c => c.ids), edges).forEach((ids, ci) => { cols[ci].ids = ids; });
   const maxN = Math.max(1, ...cols.map(c => c.ids.length));
-  const k = total > 0 ? (INNER_H - (maxN - 1) * NODE_GAP) / total : 0;
+  const k = total > 0 ? (innerH - (maxN - 1) * NODE_GAP) / total : 0;
   const colH = cols.map(c => c.ids.reduce((s, id) => s + Math.max(MIN_H, (c.nodes.get(id) ?? 0) * k), 0) + Math.max(0, c.ids.length - 1) * NODE_GAP);
   const maxH = Math.max(0, ...colH);
   const nodes: LNode[] = [];
@@ -252,9 +255,9 @@ function useTween(target: Map<string, number[]>, delayOf: (key: string) => numbe
 
 type Hover = { kind: "node"; key: string } | { kind: "link"; key: string };
 
-export function FlowChart({ columns, rows, metric, surface = "var(--card)" }: FlowChartProps) {
+export function FlowChart({ columns, rows, metric, surface = "var(--card)", innerH }: FlowChartProps) {
   const { t } = useTranslation();
-  const layout = useMemo(() => computeLayout(columns, rows, metric), [columns, rows, metric]);
+  const layout = useMemo(() => computeLayout(columns, rows, metric, innerH), [columns, rows, metric, innerH]);
   const { cols, nodes, links, total } = layout;
   const target = useMemo(() => {
     const m = new Map<string, number[]>();
@@ -264,7 +267,6 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)" }: Fl
   }, [nodes, links]);
   const cur = useTween(target, key => (Number(key.slice(2).split("|")[0]) + (key.startsWith("n:") ? 0 : 1)) * STAGGER);
   const uid = useId().replace(/:/g, "");
-  const dark = useThemeMode() === "dark";
   const [hov, setHov] = useState<Hover | null>(null);
   const [pt, setPt] = useState({ x: 0, y: 0 });
 
@@ -340,7 +342,6 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)" }: Fl
                   <stop offset="0" stopColor={l.color} />
                   <stop offset="1" stopColor={l.color2} />
                 </linearGradient>
-                <clipPath id={`${uid}c${i}`}><path d={ribbon(x1, x2, a[0], a[1], a[2])} /></clipPath>
               </g>
             );
           })}
@@ -351,18 +352,21 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)" }: Fl
             if (!a) return null;
             const x1 = nx(l.ci) + NODE_W, x2 = nx(l.ci + 1), mx = (x1 + x2) / 2;
             const on = lit ? lit.links.has(l.key) : null;
-            const base = dark ? 0.42 : 0.34;
-            const alpha = on === null ? base : on ? 0.72 : 0.07;
+            const alpha = on ? RIB_ALPHA_ON : RIB_ALPHA;
+            const nDots = total > 0 ? dotCount(l.v / total) : 0;
+            const centre = `M ${x1} ${a[0]} C ${mx} ${a[0]}, ${mx} ${a[1]}, ${x2} ${a[1]}`;
+            const dur = (5 + (i % 4) * 0.8) * (reduced ? 3 : 1);
             return (
               <g key={l.key} data-testid={`flow-link-${columns[l.ci].key}-${l.a}-${l.b}`} data-value={l.v} data-width={l.w}
                 data-state={on === null ? "idle" : on ? "on" : "off"} className={reduced ? "fc-in" : undefined}
-                style={{ cursor: "pointer", ...(reduced ? { animationDelay: `${(l.ci + 1) * 60}ms` } : {}) }}
+                style={{ cursor: "pointer", opacity: on === false ? DIM_OPACITY : 1, transition: "opacity .18s", ...(reduced ? { animationDelay: `${(l.ci + 1) * 60}ms` } : {}) }}
                 onMouseEnter={() => setHov({ kind: "link", key: l.key })} onMouseMove={move}>
                 <path d={ribbon(x1, x2, a[0], a[1], a[2])} fill={`url(#${uid}g${i})`} style={{ fillOpacity: alpha, transition: "fill-opacity .18s" }} />
-                <g clipPath={`url(#${uid}c${i})`} style={{ opacity: on === false ? 0 : 1 }}>
-                  <path data-testid="flow-shine" className={`fc-shine${on ? " fc-hot" : ""}`} pathLength={100} d={`M ${x1} ${a[0]} C ${mx} ${a[0]}, ${mx} ${a[1]}, ${x2} ${a[1]}`}
-                    fill="none" stroke="#fff" strokeWidth={a[2] + 4} strokeDasharray="9 91" style={{ animationDelay: `${-((i * 1.37) % 4.5)}s` }} />
-                </g>
+                {Array.from({ length: nDots }, (_, q) => (
+                  <circle key={q} data-testid="flow-dot" r={2.2} fill={surface} stroke={l.color2} strokeWidth={1.4} opacity={reduced ? 0.5 : 1}>
+                    <animateMotion dur={`${dur.toFixed(1)}s`} begin={`-${((q * dur) / nDots + i * 0.37).toFixed(2)}s`} repeatCount="indefinite" path={centre} />
+                  </circle>
+                ))}
               </g>
             );
           })}
@@ -381,7 +385,7 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)" }: Fl
             <g key={n.key} data-testid={`flow-node-${columns[ci].key}-${n.id}`} data-value={n.v} data-height={n.h}
               data-state={on === null ? "idle" : on ? "on" : "off"}
               className={reduced ? "fc-in" : undefined}
-              style={{ opacity: on === false ? 0.35 : 1, transition: "opacity .18s", cursor: "pointer", ...(reduced ? { animationDelay: `${ci * 60}ms` } : {}) }}
+              style={{ opacity: on === false ? DIM_OPACITY : 1, transition: "opacity .18s", cursor: "pointer", ...(reduced ? { animationDelay: `${ci * 60}ms` } : {}) }}
               onMouseEnter={() => setHov({ kind: "node", key: n.key })} onMouseMove={move}>
               <rect x={nx(ci)} y={a[0]} width={NODE_W} height={a[1]} rx={2} fill={n.color} />
               <text x={nx(ci) + NODE_W + 6} y={two ? cy - 2 : cy + 3.5} fontSize={14} fill="var(--foreground)" opacity={grow}

@@ -50,12 +50,12 @@ const WMIN = 4, WMAX = 22, DOTS_TOTAL = 110, SPEED = 0.25, SEG = 24, CH = 4, TOP
 const Z_PATTERN = [-30, 60, -70, 40, -50, 80, 0];
 // 实际模型 Top 6 的管道色（与设计稿同值，light / dark 两套）；其余灰。
 const PALETTE = {
-  light: ["#7A46C9", "#3A72D0", "#C8506A", "#279270", "#CC7A2E", "#1F8E9A"],
-  dark: ["#A27BE6", "#6A97E6", "#E0738A", "#4DB892", "#E39A55", "#45B3BE"],
+  light: ["#5566EE", "#3D97E0", "#DB5A8B", "#16A99A", "#EE8460", "#8D6AE6"],
+  dark: ["#8D9AFF", "#6CBCFF", "#FF86AE", "#3FD3BE", "#FFA282", "#B79CFF"],
 };
-const GRAY = { light: "#9097A3", dark: "#7D8492" };
-const SANS = '"IBM Plex Sans","IBM Plex Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
-const MONO = '"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+const GRAY = { light: "#968B84", dark: "#776C62" };
+const SANS = '"Geist Variable","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
+const MONO = '"Geist Mono Variable",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
 const VIEW0 = { yaw: -0.42, pitch: 0.3, dist: 2600 };
 const PAD = { l: 28, r: 132, t: 30, b: 18 };
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));

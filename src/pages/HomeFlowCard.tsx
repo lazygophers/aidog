@@ -12,8 +12,10 @@ import { usePanel } from "./Home";
 
 const METRICS: FlowMetric[] = ["tokens", "requests", "cost"];
 
-export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading }: {
+export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading, innerH }: {
   rows: FlowRow[];
+  /** 桑基绘图高度（首页整行版较矮），缺省沿用 FlowChart 默认。 */
+  innerH?: number;
   platforms: Platform[];
   ungroupedLabel: string;
   loading: boolean;
@@ -43,13 +45,13 @@ export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading }: {
     ];
   }, [t, platforms, ungroupedLabel]);
 
-  const btn = (on: boolean) => ({ all: "unset" as const, cursor: "pointer", fontSize: 14, padding: "2px 9px", borderRadius: "var(--radius-sm)",
+  const btn = (on: boolean) => ({ all: "unset" as const, cursor: "pointer", fontSize: 14, padding: "2px 10px", borderRadius: 99,
     background: on ? "var(--accent-subtle)" : "transparent", color: on ? "var(--primary)" : P.muted });
 
   return (
     <div data-testid="home-flow" data-loading={loading ? "yes" : "no"} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: P.fg }}>{t("home.flow.title", "Request flow · 24h")}</span>
+        <span style={{ fontSize: 15, fontWeight: 600, color: P.fg }}>{t("home.flow.title", "Request flow · 24h")}</span>
         <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
           <button type="button" data-testid="flow-view-toggle" data-state={view} onClick={() => setView(v => (v === "3d" ? "sankey" : "3d"))} style={btn(false)}>
             {view === "3d" ? t("flow.view.sankey", "Sankey") : t("flow.view.3d", "3D view")}
@@ -69,7 +71,7 @@ export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading }: {
       ) : (
         (view === "3d"
           ? <Flow3DChart columns={columns} rows={chartRows} metric={metric} surface={P.s1} />
-          : <FlowChart columns={columns} rows={chartRows} metric={metric} surface={P.s1} />)
+          : <FlowChart columns={columns} rows={chartRows} metric={metric} surface={P.s1} innerH={innerH} />)
       )}
     </div>
   );

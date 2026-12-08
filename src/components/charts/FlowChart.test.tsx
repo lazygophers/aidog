@@ -1,6 +1,6 @@
 // FlowChart 测试（请求流向票 04）：选择器只锚 data-testid / data-value，不断言文案。
 import { describe, it, expect, afterEach } from "vitest";
-import { fireEvent } from "@testing-library/react";
+import { fireEvent, waitFor } from "@testing-library/react";
 import { render } from "../../test/render";
 import { FlowChart, formatPct, computeLayout, countCrossings, orderColumns, type FlowChartRow } from "./FlowChart";
 
@@ -85,6 +85,7 @@ describe("FlowChart", () => {
     fireEvent.mouseEnter(q("flow-node-a-x"));
     expect(q("flow-link-a-x-p").getAttribute("data-state")).toBe("on");
     expect(q("flow-link-a-y-q").getAttribute("data-state")).toBe("off");
+    expect((q("flow-link-a-y-q") as unknown as HTMLElement).style.opacity).toBe("0.15");
     expect(q("flow-tooltip")).toBeTruthy();
   });
 
@@ -108,18 +109,25 @@ describe("FlowChart", () => {
       window.matchMedia = ((query: string) => ({ matches: reduce && query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
     };
 
-    it("减弱模式：根节点标记 reduced，流光仍渲染，节点直接落位（无高度补间）", () => {
+    it("减弱模式：根节点标记 reduced，空心小点仍渲染（透明度 0.5、周期 ×3），节点直接落位（无高度补间）", () => {
       mockReduced(true);
       render(<FlowChart columns={[col("a"), col("b")]} rows={rows} metric="tokens" />);
       expect(q("flow-chart").getAttribute("data-motion")).toBe("reduced");
-      expect(document.querySelectorAll('[data-testid="flow-shine"]').length).toBeGreaterThan(0);
+      const dots = document.querySelectorAll('[data-testid="flow-dot"]');
+      expect(dots.length).toBeGreaterThan(0);
+      expect(dots[0].getAttribute("opacity")).toBe("0.5");
+      expect(dots[0].querySelector("animateMotion")!.getAttribute("dur")).toBe("15.0s");
       expect(Number(q("flow-node-a-x").querySelector("rect")!.getAttribute("height"))).toBeCloseTo(Number(q("flow-node-a-x").getAttribute("data-height")), 5);
     });
 
-    it("常规模式：data-motion=full", () => {
+    it("常规模式：data-motion=full，小点周期 5.0s、不透明", async () => {
       mockReduced(false);
       render(<FlowChart columns={[col("a"), col("b")]} rows={rows} metric="tokens" />);
       expect(q("flow-chart").getAttribute("data-motion")).toBe("full");
+      await waitFor(() => expect(document.querySelector('[data-testid="flow-dot"]')).toBeTruthy());
+      const dot = document.querySelector('[data-testid="flow-dot"]')!;
+      expect(dot.getAttribute("opacity")).toBe("1");
+      expect(dot.querySelector("animateMotion")!.getAttribute("dur")).toBe("5.0s");
     });
   });
 });
