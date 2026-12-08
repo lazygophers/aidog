@@ -23,6 +23,19 @@ const baseProps = {
 };
 
 describe("CommandPalette — ⌘K", () => {
+  it("命令项与导航项同列：过滤命中命令，Enter 执行命令回调而非导航", () => {
+    const run = vi.fn();
+    const onNavigate = vi.fn();
+    render(<CommandPalette {...baseProps} onNavigate={onNavigate} commands={[{ id: "copy-proxy-url", label: "复制代理地址", run }]} />);
+    const input = document.querySelector('[data-testid="command-palette-input"]')!;
+    fireEvent.change(input, { target: { value: "复制" } });
+    expect(document.querySelector('[data-nav-id="cmd:copy-proxy-url"]')).toBeTruthy();
+    expect(document.querySelector('[data-nav-id="home"]')).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(run).toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
   it("列出全部可跳项（含 settings 子页），输入过滤", () => {
     render(<CommandPalette {...baseProps} />);
     expect(document.querySelector('[data-nav-id="home"]')).toBeTruthy();

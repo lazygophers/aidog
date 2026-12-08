@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useApp } from "../context/AppContext";
-import { ALL_LOCALES } from "../locales";
-import { IconGlobe } from "./icons";
-import { Button } from "@/components/ui/button";
-import { makeRipple } from "../utils/motion";
-import { useThemeMode } from "../themes/useThemeMode";
+import { proxyApi } from "../services/api";
 
 // ── SVG Icons ──
 
@@ -146,6 +141,19 @@ const icons = {
   ),
 };
 
+const foldIcon = (
+  <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2.5" y="3" width="13" height="12" rx="2.5" />
+    <path d="M7 3v12" />
+  </svg>
+);
+const searchIcon = (
+  <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="8" cy="8" r="5" />
+    <path d="m12 12 3.5 3.5" />
+  </svg>
+);
+
 // ── Types ──
 
 /** 折叠子菜单项（如 settings 下的子页）。id 用 "<parent>/<sub>" 复合形式。 */
@@ -162,11 +170,9 @@ export interface NavItem {
   labelKey: string;
   /** 所属 section（顶级分组）i18n key；相邻同 section 归为一节，节头可折叠。 */
   section?: string;
-  /** 该 section 初始折叠（当前页所在分组仍展开）；放在 section 内任一项上即可。 */
-  defaultClosed?: boolean;
   /** 可选未读 badge 计数（> 0 时显示）。 */
   badge?: number;
-  /** 可选折叠子菜单；存在时该项渲染为可展开分组。 */
+  /** 设置子页清单（命令面板与深链用；侧栏不渲染，子页只在设置页内导航出现）。 */
   children?: NavChild[];
 }
 
@@ -197,94 +203,6 @@ interface SidebarProps {
   onOpenSearch?: () => void;
 }
 
-// ── Dropdown Component ──
-
-function Dropdown({
-  trigger,
-  children,
-  open,
-  onToggle,
-  align = "left",
-}: {
-  trigger: React.ReactNode;
-  children: React.ReactNode;
-  open: boolean;
-  onToggle: () => void;
-  align?: "left" | "right";
-}) {
-  return (
-    <div style={{ position: "relative" }}>
-      <div onClick={onToggle} style={{ cursor: "pointer" }}>
-        {trigger}
-      </div>
-      {open && (
-        <>
-          <div
-            style={{ position: "fixed", inset: 0, zIndex: 99 }}
-            onClick={onToggle}
-          />
-          <div
-            className="animate-fade-in-200"
-            style={{
-              background: "var(--popover)",
-              borderRadius: "var(--radius-md)",
-              boxShadow: "var(--shadow-lg), 0 0 0 1px var(--border)",
-              position: "absolute",
-              bottom: "100%",
-              [align]: 0,
-              marginBottom: 6,
-              minWidth: 180,
-              padding: 6,
-              zIndex: 100,
-            }}
-          >
-            {children}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function DropdownItem({
-  active,
-  children,
-  onClick,
-}: {
-  active?: boolean;
-  children: React.ReactNode;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      variant="ghost"
-      className={active ? "ripple" : "ripple hover-lift"}
-      style={{
-        width: "100%",
-        justifyContent: "flex-start",
-        gap: 8,
-        padding: "8px 10px",
-        fontSize: 14,
-        fontWeight: active ? 600 : 400,
-        // 选中项的字与左侧竖条走 --accent / --accent-edge，不走 --primary：
-        // --primary 是「填充色」，深色下是近黑（#101012），拿它当字色 = 近黑字压在
-        // 近黑底上，整条菜单项看不见（用户 2026-09-23 实机报的就是这个）。
-        // --accent 映射的是 token 的 accent-text（深色更亮 / 浅色更暗），是给字用的那档。
-        color: active ? "var(--accent)" : "var(--text-primary)",
-        background: active ? "var(--accent-subtle)" : "transparent",
-        borderRadius: "var(--radius-sm)",
-        height: "auto",
-        boxShadow: active ? "inset 2px 0 0 var(--accent-edge), 0 0 8px color-mix(in srgb, var(--accent) 22%, transparent)" : "none",
-      }}
-      onClick={(e) => { makeRipple(e); onClick(); }}
-    >
-      <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {children}
-      </span>
-    </Button>
-  );
-}
-
 // ── Main Sidebar ──
 
 const MINI_W = 64;
@@ -296,11 +214,28 @@ function readCollapsed(): boolean {
   try { return localStorage.getItem("aidog.sidebar.collapsed") === "1"; } catch { return false; }
 }
 
+/** 代理运行态与端口：挂载时取一次并每 15 秒刷新；取不到（浏览器形态 / 内核未起）时 running 为 null。 */
+function useProxyState() {
+  const [running, setRunning] = useState<boolean | null>(null);
+  const [port, setPort] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => {
+      try {
+        proxyApi.status().then((r) => { if (live) setRunning(r); }).catch(() => { if (live) setRunning(null); });
+        proxyApi.getSettings().then((s) => { if (live) setPort(s.port); }).catch(() => {});
+      } catch { /* 传输层不可用 */ }
+    };
+    load();
+    const id = window.setInterval(load, 15000);
+    return () => { live = false; window.clearInterval(id); };
+  }, []);
+  return { running, port };
+}
+
 export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: SidebarProps) {
   const { t } = useTranslation();
-  const { locale, setLocale } = useApp();
-  const mode = useThemeMode();
-  const [langOpen, setLangOpen] = useState(false);
+  const proxy = useProxyState();
   // 64px 图标栏 ↔ 232px；窗口 ≤900px 默认收起（不写 localStorage，宽窗口回来仍按用户记忆）。
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const toggleCollapsed = () => setCollapsed((v) => {
@@ -317,12 +252,8 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
   useEffect(() => {
     navRef.current?.querySelector<HTMLElement>('[data-state="active"]')?.scrollIntoView?.({ block: "nearest" });
   }, [activeId, collapsed]);
-  // 分组折叠态：用户 toggle 覆盖；当前页所在分组不可折叠。
-  const [collapsedSection, setCollapsedSection] = useState<Record<string, boolean>>(() => {
-    const init: Record<string, boolean> = {};
-    for (const it of navItems) if (it.section && it.defaultClosed) init[it.section] = true;
-    return init;
-  });
+  // 分组默认全部折叠，只有当前页所在分组展开；用户点节头手动展开的分组记在这里。
+  const [openedSection, setOpenedSection] = useState<Record<string, boolean>>({});
 
   // 顶级分组：相邻同 section key 聚为一节。
   const sections: { key: string; items: NavItem[] }[] = [];
@@ -333,21 +264,9 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
     else sections.push({ key: sk, items: [it] });
   }
 
-  const itemStyle = (on: boolean): React.CSSProperties => ({
-    justifyContent: collapsed ? "center" : "flex-start",
-    gap: collapsed ? 0 : 10,
-    padding: collapsed ? 0 : "0 10px",
-    height: 34,
-    width: "100%",
-    fontWeight: on ? 600 : 500,
-    color: on ? "var(--primary)" : "var(--text-secondary)",
-    background: on ? "var(--accent-subtle)" : "transparent",
-    borderRadius: "var(--radius-md)",
-    fontSize: 14,
-    position: "relative",
-    flexShrink: 0,
-  });
-  const onBar: React.CSSProperties = { position: "absolute", insetInlineStart: -4, top: 9, bottom: 9, width: 3, borderRadius: 3, background: "var(--primary)" };
+  const liveState = proxy.running == null ? "unknown" : proxy.running ? "running" : "stopped";
+  const liveTitle = proxy.running == null ? t("sidebar.proxyUnknown") : proxy.running ? t("sidebar.proxyRunning") : t("sidebar.proxyStopped");
+  const liveAddr = `127.0.0.1:${proxy.port ?? "—"}`;
 
   return (
     <aside
@@ -360,10 +279,9 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
         display: "flex",
         flexDirection: "column",
         padding: collapsed ? "12px 6px" : "12px 8px",
-        gap: 4,
         background: "var(--bg-chrome)",
-        borderRadius: "var(--radius-lg)",
-        boxShadow: "var(--shadow-md), 0 0 0 1px var(--border)",
+        borderRadius: 18,
+        boxShadow: "var(--shadow-lg), 0 0 0 1px var(--border)",
         transition: "width 180ms cubic-bezier(0.4, 0, 0.2, 1)",
         overflow: "hidden",
       }}
@@ -376,24 +294,45 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
         alignItems: "center",
         gap: collapsed ? 8 : 10,
       }}>
-        <img
-          src={`${import.meta.env.BASE_URL}logo-${mode}.svg`}
-          alt="logo"
-          style={{ width: 32, height: 32, flexShrink: 0 }}
-        />
+        <div aria-hidden style={{
+          width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: "grid", placeItems: "center",
+          background: "linear-gradient(135deg, var(--chart-3), var(--chart-7))", color: "#fff",
+          fontFamily: "var(--font-display)", fontSize: 16, fontWeight: 800,
+        }}>A</div>
         {!collapsed && (
-          <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-primary)", fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em" }}>{t("app.title")}</span>
+          <div style={{ flex: 1, minWidth: 0, lineHeight: 1.2 }}>
+            <b style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-primary)", fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em" }}>{t("app.title")}</b>
+            <small style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-tertiary)", fontSize: 14 }}>{t("sidebar.brandTagline")}</small>
+          </div>
         )}
-        <Button
+        <button
           id="g3-sidebar-collapse"
-          variant="ghost"
+          type="button"
+          className="g3-fold"
           title={collapsed ? t("sidebar.expand", "Expand sidebar") : t("sidebar.collapse", "Collapse sidebar")}
           aria-label={collapsed ? t("sidebar.expand", "Expand sidebar") : t("sidebar.collapse", "Collapse sidebar")}
           onClick={toggleCollapsed}
-          style={{ padding: 0, width: 28, height: 28, minWidth: 0, fontSize: 14, color: "var(--text-secondary)", borderRadius: "var(--radius-md)" }}
         >
-          {collapsed ? "»" : "«"}
-        </Button>
+          {foldIcon}
+        </button>
+      </div>
+
+      {/* 代理状态卡 */}
+      <div
+        id="g3-sidebar-live"
+        data-testid="sidebar-live"
+        data-state={liveState}
+        className="g3-live"
+        title={`${liveTitle} · ${liveAddr}`}
+        style={collapsed ? { justifyContent: "center", padding: "10px 0", margin: "0 0 8px" } : undefined}
+      >
+        <span className="g3-pulse" />
+        {!collapsed && (
+          <div style={{ minWidth: 0 }}>
+            {liveTitle}
+            <small style={{ fontVariantNumeric: "tabular-nums" }}><bdi>{liveAddr}</bdi> · {t("sidebar.uptime", { value: "—" })}</small>
+          </div>
+        )}
       </div>
 
       {/* ⌘K：打开居中命令对话框 */}
@@ -409,13 +348,13 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
           width: collapsed ? "100%" : "calc(100% - 8px)",
           display: "flex", alignItems: "center", justifyContent: collapsed ? "center" : "flex-start", gap: 8,
           padding: collapsed ? 0 : "0 10px",
-          borderRadius: "var(--radius-md)",
+          borderRadius: 10,
           background: "var(--secondary)",
           boxShadow: "inset 0 0 0 1px var(--border)",
           color: "var(--text-secondary)", fontSize: 14, cursor: "pointer", flexShrink: 0,
         }}
       >
-        <span aria-hidden>⌕</span>
+        {searchIcon}
         {!collapsed && <span style={{ flex: 1, textAlign: "start" }}>{t("sidebar.searchPages", "Search pages")}</span>}
         {!collapsed && (
           <kbd style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, padding: "0 5px", borderRadius: 5, background: "var(--card)", boxShadow: "0 0 0 1px var(--border)", color: "var(--text-tertiary)" }}>⌘K</kbd>
@@ -426,159 +365,56 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
       <nav ref={navRef} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 2, overflowY: "auto", padding: "0 4px", scrollbarWidth: "none" }}>
         {sections.map((sec) => {
           const activeInSection = sec.items.some((it) => it.id === activeId || activeId.startsWith(it.id + "/"));
-          const sectionCollapsed = (collapsedSection[sec.key] ?? false) && !activeInSection;
+          const sectionOpen = activeInSection || (openedSection[sec.key] ?? false);
           const hasHeader = sec.key !== "";
-          const childOwners = sec.items.filter((it) => it.children && it.children.length > 0);
-          const showBody = !hasHeader || collapsed || !sectionCollapsed;
+          const showBody = !hasHeader || collapsed || sectionOpen;
           return (
             <div key={sec.key || `_${sec.items[0].id}`} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               {hasHeader && (collapsed ? (
                 <div aria-hidden style={{ height: 10, marginTop: 8, borderTop: "1px solid var(--border)" }} />
               ) : (
-                <Button
-                  variant="ghost"
+                <button
+                  type="button"
+                  className="g3-ghead"
                   data-testid={`nav-section-${sec.key}`}
-                  aria-expanded={!sectionCollapsed}
+                  aria-expanded={sectionOpen}
                   disabled={activeInSection}
-                  style={{
-                    justifyContent: "space-between",
-                    marginTop: 10,
-                    height: 28,
-                    padding: "0 10px",
-                    fontSize: 14,
-                    fontWeight: 600,
-                    color: "var(--text-tertiary)",
-                    letterSpacing: "0.08em",
-                    background: "transparent",
-                    opacity: 1,
-                  }}
-                  onClick={() => setCollapsedSection((s) => ({ ...s, [sec.key]: !sectionCollapsed }))}
+                  onClick={() => setOpenedSection((s) => ({ ...s, [sec.key]: !sectionOpen }))}
                 >
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t(sec.key)}</span>
-                  {/* 当前页所在分组不可折叠：不画箭头 */}
-                  {!activeInSection && (
-                    <span style={{ opacity: 0.6, transform: sectionCollapsed ? "rotate(-90deg)" : "none", transition: "transform 200ms", display: "inline-flex" }}>{icons.chevron}</span>
-                  )}
-                </Button>
+                  {icons.chevron}
+                </button>
               ))}
               {showBody && sec.items.map((item) => {
-                // 带子页的项（设置总览）只在恰为该 id 时高亮；子页高亮在子项上。
-                const isActive = item.children ? activeId === item.id : item.id === activeId.split("/")[0];
+                // 带子页的项（设置总览）在任一子页下也高亮；子页导航只在设置页内。
+                const isActive = item.id === activeId.split("/")[0];
                 return (
-                  <Button
+                  <button
                     key={item.id}
-                    variant="ghost"
+                    type="button"
+                    className="g3-item"
                     data-testid={`nav-item-${item.id}`}
                     data-state={isActive ? "active" : "idle"}
-                    className={isActive ? "ripple" : "ripple hover-lift"}
                     title={collapsed ? t(item.labelKey) : undefined}
-                    style={itemStyle(isActive)}
-                    onClick={(e) => { makeRipple(e); onNavigate(item.id); }}
+                    style={collapsed ? { justifyContent: "center", padding: 0 } : undefined}
+                    onClick={() => onNavigate(item.id)}
                   >
-                    {isActive && <i aria-hidden style={onBar} />}
-                    <span style={{ display: "flex", alignItems: "center", opacity: isActive ? 1 : 0.7 }}>
-                      {(icons as Record<string, React.ReactNode>)[item.icon]}
-                    </span>
-                    {!collapsed && <span style={{ flex: 1, minWidth: 0, textAlign: "start", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t(item.labelKey)}</span>}
+                    {(icons as Record<string, React.ReactNode>)[item.icon]}
+                    {!collapsed && <span className="g3-item-t">{t(item.labelKey)}</span>}
                     {item.badge != null && item.badge > 0 && (collapsed ? (
                       <i data-testid={`nav-badge-dot-${item.id}`} aria-hidden style={{ position: "absolute", top: 5, insetInlineEnd: 9, width: 7, height: 7, borderRadius: "50%", background: "var(--warn)" }} />
                     ) : (
-                      <span
-                        data-testid={`nav-badge-${item.id}`}
-                        style={{ fontSize: 14, fontWeight: 600, minWidth: 18, height: 18, padding: "0 6px", borderRadius: 999, background: "var(--warn-bg)", color: "var(--warn)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
-                      >
+                      <span data-testid={`nav-badge-${item.id}`} className="g3-item-badge">
                         {item.badge > 99 ? "99+" : item.badge}
                       </span>
                     ))}
-                  </Button>
+                  </button>
                 );
-              })}
-              {/* 设置子页：按小标题分组，常显于分组内；图标栏不显示 */}
-              {showBody && !collapsed && childOwners.map((owner) => {
-                const groups: { key: string; items: NavChild[] }[] = [];
-                for (const c of owner.children!) {
-                  const last = groups[groups.length - 1];
-                  if (last && last.key === c.group) last.items.push(c);
-                  else groups.push({ key: c.group, items: [c] });
-                }
-                return groups.map((g) => (
-                  <div key={g.key} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                    <div style={{ padding: "8px 10px 2px 38px", fontSize: 14, color: "var(--text-tertiary)" }}>{t(g.key)}</div>
-                    {g.items.map((c) => {
-                      const childActive = activeId === c.id;
-                      return (
-                        <Button
-                          variant="ghost"
-                          key={c.id}
-                          data-testid={`nav-child-${c.id}`}
-                          data-state={childActive ? "active" : "idle"}
-                          className={childActive ? "ripple" : "ripple hover-lift"}
-                          style={{ ...itemStyle(childActive), paddingInlineStart: 38, height: 30, fontSize: 14 }}
-                          onClick={(e) => { makeRipple(e); onNavigate(c.id); }}
-                        >
-                          {childActive && <i aria-hidden style={onBar} />}
-                          <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t(c.labelKey)}</span>
-                        </Button>
-                      );
-                    })}
-                  </div>
-                ));
               })}
             </div>
           );
         })}
       </nav>
-
-      {/* 底部：用户区行 + 语言 */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-        <div id="g3-sidebar-user" style={{
-          display: "flex", gap: 8, alignItems: "center", justifyContent: collapsed ? "center" : "flex-start",
-          padding: collapsed ? "6px 0" : "6px 8px", fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap",
-        }}>
-          <span style={{
-            width: 26, height: 26, borderRadius: "50%",
-            background: "color-mix(in srgb, var(--primary) 14%, transparent)", color: "var(--primary)",
-            display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14, flexShrink: 0,
-          }}>L</span>
-          {!collapsed && (
-            <>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{t("sidebar.localInstance", "Local instance")}</span>
-              <span style={{ marginInlineStart: "auto", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--color-success)", display: "inline-block" }} />
-                {t("sidebar.running", "Running")}
-              </span>
-            </>
-          )}
-        </div>
-
-        {!collapsed && (
-          <Dropdown
-            open={langOpen}
-            onToggle={() => setLangOpen((v) => !v)}
-            trigger={
-              <Button variant="ghost" className="ripple hover-lift" style={{
-                width: "100%", justifyContent: "space-between", fontSize: 14, padding: "7px 10px",
-                color: "var(--text-secondary)", height: "auto",
-              }}
-              onClick={makeRipple}
-              >
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><IconGlobe size={14} /> {t(`lang.${locale}`)}</span>
-                <span style={{ opacity: 0.4 }}>{icons.chevron}</span>
-              </Button>
-            }
-          >
-            {ALL_LOCALES.map((loc) => (
-              <DropdownItem
-                key={loc}
-                active={loc === locale}
-                onClick={() => { setLocale(loc); setLangOpen(false); }}
-              >
-                {t(`lang.${loc}`)}
-              </DropdownItem>
-            ))}
-          </Dropdown>
-        )}
-      </div>
     </aside>
   );
 }

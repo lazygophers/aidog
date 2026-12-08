@@ -174,6 +174,8 @@ describe("路由行为（票 B）", () => {
     window.history.replaceState({}, "", "/ui/bogus");
     const router = renderApp(["/bogus"]);
     expect(await screen.findByTestId("not-found")).toBeInTheDocument();
+    // 非当前分组默认折叠：先展开「洞察」再点日志。
+    fireEvent.click(screen.getByTestId("nav-section-nav.section.insight"));
     fireEvent.click(screen.getByTestId("nav-item-logs"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/logs"));
     expect(await screen.findByTestId("page-stub-logs")).toBeInTheDocument();

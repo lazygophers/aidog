@@ -1,15 +1,12 @@
-// Sidebar 就近测试：分组折叠（当前组不可折叠）、≤900px 默认收起、64px 图标栏、导航跳转、
-// 设置子页常显、badge / 圆点、语言切换。AppContext mock，i18n 走 test/render 空 resources。
+// Sidebar 就近测试：分组默认折叠（仅当前页所在分组展开）、≤900px 默认收起、64px 图标栏、导航跳转、
+// 设置子页不进侧栏、badge / 圆点、代理状态卡。i18n 走 test/render 空 resources。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent } from "@testing-library/react";
+import { fireEvent, waitFor } from "@testing-library/react";
 import { render, screen } from "../test/render";
 import { Sidebar, type NavItem } from "./Sidebar";
 
-vi.mock("../context/AppContext", () => ({
-  useApp: () => ({ locale: "zh-Hans", setLocale: appCtx.setLocale }),
-}));
-
-const appCtx = vi.hoisted(() => ({ setLocale: vi.fn() }));
+const api = vi.hoisted(() => ({ status: vi.fn(), getSettings: vi.fn() }));
+vi.mock("../services/api", () => ({ proxyApi: { status: api.status, getSettings: api.getSettings } }));
 
 const items: NavItem[] = [
   { id: "home", icon: "home", labelKey: "nav.home" },
@@ -35,28 +32,36 @@ function setup(activeId = "home", navItems: NavItem[] = items) {
   return { onNavigate };
 }
 
-beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); setWidth(1024); });
+beforeEach(() => {
+  localStorage.clear(); vi.clearAllMocks(); setWidth(1024);
+  api.status.mockResolvedValue(true);
+  api.getSettings.mockResolvedValue({ port: 9890 });
+});
 afterEach(() => { setWidth(1024); localStorage.removeItem("aidog.sidebar.collapsed"); });
 
 describe("Sidebar — 分组折叠", () => {
-  it("折叠非当前分组后节头仍可见，再点一次恢复展开", () => {
+  it("非当前分组默认折叠，点节头展开，再点收起", () => {
     render(<Sidebar navItems={sectionItems} activeId="home" onNavigate={vi.fn()} />);
     const sel = "nav-section-nav.section.system";
-    expect(screen.getByTestId(sel).getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(screen.getByTestId(sel));
     expect(screen.getByTestId(sel).getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByTestId("nav-item-about")).toBeNull();
     fireEvent.click(screen.getByTestId(sel));
     expect(screen.getByTestId(sel).getAttribute("aria-expanded")).toBe("true");
     expect(screen.queryByTestId("nav-item-about")).not.toBeNull();
+    fireEvent.click(screen.getByTestId(sel));
+    expect(screen.getByTestId(sel).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("nav-item-about")).toBeNull();
   });
 
-  it("当前页所在分组不可折叠：点节头无效，节内项保持可见", () => {
+  it("当前页所在分组默认展开且不可折叠：点节头无效，节内项保持可见", () => {
     render(<Sidebar navItems={sectionItems} activeId="about" onNavigate={vi.fn()} />);
     const header = screen.getByTestId("nav-section-nav.section.system");
+    expect(header.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(header);
     expect(header.getAttribute("aria-expanded")).toBe("true");
     expect(screen.queryByTestId("nav-item-about")).not.toBeNull();
+    // 其他分组仍折叠
+    expect(screen.queryByTestId("nav-item-logs")).toBeNull();
   });
 });
 
@@ -99,7 +104,6 @@ describe("Sidebar — 64px 图标栏与窄窗", () => {
   it("图标态下已折叠分组的菜单项仍渲染，切回展开态仍是折叠", () => {
     render(<Sidebar navItems={sectionItems} activeId="home" onNavigate={vi.fn()} />);
     const sel = "nav-section-nav.section.system";
-    fireEvent.click(screen.getByTestId(sel));
     expect(screen.queryByTestId("nav-item-about")).toBeNull();
     fireEvent.click(document.getElementById("g3-sidebar-collapse")!);
     expect(screen.queryByTestId("nav-item-about")).not.toBeNull();
@@ -116,22 +120,18 @@ describe("Sidebar — 导航、设置子页、徽标", () => {
     expect(onNavigate).toHaveBeenCalledWith("home");
   });
 
-  it("设置子页常显并按小标题分组；点设置总览跳 settings，点子项跳子页", () => {
-    const { onNavigate } = setup();
-    expect(screen.getByText("nav.section.overview")).toBeTruthy();
-    expect(screen.getByText("nav.section.system")).toBeTruthy();
+  it("设置子页不进侧栏：只有设置总览项，点它跳 settings", () => {
+    const { onNavigate } = setup("settings");
+    expect(screen.queryByTestId("nav-child-settings/importexport")).toBeNull();
+    expect(screen.queryByText("nav.section.overview")).toBeNull();
     fireEvent.click(screen.getByTestId("nav-item-settings"));
     expect(onNavigate).toHaveBeenCalledWith("settings");
-    fireEvent.click(screen.getByTestId("nav-child-settings/importexport"));
-    expect(onNavigate).toHaveBeenCalledWith("settings/importexport");
   });
 
-  it("高亮：子页激活时只高亮子项，设置总览项不高亮；图标栏不渲染子页", () => {
+  it("高亮：在任一设置子页下，设置总览项保持高亮", () => {
     setup("settings/api");
-    expect(screen.getByTestId("nav-child-settings/api").getAttribute("data-state")).toBe("active");
-    expect(screen.getByTestId("nav-item-settings").getAttribute("data-state")).toBe("idle");
-    fireEvent.click(document.getElementById("g3-sidebar-collapse")!);
-    expect(screen.queryByTestId("nav-child-settings/api")).toBeNull();
+    expect(screen.getByTestId("nav-item-settings").getAttribute("data-state")).toBe("active");
+    expect(screen.getByTestId("nav-item-home").getAttribute("data-state")).toBe("idle");
   });
 
   it("badge > 99 显示 99+；图标栏改成圆点", () => {
@@ -149,12 +149,23 @@ describe("Sidebar — 导航、设置子页、徽标", () => {
     expect(onOpenSearch).toHaveBeenCalled();
   });
 
-  it("语言下拉：展开 → 选 locale → setLocale + 收起", () => {
+  it("代理状态卡：取到运行态与端口后显示 running；停止态 data-state=stopped；取不到为 unknown", async () => {
     setup();
-    fireEvent.click(screen.getByText("lang.zh-Hans").closest("button")!);
-    fireEvent.click(screen.getByText("lang.en-US").closest("button")!);
-    expect(appCtx.setLocale).toHaveBeenCalledWith("en-US");
-    expect(screen.queryByText("lang.en-US")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("sidebar-live").getAttribute("data-state")).toBe("running"));
+    expect(screen.getByTestId("sidebar-live").textContent).toContain("127.0.0.1:9890");
+  });
+
+  it("代理停止时状态卡 data-state=stopped", async () => {
+    api.status.mockResolvedValue(false);
+    setup();
+    await waitFor(() => expect(screen.getByTestId("sidebar-live").getAttribute("data-state")).toBe("stopped"));
+  });
+
+  it("代理状态取不到时为 unknown", async () => {
+    api.status.mockRejectedValue(new Error("x"));
+    setup();
+    await waitFor(() => expect(api.status).toHaveBeenCalled());
+    expect(screen.getByTestId("sidebar-live").getAttribute("data-state")).toBe("unknown");
   });
 
   it("折叠开关切换 data-state 并写 localStorage", () => {

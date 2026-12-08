@@ -1101,31 +1101,6 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   animation: g3-fill 600ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .reveal { opacity: 1; transform: none; transition: none; }
-  .ripple-wave,
-  .g3-bar-fill,
-  .progress-fill.striped,
-  .skeleton,
-  .animate-fade-in,
-  .animate-slide-in,
-  .animate-fade-in-fast,
-  .animate-fade-in-150,
-  .animate-fade-in-200,
-  .insertion-line,
-  .status-dot-active,
-  .spin,
-  .flow-border:hover::after,
-  .toast,
-  .card-item,
-  .aidog-anim-pop,
-  .aidog-anim-rise {
-    animation: none;
-  }
-  .proxy-status-glow { animation: none; opacity: 0.6; }
-  .hover-lift:hover { transform: none; }
-}
-
 /* ─── 定位上下文（必须 @layer components，禁裸写）────────────────────────────
    这些 class 只需要一个 ::before/::after 的定位锚点，`position: relative` 是手段不是语义。
 
@@ -1366,13 +1341,6 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   .rc-elabel { font-size: 14px; paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
   .rc-elabel.bad { fill: var(--color-danger); } .rc-elabel.ok { fill: var(--color-success); } .rc-elabel.eval { fill: var(--primary); }
   @keyframes rc-flow { to { stroke-dashoffset: -22; } }
-  @media (prefers-reduced-motion: reduce) { path.rc-edge.eval { animation: none; } }
-}
-
-/* G3 画布点阵网格（设计稿 .gridbg：24px 点阵，大画布页挂 .g3-canvas-grid；仅 background，无 position） */
-.g3-canvas-grid {
-  background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
-  background-size: 24px 24px;
 }
 
 /* 托盘候选库 chip（票 02）：交互态对齐定稿 HTML（.chip / .loaded）。
@@ -1417,46 +1385,8 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   }
 }
 
-/* 平台行 / 成员行共用 grid：容器 .prow-c（行外层 / 列头外包一层）随卡片宽度收列，不随视口。
-   列序：1 把手 2 图标 3 名称 4 余额 5 今日 6 成功率 7 延迟 8 模型 9 最近测速 10 操作；
-   按「最近测速 → 模型 → 延迟 → 成功率 → 今日 → 余额」顺序依次隐藏；!important 压过列上的内联 display。 */
-@layer components {
-  .prow-c { container-type: inline-size; container-name: prow; }
-  .prow-grid { grid-template-columns: 26px 34px minmax(200px, 1.35fr) minmax(150px, 1fr) 74px 62px 58px 58px 150px 144px; }
-  @container prow (max-width: 1039px) {
-    .prow-grid { grid-template-columns: 26px 34px minmax(170px, 1.35fr) minmax(130px, 1fr) 74px 62px 58px 58px 144px; }
-    .prow-grid > :nth-child(9) { display: none !important; }
-    .prow-grid > :nth-child(10) { grid-column: 9; }
-  }
-  @container prow (max-width: 829px) {
-    .prow-grid { grid-template-columns: 26px 34px minmax(170px, 1.35fr) minmax(130px, 1fr) 74px 62px 58px 144px; }
-    .prow-grid > :nth-child(8) { display: none !important; }
-    .prow-grid > :nth-child(10) { grid-column: 8; }
-  }
-  @container prow (max-width: 759px) {
-    .prow-grid { grid-template-columns: 26px 34px minmax(170px, 1.35fr) minmax(130px, 1fr) 74px 62px 144px; }
-    .prow-grid > :nth-child(7) { display: none !important; }
-    .prow-grid > :nth-child(10) { grid-column: 7; }
-  }
-  @container prow (max-width: 689px) {
-    .prow-grid { grid-template-columns: 26px 34px minmax(170px, 1.35fr) minmax(130px, 1fr) 74px 144px; }
-    .prow-grid > :nth-child(6) { display: none !important; }
-    .prow-grid > :nth-child(10) { grid-column: 6; }
-  }
-  @container prow (max-width: 619px) {
-    .prow-grid { grid-template-columns: 26px 34px minmax(170px, 1.35fr) minmax(130px, 1fr) 144px; }
-    .prow-grid > :nth-child(5) { display: none !important; }
-    .prow-grid > :nth-child(10) { grid-column: 5; }
-  }
-  @container prow (max-width: 539px) {
-    .prow-grid { grid-template-columns: 26px 34px minmax(0, 1.35fr) 144px; gap: 0 !important; }
-    .prow-grid > :nth-child(4) { display: none !important; }
-    .prow-grid > :nth-child(10) { grid-column: 4; }
-  }
-}
-
 /* 工具页执行路径图流动动画（票 05）：顺序模式源节点轮次点亮、并发模式整体呼吸；
-   纯 background/box-shadow 动画（无 position、无 layout 抖动）；prefers-reduced-motion 关闭。 */
+   纯 background/box-shadow 动画（无 position、无 layout 抖动）。 */
 @layer components {
   .tools-flow-src {
     animation: tools-flow-lit-seq 4.8s ease-in-out infinite;
@@ -1478,13 +1408,181 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   0%, 100% { background-color: transparent; }
   50% { background-color: var(--accent-subtle); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .tools-flow-src { animation: none; }
-}
-
 /* 内联 all:unset 的按钮（DOM 里展开成 *: unset 长手写，首项 color-scheme）会连带清掉焦点样式；
    键盘聚焦时补回全局焦点环（!important 压内联）。 */
 button[style*="color-scheme: unset"]:focus-visible {
   outline: 2px solid var(--ring) !important;
   outline-offset: 2px !important;
+}
+
+/* ─── 外壳：侧栏 / 页头 / 主区面板（对齐 J2c 设计稿 .side .live .item .ghead .sheet .pill）──────────────
+   position 只写在 @layer components（见上方定位上下文规则）。 */
+@layer components {
+  .g3-sheet {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--card);
+    border-radius: 18px;
+    box-shadow: var(--shadow-lg), 0 0 0 1px var(--border);
+    overflow: hidden;
+  }
+  .g3-sheet::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 330px;
+    pointer-events: none;
+    background:
+      radial-gradient(36% 70% at 82% 10%, var(--hero-1) 0, transparent 72%),
+      radial-gradient(40% 80% at 10% 30%, var(--hero-2) 0, transparent 72%),
+      radial-gradient(34% 70% at 50% -10%, var(--hero-3) 0, transparent 72%);
+    -webkit-mask-image: linear-gradient(#000 35%, transparent);
+    mask-image: linear-gradient(#000 35%, transparent);
+    opacity: 0.9;
+  }
+  .g3-sheet-body { position: relative; flex: 1; min-height: 0; overflow: auto; outline: none; }
+
+  .g3-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: start;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .g3-item:hover { background: var(--secondary); color: var(--foreground); }
+  .g3-item[data-state="active"] { background: var(--accent-subtle); color: var(--accent); font-weight: 600; }
+  .g3-item[data-state="active"]::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -4px;
+    top: 9px;
+    bottom: 9px;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--accent);
+  }
+  .g3-item svg { width: 18px; height: 18px; flex: none; }
+  .g3-item-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .g3-item-badge {
+    margin-inline-start: auto;
+    font-size: 14px;
+    font-weight: 600;
+    background: var(--warn-bg);
+    color: var(--warn);
+    border-radius: 99px;
+    padding: 0 6px;
+    line-height: 18px;
+  }
+  .g3-ghead {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    margin-top: 10px;
+    height: 28px;
+    padding: 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--text-tertiary);
+    cursor: pointer;
+  }
+  .g3-ghead svg { margin-inline-start: auto; width: 14px; height: 14px; transition: transform 200ms; }
+  .g3-ghead[aria-expanded="false"] svg { transform: rotate(-90deg); }
+  .g3-fold {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .g3-fold:hover { background: var(--secondary); color: var(--foreground); }
+  .g3-live {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 4px 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--ok-bg);
+    color: var(--ok);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .g3-live[data-state="stopped"] { background: var(--err-bg, var(--secondary)); color: var(--color-danger); --g3-pc: var(--color-danger); }
+  .g3-live[data-state="unknown"] { background: var(--secondary); color: var(--text-secondary); --g3-pc: var(--text-tertiary); }
+  .g3-live small { display: block; color: var(--text-secondary); font-weight: 400; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+  .g3-pulse {
+    position: relative;
+    flex: none;
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--g3-pc, var(--ok));
+  }
+  .g3-pulse::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 1.5px solid var(--g3-pc, var(--ok));
+    opacity: 0;
+    animation: g3-ping 2.2s ease-out infinite;
+  }
+  .g3-live[data-state="unknown"] .g3-pulse::after { display: none; }
+  .g3-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 99px;
+    background: var(--card);
+    box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 140ms ease;
+  }
+  .g3-pill:hover { color: var(--foreground); }
+  .g3-pill svg { width: 15px; height: 15px; flex: none; }
+  .g3-pill b { color: var(--foreground); font-weight: 600; }
+  .g3-pill-count {
+    background: var(--warn);
+    color: var(--card);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 18px;
+    min-width: 18px;
+    text-align: center;
+    border-radius: 9px;
+    padding: 0 5px;
+  }
+  .g3-pill-static { cursor: default; }
+}
+@keyframes g3-ping {
+  0% { transform: scale(0.4); opacity: 0.7; }
+  100% { transform: scale(1.6); opacity: 0; }
 }

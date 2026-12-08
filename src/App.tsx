@@ -8,6 +8,9 @@ import { Sidebar, type NavContext } from "./components/Sidebar";
 import { BASE_NAV, NAV_IDS, NAV_ALIASES } from "./navItems";
 import { CommandPalette } from "./components/CommandPalette";
 import { Topbar } from "./components/Topbar";
+import { useApp } from "./context/AppContext";
+import { ALL_LOCALES } from "./locales";
+import { writeText } from "./services/platform";
 import type { Tab } from "./pages/AppSettings";
 import { UpdatePromptModal } from "./components/UpdatePromptModal";
 import "./locales"; // 初始化 i18n
@@ -40,6 +43,7 @@ const NotFound = lazy(() => import("./pages/NotFound").then(m => ({ default: m.N
 import {
   notificationApi,
   onRegistryUpdated,
+  proxyApi,
 } from "./services/api";
 import { invalidateDefaultsDoc } from "./domains/platforms/defaults";
 import { listenKernelUpdate } from "./services/updateEvent";
@@ -52,6 +56,7 @@ import { useRouteNavSync } from "./utils/routeSync";
 function App() {
   // 订阅语言变化：面包屑标题随语言重算（原先用裸 i18n.t，设置里的语言晚于首帧生效时顶栏停在旧语言）。
   const { t: tr } = useTranslation();
+  const { locale, setLocale } = useApp();
   const [activeNav, setActiveNav] = usePersistedNav(NAV_IDS, "home", NAV_ALIASES);
   useCloseGuard();
   const [navContext, setNavContext] = useState<NavContext>({});
@@ -148,6 +153,24 @@ function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // ⌘K 命令：首页 hero 旧快捷按钮（添加平台 / 查看统计 / 查看日志 / 复制代理地址）与语言切换收进面板。
+  const copyProxyUrl = () => {
+    proxyApi.getSettings()
+      .then((s) => writeText(`http://127.0.0.1:${s.port}/proxy`))
+      .catch(() => {});
+  };
+  const paletteCommands = [
+    { id: "add-platform", label: tr("topbar.cmdAddPlatform"), run: () => handleNavigate("platforms") },
+    { id: "view-stats", label: tr("topbar.cmdViewStats"), run: () => handleNavigate("stats") },
+    { id: "view-logs", label: tr("topbar.cmdViewLogs"), run: () => handleNavigate("logs") },
+    { id: "copy-proxy-url", label: tr("topbar.cmdCopyProxyUrl"), run: copyProxyUrl },
+    ...ALL_LOCALES.filter((loc) => loc !== locale).map((loc) => ({
+      id: `lang-${loc}`,
+      label: tr("topbar.cmdSwitchLang", { name: tr(`lang.${loc}`) }),
+      run: () => setLocale(loc),
+    })),
+  ];
+
   // 隐藏菜单：日志关闭去 logs；通知关闭去 notifications。
   const navItems = BASE_NAV.filter(n => {
     if (!notifEnabled && n.id === "notifications") return false;
@@ -170,8 +193,6 @@ function App() {
     const child = item.children?.find(c => c.id === resolvedNav);
     return [t0(item.section ?? ""), t0(child ? child.labelKey : item.labelKey)] as [string, string];
   })();
-  // G3 画布：大画布页（统计/日志/通知/首页）带点阵网格，表单页（settings 等）不带。
-  const canvasPages = new Set(["home", "stats", "logs", "notifications", "client-usage"]);
 
   return (
     <div style={{
@@ -203,18 +224,15 @@ function App() {
         navItems={navItems}
         activeId={resolvedNav}
         onNavigate={handleNavigate}
+        commands={paletteCommands}
       />
       <Topbar crumb={crumb} onOpenNotifications={() => handleNavigate("notifications")} notifHidden={!notifEnabled} />
+        <div className="g3-sheet">
         <main
           id="g3-main"
           tabIndex={-1}
-          className={canvasPages.has(effectiveNav) ? "g3-canvas-grid" : undefined}
-          style={{
-            flex: 1,
-            overflow: "auto",
-            padding: "24px 28px",
-            outline: "none",
-          }}>
+          className="g3-sheet-body"
+          style={{ padding: "24px 28px" }}>
         {/* fallback=null：startTransition 已保证挂起时旧树留屏, fallback 正常路径不会被看到；
             仅冷启动首帧（无旧树可留）时短暂命中，此时页面本就空白，null 与骨架视觉等价。 */}
         <ErrorBoundary scope="page" key={effectiveNav}>
@@ -250,6 +268,7 @@ function App() {
         </Suspense>
         </ErrorBoundary>
       </main>
+        </div>
       </div>
       {pendingUpdate && (
         <UpdatePromptModal

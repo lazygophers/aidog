@@ -28,20 +28,23 @@ describe("Topbar — J2c 顶栏", () => {
     expect(onNotif).toHaveBeenCalled();
   });
 
-  it("alertCount > 0 显示数字，缺省或 0 不显示", () => {
+  it("alertCount > 0 显示数字，缺省显示「—」，0 不显示徽标", () => {
     const { unmount } = render(<Topbar crumb={["", "nav.home"]} alertCount={3} />);
     expect(screen.getByTestId("topbar-alert-count").textContent).toBe("3");
     unmount();
-    render(<Topbar crumb={["", "nav.home"]} />);
+    const r2 = render(<Topbar crumb={["", "nav.home"]} />);
+    expect(screen.getByTestId("topbar-alert-count").textContent).toBe("—");
+    r2.unmount();
+    render(<Topbar crumb={["", "nav.home"]} alertCount={0} />);
     expect(screen.queryByTestId("topbar-alert-count")).toBeNull();
   });
 
-  it("首字延迟中位：有值才渲染胶囊并取整", () => {
+  it("首字延迟中位：有值取整，无数据源时胶囊仍在、数值显示「—」", () => {
     const { unmount } = render(<Topbar crumb={["", "nav.home"]} ttftMedianMs={611.6} />);
     expect(screen.getByTestId("topbar-ttft").textContent).toContain("612");
     unmount();
     render(<Topbar crumb={["", "nav.home"]} />);
-    expect(screen.queryByTestId("topbar-ttft")).toBeNull();
+    expect(screen.getByTestId("topbar-ttft").textContent).toContain("—");
   });
 
   it("主题切换按钮调 toggleMode", () => {

@@ -1,17 +1,26 @@
 // CommandPalette — G3 顶栏 ⌘K 命令面板（设计稿全局骨架 kbd 元素的实做）。
-// 导航跳转最小面：输入过滤 BASE_NAV 全部可跳项（含 settings 子页），↑↓ 选择、Enter 跳转。
+// 输入过滤 BASE_NAV 全部可跳项（含 settings 子页）与外部传入的命令（添加平台 / 复制代理地址 / 切换语言等），↑↓ 选择、Enter 执行。
 // 不引新依赖（无 cmdk）：Dialog + 自过滤列表，idiom 同 shadcn Dialog 消费者。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { NavItem } from "./Sidebar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+/** 面板里的非导航命令（label 为已翻译文案）。 */
+export interface PaletteCommand {
+  id: string;
+  label: string;
+  run: () => void;
+}
+
+interface PaletteEntry { id: string; label: string; hint?: string; run?: () => void }
+
 /** 展平导航树为可跳项（顶层项 + settings 子页）。 */
-function flattenNav(navItems: NavItem[]): { id: string; labelKey: string; hintKey?: string }[] {
-  const out: { id: string; labelKey: string; hintKey?: string }[] = [];
+function flattenNav(navItems: NavItem[], t: (k: string) => string): PaletteEntry[] {
+  const out: PaletteEntry[] = [];
   for (const it of navItems) {
-    out.push({ id: it.id, labelKey: it.labelKey, hintKey: it.section });
-    if (it.children) for (const c of it.children) out.push({ id: c.id, labelKey: c.labelKey, hintKey: c.group });
+    out.push({ id: it.id, label: t(it.labelKey), hint: it.section ? t(it.section) : undefined });
+    if (it.children) for (const c of it.children) out.push({ id: c.id, label: t(c.labelKey), hint: t(c.group) });
   }
   return out;
 }
@@ -22,6 +31,7 @@ export function CommandPalette(props: {
   navItems: NavItem[];
   activeId: string;
   onNavigate: (id: string) => void;
+  commands?: PaletteCommand[];
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -33,16 +43,20 @@ export function CommandPalette(props: {
     if (props.open) { setQuery(""); setIndex(0); }
   }, [props.open]);
 
-  const all = useMemo(() => flattenNav(props.navItems), [props.navItems]);
+  const all = useMemo<PaletteEntry[]>(() => [
+    ...flattenNav(props.navItems, t),
+    ...(props.commands ?? []).map(cmd => ({ id: `cmd:${cmd.id}`, label: cmd.label, hint: t("topbar.paletteCommands"), run: cmd.run })),
+  ], [props.navItems, props.commands, t]);
   const hits = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return all;
-    return all.filter(it => t(it.labelKey).toLowerCase().includes(q) || it.id.includes(q));
-  }, [all, query, t]);
+    return all.filter(it => it.label.toLowerCase().includes(q) || it.id.includes(q));
+  }, [all, query]);
 
-  const jump = (id: string) => {
+  const jump = (it: PaletteEntry) => {
     props.onOpenChange(false);
-    props.onNavigate(id);
+    if (it.run) it.run();
+    else props.onNavigate(it.id);
   };
 
   return (
@@ -59,7 +73,7 @@ export function CommandPalette(props: {
             onKeyDown={e => {
               if (e.key === "ArrowDown") { e.preventDefault(); setIndex(i => Math.min(i + 1, hits.length - 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setIndex(i => Math.max(i - 1, 0)); }
-              else if (e.key === "Enter" && hits[index]) { e.preventDefault(); jump(hits[index].id); }
+              else if (e.key === "Enter" && hits[index]) { e.preventDefault(); jump(hits[index]); }
             }}
             placeholder={t("topbar.palettePlaceholder", "Jump to…")}
             style={{
@@ -82,7 +96,7 @@ export function CommandPalette(props: {
                 data-nav-id={it.id}
                 data-state={sel ? "selected" : on ? "active" : "idle"}
                 onMouseEnter={() => setIndex(i)}
-                onClick={() => jump(it.id)}
+                onClick={() => jump(it)}
                 style={{
                   display: "flex", alignItems: "center", gap: 8, cursor: "pointer",
                   fontSize: 14, padding: "8px 12px", borderRadius: "var(--radius-md)",
@@ -90,9 +104,9 @@ export function CommandPalette(props: {
                   color: on ? "var(--primary)" : "var(--foreground)",
                   fontWeight: on ? 600 : 400,
                 }}>
-                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t(it.labelKey)}</span>
-                {it.hintKey && (
-                  <span data-testid="command-palette-hint" style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t(it.hintKey)}</span>
+                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.label}</span>
+                {it.hint && (
+                  <span data-testid="command-palette-hint" style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{it.hint}</span>
                 )}
                 {sel && <span style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, color: "var(--text-tertiary)" }}>↵</span>}
               </div>

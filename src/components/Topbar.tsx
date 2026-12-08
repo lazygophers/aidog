@@ -1,6 +1,6 @@
 // Topbar — J2c 顶栏：面包屑 + 提醒 + 首字延迟中位 + 主题切换（胶囊按钮）。
 // Props 驱动（可测）；主题切换经 useApp().toggleMode。
-// 提醒数与首字延迟中位由 App 传入；缺值（undefined）时不渲染数字 / 整个延迟胶囊（目前没有聚合数据源，见批次 02 回报）。
+// 提醒数与首字延迟中位由 App 传入；没有聚合数据源时（undefined）位置保留、数值显示「—」。
 import { useTranslation } from "react-i18next";
 import { useApp } from "../context/AppContext";
 
@@ -9,19 +9,25 @@ export interface TopbarProps {
   crumb: [string, string];
   onOpenNotifications?: () => void;
   notifHidden?: boolean;
-  /** 提醒数（与侧栏「分组与平台」徽标同源）；缺省不显示数字。 */
+  /** 提醒数（与侧栏「分组与平台」徽标同源）；缺省显示「—」，0 不显示徽标。 */
   alertCount?: number;
-  /** 首字延迟中位（毫秒）；缺省不渲染该胶囊。 */
+  /** 首字延迟中位（毫秒）；缺省显示「—」。 */
   ttftMedianMs?: number;
 }
 
-const pill: React.CSSProperties = {
-  display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 12px",
-  borderRadius: 99, background: "var(--card)",
-  boxShadow: "var(--shadow-sm), 0 0 0 1px var(--border)",
-  fontSize: 14, fontWeight: 500, color: "var(--text-secondary)", whiteSpace: "nowrap",
-  border: "none", cursor: "pointer",
-};
+const svgProps = { width: 15, height: 15, viewBox: "0 0 18 18", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+const bellIcon = (
+  <svg {...svgProps}><path d="M9 2a5 5 0 00-5 5c0 4-1.5 5-1.5 5h13S14 11 14 7a5 5 0 00-5-5z" /><path d="M7.5 15a1.5 1.5 0 003 0" /></svg>
+);
+const boltIcon = (
+  <svg {...svgProps}><path d="M10 2 3.5 10H8l-1 6 7-8.5H10z" /></svg>
+);
+const moonIcon = (
+  <svg {...svgProps}><path d="M14.5 10.5A6 6 0 017.5 3.5 6.5 6.5 0 1014.5 10.5z" /></svg>
+);
+const sunIcon = (
+  <svg {...svgProps}><circle cx="9" cy="9" r="3" /><path d="M9 1.5v2M9 14.5v2M1.5 9h2M14.5 9h2M3.7 3.7l1.4 1.4M12.9 12.9l1.4 1.4M3.7 14.3l1.4-1.4M12.9 5.1l1.4-1.4" /></svg>
+);
 
 export function Topbar({ crumb, onOpenNotifications, notifHidden, alertCount, ttftMedianMs }: TopbarProps) {
   const { t } = useTranslation();
@@ -47,34 +53,32 @@ export function Topbar({ crumb, onOpenNotifications, notifHidden, alertCount, tt
           id="g3-topbar-bell"
           data-testid="topbar-alerts"
           title={t("topbar.alerts", "Alerts")}
-          style={pill}
+          className="g3-pill"
           onClick={onOpenNotifications}
         >
-          <span aria-hidden>🔔</span>
+          {bellIcon}
           {t("topbar.alerts", "Alerts")}
-          {alertCount != null && alertCount > 0 && (
-            <span data-testid="topbar-alert-count" style={{ background: "var(--warn-bg)", color: "var(--warn)", borderRadius: 99, padding: "0 6px", lineHeight: "18px", fontSize: 14, fontWeight: 600 }}>{alertCount}</span>
+          {alertCount !== 0 && (
+            <span data-testid="topbar-alert-count" className="g3-pill-count">{alertCount ?? "—"}</span>
           )}
         </button>
       )}
 
-      {ttftMedianMs != null && (
-        <span id="g3-topbar-ttft" data-testid="topbar-ttft" style={pill}>
-          <span aria-hidden>⚡</span>
-          {t("topbar.ttftMedian", "Median first token")}
-          <b style={{ color: "var(--foreground)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{Math.round(ttftMedianMs)}</b> ms
-        </span>
-      )}
+      <span id="g3-topbar-ttft" data-testid="topbar-ttft" className="g3-pill g3-pill-static">
+        {boltIcon}
+        {t("topbar.ttftMedian", "Median first token")}
+        <b style={{ fontVariantNumeric: "tabular-nums" }}>{ttftMedianMs != null ? Math.round(ttftMedianMs) : "—"}</b> ms
+      </span>
 
       <button
         type="button"
         id="g3-topbar-theme"
         data-mode={themeMode}
         title={t("theme.label", "Theme")}
-        style={pill}
+        className="g3-pill"
         onClick={toggleMode}
       >
-        <span aria-hidden>{themeMode === "light" ? "☾" : "☀"}</span>
+        {themeMode === "light" ? moonIcon : sunIcon}
         {themeMode === "light" ? t("theme.dark", "Dark") : t("theme.light", "Light")}
       </button>
     </header>

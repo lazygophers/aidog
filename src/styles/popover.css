@@ -77,9 +77,6 @@ html, body {
   animation: statusPulse 2s ease-in-out infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .popover-status-dot--pulse { animation: none; }
-}
 
 .popover-header-text {
   font-size: 14px;

@@ -18,7 +18,7 @@ export const BASE_NAV: NavItem[] = [
   { id: "request-log", icon: "logs", labelKey: "nav.requestLog", section: INSIGHT },
   { id: "tool-log", icon: "logs", labelKey: "nav.toolLog", section: INSIGHT },
   { id: "notifications", icon: "notifications", labelKey: "nav.notifications", section: INSIGHT },
-  { id: "sessions", icon: "sessions", labelKey: "nav.sessions", section: WORKBENCH, defaultClosed: true },
+  { id: "sessions", icon: "sessions", labelKey: "nav.sessions", section: WORKBENCH },
   { id: "skills", icon: "skills", labelKey: "nav.skills", section: WORKBENCH },
   { id: "mcp", icon: "mcp", labelKey: "nav.mcp", section: WORKBENCH },
   { id: "subagents", icon: "subagents", labelKey: "nav.subagents", section: WORKBENCH },
@@ -29,9 +29,8 @@ export const BASE_NAV: NavItem[] = [
   {
     id: "settings",
     icon: "settings",
-    labelKey: "nav.settings",
+    labelKey: "nav.settingsOverview",
     section: SETTINGS_ABOUT,
-    defaultClosed: true,
     children: [
       { id: "settings/system", labelKey: "appSettings.systemTab", group: "nav.settingsGroup.general" },
       { id: "settings/api", labelKey: "appSettings.apiTab", group: "nav.settingsGroup.general" },
