@@ -1,5 +1,5 @@
-// Sidebar 就近测试：section 折叠/再展开、窄窗折叠初值、图标态、导航跳转、
-// 折叠子菜单展开收起、badge、语言切换。AppContext mock，i18n 走 test/render 空 resources。
+// Sidebar 就近测试：分组折叠（当前组不可折叠）、≤900px 默认收起、64px 图标栏、导航跳转、
+// 设置子页常显、badge / 圆点、语言切换。AppContext mock，i18n 走 test/render 空 resources。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent } from "@testing-library/react";
 import { render, screen } from "../test/render";
@@ -20,11 +20,14 @@ const items: NavItem[] = [
   { id: "logs", icon: "logs", labelKey: "nav.logs", badge: 150 },
 ];
 
-const sectionItems = [
+const sectionItems: NavItem[] = [
   { id: "home", icon: "home", labelKey: "nav.home", section: "nav.section.overview" },
   { id: "logs", icon: "logs", labelKey: "nav.logs", section: "nav.section.logStats" },
   { id: "about", icon: "about", labelKey: "nav.about", section: "nav.section.system" },
 ];
+
+const aside = () => document.getElementById("g3-sidebar")!;
+const setWidth = (w: number) => Object.defineProperty(window, "innerWidth", { configurable: true, value: w });
 
 function setup(activeId = "home", navItems: NavItem[] = items) {
   const onNavigate = vi.fn();
@@ -32,45 +35,68 @@ function setup(activeId = "home", navItems: NavItem[] = items) {
   return { onNavigate };
 }
 
-describe("Sidebar — section 折叠/再展开（既有回归）", () => {
-  afterEach(() => {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
-    localStorage.removeItem("aidog.sidebar.collapsed");
-  });
+beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); setWidth(1024); });
+afterEach(() => { setWidth(1024); localStorage.removeItem("aidog.sidebar.collapsed"); });
 
-  it("折叠非 active 的 section 后节头仍可见，再点一次恢复展开", () => {
+describe("Sidebar — 分组折叠", () => {
+  it("折叠非当前分组后节头仍可见，再点一次恢复展开", () => {
     render(<Sidebar navItems={sectionItems} activeId="home" onNavigate={vi.fn()} />);
     const sel = "nav-section-nav.section.system";
     expect(screen.getByTestId(sel).getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(screen.getByTestId(sel));
-    const header = screen.queryByTestId(sel);
-    expect(header).not.toBeNull();
-    expect(header!.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(header!);
+    expect(screen.getByTestId(sel).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("nav-item-about")).toBeNull();
+    fireEvent.click(screen.getByTestId(sel));
     expect(screen.getByTestId(sel).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByTestId("nav-item-about")).not.toBeNull();
   });
 
-  it("窄视口启动时默认折叠侧栏，为页面留出宽度", () => {
-    localStorage.removeItem("aidog.sidebar.collapsed");
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+  it("当前页所在分组不可折叠：点节头无效，节内项保持可见", () => {
+    render(<Sidebar navItems={sectionItems} activeId="about" onNavigate={vi.fn()} />);
+    const header = screen.getByTestId("nav-section-nav.section.system");
+    fireEvent.click(header);
+    expect(header.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByTestId("nav-item-about")).not.toBeNull();
+  });
+});
+
+describe("Sidebar — 64px 图标栏与窄窗", () => {
+  it("窗口 ≤900px 启动默认收起，不写 localStorage", () => {
+    setWidth(900);
     render(<Sidebar navItems={sectionItems} activeId="home" onNavigate={vi.fn()} />);
-    expect(document.getElementById("g3-sidebar")!.getAttribute("data-state")).toBe("collapsed");
+    expect(aside().getAttribute("data-state")).toBe("collapsed");
+    expect(aside().style.width).toBe("64px");
+    expect(localStorage.getItem("aidog.sidebar.collapsed")).toBeNull();
   });
 
-  it("56px 图标态：节头隐藏，菜单项走图标态（title 带标签）；展开态反之", () => {
-    localStorage.removeItem("aidog.sidebar.collapsed");
+  it("窗口 901px 默认展开 232px", () => {
+    setWidth(901);
+    render(<Sidebar navItems={sectionItems} activeId="home" onNavigate={vi.fn()} />);
+    expect(aside().getAttribute("data-state")).toBe("expanded");
+    expect(aside().style.width).toBe("232px");
+  });
+
+  it("运行中缩到 ≤900px 自动收起", () => {
+    render(<Sidebar navItems={sectionItems} activeId="home" onNavigate={vi.fn()} />);
+    expect(aside().getAttribute("data-state")).toBe("expanded");
+    setWidth(800);
+    fireEvent(window, new Event("resize"));
+    expect(aside().getAttribute("data-state")).toBe("collapsed");
+  });
+
+  it("图标态：节头换成分隔线、菜单项带 title；展开态反之", () => {
     render(<Sidebar navItems={sectionItems} activeId="home" onNavigate={vi.fn()} />);
     const sel = "nav-section-nav.section.system";
     expect(screen.queryByTestId(sel)).not.toBeNull();
     expect(screen.queryByTitle("nav.home")).toBeNull();
     fireEvent.click(document.getElementById("g3-sidebar-collapse")!);
-    expect(document.getElementById("g3-sidebar")!.getAttribute("data-state")).toBe("collapsed");
+    expect(aside().getAttribute("data-state")).toBe("collapsed");
     expect(screen.queryByTestId(sel)).toBeNull();
     expect(screen.queryByTitle("nav.home")).not.toBeNull();
+    expect(localStorage.getItem("aidog.sidebar.collapsed")).toBe("1");
   });
 
-  it("图标态下已折叠 section 的菜单项仍渲染，切回展开态仍是折叠", () => {
-    localStorage.removeItem("aidog.sidebar.collapsed");
+  it("图标态下已折叠分组的菜单项仍渲染，切回展开态仍是折叠", () => {
     render(<Sidebar navItems={sectionItems} activeId="home" onNavigate={vi.fn()} />);
     const sel = "nav-section-nav.section.system";
     fireEvent.click(screen.getByTestId(sel));
@@ -83,51 +109,44 @@ describe("Sidebar — section 折叠/再展开（既有回归）", () => {
   });
 });
 
-describe("Sidebar — 导航与子菜单", () => {
-  beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); });
-  afterEach(() => {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
-    localStorage.removeItem("aidog.sidebar.collapsed");
-  });
-
-  const setWidth = (w: number) => Object.defineProperty(window, "innerWidth", { configurable: true, value: w });
-
-  it("渲染导航项，点击平铺项 → onNavigate(id)", () => {
+describe("Sidebar — 导航、设置子页、徽标", () => {
+  it("点击平铺项 → onNavigate(id)", () => {
     const { onNavigate } = setup();
     fireEvent.click(screen.getByTestId("nav-item-home"));
     expect(onNavigate).toHaveBeenCalledWith("home");
   });
 
-  it("带子菜单项：点击展开并跳首个 child；分组标题与子项渲染；点子项导航", () => {
+  it("设置子页常显并按小标题分组；点设置总览跳 settings，点子项跳子页", () => {
     const { onNavigate } = setup();
-    fireEvent.click(screen.getByTestId("nav-item-settings"));
-    expect(onNavigate).toHaveBeenCalledWith("settings/api");
     expect(screen.getByText("nav.section.overview")).toBeTruthy();
     expect(screen.getByText("nav.section.system")).toBeTruthy();
-    fireEvent.click(screen.getByText("appSettings.importExportTab"));
+    fireEvent.click(screen.getByTestId("nav-item-settings"));
+    expect(onNavigate).toHaveBeenCalledWith("settings");
+    fireEvent.click(screen.getByTestId("nav-child-settings/importexport"));
     expect(onNavigate).toHaveBeenCalledWith("settings/importexport");
   });
 
-  it("active 在组内时点击 header：只收起不跳转", () => {
-    const { onNavigate } = setup("settings/api");
-    expect(screen.getByText("nav.clientUsage")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("nav-item-settings"));
-    expect(onNavigate).not.toHaveBeenCalled();
-    expect(screen.queryByText("nav.clientUsage")).toBeNull();
+  it("高亮：子页激活时只高亮子项，设置总览项不高亮；图标栏不渲染子页", () => {
+    setup("settings/api");
+    expect(screen.getByTestId("nav-child-settings/api").getAttribute("data-state")).toBe("active");
+    expect(screen.getByTestId("nav-item-settings").getAttribute("data-state")).toBe("idle");
+    fireEvent.click(document.getElementById("g3-sidebar-collapse")!);
+    expect(screen.queryByTestId("nav-child-settings/api")).toBeNull();
   });
 
-  it("badge > 99 显示 99+", () => {
+  it("badge > 99 显示 99+；图标栏改成圆点", () => {
     setup();
-    expect(screen.getByText("99+")).toBeTruthy();
+    expect(screen.getByTestId("nav-badge-logs").textContent).toBe("99+");
+    fireEvent.click(document.getElementById("g3-sidebar-collapse")!);
+    expect(screen.queryByTestId("nav-badge-logs")).toBeNull();
+    expect(screen.queryByTestId("nav-badge-dot-logs")).not.toBeNull();
   });
 
-  it("折叠本节（active 不在本节）→ 节内项隐藏", () => {
-    setup();
-    const header = screen.getByTestId("nav-section-sec.setup");
-    expect(header.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(header);
-    expect(header.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByTestId("nav-item-settings")).toBeNull();
+  it("搜索按钮触发 onOpenSearch", () => {
+    const onOpenSearch = vi.fn();
+    render(<Sidebar navItems={items} activeId="home" onNavigate={vi.fn()} onOpenSearch={onOpenSearch} />);
+    fireEvent.click(document.getElementById("g3-sidebar-search")!);
+    expect(onOpenSearch).toHaveBeenCalled();
   });
 
   it("语言下拉：展开 → 选 locale → setLocale + 收起", () => {
@@ -138,18 +157,10 @@ describe("Sidebar — 导航与子菜单", () => {
     expect(screen.queryByText("lang.en-US")).toBeNull();
   });
 
-  it("窄窗初值折叠：点带子菜单项直接跳首个 child", () => {
-    setWidth(500);
-    const { onNavigate } = setup("settings/api");
-    expect(document.getElementById("g3-sidebar")!.getAttribute("data-state")).toBe("collapsed");
-    fireEvent.click(screen.getByTestId("nav-item-settings"));
-    expect(onNavigate).toHaveBeenCalledWith("settings/api");
-  });
-
   it("折叠开关切换 data-state 并写 localStorage", () => {
     setup();
     fireEvent.click(document.getElementById("g3-sidebar-collapse")!);
-    expect(document.getElementById("g3-sidebar")!.getAttribute("data-state")).toBe("collapsed");
+    expect(aside().getAttribute("data-state")).toBe("collapsed");
     expect(localStorage.getItem("aidog.sidebar.collapsed")).toBe("1");
   });
 });

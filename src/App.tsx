@@ -179,6 +179,8 @@ function App() {
       display: "flex",
       height: "100%",
       width: "100%",
+      padding: 12,
+      gap: 12,
     }}>
       {/* 键盘第一个 Tab 停靠点：聚焦时显形，回车把焦点移到主内容区。 */}
       <a
@@ -193,8 +195,9 @@ function App() {
         navItems={navItems}
         activeId={resolvedNav}
         onNavigate={handleNavigate}
+        onOpenSearch={() => setPaletteOpen(true)}
       />
-      <div id="g3-content" style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+      <div id="g3-content" style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: 10 }}>
         <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
@@ -202,7 +205,7 @@ function App() {
         activeId={resolvedNav}
         onNavigate={handleNavigate}
       />
-      <Topbar crumb={crumb} onOpenNotifications={() => handleNavigate("notifications")} notifHidden={!notifEnabled} onOpenSearch={() => setPaletteOpen(true)} />
+      <Topbar crumb={crumb} onOpenNotifications={() => handleNavigate("notifications")} notifHidden={!notifEnabled} />
         <main
           id="g3-main"
           tabIndex={-1}
@@ -210,7 +213,7 @@ function App() {
           style={{
             flex: 1,
             overflow: "auto",
-            padding: "20px 26px",
+            padding: "24px 28px",
             outline: "none",
           }}>
         {/* fallback=null：startTransition 已保证挂起时旧树留屏, fallback 正常路径不会被看到；

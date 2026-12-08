@@ -218,10 +218,10 @@ describe("App 事件接线（批次 13）", () => {
     window.removeEventListener("aidog:nav-reset", onReset);
   });
 
-  it("Topbar 搜索按钮开命令面板；铃铛跳通知页", async () => {
+  it("侧栏搜索按钮开命令面板；顶栏提醒跳通知页", async () => {
     renderApp(["/home"]);
     await screen.findByTestId("page-stub-home");
-    fireEvent.click(document.getElementById("g3-topbar-search")!);
+    fireEvent.click(document.getElementById("g3-sidebar-search")!);
     expect(await screen.findByTestId("command-palette")).toBeInTheDocument();
     fireEvent.click(document.getElementById("g3-topbar-bell")!);
     expect(await screen.findByTestId("page-stub-notifications")).toBeInTheDocument();

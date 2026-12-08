@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApp } from "../context/AppContext";
 import { ALL_LOCALES } from "../locales";
@@ -162,6 +162,8 @@ export interface NavItem {
   labelKey: string;
   /** 所属 section（顶级分组）i18n key；相邻同 section 归为一节，节头可折叠。 */
   section?: string;
+  /** 该 section 初始折叠（当前页所在分组仍展开）；放在 section 内任一项上即可。 */
+  defaultClosed?: boolean;
   /** 可选未读 badge 计数（> 0 时显示）。 */
   badge?: number;
   /** 可选折叠子菜单；存在时该项渲染为可展开分组。 */
@@ -191,6 +193,8 @@ interface SidebarProps {
   navItems: NavItem[];
   activeId: string;
   onNavigate: (id: string, context?: NavContext) => void;
+  /** 打开 ⌘K 命令对话框（App 层挂 CommandPalette）。 */
+  onOpenSearch?: () => void;
 }
 
 // ── Dropdown Component ──
@@ -220,8 +224,11 @@ function Dropdown({
             onClick={onToggle}
           />
           <div
-            className="glass-elevated animate-fade-in-200"
+            className="animate-fade-in-200"
             style={{
+              background: "var(--popover)",
+              borderRadius: "var(--radius-md)",
+              boxShadow: "var(--shadow-lg), 0 0 0 1px var(--border)",
               position: "absolute",
               bottom: "100%",
               [align]: 0,
@@ -280,28 +287,44 @@ function DropdownItem({
 
 // ── Main Sidebar ──
 
-export function Sidebar({ navItems, activeId, onNavigate }: SidebarProps) {
+const MINI_W = 64;
+const FULL_W = 232;
+const NARROW_PX = 900;
+
+function readCollapsed(): boolean {
+  if (window.innerWidth <= NARROW_PX) return true;
+  try { return localStorage.getItem("aidog.sidebar.collapsed") === "1"; } catch { return false; }
+}
+
+export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: SidebarProps) {
   const { t } = useTranslation();
-  const {
-    locale, setLocale,
-  } = useApp();
+  const { locale, setLocale } = useApp();
   const mode = useThemeMode();
   const [langOpen, setLangOpen] = useState(false);
-  // G3 骨架（票 02）：两档折叠 216px ↔ 56px 图标态，localStorage 记忆。
-  const [collapsed, setCollapsed] = useState(() => {
-    if (window.innerWidth <= 640) return true;
-    try { return localStorage.getItem("aidog.sidebar.collapsed") === "1"; } catch { return false; }
-  });
+  // 64px 图标栏 ↔ 232px；窗口 ≤900px 默认收起（不写 localStorage，宽窗口回来仍按用户记忆）。
+  const [collapsed, setCollapsed] = useState(readCollapsed);
   const toggleCollapsed = () => setCollapsed((v) => {
     try { localStorage.setItem("aidog.sidebar.collapsed", v ? "0" : "1"); } catch { /* 私有模式等 */ }
     return !v;
   });
-  // 折叠子菜单展开态：用户 toggle 覆盖；未覆盖时 active 所在组自动展开。
-  const [expandedNav, setExpandedNav] = useState<Record<string, boolean>>({});
-  // section 折叠态：用户 toggle 覆盖；未覆盖时 active 所在 section 自动展开。
-  const [collapsedSection, setCollapsedSection] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const onResize = () => { if (window.innerWidth <= NARROW_PX) setCollapsed(true); };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  // 当前页所在项滚进可见区（窗口矮、分组展开多时 nav 会溢出）。
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    navRef.current?.querySelector<HTMLElement>('[data-state="active"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [activeId, collapsed]);
+  // 分组折叠态：用户 toggle 覆盖；当前页所在分组不可折叠。
+  const [collapsedSection, setCollapsedSection] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
+    for (const it of navItems) if (it.section && it.defaultClosed) init[it.section] = true;
+    return init;
+  });
 
-  // 顶级 section 分组：相邻同 section key 聚为一节。
+  // 顶级分组：相邻同 section key 聚为一节。
   const sections: { key: string; items: NavItem[] }[] = [];
   for (const it of navItems) {
     const sk = it.section ?? "";
@@ -310,264 +333,217 @@ export function Sidebar({ navItems, activeId, onNavigate }: SidebarProps) {
     else sections.push({ key: sk, items: [it] });
   }
 
+  const itemStyle = (on: boolean): React.CSSProperties => ({
+    justifyContent: collapsed ? "center" : "flex-start",
+    gap: collapsed ? 0 : 10,
+    padding: collapsed ? 0 : "0 10px",
+    height: 34,
+    width: "100%",
+    fontWeight: on ? 600 : 500,
+    color: on ? "var(--primary)" : "var(--text-secondary)",
+    background: on ? "var(--accent-subtle)" : "transparent",
+    borderRadius: "var(--radius-md)",
+    fontSize: 14,
+    position: "relative",
+    flexShrink: 0,
+  });
+  const onBar: React.CSSProperties = { position: "absolute", insetInlineStart: -4, top: 9, bottom: 9, width: 3, borderRadius: 3, background: "var(--primary)" };
+
   return (
     <aside
       id="g3-sidebar"
       data-state={collapsed ? "collapsed" : "expanded"}
       style={{
-        width: collapsed ? 56 : 216,
-        minWidth: collapsed ? 56 : 216,
+        width: collapsed ? MINI_W : FULL_W,
+        minWidth: collapsed ? MINI_W : FULL_W,
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        padding: collapsed ? "12px 8px" : "16px 12px",
+        padding: collapsed ? "12px 6px" : "12px 8px",
         gap: 4,
-        // G3：侧栏底 = bg-chrome（light #FAFBFC / dark 同页面底），右边一条 hairline
         background: "var(--bg-chrome)",
-        borderInlineEnd: "1px solid var(--border)",
+        borderRadius: "var(--radius-lg)",
+        boxShadow: "var(--shadow-md), 0 0 0 1px var(--border)",
         transition: "width 180ms cubic-bezier(0.4, 0, 0.2, 1)",
         overflow: "hidden",
       }}
     >
-      {/* Logo 行 + 折叠开关（G3：216/56 两档） */}
+      {/* 品牌行 + 折叠开关 */}
       <div style={{
-        padding: collapsed ? "4px 0 16px" : "10px 6px 20px",
-        fontSize: 15,
-        fontWeight: 700,
-        letterSpacing: "-0.3px",
+        padding: collapsed ? "4px 0 10px" : "4px 8px 12px",
         display: "flex",
+        flexDirection: collapsed ? "column" : "row",
         alignItems: "center",
-        gap: 8,
+        gap: collapsed ? 8 : 10,
       }}>
         <img
           src={`${import.meta.env.BASE_URL}logo-${mode}.svg`}
           alt="logo"
-          style={{ width: 26, height: 26, flexShrink: 0 }}
+          style={{ width: 32, height: 32, flexShrink: 0 }}
         />
-        {!collapsed && <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-primary)" }}>{t("app.title")}</span>}
+        {!collapsed && (
+          <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-primary)", fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em" }}>{t("app.title")}</span>
+        )}
         <Button
           id="g3-sidebar-collapse"
           variant="ghost"
           title={collapsed ? t("sidebar.expand", "Expand sidebar") : t("sidebar.collapse", "Collapse sidebar")}
+          aria-label={collapsed ? t("sidebar.expand", "Expand sidebar") : t("sidebar.collapse", "Collapse sidebar")}
           onClick={toggleCollapsed}
-          style={{ padding: 4, width: 24, minWidth: 0, fontSize: 14, color: "var(--text-tertiary)", height: "auto" }}
+          style={{ padding: 0, width: 28, height: 28, minWidth: 0, fontSize: 14, color: "var(--text-secondary)", borderRadius: "var(--radius-md)" }}
         >
           {collapsed ? "»" : "«"}
         </Button>
       </div>
 
-      {/* Navigation — 纵向滚动: 窗口矮/分组展开多时 nav 项溢出可滚 (minHeight:0 是 flex 子项 overflow 生效关键) */}
-      <nav style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 2, overflowY: "auto" }}>
+      {/* ⌘K：打开居中命令对话框 */}
+      <button
+        type="button"
+        id="g3-sidebar-search"
+        onClick={onOpenSearch}
+        title={t("sidebar.searchPages", "Search pages")}
+        aria-label={t("sidebar.searchPages", "Search pages")}
+        style={{
+          margin: collapsed ? "0 0 8px" : "0 4px 8px",
+          height: 34,
+          width: collapsed ? "100%" : "calc(100% - 8px)",
+          display: "flex", alignItems: "center", justifyContent: collapsed ? "center" : "flex-start", gap: 8,
+          padding: collapsed ? 0 : "0 10px",
+          borderRadius: "var(--radius-md)",
+          background: "var(--secondary)",
+          boxShadow: "inset 0 0 0 1px var(--border)",
+          color: "var(--text-secondary)", fontSize: 14, cursor: "pointer", flexShrink: 0,
+        }}
+      >
+        <span aria-hidden>⌕</span>
+        {!collapsed && <span style={{ flex: 1, textAlign: "start" }}>{t("sidebar.searchPages", "Search pages")}</span>}
+        {!collapsed && (
+          <kbd style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, padding: "0 5px", borderRadius: 5, background: "var(--card)", boxShadow: "0 0 0 1px var(--border)", color: "var(--text-tertiary)" }}>⌘K</kbd>
+        )}
+      </button>
+
+      {/* 导航：窗口矮时纵向滚动（minHeight:0 让 flex 子项 overflow 生效） */}
+      <nav ref={navRef} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 2, overflowY: "auto", padding: "0 4px", scrollbarWidth: "none" }}>
         {sections.map((sec) => {
-          // section 内是否有 active 项（任一 item.id 匹配 activeId 顶级或其子页）。
-          const topId = activeId.split("/")[0];
-          const activeInSection = sec.items.some(it => it.id === topId || activeId.startsWith(it.id + "/"));
+          const activeInSection = sec.items.some((it) => it.id === activeId || activeId.startsWith(it.id + "/"));
           const sectionCollapsed = (collapsedSection[sec.key] ?? false) && !activeInSection;
-          // 无 section key（空串）= 平铺区，不渲染节头。
           const hasHeader = sec.key !== "";
+          const childOwners = sec.items.filter((it) => it.children && it.children.length > 0);
+          const showBody = !hasHeader || collapsed || !sectionCollapsed;
           return (
             <div key={sec.key || `_${sec.items[0].id}`} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              {hasHeader && !collapsed && (
+              {hasHeader && (collapsed ? (
+                <div aria-hidden style={{ height: 10, marginTop: 8, borderTop: "1px solid var(--border)" }} />
+              ) : (
                 <Button
                   variant="ghost"
                   data-testid={`nav-section-${sec.key}`}
                   aria-expanded={!sectionCollapsed}
+                  disabled={activeInSection}
                   style={{
                     justifyContent: "space-between",
-                    padding: "8px 10px 4px",
+                    marginTop: 10,
+                    height: 28,
+                    padding: "0 10px",
                     fontSize: 14,
-                    fontWeight: 700,
+                    fontWeight: 600,
                     color: "var(--text-tertiary)",
-                    opacity: 0.7,
-                    letterSpacing: "0.5px",
-                    textTransform: "uppercase",
+                    letterSpacing: "0.08em",
                     background: "transparent",
-                    height: "auto",
+                    opacity: 1,
                   }}
                   onClick={() => setCollapsedSection((s) => ({ ...s, [sec.key]: !sectionCollapsed }))}
                 >
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t(sec.key)}</span>
-                  <span style={{
-                    opacity: 0.5,
-                    transform: sectionCollapsed ? "rotate(-90deg)" : "none",
-                    transition: "transform 200ms",
-                    display: "inline-flex",
-                  }}>{icons.chevron}</span>
+                  {/* 当前页所在分组不可折叠：不画箭头 */}
+                  {!activeInSection && (
+                    <span style={{ opacity: 0.6, transform: sectionCollapsed ? "rotate(-90deg)" : "none", transition: "transform 200ms", display: "inline-flex" }}>{icons.chevron}</span>
+                  )}
                 </Button>
-              )}
-              {(!hasHeader || collapsed || !sectionCollapsed) && sec.items.map((item) => {
-                const isActive = item.id === topId;
-                const hasChildren = !!item.children && item.children.length > 0;
-                const inThis = activeId.startsWith(item.id + "/");
-                // 折叠态不展开子菜单：点击顶级项直接跳首个 child
-                const expanded = !collapsed && (expandedNav[item.id] ?? (inThis ? true : false));
+              ))}
+              {showBody && sec.items.map((item) => {
+                // 带子页的项（设置总览）只在恰为该 id 时高亮；子页高亮在子项上。
+                const isActive = item.children ? activeId === item.id : item.id === activeId.split("/")[0];
                 return (
-            <div key={item.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              <Button
-                variant="ghost"
-                data-testid={`nav-item-${item.id}`}
-                className={isActive ? "ripple" : "ripple hover-lift"}
-                title={collapsed ? t(item.labelKey) : undefined}
-                style={{
-                  justifyContent: collapsed ? "center" : "flex-start",
-                  gap: collapsed ? 0 : 9,
-                  padding: collapsed ? "9px 0" : "8px 10px",
-                  fontWeight: isActive ? 600 : 400,
-                  // G3：选中 = accent-subtle 淡底 + 左 2px primary + 主色字（真值表 .nav .it.on）
-                  color: isActive ? "var(--primary)" : "var(--text-secondary)",
-                  background: isActive ? "var(--accent-subtle)" : "transparent",
-                  borderInlineStart: `2px solid ${isActive ? "var(--primary)" : "transparent"}`,
-                  borderRadius: "var(--radius-sm)",
-                  fontSize: 14,
-                  height: "auto",
-                  position: "relative",
-                }}
-                onClick={(e) => {
-                  makeRipple(e);
-                  if (collapsed && hasChildren) { onNavigate(item.children![0].id); return; }
-                  if (hasChildren) {
-                    // header 点击始终 toggle 展开；仅「展开 + 未在组内」时跳首个 child。
-                    // 修复：group 已展开但 activeId 不在组内时，点击应收起而非重新展开+跳转。
-                    const willExpand = !expanded;
-                    setExpandedNav((e) => ({ ...e, [item.id]: willExpand }));
-                    if (willExpand && !inThis) {
-                      onNavigate(item.children![0].id);
-                    }
-                  } else {
-                    onNavigate(item.id);
-                  }
-                }}
-              >
-                <span style={{
-                  display: "flex",
-                  alignItems: "center",
-                  opacity: isActive ? 1 : 0.6,
-                  transition: "opacity 200ms",
-                }}>
-                  {(icons as Record<string, React.ReactNode>)[item.icon]}
-                </span>
-                {!collapsed && <span style={{ flex: 1, minWidth: 0, textAlign: "start", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t(item.labelKey)}</span>}
-                {hasChildren && !collapsed && (
-                  <span style={{
-                    opacity: 0.4,
-                    transform: expanded ? "rotate(180deg)" : "none",
-                    transition: "transform 200ms",
-                    display: "inline-flex",
-                  }}>{icons.chevron}</span>
-                )}
-                {item.badge != null && item.badge > 0 && !collapsed && (
-                  <span
-                    style={{
-                      fontSize: 14,
-                      fontWeight: 700,
-                      minWidth: 16,
-                      height: 16,
-                      padding: "0 5px",
-                      borderRadius: 999,
-                      background: "var(--accent)",
-                      color: "var(--accent-foreground)",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
+                  <Button
+                    key={item.id}
+                    variant="ghost"
+                    data-testid={`nav-item-${item.id}`}
+                    data-state={isActive ? "active" : "idle"}
+                    className={isActive ? "ripple" : "ripple hover-lift"}
+                    title={collapsed ? t(item.labelKey) : undefined}
+                    style={itemStyle(isActive)}
+                    onClick={(e) => { makeRipple(e); onNavigate(item.id); }}
                   >
-                    {item.badge > 99 ? "99+" : item.badge}
-                  </span>
-                )}
-              </Button>
-              {hasChildren && expanded && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingInlineStart: 12 }}>
-                  {(() => {
-                    const groups: { key: string; items: NavChild[] }[] = [];
-                    for (const c of item.children!) {
-                      const last = groups[groups.length - 1];
-                      if (last && last.key === c.group) last.items.push(c);
-                      else groups.push({ key: c.group, items: [c] });
-                    }
-                    return groups.map((g) => (
-                      <div key={g.key} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                        <div style={{
-                          fontSize: 14,
-                          fontWeight: 600,
-                          color: "var(--text-secondary)",
-                          opacity: 0.6,
-                          letterSpacing: "0.3px",
-                          padding: "6px 10px 2px",
-                        }}>
-                          {t(g.key)}
-                        </div>
-                        {g.items.map((c) => {
-                          const childActive = activeId === c.id;
-                          return (
-                            <Button
-                              variant="ghost"
-                              key={c.id}
-                              className={childActive ? "ripple" : "ripple hover-lift"}
-                              style={{
-                                justifyContent: "flex-start",
-                                padding: "7px 10px 7px 26px",
-                                fontWeight: childActive ? 600 : 400,
-                                fontSize: 14,
-                                color: childActive ? "var(--primary)" : "var(--text-secondary)",
-                                background: childActive ? "var(--accent-subtle)" : "transparent",
-                                borderRadius: "var(--radius-sm)",
-                                borderInlineStart: childActive ? "2px solid var(--primary)" : "2px solid transparent",
-                                height: "auto",
-                              }}
-                              onClick={(e) => { makeRipple(e); onNavigate(c.id); }}
-                            >
-                              {t(c.labelKey)}
-                            </Button>
-                          );
-                        })}
-                      </div>
-                    ));
-                  })()}
-                </div>
-              )}
-            </div>
+                    {isActive && <i aria-hidden style={onBar} />}
+                    <span style={{ display: "flex", alignItems: "center", opacity: isActive ? 1 : 0.7 }}>
+                      {(icons as Record<string, React.ReactNode>)[item.icon]}
+                    </span>
+                    {!collapsed && <span style={{ flex: 1, minWidth: 0, textAlign: "start", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t(item.labelKey)}</span>}
+                    {item.badge != null && item.badge > 0 && (collapsed ? (
+                      <i data-testid={`nav-badge-dot-${item.id}`} aria-hidden style={{ position: "absolute", top: 5, insetInlineEnd: 9, width: 7, height: 7, borderRadius: "50%", background: "var(--warn)" }} />
+                    ) : (
+                      <span
+                        data-testid={`nav-badge-${item.id}`}
+                        style={{ fontSize: 14, fontWeight: 600, minWidth: 18, height: 18, padding: "0 6px", borderRadius: 999, background: "var(--warn-bg)", color: "var(--warn)", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+                      >
+                        {item.badge > 99 ? "99+" : item.badge}
+                      </span>
+                    ))}
+                  </Button>
                 );
+              })}
+              {/* 设置子页：按小标题分组，常显于分组内；图标栏不显示 */}
+              {showBody && !collapsed && childOwners.map((owner) => {
+                const groups: { key: string; items: NavChild[] }[] = [];
+                for (const c of owner.children!) {
+                  const last = groups[groups.length - 1];
+                  if (last && last.key === c.group) last.items.push(c);
+                  else groups.push({ key: c.group, items: [c] });
+                }
+                return groups.map((g) => (
+                  <div key={g.key} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                    <div style={{ padding: "8px 10px 2px 38px", fontSize: 14, color: "var(--text-tertiary)" }}>{t(g.key)}</div>
+                    {g.items.map((c) => {
+                      const childActive = activeId === c.id;
+                      return (
+                        <Button
+                          variant="ghost"
+                          key={c.id}
+                          data-testid={`nav-child-${c.id}`}
+                          data-state={childActive ? "active" : "idle"}
+                          className={childActive ? "ripple" : "ripple hover-lift"}
+                          style={{ ...itemStyle(childActive), paddingInlineStart: 38, height: 30, fontSize: 14 }}
+                          onClick={(e) => { makeRipple(e); onNavigate(c.id); }}
+                        >
+                          {childActive && <i aria-hidden style={onBar} />}
+                          <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t(c.labelKey)}</span>
+                        </Button>
+                      );
+                    })}
+                  </div>
+                ));
               })}
             </div>
           );
         })}
       </nav>
 
-      {/* Bottom Controls（G3：主题切换移顶栏，这里保语言 + 用户区行） */}
-      <div style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 4,
-        paddingTop: 12,
-        borderTop: "1px solid var(--border)",
-      }}>
-        {/* 用户区（G3 .nav .u）：avatar 圆 + 当前语言（折叠态只 avatar） */}
+      {/* 底部：用户区行 + 语言 */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
         <div id="g3-sidebar-user" style={{
-          display: "flex",
-          gap: 8,
-          alignItems: "center",
-          padding: collapsed ? "6px 0" : "6px 8px",
-          fontSize: 14,
-          color: "var(--text-secondary)",
-          whiteSpace: "nowrap",
+          display: "flex", gap: 8, alignItems: "center", justifyContent: collapsed ? "center" : "flex-start",
+          padding: collapsed ? "6px 0" : "6px 8px", fontSize: 14, color: "var(--text-secondary)", whiteSpace: "nowrap",
         }}>
           <span style={{
-            width: 26,
-            height: 26,
-            borderRadius: "50%",
-            background: "color-mix(in srgb, var(--primary) 14%, transparent)",
-            color: "var(--primary)",
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontWeight: 700,
-            fontSize: 14,
-            flexShrink: 0,
+            width: 26, height: 26, borderRadius: "50%",
+            background: "color-mix(in srgb, var(--primary) 14%, transparent)", color: "var(--primary)",
+            display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14, flexShrink: 0,
           }}>L</span>
           {!collapsed && (
             <>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{t("sidebar.localInstance", "Local instance")}</span>
-              <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+              <span style={{ marginInlineStart: "auto", display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
                 <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--color-success)", display: "inline-block" }} />
                 {t("sidebar.running", "Running")}
               </span>
@@ -575,40 +551,32 @@ export function Sidebar({ navItems, activeId, onNavigate }: SidebarProps) {
           )}
         </div>
 
-        {/* Language Picker（折叠态隐藏，语言经展开态或设置页改） */}
         {!collapsed && (
-        <Dropdown
-          open={langOpen}
-          onToggle={() => setLangOpen((v) => !v)}
-          trigger={
-            <Button variant="ghost" className="ripple hover-lift" style={{
-              width: "100%",
-              justifyContent: "space-between",
-              fontSize: 14,
-              padding: "7px 10px",
-              color: "var(--text-secondary)",
-              height: "auto",
-            }}
-            onClick={makeRipple}
-            >
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><IconGlobe size={14} /> {t(`lang.${locale}`)}</span>
-              <span style={{ opacity: 0.4 }}>{icons.chevron}</span>
-            </Button>
-          }
-        >
-          {ALL_LOCALES.map((loc) => (
-            <DropdownItem
-              key={loc}
-              active={loc === locale}
-              onClick={() => {
-                setLocale(loc);
-                setLangOpen(false);
+          <Dropdown
+            open={langOpen}
+            onToggle={() => setLangOpen((v) => !v)}
+            trigger={
+              <Button variant="ghost" className="ripple hover-lift" style={{
+                width: "100%", justifyContent: "space-between", fontSize: 14, padding: "7px 10px",
+                color: "var(--text-secondary)", height: "auto",
               }}
-            >
-              {t(`lang.${loc}`)}
-            </DropdownItem>
-          ))}
-        </Dropdown>
+              onClick={makeRipple}
+              >
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><IconGlobe size={14} /> {t(`lang.${locale}`)}</span>
+                <span style={{ opacity: 0.4 }}>{icons.chevron}</span>
+              </Button>
+            }
+          >
+            {ALL_LOCALES.map((loc) => (
+              <DropdownItem
+                key={loc}
+                active={loc === locale}
+                onClick={() => { setLocale(loc); setLangOpen(false); }}
+              >
+                {t(`lang.${loc}`)}
+              </DropdownItem>
+            ))}
+          </Dropdown>
         )}
       </div>
     </aside>

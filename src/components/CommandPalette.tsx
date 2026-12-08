@@ -7,11 +7,11 @@ import type { NavItem } from "./Sidebar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 /** 展平导航树为可跳项（顶层项 + settings 子页）。 */
-function flattenNav(navItems: NavItem[]): { id: string; labelKey: string }[] {
-  const out: { id: string; labelKey: string }[] = [];
+function flattenNav(navItems: NavItem[]): { id: string; labelKey: string; hintKey?: string }[] {
+  const out: { id: string; labelKey: string; hintKey?: string }[] = [];
   for (const it of navItems) {
-    out.push({ id: it.id, labelKey: it.labelKey });
-    if (it.children) for (const c of it.children) out.push({ id: c.id, labelKey: c.labelKey });
+    out.push({ id: it.id, labelKey: it.labelKey, hintKey: it.section });
+    if (it.children) for (const c of it.children) out.push({ id: c.id, labelKey: c.labelKey, hintKey: c.group });
   }
   return out;
 }
@@ -47,7 +47,7 @@ export function CommandPalette(props: {
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent data-testid="command-palette" style={{ maxWidth: 480, padding: 0, gap: 0, top: "18%", transform: "translate(-50%, 0)" }} aria-describedby={undefined}>
+      <DialogContent data-testid="command-palette" style={{ maxWidth: 520, padding: 0, gap: 0, borderRadius: "var(--radius-lg)", background: "var(--card)", boxShadow: "var(--shadow-lg), 0 0 0 1px var(--border)" }} aria-describedby={undefined}>
         <DialogHeader style={{ padding: 0, borderBottom: "1px solid var(--border)" }}>
           <DialogTitle style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{t("topbar.search", "Search (⌘K)")}</DialogTitle>
           <input
@@ -64,11 +64,11 @@ export function CommandPalette(props: {
             placeholder={t("topbar.palettePlaceholder", "Jump to…")}
             style={{
               width: "100%", background: "transparent", border: "none", outline: "none",
-              fontSize: 14, padding: "14px 16px", color: "var(--foreground)",
+              fontSize: 15, padding: "16px 18px", color: "var(--foreground)",
             }}
           />
         </DialogHeader>
-        <div style={{ maxHeight: 320, overflow: "auto", padding: 6 }}>
+        <div style={{ maxHeight: 360, overflow: "auto", padding: 6 }}>
           {hits.length === 0 ? (
             <div data-testid="command-palette-empty" style={{ fontSize: 14, color: "var(--text-tertiary)", padding: "16px 10px", textAlign: "center" }}>
               {t("topbar.paletteNoResults", "No results")}
@@ -85,14 +85,14 @@ export function CommandPalette(props: {
                 onClick={() => jump(it.id)}
                 style={{
                   display: "flex", alignItems: "center", gap: 8, cursor: "pointer",
-                  fontSize: 14, padding: "8px 10px", borderRadius: "var(--radius-sm)",
+                  fontSize: 14, padding: "8px 12px", borderRadius: "var(--radius-md)",
                   background: sel ? "var(--accent-subtle)" : "transparent",
                   color: on ? "var(--primary)" : "var(--foreground)",
                   fontWeight: on ? 600 : 400,
                 }}>
                 <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t(it.labelKey)}</span>
-                {it.id.startsWith("settings/") && (
-                  <span style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, color: "var(--text-tertiary)" }}>settings</span>
+                {it.hintKey && (
+                  <span data-testid="command-palette-hint" style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t(it.hintKey)}</span>
                 )}
                 {sel && <span style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, color: "var(--text-tertiary)" }}>↵</span>}
               </div>

@@ -1,4 +1,4 @@
-// G3 骨架就近测试（票 02）：Topbar 面包屑/主题切换 + Sidebar 折叠两档/持久化。
+// J2c 顶栏就近测试：面包屑 / 提醒数 / 首字延迟中位 / 主题切换。侧栏测试见 Sidebar.test.tsx。
 // 选择器锚稳定 id + data-state；文案断言用 i18n key（test/render 空 resources 回退 key）。
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent } from "@testing-library/react";
@@ -15,19 +15,33 @@ vi.mock("../context/AppContext", () => ({
 }));
 
 import { Topbar } from "./Topbar";
-import { Sidebar } from "./Sidebar";
 
-describe("Topbar — G3 骨架（票 02）", () => {
+describe("Topbar — J2c 顶栏", () => {
   beforeEach(() => { delete (globalThis as { __toggled?: boolean }).__toggled; });
 
-  it("面包屑 section / page + ⌘K 占位 + 通知铃", () => {
+  it("面包屑含 AiDog / section / page；提醒入口点击触发回调", () => {
     const onNotif = vi.fn();
-    render(<Topbar crumb={["nav.section.logStats", "nav.logs"]} onOpenNotifications={onNotif} />);
-    expect(screen.getByText("nav.section.logStats")).toBeTruthy();
+    render(<Topbar crumb={["nav.section.insight", "nav.logs"]} onOpenNotifications={onNotif} />);
+    expect(screen.getByText("nav.section.insight")).toBeTruthy();
     expect(document.getElementById("g3-topbar-crumb-page")!.textContent).toBe("nav.logs");
-    expect(document.getElementById("g3-topbar-search")).toBeTruthy();
-    fireEvent.click(document.getElementById("g3-topbar-bell")!);
+    fireEvent.click(screen.getByTestId("topbar-alerts"));
     expect(onNotif).toHaveBeenCalled();
+  });
+
+  it("alertCount > 0 显示数字，缺省或 0 不显示", () => {
+    const { unmount } = render(<Topbar crumb={["", "nav.home"]} alertCount={3} />);
+    expect(screen.getByTestId("topbar-alert-count").textContent).toBe("3");
+    unmount();
+    render(<Topbar crumb={["", "nav.home"]} />);
+    expect(screen.queryByTestId("topbar-alert-count")).toBeNull();
+  });
+
+  it("首字延迟中位：有值才渲染胶囊并取整", () => {
+    const { unmount } = render(<Topbar crumb={["", "nav.home"]} ttftMedianMs={611.6} />);
+    expect(screen.getByTestId("topbar-ttft").textContent).toContain("612");
+    unmount();
+    render(<Topbar crumb={["", "nav.home"]} />);
+    expect(screen.queryByTestId("topbar-ttft")).toBeNull();
   });
 
   it("主题切换按钮调 toggleMode", () => {
@@ -36,35 +50,8 @@ describe("Topbar — G3 骨架（票 02）", () => {
     expect((globalThis as { __toggled?: boolean }).__toggled).toBe(true);
   });
 
-  it("notifHidden 时通知铃不渲染", () => {
+  it("notifHidden 时提醒入口不渲染", () => {
     render(<Topbar crumb={["", "nav.home"]} notifHidden />);
-    expect(document.getElementById("g3-topbar-bell")).toBeNull();
-  });
-});
-
-describe("Sidebar — 折叠两档（票 02）", () => {
-  beforeEach(() => {
-    try { localStorage.removeItem("aidog.sidebar.collapsed"); } catch { /* noop */ }
-  });
-
-  const items = [{ id: "home", icon: "home", labelKey: "nav.home", section: "nav.section.overview" }];
-
-  it("默认展开 216；点击折叠 → 56 + data-state + localStorage 记忆", () => {
-    const { unmount } = render(<Sidebar navItems={items} activeId="home" onNavigate={vi.fn()} />);
-    const aside = document.getElementById("g3-sidebar")!;
-    expect(aside.getAttribute("data-state")).toBe("expanded");
-    expect((aside as HTMLElement).style.width).toBe("216px");
-    fireEvent.click(document.getElementById("g3-sidebar-collapse")!);
-    const aside2 = document.getElementById("g3-sidebar")!;
-    expect(aside2.getAttribute("data-state")).toBe("collapsed");
-    expect((aside2 as HTMLElement).style.width).toBe("56px");
-    expect(localStorage.getItem("aidog.sidebar.collapsed")).toBe("1");
-    unmount();
-  });
-
-  it("localStorage=1 → 挂载即折叠态", () => {
-    localStorage.setItem("aidog.sidebar.collapsed", "1");
-    render(<Sidebar navItems={items} activeId="home" onNavigate={vi.fn()} />);
-    expect(document.getElementById("g3-sidebar")!.getAttribute("data-state")).toBe("collapsed");
+    expect(screen.queryByTestId("topbar-alerts")).toBeNull();
   });
 });
