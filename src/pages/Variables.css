@@ -1,0 +1,13 @@
+/* 变量页：左表右预览，窄窗（≤1180px）上下堆叠，预览列不被挤成一字一行。 */
+.var-split{display:grid;grid-template-columns:minmax(0,1.5fr) 1px minmax(0,1fr);margin-top:18px;border-top:1px solid var(--border)}
+.var-split>.vl{background:var(--border)}
+.var-split>.l{padding:14px 24px 8px 0;min-width:0}
+.var-split>.r{padding:14px 0 8px 24px;min-width:0}
+.var-split .ins-lt td small{display:block;white-space:normal;line-height:1.35}
+.var-split .wb-code{direction:ltr;text-align:left;unicode-bidi:plaintext}
+@media (max-width:1180px){
+ .var-split{grid-template-columns:minmax(0,1fr)}
+ .var-split>.vl{display:none}
+ .var-split>.l{padding-inline-end:0}
+ .var-split>.r{padding-inline-start:0}
+}

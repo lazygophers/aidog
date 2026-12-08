@@ -33,6 +33,13 @@ vi.mock("../services/platform", () => plat);
 
 import { Sessions } from "./Sessions";
 
+// 行内操作按钮在展开面板里：面板与行同属 sessions-item。
+const itemOf = (row: HTMLElement) => row.closest('[data-testid="sessions-item"]') as HTMLElement;
+const openRow = (row: HTMLElement) => {
+  if (row.getAttribute("data-state") !== "open") fireEvent.click(row);
+  return itemOf(row);
+};
+
 // jsdom 无 PointerEvent，Radix Select 需要 capture / scrollIntoView 垫片。
 beforeAll(() => {
   if (typeof (window as { PointerEvent?: unknown }).PointerEvent === "undefined") {
@@ -99,7 +106,7 @@ describe("最后活动相对时间随界面语言（票 21）", () => {
       api.sessionDetail.mockResolvedValue({ points: [] });
       render(<Sessions onNavigate={vi.fn()} />);
       await screen.findAllByTestId("sessions-row");
-      const texts = screen.getAllByTestId("sessions-row-last").map((el) => el.textContent ?? "");
+      const texts = screen.getAllByTestId("sessions-row-meta").map((el) => el.textContent ?? "");
       expect(texts.length).toBe(4);
       for (const s of texts) {
         expect(s).not.toBe("");
@@ -134,28 +141,30 @@ describe("Sessions 页（票 02）", () => {
     expect(screen.queryByTestId("sessions-guide")).toBeNull();
   });
 
-  it("正常列表：按工作目录分组，成本口径（全部未定价 / 部分 +）", async () => {
+  it("正常列表：最近会话平铺按最近调用倒序，成本口径（全部未定价 / 部分 +）", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(SESSIONS);
     render(<Sessions onNavigate={vi.fn()} />);
-    const groups = await screen.findAllByTestId("sessions-group");
-    expect(groups.map((g) => g.getAttribute("data-workdir"))).toEqual(["/work/alpha", "/work/beta"]);
-    expect(within(groups[0]).getAllByTestId("sessions-row")).toHaveLength(2);
+    const rows = await screen.findAllByTestId("sessions-row");
+    expect(rows.map((r) => r.getAttribute("data-session"))).toEqual(["c1", "x1", "o1"]);
+    expect(screen.getByTestId("sessions-recent")).toBeInTheDocument();
     expect(screen.getByTestId("sessions-count")).toHaveAttribute("data-count", "3");
     const priced = screen.getAllByTestId("sessions-row-cost").map((c) => c.getAttribute("data-priced"));
     expect(priced).toEqual(["all", "partial", "none"]);
   });
 
-  it("显示完整 session ID，点击复制且不展开该行", async () => {
+  it("展开后可复制完整 session ID", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(SESSIONS);
+    api.sessionDetail.mockReturnValue(new Promise(() => {}));
     render(<Sessions onNavigate={vi.fn()} />);
     const rows = await screen.findAllByTestId("sessions-row");
-    const copy = within(rows[0]).getByText("c1").closest("button")!;
-    expect(copy).toHaveAttribute("aria-label", "sessions.copySessionId");
+    expect(within(rows[0]).queryByTestId("sessions-copy-id")).toBeNull();
+    const copy = within(openRow(rows[0])).getByTestId("sessions-copy-id");
+    expect(copy).toHaveAttribute("title", "c1");
     await userEvent.setup().click(copy);
     expect(plat.writeText).toHaveBeenCalledWith("c1");
-    expect(rows[0]).toHaveAttribute("data-state", "closed");
+    expect(rows[0]).toHaveAttribute("data-state", "open");
   });
 
   it("搜索按标题与目录过滤", async () => {
@@ -233,17 +242,20 @@ const DETAIL = {
 };
 
 describe("Sessions 页（票 03：缓存 token、模型链、消耗图）", () => {
-  it("会话行 token 副行显示缓存读 / 写", async () => {
+  it("展开详情脚注显示缓存读 / 写", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(SESSIONS);
+    api.sessionDetail.mockReturnValue(new Promise(() => {}));
     render(<Sessions onNavigate={vi.fn()} />);
-    const cache = await screen.findAllByTestId("sessions-row-cache");
-    expect(cache[0]).toHaveAttribute("data-read", "500");
-    expect(cache[0]).toHaveAttribute("data-write", "60");
-    expect(cache[1]).toHaveAttribute("data-read", "0");
+    const rows = await screen.findAllByTestId("sessions-row");
+    expect(screen.queryAllByTestId("sessions-row-cache")).toHaveLength(0);
+    const cache = within(openRow(rows[0])).getByTestId("sessions-row-cache");
+    expect(cache).toHaveAttribute("data-read", "500");
+    expect(cache).toHaveAttribute("data-write", "60");
+    expect(within(openRow(rows[1])).getByTestId("sessions-row-cache")).toHaveAttribute("data-read", "0");
   });
 
-  it("点行内展开：只拉时间序列画消耗图；模型链点开后显示；再点收起；Enter 键可展开", async () => {
+  it("点行内展开：拉时间序列画消耗柱、模型链随展开读取；再点收起；Enter 键可展开", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(SESSIONS);
     api.sessionDetail.mockResolvedValue(DETAIL);
@@ -257,8 +269,10 @@ describe("Sessions 页（票 03：缓存 token、模型链、消耗图）", () =
     await waitFor(() => expect(detail).toHaveAttribute("data-state", "ready"));
     expect(api.sessionDetail).toHaveBeenCalledWith("claude_code", "c1", "points");
     expect(within(detail).getByTestId("session-detail-chart")).toHaveAttribute("data-points", "3");
+    // 上下文图是折叠块，点开才显示
+    expect(within(detail).queryByTestId("session-detail-context-chart")).toBeNull();
+    fireEvent.click(within(detail).getByTestId("session-detail-context-toggle"));
     expect(within(detail).getByTestId("session-detail-context-chart")).toHaveAttribute("data-points", "3");
-    fireEvent.click(within(detail).getByTestId("session-detail-chain-toggle"));
     const segs = await within(detail).findAllByTestId("session-detail-seg");
     expect(segs.map((s) => [s.getAttribute("data-model"), s.getAttribute("data-calls")])).toEqual([["演示-sonnet", "2"], ["演示-opus", "1"]]);
     fireEvent.click(first);
@@ -266,7 +280,7 @@ describe("Sessions 页（票 03：缓存 token、模型链、消耗图）", () =
     expect(screen.queryByTestId("session-detail")).toBeNull();
     fireEvent.keyDown(second, { key: "Enter" });
     expect(second).toHaveAttribute("data-state", "open");
-    await waitFor(() => expect(api.sessionDetail).toHaveBeenLastCalledWith("codex", "x1", "points"));
+    await waitFor(() => expect(api.sessionDetail).toHaveBeenCalledWith("codex", "x1", "points"));
   });
 
   it("交互记录按需从来源读取", async () => {
@@ -290,7 +304,9 @@ describe("Sessions 页（票 03：缓存 token、模型链、消耗图）", () =
   it("详情空数据与失败两态", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(SESSIONS);
-    api.sessionDetail.mockResolvedValueOnce({ modelChain: [], points: [], agents: [] }).mockRejectedValueOnce(new Error("演示失败"));
+    api.sessionDetail.mockImplementation((client: string, _s: string, part: string) =>
+      part !== "points" ? Promise.resolve(DETAIL)
+        : client === "claude_code" ? Promise.resolve({ modelChain: [], points: [], agents: [] }) : Promise.reject(new Error("演示失败")));
     render(<Sessions onNavigate={vi.fn()} />);
     const [first, second] = await screen.findAllByTestId("sessions-row");
     fireEvent.click(first);
@@ -321,7 +337,6 @@ describe("Sessions 页（票 04：子代理展开、单次调用图表）", () =
     fireEvent.click((await screen.findAllByTestId("sessions-row"))[0]);
     const detail = await screen.findByTestId("session-detail");
     await waitFor(() => expect(detail).toHaveAttribute("data-state", "ready"));
-    fireEvent.click(within(detail).getByTestId("session-detail-agents-toggle"));
     await within(detail).findAllByTestId("session-detail-agent");
     const rows = within(detail).queryAllByTestId("session-detail-agent");
     expect(rows.map((r) => [r.getAttribute("data-kind"), r.getAttribute("data-agent-id"), r.getAttribute("data-calls")])).toEqual([
@@ -329,6 +344,7 @@ describe("Sessions 页（票 04：子代理展开、单次调用图表）", () =
     ]);
     const names = within(detail).getAllByTestId("session-detail-agent-name");
     expect(names[1]).toHaveTextContent("演示-Explore");
+    expect(names[3]).toHaveTextContent("sessions.agentSub");
     expect(names[2]).toHaveTextContent("c3d4e5f6");
     expect(names[2]).not.toHaveTextContent("c3d4e5f6a7b8c9");
     expect(within(rows[1]).getByTestId("session-detail-agent-cost")).toHaveAttribute("data-priced", "all");
@@ -342,11 +358,10 @@ describe("Sessions 页（票 04：子代理展开、单次调用图表）", () =
     fireEvent.click((await screen.findAllByTestId("sessions-row"))[0]);
     const detail = await screen.findByTestId("session-detail");
     await waitFor(() => expect(detail).toHaveAttribute("data-state", "ready"));
-    expect(within(detail).queryByTestId("session-detail-agents-toggle")).toBeNull();
     expect(within(detail).queryByTestId("session-detail-agents")).toBeNull();
   });
 
-  it("只有 1 次调用时图表前后补零点，x 轴有可见宽度", async () => {
+  it("只有 1 次调用时画一根柱，宽度占满绘图区", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(SESSIONS);
     api.sessionDetail.mockResolvedValue({ modelChain: [seg("演示-sonnet", 1, NOW - 1000)], points: [pt(NOW - 1000)], agents: [] });
@@ -356,7 +371,8 @@ describe("Sessions 页（票 04：子代理展开、单次调用图表）", () =
     await waitFor(() => expect(detail).toHaveAttribute("data-state", "ready"));
     const chart = within(detail).getByTestId("session-detail-chart");
     expect(chart).toHaveAttribute("data-points", "1");
-    expect(chart).toHaveAttribute("data-rows", "3");
+    expect(chart).toHaveAttribute("data-rows", "1");
+    expect(within(chart).getByTestId("session-detail-bars").querySelectorAll("rect").length).toBeGreaterThan(0);
   });
 });
 
@@ -473,7 +489,6 @@ describe("打开工作目录（票 08）", () => {
     row("opencode", "d1", "演示怪路径", "-rf", 4 * H),
   ];
   const bySid = (sid: string) => screen.getAllByTestId("sessions-row").find((r) => r.getAttribute("data-session") === sid)!;
-  const groupOf = (wd: string) => screen.getAllByTestId("sessions-group").find((g) => g.getAttribute("data-workdir") === wd)!;
 
   beforeEach(() => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
@@ -483,26 +498,22 @@ describe("打开工作目录（票 08）", () => {
     plat.homeDir.mockResolvedValue("/Users/demo/");
   });
 
-  it("行内与分组头：有目录调用一次 revealItemInDir 且不展开行；无目录不渲染", async () => {
+  it("展开面板：有目录调用一次 revealItemInDir；无目录不渲染", async () => {
     render(<Sessions />);
     await screen.findAllByTestId("sessions-row");
-    expect(within(bySid("g1")).queryByTestId("sessions-open-dir")).toBeNull();
-    expect(within(groupOf("")).queryByTestId("sessions-group-open-dir")).toBeNull();
-    const btn = within(bySid("c1")).getByTestId("sessions-open-dir");
+    expect(within(openRow(bySid("g1"))).queryByTestId("sessions-open-dir")).toBeNull();
+    const btn = within(openRow(bySid("c1"))).getByTestId("sessions-open-dir");
     fireEvent.click(btn);
     await waitFor(() => expect(plat.revealItemInDir).toHaveBeenCalledTimes(1));
     expect(plat.revealItemInDir).toHaveBeenCalledWith("/work/alpha");
-    fireEvent.keyDown(btn, { key: "Enter" });
-    expect(bySid("c1")).toHaveAttribute("data-state", "closed");
-    fireEvent.click(within(groupOf("/work/alpha")).getByTestId("sessions-group-open-dir"));
-    await waitFor(() => expect(plat.revealItemInDir).toHaveBeenCalledTimes(2));
-    expect(plat.revealItemInDir).toHaveBeenLastCalledWith("/work/alpha");
+    // 点按钮不会收起面板
+    expect(bySid("c1")).toHaveAttribute("data-state", "open");
   });
 
   it("~ 开头先展开为绝对路径", async () => {
     render(<Sessions />);
     await screen.findAllByTestId("sessions-row");
-    fireEvent.click(within(bySid("t1")).getByTestId("sessions-open-dir"));
+    fireEvent.click(within(openRow(bySid("t1"))).getByTestId("sessions-open-dir"));
     await waitFor(() => expect(plat.revealItemInDir).toHaveBeenCalledWith("/Users/demo/demo/proj"));
   });
 
@@ -510,11 +521,11 @@ describe("打开工作目录（票 08）", () => {
     plat.revealItemInDir.mockRejectedValueOnce("path does not exist");
     render(<Sessions />);
     await screen.findAllByTestId("sessions-row");
-    fireEvent.click(within(bySid("c1")).getByTestId("sessions-open-dir"));
+    fireEvent.click(within(openRow(bySid("c1"))).getByTestId("sessions-open-dir"));
     await waitFor(() => expect(screen.queryByTestId("sessions-resume-notice")?.getAttribute("data-kind")).toBe("open-error"));
     expect(screen.getByTestId("sessions-resume-notice")).toHaveAttribute("data-detail", "path does not exist");
     plat.revealItemInDir.mockClear();
-    fireEvent.click(within(bySid("d1")).getByTestId("sessions-open-dir"));
+    fireEvent.click(within(openRow(bySid("d1"))).getByTestId("sessions-open-dir"));
     await waitFor(() => expect(screen.getByTestId("sessions-resume-notice")).toHaveAttribute("data-detail", "invalid path: -rf"));
     expect(plat.revealItemInDir).not.toHaveBeenCalled();
   });
@@ -523,7 +534,6 @@ describe("打开工作目录（票 08）", () => {
 describe("排序、正在执行置顶、tab 与官方图标（票 11）", () => {
   const SEC = 1000;
   const ids = () => screen.getAllByTestId("sessions-row").map((r) => r.getAttribute("data-session"));
-  const groupOf = (wd: string) => screen.getAllByTestId("sessions-group").find((g) => g.getAttribute("data-workdir") === wd)!;
   // 乱序输入；全部已结束（无状态，按最近调用派生）。
   const SORT_ROWS = [
     row("claude_code", "a-old", "演示甲旧", "/work/alpha", 5 * H),
@@ -546,20 +556,19 @@ describe("排序、正在执行置顶、tab 与官方图标（票 11）", () => 
     st("gemini_cli", "g-idle", "idle", "activity", NOW - 10 * MIN),
   ];
 
-  it("目录组按组内最近会话倒序；组内按时间倒序", async () => {
+  it("最近会话平铺，按最近调用时间倒序", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(SORT_ROWS);
     render(<Sessions onNavigate={vi.fn()} />);
-    const groups = await screen.findAllByTestId("sessions-group");
-    expect(groups.map((g) => g.getAttribute("data-workdir"))).toEqual(["/work/beta", "/work/alpha", "/work/gamma"]);
-    expect(within(groups[1]).getAllByTestId("sessions-row").map((r) => r.getAttribute("data-session"))).toEqual(["a-new", "a-old"]);
+    await screen.findAllByTestId("sessions-row");
+    expect(ids()).toEqual(["b-new", "a-new", "g-1", "a-old"]);
   });
 
   it("没有正在执行的会话时不显示置顶区", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(SORT_ROWS);
     render(<Sessions onNavigate={vi.fn()} />);
-    await screen.findAllByTestId("sessions-group");
+    await screen.findAllByTestId("sessions-row");
     expect(screen.queryByTestId("sessions-pinned")).toBeNull();
   });
 
@@ -570,25 +579,21 @@ describe("排序、正在执行置顶、tab 与官方图标（票 11）", () => 
     render(<Sessions onNavigate={vi.fn()} />);
     const pinned = await screen.findByTestId("sessions-pinned");
     expect(within(pinned).getAllByTestId("sessions-row").map((r) => r.getAttribute("data-session"))).toEqual(["x-run", "c-pid"]);
-    expect(within(pinned).queryAllByTestId("sessions-group")).toHaveLength(0);
-    expect(within(groupOf("/work/gamma")).getAllByTestId("sessions-row").map((r) => r.getAttribute("data-session"))).toEqual(["g-idle"]);
+    expect(within(screen.getByTestId("sessions-recent")).getAllByTestId("sessions-row").map((r) => r.getAttribute("data-session"))).toEqual(["g-idle", "x-new", "o-mid", "c-old"]);
   });
 
-  it("置顶会话不在目录组重复显示，目录组会话数与成本仍计入", async () => {
+  it("置顶会话不在最近会话重复显示", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(PIN_ROWS);
     api.sessionStates.mockResolvedValue(PIN_STATES);
     render(<Sessions onNavigate={vi.fn()} />);
     await screen.findByTestId("sessions-pinned");
-    const alpha = groupOf("/work/alpha");
-    expect(within(alpha).getAllByTestId("sessions-row").map((r) => r.getAttribute("data-session"))).toEqual(["o-mid", "c-old"]);
-    expect(alpha).toHaveAttribute("data-count", "3");
-    expect(alpha).toHaveAttribute("data-cost", "4.5");
-    expect(groupOf("/work/beta")).toHaveAttribute("data-count", "2");
     expect(ids().filter((s) => s === "c-pid")).toHaveLength(1);
+    expect(ids()).toHaveLength(6);
+    expect(screen.getByTestId("sessions-count")).toHaveAttribute("data-count", "6");
   });
 
-  it("tab：默认全部；选 Codex 只剩 Codex（置顶区与目录组都过滤）；未启用客户端 tab 禁用；无四格", async () => {
+  it("tab：默认全部；选 Codex 只剩 Codex（置顶区与最近会话都过滤）；未启用客户端 tab 禁用；无四格", async () => {
     api.status.mockResolvedValue(statusPayload({ claude_code: true, codex: true, gemini_cli: true, opencode: false }));
     api.sessions.mockResolvedValue(PIN_ROWS);
     api.sessionStates.mockResolvedValue(PIN_STATES);
@@ -622,18 +627,18 @@ describe("排序、正在执行置顶、tab 与官方图标（票 11）", () => 
     expect(screen.queryByTestId("sessions-partial-off")).toBeNull();
   });
 
-  it("会话行与 tab 用客户端官方图标（打包本地 SVG）", async () => {
+  it("会话行与 tab 用客户端识别色点", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(SESSIONS);
     render(<Sessions onNavigate={vi.fn()} />);
     const rows = await screen.findAllByTestId("sessions-row");
     for (const r of rows) {
-      const icon = within(r).getByTestId("client-icon");
-      expect(icon).toHaveAttribute("data-client", r.getAttribute("data-client"));
-      expect(icon.getAttribute("src")).toBeTruthy();
+      const dot = r.querySelector(".ses-dot") as HTMLElement;
+      expect(dot).not.toBeNull();
+      expect(dot.style.background).not.toBe("");
     }
     for (const c of ["claude_code", "codex", "gemini_cli", "opencode"]) {
-      expect(within(screen.getByTestId(`sessions-tab-${c}`)).getByTestId("client-icon")).toHaveAttribute("data-client", c);
+      expect(screen.getByTestId(`sessions-tab-${c}`).querySelector(".ses-dot")).not.toBeNull();
     }
   });
 });
@@ -648,7 +653,7 @@ describe("Sessions 页（票 09：从列表隐藏与回收站）", () => {
     await waitFor(() => expect(screen.getAllByTestId("sessions-row")).toHaveLength(3));
     expect(screen.getByTestId("sessions-count")).toHaveAttribute("data-count", "3");
     const target = screen.getAllByTestId("sessions-row").find((r) => r.getAttribute("data-session") === "x1")!;
-    fireEvent.click(within(target).getByTestId("sessions-hide"));
+    fireEvent.click(within(openRow(target)).getByTestId("sessions-hide"));
     await waitFor(() => expect(api.sessionHide).toHaveBeenCalledWith("codex", "x1"));
     await waitFor(() => expect(screen.getAllByTestId("sessions-row")).toHaveLength(2));
     expect(screen.getAllByTestId("sessions-row").map((r) => r.getAttribute("data-session"))).not.toContain("x1");
@@ -707,7 +712,7 @@ describe("真机反馈修复与懒加载（票 12）", () => {
     plat.revealItemInDir.mockRejectedValueOnce("path does not exist");
     render(<Sessions />);
     await screen.findAllByTestId("sessions-row");
-    fireEvent.click(within(bySid("c1")).getByTestId("sessions-open-dir"));
+    fireEvent.click(within(openRow(bySid("c1"))).getByTestId("sessions-open-dir"));
     const notice = await screen.findByTestId("sessions-resume-notice");
     expect(notice).toHaveAttribute("data-kind", "open-error");
     const layer = notice.closest("[data-testid='sessions-notice-layer']");
@@ -738,7 +743,7 @@ describe("真机反馈修复与懒加载（票 12）", () => {
       act(() => setVisibility("visible"));
       await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
       expect(api.sessions).toHaveBeenCalledTimes(2);
-      fireEvent.click(within(bySid("c1")).getByTestId("sessions-open-dir"));
+      fireEvent.click(within(openRow(bySid("c1"))).getByTestId("sessions-open-dir"));
       await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
       expect(plat.revealItemInDir).toHaveBeenCalledTimes(1);
       expect(api.sessions).toHaveBeenCalledTimes(2);
@@ -747,35 +752,22 @@ describe("真机反馈修复与懒加载（票 12）", () => {
     }
   });
 
-  it("模型链 / 子代理默认折叠不请求；点击请求一次；再收再开不重复请求", async () => {
+  it("模型链 / 子代理随展开各读一次；对话记录点开才请求", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue([{ ...SESSIONS[0], sidechainCalls: 2 }, ...SESSIONS.slice(1)]);
     api.sessionDetail.mockResolvedValue({ ...DETAIL, agents: [ag("main", null, null, 3), ag("subagent", "a1", "演示-Explore", 2)] });
     render(<Sessions />);
-    fireEvent.click((await screen.findAllByTestId("sessions-row"))[0]);
+    const first = (await screen.findAllByTestId("sessions-row"))[0];
+    expect(api.sessionDetail).not.toHaveBeenCalledWith("claude_code", "c1", expect.anything());
+    fireEvent.click(first);
     const detail = await screen.findByTestId("session-detail");
     await waitFor(() => expect(detail).toHaveAttribute("data-state", "ready"));
-    expect(partCalls("chain")).toHaveLength(0);
-    expect(partCalls("agents")).toHaveLength(0);
-    expect(within(detail).queryByTestId("session-detail-chain")).toBeNull();
-    expect(within(detail).queryByTestId("session-detail-agents")).toBeNull();
-    const chain = within(detail).getByTestId("session-detail-chain-toggle");
-    expect(chain).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(chain);
     expect(await within(detail).findByTestId("session-detail-chain")).toBeInTheDocument();
-    expect(partCalls("chain")).toHaveLength(1);
-    fireEvent.click(chain);
-    expect(within(detail).queryByTestId("session-detail-chain")).toBeNull();
-    fireEvent.click(chain);
-    expect(within(detail).getByTestId("session-detail-chain")).toBeInTheDocument();
-    expect(partCalls("chain")).toHaveLength(1);
-    const agents = within(detail).getByTestId("session-detail-agents-toggle");
-    fireEvent.click(agents);
     expect(await within(detail).findByTestId("session-detail-agents")).toBeInTheDocument();
-    fireEvent.click(agents);
-    fireEvent.click(agents);
-    expect(partCalls("agents")).toHaveLength(1);
     expect(partCalls("points")).toHaveLength(1);
+    expect(partCalls("chain")).toHaveLength(1);
+    expect(partCalls("agents")).toHaveLength(1);
+    expect(partCalls("interactions")).toHaveLength(0);
   });
 
   it("模型链读取失败：显示失败态", async () => {
@@ -787,11 +779,10 @@ describe("真机反馈修复与懒加载（票 12）", () => {
     fireEvent.click((await screen.findAllByTestId("sessions-row"))[0]);
     const detail = await screen.findByTestId("session-detail");
     await waitFor(() => expect(detail).toHaveAttribute("data-state", "ready"));
-    fireEvent.click(within(detail).getByTestId("session-detail-chain-toggle"));
     await waitFor(() => expect(within(detail).getByTestId("session-detail-chain-block")).toHaveAttribute("data-state", "error"));
   });
 
-  it("置顶区行有 token 走势图，目录组行没有；不请求置顶区以外的会话", async () => {
+  it("置顶区行有 token 走势图，最近会话行没有；不请求置顶区以外的会话", async () => {
     const PIN = [row("codex", "x-run", "演示执行", "/work/beta", 10_000), row("claude_code", "c-old", "演示旧", "/work/alpha", 5 * H)];
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(PIN);
@@ -803,8 +794,7 @@ describe("真机反馈修复与懒加载（票 12）", () => {
     await waitFor(() => expect(spark).toHaveAttribute("data-bars", "60"));
     expect(spark).toHaveAttribute("data-total", "348");
     expect(spark).toHaveAttribute("aria-label", "sessions.spark5mLabel");
-    const group = screen.getAllByTestId("sessions-group")[0];
-    expect(within(group).queryByTestId("sessions-row-spark")).toBeNull();
+    expect(within(screen.getByTestId("sessions-recent")).queryByTestId("sessions-row-spark")).toBeNull();
     expect(api.sessionDetail.mock.calls.map((c) => c[1])).toEqual(["x-run"]);
   });
 });
@@ -816,7 +806,7 @@ describe("换客户端继续（票 10）", () => {
   ];
   const bySid = (sid: string) => screen.getAllByTestId("sessions-row").find((r) => r.getAttribute("data-session") === sid)!;
   const openMenu = async (sid: string) => {
-    await userEvent.click(within(bySid(sid)).getByTestId("sessions-carry"));
+    await userEvent.click(within(openRow(bySid(sid))).getByTestId("sessions-carry"));
     return screen.findByTestId("sessions-carry-menu");
   };
 
@@ -830,12 +820,13 @@ describe("换客户端继续（票 10）", () => {
     api.installedClients.mockResolvedValue(["claude_code", "codex", "gemini_cli"]);
     render(<Sessions />);
     await screen.findAllByTestId("sessions-row");
-    await waitFor(() => expect(within(bySid("c1")).getByTestId("sessions-carry")).toBeInTheDocument());
-    expect(within(bySid("g1")).queryByTestId("sessions-carry")).toBeNull();
+    await waitFor(() => expect(within(openRow(bySid("c1"))).getByTestId("sessions-carry")).toBeInTheDocument());
+    expect(within(openRow(bySid("g1"))).queryByTestId("sessions-carry")).toBeNull();
     const menu = await openMenu("c1");
     const items = within(menu).getAllByTestId("sessions-carry-item").map((i) => i.getAttribute("data-target"));
     expect(items).toEqual(["codex", "gemini_cli"]);
-    expect(bySid("c1")).toHaveAttribute("data-state", "closed");
+    // 点菜单入口不会收起面板
+    expect(bySid("c1")).toHaveAttribute("data-state", "open");
   });
 
   it("没装其它客户端：不渲染菜单入口", async () => {
@@ -843,7 +834,7 @@ describe("换客户端继续（票 10）", () => {
     render(<Sessions />);
     await screen.findAllByTestId("sessions-row");
     await waitFor(() => expect(api.installedClients).toHaveBeenCalled());
-    expect(within(bySid("c1")).queryByTestId("sessions-carry")).toBeNull();
+    expect(within(openRow(bySid("c1"))).queryByTestId("sessions-carry")).toBeNull();
   });
 
   it("原文开关关：Codex 项显示引导，点它跳设置且不调转写；交接项照常可用", async () => {
@@ -852,7 +843,7 @@ describe("换客户端继续（票 10）", () => {
     const onNavigate = vi.fn();
     render(<Sessions onNavigate={onNavigate} />);
     await screen.findAllByTestId("sessions-row");
-    await waitFor(() => expect(within(bySid("c1")).getByTestId("sessions-carry")).toBeInTheDocument());
+    await waitFor(() => expect(within(openRow(bySid("c1"))).getByTestId("sessions-carry")).toBeInTheDocument());
     let menu = await openMenu("c1");
     const codex = within(menu).getAllByTestId("sessions-carry-item").find((i) => i.getAttribute("data-target") === "codex")!;
     expect(codex).toHaveAttribute("data-mode", "need-consent");
@@ -875,7 +866,7 @@ describe("换客户端继续（票 10）", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     render(<Sessions />);
     await screen.findAllByTestId("sessions-row");
-    await waitFor(() => expect(within(bySid("c1")).getByTestId("sessions-carry")).toBeInTheDocument());
+    await waitFor(() => expect(within(openRow(bySid("c1"))).getByTestId("sessions-carry")).toBeInTheDocument());
     const menu = await openMenu("c1");
     const codex = within(menu).getAllByTestId("sessions-carry-item")[0];
     await waitFor(() => expect(codex).toHaveAttribute("data-mode", "transcribe"));
@@ -890,27 +881,30 @@ describe("遗留六项（票 13）", () => {
   const PIN = [row("codex", "x-run", "演示执行", "/work/beta", 10_000), row("claude_code", "c-old", "演示旧", "/work/alpha", 5 * H)];
   const bySid = (sid: string) => screen.getAllByTestId("sessions-row").find((r) => r.getAttribute("data-session") === sid)!;
 
-  it("置顶区行与目录组行同一列模板，token 列对齐（票 14 起走势图不占独立列）", async () => {
+  it("置顶区行有走势图，最近会话行没有走势图也没有速率列占位", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(PIN);
     api.sessionStates.mockResolvedValue([st("codex", "x-run", "running", "activity", NOW - 10_000)]);
     api.sessionDetail.mockReturnValue(new Promise(() => {}));
     render(<Sessions />);
     await screen.findByTestId("sessions-pinned");
-    const tpl = (el: HTMLElement) => el.className.split(" ").find((c) => c.startsWith("grid-cols-"));
-    expect(tpl(bySid("c-old"))).toBe(tpl(bySid("x-run")));
+    expect(within(bySid("x-run")).getByTestId("sessions-row-spark")).toBeInTheDocument();
     expect(within(bySid("c-old")).queryByTestId("sessions-row-spark")).toBeNull();
+    expect(bySid("c-old")).toHaveClass("ses-row");
+    expect(bySid("x-run")).toHaveClass("ses-row");
   });
 
-  it("RTL：会话行第二行每段各自隔离方向（bdi），数字不与相邻段混排", async () => {
+  it("RTL：会话行标题下一行每段各自隔离方向（bdi），路径固定 ltr，数字不与相邻段混排", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(SESSIONS);
     render(<Sessions />);
     await waitFor(() => expect(screen.getAllByTestId("sessions-row")).toHaveLength(3));
     const meta = within(bySid("c1")).getByTestId("sessions-row-meta");
-    const segs = [...meta.querySelectorAll("bdi")].map((b) => b.textContent);
-    expect(segs).toEqual(expect.arrayContaining(["sessions.calls", "sessions.duration"]));
-    expect(segs.length).toBeGreaterThanOrEqual(3);
+    const segs = [...meta.querySelectorAll("bdi")];
+    expect(segs).toHaveLength(2);
+    expect(segs[0]).toHaveAttribute("dir", "ltr");
+    expect(segs[0]).toHaveTextContent("/work/alpha");
+    expect(within(bySid("c1")).getByTestId("sessions-row-tokens").querySelector("bdi")).not.toBeNull();
   });
 
   it("RTL：回收站的标题与目录路径用 bdi 隔离，路径固定 ltr", async () => {
@@ -947,9 +941,11 @@ describe("继续复制命令与小图换位（票 14）", () => {
     api.sessions.mockResolvedValue(PIN);
     api.sessionStates.mockResolvedValue([]);
     api.sessionResume.mockResolvedValueOnce({ launched: false, command: line });
+    api.sessionDetail.mockReturnValue(new Promise(() => {}));
     render(<Sessions />);
     await screen.findAllByTestId("sessions-row");
-    fireEvent.click(within(bySid(sid)).getByTestId("sessions-resume"));
+    // 执行中行没有行内「继续」，在展开面板里
+    fireEvent.click(sid === "x-run" ? within(openRow(bySid(sid))).getByTestId("sessions-resume-panel") : within(bySid(sid)).getByTestId("sessions-resume"));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(line));
     expect(writeText).toHaveBeenCalledTimes(1);
     const n = await screen.findByTestId("sessions-resume-notice");
@@ -959,7 +955,7 @@ describe("继续复制命令与小图换位（票 14）", () => {
     expect(vi.mocked(invoke).mock.calls.map((c) => c[0])).not.toContain("session_open_terminal");
   });
 
-  it("置顶行走势图位于标题与 token 单元格之间；目录组行无走势图空位，列模板相同且无 56px 列", async () => {
+  it("置顶行走势图位于标题之后、成本之前；最近会话行有 token 单元格无走势图", async () => {
     api.status.mockResolvedValue(statusPayload(ALL_ON));
     api.sessions.mockResolvedValue(PIN);
     api.sessionStates.mockResolvedValue([st("codex", "x-run", "running", "activity", NOW - 10_000)]);
@@ -969,11 +965,8 @@ describe("继续复制命令与小图换位（票 14）", () => {
     const pinRow = bySid("x-run");
     const spark = within(pinRow).getByTestId("sessions-row-spark");
     expect(follows(within(pinRow).getByTestId("sessions-row-title"), spark)).toBe(true);
-    expect(follows(spark, within(pinRow).getByTestId("sessions-row-tokens"))).toBe(true);
     expect(follows(spark, within(pinRow).getByTestId("sessions-row-cost"))).toBe(true);
-    expect(within(bySid("c-old")).queryByTestId("sessions-row-spark-slot")).toBeNull();
-    const tpl = (el: HTMLElement) => el.className.split(" ").find((c) => c.startsWith("grid-cols-"));
-    expect(tpl(bySid("c-old"))).toBe(tpl(pinRow));
-    expect(tpl(pinRow)).not.toContain("56px");
+    expect(within(bySid("c-old")).queryByTestId("sessions-row-spark")).toBeNull();
+    expect(within(bySid("c-old")).getByTestId("sessions-row-tokens")).toBeInTheDocument();
   });
 });

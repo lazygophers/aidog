@@ -14,15 +14,10 @@ import {
   type SkillScope,
   type CatalogEntry,
 } from "../services/api";
-import claudeIcon from "../assets/platforms/claude_code.svg";
-import codexIcon from "../assets/platforms/openai.svg";
-import { useReveal, makeRipple } from "@/utils/motion";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card } from "@/components/ui/card";
+import "./Mcp/wb.css";
+import "./skillViews.css";
 
 const AGENTS: SkillAgent[] = ["claude", "codex"];
-const AGENT_ICONS: Record<SkillAgent, string> = { claude: claudeIcon, codex: codexIcon };
 
 interface Props {
   scope: SkillScope;
@@ -198,128 +193,71 @@ export function SkillInstallView({
   const hasKeyword = keyword.trim() !== "";
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%" }}>
+    <div className="sk-ins" data-testid="skill-install-view">
       {/* 批量安装全页 loading（portal 到 document.body，fixed 全屏遮罩） */}
       {busyId === "__batch__" && createPortal(
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 400,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "rgba(0, 0, 0, 0.25)",
-            backdropFilter: "blur(4px)",
-          }}
-        >
-          <div className="glass-elevated" style={{ padding: "24px 32px", fontSize: 14, display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ width: 16, height: 16, borderRadius: "50%", border: "2px solid var(--border)", borderTopColor: "var(--accent)", animation: "spin 0.8s linear infinite", flexShrink: 0 }} />
-            {t("skills.install.installing", { defaultValue: "Installing…" })}
-          </div>
-        </div>,
+        <div className="sk-busy"><div><i />{t("skills.install.installing", { defaultValue: "Installing…" })}</div></div>,
         document.body,
       )}
-      {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Button
-            variant="ghost"
-            className="ripple"
-            style={{ fontSize: 14 }}
-            onClick={(e) => { makeRipple(e); onBack(); }}
-            disabled={busyId !== null}
-            title={t("skills.install.back", { defaultValue: "← Back" })}
-          >
-            {t("skills.install.back", { defaultValue: "← Back" })}
-          </Button>
-          <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>
-            {t("skills.install.title", { defaultValue: "Add Skills" })}
-          </h2>
-          {loading && (
-            <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>
-              {t("skills.install.searching", { defaultValue: "Searching…" })}
-            </span>
-          )}
-        </div>
+      <div className="ins-sh" style={{ marginTop: 18 }}>
+        <h3 style={{ fontFamily: "var(--font-display)", fontSize: 20, fontWeight: 700 }}>{t("skills.install.title", { defaultValue: "Add Skills" })}</h3>
+        {loading && <small>{t("skills.install.searching", { defaultValue: "Searching…" })}</small>}
+      </div>
+
+      <div className="bar">
+        <button
+          type="button"
+          className="ins-btn g"
+          onClick={onBack}
+          disabled={busyId !== null}
+          title={t("skills.install.back", { defaultValue: "← Back" })}
+        >
+          {t("skills.install.back", { defaultValue: "← Back" })}
+        </button>
+        <input
+          className="ins-in"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          placeholder={t("skills.install.searchPlaceholder", {
+            defaultValue: "Search skills by keyword (e.g. git, docs, deploy)",
+          })}
+          autoFocus
+        />
         {/* 批量安装（勾选 ≥1 时可用） */}
-        <Button
-          className="ripple"
-          style={{ fontSize: 14 }}
+        <button
+          type="button"
+          className="ins-btn"
           disabled={busyId !== null || !writeReady || checked.size === 0}
-          onClick={(e) => { makeRipple(e); void handleInstallBatch(); }}
+          onClick={() => { void handleInstallBatch(); }}
         >
           {busyId === "__batch__"
             ? t("skills.install.installing", { defaultValue: "Installing…" })
             : t("skills.install.installSelected", { defaultValue: "Install selected ({{count}})", count: checked.size })}
-        </Button>
+        </button>
       </div>
 
-      {/* 搜索框 */}
-      <Input
-        style={{ width: "100%" }}
-        value={keyword}
-        onChange={(e) => setKeyword(e.target.value)}
-        placeholder={t("skills.install.searchPlaceholder", {
-          defaultValue: "Search skills by keyword (e.g. git, docs, deploy)",
-        })}
-        autoFocus
-      />
-
-      {/* 消息条 */}
-      {message && (
-        <div
-          className="glass-surface"
-          style={{
-            padding: "8px 12px",
-            fontSize: 14,
-            color: "var(--text-secondary)",
-          }}
-        >
-          {message}
-        </div>
-      )}
-
-      {/* 错误 */}
+      {message && <div className="wb-msg ok" role="status">{message}</div>}
       {error && (
-        <div
-          className="glass-surface"
-          style={{ padding: "12px 16px", fontSize: 14, color: "var(--color-danger)" }}
-        >
+        <div className="wb-msg err" role="alert">
           {t("skills.install.loadFailed", { defaultValue: "Failed to load" })}: {error}
         </div>
       )}
-
-      {/* 空态 */}
       {!loading && !error && !hasKeyword && (
-        <div
-          className="glass-surface"
-          style={{ padding: "32px 16px", textAlign: "center", color: "var(--text-secondary)", fontSize: 14 }}
-        >
-          {t("skills.install.emptyHint", {
-            defaultValue: "Type a keyword to search for installable skills",
-          })}
+        <div className="ins-empty">
+          {t("skills.install.emptyHint", { defaultValue: "Type a keyword to search for installable skills" })}
         </div>
       )}
-
-      {/* 无结果 */}
       {!loading && !error && hasKeyword && effectiveResults.length === 0 && (
-        <div
-          className="glass-surface"
-          style={{ padding: "32px 16px", textAlign: "center", color: "var(--text-secondary)", fontSize: 14 }}
-        >
-          {t("skills.install.noResults", { defaultValue: "No results" })}
-        </div>
+        <div className="ins-empty">{t("skills.install.noResults", { defaultValue: "No results" })}</div>
       )}
 
       {/* 结果列表（loading 时隐藏旧数据，避免与新"搜索中"提示并列误导） */}
       {!loading && effectiveResults.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {effectiveResults.map((entry, idx) => (
+        <div style={{ borderTop: "1px solid var(--border)", marginTop: 12 }}>
+          {effectiveResults.map((entry) => (
             <CatalogRow
               key={entry.id}
               entry={entry}
-              idx={idx}
               agents={selected.get(entry.id) ?? new Set<SkillAgent>()}
               already={installedNames.has(entry.name)}
               checked={checked.has(entry.id)}
@@ -338,11 +276,8 @@ export function SkillInstallView({
 
 // ─── 单行 Catalog ───
 
-// ponytail: 行级 reveal 包装 — 每实例独立 useReveal (React 规则禁 map 内 hook),
-// stagger idx*60 错峰，hover-lift + glass-elevated 萤火虫流光描边。
 interface CatalogRowProps {
   entry: CatalogEntry;
-  idx: number;
   agents: Set<SkillAgent>;
   already: boolean;
   checked: boolean;
@@ -353,126 +288,58 @@ interface CatalogRowProps {
   onInstall: (entry: CatalogEntry) => void;
 }
 
-function CatalogRow({ entry, idx, agents, already, checked, busyId, writeReady, onToggle, onCheck, onInstall }: CatalogRowProps) {
+function CatalogRow({ entry, agents, already, checked, busyId, writeReady, onToggle, onCheck, onInstall }: CatalogRowProps) {
   const { t } = useTranslation();
-  const { ref, shown } = useReveal<HTMLDivElement>(idx * 60);
   const noAgent = agents.size === 0;
   const installing = busyId === entry.id;
   const otherBusy = busyId !== null && !installing;
   const disabled = installing || otherBusy || !writeReady || already || noAgent;
   return (
-    <Card
-      ref={ref}
-      className={`glass-elevated hover-lift reveal${shown ? " in" : ""}`}
-      style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 8 }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
-        {/* 批量安装勾选 */}
-        <input
-          type="checkbox"
-          aria-label={t("skills.install.installSelected", { defaultValue: "Install selected ({{count}})", count: 1 })}
-          checked={checked}
-          disabled={busyId !== null}
-          onChange={() => onCheck(entry.id)}
-          style={{ width: 15, height: 15, flexShrink: 0, marginTop: 3, cursor: "pointer", accentColor: "var(--accent)" }}
-        />
-        <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>{entry.name}</span>
-            {already && (
-              <span
-                style={{
-                  fontSize: 14,
-                  padding: "1px 6px",
-                  borderRadius: 4,
-                  background: "var(--accent-subtle)",
-                  color: "var(--text-secondary)",
-                }}
-              >
-                {t("skills.install.installed", { defaultValue: "Installed" })}
-              </span>
-            )}
-          </div>
-          <span
-            style={{
-              fontSize: 14,
-              color: "var(--text-secondary)",
-              fontFamily: "var(--font-mono, monospace)",
-              wordBreak: "break-all",
-            }}
-          >
-            {entry.id}
-          </span>
-          {entry.description && (
-            <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>
-              {entry.description}
-            </span>
-          )}
-          {entry.repo_url && (
-            <a
-              href={entry.repo_url}
-              target="_blank"
-              rel="noreferrer"
-              style={{ fontSize: 14, color: "var(--accent)" }}
-            >
-              {entry.repo_url}
-            </a>
-          )}
+    <div className="sk-row" data-testid="skill-catalog-row">
+      {/* 批量安装勾选 */}
+      <input
+        type="checkbox"
+        aria-label={t("skills.install.installSelected", { defaultValue: "Install selected ({{count}})", count: 1 })}
+        checked={checked}
+        disabled={busyId !== null}
+        onChange={() => onCheck(entry.id)}
+      />
+      <div className="nm">
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <b>{entry.name}</b>
+          {already && <span className="ins-tag">{t("skills.install.installed", { defaultValue: "Installed" })}</span>}
         </div>
-        <Button
-          className="ripple"
-          style={{ fontSize: 14, flexShrink: 0 }}
-          disabled={disabled}
-          onClick={(e) => { makeRipple(e); onInstall(entry); }}
-          title={
-            otherBusy
-              ? t("skills.install.busyOther", {
-                  defaultValue: "Waiting for current installation to finish",
-                })
-              : undefined
-          }
-        >
-          {installing
-            ? t("skills.install.installing", { defaultValue: "Installing…" })
-            : already
-              ? t("skills.install.installed", { defaultValue: "Installed" })
-              : t("skills.install.install", { defaultValue: "Install" })}
-        </Button>
+        <span className="id" dir="ltr">{entry.id}</span>
+        {entry.description && <span className="ds">{entry.description}</span>}
+        {entry.repo_url && <a href={entry.repo_url} target="_blank" rel="noreferrer">{entry.repo_url}</a>}
       </div>
       {/* agent 选择 */}
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>
-          {t("skills.install.selectAgent", { defaultValue: "Install to" })}:
-        </span>
-        {AGENTS.map((a) => {
-          const on = agents.has(a);
-          return (
-            <Button
-              key={a}
-              variant={on ? "default" : "outline"}
-              className="ripple"
-              style={{
-                padding: "4px 8px",
-                display: "flex",
-                alignItems: "center",
-                gap: 4,
-                opacity: on ? 1 : 0.4,
-                fontSize: 14,
-              }}
-              onClick={(e) => { makeRipple(e); onToggle(entry.id, a); }}
-              title={t(`skills.agent.${a}`, a)}
-            >
-              <img
-                src={AGENT_ICONS[a]}
-                alt={a}
-                className="hover-lift"
-                style={{ width: 16, height: 16, filter: on ? "none" : "grayscale(1)" }}
-              />
-              {t(`skills.agent.${a}`, a)}
-            </Button>
-          );
-        })}
+      <div className="ag">
+        <span className="st">{t("skills.install.selectAgent", { defaultValue: "Install to" })}:</span>
+        {AGENTS.map((a) => (
+          <button
+            key={a}
+            type="button"
+            className={`wb-chip ${agents.has(a) ? "on" : "off"}`}
+            aria-pressed={agents.has(a)}
+            onClick={() => onToggle(entry.id, a)}
+            title={t(`skills.agent.${a}`, a)}
+          ><i />{t(`skills.agent.${a}`, a)}</button>
+        ))}
       </div>
-    </Card>
+      <button
+        type="button"
+        className="ins-btn"
+        disabled={disabled}
+        onClick={() => onInstall(entry)}
+        title={otherBusy ? t("skills.install.busyOther", { defaultValue: "Waiting for current installation to finish" }) : undefined}
+      >
+        {installing
+          ? t("skills.install.installing", { defaultValue: "Installing…" })
+          : already
+            ? t("skills.install.installed", { defaultValue: "Installed" })
+            : t("skills.install.install", { defaultValue: "Install" })}
+      </button>
+    </div>
   );
 }

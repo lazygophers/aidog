@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { clientUsageApi, type ClientUsageTokenPoint } from "../../services/api/clientUsage";
 import { formatClockTime, formatNumber } from "../../utils/formatters";
+import "./sessions.css";
 
 const BUCKET_MS = 5000;
 const N = 60; // 60 × 5 秒 = 近 300 秒
@@ -149,7 +150,7 @@ export function SessionSparkline({ clientCode, sessionId, lastCallMs }: { client
         preserveAspectRatio="none"
         role="img"
         aria-label={t("sessions.spark5mLabel", "Tokens in the last 5 minutes, {{n}} total", { n: formatNumber(sum) })}
-        className="w-14 text-[var(--primary)] @md:w-40"
+        className="ses-spark"
         data-testid="sessions-row-spark"
         data-bars={String(bars.length)}
         data-total={String(sum)}

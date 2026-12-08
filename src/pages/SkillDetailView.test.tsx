@@ -119,7 +119,7 @@ describe("SkillDetailView 交互", () => {
     const onClose = vi.fn();
     render(<SkillDetailView skill={skill({ enabled_agents: ["claude", "codex"] })} onClose={onClose} />);
     await waitFor(() => expect(screen.getByText("codex")).toBeTruthy());
-    fireEvent.click(screen.getByLabelText("close"));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

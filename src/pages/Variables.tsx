@@ -4,6 +4,7 @@ import { settingsApi } from "../services/api";
 import { variablesApi, type Variable } from "../services/api/variables";
 import { InsightPage, PageHead, SectionHead } from "../components/stats/insight";
 import "./Mcp/wb.css";
+import "./Variables.css";
 
 const KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 // 以这些词结尾才算令牌类（MAX_THINKING_TOKENS 这类 token 数量变量不遮盖）
@@ -58,8 +59,8 @@ export function Variables() {
       </div>
       {error && <div className="wb-msg err" role="alert">{error}</div>}
 
-      <div className="wb-split" style={{ gridTemplateColumns: "minmax(0,1.5fr) 1px minmax(0,1fr)" }}>
-        <div className="l" style={{ paddingInlineEnd: 24 }}>
+      <div className="var-split">
+        <div className="l">
           <SectionHead title={t("variables.envTitle", "Environment variables")} hint={t("variables.envHint", "Names must match [A-Za-z_][A-Za-z0-9_]*, up to 128 chars")} />
           <table className="ins-lt">
             <thead>
@@ -74,7 +75,7 @@ export function Variables() {
                   <tr key={index} data-testid={`variable-row-${index}`}>
                     <td style={{ verticalAlign: "top", paddingTop: 6 }}>
                       <input className="ins-in wb-mono" style={{ width: "100%", boxShadow: bad ? "inset 0 0 0 1.5px var(--err)" : undefined }} aria-label={t("variables.name", "Variable name")} aria-invalid={bad} value={item.key} onChange={(e) => update(index, { key: e.target.value })} />
-                      {bad && <small style={{ color: "var(--err)", fontSize: 14 }}>{t("variables.rowInvalid", "Invalid name or value")}</small>}
+                      {bad && <small style={{ color: "var(--err)" }}>{t("variables.rowInvalid", "Invalid name or value")}</small>}
                     </td>
                     <td style={{ verticalAlign: "top", paddingTop: 6 }}>
                       <input className="ins-in wb-mono" style={{ width: "100%" }} aria-label={t("variables.value", "Variable value")} type={masked ? "password" : "text"} value={item.value} onChange={(e) => update(index, { value: e.target.value })} />
@@ -98,7 +99,7 @@ export function Variables() {
         <div className="r">
           <SectionHead title={t("variables.previewTitle", "Write preview")} hint={t("variables.previewHint", "Written on save")} />
           <div className="hint" style={{ marginBottom: 8 }}>~/.claude/settings.json</div>
-          <pre className="wb-code" data-testid="variables-preview">{preview}</pre>
+          <pre className="wb-code" dir="ltr" data-testid="variables-preview">{preview}</pre>
           {invalidCount > 0 && <div className="wb-box wr" role="status">{t("variables.invalidBox", "{{count}} invalid variable name(s); fix before saving. They are skipped in the preview.", { count: invalidCount })}</div>}
           <div className="wb-box nt">{t("variables.maskBox", "Token-like variables are masked by default. ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN managed by AiDog come from Groups and are not edited here.")}</div>
         </div>

@@ -21,6 +21,14 @@ const ICON: Record<string, string> = {
 // 黑色单色标志：深色模式反相，否则看不见（主题写 :root[data-mode]，不挂 .dark 类）。
 const MONO = new Set(["codex", "opencode"]);
 
+/** 会话列表里客户端的识别色点（J3 稿）。 */
+export const CLIENT_COLOR: Record<string, string> = {
+  claude_code: "#EE8460",
+  codex: "#16A99A",
+  gemini_cli: "#3D97E0",
+  opencode: "#8D6AE6",
+};
+
 export function clientName(code: string): string {
   return SESSION_CLIENTS.find((c) => c.code === code)?.name ?? code;
 }

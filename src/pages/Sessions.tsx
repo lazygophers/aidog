@@ -12,7 +12,8 @@ import { Trash2, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { SessionGroups } from "../components/sessions/SessionGroups";
 import { SessionTrash } from "../components/sessions/SessionTrash";
-import { ClientIcon, SESSION_CLIENTS } from "../components/sessions/ClientIcon";
+import { CLIENT_COLOR, ClientIcon, SESSION_CLIENTS } from "../components/sessions/ClientIcon";
+import "../components/sessions/sessions.css";
 import { deriveState, nextFlipDelay } from "../components/sessions/sessionState";
 import { clientUsageApi, type ClientUsageSessionRow, type ClientUsageSessionState, type ClientUsageStatus } from "../services/api/clientUsage";
 import { listen } from "../services/transport";
@@ -330,7 +331,7 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
                   data-testid={`sessions-tab-${c.code}`}
                   onClick={() => setTab(c.code)}
                 >
-                  {c.code !== "all" && <ClientIcon code={c.code} size={14} />}
+                  {c.code !== "all" && <i className="ses-dot" aria-hidden style={{ background: CLIENT_COLOR[c.code] }} />}
                   {c.name}{off ? "" : ` ${n}`}
                 </button>
               );

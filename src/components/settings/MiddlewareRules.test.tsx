@@ -470,7 +470,7 @@ describe("RuleForm 交互补盖（批次7）", () => {
     renderForm();
     // target = index 0
     fireEvent.change(screen.getAllByTestId("select")[0], { target: { value: "response_body" } });
-    const field = screen.getByPlaceholderText("middleware.fieldHint") as HTMLTextAreaElement;
+    const field = screen.getByPlaceholderText("middleware.fieldShort") as HTMLTextAreaElement;
     await user.type(field, ".foo");
     fireEvent.change(screen.getAllByTestId("select")[1], { target: { value: "regex" } });
     // validator select 出现 = index 2

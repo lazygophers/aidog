@@ -1,0 +1,69 @@
+/* 会话页列表（J3 扩展与工作台稿）：正在执行 + 最近会话平铺表，行内展开。依赖 components/stats/insight.css 的页面骨架。 */
+.ses-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none;background:var(--muted-foreground)}
+.ses-cli{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;min-width:0;white-space:nowrap}
+.ses-cli span{overflow:hidden;text-overflow:ellipsis}
+.ses-sec{border-top:1px solid var(--border);margin-top:22px;padding-top:18px}
+.ses-sec .ins-sh{margin-bottom:8px}
+.ses-sec .ins-sh h3{font-family:var(--font-display);font-size:20px;font-weight:700;letter-spacing:-.01em}
+.ses-head,.ses-row{display:grid;align-items:center;column-gap:14px;padding-inline:0}
+.ses-live .ses-row{grid-template-columns:120px minmax(0,1fr) 92px 130px 80px 110px 84px}
+.ses-recent .ses-row,.ses-recent .ses-head{grid-template-columns:120px minmax(0,1fr) 92px 170px 84px 110px 96px}
+.ses-head{font-size:14px;color:var(--muted-foreground);font-weight:500;padding-bottom:7px;border-bottom:1px solid var(--ins-line2,var(--input))}
+.ses-head .r,.ses-row .r{text-align:end;justify-self:end}
+.ses-item{border-bottom:1px solid var(--border)}
+.ses-row{min-height:54px;padding-block:8px;cursor:pointer;font-size:14px;outline:0}
+.ses-row:hover,.ses-item[data-state="open"]>.ses-row{background:var(--secondary)}
+.ses-row:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
+.ses-ti{min-width:0}
+.ses-ti b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ses-ti small{display:block;font:14px var(--font-mono);color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ses-st{justify-self:start;display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:99px;font-size:14px;font-weight:600;white-space:nowrap;background:var(--secondary);color:var(--ins-tx2,var(--muted-foreground))}
+.ses-st i{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}
+.ses-st.run{background:var(--ok-bg);color:var(--ok)}
+.ses-st.run i{animation:ses-breathe 1.8s ease-in-out infinite}
+.ses-st.idle{background:var(--warn-bg);color:var(--warn)}
+@keyframes ses-breathe{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+.ses-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ses-num{min-width:0}
+.ses-num small{display:block;color:var(--muted-foreground);font-size:14px;overflow:hidden;text-overflow:ellipsis}
+.ses-num bdi{display:block;overflow:hidden;text-overflow:ellipsis}
+.ses-cost{font-weight:600;font-variant-numeric:tabular-nums}
+.ses-go{display:inline-flex;align-items:center;gap:10px;justify-content:flex-end}
+.ses-go .chev{transition:transform .15s;color:var(--muted-foreground)}
+.ses-item[data-state="open"] .chev{transform:rotate(180deg)}
+.ses-spark{width:120px;height:24px;color:var(--accent);display:block}
+.ses-panel{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:0 32px;padding:6px 0 18px}
+.ses-panel h4{margin:0 0 8px;font-size:14px;font-weight:600;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ses-panel h4 small{font-weight:400;color:var(--muted-foreground);font-size:14px}
+.ses-panel .lg{margin-inline-start:auto;display:inline-flex;gap:12px;flex-wrap:wrap;font-weight:400;color:var(--ins-tx2,var(--muted-foreground));font-size:14px}
+.ses-panel .lg i{width:8px;height:8px;border-radius:2px;display:inline-block;margin-inline-end:5px}
+.ses-chart{width:100%;height:150px;display:block}
+.ses-axis{display:flex;justify-content:space-between;font-size:14px;color:var(--muted-foreground);margin-top:2px}
+.ses-chain{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px;padding:0;list-style:none}
+.ses-chain li{font:14px var(--font-mono);padding:2px 8px;border-radius:6px;background:var(--secondary);box-shadow:inset 0 0 0 1px var(--border);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ses-chain li small{font-family:inherit;color:var(--muted-foreground);margin-inline-start:4px}
+.ses-ag{list-style:none;margin:0 0 16px;padding:0}
+.ses-ag li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;min-height:30px;border-bottom:1px solid var(--border);font-size:14px}
+.ses-ag li:last-child{border-bottom:0}
+.ses-ag .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ses-btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.ses-btns .ins-btn{height:30px}
+.ses-foot{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px;font-size:14px;color:var(--muted-foreground)}
+.ses-fold{margin-top:14px}
+.ses-fold>button{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:0;cursor:pointer;font-size:14px;font-weight:600;color:var(--ins-tx2,var(--muted-foreground))}
+.ses-fold>button:hover{color:var(--foreground)}
+.ses-hist{list-style:none;margin:8px 0 0;padding:0;max-height:28rem;overflow-y:auto}
+.ses-hist li{padding:10px 0;border-bottom:1px solid var(--border);min-width:0}
+.ses-hist pre{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 inherit}
+.ses-mut{color:var(--muted-foreground);font-size:14px}
+@media (max-width:1180px){
+ .ses-live .ses-row{grid-template-columns:18px minmax(0,1fr) 92px 100px 84px}
+ .ses-live .ses-row>.c-rate,.ses-live .ses-row>.c-dur{display:none}
+ .ses-spark{width:96px}
+ .ses-recent .ses-row,.ses-recent .ses-head{grid-template-columns:18px minmax(0,1fr) 92px 170px 84px 70px}
+ .ses-recent .c-dur{display:none}
+ .ses-head .c-cli{overflow:hidden;white-space:nowrap;text-indent:-9999px}
+ .ses-panel{grid-template-columns:1fr}
+ .ses-panel>.rt{padding-top:14px}
+ .ses-cli span{display:none}
+}

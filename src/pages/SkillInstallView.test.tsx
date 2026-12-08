@@ -147,7 +147,7 @@ describe("SkillInstallView — 单条安装", () => {
 
   it("取消全部 agent 后行内安装按钮禁用；重新勾选恢复", async () => {
     await searchFor("git");
-    const row = screen.getByText("owner/git-docs@git").closest('[class*="glass-elevated"]') as HTMLElement;
+    const row = screen.getByText("owner/git-docs@git").closest('[data-testid="skill-catalog-row"]') as HTMLElement;
     const agentBtns = Array.from(row.querySelectorAll("button")).filter((b) => b.textContent?.startsWith("skills.agent."));
     expect(agentBtns.length).toBe(2);
     fireEvent.click(agentBtns[0]);
@@ -166,7 +166,7 @@ describe("SkillInstallView — 批量安装", () => {
     fireEvent.click(checkboxes[0]);
     fireEvent.click(checkboxes[1]);
     // 第一行取消 codex → 与第二行不同组
-    const row1 = screen.getByText("owner/git-docs@git").closest('[class*="glass-elevated"]') as HTMLElement;
+    const row1 = screen.getByText("owner/git-docs@git").closest('[data-testid="skill-catalog-row"]') as HTMLElement;
     const codexBtn1 = Array.from(row1.querySelectorAll("button")).find((b) => b.textContent === "skills.agent.codex")!;
     fireEvent.click(codexBtn1);
     h.installBatch
@@ -206,7 +206,7 @@ describe("SkillInstallView — 批量安装", () => {
     fireEvent.click(screen.getByText(/skills\.install\.installSelected/).closest("button")!);
     // header 按钮与 portal 遮罩各渲染一份
     await waitFor(() => expect(screen.getAllByText("skills.install.installing").length).toBeGreaterThanOrEqual(2));
-    expect(document.querySelectorAll("[style*='z-index: 400']").length).toBeGreaterThanOrEqual(1);
+    expect(document.querySelectorAll(".sk-busy").length).toBeGreaterThanOrEqual(1);
   });
 
   it("res.success=false 的组聚合为 fail 并显示 stderr", async () => {
@@ -219,7 +219,7 @@ describe("SkillInstallView — 批量安装", () => {
 
   it("勾选行为无 agent 的条目被跳过，其余组正常安装", async () => {
     await searchFor("git");
-    const row1 = screen.getByText("owner/git-docs@git").closest('[class*="glass-elevated"]') as HTMLElement;
+    const row1 = screen.getByText("owner/git-docs@git").closest('[data-testid="skill-catalog-row"]') as HTMLElement;
     const agentBtns = Array.from(row1.querySelectorAll("button")).filter((b) => b.textContent?.startsWith("skills.agent."));
     fireEvent.click(agentBtns[0]);
     fireEvent.click(agentBtns[1]);
@@ -239,7 +239,7 @@ describe("SkillInstallView — 批量安装", () => {
     await waitFor(() => expect(screen.getByText("owner/git-docs@git")).toBeDefined());
     fireEvent.click(screen.getAllByRole("checkbox")[0]);
     expect(screen.getByText(/skills\.install\.installSelected/).closest("button")!).toHaveAttribute("disabled");
-    const row = screen.getByText("owner/git-docs@git").closest('[class*="glass-elevated"]') as HTMLElement;
+    const row = screen.getByText("owner/git-docs@git").closest('[data-testid="skill-catalog-row"]') as HTMLElement;
     const installBtn = Array.from(row.querySelectorAll("button")).find((b) => b.textContent === "skills.install.install")!;
     expect(installBtn).toHaveAttribute("disabled");
   });

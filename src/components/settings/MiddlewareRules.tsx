@@ -4,7 +4,6 @@
 // 票 04/05（递归树卡片编辑器 + DSL 源码模式）在此文件上迭代。
 
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from "react";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
@@ -21,8 +20,13 @@ import {
 } from "../../services/api";
 import { MiddlewareRedactionRecords } from "./MiddlewareRedactionRecords";
 import { formatMoney } from "../../utils/formatters";
-import { F, S } from "./editors";
-import { IconClose, IconEdit, IconRotateCcw } from "../icons";
+import { InsightPage, PageHead, Readouts, SectionHead, Tag } from "../stats/insight";
+import { MoreMenu } from "../../pages/Mcp/wb";
+import { MiddlewareTryPanel } from "./MiddlewareTryPanel";
+import "../../pages/Mcp/wb.css";
+import "./middleware.css";
+import { F } from "./editors";
+import { IconClose } from "../icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,34 +39,10 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useReveal, makeRipple } from "../../components/shared";
 import { treeToDsl, parseDsl } from "../../utils/mwDsl";
 import { platformApi } from "../../services/api/platforms";
 import { groupApi } from "../../services/api/groups";
 import { useDisplayCurrency } from "../../utils/displayCurrency";
-
-// ponytail: 单卡片包装 — 每实例独立 useReveal (React 规则禁 map 内条件 hook),
-// hover-lift + reveal 萤火虫入场 (stagger idx*60)。
-function MwSectionCard({
-  staggerMs,
-  style,
-  children,
-}: {
-  staggerMs: number;
-  style?: React.CSSProperties;
-  children: ReactNode;
-}) {
-  const { ref, shown } = useReveal<HTMLDivElement>(staggerMs);
-  return (
-    <div
-      ref={ref}
-      className={`glass-surface glass-highlight hover-lift reveal${shown ? " in" : ""}`}
-      style={style}
-    >
-      {children}
-    </div>
-  );
-}
 
 /**
  * 自由文本输入框：单行起步，内容变长自动增高换行显示全文。
@@ -74,12 +54,14 @@ function AutoTextarea({
   value,
   onChange,
   placeholder,
+  title,
   mono,
   style,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  title?: string;
   mono?: boolean;
   style?: React.CSSProperties;
 }) {
@@ -105,6 +87,7 @@ function AutoTextarea({
         ...style,
       }}
       placeholder={placeholder}
+      title={title}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => {
@@ -243,12 +226,12 @@ function actionsSummary(t: TFunction, steps: ActionStep[]): string {
   return steps.map((s) => actionLabel(t, s.kind)).join(" → ") || "∅";
 }
 
-function appliesSummary(at: AppliesTo): string {
+function appliesSummary(t: TFunction, at: AppliesTo): string {
   const parts: string[] = [];
-  if (at.platforms.length) parts.push(`p:${at.platforms.join(",")}`);
-  if (at.groups.length) parts.push(`g:${at.groups.join(",")}`);
-  if (at.models.length) parts.push(`m:${at.models.join(",")}`);
-  return parts.join(" ");
+  if (at.platforms.length) parts.push(t("middleware.scope.platforms", "{{n}} platform(s)", { n: at.platforms.length }));
+  if (at.groups.length) parts.push(at.groups.join(", "));
+  if (at.models.length) parts.push(at.models.join(", "));
+  return parts.join(" · ");
 }
 
 // ── 规则编辑表单（JSON 级：conditions/actions/applies_to 三块 JSON + 基础字段）──
@@ -271,7 +254,7 @@ const EMPTY_LEAF: ConditionNode = { kind: "leaf", target: "request_body", field:
 function ConditionLeafEditor({ node, onChange, onRemove, removeLabel }: Omit<NodeEditorProps, "depth"> & { node: Extract<ConditionNode, { kind: "leaf" }> }) {
   const { t } = useTranslation();
   return (
-    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+    <div className="mw-leaf">
       <Select value={node.target} onValueChange={(v) => onChange({ ...node, target: v as typeof node.target, field: "" })}>
         <SelectTrigger style={{ fontSize: F.hint, width: "auto", minWidth: 140, flexShrink: 0 }}><SelectValue /></SelectTrigger>
         <SelectContent>
@@ -281,10 +264,11 @@ function ConditionLeafEditor({ node, onChange, onRemove, removeLabel }: Omit<Nod
         </SelectContent>
       </Select>
       {(node.target === "request_body" || node.target === "response_body" || node.target === "request_headers" || node.target === "response_headers") && (
-        <div style={{ flex: "1 1 100px", minWidth: 100 }}>
+        <div style={{ flex: "1 1 110px", minWidth: 110 }}>
           <AutoTextarea
             mono
-            placeholder={t("middleware.fieldHint", "Field (empty = whole / JSON path / header name)")}
+            title={t("middleware.fieldHint", "Field (empty = whole / JSON path / header name)")}
+            placeholder={t("middleware.fieldShort", "Field")}
             value={node.field}
             onChange={(v) => onChange({ ...node, field: v })}
           />
@@ -298,7 +282,7 @@ function ConditionLeafEditor({ node, onChange, onRemove, removeLabel }: Omit<Nod
           ))}
         </SelectContent>
       </Select>
-      <div style={{ flex: "2 1 160px", minWidth: 160 }}>
+      <div style={{ flex: "3 1 140px", minWidth: 120 }}>
         <AutoTextarea
           mono
           placeholder={t("middleware.pattern", "Pattern / Target")}
@@ -355,19 +339,8 @@ function ConditionNodeEditor({ node, onChange, onRemove, removeLabel, depth }: N
   const setKind = (v: "all" | "any" | "not") =>
     onChange(v === "not" ? { kind: "not", child: children[0] ?? EMPTY_LEAF } : { kind: v, children });
   return (
-    <div
-      style={{
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius-sm)",
-        padding: 8,
-        display: "flex",
-        flexDirection: "column",
-        gap: 6,
-        marginLeft: depth * 12,
-        background: "var(--bg-glass)",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <div className="mw-grp" data-depth={depth}>
+      <div className="gh">
         <Select value={node.kind} onValueChange={(v) => setKind(v as "all" | "any" | "not")}>
           <SelectTrigger style={{ fontSize: F.hint, width: "auto", minWidth: 92, flexShrink: 0 }}><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -701,11 +674,13 @@ function AppliesToEditor({ value, onChange }: { value: AppliesTo; onChange: (a: 
 
 interface RuleFormProps {
   rule?: MiddlewareRule;
+  /** 内置规则已修改时的「还原默认」（弹窗左下角）。 */
+  onReset?: () => Promise<void> | void;
   onSave: (draft: CreateMiddlewareRule) => Promise<void>;
   onCancel: () => void;
 }
 
-export function RuleForm({ rule, onSave, onCancel }: RuleFormProps) {
+export function RuleForm({ rule, onSave, onCancel, onReset }: RuleFormProps) {
   const { t } = useTranslation();
   const [name, setName] = useState(rule?.name ?? "");
   const [description, setDescription] = useState(rule?.description ?? "");
@@ -773,137 +748,104 @@ export function RuleForm({ rule, onSave, onCancel }: RuleFormProps) {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: S.gap }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: S.gap }}>
-      <Input
-        style={{ fontSize: F.body }}
-        placeholder={t("middleware.name", "Rule Name")}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <Input
-        style={{ fontSize: F.hint }}
-        placeholder={t("middleware.description", "Description (optional)")}
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-      />
-
-      {/* 条件区：卡片树 / DSL 双模式 */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span style={{ fontSize: F.hint, color: "var(--text-secondary)" }}>
-          {t("middleware.conditions", "Conditions")}
-        </span>
-        <div style={{ flex: 1 }} />
-        {mode === "cards" ? (
-          <Button variant="ghost" style={{ fontSize: 14 }} onClick={switchToDsl}>
-            {t("middleware.toDsl", "DSL source")}
-          </Button>
-        ) : (
-          <Button variant="ghost" style={{ fontSize: 14 }} onClick={switchToCards} disabled={!!dslError}>
-            {t("middleware.toCards", "Card mode")}
-          </Button>
-        )}
-      </div>
-      {mode === "cards" ? (
-        <ConditionNodeEditor
-          node={conditions}
-          onChange={setConditions}
-          onRemove={() => setConditions(EMPTY_LEAF)}
-          removeLabel={t("middleware.clearConditions", "Clear conditions")}
-          depth={0}
-        />
-      ) : (
-        <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <Textarea
-            style={{
-              fontFamily: '"SF Mono", "Fira Code", monospace',
-              fontSize: 14,
-              lineHeight: 1.6,
-              minHeight: 120,
-              resize: "vertical",
-              whiteSpace: "pre",
-            }}
-            data-testid="mw-dsl"
-            value={dslText}
-            onChange={(e) => {
-              setDslText(e.target.value);
-              try {
-                parseDsl(e.target.value, t);
-                setDslError("");
-              } catch (err) {
-                setDslError(String((err as Error).message));
-              }
-            }}
-            spellCheck={false}
-          />
-          <div style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
-            {t("middleware.dslHint", 'Syntax: ALL(...)/ANY(...)/NOT(...)/leaf, leaf = target[.field] contains|regex|exact "pattern" [checksum luhn|iban|cn_id]')}
-          </div>
-          {dslError && (
-            <div style={{ fontSize: 14, color: "var(--color-danger)", wordBreak: "break-all" }}>{dslError}</div>
-          )}
+    <>
+      <div className="mb">
+        <div className="two">
+          <label className="fl">
+            <small>{t("middleware.name", "Rule Name")}</small>
+            <Input placeholder={t("middleware.name", "Rule Name")} value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="fl">
+            <small>{t("middleware.priority", "Priority")}</small>
+            <Input type="number" value={priority} onChange={(e) => setPriority(Number(e.target.value) || 0)} />
+          </label>
+        </div>
+        <label className="fl">
+          <small>{t("middleware.description", "Description (optional)")}</small>
+          <Input placeholder={t("middleware.description", "Description (optional)")} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
-      )}
-      {phaseError && (
-        <div style={{ fontSize: 14, color: "var(--color-danger)" }}>{phaseError}</div>
-      )}
 
-      {/* 动作链 */}
-      <span style={{ fontSize: F.hint, color: "var(--text-secondary)" }}>
-        {t("middleware.actions", "Actions (run in order; stop after block/classify)")}
-      </span>
-      <ActionChainEditor steps={actions} onChange={setActions} />
+        {/* 条件区：卡片树 / DSL 双模式 */}
+        <div className="sec">
+          <div className="hd">
+            <small>{t("middleware.conditions", "Conditions")}</small>
+            {mode === "cards" ? (
+              <button type="button" className="link" onClick={switchToDsl}>{t("middleware.toDsl", "DSL source")}</button>
+            ) : (
+              <button type="button" className="link" onClick={switchToCards} disabled={!!dslError}>{t("middleware.toCards", "Card mode")}</button>
+            )}
+          </div>
+          {mode === "cards" ? (
+            <ConditionNodeEditor
+              node={conditions}
+              onChange={setConditions}
+              onRemove={() => setConditions(EMPTY_LEAF)}
+              removeLabel={t("middleware.clearConditions", "Clear conditions")}
+              depth={0}
+            />
+          ) : (
+            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <Textarea
+                style={{ fontFamily: "var(--font-mono)", lineHeight: 1.6, minHeight: 120, resize: "vertical", whiteSpace: "pre" }}
+                data-testid="mw-dsl"
+                value={dslText}
+                onChange={(e) => {
+                  setDslText(e.target.value);
+                  try {
+                    parseDsl(e.target.value, t);
+                    setDslError("");
+                  } catch (err) {
+                    setDslError(String((err as Error).message));
+                  }
+                }}
+                spellCheck={false}
+              />
+              <div className="ses-mut">
+                {t("middleware.dslHint", 'Syntax: ALL(...)/ANY(...)/NOT(...)/leaf, leaf = target[.field] contains|regex|exact "pattern" [checksum luhn|iban|cn_id]')}
+              </div>
+              {dslError && <div className="err">{dslError}</div>}
+            </label>
+          )}
+          {phaseError && <div className="err">{phaseError}</div>}
+        </div>
 
-      {/* applies_to */}
-      <span style={{ fontSize: F.hint, color: "var(--text-secondary)" }}>
-        {t("middleware.appliesTo", "Applies to (each empty = unrestricted; multiple values = any match)")}
-      </span>
-      <AppliesToEditor value={applies} onChange={setApplies} />
+        {/* 动作链 */}
+        <div className="sec">
+          <small>{t("middleware.actions", "Actions (run in order; stop after block/classify)")}</small>
+          <ActionChainEditor steps={actions} onChange={setActions} />
+        </div>
 
-      <label style={{ display: "flex", flexDirection: "column", gap: 4, width: 120 }}>
-        <span style={{ fontSize: F.hint, color: "var(--text-secondary)" }}>
-          {t("middleware.priority", "Priority")}
-        </span>
-        <Input
-          type="number"
-          style={{ fontSize: F.hint }}
-          value={priority}
-          onChange={(e) => setPriority(Number(e.target.value) || 0)}
-        />
-      </label>
+        {/* applies_to */}
+        <div className="sec">
+          <small>{t("middleware.appliesTo", "Applies to (each empty = unrestricted; multiple values = any match)")}</small>
+          <AppliesToEditor value={applies} onChange={setApplies} />
+        </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span style={{ fontSize: F.hint, color: "var(--text-secondary)" }}>
+        {saveError && <div className="err">{saveError}</div>}
+      </div>
+
+      <div className="mf">
+        {onReset && <button type="button" className="link" onClick={() => void onReset()} disabled={saving}>{t("middleware.resetBuiltin", "Restore default")}</button>}
+        <span className="gap" />
+        <span className="on">
           {t("middleware.enabled", "Enabled")}
+          <Switch checked={enabled} onCheckedChange={setEnabled} />
         </span>
-        <Switch checked={enabled} onCheckedChange={setEnabled} />
-      </div>
-      </div>
-
-      {saveError && (
-        <div style={{ fontSize: 14, color: "var(--color-danger)", wordBreak: "break-all" }}>{saveError}</div>
-      )}
-
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-        <Button variant="outline" style={{ fontSize: F.hint }} onClick={onCancel} disabled={saving}>
-          {t("action.cancel", "Cancel")}
-        </Button>
-        <Button
-          variant="default"
-          className="ripple"
-          style={{ fontSize: F.hint }}
-          onClick={(e) => { makeRipple(e); handleSave(); }}
+        <button type="button" className="ins-btn g" onClick={onCancel} disabled={saving}>{t("action.cancel", "Cancel")}</button>
+        <button
+          type="button"
+          className="ins-btn"
+          onClick={() => { void handleSave(); }}
           disabled={saving || !name || !!phaseError || (mode === "dsl" && !!dslError)}
         >
           {t("action.save", "Save")}
-        </Button>
+        </button>
       </div>
-    </div>
+    </>
   );
 }
 
-/** 规则编辑弹窗：表单从「页面最底部内嵌」改为独立 modal（Radix Portal → document.body，
- *  满足 modal 居中规则；祖先的 backdrop-filter 不再把 fixed 拉回 page 内）。 */
+/** 规则编辑弹窗：独立居中 modal（Radix Portal → document.body，满足 modal 居中规则；祖先的 backdrop-filter 不再把 fixed 拉回 page 内）。 */
 export function RuleFormDialog({
   open,
   onOpenChange,
@@ -915,20 +857,10 @@ export function RuleFormDialog({
     : t("middleware.addRule", "Add Rule");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="glass-surface"
-        style={{
-          padding: 20,
-          maxWidth: 720,
-          width: "min(92vw, 720px)",
-          maxHeight: "86vh",
-          overflowY: "auto",
-          borderRadius: "var(--radius-lg)",
-          gap: 12,
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle style={{ fontSize: F.label, fontWeight: 600 }}>{title}</DialogTitle>
+      <DialogContent className="mw-dlg">
+        <DialogHeader className="mh">
+          <DialogTitle asChild><h2>{title}</h2></DialogTitle>
+          {formProps.rule?.is_builtin && <p>{t("middleware.editHint", "A built-in rule you change is marked Modified and can be restored to its default at any time.")}</p>}
         </DialogHeader>
         <RuleForm {...formProps} />
       </DialogContent>
@@ -936,7 +868,7 @@ export function RuleFormDialog({
   );
 }
 
-// ── 单条规则行 ──
+// ── 单条规则行（J3 稿：规则名 + 标签 / 动作链 / 范围 / 本月命中 / 启用 / 操作）──
 
 interface RuleRowProps {
   rule: MiddlewareRule;
@@ -947,121 +879,46 @@ interface RuleRowProps {
   onReset: (id: number) => void;
 }
 
+const ACTION_TONE: Partial<Record<ActionKind, "ok" | "er" | "wr" | "bd">> = { mask: "bd", block: "er", warn: "wr", budget_gate: "wr", classify: "wr" };
+
 function RuleRow({ rule, budget, onEdit, onToggle, onDelete, onReset }: RuleRowProps) {
   useDisplayCurrency();
   const { t } = useTranslation();
+  const scope = appliesSummary(t, rule.applies_to);
+  const cond = conditionsSummary(rule.conditions);
   return (
-    <div
-      style={{
-        display: "flex",
-        gap: 10,
-        alignItems: "center",
-        padding: "10px 14px",
-        borderRadius: "var(--radius-sm)",
-        background: "var(--bg-glass)",
-        border: rule.failed ? "1px solid var(--color-danger)" : "1px solid var(--border)",
-        opacity: rule.enabled ? 1 : 0.55,
-      }}
-    >
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontSize: F.hint, fontWeight: 600 }}>{rule.name}</span>
-          {rule.is_builtin && (
-            <span className="badge badge-accent" style={{ fontSize: 14 }}>
-              {t("middleware.builtin", "Built-in")}
-            </span>
-          )}
+    <div className="mw-row" data-testid="mw-row" data-off={!rule.enabled} data-failed={!!rule.failed}>
+      <div className="mw-nm">
+        <div className="t">
+          <b>{rule.name}</b>
+          {rule.is_builtin && <Tag>{t("middleware.builtin", "Built-in")}</Tag>}
           {rule.is_builtin && rule.user_modified && (
-            <span
-              className="badge"
-              style={{ fontSize: 14, color: "var(--color-warning)" }}
-              title={t("middleware.modifiedHint", "Your changes are in effect; restoring re-enables automatic built-in default updates on upgrade")}
-            >
+            <Tag tone="wr" title={t("middleware.modifiedHint", "Your changes are in effect; restoring re-enables automatic built-in default updates on upgrade")}>
               {t("middleware.modified", "Modified")}
-            </span>
+            </Tag>
           )}
-          {rule.failed && (
-            <span className="badge" style={{ fontSize: 14, color: "var(--color-danger)" }}>
-              {t("middleware.failed", "Failed")}
-            </span>
-          )}
-          <span className="badge" style={{ fontSize: 14 }}>
-            {actionsSummary(t, rule.actions)}
-          </span>
+          {rule.failed && <Tag tone="er">{t("middleware.failed", "Failed")}</Tag>}
           {hasReversible(rule.actions) && (
-            <span
-              data-testid="rule-reversible-badge"
-              className="badge"
-              style={{ fontSize: 14 }}
-              title={t("middleware.maskReversibleHint", "Matched text is sent upstream as a placeholder and restored automatically in the response")}
-            >
+            <Tag tone="ok" testId="rule-reversible-badge" title={t("middleware.maskReversibleHint", "Matched text is sent upstream as a placeholder and restored automatically in the response")}>
               {t("middleware.reversible", "Reversible")}
-            </span>
+            </Tag>
           )}
           {hasObserve(rule.actions) && (
-            <span
-              className="badge"
-              style={{ fontSize: 14, color: "var(--color-warning)" }}
-              title={t("middleware.observeHint", "When on, a match no longer blocks: the request is forwarded and billed as usual and only recorded in the log, so you can check whether the rule misfires.")}
-            >
+            <Tag tone="bd" title={t("middleware.observeHint", "When on, a match no longer blocks: the request is forwarded and billed as usual and only recorded in the log, so you can check whether the rule misfires.")}>
               {t("middleware.observe", "Observe mode")}
-            </span>
-          )}
-          {!!appliesSummary(rule.applies_to) && (
-            <span className="badge" style={{ fontSize: 14 }}>
-              {appliesSummary(rule.applies_to)}
-            </span>
+            </Tag>
           )}
         </div>
-        {!rule.failed && (
-          <div
-            style={{
-              fontSize: 14,
-              color: "var(--text-tertiary)",
-              marginTop: 3,
-              fontFamily: '"SF Mono", "Fira Code", monospace',
-              // 条件全文照列，不截断成省略号（长条件正是需要看清的那种）
-              whiteSpace: "pre-wrap",
-              wordBreak: "break-all",
-            }}
-          >
-            {conditionsSummary(rule.conditions)}
-          </div>
-        )}
+        {!rule.failed && (rule.description ? <div className="d">{rule.description}</div> : <div className="d mo" title={cond}>{cond}</div>)}
         {budget && (
-          <div style={{ marginTop: 4, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div className="mw-bud">
             {/* 本自然月已用 / 上限进度条：超限变红，剩余额度紧随其后 */}
-            <div
-              style={{
-                position: "relative",
-                flex: "1 1 120px",
-                minWidth: 100,
-                maxWidth: 220,
-                height: 4,
-                borderRadius: 2,
-                background: "var(--border)",
-                overflow: "hidden",
-              }}
-            >
-              <div
-                style={{
-                  width: `${Math.min(100, (budget.spent_usd / budget.budget_usd) * 100)}%`,
-                  height: "100%",
-                  background: budget.remaining_usd <= 0 ? "var(--color-danger)" : "var(--color-accent)",
-                }}
-              />
-            </div>
-            <span data-testid="budget-used" style={{ fontSize: 14, color: "var(--text-tertiary)" }}>
+            <div className="bar"><i className={budget.remaining_usd <= 0 ? "over" : ""} style={{ width: `${Math.min(100, (budget.spent_usd / budget.budget_usd) * 100)}%` }} /></div>
+            <span data-testid="budget-used">
               {t("middleware.budgetUsed", "Used this month")} {formatMoney(budget.spent_usd)} /{" "}
               {formatMoney(budget.budget_usd)}
             </span>
-            <span
-              data-testid="budget-remaining"
-              style={{
-                fontSize: 14,
-                color: budget.remaining_usd <= 0 ? "var(--color-danger)" : "var(--text-tertiary)",
-              }}
-            >
+            <span data-testid="budget-remaining" style={budget.remaining_usd <= 0 ? { color: "var(--err)" } : undefined}>
               {budget.remaining_usd <= 0
                 ? t("middleware.budgetExceeded", "Budget exceeded — requests rejected")
                 : `${t("middleware.budgetRemaining", "Remaining")} ${formatMoney(budget.remaining_usd)}`}
@@ -1069,46 +926,37 @@ function RuleRow({ rule, budget, onEdit, onToggle, onDelete, onReset }: RuleRowP
           </div>
         )}
       </div>
-
-      <Switch
-        checked={rule.enabled}
-        onCheckedChange={() => onToggle(rule)}
-        title={t("middleware.enabled", "Enabled")}
-      />
-
+      <div className="c-act"><Tag tone={ACTION_TONE[rule.actions[0]?.kind]}>{actionsSummary(t, rule.actions)}</Tag></div>
+      <div className="c-scope" style={{ fontSize: 14, overflowWrap: "anywhere" }}>{scope || t("middleware.appliesAll", "All")}</div>
+      <div className="r num c-hits" title={t("middleware.hitsNoSource", "Per-rule hit counts are not reported")}>{"—"}</div>
+      <div className="r">
+        <Switch checked={rule.enabled} onCheckedChange={() => onToggle(rule)} title={t("middleware.enabled", "Enabled")} />
+      </div>
       {/* 内置规则已修改时提供还原默认；Failed 规则（含内置残留）只可删除 */}
-      {!rule.is_plugin && !rule.failed && (
-        <Button variant="ghost" onClick={() => onEdit(rule)} title={t("action.edit", "Edit")}>
-          <IconEdit size={14} />
-        </Button>
-      )}
-      {!rule.is_plugin && rule.is_builtin && rule.user_modified && !rule.failed && (
-        <Button
-          variant="ghost"
-          onClick={() => onReset(rule.id)}
-          title={t("middleware.resetBuiltin", "Restore default")}
-          style={{ color: "var(--text-tertiary)" }}
-        >
-          <IconRotateCcw size={14} />
-        </Button>
-      )}
-      {!rule.is_plugin && (!rule.is_builtin || rule.failed) ? (
-        <Button
-          variant="ghost"
-          onClick={() => onDelete(rule.id)}
-          title={t("action.delete", "Delete")}
-          style={{ color: "var(--text-tertiary)" }}
-        >
-          <IconClose size={14} />
-        </Button>
-      ) : null}
+      <div className="mw-act">
+        {!rule.is_plugin && !rule.failed && (
+          <button type="button" className="wb-lnk" onClick={() => onEdit(rule)} title={t("action.edit", "Edit")}>{t("action.edit", "Edit")}</button>
+        )}
+        {!rule.is_plugin && rule.is_builtin && rule.user_modified && !rule.failed && (
+          <button type="button" className="wb-lnk" onClick={() => onReset(rule.id)} title={t("middleware.resetBuiltin", "Restore default")}>{t("middleware.resetBuiltin", "Restore default")}</button>
+        )}
+        {!rule.is_plugin && (!rule.is_builtin || rule.failed) ? (
+          <button type="button" className="wb-lnk dg" onClick={() => onDelete(rule.id)} title={t("action.delete", "Delete")}>{t("action.delete", "Delete")}</button>
+        ) : null}
+      </div>
     </div>
   );
 }
 
 // ── 规则面板（全局唯一入口：规则限定平台 / 分组一律经表单里的「应用范围」）──
 
-export function MiddlewareRulesPanel() {
+export function MiddlewareRulesPanel({ hideAdd = false, createTick = 0, onRules }: {
+  /** 页面头部已有「新增规则」按钮时隐藏面板自带的。 */
+  hideAdd?: boolean;
+  /** 递增即请求打开「新增规则」对话框（页面头部按钮用）。 */
+  createTick?: number;
+  onRules?: (rules: MiddlewareRule[]) => void;
+} = {}) {
   const { t } = useTranslation();
   const [rules, setRules] = useState<MiddlewareRule[]>([]);
   // 预算闸门规则的本月已用 / 剩余（rule_id → 状态）。无 budget_gate 规则时为空 Map。
@@ -1125,6 +973,7 @@ export function MiddlewareRulesPanel() {
     try {
       const all = await middlewareApi.listRules();
       setRules(all || []);
+      onRules?.(all || []);
       // 预算状态查库（每规则一次聚合），与规则列表同批刷新；失败不影响列表渲染。
       try {
         const st = await middlewareApi.budgetStatus();
@@ -1138,6 +987,8 @@ export function MiddlewareRulesPanel() {
     } finally {
       setLoading(false);
     }
+  // onRules 只是上报回调，换引用不应重拉
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -1200,28 +1051,31 @@ export function MiddlewareRulesPanel() {
     setShowForm(true);
   };
 
-  const openCreate = () => {
+  const openCreate = useCallback(() => {
     setEditingRule(undefined);
     setShowForm(true);
-  };
+  }, []);
+  useEffect(() => { if (createTick > 0) openCreate(); }, [createTick, openCreate]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ fontSize: F.hint, color: "var(--text-tertiary)" }}>
+    <div data-testid="mw-panel">
+      <div className="ses-mut" style={{ marginBottom: 10 }}>
         {t("middleware.globalRulesHint", "Global rules apply to all groups/platforms and can be overridden by group/platform-level rules (nearest wins)")}
       </div>
 
       {loading ? (
-        <div className="text-secondary" style={{ fontSize: F.hint, padding: 8 }}>
-          {t("status.loading", "Loading...")}
-        </div>
+        <div className="ins-empty">{t("status.loading", "Loading...")}</div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {rules.length === 0 && (
-            <div className="text-tertiary" style={{ fontSize: F.hint, padding: 8 }}>
-              {t("middleware.noRules", "No rules yet")}
-            </div>
-          )}
+        <div>
+          <div className="mw-head" aria-hidden>
+            <span>{t("middleware.col.rule", "Rule")}</span>
+            <span>{t("middleware.col.actions", "Action chain")}</span>
+            <span className="c-scope">{t("middleware.col.scope", "Scope")}</span>
+            <span className="r c-hits">{t("middleware.col.hits", "Hits this month")}</span>
+            <span className="r">{t("middleware.enabled", "Enabled")}</span>
+            <span />
+          </div>
+          {rules.length === 0 && <div className="ins-empty">{t("middleware.noRules", "No rules yet")}</div>}
           {rules.map((rule) => (
             <RuleRow
               key={rule.id}
@@ -1236,11 +1090,13 @@ export function MiddlewareRulesPanel() {
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <Button variant="ghost" style={{ fontSize: F.hint }} onClick={openCreate}>
-          + {t("middleware.addRule", "Add Rule")}
-        </Button>
-      </div>
+      {!hideAdd && (
+        <div style={{ marginTop: 12 }}>
+          <button type="button" className="ins-btn g" onClick={openCreate}>
+            + {t("middleware.addRule", "Add Rule")}
+          </button>
+        </div>
+      )}
 
       {/* 新增 / 编辑 / 查看一律走弹窗（key 强制换实例：切换规则时表单 state 重新初始化） */}
       <RuleFormDialog
@@ -1258,25 +1114,23 @@ export function MiddlewareRulesPanel() {
           setShowForm(false);
           setEditingRule(undefined);
         }}
+        onReset={editingRule?.is_builtin && editingRule.user_modified ? async () => { await handleReset(editingRule.id); setShowForm(false); setEditingRule(undefined); } : undefined}
       />
 
-      {error && (
-        <div className="toast" style={{ fontSize: 14, wordBreak: "break-all" }}>
-          {error}
-        </div>
-      )}
+      {error && <div className="wb-msg err" role="alert">{error}</div>}
     </div>
   );
 }
 
-// ── 中间件设置 tab（总开关 + 全局规则列表）──
+// ── 中间件页（总开关 + 全局规则表 + 试一试；脱敏记录收进「…」菜单）──
 
 export function MiddlewareSettingsTab() {
   const [tab, setTab] = useState<"rules" | "records">("rules");
   const { t } = useTranslation();
   const [settings, setSettings] = useState<MiddlewareSettings>({ enabled: true });
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [rules, setRules] = useState<MiddlewareRule[]>([]);
+  const [createTick, setCreateTick] = useState(0);
 
   useEffect(() => {
     (async () => {
@@ -1286,8 +1140,6 @@ export function MiddlewareSettingsTab() {
       } catch (e) {
         console.error("get middleware settings failed", e);
         setSettings({ enabled: true });
-      } finally {
-        setLoading(false);
       }
     })();
   }, []);
@@ -1303,51 +1155,47 @@ export function MiddlewareSettingsTab() {
   };
 
   const toggleMaster = () => persist({ ...settings, enabled: !settings.enabled });
-
-  if (loading) {
-    return (
-      <div className="text-secondary" style={{ padding: 20 }}>
-        {t("status.loading", "Loading...")}
-      </div>
-    );
-  }
+  const builtin = rules.filter((r) => r.is_builtin).length;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div role="tablist" style={{ display: "flex", gap: 12 }}>
-        <button type="button" role="tab" aria-selected={tab === "rules"} onClick={() => setTab("rules")}>{t("middleware.globalRules", "Global Rules")}</button>
-        <button type="button" role="tab" aria-selected={tab === "records"} onClick={() => setTab("records")}>{t("middleware.records.title", "Redaction records")}</button>
+    <InsightPage testId="middleware-page" flat>
+      <PageHead title={t("middleware.title", "Middleware")} sub={t("middleware.pageDesc", "Redaction, blocking and budget gates. Rules run in order before and after forwarding; a hit can rewrite, block or only log.")}>
+        <label className="wb-tgl">
+          {t("middleware.masterToggle", "Middleware Master Switch")}
+          <Switch checked={settings.enabled} onCheckedChange={toggleMaster} aria-label={t("middleware.masterToggle", "Middleware Master Switch")} />
+        </label>
+        {tab === "rules" && (
+          <button type="button" className="ins-btn" data-testid="mw-add" onClick={() => setCreateTick((n) => n + 1)}>
+            + {t("middleware.addRule", "Add Rule")}
+          </button>
+        )}
+        <MoreMenu
+          testId="mw-more"
+          items={[
+            tab === "rules"
+              ? { key: "records", label: t("middleware.records.title", "Redaction records"), onSelect: () => setTab("records") }
+              : { key: "rules", label: t("middleware.globalRules", "Global Rules"), onSelect: () => setTab("rules") },
+          ]}
+        />
+      </PageHead>
+      <Readouts
+        testId="mw-readouts"
+        items={[
+          { key: "n", label: t("middleware.ro.rules", "Rules"), value: rules.length, unit: t("middleware.ro.unitRules", "rules"), sub: t("middleware.ro.rulesSub", "Built-in {{b}} · custom {{c}}", { b: builtin, c: rules.length - builtin }) },
+          { key: "hits", label: t("middleware.ro.hits", "Hits this month"), value: "—", sub: t("middleware.ro.noSource", "Not reported yet") },
+          { key: "blocks", label: t("middleware.ro.blocks", "Blocked"), value: "—", sub: t("middleware.ro.noSource", "Not reported yet") },
+          { key: "ph", label: t("middleware.ro.placeholders", "Active placeholders"), value: "—", sub: t("middleware.ro.placeholdersSub", "Redaction records · restorable") },
+        ]}
+      />
+      <div className="ins-cols" style={{ marginTop: 18, borderTop: "1px solid var(--border)", paddingTop: 18, opacity: settings.enabled ? 1 : 0.6 }}>
+        <div className="lc">
+          <SectionHead title={tab === "rules" ? t("middleware.globalRules", "Global Rules") : t("middleware.records.title", "Redaction records")} />
+          {tab === "records" ? <MiddlewareRedactionRecords /> : <MiddlewareRulesPanel hideAdd createTick={createTick} onRules={setRules} />}
+        </div>
+        <div className="vl" />
+        <div className="rc"><MiddlewareTryPanel embedded /></div>
       </div>
-      {tab === "records" ? <MiddlewareRedactionRecords /> : <>
-      {/* 总开关（默认 ON） */}
-      <MwSectionCard
-        staggerMs={0}
-        style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}
-      >
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{t("middleware.masterToggle", "Middleware Master Switch")}</div>
-          <div className="text-secondary" style={{ fontSize: 14, marginTop: 2 }}>
-            {t("middleware.masterToggleDesc", "When off, all rules are bypassed; requests/responses skip middleware processing")}
-          </div>
-        </div>
-        <Switch checked={settings.enabled} onCheckedChange={toggleMaster} />
-      </MwSectionCard>
-
-      {/* 规则列表 */}
-      <MwSectionCard
-        staggerMs={60}
-        style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12, opacity: settings.enabled ? 1 : 0.55 }}
-      >
-        <div style={{ fontSize: 14, fontWeight: 600 }}>{t("middleware.globalRules", "Global Rules")}</div>
-        <MiddlewareRulesPanel />
-      </MwSectionCard>
-
-      {error && (
-        <div className="toast" style={{ fontSize: 14, wordBreak: "break-all" }}>
-          {error}
-        </div>
-      )}
-      </>}
-    </div>
+      {error && <div className="wb-msg err" role="alert">{error}</div>}
+    </InsightPage>
   );
 }

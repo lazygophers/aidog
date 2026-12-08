@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { ArrowRightLeft } from "lucide-react";
 import type { ClientUsageSessionRow } from "../../services/api/clientUsage";
 import { ClientIcon, SESSION_CLIENTS } from "./ClientIcon";
-import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "../ui/dropdown-menu";
 
 const isTranscribePair = (from: string, to: string) =>
@@ -25,10 +24,9 @@ export function CarryMenu({ r, installed, transcriptOn, onCarry, onNeedTranscrip
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-8 shrink-0"
+        <button
+          type="button"
+          className="ins-btn g"
           title={label}
           aria-label={label}
           data-testid="sessions-carry"
@@ -36,7 +34,8 @@ export function CarryMenu({ r, installed, transcriptOn, onCarry, onNeedTranscrip
           onKeyDown={(e) => e.stopPropagation()}
         >
           <ArrowRightLeft aria-hidden className="size-4" />
-        </Button>
+          {label}
+        </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56" data-testid="sessions-carry-menu" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         {/* portal 内的 React 事件仍冒泡到行：阻断，选菜单项不展开行 */}
