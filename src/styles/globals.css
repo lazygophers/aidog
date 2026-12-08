@@ -1,49 +1,7 @@
-/* === AiDog · G3 观测台（整体风格重设计票 01）=== */
+/* === AiDog · J2c 暖白 + 细线分区（UI 重设计批次 01）=== */
 
-/* IBM Plex 自托管（G3 字族：Sans 界面 / Mono 数值·协议名·密钥·标签；latin+latin-ext，
-   中文走回退链 PingFang SC / Microsoft YaHei）。woff2 经 vite 静态资产管线分发。 */
-@font-face {
-  font-family: "IBM Plex Sans";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/src/assets/fonts/ibm-plex-sans-v23-latin_latin-ext-regular.woff2") format("woff2");
-}
-@font-face {
-  font-family: "IBM Plex Sans";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("/src/assets/fonts/ibm-plex-sans-v23-latin_latin-ext-500.woff2") format("woff2");
-}
-@font-face {
-  font-family: "IBM Plex Sans";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("/src/assets/fonts/ibm-plex-sans-v23-latin_latin-ext-600.woff2") format("woff2");
-}
-@font-face {
-  font-family: "IBM Plex Sans";
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url("/src/assets/fonts/ibm-plex-sans-v23-latin_latin-ext-700.woff2") format("woff2");
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/src/assets/fonts/ibm-plex-mono-v20-latin_latin-ext-regular.woff2") format("woff2");
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("/src/assets/fonts/ibm-plex-mono-v20-latin_latin-ext-500.woff2") format("woff2");
-}
+/* 字体：Geist / Bricolage Grotesque / Geist Mono 由 @fontsource-variable 包随应用打包（main.tsx 引入，
+   woff2 经 vite 资产管线分发，离线可用）；中文不打包，回落系统字体 PingFang SC / Microsoft YaHei。 */
 
 /* Liquid Glass 遗产区块（G3 换装后逐票清理）*/
 
@@ -113,10 +71,19 @@
   }
 }
 
+/* 标题用 Bricolage Grotesque；必须在 @layer base，否则 unlayered 声明压过 utilities（font-* 类）。 */
+@layer base {
+  h1, h2, h3 { font-family: var(--font-display); }
+}
+
 :root {
-  /* G3 字族：IBM Plex Sans 自托管优先，中文回退 PingFang SC 链 */
-  font-family: "IBM Plex Sans", Inter, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* J2c 字族：Geist 打包优先，中文回落系统字体；数字等宽对齐 */
+  font-family: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Geist Variable", -apple-system,
+    system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
   font-size: 14px;
   line-height: 1.5;
   color: var(--text-primary);
@@ -134,12 +101,12 @@
      ponytail: 对比度低于原饱和色，可访问性退化（用户明确选完全照搬萤火虫）。
      供 colorScale / StatChip / BalanceBar 等共享组件统一引用。 */
   /* G3 语义色（dark 调亮一档保 4.5:1，见下方 :root[data-mode="dark"] 覆盖） */
-  --color-success: #1F9D61;
-  --color-success-bg: rgba(31, 157, 97, 0.10);
-  --color-warning: #C77E1E;
-  --color-warning-bg: rgba(199, 126, 30, 0.10);
-  --color-danger: #D14B4B;
-  --color-danger-bg: rgba(209, 75, 75, 0.10);
+  --color-success: #117A5A;
+  --color-success-bg: rgba(18, 128, 96, 0.10);
+  --color-warning: #9A6200;
+  --color-warning-bg: rgba(221, 162, 28, 0.16);
+  --color-danger: #C7383F;
+  --color-danger-bg: rgba(199, 56, 63, 0.10);
   --color-info: #3D74D6;
   --color-info-bg: rgba(61, 116, 214, 0.10);
   --color-neutral: var(--text-secondary);
@@ -159,30 +126,30 @@
 
 
   /* G3 light 缺省（首帧兜底；applyTheme 写入完整变量后覆盖） */
-  --background: #F6F7F9;
-  --foreground: #1C2430;
+  --background: #F6F1EA;
+  --foreground: #2B2420;
   --card: #FFFFFF;
-  --card-foreground: #1C2430;
+  --card-foreground: #2B2420;
   --popover: #FFFFFF;
-  --popover-foreground: #1C2430;
-  --primary: #7A46C9;
+  --popover-foreground: #2B2420;
+  --primary: #4A58DC;
   --primary-foreground: #FFFFFF;
-  --secondary: #F1F3F6;
-  --secondary-foreground: #5B6878;
-  --muted: #F1F3F6;
-  --muted-foreground: #6B7686;
-  --accent: rgba(122, 70, 201, 0.16);
+  --secondary: #FBF8F4;
+  --secondary-foreground: #665B52;
+  --muted: #FBF8F4;
+  --muted-foreground: #776C62;
+  --accent: #4A58DC;
   --accent-foreground: #FFFFFF;
-  --destructive: #D14B4B;
+  --destructive: #C7383F;
   --destructive-foreground: #FFFFFF;
-  --border: #E3E7EC;
-  --input: #C9D2DD;
-  --ring: rgba(122, 70, 201, 0.35);
-  --chart-1: #7A46C9;
-  --chart-2: #A377E8;
+  --border: rgba(70, 45, 20, 0.09);
+  --input: rgba(70, 45, 20, 0.15);
+  --ring: #4A58DC;
+  --chart-1: #5566EE;
+  --chart-2: #16A99A;
   --chart-3: #3D74D6;
   --chart-4: #C77E1E;
-  --chart-5: #1C2430;
+  --chart-5: #DB5A8B;
   --radius: 8px;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
@@ -643,7 +610,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   border-radius: var(--radius-sm);
   background: var(--bg-base);
   border: 1px solid var(--border);
-  font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+  font-family: var(--font-mono);
   font-size: 14px;
   line-height: 1.7;
   word-break: break-all;
@@ -912,12 +879,12 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 /* G3 dark 语义色（全体调亮一档保 4.5:1）—— 覆盖 :root 默认 light 值 */
 :root[data-mode="dark"] {
   color-scheme: dark;
-  --color-success: #3E9E6F;
-  --color-success-bg: rgba(62, 158, 111, 0.12);
-  --color-warning: #D9963C;
-  --color-warning-bg: rgba(217, 150, 60, 0.12);
-  --color-danger: #E06A6A;
-  --color-danger-bg: rgba(224, 106, 106, 0.12);
+  --color-success: #4CD6A4;
+  --color-success-bg: rgba(76, 214, 164, 0.13);
+  --color-warning: #F5C453;
+  --color-warning-bg: rgba(245, 196, 83, 0.14);
+  --color-danger: #FF7C84;
+  --color-danger-bg: rgba(255, 124, 132, 0.14);
   --color-info: #6E9AE8;
   --color-info-bg: rgba(110, 154, 232, 0.12);
   /* 菜单栏模拟条 dark 真值（deep 深色 macOS 菜单栏） */
@@ -1087,7 +1054,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 }
 .cmd-kb:hover { border-color: rgba(232, 197, 71, 0.4); }
 .cmd-kb .k {
-  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 14px;
   color: #8a8580;
   border: 1px solid rgba(255, 255, 255, 0.14);

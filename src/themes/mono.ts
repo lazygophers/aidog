@@ -2,7 +2,7 @@ import { tokens } from "./tokens.generated";
 import type { ThemeDefinition, ThemeMode } from "./types";
 
 /**
- * Mono 主题 —— G3 观测台（整体风格重设计票 01，2026-10-26）。
+ * Mono 主题 —— J2c 暖白 + 细线分区（UI 重设计批次 01，2026-12-08）。
  * 色值来源是跨栈 token 表（票 13 机制不变，值已按 G3 真值表重写）。
  *
  * 真值源：`design/tokens/tokens.json`（同一份表生成 React 侧的 `tokens.generated.ts`）。
@@ -18,15 +18,15 @@ function vars(mode: ThemeMode): Record<string, string> {
   const c = tokens[mode];
   // accent 的 rgb 三元组：--app-bg-overlay 的光晕要跟着主色走，token 表没有单独的
   // overlay 色（已回报票 10），这里从 accent 派生而不是另写一个字面色。
-  const accentRgb = mode === "dark" ? "139, 92, 217" : "122, 70, 201";
+  const accentRgb = mode === "dark" ? "141, 154, 255" : "85, 102, 238";
   return {
     // ── 结构（非颜色，票 13 不动）──
-    // G3 真值表：--radius 8px（按钮 7 / 卡 10 / 徽标 4）
-    "--radius": "8px",
-    "--radius-sm": "7px",
+    // J2c：面板 18、控件 10–12、标签 5–6（胶囊 99 用 rounded-full）
+    "--radius": "12px",
+    "--radius-sm": "6px",
     "--radius-md": "10px",
-    "--radius-lg": "16px",
-    "--radius-xl": "24px",
+    "--radius-lg": "18px",
+    "--radius-xl": "18px",
     "--glass-blur": "20px",
     "--glass-saturate": "1.4",
     "--glass-border": "1px solid var(--glass-edge)",
@@ -35,9 +35,9 @@ function vars(mode: ThemeMode): Record<string, string> {
     // 在补进真值源之前保持原值不动（不现编一套三档）。
     // G3：卡面 0 1px 3px 5%（=token shadow-rail-card）、弹层 0 16px 40px 14%（=shadow-float）；md 档沿用旧中间值。
     "--shadow-sm": c["shadow-rail-card"],
-    "--shadow-md": mode === "dark" ? "0 4px 20px rgba(0, 0, 0, 0.5)" : "0 4px 20px rgba(28, 36, 48, 0.06)",
+    "--shadow-md": mode === "dark" ? "0 4px 20px rgba(0, 0, 0, 0.5)" : "0 4px 20px rgba(70, 45, 20, 0.08)",
     "--shadow-lg": c["shadow-float"],
-    "--shadow-color": mode === "dark" ? "0, 0, 0" : "28, 25, 23",
+    "--shadow-color": mode === "dark" ? "0, 0, 0" : "70, 45, 20",
     // 背景光晕：形状（角度/半径/透明度）保持原样，只把颜色换成主色。
     "--app-bg-overlay":
       mode === "dark"
@@ -59,7 +59,7 @@ function vars(mode: ThemeMode): Record<string, string> {
     "--primary": c.accent,
     // token 表没有「主色底上的字色」。深色下用 fg，浅色下用 surface(#FFF)：两者都是表里已有的值，
     // 与 accent 的对比度均 > 4.5:1。缺项已回报票 10（建议补 accent-fg）。
-    "--primary-foreground": mode === "dark" ? c.fg : c.surface,
+    "--primary-foreground": mode === "dark" ? c.bg : c.surface,
     "--secondary": c["surface-2"],
     "--secondary-foreground": c.fg,
     "--muted": c["surface-2"],
@@ -76,7 +76,7 @@ function vars(mode: ThemeMode): Record<string, string> {
     // 实心删除按钮的底色：饱和红（新 token `destructive`）。状态色 token `bad` 已改成
     // React globals.css 的莫兰迪 --color-danger（批次一对齐），白字压莫兰迪红只有 ~3.4:1。
     "--destructive": c.destructive,
-    "--destructive-foreground": mode === "dark" ? c.fg : c.surface,
+    "--destructive-foreground": mode === "dark" ? c.bg : c.surface,
     "--border": c.line,
     // accent 面的亮描边（token `accent-edge`）。深色强调色是近黑时，accent 自己
     // 画不出边界（对表面 1.01:1），凡是「靠一圈边表达状态」的地方都要改用它。
@@ -94,6 +94,25 @@ function vars(mode: ThemeMode): Record<string, string> {
     "--chart-2": c["chart-2"],
     "--chart-3": c["chart-3"],
     "--chart-4": c["chart-4"],
+    "--chart-5": c.c5,
+    "--chart-6": c.c6,
+    "--chart-7": c.c7,
+    // J2c 语义色义：绿 = 额度（ok）、琥珀 = 高峰（warn）、红 = 超限 / 失败（err）、蓝 = 限频（c6）
+    "--color-success": c.ok,
+    "--color-success-bg": c["ok-bg"],
+    "--color-warning": c.peak,
+    "--color-warning-bg": c["warn-bg"],
+    "--color-danger": c.bad,
+    "--color-danger-bg": c["err-bg"],
+    "--ok": c.ok,
+    "--warn": c.peak,
+    "--err": c.bad,
+    "--ok-bg": c["ok-bg"],
+    "--warn-bg": c["warn-bg"],
+    "--err-bg": c["err-bg"],
+    "--hero-1": c["hero-1"],
+    "--hero-2": c["hero-2"],
+    "--hero-3": c["hero-3"],
     "--input": c["line-strong"],
     // 焦点环 = 主色带透明度，token 表里就是 live-edge（活着的格子的边）。
     "--ring": c["live-edge"],
