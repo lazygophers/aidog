@@ -101,7 +101,6 @@
 .ins-pulse{width:8px;height:8px;border-radius:50%;background:var(--ok);position:relative;display:inline-block;flex:none}
 .ins-pulse::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1.5px solid var(--ok);opacity:0;animation:ins-ping 2.2s ease-out infinite}
 @keyframes ins-ping{0%{transform:scale(.4);opacity:.7}100%{transform:scale(1.25);opacity:0}}
-@media (prefers-reduced-motion:reduce){.ins-pulse::after{animation-duration:6.6s;opacity:.5}}
 /* 详情弹窗（请求详情）：居中、无内边距，头 / 体分区 */
 .ins-dlg{width:min(1140px,94vw)!important;max-width:none!important;max-height:86vh;padding:0!important;display:flex!important;flex-direction:column;gap:0!important;overflow:hidden;color:var(--foreground)}
 .ins-dh{display:flex;gap:12px;align-items:center;padding:16px 56px 12px 22px;border-bottom:1px solid var(--border);flex-wrap:wrap}
@@ -164,3 +163,4 @@
  .ins-ro.n4>div{padding-inline-start:18px;border-inline-start:1px solid var(--ins-line2)}
  .ins-ro.n4>div:nth-child(2n+1){padding-inline-start:0;border-inline-start:0}
 }
+.ins-chip:not(.static):hover{color:var(--foreground)}
