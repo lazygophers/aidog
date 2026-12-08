@@ -1,5 +1,9 @@
 [
   {
+    "type": "section-header",
+    "label": "概览与平台"
+  },
+  {
     "type": "file",
     "name": "overview",
     "label": "首页概览"
@@ -20,6 +24,10 @@
     "label": "代理服务"
   },
   {
+    "type": "section-header",
+    "label": "观测"
+  },
+  {
     "type": "file",
     "name": "logs",
     "label": "代理日志与请求日志"
@@ -38,6 +46,10 @@
     "type": "file",
     "name": "notifications",
     "label": "通知中心"
+  },
+  {
+    "type": "section-header",
+    "label": "客户端与扩展"
   },
   {
     "type": "file",
@@ -66,16 +78,6 @@
   },
   {
     "type": "file",
-    "name": "settings",
-    "label": "系统设置"
-  },
-  {
-    "type": "file",
-    "name": "comparison",
-    "label": "同类工具对比"
-  },
-  {
-    "type": "file",
     "name": "recommended-claude-code",
     "label": "Claude Code 推荐配置"
   },
@@ -88,5 +90,19 @@
     "type": "file",
     "name": "recommended-pi",
     "label": "pi 推荐配置"
+  },
+  {
+    "type": "section-header",
+    "label": "设置与对比"
+  },
+  {
+    "type": "file",
+    "name": "settings",
+    "label": "系统设置"
+  },
+  {
+    "type": "file",
+    "name": "comparison",
+    "label": "同类工具对比"
   }
 ]

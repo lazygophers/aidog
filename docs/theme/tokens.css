@@ -1,0 +1,201 @@
+/* J2c 暖白设计体系（UI 重设计批次 09）：与应用 design/tokens 同一套色值，浅 / 深两组。
+   Rspress 暗色类为 html.rp-dark；--rp-* 变量在文末映射到这些 token。 */
+:root {
+  --f-sans:
+    "Geist Variable", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --f-disp:
+    "Bricolage Grotesque Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --f-mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
+  --r-lg: 18px;
+  --r-md: 12px;
+  --r-sm: 8px;
+
+  --bg: #f6f1ea;
+  --panel: #fff;
+  --panel2: #fbf8f4;
+  --side: #fffdfa;
+  --line: rgb(70 45 20 / 9%);
+  --line2: rgb(70 45 20 / 15%);
+  --tx: #2b2420;
+  --tx2: #665b52;
+  --tx3: #6f645b;
+  --track: rgb(70 45 20 / 8%);
+  --c1: #5566ee;
+  --c2: #16a99a;
+  --c3: #ee8460;
+  --c4: #dda21c;
+  --c5: #db5a8b;
+  --c6: #3d97e0;
+  --c7: #8d6ae6;
+  --ok: #128060;
+  --warn: #9a6200;
+  --err: #c7383f;
+  --okbg: rgb(18 128 96 / 10%);
+  --warnbg: rgb(221 162 28 / 16%);
+  --errbg: rgb(199 56 63 / 10%);
+  --brand: #4a58dc;
+  --brandbg: rgb(85 102 238 / 10%);
+  --onbrand: #fff;
+  --sh:
+    0 1px 2px rgb(70 45 20 / 6%), 0 24px 48px -20px rgb(70 45 20 / 24%),
+    0 0 0 1px rgb(70 45 20 / 5%);
+  --hero1: #ffd3b5;
+  --hero2: #c7ccff;
+  --hero3: #b6efe2;
+  --cbg: #fff;
+  --cbar: #faf6f0;
+  --ck: #7b3fd0;
+  --cs: #0b7a5e;
+  --cn: #a8470f;
+  --cc: #6f645b;
+  --cf: #2d49c9;
+  --cp: #665b52;
+  --mark: rgb(238 132 96 / 28%);
+  --scrim: rgb(43 36 32 / 38%);
+  --okx: #0b6b50;
+  --warnx: #7f5200;
+  --errx: #b02a31;
+  --brandx: #3f4cc8;
+}
+
+html.rp-dark {
+  --bg: #121014;
+  --panel: #1b181d;
+  --panel2: #221f25;
+  --side: #18151a;
+  --line: rgb(255 235 220 / 8%);
+  --line2: rgb(255 235 220 / 16%);
+  --tx: #f3ece6;
+  --tx2: #b9aea6;
+  --tx3: #9a8f88;
+  --track: rgb(255 235 220 / 9%);
+  --c1: #8d9aff;
+  --c2: #3fd3be;
+  --c3: #ffa282;
+  --c4: #f5c453;
+  --c5: #ff86ae;
+  --c6: #6cbcff;
+  --c7: #b79cff;
+  --ok: #4cd6a4;
+  --warn: #f5c453;
+  --err: #ff7c84;
+  --okbg: rgb(76 214 164 / 13%);
+  --warnbg: rgb(245 196 83 / 14%);
+  --errbg: rgb(255 124 132 / 14%);
+  --brand: #a5afff;
+  --brandbg: rgb(141 154 255 / 14%);
+  --onbrand: #14122a;
+  --sh:
+    0 1px 2px rgb(0 0 0 / 40%), 0 26px 50px -20px rgb(0 0 0 / 70%),
+    0 0 0 1px rgb(255 235 220 / 7%);
+  --hero1: #5a2e27;
+  --hero2: #2d3280;
+  --hero3: #0f4a47;
+  --cbg: #16131a;
+  --cbar: #1d1a21;
+  --ck: #c4a5ff;
+  --cs: #6ee0b8;
+  --cn: #ffa282;
+  --cc: #9a8f88;
+  --cf: #9db0ff;
+  --cp: #b9aea6;
+  --mark: rgb(255 162 130 / 30%);
+  --scrim: rgb(0 0 0 / 60%);
+  --okx: var(--ok);
+  --warnx: var(--warn);
+  --errx: var(--err);
+  --brandx: var(--brand);
+}
+
+/* Rspress 变量映射 */
+:root,
+html.rp-dark {
+  --rp-font-family-base: var(--f-sans);
+  --rp-font-family-mono: var(--f-mono);
+  --rp-c-bg: var(--bg);
+  --rp-c-bg-alt: var(--bg);
+  --rp-c-bg-soft: var(--panel2);
+  --rp-c-bg-mute: var(--track);
+  --rp-c-divider: var(--line2);
+  --rp-c-divider-light: var(--line);
+  --rp-c-text-0: var(--tx);
+  --rp-c-text-1: var(--tx);
+  --rp-c-text-2: var(--tx2);
+  --rp-c-text-3: var(--tx3);
+  --rp-c-text-4: var(--line2);
+  --rp-c-text-code: var(--tx);
+  --rp-c-text-code-bg: var(--track);
+  --rp-c-text-code-border: transparent;
+  --rp-c-brand: var(--brand);
+  --rp-c-brand-light: var(--brand);
+  --rp-c-brand-lighter: var(--brandbg);
+  --rp-c-brand-dark: var(--brandx);
+  --rp-c-brand-darker: var(--brandx);
+  --rp-c-brand-tint: var(--brandbg);
+  --rp-c-link: var(--brandx);
+  --rp-radius: 12px;
+  --rp-radius-small: 8px;
+  --rp-radius-large: 18px;
+  --rp-nav-height: 64px;
+  --rp-sidebar-width: 276px;
+  --rp-outline-width: 236px;
+  --rp-content-padding-x: 56px;
+  --rp-content-padding-y: 40px;
+  --rp-content-max-width: 852px;
+  --rp-code-font-size: 13.5px;
+  --rp-code-title-bg: var(--cbar);
+  --rp-code-block-color: var(--tx);
+  --rp-code-block-bg: var(--cbg);
+  --rp-code-block-border: 1px solid var(--line2);
+  --rp-code-block-shadow: none;
+  --rp-shadow-1: none;
+  --rp-shadow-2: var(--sh);
+  --rp-shadow-3: var(--sh);
+  --rp-shadow-4: var(--sh);
+  --rp-shadow-5: var(--sh);
+  --shiki-token-keyword: var(--ck);
+  --shiki-token-string: var(--cs);
+  --shiki-token-string-expression: var(--cs);
+  --shiki-token-constant: var(--cn);
+  --shiki-token-comment: var(--cc);
+  --shiki-token-function: var(--cf);
+  --shiki-token-parameter: var(--cn);
+  --shiki-token-punctuation: var(--cp);
+  --shiki-token-link: var(--cf);
+  --shiki-token-deleted: var(--err);
+  --shiki-token-inserted: var(--ok);
+
+  /* 提示框：提示 = 绿，注意 = 琥珀，警告 / 危险 = 红 */
+  --rp-container-tip-border: color-mix(in srgb, var(--ok) 28%, transparent);
+  --rp-container-tip-text: var(--okx);
+  --rp-container-tip-bg: var(--okbg);
+  --rp-container-tip-code-bg: var(--okbg);
+  --rp-container-note-border: color-mix(in srgb, var(--warn) 32%, transparent);
+  --rp-container-note-text: var(--warnx);
+  --rp-container-note-bg: var(--warnbg);
+  --rp-container-note-code-bg: var(--warnbg);
+  --rp-container-info-border: color-mix(in srgb, var(--warn) 32%, transparent);
+  --rp-container-info-text: var(--warnx);
+  --rp-container-info-bg: var(--warnbg);
+  --rp-container-info-code-bg: var(--warnbg);
+  --rp-container-important-border: color-mix(
+    in srgb,
+    var(--warn) 32%,
+    transparent
+  );
+  --rp-container-important-text: var(--warnx);
+  --rp-container-important-bg: var(--warnbg);
+  --rp-container-important-code-bg: var(--warnbg);
+  --rp-container-warning-border: color-mix(
+    in srgb,
+    var(--err) 30%,
+    transparent
+  );
+  --rp-container-warning-text: var(--errx);
+  --rp-container-warning-bg: var(--errbg);
+  --rp-container-warning-code-bg: var(--errbg);
+  --rp-container-danger-border: color-mix(in srgb, var(--err) 30%, transparent);
+  --rp-container-danger-text: var(--errx);
+  --rp-container-danger-bg: var(--errbg);
+  --rp-container-danger-code-bg: var(--errbg);
+}
