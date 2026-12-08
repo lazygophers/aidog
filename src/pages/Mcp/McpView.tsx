@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { McpData } from "./useMcpData";
 import { TransportBadge } from "./primitives";
-import { AgentChip } from "./wb";
+import { AgentChip, MoreMenu } from "./wb";
 import { AGENTS, agentSupported, cmdSummary, descFor } from "./constants";
 import { InsightPage, PageHead, Readouts, SectionHead, TableWrap, Tag } from "@/components/stats/insight";
 import { PiUnsupportedNote } from "@/components/shared";
@@ -37,9 +37,12 @@ export function McpView({ d }: { d: McpData }) {
     <InsightPage testId="mcp-page" flat>
       <PageHead title={t("mcp.title", "MCP")} sub={t("mcp.pageDesc", "Manage MCP servers for every client in one place and write them to each client config by toggle.")}>
         <button type="button" className="ins-btn g" disabled={busyKey !== null} onClick={() => void openScan()} data-testid="mcp-scan">{t("mcp.scanImport", "Scan & Import")}</button>
-        <button type="button" className="ins-btn g" disabled={busyKey !== null} onClick={() => { setPasteText(""); setMessage(null); setPasteOpen(true); }} data-testid="mcp-paste">{t("mcp.pasteImport", "Paste JSON")}</button>
         <button type="button" className="ins-btn g" disabled={busyKey !== null} onClick={() => void handleResync()} title={t("mcp.resyncHint", "Rewrite all enabled agent config files from the aidog database, fixing entries polluted by external tools")} data-testid="mcp-resync">{t("mcp.resync", "Resync")}</button>
         <button type="button" className="ins-btn" disabled={busyKey !== null} onClick={openAdd} data-testid="mcp-add"><span aria-hidden>+ </span>{t("mcp.add", "Add MCP")}</button>
+        <MoreMenu
+          testId="mcp-more"
+          items={[{ key: "paste", label: t("mcp.pasteImport", "Paste JSON"), disabled: busyKey !== null, onSelect: () => { setPasteText(""); setMessage(null); setPasteOpen(true); } }]}
+        />
       </PageHead>
 
       <Readouts

@@ -1,49 +1,48 @@
-// 一键写入卡（票 57-03 自 ToolsSection 拆出）：展示层，安装状态由容器持有（rail 切换不丢结果）。
+// 接入本机客户端区块：展示层，安装状态由容器持有（切页不丢结果）。
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "../../components/ui/button";
-import { cn } from "../../lib/utils";
-import type { ReactNode } from "react";
-import { CardHeader } from "./CardChrome";
+import { SectionHead } from "../../components/stats/insight";
+import { AgentChip } from "../Mcp/wb";
+import "./tl.css";
 
-export function InstallCard({
-  installing,
-  installMsg,
-  installOk,
-  onInstall,
-}: {
+/** 内核 UI（/ui/）与代理同端口，可直接取当前来源；桌面 webview 没有这个数据源，显示「—」。 */
+function mcpUrl(): string | null {
+  if (typeof location === "undefined" || !/^https?:$/.test(location.protocol) || !location.port) return null;
+  return `${location.protocol}//${location.host}/mcp`;
+}
+
+export function InstallCard({ installing, installMsg, installOk, onInstall }: {
   installing: boolean;
   installMsg: string;
   installOk: boolean;
   onInstall: () => void;
 }) {
   const { t } = useTranslation();
-  const install = onInstall;
-  const cardHeader = (title: string, extra?: ReactNode) => <CardHeader title={title} extra={extra} />;
-
-  const installCard = (
-    <section data-testid="mcp-tools-card-install" className="rounded-xl border border-border bg-card shadow-sm">
-      {cardHeader(t("tools.card.install"))}
-      <div className="flex items-center gap-3.5 px-4 py-4">
-        <div className="min-w-0 flex-1">
-          <div className="text-sm">{t("tools.installHint")}</div>
-          <div className="mt-1 text-sm text-secondary">
-            {t("tools.install")} · <code className="rounded bg-secondary px-1 font-mono text-sm">~/.claude.json</code>{" "}
-            <code className="rounded bg-secondary px-1 font-mono text-sm">~/.codex/config.toml</code>
-          </div>
-        </div>
-        <Button data-testid="mcp-tools-install" disabled={installing} onClick={() => void install()}>
-          {t("tools.install")}
-        </Button>
+  const [copied, setCopied] = useState(false);
+  const url = mcpUrl();
+  const copy = () => {
+    if (!url) return;
+    void navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {});
+  };
+  return (
+    <section className="ins-s2" data-testid="mcp-tools-card-install">
+      <SectionHead title={t("tools.card.install")} hint={t("tools.installHint")} />
+      <div className="tl-row2">
+        <span className="tl-url" data-testid="tools-mcp-url">{url ?? "—"}</span>
+        <button type="button" className="wb-lnk" disabled={!url} onClick={copy}>{copied ? t("tools.copied") : t("tools.copy")}</button>
+        <span className="tl-fl" />
+        <span className="wb-ag">
+          <AgentChip code="CC" on title="Claude Code" />
+          <AgentChip code="CX" on title="Codex" />
+          <AgentChip code="GM" on={false} disabled title="—" />
+          <AgentChip code="OC" on={false} disabled title="—" />
+        </span>
+        <button type="button" className="ins-btn" data-testid="mcp-tools-install" disabled={installing} onClick={() => void onInstall()}>{t("tools.install")}</button>
       </div>
+      <div className="tl-hint" style={{ marginTop: 8 }}>{t("tools.install.note")}</div>
       {installMsg && (
-        <div
-          data-testid="mcp-tools-install-result"
-          className={cn("px-4 pb-4 text-sm", installOk ? "text-[var(--success)]" : "text-destructive")}
-        >
-          {installMsg}
-        </div>
+        <div data-testid="mcp-tools-install-result" className={`wb-msg ${installOk ? "ok" : "err"}`}>{installMsg}</div>
       )}
     </section>
   );
-  return installCard;
 }

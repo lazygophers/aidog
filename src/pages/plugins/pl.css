@@ -1,0 +1,38 @@
+/* 插件管理 / 平台插件页补充外观（J3 扩展与工作台稿）；骨架与表格样式来自 components/stats/insight.css 与 pages/Mcp/wb.css。 */
+.pl-src{display:flex;gap:10px;align-items:center;margin-top:6px}
+.pl-src>.ins-in{flex:1;height:38px;border-radius:10px;background:var(--secondary)}
+.pl-src>.ins-btn{height:38px}
+.pl-cand{margin-top:14px;border-radius:14px;background:var(--secondary);box-shadow:inset 0 0 0 1px var(--border);padding:2px 14px 12px}
+.pl-cand-row{display:flex;align-items:center;gap:12px;min-height:38px;border-bottom:1px solid var(--border);font-size:14px;cursor:pointer;min-width:0}
+.pl-cand-row input{width:15px;height:15px;accent-color:var(--accent);flex:none}
+.pl-cand-row b{font-weight:600;flex:none}
+.pl-cand-row .pl-d{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)}
+.pl-cand-ft{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.pl-cand-ft small{font-size:14px;color:var(--muted-foreground)}
+.pl-cand-ft .gap{flex:1}
+.pl-off td{opacity:.55}
+.pl-off td:last-child,.pl-off td:nth-child(2){opacity:1}
+.pl-chk{width:15px;height:15px;accent-color:var(--accent);cursor:pointer;vertical-align:middle}
+.pp-src{display:flex;flex-direction:column;line-height:1.3}
+.pp-src b{font-weight:600;font-size:14px;color:var(--accent)}
+.pp-src small{font-size:14px;color:var(--ok)}
+.pp-src small.wr{color:var(--warn)}
+.pp-pf{display:inline-flex;gap:6px;flex-wrap:wrap}
+.pp-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-inline-end:10px;flex:none}
+.pp-dot.wr{background:var(--warn)}.pp-dot.er{background:var(--err)}
+.pp-vf{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--ok)}
+.pp-vf.wr{color:var(--warn)}
+.pp-gh{font-size:14px;font-weight:600;color:var(--ins-tx2);padding:10px 0 4px;border:0!important;height:auto!important}
+.pp-ins-btn{height:28px!important;padding:0 14px!important}
+.pp-actc{text-align:end}
+.pp-sep{margin-top:14px}
+.wb-act button.pp-ins{height:28px;padding:0 14px;border-radius:9px;background:var(--foreground);color:var(--card)}
+.wb-act button.pp-ins:hover{text-decoration:none;opacity:.9}
+.wb-act button.pp-upd{height:28px;padding:0 12px;border-radius:9px;background:var(--accent-subtle);color:var(--accent)}
+.wb-act .hint{font-size:14px;color:var(--muted-foreground)}
+.pp-intro{padding:8px 0;align-items:center}
+.ins-lt .sub2.pl-ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px}
+.wb-box.wn{background:var(--warn-bg);color:var(--warn)}
+.ins-lt td>.wb-cmd{display:block}
+.ins-lt.pl-fixed{table-layout:fixed;min-width:760px}
+.ins-lt.pl-fixed td{overflow:hidden;text-overflow:ellipsis}

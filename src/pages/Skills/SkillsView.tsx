@@ -58,12 +58,28 @@ export function SkillsView({ s }: { s: SkillsData }) {
         <button type="button" className="ins-btn" disabled={disabledAll} onClick={() => setSubView("install")} data-testid="skills-add">{t("skills.install.addBtn", "+ Add")}</button>
         <MoreMenu
           testId="skills-more"
-          items={AGENTS.map((a) => ({
-            key: `enableall-${a}`,
-            label: t("skills.enableAllFor", "Enable all for {{agent}}", { agent: t(`skills.agent.${a}`, a) }),
-            disabled: disabledAll || installed.length === 0 || agentCounts[a] === installed.length,
-            onSelect: () => handleEnableAll(a),
-          }))}
+          items={[
+            ...AGENTS.map((a) => ({
+              key: `enableall-${a}`,
+              label: t("skills.enableAllFor", "Enable all for {{agent}}", { agent: t(`skills.agent.${a}`, a) }),
+              disabled: disabledAll || installed.length === 0 || agentCounts[a] === installed.length,
+              onSelect: () => handleEnableAll(a),
+            })),
+            {
+              key: "align",
+              separatorBefore: true,
+              label: busyKey === "__align__" ? t("skills.aligning", "Aligning…") : t("skills.alignTitle", "Align Config"),
+              disabled: disabledAll || installed.length === 0,
+              onSelect: () => setAlignOpen(true),
+            },
+            {
+              key: "uninstall-all",
+              danger: true,
+              label: busyKey === "__uninstall__" ? t("skills.uninstalling", "Uninstalling…") : t("skills.uninstallAll", "Uninstall All"),
+              disabled: disabledAll || installed.length === 0,
+              onSelect: () => setConfirmUninstall(true),
+            },
+          ]}
         />
       </PageHead>
 
@@ -112,12 +128,6 @@ export function SkillsView({ s }: { s: SkillsData }) {
                 {busyKey === "__uninstall_batch__" ? t("skills.uninstalling", "Uninstalling…") : t("skills.uninstallSelected", "Uninstall selected ({{count}})", { count: selectedNames.size })}
               </button>
             )}
-            <button type="button" className="ins-btn g" disabled={disabledAll || installed.length === 0} onClick={() => setAlignOpen(true)} data-testid="skills-align">
-              {busyKey === "__align__" ? t("skills.aligning", "Aligning…") : t("skills.alignTitle", "Align Config")}
-            </button>
-            <button type="button" className="ins-btn dg" disabled={disabledAll || installed.length === 0} onClick={() => setConfirmUninstall(true)} data-testid="skills-uninstall-all">
-              {busyKey === "__uninstall__" ? t("skills.uninstalling", "Uninstalling…") : t("skills.uninstallAll", "Uninstall All")}
-            </button>
           </div>
           {scopeKind === "project" && (
             <div className="ins-fb" style={{ marginTop: 8 }}>

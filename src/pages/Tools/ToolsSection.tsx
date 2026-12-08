@@ -11,7 +11,6 @@ import { useTranslation } from "react-i18next";
 import { mcpApi } from "../../services/api/mcp";
 import { mcpToolsApi, searchApi, type SearchSource, type SearxInstance } from "../../services/api/search";
 import { registerNavGuard } from "../../utils/navGuard";
-import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -21,7 +20,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog";
-import { cn } from "../../lib/utils";
+import { InsightPage, PageHead, Tag } from "../../components/stats/insight";
+import "./tl.css";
 import { FetchCard, type FetchDraft } from "./FetchCard";
 import { InstallCard } from "./InstallCard";
 import { SearchCard, cleanSearch, linesOf, readSearch, type SearchDraft, type SearxController } from "./SearchCard";
@@ -29,7 +29,6 @@ import { useMcpToolsCard, type ToolsCardId } from "./useToolsCard";
 
 export type ToolId = "web_search" | "web_fetch";
 export type ToolState = "configured" | "unconfigured" | "disabled";
-type CardId = ToolId | "install";
 
 const readFetchView = (f: unknown): FetchDraft => {
   const v = (f ?? {}) as { enabled?: unknown; format?: unknown };
@@ -65,24 +64,15 @@ export function toolStatus(
   return "unconfigured";
 }
 
-/** 状态 pill（rail / 卡头共用）。 */
+/** 状态标签（页头概览）：已配置 / 未配置 / 已停用。 */
 function StatusPill({ tool, state }: { tool: ToolId; state: ToolState }) {
   const { t } = useTranslation();
   return (
-    <Badge
-      variant="outline"
-      data-testid={`tools-status-${tool}`}
-      data-state={state}
-      className={cn(
-        "gap-1.5 border-transparent font-medium",
-        state === "configured" && "bg-[var(--accent-subtle)] text-[var(--success)]",
-        state === "unconfigured" && "bg-secondary text-secondary",
-        state === "disabled" && "bg-[var(--color-warning-bg)] text-[var(--warning)]",
-      )}
-    >
-      <span className="size-1.5 rounded-full bg-current" />
-      {t(`tools.status.${state}`)}
-    </Badge>
+    <span data-testid={`tools-status-${tool}`} data-state={state}>
+      <Tag tone={state === "configured" ? "ok" : state === "disabled" ? "wr" : undefined}>
+        {t(tool === "web_search" ? "tools.card.search" : "tools.card.fetch")} · {t(`tools.status.${state}`)}
+      </Tag>
+    </span>
   );
 }
 
@@ -92,7 +82,6 @@ export function ToolsSection() {
   const searchCard = useMcpToolsCard<SearchDraft>((v) => readSearch(v?.search), (d) => ({ search: cleanSearch(d) }));
   const fetchCard = useMcpToolsCard<FetchDraft>((v) => readFetchView(v?.fetch), (d) => ({ fetch: d }));
   const [sourceList, setSourceList] = useState<SearchSource[]>([]);
-  const [selected, setSelected] = useState<CardId>("web_search");
   const [pendingNav, setPendingNav] = useState<{ proceed: () => void; cancel?: () => void } | null>(null);
   const [savedCard, setSavedCard] = useState<ToolsCardId | "">("");
   // 最近一次持久化的卡值：rail 状态按已存配置算，草稿改动不影响状态显示
@@ -296,24 +285,32 @@ export function ToolsSection() {
   };
 
   // ── 渲染块 ──
-  const railItems: { id: CardId; title: string; summary: string; tool?: ToolId }[] = [
-    {
-      id: "web_search",
-      title: t("tools.card.search"),
-      tool: "web_search",
-      summary: statusOf("web_search") === "disabled" ? t("tools.disabled.search") : "",
-    },
-    {
-      id: "web_fetch",
-      title: t("tools.card.fetch"),
-      tool: "web_fetch",
-      summary: statusOf("web_fetch") === "disabled" ? t("tools.disabled.fetch") : "",
-    },
-    { id: "install", title: t("tools.card.install"), summary: t("tools.installHint").slice(0, 24) + "…" },
-  ];
+  const dirtyCards: { id: ToolsCardId; label: string; testId: string }[] = [];
+  if (dirty.search) dirtyCards.push({ id: "search", label: t("tools.card.search"), testId: "tools-banner-save-search" });
+  if (dirty.fetch) dirtyCards.push({ id: "fetch", label: t("tools.card.fetch"), testId: "tools-banner-save-fetch" });
 
-  const detailCard =
-    selected === "web_search" ? (
+  return (
+    <InsightPage testId="mcp-tools-section" flat>
+      <PageHead title={t("tools.title", "Tools")} sub={t("tools.pageDesc")}>
+        <StatusPill tool="web_search" state={statusOf("web_search")} />
+        <StatusPill tool="web_fetch" state={statusOf("web_fetch")} />
+      </PageHead>
+
+      {loadError && <div className="wb-msg err" data-testid="mcp-tools-load-error">{loadError}</div>}
+
+      {unsavedCount > 0 && (
+        <div className="tl-banner" data-testid="tools-unsaved-banner" role="status">
+          <b>{t("tools.unsaved.banner", { count: unsavedCount })}</b>
+          <span className="d">{dirtyCards.map((c) => c.label).join(" · ")}</span>
+          <span className="sp" />
+          {dirtyCards.map((c) => (
+            <button key={c.id} type="button" className="ins-btn" data-testid={c.testId} onClick={() => void saveCard(c.id)}>
+              {t("tools.saveCard")}{dirtyCards.length > 1 ? ` · ${c.label}` : ""}
+            </button>
+          ))}
+        </div>
+      )}
+
       <SearchCard
         card={searchCard}
         sourceList={sourceList}
@@ -325,63 +322,8 @@ export function ToolsSection() {
         saveError={saveError}
         onSave={saveCard}
       />
-    ) : selected === "web_fetch" ? (
       <FetchCard card={fetchCard} savedCard={savedCard} saveError={saveError} onSave={saveCard} />
-    ) : (
       <InstallCard installing={installing} installMsg={installMsg} installOk={installOk} onInstall={() => void install()} />
-    );
-
-  return (
-    <div data-testid="mcp-tools-section" className="flex w-full flex-col gap-4">
-      <div>
-        <div className="section-title">{t("tools.title", "Tools")}</div>
-        <div className="mt-1 text-sm text-secondary">{t("tools.desc")}</div>
-      </div>
-
-      {loadError && (
-        <div className="text-sm text-destructive" data-testid="mcp-tools-load-error">{loadError}</div>
-      )}
-
-      {unsavedCount > 0 && (
-        <div
-          data-testid="tools-unsaved-banner"
-          className="flex items-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,var(--warning)_30%,transparent)] bg-[var(--color-warning-bg)] px-3 py-2 text-sm text-[var(--warning)]"
-        >
-          <span className="size-1.5 rounded-full bg-current" />
-          {t("tools.unsaved.banner", { count: unsavedCount })}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[268px_1fr]">
-        <aside className="flex flex-col gap-1.5">
-          <div className="mb-0.5 px-0.5 font-mono text-sm text-secondary">{t("tools.nav.title")}</div>
-          {railItems.map((item) => {
-            const active = selected === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                data-testid={`tools-rail-${item.id}`}
-                data-state={item.tool ? statusOf(item.tool) : undefined}
-                onClick={() => setSelected(item.id)}
-                className={cn(
-                  "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all",
-                  active
-                    ? "border-primary bg-[var(--accent-subtle)] shadow-[inset_3px_0_0_var(--primary)]"
-                    : "border-border bg-card hover:translate-x-0.5 hover:border-primary hover:bg-[var(--accent-subtle)]",
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <b className="block text-sm font-semibold">{item.title}</b>
-                  {item.summary && <small className="block text-sm text-secondary">{item.summary}</small>}
-                </span>
-                {item.tool && <StatusPill tool={item.tool} state={statusOf(item.tool)} />}
-              </button>
-            );
-          })}
-        </aside>
-        <div className="min-w-0">{detailCard}</div>
-      </div>
 
       {/* 取消时通知发起方（blocker reset，票 B），再关弹窗 */}
       <Dialog open={pendingNav !== null} onOpenChange={(o) => { if (!o) { pendingNav?.cancel?.(); setPendingNav(null); } }}>
@@ -400,6 +342,6 @@ export function ToolsSection() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </InsightPage>
   );
 }

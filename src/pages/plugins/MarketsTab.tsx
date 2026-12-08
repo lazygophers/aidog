@@ -1,17 +1,15 @@
 // 插件市场 tab：市场卡片列表 + 市场详情（该市场插件 + 安装）。详情 id 来自网址 /platform-plugins/markets/<id>。
 // 列表顶部有可关闭的说明；拉取失败的市场写明后果并可重试；移除市场先确认。
-import { Info, TriangleAlert, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
-import { Badge } from "../../components/ui/badge";
 import { KeySourceBadge } from "./KeySourceBadge";
-import { Button } from "../../components/ui/button";
-import { Spinner } from "../../components/ui/spinner";
+import { SectionHead, TableWrap, Tag } from "../../components/stats/insight";
+import "./pl.css";
 import { marketErrorText, pluginMarketApi, type MarketPluginRow, type PluginMarket } from "../../services/api/pluginMarket";
 import { pickLocalized } from "../../utils/localizedText";
 import { MarketPluginList } from "./MarketPluginList";
-import { PRIMARY_DARK, WARN_BOX, WARN_TEXT, marketDisplayName } from "./marketUtil";
+import { marketDisplayName } from "./marketUtil";
 
 const INTRO_KEY = "aidog.plugins.marketIntroDismissed";
 const introDismissed = () => {
@@ -59,12 +57,12 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
     }
   };
   const refreshButton = (
-    <Button type="button" size="sm" variant="outline" disabled={refreshing} data-testid="markets-refresh" onClick={() => void refresh()}>
+    <button type="button" className="ins-btn g" disabled={refreshing} data-testid="markets-refresh" onClick={() => void refresh()}>
       {t("plugins.market.refresh", "Refresh")}
-    </Button>
+    </button>
   );
   const offlineBadge = (m: PluginMarket) => m.offline && (
-    <Badge variant="outline" className={WARN_TEXT} data-testid={`market-offline-${m.id}`}>{t("plugins.market.offlineBadge", "Offline, may be outdated")}</Badge>
+    <Tag tone="wr"><span data-testid={`market-offline-${m.id}`}>{t("plugins.market.offlineBadge", "Offline, may be outdated")}</span></Tag>
   );
   const label = (m: PluginMarket) => marketDisplayName(m, i18n.language, t("plugins.market.official"));
   const keyBadge = (m: PluginMarket) => <KeySourceBadge source={m.key_source} testId={`market-key-${m.id}`} />;
@@ -82,43 +80,38 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
   if (detailId) {
     const market = markets?.find((m) => m.id === detailId);
     return (
-      <div className="flex flex-col gap-3" data-testid="market-detail">
-        <div className="flex items-center justify-between gap-2">
-          <Button type="button" variant="ghost" size="sm" data-testid="market-detail-back" onClick={onBack}>
-            {t("plugins.market.back")}
-          </Button>
+      <div data-testid="market-detail">
+        <div className="ins-fb" style={{ marginTop: 0 }}>
+          <button type="button" className="ins-btn g" data-testid="market-detail-back" onClick={onBack}>{t("plugins.market.back")}</button>
+          <span className="gap" />
           {refreshButton}
         </div>
-        {!markets && !error && (
-          <div className="flex items-center gap-2 text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" role="status"><Spinner /> {t("plugins.market.loading")}</div>
-        )}
-        {error && <p role="alert" className="text-sm text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]">{error}</p>}
-        {markets && !market && <p className="text-sm text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]" data-testid="market-detail-missing">{t("plugins.market.notFound")}</p>}
+        {!markets && !error && <div className="ins-empty" role="status">{t("plugins.market.loading")}</div>}
+        {error && <p role="alert" className="wb-msg err">{error}</p>}
+        {markets && !market && <p className="wb-msg err" data-testid="market-detail-missing">{t("plugins.market.notFound")}</p>}
         {market && <>
-          <div className="flex flex-col gap-1 rounded-md border p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base font-semibold" data-testid="market-detail-title">{label(market)}</h3>
-              {market.builtin && <Badge className={PRIMARY_DARK} data-testid="market-detail-builtin">{t("plugins.sourceBuiltin")}</Badge>}
+          <SectionHead
+            title={<span data-testid="market-detail-title">{label(market)}</span>}
+            hint={market.index_url}
+            right={<>
+              {market.builtin && <Tag tone="bd"><span data-testid="market-detail-builtin">{t("plugins.sourceBuiltin")}</span></Tag>}
               {keyBadge(market)}
               {offlineBadge(market)}
+            </>}
+          />
+          {market.offline && (
+            <div className="wb-box wr" role="status" data-testid="market-detail-offline">
+              <span>{t("plugins.market.offlineNote", "Cannot reach the market. Showing the locally cached list, which may be out of date.")}</span>
             </div>
-            <div className="break-all font-mono text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{market.index_url}</div>
-            {market.offline && (
-              <div className={`mt-1 flex items-start gap-2 p-2 text-sm ${WARN_BOX} ${WARN_TEXT}`} role="status" data-testid="market-detail-offline">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                <span>{t("plugins.market.offlineNote", "Cannot reach the market. Showing the locally cached list, which may be out of date.")}</span>
-              </div>
-            )}
-            {pickLocalized(market.description, i18n.language) && (
-              <div className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{pickLocalized(market.description, i18n.language)}</div>
-            )}
-            {market.error && (
-              <div className={`mt-1 flex items-start gap-2 p-2 text-sm ${WARN_BOX} ${WARN_TEXT}`} role="alert" data-testid="market-detail-error">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                <span>{market.error} {t("plugins.market.failedImpact")}</span>
-              </div>
-            )}
-          </div>
+          )}
+          {pickLocalized(market.description, i18n.language) && (
+            <p className="ins-note" style={{ margin: "8px 0" }}>{pickLocalized(market.description, i18n.language)}</p>
+          )}
+          {market.error && (
+            <div className="wb-box wr" role="alert" data-testid="market-detail-error">
+              <span>{market.error} {t("plugins.market.failedImpact")}</span>
+            </div>
+          )}
           <MarketPluginList rows={rows} marketName={() => label(market)} onOpenInstalled={onOpenInstalled} onInstalled={() => { onChanged(); void load(); }} />
         </>}
       </div>
@@ -126,70 +119,76 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
   }
 
   return (
-    <div className="flex flex-col gap-3" data-testid="markets-tab">
+    <div data-testid="markets-tab">
+      <SectionHead title={t("plugins.market.sourcesTitle")} hint={t("plugins.market.sourcesHint")} />
       {intro && (
-        <div className="flex items-start gap-2 rounded-md border p-3 text-sm" data-testid="market-intro">
-          <Info className="mt-0.5 size-4 shrink-0 text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" aria-hidden="true" />
-          <p className="min-w-0 flex-1">{t("plugins.market.intro")}</p>
-          <Button type="button" size="icon" variant="ghost" className="size-8" data-testid="market-intro-dismiss" aria-label={t("common.close")} onClick={dismissIntro}>
-            <X />
-          </Button>
+        <div className="ins-note pp-intro" data-testid="market-intro">
+          <p style={{ flex: 1, minWidth: 0, margin: 0 }}>{t("plugins.market.intro")}</p>
+          <button type="button" className="ins-btn g ic" data-testid="market-intro-dismiss" aria-label={t("common.close")} onClick={dismissIntro}>×</button>
         </div>
       )}
       {!markets && !error && (
-        <div className="flex items-center gap-2 text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" role="status" data-testid="markets-loading">
-          <Spinner /> {t("plugins.market.loading")}
-        </div>
+        <div className="ins-empty" role="status" data-testid="markets-loading">{t("plugins.market.loading")}</div>
       )}
-      {error && <p role="alert" className="text-sm text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]">{error}</p>}
-      {markets && <div className="flex justify-end">{refreshButton}</div>}
-      {markets?.map((m) => (
-        <div key={m.id} data-testid={`market-card-${m.id}`} className="flex flex-col gap-2 rounded-md border p-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium" data-testid={`market-name-${m.id}`}>{label(m)}</span>
-                {m.builtin && <Badge className={PRIMARY_DARK} data-testid={`market-builtin-${m.id}`}>{t("plugins.sourceBuiltin")}</Badge>}
-                {keyBadge(m)}
-                {offlineBadge(m)}
-                {m.plugin_count !== null && (
-                  <Badge variant="outline" data-testid={`market-count-${m.id}`}>
-                    {t("plugins.market.pluginCount", { count: m.plugin_count })}
-                  </Badge>
-                )}
-              </div>
-              <div className="break-all font-mono text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{m.index_url}</div>
-            </div>
-            <Button type="button" size="sm" variant="outline" data-testid={`market-open-${m.id}`} onClick={() => onOpen(m.id)}>
-              {t("plugins.market.viewPlugins")}
-            </Button>
-            {!m.builtin && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="ms-4 border-destructive text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))] hover:text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]"
-                data-testid={`market-remove-${m.id}`}
-                onClick={() => setRemoving(m)}
-              >
-                {t("plugins.remove")}
-              </Button>
-            )}
-          </div>
-          {m.error && (
-            <div className={`flex flex-wrap items-start gap-2 p-2 text-sm ${WARN_BOX} ${WARN_TEXT}`} role="alert" data-testid={`market-error-${m.id}`}>
-              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                {m.error}
-                {" "}<span data-testid={`market-error-impact-${m.id}`}>{t("plugins.market.failedImpact")}</span>
-              </span>
-              <Button type="button" size="sm" variant="outline" data-testid={`market-retry-${m.id}`} onClick={() => void load()}>
-                {t("plugins.market.retry")}
-              </Button>
-            </div>
-          )}
-        </div>
-      ))}
+      {error && <p role="alert" className="wb-msg err">{error}</p>}
+      {markets && (
+        <TableWrap>
+          <table className="ins-lt">
+            <thead>
+              <tr>
+                <th>{t("plugins.entryColId")}</th>
+                <th>{t("plugins.market.col.url")}</th>
+                <th className="r">{t("plugins.market.col.count")}</th>
+                <th>{t("plugins.market.col.refreshed")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {markets.map((m) => (
+                <Fragment key={m.id}>
+                  <tr data-testid={`market-card-${m.id}`} style={{ height: 44 }}>
+                    <td>
+                      <span style={{ display: "inline-flex", alignItems: "center" }}>
+                        <i className={`pp-dot${m.error ? " er" : m.offline ? " wr" : ""}`} />
+                        <b style={{ fontWeight: 600 }} data-testid={`market-name-${m.id}`}>{label(m)}</b>
+                        {m.builtin && <>{" "}<Tag tone="bd"><span data-testid={`market-builtin-${m.id}`}>{t("plugins.sourceBuiltin")}</span></Tag></>}
+                        {" "}{keyBadge(m)}
+                      </span>
+                    </td>
+                    <td><span className="wb-cmd mono" style={{ maxWidth: 420 }} title={m.index_url}>{m.index_url}</span></td>
+                    <td className="r num">
+                      {m.plugin_count !== null ? <span data-testid={`market-count-${m.id}`} title={t("plugins.market.pluginCount", { count: m.plugin_count })}>{m.plugin_count}</span> : <span className="wb-dim">—</span>}
+                    </td>
+                    <td>
+                      {m.offline ? <Tag tone="wr"><span data-testid={`market-offline-${m.id}`}>{t("plugins.market.offlineBadge", "Offline, may be outdated")}</span></Tag> : <span className="wb-dim">—</span>}
+                    </td>
+                    <td className="r">
+                      <span className="wb-act">
+                        <button type="button" data-testid={`market-open-${m.id}`} onClick={() => onOpen(m.id)}>{t("plugins.market.viewPlugins")}</button>
+                        {!m.builtin && (
+                          <button type="button" className="dg" data-testid={`market-remove-${m.id}`} onClick={() => setRemoving(m)}>{t("plugins.remove")}</button>
+                        )}
+                      </span>
+                    </td>
+                  </tr>
+                  {m.error && (
+                    <tr>
+                      <td colSpan={5} style={{ height: "auto", padding: "6px 0", whiteSpace: "normal" }}>
+                        <div className="wb-box wr" role="alert" data-testid={`market-error-${m.id}`} style={{ marginTop: 0 }}>
+                          <span style={{ flex: 1, minWidth: 0 }}>
+                            {m.error}{" "}<span data-testid={`market-error-impact-${m.id}`}>{t("plugins.market.failedImpact")}</span>
+                          </span>
+                          <button type="button" className="ins-btn g" data-testid={`market-retry-${m.id}`} onClick={() => void load()}>{t("plugins.market.retry")}</button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
       <AlertDialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }}>
         <AlertDialogContent data-testid="market-remove-dialog">
           <AlertDialogHeader>

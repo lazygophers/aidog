@@ -4,12 +4,12 @@
 import { useTranslation } from "react-i18next";
 import type { SearchSource, SearxInstance } from "../../services/api/search";
 import { SortableList } from "../../components/SortableList";
-import { Button } from "../../components/ui/button";
-import { cn } from "../../lib/utils";
+import { Switch } from "../../components/ui/switch";
+import { SectionHead, Tag } from "../../components/stats/insight";
 import { isImeComposing } from "../../utils/ime";
-import type { ReactNode } from "react";
-import { CardFooter, CardHeader, SwitchRow } from "./CardChrome";
 import type { ToolsCard, ToolsCardId } from "./useToolsCard";
+import { FlowSvg } from "./FlowSvg";
+import "./tl.css";
 
 /** 搜索草稿（searxRaw = SearXNG 实例 URL 原文，保存时按行解析）。 */
 export type SearchDraft = {
@@ -59,7 +59,7 @@ export const cleanSearch = (d: SearchDraft): Record<string, unknown> => {
   };
 };
 
-// ─── 小图标（内联 SVG，与 demo P.grip / P.eye 同形）───
+// ─── 小图标 ───
 const GripIcon = () => (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
     <circle cx="6" cy="4" r=".9" /><circle cx="10" cy="4" r=".9" />
@@ -67,89 +67,32 @@ const GripIcon = () => (
     <circle cx="6" cy="12" r=".9" /><circle cx="10" cy="12" r=".9" />
   </svg>
 );
-const EyeIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />
-    <circle cx="8" cy="8" r="2" />
-  </svg>
-);
-const XIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-    <path d="M4 4l8 8M12 4l-8 8" />
-  </svg>
-);
 
-/** 密码框（默认 type=password）+ 显隐眼睛按钮。eye testid = `${inputTestId}-eye`。 */
-function SecretInput({
-  inputTestId,
-  value,
-  onChange,
-  revealed,
-  onToggle,
-  placeholder,
-}: {
-  inputTestId: string;
-  value: string;
-  onChange: (v: string) => void;
-  revealed: boolean;
-  onToggle: () => void;
-  placeholder?: string;
+/** 密码框（默认 type=password）+ 显隐文字链接。eye testid = `${inputTestId}-eye`。 */
+function SecretInput({ inputTestId, value, onChange, revealed, onToggle, placeholder }: {
+  inputTestId: string; value: string; onChange: (v: string) => void; revealed: boolean; onToggle: () => void; placeholder?: string;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="relative flex">
+    <>
       <input
         type={revealed ? "text" : "password"}
         data-testid={inputTestId}
+        className="ins-in"
         value={value}
         placeholder={placeholder}
+        aria-label={placeholder}
         autoComplete="off"
         onChange={(e) => onChange(e.target.value)}
-        className="h-8 w-full rounded-md border border-input bg-card px-2.5 pr-9 font-mono text-sm outline-none transition-colors focus:border-primary"
       />
-      <button
-        type="button"
-        data-testid={`${inputTestId}-eye`}
-        aria-label={revealed ? t("tools.key.hide") : t("tools.key.show")}
-        onClick={onToggle}
-        className="absolute right-1.5 top-1/2 -translate-y-1/2 grid size-6 place-items-center rounded text-secondary transition-colors hover:bg-[var(--accent-subtle)] hover:text-primary"
-      >
-        <EyeIcon />
+      <button type="button" className="wb-lnk" data-testid={`${inputTestId}-eye`} aria-label={revealed ? t("tools.key.hide") : t("tools.key.show")} onClick={onToggle}>
+        {revealed ? t("tools.key.hide") : t("tools.key.show")}
       </button>
-    </div>
+    </>
   );
 }
 
-/** 执行路径图节点。 */
-function FlowNode({ title, sub, io }: { title: string; sub?: string; io?: boolean }) {
-  return (
-    <span
-      className={cn(
-        "rounded-md border px-2.5 py-1.5 text-sm font-semibold leading-tight whitespace-nowrap",
-        io ? "border-input bg-secondary" : "border-input bg-card",
-      )}
-    >
-      {title}
-      {sub && <span className="block text-sm font-normal text-secondary">{sub}</span>}
-    </span>
-  );
-}
-function FlowArrow({ label, tone }: { label?: string; tone?: "ok" | "info" }) {
-  return (
-    <span className={cn("relative flex min-w-[30px] items-center justify-center gap-1 px-1", label && "min-w-[96px]")}>
-      <span className="h-px min-w-[12px] flex-1 border-t border-dashed border-[var(--input)]" />
-      <span className={cn("size-1.5 rotate-45 border-t border-r", tone === "ok" ? "border-[var(--success)]" : tone === "info" ? "border-primary" : "border-[var(--muted-foreground)]")} />
-      {label && (
-        <span className={cn("absolute -top-2 left-1/2 -translate-x-1/2 whitespace-nowrap text-sm", tone === "ok" ? "text-[var(--success)]" : tone === "info" ? "text-primary" : "text-destructive")}>
-          {label}
-        </span>
-      )}
-    </span>
-  );
-}
-
-
-/** SearXNG 行控制器：状态与动作在容器（rail 切换不丢测速缓存），卡内沿用原名。 */
+/** SearXNG 行控制器：状态与动作在容器（切页不丢测速缓存），卡内沿用原名。 */
 export type SearxController = {
   list: SearxInstance[];
   busy: boolean;
@@ -168,17 +111,7 @@ export type SearxController = {
   delRow: (url: string) => void;
 };
 
-export function SearchCard({
-  card,
-  sourceList,
-  keyedIds,
-  searx,
-  revealed,
-  onToggleReveal,
-  savedCard,
-  saveError,
-  onSave,
-}: {
+export function SearchCard({ card, sourceList, keyedIds, searx, revealed, onToggleReveal, savedCard, saveError, onSave }: {
   card: ToolsCard<SearchDraft>;
   sourceList: SearchSource[];
   keyedIds: ReadonlySet<string>;
@@ -192,378 +125,213 @@ export function SearchCard({
   const { t } = useTranslation();
   const search = card.draft;
   const setSearch = card.setDraft;
-  const dirty = { search: card.dirty, fetch: false };
-  const toggleReveal = onToggleReveal;
-  const searxList = searx.list;
-  const searxBusy = searx.busy;
-  const searxError = searx.error;
-  const searxAdd = searx.add;
-  const setSearxAdd = searx.setAdd;
-  const searxKnown = searx.known;
-  const searxTest = searx.test;
-  const searxAllBusy = searx.allBusy;
-  const enabledUrls = searx.enabledUrls;
-  const testSearx = searx.testOne;
-  const testSearxAll = searx.testAll;
-  const refreshSearx = searx.refresh;
-  const searxBatch = searx.batch;
-  const searxAddUrl = searx.addUrl;
-  const searxDelRow = searx.delRow;
   const sourceName = (id: string) => t(`tools.source.${id}`, id);
-  const cardFooter = (c: "search" | "fetch", saveTestId: string) => (
-    <CardFooter card={c} dirty={dirty[c]} savedCard={savedCard} saveError={saveError} saveCard={onSave} saveTestId={saveTestId} />
-  );
-  const cardHeader = (title: string, extra?: ReactNode) => <CardHeader title={title} extra={extra} />;
-  const switchRow = (testid: string, checked: boolean, onToggle: () => void, label: string) => (
-    <SwitchRow testid={testid} checked={checked} onToggle={onToggle} label={label} />
-  );
 
-  // ── 搜索卡操作 ──
   const toggleSource = (id: string) => {
     setSearch((s) => {
-      if (s.sources.includes(id)) {
-        return { ...s, sources: s.sources.filter((x) => x !== id) };
-      }
+      if (s.sources.includes(id)) return { ...s, sources: s.sources.filter((x) => x !== id) };
       const keyed = keyedIds.has(id);
       return {
         ...s,
         sources: [...s.sources, id],
-        services: keyed && !s.services[id]
-          ? { ...s.services, [id]: { keys: [""] } }
-          : s.services,
+        services: keyed && !s.services[id] ? { ...s.services, [id]: { keys: [""] } } : s.services,
       };
     });
   };
-  const removeSource = (id: string) => {
-    setSearch((s) => ({ ...s, sources: s.sources.filter((x) => x !== id) }));
-  };
+  const removeSource = (id: string) => setSearch((s) => ({ ...s, sources: s.sources.filter((x) => x !== id) }));
   const setMode = (mode: "sequential" | "parallel") => setSearch((s) => ({ ...s, mode }));
   const keysOf = (id: string): string[] => search.services[id]?.keys ?? [];
-  const setKeys = (id: string, keys: string[]) =>
-    setSearch((s) => ({ ...s, services: { ...s.services, [id]: { keys } } }));
+  const setKeys = (id: string, keys: string[]) => setSearch((s) => ({ ...s, services: { ...s.services, [id]: { keys } } }));
   const addKey = (id: string) => setKeys(id, [...keysOf(id), ""]);
   const delKey = (id: string, i: number) => {
     const keys = keysOf(id).filter((_, j) => j !== i);
     setKeys(id, keys.length > 0 ? keys : [""]);
   };
-
-  const setUrlsRaw = (raw: string) => setSearch((s) => ({ ...s, searxRaw: raw }));
   const toggleSearxUrl = (url: string) => {
     const lines = linesOf(search.searxRaw);
-    setUrlsRaw((lines.includes(url) ? lines.filter((l) => l !== url) : [...lines, url]).join("\n"));
+    setSearch((s) => ({ ...s, searxRaw: (lines.includes(url) ? lines.filter((l) => l !== url) : [...lines, url]).join("\n") }));
   };
 
-  const flow = (() => {
-    if (!search.enabled || search.sources.length === 0) {
-      return (
-        <div
-          data-testid="tools-flow"
-          data-state="off"
-          className="flex items-center justify-center rounded-lg border border-dashed border-border px-4 py-5 text-sm text-secondary"
-        >
-          {t("tools.flow.off")}
-        </div>
-      );
-    }
-    const srcNode = (id: string) => (
-      <FlowNode title={sourceName(id)} sub={keyedIds.has(id) ? t("tools.flow.sources") : undefined} />
-    );
-    const seq = (
-      <div data-testid="tools-flow" data-state="sequential" className="flex flex-wrap items-center gap-x-0 gap-y-2 rounded-lg border border-border bg-card p-4">
-        <FlowNode title={t("tools.flow.mcp")} sub={t("tools.flow.gateway")} io />
-        <FlowArrow />
-        <FlowNode title="web_search" />
-        {search.sources.map((id, i) => (
-          <span key={id} className="contents">
-            <FlowArrow label={i > 0 ? t("tools.flow.failNext") : undefined} />
-            <span className="tools-flow-src">{srcNode(id)}</span>
-          </span>
-        ))}
-        <FlowArrow label={t("tools.flow.okReturn")} tone="ok" />
-        <FlowNode title={t("tools.flow.log")} io />
-      </div>
-    );
-    const par = (
-      <div data-testid="tools-flow" data-state="parallel" className="tools-flow-par flex flex-wrap items-center gap-x-0 gap-y-2 rounded-lg border border-border bg-card p-4">
-        <FlowNode title={t("tools.flow.mcp")} sub={t("tools.flow.gateway")} io />
-        <FlowArrow label={t("tools.flow.concurrent")} tone="info" />
-        <span className="tools-flow-src flex flex-col gap-2 rounded-lg border-x border-dashed border-[var(--input)] px-4 py-2">
-          {search.sources.map((id) => <span key={id}>{srcNode(id)}</span>)}
-        </span>
-        <FlowArrow />
-        <FlowNode title={t("tools.flow.merge")} />
-        <FlowArrow />
-        <FlowNode title={t("tools.flow.log")} io />
-      </div>
-    );
-    return search.mode === "sequential" ? seq : par;
-  })();
+  const keyedCount = search.sources.filter((id) => keyedIds.has(id)).length;
+  const flowOff = !search.enabled || search.sources.length === 0;
+  const sub = (id: string) => (keyedIds.has(id) ? t("tools.src.keyedSub") : t("tools.src.engineSub"));
+  const dirtyTag = card.dirty;
 
-  const poolGroup = (title: string, items: SearchSource[]) => (
-    <div className="mb-3.5">
-      <div className="mb-1.5 text-sm font-semibold text-secondary">{title}</div>
-      <div className="flex flex-wrap gap-1.5">
-        {items.map((src) => {
-          const on = search.sources.includes(src.id);
-          return (
-            <button
-              key={src.id}
-              type="button"
-              data-testid={`tools-src-chip-${src.id}`}
-              data-state={on ? "on" : "off"}
-              onClick={() => toggleSource(src.id)}
-              className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors",
-                on
-                  ? "border-primary bg-[var(--accent-subtle)] font-medium text-primary"
-                  : "border-border bg-card hover:border-primary",
-              )}
-            >
-              <span className={cn("grid size-3 place-items-center rounded-[3px] border", on ? "border-primary bg-primary" : "border-[var(--input)]")} />
-              {sourceName(src.id)}
-            </button>
-          );
-        })}
-      </div>
+  const flow = flowOff ? (
+    <div data-testid="tools-flow" data-state="off" className="tl-flow-off">{t("tools.flow.off")}</div>
+  ) : (
+    <div data-testid="tools-flow" data-state={search.mode} className="tl-flow">
+      <FlowSvg
+        sources={search.sources.map((id) => ({ id, name: sourceName(id), sub: sub(id) }))}
+        parallel={search.mode === "parallel"}
+        labels={{
+          mcp: t("tools.flow.mcp"), mcpSub: "web_search", gateway: t("tools.flow.gateway"), gatewaySub: t("tools.flow.webTool"),
+          core: t("tools.flow.core"), log: t("tools.flow.log"), logSub: t("tools.flow.logSub"),
+          note: search.mode === "sequential" ? t("tools.flow.seqNote") : t("tools.flow.parNote"),
+        }}
+      />
     </div>
   );
 
-  const keyRows = (id: string) => (
-    <div className="flex flex-col gap-1.5 px-2.5 pb-2.5 pl-[52px]">
-      {keysOf(id).map((k, i) => (
-        <div key={i} data-testid={`tools-key-row-${id}-${i}`} className="flex items-center gap-1.5">
-          <SecretInput
-            inputTestId={`tools-key-input-${id}-${i}`}
-            value={k}
-            onChange={(v) => setKeys(id, keysOf(id).map((x, j) => (j === i ? v : x)))}
-            revealed={revealed.has(`tools-key-input-${id}-${i}`)}
-            onToggle={() => toggleReveal(`tools-key-input-${id}-${i}`)}
-            placeholder="API key"
-          />
-          <button
-            type="button"
-            data-testid={`tools-key-del-${id}-${i}`}
-            aria-label={`${id} key ${i + 1} ✕`}
-            onClick={() => delKey(id, i)}
-            className="grid size-6 place-items-center rounded text-secondary transition-colors hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] hover:text-destructive"
-          >
-            <XIcon />
+  const searxOn = search.sources.includes("searxng");
+  const searxRows = (
+    <div className="tl-sx" data-testid="tools-searx">
+      <SectionHead
+        title={t("tools.searx.title")}
+        hint={t("tools.searx.hint")}
+        right={<>
+          <button type="button" className="wb-lnk" data-testid="tools-searx-all" onClick={() => searx.batch(searx.known)}>{t("tools.searxAll")}</button>
+          <button type="button" className="wb-lnk" data-testid="tools-searx-invert" onClick={() => searx.batch(searx.known.filter((u) => !searx.enabledUrls.has(u)))}>{t("tools.searxInvert")}</button>
+          <button type="button" className="wb-lnk" data-testid="tools-searx-none" onClick={() => searx.batch([])}>{t("tools.searxNone")}</button>
+          <button type="button" className="wb-lnk" data-testid="tools-searx-available" onClick={() => searx.batch(searx.known.filter((u) => searx.test[u] && !searx.test[u].fail && searx.test[u].seconds != null))}>{t("tools.searxAvailable")}</button>
+          <button type="button" className="ins-btn g" data-testid="tools-searx-test-all" title={t("tools.searxTestAllHint")} disabled={searx.allBusy} onClick={() => void searx.testAll()}>
+            {searx.allBusy ? t("tools.searxTesting") : t("tools.searxTestAll")}
           </button>
-        </div>
-      ))}
-      <div>
-        <Button variant="ghost" size="sm" data-testid={`tools-key-add-${id}`} onClick={() => addKey(id)}>
-          {t("tools.key.add")}
-        </Button>
-      </div>
-    </div>
-  );
-
-  const searxRow = (
-    <div className="flex flex-col gap-1.5 px-2.5 pb-2.5 pl-[52px]">
-      <div className="text-sm font-medium text-secondary">{t("tools.searxngUrls")}</div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant="outline" size="sm" data-testid="tools-searx-all" onClick={() => searxBatch(searxKnown)}>{t("tools.searxAll")}</Button>
-        <Button variant="outline" size="sm" data-testid="tools-searx-invert" onClick={() => searxBatch(searxKnown.filter((u) => !enabledUrls.has(u)))}>{t("tools.searxInvert")}</Button>
-        <Button variant="outline" size="sm" data-testid="tools-searx-none" onClick={() => searxBatch([])}>{t("tools.searxNone")}</Button>
-        <Button variant="outline" size="sm" data-testid="tools-searx-available" onClick={() => searxBatch(searxKnown.filter((u) => searxTest[u] && !searxTest[u].fail && searxTest[u].seconds != null))}>{t("tools.searxAvailable")}</Button>
-        <span className="flex-1" />
-        <Button variant="outline" size="sm" data-testid="tools-searx-test-all" title={t("tools.searxTestAllHint")} disabled={searxAllBusy} onClick={() => void testSearxAll()}>
-          {searxAllBusy ? t("tools.searxTesting") : t("tools.searxTestAll")}
-        </Button>
-        <Button variant="outline" size="sm" data-testid="tools-searx-refresh" disabled={searxBusy} onClick={() => void refreshSearx()}>
-          {searxBusy ? t("tools.searxRefreshing") : t("tools.searxRefresh")}
-        </Button>
-      </div>
-      {searxError && (
-        <span className="text-sm text-destructive" data-testid="tools-searx-error">{searxError}</span>
-      )}
-      <div className="flex max-h-[220px] flex-col gap-1 overflow-y-auto">
-        {searxKnown.map((url, i) => {
-          const on = enabledUrls.has(url);
-          const st = searxTest[url];
-          const listSec = searxList.find((x) => x.url === url)?.seconds ?? null;
+          <button type="button" className="ins-btn g" data-testid="tools-searx-refresh" title={t("tools.searxRefreshHint")} disabled={searx.busy} onClick={() => void searx.refresh()}>
+            {searx.busy ? t("tools.searxRefreshing") : t("tools.searxRefresh")}
+          </button>
+        </>}
+      />
+      {searx.error && <div className="wb-msg err" data-testid="tools-searx-error">{searx.error}</div>}
+      <div className="tl-sx-grid">
+        {searx.known.map((url, i) => {
+          const on = searx.enabledUrls.has(url);
+          const st = searx.test[url];
+          const listSec = searx.list.find((x) => x.url === url)?.seconds ?? null;
           const seconds = st?.fail || st?.testing ? null : (st?.seconds ?? listSec);
           return (
-            <div
-              key={url}
-              data-testid={`tools-searx-row-${i}`}
-              data-state={on ? "on" : "off"}
-              onClick={() => toggleSearxUrl(url)}
-              className={cn(
-                "flex h-8 cursor-pointer items-center gap-2 rounded-md border px-2.5 text-sm transition-colors select-none",
-                on ? "border-primary bg-[var(--accent-subtle)] text-primary" : "border-border bg-card hover:border-primary",
-              )}
-            >
-              <span className={cn("grid size-3 shrink-0 place-items-center rounded-[3px] border", on ? "border-primary bg-primary" : "border-[var(--input)]")} />
-              <span className="min-w-0 flex-1 truncate font-mono text-sm">{url}</span>
-              {st?.testing ? (
-                <span data-testid={`tools-searx-sec-${i}`} className="shrink-0 text-sm text-secondary">{t("tools.searxTesting")}</span>
-              ) : (
-                <span
-                  data-testid={`tools-searx-sec-${i}`}
-                  className={cn("shrink-0 font-mono text-sm", st?.fail ? "text-destructive" : "text-secondary")}
-                >
-                  {st?.fail ? t("tools.searxFail") : seconds != null ? `${seconds.toFixed(2)}s` : ""}
-                </span>
-              )}
-              {st?.testing ? (
-                <Button variant="ghost" size="sm" disabled data-testid={`tools-searx-test-${i}`}>{t("tools.searxTesting")}</Button>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  data-testid={`tools-searx-test-${i}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void testSearx(url);
-                  }}
-                >
-                  {t("tools.searxTest")}
-                </Button>
-              )}
-              <button
-                type="button"
-                data-testid={`tools-searx-del-${i}`}
-                aria-label={`${url} ✕`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  searxDelRow(url);
-                }}
-                className="grid size-6 shrink-0 place-items-center rounded text-secondary transition-colors hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] hover:text-destructive"
-              >
-                <XIcon />
+            <div key={url} className="tl-sx-row" data-testid={`tools-searx-row-${i}`} data-state={on ? "on" : "off"} onClick={() => toggleSearxUrl(url)}>
+              <input type="checkbox" checked={on} readOnly tabIndex={-1} aria-label={url} />
+              <span className="u" title={url}>{url}</span>
+              <span data-testid={`tools-searx-sec-${i}`}>
+                {st?.testing ? <span className="tl-hint">{t("tools.searxTesting")}</span>
+                  : st?.fail ? <Tag tone="er">{t("tools.searxFail")}</Tag>
+                  : seconds != null ? <Tag tone="ok"><span className="num">{`${seconds.toFixed(2)}s`}</span></Tag>
+                  : <span className="tl-hint">{t("tools.searx.untested")}</span>}
+              </span>
+              <button type="button" className="wb-lnk" data-testid={`tools-searx-test-${i}`} disabled={st?.testing} onClick={(e) => { e.stopPropagation(); void searx.testOne(url); }}>
+                {st?.testing ? t("tools.searxTesting") : t("tools.searxTest")}
               </button>
+              <button type="button" className="tl-x" data-testid={`tools-searx-del-${i}`} aria-label={`${url} ✕`} onClick={(e) => { e.stopPropagation(); searx.delRow(url); }}>×</button>
             </div>
           );
         })}
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="tl-sx-add">
         <input
+          className="ins-in"
           data-testid="tools-searx-add"
-          value={searxAdd}
+          value={searx.add}
           placeholder="https://…"
-          onChange={(e) => setSearxAdd(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !isImeComposing(e)) searxAddUrl();
-          }}
-          className="h-8 flex-1 rounded-md border border-input bg-card px-2.5 font-mono text-sm outline-none transition-colors focus:border-primary"
+          aria-label={t("tools.searx.title")}
+          onChange={(e) => searx.setAdd(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !isImeComposing(e)) searx.addUrl(); }}
         />
-        <Button variant="outline" size="sm" data-testid="tools-searx-add-btn" onClick={searxAddUrl}>{t("tools.searxAdd")}</Button>
+        <button type="button" className="ins-btn g" data-testid="tools-searx-add-btn" onClick={searx.addUrl}>{t("tools.searxAdd")}</button>
       </div>
     </div>
   );
 
-  const searchCard = (
-    <section data-testid="mcp-tools-card-search" className="rounded-xl border border-border bg-card shadow-sm">
-      {cardHeader(
-        t("tools.card.search"),
-        switchRow("mcp-tools-enabled", search.enabled, () => setSearch((s) => ({ ...s, enabled: !s.enabled })), t("tools.enabled")),
-      )}
-      <div className="px-4 pb-4 pt-4">
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
-              {t("tools.sources.pool")}
+  return (
+    <section className="ins-s2" data-testid="mcp-tools-card-search">
+      <SectionHead
+        title={t("tools.card.search")}
+        hint={t("tools.search.hint")}
+        right={<>
+          {dirtyTag && <span data-testid="tools-dirty-search"><Tag tone="wr">{t("tools.unsaved.badge")}</Tag></span>}
+          {savedCard === "search" && !dirtyTag && <span data-testid="mcp-tools-saved"><Tag tone="ok">{t("tools.saved")}</Tag></span>}
+          {saveError && <span className="tl-hint" style={{ color: "var(--err)" }} data-testid="mcp-tools-save-error">{saveError}</span>}
+          <button type="button" className={dirtyTag ? "ins-btn" : "ins-btn g"} data-testid="mcp-tools-save" onClick={() => void onSave("search")}>{t("tools.saveCard")}</button>
+          <label className="wb-tgl">
+            {t("tools.enabled")}
+            <Switch data-testid="mcp-tools-enabled" checked={search.enabled} onCheckedChange={() => setSearch((s) => ({ ...s, enabled: !s.enabled }))} />
+          </label>
+        </>}
+      />
+      <div className={`tl-split${search.enabled ? "" : " off"}`}>
+        <div className="l">
+          <div className="tl-modebar">
+            <span className="tl-lbl">{t("tools.mode.label")}</span>
+            <div className="ins-seg" role="group" aria-label={t("tools.mode.label")}>
+              <button type="button" data-testid="tools-mode-sequential" data-state={search.mode === "sequential" ? "active" : "inactive"} aria-pressed={search.mode === "sequential"} onClick={() => setMode("sequential")}>{t("tools.mode.sequential")}</button>
+              <button type="button" data-testid="tools-mode-parallel" data-state={search.mode === "parallel" ? "active" : "inactive"} aria-pressed={search.mode === "parallel"} onClick={() => setMode("parallel")}>{t("tools.mode.parallel")}</button>
             </div>
-            {poolGroup(t("tools.sources.keyed"), sourceList.filter((s) => s.kind === "keyed"))}
-            {poolGroup(t("tools.sources.engines"), sourceList.filter((s) => s.kind === "engine"))}
+            <span className="tl-hint">{search.mode === "sequential" ? t("tools.mode.sequentialHint") : t("tools.mode.parallelHint")}</span>
           </div>
-          <div>
-            <div className="mb-2 text-sm font-semibold text-secondary">{t("tools.sources.enabled")}</div>
-            {search.sources.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-[var(--input)] px-4 py-4 text-center text-sm text-secondary">
-                {t("tools.sources.empty")}
-              </div>
-            ) : (
-              <SortableList
-                items={search.sources.map((id) => ({ id }))}
-                onReorder={(next) => setSearch((s) => ({ ...s, sources: next.map((x) => x.id) }))}
-                renderItem={(item, handle) => (
-                  <div className="rounded-lg border border-border bg-card transition-shadow">
-                    <div className="flex items-center gap-2 px-2.5 py-1.5">
-                      <button
-                        type="button"
-                        data-testid={`tools-src-grip-${item.id}`}
-                        aria-label={t("tools.sources.dragHandle")}
-                        className="cursor-grab touch-none text-secondary active:cursor-grabbing"
-                        ref={handle.ref}
-                        {...handle.attributes}
-                        {...handle.listeners}
-                      >
-                        <GripIcon />
-                      </button>
-                      <span className="grid size-5 place-items-center rounded bg-primary text-sm font-semibold text-primary-foreground">
-                        {search.sources.indexOf(item.id) + 1}
-                      </span>
-                      <b className="text-sm font-semibold">{sourceName(item.id)}</b>
-                      {keyedIds.has(item.id) && (
-                        <span className="rounded bg-[var(--accent-subtle)] px-1 text-sm text-primary">key</span>
-                      )}
-                      <span className="flex-1" />
-                      <button
-                        type="button"
-                        data-testid={`tools-src-remove-${item.id}`}
-                        aria-label={sourceName(item.id) + " ✕"}
-                        onClick={() => removeSource(item.id)}
-                        className="grid size-6 place-items-center rounded text-secondary transition-colors hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] hover:text-destructive"
-                      >
-                        <XIcon />
-                      </button>
+          {search.mode === "parallel" && keyedCount > 0 && (
+            <div className="wb-box wr" data-testid="tools-billing-warning"><div>{t("tools.billingWarning")}</div></div>
+          )}
+          <div className="tl-lbl" style={{ margin: "16px 0 4px" }}>{t("tools.sources.enabled")}</div>
+          <div className="tl-th">
+            <span /><span>#</span><span>{t("tools.col.source")}</span><span>{t("tools.col.key")}</span><span>{t("tools.col.last7")}</span><span />
+          </div>
+          {search.sources.length === 0 ? (
+            <div className="ins-empty" style={{ padding: "20px 0" }}>{t("tools.sources.empty")}</div>
+          ) : (
+            <SortableList
+              items={search.sources.map((id) => ({ id }))}
+              onReorder={(next) => setSearch((s) => ({ ...s, sources: next.map((x) => x.id) }))}
+              renderItem={(item, handle) => (
+                <div className="tl-row" data-testid={`tools-src-row-${item.id}`}>
+                  <button type="button" className="tl-grip" data-testid={`tools-src-grip-${item.id}`} aria-label={t("tools.sources.dragHandle")} ref={handle.ref} {...handle.attributes} {...handle.listeners}><GripIcon /></button>
+                  <b className="n num">{search.sources.indexOf(item.id) + 1}</b>
+                  <div className="tl-src"><b>{sourceName(item.id)}</b><small>{sub(item.id)}</small></div>
+                  {keyedIds.has(item.id) ? (
+                    <div className="tl-keys">
+                      {keysOf(item.id).map((k, i) => (
+                        <div key={i} className="tl-key" data-testid={`tools-key-row-${item.id}-${i}`}>
+                          <SecretInput
+                            inputTestId={`tools-key-input-${item.id}-${i}`}
+                            value={k}
+                            onChange={(v) => setKeys(item.id, keysOf(item.id).map((x, j) => (j === i ? v : x)))}
+                            revealed={revealed.has(`tools-key-input-${item.id}-${i}`)}
+                            onToggle={() => onToggleReveal(`tools-key-input-${item.id}-${i}`)}
+                            placeholder={t("tools.key.placeholder")}
+                          />
+                          <button type="button" className="tl-x" data-testid={`tools-key-del-${item.id}-${i}`} aria-label={`${item.id} key ${i + 1} ✕`} onClick={() => delKey(item.id, i)}>×</button>
+                        </div>
+                      ))}
+                      <div><button type="button" className="wb-lnk" data-testid={`tools-key-add-${item.id}`} onClick={() => addKey(item.id)}>{t("tools.key.add")}</button></div>
                     </div>
-                    {keyedIds.has(item.id) && keyRows(item.id)}
-                    {item.id === "searxng" && searxRow}
-                  </div>
-                )}
-              />
-            )}
+                  ) : (
+                    <span className="tl-hint">{t("tools.noKey")}</span>
+                  )}
+                  <span className="tl-hint">—</span>
+                  <span className="wb-act"><button type="button" className="dg" data-testid={`tools-src-remove-${item.id}`} aria-label={sourceName(item.id) + " ✕"} onClick={() => removeSource(item.id)}>{t("tools.remove")}</button></span>
+                </div>
+              )}
+            />
+          )}
+          <div className="tl-lbl" style={{ margin: "16px 0 0" }}>{t("tools.sources.pool")} <span style={{ fontWeight: 400 }} className="tl-hint">{t("tools.sources.poolHint")}</span></div>
+          <div className="tl-pool">
+            {sourceList.map((src) => {
+              const on = search.sources.includes(src.id);
+              return (
+                <button
+                  key={src.id}
+                  type="button"
+                  className="wb-chip sq"
+                  style={{ height: 28 }}
+                  data-testid={`tools-src-chip-${src.id}`}
+                  data-state={on ? "on" : "off"}
+                  aria-pressed={on}
+                  onClick={() => toggleSource(src.id)}
+                >
+                  {on ? <i /> : <span aria-hidden>+</span>}{sourceName(src.id)}
+                  <span style={{ fontWeight: 400 }}> · {src.kind === "keyed" ? t("tools.src.billed") : t("tools.src.noKey")}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
-
-        <div className="mt-3.5 flex items-center gap-3">
-          <div className="text-sm font-semibold">{t("tools.mode.label")}</div>
-          <div className="inline-flex rounded-lg border border-input bg-secondary p-0.5">
-            <button
-              type="button"
-              data-testid="tools-mode-sequential"
-              data-state={search.mode === "sequential" ? "active" : "inactive"}
-              onClick={() => setMode("sequential")}
-              className={cn(
-                "h-7 rounded-md px-3 text-sm font-medium transition-colors",
-                search.mode === "sequential" ? "bg-card text-primary shadow-sm" : "text-secondary",
-              )}
-            >
-              {t("tools.mode.sequential")}
-            </button>
-            <button
-              type="button"
-              data-testid="tools-mode-parallel"
-              data-state={search.mode === "parallel" ? "active" : "inactive"}
-              onClick={() => setMode("parallel")}
-              className={cn(
-                "h-7 rounded-md px-3 text-sm font-medium transition-colors",
-                search.mode === "parallel" ? "bg-card text-primary shadow-sm" : "text-secondary",
-              )}
-            >
-              {t("tools.mode.parallel")}
-            </button>
-          </div>
-          <span className="text-sm text-secondary">
-            {search.mode === "sequential" ? t("tools.mode.sequentialHint") : t("tools.mode.parallelHint")}
-          </span>
+        <div className="vl" />
+        <div className="r">
+          <div className="tl-lbl" style={{ marginBottom: 6 }}>{t("tools.flow.title")}</div>
+          {flow}
+          <div className="tl-hint" style={{ marginTop: 6 }}>{t("tools.flow.summary", { count: search.sources.length, keyed: keyedCount })}</div>
         </div>
-
-        {search.mode === "parallel" && search.sources.some((id) => keyedIds.has(id)) && (
-          <div data-testid="tools-billing-warning" className="mt-2 flex items-center gap-1.5 text-sm text-[var(--warning)]">
-            <span className="size-1.5 rounded-full bg-current" />
-            {t("tools.billingWarning")}
-          </div>
-        )}
-
-        <div className="mt-3.5">{flow}</div>
       </div>
-      {cardFooter("search", "mcp-tools-save")}
+      {searxOn && searxRows}
     </section>
   );
-  return searchCard;
 }

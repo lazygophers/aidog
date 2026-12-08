@@ -1,61 +1,51 @@
-// 抓网页卡（票 57-03 自 ToolsSection 拆出）：展示层，草稿由容器 hook 持有。
+// 抓网页区块：展示层，草稿由容器 hook 持有。
 import { useTranslation } from "react-i18next";
-import type { ReactNode } from "react";
-import { CardFooter, CardHeader, SwitchRow } from "./CardChrome";
+import { SectionHead, Tag } from "../../components/stats/insight";
+import { Switch } from "../../components/ui/switch";
 import type { ToolsCard, ToolsCardId } from "./useToolsCard";
+import "./tl.css";
 
 export type FetchDraft = { enabled: boolean; format: "markdown" | "html" | "text" };
 
-export function FetchCard({
-  card,
-  savedCard,
-  saveError,
-  onSave,
-}: {
+export function FetchCard({ card, savedCard, saveError, onSave }: {
   card: ToolsCard<FetchDraft>;
   savedCard: "" | ToolsCardId;
   saveError: string;
   onSave: (c: ToolsCardId) => void;
 }) {
   const { t } = useTranslation();
-  const fetchOn = card.draft.enabled;
-  const setFetchOn = (v: boolean | ((prev: boolean) => boolean)) =>
-    card.setDraft((d) => ({ ...d, enabled: typeof v === "function" ? v(d.enabled) : v }));
-  const fetchFormat = card.draft.format;
-  const setFetchFormat = (v: FetchDraft["format"]) => card.setDraft((d) => ({ ...d, format: v }));
-  const dirty = { search: false, fetch: card.dirty };
-  const cardFooter = (c: "search" | "fetch", saveTestId: string) => (
-    <CardFooter card={c} dirty={dirty[c]} savedCard={savedCard} saveError={saveError} saveCard={onSave} saveTestId={saveTestId} />
-  );
-  const cardHeader = (title: string, extra?: ReactNode) => <CardHeader title={title} extra={extra} />;
-  const switchRow = (testid: string, checked: boolean, onToggle: () => void, label: string) => (
-    <SwitchRow testid={testid} checked={checked} onToggle={onToggle} label={label} />
-  );
-
-  const fetchCard = (
-    <section data-testid="mcp-tools-card-fetch" className="rounded-xl border border-border bg-card shadow-sm">
-      {cardHeader(
-        t("tools.card.fetch"),
-        switchRow("mcp-tools-fetch-enabled", fetchOn, () => setFetchOn((v) => !v), t("tools.fetch.enabled")),
-      )}
-      <div className="flex flex-col gap-3 px-4 pb-4 pt-4">
-        <p className="text-sm text-secondary">{t("tools.fetch.desc")}</p>
-        <label className="flex items-center gap-2.5 text-sm">
-          {t("tools.fetch.format")}
-          <select
-            data-testid="tools-fetch-format"
-            value={fetchFormat}
-            onChange={(e) => setFetchFormat(e.target.value as "markdown" | "html" | "text")}
-            className="h-8 flex-1 rounded-md border border-input bg-card px-2.5 text-sm outline-none transition-colors focus:border-primary"
-          >
-            <option value="markdown">{t("tools.fetch.formatMarkdown")}</option>
-            <option value="html">{t("tools.fetch.formatHtml")}</option>
-            <option value="text">{t("tools.fetch.formatText")}</option>
-          </select>
-        </label>
+  const on = card.draft.enabled;
+  const fmt = card.draft.format;
+  const setFormat = (v: FetchDraft["format"]) => card.setDraft((d) => ({ ...d, format: v }));
+  const formats: [FetchDraft["format"], string][] = [
+    ["markdown", t("tools.fetch.formatMarkdown")],
+    ["html", t("tools.fetch.formatHtml")],
+    ["text", t("tools.fetch.formatText")],
+  ];
+  return (
+    <section className="ins-s2" data-testid="mcp-tools-card-fetch">
+      <SectionHead
+        title={t("tools.card.fetch")}
+        hint={t("tools.fetch.desc")}
+        right={<>
+          {card.dirty && <span data-testid="tools-dirty-fetch"><Tag tone="wr">{t("tools.unsaved.badge")}</Tag></span>}
+          {savedCard === "fetch" && !card.dirty && <span data-testid="mcp-tools-saved"><Tag tone="ok">{t("tools.saved")}</Tag></span>}
+          <button type="button" className={card.dirty ? "ins-btn" : "ins-btn g"} data-testid="tools-fetch-save" onClick={() => void onSave("fetch")}>{t("tools.saveCard")}</button>
+          <label className="wb-tgl">
+            {t("tools.fetch.enabled")}
+            <Switch data-testid="mcp-tools-fetch-enabled" checked={on} onCheckedChange={() => card.setDraft((d) => ({ ...d, enabled: !d.enabled }))} />
+          </label>
+        </>}
+      />
+      {saveError && savedCard !== "search" && <div className="wb-msg err" data-testid="mcp-tools-save-error-fetch">{saveError}</div>}
+      <div className={`tl-row2${on ? "" : " tl-off"}`}>
+        <span className="tl-lbl">{t("tools.fetch.format")}</span>
+        <div className="ins-seg" role="group" aria-label={t("tools.fetch.format")} data-testid="tools-fetch-format" data-value={fmt}>
+          {formats.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={fmt === id} data-state={fmt === id ? "active" : "inactive"} data-testid={`tools-fetch-format-${id}`} onClick={() => setFormat(id)}>{label}</button>
+          ))}
+        </div>
       </div>
-      {cardFooter("fetch", "tools-fetch-save")}
     </section>
   );
-  return fetchCard;
 }

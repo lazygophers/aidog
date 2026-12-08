@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router";
-import { fireEvent, render, screen, waitFor } from "../test/render";
+import { act, fireEvent, render, screen, waitFor } from "../test/render";
 
 const market = vi.hoisted(() => ({
   list: vi.fn(),
@@ -10,6 +10,7 @@ const market = vi.hoisted(() => ({
   catalogAll: vi.fn(),
   install: vi.fn(),
   preview: vi.fn(),
+  refresh: vi.fn(),
 }));
 vi.mock("../services/api/pluginMarket", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/api/pluginMarket")>()),
@@ -71,13 +72,15 @@ describe("PlatformPlugins 路由", () => {
   it("无 tab 段 replace 到 installed", async () => {
     renderAt("/platform-plugins");
     await waitFor(() => expect(loc()).toBe("/platform-plugins/installed"));
-    expect(screen.getByTestId("plugins-tab-installed").getAttribute("data-state")).toBe("active");
+    expect(screen.getByTestId("plugins-tab-installed").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("深链直达 catalog 与市场详情", async () => {
+  it("旧 catalog 深链并入插件市场 tab：来源市场与可用插件同页", async () => {
     renderAt("/platform-plugins/catalog");
     await screen.findByTestId("catalog-tab");
-    expect(screen.getByTestId("plugins-tab-catalog").getAttribute("data-state")).toBe("active");
+    await screen.findByTestId("markets-tab");
+    expect(screen.getByTestId("plugins-tab-markets").getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByTestId("plugins-tab-catalog")).toBeNull();
   });
 
   it("点 tab 切换写进网址", async () => {
@@ -192,7 +195,7 @@ describe("PlatformPlugins 插件市场", () => {
     expect(screen.getByTestId("market-builtin-official")).toBeTruthy();
     expect(screen.queryByTestId("market-remove-official")).toBeNull();
     expect(screen.getByTestId("market-remove-m1abc")).toBeTruthy();
-    expect(screen.getByTestId("market-count-m1abc").textContent).toContain("plugins.market.pluginCount");
+    expect(screen.getByTestId("market-count-m1abc").textContent).toBe(String(MARKETS[1].plugin_count));
   });
 
   it("进详情写网址，详情列出该市场插件，返回回到列表", async () => {
@@ -212,10 +215,21 @@ describe("PlatformPlugins 插件市场", () => {
   });
 });
 
+describe("PlatformPlugins 页头刷新", () => {
+  it("刷新先让清单缓存过期，再让市场区块重读", async () => {
+    market.refresh.mockResolvedValue(1);
+    renderAt("/platform-plugins/markets");
+    await screen.findByTestId("market-card-official");
+    const before = market.list.mock.calls.length;
+    fireEvent.click(screen.getByTestId("plugins-refresh"));
+    await waitFor(() => expect(market.refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(market.list.mock.calls.length).toBeGreaterThan(before));
+    expect(market.catalogAll).toHaveBeenCalled();
+  });
+});
+
 describe("PlatformPlugins 添加按钮", () => {
   const openMenu = async (itemId: string) => {
-    const btn = await screen.findByTestId("plugins-add");
-    fireEvent.keyDown(btn, { key: "Enter" });
     fireEvent.click(await screen.findByTestId(itemId));
   };
 
@@ -259,18 +273,18 @@ describe("平台插件页评审修复", () => {
     expect(page.querySelector("h2")).toBeNull();
   });
 
-  it("F2 添加菜单项带图标", async () => {
+  it("F2 页头直接放「添加插件市场」「从本地导入」两个按钮，不再是下拉菜单", async () => {
     renderAt("/platform-plugins/installed");
-    fireEvent.keyDown(await screen.findByTestId("plugins-add"), { key: "Enter" });
-    const item = await screen.findByTestId("plugins-add-market");
-    expect(item.querySelector("svg")).not.toBeNull();
+    expect((await screen.findByTestId("plugins-add-market")).tagName).toBe("BUTTON");
+    expect(screen.getByTestId("plugins-add-sideload").tagName).toBe("BUTTON");
+    expect(screen.queryByTestId("plugins-add")).toBeNull();
   });
 
   it("F3 验真等级是行首信任标识，带 data-verify", async () => {
     renderAt("/platform-plugins/catalog");
     await screen.findByTestId("market-row-official:alpha");
     expect(screen.getByTestId("market-row-verify-m1abc:beta").getAttribute("data-verify")).toBe("sha256_only");
-    expect(screen.getByTestId("market-row-verify-official:alpha").querySelector("svg")).not.toBeNull();
+    expect(screen.getByTestId("market-row-verify-official:alpha").className).toContain("ins-tag");
   });
 
   it("F4/F12 安装先弹确认；确认后本行显示安装中且只禁本行；成功后提示并可跳到 AI 平台", async () => {
@@ -386,7 +400,9 @@ describe("平台插件页评审修复", () => {
     expect(available.querySelector('[data-testid="market-row-official:eps"]')).toBeNull();
     expect(available.querySelector('[data-testid="market-row-m1abc:beta"]')).not.toBeNull();
     fireEvent.click(screen.getByTestId("catalog-filter-verify-all"));
-    fireEvent.click(screen.getByTestId("catalog-filter-market-official"));
+    fireEvent.keyDown(screen.getByTestId("catalog-more"), { key: "Enter" });
+    fireEvent.click(await screen.findByTestId("catalog-more-filter-market-official"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     expect(available.querySelector('[data-testid="market-row-m1abc:beta"]')).toBeNull();
     expect(available.querySelector('[data-testid="market-row-official:eps"]')).not.toBeNull();
   });
@@ -405,7 +421,6 @@ describe("平台插件页评审修复", () => {
 
   it("F6 添加市场：http 要勾选确认、地址无效禁提交、无公钥警示", async () => {
     renderAt("/platform-plugins/installed");
-    fireEvent.keyDown(await screen.findByTestId("plugins-add"), { key: "Enter" });
     fireEvent.click(await screen.findByTestId("plugins-add-market"));
     const url = await screen.findByTestId("market-url");
     expect(screen.queryByTestId("market-pubkey-warn")).not.toBeNull();
@@ -424,8 +439,6 @@ describe("平台插件页评审修复", () => {
 
 describe("平台插件页评审修复（乙）", () => {
   const openMenu = async (itemId: string) => {
-    const btn = await screen.findByTestId("plugins-add");
-    fireEvent.keyDown(btn, { key: "Enter" });
     fireEvent.click(await screen.findByTestId(itemId));
   };
   const preview = (over: Record<string, unknown> = {}) => ({

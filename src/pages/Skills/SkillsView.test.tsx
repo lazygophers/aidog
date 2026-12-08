@@ -95,11 +95,24 @@ describe("SkillsView — header 按钮", () => {
     expect(s.refreshInstalled).toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("skills-update-all"));
     expect(s.handleUpdate).toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId("skills-uninstall-all"));
-    expect(s.setConfirmUninstall).toHaveBeenCalledWith(true);
-    // 批量卸载按钮仅在有勾选时出现
+    // 批量卸载按钮仅在有勾选时出现；对齐配置 / 卸载全部不在主版面
     expect(screen.queryByTestId("skills-uninstall-selected")).toBeNull();
-    fireEvent.click(screen.getByTestId("skills-align"));
+    expect(screen.queryByTestId("skills-align")).toBeNull();
+    expect(screen.queryByTestId("skills-uninstall-all")).toBeNull();
+  });
+
+  it("对齐配置 / 卸载全部收在更多菜单", () => {
+    const s = makeData();
+    render(<SkillsView s={s} />);
+    fireEvent.keyDown(screen.getByTestId("skills-more"), { key: "Enter" });
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByTestId("skills-more-uninstall-all"));
+    vi.runAllTimers();
+    expect(s.setConfirmUninstall).toHaveBeenCalledWith(true);
+    fireEvent.keyDown(screen.getByTestId("skills-more"), { key: "Enter" });
+    fireEvent.click(screen.getByTestId("skills-more-align"));
+    vi.runAllTimers();
+    vi.useRealTimers();
     expect(s.setAlignOpen).toHaveBeenCalledWith(true);
   });
 

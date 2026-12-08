@@ -41,7 +41,6 @@ const SOURCE_LIST = [
   { id: "searxng", kind: "engine", needs_key: false, default_on: true, billing: "free" },
 ];
 
-const railItem = (id: string) => screen.getByTestId(`tools-rail-${id}`);
 const statusPill = (tool: string) => screen.getByTestId(`tools-status-${tool}`);
 const statusOf = (tool: string) => statusPill(tool).getAttribute("data-state");
 
@@ -108,7 +107,7 @@ describe("toolStatus 纯函数", () => {
 });
 
 describe("ToolsSection 总控台", () => {
-  it("rail 三态：搜索已配置（sources 有引擎）/ 抓网页已停用；生图卡已移除（票 08）", async () => {
+  it("页头状态三态：搜索已配置（sources 有引擎）/ 抓网页已停用；生图卡已移除（票 08）", async () => {
     seed({
       search: { enabled: true, sources: ["ddg"], mode: "parallel", services: {}, searxng_base_urls: [] },
       fetch: { enabled: false },
@@ -116,11 +115,10 @@ describe("ToolsSection 总控台", () => {
     render(<ToolsSection />);
     await waitFor(() => expect(statusOf("web_search")).toBe("configured"));
     expect(statusOf("web_fetch")).toBe("disabled");
-    expect(screen.queryByTestId("tools-rail-generate_image")).toBeNull();
-    expect(railItem("web_search").getAttribute("data-state")).toBe("configured");
+    expect(screen.queryByTestId("tools-status-generate_image")).toBeNull();
   });
 
-  it("执行路径图随模式与停用切换（草稿即时生效）；rail 状态按已存值，保存后才翻转", async () => {
+  it("执行路径图随模式与停用切换（草稿即时生效）；页头状态按已存值，保存后才翻转", async () => {
     seed({
       search: { enabled: true, sources: ["ddg", "google"], mode: "sequential", services: {}, searxng_base_urls: [] },
     });
@@ -132,7 +130,7 @@ describe("ToolsSection 总控台", () => {
     expect(sw.getAttribute("data-state")).toBe("checked");
     fireEvent.click(sw);
     expect(screen.getByTestId("tools-flow").getAttribute("data-state")).toBe("off");
-    // rail 状态按已存配置算：未保存前仍是 configured
+    // 页头状态按已存配置算：未保存前仍是 configured
     expect(statusOf("web_search")).toBe("configured");
     fireEvent.click(screen.getByTestId("mcp-tools-save"));
     await waitFor(() => expect(statusOf("web_search")).toBe("disabled"));
@@ -184,7 +182,6 @@ describe("ToolsSection 总控台", () => {
     });
     render(<ToolsSection />);
     await waitFor(() => expect(statusOf("web_fetch")).toBe("configured"));
-    fireEvent.click(railItem("web_fetch")); // 方向 A：右侧单卡，先在 rail 选中抓网页
     fireEvent.click(screen.getByTestId("mcp-tools-fetch-enabled"));
     fireEvent.click(screen.getByTestId("tools-fetch-save"));
     await waitFor(() => {
@@ -196,18 +193,17 @@ describe("ToolsSection 总控台", () => {
     });
   });
 
-  it("抓网页卡返回格式选择器：加载已存格式、改选后保存写出 format", async () => {
+  it("抓网页区块返回格式分段控件：加载已存格式、改选后保存写出 format", async () => {
     seed({
       fetch: { enabled: true, format: "text" },
     });
     render(<ToolsSection />);
     await waitFor(() => expect(statusOf("web_fetch")).toBe("configured"));
-    fireEvent.click(railItem("web_fetch"));
-    const sel = screen.getByTestId("tools-fetch-format") as HTMLSelectElement;
-    // 加载：已存 text → 选择器显示 text
-    expect(sel.value).toBe("text");
+    // 加载：已存 text → 分段控件选中 text
+    expect(screen.getByTestId("tools-fetch-format").getAttribute("data-value")).toBe("text");
+    expect(screen.getByTestId("tools-fetch-format-text").getAttribute("data-state")).toBe("active");
     // 改选 html → 保存写出 { enabled: true, format: "html" }
-    fireEvent.change(sel, { target: { value: "html" } });
+    fireEvent.click(screen.getByTestId("tools-fetch-format-html"));
     fireEvent.click(screen.getByTestId("tools-fetch-save"));
     await waitFor(() => {
       const next = h.set.mock.calls[0][2] as any;
@@ -283,7 +279,7 @@ describe("ToolsSection 总控台", () => {
 
   it("generate_video 与「未验证」标记不出现；生图卡已移除（票 08），搜索卡保存不含 video 字段写出", async () => {
     render(<ToolsSection />);
-    await waitFor(() => expect(screen.getByTestId("tools-rail-web_search")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("tools-status-web_search")).toBeTruthy());
     expect(screen.queryByTestId(/video/i)).toBeNull();
     expect(screen.queryByTestId("tools-rail-generate_image")).toBeNull();
     expect(JSON.stringify(document.body.textContent)).not.toContain("generate_video");
@@ -420,8 +416,7 @@ describe("ToolsSection 总控台", () => {
   it("一键写入本机 agent：成功 / 失败展示结果", async () => {
     m.selfInstall.mockResolvedValue({ name: "aidog", url: "http://127.0.0.1:9890/mcp", agents: ["claude-code", "codex"] });
     render(<ToolsSection />);
-    await waitFor(() => expect(screen.getByTestId("tools-rail-install")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("tools-rail-install"));
+    await waitFor(() => expect(screen.getByTestId("mcp-tools-install")).toBeTruthy());
     fireEvent.click(screen.getByTestId("mcp-tools-install"));
     const res = await screen.findByTestId("mcp-tools-install-result");
     expect(res).toHaveTextContent("tools.installed");

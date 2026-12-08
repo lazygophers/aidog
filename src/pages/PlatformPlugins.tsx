@@ -1,19 +1,36 @@
-// 平台插件页（侧栏一级）：已安装 / 插件清单 / 插件市场三 tab，tab 与已安装包 / 市场详情写进网址
-// （/platform-plugins/<tab>[/<包 id 或市场 id>]）；页头「添加来源」按钮含「添加插件市场」「导入本地插件包」两项。
-// 页标题由外壳顶栏显示，页内不再重复；页根按语言设 dir，阿拉伯语下整页镜像。
-import { FileUp, Plus, Store } from "lucide-react";
-import { useState } from "react";
+// 平台插件页（侧栏一级）：已安装 / 插件市场两 tab（旧 /catalog 网址并入插件市场），tab 与已安装包 / 市场详情写进网址
+// （/platform-plugins/<tab>[/<包 id 或市场 id>]）；页头「添加插件市场」「从本地导入」两个按钮，「刷新」强制重读市场清单。
+// 版面照 J3 扩展与工作台稿：页头 + 分段 tab + 四格读数条 + 细线表格。页根按语言设 dir，阿拉伯语下整页镜像。
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "../components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { InsightPage, PageHead, Readouts, Seg } from "../components/stats/insight";
+import { pluginMarketApi } from "../services/api/pluginMarket";
+import { pluginPackagesApi } from "../services/api/pluginPackages";
+import type { PluginPackageSummary } from "../services/api/types/generated/PluginPackageSummary";
 import { usePageTab } from "../utils/pageTabs";
-import { PRIMARY_DARK } from "./plugins/marketUtil";
 import { PluginPackages } from "./PluginPackages";
 import { AddMarketDialog } from "./plugins/AddMarketDialog";
 import { CatalogTab } from "./plugins/CatalogTab";
 import { MarketsTab } from "./plugins/MarketsTab";
 import { SideloadDialog } from "./plugins/SideloadDialog";
+import "./plugins/pl.css";
+
+/** 读数条数据：包列表 + 启动检查记录的可更新项 + 逐包自动更新开关；任一读取失败按空处理。 */
+function usePluginStats(reloadKey: number) {
+  const [packages, setPackages] = useState<PluginPackageSummary[]>([]);
+  const [updates, setUpdates] = useState(0);
+  const [auto, setAuto] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try { const l = await pluginPackagesApi.list(); if (live) setPackages(l); } catch { /* 读数留空 */ }
+      try { const u = await pluginMarketApi.updatesAvailable(); if (live) setUpdates(u.length); } catch { /* 读数留空 */ }
+      try { const a = await pluginMarketApi.autoUpdateList(); if (live) setAuto(a.length); } catch { /* 读数留空 */ }
+    })();
+    return () => { live = false; };
+  }, [reloadKey]);
+  return { packages, updates, auto };
+}
 
 export function PlatformPlugins() {
   const { t, i18n } = useTranslation();
@@ -21,61 +38,98 @@ export function PlatformPlugins() {
   const [dialog, setDialog] = useState<"market" | "sideload" | null>(null);
   // 任一处安装 / 添加 / 删除市场后自增，通知清单与市场 tab 重拉。
   const [reloadKey, setReloadKey] = useState(0);
-  const bump = () => setReloadKey((k) => k + 1);
-  // 菜单项 onSelect 里延后开弹窗：菜单关闭与弹窗挂载错开（CLAUDE.md「Radix 菜单项切换视图」）。
-  const open = (d: "market" | "sideload") => setTimeout(() => setDialog(d), 0);
+  const bump = useCallback(() => setReloadKey((k) => k + 1), []);
+  const [refreshing, setRefreshing] = useState(false);
+  const { packages, updates, auto } = usePluginStats(reloadKey);
+  // 旧网址 /catalog 并入插件市场 tab。
+  const view = tab === "installed" ? "installed" : "markets";
+  const detailing = sub !== undefined;
+
+  // 强制刷新：清单缓存全部标记过期后让两个市场区块重读，绕过 24 小时有效期。
+  const refresh = async () => {
+    setRefreshing(true);
+    try { await pluginMarketApi.refresh(); } catch { /* 失败时仍重读，区块自己展示错误 */ } finally {
+      setRefreshing(false);
+      bump();
+    }
+  };
+
+  const bySource = (s: string) => packages.filter((p) => p.install_source === s).length;
+  const marketPkgs = packages.filter((p) => p.install_source === "official_catalog" || p.install_source === "market").length;
+  const platformCodes = new Set(packages.filter((p) => p.enabled).flatMap((p) => p.platforms));
 
   return (
-    <div dir={i18n.dir()} className="flex flex-1 flex-col gap-4 p-5" data-testid="plugins-page">
-      <div className="flex items-center justify-end gap-3">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" className={PRIMARY_DARK} data-testid="plugins-add"><Plus />{t("plugins.addMenu.title")}</Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-56">
-            <DropdownMenuItem data-testid="plugins-add-market" className="gap-2 py-2" onSelect={() => open("market")}>
-              <Store className="size-4 shrink-0" aria-hidden="true" />{t("plugins.addMenu.market")}
-            </DropdownMenuItem>
-            <DropdownMenuItem data-testid="plugins-add-sideload" className="gap-2 py-2" onSelect={() => open("sideload")}>
-              <FileUp className="size-4 shrink-0" aria-hidden="true" />{t("plugins.addMenu.sideload")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+    <InsightPage flat>
+      <div dir={i18n.dir()} data-testid="plugins-page">
+        <PageHead title={t("nav.platformPlugins")} sub={t("plugins.platformDesc")}>
+          <button type="button" className="ins-btn g" data-testid="plugins-refresh" disabled={refreshing} onClick={() => void refresh()}>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" /><path d="M13.5 2.5v3h-3" /></svg>
+            {t("plugins.market.refresh")}
+          </button>
+          <button type="button" className="ins-btn g" data-testid="plugins-add-market" onClick={() => setDialog("market")}>
+            <span aria-hidden>+</span>{t("plugins.addMenu.market")}
+          </button>
+          <button type="button" className="ins-btn" data-testid="plugins-add-sideload" onClick={() => setDialog("sideload")}>
+            {t("plugins.addMenu.sideload")}
+          </button>
+        </PageHead>
+        <div className="ins-fb">
+          <Seg
+            tabs
+            value={view}
+            onChange={(v) => setTab(v)}
+            options={[
+              { id: "installed", label: <>{t("plugins.tab.installed")} <span className="num">{packages.length}</span></>, testId: "plugins-tab-installed" },
+              { id: "markets", label: t("plugins.tab.markets"), testId: "plugins-tab-markets" },
+            ]}
+          />
+        </div>
+        {!detailing && (
+          <Readouts
+            testId="plugins-readouts"
+            items={[
+              { key: "installed", label: t("plugins.ro.installed"), value: packages.length, sub: t("plugins.ro.installedSub", { builtin: bySource("builtin"), market: marketPkgs, sideload: bySource("sideload") }) },
+              { key: "platforms", label: t("plugins.ro.platforms"), value: platformCodes.size, sub: t("plugins.ro.platformsSub") },
+              { key: "updates", label: t("plugins.ro.updates"), value: updates, sub: t("plugins.ro.updatesSub") },
+              { key: "auto", label: t("plugins.ro.auto"), value: `${auto} / ${marketPkgs}`, display: true, sub: t("plugins.ro.autoSub") },
+            ]}
+          />
+        )}
+        <div className="ins-s2">
+          {view === "installed" ? (
+            <PluginPackages
+              reloadKey={reloadKey}
+              detailId={tab === "installed" ? sub : undefined}
+              onOpen={(id) => setTab("installed", id)}
+              onBack={() => setTab("installed")}
+              onOpenMarket={(id) => setTab("markets", id)}
+            />
+          ) : (
+            <>
+              <MarketsTab
+                detailId={sub}
+                reloadKey={reloadKey}
+                onOpen={(id) => setTab("markets", id)}
+                onBack={() => setTab("markets")}
+                onChanged={bump}
+                onOpenInstalled={(id) => setTab("installed", id)}
+              />
+              {!detailing && (
+                <div className="ins-s2">
+                  <CatalogTab reloadKey={reloadKey} onInstalled={bump} onOpenInstalled={(id) => setTab("installed", id)} />
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
-      <Tabs value={tab} onValueChange={(v) => setTab(v)}>
-        <TabsList className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">
-          <TabsTrigger value="installed" data-testid="plugins-tab-installed">{t("plugins.tab.installed")}</TabsTrigger>
-          <TabsTrigger value="catalog" data-testid="plugins-tab-catalog">{t("plugins.tab.catalog")}</TabsTrigger>
-          <TabsTrigger value="markets" data-testid="plugins-tab-markets">{t("plugins.tab.markets")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="installed">
-          <PluginPackages
-            reloadKey={reloadKey}
-            detailId={tab === "installed" ? sub : undefined}
-            onOpen={(id) => setTab("installed", id)}
-            onBack={() => setTab("installed")}
-            onOpenMarket={(id) => setTab("markets", id)}
-          />
-        </TabsContent>
-        <TabsContent value="catalog"><CatalogTab reloadKey={reloadKey} onInstalled={bump} onOpenInstalled={(id) => setTab("installed", id)} /></TabsContent>
-        <TabsContent value="markets">
-          <MarketsTab
-            detailId={sub}
-            reloadKey={reloadKey}
-            onOpen={(id) => setTab("markets", id)}
-            onBack={() => setTab("markets")}
-            onChanged={bump}
-            onOpenInstalled={(id) => setTab("installed", id)}
-          />
-        </TabsContent>
-      </Tabs>
       <AddMarketDialog
         open={dialog === "market"}
         onOpenChange={(o) => !o && setDialog(null)}
         onAdded={(m) => { bump(); setTab("markets", m.id); }}
       />
       <SideloadDialog open={dialog === "sideload"} onOpenChange={(o) => !o && setDialog(null)} onInstalled={bump} />
-    </div>
+    </InsightPage>
   );
 }
 export default PlatformPlugins;

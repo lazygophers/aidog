@@ -2,14 +2,12 @@
 // Claude：文件夹 / git / marketplace 安装 → 拆包分发到 agent 自己的位置；
 // Codex：经 codex CLI 管理 plugin / marketplace，操作后后端回传新列表。
 // 平台插件页见 PlatformPlugins.tsx。tab（claude / codex）写进网址 /plugins/<tab>。
+// 版面照 J3 扩展与工作台稿：页头 + 分段 tab + 安装区 + 细线表格（插件 / 启用 / 携带内容 / 分发给 / 操作）。
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "../components/ui/badge";
-import { Button } from "../components/ui/button";
-import { Checkbox } from "../components/ui/checkbox";
-import { Input } from "../components/ui/input";
 import { Switch } from "../components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { InsightPage, PageHead, SectionHead, Seg, TableWrap, Tag } from "../components/stats/insight";
+import { AgentChip, Av } from "./Mcp/wb";
 import { usePageTab } from "../utils/pageTabs";
 import { listen } from "../services/transport";
 import {
@@ -20,10 +18,14 @@ import {
   type CodexPluginsView,
   type PluginNote,
 } from "../services/api/plugins";
+import "./plugins/pl.css";
+
+const AGENT_LABEL: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex" };
+const AGENT_LIST = ["claude-code", "codex"] as const;
 
 export function Plugins() {
   const { tab, setTab } = usePageTab("plugins");
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [claude, setClaude] = useState<ClaudePluginView[]>([]);
   const [codex, setCodex] = useState<CodexPluginsView | null>(null);
   const [error, setError] = useState("");
@@ -99,254 +101,306 @@ export function Plugins() {
   const codexAction = (fn: () => Promise<CodexPluginsView>) =>
     run(async () => setCodex(await fn()));
 
+  const claudeIsTab = tab !== "codex";
+  const shown = claudeIsTab ? "claude" : "codex";
+  const rowKey = (p: ClaudePluginView) => (p.external
+    ? `${p.name}-${p.scope}${p.projectPath ? `-${encodeURIComponent(p.projectPath)}` : ""}`
+    : p.name);
+
   return (
-    <div className="flex flex-1 flex-col gap-4 p-5" data-testid="plugins-page">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">{t("plugins.title")}</h2>
-          <p className="text-sm text-muted-foreground">{t("plugins.desc")}</p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          data-testid="plugins-refresh"
-          disabled={busy}
-          onClick={() => void run(refreshClaude)}
-        >
+    <InsightPage testId="plugins-page" flat>
+      <PageHead title={t("plugins.title")} sub={t("plugins.desc")}>
+        <button type="button" className="ins-btn g" data-testid="plugins-refresh" disabled={busy} onClick={() => void run(refreshClaude)}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" /><path d="M13.5 2.5v3h-3" /></svg>
           {t("plugins.refresh")}
-        </Button>
-      </div>
-      {error && <p className="text-sm text-destructive" data-testid="plugins-error">{error}</p>}
-      {warnings.length > 0 && <div className="text-sm text-muted-foreground" data-testid="plugins-warnings">
-        {warnings.map((w, i) => <p key={i}>{noteText(w)}</p>)}
+        </button>
+      </PageHead>
+      {error && <div className="wb-msg err" role="alert" data-testid="plugins-error">{error}</div>}
+      {warnings.length > 0 && <div className="wb-box nt" data-testid="plugins-warnings">
+        <div>{warnings.map((w, i) => <p key={i}>{noteText(w)}</p>)}</div>
       </div>}
-      <Tabs value={tab} onValueChange={(v) => setTab(v)}>
-        <TabsList>
-          <TabsTrigger value="claude" data-testid="plugins-tab-claude">Claude Code</TabsTrigger>
-          <TabsTrigger value="codex" data-testid="plugins-tab-codex">Codex</TabsTrigger>
-        </TabsList>
-        <TabsContent value="claude" className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2 rounded-md border p-3">
-            <div className="flex items-end gap-2">
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm" htmlFor="claude-plugin-source">
-                {t("plugins.claudeSource")}
-                <Input
-                  id="claude-plugin-source"
-                  data-testid="claude-plugin-source"
-                  value={source}
-                  onChange={(e) => { setSource(e.target.value); setCandidates(null); setSelected([]); }}
-                />
-              </label>
-              <Button
-                type="button"
-                variant="outline"
-                data-testid="claude-plugin-probe"
-                disabled={busy || !source.trim()}
-                onClick={() => void run(async () => {
-                  const c = await pluginsApi.claudeProbe(source.trim());
-                  setCandidates(c);
-                  setSelected(c.filter((p) => !p.installed).map((p) => p.name));
-                })}
-              >
-                {t("plugins.claudeProbe")}
-              </Button>
-            </div>
-            {/* Radix Tabs renders dir="ltr" (no DirectionProvider); legends take the UI direction themselves. */}
-            {candidates !== null && <>
-              <fieldset className="flex flex-col gap-1">
-                <legend dir={i18n.dir()} className="w-full text-start text-sm font-medium" data-testid="claude-plugin-legend-probe">{t("plugins.claudeProbe")}</legend>
-                {candidates.map((c) => {
-                  const id = `claude-plugin-candidate-${c.name}`;
-                  return <div key={c.name} className="flex min-h-11 items-center gap-2 text-sm">
-                    <Checkbox
+      <div className="ins-fb">
+        <Seg
+          tabs
+          value={shown}
+          onChange={(v) => setTab(v)}
+          options={[
+            { id: "claude", label: <>Claude Code <span className="num">{claude.length}</span></>, testId: "plugins-tab-claude" },
+            { id: "codex", label: <>Codex <span className="num">{codex?.installed.length ?? 0}</span></>, testId: "plugins-tab-codex" },
+          ]}
+        />
+      </div>
+
+      {shown === "claude" && <>
+        <div className="ins-s2">
+          <SectionHead title={t("plugins.addPlugin")} hint={t("plugins.claudeSource")} />
+          <div className="pl-src">
+            <input
+              className="ins-in mono"
+              aria-label={t("plugins.claudeSource")}
+              data-testid="claude-plugin-source"
+              value={source}
+              onChange={(e) => { setSource(e.target.value); setCandidates(null); setSelected([]); }}
+            />
+            <button
+              type="button"
+              className="ins-btn"
+              data-testid="claude-plugin-probe"
+              disabled={busy || !source.trim()}
+              onClick={() => void run(async () => {
+                const c = await pluginsApi.claudeProbe(source.trim());
+                setCandidates(c);
+                setSelected(c.filter((p) => !p.installed).map((p) => p.name));
+              })}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
+              {t("plugins.claudeProbe")}
+            </button>
+          </div>
+          {candidates !== null && (
+            <div className="pl-cand" data-testid="claude-plugin-candidates">
+              <div className="sr-only" data-testid="claude-plugin-legend-probe">{t("plugins.claudeProbe")}</div>
+              {candidates.map((c) => {
+                const id = `claude-plugin-candidate-${c.name}`;
+                return (
+                  <label key={c.name} htmlFor={id} className="pl-cand-row">
+                    <input
+                      type="checkbox"
                       id={id}
                       data-testid={id}
                       checked={selected.includes(c.name)}
-                      onCheckedChange={(on) => setSelected(on ? [...selected, c.name] : selected.filter((n) => n !== c.name))}
+                      onChange={(e) => setSelected(e.target.checked ? [...selected, c.name] : selected.filter((n) => n !== c.name))}
                     />
-                    <label htmlFor={id} className="flex min-h-11 min-w-0 items-center gap-2">
-                      <span className="font-mono">{c.name}</span>
-                      {c.description && <span className="truncate text-muted-foreground">{c.description}</span>}
-                      {c.version && <Badge variant="outline">v{c.version}</Badge>}
-                      {c.installed && <Badge variant="outline">{t("plugins.claudeAlreadyInstalled")}</Badge>}
-                    </label>
-                  </div>;
-                })}
-                {candidates.length === 0 && <p className="text-sm text-muted-foreground">{t("plugins.claudeNoCandidates")}</p>}
-              </fieldset>
-              <fieldset className="flex flex-wrap items-center gap-4 text-sm">
-                <legend dir={i18n.dir()} className="w-full text-start text-sm font-medium" data-testid="claude-plugin-legend-agents">{t("plugins.claudeAgents")}</legend>
-                {["claude-code", "codex"].map((a) => {
-                  const id = `claude-plugin-install-agent-${a}`;
-                  return <div key={a} className="flex min-h-11 items-center gap-2">
-                    <Checkbox
-                      id={id}
-                      data-testid={id}
-                      checked={installAgents.includes(a)}
-                      onCheckedChange={(on) => setInstallAgents(on ? [...installAgents, a] : installAgents.filter((x) => x !== a))}
+                    <b className="mono">{c.name}</b>
+                    <span className="pl-d">{c.description}</span>
+                    {c.version && <Tag mono>v{c.version}</Tag>}
+                    {c.installed && <Tag tone="ok">{t("plugins.claudeAlreadyInstalled")}</Tag>}
+                  </label>
+                );
+              })}
+              {candidates.length === 0 && <div className="ins-empty">{t("plugins.claudeNoCandidates")}</div>}
+              <div className="pl-cand-ft">
+                <span className="sr-only" data-testid="claude-plugin-legend-agents">{t("plugins.claudeAgents")}</span>
+                <small>{t("plugins.claudeAgents")}</small>
+                <span className="wb-ag">
+                  {AGENT_LIST.map((a) => (
+                    <AgentChip
+                      key={a}
+                      code={AGENT_LABEL[a]}
+                      on={installAgents.includes(a)}
+                      testId={`claude-plugin-install-agent-${a}`}
+                      onClick={() => setInstallAgents(installAgents.includes(a) ? installAgents.filter((x) => x !== a) : [...installAgents, a])}
                     />
-                    <label htmlFor={id}>{a === "claude-code" ? "Claude Code" : "Codex"}</label>
-                  </div>;
-                })}
-              </fieldset>
-              <Button
-                type="button"
-                data-testid="claude-plugin-install"
-                disabled={busy || selected.length === 0}
-                onClick={() => void run(async () => {
-                  applyClaude(await pluginsApi.claudeInstall(source.trim(), installAgents, selected));
-                  setCandidates(null);
-                  setSelected([]);
-                })}
-              >
-                {t("plugins.addPlugin")}
-              </Button>
-            </>}
-          </div>
-          {claude.length === 0 && <p className="text-sm text-muted-foreground">{t("plugins.emptyClaude")}</p>}
-          {claude.map((p) => {
-            const rowId = p.external
-              ? `${p.name}-${p.scope}${p.projectPath ? `-${encodeURIComponent(p.projectPath)}` : ""}`
-              : p.name;
-            return (
-            <div key={rowId} data-testid={`plugin-row-${rowId}`} className="flex flex-col gap-2 rounded-md border p-3">
-              <div className="flex items-center gap-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-medium">{p.name}</span>
-                    <Badge variant="outline">{p.on ? t("plugins.enabled") : t("plugins.disabled")}</Badge>
-                    <Badge variant="outline" data-testid={`plugin-origin-${rowId}`}>{t(p.external ? "plugins.originClaude" : "plugins.originAidog")}</Badge>
-                    {p.scope && <Badge variant="outline" data-testid={`plugin-scope-${rowId}`}>{p.scope}</Badge>}
-                  </div>
-                  <div className="truncate text-sm text-muted-foreground">{p.source}</div>
-                  {p.projectPath && <div className="truncate text-sm text-muted-foreground">{p.projectPath}</div>}
-                  {p.operationError && <div className="text-sm text-destructive">{t(p.operationError)}</div>}
-                </div>
-                <Switch
-                  aria-label={p.name}
-                  data-testid={`plugin-toggle-${rowId}`}
-                  checked={p.on}
-                  disabled={busy || !p.canOperate}
-                  title={p.operationError ?? undefined}
-                  onCheckedChange={(on) => setClaudeEnabled(p, on)}
-                />
-                <Button size="sm" variant="outline" data-testid={`plugin-update-${rowId}`} disabled={busy || !p.canOperate} onClick={() => void run(async () => applyClaude(await pluginsApi.claudeUpdate(p.name)))}>{t("plugins.claudeUpdate")}</Button>
-                {!p.external && <Button size="sm" variant="ghost" data-testid={`plugin-remove-${rowId}`} disabled={busy} onClick={() => void run(async () => applyClaude(await pluginsApi.claudeRemove(p.name)))}>{t("plugins.remove")}</Button>}
-                {p.external && <Button size="sm" variant="ghost" data-testid={`plugin-remove-${rowId}`} disabled>{t("plugins.remove")}</Button>}
-              </div>
-              {!p.external && <div className="flex items-center gap-4 text-sm">
-                {t("plugins.claudeAgents")}
-                {["claude-code", "codex"].map((a) => <label key={a} className="flex items-center gap-2">
-                  <Checkbox
-                    data-testid={`plugin-agent-${rowId}-${a}`}
-                    checked={p.agents.includes(a)}
-                    disabled={busy}
-                    onCheckedChange={(on) => toggleAgent(p, a, !!on)}
-                  />
-                  {a === "claude-code" ? "Claude Code" : "Codex"}
-                </label>)}
-              </div>}
-              <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
-                <span>{t("plugins.claudeParts", { skills: p.skills.length, subagents: p.subagents.length, hooks: p.hooks.length, servers: p.servers.length })}</span>
-              </div>
-              {p.left.length > 0 && <div dir={i18n.dir()} className="text-sm text-muted-foreground" data-testid={`plugin-left-${rowId}`}>
-                <span>{t("plugins.claudeLeft")}</span>
-                {p.left.map((l, i) => <p key={i}>{noteText(l)}</p>)}
-              </div>}
-            </div>
-            );
-          })}
-        </TabsContent>
-        <TabsContent value="codex" className="flex flex-col gap-4">
-          <p className="text-sm text-muted-foreground">{t("plugins.codexHint")}</p>
-          <div className="flex flex-col gap-2">
-            {codex?.installed.length === 0 && <p className="text-sm text-muted-foreground">{t("plugins.emptyCodex")}</p>}
-            {codex?.installed.map((p) => (
-              <div key={p.pluginId} data-testid={`codex-plugin-row-${p.pluginId}`} className="flex items-center gap-4 rounded-md border p-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-medium">{p.pluginId}</span>
-                    {p.version && <Badge variant="outline">v{p.version}</Badge>}
-                    <Badge variant="outline">{p.enabled ? t("plugins.enabled") : t("plugins.disabled")}</Badge>
-                  </div>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  data-testid={`codex-plugin-remove-${p.pluginId}`}
-                  onClick={() => void codexAction(() => pluginsApi.codexRemove(p.pluginId))}
+                  ))}
+                </span>
+                <span className="gap" />
+                <button
+                  type="button"
+                  className="ins-btn"
+                  data-testid="claude-plugin-install"
+                  disabled={busy || selected.length === 0}
+                  onClick={() => void run(async () => {
+                    applyClaude(await pluginsApi.claudeInstall(source.trim(), installAgents, selected));
+                    setCandidates(null);
+                    setSelected([]);
+                  })}
                 >
-                  {t("plugins.remove")}
-                </Button>
+                  {t("plugins.installN", { count: selected.length })}
+                </button>
               </div>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input
+            </div>
+          )}
+        </div>
+
+        <div className="ins-s2">
+          <SectionHead title={t("plugins.tab.installed")} hint={t("plugins.installedHint", { count: claude.length })} />
+          {claude.length === 0 && <div className="ins-empty">{t("plugins.emptyClaude")}</div>}
+          {claude.length > 0 && (
+            <TableWrap>
+              <table className="ins-lt" data-testid="plugins-table">
+                <thead>
+                  <tr>
+                    <th>{t("plugins.col.plugin")}</th>
+                    <th>{t("plugins.col.enabled")}</th>
+                    <th>{t("plugins.col.carries")}</th>
+                    <th>{t("plugins.claudeAgents")}</th>
+                    <th className="r">{t("plugins.pkgColActions")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {claude.map((p) => {
+                    const id = rowKey(p);
+                    return (
+                      <tr key={id} data-testid={`plugin-row-${id}`} className={p.on ? undefined : "pl-off"} style={{ height: 58 }}>
+                        <td style={{ maxWidth: 340 }}>
+                          <span className="wb-nm">
+                            <Av name={p.name} />
+                            <div>
+                              <b>{p.name}{" "}
+                                <Tag mono testId={`plugin-origin-${id}`}>{t(p.external ? "plugins.originClaude" : "plugins.originAidog")}</Tag>
+                                {p.scope && <>{" "}<Tag mono testId={`plugin-scope-${id}`}>{p.scope}</Tag></>}
+                              </b>
+                              <small className="mono" title={p.projectPath ?? p.source}>{p.projectPath ?? p.source}</small>
+                              {p.operationError && <small style={{ color: "var(--err)" }}>{t(p.operationError)}</small>}
+                            </div>
+                          </span>
+                        </td>
+                        <td>
+                          <Switch
+                            aria-label={p.name}
+                            data-testid={`plugin-toggle-${id}`}
+                            checked={p.on}
+                            disabled={busy || !p.canOperate}
+                            title={p.operationError ?? undefined}
+                            onCheckedChange={(on) => setClaudeEnabled(p, on)}
+                          />
+                        </td>
+                        <td style={{ whiteSpace: "normal", maxWidth: 360 }}>
+                          <span className="num">{t("plugins.claudeParts", { skills: p.skills.length, subagents: p.subagents.length, hooks: p.hooks.length, servers: p.servers.length })}</span>
+                          {p.left.length > 0 && (
+                            <small className="sub2 pl-ell" data-testid={`plugin-left-${id}`} title={p.left.map(noteText).join("\n")}>
+                              {t("plugins.claudeLeft")}{p.left.map(noteText).join(" · ")}
+                            </small>
+                          )}
+                        </td>
+                        <td>
+                          {p.external ? <span className="wb-dim">—</span> : (
+                            <span className="wb-ag">
+                              {AGENT_LIST.map((a) => (
+                                <AgentChip
+                                  key={a}
+                                  code={AGENT_LABEL[a]}
+                                  on={p.agents.includes(a)}
+                                  busy={busy}
+                                  testId={`plugin-agent-${id}-${a}`}
+                                  onClick={() => toggleAgent(p, a, !p.agents.includes(a))}
+                                />
+                              ))}
+                            </span>
+                          )}
+                        </td>
+                        <td className="r">
+                          <span className="wb-act">
+                            <button type="button" data-testid={`plugin-update-${id}`} disabled={busy || !p.canOperate} onClick={() => void run(async () => applyClaude(await pluginsApi.claudeUpdate(p.name)))}>{t("plugins.claudeUpdate")}</button>
+                            <button type="button" className="dg" data-testid={`plugin-remove-${id}`} disabled={busy || p.external} onClick={() => void run(async () => applyClaude(await pluginsApi.claudeRemove(p.name)))}>{t("plugins.remove")}</button>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableWrap>
+          )}
+        </div>
+      </>}
+
+      {shown === "codex" && <>
+        <div className="ins-s2">
+          <SectionHead title={t("plugins.tab.installed")} hint={t("plugins.codexHint")} />
+          {codex?.installed.length === 0 && <div className="ins-empty">{t("plugins.emptyCodex")}</div>}
+          {(codex?.installed.length ?? 0) > 0 && (
+            <TableWrap>
+              <table className="ins-lt" data-testid="codex-plugins-table">
+                <thead>
+                  <tr>
+                    <th>{t("plugins.col.plugin")}</th>
+                    <th>{t("plugins.pkgColVersion")}</th>
+                    <th>{t("plugins.pkgColEnabled")}</th>
+                    <th className="r">{t("plugins.pkgColActions")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {codex?.installed.map((p) => (
+                    <tr key={p.pluginId} data-testid={`codex-plugin-row-${p.pluginId}`} style={{ height: 52 }}>
+                      <td><span className="wb-nm"><Av name={p.name || p.pluginId} /><div><b className="mono">{p.pluginId}</b></div></span></td>
+                      <td className="mono">{p.version ? `v${p.version}` : "—"}</td>
+                      <td><Tag tone={p.enabled ? "ok" : undefined}>{p.enabled ? t("plugins.enabled") : t("plugins.disabled")}</Tag></td>
+                      <td className="r">
+                        <span className="wb-act">
+                          <button type="button" className="dg" disabled={busy} data-testid={`codex-plugin-remove-${p.pluginId}`} onClick={() => void codexAction(() => pluginsApi.codexRemove(p.pluginId))}>{t("plugins.remove")}</button>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          )}
+          <div className="pl-src" style={{ marginTop: 12 }}>
+            <input
+              className="ins-in mono"
               data-testid="codex-plugin-add-input"
               value={newPluginId}
               placeholder={t("plugins.addPluginPlaceholder")}
+              aria-label={t("plugins.addPluginPlaceholder")}
               onChange={(e) => setNewPluginId(e.target.value)}
             />
-            <Button
+            <button
+              type="button"
+              className="ins-btn"
               data-testid="codex-plugin-add"
               disabled={busy || !newPluginId.trim()}
-              onClick={() =>
-                void run(async () => {
-                  setCodex(await pluginsApi.codexAdd(newPluginId.trim()));
-                  setNewPluginId("");
-                })
-              }
-            >
-              {t("plugins.addPlugin")}
-            </Button>
+              onClick={() => void run(async () => {
+                setCodex(await pluginsApi.codexAdd(newPluginId.trim()));
+                setNewPluginId("");
+              })}
+            >{t("plugins.addPlugin")}</button>
           </div>
-          <div className="flex flex-col gap-2">
-            {codex?.marketplaces.length === 0 && (
-              <p className="text-sm text-muted-foreground">{t("plugins.emptyMarkets")}</p>
-            )}
-            {codex?.marketplaces.map((m) => (
-              <div key={m.name} data-testid={`codex-mkt-row-${m.name}`} className="flex items-center gap-4 rounded-md border p-3">
-                <div className="min-w-0 flex-1">
-                  <div className="font-mono text-sm font-medium">{m.name}</div>
-                  <div className="truncate text-sm text-muted-foreground">{m.source}</div>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  data-testid={`codex-mkt-remove-${m.name}`}
-                  onClick={() => void codexAction(() => pluginsApi.codexMarketplaceRemove(m.name))}
-                >
-                  {t("plugins.remove")}
-                </Button>
-              </div>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input
+        </div>
+
+        <div className="ins-s2">
+          <SectionHead title={t("plugins.tab.markets")} />
+          {codex?.marketplaces.length === 0 && <div className="ins-empty">{t("plugins.emptyMarkets")}</div>}
+          {(codex?.marketplaces.length ?? 0) > 0 && (
+            <TableWrap>
+              <table className="ins-lt" data-testid="codex-markets-table">
+                <thead>
+                  <tr>
+                    <th>{t("plugins.entryColId")}</th>
+                    <th>{t("plugins.pkgSource")}</th>
+                    <th className="r">{t("plugins.pkgColActions")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {codex?.marketplaces.map((m) => (
+                    <tr key={m.name} data-testid={`codex-mkt-row-${m.name}`} style={{ height: 46 }}>
+                      <td><b className="mono">{m.name}</b></td>
+                      <td><span className="wb-cmd mono" style={{ maxWidth: 520 }} title={m.source}>{m.source}</span></td>
+                      <td className="r">
+                        <span className="wb-act">
+                          <button type="button" className="dg" disabled={busy} data-testid={`codex-mkt-remove-${m.name}`} onClick={() => void codexAction(() => pluginsApi.codexMarketplaceRemove(m.name))}>{t("plugins.remove")}</button>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          )}
+          <div className="pl-src" style={{ marginTop: 12 }}>
+            <input
+              className="ins-in mono"
               data-testid="codex-mkt-add-input"
               value={newMarketplace}
               placeholder={t("plugins.addMarketplacePlaceholder")}
+              aria-label={t("plugins.addMarketplacePlaceholder")}
               onChange={(e) => setNewMarketplace(e.target.value)}
             />
-            <Button
+            <button
+              type="button"
+              className="ins-btn"
               data-testid="codex-mkt-add"
               disabled={busy || !newMarketplace.trim()}
-              onClick={() =>
-                void run(async () => {
-                  setCodex(await pluginsApi.codexMarketplaceAdd(newMarketplace.trim()));
-                  setNewMarketplace("");
-                })
-              }
-            >
-              {t("plugins.addMarketplace")}
-            </Button>
+              onClick={() => void run(async () => {
+                setCodex(await pluginsApi.codexMarketplaceAdd(newMarketplace.trim()));
+                setNewMarketplace("");
+              })}
+            >{t("plugins.addMarketplace")}</button>
           </div>
-        </TabsContent>
-      </Tabs>
-    </div>
+        </div>
+      </>}
+    </InsightPage>
   );
 }
 export default Plugins;

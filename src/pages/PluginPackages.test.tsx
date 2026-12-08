@@ -84,8 +84,8 @@ describe("PluginPackages", () => {
     render(<Host />);
     const row = await screen.findByTestId("pkg-row-aidog.glm-family");
     expect(row.textContent).toContain("1.4.0");
-    expect(screen.getByTestId("pkg-origin-aidog.glm-family").textContent).toContain("plugins.originOfficial");
-    expect(screen.getByTestId("pkg-origin-com.example.weather").textContent).toContain("plugins.originSideload");
+    expect(screen.getByTestId("pkg-sig-aidog.glm-family").textContent).toContain("plugins.sideload.sig.official");
+    expect(screen.getByTestId("pkg-sig-com.example.weather").textContent).toContain("plugins.sideload.sig.trusted");
     expect(screen.getByTestId("pkg-row-com.example.weather").textContent).toContain("0.3.1");
     expect(api.list).toHaveBeenCalledTimes(1);
   });
@@ -338,8 +338,8 @@ describe("PluginPackages 评审修复（乙）", () => {
     await waitFor(() => expect(api.setEnabled).toHaveBeenCalledWith("aidog.glm-family", true));
     expect(api.setEnabled).toHaveBeenCalledWith("com.example.weather", true);
     expect((await screen.findByTestId("pkg-batch-error")).textContent).toContain("plugins.pkgBatchFailed");
-    expect(screen.getByTestId("pkg-check-com.example.weather").getAttribute("data-state")).toBe("checked");
-    expect(screen.getByTestId("pkg-check-aidog.glm-family").getAttribute("data-state")).toBe("unchecked");
+    expect((screen.getByTestId("pkg-check-com.example.weather") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByTestId("pkg-check-aidog.glm-family") as HTMLInputElement).checked).toBe(false);
   });
 
   it("F25 未知错误给通用文案 + 可展开原文；已知错误码映射", async () => {

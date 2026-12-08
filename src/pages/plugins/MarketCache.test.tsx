@@ -46,17 +46,6 @@ describe("MarketsTab 缓存提示", () => {
     expect(await screen.findByTestId("market-detail-offline")).toBeTruthy();
   });
 
-  it("刷新按钮先让缓存过期，再重读市场列表", async () => {
-    market.list.mockResolvedValue([MARKET()]);
-    render(<MarketsTab detailId={undefined} reloadKey={0} onOpen={() => {}} onBack={() => {}} onChanged={() => {}} />);
-    await screen.findByTestId("market-card-official");
-    expect(market.list).toHaveBeenCalledTimes(1);
-    market.list.mockResolvedValue([MARKET({ offline: true })]);
-    fireEvent.click(screen.getByTestId("markets-refresh"));
-    await waitFor(() => expect(market.refresh).toHaveBeenCalledTimes(1));
-    expect(await screen.findByTestId("market-offline-official")).toBeTruthy();
-    expect(market.list).toHaveBeenCalledTimes(2);
-  });
 });
 
 describe("CatalogTab 缓存提示", () => {
@@ -75,12 +64,4 @@ describe("CatalogTab 缓存提示", () => {
     expect(screen.queryByTestId("catalog-offline")).toBeNull();
   });
 
-  it("刷新按钮绕过有效期重读清单", async () => {
-    market.list.mockResolvedValue([MARKET()]);
-    render(<CatalogTab reloadKey={0} onInstalled={() => {}} />);
-    await waitFor(() => expect(market.catalogAll).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByTestId("catalog-refresh"));
-    await waitFor(() => expect(market.refresh).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(market.catalogAll).toHaveBeenCalledTimes(2));
-  });
 });

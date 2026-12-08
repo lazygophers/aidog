@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Checkbox } from "../components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +24,9 @@ import type { PluginPackageDetail } from "../services/api/types/generated/Plugin
 import type { PluginPackageSummary } from "../services/api/types/generated/PluginPackageSummary";
 import { formatDateTime } from "../utils/formatters";
 import { pickLocalized, type LocalizedText } from "../utils/localizedText";
+import { Av } from "./Mcp/wb";
+import { TableWrap, Tag } from "../components/stats/insight";
+import "./plugins/pl.css";
 import { ErrorNote, friendlyError, type FriendlyError } from "./plugins/ErrorNote";
 import { WARN_TEXT, marketDisplayName } from "./plugins/marketUtil";
 
@@ -35,6 +37,7 @@ const SOURCE_LABEL_KEYS: Record<string, string> = {
   builtin: "plugins.sourceBuiltin",
   sideload: "plugins.sourceSideload",
   official_catalog: "plugins.sourceOfficialCatalog",
+  market: "plugins.sourceMarket",
 };
 
 interface ManifestJson {
@@ -52,6 +55,10 @@ function parseManifest(json: string): ManifestJson | null {
   } catch {
     return null;
   }
+}
+
+function shortDate(unixSeconds: bigint, lang: string): string {
+  return new Intl.DateTimeFormat(lang, { month: "2-digit", day: "2-digit" }).format(new Date(Number(unixSeconds) * 1000));
 }
 
 function sourceLabelKey(source: string): string | null {
@@ -258,135 +265,144 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
       {detailId === undefined && (
         <>
           {loaded && packages.length === 0 && !listError && (
-            <p className={`text-sm ${MUTED}`} data-testid="pkg-empty">{t("plugins.packagesEmpty")}</p>
+            <div className="ins-empty" data-testid="pkg-empty">{t("plugins.packagesEmpty")}</div>
           )}
           {packages.length > 0 && (
             <>
               {checkedLive > 0 && (
-                <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm" data-testid="pkg-batch-bar">
-                  <span className="me-2">{t("plugins.pkgSelected", { count: checkedLive })}</span>
-                  <Button size="sm" variant="outline" disabled={batchBusy} data-testid="pkg-batch-enable" onClick={() => void batchSet(true)}>{t("plugins.pkgBatchEnable")}</Button>
-                  <Button size="sm" variant="outline" disabled={batchBusy} data-testid="pkg-batch-disable" onClick={() => void batchSet(false)}>{t("plugins.pkgBatchDisable")}</Button>
-                  <Button size="sm" variant="ghost" disabled={batchBusy} data-testid="pkg-batch-clear" onClick={() => setChecked(new Set())}>{t("plugins.pkgSelectNone")}</Button>
+                <div className="ins-fb" data-testid="pkg-batch-bar">
+                  <span className="hint">{t("plugins.pkgSelected", { count: checkedLive })}</span>
+                  <button type="button" className="ins-btn g" disabled={batchBusy} data-testid="pkg-batch-enable" onClick={() => void batchSet(true)}>{t("plugins.pkgBatchEnable")}</button>
+                  <button type="button" className="ins-btn g" disabled={batchBusy} data-testid="pkg-batch-disable" onClick={() => void batchSet(false)}>{t("plugins.pkgBatchDisable")}</button>
+                  <button type="button" className="ins-btn g" disabled={batchBusy} data-testid="pkg-batch-clear" onClick={() => setChecked(new Set())}>{t("plugins.pkgSelectNone")}</button>
                 </div>
               )}
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-10">
-                      <Checkbox
-                        checked={allChecked ? true : someChecked ? "indeterminate" : false}
-                        aria-label={t("plugins.pkgSelectAll")}
-                        data-testid="pkg-select-all"
-                        onCheckedChange={(v) => setChecked(v === true ? new Set(packages.map((p) => p.id)) : new Set())}
-                      />
-                    </TableHead>
-                    <TableHead className={MUTED}>{t("plugins.entryColId")}</TableHead>
-                    <TableHead className={MUTED}>{t("plugins.pkgColEntries")}</TableHead>
-                    <TableHead className={MUTED}>{t("plugins.pkgColVersion")}</TableHead>
-                    <TableHead className={MUTED}>{t("plugins.pkgColInstalledAt")}</TableHead>
-                    <TableHead className={MUTED}>{t("plugins.pkgColEnabled")}</TableHead>
-                    <TableHead className={MUTED}>{t("plugins.pkgColAutoUpdate")}</TableHead>
-                    <TableHead className={MUTED}>{t("plugins.pkgColActions")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {packages.map((p) => (
-                    <TableRow key={p.id} data-testid={`pkg-row-${p.id}`} data-enabled={p.enabled}>
-                      <TableCell>
-                        <Checkbox
-                          checked={checked.has(p.id)}
-                          aria-label={t("plugins.pkgSelectOne", { id: p.id })}
-                          data-testid={`pkg-check-${p.id}`}
-                          onCheckedChange={(v) => toggleCheck(p.id, v === true)}
+              <TableWrap>
+                <table className="ins-lt pp-lt">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 28 }}>
+                        <input
+                          type="checkbox"
+                          className="pl-chk"
+                          ref={(el) => { if (el) el.indeterminate = !allChecked && someChecked; }}
+                          checked={allChecked}
+                          aria-label={t("plugins.pkgSelectAll")}
+                          data-testid="pkg-select-all"
+                          onChange={(e) => setChecked(e.target.checked ? new Set(packages.map((p) => p.id)) : new Set())}
                         />
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col gap-1">
-                          <span
-                            className={`text-sm font-medium ${p.enabled ? "" : MUTED}`}
-                            data-testid={`pkg-name-${p.id}`}
-                            title={pickLocalized(p.description, i18n.language) || undefined}
-                          >
-                            {pickLocalized(p.name, i18n.language) || p.id}
-                          </span>
-                          <Badge variant="outline" className="self-start" data-testid={`pkg-origin-${p.id}`}>
-                            {t(p.official ? "plugins.originOfficial" : "plugins.originSideload")}
-                          </Badge>
-                          {p.install_source === "builtin" && (
-                            <Badge variant="secondary" className="self-start" data-testid={`pkg-builtin-badge-${p.id}`}>
-                              {t("plugins.sourceBuiltin")}
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className={`text-sm ${p.enabled ? "" : MUTED}`}>
-                        <div className="flex flex-wrap gap-1" data-testid={`pkg-features-${p.id}`}>
-                          {p.platforms.map((code) => <Badge key={code} variant="outline">{code}</Badge>)}
-                          {p.features?.includes("models") && <Badge variant="secondary">{t("platform.col.models")}</Badge>}
-                          {p.features?.includes("quota") && <Badge variant="secondary">{t("platform.quotaSection.title")}</Badge>}
-                          {p.features?.includes("middleware") && <Badge variant="secondary">{t("plugins.kindMiddleware")}</Badge>}
-                          {p.features?.includes("wasm") && <Badge variant="secondary">WASM</Badge>}
-                        </div>
-                        {p.platforms.length === 0 && !p.features?.length && p.pending.length === 0 && (
-                          <span className={`block ${WARN_TEXT}`} data-testid={`pkg-noplatform-${p.id}`}>
-                            {t("plugins.pkgNoPlatform")}
-                            <span className="block">{t("plugins.pkgNoPlatformHint")}</span>
-                          </span>
-                        )}
-                        {p.pending.length > 0 && (
-                          <span className={`mt-1 block ${WARN_TEXT}`} data-testid={`pkg-pending-${p.id}`}>
-                            {t("plugins.pkgPendingCount", { count: p.pending.length })}
-                            <span className="block">{t("plugins.pkgPendingHint")}</span>
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className={`font-mono text-sm ${p.enabled ? "" : MUTED}`}>
-                        {p.version}
-                        {updates[p.id] && (
-                          <Badge variant="outline" className={`ms-2 ${WARN_TEXT}`} data-testid={`pkg-update-${p.id}`}>
-                            {t("plugins.pkgUpdateAvailable", { version: updates[p.id] })}
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className={`text-sm ${MUTED}`}>{timeText(p.installed_at)}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={p.enabled}
-                            disabled={pendingIds.has(p.id) || batchBusy}
-                            aria-label={t("plugins.pkgToggleLabel", { id: p.id })}
-                            data-testid={`pkg-enabled-${p.id}`}
-                            onCheckedChange={(v) => toggleEnabled(p, v)}
-                          />
-                          <span className={`text-sm ${p.enabled ? "" : MUTED}`} data-testid={`pkg-state-${p.id}`}>
-                            {t(p.enabled ? "plugins.pkgStateOn" : "plugins.pkgStateOff")}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {p.install_source === "official_catalog" || p.install_source === "market" ? (
-                          <Switch
-                            checked={autoIds.has(p.id)}
-                            aria-label={t("plugins.pkgAutoUpdateLabel", { id: p.id })}
-                            data-testid={`pkg-auto-update-${p.id}`}
-                            onClick={(e) => e.stopPropagation()}
-                            onCheckedChange={(v) => toggleAuto(p.id, v)}
-                          />
-                        ) : (
-                          <span className={MUTED}>—</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Button size="sm" variant="outline" data-testid={`pkg-open-${p.id}`} onClick={() => openDetail(p.id)}>
-                          {t("plugins.pkgOpenDetail")}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              <p className={`text-sm ${MUTED}`} data-testid="pkg-auto-update-note">{t("plugins.pkgAutoUpdateNote")}</p>
+                      </th>
+                      <th>{t("plugins.entryColId")}</th>
+                      <th>{t("plugins.pkgColSource")}</th>
+                      <th>{t("plugins.pkgColEntries")}</th>
+                      <th>{t("plugins.pkgColVersion")}</th>
+                      <th>{t("plugins.pkgColAutoUpdate")}</th>
+                      <th>{t("plugins.col.enabled")}</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {packages.map((p) => {
+                      const nm = pickLocalized(p.name, i18n.language) || p.id;
+                      const srcKey = sourceLabelKey(p.install_source);
+                      const sig = p.official ? "plugins.sideload.sig.official" : p.trusted ? "plugins.sideload.sig.trusted" : "plugins.sideload.sig.unsigned";
+                      const shown = p.platforms.slice(0, 3);
+                      return (
+                        <tr key={p.id} data-testid={`pkg-row-${p.id}`} data-enabled={p.enabled} className={p.enabled ? undefined : "pl-off"} style={{ height: 56 }}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              className="pl-chk"
+                              checked={checked.has(p.id)}
+                              aria-label={t("plugins.pkgSelectOne", { id: p.id })}
+                              data-testid={`pkg-check-${p.id}`}
+                              onChange={(e) => toggleCheck(p.id, e.target.checked)}
+                            />
+                          </td>
+                          <td style={{ maxWidth: 300 }}>
+                            <span className="wb-nm">
+                              <Av name={nm} />
+                              <div>
+                                <b data-testid={`pkg-name-${p.id}`} title={pickLocalized(p.description, i18n.language) || undefined}>
+                                  {nm}
+                                  {updates[p.id] && (
+                                    <>{" "}<Tag tone="wr" testId={`pkg-update-${p.id}`}>{t("plugins.pkgUpdateAvailable", { version: updates[p.id] })}</Tag></>
+                                  )}
+                                </b>
+                                <small className="mono">{p.id}</small>
+                              </div>
+                            </span>
+                          </td>
+                          <td>
+                            <span className="pp-src">
+                              <b data-testid={`pkg-origin-${p.id}`}>{srcKey ? t(srcKey) : p.install_source}</b>
+                              <small className={p.official || p.trusted ? undefined : "wr"} data-testid={`pkg-sig-${p.id}`}>{t(sig)}</small>
+                              {p.install_source === "builtin" && <span className="sr-only" data-testid={`pkg-builtin-badge-${p.id}`}>{t("plugins.sourceBuiltin")}</span>}
+                            </span>
+                          </td>
+                          <td style={{ whiteSpace: "normal", maxWidth: 360 }}>
+                            <span className="pp-pf" data-testid={`pkg-features-${p.id}`}>
+                              {shown.map((code) => <Tag key={code} mono>{code}</Tag>)}
+                              {p.platforms.length > shown.length && <Tag>+{p.platforms.length - shown.length}</Tag>}
+                              {p.features?.includes("models") && <Tag>{t("platform.col.models")}</Tag>}
+                              {p.features?.includes("quota") && <Tag>{t("platform.quotaSection.title")}</Tag>}
+                              {p.features?.includes("middleware") && <Tag>{t("plugins.kindMiddleware")}</Tag>}
+                              {p.features?.includes("wasm") && <Tag>WASM</Tag>}
+                            </span>
+                            {p.platforms.length === 0 && !p.features?.length && p.pending.length === 0 && (
+                              <span className={`block ${WARN_TEXT}`} data-testid={`pkg-noplatform-${p.id}`}>
+                                {t("plugins.pkgNoPlatform")}
+                                <span className="block">{t("plugins.pkgNoPlatformHint")}</span>
+                              </span>
+                            )}
+                            {p.pending.length > 0 && (
+                              <span className={`mt-1 block ${WARN_TEXT}`} data-testid={`pkg-pending-${p.id}`}>
+                                {t("plugins.pkgPendingCount", { count: p.pending.length })}
+                                <span className="block">{t("plugins.pkgPendingHint")}</span>
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            <span className="mono">
+                              {updates[p.id] ? (<>{p.version} <span style={{ color: "var(--accent)" }}>→ {updates[p.id]}</span></>) : p.version}
+                            </span>
+                            <small className="sub2">{t("plugins.pkgInstalledOn", { date: shortDate(p.installed_at, i18n.language) })}</small>
+                          </td>
+                          <td>
+                            {p.install_source === "official_catalog" || p.install_source === "market" ? (
+                              <Switch
+                                checked={autoIds.has(p.id)}
+                                aria-label={t("plugins.pkgAutoUpdateLabel", { id: p.id })}
+                                data-testid={`pkg-auto-update-${p.id}`}
+                                onClick={(e) => e.stopPropagation()}
+                                onCheckedChange={(v) => toggleAuto(p.id, v)}
+                              />
+                            ) : (
+                              <span className="wb-dim">—</span>
+                            )}
+                          </td>
+                          <td>
+                            <Switch
+                              checked={p.enabled}
+                              disabled={pendingIds.has(p.id) || batchBusy}
+                              aria-label={t("plugins.pkgToggleLabel", { id: p.id })}
+                              data-testid={`pkg-enabled-${p.id}`}
+                              onCheckedChange={(v) => toggleEnabled(p, v)}
+                            />
+                            <span className="sr-only" data-testid={`pkg-state-${p.id}`}>{t(p.enabled ? "plugins.pkgStateOn" : "plugins.pkgStateOff")}</span>
+                          </td>
+                          <td className="r">
+                            <span className="wb-act">
+                              <button type="button" data-testid={`pkg-open-${p.id}`} onClick={() => openDetail(p.id)}>{t("plugins.pkgOpenDetail")}</button>
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </TableWrap>
+              <p className="ins-note" style={{ marginTop: 12 }} data-testid="pkg-auto-update-note">{t("plugins.pkgAutoUpdateNote")}</p>
             </>
           )}
         </>
