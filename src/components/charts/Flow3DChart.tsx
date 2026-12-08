@@ -3,7 +3,7 @@
 // 每列一块纵深排开的半透明板；每条完整链路 = 一根穿过所有列的管道（粗细平方根映射，颜色按实际模型 Top 6，其余灰）。
 // 数据与列定义复用宿主给 FlowChart 的同一份；每列 Top 6 外合并为「其他」，再按列元组聚合链路。
 // 交互：拖动旋转（限位）、滚轮缩放、重置视角；悬停管道 / 节点 / 图例高亮并在左下角出信息面板。
-// 动效：入场 ≤1.2s + 流动光点；prefers-reduced-motion 下静态直出。jsdom 无 canvas（getContext 为 null）时跳过绘制。
+// 动效：入场 ≤1.2s + 流动光点。jsdom 无 canvas（getContext 为 null）时跳过绘制。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatMoney, formatNumber } from "../../utils/formatters";
@@ -143,7 +143,6 @@ function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): { stop: () 
   try { ctx = cv.getContext("2d"); } catch { ctx = null; }
   if (!ctx) return { stop: () => {}, wake: () => {} };
   const g = ctx;
-  const REDUCED = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const cam = io.cam, L = S.L, total = S.total || 1;
   let W = 0, H = 0, DPR = 1, F = 1, OX = 0, OY = 0, cy = 1, sy = 0, cp = 1, sp = 0, G = 0, raf = 0;
   let drag: { x: number; y: number } | null = null;
@@ -193,7 +192,7 @@ function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): { stop: () 
     if (on) { g.lineCap = "butt"; g.strokeStyle = C.bg; g.lineWidth = w + 4; g.stroke(); }
     g.lineCap = on ? "round" : "butt"; g.strokeStyle = colorOf(p, C.dark); g.lineWidth = w; g.stroke();
     // 流动光点：只画落在本 chunk 内的，保持遮挡次序
-    if (!REDUCED && G >= L - 1) {
+    if (G >= L - 1) {
       const s0 = pts[0].t, r = clamp(w * 0.2, 1.4, 2.8);
       g.fillStyle = "#FFFFFF"; g.globalAlpha = on ? 0.85 : 0.15;
       for (let k = 0; k < p.nd; k++) {
@@ -262,12 +261,12 @@ function startEngine(cv: HTMLCanvasElement, S: Scene, io: EngineIO): { stop: () 
   const render = (now: number) => {
     raf = now < busyUntil || drag || io.hl() ? requestAnimationFrame(render) : 0;
     if (!W || !H) return;
-    const el = REDUCED ? 1e9 : now - t0, C = io.colors(), hl = io.hl(), hv = io.hoverNode();
+    const el = now - t0, C = io.colors(), hl = io.hl(), hv = io.hoverNode();
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     setRot(); frame(false);
     // 入场：板子 0~750ms 依次浮现，管道 250~1150ms 从首列生长到末列，之后静止
     G = clamp((el - 250) / 900) * (L - 1);
-    if (!REDUCED && G >= L - 1) S.paths.forEach(p => { if (!hl || hl.has(p)) p.clock = (p.clock + dt * SPEED) % (L - 1); });
+    if (G >= L - 1) S.paths.forEach(p => { if (!hl || hl.has(p)) p.clock = (p.clock + dt * SPEED) % (L - 1); });
     const camX = -cam.dist * cp * sy;
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.clearRect(0, 0, W, H);

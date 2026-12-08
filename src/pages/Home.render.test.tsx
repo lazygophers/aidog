@@ -1,25 +1,19 @@
-// Home 整组件渲染测试（J2c）：状态行 / 2×2 读数 / 流向图行 / 花费条 / 最近请求 5 行 / 节律热力格 /
-// ⌘C 复制 / 快捷键（meta/ctrl/输入框忽略）。选择器锚 data-testid。
+// Home 整组件渲染测试（J2c 统一返工）：标题着色 / 2×2 读数与环比 / 提醒胶囊 / 流向图行 / 额度同心环 / 预算条 /
+// 最近请求 5 行（含状态与耗时列）/ 节律热力格与小时刻度。选择器锚 data-testid。
 // services/api spy、transport mock、重图表桩，无真实 IPC / 外呼。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "../test/render";
 import {
-  proxyApi, trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi,
+  trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi,
   type StatsResult, type StatsBucket, type TodayStats, type Platform, type ProxyLogSummary,
 } from "../services/api";
 import { Home, Hero } from "./Home";
-import { writeText } from "../services/platform";
 
 vi.mock("../services/transport", () => ({
   invoke: vi.fn(async () => { throw new Error("no ipc in test"); }),
   listen: vi.fn(async () => () => {}),
   subscribeTopic: vi.fn(() => () => {}),
 }));
-
-vi.mock("../services/platform", async (importOriginal) => {
-  const orig = await importOriginal<typeof import("../services/platform")>();
-  return { ...orig, writeText: vi.fn(async () => {}) };
-});
 
 // 重图表桩：FlowChart / Flow3DChart。
 vi.mock("../components/charts/FlowChart", () => ({ FlowChart: () => <div data-testid="stub-flow-chart" /> }));
@@ -35,17 +29,22 @@ const statsResult = (over: Partial<StatsResult>): StatsResult => ({
 const today: TodayStats = {
   tokens: 130, input_tokens: 100, output_tokens: 20, cache_tokens: 10, cache_rate: 0.5, cost: 0.5, total_requests: 3,
 };
-const platA = { id: 7, name: "platA", platform_type: "anthropic", status: "enabled", est_balance_remaining: 5 } as unknown as Platform;
+const platA = {
+  id: 7, name: "platA", platform_type: "anthropic", status: "enabled", est_balance_remaining: 5,
+  manual_budgets: [{ id: "b", kind: "daily", unit: "usd", amount: 30, window_hours: null, window_unit: "hour", consumed: 0, window_start_at: null, enabled: true }],
+} as unknown as Platform;
 const log = (i: number, code = 200): ProxyLogSummary => ({
   id: `l${i}`, group_key: "grp", model: "gpt", actual_model: `model-${i}`, platform_id: 7, status_code: code, duration_ms: 900,
   client: "claude_code", created_at: 1_764_000_000 + i,
 } as unknown as ProxyLogSummary);
 
 function spyAll() {
-  vi.spyOn(proxyApi, "status").mockResolvedValue(true);
-  vi.spyOn(proxyApi, "getSettings").mockResolvedValue({ port: 9890 } as never);
   vi.spyOn(trayConfigApi, "todayStats").mockResolvedValue(today);
   vi.spyOn(platformApi, "list").mockResolvedValue([platA]);
+  vi.spyOn(platformApi, "errorStatus").mockResolvedValue([{ platform_id: 7, code: 429, source: "cooldown", until_ms: Date.now() + 600_000 }]);
+  vi.spyOn(platformApi, "quotaWindowLevels").mockResolvedValue([
+    { key: "w5h", dimension: "tokens", reset_mode: "sliding", used: 62, budget: 100, remaining_ratio: 0.38, resets_at_ms: 0 },
+  ]);
   vi.spyOn(statsApi, "query").mockResolvedValue(statsResult({ buckets: [bucket(1, 0.2, 50), bucket(2, 0.3, 80, "2026-11-30T11:00:00")] }));
   vi.spyOn(groupFlowApi, "flow").mockResolvedValue([
     { client: "claude_code", group_key: "g", req_model: "m", request_class: "", platform_id: 7, model: "m", requests: 1, tokens: 1, est_cost: 0 },
@@ -60,68 +59,73 @@ beforeEach(() => {
 });
 
 describe("Hero 句子", () => {
-  it("含千分位 / 百分号 / 小数点的数值单独高亮，不残留占位控制符，标点前后无多余空格", () => {
-    const { container } = render(<Hero text={"成功率\u000199.4%\u0002，共\u000112,486\u0002次"} />);
-    expect(container.textContent).toBe("成功率99.4%，共12,486次");
-    const hi = [...container.querySelectorAll("span")].filter(e => e.style.color === "var(--primary)").map(e => e.textContent);
-    expect(hi).toEqual(["99.4%", "12,486"]);
+  it("含千分位 / 百分号 / 小数点的数值按 tone 着色，不残留占位控制符，标点前后无多余空格", () => {
+    const { container } = render(<Hero text={"成功率\u0001p|99.4%\u0002，共\u0001a|12,486\u0002次，\u0001w|X\u0002，\u00015\u0002"} />);
+    expect(container.textContent).toBe("成功率99.4%，共12,486次，X，5");
+    const hi = [...container.querySelectorAll("span[class]")].map(e => [e.className, e.textContent]);
+    expect(hi).toEqual([["p", "99.4%"], ["a", "12,486"], ["w", "X"], ["p", "5"]]);
   });
 });
 
 describe("Home 渲染", () => {
-  it("状态行 / 读数 / 花费条 / 最近请求恰 5 行 / 节律格 168 个", async () => {
+  it("着色标题 / 读数与环比 / 最近请求恰 5 行含状态与耗时 / 节律格 168 个 + 小时刻度", async () => {
     render(<Home onNavigate={vi.fn()} />);
-    await screen.findByText("home.proxyStatus home.statusRunning · home.port 9890");
     await waitFor(() => expect(screen.getAllByTestId("home-recent-row")).toHaveLength(5));
-    expect(screen.getByTestId("home-read-tokens").textContent).toContain("130");
-    expect(screen.getByTestId("home-read-clients").textContent).toContain("2");
+    await waitFor(() => expect(screen.getByTestId("home-read-tokens").textContent).toContain("130"));
+    await waitFor(() => expect(screen.getByTestId("home-read-clients").textContent).toContain("2"));
     const hero = screen.getByTestId("home-hero-text");
     expect(hero.textContent).not.toMatch(/[\u0001\u0002]/);
-    // 数值（含千分位与百分号）被单独高亮，且文字里没有残留占位控制符
-    expect(screen.getByTestId("home-strip").textContent).toContain("home.totalBalance");
+    // 限频冷却中的平台出现在提醒胶囊（标题着色由 Hero 句子测试覆盖；测试 i18n 只回 key，不插值）
+    await waitFor(() => expect(screen.getAllByTestId("home-alert-limited")).toHaveLength(1));
     expect(screen.getByTestId("home-flow")).toBeTruthy();
     expect(screen.getAllByTestId("home-rhythm-cell")).toHaveLength(168);
+    expect(screen.getAllByTestId("home-rhythm-tick").map(e => e.textContent)).toEqual(["00", "06", "12", "18"]);
+    // 最近请求：状态胶囊 + 耗时条
+    expect(screen.getAllByTestId("home-lat-bar")).toHaveLength(5);
+    expect(screen.getByTestId("home-recent-table").textContent).toContain("429");
   });
 
-  it("⌘C 复制：writeText 收到代理地址，按钮短暂显示 ✓ 后回退", async () => {
+  it("首字延迟与活跃客户端环比无数据源：留位显示「—」；不再有 hero 快捷按钮", async () => {
     render(<Home onNavigate={vi.fn()} />);
-    const btn = await screen.findByTitle("home.copyBaseUrlTitle");
-    fireEvent.click(btn);
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://127.0.0.1:9890/proxy"));
-    await vi.waitFor(() => expect(btn.textContent).toContain("✓"));
-    await new Promise((r) => setTimeout(r, 1700));
-    expect(btn.textContent).not.toContain("✓");
+    await waitFor(() => expect(screen.getAllByTestId("home-recent-row")).toHaveLength(5));
+    expect(screen.getByTestId("home-read-latency").textContent).toContain("—");
+    expect(screen.getByTestId("home-delta-clients").textContent).toBe("—");
+    expect(screen.queryByTitle("home.copyBaseUrlTitle")).toBeNull();
+    expect(screen.getByTestId("home-hero").textContent).not.toContain("⌘");
   });
 
-  it("快捷键：meta+n / ctrl+s 触发导航；输入框焦点与 alt 忽略；无关键不触发", async () => {
-    const onNavigate = vi.fn();
-    render(<Home onNavigate={onNavigate} />);
-    await screen.findByTestId("home-hero");
-    fireEvent.keyDown(window, { metaKey: true, key: "n" });
-    expect(onNavigate).toHaveBeenCalledWith("platforms");
-    fireEvent.keyDown(window, { ctrlKey: true, key: "s" });
-    expect(onNavigate).toHaveBeenLastCalledWith("stats");
-    fireEvent.keyDown(window, { metaKey: true, altKey: true, key: "n" });
-    expect(onNavigate).toHaveBeenCalledTimes(2);
-    const input = document.createElement("input");
-    document.body.appendChild(input);
-    input.focus();
-    fireEvent.keyDown(input, { metaKey: true, key: "l" });
-    expect(onNavigate).toHaveBeenCalledTimes(2);
-    fireEvent.keyDown(window, { metaKey: true, key: "1" });
-    expect(onNavigate).toHaveBeenCalledTimes(2);
-    input.remove();
-    fireEvent.keyDown(window, { metaKey: true, key: "l" });
-    expect(onNavigate).toHaveBeenLastCalledWith("logs");
+  it("环比：今日 130 token 对昨日同时段 100 → ↑ 30.0%；费用同降为绿色", async () => {
+    vi.spyOn(statsApi, "query").mockImplementation(async (q: { end: number }) => (q.end < Date.now() - 3600_000 * 20
+      ? statsResult({ overview: { total_requests: 1, success_rate: 100, total_input_tokens: 100, total_output_tokens: 0, total_cache_tokens: 0, cache_rate: 0, avg_duration_ms: 1, total_cost: 1 } })
+      : statsResult({ buckets: [bucket(1, 0.2, 50)] })) as never);
+    render(<Home onNavigate={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId("home-delta-tokens").textContent).toBe("↑ 30.0%"));
+    expect(screen.getByTestId("home-delta-cost").textContent).toBe("↓ 50.0%");
+    expect(screen.getByTestId("home-delta-cost").className).toBe("");
   });
 
-  it("全部数据源失败：各区空态，不崩", async () => {
+  it("额度同心环取各平台最紧张窗口；预算 = 每日美元手动预算之和；提醒胶囊含限频与额度", async () => {
+    render(<Home onNavigate={vi.fn()} />);
+    await waitFor(() => expect(screen.getAllByTestId("home-quota-ring")).toHaveLength(1));
+    expect(screen.getByTestId("home-quota-ring").getAttribute("data-pct")).toBe("62");
+    expect(screen.getByTestId("home-quota-row").textContent).toContain("62%");
+    expect(screen.getByTestId("home-budget-label").textContent).toContain("30");
+    expect(screen.getByTestId("home-budget-bar").getAttribute("data-has-budget")).toBe("yes");
+    expect(screen.getAllByTestId("home-alert-limited")).toHaveLength(1);
+    expect(screen.getByTestId("home-alert-quota")).toBeTruthy();
+  });
+
+  it("全部数据源失败：各区空态，不崩；提醒胶囊与额度环显示「—」", async () => {
     vi.spyOn(trayConfigApi, "todayStats").mockRejectedValue(new Error("t boom"));
     vi.spyOn(platformApi, "list").mockRejectedValue(new Error("p boom"));
+    vi.spyOn(platformApi, "errorStatus").mockRejectedValue(new Error("e boom"));
     vi.spyOn(statsApi, "query").mockRejectedValue(new Error("s boom"));
     vi.spyOn(proxyLogApi, "listFiltered").mockRejectedValue(new Error("l boom"));
     render(<Home onNavigate={vi.fn()} />);
     await waitFor(() => expect(screen.getAllByText("home.noToday").length).toBeGreaterThanOrEqual(1));
     expect(screen.queryAllByTestId("home-recent-row")).toHaveLength(0);
+    expect(screen.getByTestId("home-alert-empty")).toBeTruthy();
+    expect(screen.queryAllByTestId("home-quota-ring")).toHaveLength(0);
+    expect(screen.getByTestId("home-budget-bar").getAttribute("data-has-budget")).toBe("no");
   });
 });

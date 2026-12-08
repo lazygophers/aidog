@@ -1,5 +1,5 @@
 // FlowChart 测试（请求流向票 04）：选择器只锚 data-testid / data-value，不断言文案。
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { fireEvent, waitFor } from "@testing-library/react";
 import { render } from "../../test/render";
 import { FlowChart, formatPct, computeLayout, countCrossings, orderColumns, type FlowChartRow } from "./FlowChart";
@@ -102,33 +102,25 @@ describe("FlowChart", () => {
     expect(formatPct(0)).toBe("0.0%");
   });
 
-  describe("prefers-reduced-motion", () => {
-    const orig = window.matchMedia;
-    afterEach(() => { window.matchMedia = orig; });
-    const mockReduced = (reduce: boolean) => {
-      window.matchMedia = ((query: string) => ({ matches: reduce && query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
-    };
+  it("空心小点：不透明，周期 5.0s，沿连线 animateMotion；根节点不再带减弱模式标记", async () => {
+    render(<FlowChart columns={[col("a"), col("b")]} rows={rows} metric="tokens" />);
+    expect(q("flow-chart").getAttribute("data-motion")).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-testid="flow-dot"]')).toBeTruthy());
+    const dot = document.querySelector('[data-testid="flow-dot"]')!;
+    expect(dot.getAttribute("opacity")).toBeNull();
+    expect(dot.querySelector("animateMotion")!.getAttribute("dur")).toBe("5.0s");
+    expect(Number(q("flow-node-a-x").querySelector("rect")!.getAttribute("height"))).toBeCloseTo(Number(q("flow-node-a-x").getAttribute("data-height")), 5);
+  });
 
-    it("减弱模式：根节点标记 reduced，空心小点仍渲染（透明度 0.5、周期 ×3），节点直接落位（无高度补间）", () => {
-      mockReduced(true);
-      render(<FlowChart columns={[col("a"), col("b")]} rows={rows} metric="tokens" />);
-      expect(q("flow-chart").getAttribute("data-motion")).toBe("reduced");
-      const dots = document.querySelectorAll('[data-testid="flow-dot"]');
-      expect(dots.length).toBeGreaterThan(0);
-      expect(dots[0].getAttribute("opacity")).toBe("0.5");
-      expect(dots[0].querySelector("animateMotion")!.getAttribute("dur")).toBe("15.0s");
-      expect(Number(q("flow-node-a-x").querySelector("rect")!.getAttribute("height"))).toBeCloseTo(Number(q("flow-node-a-x").getAttribute("data-height")), 5);
-    });
-
-    it("常规模式：data-motion=full，小点周期 5.0s、不透明", async () => {
-      mockReduced(false);
-      render(<FlowChart columns={[col("a"), col("b")]} rows={rows} metric="tokens" />);
-      expect(q("flow-chart").getAttribute("data-motion")).toBe("full");
-      await waitFor(() => expect(document.querySelector('[data-testid="flow-dot"]')).toBeTruthy());
-      const dot = document.querySelector('[data-testid="flow-dot"]')!;
-      expect(dot.getAttribute("opacity")).toBe("1");
-      expect(dot.querySelector("animateMotion")!.getAttribute("dur")).toBe("5.0s");
-    });
+  it("标签完整不截断：长名称原样显示，且每个节点带「数值 · 占比」", () => {
+    const long = "claude-opus-4-1-20250805-extended-thinking-preview";
+    render(<FlowChart columns={[col("a"), col("b")]} rows={[{ a: long, b: "p", tokens: 80, requests: 1, cost: 0 }, { a: "s", b: "p", tokens: 20, requests: 1, cost: 0 }]} metric="tokens" />);
+    const node = q(`flow-node-a-${long}`);
+    expect(node.textContent).toContain(long);
+    expect(node.textContent).not.toContain("…");
+    expect(node.querySelector('[data-testid="flow-label-value"]')!.textContent).toContain("80.0%");
+    // 小节点（一行式）同样带占比
+    expect(q("flow-node-a-s").querySelector('[data-testid="flow-label-value"]')!.textContent).toContain("20.0%");
   });
 });
 

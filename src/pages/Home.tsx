@@ -1,16 +1,20 @@
-// 首页（J2c 重设计，批次 03）：状态大字 + 2×2 读数 → 整行流向图 → 花费条 → 最近请求 5 行 + 请求节律热力格。
-// 数据源（各区独立 catch）：今日统计 / 平台列表 / 今日与 24h 与 28 天 hourly 统计 / 流向 / 最近日志。
-// 缺数据源未实现：提醒条、额度同心环、预算与涨跌幅、首字延迟中位（现有 RPC 无对应聚合，见批次回报）。
+// 首页（J2c / M 稿统一返工）：日期 + 着色大字标题 + 提醒胶囊 + 2×2 读数（环比小字）→ 流向图 → 额度同心环 + 今日花费预算条 → 最近请求 + 请求节律。
+// 数据源（各区独立 catch）：今日统计 / 昨日同时段对比 / 平台列表 + 额度窗口水位 / 限频冷却 / 今日 hourly / 28 天 hourly / 流向 / 最近日志。
+// 无数据源的项（首字延迟中位、活跃客户端环比）留位显示「—」，不拿别的数据顶替。
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  proxyApi, trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi, onProxyLogUpdated,
+  trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi, onProxyLogUpdated,
   type TodayStats, type Platform, type StatsBucket, type FlowRow, type ProxyLogSummary, type DimensionEntry,
+  type StatsOverview, type PlatformErrorStatus, type PlatformQuotaWindowLevel,
 } from "../services/api";
 import type { NavContext } from "../components/Sidebar";
 import { formatNumber, formatInteger, formatMoney, formatPercent, formatDurationMs, formatClockTime } from "../utils/formatters";
-import { writeText } from "../services/platform";
+import { useCountUp } from "../components/shared/useCountUp";
+import { QuotaRings, type QuotaRingItem } from "./Home/QuotaRings";
+import { BudgetBar } from "./Home/BudgetBar";
+import "./Home/home.css";
 import { HomeFlowCard } from "./HomeFlowCard";
 import { bucketMs } from "../components/charts/ticks";
 import { clientLabel } from "../utils/clientLabel";
@@ -18,7 +22,6 @@ import { useDisplayCurrency } from "../utils/displayCurrency";
 import { platformBalanceUsd, useBalanceCurrencies } from "../utils/balanceCurrency";
 
 export const DIM_TOP_N = 8;
-const DEFAULT_PORT = 7890;
 
 /** 今日窗口起点（本地时区 00:00）：与 KPI 行 trayConfigApi.todayStats 同口径
  *  （Rust `stats_today.rs::local_today_hour_key` = 本地 "YYYY-MM-DD 00:00:00" 起算）。 */
@@ -109,45 +112,28 @@ export function normPoints(
   ]);
 }
 
-const ptsToPolyline = (pts: Array<[number, number]>) =>
-  pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 
-/** 行内 sparkline：viewBox 无填充折线（公共层无现成组件，最小 SVG 内联）。
- *  width 缺省占满父格（KPI 用）。 */
-function Sparkline({
-  values,
-  color,
-  width,
-  marginTop = 8,
-  className,
-}: {
-  values: number[];
-  color: string;
-  width?: number;
-  marginTop?: number;
-  className?: string;
-}) {
-  if (values.length < 2) return null;
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 100 22"
-      preserveAspectRatio="none"
-      style={{ display: "block", marginTop, width: width ?? "100%", height: 22, flexShrink: 0 }}
-    >
-      <polyline
-        points={ptsToPolyline(normPoints(values, 100, 22))}
-        fill="none"
-        stroke={color}
-        strokeWidth={1.5}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
+/** 环比增减：(cur - prev) / prev，prev 为 0 → null（无对比基准）。与统计页同口径。 */
+export function deltaPct(cur: number, prev: number): number | null {
+  return prev > 0 ? ((cur - prev) / prev) * 100 : null;
 }
 
+const DAY_MS = 86400000;
+const GROUP_COLORS = ["var(--chart-3)", "var(--chart-1)", "var(--chart-2)", "var(--chart-4)"];
+const groupColor = (key: string) => GROUP_COLORS[[...key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % GROUP_COLORS.length];
+
+const DIM_KEY: Record<string, [string, string]> = {
+  tokens: ["platform.detail.qwTokens", "Tokens"],
+  usd: ["platform.detail.qwUsd", "Amount"],
+  count: ["platform.detail.qwCount", "Requests"],
+};
+const MODE_KEY: Record<string, [string, string]> = {
+  sliding: ["platform.detail.modeSliding", "Sliding"],
+  calendar_day: ["platform.detail.modeCalendarDay", "Calendar day"],
+  calendar_hour: ["platform.detail.modeCalendarHour", "Calendar hour"],
+};
+
+type PlatformQuota = { platform: Platform; levels: PlatformQuotaWindowLevel[] };
 
 /** 请求节律：28 天 hourly 桶 → 星期（周一起）× 小时 的请求数矩阵 + 峰值 / 工作日均值 / 高峰窗口。 */
 export function buildRhythm(buckets: StatsBucket[]) {
@@ -176,27 +162,46 @@ const statusChip = (code: number) =>
     : code === 429 ? { fg: "var(--warn)", bg: "var(--warn-bg)" }
       : { fg: "var(--err)", bg: "var(--err-bg)" };
 
-const CARD = { fontSize: 14, color: "var(--muted-foreground)" } as const;
-const label = { fontSize: 14, color: "var(--muted-foreground)" } as const;
 
-function Reading({ id, name, value, unit }: { id: string; name: string; value: string; unit?: string }) {
-  return (
-    <div data-testid={`home-read-${id}`} style={{ padding: "6px 16px", minWidth: 0 }}>
-      <div style={label}>{name}</div>
-      <div style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 600, lineHeight: 1.25, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        {value}{unit && <span style={{ ...CARD, marginInlineStart: 4 }}>{unit}</span>}
-      </div>
-    </div>
-  );
-}
-
-/** 把含 {{x}} 的译文按占位符拆成「文字 / 高亮数值」片段（语序随语言，不拼接字符串）。 */
+/** 把含 \u0001[tone|]值\u0002 的译文拆成「文字 / 着色数值」片段（语序随语言，不拼接字符串）。
+ *  tone：p 主色 / a 紫 / w 琥珀；缺省 p。 */
 export function Hero({ text }: { text: string }) {
   const parts = text.split(/\u0001([^\u0002]*)\u0002/);
   return (
-    <>{parts.map((p, i) => (i % 2 === 1
-      ? <span key={i} style={{ color: "var(--primary)" }}>{p}</span>
-      : <span key={i}>{p}</span>))}</>
+    <>{parts.map((p, i) => {
+      if (i % 2 === 0) return <span key={i}>{p}</span>;
+      const bar = p.indexOf("|");
+      const tone = bar > 0 && bar <= 1 ? p.slice(0, bar) : "p";
+      return <span key={i} className={tone}>{bar > 0 && bar <= 1 ? p.slice(bar + 1) : p}</span>;
+    })}</>
+  );
+}
+
+function Num({ v, fmt }: { v: number; fmt: (n: number) => string }) {
+  return <>{fmt(useCountUp(v))}</>;
+}
+
+type Delta = { text: string; tone: "up" | "dn" } | null;
+const mkDelta = (cur: number, prev: number, inverse = false): Delta => {
+  const d = deltaPct(cur, prev);
+  if (d === null || Math.abs(d) < 0.05) return null;
+  const up = d > 0;
+  return { text: `${up ? "↑" : "↓"} ${Math.abs(d).toFixed(1)}%`, tone: (inverse ? !up : up) ? "up" : "dn" };
+};
+
+function Reading({ id, name, children, unit, delta, deltaNone, title }: {
+  id: string; name: string; children: React.ReactNode; unit?: string; delta?: Delta; deltaNone?: boolean; title?: string;
+}) {
+  return (
+    <div data-testid={`home-read-${id}`}>
+      <small>{name}</small>
+      <div className="v">
+        <span className="n">{children}</span>
+        {unit && <u>{unit}</u>}
+        {delta && <i className={delta.tone === "dn" ? "dn" : ""} data-testid={`home-delta-${id}`} title={title}>{delta.text}</i>}
+        {!delta && deltaNone && <i className="nt" data-testid={`home-delta-${id}`}>—</i>}
+      </div>
+    </div>
   );
 }
 
@@ -204,196 +209,228 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   useDisplayCurrency();
   useBalanceCurrencies();
   const { t, i18n } = useTranslation();
-  const [running, setRunning] = useState<boolean | null>(null);
-  const [port, setPort] = useState<number>(DEFAULT_PORT);
   const [today, setToday] = useState<TodayStats | null>(null);
+  const [prev, setPrev] = useState<StatsOverview | null>(null);
   const [todayBuckets, setTodayBuckets] = useState<StatsBucket[]>([]);
   const [platforms, setPlatforms] = useState<Platform[]>([]);
-  const [trendBuckets, setTrendBuckets] = useState<StatsBucket[]>([]);
+  const [quota, setQuota] = useState<PlatformQuota[]>([]);
+  const [cooling, setCooling] = useState<PlatformErrorStatus[]>([]);
   const [rhythmBuckets, setRhythmBuckets] = useState<StatsBucket[]>([]);
   const [flowRows, setFlowRows] = useState<FlowRow[]>([]);
   const [recent, setRecent] = useState<ProxyLogSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [copied, setCopied] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     const now = new Date();
     const todayStart = todayStartMs(now);
     await Promise.all([
       trayConfigApi.todayStats().then(setToday).catch(() => setToday(null)),
-      platformApi.list().then(setPlatforms).catch(() => setPlatforms([])),
+      platformApi.list().then(async ps => {
+        setPlatforms(ps);
+        const on = ps.filter(p => p.status === "enabled").slice(0, 12);
+        const lv = await Promise.all(on.map(p => platformApi.quotaWindowLevels(p.id).then(levels => ({ platform: p, levels })).catch(() => ({ platform: p, levels: [] as PlatformQuotaWindowLevel[] }))));
+        setQuota(lv);
+      }).catch(() => { setPlatforms([]); setQuota([]); }),
+      platformApi.errorStatus().then(setCooling).catch(() => setCooling([])),
       statsApi.query({ start: todayStart, end: now.getTime(), granularity: "hourly" })
         .then(r => setTodayBuckets(r.buckets)).catch(() => setTodayBuckets([])),
-      statsApi.query({ start: now.getTime() - 24 * 3600 * 1000, end: now.getTime(), granularity: "hourly" })
-        .then(r => setTrendBuckets(r.buckets)).catch(() => setTrendBuckets([])),
+      // 昨日同时段（00:00 → 当前时刻 - 24h）：环比基准，与统计页上一周期同口径
+      statsApi.query({ start: todayStart - DAY_MS, end: now.getTime() - DAY_MS, granularity: "hourly" })
+        .then(r => setPrev(r.overview ?? null)).catch(() => setPrev(null)),
       proxyLogApi.listFiltered({}, 5, 0).then(p => setRecent(p.items.slice(0, 5))).catch(() => setRecent([])),
     ]);
+    setUpdatedAt(Date.now());
     setLoading(false);
   }, []);
   const loadFlow = useCallback(() => groupFlowApi.flow("24h").then(setFlowRows).catch(() => setFlowRows([])), []);
 
   useEffect(() => {
-    proxyApi.status().then(setRunning).catch(() => setRunning(null));
-    proxyApi.getSettings().then(s => setPort(s.port)).catch(() => {});
     const now = Date.now();
-    statsApi.query({ start: now - 28 * 24 * 3600 * 1000, end: now, granularity: "hourly" })
+    statsApi.query({ start: now - 28 * DAY_MS, end: now, granularity: "hourly" })
       .then(r => setRhythmBuckets(r.buckets)).catch(() => setRhythmBuckets([]));
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadFlow(); }, [loadFlow]);
   useEffect(() => onProxyLogUpdated(() => { load(); loadFlow(); }), [load, loadFlow]);
 
-  const proxyBaseUrl = `http://127.0.0.1:${port}/proxy`;
-  const copyUrl = useCallback(() => {
-    writeText(proxyBaseUrl).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }).catch(() => {});
-  }, [proxyBaseUrl]);
-
   const ungroupedLabel = t("platform.ungrouped", "Ungrouped platforms");
   const totalBalance = platforms.reduce((acc, p) => acc + platformBalanceUsd(p.id, p.est_balance_remaining || 0), 0);
-  const costSeries = trendBuckets.map(b => b.total_cost);
   const platName = useMemo(() => new Map(platforms.map(p => [p.id, p.name])), [platforms]);
-  const enabled = platforms.filter(p => p.status === "enabled").length;
 
   const reqToday = today?.total_requests ?? 0;
   const okToday = todayBuckets.reduce((s, b) => s + b.success_count, 0);
   const totToday = todayBuckets.reduce((s, b) => s + b.total_requests, 0);
   const rate = totToday > 0 ? (okToday / totToday) * 100 : 0;
-  const avgMs = totToday > 0 ? todayBuckets.reduce((s, b) => s + b.avg_duration_ms * b.total_requests, 0) / totToday : 0;
   const clients = new Set(flowRows.map(r => r.client).filter(Boolean)).size;
   const hasToday = !!today && (today.total_requests > 0 || today.cost > 0 || today.tokens > 0);
+  const prevTokens = prev ? prev.total_input_tokens + prev.total_output_tokens + prev.total_cache_tokens : 0;
+  const nowMs = updatedAt;
 
-  const statusText = running == null ? t("home.statusUnknown", "Unknown") : running ? t("home.statusRunning", "Running") : t("home.statusStopped", "Stopped");
-  const mark = (k: string) => `\u0001${k}\u0002`;
-  const heroParts = (() => {
-    const raw = t("home.hero", "Forwarded {{requests}} requests today, success rate {{rate}}, {{online}} of {{total}} platforms enabled.", {
-      requests: mark("1"), rate: mark("2"), online: mark("3"), total: mark("4"),
-    });
-    const vals: Record<string, string> = { "1": formatInteger(reqToday), "2": formatPercent(rate), "3": String(enabled), "4": String(platforms.length) };
-    return raw.replace(/\u0001(\w+)\u0002/g, (_m, k) => `\u0001${vals[k] ?? ""}\u0002`);
+  // 限频冷却：429 且冷却未结束的平台（按平台去重，取最晚结束时刻）
+  const limited = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const e of cooling) {
+      if (e.source !== "cooldown" || e.code !== 429 || !(e.until_ms && e.until_ms > nowMs)) continue;
+      m.set(e.platform_id, Math.max(m.get(e.platform_id) ?? 0, e.until_ms));
+    }
+    return [...m.entries()].map(([id, until]) => ({ id, until, name: platName.get(id) ?? `#${id}` }));
+  }, [cooling, nowMs, platName]);
+  const enabledCount = platforms.filter(p => p.status === "enabled").length;
+  const online = Math.max(0, enabledCount - limited.filter(l => platforms.find(p => p.id === l.id)?.status === "enabled").length);
+
+  // 额度：每个平台取最紧张窗口（已用比例最大），按已用比例降序
+  const quotaItems: (QuotaRingItem & { winKey: string })[] = useMemo(() => quota.flatMap(({ platform, levels }) => {
+    const ws = levels.filter(w => w.budget > 0).map(w => ({ w, pct: (w.used / w.budget) * 100 }));
+    if (ws.length === 0) return [];
+    const { w, pct } = ws.reduce((a, b) => (b.pct > a.pct ? b : a));
+    const [dk, dfb] = DIM_KEY[w.dimension] ?? [w.dimension, w.dimension];
+    const [mk, mfb] = MODE_KEY[w.reset_mode] ?? [w.reset_mode, w.reset_mode];
+    const left = Math.max(0, w.budget - w.used);
+    return [{ id: `${platform.id}:${w.key}`, winKey: w.key, name: platform.name, window: `${t(dk, dfb)} · ${t(mk, mfb)}`, pct: Math.min(100, pct), left: w.dimension === "usd" ? formatMoney(left) : formatNumber(left) }];
+  }).sort((a, b) => b.pct - a.pct), [quota, t]);
+
+  // 每日预算 = 启用平台的「每日 · 美元」手动预算之和
+  const dailyBudget = useMemo(() => platforms.filter(p => p.status === "enabled")
+    .reduce((s, p) => s + (p.manual_budgets ?? []).filter(b => b.enabled && b.unit === "usd" && b.kind === "daily").reduce((a, b) => a + b.amount, 0), 0), [platforms]);
+  const cost = today?.cost ?? 0;
+  const elapsedFrac = Math.max(0, Math.min(1, (nowMs - todayStartMs(new Date(nowMs))) / DAY_MS));
+  const projected = elapsedFrac >= 1 / 24 && cost > 0 ? cost / elapsedFrac : null;
+
+  const reqAnim = Math.round(useCountUp(reqToday));
+  const mark = (tone: string, v: string) => `\u0001${tone}|${v}\u0002`;
+  const heroText = (() => {
+    const vals: Record<string, string> = {
+      requests: mark("p", formatInteger(reqAnim)), rate: mark("p", formatPercent(rate)),
+      online: mark("a", `${online}/${platforms.length}`), limited: mark("w", limited.slice(0, 2).map(l => l.name).join(" · ")),
+    };
+    return limited.length > 0 ? t("home.heroLimited", vals) : t("home.hero", vals);
   })();
 
-  const footChips = useMemo(
-    () => [
-      { label: t("home.addPlatform", "Add Platform"), kbd: "⌘N", key: "n", run: () => onNavigate("platforms") },
-      { label: t("home.viewStats", "View Stats"), kbd: "⌘S", key: "s", run: () => onNavigate("stats") },
-      { label: t("home.viewLogs", "View Logs"), kbd: "⌘L", key: "l", run: () => onNavigate("logs") },
-      { label: t("home.copyBaseUrl", "Copy Proxy URL"), kbd: "⌘C", key: "c", run: copyUrl },
-    ],
-    [t, onNavigate, copyUrl],
-  );
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || !(e.metaKey || e.ctrlKey)) return;
-      const k = e.key.toLowerCase();
-      if (!/^[a-z]$/.test(k)) return;
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
-      const chip = footChips.find(c => c.key === k);
-      if (!chip) return;
-      e.preventDefault();
-      chip.run();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [footChips]);
+  const lang = i18n.language || "en";
+  const dateText = useMemo(() => new Intl.DateTimeFormat(lang, { month: "long", day: "numeric", weekday: "long" }).format(new Date(updatedAt)), [lang, updatedAt]);
+  const clockText = useMemo(() => new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(updatedAt)), [lang, updatedAt]);
 
   const rhythm = useMemo(() => buildRhythm(rhythmBuckets), [rhythmBuckets]);
   const wdName = useMemo(() => {
-    const f = new Intl.DateTimeFormat(i18n.language || "en", { weekday: "short" });
+    const f = new Intl.DateTimeFormat(lang, { weekday: /^(zh|ja)/.test(lang) ? "narrow" : "short" });
     return Array.from({ length: 7 }, (_, i) => f.format(new Date(2024, 0, 1 + i)));
-  }, [i18n.language]);
-
-  const section = { padding: "14px 20px", borderTop: "1px solid var(--border)" } as const;
+  }, [lang]);
+  const wdLong = useMemo(() => {
+    const f = new Intl.DateTimeFormat(lang, { weekday: "short" });
+    return Array.from({ length: 7 }, (_, i) => f.format(new Date(2024, 0, 1 + i)));
+  }, [lang]);
+  const maxLat = Math.max(1, ...recent.map(r => r.duration_ms));
+  const rise = (i: number): CSSProperties => ({ ["--i" as string]: i });
+  const topQuota = quotaItems[0];
 
   return (
-    <div data-testid="home-root" style={{ display: "flex", flexDirection: "column", width: "100%" }}>
-      <div style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "var(--radius-lg)", overflow: "hidden", boxShadow: "var(--shadow-sm)" }}>
-        {/* 首屏：渐变只铺顶部 */}
-        <div data-testid="home-hero" style={{ padding: "12px 20px 10px", background: "linear-gradient(135deg, color-mix(in srgb, var(--hero-1) 45%, transparent), color-mix(in srgb, var(--hero-2) 45%, transparent) 55%, color-mix(in srgb, var(--hero-3) 45%, transparent))" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 4 }}>
-            <span data-testid="home-status-dot" style={{ width: 10, height: 10, borderRadius: "50%", flexShrink: 0, background: running ? "var(--ok)" : "var(--muted-foreground)", boxShadow: running ? "0 0 0 4px color-mix(in srgb, var(--ok) 20%, transparent)" : "none" }} />
-            <span style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
-              {t("home.proxyStatus", "Proxy Service")} {statusText} · {t("home.port", "Port")} {port}
-            </span>
-            <span style={{ marginInlineStart: "auto", display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <button type="button" className="cmd-kb" title={t("home.copyBaseUrlTitle", "Copy proxy base_url")} onClick={copyUrl}>
-                <span className="k">⌘C</span>{copied ? "✓" : t("home.copyBaseUrl", "Copy Proxy URL")}
-              </button>
-              {footChips.filter(c => c.key !== "c").map(c => (
-                <button key={c.kbd} type="button" className="cmd-kb" onClick={c.run}>{c.label} <span className="k">{c.kbd}</span></button>
-              ))}
-            </span>
+    <div className="hm" data-testid="home-root">
+      <div className="hm-hero hm-rise" style={rise(0)} data-testid="home-hero">
+        <div style={{ minWidth: 0 }}>
+          <div className="hm-date" data-testid="home-date">
+            <span className="hm-dot pulse" />
+            <span>{dateText} · {t("home.updated", { time: clockText })}</span>
           </div>
-          <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "stretch" }}>
-            <h1 data-testid="home-hero-text" style={{ flex: "1 1 420px", minWidth: 0, margin: 0, alignSelf: "center", fontFamily: "var(--font-display)", fontSize: "clamp(24px, 2.4vw, 34px)", lineHeight: 1.2, fontWeight: 600 }}>
-              {hasToday ? <Hero text={heroParts} /> : (loading ? "" : t("home.noToday", "No requests today"))}
-            </h1>
-            <div data-testid="home-readings" style={{ flex: "0 1 400px", display: "grid", gridTemplateColumns: "1fr 1fr", background: "color-mix(in srgb, var(--card) 70%, transparent)", border: "1px solid var(--border)", borderRadius: 14 }}>
-              <Reading id="tokens" name={t("home.tokens", "Token")} value={hasToday ? formatNumber(today!.tokens) : "--"} />
-              <Reading id="cost" name={t("home.cost", "Cost")} value={hasToday ? formatMoney(today!.cost) : "--"} />
-              <Reading id="clients" name={t("home.activeClients", "Active clients")} value={String(clients)} />
-              <Reading id="latency" name={t("home.avgLatency", "Avg latency")} value={totToday > 0 ? formatDurationMs(avgMs) : "--"} />
+          <h1 className="hm-title" data-testid="home-hero-text">
+            {hasToday ? <Hero text={heroText} /> : (loading ? "" : t("home.noToday", "No requests today"))}
+          </h1>
+          <div className="hm-alerts" data-testid="home-alerts">
+            {limited.slice(0, 2).map(l => (
+              <span key={l.id} className="hm-pill" data-testid="home-alert-limited">
+                <i className="hm-dot warn" />
+                <b>{t("home.alertLimited", { name: l.name })}</b>
+                <span>{t("home.alertUntil", { time: formatClockTime(l.until).slice(0, 5) })}</span>
+              </span>
+            ))}
+            {topQuota && topQuota.pct >= 50 && (
+              <span className="hm-pill" data-testid="home-alert-quota">
+                <i className="hm-dot warn" />
+                <b>{t("home.alertQuota", { name: topQuota.name, window: topQuota.window, pct: `${Math.round(topQuota.pct)}%` })}</b>
+              </span>
+            )}
+            {limited.length === 0 && !(topQuota && topQuota.pct >= 50) && (
+              <span className="hm-pill" data-testid="home-alert-empty"><span>—</span></span>
+            )}
+          </div>
+        </div>
+        <div className="hm-ro" data-testid="home-readings">
+          <Reading id="tokens" name={t("home.tokens", "Token")} delta={mkDelta(today?.tokens ?? 0, prevTokens)} title={t("home.vsYesterday", "vs same time yesterday")}>
+            {hasToday ? <Num v={today!.tokens} fmt={n => formatNumber(Math.round(n))} /> : "--"}
+          </Reading>
+          <Reading id="cost" name={t("home.todayCost", "Today's spend")} delta={mkDelta(cost, prev?.total_cost ?? 0, true)} title={t("home.vsYesterday", "vs same time yesterday")}>
+            {hasToday ? <Num v={cost} fmt={formatMoney} /> : "--"}
+          </Reading>
+          <Reading id="clients" name={t("home.activeClients", "Active clients")} deltaNone>
+            <Num v={clients} fmt={n => String(Math.round(n))} />
+          </Reading>
+          <Reading id="latency" name={t("home.ttft", "TTFT median")} unit="ms">—</Reading>
+        </div>
+      </div>
+
+      <div className="hm-sec hm-rise" style={rise(1)} data-testid="home-flow-row">
+        <HomeFlowCard rows={flowRows} platforms={platforms} ungroupedLabel={ungroupedLabel} loading={loading} innerH={110} />
+      </div>
+
+      <div className="hm-sec hm-rise" style={rise(2)}>
+        <div className="hm-two">
+          <div data-testid="home-quota-card">
+            <div className="hm-sec-h"><b>{t("home.quota", "Quota")}</b><span className="sub">{t("home.quotaSub", "Used share")}</span></div>
+            <QuotaRings items={quotaItems} leftLabel={v => t("home.quotaLeft", { v })} />
+          </div>
+          <div className="hm-spend" data-testid="home-strip">
+            <div className="hm-sec-h"><b>{t("home.spend", "Spend")}</b><span className="sub" data-testid="home-budget-label">{t("home.budget", "Budget")} {dailyBudget > 0 ? formatMoney(dailyBudget) : "—"}</span></div>
+            <div className="big">{hasToday ? <Num v={cost} fmt={formatMoney} /> : "--"}</div>
+            <div className="sb">
+              {[
+                dailyBudget > 0 ? t("home.budgetUsed", { pct: formatPercent(Math.min(999, (cost / dailyBudget) * 100)) }) : null,
+                projected != null ? t("home.budgetProjected", { v: formatMoney(projected) }) : null,
+                totalBalance > 0 ? `${t("home.totalBalance", "Total Balance")} ${formatMoney(totalBalance)}` : null,
+              ].filter(Boolean).join(" · ") || "—"}
             </div>
+            <BudgetBar cost={cost} budget={dailyBudget} />
           </div>
         </div>
+      </div>
 
-        {/* 整行流向图 */}
-        <div data-testid="home-flow-row" style={{ ...section, paddingInline: 12, overflowX: "auto" }}>
-          <HomeFlowCard rows={flowRows} platforms={platforms} ungroupedLabel={ungroupedLabel} loading={loading} innerH={140} />
-        </div>
-
-        {/* 图下一条：花费 + 总余额 + 24h 花费走势 */}
-        <div data-testid="home-strip" style={{ ...section, display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap", paddingBlock: 6 }}>
-          <span style={{ fontWeight: 600 }}>{t("home.spend", "Spend")}</span>
-          <span style={label}>{t("home.spendToday", "Today")}</span>
-          <b style={{ fontFamily: "var(--font-display)", fontSize: 22, fontVariantNumeric: "tabular-nums" }}>{hasToday ? formatMoney(today!.cost) : "--"}</b>
-          {totalBalance > 0 && (
-            <>
-              <span style={label}>{t("home.totalBalance", "Total Balance")}</span>
-              <b style={{ fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums" }}>{formatMoney(totalBalance)}</b>
-            </>
-          )}
-          <span style={{ flex: "1 1 160px", minWidth: 120, maxWidth: 420, marginInlineStart: "auto" }}>
-            <Sparkline values={costSeries} color="var(--chart-1)" marginTop={0} />
-          </span>
-          <span style={label}>{t("home.spendTrend", "Last 24 h")}</span>
-        </div>
-
-        {/* 最近请求 + 节律 */}
-        <div style={{ ...section, display: "flex", gap: 20, flexWrap: "wrap", paddingBlock: 8 }}>
-          <div data-testid="home-recent" style={{ flex: "3 1 560px", minWidth: 0, overflowX: "auto" }}>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 4 }}>
+      <div className="hm-sec hm-rise" style={{ ...rise(3), paddingBottom: 6 }}>
+        <div className="hm-two recent">
+          <div className="hm-tw" data-testid="home-recent">
+            <div className="hm-sec-h">
               <b>{t("home.recent", "Recent requests")}</b>
-              <button type="button" onClick={() => onNavigate("logs")} style={{ all: "unset", cursor: "pointer", marginInlineStart: "auto", color: "var(--primary)", fontSize: 14 }}>
-                {t("home.recentAll", "All logs")} →
-              </button>
+              <span className="sub" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><i className="hm-dot pulse" />{t("home.recentLive", "Live")}</span>
+              <span className="end"><button type="button" className="hm-link" onClick={() => onNavigate("logs")}>{t("home.recentAll", "All logs")} →</button></span>
             </div>
             {recent.length === 0 ? (
-              <div style={label}>{loading ? "" : t("home.noToday", "No requests today")}</div>
+              <div className="hm-empty">{loading ? "" : t("home.noToday", "No requests today")}</div>
             ) : (
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+              <table className="hm-tbl" data-testid="home-recent-table">
                 <thead>
-                  <tr style={{ color: "var(--muted-foreground)", textAlign: "start" }}>
-                    {["time", "client", "group", "platform", "model", "status", "latency"].map(c => (
-                      <th key={c} style={{ fontWeight: 400, textAlign: "start", padding: "2px 8px 2px 0", whiteSpace: "nowrap" }}>{t(`home.recent.${c}`, c)}</th>
-                    ))}
+                  <tr>
+                    <th className="c-time">{t("home.recent.time", "Time")}</th>
+                    <th className="c-cl">{t("home.recent.client", "Client")}</th>
+                    <th className="c-gr">{t("home.recent.group", "Group")}</th>
+                    <th>{t("home.recent.platform", "Platform")}</th>
+                    <th>{t("home.recent.model", "Model")}</th>
+                    <th className="c-st">{t("home.recent.status", "Status")}</th>
+                    <th className="c-lat">{t("home.recent.latency", "Latency")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {recent.map(r => {
                     const chip = statusChip(r.status_code);
                     const ms = r.created_at < 1e12 ? r.created_at * 1000 : r.created_at;
+                    const gk = r.group_key || ungroupedLabel;
+                    const model = r.actual_model || r.model;
                     return (
-                      <tr key={r.id} data-testid="home-recent-row" style={{ borderTop: "1px solid var(--border)" }}>
-                        <td style={{ fontFamily: "var(--font-mono)", padding: "3px 8px 3px 0", whiteSpace: "nowrap" }}>{formatClockTime(ms)}</td>
-                        <td style={{ padding: "3px 8px 3px 0", whiteSpace: "nowrap" }}>{r.client ? clientLabel(t, r.client) : "-"}</td>
-                        <td style={{ padding: "3px 8px 3px 0", whiteSpace: "nowrap", maxWidth: 110, overflow: "hidden", textOverflow: "ellipsis" }}>{r.group_key || ungroupedLabel}</td>
-                        <td style={{ padding: "3px 8px 3px 0", whiteSpace: "nowrap", maxWidth: 120, overflow: "hidden", textOverflow: "ellipsis" }}>{platName.get(r.platform_id) ?? `#${r.platform_id}`}</td>
-                        <td style={{ fontFamily: "var(--font-mono)", padding: "3px 8px 3px 0", whiteSpace: "nowrap", maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis" }} title={r.actual_model || r.model}>{r.actual_model || r.model}</td>
-                        <td style={{ padding: "3px 8px 3px 0" }}>
-                          <span style={{ fontFamily: "var(--font-mono)", padding: "1px 7px", borderRadius: 6, color: chip.fg, background: chip.bg }}>{r.status_code}</span>
-                        </td>
-                        <td style={{ fontFamily: "var(--font-mono)", whiteSpace: "nowrap", textAlign: "end" }}>{formatDurationMs(r.duration_ms)}</td>
+                      <tr key={r.id} data-testid="home-recent-row">
+                        <td className="c-time mono">{formatClockTime(ms)}</td>
+                        <td className="c-cl">{r.client ? clientLabel(t, r.client) : "-"}</td>
+                        <td className="c-gr" title={gk}><i className="gs" style={{ background: groupColor(r.group_key) }} />{gk}</td>
+                        <td title={platName.get(r.platform_id) ?? `#${r.platform_id}`}>{platName.get(r.platform_id) ?? `#${r.platform_id}`}</td>
+                        <td className="mono" title={model}>{model}</td>
+                        <td className="c-st"><span className="chip" style={{ color: chip.fg, background: chip.bg }}>{r.status_code}</span></td>
+                        <td className="c-lat mono"><span className="lat"><s data-testid="home-lat-bar" style={{ width: Math.max(3, Math.round((r.duration_ms / maxLat) * 36)) }} />{formatDurationMs(r.duration_ms)}</span></td>
                       </tr>
                     );
                   })}
@@ -402,26 +439,25 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
             )}
           </div>
 
-          <div data-testid="home-rhythm" style={{ flex: "2 1 300px", minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 6, flexWrap: "wrap" }}>
-              <b>{t("home.rhythm", "Request rhythm")}</b>
-              <span style={label}>{t("home.rhythmSub", "Hour × weekday · last 4 weeks")}</span>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "auto repeat(24, minmax(0, 1fr))", gap: 2, alignItems: "center" }}>
+          <div data-testid="home-rhythm">
+            <div className="hm-sec-h"><b>{t("home.rhythm", "Request rhythm")}</b><span className="sub">{t("home.rhythmSub", "Hour × weekday · last 4 weeks")}</span></div>
+            <div className="hm-heat" style={{ direction: "ltr" }}>
               {rhythm.grid.map((row, wd) => (
                 <div key={wd} style={{ display: "contents" }}>
-                  <span style={{ ...label, paddingInlineEnd: 4 }}>{wdName[wd]}</span>
+                  <span className="wd">{wdName[wd]}</span>
                   {row.map((v, h) => (
-                    <span key={h} data-testid="home-rhythm-cell" data-value={v} title={`${wdName[wd]} ${h}:00 · ${formatNumber(v)}`}
-                      style={{ height: 12, borderRadius: 3, background: v > 0 && rhythm.max > 0 ? `color-mix(in srgb, var(--chart-1) ${Math.round(15 + 85 * (v / rhythm.max))}%, transparent)` : "var(--secondary)" }} />
+                    <span key={h} className="c" data-testid="home-rhythm-cell" data-value={v} title={`${wdLong[wd]} ${h}:00 · ${formatNumber(v)}`}
+                      style={{ background: v > 0 && rhythm.max > 0 ? `color-mix(in srgb, var(--primary) ${Math.round(15 + 85 * (v / rhythm.max))}%, transparent)` : "var(--secondary)" }} />
                   ))}
                 </div>
               ))}
+              {[0, 6, 12, 18].map(h => <span key={h} className="hr" data-testid="home-rhythm-tick" style={{ gridColumn: `${h + 2} / span 6`, gridRow: 8 }}>{String(h).padStart(2, "0")}</span>)}
+              {rhythm.window && <span className="win" data-testid="home-rhythm-window" style={{ gridColumn: `${rhythm.window[0] + 2} / ${rhythm.window[1] + 2}` }} />}
             </div>
-            <div style={{ display: "flex", gap: 20, marginTop: 8, flexWrap: "wrap" }}>
-              <div><div style={label}>{t("home.rhythmPeak", "Peak")}</div><b>{rhythm.max > 0 ? `${wdName[rhythm.peak.wd]} ${String(rhythm.peak.hour).padStart(2, "0")}:00` : "--"}</b></div>
-              <div><div style={label}>{t("home.rhythmWorkday", "Workday avg")}</div><b>{rhythm.max > 0 ? `${formatNumber(rhythm.workdayAvg)} / ${t("home.rhythmDay", "day")}` : "--"}</b></div>
-              <div><div style={label}>{t("home.rhythmWindow", "Peak window")}</div><b>{rhythm.window ? `${rhythm.window[0]}–${rhythm.window[1]}` : "--"}</b></div>
+            <div className="hm-trio">
+              <div><small>{t("home.rhythmPeak", "Peak")}</small><b>{rhythm.max > 0 ? `${wdLong[rhythm.peak.wd]} ${String(rhythm.peak.hour).padStart(2, "0")}:00` : "--"}</b></div>
+              <div><small>{t("home.rhythmWorkday", "Workday avg")}</small><b>{rhythm.max > 0 ? `${formatNumber(rhythm.workdayAvg)} / ${t("home.rhythmDay", "day")}` : "--"}</b></div>
+              <div><small>{t("home.rhythmWindow", "Peak window")}</small><b>{rhythm.window ? `${rhythm.window[0]}–${rhythm.window[1]}` : "--"}</b></div>
             </div>
           </div>
         </div>
