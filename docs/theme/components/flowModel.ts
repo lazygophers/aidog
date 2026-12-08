@@ -192,7 +192,7 @@ const ENT: [GroupId, string, string, [string, number][]][] = [
   ['batch', 'deepseek-v4-chat', 'deepseek-v4-reasoner', [[SD, 230]]],
 ];
 
-interface Row {
+export interface Row {
   /** 6 列取值（客户端、请求类型、分组、请求模型、平台、实际模型） */
   k: string[];
   requests: number;
@@ -265,7 +265,7 @@ function buildRows(): Row[] {
   }));
 }
 
-const ROWS = buildRows();
+export const ROWS = buildRows();
 
 export interface FlowNode {
   ci: number;

@@ -511,22 +511,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .af-dt {
-    opacity: 0.5;
-  }
-
-  .af-rib,
-  .af-nd,
-  .af-dt {
-    transition-duration: 0.4s;
-  }
-
-  .ah-dot {
-    animation-duration: 6s;
-  }
-}
-
 @media (width <= 900px) {
   .ah-wrap {
     padding: 0 20px;
@@ -572,5 +556,163 @@
 
   .ah-lk a:nth-child(2) {
     border-top: 0;
+  }
+}
+
+/* ---------- 请求流向图：3D 视图 ---------- */
+.af-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 6px;
+  background: var(--line2);
+}
+
+.af-3w {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  gap: 12px;
+  align-items: start;
+}
+
+.af-3w .af-sc {
+  overflow: visible;
+}
+
+.af-nl3 {
+  fill: var(--tx2);
+  font: 500 10.5px var(--f-sans);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.af-tube {
+  cursor: pointer;
+  transition:
+    stroke-opacity 0.2s,
+    opacity 0.2s;
+}
+
+.af-svg.dim .af-tube:not(.hl) {
+  stroke-opacity: 0.1;
+}
+
+.af-lg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.af-lg h4 {
+  margin: 0 0 2px;
+  color: var(--tx3);
+  font: 600 11px var(--f-sans);
+}
+
+.af-lg div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--tx2);
+  font: 500 11.5px var(--f-sans);
+  white-space: nowrap;
+}
+
+.af-lg i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.af-lg span {
+  margin-inline-start: auto;
+  color: var(--tx3);
+  font: 500 11px var(--f-mono);
+}
+
+.af-info {
+  position: absolute;
+  bottom: 6px;
+  left: 8px;
+  max-width: 70%;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line2);
+  color: var(--tx2);
+  font: 500 11.5px / 1.5 var(--f-sans);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.af-info.on {
+  opacity: 1;
+}
+
+.af-info b {
+  color: var(--tx);
+}
+
+@media (width <= 640px) {
+  .af-3w {
+    display: block;
+  }
+}
+
+/* ---------- 文档首页：右下悬浮快捷导航 ---------- */
+.ah-fnav {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 30;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 99px;
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px var(--line2),
+    0 12px 32px -12px rgb(70 45 20 / 30%);
+}
+
+.ah-fnav a,
+.ah-fnav button {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--tx2);
+  font: 500 12.5px / 30px var(--f-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.ah-fnav a:hover,
+.ah-fnav button:hover {
+  color: var(--tx);
+}
+
+.ah-fnav .on {
+  background: var(--brand);
+  color: var(--onbrand);
+}
+
+.ah-fnav .on:hover {
+  color: var(--onbrand);
+}
+
+@media (width <= 640px) {
+  .ah-fnav {
+    right: 12px;
+    bottom: 12px;
   }
 }

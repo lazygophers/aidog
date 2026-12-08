@@ -40,6 +40,7 @@ export function HomePage() {
   const href = (path: string) => (lang === 'en' ? '/en' : '') + path;
 
   return (
+    <>
     <main className={lang === 'en' ? 'ah ah-en' : 'ah'}>
       <div className="ah-wrap">
         <div className="ah-hh">
@@ -137,5 +138,16 @@ export function HomePage() {
         </div>
       </div>
     </main>
+    <nav className="ah-fnav" aria-label={t.fnav.aria}>
+      <Link className="on" href={href('/docs/')}>
+        {t.fnav.home}
+      </Link>
+      <Link href={href('/getting-started/introduction')}>{t.fnav.guide}</Link>
+      <Link href={href('/api/')}>{t.fnav.ref}</Link>
+      <button type="button" onClick={openSearch}>
+        {t.fnav.search}
+      </button>
+    </nav>
+    </>
   );
 }

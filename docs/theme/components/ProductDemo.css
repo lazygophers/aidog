@@ -129,8 +129,3 @@
     grid-template-columns: 1fr;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .product-demo__loading span {
-    animation: none;
-  }
-}

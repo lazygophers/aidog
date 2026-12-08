@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Flow3D } from './Flow3D';
 import {
   COL_IDS,
   type FlowLayout,
@@ -9,6 +10,7 @@ import {
   NODE_W,
   OTHER,
   type PlatId,
+  ROWS,
 } from './flowModel';
 import type { HomeLang } from './homeData';
 import { HOME_TEXT, PLAT_NAMES } from './homeText';
@@ -86,7 +88,7 @@ export function FlowChart({ lang }: { lang: HomeLang }) {
   const t = HOME_TEXT[lang].flow;
   const [metric, setMetric] = useState<Metric>('tokens');
   const [width, setWidth] = useState(1100);
-  const [reduced, setReduced] = useState(false);
+  const [view, setView] = useState<'sankey' | '3d'>('sankey');
   const [lit, setLit] = useState<Lit | null>(null);
   const [tip, setTip] = useState<Tip | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -98,14 +100,7 @@ export function FlowChart({ lang }: { lang: HomeLang }) {
     sync();
     const ro = new ResizeObserver(sync);
     ro.observe(el);
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(mq.matches);
-    const onMq = () => setReduced(mq.matches);
-    mq.addEventListener('change', onMq);
-    return () => {
-      ro.disconnect();
-      mq.removeEventListener('change', onMq);
-    };
+    return () => ro.disconnect();
   }, []);
 
   const L = useMemo(() => layout(metric, INNER_H), [metric]);
@@ -114,13 +109,16 @@ export function FlowChart({ lang }: { lang: HomeLang }) {
   const svgW = (NC - 1) * pitch + NODE_W + LAB_W;
   const nx = (ci: number) => 4 + ci * pitch;
 
-  const label = (ci: number, id: string): string => {
-    if (id === OTHER) return t.other;
-    if (ci === 1) return t.classes[id as keyof typeof t.classes];
-    if (ci === 2) return t.groups[id as keyof typeof t.groups];
-    if (ci === 4) return t.plats[id as PlatId] ?? PLAT_NAMES[id as PlatId];
-    return id;
-  };
+  const label = useCallback(
+    (ci: number, id: string): string => {
+      if (id === OTHER) return t.other;
+      if (ci === 1) return t.classes[id as keyof typeof t.classes];
+      if (ci === 2) return t.groups[id as keyof typeof t.groups];
+      if (ci === 4) return t.plats[id as PlatId] ?? PLAT_NAMES[id as PlatId];
+      return id;
+    },
+    [t],
+  );
   const full = (v: number) =>
     metric === 'cost'
       ? '$' + (v / 100).toFixed(2)
@@ -171,8 +169,20 @@ export function FlowChart({ lang }: { lang: HomeLang }) {
     <div className="af" ref={box}>
       <div className="af-h">
         <h3>{t.title}</h3>
-        <small>{t.hint}</small>
+        <small>{view === '3d' ? t.hint3d : t.hint}</small>
         <span className="af-r">
+          <button
+            type="button"
+            className="af-b"
+            data-testid="flow-view-toggle"
+            onClick={() => {
+              clear();
+              setView(view === '3d' ? 'sankey' : '3d');
+            }}
+          >
+            {view === '3d' ? t.viewSankey : t.view3d}
+          </button>
+          <span className="af-sep" />
           {METRICS.map((m) => (
             <button
               type="button"
@@ -186,6 +196,28 @@ export function FlowChart({ lang }: { lang: HomeLang }) {
           ))}
         </span>
       </div>
+      {view === '3d' ? (
+        <Flow3D
+          L={L}
+          rows={ROWS}
+          metric={metric}
+          width={width}
+          height={INNER_H + 34}
+          text={{
+            cols: t.cols,
+            legend: t.legend,
+            rest: t.rest,
+            chain: t.chain,
+            aria: t.aria3d,
+          }}
+          label={label}
+          fmtV={(v) => fmtV(metric, v)}
+          full={full}
+          pct={pctS}
+          fit={fit}
+          onTip={setTip}
+        />
+      ) : (
       <div className="af-sc">
         <svg
           className={lit ? 'af-svg dim' : 'af-svg'}
@@ -237,7 +269,7 @@ export function FlowChart({ lang }: { lang: HomeLang }) {
             const share = l.v / L.total;
             if (share <= 0.035) return null;
             const count = share > 0.2 ? 3 : share > 0.1 ? 2 : 1;
-            const dur = (5 + (l.k % 4) * 0.8) * (reduced ? 3 : 1);
+            const dur = 5 + (l.k % 4) * 0.8;
             return DOT_IDS.slice(0, count).map((id, q) => (
               <circle
                 key={`${l.k}-${id}`}
@@ -320,6 +352,7 @@ export function FlowChart({ lang }: { lang: HomeLang }) {
           })}
         </svg>
       </div>
+      )}
       {tip && (
         <div
           className="af-tip"
