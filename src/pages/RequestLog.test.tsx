@@ -1,4 +1,4 @@
-// 请求记录页：无 平台/模型/token 列；表头与行单元格数一致（含 UA 列）；平台筛选仍在。锚 data-testid / DOM 结构，禁文案断言。
+// 请求记录页：无 模型/token 列；表头与行单元格数一致（时间 / 类型 / 平台 / 目标 / 状态 / 耗时 / 结果）；平台筛选仍在。锚 data-testid / DOM 结构，禁文案断言。
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor } from "../test/render";
 import { Table, TableBody } from "@/components/ui/table";
@@ -24,13 +24,13 @@ vi.mock("../services/api", async (orig) => ({
 import { RequestLog } from "./RequestLog";
 
 describe("RequestLog 页", () => {
-  it("表头与行单元格数一致，且没有 平台/模型/token 列", async () => {
+  it("表头与行单元格数一致，且没有 模型/token 列", async () => {
     const { container } = render(<RequestLog />);
     await waitFor(() => expect(container.querySelectorAll("tbody tr").length).toBe(2));
     const ths = container.querySelectorAll("thead th").length;
     container.querySelectorAll("tbody tr").forEach((tr) => expect(tr.querySelectorAll("td").length).toBe(ths));
-    // 时间 / 分组 / UA / 状态 / 耗时 / 操作
-    expect(ths).toBe(6);
+    // 时间 / 类型 / 平台 / 目标 / 状态 / 耗时 / 结果
+    expect(ths).toBe(7);
     expect(screen.queryByTestId("log-row-input-tokens")).toBeNull();
     expect(screen.queryByTestId("log-row-output-tokens")).toBeNull();
     expect(screen.getAllByTestId("request-log-row-ua")[0].textContent).toBe("ua-1");

@@ -1,13 +1,12 @@
-import { IconClose } from "../../components/icons";
-import { FilterDropdown, makeRipple } from "../../components/shared";
-import { F } from "../../domains/shared/tokens";
-import { LogRow, Pagination, FilterSelect, ThCell } from "./primitives";
+import { useEffect, useState } from "react";
+import { FilterDropdown } from "../../components/shared";
+import { getProtocolSearchTermsMap } from "../../domains/platforms/defaults";
+import { LogRow, Pagination, FilterSelect } from "./primitives";
 import { NO_GROUP_SENTINEL, type TimePreset } from "./types";
 import type { LogsFiltersData } from "./useLogsFilters";
 import type { LogsListData } from "./useLogsList";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TableHeader, TableBody } from "@/components/ui/table";
+import { InsightPage, PageHead, Seg, SectionHead, FloatNotice, TableWrap } from "../../components/stats/insight";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,18 +17,31 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useEffect, useState } from "react";
-import { getProtocolSearchTermsMap } from "../../domains/platforms/defaults";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 /**
- * 日志列表视图（自原 Logs.tsx L455-637 外迁）。
- * header + 筛选条 + 表格 + 分页；详情由 Logs.tsx 以居中浮层叠加（本组件恒常渲染）。
+ * 日志列表视图（J3 观测稿）：页头 + 筛选条 + 列表 + 分页；详情由 Logs.tsx 以居中弹窗叠加（本组件恒常渲染）。
+ * 设计稿没有的筛选（实际模型 / 日志类型 / 中间件观察 / 提示词 ID）与「清空全部」收进页头「…」菜单的「更多筛选」弹窗。
  */
-export function ListView({ filters, list, openDetail, copyRow }: {
+export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
   filters: LogsFiltersData;
   list: LogsListData;
   openDetail: (id: string) => void;
-  copyRow: (id: string) => void;
+  copyRow?: (id: string) => void;
+  notice?: string;
+  onCloseNotice?: () => void;
 }) {
   // 协议搜索词（registry name 全 locale + keywords）：平台筛选下拉跨语言搜索用
   const [protocolTerms, setProtocolTerms] = useState<Partial<Record<string, string[]>>>({});
@@ -38,6 +50,7 @@ export function ListView({ filters, list, openDetail, copyRow }: {
     getProtocolSearchTermsMap().then(m => { if (!cancelled) setProtocolTerms(m); }).catch(console.error);
     return () => { cancelled = true; };
   }, []);
+  const [moreOpen, setMoreOpen] = useState(false);
   const {
     t, platforms, groups, filterPlatform, filterGroup, filterStatus, filterTime,
     filterModel, filterActualModel, filterPath, filterObserved, filterType, filterSession, filterPromptId, filterSessionId,
@@ -51,57 +64,69 @@ export function ListView({ filters, list, openDetail, copyRow }: {
   } = list;
 
   const currentPage = Math.floor(offset / pageSize) + 1;
+  const extraChips: { key: string; label: string; clear: () => void }[] = [
+    ...(filterTime === "6h" || filterTime === "30d" ? [{ key: "time", label: `${t("logs.filterTime", "Time")}: ${filterTime}`, clear: () => setFilterTime("all") }] : []),
+    ...(filterActualModel ? [{ key: "actual", label: `${t("logs.actualModel", "Actual Model")}: ${filterActualModel}`, clear: () => setFilterActualModel("") }] : []),
+    ...(filterType ? [{ key: "type", label: `${t("logs.filterType", "Type")}: ${filterType === "tunnel" ? t("logs.typeTunnel", "Tunnel connections") : t("logs.typeRequest", "AI requests")}`, clear: () => setFilterType("") }] : []),
+    ...(filterObserved ? [{ key: "observed", label: t("logs.observedOnly", "Observe-mode hits"), clear: () => setFilterObserved("") }] : []),
+    ...(filterPromptId ? [{ key: "prompt", label: `${t("logs.filterPromptId", "Filter by prompt ID")}: ${filterPromptId}`, clear: () => setFilterPromptId("") }] : []),
+    ...(filterSession ? [{ key: "session", label: `${t("logs.sessionFilter", "Session")}: ${filterSession}`, clear: () => setFilterSession("") }] : []),
+  ];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%" }}>
-      {/* Header */}
-      <div className="section-header" style={{ justifyContent: "space-between" }}>
-        <div>
-          <div className="section-title">{t("page.logs", "Proxy Log")}</div>
-          <div className="section-desc">
-            {/* logs-query-ipc-slimming s2：不再精确 COUNT(*)，仅按当前页有无数据判空 */}
-            {logs.length > 0 ? t("logs.totalUnknown", "Log list") : t("logs.empty", "No logs yet.")}
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {cleanupMessage && (
-            <span style={{ fontSize: F.hint, color: "var(--text-secondary)" }}>{cleanupMessage}</span>
-          )}
-          <Button variant="default" className="ripple" onClick={(e) => { makeRipple(e); load(); }} disabled={loading} style={{ fontSize: F.hint, height: "auto", padding: "4px 10px" }}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M1.5 7a5.5 5.5 0 1 1 1.3 3.6M1.5 11V7.5H5" /></svg>
-          </Button>
-          {logs.length > 0 && (
-            <>
-              <Button variant="default" className="ripple" onClick={(e) => { makeRipple(e); handleCleanupExpired(); }} style={{ fontSize: F.hint, height: "auto", padding: "4px 10px" }}>
-                {t("logs.cleanupExpired", "Cleanup Expired")}
-              </Button>
-              <Button variant="destructive" className="ripple" onClick={(e) => { makeRipple(e); setShowClearConfirm(true); }} style={{ fontSize: F.hint, height: "auto", padding: "4px 10px" }}>
-                {t("logs.clear", "Clear All")}
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+    <InsightPage testId="logs-page" flat>
+      <PageHead
+        title={t("page.logs", "Proxy Log")}
+        sub={t("logs.desc", "Every AI request through the gateway: who sent it, which route it took, what it cost. Click a row for attempts, the routing snapshot and the raw request / response.")}
+      >
+        <span className="ins-chip static" data-testid="logs-live"><span className="ins-pulse" />{t("logs.live", "Live")}</span>
+        {cleanupMessage && <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>{cleanupMessage}</span>}
+        <button type="button" className="ins-btn g" disabled={loading} onClick={() => load()} data-testid="logs-refresh">{t("logs.refresh", "Refresh")}</button>
+        {logs.length > 0 && (
+          <button type="button" className="ins-btn g" onClick={() => handleCleanupExpired()}>{t("logs.cleanupExpired", "Cleanup Expired")}</button>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="ins-btn g ic" aria-label={t("logs.more", "More")} data-testid="logs-more">…</button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" style={{ minWidth: 190 }}>
+            {/* 延后切换：同步在 onSelect 里换树 / 开浮层会与菜单关闭序列冲突（先例 GroupListItem） */}
+            <DropdownMenuItem onSelect={() => { setTimeout(() => setMoreOpen(true), 0); }} data-testid="logs-more-filters">{t("logs.moreFilters", "More filters…")}</DropdownMenuItem>
+            {hasFilter && <DropdownMenuItem onSelect={() => clearFilter()} data-testid="logs-clear-filter">{t("logs.clearFilter", "Clear")}</DropdownMenuItem>}
+            {logs.length > 0 && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => { setTimeout(() => setShowClearConfirm(true), 0); }} data-testid="logs-clear-all" style={{ color: "var(--err)" }}>{t("logs.clear", "Clear All")}</DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </PageHead>
 
       {/* ── Filter bar ── */}
-      <div className="glass-surface" style={{ padding: "12px 16px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-        {/* Platform */}
-        <FilterDropdown
-          width={140}
-          value={filterPlatform}
-          onChange={setFilterPlatform}
+      <div className="ins-fb" data-testid="logs-filters">
+        <Seg
+          label={t("logs.filterTime", "Time")}
+          value={filterTime}
+          onChange={(v) => setFilterTime(v as TimePreset)}
           options={[
-            ...platforms.map(p => ({ value: String(p.id), label: p.name, searchTerms: protocolTerms[p.platform_type] })),
-            // 隧道请求 host 未命中任何平台 → platform_id=0
-            { value: "0", label: t("logs.noPlatform", "No platform") },
+            { id: "all", label: t("logs.timeAll", "All"), testId: "logs-time-all" },
+            { id: "1h", label: "1h", testId: "logs-time-1h" },
+            { id: "24h", label: "24h", testId: "logs-time-24h" },
+            { id: "7d", label: "7d", testId: "logs-time-7d" },
           ]}
-          allLabel={t("logs.filterPlatform", "Platform")}
-          searchPlaceholder={t("stats.searchPlatform", "Search platform")}
-          emptyLabel={t("stats.noMatch", "No match")}
         />
-        {/* Group */}
+        <FilterSelect
+          value={filterStatus}
+          onChange={setFilterStatus}
+          options={[
+            { value: "success", label: t("logs.statusSuccess", "Success") },
+            { value: "error", label: t("logs.statusError", "Failed") },
+          ]}
+          placeholder={t("logs.filterStatus", "Status")}
+        />
         <FilterDropdown
-          width={140}
+          width={120}
           value={filterGroup}
           onChange={setFilterGroup}
           options={[
@@ -113,51 +138,22 @@ export function ListView({ filters, list, openDetail, copyRow }: {
           searchPlaceholder={t("stats.searchGroup", "Search group")}
           emptyLabel={t("stats.noMatch", "No match")}
         />
-        {/* Status */}
-        <FilterSelect
-          value={filterStatus}
-          onChange={setFilterStatus}
-          options={[
-            { value: "success", label: t("logs.statusSuccess", "Success") },
-            { value: "error", label: t("logs.statusError", "Failed") },
-          ]}
-          placeholder={t("logs.filterStatus", "Status")}
-        />
-        {/* Time range */}
-        <FilterSelect
-          value={filterTime}
-          onChange={v => setFilterTime(v as TimePreset)}
-          options={[
-            { value: "1h", label: "1h" },
-            { value: "6h", label: "6h" },
-            { value: "24h", label: "24h" },
-            { value: "7d", label: "7d" },
-            { value: "30d", label: "30d" },
-          ]}
-          placeholder={t("logs.filterTime", "Time")}
-        />
-        {/* 日志类型：默认全部（含隧道连接） */}
-        <FilterSelect
-          value={filterType}
-          onChange={setFilterType}
-          options={[
-            { value: "request", label: t("logs.typeRequest", "AI requests") },
-            { value: "tunnel", label: t("logs.typeTunnel", "Tunnel connections") },
-          ]}
-          placeholder={t("logs.filterType", "Type")}
-        />
-        {/* 中间件观察模式命中（票 04）：只看「规则命中但放行」的请求 */}
-        <FilterSelect
-          value={filterObserved}
-          onChange={setFilterObserved}
-          options={[
-            { value: "observed", label: t("logs.observedOnly", "Observe-mode hits") },
-          ]}
-          placeholder={t("logs.filterMiddleware", "Middleware")}
-        />
-        {/* 请求模型 / 实际模型：两个独立下拉，可同时过滤（AND） */}
         <FilterDropdown
-          width={170}
+          width={120}
+          value={filterPlatform}
+          onChange={setFilterPlatform}
+          options={[
+            ...platforms.map(p => ({ value: String(p.id), label: p.name, searchTerms: protocolTerms[p.platform_type] })),
+            // 隧道请求 host 未命中任何平台 → platform_id=0
+            { value: "0", label: t("logs.noPlatform", "No platform") },
+          ]}
+          allLabel={t("logs.filterPlatform", "Platform")}
+          searchPlaceholder={t("stats.searchPlatform", "Search platform")}
+          emptyLabel={t("stats.noMatch", "No match")}
+        />
+        {/* 请求模型：下拉（后端 DISTINCT 选项） */}
+        <FilterDropdown
+          width={150}
           testId="log-filter-model"
           value={filterModel}
           onChange={setFilterModel}
@@ -166,32 +162,14 @@ export function ListView({ filters, list, openDetail, copyRow }: {
           searchPlaceholder={t("stats.searchModel", "Search model")}
           emptyLabel={t("stats.noMatch", "No match")}
         />
-        <FilterDropdown
-          width={170}
-          testId="log-filter-actual-model"
-          value={filterActualModel}
-          onChange={setFilterActualModel}
-          options={actualModelOptions.map(m => ({ value: m, label: m }))}
-          allLabel={t("logs.actualModel", "Actual Model")}
-          searchPlaceholder={t("stats.searchModel", "Search model")}
-          emptyLabel={t("stats.noMatch", "No match")}
-        />
         {/* Path search — LIKE match on request_url */}
         <Input
           type="text"
+          data-testid="log-filter-path"
           value={filterPath}
           onChange={e => setFilterPath(e.target.value)}
           placeholder={t("logs.filterPath", "Search path (e.g. /v1/messages)")}
-          style={{ fontSize: F.small, height: 30, maxWidth: 180, minWidth: 120 }}
-        />
-        {/* Claude Code 网关提示头：prompt-id / session-id 精确匹配 */}
-        <Input
-          type="text"
-          data-testid="log-filter-prompt-id"
-          value={filterPromptId}
-          onChange={e => setFilterPromptId(e.target.value)}
-          placeholder={t("logs.filterPromptId", "Filter by prompt ID")}
-          style={{ fontSize: F.small, height: 30, maxWidth: 160, minWidth: 110 }}
+          style={{ fontSize: 14, height: 34, width: 170 }}
         />
         <Input
           type="text"
@@ -199,51 +177,48 @@ export function ListView({ filters, list, openDetail, copyRow }: {
           value={filterSessionId}
           onChange={e => setFilterSessionId(e.target.value)}
           placeholder={t("logs.filterSessionId", "Filter by session ID")}
-          style={{ fontSize: F.small, height: 30, maxWidth: 160, minWidth: 110 }}
+          style={{ fontSize: 14, height: 34, width: 140 }}
         />
-        {/* 会话归组键（magpie 票 09 会话统计下钻）：仅导航入口带入，chip 展示 + 可移除 */}
-        {filterSession && (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: F.small, height: 30, padding: "0 8px", borderRadius: 6, background: "var(--accent-subtle)", color: "var(--accent)", maxWidth: 200, overflow: "hidden" }}>
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t("logs.sessionFilter", "Session")}: {filterSession}</span>
-            <button type="button" data-testid="clear-session-filter" onClick={() => setFilterSession("")} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "inherit", display: "inline-flex" }}>
-              <IconClose size={11} />
-            </button>
-          </span>
-        )}
-        {/* Clear */}
+        {extraChips.map(c => (
+          <button key={c.key} type="button" className="ins-chip" aria-pressed="true" data-testid={`logs-chip-${c.key}`} onClick={c.clear} title={t("logs.clearFilter", "Clear")}>
+            {c.label} ×
+          </button>
+        ))}
         {hasFilter && (
-          <Button variant="ghost" type="button" onClick={clearFilter} style={{ fontSize: F.small, height: "auto", padding: "2px 8px", color: "var(--text-tertiary)" }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><IconClose size={11} /> {t("logs.clearFilter", "Clear")}</span>
-          </Button>
+          <button type="button" className="ins-chip" data-testid="logs-clear-chip" onClick={clearFilter}>{t("logs.clearFilter", "Clear")}</button>
         )}
       </div>
 
       {/* Log Table */}
-      {loading ? (
-        <div className="text-secondary" style={{ padding: 20 }}>{t("status.loading")}</div>
-      ) : logs.length === 0 ? (
-        <div className="glass-surface" style={{ padding: 40, textAlign: "center" }}>
-          <div className="text-tertiary" style={{ fontSize: F.hint }}>{t("logs.empty")}</div>
-        </div>
-      ) : (
-        <>
-          {/* ponytail: contain:paint 隔离滚动重绘范围，表格行多时减少合成层影响面（glass-surface 本身无 backdrop-filter，不含 GPU 合成叠加） */}
-          <div className="glass-surface" style={{ overflow: "auto", contain: "paint" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: F.hint }}>
-              <TableHeader>
-                <ThCell>{t("logs.time")}</ThCell>
-                <ThCell>{t("logs.group")}</ThCell>
-                <ThCell>{t("logs.platform", "Platform")}</ThCell>
-                <ThCell>{t("logs.model", "Requested Model")}</ThCell>
-                <ThCell>{t("logs.actualModel", "Actual Model")}</ThCell>
-                <ThCell>{t("logs.userAgent", "UA")}</ThCell>
-                <ThCell>{t("logs.status")}</ThCell>
-                <ThCell>{t("logs.duration")}</ThCell>
-                <ThCell>{t("logs.inputTokens")}</ThCell>
-                <ThCell>{t("logs.outputTokens")}</ThCell>
-                <ThCell sticky>{""}</ThCell>
-              </TableHeader>
-              <TableBody>
+      <div className="ins-s2" style={{ marginTop: 14 }}>
+        <SectionHead
+          title={t("logs.listTitle", "Log list")}
+          hint={logs.length > 0 ? `${t("logs.pageCount", "{{n}} on this page", { n: logs.length })} · ${t("logs.streamNote", "Streaming logs show their final state after the response ends")}` : undefined}
+          right={<>
+            <span className="ins-tag ok" data-testid="logs-count-ok">{t("logs.statusSuccess", "Success")} —</span>
+            <span className="ins-tag er" data-testid="logs-count-err">{t("logs.statusError", "Failed")} —</span>
+          </>}
+        />
+        {loading ? (
+          <div className="ins-empty">{t("status.loading")}</div>
+        ) : logs.length === 0 ? (
+          <div className="ins-empty">{t("logs.empty")}</div>
+        ) : (
+          <>
+            <TableWrap><table className="ins-lt">
+              <thead>
+                <tr>
+                  <th>{t("logs.time")}</th>
+                  <th>{t("logs.status")}</th>
+                  <th>{t("logs.request", "Request")}</th>
+                  <th>{t("logs.model", "Requested Model")}</th>
+                  <th className="hide2">{t("logs.platform", "Platform")} / {t("logs.group")}</th>
+                  <th className="r hide2">{t("logs.inputTokens")} / {t("logs.outputTokens")}</th>
+                  <th className="r hide2">{t("logs.cost", "Cost")}</th>
+                  <th className="r">{t("logs.duration")}</th>
+                </tr>
+              </thead>
+              <tbody>
                 {logs.map((log, idx) => (
                   <LogRow
                     key={log.id}
@@ -252,16 +227,11 @@ export function ListView({ filters, list, openDetail, copyRow }: {
                     platformName={platformMap.get(log.platform_id) || "-"}
                     groupName={groupName(log.group_key)}
                     onOpen={openDetail}
-                    onCopy={copyRow}
                     t={t}
                   />
                 ))}
-              </TableBody>
-            </table>
-          </div>
-
-          {/* Pagination */}
-          {logs.length > 0 && (
+              </tbody>
+            </table></TableWrap>
             <Pagination
               currentPage={currentPage}
               hasMore={hasMore}
@@ -271,14 +241,62 @@ export function ListView({ filters, list, openDetail, copyRow }: {
               onPageSizeChange={setPageSize}
               t={t}
             />
-          )}
-        </>
-      )}
+          </>
+        )}
+      </div>
 
-      {/* 清空确认弹窗 — AlertDialog（Radix Portal，替代手工 createPortal）。
-          原实现禁 window.confirm（破坏 Tauri）；AlertDialog 自带 Portal 居中，绕开祖先 transform/backdrop-filter 退化。 */}
+      {/* 更多筛选：设计稿之外的四项筛选 */}
+      <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+        <DialogContent style={{ maxWidth: 460 }} data-testid="logs-more-dialog">
+          <DialogTitle>{t("logs.moreFilters", "More filters…")}</DialogTitle>
+          <DialogDescription>{t("logs.moreFiltersDesc", "Filters that do not fit the main bar")}</DialogDescription>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <FilterSelect
+              value={filterTime === "all" ? "" : filterTime}
+              onChange={(v) => setFilterTime((v || "all") as TimePreset)}
+              options={["1h", "6h", "24h", "7d", "30d"].map((x) => ({ value: x, label: x }))}
+              placeholder={t("logs.filterTime", "Time")}
+            />
+            <FilterDropdown
+              width={400}
+              testId="log-filter-actual-model"
+              value={filterActualModel}
+              onChange={setFilterActualModel}
+              options={actualModelOptions.map(m => ({ value: m, label: m }))}
+              allLabel={t("logs.actualModel", "Actual Model")}
+              searchPlaceholder={t("stats.searchModel", "Search model")}
+              emptyLabel={t("stats.noMatch", "No match")}
+            />
+            <FilterSelect
+              value={filterType}
+              onChange={setFilterType}
+              options={[
+                { value: "request", label: t("logs.typeRequest", "AI requests") },
+                { value: "tunnel", label: t("logs.typeTunnel", "Tunnel connections") },
+              ]}
+              placeholder={t("logs.filterType", "Type")}
+            />
+            <FilterSelect
+              value={filterObserved}
+              onChange={setFilterObserved}
+              options={[{ value: "observed", label: t("logs.observedOnly", "Observe-mode hits") }]}
+              placeholder={t("logs.filterMiddleware", "Middleware")}
+            />
+            <Input
+              type="text"
+              data-testid="log-filter-prompt-id"
+              value={filterPromptId}
+              onChange={e => setFilterPromptId(e.target.value)}
+              placeholder={t("logs.filterPromptId", "Filter by prompt ID")}
+              style={{ fontSize: 14, height: 34 }}
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 清空确认弹窗 — AlertDialog（Radix Portal，替代手工 createPortal）。 */}
       <AlertDialog open={showClearConfirm} onOpenChange={setShowClearConfirm}>
-        <AlertDialogContent className="glass-elevated" style={{ maxWidth: 380, padding: 20 }}>
+        <AlertDialogContent style={{ maxWidth: 380, padding: 20 }}>
           <AlertDialogHeader>
             <AlertDialogTitle style={{ fontSize: 14, fontWeight: 600 }}>
               {t("logs.clearConfirmTitle", "Clear All Logs")}
@@ -292,15 +310,15 @@ export function ListView({ filters, list, openDetail, copyRow }: {
               {t("logs.cancel", "Cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
-              className="ripple"
-              onClick={(e) => { makeRipple(e); handleClear(); }}
-              style={{ padding: "6px 14px", fontSize: 14, background: "var(--color-danger)" }}
+              onClick={() => { handleClear(); }}
+              style={{ padding: "6px 14px", fontSize: 14, background: "var(--err)" }}
             >
               {t("logs.clear", "Clear All")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+      {notice && <FloatNotice message={notice} onClose={onCloseNotice ?? (() => {})} testId="logs-notice" />}
+    </InsightPage>
   );
 }

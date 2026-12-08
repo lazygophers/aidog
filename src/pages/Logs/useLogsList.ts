@@ -17,6 +17,8 @@ export function useLogsList(activeFilter: ProxyLogFilter, hasFilter: boolean) {
   const [loading, setLoading] = useState(true);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [cleanupMessage, setCleanupMessage] = useState<string>("");
+  // 失败提示：页面用视口固定浮层展示（列表可能滚得很深，页顶提示看不见）
+  const [error, setError] = useState<string>("");
 
   // 加载序号守卫（同 Groups useGroupData 的 loadSeqRef idiom）：筛选/分页切换或
   // 500ms 静默刷新并发时，迟到的旧响应据此丢弃，不覆盖新一轮结果。
@@ -36,7 +38,7 @@ export function useLogsList(activeFilter: ProxyLogFilter, hasFilter: boolean) {
         setLogs(page.items || []);
         setHasMore(page.has_more);
       }
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); setError(String(e)); }
     if (!silent) setLoading(false);
   }, [offset, pageSize, activeFilter]);
 
@@ -52,7 +54,7 @@ export function useLogsList(activeFilter: ProxyLogFilter, hasFilter: boolean) {
       setShowClearConfirm(false);
       setOffset(0);
       load();
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); setError(String(e)); }
   };
 
   const handleCleanupExpired = async () => {
@@ -62,12 +64,13 @@ export function useLogsList(activeFilter: ProxyLogFilter, hasFilter: boolean) {
       load();
       setCleanupMessage(t("logs.cleanupExpiredDone", "Expired logs cleaned up"));
       setTimeout(() => setCleanupMessage(""), 3000);
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); setError(String(e)); }
   };
 
   return {
     logs, hasMore, offset, pageSize, loading, setOffset, setPageSize, load,
     handleClear, handleCleanupExpired, showClearConfirm, setShowClearConfirm, cleanupMessage,
+    error, clearError: () => setError(""),
   };
 }
 

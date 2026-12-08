@@ -1,11 +1,11 @@
 import { useState, memo } from "react";
 import { writeText } from "../../services/platform";
 import { F } from "../../domains/shared/tokens";
-import { useReveal } from "../../utils/motion";
 import type { ProxyLogSummary, RequestLogSummary } from "../../services/api";
 import type { TFunc } from "./types";
-import { formatDateTime, formatBytes } from "../../utils/formatters";
+import { formatBytes, formatClockTime, formatDurationMs } from "../../utils/formatters";
 import { JsonCodeEditor } from "../../components/shared";
+import { Seg } from "../../components/stats/insight";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -14,7 +14,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { TableHead, TableRow, TableCell } from "@/components/ui/table";
 
 export const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
 
@@ -87,201 +86,121 @@ export function MetaItem({ label, value, highlight, copyText, testId, t }: { lab
   );
 }
 
-/** Tab 切换：用户请求 / 上游请求 */
+/** 用户侧 / 上游侧分段切换，按 part 只渲染请求半边或响应半边（详情弹窗「请求」「响应」两个 tab 共用） */
 export function RequestTabs({
-  userTab, upstreamTab, t,
+  userTab, upstreamTab, part, t,
 }: {
   userTab: { title: string; subtitle: string; protocol?: string; url?: string; statusCode?: number; reqHeaders: any; reqBody: any; respHeaders: any; respBody: any };
   upstreamTab: { title: string; subtitle: string; protocol?: string; url?: string; statusCode?: number; reqHeaders: any; reqBody: any; respHeaders: any; respBody: any };
+  part: "request" | "response";
   t: TFunc;
 }) {
   const [active, setActive] = useState<"user" | "upstream">("user");
   const tab = active === "user" ? userTab : upstreamTab;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
-      <div style={{ display: "flex", gap: 0, borderBottom: "1px solid var(--border)" }}>
-        {(["user", "upstream"] as const).map((key) => {
-          const item = key === "user" ? userTab : upstreamTab;
-          const isActive = active === key;
-          return (
-            <Button
-              key={key}
-              type="button"
-              variant="ghost"
-              onClick={() => setActive(key)}
-              style={{
-                padding: "10px 20px", fontSize: F.hint, fontWeight: isActive ? 700 : 400,
-                color: isActive ? "var(--accent)" : "var(--text-secondary)",
-                background: "transparent", cursor: "pointer",
-                borderBottom: isActive ? "2px solid var(--accent)" : "2px solid transparent",
-                transition: "all 0.15s ease",
-                display: "flex", alignItems: "center", gap: 8, height: "auto",
-              }}
-            >
-              {item.title}
-              <span style={{ fontSize: F.small, color: "var(--text-tertiary)", fontWeight: 400 }}>{item.subtitle}</span>
-              {item.protocol && <span className="badge" style={{ fontSize: 14, padding: "1px 5px" }}>{item.protocol}</span>}
-              {item.statusCode != null && item.statusCode > 0 && (
-                <span style={{
-                  fontSize: F.small, fontWeight: 600,
-                  color: item.statusCode >= 200 && item.statusCode < 300 ? "var(--color-success)" : "var(--color-danger)",
-                }}>
-                  {item.statusCode}
-                </span>
-              )}
-            </Button>
-          );
-        })}
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }} data-testid={`request-tabs-${part}`}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <Seg
+          value={active}
+          onChange={setActive}
+          options={[
+            { id: "user" as const, label: <>{userTab.title}<span style={{ marginInlineStart: 6, color: "var(--muted-foreground)", fontWeight: 400 }}>{userTab.subtitle}</span></>, testId: "request-tab-user" },
+            { id: "upstream" as const, label: <>{upstreamTab.title}<span style={{ marginInlineStart: 6, color: "var(--muted-foreground)", fontWeight: 400 }}>{upstreamTab.subtitle}</span></>, testId: "request-tab-upstream" },
+          ]}
+        />
+        {tab.protocol && <span className="ins-tag mo">{tab.protocol}</span>}
+        {part === "response" && tab.statusCode != null && tab.statusCode > 0 && (
+          <span className={`ins-sc${tab.statusCode >= 200 && tab.statusCode < 300 ? "" : " e"}`}>{tab.statusCode}</span>
+        )}
       </div>
-
-      <div className="glass-surface hover-lift" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
-        <RequestSectionContent {...tab} t={t} />
-      </div>
+      <RequestSectionContent {...tab} part={part} t={t} />
     </div>
   );
 }
 
-/** 请求内容渲染（无折叠，纯内容） */
+/** 请求 / 响应内容渲染（无折叠，纯内容） */
 function RequestSectionContent({
-  url, reqHeaders, reqBody, respHeaders, respBody, t,
+  url, reqHeaders, reqBody, respHeaders, respBody, part, t,
 }: {
   url?: string;
   reqHeaders: any;
   reqBody: any;
   respHeaders: any;
   respBody: any;
+  part: "request" | "response";
   t: TFunc;
 }) {
   const bodyStr = (v: any) => typeof v === "string" ? v : JSON.stringify(v, null, 2);
-  const emptyBody = !reqBody && !respBody;
   // ponytail: 占位串（未捕获 / 流式未记录）不复制的判定基准 — 对比当前 locale 翻译后的占位文本
   const streamPlaceholder = t("logs.streamResponse", "(Stream response, content not recorded)");
   const isPlaceholder = (s: string) => !s || s === streamPlaceholder;
   const headersText = (h: any) => typeof h === "string" ? h : JSON.stringify(h, null, 2);
   const headersEmpty = (h: any) => !h || headersText(h) === "{}";
   const copyTitle = t("logs.copy", "Copy");
+  const label = (text: string) => (
+    <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 4 }}>{text}</div>
+  );
 
-  if (emptyBody) {
+  if (part === "request" ? !reqBody : !respBody) {
     return (
-      <div style={{ fontSize: F.hint, color: "var(--text-tertiary)", fontStyle: "italic" }}>
+      <div style={{ fontSize: 14, color: "var(--text-tertiary)", fontStyle: "italic" }}>
         {t("logs.noUpstream", "(not captured)")}
       </div>
     );
   }
 
   // 2026-09-22：各块的 `maxHeight` 全部去掉，正文整段铺开，由详情面板那一层滚动承接。
-  //
-  // 方向是 React 跟 Flutter（用户在 ask-ui 选「保持铺开」并注明「react 对齐」）。
-  // Flutter 那边做不到「块内滚到底自动接着滚外层」——浏览器会，Flutter 不会，
-  // 十个小框叠起来就成了「滚一下卡一下」。所以两侧统一成铺开。
   return (
     <>
-      {url && (
-        <div>
-          <div style={{ fontSize: F.small, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 4 }}>URL</div>
-          <div style={{ position: "relative" }}>
-            <pre className="code-block" style={{ wordBreak: "break-all", whiteSpace: "pre-wrap" }}>{url}</pre>
-            <CopyButton text={url} title={copyTitle} />
+      {part === "request" ? (
+        <>
+          {url && (
+            <div>
+              {label("URL")}
+              <div style={{ position: "relative" }}>
+                <pre className="code-block" style={{ wordBreak: "break-all", whiteSpace: "pre-wrap" }}>{url}</pre>
+                <CopyButton text={url} title={copyTitle} />
+              </div>
+            </div>
+          )}
+          <div>
+            {label(t("logs.requestHeaders", "Request Headers"))}
+            <div style={{ position: "relative" }}>
+              <JsonCodeEditor value={headersText(reqHeaders)} minHeight={60} />
+              {!headersEmpty(reqHeaders) && <CopyButton text={headersText(reqHeaders)} title={copyTitle} />}
+            </div>
           </div>
-        </div>
-      )}
-      <div>
-        <div style={{ fontSize: F.small, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 4 }}>
-          {t("logs.requestHeaders", "Request Headers")}
-        </div>
-        <div style={{ position: "relative" }}>
-          <JsonCodeEditor value={headersText(reqHeaders)} minHeight={60} />
-          {!headersEmpty(reqHeaders) && <CopyButton text={headersText(reqHeaders)} title={copyTitle} />}
-        </div>
-      </div>
-      <div>
-        <div style={{ fontSize: F.small, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 4 }}>
-          {t("logs.requestBody", "Request Body")}
-        </div>
-        {reqBody
-          ? (
+          <div>
+            {label(t("logs.requestBody", "Request Body"))}
             <div style={{ position: "relative" }}>
               <JsonCodeEditor value={bodyStr(reqBody)} minHeight={60} />
               {!isPlaceholder(bodyStr(reqBody)) && <CopyButton text={bodyStr(reqBody)} title={copyTitle} />}
             </div>
-          )
-          : <div style={{ fontSize: F.hint, color: "var(--text-tertiary)", fontStyle: "italic" }}>-</div>
-        }
-      </div>
-      <div>
-        <div style={{ fontSize: F.small, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 4 }}>
-          {t("logs.responseHeaders", "Response Headers")}
-        </div>
-        <div style={{ position: "relative" }}>
-          <JsonCodeEditor value={headersText(respHeaders)} minHeight={60} />
-          {!headersEmpty(respHeaders) && <CopyButton text={headersText(respHeaders)} title={copyTitle} />}
-        </div>
-      </div>
-      <div>
-        <div style={{ fontSize: F.small, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 4 }}>
-          {t("logs.responseBody", "Response Body")}
-        </div>
-        <div style={{ position: "relative" }}>
-          <JsonCodeEditor value={bodyStr(respBody)} minHeight={60} />
-          {!isPlaceholder(bodyStr(respBody)) && <CopyButton text={bodyStr(respBody)} title={copyTitle} />}
-        </div>
-      </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div>
+            {label(t("logs.responseHeaders", "Response Headers"))}
+            <div style={{ position: "relative" }}>
+              <JsonCodeEditor value={headersText(respHeaders)} minHeight={60} />
+              {!headersEmpty(respHeaders) && <CopyButton text={headersText(respHeaders)} title={copyTitle} />}
+            </div>
+          </div>
+          <div>
+            {label(t("logs.responseBody", "Response Body"))}
+            <div style={{ position: "relative" }}>
+              <JsonCodeEditor value={bodyStr(respBody)} minHeight={60} />
+              {!isPlaceholder(bodyStr(respBody)) && <CopyButton text={bodyStr(respBody)} title={copyTitle} />}
+            </div>
+          </div>
+        </>
+      )}
     </>
   );
 }
 
-export function ThCell({ children, sticky }: { children: React.ReactNode; sticky?: boolean }) {
-  return (
-    <TableHead style={{
-      padding: "10px 14px", textAlign: "left", fontWeight: 600,
-      color: "var(--text-secondary)", whiteSpace: "nowrap", fontSize: F.small,
-      borderBottom: "1px solid var(--border)",
-      ...(sticky ? {
-        position: "sticky" as const, right: 0, zIndex: 2,
-        background: "var(--bg-surface)",
-        boxShadow: "-4px 0 8px -4px var(--shadow-color, rgba(0,0,0,0.08))",
-      } : {}),
-    }}>
-      {children}
-    </TableHead>
-  );
-}
-
-export function TdCell({ children, sticky, colSpan }: { children: React.ReactNode; sticky?: boolean; colSpan?: number }) {
-  return (
-    <TableCell colSpan={colSpan} style={{
-      padding: "10px 14px", whiteSpace: "nowrap",
-      ...(sticky ? {
-        position: "sticky" as const, right: 0, zIndex: 2,
-        background: "var(--bg-surface)",
-        boxShadow: "-4px 0 8px -4px var(--shadow-color, rgba(0,0,0,0.08))",
-      } : {}),
-    }}>
-      {children}
-    </TableCell>
-  );
-}
-
-/**
- * 日志列表单行。React.memo + 稳定 props（platformName 传字符串、onOpen/onCopy 传 useCallback、style 用模块级常量）
- * → 父组件因轮询/筛选频繁重渲染时，未变化的行跳过重渲染、不重建行内 style 对象。
- */
-interface LogRowProps {
-  log: ProxyLogSummary;
-  /** 列表内索引，用于 reveal stagger 错峰（idx*60 ms）。省略时 = 0（同时入场，等价无 stagger）。 */
-  idx?: number;
-  platformName: string;
-  groupName: string;
-  onOpen: (id: string) => void;
-  onCopy: (id: string) => void;
-  t: TFunc;
-}
-
-// ponytail: 行级 reveal 包装 — 每实例独立 useReveal (React 规则禁 map 内 hook),
-// stagger idx*60 错峰；<tr> 不能加 glass-surface (position:relative 破坏 sticky 列),
-// 故只挂 reveal + hover-lift (纯 transform/opacity，不依赖 position)；
-// hover 反馈仍走 shadcn TableRow 的 hover:bg-muted/50。
 /** blocked_reason → 短标签（rate-limit-aware 票 04：被调度排除/拦截的行标记）。 */
 export function blockedReasonLabel(reason: string, t: (k: string, d: string) => string): string {
   switch (reason) {
@@ -296,112 +215,118 @@ export function blockedReasonLabel(reason: string, t: (k: string, d: string) => 
   }
 }
 
-export const LogRow = memo(function LogRow({ log, idx = 0, platformName, groupName, onOpen, onCopy, t }: LogRowProps) {
-  const { ref, shown } = useReveal<HTMLTableRowElement>(idx * 60);
+/** 列表时间列副行：本地 MM-DD。 */
+function dayOf(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** 请求路径：完整 URL 只取 pathname，解析失败原样。 */
+function pathOf(url: string): string {
+  try { return new URL(url).pathname || url; } catch { return url; }
+}
+
+/**
+ * 日志列表单行（J3 观测稿）：时间 / 状态 / 请求 / 模型 / 平台·分组 / 输入 Token / 费用 / 耗时。
+ * React.memo + 稳定 props（platformName 传字符串、onOpen 传 useCallback）→ 轮询刷新时未变化的行不重渲染。
+ * 摘要行无 est_cost / 首字延迟字段，费用列恒显示「—」。
+ */
+interface LogRowProps {
+  log: ProxyLogSummary;
+  idx?: number;
+  platformName: string;
+  groupName: string;
+  onOpen: (id: string) => void;
+  onCopy?: (id: string) => void;
+  t: TFunc;
+}
+
+export const LogRow = memo(function LogRow({ log, platformName, groupName, onOpen, t }: LogRowProps) {
   const tunnel = log.source_protocol === "http-connect";
+  const ok = log.status_code >= 200 && log.status_code < 300;
+  const flag = log.blocked_reason
+    ? blockedReasonLabel(log.blocked_reason, t)
+    : log.status_code === 499 ? t("logs.statusInterrupted", "Interrupted") : "";
+  const mapped = log.actual_model && log.actual_model !== log.model;
   return (
-    <TableRow
-      ref={ref}
-      className={`log-row hover-lift reveal${shown ? " in" : ""}`}
-      onClick={() => onOpen(log.id)}
-      style={ROW_STYLE}>
-      <TdCell>{formatDateTime(log.created_at) || "-"}</TdCell>
-      <TdCell><span className="badge badge-accent" style={GROUP_BADGE_STYLE}>{groupName}</span></TdCell>
-      <TdCell>
-        <span style={INLINE_FLEX_STYLE}>
-          <span style={PLATFORM_NAME_STYLE}>{platformName}</span>
-          {log.retry_count > 0 && (
-            <span className="badge" style={RETRY_BADGE_STYLE}
-              title={t("logs.retriedHint", "Retried {{n}} time(s)").replace("{{n}}", String(log.retry_count))}>
-              ↻{log.retry_count}
-            </span>
-          )}
-        </span>
-      </TdCell>
-      {tunnel ? (
-        <TdCell colSpan={2}>
-          <span style={INLINE_FLEX_STYLE}>
-            <span style={MODEL_NAME_STYLE} data-testid="log-row-tunnel-host">{log.request_url}</span>
-            <span style={MODEL_NAME_STYLE} data-testid="log-row-bytes">
-              ↑{formatBytes(log.up_bytes)} ↓{formatBytes(log.down_bytes)}
-            </span>
+    <tr className="row log-row" data-testid="log-row" onClick={() => onOpen(log.id)}>
+      <td className="mono" style={{ color: "var(--ins-tx2)" }}>{formatClockTime(log.created_at)}<span className="sub2">{dayOf(log.created_at)}</span></td>
+      <td>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span className={`ins-sc${ok ? "" : log.status_code === 429 || log.status_code === 499 || log.status_code === 0 ? " w" : " e"}`} data-testid="log-row-status">
+            {log.status_code === 0 ? t("logs.statusIncomplete", "Incomplete") : log.status_code}
           </span>
-        </TdCell>
-      ) : (<>
-      <TdCell>
-        <span style={INLINE_FLEX_STYLE}>
-          <span style={MODEL_NAME_STYLE}>{log.model || "-"}</span>
-          {log.is_stream && (
-            <span className="badge" style={SSE_BADGE_STYLE} title={t("logs.streaming", "Streaming")}>SSE</span>
-          )}
-          {log.blocked_reason ? (
-            <span className="badge" style={RETRY_BADGE_STYLE}
-              title={`${t("logs.blockedBy", "Blocked")}: ${log.blocked_by} · ${log.blocked_reason}`}>
-              {blockedReasonLabel(log.blocked_reason, t)}
+          {flag && <span className="ins-tag wr" title={log.blocked_reason ? `${t("logs.blockedBy", "Blocked")}: ${log.blocked_by} · ${log.blocked_reason}` : undefined}>{flag}</span>}
+        </span>
+      </td>
+      {tunnel ? (
+        <td colSpan={2}>
+          <span className="mono" data-testid="log-row-tunnel-host">{log.request_url}</span>
+          <span className="sub2" data-testid="log-row-bytes">↑{formatBytes(log.up_bytes)} ↓{formatBytes(log.down_bytes)}</span>
+        </td>
+      ) : (
+        <>
+          <td className="ell" style={{ maxWidth: 240 }}>
+            <span className="mono" title={log.request_url || undefined}>{pathOf(log.request_url) || "-"}</span>
+            <span className="sub2" title={log.user_agent || undefined} data-testid="log-row-ua">
+              {log.client || log.user_agent || "-"} · {log.is_stream ? t("logs.streaming", "Streaming") : t("logs.nonStreaming", "Non-streaming")}
             </span>
-          ) : null}
+          </td>
+          <td className="ell" style={{ maxWidth: 260 }}>
+            <span className="mono" data-testid="log-row-model">{log.model || "-"}</span>
+            <span className="sub2 mono" data-testid="log-row-actual-model">{mapped ? `→ ${log.actual_model}` : log.blocked_reason ? t("logs.notForwarded", "Not forwarded") : t("logs.sameModel", "Same name passthrough")}</span>
+          </td>
+        </>
+      )}
+      <td className="ell hide2" style={{ maxWidth: 220 }}>
+        {platformName}
+        <span className="sub2">
+          {groupName || "-"}
+          {log.retry_count > 0 && (
+            <span className="ins-wr" style={{ fontWeight: 600 }} title={t("logs.retriedHint", "Retried {{n}} time(s)").replace("{{n}}", String(log.retry_count))}> · ↻{log.retry_count}</span>
+          )}
         </span>
-      </TdCell>
-      <TdCell><span style={MODEL_NAME_STYLE}>{log.actual_model || "-"}</span></TdCell>
-      </>)}
-      <TdCell><span style={UA_CELL_STYLE} title={log.user_agent || undefined} data-testid="log-row-ua">{log.user_agent || log.client || "-"}</span></TdCell>
-      <TdCell>
-        <span style={{ color: log.status_code >= 200 && log.status_code < 300 ? "var(--color-success)" : "var(--color-danger)" }}>
-          {log.status_code === 0
-            ? t("logs.statusIncomplete", "Incomplete")
-            : log.status_code === 499
-              ? t("logs.statusInterrupted", "Interrupted")
-              : log.status_code}
-        </span>
-      </TdCell>
-      <TdCell>{log.duration_ms}ms</TdCell>
-      <TdCell><span data-testid="log-row-input-tokens">{tunnel ? "" : log.input_tokens || "-"}</span></TdCell>
-      <TdCell><span data-testid="log-row-output-tokens">{tunnel ? "" : log.output_tokens || "-"}</span></TdCell>
-      <TdCell sticky>
-        <Button
-          variant="ghost"
-          className="btn-icon"
-          style={ACTION_BTN_STYLE}
-          title={t("logs.copyAll", "Copy full info")}
-          onClick={(e) => { e.stopPropagation(); onCopy(log.id); }}
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="8" height="8" rx="1" /><path d="M10 10v1.5a1 1 0 01-1 1h-6a1 1 0 01-1-1v-6a1 1 0 011-1H4.5" /></svg>
-        </Button>
-      </TdCell>
-    </TableRow>
+      </td>
+      <td className="r num hide2">
+        <span data-testid="log-row-input-tokens">{tunnel ? "" : log.input_tokens || "-"}</span>
+        <span className="sub2" data-testid="log-row-output-tokens">{tunnel ? "" : log.output_tokens || "-"}</span>
+      </td>
+      <td className="r num hide2" data-testid="log-row-cost">—</td>
+      <td className="r num">{formatDurationMs(log.duration_ms)}</td>
+    </tr>
   );
 });
 
-/** 请求记录（独立表 request_log）列表行：无 平台 / 模型 / token 列。与 RequestLog 页表头 6 列对齐。 */
-export const RequestLogRow = memo(function RequestLogRow({ log, idx = 0, onOpen, onCopy, t }: {
-  log: RequestLogSummary; idx?: number; onOpen: (id: string) => void; onCopy: (id: string) => void; t: TFunc;
+/** 请求记录（独立表 request_log）列表行：类型 / 平台 / 状态 / 耗时；摘要行无目标 URL 与结果摘要，对应列显示「—」。 */
+export const RequestLogRow = memo(function RequestLogRow({ log, platformName, onOpen, t }: {
+  log: RequestLogSummary; idx?: number; platformName?: string; onOpen: (id: string) => void; onCopy?: (id: string) => void; t: TFunc;
 }) {
-  const { ref, shown } = useReveal<HTMLTableRowElement>(idx * 60);
+  const ok = log.status_code >= 200 && log.status_code < 300;
+  const kindKey = log.kind === "quota" ? "requestLog.typeQuota" : log.kind === "fetch-models" ? "requestLog.typeFetch" : "requestLog.typeTest";
+  const kindDefault = log.kind === "quota" ? "Balance" : log.kind === "fetch-models" ? "Fetch models" : "Test";
   return (
-    <TableRow ref={ref} className={`log-row hover-lift reveal${shown ? " in" : ""}`} onClick={() => onOpen(log.id)} style={ROW_STYLE}>
-      <TdCell>{formatDateTime(log.created_at) || "-"}</TdCell>
-      <TdCell><span className="badge badge-accent" style={GROUP_BADGE_STYLE}>{log.group_key || "-"}</span></TdCell>
-      <TdCell><span style={UA_CELL_STYLE} title={log.user_agent || undefined} data-testid="request-log-row-ua">{log.user_agent || "-"}</span></TdCell>
-      <TdCell>
-        <span style={{ color: log.status_code >= 200 && log.status_code < 300 ? "var(--color-success)" : "var(--color-danger)" }}>
+    <tr className="row log-row" data-testid="request-log-row" onClick={() => onOpen(log.id)}>
+      <td className="mono" style={{ color: "var(--ins-tx2)" }}>{formatClockTime(log.created_at)}<span className="sub2">{dayOf(log.created_at)}</span></td>
+      <td><span className={`ins-tag ${log.kind === "quota" ? "ok" : log.kind === "fetch-models" ? "" : "bd"}`} data-testid="request-log-row-kind">{t(kindKey, kindDefault)}</span></td>
+      <td>
+        {platformName || log.group_key || "-"}
+        <span className="sub2" title={log.user_agent || undefined} data-testid="request-log-row-ua">{log.user_agent || "-"}</span>
+      </td>
+      <td className="mono hide2" data-testid="request-log-row-target" style={{ color: "var(--muted-foreground)" }}>—</td>
+      <td>
+        <span className={`ins-sc${ok ? "" : log.status_code === 429 || log.status_code === 0 ? " w" : " e"}`}>
           {log.status_code === 0 ? t("logs.statusIncomplete", "Incomplete") : log.status_code}
         </span>
-      </TdCell>
-      <TdCell>{log.duration_ms}ms</TdCell>
-      <TdCell sticky>
-        <Button variant="ghost" className="btn-icon" style={ACTION_BTN_STYLE} title={t("logs.copyAll", "Copy full info")}
-          onClick={(e) => { e.stopPropagation(); onCopy(log.id); }}>
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="8" height="8" rx="1" /><path d="M10 10v1.5a1 1 0 01-1 1h-6a1 1 0 01-1-1v-6a1 1 0 011-1H4.5" /></svg>
-        </Button>
-      </TdCell>
-    </TableRow>
+      </td>
+      <td className="r num">{formatDurationMs(log.duration_ms)}</td>
+      <td className="hide2" data-testid="request-log-row-result" style={{ color: "var(--muted-foreground)" }}>—</td>
+    </tr>
   );
 });
 
 /**
- * 分页导航：首页/上一页/下一页 + 「有更多/没有更多」状态。
- * logs-query-ipc-slimming s2：不再精确 COUNT(*)，无 total/totalPages，退化为 hasMore 探测；
- * 页码按钮与末页跳转随之去掉（无法在不知总数下定位）。
+ * 分页导航：上一页/下一页 + 「有更多/没有更多」状态 + 每页条数。
+ * logs-query-ipc-slimming s2：不再精确 COUNT(*)，无 total/totalPages，退化为 hasMore 探测。
  */
 export function Pagination({
   currentPage, hasMore, resultCount, pageSize, onPageChange, onPageSizeChange, t,
@@ -416,46 +341,27 @@ export function Pagination({
 }) {
   const rangeStart = (currentPage - 1) * pageSize + 1;
   const rangeEnd = rangeStart + resultCount - 1;
-
-  const btnStyle: React.CSSProperties = {
-    fontSize: 14, padding: "4px 8px", minWidth: 28, textAlign: "center", height: "auto",
-  };
-
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span className="text-tertiary" style={{ fontSize: 14 }}>
-          {resultCount > 0 ? `${rangeStart}–${rangeEnd}` : rangeStart}
-          {!hasMore && currentPage <= 1 ? "" : ` · ${t(hasMore ? "logs.hasMore" : "logs.noMore", hasMore ? "More available" : "No more")}`}
-        </span>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          <span className="text-tertiary" style={{ fontSize: 14 }}>{t("logs.pageSize", "Per page")}</span>
-          <Select
-            value={String(pageSize)}
-            onValueChange={v => onPageSizeChange(Number(v))}
-          >
-            <SelectTrigger
-              aria-label={t("logs.pageSize", "Per page")}
-              style={{ fontSize: F.small, padding: "4px 8px", height: 28, width: 80 }}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PAGE_SIZE_OPTIONS.map(size => (
-                <SelectItem key={size} value={String(size)}>{size}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-        <Button variant="ghost" style={btnStyle} disabled={currentPage <= 1}
-          onClick={() => onPageChange(1)} title="First">⟪</Button>
-        <Button variant="ghost" style={btnStyle} disabled={currentPage <= 1}
-          onClick={() => onPageChange(currentPage - 1)}>←</Button>
-        <Button variant="ghost" style={btnStyle} disabled={!hasMore}
-          onClick={() => onPageChange(currentPage + 1)}>→</Button>
-      </div>
+    <div className="ins-pgr">
+      <span>{t("logs.pageSize", "Per page")}</span>
+      <Select value={String(pageSize)} onValueChange={v => onPageSizeChange(Number(v))}>
+        <SelectTrigger aria-label={t("logs.pageSize", "Per page")} style={{ fontSize: 14, padding: "2px 8px", height: 28, width: 76 }}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {PAGE_SIZE_OPTIONS.map(size => (
+            <SelectItem key={size} value={String(size)}>{size}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <span className="sp" />
+      <span className="num">
+        {resultCount > 0 ? `${rangeStart}–${rangeEnd}` : rangeStart}
+        {!hasMore && currentPage <= 1 ? "" : ` · ${t(hasMore ? "logs.hasMore" : "logs.noMore", hasMore ? "More available" : "No more")}`}
+      </span>
+      <button type="button" disabled={currentPage <= 1} onClick={() => onPageChange(1)} title="First">⟪</button>
+      <button type="button" disabled={currentPage <= 1} onClick={() => onPageChange(currentPage - 1)}>←</button>
+      <button type="button" disabled={!hasMore} onClick={() => onPageChange(currentPage + 1)}>→</button>
     </div>
   );
 }
@@ -477,7 +383,7 @@ export function FilterSelect({
       value={value || NONE}
       onValueChange={v => onChange(v === NONE ? "" : v)}
     >
-      <SelectTrigger style={{ fontSize: F.small, padding: "4px 8px", height: 30, width: "auto", maxWidth: 140 }}>
+      <SelectTrigger style={{ fontSize: 14, padding: "4px 10px", height: 34, width: "auto", maxWidth: 160 }}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>

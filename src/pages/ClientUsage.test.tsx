@@ -93,7 +93,7 @@ describe("ClientUsage", () => {
     expect(onNavigate).toHaveBeenCalledWith("settings/client_usage");
   });
 
-  it("部分启用时顶部一行提示 + 跳转链接，页面无开关", async () => {
+  it("部分启用时授权块带开关 + 一行提示 + 跳转链接", async () => {
     api.status.mockResolvedValue(statusPayload(true, { claude_code: true }));
     const d = dataPayload(5);
     api.summary.mockResolvedValue(d.summary);
@@ -105,7 +105,8 @@ describe("ClientUsage", () => {
     await waitFor(() => expect(screen.getByTestId("client-usage-partial-hint")).toBeTruthy());
     expect(screen.getByTestId("client-usage-partial-hint").getAttribute("data-disabled")).toBe("codex,gemini_cli,opencode");
     expect(screen.queryByTestId("client-usage-guide")).toBeNull();
-    expect(screen.queryByTestId("client-switch-codex")).toBeNull();
+    expect(screen.getByTestId("client-switch-codex").getAttribute("data-state")).toBe("off");
+    expect(screen.getByTestId("client-switch-claude_code").getAttribute("data-state")).toBe("on");
     fireEvent.click(screen.getByTestId("client-usage-partial-go"));
     expect(onNavigate).toHaveBeenCalledWith("settings/client_usage");
   });
@@ -190,7 +191,7 @@ describe("ClientUsage — 时间范围", () => {
   it("preset 切 today：loadData 以今日 00:00 为起点重拉", async () => {
     await renderEnabled();
     const before = api.summary.mock.calls.length;
-    fireEvent.change(screen.getByTestId("select"), { target: { value: "today" } });
+    fireEvent.click(screen.getByTestId("range-today"));
     await waitFor(() => expect(api.summary.mock.calls.length).toBe(before + 1));
     const [fromMs, toMs] = api.summary.mock.calls.at(-1)!;
     const midnight = new Date();
@@ -202,7 +203,7 @@ describe("ClientUsage — 时间范围", () => {
   it("preset 切 custom：起止日期输入驱动 loadData 边界", async () => {
     await renderEnabled();
     const before = api.summary.mock.calls.length;
-    fireEvent.change(screen.getByTestId("select"), { target: { value: "custom" } });
+    fireEvent.click(screen.getByTestId("range-custom"));
     fireEvent.change(screen.getByTestId("range-from"), { target: { value: "2026-01-01" } });
     fireEvent.change(screen.getByTestId("range-to"), { target: { value: "2026-01-31" } });
     // from/to 各触发一次重拉，等最后一次落在完整边界上
@@ -212,6 +213,23 @@ describe("ClientUsage — 时间范围", () => {
     const [fromMs, toMs] = api.summary.mock.calls.at(-1)!;
     expect(fromMs).toBe(new Date("2026-01-01T00:00:00").getTime());
     expect(toMs).toBe(new Date("2026-01-31T23:59:59.999").getTime());
+  });
+});
+
+describe("ClientUsage — 读取授权开关", () => {
+  it("点开关写回整份 consent（其余客户端状态保留）并重读状态", async () => {
+    api.status.mockResolvedValue(statusPayload(true, { claude_code: true }));
+    const d = dataPayload(5);
+    api.summary.mockResolvedValue(d.summary);
+    api.trend.mockResolvedValue(d.trend);
+    api.byModel.mockResolvedValue(d.byModel);
+    api.sessions.mockResolvedValue(d.sessions);
+    render(<ClientUsage />);
+    await waitFor(() => expect(screen.getByTestId("data-loaded")).toBeTruthy());
+    const before = api.status.mock.calls.length;
+    fireEvent.click(screen.getByTestId("client-switch-toggle-codex"));
+    await waitFor(() => expect(api.consentSet).toHaveBeenCalledWith({ asked: true, enabled: { claude_code: true, codex: true } }));
+    await waitFor(() => expect(api.status.mock.calls.length).toBe(before + 1));
   });
 });
 
@@ -241,7 +259,7 @@ describe("ClientUsage — 失败分支", () => {
     api.byModel.mockRejectedValue("model-down");
     api.sessions.mockRejectedValue("sess-down");
     // 切范围触发重拉
-    fireEvent.change(screen.getByTestId("select"), { target: { value: "today" } });
+    fireEvent.click(screen.getByTestId("range-today"));
     expect(await screen.findByTestId("data-error")).toHaveTextContent("sum-down");
     // summary 失败 → sum=null，旧 summary 保留（calls>0 非空态）；trend 兜底为空数组
     expect(screen.getByTestId("trend-calls")).toBeTruthy();

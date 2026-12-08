@@ -6,7 +6,6 @@ import type { RouteTag } from "../../services/api/types/generated/RouteTag";
 import type { RoutingSnapshot } from "../../services/api/types/generated/RoutingSnapshot";
 import type { RouteCandidate } from "../../services/api/types/generated/RouteCandidate";
 import type { ShortcutBypass } from "../../services/api/types/generated/ShortcutBypass";
-import { F } from "../../domains/shared/tokens";
 import { formatDurationMs, formatMoney, formatNumber } from "../../utils/formatters";
 import { useDisplayCurrency } from "../../utils/displayCurrency";
 import { blockedReasonLabel } from "./primitives";
@@ -338,13 +337,14 @@ export function RoutingCanvas({
   };
 
   return (
-    <div className="glass-surface hover-lift" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 10 }} data-testid="routing-canvas">
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span style={{ fontSize: F.body, fontWeight: 600 }}>{t("logs.routingDecision", "Routing decisions")}</span>
-        {modeLabel && <span className="rc-pill primary" data-testid="routing-mode">{modeLabel}</span>}
-      </div>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }} data-testid="routing-canvas">
+      {modeLabel && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span className="rc-pill primary" data-testid="routing-mode">{modeLabel}</span>
+        </div>
+      )}
       {!flow || !routing ? (
-        <span style={{ fontSize: F.small, color: "var(--text-tertiary)" }} data-testid="routing-empty">
+        <span style={{ fontSize: 14, color: "var(--text-tertiary)" }} data-testid="routing-empty">
           {t("logs.routing.noSnapshot", "No routing decision recorded")}
         </span>
       ) : (
@@ -355,9 +355,26 @@ export function RoutingCanvas({
               <div className="rc-col-title">{t("logs.routing.col.inbound")}</div>
               <div className="rc-node" data-node-id="req" data-state="dim">
                 <h3><span className="rc-ico">→</span>{t("logs.routing.request", "Request")}</h3>
-                {requestModel && <div className="rc-sub mono" data-testid="routing-request-model">{requestModel}{client ? ` · ${client}` : ""}</div>}
-                {groupName && <div className="rc-sub" data-testid="routing-group">{t("logs.routing.group")} <b>{groupName}</b></div>}
                 <ul className="rc-checks">
+                  {/* 请求模型与其他检查项同一行形态：左标签右取值，取值过长在格内省略（悬停看全名） */}
+                  {requestModel && (
+                    <li data-check="requestModel">
+                      <span className="rc-k">{t("logs.model", "Requested Model")}</span>
+                      <span className="rc-v mono" data-testid="routing-request-model" title={requestModel} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "end" }}>{requestModel}</span>
+                    </li>
+                  )}
+                  {client && (
+                    <li data-check="client">
+                      <span className="rc-k">{t("logs.client", "Client")}</span>
+                      <span className="rc-v" data-testid="routing-client" style={{ textAlign: "end" }}>{client}</span>
+                    </li>
+                  )}
+                  {groupName && (
+                    <li data-check="group">
+                      <span className="rc-k">{t("logs.routing.group")}</span>
+                      <span className="rc-v" data-testid="routing-group" style={{ textAlign: "end", fontWeight: 600 }}>{groupName}</span>
+                    </li>
+                  )}
                   <Check id="gate" state="inferred" label={t("logs.routing.check.gate")} t={t}>{t("logs.routing.val.inferredPass")}</Check>
                   <Check id="clientGate" state={clientBlocked > 0 ? "warn" : "ok"} label={t("logs.routing.check.clientGate")} t={t}>
                     {clientBlocked > 0 ? `${t("logs.routing.val.excluded")} ${clientBlocked}` : t("logs.routing.val.pass")}

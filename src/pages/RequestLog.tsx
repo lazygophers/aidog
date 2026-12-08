@@ -10,16 +10,12 @@ import {
   type RequestLogFilter,
   type Platform,
 } from "../services/api";
-import { F } from "../domains/shared/tokens";
-import { RequestLogRow, Pagination, FilterSelect, ThCell } from "./Logs/primitives";
+import { RequestLogRow, Pagination, FilterSelect } from "./Logs/primitives";
 import { DetailPanel } from "./Logs/DetailPanel";
-import { useDetailScroll } from "./Logs/useDetailScroll";
 import { timePresetToRange, type TimePreset } from "./Logs/types";
 import { pickUserResponseBody } from "./Logs/userResponseBody";
-import { formatDateTime } from "../utils/formatters";
-import { makeRipple } from "@/utils/motion";
-import { Button } from "@/components/ui/button";
-import { TableHeader, TableBody } from "@/components/ui/table";
+import { formatDateTime, formatNumber } from "../utils/formatters";
+import { InsightPage, PageHead, Seg, Readouts, SectionHead, FloatNotice, TableWrap, type Readout } from "../components/stats/insight";
 
 // ponytail: RequestLog 自管 list + filter + detail state；复用 Logs/primitives (Pagination/ThCell/FilterSelect)
 // + Logs/DetailPanel(slim)（详情经 requestLogApi.get 取回 — request_log_list 仅摘要行）。
@@ -30,7 +26,7 @@ import { TableHeader, TableBody } from "@/components/ui/table";
 const DEFAULT_PAGE_SIZE = 20;
 
 /** 类型筛选值 → 后端 kind；all = 不筛（test / quota / fetch-models 全部） */
-type TypeFilter = "all" | "test" | "quota";
+type TypeFilter = "all" | "test" | "quota" | "fetch-models";
 
 function buildMarkdown(d: ProxyLogDetail): string {
   const fj = (s: string) => { try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; } };
@@ -83,6 +79,9 @@ export function RequestLog() {
   const [detail, setDetail] = useState<ProxyLogDetail | null>(null);
   const [copied, setCopied] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [error, setError] = useState("");
+  // 近 24 小时各类型记录数（读数条）；探测类无独立 kind，不统计
+  const [stats, setStats] = useState<{ total: number; test: number; quota: number; fetch: number; failed: number } | null>(null);
 
   useEffect(() => {
     platformApi.list().then(setPlatforms).catch(() => {});
@@ -111,21 +110,37 @@ export function RequestLog() {
       ]);
       setLogs(items || []);
       setTotal(count);
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); setError(String(e)); }
     if (!silent) setLoading(false);
   }, [activeFilter, pageSize, offset]);
+
+  const loadStats = useCallback(async () => {
+    const since = Date.now() - 24 * 3600_000;
+    const w: RequestLogFilter = { time_start: since };
+    try {
+      const [total, test, quota, fetch, failed] = await Promise.all([
+        requestLogApi.count(w),
+        requestLogApi.count({ ...w, kind: "test" }),
+        requestLogApi.count({ ...w, kind: "quota" }),
+        requestLogApi.count({ ...w, kind: "fetch-models" }),
+        requestLogApi.count({ ...w, status: -1 }),
+      ]);
+      setStats({ total, test, quota, fetch, failed });
+    } catch (e) { console.error(e); }
+  }, []);
+  useEffect(() => { void loadStats(); }, [loadStats]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setOffset(0); }, [hasFilter, activeFilter, pageSize]);
 
-  const refreshList = useCallback(() => { load(true); }, [load]);
+  const refreshList = useCallback(() => { load(true); void loadStats(); }, [load, loadStats]);
   useEffect(() => onProxyLogUpdated(() => { refreshList(); }, 500), [refreshList]);
 
   const openDetail = useCallback(async (id: string) => {
     try {
       const d = await requestLogApi.get(id);
       if (d) setDetail(d);
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); setError(String(e)); }
   }, []);
 
   const copyDetail = useCallback(async (d: ProxyLogDetail) => {
@@ -133,15 +148,8 @@ export function RequestLog() {
       await writeText(buildMarkdown(d));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); setError(String(e)); }
   }, []);
-
-  const copyRow = useCallback(async (id: string) => {
-    try {
-      const d = await requestLogApi.get(id);
-      if (d) await copyDetail(d);
-    } catch (err) { console.error(err); }
-  }, [copyDetail]);
 
   const refreshDetail = useCallback(() => {
     if (!detail) return;
@@ -175,114 +183,113 @@ export function RequestLog() {
     setDetail, slim: true,
   }), [t, detail, copied, copiedId, openDetail, copyDetail, platformMap]);
 
-  useDetailScroll(detail !== null);
-  if (detail !== null) return <DetailPanel d={detailData as any} />;
+  const readouts: Readout[] = [
+    { key: "total", label: t("requestLog.statTotal", "Last 24 h records"), value: stats ? formatNumber(stats.total) : "—", display: true, testId: "request-log-ro-total" },
+    { key: "test", label: t("requestLog.typeTest", "Test"), value: stats ? formatNumber(stats.test) : "—", display: true },
+    { key: "quota", label: t("requestLog.typeQuota", "Balance"), value: stats ? formatNumber(stats.quota) : "—", display: true },
+    { key: "fetch", label: t("requestLog.typeFetch", "Fetch models"), value: stats ? formatNumber(stats.fetch) : "—", display: true },
+    { key: "probe", label: t("requestLog.typeProbe", "Probe"), value: "—", display: true, testId: "request-log-ro-probe" },
+    { key: "failed", label: t("requestLog.statFailed", "Failed"), value: stats ? formatNumber(stats.failed) : "—", display: true, tone: stats && stats.failed > 0 ? "er" : undefined, testId: "request-log-ro-failed" },
+  ];
 
   return (
-    <>
-      <div style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%" }}>
-        {/* Header */}
-        <div className="section-header" style={{ justifyContent: "space-between" }}>
-          <div>
-            <div className="section-title">{t("page.requestLog", "Request Log (Test / Balance)")}</div>
-            <div className="section-desc">
-              {total > 0 ? `${total} ${t("logs.total", "records")}` : t("requestLog.empty", "No request logs")}
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <Button variant="default" className="ripple" onClick={(e) => { makeRipple(e); load(); }} disabled={loading} style={{ fontSize: F.hint, height: "auto", padding: "4px 10px" }}>
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M1.5 7a5.5 5.5 0 1 1 1.3 3.6M1.5 11V7.5H5" /></svg>
-            </Button>
-          </div>
-        </div>
+    <InsightPage testId="request-log-page" flat>
+      <PageHead
+        title={t("page.requestLog", "Request Log (Test / Balance)")}
+        sub={t("requestLog.desc", "Probe requests AiDog sends itself: connectivity tests, balance queries, model-list fetches. Not counted in statistics, no tokens or cost, not shown in the proxy log.")}
+      >
+        <button type="button" className="ins-btn g" onClick={() => { void load(); void loadStats(); }} disabled={loading} data-testid="request-log-refresh">{t("logs.refresh", "Refresh")}</button>
+      </PageHead>
 
-        {/* ── Filter bar ── */}
-        <div className="glass-surface" style={{ padding: "12px 16px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-          {/* Type: all / test / quota */}
-          <FilterSelect
-            value={filterType}
-            onChange={v => setFilterType(v as TypeFilter)}
-            options={[
-              { value: "test", label: t("requestLog.typeTest", "Test") },
-              { value: "quota", label: t("requestLog.typeQuota", "Balance") },
-            ]}
-            placeholder={t("requestLog.filterType", "Type")}
-          />
-          {/* Platform */}
-          <span data-testid="request-log-filter-platform" style={{ display: "contents" }}>
-            <FilterSelect
-              value={filterPlatform}
-              onChange={setFilterPlatform}
-              options={platforms.map(p => ({ value: String(p.id), label: p.name }))}
-              placeholder={t("logs.filterPlatform", "Platform")}
-            />
-          </span>
-          {/* Status */}
-          <FilterSelect
-            value={filterStatus}
-            onChange={setFilterStatus}
-            options={[
-              { value: "success", label: t("logs.statusSuccess", "Success") },
-              { value: "error", label: t("logs.statusError", "Failed") },
-            ]}
-            placeholder={t("logs.filterStatus", "Status")}
-          />
-          {/* Time */}
-          <FilterSelect
-            value={filterTime}
-            onChange={v => setFilterTime(v as TimePreset)}
-            options={[
-              { value: "1h", label: "1h" },
-              { value: "6h", label: "6h" },
-              { value: "24h", label: "24h" },
-              { value: "7d", label: "7d" },
-              { value: "30d", label: "30d" },
-            ]}
-            placeholder={t("logs.filterTime", "Time")}
-          />
-          {hasFilter && (
-            <Button variant="ghost" type="button" className="ripple" onClick={(e) => { makeRipple(e); clearFilter(); }} style={{ fontSize: F.small, height: "auto", padding: "2px 8px", color: "var(--text-tertiary)" }}>
-              {t("logs.clearFilter", "Clear")}
-            </Button>
-          )}
-        </div>
+      <Readouts items={readouts} testId="request-log-readouts" />
 
-        {/* Table */}
+      {/* ── Filter bar ── */}
+      <div className="ins-fb" data-testid="request-log-filters">
+        <Seg
+          label={t("requestLog.filterType", "Type")}
+          value={filterType}
+          onChange={setFilterType}
+          options={[
+            { id: "all", label: t("notif.filter.all", "All"), testId: "request-log-type-all" },
+            { id: "test", label: t("requestLog.typeTest", "Test"), testId: "request-log-type-test" },
+            { id: "quota", label: t("requestLog.typeQuota", "Balance"), testId: "request-log-type-quota" },
+            { id: "fetch-models", label: t("requestLog.typeFetch", "Fetch models"), testId: "request-log-type-fetch" },
+          ]}
+        />
+        {/* Platform */}
+        <span data-testid="request-log-filter-platform" style={{ display: "contents" }}>
+          <FilterSelect
+            value={filterPlatform}
+            onChange={setFilterPlatform}
+            options={platforms.map(p => ({ value: String(p.id), label: p.name }))}
+            placeholder={t("logs.filterPlatform", "Platform")}
+          />
+        </span>
+        <FilterSelect
+          value={filterStatus}
+          onChange={setFilterStatus}
+          options={[
+            { value: "success", label: t("logs.statusSuccess", "Success") },
+            { value: "error", label: t("logs.statusError", "Failed") },
+          ]}
+          placeholder={t("logs.filterStatus", "Status")}
+        />
+        <FilterSelect
+          value={filterTime}
+          onChange={v => setFilterTime(v as TimePreset)}
+          options={[
+            { value: "1h", label: "1h" },
+            { value: "6h", label: "6h" },
+            { value: "24h", label: "24h" },
+            { value: "7d", label: "7d" },
+            { value: "30d", label: "30d" },
+          ]}
+          placeholder={t("logs.filterTime", "Time")}
+        />
+        {hasFilter && (
+          <button type="button" className="ins-chip" onClick={clearFilter} data-testid="request-log-clear">{t("logs.clearFilter", "Clear")}</button>
+        )}
+        <span className="gap" />
+        <span className="hint">{t("requestLog.retentionHint", "Retention follows the proxy log's three-level settings")}</span>
+      </div>
+
+      <div className="ins-s2" style={{ marginTop: 14 }}>
+        <SectionHead
+          title={t("requestLog.listTitle", "Records")}
+          hint={total > 0 ? `${total} ${t("logs.total", "records")} · ${t("requestLog.clickHint", "click a row for request and response")}` : undefined}
+        />
         {loading ? (
-          <div className="text-secondary" style={{ padding: 20 }}>{t("status.loading")}</div>
+          <div className="ins-empty">{t("status.loading")}</div>
         ) : logs.length === 0 ? (
-          <div className="glass-surface" style={{ padding: 40, textAlign: "center" }}>
-            <div className="text-tertiary" style={{ fontSize: F.hint }}>{t("requestLog.empty", "No request logs")}</div>
-          </div>
+          <div className="ins-empty">{t("requestLog.empty", "No request logs")}</div>
         ) : (
           <>
-            <div className="glass-surface" style={{ overflow: "auto", contain: "paint" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: F.hint }}>
-                <TableHeader>
-                  <ThCell>{t("logs.time")}</ThCell>
-                  <ThCell>{t("logs.group")}</ThCell>
-                  <ThCell>{t("logs.userAgent", "UA")}</ThCell>
-                  <ThCell>{t("logs.status")}</ThCell>
-                  <ThCell>{t("logs.duration")}</ThCell>
-                  <ThCell sticky>{""}</ThCell>
-                </TableHeader>
-                <TableBody>
-                  {logs.map((log, idx) => (
-                    <RequestLogRow
-                      key={log.id}
-                      log={log}
-                      idx={idx}
-                      onOpen={openDetail}
-                      onCopy={copyRow}
-                      t={t}
-                    />
-                  ))}
-                </TableBody>
-              </table>
-            </div>
+            <TableWrap><table className="ins-lt">
+              <thead>
+                <tr>
+                  <th>{t("logs.time")}</th>
+                  <th>{t("requestLog.filterType", "Type")}</th>
+                  <th>{t("logs.platform", "Platform")}</th>
+                  <th className="hide2">{t("requestLog.target", "Target")}</th>
+                  <th>{t("logs.status")}</th>
+                  <th className="r">{t("logs.duration")}</th>
+                  <th className="hide2">{t("requestLog.result", "Result")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {logs.map((log, idx) => (
+                  <RequestLogRow
+                    key={log.id}
+                    log={log}
+                    idx={idx}
+                    platformName={platformMap.get(log.platform_id)}
+                    onOpen={openDetail}
+                    t={t}
+                  />
+                ))}
+              </tbody>
+            </table></TableWrap>
             {total > 0 && (
-              // ponytail: 本页仍用精确 total/totalPages（countFiltered 未改，出 s2 范围），
-              // 只是 Pagination 组件 props 收窄为共享的 hasMore/resultCount 形状，这里换算传入。
               <Pagination
                 currentPage={currentPage}
                 hasMore={currentPage < totalPages}
@@ -296,6 +303,8 @@ export function RequestLog() {
           </>
         )}
       </div>
-    </>
+      <DetailPanel d={detailData as any} />
+      {error && <FloatNotice message={error} onClose={() => setError("")} testId="request-log-notice" />}
+    </InsightPage>
   );
 }

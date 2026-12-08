@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { writeText } from "../../services/platform";
-import { Button } from "@/components/ui/button";
 import { safeParseJson } from "./types";
 import { buildCurl } from "./curl";
 import type { ProxyLogDetail } from "../../services/api";
@@ -39,19 +38,16 @@ export function CopyCurlButtons({ detail }: { detail: ProxyLogDetail }) {
   return (
     <>
       {(["user", "upstream"] as const).map((side) => (
-        <Button
+        <button
           key={side}
-          variant="ghost"
-          className="btn-icon"
+          type="button"
+          className="ins-btn g"
+          data-testid={`copy-curl-${side}`}
           onClick={() => copy(side)}
           title={t(side === "user" ? "logs.copyUserCurl" : "logs.copyUpstreamCurl", side === "user" ? "Copy user request curl" : "Copy upstream request curl")}
         >
-          {copied === side ? (
-            <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="var(--color-success)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 7.5l3 3 7-7" /></svg>
-          ) : (
-            <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 2.5h6a1 1 0 011 1v6a1 1 0 01-1 1" /><rect x="2" y="4.5" width="8" height="7" rx="1" /></svg>
-          )}
-        </Button>
+          {copied === side ? "✓" : t(side === "user" ? "logs.curlUser" : "logs.curlUpstream", side === "user" ? "User curl" : "Upstream curl")}
+        </button>
       ))}
     </>
   );

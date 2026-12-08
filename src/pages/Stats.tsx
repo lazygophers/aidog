@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, memo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
@@ -21,8 +21,8 @@ import {
 } from "../services/api";
 import type { NavContext } from "../components/Sidebar";
 import { formatNumber, formatMoney, formatPercent, successRate } from "../utils/formatters";
+import { InsightPage, PageHead, Seg, Readouts, SectionHead, ShareBar, Pager, FloatNotice, TableWrap, type Readout } from "../components/stats/insight";
 import { buildResumeCommand } from "../domains/groups";
-import { F } from "../domains/shared/tokens";
 import { getProtocolSearchTermsMap } from "../domains/platforms/defaults";
 import { ClientFilterSelect } from "../components/stats/ClientFilterSelect";
 import {
@@ -30,12 +30,7 @@ import {
   costLevel,
   levelColor,
   FilterDropdown,
-  useReveal,
-  useCounter,
-  type ColorLevel,
 } from "../components/shared";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -43,15 +38,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table";
-import { DonutChart, LineChart, StackedAreaChart, HourHeatmap, DimensionHeatmap, GaugeChart, ScatterChart, bucketMs, type GaugeTrendPoint } from "@/components/charts";
+import { DonutChart, LineChart, StackedBarChart, HourHeatmap, DimensionHeatmap, GaugeChart, ScatterChart, bucketMs, formatTimeTick, seriesColor, type GaugeTrendPoint } from "@/components/charts";
 import type { ChartConfig } from "@/components/ui/chart";
 import { useDisplayCurrency } from "../utils/displayCurrency";
 import { subscribeTopic, type WsStatus } from "../services/transport";
@@ -341,7 +328,7 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
   const activeTab = pageTab.tab as StatsTab;
   const setActiveTab = (id: StatsTab) => pageTab.setTab(id);
   // 时间序列 tab 视图切换（#39 批次二）：多序列时折线 / 堆叠面积两态
-  const [trendStacked, setTrendStacked] = useState(false);
+  const [trendStacked, setTrendStacked] = useState(true);
   // 密度 tab 按需 hourly 桶（主查询粒度可能是 daily，无小时信息可用）
   const [heatBuckets, setHeatBuckets] = useState<StatsBucket[] | null>(null);
   // 密度 tab 第二视图（T10）：时刻热力 ⇄ 请求散点（spec C1 四 tab 结构不动，视图切主图区内容）
@@ -598,44 +585,83 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
     ? (overview.success_rate ?? 0)
     : 0;
 
+  const [notice, setNotice] = useState<{ text: string; tone: "err" | "ok" } | null>(null);
+  const closeNotice = useCallback(() => setNotice(null), []);
+  const [rebuilding, setRebuilding] = useState(false);
+  const rebuild = async () => {
+    setRebuilding(true);
+    try {
+      await statsApi.rebuildFromLogs();
+      setNotice({ text: t("stats.rebuildDone", "Aggregated stats rebuilt from logs"), tone: "ok" });
+      await load(true);
+    } catch (e) {
+      setNotice({ text: String(e), tone: "err" });
+    }
+    setRebuilding(false);
+  };
+
+  // 趋势柱：横轴类目 = 桶起点的本地时刻文案；系列键沿用 buildTrendChartData（s0.. / v）
+  const trendSpanMs = (() => { const r = getTimeRange(preset); return r.end - r.start; })();
+  const trendRows = useMemo(
+    () => trend.rows.map((r) => ({
+      ...r,
+      // 小时桶只标小时（24 个类目挤不下 HH:MM）；其余粒度沿用公共层刻度文案
+      name: effectiveGran === "hourly" && trendSpanMs <= 48 * 3600_000
+        ? String(new Date(r.x as number).getHours()).padStart(2, "0")
+        : formatTimeTick(r.x as number, trendSpanMs),
+    })),
+    [trend, trendSpanMs, effectiveGran],
+  );
+  const totalDimRequests = dims.reduce((s, d) => s + d.total_requests, 0);
+  const totalDimCost = dims.reduce((s, d) => s + d.total_cost, 0);
+  const errorCount = buckets.reduce((s, b) => s + b.error_count, 0);
+  const latencySeries = useMemo(
+    () => buckets.map((b) => ({ x: bucketMs(b.time_bucket), ms: b.avg_duration_ms })),
+    [buckets],
+  );
+  const latencyConfig: ChartConfig = { ms: { label: t("stats.avgLatency", "Avg Latency") } };
+
+  const deltaProps = (cur: number, prev: number, inverse = false): Pick<Readout, "delta" | "deltaTone" | "deltaTitle"> => {
+    const d = delta(cur, prev);
+    if (d === null || Math.abs(d) < 0.05) return {};
+    const up = d > 0;
+    const good = inverse ? !up : up;
+    return { delta: `${up ? "↑" : "↓"} ${Math.abs(d).toFixed(1)}%`, deltaTone: good ? "up" : "dn", deltaTitle: t("stats.vsPrevPeriod", "vs previous period") };
+  };
+  const tokenTotal = overview ? overview.total_input_tokens + overview.total_output_tokens + overview.total_cache_tokens : 0;
+  const prevTokenTotal = prevOverview ? prevOverview.total_input_tokens + prevOverview.total_output_tokens + prevOverview.total_cache_tokens : 0;
+  const readouts: Readout[] = overview ? [
+    { key: "req", label: t("stats.totalRequests", "Total Requests"), value: formatNumber(overview.total_requests), display: true, testId: "stats-ro-requests", ...deltaProps(overview.total_requests, prevOverview?.total_requests ?? 0) },
+    {
+      key: "tok", label: t("stats.totalTokens", "Total Tokens"), value: formatNumber(tokenTotal), display: true, testId: "stats-ro-tokens",
+      title: `${t("stats.inputTokens", "Input Tokens")} ${formatNumber(overview.total_input_tokens)} · ${t("stats.outputTokens", "Output Tokens")} ${formatNumber(overview.total_output_tokens)} · ${t("stats.cacheTokens", "Cache Tokens")} ${formatNumber(overview.total_cache_tokens)}`,
+      sub: `${formatNumber(overview.total_input_tokens)} / ${formatNumber(overview.total_output_tokens)} / ${formatNumber(overview.total_cache_tokens)}`,
+      ...deltaProps(tokenTotal, prevTokenTotal),
+    },
+    { key: "cost", label: t("stats.totalCost", "Total Cost"), value: formatMoney(overview.total_cost), display: true, tone: costLevel(overview.total_cost) === "danger" ? "er" : undefined, sub: t("stats.costNote", "Reference cost, not actual charges"), testId: "stats-ro-cost", ...deltaProps(overview.total_cost, prevOverview?.total_cost ?? 0, true) },
+    { key: "sr", label: t("stats.successRate", "Success Rate"), value: curSuccessRate.toFixed(1), unit: "%", display: true, tone: successRateLevel(curSuccessRate, overview.total_requests) === "danger" ? "er" : undefined, testId: "stats-ro-success", ...deltaProps(curSuccessRate, prevOverview?.success_rate ?? 0) },
+    { key: "lat", label: t("stats.avgLatency", "Avg Latency"), value: overview.avg_duration_ms.toFixed(0), unit: "ms", display: true, testId: "stats-ro-latency", ...deltaProps(overview.avg_duration_ms, prevOverview?.avg_duration_ms ?? 0, true) },
+    { key: "cr", label: t("stats.cacheRate", "Cache Rate"), value: overview.cache_rate.toFixed(1), unit: "%", display: true, testId: "stats-ro-cache", ...deltaProps(overview.cache_rate, prevOverview?.cache_rate ?? 0) },
+  ] : [];
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* Header */}
-      <div>
-        <div className="section-title">{t("page.stats", "Usage Statistics")}</div>
-        <div className="section-desc">{t("stats.desc", "View request volume and token usage by platform, group, and model")}</div>
-      </div>
+    <InsightPage testId="stats-page" flat>
+      <PageHead title={t("page.stats", "Usage Statistics")} sub={t("stats.desc", "View request volume and token usage by platform, group, and model")}>
+        <Seg
+          label={t("page.stats", "Usage Statistics")}
+          value={preset}
+          onChange={changePreset}
+          options={(["today", "7d", "30d"] as TimePreset[]).map((p) => ({ id: p, label: t(`stats.${p}`, p === "today" ? "Today" : p === "7d" ? "Last 7d" : "Last 30d"), testId: `stats-range-${p}` }))}
+        />
+        <button type="button" className="ins-btn g" data-testid="stats-rebuild" disabled={rebuilding} title={t("stats.rebuildHint", "Rebuild aggregated stats from request logs")} onClick={() => void rebuild()}>
+          {t("stats.rebuild", "Rebuild stats from logs")}
+        </button>
+      </PageHead>
 
       {/* Filters */}
-      <div className="glass-surface" style={{ padding: "14px 20px", display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-        {/* Time preset */}
-        <div style={{ display: "flex", gap: 4 }}>
-          {(["today", "7d", "30d"] as TimePreset[]).map(p => (
-            <Button
-              key={p}
-              variant={preset === p ? "default" : "ghost"}
-              style={{
-                fontSize: 14,
-                padding: "4px 10px",
-                height: "auto",
-                ...(preset === p
-                  ? {
-                      background: "var(--accent-subtle)",
-                      color: "var(--accent)",
-                      borderColor: "color-mix(in srgb, var(--accent-edge) 40%, var(--border))",
-                    }
-                  : {}),
-              }}
-              onClick={() => changePreset(p)}
-            >
-              {t(`stats.${p}`, p === "today" ? "Today" : p === "7d" ? "Last 7d" : "Last 30d")}
-            </Button>
-          ))}
-        </div>
-
-        {/* Granularity */}
+      <div className="ins-fb" data-testid="stats-filters">
         <Select value={granularity} onValueChange={v => setGranularity(v as "daily" | "hourly")}>
-          <SelectTrigger style={{ fontSize: 14, width: 90, height: 30 }}>
+          <SelectTrigger style={{ fontSize: 14, width: 150, height: 34 }} aria-label={t("stats.granularityLabel", "Granularity")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -643,28 +669,12 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
             <SelectItem value="hourly">{t("stats.hourly", "Hourly")}</SelectItem>
           </SelectContent>
         </Select>
-
-        {/* Group by */}
-        <Select value={groupBy} onValueChange={v => setGroupBy(v as "platform" | "model" | "group")}>
-          <SelectTrigger style={{ fontSize: 14, width: 110, height: 30 }}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="platform">{t("stats.byPlatform", "By Platform")}</SelectItem>
-            <SelectItem value="model">{t("stats.byModel", "By Model")}</SelectItem>
-            <SelectItem value="group">{t("stats.byGroup", "By Group")}</SelectItem>
-            <SelectItem value="client">{t("stats.byClient", "By Client")}</SelectItem>
-          </SelectContent>
-        </Select>
-
         {/* Filter: client（多选，issue #66）：趋势/占比/密度/会话 tab 共享；选项来自窗口内实际客户端码 */}
         <ClientFilterSelect
           clients={data?.available_clients ?? []}
           selected={filterClients}
           onChange={setFilterClients}
         />
-
-        {/* Filter: group（带搜索） */}
         <FilterDropdown
           width={140}
           value={filterGroup}
@@ -678,19 +688,6 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
           ]}
           emptyLabel={t("stats.noMatch", "No match")}
         />
-
-        {/* Filter: model（带搜索，列表可能很长） */}
-        <FilterDropdown
-          width={170}
-          value={filterModel}
-          onChange={setFilterModel}
-          allLabel={t("stats.allModels", "All Models")}
-          searchPlaceholder={t("stats.searchModel", "Search model")}
-          options={allModels.map(m => ({ value: m, label: m }))}
-          emptyLabel={t("stats.noMatch", "No match")}
-        />
-
-        {/* Filter: protocol（带搜索） */}
         <FilterDropdown
           width={140}
           value={filterPlatform}
@@ -701,218 +698,131 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
           options={[...allPlatforms, { value: "0", label: t("stats.noPlatform", "No platform") }]}
           emptyLabel={t("stats.noMatch", "No match")}
         />
-        {/* Filter: coding plan（订阅套餐平台，spec B3） */}
-        <Select value={filterCodingPlan ? "coding" : "all"} onValueChange={v => setFilterCodingPlan(v === "coding")}>
-          <SelectTrigger style={{ fontSize: 14, width: 130, height: 30 }}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("stats.planAll", "All billing")}</SelectItem>
-            <SelectItem value="coding">{t("stats.codingPlanOnly", "Coding Plan only")}</SelectItem>
-          </SelectContent>
-        </Select>
+        <FilterDropdown
+          width={170}
+          value={filterModel}
+          onChange={setFilterModel}
+          allLabel={t("stats.allModels", "All Models")}
+          searchPlaceholder={t("stats.searchModel", "Search model")}
+          options={allModels.map(m => ({ value: m, label: m }))}
+          emptyLabel={t("stats.noMatch", "No match")}
+        />
+        <button type="button" className="ins-chip" aria-pressed={filterCodingPlan} data-testid="stats-filter-coding" onClick={() => setFilterCodingPlan(v => !v)}>
+          {t("stats.codingPlanOnly", "Coding Plan only")}
+        </button>
+        <span className="gap" />
+        {(effectiveGran === "minute" || effectiveGran === "5min") && (
+          <span className="hint">{t("stats.fineGranHint", "Minute-level data comes from request logs and is only available short-term (limited by log retention)")}</span>
+        )}
       </div>
+
       {loading ? (
-        <div style={{ textAlign: "center", padding: 40, color: "var(--text-secondary)", fontSize: F.hint }}>
-          {t("stats.loading", "Loading...")}
-        </div>
+        <div className="ins-empty">{t("stats.loading", "Loading...")}</div>
       ) : overview ? (
         <>
-          {/* Overview cards（含色编码 + 环比对比） */}
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-            <OverviewCard
-              label={t("stats.totalRequests", "Total Requests")}
-              value={formatNumber(overview.total_requests)}
-              numericValue={overview.total_requests}
-              staggerMs={0}
-              delta={delta(overview.total_requests, prevOverview?.total_requests ?? 0)}
-              t={t}
-            />
-            <OverviewCard
-              label={t("stats.successRate", "Success Rate")}
-              value={curSuccessRate.toFixed(1)}
-              unit="%"
-              level={successRateLevel(curSuccessRate, overview.total_requests)}
-              staggerMs={60}
-              delta={delta(curSuccessRate, prevOverview?.success_rate ?? 0)}
-              t={t}
-            />
-            <OverviewCard
-              label={t("stats.inputTokens", "Input Tokens")}
-              value={formatNumber(overview.total_input_tokens)}
-              staggerMs={120}
-              delta={delta(overview.total_input_tokens, prevOverview?.total_input_tokens ?? 0)}
-              t={t}
-            />
-            <OverviewCard
-              label={t("stats.outputTokens", "Output Tokens")}
-              value={formatNumber(overview.total_output_tokens)}
-              staggerMs={180}
-              delta={delta(overview.total_output_tokens, prevOverview?.total_output_tokens ?? 0)}
-              t={t}
-            />
-            <OverviewCard
-              label={t("stats.cacheTokens", "Cache Tokens")}
-              value={formatNumber(overview.total_cache_tokens)}
-              staggerMs={240}
-              delta={delta(overview.total_cache_tokens, prevOverview?.total_cache_tokens ?? 0)}
-              t={t}
-            />
-            <OverviewCard
-              label={t("stats.cacheRate", "Cache Rate")}
-              value={overview.cache_rate.toFixed(1)}
-              unit="%"
-              staggerMs={300}
-              delta={delta(overview.cache_rate, prevOverview?.cache_rate ?? 0)}
-              t={t}
-            />
-            <OverviewCard
-              label={t("stats.avgLatency", "Avg Latency")}
-              value={overview.avg_duration_ms.toFixed(0)}
-              unit="ms"
-              staggerMs={360}
-              delta={delta(overview.avg_duration_ms, prevOverview?.avg_duration_ms ?? 0)}
-              deltaInverse
-              t={t}
-            />
-            <OverviewCard
-              label={t("stats.totalCost", "Total Cost")}
-              value={formatMoney(overview.total_cost)}
-              level={costLevel(overview.total_cost)}
-              staggerMs={420}
-              delta={delta(overview.total_cost, prevOverview?.total_cost ?? 0)}
-              deltaInverse
-              hint={t("stats.costNote", "Reference cost, not actual charges")}
-              t={t}
+          <Readouts items={readouts} testId="stats-readouts" />
+
+          {/* 主图区五 tab（spec C1）：tab 本地 state 切换，筛选条作用于所有 tab */}
+          <div style={{ marginTop: 14 }}>
+            <Seg
+              tabs
+              label={t("page.stats", "Usage Statistics")}
+              value={activeTab}
+              onChange={setActiveTab}
+              options={TABS.map(({ id, key }) => ({ id, label: t(key) }))}
             />
           </div>
 
-          {/* 主图区四 tab（spec C1）：tab 本地 state 切换，筛选条作用于所有 tab */}
-          <div role="tablist" aria-label={t("page.stats", "Usage Statistics")} style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-            {TABS.map(({ id, key }) => (
-              <Button
-                key={id}
-                role="tab"
-                aria-selected={activeTab === id}
-                variant={activeTab === id ? "default" : "ghost"}
-                style={{
-                  fontSize: 14,
-                  padding: "4px 10px",
-                  height: "auto",
-                  ...(activeTab === id
-                    ? {
-                        background: "var(--accent-subtle)",
-                        color: "var(--accent)",
-                        borderColor: "color-mix(in srgb, var(--accent-edge) 40%, var(--border))",
-                      }
-                    : {}),
-                }}
-                onClick={() => setActiveTab(id)}
-              >
-                {t(key)}
-              </Button>
-            ))}
-          </div>
-
-          {/* 时间序列 tab：公共层 LineChart / StackedAreaChart（多序列可切堆叠视图，#39 批次二）；
-              series_by 多序列（主琥珀线 = 最大维度值）。拆分维度选择器独立于全页 groupBy，默认总计 */}
+          {/* 时间序列 tab：左 请求趋势（拆分维度 / 柱线视图），右 延迟 + 错误 */}
           {activeTab === "trend" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <Select value={trendBy} onValueChange={v => setTrendBy(v as typeof trendBy)}>
-                  <SelectTrigger style={{ fontSize: 14, width: 110, height: 30 }}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="total">{t("stats.trendTotal", "Total")}</SelectItem>
-                    <SelectItem value="platform">{t("stats.byPlatform", "By Platform")}</SelectItem>
-                    <SelectItem value="model">{t("stats.byModel", "By Model")}</SelectItem>
-                    <SelectItem value="group">{t("stats.byGroup", "By Group")}</SelectItem>
-                  </SelectContent>
-                </Select>
-                {trend.multi && (
-                  <div role="group" aria-label={t("stats.viewMode", "View")} style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
-                  <Button
-                    variant={!trendStacked ? "default" : "ghost"}
-                    aria-pressed={!trendStacked}
-                    style={{
-                      fontSize: 14, padding: "4px 10px", height: "auto",
-                      ...(!trendStacked
-                        ? {
-                            background: "var(--accent-subtle)",
-                            color: "var(--accent)",
-                            borderColor: "color-mix(in srgb, var(--accent-edge) 40%, var(--border))",
-                          }
-                        : {}),
-                    }}
-                    onClick={() => setTrendStacked(false)}
-                  >
-                    {t("stats.viewLine", "Lines")}
-                  </Button>
-                  <Button
-                    variant={trendStacked ? "default" : "ghost"}
-                    aria-pressed={trendStacked}
-                    style={{
-                      fontSize: 14, padding: "4px 10px", height: "auto",
-                      ...(trendStacked
-                        ? {
-                            background: "var(--accent-subtle)",
-                            color: "var(--accent)",
-                            borderColor: "color-mix(in srgb, var(--accent-edge) 40%, var(--border))",
-                          }
-                        : {}),
-                    }}
-                    onClick={() => setTrendStacked(true)}
-                  >
-                    {t("stats.viewStacked", "Stacked")}
-                  </Button>
+            <div className="ins-s2">
+              <div className="ins-cols">
+                <div className="lc ins-trend">
+                  <SectionHead
+                    title={t("stats.requestTrend", "Request Trend")}
+                    hint={<>
+                      {t("stats.granularityLabel", "Granularity")}: {granLabel(effectiveGran, effectiveGran !== granularity, t)}
+                      {(effectiveGran === "minute" || effectiveGran === "5min") && (
+                        <span title={t("stats.fineGranHint", "Minute-level data comes from request logs and is only available short-term (limited by log retention)")} style={{ marginInlineStart: 6, color: "var(--warn)", cursor: "help" }}>
+                          {t("stats.fineGranBadge", "· short-term only")}
+                        </span>
+                      )}
+                    </>}
+                    right={<>
+                      <Seg
+                        label={t("stats.trendSplit", "Split by")}
+                        value={trendBy}
+                        onChange={setTrendBy}
+                        options={[
+                          { id: "total", label: t("stats.trendTotal", "Total"), testId: "stats-trend-total" },
+                          { id: "platform", label: t("stats.byPlatform", "By Platform"), testId: "stats-trend-platform" },
+                          { id: "group", label: t("stats.byGroup", "By Group"), testId: "stats-trend-group" },
+                          { id: "model", label: t("stats.byModel", "By Model"), testId: "stats-trend-model" },
+                        ]}
+                      />
+                      <Seg
+                        label={t("stats.viewMode", "View")}
+                        value={trendStacked ? "bar" : "line"}
+                        onChange={(v) => setTrendStacked(v === "bar")}
+                        options={[
+                          { id: "bar", label: t("stats.viewStacked", "Stacked"), testId: "stats-view-stacked" },
+                          { id: "line", label: t("stats.viewLine", "Lines"), testId: "stats-view-line" },
+                        ]}
+                      />
+                    </>}
+                  />
+                  {trendStacked ? (
+                    <StackedBarChart config={trend.config} data={trendRows} xKey="name" valueFormat={formatNumber} height={260} />
+                  ) : (
+                    <LineChart config={trend.config} data={trend.rows} valueFormat={formatNumber} height={260} />
+                  )}
+                  {trend.multi && (
+                    <div className="ins-leg">
+                      {Object.entries(trend.config).map(([k, v], i) => (
+                        <span key={k}><i style={{ background: seriesColor(i) }} />{String(v.label)}</span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                )}
+                <div className="vl" />
+                <div className="rc" data-testid="stats-side">
+                  <SectionHead title={t("stats.latencyTitle", "Latency")} hint={t("stats.avgLatency", "Avg Latency")} />
+                  <div style={{ display: "flex", gap: 22, alignItems: "baseline" }}>
+                    <div>
+                      <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>P50</small>
+                      <div className="num" data-testid="stats-latency-p50" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>—</div>
+                    </div>
+                    <div>
+                      <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>P95</small>
+                      <div className="num" data-testid="stats-latency-p95" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>—</div>
+                    </div>
+                    <div>
+                      <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>{t("stats.avgLatency", "Avg Latency")}</small>
+                      <div className="num" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>{overview.avg_duration_ms.toFixed(0)}<span style={{ fontSize: 14, color: "var(--muted-foreground)", marginInlineStart: 3 }}>ms</span></div>
+                    </div>
+                  </div>
+                  <div style={{ marginTop: 8 }}>
+                    <LineChart mini config={latencyConfig} data={latencySeries} height={44} />
+                  </div>
+                  <div style={{ marginTop: 22 }}>
+                    <SectionHead
+                      title={t("stats.errors", "Errors")}
+                      hint={t("stats.errorsSummary", "{{count}} in total · {{pct}}% of requests", { count: errorCount, pct: overview.total_requests > 0 ? ((errorCount / overview.total_requests) * 100).toFixed(1) : "0.0" })}
+                    />
+                    <div className="ins-lt" style={{ display: "grid", gridTemplateColumns: "1fr auto", fontSize: 14, color: "var(--ins-tx2)" }} data-testid="stats-error-breakdown">
+                      <span style={{ lineHeight: "38px" }}>{t("stats.errorBreakdown", "By status code")}</span>
+                      <span className="num" style={{ lineHeight: "38px", fontWeight: 600 }}>—</span>
+                    </div>
+                  </div>
+                </div>
               </div>
-              {trendStacked && trend.multi ? (
-                <StackedAreaChart
-                  title={t("stats.requestTrend", "Request Trend")}
-                  subtitle={
-                    <>
-                      {t("stats.granularityLabel", "Granularity")}: {granLabel(effectiveGran, effectiveGran !== granularity, t)}
-                      {(effectiveGran === "minute" || effectiveGran === "5min") && (
-                        <span title={t("stats.fineGranHint", "Minute-level data comes from request logs and is only available short-term (limited by log retention)")}
-                          style={{ marginLeft: 6, color: "var(--color-warning, var(--text-tertiary))", cursor: "help" }}>
-                          {t("stats.fineGranBadge", "· short-term only")}
-                        </span>
-                      )}
-                    </>
-                  }
-                  config={trend.config}
-                  data={trend.rows}
-                  valueFormat={formatNumber}
-                />
-              ) : (
-                <LineChart
-                  title={t("stats.requestTrend", "Request Trend")}
-                  subtitle={
-                    <>
-                      {t("stats.granularityLabel", "Granularity")}: {granLabel(effectiveGran, effectiveGran !== granularity, t)}
-                      {(effectiveGran === "minute" || effectiveGran === "5min") && (
-                        <span title={t("stats.fineGranHint", "Minute-level data comes from request logs and is only available short-term (limited by log retention)")}
-                          style={{ marginLeft: 6, color: "var(--color-warning, var(--text-tertiary))", cursor: "help" }}>
-                          {t("stats.fineGranBadge", "· short-term only")}
-                        </span>
-                      )}
-                    </>
-                  }
-                  config={trend.config}
-                  data={trend.rows}
-                  valueFormat={formatNumber}
-                />
-              )}
             </div>
           )}
 
           {/* 占比 tab：成本占比环形（#35 收编进图表引擎 DonutChart），维度切换沿用 groupBy；
               维度×日活跃热力（#39 批次二 DimensionHeatmap 消费落点——密度 tab 已被 HourHeatmap 占据） */}
           {activeTab === "share" && (
-            <>
+            <div className="ins-s2">
               <DonutChart
                 title={
                   <>
@@ -928,38 +838,22 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
                 data={dimHeat}
                 formatValue={formatNumber}
               />
-            </>
+            </div>
           )}
 
-          {/* 密度 tab（T10 起双视图）：时刻热力 ⇄ 请求散点（延迟 × 成本，D2 服务端 bin 化）。
-              视图切换按钮样式沿用 tab 按钮惯例；筛选条照常作用于两视图。 */}
+          {/* 密度 tab（T10 起双视图）：时刻热力 ⇄ 请求散点（延迟 × 成本，D2 服务端 bin 化）。 */}
           {activeTab === "density" && (
-            <>
-              <div style={{ display: "flex", gap: 4 }}>
-                {(["heat", "scatter"] as const).map((v) => (
-                  <Button
-                    key={v}
-                    aria-pressed={densityView === v}
-                    variant={densityView === v ? "default" : "ghost"}
-                    style={{
-                      fontSize: 14,
-                      padding: "4px 10px",
-                      height: "auto",
-                      ...(densityView === v
-                        ? {
-                            background: "var(--accent-subtle)",
-                            color: "var(--accent)",
-                            borderColor: "color-mix(in srgb, var(--accent-edge) 40%, var(--border))",
-                          }
-                        : {}),
-                    }}
-                    onClick={() => setDensityView(v)}
-                  >
-                    {v === "heat"
-                      ? t("stats.densityViewHeat", "Hour heatmap")
-                      : t("stats.densityViewScatter", "Distribution")}
-                  </Button>
-                ))}
+            <div className="ins-s2">
+              <div style={{ marginBottom: 10 }}>
+                <Seg
+                  label={t("stats.tabDensity", "Density")}
+                  value={densityView}
+                  onChange={setDensityView}
+                  options={[
+                    { id: "heat", label: t("stats.densityViewHeat", "Hour heatmap") },
+                    { id: "scatter", label: t("stats.densityViewScatter", "Distribution") },
+                  ]}
+                />
               </div>
               {densityView === "heat" ? (
                 <HourHeatmap
@@ -973,7 +867,7 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
                   histogram={scatterHist ?? { duration_bins: [], cost_bins: [], counts: [] }}
                 />
               )}
-            </>
+            </div>
           )}
 
           {/* 配额 tab（T10 接通 D4）：每平台 GaugeChart 快照 + 趋势 sparkline；
@@ -982,20 +876,22 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
             const gauges = buildQuotaGauges(quotaSnaps ?? []);
             if (gauges.length === 0) {
               return (
-                <GaugeChart
-                  value={0}
-                  max={0}
-                  title={t("stats.quotaTitle", "Quota Snapshot")}
-                  emptyHint={t("stats.quotaEmptyHint", "No quota snapshots yet; they are recorded automatically after a successful real balance query")}
-                />
+                <div className="ins-s2">
+                  <GaugeChart
+                    value={0}
+                    max={0}
+                    title={t("stats.quotaTitle", "Quota Snapshot")}
+                    emptyHint={t("stats.quotaEmptyHint", "No quota snapshots yet; they are recorded automatically after a successful real balance query")}
+                  />
+                </div>
               );
             }
             return (
-              <div>
-                <div style={{ fontSize: F.hint, color: "var(--text-tertiary)", marginBottom: 8 }}>
+              <div className="ins-s2">
+                <div style={{ fontSize: 14, color: "var(--muted-foreground)", marginBottom: 8 }}>
                   {t("stats.quotaPeakNote", "Ratio = current balance / peak balance within the window")}
                   {filterClients.length > 0 && (
-                    <span style={{ marginLeft: 8 }}>
+                    <span style={{ marginInlineStart: 8 }}>
                       {t("stats.quotaClientNote", "Quota is platform-level; the client filter does not apply to this tab")}
                     </span>
                   )}
@@ -1009,7 +905,6 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
                       title={platforms.find(p => p.id === g.platformId)?.name ?? `#${g.platformId}`}
                       formatValue={(n) => formatMoney(n)}
                       trend={g.trend}
-                      className="hover-lift"
                     />
                   ))}
                 </div>
@@ -1017,311 +912,225 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
             );
           })()}
 
-          {/* 会话 tab（magpie 票 09）：session_key 聚合行；列 = 标题 / 请求 / Token / 花费。
-              行点击跳请求日志页按 session_key 过滤（Logs sessionKey 过滤参数，票 09） */}
+          {/* 会话 tab（magpie 票 09）：session_key 聚合行；行点击跳请求日志页按 session_key 过滤 */}
           {activeTab === "sessions" && (() => {
             const rows = sessions ?? [];
-            if (rows.length === 0) {
-              return (
-                <div className="glass-surface" style={{ padding: "16px 20px" }}>
-                  <div style={{ fontSize: F.label, fontWeight: 600, marginBottom: 12 }}>{t("stats.tabSessions", "Sessions")}</div>
-                  <div style={{ textAlign: "center", padding: 40, color: "var(--text-secondary)", fontSize: F.hint }}>
-                    {t("stats.sessionEmpty", "No session data")}
-                  </div>
-                </div>
-              );
-            }
             return (
-              <div className="glass-surface" style={{ padding: "16px 20px" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
-                  <div style={{ fontSize: F.label, fontWeight: 600 }}>
-                    {t("stats.tabSessions", "Sessions")}
-                    <span style={{ fontSize: F.hint, color: "var(--text-tertiary)", fontWeight: 400, marginLeft: 8 }}>
-                      {t("stats.totalRows", "{{count}} records", { count: rows.length })}
-                    </span>
-                  </div>
-                  <Select value={String(sessionDays)} onValueChange={v => setSessionDays(Number(v))}>
-                    <SelectTrigger style={{ fontSize: 14, width: 110, height: 30 }}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="7">{t("stats.7d", "Last 7d")}</SelectItem>
-                      <SelectItem value="14">{t("stats.14d", "Last 14d")}</SelectItem>
-                      <SelectItem value="30">{t("stats.30d", "Last 30d")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                {rows.length >= 200 && (
-                  <div style={{ fontSize: F.hint, color: "var(--text-tertiary)", marginBottom: 8 }}>
-                    {t("stats.sessionLimitNote", "Showing the latest 200 sessions only")}
-                  </div>
+              <div className="ins-s2">
+                <SectionHead
+                  title={t("stats.tabSessions", "Sessions")}
+                  hint={rows.length > 0 ? t("stats.totalRows", "{{count}} records", { count: rows.length }) : undefined}
+                  right={
+                    <Seg
+                      label={t("stats.tabSessions", "Sessions")}
+                      value={String(sessionDays)}
+                      onChange={(v) => setSessionDays(Number(v))}
+                      options={[
+                        { id: "7", label: t("stats.7d", "Last 7d") },
+                        { id: "14", label: t("stats.14d", "Last 14d") },
+                        { id: "30", label: t("stats.30d", "Last 30d") },
+                      ]}
+                    />
+                  }
+                />
+                {rows.length === 0 ? (
+                  <div className="ins-empty">{t("stats.sessionEmpty", "No session data")}</div>
+                ) : (
+                  <>
+                    {rows.length >= 200 && (
+                      <div style={{ fontSize: 14, color: "var(--muted-foreground)", marginBottom: 8 }}>
+                        {t("stats.sessionLimitNote", "Showing the latest 200 sessions only")}
+                      </div>
+                    )}
+                    <TableWrap><table className="ins-lt">
+                      <thead>
+                        <tr>
+                          <th>{t("stats.tabSessions", "Sessions")}</th>
+                          <th>{t("stats.sessionMeta", "Group / Client")}</th>
+                          <th className="r">{t("stats.requests", "Requests")}</th>
+                          <th className="r">{t("stats.totalTokens", "Total Tokens")}</th>
+                          <th className="r">{t("stats.totalCost", "Total Cost")}</th>
+                          <th className="r">{t("stats.sessionSpeedCol", "Live speed")}</th>
+                          <th className="r">{t("stats.sessionActions", "Actions")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((s) => {
+                          const isActive = nowTick - s.last_created_at < ACTIVE_WINDOW_MS;
+                          const live = liveTokens[s.session_key] ?? [];
+                          return (
+                            <tr
+                              key={s.session_key}
+                              className="row"
+                              data-testid="session-row"
+                              onClick={() => onNavigate?.("logs", { sessionKey: s.session_key, clients: filterClients.length ? filterClients : undefined })}
+                            >
+                              <td data-testid="session-title" title={s.title || undefined} className="ell" style={{ fontWeight: 500, maxWidth: 320 }}>
+                                {s.title || t("stats.sessionUntitled", "Untitled session")}
+                              </td>
+                              <td data-testid="session-badges">
+                                <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                                  {isActive && <SessionChip>{t("stats.sessionLive", "Live")}</SessionChip>}
+                                  {s.group_key ? <SessionChip>{s.group_key}</SessionChip> : null}
+                                  {s.client ? <SessionChip>{s.client}</SessionChip> : null}
+                                  {!isActive && !s.group_key && !s.client ? "—" : null}
+                                </span>
+                              </td>
+                              <td className="r num">{formatNumber(s.requests)}</td>
+                              <td className="r num">{formatNumber(s.input_tokens + s.output_tokens + s.cache_tokens)}</td>
+                              <td className="r num" style={{ color: levelColor(costLevel(s.est_cost)) }}>{formatMoney(s.est_cost)}</td>
+                              <td className="r" data-testid="session-speed-cell">
+                                {/* 降级口径：WS 不可用（down）/ 无事件时不画流图，列表照常 */}
+                                {isActive && wsStatus === "open" && live.length > 0 && (
+                                  <span onClick={(e) => e.stopPropagation()} style={{ display: "inline-flex" }}>
+                                    <SessionSpeedSpark points={live} label={t("stats.sessionSpeed", "cumulative tokens")} />
+                                  </span>
+                                )}
+                              </td>
+                              <td className="r" data-testid="session-actions">
+                                {/* 复制 / 一键继续：仅 claude_code 会话（session_id 非空）；按钮阻冒泡，行点击跳日志不变 */}
+                                {s.session_id ? (
+                                  <span style={{ display: "inline-flex", gap: 4 }} onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                      type="button"
+                                      className="ins-btn g"
+                                      data-testid="session-copy-resume"
+                                      style={{ height: 26, padding: "0 8px" }}
+                                      onClick={() => { void navigator.clipboard?.writeText(buildResumeCommand(s.session_id, s.group_key)); }}
+                                    >
+                                      {t("stats.sessionCopyResume", "Copy resume command")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="ins-btn g"
+                                      data-testid="session-resume-terminal"
+                                      style={{ height: 26, padding: "0 8px" }}
+                                      onClick={() => { sessionApi.openTerminal(s.session_id, s.group_key).catch((e) => setNotice({ text: String(e), tone: "err" })); }}
+                                    >
+                                      {t("stats.sessionResume", "Resume in terminal")}
+                                    </button>
+                                  </span>
+                                ) : null}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table></TableWrap>
+                  </>
                 )}
-                <Table style={{ fontSize: F.hint }}>
-                  <TableHeader>
-                    <TableRow style={{ borderBottom: "1px solid var(--border)" }}>
-                      <TableHead style={{ textAlign: "left", padding: "6px 8px", fontWeight: 600 }}>{t("stats.tabSessions", "Sessions")}</TableHead>
-                      <TableHead style={{ textAlign: "left", padding: "6px 8px", fontWeight: 600 }}>{t("stats.sessionMeta", "Group / Client")}</TableHead>
-                      <TableHead style={{ textAlign: "right", padding: "6px 8px", fontWeight: 600 }}>{t("stats.requests", "Requests")}</TableHead>
-                      <TableHead style={{ textAlign: "right", padding: "6px 8px", fontWeight: 600 }}>{t("stats.totalTokens", "Total Tokens")}</TableHead>
-                      <TableHead style={{ textAlign: "right", padding: "6px 8px", fontWeight: 600 }}>{t("stats.totalCost", "Total Cost")}</TableHead>
-                      <TableHead style={{ textAlign: "right", padding: "6px 8px", fontWeight: 600 }}>{t("stats.sessionSpeedCol", "Live speed")}</TableHead>
-                      <TableHead style={{ textAlign: "right", padding: "6px 8px", fontWeight: 600 }}>{t("stats.sessionActions", "Actions")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {rows.map((s) => {
-                      const isActive = nowTick - s.last_created_at < ACTIVE_WINDOW_MS;
-                      const live = liveTokens[s.session_key] ?? [];
-                      return (
-                        <TableRow
-                          key={s.session_key}
-                          data-testid="session-row"
-                          style={{ borderBottom: "1px solid var(--border)", cursor: "pointer" }}
-                          onClick={() => onNavigate?.("logs", { sessionKey: s.session_key, clients: filterClients.length ? filterClients : undefined })}
-                        >
-                          <TableCell
-                            data-testid="session-title"
-                            title={s.title || undefined}
-                            style={{ padding: "6px 8px", fontWeight: 500, maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                          >
-                            {s.title || t("stats.sessionUntitled", "Untitled session")}
-                          </TableCell>
-                          <TableCell data-testid="session-badges" style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>
-                            <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
-                              {isActive && <SessionChip>{t("stats.sessionLive", "Live")}</SessionChip>}
-                              {s.group_key ? <SessionChip>{s.group_key}</SessionChip> : null}
-                              {s.client ? <SessionChip>{s.client}</SessionChip> : null}
-                              {!isActive && !s.group_key && !s.client ? "—" : null}
-                            </span>
-                          </TableCell>
-                          <TableCell style={{ textAlign: "right", padding: "6px 8px" }}>{formatNumber(s.requests)}</TableCell>
-                          <TableCell style={{ textAlign: "right", padding: "6px 8px" }}>{formatNumber(s.input_tokens + s.output_tokens + s.cache_tokens)}</TableCell>
-                          <TableCell style={{ textAlign: "right", padding: "6px 8px", color: levelColor(costLevel(s.est_cost)) }}>{formatMoney(s.est_cost)}</TableCell>
-                          <TableCell data-testid="session-speed-cell" style={{ textAlign: "right", padding: "6px 8px" }}>
-                            {/* 降级口径：WS 不可用（down）/ 无事件时不画流图，列表照常 */}
-                            {isActive && wsStatus === "open" && live.length > 0 && (
-                              <span onClick={(e) => e.stopPropagation()} style={{ display: "inline-flex" }}>
-                                <SessionSpeedSpark points={live} label={t("stats.sessionSpeed", "cumulative tokens")} />
-                              </span>
-                            )}
-                          </TableCell>
-                          <TableCell data-testid="session-actions" style={{ textAlign: "right", padding: "6px 8px", whiteSpace: "nowrap" }}>
-                            {/* 复制 / 一键继续：仅 claude_code 会话（session_id 非空）；按钮阻冒泡，行点击跳日志不变 */}
-                            {s.session_id ? (
-                              <span style={{ display: "inline-flex", gap: 4 }} onClick={(e) => e.stopPropagation()}>
-                                <Button
-                                  variant="outline"
-                                  data-testid="session-copy-resume"
-                                  style={{ height: 26, padding: "0 8px", fontSize: 14 }}
-                                  onClick={() => { void navigator.clipboard?.writeText(buildResumeCommand(s.session_id, s.group_key)); }}
-                                >
-                                  {t("stats.sessionCopyResume", "Copy resume command")}
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  data-testid="session-resume-terminal"
-                                  style={{ height: 26, padding: "0 8px", fontSize: 14 }}
-                                  onClick={() => { sessionApi.openTerminal(s.session_id, s.group_key).catch(console.error); }}
-                                >
-                                  {t("stats.sessionResume", "Resume in terminal")}
-                                </Button>
-                              </span>
-                            ) : null}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
               </div>
             );
           })()}
 
-          {/* Dimension table（列排序 + 分页） */}
+          {/* 维度排行（列排序 + 分页）：维度切换 = groupBy */}
           {dims.length > 0 ? (
-            <div className="glass-surface" style={{ padding: "16px 20px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
-                <div style={{ fontSize: F.label, fontWeight: 600 }}>
-                  {t("stats.dimensionRank", "Dimension Ranking")} — {t(`stats.by${groupBy.charAt(0).toUpperCase() + groupBy.slice(1)}`, groupBy)}
-                  <span style={{ fontSize: F.hint, color: "var(--text-tertiary)", fontWeight: 400, marginLeft: 8 }}>
-                    {t("stats.totalRows", "{{count}} records", { count: sortedDims.length })}
-                  </span>
-                </div>
-                {pageCount > 1 && (
-                  <Pager
-                    page={safePage}
-                    pageCount={pageCount}
-                    onPrev={() => setPage(p => Math.max(0, p - 1))}
-                    onNext={() => setPage(p => Math.min(pageCount - 1, p + 1))}
-                    t={t}
+            <div className="ins-s2" data-testid="stats-dim-rank">
+              <SectionHead
+                title={t("stats.dimensionRank", "Dimension Ranking")}
+                hint={<>
+                  {t("stats.totalRows", "{{count}} records", { count: sortedDims.length })} · {t("stats.costNote", "Reference cost, not actual charges")}
+                </>}
+                right={
+                  <Seg
+                    label={t("stats.dimensionRank", "Dimension Ranking")}
+                    value={groupBy}
+                    onChange={setGroupBy}
+                    options={[
+                      { id: "platform", label: t("stats.byPlatform", "By Platform"), testId: "stats-dim-platform" },
+                      { id: "group", label: t("stats.byGroup", "By Group"), testId: "stats-dim-group" },
+                      { id: "model", label: t("stats.byModel", "By Model"), testId: "stats-dim-model" },
+                      { id: "client", label: t("stats.byClient", "By Client"), testId: "stats-dim-client" },
+                    ]}
                   />
-                )}
-              </div>
-              <Table style={{ fontSize: F.hint }}>
-                <TableHeader>
-                  <TableRow style={{ borderBottom: "1px solid var(--border)" }}>
+                }
+              />
+              <TableWrap><table className="ins-lt">
+                <thead>
+                  <tr>
                     <SortableTh label={t("stats.dimName", "Name")} col="name" align="left" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                     <SortableTh label={t("stats.requests", "Requests")} col="total_requests" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-                    <SortableTh label={t("stats.success", "Success")} col="success_count" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
+                    <th className="r hide2">{t("stats.requestShare", "Request share")}</th>
+                    <SortableTh label={t("stats.inputTokens", "Input Tokens")} col="input_tokens" className="hide2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
+                    <SortableTh label={t("stats.outputTokens", "Output Tokens")} col="output_tokens" className="hide2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
+                    <SortableTh label={t("stats.cacheTokens", "Cache Tokens")} col="cache_tokens" className="hide2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                     <SortableTh label={t("stats.successRate", "Success Rate")} col="success_rate" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-                    <SortableTh label={t("stats.inputTokens", "Input Tokens")} col="input_tokens" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-                    <SortableTh label={t("stats.outputTokens", "Output Tokens")} col="output_tokens" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-                    <SortableTh label={t("stats.cacheTokens", "Cache Tokens")} col="cache_tokens" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-                    <SortableTh label={t("stats.cacheRate", "Cache Rate")} col="cache_rate" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                     <SortableTh label={t("stats.avgMs", "Avg Latency")} col="avg_duration_ms" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
+                    <SortableTh label={t("stats.cacheRate", "Cache Rate")} col="cache_rate" className="hide2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                     <SortableTh label={t("stats.totalCost", "Total Cost")} col="total_cost" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+                    <th className="r">{t("stats.costShare", "Cost share")}</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {pagedDims.map((d, i) => {
                     const rate = successRate(d.success_count, d.total_requests);
                     const rateColor = levelColor(successRateLevel(rate, d.total_requests));
+                    const idx = safePage * PAGE_SIZE + i;
+                    const reqShare = totalDimRequests > 0 ? (d.total_requests / totalDimRequests) * 100 : 0;
+                    const costShare = totalDimCost > 0 ? (d.total_cost / totalDimCost) * 100 : 0;
                     return (
-                      <TableRow key={safePage * PAGE_SIZE + i} style={{ borderBottom: "1px solid var(--border)", opacity: 0.9 }}>
-                        <TableCell style={{ padding: "6px 8px", fontWeight: 500, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.name}</TableCell>
-                        <TableCell style={{ textAlign: "right", padding: "6px 8px" }}>{formatNumber(d.total_requests)}</TableCell>
-                        <TableCell style={{ textAlign: "right", padding: "6px 8px", color: rateColor }}>{formatNumber(d.success_count)}</TableCell>
-                        <TableCell data-testid="dim-success-rate" style={{ textAlign: "right", padding: "6px 8px", color: rateColor }}>{formatPercent(rate)}</TableCell>
-                        <TableCell style={{ textAlign: "right", padding: "6px 8px" }}>{formatNumber(d.input_tokens)}</TableCell>
-                        <TableCell style={{ textAlign: "right", padding: "6px 8px" }}>{formatNumber(d.output_tokens)}</TableCell>
-                        <TableCell style={{ textAlign: "right", padding: "6px 8px" }}>{formatNumber(d.cache_tokens)}</TableCell>
-                        <TableCell style={{ textAlign: "right", padding: "6px 8px" }}>{d.cache_rate.toFixed(1)}%</TableCell>
-                        <TableCell style={{ textAlign: "right", padding: "6px 8px" }}>{d.avg_duration_ms.toFixed(0)} ms</TableCell>
-                        <TableCell style={{ textAlign: "right", padding: "6px 8px", color: levelColor(costLevel(d.total_cost)) }}>{formatMoney(d.total_cost)}</TableCell>
-                      </TableRow>
+                      <tr key={idx} data-testid="dim-row">
+                        <td className="ell" style={{ fontWeight: 500, maxWidth: 220 }}><i className="ins-cdot" style={{ background: seriesColor(idx) }} />{d.name}</td>
+                        <td className="r num">{formatNumber(d.total_requests)}</td>
+                        <td className="r num hide2">{reqShare.toFixed(1)}%</td>
+                        <td className="r num hide2">{formatNumber(d.input_tokens)}</td>
+                        <td className="r num hide2">{formatNumber(d.output_tokens)}</td>
+                        <td className="r num hide2">{formatNumber(d.cache_tokens)}</td>
+                        <td className="r num" data-testid="dim-success-rate" style={{ color: rateColor }} title={`${t("stats.success", "Success")} ${formatNumber(d.success_count)}`}>{formatPercent(rate)}</td>
+                        <td className="r num">{d.avg_duration_ms.toFixed(0)} ms</td>
+                        <td className="r num hide2">{d.cache_rate.toFixed(1)}%</td>
+                        <td className="r num" style={{ color: levelColor(costLevel(d.total_cost)) }}>{formatMoney(d.total_cost)}</td>
+                        <td className="r"><ShareBar pct={costShare} color={seriesColor(idx)} /></td>
+                      </tr>
                     );
                   })}
-                </TableBody>
-              </Table>
+                </tbody>
+              </table></TableWrap>
+              {pageCount > 1 && (
+                <Pager
+                  onPrev={() => setPage(p => Math.max(0, p - 1))}
+                  onNext={() => setPage(p => Math.min(pageCount - 1, p + 1))}
+                  prevDisabled={safePage <= 0}
+                  nextDisabled={safePage >= pageCount - 1}
+                  prevLabel={t("stats.prevPage", "Previous Page")}
+                  nextLabel={t("stats.nextPage", "Next Page")}
+                  middle={<span>{t("stats.pageOf", "{{current}} / {{total}}", { current: safePage + 1, total: pageCount })}</span>}
+                />
+              )}
             </div>
           ) : null}
-
         </>
       ) : (
-        <div style={{ textAlign: "center", padding: 40, color: "var(--text-secondary)", fontSize: F.hint }}>
-          {t("stats.noData", "No data available")}
-        </div>
+        <div className="ins-empty">{t("stats.noData", "No data available")}</div>
       )}
-    </div>
+      {notice && <FloatNotice message={notice.text} tone={notice.tone} onClose={closeNotice} />}
+    </InsightPage>
   );
 }
-
-// ── Overview 卡片：值 + 可选单位 + 色编码 + 环比 delta ──
-interface OverviewCardProps {
-  label: string;
-  value: string;
-  /** 数字原值：提供则启用 useCounter 滚动动效（仅顶部 hero 卡用，列表禁）。 */
-  numericValue?: number;
-  /** reveal stagger 延迟（ms），错峰入场。 */
-  staggerMs?: number;
-  unit?: string;
-  level?: ColorLevel;
-  /** 环比百分比，null 表示无对比基准（隐藏 delta，遵「无数据隐藏」约定）。 */
-  delta: number | null;
-  /** 反向指标（成本 / 延迟）：上升为「差」，箭头着 danger 色。 */
-  deltaInverse?: boolean;
-  /** 卡片底部小字注释（如成本卡的「参考成本，非实付」）。 */
-  hint?: string;
-  t: TFunction;
-}
-
-// memo：8 张卡的 props 全是原始值 + 稳定的 t，页内排序 / 翻页 / 切 tab 这些与卡片无关的
-// 重渲染就不再穿透到卡片子树（票 11 病灶 A）。
-const OverviewCard = memo(function OverviewCard({ label, value, numericValue, staggerMs = 0, unit, level, delta, deltaInverse, hint, t }: OverviewCardProps) {
-  const { ref: revealRef, shown } = useReveal<HTMLDivElement>(staggerMs);
-  // numericValue 提供时用 counter 滚动；否则回退到预格式化字符串
-  const { ref: counterRef, display: counterDisplay } = useCounter(numericValue ?? 0, 0, 1200);
-  const valueColor = level ? levelColor(level) : "var(--text-primary)";
-  let deltaNode = null;
-  if (delta !== null && Math.abs(delta) >= 0.05) {
-    const up = delta > 0;
-    // 正常指标：上升=好(success)；反向指标：上升=差(danger)
-    const good = deltaInverse ? !up : up;
-    const color = good ? "var(--color-success)" : "var(--color-danger)";
-    deltaNode = (
-      <div style={{ display: "flex", alignItems: "center", gap: 2, fontSize: F.small, color, fontWeight: 600 }}
-        title={t("stats.vsPrevPeriod", "vs previous period")}>
-        {up ? <ArrowUp color={color} /> : <ArrowDown color={color} />}
-        {Math.abs(delta).toFixed(1)}%
-      </div>
-    );
-  }
-  return (
-    <Card
-      ref={revealRef}
-      className={`glass-surface hover-lift reveal${shown ? " in" : ""}`}
-      style={{ flex: "1 1 120px", padding: "16px 20px", display: "flex", flexDirection: "column", gap: 4 }}>
-      <div style={{ fontSize: F.hint, color: "var(--text-secondary)" }}>{label}</div>
-      <div className="counter" style={{ fontSize: F.title, fontWeight: 700, color: valueColor }}>
-        <span ref={numericValue !== undefined ? counterRef : undefined}>
-          {numericValue !== undefined ? counterDisplay : value}
-        </span>{unit && <span style={{ fontSize: F.label, fontWeight: 400, marginLeft: 2 }}>{unit}</span>}
-      </div>
-      {deltaNode}
-      {hint && <div style={{ fontSize: F.hint, color: "var(--text-secondary)", opacity: 0.8 }}>{hint}</div>}
-    </Card>
-  );
-});
 
 // ── 可排序表头 ──
 interface SortableThProps {
   label: string;
   col: SortKey;
   align?: "left" | "right";
+  className?: string;
   sortKey: SortKey;
   sortDir: SortDir;
   onSort: (k: SortKey) => void;
 }
 
-function SortableTh({ label, col, align = "right", sortKey, sortDir, onSort }: SortableThProps) {
+function SortableTh({ label, col, align = "right", className, sortKey, sortDir, onSort }: SortableThProps) {
   const active = sortKey === col;
   return (
-    <TableHead
+    <th
+      className={`sortable ${align === "right" ? "r" : ""} ${className ?? ""}`}
+      aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
       onClick={() => onSort(col)}
-      style={{
-        textAlign: align,
-        height: "auto",
-        padding: "6px 8px",
-        fontWeight: 600,
-        cursor: "pointer",
-        userSelect: "none",
-        color: active ? "var(--accent)" : "var(--text-primary)",
-        whiteSpace: "nowrap",
-      }}
     >
       <span style={{ display: "inline-flex", alignItems: "center", gap: 3, flexDirection: align === "left" ? "row" : "row-reverse" }}>
         {label}
         {active && (sortDir === "asc" ? <ArrowUp color="var(--accent)" /> : <ArrowDown color="var(--accent)" />)}
       </span>
-    </TableHead>
+    </th>
   );
 }
-
-// ── 分页器 ──
-interface PagerProps {
-  page: number;
-  pageCount: number;
-  onPrev: () => void;
-  onNext: () => void;
-  t: TFunction;
-}
-
-function Pager({ page, pageCount, onPrev, onNext, t }: PagerProps) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: F.small }}>
-      <Button variant="outline" style={{ fontSize: 14, padding: "3px 10px", height: "auto" }} disabled={page <= 0} onClick={onPrev}>
-        {t("stats.prevPage", "Previous Page")}
-      </Button>
-      <span style={{ color: "var(--text-secondary)" }}>
-        {/* 插值键必须是 current：翻译串写的是「第 {{current}} / {{total}} 页」
-            （aidog_i18n/locales/zh-Hans.json:1894，en-US 同）。原先传的是 page，
-            于是 {{current}} 原样印在界面上。Flutter 侧传的就是 current。 */}
-        {t("stats.pageOf", "{{current}} / {{total}}", { current: page + 1, total: pageCount })}
-      </span>
-      <Button variant="outline" style={{ fontSize: 14, padding: "3px 10px", height: "auto" }} disabled={page >= pageCount - 1} onClick={onNext}>
-        {t("stats.nextPage", "Next Page")}
-      </Button>
-    </div>
-  );
-}
-

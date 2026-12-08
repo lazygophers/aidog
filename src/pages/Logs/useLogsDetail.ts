@@ -95,6 +95,8 @@ export function useLogsDetail() {
   const detailIdRef = useRef<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  // 失败提示：页面用视口固定浮层展示
+  const [error, setError] = useState("");
 
 
   const copyDetail = useCallback(async (d: ProxyLogDetail) => {
@@ -102,7 +104,7 @@ export function useLogsDetail() {
       await writeText(buildLogMarkdown(d, t));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); setError(String(e)); }
   }, [t]);
 
   const openDetail = useCallback(async (id: string) => {
@@ -111,14 +113,14 @@ export function useLogsDetail() {
     try {
       const d = await proxyLogApi.get(id);
       if (d && detailIdRef.current === id) setDetail(d);
-    } catch (e) { console.error(e); }
+    } catch (e) { console.error(e); setError(String(e)); }
   }, []);
 
   const copyRow = useCallback(async (id: string) => {
     try {
       const d = await proxyLogApi.get(id);
       if (d) await copyDetail(d);
-    } catch (err) { console.error(err); }
+    } catch (err) { console.error(err); setError(String(err)); }
   }, [copyDetail]);
 
   const refreshDetail = useCallback(() => {
@@ -129,7 +131,7 @@ export function useLogsDetail() {
   }, [detail]);
   useEffect(() => onProxyLogUpdated(() => { refreshDetail(); }, 1000), [refreshDetail]);
 
-  return { t, detail, setDetail, copied, copiedId, setCopiedId, openDetail, copyDetail, copyRow };
+  return { t, detail, setDetail, copied, copiedId, setCopiedId, openDetail, copyDetail, copyRow, error, clearError: () => setError("") };
 }
 
 export type LogsDetailData = ReturnType<typeof useLogsDetail>;

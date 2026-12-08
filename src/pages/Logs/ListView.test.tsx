@@ -64,6 +64,9 @@ function mkList(over: Record<string, unknown> = {}) {
 
 beforeEach(() => vi.clearAllMocks());
 
+// Radix 菜单在 jsdom 里靠键盘事件打开
+const openMenu = () => fireEvent.keyDown(screen.getByTestId("logs-more"), { key: "Enter" });
+
 describe("ListView — header", () => {
   it("空日志：空态文案 + 隐藏清理/清空按钮", () => {
     render(<ListView filters={mkFilters()} list={mkList({ logs: [] })} openDetail={vi.fn()} copyRow={vi.fn()} />);
@@ -72,17 +75,17 @@ describe("ListView — header", () => {
     expect(screen.queryByText("logs.clear")).toBeNull();
   });
 
-  it("刷新 / 清理过期 / 清空（打开确认弹窗）", () => {
+  it("刷新 / 清理过期 / 清空（打开确认弹窗）", async () => {
     const list = mkList();
     render(<ListView filters={mkFilters()} list={list} openDetail={vi.fn()} copyRow={vi.fn()} />);
-    const buttons = screen.getAllByRole("button");
-    // 刷新按钮（svg-only，列表里第一个 header 按钮）
-    fireEvent.click(buttons[0]);
+    fireEvent.click(screen.getByTestId("logs-refresh"));
     expect(list.load).toHaveBeenCalled();
     fireEvent.click(screen.getByText("logs.cleanupExpired"));
     expect(list.handleCleanupExpired).toHaveBeenCalled();
-    fireEvent.click(screen.getByText("logs.clear"));
-    expect(list.setShowClearConfirm).toHaveBeenCalledWith(true);
+    // 「清空全部」收进页头「…」菜单；onSelect 延后一拍再打开确认弹窗（先例 GroupListItem）
+    openMenu();
+    fireEvent.click(screen.getByTestId("logs-clear-all"));
+    await waitFor(() => expect(list.setShowClearConfirm).toHaveBeenCalledWith(true));
   });
 
   it("cleanupMessage 上屏", () => {
@@ -92,18 +95,21 @@ describe("ListView — header", () => {
 });
 
 describe("ListView — 筛选条", () => {
-  it("path / prompt-id / session-id 输入写回；会话 chip 可移除；有筛选时清除按钮", () => {
+  it("path / prompt-id / session-id 输入写回；会话 chip 可移除；有筛选时清除按钮", async () => {
     const filters = mkFilters({ filterSession: "sess-9", hasFilter: true });
     render(<ListView filters={filters} list={mkList()} openDetail={vi.fn()} copyRow={vi.fn()} />);
     fireEvent.change(document.querySelector('input[placeholder="logs.filterPath"]')!, { target: { value: "/v1/x" } });
     expect(filters.setFilterPath).toHaveBeenCalledWith("/v1/x");
-    fireEvent.change(screen.getByTestId("log-filter-prompt-id"), { target: { value: "pid" } });
+    // 提示词 ID 筛选在「更多筛选」弹窗里
+    openMenu();
+    fireEvent.click(screen.getByTestId("logs-more-filters"));
+    fireEvent.change(await screen.findByTestId("log-filter-prompt-id"), { target: { value: "pid" } });
     expect(filters.setFilterPromptId).toHaveBeenCalledWith("pid");
     fireEvent.change(screen.getByTestId("log-filter-session-id"), { target: { value: "sid" } });
     expect(filters.setFilterSessionId).toHaveBeenCalledWith("sid");
-    fireEvent.click(screen.getByTestId("clear-session-filter"));
+    fireEvent.click(screen.getByTestId("logs-chip-session"));
     expect(filters.setFilterSession).toHaveBeenCalledWith("");
-    fireEvent.click(screen.getByText("logs.clearFilter"));
+    fireEvent.click(screen.getByTestId("logs-clear-chip"));
     expect(filters.clearFilter).toHaveBeenCalled();
   });
 
@@ -111,22 +117,19 @@ describe("ListView — 筛选条", () => {
     render(<ListView filters={mkFilters()} list={mkList()} openDetail={vi.fn()} copyRow={vi.fn()} />);
     await waitFor(() => expect(screen.getByText("logs.filterPlatform")).toBeTruthy());
     expect(screen.getAllByText("logs.model").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("logs.actualModel").length).toBeGreaterThan(0);
   });
 });
 
 describe("ListView — 表格 / 分页 / 弹窗", () => {
-  it("行渲染：blocked 徽标 + SSE + 重试标记；点击行 → openDetail；复制按钮 → copyRow", () => {
+  it("行渲染：blocked 徽标 + 流式标记 + 重试标记；点击行 → openDetail", () => {
     const openDetail = vi.fn();
-    const copyRow = vi.fn();
-    render(<ListView filters={mkFilters()} list={mkList()} openDetail={openDetail} copyRow={copyRow} />);
+    render(<ListView filters={mkFilters()} list={mkList()} openDetail={openDetail} />);
     const row = screen.getByText("m1").closest("tr")!;
     expect(row.textContent).toContain("logs.blockedRateLimit");
     expect(row.textContent).toContain("↻1");
     fireEvent.click(row);
     expect(openDetail).toHaveBeenCalledWith("log-1");
-    fireEvent.click(screen.getByTitle("logs.copyAll"));
-    expect(copyRow).toHaveBeenCalledWith("log-1");
+    expect(screen.getByTestId("log-row-actual-model").textContent).toContain("m2");
   });
 
   it("分页：下一页 → setOffset(pageSize)", () => {

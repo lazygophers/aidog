@@ -1,20 +1,16 @@
 // 工具日志页（日志统计 → 工具日志）：网关代执行 / HTTP MCP 的每次工具调用。
 // 列表按 工具 / 触发方 / 分组 筛选分页；行点击展开内联详情（各引擎条数 / 耗时 / 错误 + 结果正文，按需拉取）。
 // 搜索词 / 结果正文受「记录用户请求原始信息」开关控制，关时为空串，详情显占位。保留天数独立于请求日志。
-// 页头与「工具」页统一（section-title + 描述行，票 05/06）；样式走 Tailwind + ui 组件，禁 inline style。
+// 版式：J3 观测稿（页头 + 读数条 + 筛选条 + 流水表）。
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toolLogApi, type ToolLog as ToolLogRow, type ToolLogFilter } from "../services/api";
-import { formatDateTime, formatDurationMs } from "../utils/formatters";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { formatClockTime, formatDurationMs, formatNumber } from "../utils/formatters";
+import { InsightPage, PageHead, Seg, Readouts, SectionHead, Pager, FloatNotice, TableWrap, type Readout } from "../components/stats/insight";
 
 const PAGE_SIZE = 50;
 const TOOLS = ["web_search", "web_fetch", "generate_image"] as const;
 const TRIGGERS = ["gateway", "mcp"] as const;
-/** 筛选/表格单元 select 与输入框的统一控件样式（G3：小尺寸 + card 底 + border） */
-const CONTROL = "h-8 rounded-md border border-border bg-card px-2 text-sm";
 
 interface EngineDetail { engine: string; count: number; latency_ms: number; error: string | null }
 
@@ -81,10 +77,20 @@ export function ToolLog() {
   const [details, setDetails] = useState<Record<number, ToolLogRow | null>>({});
   const [days, setDays] = useState("");
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  // 读数条：各工具 / 触发方累计条数（list 接口的 total，limit 1）；今日调用 / 失败数没有数据源，显示「—」
+  const [counts, setCounts] = useState<{ search: number; fetch: number; gateway: number; mcp: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     toolLogApi.retentionGet().then((d) => { if (!cancelled) setDays(String(d)); }).catch(() => {});
+    const f = (o: Partial<ToolLogFilter>): ToolLogFilter => ({ tool: null, trigger: null, group_name: null, ...o });
+    Promise.all([
+      toolLogApi.list(f({ tool: "web_search" }), 1, 0),
+      toolLogApi.list(f({ tool: "web_fetch" }), 1, 0),
+      toolLogApi.list(f({ trigger: "gateway" }), 1, 0),
+      toolLogApi.list(f({ trigger: "mcp" }), 1, 0),
+    ]).then(([s, fe, g, m]) => { if (!cancelled) setCounts({ search: s.total, fetch: fe.total, gateway: g.total, mcp: m.total }); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
@@ -96,7 +102,7 @@ export function ToolLog() {
     if (group.trim()) filter.group_name = group.trim();
     toolLogApi.list(filter, PAGE_SIZE, offset)
       .then((p) => { if (!cancelled) setPage(p); })
-      .catch(() => { if (!cancelled) setPage({ total: 0, rows: [] }); });
+      .catch((e) => { if (!cancelled) { setPage({ total: 0, rows: [] }); setError(String(e)); } });
     return () => { cancelled = true; };
   }, [tool, trigger, group, offset]);
 
@@ -107,112 +113,143 @@ export function ToolLog() {
     if (!(id in details)) {
       toolLogApi.get(id)
         .then((d) => setDetails((prev) => ({ ...prev, [id]: d ?? null })))
-        .catch(() => setDetails((prev) => ({ ...prev, [id]: null })));
+        .catch((e) => { setDetails((prev) => ({ ...prev, [id]: null })); setError(String(e)); });
     }
   }, [details]);
 
   const saveRetention = async () => {
     const n = Number.parseInt(days, 10);
     if (!Number.isFinite(n) || n < 0) return;
-    await toolLogApi.retentionSet(n);
-    setSaved(true);
+    try {
+      await toolLogApi.retentionSet(n);
+      setSaved(true);
+    } catch (e) { setError(String(e)); }
   };
 
   const total = page?.total ?? 0;
+  const readouts: Readout[] = [
+    { key: "today", label: t("toolLog.statToday", "Calls today"), value: "—", display: true, testId: "tool-log-ro-today" },
+    { key: "search", label: t("toolLog.statSearch", "Web search"), value: counts ? formatNumber(counts.search) : "—", display: true },
+    { key: "fetch", label: t("toolLog.statFetch", "Web fetch"), value: counts ? formatNumber(counts.fetch) : "—", display: true },
+    { key: "gateway", label: t("toolLog.trigger.gateway", "gateway"), value: counts ? formatNumber(counts.gateway) : "—", display: true },
+    { key: "mcp", label: t("toolLog.trigger.mcp", "mcp"), value: counts ? formatNumber(counts.mcp) : "—", display: true },
+    { key: "failed", label: t("toolLog.fail", "Failed"), value: "—", display: true, testId: "tool-log-ro-failed" },
+  ];
 
   return (
-    <div className="flex flex-col gap-3">
-      <div>
-        <div data-testid="tool-log-header" className="section-title">{t("page.toolLog", "Tool Log")}</div>
-        <div data-testid="tool-log-desc" className="mt-1 text-sm text-secondary">
-          {t("toolLog.desc", "Tool call history for gateway-executed and HTTP MCP calls")}
-        </div>
-      </div>
+    <InsightPage testId="tool-log-page" flat>
+      <PageHead
+        title={t("page.toolLog", "Tool Log")}
+        sub={t("toolLog.desc", "Tool call history for gateway-executed and HTTP MCP calls")}
+        titleTestId="tool-log-header"
+        subTestId="tool-log-desc"
+      >
+        <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>{t("toolLog.retentionDays", "Retention days (0 = forever)")}</span>
+        <input data-testid="tool-log-retention-input" type="number" min={0} value={days} className="ins-in" style={{ width: 80 }}
+          onChange={(e) => { setDays(e.target.value); setSaved(false); }} />
+        <button type="button" data-testid="tool-log-retention-save" className="ins-btn" onClick={saveRetention}>
+          {saved ? t("toolLog.saved", "Saved") : t("toolLog.save", "Save")}
+        </button>
+      </PageHead>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <select data-testid="tool-log-filter-tool" value={tool} className={CONTROL}
-          onChange={(e) => onFilter(setTool)(e.target.value)}>
-          <option value="">{t("toolLog.allTools", "All tools")}</option>
-          {TOOLS.map((x) => <option key={x} value={x}>{x}</option>)}
-        </select>
-        <select data-testid="tool-log-filter-trigger" value={trigger} className={CONTROL}
+      <Readouts items={readouts} testId="tool-log-readouts" />
+
+      <div className="ins-fb" data-testid="tool-log-filters">
+        <Seg
+          label={t("toolLog.tool", "Tool")}
+          value={tool}
+          onChange={onFilter(setTool)}
+          options={[
+            { id: "", label: t("toolLog.allTools", "All tools"), testId: "tool-log-filter-tool" },
+            ...TOOLS.map((x) => ({ id: x as string, label: x, testId: `tool-log-tool-${x}` })),
+          ]}
+        />
+        <select data-testid="tool-log-filter-trigger" value={trigger} className="ins-in"
           onChange={(e) => onFilter(setTrigger)(e.target.value)}>
           <option value="">{t("toolLog.allTriggers", "All triggers")}</option>
           {TRIGGERS.map((x) => <option key={x} value={x}>{t(`toolLog.trigger.${x}`, x)}</option>)}
         </select>
-        <Input data-testid="tool-log-filter-group" value={group} className="h-8 w-40 text-sm"
+        <input data-testid="tool-log-filter-group" value={group} className="ins-in" style={{ width: 160 }}
           placeholder={t("toolLog.groupPlaceholder", "Group name")}
           onChange={(e) => onFilter(setGroup)(e.target.value)} />
-        <span className="ms-auto text-secondary">{t("toolLog.retentionDays", "Retention days (0 = forever)")}</span>
-        <Input data-testid="tool-log-retention-input" type="number" min={0} value={days} className="h-8 w-20 text-sm"
-          onChange={(e) => { setDays(e.target.value); setSaved(false); }} />
-        <Button data-testid="tool-log-retention-save" size="sm" variant="outline" onClick={saveRetention}>
-          {saved ? t("toolLog.saved", "Saved") : t("toolLog.save", "Save")}
-        </Button>
       </div>
 
-      {page === null ? (
-        <div className="text-sm text-tertiary">{t("status.loading", "Loading...")}</div>
-      ) : page.rows.length === 0 ? (
-        <div data-testid="tool-log-empty" className="text-sm text-tertiary">
-          {t("toolLog.empty", "(No tool calls recorded yet)")}
-        </div>
-      ) : (
-        <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("toolLog.time", "Time")}</TableHead>
-                <TableHead>{t("toolLog.tool", "Tool")}</TableHead>
-                <TableHead>{t("toolLog.triggerCol", "Trigger")}</TableHead>
-                <TableHead>{t("toolLog.group", "Group")}</TableHead>
-                <TableHead>{t("toolLog.query", "Query / URL")}</TableHead>
-                <TableHead className="text-right">{t("toolLog.count", "Results")}</TableHead>
-                <TableHead className="text-right">{t("toolLog.duration", "Duration")}</TableHead>
-                <TableHead className="text-right">{t("toolLog.status", "Status")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {page.rows.map((r) => (
-                <Fragment key={r.id}>
-                  <TableRow data-testid={`tool-log-row-${r.id}`} className="cursor-pointer"
-                    onClick={() => toggle(r.id)} aria-expanded={openId === r.id}>
-                    <TableCell className="whitespace-nowrap">{formatDateTime(r.created_at) ?? "-"}</TableCell>
-                    <TableCell className="font-mono text-sm">{openId === r.id ? "▾ " : "▸ "}{r.tool}</TableCell>
-                    <TableCell>{t(`toolLog.trigger.${r.trigger}`, r.trigger)}</TableCell>
-                    <TableCell>{r.group_name || "-"}</TableCell>
-                    <TableCell className="max-w-[280px] truncate">{r.query || "-"}</TableCell>
-                    <TableCell className="text-right">{r.result_count}</TableCell>
-                    <TableCell className="text-right">{formatDurationMs(r.duration_ms)}</TableCell>
-                    <TableCell className={`text-right ${r.success ? "" : "text-destructive"}`}>
-                      {r.success ? t("toolLog.ok", "OK") : t("toolLog.fail", "Failed")}
-                    </TableCell>
-                  </TableRow>
-                  {openId === r.id && (
-                    <TableRow>
-                      <TableCell colSpan={8}>
-                        {details[r.id] === undefined ? (
-                          <div className="text-sm text-tertiary">{t("status.loading", "Loading...")}</div>
-                        ) : (
-                          <Detail row={details[r.id] ?? r} />
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </Fragment>
-              ))}
-            </TableBody>
-          </Table>
-          <div className="flex items-center gap-2 text-sm">
-            <Button data-testid="tool-log-prev" size="sm" variant="outline" disabled={offset === 0}
-              onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>{t("toolLog.prev", "Previous")}</Button>
-            <span className="text-secondary">{offset + 1}–{Math.min(offset + PAGE_SIZE, total)} / {total}</span>
-            <Button data-testid="tool-log-next" size="sm" variant="outline" disabled={offset + PAGE_SIZE >= total}
-              onClick={() => setOffset(offset + PAGE_SIZE)}>{t("toolLog.next", "Next")}</Button>
+      <div className="ins-s2" style={{ marginTop: 14 }}>
+        <SectionHead
+          title={t("toolLog.listTitle", "Call history")}
+          hint={total > 0 ? `${total} · ${t("toolLog.clickHint", "click a row for the result text")}` : undefined}
+        />
+        {page === null ? (
+          <div className="ins-empty">{t("status.loading", "Loading...")}</div>
+        ) : page.rows.length === 0 ? (
+          <div data-testid="tool-log-empty" className="ins-empty">
+            {t("toolLog.empty", "(No tool calls recorded yet)")}
           </div>
-        </>
-      )}
-    </div>
+        ) : (
+          <>
+            <TableWrap><table className="ins-lt">
+              <thead>
+                <tr>
+                  <th>{t("toolLog.time", "Time")}</th>
+                  <th>{t("toolLog.tool", "Tool")}</th>
+                  <th>{t("toolLog.triggerCol", "Trigger")}</th>
+                  <th className="hide2">{t("toolLog.group", "Group")}</th>
+                  <th>{t("toolLog.query", "Query / URL")}</th>
+                  <th className="r">{t("toolLog.count", "Results")}</th>
+                  <th className="r">{t("toolLog.duration", "Duration")}</th>
+                  <th>{t("toolLog.status", "Status")}</th>
+                  <th className="hide2">{t("toolLog.engine", "Engine")}</th>
+                  <th className="hide2">{t("toolLog.platform", "Bypassed platform")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {page.rows.map((r) => {
+                  const engines = parseEngines(r.engines);
+                  return (
+                    <Fragment key={r.id}>
+                      <tr data-testid={`tool-log-row-${r.id}`} className="row" onClick={() => toggle(r.id)} aria-expanded={openId === r.id}>
+                        <td className="mono" style={{ color: "var(--ins-tx2)" }}>{formatClockTime(r.created_at)}</td>
+                        <td><span className="ins-tag mo">{openId === r.id ? "▾ " : "▸ "}{r.tool}</span></td>
+                        <td>{t(`toolLog.trigger.${r.trigger}`, r.trigger)}</td>
+                        <td className="hide2">{r.group_name || "-"}</td>
+                        <td className="ell mono" style={{ maxWidth: 300 }} title={r.query || undefined}>{r.query || "-"}</td>
+                        <td className="r num">{r.result_count}</td>
+                        <td className="r num">{formatDurationMs(r.duration_ms)}</td>
+                        <td><span className={`ins-tag ${r.success ? "ok" : "er"}`}>{r.success ? t("toolLog.ok", "OK") : t("toolLog.fail", "Failed")}</span></td>
+                        <td className="hide2" data-testid="tool-log-engines">{engines.length > 0 ? engines.map((e) => e.engine).join(" → ") : "—"}</td>
+                        <td className="hide2" style={{ color: "var(--muted-foreground)" }}>{r.platform || "—"}</td>
+                      </tr>
+                      {openId === r.id && (
+                        <tr>
+                          <td colSpan={10}>
+                            {details[r.id] === undefined ? (
+                              <div className="text-sm text-tertiary">{t("status.loading", "Loading...")}</div>
+                            ) : (
+                              <Detail row={details[r.id] ?? r} />
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table></TableWrap>
+            <Pager
+              testIds={{ prev: "tool-log-prev", next: "tool-log-next" }}
+              prevDisabled={offset === 0}
+              nextDisabled={offset + PAGE_SIZE >= total}
+              onPrev={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+              onNext={() => setOffset(offset + PAGE_SIZE)}
+              prevLabel={t("toolLog.prev", "Previous")}
+              nextLabel={t("toolLog.next", "Next")}
+              middle={<span className="num">{offset + 1}–{Math.min(offset + PAGE_SIZE, total)} / {total}</span>}
+            />
+          </>
+        )}
+      </div>
+      {error && <FloatNotice message={error} onClose={() => setError("")} testId="tool-log-notice" />}
+    </InsightPage>
   );
 }
 

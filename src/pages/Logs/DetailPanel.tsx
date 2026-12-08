@@ -1,22 +1,22 @@
 import { useTranslation } from "react-i18next";
 import { writeText } from "../../services/platform";
-import { F } from "../../domains/shared/tokens";
+import { useState } from "react";
 import { CopyButton, MetaItem, RequestTabs } from "./primitives";
 import { safeParseJson } from "./types";
 import { pickUserResponseBody } from "./userResponseBody";
 import type { LogsDetailData } from "./useLogsDetail";
-import { formatDateTime } from "../../utils/formatters";
-import { makeRipple } from "../../components/shared";
+import { formatDateTime, formatDurationMs, formatMoney, formatNumber } from "../../utils/formatters";
+import { Tag, StatusCode } from "../../components/stats/insight";
 import { CopyCurlButtons } from "./CopyCurlButtons";
 import { RoutingCanvas } from "./RoutingCanvas";
 import { useProtocolLabel } from "../../domains/platforms/useProtocolMeta";
 import type { Protocol } from "../../services/api";
 import { requestClassLabel, compactionLabel, parseToolDurations } from "../../utils/requestClass";
-import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 /**
- * 日志详情视图：独立全页（占满内容区），由调用方在 detail 非空时替换列表渲染；
- * 左上「返回」把 detail 置空回到列表。曾是居中 Dialog，2026-11-04 改独立页。
+ * 日志详情视图（J3 观测稿）：居中 Dialog 叠在列表上，列表筛选 / 分页状态原位保留；
+ * 顶部 = 标题 + 复制动作，其下读数条 + 四 tab（路由决策 / 尝试记录 / 请求 / 响应）。detail 置空即关闭。
  */
 
 /** DetailPanel 消费的字段：detail 段 + platformMap/groupName（list/detail 共用，来自 filters 段）。 */
@@ -29,24 +29,25 @@ export type DetailPanelData = LogsDetailData & {
 
 export function DetailPanel({ d }: { d: DetailPanelData }) {
   const { detail, t, copied, copiedId, setCopiedId, openDetail, copyDetail, platformMap, groupName, setDetail, slim } = d;
-
-  if (!detail) return null;
   return (
-    <div data-testid="detail-page" style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%" }}>
-      <DetailBody
-        detail={detail}
-        t={t}
-        copied={copied}
-        copiedId={copiedId}
-        setCopiedId={setCopiedId}
-        openDetail={openDetail}
-        copyDetail={copyDetail}
-        platformMap={platformMap}
-        groupName={groupName}
-        onBack={() => setDetail(null)}
-        slim={slim}
-      />
-    </div>
+    <Dialog open={detail !== null} onOpenChange={(o) => { if (!o) setDetail(null); }}>
+      <DialogContent className="ins-dlg" data-testid="detail-page" aria-describedby={undefined}>
+        {detail && (
+          <DetailBody
+            detail={detail}
+            t={t}
+            copied={copied}
+            copiedId={copiedId}
+            setCopiedId={setCopiedId}
+            openDetail={openDetail}
+            copyDetail={copyDetail}
+            platformMap={platformMap}
+            groupName={groupName}
+            slim={slim}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -60,11 +61,13 @@ interface DetailBodyProps {
   copyDetail: (d: NonNullable<DetailPanelData["detail"]>) => void;
   platformMap: DetailPanelData["platformMap"];
   groupName: (k: string) => string;
-  onBack: () => void;
   slim?: boolean;
 }
 
-function DetailBody({ detail, t, copied, copiedId, setCopiedId, openDetail, copyDetail, platformMap, groupName, onBack, slim }: DetailBodyProps) {
+type DetailTab = "route" | "attempts" | "req" | "resp";
+
+function DetailBody({ detail, t, copied, copiedId, setCopiedId, openDetail, copyDetail, platformMap, groupName, slim }: DetailBodyProps) {
+  const [tab, setTab] = useState<DetailTab>(slim ? "req" : "route");
   const reqHeaders = safeParseJson(detail.request_headers);
   const reqBody = safeParseJson(detail.request_body);
   const upstreamHeaders = safeParseJson(detail.upstream_request_headers);
@@ -89,56 +92,145 @@ function DetailBody({ detail, t, copied, copiedId, setCopiedId, openDetail, copy
 
   const requestClassText = requestClassLabel(t, detail.request_class);
   const toolDurations = parseToolDurations(detail.prev_tool_durations ?? "");
+  const statusText = detail.status_code === 0
+    ? t("logs.statusIncomplete", "Incomplete")
+    : detail.status_code === 499 ? t("logs.statusInterrupted", "Interrupted") : String(detail.status_code);
+  const mapped = !!detail.actual_model && detail.actual_model !== detail.model;
+  const attemptCount = detail.attempts?.length ?? 0;
+
+  const tabs: { id: DetailTab; label: string; count?: number }[] = [
+    ...(slim ? [] : [
+      { id: "route" as const, label: t("logs.routingDecision", "Routing decisions") },
+      { id: "attempts" as const, label: t("logs.attempts", "Attempts"), count: attemptCount },
+    ]),
+    { id: "req" as const, label: t("logs.tabRequest", "Request") },
+    { id: "resp" as const, label: t("logs.tabResponse", "Response") },
+  ];
 
   return (
     <>
-      {/* Header（工具栏：返回/刷新/复制） */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <Button variant="ghost" className="btn-icon" data-testid="detail-back" onClick={onBack} title={t("action.back", "Back")}>
-          <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 2.5L4 7l4.5 4.5" /></svg>
-        </Button>
-        <Button variant="ghost" className="btn-icon" onClick={() => openDetail(detail.id)} title={t("logs.refresh", "Refresh")}>
-          <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M1.5 7a5.5 5.5 0 1 1 1.3 3.6M1.5 11V7.5H5" /></svg>
-        </Button>
-        <Button variant="ghost" className="btn-icon ripple" onClick={(e) => { makeRipple(e); copyDetail(detail); }} title={t("logs.copyAll", "Copy full info")}>
-          {copied ? (
-            <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="var(--color-success)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 7.5l3 3 7-7" /></svg>
-          ) : (
-            <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="8" height="8" rx="1" /><path d="M10 10v1.5a1 1 0 01-1 1h-6a1 1 0 01-1-1v-6a1 1 0 011-1H4.5" /></svg>
-          )}
-        </Button>
-        {/* 票 passthrough-log-fixes/04：一键复制用户侧/上游侧 curl */}
-        <CopyCurlButtons detail={detail} />
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: F.title, fontWeight: 700 }}>{t("logs.detail", "Request Detail")}</div>
-        </div>
-      </div>
-
-      {/* Request ID — full row */}
-      <div className="glass-surface" style={{ padding: "12px 20px", display: "flex", alignItems: "center", gap: 10 }}>
-        <span style={{ fontSize: F.small, color: "var(--text-tertiary)", fontWeight: 600 }}>{t("logs.requestId", "Request ID")}</span>
-        <span style={{ fontSize: F.hint, fontFamily: "monospace", color: "var(--text-primary)" }}>{detail.id}</span>
-        <Button
-          variant="ghost"
-          className="btn-icon"
-          style={{ marginLeft: "auto" }}
+      <div className="ins-dh">
+        <DialogTitle asChild><h3>{t("logs.detail", "Request Detail")}</h3></DialogTitle>
+        <span className="mono" title={detail.id} data-testid="detail-id" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>{detail.id.slice(0, 8)}</span>
+        <StatusCode code={detail.status_code} label={statusText} />
+        {attemptCount > 1 && (
+          <Tag tone="wr">{t("logs.retriedHint", "Retried {{n}} time(s)").replace("{{n}}", String(attemptCount - 1))}</Tag>
+        )}
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          className="ins-btn g"
+          title={t("logs.copyRequestId", "Copy Request ID")}
           onClick={async () => {
             await writeText(`request_id=${detail.id}`);
             setCopiedId(true);
             setTimeout(() => setCopiedId(false), 2000);
           }}
-          title={t("logs.copyRequestId", "Copy Request ID")}
-        >
-          {copiedId ? (
-            <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="var(--color-success)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 7.5l3 3 7-7" /></svg>
-          ) : (
-            <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="8" height="8" rx="1" /><path d="M10 10v1.5a1 1 0 01-1 1h-6a1 1 0 01-1-1v-6a1 1 0 011-1H4.5" /></svg>
-          )}
-        </Button>
+        >{copiedId ? "✓" : t("logs.requestId", "Request ID")}</button>
+        {/* 票 passthrough-log-fixes/04：一键复制用户侧/上游侧 curl */}
+        <CopyCurlButtons detail={detail} />
+        <button type="button" className="ins-btn g" onClick={() => openDetail(detail.id)} title={t("logs.refresh", "Refresh")}>{t("logs.refresh", "Refresh")}</button>
+        <button type="button" className="ins-btn g" data-testid="detail-copy-all" onClick={() => copyDetail(detail)} title={t("logs.copyAll", "Copy full info")}>{copied ? "✓" : t("logs.copyAll", "Copy full info")}</button>
       </div>
 
-      {/* Meta grid */}
-      <div className="glass-surface hover-lift" style={{ padding: 20, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 14 }}>
+      <div className="ins-db">
+        <div className="ins-kv" style={{ ["--n" as string]: slim ? 4 : 6 }} data-testid="detail-kv">
+          <div><small>{t("logs.time", "Time")}</small><b className="num">{formatDateTime(detail.created_at) || "-"}</b></div>
+          <div><small>{t("logs.group", "Group")} / {t("logs.platform", "Platform")}</small><b>{groupName(detail.group_key)} · {platformMap.get(detail.platform_id) || "-"}</b></div>
+          {!slim && (
+            <>
+              <div data-testid="detail-kv-model"><small>{t("logs.model", "Requested Model")}</small><b className="mono" title={mapped ? detail.actual_model : undefined}>{detail.model || "-"}{mapped ? <span style={{ color: "var(--muted-foreground)", fontWeight: 400 }}> → {detail.actual_model}</span> : null}</b></div>
+              <div><small>{t("logs.inputTokens", "Input Tokens")} / {t("logs.outputTokens", "Output Tokens")}</small><b className="num">{formatNumber(detail.input_tokens)} / {formatNumber(detail.output_tokens)}</b></div>
+              <div data-testid="detail-kv-cost"><small>{t("logs.cost", "Cost")}</small><b className="num">{formatMoney(detail.est_cost)}{detail.fee_state ? <> <Tag tone="ok">{t(`logs.feeState.${detail.fee_state}`, detail.fee_state)}</Tag></> : null}</b></div>
+            </>
+          )}
+          <div><small>{t("logs.duration", "Duration")}</small><b className="num">{formatDurationMs(detail.duration_ms)}</b></div>
+          {slim && <div><small>{t("logs.status", "Status")}</small><b>{statusText}</b></div>}
+        </div>
+
+        <div className="ins-tabs2" role="tablist" data-testid="detail-tabs">
+          {tabs.map((x) => (
+            <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} data-testid={`detail-tab-${x.id}`} onClick={() => setTab(x.id)}>
+              {x.label}{x.count != null && <span className="ins-tag" style={{ marginInlineStart: 6 }}>{x.count}</span>}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ paddingTop: 14 }}>
+          {tab === "route" && !slim && (
+            /* ── 路由决策画布（票 02：请求→路由→平台→响应 workflow；快照为空显示占位）── */
+            <RoutingCanvas
+              routing={detail.routing}
+              attempts={detail.attempts}
+              platformMap={platformMap}
+              durationMs={detail.duration_ms}
+              statusCode={detail.status_code}
+              actualModel={detail.actual_model || undefined}
+              requestModel={detail.model || undefined}
+              groupName={groupName(detail.group_key)}
+              client={detail.client || undefined}
+              inputTokens={detail.input_tokens}
+              outputTokens={detail.output_tokens}
+              estCost={detail.est_cost}
+              retryCount={detail.retry_count}
+              blockedBy={detail.blocked_by || undefined}
+              blockedReason={detail.blocked_reason || undefined}
+              t={t}
+            />
+          )}
+
+          {/* ── 平台尝试时序（多平台重试时展示每次尝试：平台/状态码/耗时/错误）── */}
+          {tab === "attempts" && !slim && (
+            attemptCount >= 1 ? (
+              <div style={{ display: "flex", flexDirection: "column" }} data-testid="detail-attempts">
+                {detail.attempts.map((a, i) => {
+                  // 尝试轮：round_starts[k] = 第 k+2 轮开始时已有的尝试条数；缺省 = 只有第 1 轮
+                  const roundStarts = detail.routing?.round_starts ?? [];
+                  const round = 1 + roundStarts.filter((s) => s <= i).length;
+                  const ok = a.status_code >= 200 && a.status_code < 300;
+                  const platName = a.platform_name || platformMap.get(a.platform_id) || `#${a.platform_id}`;
+                  // 摘要串：平台名 | 状态码 | 耗时ms | 错误(若有)
+                  const summary = [platName, String(a.status_code), `${a.duration_ms}ms`, a.error].filter(Boolean).join(" | ");
+                  return (
+                    <div key={i} className="ins-att" data-ok={ok ? "yes" : "no"}>
+                      <span className={`no ${ok ? "ok" : "er"}`}>{i + 1}</span>
+                      <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+                        <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {platName}
+                          {a.model && (
+                            <span data-testid="attempt-model" className="mono" style={{ marginInlineStart: 8, fontWeight: 400, color: "var(--muted-foreground)" }}>
+                              {a.model}
+                            </span>
+                          )}
+                          {roundStarts.length > 0 && (
+                            <span data-testid="attempt-round" data-round={round} className="ins-tag" style={{ marginInlineStart: 8 }}>
+                              {t("logs.attemptRound", "Round {{n}}").replace("{{n}}", String(round))}
+                            </span>
+                          )}
+                        </span>
+                        {a.error && (
+                          <span className="ins-er" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={a.error}>
+                            {a.error}
+                          </span>
+                        )}
+                      </span>
+                      <span className={`ins-sc${ok ? "" : " e"}`}>{a.status_code === 0 ? t("logs.connFailed", "Conn failed") : a.status_code}</span>
+                      <span className="num" style={{ color: "var(--muted-foreground)" }}>{a.duration_ms}ms</span>
+                      <span style={{ position: "relative", width: 28, height: 28 }}><CopyButton text={summary} title={t("logs.copy", "Copy")} /></span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="ins-empty">{t("logs.routing.noSnapshot", "No routing decision recorded")}</div>
+            )
+          )}
+
+          {tab === "req" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <MetaItem label={t("logs.requestId", "Request ID")} value={detail.id} copyText={detail.id} t={t} />
+              {/* 元数据全集（请求 tab 顶部） */}
+      <div className="ins-meta" data-testid="detail-meta">
         <MetaItem label={t("logs.group", "Group")} value={groupName(detail.group_key)} copyText={detail.group_key} t={t} />
         <MetaItem label={t("logs.platform", "Platform")} value={platformMap.get(detail.platform_id) || "-"} copyText={platformMap.get(detail.platform_id)} t={t} />
         {!slim && (<>
@@ -157,10 +249,10 @@ function DetailBody({ detail, t, copied, copiedId, setCopiedId, openDetail, copy
         <MetaItem label={t("logs.contextCompacted", "First request after compaction")} value={compactionLabel(t, detail.context_compacted ?? "")} copyText={detail.context_compacted || undefined} testId="detail-context-compacted" t={t} />
         {toolDurations.length > 0 && (
           <div style={{ gridColumn: "1 / -1" }} data-testid="detail-tool-durations">
-            <div style={{ fontSize: F.small, color: "var(--text-tertiary)", marginBottom: 4 }}>{t("logs.prevToolDurations", "Previous tool durations")}</div>
+            <div style={{ fontSize: 14, color: "var(--text-tertiary)", marginBottom: 4 }}>{t("logs.prevToolDurations", "Previous tool durations")}</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               {toolDurations.map((d, i) => (
-                <span key={i} data-testid="detail-tool-duration" style={{ display: "inline-flex", gap: 6, fontSize: F.small, padding: "2px 8px", borderRadius: 6, background: "var(--accent-subtle)" }}>
+                <span key={i} data-testid="detail-tool-duration" style={{ display: "inline-flex", gap: 6, fontSize: 14, padding: "2px 8px", borderRadius: 6, background: "var(--accent-subtle)" }}>
                   <span style={{ fontFamily: "monospace" }}>{d.name}</span>
                   <span>{d.ms} ms</span>
                 </span>
@@ -223,115 +315,65 @@ function DetailBody({ detail, t, copied, copiedId, setCopiedId, openDetail, copy
         ) : null}
         <MetaItem label={t("logs.time", "Time")} value={formatDateTime(detail.created_at) || "-"} copyText={formatDateTime(detail.created_at) || "-"} t={t} />
       </div>
+              <RequestTabs
+                part="request"
+                userTab={{
+                  title: t("logs.userRequest", "User Request"),
+                  subtitle: "Client → Proxy",
+                  protocol: detail.source_protocol?.toUpperCase(),
+                  url: detail.request_url,
+                  statusCode: detail.status_code,
+                  reqHeaders,
+                  reqBody,
+                  respHeaders: userRespHeaders,
+                  respBody: userRespBody,
+                }}
+                upstreamTab={{
+                  title: t("logs.upstreamRequest", "Upstream Request"),
+                  subtitle: "Proxy → Platform",
+                  protocol: detail.target_protocol?.toUpperCase(),
+                  url: detail.upstream_request_url,
+                  statusCode: detail.upstream_status_code,
+                  reqHeaders: upstreamHeaders,
+                  reqBody: upstreamBody,
+                  respHeaders: upstreamRespHeaders,
+                  respBody: upstreamRespBody,
+                }}
+                t={t}
+              />
+            </div>
+          )}
 
-      {!slim && (<>
-      {/* ── 路由决策画布（票 02：请求→路由→平台→响应 workflow；快照为空显示占位）── */}
-      <RoutingCanvas
-        routing={detail.routing}
-        attempts={detail.attempts}
-        platformMap={platformMap}
-        durationMs={detail.duration_ms}
-        statusCode={detail.status_code}
-        actualModel={detail.actual_model || undefined}
-        requestModel={detail.model || undefined}
-        groupName={groupName(detail.group_key)}
-        client={detail.client || undefined}
-        inputTokens={detail.input_tokens}
-        outputTokens={detail.output_tokens}
-        estCost={detail.est_cost}
-        retryCount={detail.retry_count}
-        blockedBy={detail.blocked_by || undefined}
-        blockedReason={detail.blocked_reason || undefined}
-        t={t}
-      />
-
-      {/* ── 平台尝试时序（多平台重试时展示每次尝试：平台/状态码/耗时/错误）── */}
-      {detail.attempts && detail.attempts.length >= 1 && (
-        <div className="glass-surface hover-lift" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ fontSize: F.body, fontWeight: 600 }}>{t("logs.attempts", "Attempts")}</span>
-            <span className="badge" style={{ fontSize: 14, padding: "1px 6px", background: "color-mix(in srgb, var(--color-warning) 16%, transparent)", color: "var(--color-warning)" }}>
-              {t("logs.attemptCount", "{{n}}").replace("{{n}}", String(detail.attempts.length))}
-            </span>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {detail.attempts.map((a, i) => {
-              // 尝试轮：round_starts[k] = 第 k+2 轮开始时已有的尝试条数；缺省 = 只有第 1 轮
-              const roundStarts = detail.routing?.round_starts ?? [];
-              const round = 1 + roundStarts.filter((s) => s <= i).length;
-              const ok = a.status_code >= 200 && a.status_code < 300;
-              const platName = a.platform_name || platformMap.get(a.platform_id) || `#${a.platform_id}`;
-              // 摘要串：平台名 | 状态码 | 耗时ms | 错误(若有)
-              const summary = [platName, String(a.status_code), `${a.duration_ms}ms`, a.error].filter(Boolean).join(" | ");
-              return (
-                <div key={i} style={{
-                  position: "relative",
-                  display: "grid", gridTemplateColumns: "24px 1fr auto auto", alignItems: "center", gap: 10,
-                  padding: "6px 28px 6px 10px", borderRadius: 8,
-                  background: ok ? "color-mix(in srgb, var(--color-success) 8%, transparent)" : "color-mix(in srgb, var(--color-danger) 8%, transparent)",
-                  border: `1px solid ${ok ? "color-mix(in srgb, var(--color-success) 25%, transparent)" : "color-mix(in srgb, var(--color-danger) 25%, transparent)"}`,
-                }}>
-                  <span style={{ fontSize: 14, color: "var(--text-tertiary)", fontFamily: "monospace" }}>#{i + 1}</span>
-                  <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                    <span style={{ fontSize: F.small, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {platName}
-                      {a.model && (
-                        <span data-testid="attempt-model" style={{ marginLeft: 6, fontSize: 14, fontWeight: 400, color: "var(--text-tertiary)" }}>
-                          {a.model}
-                        </span>
-                      )}
-                      {roundStarts.length > 0 && (
-                        <span data-testid="attempt-round" data-round={round} className="badge" style={{ marginLeft: 6, fontSize: 14, padding: "0 6px", fontWeight: 400 }}>
-                          {t("logs.attemptRound", "Round {{n}}").replace("{{n}}", String(round))}
-                        </span>
-                      )}
-                    </span>
-                    {a.error && (
-                      <span style={{ fontSize: 14, color: "var(--color-danger)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={a.error}>
-                        {a.error}
-                      </span>
-                    )}
-                  </span>
-                  <span style={{ fontSize: F.small, fontWeight: 600, color: ok ? "var(--color-success)" : "var(--color-danger)" }}>
-                    {a.status_code === 0 ? t("logs.connFailed", "Conn failed") : a.status_code}
-                  </span>
-                  <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{a.duration_ms}ms</span>
-                  <CopyButton text={summary} title={t("logs.copy", "Copy")} />
-                </div>
-              );
-            })}
-          </div>
+          {tab === "resp" && (
+            <RequestTabs
+              part="response"
+              userTab={{
+                title: t("logs.userRequest", "User Request"),
+                subtitle: "Client → Proxy",
+                protocol: detail.source_protocol?.toUpperCase(),
+                url: detail.request_url,
+                statusCode: detail.status_code,
+                reqHeaders,
+                reqBody,
+                respHeaders: userRespHeaders,
+                respBody: userRespBody,
+              }}
+              upstreamTab={{
+                title: t("logs.upstreamRequest", "Upstream Request"),
+                subtitle: "Proxy → Platform",
+                protocol: detail.target_protocol?.toUpperCase(),
+                url: detail.upstream_request_url,
+                statusCode: detail.upstream_status_code,
+                reqHeaders: upstreamHeaders,
+                reqBody: upstreamBody,
+                respHeaders: upstreamRespHeaders,
+                respBody: upstreamRespBody,
+              }}
+              t={t}
+            />
+          )}
         </div>
-      )}
-
-      </>)}
-
-      {/* ── 用户请求 / 上游请求 Tab ── */}
-      <RequestTabs
-        userTab={{
-          title: t("logs.userRequest", "User Request"),
-          subtitle: "Client → Proxy",
-          protocol: detail.source_protocol?.toUpperCase(),
-          url: detail.request_url,
-          statusCode: detail.status_code,
-          reqHeaders,
-          reqBody,
-          respHeaders: userRespHeaders,
-          respBody: userRespBody,
-        }}
-        upstreamTab={{
-          title: t("logs.upstreamRequest", "Upstream Request"),
-          subtitle: "Proxy → Platform",
-          protocol: detail.target_protocol?.toUpperCase(),
-          url: detail.upstream_request_url,
-          statusCode: detail.upstream_status_code,
-          reqHeaders: upstreamHeaders,
-          reqBody: upstreamBody,
-          respHeaders: upstreamRespHeaders,
-          respBody: upstreamRespBody,
-        }}
-        t={t}
-      />
+      </div>
     </>
   );
 }

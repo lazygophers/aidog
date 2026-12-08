@@ -41,13 +41,13 @@ vi.mock("../services/transport", () => ({
 
 vi.mock("../components/charts", async (importOriginal) => {
   const orig = await importOriginal<typeof import("../components/charts")>();
-  const LineChart = ({ config, title, subtitle }: any) => (
-    <div data-testid="chart-line" data-keys={Object.keys(config ?? {}).join(",")}>{title}{subtitle}</div>
+  const LineChart = ({ config, title, subtitle, mini }: any) => (
+    <div data-testid={mini ? "chart-line-mini" : "chart-line"} data-keys={Object.keys(config ?? {}).join(",")}>{title}{subtitle}</div>
   );
   return {
     ...orig,
     LineChart,
-    StackedAreaChart: ({ title }: any) => <div data-testid="chart-stacked">{title}</div>,
+    StackedBarChart: ({ title }: any) => <div data-testid="chart-stacked">{title}</div>,
     DonutChart: ({ title }: any) => <div data-testid="chart-donut">{title}</div>,
     HourHeatmap: ({ data }: any) => <div data-testid="chart-hourheat" data-cells={(data ?? []).length} />,
     DimensionHeatmap: ({ data }: any) => <div data-testid="chart-dimheat" data-cells={(data ?? []).length} />,
@@ -203,30 +203,30 @@ describe("Stats 渲染：trend tab / Overview / 筛选", () => {
     const onNavigate = vi.fn();
     const { container } = render(<Stats onNavigate={onNavigate} />);
     expect(document.body.textContent).toContain("stats.loading");
-    await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     // Overview 卡（successRate 等键与维度表表头重名，用 getAllByText）
     for (const k of ["stats.totalRequests", "stats.successRate", "stats.inputTokens", "stats.outputTokens", "stats.cacheTokens", "stats.cacheRate", "stats.avgLatency", "stats.totalCost"]) {
       expect(screen.getAllByText(k).length).toBeGreaterThan(0);
     }
     expect(screen.getAllByTitle("stats.vsPrevPeriod").length).toBeGreaterThan(0); // 环比 delta 箭头
-    // 多序列 → 视图切换按钮 + LineChart
+    // 默认堆叠柱；视图切换按钮 ⇄ 折线
     expect(screen.getByText("stats.viewLine")).toBeTruthy();
     expect(screen.getByText("stats.viewStacked")).toBeTruthy();
-    fireEvent.click(screen.getByText("stats.viewStacked"));
-    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     fireEvent.click(screen.getByText("stats.viewLine"));
     await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    fireEvent.click(screen.getByText("stats.viewStacked"));
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     // 筛选条：预设按钮切窗
     fireEvent.click(screen.getByText("stats.7d"));
     await waitFor(() => expect(api.query).toHaveBeenCalled());
     fireEvent.click(screen.getByText("stats.30d"));
-    await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     fireEvent.click(screen.getByText("stats.today"));
   });
 
   it("筛选条：组/模型/平台/无分组 sentinel / coding plan 全部进查询", async () => {
     render(<Stats />);
-    await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     api.query.mockClear();
     fireEvent.click(screen.getByTestId("fdopt-stats.allGroups-gk"));
     await waitFor(() => {
@@ -262,7 +262,7 @@ describe("Stats 渲染：trend tab / Overview / 筛选", () => {
       return result({ requests: 0, multi: false, series: false });
     });
     render(<Stats />);
-    await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     expect(api.query.mock.calls.some((c) => c[0].granularity === "minute")).toBe(true);
     expect(document.body.textContent).toContain("stats.granAuto");
     expect(document.body.textContent).toContain("stats.fineGranBadge");
@@ -282,7 +282,7 @@ describe("Stats 渲染：trend tab / Overview / 筛选", () => {
 describe("Stats 渲染：share / density / quota tab", () => {
   it("share tab：环形 + 维度×日热力", async () => {
     render(<Stats />);
-    await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     fireEvent.click(screen.getByText("stats.tabShare"));
     await waitFor(() => expect(screen.getByTestId("chart-donut")).toBeTruthy());
     expect(screen.getByTestId("chart-dimheat").getAttribute("data-cells")).not.toBe("0");
@@ -290,7 +290,7 @@ describe("Stats 渲染：share / density / quota tab", () => {
 
   it("density tab：时刻热力 ⇄ 散点双视图", async () => {
     render(<Stats />);
-    await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     fireEvent.click(screen.getByText("stats.tabDensity"));
     await waitFor(() => expect(screen.getByTestId("chart-hourheat")).toBeTruthy());
     expect(screen.getByTestId("chart-hourheat").getAttribute("data-cells")).not.toBe("0");
@@ -302,7 +302,7 @@ describe("Stats 渲染：share / density / quota tab", () => {
 
   it("quota tab：快照 → 每平台仪表盘（按当前余额降序）", async () => {
     render(<Stats />);
-    await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     fireEvent.click(screen.getByText("stats.tabQuota"));
     await waitFor(() => expect(screen.getAllByTestId("chart-gauge").length).toBe(2));
     expect(document.body.textContent).toContain("stats.quotaPeakNote");
@@ -316,7 +316,7 @@ describe("Stats 渲染：share / density / quota tab", () => {
 
   it("quota tab：平台筛选 sentinel「无平台」→ 空快照诚实空态", async () => {
     render(<Stats />);
-    await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     fireEvent.click(screen.getByTestId("fdopt-stats.allPlatforms-0"));
     await waitFor(() => expect(api.query.mock.calls.at(-1)![0].filter_platform).toBe("0"));
     fireEvent.click(screen.getByText("stats.tabQuota"));
@@ -363,7 +363,7 @@ describe("Stats 渲染：sessions tab", () => {
   it("会话表：活跃 Live 徽标 / 空标题兜底 / 复制与终端按钮 / 行点击跳日志", async () => {
     const onNavigate = vi.fn();
     render(<Stats onNavigate={onNavigate} />);
-    await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     fireEvent.click(screen.getByText("stats.tabSessions"));
     await waitFor(() => expect(screen.getAllByTestId("session-row").length).toBe(2));
     expect(screen.getByText("stats.sessionLive")).toBeTruthy(); // 活跃会话徽标
@@ -386,7 +386,7 @@ describe("Stats 渲染：sessions tab", () => {
   it("会话空态；事件窗口裁剪只留 5 分钟内点", async () => {
     api.sessionStats.mockResolvedValue([]);
     render(<Stats />);
-    await waitFor(() => expect(screen.getByTestId("chart-line")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("chart-stacked")).toBeTruthy());
     fireEvent.click(screen.getByText("stats.tabSessions"));
     await waitFor(() => expect(document.body.textContent).toContain("stats.sessionEmpty"));
   });

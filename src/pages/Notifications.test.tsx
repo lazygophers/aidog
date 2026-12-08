@@ -48,9 +48,10 @@ describe("Notifications 列表渲染", () => {
     render(<Notifications onNavigate={onNavigate} />);
     await waitFor(() => expect(screen.getByText("T · notif.type.quota")).toBeTruthy());
     expect(screen.getByText("B")).toBeTruthy();
-    expect(screen.getByText("notif.severity.error")).toBeTruthy();
-    expect(screen.getByText("notif.severity.warn")).toBeTruthy();
-    expect(screen.getByText("notif.source.proxy")).toBeTruthy();
+    // 行标签与筛选条按钮共用同一组文案键，行标签按 id 取
+    expect(screen.getAllByText("notif.severity.error").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("notif.severity.warn").length).toBeGreaterThanOrEqual(2);
+    expect(document.getElementById("notif-src-1")!.textContent).toBe("notif.source.proxy");
     expect(screen.getByText("/w")).toBeTruthy();
     // proxy 来源：platforms + logs 两个跳转；hook 来源：仅 logs
     const jumps = screen.getAllByText("notif.jump.logs");
@@ -66,7 +67,7 @@ describe("Notifications 列表渲染", () => {
     m.clearInbox.mockResolvedValueOnce(undefined);
     fireEvent.click(screen.getByText("notif.clear"));
     await waitFor(() => expect(m.clearInbox).toHaveBeenCalled());
-    expect(m.listInbox.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(m.listInbox.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it("清空失败 console.error 不抛", async () => {
@@ -131,19 +132,18 @@ describe("筛选三轴", () => {
   it("源/级别筛选透传；时间窗 24h/7d 传 sinceMs", async () => {
     render(<Notifications />);
     await waitFor(() => expect(m.listInbox).toHaveBeenCalled());
-    const selects = document.querySelectorAll<HTMLSelectElement>("#notif-filter-bar select");
-    expect(selects).toHaveLength(3);
-    fireEvent.change(selects[0], { target: { value: "hook" } });
+    const timeSelect = screen.getByTestId("notif-time");
+    fireEvent.click(screen.getByTestId("notif-source-hook"));
     await waitFor(() => expect(m.listInbox).toHaveBeenLastCalledWith(200, { source: "hook", severity: undefined, sinceMs: undefined }));
-    fireEvent.change(selects[1], { target: { value: "error" } });
+    fireEvent.click(screen.getByTestId("notif-sev-error"));
     await waitFor(() => expect(m.listInbox).toHaveBeenLastCalledWith(200, { source: "hook", severity: "error", sinceMs: undefined }));
-    fireEvent.change(selects[2], { target: { value: "24h" } });
+    fireEvent.change(timeSelect, { target: { value: "24h" } });
     await waitFor(() => {
       const arg = m.listInbox.mock.calls.at(-1)?.[1];
       expect(arg?.sinceMs).toBeGreaterThan(Date.now() - 25 * 3600000);
       expect(arg?.source).toBe("hook");
     });
-    fireEvent.change(selects[2], { target: { value: "7d" } });
+    fireEvent.change(timeSelect, { target: { value: "7d" } });
     await waitFor(() => {
       const arg = m.listInbox.mock.calls.at(-1)?.[1];
       expect(arg?.sinceMs).toBeGreaterThan(Date.now() - 8 * 24 * 3600000);

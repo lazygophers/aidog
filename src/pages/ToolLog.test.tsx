@@ -69,7 +69,7 @@ describe("ToolLog", () => {
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith("tool_log_list", { filter: { trigger: "mcp" }, limit: 50, offset: 0 }),
     );
-    fireEvent.change(screen.getByTestId("tool-log-filter-tool"), { target: { value: "web_fetch" } });
+    fireEvent.click(screen.getByTestId("tool-log-tool-web_fetch"));
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith("tool_log_list", { filter: { trigger: "mcp", tool: "web_fetch" }, limit: 50, offset: 0 }),
     );
@@ -107,21 +107,23 @@ describe("ToolLog", () => {
     expect(await screen.findByTestId("tool-log-empty")).toBeTruthy();
   });
 
-  it("统一页头：与工具页同一 section-title 标记 + 描述行", async () => {
+  it("页头：标题 h1 + 描述行；读数条里无数据源的两项显示「—」", async () => {
     setup([], 0);
     render(<ToolLog />);
     const header = await screen.findByTestId("tool-log-header");
-    expect(header.className).toContain("section-title");
+    expect(header.tagName).toBe("H1");
     expect(screen.getByTestId("tool-log-desc").textContent).toBe("toolLog.desc");
+    expect(screen.getByTestId("tool-log-ro-today").textContent).toContain("—");
+    expect(screen.getByTestId("tool-log-ro-failed").textContent).toContain("—");
   });
 
   it("筛选下拉不含 generate_video；历史 generate_video 旧行仍原样显示工具名", async () => {
     setup([{ ...ROW, id: 9, tool: "generate_video" }], 1);
     render(<ToolLog />);
-    const select = (await screen.findByTestId("tool-log-filter-tool")) as HTMLSelectElement;
-    const opts = Array.from(select.options).map((o) => o.value);
+    await screen.findByTestId("tool-log-filter-tool");
+    const opts = Array.from(document.querySelectorAll('[data-testid^="tool-log-tool-"]')).map((o) => o.getAttribute("data-testid")!.replace("tool-log-tool-", ""));
     expect(opts).not.toContain("generate_video");
-    expect(opts).toEqual(["", "web_search", "web_fetch", "generate_image"]);
+    expect(opts).toEqual(["web_search", "web_fetch", "generate_image"]);
     const row = await screen.findByTestId("tool-log-row-9");
     expect(row.textContent).toContain("generate_video");
   });

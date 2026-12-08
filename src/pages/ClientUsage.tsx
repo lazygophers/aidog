@@ -3,25 +3,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "../components/ui/button";
-import { Card } from "../components/ui/card";
-import { Input } from "../components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "../components/ui/table";
-import { LineChart } from "../components/charts";
+import { Switch } from "../components/ui/switch";
+import { BarChart, seriesColor } from "../components/charts";
+import { InsightPage, PageHead, Seg, Readouts, SectionHead, ShareBar, FloatNotice, TableWrap, type Readout } from "../components/stats/insight";
 import type { ChartConfig } from "../components/ui/chart";
 import {
   clientUsageApi,
@@ -31,7 +15,7 @@ import {
   type ClientUsageSummary,
   type ClientUsageTrendRow,
 } from "../services/api/clientUsage";
-import { formatNumber, formatMoney } from "../utils/formatters";
+import { formatNumber, formatMoney, formatRelativeTime } from "../utils/formatters";
 
 // 客户端大类码（票 02 支持的读取器；显示名为品牌专名不译）。
 const CLIENTS = [
@@ -66,6 +50,19 @@ function presetRange(preset: Preset, from: string, to: string): { fromMs: number
 // 模型花费列近似口径：cost<=0 视为未定价（免费模型 cost=0 会误标；会话行已改用后端 unpricedCalls 真实字段）。
 const isUnpriced = (cost: number) => !(cost > 0);
 
+const CLIENT_PATHS: Record<string, string> = {
+  claude_code: "~/.claude/projects",
+  codex: "~/.codex/sessions",
+  gemini_cli: "~/.gemini/tmp",
+  opencode: "~/.local/share/opencode",
+};
+const CLIENT_COLORS: Record<string, string> = {
+  claude_code: "var(--chart-3)",
+  codex: "var(--chart-2)",
+  gemini_cli: "var(--chart-1)",
+  opencode: "var(--chart-7)",
+};
+
 export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void } = {}) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<ClientUsageStatus | null>(null);
@@ -81,6 +78,7 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
   const [sessions, setSessions] = useState<ClientUsageSessionRow[]>([]);
   const [dataError, setDataError] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [retention, setRetention] = useState<number | null>(null);
 
   const enabled = status?.consent.enabled ?? {};
   const anyEnabled = CLIENTS.some((c) => enabled[c.code]);
@@ -123,6 +121,10 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
   }, [loadStatus]);
 
   useEffect(() => {
+    clientUsageApi.retentionGet?.().then(setRetention).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (anyEnabled) void loadData(range);
   }, [anyEnabled, range, loadData]);
 
@@ -143,232 +145,274 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
     }
   };
 
-  // 趋势图数据：calls 与 cost 量纲差一个数量级以上，拆两张图各一条线。
-  const trendCalls = useMemo(
-    () => trend.map((r) => ({ x: r.dayMs, calls: r.calls })),
-    [trend],
-  );
-  const trendCost = useMemo(
-    () => trend.map((r) => ({ x: r.dayMs, cost: r.cost })),
-    [trend],
-  );
-  const callsConfig: ChartConfig = { calls: { label: t("clientUsage.calls", "Calls") } };
-  const costConfig: ChartConfig = { cost: { label: t("clientUsage.cost", "Converted cost") } };
+  // 读取授权开关：写回整份 consent（缺省全关），成功后重读状态
+  const toggleConsent = async (code: string, on: boolean) => {
+    if (!status) return;
+    setError("");
+    try {
+      await clientUsageApi.consentSet({ asked: true, enabled: { ...status.consent.enabled, [code]: on } });
+      await loadStatus();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  // 趋势柱：横轴 = 本地日 MM-DD；calls 与 cost 量纲差一个数量级以上，拆两张图各一组柱。
+  const dayLabel = (ms: number) => { const d = new Date(ms); return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const trendCalls = useMemo(() => trend.map((r) => ({ name: dayLabel(r.dayMs), calls: r.calls })), [trend]);
+  const trendCost = useMemo(() => trend.map((r) => ({ name: dayLabel(r.dayMs), cost: r.cost })), [trend]);
+  const callsConfig: ChartConfig = { calls: { label: t("clientUsage.calls", "Calls"), color: "var(--chart-1)" } };
+  const costConfig: ChartConfig = { cost: { label: t("clientUsage.cost", "Converted cost"), color: "var(--chart-3)" } };
+  const totalModelCalls = byModel.reduce((s, r) => s + r.calls, 0);
 
   const imp = status?.import;
   const empty = !summary || summary.calls === 0;
 
+  const consentBlock = status && (
+    <div className="ins-s2" data-testid="consent-panel">
+      <SectionHead
+        title={t("clientUsage.consentTitle", "Read authorization")}
+        hint={t("clientUsage.consentHint", "Clients that are off are never read")}
+        right={<button type="button" className="ins-lnk" data-testid="client-usage-manage" onClick={goSettings}>{t("clientUsage.manageInSettings", "Manage in Settings")}</button>}
+      />
+      <div className="ins-consent">
+        {CLIENTS.map((c) => {
+          const on = !!enabled[c.code];
+          const last = imp && imp.clientCode === c.code && imp.finishedAtMs > 0 ? imp : null;
+          return (
+            <div key={c.code} data-testid={`client-switch-${c.code}`} data-state={on ? "on" : "off"} >
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: 8, background: CLIENT_COLORS[c.code], color: "var(--card)", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 14 }}>{c.name.charAt(0)}</span>
+                <b style={{ fontSize: 14 }}>{c.name}</b>
+                <Switch checked={on} onCheckedChange={(v) => void toggleConsent(c.code, v)} aria-label={c.name} data-testid={`client-switch-toggle-${c.code}`} style={{ marginInlineStart: "auto" }} />
+              </div>
+              <div className="mono" style={{ fontSize: 14, color: "var(--muted-foreground)", marginTop: 6 }}><bdi>{CLIENT_PATHS[c.code]}</bdi></div>
+              <div style={{ fontSize: 14, color: "var(--muted-foreground)" }}>
+                {!on
+                  ? t("clientUsage.notEnabled", "Reading not enabled")
+                  : last
+                    ? t("clientUsage.lastImport", "Last import {{time}} · {{n}} added", { time: formatRelativeTime(last.finishedAtMs) ?? "—", n: last.callsImported })
+                    : "—"}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {disabledClients.length > 0 && anyEnabled && (
+        <div className="ins-note" style={{ marginTop: 12 }} data-testid="client-usage-partial-hint" data-disabled={disabledClients.map((c) => c.code).join(",")}>
+          <span>
+            {t("clientUsage.partialHint", "Reading not enabled: {{names}}.", { names: disabledClients.map((c) => c.name).join(", ") })}{" "}
+            <button type="button" className="ins-lnk" data-testid="client-usage-partial-go" onClick={goSettings}>
+              {t("clientUsage.guideGo", "Enable in Settings")}
+            </button>
+          </span>
+        </div>
+      )}
+      {(importing || (imp && imp.callsImported > 0) || (imp && !!imp.error) || (status?.persistedParseErrors ?? 0) > 0 || retention != null) && (
+        <div className="ins-note" style={{ marginTop: 8, flexWrap: "wrap", gap: "2px 14px" }} data-testid="import-state">
+          {importing && (
+            <span data-testid="import-progress">
+              {t("clientUsage.importing", "Importing: {{done}}/{{total}} files", { done: imp?.filesDone ?? 0, total: imp?.filesTotal ?? 0 })}
+            </span>
+          )}
+          {!importing && imp && imp.callsImported > 0 && (
+            <span data-testid="import-done">
+              {t("clientUsage.importDone", "Last import added {{n}} calls", { n: imp.callsImported })}
+            </span>
+          )}
+          {!!imp?.error && <span className="ins-er" data-testid="import-error">{imp.error}</span>}
+          {(status?.persistedParseErrors ?? 0) > 0 && (
+            <span data-testid="import-persisted-errors">
+              {t("clientUsage.parseErrors", "{{n}} parse errors in total", { n: status?.persistedParseErrors })}
+            </span>
+          )}
+          {retention != null && <span data-testid="client-usage-retention">{t("clientUsage.retentionNote", "Call details are kept for {{days}} days (0 = forever)", { days: retention })}</span>}
+        </div>
+      )}
+    </div>
+  );
+
+  const headControls = (
+    <>
+      <Seg
+        label={t("clientUsage.title", "Client Usage")}
+        value={preset}
+        onChange={setPreset}
+        options={[
+          { id: "today", label: t("stats.today", "Today"), testId: "range-today" },
+          { id: "7d", label: t("stats.7d", "Last 7d"), testId: "range-7d" },
+          { id: "30d", label: t("stats.30d", "Last 30d"), testId: "range-30d" },
+          { id: "custom", label: t("clientUsage.rangeCustom", "Custom"), testId: "range-custom" },
+        ]}
+      />
+      {preset === "custom" && (
+        <>
+          <input type="date" className="ins-in sm" value={fromDate} onChange={(e) => setFromDate(e.target.value)} aria-label={t("clientUsage.from", "Start date")} data-testid="range-from" />
+          <input type="date" className="ins-in sm" value={toDate} onChange={(e) => setToDate(e.target.value)} aria-label={t("clientUsage.to", "End date")} data-testid="range-to" />
+        </>
+      )}
+      <button type="button" className="ins-btn g" data-testid="client-usage-refresh" disabled={importing} onClick={() => void refresh()}>
+        {importing ? t("clientUsage.refreshing", "Importing…") : t("clientUsage.refresh", "Refresh Now")}
+      </button>
+    </>
+  );
+  const desc = t("clientUsage.desc", "Read local AI coding client session files and convert local usage at official API prices. Data is processed and stored on this machine only.");
+  const errors = (
+    <>
+      <FloatNotice message={error} onClose={() => setError("")} testId="page-error" />
+      <FloatNotice message={dataError} onClose={() => setDataError("")} testId="data-error" />
+    </>
+  );
+
   if (status && !anyEnabled) {
-    // 四家都未启用：引导卡跳设置子页。
+    // 四家都未启用：授权块 + 引导卡跳设置子页。
     return (
-      <section className="space-y-5" data-testid="client-usage-page">
-        <header>
-          <h1 className="text-xl font-semibold">{t("clientUsage.title", "Client Usage")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("clientUsage.desc", "Read local AI coding client session files and convert local usage at official API prices. Data is processed and stored on this machine only.")}</p>
-        </header>
-        <Card className="p-5 space-y-4" data-testid="client-usage-guide">
-          <h2 className="font-medium">{t("clientUsage.guideTitle", "Client reading is not enabled")}</h2>
-          <p className="text-sm text-muted-foreground">{t("clientUsage.guideDesc", "Turn on the clients to track in Settings. AiDog records only metadata such as tokens and cost; conversation text is never stored.")}</p>
-          <Button data-testid="client-usage-guide-go" onClick={goSettings}>
+      <InsightPage testId="client-usage-page" flat>
+        <PageHead title={t("clientUsage.title", "Client Usage")} sub={desc} />
+        {consentBlock}
+        <div className="ins-s2" data-testid="client-usage-guide">
+          <SectionHead title={t("clientUsage.guideTitle", "Client reading is not enabled")} />
+          <p style={{ margin: "0 0 12px", fontSize: 14, color: "var(--ins-tx2)" }}>{t("clientUsage.guideDesc", "Turn on the clients to track in Settings. AiDog records only metadata such as tokens and cost; conversation text is never stored.")}</p>
+          <button type="button" className="ins-btn" data-testid="client-usage-guide-go" onClick={goSettings}>
             {t("clientUsage.guideGo", "Enable in Settings")}
-          </Button>
-        </Card>
-        {error && <p role="alert" className="text-sm text-destructive" data-testid="page-error">{error}</p>}
-      </section>
+          </button>
+        </div>
+        {errors}
+      </InsightPage>
     );
   }
 
+  const readouts: Readout[] = summary && !empty ? [
+    { key: "calls", label: t("clientUsage.calls", "Calls"), value: formatNumber(summary.calls), display: true, testId: "summary-calls" },
+    { key: "input", label: t("clientUsage.input", "Input"), value: formatNumber(summary.inputTokens), display: true, testId: "summary-input" },
+    { key: "output", label: t("clientUsage.output", "Output"), value: formatNumber(summary.outputTokens), display: true, testId: "summary-output" },
+    { key: "cacheRead", label: t("clientUsage.cacheRead", "Cache read"), value: formatNumber(summary.cacheReadTokens), display: true, testId: "summary-cacheRead" },
+    { key: "cacheWrite", label: t("clientUsage.cacheWrite", "Cache write"), value: formatNumber(summary.cacheWriteTokens), display: true, testId: "summary-cacheWrite" },
+    { key: "reasoning", label: t("clientUsage.reasoning", "Reasoning"), value: formatNumber(summary.reasoningTokens), display: true, testId: "summary-reasoning" },
+    { key: "cost", label: t("clientUsage.cost", "Converted cost"), value: formatMoney(summary.cost), display: true, testId: "summary-cost" },
+    { key: "unpriced", label: t("clientUsage.unpricedCalls", "Unpriced calls"), value: formatNumber(summary.unpricedCalls), display: true, tone: summary.unpricedCalls > 0 ? "wr" : undefined, testId: "summary-unpriced" },
+  ] : [];
+
   return (
-    <section className="space-y-5" data-testid="client-usage-page">
-      <header className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-xl font-semibold">{t("clientUsage.title", "Client Usage")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("clientUsage.desc", "Read local AI coding client session files and convert local usage at official API prices. Data is processed and stored on this machine only.")}</p>
-        </div>
-        <Button variant="outline" data-testid="client-usage-refresh" disabled={importing} onClick={() => void refresh()}>
-          {importing ? t("clientUsage.refreshing", "Importing…") : t("clientUsage.refresh", "Refresh Now")}
-        </Button>
-      </header>
+    <InsightPage testId="client-usage-page" flat>
+      <PageHead title={t("clientUsage.title", "Client Usage")} sub={desc}>{headControls}</PageHead>
+      {consentBlock}
 
-      {error && <p role="alert" className="text-sm text-destructive" data-testid="page-error">{error}</p>}
-      {status && disabledClients.length > 0 && (
-        <p className="text-sm text-muted-foreground" data-testid="client-usage-partial-hint" data-disabled={disabledClients.map((c) => c.code).join(",")}>
-          {t("clientUsage.partialHint", "Reading not enabled: {{names}}.", { names: disabledClients.map((c) => c.name).join(", ") })}{" "}
-          <button type="button" className="text-primary underline-offset-2 hover:underline" data-testid="client-usage-partial-go" onClick={goSettings}>
-            {t("clientUsage.guideGo", "Enable in Settings")}
-          </button>
-        </p>
-      )}
-
-      {/* 导入状态（开关已迁到设置子页）。 */}
-      {(importing || (imp && imp.callsImported > 0) || (imp && !!imp.error) || (status?.persistedParseErrors ?? 0) > 0) && (
-          <Card className="p-4 text-sm text-muted-foreground space-y-1" data-testid="import-state">
-            {importing && (
-              <p data-testid="import-progress">
-                {t("clientUsage.importing", "Importing: {{done}}/{{total}} files", { done: imp?.filesDone ?? 0, total: imp?.filesTotal ?? 0 })}
-              </p>
-            )}
-            {!importing && imp && imp.callsImported > 0 && (
-              <p data-testid="import-done">
-                {t("clientUsage.importDone", "Last import added {{n}} calls", { n: imp.callsImported })}
-              </p>
-            )}
-            {!!imp?.error && <p className="text-destructive" data-testid="import-error">{imp.error}</p>}
-            {(status?.persistedParseErrors ?? 0) > 0 && (
-              <p data-testid="import-persisted-errors">
-                {t("clientUsage.parseErrors", "{{n}} parse errors in total", { n: status?.persistedParseErrors })}
-              </p>
-            )}
-          </Card>
-        )}
-
-      {/* 时间范围 + 汇总卡。 */}
-      <div className="flex items-center gap-3 flex-wrap" data-testid="range-picker">
-        <Select value={preset} onValueChange={(v) => setPreset(v as Preset)}>
-          <SelectTrigger className="w-40" data-testid="range-select"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="today">{t("stats.today", "Today")}</SelectItem>
-            <SelectItem value="7d">{t("stats.7d", "Last 7d")}</SelectItem>
-            <SelectItem value="30d">{t("stats.30d", "Last 30d")}</SelectItem>
-            <SelectItem value="custom">{t("clientUsage.rangeCustom", "Custom")}</SelectItem>
-          </SelectContent>
-        </Select>
-        {preset === "custom" && (
-          <>
-            <Input type="date" className="w-40" value={fromDate} onChange={(e) => setFromDate(e.target.value)} aria-label={t("clientUsage.from", "Start date")} data-testid="range-from" />
-            <Input type="date" className="w-40" value={toDate} onChange={(e) => setToDate(e.target.value)} aria-label={t("clientUsage.to", "End date")} data-testid="range-to" />
-          </>
-        )}
-      </div>
-
-      {dataError && <p role="alert" className="text-sm text-destructive" data-testid="data-error">{dataError}</p>}
-
-      <Card className="p-4" data-testid="summary-card">
+      <div data-testid="summary-card" style={{ marginTop: 6 }}>
         {loaded && <span data-testid="data-loaded" className="hidden" aria-hidden="true" />}
         {empty ? (
-          <p className="text-sm text-muted-foreground" data-testid="summary-empty">
+          <p className="ins-empty" data-testid="summary-empty">
             {t("clientUsage.empty", "No data in the selected time range")}
           </p>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {([
-              ["calls", t("clientUsage.calls", "Calls"), formatNumber(summary.calls)],
-              ["input", t("clientUsage.input", "Input"), formatNumber(summary.inputTokens)],
-              ["output", t("clientUsage.output", "Output"), formatNumber(summary.outputTokens)],
-              ["cacheRead", t("clientUsage.cacheRead", "Cache read"), formatNumber(summary.cacheReadTokens)],
-              ["cacheWrite", t("clientUsage.cacheWrite", "Cache write"), formatNumber(summary.cacheWriteTokens)],
-              ["reasoning", t("clientUsage.reasoning", "Reasoning"), formatNumber(summary.reasoningTokens)],
-              ["cost", t("clientUsage.cost", "Converted cost"), formatMoney(summary.cost)],
-              ["unpriced", t("clientUsage.unpricedCalls", "Unpriced calls"), formatNumber(summary.unpricedCalls)],
-            ] as const).map(([key, label, value]) => (
-              <div key={key} data-testid={`summary-${key}`}>
-                <p className="text-sm text-muted-foreground">{label}</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
-              </div>
-            ))}
-          </div>
+          <Readouts items={readouts} />
         )}
-      </Card>
+      </div>
 
       {!empty && (
         <>
-          <div className="grid gap-5 lg:grid-cols-2">
-            <div data-testid="trend-calls">
-              <LineChart
-                config={callsConfig}
-                data={trendCalls}
-                xKey="x"
-                title={t("clientUsage.trendCallsTitle", "Call trend")}
-                emptyHint={t("clientUsage.empty", "No data in the selected time range")}
-              />
-            </div>
-            <div data-testid="trend-cost">
-              <LineChart
-                config={costConfig}
-                data={trendCost}
-                xKey="x"
-                title={t("clientUsage.trendCostTitle", "Converted cost trend")}
-                valueFormat={(n) => formatMoney(n)}
-                emptyHint={t("clientUsage.empty", "No data in the selected time range")}
-              />
+          <div className="ins-s2">
+            <div className="ins-cols" style={{ gridTemplateColumns: "minmax(0,1fr) 1px minmax(0,1fr)" }}>
+              <div className="lc" data-testid="trend-calls">
+                <BarChart
+                  xInterval={trend.length > 10 ? 1 : 0}
+                  config={callsConfig}
+                  data={trendCalls}
+                  title={t("clientUsage.trendCallsTitle", "Call trend")}
+                  emptyHint={t("clientUsage.empty", "No data in the selected time range")}
+                />
+              </div>
+              <div className="vl" />
+              <div className="rc" data-testid="trend-cost">
+                <BarChart
+                  xInterval={trend.length > 10 ? 1 : 0}
+                  config={costConfig}
+                  data={trendCost}
+                  title={t("clientUsage.trendCostTitle", "Converted cost trend")}
+                  valueFormat={(n) => formatMoney(n)}
+                  emptyHint={t("clientUsage.empty", "No data in the selected time range")}
+                />
+              </div>
             </div>
           </div>
 
-          <Card className="p-4" data-testid="by-model-card">
-            <h2 className="font-medium mb-3">{t("clientUsage.byModelTitle", "By model")}</h2>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("clientUsage.model", "Model")}</TableHead>
-                  <TableHead className="text-right">{t("clientUsage.calls", "Calls")}</TableHead>
-                  <TableHead className="text-right">{t("clientUsage.input", "Input")}</TableHead>
-                  <TableHead className="text-right">{t("clientUsage.output", "Output")}</TableHead>
-                  <TableHead className="text-right">{t("clientUsage.cost", "Converted cost")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {byModel.map((r) => (
-                  <TableRow key={r.model} data-testid="model-row">
-                    <TableCell className="font-mono text-sm">{r.model || "-"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatNumber(r.calls)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatNumber(r.inputTokens)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatNumber(r.outputTokens)}</TableCell>
-                    <TableCell className="text-right tabular-nums">
+          <div className="ins-s2" data-testid="by-model-card">
+            <SectionHead title={t("clientUsage.byModelTitle", "By model")} hint={t("clientUsage.byModelHint", "Unpriced calls are not charged; the fallback unit price is not applied")} />
+            <TableWrap><table className="ins-lt">
+              <thead>
+                <tr>
+                  <th>{t("clientUsage.model", "Model")}</th>
+                  <th className="r">{t("clientUsage.calls", "Calls")}</th>
+                  <th className="r">{t("clientUsage.input", "Input")}</th>
+                  <th className="r">{t("clientUsage.output", "Output")}</th>
+                  <th className="r hide2">{t("clientUsage.cacheRead", "Cache read")}</th>
+                  <th className="r">{t("clientUsage.cost", "Converted cost")}</th>
+                  <th className="r hide2">{t("clientUsage.callShare", "Call share")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {byModel.map((r, i) => (
+                  <tr key={r.model} data-testid="model-row">
+                    <td className="mono"><i className="ins-cdot" style={{ background: seriesColor(i) }} />{r.model || "-"}</td>
+                    <td className="r num">{formatNumber(r.calls)}</td>
+                    <td className="r num">{formatNumber(r.inputTokens)}</td>
+                    <td className="r num">{formatNumber(r.outputTokens)}</td>
+                    <td className="r num hide2" data-testid="model-cache-read">—</td>
+                    <td className="r num">
                       {isUnpriced(r.cost)
                         ? <span data-testid="unpriced-mark">{t("clientUsage.unpriced", "Unpriced")}{r.unpricedCalls > 0 ? ` ×${r.unpricedCalls}` : ""}</span>
                         : formatMoney(r.cost)}
-                    </TableCell>
-                  </TableRow>
+                    </td>
+                    <td className="r hide2"><ShareBar pct={totalModelCalls > 0 ? (r.calls / totalModelCalls) * 100 : 0} color={seriesColor(i)} /></td>
+                  </tr>
                 ))}
-              </TableBody>
-            </Table>
-          </Card>
+              </tbody>
+            </table></TableWrap>
+          </div>
 
-          <Card className="p-4" data-testid="sessions-card">
-            <h2 className="font-medium mb-1">{t("clientUsage.sessionTitle", "Sessions")}</h2>
-            <p className="text-sm text-muted-foreground mb-3">{t("clientUsage.sessionsLimit", "Only the 200 most recent sessions are shown")}</p>
+          <div className="ins-s2" data-testid="sessions-card">
+            <SectionHead title={t("clientUsage.sessionTitle", "Sessions")} hint={t("clientUsage.sessionsLimit", "Only the 200 most recent sessions are shown")} />
             {sessions.length === 0 ? (
-              <p className="text-sm text-muted-foreground" data-testid="sessions-empty">{t("clientUsage.sessionEmpty", "No sessions in the selected time range")}</p>
+              <p className="ins-empty" data-testid="sessions-empty">{t("clientUsage.sessionEmpty", "No sessions in the selected time range")}</p>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("clientUsage.client", "Client")}</TableHead>
-                    <TableHead>{t("clientUsage.session", "Session")}</TableHead>
-                    <TableHead className="text-right">{t("clientUsage.calls", "Calls")}</TableHead>
-                    <TableHead className="text-right">{t("clientUsage.tokens", "Token")}</TableHead>
-                    <TableHead className="text-right">{t("clientUsage.cost", "Converted cost")}</TableHead>
-                    <TableHead className="text-right">{t("clientUsage.lastCall", "Last call")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+              <TableWrap><table className="ins-lt">
+                <thead>
+                  <tr>
+                    <th>{t("clientUsage.client", "Client")}</th>
+                    <th>{t("clientUsage.session", "Session")}</th>
+                    <th className="r">{t("clientUsage.calls", "Calls")}</th>
+                    <th className="r">{t("clientUsage.tokens", "Token")}</th>
+                    <th className="r">{t("clientUsage.cost", "Converted cost")}</th>
+                    <th className="r">{t("clientUsage.lastCall", "Last call")}</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {sessions.map((s) => (
-                    <TableRow key={`${s.clientCode}:${s.sessionId}`} data-testid="session-row">
-                      <TableCell className="text-sm">{CLIENTS.find((c) => c.code === s.clientCode)?.name ?? s.clientCode}</TableCell>
-                      <TableCell className="max-w-72">
-                        <p className="truncate text-sm" title={s.title}>{s.title || s.sessionId}</p>
-                        {s.workdir && <p className="truncate text-sm text-muted-foreground" title={s.workdir}>{s.workdir}</p>}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatNumber(s.calls)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatNumber(s.inputTokens + s.outputTokens)}</TableCell>
-                      <TableCell className="text-right tabular-nums">
+                    <tr key={`${s.clientCode}:${s.sessionId}`} data-testid="session-row">
+                      <td>{CLIENTS.find((c) => c.code === s.clientCode)?.name ?? s.clientCode}</td>
+                      <td style={{ maxWidth: 360 }} className="ell">
+                        <span title={s.title}>{s.title || s.sessionId}</span>
+                        {s.workdir && <span className="sub2 mono" title={s.workdir} style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{s.workdir}</span>}
+                      </td>
+                      <td className="r num">{formatNumber(s.calls)}</td>
+                      <td className="r num">{formatNumber(s.inputTokens + s.outputTokens)}</td>
+                      <td className="r num">
                         {s.unpricedCalls === 0
                           ? formatMoney(s.cost)
                           : s.unpricedCalls === s.calls
                             ? <span data-testid="session-unpriced">{t("clientUsage.unpriced", "Unpriced")}</span>
-                            : <span data-testid="session-mixed-cost">{formatMoney(s.cost)} <span className="text-sm text-muted-foreground">{t("clientUsage.unpriced", "Unpriced")} ×{s.unpricedCalls}</span></span>}
-                      </TableCell>
-                      <TableCell className="text-right text-sm tabular-nums">
-                        {new Date(s.lastCallMs).toLocaleString()}
-                      </TableCell>
-                    </TableRow>
+                            : <span data-testid="session-mixed-cost">{formatMoney(s.cost)} <span className="ins-wr">{t("clientUsage.unpriced", "Unpriced")} ×{s.unpricedCalls}</span></span>}
+                      </td>
+                      <td className="r num">{new Date(s.lastCallMs).toLocaleString()}</td>
+                    </tr>
                   ))}
-                </TableBody>
-              </Table>
+                </tbody>
+              </table></TableWrap>
             )}
-          </Card>
+          </div>
         </>
       )}
-    </section>
+      {errors}
+    </InsightPage>
   );
 }
