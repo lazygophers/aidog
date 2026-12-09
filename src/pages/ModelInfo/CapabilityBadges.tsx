@@ -24,7 +24,7 @@ export function CapabilityBadges({ capabilities }: { capabilities: string[] }) {
   const { t } = useTranslation();
   if (capabilities.length === 0) return <span className="text-tertiary">-</span>;
   return (
-    <span style={{ display: "inline-flex", gap: 4, flexWrap: "nowrap", whiteSpace: "nowrap" }}>
+    <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
       {capabilities.map(c => (
         <Badge key={c} variant="secondary" style={{ fontSize: 14, padding: "1px 6px", border: "none" }}>
           {capabilityLabel(t, c)}
