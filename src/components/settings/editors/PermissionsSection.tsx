@@ -238,7 +238,7 @@ function PermissionsEditor({ perms, updateField, t, hideDefaultMode }: {
       </div>
 
       {/* ── Tool Group Tabs ── */}
-      <div style={{ display: "flex", gap: 0, borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 0, borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
         {TOOL_GROUPS.map(g => {
           const count = grouped.get(g.tool)?.length ?? 0;
           const active = activeToolGroup === g.tool;

@@ -6,6 +6,8 @@ import { fireEvent, render, screen, waitFor } from "../test/render";
 
 const h = vi.hoisted(() => ({
   info: vi.fn(),
+  kernelStatus: vi.fn(() => Promise.resolve({ current_version: "9.9.9" })),
+  autoUpdate: vi.fn(() => Promise.resolve(true)),
   revealDbKey: vi.fn(),
   checkVersions: vi.fn(),
   checkUpdates: vi.fn(),
@@ -22,6 +24,8 @@ vi.mock("../services/platform", () => ({
   isTauri: () => h.isTauri(),
 }));
 vi.mock("../services/api", () => ({
+  kernelUpdateApi: { status: (...a: unknown[]) => h.kernelStatus(...a) },
+  autoUpdateApi: { get: (...a: unknown[]) => h.autoUpdate(...a) },
   aboutApi: { info: (...a: unknown[]) => h.info(...a), revealDbKey: (...a: unknown[]) => h.revealDbKey(...a) },
   cliEnvApi: {
     checkVersions: (...a: unknown[]) => h.checkVersions(...a),
@@ -91,12 +95,13 @@ async function renderLoaded() {
 }
 
 describe("About — 版本信息", () => {
-  it("加载后渲染 7 行版本信息与 build_time 格式化", async () => {
+  it("加载后渲染 9 行版本信息与 build_time 格式化（内核版本 / 自动检查更新来自各自命令）", async () => {
     await renderLoaded();
-    for (const label of ["about.appVersion", "about.tauriVersion", "about.os", "about.arch", "about.profile", "about.gitCommit", "about.buildTime"]) {
+    for (const label of ["about.appVersion", "about.tauriVersion", "about.os", "about.arch", "about.profile", "about.gitCommit", "about.buildTime", "about.autoCheck", "about.kernelVersion"]) {
       expect(screen.getByText(label)).toBeDefined();
     }
-    expect(screen.getByText("v1.2.3")).toBeDefined();
+    expect(screen.getAllByText("1.2.3").length).toBeGreaterThanOrEqual(2); // 标题 + 应用版本行
+    await waitFor(() => expect(screen.getByText("9.9.9")).toBeDefined());
     expect(screen.getByText("abc1234")).toBeDefined();
   });
 

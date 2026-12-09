@@ -122,6 +122,7 @@ export function PiSettings() {
         const defaultValue = hasDefault ? recommended[field.key] : undefined;
         return (
           <FieldRenderer
+            keyTitle
             key={field.key}
             field={field}
             value={config[field.key]}

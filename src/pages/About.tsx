@@ -6,13 +6,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl, isTauri } from "../services/platform";
 import type { Update } from "@tauri-apps/plugin-updater";
-import { aboutApi, cliEnvApi, type AboutInfo, type CliTool, type CliToolStatus, type CliConflict } from "../services/api";
+import { aboutApi, autoUpdateApi, cliEnvApi, kernelUpdateApi, type AboutInfo, type CliTool, type CliToolStatus, type CliConflict } from "../services/api";
 import { checkForUpdateManual } from "../services/updater";
 import { UpdatePromptModal } from "../components/UpdatePromptModal";
 import { IconGlobe } from "../components/icons";
 import { Button } from "@/components/ui/button";
-import { formatDateTime } from "../utils/formatters";
 import { StNote, StRow, StSec } from "../components/settings/st";
+import { Ico } from "../components/stats/insight";
 
 type UpdateState = "idle" | "checking" | "uptodate" | "error";
 
@@ -37,6 +37,9 @@ export function About() {
   const [updState, setUpdState] = useState<UpdateState>("idle");
   const [updMsg, setUpdMsg] = useState("");
   const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null);
+  // 无数据源（桌面 IPC 无此命令 / 请求失败）时保持 null → 显示「—」。
+  const [kernelVersion, setKernelVersion] = useState<string | null>(null);
+  const [autoCheck, setAutoCheck] = useState<boolean | null>(null);
 
   // ─── 本地环境（Claude Code / Codex CLI / pi）─────────────────
   const [cliTools, setCliTools] = useState<CliToolStatus[]>([]);
@@ -64,6 +67,8 @@ export function About() {
 
   useEffect(() => {
     aboutApi.info().then(setInfo).catch(() => setInfo(null));
+    kernelUpdateApi.status().then((s) => setKernelVersion(s.current_version)).catch(() => setKernelVersion(null));
+    autoUpdateApi.get().then(setAutoCheck).catch(() => setAutoCheck(null));
     // 进入页面自动检查一次（纯手动按钮场景下也提供首屏数据，不联网拉 latest）。
     handleCliCheck();
   }, []);
@@ -106,7 +111,9 @@ export function About() {
     if (!info?.build_time) return "—";
     const secs = Number(info.build_time);
     if (!Number.isFinite(secs) || secs <= 0) return info.build_time;
-    return formatDateTime(secs * 1000) || info.build_time;
+    const d = new Date(secs * 1000);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
   })();
 
   // ─── 本地环境：检查版本 / 安装 / 升级 / 诊断冲突 ───────────────
@@ -206,13 +213,15 @@ export function About() {
 
   const rows: { label: string; value: string; mono?: boolean }[] = info
     ? [
-        { label: t("about.appVersion", "App Version"), value: `v${info.app_version}`, mono: true },
-        { label: t("about.tauriVersion", "Tauri Version"), value: `v${info.tauri_version}`, mono: true },
-        { label: t("about.os", "OS"), value: info.os, mono: true },
+        { label: t("about.appVersion", "App Version"), value: info.app_version },
+        { label: t("about.tauriVersion", "Tauri Version"), value: info.tauri_version },
+        { label: t("about.os", "OS"), value: info.os },
         { label: t("about.arch", "Architecture"), value: info.arch, mono: true },
         { label: t("about.profile", "Build Profile"), value: info.profile, mono: true },
         { label: t("about.gitCommit", "Git Commit"), value: info.git_commit, mono: true },
         { label: t("about.buildTime", "Build Time"), value: buildTimeText },
+        { label: t("about.autoCheck", "Auto update check"), value: autoCheck == null ? "—" : t("about.autoCheckVal", "{{state}} · change in System settings", { state: autoCheck ? t("st.on", "on") : t("st.off", "off") }) },
+        { label: t("about.kernelVersion", "Kernel version"), value: kernelVersion ?? "—" },
       ]
     : [];
 
@@ -250,7 +259,7 @@ export function About() {
                   换成一句说明，别给一个点了只会失败的按钮。 */}
               {isTauri() ? (
                 <Button variant="default" disabled={updBusy} onClick={handleCheckUpdate}>
-                  {updBusy ? t("about.checking", "Checking…") : t("about.checkUpdate", "Check for Updates")}
+                  <Ico name="refresh" />{updBusy ? t("about.checking", "Checking…") : t("about.checkUpdate", "Check for Updates")}
                 </Button>
               ) : (
                 <span className="st-hint">{t("about.updateDesktopOnly", "No update check in the browser — upgrade the kernel on the machine it runs on")}</span>
