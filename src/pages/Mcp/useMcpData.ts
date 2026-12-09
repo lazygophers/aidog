@@ -9,6 +9,7 @@ import {
   type McpUpdatePayload,
   type McpTransport,
   type McpRecommendedEntry,
+  type McpSyncStatus,
 } from "../../services/api";
 import { agentSupported } from "./constants";
 
@@ -69,6 +70,12 @@ export function useMcpData() {
     headersRows: [],
   });
 
+  // 配置同步状态（mcp_sync_status）：失败 / 无返回保持 null，页面显示占位。
+  const [syncStatus, setSyncStatus] = useState<McpSyncStatus | null>(null);
+  const refreshSync = useCallback(async () => {
+    try { setSyncStatus((await mcpApi.syncStatus()) ?? null); } catch { setSyncStatus(null); }
+  }, []);
+
   const refresh = useCallback(async () => {
     try {
       const list = await mcpApi.list();
@@ -78,7 +85,8 @@ export function useMcpData() {
     } finally {
       setLoading(false);
     }
-  }, []);
+    void refreshSync();
+  }, [refreshSync]);
 
   useEffect(() => {
     refresh();
@@ -260,6 +268,7 @@ export function useMcpData() {
     try {
       const n = await mcpApi.resync();
       setMessage({ kind: "ok", text: t("mcp.resyncDone", "Resynced {{n}} entries", { n }) });
+      void refreshSync();
     } catch (e) {
       setMessage({ kind: "err", text: String(e) });
     } finally {
@@ -449,7 +458,7 @@ export function useMcpData() {
   return {
     t, i18n, loadRecommended,
     // list state
-    servers, loading, busyKey, message,
+    servers, loading, busyKey, message, syncStatus,
     // scan modal
     scanOpen, setScanOpen, scanItems, scanning, selected, setSelected, importing, toggleSelect,
     openScan, handleImport,

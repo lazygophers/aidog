@@ -1,11 +1,15 @@
 import { type McpAgentSlug, type McpRecommendedEntry } from "../../services/api";
 import claudeIcon from "../../assets/platforms/claude_code.svg";
 import codexIcon from "../../assets/platforms/openai.svg";
+import geminiIcon from "../../assets/platforms/gemini.svg";
+import opencodeIcon from "../../assets/platforms/opencode.svg";
 
-export const AGENTS: McpAgentSlug[] = ["claude-code", "codex"];
-export const AGENT_ICONS: Partial<Record<McpAgentSlug, string>> = {
+export const AGENTS: McpAgentSlug[] = ["claude-code", "codex", "gemini-cli", "opencode"];
+export const AGENT_ICONS: Record<McpAgentSlug, string> = {
   "claude-code": claudeIcon,
   codex: codexIcon,
+  "gemini-cli": geminiIcon,
+  opencode: opencodeIcon,
 };
 
 /** codex 支持 stdio 与 streamable http；sse MCP 不能给 codex 启用。 */

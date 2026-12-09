@@ -8,7 +8,7 @@ import type { McpServerInfo } from "../../services/api";
 
 const SERVER = (name: string): McpServerInfo => ({
   id: 1, name, transport: "stdio", command: "node", args: [], env: {}, url: "",
-  headers: {}, enabledAgents: [], createdAt: 0, updatedAt: 0,
+  headers: {}, enabledAgents: [], createdAt: 0, updatedAt: 0, description: "",
 });
 
 function Page() {
@@ -39,5 +39,41 @@ describe("McpView plugin origin", () => {
     expect(screen.queryByTestId("mcp-paste")).toBeNull();
     fireEvent.keyDown(screen.getByTestId("mcp-more"), { key: "Enter" });
     expect(screen.getByTestId("mcp-more-paste")).not.toBeNull();
+  });
+});
+
+describe("McpView 数据源接线", () => {
+  beforeEach(() => clearMocks());
+
+  it("配置同步读数显示对账状态与偏差数", async () => {
+    mockIPC((cmd: string) => {
+      if (cmd === "mcp_list") return [SERVER("docs")];
+      if (cmd === "mcp_sync_status") return { ok: false, lastReconciledAt: Date.now() - 3_600_000, drift: [{ name: "docs", agent: "codex", reason: "modified" }] };
+      return null;
+    });
+    render(<Page />);
+    await screen.findByText("docs");
+    await waitFor(() => expect(screen.getByTestId("mcp-sync-value").getAttribute("data-state")).toBe("drift"));
+    expect(screen.getByTestId("mcp-sync-value").getAttribute("data-count")).toBe("1");
+  });
+
+  it("无偏差显示正常", async () => {
+    mockIPC((cmd: string) => {
+      if (cmd === "mcp_list") return [SERVER("docs")];
+      if (cmd === "mcp_sync_status") return { ok: true, lastReconciledAt: null, drift: [] };
+      return null;
+    });
+    render(<Page />);
+    await screen.findByText("docs");
+    await waitFor(() => expect(screen.getByTestId("mcp-sync-value").getAttribute("data-state")).toBe("ok"));
+  });
+
+  it("服务器描述来自 mcp_list.description；四个客户端芯片可点", async () => {
+    mockIPC((cmd: string) => (cmd === "mcp_list" ? [{ ...SERVER("docs"), description: "演示描述 docs" }] : null));
+    render(<Page />);
+    await screen.findByText("docs");
+    expect(screen.getByTestId("mcp-desc-docs").textContent).toBe("演示描述 docs");
+    expect(screen.getByTestId("mcp-toggle-docs-gemini-cli")).toBeTruthy();
+    expect(screen.getByTestId("mcp-toggle-docs-opencode")).toBeTruthy();
   });
 });
