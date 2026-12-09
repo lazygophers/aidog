@@ -62,7 +62,7 @@ pub(super) fn parse_claude_entry(v: &serde_json::Value) -> Option<McpConfigRaw> 
     })
 }
 
-fn json_object_to_map(v: Option<&serde_json::Value>) -> BTreeMap<String, String> {
+pub(super) fn json_object_to_map(v: Option<&serde_json::Value>) -> BTreeMap<String, String> {
     v.and_then(|e| e.as_object())
         .map(|m| {
             m.iter()

@@ -5,6 +5,7 @@ use aidog_db::test_support::test_db;
 
 fn row(name: &str) -> McpServerRow {
     McpServerRow {
+        description: String::new(),
         id: 0,
         name: name.into(),
         transport: "stdio".into(),

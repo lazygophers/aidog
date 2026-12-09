@@ -4,5 +4,6 @@ pub mod about;
 pub mod app_log;
 pub mod auto_update;
 pub mod fs_autocomplete;
+pub mod overview;
 pub mod notification;
 pub mod scheduling;

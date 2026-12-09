@@ -42,7 +42,7 @@ pub struct PlatformQuotaOverviewItem {
 }
 
 /// 代理状态明细（`proxy_status_detail`）。旧命令 `proxy_status`（bool）保持不变。
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../../src/services/api/types/generated/")]
 pub struct ProxyStatusDetail {
     pub running: bool,
@@ -68,4 +68,53 @@ pub struct ProxyLogStatusCounts {
 pub struct StatusErrorCount {
     pub code: i32,
     pub count: u32,
+}
+
+// ── T0c：设置总览 / 更新设置 ──
+
+/// 设置总览里的备份摘要（读 `backup/settings`，不触发 aidog_backup 的版本迁移）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct BackupOverview {
+    pub enabled: bool,
+    /// 上次成功备份，毫秒 Unix；0 = 从未。
+    #[ts(type = "number")]
+    pub last_backup_at: i64,
+    /// 上次错误信息，空 = 无。
+    pub last_backup_error: String,
+}
+
+/// 设置总览（`settings_overview`）：设置页总览卡与提醒条一次取全。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct SettingsOverview {
+    pub proxy: ProxyStatusDetail,
+    pub auto_update_enabled: bool,
+    pub backup: BackupOverview,
+    /// 全局 Claude Code 配置与内置 oss 预设在顶层键上的差异数（值不同、仅一侧有的键各算 1）；未保存过自定义配置 = 0。
+    pub claude_deviation_count: u32,
+    pub platform_count: u32,
+    pub group_count: u32,
+    pub mcp_server_count: u32,
+    /// 已启用的中间件规则数。
+    pub middleware_enabled_count: u32,
+    pub unread_notifications: u32,
+    /// 全局日预算（美元），未设置 = null。
+    pub daily_budget: Option<f64>,
+}
+
+/// 更新设置（`update_settings_get`）：关于页的自动检查开关与版本信息。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct UpdateSettingsInfo {
+    pub auto_update_enabled: bool,
+    pub app_version: String,
+    /// 内核引擎版本 = 本进程内核代码（aidog_core）的版本，桌面内嵌内核时与 app_version 相同。
+    /// 独立安装的内核二进制版本走内核管理接口 `kernel_update_status.current_version`。
+    pub kernel_version: String,
+    /// 上次自动检查更新时刻，毫秒 Unix；从未检查 = null。
+    #[ts(type = "number | null")]
+    pub last_check_at: Option<i64>,
+    /// 检查到、尚未被用户处理的新版本号。
+    pub pending_version: Option<String>,
 }

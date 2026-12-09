@@ -27,6 +27,16 @@ export interface ClaudePluginView {
   left: PluginNote[];
   /** true = Claude Code 自装插件（installed_plugins.json）：启停走 Claude 配置，无部件分发。 */
   external: boolean;
+  /** 已装版本；读不到 = 空串。 */
+  version: string;
+}
+
+/** `plugins_bundle_check_updates` 一项（本机数据比对，不联网）。 */
+export interface ClaudePluginUpdateInfo {
+  name: string;
+  installed: string;
+  latest: string | null;
+  update_available: boolean;
 }
 
 /** 操作结果含插件清单 + 用户改过未撤回的部件 warning。 */
@@ -72,6 +82,7 @@ export const pluginsApi = {
   claudeSetAgents: (name: string, agents: string[]) =>
     invoke<ClaudePluginViewList>("plugins_bundle_set_agents", { name, agents }),
   claudeRemove: (name: string) => invoke<ClaudePluginViewList>("plugins_bundle_remove", { name }),
+  claudeCheckUpdates: () => invoke<ClaudePluginUpdateInfo[]>("plugins_bundle_check_updates"),
   claudeUpdate: (name: string) => invoke<ClaudePluginViewList>("plugins_bundle_update", { name }),
   codexList: () => invoke<CodexPluginsView>("plugins_codex_list"),
   /** pluginId 形如 name@marketplace；返回变更后的列表。 */

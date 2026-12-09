@@ -117,6 +117,8 @@ pub struct PluginView {
     pub left: Vec<Note>,
     /// true = Claude Code 自装的插件（installed_plugins.json），只读展示 + 启停，无部件分发。
     pub external: bool,
+    /// 已装版本（插件自带 `.claude-plugin/plugin.json` 的 version；读不到 = 空串）。
+    pub version: String,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -158,6 +160,34 @@ fn view(p: &Plugin) -> PluginView {
         servers: p.servers.iter().map(|s| s.name.clone()).collect(),
         left: p.left.clone(),
         external: false,
+        version: plugin_dir(&p.name).map(|d| read_plugin_version(&d)).unwrap_or_default(),
+    }
+}
+
+/// 读插件目录里 `.claude-plugin/plugin.json` 的 version；缺文件 / 缺键 / 非字符串 = 空串。
+pub(crate) fn read_plugin_version(dir: &Path) -> String {
+    std::fs::read_to_string(dir.join(".claude-plugin/plugin.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.get("version").and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// 版本比较：按 `.` 切段的数字段逐段比（缺段按 0），任一侧含非数字段则只判「不相等即不同」。
+/// 返回 `latest` 是否比 `installed` 新；installed 为空 = 不可比，false。
+pub(crate) fn version_is_newer(latest: &str, installed: &str) -> bool {
+    if latest.is_empty() || installed.is_empty() || latest == installed {
+        return false;
+    }
+    let nums = |s: &str| -> Option<Vec<u64>> { s.split('.').map(|p| p.parse::<u64>().ok()).collect() };
+    match (nums(latest), nums(installed)) {
+        (Some(mut a), Some(mut b)) => {
+            let n = a.len().max(b.len());
+            a.resize(n, 0);
+            b.resize(n, 0);
+            a > b
+        }
+        _ => true,
     }
 }
 
@@ -1327,6 +1357,7 @@ struct NativePlugin {
     project_path: Option<PathBuf>,
     enabled: bool,
     can_operate: bool,
+    version: String,
 }
 
 fn parse_native_plugins(
@@ -1372,6 +1403,13 @@ fn parse_native_plugins(
             project_path,
             enabled: row.get("enabled").and_then(Value::as_bool).unwrap_or(false),
             can_operate,
+            version: row
+                .get("version")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| read_plugin_version(Path::new(
+                    row.get("installPath").and_then(Value::as_str).unwrap_or_default(),
+                ))),
         });
     }
     out.sort_by(|a, b| (&a.id, &a.scope, &a.project_path).cmp(&(&b.id, &b.scope, &b.project_path)));
@@ -1420,6 +1458,7 @@ async fn native_views(
             servers: Vec::new(),
             left: Vec::new(),
             external: true,
+            version: p.version,
         })
         .collect())
 }
@@ -1580,6 +1619,73 @@ async fn plugins_remove_impl(db: &aidog_db::Db, name: &str) -> Result<PluginView
         plugins: rows.iter().map(view).collect(),
         warnings,
     })
+}
+
+/// 单个插件的更新检查结果（`plugins_bundle_check_updates`）。
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct PluginUpdateInfo {
+    pub name: String,
+    pub installed: String,
+    /// 本机已知的最新版本；查不到来源 = None。
+    pub latest: Option<String>,
+    pub update_available: bool,
+}
+
+/// 原生插件 id 形如 `name@marketplace`：在 `<claude>/plugins/marketplaces/<marketplace>/.claude-plugin/marketplace.json`
+/// 里按 name 找条目的 version。只读本机已缓存的市场清单（不联网；清单新旧取决于 Claude Code 上次刷新）。
+pub(crate) fn marketplace_latest(claude: &Path, id: &str) -> Option<String> {
+    let (name, market) = id.split_once('@')?;
+    let path = claude
+        .join("plugins/marketplaces")
+        .join(market)
+        .join(".claude-plugin/marketplace.json");
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    v.get("plugins")?
+        .as_array()?
+        .iter()
+        .find(|p| p.get("name").and_then(Value::as_str) == Some(name))?
+        .get("version")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+fn update_info(name: String, installed: String, latest: Option<String>) -> PluginUpdateInfo {
+    let update_available = latest.as_deref().is_some_and(|l| version_is_newer(l, &installed));
+    PluginUpdateInfo { name, installed, latest, update_available }
+}
+
+async fn check_updates_impl(
+    db: &aidog_db::Db,
+    mode: &CliMode,
+    project: Option<&Path>,
+) -> Result<Vec<PluginUpdateInfo>, String> {
+    let mut out = Vec::new();
+    // aidog 分发的插件：来源是本机目录时，来源目录当前的 version 即「最新」；git 来源本机查不到，latest = None。
+    for p in load(db).await {
+        let installed = plugin_dir(&p.name).map(|d| read_plugin_version(&d)).unwrap_or_default();
+        let src = Path::new(&p.source);
+        let latest = src.is_dir().then(|| {
+            let root = p.pick.as_deref().map(|n| src.join(n));
+            let dir = root.filter(|r| r.join(".claude-plugin/plugin.json").exists()).unwrap_or_else(|| src.to_path_buf());
+            read_plugin_version(&dir)
+        });
+        out.push(update_info(p.name, installed, latest.filter(|v| !v.is_empty())));
+    }
+    let claude = claude_dir().ok();
+    for p in native_plugins(mode, project).await? {
+        let latest = claude.as_deref().and_then(|c| marketplace_latest(c, &p.id));
+        out.push(update_info(p.id, p.version, latest));
+    }
+    Ok(out)
+}
+
+crate::tauri_command! {
+    /// 检查已装插件是否有更新（只读本机数据，不联网）：aidog 分发的本地来源插件比对来源目录版本，
+    /// Claude Code 原生插件比对已缓存的市场清单版本。返回 [{name, installed, latest, updateAvailable}]。
+    pub async fn plugins_bundle_check_updates() -> Result<Vec<PluginUpdateInfo>, String> {
+        let project = std::env::current_dir().ok();
+        check_updates_impl(aidog_ctx::db(), &CliMode::Real, project.as_deref()).await
+    }
 }
 
 crate::tauri_command! {

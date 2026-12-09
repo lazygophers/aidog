@@ -35,7 +35,10 @@ pub(crate) fn init(conn: &Connection) -> rusqlite::Result<()> {
         id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL,
         rule_id INTEGER NOT NULL, rule_name TEXT NOT NULL, created_at INTEGER NOT NULL,
         expires_at INTEGER NOT NULL, UNIQUE(request_id, rule_id));
-        CREATE INDEX IF NOT EXISTS redaction_fixed_expiry ON redaction_fixed(expires_at);",
+        CREATE INDEX IF NOT EXISTS redaction_fixed_expiry ON redaction_fixed(expires_at);
+        CREATE TABLE IF NOT EXISTS middleware_hit_stat (
+        rule_id INTEGER NOT NULL, month TEXT NOT NULL, rule_name TEXT NOT NULL,
+        hits INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(rule_id, month));",
     )
 }
 
@@ -136,9 +139,48 @@ pub async fn redaction_record_fixed(
     now: i64,
 ) -> Result<(), String> {
     db.10.call(move |conn| -> rusqlite::Result<()> {
-        conn.execute("INSERT OR IGNORE INTO redaction_fixed(request_id,rule_id,rule_name,created_at,expires_at) VALUES(?1,?2,?3,?4,?5)", params![request_id, rule_id, rule_name, now, now.saturating_add(TTL)])?;
+        let n = conn.execute("INSERT OR IGNORE INTO redaction_fixed(request_id,rule_id,rule_name,created_at,expires_at) VALUES(?1,?2,?3,?4,?5)", params![request_id, rule_id, rule_name, now, now.saturating_add(TTL)])?;
+        // 命中计数（迁移 20261128-02，redaction.db 内 CREATE IF NOT EXISTS）：同请求同规则只在首次插入时 +1。
+        if n > 0 {
+            conn.execute(
+                "INSERT INTO middleware_hit_stat(rule_id,month,rule_name,hits) VALUES(?1,?2,?3,1) \
+                 ON CONFLICT(rule_id,month) DO UPDATE SET hits=hits+1, rule_name=excluded.rule_name",
+                params![rule_id, local_month_key(now.saturating_mul(1000)), rule_name],
+            )?;
+        }
         Ok(())
     }).await.map_err(|e| format!("redaction fixed: {e}"))
+}
+
+/// 本地时区 `YYYY-MM`（毫秒时间戳）。
+pub fn local_month_key(ms: i64) -> String {
+    use chrono::{Local, TimeZone};
+    Local.timestamp_millis_opt(ms).single().map(|d| d.format("%Y-%m").to_string()).unwrap_or_default()
+}
+
+/// 本地时区当月 1 日 0 点的毫秒戳。
+pub fn local_month_start_ms(ms: i64) -> i64 {
+    use chrono::{Datelike, Local, TimeZone};
+    let Some(d) = Local.timestamp_millis_opt(ms).single() else { return ms };
+    Local
+        .with_ymd_and_hms(d.year(), d.month(), 1, 0, 0, 0)
+        .earliest()
+        .map(|s| s.timestamp_millis())
+        .unwrap_or(ms)
+}
+
+/// 某月（`YYYY-MM`）各规则固定遮罩命中数，按命中数降序。
+pub async fn redaction_month_hits(db: &Db, month: String) -> Result<Vec<crate::models::MiddlewareRuleHit>, String> {
+    db.10.call(move |conn| {
+        let mut stmt = conn.prepare("SELECT rule_id,rule_name,hits FROM middleware_hit_stat WHERE month=?1 ORDER BY hits DESC, rule_id")?;
+        stmt.query_map(params![month], |r| Ok(crate::models::MiddlewareRuleHit { rule_id: r.get(0)?, rule_name: r.get(1)?, hits: r.get(2)? }))?.collect()
+    }).await.map_err(|e| format!("redaction month hits: {e}"))
+}
+
+/// 未过期的可还原占位符数。
+pub async fn redaction_active_count(db: &Db, now: i64) -> Result<i64, String> {
+    db.10.call(move |conn| conn.query_row("SELECT COUNT(*) FROM redaction_mapping WHERE expires_at>?1", params![now], |r| r.get(0)))
+        .await.map_err(|e| format!("redaction active count: {e}"))
 }
 
 pub async fn redaction_list_fixed(

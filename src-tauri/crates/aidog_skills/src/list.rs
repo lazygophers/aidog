@@ -120,6 +120,11 @@ fn agent_global_skills_dir(agent: SkillAgent) -> Option<PathBuf> {
             }
             dirs::home_dir().map(|h| h.join(".codex").join("skills"))
         }
+        // npx skills CLI 的 agents 表：gemini-cli → ~/.gemini/skills；opencode → ~/.config/opencode/skills。
+        SkillAgent::GeminiCli => dirs::home_dir().map(|h| h.join(".gemini").join("skills")),
+        SkillAgent::OpenCode => {
+            dirs::home_dir().map(|h| h.join(".config").join("opencode").join("skills"))
+        }
     }
 }
 

@@ -6,7 +6,12 @@ fn var(key: &str, value: &str) -> Variable {
     Variable {
         key: key.into(),
         value: value.into(),
+        clients: vec![],
     }
+}
+
+fn var_for(key: &str, value: &str, clients: &[&str]) -> Variable {
+    Variable { clients: clients.iter().map(|c| c.to_string()).collect(), ..var(key, value) }
 }
 
 fn applied(before: Option<&str>, after: &str) -> VarApplied {
@@ -172,4 +177,45 @@ fn codex_apply_refuses_invalid_toml_and_invalid_variable_names() {
         )
         .is_err()
     );
+}
+
+// ── T0c：按客户端 / 变更历史 ──
+
+#[test]
+fn clients_empty_means_both_and_unknown_client_is_rejected() {
+    let both = var("A", "1");
+    assert!(applies_to(&both, "claude_code") && applies_to(&both, "codex"));
+    let only = var_for("A", "1", &["codex"]);
+    assert!(applies_to(&only, "codex") && !applies_to(&only, "claude_code"));
+    assert!(validate(&only).is_ok());
+    assert!(validate(&var_for("A", "1", &["gemini_cli"])).is_err());
+    // 旧数据（无 clients 键）能反序列化为「两边都生效」。
+    let old: Variable = serde_json::from_str(r#"{"key":"A","value":"1"}"#).unwrap();
+    assert!(old.clients.is_empty());
+}
+
+#[test]
+fn diff_variables_lists_key_level_changes_without_values() {
+    let prev = vec![var("KEEP", "1"), var("EDIT", "old"), var("GONE", "x"), var_for("SCOPE", "s", &["codex"])];
+    let next = vec![var("KEEP", "1"), var("EDIT", "new"), var("NEW", "n"), var_for("SCOPE", "s", &["claude_code"])];
+    let d = diff_variables(&prev, &next);
+    let get = |k: &str| d.iter().find(|c| c.key == k).map(|c| (c.kind.as_str(), c.clients.clone()));
+    assert_eq!(get("KEEP"), None);
+    assert_eq!(get("EDIT"), Some(("changed", vec!["claude_code".to_string(), "codex".to_string()])));
+    assert_eq!(get("NEW"), Some(("added", vec!["claude_code".to_string(), "codex".to_string()])));
+    assert_eq!(get("GONE"), Some(("removed", vec![])));
+    assert_eq!(get("SCOPE"), Some(("scope", vec!["claude_code".to_string()])));
+    let json = serde_json::to_string(&d).unwrap();
+    assert!(!json.contains("old") && !json.contains("new\""), "历史不含变量值: {json}");
+}
+
+#[tokio::test]
+async fn history_is_newest_first_and_capped() {
+    let db = aidog_db::test_support::test_db().await;
+    for i in 0..(HISTORY_CAP + 5) {
+        push_history(&db, VariablesHistoryEntry { at_ms: i as i64, changes: vec![], written: vec![] }).await;
+    }
+    let list = load_history(&db).await;
+    assert_eq!(list.len(), HISTORY_CAP);
+    assert_eq!(list[0].at_ms, (HISTORY_CAP + 4) as i64);
 }

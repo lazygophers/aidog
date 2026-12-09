@@ -80,7 +80,7 @@ export interface PlatformErrorStatus {
 // ─── 2. camelCase DTO（跨层 snake_case 硬约束下的唯一例外）──────────────
 // 以下均对应 Rust `#[serde(rename_all = "camelCase")]` 结构（mcp.rs / cc-switch 导入 / codex 解析），禁加 #[derive(TS)]（会与 snake_case 契约冲突），维持手写。
 
-export type McpAgentSlug = "claude-code" | "codex";
+export type McpAgentSlug = "claude-code" | "codex" | "gemini-cli" | "opencode";
 
 /** MCP 传输类型。 */
 export type McpTransport = "stdio" | "http" | "sse";
@@ -103,6 +103,8 @@ export interface McpServerInfo {
   enabledAgents: McpAgentSlug[];
   createdAt: number;
   updatedAt: number;
+  /** 服务器描述；未填 = 空串。 */
+  description: string;
 }
 
 /** 扫描结果项（claude.json + codex config.toml 去重合并）。 */
@@ -411,7 +413,37 @@ export interface PlatformQuota {
   newapi_user_id?: string;
 }
 
-export type SkillAgent = "claude" | "codex";
+export type SkillAgent = "claude" | "codex" | "gemini-cli" | "opencode";
+
+/** `skills_check_updates` 返回（Rust `SkillsUpdateCheck`，snake_case）。 */
+export interface SkillsUpdateCheck {
+  /** `npx skills check` 退出码为 0。 */
+  ok: boolean;
+  /** 有新版本的已装 skill 名。 */
+  updates: string[];
+  /** 来源仓库里新增、本机还没装的 skill 名。 */
+  new_available: string[];
+  /** 命令原始输出。 */
+  raw: string;
+  /** 失败原因（stderr）。 */
+  error: string;
+}
+
+/** `mcp_sync_status` 的一条偏差（Rust `McpDrift`）。 */
+export interface McpDrift {
+  name: string;
+  agent: McpAgentSlug;
+  reason: "missing" | "modified";
+}
+
+/** `mcp_sync_status` 返回（Rust `McpSyncStatus`，camelCase）。 */
+export interface McpSyncStatus {
+  /** 无偏差 = true。 */
+  ok: boolean;
+  /** 上次对账（mcp_resync）完成时刻，毫秒；从未对账 = null。 */
+  lastReconciledAt: number | null;
+  drift: McpDrift[];
+}
 
 /**
  * 安装 scope（Rust 端 #[serde(tag = "kind")] 内部 tag 枚举）。

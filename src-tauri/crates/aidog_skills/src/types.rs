@@ -29,6 +29,10 @@ impl SkillScope {
 pub enum SkillAgent {
     Claude,
     Codex,
+    #[serde(rename = "gemini-cli")]
+    GeminiCli,
+    #[serde(rename = "opencode")]
+    OpenCode,
 }
 
 impl SkillAgent {
@@ -38,12 +42,14 @@ impl SkillAgent {
         match self {
             SkillAgent::Claude => "claude-code",
             SkillAgent::Codex => "codex",
+            SkillAgent::GeminiCli => "gemini-cli",
+            SkillAgent::OpenCode => "opencode",
         }
     }
 
-    /// 目标 agent 全集（UI 仅显示 claude/codex 两个）。
-    pub(super) fn all() -> [SkillAgent; 2] {
-        [SkillAgent::Claude, SkillAgent::Codex]
+    /// 目标 agent 全集（启用状态探测用）。
+    pub(super) fn all() -> [SkillAgent; 4] {
+        [SkillAgent::Claude, SkillAgent::Codex, SkillAgent::GeminiCli, SkillAgent::OpenCode]
     }
 }
 
@@ -104,6 +110,21 @@ pub struct CatalogEntry {
     pub description: Option<String>,
     /// 来源仓库 URL。
     pub repo_url: Option<String>,
+}
+
+/// 更新检查结果（`skills_check_updates`）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SkillsUpdateCheck {
+    /// 命令退出码为 0。
+    pub ok: bool,
+    /// 有新版本的已装 skill 名。
+    pub updates: Vec<String>,
+    /// 来源仓库里新增、本机还没装的 skill 名。
+    pub new_available: Vec<String>,
+    /// 命令原始输出（stdout）。
+    pub raw: String,
+    /// 命令 stderr（失败原因）。
+    pub error: String,
 }
 
 /// 写操作（install/update/remove）结果。

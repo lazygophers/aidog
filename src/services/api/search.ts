@@ -14,7 +14,19 @@ export type SearchSource = {
   billing: "per_request" | "free";
 };
 
+/** 搜索来源近 7 天命中率 / 耗时（后端 `search_source_stats`）。 */
+export type SearchSourceStat = {
+  id: string;
+  calls_7d: number;
+  /** 无错误且返回条数 > 0 的次数 / 调用次数；无调用 = null。 */
+  hit_rate_7d: number | null;
+  /** 成功调用耗时中位数（毫秒）；无成功调用 = null。 */
+  p50_ms: number | null;
+};
+
 export const searchApi = {
+  /** 各来源近 7 天命中率与耗时中位数（顺序同 sources）。 */
+  sourceStats: () => invoke<SearchSourceStat[]>("search_source_stats"),
   /** 全部搜索来源：key 服务在前，免 key 引擎在后。 */
   sources: () => invoke<SearchSource[]>("search_sources"),
   /** 手动拉取一次 searx.space 公共实例列表（用户点按钮才调用，不自动）。 */

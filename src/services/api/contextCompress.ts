@@ -16,9 +16,18 @@ export interface ContextCompressStatus {
   sqz_enabled: boolean;
   /** 缺的项：hook:<事件> / self:<agent> / wrap:<agent>:<名称>。 */
   sqz_missing: string[];
+  /** Claude Code 侧 sqz 项齐全。 */
+  sqz_claude: boolean;
+  /** Codex 侧 sqz 项齐全；Codex 目录不存在 = false。 */
+  sqz_codex: boolean;
+  /** `context-mode --version`；未安装 = null。 */
+  context_mode_version: string | null;
 }
 
-export type CompressTool = "rtk" | "sqz";
+export type CompressTool = "rtk" | "sqz" | "context-mode";
+
+/** RTK 按客户端开关的目标。 */
+export type RtkClient = "claude_code" | "codex";
 
 /** RTK 双侧开关结果：一侧失败时错误单独回传，另一侧状态照实。 */
 export interface RtkSetResult {
@@ -105,5 +114,8 @@ export const contextCompressApi = {
   contextModeSessions: () => invoke<ContextModeSessionRatio[]>("context_mode_sessions"),
   install: (tool: CompressTool) => invoke<ContextCompressStatus>("context_compress_install", { tool }),
   setRtk: (on: boolean) => invoke<RtkSetResult>("context_compress_rtk_set", { on }),
+  /** RTK 按客户端开关：只动所选一侧。 */
+  setRtkClient: (client: RtkClient, on: boolean) =>
+    invoke<RtkSetResult>("context_compress_rtk_set_client", { client, on }),
   setSqz: (on: boolean) => invoke<ContextCompressStatus>("context_compress_sqz_set", { on }),
 };

@@ -165,6 +165,8 @@ fn agent_slug(a: SkillAgent) -> &'static str {
     match a {
         SkillAgent::Claude => "claude-code",
         SkillAgent::Codex => "codex",
+        SkillAgent::GeminiCli => "gemini-cli",
+        SkillAgent::OpenCode => "opencode",
     }
 }
 
@@ -172,6 +174,8 @@ fn a_display(a: SkillAgent) -> &'static str {
     match a {
         SkillAgent::Claude => "Claude Code",
         SkillAgent::Codex => "Codex",
+        SkillAgent::GeminiCli => "Gemini CLI",
+        SkillAgent::OpenCode => "OpenCode",
     }
 }
 
@@ -179,6 +183,8 @@ fn parse_agent(display: &str) -> Option<SkillAgent> {
     match display {
         "Claude Code" => Some(SkillAgent::Claude),
         "Codex" => Some(SkillAgent::Codex),
+        "Gemini CLI" => Some(SkillAgent::GeminiCli),
+        "OpenCode" => Some(SkillAgent::OpenCode),
         _ => None,
     }
 }

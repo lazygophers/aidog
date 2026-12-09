@@ -147,6 +147,19 @@ crate::tauri_command! {
 }
 
 crate::tauri_command! {
+    /// 检查已装 skills 的可更新项（`npx skills check [-g]`，只读、联网、可能较慢）：
+    /// {ok, updates:[有新版本的 skill 名], newAvailable:[来源里可新装的 skill 名], raw, error}。尊重上游代理。
+    pub async fn skills_check_updates(scope: SkillScope) -> Result<gateway::skills::SkillsUpdateCheck, String> {
+        let db = aidog_ctx::db();
+        let proxy = skills_proxy_url(db).await;
+        // 子进程联网 + 阻塞等待，放进阻塞线程池，避免占住异步执行器。
+        tokio::task::spawn_blocking(move || gateway::skills::check_updates(&scope, proxy.as_deref()))
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+crate::tauri_command! {
     /// 一键卸载当前 scope 下所有平台所有 skills（破坏性，前端二次确认）。
     pub async fn skills_uninstall_all( scope: SkillScope) -> Result<SkillsOpResult, String> {
     let db = aidog_ctx::db();

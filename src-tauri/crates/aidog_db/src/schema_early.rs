@@ -88,6 +88,12 @@ CREATE TABLE IF NOT EXISTS setting (
                        updated_at     INTEGER NOT NULL
                      );",
     )?;
+    // Migration 20261128-01（UI 数据源 T0c）：mcp_server 加 description（服务器描述，缺省空串）。
+    // ALTER 重复执行报 duplicate column 被吞，幂等。
+    let _ = conn.execute(
+        "ALTER TABLE mcp_server ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+        [],
+    );
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 // mcp.ts — 从 services/api.ts 拆出（arch-redesign）；纯移动，零逻辑变更。
 
 import { invoke } from "../transport";
-import type { McpAgentSlug, McpServerInfo, McpScanItem, McpImportPayload, McpImportReport, McpUpdatePayload, McpRecommendedEntry, McpSelfInstallReport } from "./types";
+import type { McpAgentSlug, McpServerInfo, McpSyncStatus, McpScanItem, McpImportPayload, McpImportReport, McpUpdatePayload, McpRecommendedEntry, McpSelfInstallReport } from "./types";
 
 export const mcpApi = {
   /** 列出 DB 中所有 MCP（env/headers 脱敏）。 */
@@ -27,6 +27,11 @@ export const mcpApi = {
   delete: (name: string) => invoke<void>("mcp_delete", { name }),
   /** 重新同步全部：从 DB 全量重写所有 enabled agent 配置（修复外部污染如 env:null）。 */
   resync: () => invoke<number>("mcp_resync"),
+  /** 配置同步状态：DB 与各 agent 配置文件逐条比对（只读）+ 上次对账时刻。 */
+  syncStatus: () => invoke<McpSyncStatus>("mcp_sync_status"),
+  /** 设置服务器描述（空串 = 清除）。 */
+  setDescription: (name: string, description: string) =>
+    invoke<void>("mcp_set_description", { name, description }),
   /** 导出单 MCP 可分享对象（claude.json 协议 {mcpServers:{name:entry}}，明文 env/headers）。 */
   shareExport: (name: string) =>
     invoke<Record<string, unknown>>("mcp_share_export", { name }),

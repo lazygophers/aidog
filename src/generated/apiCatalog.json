@@ -798,6 +798,24 @@
       "returns": "RtkSetResult"
     },
     {
+      "name": "context_compress_rtk_set_client",
+      "category": "ai_tools",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "client",
+          "type": "String"
+        },
+        {
+          "name": "on",
+          "type": "bool"
+        }
+      ],
+      "returns": "RtkSetResult"
+    },
+    {
       "name": "context_compress_sqz_set",
       "category": "ai_tools",
       "kind": "mutating",
@@ -1648,6 +1666,24 @@
       "returns": "()"
     },
     {
+      "name": "mcp_set_description",
+      "category": "ai_tools",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "name",
+          "type": "String"
+        },
+        {
+          "name": "description",
+          "type": "String"
+        }
+      ],
+      "returns": "()"
+    },
+    {
       "name": "mcp_share_export",
       "category": "ai_tools",
       "kind": "readonly",
@@ -1660,6 +1696,15 @@
         }
       ],
       "returns": "serde_json::Value"
+    },
+    {
+      "name": "mcp_sync_status",
+      "category": "ai_tools",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "gateway::mcp::McpSyncStatus"
     },
     {
       "name": "mcp_tools_settings_get",
@@ -1786,6 +1831,15 @@
       "returns": "MiddlewareRule"
     },
     {
+      "name": "middleware_rule_hits",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<aidog_db::models::MiddlewareRuleHit>"
+    },
+    {
       "name": "middleware_settings_get",
       "category": "proxy",
       "kind": "readonly",
@@ -1807,6 +1861,15 @@
         }
       ],
       "returns": "()"
+    },
+    {
+      "name": "middleware_stats",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "aidog_db::models::MiddlewareStats"
     },
     {
       "name": "middleware_try",
@@ -3023,6 +3086,15 @@
       "returns": "Vec<update_check::PluginUpdateInfo>"
     },
     {
+      "name": "plugins_bundle_check_updates",
+      "category": "ai_tools",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<PluginUpdateInfo>"
+    },
+    {
       "name": "plugins_bundle_install",
       "category": "ai_tools",
       "kind": "mutating",
@@ -3813,6 +3885,15 @@
       "returns": "f64"
     },
     {
+      "name": "search_source_stats",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<SearchSourceStat>"
+    },
+    {
       "name": "search_sources",
       "category": "proxy",
       "kind": "readonly",
@@ -4033,6 +4114,15 @@
       "returns": "Vec<String>"
     },
     {
+      "name": "settings_overview",
+      "category": "system",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "SettingsOverview"
+    },
+    {
       "name": "settings_preset_list",
       "category": "presets",
       "kind": "readonly",
@@ -4169,6 +4259,20 @@
       "desktopOnly": false,
       "params": [],
       "returns": "SkillsEnv"
+    },
+    {
+      "name": "skills_check_updates",
+      "category": "ai_tools",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "scope",
+          "type": "SkillScope"
+        }
+      ],
+      "returns": "gateway::skills::SkillsUpdateCheck"
     },
     {
       "name": "skills_disable",
@@ -4727,6 +4831,24 @@
       "desktopOnly": false,
       "params": [],
       "returns": "aidog_stats::TodayStats"
+    },
+    {
+      "name": "update_settings_get",
+      "category": "system",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "UpdateSettingsInfo"
+    },
+    {
+      "name": "variables_history",
+      "category": "ai_tools",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<VariablesHistoryEntry>"
     },
     {
       "name": "variables_save",

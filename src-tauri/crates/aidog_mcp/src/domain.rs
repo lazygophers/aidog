@@ -7,7 +7,7 @@ use super::backend_for;
 use super::mask::{mask_env, merge_masked};
 use super::types::{
     ImportReport, McpAgent, McpConfigRaw, McpImportPayload, McpScanItem, McpServerInfo,
-    McpServerRow, McpTransport, McpUpdatePayload,
+    McpDrift, McpServerRow, McpSyncStatus, McpTransport, McpUpdatePayload,
 };
 use crate::store;
 use aidog_db::{Db, now};
@@ -99,6 +99,7 @@ pub async fn import_items(db: &Db, items: Vec<McpImportPayload>) -> Result<Impor
         };
         let now = now();
         let row = McpServerRow {
+            description: String::new(),
             id: 0,
             name: item.name.clone(),
             transport: cfg.transport.as_str().to_string(),
@@ -161,6 +162,7 @@ pub async fn import_pasted(db: &Db, json: &str) -> Result<ImportReport, String> 
         }
         let now = now();
         let row = McpServerRow {
+            description: String::new(),
             id: 0,
             name: name.clone(),
             transport: cfg.transport.as_str().to_string(),
@@ -283,6 +285,7 @@ pub async fn add_server(db: &Db, payload: McpUpdatePayload) -> Result<McpServerI
     };
     let now = now();
     let row = McpServerRow {
+        description: String::new(),
         id: 0,
         name: name.clone(),
         transport: transport.as_str().to_string(),
@@ -380,7 +383,64 @@ pub async fn resync_all(db: &Db) -> Result<usize, String> {
             }
         }
     }
+    // 对账完成时刻（毫秒）；设置页「上次对账」读它。写失败只告警，不影响返回的重写条数。
+    if let Err(e) = aidog_db::set_setting(
+        db,
+        aidog_db::models::SetSettingInput {
+            scope: SYNC_SCOPE.into(),
+            key: SYNC_KEY.into(),
+            value: serde_json::json!(now()),
+        },
+    )
+    .await
+    {
+        tracing::warn!(error = %e, "mcp resync: persist last_reconciled_at failed");
+    }
     Ok(count)
+}
+
+const SYNC_SCOPE: &str = "mcp";
+const SYNC_KEY: &str = "last_reconciled_at";
+
+/// 两份配置在「该 transport 实际落盘的字段」上是否一致：stdio 比 command / args / env，
+/// 远程比 url / headers；远程里 http 与 sse 互认（OpenCode 读回恒为 http）。
+fn same_cfg(a: &McpConfigRaw, b: &McpConfigRaw) -> bool {
+    match (a.transport == McpTransport::Stdio, b.transport == McpTransport::Stdio) {
+        (true, true) => a.command == b.command && a.args == b.args && a.env == b.env,
+        (false, false) => a.url == b.url && a.headers == b.headers,
+        _ => false,
+    }
+}
+
+/// 配置同步状态：DB 里每个「启用到某 agent」的条目与该 agent 配置文件实际内容逐条比对。
+/// 只读，不写任何配置；`last_reconciled_at` 为上次 `resync_all` 完成时刻（毫秒，未对账过 = None）。
+pub async fn sync_status(db: &Db) -> Result<McpSyncStatus, String> {
+    let rows = store::list_mcp_servers(db).await?;
+    let mut drift = Vec::new();
+    for row in rows {
+        let want = row.to_raw_cfg();
+        for agent in row.enabled_set() {
+            let entries = backend_for(agent).read_all().unwrap_or_default();
+            let reason = match entries.iter().find(|(n, _)| n == &row.name) {
+                None => Some("missing"),
+                Some((_, got)) if !same_cfg(&want, got) => Some("modified"),
+                Some(_) => None,
+            };
+            if let Some(reason) = reason {
+                drift.push(McpDrift {
+                    name: row.name.clone(),
+                    agent: agent.slug().to_string(),
+                    reason: reason.to_string(),
+                });
+            }
+        }
+    }
+    let last_reconciled_at = aidog_db::get_setting(db, SYNC_SCOPE, SYNC_KEY)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_i64());
+    Ok(McpSyncStatus { ok: drift.is_empty(), last_reconciled_at, drift })
 }
 
 /// 编辑 MCP：全字段更新（含改名 / transport 切换）+ 同步 enabled agent 配置。
@@ -477,6 +537,7 @@ pub async fn update_server(
     let enabled_csv = kept.iter().map(|a| a.slug()).collect::<Vec<_>>().join(",");
     let now = now();
     let row = McpServerRow {
+        description: old.description.clone(),
         id: old.id,
         name: payload.name,
         transport: new_transport.as_str().to_string(),

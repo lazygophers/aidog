@@ -9,6 +9,8 @@
 //! Agent 配置后端：
 //! - ClaudeCode: `~/.claude.json` 的 `mcpServers`（JSON object）
 //! - Codex: `~/.codex/config.toml` 的 `[mcp_servers.<name>]`（TOML，stdio + streamable http）
+//! - GeminiCli: `~/.gemini/settings.json` 的 `mcpServers`（JSON object，`httpUrl` = HTTP、`url` = SSE）
+//! - OpenCode: `~/.config/opencode/opencode.json` 的 `mcp`（JSON object，local / remote）
 //!
 //! 敏感：env/headers 可能含 token/key/secret，前端展示经 `mask_env` 脱敏（`***`），
 //! DB 存原值，写 agent 配置用原值（非脱敏值）。
@@ -22,6 +24,8 @@
 
 mod backend_claude;
 mod backend_codex;
+mod backend_gemini;
+mod backend_opencode;
 mod bundle;
 pub mod cfgwrite;
 mod domain;
@@ -36,12 +40,14 @@ mod test_cfgwrite;
 
 use backend_claude::ClaudeCodeBackend;
 use backend_codex::CodexBackend;
+use backend_gemini::GeminiBackend;
+use backend_opencode::OpenCodeBackend;
 
 // 对外路径保持 `gateway::mcp::X` 不变。
 pub use bundle::mark_bundle_entry;
 pub use domain::{
     add_server, delete_server, import_items, import_pasted, resync_all, scan_all,
-    set_agent_enabled, share_server, update_server,
+    set_agent_enabled, share_server, sync_status, update_server,
 };
 // `mask_env` / `McpTransport` 为对外公共 API（保留 `gateway::mcp::X` 路径），
 // 当前 crate 内无外部引用点，allow 抑制未用 re-export 告警。
@@ -50,8 +56,8 @@ pub use mask::mask_env;
 pub use recommended::{RecommendedEntry, RecommendedManifest, bundled_mcp_recommended};
 #[allow(unused_imports)]
 pub use types::{
-    ImportReport, McpAgent, McpConfigRaw, McpImportPayload, McpScanItem, McpServerInfo,
-    McpServerRow, McpTransport, McpUpdatePayload,
+    ImportReport, McpAgent, McpConfigRaw, McpDrift, McpImportPayload, McpScanItem, McpServerInfo,
+    McpServerRow, McpSyncStatus, McpTransport, McpUpdatePayload,
 };
 
 // ─── agent 配置后端 trait ───────────────────────────────────
@@ -71,6 +77,8 @@ pub(crate) fn backend_for(agent: McpAgent) -> Box<dyn McpAgentBackend> {
     match agent {
         McpAgent::ClaudeCode => Box::new(ClaudeCodeBackend),
         McpAgent::Codex => Box::new(CodexBackend),
+        McpAgent::GeminiCli => Box::new(GeminiBackend),
+        McpAgent::OpenCode => Box::new(OpenCodeBackend),
     }
 }
 

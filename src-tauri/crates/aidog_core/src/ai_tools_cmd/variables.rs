@@ -13,6 +13,64 @@ use serde_json::{Map, Value};
 pub struct Variable {
     pub key: String,
     pub value: String,
+    /// 生效的客户端（`claude_code` / `codex`）；空 = 两边都生效（旧数据缺省，向后兼容）。
+    #[serde(default)]
+    pub clients: Vec<String>,
+}
+
+const CLIENTS: [&str; 2] = ["claude_code", "codex"];
+
+/// 该变量是否作用于 `client`。
+fn applies_to(v: &Variable, client: &str) -> bool {
+    v.clients.is_empty() || v.clients.iter().any(|c| c == client)
+}
+
+/// 变更历史条目（只记键名与作用范围，**不记值**——变量值可能是密钥）。
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct VariablesHistoryEntry {
+    /// 毫秒 Unix。
+    pub at_ms: i64,
+    pub changes: Vec<VariableChange>,
+    /// 本次保存实际写到的客户端配置（值有变化才算写出）。
+    pub written: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct VariableChange {
+    pub key: String,
+    /// added / changed / removed / scope（只改了作用客户端）。
+    pub kind: String,
+    /// 变更后作用的客户端；removed 为空。
+    pub clients: Vec<String>,
+}
+
+const HISTORY_KEY: &str = "variables_history";
+const HISTORY_CAP: usize = 50;
+
+/// 纯函数：对比保存前后两份变量，列出键级变更（按键名排序，值不外泄）。
+pub(crate) fn diff_variables(prev: &[Variable], next: &[Variable]) -> Vec<VariableChange> {
+    let norm = |v: &Variable| -> Vec<String> {
+        CLIENTS.iter().filter(|c| applies_to(v, c)).map(|c| c.to_string()).collect()
+    };
+    let mut out = Vec::new();
+    let mut keys: Vec<&str> = prev.iter().chain(next).map(|v| v.key.as_str()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    for k in keys {
+        let (p, n) = (prev.iter().find(|v| v.key == k), next.iter().find(|v| v.key == k));
+        match (p, n) {
+            (None, Some(n)) => out.push(VariableChange { key: k.into(), kind: "added".into(), clients: norm(n) }),
+            (Some(_), None) => out.push(VariableChange { key: k.into(), kind: "removed".into(), clients: vec![] }),
+            (Some(p), Some(n)) if p.value != n.value => {
+                out.push(VariableChange { key: k.into(), kind: "changed".into(), clients: norm(n) })
+            }
+            (Some(p), Some(n)) if norm(p) != norm(n) => {
+                out.push(VariableChange { key: k.into(), kind: "scope".into(), clients: norm(n) })
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// 单变量 own-write 账本：before = aidog 覆盖前该键的值（None = 原先不存在），
@@ -42,6 +100,9 @@ fn valid_key(key: &str) -> bool {
 fn validate(v: &Variable) -> Result<(), String> {
     if !valid_key(&v.key) || v.value.len() > 8192 {
         return Err(format!("invalid environment variable: {}", v.key));
+    }
+    if let Some(c) = v.clients.iter().find(|c| !CLIENTS.contains(&c.as_str())) {
+        return Err(format!("unknown client for {}: {c}", v.key));
     }
     Ok(())
 }
@@ -311,6 +372,12 @@ crate::tauri_command! {
         for v in &variables {
             validate(v)?;
         }
+        let prev: Vec<Variable> = db::get_setting(db, "global", VARIABLES_KEY)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
         db::set_setting(db, SetSettingInput {
             scope: "global".into(),
             key: VARIABLES_KEY.into(),
@@ -318,12 +385,15 @@ crate::tauri_command! {
         })
         .await
         .map(|_| ())?;
+        let mut written: Vec<String> = Vec::new();
 
         // Claude Code：全局配置 env，写完走与设置页相同的分组同步。
+        let claude_vars: Vec<Variable> = variables.iter().filter(|v| applies_to(v, "claude_code")).cloned().collect();
         let cfg = claude_cfg(db).await;
         let ledger = load_ledger(db, CLAUDE_APPLIED_KEY).await;
         let env = cfg.get("env").and_then(Value::as_object).cloned().unwrap_or_default();
-        let (env, claude_next) = env_apply(env, &ledger, &variables)?;
+        let (env, claude_next) = env_apply(env, &ledger, &claude_vars)?;
+        let before_cfg = cfg.clone();
         let mut next = cfg;
         if env.is_empty() {
             if let Some(o) = next.as_object_mut() {
@@ -331,6 +401,9 @@ crate::tauri_command! {
             }
         } else {
             next["env"] = Value::Object(env);
+        }
+        if next != before_cfg {
+            written.push("claude_code".into());
         }
         db::set_setting(db, SetSettingInput {
             scope: "global".into(),
@@ -350,12 +423,45 @@ crate::tauri_command! {
             Err(e) => return Err(e.to_string()),
         };
         let codex_ledger = load_ledger(db, CODEX_APPLIED_KEY).await;
-        let (next_source, codex_next) = codex_apply(&source, &codex_ledger, &variables)?;
+        let codex_vars: Vec<Variable> = variables.iter().filter(|v| applies_to(v, "codex")).cloned().collect();
+        let (next_source, codex_next) = codex_apply(&source, &codex_ledger, &codex_vars)?;
         if next_source != source {
             atomic_write_keep_mode(&path, &next_source)?;
+            written.push("codex".into());
         }
         store_ledger(db, CODEX_APPLIED_KEY, &codex_next).await?;
+
+        let changes = diff_variables(&prev, &variables);
+        if !changes.is_empty() || !written.is_empty() {
+            push_history(db, VariablesHistoryEntry { at_ms: db::now(), changes, written }).await;
+        }
         Ok(())
+    }
+}
+
+async fn push_history(db: &db::Db, entry: VariablesHistoryEntry) {
+    let mut list = load_history(db).await;
+    list.insert(0, entry);
+    list.truncate(HISTORY_CAP);
+    if let Ok(value) = serde_json::to_value(&list) {
+        let _ = db::set_setting(db, SetSettingInput { scope: "global".into(), key: HISTORY_KEY.into(), value }).await;
+    }
+}
+
+async fn load_history(db: &db::Db) -> Vec<VariablesHistoryEntry> {
+    db::get_setting(db, "global", HISTORY_KEY)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
+}
+
+crate::tauri_command! {
+    /// 变量变更历史（新到旧，最多 50 条）：每次保存记键级变更（added / changed / removed / scope）与实际写到的客户端；
+    /// 不含变量值。
+    pub async fn variables_history() -> Result<Vec<VariablesHistoryEntry>, String> {
+        Ok(load_history(aidog_ctx::db()).await)
     }
 }
 

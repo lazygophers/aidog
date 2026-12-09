@@ -8,4 +8,8 @@ key_source: string, plugin_count: number | null, error: string | null,
 /**
  * 清单取自本地旧缓存（网络读取失败的回落，非最新）。
  */
-offline: boolean, };
+offline: boolean, 
+/**
+ * 清单缓存最近一次向上游确认的时刻，毫秒 Unix；没有缓存记录或已被强制刷新标记过期（fetched_at=0）= null。
+ */
+refreshed_at: number | null, };

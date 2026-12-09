@@ -311,3 +311,21 @@ async fn preview_reports_relation_to_installed_package() {
     let p = market_preview(&db, m.id, "acme".into()).await.unwrap();
     assert_eq!((p.installed_relation.as_str(), p.installed_version.as_deref()), ("installed_from_other_source", Some("1.0.0")));
 }
+
+// ── T0c：市场「刷新于」 ──
+
+#[tokio::test]
+async fn cache_refreshed_at_converts_seconds_to_ms_and_hides_expired_marker() {
+    let (db, _dir) = three_file_db().await;
+    let url = "http://127.0.0.1:1/index.json".to_string();
+    assert_eq!(cache_refreshed_at(&db, &url).await, None, "无缓存行");
+    aidog_db::put_plugin_index_cache(
+        &db,
+        aidog_db::PluginIndexCacheRow { url: url.clone(), body: b"{}".to_vec(), etag: String::new(), last_modified: String::new(), fetched_at: 1_700_000_000 },
+    )
+    .await
+    .unwrap();
+    assert_eq!(cache_refreshed_at(&db, &url).await, Some(1_700_000_000_000));
+    aidog_db::expire_plugin_index_cache(&db).await.unwrap();
+    assert_eq!(cache_refreshed_at(&db, &url).await, None, "强制刷新后 fetched_at=0 视为未知");
+}

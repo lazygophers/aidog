@@ -187,3 +187,22 @@ pub fn cleanup_tool_logs(
         .map_err(|e| format!("cleanup tool_log: {e}"))
     }
 }
+
+/// 近期 web_search 行的引擎明细 JSON（`[{engine,count,latency_ms,error}]`），供来源命中率 / 耗时统计。
+#[track_caller]
+pub fn tool_log_engine_rows_since(
+    db: &Db,
+    since_ms: i64,
+) -> impl std::future::Future<Output = Result<Vec<String>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_proxy_log_traced(None, __db_caller, move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT engines FROM tool_log WHERE tool = 'web_search' AND created_at >= ?1 AND engines <> ''",
+            )?;
+            stmt.query_map(params![since_ms], |r| r.get::<_, String>(0))?.collect()
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}

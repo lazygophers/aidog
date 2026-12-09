@@ -69,13 +69,34 @@ fn stacked_fixed_and_reversible_equals_production() {
     assert_eq!(got.restored, r);
     assert_eq!(got.restored, "key=[K] mail=bob@x.com tail");
     assert_eq!(got.hits, vec!["fixed-key".to_string(), "rev-mail".to_string()]);
+    // T0c：命中次数与未命中规则。
+    assert_eq!(got.hit_details.iter().map(|h| h.rule.as_str()).collect::<Vec<_>>(), ["fixed-key", "rev-mail"]);
+    assert!(got.hit_details.iter().all(|h| h.count >= 1));
+    assert_eq!(got.unmatched, vec!["miss".to_string()]);
+}
+
+#[test]
+fn try_hit_count_counts_every_replaced_piece() {
+    let rules = vec![rule(1, "k", "AAA", MaskMode::Fixed, "[K]")];
+    let got = try_run(rules, &on(), "AAA one AAA two AAA").unwrap();
+    assert_eq!(got.hit_details.len(), 1);
+    assert_eq!(got.hit_details[0].count, 3, "三处替换计 3 次");
+    assert!(got.unmatched.is_empty());
+}
+
+#[test]
+fn try_disabled_rule_is_not_listed_as_unmatched() {
+    let mut r = rule(1, "off", "AAA", MaskMode::Fixed, "[K]");
+    r.enabled = false;
+    let got = try_run(vec![r], &on(), "AAA").unwrap();
+    assert!(got.hits.is_empty() && got.unmatched.is_empty());
 }
 
 #[test]
 fn disabled_settings_is_noop() {
     let rules = vec![rule(1, "fixed-key", "AAA", MaskMode::Fixed, "[K]")];
     let got = try_run(rules, &MiddlewareSettings { enabled: false }, "AAA").unwrap();
-    assert_eq!(got, MiddlewareTryResult { masked: "AAA".into(), hits: vec![], restored: "AAA".into() });
+    assert_eq!(got, MiddlewareTryResult { masked: "AAA".into(), hits: vec![], restored: "AAA".into(), ..Default::default() });
 }
 
 #[test]

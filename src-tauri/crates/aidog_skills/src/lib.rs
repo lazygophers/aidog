@@ -36,6 +36,7 @@
 
 mod bulk;
 mod cache;
+mod check;
 mod catalog;
 mod detail;
 mod env;
@@ -49,6 +50,7 @@ mod types;
 
 pub use types::{
     CatalogEntry, SkillAgent, SkillDetail, SkillFileContent, SkillScope, SkillsEnv, SkillsOpResult,
+    SkillsUpdateCheck,
 };
 // SkillFile / SkillInfo 是 SkillDetail / CachedSkills 的字段类型（经 serde 序列化），
 // 无外部按名引用但保持公开可达，对齐拆分前 `gateway::skills::X` 公共面。
@@ -58,6 +60,7 @@ pub use types::{SkillFile, SkillInfo};
 pub use bulk::{align_agents, enable_all, install_batch, uninstall_batch};
 pub use cache::{CachedSkills, invalidate, list_cached, list_refresh};
 pub use catalog::{browse_catalog, search};
+pub use check::{check_updates, parse_check_output};
 pub use detail::{detail, read_file};
 pub use env::{check_env, runtime_path};
 pub use list::list_installed;

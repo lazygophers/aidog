@@ -7,13 +7,15 @@ use super::mask::mask_env;
 
 // ─── agent slug ────────────────────────────────────────────
 
-/// 受管 agent。slug 对齐 skills 模块（claude-code / codex，见 [[npx-skills-cli]]）。
+/// 受管 agent。slug 对齐 skills 模块（claude-code / codex / gemini-cli / opencode，见 [[npx-skills-cli]]）。
 /// 扩展点：后续按需加 Cursor/Windsurf 变体 + 各自 backend 实现。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum McpAgent {
     ClaudeCode,
     Codex,
+    GeminiCli,
+    OpenCode,
 }
 
 impl McpAgent {
@@ -21,16 +23,20 @@ impl McpAgent {
         match self {
             Self::ClaudeCode => "claude-code",
             Self::Codex => "codex",
+            Self::GeminiCli => "gemini-cli",
+            Self::OpenCode => "opencode",
         }
     }
     pub fn display(&self) -> &'static str {
         match self {
             Self::ClaudeCode => "Claude Code",
             Self::Codex => "Codex",
+            Self::GeminiCli => "Gemini CLI",
+            Self::OpenCode => "OpenCode",
         }
     }
     pub fn all() -> &'static [Self] {
-        &[Self::ClaudeCode, Self::Codex]
+        &[Self::ClaudeCode, Self::Codex, Self::GeminiCli, Self::OpenCode]
     }
     pub fn from_slug(s: &str) -> Option<Self> {
         Self::all().iter().copied().find(|a| a.slug() == s)
@@ -67,6 +73,7 @@ impl McpTransport {
         match agent {
             McpAgent::ClaudeCode => true,
             McpAgent::Codex => self != Self::Sse,
+            McpAgent::GeminiCli | McpAgent::OpenCode => true,
         }
     }
 }
@@ -87,6 +94,9 @@ pub struct McpServerRow {
     pub enabled_agents: String,
     pub created_at: i64,
     pub updated_at: i64,
+    /// 服务器描述（迁移 20261128-01）；老导出文件无该键按空串。
+    #[serde(default)]
+    pub description: String,
 }
 
 impl McpServerRow {
@@ -140,6 +150,7 @@ pub struct McpServerInfo {
     pub enabled_agents: Vec<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    pub description: String,
 }
 
 impl From<McpServerRow> for McpServerInfo {
@@ -164,8 +175,29 @@ impl From<McpServerRow> for McpServerInfo {
             enabled_agents,
             created_at: r.created_at,
             updated_at: r.updated_at,
+            description: r.description,
         }
     }
+}
+
+// ─── 配置同步状态 ───────────────────────────────────────────
+
+/// 一条偏差：DB 里启用到 `agent` 的 `name`，在该 agent 配置文件里缺失（missing）或内容不同（modified）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct McpDrift {
+    pub name: String,
+    pub agent: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpSyncStatus {
+    /// 无偏差 = true。
+    pub ok: bool,
+    /// 上次对账（resync）完成时刻，毫秒 Unix；从未对账 = null。
+    pub last_reconciled_at: Option<i64>,
+    pub drift: Vec<McpDrift>,
 }
 
 // ─── 扫描导入类型 ───────────────────────────────────────────
