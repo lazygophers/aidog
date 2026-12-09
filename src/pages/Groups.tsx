@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type {
   GroupDetail, Platform, PlatformModels, RoutingMode,
 } from "../services/api";
-import { groupApi, groupDetailApi, platformApi } from "../services/api";
+import { groupApi, groupDetailApi, platformApi, serializeDisableDuringPeak } from "../services/api";
 import { setUiExtra } from "../services/api/ui_extra";
 import { getProtocolSearchTermsMap } from "../domains/platforms/defaults";
 import type { PlatformCardActions, PlatformCardService } from "../components/platforms/usePlatformCards";
@@ -144,16 +144,16 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
   const usageReqRef = useRef<Set<number>>(new Set());
   useEffect(() => {
     if (platforms.length === 0) { usageReqRef.current = new Set(); return; }
-    let alive = true;
+    // 用量响应按 pid 写入 map（幂等）：不因 platforms 引用变化 / StrictMode 重跑丢弃迟到响应——
+    // 已请求集合 usageReqRef 不会再发第二次，丢弃即永久缺失（分组行延迟 / 今日花费恒为「—」）。
     for (const p of platforms) {
       if (usageReqRef.current.has(p.id)) continue;
       usageReqRef.current.add(p.id);
       const pid = p.id;
       platformApi.usageStats(pid)
-        .then(s => { if (alive && s) cardsSetUsageMap(prev => ({ ...prev, [pid]: s })); })
+        .then(s => { if (s) cardsSetUsageMap(prev => ({ ...prev, [pid]: s })); })
         .catch(() => { /* ignore：该卡 usage 缺失不影响其它卡 */ });
     }
-    return () => { alive = false; };
   }, [platforms, cardsSetUsageMap, usageReqRef]);
 
   // 分组展开态：默认全展开。追踪「已折叠」集（默认空 = 全展开）。
@@ -524,6 +524,18 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
     }
   }, [patchPlatform, onToast]);
 
+  // ── 展开面板「高峰期禁用」开关：只改 extra.disable_during_peak ──
+  const handleSetDisableDuringPeak = useCallback(async (p: Platform, next: boolean) => {
+    try {
+      const extra = serializeDisableDuringPeak(p.extra ?? "", next);
+      const updated = await platformApi.update({ id: p.id, extra });
+      patchPlatform(updated ?? { ...p, extra });
+    } catch (err) {
+      console.error("[aidog] save disable_during_peak failed", err);
+      onToast?.({ text: String(err), ok: false });
+    }
+  }, [patchPlatform, onToast]);
+
   // ── 一键测试本组全部平台 ──
   const { groupTest, setGroupTest, handleTestGroup } = useGroupTest();
 
@@ -571,6 +583,9 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
         max_retries: edit.maxRetries,
         model_mappings: edit.mappings,
       });
+      // 用途单独命令写入；只在改动时调用
+      const purposeNext = edit.purpose.trim();
+      if (purposeNext !== (editTarget.group.purpose ?? "")) await groupApi.setPurpose(editTarget.group.id, purposeNext);
       // Update platforms
       await groupApi.setPlatforms(
         editTarget.group.id,
@@ -913,6 +928,7 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       handleSetLevelPriority={handleSetLevelPriority}
       handleSetRoutingMode={handleSetRoutingMode}
       handleSaveModels={handleSaveModels}
+      handleSetDisableDuringPeak={handleSetDisableDuringPeak}
       handlePurgeDisabled={handlePurgeDisabled}
       onOpenDetail={setDetailTarget}
       onCreatePlatform={onCreatePlatform}

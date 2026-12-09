@@ -33,7 +33,7 @@ export interface GroupEditPanelProps {
 export function GroupEditPanel({ edit, dispatchEdit, platforms, t, onCancel, onSave }: GroupEditPanelProps) {
   const { target: editTarget, name: editName, mode: editMode, platformIds: editPlatformIds,
     mappings: editMappings, reqTimeout: editReqTimeout,
-    connTimeout: editConnTimeout, maxRetries: editMaxRetries } = edit;
+    connTimeout: editConnTimeout, maxRetries: editMaxRetries, purpose: editPurpose } = edit;
   // raw 平台过滤（issue #282 棒 B，#258 未安装不可选）：包已卸载/停用但平台行残留的
   // 插件平台不进可选列表。
   const installedIds = useInstalledPluginPlatformIds();
@@ -94,6 +94,14 @@ export function GroupEditPanel({ edit, dispatchEdit, platforms, t, onCancel, onS
           <span style={{ fontSize: F.hint, color: "var(--text-secondary)" }}>{t("group.name", "Group Name")}</span>
           <Input style={{ fontSize: F.body, padding: S.inputPad }}
             value={editName} onChange={e => dispatchEdit({ type: "patch", patch: { name: e.target.value } })} />
+        </div>
+
+        {/* 用途（自由文本，分组头展示；保存时经 group_set_purpose 写入） */}
+        <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", alignItems: "center", gap: 12 }}>
+          <span style={{ fontSize: F.hint, color: "var(--text-secondary)" }}>{t("group.purpose", "Purpose")}</span>
+          <Input data-testid="group-edit-purpose" style={{ fontSize: F.body, padding: S.inputPad }} maxLength={80}
+            placeholder={t("group.purposePlaceholder", "e.g. Claude Code coding agents")}
+            value={editPurpose} onChange={e => dispatchEdit({ type: "patch", patch: { purpose: e.target.value } })} />
         </div>
 
         {/* Group key（锁定，创建后不可改） */}

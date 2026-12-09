@@ -10,6 +10,8 @@ export interface EditState {
   reqTimeout: number;
   connTimeout: number;
   maxRetries: number;
+  /** 分组用途（自由文本；经 group_set_purpose 单独写入）。 */
+  purpose: string;
 }
 
 export const EMPTY_EDIT: EditState = {
@@ -21,6 +23,7 @@ export const EMPTY_EDIT: EditState = {
   reqTimeout: 0,
   connTimeout: 0,
   maxRetries: 10,
+  purpose: "",
 };
 
 export type EditAction =
@@ -46,6 +49,7 @@ export function editReducer(state: EditState, action: EditAction): EditState {
         reqTimeout: action.detail.group.request_timeout_secs,
         connTimeout: action.detail.group.connect_timeout_secs,
         maxRetries: action.detail.group.max_retries,
+        purpose: action.detail.group.purpose ?? "",
       };
     case "reset":
       return EMPTY_EDIT;

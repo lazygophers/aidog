@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { proxyLogApi, onProxyLogUpdated, type ProxyLogSummary, type ProxyLogFilter } from "../../services/api";
+import { proxyLogApi, onProxyLogUpdated, type ProxyLogSummary, type ProxyLogFilter, type ProxyLogStatusCounts } from "../../services/api";
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -12,6 +12,8 @@ export function useLogsList(activeFilter: ProxyLogFilter, hasFilter: boolean) {
   const { t } = useTranslation();
   const [logs, setLogs] = useState<ProxyLogSummary[]>([]);
   const [hasMore, setHasMore] = useState(false);
+  // 页头「总数 / 成功 / 失败」：与列表同一筛选（忽略状态筛选），失败 → null（显示「—」，不影响列表）
+  const [counts, setCounts] = useState<ProxyLogStatusCounts | null>(null);
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
@@ -31,12 +33,16 @@ export function useLogsList(activeFilter: ProxyLogFilter, hasFilter: boolean) {
       // 始终走 filtered 路径：activeFilter 可带 sources / exclude_sources
       // logs-query-ipc-slimming s2：不再跟精确 COUNT（转发期 500ms 轮询下是全表扫浪费），
       // 改 has_more 探测「有没有下一页」，分页 UI 相应退化（见 primitives.tsx Pagination）。
-      const page = await proxyLogApi.listFiltered(activeFilter, pageSize, offset);
+      const [page, c] = await Promise.all([
+        proxyLogApi.listFiltered(activeFilter, pageSize, offset),
+        proxyLogApi.countByStatus(activeFilter).catch(() => null),
+      ]);
       // 陈旧轮次只跳过数据写入，不动 loading（早退会吞 setLoading(false)，
       // 静默刷新轮次不收尾 → spinner 卡死）
       if (loadSeqRef.current === seq) {
         setLogs(page.items || []);
         setHasMore(page.has_more);
+        setCounts(c);
       }
     } catch (e) { console.error(e); setError(String(e)); }
     if (!silent) setLoading(false);
@@ -68,7 +74,7 @@ export function useLogsList(activeFilter: ProxyLogFilter, hasFilter: boolean) {
   };
 
   return {
-    logs, hasMore, offset, pageSize, loading, setOffset, setPageSize, load,
+    logs, hasMore, counts, offset, pageSize, loading, setOffset, setPageSize, load,
     handleClear, handleCleanupExpired, showClearConfirm, setShowClearConfirm, cleanupMessage,
     error, clearError: () => setError(""),
   };

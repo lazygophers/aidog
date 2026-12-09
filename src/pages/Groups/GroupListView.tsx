@@ -67,6 +67,8 @@ export interface GroupListViewProps {
   handleSetLevelPriority: (gid: number, pid: number, v: number) => void;
   handleSetRoutingMode?: (gid: number, mode: RoutingMode) => void;
   handleSaveModels?: (p: Platform, models: PlatformModels) => Promise<void> | void;
+  /** 展开面板「高峰期禁用」开关写入 */
+  handleSetDisableDuringPeak?: (p: Platform, next: boolean) => Promise<void> | void;
   handlePurgeDisabled: (gid: number) => void;
   /** 打开独立详情页（观测台三栏） */
   onOpenDetail?: (id: number) => void;
@@ -93,7 +95,7 @@ export function GroupListView(props: GroupListViewProps) {
     onToast,
     handleReorderGroups, openEdit, handleDeleteGroup, handleToggleDefault,
     handleTestGroup,
-    handleSetLevelPriority, handleSetRoutingMode, handleSaveModels, handlePurgeDisabled, onOpenDetail,
+    handleSetLevelPriority, handleSetRoutingMode, handleSaveModels, handleSetDisableDuringPeak, handlePurgeDisabled, onOpenDetail,
     onCreatePlatform, onNavigate,
     onBatchDelete, onBatchOverrideModels, batchDoneSignal, onBatchSetStatus, onBatchMoveGroup,
   } = props;
@@ -235,6 +237,7 @@ export function GroupListView(props: GroupListViewProps) {
                     refreshing={!!cards.quotaRefreshing[p.id]}
                     onGroupLevelChange={(gid, v) => handleSetLevelPriority(gid, p.id, v)}
                     onSaveModels={handleSaveModels}
+                onSetDisableDuringPeak={handleSetDisableDuringPeak}
                   />
                 );
               })}
@@ -297,6 +300,7 @@ export function GroupListView(props: GroupListViewProps) {
                 onSetLevelPriority={handleSetLevelPriority}
                 onSetRoutingMode={handleSetRoutingMode}
                 onSaveModels={handleSaveModels}
+                onSetDisableDuringPeak={handleSetDisableDuringPeak}
                 membership={membership}
                 totalTodayRequests={totalTodayRequests}
                 onPurgeDisabled={handlePurgeDisabled}

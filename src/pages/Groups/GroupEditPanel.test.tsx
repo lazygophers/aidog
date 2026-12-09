@@ -222,3 +222,19 @@ describe("GroupEditPanel — 补测", () => {
     expect(d).toHaveBeenLastCalledWith({ type: "patch", patch: { connTimeout: 3 } });
   });
 });
+
+describe("GroupEditPanel — 分组用途（E2）", () => {
+  it("用途输入框显示 edit.purpose，输入 → patch { purpose }", () => {
+    const dispatchEdit = vi.fn();
+    render(
+      <GroupEditPanel
+        edit={{ ...EMPTY_EDIT, name: "g", purpose: "Coding agents", target: { group: { id: 1, name: "g", group_key: "gk", extra: "" }, platforms: [], model_mappings: [] } as never }}
+        dispatchEdit={dispatchEdit} platforms={[]} t={((k: string) => k) as never} onCancel={vi.fn()} onSave={vi.fn()}
+      />,
+    );
+    const input = screen.getByTestId("group-edit-purpose") as HTMLInputElement;
+    expect(input.value).toBe("Coding agents");
+    fireEvent.change(input, { target: { value: "Research" } });
+    expect(dispatchEdit).toHaveBeenLastCalledWith({ type: "patch", patch: { purpose: "Research" } });
+  });
+});

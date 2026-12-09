@@ -42,6 +42,7 @@ const statusPayload = (asked: boolean, enabled: Record<string, boolean> = {}) =>
     callsImported: 0, parseErrors: 0, finishedAtMs: 0, error: "",
   },
   persistedParseErrors: 0,
+  perClient: {} as Record<string, { finishedAtMs: number; callsImported: number }>,
 });
 
 const dataPayload = (calls: number) => ({
@@ -60,8 +61,8 @@ const dataPayload = (calls: number) => ({
     : [],
   byModel: calls > 0
     ? [
-        { model: "claude-opus-4-6", calls, inputTokens: 100, outputTokens: 20, cost: 1.5, unpricedCalls: 0 },
-        { model: "unknown-model-x", calls: 2, inputTokens: 10, outputTokens: 5, cost: 0, unpricedCalls: 2 },
+        { model: "claude-opus-4-6", calls, inputTokens: 100, outputTokens: 20, cacheReadTokens: 1234, cacheWriteTokens: 56, cost: 1.5, unpricedCalls: 0 },
+        { model: "unknown-model-x", calls: 2, inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, cost: 0, unpricedCalls: 2 },
       ]
     : [],
   sessions: calls > 0
@@ -109,6 +110,34 @@ describe("ClientUsage", () => {
     expect(screen.getByTestId("client-switch-claude_code").getAttribute("data-state")).toBe("on");
     fireEvent.click(screen.getByTestId("client-usage-partial-go"));
     expect(onNavigate).toHaveBeenCalledWith("settings/client_usage");
+  });
+
+  it("J1：授权卡每个客户端取 status.perClient 的上次导入时间与新增条数；无记录显示「—」", async () => {
+    api.status.mockResolvedValue({
+      ...statusPayload(true, { claude_code: true, codex: true }),
+      perClient: { claude_code: { finishedAtMs: NOW - 3600_000, callsImported: 12 } },
+    });
+    const d = dataPayload(5);
+    api.summary.mockResolvedValue(d.summary);
+    api.trend.mockResolvedValue(d.trend);
+    api.byModel.mockResolvedValue(d.byModel);
+    api.sessions.mockResolvedValue(d.sessions);
+    render(<ClientUsage />);
+    await waitFor(() => expect(screen.getByTestId("client-last-import-claude_code").getAttribute("data-calls")).toBe("12"));
+    expect(screen.getByTestId("client-last-import-codex").getAttribute("data-calls")).toBe("");
+    expect(screen.getByTestId("client-last-import-codex").textContent).toBe("—");
+  });
+
+  it("J2：按模型表「缓存读」列取 cacheReadTokens", async () => {
+    api.status.mockResolvedValue(statusPayload(true, { claude_code: true }));
+    const d = dataPayload(5);
+    api.summary.mockResolvedValue(d.summary);
+    api.trend.mockResolvedValue(d.trend);
+    api.byModel.mockResolvedValue(d.byModel);
+    api.sessions.mockResolvedValue(d.sessions);
+    render(<ClientUsage />);
+    await waitFor(() => expect(screen.getAllByTestId("model-cache-read").length).toBe(2));
+    expect(screen.getAllByTestId("model-cache-read").map((e) => e.getAttribute("data-value"))).toEqual(["1234", "0"]);
   });
 
   it("四家全启用时不显示部分启用提示", async () => {

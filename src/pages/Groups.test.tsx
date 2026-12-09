@@ -29,6 +29,7 @@ const apiMocks = vi.hoisted(() => ({
   setDefault: vi.fn(async () => {}),
   groupGet: vi.fn(),
   setLevelPriority: vi.fn(async () => {}),
+  setPurpose: vi.fn(async () => {}),
 }));
 const modelTestMock = vi.hoisted(() => ({ test: vi.fn(async () => ({ success: true, duration_ms: 5 })) }));
 const quotaMock = vi.hoisted(() => ({ query: vi.fn(async () => ({ success: true })) }));
@@ -75,6 +76,7 @@ vi.mock("../services/api", async () => {
       create: apiMocks.createGroup,
       delete: apiMocks.deleteGroup,
       setDefault: apiMocks.setDefault,
+      setPurpose: apiMocks.setPurpose,
     },
     platformApi: {
       ...actual.platformApi,
@@ -386,6 +388,13 @@ describe("批次 5 — 折叠持久化与列表基础", () => {
     expect(document.querySelector("[data-group-id='4']")!.getAttribute("data-expanded")).toBe("true");
   });
 
+  it("E1：分组视图内的平台行显示 usageStats 的延迟 p50（latency_p50_ms）", async () => {
+    apiMocks.usageStats.mockResolvedValueOnce({ total_requests: 3, today_requests: 10, today_cost: 0.1, success_count: 2, total_tokens: 100, today_tokens: 10, today_success: 9, latency_p50_ms: 820, today_fail_rate: 10 } as never);
+    render(<GroupsEmbedded onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
+    await waitFor(() => expect(document.querySelector("[data-group-id='1'] [data-testid='row-latency']")?.getAttribute("data-ms")).toBe("820"));
+  });
+
   it("usageStats 命中 → 写 usageMap（行 usage 展示数据源）", async () => {
     render(<GroupsEmbedded onToast={() => {}} />);
     await waitFor(() => expect(apiMocks.usageStats).toHaveBeenCalled());
@@ -470,6 +479,20 @@ describe("批次 5 — 编辑分组视图（Settings → 保存 / 失败 / 取�
     await waitFor(() => expect(onGroupsChanged).toHaveBeenCalledTimes(1));
     // 保存成功 → 回列表
     expect((await screen.findAllByTestId("group-section-menu")).length).toBe(12);
+  });
+
+  it("E2：用途未改动 → 保存时不调 group_set_purpose", async () => {
+    await openEditView();
+    fireEvent.click(screen.getByText("action.save"));
+    await waitFor(() => expect(apiMocks.groupUpdate).toHaveBeenCalled());
+    expect(apiMocks.setPurpose).not.toHaveBeenCalled();
+  });
+
+  it("E2：用途改动 → 保存时调 group_set_purpose(id, trim 后文本)", async () => {
+    await openEditView();
+    fireEvent.change(screen.getByTestId("group-edit-purpose"), { target: { value: "  Coding agents " } });
+    fireEvent.click(screen.getByText("action.save"));
+    await waitFor(() => expect(apiMocks.setPurpose).toHaveBeenCalledWith(1, "Coding agents"));
   });
 
   it("保存失败 → toast err 不回列表；取消 → 回列表", async () => {
@@ -811,6 +834,9 @@ describe("批次 5 — quota 自动初拉 + 行展开回灌", () => {
       const section = document.querySelector<HTMLElement>("[data-group-id='1']")!;
       if (section.getAttribute("data-expanded") !== "true") fireEvent.click(section.querySelector("[data-testid='group-section-chev']")!);
       await waitFor(() => expect(section.querySelector("[data-platform-id='13'] [data-testid='row-detail']")).toBeTruthy());
+      // E3：展开面板的「高峰期禁用」开关 → platformApi.update(extra 含 disable_during_peak)
+      fireEvent.click(section.querySelector("[data-platform-id='13'] [data-testid='row-detail-peak-switch']")!);
+      await waitFor(() => expect(apiMocks.update).toHaveBeenCalledWith(expect.objectContaining({ id: 13, extra: expect.stringContaining('"disable_during_peak":true') })));
     } finally {
       platList.pop();
       g1.platforms.pop();

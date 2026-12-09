@@ -100,6 +100,8 @@ export interface GroupListItemProps {
   onSetRoutingMode?: (gid: number, mode: RoutingMode) => void;
   /** 展开面板槽位格保存（整体覆盖 models） */
   onSaveModels?: (p: Platform, models: PlatformModels) => Promise<void> | void;
+  /** 展开面板「高峰期禁用」开关写入 */
+  onSetDisableDuringPeak?: (p: Platform, next: boolean) => Promise<void> | void;
   /** 平台所属全部分组（L / 路由方式），按平台 id 索引 */
   membership?: Map<number, GroupLp[]>;
   /** 各组今日请求之和（算「占总请求」） */
@@ -136,7 +138,7 @@ export const GroupListItem = memo(function GroupListItem({
   onToggleExpanded: _onToggleExpanded, onSetCollapsed, onOpenDetail, onEdit, onDelete, onToggleDefault,
   onTestGroup, onCreatePlatform, onNavigate,
   onPlatPointerDown,
-  onSetLevelPriority, onSetRoutingMode, onSaveModels, membership, totalTodayRequests, onPurgeDisabled,
+  onSetLevelPriority, onSetRoutingMode, onSaveModels, onSetDisableDuringPeak, membership, totalTodayRequests, onPurgeDisabled,
   onBatchDelete,
   onBatchOverrideModels,
   onBatchSetStatus,
@@ -308,8 +310,8 @@ export const GroupListItem = memo(function GroupListItem({
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" /><path d="M10.5 3.5v-.2A1.8 1.8 0 0 0 8.7 1.5H3.8A1.8 1.8 0 0 0 2 3.3v4.9a1.8 1.8 0 0 0 1.8 1.8h.2" /></svg>
               </button>
             </span>
-            <span data-testid="group-purpose">
-              {t("group.purpose", "Purpose")} <b style={{ color: "var(--foreground)", fontWeight: 600 }}>{t("group.purposeValue", "{{proto}} clients", { proto: group.source_protocol || "anthropic" })}</b>
+            <span data-testid="group-purpose" data-source={group.purpose ? "custom" : "protocol"}>
+              {t("group.purpose", "Purpose")} <b style={{ color: "var(--foreground)", fontWeight: 600 }}>{group.purpose || t("group.purposeValue", "{{proto}} clients", { proto: group.source_protocol || "anthropic" })}</b>
             </span>
             {balance != null && (
               <span data-testid="group-balance">{t("platform.col.balance", "Balance")} <b className="num" style={{ color: "var(--foreground)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{formatMoney(balance)}</b></span>
@@ -495,6 +497,7 @@ export const GroupListItem = memo(function GroupListItem({
                 roleText={roleTextOf(p.id)}
                 onGroupLevelChange={(gid, v) => onSetLevelPriority(gid, p.id, v)}
                 onSaveModels={onSaveModels}
+                onSetDisableDuringPeak={onSetDisableDuringPeak}
                 t={t}
                 lang={i18n.language}
                 onSelect={() => setSelectedIds(prev => {

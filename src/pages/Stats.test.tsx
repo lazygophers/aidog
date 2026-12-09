@@ -166,3 +166,39 @@ describe("Stats 会话 tab（magpie 票 09）", () => {
     expect(screen.getAllByTestId("session-row")[1].querySelector('[data-testid="session-copy-resume"]')).toBeNull();
   });
 });
+
+describe("Stats 首字延迟与错误状态码分布（F1 / F2）", () => {
+  const withTtft = {
+    ...result,
+    overview: { ...result.overview, total_requests: 100 },
+    buckets: [
+      { time_bucket: "2026-12-09T10:00:00", total_requests: 50, success_count: 40, error_count: 10, input_tokens: 0, output_tokens: 0, cache_tokens: 0, avg_duration_ms: 900, total_cost: 0, ttft_p50_ms: 420 },
+      { time_bucket: "2026-12-09T11:00:00", total_requests: 50, success_count: 40, error_count: 10, input_tokens: 0, output_tokens: 0, cache_tokens: 0, avg_duration_ms: 950, total_cost: 0, ttft_p50_ms: null },
+    ],
+    ttft_p50_ms: 611.6, ttft_p95_ms: 2480.2,
+    error_by_status: [{ code: 429, count: 12 }, { code: 502, count: 5 }, { code: 503, count: 1 }, { code: 499, count: 2 }, { code: 400, count: 3 }],
+  };
+
+  it("读数「平均首字」与右栏 P50 / P95 取 ttft_p50_ms / ttft_p95_ms；无样本显示「—」", async () => {
+    (statsApi.query as ReturnType<typeof vi.fn>).mockImplementation(async () => withTtft);
+    const { unmount } = render(<Stats />);
+    await waitFor(() => expect(screen.getByTestId("stats-latency-p50-value").textContent).toBe("612"));
+    expect(screen.getByTestId("stats-latency-p95-value").textContent).toBe("2,480");
+    expect(screen.getByTestId("stats-ro-latency").textContent).toContain("612");
+    unmount();
+    (statsApi.query as ReturnType<typeof vi.fn>).mockImplementation(async () => ({ ...withTtft, ttft_p50_ms: null, ttft_p95_ms: null }));
+    render(<Stats />);
+    await waitFor(() => expect(screen.getByTestId("stats-latency-p50-value").textContent).toBe("—"));
+    expect(screen.getByTestId("stats-latency-p95-value").textContent).toBe("—");
+  });
+
+  it("错误按状态码分布：429 / 5xx 合并 / 499 / 其它各自计数", async () => {
+    (statsApi.query as ReturnType<typeof vi.fn>).mockImplementation(async () => withTtft);
+    render(<Stats />);
+    await waitFor(() => expect(screen.getByTestId("stats-err-429").getAttribute("data-count")).toBe("12"));
+    expect(screen.getByTestId("stats-err-5xx").getAttribute("data-count")).toBe("6");
+    expect(screen.getByTestId("stats-err-499").getAttribute("data-count")).toBe("2");
+    expect(screen.getByTestId("stats-err-etc").getAttribute("data-count")).toBe("3");
+    (statsApi.query as ReturnType<typeof vi.fn>).mockImplementation(async () => result);
+  });
+});

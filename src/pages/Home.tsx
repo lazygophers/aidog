@@ -1,13 +1,14 @@
 // 首页（J2c / M 稿统一返工）：日期 + 着色大字标题 + 提醒胶囊 + 2×2 读数（环比小字）→ 流向图 → 额度同心环 + 今日花费预算条 → 最近请求 + 请求节律。
 // 数据源（各区独立 catch）：今日统计 / 昨日同时段对比 / 平台列表 + 额度窗口水位 / 限频冷却 / 今日 hourly / 28 天 hourly / 流向 / 最近日志。
-// 无数据源的项（首字延迟中位、活跃客户端环比）留位显示「—」，不拿别的数据顶替。
+// 首字延迟中位 / 活跃客户端环比取 stats_query（ttft_p50_ms / available_clients）；后端无值时显示「—」，不拿别的数据顶替。
+// 提醒 = alerts_summary；额度环 = quota_overview（每平台最紧窗口）；预算 = daily_budget_get，未设置回落平台每日美元手动预算之和。
 
 import { useState, useEffect, useCallback, useMemo, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi, onProxyLogUpdated,
+  trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi, alertsApi, dailyBudgetApi, onProxyLogUpdated,
   type TodayStats, type Platform, type StatsBucket, type FlowRow, type ProxyLogSummary, type DimensionEntry,
-  type StatsOverview, type PlatformErrorStatus, type PlatformQuotaWindowLevel,
+  type StatsOverview, type PlatformErrorStatus, type PlatformQuotaWindowLevel, type AlertItem,
 } from "../services/api";
 import type { NavContext } from "../components/Sidebar";
 import { formatNumber, formatInteger, formatMoney, formatPercent, formatDurationMs, formatClockTime } from "../utils/formatters";
@@ -133,7 +134,7 @@ const MODE_KEY: Record<string, [string, string]> = {
   calendar_hour: ["platform.detail.modeCalendarHour", "Calendar hour"],
 };
 
-type PlatformQuota = { platform: Platform; levels: PlatformQuotaWindowLevel[] };
+type PlatformQuota = { platform: Pick<Platform, "id" | "name">; levels: PlatformQuotaWindowLevel[] };
 
 /** 请求节律：28 天 hourly 桶 → 星期（周一起）× 小时 的请求数矩阵 + 峰值 / 工作日均值 / 高峰窗口。 */
 export function buildRhythm(buckets: StatsBucket[]) {
@@ -218,6 +219,10 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   const [rhythmBuckets, setRhythmBuckets] = useState<StatsBucket[]>([]);
   const [flowRows, setFlowRows] = useState<FlowRow[]>([]);
   const [recent, setRecent] = useState<ProxyLogSummary[]>([]);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [dailyBudgetSetting, setDailyBudgetSetting] = useState<number | null>(null);
+  const [ttft, setTtft] = useState<number | null>(null);
+  const [clientCounts, setClientCounts] = useState<{ cur: number; prev: number }>({ cur: 0, prev: 0 });
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
 
@@ -228,16 +233,22 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
       trayConfigApi.todayStats().then(setToday).catch(() => setToday(null)),
       platformApi.list().then(async ps => {
         setPlatforms(ps);
-        const on = ps.filter(p => p.status === "enabled").slice(0, 12);
-        const lv = await Promise.all(on.map(p => platformApi.quotaWindowLevels(p.id).then(levels => ({ platform: p, levels })).catch(() => ({ platform: p, levels: [] as PlatformQuotaWindowLevel[] }))));
-        setQuota(lv);
-      }).catch(() => { setPlatforms([]); setQuota([]); }),
+      }).catch(() => setPlatforms([])),
+      alertsApi.quotaOverview()
+        .then(items => setQuota(items.map(i => ({ platform: { id: i.platform_id, name: i.platform_name }, levels: [i.tightest] }))))
+        .catch(() => setQuota([])),
+      alertsApi.summary().then(r => setAlerts(r.items)).catch(() => setAlerts([])),
+      dailyBudgetApi.get().then(setDailyBudgetSetting).catch(() => setDailyBudgetSetting(null)),
       platformApi.errorStatus().then(setCooling).catch(() => setCooling([])),
       statsApi.query({ start: todayStart, end: now.getTime(), granularity: "hourly" })
-        .then(r => setTodayBuckets(r.buckets)).catch(() => setTodayBuckets([])),
+        .then(r => {
+          setTodayBuckets(r.buckets);
+          setTtft(r.ttft_p50_ms ?? null);
+          setClientCounts(c => ({ ...c, cur: r.available_clients?.length ?? 0 }));
+        }).catch(() => { setTodayBuckets([]); setTtft(null); }),
       // 昨日同时段（00:00 → 当前时刻 - 24h）：环比基准，与统计页上一周期同口径
       statsApi.query({ start: todayStart - DAY_MS, end: now.getTime() - DAY_MS, granularity: "hourly" })
-        .then(r => setPrev(r.overview ?? null)).catch(() => setPrev(null)),
+        .then(r => { setPrev(r.overview ?? null); setClientCounts(c => ({ ...c, prev: r.available_clients?.length ?? 0 })); }).catch(() => setPrev(null)),
       proxyLogApi.listFiltered({}, 5, 0).then(p => setRecent(p.items.slice(0, 5))).catch(() => setRecent([])),
     ]);
     setUpdatedAt(Date.now());
@@ -291,8 +302,11 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   }).sort((a, b) => b.pct - a.pct), [quota, t]);
 
   // 每日预算 = 启用平台的「每日 · 美元」手动预算之和
-  const dailyBudget = useMemo(() => platforms.filter(p => p.status === "enabled")
+  const manualBudget = useMemo(() => platforms.filter(p => p.status === "enabled")
     .reduce((s, p) => s + (p.manual_budgets ?? []).filter(b => b.enabled && b.unit === "usd" && b.kind === "daily").reduce((a, b) => a + b.amount, 0), 0), [platforms]);
+  const dailyBudget = dailyBudgetSetting != null && dailyBudgetSetting > 0 ? dailyBudgetSetting : manualBudget;
+  // 非「限频冷却」的其余提醒（熔断 / 额度窗口耗尽冷却 / 过期 / 自动禁用 / 高峰禁用）：限频冷却由 limited 胶囊、额度将尽由 home-alert-quota 胶囊表达，这里不重复。
+  const otherAlerts = useMemo(() => alerts.filter(a => !(a.kind === "cooldown" && a.reason === "rate_limit") && a.kind !== "quota"), [alerts]);
   const cost = today?.cost ?? 0;
   const elapsedFrac = Math.max(0, Math.min(1, (nowMs - todayStartMs(new Date(nowMs))) / DAY_MS));
   const projected = elapsedFrac >= 1 / 24 && cost > 0 ? cost / elapsedFrac : null;
@@ -349,7 +363,14 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
                 <b>{t("home.alertQuota", { name: topQuota.name, window: topQuota.window, pct: `${Math.round(topQuota.pct)}%` })}</b>
               </span>
             )}
-            {limited.length === 0 && !(topQuota && topQuota.pct >= 50) && (
+            {otherAlerts.slice(0, 2).map(a => (
+              <span key={`${a.kind}:${a.platform_id}:${a.reason}`} className="hm-pill" data-testid="home-alert-other">
+                <i className="hm-dot warn" />
+                <b>{t(`home.alertKind.${a.kind}`, { name: a.platform_name })}</b>
+                {a.until_ms > 0 && <span>{t("home.alertUntil", { time: formatClockTime(a.until_ms).slice(0, 5) })}</span>}
+              </span>
+            ))}
+            {limited.length === 0 && otherAlerts.length === 0 && !(topQuota && topQuota.pct >= 50) && (
               <span className="hm-pill" data-testid="home-alert-empty"><span>—</span></span>
             )}
           </div>
@@ -361,10 +382,10 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
           <Reading id="cost" name={t("home.todayCost", "Today's spend")} delta={mkDelta(cost, prev?.total_cost ?? 0, true)} title={t("home.vsYesterday", "vs same time yesterday")}>
             {hasToday ? <Num v={cost} fmt={formatMoney} /> : "--"}
           </Reading>
-          <Reading id="clients" name={t("home.activeClients", "Active clients")} deltaNone>
+          <Reading id="clients" name={t("home.activeClients", "Active clients")} delta={mkDelta(clientCounts.cur, clientCounts.prev)} deltaNone title={t("home.vsYesterday", "vs same time yesterday")}>
             <Num v={clients} fmt={n => String(Math.round(n))} />
           </Reading>
-          <Reading id="latency" name={t("home.ttft", "TTFT median")} unit="ms">—</Reading>
+          <Reading id="latency" name={t("home.ttft", "TTFT median")} unit="ms"><span data-testid="home-latency-value">{ttft != null ? Math.round(ttft) : "—"}</span></Reading>
         </div>
       </div>
 

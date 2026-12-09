@@ -38,7 +38,8 @@
   .prow2-qpct { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
   .prow2-qnote { grid-column: 2 / -1; color: var(--text-tertiary); font-size: 14px; margin-top: -2px; }
   .prow2-qplain { display: flex; }
-  .prow2-peaksw { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 6px; font-size: 14px; min-width: 0; flex-wrap: wrap; }
+  .prow2-peaksw { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 6px 0 0; font-size: 14px; min-width: 0; flex-wrap: wrap; background: none; border: 0; color: inherit; font-family: inherit; text-align: start; cursor: pointer; }
+  .prow2-peaksw:disabled { cursor: default; }
   .prow2-miniswitch { position: relative; width: 28px; height: 16px; border-radius: 99px; flex-shrink: 0; display: inline-block; }
   .prow2-miniswitch > span { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--primary-foreground); transition: transform .18s; display: block; }
   .prow2-grow { display: grid; grid-template-columns: minmax(120px, 1.1fr) 130px 70px minmax(0, 4fr); gap: 12px; align-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--card); padding: 6px 12px; font-size: 14px; }

@@ -127,7 +127,22 @@ describe("primitives — 批次 14 补测", () => {
     expect(screen.getAllByText("(not captured)")).toHaveLength(1);
   });
 
-  it("RequestLogRow：渲染行 + 点击回调；目标 / 结果摘要无数据源显示「—」", () => {
+  it("H2：RequestLogRow 目标列显示 request_url，结果列显示结果摘要（成功 / 失败原因 / 无 URL 显示「—」）", () => {
+    const base = { id: "r1", kind: "test", group_key: "g", platform_id: 1, user_agent: "", status_code: 401, duration_ms: 5, created_at: 1 };
+    const fail = { ...base, request_url: "https://api.example.com/v1/models", result_summary: { ok: false, status_code: 401, detail: "invalid api key" } } as never;
+    const { unmount } = render(<Table><TableBody><RequestLogRow log={fail} platformName="P1" onOpen={vi.fn()} t={tf} /></TableBody></Table>);
+    expect(screen.getByTestId("request-log-row-target").textContent).toBe("api.example.com/v1/models");
+    expect(screen.getByTestId("request-log-row-target").getAttribute("title")).toBe("https://api.example.com/v1/models");
+    expect(screen.getByTestId("request-log-row-result").getAttribute("data-ok")).toBe("false");
+    expect(screen.getByTestId("request-log-row-result").textContent).toContain("invalid api key");
+    unmount();
+    const okRow = { ...base, status_code: 200, request_url: "", result_summary: { ok: true, status_code: 200, detail: "" } } as never;
+    render(<Table><TableBody><RequestLogRow log={okRow} platformName="P1" onOpen={vi.fn()} t={tf} /></TableBody></Table>);
+    expect(screen.getByTestId("request-log-row-target").textContent).toBe("—");
+    expect(screen.getByTestId("request-log-row-result").getAttribute("data-ok")).toBe("true");
+  });
+
+  it("RequestLogRow：渲染行 + 点击回调；无目标 URL / 无结果摘要字段（旧数据）显示「—」", () => {
     const onOpen = vi.fn();
     const log = { id: "r9", kind: "quota", group_key: "g", platform_id: 1, user_agent: "ua", status_code: 0, duration_ms: 5, created_at: 1 } as never;
     render(

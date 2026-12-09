@@ -199,7 +199,9 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
       <div className="ins-consent">
         {CLIENTS.map((c) => {
           const on = !!enabled[c.code];
-          const last = imp && imp.clientCode === c.code && imp.finishedAtMs > 0 ? imp : null;
+          // 各客户端自己的最近一次导入（status.perClient）；旧后端无该字段时回落全局最近一次导入
+          const pc = status?.perClient?.[c.code];
+          const last = pc && pc.finishedAtMs > 0 ? pc : imp && imp.clientCode === c.code && imp.finishedAtMs > 0 ? imp : null;
           return (
             <div key={c.code} data-testid={`client-switch-${c.code}`} data-state={on ? "on" : "off"} >
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -208,7 +210,7 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
                 <Switch checked={on} onCheckedChange={(v) => void toggleConsent(c.code, v)} aria-label={c.name} data-testid={`client-switch-toggle-${c.code}`} style={{ marginInlineStart: "auto" }} />
               </div>
               <div className="mono" style={{ fontSize: 14, color: "var(--muted-foreground)", marginTop: 6 }}><bdi>{CLIENT_PATHS[c.code]}</bdi></div>
-              <div style={{ fontSize: 14, color: "var(--muted-foreground)" }}>
+              <div data-testid={`client-last-import-${c.code}`} data-calls={on && last ? last.callsImported : ""} style={{ fontSize: 14, color: "var(--muted-foreground)" }}>
                 {!on
                   ? t("clientUsage.notEnabled", "Reading not enabled")
                   : last
@@ -352,7 +354,7 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
                     <td className="r num">{formatNumber(r.calls)}</td>
                     <td className="r num">{formatNumber(r.inputTokens)}</td>
                     <td className="r num">{formatNumber(r.outputTokens)}</td>
-                    <td className="r num hide2" data-testid="model-cache-read">—</td>
+                    <td className="r num hide2" data-testid="model-cache-read" data-value={r.cacheReadTokens ?? 0}>{formatNumber(r.cacheReadTokens ?? 0)}</td>
                     <td className="r num">
                       {isUnpriced(r.cost)
                         ? <span data-testid="unpriced-mark">{t("clientUsage.unpriced", "Unpriced")}{r.unpricedCalls > 0 ? ` ×${r.unpricedCalls}` : ""}</span>

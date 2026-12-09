@@ -24,6 +24,7 @@ function setup(rows = [ROW, FAILED], total = rows.length) {
     if (cmd === "tool_log_list") return Promise.resolve({ total, rows });
     if (cmd === "tool_log_get") return Promise.resolve({ ...ROW, result: "1. Rust Lang https://www.rust-lang.org/" });
     if (cmd === "tool_log_retention_get") return Promise.resolve(30);
+    if (cmd === "tool_log_stats") return Promise.resolve({ today_calls: 42, today_failed: 5, total: 900 });
     return Promise.resolve(null);
   });
 }
@@ -107,8 +108,12 @@ describe("ToolLog", () => {
     expect(await screen.findByTestId("tool-log-empty")).toBeTruthy();
   });
 
-  it("页头：标题 h1 + 描述行；读数条里无数据源的两项显示「—」", async () => {
-    setup([], 0);
+  it("页头：标题 h1 + 描述行；tool_log_stats 无返回时今日读数显示「—」", async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "tool_log_stats") throw new Error("no stats");
+      if (cmd === "tool_log_list") return { total: 0, rows: [] };
+      return null;
+    });
     render(<ToolLog />);
     const header = await screen.findByTestId("tool-log-header");
     expect(header.tagName).toBe("H1");
@@ -126,5 +131,26 @@ describe("ToolLog", () => {
     expect(opts).toEqual(["web_search", "web_fetch"]);
     const row = await screen.findByTestId("tool-log-row-9");
     expect(row.textContent).toContain("generate_video");
+  });
+});
+
+describe("ToolLog — 读数与时间筛选（I1）", () => {
+  it("读数条「今日调用 / 失败」取 tool_log_stats", async () => {
+    setup();
+    render(<ToolLog />);
+    await waitFor(() => expect(screen.getByTestId("tool-log-ro-today").textContent).toContain("42"));
+    expect(screen.getByTestId("tool-log-ro-failed").textContent).toContain("5");
+    expect(invokeMock).toHaveBeenCalledWith("tool_log_stats", { filter: null });
+  });
+
+  it("时间筛选选「今天」→ list 的 filter 带本地当日 0 点 time_start", async () => {
+    setup();
+    render(<ToolLog />);
+    await screen.findByTestId("tool-log-row-7");
+    fireEvent.change(screen.getByTestId("tool-log-filter-time"), { target: { value: "today" } });
+    const d = new Date(); d.setHours(0, 0, 0, 0);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("tool_log_list", { filter: { time_start: d.getTime() }, limit: 50, offset: 0 }),
+    );
   });
 });

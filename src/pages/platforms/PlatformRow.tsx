@@ -96,6 +96,8 @@ export interface PlatformRowProps {
   onGroupLevelChange?: (gid: number, v: number) => void;
   /** 展开面板槽位格保存（整体覆盖 models）；不传则槽位格只读。 */
   onSaveModels?: (p: Platform, models: PlatformModels) => Promise<void> | void;
+  /** 展开面板「高峰期禁用」开关；不传则开关只读（改走平台编辑页）。 */
+  onSetDisableDuringPeak?: (p: Platform, next: boolean) => Promise<void> | void;
   onSelect?: () => void;
   onToggleExpanded?: (next: boolean) => void;
   onToggle?: (p: Platform) => void;
@@ -132,7 +134,7 @@ function Card({ icon, title, hint, children, testId }: { icon?: React.ReactNode;
 export function PlatformRow({
   platform: p, usage: u, quotaRaw, quotaPreferReal, lastTest, manualResult, testing, onRefreshQuota, refreshing,
   riseDelay, expanded, selecting, selected, levelPriority, showLastOutcome,
-  t, lang, lead, currentGid, groupsOf, roleText, byPlatform, onGroupLevelChange, onSaveModels,
+  t, lang, lead, currentGid, groupsOf, roleText, byPlatform, onGroupLevelChange, onSaveModels, onSetDisableDuringPeak,
   onSelect, onToggleExpanded, onToggle,
   onEdit, onDetail, onShare, onDuplicate, onViewLogs, onQuickTest, onCustomTest, onDelete, onLevelPriorityChange,
 }: PlatformRowProps) {
@@ -163,6 +165,10 @@ export function PlatformRow({
     [quota, mb, live.windows, dispCur],
   );
   const sRate = u && u.today_requests > 0 ? calcSuccessRate(u.today_success, u.today_requests) : null;
+  // 延迟列：近 50 条 2xx 耗时中位（后端 latency_p50_ms）优先，无样本回落最近一次测试；失败率今日无请求 = 不显示。
+  const p50 = u?.latency_p50_ms ?? null;
+  const latencyMs = p50 ?? (lastTest && (manualResult ? manualResult === "ok" : lastTest.success) ? lastTest.duration_ms : null);
+  const failRate = u && u.today_requests > 0 ? (u.today_fail_rate ?? (sRate != null ? 100 - sRate : null)) : null;
   const host = hostOf(p.base_url);
   const hasCodingEndpoint = (p.endpoints ?? []).some(ep => ep.coding_plan);
   const status = p.status;
@@ -397,11 +403,11 @@ export function PlatformRow({
             <span style={{ color: "var(--text-tertiary)" }}>{t("status.testing", "Testing…")}</span>
           ) : (
             <>
-              <span className="num" style={{ fontWeight: 650, fontVariantNumeric: "tabular-nums", color: testOk === false ? "var(--color-danger)" : lastTest ? "var(--foreground)" : "var(--text-tertiary)", whiteSpace: "nowrap" }}>
-                {lastTest ? (testOk ? formatDurationMs(lastTest.duration_ms) : String(lastTest.status_code ?? t("platform.testFail", "Test failed"))) : testOk === false ? t("platform.testFail", "Test failed") : "—"}
+              <span data-testid="row-latency" data-ms={latencyMs ?? ""} className="num" style={{ fontWeight: 650, fontVariantNumeric: "tabular-nums", color: testOk === false ? "var(--color-danger)" : lastTest ? "var(--foreground)" : "var(--text-tertiary)", whiteSpace: "nowrap" }}>
+                {p50 != null ? formatDurationMs(p50) : lastTest ? (testOk ? formatDurationMs(lastTest.duration_ms) : String(lastTest.status_code ?? t("platform.testFail", "Test failed"))) : testOk === false ? t("platform.testFail", "Test failed") : "—"}
               </span>
-              <span className="num" style={{ fontVariantNumeric: "tabular-nums", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>
-                {sRate != null ? t("platform.failRate", "fail {{v}}", { v: formatPercent(100 - sRate, 1) }) : ago ?? ""}
+              <span data-testid="row-fail-rate" data-value={failRate ?? ""} className="num" style={{ fontVariantNumeric: "tabular-nums", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>
+                {failRate != null ? t("platform.failRate", "fail {{v}}", { v: formatPercent(failRate, 1) }) : ago ?? ""}
               </span>
             </>
           )}
@@ -493,14 +499,16 @@ export function PlatformRow({
                     <span key={i}>{w.start_hour ?? 0}–{w.end_hour ?? 24} ×{w.multiplier ?? 1}{i < peakWindows.length - 1 ? " / " : ""}</span>
                   ))}
               </div>
-              <div className="prow2-peaksw" data-testid="row-detail-peak-switch" data-state={disableDuringPeak ? "on" : "off"}
-                title={t("platform.detail.peakSwitchHint", "Change this in the platform edit page, Peak hours section")}>
+              <button type="button" role="switch" aria-checked={disableDuringPeak} className="prow2-peaksw" data-testid="row-detail-peak-switch" data-state={disableDuringPeak ? "on" : "off"}
+                disabled={!onSetDisableDuringPeak}
+                onClick={() => { void onSetDisableDuringPeak?.(p, !disableDuringPeak); }}
+                title={onSetDisableDuringPeak ? undefined : t("platform.detail.peakSwitchHint", "Change this in the platform edit page, Peak hours section")}>
                 <span aria-hidden="true" className="prow2-miniswitch" style={{ background: disableDuringPeak ? "var(--primary)" : "color-mix(in srgb, var(--foreground) 14%, transparent)" }}>
                   <span style={{ transform: disableDuringPeak ? "translateX(12px)" : undefined }} />
                 </span>
                 <b style={{ fontWeight: 650 }}>{t("platform.disable_during_peak", "Disable during peak")}</b>
                 <span style={{ color: "var(--text-tertiary)", minWidth: 0 }}>{t("platform.detail.peakSwitchDesc", "Exclude from routing while a window hits")}</span>
-              </div>
+              </button>
             </Card>
           </div>
           {(groupsOf ?? []).length > 0 && (

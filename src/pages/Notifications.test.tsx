@@ -9,9 +9,12 @@ const m = vi.hoisted(() => ({
   listInbox: vi.fn(),
   listDeliveries: vi.fn(),
   clearInbox: vi.fn(),
+  unreadCount: vi.fn(),
+  markRead: vi.fn(),
+  deliveryStats: vi.fn(),
 }));
 
-vi.mock("../services/api", () => ({ notificationApi: { listInbox: m.listInbox, listDeliveries: m.listDeliveries, clearInbox: m.clearInbox } }));
+vi.mock("../services/api", () => ({ notificationApi: { listInbox: m.listInbox, listDeliveries: m.listDeliveries, clearInbox: m.clearInbox, unreadCount: m.unreadCount, markRead: m.markRead, deliveryStats: m.deliveryStats } }));
 
 vi.mock("../components/shared", () => ({
   useReveal: (_delay: number) => ({ ref: null, shown: true }),
@@ -27,6 +30,9 @@ const delivery = (over: Partial<NotificationDelivery> = {}): NotificationDeliver
 beforeEach(() => {
   vi.clearAllMocks();
   m.listInbox.mockResolvedValue([]);
+  m.unreadCount.mockResolvedValue(0);
+  m.markRead.mockResolvedValue(0);
+  m.deliveryStats.mockResolvedValue([]);
 });
 
 describe("Notifications 列表渲染", () => {
@@ -157,5 +163,53 @@ describe("筛选三轴", () => {
     await waitFor(() => expect(errSpy).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByText("notif.inboxEmpty")).toBeTruthy());
     errSpy.mockRestore();
+  });
+});
+
+describe("Notifications — 已读与渠道投递概况（K1 / K2）", () => {
+  it("K1：未读读数取 notification_unread_count；行 data-unread 按 read_at；点未读行标已读", async () => {
+    m.unreadCount.mockResolvedValue(7);
+    m.listInbox.mockResolvedValue([notif({ id: 1, read_at: null }), notif({ id: 2, read_at: 1760000100000 })]);
+    render(<Notifications />);
+    await waitFor(() => expect(screen.getByTestId("notif-ro-unread").textContent).toContain("7"));
+    const rows = await screen.findAllByTestId("notif-row");
+    expect(rows.map((r) => r.getAttribute("data-unread"))).toEqual(["true", "false"]);
+    expect(screen.getAllByTestId("notif-unread-dot")).toHaveLength(1);
+    fireEvent.click(rows[0]);
+    await waitFor(() => expect(m.markRead).toHaveBeenCalledWith({ ids: [1] }));
+    await waitFor(() => expect(screen.getAllByTestId("notif-row")[0].getAttribute("data-unread")).toBe("false"));
+    expect(screen.queryAllByTestId("notif-unread-dot")).toHaveLength(0);
+  });
+
+  it("K1：「全部已读」仅未读 > 0 时可点，调 markRead({ all: true }) 并刷新读数", async () => {
+    m.unreadCount.mockResolvedValueOnce(3).mockResolvedValue(0);
+    m.listInbox.mockResolvedValue([notif({ id: 1, read_at: null })]);
+    render(<Notifications />);
+    const btn = await screen.findByTestId("notif-mark-read");
+    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(btn);
+    await waitFor(() => expect(m.markRead).toHaveBeenCalledWith({ all: true }));
+    await waitFor(() => expect(screen.getByTestId("notif-ro-unread").textContent).toContain("0"));
+  });
+
+  it("K1：未读为 0 → 「全部已读」禁用", async () => {
+    render(<Notifications />);
+    const btn = await screen.findByTestId("notif-mark-read");
+    await waitFor(() => expect(m.unreadCount).toHaveBeenCalled());
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("K2：渠道概况取 notification_delivery_stats（近 24 小时），本地渠道显示条数，外部渠道显示成功 / 失败", async () => {
+    m.deliveryStats.mockResolvedValue([
+      { channel: "inbox", total: 5, failed: 0, local: true },
+      { channel: "sound", total: 2, failed: 0, local: true },
+      { channel: "telegram", total: 9, failed: 2, local: false },
+    ]);
+    render(<Notifications />);
+    await waitFor(() => expect(screen.getByTestId("notif-chan-sound").getAttribute("data-total")).toBe("2"));
+    expect(screen.getByTestId("notif-chan-inbox").getAttribute("data-total")).toBe("5");
+    expect(screen.getByTestId("notif-chan-telegram").getAttribute("data-total")).toBe("9");
+    expect(screen.getByTestId("notif-chan-telegram").getAttribute("data-failed")).toBe("2");
+    expect(screen.getByTestId("notif-chan-webhook").getAttribute("data-total")).toBe("0");
   });
 });

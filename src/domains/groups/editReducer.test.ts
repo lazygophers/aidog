@@ -45,7 +45,16 @@ describe("editReducer", () => {
       reqTimeout: 30,
       connTimeout: 5,
       maxRetries: 3,
+      purpose: "",
     });
+  });
+
+  it("open：group.purpose 映射到编辑态 purpose；缺省为空串", () => {
+    const d = makeDetail();
+    (d.group as { purpose?: string }).purpose = "Coding agents";
+    expect(editReducer(EMPTY_EDIT, { type: "open", detail: d }).purpose).toBe("Coding agents");
+    (d.group as { purpose?: string }).purpose = undefined;
+    expect(editReducer(EMPTY_EDIT, { type: "open", detail: d }).purpose).toBe("");
   });
 
   it("open：mappings 是新对象，不会污染原 detail", () => {

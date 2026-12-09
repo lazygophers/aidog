@@ -5,8 +5,8 @@ import { fireEvent, waitFor } from "@testing-library/react";
 import { render, screen } from "../test/render";
 import { Sidebar, type NavItem } from "./Sidebar";
 
-const api = vi.hoisted(() => ({ status: vi.fn(), getSettings: vi.fn() }));
-vi.mock("../services/api", () => ({ proxyApi: { status: api.status, getSettings: api.getSettings } }));
+const api = vi.hoisted(() => ({ status: vi.fn(), getSettings: vi.fn(), statusDetail: vi.fn() }));
+vi.mock("../services/api", () => ({ proxyApi: { status: api.status, getSettings: api.getSettings, statusDetail: api.statusDetail } }));
 
 const items: NavItem[] = [
   { id: "home", icon: "home", labelKey: "nav.home" },
@@ -173,5 +173,20 @@ describe("Sidebar — 导航、设置子页、徽标", () => {
     fireEvent.click(document.getElementById("g3-sidebar-collapse")!);
     expect(aside().getAttribute("data-state")).toBe("collapsed");
     expect(localStorage.getItem("aidog.sidebar.collapsed")).toBe("1");
+  });
+});
+
+describe("Sidebar — 代理已运行时长（D1）", () => {
+  it("started_at_ms 有值 → 状态卡显示已运行时长；0（未运行）→ 显示「—」", async () => {
+    api.status.mockResolvedValue(true);
+    api.getSettings.mockResolvedValue({ port: 9890 });
+    api.statusDetail.mockResolvedValue({ running: true, port: 9890, started_at_ms: Date.now() - (3 * 3600 + 25 * 60) * 1000 });
+    const { unmount } = render(<Sidebar navItems={items} activeId="home" onNavigate={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId("sidebar-uptime").getAttribute("data-value")).toBe("3h 25m"));
+    unmount();
+    api.statusDetail.mockResolvedValue({ running: false, port: 9890, started_at_ms: 0 });
+    render(<Sidebar navItems={items} activeId="home" onNavigate={vi.fn()} />);
+    await waitFor(() => expect(api.statusDetail).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("sidebar-uptime").getAttribute("data-value")).toBe("—");
   });
 });

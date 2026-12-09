@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FilterDropdown } from "../../components/shared";
 import { getProtocolSearchTermsMap } from "../../domains/platforms/defaults";
 import { LogRow, Pagination, FilterSelect } from "./primitives";
+import { formatNumber } from "../../utils/formatters";
 import { NO_GROUP_SENTINEL, type TimePreset } from "./types";
 import type { LogsFiltersData } from "./useLogsFilters";
 import type { LogsListData } from "./useLogsList";
@@ -54,7 +55,7 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
     modelOptions, actualModelOptions, hasFilter, clearFilter, platformMap, groupName,
   } = filters;
   const {
-    logs, hasMore, offset, pageSize, loading, load, setOffset, setPageSize,
+    logs, hasMore, counts, offset, pageSize, loading, load, setOffset, setPageSize,
     handleClear, handleCleanupExpired, showClearConfirm, setShowClearConfirm, cleanupMessage,
   } = list;
 
@@ -181,10 +182,10 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
       <div className="ins-s2" style={{ marginTop: 14 }}>
         <SectionHead
           title={t("logs.listTitle", "Log list")}
-          hint={`${t("logs.totalRecords", "{{n}} records", { n: "—" })}${logs.length > 0 ? ` · ${t("logs.pageCount", "{{n}} on this page", { n: logs.length })}` : ""} · ${t("logs.streamNote", "Streaming logs show their final state after the response ends")}`}
+          hint={<><span data-testid="logs-total" data-value={counts?.total ?? ""}>{t("logs.totalRecords", "{{n}} records", { n: counts ? formatNumber(counts.total) : "—" })}</span>{`${logs.length > 0 ? ` · ${t("logs.pageCount", "{{n}} on this page", { n: logs.length })}` : ""} · ${t("logs.streamNote", "Streaming logs show their final state after the response ends")}`}</>}
           right={<>
-            <span className="ins-chip static" data-testid="logs-count-ok"><i className="ins-dot ok" />{t("logs.statusSuccess", "Success")} —</span>
-            <span className="ins-chip static" data-testid="logs-count-err"><i className="ins-dot er" />{t("logs.statusError", "Failed")} —</span>
+            <span className="ins-chip static" data-testid="logs-count-ok" data-value={counts?.success ?? ""}><i className="ins-dot ok" />{t("logs.statusSuccess", "Success")} {counts ? formatNumber(counts.success) : "—"}</span>
+            <span className="ins-chip static" data-testid="logs-count-err" data-value={counts?.failed ?? ""}><i className="ins-dot er" />{t("logs.statusError", "Failed")} {counts ? formatNumber(counts.failed) : "—"}</span>
           </>}
         />
         {loading ? (

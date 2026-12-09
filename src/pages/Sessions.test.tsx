@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   sessionHide: vi.fn(),
   sessionUnhide: vi.fn(),
   hiddenSessions: vi.fn(),
+  hiddenCount: vi.fn(),
   sessionCarry: vi.fn(),
   installedClients: vi.fn(),
   transcriptConsentGet: vi.fn(),
@@ -95,6 +96,7 @@ beforeEach(() => {
   api.sessionStates.mockResolvedValue([]);
   api.installedClients.mockResolvedValue([]);
   api.transcriptConsentGet.mockResolvedValue(false);
+  api.hiddenCount.mockResolvedValue(0);
 });
 
 describe("最后活动相对时间随界面语言（票 21）", () => {
@@ -663,6 +665,17 @@ describe("Sessions 页（票 09：从列表隐藏与回收站）", () => {
     fireEvent.click(screen.getByTestId("sessions-hide-undo"));
     await waitFor(() => expect(api.sessionUnhide).toHaveBeenCalledWith("codex", "x1"));
     await waitFor(() => expect(api.sessions.mock.calls.length).toBeGreaterThan(calls));
+  });
+
+  it("L2：页头「回收站 N」取 client_usage_hidden_count，不再为计数拉整表隐藏会话", async () => {
+    api.status.mockResolvedValue(statusPayload(ALL_ON));
+    api.sessions.mockResolvedValue(SESSIONS.slice(0, 2));
+    api.hiddenCount.mockResolvedValue(4);
+    api.hiddenSessions.mockResolvedValue([]);
+    render(<Sessions onNavigate={vi.fn()} />);
+    await screen.findAllByTestId("sessions-row");
+    await waitFor(() => expect(screen.getByTestId("sessions-trash-count").textContent).toBe("4"));
+    expect(api.hiddenSessions).not.toHaveBeenCalled();
   });
 
   it("回收站：Dialog 列出隐藏会话，恢复后调 unhide、从回收站移除并重拉列表", async () => {

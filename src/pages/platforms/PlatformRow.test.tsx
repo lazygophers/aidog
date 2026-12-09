@@ -355,3 +355,37 @@ describe("PlatformRow 批次 14 补测", () => {
     expect(onToggleExpanded).not.toHaveBeenCalled();
   });
 });
+
+describe("PlatformRow 接线 A（E1 延迟 p50 / 今日失败率，E3 展开面板高峰开关）", () => {
+  const usageE1 = { ...usage, today_requests: 100, today_success: 97, latency_p50_ms: 820, today_fail_rate: 3 } as PlatformUsageStats;
+
+  it("E1：usage.latency_p50_ms 优先于最近测试耗时；今日失败率取 today_fail_rate", () => {
+    render(<PlatformRow {...base} usage={usageE1} />);
+    expect(screen.getByTestId("row-latency").getAttribute("data-ms")).toBe("820");
+    expect(screen.getByTestId("row-fail-rate").getAttribute("data-value")).toBe("3");
+  });
+
+  it("E1：无 p50 样本（null）回落最近测试耗时；今日无请求不显示失败率", () => {
+    const u = { ...usage, today_requests: 0, today_success: 0, latency_p50_ms: null, today_fail_rate: 0 } as PlatformUsageStats;
+    render(<PlatformRow {...base} usage={u} />);
+    expect(screen.getByTestId("row-latency").getAttribute("data-ms")).toBe("402");
+    expect(screen.getByTestId("row-fail-rate").getAttribute("data-value")).toBe("");
+  });
+
+  it("E3：展开面板的「高峰期禁用」开关可点，回调带平台与目标值；无回调时只读", () => {
+    const onSet = vi.fn();
+    const { unmount } = render(<PlatformRow {...base} expanded onSetDisableDuringPeak={onSet} />);
+    fireEvent.click(screen.getByTestId("row-detail-peak-switch"));
+    expect(onSet).toHaveBeenCalledWith(platform, true);
+    unmount();
+    const p = { ...platform, extra: JSON.stringify({ disable_during_peak: true }) } as never as Platform;
+    render(<PlatformRow {...base} platform={p} expanded onSetDisableDuringPeak={onSet} />);
+    fireEvent.click(screen.getByTestId("row-detail-peak-switch"));
+    expect(onSet).toHaveBeenLastCalledWith(p, false);
+  });
+
+  it("E3：未传回调 → 开关 disabled", () => {
+    render(<PlatformRow {...base} expanded />);
+    expect((screen.getByTestId("row-detail-peak-switch") as HTMLButtonElement).disabled).toBe(true);
+  });
+});

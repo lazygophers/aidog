@@ -192,3 +192,14 @@ export function formatClockTime(ms: number): string {
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
+
+/** 已运行时长：≥1 天「2d 4h」，≥1 小时「3h 25m」，其余「N m」（至少 1m）。 */
+export function formatUptime(ms: number): string {
+  const mins = Math.max(1, Math.floor(ms / 60000));
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}

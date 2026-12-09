@@ -76,7 +76,7 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
       setRows((prev) => reuseUnchanged(prev, list));
       setStates(Object.fromEntries(ss.map((x) => [`${x.clientCode}:${x.sessionId}`, x])));
       setNow(Date.now());
-      clientUsageApi.hiddenSessions().then((h) => setHiddenCount(h.length), () => {});
+      clientUsageApi.hiddenCount().then((n) => setHiddenCount(n), () => {});
     } catch (e) {
       setError(String(e));
     }
