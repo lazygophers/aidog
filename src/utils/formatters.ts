@@ -91,6 +91,17 @@ export function formatDurationMs(ms: number): string {
   return `${(ms / 60_000).toFixed(1)} min`;
 }
 
+/** 已运行时长：<1min 秒，<1h 分，<1d 时+分，其余 天+时（向下取整，不进位）。 */
+export function formatUptimeMs(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
 /**
  * 百分比格式化：值已是 0–100 的百分数，保留 `digits` 位（默认 1）。
  * 例：formatPercent(98.7) → "98.7%"，formatPercent(98.7, 0) → "99%"。

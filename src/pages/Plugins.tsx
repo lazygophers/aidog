@@ -14,6 +14,7 @@ import {
   pluginsApi,
   type ClaudePluginCandidate,
   type ClaudePluginView,
+  type ClaudePluginUpdateInfo,
   type ClaudePluginViewList,
   type CodexPluginsView,
   type PluginNote,
@@ -58,8 +59,13 @@ export function Plugins() {
     }
   }, []);
 
+  // 已装插件的可更新状态（本机比对，不联网）：失败 / 缺失保持空表。
+  const [updates, setUpdates] = useState<Record<string, ClaudePluginUpdateInfo>>({});
   const refreshClaude = useCallback(async () => {
     applyClaude(await pluginsApi.claudeList());
+    Promise.resolve().then(() => pluginsApi.claudeCheckUpdates())
+      .then((l) => setUpdates(Object.fromEntries((l ?? []).filter((u) => u.update_available).map((u) => [u.name, u]))))
+      .catch(() => setUpdates({}));
   }, [applyClaude]);
 
   useEffect(() => {
@@ -238,6 +244,8 @@ export function Plugins() {
                               <b>{p.name}{" "}
                                 <Tag mono testId={`plugin-origin-${id}`}>{t(p.external ? "plugins.originClaude" : "plugins.originAidog")}</Tag>
                                 {p.scope && <>{" "}<Tag mono testId={`plugin-scope-${id}`}>{p.scope}</Tag></>}
+                                {p.version && <>{" "}<Tag mono testId={`plugin-version-${id}`}>{`v${p.version.replace(/^v/, "")}`}</Tag></>}
+                                {!p.external && updates[p.name] && <>{" "}<span data-testid={`plugin-update-tag-${id}`} data-latest={updates[p.name].latest ?? ""}><Tag tone="wr">{updates[p.name].latest ? t("plugins.updateTo", "Update to v{{v}}", { v: updates[p.name].latest!.replace(/^v/, "") }) : t("plugins.updateAvailable", "Update available")}</Tag></span></>}
                               </b>
                               <small className="mono" title={p.projectPath ?? p.source}>{p.projectPath ?? p.source}</small>
                               {p.operationError && <small style={{ color: "var(--err)" }}>{t(p.operationError)}</small>}

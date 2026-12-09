@@ -190,7 +190,7 @@ describe("SkillsView — SkillRow", () => {
     fireEvent.click(screen.getByRole("button", { name: "demo-skill" }));
     expect(s.setDetailTarget).toHaveBeenCalledWith(SKILL);
     // claude 已启用 → aria 为 disable；codex 未启用 → enable
-    fireEvent.click(screen.getByTitle("skills.enableAgent"));
+    fireEvent.click(screen.getByTestId("skill-toggle-demo-skill-codex"));
     expect(s.handleToggle).toHaveBeenCalledWith(SKILL, "codex");
     fireEvent.click(screen.getByTitle("skills.disableAgent"));
     expect(s.handleToggle).toHaveBeenCalledWith(SKILL, "claude");
@@ -210,5 +210,25 @@ describe("SkillsView — install 子视图", () => {
     render(<SkillsView s={s} />);
     fireEvent.click(screen.getByTestId("install-back"));
     expect(s.setSubView).toHaveBeenCalledWith("list");
+  });
+});
+
+describe("SkillsView — 可更新读数 / 四客户端芯片", () => {
+  it("读数显示 updateCheck.updates 数量", () => {
+    const s = makeData({ updateCheck: { ok: true, updates: ["a", "b"], new_available: ["c"], raw: "", error: "" } } as Partial<SkillsData>);
+    render(<SkillsView s={s} />);
+    expect(screen.getByTestId("skills-ro-updatable").textContent).toContain("2");
+  });
+  it("updateCheck 为 null 时占位", () => {
+    render(<SkillsView s={makeData({ updateCheck: null } as Partial<SkillsData>)} />);
+    expect(screen.getByTestId("skills-ro-updatable").textContent).toContain("—");
+  });
+  it("gemini-cli / opencode 芯片可点并回调 handleToggle", () => {
+    const s = makeData();
+    render(<SkillsView s={s} />);
+    fireEvent.click(screen.getByTestId("skill-toggle-demo-skill-gemini-cli"));
+    expect(s.handleToggle).toHaveBeenCalledWith(expect.anything(), "gemini-cli");
+    fireEvent.click(screen.getByTestId("skill-toggle-demo-skill-opencode"));
+    expect(s.handleToggle).toHaveBeenCalledWith(expect.anything(), "opencode");
   });
 });

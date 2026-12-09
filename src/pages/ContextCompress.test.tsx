@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "../test/render";
 
-const api = vi.hoisted(() => ({ status: vi.fn(), install: vi.fn(), setRtk: vi.fn(), setSqz: vi.fn(), stats: vi.fn(), statsCached: vi.fn(), contextModeSessions: vi.fn() }));
+const api = vi.hoisted(() => ({ status: vi.fn(), install: vi.fn(), setRtk: vi.fn(), setRtkClient: vi.fn(), setSqz: vi.fn(), stats: vi.fn(), statsCached: vi.fn(), contextModeSessions: vi.fn() }));
 vi.mock("../services/api/contextCompress", () => ({ contextCompressApi: api }));
 
 import { ContextCompress, DailyTooltip } from "./ContextCompress";
@@ -16,6 +16,9 @@ const STATUS = {
   sqz_mcp_version: "2.2.0",
   sqz_enabled: false,
   sqz_missing: ["wrap:claude:octo"],
+  sqz_claude: false,
+  sqz_codex: true,
+  context_mode_version: null as string | null,
 };
 
 const RTK_RESULT = { status: STATUS, claude_error: null, codex_error: null };
@@ -54,6 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.status.mockResolvedValue(STATUS);
   api.setRtk.mockResolvedValue(RTK_RESULT);
+  api.setRtkClient.mockResolvedValue(RTK_RESULT);
   api.setSqz.mockResolvedValue({ ...STATUS, sqz_enabled: true, sqz_missing: [] });
   api.install.mockResolvedValue(STATUS);
   api.statsCached.mockResolvedValue(null);
@@ -86,28 +90,46 @@ const sum = (rows: { saved_tokens: number }[]) => rows.reduce((a, r) => a + r.sa
 const fmt = (n: number) => n.toLocaleString("en-US");
 
 describe("ContextCompress", () => {
-  it("shows rtk version and one combined switch", async () => {
+  it("shows rtk version and per-client switches", async () => {
     render(<ContextCompress />);
     await waitFor(() => expect(screen.getByTestId("rtk-version").getAttribute("data-version")).toBe("1.2.0"));
-    // 单开关：任一侧开着即 checked；不再有双开关
+    // 按客户端：Claude Code 列 = rtk_claude，Codex 列 = rtk_codex
     expect(screen.getByTestId("rtk-toggle").getAttribute("data-state")).toBe("checked");
-    expect(screen.queryByTestId("rtk-toggle-claude-code")).toBeNull();
-    expect(screen.queryByTestId("rtk-toggle-codex")).toBeNull();
+    expect(screen.getByTestId("rtk-toggle-codex").getAttribute("data-state")).toBe("unchecked");
     // 两侧状态照实分行显示
     expect(screen.getByTestId("rtk-side-claude-code").textContent).toContain("plugins.enabled");
     expect(screen.getByTestId("rtk-side-codex").textContent).toContain("plugins.disabled");
     expect(screen.queryByTestId("rtk-install")).toBeNull();
   });
 
-  it("single toggle calls setRtk for both sides", async () => {
+  it("per-client toggles call setRtkClient for their own side only", async () => {
     render(<ContextCompress />);
     await waitFor(() => expect(screen.getByTestId("rtk-version").getAttribute("data-version")).toBe("1.2.0"));
     fireEvent.click(screen.getByTestId("rtk-toggle"));
-    await waitFor(() => expect(api.setRtk).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(api.setRtkClient).toHaveBeenCalledWith("claude_code", false));
+    fireEvent.click(screen.getByTestId("rtk-toggle-codex"));
+    await waitFor(() => expect(api.setRtkClient).toHaveBeenCalledWith("codex", true));
+    expect(api.setRtk).not.toHaveBeenCalled();
+  });
+
+  it("sqz 按客户端只显示状态；context-mode 行显示版本与安装入口", async () => {
+    render(<ContextCompress />);
+    await waitFor(() => expect(screen.getByTestId("sqz-side-codex").getAttribute("data-state")).toBe("on"));
+    expect(screen.getByTestId("sqz-side-claude").getAttribute("data-state")).toBe("off");
+    await waitFor(() => expect(screen.getByTestId("ctxmode-version").getAttribute("data-state")).toBe("missing"));
+    fireEvent.click(screen.getByTestId("ctxmode-install"));
+    await waitFor(() => expect(api.install).toHaveBeenCalledWith("context-mode"));
+  });
+
+  it("context-mode 已安装显示版本且无安装按钮", async () => {
+    api.status.mockResolvedValue({ ...STATUS, context_mode_version: "1.0.162" });
+    render(<ContextCompress />);
+    await waitFor(() => expect(screen.getByTestId("ctxmode-version").getAttribute("data-version")).toBe("1.0.162"));
+    expect(screen.queryByTestId("ctxmode-install")).toBeNull();
   });
 
   it("reports a per-side error without hiding the other side", async () => {
-    api.setRtk.mockResolvedValue({
+    api.setRtkClient.mockResolvedValue({
       status: STATUS,
       claude_error: null,
       codex_error: "codex init failed",

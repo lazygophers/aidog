@@ -127,7 +127,7 @@ export function ContextCompress() {
     }
   };
 
-  const install = (tool: "rtk" | "sqz") => run(() => contextCompressApi.install(tool));
+  const install = (tool: "rtk" | "sqz" | "context-mode") => run(() => contextCompressApi.install(tool));
   const label = (version: string | null) => !status
     ? t("contextCompress.checking")
     : version
@@ -302,7 +302,7 @@ export function ContextCompress() {
   })();
 
   const rtkOn = !!status && (status.rtk_claude || status.rtk_codex);
-  const enabledTools = (rtkOn ? 1 : 0) + (status?.sqz_enabled ? 1 : 0);
+  const enabledTools = (rtkOn ? 1 : 0) + (status?.sqz_enabled ? 1 : 0) + (status?.context_mode_version ? 1 : 0);
   const allIn = rtkIn + sqzIn;
   const allSaved = rtkSaved + sqzSaved;
   const ratioOf = (inn: number, saved: number) => (inn > saved && inn > 0 ? `${(inn / (inn - saved)).toFixed(1)}×` : "—");
@@ -365,8 +365,8 @@ export function ContextCompress() {
                 <Tag tone={status?.rtk_version ? "ok" : undefined}><span data-testid="rtk-version" data-version={status?.rtk_version ?? ""} data-state={!status ? "loading" : status.rtk_version ? "installed" : "missing"}>{label(status?.rtk_version ?? null)}</span></Tag>
                 {status && !status.rtk_version && <div style={{ marginTop: 6 }}><button type="button" className="ins-btn" style={{ height: 28 }} disabled={busy} onClick={() => void install("rtk")} data-testid="rtk-install">{t("contextCompress.install")}</button></div>}
               </td>
-              <td>{status?.rtk_version ? <Switch checked={status.rtk_claude || status.rtk_codex} disabled={busy} onCheckedChange={on => void run(() => contextCompressApi.setRtk(on))} aria-label="RTK" data-testid="rtk-toggle" /> : <Switch checked={false} disabled aria-label="RTK" />}</td>
-              <td>{status?.rtk_version ? <Switch checked={status.rtk_codex} disabled title={t("contextCompress.toggleLinked", "Linked with the Claude Code switch")} aria-label="RTK Codex" data-testid="rtk-linked-codex" /> : <Switch checked={false} disabled aria-label="RTK Codex" />}</td>
+              <td>{status?.rtk_version ? <Switch checked={status.rtk_claude} disabled={busy} onCheckedChange={on => void run(() => contextCompressApi.setRtkClient("claude_code", on))} aria-label="RTK" data-testid="rtk-toggle" /> : <Switch checked={false} disabled aria-label="RTK" />}</td>
+              <td>{status?.rtk_version ? <Switch checked={status.rtk_codex} disabled={busy || !status.codex_present} onCheckedChange={on => void run(() => contextCompressApi.setRtkClient("codex", on))} aria-label="RTK Codex" data-testid="rtk-toggle-codex" /> : <Switch checked={false} disabled aria-label="RTK Codex" />}</td>
               <td className="wb-mono" style={{ color: "var(--muted-foreground)" }}>{t("contextCompress.rtkMount", "PreToolUse hook")}</td>
             </tr>
             <tr style={{ height: 64 }}>
@@ -383,8 +383,11 @@ export function ContextCompress() {
                 <span className="sub2">sqz-mcp: {label(status?.sqz_mcp_version ?? null)}</span>
                 {status && (!status.sqz_version || !status.sqz_mcp_version) && <div style={{ marginTop: 6 }}><button type="button" className="ins-btn" style={{ height: 28 }} disabled={busy} onClick={() => void install("sqz")} data-testid="sqz-install">{t("contextCompress.install")}</button></div>}
               </td>
-              <td>{status?.sqz_version && status.sqz_mcp_version ? <Switch checked={status.sqz_enabled} disabled={busy} onCheckedChange={on => void run(() => contextCompressApi.setSqz(on))} aria-label={t("contextCompress.sqzSwitch")} data-testid="sqz-toggle" /> : <Switch checked={false} disabled aria-label={t("contextCompress.sqzSwitch")} />}</td>
-              <td>—</td>
+              <td>
+                {status?.sqz_version && status.sqz_mcp_version ? <Switch checked={status.sqz_enabled} disabled={busy} onCheckedChange={on => void run(() => contextCompressApi.setSqz(on))} aria-label={t("contextCompress.sqzSwitch")} data-testid="sqz-toggle" /> : <Switch checked={false} disabled aria-label={t("contextCompress.sqzSwitch")} />}
+                {status && <span className="sub2" data-testid="sqz-side-claude" data-state={status.sqz_claude ? "on" : "off"}>{sideTxt(status.sqz_claude)}</span>}
+              </td>
+              <td>{status ? <Tag tone={status.sqz_codex ? "ok" : undefined}><span data-testid="sqz-side-codex" data-state={status.sqz_codex ? "on" : "off"}>{sideTxt(status.sqz_codex)}</span></Tag> : "—"}</td>
               <td className="wb-mono" style={{ color: "var(--muted-foreground)" }}>{t("contextCompress.sqzMount", "PostToolUse · PreCompact")}</td>
             </tr>
             <tr style={{ height: 64 }}>
@@ -392,8 +395,11 @@ export function ContextCompress() {
                 <b>context-mode</b>
                 <span className="sub2">{t("contextCompress.ctxDescShort", "The plugin intercepts tool output in-session, stores large results in a local knowledge base and sends only a summary to the model.")}</span>
               </td>
-              <td>—</td>
-              <td><Switch checked={false} disabled aria-label="context-mode" /></td>
+              <td>
+                <Tag tone={status?.context_mode_version ? "ok" : undefined}><span data-testid="ctxmode-version" data-version={status?.context_mode_version ?? ""} data-state={!status ? "loading" : status.context_mode_version ? "installed" : "missing"}>{label(status?.context_mode_version ?? null)}</span></Tag>
+                {status && !status.context_mode_version && <div style={{ marginTop: 6 }}><button type="button" className="ins-btn" style={{ height: 28 }} disabled={busy} onClick={() => void install("context-mode")} data-testid="ctxmode-install">{t("contextCompress.install")}</button></div>}
+              </td>
+              <td><Switch checked={!!status?.context_mode_version} disabled aria-label="context-mode" /></td>
               <td><Switch checked={false} disabled aria-label="context-mode Codex" /></td>
               <td className="wb-mono" style={{ color: "var(--muted-foreground)" }}>{t("contextCompress.ctxMount", "Claude Code plugin")}</td>
             </tr>

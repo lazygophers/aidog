@@ -11,9 +11,7 @@ import { AgentChip, Av, HBtn, MoreMenu, SearchInput, useUnits } from "../Mcp/wb"
 import { FloatNotice, InsightPage, PageHead, Readouts, Seg, TableWrap } from "@/components/stats/insight";
 import { PluginOriginBadge, usePluginOrigins } from "@/components/PluginOrigin";
 
-const AGENT_CODE: Record<string, string> = { claude: "CC", "claude-code": "CC", codex: "CX" };
-/** 设计稿还有 Gemini CLI / OpenCode 两枚芯片；现有 skills RPC 没有这两个客户端，只占位不可点。 */
-const PLACEHOLDER_CODES = ["GM", "OC"];
+const AGENT_CODE: Record<string, string> = { claude: "CC", "claude-code": "CC", codex: "CX", "gemini-cli": "GM", opencode: "OC" };
 
 /**
  * 主列表视图（J3 扩展与工作台稿）：页头 + 读数条 + 范围/启用态/搜索筛选条 + 细线表格 + install 子视图。
@@ -26,7 +24,7 @@ export function SkillsView({ s }: { s: SkillsData }) {
     searchQuery, setSearchQuery, enabledFilter, setEnabledFilter, total, agentCounts, busyKey, message, setMessage,
     handleToggle, handleUpdate, handleEnableAll, setConfirmUninstall, setAlignOpen,
     setUninstallTarget, setPasteOpen, setPasteText, setDetailTarget, handleShare,
-    selectedNames, toggleSelected, setConfirmUninstallBatch,
+    selectedNames, toggleSelected, setConfirmUninstallBatch, updateCheck,
   } = s;
   const origins = usePluginOrigins("skills");
   const u = useUnits();
@@ -95,7 +93,13 @@ export function SkillsView({ s }: { s: SkillsData }) {
               { key: "total", label: t("skills.total", "Total installed"), value: total, unit: u.item, sub: scopeKind === "global" ? t("skills.ro.scopeGlobalSub", "User scope (global)") : t("skills.ro.scopeProjectSub", "Project scope") },
               { key: "on", label: t("skills.ro.enabledEntries", "Enabled entries"), value: enabledEntries, unit: u.entry, sub: t("skills.ro.enabledSub", "by skill × client") },
               { key: "src", label: t("skills.ro.sourcesTitle", "Sources"), value: sources.size, unit: u.kind, sub: [...typeCounts].map(([k, n]) => `${k} ${n}`).join(" · ") || "—" },
-              { key: "upd", label: t("skills.ro.updatable", "Updatable"), value: "—", unit: undefined, sub: "—" },
+              {
+                key: "upd", testId: "skills-ro-updatable", label: t("skills.ro.updatable", "Updatable"),
+                value: updateCheck?.ok ? updateCheck.updates.length : "—", unit: updateCheck?.ok ? u.item : undefined,
+                sub: updateCheck?.ok
+                  ? (updateCheck.new_available.length ? t("skills.ro.newAvailable", "{{count}} new in sources", { count: updateCheck.new_available.length }) : "—")
+                  : (updateCheck?.error?.trim() || "—"),
+              },
             ]}
           />
 
@@ -266,7 +270,6 @@ function SkillRow({ skill, busyKey, origin, writeReady, selected, onSelect, onTo
             const aria = enabled ? t("skills.disableAgent", "Disable {{agent}}", { agent: label }) : t("skills.enableAgent", "Enable {{agent}}", { agent: label });
             return <AgentChip key={a} code={AGENT_CODE[a]} on={enabled} title={aria} busy={!writeReady || busyKey !== null} onClick={() => onToggle(skill, a)} testId={`skill-toggle-${skill.name}-${a}`} />;
           })}
-          {PLACEHOLDER_CODES.map((c) => <AgentChip key={c} code={c} on={false} disabled title="—" />)}
           {/* pi 是静态徽标不是开关：pi 原生扫公共 skill 目录，没有 per-skill 启停概念 */}
           <span className="wb-chip sq" style={{ cursor: "default" }} title={t("skills.piAlwaysOnHint", "pi scans the shared skill directory; no per-skill enabling needed")}>{t("skills.piOn", "pi always on")}</span>
         </span>

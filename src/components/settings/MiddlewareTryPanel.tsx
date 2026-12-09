@@ -72,10 +72,16 @@ export function MiddlewareTryPanel() {
           <label>{t("middleware.try.hits", "Matched rules")}</label>
           {result.hits.length ? (
             <div data-testid="mw-try-hits">
-              {result.hits.map((h, i) => <div className="hit" key={`${h}-${i}`}><span>{h}</span></div>)}
+              {result.hits.map((h, i) => {
+                const n = result.hit_details?.find((d) => d.rule === h)?.count;
+                return <div className="hit" key={`${h}-${i}`} data-testid={`mw-try-hit-${h}`} data-count={n ?? ""}><span>{h}</span>{n != null && <em>{"×"}{n}</em>}</div>;
+              })}
             </div>
           ) : (
             <div data-testid="mw-try-hits-empty" className="ses-mut">{t("middleware.try.hitsEmpty", "No rule matched")}</div>
+          )}
+          {!!result.unmatched?.length && (
+            <div data-testid="mw-try-unmatched" className="ses-mut">{t("middleware.try.unmatched", "Not matched")}: {result.unmatched.join(" · ")}</div>
           )}
           <label>{t("middleware.try.restored", "Restored text")}</label>
           <pre data-testid="mw-try-restored">{result.restored}</pre>

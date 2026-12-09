@@ -6,12 +6,11 @@ import { AgentChip, HBtn, MoreMenu, useUnits } from "./wb";
 import { AGENTS, agentSupported, cmdSummary, descFor } from "./constants";
 import { InsightPage, PageHead, Readouts, SectionHead, TableWrap, Tag } from "@/components/stats/insight";
 import { PiUnsupportedNote } from "@/components/shared";
+import { formatRelativeTime } from "../../utils/formatters";
 import { usePluginOrigins, PluginOriginBadge } from "@/components/PluginOrigin";
 
 /** 客户端缩写（设计稿芯片）。 */
-const AGENT_CODE: Record<string, string> = { "claude-code": "CC", codex: "CX" };
-/** 设计稿里还有 Gemini CLI / OpenCode 两枚芯片；现有 MCP RPC 没有这两个客户端的写入接口，只占位。 */
-const PLACEHOLDER_CODES = ["GM", "OC"];
+const AGENT_CODE: Record<string, string> = { "claude-code": "CC", codex: "CX", "gemini-cli": "GM", opencode: "OC" };
 
 /**
  * 主列表视图（J3 扩展与工作台稿）：页头 + 读数条 + 服务器细线表格 + 推荐清单。
@@ -19,7 +18,7 @@ const PLACEHOLDER_CODES = ["GM", "OC"];
  */
 export function McpView({ d }: { d: McpData }) {
   const {
-    t, i18n, servers, loading, busyKey, message,
+    t, i18n, servers, loading, busyKey, message, syncStatus,
     openAdd, openScan, handleResync, setPasteOpen, setPasteText, setMessage, loadRecommended, recommended,
   } = d;
   const origins = usePluginOrigins("servers");
@@ -34,7 +33,7 @@ export function McpView({ d }: { d: McpData }) {
   const enabledCount = servers.reduce((n, s) => n + s.enabledAgents.length, 0);
   const installed = new Set(servers.map((s) => s.name));
   const recs = (recommended ?? []).filter((e) => !installed.has(e.name));
-  // 描述行：现有数据里只有推荐清单带说明，同名服务取它的说明，其余不显示。
+  // 描述行：优先 mcp_list.description；未填时取同名推荐条目的说明，其余不显示。
   const descByName = new Map((recommended ?? []).map((e) => [e.name, descFor(e, lang)] as const));
 
   return (
@@ -55,7 +54,14 @@ export function McpView({ d }: { d: McpData }) {
           { key: "srv", label: t("mcp.ro.servers", "Servers"), value: servers.length, unit: u.item, sub: transports.map(([k, n]) => `${k} ${n}`).join(" · ") || "—" },
           { key: "agents", label: t("mcp.ro.agents", "Clients written"), value: agentsUsed.length, unit: u.item, sub: agentsUsed.map((a) => t(`mcp.agent.${a}`, a)).join(" · ") || "—" },
           { key: "on", label: t("mcp.ro.enabled", "Enabled entries"), value: enabledCount, unit: u.entry, sub: t("mcp.ro.enabledSub", "server × client") },
-          { key: "sync", label: t("mcp.ro.sync", "Config sync"), value: "—", display: true, sub: t("mcp.ro.syncSub", "No last-reconcile time yet") },
+          {
+            key: "sync", testId: "mcp-ro-sync", label: t("mcp.ro.sync", "Config sync"), display: true,
+            value: syncStatus
+              ? <span data-testid="mcp-sync-value" data-state={syncStatus.ok ? "ok" : "drift"} data-count={syncStatus.drift.length}>{syncStatus.ok ? t("mcp.ro.syncOk", "OK") : t("mcp.ro.syncDrift", "{{count}} drifted", { count: syncStatus.drift.length })}</span>
+              : "—",
+            tone: syncStatus && !syncStatus.ok ? "wr" : undefined,
+            sub: syncStatus?.lastReconciledAt ? t("mcp.ro.syncAt", "Last reconciled {{when}}", { when: formatRelativeTime(syncStatus.lastReconciledAt) }) : t("mcp.ro.syncSub", "No last-reconcile time yet"),
+          },
         ]}
       />
 
@@ -93,7 +99,7 @@ export function McpView({ d }: { d: McpData }) {
                           <TransportBadge transport={srv.transport} />
                           <PluginOriginBadge plugin={origins[srv.name]} testId={`mcp-plugin-${srv.name}`} />
                         </span>
-                        {descByName.get(srv.name) && <small className="wb-sub" title={descByName.get(srv.name)}>{descByName.get(srv.name)}</small>}
+                        {(srv.description || descByName.get(srv.name)) && <small className="wb-sub" data-testid={`mcp-desc-${srv.name}`} title={srv.description || descByName.get(srv.name)}>{srv.description || descByName.get(srv.name)}</small>}
                       </td>
                       <td style={{ verticalAlign: "middle" }}>
                         <span className="wb-cmd" title={cmdSummary(srv)}>{cmdSummary(srv)}</span>
@@ -122,8 +128,7 @@ export function McpView({ d }: { d: McpData }) {
                               />
                             );
                           })}
-                          {PLACEHOLDER_CODES.map((c) => <AgentChip key={c} code={c} on={false} disabled title="—" />)}
-                        </span>
+                                        </span>
                       </td>
                       <td className="r" style={{ verticalAlign: "middle" }}>
                         <span className="wb-act">

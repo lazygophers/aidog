@@ -33,6 +33,8 @@ export function useSystemSettings() {
   const [logLevel, setLogLevel] = useState("info");
   const [logRetHours, setLogRetHours] = useState(3);
   const [todayRequests, setTodayRequests] = useState<number | null>(null);
+  // 代理本次启动时刻（unix ms，proxy_status_detail）；未运行 / 取不到 = null。
+  const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   // 手动启动失败的持久错误条（proxy-port-no-drift s2）：与 message（一闪而过的 toast）
   // 分开的独立 state，成功启动或重试成功前一直挂着，不随其他 toast 消失，也不会堆叠出第二条。
@@ -65,6 +67,15 @@ export function useSystemSettings() {
         const s = await proxyApi.status();
         setRunning(s);
       } catch { setRunning(false); }
+      try {
+        const d = await proxyApi.statusDetail();
+        setStartedAtMs(d?.started_at_ms ? d.started_at_ms : null);
+      } catch { setStartedAtMs(null); }
+      try {
+        const start = new Date(); start.setHours(0, 0, 0, 0);
+        const r = await statsApi.query({ start: start.getTime(), end: Date.now(), granularity: "hourly" });
+        setTodayRequests(r?.overview?.total_requests ?? null);
+      } catch { setTodayRequests(null); }
       try {
         const al = await proxyApi.getAutolaunch();
         setAutolaunch(al);
@@ -125,6 +136,7 @@ export function useSystemSettings() {
     try {
       const msg = await proxyApi.start(proxyPort);
       setRunning(true);
+      setStartedAtMs(Date.now());
       setMessage(msg);
       setProxyStartError(null); // 重试成功：错误条消失
     } catch (e: unknown) {
@@ -142,10 +154,12 @@ export function useSystemSettings() {
       if (running) await proxyApi.stop();
       const msg = await proxyApi.start(proxyPort);
       setRunning(true);
+      setStartedAtMs(Date.now());
       setMessage(msg);
       setProxyStartError(null);
     } catch (e: unknown) {
       setRunning(false);
+      setStartedAtMs(null);
       if (isProxyStartError(e)) setProxyStartError(e);
       else setMessage(String(e));
     }
@@ -155,6 +169,7 @@ export function useSystemSettings() {
     try {
       await proxyApi.stop();
       setRunning(false);
+      setStartedAtMs(null);
       setMessage(t("proxy.stopped"));
     } catch (e: any) { setMessage(e.toString()); }
   };
@@ -336,7 +351,7 @@ export function useSystemSettings() {
     reqTimeout, connTimeout, btcGlobalEnabled,
     logFileEnabled, logLevel, logRetHours, message, proxyStartError, appVersion,
     dbCompacting, dbCompactConfirm, setDbCompactConfirm, statsRetention, statsRebuilding, proxyClient,
-    autoUpdateEnabled, todayRequests,
+    autoUpdateEnabled, todayRequests, startedAtMs,
     // state setters needed directly in JSX (inline onChange)
     setProxyPort, setLogUserReq, setLogUpstreamReq,
     setUserReqRetention, setUserReqRetentionUnit,

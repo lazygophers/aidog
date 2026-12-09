@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { mcpApi } from "../../services/api/mcp";
-import { mcpToolsApi, searchApi, type SearchSource, type SearxInstance } from "../../services/api/search";
+import { mcpToolsApi, searchApi, type SearchSource, type SearchSourceStat, type SearxInstance } from "../../services/api/search";
 import { registerNavGuard } from "../../utils/navGuard";
 import { Button } from "../../components/ui/button";
 import {
@@ -82,6 +82,7 @@ export function ToolsSection() {
   const searchCard = useMcpToolsCard<SearchDraft>((v) => readSearch(v?.search), (d) => ({ search: cleanSearch(d) }));
   const fetchCard = useMcpToolsCard<FetchDraft>((v) => readFetchView(v?.fetch), (d) => ({ fetch: d }));
   const [sourceList, setSourceList] = useState<SearchSource[]>([]);
+  const [sourceStats, setSourceStats] = useState<Record<string, SearchSourceStat>>({});
   const [pendingNav, setPendingNav] = useState<{ proceed: () => void; cancel?: () => void } | null>(null);
   const [savedCard, setSavedCard] = useState<ToolsCardId | "">("");
   // 最近一次持久化的卡值：rail 状态按已存配置算，草稿改动不影响状态显示
@@ -133,6 +134,15 @@ export function ToolsSection() {
   useEffect(() => {
     let alive = true;
     searchApi.sources().then((l) => { if (alive) setSourceList(l); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  // 近 7 天来源统计（search_source_stats）：失败 / 缺失保持空表，行内显示占位
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve().then(() => searchApi.sourceStats())
+      .then((l) => { if (alive) setSourceStats(Object.fromEntries((l ?? []).map((x) => [x.id, x]))); })
+      .catch(() => {});
     return () => { alive = false; };
   }, []);
 
@@ -317,6 +327,7 @@ export function ToolsSection() {
       <SearchCard
         card={searchCard}
         sourceList={sourceList}
+        sourceStats={sourceStats}
         keyedIds={keyedIds}
         searx={searx}
         revealed={revealed}

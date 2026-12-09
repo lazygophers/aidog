@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   claudeSetAgents: vi.fn(),
   claudeRemove: vi.fn(),
   claudeUpdate: vi.fn(),
+  claudeCheckUpdates: vi.fn(),
   codexList: vi.fn(),
   codexAdd: vi.fn(),
   codexRemove: vi.fn(),
@@ -39,6 +40,7 @@ const CLAUDE_LIST = [
   { name: "code-review", source: "/plugins/code-review", scope: null, projectPath: null, canOperate: true, operationError: null, pick: null, agents: ["claude-code", "codex"], on: true, skills: ["review"], subagents: ["reviewer"], hooks: [], servers: [], left: [], external: false },
   { name: "z-docs", source: "/plugins/z", scope: null, projectPath: null, canOperate: true, operationError: null, pick: null, agents: ["claude-code"], on: false, skills: [], subagents: [], hooks: [], servers: [], left: [{ code: "commands", args: {} }], external: false },
 ];
+const CLAUDE_VIEW_V = { plugins: CLAUDE_LIST.map((p, i) => ({ ...p, version: i === 0 ? "1.2.0" : "" })), warnings: [] };
 const CLAUDE_VIEW = { plugins: CLAUDE_LIST, warnings: [] };
 const CODEX_VIEW = {
   installed: [{ pluginId: "hello@testmkt", name: "hello", marketplaceName: "testmkt", version: "0.1.0", installed: true, enabled: true }],
@@ -60,6 +62,7 @@ beforeEach(() => {
   api.claudeSetAgents.mockResolvedValue(CLAUDE_VIEW);
   api.claudeRemove.mockResolvedValue(CLAUDE_VIEW);
   api.claudeUpdate.mockResolvedValue(CLAUDE_VIEW);
+  api.claudeCheckUpdates.mockResolvedValue([]);
   api.codexList.mockResolvedValue(CODEX_VIEW);
   api.codexAdd.mockResolvedValue(CODEX_VIEW);
   api.codexRemove.mockResolvedValue(CODEX_VIEW);
@@ -226,5 +229,18 @@ describe("Plugins scope", () => {
     expect(screen.queryByTestId("plugins-tab-installed")).toBeNull();
     expect(screen.queryByTestId("plugins-tab-markets")).toBeNull();
     expect(sideApi.listAuthors).not.toHaveBeenCalled();
+  });
+});
+
+describe("Plugins 版本与可更新（T1）", () => {
+  it("显示已装版本；有更新的行标注最新版本，无版本的行不显示版本标签", async () => {
+    api.claudeList.mockResolvedValue(CLAUDE_VIEW_V);
+    api.claudeCheckUpdates.mockResolvedValue([{ name: "code-review", installed: "1.2.0", latest: "1.3.0", update_available: true }, { name: "z-docs", installed: "", latest: null, update_available: false }]);
+    render(<Plugins />);
+    await screen.findByTestId("plugin-row-code-review");
+    expect(screen.getByTestId("plugin-version-code-review").textContent).toBe("v1.2.0");
+    expect(screen.queryByTestId("plugin-version-z-docs")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("plugin-update-tag-code-review").getAttribute("data-latest")).toBe("1.3.0"));
+    expect(screen.queryByTestId("plugin-update-tag-z-docs")).toBeNull();
   });
 });
