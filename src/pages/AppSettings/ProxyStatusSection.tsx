@@ -8,6 +8,8 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Square } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import { StBig, StField, StNote, StRow, StSec } from "../../components/settings/st";
 
 /**
@@ -18,7 +20,7 @@ export function ProxyStatusSection({ s }: { s: SystemSettings }) {
   const { t } = useTranslation();
   const {
     running, proxyPort, setProxyPort,
-    handleProxyStart, handleProxyStop, proxyStartError,
+    handleProxyStart, handleProxyStop, handleProxyRestart, proxyStartError,
     autostart, bindLan, handleAutostartChange, handleBindLanChange,
   } = s;
 
@@ -31,20 +33,21 @@ export function ProxyStatusSection({ s }: { s: SystemSettings }) {
       right={!running ? (
         <Button size="sm" variant="default" onClick={handleProxyStart}>{t("proxy.start")}</Button>
       ) : (
-        <Button size="sm" variant="outline" onClick={handleProxyStop}>{t("proxy.stop")}</Button>
+        <Button size="sm" variant="outline" onClick={handleProxyStop}><Square size={14} aria-hidden />{t("proxy.stop")}</Button>
       )}
     >
       <StBig
         testId="proxy-readout"
         items={[
-          { key: "state", label: t("st.system.state", "Status"), value: (<><span className={`status-dot ${running ? "status-dot-active" : "status-dot-inactive"}`} />{running ? t("proxy.running") : t("proxy.stopped")}</>) },
-          { key: "addr", label: t("st.system.listen", "Listen address"), value: <span className="mono">{running ? `localhost:${proxyPort}` : "—"}</span>, small: true },
+          { key: "state", label: t("st.system.state", "Status"), value: (<><span className={`status-dot ${running ? "status-dot-active" : "status-dot-inactive"}`} />{running ? t("st.system.running", "Running") : t("proxy.stopped")}</>) },
+          { key: "addr", label: t("st.system.listen", "Listen address"), value: <span>{running ? `127.0.0.1:${proxyPort}` : "—"}</span>, small: true },
           { key: "uptime", label: t("st.system.uptime", "Uptime"), value: "—" },
-          { key: "today", label: t("st.system.todayReq", "Requests today"), value: "—" },
+          { key: "today", label: t("st.system.todayReq", "Requests today"), value: s.todayRequests != null ? s.todayRequests.toLocaleString("en-US") : "—" },
         ]}
       />
       <StRow title={t("proxy.port")} desc={t("st.system.portDesc", "Editable while the proxy is stopped; the proxy keeps this port after a restart.")}>
-        <Input type="number" value={proxyPort} onChange={(e) => setProxyPort(Number(e.target.value))} disabled={running} style={{ width: 96 }} />
+        <Input type="number" min={1} max={65535} data-testid="proxy-port-input-main" aria-label={t("proxy.port")} value={proxyPort} onChange={(e) => setProxyPort(Number(e.target.value))} style={{ width: 96, textAlign: "end" }} />
+        <Button size="sm" variant="outline" data-testid="proxy-restart" onClick={handleProxyRestart}><RotateCw size={14} aria-hidden />{t("st.system.restart", "Restart proxy")}</Button>
       </StRow>
       {proxyStartError && (
         <StNote kind="e" testId="proxy-start-error">

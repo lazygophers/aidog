@@ -26,8 +26,8 @@ import {
 import { LANGUAGE_GROUPS } from "../../services/claude-settings-schema";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from "@/components/ui/select";
-import { ProfilesSection } from "./ProfilesSection";
 import { AgentUpdateSection } from "./AgentUpdateSection";
 import { StDialogMenu, StNote, StPageHead, StRow, StSec, StSeg, StField, StTag } from "./st";
 import { isImeComposing } from "../../utils/ime";
@@ -39,7 +39,7 @@ const DATE_REWRITE_RULE_NAME = "内置·日期格式改写防检测";
 // 努力级别枚举。claude 顶层 effortLevel 原生档位 low/medium/high/xhigh，
 // codex model_reasoning_effort 原生 minimal/low/medium/high/xhigh；max 为 claude env 档位，
 // 双写时若任一侧不识别该值由对应 CLI 自行忽略/回落。默认 medium。
-const EFFORT_OPTIONS = ["low", "medium", "high", "xhigh", "max"] as const;
+const EFFORT_OPTIONS = ["low", "medium", "high", "xhigh"] as const;
 const EFFORT_DEFAULT = "medium";
 
 // 代理设置：URL 输入同步写 HTTP/HTTPS/ALL 三键同值（绝大多数代理三协议同址，合并消除冗余输入）；
@@ -244,10 +244,10 @@ export function CodingToolsSettingsTab() {
 
   // 代理设置：onBlur 任一输入触发提交。URL 写 HTTP/HTTPS/ALL 三键同值，NO_PROXY 单独。
   // trim 后与 applied diff 才写；空值删键。
-  const handleProxyCommit = () => {
+  const handleProxyCommit = (override?: { url: string; no: string }) => {
     if (busy) return;
     const prev = { ...proxyAppliedRef.current };
-    const next = { ...proxyDraft };
+    const next = { ...(override ?? proxyDraft) };
     if (prev.url.trim() === next.url.trim() && prev.no.trim() === next.no.trim()) return;
     runCommit(
       () => { /* draft 保持用户输入；applied 等 persist 确认后再写 */ },
@@ -274,12 +274,18 @@ export function CodingToolsSettingsTab() {
     );
   };
 
+  const clearProxy = () => {
+    const empty = { url: "", no: "" };
+    setProxyDraft(empty);
+    handleProxyCommit(empty);
+  };
+
   if (loading) {
     return <div style={{ padding: 20, color: "var(--text-secondary)" }}>{t("common.loading", "Loading...")}</div>;
   }
 
   const switchRow = (titleKey: string, descKey: string, hint: string, active: boolean, disabled: boolean, onToggle: (next: boolean) => void) => (
-    <StRow title={t(titleKey)} desc={t(descKey)} children2={<div className="st-hint mono" style={{ marginTop: 4 }}>{hint}</div>}>
+    <StRow title={t(titleKey)} desc={t(descKey)} extra={{ title: hint }}>
       <Switch checked={active} onCheckedChange={disabled ? () => {} : () => onToggle(!active)} disabled={disabled} />
     </StRow>
   );
@@ -296,8 +302,7 @@ export function CodingToolsSettingsTab() {
           <StDialogMenu
             testId="coding-tools-more"
             items={[
-              { key: "profiles", label: t("st.coding.profiles", "Config profiles"), title: t("st.coding.profiles", "Config profiles"), content: <ProfilesSection /> },
-              { key: "agent-update", label: t("st.coding.agentUpdate", "Agent version updates"), title: t("st.coding.agentUpdate", "Agent version updates"), content: <AgentUpdateSection /> },
+                            { key: "agent-update", label: t("st.coding.agentUpdate", "Agent version updates"), title: t("st.coding.agentUpdate", "Agent version updates"), content: <AgentUpdateSection /> },
             ]}
           />
         }
@@ -310,11 +315,11 @@ export function CodingToolsSettingsTab() {
       </StSec>
 
       <StSec id="reasoning" title={t("st.coding.reasoning", "Reasoning and language")}>
-        <StRow title={t("codingTools.effort.title")} desc={t("codingTools.effort.desc")} children2={<div className="st-hint mono" style={{ marginTop: 4 }}>claude · effortLevel · codex · model_reasoning_effort</div>}>
+        <StRow title={t("codingTools.effort.title")} desc={t("codingTools.effort.desc")}>
           <StSeg
             value={effort}
             onChange={(v) => handleEffortChange(v)}
-            options={EFFORT_OPTIONS.map((lv) => ({ id: lv, label: effortLabel(lv), testId: `effort-${lv}` }))}
+            options={[...EFFORT_OPTIONS, ...(effort && !(EFFORT_OPTIONS as readonly string[]).includes(effort) ? [effort] : [])].map((lv) => ({ id: lv, label: effortLabel(lv), testId: `effort-${lv}` }))}
             label={t("codingTools.effort.title")}
           />
         </StRow>
@@ -340,7 +345,7 @@ export function CodingToolsSettingsTab() {
           Codex 无 config 级 proxy 字段，由「复制启动命令」注入 env（另见 Groups 启动命令复制点）。 */}
       <StSec id="cli-proxy" title={t("codingTools.proxy.title")} sub={t("codingTools.proxy.desc")}>
         <div className="st-fgrid">
-          <StField label={t("codingTools.proxy.title")}>
+          <StField label={t("st.coding.proxyUrl", "Proxy URL")}>
             <Input
               type="text"
               list="coding-proxy-url-presets"
@@ -350,7 +355,7 @@ export function CodingToolsSettingsTab() {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !isImeComposing(e)) (e.target as HTMLInputElement).blur();
               }}
-              onBlur={handleProxyCommit}
+              onBlur={() => handleProxyCommit()}
               disabled={busy}
               className="mono"
             />
@@ -369,13 +374,16 @@ export function CodingToolsSettingsTab() {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !isImeComposing(e)) (e.target as HTMLInputElement).blur();
               }}
-              onBlur={handleProxyCommit}
+              onBlur={() => handleProxyCommit()}
               disabled={busy}
               className="mono"
             />
           </StField>
         </div>
-        <div className="st-hint mono">claude · env.HTTP_PROXY / HTTPS_PROXY / ALL_PROXY · NO_PROXY</div>
+        <div style={{ display: "flex", gap: 8, paddingTop: 6 }}>
+          <Button size="sm" data-testid="coding-proxy-write" disabled={busy} onClick={() => handleProxyCommit()}>{t("st.coding.write", "Write")}</Button>
+          <Button size="sm" variant="outline" data-testid="coding-proxy-clear" disabled={busy || (!proxyDraft.url && !proxyDraft.no)} onClick={clearProxy}>{t("st.coding.clear", "Clear")}</Button>
+        </div>
       </StSec>
 
       <StSec id="targets" title={t("st.coding.targets", "Write targets")} sub={t("st.coding.targetsDesc", "Files this page can change.")}>

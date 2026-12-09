@@ -115,7 +115,7 @@ export function Highlighted({ text, query }: { text: string; query?: string }) {
 }
 
 /** Label cell for left-right layout */
-export function FieldLabel({ field, t, style, nonDefault, onReset, highlight }: {
+export function FieldLabel({ field, t, style, nonDefault, onReset, highlight, keyTitle }: {
   field: SettingField;
   t: ReturnType<typeof useTranslation>["t"];
   style?: React.CSSProperties;
@@ -125,8 +125,10 @@ export function FieldLabel({ field, t, style, nonDefault, onReset, highlight }: 
   onReset?: () => void;
   /** R8: search query to highlight within the label */
   highlight?: string;
+  /** 以配置键名作标题、不再单列键名行（Codex / Pi 设计稿）。 */
+  keyTitle?: boolean;
 }) {
-  const translated = t(`settings.f_${field.key}`, field.label);
+  const translated = keyTitle ? field.key : t(`settings.f_${field.key}`, field.label);
   return (
     <label className="l" style={style}>
       <b style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -144,9 +146,11 @@ export function FieldLabel({ field, t, style, nonDefault, onReset, highlight }: 
           </button>
         )}
       </b>
-      <small className="mono" style={{ fontSize: 14, color: "var(--muted-foreground)", marginTop: 1 }}>
-        <Highlighted text={field.key} query={highlight} />
-      </small>
+      {!keyTitle && (
+        <small className="mono" style={{ fontSize: 14, color: "var(--muted-foreground)", marginTop: 1 }}>
+          <Highlighted text={field.key} query={highlight} />
+        </small>
+      )}
       {field.description && (
         <small>{t(`settings.d_${field.key}`, field.description)}</small>
       )}

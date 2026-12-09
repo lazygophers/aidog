@@ -4,7 +4,15 @@ import { kernelApi, proxyApi, type KernelSettings } from "../../services/api";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Ico } from "../../components/stats/insight";
 import { StNote, StRow, StSec } from "../../components/settings/st";
+
+/** 24 字节随机令牌（base64url）。 */
+function randomToken(): string {
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 
 /**
  * 管理接口设置（ADR 0010）：开关、可选凭据、当前地址。
@@ -53,7 +61,7 @@ export function KernelSection({ onSaved }: { onSaved?: () => void } = {}) {
   const addr = port !== null ? `http://127.0.0.1:${port}/api/rpc/<command>` : "";
   return (
     <StSec id="mgmt" first title={t("st.api.mgmt", "Management interface")} sub={t("st.api.mgmtDesc", "POST /api/rpc/<command> and GET /api/events (SSE) on the proxy port; identical on desktop and kernel builds.")}>
-      <StRow title={t("kernel.enabled")} desc={`${t("kernel.enabledDesc")} ${t("kernel.loopbackOnly")}`}>
+      <StRow title={t("kernel.enabled")} desc={t("kernel.enabledDesc")}>
         <Switch
           checked={settings.api_enabled}
           onCheckedChange={(v) => persist({ ...settings, api_enabled: v })}
@@ -61,9 +69,9 @@ export function KernelSection({ onSaved }: { onSaved?: () => void } = {}) {
       </StRow>
 
       {port !== null && (
-        <StRow title={t("kernel.address")} desc={`http://127.0.0.1:${port}/api/events`}>
-          <code className="st-tg mono" style={{ fontSize: 14, padding: "6px 10px" }}>{addr}</code>
-          <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard?.writeText(addr); }}>{t("apiCatalog.copy")}</Button>
+        <StRow title={t("kernel.address")} desc={t("kernel.loopbackOnly")}>
+          <code className="st-code" data-testid="kernel-address">{addr}</code>
+          <Button size="sm" variant="outline" data-testid="kernel-address-copy" onClick={() => { void navigator.clipboard?.writeText(addr); }}><Ico name="copy" />{t("apiCatalog.copy")}</Button>
         </StRow>
       )}
 
@@ -73,11 +81,12 @@ export function KernelSection({ onSaved }: { onSaved?: () => void } = {}) {
           value={token}
           placeholder={t("kernel.authTokenPlaceholder")}
           onChange={(e) => setToken(e.target.value)}
-          onBlur={() => {
-            if (token !== settings.auth_token) persist({ ...settings, auth_token: token });
-          }}
-          style={{ width: 280 }}
+          data-testid="kernel-token-input"
+          aria-label={t("kernel.authToken")}
+          style={{ width: 260 }}
         />
+        <Button size="sm" variant="outline" data-testid="kernel-token-generate" onClick={() => setToken(randomToken())}>{t("st.api.generate", "Generate")}</Button>
+        <Button size="sm" data-testid="kernel-token-save" disabled={token === settings.auth_token} onClick={() => persist({ ...settings, auth_token: token })}>{t("action.save")}</Button>
       </StRow>
       {settings.api_enabled && !settings.auth_token && (
         <StNote>{t("st.api.noToken", "No access token is set: any program on this machine can call management commands, including ones that read platform keys. The web UI at /ui/ shows a login page once a token is set.")}</StNote>

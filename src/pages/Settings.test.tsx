@@ -47,7 +47,7 @@ vi.mock("../components/shared/JsonCodeEditor", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  presetList.mockResolvedValue([{ id: "oss", name: "oss", config: { model: "default" } }]);
+  presetList.mockResolvedValue([{ id: "oss", name: "oss", config: { model: "default", outputStyle: "default" } }]);
   api.get.mockResolvedValue({ model: "saved" });
   api.set.mockResolvedValue(undefined);
   api.syncGroupSettings.mockResolvedValue(undefined);
@@ -61,8 +61,8 @@ vi.mock("../components/settings/st", async (importOriginal) => {
   const orig = await importOriginal<typeof import("../components/settings/st")>();
   return {
     ...orig,
-    StDialogMenu: ({ items }: { items: { key: string; label: React.ReactNode; onSelect?: () => void }[] }) => (
-      <div>{items.map((i) => <button key={i.key} type="button" onClick={i.onSelect}>{i.label}</button>)}</div>
+    StDialogMenu: ({ items }: { items: { key: string; label: React.ReactNode; content?: React.ReactNode; onSelect?: () => void }[] }) => (
+      <div>{items.map((i) => (i.content ? <div key={i.key} data-testid={`more-${i.key}`}>{i.content}</div> : <button key={i.key} type="button" onClick={i.onSelect}>{i.label}</button>))}</div>
     ),
   };
 });
@@ -175,7 +175,7 @@ describe("load recommended presets", () => {
 const guiSections = () => {
   schemaState.sections = [
     { id: "core", labelKey: "settings.sectionCore", fields: [
-      { key: "model", label: "Model", type: "string" },
+      { key: "outputStyle", label: "Output", type: "string" },
       { key: "alphaKey", label: "Alpha", type: "string", description: "Alpha desc" },
     ] },
     { id: "permissions", labelKey: "settings.sectionPermissions", fields: [] },
@@ -217,10 +217,13 @@ describe("Settings GUI mode", () => {
     for (const id of ["inline-permissions", "inline-env", "inline-sandbox", "inline-plugins", "inline-hooks", "inline-status"]) {
       expect(screen.getByTestId(id)).toBeInTheDocument();
     }
-    expect(screen.getByTestId("field-model")).toBeInTheDocument();
-    expect(screen.getByTestId("field-def-model")).toHaveTextContent("hasdef"); // oss 预设 model=default → 有推荐默认
+    expect(screen.getByTestId("field-outputStyle")).toBeInTheDocument();
+    // 设计稿核心行（模型 / 努力级别 / 思考 / 记忆 / 署名 / 清理周期 / 通道）不经 FieldRenderer
+    expect(screen.getByTestId("claude-row-model")).toBeInTheDocument();
+    expect(screen.queryByTestId("field-model")).toBeNull();
+    expect(screen.getByTestId("field-def-outputStyle")).toHaveTextContent("hasdef"); // oss 预设 model=default → 有推荐默认
     expect(screen.getByTestId("field-def-alphaKey")).toHaveTextContent("nodef");
-    fireEvent.change(screen.getByTestId("field-input-model"), { target: { value: "draft-x" } });
+    fireEvent.change(screen.getByTestId("field-input-outputStyle"), { target: { value: "draft-x" } });
     expect(screen.getByRole("button", { name: "action.save" })).toBeEnabled();
   });
 
@@ -229,7 +232,7 @@ describe("Settings GUI mode", () => {
     // env 先写（reset 会经配对链往 env 里补 ANTHROPIC_MODEL，顺序反了会把 model 删掉）
     fireEvent.click(screen.getByTestId("env-set"));
     fireEvent.click(screen.getByTestId("perm-set"));
-    fireEvent.click(screen.getByTestId("field-reset-model"));
+    fireEvent.click(screen.getByTestId("field-reset-outputStyle"));
     fireEvent.click(screen.getByTestId("field-input-alphaKey"));
     expect(screen.getByTestId("field-input-alphaKey")).toHaveValue("");
     fireEvent.change(screen.getByTestId("field-input-alphaKey"), { target: { value: "a" } });
@@ -237,8 +240,8 @@ describe("Settings GUI mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "action.save" }));
     await waitFor(() => expect(api.set).toHaveBeenCalled());
     const saved = api.set.mock.calls.at(-1)![2] as Record<string, any>;
-    expect(saved.model).toBe("default");
-    expect(saved.env).toMatchObject({ K: "v", ANTHROPIC_MODEL: "default" });
+    expect(saved.outputStyle).toBe("default");
+    expect(saved.env).toMatchObject({ K: "v" });
     expect(saved.permissions).toEqual({ allow: ["x"] });
     expect(saved.alphaKey).toBe("a");
     expect(await screen.findByText("settings.saved")).toBeInTheDocument();
@@ -261,10 +264,10 @@ describe("Settings GUI mode", () => {
 
     // section 标签命中 → 显示整节字段
     fireEvent.change(searchBox(), { target: { value: "sectionCore" } });
-    expect(screen.getByTestId("field-input-model")).toBeInTheDocument();
+    expect(screen.getByTestId("field-input-outputStyle")).toBeInTheDocument();
     // 字段 key 命中 → 只显示命中字段（model 被过滤）
     fireEvent.change(searchBox(), { target: { value: "alphakey" } });
-    expect(screen.queryByTestId("field-input-model")).toBeNull();
+    expect(screen.queryByTestId("field-input-outputStyle")).toBeNull();
     expect(screen.getByTestId("field-input-alphaKey")).toBeInTheDocument();
     // 无命中 → 空态提示
     fireEvent.change(searchBox(), { target: { value: "no-such-thing" } });
@@ -291,17 +294,17 @@ describe("Settings GUI mode", () => {
     rb.unmount();
 
     // 场景 C：有 diff → 弹窗应用
-    presetList.mockResolvedValue([{ id: "oss", name: "oss", config: { model: "pro", brand: "x" } }]);
+    presetList.mockResolvedValue([{ id: "oss", name: "oss", config: { outputStyle: "pro", brand: "x" } }]);
     const rc = render(<Settings />);
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(3));
     await act(async () => {});
     fireEvent.click(screen.getAllByRole("button", { name: /settings\.loadRecommended/ })[0]);
     await waitFor(() => expect(screen.getByTestId("import-diff-modal")).toBeInTheDocument());
-    expect(screen.getByTestId("import-title")).toHaveTextContent("model");
+    expect(screen.getByTestId("import-title")).toHaveTextContent("outputStyle");
     fireEvent.click(screen.getByTestId("import-apply"));
     await waitFor(() => expect(screen.getByText("settings.loadedRecommended")).toBeInTheDocument());
     fireEvent.change(searchBox(), { target: { value: "sectionCore" } });
-    expect((screen.getByTestId("field-input-model") as HTMLInputElement).value).toBe("pro");
+    expect((screen.getByTestId("field-input-outputStyle") as HTMLInputElement).value).toBe("pro");
     expect((screen.getByTestId("field-input-alphaKey") as HTMLInputElement).value).toBe("");
     rc.unmount();
   });
@@ -340,7 +343,7 @@ describe("Settings GUI mode", () => {
     expect(api.set).toHaveBeenCalled();
     expect(screen.queryByTestId("unsaved-modal")).toBeNull();
 
-    fireEvent.change(screen.getByTestId("field-input-model"), { target: { value: "y" } });
+    fireEvent.change(screen.getByTestId("field-input-outputStyle"), { target: { value: "y" } });
     const proceed2 = vi.fn();
     const cancel2 = vi.fn();
     await act(async () => { requestNavigation(proceed2, cancel2); });
@@ -348,7 +351,7 @@ describe("Settings GUI mode", () => {
     expect(proceed2).toHaveBeenCalled();
     expect(screen.queryByTestId("unsaved-modal")).toBeNull();
 
-    fireEvent.change(screen.getByTestId("field-input-model"), { target: { value: "z" } });
+    fireEvent.change(screen.getByTestId("field-input-outputStyle"), { target: { value: "z" } });
     const proceed3 = vi.fn();
     const cancel3 = vi.fn();
     await act(async () => { requestNavigation(proceed3, cancel3); });
@@ -367,7 +370,7 @@ describe("Settings GUI mode", () => {
 
   it("advanced 归因：commit / pr 输入 → attribution 键写入；清空 → 删键", async () => {
     await renderGui();
-    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[placeholder^="e.g. Your Name"]'));
+    const inputs = [screen.getByLabelText("settings.attribution.commit"), screen.getByLabelText("settings.attribution.pr")] as HTMLInputElement[];
     expect(inputs).toHaveLength(2);
     fireEvent.change(inputs[0], { target: { value: "Lu <lu@x>" } });
     fireEvent.click(screen.getByRole("button", { name: "action.save" }));
@@ -385,6 +388,6 @@ describe("Settings GUI mode", () => {
     await act(async () => {});
     // 空存储 → 用 oss 预设默认配置填充（model=default）
     fireEvent.change(searchBox(), { target: { value: "sectionCore" } });
-    expect((screen.getByTestId("field-input-model") as HTMLInputElement).value).toBe("default");
+    expect((screen.getByTestId("field-input-outputStyle") as HTMLInputElement).value).toBe("default");
   });
 });

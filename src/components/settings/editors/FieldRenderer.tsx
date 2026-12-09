@@ -7,6 +7,7 @@ import { F, S } from "./tokens";
 import { Toggle, FieldLabel, JsonEditor, KvEditor, KvSelectEditor, ObjectEditor, StringListEditor, PathInput } from "./_shared";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { StSeg } from "../st";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 // ─── Field Renderer ────────────────────────────────────────
@@ -27,7 +28,7 @@ function stableEq(a: any, b: any): boolean {
 }
 
 /** 可输入 + 总是列出全部候选的下拉（不按输入过滤）；值不在列表里照常保存。 */
-function OptionCombobox({ id, value, onChange, options, placeholder }: {
+export function OptionCombobox({ id, value, onChange, options, placeholder }: {
   id: string;
   value: string | undefined;
   onChange: (v: string | undefined) => void;
@@ -122,6 +123,7 @@ export function FieldRenderer({
   defaultValue,
   onReset,
   highlight,
+  keyTitle,
 }: {
   field: SettingField;
   value: any;
@@ -133,13 +135,15 @@ export function FieldRenderer({
   onReset?: () => void;
   /** R8: search query to highlight within the field label/key */
   highlight?: string;
+  /** Codex / Pi 页：标题用配置键名，≤4 个候选的下拉画成分段控件。 */
+  keyTitle?: boolean;
 }) {
   // R10: a reset marker is shown only when a default exists AND the current
   // value diverges from it. Fields absent from RECOMMENDED_CONFIG have no default.
   const hasDefault = defaultValue !== undefined;
   const nonDefault = hasDefault && !stableEq(value, defaultValue);
   const label = (style?: React.CSSProperties) => (
-    <FieldLabel field={field} t={t} style={style} nonDefault={nonDefault} onReset={onReset} highlight={highlight} />
+    <FieldLabel field={field} t={t} style={style} nonDefault={nonDefault} onReset={onReset} highlight={highlight} keyTitle={keyTitle} />
   );
 
   // 行式：左 标题 + 键名 + 说明，右 控件；复杂编辑器（json / kv / object / 列表）占整行。
@@ -155,6 +159,16 @@ export function FieldRenderer({
       return row(<Toggle active={!!value} onChange={(v) => onChange(v || undefined)} />);
 
     case "select":
+      if (keyTitle && (field.options?.length ?? 0) > 0 && (field.options?.length ?? 0) <= 4) {
+        return row(
+          <StSeg
+            value={value ?? ""}
+            onChange={(v) => onChange(v === value ? undefined : v)}
+            label={field.key}
+            options={(field.options ?? []).map((o) => ({ id: o, label: o, testId: `seg-${field.key}-${o}` }))}
+          />,
+        );
+      }
       return row(
         <Select value={!value ? "__none__" : value} onValueChange={(v) => onChange(v === "__none__" ? undefined : v)}>
           <SelectTrigger style={{ width: 200 }}><SelectValue /></SelectTrigger>

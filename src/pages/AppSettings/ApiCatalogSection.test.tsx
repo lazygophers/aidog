@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, testI18n, waitFor } from "../../test/render";
-import { ApiCatalogSection } from "./ApiCatalogSection";
+import { ApiCatalogSection, ApiStaticList } from "./ApiCatalogSection";
 
 const h = vi.hoisted(() => ({ kernel: vi.fn(), proxy: vi.fn() }));
 vi.mock("../../services/transport", () => ({ invoke: vi.fn(), listen: vi.fn(async () => () => {}) }));
@@ -75,8 +75,9 @@ describe("ApiCatalogSection", () => {
 
   it("lists Local API and forward endpoints with auth curl", async () => {
     setup(9890);
-    render(<ApiCatalogSection />);
+    render(<><ApiCatalogSection /><ApiStaticList group="local" /><ApiStaticList group="forward" /></>);
     await ready();
+    await screen.findByTestId("api-local-group-info");
     expect(screen.getByTestId("api-local-group-info")).toHaveTextContent("/api/group-info");
     expect(screen.getByTestId("api-local-curl-notify").textContent).toContain("Bearer <group-name>");
     expect(screen.getByTestId("api-forward-curl-chat").textContent).toContain("http://127.0.0.1:9890/v1/chat/completions");

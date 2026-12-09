@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { getAppVersion } from "../../services/platform";
-import { proxyApi, isProxyStartError, proxyLogApi, proxyTimeoutApi, builtinToolCompatGlobalApi, appLogApi, dbApi, statsApi, statsSettingsApi, autoUpdateApi, type ProxyLogSettings, type AppLogSettings, type ProxyClientSettings, type ProxyStartError, type RetentionUnit } from "../../services/api";
+import { proxyApi, trayConfigApi, isProxyStartError, proxyLogApi, proxyTimeoutApi, builtinToolCompatGlobalApi, appLogApi, dbApi, statsApi, statsSettingsApi, autoUpdateApi, type ProxyLogSettings, type AppLogSettings, type ProxyClientSettings, type ProxyStartError, type RetentionUnit } from "../../services/api";
 import { broadcastProxyConfigChanged } from "../../domains/platforms/proxyConfig";
 import { enableProxyForAllPlatforms } from "../../domains/platforms/proxyBatch";
 
@@ -32,6 +32,7 @@ export function useSystemSettings() {
   const [logFileEnabled, setLogFileEnabled] = useState(true);
   const [logLevel, setLogLevel] = useState("info");
   const [logRetHours, setLogRetHours] = useState(3);
+  const [todayRequests, setTodayRequests] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   // 手动启动失败的持久错误条（proxy-port-no-drift s2）：与 message（一闪而过的 toast）
   // 分开的独立 state，成功启动或重试成功前一直挂着，不随其他 toast 消失，也不会堆叠出第二条。
@@ -110,6 +111,10 @@ export function useSystemSettings() {
         setStatsRetention(ss.retention_days);
       } catch { /* defaults */ }
       try {
+        const ts = await trayConfigApi.todayStats();
+        setTodayRequests(ts.total_requests);
+      } catch { /* 无数据：读数显示「—」 */ }
+      try {
         const au = await autoUpdateApi.get();
         setAutoUpdateEnabled(au);
       } catch { /* defaults: keep true */ }
@@ -128,6 +133,21 @@ export function useSystemSettings() {
       } else {
         setMessage(String(e));
       }
+    }
+  };
+
+  // 重启代理：沿用已有 proxy_stop / proxy_start 两条命令，端口取输入框当前值。
+  const handleProxyRestart = async () => {
+    try {
+      if (running) await proxyApi.stop();
+      const msg = await proxyApi.start(proxyPort);
+      setRunning(true);
+      setMessage(msg);
+      setProxyStartError(null);
+    } catch (e: unknown) {
+      setRunning(false);
+      if (isProxyStartError(e)) setProxyStartError(e);
+      else setMessage(String(e));
     }
   };
 
@@ -316,14 +336,14 @@ export function useSystemSettings() {
     reqTimeout, connTimeout, btcGlobalEnabled,
     logFileEnabled, logLevel, logRetHours, message, proxyStartError, appVersion,
     dbCompacting, dbCompactConfirm, setDbCompactConfirm, statsRetention, statsRebuilding, proxyClient,
-    autoUpdateEnabled,
+    autoUpdateEnabled, todayRequests,
     // state setters needed directly in JSX (inline onChange)
     setProxyPort, setLogUserReq, setLogUpstreamReq,
     setUserReqRetention, setUserReqRetentionUnit,
     setUpstreamReqRetention, setUpstreamReqRetentionUnit,
     setLogRetention, setLogRetentionUnit,
     // actions
-    handleProxyStart, handleProxyStop,
+    handleProxyStart, handleProxyStop, handleProxyRestart,
     handleAutostartChange, handleBindLanChange,
     handleAutolaunchChange, handleSilentLaunchChange,
     handleProxyClientChange, updateLogSettings,

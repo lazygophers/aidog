@@ -46,7 +46,7 @@ vi.mock("./AppSettings/ApiTestPanel", () => ({
     return <div data-testid="stub-api-test-panel" />;
   },
 }));
-vi.mock("./AppSettings/ApiCatalogSection", () => ({ ApiCatalogSection: () => <div data-testid="stub-api-catalog" /> }));
+vi.mock("./AppSettings/ApiCatalogSection", () => ({ ApiCatalogSection: () => <div data-testid="stub-api-catalog" />, ApiStaticList: () => <div data-testid="stub-api-static" /> }));
 vi.mock("../components/settings/DisplayCurrencySection", () => ({ DisplayCurrencySection: () => <div data-testid="stub-display-currency" /> }));
 vi.mock("../components/settings/CustomModelSlotsSection", () => ({ CustomModelSlotsSection: () => <div data-testid="stub-custom-slots" /> }));
 vi.mock("./AppSettings/LogSettingsSection", () => ({ LogSettingsSection: () => <div data-testid="stub-log-settings" /> }));
@@ -83,14 +83,15 @@ describe("AppSettings tab 派发", () => {
     });
   }
 
-  it("system tab 编排：九区块按序渲染", async () => {
+  it("system tab 编排：七区块按设计稿顺序渲染（币种 / 插件缓存 / 版本收进「⋯」菜单）", async () => {
     render(<AppSettings tab="system" />);
-    await screen.findByTestId("stub-version-toast");
+    await screen.findByTestId("stub-db-stats");
     const order = [
       "stub-proxy-status", "stub-startup", "stub-upstream-proxy", "stub-system-misc",
-      "stub-display-currency", "stub-custom-slots", "stub-log-settings", "stub-db-stats", "stub-version-toast",
+      "stub-custom-slots", "stub-log-settings", "stub-db-stats",
     ].join(",");
-    expect(document.querySelectorAll("[data-testid^=stub-]").length).toBe(9);
+    expect(document.querySelectorAll("[data-testid^=stub-]").length).toBe(7);
+    expect(screen.getByTestId("system-more")).toBeInTheDocument();
     const ids = Array.from(document.querySelectorAll("[data-testid^=stub-]")).map((el) => el.getAttribute("data-testid"));
     expect(ids).toEqual(order.split(","));
   });

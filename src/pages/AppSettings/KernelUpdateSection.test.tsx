@@ -53,7 +53,7 @@ describe("KernelUpdateSection", () => {
   it("shows current version from kernel_update_status", async () => {
     render(<KernelUpdateSection />);
     await tick();
-    expect(screen.getByTestId("kernel-update-version")).toHaveTextContent("kernelUpdate.currentVersion");
+    expect(screen.getByTestId("kernel-update-version")).toHaveTextContent("v1.2.2");
     expect(screen.getByTestId("kernel-update-version")).toHaveAttribute("data-version", "1.2.2");
     expect(screen.getByTestId("kernel-update-section")).toHaveAttribute("data-phase", "idle");
   });

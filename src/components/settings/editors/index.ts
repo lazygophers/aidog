@@ -42,4 +42,4 @@ export {
   NotifyHookQuickBar,
 } from "./hooks-types";
 export { HooksSectionInline } from "./HooksSectionInline";
-export { FieldRenderer } from "./FieldRenderer";
+export { FieldRenderer, OptionCombobox } from "./FieldRenderer";
