@@ -340,6 +340,7 @@ async fn import_restores_credentials_on_new_db() {
     aidog_mcp::store::upsert_mcp_server(
         &src,
         &McpServerRow {
+            description: String::new(),
             id: 0,
             name: "ctx7".into(),
             transport: "stdio".into(),

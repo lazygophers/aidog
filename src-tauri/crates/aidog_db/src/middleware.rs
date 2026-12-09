@@ -774,3 +774,26 @@ pub fn cleanup_notifications(
 }
 
 // ─── ProxyLog CRUD ─────────────────────────────────────────
+
+/// 本月被中间件拦截的请求数：proxy_log 里 blocked_by 非空且不是路由层（router）/ 上游（upstream）审计值，
+/// blocked_reason 不是观察模式（observe）/ 隐私脱敏不可用（privacy_scrub_unavailable）。`since_ms` 含。
+#[track_caller]
+pub fn count_middleware_blocked_since(
+    db: &crate::Db,
+    since_ms: i64,
+) -> impl std::future::Future<Output = Result<i64, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_proxy_log_traced(None, __db_caller, move |conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM proxy_log WHERE deleted_at = 0 AND created_at >= ?1 \
+                 AND blocked_by NOT IN ('', 'router', 'upstream') \
+                 AND blocked_reason NOT IN ('observe', 'privacy_scrub_unavailable')",
+                rusqlite::params![since_ms],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}

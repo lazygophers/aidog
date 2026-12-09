@@ -433,6 +433,48 @@ pub struct MiddlewareTryResult {
     pub masked: String,
     pub hits: Vec<String>,
     pub restored: String,
+    /// 与 `hits` 同序的命中次数明细。
+    #[serde(default)]
+    pub hit_details: Vec<MiddlewareTryHit>,
+    /// 已启用但没改动样例文本的规则名。
+    #[serde(default)]
+    pub unmatched: Vec<String>,
+}
+
+/// 某规则当月命中数（`middleware_rule_hits`）。命中 = 固定遮罩（Mask 动作）改写了请求文本；
+/// 同一请求同一规则只计 1 次。其余动作类型（拦截 / 注入 / 改写）不在此计数，拦截见 `MiddlewareStats.month_blocked`。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct MiddlewareRuleHit {
+    #[ts(type = "number")]
+    pub rule_id: i64,
+    pub rule_name: String,
+    #[ts(type = "number")]
+    pub hits: i64,
+}
+
+/// 中间件页读数（`middleware_stats`）：本月 = 本地时区当月 1 日 0 点起。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct MiddlewareStats {
+    /// 本月固定遮罩命中请求次数（各规则 `middleware_rule_hits` 之和）。
+    #[ts(type = "number")]
+    pub month_hits: i64,
+    /// 本月被中间件拦截的请求数（proxy_log：blocked_by 非空且不是 router / upstream，blocked_reason 不是 observe / privacy_scrub_unavailable）。
+    #[ts(type = "number")]
+    pub month_blocked: i64,
+    /// 未过期的可还原占位符数（redaction_mapping）。
+    #[ts(type = "number")]
+    pub active_placeholders: i64,
+}
+
+/// 「试一试」中某规则的命中详情：`count` = 该规则单独让文本多出的改动片段数（按空白分词的差异词数，最少 1）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct MiddlewareTryHit {
+    pub rule: String,
+    #[ts(type = "number")]
+    pub count: i64,
 }
 
 /// 中间件总设置（settings KV：scope="middleware" key="settings"）。

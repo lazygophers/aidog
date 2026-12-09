@@ -16,7 +16,7 @@ pub fn list_mcp_servers(
         db.call_read_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, name, transport, command, args_json, env_json, url, headers_json, \
-             enabled_agents, created_at, updated_at FROM mcp_server ORDER BY name",
+             enabled_agents, created_at, updated_at, description FROM mcp_server ORDER BY name",
             )?;
             let rows = stmt.query_map([], |r| {
                 Ok(crate::McpServerRow {
@@ -31,6 +31,7 @@ pub fn list_mcp_servers(
                     enabled_agents: r.get(8)?,
                     created_at: r.get(9)?,
                     updated_at: r.get(10)?,
+                    description: r.get(11)?,
                 })
             })?;
             let mut out = vec![];
@@ -55,7 +56,7 @@ pub fn get_mcp_server<'a>(
         db.call_read_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, name, transport, command, args_json, env_json, url, headers_json, \
-             enabled_agents, created_at, updated_at FROM mcp_server WHERE name = ?1",
+             enabled_agents, created_at, updated_at, description FROM mcp_server WHERE name = ?1",
             )?;
             let mut rows = stmt.query_map(params![name], |r| {
                 Ok(crate::McpServerRow {
@@ -70,6 +71,7 @@ pub fn get_mcp_server<'a>(
                     enabled_agents: r.get(8)?,
                     created_at: r.get(9)?,
                     updated_at: r.get(10)?,
+                    description: r.get(11)?,
                 })
             })?;
             match rows.next() {
@@ -99,8 +101,8 @@ pub fn upsert_mcp_server<'a>(
         db.call_traced(None, __db_caller, move |conn| {
         conn.execute(
             "INSERT INTO mcp_server \
-             (name, transport, command, args_json, env_json, url, headers_json, enabled_agents, created_at, updated_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
+             (name, transport, command, args_json, env_json, url, headers_json, enabled_agents, created_at, updated_at, description) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
              ON CONFLICT(name) DO UPDATE SET \
                transport=excluded.transport, command=excluded.command, args_json=excluded.args_json, \
                env_json=excluded.env_json, url=excluded.url, headers_json=excluded.headers_json, \
@@ -115,7 +117,8 @@ pub fn upsert_mcp_server<'a>(
                 headers_db,
                 row.enabled_agents,
                 row.created_at,
-                row.updated_at
+                row.updated_at,
+                row.description
             ],
         )?;
         Ok(())
@@ -161,6 +164,29 @@ pub fn set_mcp_server_enabled_agents<'a>(
         })
         .await
         .map_err(|e| format!("set mcp enabled agents: {e}"))
+    }
+}
+
+/// 单独更新描述（不动 updated_at 以外字段）。返回是否命中该名。
+#[track_caller]
+pub fn set_mcp_server_description<'a>(
+    db: &'a Db,
+    name: &'a str,
+    description: &'a str,
+) -> impl std::future::Future<Output = Result<bool, String>> + 'a {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        let name = name.to_string();
+        let description = description.trim().to_string();
+        db.call_traced(None, __db_caller, move |conn| {
+            let n = conn.execute(
+                "UPDATE mcp_server SET description = ?1, updated_at = ?2 WHERE name = ?3",
+                params![description, now(), name],
+            )?;
+            Ok(n > 0)
+        })
+        .await
+        .map_err(|e| format!("set mcp description: {e}"))
     }
 }
 

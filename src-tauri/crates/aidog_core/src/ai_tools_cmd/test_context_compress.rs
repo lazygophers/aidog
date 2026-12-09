@@ -1541,3 +1541,31 @@ mod batch5_ctx_commands {
         );
     }
 }
+
+// ── T0c：按客户端状态 / 开关 ──
+
+#[test]
+fn sqz_client_flags_split_missing_by_side() {
+    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(sqz_client_flags(&[]), (true, true));
+    assert_eq!(sqz_client_flags(&s(&["hook:PreToolUse"])), (false, true));
+    assert_eq!(sqz_client_flags(&s(&["wrap:claude:mcpServers/x", "self:claude"])), (false, true));
+    assert_eq!(sqz_client_flags(&s(&["wrap:codex:foo"])), (true, false));
+    assert_eq!(sqz_client_flags(&s(&["self:codex"])), (true, false));
+    assert_eq!(sqz_client_flags(&s(&["codex:unavailable"])), (true, false));
+    assert_eq!(sqz_client_flags(&s(&["stale-wrap:codex:foo", "hook:Stop"])), (false, false));
+}
+
+#[test]
+fn rtk_client_accepts_only_known_clients() {
+    assert_eq!(rtk_client("claude_code"), Ok(true));
+    assert_eq!(rtk_client("codex"), Ok(false));
+    assert!(rtk_client("gemini_cli").is_err());
+}
+
+#[test]
+fn install_script_knows_context_mode() {
+    assert!(install_script("context-mode", true).is_some());
+    assert!(install_script("context-mode", false).is_some());
+    assert!(install_script("nope", true).is_none());
+}

@@ -68,6 +68,30 @@ pub struct ContextCompressStatus {
     pub sqz_mcp_version: Option<String>,
     pub sqz_enabled: bool,
     pub sqz_missing: Vec<String>,
+    /// Claude Code 侧 sqz 项齐全（钩子 + MCP 包装 + 自身服务器）。
+    pub sqz_claude: bool,
+    /// Codex 侧 sqz 项齐全；Codex 目录不存在 = false。
+    pub sqz_codex: bool,
+    /// `context-mode --version`；未安装 = None。
+    pub context_mode_version: Option<String>,
+}
+
+/// 从 `sqz_missing` 清单拆出两侧是否齐全：`hook:*` / `wrap:claude:*` / `self:claude` 属 Claude，
+/// `wrap:codex:*` / `self:codex` / `codex:unavailable` 属 Codex（`stale-` 前缀的残留项按其后缀归侧）。
+pub(crate) fn sqz_client_flags(missing: &[String]) -> (bool, bool) {
+    let side = |m: &str| -> Option<bool> {
+        let m = m.strip_prefix("stale-").unwrap_or(m);
+        if m.starts_with("hook:") || m.contains(":claude") || m.ends_with(":claude") {
+            Some(true)
+        } else if m.contains(":codex") || m.starts_with("codex:") || m.ends_with(":codex") {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    let claude_missing = missing.iter().any(|m| side(m) == Some(true));
+    let codex_missing = missing.iter().any(|m| side(m) == Some(false));
+    (!claude_missing, !codex_missing)
 }
 
 // ─── Claude 钩子（全局配置 JSON）────────────────────────────────
@@ -1112,6 +1136,8 @@ fn install_script(tool: &str, brew: bool) -> Option<&'static str> {
         ("sqz", false) => {
             "curl -fsSL https://raw.githubusercontent.com/ojuschugh1/sqz/main/install.sh | sh"
         }
+        // context-mode 的 npm 包名与全局安装方式未在官方文档核实（推测），失败时错误原样回传前端。
+        ("context-mode", _) => "npm install -g context-mode",
         _ => return None,
     })
 }
@@ -1225,6 +1251,7 @@ async fn status(db: &Db) -> Result<ContextCompressStatus, String> {
             sqz_missing.extend(sqz_wrap_residue(&cj, cx.as_ref(), &ledger));
         }
     }
+    let (sqz_claude, sqz_codex) = sqz_client_flags(&sqz_missing);
     Ok(ContextCompressStatus {
         rtk_version: version("rtk").await,
         rtk_claude: has_hook(&cfg, "PreToolUse", RTK_CLAUDE_CMD),
@@ -1233,6 +1260,9 @@ async fn status(db: &Db) -> Result<ContextCompressStatus, String> {
         sqz_version: version("sqz").await,
         sqz_mcp_version: version(SQZ_BIN).await,
         sqz_enabled: sqz_missing.is_empty(),
+        sqz_claude,
+        sqz_codex,
+        context_mode_version: version("context-mode").await,
         sqz_missing,
     })
 }
@@ -1250,6 +1280,15 @@ crate::tauri_command! {
         let script = install_script(&tool, brew).ok_or_else(|| format!("unknown tool: {tool}"))?;
         run_cmd("sh", &["-c", script], &[]).await?;
         status(aidog_ctx::db()).await
+    }
+}
+
+/// RTK 按客户端开关的目标侧；只认 `claude_code` / `codex`。
+pub(crate) fn rtk_client(client: &str) -> Result<bool, String> {
+    match client {
+        "claude_code" => Ok(true),
+        "codex" => Ok(false),
+        other => Err(format!("unknown client: {other}")),
     }
 }
 
@@ -1288,6 +1327,25 @@ async fn rtk_set_codex(db: &Db, on: bool) -> Result<(), String> {
     } else {
         rtk_codex_disable(&codex, &rec)?;
         store_record(db, &RtkCodexRecord::default()).await
+    }
+}
+
+crate::tauri_command! {
+    /// RTK 按客户端开关：`client` = `claude_code`（全局配置 PreToolUse 钩子）或 `codex`（`rtk init -g --codex`）。
+    /// 只动所选一侧，另一侧原样保留；返回结构同 `context_compress_rtk_set`（未动的一侧 error 恒为 null）。
+    pub async fn context_compress_rtk_set_client(client: String, on: bool) -> Result<RtkSetResult, String> {
+        let claude_side = rtk_client(&client)?;
+        let db = aidog_ctx::db();
+        if on && version("rtk").await.is_none() {
+            return Err("rtk is not installed".into());
+        }
+        let err = if claude_side { rtk_set_claude(db, on).await } else { rtk_set_codex(db, on).await }.err();
+        let status = status(db).await?;
+        Ok(if claude_side {
+            RtkSetResult { status, claude_error: err, codex_error: None }
+        } else {
+            RtkSetResult { status, claude_error: None, codex_error: err }
+        })
     }
 }
 

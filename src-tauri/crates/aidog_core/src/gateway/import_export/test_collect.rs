@@ -96,6 +96,7 @@ async fn collect_new_scopes_roundtrip_and_key_consistency() {
     aidog_mcp::store::upsert_mcp_server(
         &db,
         &McpServerRow {
+            description: String::new(),
             id: 0,
             name: "ctx7".into(),
             transport: "stdio".into(),
@@ -395,6 +396,7 @@ async fn collect_exports_credentials_plaintext() {
     aidog_mcp::store::upsert_mcp_server(
         &db,
         &McpServerRow {
+            description: String::new(),
             id: 0,
             name: "ctx7".into(),
             transport: "stdio".into(),

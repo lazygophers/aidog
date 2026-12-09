@@ -705,3 +705,59 @@ async fn notification_delivery_stats_groups_channels_since() {
     );
     assert!(notification_delivery_stats(&db, now() + 60_000).await.unwrap().is_empty(), "窗口外不计");
 }
+
+// ── T0c：中间件命中统计 ──
+
+#[tokio::test]
+async fn fixed_mask_hits_count_once_per_request_and_month() {
+    let (db, _dir) = three_file_db().await;
+    let now_s = now() / 1000;
+    redaction_record_fixed(&db, "r1".into(), 7, "rule-a".into(), now_s).await.unwrap();
+    redaction_record_fixed(&db, "r1".into(), 7, "rule-a".into(), now_s).await.unwrap(); // 同请求同规则重复：不加
+    redaction_record_fixed(&db, "r2".into(), 7, "rule-a".into(), now_s).await.unwrap();
+    redaction_record_fixed(&db, "r2".into(), 9, "rule-b".into(), now_s).await.unwrap();
+    let month = local_month_key(now_s * 1000);
+    let hits = redaction_month_hits(&db, month.clone()).await.unwrap();
+    assert_eq!(hits.iter().map(|h| (h.rule_id, h.hits)).collect::<Vec<_>>(), vec![(7, 2), (9, 1)]);
+    assert_eq!(redaction_month_hits(&db, "1999-01".into()).await.unwrap().len(), 0);
+    assert!(local_month_start_ms(now_s * 1000) <= now_s * 1000);
+    assert_eq!(local_month_key(local_month_start_ms(now_s * 1000)), month);
+}
+
+#[tokio::test]
+async fn middleware_block_count_ignores_router_upstream_and_observe() {
+    let (db, _dir) = three_file_db().await;
+    let t = now();
+    let rows = [
+        ("a", "pii-rule", "matched middleware rule"),
+        ("b", "router", "peak"),
+        ("c", "upstream", "tools_4xx"),
+        ("d", "pii-rule", "observe"),
+        ("e", "", ""),
+        ("f", "pii-rule", "privacy_scrub_unavailable"),
+        ("g", "budget-rule", "monthly budget"),
+    ];
+    for (id, by, reason) in rows {
+        db.call_proxy_log_traced(None, std::panic::Location::caller(), move |c| {
+            c.execute(
+                "INSERT INTO proxy_log (id, platform_id, group_key, model, source_protocol, status_code, created_at, deleted_at, blocked_by, blocked_reason) \
+                 VALUES (?1, 0, 'g', 'm', 'anthropic', 403, ?2, 0, ?3, ?4)",
+                rusqlite::params![id, t, by, reason],
+            )
+        })
+        .await
+        .unwrap();
+    }
+    assert_eq!(count_middleware_blocked_since(&db, t - 1000).await.unwrap(), 2);
+    assert_eq!(count_middleware_blocked_since(&db, t + 1000).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn active_placeholder_count_only_counts_unexpired() {
+    let (db, _dir) = three_file_db().await;
+    let now_s = now() / 1000;
+    db.10.call(move |c| {
+        c.execute("INSERT INTO redaction_mapping(digest,original,placeholder,last_used_at,expires_at) VALUES(x'01','a','p1',1,?1),(x'02','b','p2',1,?2)", rusqlite::params![now_s + 100, now_s - 100])
+    }).await.unwrap();
+    assert_eq!(redaction_active_count(&db, now_s).await.unwrap(), 1);
+}

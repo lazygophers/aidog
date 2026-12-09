@@ -91,6 +91,26 @@ crate::tauri_command! {
 }
 
 crate::tauri_command! {
+    /// 配置同步状态：{ok, lastReconciledAt(毫秒 | null), drift:[{name, agent, reason(missing|modified)}]}。
+    /// 只读，逐条比对 DB 与各 agent 配置文件；`lastReconciledAt` 为上次 `mcp_resync` 完成时刻。
+    pub async fn mcp_sync_status() -> Result<gateway::mcp::McpSyncStatus, String> {
+        gateway::mcp::sync_status(aidog_ctx::db()).await
+    }
+}
+
+crate::tauri_command! {
+    /// 设置 MCP 服务器描述（空串 = 清除）。名字不存在返回 Err。
+    pub async fn mcp_set_description(name: String, description: String) -> Result<(), String> {
+        let db = aidog_ctx::db();
+        if aidog_mcp::store::set_mcp_server_description(db, &name, &description).await? {
+            Ok(())
+        } else {
+            Err(format!("mcp server not found: {name}"))
+        }
+    }
+}
+
+crate::tauri_command! {
     /// 导出单 MCP 可分享对象（claude.json 协议 `{mcpServers:{name:entry}}`，明文含 env/headers）。
     /// 接收端走 mcp_import_json，格式自洽。本地操作，不落 proxy_log。
     pub async fn mcp_share_export( name: String) -> Result<serde_json::Value, String> {

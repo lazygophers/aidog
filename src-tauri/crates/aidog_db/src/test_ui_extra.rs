@@ -141,3 +141,27 @@ async fn ui_extra_group_routes_to_platform_db() {
     let v: serde_json::Value = serde_json::from_str(&got.extra).unwrap();
     assert_eq!(v["_ui_collapsed"], serde_json::json!(false));
 }
+
+/// 迁移 20261128-01（UI 数据源 T0c）：mcp_server 旧表（无 description）升级后列存在、旧行默认空串；重复执行幂等；重开读回。
+#[tokio::test]
+async fn mcp_server_description_migration_upgrades_old_table_idempotently() {
+    let (db, dir) = three_file_db().await;
+    raw_execute(
+        &db,
+        "INSERT INTO mcp_server (name, created_at, updated_at, description) VALUES ('old', 1, 1, '')",
+    )
+    .await;
+    raw_execute(&db, "ALTER TABLE mcp_server DROP COLUMN description").await;
+    for _ in 0..2 {
+        db.call_traced(None, std::panic::Location::caller(), |c| {
+            crate::schema_early::run_migrations_early(c)
+        })
+        .await
+        .unwrap();
+    }
+    assert_eq!(raw_count(&db, "SELECT COUNT(*) FROM mcp_server WHERE name='old' AND description=''").await, 1);
+    raw_execute(&db, "UPDATE mcp_server SET description='keep' WHERE name='old'").await;
+    drop(db);
+    let db = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    assert_eq!(raw_count(&db, "SELECT COUNT(*) FROM mcp_server WHERE description='keep'").await, 1, "重开后读回");
+}

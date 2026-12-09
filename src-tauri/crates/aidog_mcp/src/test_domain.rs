@@ -567,6 +567,7 @@ fn transport_parse_and_support() {
 #[test]
 fn row_enabled_set_parse() {
     let row = McpServerRow {
+        description: String::new(),
         id: 1,
         name: "foo".into(),
         transport: "stdio".into(),
@@ -588,6 +589,7 @@ fn row_enabled_set_parse() {
 #[test]
 fn info_masks_sensitive_env() {
     let row = McpServerRow {
+        description: String::new(),
         id: 1,
         name: "foo".into(),
         transport: "stdio".into(),
@@ -604,4 +606,80 @@ fn info_masks_sensitive_env() {
     assert_eq!(info.env.get("API_KEY").unwrap(), "***");
     assert_eq!(info.env.get("DEBUG").unwrap(), "1");
 }
+}
+
+// ── T0c：配置同步状态 / 描述 / Gemini CLI 与 OpenCode ──
+
+#[tokio::test]
+async fn sync_status_reports_missing_modified_and_reconcile_time() {
+    let home = HomeGuard::new();
+    let db = test_db().await;
+    add_server(&db, payload("srv")).await.unwrap();
+    // 未启用任何 agent：无偏差，从未对账。
+    let s = sync_status(&db).await.unwrap();
+    assert!(s.ok && s.drift.is_empty());
+    assert_eq!(s.last_reconciled_at, None);
+
+    set_agent_enabled(&db, "srv", McpAgent::ClaudeCode, true).await.unwrap();
+    assert!(sync_status(&db).await.unwrap().ok, "刚写入的配置与 DB 一致");
+
+    // 外部改坏 ~/.claude.json 里的命令 → modified。
+    let path = home.dir.path().join(".claude.json");
+    let raw = std::fs::read_to_string(&path).unwrap().replace("npx", "other-cmd");
+    std::fs::write(&path, raw).unwrap();
+    let s = sync_status(&db).await.unwrap();
+    assert!(!s.ok);
+    assert_eq!(s.drift.len(), 1);
+    assert_eq!(s.drift[0].reason, "modified");
+    assert_eq!(s.drift[0].agent, "claude-code");
+
+    // 外部删掉条目 → missing。
+    std::fs::write(&path, "{}").unwrap();
+    assert_eq!(sync_status(&db).await.unwrap().drift[0].reason, "missing");
+
+    // 对账后恢复一致并记录时刻。
+    assert_eq!(resync_all(&db).await.unwrap(), 1);
+    let s = sync_status(&db).await.unwrap();
+    assert!(s.ok);
+    assert!(s.last_reconciled_at.is_some_and(|t| t > 0));
+}
+
+#[tokio::test]
+async fn description_roundtrips_and_survives_edit_and_rename() {
+    let _home = HomeGuard::new();
+    let db = test_db().await;
+    add_server(&db, payload("srv")).await.unwrap();
+    assert_eq!(list_infos(&db).await[0].description, "");
+    assert!(store::set_mcp_server_description(&db, "srv", "  搜索工具  ").await.unwrap());
+    assert!(!store::set_mcp_server_description(&db, "nope", "x").await.unwrap());
+    assert_eq!(list_infos(&db).await[0].description, "搜索工具");
+    let mut p = payload("srv2");
+    p.command = "uvx".into();
+    update_server(&db, "srv", p).await.unwrap();
+    let after = list_infos(&db).await;
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].name, "srv2");
+    assert_eq!(after[0].description, "搜索工具", "编辑 / 改名保留描述");
+}
+
+async fn list_infos(db: &Db) -> Vec<McpServerInfo> {
+    store::list_mcp_servers(db).await.unwrap().into_iter().map(McpServerInfo::from).collect()
+}
+
+#[tokio::test]
+async fn set_agent_writes_gemini_and_opencode_configs() {
+    let home = HomeGuard::new();
+    let db = test_db().await;
+    add_server(&db, payload("srv")).await.unwrap();
+    set_agent_enabled(&db, "srv", McpAgent::GeminiCli, true).await.unwrap();
+    set_agent_enabled(&db, "srv", McpAgent::OpenCode, true).await.unwrap();
+    let g = std::fs::read_to_string(home.dir.path().join(".gemini/settings.json")).unwrap();
+    assert!(g.contains("mcpServers") && g.contains("srv"));
+    let o = std::fs::read_to_string(home.dir.path().join(".config/opencode/opencode.json")).unwrap();
+    assert!(o.contains("\"mcp\"") && o.contains("\"local\""));
+    let row = store::get_mcp_server(&db, "srv").await.unwrap().unwrap();
+    assert_eq!(row.enabled_agents, "gemini-cli,opencode");
+    assert!(sync_status(&db).await.unwrap().ok);
+    set_agent_enabled(&db, "srv", McpAgent::GeminiCli, false).await.unwrap();
+    assert!(!std::fs::read_to_string(home.dir.path().join(".gemini/settings.json")).unwrap().contains("\"srv\""));
 }

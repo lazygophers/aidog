@@ -378,3 +378,27 @@ fn detail_lists_files_skill_md_first() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 }
+
+// ── T0c：gemini-cli / opencode ──
+
+#[test]
+fn skill_agent_serde_names_and_cli_slugs() {
+    assert_eq!(serde_json::to_string(&SkillAgent::GeminiCli).unwrap(), "\"gemini-cli\"");
+    assert_eq!(serde_json::to_string(&SkillAgent::OpenCode).unwrap(), "\"opencode\"");
+    assert_eq!(serde_json::from_str::<SkillAgent>("\"gemini-cli\"").unwrap(), SkillAgent::GeminiCli);
+    assert_eq!(serde_json::from_str::<SkillAgent>("\"claude\"").unwrap(), SkillAgent::Claude);
+    assert_eq!(SkillAgent::GeminiCli.cli_slug(), "gemini-cli");
+    assert_eq!(SkillAgent::OpenCode.cli_slug(), "opencode");
+}
+
+#[test]
+fn global_enable_probe_covers_gemini_and_opencode_dirs() {
+    let g = HomeGuard::new();
+    let home = g.home().to_path_buf();
+    for d in [".gemini/skills/s1", ".config/opencode/skills/s1"] {
+        fs::create_dir_all(home.join(d)).unwrap();
+    }
+    assert!(is_skill_enabled_for_agent("s1", SkillAgent::GeminiCli, &SkillScope::Global));
+    assert!(is_skill_enabled_for_agent("s1", SkillAgent::OpenCode, &SkillScope::Global));
+    assert!(!is_skill_enabled_for_agent("s1", SkillAgent::Claude, &SkillScope::Global));
+}

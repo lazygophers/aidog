@@ -6,6 +6,29 @@ use gateway::models::{
 };
 
 crate::tauri_command! {
+/// 中间件页读数：本月（本地时区）固定遮罩命中数、被拦截请求数、未过期可还原占位符数。
+pub async fn middleware_stats() -> Result<aidog_db::models::MiddlewareStats, String> {
+    let db = aidog_ctx::db();
+    let now_ms = aidog_db::now();
+    let month_start = aidog_db::local_month_start_ms(now_ms);
+    let hits = aidog_db::redaction_month_hits(db, aidog_db::local_month_key(now_ms)).await?;
+    Ok(aidog_db::models::MiddlewareStats {
+        month_hits: hits.iter().map(|h| h.hits).sum(),
+        month_blocked: aidog_db::count_middleware_blocked_since(db, month_start).await?,
+        active_placeholders: aidog_db::redaction_active_count(db, now_ms / 1000).await?,
+    })
+}
+}
+
+crate::tauri_command! {
+/// 各规则本月固定遮罩命中数（命中数降序）；本月没命中过的规则不在列表里，前端按 0 展示。
+pub async fn middleware_rule_hits() -> Result<Vec<aidog_db::models::MiddlewareRuleHit>, String> {
+    let db = aidog_ctx::db();
+    aidog_db::redaction_month_hits(db, aidog_db::local_month_key(aidog_db::now())).await
+}
+}
+
+crate::tauri_command! {
 pub async fn middleware_list_rules() -> Result<Vec<MiddlewareRule>, String> {
     let db = aidog_ctx::db();
     aidog_db::list_middleware_rules(db).await
