@@ -9,7 +9,7 @@ import { formatNumber, formatMoney, formatPercent, formatDurationMs, formatRelat
 import { isCurrentlyPeak, currentPeakMultiplier } from "../../utils/timeWindow";
 import { ProtocolLogo } from "../../domains/platforms/ProtocolLogo";
 import { useProtocolMeta } from "../../domains/platforms/useProtocolMeta";
-import { allConfiguredModelValues, computeQuotaDisplay, computeManualBudgetDisplay, formatResetCountdown } from "../../domains/platforms/health";
+import { allConfiguredModelValues, computeQuotaDisplay, computeManualBudgetDisplay } from "../../domains/platforms/health";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
@@ -17,9 +17,10 @@ import { useDisplayCurrency } from "../../utils/displayCurrency";
 import { useBalanceCurrencies } from "../../utils/balanceCurrency";
 import "./prow.css";
 import { LpChip } from "./LpChip";
+import { groupColor } from "./groupColor";
 import { SlotGrid } from "./SlotGrid";
 import { useRowLive } from "./rowLive";
-import { QuotaCell, RateCell, PeakCell, PeakTimeline, buildQuotaItems, computePeakInfo, cooldownSecs, dimLabel, modeLabel } from "./RowMetrics";
+import { QuotaCell, RateCell, PeakCell, PeakTimeline, buildQuotaItems, computePeakInfo, cooldownSecs, modeLabel } from "./RowMetrics";
 import { routingModeDesc, routingModeLabel } from "../../domains/groups/routing";
 import type { PlatformModels, RoutingMode } from "../../services/api";
 import { LevelPriorityInput } from "./LevelPriorityInput";
@@ -48,7 +49,7 @@ export interface GroupLp {
   position: number;
 }
 
-/** 未分组段列头，与行 grid 同列宽（≤1360px 折成两行时隐藏，由各列自带小标题代替）。 */
+/** 分组 / 未分组段列头，与行 grid 同列宽（≤1360px 折成两行时隐藏，由各列自带小标题代替）。 */
 export function PlatformRowCols({ t, riseDelay, byPlatform }: { t: TFunction; riseDelay?: number; byPlatform?: boolean }) {
   return (
     <div className="prow2-c"><div data-testid="platform-row-cols" className={`prow2-grid prow2-cols${byPlatform ? " prow2-byplat" : ""}${riseDelay != null ? " aidog-anim-rise" : ""}`}
@@ -56,12 +57,12 @@ export function PlatformRowCols({ t, riseDelay, byPlatform }: { t: TFunction; ri
       <span /><span>{byPlatform ? t("group.col.groupLp", "Group · L") : t("group.col.orderLp", "Order · L")}</span>
       <span>{t("platform.col.name", "Platform")}</span>
       <span className="prow2-metrics">
-        <span>{t("platform.col.quota", "Quota")}</span>
+        <span>{t("platform.col.quotaTight", "Quota · tightest window")}</span>
         <span>{t("platform.col.rate", "Rate limit · used / cap")}</span>
         <span>{t("platform.col.peak", "Peak · 24 h")}</span>
       </span>
       <span style={{ textAlign: "right" }}>{t("platform.col.latency", "Latency")}</span>
-      <span style={{ textAlign: "right" }}>{t("platform.col.ops", "Actions")}</span>
+      <span />
     </div></div>
   );
 }
@@ -116,20 +117,17 @@ const badgeStyle = (fg: string, bg: string, bd: string): React.CSSProperties => 
   color: fg, background: bg, border: `1px solid ${bd}`,
 });
 
-function Card({ title, hint, children, testId }: { title: string; hint?: string; children: React.ReactNode; testId?: string }) {
+function Card({ icon, title, hint, children, testId }: { icon?: React.ReactNode; title: string; hint?: string; children: React.ReactNode; testId?: string }) {
   return (
-    <div data-testid={testId} style={{ border: "1px solid var(--border)", borderRadius: 14, background: "var(--card)", padding: "12px 14px", minWidth: 0 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 10, fontSize: 14 }}>
-        <b style={{ fontWeight: 650 }}>{title}</b>
-        {hint && <span style={{ color: "var(--text-tertiary)" }}>{hint}</span>}
+    <div data-testid={testId} className="prow2-card">
+      <div className="prow2-card-h">
+        <b style={{ fontWeight: 650, display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>{icon}<span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span></b>
+        {hint && <span style={{ color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>{hint}</span>}
       </div>
       {children}
     </div>
   );
 }
-
-const thStyle: React.CSSProperties = { textAlign: "left", color: "var(--text-tertiary)", fontWeight: 500, padding: "0 8px 6px 0" };
-const tdStyle: React.CSSProperties = { padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)" };
 
 export function PlatformRow({
   platform: p, usage: u, quotaRaw, quotaPreferReal, lastTest, manualResult, testing, onRefreshQuota, refreshing,
@@ -186,7 +184,7 @@ export function PlatformRow({
   const refreshBtn = onRefreshQuota && (
     <button type="button" data-testid="row-refresh-quota" title={t("platform.quotaRefresh", "Refresh quota")}
       disabled={refreshing} onClick={(e) => { e.stopPropagation(); onRefreshQuota(p); }}
-      style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", color: "var(--text-tertiary)", display: "inline-flex", lineHeight: 0 }}>
+      style={iconBtn({ border: "1px solid var(--border)" })}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
         className={refreshing ? "spin" : undefined}>
@@ -206,20 +204,81 @@ export function PlatformRow({
 
   const manualRemainingMain = quotaItems.length > 0 && quotaItems[0].id === "manual";
 
+  const hovBg = "color-mix(in srgb, var(--foreground) 3%, transparent)";
+  const warnBg = "color-mix(in srgb, var(--color-warning) 12%, transparent)";
+  const warnBd = "color-mix(in srgb, var(--color-warning) 35%, transparent)";
+
+  const outcomeEl = (failed: boolean) => {
+    const at = failed ? formatRelativeTime(p.last_error_at) : null;
+    return (
+      <span data-testid="row-last-outcome" data-result={failed ? "fail" : "ok"}
+        title={failed ? t("platform.lastErrorHint", "Last failure · {{time}}\n{{error}}").replace("{{time}}", at ?? "-").replace("{{error}}", p.last_error) : undefined}
+        style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 14, color: failed ? "var(--color-danger)" : "var(--text-tertiary)" }}>
+        <span style={{ fontWeight: 600, flexShrink: 0 }}>
+          {failed ? t("platform.lastOutcomeFail", "Failed") : t("platform.lastOutcomeOk", "OK")}
+        </span>
+        {failed && <span data-testid="row-last-outcome-reason" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{p.last_error}</span>}
+        {at && <span data-testid="row-last-outcome-time" style={{ color: "var(--text-tertiary)", whiteSpace: "nowrap", flexShrink: 0 }}>{at}</span>}
+      </span>
+    );
+  };
+
+  const menuNode = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" data-testid="row-menu" title={t("platform.more", "More")} style={iconBtn({ border: "1px solid var(--border)" })}>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="3" cy="7" r="1.3" /><circle cx="7" cy="7" r="1.3" /><circle cx="11" cy="7" r="1.3" /></svg>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" style={{ minWidth: 142 }}>
+        {onQuickTest && <DropdownMenuItem data-testid="row-quick-test" onSelect={() => onQuickTest(p)}>{t("platform.quickTest", "Quick Test")}</DropdownMenuItem>}
+        {onViewLogs && <DropdownMenuItem onSelect={() => onViewLogs(p)}>{t("platform.viewLogs", "View Logs")}</DropdownMenuItem>}
+        {onCustomTest && <DropdownMenuItem data-testid="row-custom-test" onSelect={() => onCustomTest(p)}>{t("platform.customTest", "Custom Test")}</DropdownMenuItem>}
+        {onShare && <DropdownMenuItem onSelect={() => onShare(p)}>{t("platform.share.button", "Share")}</DropdownMenuItem>}
+        {onDuplicate && <DropdownMenuItem onSelect={() => onDuplicate(p)}>{t("platform.duplicate", "Duplicate")}</DropdownMenuItem>}
+        {onDelete && <DropdownMenuItem style={{ color: "var(--color-danger)" }} onSelect={() => onDelete(p.id)}>{t("platform.deletePlatformMenu", "Delete platform…")}</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const detailQuotaRows = quotaItems.filter((it) => it.id !== "manual").map((it) => {
+    const w = it.id.startsWith("w:") ? live.windows.find((x) => "w:" + x.key === it.id) : undefined;
+    const col = levelColorOf(it.usedPct);
+    const fmt = (v: number) => (w?.dimension === "usd" ? formatMoney(v) : formatNumber(v));
+    const note = w
+      ? modeLabel(t, w.reset_mode) + " · " + fmt(w.used) + " / " + fmt(w.budget) + (it.resetText ? " · " + t("platform.quotaResetIn", "resets in {{v}}", { v: it.resetText }) : "")
+      : t("platform.quotaRemainShort", "left") + " " + it.remainText + (it.totalText ? " / " + it.totalText : "") + " · " + (it.resetText ? t("platform.quotaResetIn", "resets in {{v}}", { v: it.resetText }) : t("platform.quotaNoReset", "no reset"));
+    return (
+      <div key={it.id} data-testid="row-detail-window" className="prow2-qrow">
+        <span className="prow2-qlabel">{it.label}</span>
+        <span className="prow2-qbar"><span className="aidog-barfill" style={{ width: Math.max(0, Math.min(100, it.usedPct ?? 0)) + "%", background: col }} /></span>
+        <span className="num prow2-qpct" style={{ color: col }}>{it.usedPct != null ? it.usedPct.toFixed(0) + "%" : "—"}</span>
+        <span className="prow2-qnote">{note}</span>
+      </div>
+    );
+  });
+  const unitOf = (w: { budget_tokens?: number | null; budget_usd?: number | null; budget_count?: number | null; budget_points?: number | null }) =>
+    w.budget_tokens != null ? formatNumber(w.budget_tokens) + " " + t("platform.detail.qwTokens", "tokens")
+      : w.budget_usd != null ? formatMoney(w.budget_usd)
+      : w.budget_count != null ? formatNumber(w.budget_count) + " " + t("platform.detail.countUnit", "reqs")
+      : w.budget_points != null ? formatNumber(w.budget_points) + " " + t("platform.detail.pointsUnit", "pts") : "—";
+
+  const nowLabel = hhmm(nowMs);
+
   return (
     <div data-testid="platform-row" data-platform-id={p.id} data-status={status} data-selected={selected ? "true" : undefined}
       className={riseDelay != null ? "prow2-c aidog-anim-rise" : "prow2-c"}
       style={{
         position: "relative",
         opacity: enabled ? undefined : 0.62,
-        ...(riseDelay != null ? { animationDelay: `${Math.min(riseDelay, 720)}ms` } : {}),
+        ...(riseDelay != null ? { animationDelay: Math.min(riseDelay, 720) + "ms" } : {}),
         ...(selected ? { background: "var(--accent-subtle)", boxShadow: "inset 2px 0 0 var(--primary)" } : {}),
       }}>
       <div
         onClick={() => { if (!selecting) onToggleExpanded?.(!expanded); }}
-        className={`aidog-row-hover prow2-grid${byPlatform ? " prow2-byplat" : ""}`}
-        style={{ borderBottom: "1px solid var(--border)", transition: "background .15s", cursor: "default" }}
-        onMouseEnter={e => { if (!selected) (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--foreground) 3%, transparent)"; }}
+        className={"aidog-row-hover prow2-grid" + (byPlatform ? " prow2-byplat" : "")}
+        style={{ transition: "background .15s", cursor: "default" }}
+        onMouseEnter={e => { if (!selected && !expanded) (e.currentTarget as HTMLElement).style.background = hovBg; }}
         onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}
       >
         {/* 列 1：把手 / 多选 checkbox */}
@@ -232,7 +291,7 @@ export function PlatformRow({
                 style={{
                   width: 16, height: 16, borderRadius: 5, cursor: "pointer", padding: 0,
                   display: "inline-flex", alignItems: "center", justifyContent: "center", lineHeight: 0,
-                  border: `1px solid ${selected ? "var(--primary)" : "var(--border)"}`,
+                  border: "1px solid " + (selected ? "var(--primary)" : "var(--border)"),
                   background: selected ? "var(--primary)" : "transparent",
                   color: selected ? "#fff" : "var(--text-tertiary)",
                 }}>
@@ -252,121 +311,99 @@ export function PlatformRow({
               {(groupsOf ?? []).length === 0 && <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t("platform.ungrouped", "Ungrouped platforms")}</span>}
               {(groupsOf ?? []).map(g => (
                 <span key={g.gid} data-testid="row-group-lp" style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 14 }}>
+                  <span style={{ width: 4, alignSelf: "stretch", borderRadius: 2, background: groupColor(g.gid), flexShrink: 0 }} />
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{g.name}</span>
                   {chipFor(g)}
                 </span>
               ))}
             </span>
           ) : cur ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-              <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, width: 36, flexShrink: 0 }}>
+            <span style={{ display: "inline-flex", alignItems: "flex-start", gap: 6 }}>
+              <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0, width: 34, flexShrink: 0 }}>
                 <span data-testid="row-order-num" className="num" style={{
                   width: 26, height: 26, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center",
                   fontSize: 14, fontWeight: 650, fontVariantNumeric: "tabular-nums",
                   background: cur.position === 1 ? "var(--primary)" : "var(--secondary)",
                   color: cur.position === 1 ? "var(--primary-foreground)" : "var(--foreground)",
                 }}>{cur.position}</span>
-                {roleText && <span data-testid="row-role" title={roleText} style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap", maxWidth: 36, overflow: "hidden", textOverflow: "ellipsis" }}>{roleText}</span>}
+                {roleText && <span data-testid="row-role" title={roleText} style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap", maxWidth: 40, overflow: "hidden", textOverflow: "ellipsis" }}>{roleText}</span>}
               </span>
-              {chipFor(cur)}
+              <span style={{ marginTop: 1 }}>{chipFor(cur)}</span>
             </span>
           ) : onLevelPriorityChange ? (
             <LevelPriorityInput testId="row-level" title={t("platform.levelPriority", "Candidate priority")}
               value={levelPriority ?? 5} onChange={onLevelPriorityChange} />
           ) : null}
         </span>
-        {/* 列 3：logo + 状态点 + 身份（名 + 标签 / 协议 · host）；折叠态不出现模型信息 */}
-        <span style={{ minWidth: 0, display: "flex", alignItems: "flex-start", gap: 9, overflow: "hidden" }}>
-        <span style={{ position: "relative", width: 30, height: 30, flexShrink: 0, marginTop: 2 }}>
-          <ProtocolLogo protocol={p.platform_type} size={30} />
-          <span data-testid="row-status-dot" title={status}
-            style={{
-              position: "absolute", top: -3, right: -3, width: 10, height: 10, borderRadius: "50%",
-              border: "2px solid var(--background)",
-              background: enabled ? "var(--color-success)" : status === "auto_disabled" ? "var(--color-danger)" : "var(--color-warning)",
-            }} />
-        </span>
-        <span style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 2, overflow: "hidden" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-            <span style={{ fontSize: 14, fontWeight: 650, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
-          </span>
-          <span style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap", minWidth: 0 }}>
-            {status === "auto_disabled" && (
-              <span style={badgeStyle("var(--color-warning)", "color-mix(in srgb, var(--color-warning) 12%, transparent)", "color-mix(in srgb, var(--color-warning) 35%, transparent)")}>
-                {p.auto_disabled_until > nowMs
-                  ? t("platform.autoDisabledRetry", "Auto-disabled · retry {{time}}", { time: hhmm(p.auto_disabled_until) })
-                  : t("platform.autoDisabledBadge", "Auto-disabled")}
-              </span>
-            )}
-            {status === "disabled" && (
-              <span style={badgeStyle("var(--text-secondary)", "var(--secondary)", "var(--border)")}>{t("platform.disable", "Disabled")}</span>
-            )}
-            {cdSecs > 0 && status === "enabled" && (
-              <span data-testid="row-cooldown-badge" style={badgeStyle("var(--color-warning)", "color-mix(in srgb, var(--color-warning) 12%, transparent)", "color-mix(in srgb, var(--color-warning) 35%, transparent)")}>
-                {t("platform.rateCooldown", "Rate-limit cooldown")}
-              </span>
-            )}
-            {(isCpProtocol || hasCodingEndpoint) && (
-              <span style={badgeStyle("var(--color-success)", "color-mix(in srgb, var(--color-success) 12%, transparent)", "color-mix(in srgb, var(--color-success) 32%, transparent)")}>
-                {t("platform.codingPlanBadge", "Coding Plan")}
-              </span>
-            )}
-            {showProxyBadge && (
-              <span data-testid="row-proxy-badge" title={t("platform.useProxyDesc", "Outbound requests of this platform go through the proxy configured in Settings → Proxy.")} style={badgeStyle("var(--text-secondary)", "color-mix(in srgb, var(--foreground) 5%, transparent)", "var(--border)")}>
-                {t("platform.proxyBadge", "Proxy")}
-              </span>
-            )}
-            {disableDuringPeak && inPeak && (
-              <span data-testid="row-peak-disabled-badge" style={badgeStyle("var(--color-warning)", "color-mix(in srgb, var(--color-warning) 12%, transparent)", "color-mix(in srgb, var(--color-warning) 35%, transparent)")}>
-                {t("platform.peak_disabled_badge", "Peak-disabled")}
-              </span>
-            )}
-            {!byPlatform && otherGroups.map(g => (
-              <span key={g.gid} data-testid="row-other-group" style={{ ...badgeStyle("var(--text-secondary)", "var(--secondary)", "var(--border)"), flexShrink: 1, minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>
-                {t("group.alsoIn", "also in {{name}} #{{n}}", { name: g.name, n: g.position })}
-              </span>
-            ))}
-          </span>
-          <span style={{ display: "flex", gap: 8, minWidth: 0, fontSize: 14, color: "var(--text-tertiary)" }}>
-            <span style={{ fontFamily: "var(--font-mono, monospace)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
-              {p.platform_type === "unknown" ? (protocolLabel || t("plugins.pluginProtocol", "Plugin protocol")) : p.platform_type} · {host}
+        {/* 列 3：头像 + 状态点 / 名称 / 标签行；协议 · host 与今日花费在展开面板里 */}
+        <span style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 10, overflow: "hidden" }}>
+          <ProtocolLogo protocol={p.platform_type} size={32} />
+          <span style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 2, overflow: "hidden" }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+              <span data-testid="row-status-dot" title={status} className={enabled ? "prow2-dot prow2-dot-live" : "prow2-dot"}
+                style={{ background: enabled ? "var(--color-success)" : status === "auto_disabled" ? "var(--color-danger)" : "var(--color-warning)" }} />
+              <span style={{ fontSize: 14, fontWeight: 650, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
             </span>
-            <span data-testid="row-today-cost" className="num" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>{u ? formatMoney(u.today_cost) : "—"}</span>
-          </span>
-          {showLastOutcome && (() => {
-            const failed = !!p.last_error;
-            const at = failed ? formatRelativeTime(p.last_error_at) : null;
-            return (
-              <span data-testid="row-last-outcome" data-result={failed ? "fail" : "ok"}
-                title={failed ? t("platform.lastErrorHint", "Last failure · {{time}}\n{{error}}").replace("{{time}}", at ?? "-").replace("{{error}}", p.last_error) : undefined}
-                style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 14, color: failed ? "var(--color-danger)" : "var(--text-tertiary)" }}>
-                <span style={{ fontWeight: 600, flexShrink: 0 }}>
-                  {failed ? t("platform.lastOutcomeFail", "Failed") : t("platform.lastOutcomeOk", "OK")}
+            <span className="prow2-tags">
+              {status === "auto_disabled" && (
+                <span style={badgeStyle("var(--color-warning)", warnBg, warnBd)}>
+                  {p.auto_disabled_until > nowMs
+                    ? t("platform.autoDisabledRetry", "Auto-disabled · retry {{time}}", { time: hhmm(p.auto_disabled_until) })
+                    : t("platform.autoDisabledBadge", "Auto-disabled")}
                 </span>
-                {failed && <span data-testid="row-last-outcome-reason" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{p.last_error}</span>}
-                {at && <span data-testid="row-last-outcome-time" style={{ color: "var(--text-tertiary)", whiteSpace: "nowrap", flexShrink: 0 }}>{at}</span>}
-              </span>
-            );
-          })()}
-        </span>
+              )}
+              {status === "disabled" && (
+                <span style={badgeStyle("var(--text-secondary)", "var(--secondary)", "var(--border)")}>{t("platform.disable", "Disabled")}</span>
+              )}
+              {cdSecs > 0 && status === "enabled" && (
+                <span data-testid="row-cooldown-badge" style={badgeStyle("var(--color-warning)", warnBg, warnBd)}>
+                  {t("platform.rateCooldown", "Rate-limit cooldown")}
+                </span>
+              )}
+              {(isCpProtocol || hasCodingEndpoint) && (
+                <span style={badgeStyle("var(--primary)", "color-mix(in srgb, var(--primary) 10%, transparent)", "color-mix(in srgb, var(--primary) 26%, transparent)")}>
+                  {t("platform.codingPlanBadge", "Coding Plan")}
+                </span>
+              )}
+              {showProxyBadge && (
+                <span data-testid="row-proxy-badge" title={t("platform.useProxyDesc", "Outbound requests of this platform go through the proxy configured in Settings → Proxy.")} style={badgeStyle("var(--text-secondary)", "color-mix(in srgb, var(--foreground) 5%, transparent)", "var(--border)")}>
+                  {t("platform.proxyBadge", "Proxy")}
+                </span>
+              )}
+              {disableDuringPeak && inPeak && (
+                <span data-testid="row-peak-disabled-badge" style={badgeStyle("var(--color-warning)", warnBg, warnBd)}>
+                  {t("platform.peak_disabled_badge", "Peak-disabled")}
+                </span>
+              )}
+              {showLastOutcome && !!p.last_error && outcomeEl(true)}
+              {!byPlatform && otherGroups.map(g => (
+                <span key={g.gid} data-testid="row-other-group"
+                  title={t("group.alsoIn", "also in {{name}} #{{n}}", { name: g.name, n: g.position })}
+                  style={{ ...badgeStyle("var(--text-secondary)", "var(--secondary)", "var(--border)"), flexShrink: 1, minWidth: 0, maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis", display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <span style={{ width: 6, height: 6, borderRadius: 2, background: groupColor(g.gid), flexShrink: 0 }} />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name} L{g.level}</span>
+                </span>
+              ))}
+            </span>
+          </span>
         </span>
         {/* 列 4：额度 / 限频 / 高峰期（≤1360px 折到第二行，自带小标题） */}
         <span className="prow2-metrics">
           <span className="prow2-m"><span className="prow2-cap">{t("platform.col.quota", "Quota")}</span>
-            <QuotaCell items={quotaItems} t={t} refreshBtn={refreshBtn} manualRemainingTestId={manualRemainingMain} /></span>
+            <QuotaCell items={quotaItems} t={t} manualRemainingTestId={manualRemainingMain} /></span>
           <span className="prow2-m"><span className="prow2-cap">{t("platform.col.rate", "Rate limit · used / cap")}</span>
             <RateCell limits={rlBase} occ={live.occ} health={live.health} t={t} /></span>
           <span className="prow2-m"><span className="prow2-cap">{t("platform.col.peak", "Peak · 24 h")}</span>
             <PeakCell info={peakInfo} disableDuringPeak={disableDuringPeak} t={t} /></span>
         </span>
-        {/* 列 8：延迟 + 今日失败率 */}
+        {/* 列 5：延迟 + 今日失败率 */}
         <span data-testid="row-last-test" data-result={testOk == null ? "none" : testOk ? "ok" : "fail"}
-          style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 1, fontSize: 14, minWidth: 0 }}>
+          style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 0, fontSize: 14, minWidth: 0 }}>
           {testing ? (
             <span style={{ color: "var(--text-tertiary)" }}>{t("status.testing", "Testing…")}</span>
           ) : (
             <>
-              <span className="num" style={{ fontWeight: 650, fontVariantNumeric: "tabular-nums", color: testOk === false ? "var(--color-danger)" : "var(--foreground)", whiteSpace: "nowrap" }}>
+              <span className="num" style={{ fontWeight: 650, fontVariantNumeric: "tabular-nums", color: testOk === false ? "var(--color-danger)" : lastTest ? "var(--foreground)" : "var(--text-tertiary)", whiteSpace: "nowrap" }}>
                 {lastTest ? (testOk ? formatDurationMs(lastTest.duration_ms) : String(lastTest.status_code ?? t("platform.testFail", "Test failed"))) : testOk === false ? t("platform.testFail", "Test failed") : "—"}
               </span>
               <span className="num" style={{ fontVariantNumeric: "tabular-nums", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>
@@ -375,32 +412,8 @@ export function PlatformRow({
             </>
           )}
         </span>
-        {/* 列 9：操作 */}
-        <span style={{ display: "flex", alignItems: "center", gap: 2, justifyContent: "flex-end" }} onClick={e => e.stopPropagation()}>
-          <button type="button" className="ripple" title={t("action.edit", "Edit")} style={iconBtn()} onClick={() => onEdit?.(p)}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9.8 1.8l2.4 2.4L5 11.4l-3 .6.6-3z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
-          </button>
-          {onDetail && <button type="button" className="ripple" data-testid="row-detail-button"
-            aria-label={t("platform.detailHint", "View platform details")} title={t("platform.detailHint", "View platform details")} style={iconBtn()} onClick={() => onDetail(p)}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
-              <circle cx="7" cy="7" r="5.2" /><path d="M7 6.4v3.2M7 4.5h.01" />
-            </svg>
-          </button>}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" data-testid="row-menu" title={t("platform.more", "More")} style={iconBtn()}>
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="3" cy="7" r="1.3" /><circle cx="7" cy="7" r="1.3" /><circle cx="11" cy="7" r="1.3" /></svg>
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" style={{ minWidth: 142 }}>
-              {onQuickTest && <DropdownMenuItem data-testid="row-quick-test" onSelect={() => onQuickTest(p)}>{t("platform.quickTest", "Quick Test")}</DropdownMenuItem>}
-              {onViewLogs && <DropdownMenuItem onSelect={() => onViewLogs(p)}>{t("platform.viewLogs", "View Logs")}</DropdownMenuItem>}
-              {onCustomTest && <DropdownMenuItem data-testid="row-custom-test" onSelect={() => onCustomTest(p)}>{t("platform.customTest", "Custom Test")}</DropdownMenuItem>}
-              {onShare && <DropdownMenuItem onSelect={() => onShare(p)}>{t("platform.share.button", "Share")}</DropdownMenuItem>}
-              {onDuplicate && <DropdownMenuItem onSelect={() => onDuplicate(p)}>{t("platform.duplicate", "Duplicate")}</DropdownMenuItem>}
-              {onDelete && <DropdownMenuItem style={{ color: "var(--color-danger)" }} onSelect={() => onDelete(p.id)}>{t("platform.deletePlatformMenu", "Delete platform…")}</DropdownMenuItem>}
-            </DropdownMenuContent>
-          </DropdownMenu>
+        {/* 列 6：开关 + 编辑 + 展开（其余操作在展开面板） */}
+        <span style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }} onClick={e => e.stopPropagation()}>
           <button type="button" role="switch" aria-checked={enabled} data-testid="row-toggle" data-state={enabled ? "on" : "off"}
             title={enabled ? t("platform.disable", "Disable") : t("platform.enable", "Enable")}
             onClick={() => onToggle?.(p)}
@@ -416,7 +429,10 @@ export function PlatformRow({
               transform: enabled ? "translateX(14px)" : undefined, transition: "transform .18s, background .18s", display: "block",
             }} />
           </button>
-          <button type="button" data-testid="row-chevron" aria-expanded={!!expanded} title={t("platform.expand", "Expand")} style={iconBtn()}
+          <button type="button" className="ripple" data-testid="row-edit" title={t("action.edit", "Edit")} style={iconBtn({ border: "1px solid var(--border)" })} onClick={() => onEdit?.(p)}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9.8 1.8l2.4 2.4L5 11.4l-3 .6.6-3z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
+          </button>
+          <button type="button" data-testid="row-chevron" aria-expanded={!!expanded} title={t("platform.expand", "Expand")} style={iconBtn(expanded ? { background: "var(--accent-subtle)", color: "var(--primary)" } : undefined)}
             onClick={() => { if (!selecting) onToggleExpanded?.(!expanded); }}>
             <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transform: expanded ? "rotate(180deg)" : undefined, transition: "transform .18s" }}>
               <path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -426,142 +442,89 @@ export function PlatformRow({
       </div>
       {/* 展开明细：额度窗口 / 限频策略 / 高峰时段 三卡 + 各组优先级 + 8 槽位网格 */}
       {expanded && (
-        <div data-testid="row-detail" className="prow2-detail" onClick={e => e.stopPropagation()}>
+        <div data-testid="row-detail" className="prow2-detail aidog-anim-rise" onClick={e => e.stopPropagation()}>
+          <div className="prow2-dhead">
+            <span className="prow2-dmeta">
+              {showLastOutcome && !p.last_error && outcomeEl(false)}
+              <span style={{ fontFamily: "var(--font-mono, monospace)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+                {p.platform_type === "unknown" ? (protocolLabel || t("plugins.pluginProtocol", "Plugin protocol")) : p.platform_type} · {host}
+              </span>
+              <span style={{ color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>{t("platform.detail.todayCost", "Spend today")}</span>
+              <span data-testid="row-today-cost" className="num" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>{u ? formatMoney(u.today_cost) : "—"}</span>
+            </span>
+            <span className="prow2-dact">
+              {refreshBtn}
+              {onDetail && <button type="button" className="ripple" data-testid="row-detail-button"
+                aria-label={t("platform.detailHint", "View platform details")} title={t("platform.detailHint", "View platform details")} style={iconBtn({ border: "1px solid var(--border)" })} onClick={() => onDetail(p)}>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
+                  <circle cx="7" cy="7" r="5.2" /><path d="M7 6.4v3.2M7 4.5h.01" />
+                </svg>
+              </button>}
+              {menuNode}
+            </span>
+          </div>
           <div className="prow2-cards">
-            <Card title={t("platform.detail.quotaWindowTitle", "Quota windows")} hint={t("platform.detail.windowsCount", "{{n}} windows", { n: Math.max(quotaItems.length, qwCount) })} testId="row-detail-quota">
-              {live.windows.map((w) => {
-                const pct = w.budget > 0 ? (w.used / w.budget) * 100 : 0;
-                const col = pct >= 85 ? "var(--color-danger)" : pct >= 60 ? "var(--color-warning)" : "var(--color-success)";
-                const fmt = (v: number) => (w.dimension === "usd" ? formatMoney(v) : formatNumber(v));
-                return (
-                  <div key={w.key} data-testid="row-detail-window" style={{ marginBottom: 10 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
-                      <span style={{ color: "var(--text-secondary)" }}>{dimLabel(t, w.dimension)} · {modeLabel(t, w.reset_mode)}</span>
-                      <span className="num" style={{ color: col, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{pct.toFixed(0)}%</span>
-                    </div>
-                    <span style={{ display: "block", height: 5, borderRadius: 99, background: "color-mix(in srgb, var(--foreground) 8%, transparent)", overflow: "hidden", margin: "4px 0" }}>
-                      <span style={{ display: "block", height: "100%", width: `${Math.min(100, pct)}%`, background: col, borderRadius: 99 }} />
-                    </span>
-                    <div className="num" style={{ fontSize: 14, color: "var(--text-tertiary)", fontVariantNumeric: "tabular-nums" }}>
-                      {fmt(w.used)} / {fmt(w.budget)}{w.resets_at_ms > 0 ? ` · ${formatResetCountdown(new Date(w.resets_at_ms).toISOString())}` : ""}
-                    </div>
-                  </div>
-                );
-              })}
-              {(rateLimitsBundle.quota_windows?.length ?? 0) > 0 && (
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-                  <thead><tr>
-                    <th style={thStyle}>{t("platform.detail.quotaWindow", "Quota window")}</th>
-                    <th style={thStyle}>{t("platform.detail.budget", "Budget")}</th>
-                  </tr></thead>
-                  <tbody>
-                    {rateLimitsBundle.quota_windows!.map((w, i) => (
-                      <tr key={i}>
-                        <td style={{ ...tdStyle, color: "var(--foreground)" }}>{formatWindowSecs(w.window)}</td>
-                        <td className="num" style={{ ...tdStyle, color: "var(--text-secondary)" }}>
-                          {w.budget_tokens != null ? formatNumber(w.budget_tokens) + " tokens"
-                            : w.budget_usd != null ? formatMoney(w.budget_usd)
-                            : w.budget_count != null ? formatNumber(w.budget_count) + " " + t("platform.detail.countUnit", "reqs")
-                            : w.budget_points != null ? formatNumber(w.budget_points) + " pts" : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              {(p.manual_budgets ?? []).length > 0 && (
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, marginTop: 10 }}>
-                  <thead><tr>
-                    <th style={thStyle}>{t("platform.detail.budget", "Budget")}</th>
-                    <th style={thStyle}>{t("platform.detail.used", "Used")}</th>
-                  </tr></thead>
-                  <tbody>
-                    {p.manual_budgets.filter(b => b.enabled).map(b => (
-                      <tr key={b.id}>
-                        <td className="num" style={{ ...tdStyle, color: "var(--foreground)" }}>
-                          {b.unit === "usd" ? formatMoney(b.amount) : `${formatNumber(b.amount)} ${b.unit === "token" ? "tokens" : t("platform.detail.countUnit", "reqs")}`}
-                        </td>
-                        <td className="num" style={{ ...tdStyle, color: "var(--text-secondary)" }}>
-                          {b.unit === "usd" ? formatMoney(b.consumed) : formatNumber(b.consumed)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              {live.windows.length === 0 && qwCount === 0 && (p.manual_budgets ?? []).length === 0 && quotaItems.length === 0 && (
-                <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>—</span>
-              )}
-              {quotaItems.length > 0 && live.windows.length === 0 && qwCount === 0 && (p.manual_budgets ?? []).length === 0 && quotaItems.map((it) => (
-                <div key={it.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "3px 0" }}>
-                  <span style={{ color: "var(--text-secondary)" }}>{it.label}</span>
-                  <span className="num">{it.remainText}{it.usedPct != null ? ` · ${it.usedPct.toFixed(0)}%` : ""}</span>
+            <Card icon={ICON_BOLT} title={t("platform.detail.quotaWindowTitle", "Quota windows")} hint={t("platform.detail.windowsCount", "{{n}} windows", { n: Math.max(quotaItems.length, qwCount) })} testId="row-detail-quota">
+              {detailQuotaRows}
+              {live.windows.length === 0 && qwCount > 0 && rateLimitsBundle.quota_windows!.map((w, i) => (
+                <div key={i} className="prow2-qrow prow2-qplain">
+                  <span className="prow2-qlabel" style={{ width: "auto" }}>{formatWindowSecs(w.window, t)}</span>
+                  <span className="num" style={{ marginLeft: "auto", color: "var(--text-secondary)" }}>{unitOf(w)}</span>
                 </div>
               ))}
+              {(p.manual_budgets ?? []).filter(b => b.enabled).map(b => (
+                <div key={b.id} className="prow2-qrow prow2-qplain">
+                  <span className="prow2-qlabel" style={{ width: "auto" }}>{t("platform.detail.budget", "Budget")}</span>
+                  <span className="num" style={{ marginLeft: "auto", color: "var(--text-secondary)" }}>
+                    {(b.unit === "usd" ? formatMoney(b.consumed) : formatNumber(b.consumed)) + " / " + (b.unit === "usd" ? formatMoney(b.amount) : formatNumber(b.amount) + " " + (b.unit === "token" ? t("platform.detail.qwTokens", "tokens") : t("platform.detail.countUnit", "reqs")))}
+                  </span>
+                </div>
+              ))}
+              {live.windows.length === 0 && qwCount === 0 && (p.manual_budgets ?? []).filter(b => b.enabled).length === 0 && detailQuotaRows.length === 0 && (
+                <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>—</span>
+              )}
             </Card>
-            <Card title={t("platform.detail.rateTitle", "Rate limits")} hint={t("platform.detail.rateUsedCap", "used / cap")} testId="row-detail-rate">
+            <Card icon={ICON_SHIELD} title={t("platform.detail.rateTitle", "Rate limits")} hint={t("platform.detail.rateUsedCap", "used / cap")} testId="row-detail-rate">
               <RateCell limits={rlBase} occ={live.occ} health={live.health} t={t} />
-              {rlConfigured && (
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, marginTop: 10 }}>
-                  <thead><tr>
-                    <th style={thStyle}>{t("platform.detail.window", "Window")}</th>
-                    <th style={thStyle}>RPM</th>
-                    {rlBase?.rps != null && <th style={thStyle}>RPS</th>}
-                    <th style={thStyle}>TPM</th>
-                  </tr></thead>
-                  <tbody>
-                    <tr>
-                      <td style={{ ...tdStyle, color: "var(--foreground)" }}>{t("platform.detail.allDay", "All day")}</td>
-                      <td className="num" style={{ ...tdStyle, color: "var(--text-secondary)" }}>{rlBase?.rpm ?? "—"}</td>
-                      {rlBase?.rps != null && <td className="num" style={{ ...tdStyle, color: "var(--text-secondary)" }}>{rlBase.rps}</td>}
-                      <td className="num" style={{ ...tdStyle, color: "var(--text-secondary)" }}>{rlBase?.tpm != null ? formatNumber(rlBase.tpm) : "—"}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              )}
               {cdSecs > 0 && (
-                <div style={{ marginTop: 10, fontSize: 14, color: "var(--text-secondary)" }}>{t("platform.detail.cooldownNote", "While cooling down the platform is skipped; requests move to the next platform in the group.")}</div>
+                <div style={{ marginTop: 8, fontSize: 14, color: "var(--text-secondary)" }}>{t("platform.detail.cooldownNote", "While cooling down the platform is skipped; requests move to the next platform in the group.")}</div>
               )}
             </Card>
-            <Card title={t("platform.detail.peakTitle", "Peak hours")} hint={disableDuringPeak ? t("platform.peakDisableOn", "Disable on") : t("platform.peakDisableOff", "Disable off")} testId="row-detail-peak">
-              {peakInfo.state === "none" ? (
-                <div style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t("platform.peakNone", "No peak window")}</div>
-              ) : (
-                <>
-                  <PeakTimeline info={peakInfo} height={10} ticks />
-                  {hitWin && (
-                    <div style={{ marginTop: 12, fontSize: 14, color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: 7 }}>
-                      <span style={badgeStyle("var(--primary)", "color-mix(in srgb, var(--primary) 10%, transparent)", "color-mix(in srgb, var(--primary) 30%, transparent)")}>Peak</span>
-                      {peakWindows.map((w, i) => (
-                        <span key={i}>{w.start_hour}–{w.end_hour}{i < peakWindows.length - 1 ? " / " : ""}</span>
-                      ))}
-                      · <span style={{ color: "var(--primary)", fontFamily: "var(--font-mono, monospace)", fontWeight: 600 }}>×{hitWin.multiplier ?? 1}</span>
-                    </div>
-                  )}
-                  {!hitWin && (
-                    <div style={{ marginTop: 10, fontSize: 14, color: "var(--text-secondary)" }}>
-                      {peakWindows.map((w, i) => (
-                        <span key={i}>{w.start_hour}–{w.end_hour} ×{w.multiplier ?? 1}{i < peakWindows.length - 1 ? " / " : ""}</span>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
+            <Card icon={ICON_CHART} title={t("platform.detail.peakTitle", "Peak hours")} hint={peakInfo.state === "none" ? t("platform.peakNone", "No peak window") : peakInfo.state === "peak" ? t("platform.peakX", "Peak ×{{x}}", { x: peakInfo.multiplier }) : t("platform.peakOff", "Off-peak")} testId="row-detail-peak">
+              <PeakTimeline info={peakInfo} height={8} ticks nowLabel={nowLabel} />
+              <div style={{ marginTop: 6, fontSize: 14, color: "var(--text-secondary)" }}>
+                {peakInfo.state === "none"
+                  ? t("platform.peak_empty", "Not configured → preset default or 1.0 (no change)")
+                  : peakWindows.map((w, i) => (
+                    <span key={i}>{w.start_hour ?? 0}–{w.end_hour ?? 24} ×{w.multiplier ?? 1}{i < peakWindows.length - 1 ? " / " : ""}</span>
+                  ))}
+              </div>
+              <div className="prow2-peaksw" data-testid="row-detail-peak-switch" data-state={disableDuringPeak ? "on" : "off"}
+                title={t("platform.detail.peakSwitchHint", "Change this in the platform edit page, Peak hours section")}>
+                <span aria-hidden="true" className="prow2-miniswitch" style={{ background: disableDuringPeak ? "var(--primary)" : "color-mix(in srgb, var(--foreground) 14%, transparent)" }}>
+                  <span style={{ transform: disableDuringPeak ? "translateX(12px)" : undefined }} />
+                </span>
+                <b style={{ fontWeight: 650 }}>{t("platform.disable_during_peak", "Disable during peak")}</b>
+                <span style={{ color: "var(--text-tertiary)", minWidth: 0 }}>{t("platform.detail.peakSwitchDesc", "Exclude from routing while a window hits")}</span>
+              </div>
             </Card>
           </div>
           {(groupsOf ?? []).length > 0 && (
             <div data-testid="row-detail-groups" style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 14, marginBottom: 6 }}>
+              <div style={{ fontSize: 14, marginBottom: 6, display: "flex", alignItems: "baseline", gap: 8 }}>
                 <b style={{ fontWeight: 650 }}>{t("group.lp.sectionTitle", "Priority in each group")}</b>
-                <span style={{ color: "var(--text-tertiary)", marginLeft: 8 }}>{t("group.lp.sectionHint", "Tier L descending; click L to edit")}</span>
+                <span style={{ color: "var(--text-tertiary)" }}>{t("group.lp.sectionHint", "Tier L descending; click L to edit")}</span>
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {(groupsOf ?? []).map(g => (
-                  <div key={g.gid} style={{ display: "grid", gridTemplateColumns: "minmax(120px,1fr) 120px 110px minmax(0,3fr)", gap: 10, alignItems: "center", border: "1px solid var(--border)", borderRadius: 10, padding: "6px 12px", fontSize: 14 }}>
-                    <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name}</span>
-                    <span style={badgeStyle("var(--primary)", "color-mix(in srgb, var(--primary) 10%, transparent)", "color-mix(in srgb, var(--primary) 30%, transparent)")}>{routingModeLabel(t, g.mode)}</span>
+                  <div key={g.gid} className="prow2-grow">
+                    <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                      <span style={{ width: 5, height: 18, borderRadius: 2, background: groupColor(g.gid), flexShrink: 0 }} />
+                      <span style={{ fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name}</span>
+                    </span>
+                    <span><span style={{ ...badgeStyle("var(--primary)", "color-mix(in srgb, var(--primary) 10%, transparent)", "color-mix(in srgb, var(--primary) 26%, transparent)"), display: "inline-block", fontWeight: 600 }}>{routingModeLabel(t, g.mode)}</span></span>
                     <span>{chipFor(g)}</span>
-                    <span style={{ color: "var(--text-secondary)" }}>{effectText(g)}</span>
+                    <span style={{ color: "var(--text-secondary)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={effectText(g)}>{effectText(g)}</span>
                   </div>
                 ))}
               </div>
@@ -576,10 +539,21 @@ export function PlatformRow({
   );
 }
 
-/** 额度窗口秒数 → 人读（3600→1 小时 / 86400→1 天）。 */
-function formatWindowSecs(secs: number): string {
-  if (secs % 86400 === 0) return `${secs / 86400} ${secs / 86400 > 1 ? "days" : "day"}`;
-  if (secs % 3600 === 0) return `${secs / 3600} ${secs / 3600 > 1 ? "hours" : "hour"}`;
-  if (secs % 60 === 0) return `${secs / 60} min`;
-  return `${secs}s`;
+const ICON_BOLT = <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 1.8L3.5 9h4l-.5 5.2L12.5 7h-4z" /></svg>;
+const ICON_SHIELD = <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 1.8l5 1.8v4c0 3-2.1 5.2-5 6.4-2.9-1.2-5-3.4-5-6.4v-4z" /></svg>;
+const ICON_CHART = <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M2 13.5h12M4 11V7M8 11V3.5M12 11V8.5" /></svg>;
+
+function levelColorOf(usedPct: number | null): string {
+  if (usedPct == null) return "var(--color-success)";
+  if (usedPct >= 85) return "var(--color-danger)";
+  if (usedPct >= 60) return "var(--color-warning)";
+  return "var(--color-success)";
+}
+
+/** 额度窗口秒数 → 人读（3600→1 小时 / 86400→1 天），走 i18n。 */
+function formatWindowSecs(secs: number, t: TFunction): string {
+  if (secs % 86400 === 0) return t("platform.window.days", "{{n}} d", { n: secs / 86400 });
+  if (secs % 3600 === 0) return t("platform.window.hours", "{{n}} h", { n: secs / 3600 });
+  if (secs % 60 === 0) return t("platform.window.minutes", "{{n}} min", { n: secs / 60 });
+  return t("platform.window.seconds", "{{n}} s", { n: secs });
 }

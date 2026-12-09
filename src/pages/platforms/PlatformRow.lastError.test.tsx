@@ -31,7 +31,7 @@ describe("PlatformRow 最近一次请求结果", () => {
   });
 
   it("last_error 为空：正常，无原因、无时间", () => {
-    render(<PlatformRow {...base} platform={mk({})} />);
+    render(<PlatformRow {...base} expanded platform={mk({})} />);
     expect(screen.getByTestId("row-last-outcome").getAttribute("data-result")).toBe("ok");
     expect(screen.queryByTestId("row-last-outcome-reason")).toBeNull();
     expect(screen.queryByTestId("row-last-outcome-time")).toBeNull();

@@ -16,6 +16,12 @@ const WARN_ICON = (
   </svg>
 );
 
+const CLOCK_ICON = (
+  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+    <circle cx="8" cy="8" r="6" /><path d="M8 4.6V8l2.2 1.4" />
+  </svg>
+);
+
 function Bar({ pct, color, testId }: { pct: number; color: string; testId?: string }) {
   return (
     <span style={{ display: "block", height: 5, borderRadius: 99, background: TRACK, overflow: "hidden", minWidth: 0 }}>
@@ -146,7 +152,7 @@ export function QuotaCell({ items, t, refreshBtn, manualRemainingTestId }: {
       </span>
       <Bar pct={main.usedPct ?? 0} color={col} testId="row-quota-bar" />
       <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, color: "var(--text-tertiary)", minWidth: 0 }}>
-        <span style={{ whiteSpace: "nowrap" }}>{main.resetText ? t("platform.quotaResetIn", "resets in {{v}}", { v: main.resetText }) : t("platform.quotaNoReset", "no reset")}</span>
+        <span style={{ whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4 }}>{CLOCK_ICON}{main.resetText ? t("platform.quotaResetIn", "resets in {{v}}", { v: main.resetText }) : t("platform.quotaNoReset", "no reset")}</span>
         {others.length > 0 && (
           <span style={{ display: "inline-flex", gap: 8, overflow: "hidden", whiteSpace: "nowrap", minWidth: 0 }}>
             {others.filter((o) => o.usedPct != null).slice(0, 2).map((o) => (
@@ -203,7 +209,7 @@ export function RateCell({ limits, occ, health, t }: {
     return <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t("platform.rateNone", "No rate limit")}</span>;
   }
   return (
-    <span data-testid="row-rate" style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+    <span data-testid="row-rate" style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
       {rows.map((r) => {
         const pct = r.cap > 0 ? (r.used / r.cap) * 100 : 0;
         const col = pct >= 90 ? "var(--color-danger)" : pct >= 70 ? "var(--color-warning)" : RATE_BLUE;
@@ -232,7 +238,10 @@ export interface PeakInfo {
 }
 
 export function computePeakInfo(windows: TimeWindow[], inPeak: boolean, hitMultiplier: number, nowMs: number): PeakInfo {
-  if (!windows || windows.length === 0) return { state: "none", multiplier: 1, nowHour: 0, segments: [], edgeHour: null, nextMultiplier: 1 };
+  if (!windows || windows.length === 0) {
+    const d = new Date(nowMs);
+    return { state: "none", multiplier: 1, nowHour: d.getHours() + d.getMinutes() / 60, segments: [], edgeHour: null, nextMultiplier: 1 };
+  }
   const w0 = windows[0];
   const wt = wallTimeInTz(nowMs, w0.timezone);
   const nowHour = wt.hour + wt.minute / 60;
@@ -256,9 +265,12 @@ export function computePeakInfo(windows: TimeWindow[], inPeak: boolean, hitMulti
   return { state: inPeak ? "peak" : "off", multiplier: hitMultiplier, nowHour, segments, edgeHour: edge, nextMultiplier: nextMul };
 }
 
-export function PeakTimeline({ info, height = 8, ticks = false }: { info: PeakInfo; height?: number; ticks?: boolean }) {
+export function PeakTimeline({ info, height = 8, ticks = false, nowLabel }: { info: PeakInfo; height?: number; ticks?: boolean; nowLabel?: string }) {
   return (
-    <span style={{ display: "block", minWidth: 0 }}>
+    <span style={{ display: "block", minWidth: 0, position: "relative", paddingTop: nowLabel ? 20 : 0 }}>
+      {nowLabel && (
+        <span data-testid="peak-now-label" className="num" style={{ position: "absolute", top: 0, left: `${(info.nowHour / 24) * 100}%`, transform: "translateX(-50%)", fontSize: 14, lineHeight: "16px", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{nowLabel}</span>
+      )}
       <span style={{ display: "block", position: "relative", height, borderRadius: 99, background: TRACK }}>
         {info.segments.map((s, i) => (
           <span key={i} style={{ display: "block", position: "absolute", top: 0, bottom: 0, left: `${(s.from / 24) * 100}%`, width: `${((s.to - s.from) / 24) * 100}%`, background: "var(--color-warning)", opacity: 0.85, borderRadius: 2 }} />
@@ -278,20 +290,27 @@ function hourText(h: number | null): string {
   return h == null ? "" : `${String(h).padStart(2, "0")}:00`;
 }
 
+const LOCK_ICON = (
+  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+    <rect x="3" y="7" width="10" height="7" rx="1.6" /><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" />
+  </svg>
+);
+
 export function PeakCell({ info, disableDuringPeak, t }: { info: PeakInfo; disableDuringPeak: boolean; t: TFunction }) {
   if (info.state === "none") {
     return (
       <span data-testid="row-peak" style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-        <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t("platform.peakNone", "No peak window")}</span>
+        <span style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t("platform.peakNone", "No peak window")}</span>
+        <PeakTimeline info={info} />
       </span>
     );
   }
   const peak = info.state === "peak";
   return (
-    <span data-testid="row-peak" data-state={info.state} style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+    <span data-testid="row-peak" data-state={info.state} style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
       <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, fontSize: 14, minWidth: 0 }}>
         <span style={{
-          display: "inline-flex", alignItems: "center", gap: 5, padding: "1px 8px", borderRadius: 99, fontWeight: 650, whiteSpace: "nowrap",
+          display: "inline-flex", alignItems: "center", gap: 5, padding: "0 8px", borderRadius: 99, fontWeight: 650, whiteSpace: "nowrap", flexShrink: 0,
           color: peak ? "var(--color-warning)" : "var(--text-secondary)",
           background: peak ? "color-mix(in srgb, var(--color-warning) 14%, transparent)" : TRACK,
           border: `1px solid ${peak ? "color-mix(in srgb, var(--color-warning) 38%, transparent)" : "var(--border)"}`,
@@ -299,13 +318,15 @@ export function PeakCell({ info, disableDuringPeak, t }: { info: PeakInfo; disab
           {peak && WARN_ICON}
           {peak ? t("platform.peakX", "Peak ×{{x}}", { x: info.multiplier }) : t("platform.peakOff", "Off-peak")}
         </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0, overflow: "hidden", color: disableDuringPeak ? "var(--primary)" : "var(--text-tertiary)", whiteSpace: "nowrap", fontWeight: disableDuringPeak ? 650 : 500 }}>
+          {LOCK_ICON}<span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{disableDuringPeak ? t("platform.peakDisableOn", "Disable on") : t("platform.peakDisableOff", "Disable off")}</span>
+        </span>
       </span>
       <PeakTimeline info={info} />
       <span style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
         {peak
           ? t("platform.peakEndsAt", "until {{h}}", { h: hourText(info.edgeHour) })
           : t("platform.peakNextAt", "next {{h}} ×{{x}}", { h: hourText(info.edgeHour), x: info.nextMultiplier })}
-        {" \u00b7 "}{disableDuringPeak ? t("platform.peakDisableOn", "Disable on") : t("platform.peakDisableOff", "Disable off")}
       </span>
     </span>
   );

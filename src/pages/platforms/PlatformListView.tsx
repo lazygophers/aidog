@@ -6,7 +6,7 @@ import React, { useEffect, useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { platformApi, type Platform, type PurgeCandidate } from "../../services/api";
+import { platformApi, proxyApi, type Platform, type PurgeCandidate } from "../../services/api";
 import { IconClose, IconCheck } from "../../components/icons";
 import { ModelTestPanel } from "../ModelTestPanel";
 import { GroupsEmbedded } from "../Groups";
@@ -19,6 +19,7 @@ import type { PlatformsState } from "./usePlatformsState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 export function PlatformListView({ s, cardService, openCreateGroupRef }: {
   s: PlatformsState;
@@ -26,6 +27,20 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
   openCreateGroupRef: React.MutableRefObject<(() => void) | null>;
 }) {
   const { t, i18n } = useTranslation();
+  const [searchOpen, setSearchOpen] = useState(false);
+  // 页头分段（按分组看 / 按平台看）由本视图持有，列表读同一份 localStorage 值。
+  const [viewMode, setViewMode] = useState<"group" | "platform">(() => {
+    try { return localStorage.getItem("aidog.platforms.view") === "platform" ? "platform" : "group"; } catch { return "group"; }
+  });
+  const switchView = (m: "group" | "platform") => {
+    setViewMode(m);
+    try { localStorage.setItem("aidog.platforms.view", m); } catch { /* ignore */ }
+  };
+  const [proxyPort, setProxyPort] = useState(9890);
+  useEffect(() => {
+    proxyApi.getSettings().then((st) => { if (st?.port) setProxyPort(st.port); }).catch(() => { /* 保持缺省端口 */ });
+  }, []);
+  const proxyBaseUrl = `http://127.0.0.1:${proxyPort}/proxy`;
   // ponytail: 清理失效平台确认走 AlertDialog（禁原生 confirm，CLAUDE.md 硬规）
   const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
   const [purging, setPurging] = useState(false);
@@ -46,7 +61,7 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
   const labelMap = useProtocolLabelMap(i18n.language);
   // ponytail: slice 化后字段拆在 list / form / drag / quota 四片，按消费就近解构。
   const {
-    platforms, loading, headerActive, headerTotal,
+    platforms, loading,
     searchQuery, setSearchQuery,
     handleGroupsChanged, removePlatformsByIds,
     standalonePlatforms,
@@ -87,66 +102,74 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
 
   return (
     <>
-    <div style={{ display: "flex", flexDirection: "column", gap: 20, width: "100%" }}>
-      {/* Header（稿 5 .top：大标题 + active 计数点 + 搜索 + 添加分组 / 添加平台 / 清理失效）——只在列表态显示，分组全屏视图（创建/编辑/详情）独立成页不带页头 */}
-      {!groupFullscreen && (<header data-testid="platforms-header" className="aidog-anim-rise" style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 24, paddingBottom: 4, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
-            <h1 style={{ fontSize: 28, fontWeight: 650, letterSpacing: "-0.015em", margin: 0 }}>{t("nav.platforms")}</h1>
-            <div data-testid="platforms-counter" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: "var(--text-secondary)" }}>
-              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--color-success)", display: "inline-block" }} />
-              <b className="num" style={{ color: "var(--foreground)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{headerActive}</b>
-              <span style={{ opacity: 0.6 }}>/</span>
-              <span className="num" style={{ fontVariantNumeric: "tabular-nums" }}>{headerTotal}</span>
-              <span>active</span>
-            </div>
-          </div>
-          <span data-testid="platforms-subtitle" style={{ fontSize: 14, color: "var(--text-secondary)" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%" }}>
+      {/* Header（J3：标题 + 副标题 | 分段 + 添加平台 + 新建分组 + 更多）——只在列表态显示，分组全屏视图（创建/编辑/详情）独立成页不带页头 */}
+      {!groupFullscreen && (<header data-testid="platforms-header" className="aidog-anim-rise" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 16, flexWrap: "wrap", minWidth: 0, flex: "1 1 420px" }}>
+          <h1 style={{ fontSize: 30, fontWeight: 650, letterSpacing: "-0.015em", margin: 0, fontFamily: "var(--font-display)", whiteSpace: "nowrap" }}>{t("nav.platforms")}</h1>
+          <span data-testid="platforms-subtitle" style={{ fontSize: 14, color: "var(--text-secondary)", minWidth: 0 }}>
             {t("group.pageHint", "Groups decide routing; platforms are the candidates inside a group. Drag to reorder, click L to edit the tier.")}
           </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          {/* 稿 5 .search：surface 底 + 搜索图标 + 功能 Input + ⌘K */}
-          <label className="aidog-search" style={{
-            display: "flex", alignItems: "center", gap: 8, width: 230, height: 32, padding: "0 9px",
-            background: "var(--card)", border: "1px solid var(--border)", borderRadius: 7, cursor: "text",
-          }}>
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0, opacity: 0.55 }}><circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.6" /><path d="M11 11l3.2 3.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-            <Input
-              placeholder={t("platform.searchPlaceholder", "Search platforms...")}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              style={{ flex: 1, minWidth: 0, height: "auto", border: "none", background: "transparent", padding: 0, fontSize: 14, boxShadow: "none" }}
-            />
-            <kbd style={{
-              fontFamily: "var(--font-mono, monospace)", fontSize: 14, color: "var(--text-tertiary)",
-              background: "var(--secondary)", border: "1px solid var(--border)", borderBottomWidth: 2,
-              borderRadius: 4, padding: "1px 5px", whiteSpace: "nowrap",
-            }}>⌘K</kbd>
-          </label>
-          {/* 稿 5 .btn 基础款 / .btn.primary 淡紫 */}
-          <Button onClick={() => openCreateGroupRef.current?.()}>
-            + {t("group.add", "Add Group")}
-          </Button>
-          <Button
-            onClick={() => { resetForm(); setShowForm(true); }}
-            style={{ background: "var(--accent-subtle)", color: "var(--primary)", borderColor: "color-mix(in srgb, var(--primary) 45%, transparent)" }}
-          >
+          <span role="tablist" style={{ display: "inline-flex", border: "1px solid var(--border)", borderRadius: 10, padding: 2, background: "var(--card)" }}>
+            {(["group", "platform"] as const).map((m) => (
+              <button key={m} type="button" role="tab" aria-selected={viewMode === m} data-testid={"view-" + m} data-state={viewMode === m ? "on" : "off"}
+                onClick={() => switchView(m)}
+                style={{
+                  border: "none", borderRadius: 8, padding: "4px 14px", fontSize: 14, cursor: "pointer", fontWeight: viewMode === m ? 650 : 500,
+                  background: viewMode === m ? "var(--accent-subtle)" : "transparent", color: viewMode === m ? "var(--primary)" : "var(--text-secondary)",
+                }}>
+                {m === "group" ? t("group.view.byGroup", "By group") : t("group.view.byPlatform", "By platform")}
+              </button>
+            ))}
+          </span>
+          <Button variant="outline" onClick={() => { resetForm(); setShowForm(true); }} style={{ borderRadius: 10, height: 34 }}>
             + {t("platform.add")}
           </Button>
-          <Button
-            onClick={() => setPurgeConfirmOpen(true)}
-            title={t("platform.purgeDisabled", "Purge disabled platforms")}
-          >
-            {t("platform.purgeDisabled", "Purge disabled platforms")}
+          <Button onClick={() => openCreateGroupRef.current?.()}
+            style={{ borderRadius: 10, height: 34, background: "var(--foreground)", color: "var(--background)", borderColor: "var(--foreground)" }}>
+            + {t("group.add", "Add Group")}
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" data-testid="platforms-more" title={t("platform.more", "More")}
+                style={{ width: 34, height: 34, borderRadius: 10, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text-secondary)", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="3" cy="7" r="1.3" /><circle cx="7" cy="7" r="1.3" /><circle cx="11" cy="7" r="1.3" /></svg>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" style={{ minWidth: 190 }}>
+              <DropdownMenuItem data-testid="platforms-more-search" onSelect={() => setSearchOpen(true)}>{t("platform.searchPlaceholder", "Search platforms...")}</DropdownMenuItem>
+              <DropdownMenuItem data-testid="platforms-more-purge" onSelect={() => setPurgeConfirmOpen(true)}>{t("platform.purgeDisabled", "Purge disabled platforms")}</DropdownMenuItem>
+              <DropdownMenuItem data-testid="platforms-more-copy" onSelect={() => { void navigator.clipboard?.writeText(proxyBaseUrl); }}>
+                {t("group.copyBaseUrl", "Copy proxy URL")}
+                <span style={{ marginLeft: 10, fontFamily: "var(--font-mono, monospace)", color: "var(--text-tertiary)" }}>{proxyBaseUrl}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>)}
+      {!groupFullscreen && (searchOpen || searchQuery !== "") && (
+        <label className="aidog-search" data-testid="platforms-search" style={{
+          display: "flex", alignItems: "center", gap: 8, width: 300, maxWidth: "100%", height: 34, padding: "0 10px",
+          background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, cursor: "text",
+        }}>
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0, opacity: 0.55 }}><circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.6" /><path d="M11 11l3.2 3.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+          <Input
+            autoFocus
+            placeholder={t("platform.searchPlaceholder", "Search platforms...")}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onBlur={() => { if (searchQuery === "") setSearchOpen(false); }}
+            style={{ flex: 1, minWidth: 0, height: "auto", border: "none", background: "transparent", padding: 0, fontSize: 14, boxShadow: "none" }}
+          />
+        </label>
+      )}
 
       {!groupFullscreen && <MissingPluginsNotice onNavigate={onNavigate} />}
 
       {/* 分组段（内嵌） */}
-      <GroupsEmbedded onNavigate={onNavigate} onGroupsChanged={handleGroupsChanged} onPlatformDeleted={(ids: number[]) => removePlatformsByIds(ids)} onCreatePlatform={openCreatePlatform} onEditPlatform={handleEdit} onDuplicatePlatform={handleDuplicate} onToast={setToast} onViewModeChange={setGroupFullscreen} openCreateGroupRef={openCreateGroupRef} onCountChange={setProgressiveCount} searchQuery={searchQuery} />
+      <GroupsEmbedded onNavigate={onNavigate} onGroupsChanged={handleGroupsChanged} onPlatformDeleted={(ids: number[]) => removePlatformsByIds(ids)} onCreatePlatform={openCreatePlatform} onEditPlatform={handleEdit} onDuplicatePlatform={handleDuplicate} onToast={setToast} onViewModeChange={setGroupFullscreen} openCreateGroupRef={openCreateGroupRef} onCountChange={setProgressiveCount} searchQuery={searchQuery} viewMode={viewMode} />
 
       {/* 全屏视图态（创建/编辑分组）时隐藏分隔线 + 未分组平台列表，避免与全屏视图并列 */}
       {/* 未分组段（稿 5：分隔标题 + 列头 + 行式列表；全屏视图态隐藏） */}
@@ -159,7 +182,7 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
         {loading ? (
           <div className="text-secondary" style={{ padding: 20 }}>{t("status.loading")}</div>
         ) : (
-          <div style={{ border: "1px solid var(--border)", borderRadius: 18, background: "var(--card)", overflow: "hidden", boxShadow: "var(--shadow-sm)" }}>
+          <div style={{ overflow: "hidden" }}>
             {standalonePlatforms.length === 0 && (
               <div className="text-tertiary" style={{ padding: 40, textAlign: "center", fontSize: 14 }}>{t("platform.empty")}</div>
             )}

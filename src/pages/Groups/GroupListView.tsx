@@ -7,7 +7,6 @@ import type { GroupDetail, GroupLastRequest, Platform, PlatformUsageStats } from
 import type { PlatformCardActions, PlatformCardService } from "../../components/platforms/usePlatformCards";
 import type { usePlatformCards } from "../../components/platforms/usePlatformCards";
 import { SortableList } from "../../components/SortableList";
-import { CopyButton } from "../../components/shared";
 import { ModelTestPanel } from "../ModelTestPanel";
 import { ShareModal } from "../../components/platforms/ShareModal";
 import { GroupTestPanel, type GroupRow } from "../../domains/groups";
@@ -34,6 +33,8 @@ export interface GroupListViewProps {
   hasMore: boolean;
   sentinelRef: React.RefObject<HTMLDivElement | null>;
   proxyBaseUrl: string;
+  /** 页头分段由外层持有时传入（隐藏内置分段）；缺省 = 本组件自管（含分段）。 */
+  viewMode?: "group" | "platform";
   // 列表派生
   groupRows: GroupRow[];
   groupIndexById: Map<number, number>;
@@ -83,7 +84,7 @@ export interface GroupListViewProps {
 /** 分组列表视图：页头操作栏 + 测试面板 + SortableList + 加载哨兵 + 弹窗（自定义测试 / 分享 / 删平台确认）。 */
 export function GroupListView(props: GroupListViewProps) {
   const {
-    details, platforms, t, loading, loadingMore, hasMore, sentinelRef, proxyBaseUrl,
+    details, platforms, t, loading, loadingMore, hasMore, sentinelRef,
     groupRows, groupIndexById, groupStats, groupLast, groupBalance, groupSearch,
     collapsedGroups, setCollapsedGroups, toggleGroupExpanded,
     dropIndicator, dragOverGroup, onPlatPointerDown,
@@ -108,11 +109,12 @@ export function GroupListView(props: GroupListViewProps) {
 
   const { i18n } = useTranslation();
   // 页内切换「按分组看（默认）/ 按平台看」
-  const [viewMode, setViewMode] = useState<"group" | "platform">(() => {
+  const [innerMode, setInnerMode] = useState<"group" | "platform">(() => {
     try { return localStorage.getItem("aidog.platforms.view") === "platform" ? "platform" : "group"; } catch { return "group"; }
   });
+  const viewMode = props.viewMode ?? innerMode;
   const switchView = (m: "group" | "platform") => {
-    setViewMode(m);
+    setInnerMode(m);
     try { localStorage.setItem("aidog.platforms.view", m); } catch { /* ignore */ }
   };
   // 平台 -> 所属分组（L / 路由方式）
@@ -151,7 +153,7 @@ export function GroupListView(props: GroupListViewProps) {
   );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20, width: "100%" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, width: "100%" }}>
       {/* 汇总行 + 视图切换（按分组看 / 按平台看） */}
       <div data-testid="groups-summary" style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", fontSize: 14, color: "var(--text-secondary)" }}>
         <span data-testid="summary-groups"><b className="num" style={{ color: "var(--foreground)" }}>{details.length}</b> {t("group.summary.groups", "groups")}</span>
@@ -162,7 +164,7 @@ export function GroupListView(props: GroupListViewProps) {
             {t("group.summary.alerts", "{{n}} alerts", { n: summary.alerts })}{" \u00b7 "}{summary.firstAlert}
           </span>
         )}
-        <span style={{ marginLeft: "auto", display: "inline-flex", border: "1px solid var(--border)", borderRadius: 99, padding: 2, background: "var(--card)" }} role="tablist">
+        {props.viewMode === undefined && <span style={{ marginLeft: "auto", display: "inline-flex", border: "1px solid var(--border)", borderRadius: 99, padding: 2, background: "var(--card)" }} role="tablist">
           {(["group", "platform"] as const).map((m) => (
             <button key={m} type="button" role="tab" aria-selected={viewMode === m} data-testid={`view-${m}`} data-state={viewMode === m ? "on" : "off"}
               onClick={() => switchView(m)}
@@ -173,22 +175,7 @@ export function GroupListView(props: GroupListViewProps) {
               {m === "group" ? t("group.view.byGroup", "By group") : t("group.view.byPlatform", "By platform")}
             </button>
           ))}
-        </span>
-      </div>
-
-      {/* 子区块标题 + 操作栏 */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: "auto" }}>
-          {/* 代理 base_url：只读小字 + 复制按钮 */}
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <code style={{
-              fontSize: 14, color: "var(--text-secondary)", background: "var(--bg-glass)",
-              padding: "4px 8px", borderRadius: "var(--radius-sm)", whiteSpace: "nowrap",
-            }}>{proxyBaseUrl}</code>
-            <CopyButton text={proxyBaseUrl} label={t("group.copyBaseUrl", "Copy proxy URL")}
-              title={t("group.copyBaseUrlTitle", "Copy proxy base_url")} />
-          </div>
-        </div>
+        </span>}
       </div>
 
       {/* 分组一键测试结果面板（有界并发执行，实时刷新行状态；running 态可中途关闭） */}
@@ -206,14 +193,14 @@ export function GroupListView(props: GroupListViewProps) {
       {loading ? (
         <div className="text-secondary" style={{ padding: 20 }}>{t("status.loading")}</div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
           {details.length === 0 && (
             <div className="glass-surface" style={{ padding: 40, textAlign: "center" }}>
               <div className="text-tertiary" style={{ fontSize: 14 }}>{t("group.empty")}</div>
             </div>
           )}
           {viewMode === "platform" ? (
-            <div data-testid="by-platform-list" style={{ border: "1px solid var(--border)", borderRadius: 18, background: "var(--card)", overflow: "hidden" }}>
+            <div data-testid="by-platform-list" style={{ overflow: "hidden" }}>
               {platformsInGroups.length > 0 && <PlatformRowCols t={t} byPlatform />}
               {platformsInGroups.map((p, i) => {
                 const gl = membership.get(p.id) ?? [];

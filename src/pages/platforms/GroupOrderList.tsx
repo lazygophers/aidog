@@ -8,6 +8,7 @@ import { groupDetailApi, type GroupDetail, type Platform } from "../../services/
 import { routingModeLabel } from "../../domains/groups/routing";
 import { Checkbox } from "@/components/ui/checkbox";
 import { LevelPriorityInput } from "./LevelPriorityInput";
+import { groupColor } from "./groupColor";
 
 const NEW_LEVEL = 5;
 
@@ -87,14 +88,25 @@ export function GroupOrderList({ editing, groupDetails, joinGroupIds, onToggle, 
           <div className="pe-grow" key={gid} data-testid={`group-row-${gid}`}>
             <Checkbox checked={checked} aria-label={gd.group.name} data-testid={`group-join-${gid}`}
               onCheckedChange={(v) => onToggle(gid, v === true)} />
-            <span style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={gd.group.name}>{gd.group.name}</span>
-            <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>{routingModeLabel(t, gd.group.routing_mode)}</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }} title={gd.group.name}>
+              <span aria-hidden="true" style={{ width: 4, height: 18, borderRadius: 2, background: groupColor(gid), flexShrink: 0 }} />
+              <span style={{ fontSize: 14, fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{gd.group.name}</span>
+            </span>
+            <span><span style={{ display: "inline-block", fontSize: 14, fontWeight: 600, padding: "0 10px", borderRadius: 99, whiteSpace: "nowrap", color: "var(--primary)", background: "color-mix(in srgb, var(--primary) 10%, transparent)" }}>{routingModeLabel(t, gd.group.routing_mode)}</span></span>
             {checked && member ? (
               <>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <span className="pe-step">
-                    <button type="button" data-testid={`group-up-${gid}`} aria-label={t("platform.groupOrder.moveUp", "Move up")} disabled={idx <= 0} onClick={() => setPosition(gid, idx)}>{"\u25B2"}</button>
-                    <button type="button" data-testid={`group-down-${gid}`} aria-label={t("platform.groupOrder.moveDown", "Move down")} disabled={idx >= total - 1} onClick={() => setPosition(gid, idx + 2)}>{"\u25BC"}</button>
+                    <button type="button" data-testid={`group-up-${gid}`} aria-label={t("platform.groupOrder.moveUp", "Move up")} disabled={idx <= 0} onClick={() => setPosition(gid, idx)}>
+                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 7.5L6 4l3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    </button>
+                    <button type="button" data-testid={`group-down-${gid}`} aria-label={t("platform.groupOrder.moveDown", "Move down")} disabled={idx >= total - 1} onClick={() => setPosition(gid, idx + 2)}>
+                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    </button>
+                  </span>
+                  <span data-testid={`group-pos-${gid}`} className="num" style={{ fontSize: 14, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                    <b style={{ fontWeight: 650 }}>{t("platform.groupOrder.pos", "#{{n}}", { n: idx + 1 })}</b>
+                    <span style={{ color: "var(--text-tertiary)" }}> / {t("platform.groupOrder.total", "of {{n}}", { n: total })}</span>
                   </span>
                 </span>
                 <span style={{ display: "inline-flex", gap: 12, flexWrap: "wrap" }}>
@@ -105,9 +117,7 @@ export function GroupOrderList({ editing, groupDetails, joinGroupIds, onToggle, 
               <span data-testid={`group-pending-${gid}`} style={{ gridColumn: "4 / -1", fontSize: 14, color: "var(--text-secondary)" }}>
                 {t("platform.groupOrder.pending", "On save: L{{l}} (last in the group)", { l: NEW_LEVEL })}
               </span>
-            ) : (
-              <span style={{ gridColumn: "4 / -1", fontSize: 14, color: "var(--text-tertiary)" }}>{t("platform.groupOrder.notJoined", "Not joined")}</span>
-            )}
+            ) : null}
           </div>
         );
       })}

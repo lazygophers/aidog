@@ -7,7 +7,8 @@ import { platformApi } from "../../services/api";
 import { formatMoney, formatPercent, formatNumber, successRate as calcSuccessRate } from "../../utils/formatters";
 import { makeRipple } from "../../components/shared";
 import type { PlatformCardActions, PlatformCardService } from "../../components/platforms/usePlatformCards";
-import { PlatformRow, type GroupLp } from "../platforms/PlatformRow";
+import { PlatformRow, PlatformRowCols, type GroupLp } from "../platforms/PlatformRow";
+import { groupColor } from "../platforms/groupColor";
 import type { PlatformModels, RoutingMode } from "../../services/api";
 import { ROUTING_MODES, routingModeLabel, routingModeDesc } from "../../domains/groups/routing";
 import { GroupLastRequest as GroupLastRequestBadge } from "./GroupLastRequest";
@@ -226,214 +227,190 @@ export const GroupListItem = memo(function GroupListItem({
   // 稿 5 .batchbar .bact：批量条按钮基础款
   const bactBtn: React.CSSProperties = { fontSize: 14, padding: "3px 9px", height: "auto", borderRadius: 6, background: "var(--secondary)", border: "1px solid var(--border)" };
 
+  const open = forceExpanded || isExpanded || mode === "select";
+  const gcolor = groupColor(group.id);
+  const okPct = u && u.today_requests > 0 ? formatPercent(calcSuccessRate(u.today_success, u.today_requests), 1) : "—";
+  const sharePct = totalTodayRequests && totalTodayRequests > 0 && u ? (u.today_requests / totalTodayRequests) * 100 : null;
+  const unitSplit = (s: string) => (s.endsWith("%") ? [s.slice(0, -1), "%"] : [s, ""]);
+
   return (
     <div
       data-group-id={group.id}
       data-testid="group-section"
-      data-expanded={(forceExpanded || isExpanded || mode === "select") ? "true" : "false"}
+      data-expanded={open ? "true" : "false"}
       className="aidog-anim-rise"
       style={{
-        // 稿 5 .group margin 26：父容器 gap 12 + 此处 14 = 净距 26（首组 0）
-        marginTop: index === 0 ? 0 : 14,
-        border: "1px solid var(--border)",
-        borderRadius: 18,
-        background: "var(--card)",
-        overflow: "hidden",
-        boxShadow: "var(--shadow-sm)",
-        // 稿 5 stagger：组卡 60ms / 240ms（60 + index*180），组内行在 PlatformRow riseDelay
-        animationDelay: `${60 + index * 180}ms`,
-        ...(isDragOver ? { outline: "2px solid var(--accent)", outlineOffset: 2 } : {}),
+        marginTop: index === 0 ? 0 : 18,
+        animationDelay: (60 + index * 180) + "ms",
+        ...(isDragOver ? { outline: "2px solid var(--accent)", outlineOffset: 2, borderRadius: 12 } : {}),
         ...(handle.isDragging ? { opacity: 0.5 } : {}),
       }}
     >
-      {/* ── group-head（稿 .group-head）：折叠 / 组名 / 计数 / 三统计 / 操作 ── */}
+      {/* ── group-head：色条 + 组名 + 路由方式胶囊 + 计数 | 今日三数；令牌 / 用途 / 优先级说明 ── */}
       <div
         data-testid="group-section-head"
         onClick={() => { if (handle.isDragging || mode === "select") return; onSetCollapsed(prev => {
           const s = new Set(prev); isExpanded ? s.add(group.id) : s.delete(group.id); return s;
         }); }}
         style={{
-          display: "flex", flexDirection: "column", gap: 8, padding: "14px 18px 12px",
-          background: "transparent",
-          borderBottom: (forceExpanded || isExpanded || mode === "select") ? "1px solid var(--border)" : undefined,
+          display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "8px 24px", minWidth: 0, padding: "6px 0 8px",
           cursor: mode === "select" ? "default" : "pointer",
         }}
       >
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "10px 24px", minWidth: 0 }}>
-          <div style={{ flex: "1 1 460px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", minWidth: 0 }}>
-        {/* 卡头左侧（箭头 + 组名 + 计数）整体是分组拖拽手柄；统计 / 操作按钮与平台行不参与分组排序。 */}
-        <span
-          ref={handle.ref}
-          {...handle.attributes}
-          {...handle.listeners}
-          data-testid="group-drag-handle"
-          title={t("group.dragToReorder", "Drag to reorder")}
-          aria-label={`${t("group.dragToReorder", "Drag to reorder")}: ${group.name}`}
-          style={{
-            display: "inline-flex", alignItems: "center", gap: 8, cursor: "grab", touchAction: "none",
-            userSelect: "none", WebkitUserSelect: "none",
-          }}
-        >
-          {/* 展开箭头 */}
-          <span
-            data-testid="group-section-chev"
-            style={{
-              display: "inline-flex", width: 28, height: 28, alignItems: "center", justifyContent: "center",
-              color: "var(--text-tertiary)",
-              transform: (forceExpanded || isExpanded || mode === "select") ? "rotate(90deg)" : undefined,
-              transition: "transform .18s", flexShrink: 0,
-            }}
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4 2.5L8 6l-4 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </span>
-          <svg aria-hidden="true" width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="3" cy="3" r="1.4" /><circle cx="7" cy="3" r="1.4" /><circle cx="3" cy="8" r="1.4" /><circle cx="7" cy="8" r="1.4" /><circle cx="3" cy="13" r="1.4" /><circle cx="7" cy="13" r="1.4" /></svg>
-          {/* 组名 + 默认星标 */}
-          <span data-testid="group-section-name" style={{ fontSize: 20, fontWeight: 650, letterSpacing: "-0.01em", fontFamily: "var(--font-display)", display: "inline-flex", alignItems: "center", gap: 6, borderLeft: "5px solid var(--primary)", paddingLeft: 10, lineHeight: 1.2 }}>
-            {group.name}
-            {group.is_default && (
-              <span title={t("group.isDefaultTitle", "Default group: config merged into ~/.claude/settings.json + ~/.codex/config.toml (Codex needs export AIDOG_KEY=<group key>)")} style={{ color: "var(--color-warning)", fontSize: 14 }}>★</span>
-            )}
-            {group.auto_from_platform && (
-              <Badge variant="secondary" style={{ fontSize: 14, padding: "0 5px", fontWeight: 500 }}>auto</Badge>
-            )}
-          </span>
-          {/* 计数（稿 .gcount） */}
-          <span style={{
-            fontSize: 14, color: "var(--text-tertiary)", background: "var(--secondary)",
-            border: "1px solid var(--border)", borderRadius: 99, padding: "1px 8px", whiteSpace: "nowrap",
-          }}>
-            {gps.length} {t("group.platforms", "Platforms")}
-          </span>
-        </span>
-        {/* 路由方式下拉（直接切换） */}
-        <span onClick={e => e.stopPropagation()} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-          <Select value={group.routing_mode} onValueChange={(v) => onSetRoutingMode?.(group.id, v as RoutingMode)} disabled={!onSetRoutingMode}>
-            <SelectTrigger data-testid="group-routing-select" style={{ fontSize: 14, height: 28, minHeight: 28, width: "auto", padding: "0 10px", borderRadius: 99, background: "var(--accent-subtle)", color: "var(--primary)", fontWeight: 600 }}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ROUTING_MODES.map((m) => (
-                <SelectItem key={m} value={m} style={{ fontSize: 14 }}>{routingModeLabel(t, m)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <span data-testid="group-avail" style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>
-            {t("group.availSummary", "{{n}} platforms · {{m}} available", { n: gps.length, m: gps.filter(gp => gp.platform.status === "enabled").length })}
-          </span>
-        </span>
-            </div>
-        {/* 令牌 + 用途 */}
-        <div data-testid="group-meta" onClick={e => e.stopPropagation()} style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", fontSize: 14, color: "var(--text-secondary)" }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-            {t("group.token", "Token")}
-            <code data-testid="group-token" style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, padding: "1px 8px", borderRadius: 8, background: "var(--secondary)", border: "1px solid var(--border)" }}>{maskToken(group.group_key)}</code>
-            <button type="button" data-testid="group-token-copy" title={t("group.copyToken", "Copy token")} aria-label={t("group.copyToken", "Copy token")}
-              onClick={() => { void navigator.clipboard?.writeText(group.group_key); }}
-              style={{ width: 24, height: 24, borderRadius: 7, border: "1px solid var(--border)", background: "transparent", color: "var(--text-tertiary)", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" /><path d="M10.5 3.5v-.2A1.8 1.8 0 0 0 8.7 1.5H3.8A1.8 1.8 0 0 0 2 3.3v4.9a1.8 1.8 0 0 0 1.8 1.8h.2" /></svg>
-            </button>
-          </span>
-          <span data-testid="group-purpose">
-            {t("group.purpose", "Purpose")} <b style={{ color: "var(--foreground)", fontWeight: 600 }}>{t("group.purposeValue", "{{proto}} clients", { proto: group.source_protocol || "anthropic" })}</b>
-          </span>
-        </div>
-        {/* 优先级如何生效：随路由方式切换 */}
-        <div data-testid="group-priority-note" onClick={e => e.stopPropagation()} style={{ display: "flex", alignItems: "flex-start", gap: 7, fontSize: 14, color: "var(--text-secondary)" }}>
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--primary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 3 }}><path d="M8 1.8l5 1.8v4c0 3-2.1 5.2-5 6.4-2.9-1.2-5-3.4-5-6.4v-4z" /><path d="M5.8 8l1.6 1.6L10.4 6.6" /></svg>
-          <span><b style={{ color: "var(--foreground)", fontWeight: 650 }}>{t("group.priorityNote.title", "How priority applies")}</b> {"\u00b7"} {priorityNote(t, group.routing_mode)}</span>
-        </div>
+        <div style={{ flex: "1 1 460px", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", minWidth: 0 }}>
+            {/* 左侧（箭头 + 色条 + 组名）整体是分组拖拽手柄；统计 / 操作按钮与平台行不参与分组排序。 */}
+            <span
+              ref={handle.ref}
+              {...handle.attributes}
+              {...handle.listeners}
+              data-testid="group-drag-handle"
+              title={t("group.dragToReorder", "Drag to reorder")}
+              aria-label={t("group.dragToReorder", "Drag to reorder") + ": " + group.name}
+              style={{ display: "inline-flex", alignItems: "center", gap: 10, cursor: "grab", touchAction: "none", userSelect: "none", WebkitUserSelect: "none", minWidth: 0 }}
+            >
+              <span data-testid="group-section-chev" style={{
+                display: "inline-flex", width: 28, height: 28, alignItems: "center", justifyContent: "center", color: "var(--text-tertiary)",
+                transform: open ? "rotate(90deg)" : undefined, transition: "transform .18s", flexShrink: 0,
+              }}>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4 2.5L8 6l-4 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </span>
+              <span data-testid="group-section-name" style={{ fontSize: 22, fontWeight: 650, letterSpacing: "-0.01em", fontFamily: "var(--font-display)", display: "inline-flex", alignItems: "center", gap: 8, lineHeight: 1.2, minWidth: 0 }}>
+                <span aria-hidden="true" style={{ width: 5, height: 24, borderRadius: 3, background: gcolor, flexShrink: 0 }} />
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{group.name}</span>
+                {group.is_default && (
+                  <span title={t("group.isDefaultTitle", "Default group: config merged into ~/.claude/settings.json + ~/.codex/config.toml (Codex needs export AIDOG_KEY=<group key>)")} style={{ color: "var(--color-warning)", fontSize: 14 }}>★</span>
+                )}
+                {group.auto_from_platform && (
+                  <Badge variant="secondary" style={{ fontSize: 14, padding: "0 5px", fontWeight: 500 }}>auto</Badge>
+                )}
+              </span>
+            </span>
+            {/* 路由方式下拉（直接切换） */}
+            <span onClick={e => e.stopPropagation()} style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+              <Select value={group.routing_mode} onValueChange={(v) => onSetRoutingMode?.(group.id, v as RoutingMode)} disabled={!onSetRoutingMode}>
+                <SelectTrigger data-testid="group-routing-select" style={{ fontSize: 14, height: 26, minHeight: 26, width: "auto", padding: "0 10px", borderRadius: 99, background: "var(--accent-subtle)", color: "var(--primary)", fontWeight: 600, border: "none" }}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROUTING_MODES.map((m) => (
+                    <SelectItem key={m} value={m} style={{ fontSize: 14 }}>{routingModeLabel(t, m)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span data-testid="group-avail" style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>
+                {t("group.availSummary", "{{n}} platforms · {{m}} available", { n: gps.length, m: gps.filter(gp => gp.platform.status === "enabled").length })}
+              </span>
+            </span>
           </div>
-          <div style={{ flex: "0 0 auto", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10, marginLeft: "auto" }}>
-        {/* 右侧操作（稿 .gactions：拖入提示 / 多选 / 设置 / ⋯） */}
-        <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }} onClick={e => e.stopPropagation()}>
-          <span style={{
-            marginLeft: 2, fontSize: 14, color: "var(--text-tertiary)",
-            border: "1px dashed var(--input)", borderRadius: 6, padding: "2px 8px",
-            display: "inline-flex", alignItems: "center", gap: 5,
-          }} title={t("group.dragPlatform", "Drag to reorder / move to another group")}>⠿ {t("group.dropHint", "Drop platforms")}</span>
-          {gps.length > 0 && (
-            <Button variant="ghost" className="ripple" data-testid="group-batch-start" style={{ ...headBtn, ...(mode === "select" ? { background: "var(--accent-subtle)", color: "var(--primary)", border: "1px solid color-mix(in srgb, var(--primary) 45%, transparent)" } : {}) }}
-              onClick={(e) => { makeRipple(e); setMode("select"); setSelectedIds(new Set()); }}>
-              {t("group.batchOps", "Multi-select")}
-            </Button>
-          )}
-          {onOpenDetail && (
-            <Button variant="ghost" className="ripple" data-testid="group-section-detail" style={headBtn}
-              onClick={(e) => { makeRipple(e); onOpenDetail(group.id); }}>
-              {t("group.detail.openShort", "Details")}
-            </Button>
-          )}
-          <Button variant="ghost" className="ripple" style={headBtn} onClick={(e) => { makeRipple(e); onEdit({ group, platforms: gps, model_mappings }); }}>
-            {t("group.sectionSettings", "Settings")}
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" data-testid="group-section-menu" className="ripple" title={t("platform.more", "More")}
-                style={{ ...headBtn, display: "inline-flex", alignItems: "center", background: "transparent", border: "1px solid transparent", color: "var(--text-tertiary)", cursor: "pointer" }}
-                onClick={(e) => { makeRipple(e); }}>
-                ⋯
+          {/* 令牌 + 用途 + 余额 + 最近请求 */}
+          <div data-testid="group-meta" onClick={e => e.stopPropagation()} style={{ display: "flex", alignItems: "center", gap: "4px 18px", flexWrap: "wrap", fontSize: 14, color: "var(--text-secondary)" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="5" cy="11" r="2.6" /><path d="M7 9l6-6M11 5l1.5 1.5" /></svg>
+              {t("group.token", "Token")}
+              <code data-testid="group-token" style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, padding: "0 8px", borderRadius: 6, background: "var(--secondary)", border: "1px solid var(--border)" }}>{maskToken(group.group_key)}</code>
+              <button type="button" data-testid="group-token-copy" title={t("group.copyToken", "Copy token")} aria-label={t("group.copyToken", "Copy token")}
+                onClick={() => { void navigator.clipboard?.writeText(group.group_key); }}
+                style={{ width: 22, height: 22, borderRadius: 6, border: "none", background: "transparent", color: "var(--text-tertiary)", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" /><path d="M10.5 3.5v-.2A1.8 1.8 0 0 0 8.7 1.5H3.8A1.8 1.8 0 0 0 2 3.3v4.9a1.8 1.8 0 0 0 1.8 1.8h.2" /></svg>
               </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" style={{ minWidth: 170 }}>
-              {onTestGroup && (
-                <DropdownMenuItem disabled={gps.filter(gp => gp.platform.status === "enabled").length === 0 || groupTestRunning}
-                  onSelect={() => onTestGroup(group, gps)}>
-                  {t("group.testAll", "Test all platforms in this group")}
-                </DropdownMenuItem>
-              )}
-              {onCreatePlatform && (
-                <DropdownMenuItem onSelect={() => {
-                  // 根因：Radix onSelect 事件批内同步换树（平台表单顶替列表视图，菜单触发器随列表一起卸载），
-                  // 与 DropdownMenu 自身的关闭序列（DismissableLayer/FocusScope 清理）冲突，
-                  // React 19 passive effects 进入死循环冻结主线程——表现为点击「+ 添加平台」无任何响应。
-                  // 修复：把开表单推迟到菜单关闭完成后的宏任务；页头按钮入口不经 Radix 批，不受影响。
-                  setTimeout(() => onCreatePlatform([group.id], group.id), 0);
-                }}>{t("group.addPlatform", "+ Add Platform")}</DropdownMenuItem>
-              )}
-              <DropdownMenuItem onSelect={() => onNavigate?.("stats", { groupId: String(group.id), groupKey: group.group_key })}>
-                {t("group.viewStats", "View Stats")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setPurgeConfirmOpen(true)}>{t("group.purgeDisabled", "Purge disabled")}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onToggleDefault(group)}>
-                {group.is_default ? t("group.unsetDefault", "Unset default group") : t("group.setAsDefault", "Set as default group")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(group.group_key); }}>{t("group.menuCopyKey", "API Key")}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(buildClaudeCommand(group.group_key)); }}>{t("group.menuCopyClaude", "Claude launch command")}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(buildCodexCommand(group.group_key)); }}>{t("group.menuCopyCodex", "Codex launch command")}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(buildPiCommand(group.group_key)); }}>{t("group.menuCopyPi", "pi launch command")}</DropdownMenuItem>
-              <DropdownMenuItem style={{ color: "var(--color-danger)" }} onSelect={() => onDelete(group.id)}>{t("group.delete", "Delete group")}</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </span>
-        {/* 今日三数（请求 / 成功率 / 占总请求），分组级口径 */}
-        <span data-testid="group-stats" style={{ display: "inline-flex", alignItems: "stretch", gap: 0, fontSize: 14 }}>
-          {[
-            { k: "req", label: t("group.todayRequests", "Requests today"), v: u ? formatNumber(u.today_requests) : "0" },
-            { k: "ok", label: t("group.todaySuccessRate", "Success rate today"), v: u && u.today_requests > 0 ? formatPercent(calcSuccessRate(u.today_success, u.today_requests), 1) : "—" },
-            { k: "share", label: t("group.shareOfTotal", "Share of total"), v: totalTodayRequests && totalTodayRequests > 0 && u ? formatPercent((u.today_requests / totalTodayRequests) * 100, 0) : "—" },
-          ].map((s, i) => (
-            <span key={s.k} data-testid={`group-stat-${s.k}`} style={{ display: "flex", flexDirection: "column", padding: "0 14px", borderLeft: i === 0 ? undefined : "1px solid var(--border)" }}>
-              <span style={{ color: "var(--text-tertiary)" }}>{s.label}</span>
-              <b className="num" style={{ fontSize: 20, fontWeight: 650, fontVariantNumeric: "tabular-nums", fontFamily: "var(--font-display, inherit)" }}>{s.v}</b>
             </span>
-          ))}
-          {balance != null && (
-            <span style={{ display: "flex", flexDirection: "column", padding: "0 14px", borderLeft: "1px solid var(--border)" }}>
-              <span style={{ color: "var(--text-tertiary)" }}>{t("platform.col.balance", "Balance")}</span>
-              <b className="num" style={{ fontSize: 20, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{formatMoney(balance)}</b>
+            <span data-testid="group-purpose">
+              {t("group.purpose", "Purpose")} <b style={{ color: "var(--foreground)", fontWeight: 600 }}>{t("group.purposeValue", "{{proto}} clients", { proto: group.source_protocol || "anthropic" })}</b>
             </span>
-          )}
-        </span>
-        <span onClick={e => e.stopPropagation()} style={{ minWidth: 0 }}>
-          <GroupLastRequestBadge
-            last={lastRequest}
-            onOpen={onNavigate ? (logId) => onNavigate("logs", { groupKey: group.group_key, logId }) : undefined}
-          />
-        </span>
+            {balance != null && (
+              <span data-testid="group-balance">{t("platform.col.balance", "Balance")} <b className="num" style={{ color: "var(--foreground)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{formatMoney(balance)}</b></span>
+            )}
+            {lastRequest && (
+              <GroupLastRequestBadge
+                last={lastRequest}
+                onOpen={onNavigate ? (logId) => onNavigate("logs", { groupKey: group.group_key, logId }) : undefined}
+              />
+            )}
           </div>
+          {/* 优先级如何生效：随路由方式切换 */}
+          <div data-testid="group-priority-note" onClick={e => e.stopPropagation()} style={{ display: "flex", alignItems: "flex-start", gap: 7, fontSize: 14, color: "var(--text-secondary)" }}>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--primary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 3 }}><path d="M8 1.8l5 1.8v4c0 3-2.1 5.2-5 6.4-2.9-1.2-5-3.4-5-6.4v-4z" /><path d="M5.8 8l1.6 1.6L10.4 6.6" /></svg>
+            <span><b style={{ color: "var(--foreground)", fontWeight: 650 }}>{t("group.priorityNote.title", "How priority applies")}</b> {"·"} {priorityNote(t, group.routing_mode)}</span>
+          </div>
+        </div>
+        {/* 右侧：今日三数（请求 / 成功率 / 占总请求 + 细进度条）+ 更多菜单 */}
+        <div style={{ flex: "0 0 auto", display: "flex", alignItems: "flex-start", gap: 6, marginLeft: "auto" }}>
+          <span data-testid="group-stats" style={{ display: "inline-flex", alignItems: "stretch", fontSize: 14 }}>
+            {[
+              { k: "req", label: t("group.todayRequests", "Requests today"), v: u ? formatNumber(u.today_requests) : "0", unit: "" },
+              { k: "ok", label: t("group.todaySuccessRate", "Success rate today"), v: unitSplit(okPct)[0], unit: unitSplit(okPct)[1] },
+              { k: "share", label: t("group.shareOfTotal", "Share of total"), v: sharePct != null ? formatPercent(sharePct, 0).replace(/%$/, "") : "—", unit: sharePct != null ? "%" : "" },
+            ].map((s, i) => (
+              <span key={s.k} data-testid={"group-stat-" + s.k} style={{ display: "flex", flexDirection: "column", padding: "0 16px", borderLeft: i === 0 ? undefined : "1px solid var(--border)", minWidth: 72 }}>
+                <span style={{ color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>{s.label}</span>
+                <span className="num" style={{ fontSize: 24, fontWeight: 650, fontVariantNumeric: "tabular-nums", fontFamily: "var(--font-display, inherit)", lineHeight: 1.15 }}>
+                  {s.v}{s.unit && <span style={{ fontSize: 14, color: "var(--text-tertiary)", fontWeight: 500 }}>{s.unit}</span>}
+                </span>
+                {s.k === "share" && (
+                  <span data-testid="group-share-bar" style={{ display: "block", height: 4, borderRadius: 99, marginTop: 3, background: "color-mix(in srgb, var(--foreground) 8%, transparent)", overflow: "hidden" }}>
+                    <span className="aidog-barfill" style={{ display: "block", height: "100%", borderRadius: 99, width: Math.max(0, Math.min(100, sharePct ?? 0)) + "%", background: gcolor }} />
+                  </span>
+                )}
+              </span>
+            ))}
+          </span>
+          <span onClick={e => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" data-testid="group-section-menu" className="ripple" title={t("platform.more", "More")}
+                  style={{ ...headBtn, width: 28, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "1px solid var(--border)", color: "var(--text-tertiary)", cursor: "pointer", padding: 0 }}
+                  onClick={(e) => { makeRipple(e); }}>
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="3" cy="7" r="1.3" /><circle cx="7" cy="7" r="1.3" /><circle cx="11" cy="7" r="1.3" /></svg>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" style={{ minWidth: 170 }}>
+                {gps.length > 0 && (
+                  <DropdownMenuItem data-testid="group-batch-start" onSelect={() => { setMode("select"); setSelectedIds(new Set()); }}>
+                    {t("group.batchOps", "Multi-select")}
+                  </DropdownMenuItem>
+                )}
+                {onOpenDetail && (
+                  <DropdownMenuItem data-testid="group-section-detail" onSelect={() => { setTimeout(() => onOpenDetail(group.id), 0); }}>
+                    {t("group.detail.openShort", "Details")}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem data-testid="group-section-settings" onSelect={() => { setTimeout(() => onEdit({ group, platforms: gps, model_mappings }), 0); }}>
+                  {t("group.sectionSettings", "Settings")}
+                </DropdownMenuItem>
+                {onTestGroup && (
+                  <DropdownMenuItem disabled={gps.filter(gp => gp.platform.status === "enabled").length === 0 || groupTestRunning}
+                    onSelect={() => onTestGroup(group, gps)}>
+                    {t("group.testAll", "Test all platforms in this group")}
+                  </DropdownMenuItem>
+                )}
+                {onCreatePlatform && (
+                  <DropdownMenuItem onSelect={() => {
+                    // 根因：Radix onSelect 事件批内同步换树（平台表单顶替列表视图，菜单触发器随列表一起卸载），
+                    // 与 DropdownMenu 自身的关闭序列（DismissableLayer/FocusScope 清理）冲突，
+                    // React 19 passive effects 进入死循环冻结主线程——表现为点击「+ 添加平台」无任何响应。
+                    // 修复：把开表单推迟到菜单关闭完成后的宏任务；页头按钮入口不经 Radix 批，不受影响。
+                    setTimeout(() => onCreatePlatform([group.id], group.id), 0);
+                  }}>{t("group.addPlatform", "+ Add Platform")}</DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={() => onNavigate?.("stats", { groupId: String(group.id), groupKey: group.group_key })}>
+                  {t("group.viewStats", "View Stats")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setPurgeConfirmOpen(true)}>{t("group.purgeDisabled", "Purge disabled")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onToggleDefault(group)}>
+                  {group.is_default ? t("group.unsetDefault", "Unset default group") : t("group.setAsDefault", "Set as default group")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(group.group_key); }}>{t("group.menuCopyKey", "API Key")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(buildClaudeCommand(group.group_key)); }}>{t("group.menuCopyClaude", "Claude launch command")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(buildCodexCommand(group.group_key)); }}>{t("group.menuCopyCodex", "Codex launch command")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(buildPiCommand(group.group_key)); }}>{t("group.menuCopyPi", "pi launch command")}</DropdownMenuItem>
+                <DropdownMenuItem style={{ color: "var(--color-danger)" }} onSelect={() => onDelete(group.id)}>{t("group.delete", "Delete group")}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </span>
         </div>
       </div>
+      {open && fullPlats.length > 0 && <PlatformRowCols t={t} />}
 
       {/* ── 批量条（稿 .batchbar）：多选模式下成员行上方常驻 ── */}
       {mode === "select" && (

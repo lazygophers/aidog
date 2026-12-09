@@ -130,6 +130,7 @@ describe("GroupDetailPage — 观测台三栏", () => {
     // pgtop 必须显示当前组名（否则全页无组名可辨，误判开成别的组）
     expect(screen.getByText("main")).toBeTruthy();
     // 成员行（复用 PlatformRow）：平台名 + 熔断徽标 + 配额条 + 刷新按钮 + 优先级输入
+    fireEvent.click(document.querySelector('[data-plat-id="1"] [data-testid="row-chevron"]')!); // 协议 / 刷新按钮在展开面板里
     expect(document.querySelector('[data-plat-id="1"]')!.textContent).toContain("glm_coding");
     expect(document.querySelector('[data-plat-id="2"]')!.textContent).toContain("platform.autoDisabledBadge");
     expect(document.querySelector('[data-plat-id="1"] [data-testid="row-quota-bar"]')).toBeTruthy();
@@ -209,6 +210,7 @@ describe("GroupDetailPage — 成员多选与批量操作（对齐列表页）",
   it("成员行 ⋯ 菜单「删除平台…」→ onDeletePlatform(pid)", () => {
     vi.mocked(groupFlowApi.daily!).mockResolvedValue([]);
     render(<GroupDetailPage {...baseProps} />);
+    fireEvent.click(document.querySelector('[data-plat-id="1"] [data-testid="row-chevron"]')!);
     const menu = document.querySelector('[data-plat-id="1"] [data-testid="row-menu"]')!;
     fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
     fireEvent.click(menu);
@@ -220,6 +222,7 @@ describe("GroupDetailPage — 成员多选与批量操作（对齐列表页）",
   it("成员行 ⋯ 菜单「自定义测试」→ cardService.onCustomTest(p)", () => {
     vi.mocked(groupFlowApi.daily!).mockResolvedValue([]);
     render(<GroupDetailPage {...baseProps} />);
+    fireEvent.click(document.querySelector('[data-plat-id="1"] [data-testid="row-chevron"]')!);
     const menu = document.querySelector('[data-plat-id="1"] [data-testid="row-menu"]')!;
     fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
     fireEvent.click(menu);
@@ -323,6 +326,7 @@ describe("GroupDetailPage — 批次 12", () => {
 
   it("成员行菜单：viewLogs / share / duplicate 各自回调", () => {
     render(<GroupDetailPage {...baseProps} />);
+    fireEvent.click(document.querySelector('[data-plat-id="1"] [data-testid="row-chevron"]')!); // 菜单在展开面板里
     const openMenu = () => {
       const menu = document.querySelector('[data-plat-id="1"] [data-testid="row-menu"]')!;
       fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });

@@ -4,6 +4,10 @@
 //   均为 props 驱动的 JSX，无跨组件 setState。
 // 票 14（issue #58）：控件对草稿只经 s.form 的 draft + patch 一个口（兼容 setter 层已删）。
 import { useEffect, useState } from "react";
+import { ProtocolLogo } from "../../domains/platforms/ProtocolLogo";
+import { MODEL_SLOTS } from "../../domains/platforms/constants";
+import { slotList } from "../../domains/platforms/slotValue";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { getClientVocab, serializePlatformTimeWindows, parsePlatformHolidayCalendar, serializePlatformHolidayCalendar, parseSubscriptionStartDate, serializeSubscriptionStartDate, validSubscriptionStartDate, beijingToday, type ClientVocabCategory } from "../../services/api";
 import { useTranslation } from "react-i18next";
 import { SmartPasteModal } from "../../components/platforms/SmartPasteModal";
@@ -13,7 +17,6 @@ import {
 } from "../../domains/platforms";
 import { buildProtocolsFromPresets, getProtocolUsageWarning, getDefaultHolidayCalendar } from "../../domains/platforms/defaults";
 import { HolidayCalendarSelect } from "./HolidayCalendarSelect";
-import { useProtocolLabelMap } from "../../domains/platforms/useProtocolMeta";
 import { useThemeMode } from "../../themes/useThemeMode";
 import type { PlatformsState } from "./usePlatformsState";
 import type { PlatformDraft } from "../../domains/platforms/platformDraft";
@@ -74,16 +77,27 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const showPeak = !isMock && !isPassThrough;
   const showModels = !isMock && !isPassThrough;
   const showRateLimits = !isPassThrough;
+  // 导航项右侧计数（额度窗口条数 / 高峰窗口数 / 模型槽位 已填/总数 / 所属分组数）
+  const quotaN = (draft.rateLimits?.quota_windows?.length ?? 0) + (draft.manualBudgets ?? []).filter((b) => b.enabled).length;
+  const slotDefs = MODEL_SLOTS.filter((sl) => (sl.key !== "fable" && sl.key !== "jev") || slotList((models as Record<string, never>)[sl.key]).length > 0);
+  const slotFilled = slotDefs.filter((sl) => slotList((models as Record<string, never>)[sl.key]).length > 0).length;
+  const peakN = draft.peak?.length ?? 0;
+  const groupN = draft.joinGroupIds?.length ?? 0;
   const sections: EditSection[] = [
     { id: "basic", label: t("platform.edit.secBasic", "Basic info"), desc: t("platform.edit.descBasic", "Name, protocol, proxy, expiry and client allowlist.") },
     { id: "api", label: t("platform.edit.secApi", "Endpoints & keys"), desc: t("platform.edit.descApi", "Upstream endpoints, API keys and circuit breaker.") },
-    ...(showQuota ? [{ id: "quota", label: t("platform.edit.secQuota", "Quota windows"), desc: t("platform.edit.descQuota", "Balance and plan quota queries, manual budgets and quota windows.") }] : []),
+    ...(showQuota ? [{ id: "quota", label: t("platform.edit.secQuota", "Quota windows"), desc: t("platform.edit.descQuota", "Balance and plan quota queries, manual budgets and quota windows."), count: quotaN > 0 ? t("platform.edit.countItems", "{{n}} items", { n: quotaN }) : undefined }] : []),
     ...(showRateLimits ? [{ id: "ratelimits", label: t("platform.edit.secRateLimits", "Rate limits"), desc: t("platform.edit.descRateLimits", "Concurrency, RPM, TPM and per-model rules; scheduling excludes the platform when exceeded.") }] : []),
-    ...(showPeak ? [{ id: "peak", label: t("platform.edit.secPeak", "Peak hours"), desc: t("platform.edit.descPeak", "Peak windows with price multipliers and the disable-during-peak switch.") }] : []),
-    ...(showModels ? [{ id: "models", label: t("platform.edit.secModels", "Model slots"), desc: t("platform.edit.descModels", "Pick the upstream model per request category; time-based switching and direct models.") }] : []),
-    { id: "groups", label: t("platform.edit.secGroups", "Groups & order"), desc: t("platform.edit.descGroups", "Tick the groups this platform joins; adjust order and tier L.") },
+    ...(showPeak ? [{ id: "peak", label: t("platform.edit.secPeak", "Peak hours"), desc: t("platform.edit.descPeak", "Peak windows with price multipliers and the disable-during-peak switch."), count: peakN > 0 ? t("platform.edit.countWindows", "{{n}} windows", { n: peakN }) : undefined }] : []),
+    ...(showModels ? [{ id: "models", label: t("platform.edit.secModels", "Model slots"), desc: t("platform.edit.descModels", "Pick the upstream model per request category; time-based switching and direct models."), count: slotDefs.length > 0 ? `${slotFilled}/${slotDefs.length}` : undefined }] : []),
+    { id: "groups", label: t("platform.edit.secGroups", "Groups & order"), desc: t("platform.edit.descGroups", "Tick the groups this platform joins; adjust order and tier L."), count: groupN > 0 ? t("platform.edit.countGroups", "{{n}} groups", { n: groupN }) : undefined },
   ];
   useResetScrollOnMount();
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  // 高级（使用代理 / 过期时间 / 客户端白名单）默认折叠；已配置过任一项时默认展开，用户点击后以用户为准。
+  const [advUser, setAdvUser] = useState<boolean | null>(null);
+  const advDefault = proxyEnabled || (draft.expiresAt ?? 0) > 0 || (draft.allowedClients?.length ?? 0) > 0 || (draft.uaRules?.length ?? 0) > 0;
+  const advOpen = advUser ?? advDefault;
   const [active, setActive] = useActiveSection(sections.map((x) => x.id));
   // 客户端词表（只读 command）：白名单区块渲染时拉一次。
   const [clientVocab, setClientVocab] = useState<ClientVocabCategory[]>([]);
@@ -98,7 +112,6 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
 
   // 协议本地化 label 映射（共享 hook 全表）。fallback: PROTOCOL_LABELS 硬编码 → key；
   // 切语言重拉。全表覆盖原「仅 2 key」最小拉取（docPromise 单例缓存，无额外 RPC）。
-  const labelMap = useProtocolLabelMap(i18n.language);
   // 品牌色（async 派生自 registry platform.json 的 color）；首帧 fallback var(--accent)。
   // SmartPasteModal presets（ProtocolOption[]，hosts 内联派生）；首帧空数组（弹窗未开时不渲染）。
   const [presets, setPresets] = useState<ProtocolOption[]>([]);
@@ -127,15 +140,16 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
       {/* 粘顶标题栏：在页面滚动容器内 sticky */}
       <div className="pe-h" data-testid="pe-header">
         <Button variant="ghost" className="pe-back" onClick={resetForm}>
-          ← {t("action.back", "Back")}
+          ‹ {t("nav.platforms", "Groups & platforms")}
         </Button>
         <div className="pe-title">
+          {editing && <ProtocolLogo protocol={editing.platform_type} size={30} />}
           <h2>{editing ? t("platform.edit.title", "Edit platform · {{name}}", { name: editing.name }) : t("platform.add")}</h2>
           {editing && (
-            <div className="pe-sub-title">
-              {/* unknown = DB platform_type 落了枚举外的值（票 06）：显式「未知协议」，提示重选平台类型 */}
-              {editing.platform_type === "unknown" ? t("platform.unknownProtocol", "Unknown protocol") : labelMap[editing.platform_type] || editing.platform_type} · {getPrimaryBaseUrl(editing.platform_type, editing.endpoints ?? []) || editing.base_url}
-            </div>
+            <span className="pe-status" data-testid="pe-status" title={getPrimaryBaseUrl(editing.platform_type, editing.endpoints ?? []) || editing.base_url}
+              data-state={editing.status === "enabled" ? "ok" : editing.status === "auto_disabled" ? "warn" : "off"}>
+              {editing.status === "enabled" ? t("platform.edit.statusOk", "Normal") : editing.status === "auto_disabled" ? t("platform.statusAutoDisabled", "Tripped") : t("platform.statusDisabled", "Disabled")}
+            </span>
           )}
         </div>
         <div className="pe-actions">
@@ -144,8 +158,13 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
               {t("platform.paste.title", "Smart Detect")}
             </Button>
           )}
+          {editing && (
+            <Button variant="outline" className="pe-del" data-testid="pe-delete" onClick={() => setDeleteOpen(true)}>
+              {t("platform.deleteTitle", "Delete platform")}
+            </Button>
+          )}
           <Button variant="outline" onClick={resetForm}>{t("action.cancel")}</Button>
-          <Button className="ripple" onClick={(e) => { makeRipple(e); handleSave(); }}
+          <Button className="ripple" style={{ background: "var(--foreground)", color: "var(--background)" }} onClick={(e) => { makeRipple(e); handleSave(); }}
             disabled={!name || protocol === "unknown" || (protocol === "qianfan_coding" && !validSubscriptionStartDate(parseSubscriptionStartDate(extra)))
               // passthrough（自定义透传）：base_url 与 api_key 都必填（共识稿 §2）
               || (isPassThrough ? (endpoints.length === 0 || !apiKey)
@@ -219,31 +238,41 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
               <DevinConfigSection config={draft.devinConfig} onChange={patchOf("devinConfig")} t={t} />
             )}
 
-            {/* 使用代理（issue #64 T03）：写 extra.proxy_enabled；mock 无出站不渲染 */}
-            {!isMock && (
-              <ProxyEnabledSection
-                enabled={proxyEnabled}
-                onChange={(v) => patch({ proxyEnabled: v })}
-                t={t}
-              />
-            )}
+            {/* 高级：使用代理 / 过期时间 / 客户端白名单（旧功能全量保留，默认折叠） */}
+            <div className="pe-subsec" data-testid="pe-advanced" data-state={advOpen ? "open" : "closed"}>
+              <button type="button" className="pe-adv-t" data-testid="pe-advanced-toggle" aria-expanded={advOpen} onClick={() => setAdvUser(!advOpen)}>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform: advOpen ? "rotate(90deg)" : undefined, transition: "transform .18s" }}><path d="M4 2.5L8 6l-4 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                {t("platform.edit.advanced", "Advanced")}
+                <span className="pe-nav-c" style={{ fontWeight: 500 }}>{t("platform.edit.advancedHint", "Proxy, expiry, client allowlist")}</span>
+              </button>
+              <div style={{ display: advOpen ? "flex" : "none", flexDirection: "column", gap: 22 }}>
+                {/* 使用代理（issue #64 T03）：写 extra.proxy_enabled；mock 无出站不渲染 */}
+                {!isMock && (
+                  <ProxyEnabledSection
+                    enabled={proxyEnabled}
+                    onChange={(v) => patch({ proxyEnabled: v })}
+                    t={t}
+                  />
+                )}
 
-            {/* 过期时间（可选） */}
-            <ExpirySection
-              draft={draft} patch={patch}
-              expiryEnabled={expiryEnabled} setExpiryEnabled={setExpiryEnabled}
-              themeMode={themeMode}
-              t={t}
-            />
+                {/* 过期时间（可选） */}
+                <ExpirySection
+                  draft={draft} patch={patch}
+                  expiryEnabled={expiryEnabled} setExpiryEnabled={setExpiryEnabled}
+                  themeMode={themeMode}
+                  t={t}
+                />
 
-            {/* 客户端白名单：extra.allowed_clients；空 = 全放行（路由拦截见票 04） */}
-            {!isMock && (
-              <ClientWhitelistSection
-                vocab={clientVocab}
-                draft={draft} patch={patch}
-                t={t}
-              />
-            )}
+                {/* 客户端白名单：extra.allowed_clients；空 = 全放行（路由拦截见票 04） */}
+                {!isMock && (
+                  <ClientWhitelistSection
+                    vocab={clientVocab}
+                    draft={draft} patch={patch}
+                    t={t}
+                  />
+                )}
+              </div>
+            </div>
           </EditSectionBlock>
 
           <EditSectionBlock id="api" section={sections[1]}>
@@ -402,6 +431,24 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
           )}
         </div>
       </div>
+      {editing && (
+        <AlertDialog open={deleteOpen} onOpenChange={(next) => { if (!next) setDeleteOpen(false); }}>
+          <AlertDialogContent className="glass-elevated" style={{ maxWidth: 420, padding: "20px 22px" }}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("platform.deleteTitle", "Delete platform")}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t("platform.deleteConfirm", "“{{name}}” will be permanently deleted — its config, keys and all group links go with it. This cannot be undone. Delete it?").replace("{{name}}", editing.name)}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t("action.cancel", "Cancel")}</AlertDialogCancel>
+              <AlertDialogAction data-testid="pe-delete-confirm" onClick={() => { const id = editing.id; setDeleteOpen(false); resetForm(); void s.list.handleDelete(id); }}>
+                {t("action.delete", "Delete")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   );
 }

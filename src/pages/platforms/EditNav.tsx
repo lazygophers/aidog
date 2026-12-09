@@ -1,7 +1,7 @@
 // 平台编辑页的分区导航：左侧粘性导航随滚动高亮（IntersectionObserver），点击平滑滚到分区；样式见 pe.css。
 import { useEffect, useState, type ReactNode } from "react";
 
-export interface EditSection { id: string; label: string; desc: string }
+export interface EditSection { id: string; label: string; desc: string; /** 导航项右侧计数（如「1 条」「4/8」） */ count?: string }
 
 const secDomId = (id: string) => `pe-sec-${id}`;
 
@@ -69,15 +69,15 @@ export function EditNav({ sections, active, onSelect, label }: {
 }) {
   const go = (id: string) => {
     onSelect(id);
-    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(secDomId(id))?.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    document.getElementById(secDomId(id))?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   };
   return (
     <nav className="pe-nav" aria-label={label} data-testid="pe-nav">
       {sections.map((s) => (
         <button key={s.id} type="button" className="pe-nav-i" data-testid={`pe-nav-${s.id}`}
           aria-current={active === s.id ? "true" : undefined} onClick={() => go(s.id)}>
-          {s.label}
+          <span className="pe-nav-l">{s.label}</span>
+          {s.count && <span className="pe-nav-c" data-testid={`pe-count-${s.id}`}>{s.count}</span>}
         </button>
       ))}
     </nav>

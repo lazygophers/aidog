@@ -4,7 +4,10 @@ import { beforeAll, describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "../../test/render";
 
 const api = vi.hoisted(() => ({ purgeDisabledPreview: vi.fn() }));
-vi.mock("../../services/api", () => ({ platformApi: { purgeDisabledPreview: api.purgeDisabledPreview } }));
+vi.mock("../../services/api", () => ({
+  platformApi: { purgeDisabledPreview: api.purgeDisabledPreview },
+  proxyApi: { getSettings: vi.fn().mockResolvedValue({ port: 9890 }) },
+}));
 
 vi.mock("./PlatformRow", () => ({
   PlatformRowCols: () => <div data-testid="platform-row-cols" />,
@@ -159,23 +162,33 @@ beforeEach(() => {
   api.purgeDisabledPreview.mockReset().mockResolvedValue([]);
 });
 
+// 页头「…」菜单（Radix DropdownMenu 需 pointerDown 打开）
+const openMore = () => {
+  const trigger = screen.getByTestId("platforms-more");
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+  fireEvent.click(trigger);
+};
+
 describe("页头与基础渲染", () => {
-  it("页头：计数、搜索、添加分组/添加平台/清理失效", () => {
+  it("页头：分段、添加分组/添加平台、「…」菜单里的搜索与清理失效", async () => {
     const s = makeState();
     const ref = { current: null as (() => void) | null };
     ref.current = vi.fn();
     render(<PlatformListView s={s} cardService={cards()} openCreateGroupRef={ref} />);
     expect(screen.getByTestId("platforms-header")).toBeTruthy();
     expect(screen.getByTestId("groups-embedded").getAttribute("data-search")).toBe("");
-    fireEvent.input(screen.getByPlaceholderText("platform.searchPlaceholder"), { target: { value: "glm" } });
+    expect(screen.queryByPlaceholderText("platform.searchPlaceholder")).toBeNull();
+    openMore();
+    fireEvent.click(await screen.findByTestId("platforms-more-search"));
+    fireEvent.input(await screen.findByPlaceholderText("platform.searchPlaceholder"), { target: { value: "glm" } });
     expect(s.list.setSearchQuery).toHaveBeenCalledWith("glm");
     fireEvent.click(screen.getByText("group.add", { exact: false }));
     expect(ref.current).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText("platform.add", { exact: false }));
     expect(s.form.resetForm).toHaveBeenCalledTimes(1);
     expect(s.form.setShowForm).toHaveBeenCalledWith(true);
-    expect(screen.getByText("platform.purgeDisabled")).toBeTruthy();
-    expect(screen.getAllByText("2").length).toBeGreaterThanOrEqual(1); // headerActive/Total
+    expect(screen.getByTestId("view-group")).toBeTruthy();
+    expect(screen.getByTestId("view-platform")).toBeTruthy();
     // 分组段回调全转发
     fireEvent.click(screen.getByTestId("groups-del"));
     expect(s.list.removePlatformsByIds).toHaveBeenCalledWith([9]);
@@ -257,7 +270,8 @@ describe("清理失效（purge）", () => {
     ]);
     const s = makeState();
     render(<PlatformListView s={s} cardService={cards()} openCreateGroupRef={{ current: null }} />);
-    fireEvent.click(screen.getByText("platform.purgeDisabled"));
+    openMore();
+    fireEvent.click(await screen.findByTestId("platforms-more-purge"));
     await waitFor(() => expect(screen.getByText("dead-1")).toBeTruthy());
     expect(screen.getByText("dead-2")).toBeTruthy();
     expect(screen.getByText("platform.purgeDisabledListTitle")).toBeTruthy();
@@ -270,7 +284,8 @@ describe("清理失效（purge）", () => {
     api.purgeDisabledPreview.mockResolvedValue([{ id: 9, name: "dead-1", reason: "auth_failed" }]);
     const s = makeState();
     render(<PlatformListView s={s} cardService={cards()} openCreateGroupRef={{ current: null }} />);
-    fireEvent.click(screen.getByText("platform.purgeDisabled"));
+    openMore();
+    fireEvent.click(await screen.findByTestId("platforms-more-purge"));
     await waitFor(() => expect(screen.getByText("dead-1")).toBeTruthy());
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(screen.queryByText("action.confirm")).toBeNull());
@@ -280,7 +295,8 @@ describe("清理失效（purge）", () => {
     api.purgeDisabledPreview.mockRejectedValue(new Error("x"));
     const s = makeState();
     render(<PlatformListView s={s} cardService={cards()} openCreateGroupRef={{ current: null }} />);
-    fireEvent.click(screen.getByText("platform.purgeDisabled"));
+    openMore();
+    fireEvent.click(await screen.findByTestId("platforms-more-purge"));
     await waitFor(() => expect(document.body.textContent).toContain("platform.purgeDisabledNone"));
     const btn = screen.getByText("action.confirm").closest("button")!;
     expect((btn as HTMLButtonElement).disabled).toBe(true);

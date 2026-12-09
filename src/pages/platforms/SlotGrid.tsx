@@ -40,7 +40,7 @@ export function SlotGrid({ platform: p, t, onSave, fallbackModels }: {
         <span className="num" data-testid="row-slot-count" style={{ color: "var(--text-tertiary)", fontVariantNumeric: "tabular-nums" }}>{filled}/{slots.length}</span>
         <span style={{ color: "var(--text-tertiary)" }}>{t("platform.slots.hint", "Click a cell to edit; the first model in a slot is primary.")}</span>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 8 }}>
+      <div className="prow2-slots">
         {slots.map((s) => {
           const list = slotList(models[s.key]);
           const isEditing = editing === s.key;

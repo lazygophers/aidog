@@ -130,6 +130,14 @@ vi.mock("../components/SortableList", () => ({
 import { GroupsEmbedded } from "./Groups";
 import { groupApi, groupDetailApi } from "../services/api";
 
+/** 分组头「…」菜单里点某项（Radix 菜单需 pointerDown 打开；详情 / 设置在菜单关闭后的宏任务里执行）。 */
+async function clickGroupMenuItem(testId: string, index = 0) {
+  const trigger = screen.getAllByTestId("group-section-menu")[index];
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByTestId(testId));
+}
+
 describe("GroupsEmbedded — 列表→详情全链", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -138,12 +146,8 @@ describe("GroupsEmbedded — 列表→详情全链", () => {
 
   it("点第二组「详情」→ 详情页展示第二组（data-group-id=2 + pgtop 组名）", async () => {
     render(<GroupsEmbedded onToast={() => {}} />);
-    const btns = await waitFor(() => {
-      const b = screen.getAllByTestId("group-section-detail");
-      expect(b.length).toBe(12);
-      return b;
-    });
-    fireEvent.click(btns[1]);
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
+    await clickGroupMenuItem("group-section-detail", 1);
     await waitFor(() => expect(document.querySelector('[data-testid="detail-members"]')).toBeTruthy());
     expect(document.querySelector('[data-testid="detail-members"]')!.getAttribute("data-group-id")).toBe("2");
     expect(screen.getByText("Work")).toBeTruthy();
@@ -203,7 +207,7 @@ describe("GroupsEmbedded — 列表→详情全链", () => {
 
   it("搜索命中的分组可排序，保存时保留完整 ID 顺序", async () => {
     render(<GroupsEmbedded onToast={() => {}} searchQuery="Work" />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(2));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(2));
     fireEvent.click(screen.getByTestId("sortable-reorder"));
     await waitFor(() => expect(groupApi.reorder).toHaveBeenCalledWith([1, 3, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]));
   });
@@ -212,7 +216,7 @@ describe("GroupsEmbedded — 列表→详情全链", () => {
     const onToast = vi.fn();
     vi.mocked(groupApi.reorder).mockRejectedValueOnce(new Error("isolated failure"));
     render(<GroupsEmbedded onToast={onToast} searchQuery="Work" />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(2));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(2));
     fireEvent.click(screen.getByTestId("sortable-reorder"));
     await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ ok: false, text: expect.stringContaining("isolated failure") })));
   });
@@ -238,8 +242,8 @@ describe("GroupsEmbedded — 列表→详情全链", () => {
   // 回归：列表分支漏渲染 sharedModals（fa236ce94），多选工具栏「改状态」点了无弹窗。
   it("列表视图：多选 → 全选 → 改状态 弹出批量改状态 modal", async () => {
     render(<GroupsEmbedded onToast={() => {}} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
-    fireEvent.click(await screen.findByTestId("group-batch-start"));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
+    await clickGroupMenuItem("group-batch-start");
     fireEvent.click(await screen.findByText(/selectAll|全选|Select all/i));
     fireEvent.click(await screen.findByText(/batchSetStatus$|改状态|Set status/i));
     expect(await screen.findByText(/batchSetStatusTitle|批量改状态|Batch set status/i)).toBeTruthy();
@@ -258,8 +262,8 @@ describe("批量操作四流程行为锁定（票 08）", () => {
   async function openBatchBar() {
     const onToast = vi.fn();
     render(<GroupsEmbedded onToast={onToast} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
-    fireEvent.click(await screen.findByTestId("group-batch-start"));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
+    await clickGroupMenuItem("group-batch-start");
     fireEvent.click(await screen.findByText(/selectAll|全选|Select all/i));
     return onToast;
   }
@@ -343,7 +347,7 @@ describe("分组页刷新去重（票 09）", () => {
     const onGroupsChanged = vi.fn();
     const ref: { current: (() => void) | null } = { current: null };
     render(<GroupsEmbedded onToast={() => {}} onGroupsChanged={onGroupsChanged} reloadRef={ref} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
     const before = listMock.mock.calls.length;
     // 现行写路径（save/delete/purge/批量创建）原样广播：reloadRef + 无 detail 事件。
     ref.current?.();
@@ -356,7 +360,7 @@ describe("分组页刷新去重（票 09）", () => {
   it("拖入特例（rowsChanged:false）：不触发整页行重载", async () => {
     const onGroupsChanged = vi.fn();
     render(<GroupsEmbedded onToast={() => {}} onGroupsChanged={onGroupsChanged} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
     const before = listMock.mock.calls.length;
     window.dispatchEvent(new CustomEvent("aidog-groups-changed", { detail: { rowsChanged: false } }));
     await new Promise(r => setTimeout(r, 50));
@@ -377,7 +381,7 @@ describe("批次 5 — 折叠持久化与列表基础", () => {
 
   it("extra._ui_collapsed 回灌折叠态；非法 JSON extra 视作未折叠", async () => {
     render(<GroupsEmbedded onToast={() => {}} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
     expect(document.querySelector("[data-group-id='3']")!.getAttribute("data-expanded")).toBe("false");
     expect(document.querySelector("[data-group-id='4']")!.getAttribute("data-expanded")).toBe("true");
   });
@@ -397,7 +401,7 @@ describe("批次 5 — 创建分组视图（openCreateGroupRef）", () => {
 
   async function openCreate(ref: { current: (() => void) | null }, onToast = vi.fn(), onGroupsChanged?: vi.Mock) {
     render(<GroupsEmbedded onToast={onToast} onGroupsChanged={onGroupsChanged} openCreateGroupRef={ref} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
     ref.current?.();
     expect(await screen.findByPlaceholderText("group.name")).toBeTruthy();
     return onToast;
@@ -448,8 +452,8 @@ describe("批次 5 — 编辑分组视图（Settings → 保存 / 失败 / 取�
   async function openEditView(onToast = vi.fn()) {
     const onGroupsChanged = vi.fn();
     render(<GroupsEmbedded onToast={onToast} onGroupsChanged={onGroupsChanged} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
-    fireEvent.click(screen.getAllByText("group.sectionSettings")[0]);
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
+    await clickGroupMenuItem("group-section-settings");
     expect(await screen.findByText("action.save")).toBeTruthy();
     return { onToast, onGroupsChanged };
   }
@@ -465,7 +469,7 @@ describe("批次 5 — 编辑分组视图（Settings → 保存 / 失败 / 取�
     await waitFor(() => expect(apiMocks.groupGet).toHaveBeenCalledWith(1));
     await waitFor(() => expect(onGroupsChanged).toHaveBeenCalledTimes(1));
     // 保存成功 → 回列表
-    expect((await screen.findAllByTestId("group-section-detail")).length).toBe(12);
+    expect((await screen.findAllByTestId("group-section-menu")).length).toBe(12);
   });
 
   it("保存失败 → toast err 不回列表；取消 → 回列表", async () => {
@@ -475,7 +479,7 @@ describe("批次 5 — 编辑分组视图（Settings → 保存 / 失败 / 取�
     await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ ok: false, text: expect.stringContaining("group.saveFailed") })));
     expect(screen.getByText("action.save")).toBeTruthy(); // 仍在编辑视图
     fireEvent.click(screen.getAllByText("action.cancel").find(b => b.closest("button"))!);
-    expect((await screen.findAllByTestId("group-section-detail")).length).toBe(12);
+    expect((await screen.findAllByTestId("group-section-menu")).length).toBe(12);
   });
 });
 
@@ -499,8 +503,8 @@ describe("批次 5 — 分组详情页（映射 / 优先级 / 行操作 / 一键
       onToast={onToast} onGroupsChanged={onGroupsChanged} onNavigate={onNavigate}
       onEditPlatform={spies.onEditPlatform} onCreatePlatform={spies.onCreatePlatform} onDuplicatePlatform={vi.fn()}
     />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
-    fireEvent.click(screen.getAllByTestId("group-section-detail")[0]);
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
+    await clickGroupMenuItem("group-section-detail");
     expect(await screen.findByTestId("group-detail-page")).toBeTruthy();
     return { onToast, onGroupsChanged, onNavigate };
   }
@@ -540,7 +544,8 @@ describe("批次 5 — 分组详情页（映射 / 优先级 / 行操作 / 一键
     await waitFor(() => expect(modelTestMock.test).toHaveBeenCalled());
     expect(modelTestMock.test.mock.calls[0]![0]).toMatchObject({ platform_id: 11 });
     // 行详情 → onNavigate("platforms", { detail: true })
-    fireEvent.click(screen.getAllByTestId("row-detail-button")[0]);
+    fireEvent.click(screen.getAllByTestId("row-chevron")[0]); // 详情按钮在展开面板里
+    fireEvent.click(await screen.findByTestId("row-detail-button"));
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("platforms", expect.objectContaining({ detail: true, platformId: 11 })));
   });
 
@@ -549,7 +554,7 @@ describe("批次 5 — 分组详情页（映射 / 优先级 / 行操作 / 一键
     window.dispatchEvent(new CustomEvent("aidog:nav-reset", { detail: { id: "other" } }));
     expect(screen.getByTestId("group-detail-page")).toBeTruthy();
     window.dispatchEvent(new CustomEvent("aidog:nav-reset", { detail: { id: "platforms" } }));
-    expect((await screen.findAllByTestId("group-section-detail")).length).toBe(12);
+    expect((await screen.findAllByTestId("group-section-menu")).length).toBe(12);
   });
 
   // ── 批次 15 补盖：detail 返回回调 + 成员行删除分发（makeGroupCardActions.onDelete 找到平台分支）──
@@ -561,6 +566,7 @@ describe("批次 5 — 分组详情页（映射 / 优先级 / 行操作 / 一键
 
   it("成员行 ⋯ 菜单「删除平台」→ makeGroupCardActions(gid).onDelete 命中平台（batch15）", async () => {
     await openDetail();
+    fireEvent.click(document.querySelector('[data-plat-id="11"] [data-testid="row-chevron"]')!);
     const menu = document.querySelector('[data-plat-id="11"] [data-testid="row-menu"]')!;
     expect(menu).toBeTruthy();
     fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
@@ -598,9 +604,11 @@ describe("批次 5 — 列表展开区行操作与删平台 modal", () => {
     spies.onEditPlatform = vi.fn();
     render(<GroupsEmbedded onToast={onToast} onNavigate={onNavigate}
       onEditPlatform={spies.onEditPlatform} onPlatformDeleted={vi.fn()} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
     const section = document.querySelector<HTMLElement>("[data-group-id='1']")!;
     if (section.getAttribute("data-expanded") !== "true") fireEvent.click(section.querySelector("[data-testid='group-section-chev']")!);
+    // 行内只留开关 / 编辑 / 展开：详情、菜单等其余操作在展开面板里，先展开各行。
+    for (const chev of section.querySelectorAll<HTMLElement>("[data-testid='row-chevron']")) fireEvent.click(chev);
     const rowMenus = () => [...section.querySelectorAll<HTMLElement>("[data-testid='row-menu']")];
     await waitFor(() => expect(rowMenus().length).toBe(2));
     return { onToast, onNavigate, section, rowMenus };
@@ -723,7 +731,7 @@ describe("批次 5 — 分组菜单（删除 / 默认 / 清理 / 一键测试）
   async function openGroupMenu(onToast = vi.fn()) {
     const onGroupsChanged = vi.fn();
     render(<GroupsEmbedded onToast={onToast} onGroupsChanged={onGroupsChanged} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
     fireEvent.pointerDown(screen.getAllByTestId("group-section-menu")[0], { button: 0, ctrlKey: false });
     fireEvent.click(screen.getAllByTestId("group-section-menu")[0]);
     await waitFor(() => expect(screen.getByText("group.delete")).toBeTruthy());
@@ -797,7 +805,7 @@ describe("批次 5 — quota 自动初拉 + 行展开回灌", () => {
       const onToast = vi.fn();
       const onNavigate = vi.fn();
       render(<GroupsEmbedded onToast={onToast} onNavigate={onNavigate} />);
-      await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
+      await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
       // quota 自动初拉（api_key 平台）+ 行展开回灌（extra._ui_expand_grp）
       await waitFor(() => expect(quotaMock.query).toHaveBeenCalled());
       const section = document.querySelector<HTMLElement>("[data-group-id='1']")!;
@@ -818,8 +826,8 @@ describe("批次 5 — 批量删除 fresh 拉取失败回退 details", () => {
 
   it("groupDetailApi.list 失败 → 仍用前端 details 弹批量删除确认", async () => {
     render(<GroupsEmbedded onToast={vi.fn()} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
-    fireEvent.click(await screen.findByTestId("group-batch-start"));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
+    await clickGroupMenuItem("group-batch-start");
     fireEvent.click(await screen.findByText(/selectAll|全选|Select all/i));
     vi.mocked(groupDetailApi.list).mockRejectedValueOnce(new Error("fresh-boom"));
     fireEvent.click(await screen.findByText("group.batchDelete"));
@@ -840,8 +848,8 @@ describe("批次 5 — 收尾缺口（modal cancel / 写失败 toast / 平台名
 
   it("四个批量 modal 的取消按钮 → onClose（不执行批量）", async () => {
     render(<GroupsEmbedded onToast={vi.fn()} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
-    fireEvent.click(await screen.findByTestId("group-batch-start"));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
+    await clickGroupMenuItem("group-batch-start");
     fireEvent.click(await screen.findByText(/selectAll|全选|Select all/i));
     for (const [tool, title] of [
       ["group.batchDelete", "group.batchDeleteTitle"],
@@ -863,17 +871,17 @@ describe("批次 5 — 收尾缺口（modal cancel / 写失败 toast / 平台名
   it("创建视图取消 → 回列表（closeCreate）", async () => {
     const ref: { current: (() => void) | null } = { current: null };
     render(<GroupsEmbedded onToast={vi.fn()} openCreateGroupRef={ref} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
     ref.current?.();
     expect(await screen.findByPlaceholderText("group.name")).toBeTruthy();
     fireEvent.click(screen.getByText("action.cancel"));
-    expect((await screen.findAllByTestId("group-section-detail")).length).toBe(12);
+    expect((await screen.findAllByTestId("group-section-menu")).length).toBe(12);
   });
 
   it("删除分组失败 → toast err", async () => {
     const onToast = vi.fn();
     render(<GroupsEmbedded onToast={onToast} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
     fireEvent.pointerDown(screen.getAllByTestId("group-section-menu")[0], { button: 0, ctrlKey: false });
     fireEvent.click(screen.getAllByTestId("group-section-menu")[0]);
     fireEvent.click(await screen.findByText("group.delete"));
@@ -886,7 +894,7 @@ describe("批次 5 — 收尾缺口（modal cancel / 写失败 toast / 平台名
   it("设默认失败 → toast err", async () => {
     const onToast = vi.fn();
     render(<GroupsEmbedded onToast={onToast} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
     fireEvent.pointerDown(screen.getAllByTestId("group-section-menu")[0], { button: 0, ctrlKey: false });
     fireEvent.click(screen.getAllByTestId("group-section-menu")[0]);
     apiMocks.setDefault.mockRejectedValueOnce(new Error("default-boom"));
@@ -897,8 +905,8 @@ describe("批次 5 — 收尾缺口（modal cancel / 写失败 toast / 平台名
   it("模型映射删除失败 → toast err", async () => {
     const onToast = vi.fn();
     render(<GroupsEmbedded onToast={onToast} />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(12));
-    fireEvent.click(screen.getAllByTestId("group-section-detail")[0]);
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
+    await clickGroupMenuItem("group-section-detail");
     expect(await screen.findByTestId("detail-mappings")).toBeTruthy();
     apiMocks.groupUpdate.mockRejectedValueOnce(new Error("mapping-boom"));
     fireEvent.click(screen.getByTitle("group.deleteMapping"));
@@ -907,7 +915,7 @@ describe("批次 5 — 收尾缺口（modal cancel / 写失败 toast / 平台名
 
   it("平台名搜索（组名不命中）：只显命中平台所在组", async () => {
     render(<GroupsEmbedded onToast={vi.fn()} searchQuery="P11" />);
-    await waitFor(() => expect(screen.getAllByTestId("group-section-detail").length).toBe(1));
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(1));
     expect(document.querySelector("[data-group-id='1']")).toBeTruthy();
   });
 });

@@ -107,7 +107,7 @@ describe("PlatformRow", () => {
     const onToggleExpanded = vi.fn();
     const onToggle = vi.fn();
     const onQuickTest = vi.fn();
-    render(<PlatformRow {...base} onToggleExpanded={onToggleExpanded} onToggle={onToggle} onQuickTest={onQuickTest} />);
+    render(<PlatformRow {...base} expanded onToggleExpanded={onToggleExpanded} onToggle={onToggle} onQuickTest={onQuickTest} />);
     fireEvent.click(screen.getByTestId("platform-row").querySelector("[data-testid='row-toggle']")!);
     expect(onToggle).toHaveBeenCalledWith(platform);
     const menuBtn = screen.getByTestId("row-menu");
@@ -116,16 +116,18 @@ describe("PlatformRow", () => {
     fireEvent.click(screen.getByTestId("row-quick-test"));
     expect(onQuickTest).toHaveBeenCalledWith(platform);
     fireEvent.click(screen.getByTestId("platform-row").firstElementChild!);
-    expect(onToggleExpanded).toHaveBeenCalledWith(true);
+    expect(onToggleExpanded).toHaveBeenCalledWith(false); // 已展开 → 点行收起
   });
 
-  it("详情按钮与编辑按钮并列常显，并调用 onDetail(platform)", () => {
+  it("行内只有开关 / 编辑 / 展开；详情按钮在展开面板里，并调用 onDetail(platform)", () => {
     const onDetail = vi.fn();
-    render(<PlatformRow {...base} onDetail={onDetail} />);
-    const edit = screen.getByTitle("Edit");
-    const detail = screen.getByTestId("row-detail-button");
-    expect(edit.parentElement).toBe(detail.parentElement);
-    fireEvent.click(detail);
+    const { unmount } = render(<PlatformRow {...base} onDetail={onDetail} />);
+    expect(screen.getByTitle("Edit")).toBeTruthy();
+    expect(screen.queryByTestId("row-detail-button")).toBeNull();
+    expect(screen.queryByTestId("row-menu")).toBeNull();
+    unmount();
+    render(<PlatformRow {...base} expanded onDetail={onDetail} />);
+    fireEvent.click(screen.getByTestId("row-detail-button"));
     expect(onDetail).toHaveBeenCalledWith(platform);
   });
 
@@ -142,7 +144,7 @@ describe("PlatformRow", () => {
 
   it("⋯ 菜单含「Custom Test」项并回调 onCustomTest（生图测试入口）", () => {
     const onCustomTest = vi.fn();
-    render(<PlatformRow {...base} onCustomTest={onCustomTest} />);
+    render(<PlatformRow {...base} expanded onCustomTest={onCustomTest} />);
     const menu = screen.getByTestId("row-menu");
     fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
     fireEvent.click(menu);
@@ -151,7 +153,7 @@ describe("PlatformRow", () => {
   });
 
   it("未传 onCustomTest：⋯ 菜单无 Custom Test 项", () => {
-    render(<PlatformRow {...base} />);
+    render(<PlatformRow {...base} expanded />);
     const menu = screen.getByTestId("row-menu");
     fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
     fireEvent.click(menu);
@@ -203,18 +205,18 @@ describe("PlatformRow", () => {
     afterEach(() => setDisplayCurrency(USD_DISPLAY));
 
     it("今日费用：USD 为 $0.860，CNY(×7) 为 ¥6.02", () => {
-      const { unmount } = render(<PlatformRow {...base} />);
+      const { unmount } = render(<PlatformRow {...base} expanded />);
       expect(screen.getByTestId("row-today-cost").textContent).toContain("$0.860");
       unmount();
       setDisplayCurrency(cnyDisplay);
-      render(<PlatformRow {...base} />);
+      render(<PlatformRow {...base} expanded />);
       const txt = screen.getByTestId("row-today-cost").textContent!;
       expect(txt).toContain("¥6.02");
       expect(txt).not.toContain("$");
     });
 
     it("切换币种时已挂载的行重渲染（订阅 store）", async () => {
-      render(<PlatformRow {...base} />);
+      render(<PlatformRow {...base} expanded />);
       expect(screen.getByTestId("row-today-cost").textContent).toContain("$");
       act(() => setDisplayCurrency(cnyDisplay));
       expect(screen.getByTestId("row-today-cost").textContent).toContain("¥");
@@ -270,7 +272,7 @@ describe("PlatformRow 批次 14 补测", () => {
         { name: "monthly", utilization: 10, resets_at: null },
       ] },
     } as never;
-    render(<PlatformRow {...base} platform={p} quotaRaw={quotaRaw} onRefreshQuota={vi.fn()} />);
+    render(<PlatformRow {...base} platform={p} quotaRaw={quotaRaw} onRefreshQuota={vi.fn()} expanded />);
     // 已用比例最高者（5h 95%）作主角，其余两档缩成「其它」小字
     expect(screen.getAllByTestId("row-quota-tier")).toHaveLength(1);
     expect(screen.getAllByTestId("row-quota-other")).toHaveLength(2);
@@ -325,12 +327,12 @@ describe("PlatformRow 批次 14 补测", () => {
         { id: "b3", kind: "total", unit: "usd", amount: 10, consumed: 2, enabled: false, window_hours: null, window_unit: "hour", window_start_at: null },
       ],
     } as never as Platform;
-    render(<PlatformRow {...base} platform={p} expanded />);
+    render(<PlatformRow {...base} t={((k: string, f?: string, o?: Record<string, unknown>) => (f ?? k).replace(/\{\{(\w+)\}\}/g, (_m, v) => String(o?.[v] ?? ""))) as never} platform={p} expanded />);
     const detail = screen.getByTestId("row-detail").textContent!;
-    expect(detail).toContain("2 days");
-    expect(detail).toContain("2 hours");
+    expect(detail).toContain("2 d");
+    expect(detail).toContain("2 h");
     expect(detail).toContain("2 min");
-    expect(detail).toContain("45s");
+    expect(detail).toContain("45 s");
     expect(detail).toContain("1.0K tokens");
     expect(detail).toContain("10 reqs");
     expect(detail).toContain("3 pts");

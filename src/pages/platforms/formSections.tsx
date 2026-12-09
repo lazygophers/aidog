@@ -1277,10 +1277,7 @@ export function GroupAssignSection({ editing, groupDetails, draft, patch, t }: {
   const joinGroupIds = draft.joinGroupIds;
   const setJoinGroupIds = draftSetter(draft, patch, "joinGroupIds");
   return (
-    <FormSection
-      title={t("platform.groupAssignTitle", "Group Assignment")}
-      desc={t("platform.groupAssignDesc", "Create a default group and join other existing groups at the same time; selecting none means the platform belongs to no group.")}
-    >
+    <div className="pe-subsec" data-testid="pe-group-assign">
       {lockedGroupId != null ? (
         <div style={{ fontSize: 14, color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: 6 }}>
           <span className="badge badge-muted" style={{ padding: "0 6px" }}>
@@ -1297,9 +1294,6 @@ export function GroupAssignSection({ editing, groupDetails, draft, patch, t }: {
       ) : null}
       {lockedGroupId == null && groupDetails.length > 0 && (
         <>
-          <div style={{ fontSize: 14, color: "var(--text-secondary)", margin: "10px 0 6px" }}>
-            {t("platform.groupAssignJoin", "Join existing groups")}
-          </div>
           <GroupOrderList
             editing={editing} groupDetails={groupDetails} joinGroupIds={joinGroupIds} t={t}
             onToggle={(id, checked) => setJoinGroupIds(prev => checked
@@ -1308,7 +1302,7 @@ export function GroupAssignSection({ editing, groupDetails, draft, patch, t }: {
           />
         </>
       )}
-    </FormSection>
+    </div>
   );
 }
 

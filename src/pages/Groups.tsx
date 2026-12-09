@@ -39,7 +39,7 @@ import { useGroupTest } from "./Groups/useGroupTest";
 import { usePlatformDrag } from "./Groups/usePlatformDrag";
 
 /** 分组内嵌组件（供 Platforms 页使用） */
-export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted, onCreatePlatform, onEditPlatform, onDuplicatePlatform, onToast, onViewModeChange, openCreateGroupRef, onCountChange, searchQuery }: {
+export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted, onCreatePlatform, onEditPlatform, onDuplicatePlatform, onToast, onViewModeChange, openCreateGroupRef, onCountChange, searchQuery, viewMode }: {
   onNavigate?: (id: string, context?: { groupId?: string; groupKey?: string; platformId?: number; platformName?: string; duplicate?: boolean; detail?: boolean; logId?: string }) => void;
   onGroupsChanged?: () => void;
   /** 平台被删后触发父级（Platforms 页 usePlatformsState.removePlatformsByIds）局部移除 platforms state。
@@ -68,6 +68,8 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
   /** 平台搜索关键词（来自 Platforms 页头搜索框）：命中平台只展示命中项（同组其他折叠），
    *  命中分组名整组展开；空串 = 不过滤（原行为）。 */
   searchQuery?: string;
+  /** 页头分段由 Platforms 页持有时传入（按分组看 / 按平台看）；缺省由列表自管。 */
+  viewMode?: "group" | "platform";
 }) {
   const { t } = useTranslation();
 
@@ -884,6 +886,7 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       hasMore={hasMore}
       sentinelRef={sentinelRef}
       proxyBaseUrl={proxyBaseUrl}
+      viewMode={viewMode}
       groupRows={groupRows}
       groupIndexById={groupIndexById}
       groupStats={groupStats}
