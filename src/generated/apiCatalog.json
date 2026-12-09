@@ -474,6 +474,15 @@
       "returns": "()"
     },
     {
+      "name": "client_usage_hidden_count",
+      "category": "client_usage",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "i64"
+    },
+    {
       "name": "client_usage_hidden_sessions",
       "category": "client_usage",
       "kind": "readonly",
@@ -1924,6 +1933,20 @@
       "returns": "Vec<aidog_db::models::NotificationDelivery>"
     },
     {
+      "name": "notification_delivery_stats",
+      "category": "system",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "sinceMs",
+          "type": "Option<i64>"
+        }
+      ],
+      "returns": "Vec<NotificationChannelStat>"
+    },
+    {
       "name": "notification_inbox_list",
       "category": "system",
       "kind": "readonly",
@@ -1952,6 +1975,24 @@
         }
       ],
       "returns": "Vec<Notification>"
+    },
+    {
+      "name": "notification_mark_read",
+      "category": "system",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "ids",
+          "type": "Option<Vec<i64>>"
+        },
+        {
+          "name": "all",
+          "type": "Option<bool>"
+        }
+      ],
+      "returns": "u32"
     },
     {
       "name": "notification_rule_validate",
@@ -2062,6 +2103,15 @@
         }
       ],
       "returns": "()"
+    },
+    {
+      "name": "notification_unread_count",
+      "category": "system",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "i64"
     },
     {
       "name": "pi_models_path",
@@ -3653,6 +3703,20 @@
       "returns": "u32"
     },
     {
+      "name": "request_log_count_by_kind",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "filter",
+          "type": "RequestLogFilter"
+        }
+      ],
+      "returns": "Vec<RequestLogKindCount>"
+    },
+    {
       "name": "request_log_get",
       "category": "proxy",
       "kind": "readonly",
@@ -4608,6 +4672,20 @@
         }
       ],
       "returns": "()"
+    },
+    {
+      "name": "tool_log_stats",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "filter",
+          "type": "Option<ToolLogFilter>"
+        }
+      ],
+      "returns": "ToolLogStats"
     },
     {
       "name": "tray_config_get",
