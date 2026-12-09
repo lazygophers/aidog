@@ -17,6 +17,7 @@ import {
   type AppliesTo,
   type ActionKind,
   type MiddlewareBudgetStatus,
+  type MiddlewareStats,
 } from "../../services/api";
 import { MiddlewareRedactionRecords } from "./MiddlewareRedactionRecords";
 import { formatInteger, formatMoney } from "../../utils/formatters";
