@@ -137,7 +137,8 @@ async function clickGroupMenuItem(testId: string, index = 0) {
   const trigger = screen.getAllByTestId("group-section-menu")[index];
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
   fireEvent.click(trigger);
-  fireEvent.click(await screen.findByTestId(testId));
+  // 详情 / 设置按钮已常显在分组头（不再收在 ⋯ 菜单里）；其余菜单项仍在菜单内
+  fireEvent.click(screen.getAllByTestId(testId)[index]);
 }
 
 describe("GroupsEmbedded — 列表→详情全链", () => {
@@ -567,8 +568,8 @@ describe("批次 5 — 分组详情页（映射 / 优先级 / 行操作 / 一键
     await waitFor(() => expect(modelTestMock.test).toHaveBeenCalled());
     expect(modelTestMock.test.mock.calls[0]![0]).toMatchObject({ platform_id: 11 });
     // 行详情 → onNavigate("platforms", { detail: true })
-    fireEvent.click(screen.getAllByTestId("row-chevron")[0]); // 详情按钮在展开面板里
-    fireEvent.click(await screen.findByTestId("row-detail-button"));
+    fireEvent.click(screen.getAllByTestId("row-chevron")[0]);
+    fireEvent.click(screen.getAllByTestId("row-detail-button")[0]); // 详情按钮已常显在行内
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("platforms", expect.objectContaining({ detail: true, platformId: 11 })));
   });
 

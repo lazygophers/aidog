@@ -296,6 +296,7 @@ export function GroupListView(props: GroupListViewProps) {
                 onTestGroup={handleTestGroup}
                 onCreatePlatform={onCreatePlatform}
                 onNavigate={onNavigate}
+                onToast={onToast}
                 onPlatPointerDown={onPlatPointerDown}
                 onSetLevelPriority={handleSetLevelPriority}
                 onSetRoutingMode={handleSetRoutingMode}

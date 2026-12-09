@@ -94,6 +94,8 @@ export interface GroupListItemProps {
   onTestGroup: (group: GroupDetail["group"], gps: GroupPlatformDetail[]) => void;
   onCreatePlatform?: (presetGroupIds?: number[], lockedGroupId?: number) => void;
   onNavigate?: (id: string, context?: { groupId?: string; groupKey?: string; platformId?: number; platformName?: string; duplicate?: boolean; logId?: string }) => void;
+  /** 页级 toast（复制成功提示等）。 */
+  onToast?: (toast: { text: string; ok: boolean } | null) => void;
   onPlatPointerDown: (e: React.PointerEvent, pid: number, gid: number) => void;
   onSetLevelPriority: (gid: number, pid: number, v: number) => void;
   /** 路由方式下拉切换（直接保存，toast 反馈） */
@@ -136,7 +138,7 @@ export const GroupListItem = memo(function GroupListItem({
   groupTestRunning,
   cards, actions, cardService, t,
   onToggleExpanded: _onToggleExpanded, onSetCollapsed, onOpenDetail, onEdit, onDelete, onToggleDefault,
-  onTestGroup, onCreatePlatform, onNavigate,
+  onTestGroup, onCreatePlatform, onNavigate, onToast,
   onPlatPointerDown,
   onSetLevelPriority, onSetRoutingMode, onSaveModels, onSetDisableDuringPeak, membership, totalTodayRequests, onPurgeDisabled,
   onBatchDelete,
@@ -222,6 +224,13 @@ export const GroupListItem = memo(function GroupListItem({
   // 稿 5 .batchbar .bact：批量条按钮基础款
   const bactBtn: React.CSSProperties = { fontSize: 14, padding: "3px 9px", height: "auto", borderRadius: 6, background: "var(--secondary)", border: "1px solid var(--border)" };
 
+  // 复制成功走页级 toast（common.copied）；写剪贴板失败保持既有静默。
+  const copyText = (text: string) => {
+    navigator.clipboard?.writeText(text).then(() => {
+      onToast?.({ text: t("common.copied", "Copied"), ok: true });
+    }).catch(() => {});
+  };
+
   const open = forceExpanded || isExpanded || mode === "select";
   const gcolor = groupColor(group.id);
   const okPct = u && u.today_requests > 0 ? formatPercent(calcSuccessRate(u.today_success, u.today_requests), 1) : "—";
@@ -305,14 +314,17 @@ export const GroupListItem = memo(function GroupListItem({
               {t("group.token", "Token")}
               <code data-testid="group-token" style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, padding: "0 8px", borderRadius: 6, background: "var(--secondary)", border: "1px solid var(--border)" }}>{maskToken(group.group_key)}</code>
               <button type="button" data-testid="group-token-copy" title={t("group.copyToken", "Copy token")} aria-label={t("group.copyToken", "Copy token")}
-                onClick={() => { void navigator.clipboard?.writeText(group.group_key); }}
+                onClick={() => copyText(group.group_key)}
                 style={{ width: 22, height: 22, borderRadius: 6, border: "none", background: "transparent", color: "var(--text-tertiary)", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" /><path d="M10.5 3.5v-.2A1.8 1.8 0 0 0 8.7 1.5H3.8A1.8 1.8 0 0 0 2 3.3v4.9a1.8 1.8 0 0 0 1.8 1.8h.2" /></svg>
               </button>
             </span>
-            <span data-testid="group-purpose" data-source={group.purpose ? "custom" : "protocol"}>
-              {t("group.purpose", "Purpose")} <b style={{ color: "var(--foreground)", fontWeight: 600 }}>{group.purpose || t("group.purposeValue", "{{proto}} clients", { proto: group.source_protocol || "anthropic" })}</b>
-            </span>
+            {/* 用途只显示用户自填文本；未填写不渲染（协议回落会误导为「只有该客户端可用」） */}
+            {group.purpose && (
+              <span data-testid="group-purpose" data-source="custom">
+                {t("group.purpose", "Purpose")} <b style={{ color: "var(--foreground)", fontWeight: 600 }}>{group.purpose}</b>
+              </span>
+            )}
             {balance != null && (
               <span data-testid="group-balance">{t("platform.col.balance", "Balance")} <b className="num" style={{ color: "var(--foreground)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{formatMoney(balance)}</b></span>
             )}
@@ -345,7 +357,21 @@ export const GroupListItem = memo(function GroupListItem({
               </span>
             ))}
           </span>
-          <span onClick={e => e.stopPropagation()}>
+          <span onClick={e => e.stopPropagation()} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            {/* 编辑 / 详情常显（原收在 ⋯ 菜单里，点开才可见） */}
+            {onOpenDetail && (
+              <button type="button" className="ripple" data-testid="group-section-detail" title={t("group.detail.openShort", "Details")}
+                style={{ ...headBtn, display: "inline-flex", alignItems: "center", background: "transparent", border: "1px solid var(--border)", color: "var(--text-tertiary)", cursor: "pointer" }}
+                onClick={(e) => { makeRipple(e); onOpenDetail(group.id); }}>
+                {t("group.detail.openShort", "Details")}
+              </button>
+            )}
+            <button type="button" className="ripple" data-testid="group-section-settings" title={t("group.sectionSettings", "Settings")}
+              style={{ ...headBtn, display: "inline-flex", alignItems: "center", background: "transparent", border: "1px solid var(--border)", color: "var(--text-tertiary)", cursor: "pointer" }}
+              onClick={(e) => { makeRipple(e); onEdit({ group, platforms: gps, model_mappings }); }}>
+              {t("group.sectionSettings", "Settings")}
+            </button>
+            <span>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button type="button" data-testid="group-section-menu" className="ripple" title={t("platform.more", "More")}
@@ -360,14 +386,6 @@ export const GroupListItem = memo(function GroupListItem({
                     {t("group.batchOps", "Multi-select")}
                   </DropdownMenuItem>
                 )}
-                {onOpenDetail && (
-                  <DropdownMenuItem data-testid="group-section-detail" onSelect={() => { setTimeout(() => onOpenDetail(group.id), 0); }}>
-                    {t("group.detail.openShort", "Details")}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem data-testid="group-section-settings" onSelect={() => { setTimeout(() => onEdit({ group, platforms: gps, model_mappings }), 0); }}>
-                  {t("group.sectionSettings", "Settings")}
-                </DropdownMenuItem>
                 {onTestGroup && (
                   <DropdownMenuItem disabled={gps.filter(gp => gp.platform.status === "enabled").length === 0 || groupTestRunning}
                     onSelect={() => onTestGroup(group, gps)}>
@@ -390,13 +408,14 @@ export const GroupListItem = memo(function GroupListItem({
                 <DropdownMenuItem onSelect={() => onToggleDefault(group)}>
                   {group.is_default ? t("group.unsetDefault", "Unset default group") : t("group.setAsDefault", "Set as default group")}
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(group.group_key); }}>{t("group.menuCopyKey", "API Key")}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(buildClaudeCommand(group.group_key)); }}>{t("group.menuCopyClaude", "Claude launch command")}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(buildCodexCommand(group.group_key)); }}>{t("group.menuCopyCodex", "Codex launch command")}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => { void navigator.clipboard?.writeText(buildPiCommand(group.group_key)); }}>{t("group.menuCopyPi", "pi launch command")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => copyText(group.group_key)}>{t("group.menuCopyKey", "API Key")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => copyText(buildClaudeCommand(group.group_key))}>{t("group.menuCopyClaude", "Claude launch command")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => copyText(buildCodexCommand(group.group_key))}>{t("group.menuCopyCodex", "Codex launch command")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => copyText(buildPiCommand(group.group_key))}>{t("group.menuCopyPi", "pi launch command")}</DropdownMenuItem>
                 <DropdownMenuItem style={{ color: "var(--color-danger)" }} onSelect={() => onDelete(group.id)}>{t("group.delete", "Delete group")}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            </span>
           </span>
         </div>
       </div>

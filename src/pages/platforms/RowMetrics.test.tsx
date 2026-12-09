@@ -11,13 +11,15 @@ describe("buildQuotaItems / QuotaCell", () => {
     { key: "a", dimension: "usd", reset_mode: "calendar_day", used: 6, budget: 20, remaining_ratio: 0.7, resets_at_ms: 0 },
     { key: "b", dimension: "count", reset_mode: "sliding", used: 93, budget: 100, remaining_ratio: 0.07, resets_at_ms: 0 },
   ] as never;
-  it("已用比例最高的窗口作主角，其余缩成小字", () => {
+  it("全部窗口逐条完整显示（不再挑最紧张主角）", () => {
     const items = buildQuotaItems({ t, quota: noQuota, mb: null, windows, currencySymbolMoney: (n) => "$" + n });
     expect(items).toHaveLength(2);
     render(<QuotaCell items={items} t={t} />);
-    expect(screen.getByTestId("row-quota-tier").getAttribute("data-tier")).toBe("w:b");
-    expect(screen.getAllByTestId("row-quota-other")).toHaveLength(1);
+    const rows = screen.getAllByTestId("row-quota-item");
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.getAttribute("data-tier")).sort()).toEqual(["w:a", "w:b"]);
     expect(screen.getByTestId("row-quota-tier").textContent).toContain("93%");
+    expect(screen.getByTestId("row-quota-tier").textContent).toContain("30%"); // 6/20
   });
   it("无任何数据 → 空态破折号", () => {
     render(<QuotaCell items={[]} t={t} />);

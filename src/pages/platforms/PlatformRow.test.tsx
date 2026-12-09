@@ -119,27 +119,24 @@ describe("PlatformRow", () => {
     expect(onToggleExpanded).toHaveBeenCalledWith(false); // 已展开 → 点行收起
   });
 
-  it("行内只有开关 / 编辑 / 展开；详情按钮在展开面板里，并调用 onDetail(platform)", () => {
+  it("行内详情按钮在编辑左侧并调用 onDetail(platform)；未传 onDetail 不渲染", () => {
     const onDetail = vi.fn();
     const { unmount } = render(<PlatformRow {...base} onDetail={onDetail} />);
     expect(screen.getByTitle("Edit")).toBeTruthy();
-    expect(screen.queryByTestId("row-detail-button")).toBeNull();
+    const actions = screen.getByTestId("platform-row").querySelectorAll("[data-testid='row-detail-button'], [data-testid='row-edit']");
+    expect(actions[0].getAttribute("data-testid")).toBe("row-detail-button"); // 详情在编辑左侧
     expect(screen.queryByTestId("row-menu")).toBeNull();
-    unmount();
-    render(<PlatformRow {...base} expanded onDetail={onDetail} />);
-    fireEvent.click(screen.getByTestId("row-detail-button"));
+    fireEvent.click(actions[0]);
     expect(onDetail).toHaveBeenCalledWith(platform);
+    unmount();
+    render(<PlatformRow {...base} />);
+    expect(screen.queryByTestId("row-detail-button")).toBeNull();
   });
 
   it("coding plan 平台带 usage：不显示 ⚡ 预估（票 01，对齐 5a5304129 意图）", () => {
     const cp = { ...platform, endpoints: [{ base_url: "https://x/v1", protocol: "openai", coding_plan: true }] } as never as Platform;
     render(<PlatformRow {...base} platform={cp} />);
     expect(screen.queryByTestId("row-coding-usage")).toBeNull();
-  });
-
-  it("未传 onDetail：不渲染详情按钮", () => {
-    render(<PlatformRow {...base} />);
-    expect(screen.queryByTestId("row-detail-button")).toBeNull();
   });
 
   it("⋯ 菜单含「Custom Test」项并回调 onCustomTest（生图测试入口）", () => {
@@ -273,9 +270,8 @@ describe("PlatformRow 批次 14 补测", () => {
       ] },
     } as never;
     render(<PlatformRow {...base} platform={p} quotaRaw={quotaRaw} onRefreshQuota={vi.fn()} expanded />);
-    // 已用比例最高者（5h 95%）作主角，其余两档缩成「其它」小字
-    expect(screen.getAllByTestId("row-quota-tier")).toHaveLength(1);
-    expect(screen.getAllByTestId("row-quota-other")).toHaveLength(2);
+    // 三档全部逐条显示；刷新按钮在额度列（挂首条）
+    expect(screen.getAllByTestId("row-quota-item")).toHaveLength(3);
     expect(screen.getByTestId("row-refresh-quota")).toBeTruthy();
   });
 

@@ -200,21 +200,21 @@ describe("GroupListItem — J2c 分组头与 L·P 芯片", () => {
     render(<GroupListItem {...baseProps} platforms={plats} detail={det} membership={membership} usageStat={usage} totalTodayRequests={400} />);
     expect(screen.getByTestId("group-token").textContent).toContain("gk_abcdefg");
     expect(screen.getByTestId("group-token").textContent).not.toContain("0123456789");
-    expect(screen.getByTestId("group-purpose")).toBeTruthy();
+    expect(screen.queryByTestId("group-purpose")).toBeNull(); // 未填用途不渲染（协议回落已删）
     expect(screen.queryByTestId("group-priority-note")).toBeNull();
     expect(screen.getByTestId("group-stat-req").textContent).toContain("200");
     expect(screen.getByTestId("group-stat-share").textContent).toContain("50");
     expect(screen.getByTestId("group-avail").textContent).toBeTruthy();
   });
 
-  it("E2：分组头用途显示 group.purpose；未填写回落 {{proto}} clients", () => {
+  it("E2：分组头只显示自填用途；未填写不渲染用途行", () => {
     const withPurpose = { ...det, group: { ...det.group, purpose: "Coding agents" } } as never as GroupDetail;
     const { unmount } = render(<GroupListItem {...baseProps} platforms={plats} detail={withPurpose} membership={membership} />);
     expect(screen.getByTestId("group-purpose").getAttribute("data-source")).toBe("custom");
     expect(screen.getByTestId("group-purpose").textContent).toContain("Coding agents");
     unmount();
     render(<GroupListItem {...baseProps} platforms={plats} detail={det} membership={membership} />);
-    expect(screen.getByTestId("group-purpose").getAttribute("data-source")).toBe("protocol");
+    expect(screen.queryByTestId("group-purpose")).toBeNull();
   });
 
   it("芯片：L 步进 → onSetLevelPriority(gid,pid,v)；无 P 步进器", () => {

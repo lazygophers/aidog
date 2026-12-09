@@ -16,12 +16,6 @@ const WARN_ICON = (
   </svg>
 );
 
-const CLOCK_ICON = (
-  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-    <circle cx="8" cy="8" r="6" /><path d="M8 4.6V8l2.2 1.4" />
-  </svg>
-);
-
 function Bar({ pct, color, testId }: { pct: number; color: string; testId?: string }) {
   return (
     <span style={{ display: "block", height: 5, borderRadius: 99, background: TRACK, overflow: "hidden", minWidth: 0 }}>
@@ -129,40 +123,31 @@ export function QuotaCell({ items, t, refreshBtn, manualRemainingTestId }: {
   if (items.length === 0) {
     return <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{"—"}</span>;
   }
-  // 主角 = 已用比例最高者；未知比例的排最后
-  const sorted = [...items].sort((a, b) => (b.usedPct ?? -1) - (a.usedPct ?? -1));
-  const main = sorted[0];
-  const others = sorted.slice(1);
-  const col = levelColor(main.usedPct);
-  const hot = main.usedPct != null && main.usedPct >= 85;
+  // 全部条目逐条完整显示（不再挑「最紧张」主角 + 小字其它）
   return (
-    <span data-testid="row-quota-tier" data-tier={main.id} style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-      <span style={{ display: "flex", alignItems: "baseline", gap: 6, fontSize: 14, minWidth: 0 }}>
-        <span style={{ color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{main.label}</span>
-        <span className="num" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
-          <span style={{ color: "var(--text-tertiary)" }}>{t("platform.quotaRemainShort", "left")} </span>
-          <span data-testid={manualRemainingTestId ? "row-manual-remaining" : undefined} style={{ color: "var(--foreground)", fontWeight: 600 }}>{main.remainText}</span>
-          {main.totalText && <span style={{ color: "var(--text-tertiary)" }}>{" / "}{main.totalText}</span>}
-        </span>
-        <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, color: col, fontWeight: 650, flexShrink: 0 }}>
-          {hot && WARN_ICON}
-          <span className="num" style={{ fontVariantNumeric: "tabular-nums" }}>{main.usedPct != null ? `${main.usedPct.toFixed(0)}%` : "—"}</span>
-          {refreshBtn}
-        </span>
-      </span>
-      <Bar pct={main.usedPct ?? 0} color={col} testId="row-quota-bar" />
-      <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, color: "var(--text-tertiary)", minWidth: 0 }}>
-        <span style={{ whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 4 }}>{CLOCK_ICON}{main.resetText ? t("platform.quotaResetIn", "resets in {{v}}", { v: main.resetText }) : t("platform.quotaNoReset", "no reset")}</span>
-        {others.length > 0 && (
-          <span style={{ display: "inline-flex", gap: 8, overflow: "hidden", whiteSpace: "nowrap", minWidth: 0 }}>
-            {others.filter((o) => o.usedPct != null).slice(0, 2).map((o) => (
-              <span key={o.id} data-testid="row-quota-other" className="num" style={{ fontVariantNumeric: "tabular-nums", color: levelColor(o.usedPct) === "var(--color-success)" ? undefined : levelColor(o.usedPct) }}>
-                {o.label} {o.usedPct != null ? `${o.usedPct.toFixed(0)}%` : "—"}
+    <span data-testid="row-quota-tier" style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+      {items.map((it, i) => {
+        const col = levelColor(it.usedPct);
+        return (
+          <span key={it.id} data-testid="row-quota-item" data-tier={it.id} style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+            <span style={{ display: "flex", alignItems: "baseline", gap: 6, fontSize: 14, minWidth: 0 }}>
+              <span style={{ color: "var(--text-secondary)", whiteSpace: "nowrap", flexShrink: 0 }}>{it.label}</span>
+              <span className="num" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+                <span style={{ color: "var(--text-tertiary)" }}>{t("platform.quotaRemainShort", "left")} </span>
+                <span data-testid={manualRemainingTestId && it.id === "manual" ? "row-manual-remaining" : undefined} style={{ color: "var(--foreground)", fontWeight: 600 }}>{it.remainText}</span>
+                {it.totalText && <span style={{ color: "var(--text-tertiary)" }}>{" / "}{it.totalText}</span>}
+                {it.resetText && <span style={{ color: "var(--text-tertiary)" }}>{" · "}{t("platform.quotaResetIn", "resets in {{v}}", { v: it.resetText })}</span>}
               </span>
-            ))}
+              <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, color: col, fontWeight: 650, flexShrink: 0 }}>
+                {it.usedPct != null && it.usedPct >= 85 && WARN_ICON}
+                <span className="num" style={{ fontVariantNumeric: "tabular-nums" }}>{it.usedPct != null ? `${it.usedPct.toFixed(0)}%` : "—"}</span>
+                {i === 0 && refreshBtn}
+              </span>
+            </span>
+            <Bar pct={it.usedPct ?? 0} color={col} testId={i === 0 ? "row-quota-bar" : undefined} />
           </span>
-        )}
-      </span>
+        );
+      })}
     </span>
   );
 }

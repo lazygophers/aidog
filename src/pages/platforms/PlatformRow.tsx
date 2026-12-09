@@ -57,7 +57,7 @@ export function PlatformRowCols({ t, riseDelay, byPlatform }: { t: TFunction; ri
       <span /><span>{byPlatform ? t("group.col.groupLp", "Group · L") : t("group.col.orderLp", "Order · L")}</span>
       <span>{t("platform.col.name", "Platform")}</span>
       <span className="prow2-metrics">
-        <span>{t("platform.col.quotaTight", "Quota · tightest window")}</span>
+        <span>{t("platform.col.quota", "Quota")}</span>
         <span>{t("platform.col.rate", "Rate limit · used / cap")}</span>
         <span>{t("platform.col.peak", "Peak · 24 h")}</span>
       </span>
@@ -390,7 +390,7 @@ export function PlatformRow({
         {/* 列 4：额度 / 限频 / 高峰期（≤1360px 折到第二行，自带小标题） */}
         <span className="prow2-metrics">
           <span className="prow2-m"><span className="prow2-cap">{t("platform.col.quota", "Quota")}</span>
-            <QuotaCell items={quotaItems} t={t} manualRemainingTestId={manualRemainingMain} /></span>
+            <QuotaCell items={quotaItems} t={t} manualRemainingTestId={manualRemainingMain} refreshBtn={refreshBtn} /></span>
           <span className="prow2-m"><span className="prow2-cap">{t("platform.col.rate", "Rate limit · used / cap")}</span>
             <RateCell limits={rlBase} occ={live.occ} health={live.health} t={t} /></span>
           <span className="prow2-m"><span className="prow2-cap">{t("platform.col.peak", "Peak · 24 h")}</span>
@@ -429,6 +429,12 @@ export function PlatformRow({
               transform: enabled ? "translateX(14px)" : undefined, transition: "transform .18s, background .18s", display: "block",
             }} />
           </button>
+          {onDetail && <button type="button" className="ripple" data-testid="row-detail-button"
+            aria-label={t("platform.detailHint", "View platform details")} title={t("platform.detailHint", "View platform details")} style={iconBtn({ border: "1px solid var(--border)" })} onClick={() => onDetail(p)}>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
+              <circle cx="7" cy="7" r="5.2" /><path d="M7 6.4v3.2M7 4.5h.01" />
+            </svg>
+          </button>}
           <button type="button" className="ripple" data-testid="row-edit" title={t("action.edit", "Edit")} style={iconBtn({ border: "1px solid var(--border)" })} onClick={() => onEdit?.(p)}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9.8 1.8l2.4 2.4L5 11.4l-3 .6.6-3z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
           </button>
@@ -453,13 +459,6 @@ export function PlatformRow({
               <span data-testid="row-today-cost" className="num" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>{u ? formatMoney(u.today_cost) : "—"}</span>
             </span>
             <span className="prow2-dact">
-              {refreshBtn}
-              {onDetail && <button type="button" className="ripple" data-testid="row-detail-button"
-                aria-label={t("platform.detailHint", "View platform details")} title={t("platform.detailHint", "View platform details")} style={iconBtn({ border: "1px solid var(--border)" })} onClick={() => onDetail(p)}>
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
-                  <circle cx="7" cy="7" r="5.2" /><path d="M7 6.4v3.2M7 4.5h.01" />
-                </svg>
-              </button>}
               {menuNode}
             </span>
           </div>
