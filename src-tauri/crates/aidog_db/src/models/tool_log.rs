@@ -40,6 +40,32 @@ pub struct ToolLogFilter {
     pub tool: Option<String>,
     pub trigger: Option<String>,
     pub group_name: Option<String>,
+    /// 起始时间（毫秒 Unix，含）。
+    #[serde(default)]
+    #[ts(optional, type = "number | null")]
+    pub time_start: Option<i64>,
+    /// 结束时间（毫秒 Unix，含）。
+    #[serde(default)]
+    #[ts(optional, type = "number | null")]
+    pub time_end: Option<i64>,
+    /// `Some(true)` 仅成功 / `Some(false)` 仅失败 / `None` 全部。
+    #[serde(default)]
+    #[ts(optional, type = "boolean | null")]
+    pub success: Option<bool>,
+}
+
+/// 工具日志统计（`tool_log_stats`）：「今日」= 本地时区当日 0 点起；`total` 为全部时间。
+/// 三个计数都先过 filter 里的 tool / trigger / group_name / success 筛选（time_start / time_end 不参与，
+/// 因为「今日」自带时间窗）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct ToolLogStats {
+    #[ts(type = "number")]
+    pub today_calls: i64,
+    #[ts(type = "number")]
+    pub today_failed: i64,
+    #[ts(type = "number")]
+    pub total: i64,
 }
 
 /// 分页结果。

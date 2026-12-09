@@ -207,6 +207,7 @@ rpc_routes! {
     readonly aidog_core::mcp_tools::mcp_tools_settings_get,
     readonly aidog_core::proxy_cmd::tool_log::tool_log_list,
     readonly aidog_core::proxy_cmd::tool_log::tool_log_get,
+    readonly aidog_core::proxy_cmd::tool_log::tool_log_stats,
     readonly aidog_core::proxy_cmd::tool_log::tool_log_retention_get,
     mutating aidog_core::proxy_cmd::tool_log::tool_log_retention_set,
     mutating aidog_core::kernel_settings::api_test_send,

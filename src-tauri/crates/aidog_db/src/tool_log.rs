@@ -1,6 +1,6 @@
 //! 工具日志读写（log.db，与 api_call_log 同库同 handle）。
 
-use crate::models::{ToolLog, ToolLogFilter, ToolLogPage};
+use crate::models::{ToolLog, ToolLogFilter, ToolLogPage, ToolLogStats};
 use crate::{Db, now, retention_cutoff};
 use rusqlite::{params, params_from_iter, types::Value};
 
@@ -71,6 +71,18 @@ pub fn list_tool_logs<'a>(
                 args.push(Value::Text(v.clone()));
             }
         }
+        if let Some(ts) = filter.time_start {
+            conds.push("created_at >= ?".to_string());
+            args.push(Value::Integer(ts));
+        }
+        if let Some(te) = filter.time_end {
+            conds.push("created_at <= ?".to_string());
+            args.push(Value::Integer(te));
+        }
+        if let Some(ok) = filter.success {
+            conds.push("success = ?".to_string());
+            args.push(Value::Integer(ok as i64));
+        }
         let wh = if conds.is_empty() { String::new() } else { format!(" WHERE {}", conds.join(" AND ")) };
         db.call_read_proxy_log_traced(None, __db_caller, move |conn| {
             let total: i64 = conn.query_row(
@@ -88,6 +100,45 @@ pub fn list_tool_logs<'a>(
                 .query_map(params_from_iter(a.iter()), map_row)?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok(ToolLogPage { total, rows })
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// 统计：今日调用 / 今日失败 / 全部。`today_start_ms` 由调用方按本地时区算出。
+/// 筛选只取 tool / trigger / group_name（time_* / success 不参与：今日自带窗口，失败数单独计）。
+#[track_caller]
+pub fn tool_log_stats<'a>(
+    db: &'a Db,
+    filter: &'a ToolLogFilter,
+    today_start_ms: i64,
+) -> impl std::future::Future<Output = Result<ToolLogStats, String>> + 'a {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        let mut conds = Vec::new();
+        let mut args: Vec<Value> = Vec::new();
+        for (col, v) in [
+            ("tool", &filter.tool),
+            ("trigger", &filter.trigger),
+            ("group_name", &filter.group_name),
+        ] {
+            if let Some(v) = v.as_ref().filter(|s| !s.is_empty()) {
+                conds.push(format!("{col} = ?"));
+                args.push(Value::Text(v.clone()));
+            }
+        }
+        let wh = if conds.is_empty() { String::new() } else { format!(" WHERE {}", conds.join(" AND ")) };
+        args.insert(0, Value::Integer(today_start_ms));
+        db.call_read_proxy_log_traced(None, __db_caller, move |conn| {
+            conn.query_row(
+                &format!(
+                    "SELECT COALESCE(SUM(created_at >= ?1), 0), \
+                     COALESCE(SUM(created_at >= ?1 AND success = 0), 0), COUNT(*) FROM tool_log{wh}"
+                ),
+                params_from_iter(args.iter()),
+                |r| Ok(ToolLogStats { today_calls: r.get(0)?, today_failed: r.get(1)?, total: r.get(2)? }),
+            )
         })
         .await
         .map_err(|e| e.to_string())

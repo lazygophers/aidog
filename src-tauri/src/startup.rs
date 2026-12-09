@@ -174,6 +174,7 @@ pub fn run() {
             aidog_core::mcp_tools::mcp_tools_settings_get,
             aidog_core::proxy_cmd::tool_log::tool_log_list,
             aidog_core::proxy_cmd::tool_log::tool_log_get,
+            aidog_core::proxy_cmd::tool_log::tool_log_stats,
             aidog_core::proxy_cmd::tool_log::tool_log_retention_get,
             aidog_core::proxy_cmd::tool_log::tool_log_retention_set,
             aidog_core::kernel_settings::api_test_send,
