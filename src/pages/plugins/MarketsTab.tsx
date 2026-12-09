@@ -8,6 +8,7 @@ import { SectionHead, TableWrap, Tag } from "../../components/stats/insight";
 import "./pl.css";
 import { marketErrorText, pluginMarketApi, type MarketPluginRow, type PluginMarket } from "../../services/api/pluginMarket";
 import { pickLocalized } from "../../utils/localizedText";
+import { formatRelativeTime } from "../../utils/formatters";
 import { MarketPluginList } from "./MarketPluginList";
 import { marketDisplayName } from "./marketUtil";
 
@@ -160,7 +161,11 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
                       {m.plugin_count !== null ? <span data-testid={`market-count-${m.id}`} title={t("plugins.market.pluginCount", { count: m.plugin_count })}>{m.plugin_count}</span> : <span className="wb-dim">—</span>}
                     </td>
                     <td>
-                      {m.offline ? <Tag tone="wr"><span data-testid={`market-offline-${m.id}`}>{t("plugins.market.offlineBadge", "Offline, may be outdated")}</span></Tag> : <span className="wb-dim">—</span>}
+                      {m.offline && <Tag tone="wr"><span data-testid={`market-offline-${m.id}`}>{t("plugins.market.offlineBadge", "Offline, may be outdated")}</span></Tag>}
+                      {m.offline && m.refreshed_at ? " " : null}
+                      {m.refreshed_at || !m.offline
+                        ? <span className={m.refreshed_at ? undefined : "wb-dim"} data-testid={`market-refreshed-${m.id}`} data-at={m.refreshed_at ?? ""} title={m.refreshed_at ? new Date(m.refreshed_at).toLocaleString() : undefined}>{m.refreshed_at ? formatRelativeTime(m.refreshed_at) : "—"}</span>
+                        : null}
                     </td>
                     <td className="r">
                       <span className="wb-act">
