@@ -84,12 +84,16 @@ export function ToolLog() {
   const [days, setDays] = useState("");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  // 读数条：各工具 / 触发方累计条数（list 接口的 total，limit 1）；今日调用 / 失败数没有数据源，显示「—」
+  // 读数条：各工具 / 触发方累计条数（list 接口的 total，limit 1）；今日调用 / 失败数取 tool_log_stats
   const [counts, setCounts] = useState<{ search: number; fetch: number; gateway: number; mcp: number } | null>(null);
+  // 今日调用 / 失败：tool_log_stats（本地时区当日 0 点起）
+  const [today, setToday] = useState<{ calls: number; failed: number } | null>(null);
+  const [timeFilter, setTimeFilter] = useState<"" | "today">("");
 
   useEffect(() => {
     let cancelled = false;
     toolLogApi.retentionGet().then((d) => { if (!cancelled) setDays(String(d)); }).catch(() => {});
+    toolLogApi.stats().then((s) => { if (!cancelled) setToday({ calls: s.today_calls, failed: s.today_failed }); }).catch(() => {});
     const f = (o: Partial<ToolLogFilter>): ToolLogFilter => ({ tool: null, trigger: null, group_name: null, ...o });
     Promise.all([
       toolLogApi.list(f({ tool: "web_search" }), 1, 0),
@@ -106,11 +110,12 @@ export function ToolLog() {
     if (tool) filter.tool = tool;
     if (trigger) filter.trigger = trigger;
     if (group.trim()) filter.group_name = group.trim();
+    if (timeFilter === "today") { const d = new Date(); d.setHours(0, 0, 0, 0); filter.time_start = d.getTime(); }
     toolLogApi.list(filter, PAGE_SIZE, offset)
       .then((p) => { if (!cancelled) setPage(p); })
       .catch((e) => { if (!cancelled) { setPage({ total: 0, rows: [] }); setError(String(e)); } });
     return () => { cancelled = true; };
-  }, [tool, trigger, group, offset]);
+  }, [tool, trigger, group, timeFilter, offset]);
 
   const onFilter = (set: (v: string) => void) => (v: string) => { set(v); setOffset(0); setOpenId(null); };
 
@@ -134,12 +139,12 @@ export function ToolLog() {
 
   const total = page?.total ?? 0;
   const readouts: Readout[] = [
-    { key: "today", label: t("toolLog.statToday", "Calls today"), value: "—", display: true, testId: "tool-log-ro-today" },
+    { key: "today", label: t("toolLog.statToday", "Calls today"), value: today ? formatNumber(today.calls) : "—", display: true, testId: "tool-log-ro-today" },
     { key: "search", label: t("toolLog.statSearch", "Web search"), value: counts ? formatNumber(counts.search) : "—", display: true },
     { key: "fetch", label: t("toolLog.statFetch", "Web fetch"), value: counts ? formatNumber(counts.fetch) : "—", display: true },
     { key: "gateway", label: t("toolLog.trigger.gateway", "gateway"), value: counts ? formatNumber(counts.gateway) : "—", display: true },
     { key: "mcp", label: t("toolLog.trigger.mcp", "mcp"), value: counts ? formatNumber(counts.mcp) : "—", display: true },
-    { key: "failed", label: t("toolLog.fail", "Failed"), value: "—", display: true, testId: "tool-log-ro-failed" },
+    { key: "failed", label: t("toolLog.fail", "Failed"), value: today ? formatNumber(today.failed) : "—", display: true, tone: today && today.failed > 0 ? "er" : undefined, testId: "tool-log-ro-failed" },
   ];
 
   return (
@@ -178,7 +183,9 @@ export function ToolLog() {
           <option value="">{t("toolLog.allTriggers", "All triggers")}</option>
           {TRIGGERS.map((x) => <option key={x} value={x}>{t(`toolLog.trigger.${x}`, x)}</option>)}
         </select>
-        <select data-testid="tool-log-filter-time" className="ins-in" disabled title="—" defaultValue="today">
+        <select data-testid="tool-log-filter-time" className="ins-in" value={timeFilter}
+          onChange={(e) => { setTimeFilter(e.target.value as "" | "today"); setOffset(0); setOpenId(null); }}>
+          <option value="">{t("requestLog.timeAll", "Any time")}</option>
           <option value="today">{t("stats.today", "Today")}</option>
         </select>
         <input data-testid="tool-log-filter-group" value={group} className="ins-in" style={{ width: 160 }}
