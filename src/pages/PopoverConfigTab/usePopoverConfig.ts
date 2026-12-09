@@ -64,6 +64,7 @@ export interface PopoverConfigData {
   updateItem: (id: string, patch: Partial<PopoverItem>) => void;
   addItem: (type: PopoverItemType) => void;
   setRowCols: (row: number, cols: number) => void;
+  removeRow: (row: number) => void;
   showLayoutHint: () => void;
   handleDragStart: (e: DragStartEvent) => void;
   handleDragOver: (e: DragOverEvent) => void;
@@ -199,6 +200,11 @@ export function usePopoverConfig(): PopoverConfigData {
   const setRowCols = (row: number, cols: number) => {
     const rows = rowGroups.map((_, r) => ({ cols: (r === row ? cols : colsForRow(r)) as 1 | 2 | 3 }));
     persist(config.items, rows);
+  };
+
+  const removeRow = (row: number) => {
+    const rows = rowGroups.map((_, r) => ({ cols: colsForRow(r) as 1 | 2 | 3 })).filter((_, r) => r !== row);
+    persist(config.items.filter((it) => effRow(it) !== row), rows);
   };
 
   const showLayoutHint = () => {
@@ -356,6 +362,7 @@ export function usePopoverConfig(): PopoverConfigData {
     updateItem,
     addItem,
     setRowCols,
+    removeRow,
     showLayoutHint,
     handleDragStart,
     handleDragOver,

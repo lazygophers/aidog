@@ -115,6 +115,13 @@ export function PiSettings() {
     }
   };
 
+  // 设计稿分区顺序：默认 provider 与模型 / 思考 / 网络 / 隐私 / 界面（schema 内顺序不动，这里只重排展示）。
+  const sections = useMemo(() => {
+    const order = ["core", "behavior", "network", "advanced", "ui"];
+    const rank = (id: string) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+    return [...PI_SECTIONS].sort((a, b) => rank(a.id) - rank(b.id));
+  }, []);
+
   const renderSection = (section: (typeof PI_SECTIONS)[number]) => (
     <div>
       {section.fields.map((field) => {
@@ -159,7 +166,7 @@ export function PiSettings() {
         </div>
       ) : (
         <>
-          {PI_SECTIONS.map((section, idx) => (
+          {sections.map((section, idx) => (
             <StSec key={section.id} id={section.id} first={idx === 0} title={t(section.labelKey)}>
               {renderSection(section)}
             </StSec>

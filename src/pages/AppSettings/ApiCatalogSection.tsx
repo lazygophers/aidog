@@ -95,7 +95,8 @@ export function ApiCatalogSection({ refreshKey = 0 }: { refreshKey?: number }) {
         {rows.length === 0 && <div className="st-empty" data-testid="api-catalog-empty">{t("apiCatalog.empty")}</div>}
         {rows.length > 0 && (
           <div className="st-tw">
-            <table className="st-tb">
+            <table className="st-tb st-api">
+              <colgroup><col style={{ width: "32%" }} /><col style={{ width: "16%" }} /><col style={{ width: "16%" }} /><col /></colgroup>
               <thead>
                 <tr><th>{t("st.api.colCommand", "Command")}</th><th>{t("st.api.colCategory", "Category")}</th><th>{t("st.api.colKind", "Kind")}</th><th>{t("apiCatalog.params")}</th></tr>
               </thead>

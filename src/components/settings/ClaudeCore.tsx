@@ -1,4 +1,5 @@
 // Claude Code 设置页「核心」「权限」的业务化控件（J3 设置稿）：努力级别分段、开关带推荐胶囊、数字框带单位、权限模式选择卡。
+import { useState } from "react";
 import type { TFunction } from "i18next";
 import { stableStringify } from "../shared";
 import { Input } from "@/components/ui/input";
@@ -29,9 +30,16 @@ function Rec({ k, cfg, def, t, update, fmt }: { k: string; cfg: Cfg; def: Cfg; t
 /** 设计稿「核心」七行：模型 / 努力级别 / 始终启用思考 / 自动记忆 / 署名 / 清理周期 / 自动更新通道。 */
 export function ClaudeCoreRows({ config, defaultConfig, update, t }: { config: Cfg; defaultConfig: Cfg; update: Update; t: TFunction }) {
   const attr = (config.attribution ?? {}) as Record<string, string>;
-  const setAttr = (field: "commit" | "pr", v: string) => {
-    const next = { ...attr, [field]: v };
-    update("attribution", Object.values(next).some(Boolean) ? next : undefined);
+  const setAttr = (field: "commit" | "pr", v: string) => update("attribution", { ...attr, [field]: v });
+  // 署名三态：缺省（Claude Code 默认署名）/ 隐藏（两项均为空串）/ 自定义（任一项有文本）；自定义态由本地 state 保持，避免清空文本时跳回隐藏。
+  const derived: "default" | "hidden" | "custom" = config.attribution === undefined ? "default" : Object.values(attr).some(Boolean) ? "custom" : "hidden";
+  const [customPick, setCustomPick] = useState(false);
+  const attrMode = customPick ? "custom" : derived;
+  const pickAttr = (m: string) => {
+    setCustomPick(m === "custom");
+    if (m === "default") update("attribution", undefined);
+    else if (m === "hidden") update("attribution", { commit: "", pr: "" });
+    else update("attribution", { commit: attr.commit ?? "", pr: attr.pr ?? "" });
   };
   const days = config.cleanupPeriodDays;
   const rec = (k: string, fmt?: (v: any) => string) => <Rec k={k} cfg={config} def={defaultConfig} t={t} update={update} fmt={fmt} />;
@@ -61,9 +69,21 @@ export function ClaudeCoreRows({ config, defaultConfig, update, t }: { config: C
         <Switch checked={!!config.autoMemoryEnabled} onCheckedChange={(v) => update("autoMemoryEnabled", v || undefined)} aria-label={t("settings.f_autoMemoryEnabled", "Auto memory")} data-testid="claude-memory" />
       </StRow>
       <StRow testId="claude-row-attribution" title={t("settings.f_attribution", "Attribution")} desc={t("st.claude.d_attribution", "How commits and PR descriptions are attributed.")}>
-        <Input style={{ width: 168 }} aria-label={t("settings.attribution.commit", "Commit Author")} placeholder={t("settings.attribution.commit", "Commit Author")} value={attr.commit ?? ""} onChange={(e) => setAttr("commit", e.target.value)} />
-        <Input style={{ width: 168 }} aria-label={t("settings.attribution.pr", "PR Author")} placeholder={t("settings.attribution.pr", "PR Author")} value={attr.pr ?? ""} onChange={(e) => setAttr("pr", e.target.value)} />
+        <Select value={attrMode} onValueChange={pickAttr}>
+          <SelectTrigger style={{ width: 170 }} aria-label={t("settings.f_attribution", "Attribution")} data-testid="claude-attribution-mode"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="default">{t("st.claude.attr.default", "Default attribution")}</SelectItem>
+            <SelectItem value="hidden">{t("st.claude.attr.hidden", "No attribution")}</SelectItem>
+            <SelectItem value="custom">{t("st.claude.attr.custom", "Custom")}</SelectItem>
+          </SelectContent>
+        </Select>
       </StRow>
+      {attrMode === "custom" && (
+        <StRow testId="claude-row-attribution-custom" title={t("st.claude.attr.fields", "Custom attribution")}>
+          <Input style={{ width: 168 }} aria-label={t("settings.attribution.commit", "Commit Author")} placeholder={t("settings.attribution.commit", "Commit Author")} value={attr.commit ?? ""} onChange={(e) => setAttr("commit", e.target.value)} />
+          <Input style={{ width: 168 }} aria-label={t("settings.attribution.pr", "PR Author")} placeholder={t("settings.attribution.pr", "PR Author")} value={attr.pr ?? ""} onChange={(e) => setAttr("pr", e.target.value)} />
+        </StRow>
+      )}
       <StRow testId="claude-row-cleanup" title={t("settings.f_cleanupPeriodDays", "Cleanup period")} desc={t("st.claude.d_cleanup", "Session records older than this many days are cleaned up automatically.")}>
         {rec("cleanupPeriodDays")}
         <Input

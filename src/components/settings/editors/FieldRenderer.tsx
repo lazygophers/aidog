@@ -115,6 +115,23 @@ export function OptionCombobox({ id, value, onChange, options, placeholder }: {
   );
 }
 
+/** 选项显示名：个别键的候选值带说明（Codex 审批 / 沙箱、Pi 思考等级），其余原样显示。 */
+function optLabel(t: ReturnType<typeof useTranslation>["t"], key: string, o: string): string {
+  switch (`${key}.${o}`) {
+    case "approval_policy.untrusted": return t("st.opt.approvalUntrusted", "untrusted · only trusted commands run");
+    case "approval_policy.on-request": return t("st.opt.approvalOnRequest", "on-request · model decides");
+    case "approval_policy.never": return t("st.opt.approvalNever", "never · never ask");
+    case "sandbox_mode.read-only": return t("st.opt.sandboxReadOnly", "Read only");
+    case "sandbox_mode.workspace-write": return t("st.opt.sandboxWorkspace", "Workspace write");
+    case "sandbox_mode.danger-full-access": return t("st.opt.sandboxFull", "Full access");
+    case "defaultThinkingLevel.off": return t("st.opt.thinkOff", "Off");
+    case "defaultThinkingLevel.low": return t("st.opt.thinkLow", "Low");
+    case "defaultThinkingLevel.medium": return t("st.opt.thinkMedium", "Medium");
+    case "defaultThinkingLevel.high": return t("st.opt.thinkHigh", "High");
+    default: return o;
+  }
+}
+
 export function FieldRenderer({
   field,
   value,
@@ -159,13 +176,14 @@ export function FieldRenderer({
       return row(<Toggle active={!!value} onChange={(v) => onChange(v || undefined)} />);
 
     case "select":
-      if (keyTitle && (field.options?.length ?? 0) > 0 && (field.options?.length ?? 0) <= 4) {
+      // Codex / Pi 页：候选值不超过 7 个且显示名都短（≤ 9 字符）画分段控件，其余下拉。
+      if (keyTitle && (field.options?.length ?? 0) > 0 && (field.options?.length ?? 0) <= 7 && (field.options ?? []).every((o) => optLabel(t, field.key, o).length <= 9)) {
         return row(
           <StSeg
             value={value ?? ""}
             onChange={(v) => onChange(v === value ? undefined : v)}
             label={field.key}
-            options={(field.options ?? []).map((o) => ({ id: o, label: o, testId: `seg-${field.key}-${o}` }))}
+            options={(field.options ?? []).map((o) => ({ id: o, label: optLabel(t, field.key, o), testId: `seg-${field.key}-${o}` }))}
           />,
         );
       }
@@ -176,7 +194,7 @@ export function FieldRenderer({
             <SelectItem value="__none__">—</SelectItem>
             {field.options?.map((opt) => (
               <SelectItem key={opt} value={opt}>
-                {opt}
+                {optLabel(t, field.key, opt)}
               </SelectItem>
             ))}
           </SelectContent>
