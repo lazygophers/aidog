@@ -22,3 +22,5 @@ README/docs 译本以中文版为结构真值源：en docs 站目录与路由结
 
 - 改导航、路由或新增前端调用的 RPC 命令的批次，同批检查 `.tmp/screenshots-redo/unmatched.log`（未匹配命令清单）是否为空，补 `mocks.mjs`；不留到收尾。
 - 环境变量 `SHOOT_LOCALE` / `SHOOT_OUT` 可截 RTL 与指定目录；`yarn check:docs-drift` 为 EXIT=0 才算截图与界面一致。
+- 前置与用法真值在 `scripts/screenshots/README.md`：跑 `shoot.mjs` 前先起 `yarn dev`（vite 端口 1420）等就绪，脚本自身不起 server。
+- docs-drift 按 git 提交时间比对截图与 src：重拍的截图先 commit 门禁才归零，提交前红不等于真漂移；像素未变的 PNG 重拍字节相同、git 无新提交、提交时间不动，用 `sips -s format png <文件> --out <文件>` 重编码刷新字节再提交（先例：2026-12-09 首页 UI 改版轮同坑重犯 4 次）。
