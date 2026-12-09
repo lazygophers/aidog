@@ -21,7 +21,8 @@ import {
 } from "../services/api";
 import type { NavContext } from "../components/Sidebar";
 import { formatNumber, formatMoney, formatPercent, successRate } from "../utils/formatters";
-import { InsightPage, PageHead, Seg, Readouts, SectionHead, ShareBar, Pager, FloatNotice, TableWrap, type Readout } from "../components/stats/insight";
+import { InsightPage, PageHead, Seg, Readouts, SectionHead, ShareBar, Pager, FloatNotice, TableWrap, HeadBtn, MoreMenu, Ico, compactParts, type MoreItem, type Readout } from "../components/stats/insight";
+import { TrendChart } from "../components/stats/TrendChart";
 import { buildResumeCommand } from "../domains/groups";
 import { getProtocolSearchTermsMap } from "../domains/platforms/defaults";
 import { ClientFilterSelect } from "../components/stats/ClientFilterSelect";
@@ -38,7 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DonutChart, LineChart, StackedBarChart, HourHeatmap, DimensionHeatmap, GaugeChart, ScatterChart, bucketMs, formatTimeTick, seriesColor, type GaugeTrendPoint } from "@/components/charts";
+import { DonutChart, LineChart, HourHeatmap, DimensionHeatmap, GaugeChart, ScatterChart, bucketMs, formatTimeTick, seriesColor, type GaugeTrendPoint } from "@/components/charts";
 import type { ChartConfig } from "@/components/ui/chart";
 import { useDisplayCurrency } from "../utils/displayCurrency";
 import { subscribeTopic, type WsStatus } from "../services/transport";
@@ -47,7 +48,7 @@ import { usePageTab } from "../utils/pageTabs";
 // 桶解析已收编公共层（charts/ticks.ts）；re-export 维持 Stats.test.ts 既有导入路径。
 export { bucketMs };
 
-type TimePreset = "today" | "7d" | "30d";
+type TimePreset = "today" | "7d" | "14d" | "30d";
 
 function getTimeRange(preset: TimePreset): { start: number; end: number } {
   const now = new Date();
@@ -59,6 +60,10 @@ function getTimeRange(preset: TimePreset): { start: number; end: number } {
     }
     case "7d": {
       const s = new Date(now); s.setDate(s.getDate() - 7);
+      return { start: ms(s), end: ms(now) };
+    }
+    case "14d": {
+      const s = new Date(now); s.setDate(s.getDate() - 14);
       return { start: ms(s), end: ms(now) };
     }
     case "30d": {
@@ -271,11 +276,12 @@ function ArrowDown({ size = 11, color = "currentColor" }: { size?: number; color
 // ── 排序 ──
 type SortKey =
   | "name" | "total_requests" | "success_count" | "success_rate" | "input_tokens"
-  | "output_tokens" | "cache_tokens" | "cache_rate" | "avg_duration_ms" | "total_cost";
+  | "output_tokens" | "cache_tokens" | "total_tokens" | "cache_rate" | "avg_duration_ms" | "total_cost";
 type SortDir = "asc" | "desc";
 
 // 维度行排序取值：success_rate 为派生值（后端无此字段），其余直取列
 export function dimSortValue(d: DimensionEntry, key: Exclude<SortKey, "name">): number {
+  if (key === "total_tokens") return d.input_tokens + d.output_tokens + d.cache_tokens;
   return key === "success_rate" ? successRate(d.success_count, d.total_requests) : d[key];
 }
 
@@ -286,6 +292,8 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
   const { t } = useTranslation();
   const [data, setData] = useState<StatsResult | null>(null);
   const [prevOverview, setPrevOverview] = useState<StatsOverview | null>(null);
+  // 上一周期逐桶请求量（趋势图虚线）：today 取昨日全天，其余取上一等长窗口
+  const [prevBuckets, setPrevBuckets] = useState<StatsBucket[]>([]);
   const [loading, setLoading] = useState(true);
   const [preset, setPreset] = useState<TimePreset>("today");
   const [granularity, setGranularity] = useState<"daily" | "hourly">("hourly");
@@ -299,7 +307,7 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
   const [groupBy, setGroupBy] = useState<"platform" | "model" | "group" | "client">("platform");
   // 时间序列拆分维度：独立于全页 groupBy（占比/排行/热力仍跟 groupBy）；「总计」不传 series_by，
   // 后端返空 series → buildTrendChartData 回落 buckets 总量单线。默认总计，不持久化（2026-09-27 拍板）。
-  const [trendBy, setTrendBy] = useState<"total" | "platform" | "model" | "group">("total");
+  const [trendBy, setTrendBy] = useState<"total" | "platform" | "model" | "group">("platform");
   const [filterGroup, setFilterGroup] = useState(initialFilter?.groupKey ?? "");
   // 模型筛选也吃导航上下文（首页「按模型」行下钻，home-model-stats spec §3）。
   const [filterModel, setFilterModel] = useState(initialFilter?.model ?? "");
@@ -426,6 +434,12 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
         statsApi.query({ ...base, start: prevR.start, end: prevR.end }).catch(() => null),
       ]);
       setPrevOverview(prev?.overview ?? null);
+      if (preset === "today") {
+        const full = await statsApi.query({ ...base, start: range.start - 24 * 3600_000, end: range.start }).catch(() => null);
+        setPrevBuckets(full?.buckets ?? []);
+      } else {
+        setPrevBuckets(prev?.buckets ?? []);
+      }
 
       // ── 自动降级粒度 ──
       // hourly/daily 走聚合表（agg）；minute/5min 走 proxy_log。聚合表稀疏（hourly 非空桶 < 4）时
@@ -630,39 +644,60 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
   };
   const tokenTotal = overview ? overview.total_input_tokens + overview.total_output_tokens + overview.total_cache_tokens : 0;
   const prevTokenTotal = prevOverview ? prevOverview.total_input_tokens + prevOverview.total_output_tokens + prevOverview.total_cache_tokens : 0;
+  const ptDelta = (cur: number, prev: number): Pick<Readout, "delta" | "deltaTone" | "deltaTitle"> => {
+    if (!prevOverview) return {};
+    const d = cur - prev;
+    if (Math.abs(d) < 0.05) return {};
+    return { delta: `${d > 0 ? "↑" : "↓"} ${Math.abs(d).toFixed(1)} pt`, deltaTone: d > 0 ? "up" : "dn", deltaTitle: t("stats.vsPrevPeriod", "vs previous period") };
+  };
+  const tokParts = compactParts(tokenTotal);
   const readouts: Readout[] = overview ? [
-    { key: "req", label: t("stats.totalRequests", "Total Requests"), value: formatNumber(overview.total_requests), display: true, testId: "stats-ro-requests", ...deltaProps(overview.total_requests, prevOverview?.total_requests ?? 0) },
+    { key: "req", label: t("stats.totalRequests", "Total Requests"), value: overview.total_requests.toLocaleString("en-US"), display: true, testId: "stats-ro-requests", ...deltaProps(overview.total_requests, prevOverview?.total_requests ?? 0) },
     {
-      key: "tok", label: t("stats.totalTokens", "Total Tokens"), value: formatNumber(tokenTotal), display: true, testId: "stats-ro-tokens",
+      key: "tok", label: t("stats.totalTokens", "Total Tokens"), value: tokParts.value, unit: tokParts.unit, display: true, testId: "stats-ro-tokens",
       title: `${t("stats.inputTokens", "Input Tokens")} ${formatNumber(overview.total_input_tokens)} · ${t("stats.outputTokens", "Output Tokens")} ${formatNumber(overview.total_output_tokens)} · ${t("stats.cacheTokens", "Cache Tokens")} ${formatNumber(overview.total_cache_tokens)}`,
-      sub: `${formatNumber(overview.total_input_tokens)} / ${formatNumber(overview.total_output_tokens)} / ${formatNumber(overview.total_cache_tokens)}`,
       ...deltaProps(tokenTotal, prevTokenTotal),
     },
-    { key: "cost", label: t("stats.totalCost", "Total Cost"), value: formatMoney(overview.total_cost), display: true, tone: costLevel(overview.total_cost) === "danger" ? "er" : undefined, sub: t("stats.costNote", "Reference cost, not actual charges"), testId: "stats-ro-cost", ...deltaProps(overview.total_cost, prevOverview?.total_cost ?? 0, true) },
-    { key: "sr", label: t("stats.successRate", "Success Rate"), value: curSuccessRate.toFixed(1), unit: "%", display: true, tone: successRateLevel(curSuccessRate, overview.total_requests) === "danger" ? "er" : undefined, testId: "stats-ro-success", ...deltaProps(curSuccessRate, prevOverview?.success_rate ?? 0) },
-    { key: "lat", label: t("stats.avgLatency", "Avg Latency"), value: overview.avg_duration_ms.toFixed(0), unit: "ms", display: true, testId: "stats-ro-latency", ...deltaProps(overview.avg_duration_ms, prevOverview?.avg_duration_ms ?? 0, true) },
-    { key: "cr", label: t("stats.cacheRate", "Cache Rate"), value: overview.cache_rate.toFixed(1), unit: "%", display: true, testId: "stats-ro-cache", ...deltaProps(overview.cache_rate, prevOverview?.cache_rate ?? 0) },
+    { key: "cost", label: `${t("stats.totalCost", "Total Cost")} · ${t("stats.costRefShort", "reference")}`, value: formatMoney(overview.total_cost), display: true, title: t("stats.costNote", "Reference cost, not actual charges"), testId: "stats-ro-cost", ...deltaProps(overview.total_cost, prevOverview?.total_cost ?? 0, true) },
+    { key: "sr", label: t("stats.successRate", "Success Rate"), value: curSuccessRate.toFixed(1), unit: "%", display: true, tone: successRateLevel(curSuccessRate, overview.total_requests) === "danger" ? "er" : undefined, testId: "stats-ro-success", ...ptDelta(curSuccessRate, prevOverview?.success_rate ?? 0) },
+    // 首字延迟没有数据源（统计结果只有总耗时）：显示「—」，不拿平均耗时顶替
+    { key: "lat", label: t("stats.avgTtft", "Avg first-token latency"), value: "—", unit: "ms", display: true, testId: "stats-ro-latency" },
+    { key: "cr", label: t("stats.cacheRate", "Cache Rate"), value: overview.cache_rate.toFixed(1), unit: "%", display: true, testId: "stats-ro-cache", ...ptDelta(overview.cache_rate, prevOverview?.cache_rate ?? 0) },
   ] : [];
+
+  // 趋势图输入：序列（按总量降序）+ 上一周期折线 + 横轴窗口
+  const trendRange = getTimeRange(preset);
+  const midnight = new Date(trendRange.end).setHours(0, 0, 0, 0);
+  const trendDomain: [number, number] = preset === "today" ? [midnight, midnight + 24 * 3600_000] : [trendRange.start, trendRange.end];
+  const trendBucketMs = effectiveGran === "minute" ? 60_000 : effectiveGran === "5min" ? 300_000 : effectiveGran === "hourly" ? 3600_000 : 86_400_000;
+  const trendSeries = trend.multi ? Object.entries(trend.config).map(([key, v]) => ({ key, label: String(v.label) })) : [{ key: "v", label: String(trend.config.v?.label ?? "") }];
+  const prevShift = preset === "today" ? 24 * 3600_000 : trendRange.end - trendRange.start;
+  const prevLine = prevBuckets.map((b) => ({ x: bucketMs(b.time_bucket) + prevShift, v: b.total_requests }));
+  const moreItems: MoreItem[] = [
+    { key: "total", label: t("stats.trendTotal", "Total"), onSelect: () => setTrendBy("total"), testId: "stats-trend-total" },
+    { key: "view", label: trendStacked ? t("stats.viewLine", "Lines") : t("stats.viewStacked", "Stacked"), onSelect: () => setTrendStacked((v) => !v), testId: "stats-view-toggle" },
+  ];
 
   return (
     <InsightPage testId="stats-page" flat>
-      <PageHead title={t("page.stats", "Usage Statistics")} sub={t("stats.desc", "View request volume and token usage by platform, group, and model")}>
+      <PageHead title={t("nav.stats", "Statistics")} sub={t("stats.descFull", "View request volume and token usage by platform, group, model and client; stats accumulate independently of the request log switch.")}>
         <Seg
           label={t("page.stats", "Usage Statistics")}
           value={preset}
           onChange={changePreset}
-          options={(["today", "7d", "30d"] as TimePreset[]).map((p) => ({ id: p, label: t(`stats.${p}`, p === "today" ? "Today" : p === "7d" ? "Last 7d" : "Last 30d"), testId: `stats-range-${p}` }))}
+          options={(["today", "7d", "14d", "30d"] as TimePreset[]).map((p) => ({ id: p, label: t(`stats.${p}`, p === "today" ? "Today" : p === "7d" ? "Last 7d" : p === "14d" ? "Last 14d" : "Last 30d"), testId: `stats-range-${p}` }))}
         />
-        <button type="button" className="ins-btn g" data-testid="stats-rebuild" disabled={rebuilding} title={t("stats.rebuildHint", "Rebuild aggregated stats from request logs")} onClick={() => void rebuild()}>
+        <HeadBtn icon="refresh" data-testid="stats-rebuild" disabled={rebuilding} title={t("stats.rebuildHint", "Rebuild aggregated stats from request logs")} onClick={() => void rebuild()}>
           {t("stats.rebuild", "Rebuild stats from logs")}
-        </button>
+        </HeadBtn>
+        <MoreMenu label={t("logs.more", "More")} testId="stats-more" items={moreItems} />
       </PageHead>
 
       {/* Filters */}
       <div className="ins-fb" data-testid="stats-filters">
         <Select value={granularity} onValueChange={v => setGranularity(v as "daily" | "hourly")}>
-          <SelectTrigger style={{ fontSize: 14, width: 150, height: 34 }} aria-label={t("stats.granularityLabel", "Granularity")}>
-            <SelectValue />
+          <SelectTrigger style={{ fontSize: 14, width: 168, height: 34 }} aria-label={t("stats.granularityLabel", "Granularity")}>
+            <SelectValue>{t("stats.granularityLabel", "Granularity")}: {granLabel(effectiveGran, effectiveGran !== granularity, t)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="daily">{t("stats.daily", "Daily")}</SelectItem>
@@ -676,7 +711,7 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
           onChange={setFilterClients}
         />
         <FilterDropdown
-          width={140}
+          width={112}
           value={filterGroup}
           onChange={setFilterGroup}
           allLabel={t("stats.allGroups", "All Groups")}
@@ -689,7 +724,7 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
           emptyLabel={t("stats.noMatch", "No match")}
         />
         <FilterDropdown
-          width={140}
+          width={112}
           value={filterPlatform}
           onChange={setFilterPlatform}
           allLabel={t("stats.allPlatforms", "All Platforms")}
@@ -699,7 +734,7 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
           emptyLabel={t("stats.noMatch", "No match")}
         />
         <FilterDropdown
-          width={170}
+          width={130}
           value={filterModel}
           onChange={setFilterModel}
           allLabel={t("stats.allModels", "All Models")}
@@ -708,12 +743,10 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
           emptyLabel={t("stats.noMatch", "No match")}
         />
         <button type="button" className="ins-chip" aria-pressed={filterCodingPlan} data-testid="stats-filter-coding" onClick={() => setFilterCodingPlan(v => !v)}>
-          {t("stats.codingPlanOnly", "Coding Plan only")}
+          <Ico name="bolt" size={14} />{t("stats.codingPlanOnly", "Coding Plan only")}
         </button>
         <span className="gap" />
-        {(effectiveGran === "minute" || effectiveGran === "5min") && (
-          <span className="hint">{t("stats.fineGranHint", "Minute-level data comes from request logs and is only available short-term (limited by log retention)")}</span>
-        )}
+        <span className="hint">{t("stats.fineGranShort", "Minute-level data comes from request logs; short-term only")}</span>
       </div>
 
       {loading ? (
@@ -748,70 +781,78 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
                         </span>
                       )}
                     </>}
-                    right={<>
+                    right={
                       <Seg
                         label={t("stats.trendSplit", "Split by")}
-                        value={trendBy}
+                        value={trendBy === "total" ? "platform" : trendBy}
                         onChange={setTrendBy}
                         options={[
-                          { id: "total", label: t("stats.trendTotal", "Total"), testId: "stats-trend-total" },
                           { id: "platform", label: t("stats.byPlatform", "By Platform"), testId: "stats-trend-platform" },
                           { id: "group", label: t("stats.byGroup", "By Group"), testId: "stats-trend-group" },
                           { id: "model", label: t("stats.byModel", "By Model"), testId: "stats-trend-model" },
                         ]}
                       />
-                      <Seg
-                        label={t("stats.viewMode", "View")}
-                        value={trendStacked ? "bar" : "line"}
-                        onChange={(v) => setTrendStacked(v === "bar")}
-                        options={[
-                          { id: "bar", label: t("stats.viewStacked", "Stacked"), testId: "stats-view-stacked" },
-                          { id: "line", label: t("stats.viewLine", "Lines"), testId: "stats-view-line" },
-                        ]}
-                      />
-                    </>}
+                    }
                   />
                   {trendStacked ? (
-                    <StackedBarChart config={trend.config} data={trendRows} xKey="name" valueFormat={formatNumber} height={260} />
+                    <TrendChart
+                      testId="stats-trend-chart"
+                      rows={trendRows as never}
+                      series={trendSeries}
+                      prev={prevLine}
+                      domain={trendDomain}
+                      bucketMs={trendBucketMs}
+                      nowMs={preset === "today" ? Date.now() : undefined}
+                      nowLabel={preset === "today" ? `${t("stats.nowMark", "Now")} ${new Date().toTimeString().slice(0, 5)}` : undefined}
+                      prevLabel={preset === "today" ? t("stats.yesterdayAll", "Yesterday") : t("stats.prevPeriod", "Previous period")}
+                      otherLabel={(n) => t("stats.otherN", "Other {{n}}", { n })}
+                      tickLabel={(x) => (trendBucketMs === 3600_000 && trendSpanMs <= 48 * 3600_000 ? String(new Date(x).getHours()).padStart(2, "0") : formatTimeTick(x, trendSpanMs))}
+                      valueFormat={formatNumber}
+                    />
                   ) : (
-                    <LineChart config={trend.config} data={trend.rows} valueFormat={formatNumber} height={260} />
-                  )}
-                  {trend.multi && (
-                    <div className="ins-leg">
-                      {Object.entries(trend.config).map(([k, v], i) => (
-                        <span key={k}><i style={{ background: seriesColor(i) }} />{String(v.label)}</span>
-                      ))}
-                    </div>
+                    <>
+                      <LineChart config={trend.config} data={trend.rows} valueFormat={formatNumber} height={260} />
+                      {trend.multi && (
+                        <div className="ins-leg">
+                          {Object.entries(trend.config).map(([k, v], i) => (
+                            <span key={k}><i style={{ background: seriesColor(i) }} />{String(v.label)}</span>
+                          ))}
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
                 <div className="vl" />
                 <div className="rc" data-testid="stats-side">
-                  <SectionHead title={t("stats.latencyTitle", "Latency")} hint={t("stats.avgLatency", "Avg Latency")} />
+                  <SectionHead title={t("stats.latencyTitle", "Latency")} hint={t("stats.ttftNote", "First-token latency")} />
                   <div style={{ display: "flex", gap: 22, alignItems: "baseline" }}>
                     <div>
                       <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>P50</small>
-                      <div className="num" data-testid="stats-latency-p50" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>—</div>
+                      <div className="num" data-testid="stats-latency-p50" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>—<span style={{ fontSize: 14, color: "var(--muted-foreground)", marginInlineStart: 3 }}>ms</span></div>
                     </div>
                     <div>
                       <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>P95</small>
-                      <div className="num" data-testid="stats-latency-p95" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>—</div>
-                    </div>
-                    <div>
-                      <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>{t("stats.avgLatency", "Avg Latency")}</small>
-                      <div className="num" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>{overview.avg_duration_ms.toFixed(0)}<span style={{ fontSize: 14, color: "var(--muted-foreground)", marginInlineStart: 3 }}>ms</span></div>
+                      <div className="num" data-testid="stats-latency-p95" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>—<span style={{ fontSize: 14, color: "var(--muted-foreground)", marginInlineStart: 3 }}>ms</span></div>
                     </div>
                   </div>
                   <div style={{ marginTop: 8 }}>
                     <LineChart mini config={latencyConfig} data={latencySeries} height={44} />
+                    <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}><span>{t("stats.avgLatency", "Avg Latency")}</span> {overview.avg_duration_ms.toFixed(0)} ms</small>
                   </div>
                   <div style={{ marginTop: 22 }}>
                     <SectionHead
                       title={t("stats.errors", "Errors")}
                       hint={t("stats.errorsSummary", "{{count}} in total · {{pct}}% of requests", { count: errorCount, pct: overview.total_requests > 0 ? ((errorCount / overview.total_requests) * 100).toFixed(1) : "0.0" })}
                     />
-                    <div className="ins-lt" style={{ display: "grid", gridTemplateColumns: "1fr auto", fontSize: 14, color: "var(--ins-tx2)" }} data-testid="stats-error-breakdown">
-                      <span style={{ lineHeight: "38px" }}>{t("stats.errorBreakdown", "By status code")}</span>
-                      <span className="num" style={{ lineHeight: "38px", fontWeight: 600 }}>—</span>
+                    {/* 状态码分布没有数据源：四行占位显示「—」 */}
+                    <div data-testid="stats-error-breakdown">
+                      {[["429", t("stats.err429", "429 Rate limited"), "var(--warn)"], ["5xx", t("stats.err5xx", "502 / 503 Upstream errors"), "var(--err)"], ["499", t("stats.err499", "499 Client aborted"), "var(--accent)"], ["etc", t("stats.errOther", "Other"), "var(--muted-foreground)"]].map(([k, label, color]) => (
+                        <div className="ins-eb" key={k}>
+                          <span>{label}</span>
+                          <span className="ins-bar" style={{ width: 110, minWidth: 0 }}><i style={{ width: 0, background: color }} /></span>
+                          <span className="num n">—</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -1051,12 +1092,10 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
                     <SortableTh label={t("stats.dimName", "Name")} col="name" align="left" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                     <SortableTh label={t("stats.requests", "Requests")} col="total_requests" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                     <th className="r hide2">{t("stats.requestShare", "Request share")}</th>
-                    <SortableTh label={t("stats.inputTokens", "Input Tokens")} col="input_tokens" className="hide2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-                    <SortableTh label={t("stats.outputTokens", "Output Tokens")} col="output_tokens" className="hide2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-                    <SortableTh label={t("stats.cacheTokens", "Cache Tokens")} col="cache_tokens" className="hide2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
+                    <SortableTh label={t("stats.tokenCol", "Token")} col="total_tokens" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                     <SortableTh label={t("stats.successRate", "Success Rate")} col="success_rate" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-                    <SortableTh label={t("stats.avgMs", "Avg Latency")} col="avg_duration_ms" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
-                    <SortableTh label={t("stats.cacheRate", "Cache Rate")} col="cache_rate" className="hide2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
+                    <th className="r hide2">{t("stats.avgTtftShort", "Avg first token")}</th>
+                    <SortableTh label={t("stats.cacheRateShort", "Cache hit")} col="cache_rate" className="hide2" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                     <SortableTh label={t("stats.totalCost", "Total Cost")} col="total_cost" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                     <th className="r">{t("stats.costShare", "Cost share")}</th>
                   </tr>
@@ -1073,11 +1112,9 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
                         <td className="ell" style={{ fontWeight: 500, maxWidth: 220 }}><i className="ins-cdot" style={{ background: seriesColor(idx) }} />{d.name}</td>
                         <td className="r num">{formatNumber(d.total_requests)}</td>
                         <td className="r num hide2">{reqShare.toFixed(1)}%</td>
-                        <td className="r num hide2">{formatNumber(d.input_tokens)}</td>
-                        <td className="r num hide2">{formatNumber(d.output_tokens)}</td>
-                        <td className="r num hide2">{formatNumber(d.cache_tokens)}</td>
+                        <td className="r num" title={`${t("stats.inputTokens", "Input Tokens")} ${formatNumber(d.input_tokens)} · ${t("stats.outputTokens", "Output Tokens")} ${formatNumber(d.output_tokens)} · ${t("stats.cacheTokens", "Cache Tokens")} ${formatNumber(d.cache_tokens)}`}>{formatNumber(d.input_tokens + d.output_tokens + d.cache_tokens)}</td>
                         <td className="r num" data-testid="dim-success-rate" style={{ color: rateColor }} title={`${t("stats.success", "Success")} ${formatNumber(d.success_count)}`}>{formatPercent(rate)}</td>
-                        <td className="r num">{d.avg_duration_ms.toFixed(0)} ms</td>
+                        <td className="r num hide2" style={{ color: "var(--muted-foreground)" }}>—</td>
                         <td className="r num hide2">{d.cache_rate.toFixed(1)}%</td>
                         <td className="r num" style={{ color: levelColor(costLevel(d.total_cost)) }}>{formatMoney(d.total_cost)}</td>
                         <td className="r"><ShareBar pct={costShare} color={seriesColor(idx)} /></td>

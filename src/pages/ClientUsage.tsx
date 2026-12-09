@@ -4,9 +4,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Switch } from "../components/ui/switch";
-import { BarChart, seriesColor } from "../components/charts";
-import { InsightPage, PageHead, Seg, Readouts, SectionHead, ShareBar, FloatNotice, TableWrap, type Readout } from "../components/stats/insight";
-import type { ChartConfig } from "../components/ui/chart";
+import { seriesColor } from "../components/charts";
+import { InsightPage, PageHead, Seg, Readouts, SectionHead, ShareBar, FloatNotice, TableWrap, HeadBtn, Ico, MiniBars, compactParts, type Readout } from "../components/stats/insight";
 import {
   clientUsageApi,
   type ClientUsageModelRow,
@@ -159,21 +158,43 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
 
   // 趋势柱：横轴 = 本地日 MM-DD；calls 与 cost 量纲差一个数量级以上，拆两张图各一组柱。
   const dayLabel = (ms: number) => { const d = new Date(ms); return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  const trendCalls = useMemo(() => trend.map((r) => ({ name: dayLabel(r.dayMs), calls: r.calls })), [trend]);
-  const trendCost = useMemo(() => trend.map((r) => ({ name: dayLabel(r.dayMs), cost: r.cost })), [trend]);
-  const callsConfig: ChartConfig = { calls: { label: t("clientUsage.calls", "Calls"), color: "var(--chart-1)" } };
-  const costConfig: ChartConfig = { cost: { label: t("clientUsage.cost", "Converted cost"), color: "var(--chart-3)" } };
+  const trendCalls = useMemo(() => trend.map((r) => ({ label: dayLabel(r.dayMs), value: r.calls })), [trend]);
+  const trendCost = useMemo(() => trend.map((r) => ({ label: dayLabel(r.dayMs), value: r.cost })), [trend]);
   const totalModelCalls = byModel.reduce((s, r) => s + r.calls, 0);
 
   const imp = status?.import;
   const empty = !summary || summary.calls === 0;
+
+  const showImport = (importing || (imp && imp.callsImported > 0) || (imp && !!imp.error) || (status?.persistedParseErrors ?? 0) > 0 || retention != null);
+  const partial = disabledClients.length > 0 && anyEnabled;
+  const importSpans = (
+    <>
+          {importing && (
+            <span data-testid="import-progress">
+              {t("clientUsage.importing", "Importing: {{done}}/{{total}} files", { done: imp?.filesDone ?? 0, total: imp?.filesTotal ?? 0 })}
+            </span>
+          )}
+          {!importing && imp && imp.callsImported > 0 && (
+            <span data-testid="import-done">
+              {t("clientUsage.importDone", "Last import added {{n}} calls", { n: imp.callsImported })}
+            </span>
+          )}
+          {!!imp?.error && <span className="ins-er" data-testid="import-error">{imp.error}</span>}
+          {(status?.persistedParseErrors ?? 0) > 0 && (
+            <span data-testid="import-persisted-errors">
+              {t("clientUsage.parseErrors", "{{n}} parse errors in total", { n: status?.persistedParseErrors })}
+            </span>
+          )}
+          {retention != null && <span data-testid="client-usage-retention">{t("clientUsage.retentionNote", "Call details are kept for {{days}} days (0 = forever)", { days: retention })}</span>}
+    </>
+  );
 
   const consentBlock = status && (
     <div className="ins-s2" data-testid="consent-panel">
       <SectionHead
         title={t("clientUsage.consentTitle", "Read authorization")}
         hint={t("clientUsage.consentHint", "Clients that are off are never read")}
-        right={<button type="button" className="ins-lnk" data-testid="client-usage-manage" onClick={goSettings}>{t("clientUsage.manageInSettings", "Manage in Settings")}</button>}
+        right={<button type="button" className="ins-lnk" data-testid="client-usage-manage" onClick={goSettings}>{t("clientUsage.authHelp", "Authorization notes")}</button>}
       />
       <div className="ins-consent">
         {CLIENTS.map((c) => {
@@ -199,35 +220,19 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
         })}
       </div>
       {disabledClients.length > 0 && anyEnabled && (
-        <div className="ins-note" style={{ marginTop: 12 }} data-testid="client-usage-partial-hint" data-disabled={disabledClients.map((c) => c.code).join(",")}>
+        <div className="ins-note bar" style={{ marginTop: 12, flexWrap: "wrap" }} data-testid="client-usage-partial-hint" data-disabled={disabledClients.map((c) => c.code).join(",")}>
+          <Ico name="info" />
           <span>
-            {t("clientUsage.partialHint", "Reading not enabled: {{names}}.", { names: disabledClients.map((c) => c.name).join(", ") })}{" "}
+            <b style={{ color: "var(--warn)" }}>{t("clientUsage.partialHint", "Reading not enabled: {{names}}.", { names: disabledClients.map((c) => c.name).join(", ") })}</b>{" "}
             <button type="button" className="ins-lnk" data-testid="client-usage-partial-go" onClick={goSettings}>
               {t("clientUsage.guideGo", "Enable in Settings")}
             </button>
           </span>
+          {showImport && <span style={{ color: "var(--ins-tx2)", display: "inline-flex", gap: 14, flexWrap: "wrap" }} data-testid="import-state">{importSpans}</span>}
         </div>
       )}
-      {(importing || (imp && imp.callsImported > 0) || (imp && !!imp.error) || (status?.persistedParseErrors ?? 0) > 0 || retention != null) && (
-        <div className="ins-note" style={{ marginTop: 8, flexWrap: "wrap", gap: "2px 14px" }} data-testid="import-state">
-          {importing && (
-            <span data-testid="import-progress">
-              {t("clientUsage.importing", "Importing: {{done}}/{{total}} files", { done: imp?.filesDone ?? 0, total: imp?.filesTotal ?? 0 })}
-            </span>
-          )}
-          {!importing && imp && imp.callsImported > 0 && (
-            <span data-testid="import-done">
-              {t("clientUsage.importDone", "Last import added {{n}} calls", { n: imp.callsImported })}
-            </span>
-          )}
-          {!!imp?.error && <span className="ins-er" data-testid="import-error">{imp.error}</span>}
-          {(status?.persistedParseErrors ?? 0) > 0 && (
-            <span data-testid="import-persisted-errors">
-              {t("clientUsage.parseErrors", "{{n}} parse errors in total", { n: status?.persistedParseErrors })}
-            </span>
-          )}
-          {retention != null && <span data-testid="client-usage-retention">{t("clientUsage.retentionNote", "Call details are kept for {{days}} days (0 = forever)", { days: retention })}</span>}
-        </div>
+      {showImport && !partial && (
+        <div className="ins-note" style={{ marginTop: 8, flexWrap: "wrap", gap: "2px 14px" }} data-testid="import-state">{importSpans}</div>
       )}
     </div>
   );
@@ -251,9 +256,9 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
           <input type="date" className="ins-in sm" value={toDate} onChange={(e) => setToDate(e.target.value)} aria-label={t("clientUsage.to", "End date")} data-testid="range-to" />
         </>
       )}
-      <button type="button" className="ins-btn g" data-testid="client-usage-refresh" disabled={importing} onClick={() => void refresh()}>
+      <HeadBtn icon="refresh" data-testid="client-usage-refresh" disabled={importing} onClick={() => void refresh()}>
         {importing ? t("clientUsage.refreshing", "Importing…") : t("clientUsage.refresh", "Refresh Now")}
-      </button>
+      </HeadBtn>
     </>
   );
   const desc = t("clientUsage.desc", "Read local AI coding client session files and convert local usage at official API prices. Data is processed and stored on this machine only.");
@@ -268,7 +273,7 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
     // 四家都未启用：授权块 + 引导卡跳设置子页。
     return (
       <InsightPage testId="client-usage-page" flat>
-        <PageHead title={t("clientUsage.title", "Client Usage")} sub={desc} />
+        <PageHead title={t("nav.clientUsage", "Client Usage")} sub={desc} />
         {consentBlock}
         <div className="ins-s2" data-testid="client-usage-guide">
           <SectionHead title={t("clientUsage.guideTitle", "Client reading is not enabled")} />
@@ -282,20 +287,21 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
     );
   }
 
+  const tok = (n: number) => { const p = compactParts(n); return { value: p.value, unit: p.unit }; };
   const readouts: Readout[] = summary && !empty ? [
-    { key: "calls", label: t("clientUsage.calls", "Calls"), value: formatNumber(summary.calls), display: true, testId: "summary-calls" },
-    { key: "input", label: t("clientUsage.input", "Input"), value: formatNumber(summary.inputTokens), display: true, testId: "summary-input" },
-    { key: "output", label: t("clientUsage.output", "Output"), value: formatNumber(summary.outputTokens), display: true, testId: "summary-output" },
-    { key: "cacheRead", label: t("clientUsage.cacheRead", "Cache read"), value: formatNumber(summary.cacheReadTokens), display: true, testId: "summary-cacheRead" },
-    { key: "cacheWrite", label: t("clientUsage.cacheWrite", "Cache write"), value: formatNumber(summary.cacheWriteTokens), display: true, testId: "summary-cacheWrite" },
-    { key: "reasoning", label: t("clientUsage.reasoning", "Reasoning"), value: formatNumber(summary.reasoningTokens), display: true, testId: "summary-reasoning" },
+    { key: "calls", label: t("clientUsage.calls", "Calls"), ...tok(summary.calls), display: true, testId: "summary-calls" },
+    { key: "input", label: t("clientUsage.input", "Input"), ...tok(summary.inputTokens), display: true, testId: "summary-input" },
+    { key: "output", label: t("clientUsage.output", "Output"), ...tok(summary.outputTokens), display: true, testId: "summary-output" },
+    { key: "cacheRead", label: t("clientUsage.cacheRead", "Cache read"), ...tok(summary.cacheReadTokens), display: true, testId: "summary-cacheRead" },
+    { key: "cacheWrite", label: t("clientUsage.cacheWrite", "Cache write"), ...tok(summary.cacheWriteTokens), display: true, testId: "summary-cacheWrite" },
+    { key: "reasoning", label: t("clientUsage.reasoning", "Reasoning"), ...tok(summary.reasoningTokens), display: true, testId: "summary-reasoning" },
     { key: "cost", label: t("clientUsage.cost", "Converted cost"), value: formatMoney(summary.cost), display: true, testId: "summary-cost" },
     { key: "unpriced", label: t("clientUsage.unpricedCalls", "Unpriced calls"), value: formatNumber(summary.unpricedCalls), display: true, tone: summary.unpricedCalls > 0 ? "wr" : undefined, testId: "summary-unpriced" },
   ] : [];
 
   return (
     <InsightPage testId="client-usage-page" flat>
-      <PageHead title={t("clientUsage.title", "Client Usage")} sub={desc}>{headControls}</PageHead>
+      <PageHead title={t("nav.clientUsage", "Client Usage")} sub={desc}>{headControls}</PageHead>
       {consentBlock}
 
       <div data-testid="summary-card" style={{ marginTop: 6 }}>
@@ -314,24 +320,13 @@ export function ClientUsage({ onNavigate }: { onNavigate?: (id: string) => void 
           <div className="ins-s2">
             <div className="ins-cols" style={{ gridTemplateColumns: "minmax(0,1fr) 1px minmax(0,1fr)" }}>
               <div className="lc" data-testid="trend-calls">
-                <BarChart
-                  xInterval={trend.length > 10 ? 1 : 0}
-                  config={callsConfig}
-                  data={trendCalls}
-                  title={t("clientUsage.trendCallsTitle", "Call trend")}
-                  emptyHint={t("clientUsage.empty", "No data in the selected time range")}
-                />
+                <SectionHead title={t("clientUsage.trendCallsTitle", "Call trend")} hint={t("clientUsage.trendHint", "Last {{n}} days · daily", { n: trend.length })} />
+                <MiniBars data={trendCalls} color="var(--accent)" fmt={(n) => Math.round(n).toLocaleString("en-US")} />
               </div>
               <div className="vl" />
               <div className="rc" data-testid="trend-cost">
-                <BarChart
-                  xInterval={trend.length > 10 ? 1 : 0}
-                  config={costConfig}
-                  data={trendCost}
-                  title={t("clientUsage.trendCostTitle", "Converted cost trend")}
-                  valueFormat={(n) => formatMoney(n)}
-                  emptyHint={t("clientUsage.empty", "No data in the selected time range")}
-                />
+                <SectionHead title={t("clientUsage.trendCostTitle", "Converted cost trend")} hint={t("clientUsage.costTrendHint", "Converted at official prices · not actual charges")} />
+                <MiniBars data={trendCost} color="var(--chart-3)" fmt={(n) => formatMoney(n)} />
               </div>
             </div>
           </div>

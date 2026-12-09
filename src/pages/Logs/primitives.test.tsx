@@ -135,7 +135,7 @@ describe("primitives — 批次 14 补测", () => {
         <RequestLogRow log={log} platformName="P1" onOpen={onOpen} t={tf} />
       </TableBody></Table>,
     );
-    expect(screen.getByTestId("request-log-row-ua").textContent).toBe("ua");
+    expect(screen.getByTestId("request-log-row-ua").getAttribute("title")).toBe("ua");
     expect(screen.getByText("Incomplete")).toBeTruthy();
     expect(screen.getByTestId("request-log-row-kind").textContent).toBe("Balance");
     expect(screen.getByTestId("request-log-row-target").textContent).toBe("—");
@@ -144,18 +144,16 @@ describe("primitives — 批次 14 补测", () => {
     expect(onOpen).toHaveBeenCalledWith("r9");
   });
 
-  it("Pagination：首/上一/下一页回调 + 每页数量切换", () => {
+  it("Pagination：上一/下一页回调 + 每页数量切换", () => {
     const onPageChange = vi.fn();
     const onPageSizeChange = vi.fn();
     render(
       <Pagination currentPage={3} hasMore resultCount={20} pageSize={50}
         onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} t={tf} />,
     );
-    fireEvent.click(screen.getByTitle("First"));
-    expect(onPageChange).toHaveBeenLastCalledWith(1);
-    fireEvent.click(screen.getByText("←"));
+    fireEvent.click(screen.getByTestId("logs-prev"));
     expect(onPageChange).toHaveBeenLastCalledWith(2);
-    fireEvent.click(screen.getByText("→"));
+    fireEvent.click(screen.getByTestId("logs-next"));
     expect(onPageChange).toHaveBeenLastCalledWith(4);
     fireEvent.change(screen.getByTestId("select"), { target: { value: "100" } });
     expect(onPageSizeChange).toHaveBeenCalledWith(100);

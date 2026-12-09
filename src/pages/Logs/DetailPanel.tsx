@@ -6,9 +6,9 @@ import { safeParseJson } from "./types";
 import { pickUserResponseBody } from "./userResponseBody";
 import type { LogsDetailData } from "./useLogsDetail";
 import { formatDateTime, formatDurationMs, formatMoney, formatNumber } from "../../utils/formatters";
-import { Tag, StatusCode } from "../../components/stats/insight";
+import { Tag, StatusCode, Ico, MoreMenu } from "../../components/stats/insight";
 import { CopyCurlButtons } from "./CopyCurlButtons";
-import { RoutingCanvas } from "./RoutingCanvas";
+import { RoutingList } from "./RoutingList";
 import { useProtocolLabel } from "../../domains/platforms/useProtocolMeta";
 import type { Protocol } from "../../services/api";
 import { requestClassLabel, compactionLabel, parseToolDurations } from "../../utils/requestClass";
@@ -62,6 +62,15 @@ interface DetailBodyProps {
   platformMap: DetailPanelData["platformMap"];
   groupName: (k: string) => string;
   slim?: boolean;
+}
+
+function pathOf(url: string): string {
+  try { return new URL(url).pathname || url; } catch { return url; }
+}
+const pad2 = (n: number) => String(n).padStart(2, "0");
+function isoLocal(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
 type DetailTab = "route" | "attempts" | "req" | "resp";
@@ -126,21 +135,23 @@ function DetailBody({ detail, t, copied, copiedId, setCopiedId, openDetail, copy
             setCopiedId(true);
             setTimeout(() => setCopiedId(false), 2000);
           }}
-        >{copiedId ? "✓" : t("logs.requestId", "Request ID")}</button>
+        >{copiedId ? <Ico name="check" /> : <Ico name="copy" />}{t("logs.requestId", "Request ID")}</button>
         {/* 票 passthrough-log-fixes/04：一键复制用户侧/上游侧 curl */}
         <CopyCurlButtons detail={detail} />
-        <button type="button" className="ins-btn g" onClick={() => openDetail(detail.id)} title={t("logs.refresh", "Refresh")}>{t("logs.refresh", "Refresh")}</button>
-        <button type="button" className="ins-btn g" data-testid="detail-copy-all" onClick={() => copyDetail(detail)} title={t("logs.copyAll", "Copy full info")}>{copied ? "✓" : t("logs.copyAll", "Copy full info")}</button>
+        <MoreMenu label={t("logs.more", "More")} testId="detail-more" items={[
+          { key: "refresh", label: t("logs.refresh", "Refresh"), onSelect: () => openDetail(detail.id) },
+          { key: "copyAll", label: copied ? "✓" : t("logs.copyAll", "Copy full info"), onSelect: () => copyDetail(detail), testId: "detail-copy-all" },
+        ]} />
       </div>
 
       <div className="ins-db">
         <div className="ins-kv" style={{ ["--n" as string]: slim ? 4 : 6 }} data-testid="detail-kv">
-          <div><small>{t("logs.time", "Time")}</small><b className="num">{formatDateTime(detail.created_at) || "-"}</b></div>
+          <div><small>{t("logs.time", "Time")}</small><b className="num">{detail.created_at ? isoLocal(detail.created_at) : "-"}</b></div>
           <div><small>{t("logs.group", "Group")} / {t("logs.platform", "Platform")}</small><b>{groupName(detail.group_key)} · {platformMap.get(detail.platform_id) || "-"}</b></div>
           {!slim && (
             <>
               <div data-testid="detail-kv-model"><small>{t("logs.model", "Requested Model")}</small><b className="mono" title={mapped ? detail.actual_model : undefined}>{detail.model || "-"}{mapped ? <span style={{ color: "var(--muted-foreground)", fontWeight: 400 }}> → {detail.actual_model}</span> : null}</b></div>
-              <div><small>{t("logs.inputTokens", "Input Tokens")} / {t("logs.outputTokens", "Output Tokens")}</small><b className="num">{formatNumber(detail.input_tokens)} / {formatNumber(detail.output_tokens)}</b></div>
+              <div><small>{t("logs.tokenInOut", "Token in / out")}</small><b className="num">{formatNumber(detail.input_tokens)} / {formatNumber(detail.output_tokens)}</b></div>
               <div data-testid="detail-kv-cost"><small>{t("logs.cost", "Cost")}</small><b className="num">{formatMoney(detail.est_cost)}{detail.fee_state ? <> <Tag tone="ok">{t(`logs.feeState.${detail.fee_state}`, detail.fee_state)}</Tag></> : null}</b></div>
             </>
           )}
@@ -159,19 +170,22 @@ function DetailBody({ detail, t, copied, copiedId, setCopiedId, openDetail, copy
         <div style={{ paddingTop: 14 }}>
           {tab === "route" && !slim && (
             /* ── 路由决策画布（票 02：请求→路由→平台→响应 workflow；快照为空显示占位）── */
-            <RoutingCanvas
+            <RoutingList
               routing={detail.routing}
               attempts={detail.attempts}
               platformMap={platformMap}
               durationMs={detail.duration_ms}
               statusCode={detail.status_code}
-              actualModel={detail.actual_model || undefined}
+              kind={detail.request_class ? requestClassText : undefined}
+              path={pathOf(detail.request_url)}
+              protocol={sourceLabel || detail.source_protocol || undefined}
+              stream={detail.is_stream ? t("logs.streaming", "Streaming") : t("logs.nonStreaming", "Non-streaming")}
+              cacheTokens={detail.cache_tokens}
               requestModel={detail.model || undefined}
               groupName={groupName(detail.group_key)}
               client={detail.client || undefined}
               inputTokens={detail.input_tokens}
               outputTokens={detail.output_tokens}
-              estCost={detail.est_cost}
               retryCount={detail.retry_count}
               blockedBy={detail.blocked_by || undefined}
               blockedReason={detail.blocked_reason || undefined}

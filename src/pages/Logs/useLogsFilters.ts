@@ -7,6 +7,7 @@ import {
   type ProxyLogFilter,
   type Platform,
   type GroupDetail,
+  getClientVocab,
 } from "../../services/api";
 import { timePresetToRange, NO_GROUP_SENTINEL, type TimePreset } from "./types";
 
@@ -26,6 +27,7 @@ export function useLogsFilters(initialFilter?: { platformId?: number; groupKey?:
   const [filterSession, setFilterSession] = useState<string>(initialFilter?.sessionKey ?? "");
   // 客户端码（issue #66 统计页下钻）：仅导航入口带入，无独立下拉
   const [filterClients, setFilterClients] = useState<string[]>(initialFilter?.clients ?? []);
+  const [clientCodes, setClientCodes] = useState<string[]>([]);
   const [filterPromptId, setFilterPromptId] = useState<string>("");
   const [filterSessionId, setFilterSessionId] = useState<string>("");
   const [filterStatus, setFilterStatus] = useState<string>("");
@@ -41,6 +43,7 @@ export function useLogsFilters(initialFilter?: { platformId?: number; groupKey?:
   useEffect(() => {
     platformApi.list().then(setPlatforms).catch(() => {});
     groupDetailApi.list().then(setGroups).catch(() => {});
+    getClientVocab().then((v) => setClientCodes((v ?? []).map((c) => c.code))).catch(() => {});
   }, []);
 
   const activeFilter: ProxyLogFilter = useMemo(() => {
@@ -109,7 +112,7 @@ export function useLogsFilters(initialFilter?: { platformId?: number; groupKey?:
   return {
     t,
     platforms, groups, filterPlatform, filterGroup, filterStatus, filterTime, filterModel, filterActualModel, filterPath, filterObserved, filterType, filterSession, filterPromptId, filterSessionId,
-    setFilterPromptId, setFilterSessionId,
+    setFilterPromptId, setFilterSessionId, filterClients, setFilterClients, clientCodes,
     setFilterPlatform, setFilterGroup, setFilterStatus, setFilterTime, setFilterModel, setFilterActualModel, setFilterPath, setFilterObserved, setFilterType, setFilterSession,
     activeFilter, hasFilter, clearFilter, modelOptions, actualModelOptions,
     platformMap, groupName,

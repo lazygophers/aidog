@@ -11,7 +11,7 @@ import {
   type NotificationDelivery,
 } from "../services/api";
 import { formatClockTime, formatNumber } from "../utils/formatters";
-import { InsightPage, PageHead, Seg, Readouts, SectionHead, FloatNotice, type Readout } from "../components/stats/insight";
+import { InsightPage, PageHead, Seg, Readouts, SectionHead, FloatNotice, HeadBtn, Ico, type Readout } from "../components/stats/insight";
 
 function notifTypeLabel(type: string, t: TFunction<"translation", undefined>): string {
   return t(`notif.type.${type}`, type);
@@ -23,7 +23,7 @@ const SEV_COLOR: Record<string, string> = { error: "var(--err)", warn: "var(--wa
 
 // 单条通知行：左严重度圆点，中标题 / 正文 / 标签行，右时刻。
 // 票 04：来源标签（hook/proxy/api）+ 来源跳转（proxy→平台页、hook→日志页）+ 投递记录展开。
-function NotificationItem({ item, t, onNavigate, onError }: { item: Notification; t: TFunction<"translation", undefined>; onNavigate?: (id: string) => void; onError: (e: string) => void }) {
+function NotificationItem({ item, t, onNavigate, onError, deliveryCount }: { deliveryCount?: number; item: Notification; t: TFunction<"translation", undefined>; onNavigate?: (id: string) => void; onError: (e: string) => void }) {
   const [deliveries, setDeliveries] = useState<NotificationDelivery[] | null>(null);
   const loadDeliveries = async () => {
     if (deliveries) { setDeliveries(null); return; }
@@ -40,11 +40,7 @@ function NotificationItem({ item, t, onNavigate, onError }: { item: Notification
     <div className="ins-nrow" data-testid="notif-row">
       <span className="sev" style={{ background: SEV_COLOR[item.severity] ?? SEV_COLOR.info }} aria-hidden="true" />
       <div style={{ minWidth: 0 }}>
-        <h4>
-          {item.title
-            ? `${item.title} · ${notifTypeLabel(item.notif_type, t)}`
-            : notifTypeLabel(item.notif_type, t)}
-        </h4>
+        <h4 title={notifTypeLabel(item.notif_type, t)}>{item.title || notifTypeLabel(item.notif_type, t)}</h4>
         {item.body && <p style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{item.body}</p>}
         <div className="meta">
           {item.source && (
@@ -58,16 +54,16 @@ function NotificationItem({ item, t, onNavigate, onError }: { item: Notification
             </span>
           )}
           {item.source === "proxy" && onNavigate && (
-            <button type="button" className="ins-lnk" onClick={() => onNavigate("platforms")}>{t("notif.jump.platforms", "Platforms")}</button>
+            <button type="button" className="ins-lnk" onClick={() => onNavigate("platforms")}>{t("notif.jump.platforms", "Platforms")} →</button>
           )}
           {(item.source === "hook" || item.source === "proxy") && onNavigate && (
-            <button type="button" className="ins-lnk" onClick={() => onNavigate("logs")}>{t("notif.jump.logs", "Logs")}</button>
+            <button type="button" className="ins-lnk" onClick={() => onNavigate("logs")}>{t("notif.jump.logs", "Logs")} →</button>
           )}
           {item.source === "hook" && item.vars?.cwd && (
             <span className="mono" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>{item.vars.cwd}</span>
           )}
           <button type="button" className="ins-lnk" style={{ fontWeight: 500, color: "var(--ins-tx2)" }} onClick={loadDeliveries}>
-            {deliveries ? t("notif.inbox.hideDeliveries", "Hide deliveries") : t("notif.inbox.showDeliveries", "Deliveries")}
+            {deliveries ? t("notif.inbox.hideDeliveries", "Hide deliveries") : `${t("notif.inbox.showDeliveries", "Deliveries")}${deliveryCount ? ` ${deliveryCount}` : ""}`}
           </button>
         </div>
         {deliveries && (
@@ -76,11 +72,13 @@ function NotificationItem({ item, t, onNavigate, onError }: { item: Notification
               ? <div style={{ display: "block", color: "var(--muted-foreground)" }}>{t("notif.inbox.noDeliveries", "No external delivery records (local channels leave no trace)")}</div>
               : deliveries.map(d => (
                 <div key={d.id}>
-                  <span>{t(`notif.channel.${d.channel}`, d.channel)}</span>
+                  <b style={{ fontWeight: 600 }}>{t(`notif.channel.${d.channel}`, d.channel)}</b>
                   <span data-ok={d.status === "success" ? "yes" : "no"} className={d.status === "success" ? "ins-ok" : "ins-er"}>
-                    {d.status === "success" ? "✓" : "✗"} {d.duration_ms}ms
+                    {d.status === "success" ? t("notif.delivered", "Delivered") : t("toolLog.fail", "Failed")}
                   </span>
-                  {d.error && <span style={{ color: "var(--muted-foreground)", wordBreak: "break-all" }}>{d.error}</span>}
+                  <span style={{ color: "var(--muted-foreground)", textAlign: "end", wordBreak: "break-all" }}>
+                    {d.error && <><span>{d.error}</span> · </>}{formatClockTime(d.created_at)} · {d.duration_ms}ms
+                  </span>
                 </div>
               ))}
           </div>
@@ -92,6 +90,7 @@ function NotificationItem({ item, t, onNavigate, onError }: { item: Notification
 }
 
 const LOCAL_CHANNELS = ["inbox", "popup", "sound", "tts"] as const;
+const EXTERNAL_CHANNELS = ["feishu", "telegram", "bark", "webhook"] as const;
 
 export function Notifications({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const { t } = useTranslation();
@@ -153,14 +152,14 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
   const since24 = Date.now() - 24 * 3600_000;
   const recentDeliveries = useMemo(() => deliveries.filter(d => d.created_at >= since24), [deliveries, since24]);
   const failedN = recentDeliveries.filter(d => d.status !== "success").length;
-  const external = useMemo(() => {
+  const externalMap = useMemo(() => {
     const m = new Map<string, { ok: number; fail: number }>();
     for (const d of recentDeliveries) {
       const cur = m.get(d.channel) ?? { ok: 0, fail: 0 };
       if (d.status === "success") cur.ok += 1; else cur.fail += 1;
       m.set(d.channel, cur);
     }
-    return [...m];
+    return m;
   }, [recentDeliveries]);
 
   const groups = useMemo(() => {
@@ -184,14 +183,15 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
   return (
     <InsightPage testId="notifications-page" flat>
       <PageHead title={t("notif.inboxTitle", "Notifications")} sub={t("notif.inboxDesc", "Notifications from hooks, the proxy and the local API; expand a row to see per-channel delivery results.")}>
+        <HeadBtn icon="checks" disabled title="—" data-testid="notif-mark-read">{t("notif.markAllRead", "Mark all read")}</HeadBtn>
         {onNavigate && (
-          <button type="button" className="ins-btn g" onClick={() => onNavigate("settings/notifications")}>
+          <HeadBtn icon="gear" onClick={() => onNavigate("settings/notifications")}>
             {t("notifications.goSettings", "Notification Settings")}
-          </button>
+          </HeadBtn>
         )}
-        <button type="button" className="ins-btn g" disabled={items.length === 0} onClick={handleClear}>
+        <HeadBtn icon="trash" disabled={items.length === 0} onClick={handleClear}>
           {t("notif.clear", "Clear")}
-        </button>
+        </HeadBtn>
       </PageHead>
 
       <Readouts items={readouts} testId="notif-readouts" />
@@ -223,9 +223,9 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
           ]}
         />
         <select className="ins-in" value={fTime} onChange={e => setFTime(e.target.value)} aria-label={t("notif.filter.time", "Time")} data-testid="notif-time">
-          <option value="">{t("notif.filter.all", "All")}</option>
-          <option value="24h">24h</option>
-          <option value="7d">7d</option>
+          <option value="">{t("requestLog.timeAll", "Any time")}</option>
+          <option value="24h">{t("requestLog.timeLast24h", "Last 24 hours")}</option>
+          <option value="7d">{t("stats.7d", "Last 7d")}</option>
         </select>
       </div>
 
@@ -241,7 +241,7 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
                 <div key={g.key}>
                   <div className="ins-dayh">{g.key === todayKey ? t("stats.today", "Today") : g.key}</div>
                   {g.rows.map(item => (
-                    <NotificationItem key={item.id} item={item} t={t} onNavigate={onNavigate} onError={setError} />
+                    <NotificationItem key={item.id} item={item} t={t} onNavigate={onNavigate} onError={setError} deliveryCount={item.action_key ? deliveries.filter(d => d.action_key === item.action_key).length : undefined} />
                   ))}
                 </div>
               ))
@@ -256,7 +256,7 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
                 {LOCAL_CHANNELS.map(c => (
                   <tr key={c}>
                     <td><span className="ins-cdot" style={{ background: "var(--ok)" }} />{t(`notif.channel.${c}`, c)}</td>
-                    <td className="r num" style={{ color: "var(--muted-foreground)" }}>{c === "inbox" ? formatNumber(todayN) : "—"}</td>
+                    <td className="r num" style={{ color: "var(--muted-foreground)" }}>{t("notif.todayN", "Today {{n}}", { n: c === "inbox" ? formatNumber(todayN) : "—" })}</td>
                   </tr>
                 ))}
               </tbody>
@@ -264,17 +264,19 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
             <div className="ins-dayh">{t("notif.externalChannels", "External")}</div>
             <table className="ins-lt" data-testid="notif-external">
               <tbody>
-                {external.length === 0 ? (
-                  <tr><td style={{ color: "var(--muted-foreground)" }}>—</td></tr>
-                ) : external.map(([ch, v]) => (
+                {EXTERNAL_CHANNELS.map((ch) => {
+                  const v = externalMap.get(ch) ?? { ok: 0, fail: 0 };
+                  return (
                   <tr key={ch}>
                     <td><span className="ins-cdot" style={{ background: v.fail > 0 ? "var(--err)" : "var(--ok)" }} />{t(`notif.channel.${ch}`, ch)}</td>
-                    <td className={`r num ${v.fail > 0 ? "ins-er" : ""}`}>{v.fail > 0 ? `${t("toolLog.ok", "OK")} ${v.ok} · ${t("toolLog.fail", "Failed")} ${v.fail}` : `${t("toolLog.ok", "OK")} ${v.ok}`}</td>
+                    <td className={`r num ${v.fail > 0 ? "ins-er" : ""}`}>{v.fail > 0 ? `${t("toolLog.ok", "OK")} ${v.ok} · ${t("toolLog.fail", "Failed")} ${v.fail}` : v.ok > 0 ? `${t("toolLog.ok", "OK")} ${v.ok}` : "—"}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
             <div className="ins-note" style={{ marginTop: 14 }}>
+              <Ico name="info" />
               <span>{t("notif.inbox.noDeliveries", "No external delivery records (local channels leave no trace)")}</span>
             </div>
           </div>

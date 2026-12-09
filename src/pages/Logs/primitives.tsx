@@ -3,7 +3,7 @@ import { writeText } from "../../services/platform";
 import { F } from "../../domains/shared/tokens";
 import type { ProxyLogSummary, RequestLogSummary } from "../../services/api";
 import type { TFunc } from "./types";
-import { formatBytes, formatClockTime, formatDurationMs } from "../../utils/formatters";
+import { formatBytes, formatClockTime, formatDurationMs, formatMoney } from "../../utils/formatters";
 import { JsonCodeEditor } from "../../components/shared";
 import { Seg } from "../../components/stats/insight";
 import { Button } from "@/components/ui/button";
@@ -215,12 +215,6 @@ export function blockedReasonLabel(reason: string, t: (k: string, d: string) => 
   }
 }
 
-/** 列表时间列副行：本地 MM-DD。 */
-function dayOf(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 /** 请求路径：完整 URL 只取 pathname，解析失败原样。 */
 function pathOf(url: string): string {
   try { return new URL(url).pathname || url; } catch { return url; }
@@ -241,16 +235,21 @@ interface LogRowProps {
   t: TFunc;
 }
 
-export const LogRow = memo(function LogRow({ log, platformName, groupName, onOpen, t }: LogRowProps) {
+type LogRowData = ProxyLogSummary & { est_cost?: number; ttfb_ms?: number };
+
+export const LogRow = memo(function LogRow({ log: row, platformName, groupName, onOpen, t }: LogRowProps) {
+  const log = row as LogRowData;
   const tunnel = log.source_protocol === "http-connect";
   const ok = log.status_code >= 200 && log.status_code < 300;
   const flag = log.blocked_reason
     ? blockedReasonLabel(log.blocked_reason, t)
-    : log.status_code === 499 ? t("logs.statusInterrupted", "Interrupted") : "";
+    : log.status_code === 499 ? t("logs.statusInterrupted", "Interrupted")
+      : log.status_code === 429 ? t("logs.blockedRateLimit", "Rate limited") : "";
   const mapped = log.actual_model && log.actual_model !== log.model;
+  const num = (n: number) => n.toLocaleString();
   return (
     <tr className="row log-row" data-testid="log-row" onClick={() => onOpen(log.id)}>
-      <td className="mono" style={{ color: "var(--ins-tx2)" }}>{formatClockTime(log.created_at)}<span className="sub2">{dayOf(log.created_at)}</span></td>
+      <td className="num" style={{ color: "var(--ins-tx2)" }} title={new Date(log.created_at).toLocaleString()}>{formatClockTime(log.created_at)}</td>
       <td>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           <span className={`ins-sc${ok ? "" : log.status_code === 429 || log.status_code === 499 || log.status_code === 0 ? " w" : " e"}`} data-testid="log-row-status">
@@ -283,16 +282,19 @@ export const LogRow = memo(function LogRow({ log, platformName, groupName, onOpe
         <span className="sub2">
           {groupName || "-"}
           {log.retry_count > 0 && (
-            <span className="ins-wr" style={{ fontWeight: 600 }} title={t("logs.retriedHint", "Retried {{n}} time(s)").replace("{{n}}", String(log.retry_count))}> · ↻{log.retry_count}</span>
+            <span className="ins-wr" style={{ fontWeight: 600 }} data-testid="log-row-attempts"> · {t("logs.attemptsN", "{{n}} attempts", { n: log.retry_count + 1 })}</span>
           )}
         </span>
       </td>
       <td className="r num hide2">
-        <span data-testid="log-row-input-tokens">{tunnel ? "" : log.input_tokens || "-"}</span>
-        <span className="sub2" data-testid="log-row-output-tokens">{tunnel ? "" : log.output_tokens || "-"}</span>
+        <span data-testid="log-row-input-tokens">{tunnel ? "" : log.input_tokens ? num(log.input_tokens) : "-"}</span>
+        <span className="sub2" data-testid="log-row-output-tokens">{tunnel ? "" : log.output_tokens ? t("logs.outShort", "{{n}} out", { n: num(log.output_tokens) }) : "-"}</span>
       </td>
-      <td className="r num hide2" data-testid="log-row-cost">—</td>
-      <td className="r num">{formatDurationMs(log.duration_ms)}</td>
+      <td className="r num hide2" data-testid="log-row-cost">{log.est_cost != null ? formatMoney(log.est_cost) : "—"}</td>
+      <td className="r num">
+        {formatDurationMs(log.duration_ms)}
+        {log.ttfb_ms != null && log.ttfb_ms > 0 && <span className="sub2" data-testid="log-row-ttfb">{t("logs.ttfbShort", "TTFB {{v}}", { v: formatDurationMs(log.ttfb_ms) })}</span>}
+      </td>
     </tr>
   );
 });
@@ -302,16 +304,14 @@ export const RequestLogRow = memo(function RequestLogRow({ log, platformName, on
   log: RequestLogSummary; idx?: number; platformName?: string; onOpen: (id: string) => void; onCopy?: (id: string) => void; t: TFunc;
 }) {
   const ok = log.status_code >= 200 && log.status_code < 300;
-  const kindKey = log.kind === "quota" ? "requestLog.typeQuota" : log.kind === "fetch-models" ? "requestLog.typeFetch" : "requestLog.typeTest";
-  const kindDefault = log.kind === "quota" ? "Balance" : log.kind === "fetch-models" ? "Fetch models" : "Test";
+  const probe = log.kind === "hello" || log.kind === "probe";
+  const kindKey = log.kind === "quota" ? "requestLog.typeQuota" : log.kind === "fetch-models" ? "requestLog.typeFetch" : probe ? "requestLog.typeProbe" : "requestLog.typeTest";
+  const kindDefault = log.kind === "quota" ? "Balance" : log.kind === "fetch-models" ? "Fetch models" : probe ? "Probe" : "Test";
   return (
     <tr className="row log-row" data-testid="request-log-row" onClick={() => onOpen(log.id)}>
-      <td className="mono" style={{ color: "var(--ins-tx2)" }}>{formatClockTime(log.created_at)}<span className="sub2">{dayOf(log.created_at)}</span></td>
-      <td><span className={`ins-tag ${log.kind === "quota" ? "ok" : log.kind === "fetch-models" ? "" : "bd"}`} data-testid="request-log-row-kind">{t(kindKey, kindDefault)}</span></td>
-      <td>
-        {platformName || log.group_key || "-"}
-        <span className="sub2" title={log.user_agent || undefined} data-testid="request-log-row-ua">{log.user_agent || "-"}</span>
-      </td>
+      <td className="num" style={{ color: "var(--ins-tx2)" }} title={new Date(log.created_at).toLocaleString()}>{formatClockTime(log.created_at)}</td>
+      <td><span className={`ins-tag ${log.kind === "quota" ? "ok" : log.kind === "fetch-models" ? "" : probe ? "wr" : "bd"}`} data-testid="request-log-row-kind">{t(kindKey, kindDefault)}</span></td>
+      <td title={log.user_agent || undefined} data-testid="request-log-row-ua">{platformName || log.group_key || "-"}</td>
       <td className="mono hide2" data-testid="request-log-row-target" style={{ color: "var(--muted-foreground)" }}>—</td>
       <td>
         <span className={`ins-sc${ok ? "" : log.status_code === 429 || log.status_code === 0 ? " w" : " e"}`}>
@@ -329,23 +329,21 @@ export const RequestLogRow = memo(function RequestLogRow({ log, platformName, on
  * logs-query-ipc-slimming s2：不再精确 COUNT(*)，无 total/totalPages，退化为 hasMore 探测。
  */
 export function Pagination({
-  currentPage, hasMore, resultCount, pageSize, onPageChange, onPageSizeChange, t,
+  currentPage, hasMore, pageSize, onPageChange, onPageSizeChange, t,
 }: {
   currentPage: number;
   hasMore: boolean;
-  resultCount: number;
+  resultCount?: number;
   pageSize: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   t: TFunc;
 }) {
-  const rangeStart = (currentPage - 1) * pageSize + 1;
-  const rangeEnd = rangeStart + resultCount - 1;
   return (
     <div className="ins-pgr">
       <span>{t("logs.pageSize", "Per page")}</span>
       <Select value={String(pageSize)} onValueChange={v => onPageSizeChange(Number(v))}>
-        <SelectTrigger aria-label={t("logs.pageSize", "Per page")} style={{ fontSize: 14, padding: "2px 8px", height: 28, width: 76 }}>
+        <SelectTrigger aria-label={t("logs.pageSize", "Per page")} style={{ fontSize: 14, padding: "2px 8px", height: 28, width: 76, fontWeight: 600 }}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -355,13 +353,9 @@ export function Pagination({
         </SelectContent>
       </Select>
       <span className="sp" />
-      <span className="num">
-        {resultCount > 0 ? `${rangeStart}–${rangeEnd}` : rangeStart}
-        {!hasMore && currentPage <= 1 ? "" : ` · ${t(hasMore ? "logs.hasMore" : "logs.noMore", hasMore ? "More available" : "No more")}`}
-      </span>
-      <button type="button" disabled={currentPage <= 1} onClick={() => onPageChange(1)} title="First">⟪</button>
-      <button type="button" disabled={currentPage <= 1} onClick={() => onPageChange(currentPage - 1)}>←</button>
-      <button type="button" disabled={!hasMore} onClick={() => onPageChange(currentPage + 1)}>→</button>
+      <button type="button" disabled={currentPage <= 1} onClick={() => onPageChange(currentPage - 1)} data-testid="logs-prev">{t("stats.prevPage", "Previous Page")}</button>
+      <span className="num">{t("logs.pageNo", "Page {{n}}", { n: currentPage })}</span>
+      <button type="button" disabled={!hasMore} onClick={() => onPageChange(currentPage + 1)} data-testid="logs-next">{t("stats.nextPage", "Next Page")}</button>
     </div>
   );
 }
@@ -372,11 +366,16 @@ export function FilterSelect({
   onChange,
   options,
   placeholder,
+  prefix,
+  allLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
   placeholder: string;
+  /** 设计稿式「状态: 全部」：触发器显示 prefix: 当前项（未选 = allLabel） */
+  prefix?: string;
+  allLabel?: string;
 }) {
   return (
     <Select
@@ -384,10 +383,10 @@ export function FilterSelect({
       onValueChange={v => onChange(v === NONE ? "" : v)}
     >
       <SelectTrigger style={{ fontSize: 14, padding: "4px 10px", height: 34, width: "auto", maxWidth: 160 }}>
-        <SelectValue placeholder={placeholder} />
+        <SelectValue placeholder={placeholder}>{prefix ? `${prefix}: ${options.find(o => o.value === value)?.label ?? allLabel ?? placeholder}` : undefined}</SelectValue>
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={NONE}>{placeholder}</SelectItem>
+        <SelectItem value={NONE}>{allLabel ?? placeholder}</SelectItem>
         {options.map(o => (
           <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
         ))}

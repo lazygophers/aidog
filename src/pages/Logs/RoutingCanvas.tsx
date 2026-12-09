@@ -13,10 +13,10 @@ import { blockedReasonLabel } from "./primitives";
 /** 请求详情「路由决策」画布：按网关真实执行顺序分五列（入站 / 路由判定 / 候选筛选与排序 + 逐平台转发 / 响应）。
  *  设计稿 .scratch/路由画布-完整流程/design-demos/设计稿.html（v2）。节点 id 稳定：req / route / c-{平台} / s-{平台}-{序} / resp。 */
 
-type T = TFunction<"translation", undefined>;
+export type T = TFunction<"translation", undefined>;
 
 // 数据驱动 key 映射（t(变量) 对 check-i18n 静态扫描不可见，词表由类型锁死）
-const REASON_KEY: Record<RouteReason, string> = {
+export const REASON_KEY: Record<RouteReason, string> = {
   "selected": "logs.routing.reason.selected",
   "disabled-manual": "logs.routing.reason.disabled-manual",
   "disabled-auto": "logs.routing.reason.disabled-auto",
@@ -36,7 +36,7 @@ const REASON_KEY: Record<RouteReason, string> = {
   "not-declared": "logs.routing.reason.not-declared",
   "retry-limit": "logs.routing.reason.retry-limit",
 };
-const TAG_KEY: Record<RouteTag, string> = {
+export const TAG_KEY: Record<RouteTag, string> = {
   "mapping-promoted": "logs.routing.tag.mapping-promoted",
   "coding-plan": "logs.routing.tag.coding-plan",
   "demoted": "logs.routing.tag.demoted",
@@ -44,7 +44,7 @@ const TAG_KEY: Record<RouteTag, string> = {
   "probe": "logs.routing.tag.probe",
   "breaker-backfill": "logs.routing.tag.breaker-backfill",
 };
-const MODE_KEY: Record<string, string> = {
+export const MODE_KEY: Record<string, string> = {
   load_balance: "logs.routing.mode.load_balance",
   failover: "logs.routing.mode.failover",
   health_aware: "logs.routing.mode.health_aware",
@@ -64,9 +64,9 @@ const VIA_KEY: Record<Exclude<ModelVia, `slot-custom:${string}`>, string> = {
   "dedicated-slot": "logs.routing.via.dedicated-slot",
   "passthrough": "logs.routing.via.passthrough",
 };
-const viaLabel = (v: ModelVia, t: T) =>
+export const viaLabel = (v: ModelVia, t: T) =>
   v.startsWith(CUSTOM_VIA_PREFIX) ? t("logs.routing.via.slot-custom", { name: v.slice(CUSTOM_VIA_PREFIX.length) }) : t(VIA_KEY[v as keyof typeof VIA_KEY]);
-const BYPASS_KEY: Record<ShortcutBypass, string> = {
+export const BYPASS_KEY: Record<ShortcutBypass, string> = {
   "auto-disabled": "logs.routing.bypass.auto-disabled",
   "expired": "logs.routing.bypass.expired",
   "breaker": "logs.routing.bypass.breaker",
@@ -74,7 +74,7 @@ const BYPASS_KEY: Record<ShortcutBypass, string> = {
   "auth-cooldown": "logs.routing.bypass.auth-cooldown",
 };
 // 尝试种类 / 错误类别 / 副作用 / 链停止原因：后端写字符串，未知值回落原文
-const KIND_KEY: Record<string, string> = {
+export const KIND_KEY: Record<string, string> = {
   retry: "logs.routing.kind.retry",
   beta_downgrade: "logs.routing.kind.beta_downgrade",
   empty_200: "logs.routing.kind.empty_200",
@@ -82,16 +82,16 @@ const KIND_KEY: Record<string, string> = {
   rate_limit_model: "logs.routing.kind.rate_limit_model",
   quota_window_platform: "logs.routing.kind.quota_window_platform",
 };
-const CLASS_KEY: Record<string, string> = {
+export const CLASS_KEY: Record<string, string> = {
   model: "logs.routing.class.model",
   service: "logs.routing.class.service",
   unknown: "logs.routing.class.unknown",
 };
-const EXCLUSION_KEY: Record<string, string> = {
+export const EXCLUSION_KEY: Record<string, string> = {
   pair: "logs.routing.exclusion.pair",
   platform: "logs.routing.exclusion.platform",
 };
-const EFFECT_KEY: Record<string, string> = {
+export const EFFECT_KEY: Record<string, string> = {
   breaker_count: "logs.routing.effect.breaker_count",
   penalty_server: "logs.routing.effect.penalty_server",
   penalty_client: "logs.routing.effect.penalty_client",
@@ -102,12 +102,12 @@ const EFFECT_KEY: Record<string, string> = {
   cooldown_auth: "logs.routing.effect.cooldown_auth",
   disabled_censorship: "logs.routing.effect.disabled_censorship",
 };
-const STOP_KEY: Record<string, string> = {
+export const STOP_KEY: Record<string, string> = {
   service: "logs.routing.chain.skip.service",
   rule: "logs.routing.chain.skip.rule",
   rate_limit: "logs.routing.chain.skip.rate_limit",
 };
-const EDGE_KEY = {
+export const EDGE_KEY = {
   "next-model": "logs.routing.edge.next-model",
   "retry": "logs.routing.edge.retry",
   "switch": "logs.routing.edge.switch",
@@ -119,7 +119,7 @@ const EDGE_KEY = {
   "exhausted": "logs.routing.edge.exhausted",
 } as const;
 type EdgeLabel = keyof typeof EDGE_KEY;
-const WHY_KEY = {
+export const WHY_KEY = {
   "already-succeeded": "logs.routing.why.already-succeeded",
   "untried": "logs.routing.why.untried",
 } as const;
@@ -146,7 +146,7 @@ interface Lane {
 
 /** 成功 = 2xx 且无 error 且非空 200。决策 B（200 空响应）的 attempt 记 status_code=200 + 非空 error（kind=empty_200），须算失败。 */
 const isRateSkip = (a?: AttemptLite) => !!a?.kind?.startsWith("rate_limit");
-const attemptOk = (a: AttemptLite) => a.status_code >= 200 && a.status_code < 300 && !a.error && a.kind !== "empty_200";
+export const attemptOk = (a: AttemptLite) => a.status_code >= 200 && a.status_code < 300 && !a.error && a.kind !== "empty_200";
 
 /** 换平台连线标签：链停止原因优先，其次错误类别。 */
 function switchLabel(s: Step): EdgeLabel {
@@ -159,7 +159,7 @@ function switchLabel(s: Step): EdgeLabel {
 }
 
 /** 路由快照 + 尝试 → 候选行（候选 + 其全部尝试）与连线集合。纯数据，无几何。 */
-function buildFlow(routing: RoutingSnapshot, attempts: AttemptLite[] | undefined, statusOk: boolean) {
+export function buildFlow(routing: RoutingSnapshot, attempts: AttemptLite[] | undefined, statusOk: boolean) {
   const all = attempts ?? [];
   const wins = all.filter(attemptOk);
   const winPid = wins.length ? wins[wins.length - 1]!.platform_id : null;
