@@ -7,6 +7,7 @@ mod quota_snapshot;
 mod scatter_hist;
 mod session_stats;
 mod stats_agg;
+mod stats_log_enrich;
 mod stats_today;
 mod tier_snapshot;
 #[cfg(test)]
@@ -20,6 +21,8 @@ mod test_session_stats;
 #[cfg(test)]
 mod test_stats_agg;
 #[cfg(test)]
+mod test_stats_log_enrich;
+#[cfg(test)]
 mod test_stats_today;
 #[cfg(test)]
 mod test_usage_stats;
@@ -31,6 +34,7 @@ pub use quota_snapshot::*;
 pub use scatter_hist::*;
 pub use session_stats::*;
 pub use stats_agg::*;
+use aidog_db::Db;
 pub use stats_today::*;
 pub use tier_snapshot::*;
 pub use usage_stats::*;

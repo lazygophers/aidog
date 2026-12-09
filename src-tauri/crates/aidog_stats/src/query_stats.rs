@@ -39,7 +39,8 @@ pub fn query_stats<'a>(
             .await
             .map_err(|e| format!("query_stats load platform_names: {e}"))?;
         let coding_ids = coding_id_filter(db, &query.filter_coding_plan, __db_caller).await?;
-        if needs_auto_map {
+        let (q_inner, coding_for_enrich) = (query.clone(), coding_ids.clone());
+        let result = if needs_auto_map {
             db.call_read_proxy_log_traced(None, __db_caller, move |conn| {
                 query_stats_inner(conn, &query, &auto_map, &platform_names, &coding_ids)
                     
@@ -53,7 +54,12 @@ pub fn query_stats<'a>(
             })
             .await
             .map_err(|e| e.to_string())
-        }
+        }?;
+        // T0a：proxy_log 另读补 TTFT 分位数 / 错误按状态码分布（聚合表不带）。
+        let mut results = [result];
+        crate::stats_log_enrich::enrich_results(db, vec![q_inner], coding_for_enrich, &mut results, __db_caller).await?;
+        let [result] = results;
+        Ok(result)
     }
 }
 
@@ -154,6 +160,7 @@ pub fn query_stats_batch(
         // minute 批：log.db 读池串行跑 query_stats_inner（minute 分支，proxy_log 内存聚合）。
         if !minute_idx.is_empty() {
             let pick: Vec<StatsQuery> = minute_idx.iter().map(|&i| queries[i].clone()).collect();
+            let coding_ids = coding_ids.clone();
             let out: Vec<StatsResult> = db
                 .call_read_proxy_log_traced(None, __db_caller, move |conn| {
                     let mut out = Vec::with_capacity(pick.len());
@@ -171,10 +178,12 @@ pub fn query_stats_batch(
                 results[i] = Some(r);
             }
         }
-        Ok(results
+        let mut out: Vec<StatsResult> = results
             .into_iter()
             .map(|r| r.expect("idx covered by agg/minute partition"))
-            .collect())
+            .collect();
+        crate::stats_log_enrich::enrich_results(db, queries, coding_ids, &mut out, __db_caller).await?;
+        Ok(out)
     }
 }
 
@@ -193,7 +202,7 @@ pub fn utc_ms_to_local_hour_key(ms: i64) -> String {
 /// - `5min`   → epoch 秒先 floor 到 300s 边界再格式化（与 `(created_at/1000/300)*300` 等价）
 ///
 /// 其余粒度不走本函数（minute/5min 专用，proxy_log 内存路径）。
-fn utc_ms_to_local_minute_key(ms: i64, five_min: bool) -> String {
+pub(crate) fn utc_ms_to_local_minute_key(ms: i64, five_min: bool) -> String {
     use chrono::{Local, TimeZone};
     let secs = if five_min {
         // SQL: (created_at/1000/300)*300（整数除法 floor 到 5min 边界），单位秒。
@@ -210,7 +219,7 @@ fn utc_ms_to_local_minute_key(ms: i64, five_min: bool) -> String {
 
 /// `platform_id IN (?N,?N+1,...)` 片段（spec B3 coding plan 筛选）。集合空 → `1=0`
 /// （无匹配平台，SQLite 不接受裸 `IN ()`）。返回 (SQL 片段, 绑定值)。
-fn in_clause(ids: &HashSet<i64>, next_idx: usize) -> (String, Vec<i64>) {
+pub(crate) fn in_clause(ids: &HashSet<i64>, next_idx: usize) -> (String, Vec<i64>) {
     if ids.is_empty() {
         return ("1=0".to_string(), Vec::new());
     }
@@ -223,7 +232,7 @@ fn in_clause(ids: &HashSet<i64>, next_idx: usize) -> (String, Vec<i64>) {
 
 /// `client IN (?N,?N+1,...)` 片段（issue #66 客户端筛选）。调用方保证列表非空
 /// （空列表 = 不过滤，语义在调用处分流）。返回 (SQL 片段, 绑定值)。
-fn client_in_clause(clients: &[String], next_idx: usize) -> (String, Vec<String>) {
+pub(crate) fn client_in_clause(clients: &[String], next_idx: usize) -> (String, Vec<String>) {
     let placeholders: Vec<String> =
         (0..clients.len()).map(|i| format!("?{}", next_idx + i)).collect();
     (
@@ -403,6 +412,7 @@ fn query_stats_inner_agg(
                 cache_tokens: row.get(6).unwrap_or(0),
                 avg_duration_ms: if req > 0 { sum_dur as f64 / req as f64 } else { 0.0 },
                 total_cost: row.get(8).unwrap_or(0.0),
+                ttft_p50_ms: None,
             })
         })?
         
@@ -564,6 +574,7 @@ fn query_stats_inner_agg(
                 cache_tokens: row.get(7).unwrap_or(0),
                 avg_duration_ms: if req > 0 { sum_dur as f64 / req as f64 } else { 0.0 },
                 total_cost: row.get(9).unwrap_or(0.0),
+                ttft_p50_ms: None,
             };
             Ok((d, b))
         })?
@@ -641,6 +652,9 @@ fn query_stats_inner_agg(
         available_models,
         series,
         available_clients,
+        ttft_p50_ms: None,
+        ttft_p95_ms: None,
+        error_by_status: Vec::new(),
     })
 }
 
@@ -871,6 +885,7 @@ pub(crate) fn query_stats_inner(
             0.0
         },
         total_cost: b.cost,
+        ttft_p50_ms: None,
     };
     let buckets: Vec<StatsBucket> = bucket_keys
         .into_iter()
@@ -1098,6 +1113,9 @@ pub(crate) fn query_stats_inner(
         available_models,
         series,
         available_clients,
+        ttft_p50_ms: None,
+        ttft_p95_ms: None,
+        error_by_status: Vec::new(),
     })
 }
 

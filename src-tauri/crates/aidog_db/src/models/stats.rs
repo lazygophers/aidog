@@ -51,6 +51,7 @@ pub struct TimeWindow {
 
 // 统计查询与聚合结果模型。
 
+use super::StatusErrorCount;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -120,6 +121,10 @@ pub struct StatsBucket {
     pub cache_tokens: i64,
     pub avg_duration_ms: f64,
     pub total_cost: f64,
+    /// 桶内首字延迟（TTFT）中位数（ms）；桶内无 TTFT 样本 = None。数据源 proxy_log.attempts 末项 ttfb_ms。
+    #[serde(default)]
+    #[ts(optional, type = "number | null")]
+    pub ttft_p50_ms: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -164,6 +169,16 @@ pub struct StatsResult {
     /// 供前端客户端筛选下拉（与 available_models 同口径）。serde default 容忍旧 JSON。
     #[serde(default)]
     pub available_clients: Vec<String>,
+    /// 窗口内首字延迟（TTFT）p50 / p95（ms）；无样本 = None。
+    #[serde(default)]
+    #[ts(optional, type = "number | null")]
+    pub ttft_p50_ms: Option<f64>,
+    #[serde(default)]
+    #[ts(optional, type = "number | null")]
+    pub ttft_p95_ms: Option<f64>,
+    /// 窗口内失败请求（status_code >= 400）按状态码分布，次数降序。
+    #[serde(default)]
+    pub error_by_status: Vec<StatusErrorCount>,
 }
 
 /// 散点直方图查询（chart-engine D2 / #33）：时间窗 + 可选 filter，

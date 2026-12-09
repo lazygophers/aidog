@@ -722,3 +722,54 @@ async fn platform_usage_stats_window_semantics() {
     // 未知窗口 → Err。
     assert!(get_platform_usage_stats_window(&db, p, Some("bogus")).await.is_err());
 }
+
+// ── T0a E1：平台延迟 p50 与今日失败率 ──
+
+async fn seed_e1(db: &aidog_db::Db) -> u64 {
+    let pid = insert_test_platform(db, "E1").await;
+    let now = chrono::Utc::now().timestamp_millis();
+    for (i, (code, dur)) in [(200, 300), (200, 100), (200, 200), (500, 50)].iter().enumerate() {
+        let mut l = sample_log(&format!("e1-{i}"), "gk-e1", now - i as i64);
+        l.platform_id = pid;
+        l.status_code = *code;
+        l.duration_ms = *dur;
+        insert_proxy_log_columns(db, ProxyLogColumns::from_log(&l, false, false)).await.unwrap();
+    }
+    rebuild_stats_agg_from_logs(db).await.unwrap();
+    pid
+}
+
+/// E1：单平台 / 批量均给出 latency_p50_ms（最近 2xx 耗时中位数，失败行不入样本）与 today_fail_rate（百分比），
+/// 并回填 today_requests / today_success。无请求的平台 → p50 None、失败率 0。
+#[tokio::test]
+async fn platform_latency_p50_and_today_fail_rate() {
+    let (db, _dir) = three_file_db().await;
+    let pid = seed_e1(&db).await;
+    let idle = insert_test_platform(&db, "E1-idle").await;
+
+    let one = get_platform_usage_stats(&db, pid).await.unwrap();
+    assert_eq!((one.today_requests, one.today_success), (4, 3));
+    assert!((one.today_fail_rate - 25.0).abs() < 1e-9, "{}", one.today_fail_rate);
+    assert_eq!(one.latency_p50_ms, Some(200.0));
+
+    let all = platform_usage_stats_all(&db).await.unwrap();
+    let a = &all[&pid];
+    assert_eq!((a.today_requests, a.today_success), (4, 3));
+    assert!((a.today_fail_rate - 25.0).abs() < 1e-9);
+    assert_eq!(a.latency_p50_ms, Some(200.0));
+
+    let none = get_platform_usage_stats(&db, idle).await.unwrap();
+    assert_eq!((none.latency_p50_ms, none.today_fail_rate), (None, 0.0));
+}
+
+/// E1：分组今日统计同口径带 today_fail_rate。
+#[tokio::test]
+async fn group_today_fail_rate() {
+    let (db, _dir) = three_file_db().await;
+    seed_e1(&db).await;
+    let g = get_group_usage_stats(&db, "gk-e1").await.unwrap();
+    assert_eq!((g.today_requests, g.today_success), (4, 3));
+    assert!((g.today_fail_rate - 25.0).abs() < 1e-9);
+    let all = get_all_group_usage_stats(&db).await.unwrap();
+    assert!((all["gk-e1"].today_fail_rate - 25.0).abs() < 1e-9);
+}

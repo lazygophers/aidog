@@ -201,6 +201,8 @@ async fn handle_group_info_inner(
             today_cost: 0.0,
             today_requests: 0,
             today_success: 0,
+            latency_p50_ms: None,
+            today_fail_rate: 0.0,
         });
 
     let success_rate = if stats.total_requests > 0 {

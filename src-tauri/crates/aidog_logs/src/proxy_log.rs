@@ -591,7 +591,7 @@ pub fn list_proxy_logs(
         db
         .call_read_proxy_log_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT id, group_key, model, actual_model, source_protocol, target_protocol, platform_id, status_code, duration_ms, input_tokens, output_tokens, cache_tokens, is_stream, retry_count, blocked_by, blocked_reason, created_at, client, user_agent, request_url, up_bytes, down_bytes, request_class, agent_type
+                "SELECT id, group_key, model, actual_model, source_protocol, target_protocol, platform_id, status_code, duration_ms, input_tokens, output_tokens, cache_tokens, is_stream, retry_count, blocked_by, blocked_reason, created_at, client, user_agent, request_url, up_bytes, down_bytes, request_class, agent_type, COALESCE(est_cost, 0.0), CASE WHEN json_valid(attempts) THEN COALESCE(json_extract(attempts, '$[#-1].ttfb_ms'), 0) ELSE 0 END
                  FROM proxy_log WHERE deleted_at = 0 ORDER BY created_at DESC LIMIT ?1 OFFSET ?2",
             )?;
             let rows = stmt.query_map(params![limit, offset], row_to_proxy_log_summary)?;
@@ -629,7 +629,67 @@ fn row_to_proxy_log_summary(row: &rusqlite::Row) -> SqlResult<aidog_db::models::
         down_bytes: row.get(21)?,
         request_class: row.get(22)?,
         agent_type: row.get(23)?,
+        est_cost: row.get(24)?,
+        ttfb_ms: row.get(25)?,
     })
+}
+
+/// G2 日志按状态计数：忽略 filter.status，其余筛选相同；success = 2xx，failed = 非 2xx（与列表 status=-1 同口径）。
+#[track_caller]
+pub fn count_by_status_proxy_logs<'a>(
+    db: &'a Db,
+    filter: &'a aidog_db::models::ProxyLogFilter,
+) -> impl std::future::Future<Output = Result<aidog_db::models::ProxyLogStatusCounts, String>> + 'a {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        let mut filter = filter.clone();
+        filter.status = None;
+        db.call_read_proxy_log_traced(None, __db_caller, move |conn| {
+            let (where_sql, p) = build_filter_where(&filter);
+            let sql = format!(
+                "SELECT COUNT(*), COALESCE(SUM(CASE WHEN status_code >= 200 AND status_code < 300 THEN 1 ELSE 0 END), 0) \
+                 FROM proxy_log WHERE deleted_at = 0{where_sql}"
+            );
+            let refs: Vec<&dyn rusqlite::types::ToSql> = p.iter().map(|x| x.as_ref()).collect();
+            conn.query_row(&sql, refs.as_slice(), |row| {
+                let total: u32 = row.get(0)?;
+                let success: u32 = row.get(1)?;
+                Ok(aidog_db::models::ProxyLogStatusCounts { total, success, failed: total - success })
+            })
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// G3 候选扫描的最近行数上限。
+const DISTINCT_CLIENTS_SCAN_ROWS: u32 = 5000;
+
+/// G3 日志筛选「客户端」候选：当前筛选下近期行中出现过的非空 client（去重升序）。
+#[track_caller]
+pub fn distinct_clients_proxy_log<'a>(
+    db: &'a Db,
+    filter: &'a aidog_db::models::ProxyLogFilter,
+) -> impl std::future::Future<Output = Result<Vec<String>, String>> + 'a {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        let filter = filter.clone();
+        db.call_read_proxy_log_traced(None, __db_caller, move |conn| {
+            let (where_sql, p) = build_filter_where(&filter);
+            // 只扫筛选命中的最近 DISTINCT_CLIENTS_SCAN_ROWS 行再去重，避免全表 DISTINCT。
+            let sql = format!(
+                "SELECT DISTINCT client FROM (\
+                   SELECT client FROM proxy_log WHERE deleted_at = 0{where_sql} ORDER BY created_at DESC LIMIT {DISTINCT_CLIENTS_SCAN_ROWS}\
+                 ) WHERE client != '' ORDER BY client"
+            );
+            let mut stmt = conn.prepare(&sql)?;
+            let refs: Vec<&dyn rusqlite::types::ToSql> = p.iter().map(|x| x.as_ref()).collect();
+            let rows = stmt.query_map(refs.as_slice(), |row| row.get::<_, String>(0))?;
+            rows.collect::<SqlResult<Vec<_>>>()
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
 }
 
 /// logs-query-ipc-slimming s2：取 `limit+1` 行探测「是否有下一页」，替代精确 `COUNT(*)`
@@ -652,7 +712,7 @@ pub fn filtered_list_proxy_logs<'a>(
             p.push(Box::new(probe_limit));
             p.push(Box::new(offset));
             let sql = format!(
-                "SELECT id, group_key, model, actual_model, source_protocol, target_protocol, platform_id, status_code, duration_ms, input_tokens, output_tokens, cache_tokens, is_stream, retry_count, blocked_by, blocked_reason, created_at, client, user_agent, request_url, up_bytes, down_bytes, request_class, agent_type \
+                "SELECT id, group_key, model, actual_model, source_protocol, target_protocol, platform_id, status_code, duration_ms, input_tokens, output_tokens, cache_tokens, is_stream, retry_count, blocked_by, blocked_reason, created_at, client, user_agent, request_url, up_bytes, down_bytes, request_class, agent_type, COALESCE(est_cost, 0.0), CASE WHEN json_valid(attempts) THEN COALESCE(json_extract(attempts, '$[#-1].ttfb_ms'), 0) ELSE 0 END \
                  FROM proxy_log WHERE deleted_at = 0{where_sql} ORDER BY created_at DESC LIMIT ? OFFSET ?"
             );
             let mut stmt = conn.prepare(&sql)?;
