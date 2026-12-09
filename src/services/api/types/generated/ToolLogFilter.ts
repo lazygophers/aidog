@@ -3,4 +3,16 @@
 /**
  * 列表筛选；`None` / 空串 = 不过滤。
  */
-export type ToolLogFilter = { tool: string | null, trigger: string | null, group_name: string | null, };
+export type ToolLogFilter = { tool: string | null, trigger: string | null, group_name: string | null, 
+/**
+ * 起始时间（毫秒 Unix，含）。
+ */
+time_start?: number | null, 
+/**
+ * 结束时间（毫秒 Unix，含）。
+ */
+time_end?: number | null, 
+/**
+ * `Some(true)` 仅成功 / `Some(false)` 仅失败 / `None` 全部。
+ */
+success?: boolean | null, };

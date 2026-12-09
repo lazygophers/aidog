@@ -11,7 +11,7 @@ filter_coding_plan?: boolean,
  */
 filter_clients?: Array<string>, 
 /**
- * 交叉聚合维度（chart-engine D1 / #32）：值 = `platform` / `model` / `group`。
+ * 交叉聚合维度（chart-engine D1 / #32）：值 = `platform` / `model` / `group` / `client`。
  * Some → `series` 按该维度拆分返回；None / 未识别值 → `series` 空数组（向后兼容）。
  * 字段名与既有 `group_by` / `filter_*` 一致走 snake_case（前端 StatsQuery 同名）。
  */
