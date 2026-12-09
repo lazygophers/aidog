@@ -753,6 +753,7 @@
   "home.tokens": "Tokens",
   "home.rpm": "RPM",
   "home.tpm": "TPM",
+  "home.balance": "Balance",
   "home.totalBalance": "Total Balance",
   "home.hero": "Forwarded {{requests}} requests today, {{rate}} success rate, {{online}} platforms online.",
   "home.heroLimited": "Forwarded {{requests}} requests today, {{rate}} success rate, {{online}} platforms online, {{limited}} rate-limited and cooling down.",

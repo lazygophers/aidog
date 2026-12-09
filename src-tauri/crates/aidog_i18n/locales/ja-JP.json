@@ -753,6 +753,7 @@
   "home.tokens": "トークン",
   "home.rpm": "RPM",
   "home.tpm": "TPM",
+  "home.balance": "残高",
   "home.totalBalance": "合計残高",
   "home.hero": "本日 {{requests}} 件のリクエストを転送、成功率 {{rate}}、{{online}} のプラットフォームがオンライン。",
   "home.heroLimited": "本日 {{requests}} 件のリクエストを転送、成功率 {{rate}}、{{online}} のプラットフォームがオンライン、{{limited}} はレート制限のクールダウン中。",

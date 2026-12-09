@@ -753,6 +753,7 @@
   "home.tokens": "Токены",
   "home.rpm": "RPM",
   "home.tpm": "TPM",
+  "home.balance": "Баланс",
   "home.totalBalance": "Общий баланс",
   "home.hero": "Сегодня переслано {{requests}} запросов, успешность {{rate}}, онлайн {{online}} платформ.",
   "home.heroLimited": "Сегодня переслано {{requests}} запросов, успешность {{rate}}, онлайн {{online}} платформ, {{limited}} — ограничение частоты, остывание.",

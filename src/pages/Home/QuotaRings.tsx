@@ -1,5 +1,5 @@
-// 额度同心环：每个平台取最紧张窗口的已用比例，最多 3 环（外 → 内按已用比例降序）。
-// 数据源 platformApi.quotaWindowLevels（Home.load 汇总后传入）；无数据 → 灰色空环 + 「—」。
+// 额度同心环：每个平台取最紧张档的已用比例，最多 3 环（外 → 内按已用比例降序）；
+// 图例行不设上限（全部条目可见），环只取前 3。无数据 → 灰色空环 + 「—」。
 import { useEffect, useState } from "react";
 
 export interface QuotaRingItem {
@@ -41,10 +41,10 @@ export function QuotaRings({ items, leftLabel }: { items: QuotaRingItem[]; leftL
         })}
       </svg>
       <div className="hm-legend">
-        {shown.length === 0 && <div style={{ gridTemplateColumns: "1fr", color: "var(--muted-foreground)" }}>—</div>}
-        {shown.map((it, i) => (
+        {items.length === 0 && <div style={{ gridTemplateColumns: "1fr", color: "var(--muted-foreground)" }}>—</div>}
+        {items.map((it, i) => (
           <div key={it.id} data-testid="home-quota-row" title={`${it.name} · ${it.window}`}>
-            <i style={{ background: COLORS[i] }} />
+            <i style={{ background: COLORS[i % COLORS.length] }} />
             <span className="n">{it.name}<em>{it.window}{it.left ? ` · ${leftLabel(it.left)}` : ""}</em></span>
             <span className="pc">{Math.round(it.pct)}%</span>
           </div>

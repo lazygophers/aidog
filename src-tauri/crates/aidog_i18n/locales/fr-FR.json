@@ -753,6 +753,7 @@
   "home.tokens": "Tokens",
   "home.rpm": "RPM",
   "home.tpm": "TPM",
+  "home.balance": "Solde",
   "home.totalBalance": "Solde total",
   "home.hero": "{{requests}} requêtes transmises aujourd'hui, taux de réussite {{rate}}, {{online}} plateformes en ligne.",
   "home.heroLimited": "{{requests}} requêtes transmises aujourd'hui, taux de réussite {{rate}}, {{online}} plateformes en ligne, {{limited}} en refroidissement après limitation de débit.",

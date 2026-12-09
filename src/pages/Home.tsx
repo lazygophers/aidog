@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import {
   trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi, alertsApi, dailyBudgetApi, onProxyLogUpdated,
   type TodayStats, type Platform, type StatsBucket, type FlowRow, type ProxyLogSummary, type DimensionEntry,
-  type StatsOverview, type PlatformErrorStatus, type PlatformQuotaWindowLevel, type AlertItem,
+  type StatsOverview, type PlatformErrorStatus, type AlertItem,
 } from "../services/api";
 import type { NavContext } from "../components/Sidebar";
 import { formatNumber, formatInteger, formatMoney, formatPercent, formatDurationMs, formatClockTime } from "../utils/formatters";
@@ -19,6 +19,7 @@ import "./Home/home.css";
 import { HomeFlowCard } from "./HomeFlowCard";
 import { bucketMs } from "../components/charts/ticks";
 import { clientLabel } from "../utils/clientLabel";
+import { parseEstCodingPlan } from "../domains/platforms";
 import { useDisplayCurrency } from "../utils/displayCurrency";
 import { platformBalanceUsd, useBalanceCurrencies } from "../utils/balanceCurrency";
 
@@ -123,19 +124,6 @@ const DAY_MS = 86400000;
 const GROUP_COLORS = ["var(--chart-3)", "var(--chart-1)", "var(--chart-2)", "var(--chart-4)"];
 const groupColor = (key: string) => GROUP_COLORS[[...key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % GROUP_COLORS.length];
 
-const DIM_KEY: Record<string, [string, string]> = {
-  tokens: ["platform.detail.qwTokens", "Tokens"],
-  usd: ["platform.detail.qwUsd", "Amount"],
-  count: ["platform.detail.qwCount", "Requests"],
-};
-const MODE_KEY: Record<string, [string, string]> = {
-  sliding: ["platform.detail.modeSliding", "Sliding"],
-  calendar_day: ["platform.detail.modeCalendarDay", "Calendar day"],
-  calendar_hour: ["platform.detail.modeCalendarHour", "Calendar hour"],
-};
-
-type PlatformQuota = { platform: Pick<Platform, "id" | "name">; levels: PlatformQuotaWindowLevel[] };
-
 /** 请求节律：28 天 hourly 桶 → 星期（周一起）× 小时 的请求数矩阵 + 峰值 / 工作日均值 / 高峰窗口。 */
 export function buildRhythm(buckets: StatsBucket[]) {
   const grid: number[][] = Array.from({ length: 7 }, () => Array(24).fill(0));
@@ -214,7 +202,6 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   const [, setPrev] = useState<StatsOverview | null>(null);
   const [todayBuckets, setTodayBuckets] = useState<StatsBucket[]>([]);
   const [platforms, setPlatforms] = useState<Platform[]>([]);
-  const [quota, setQuota] = useState<PlatformQuota[]>([]);
   const [cooling, setCooling] = useState<PlatformErrorStatus[]>([]);
   const [rhythmBuckets, setRhythmBuckets] = useState<StatsBucket[]>([]);
   const [flowRows, setFlowRows] = useState<FlowRow[]>([]);
@@ -235,9 +222,6 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
       platformApi.list().then(async ps => {
         setPlatforms(ps);
       }).catch(() => setPlatforms([])),
-      alertsApi.quotaOverview()
-        .then(items => setQuota(items.map(i => ({ platform: { id: i.platform_id, name: i.platform_name }, levels: [i.tightest] }))))
-        .catch(() => setQuota([])),
       alertsApi.summary().then(r => setAlerts(r.items)).catch(() => setAlerts([])),
       dailyBudgetApi.get().then(setDailyBudgetSetting).catch(() => setDailyBudgetSetting(null)),
       platformApi.errorStatus().then(setCooling).catch(() => setCooling([])),
@@ -297,16 +281,18 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   const enabledCount = platforms.filter(p => p.status === "enabled").length;
   const online = Math.max(0, enabledCount - limited.filter(l => platforms.find(p => p.id === l.id)?.status === "enabled").length);
 
-  // 额度：每个平台取最紧张窗口（已用比例最大），按已用比例降序
-  const quotaItems: (QuotaRingItem & { winKey: string })[] = useMemo(() => quota.flatMap(({ platform, levels }) => {
-    const ws = levels.filter(w => w.budget > 0).map(w => ({ w, pct: (w.used / w.budget) * 100 }));
-    if (ws.length === 0) return [];
-    const { w, pct } = ws.reduce((a, b) => (b.pct > a.pct ? b : a));
-    const [dk, dfb] = DIM_KEY[w.dimension] ?? [w.dimension, w.dimension];
-    const [mk, mfb] = MODE_KEY[w.reset_mode] ?? [w.reset_mode, w.reset_mode];
-    const left = Math.max(0, w.budget - w.used);
-    return [{ id: `${platform.id}:${w.key}`, winKey: w.key, name: platform.name, window: `${t(dk, dfb)} · ${t(mk, mfb)}`, pct: Math.min(100, pct), left: w.dimension === "usd" ? formatMoney(left) : formatNumber(left) }];
-  }).sort((a, b) => b.pct - a.pct), [quota, t]);
+  // 额度：coding plan 平台（est_coding_plan 由系统随用量维护，无需用户配置），取已用比例最高的档；left 带余额
+  const quotaItems: (QuotaRingItem & { winKey: string })[] = useMemo(() => platforms.flatMap(p => {
+    const tiers = (parseEstCodingPlan(p.est_coding_plan ?? "")?.tiers ?? [])
+      .filter(tr => typeof tr.est_utilization === "number");
+    if (tiers.length === 0) return [];
+    const tier = tiers.reduce((a, b) => (b.est_utilization > a.est_utilization ? b : a));
+    return [{
+      id: `${p.id}:${tier.name}`, winKey: tier.name, name: p.name, window: tier.name,
+      pct: Math.min(100, tier.est_utilization),
+      left: `${t("home.balance", "Balance")} ${formatMoney(platformBalanceUsd(p.id, p.est_balance_remaining || 0))}`,
+    }];
+  }).sort((a, b) => b.pct - a.pct), [platforms, t]);
 
   // 每日预算 = 启用平台的「每日 · 美元」手动预算之和
   const manualBudget = useMemo(() => platforms.filter(p => p.status === "enabled")
@@ -404,7 +390,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
           <div className="hm-side">
             <div data-testid="home-quota-card">
               <div className="hm-sec-h"><b>{t("home.quota", "Quota")}</b><span className="sub">{t("home.quotaSub", "Used share")}</span></div>
-              <QuotaRings items={quotaItems} leftLabel={v => t("home.quotaLeft", { v })} />
+              <QuotaRings items={quotaItems} leftLabel={v => v} />
             </div>
             <div className="hm-spend" data-testid="home-strip">
               <div className="hm-sec-h"><b>{t("home.spend", "Spend")}</b><span className="sub" data-testid="home-budget-label">{t("home.budget", "Budget")} {dailyBudget > 0 ? formatMoney(dailyBudget) : "—"}</span></div>

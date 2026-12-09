@@ -31,6 +31,7 @@ const today: TodayStats = {
 };
 const platA = {
   id: 7, name: "platA", platform_type: "anthropic", status: "enabled", est_balance_remaining: 5,
+  est_coding_plan: JSON.stringify({ tiers: [{ name: "five_hour", est_utilization: 62 }], level: null }),
   manual_budgets: [{ id: "b", kind: "daily", unit: "usd", amount: 30, window_hours: null, window_unit: "hour", consumed: 0, window_start_at: null, enabled: true }],
 } as unknown as Platform;
 const log = (i: number, code = 200): ProxyLogSummary => ({
@@ -42,9 +43,6 @@ function spyAll() {
   vi.spyOn(trayConfigApi, "todayStats").mockResolvedValue(today);
   vi.spyOn(platformApi, "list").mockResolvedValue([platA]);
   vi.spyOn(platformApi, "errorStatus").mockResolvedValue([{ platform_id: 7, code: 429, source: "cooldown", until_ms: Date.now() + 600_000 }]);
-  vi.spyOn(alertsApi, "quotaOverview").mockResolvedValue([
-    { platform_id: 7, platform_name: "platA", tightest: { key: "w5h", dimension: "tokens", reset_mode: "sliding", used: 62, budget: 100, remaining_ratio: 0.38, resets_at_ms: 0 } },
-  ]);
   vi.spyOn(alertsApi, "summary").mockResolvedValue({ count: 1, items: [{ kind: "breaker", reason: "", platform_id: 7, platform_name: "platA", value: 2, until_ms: Date.now() + 60_000 }] });
   vi.spyOn(dailyBudgetApi, "get").mockResolvedValue(null);
   vi.spyOn(statsApi, "query").mockResolvedValue(statsResult({ buckets: [bucket(1, 0.2, 50), bucket(2, 0.3, 80, "2026-11-30T11:00:00")] }));
@@ -140,7 +138,6 @@ describe("Home 渲染", () => {
     vi.spyOn(platformApi, "list").mockRejectedValue(new Error("p boom"));
     vi.spyOn(platformApi, "errorStatus").mockRejectedValue(new Error("e boom"));
     vi.spyOn(alertsApi, "summary").mockRejectedValue(new Error("a boom"));
-    vi.spyOn(alertsApi, "quotaOverview").mockRejectedValue(new Error("q boom"));
     vi.spyOn(statsApi, "query").mockRejectedValue(new Error("s boom"));
     vi.spyOn(proxyLogApi, "listFiltered").mockRejectedValue(new Error("l boom"));
     render(<Home onNavigate={vi.fn()} />);

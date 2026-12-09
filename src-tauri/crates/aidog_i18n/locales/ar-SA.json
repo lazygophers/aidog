@@ -753,6 +753,7 @@
   "home.tokens": "الرموز",
   "home.rpm": "RPM",
   "home.tpm": "TPM",
+  "home.balance": "الرصيد",
   "home.totalBalance": "الرصيد الإجمالي",
   "home.hero": "تمت إعادة توجيه {{requests}} طلبًا اليوم، نسبة النجاح {{rate}}، {{online}} منصات متصلة.",
   "home.heroLimited": "تمت إعادة توجيه {{requests}} طلبًا اليوم، نسبة النجاح {{rate}}، {{online}} منصات متصلة، {{limited}} في فترة تبريد بسبب تقييد المعدل.",
