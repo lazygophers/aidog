@@ -241,11 +241,14 @@ export function Plugins() {
                           <span className="wb-nm">
                             <Av name={p.name} />
                             <div>
-                              <b>{p.name}{" "}
+                              <b style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
                                 <Tag mono testId={`plugin-origin-${id}`}>{t(p.external ? "plugins.originClaude" : "plugins.originAidog")}</Tag>
                                 {p.scope && <>{" "}<Tag mono testId={`plugin-scope-${id}`}>{p.scope}</Tag></>}
                                 {p.version && <>{" "}<Tag mono testId={`plugin-version-${id}`}>{`v${p.version.replace(/^v/, "")}`}</Tag></>}
                                 {!p.external && updates[p.name] && <>{" "}<span data-testid={`plugin-update-tag-${id}`} data-latest={updates[p.name].latest ?? ""}><Tag tone="wr">{updates[p.name].latest ? t("plugins.updateTo", "Update to v{{v}}", { v: updates[p.name].latest!.replace(/^v/, "") }) : t("plugins.updateAvailable", "Update available")}</Tag></span></>}
+                                </span>
                               </b>
                               <small className="mono" title={p.projectPath ?? p.source}>{p.projectPath ?? p.source}</small>
                               {p.operationError && <small style={{ color: "var(--err)" }}>{t(p.operationError)}</small>}
