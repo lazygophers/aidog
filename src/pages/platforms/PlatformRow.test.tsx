@@ -81,7 +81,7 @@ describe("PlatformRow", () => {
     const groupsOf = [{ gid: 5, name: "G", mode: "failover" as const, level: 8, position: 2 }];
     render(<PlatformRow {...base} currentGid={5} groupsOf={groupsOf} onToggleExpanded={onToggleExpanded}
       onGroupLevelChange={onGroupLevelChange} />);
-    expect(screen.getByTestId("row-order-num").textContent).toBe("2");
+    expect(screen.queryByTestId("row-order-num")).toBeNull();
     const chip = screen.getByTestId("row-lp-chip");
     expect(chip.textContent).toContain("L8");
     expect(chip.textContent).not.toMatch(/P\d/);

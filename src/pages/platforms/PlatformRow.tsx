@@ -320,12 +320,6 @@ export function PlatformRow({
           ) : cur ? (
             <span style={{ display: "inline-flex", alignItems: "flex-start", gap: 6 }}>
               <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0, width: 34, flexShrink: 0 }}>
-                <span data-testid="row-order-num" className="num" style={{
-                  width: 26, height: 26, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 14, fontWeight: 650, fontVariantNumeric: "tabular-nums",
-                  background: cur.position === 1 ? "var(--primary)" : "var(--secondary)",
-                  color: cur.position === 1 ? "var(--primary-foreground)" : "var(--foreground)",
-                }}>{cur.position}</span>
                 {roleText && <span data-testid="row-role" title={roleText} style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap", maxWidth: 40, overflow: "hidden", textOverflow: "ellipsis" }}>{roleText}</span>}
               </span>
               <span style={{ marginTop: 1 }}>{chipFor(cur)}</span>
@@ -420,7 +414,7 @@ export function PlatformRow({
             style={{
               width: 34, height: 20, borderRadius: 99, position: "relative", cursor: "pointer", flexShrink: 0, margin: "0 4px",
               border: "none", padding: 0,
-              background: enabled ? "var(--primary)" : "color-mix(in srgb, var(--foreground) 14%, transparent)",
+              background: enabled ? "var(--color-success)" : "color-mix(in srgb, var(--foreground) 14%, transparent)",
               transition: "background .18s",
             }}>
             <span style={{
