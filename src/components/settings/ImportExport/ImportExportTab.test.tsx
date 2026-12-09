@@ -139,9 +139,14 @@ beforeEach(() => {
   h.pickPath.mockResolvedValue("/tmp/out.aidogx");
 });
 
+async function openItems() {
+  fireEvent.click(await screen.findByText(/st.ie.itemize/));
+}
+
 async function renderLoaded() {
   render(<ImportExportTab />);
-  // debounce 300ms 后 export_preview 自动拉取
+  // debounce 300ms 后 export_preview 自动拉取；逐项选择器默认收起，点「逐项选择」展开
+  await openItems();
   await waitFor(() => expect(screen.getAllByTestId("item-selector").length).toBe(1));
 }
 
@@ -208,7 +213,7 @@ describe("ImportExportTab — 导出侧", () => {
 
   it("导出：全选时 selection=null；部分勾选时传白名单；pickPath 取消与失败分支", async () => {
     await renderLoaded();
-    const exportBtn = screen.getByRole("button", { name: "importExport.exportN" });
+    const exportBtn = screen.getByRole("button", { name: "st.ie.exportN" });
     // 全选 → null selection
     fireEvent.click(exportBtn);
     await waitFor(() =>
@@ -224,7 +229,7 @@ describe("ImportExportTab — 导出侧", () => {
     await waitFor(() =>
       expect(screen.getByTestId("item-platform::p1").getAttribute("data-selected")).toBe("n"),
     );
-    fireEvent.click(screen.getByRole("button", { name: "importExport.exportN" }));
+    fireEvent.click(screen.getByRole("button", { name: "st.ie.exportN" }));
     await waitFor(() =>
       expect(h.exportToFile).toHaveBeenLastCalledWith(expect.anything(), "/tmp/out.aidogx", [
         ["platform", "p2"],
@@ -233,13 +238,13 @@ describe("ImportExportTab — 导出侧", () => {
     );
     // pickPath 取消 → 不写文件
     h.pickPath.mockResolvedValue(null);
-    fireEvent.click(screen.getByRole("button", { name: "importExport.exportN" }));
+    fireEvent.click(screen.getByRole("button", { name: "st.ie.exportN" }));
     await waitFor(() => expect(h.pickPath).toHaveBeenCalledTimes(3));
     expect(h.exportToFile).toHaveBeenCalledTimes(2);
     // 导出失败 → 错误横幅
     h.pickPath.mockResolvedValue("/tmp/x.aidogx");
     h.exportToFile.mockRejectedValue("export-fail");
-    fireEvent.click(screen.getByRole("button", { name: "importExport.exportN" }));
+    fireEvent.click(screen.getByRole("button", { name: "st.ie.exportN" }));
     await waitFor(() => expect(screen.getByText(/export-fail/)).toBeTruthy());
   });
 
@@ -281,6 +286,7 @@ describe("ImportExportTab — 导入侧", () => {
         : [],
     });
     render(<ImportExportTab />);
+    await openItems();
     await waitFor(() => expect(screen.getByRole("button", { name: /importExport.pickFile/ })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /importExport.pickFile/ }));
     await waitFor(() => expect(screen.getByText("importExport.sourceMachine")).toBeTruthy());
@@ -391,7 +397,7 @@ describe("ImportExportTab — 拖入", () => {
     h.isTauri.mockReturnValue(true);
     render(<ImportExportTab />);
     await waitFor(() => expect(h.dragCb).toBeTruthy());
-    const zone = screen.getByRole("button", { name: /importExport.pickFile/ });
+    const zone = screen.getByRole("button", { name: /st.ie.dropTitle/ });
     expect(zone).toBeTruthy();
 
     await act(async () => {

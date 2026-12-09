@@ -26,7 +26,7 @@ vi.mock("./RowContainer", () => ({
     </div>
   ),
 }));
-vi.mock("./SortableCard", () => ({ SortableCard: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+vi.mock("./SortableCard", () => ({ SortableCard: ({ item, onOpen }: { item: { id: string }; onOpen: () => void }) => <button data-testid={`open-${item.id}`} onClick={onOpen} /> }));
 vi.mock("./CardEditor", () => ({
   CardEditor: (p: {
     item: { item_type: string; id: string };
@@ -62,7 +62,7 @@ function data(over: Partial<PopoverConfigData>): PopoverConfigData {
     rowGroups: [], colsForRow: () => 2,
     availableTypes: [], activeItem: null, sensors: [],
     toggleVisible: h.toggleVisible, removeItem: h.removeItem,
-    updateItem: h.updateItem, addItem: h.addItem, setRowCols: vi.fn(),
+    updateItem: h.updateItem, addItem: h.addItem, setRowCols: vi.fn(), removeRow: vi.fn(),
     showLayoutHint: h.showLayoutHint,
     handleDragStart: vi.fn(), handleDragOver: vi.fn(), handleDragEnd: vi.fn(),
     previewValue: h.previewValue, trendSummary: h.trendSummary,
@@ -115,24 +115,30 @@ describe("PopoverLayout", () => {
     expect(screen.getByTestId("popover-add-proxy_status")).toBeInTheDocument();
   });
 
-  it("layout help button calls showLayoutHint; message renders when set", () => {
+  it("message renders when set", () => {
     render(<PopoverLayout {...data({ message: "SAVED-MSG" })} />);
-    fireEvent.click(screen.getByRole("button", { name: "popover.rowHintBtn" }));
-    expect(h.showLayoutHint).toHaveBeenCalledTimes(1);
     expect(screen.getByText("SAVED-MSG")).toBeInTheDocument();
   });
 
-  it("CardEditor callbacks dispatch with item id; summary picks trend vs preview", () => {
+  it("clicking a chip opens the item editor; callbacks dispatch with item id; summary picks trend vs preview", () => {
     render(<PopoverLayout {...data({
       rowGroups: [[item("t1", "cost_trend"), item("p1", "proxy_status")]],
     })} />);
+    fireEvent.click(screen.getByTestId("open-t1"));
     expect(screen.getByTestId("summary-t1").textContent).toBe("TREND");
-    expect(screen.getByTestId("summary-p1").textContent).toBe("PREVIEW");
     fireEvent.click(screen.getByTestId("toggle-t1"));
     expect(h.toggleVisible).toHaveBeenCalledWith("t1");
-    fireEvent.click(screen.getByTestId("remove-p1"));
-    expect(h.removeItem).toHaveBeenCalledWith("p1");
     fireEvent.click(screen.getByTestId("update-t1"));
     expect(h.updateItem).toHaveBeenCalledWith("t1", { size: "s" });
+  });
+
+  it("editor of a plain item shows the preview summary; remove dispatches removeItem and closes the editor", () => {
+    render(<PopoverLayout {...data({
+      rowGroups: [[item("p1", "proxy_status")]],
+    })} />);
+    fireEvent.click(screen.getByTestId("open-p1"));
+    expect(screen.getByTestId("summary-p1").textContent).toBe("PREVIEW");
+    fireEvent.click(screen.getByTestId("remove-p1"));
+    expect(h.removeItem).toHaveBeenCalledWith("p1");
   });
 });

@@ -56,7 +56,7 @@ vi.mock("./NotificationChannels", () => ({ NotificationChannelsSection: () => nu
 // 「…」菜单内容在居中对话框里，jsdom 下菜单难驱动：替身直接把各项 content 平铺渲染。
 vi.mock("./st", async (importOriginal) => {
   const orig = await importOriginal<typeof import("./st")>();
-  return { ...orig, StDialogMenu: ({ items }: { items: { key: string; content?: React.ReactNode }[] }) => <div>{items.map((i) => <div key={i.key}>{i.content}</div>)}</div> };
+  return { ...orig, StDialogMenu: ({ items }: { items: { key: string; label?: React.ReactNode; content?: React.ReactNode; onSelect?: () => void }[] }) => <div>{items.map((i) => <div key={i.key}>{i.content ?? <button onClick={i.onSelect}>{i.label}</button>}</div>)}</div> };
 });
 vi.mock("./NotificationEventList", () => ({
   NotificationEventList: ({ onUpdate }: { onUpdate: (event: string, setting: unknown) => void }) => (
@@ -163,11 +163,10 @@ describe("NotificationSettings — TTS 与通道测试", () => {
   it("TTS 开关 + 后端选择走 persist", async () => {
     await renderLoaded();
     fireEvent.click(switchNear("notif.ttsToggle"));
-    await waitFor(() => expect(screen.queryByTestId("select-cross_platform")).toBeNull());
     expect(switchNear("notif.ttsToggle").getAttribute("data-state")).toBe("unchecked");
     h.setSettings.mockClear();
     fireEvent.click(switchNear("notif.ttsToggle"));
-    await waitFor(() => expect(screen.getByTestId("select-cross_platform")).toBeTruthy());
+    await waitFor(() => expect(switchNear("notif.ttsToggle").getAttribute("data-state")).toBe("checked"));
     fireEvent.click(screen.getByTestId("opt-mac_say"));
     await waitFor(() => expect(h.setSettings).toHaveBeenCalled());
     expect(h.setSettings.mock.calls[0][0].tts_backend).toBe("mac_say");

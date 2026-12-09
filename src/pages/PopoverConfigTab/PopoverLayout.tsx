@@ -31,7 +31,7 @@ export function PopoverLayout(d: PopoverConfigData) {
     previewValue, trendSummary,
   } = d;
   const [editId, setEditId] = useState<string | null>(null);
-  const editItem = editId ? config.items.find((i) => i.id === editId) ?? null : null;
+  const editItem = editId ? rowGroups.flat().find((i) => i.id === editId) ?? null : null;
 
   if (loading) {
     return <div className="text-secondary" style={{ fontSize: 14, padding: 20 }}>{t("common.loading", "Loading...")}</div>;
