@@ -196,8 +196,7 @@ export function TransportBadge({ transport }: { transport: string }) {
         padding: "1px 6px",
         background: s.bg,
         color: s.fg,
-        textTransform: "uppercase",
-        letterSpacing: 0.3,
+        textTransform: "lowercase",
         border: "none",
       }}
     >

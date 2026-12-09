@@ -1,7 +1,8 @@
 // 「试一试」：样例文本按当前启用的全部请求侧规则依次执行（后端与转发同一引擎），只读。
 // 页面（MiddlewareSettingsTab）把它嵌进右列。
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { middlewareApi } from "../../services/api/scheduling";
 import type { MiddlewareTryResult } from "../../services/api";
@@ -19,7 +20,7 @@ function Marked({ text }: { text: string }) {
 
 export function MiddlewareTryPanel() {
   const { t } = useTranslation();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => t("middleware.try.sample", ""));
   const [result, setResult] = useState<MiddlewareTryResult | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
@@ -36,6 +37,15 @@ export function MiddlewareTryPanel() {
     }
   };
 
+  // 预填样例后进页自动跑一次（只读，不发请求），右栏直接展示替换结果与命中规则。
+  const once = useRef(false);
+  useEffect(() => {
+    if (once.current || !text) return;
+    once.current = true;
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅挂载时跑一次
+  }, []);
+
   return (
     <div className="mw-try" data-testid="mw-try">
       <h3>{t("middleware.try.title", "Try it")}</h3>
@@ -51,7 +61,7 @@ export function MiddlewareTryPanel() {
       />
       <div style={{ marginTop: 10 }}>
         <button type="button" className="ins-btn" data-testid="mw-try-run" onClick={run} disabled={running || !text}>
-          {"▷ "}{t("middleware.try.run", "Run")}
+          <Play aria-hidden size={14} strokeWidth={1.8} />{t("middleware.try.run", "Run")}
         </button>
       </div>
       {error && <div className="wb-msg err" role="alert">{error}</div>}

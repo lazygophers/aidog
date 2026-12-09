@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { MoreHorizontal, Search, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   DropdownMenu,
@@ -8,6 +9,32 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import "./wb.css";
+
+/** 带放大镜图标的搜索框（设计稿筛选条右侧）。其余属性透传给 input。 */
+export function SearchInput({ width = 260, className, ...rest }: React.InputHTMLAttributes<HTMLInputElement> & { width?: number }) {
+  return (
+    <label className="wb-search" style={{ width, maxWidth: "100%" }}>
+      <Search aria-hidden size={16} strokeWidth={1.7} />
+      <input {...rest} className={`ins-in${className ? " " + className : ""}`} />
+    </label>
+  );
+}
+
+/** 读数单位（中文「个 / 项 / 次 / 类」，其余语言留空不显示）。 */
+export function useUnits() {
+  const { t } = useTranslation();
+  return { item: t("wb.unit.item", "") || undefined, entry: t("wb.unit.entry", "") || undefined, times: t("wb.unit.times", "") || undefined, kind: t("wb.unit.kind", "") || undefined };
+}
+
+/** 页头操作按钮：16px 线性图标 + 文字（设计稿）。primary = 黑底主按钮，缺省为描边。 */
+export function HBtn({ icon: Icon, primary, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: LucideIcon; primary?: boolean }) {
+  return (
+    <button type="button" {...rest} className={`ins-btn${primary ? "" : " g"}${rest.className ? " " + rest.className : ""}`}>
+      {Icon && <Icon aria-hidden size={16} strokeWidth={1.7} />}
+      {children}
+    </button>
+  );
+}
 
 /** 客户端缩写芯片（CC / CX / GM / OC）。on=已启用（实心点），off=空心点；supported=false 时置灰不可点。 */
 export function AgentChip({ code, on, disabled, title, busy, onClick, testId }: {
@@ -38,7 +65,7 @@ export function Av({ name }: { name: string }) {
   return <span className="wb-av" style={{ background: `linear-gradient(135deg,${a},${b})` }} aria-hidden>{letter}</span>;
 }
 
-export interface MoreItem { key: string; label: ReactNode; onSelect: () => void; danger?: boolean; separatorBefore?: boolean; disabled?: boolean }
+export interface MoreItem { key: string; icon?: LucideIcon; label: ReactNode; onSelect: () => void; danger?: boolean; separatorBefore?: boolean; disabled?: boolean }
 
 /** 页头「…」更多菜单：设计稿没有的现有功能收在这里。onSelect 延后一帧执行（Radix 菜单关闭序列先例 GroupListItem）。 */
 export function MoreMenu({ items, testId = "more-menu" }: { items: MoreItem[]; testId?: string }) {
@@ -48,7 +75,7 @@ export function MoreMenu({ items, testId = "more-menu" }: { items: MoreItem[]; t
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="ins-btn g ic" aria-label={t("common.more", "More")} data-testid={testId}>…</button>
+        <button type="button" className="ins-btn g ic" aria-label={t("common.more", "More")} data-testid={testId}><MoreHorizontal aria-hidden size={16} strokeWidth={1.8} /></button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" style={{ minWidth: 190 }}>
         {items.map((it) => (
@@ -59,7 +86,7 @@ export function MoreMenu({ items, testId = "more-menu" }: { items: MoreItem[]; t
               data-testid={`${testId}-${it.key}`}
               style={it.danger ? { color: "var(--err)" } : undefined}
               onSelect={() => { setTimeout(it.onSelect, 0); }}
-            >{it.label}</DropdownMenuItem>
+            >{it.icon && <it.icon aria-hidden size={16} strokeWidth={1.7} />}{it.label}</DropdownMenuItem>
           </span>
         ))}
       </DropdownMenuContent>

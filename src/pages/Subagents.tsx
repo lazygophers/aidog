@@ -21,7 +21,9 @@ import { Input } from "../components/ui/input";
 import { Checkbox } from "../components/ui/checkbox";
 import { PluginOriginBadge } from "../components/PluginOrigin";
 import { InsightPage, PageHead, Tag } from "../components/stats/insight";
-import { AgentChip } from "./Mcp/wb";
+import { Download, Plus } from "lucide-react";
+import { AgentChip, HBtn } from "./Mcp/wb";
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import {
   Dialog,
   DialogContent,
@@ -112,26 +114,35 @@ export function Subagents() {
     model: t("subagents.cap.model"),
   };
   /** 绑定项 chips：已绑定带 ×，未绑定（来自选项）显示 + 名称；testid 沿用 subagent-<kind>-opt-<name>。 */
+  /** 绑定项：只显示已绑定芯片（带 ×）+「+ 选择…」弹出层列出未绑定候选；testid 沿用 subagent-<kind>-opt-<name>，选择器按钮 subagent-<kind>-pick。 */
   const bindChips = (kind: "skill" | "mcp", options: string[], bound: string[], set: (next: string[]) => void) => {
-    const custom = bound.filter((n) => !options.includes(n));
+    const free = options.filter((n) => !bound.includes(n));
+    const mono = { fontFamily: "var(--font-mono)", fontWeight: 500 } as const;
     return (
       <span className="wb-ag" style={{ flexWrap: "wrap" }}>
-        {[...custom, ...options].map((n) => {
-          const on = bound.includes(n);
+        {bound.map((n) => {
           const id = `subagent-${kind}-opt-${n}`;
           return (
-            <button
-              key={n}
-              type="button"
-              id={id}
-              data-testid={id}
-              aria-pressed={on}
-              className={`wb-chip sq ${on ? "on" : "off"}`}
-              style={{ fontFamily: "var(--font-mono)", fontWeight: 500 }}
-              onClick={() => set(on ? bound.filter((x) => x !== n) : [...bound, n])}
-            >{on ? `${n} ×` : `+ ${n}`}</button>
+            <button key={n} type="button" id={id} data-testid={id} aria-pressed className="wb-chip sq on" style={mono} onClick={() => set(bound.filter((x) => x !== n))}>{`${n} ×`}</button>
           );
         })}
+        <Popover>
+          <PopoverTrigger asChild>
+            <button type="button" className="wb-chip sq off" data-testid={`subagent-${kind}-pick`}>
+              + {kind === "skill" ? t("subagents.pickSkill", "Pick skill") : t("subagents.pickServer", "Pick server")}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-64 max-h-64 overflow-y-auto p-2" data-testid={`subagent-${kind}-pop`}>
+            {free.length === 0 ? (
+              <div className="px-2 py-1.5 text-sm text-muted-foreground">{t("subagents.pickEmpty", "Nothing left to pick")}</div>
+            ) : free.map((n) => {
+              const id = `subagent-${kind}-opt-${n}`;
+              return (
+                <button key={n} type="button" id={id} data-testid={id} aria-pressed={false} className="wb-pick" style={mono} onClick={() => set([...bound, n])}>{n}</button>
+              );
+            })}
+          </PopoverContent>
+        </Popover>
       </span>
     );
   };
@@ -139,12 +150,12 @@ export function Subagents() {
   return (
     <InsightPage testId="subagents-page" flat>
       <PageHead title={t("subagents.title")} sub={t("subagents.pageDesc", "Maintain subagents for Claude Code and Codex and write them to each agents directory by toggle; files AiDog wrote and that are unmodified are removed together on delete.")}>
-        <button type="button" className="ins-btn g" data-testid="subagent-import" onClick={() => { setReport(null); setCands(null); setChecked([]); setImportOpen(true); }}>
+        <HBtn icon={Download} data-testid="subagent-import" onClick={() => { setReport(null); setCands(null); setChecked([]); setImportOpen(true); }}>
           {t("subagents.import")}
-        </button>
-        <button type="button" className="ins-btn" data-testid="subagent-add" onClick={() => setEditing({ old: null, draft: { ...EMPTY } })}>
+        </HBtn>
+        <HBtn icon={Plus} primary data-testid="subagent-add" onClick={() => setEditing({ old: null, draft: { ...EMPTY } })}>
           {t("subagents.add")}
-        </button>
+        </HBtn>
       </PageHead>
       {error && <div className="wb-msg err" data-testid="subagent-error">{error}</div>}
 
@@ -173,7 +184,7 @@ export function Subagents() {
                     <PluginOriginBadge plugin={s.bundle} testId={`subagent-plugin-${s.name}`} />
                   </div>
                   <div style={{ fontSize: 14, color: "var(--muted-foreground)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.description}</div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 5 }}>
                     {AGENTS.map((a) => {
                       const caps: SubagentCapability[] = s.capabilities?.[a] ?? [];
                       return (["skills", "mcpServers", "model"] as SubagentCapability[]).map((c) => {
@@ -184,23 +195,25 @@ export function Subagents() {
                         return (
                           <span key={`${a}-${c}`} hidden={!bound}>
                             <Tag
-                              tone={bound ? "bd" : undefined}
+                              tone={undefined}
                               testId={bound ? `subagent-binding-${s.name}-${a}-${c}` : `subagent-cap-${s.name}-${a}-${c}`}
                               title={bound ? `${AGENT_CODE[a]} ${capLabel[c]}: ${n}` : AGENT_CODE[a]}
-                            >{bound ? `${capLabel[c]} ${n}` : capLabel[c]}</Tag>
+                            >{bound ? (c === "model" ? s.codex_model : `${capLabel[c]} ${n}`) : capLabel[c]}</Tag>
                           </span>
                         );
                       });
                     })}
+                    {AGENTS.map((a) => {
+                      const label = STATUS_LABEL[s.status?.[a]];
+                      return label ? <Tag key={a} tone="wr" testId={`subagent-status-${s.name}-${a}`}>{t(label)}</Tag> : null;
+                    })}
                     {s.from && <span style={{ fontSize: 14, color: "var(--muted-foreground)" }}>{t("subagents.from", { from: s.from })}</span>}
                   </div>
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-end" }} onClick={(e) => e.stopPropagation()}>
+                <div style={{ display: "flex", flexDirection: "row", gap: 6, alignItems: "center", flex: "none" }} onClick={(e) => e.stopPropagation()}>
                   {AGENTS.map((a) => {
-                    const label = STATUS_LABEL[s.status?.[a]];
                     return (
                       <span key={a} className="wb-ag">
-                        {label && <Tag tone="wr" testId={`subagent-status-${s.name}-${a}`}>{t(label)}</Tag>}
                         <AgentChip
                           code={AGENT_CODE[a]}
                           on={s.agents.includes(a)}
@@ -238,7 +251,7 @@ export function Subagents() {
               </label>
               <label className="wb-fld">
                 <small>{t("subagents.prompt")}</small>
-                <textarea className="wb-ta" rows={8} data-testid="subagent-edit-prompt" value={draft.prompt} onChange={(e) => setDraft({ prompt: e.target.value })} />
+                <textarea className="wb-ta" rows={5} data-testid="subagent-edit-prompt" value={draft.prompt} onChange={(e) => setDraft({ prompt: e.target.value })} />
               </label>
               <div className="wb-fld" data-testid="subagent-edit-skills" role="group" aria-label={t("subagents.skills")}>
                 <small>{t("subagents.skills")}</small>

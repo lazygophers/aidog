@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SectionHead, Seg } from "../../components/stats/insight";
-import { Av, MoreMenu } from "../Mcp/wb";
+import { Av, MoreMenu, SearchInput } from "../Mcp/wb";
 import "./pl.css";
 import { pluginMarketApi, type CatalogAll, type MarketPluginRow, type PluginMarket } from "../../services/api/pluginMarket";
 import { pluginPackagesApi } from "../../services/api/pluginPackages";
@@ -128,10 +128,8 @@ export function CatalogTab({ reloadKey, onInstalled, onOpenInstalled }: { reload
       <SectionHead title={t("plugins.market.availableTitle")} hint={t("plugins.market.availableHint")} />
       <div className="ins-fb" style={{ marginTop: 4 }}>
         <span className="gap" />
-        <input
+        <SearchInput
           data-testid="catalog-search"
-          className="ins-in w"
-          style={{ width: 260 }}
           value={query}
           placeholder={t("plugins.market.searchPlaceholder")}
           aria-label={t("plugins.market.searchPlaceholder")}

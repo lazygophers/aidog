@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { McpData } from "./useMcpData";
 import { TransportBadge } from "./primitives";
-import { AgentChip, MoreMenu } from "./wb";
+import { ClipboardPaste, Plus, RefreshCw, ScanSearch } from "lucide-react";
+import { AgentChip, HBtn, MoreMenu, useUnits } from "./wb";
 import { AGENTS, agentSupported, cmdSummary, descFor } from "./constants";
 import { InsightPage, PageHead, Readouts, SectionHead, TableWrap, Tag } from "@/components/stats/insight";
 import { PiUnsupportedNote } from "@/components/shared";
@@ -22,6 +23,7 @@ export function McpView({ d }: { d: McpData }) {
     openAdd, openScan, handleResync, setPasteOpen, setPasteText, setMessage, loadRecommended, recommended,
   } = d;
   const origins = usePluginOrigins("servers");
+  const u = useUnits();
   const lang = i18n.resolvedLanguage ?? i18n.language ?? "en-US";
 
   const recOnce = useRef(false);
@@ -32,25 +34,27 @@ export function McpView({ d }: { d: McpData }) {
   const enabledCount = servers.reduce((n, s) => n + s.enabledAgents.length, 0);
   const installed = new Set(servers.map((s) => s.name));
   const recs = (recommended ?? []).filter((e) => !installed.has(e.name));
+  // 描述行：现有数据里只有推荐清单带说明，同名服务取它的说明，其余不显示。
+  const descByName = new Map((recommended ?? []).map((e) => [e.name, descFor(e, lang)] as const));
 
   return (
     <InsightPage testId="mcp-page" flat>
       <PageHead title={t("mcp.title", "MCP")} sub={t("mcp.pageDesc", "Manage MCP servers for every client in one place and write them to each client config by toggle.")}>
-        <button type="button" className="ins-btn g" disabled={busyKey !== null} onClick={() => void openScan()} data-testid="mcp-scan">{t("mcp.scanImport", "Scan & Import")}</button>
-        <button type="button" className="ins-btn g" disabled={busyKey !== null} onClick={() => void handleResync()} title={t("mcp.resyncHint", "Rewrite all enabled agent config files from the aidog database, fixing entries polluted by external tools")} data-testid="mcp-resync">{t("mcp.resync", "Resync")}</button>
-        <button type="button" className="ins-btn" disabled={busyKey !== null} onClick={openAdd} data-testid="mcp-add"><span aria-hidden>+ </span>{t("mcp.add", "Add MCP")}</button>
+        <HBtn icon={ScanSearch} disabled={busyKey !== null} onClick={() => void openScan()} data-testid="mcp-scan">{t("mcp.scanImport", "Scan & Import")}</HBtn>
+        <HBtn icon={RefreshCw} disabled={busyKey !== null} onClick={() => void handleResync()} title={t("mcp.resyncHint", "Rewrite all enabled agent config files from the aidog database, fixing entries polluted by external tools")} data-testid="mcp-resync">{t("mcp.resync", "Resync")}</HBtn>
+        <HBtn icon={Plus} primary disabled={busyKey !== null} onClick={openAdd} data-testid="mcp-add">{t("mcp.add", "Add MCP")}</HBtn>
         <MoreMenu
           testId="mcp-more"
-          items={[{ key: "paste", label: t("mcp.pasteImport", "Paste JSON"), disabled: busyKey !== null, onSelect: () => { setPasteText(""); setMessage(null); setPasteOpen(true); } }]}
+          items={[{ key: "paste", icon: ClipboardPaste, label: t("mcp.pasteImport", "Paste JSON"), disabled: busyKey !== null, onSelect: () => { setPasteText(""); setMessage(null); setPasteOpen(true); } }]}
         />
       </PageHead>
 
       <Readouts
         testId="mcp-readouts"
         items={[
-          { key: "srv", label: t("mcp.ro.servers", "Servers"), value: servers.length, sub: transports.map(([k, n]) => `${k} ${n}`).join(" · ") || "—" },
-          { key: "agents", label: t("mcp.ro.agents", "Clients written"), value: agentsUsed.length, sub: agentsUsed.map((a) => t(`mcp.agent.${a}`, a)).join(" · ") || "—" },
-          { key: "on", label: t("mcp.ro.enabled", "Enabled entries"), value: enabledCount, sub: t("mcp.ro.enabledSub", "server × client") },
+          { key: "srv", label: t("mcp.ro.servers", "Servers"), value: servers.length, unit: u.item, sub: transports.map(([k, n]) => `${k} ${n}`).join(" · ") || "—" },
+          { key: "agents", label: t("mcp.ro.agents", "Clients written"), value: agentsUsed.length, unit: u.item, sub: agentsUsed.map((a) => t(`mcp.agent.${a}`, a)).join(" · ") || "—" },
+          { key: "on", label: t("mcp.ro.enabled", "Enabled entries"), value: enabledCount, unit: u.entry, sub: t("mcp.ro.enabledSub", "server × client") },
           { key: "sync", label: t("mcp.ro.sync", "Config sync"), value: "—", display: true, sub: t("mcp.ro.syncSub", "No last-reconcile time yet") },
         ]}
       />
@@ -89,6 +93,7 @@ export function McpView({ d }: { d: McpData }) {
                           <TransportBadge transport={srv.transport} />
                           <PluginOriginBadge plugin={origins[srv.name]} testId={`mcp-plugin-${srv.name}`} />
                         </span>
+                        {descByName.get(srv.name) && <small className="wb-sub" title={descByName.get(srv.name)}>{descByName.get(srv.name)}</small>}
                       </td>
                       <td style={{ verticalAlign: "middle" }}>
                         <span className="wb-cmd" title={cmdSummary(srv)}>{cmdSummary(srv)}</span>

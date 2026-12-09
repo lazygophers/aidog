@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { CLIENT_COLOR } from "./ClientIcon";
 import { clientUsageApi, type ClientUsageTokenPoint } from "../../services/api/clientUsage";
 import { formatClockTime, formatNumber } from "../../utils/formatters";
 import "./sessions.css";
@@ -101,7 +102,7 @@ const useNowMs = () => useSyncExternalStore(subscribe, () => nowMs);
 // b0..b1：指针所在像素对齐后的桶区间 [b0, b1)；i：辅助线 / 点所在桶（区间中间格）
 type Hover = { b0: number; b1: number; i: number; x: number; top: number; bottom: number };
 
-export function SessionSparkline({ clientCode, sessionId, lastCallMs }: { clientCode: string; sessionId: string; lastCallMs: number }) {
+export function SessionSparkline({ clientCode, sessionId, lastCallMs, onRate }: { clientCode: string; sessionId: string; lastCallMs: number; onRate?: (tokensPerSec: number) => void }) {
   const { t } = useTranslation();
   const [points, setPoints] = useState<ClientUsageTokenPoint[]>([]);
   const [hover, setHover] = useState<Hover | null>(null);
@@ -133,6 +134,9 @@ export function SessionSparkline({ clientCode, sessionId, lastCallMs }: { client
   const sum = sums.reduce((a, b) => a + b, 0);
   const bars = sums.map((v) => v / (BUCKET_MS / 1000));
   const smooth = smoothSeries(bars);
+  // 行速率 = 最近 1 分钟（12 桶）的 token 总量 ÷ 60 秒
+  const recentRate = sums.slice(-12).reduce((a, b) => a + b, 0) / 60;
+  useEffect(() => { onRate?.(recentRate); }, [recentRate, onRate]);
   const max = Math.max(1e-9, ...smooth);
   const curve = sum > 0 ? curvePath(smooth, max, H) : "";
   const hx = hover ? (hover.b0 + hover.b1) / 2 : 0;
@@ -151,6 +155,7 @@ export function SessionSparkline({ clientCode, sessionId, lastCallMs }: { client
         role="img"
         aria-label={t("sessions.spark5mLabel", "Tokens in the last 5 minutes, {{n}} total", { n: formatNumber(sum) })}
         className="ses-spark"
+        style={{ color: CLIENT_COLOR[clientCode] ?? undefined }}
         data-testid="sessions-row-spark"
         data-bars={String(bars.length)}
         data-total={String(sum)}

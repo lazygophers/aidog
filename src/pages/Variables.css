@@ -11,3 +11,9 @@
  .var-split>.l{padding-inline-end:0}
  .var-split>.r{padding-inline-start:0}
 }
+.var-split .wb-code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all}
+.var-split .wb-code .jk{color:#3F5AD9}.var-split .wb-code .jv{color:#12805C}.var-split .wb-code .jc{color:var(--muted-foreground)}
+.dark .var-split .wb-code .jk{color:#8FA0FF}.dark .var-split .wb-code .jv{color:#4FD1A5}
+.ins-btn.idle{background:color-mix(in srgb,var(--foreground) 45%,var(--card))}
+.var-split>.l{padding-inline-end:28px}
+.var-split{grid-template-columns:minmax(0,1.6fr) 1px minmax(0,1fr)}

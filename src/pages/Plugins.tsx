@@ -173,7 +173,6 @@ export function Plugins() {
                     />
                     <b className="mono">{c.name}</b>
                     <span className="pl-d">{c.description}</span>
-                    {c.version && <Tag mono>v{c.version}</Tag>}
                     {c.installed && <Tag tone="ok">{t("plugins.claudeAlreadyInstalled")}</Tag>}
                   </label>
                 );

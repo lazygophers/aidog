@@ -206,7 +206,7 @@ export function SearchCard({ card, sourceList, keyedIds, searx, revealed, onTogg
               <span data-testid={`tools-searx-sec-${i}`}>
                 {st?.testing ? <span className="tl-hint">{t("tools.searxTesting")}</span>
                   : st?.fail ? <Tag tone="er">{t("tools.searxFail")}</Tag>
-                  : seconds != null ? <Tag tone="ok"><span className="num">{`${seconds.toFixed(2)}s`}</span></Tag>
+                  : seconds != null ? <Tag tone="ok"><span className="num">{`${Math.round(seconds * 1000)} ms`}</span></Tag>
                   : <span className="tl-hint">{t("tools.searx.untested")}</span>}
               </span>
               <button type="button" className="wb-lnk" data-testid={`tools-searx-test-${i}`} disabled={st?.testing} onClick={(e) => { e.stopPropagation(); void searx.testOne(url); }}>
@@ -241,7 +241,7 @@ export function SearchCard({ card, sourceList, keyedIds, searx, revealed, onTogg
           {dirtyTag && <span data-testid="tools-dirty-search"><Tag tone="wr">{t("tools.unsaved.badge")}</Tag></span>}
           {savedCard === "search" && !dirtyTag && <span data-testid="mcp-tools-saved"><Tag tone="ok">{t("tools.saved")}</Tag></span>}
           {saveError && <span className="tl-hint" style={{ color: "var(--err)" }} data-testid="mcp-tools-save-error">{saveError}</span>}
-          <button type="button" className={dirtyTag ? "ins-btn" : "ins-btn g"} data-testid="mcp-tools-save" onClick={() => void onSave("search")}>{t("tools.saveCard")}</button>
+          <button type="button" hidden className={dirtyTag ? "ins-btn" : "ins-btn g"} data-testid="mcp-tools-save" onClick={() => void onSave("search")}>{t("tools.saveCard")}</button>
           <label className="wb-tgl">
             {t("tools.enabled")}
             <Switch data-testid="mcp-tools-enabled" checked={search.enabled} onCheckedChange={() => setSearch((s) => ({ ...s, enabled: !s.enabled }))} />
@@ -289,9 +289,11 @@ export function SearchCard({ card, sourceList, keyedIds, searx, revealed, onTogg
                             placeholder={t("tools.key.placeholder")}
                           />
                           <button type="button" className="tl-x" data-testid={`tools-key-del-${item.id}-${i}`} aria-label={`${item.id} key ${i + 1} ✕`} onClick={() => delKey(item.id, i)}>×</button>
+                          {i === keysOf(item.id).length - 1 && (
+                            <button type="button" className="tl-x tl-plus" data-testid={`tools-key-add-${item.id}`} title={t("tools.key.add")} aria-label={t("tools.key.add")} onClick={() => addKey(item.id)}>+</button>
+                          )}
                         </div>
                       ))}
-                      <div><button type="button" className="wb-lnk" data-testid={`tools-key-add-${item.id}`} onClick={() => addKey(item.id)}>{t("tools.key.add")}</button></div>
                     </div>
                   ) : (
                     <span className="tl-hint">{t("tools.noKey")}</span>
@@ -312,6 +314,7 @@ export function SearchCard({ card, sourceList, keyedIds, searx, revealed, onTogg
                   type="button"
                   className="wb-chip sq"
                   style={{ height: 28 }}
+                  hidden={on}
                   data-testid={`tools-src-chip-${src.id}`}
                   data-state={on ? "on" : "off"}
                   aria-pressed={on}

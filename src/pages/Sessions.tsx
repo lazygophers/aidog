@@ -8,7 +8,8 @@ import { Button } from "../components/ui/button";
 import { InsightPage, PageHead, Readouts, Seg } from "../components/stats/insight";
 import { formatMoney, formatNumber } from "../utils/formatters";
 import "./Mcp/wb.css";
-import { Trash2, X } from "lucide-react";
+import { RefreshCw, Trash2, X } from "lucide-react";
+import { HBtn, SearchInput, useUnits } from "./Mcp/wb";
 import { createPortal } from "react-dom";
 import { SessionGroups } from "../components/sessions/SessionGroups";
 import { SessionTrash } from "../components/sessions/SessionTrash";
@@ -55,6 +56,8 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
   const [range, setRange] = useState<Range>("7d");
   const { tab, setTab } = usePageTab("sessions");
   const [query, setQuery] = useState("");
+  const [hiddenCount, setHiddenCount] = useState<number | null>(null);
+  const u = useUnits();
 
   const enabled = useMemo(() => status?.consent.enabled ?? {}, [status]);
   const anyEnabled = SESSION_CLIENTS.some((c) => enabled[c.code]);
@@ -73,6 +76,7 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
       setRows((prev) => reuseUnchanged(prev, list));
       setStates(Object.fromEntries(ss.map((x) => [`${x.clientCode}:${x.sessionId}`, x])));
       setNow(Date.now());
+      clientUsageApi.hiddenSessions().then((h) => setHiddenCount(h.length), () => {});
     } catch (e) {
       setError(String(e));
     }
@@ -197,6 +201,7 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
     try {
       await clientUsageApi.sessionHide(r.clientCode, r.sessionId);
       setRows((rs) => rs.filter((x) => !(x.clientCode === r.clientCode && x.sessionId === r.sessionId)));
+      setHiddenCount((c) => (c == null ? c : c + 1));
       setNotice({ kind: "hidden", text: r.title || r.sessionId, row: r });
     } catch (e) {
       setNotice({ kind: "hide-error", text: String(e) });
@@ -249,14 +254,15 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
           ]}
         />
         {anyEnabled && (
-          <button type="button" className="ins-btn g" data-testid="sessions-refresh" disabled={importing} onClick={() => void rescan()}>
+          <HBtn icon={RefreshCw} data-testid="sessions-refresh" disabled={importing} onClick={() => void rescan()}>
             {importing ? t("clientUsage.refreshing", "Importing…") : t("clientUsage.refresh", "Refresh Now")}
-          </button>
+          </HBtn>
         )}
         {status && anyEnabled && (
           <button type="button" className="ins-btn g" data-testid="sessions-trash" onClick={() => setTrashOpen(true)}>
-            <Trash2 aria-hidden className="size-4" />
+            <Trash2 aria-hidden size={16} strokeWidth={1.7} />
             {t("sessions.trash", "Trash")}
+            {hiddenCount != null && <span className="num" data-testid="sessions-trash-count">{hiddenCount}</span>}
           </button>
         )}
       </PageHead>
@@ -264,10 +270,10 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
         <Readouts
           testId="sessions-readouts"
           items={[
-            { key: "n", label: t("sessions.ro.sessions", "Sessions"), value: enabledRows.length, sub: t("sessions.ro.clientsSub", "{{n}} clients", { n: SESSION_CLIENTS.filter((c) => enabled[c.code]).length }) },
+            { key: "n", label: t("sessions.ro.sessions", "Sessions"), value: enabledRows.length, unit: u.item, sub: t("sessions.ro.clientsSub", "{{n}} clients", { n: SESSION_CLIENTS.filter((c) => enabled[c.code]).length }) },
             { key: "tok", label: t("sessions.ro.tokens", "Total tokens"), value: formatNumber(enabledRows.reduce((a, r) => a + r.inputTokens + r.outputTokens, 0)), sub: t("sessions.tokenSplit", "in {{input}} / out {{output}}", { input: formatNumber(enabledRows.reduce((a, r) => a + r.inputTokens, 0)), output: formatNumber(enabledRows.reduce((a, r) => a + r.outputTokens, 0)) }) },
             { key: "cost", label: t("sessions.ro.cost", "Estimated cost"), value: `${formatMoney(enabledRows.reduce((a, r) => a + r.cost, 0))}${enabledRows.some((r) => r.unpricedCalls > 0) ? "+" : ""}`, sub: t("sessions.ro.costSub", "A + means some calls are unpriced") },
-            { key: "calls", label: t("sessions.ro.calls", "Calls"), value: formatNumber(enabledRows.reduce((a, r) => a + r.calls, 0)), sub: t("sessions.ro.callsSub", "{{n}} sessions running", { n: pinned.length }) },
+            { key: "calls", label: t("sessions.ro.calls", "Calls"), value: formatNumber(enabledRows.reduce((a, r) => a + r.calls, 0)), unit: u.times, sub: t("sessions.ro.callsSub", "{{n}} sessions running", { n: pinned.length }) },
           ]}
         />
       )}
@@ -336,13 +342,11 @@ export function Sessions({ onNavigate }: { onNavigate?: (id: string) => void } =
                 </button>
               );
             })}
-            <span className="hint num" data-testid="sessions-count" data-count={String(shown.length)} style={{ marginInlineStart: 4 }}>
+            <span className="hint num sr-only" data-testid="sessions-count" data-count={String(shown.length)}>
               {t("sessions.count", "{{n}} sessions", { n: shown.length })}
             </span>
             <span className="gap" />
-            <input
-              className="ins-in w"
-              style={{ width: 260, maxWidth: "100%" }}
+            <SearchInput
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("sessions.search", "Search title or directory")}

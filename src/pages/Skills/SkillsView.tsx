@@ -6,7 +6,8 @@ import { AGENTS } from "./constants";
 import { skillCatalogId } from "./share";
 import type { SkillsData } from "./useSkillsData";
 import type { SkillInfo, SkillAgent } from "../../services/api";
-import { AgentChip, Av, MoreMenu } from "../Mcp/wb";
+import { Plus, RefreshCw, Share2 } from "lucide-react";
+import { AgentChip, Av, HBtn, MoreMenu, SearchInput, useUnits } from "../Mcp/wb";
 import { FloatNotice, InsightPage, PageHead, Readouts, Seg, TableWrap } from "@/components/stats/insight";
 import { PluginOriginBadge, usePluginOrigins } from "@/components/PluginOrigin";
 
@@ -28,6 +29,7 @@ export function SkillsView({ s }: { s: SkillsData }) {
     selectedNames, toggleSelected, setConfirmUninstallBatch,
   } = s;
   const origins = usePluginOrigins("skills");
+  const u = useUnits();
   const disabledAll = !writeReady || scopeInvalid || busyKey !== null;
   const sources = new Set(installed.map((k) => k.source).filter(Boolean));
   const typeCounts = new Map<string, number>();
@@ -48,14 +50,15 @@ export function SkillsView({ s }: { s: SkillsData }) {
       )}
 
       <PageHead title={t("skills.title", "Skills")} sub={t("skills.pageDesc", "Manage skills for every AI client in one place and write them to each skills directory by toggle.")}>
-        <button type="button" className="ins-btn g" disabled={scopeInvalid || busyKey !== null || refreshing} onClick={() => refreshInstalled()} data-testid="skills-refresh">
+        {subView === "list" && (<>
+        <HBtn icon={RefreshCw} disabled={scopeInvalid || busyKey !== null || refreshing} onClick={() => refreshInstalled()} data-testid="skills-refresh">
           {refreshing ? t("skills.refreshing", "Refreshing…") : t("skills.refresh", "Refresh")}
-        </button>
-        <button type="button" className="ins-btn g" disabled={busyKey !== null} onClick={() => { setPasteText(""); setMessage(null); setPasteOpen(true); }} data-testid="skills-import-share">{t("skills.importFromShare", "Import from share")}</button>
-        <button type="button" className="ins-btn g" disabled={disabledAll} onClick={() => handleUpdate()} data-testid="skills-update-all">
+        </HBtn>
+        <HBtn icon={Share2} disabled={busyKey !== null} onClick={() => { setPasteText(""); setMessage(null); setPasteOpen(true); }} data-testid="skills-import-share">{t("skills.importFromShare", "Import from share")}</HBtn>
+        <HBtn disabled={disabledAll} onClick={() => handleUpdate()} data-testid="skills-update-all">
           {busyKey === "__update__" ? t("skills.updating", "Updating…") : t("skills.updateAll", "Update All")}
-        </button>
-        <button type="button" className="ins-btn" disabled={disabledAll} onClick={() => setSubView("install")} data-testid="skills-add">{t("skills.install.addBtn", "+ Add")}</button>
+        </HBtn>
+        <HBtn icon={Plus} primary disabled={disabledAll} onClick={() => setSubView("install")} data-testid="skills-add">{t("skills.install.addLabel", "Add")}</HBtn>
         <MoreMenu
           testId="skills-more"
           items={[
@@ -81,6 +84,7 @@ export function SkillsView({ s }: { s: SkillsData }) {
             },
           ]}
         />
+        </>)}
       </PageHead>
 
       {subView === "list" && (
@@ -88,10 +92,10 @@ export function SkillsView({ s }: { s: SkillsData }) {
           <Readouts
             testId="skills-readouts"
             items={[
-              { key: "total", label: t("skills.total", "Total installed"), value: total, sub: scopeKind === "global" ? t("skills.ro.scopeGlobalSub", "User scope (global)") : t("skills.ro.scopeProjectSub", "Project scope") },
-              { key: "on", label: t("skills.ro.enabledEntries", "Enabled entries"), value: enabledEntries, sub: t("skills.ro.enabledSub", "by skill × client") },
-              { key: "src", label: t("skills.ro.sourcesTitle", "Sources"), value: sources.size, sub: [...typeCounts].map(([k, n]) => `${k} ${n}`).join(" · ") || "—" },
-              { key: "upd", label: t("skills.ro.updatable", "Updatable"), value: "—", sub: "—" },
+              { key: "total", label: t("skills.total", "Total installed"), value: total, unit: u.item, sub: scopeKind === "global" ? t("skills.ro.scopeGlobalSub", "User scope (global)") : t("skills.ro.scopeProjectSub", "Project scope") },
+              { key: "on", label: t("skills.ro.enabledEntries", "Enabled entries"), value: enabledEntries, unit: u.entry, sub: t("skills.ro.enabledSub", "by skill × client") },
+              { key: "src", label: t("skills.ro.sourcesTitle", "Sources"), value: sources.size, unit: u.kind, sub: [...typeCounts].map(([k, n]) => `${k} ${n}`).join(" · ") || "—" },
+              { key: "upd", label: t("skills.ro.updatable", "Updatable"), value: "—", unit: undefined, sub: "—" },
             ]}
           />
 
@@ -120,7 +124,7 @@ export function SkillsView({ s }: { s: SkillsData }) {
               ]}
             />
             {installed.length > 0 && (
-              <input className="ins-in w" style={{ width: 260 }} placeholder={t("skills.searchPlaceholder", "Search skills...")} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} data-testid="skills-search" />
+              <SearchInput placeholder={t("skills.searchPlaceholder", "Search skills...")} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} data-testid="skills-search" />
             )}
             <span className="gap" />
             {selectedNames.size > 0 && (
@@ -251,7 +255,7 @@ function SkillRow({ skill, busyKey, origin, writeReady, selected, onSelect, onTo
         ) : <span className="wb-mono">—</span>}
         <small style={{ display: "block", fontSize: 14, color: "var(--muted-foreground)" }}>
           {skill.plugin_name ? `plugin: ${skill.plugin_name} · ` : ""}
-          {skill.source_type ? t("skills.sourceKind", "{{type}} · updated {{when}}", { type: skill.source_type, when: skill.updated_at ? formatRelativeTime(skill.updated_at) : "—" }) : (skill.updated_at ? formatRelativeTime(skill.updated_at) : "—")}
+          {skill.source_type ? t("skills.sourceKind", "{{type}} · updated {{when}}", { type: ["catalog", "git", "github"].includes(skill.source_type) ? t("skills.srcGit", "git repo") : skill.source_type, when: skill.updated_at ? formatRelativeTime(skill.updated_at) : "—" }) : (skill.updated_at ? formatRelativeTime(skill.updated_at) : "—")}
         </small>
       </td>
       <td>
@@ -269,7 +273,7 @@ function SkillRow({ skill, busyKey, origin, writeReady, selected, onSelect, onTo
       </td>
       <td className="r">
         <span className="wb-act">
-          <button type="button" onClick={() => onDetail(skill)}>{t("skills.detail.view", "View Details")}</button>
+          <button type="button" onClick={() => onDetail(skill)} title={t("skills.detail.view", "View Details")}>{t("skills.act.detail", "Details")}</button>
           {skillCatalogId(skill) && <button type="button" onClick={() => onShare(skill)} title={t("skills.share", "Share")}>{t("skills.share", "Share")}</button>}
           <button type="button" className="dg" disabled={!writeReady || busyKey !== null} onClick={() => onUninstall(skill)} title={t("skills.uninstall", "Uninstall")}>
             {busyKey === `__uninstall_single_${skill.name}__` ? t("skills.uninstalling", "Uninstalling…") : t("skills.uninstall", "Uninstall")}

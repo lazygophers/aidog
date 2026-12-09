@@ -1,18 +1,19 @@
 // ─── 扩展 → 上下文压缩（RTK / sqz）────────────────────────────
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
+import { Bar, Cell, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { InsightPage, PageHead, Readouts, SectionHead, Seg, Tag } from "../components/stats/insight";
-import { MoreMenu } from "./Mcp/wb";
+import { RefreshCw } from "lucide-react";
+import { HBtn, MoreMenu } from "./Mcp/wb";
 import { Switch } from "../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { usePageTab } from "../utils/pageTabs";
 import { ChartContainer, type ChartConfig } from "../components/ui/chart";
 import { ChartCard, ChartsTooltip, PRIMARY_COLOR, niceTicks, useDrawIn } from "../components/charts";
 import { contextCompressApi, type ContextCompressStats, type ContextCompressStatus, type ContextModeSessionRatio, type RtkSetResult } from "../services/api/contextCompress";
-import { formatDateTime, formatInteger, formatNumber, formatPercent } from "../utils/formatters";
+import { formatDateTime, formatInteger, formatMoney, formatNumber, formatPercent } from "../utils/formatters";
 
 type Range = "30" | "90" | "all";
 
@@ -130,7 +131,7 @@ export function ContextCompress() {
   const label = (version: string | null) => !status
     ? t("contextCompress.checking")
     : version
-    ? t("contextCompress.installed", { version })
+    ? t("contextCompress.installed", { version: version.startsWith("v") ? version : `v${version}` })
     : t("contextCompress.notInstalled");
 
   const rangeHeader = <div className="flex items-center justify-between gap-4">
@@ -322,7 +323,7 @@ export function ContextCompress() {
   return (
     <InsightPage testId="context-compress-page" flat>
       <PageHead title={t("contextCompress.title")} sub={t("contextCompress.desc")}>
-        <button type="button" className="ins-btn g" disabled={refreshing} onClick={() => { void contextCompressApi.status().then(setStatus, e => setError(String(e))); void loadStats(); }} data-testid="cc-recheck">{t("contextCompress.recheck", "Re-detect")}</button>
+        <HBtn icon={RefreshCw} disabled={refreshing} onClick={() => { void contextCompressApi.status().then(setStatus, e => setError(String(e))); void loadStats(); }} data-testid="cc-recheck">{t("contextCompress.recheck", "Re-detect")}</HBtn>
         <MoreMenu testId="cc-more" items={[{ key: "detail", label: t("contextCompress.detail", "Per-tool details…"), onSelect: () => setDetailOpen(true) }]} />
       </PageHead>
       {error && <div className="wb-msg err" role="alert">{error}</div>}
@@ -331,8 +332,8 @@ export function ContextCompress() {
         testId="cc-readouts"
         items={[
           { key: "saved", label: t("contextCompress.ro.saved", "Tokens saved"), value: statsState === "ok" ? formatNumber(allSaved) : "—", sub: rangeLabel },
-          { key: "pct", label: t("contextCompress.statsPct"), value: statsState === "ok" && allIn > 0 ? formatPercent(allSaved / allIn * 100) : "—", sub: t("contextCompress.ro.pctSub", "saved / original") },
-          { key: "money", label: t("contextCompress.ro.money", "Estimated savings"), value: cm ? formatNumber(cm.dollars_saved_lifetime) : "—", sub: t("contextCompress.ro.moneySub", "context-mode lifetime amount") },
+          { key: "pct", label: t("contextCompress.ro.ratio", "Avg compression ratio"), value: statsState === "ok" && allIn > allSaved ? (allIn / (allIn - allSaved)).toFixed(1) : "—", unit: statsState === "ok" && allIn > allSaved ? "×" : undefined, sub: t("contextCompress.ro.ratioSub", "before / after") },
+          { key: "money", label: t("contextCompress.ro.money", "Estimated savings"), value: cm ? formatMoney(cm.dollars_saved_lifetime) : "—", sub: t("contextCompress.ro.moneySub", "context-mode lifetime amount") },
           { key: "tools", label: t("contextCompress.ro.tools", "Tools enabled"), value: `${enabledTools} / 3`, display: true, sub: "RTK · sqz" },
         ]}
       />
@@ -353,7 +354,7 @@ export function ContextCompress() {
               <td style={{ whiteSpace: "normal", maxWidth: 360 }}>
                 <b>RTK</b>
                 <span className="sub2">{t("contextCompress.rtkDesc")}</span>
-                {status?.rtk_version && <span className="sub2" data-testid="rtk-sides">
+                {status?.rtk_version && <span className="sub2 sr-only" data-testid="rtk-sides">
                   <span data-testid="rtk-side-claude-code">Claude Code: {sideTxt(status.rtk_claude)}</span>{" · "}
                   <span data-testid="rtk-side-codex">Codex: {sideTxt(status.rtk_codex)}{!status.codex_present && ` · ${t("contextCompress.codexMissing")}`}</span>
                 </span>}
@@ -424,7 +425,9 @@ export function ContextCompress() {
                   <YAxis width={56} tickLine={false} axisLine={false} tickFormatter={(v: number) => formatNumber(v)}
                     {...(ovTicks.length > 0 && { ticks: ovTicks, domain: [ovTicks[0], ovTicks[ovTicks.length - 1]] as [number, number] })} />
                   <ChartsTooltip content={<DailyTooltip />} />
-                  <Bar dataKey="compressed" fill="var(--color-compressed)" radius={[4, 4, 0, 0]} {...drawIn} />
+                  <Bar dataKey="compressed" fill="var(--color-compressed)" radius={[4, 4, 0, 0]} {...drawIn}>
+                    {overviewDaily.map((d, i) => <Cell key={d.date} fill={i === overviewDaily.length - 1 ? "#14A08F" : "#5CC2B3"} />)}
+                  </Bar>
                 </ComposedChart>
               </ChartContainer>
             </ChartCard>
@@ -435,6 +438,7 @@ export function ContextCompress() {
             {byTool.map(b => (
               <div key={b.key} style={{ marginBottom: 12 }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: 8, fontSize: 14 }}>
+                  <i aria-hidden style={{ width: 7, height: 7, borderRadius: "50%", background: b.color, alignSelf: "center", flex: "none" }} />
                   <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.name}</span>
                   <b className="num">{formatNumber(b.saved)}</b>
                   <span className="num hint">{b.ratio}</span>

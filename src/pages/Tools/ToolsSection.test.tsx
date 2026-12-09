@@ -333,11 +333,11 @@ describe("ToolsSection 总控台", () => {
     expect(state(1)).toBe("off");
     // 逐行测速：1 / 3 可用（写回耗时），2 失败标红不可用
     fireEvent.click(screen.getByTestId("tools-searx-test-0"));
-    await waitFor(() => expect(screen.getByTestId("tools-searx-sec-0").textContent).toContain("0.12"));
+    await waitFor(() => expect(screen.getByTestId("tools-searx-sec-0").textContent).toContain("120 ms"));
     fireEvent.click(screen.getByTestId("tools-searx-test-1"));
     await waitFor(() => expect(screen.getByTestId("tools-searx-sec-1").textContent).toBe("tools.searxFail"));
     fireEvent.click(screen.getByTestId("tools-searx-test-2"));
-    await waitFor(() => expect(screen.getByTestId("tools-searx-sec-2").textContent).toContain("0.20"));
+    await waitFor(() => expect(screen.getByTestId("tools-searx-sec-2").textContent).toContain("200 ms"));
     fireEvent.click(screen.getByTestId("tools-searx-available"));
     expect(state(0)).toBe("on");
     expect(state(1)).toBe("off");
@@ -358,8 +358,8 @@ describe("ToolsSection 总控台", () => {
     fireEvent.click(allBtn());
     expect(allBtn().disabled).toBe(true);
     // 串行到最后一行结束 = 全部完成：耗时写回，失败行标红，按钮恢复可点
-    await waitFor(() => expect(screen.getByTestId("tools-searx-sec-2").textContent).toContain("0.70"));
-    expect(screen.getByTestId("tools-searx-sec-0").textContent).toContain("0.50");
+    await waitFor(() => expect(screen.getByTestId("tools-searx-sec-2").textContent).toContain("700 ms"));
+    expect(screen.getByTestId("tools-searx-sec-0").textContent).toContain("500 ms");
     expect(screen.getByTestId("tools-searx-sec-1").textContent).toBe("tools.searxFail");
     expect(sx.searxTest).toHaveBeenCalledTimes(3);
     expect(allBtn().disabled).toBe(false);
@@ -387,7 +387,7 @@ describe("ToolsSection 总控台", () => {
     expect(button).toBeEnabled();
     expect(sx.searxTest.mock.calls.map(([url]) => url)).toEqual(urls);
     for (let i = 0; i < urls.length; i++) {
-      expect(screen.getByTestId(`tools-searx-sec-${i}`).textContent).toContain("0.50");
+      expect(screen.getByTestId(`tools-searx-sec-${i}`).textContent).toContain("500 ms");
     }
   });
 

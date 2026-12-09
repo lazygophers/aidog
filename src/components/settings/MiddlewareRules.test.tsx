@@ -470,6 +470,9 @@ describe("RuleForm 交互补盖（批次7）", () => {
     renderForm();
     // target = index 0
     fireEvent.change(screen.getAllByTestId("select")[0], { target: { value: "response_body" } });
+    // 条件行默认只有目标 + 表达式两格；字段 / 匹配方式 / 校验位在展开区（齿轮按钮）
+    expect(screen.queryByPlaceholderText("middleware.fieldShort")).toBeNull();
+    await user.click(screen.getByTestId("mw-leaf-adv"));
     const field = screen.getByPlaceholderText("middleware.fieldShort") as HTMLTextAreaElement;
     await user.type(field, ".foo");
     fireEvent.change(screen.getAllByTestId("select")[1], { target: { value: "regex" } });
@@ -522,11 +525,11 @@ describe("RuleForm 交互补盖（批次7）", () => {
     const user = formUser();
     // 先补基础：第二个动作逐步测各 kind
     renderForm();
-    // 加第二个动作 → kind selects: [target, match, kind1, kind2]
+    // 加第二个动作 → kind selects: [target, kind1, kind2]（匹配方式在条件展开区，默认不渲染）
     await user.click(screen.getByRole("button", { name: "+ middleware.addAction" }));
     const selects = () => screen.getAllByTestId("select");
     // override：替换文本输入（490；step1 mask 固定模式也有替换框，取后一个）
-    fireEvent.change(selects()[3], { target: { value: "override" } });
+    fireEvent.change(selects()[2], { target: { value: "override" } });
     await user.type(screen.getAllByPlaceholderText("middleware.replacementPlaceholder").at(-1)!, "XX");
     // 改回 mask 拉字段三分支：reversible 下选 all → 选 system（挤掉 all，513）→ 取消 system（510）
     // （checkbox 选中后菜单可能关也可能开，点之前按需重开）
@@ -538,23 +541,23 @@ describe("RuleForm 交互补盖（批次7）", () => {
       }
       await user.click(opt);
     };
-    fireEvent.change(selects()[3], { target: { value: "mask" } });
+    fireEvent.change(selects()[2], { target: { value: "mask" } });
     await user.click(screen.getAllByTestId("mask-mode-toggle")[1]);
     await user.click(screen.getAllByTestId("mask-fields").at(-1)!);
     await clickMaskOpt("mask-fields-opt-all");
     await clickMaskOpt("mask-fields-opt-system");
     await clickMaskOpt("mask-fields-opt-system");
     // block：观察开关（528；switch 顺序 = step1 mask 开关、观察、enabled）
-    fireEvent.change(selects()[3], { target: { value: "block" } });
+    fireEvent.change(selects()[2], { target: { value: "block" } });
     await user.click(screen.getAllByRole("switch")[1]);
     // inject：模式下拉 + target/value（539/553/561）
-    fireEvent.change(selects()[3], { target: { value: "inject" } });
+    fireEvent.change(selects()[2], { target: { value: "inject" } });
     // inject_mode select 现在出现在 kind2 之后
-    fireEvent.change(selects()[4], { target: { value: "body_set" } });
+    fireEvent.change(selects()[3], { target: { value: "body_set" } });
     await user.type(screen.getByPlaceholderText("target JSON key"), "system");
     await user.type(screen.getByPlaceholderText("value"), "hello");
     // classify：category / retryable / status / body（591/595/603/609）
-    fireEvent.change(selects()[3], { target: { value: "classify" } });
+    fireEvent.change(selects()[2], { target: { value: "classify" } });
     await user.type(screen.getByPlaceholderText("category"), "tox");
     await user.click(screen.getAllByRole("switch")[1]);
     fireEvent.change(screen.getByPlaceholderText("override status"), { target: { value: "451" } });

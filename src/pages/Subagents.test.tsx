@@ -123,8 +123,11 @@ describe("Subagents — 新建 / 编辑弹窗", () => {
     fireEvent.change(screen.getByTestId("subagent-edit-name"), { target: { value: "new-a" } });
     fireEvent.change(screen.getByTestId("subagent-edit-description"), { target: { value: "d" } });
     fireEvent.change(screen.getByTestId("subagent-edit-prompt"), { target: { value: "p" } });
-    fireEvent.click(screen.getByTestId("subagent-skill-opt-sk1"));
-    fireEvent.click(screen.getByTestId("subagent-mcp-opt-srv1"));
+    // 未绑定候选收在「+ 选择…」弹出层里：先打开再选
+    fireEvent.click(screen.getByTestId("subagent-skill-pick"));
+    fireEvent.click(await screen.findByTestId("subagent-skill-opt-sk1"));
+    fireEvent.click(screen.getByTestId("subagent-mcp-pick"));
+    fireEvent.click(await screen.findByTestId("subagent-mcp-opt-srv1"));
     fireEvent.change(screen.getByTestId("subagent-edit-codex-model"), { target: { value: "gpt-6" } });
     fireEvent.click(screen.getByTestId("subagent-edit-save"));
     await waitFor(() => expect(h.save).toHaveBeenCalledWith(null, expect.objectContaining({
@@ -139,8 +142,10 @@ describe("Subagents — 新建 / 编辑弹窗", () => {
     await mount();
     fireEvent.click(screen.getByTestId("subagent-row-reviewer"));
     expect(screen.getByTestId("subagent-edit-name")).toHaveValue("reviewer");
-    // 自定义项（不在 skillOptions）：sk2 是选项但 draft 没有 → 未勾选
-    expect(screen.getByTestId("subagent-skill-opt-sk2")).toBeTruthy();
+    // 自定义项（不在 skillOptions）：已绑定的显示为芯片；sk2 是选项但 draft 没有 → 只在弹出层里
+    expect(screen.queryByTestId("subagent-skill-opt-sk2")).toBeNull();
+    fireEvent.click(screen.getByTestId("subagent-skill-pick"));
+    expect(await screen.findByTestId("subagent-skill-opt-sk2")).toBeTruthy();
     expect(screen.getByTestId("subagent-skill-opt-custom-skill")).toBeTruthy();
     expect(screen.getByTestId("subagent-mcp-opt-custom-srv")).toBeTruthy();
     // 勾除自定义 skill / mcp
@@ -165,9 +170,12 @@ describe("Subagents — 新建 / 编辑弹窗", () => {
   it("选项开关切换：勾选与反勾选都写回 draft", async () => {
     await mount();
     fireEvent.click(screen.getByTestId("subagent-add"));
-    const sk1 = screen.getByTestId("subagent-skill-opt-sk1");
-    fireEvent.click(sk1); // on
-    fireEvent.click(sk1); // off
+    fireEvent.click(screen.getByTestId("subagent-skill-pick"));
+    fireEvent.click(await screen.findByTestId("subagent-skill-opt-sk1")); // on：移到已绑定芯片
+    await waitFor(() => expect(screen.getByTestId("subagent-skill-opt-sk1").getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(screen.getByTestId("subagent-skill-opt-sk1")); // off：回到候选
+    // 弹出层仍开着：该项回到候选列表（aria-pressed=false）
+    await waitFor(() => expect(screen.getByTestId("subagent-skill-opt-sk1").getAttribute("aria-pressed")).toBe("false"));
     expect(h.save).not.toHaveBeenCalled();
   });
 });

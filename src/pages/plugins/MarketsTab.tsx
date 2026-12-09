@@ -133,7 +133,7 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
       {error && <p role="alert" className="wb-msg err">{error}</p>}
       {markets && (
         <TableWrap>
-          <table className="ins-lt">
+          <table className="ins-lt mk-lt">
             <thead>
               <tr>
                 <th>{t("plugins.entryColId")}</th>

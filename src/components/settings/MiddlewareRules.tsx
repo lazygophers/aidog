@@ -21,7 +21,8 @@ import {
 import { MiddlewareRedactionRecords } from "./MiddlewareRedactionRecords";
 import { formatMoney } from "../../utils/formatters";
 import { InsightPage, PageHead, Readouts, SectionHead, Tag } from "../stats/insight";
-import { MoreMenu } from "../../pages/Mcp/wb";
+import { Plus, SlidersHorizontal } from "lucide-react";
+import { HBtn, MoreMenu } from "../../pages/Mcp/wb";
 import { MiddlewareTryPanel } from "./MiddlewareTryPanel";
 import "../../pages/Mcp/wb.css";
 import "./middleware.css";
@@ -253,58 +254,70 @@ const EMPTY_LEAF: ConditionNode = { kind: "leaf", target: "request_body", field:
 
 function ConditionLeafEditor({ node, onChange, onRemove, removeLabel }: Omit<NodeEditorProps, "depth"> & { node: Extract<ConditionNode, { kind: "leaf" }> }) {
   const { t } = useTranslation();
+  const hasField = node.target === "request_body" || node.target === "response_body" || node.target === "request_headers" || node.target === "response_headers";
+  // 设计稿条件行只有「目标下拉 + 表达式」两格；字段 / 匹配方式 / 校验位收进展开区，已设值时默认展开。
+  const [adv, setAdv] = useState(() => !!node.field || !!node.validator);
   return (
-    <div className="mw-leaf">
-      <Select value={node.target} onValueChange={(v) => onChange({ ...node, target: v as typeof node.target, field: "" })}>
-        <SelectTrigger style={{ fontSize: F.hint, width: "auto", minWidth: 140, flexShrink: 0 }}><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {TARGETS.map((x) => (
-            <SelectItem key={x} value={x}>{conditionsTargetLabel(t, x)}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {(node.target === "request_body" || node.target === "response_body" || node.target === "request_headers" || node.target === "response_headers") && (
-        <div style={{ flex: "1 1 110px", minWidth: 110 }}>
-          <AutoTextarea
-            mono
-            title={t("middleware.fieldHint", "Field (empty = whole / JSON path / header name)")}
-            placeholder={t("middleware.fieldShort", "Field")}
-            value={node.field}
-            onChange={(v) => onChange({ ...node, field: v })}
-          />
-        </div>
-      )}
-      <Select value={node.match_type} onValueChange={(v) => onChange({ ...node, match_type: v as typeof node.match_type })}>
-        <SelectTrigger style={{ fontSize: F.hint, width: "auto", minWidth: 100, flexShrink: 0 }}><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {MATCH_TYPES.map((x) => (
-            <SelectItem key={x} value={x}>{x}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <div style={{ flex: "3 1 140px", minWidth: 120 }}>
-        <AutoTextarea
-          mono
-          placeholder={t("middleware.pattern", "Pattern / Target")}
-          value={node.pattern}
-          onChange={(v) => onChange({ ...node, pattern: v })}
-        />
-      </div>
-      {node.match_type === "regex" && (
-        <Select value={node.validator || "none"} onValueChange={(v) => onChange({ ...node, validator: v === "none" ? "" : v })}>
-          <SelectTrigger title={t("middleware.checksumHint", "Run a checksum after the regex match; matches failing it do not count")} style={{ fontSize: F.hint, width: "auto", minWidth: 110, flexShrink: 0 }}><SelectValue /></SelectTrigger>
+    <div className="mw-leaf2">
+      <div className="mw-leaf">
+        <Select value={node.target} onValueChange={(v) => onChange({ ...node, target: v as typeof node.target, field: "" })}>
+          <SelectTrigger style={{ fontSize: F.hint, width: "auto", minWidth: 140, flexShrink: 0 }}><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="none">{t("middleware.checksum.none", "No checksum")}</SelectItem>
-            <SelectItem value="luhn">{t("middleware.checksum.luhn", "Luhn (bank card)")}</SelectItem>
-            <SelectItem value="iban">{t("middleware.checksum.iban", "IBAN")}</SelectItem>
-            <SelectItem value="cn_id">{t("middleware.checksum.cn_id", "China ID card")}</SelectItem>
+            {TARGETS.map((x) => (
+              <SelectItem key={x} value={x}>{conditionsTargetLabel(t, x)}</SelectItem>
+            ))}
           </SelectContent>
         </Select>
-      )}
-      {onRemove && (
-        <Button variant="ghost" onClick={onRemove} title={removeLabel ?? t("action.delete", "Delete")} style={{ color: "var(--text-tertiary)" }}>
-          <IconClose size={12} />
-        </Button>
+        <div style={{ flex: "3 1 140px", minWidth: 120 }}>
+          <AutoTextarea
+            mono
+            placeholder={t("middleware.pattern", "Pattern / Target")}
+            value={node.pattern}
+            onChange={(v) => onChange({ ...node, pattern: v })}
+          />
+        </div>
+        <button type="button" className="xbtn" aria-expanded={adv} data-testid="mw-leaf-adv" title={t("middleware.leafAdvanced", "Field, match type, checksum")} onClick={() => setAdv((v) => !v)} style={{ color: adv ? "var(--accent)" : "var(--text-tertiary)" }}>
+          <SlidersHorizontal size={14} aria-hidden />
+        </button>
+        {onRemove && (
+          <Button variant="ghost" onClick={onRemove} title={removeLabel ?? t("action.delete", "Delete")} style={{ color: "var(--text-tertiary)" }}>
+            <IconClose size={12} />
+          </Button>
+        )}
+      </div>
+      {adv && (
+        <div className="mw-leaf mw-leaf-adv">
+          {hasField && (
+            <div style={{ flex: "1 1 110px", minWidth: 110 }}>
+              <AutoTextarea
+                mono
+                title={t("middleware.fieldHint", "Field (empty = whole / JSON path / header name)")}
+                placeholder={t("middleware.fieldShort", "Field")}
+                value={node.field}
+                onChange={(v) => onChange({ ...node, field: v })}
+              />
+            </div>
+          )}
+          <Select value={node.match_type} onValueChange={(v) => onChange({ ...node, match_type: v as typeof node.match_type })}>
+            <SelectTrigger style={{ fontSize: F.hint, width: "auto", minWidth: 100, flexShrink: 0 }}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {MATCH_TYPES.map((x) => (
+                <SelectItem key={x} value={x}>{x}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {node.match_type === "regex" && (
+            <Select value={node.validator || "none"} onValueChange={(v) => onChange({ ...node, validator: v === "none" ? "" : v })}>
+              <SelectTrigger title={t("middleware.checksumHint", "Run a checksum after the regex match; matches failing it do not count")} style={{ fontSize: F.hint, width: "auto", minWidth: 110, flexShrink: 0 }}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">{t("middleware.checksum.none", "No checksum")}</SelectItem>
+                <SelectItem value="luhn">{t("middleware.checksum.luhn", "Luhn (bank card)")}</SelectItem>
+                <SelectItem value="iban">{t("middleware.checksum.iban", "IBAN")}</SelectItem>
+                <SelectItem value="cn_id">{t("middleware.checksum.cn_id", "China ID card")}</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </div>
       )}
     </div>
   );
@@ -350,16 +363,6 @@ function ConditionNodeEditor({ node, onChange, onRemove, removeLabel, depth }: N
           </SelectContent>
         </Select>
         <div style={{ flex: 1 }} />
-        {!isNot && (
-          <>
-            <Button variant="ghost" style={{ fontSize: 14 }} onClick={() => addChild(true)}>
-              + {t("middleware.addLeaf", "Condition")}
-            </Button>
-            <Button variant="ghost" style={{ fontSize: 14 }} onClick={() => addChild(false)}>
-              + {t("middleware.addGroup", "Subgroup")}
-            </Button>
-          </>
-        )}
         {onRemove && (
           <Button variant="ghost" onClick={onRemove} title={removeLabel ?? t("action.delete", "Delete")} style={{ color: "var(--text-tertiary)" }}>
             <IconClose size={12} />
@@ -369,6 +372,12 @@ function ConditionNodeEditor({ node, onChange, onRemove, removeLabel, depth }: N
       {children.map((c, i) => (
         <ConditionNodeEditor key={i} node={c} onChange={(n) => setChild(i, n)} onRemove={isNot ? undefined : () => removeChild(i)} depth={depth + 1} />
       ))}
+      {!isNot && (
+        <div className="gf">
+          <button type="button" className="mw-add" onClick={() => addChild(true)}>+ {t("middleware.addLeaf", "Condition")}</button>
+          <button type="button" className="mw-add" onClick={() => addChild(false)}>+ {t("middleware.addGroup", "Subgroup")}</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -420,7 +429,7 @@ function ActionChainEditor({ steps, onChange }: { steps: ActionStep[]; onChange:
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       {steps.map((st, i) => (
-        <div key={i} style={{ border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: 8, display: "flex", flexDirection: "column", gap: 6, background: "var(--bg-glass)" }}>
+        <div key={i} className="mw-step">
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
             <span style={{ fontSize: 14, color: "var(--text-tertiary)", width: 18 }}>{i + 1}</span>
             <Select value={st.kind} onValueChange={(v) => setStep(i, { ...st, kind: v as ActionKind })}>
@@ -431,12 +440,6 @@ function ActionChainEditor({ steps, onChange }: { steps: ActionStep[]; onChange:
                 ))}
               </SelectContent>
             </Select>
-            <div style={{ flex: 1 }} />
-            <Button variant="ghost" style={{ fontSize: 14 }} onClick={() => move(i, -1)} disabled={i === 0}>↑</Button>
-            <Button variant="ghost" style={{ fontSize: 14 }} onClick={() => move(i, 1)} disabled={i === steps.length - 1}>↓</Button>
-            <Button variant="ghost" onClick={() => remove(i)} title={t("action.delete", "Delete")} style={{ color: "var(--text-tertiary)" }}>
-              <IconClose size={12} />
-            </Button>
           </div>
           {/* 参数区（按 kind 显示相关字段） */}
           {(st.kind === "mask" || st.kind === "override") && (
@@ -586,6 +589,13 @@ function ActionChainEditor({ steps, onChange }: { steps: ActionStep[]; onChange:
               </div>
             </div>
           )}
+          <div className="mw-step-ctl">
+            <Button variant="ghost" style={{ fontSize: 14 }} onClick={() => move(i, -1)} disabled={i === 0}>↑</Button>
+            <Button variant="ghost" style={{ fontSize: 14 }} onClick={() => move(i, 1)} disabled={i === steps.length - 1}>↓</Button>
+            <Button variant="ghost" onClick={() => remove(i)} title={t("action.delete", "Delete")} style={{ color: "var(--text-tertiary)" }}>
+              <IconClose size={12} />
+            </Button>
+          </div>
         </div>
       ))}
       <Button variant="ghost" style={{ fontSize: F.hint, alignSelf: "flex-start" }} onClick={add}>
@@ -627,6 +637,7 @@ function AppliesToEditor({ value, onChange }: { value: AppliesTo; onChange: (a: 
           {t("skills.loadFailed")} — {t("middleware.appliesPlatforms", "Platforms (empty = all)")}
         </div>
       )}
+      <div className="mw-scope">
       <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <span style={{ fontSize: F.hint, color: "var(--text-secondary)" }}>
           {t("middleware.appliesPlatforms", "Platforms (empty = all)")}
@@ -658,14 +669,15 @@ function AppliesToEditor({ value, onChange }: { value: AppliesTo; onChange: (a: 
           value={value.models.join(",")}
           onChange={(v) => onChange({ ...value, models: v.split(",").map((x) => x.trim()).filter(Boolean) })}
         />
-        {/* 口径提示（评审 F5）：预算闸门的花费聚合按上游实际模型名统计，两侧必须填同一个名字。 */}
-        <span style={{ fontSize: F.hint, color: "var(--text-tertiary)" }}>
-          {t(
-            "middleware.appliesModelsHint",
-            "Use the upstream model name (the one after model remapping, if configured). Budget gates aggregate spend by this name.",
-          )}
-        </span>
       </label>
+      </div>
+      {/* 口径提示（评审 F5）：预算闸门的花费聚合按上游实际模型名统计，两侧必须填同一个名字。 */}
+      <span style={{ fontSize: F.hint, color: "var(--text-tertiary)" }}>
+        {t(
+          "middleware.appliesModelsHint",
+          "Use the upstream model name (the one after model remapping, if configured). Budget gates aggregate spend by this name.",
+        )}
+      </span>
     </div>
   );
 }
@@ -857,7 +869,7 @@ export function RuleFormDialog({
     : t("middleware.addRule", "Add Rule");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="mw-dlg">
+      <DialogContent className="mw-dlg" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader className="mh">
           <DialogTitle asChild><h2>{title}</h2></DialogTitle>
           {formProps.rule?.is_builtin && <p>{t("middleware.editHint", "A built-in rule you change is marked Modified and can be restored to its default at any time.")}</p>}
@@ -918,7 +930,7 @@ function RuleRow({ rule, budget, onEdit, onToggle, onDelete, onReset }: RuleRowP
               {t("middleware.budgetUsed", "Used this month")} {formatMoney(budget.spent_usd)} /{" "}
               {formatMoney(budget.budget_usd)}
             </span>
-            <span data-testid="budget-remaining" style={budget.remaining_usd <= 0 ? { color: "var(--err)" } : undefined}>
+            <span data-testid="budget-remaining" className={budget.remaining_usd <= 0 ? undefined : "sr-only"} style={budget.remaining_usd <= 0 ? { color: "var(--err)" } : undefined}>
               {budget.remaining_usd <= 0
                 ? t("middleware.budgetExceeded", "Budget exceeded — requests rejected")
                 : `${t("middleware.budgetRemaining", "Remaining")} ${formatMoney(budget.remaining_usd)}`}
@@ -1165,9 +1177,9 @@ export function MiddlewareSettingsTab() {
           <Switch checked={settings.enabled} onCheckedChange={toggleMaster} aria-label={t("middleware.masterToggle", "Middleware Master Switch")} />
         </label>
         {tab === "rules" && (
-          <button type="button" className="ins-btn" data-testid="mw-add" onClick={() => setCreateTick((n) => n + 1)}>
-            + {t("middleware.addRule", "Add Rule")}
-          </button>
+          <HBtn icon={Plus} primary data-testid="mw-add" onClick={() => setCreateTick((n) => n + 1)}>
+            {t("middleware.addRule", "Add Rule")}
+          </HBtn>
         )}
         <MoreMenu
           testId="mw-more"

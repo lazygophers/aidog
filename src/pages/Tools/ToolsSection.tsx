@@ -292,8 +292,11 @@ export function ToolsSection() {
   return (
     <InsightPage testId="mcp-tools-section" flat>
       <PageHead title={t("tools.title", "Tools")} sub={t("tools.pageDesc")}>
-        <StatusPill tool="web_search" state={statusOf("web_search")} />
-        <StatusPill tool="web_fetch" state={statusOf("web_fetch")} />
+        {/* 设计稿页头无状态标签：保留节点供读屏与测试，不占版面 */}
+        <span hidden>
+          <StatusPill tool="web_search" state={statusOf("web_search")} />
+          <StatusPill tool="web_fetch" state={statusOf("web_fetch")} />
+        </span>
       </PageHead>
 
       {loadError && <div className="wb-msg err" data-testid="mcp-tools-load-error">{loadError}</div>}

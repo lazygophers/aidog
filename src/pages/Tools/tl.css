@@ -50,3 +50,8 @@
  .tl-sx-grid{grid-template-columns:1fr}
 }
 .tl-flow,.tl-flow svg{direction:ltr}
+.tl-key .ins-in{border-radius:99px;padding-inline:14px}
+.tl-plus{font-size:16px;font-weight:600;color:var(--accent)}
+.tl-sx-row[data-state="on"] .u{color:var(--foreground)}
+.tl-sx-row .tag-pill{border-radius:6px}
+.tl-pool .wb-chip{transition:background-color .15s,color .15s}

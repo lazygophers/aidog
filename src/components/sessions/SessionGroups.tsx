@@ -113,6 +113,7 @@ const SessionRow = memo(function SessionRow({ r, live, isOpen, runState, resumin
   const { t, i18n } = useTranslation();
   const key = rowKey(r);
   const [copied, setCopied] = useState(false);
+  const [rate, setRate] = useState<number | null>(null);
   const stateLabel: Record<SessionRunState, string> = {
     running: t("sessions.stateRunning", "Running"),
     idle: t("sessions.stateIdle", "Idle"),
@@ -187,8 +188,10 @@ const SessionRow = memo(function SessionRow({ r, live, isOpen, runState, resumin
         {status}
         {live ? (
           <>
-            <SessionSparkline clientCode={r.clientCode} sessionId={r.sessionId} lastCallMs={r.lastCallMs} />
-            <span className="ses-num c-rate" title={t("sessions.rateNoSource", "Per-session speed is not reported")}>{"—"}</span>
+            <SessionSparkline clientCode={r.clientCode} sessionId={r.sessionId} lastCallMs={r.lastCallMs} onRate={setRate} />
+            <span className="ses-num c-rate" data-testid="sessions-row-rate" title={t("sessions.rateNoSource", "Per-session speed is not reported")}>
+              {rate == null ? "—" : t("sessions.rateShort", "{{n}} tok/s", { n: formatNumber(Math.round(rate)) })}
+            </span>
             <span className="ses-num r c-dur">{duration}</span>
             <span className="ses-cost r">{cost}</span>
           </>

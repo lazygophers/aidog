@@ -25,6 +25,7 @@ import type { PluginPackageSummary } from "../services/api/types/generated/Plugi
 import { formatDateTime } from "../utils/formatters";
 import { pickLocalized, type LocalizedText } from "../utils/localizedText";
 import { Av } from "./Mcp/wb";
+import { getProtocolLabelMap } from "../domains/platforms/defaults";
 import { TableWrap, Tag } from "../components/stats/insight";
 import "./plugins/pl.css";
 import { ErrorNote, friendlyError, type FriendlyError } from "./plugins/ErrorNote";
@@ -88,6 +89,13 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
 }) {
   const { t, i18n } = useTranslation();
   const [packages, setPackages] = useState<PluginPackageSummary[]>([]);
+  // 包含平台显示本地化平台名（registry 预设 name）；读取失败或未装载时回落平台 code。
+  const [pfLabels, setPfLabels] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    void getProtocolLabelMap(i18n.language).then((m) => { if (live) setPfLabels(m as Record<string, string>); }, () => {});
+    return () => { live = false; };
+  }, [i18n.language]);
   const [loaded, setLoaded] = useState(false);
   const [listError, setListError] = useState<FriendlyError | null>(null);
   const [selected, setSelected] = useState<PluginPackageDetail | null>(null);
@@ -335,19 +343,22 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                           </td>
                           <td>
                             <span className="pp-src">
-                              <b data-testid={`pkg-origin-${p.id}`}>{srcKey ? t(srcKey) : p.install_source}</b>
+                              <b className={`src-${p.install_source}`} data-testid={`pkg-origin-${p.id}`}>{srcKey ? t(srcKey) : p.install_source}</b>
                               <small className={p.official || p.trusted ? undefined : "wr"} data-testid={`pkg-sig-${p.id}`}>{t(sig)}</small>
                               {p.install_source === "builtin" && <span className="sr-only" data-testid={`pkg-builtin-badge-${p.id}`}>{t("plugins.sourceBuiltin")}</span>}
                             </span>
                           </td>
                           <td style={{ whiteSpace: "normal", maxWidth: 360 }}>
                             <span className="pp-pf" data-testid={`pkg-features-${p.id}`}>
-                              {shown.map((code) => <Tag key={code} mono>{code}</Tag>)}
+                              {shown.map((code) => <Tag key={code} title={code}>{pfLabels[code] ?? code}</Tag>)}
                               {p.platforms.length > shown.length && <Tag>+{p.platforms.length - shown.length}</Tag>}
-                              {p.features?.includes("models") && <Tag>{t("platform.col.models")}</Tag>}
-                              {p.features?.includes("quota") && <Tag>{t("platform.quotaSection.title")}</Tag>}
-                              {p.features?.includes("middleware") && <Tag>{t("plugins.kindMiddleware")}</Tag>}
-                              {p.features?.includes("wasm") && <Tag>WASM</Tag>}
+                              {/* 设计稿不显示能力标签：保留给读屏与测试 */}
+                              <span className="sr-only">
+                                {p.features?.includes("models") && <Tag>{t("platform.col.models")}</Tag>}
+                                {p.features?.includes("quota") && <Tag>{t("platform.quotaSection.title")}</Tag>}
+                                {p.features?.includes("middleware") && <Tag>{t("plugins.kindMiddleware")}</Tag>}
+                                {p.features?.includes("wasm") && <Tag>WASM</Tag>}
+                              </span>
                             </span>
                             {p.platforms.length === 0 && !p.features?.length && p.pending.length === 0 && (
                               <span className={`block ${WARN_TEXT}`} data-testid={`pkg-noplatform-${p.id}`}>

@@ -9,6 +9,8 @@ import { pluginPackagesApi } from "../services/api/pluginPackages";
 import type { PluginPackageSummary } from "../services/api/types/generated/PluginPackageSummary";
 import { usePageTab } from "../utils/pageTabs";
 import { PluginPackages } from "./PluginPackages";
+import { Download, Plus, RefreshCw } from "lucide-react";
+import { HBtn, useUnits } from "./Mcp/wb";
 import { AddMarketDialog } from "./plugins/AddMarketDialog";
 import { CatalogTab } from "./plugins/CatalogTab";
 import { MarketsTab } from "./plugins/MarketsTab";
@@ -34,6 +36,7 @@ function usePluginStats(reloadKey: number) {
 
 export function PlatformPlugins() {
   const { t, i18n } = useTranslation();
+  const u = useUnits();
   const { tab, sub, setTab } = usePageTab("platform-plugins");
   const [dialog, setDialog] = useState<"market" | "sideload" | null>(null);
   // 任一处安装 / 添加 / 删除市场后自增，通知清单与市场 tab 重拉。
@@ -62,16 +65,15 @@ export function PlatformPlugins() {
     <InsightPage flat>
       <div dir={i18n.dir()} data-testid="plugins-page">
         <PageHead title={t("nav.platformPlugins")} sub={t("plugins.platformDesc")}>
-          <button type="button" className="ins-btn g" data-testid="plugins-refresh" disabled={refreshing} onClick={() => void refresh()}>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" /><path d="M13.5 2.5v3h-3" /></svg>
+          <HBtn icon={RefreshCw} data-testid="plugins-refresh" disabled={refreshing} onClick={() => void refresh()}>
             {t("plugins.market.refresh")}
-          </button>
-          <button type="button" className="ins-btn g" data-testid="plugins-add-market" onClick={() => setDialog("market")}>
-            <span aria-hidden>+</span>{t("plugins.addMenu.market")}
-          </button>
-          <button type="button" className="ins-btn" data-testid="plugins-add-sideload" onClick={() => setDialog("sideload")}>
+          </HBtn>
+          <HBtn icon={Plus} data-testid="plugins-add-market" onClick={() => setDialog("market")}>
+            {t("plugins.addMenu.market")}
+          </HBtn>
+          <HBtn icon={Download} primary data-testid="plugins-add-sideload" onClick={() => setDialog("sideload")}>
             {t("plugins.addMenu.sideload")}
-          </button>
+          </HBtn>
         </PageHead>
         <div className="ins-fb">
           <Seg
@@ -88,10 +90,10 @@ export function PlatformPlugins() {
           <Readouts
             testId="plugins-readouts"
             items={[
-              { key: "installed", label: t("plugins.ro.installed"), value: packages.length, sub: t("plugins.ro.installedSub", { builtin: bySource("builtin"), market: marketPkgs, sideload: bySource("sideload") }) },
-              { key: "platforms", label: t("plugins.ro.platforms"), value: platformCodes.size, sub: t("plugins.ro.platformsSub") },
-              { key: "updates", label: t("plugins.ro.updates"), value: updates, sub: t("plugins.ro.updatesSub") },
-              { key: "auto", label: t("plugins.ro.auto"), value: `${auto} / ${marketPkgs}`, display: true, sub: t("plugins.ro.autoSub") },
+              { key: "installed", label: t("plugins.ro.installed"), value: packages.length, unit: u.item, sub: t("plugins.ro.installedSub", { builtin: bySource("builtin"), market: marketPkgs, sideload: bySource("sideload") }) },
+              { key: "platforms", label: t("plugins.ro.platforms"), value: platformCodes.size, unit: u.item, sub: t("plugins.ro.platformsSub") },
+              { key: "updates", label: t("plugins.ro.updates"), value: updates, unit: u.item, sub: t("plugins.ro.updatesSub") },
+              { key: "auto", label: t("plugins.ro.auto"), value: `${auto} / ${marketPkgs}`, unit: t("plugins.ro.autoUnit", ""), display: true, sub: t("plugins.ro.autoSub") },
             ]}
           />
         )}

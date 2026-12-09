@@ -14,6 +14,7 @@ describe("MiddlewareTryPanel", () => {
   it("提交样例文本后展示替换后文本 / 命中规则 / 还原后文本", async () => {
     tryRun.mockResolvedValue({ masked: "MASKED", hits: ["rule-a", "rule-b"], restored: "RESTORED" });
     render(<MiddlewareTryPanel />);
+    await userEvent.clear(screen.getByTestId("mw-try-input"));
     await userEvent.type(screen.getByTestId("mw-try-input"), "hello");
     await userEvent.click(screen.getByTestId("mw-try-run"));
     await waitFor(() => expect(screen.getByTestId("mw-try-masked").textContent).toBe("MASKED"));
@@ -26,8 +27,18 @@ describe("MiddlewareTryPanel", () => {
   it("无命中时显示空态，不展示规则名", async () => {
     tryRun.mockResolvedValue({ masked: "x", hits: [], restored: "x" });
     render(<MiddlewareTryPanel />);
+    await userEvent.clear(screen.getByTestId("mw-try-input"));
     await userEvent.type(screen.getByTestId("mw-try-input"), "x");
     await userEvent.click(screen.getByTestId("mw-try-run"));
     await waitFor(() => expect(screen.getByTestId("mw-try-hits-empty")).toBeTruthy());
+  });
+
+  it("进页预填样例文本并自动运行一次（只读试跑，右栏直接出结果）", async () => {
+    tryRun.mockResolvedValue({ masked: "M", hits: ["rule-a"], restored: "R" });
+    render(<MiddlewareTryPanel />);
+    expect(screen.getByTestId("mw-try-input")).toHaveValue("middleware.try.sample");
+    await waitFor(() => expect(screen.getByTestId("mw-try-masked").textContent).toBe("M"));
+    expect(tryRun).toHaveBeenCalledTimes(1);
+    expect(tryRun).toHaveBeenCalledWith("middleware.try.sample");
   });
 });

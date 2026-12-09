@@ -2,16 +2,22 @@
 .mw-head,.mw-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(90px,.7fr) minmax(90px,.8fr) 64px 52px 124px;column-gap:14px;align-items:center}
 .mw-head{font-size:14px;color:var(--muted-foreground);font-weight:500;padding-bottom:7px;border-bottom:1px solid var(--ins-line2,var(--input))}
 .mw-head .r,.mw-row .r{text-align:end;justify-self:end}
-.mw-row{padding:10px 0;border-bottom:1px solid var(--border)}
+.mw-row{padding:8px 0;min-height:54px;border-bottom:1px solid var(--border);transition:background-color .15s}
+.mw-row:hover{background:var(--secondary)}
 .mw-row[data-off="true"]{opacity:.55}
 .mw-row[data-failed="true"]{box-shadow:inset 3px 0 0 var(--err);padding-inline-start:10px}
 .mw-nm{min-width:0}
-.mw-nm .t{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.mw-nm .t b{font-weight:600;font-size:14px;overflow-wrap:anywhere}
-.mw-nm .d{font-size:14px;color:var(--muted-foreground);margin-top:2px;overflow-wrap:anywhere;white-space:pre-wrap}
+.mw-nm .t{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;min-width:0}
+.mw-nm .t>*{flex:none}
+.mw-nm .t>b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;min-width:0}
+.mw-nm .d{font-size:14px;color:var(--muted-foreground);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mw-nm .d.mo{font-family:var(--font-mono)}
-.mw-act{display:inline-flex;flex-wrap:wrap;gap:4px 12px;justify-content:flex-end}
-.mw-bud{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:14px;color:var(--muted-foreground)}
+.mw-act{display:flex;flex-direction:row-reverse;flex-wrap:nowrap;gap:12px;justify-content:flex-start}
+.mw-act .wb-lnk:not(:first-child){visibility:hidden}
+.mw-row:hover .mw-act .wb-lnk,.mw-row:focus-within .mw-act .wb-lnk{visibility:visible}
+.mw-row .c-hits{font-size:16px;font-weight:600;color:var(--foreground)}
+.mw-row .c-scope{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mw-bud{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;white-space:nowrap;margin-top:6px;font-size:14px;color:var(--muted-foreground)}
 .mw-bud .bar{flex:0 1 160px;min-width:90px;height:6px;border-radius:3px;background:var(--ins-track);overflow:hidden}
 .mw-bud .bar i{display:block;height:100%;border-radius:3px;background:var(--warn)}
 .mw-bud .bar i.over{background:var(--err)}
@@ -36,7 +42,7 @@
  .mw-rec .it{grid-template-columns:22px minmax(0,1fr)}
 }
 /* 规则编辑对话框：居中、头 / 体 / 脚分区；内部输入统一成细线框 */
-.mw-dlg{width:min(780px,94vw)!important;max-width:none!important;max-height:88vh;padding:0!important;display:flex!important;flex-direction:column;gap:0!important;overflow:hidden;color:var(--foreground);background:var(--card)}
+.mw-dlg{width:min(740px,94vw)!important;max-width:none!important;max-height:88vh;padding:0!important;display:flex!important;flex-direction:column;gap:0!important;overflow:hidden;color:var(--foreground);background:var(--card)}
 .mw-dlg .mh{padding:20px 56px 6px 22px}
 .mw-dlg .mh h2{margin:0;font:700 20px/1.2 var(--font-display);letter-spacing:-.01em}
 .mw-dlg .mh p{margin:4px 0 0;font-size:14px;color:var(--ins-tx2,var(--muted-foreground))}
@@ -62,3 +68,15 @@
 .ses-mut{color:var(--muted-foreground);font-size:14px}
 .ins-cols .lc>.ins-sh h3{font-size:20px;font-weight:700;font-family:var(--font-display);letter-spacing:-.01em}
 .mw-dlg .mw-leaf{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+
+.mw-step{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:10px;border-top:1px solid var(--border);padding:8px 0}
+.mw-step>div[style*="flex"]{min-width:0}
+.mw-step-ctl{display:flex;align-items:center}
+.mw-scope{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:640px){.mw-scope{grid-template-columns:1fr}}
+.mw-dlg .mw-leaf2{display:flex;flex-direction:column;gap:6px}
+.mw-dlg .mw-leaf-adv{padding-inline-start:4px}
+.mw-grp .gf{display:flex;gap:8px;flex-wrap:wrap}
+.mw-add{height:30px;padding:0 12px;border-radius:9px;background:var(--card);box-shadow:inset 0 0 0 1px var(--input);font-size:14px;font-weight:600;cursor:pointer;border:0;color:var(--foreground)}
+.mw-add:hover{color:var(--accent)}
+.mw-try .run{display:inline-flex;align-items:center;gap:6px}

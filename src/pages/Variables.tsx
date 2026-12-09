@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { settingsApi } from "../services/api";
 import { variablesApi, type Variable } from "../services/api/variables";
+import { Plus } from "lucide-react";
 import { InsightPage, PageHead, SectionHead } from "../components/stats/insight";
+import { HBtn } from "./Mcp/wb";
 import "./Mcp/wb.css";
 import "./Variables.css";
 
@@ -10,6 +12,20 @@ const KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 // 以这些词结尾才算令牌类（MAX_THINKING_TOKENS 这类 token 数量变量不遮盖）
 const SECRET_KEY = /(_TOKEN|_SECRET|_PASSWORD|_PASSWD|_API_?KEY|_KEY|^TOKEN|^SECRET|^PASSWORD)$/i;
 const rowInvalid = (v: Variable) => !KEY_PATTERN.test(v.key) || new TextEncoder().encode(v.value).length > 8192;
+
+/** JSON 着色：键蓝、字符串值绿，其余保持前景色。 */
+function JsonView({ text }: { text: string }) {
+  const out: React.ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)) {
+    const i = m.index ?? 0;
+    if (i > last) out.push(text.slice(last, i));
+    out.push(<span key={i} className={m[1] ? "jk" : "jv"}>{m[0]}</span>);
+    last = i + m[0].length;
+  }
+  out.push(text.slice(last));
+  return <>{out}</>;
+}
 
 export function Variables() {
   const { t } = useTranslation();
@@ -50,8 +66,8 @@ export function Variables() {
   return (
     <InsightPage testId="variables-page" flat>
       <PageHead title={t("variables.title", "Variables")} sub={t("variables.pageDesc", "Manage environment variables for Claude Code and Codex together; saved values are written to each settings file and apply to new sessions.")}>
-        <button type="button" className="ins-btn g" disabled={!dirty || busy} onClick={() => { setVariables(saved); setShown(new Set()); setError(""); }} data-testid="variables-revert">{t("variables.revert", "Revert")}</button>
-        <button type="button" className="ins-btn" disabled={busy} onClick={() => void save()} data-testid="variables-save">{t("action.save", "Save")}</button>
+        <HBtn disabled={!dirty || busy} onClick={() => { setVariables(saved); setShown(new Set()); setError(""); }} data-testid="variables-revert">{t("variables.revert", "Revert")}</HBtn>
+        <HBtn primary className={dirty ? "" : "idle"} disabled={busy} onClick={() => void save()} data-testid="variables-save">{t("action.save", "Save")}</HBtn>
       </PageHead>
       <div className="ins-fb">
         <span className="ins-chip static" data-testid="variables-scope">{t("variables.both", "Claude Code + Codex · {{count}}", { count: variables.length })}</span>
@@ -92,14 +108,14 @@ export function Variables() {
             </tbody>
           </table>
           <div style={{ marginTop: 12 }}>
-            <button type="button" className="ins-btn g" data-testid="variable-add" onClick={() => setVariables((c) => [...c, { key: "", value: "" }])}>+ {t("variables.add", "Add variable")}</button>
+            <HBtn icon={Plus} data-testid="variable-add" onClick={() => setVariables((c) => [...c, { key: "", value: "" }])}>{t("variables.add", "Add variable")}</HBtn>
           </div>
         </div>
         <div className="vl" />
         <div className="r">
           <SectionHead title={t("variables.previewTitle", "Write preview")} hint={t("variables.previewHint", "Written on save")} />
           <div className="hint" style={{ marginBottom: 8 }}>~/.claude/settings.json</div>
-          <pre className="wb-code" dir="ltr" data-testid="variables-preview">{preview}</pre>
+          <pre className="wb-code" dir="ltr" data-testid="variables-preview"><span className="jc">{"// ~/.claude/settings.json\n"}</span><JsonView text={preview} /></pre>
           {invalidCount > 0 && <div className="wb-box wr" role="status">{t("variables.invalidBox", "{{count}} invalid variable name(s); fix before saving. They are skipped in the preview.", { count: invalidCount })}</div>}
           <div className="wb-box nt">{t("variables.maskBox", "Token-like variables are masked by default. ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN managed by AiDog come from Groups and are not edited here.")}</div>
         </div>
