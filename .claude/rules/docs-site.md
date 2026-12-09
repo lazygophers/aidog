@@ -15,3 +15,10 @@ rspress 静态资源根是 `docs/docs/public/`，md 里 `/xxx.png` 引用解析�
 ## 多语言译本对齐
 
 README/docs 译本以中文版为结构真值源：en docs 站目录与路由结构镜像 zh（整体重写为镜像结构，不保留 Rspress 模板旧目录）。批量产出译本后做一次「标题骨架比对」：提取各语言 `^#{1,3} ` 标题序列与中文版逐条对照——标题文字可译，顺序、层级、条数不可漂移；章节内容差异（版本/平台特有段）在译本内显式声明，不静默删段。机翻 agent 漏段 / 乱序靠这一步拦。
+
+## 截图脚本 scripts/screenshots 要跟路由与新命令同步
+
+先例（2026-12-09 T10）：界面改版后 `scripts/screenshots/shoot.mjs` 还走旧路由、`mocks.mjs` 缺新接线命令的假数据，38 张 docs-drift 截图是旧界面；收尾才把脚本改走 `/ui/<nav id>` 路由并补 `extraMocks`。
+
+- 改导航、路由或新增前端调用的 RPC 命令的批次，同批检查 `.tmp/screenshots-redo/unmatched.log`（未匹配命令清单）是否为空，补 `mocks.mjs`；不留到收尾。
+- 环境变量 `SHOOT_LOCALE` / `SHOOT_OUT` 可截 RTL 与指定目录；`yarn check:docs-drift` 为 EXIT=0 才算截图与界面一致。

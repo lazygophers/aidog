@@ -247,3 +247,10 @@ CLAUDE.md / `.claude/rules/` / 派发 prompt 里引用代码位置一律写 `fil
 ## commit message 里的计数取自命令输出
 
 正文里的处数 / 文件数 / 测试数从本轮脚本输出或 `git diff --cached --stat` 抄，各分项相加核对总数后再提交（禁改历史，错了只能记遗留）。
+
+## 清理 worktree 的候选清单以 `worktree list` 全量为准
+
+先例（2026-12-09）：按 `git status --porcelain` / 目录列表盘点已合并 worktree，漏列 4 个（ui-data-a/b/c、ui-settings，约 64GB），用户确认表单漏项，第二张表单才补齐。
+
+- 盘点用 `/usr/bin/git worktree list --porcelain > .tmp/<任务名>/wt.txt`，读文件并数 `^worktree ` 行数，再与 `ls .worktrees` 的条目数、`git branch --merged master` 逐项对账；三者不等先查原因再发清理表单。
+- 表单里每个候选带 `merge-base --is-ancestor` 结果与工作区行数，一次问齐，不分多张。
