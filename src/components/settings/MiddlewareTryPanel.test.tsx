@@ -24,6 +24,15 @@ describe("MiddlewareTryPanel", () => {
     expect(screen.getByTestId("mw-try-restored").textContent).toBe("RESTORED");
   });
 
+  it("命中详情显示每条规则的改动数；未命中规则单列", async () => {
+    tryRun.mockResolvedValue({ masked: "M", hits: ["rule-a"], restored: "R", hit_details: [{ rule: "rule-a", count: 3 }], unmatched: ["rule-z", "rule-y"] });
+    render(<MiddlewareTryPanel />);
+    await userEvent.click(screen.getByTestId("mw-try-run"));
+    await waitFor(() => expect(screen.getByTestId("mw-try-hit-rule-a").getAttribute("data-count")).toBe("3"));
+    expect(screen.getByTestId("mw-try-unmatched").textContent).toContain("rule-z");
+    expect(screen.getByTestId("mw-try-unmatched").textContent).toContain("rule-y");
+  });
+
   it("无命中时显示空态，不展示规则名", async () => {
     tryRun.mockResolvedValue({ masked: "x", hits: [], restored: "x" });
     render(<MiddlewareTryPanel />);

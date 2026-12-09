@@ -19,7 +19,7 @@ import {
   type MiddlewareBudgetStatus,
 } from "../../services/api";
 import { MiddlewareRedactionRecords } from "./MiddlewareRedactionRecords";
-import { formatMoney } from "../../utils/formatters";
+import { formatInteger, formatMoney } from "../../utils/formatters";
 import { InsightPage, PageHead, Readouts, SectionHead, Tag } from "../stats/insight";
 import { Plus, SlidersHorizontal } from "lucide-react";
 import { HBtn, MoreMenu } from "../../pages/Mcp/wb";
@@ -883,6 +883,8 @@ export function RuleFormDialog({
 // ── 单条规则行（J3 稿：规则名 + 标签 / 动作链 / 范围 / 本月命中 / 启用 / 操作）──
 
 interface RuleRowProps {
+  /** 本月命中数；undefined = 无数据（命令失败）显示占位。 */
+  hits?: number;
   rule: MiddlewareRule;
   budget?: MiddlewareBudgetStatus;
   onEdit: (rule: MiddlewareRule) => void;
@@ -893,7 +895,7 @@ interface RuleRowProps {
 
 const ACTION_TONE: Partial<Record<ActionKind, "ok" | "er" | "wr" | "bd">> = { mask: "bd", block: "er", warn: "wr", budget_gate: "wr", classify: "wr" };
 
-function RuleRow({ rule, budget, onEdit, onToggle, onDelete, onReset }: RuleRowProps) {
+function RuleRow({ rule, budget, hits, onEdit, onToggle, onDelete, onReset }: RuleRowProps) {
   useDisplayCurrency();
   const { t } = useTranslation();
   const scope = appliesSummary(t, rule.applies_to);
@@ -940,7 +942,7 @@ function RuleRow({ rule, budget, onEdit, onToggle, onDelete, onReset }: RuleRowP
       </div>
       <div className="c-act"><Tag tone={ACTION_TONE[rule.actions[0]?.kind]}>{actionsSummary(t, rule.actions)}</Tag></div>
       <div className="c-scope" style={{ fontSize: 14, overflowWrap: "anywhere" }}>{scope || t("middleware.appliesAll", "All")}</div>
-      <div className="r num c-hits" title={t("middleware.hitsNoSource", "Per-rule hit counts are not reported")}>{"—"}</div>
+      <div className="r num c-hits" data-testid="mw-rule-hits" data-hits={hits ?? ""}>{hits == null ? "—" : formatInteger(hits)}</div>
       <div className="r">
         <Switch checked={rule.enabled} onCheckedChange={() => onToggle(rule)} title={t("middleware.enabled", "Enabled")} />
       </div>
@@ -977,6 +979,8 @@ export function MiddlewareRulesPanel({ hideAdd = false, createTick = 0, onRules 
   const [showForm, setShowForm] = useState(false);
   const [editingRule, setEditingRule] = useState<MiddlewareRule | undefined>(undefined);
   const [error, setError] = useState("");
+  // 各规则本月命中数（rule_id → 次数）；没命中过的规则不在后端列表里 = 0；命令失败 = null 显示占位。
+  const [ruleHits, setRuleHits] = useState<Map<number, number> | null>(null);
 
   // silent=true：写操作（启停 / 删除 / 保存）后的刷新。不置 loading，否则整张规则列表
   // 被「加载中」占位替换一帧，改一条规则的体感变成整页重来。首屏加载才需要 loading。
@@ -986,6 +990,12 @@ export function MiddlewareRulesPanel({ hideAdd = false, createTick = 0, onRules 
       const all = await middlewareApi.listRules();
       setRules(all || []);
       onRules?.(all || []);
+      try {
+        const hs = await middlewareApi.ruleHits();
+        setRuleHits(new Map((hs || []).map((h) => [h.rule_id, h.hits])));
+      } catch {
+        setRuleHits(null);
+      }
       // 预算状态查库（每规则一次聚合），与规则列表同批刷新；失败不影响列表渲染。
       try {
         const st = await middlewareApi.budgetStatus();
@@ -1093,6 +1103,7 @@ export function MiddlewareRulesPanel({ hideAdd = false, createTick = 0, onRules 
               key={rule.id}
               rule={rule}
               budget={budgets.get(rule.id)}
+              hits={ruleHits ? (ruleHits.get(rule.id) ?? 0) : undefined}
               onEdit={openEdit}
               onToggle={handleToggle}
               onDelete={handleDelete}
@@ -1143,6 +1154,13 @@ export function MiddlewareSettingsTab() {
   const [error, setError] = useState("");
   const [rules, setRules] = useState<MiddlewareRule[]>([]);
   const [createTick, setCreateTick] = useState(0);
+  // 本月命中 / 拦截 / 有效占位符；命令失败保持 null 显示占位。
+  const [stats, setStats] = useState<MiddlewareStats | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve().then(() => middlewareApi.stats()).then((s) => { if (alive) setStats(s ?? null); }).catch(() => { if (alive) setStats(null); });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -1194,9 +1212,9 @@ export function MiddlewareSettingsTab() {
         testId="mw-readouts"
         items={[
           { key: "n", label: t("middleware.ro.rules", "Rules"), value: rules.length, unit: t("middleware.ro.unitRules", "rules"), sub: t("middleware.ro.rulesSub", "Built-in {{b}} · custom {{c}}", { b: builtin, c: rules.length - builtin }) },
-          { key: "hits", label: t("middleware.ro.hits", "Hits this month"), value: "—", sub: t("middleware.ro.noSource", "Not reported yet") },
-          { key: "blocks", label: t("middleware.ro.blocks", "Blocked"), value: "—", sub: t("middleware.ro.noSource", "Not reported yet") },
-          { key: "ph", label: t("middleware.ro.placeholders", "Active placeholders"), value: "—", sub: t("middleware.ro.placeholdersSub", "Redaction records · restorable") },
+          { key: "hits", testId: "mw-ro-hits", label: t("middleware.ro.hits", "Hits this month"), value: stats ? formatInteger(stats.month_hits) : "—", sub: stats ? t("middleware.ro.hitsSub", "Fixed masking rules") : t("middleware.ro.noSource", "Not reported yet") },
+          { key: "blocks", testId: "mw-ro-blocks", label: t("middleware.ro.blocks", "Blocked"), value: stats ? formatInteger(stats.month_blocked) : "—", sub: stats ? t("middleware.ro.blocksSub", "Requests rejected this month") : t("middleware.ro.noSource", "Not reported yet") },
+          { key: "ph", testId: "mw-ro-ph", label: t("middleware.ro.placeholders", "Active placeholders"), value: stats ? formatInteger(stats.active_placeholders) : "—", sub: t("middleware.ro.placeholdersSub", "Redaction records · restorable") },
         ]}
       />
       <div className="ins-cols" style={{ marginTop: 18, borderTop: "1px solid var(--border)", paddingTop: 18, opacity: settings.enabled ? 1 : 0.6 }}>

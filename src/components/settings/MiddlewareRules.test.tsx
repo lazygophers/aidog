@@ -26,6 +26,8 @@ const createRule = vi.hoisted(() => vi.fn());
 const deleteRule = vi.hoisted(() => vi.fn());
 const getSettings = vi.hoisted(() => vi.fn());
 const setSettings = vi.hoisted(() => vi.fn());
+const mwStats = vi.hoisted(() => vi.fn());
+const mwRuleHits = vi.hoisted(() => vi.fn());
 vi.mock("../../services/api/scheduling", () => ({
   middlewareApi: {
     listRules: (...a: unknown[]) => listRules(...a),
@@ -36,6 +38,8 @@ vi.mock("../../services/api/scheduling", () => ({
     deleteRule: (...a: unknown[]) => deleteRule(...a),
     getSettings: (...a: unknown[]) => getSettings(...a),
     setSettings: (...a: unknown[]) => setSettings(...a),
+    stats: () => mwStats(),
+    ruleHits: () => mwRuleHits(),
   },
 }));
 const platformList = vi.hoisted(() => vi.fn());
@@ -701,6 +705,27 @@ describe("MiddlewareRulesPanel 错误路径与删除/新增（批次7）", () =>
     await screen.findByRole("dialog");
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("MiddlewareSettingsTab 数据源接线（S1）", () => {
+  it("读数条显示本月命中 / 拦截 / 有效占位符；规则行显示本月命中数（无记录为 0）", async () => {
+    getSettings.mockResolvedValue({ enabled: true });
+    listRules.mockResolvedValue([mk({ id: 11, name: "rule-a" }), mk({ id: 12, name: "rule-b" })]);
+    mwStats.mockResolvedValue({ month_hits: 321, month_blocked: 7, active_placeholders: 18 });
+    mwRuleHits.mockResolvedValue([{ rule_id: 11, rule_name: "rule-a", hits: 123 }]);
+    render(<MiddlewareSettingsTab />);
+    await waitFor(() => expect(screen.getByTestId("mw-ro-hits").textContent).toContain("321"));
+    expect(screen.getByTestId("mw-ro-blocks").textContent).toContain("7");
+    expect(screen.getByTestId("mw-ro-ph").textContent).toContain("18");
+    await waitFor(() => expect(screen.getAllByTestId("mw-rule-hits").map((e) => e.getAttribute("data-hits"))).toEqual(["123", "0"]));
+  });
+  it("统计命令失败时读数保持占位", async () => {
+    getSettings.mockResolvedValue({ enabled: true });
+    mwStats.mockRejectedValue(new Error("x"));
+    mwRuleHits.mockRejectedValue(new Error("x"));
+    render(<MiddlewareSettingsTab />);
+    await waitFor(() => expect(screen.getByTestId("mw-ro-hits").textContent).toContain("—"));
   });
 });
 
