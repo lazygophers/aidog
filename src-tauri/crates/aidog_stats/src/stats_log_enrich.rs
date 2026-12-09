@@ -66,14 +66,14 @@ fn compute(
         parts.push(format!("platform_id = ?{}", binds.len() + 1));
         binds.push(Box::new(pid));
     }
-    if query.filter_coding_plan == Some(true) {
-        if let Some(set) = coding_ids {
-            let (sql, vals) = in_clause(set, binds.len() + 1);
-            for v in vals {
-                binds.push(Box::new(v));
-            }
-            parts.push(sql);
+    if query.filter_coding_plan == Some(true)
+        && let Some(set) = coding_ids
+    {
+        let (sql, vals) = in_clause(set, binds.len() + 1);
+        for v in vals {
+            binds.push(Box::new(v));
         }
+        parts.push(sql);
     }
     if let Some(cl) = query.filter_clients.as_ref().filter(|c| !c.is_empty()) {
         let (sql, vals) = client_in_clause(cl, binds.len() + 1);
