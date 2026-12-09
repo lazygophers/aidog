@@ -43,7 +43,9 @@ export function useLogsFilters(initialFilter?: { platformId?: number; groupKey?:
   useEffect(() => {
     platformApi.list().then(setPlatforms).catch(() => {});
     groupDetailApi.list().then(setGroups).catch(() => {});
-    getClientVocab().then((v) => setClientCodes((v ?? []).map((c) => c.code))).catch(() => {});
+    // 候选 = 日志里实际出现过的客户端；取不到（旧后端 / 失败）回落词汇表全集
+    proxyLogApi.distinctClients({}).then((cs) => setClientCodes(cs ?? []))
+      .catch(() => getClientVocab().then((v) => setClientCodes((v ?? []).map((c) => c.code))).catch(() => {}));
   }, []);
 
   const activeFilter: ProxyLogFilter = useMemo(() => {

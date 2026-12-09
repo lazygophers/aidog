@@ -11,6 +11,7 @@ const { platformApiMock, groupDetailApiMock, proxyLogApiMock } = vi.hoisted(() =
   proxyLogApiMock: {
     listFiltered: vi.fn<() => Promise<{ items: any[]; has_more: boolean }>>(),
     distinctModels: vi.fn<(f: any, actual: boolean, n?: number) => Promise<string[]>>(),
+    distinctClients: vi.fn<(f: any) => Promise<string[]>>(),
   },
 }));
 
@@ -29,6 +30,7 @@ describe("useLogsFilters", () => {
     platformApiMock.list.mockResolvedValue([{ id: 1, name: "P1" }]);
     groupDetailApiMock.list.mockResolvedValue([{ group: { group_key: "g1", name: "G1" } }]);
     proxyLogApiMock.listFiltered.mockResolvedValue({ items: [], has_more: false });
+    proxyLogApiMock.distinctClients.mockResolvedValue(["claude_code", "codex"]);
     proxyLogApiMock.distinctModels.mockImplementation(async (_f, actual) => (actual ? ["glm-4"] : ["claude-3"]));
   });
 
@@ -171,5 +173,10 @@ describe("useLogsFilters 类型筛选（隧道连接）", () => {
     expect(r.result.current.activeFilter.prompt_id).toBeUndefined();
     expect(r.result.current.activeFilter.session_id).toBeUndefined();
     expect(r.result.current.hasFilter).toBe(false);
+  });
+
+  it("G3：客户端筛选候选取 proxy_log_distinct_clients（日志里实际出现过的客户端），不用词汇表全集", async () => {
+    const r = renderHook(() => useLogsFilters());
+    await waitFor(() => expect(r.result.current.clientCodes).toEqual(["claude_code", "codex"]));
   });
 });

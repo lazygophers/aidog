@@ -7,13 +7,14 @@ import { proxyLogApi, onProxyLogUpdated, type ProxyLogSummary } from "../../serv
 
 const m = vi.hoisted(() => ({
   listFiltered: vi.fn(),
+  countByStatus: vi.fn(),
   clear: vi.fn(),
   cleanupExpired: vi.fn(),
   onUpdate: vi.fn<(cb: () => void, debounceMs?: number) => () => void>(),
 }));
 
 vi.mock("../../services/api", () => ({
-  proxyLogApi: { listFiltered: m.listFiltered, clear: m.clear, cleanupExpired: m.cleanupExpired },
+  proxyLogApi: { listFiltered: m.listFiltered, countByStatus: m.countByStatus, clear: m.clear, cleanupExpired: m.cleanupExpired },
   onProxyLogUpdated: m.onUpdate,
 }));
 
@@ -27,6 +28,7 @@ beforeEach(() => {
   updateCb = null;
   m.onUpdate.mockImplementation((cb) => { updateCb = cb; return () => {}; });
   m.listFiltered.mockResolvedValue({ items: [row(1)], has_more: true });
+  m.countByStatus.mockResolvedValue({ total: 1234, success: 1200, failed: 34 });
 });
 
 describe("useLogsList", () => {
@@ -129,5 +131,18 @@ describe("useLogsList", () => {
     expect(result.current.offset).toBe(0);
     // filter 变更触发 reload：最新一次调用带新 filter 与新 pageSize
     await waitFor(() => expect(m.listFiltered).toHaveBeenLastCalledWith(nextFilter, 50, 0));
+  });
+});
+
+describe("useLogsList — 状态计数（G2）", () => {
+  it("counts 取 proxy_log_count_by_status(activeFilter)；接口失败 → counts 为 null，不影响列表", async () => {
+    const { result } = renderHook(() => useLogsList(noopFilter, false));
+    await waitFor(() => expect(result.current.counts).toEqual({ total: 1234, success: 1200, failed: 34 }));
+    expect(m.countByStatus).toHaveBeenCalledWith(noopFilter);
+    m.countByStatus.mockRejectedValue(new Error("x"));
+    const r2 = renderHook(() => useLogsList(noopFilter, false));
+    await waitFor(() => expect(r2.result.current.loading).toBe(false));
+    expect(r2.result.current.logs).toHaveLength(1);
+    expect(r2.result.current.counts).toBeNull();
   });
 });

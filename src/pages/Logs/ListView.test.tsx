@@ -155,3 +155,16 @@ describe("ListView — 表格 / 分页 / 弹窗", () => {
     expect(list.handleClear).toHaveBeenCalled();
   });
 });
+
+describe("ListView — 页头状态计数（G2）", () => {
+  it("counts 有值：总数 / 成功 / 失败取后端计数；null 显示「—」", () => {
+    const { unmount } = render(<ListView filters={mkFilters()} list={mkList({ counts: { total: 1234, success: 1200, failed: 34 } })} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    expect(screen.getByTestId("logs-total").getAttribute("data-value")).toBe("1234");
+    expect(screen.getByTestId("logs-count-ok").getAttribute("data-value")).toBe("1200");
+    expect(screen.getByTestId("logs-count-err").getAttribute("data-value")).toBe("34");
+    unmount();
+    render(<ListView filters={mkFilters()} list={mkList({ counts: null })} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    expect(screen.getByTestId("logs-count-ok").getAttribute("data-value")).toBe("");
+    expect(screen.getByTestId("logs-count-ok").textContent).toContain("—");
+  });
+});

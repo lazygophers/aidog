@@ -223,7 +223,7 @@ function pathOf(url: string): string {
 /**
  * 日志列表单行（J3 观测稿）：时间 / 状态 / 请求 / 模型 / 平台·分组 / 输入 Token / 费用 / 耗时。
  * React.memo + 稳定 props（platformName 传字符串、onOpen 传 useCallback）→ 轮询刷新时未变化的行不重渲染。
- * 摘要行无 est_cost / 首字延迟字段，费用列恒显示「—」。
+ * 费用 = 摘要行 est_cost；首字延迟 = ttfb_ms（>0 才显示副行）。
  */
 interface LogRowProps {
   log: ProxyLogSummary;
