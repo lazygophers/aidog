@@ -20,7 +20,7 @@ import {
   type SessionStats,
 } from "../services/api";
 import type { NavContext } from "../components/Sidebar";
-import { formatNumber, formatMoney, formatPercent, successRate } from "../utils/formatters";
+import { formatNumber, formatInteger, formatMoney, formatPercent, successRate } from "../utils/formatters";
 import { InsightPage, PageHead, Seg, Readouts, SectionHead, ShareBar, Pager, FloatNotice, TableWrap, HeadBtn, MoreMenu, Ico, compactParts, type MoreItem, type Readout } from "../components/stats/insight";
 import { TrendChart } from "../components/stats/TrendChart";
 import { buildResumeCommand } from "../domains/groups";
@@ -292,6 +292,7 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
   const { t } = useTranslation();
   const [data, setData] = useState<StatsResult | null>(null);
   const [prevOverview, setPrevOverview] = useState<StatsOverview | null>(null);
+  const [prevTtft, setPrevTtft] = useState<number | null>(null);
   // 上一周期逐桶请求量（趋势图虚线）：today 取昨日全天，其余取上一等长窗口
   const [prevBuckets, setPrevBuckets] = useState<StatsBucket[]>([]);
   const [loading, setLoading] = useState(true);
@@ -434,6 +435,7 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
         statsApi.query({ ...base, start: prevR.start, end: prevR.end }).catch(() => null),
       ]);
       setPrevOverview(prev?.overview ?? null);
+      setPrevTtft(prev?.ttft_p50_ms ?? null);
       if (preset === "today") {
         const full = await statsApi.query({ ...base, start: range.start - 24 * 3600_000, end: range.start }).catch(() => null);
         setPrevBuckets(full?.buckets ?? []);
@@ -629,11 +631,25 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
   const totalDimRequests = dims.reduce((s, d) => s + d.total_requests, 0);
   const totalDimCost = dims.reduce((s, d) => s + d.total_cost, 0);
   const errorCount = buckets.reduce((s, b) => s + b.error_count, 0);
+  const ttftP50 = data?.ttft_p50_ms ?? null;
+  const ttftP95 = data?.ttft_p95_ms ?? null;
+  // 错误状态码四行：429 / 5xx（≥500 合并）/ 499 / 其它（含 4xx 其余）
+  const errGroups = useMemo(() => {
+    const o: Record<string, number> = { "429": 0, "5xx": 0, "499": 0, etc: 0 };
+    for (const e of data?.error_by_status ?? []) {
+      const k = e.code === 429 ? "429" : e.code === 499 ? "499" : e.code >= 500 ? "5xx" : "etc";
+      o[k] += e.count;
+    }
+    return o;
+  }, [data]);
+  const errTotal = Object.values(errGroups).reduce((a, b) => a + b, 0);
+  // 走势小图：有任一桶带 TTFT 中位时画首字延迟（无样本桶为 0），否则回落平均耗时
+  const hasBucketTtft = buckets.some((b) => b.ttft_p50_ms != null);
   const latencySeries = useMemo(
-    () => buckets.map((b) => ({ x: bucketMs(b.time_bucket), ms: b.avg_duration_ms })),
-    [buckets],
+    () => buckets.map((b) => ({ x: bucketMs(b.time_bucket), ms: hasBucketTtft ? (b.ttft_p50_ms ?? 0) : b.avg_duration_ms })),
+    [buckets, hasBucketTtft],
   );
-  const latencyConfig: ChartConfig = { ms: { label: t("stats.avgLatency", "Avg Latency") } };
+  const latencyConfig: ChartConfig = { ms: { label: hasBucketTtft ? t("stats.avgTtft", "Avg first-token latency") : t("stats.avgLatency", "Avg Latency") } };
 
   const deltaProps = (cur: number, prev: number, inverse = false): Pick<Readout, "delta" | "deltaTone" | "deltaTitle"> => {
     const d = delta(cur, prev);
@@ -660,8 +676,8 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
     },
     { key: "cost", label: `${t("stats.totalCost", "Total Cost")} · ${t("stats.costRefShort", "reference")}`, value: formatMoney(overview.total_cost), display: true, title: t("stats.costNote", "Reference cost, not actual charges"), testId: "stats-ro-cost", ...deltaProps(overview.total_cost, prevOverview?.total_cost ?? 0, true) },
     { key: "sr", label: t("stats.successRate", "Success Rate"), value: curSuccessRate.toFixed(1), unit: "%", display: true, tone: successRateLevel(curSuccessRate, overview.total_requests) === "danger" ? "er" : undefined, testId: "stats-ro-success", ...ptDelta(curSuccessRate, prevOverview?.success_rate ?? 0) },
-    // 首字延迟没有数据源（统计结果只有总耗时）：显示「—」，不拿平均耗时顶替
-    { key: "lat", label: t("stats.avgTtft", "Avg first-token latency"), value: "—", unit: "ms", display: true, testId: "stats-ro-latency" },
+    // 首字延迟 = stats_query 的 ttft_p50_ms（窗口内中位数，数据源 proxy_log.attempts 末项 ttfb_ms）；无样本显示「—」，不拿平均耗时顶替
+    { key: "lat", label: t("stats.avgTtft", "Avg first-token latency"), value: ttftP50 != null ? formatInteger(Math.round(ttftP50)) : "—", unit: "ms", display: true, testId: "stats-ro-latency", ...(ttftP50 != null && prevTtft != null ? deltaProps(ttftP50, prevTtft, true) : {}) },
     { key: "cr", label: t("stats.cacheRate", "Cache Rate"), value: overview.cache_rate.toFixed(1), unit: "%", display: true, testId: "stats-ro-cache", ...ptDelta(overview.cache_rate, prevOverview?.cache_rate ?? 0) },
   ] : [];
 
@@ -828,11 +844,11 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
                   <div style={{ display: "flex", gap: 22, alignItems: "baseline" }}>
                     <div>
                       <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>P50</small>
-                      <div className="num" data-testid="stats-latency-p50" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>—<span style={{ fontSize: 14, color: "var(--muted-foreground)", marginInlineStart: 3 }}>ms</span></div>
+                      <div className="num" data-testid="stats-latency-p50" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}><span data-testid="stats-latency-p50-value">{ttftP50 != null ? formatInteger(Math.round(ttftP50)) : "—"}</span><span style={{ fontSize: 14, color: "var(--muted-foreground)", marginInlineStart: 3 }}>ms</span></div>
                     </div>
                     <div>
                       <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>P95</small>
-                      <div className="num" data-testid="stats-latency-p95" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}>—<span style={{ fontSize: 14, color: "var(--muted-foreground)", marginInlineStart: 3 }}>ms</span></div>
+                      <div className="num" data-testid="stats-latency-p95" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}><span data-testid="stats-latency-p95-value">{ttftP95 != null ? formatInteger(Math.round(ttftP95)) : "—"}</span><span style={{ fontSize: 14, color: "var(--muted-foreground)", marginInlineStart: 3 }}>ms</span></div>
                     </div>
                   </div>
                   <div style={{ marginTop: 8 }}>
@@ -844,13 +860,13 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
                       title={t("stats.errors", "Errors")}
                       hint={t("stats.errorsSummary", "{{count}} in total · {{pct}}% of requests", { count: errorCount, pct: overview.total_requests > 0 ? ((errorCount / overview.total_requests) * 100).toFixed(1) : "0.0" })}
                     />
-                    {/* 状态码分布没有数据源：四行占位显示「—」 */}
+                    {/* 状态码分布 = error_by_status 归并为 429 / 5xx / 499 / 其它四行 */}
                     <div data-testid="stats-error-breakdown">
                       {[["429", t("stats.err429", "429 Rate limited"), "var(--warn)"], ["5xx", t("stats.err5xx", "502 / 503 Upstream errors"), "var(--err)"], ["499", t("stats.err499", "499 Client aborted"), "var(--accent)"], ["etc", t("stats.errOther", "Other"), "var(--muted-foreground)"]].map(([k, label, color]) => (
-                        <div className="ins-eb" key={k}>
+                        <div className="ins-eb" key={k} data-testid={`stats-err-${k}`} data-count={errGroups[k] ?? 0}>
                           <span>{label}</span>
-                          <span className="ins-bar" style={{ width: 110, minWidth: 0 }}><i style={{ width: 0, background: color }} /></span>
-                          <span className="num n">—</span>
+                          <span className="ins-bar" style={{ width: 110, minWidth: 0 }}><i style={{ width: errTotal > 0 ? `${Math.round(((errGroups[k] ?? 0) / errTotal) * 100)}%` : 0, background: color }} /></span>
+                          <span className="num n">{(errGroups[k] ?? 0) > 0 ? formatNumber(errGroups[k]) : "—"}</span>
                         </div>
                       ))}
                     </div>
