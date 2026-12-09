@@ -3,7 +3,7 @@
 // 「为全部平台开启」二次确认后执行。渲染真组件，data-testid 取元素断言。
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "../../test/render";
-import { UpstreamProxySection } from "./ProxyStatusSection";
+import { ProxyStatusSection, UpstreamProxySection } from "./ProxyStatusSection";
 import type { SystemSettings } from "./useSystemSettings";
 
 function makeS(over: Partial<SystemSettings> = {}): SystemSettings {
@@ -59,5 +59,17 @@ describe("UpstreamProxySection（代理配置）", () => {
     fireEvent.click(await screen.findByTestId("enable-proxy-all-cancel"));
     expect(s.runEnableProxyForAll).not.toHaveBeenCalled();
     expect(s.setProxyAllConfirm).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("ProxyStatusSection 读数", () => {
+  it("运行中显示已运行时长与今日请求；未运行 / 无数据显示占位", () => {
+    const { unmount } = render(<ProxyStatusSection s={makeS({ running: true, startedAtMs: Date.now() - (3 * 3_600_000 + 12 * 60_000 + 5_000), todayRequests: 12486 } as Partial<SystemSettings>)} />);
+    expect(screen.getByTestId("proxy-uptime").textContent).toContain("3h 12m");
+    expect(screen.getByTestId("proxy-today").textContent).toContain("12,486");
+    unmount();
+    render(<ProxyStatusSection s={makeS({ running: false, startedAtMs: null, todayRequests: null } as Partial<SystemSettings>)} />);
+    expect(screen.getByTestId("proxy-uptime").textContent).toContain("—");
+    expect(screen.getByTestId("proxy-today").textContent).toContain("—");
   });
 });

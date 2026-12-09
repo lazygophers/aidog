@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatInteger, formatUptimeMs } from "../../utils/formatters";
 import type { SystemSettings } from "./useSystemSettings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,10 +16,12 @@ import { StBig, StField, StNote, StRow, StSec } from "../../components/settings/
 
 /**
  * 代理服务区块：状态读数、端口与启停、随应用启动、局域网访问。
- * 「已运行 / 今日请求」现有 RPC 没有数据源，读数留位显示「—」。
+ * 「已运行」取 proxy_status_detail.started_at_ms，「今日请求」取今日 stats overview；取不到显示「—」。
  */
 export function ProxyStatusSection({ s }: { s: SystemSettings }) {
   const { t } = useTranslation();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(id); }, []);
   const {
     running, proxyPort, setProxyPort,
     handleProxyStart, handleProxyStop, handleProxyRestart, proxyStartError,
@@ -41,8 +45,8 @@ export function ProxyStatusSection({ s }: { s: SystemSettings }) {
         items={[
           { key: "state", label: t("st.system.state", "Status"), value: (<><span className={`status-dot ${running ? "status-dot-active" : "status-dot-inactive"}`} />{running ? t("st.system.running", "Running") : t("proxy.stopped")}</>) },
           { key: "addr", label: t("st.system.listen", "Listen address"), value: <span>{running ? `127.0.0.1:${proxyPort}` : "—"}</span>, small: true },
-          { key: "uptime", label: t("st.system.uptime", "Uptime"), value: "—" },
-          { key: "today", label: t("st.system.todayReq", "Requests today"), value: s.todayRequests != null ? s.todayRequests.toLocaleString("en-US") : "—" },
+          { key: "uptime", testId: "proxy-uptime", label: t("st.system.uptime", "Uptime"), value: running && s.startedAtMs ? formatUptimeMs(now - s.startedAtMs) : "—" },
+          { key: "today", testId: "proxy-today", label: t("st.system.todayReq", "Requests today"), value: s.todayRequests != null ? formatInteger(s.todayRequests) : "—" },
         ]}
       />
       <StRow title={t("proxy.port")} desc={t("st.system.portDesc", "Editable while the proxy is stopped; the proxy keeps this port after a restart.")}>

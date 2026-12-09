@@ -6,6 +6,7 @@ import {
   formatAmount,
   formatMoney,
   formatDurationMs,
+  formatUptimeMs,
   formatPercent,
   successRate,
   sumTokens,
@@ -219,5 +220,15 @@ describe("clamp", () => {
     expect(clamp(15, 1, 10)).toBe(10);
     expect(clamp(-5, 0, 100)).toBe(0);
     expect(clamp(50, 0, 100)).toBe(50);
+  });
+});
+
+describe("formatUptimeMs", () => {
+  it("按量级取两级单位，不取整到更粗一级", () => {
+    expect(formatUptimeMs(45_000)).toBe("45s");
+    expect(formatUptimeMs(5 * 60_000 + 3_000)).toBe("5m");
+    expect(formatUptimeMs(3 * 3_600_000 + 12 * 60_000)).toBe("3h 12m");
+    expect(formatUptimeMs(2 * 86_400_000 + 5 * 3_600_000)).toBe("2d 5h");
+    expect(formatUptimeMs(-5)).toBe("0s");
   });
 });
