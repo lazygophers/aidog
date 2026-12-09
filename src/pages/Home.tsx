@@ -390,26 +390,27 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
       </div>
 
       <div className="hm-sec hm-rise" style={rise(1)} data-testid="home-flow-row">
-        <HomeFlowCard rows={flowRows} platforms={platforms} ungroupedLabel={ungroupedLabel} loading={loading} innerH={110} />
-      </div>
-
-      <div className="hm-sec hm-rise" style={rise(2)}>
         <div className="hm-two">
-          <div data-testid="home-quota-card">
-            <div className="hm-sec-h"><b>{t("home.quota", "Quota")}</b><span className="sub">{t("home.quotaSub", "Used share")}</span></div>
-            <QuotaRings items={quotaItems} leftLabel={v => t("home.quotaLeft", { v })} />
+          <div>
+            <HomeFlowCard rows={flowRows} platforms={platforms} ungroupedLabel={ungroupedLabel} loading={loading} innerH={110} />
           </div>
-          <div className="hm-spend" data-testid="home-strip">
-            <div className="hm-sec-h"><b>{t("home.spend", "Spend")}</b><span className="sub" data-testid="home-budget-label">{t("home.budget", "Budget")} {dailyBudget > 0 ? formatMoney(dailyBudget) : "—"}</span></div>
-            <div className="big">{hasToday ? <Num v={cost} fmt={formatMoney} /> : "--"}</div>
-            <div className="sb">
-              {[
-                dailyBudget > 0 ? t("home.budgetUsed", { pct: formatPercent(Math.min(999, (cost / dailyBudget) * 100)) }) : null,
-                projected != null ? t("home.budgetProjected", { v: formatMoney(projected) }) : null,
-                totalBalance > 0 ? `${t("home.totalBalance", "Total Balance")} ${formatMoney(totalBalance)}` : null,
-              ].filter(Boolean).join(" · ") || "—"}
+          <div className="hm-side">
+            <div data-testid="home-quota-card">
+              <div className="hm-sec-h"><b>{t("home.quota", "Quota")}</b><span className="sub">{t("home.quotaSub", "Used share")}</span></div>
+              <QuotaRings items={quotaItems} leftLabel={v => t("home.quotaLeft", { v })} />
             </div>
-            <BudgetBar cost={cost} budget={dailyBudget} />
+            <div className="hm-spend" data-testid="home-strip">
+              <div className="hm-sec-h"><b>{t("home.spend", "Spend")}</b><span className="sub" data-testid="home-budget-label">{t("home.budget", "Budget")} {dailyBudget > 0 ? formatMoney(dailyBudget) : "—"}</span></div>
+              <div className="big">{hasToday ? <Num v={cost} fmt={formatMoney} /> : "--"}</div>
+              <div className="sb">
+                {[
+                  dailyBudget > 0 ? t("home.budgetUsed", { pct: formatPercent(Math.min(999, (cost / dailyBudget) * 100)) }) : null,
+                  projected != null ? t("home.budgetProjected", { v: formatMoney(projected) }) : null,
+                  totalBalance > 0 ? `${t("home.totalBalance", "Total Balance")} ${formatMoney(totalBalance)}` : null,
+                ].filter(Boolean).join(" · ") || "—"}
+              </div>
+              <BudgetBar cost={cost} budget={dailyBudget} />
+            </div>
           </div>
         </div>
       </div>

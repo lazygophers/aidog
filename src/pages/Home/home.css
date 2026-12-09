@@ -47,6 +47,8 @@
 .hm-two>div:first-child{padding-inline-end:28px}
 .hm-two>div:last-child{padding-inline-start:28px;border-inline-start:1px solid var(--hm-line)}
 .hm-two.recent{grid-template-columns:minmax(0,2.1fr) minmax(0,1fr)}
+.hm-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.hm-side>.hm-spend{padding-top:16px;border-top:1px solid var(--hm-line)}
 @container (max-width: 860px){
   .hm-two,.hm-two.recent{grid-template-columns:minmax(0,1fr)}
   .hm-two>div:first-child{padding-inline-end:0;padding-bottom:18px}

@@ -3557,6 +3557,7 @@ __metadata:
     jsdom: "npm:^31.0.1"
     lucide-react: "npm:^1.73.0"
     pinyin-pro: "npm:^3.29.5"
+    playwright-core: "npm:^1.65.2"
     qrcode: "npm:^1.5.4"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
@@ -6403,6 +6404,15 @@ __metadata:
   version: 3.29.5
   resolution: "pinyin-pro@npm:3.29.5"
   checksum: 10c0/a10d201833c98f2d719253961b16b107e44308bb7c1e8b37f3a36397fa3b72b2c64298226204c9b2933d1a095473cef7afa5bcce51349660948f4d43d3f4682e
+  languageName: node
+  linkType: hard
+
+"playwright-core@npm:^1.65.2":
+  version: 1.65.2
+  resolution: "playwright-core@npm:1.65.2"
+  bin:
+    playwright-core: cli.js
+  checksum: 10c0/046623f10fcc617d85c363e0d5279bac2dba6929fe168c9ef468ca9a19acded9bb9dcb3281750820446ca2c247d89bcb224e2e6fc522187079d177e0ecf94fef
   languageName: node
   linkType: hard
 
