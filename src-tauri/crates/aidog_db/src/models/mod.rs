@@ -26,6 +26,7 @@ mod settings;
 mod stats;
 mod tool_log;
 mod tray;
+mod ui_data;
 
 pub use api_call_log::*;
 pub use tool_log::*;
@@ -46,3 +47,4 @@ pub use quota_window::{QuotaBudget, QuotaResetMode, QuotaWindow, parse_quota_win
 pub use settings::*;
 pub use stats::*;
 pub use tray::*;
+pub use ui_data::*;

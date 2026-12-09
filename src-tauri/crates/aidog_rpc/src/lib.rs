@@ -181,6 +181,7 @@ rpc_routes! {
     mutating aidog_core::platform_cmd::group::group_update,
     mutating aidog_core::platform_cmd::group::group_delete,
     mutating aidog_core::platform_cmd::group::group_set_default,
+    mutating aidog_core::platform_cmd::group::group_set_purpose,
     mutating aidog_core::platform_cmd::group::group_set_platforms,
     readonly aidog_core::platform_cmd::group::group_get_platforms,
     readonly aidog_core::platform_cmd::group::group_detail,

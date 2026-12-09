@@ -143,6 +143,7 @@ pub fn run() {
             aidog_core::platform_cmd::group::group_update,
             aidog_core::platform_cmd::group::group_delete,
             aidog_core::platform_cmd::group::group_set_default,
+            aidog_core::platform_cmd::group::group_set_purpose,
             // GroupPlatform
             aidog_core::platform_cmd::group::group_set_platforms,
             aidog_core::platform_cmd::group::group_get_platforms,

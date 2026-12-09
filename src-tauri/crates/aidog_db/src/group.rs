@@ -11,7 +11,7 @@ fn parse_mappings(json: &str) -> Vec<ModelMapping> {
 }
 
 /// Group SELECT 列序（env_vars 列已废弃：功能移除，列留 DEFAULT '[]' 不再读写）
-const GROUP_COLUMNS: &str = "id, name, routing_mode, auto_from_platform, created_at, updated_at, request_timeout_secs, connect_timeout_secs, source_protocol, model_mappings, sort_order, max_retries, group_key, is_default, extra";
+const GROUP_COLUMNS: &str = "id, name, routing_mode, auto_from_platform, created_at, updated_at, request_timeout_secs, connect_timeout_secs, source_protocol, model_mappings, sort_order, max_retries, group_key, is_default, extra, purpose";
 
 fn row_to_group(row: &rusqlite::Row) -> SqlResult<Group> {
     let routing_str: String = row.get(2)?;
@@ -34,6 +34,7 @@ fn row_to_group(row: &rusqlite::Row) -> SqlResult<Group> {
         group_key: row.get(12)?,
         is_default: row.get::<_, i64>(13)? != 0,
         extra: extra_str,
+        purpose: row.get::<_, String>(15).unwrap_or_default(),
     })
 }
 
@@ -108,6 +109,7 @@ pub fn create_group(
             max_retries: input.max_retries,
             is_default: false,
             extra: String::new(),
+            purpose: String::new(),
         })
     }
 }
@@ -370,6 +372,29 @@ pub fn update_group(
         db.invalidate_groups_cache();
 
         Ok(updated)
+    }
+}
+
+/// 写分组用途文本（空串 = 清除）。更新 updated_at 与分组缓存。
+#[track_caller]
+pub fn set_group_purpose(
+    db: &Db,
+    id: u64,
+    purpose: String,
+) -> impl std::future::Future<Output = Result<(), String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_platform_traced(None, __db_caller, move |conn| {
+            conn.execute(
+                "UPDATE \"group\" SET purpose = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at = 0",
+                params![purpose, now(), id as i64],
+            )?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| format!("set group purpose: {e}"))?;
+        db.invalidate_groups_cache();
+        Ok(())
     }
 }
 

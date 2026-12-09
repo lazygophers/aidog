@@ -438,3 +438,42 @@ async fn group_serialization_drops_retired_env_vars_and_update_roundtrip_keeps_n
     assert!(fetched.is_default, "is_default must survive column removal");
     assert_eq!(fetched.extra, "", "extra must not be shifted onto another column");
 }
+
+// ── T0a E2：group.purpose ──
+
+/// 新建分组 purpose 缺省空串；set_group_purpose 写入后重开三文件库能读回；空串可清除。
+#[tokio::test]
+async fn group_purpose_roundtrip_across_reopen() {
+    let (db, dir) = three_file_db().await;
+    let g = create_group(&db, sample_group("pp", vec![])).await.unwrap();
+    assert_eq!(g.purpose, "");
+    set_group_purpose(&db, g.id, "日常编码".to_string()).await.unwrap();
+    assert_eq!(get_group(&db, g.id).await.unwrap().unwrap().purpose, "日常编码");
+    drop(db);
+    let db2 = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    assert_eq!(get_group(&db2, g.id).await.unwrap().unwrap().purpose, "日常编码");
+    set_group_purpose(&db2, g.id, String::new()).await.unwrap();
+    assert_eq!(get_group(&db2, g.id).await.unwrap().unwrap().purpose, "");
+}
+
+/// 迁移 20261209-01：旧库（无 purpose 列）升级后列存在、默认值 ''，重复执行幂等。
+#[tokio::test]
+async fn group_purpose_migration_adds_column_idempotently() {
+    let (db, _dir) = three_file_db().await;
+    let g = create_group(&db, sample_group("mig", vec![])).await.unwrap();
+    let out = db
+        .call_platform_traced(None, std::panic::Location::caller(), move |conn| {
+            conn.execute("ALTER TABLE \"group\" DROP COLUMN purpose", [])?;
+            crate::schema_late::run_migrations_platform_late(conn)?;
+            crate::schema_late::run_migrations_platform_late(conn)?;
+            let v: String = conn.query_row(
+                "SELECT purpose FROM \"group\" WHERE id = ?1",
+                [g.id as i64],
+                |r| r.get(0),
+            )?;
+            Ok(v)
+        })
+        .await
+        .unwrap();
+    assert_eq!(out, "");
+}
