@@ -365,6 +365,7 @@ pub fn run() {
             aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_set_agents,
             aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_remove,
             aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_update,
+            aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_check_updates,
             aidog_core::ai_tools_cmd::plugins::plugins_codex_list,
             aidog_core::ai_tools_cmd::plugins::plugins_codex_add,
             aidog_core::ai_tools_cmd::plugins::plugins_codex_remove,

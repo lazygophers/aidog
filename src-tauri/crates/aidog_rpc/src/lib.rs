@@ -369,6 +369,7 @@ rpc_routes! {
     mutating aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_set_agents,
     mutating aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_remove,
     mutating aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_update,
+    readonly aidog_core::ai_tools_cmd::plugin_bundle::plugins_bundle_check_updates,
     mutating aidog_core::ai_tools_cmd::plugins::plugins_codex_add,
     mutating aidog_core::ai_tools_cmd::plugins::plugins_codex_remove,
     mutating aidog_core::ai_tools_cmd::plugins::plugins_codex_marketplace_add,

@@ -512,6 +512,7 @@ fn fake_claude_cli(args: &[&str], _project_cwd: Option<&Path>) -> Result<String,
                 "id": id,
                 "scope": scope,
                 "installPath": record["installPath"],
+                "version": record.get("version"),
                 "projectPath": record.get("projectPath"),
                 "enabled": settings["enabledPlugins"][id].as_bool().unwrap_or(false),
             }));
@@ -1139,4 +1140,80 @@ async fn install_rejects_when_library_folder_exists_but_unrecorded() {
         .unwrap_err();
     assert!(err.contains("plugin folder already exists"), "{err}");
     let _ = home;
+}
+
+// ─── T0c：插件版本与更新检查 ───────────────────────────────────
+
+#[test]
+fn version_is_newer_compares_numeric_segments() {
+    assert!(version_is_newer("1.10.0", "1.9.9"));
+    assert!(version_is_newer("2", "1.9"));
+    assert!(!version_is_newer("1.0", "1.0.0"), "缺段按 0，相等不算新");
+    assert!(!version_is_newer("1.0.0", "1.0.1"));
+    assert!(!version_is_newer("", "1.0.0"));
+    assert!(!version_is_newer("1.0.0", ""), "已装版本未知 = 不可比");
+    assert!(version_is_newer("2.0.0-beta", "1.0.0"), "含非数字段只判不同");
+}
+
+#[test]
+fn marketplace_latest_reads_cached_manifest_only() {
+    let claude = tempfile::tempdir().unwrap();
+    let dir = claude.path().join("plugins/marketplaces/mk/.claude-plugin");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("marketplace.json"),
+        r#"{"plugins":[{"name":"a","version":"2.0.0"},{"name":"b"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(marketplace_latest(claude.path(), "a@mk").as_deref(), Some("2.0.0"));
+    assert_eq!(marketplace_latest(claude.path(), "b@mk"), None, "条目无 version");
+    assert_eq!(marketplace_latest(claude.path(), "a@other"), None, "市场未缓存");
+    assert_eq!(marketplace_latest(claude.path(), "no-at-sign"), None);
+}
+
+#[tokio::test]
+async fn native_version_listed_and_update_detected() {
+    let home = HomeGuard::new();
+    let db = aidog_db::test_support::test_db().await;
+    claude_installed(&[("ponytail@mk", "/x/p", "1.0.0"), ("other@mk", "/x/o", "3.0.0")], &[]);
+    let dir = home.home().join(".claude/plugins/marketplaces/mk/.claude-plugin");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("marketplace.json"),
+        r#"{"plugins":[{"name":"ponytail","version":"1.2.0"},{"name":"other","version":"3.0.0"}]}"#,
+    )
+    .unwrap();
+    let project = std::env::current_dir().unwrap();
+    let list = list_impl_in_project(&db, &CliMode::Fake(fake_claude_cli), Some(&project)).await.unwrap();
+    assert_eq!(list.plugins.iter().find(|p| p.name == "ponytail@mk").unwrap().version, "1.0.0");
+    let ups = check_updates_impl(&db, &CliMode::Fake(fake_claude_cli), Some(&project)).await.unwrap();
+    let get = |n: &str| ups.iter().find(|u| u.name == n).unwrap().clone();
+    assert!(get("ponytail@mk").update_available);
+    assert_eq!(get("ponytail@mk").latest.as_deref(), Some("1.2.0"));
+    assert!(!get("other@mk").update_available, "版本相同");
+}
+
+#[tokio::test]
+async fn bundle_version_read_from_installed_copy_and_local_source() {
+    let _home = HomeGuard::new();
+    let db = aidog_db::test_support::test_db().await;
+    claude_installed(&[], &[]);
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path().join("bundle");
+    fixture(&root, "demo");
+    install_impl(&db, root.to_string_lossy().into_owned(), vec![AGENTS[0].into()], None)
+        .await
+        .unwrap();
+    let project = std::env::current_dir().unwrap();
+    let list = list_impl_in_project(&db, &CliMode::Fake(fake_claude_cli), Some(&project)).await.unwrap();
+    assert_eq!(list.plugins.iter().find(|p| p.name == "demo").unwrap().version, "1");
+    // 来源目录升到 2 → 检出可更新。
+    std::fs::write(
+        root.join(".claude-plugin/plugin.json"),
+        r#"{"name":"demo","description":"test","version":"2"}"#,
+    )
+    .unwrap();
+    let ups = check_updates_impl(&db, &CliMode::Fake(fake_claude_cli), Some(&project)).await.unwrap();
+    let u = ups.iter().find(|u| u.name == "demo").unwrap();
+    assert_eq!((u.installed.as_str(), u.latest.as_deref(), u.update_available), ("1", Some("2"), true));
 }

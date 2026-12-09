@@ -26,6 +26,9 @@ pub struct PluginMarket {
     pub error: Option<String>,
     /// 清单取自本地旧缓存（网络读取失败的回落，非最新）。
     pub offline: bool,
+    /// 清单缓存最近一次向上游确认的时刻，毫秒 Unix；没有缓存记录或已被强制刷新标记过期（fetched_at=0）= null。
+    #[ts(type = "number | null")]
+    pub refreshed_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -205,6 +208,17 @@ async fn rows_of(db: &aidog_db::Db, market_id: &str, loaded: &Loaded) -> Result<
     Ok(rows)
 }
 
+/// 清单缓存最近一次向上游确认的时刻（毫秒）；无缓存行或 fetched_at<=0（强制刷新后待重取）= None。
+pub(super) async fn cache_refreshed_at(db: &aidog_db::Db, url: &str) -> Option<i64> {
+    aidog_db::get_plugin_index_cache(db, url.to_string())
+        .await
+        .ok()
+        .flatten()
+        .map(|r| r.fetched_at)
+        .filter(|t| *t > 0)
+        .map(|t| t.saturating_mul(1000))
+}
+
 async fn describe(db: &aidog_db::Db, src: &Source) -> PluginMarket {
     let fallback_key = if src.user_key.is_some() { "user" } else { "none" };
     match load(db, src).await {
@@ -218,6 +232,7 @@ async fn describe(db: &aidog_db::Db, src: &Source) -> PluginMarket {
             plugin_count: Some(latest(&l.index.plugins).len() as u32),
             error: None,
             offline: l.index.offline,
+            refreshed_at: cache_refreshed_at(db, &l.index_url).await,
         },
         Err(e) => PluginMarket {
             id: src.id.clone(),
@@ -229,6 +244,7 @@ async fn describe(db: &aidog_db::Db, src: &Source) -> PluginMarket {
             plugin_count: None,
             error: Some(e),
             offline: false,
+            refreshed_at: cache_refreshed_at(db, &src.index_url).await,
         },
     }
 }
