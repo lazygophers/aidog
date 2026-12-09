@@ -2104,6 +2104,8 @@
   "plugins.claudeNoCandidates": "Keine Plugins gefunden",
   "plugins.claudeAgents": "Verteilen an",
   "plugins.claudeUpdate": "Aktualisieren",
+  "plugins.updateTo": "Update auf v{{v}}",
+  "plugins.updateAvailable": "Update verfügbar",
   "plugins.catalogAdopt": "Mit Katalog verbinden",
   "plugins.catalogUnavailable": "Katalogaktualisierung nicht verfügbar",
   "plugins.catalogAdoptConfirm": "{{id}} Version {{version}} mit dem offiziellen Marktplatz verbinden? Das Manifest wird geprüft; Einstellungen und Gruppen bleiben erhalten.",

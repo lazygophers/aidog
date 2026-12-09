@@ -2104,6 +2104,8 @@
   "plugins.claudeNoCandidates": "プラグインが見つかりません",
   "plugins.claudeAgents": "配布先",
   "plugins.claudeUpdate": "更新",
+  "plugins.updateTo": "v{{v}} に更新可能",
+  "plugins.updateAvailable": "更新あり",
   "plugins.catalogAdopt": "カタログに接続",
   "plugins.catalogUnavailable": "カタログから更新できません",
   "plugins.catalogAdoptConfirm": "{{id}} のバージョン {{version}} を公式マーケットに接続しますか？マニフェストを確認し、設定とグループを保持します。",

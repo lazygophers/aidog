@@ -2016,6 +2016,8 @@
   "plugins.claudeNoCandidates": "No se encontraron plugins",
   "plugins.claudeAgents": "Distribuir a",
   "plugins.claudeUpdate": "Actualizar",
+  "plugins.updateTo": "Actualizar a v{{v}}",
+  "plugins.updateAvailable": "Actualización disponible",
   "plugins.catalogAdopt": "Conectar al catálogo",
   "plugins.catalogUnavailable": "Actualización del catálogo no disponible",
   "plugins.catalogAdoptConfirm": "¿Conectar {{id}} versión {{version}} al mercado oficial? Se comprobará el manifiesto y se conservarán la configuración y los grupos.",

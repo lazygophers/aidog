@@ -2104,6 +2104,8 @@
   "plugins.claudeNoCandidates": "لم يتم العثور على إضافات",
   "plugins.claudeAgents": "توزيع إلى",
   "plugins.claudeUpdate": "تحديث",
+  "plugins.updateTo": "تحديث إلى v{{v}}",
+  "plugins.updateAvailable": "تحديث متاح",
   "plugins.catalogAdopt": "ربط بالدليل",
   "plugins.catalogUnavailable": "التحديث من الدليل غير متاح",
   "plugins.catalogAdoptConfirm": "هل تريد ربط {{id}} الإصدار {{version}} بالسوق الرسمي؟ سيتم التحقق من البيان مع الاحتفاظ بالإعدادات والمجموعات.",

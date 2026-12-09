@@ -2104,6 +2104,8 @@
   "plugins.claudeNoCandidates": "Aucun plugin trouvé",
   "plugins.claudeAgents": "Distribuer à",
   "plugins.claudeUpdate": "Mettre à jour",
+  "plugins.updateTo": "Mise à jour vers v{{v}}",
+  "plugins.updateAvailable": "Mise à jour disponible",
   "plugins.catalogAdopt": "Connecter au catalogue",
   "plugins.catalogUnavailable": "Mise à jour du catalogue indisponible",
   "plugins.catalogAdoptConfirm": "Connecter {{id}} version {{version}} au marché officiel ? Le manifeste sera vérifié et les paramètres et groupes conservés.",

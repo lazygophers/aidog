@@ -2016,6 +2016,8 @@
   "plugins.claudeNoCandidates": "No plugins found",
   "plugins.claudeAgents": "Distribute to",
   "plugins.claudeUpdate": "Update",
+  "plugins.updateTo": "Update to v{{v}}",
+  "plugins.updateAvailable": "Update available",
   "plugins.catalogAdopt": "Connect to catalog",
   "plugins.catalogUnavailable": "Catalog update unavailable",
   "plugins.catalogAdoptConfirm": "Connect {{id}} version {{version}} to the official marketplace? The manifest will be checked and platform settings and groups preserved.",

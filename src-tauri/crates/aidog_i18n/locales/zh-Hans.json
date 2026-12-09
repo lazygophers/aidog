@@ -2016,6 +2016,8 @@
   "plugins.claudeNoCandidates": "没有找到插件",
   "plugins.claudeAgents": "分发给",
   "plugins.claudeUpdate": "更新",
+  "plugins.updateTo": "可更新至 v{{v}}",
+  "plugins.updateAvailable": "有更新",
   "plugins.catalogAdopt": "接入目录",
   "plugins.catalogUnavailable": "不可从目录更新",
   "plugins.catalogAdoptConfirm": "确认将 {{id}} 的 {{version}} 版本接入官方市场？系统会核对清单，保留平台配置与分组。",

@@ -2104,6 +2104,8 @@
   "plugins.claudeNoCandidates": "Плагины не найдены",
   "plugins.claudeAgents": "Распространить для",
   "plugins.claudeUpdate": "Обновить",
+  "plugins.updateTo": "Обновить до v{{v}}",
+  "plugins.updateAvailable": "Есть обновление",
   "plugins.catalogAdopt": "Подключить к каталогу",
   "plugins.catalogUnavailable": "Обновление из каталога недоступно",
   "plugins.catalogAdoptConfirm": "Подключить {{id}} версии {{version}} к официальному маркетплейсу? Манифест будет проверен, настройки и группы сохранятся.",
