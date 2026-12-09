@@ -409,9 +409,9 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
             <div className="hm-spend" data-testid="home-strip">
               <div className="hm-sec-h"><b>{t("home.spend", "Spend")}</b><span className="sub" data-testid="home-budget-label">{t("home.budget", "Budget")} {dailyBudget > 0 ? formatMoney(dailyBudget) : "—"}</span></div>
               <div className="big">{hasToday ? <Num v={cost} fmt={formatMoney} /> : "--"}</div>
+              <div className="sb">{hasToday ? `${t("home.tokens", "Token")} ${formatNumber(Math.round(today.tokens))}` : "--"}</div>
               <div className="sb">
                 {[
-                  hasToday ? `${t("home.tokens", "Token")} ${formatNumber(Math.round(today.tokens))}` : null,
                   dailyBudget > 0 ? t("home.budgetUsed", { pct: formatPercent(Math.min(999, (cost / dailyBudget) * 100)) }) : null,
                   projected != null ? t("home.budgetProjected", { v: formatMoney(projected) }) : null,
                   totalBalance > 0 ? `${t("home.totalBalance", "Total Balance")} ${formatMoney(totalBalance)}` : null,
