@@ -45,24 +45,22 @@ export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading, innerH 
     ];
   }, [t, platforms, ungroupedLabel]);
 
-  const btn = (on: boolean) => ({ all: "unset" as const, cursor: "pointer", fontSize: 14, padding: "2px 10px", borderRadius: 99,
-    background: on ? "var(--accent-subtle)" : "transparent", color: on ? "var(--primary)" : P.muted });
-
   return (
     <div data-testid="home-flow" data-loading={loading ? "yes" : "no"} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 15, fontWeight: 600, color: P.fg }}>{t("home.flow.title", "Request flow · 24h")}</span>
-        <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-          <button type="button" data-testid="flow-view-toggle" data-state={view} onClick={() => setView(v => (v === "3d" ? "sankey" : "3d"))} style={btn(false)}>
+      <div className="hm-sec-h" style={{ marginBottom: 2 }}>
+        <b style={{ color: P.fg }}>{t("home.flow.title", "Request flow · 24h")}</b>
+        <span className="sub">{t("home.flow.sub", "Band width = current metric · top 6 per column + other")}</span>
+        <span className="end">
+          <button type="button" className="hm-ghost" data-testid="flow-view-toggle" data-state={view} onClick={() => setView(v => (v === "3d" ? "sankey" : "3d"))}>
             {view === "3d" ? t("flow.view.sankey", "Sankey") : t("flow.view.3d", "3D view")}
           </button>
           <span style={{ width: 8 }} />
           {METRICS.map(m => (
-            <button key={m} type="button" data-testid={`flow-metric-${m}`} data-state={metric === m ? "on" : "off"} onClick={() => setMetric(m)} style={btn(metric === m)}>
+            <button key={m} type="button" className={`hm-ghost${metric === m ? " on" : ""}`} data-testid={`flow-metric-${m}`} data-state={metric === m ? "on" : "off"} onClick={() => setMetric(m)}>
               {t(`group.flow.${m}`, m)}
             </button>
           ))}
-        </div>
+        </span>
       </div>
       {!loading && rows.length === 0 ? (
         <div data-testid="flow-empty" style={{ fontSize: 14, padding: "18px 0", textAlign: "center", color: P.muted }}>

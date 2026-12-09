@@ -1,8 +1,8 @@
 // FlowChart — 任意列数的桑基流向图（请求流向票 04；首页票 05 复用）。
 // 每列 Top 6 + 「其他」；节点高度 ∝ 度量值，连线宽度 ∝ 流量并在节点处对齐堆叠；值为 0 的节点/连线不画。
 // 行是扁平记录：columns[i].key 取节点 id，row[metric] 取数值。
-// 动效：入场左→右依次展开、度量切换平滑过渡（JS 补间，WebKit 不支持 CSS `d` 过渡）、hover 高亮整条链路 + 数值 tooltip；
-// prefers-reduced-motion 下去掉补间/位移/回弹，改纯淡入 + 更慢更淡的流光。
+// 动效：入场左→右依次展开、度量切换平滑过渡（JS 补间，WebKit 不支持 CSS `d` 过渡）、hover 高亮整条链路 + 数值 tooltip、空心小点沿连线流动。
+// 标签完整显示（名称 + 数值 · 占比），不截断：列间距按本列标签宽度自适应，容器不够宽时图内横向滚动。
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -28,13 +28,16 @@ export interface FlowChartProps {
 
 const TOP_N = 6;
 const OTHER = "__other__";
-const GAP_MIN = 150; // 相邻列节点左缘最小间距（窄容器；再窄出横向滚动）
-const GAP_MAX = 340; // 宽容器最大间距：随容器宽度在 MIN~MAX 间自适应，避免超宽下标签压进相邻列
+const GAP_MIN = 110; // 相邻列节点左缘最小间距（标签更窄时的下限）
 const NODE_W = 10;
-const LABEL_W = 190; // 末列标签留白（容纳长模型名 + 数值）
+const LABEL_PAD = 6; // 节点条右缘到标签起点
+const LABEL_GAP = 6; // 标签右端到下一列节点左缘的空隙
 const TOP = 22; // 列标题高度
 const INNER_H = 260; // 最高一列的绘图高度
-const NODE_GAP = 18; // 节点间距 ≥ 一行标签高：相邻小节点的标签不纵向互碰
+const NODE_GAP = 6; // 相邻节点「标签占位」之间的最小空隙；标签占位高 = max(节点高, 标签块高)，相邻标签不纵向互碰
+const LINE_H = 16; // 标签行高（字号 14）
+const WRAP_W = 160; // 名称折行宽度：超过则在分隔符处折成多行（完整显示，不截断）
+const ONE_LINE_W = 185; // 小节点单行式（名称 + 值 · 占比）允许的最大宽度，超过改叠成多行
 const MIN_H = 3;
 const DUR = 450;
 const STAGGER = 140;
@@ -46,20 +49,32 @@ export function formatPct(p: number): string {
   return p > 0 && p < 0.1 ? "<0.1%" : `${p.toFixed(1)}%`;
 }
 
-// 标签宽度估算（mono 14px ≈ 0.6em/字符，CJK ≈ 1em）与按预算截断（带省略号）——
-// 标签只能占本列与相邻列之间的间隙，超预算截断，不压绸带不压下一列。
-// 名称走无衬线（拉丁 ≈7.6px/字符，CJK 14px），数值走等宽（8.4px/字符）。
+// 标签宽度估算（mono 14px ≈ 0.6em/字符，CJK ≈ 1em）：用来给每列算出放得下完整标签的间距。
+// 名称走无衬线粗体（拉丁 ≈7.5px/字符，估算留 4% 余量取 7.8，CJK 14px），数值走等宽（8.4px/字符）。
 const SANS_NAME = '"Geist Variable","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif';
-const nameW = (s: string) => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e7f ? 14 : 7.9), 0);
+const nameW = (s: string) => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e7f ? 14 : 7.8), 0);
 const monoW = (s: string) => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e7f ? 14 : 8.4), 0);
-const ELL = 8.4; // 「…」宽
-const fit = (s: string, budget: number, w: (x: string) => number = nameW) => {
-  if (w(s) <= budget) return s;
-  const cs = [...s];
-  let n = cs.length;
-  while (n > 0 && w(cs.slice(0, n).join("")) + ELL > budget) n--;
-  return n > 0 ? cs.slice(0, n).join("") + "…" : "…";
-};
+
+/** 名称折行：在分隔符（- _ / . 空格 ·）后断开贪心装行，单段仍超宽时按字符切；返回至少 1 行。 */
+export function wrapName(s: string, maxW: number): string[] {
+  if (nameW(s) <= maxW) return [s];
+  const toks = s.match(/[^-_/.\s·（(]+[-_/.\s·）)]*|[-_/.\s·（(）)]+/g) ?? [s];
+  const lines: string[] = [];
+  let cur = "";
+  const push = (t: string) => {
+    for (const ch of [...t]) {
+      if (cur && nameW(cur + ch) > maxW) { lines.push(cur); cur = ""; }
+      cur += ch;
+    }
+  };
+  for (const tk of toks) {
+    if (cur && nameW(cur + tk) > maxW) {
+      if (nameW(tk) <= maxW) { lines.push(cur); cur = tk; } else push(tk);
+    } else cur += tk;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
 
 /** 带状路径：上下两条三次贝塞尔边（控制点取水平间距 50%）+ 首尾闭合；入口/出口与节点条边缘对齐。 */
 const ribbon = (x1: number, x2: number, ya: number, yb: number, w: number) => {
@@ -67,14 +82,11 @@ const ribbon = (x1: number, x2: number, ya: number, yb: number, w: number) => {
   return `M ${x1} ${ya - h} C ${m} ${ya - h}, ${m} ${yb - h}, ${x2} ${yb - h} L ${x2} ${yb + h} C ${m} ${yb + h}, ${m} ${ya + h}, ${x1} ${ya + h} Z`;
 };
 // 空心流动小点（J2c 设计稿）：只有流量占比 > DOT_MIN_SHARE 的连线才有，按占比 1~3 个，沿连线中线匀速流动。
-// reduced-motion：周期 ×3、透明度 0.5（不消失）；入场改纯淡入。
 const DOT_MIN_SHARE = 0.035;
 const dotCount = (share: number) => (share > DOT_MIN_SHARE ? (share > 0.2 ? 3 : share > 0.1 ? 2 : 1) : 0);
 const RIB_ALPHA = 0.3; // 色带透明度（浅 / 深一致）
 const RIB_ALPHA_ON = 0.5;
 const DIM_OPACITY = 0.15; // 悬停时上下游之外降到 15%
-const CSS = `@keyframes fc-fade{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion: reduce){.fc-in{animation:fc-fade .25s ease-out backwards}}`;
 
 const fmtValue = (metric: FlowMetric, v: number) => (metric === "cost" ? formatMoney(v) : formatNumber(Math.round(v)));
 
@@ -135,7 +147,11 @@ export function orderColumns(init: string[][], edges: Map<string, number>[], rou
 }
 
 /** 纯布局：行 → 节点（Top N + 其他，0 值不入）与连线（宽度 ∝ 值，节点处堆叠对齐）。 */
-export function computeLayout(columns: FlowChartColumn[], rows: FlowChartRow[], metric: FlowMetric, innerH = INNER_H) {
+export function computeLayout(
+  columns: FlowChartColumn[], rows: FlowChartRow[], metric: FlowMetric, innerH = INNER_H,
+  /** 节点标签块高（px）：返回值 > 节点高时，该节点占位被标签撑高（长名称折行不压邻节点）。缺省 = 单行。 */
+  labelHOf: (ci: number, id: string, v: number, h: number) => number = () => LINE_H,
+) {
   const val = (r: FlowChartRow) => Number(r[metric]) || 0;
   const pos = rows.filter(r => val(r) > 0);
   const cols = columns.map(c => {
@@ -166,7 +182,8 @@ export function computeLayout(columns: FlowChartColumn[], rows: FlowChartRow[], 
   orderColumns(cols.map(c => c.ids), edges).forEach((ids, ci) => { cols[ci].ids = ids; });
   const maxN = Math.max(1, ...cols.map(c => c.ids.length));
   const k = total > 0 ? (innerH - (maxN - 1) * NODE_GAP) / total : 0;
-  const colH = cols.map(c => c.ids.reduce((s, id) => s + Math.max(MIN_H, (c.nodes.get(id) ?? 0) * k), 0) + Math.max(0, c.ids.length - 1) * NODE_GAP);
+  const slotOf = (ci: number, id: string) => { const v = cols[ci].nodes.get(id) ?? 0, h = Math.max(MIN_H, v * k); return Math.max(h, labelHOf(ci, id, v, h)); };
+  const colH = cols.map((c, ci) => c.ids.reduce((s, id) => s + slotOf(ci, id), 0) + Math.max(0, c.ids.length - 1) * NODE_GAP);
   const maxH = Math.max(0, ...colH);
   const nodes: LNode[] = [];
   const nmap = new Map<string, LNode>();
@@ -175,10 +192,11 @@ export function computeLayout(columns: FlowChartColumn[], rows: FlowChartRow[], 
     c.ids.forEach(id => {
       const v = c.nodes.get(id) ?? 0;
       const h = Math.max(MIN_H, v * k);
-      const n: LNode = { key: `${ci}|${id}`, ci, id, v, y, h, color: id === OTHER ? OTHER_COLOR : TOKEN_COLORS[rank[ci].get(id)! % TOKEN_COLORS.length] };
+      const slot = slotOf(ci, id);
+      const n: LNode = { key: `${ci}|${id}`, ci, id, v, y: y + (slot - h) / 2, h, color: id === OTHER ? OTHER_COLOR : TOKEN_COLORS[rank[ci].get(id)! % TOKEN_COLORS.length] };
       nodes.push(n);
       nmap.set(n.key, n);
-      y += h + NODE_GAP;
+      y += slot + NODE_GAP;
     });
   });
   const links: LLink[] = [];
@@ -214,9 +232,8 @@ export function computeLayout(columns: FlowChartColumn[], rows: FlowChartRow[], 
 
 // easeOutBack，轻微回弹（c1 小，过冲约 2%）
 const ease = (p: number) => { const c1 = 0.5, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
-const hasMedia = () => typeof window !== "undefined" && typeof window.matchMedia === "function";
-const prefersReduced = () => hasMedia() && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const canAnimate = () => hasMedia() && typeof requestAnimationFrame === "function" && !prefersReduced();
+// jsdom 无合成帧：UA 含 jsdom 时节点直接落位（测试同步可查），真浏览器走补间。
+const canAnimate = () => typeof requestAnimationFrame === "function" && typeof navigator !== "undefined" && !/jsdom/i.test(navigator.userAgent);
 
 /** 补间：n: 键 [y,h]，l: 键 [y1,y2,w]；新键从零高/零宽长出（带列延迟），旧键直接消失。 */
 function useTween(target: Map<string, number[]>, delayOf: (key: string) => number) {
@@ -259,7 +276,18 @@ type Hover = { kind: "node"; key: string } | { kind: "link"; key: string };
 
 export function FlowChart({ columns, rows, metric, surface = "var(--card)", innerH }: FlowChartProps) {
   const { t } = useTranslation();
-  const layout = useMemo(() => computeLayout(columns, rows, metric, innerH), [columns, rows, metric, innerH]);
+  const label = (ci: number, id: string) =>
+    id === OTHER ? t("group.flow.other", "Other") : (columns[ci].labelOf?.(id) ?? (id === "" ? t("flow.model.none", "Unspecified") : id));
+  // 标签版式：节点条 ≥26（设计稿口径）或名称折行或单行放不下 → 叠式（名称 1~N 行 + 「值 · 占比」一行）；其余单行（名称 + 值 · 占比）
+  const labelPlan = (ci: number, id: string, v: number, h: number, p: number) => {
+    const name = label(ci, id), tail = `${fmtValue(metric, v)} · ${formatPct(p)}`;
+    const lines = wrapName(name, WRAP_W);
+    const stacked = h >= 26 || lines.length > 1 || nameW(name) + 6 + monoW(tail) > ONE_LINE_W;
+    return { lines, tail, stacked, w: stacked ? Math.max(...lines.map(nameW), monoW(tail)) : nameW(name) + 6 + monoW(tail), hPx: (stacked ? lines.length + 1 : 1) * LINE_H };
+  };
+  // 布局占位按「占比 100.0%」最宽的尾巴估算，真实占比只会更短
+  const layout = useMemo(() => computeLayout(columns, rows, metric, innerH, (ci, id, v, h) => labelPlan(ci, id, v, h, 100).hPx), // eslint-disable-line react-hooks/exhaustive-deps
+    [columns, rows, metric, innerH, t]);
   const { cols, nodes, links, total } = layout;
   const target = useMemo(() => {
     const m = new Map<string, number[]>();
@@ -272,7 +300,6 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   const [hov, setHov] = useState<Hover | null>(null);
   const [pt, setPt] = useState({ x: 0, y: 0 });
 
-  const reduced = prefersReduced();
   const [cw, setCw] = useState(0);
   // callback ref：空数据时早退渲染的占位 div 没有 ref，不能用 useEffect([]) 挂观察器
   const roRef = useRef<ResizeObserver | null>(null);
@@ -285,13 +312,20 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
     }
   }, []);
   const nw = columns.length;
-  // 列间距随容器宽度自适应：宽窗拉开间距给标签留位，窄窗收到下限出横向滚动
-  const gap = Math.min(GAP_MAX, Math.max(GAP_MIN, (cw - NODE_W - LABEL_W) / Math.max(1, nw - 1)));
-  const W = (nw - 1) * gap + NODE_W + LABEL_W;
-  const H = TOP + Math.max(0, ...nodes.map(n => n.y + n.h - TOP)) + 8;
-  const nx = (ci: number) => 4 + ci * gap;
-  const label = (ci: number, id: string) =>
-    id === OTHER ? t("group.flow.other", "Other") : (columns[ci].labelOf?.(id) ?? (id === "" ? t("flow.model.none", "Unspecified") : id));
+  const pct = (ci: number, v: number) => (cols[ci].sum > 0 ? (v / cols[ci].sum) * 100 : 0);
+  // 每列完整标签宽度（取本列最宽标签与列标题）→ 列间距；容器更宽时按比例拉开，更窄时图内横向滚动
+  const colLabelW = columns.map((c, ci) => Math.max(
+    nameW(c.title),
+    ...nodes.filter(n => n.ci === ci).map(n => labelPlan(ci, n.id, n.v, n.h, pct(ci, n.v)).w),
+  ));
+  const baseGaps = colLabelW.slice(0, -1).map(w => Math.max(GAP_MIN, NODE_W + LABEL_PAD + w + LABEL_GAP));
+  const lastW = NODE_W + LABEL_PAD + colLabelW[nw - 1] + 4;
+  const natW = 4 + baseGaps.reduce((s, g) => s + g, 0) + lastW;
+  const stretch = cw > natW && baseGaps.length > 0 ? (cw - lastW - 4) / baseGaps.reduce((s, g) => s + g, 0) : 1;
+  const gaps = baseGaps.map(g => g * stretch);
+  const W = Math.max(natW, cw);
+  const H = Math.max(TOP, ...nodes.map(n => n.y + n.h / 2 + Math.max(n.h, labelPlan(n.ci, n.id, n.v, n.h, pct(n.ci, n.v)).hPx) / 2)) + 8;
+  const nx = (ci: number) => 4 + gaps.slice(0, ci).reduce((s, g) => s + g, 0);
 
   // 高亮链路：节点 → 其上游全部连线 ∪ 下游全部连线；连线 → 自身 ∪ 源上游 ∪ 宿下游
   const lit = useMemo(() => {
@@ -311,7 +345,6 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   }, [hov, links]);
 
   const move = (e: React.MouseEvent) => setPt({ x: e.clientX, y: e.clientY });
-  const pct = (ci: number, v: number) => (cols[ci].sum > 0 ? (v / cols[ci].sum) * 100 : 0);
 
   const tip = (() => {
     if (!hov) return null;
@@ -326,13 +359,12 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   if (nodes.length === 0) return <div data-testid="flow-chart" />;
 
   return (
-    <div ref={attachBox} data-testid="flow-chart" data-motion={reduced ? "reduced" : "full"} style={{ overflowX: "auto" }}>
+    <div ref={attachBox} data-testid="flow-chart" style={{ overflowX: "auto" }}>
       <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ direction: "ltr", minWidth: W, fontFamily: "var(--font-mono, monospace)" }} role="img"
         onMouseLeave={() => setHov(null)}>
         {columns.map((c, ci) => (
           <text key={c.key} x={nx(ci)} y={12} fontSize={14} fill="var(--text-secondary)">{c.title}</text>
         ))}
-        <style>{CSS}</style>
         <defs>
           {links.map((l, i) => {
             const a = cur.get(`l:${l.key}`);
@@ -357,15 +389,15 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
             const alpha = on ? RIB_ALPHA_ON : RIB_ALPHA;
             const nDots = total > 0 ? dotCount(l.v / total) : 0;
             const centre = `M ${x1} ${a[0]} C ${mx} ${a[0]}, ${mx} ${a[1]}, ${x2} ${a[1]}`;
-            const dur = (5 + (i % 4) * 0.8) * (reduced ? 3 : 1);
+            const dur = 5 + (i % 4) * 0.8;
             return (
               <g key={l.key} data-testid={`flow-link-${columns[l.ci].key}-${l.a}-${l.b}`} data-value={l.v} data-width={l.w}
-                data-state={on === null ? "idle" : on ? "on" : "off"} className={reduced ? "fc-in" : undefined}
-                style={{ cursor: "pointer", opacity: on === false ? DIM_OPACITY : 1, transition: "opacity .18s", ...(reduced ? { animationDelay: `${(l.ci + 1) * 60}ms` } : {}) }}
+                data-state={on === null ? "idle" : on ? "on" : "off"}
+                style={{ cursor: "pointer", opacity: on === false ? DIM_OPACITY : 1, transition: "opacity .18s" }}
                 onMouseEnter={() => setHov({ kind: "link", key: l.key })} onMouseMove={move}>
                 <path d={ribbon(x1, x2, a[0], a[1], a[2])} fill={`url(#${uid}g${i})`} style={{ fillOpacity: alpha, transition: "fill-opacity .18s" }} />
                 {Array.from({ length: nDots }, (_, q) => (
-                  <circle key={q} data-testid="flow-dot" r={2.2} fill={surface} stroke={l.color2} strokeWidth={1.4} opacity={reduced ? 0.5 : 1}>
+                  <circle key={q} data-testid="flow-dot" r={2.2} fill={surface} stroke={l.color2} strokeWidth={1.4}>
                     <animateMotion dur={`${dur.toFixed(1)}s`} begin={`-${((q * dur) / nDots + i * 0.37).toFixed(2)}s`} repeatCount="indefinite" path={centre} />
                   </circle>
                 ))}
@@ -378,29 +410,30 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
           const p = pct(ci, n.v);
           const on = lit ? lit.nodes.has(n.key) : null;
           const cy = a[0] + a[1] / 2;
-          const two = n.h >= 26; // 设计稿口径：节点条 ≥26 放两行（名 + 「值 · 占比」），更矮的一行式（名 + 值）
-          const avail = (ci === columns.length - 1 ? LABEL_W : gap) - NODE_W - 14; // 本列标签可用宽（本列节点右缘到下一列节点左缘）
-          const valText = fmtValue(metric, n.v);
-          const nameText = two ? fit(label(ci, n.id), avail) : fit(label(ci, n.id), Math.max(24, avail - monoW(valText) - 12));
-          const valLine = fit(`${valText} · ${formatPct(p)}`, avail, monoW);
+          const plan = labelPlan(ci, n.id, n.v, n.h, p);
+          const lx = nx(ci) + NODE_W + LABEL_PAD;
+          const nL = plan.stacked ? plan.lines.length + 1 : 1;
+          const y0 = cy - (nL * LINE_H) / 2 + 12;
           const grow = Math.min(1, Math.max(0, a[1] / n.h)); // 标签随节点条生长淡入
           const halo = { stroke: surface, strokeWidth: 5, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
           return (
             <g key={n.key} data-testid={`flow-node-${columns[ci].key}-${n.id}`} data-value={n.v} data-height={n.h}
               data-state={on === null ? "idle" : on ? "on" : "off"}
-              className={reduced ? "fc-in" : undefined}
-              style={{ opacity: on === false ? DIM_OPACITY : 1, transition: "opacity .18s", cursor: "pointer", ...(reduced ? { animationDelay: `${ci * 60}ms` } : {}) }}
+              style={{ opacity: on === false ? DIM_OPACITY : 1, transition: "opacity .18s", cursor: "pointer" }}
               onMouseEnter={() => setHov({ kind: "node", key: n.key })} onMouseMove={move}>
               <rect x={nx(ci)} y={a[0]} width={NODE_W} height={a[1]} rx={2} fill={n.color} />
-              <text data-testid="flow-label-name" x={nx(ci) + NODE_W + 6} y={two ? cy - 2 : cy + 4.5} fontSize={14} fontWeight={600} fill="var(--foreground)" opacity={grow}
+              <text data-testid="flow-label-name" x={lx} y={y0} fontSize={14} fontWeight={600} fill="var(--foreground)" opacity={grow}
                 style={{ fontFamily: SANS_NAME }} {...halo}>
-                <tspan style={{ unicodeBidi: "isolate" }}>{nameText}</tspan><title>{label(ci, n.id)}</title>
-                {!two && <tspan data-testid="flow-label-value" fill="var(--text-secondary)" dx={6} fontSize={14} fontWeight={400} style={{ fontFamily: "var(--font-mono, monospace)" }}>{valText}</tspan>}
-                {!two && <tspan data-testid="flow-pct" data-value={p} display="none">{formatPct(p)}</tspan>}
+                {plan.stacked
+                  ? plan.lines.map((ln, li) => <tspan key={li} x={lx} y={y0 + li * LINE_H} style={{ unicodeBidi: "isolate" }}>{ln}</tspan>)
+                  : <tspan style={{ unicodeBidi: "isolate" }}>{plan.lines[0]}</tspan>}
+                <title>{label(ci, n.id)}</title>
+                {!plan.stacked && <tspan data-testid="flow-label-value" fill="var(--text-secondary)" dx={6} fontSize={14} fontWeight={400} style={{ fontFamily: "var(--font-mono, monospace)" }}>{plan.tail}</tspan>}
+                {!plan.stacked && <tspan data-testid="flow-pct" data-value={p} display="none">{formatPct(p)}</tspan>}
               </text>
-              {two && (
-                <text data-testid="flow-label-value" x={nx(ci) + NODE_W + 6} y={cy + 13} fontSize={14} fill="var(--text-secondary)" opacity={grow} {...halo}>
-                  {valLine}
+              {plan.stacked && (
+                <text data-testid="flow-label-value" x={lx} y={y0 + plan.lines.length * LINE_H} fontSize={14} fill="var(--text-secondary)" opacity={grow} {...halo}>
+                  {plan.tail}
                   <tspan data-testid="flow-pct" data-value={p} display="none">{formatPct(p)}</tspan>
                 </text>
               )}

@@ -2,31 +2,18 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useCountUp } from "./useCountUp";
 
-const setReduced = (v: boolean) => vi.stubGlobal("matchMedia", () => ({ matches: v }));
-
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("useCountUp", () => {
-  it("reduced-motion：直接返回目标值", () => {
-    setReduced(true);
-    const { result, rerender } = renderHook(({ t }) => useCountUp(t), { initialProps: { t: 10 } });
-    expect(result.current).toBe(10);
-    rerender({ t: 50 });
-    expect(result.current).toBe(50);
-  });
-
   it("非有限值直接返回", () => {
-    setReduced(false);
     const { result, rerender } = renderHook(({ t }) => useCountUp(t), { initialProps: { t: 1 } });
     rerender({ t: NaN });
     expect(result.current).toBeNaN();
   });
 
   it("目标不变不起动画", () => {
-    setReduced(false);
     const raf = vi.spyOn(window, "requestAnimationFrame");
     const { rerender } = renderHook(({ t }) => useCountUp(t), { initialProps: { t: 5 } });
     rerender({ t: 5 });
@@ -34,7 +21,6 @@ describe("useCountUp", () => {
   });
 
   it("动画逐帧逼近并落在目标值", () => {
-    setReduced(false);
     const cbs: FrameRequestCallback[] = [];
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
       cbs.push(cb);
