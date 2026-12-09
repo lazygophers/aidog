@@ -247,6 +247,7 @@ rpc_routes! {
     readonly aidog_core::proxy_cmd::proxy_log::session_stats,
     readonly aidog_core::proxy_cmd::proxy_log::request_log_list,
     readonly aidog_core::proxy_cmd::proxy_log::request_log_count,
+    readonly aidog_core::proxy_cmd::proxy_log::request_log_count_by_kind,
     readonly aidog_core::proxy_cmd::proxy_log::request_log_get,
     readonly aidog_core::platform_cmd::stats::stats_settings_get,
     mutating aidog_core::platform_cmd::stats::stats_settings_set,

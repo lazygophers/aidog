@@ -85,6 +85,25 @@ fn build_where(f: &RequestLogFilter) -> (String, Vec<Box<dyn rusqlite::types::To
     (w, p)
 }
 
+/// 结果摘要：2xx = ok；失败时从正文取错误文本（JSON `error.message` / `message` / 字符串 `error`，
+/// 否则正文前 120 字符）。
+fn result_summary(status_code: i32, body: &str) -> RequestLogResultSummary {
+    let ok = (200..300).contains(&status_code);
+    let detail = if ok || body.trim().is_empty() {
+        String::new()
+    } else {
+        let v: Option<serde_json::Value> = serde_json::from_str(body).ok();
+        let msg = v.as_ref().and_then(|v| {
+            v.pointer("/error/message")
+                .or_else(|| v.get("message"))
+                .or_else(|| v.get("error"))
+                .and_then(|m| m.as_str())
+        });
+        msg.unwrap_or(body.trim()).chars().take(120).collect()
+    };
+    RequestLogResultSummary { ok, status_code, detail }
+}
+
 #[track_caller]
 pub fn list_request_logs<'a>(
     db: &'a Db,
@@ -100,7 +119,7 @@ pub fn list_request_logs<'a>(
             p.push(Box::new(limit));
             p.push(Box::new(offset));
             let sql = format!(
-                "SELECT id, kind, group_key, platform_id, status_code, duration_ms, user_agent, created_at \
+                "SELECT id, kind, group_key, platform_id, status_code, duration_ms, user_agent, created_at, request_url, substr(response_body, 1, 2000) \
                  FROM request_log{w} ORDER BY created_at DESC LIMIT ? OFFSET ?"
             );
             let mut stmt = conn.prepare(&sql)?;
@@ -115,6 +134,8 @@ pub fn list_request_logs<'a>(
                     duration_ms: r.get(5)?,
                     user_agent: r.get(6)?,
                     created_at: r.get(7)?,
+                    request_url: r.get(8)?,
+                    result_summary: result_summary(r.get(4)?, &r.get::<_, String>(9)?),
                 })
             })?;
             rows.collect::<SqlResult<Vec<_>>>()
@@ -136,6 +157,32 @@ pub fn count_request_logs<'a>(
             let (w, p) = build_where(&filter);
             let refs: Vec<&dyn rusqlite::types::ToSql> = p.iter().map(|x| x.as_ref()).collect();
             conn.query_row(&format!("SELECT COUNT(*) FROM request_log{w}"), refs.as_slice(), |r| r.get(0))
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// 按 kind 计数（忽略 `filter.kind`，其余筛选照常），按数量降序、kind 升序。
+#[track_caller]
+pub fn count_request_logs_by_kind<'a>(
+    db: &'a Db,
+    filter: &'a RequestLogFilter,
+) -> impl std::future::Future<Output = Result<Vec<RequestLogKindCount>, String>> + 'a {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        let mut filter = filter.clone();
+        filter.kind = None;
+        db.call_read_proxy_log_traced(None, __db_caller, move |conn| {
+            let (w, p) = build_where(&filter);
+            let refs: Vec<&dyn rusqlite::types::ToSql> = p.iter().map(|x| x.as_ref()).collect();
+            let mut stmt = conn.prepare(&format!(
+                "SELECT kind, COUNT(*) FROM request_log{w} GROUP BY kind ORDER BY COUNT(*) DESC, kind ASC"
+            ))?;
+            let rows = stmt.query_map(refs.as_slice(), |r| {
+                Ok(RequestLogKindCount { kind: r.get(0)?, count: r.get(1)? })
+            })?;
+            rows.collect::<SqlResult<Vec<_>>>()
         })
         .await
         .map_err(|e| e.to_string())

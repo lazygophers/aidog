@@ -2,7 +2,7 @@
 
 import { invoke } from "../transport";
 import { listen, type UnlistenFn } from "../transport";
-import type { ProxyStatusDetail, ProxyLogStatusCounts, ProxySettings, ProxyStartError, ProxyClientSettings, RequestLogSummary, RequestLogFilter, ProxyLogPage, ProxyLogDetail, ProxyLogSettings, ProxyTimeoutSettings, ProxyLogFilter, CleanupEstimate } from "./types";
+import type { ProxyStatusDetail, ProxyLogStatusCounts, ProxySettings, ProxyStartError, ProxyClientSettings, RequestLogSummary, RequestLogFilter, RequestLogKindCount, ProxyLogPage, ProxyLogDetail, ProxyLogSettings, ProxyTimeoutSettings, ProxyLogFilter, CleanupEstimate } from "./types";
 
 // proxy_start 失败时 invoke() 以 ProxyStartError 结构体（非纯字符串）reject（Rust 侧
 // serde 序列化的 struct，Tauri 原样传回 JS）。类型守卫供调用方判别 kind，别用字符串匹配。
@@ -68,7 +68,7 @@ export const proxyLogApi = {
     invoke<void>("proxy_log_settings_set", { settings }),
 };
 
-// ─── Request Log API (test/quota/fetch-models 页，独立表 request_log) ───────────
+// ─── Request Log API (test/quota/fetch-models/probe 页，独立表 request_log) ───────────
 // 与代理日志（proxy_log）互不相干：无模型 / token；详情复用 ProxyLogDetail 形状（缺失字段为默认值）。
 
 export const requestLogApi = {
@@ -76,6 +76,9 @@ export const requestLogApi = {
     invoke<RequestLogSummary[]>("request_log_list", { filter: filter ?? {}, limit, offset }),
   count: (filter?: RequestLogFilter) =>
     invoke<number>("request_log_count", { filter: filter ?? {} }),
+  /** 按 kind 计数（忽略 filter.kind，其余筛选照常），数量降序；kind 取值 test / quota / fetch-models / probe。 */
+  countByKind: (filter?: RequestLogFilter) =>
+    invoke<RequestLogKindCount[]>("request_log_count_by_kind", { filter: filter ?? {} }),
   get: (id: string) => invoke<ProxyLogDetail | null>("request_log_get", { id }),
 };
 

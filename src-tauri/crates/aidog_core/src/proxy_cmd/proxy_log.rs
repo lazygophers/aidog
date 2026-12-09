@@ -4,7 +4,7 @@ use rusqlite::OptionalExtension;
 
 use gateway::models::{
     ProxyLog, ProxyLogFilter, ProxyLogPage, ProxyLogSettings, ProxyLogSummary, RequestLogFilter,
-    RequestLogSummary,
+    RequestLogKindCount, RequestLogSummary,
 };
 
 crate::tauri_command! {
@@ -64,6 +64,14 @@ crate::tauri_command! {
 pub async fn request_log_count(filter: RequestLogFilter) -> Result<u32, String> {
     let db = aidog_ctx::db();
     aidog_logs::count_request_logs(db, &filter).await
+}
+}
+
+crate::tauri_command! {
+/// 请求记录按 kind 计数（忽略 filter.kind，其余筛选照常）：{kind, count}[]，数量降序。
+pub async fn request_log_count_by_kind(filter: RequestLogFilter) -> Result<Vec<RequestLogKindCount>, String> {
+    let db = aidog_ctx::db();
+    aidog_logs::count_request_logs_by_kind(db, &filter).await
 }
 }
 
