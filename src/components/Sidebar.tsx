@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { proxyApi } from "../services/api";
+import { formatUptime } from "../utils/formatters";
 
 // ── SVG Icons ──
 
@@ -218,19 +219,21 @@ function readCollapsed(): boolean {
 function useProxyState() {
   const [running, setRunning] = useState<boolean | null>(null);
   const [port, setPort] = useState<number | null>(null);
+  const [startedAt, setStartedAt] = useState<number>(0);
   useEffect(() => {
     let live = true;
     const load = () => {
       try {
         proxyApi.status().then((r) => { if (live) setRunning(r); }).catch(() => { if (live) setRunning(null); });
         proxyApi.getSettings().then((s) => { if (live) setPort(s.port); }).catch(() => {});
+        proxyApi.statusDetail?.().then((d) => { if (live) setStartedAt(d.running ? d.started_at_ms : 0); }).catch(() => {});
       } catch { /* 传输层不可用 */ }
     };
     load();
     const id = window.setInterval(load, 15000);
     return () => { live = false; window.clearInterval(id); };
   }, []);
-  return { running, port };
+  return { running, port, startedAt };
 }
 
 export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: SidebarProps) {
@@ -267,6 +270,7 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
   const liveState = proxy.running == null ? "unknown" : proxy.running ? "running" : "stopped";
   const liveTitle = proxy.running == null ? t("sidebar.proxyUnknown") : proxy.running ? t("sidebar.proxyRunning") : t("sidebar.proxyStopped");
   const liveAddr = `127.0.0.1:${proxy.port ?? "—"}`;
+  const uptime = proxy.startedAt > 0 ? formatUptime(Date.now() - proxy.startedAt) : "—";
 
   return (
     <aside
@@ -330,7 +334,7 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
         {!collapsed && (
           <div style={{ minWidth: 0 }}>
             {liveTitle}
-            <small style={{ fontVariantNumeric: "tabular-nums" }}><bdi>{liveAddr}</bdi> · {t("sidebar.uptime", { value: "—" })}</small>
+            <small style={{ fontVariantNumeric: "tabular-nums" }}><bdi>{liveAddr}</bdi> · <span data-testid="sidebar-uptime" data-value={uptime}>{t("sidebar.uptime", { value: uptime })}</span></small>
           </div>
         )}
       </div>

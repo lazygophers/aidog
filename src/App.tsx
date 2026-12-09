@@ -8,6 +8,7 @@ import { Sidebar, type NavContext } from "./components/Sidebar";
 import { BASE_NAV, NAV_IDS, NAV_ALIASES } from "./navItems";
 import { CommandPalette } from "./components/CommandPalette";
 import { Topbar } from "./components/Topbar";
+import { useShellStatus } from "./utils/useShellStatus";
 import { useApp } from "./context/AppContext";
 import { ALL_LOCALES } from "./locales";
 import { writeText } from "./services/platform";
@@ -172,10 +173,11 @@ function App() {
   ];
 
   // 隐藏菜单：日志关闭去 logs；通知关闭去 notifications。
+  const shell = useShellStatus();
   const navItems = BASE_NAV.filter(n => {
     if (!notifEnabled && n.id === "notifications") return false;
     return true;
-  });
+  }).map(n => (n.id === "platforms" && shell.alertCount ? { ...n, badge: shell.alertCount } : n));
 
   // 保留子页后缀（如 "settings/claude"），Sidebar 靠它高亮二级菜单项。
   const resolvedNav =
@@ -226,7 +228,7 @@ function App() {
         onNavigate={handleNavigate}
         commands={paletteCommands}
       />
-      <Topbar crumb={crumb} onOpenNotifications={() => handleNavigate("notifications")} notifHidden={!notifEnabled} />
+      <Topbar crumb={crumb} onOpenNotifications={() => handleNavigate("notifications")} notifHidden={!notifEnabled} alertCount={shell.alertCount} ttftMedianMs={shell.ttftMedianMs} />
         <div className="g3-sheet">
         <main
           id="g3-main"
