@@ -207,6 +207,16 @@ describe("GroupListItem — J2c 分组头与 L·P 芯片", () => {
     expect(screen.getByTestId("group-avail").textContent).toBeTruthy();
   });
 
+  it("E2：分组头用途显示 group.purpose；未填写回落 {{proto}} clients", () => {
+    const withPurpose = { ...det, group: { ...det.group, purpose: "Coding agents" } } as never as GroupDetail;
+    const { unmount } = render(<GroupListItem {...baseProps} platforms={plats} detail={withPurpose} membership={membership} />);
+    expect(screen.getByTestId("group-purpose").getAttribute("data-source")).toBe("custom");
+    expect(screen.getByTestId("group-purpose").textContent).toContain("Coding agents");
+    unmount();
+    render(<GroupListItem {...baseProps} platforms={plats} detail={det} membership={membership} />);
+    expect(screen.getByTestId("group-purpose").getAttribute("data-source")).toBe("protocol");
+  });
+
   it("芯片：L 步进 → onSetLevelPriority(gid,pid,v)；无 P 步进器", () => {
     const onSetLevelPriority = vi.fn();
     render(<GroupListItem {...baseProps} platforms={plats} detail={det} membership={membership} onSetLevelPriority={onSetLevelPriority} />);

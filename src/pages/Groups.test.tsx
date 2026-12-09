@@ -29,6 +29,7 @@ const apiMocks = vi.hoisted(() => ({
   setDefault: vi.fn(async () => {}),
   groupGet: vi.fn(),
   setLevelPriority: vi.fn(async () => {}),
+  setPurpose: vi.fn(async () => {}),
 }));
 const modelTestMock = vi.hoisted(() => ({ test: vi.fn(async () => ({ success: true, duration_ms: 5 })) }));
 const quotaMock = vi.hoisted(() => ({ query: vi.fn(async () => ({ success: true })) }));
@@ -75,6 +76,7 @@ vi.mock("../services/api", async () => {
       create: apiMocks.createGroup,
       delete: apiMocks.deleteGroup,
       setDefault: apiMocks.setDefault,
+      setPurpose: apiMocks.setPurpose,
     },
     platformApi: {
       ...actual.platformApi,
@@ -472,6 +474,20 @@ describe("批次 5 — 编辑分组视图（Settings → 保存 / 失败 / 取�
     expect((await screen.findAllByTestId("group-section-menu")).length).toBe(12);
   });
 
+  it("E2：用途未改动 → 保存时不调 group_set_purpose", async () => {
+    await openEditView();
+    fireEvent.click(screen.getByText("action.save"));
+    await waitFor(() => expect(apiMocks.groupUpdate).toHaveBeenCalled());
+    expect(apiMocks.setPurpose).not.toHaveBeenCalled();
+  });
+
+  it("E2：用途改动 → 保存时调 group_set_purpose(id, trim 后文本)", async () => {
+    await openEditView();
+    fireEvent.change(screen.getByTestId("group-edit-purpose"), { target: { value: "  Coding agents " } });
+    fireEvent.click(screen.getByText("action.save"));
+    await waitFor(() => expect(apiMocks.setPurpose).toHaveBeenCalledWith(1, "Coding agents"));
+  });
+
   it("保存失败 → toast err 不回列表；取消 → 回列表", async () => {
     const { onToast } = await openEditView();
     apiMocks.groupUpdate.mockRejectedValueOnce(new Error("save-boom"));
@@ -811,6 +827,9 @@ describe("批次 5 — quota 自动初拉 + 行展开回灌", () => {
       const section = document.querySelector<HTMLElement>("[data-group-id='1']")!;
       if (section.getAttribute("data-expanded") !== "true") fireEvent.click(section.querySelector("[data-testid='group-section-chev']")!);
       await waitFor(() => expect(section.querySelector("[data-platform-id='13'] [data-testid='row-detail']")).toBeTruthy());
+      // E3：展开面板的「高峰期禁用」开关 → platformApi.update(extra 含 disable_during_peak)
+      fireEvent.click(section.querySelector("[data-platform-id='13'] [data-testid='row-detail-peak-switch']")!);
+      await waitFor(() => expect(apiMocks.update).toHaveBeenCalledWith(expect.objectContaining({ id: 13, extra: expect.stringContaining('"disable_during_peak":true') })));
     } finally {
       platList.pop();
       g1.platforms.pop();

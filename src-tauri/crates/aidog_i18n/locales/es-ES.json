@@ -688,6 +688,7 @@
   "group.token": "Token",
   "group.copyToken": "Copiar token",
   "group.purpose": "Uso",
+  "group.purposePlaceholder": "p. ej. agentes de código de Claude Code",
   "group.purposeValue": "clientes {{proto}}",
   "group.summary.groups": "grupos",
   "group.summary.online": "plataformas en línea",

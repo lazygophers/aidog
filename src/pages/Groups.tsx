@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type {
   GroupDetail, Platform, PlatformModels, RoutingMode,
 } from "../services/api";
-import { groupApi, groupDetailApi, platformApi } from "../services/api";
+import { groupApi, groupDetailApi, platformApi, serializeDisableDuringPeak } from "../services/api";
 import { setUiExtra } from "../services/api/ui_extra";
 import { getProtocolSearchTermsMap } from "../domains/platforms/defaults";
 import type { PlatformCardActions, PlatformCardService } from "../components/platforms/usePlatformCards";
@@ -524,6 +524,18 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
     }
   }, [patchPlatform, onToast]);
 
+  // ── 展开面板「高峰期禁用」开关：只改 extra.disable_during_peak ──
+  const handleSetDisableDuringPeak = useCallback(async (p: Platform, next: boolean) => {
+    try {
+      const extra = serializeDisableDuringPeak(p.extra ?? "", next);
+      const updated = await platformApi.update({ id: p.id, extra });
+      patchPlatform(updated ?? { ...p, extra });
+    } catch (err) {
+      console.error("[aidog] save disable_during_peak failed", err);
+      onToast?.({ text: String(err), ok: false });
+    }
+  }, [patchPlatform, onToast]);
+
   // ── 一键测试本组全部平台 ──
   const { groupTest, setGroupTest, handleTestGroup } = useGroupTest();
 
@@ -571,6 +583,9 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
         max_retries: edit.maxRetries,
         model_mappings: edit.mappings,
       });
+      // 用途单独命令写入；只在改动时调用
+      const purposeNext = edit.purpose.trim();
+      if (purposeNext !== (editTarget.group.purpose ?? "")) await groupApi.setPurpose(editTarget.group.id, purposeNext);
       // Update platforms
       await groupApi.setPlatforms(
         editTarget.group.id,
@@ -913,6 +928,7 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       handleSetLevelPriority={handleSetLevelPriority}
       handleSetRoutingMode={handleSetRoutingMode}
       handleSaveModels={handleSaveModels}
+      handleSetDisableDuringPeak={handleSetDisableDuringPeak}
       handlePurgeDisabled={handlePurgeDisabled}
       onOpenDetail={setDetailTarget}
       onCreatePlatform={onCreatePlatform}

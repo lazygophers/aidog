@@ -688,6 +688,7 @@
   "group.token": "トークン",
   "group.copyToken": "トークンをコピー",
   "group.purpose": "用途",
+  "group.purposePlaceholder": "例：Claude Code のコーディングエージェント",
   "group.purposeValue": "{{proto}} クライアント",
   "group.summary.groups": "グループ",
   "group.summary.online": "プラットフォームがオンライン",

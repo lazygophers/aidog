@@ -688,6 +688,7 @@
   "group.token": "令牌",
   "group.copyToken": "复制令牌",
   "group.purpose": "用途",
+  "group.purposePlaceholder": "例如：Claude Code 编码代理",
   "group.purposeValue": "{{proto}} 客户端",
   "group.summary.groups": "个分组",
   "group.summary.online": "平台在线",

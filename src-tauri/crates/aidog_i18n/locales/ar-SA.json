@@ -688,6 +688,7 @@
   "group.token": "الرمز",
   "group.copyToken": "نسخ الرمز",
   "group.purpose": "الغرض",
+  "group.purposePlaceholder": "مثال: وكلاء ترميز Claude Code",
   "group.purposeValue": "عملاء {{proto}}",
   "group.summary.groups": "مجموعات",
   "group.summary.online": "منصات متصلة",
