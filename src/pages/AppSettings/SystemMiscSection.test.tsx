@@ -8,7 +8,9 @@ import {
 } from "../../services/api";
 import { useSystemSettings } from "./useSystemSettings";
 import { SystemMiscSection, DbStatsSection, VersionToastSection } from "./SystemMiscSection";
+import { StartupSection } from "./StartupSection";
 
+vi.mock("../../context/AppContext", () => ({ useApp: () => ({ locale: "zh-Hans", setLocale: vi.fn() }) }));
 vi.mock("../../services/platform", () => ({ getAppVersion: () => Promise.resolve("1.2.3") }));
 
 function spyAll() {
@@ -97,19 +99,24 @@ describe("DbStatsSection", () => {
 });
 
 describe("VersionToastSection", () => {
-  it("renders app version and auto-update toggle persists", async () => {
-    const auSet = vi.spyOn(autoUpdateApi, "set").mockResolvedValue(undefined as never);
+  it("renders the read-only app version", async () => {
     render(<HookHost>{(s) => <VersionToastSection s={s} />}</HookHost>);
     await waitFor(() => expect(screen.getByText("v1.2.3")).toBeInTheDocument());
     expect(screen.getByText("app.version")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("switch"));
-    await waitFor(() => expect(auSet).toHaveBeenCalledWith(false));
   });
+});
 
-  it("failed toggle surfaces error via toast", async () => {
+describe("StartupSection — 自动检查更新", () => {
+  it("toggle persists; failed toggle puts the error into hook message", async () => {
+    const auSet = vi.spyOn(autoUpdateApi, "set").mockResolvedValue(undefined as never);
+    const { unmount } = render(<HookHost>{(s) => <StartupSection s={s} />}</HookHost>);
+    fireEvent.click(await screen.findByTestId("auto-update-switch"));
+    await waitFor(() => expect(auSet).toHaveBeenCalledWith(false));
+    unmount();
+
     vi.spyOn(autoUpdateApi, "set").mockRejectedValue(new Error("au-boom"));
-    render(<HookHost>{(s) => <VersionToastSection s={s} />}</HookHost>);
-    fireEvent.click(await screen.findByRole("switch"));
-    await waitFor(() => expect(screen.getByText(/au-boom/)).toBeInTheDocument());
+    render(<HookHost>{(s) => <><StartupSection s={s} /><span data-testid="msg">{s.message}</span></>}</HookHost>);
+    fireEvent.click(await screen.findByTestId("auto-update-switch"));
+    await waitFor(() => expect(screen.getByTestId("msg")).toHaveTextContent("au-boom"));
   });
 });

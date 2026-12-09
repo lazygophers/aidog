@@ -27,7 +27,7 @@ function stableEq(a: any, b: any): boolean {
 }
 
 /** 可输入 + 总是列出全部候选的下拉（不按输入过滤）；值不在列表里照常保存。 */
-function OptionCombobox({ id, value, onChange, options, placeholder }: {
+export function OptionCombobox({ id, value, onChange, options, placeholder }: {
   id: string;
   value: string | undefined;
   onChange: (v: string | undefined) => void;

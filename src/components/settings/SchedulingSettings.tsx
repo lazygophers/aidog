@@ -13,8 +13,11 @@ import {
 import { routingModeLabel } from "../../domains/groups/routing";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { ROUTING_MODES, routingModeDesc } from "../../domains/groups/routing";
+import { routingModeDesc } from "../../domains/groups/routing";
 import { StNote, StPageHead, StRow, StSec } from "./st";
+
+/** 设计稿顺序（两列行优先）：故障转移 / 健康感知 / 负载均衡 / 会话粘性 / 严格轮换 / 用量最少 / 余额最多 / 智能模式。 */
+const MODE_ORDER: RoutingMode[] = ["failover", "health_aware", "load_balance", "sticky", "rotate", "usage", "pace", "smart"];
 
 const DEFAULT_SETTINGS: SchedulingBreakerSettings = {
   default_routing_mode: "health_aware",
@@ -86,7 +89,7 @@ export function SchedulingSettingsTab() {
 
       <StSec id="routing" title={t("scheduling.defaultRoutingMode", "Default routing mode")} sub={t("scheduling.defaultRoutingModeDesc", "Global default strategy used when a group does not specify its own.")}>
         <div className="st-cards c2" role="radiogroup" aria-label={t("scheduling.defaultRoutingMode", "Default routing mode")}>
-          {ROUTING_MODES.map((m) => (
+          {MODE_ORDER.map((m) => (
             <button
               key={m}
               type="button"

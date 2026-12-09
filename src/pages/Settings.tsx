@@ -26,12 +26,19 @@ import {
 } from "../components/settings/editors";
 import { applySelectedPaths } from "../components/settings/applySelectedPaths";
 import { SettingsHeader } from "../components/settings/SettingsHeader";
-import { StNote, StRow, StSec } from "../components/settings/st";
+import { StNote, StSec } from "../components/settings/st";
+import { ClaudeCoreRows, PermissionModeCards } from "../components/settings/ClaudeCore";
+import { ProfilesSection } from "../components/settings/ProfilesSection";
 import { stableStringify, JsonCodeEditor } from "../components/shared";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
 const CONFIG_KEY = "claude_code";
+
+/** 设计稿「核心」已用业务控件承载的字段；其余核心字段与界面 / MCP / 远程 / 插件 / Worktree / 高级各节收进「⋯ 更多设置项」。 */
+const CURATED_CORE = new Set(["model", "effortLevel", "alwaysThinkingEnabled", "autoMemoryEnabled", "cleanupPeriodDays"]);
+const CURATED_ADVANCED = new Set(["attribution", "autoUpdatesChannel"]);
+const MAIN_SECTION_IDS = new Set(["core", "permissions", "env", "hooks", "sandbox", "status"]);
 
 // ─── Main Settings Page ────────────────────────────────────
 
@@ -54,6 +61,7 @@ export function Settings() {
 
   // Last-saved baseline signature for dirty tracking.
   const [baseline, setBaseline] = useState<string>("");
+  const [baselineObj, setBaselineObj] = useState<Record<string, any>>({});
   // Pending navigation awaiting unsaved-changes confirmation.
   const [pendingNav, setPendingNav] = useState<{ proceed: () => void; cancel?: () => void } | null>(null);
 
@@ -96,6 +104,7 @@ export function Settings() {
         setEditJson(JSON.stringify(data, null, 2));
         // Establish the saved baseline so initial state is non-dirty.
         setBaseline(stableStringify(data));
+        setBaselineObj(data);
       } catch (e) {
         console.error(e);
       }
@@ -142,6 +151,7 @@ export function Settings() {
       setEditJson(JSON.stringify(value, null, 2));
       // Refresh the baseline → draft becomes non-dirty.
       setBaseline(stableStringify(value));
+      setBaselineObj(value);
       // Re-sync per-group `settings.{group}.json` so changes that live in the
       // effective files (statusLine, etc.) actually take effect. Best-effort:
       // never block the save if syncing fails.
@@ -219,8 +229,6 @@ export function Settings() {
     setTimeout(() => setToast(""), 2000);
   };
 
-  // Permissions helpers for the special permissions sub-editor
-  const perms = (config.permissions ?? {}) as Record<string, any>;
 
   // ── R8: Global search — filter sections & highlight matching fields ──
   // A field matches when its translated label, raw key, or description contains
@@ -249,8 +257,8 @@ export function Settings() {
     return { q, matched };
   }, [searchQuery, t]);
 
-  const visibleSections = useMemo(
-    () => (search ? SECTIONS.filter((s) => search.matched.has(s.id)) : SECTIONS),
+  const moreSections = useMemo(
+    () => SECTIONS.filter((s) => !MAIN_SECTION_IDS.has(s.id) || s.id === "core").filter((s) => (search ? search.matched.has(s.id) : true)),
     [search],
   );
 
@@ -345,6 +353,8 @@ export function Settings() {
     const fieldFilter = search?.matched.get(section.id);
     const visibleFields = section.fields.filter((f) => {
       if (f.skipGui) return false;
+      if (section.id === "core" && CURATED_CORE.has(f.key)) return false;
+      if (section.id === "advanced" && CURATED_ADVANCED.has(f.key)) return false;
       if (fieldFilter instanceof Set) return fieldFilter.has(f.key);
       return true;
     });
@@ -366,23 +376,6 @@ export function Settings() {
             />
           );
         })}
-        {/* Attribution fixed editor (commit + pr only) — hidden when search narrows to specific fields */}
-        {section.id === "advanced" && !(fieldFilter instanceof Set) && (() => {
-          const attr = (config.attribution ?? {}) as Record<string, string>;
-          return (["commit", "pr"] as const).map((field) => (
-            <StRow key={field} title={field === "commit" ? t("settings.attribution.commit", "Commit Author") : t("settings.attribution.pr", "PR Author")} desc={`${t("settings.f_attribution", "Attribution")} · ${field}`}>
-              <Input
-                style={{ width: 320 }}
-                placeholder="e.g. Your Name <you@example.com>"
-                value={attr[field] ?? ""}
-                onChange={(e) => {
-                  const next = { ...attr, [field]: e.target.value };
-                  updateField("attribution", Object.values(next).some(Boolean) ? next : undefined);
-                }}
-              />
-            </StRow>
-          ));
-        })()}
       </div>
     );
   };
@@ -393,6 +386,41 @@ export function Settings() {
     [config, defaultConfig],
   );
 
+  // 与基线（上次保存）不同的顶层键数：状态位「未保存更改 N」。
+  const unsavedCount = useMemo(() => {
+    let cur: Record<string, any> = config;
+    if (mode === "json") {
+      try { cur = JSON.parse(editJson); } catch { return Object.keys(baselineObj).length > 0 || editJson.trim() ? 1 : 0; }
+    }
+    const keys = new Set([...Object.keys(cur ?? {}), ...Object.keys(baselineObj)]);
+    let n = 0;
+    keys.forEach((k) => { if (stableStringify(cur?.[k]) !== stableStringify(baselineObj[k])) n++; });
+    return n;
+  }, [mode, config, editJson, baselineObj]);
+
+  const perms = (config.permissions ?? {}) as Record<string, any>;
+  const sectionBody = (id: string) => { const s = SECTIONS.find((x) => x.id === id); return s ? renderSectionContent(s) : null; };
+
+  const moreContent = (
+    <div data-testid="claude-more">
+      <Input
+        autoFocus
+        data-testid="settings-search-input"
+        style={{ maxWidth: 360, marginBottom: 8 }}
+        placeholder={t("settings.search", "Search settings…")}
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+      />
+      {moreSections.length === 0 && <div className="st-empty">{t("settings.searchNoMatch")}</div>}
+      {moreSections.map((section) => (
+        <div key={section.id} data-testid={`claude-more-${section.id}`}>
+          <h3 style={{ margin: "14px 0 4px", fontSize: 16, fontWeight: 700 }}>{section.id === "core" ? t("st.claude.moreCore", "Core (other)") : t(section.labelKey)}</h3>
+          {renderSectionContent(section)}
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <div data-testid="claude-settings">
       <SettingsHeader
@@ -400,14 +428,14 @@ export function Settings() {
         sub={t("st.claude.sub", "Edit ~/.claude/settings.json. It is backed up before saving and only the keys you changed are touched.")}
         mode={mode}
         onModeChange={handleModeChange}
-        search={searchQuery}
-        onSearchChange={setSearchQuery}
         onLoadRecommended={handleLoadRecommended}
         onImport={handleImportFromClaudeCode}
         onSave={handleSave}
         saving={saving}
         toast={toast}
         dirty={dirty}
+        unsavedCount={unsavedCount}
+        moreItems={[{ key: "more", label: t("st.claude.moreMenu", "More settings…"), title: t("st.claude.moreTitle", "More settings"), content: moreContent }]}
       />
       {mode === "json" ? (
         <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 300px)", minHeight: 320 }}>
@@ -420,18 +448,34 @@ export function Settings() {
               <span>
                 {t("st.claude.recDiff", "{{n}} items differ from the recommended values: {{names}}.", {
                   n: recDiffKeys.length,
-                  names: recDiffKeys.slice(0, 3).map((k) => t(`settings.f_${k}`, k)).join(", "),
+                  names: recDiffKeys.slice(0, 3).map((k) => t(`settings.f_${k}`, k)).join(t("st.listSep", ", ")),
                 })}
               </span>{" "}
               <Button type="button" size="sm" variant="outline" onClick={handleLoadRecommended}>{t("st.claude.viewDiff", "View differences")}</Button>
             </StNote>
           )}
-          {visibleSections.length === 0 && <div className="st-empty">{t("settings.searchNoMatch")}</div>}
-          {visibleSections.map((section, idx) => (
-            <StSec key={section.id} id={section.id} first={idx === 0} title={t(section.labelKey)}>
-              {renderSectionContent(section)}
-            </StSec>
-          ))}
+          <StSec id="core" first title={t("settings.sectionCore")}>
+            <ClaudeCoreRows config={config} defaultConfig={defaultConfig} update={updateField} t={t} />
+          </StSec>
+          <StSec id="permissions" title={t("st.claude.perm", "Permissions")} sub={t("st.claude.permSub", "The default mode decides when tool calls prompt; the rules below are matched by allow / ask / deny priority.")}>
+            <PermissionModeCards perms={perms} update={updateField} t={t} />
+            <PermissionsSectionInline perms={perms} updateField={updateField} t={t} hideDefaultMode />
+          </StSec>
+          <StSec id="env" title={t("settings.sectionEnv")}>
+            {sectionBody("env")}
+          </StSec>
+          <StSec id="hooks" title={t("st.claude.hooks", "Hooks")}>
+            {sectionBody("hooks")}
+          </StSec>
+          <StSec id="sandbox" title={t("settings.sectionSandbox")}>
+            {sectionBody("sandbox")}
+          </StSec>
+          <StSec id="status" title={t("settings.sectionStatus")}>
+            {sectionBody("status")}
+          </StSec>
+          <StSec id="profiles" title={t("st.claude.profiles", "Profiles")}>
+            <ProfilesSection />
+          </StSec>
         </>
       )}
 

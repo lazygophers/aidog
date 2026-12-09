@@ -49,6 +49,13 @@ function StaticList({ group, items, port }: { group: "local" | "forward"; items:
   );
 }
 
+/** Local API / 转发接口清单（设计稿没有，收进页头「⋯」菜单的对话框）。 */
+export function ApiStaticList({ group }: { group: "local" | "forward" }) {
+  const [port, setPort] = useState<number | null>(null);
+  useEffect(() => { proxyApi.getSettings().then((p) => setPort(p.port)).catch(() => {}); }, []);
+  return <StaticList group={group} items={group === "local" ? LOCAL_API : FORWARD_API} port={port} />;
+}
+
 /** 「API」分页接口清单：管理接口（构建期生成物）+ Local API + 转发接口。 */
 export function ApiCatalogSection({ refreshKey = 0 }: { refreshKey?: number }) {
   const { t, i18n } = useTranslation();
@@ -125,8 +132,6 @@ export function ApiCatalogSection({ refreshKey = 0 }: { refreshKey?: number }) {
           </div>
         )}
       </StSec>
-      <StaticList group="local" items={LOCAL_API} port={port} />
-      <StaticList group="forward" items={FORWARD_API} port={port} />
     </>
   );
 }

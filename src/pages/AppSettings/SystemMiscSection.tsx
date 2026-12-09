@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { makeRipple } from "@/components/shared";
-import { StNote, StRow, StSec } from "../../components/settings/st";
+import { StRow, StSec } from "../../components/settings/st";
 
 /** 超时与兼容区块：请求 / 连接超时、内置工具兼容总开关。 */
 export function SystemMiscSection({ s }: { s: SystemSettings }) {
@@ -98,17 +98,13 @@ export function DbStatsSection({ s }: { s: SystemSettings }) {
   );
 }
 
-/** 应用版本区块：自动检查更新开关（关闭仅跳过启动时的每日检查，手动检查仍可用）、只读版本号、操作提示。 */
+/** 版本与更新（「⋯」菜单内）：只读版本号。启动 / 自动检查更新开关见「启动与外观」。 */
 export function VersionToastSection({ s }: { s: SystemSettings }) {
   const { t } = useTranslation();
-  const { message, appVersion, autoUpdateEnabled, handleAutoUpdateChange } = s;
+  const { appVersion } = s;
 
   return (
     <StSec id="version" title={t("st.system.version", "Version and updates")}>
-      {message && <StNote kind="i"><span className="toast">{message}</span></StNote>}
-      <StRow title={t("settings.autoUpdate")} desc={t("settings.autoUpdateHint")}>
-        <Switch checked={autoUpdateEnabled} onCheckedChange={handleAutoUpdateChange} />
-      </StRow>
       {appVersion && (
         <StRow title={t("app.version")}>
           <span className="mono" style={{ fontSize: 14 }}>v{appVersion}</span>

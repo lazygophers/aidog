@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { kernelUpdateApi, type KernelUpdateStatus } from "../../services/api";
-import { formatBytes } from "../../utils/formatters";
+import { formatBytes, formatRelativeTime } from "../../utils/formatters";
+import { Ico } from "../../components/stats/insight";
 import { Button } from "@/components/ui/button";
 import { StNote, StRow, StSec } from "../../components/settings/st";
 import {
@@ -26,6 +27,7 @@ export function KernelUpdateSection() {
   const [available, setAvailable] = useState<string | null>(null); // check 出的新版本
   const [installed, setInstalled] = useState(false); // install 已成功（重启待生效）
   const [upToDate, setUpToDate] = useState(false);
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false); // 任一操作 RPC 在途：重复触发互斥
   const [actionErr, setActionErr] = useState("");
   const [pendingConfirm, setPendingConfirm] = useState(false);
@@ -70,6 +72,7 @@ export function KernelUpdateSection() {
       const r = await kernelUpdateApi.check();
       setAvailable(r.available ? (r.version ?? "?") : null);
       setUpToDate(!r.available);
+      setCheckedAt(Date.now());
     });
   const download = () => run(() => kernelUpdateApi.download());
   const install = () =>
@@ -147,11 +150,11 @@ export function KernelUpdateSection() {
         {st && (
           <StRow
             title={t("st.api.curVersion", "Current version")}
-            desc={<span data-testid="kernel-update-version" data-version={st.current_version} className="mono">{t("kernelUpdate.currentVersion", { version: st.current_version, defaultValue: "Current version v{{version}}" })}</span>}
+            desc={<span data-testid="kernel-update-version" data-version={st.current_version} className="mono">{`v${st.current_version}`}{checkedAt != null && ` · ${t("st.api.checkedAgo", "checked {{ago}}", { ago: formatRelativeTime(checkedAt) })}`}</span>}
           >
             {statusLine}
             <Button data-testid="kernel-update-check" size="sm" variant="outline" disabled={busy || !canCheck} onClick={check}>
-              {phase === "checking" ? t("kernelUpdate.checking", "Checking…") : t("kernelUpdate.check", "Check for updates")}
+              <Ico name="refresh" />{phase === "checking" ? t("kernelUpdate.checking", "Checking…") : t("kernelUpdate.check", "Check for updates")}
             </Button>
             {available !== null && (
               <Button data-testid="kernel-update-download" size="sm" variant="outline" disabled={busy || !canDownload} onClick={download}>
@@ -168,6 +171,11 @@ export function KernelUpdateSection() {
                 {t("kernelUpdate.restart", "Restart kernel")}
               </Button>
             )}
+          </StRow>
+        )}
+        {st && (
+          <StRow title={t("st.api.drain", "Drain requests on update")} desc={t("st.api.drainDesc", "After you confirm, new requests stop, in-flight ones drain, then the kernel restarts; it waits at most 30 seconds and restarts even if not drained.")}>
+            <span className="st-tg mono" data-testid="kernel-update-drain">{t("st.api.drainVal", "30 s")}</span>
           </StRow>
         )}
         {actionErr && (

@@ -35,7 +35,6 @@ describe("KernelSection — 管理接口设置", () => {
     const input = document.querySelector('input[type="password"]') as HTMLInputElement;
     expect(input.value).toBe("tok-1");
     expect(document.body.textContent).toContain("http://127.0.0.1:9890/api/rpc/<command>");
-    expect(document.body.textContent).toContain("http://127.0.0.1:9890/api/events");
   });
 
   it("proxyApi 拒绝 → 端口地址块不渲染（catch 兜底空）", async () => {
@@ -61,21 +60,32 @@ describe("KernelSection — 管理接口设置", () => {
     expect(onSaved).toHaveBeenCalled();
   });
 
-  it("token 键入后 blur（值有变）→ setSettings 提交新 auth_token", async () => {
+  it("token 键入后点「保存」→ setSettings 提交新 auth_token", async () => {
     render(<KernelSection />);
     await waitFor(() => expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("tok-1"));
     const input = document.querySelector('input[type="password"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: "tok-2" } });
-    fireEvent.blur(input);
+    fireEvent.click(screen.getByTestId("kernel-token-save"));
     await waitFor(() => expect(h.setSettings).toHaveBeenCalledWith({ api_enabled: true, auth_token: "tok-2" }));
   });
 
-  it("token blur 值未变 → 不触发持久化", async () => {
+  it("token 值未变 → 保存按钮禁用，blur 不触发持久化", async () => {
     render(<KernelSection />);
     await waitFor(() => expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("tok-1"));
     const input = document.querySelector('input[type="password"]') as HTMLInputElement;
     fireEvent.blur(input);
+    expect(screen.getByTestId("kernel-token-save")).toBeDisabled();
     await waitFor(() => expect(h.setSettings).not.toHaveBeenCalled());
+  });
+
+  it("点「生成」→ 输入框填入随机令牌，保存按钮可用", async () => {
+    render(<KernelSection />);
+    await waitFor(() => expect((document.querySelector('input[type="password"]') as HTMLInputElement).value).toBe("tok-1"));
+    fireEvent.click(screen.getByTestId("kernel-token-generate"));
+    const v = (document.querySelector('input[type="password"]') as HTMLInputElement).value;
+    expect(v).not.toBe("tok-1");
+    expect(v.length).toBeGreaterThanOrEqual(24);
+    expect(screen.getByTestId("kernel-token-save")).toBeEnabled();
   });
 
   it("setSettings 拒绝（Error 对象）→ error 文本展示 toString", async () => {

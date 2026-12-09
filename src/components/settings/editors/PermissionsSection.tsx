@@ -63,10 +63,12 @@ function ruleToolGroup(pattern: string): string {
 }
 
 /** Shared permissions logic — used by both PermissionsSection & PermissionsSectionInline */
-function PermissionsEditor({ perms, updateField, t }: {
+function PermissionsEditor({ perms, updateField, t, hideDefaultMode }: {
   perms: Record<string, any>;
   updateField: (field: string, value: any) => void;
   t: ReturnType<typeof useTranslation>["t"];
+  /** 默认模式由页面上方的选择卡负责时隐藏下拉。 */
+  hideDefaultMode?: boolean;
 }) {
   const [draftRule, setDraftRule] = useState("");
   const [draftMode, setDraftMode] = useState<RuleMode>("allow");
@@ -130,7 +132,7 @@ function PermissionsEditor({ perms, updateField, t }: {
       
     >
 <SelectTrigger style={{
-        fontSize: F.small, fontWeight: 600, minWidth: 72,
+        fontSize: F.small, fontWeight: 600, minWidth: 72, width: 120, flex: "none",
         padding: "4px 8px", borderRadius: "var(--radius-sm)",
         background: `${MODE_COLORS[mode]}12`,
         color: MODE_COLORS[mode],
@@ -190,7 +192,8 @@ function PermissionsEditor({ perms, updateField, t }: {
   return (
     <>
       {ViewToggle}
-      {/* ── Default Mode ── */}
+      {!hideDefaultMode && (
+      <>
       <FieldRow label={t("settings.permissionsDefaultMode")} icon={<SectionIcon name="permissions" size={14} />}>
         <Select
 
@@ -212,6 +215,9 @@ function PermissionsEditor({ perms, updateField, t }: {
         <span style={{ color: MODE_COLORS.ask, fontWeight: 600 }}>ask</span> →{" "}
         <span style={{ color: MODE_COLORS.allow, fontWeight: 600 }}>allow</span>{t("settings.perm.priorityNote", ". The first matching rule applies.")}
       </div>
+
+      </>
+      )}
 
       {/* ── Safety Toggles ── */}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -281,16 +287,17 @@ function PermissionsEditor({ perms, updateField, t }: {
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {groupRules.map((rule) => (
               <div key={rule.idx} style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <Input
-                  
-                  style={{ flex: 1, fontSize: F.body, padding: S.inputPad, minWidth: 0, fontFamily: '"SF Mono", "Fira Code", monospace' }}
-                  value={rule.pattern}
-                  onChange={(e) => {
-                    const updated = [...rules];
-                    updated[rule.idx] = { ...updated[rule.idx], pattern: e.target.value };
-                    syncRules(updated);
-                  }}
-                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Input
+                    style={{ width: "100%", fontSize: F.body, padding: S.inputPad, fontFamily: '"SF Mono", "Fira Code", monospace' }}
+                    value={rule.pattern}
+                    onChange={(e) => {
+                      const updated = [...rules];
+                      updated[rule.idx] = { ...updated[rule.idx], pattern: e.target.value };
+                      syncRules(updated);
+                    }}
+                  />
+                </div>
                 <ModeSelect
                   mode={rule.mode}
                   onChange={(m) => {
@@ -412,7 +419,7 @@ function PermissionsEditor({ perms, updateField, t }: {
               }}>
                 <span style={{
                   fontSize: 14, fontWeight: 600, color: MODE_COLORS[r.mode],
-                  textTransform: "uppercase", width: 32, flexShrink: 0,
+                  textTransform: "uppercase", width: 56, flexShrink: 0,
                 }}>{r.mode}</span>
                 <code style={{
                   flex: 1, fontSize: F.small, color: "var(--text-primary)",
@@ -432,10 +439,11 @@ function PermissionsEditor({ perms, updateField, t }: {
 }
 
 /** Permissions without Section wrapper — for tab content pane */
-export function PermissionsSectionInline({ perms, updateField, t }: {
+export function PermissionsSectionInline({ perms, updateField, t, hideDefaultMode }: {
   perms: Record<string, any>;
   updateField: (field: string, value: any) => void;
   t: ReturnType<typeof useTranslation>["t"];
+  hideDefaultMode?: boolean;
 }) {
-  return <PermissionsEditor perms={perms} updateField={updateField} t={t} />;
+  return <PermissionsEditor perms={perms} updateField={updateField} t={t} hideDefaultMode={hideDefaultMode} />;
 }

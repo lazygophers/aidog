@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StShell, StPageHead } from "../components/settings/st";
+import { StShell, StPageHead, StDialogMenu, StNote } from "../components/settings/st";
 import { SettingsOverview } from "../components/settings/SettingsOverview";
 import { useSystemSettings } from "./AppSettings/useSystemSettings";
 import { ProxyStatusSection, UpstreamProxySection } from "./AppSettings/ProxyStatusSection";
@@ -9,7 +9,7 @@ import { KernelSection } from "./AppSettings/KernelSection";
 import { KernelUpdateSection } from "./AppSettings/KernelUpdateSection";
 import { ApiCallLogSection } from "./AppSettings/ApiCallLogSection";
 import { ApiTestPanel } from "./AppSettings/ApiTestPanel";
-import { ApiCatalogSection } from "./AppSettings/ApiCatalogSection";
+import { ApiCatalogSection, ApiStaticList } from "./AppSettings/ApiCatalogSection";
 import { DisplayCurrencySection } from "../components/settings/DisplayCurrencySection";
 import { CustomModelSlotsSection } from "../components/settings/CustomModelSlotsSection";
 import { PluginSettingsSection } from "../components/settings/PluginSettingsSection";
@@ -68,7 +68,17 @@ function ApiTab() {
   const [sent, setSent] = useState(0); // 测试面板发送后让调用记录重取
   return (
     <>
-      <StPageHead title={t("appSettings.apiTab")} sub={t("st.api.sub", "Management interface on the proxy port: scripts and the web UI call every management command; only this machine can connect.")} />
+      <StPageHead title={t("appSettings.apiTab")} sub={t("st.api.sub", "Management interface on the proxy port: scripts and the web UI call every management command; only this machine can connect.")}
+        acts={
+          <StDialogMenu
+            testId="api-more"
+            items={[
+              { key: "local", label: t("apiCatalog.localTitle"), content: <ApiStaticList group="local" /> },
+              { key: "forward", label: t("apiCatalog.forwardTitle"), content: <ApiStaticList group="forward" /> },
+            ]}
+          />
+        }
+      />
       <KernelSection onSaved={() => setRev((r) => r + 1)} />
       <KernelUpdateSection />
       <ApiCatalogSection refreshKey={rev} />
@@ -86,17 +96,28 @@ function SystemTab() {
   const s = useSystemSettings();
   return (
     <>
-      <StPageHead title={t("appSettings.systemTab")} sub={t("st.system.sub", "Proxy service, startup, outbound proxy, timeouts, log retention and database maintenance.")} />
+      <StPageHead
+        title={t("appSettings.systemTab")}
+        sub={t("st.system.sub", "Proxy service, startup, outbound proxy, timeouts, log retention and database maintenance.")}
+        acts={
+          <StDialogMenu
+            testId="system-more"
+            items={[
+              { key: "currency", label: t("displayCurrency.title"), content: <DisplayCurrencySection /> },
+              { key: "plugins", label: t("plugins.cache.title", "Plugin cache and updates"), content: <PluginSettingsSection /> },
+              { key: "version", label: t("st.system.version", "Version and updates"), content: <VersionToastSection s={s} /> },
+            ]}
+          />
+        }
+      />
+      {s.message && <StNote kind="i" testId="system-toast"><span className="toast">{s.message}</span></StNote>}
       <ProxyStatusSection s={s} />
       <StartupSection s={s} />
       <UpstreamProxySection s={s} />
       <SystemMiscSection s={s} />
-      <DisplayCurrencySection />
       <CustomModelSlotsSection />
-      <PluginSettingsSection />
       <LogSettingsSection s={s} />
       <DbStatsSection s={s} />
-      <VersionToastSection s={s} />
     </>
   );
 }

@@ -5,6 +5,7 @@ import { Check, Info, Search } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BASE_NAV } from "../../navItems";
+import { Ico } from "../stats/insight";
 import "../stats/insight.css";
 import "./st.css";
 
@@ -25,7 +26,7 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
   const [q, setQ] = useState("");
   const kids = useMemo(() => settingsChildren(), []);
   const cur = kids.find((c) => c.id === `settings/${tab}`);
-  const eyebrow = cur ? `${t("nav.settings")} · ${t(cur.group)}` : t("nav.settings");
+  const eyebrow = cur ? `${t("nav.settings")} · ${t(cur.group)}` : t("nav.section.settingsAbout");
 
   // 内容里的 [data-st-sec] 即锚点来源：各页只管渲染 StSec，导航自己扫描，不另写清单。
   useEffect(() => {
@@ -86,7 +87,7 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("st.searchPlaceholder", "Search settings…")} aria-label={t("st.searchPlaceholder", "Search settings…")} data-testid="st-nav-search" />
           </label>
           {!needle && (
-            <button type="button" className={`ni${tab === "overview" ? " on" : ""}`} onClick={() => onNavigate?.("settings")} data-testid="st-nav-overview">{t("st.overview", "Overview")}</button>
+            <button type="button" className={`ni${tab === "overview" ? " on" : ""}`} data-state={tab === "overview" ? "on" : "off"} onClick={() => onNavigate?.("settings")} data-testid="st-nav-overview">{t("st.overview", "Overview")}</button>
           )}
           {groups.length === 0 && <div className="none">{t("st.noMatch", "No matching settings page")}</div>}
           {groups.map((g) => (
@@ -96,11 +97,11 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
                 const on = c.id === `settings/${tab}`;
                 return (
                   <div key={c.id}>
-                    <button type="button" className={`ni${on ? " on" : ""}`} onClick={() => onNavigate?.(c.id)} data-testid={`st-nav-${c.id.slice(9)}`}>{t(c.labelKey)}</button>
+                    <button type="button" className={`ni${on ? " on" : ""}`} data-state={on ? "on" : "off"} onClick={() => onNavigate?.(c.id)} data-testid={`st-nav-${c.id.slice(9)}`}>{t(c.labelKey)}</button>
                     {on && anchors.length > 0 && (
                       <div className="anc">
                         {anchors.map((a) => (
-                          <a key={a.id} className={active === a.id ? "on" : ""} onClick={() => jump(a.id)} role="link" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") jump(a.id); }}>{a.title}</a>
+                          <a key={a.id} className={active === a.id ? "on" : ""} data-state={active === a.id ? "on" : "off"} data-testid={`st-anc-${a.id}`} onClick={() => jump(a.id)} role="link" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") jump(a.id); }}>{a.title}</a>
                         ))}
                       </div>
                     )}
@@ -120,9 +121,10 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
 }
 
 /** 页头：小标题（设置 · 分组）、大标题、说明、右侧操作（含保存状态）。 */
-export function StPageHead({ title, sub, acts, saved, dirtyLabel, testId }: { title: ReactNode; sub?: ReactNode; acts?: ReactNode; saved?: ReactNode | false; dirtyLabel?: ReactNode; testId?: string }) {
+export function StPageHead({ title, sub, acts, saved, dirtyLabel, testId, eyebrow: eyebrowOverride }: { title: ReactNode; sub?: ReactNode; acts?: ReactNode; saved?: ReactNode | false; dirtyLabel?: ReactNode; testId?: string; eyebrow?: ReactNode }) {
   const { t } = useTranslation();
-  const { eyebrow } = useContext(ShellCtx);
+  const ctx = useContext(ShellCtx);
+  const eyebrow = eyebrowOverride ?? ctx.eyebrow;
   return (
     <div className="st-pgh" data-testid={testId}>
       <div>
@@ -131,12 +133,12 @@ export function StPageHead({ title, sub, acts, saved, dirtyLabel, testId }: { ti
         {sub != null && <div className="sub">{sub}</div>}
       </div>
       <div className="acts">
-        {acts}
         {dirtyLabel != null ? (
           <span className="st-sv d">{dirtyLabel}</span>
         ) : saved === false ? null : (
           <span className="st-sv" data-testid="st-saved"><Check size={14} aria-hidden />{saved ?? t("st.autoSaved", "Saved automatically")}</span>
         )}
+        {acts}
       </div>
     </div>
   );
@@ -210,6 +212,16 @@ export function StSeg<T extends string>({ value, options, onChange, label }: { v
   );
 }
 
+/** 推荐值胶囊：琥珀底，写在控件左侧（如「推荐: 开」）。 */
+export function StRec({ children, testId }: { children: ReactNode; testId?: string }) {
+  return <span className="st-rec" data-testid={testId}>{children}</span>;
+}
+
+/** 数字输入 + 小号单位（如「30 天」）。 */
+export function StUnit({ children }: { children: ReactNode }) {
+  return <span className="st-unit">{children}</span>;
+}
+
 export function StField({ label, hint, wide, children }: { label: ReactNode; hint?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
     <div className={`st-ff${wide ? " w" : ""}`}>
@@ -236,7 +248,7 @@ export function StDialogMenu({ items, testId = "st-more" }: { items: StMenuItem[
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
-          <button type="button" className="ins-btn g ic" aria-label={t("common.more", "More")} data-testid={testId}>…</button>
+          <button type="button" className="ins-btn g ic" aria-label={t("common.more", "More")} data-testid={testId}><Ico name="more" /></button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" style={{ minWidth: 190 }}>
           {items.map((it) => (

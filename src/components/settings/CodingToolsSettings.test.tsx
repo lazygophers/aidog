@@ -70,8 +70,8 @@ const BUILTIN_RULE = {
 };
 
 function switchByHint(hint: string): HTMLElement {
-  // 开关行根类名 st-sr，从 hint 文本向上找到行再取 switch
-  const card = screen.getByText(hint).closest(".st-sr")!;
+  // 开关行根类名 st-sr；写入位置提示挂在行的 title 上
+  const card = screen.getByTitle(hint).closest(".st-sr")!;
   return within(card as HTMLElement).getByRole("switch");
 }
 
