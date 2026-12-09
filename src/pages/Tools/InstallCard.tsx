@@ -1,11 +1,12 @@
 // 接入本机客户端区块：展示层，安装状态由容器持有（切页不丢结果）。
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SectionHead } from "../../components/stats/insight";
 import { AgentChip } from "../Mcp/wb";
+import { proxyApi } from "../../services/api/proxy";
 import "./tl.css";
 
-/** 内核 UI（/ui/）与代理同端口，可直接取当前来源；桌面 webview 没有这个数据源，显示「—」。 */
+/** 内核 UI（/ui/）与代理同端口，可直接取当前来源；桌面 webview 无 http 来源，改用 proxy_get_settings 的端口。 */
 function mcpUrl(): string | null {
   if (typeof location === "undefined" || !/^https?:$/.test(location.protocol) || !location.port) return null;
   return `${location.protocol}//${location.host}/mcp`;
@@ -19,7 +20,13 @@ export function InstallCard({ installing, installMsg, installOk, onInstall }: {
 }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
-  const url = mcpUrl();
+  const [port, setPort] = useState<number | null>(null);
+  useEffect(() => {
+    let off = false;
+    Promise.resolve().then(() => proxyApi.getSettings()).then((s) => { if (!off && s?.port) setPort(s.port); }).catch(() => {});
+    return () => { off = true; };
+  }, []);
+  const url = mcpUrl() ?? (port ? `http://127.0.0.1:${port}/mcp` : null);
   const copy = () => {
     if (!url) return;
     void navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {});

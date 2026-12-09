@@ -7,17 +7,19 @@ import { act, fireEvent, render, screen, waitFor } from "../../test/render";
 
 const h = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
 const m = vi.hoisted(() => ({ selfInstall: vi.fn() }));
-const sx = vi.hoisted(() => ({ searxInstances: vi.fn(), searxTest: vi.fn(), sources: vi.fn() }));
+const sx = vi.hoisted(() => ({ searxInstances: vi.fn(), searxTest: vi.fn(), sources: vi.fn(), sourceStats: vi.fn() }));
+const px = vi.hoisted(() => ({ getSettings: vi.fn() }));
 const mt = vi.hoisted(() => ({ settings: vi.fn() }));
 const dnd = vi.hoisted(() => ({ onDragEnd: null as null | ((e: unknown) => void) }));
 
 vi.mock("../../services/transport", () => ({ invoke: vi.fn(), listen: vi.fn(async () => () => {}) }));
 vi.mock("../../services/api/settings", () => ({ settingsApi: { get: h.get, set: h.set } }));
 vi.mock("../../services/api/search", () => ({
-  searchApi: { sources: sx.sources, searxInstances: sx.searxInstances, searxTest: sx.searxTest },
+  searchApi: { sources: sx.sources, searxInstances: sx.searxInstances, searxTest: sx.searxTest, sourceStats: sx.sourceStats },
   mcpToolsApi: { settings: mt.settings },
 }));
 vi.mock("../../services/api/mcp", () => ({ mcpApi: { selfInstall: m.selfInstall } }));
+vi.mock("../../services/api/proxy", () => ({ proxyApi: { getSettings: px.getSettings } }));
 
 vi.mock("@dnd-kit/core", async () => {
   const actual = await vi.importActual<typeof import("@dnd-kit/core")>("@dnd-kit/core");
@@ -53,6 +55,8 @@ beforeEach(() => {
   sx.searxInstances.mockReset();
   sx.searxTest.mockReset();
   sx.sources.mockResolvedValue(SOURCE_LIST);
+  sx.sourceStats.mockResolvedValue([]);
+  px.getSettings.mockResolvedValue({ port: 9890, autostart: false, silent_launch: false, bind_lan: false });
   mt.settings.mockResolvedValue(null);
 });
 
@@ -81,6 +85,28 @@ describe("票57-01 旧形状迁移", () => {
       expect(next.search.sources).toEqual([]);
       expect(next.search.provider).toBeUndefined();
     });
+  });
+});
+
+describe("接线 B：来源 7 天统计与接入地址", () => {
+  it("来源行显示命中率与 p50；无调用显示占位", async () => {
+    seed({ search: { enabled: true, sources: ["tavily", "ddg"], mode: "sequential", services: { tavily: { keys: ["k"] } }, searxng_base_urls: [] }, fetch: { enabled: true, format: "markdown" } });
+    sx.sourceStats.mockResolvedValue([
+      { id: "tavily", calls_7d: 40, hit_rate_7d: 0.975, p50_ms: 812 },
+      { id: "ddg", calls_7d: 0, hit_rate_7d: null, p50_ms: null },
+    ]);
+    render(<ToolsSection />);
+    await waitFor(() => expect(screen.getByTestId("tools-src-stat-tavily").getAttribute("data-calls")).toBe("40"));
+    expect(screen.getByTestId("tools-src-stat-tavily").textContent).toContain("97.5");
+    expect(screen.getByTestId("tools-src-stat-tavily").textContent).toContain("812");
+    expect(screen.getByTestId("tools-src-stat-ddg").textContent).toBe("—");
+  });
+  it("桌面 webview（无 http 来源）用 proxy 端口拼接入地址", async () => {
+    vi.stubGlobal("location", { protocol: "tauri:", port: "", host: "tauri.localhost" });
+    try {
+      render(<ToolsSection />);
+      await waitFor(() => expect(screen.getByTestId("tools-mcp-url").textContent).toBe("http://127.0.0.1:9890/mcp"));
+    } finally { vi.unstubAllGlobals(); }
   });
 });
 

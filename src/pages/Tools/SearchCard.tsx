@@ -2,7 +2,7 @@
 // 草稿 / searx 测速等状态由容器经 props 传入（rail 切换不丢，行为与拆分前一致）；
 // JSX 与拆分前逐字一致（props 沿用原变量名解构，切片不改写）。
 import { useTranslation } from "react-i18next";
-import type { SearchSource, SearxInstance } from "../../services/api/search";
+import type { SearchSource, SearchSourceStat, SearxInstance } from "../../services/api/search";
 import { SortableList } from "../../components/SortableList";
 import { Switch } from "../../components/ui/switch";
 import { SectionHead, Tag } from "../../components/stats/insight";
@@ -111,9 +111,21 @@ export type SearxController = {
   delRow: (url: string) => void;
 };
 
-export function SearchCard({ card, sourceList, keyedIds, searx, revealed, onToggleReveal, savedCard, saveError, onSave }: {
+/** 来源行「近 7 天」格：命中率 + p50；无调用 / 无统计显示「—」。 */
+function SourceStat({ stat, id }: { stat?: SearchSourceStat; id: string }) {
+  const has = !!stat && stat.calls_7d > 0 && stat.hit_rate_7d != null;
+  return (
+    <span className="tl-hint num" data-testid={`tools-src-stat-${id}`} data-calls={stat?.calls_7d ?? 0}>
+      {has ? `${+(stat.hit_rate_7d! * 100).toFixed(1)}%${stat.p50_ms != null ? ` · ${stat.p50_ms} ms` : ""}` : "—"}
+    </span>
+  );
+}
+
+export function SearchCard({ card, sourceList, sourceStats, keyedIds, searx, revealed, onToggleReveal, savedCard, saveError, onSave }: {
   card: ToolsCard<SearchDraft>;
   sourceList: SearchSource[];
+  /** 近 7 天各来源命中率 / 耗时（search_source_stats），按 id 索引；缺失 = 占位。 */
+  sourceStats: Readonly<Record<string, SearchSourceStat>>;
   keyedIds: ReadonlySet<string>;
   searx: SearxController;
   revealed: ReadonlySet<string>;
@@ -298,7 +310,7 @@ export function SearchCard({ card, sourceList, keyedIds, searx, revealed, onTogg
                   ) : (
                     <span className="tl-hint">{t("tools.noKey")}</span>
                   )}
-                  <span className="tl-hint">—</span>
+                  <SourceStat stat={sourceStats[item.id]} id={item.id} />
                   <span className="wb-act"><button type="button" className="dg" data-testid={`tools-src-remove-${item.id}`} aria-label={sourceName(item.id) + " ✕"} onClick={() => removeSource(item.id)}>{t("tools.remove")}</button></span>
                 </div>
               )}
