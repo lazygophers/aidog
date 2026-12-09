@@ -753,7 +753,6 @@
   "home.tokens": "Tokens",
   "home.rpm": "RPM",
   "home.tpm": "TPM",
-  "home.balance": "Guthaben",
   "home.totalBalance": "Gesamtguthaben",
   "home.hero": "Heute {{requests}} Anfragen weitergeleitet, Erfolgsquote {{rate}}, {{online}} Plattformen online.",
   "home.heroLimited": "Heute {{requests}} Anfragen weitergeleitet, Erfolgsquote {{rate}}, {{online}} Plattformen online, {{limited}} im Ratenlimit-Cooldown.",

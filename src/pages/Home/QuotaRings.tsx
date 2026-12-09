@@ -9,15 +9,13 @@ export interface QuotaRingItem {
   window: string;
   /** 已用百分比 0-100 */
   pct: number;
-  /** 剩余量文案；空 = 不显示 */
-  left: string;
 }
 
 const COLORS = ["var(--hm-purple)", "var(--chart-3)", "var(--chart-1)"];
 const R = [40, 31, 22];
 const SW = 8;
 
-export function QuotaRings({ items, leftLabel }: { items: QuotaRingItem[]; leftLabel: (v: string) => string }) {
+export function QuotaRings({ items }: { items: QuotaRingItem[] }) {
   // 首帧环为空，下一帧补间到目标值（入场填充动画）
   const [on, setOn] = useState(false);
   useEffect(() => { const id = requestAnimationFrame(() => setOn(true)); return () => cancelAnimationFrame(id); }, []);
@@ -45,7 +43,7 @@ export function QuotaRings({ items, leftLabel }: { items: QuotaRingItem[]; leftL
         {items.map((it, i) => (
           <div key={it.id} data-testid="home-quota-row" title={`${it.name} · ${it.window}`}>
             <i style={{ background: COLORS[i % COLORS.length] }} />
-            <span className="n">{it.name}<em>{it.window}{it.left ? ` · ${leftLabel(it.left)}` : ""}</em></span>
+            <span className="n">{it.name}<em>{it.window}</em></span>
             <span className="pc">{Math.round(it.pct)}%</span>
           </div>
         ))}

@@ -753,7 +753,6 @@
   "home.tokens": "Tokens",
   "home.rpm": "RPM",
   "home.tpm": "TPM",
-  "home.balance": "Saldo",
   "home.totalBalance": "Saldo total",
   "home.hero": "Hoy se reenviaron {{requests}} solicitudes, tasa de éxito {{rate}}, {{online}} plataformas en línea.",
   "home.heroLimited": "Hoy se reenviaron {{requests}} solicitudes, tasa de éxito {{rate}}, {{online}} plataformas en línea, {{limited}} en enfriamiento por límite de tasa.",

@@ -281,7 +281,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   const enabledCount = platforms.filter(p => p.status === "enabled").length;
   const online = Math.max(0, enabledCount - limited.filter(l => platforms.find(p => p.id === l.id)?.status === "enabled").length);
 
-  // 额度：coding plan 平台（est_coding_plan 由系统随用量维护，无需用户配置），取已用比例最高的档；left 带余额
+  // 额度：coding plan 平台（est_coding_plan 由系统随用量维护，无需用户配置），取已用比例最高的档
   const quotaItems: (QuotaRingItem & { winKey: string })[] = useMemo(() => platforms.flatMap(p => {
     const tiers = (parseEstCodingPlan(p.est_coding_plan ?? "")?.tiers ?? [])
       .filter(tr => typeof tr.est_utilization === "number");
@@ -290,9 +290,8 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
     return [{
       id: `${p.id}:${tier.name}`, winKey: tier.name, name: p.name, window: tier.name,
       pct: Math.min(100, tier.est_utilization),
-      left: `${t("home.balance", "Balance")} ${formatMoney(platformBalanceUsd(p.id, p.est_balance_remaining || 0))}`,
     }];
-  }).sort((a, b) => b.pct - a.pct), [platforms, t]);
+  }).sort((a, b) => b.pct - a.pct), [platforms]);
 
   // 每日预算 = 启用平台的「每日 · 美元」手动预算之和
   const manualBudget = useMemo(() => platforms.filter(p => p.status === "enabled")
@@ -390,7 +389,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
           <div className="hm-side">
             <div data-testid="home-quota-card">
               <div className="hm-sec-h"><b>{t("home.quota", "Quota")}</b><span className="sub">{t("home.quotaSub", "Used share")}</span></div>
-              <QuotaRings items={quotaItems} leftLabel={v => v} />
+              <QuotaRings items={quotaItems} />
             </div>
             <div className="hm-spend" data-testid="home-strip">
               <div className="hm-sec-h"><b>{t("home.spend", "Spend")}</b><span className="sub" data-testid="home-budget-label">{t("home.budget", "Budget")} {dailyBudget > 0 ? formatMoney(dailyBudget) : "—"}</span></div>
