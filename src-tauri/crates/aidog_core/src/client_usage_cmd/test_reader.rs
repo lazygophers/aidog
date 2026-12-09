@@ -389,3 +389,36 @@ async fn session_row_title_and_meta() {
     assert_eq!(row.2, 1795075200000);
     assert_eq!(row.3, 1795075200000);
 }
+
+/// 每个客户端的最近一次导入落 client_import_state：首次 = 新增条数 + 完成时刻，重扫覆盖为 0；
+/// 未同意的客户端无记录。client_usage_status 的 per_client 同口径。
+#[tokio::test]
+async fn run_import_records_per_client_last_import() {
+    let _g = STATE_LOCK.lock().await;
+    let (db, _dir) = aidog_db::test_support::four_file_db().await;
+    let d = tmpdir();
+    write_lines(
+        d.path(),
+        "a.jsonl",
+        &[
+            assistant("m1", "s", "claude-haiku-5-5", "2026-11-19T08:00:00Z", 10, 1, 0, 0),
+            assistant("m2", "s", "claude-haiku-5-5", "2026-11-19T08:01:00Z", 10, 1, 0, 0),
+        ],
+    );
+    save_consent(&db, &consent_on(&["claude_code"])).await.unwrap();
+    let root = Some(d.path().to_path_buf());
+    let clients = vec!["claude_code".to_string(), "codex".to_string()];
+    let before = aidog_db::now();
+    run_import(&db, root.clone(), &clients, false).await.unwrap();
+    let rows = aidog_db::list_client_import_states(&db).await.unwrap();
+    assert_eq!(rows.len(), 1, "codex 未同意：无记录 {rows:?}");
+    assert_eq!(rows[0].client_code, "claude_code");
+    assert_eq!(rows[0].calls_imported, 2);
+    assert!(rows[0].finished_at_ms >= before);
+    run_import(&db, root, &clients, false).await.unwrap();
+    let rows = aidog_db::list_client_import_states(&db).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].calls_imported, 0, "重扫零新增覆盖旧值");
+    let view = per_client_import_view(&rows);
+    assert_eq!(view["claude_code"].calls_imported, 0);
+}

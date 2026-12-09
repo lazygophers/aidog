@@ -449,6 +449,7 @@ pub fn run() {
             aidog_core::client_usage_cmd::client_usage_session_hide,
             aidog_core::client_usage_cmd::client_usage_session_unhide,
             aidog_core::client_usage_cmd::client_usage_hidden_sessions,
+            aidog_core::client_usage_cmd::client_usage_hidden_count,
             aidog_core::client_usage_cmd::state::client_usage_session_states,
             aidog_core::client_usage_cmd::client_usage_refresh,
             aidog_core::client_usage_cmd::client_usage_retention_get,

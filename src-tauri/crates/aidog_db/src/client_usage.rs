@@ -418,6 +418,8 @@ pub struct ClientUsageModelRow {
     pub calls: i64,
     pub input_tokens: i64,
     pub output_tokens: i64,
+    pub cache_read_tokens: i64,
+    pub cache_write_tokens: i64,
     pub cost: f64,
     pub unpriced_calls: i64,
 }
@@ -436,7 +438,8 @@ pub fn client_usage_by_model<'a>(
         db.call_read_client_usage_traced(None, __db_caller, move |conn| {
             let mut sql = "SELECT model, COUNT(*), COALESCE(SUM(input_tokens),0), \
                 COALESCE(SUM(output_tokens),0), COALESCE(SUM(cost),0), \
-                COUNT(CASE WHEN cost IS NULL THEN 1 END) \
+                COUNT(CASE WHEN cost IS NULL THEN 1 END), \
+                COALESCE(SUM(cache_read_tokens),0), COALESCE(SUM(cache_write_tokens),0) \
                 FROM client_call WHERE call_time_ms BETWEEN ?1 AND ?2".to_string();
             let mut args: Vec<Box<dyn rusqlite::types::ToSql>> = vec![Box::new(from_ms), Box::new(to_ms)];
             if let Some(c) = &client {
@@ -453,6 +456,8 @@ pub fn client_usage_by_model<'a>(
                         input_tokens: r.get(2)?,
                         output_tokens: r.get(3)?, cost: r.get(4)?,
                         unpriced_calls: r.get(5)?,
+                        cache_read_tokens: r.get(6)?,
+                        cache_write_tokens: r.get(7)?,
                     })
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -641,6 +646,83 @@ pub fn client_usage_hidden_sessions<'a>(
         })
         .await
         .map_err(|e| format!("client_usage_hidden_sessions: {e}"))
+    }
+}
+
+/// 回收站会话数（与 `client_usage_hidden_sessions` 同口径：隐藏标记 JOIN 现存会话）。
+#[track_caller]
+pub fn client_usage_hidden_count(
+    db: &Db,
+) -> impl std::future::Future<Output = Result<i64, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_client_usage_traced(None, __db_caller, |conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM client_session_hidden h JOIN client_session s \
+                 ON s.client_code = h.client_code AND s.session_id = h.session_id",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .map_err(|e| format!("client_usage_hidden_count: {e}"))
+    }
+}
+
+/// 客户端最近一次导入记录（`client_import_state` 表行）。
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientImportStateRow {
+    pub client_code: String,
+    pub finished_at_ms: i64,
+    pub calls_imported: i64,
+}
+
+/// 记录某客户端最近一次导入（覆盖旧值）。
+#[track_caller]
+pub fn upsert_client_import_state<'a>(
+    db: &'a Db,
+    client_code: &'a str,
+    finished_at_ms: i64,
+    calls_imported: i64,
+) -> impl std::future::Future<Output = Result<(), String>> + 'a {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        let code = client_code.to_string();
+        db.call_client_usage_traced(None, __db_caller, move |conn| {
+            conn.execute(
+                "INSERT INTO client_import_state (client_code, finished_at_ms, calls_imported) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT(client_code) DO UPDATE SET finished_at_ms = excluded.finished_at_ms, \
+                 calls_imported = excluded.calls_imported",
+                params![code, finished_at_ms, calls_imported],
+            )?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| format!("upsert client_import_state: {e}"))
+    }
+}
+
+/// 全部客户端的最近一次导入记录。
+#[track_caller]
+pub fn list_client_import_states(
+    db: &Db,
+) -> impl std::future::Future<Output = Result<Vec<ClientImportStateRow>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_client_usage_traced(None, __db_caller, |conn| {
+            conn.prepare("SELECT client_code, finished_at_ms, calls_imported FROM client_import_state")?
+                .query_map([], |r| {
+                    Ok(ClientImportStateRow {
+                        client_code: r.get(0)?,
+                        finished_at_ms: r.get(1)?,
+                        calls_imported: r.get(2)?,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .await
+        .map_err(|e| format!("list_client_import_states: {e}"))
     }
 }
 

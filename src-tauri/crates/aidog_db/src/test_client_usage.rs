@@ -729,3 +729,76 @@ fn client_session_hidden_migration_idempotent() {
     let n: i64 = conn.query_row("SELECT COUNT(*) FROM client_session_hidden", [], |r| r.get(0)).expect("count");
     assert_eq!(n, 1);
 }
+
+// ── T0b：by_model 缓存列 / 回收站计数 / 各客户端最近导入 ──
+
+/// by_model 带出 cache_read / cache_write 合计。
+#[tokio::test]
+async fn client_usage_by_model_carries_cache_tokens() {
+    let (db, _dir) = four_file_db().await;
+    let mk = |pos: i64, model: &str, cr: i64, cw: i64| ClientCallRow {
+        client_code: "claude_code".into(),
+        session_id: "s".into(),
+        call_time_ms: 100 + pos,
+        model: model.into(),
+        input_tokens: 1,
+        cache_read_tokens: cr,
+        cache_write_tokens: cw,
+        cost: Some(1.0),
+        source_file_id: "f".into(),
+        file_pos: pos,
+        ..Default::default()
+    };
+    insert_client_calls(&db, &[mk(1, "m1", 10, 3), mk(2, "m1", 5, 1), mk(3, "m2", 7, 0)]).await.unwrap();
+    let rows = client_usage_by_model(&db, 0, i64::MAX, None).await.unwrap();
+    let m1 = rows.iter().find(|r| r.model == "m1").unwrap();
+    assert_eq!((m1.cache_read_tokens, m1.cache_write_tokens), (15, 4));
+    let m2 = rows.iter().find(|r| r.model == "m2").unwrap();
+    assert_eq!((m2.cache_read_tokens, m2.cache_write_tokens), (7, 0));
+}
+
+/// 回收站计数：隐藏 / 恢复 / 重开读回；与 hidden_sessions 条数一致。
+#[tokio::test]
+async fn client_usage_hidden_count_matches_bin_across_reopen() {
+    let (db, dir) = four_file_db().await;
+    let now = crate::now();
+    for s in ["s1", "s2", "s3"] {
+        seed_session(&db, s, now).await;
+    }
+    assert_eq!(client_usage_hidden_count(&db).await.unwrap(), 0);
+    hide_client_session(&db, "claude_code", "s1").await.unwrap();
+    hide_client_session(&db, "claude_code", "s2").await.unwrap();
+    drop(db);
+    let db = reopen(&dir).await;
+    assert_eq!(client_usage_hidden_count(&db).await.unwrap(), 2);
+    assert_eq!(client_usage_hidden_sessions(&db, 0, i64::MAX).await.unwrap().len(), 2);
+    unhide_client_session(&db, "claude_code", "s1").await.unwrap();
+    assert_eq!(client_usage_hidden_count(&db).await.unwrap(), 1);
+}
+
+/// 各客户端最近一次导入：覆盖写、重开读回、迁移重复执行幂等。
+#[tokio::test]
+async fn client_import_state_upsert_roundtrip_and_migration_idempotent() {
+    let (db, dir) = four_file_db().await;
+    assert!(list_client_import_states(&db).await.unwrap().is_empty());
+    upsert_client_import_state(&db, "claude_code", 1000, 5).await.unwrap();
+    upsert_client_import_state(&db, "codex", 2000, 0).await.unwrap();
+    upsert_client_import_state(&db, "claude_code", 3000, 9).await.unwrap();
+    drop(db);
+    let db = reopen(&dir).await;
+    // 再跑一遍建表迁移（幂等）：数据不丢。
+    db.call_client_usage_traced(None, std::panic::Location::caller(), |c| {
+        crate::schema_client_usage::run_migrations_client_usage(c)
+    })
+    .await
+    .unwrap();
+    let mut rows = list_client_import_states(&db).await.unwrap();
+    rows.sort_by(|a, b| a.client_code.cmp(&b.client_code));
+    assert_eq!(
+        rows,
+        vec![
+            ClientImportStateRow { client_code: "claude_code".into(), finished_at_ms: 3000, calls_imported: 9 },
+            ClientImportStateRow { client_code: "codex".into(), finished_at_ms: 2000, calls_imported: 0 },
+        ]
+    );
+}

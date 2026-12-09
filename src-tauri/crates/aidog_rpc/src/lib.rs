@@ -434,6 +434,7 @@ rpc_routes! {
     mutating aidog_core::client_usage_cmd::client_usage_session_hide,
     mutating aidog_core::client_usage_cmd::client_usage_session_unhide,
     readonly aidog_core::client_usage_cmd::client_usage_hidden_sessions,
+    readonly aidog_core::client_usage_cmd::client_usage_hidden_count,
     readonly aidog_core::client_usage_cmd::state::client_usage_session_states,
     mutating aidog_core::client_usage_cmd::client_usage_refresh,
     readonly aidog_core::client_usage_cmd::client_usage_retention_get,

@@ -437,12 +437,14 @@ async fn run_import_with(
             files_total: paths.len() as i64,
             ..Default::default()
         }));
+        let mut client_imported = 0i64;
         for path in &paths {
             let path_str = path.to_string_lossy().into_owned();
             let prog = prog_map.get(&path_str).cloned();
             match scan_one_file_with(db, code, path, prog, &root, adapter).await.map(|(n, _)| n) {
                 Ok(n) => {
                     *total += n;
+                    client_imported += n;
                     bump_state(|s| {
                         s.files_done += 1;
                         s.calls_imported += n;
@@ -456,10 +458,15 @@ async fn run_import_with(
                 }
             }
         }
+        let finished_at_ms = aidog_db::now();
         bump_state(|s| {
             s.running = false;
-            s.finished_at_ms = aidog_db::now();
+            s.finished_at_ms = finished_at_ms;
         });
+        // 各客户端最近一次导入落库（授权卡「上次导入 / 新增 N 条」）；写失败只告警，不影响导入。
+        if let Err(e) = aidog_db::upsert_client_import_state(db, code, finished_at_ms, client_imported).await {
+            tracing::warn!(client = %code, error = %e, "persist client import state failed");
+        }
     }
     Ok(*total)
 }
@@ -504,12 +511,33 @@ pub async fn full_import_client(client: &str) -> Result<i64, String> {
     run_import(db, None, &clients, false).await
 }
 
+/// 单客户端最近一次导入（`client_usage_status.perClient` 的值）。
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientImportView {
+    pub finished_at_ms: i64,
+    pub calls_imported: i64,
+}
+
+pub fn per_client_import_view(rows: &[aidog_db::ClientImportStateRow]) -> HashMap<String, ClientImportView> {
+    rows.iter()
+        .map(|r| {
+            (
+                r.client_code.clone(),
+                ClientImportView { finished_at_ms: r.finished_at_ms, calls_imported: r.calls_imported },
+            )
+        })
+        .collect()
+}
+
 #[derive(Debug, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientUsageStatus {
     pub consent: ClientUsageConsent,
     pub import: ImportState,
     pub persisted_parse_errors: i64,
+    /// 各客户端最近一次导入：{ <client_code>: { finishedAtMs, callsImported } }；从未导入的客户端无键。
+    pub per_client: HashMap<String, ClientImportView>,
 }
 
 crate::tauri_command! {
@@ -562,6 +590,7 @@ pub async fn client_usage_status() -> Result<ClientUsageStatus, String> {
         import: snapshot_import_state().unwrap_or_default(),
         persisted_parse_errors: persisted,
         consent,
+        per_client: per_client_import_view(&aidog_db::list_client_import_states(db).await.unwrap_or_default()),
     })
 }
 }
@@ -642,6 +671,13 @@ crate::tauri_command! {
 /// 从回收站恢复到会话列表（票 09）。
 pub async fn client_usage_session_unhide(client_code: String, session_id: String) -> Result<(), String> {
     aidog_db::unhide_client_session(aidog_ctx::db(), &client_code, &session_id).await
+}
+}
+
+crate::tauri_command! {
+/// 回收站会话数（会话页头「回收站 N」）。
+pub async fn client_usage_hidden_count() -> Result<i64, String> {
+    aidog_db::client_usage_hidden_count(aidog_ctx::db()).await
 }
 }
 
