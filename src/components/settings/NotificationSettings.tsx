@@ -268,6 +268,18 @@ export function NotificationSettingsTab({ onEnabledChanged }: { onEnabledChanged
                 title: t("st.notif.events", "Per-hook event triggers"),
                 content: <NotificationEventList perEvent={settings.per_event} disabled={hooksDisabled} onUpdate={updateEvent} />,
               },
+              // 设计稿没有的旧功能收进「…」：端到端测试通知、pi 不支持说明。
+              { key: "test", label: t("notif.test", "Test"), onSelect: () => { void handleTest(); } },
+              {
+                key: "pi",
+                label: t("st.notif.piNote", "About pi"),
+                content: (
+                  <PiUnsupportedNote
+                    reasonKey="pi.unsupportedHooks"
+                    reasonFallback="pi has no config-driven hooks; event handlers live in TypeScript extensions, so aidog cannot inject them for you."
+                  />
+                ),
+              },
             ]}
           />
         }
@@ -284,23 +296,20 @@ export function NotificationSettingsTab({ onEnabledChanged }: { onEnabledChanged
         <div style={dim}>
           <StRow title={t("notif.ttsToggle", "Voice Announcements")} desc={t("notif.ttsToggleDesc", "Read out notification content per type when enabled")}>
             <Switch checked={settings.tts_enabled} onCheckedChange={() => persist(prev => ({ ...prev, tts_enabled: !prev.tts_enabled }))} />
-            {settings.tts_enabled && (
-              <Select value={settings.tts_backend} onValueChange={(v) => persist(prev => ({ ...prev, tts_backend: v as TtsBackend }))}>
-                <SelectTrigger style={{ width: 180 }} aria-label={t("notif.ttsBackendLabel", "TTS Backend")}><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {TTS_BACKENDS.map((b) => (
-                    <SelectItem key={b} value={b}>{ttsBackendLabel(t, b)}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+            <Select value={settings.tts_backend} disabled={!settings.tts_enabled} onValueChange={(v) => persist(prev => ({ ...prev, tts_backend: v as TtsBackend }))}>
+              <SelectTrigger style={{ width: 160 }} aria-label={t("notif.ttsBackendLabel", "TTS Backend")}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {TTS_BACKENDS.map((b) => (
+                  <SelectItem key={b} value={b}>{ttsBackendLabel(t, b)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </StRow>
           {/* 通道独立测试：绕过 dispatch 直接触发某通道，便于诊断（语音后端 / 弹窗权限 / 系统提示音 / 端到端） */}
-          <StRow title={t("notif.testChannels", "Channel test")}>
+          <StRow title={t("notif.testChannels", "Channel test")} desc={t("st.notif.testDesc", "Send one test to each channel to confirm system permissions.")}>
             <Button size="sm" variant="outline" onClick={handleTestTts} disabled={!settings.enabled} title={t("notif.testTtsTip", "Test voice only")}>{t("notif.testTtsLabel", "Voice")}</Button>
             <Button size="sm" variant="outline" onClick={handleTestPopup} disabled={!settings.enabled} title={t("notif.testPopupTip", "Test system popup only")}>{t("notif.testPopupLabel", "Popup")}</Button>
             <Button size="sm" variant="outline" onClick={handleTestBeep} disabled={!settings.enabled} title={t("notif.testBeepTip", "Test system beep only")}>{t("notif.testBeepLabel", "Beep")}</Button>
-            <Button size="sm" variant="outline" onClick={handleTest} disabled={!settings.enabled}>{t("notif.test", "Test")}</Button>
           </StRow>
         </div>
         {/* macOS 授权引导：通知静默不出现时，一键打开系统通知设置允许 aidog。仅 macOS 显示。 */}
@@ -325,10 +334,6 @@ export function NotificationSettingsTab({ onEnabledChanged }: { onEnabledChanged
             aria-label={t("notif.defaultHooksTitle", "Inject Notification Hooks for All Groups by Default")}
           />
         </StRow>
-        <PiUnsupportedNote
-          reasonKey="pi.unsupportedHooks"
-          reasonFallback="pi has no config-driven hooks; event handlers live in TypeScript extensions, so aidog cannot inject them for you."
-        />
       </StSec>
 
       {/* 外部渠道配置（票 03/04） */}

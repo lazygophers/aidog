@@ -368,7 +368,8 @@ describe("Settings GUI mode", () => {
     errSpy.mockRestore();
   });
 
-  it("advanced 归因：commit / pr 输入 → attribution 键写入；清空 → 删键", async () => {
+  it("归因：自定义态 commit / pr 输入 → attribution 键写入；全清空 → 保留空串（= 隐藏署名）", async () => {
+    api.get.mockResolvedValue({ model: "saved", attribution: { commit: "seed", pr: "" } });
     await renderGui();
     const inputs = [screen.getByLabelText("settings.attribution.commit"), screen.getByLabelText("settings.attribution.pr")] as HTMLInputElement[];
     expect(inputs).toHaveLength(2);
@@ -378,7 +379,7 @@ describe("Settings GUI mode", () => {
     expect((api.set.mock.calls.at(-1)![2] as any).attribution.commit).toBe("Lu <lu@x>");
     fireEvent.change(inputs[0], { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "action.save" }));
-    await waitFor(() => expect((api.set.mock.calls.at(-1)![2] as any).attribution).toBeUndefined());
+    await waitFor(() => expect((api.set.mock.calls.at(-1)![2] as any).attribution).toEqual({ commit: "", pr: "" }));
   });
 
   it("load 异常路径（storage 空时回填推荐配置）", async () => {

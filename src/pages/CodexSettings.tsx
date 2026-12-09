@@ -124,9 +124,24 @@ export function CodexSettings() {
     }
   };
 
+  // 设计稿分区顺序：核心模型 / 审批与沙箱 / 推理与详细度 / 模型提供方 / MCP / 终端 …（schema 内顺序不动，这里只重排展示）。
+  const sections = useMemo(() => {
+    const order = ["core", "approval", "reasoning", "providers", "mcp", "tui"];
+    const rank = (id: string) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+    return [...CODEX_SECTIONS].sort((a, b) => rank(a.id) - rank(b.id));
+  }, []);
+
+  // model_provider 候选 = 内置 openai + 配置里 [model_providers] 的 id（含 aidog），当前值不在列表也保留。
+  const providerOptions = useMemo(() => {
+    const mp = config.model_providers;
+    const ids = mp && typeof mp === "object" ? Object.keys(mp as Record<string, unknown>) : [];
+    return Array.from(new Set(["openai", ...ids, ...(typeof config.model_provider === "string" && config.model_provider ? [config.model_provider] : [])]));
+  }, [config.model_providers, config.model_provider]);
+
   const renderSection = (section: (typeof CODEX_SECTIONS)[number]) => (
     <div>
-      {section.fields.map((field) => {
+      {section.fields.map((rawField) => {
+        const field = rawField.key === "model_provider" ? { ...rawField, options: providerOptions } : rawField;
         const hasDefault = Object.prototype.hasOwnProperty.call(recommended, field.key);
         const defaultValue = hasDefault ? recommended[field.key] : undefined;
         return (
@@ -168,7 +183,7 @@ export function CodexSettings() {
         </div>
       ) : (
         <>
-          {CODEX_SECTIONS.map((section, idx) => (
+          {sections.map((section, idx) => (
             <StSec key={section.id} id={section.id} first={idx === 0} title={t(section.labelKey)}>
               {renderSection(section)}
             </StSec>

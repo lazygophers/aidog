@@ -127,7 +127,7 @@ export function ClientUsageSettings() {
                 <small className="mono">{c.dir}</small>
                 <small>
                   {p
-                    ? `${t("clientUsage.importedCalls", "{{n}} calls imported", { n: fmtInt(p.calls) })}${p.lastMs ? ` · ${t("st.cu.lastCall", "last call {{time}}", { time: formatDateTime(p.lastMs) })}` : ""}`
+                    ? `${t("clientUsage.importedCalls", "{{n}} calls imported", { n: fmtInt(p.calls) })} · ${t("st.cu.lastCall", "last call {{time}}", { time: p.lastMs ? formatDateTime(p.lastMs) : "—" })}`
                     : "—"}
                 </small>
               </div>

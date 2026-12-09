@@ -10,6 +10,7 @@
 // 抽自原 ImportExport.tsx L164-696。state / handlers / effects / JSX 全部保留原貌（行为零变更）。
 
 import { useState, useEffect, useRef } from "react";
+import { Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { pickPath } from "../../../services/pathPicker";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -29,7 +30,6 @@ import { SectionIcon } from "../editors";
 import { CcSwitchImportSection } from "../CcSwitchImport";
 import { Sub2ApiImportSection } from "../Sub2ApiImport";
 import { StatChip } from "../../shared/StatChip";
-import type { ColorLevel } from "../../shared/colorScale";
 import {
   ALL_SCOPES,
   SCOPE_ICON,
@@ -57,6 +57,7 @@ import { StNote, StPageHead, StSec } from "../st";
 export function ImportExportTab() {
   const { t } = useTranslation();
   const { reloadFromDB } = useApp();
+  const [showItems, setShowItems] = useState(false);
   const [scopes, setScopes] = useState<Set<ImportExportScope>>(
     new Set<ImportExportScope>(["platform", "group", "group_platform", "setting"]),
   );
@@ -381,19 +382,6 @@ export function ImportExportTab() {
       {/* ── 导出区 ── */}
       <StSec id="export" first title={t("importExport.exportTitle", "Export")} sub={t("importExport.exportDesc", "Select what to export; it is encrypted into a single .aidogx file (key hidden inside, unreadable to humans).")}>
 
-        {/* scope 区头：标题 + 全选/反选 + 选中计数 */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "6px 0" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <TextButton onClick={() => { selectAll(); setExportPreview(null); }}>{t("importExport.selectAll", "Select all")}</TextButton>
-            <TextButton onClick={() => { deselectAll(); setExportPreview(null); }}>{t("importExport.deselectAll", "Deselect all")}</TextButton>
-          </div>
-          <StatChip
-            value={`${selectedCount} / ${ALL_SCOPES.length}`}
-            label={t("importExport.selectedLabel", "selected")}
-            level={(selectedCount > 0 ? "success" : "neutral") as ColorLevel}
-          />
-        </div>
-
         {/* scope 卡片网格：按菜单组聚合（platform/group/group_platform 各自一张卡）。 */}
         <div>
           {scopeCardGroups.map((g) => {
@@ -408,19 +396,21 @@ export function ImportExportTab() {
                   key={g.gid}
                   icon={s.icon}
                   label={t(s.labelKey, s.defaultLabel)}
-                  desc={t(s.descKey, s.defaultDesc)}
+                  desc={(() => { const n = exportPreview ? exportPreview.items.filter((it) => it.scope === s.id).length : null; const d = t(s.descKey, s.defaultDesc); return n == null ? d : `${t("st.ie.count", "{{n}} items", { n })} · ${d}`; })()}
                   selected={allOn}
                   onToggle={() => toggleGroupScopes(g.scopeIds)}
                 />
               );
             }
             const subLabels = g.scopeIds.map((id) => scopeLabel(t, id)).join(" · ");
+            const cnt = (ids: ImportExportScope[]) => (exportPreview ? exportPreview.items.filter((it) => (ids as string[]).includes(it.scope)).length : null);
+            const withCnt = (ids: ImportExportScope[], d: string) => { const n = cnt(ids); return n == null ? d : `${t("st.ie.count", "{{n}} items", { n })} · ${d}`; };
             return (
               <ScopeCard
                 key={g.gid}
                 icon={MENU_GROUP_ICON[g.gid] ?? "folder"}
                 label={menuGroupLabel(t, g.gid)}
-                desc={subLabels}
+                desc={withCnt(g.scopeIds, subLabels)}
                 selected={allOn}
                 indeterminate={someOn}
                 onToggle={() => toggleGroupScopes(g.scopeIds)}
@@ -446,7 +436,7 @@ export function ImportExportTab() {
             {t("importExport.loadingPreview", "Loading…")}
           </div>
         )}
-        {!previewing && exportPreview && exportPreview.items.length > 0 && (
+        {!previewing && exportPreview && exportPreview.items.length > 0 && showItems && (
           <ItemSelector
             items={exportPreview.items}
             selected={exportSelected}
@@ -466,20 +456,28 @@ export function ImportExportTab() {
           </div>
         )}
 
-        <Button variant="default"
-          onClick={handleExport}
-          disabled={exporting || previewing || selectedCount === 0 || (exportPreview !== null && exportSelCount === 0) || (exportPreview === null && scopes.size > 0)}
-          
-          style={{ alignSelf: "flex-end" }}
-        >
-          {exporting
-            ? t("importExport.exporting", "Exporting…")
-            : previewing
-              ? t("importExport.loadingPreview", "Loading…")
-              : exportPreview
-                ? t("importExport.exportN", "Export {{n}} items", { n: exportSelCount })
-                : t("importExport.exportBtn", "Choose path & export")}
-        </Button>
+        <div className="st-exrow">
+          <Button variant="default"
+            onClick={handleExport}
+            data-testid="export-btn"
+            disabled={exporting || previewing || selectedCount === 0 || (exportPreview !== null && exportSelCount === 0) || (exportPreview === null && scopes.size > 0)}
+          >
+            <Upload size={14} aria-hidden />
+            {exporting
+              ? t("importExport.exporting", "Exporting…")
+              : previewing
+                ? t("importExport.loadingPreview", "Loading…")
+                : t("st.ie.exportN", "Choose path and export ({{n}})", { n: selectedCount })}
+          </Button>
+          <span className="st-exlinks">
+            <TextButton onClick={() => { selectAll(); setExportPreview(null); }}>{t("importExport.selectAll", "Select all")}</TextButton>
+            <i aria-hidden>·</i>
+            <TextButton onClick={() => { deselectAll(); setExportPreview(null); }}>{t("importExport.deselectAll", "Deselect all")}</TextButton>
+            {exportPreview && exportPreview.items.length > 0 && (
+              <TextButton onClick={() => setShowItems((v) => !v)}>{t("st.ie.itemize", "Pick items")} ({exportSelCount}/{exportPreview.items.length})</TextButton>
+            )}
+          </span>
+        </div>
 
         {exportMsg && <SuccessPathCard message={exportMsg} />}
       </StSec>
@@ -502,7 +500,7 @@ export function ImportExportTab() {
           <DropZone
             onClick={handlePickFile}
             active={dragActive}
-            title={t("importExport.pickFile", "Pick .aidogx file")}
+            title={isTauri() ? t("st.ie.dropTitle", "Drop an .aidogx file, or click to choose") : t("importExport.pickFile", "Pick .aidogx file")}
             hint={isTauri()
               ? t("importExport.dropHint", "Auto-decrypt · Skills auto-install")
               : t("importExport.pickHintBrowser", "Click to type the full path to your .aidogx (with completion) · auto-decrypt · skills auto-installed")}

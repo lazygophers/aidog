@@ -295,10 +295,9 @@ describe("TrayConfigTab 骨架与预览（票 01）", () => {
     expect(view.getByTestId("tray-segment-today_usage:tokens").textContent).toContain("1240000 tok");
   });
 
-  it("页头计数反映已装载段数，不再有 /N 上限", async () => {
+  it("装载槽区计数 = 已装载段数 / 可选段总数（J3 稿「5 / 8 段」）", async () => {
     const view = await renderTab();
-    expect(view.getByTestId("tray-count").textContent).toContain("2");
-    expect(view.getByTestId("tray-count").textContent).not.toContain("/");
+    expect(view.getByTestId("tray-count").textContent).toMatch(/^2 \/ \d+/);
   });
 
   it("装载槽 = 已装 N 段 + 1 个尾部空槽：已装载槽显示段值，空槽标 empty", async () => {
@@ -308,6 +307,22 @@ describe("TrayConfigTab 骨架与预览（票 01）", () => {
     expect(view.getByTestId("tray-slot-1").getAttribute("data-state")).toBe("filled");
     expect(view.getByTestId("tray-slot-2").getAttribute("data-state")).toBe("empty");
     expect(view.queryByTestId("tray-slot-3")).toBeNull();
+  });
+
+  it("点击槽 = 选中编辑：该槽 data-selected 置位并展开编辑段；点 × 移除该槽（R6）", async () => {
+    const view = await renderTab();
+    expect(view.getByTestId("tray-slot-0").getAttribute("data-selected")).toBeNull();
+    fireEvent.click(view.getByTestId("tray-slot-0"));
+    expect(view.getByTestId("tray-slot-0").getAttribute("data-selected")).toBe("true");
+    expect(view.getByTestId("tray-editor")).toBeTruthy();
+    fireEvent.click(view.getByTestId("tray-slot-remove-1"));
+    expect(view.getByTestId("tray-slot-1").getAttribute("data-state")).toBe("empty");
+  });
+
+  it("深色与浅色两条菜单栏预览：第二条不重复 testid", async () => {
+    const view = await renderTab();
+    expect(view.getByTestId("tray-menubar").className).toContain("dark");
+    expect(view.getByTestId("tray-menubar-light").className).toContain("light");
   });
 
   it("装入一段后槽数 +1（始终保留尾部空槽）", async () => {
@@ -579,9 +594,8 @@ describe("段编辑面板（票 03）", () => {
     expect(view.queryByTestId("tray-edit-reset-format")).toBeNull();
     fireEvent.click(view.getByTestId("tray-edit-metric-reset_at:five_hour"));
     fireEvent.click(view.getByTestId("tray-edit-metric-reset_time:five_hour"));
-    const sel = view.getByTestId("tray-edit-reset-format") as HTMLSelectElement;
-    expect(sel.value).toBe("cn");
-    fireEvent.change(sel, { target: { value: "clock" } });
+    expect(view.getByTestId("tray-edit-reset-format-cn").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(view.getByTestId("tray-edit-reset-format-clock"));
     const sent = api.set.mock.calls.at(-1)![0];
     expect(sent.items.find((i: TrayItem) => segmentKey(i) === "platform:7").reset_format).toBe("clock");
     expect(sent.items.find((i: TrayItem) => segmentKey(i) === "platform:7").metrics).toEqual(["reset_time:five_hour"]);
