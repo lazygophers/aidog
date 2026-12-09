@@ -73,7 +73,8 @@ describe("Home 渲染", () => {
   it("着色标题 / 读数与环比 / 最近请求恰 5 行含状态与耗时 / 节律格 168 个 + 小时刻度", async () => {
     render(<Home onNavigate={vi.fn()} />);
     await waitFor(() => expect(screen.getAllByTestId("home-recent-row")).toHaveLength(5));
-    await waitFor(() => expect(screen.getByTestId("home-read-tokens").textContent).toContain("130"));
+    await waitFor(() => expect(screen.getByTestId("home-read-rpm")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("home-read-tpm").textContent).toContain("2"));
     await waitFor(() => expect(screen.getByTestId("home-read-clients").textContent).toContain("2"));
     const hero = screen.getByTestId("home-hero-text");
     expect(hero.textContent).not.toMatch(/[\u0001\u0002]/);
@@ -111,14 +112,16 @@ describe("Home 渲染", () => {
     await waitFor(() => expect(screen.getAllByTestId("home-alert-other")).toHaveLength(1));
   });
 
-  it("环比：今日 130 token 对昨日同时段 100 → ↑ 30.0%；费用同降为绿色", async () => {
+  it("今日 Token 数改显在花费卡；hero 读数由 RPM / TPM 取代（无环比）", async () => {
     vi.spyOn(statsApi, "query").mockImplementation(async (q: { end: number }) => (q.end < Date.now() - 3600_000 * 20
       ? statsResult({ overview: { total_requests: 1, success_rate: 100, total_input_tokens: 100, total_output_tokens: 0, total_cache_tokens: 0, cache_rate: 0, avg_duration_ms: 1, total_cost: 1 } })
       : statsResult({ buckets: [bucket(1, 0.2, 50)] })) as never);
     render(<Home onNavigate={vi.fn()} />);
-    await waitFor(() => expect(screen.getByTestId("home-delta-tokens").textContent).toBe("↑ 30.0%"));
-    expect(screen.getByTestId("home-delta-cost").textContent).toBe("↓ 50.0%");
-    expect(screen.getByTestId("home-delta-cost").className).toBe("");
+    await waitFor(() => expect(screen.getByTestId("home-strip").textContent).toContain("130"));
+    expect(screen.queryByTestId("home-read-tokens")).toBeNull();
+    expect(screen.queryByTestId("home-read-cost")).toBeNull();
+    expect(screen.getByTestId("home-read-rpm")).toBeTruthy();
+    expect(screen.getByTestId("home-read-tpm")).toBeTruthy();
   });
 
   it("额度同心环取各平台最紧张窗口；预算 = 每日美元手动预算之和；提醒胶囊含限频与额度", async () => {

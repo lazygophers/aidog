@@ -211,7 +211,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   useBalanceCurrencies();
   const { t, i18n } = useTranslation();
   const [today, setToday] = useState<TodayStats | null>(null);
-  const [prev, setPrev] = useState<StatsOverview | null>(null);
+  const [, setPrev] = useState<StatsOverview | null>(null);
   const [todayBuckets, setTodayBuckets] = useState<StatsBucket[]>([]);
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [quota, setQuota] = useState<PlatformQuota[]>([]);
@@ -222,6 +222,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [dailyBudgetSetting, setDailyBudgetSetting] = useState<number | null>(null);
   const [ttft, setTtft] = useState<number | null>(null);
+  const [perMin, setPerMin] = useState<{ rpm: number; tpm: number }>({ rpm: 0, tpm: 0 });
   const [clientCounts, setClientCounts] = useState<{ cur: number; prev: number }>({ cur: 0, prev: 0 });
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState(() => Date.now());
@@ -246,6 +247,13 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
           setTtft(r.ttft_p50_ms ?? null);
           setClientCounts(c => ({ ...c, cur: r.available_clients?.length ?? 0 }));
         }).catch(() => { setTodayBuckets([]); setTtft(null); }),
+      // RPM / TPM：最近 60 分钟 minute 桶求和 ÷ 60
+      statsApi.query({ start: now.getTime() - 60 * 60 * 1000, end: now.getTime(), granularity: "minute" })
+        .then(r => {
+          const reqs = r.buckets.reduce((s, b) => s + b.total_requests, 0);
+          const toks = r.buckets.reduce((s, b) => s + b.input_tokens + b.output_tokens + b.cache_tokens, 0);
+          setPerMin({ rpm: reqs / 60, tpm: toks / 60 });
+        }).catch(() => setPerMin({ rpm: 0, tpm: 0 })),
       // 昨日同时段（00:00 → 当前时刻 - 24h）：环比基准，与统计页上一周期同口径
       statsApi.query({ start: todayStart - DAY_MS, end: now.getTime() - DAY_MS, granularity: "hourly" })
         .then(r => { setPrev(r.overview ?? null); setClientCounts(c => ({ ...c, prev: r.available_clients?.length ?? 0 })); }).catch(() => setPrev(null)),
@@ -275,7 +283,6 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   const rate = totToday > 0 ? (okToday / totToday) * 100 : 0;
   const clients = new Set(flowRows.map(r => r.client).filter(Boolean)).size;
   const hasToday = !!today && (today.total_requests > 0 || today.cost > 0 || today.tokens > 0);
-  const prevTokens = prev ? prev.total_input_tokens + prev.total_output_tokens + prev.total_cache_tokens : 0;
   const nowMs = updatedAt;
 
   // 限频冷却：429 且冷却未结束的平台（按平台去重，取最晚结束时刻）
@@ -376,11 +383,11 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
           </div>
         </div>
         <div className="hm-ro" data-testid="home-readings">
-          <Reading id="tokens" name={t("home.tokens", "Token")} delta={mkDelta(today?.tokens ?? 0, prevTokens)} title={t("home.vsYesterday", "vs same time yesterday")}>
-            {hasToday ? <Num v={today!.tokens} fmt={n => formatNumber(Math.round(n))} /> : "--"}
+          <Reading id="rpm" name={t("home.rpm", "RPM")}>
+            <Num v={perMin.rpm} fmt={n => formatNumber(Math.round(n))} />
           </Reading>
-          <Reading id="cost" name={t("home.todayCost", "Today's spend")} delta={mkDelta(cost, prev?.total_cost ?? 0, true)} title={t("home.vsYesterday", "vs same time yesterday")}>
-            {hasToday ? <Num v={cost} fmt={formatMoney} /> : "--"}
+          <Reading id="tpm" name={t("home.tpm", "TPM")}>
+            <Num v={perMin.tpm} fmt={n => formatNumber(Math.round(n))} />
           </Reading>
           <Reading id="clients" name={t("home.activeClients", "Active clients")} delta={mkDelta(clientCounts.cur, clientCounts.prev)} deltaNone title={t("home.vsYesterday", "vs same time yesterday")}>
             <Num v={clients} fmt={n => String(Math.round(n))} />
@@ -404,6 +411,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
               <div className="big">{hasToday ? <Num v={cost} fmt={formatMoney} /> : "--"}</div>
               <div className="sb">
                 {[
+                  hasToday ? `${t("home.tokens", "Token")} ${formatNumber(Math.round(today.tokens))}` : null,
                   dailyBudget > 0 ? t("home.budgetUsed", { pct: formatPercent(Math.min(999, (cost / dailyBudget) * 100)) }) : null,
                   projected != null ? t("home.budgetProjected", { v: formatMoney(projected) }) : null,
                   totalBalance > 0 ? `${t("home.totalBalance", "Total Balance")} ${formatMoney(totalBalance)}` : null,

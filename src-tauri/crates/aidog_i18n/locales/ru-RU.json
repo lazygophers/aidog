@@ -751,6 +751,8 @@
   "home.statusStopped": "Остановлен",
   "home.statusUnknown": "Неизвестно",
   "home.tokens": "Токены",
+  "home.rpm": "RPM",
+  "home.tpm": "TPM",
   "home.totalBalance": "Общий баланс",
   "home.hero": "Сегодня переслано {{requests}} запросов, успешность {{rate}}, онлайн {{online}} платформ.",
   "home.heroLimited": "Сегодня переслано {{requests}} запросов, успешность {{rate}}, онлайн {{online}} платформ, {{limited}} — ограничение частоты, остывание.",

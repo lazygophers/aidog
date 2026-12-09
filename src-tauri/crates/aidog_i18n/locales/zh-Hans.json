@@ -751,6 +751,8 @@
   "home.statusStopped": "已停止",
   "home.statusUnknown": "未知",
   "home.tokens": "Token",
+  "home.rpm": "RPM",
+  "home.tpm": "TPM",
   "home.totalBalance": "总余额",
   "home.hero": "今天已转发{{requests}}次请求，成功率{{rate}}，{{online}}个平台在线。",
   "home.heroLimited": "今天已转发{{requests}}次请求，成功率{{rate}}，{{online}}个平台在线，{{limited}}限频冷却中。",

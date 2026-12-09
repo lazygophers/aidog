@@ -751,6 +751,8 @@
   "home.statusStopped": "Gestoppt",
   "home.statusUnknown": "Unbekannt",
   "home.tokens": "Tokens",
+  "home.rpm": "RPM",
+  "home.tpm": "TPM",
   "home.totalBalance": "Gesamtguthaben",
   "home.hero": "Heute {{requests}} Anfragen weitergeleitet, Erfolgsquote {{rate}}, {{online}} Plattformen online.",
   "home.heroLimited": "Heute {{requests}} Anfragen weitergeleitet, Erfolgsquote {{rate}}, {{online}} Plattformen online, {{limited}} im Ratenlimit-Cooldown.",

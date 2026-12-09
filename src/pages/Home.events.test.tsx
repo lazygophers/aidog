@@ -33,8 +33,8 @@ describe("Home · proxy-log-updated 刷新范围", () => {
     await waitFor(() => expect(groupFlowApi.flow).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(proxyLogApi.listFiltered).toHaveBeenCalledTimes(2));
     expect(trayConfigApi.todayStats).toHaveBeenCalledTimes(2);
-    // 今日 + 昨日同时段随事件重拉（2×2），28 天节律只在挂载时拉一次（+1）
-    expect(statsApi.query).toHaveBeenCalledTimes(5);
+    // 今日 + 昨日同时段 + RPM/TPM 分钟桶随事件重拉（3×2），28 天节律只在挂载时拉一次（+1）
+    expect(statsApi.query).toHaveBeenCalledTimes(7);
     // 平台余额（est_balance_remaining）靠此事件刷新，保留
     expect(platformApi.list).toHaveBeenCalledTimes(2);
   });

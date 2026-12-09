@@ -751,6 +751,8 @@
   "home.statusStopped": "Stopped",
   "home.statusUnknown": "Unknown",
   "home.tokens": "Tokens",
+  "home.rpm": "RPM",
+  "home.tpm": "TPM",
   "home.totalBalance": "Total Balance",
   "home.hero": "Forwarded {{requests}} requests today, {{rate}} success rate, {{online}} platforms online.",
   "home.heroLimited": "Forwarded {{requests}} requests today, {{rate}} success rate, {{online}} platforms online, {{limited}} rate-limited and cooling down.",
