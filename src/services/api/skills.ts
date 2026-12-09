@@ -1,7 +1,7 @@
 // skills.ts — 从 services/api.ts 拆出（arch-redesign）；纯移动，零逻辑变更。
 
 import { invoke } from "../transport";
-import type { SkillAgent, SkillScope, SkillsEnv, CatalogEntry, SkillsOpResult, SkillDetail, SkillFileContent, CachedSkills } from "./types";
+import type { SkillsUpdateCheck, SkillAgent, SkillScope, SkillsEnv, CatalogEntry, SkillsOpResult, SkillDetail, SkillFileContent, CachedSkills } from "./types";
 
 export const skillsApi = {
   /** 探测 npx / node 环境。 */
@@ -41,6 +41,9 @@ export const skillsApi = {
   /** 更新已装 skills。 */
   update: (scope: SkillScope) =>
     invoke<SkillsOpResult>("skills_update", { scope }),
+  /** 检查可更新项（npx skills check，只读、联网、较慢）。 */
+  checkUpdates: (scope: SkillScope) =>
+    invoke<SkillsUpdateCheck>("skills_check_updates", { scope }),
   /** 一键卸载当前 scope 所有平台所有 skills（破坏性）。 */
   uninstallAll: (scope: SkillScope) =>
     invoke<SkillsOpResult>("skills_uninstall_all", { scope }),

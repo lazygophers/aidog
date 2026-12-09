@@ -192,7 +192,7 @@ export function useSkillsData() {
 
   // 统计：总计 + 每 agent 启用数（从已装列表派生，随列表刷新）。
   const total = installed.length;
-  const agentCounts: Record<SkillAgent, number> = {
+  const agentCounts: Partial<Record<SkillAgent, number>> = {
     claude: installed.filter((s) => s.enabled_agents.includes("claude")).length,
     codex: installed.filter((s) => s.enabled_agents.includes("codex")).length,
   };

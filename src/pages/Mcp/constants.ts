@@ -3,7 +3,7 @@ import claudeIcon from "../../assets/platforms/claude_code.svg";
 import codexIcon from "../../assets/platforms/openai.svg";
 
 export const AGENTS: McpAgentSlug[] = ["claude-code", "codex"];
-export const AGENT_ICONS: Record<McpAgentSlug, string> = {
+export const AGENT_ICONS: Partial<Record<McpAgentSlug, string>> = {
   "claude-code": claudeIcon,
   codex: codexIcon,
 };

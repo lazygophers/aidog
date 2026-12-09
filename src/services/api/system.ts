@@ -1,7 +1,7 @@
 // system.ts — 从 services/api.ts 拆出（arch-redesign）；纯移动，零逻辑变更。
 
 import { invoke } from "../transport";
-import type { AppLogSettings, ScriptExecutor, DbCompactResult, AboutInfo, CliTool, CliToolStatus, CliConflict, AgentUpdateStatus, AgentUpdateResult } from "./types";
+import type { AppLogSettings, ScriptExecutor, DbCompactResult, AboutInfo, CliTool, CliToolStatus, CliConflict, AgentUpdateStatus, AgentUpdateResult, SettingsOverview, UpdateSettingsInfo } from "./types";
 
 export const scriptExecutorApi = {
   /** 检测 uv 是否可用（true=已安装）。 */
@@ -46,6 +46,16 @@ export const dbApi = {
 
 // ─── CLI 集成联动开关 ──────────────────────────
 
+
+export const settingsOverviewApi = {
+  /** 设置总览：代理状态 / 自动更新 / 备份 / Claude 偏离数 / 各类计数 / 未读通知 / 日预算，一次取全。 */
+  get: () => invoke<SettingsOverview>("settings_overview"),
+};
+
+export const updateSettingsApi = {
+  /** 自动检查开关 + 应用 / 内核引擎版本 + 上次检查时刻 + 待处理新版本。 */
+  get: () => invoke<UpdateSettingsInfo>("update_settings_get"),
+};
 
 export const aboutApi = {
   /** 读取应用 / 运行时 / 系统 / 构建版本信息。 */

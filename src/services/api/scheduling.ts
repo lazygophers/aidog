@@ -1,7 +1,7 @@
 // scheduling.ts — 从 services/api.ts 拆出（arch-redesign）；纯移动，零逻辑变更。
 
 import { invoke } from "../transport";
-import type { MiddlewareRule, CreateMiddlewareRule, UpdateMiddlewareRule, MiddlewareSettings, MiddlewareBudgetStatus, MiddlewareTryResult, SchedulingBreakerSettings } from "./types";
+import type { MiddlewareRule, CreateMiddlewareRule, UpdateMiddlewareRule, MiddlewareSettings, MiddlewareBudgetStatus, MiddlewareTryResult, MiddlewareStats, MiddlewareRuleHit, SchedulingBreakerSettings } from "./types";
 
 export type RedactionPage = {
   mappings: { id: number; placeholder: string; original: string; last_used_at: number; expires_at: number }[];
@@ -34,6 +34,10 @@ export const middlewareApi = {
     invoke<void>("middleware_settings_set", { settings }),
   /** 试一试：样例文本按当前启用的全部请求侧规则依次执行（与转发同一引擎），返回替换后文本 / 命中规则名 / 还原后文本。 */
   tryRun: (text: string) => invoke<MiddlewareTryResult>("middleware_try", { text }),
+  /** 本月命中 / 拦截 / 有效占位符读数。 */
+  stats: () => invoke<MiddlewareStats>("middleware_stats"),
+  /** 各规则本月命中数（没命中过的规则不在列表里）。 */
+  ruleHits: () => invoke<MiddlewareRuleHit[]>("middleware_rule_hits"),
 };
 
 // ─── Scheduling & Breaker Settings ─────────────────────────
