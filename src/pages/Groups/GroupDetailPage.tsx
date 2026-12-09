@@ -108,6 +108,8 @@ function MembersCard(props: {
   t: TFunction;
   onEditPlatform: (p: Platform) => void;
   onSetLevelPriority?: (pid: number, v: number) => void;
+  /** 展开面板「高峰期禁用」开关（同列表页 onSetDisableDuringPeak）。 */
+  onSetDisableDuringPeak?: (p: Platform, next: boolean) => Promise<void> | void;
   onDeleteMapping: (groupId: number, index: number) => void;
   onAddPlatform?: () => void;
   /** 成员行「删除平台…」→ 父级删/移出确认 modal（列表页 actions.onDelete 同语义）。 */
@@ -286,6 +288,7 @@ function MembersCard(props: {
                 onQuickTest={(pp) => props.cardService.onQuickTest(pp)}
                 onCustomTest={(pp) => props.cardService.onCustomTest(pp)}
                 onDelete={(id) => props.onDeletePlatform?.(id)}
+                onSetDisableDuringPeak={props.onSetDisableDuringPeak}
                 levelPriority={gp?.level_priority}
                 onLevelPriorityChange={gp != null && props.onSetLevelPriority ? (v) => props.onSetLevelPriority!(p.id, v) : undefined}
                 t={t}
@@ -354,6 +357,7 @@ export function GroupDetailPage(props: {
   onTestGroup: (group: GroupDetail["group"], gps: GroupDetail["platforms"]) => void;
   onEditPlatform: (p: Platform) => void;
   onSetLevelPriority: (groupId: number, pid: number, v: number) => void;
+  onSetDisableDuringPeak?: (p: Platform, next: boolean) => Promise<void> | void;
   onDeleteMapping: (groupId: number, index: number) => void;
   onAddPlatform?: () => void;
   /** 成员行「删除平台…」→ 父级删/移出确认 modal（列表页 actions.onDelete 同语义）。 */
@@ -449,6 +453,7 @@ export function GroupDetailPage(props: {
             onBatchMoveGroup={props.onBatchMoveGroup}
             batchDoneSignal={props.batchDoneSignal}
             onSetLevelPriority={(pid, v) => props.onSetLevelPriority(group.id, pid, v)}
+            onSetDisableDuringPeak={props.onSetDisableDuringPeak}
             onMemberPointerDown={props.onMemberPointerDown}
             memberDropIndicator={props.memberDropIndicator}
           />

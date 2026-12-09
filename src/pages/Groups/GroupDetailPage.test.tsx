@@ -171,6 +171,19 @@ describe("GroupDetailPage — 观测台三栏", () => {
   });
 });
 
+describe("GroupDetailPage — 展开面板高峰期禁用开关", () => {
+  it("传 onSetDisableDuringPeak 时点开关 → 以 (平台, 取反值) 回调", () => {
+    vi.mocked(groupFlowApi.daily!).mockResolvedValue([]);
+    const onSetDisableDuringPeak = vi.fn();
+    render(<GroupDetailPage {...baseProps} onSetDisableDuringPeak={onSetDisableDuringPeak} />);
+    fireEvent.click(document.querySelector('[data-plat-id="1"] [data-testid="row-chevron"]')!);
+    const sw = document.querySelector('[data-plat-id="1"] [data-testid="row-detail-peak-switch"]') as HTMLButtonElement;
+    expect(sw.disabled).toBe(false);
+    fireEvent.click(sw);
+    expect(onSetDisableDuringPeak).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), true);
+  });
+});
+
 describe("GroupDetailPage — 成员行拖拽把手", () => {
   it("传 onMemberPointerDown 时渲染把手，pointerDown 冒 pid/gid", () => {
     vi.mocked(groupFlowApi.daily!).mockResolvedValue([]);
