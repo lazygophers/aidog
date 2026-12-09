@@ -906,7 +906,7 @@ export function TrayConfigTab() {
     [t("tray.catSeparator", "Separator"), options.filter((o) => o.key.startsWith("separator:"))],
   ];
 
-  // 预览条：深色 / 浅色菜单栏各一条（J3 稿）。深浅由 .tp-bar.dark / .light 覆盖 --mb-*，段颜色仍走 var(--mb-*) token；
+  // 预览条：深色 / 浅色菜单栏各一条（J3 稿）。深浅由 .tp-bar.dark / .light 覆盖 --mb-*，段颜色仍走 --mb-* 系列 token；
   // 测试与 testid 只挂在第一条（跟随 tray-menubar），第二条加 -light 后缀避免重复。
   const renderBar = (variant: "dark" | "light") => {
     const main = variant === "dark";
