@@ -115,7 +115,7 @@ export type SearxController = {
 function SourceStat({ stat, id }: { stat?: SearchSourceStat; id: string }) {
   const has = !!stat && stat.calls_7d > 0 && stat.hit_rate_7d != null;
   return (
-    <span className="tl-hint num" data-testid={`tools-src-stat-${id}`} data-calls={stat?.calls_7d ?? 0}>
+    <span className="tl-hint num" style={{ whiteSpace: "nowrap" }} data-testid={`tools-src-stat-${id}`} data-calls={stat?.calls_7d ?? 0}>
       {has ? `${+(stat.hit_rate_7d! * 100).toFixed(1)}%${stat.p50_ms != null ? ` · ${stat.p50_ms} ms` : ""}` : "—"}
     </span>
   );

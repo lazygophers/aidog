@@ -150,7 +150,7 @@ export function Variables() {
         <div className="vl" />
         <div className="r">
           <SectionHead title={t("variables.previewTitle", "Write preview")} hint={t("variables.previewHint", "Written on save")} />
-          <div className="hint" style={{ marginBottom: 8 }}>~/.claude/settings.json</div>
+          <div className="hint" dir="ltr" style={{ marginBottom: 8 }}>~/.claude/settings.json</div>
           <pre className="wb-code" dir="ltr" data-testid="variables-preview"><span className="jc">{"// ~/.claude/settings.json\n"}</span><JsonView text={preview} /></pre>
           {invalidCount > 0 && <div className="wb-box wr" role="status">{t("variables.invalidBox", "{{count}} invalid variable name(s); fix before saving. They are skipped in the preview.", { count: invalidCount })}</div>}
           <div className="wb-box nt">{t("variables.maskBox", "Token-like variables are masked by default. ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN managed by AiDog come from Groups and are not edited here.")}</div>
