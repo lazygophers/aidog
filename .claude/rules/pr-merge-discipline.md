@@ -43,5 +43,5 @@
 
 - 本地判据照 §5 READY 三件 + 检查与基线 diff 零新增、偶发失败单跑定性（parallel-implement.md §10 / §17）；合并命令绑 `--match-head-commit <完整SHA>`。
 - admin 跳过 secret-scan 必需检查：当轮回报必须披露；改动含凭据敏感面时先本地跑 gitleaks 区间扫描。
-- 批量合并逐 PR 核对 master 包含改动（CLAUDE.md「开发完成」条），合并完当场清 worktree 与分支。
+- 批量合并逐 PR 核对 master 包含改动（AGENTS.md「开发完成」条），合并完当场清 worktree 与分支。
 - 直推 master 同样绕过必需检查，GitHub 侧标记 bypassed。当轮回报披露「直推绕过必需检查，以本地检查 `EXIT` 补位」，同轮启动后台 `gh run watch <run-id> --exit-status` 确认该提交的 CI 结论并回报。工作流只挂 `pull_request` 触发时直推没有 run，结论写「CI 零覆盖」而非「bypassed」（本仓 `build-test.yml` 的 push 触发已移除）。

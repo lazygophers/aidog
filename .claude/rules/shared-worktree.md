@@ -42,7 +42,7 @@
 
 agent 的 Bash 驱动不了交互式 `git add -p`；用 patch 过滤等价替代：
 
-1. `git diff -U1 -- <文件> > .tmp/<任务名>/sel.patch`；默认 `-U3` 的 hunk 合并把他人相邻改动卷进同一 hunk，超长行文件（一行即一整段，如本项目 CLAUDE.md）无法分离——`-U1` 缩小合并半径；
+1. `git diff -U1 -- <文件> > .tmp/<任务名>/sel.patch`；默认 `-U3` 的 hunk 合并把他人相邻改动卷进同一 hunk，超长行文件（一行即一整段，如本项目 AGENTS.md）无法分离——`-U1` 缩小合并半径；
 2. 过滤脚本（python / node，**写入成文件再跑**）按 hunk 头 `@@` 只保留自己的 hunk；
 3. patch 文件必须以换行结尾——缺结尾换行 `git apply` 报 `corrupt patch`（过滤脚本补结尾换行）；
 4. `git apply --cached --check` → `git apply --cached` → `git diff --cached` 逐行核对暂存面 == 想提交的内容 → 不带 pathspec 的 `git commit`；
@@ -60,7 +60,7 @@ agent 的 Bash 驱动不了交互式 `git add -p`；用 patch 过滤等价替代
 
 ## 后台 agent 的提交边界
 
-- **取证型 agent 只产报告，不写数据文件、不 commit。** 项目 CLAUDE.md 的自动 commit 授权属于主会话**已复核**的改动，不随任务派生继承给 agent。
+- **取证型 agent 只产报告，不写数据文件、不 commit。** 项目 AGENTS.md 的自动 commit 授权属于主会话**已复核**的改动，不随任务派生继承给 agent。
 - 派 agent 时主会话写明边界：只读取证 → 报告回传；需要落库的值由主会话采信后自己写。
 - agent 报告里标「存疑 / 需定案 / 非官方源」的值不得出现在任何 commit 里——commit message 自己写着 `architectural limit` 的值，就是没被采信的值。
 - agent 填入数据的任何外部 slug / URL（registry `logo_url` 的 simpleicons slug、`source_urls` 等），主会话采信前 curl 一次可达（`known_simpleicons_slugs_are_valid` 白名单测试补充检查）。
@@ -194,7 +194,7 @@ PR 分支同此：**从 `origin/master` 开分支，不从本地 HEAD**（本地
 GitHub issue 的开发不受文首「尽可能不要 worktree」约束，一 issue 一 worktree 一 PR：
 
 1. 分支从 `origin/master` 开，命名 `issue-<编号>-<短slug>`；worktree 路径 `<仓库根>/.worktrees/issue-<编号>-<短slug>`。建/删/查走 `/usr/bin/git` 直跑（见「rtk 包装」节），建完 `rev-parse --show-toplevel` 验一次。
-2. push 该分支到 origin + 创建 PR 永久授权（CLAUDE.md git 授权条）；push 前核 `git rev-list --count origin/master..<分支>` 只含本 issue 提交（「推送只走 origin」节的快进检查照跑）。master 与非 issue 分支不在授权内。
+2. push 该分支到 origin + 创建 PR 永久授权（AGENTS.md git 授权条）；push 前核 `git rev-list --count origin/master..<分支>` 只含本 issue 提交（「推送只走 origin」节的快进检查照跑）。master 与非 issue 分支不在授权内。
 3. PR 仅在该 issue 验收标准全部满足后创建；PR 合并（验收满足后）无需逐次确认，合并回 master 在主仓做，照「共享 checkout 合回 master」节只挪指针、不动工作区脏文件。
 4. 多 issue 并行时，每个 worktree 使用自己的 `<worktree>/target`，无需等待其他 worktree 的 cargo；构建前检查磁盘余量（见「构建目录」节）。
 5. PR 合入或废弃后清理 worktree 与分支（全局 `~/.claude/rules/worktree/git-worktree.md`「分支合入或废弃后清理」）。删本地分支前核已合入：`git merge-base --is-ancestor <分支> origin/master` 退出码 0 直接删；未合入的逐分支查处置记录（issue 关闭 / 废弃定案）后再删，删前把分支 tip sha 记进账本作恢复锚。
@@ -222,7 +222,7 @@ GitHub issue 的开发不受文首「尽可能不要 worktree」约束，一 iss
 
 共享环境里 worktree 不是私有保险箱：清理方按「分支已合并/已推远端」判定可删，不会知道有 agent 正在做活，未提交的全部工作会随删除丢失。
 
-- **worktree 内工作跨轮次存在（预计多轮、要等 review / 合并）时，阶段性成果尽早 commit 到 worktree 分支**：每完成一个可验证单元（编译过 + 相关测试通过）就 commit 一次；implementer 回报「完成」前的最后一步是 commit。项目 CLAUDE.md 自动 commit 授权覆盖 worktree 分支，push 禁令不变。
+- **worktree 内工作跨轮次存在（预计多轮、要等 review / 合并）时，阶段性成果尽早 commit 到 worktree 分支**：每完成一个可验证单元（编译过 + 相关测试通过）就 commit 一次；implementer 回报「完成」前的最后一步是 commit。项目 AGENTS.md 自动 commit 授权覆盖 worktree 分支，push 禁令不变。
 - **清理 worktree 前核对在途**：`git -C <worktree> status --short` 非空（有未提交改动）或分支未合入 master 就不删，回报主会话裁决；清理由 AI 执行时同样适用，禁 `worktree remove --force` 硬闯脏 worktree。
 - **被删后恢复**：远端分支完好时 `git fetch origin && /usr/bin/git worktree add <路径> origin/<分支>` 重建，再重放丢失的未提交部分；本地分支还在时直接 `worktree add <路径> <分支>`。
 
@@ -242,7 +242,7 @@ GitHub issue 的开发不受文首「尽可能不要 worktree」约束，一 iss
 
 ## 规则与派发 prompt 引用代码写 `file::symbol`，不写行号
 
-CLAUDE.md / `.claude/rules/` / 派发 prompt 里引用代码位置一律写 `file::symbol`（如 `gateway/proxy/forward.rs::forward_attempt`），不写行号：行号随重构漂移（rules 审计轮抽查 11 处 8 处已漂移），符号稳定且改名时可 grep 全量更新。行号只在必须按行定位时写（如 `sed -i` 按行恢复）。
+AGENTS.md / `.claude/rules/` / 派发 prompt 里引用代码位置一律写 `file::symbol`（如 `gateway/proxy/forward.rs::forward_attempt`），不写行号：行号随重构漂移（rules 审计轮抽查 11 处 8 处已漂移），符号稳定且改名时可 grep 全量更新。行号只在必须按行定位时写（如 `sed -i` 按行恢复）。
 
 ## commit message 里的计数取自命令输出
 

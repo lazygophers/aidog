@@ -99,9 +99,9 @@ research agent 可能只有 web 读取类工具（无 Bash/Edit/Write），「�
 
 ## 14. 调研报告的存在性判断必须 grep 代码
 
-对比调研报告称「aidog 缺 Gemini 协议」，实现票开工审计发现 Protocol 枚举、converter、registry 条目全在——报告取协议清单来自 CLAUDE.md 文档的协议列表，「文档清单里没有」不等于「代码里没有」。
+对比调研报告称「aidog 缺 Gemini 协议」，实现票开工审计发现 Protocol 枚举、converter、registry 条目全在——报告取协议清单来自 AGENTS.md 文档的协议列表，「文档清单里没有」不等于「代码里没有」。
 
-- 「项目缺 / 没有功能 X」的存在性判断，真值源是代码与 registry 数据（grep 枚举 / converter / `src-tauri/defaults/registry/`），不是任何文档（含 CLAUDE.md / GLOSSARY.md）——文档滞后于代码是常态。
+- 「项目缺 / 没有功能 X」的存在性判断，真值源是代码与 registry 数据（grep 枚举 / converter / `src-tauri/defaults/registry/`），不是任何文档（含 AGENTS.md / GLOSSARY.md）——文档滞后于代码是常态。
 - 与 §8 分工：§8 管「选项里引用先例要真读过那段代码」；本条管「调研报告对功能有无下结论前要 grep 过代码再写」。
 - 被误判的功能进实现段时，实现票开工先审计存在性再动手（零改动结票是正确结束，不是浪费：误判在调研段拦下比在代码里发现便宜）。
 

@@ -40,6 +40,6 @@ oha -z 60s -c 50 --no-tui -m POST -T application/json -H 'x-api-key: perf-conv' 
 ## 注意
 
 - 日志：`/tmp/aidog-perf-<id>/{kernel,mock}.log`；隔离库 `/tmp/aidog-perf-<id>/.aidog/{aidog,platform,log}.db`。
-- proxy_log 分组列是 `group_key`（不是 CLAUDE.md 里写的 `group_name`）。
+- proxy_log 分组列是 `group_key`（不是 AGENTS.md 里写的 `group_name`）。
 - 内核启动会写 `$HOME/.claude*`、`.codex`、`.pi`（已被隔离到 /tmp），并每小时尝试 registry 联网同步、跑定时备份——测 CPU 时是背景噪声。
 - 每个请求结束都会触发一次余额校准 `calibrate_from_quota`（即使 quota_source=manual），对本地 base_url 立即报 `Unsupported base_url` 返回、不联网；审计第 2 条的 TLS / 403 成本在此环境**复现不出来**。

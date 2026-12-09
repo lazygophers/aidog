@@ -3,7 +3,7 @@
 ## 配色验证
 
 1. 两次读代码得到的配色推断相互矛盾时，改用浏览器测量。`yarn dev` 启动 Vite，用 Playwright `chromium.launch({ channel: "chrome" })` 打开页面。分别触发选中和键盘高亮，读取 `getComputedStyle(el).backgroundColor` 和 `color`，深色和浅色各一次。
-2. Playwright 截图或渲染验证均使用系统 Chrome，包括 huashu-design 的 `design_lint`。无法运行时标「做了没验证」。报告写实际测得的值。配色变量含义见 `CLAUDE.md` 的 `--accent` 条目。
+2. Playwright 截图或渲染验证均使用系统 Chrome，包括 huashu-design 的 `design_lint`。无法运行时标「做了没验证」。报告写实际测得的值。配色变量含义见 `AGENTS.md` 的 `--accent` 条目。
 3. 采信执行者提交的无遮挡、无重叠或动画正常结论前，自己渲染并检查元素位置。减少动效模式同样用真实组件和位置断言确认，先让相交断言复现失败。
 4. 验证 Tauri macOS 窗口行为时，用 Playwright WebKit 并单独记录真实 Tauri 验收。用 `channel: "webkit"` 启动。需要补安装时，从 `node_modules/playwright-core/browsers.json` 读取修订号，下载 `https://registry.npmmirror.com/-/binary/playwright/builds/webkit/<rev>/webkit-mac-15-arm64.zip`，解压到 `~/Library/Caches/ms-playwright/webkit-<rev>/` 并写空文件 `INSTALLATION_COMPLETE`。无界面启动浏览器并读到用户代理字符串即验证安装成功。
 
@@ -20,7 +20,7 @@
 1. 组件因桌面调用未返回数据而无法渲染时，启动 Vite（1420），用 Playwright `channel: "chrome"` 和 `page.route("**/api/rpc/**")` 按命令名返回本地假数据，同时拦截 `**/api/events`。未匹配的命令记录下来并返回 `null`。
 2. 假数据字段类型逐项对照真实只读响应或 Rust 的序列化定义。名称带「演示」，ID 带 `demo-`，日期相对于当前时间。截图前重启本次启动的 Vite，避免旧进程的模块缓存显示未翻译的键。
 3. 给执行者写明「RPC、WebSocket、SSE 与外网请求全部 abort 或返回本地假响应；不使用 `route.continue()`；仅允许已明确指定的本地静态资源服务」。首跑前核对实际脚本与服务端转发逻辑，确认页面自动请求也被拦截。使用独立的 WebSocket 拦截接口。
-4. 只有搭建替代数据服务代价过高时，才根据组件 `className` 和 `CLAUDE.md` 的配色变量规则推导深浅两种模式。标「源码推导，Vite-only 无 IPC，未跑真渲染」。
+4. 只有搭建替代数据服务代价过高时，才根据组件 `className` 和 `AGENTS.md` 的配色变量规则推导深浅两种模式。标「源码推导，Vite-only 无 IPC，未跑真渲染」。
 
 ## 显示数据错误时查本机只读接口
 

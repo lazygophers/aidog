@@ -326,7 +326,7 @@ for (const entry of indexDoc.pricing_only ?? []) {
 
 // ⑤ schema 自检：schema/ 三个文件的每个字段（properties 下每个子 schema）都必须带 description，
 // 且首 token 必须是【必填】/【可选】，与所在对象的 required 数组一致（票 #18）。
-// schema 是 registry 的字段说明书（CLAUDE.md 引用），漏 description 或前缀错标对新维护者是黑盒。
+// schema 是 registry 的字段说明书（AGENTS.md 引用），漏 description 或前缀错标对新维护者是黑盒。
 // walk 递归嵌套 object properties + items + additionalProperties（旧版漏嵌套 object，endpoints.default
 // 等字段的 description 检查从未生效——2026-08-29 票 #18 修复）。
 const REQUIRED_PREFIX = "【必填】";
