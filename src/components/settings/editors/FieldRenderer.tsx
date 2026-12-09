@@ -176,8 +176,8 @@ export function FieldRenderer({
       return row(<Toggle active={!!value} onChange={(v) => onChange(v || undefined)} />);
 
     case "select":
-      // Codex / Pi 页：候选值不超过 7 个且显示名都短（≤ 9 字符）画分段控件，其余下拉。
-      if (keyTitle && (field.options?.length ?? 0) > 0 && (field.options?.length ?? 0) <= 7 && (field.options ?? []).every((o) => optLabel(t, field.key, o).length <= 9)) {
+      // Codex / Pi 页：候选值不超过 5 个且显示名都短（≤ 9 字符）画分段控件，其余下拉。
+      if (keyTitle && (field.options?.length ?? 0) > 0 && (field.options?.length ?? 0) <= 5 && (field.options ?? []).every((o) => optLabel(t, field.key, o).length <= 9)) {
         return row(
           <StSeg
             value={value ?? ""}
