@@ -15,7 +15,7 @@ import { DetailPanel } from "./Logs/DetailPanel";
 import { timePresetToRange, type TimePreset } from "./Logs/types";
 import { pickUserResponseBody } from "./Logs/userResponseBody";
 import { formatDateTime, formatNumber } from "../utils/formatters";
-import { InsightPage, PageHead, Seg, Readouts, SectionHead, FloatNotice, TableWrap, type Readout } from "../components/stats/insight";
+import { InsightPage, PageHead, Seg, Readouts, SectionHead, FloatNotice, TableWrap, HeadBtn, MoreMenu, type Readout } from "../components/stats/insight";
 
 // ponytail: RequestLog 自管 list + filter + detail state；复用 Logs/primitives (Pagination/ThCell/FilterSelect)
 // + Logs/DetailPanel(slim)（详情经 requestLogApi.get 取回 — request_log_list 仅摘要行）。
@@ -26,7 +26,7 @@ import { InsightPage, PageHead, Seg, Readouts, SectionHead, FloatNotice, TableWr
 const DEFAULT_PAGE_SIZE = 20;
 
 /** 类型筛选值 → 后端 kind；all = 不筛（test / quota / fetch-models 全部） */
-type TypeFilter = "all" | "test" | "quota" | "fetch-models";
+type TypeFilter = "all" | "test" | "quota" | "fetch-models" | "hello";
 
 function buildMarkdown(d: ProxyLogDetail): string {
   const fj = (s: string) => { try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; } };
@@ -195,10 +195,14 @@ export function RequestLog() {
   return (
     <InsightPage testId="request-log-page" flat>
       <PageHead
-        title={t("page.requestLog", "Request Log (Test / Balance)")}
+        title={t("nav.requestLog", "Request Log")}
         sub={t("requestLog.desc", "Probe requests AiDog sends itself: connectivity tests, balance queries, model-list fetches. Not counted in statistics, no tokens or cost, not shown in the proxy log.")}
       >
-        <button type="button" className="ins-btn g" onClick={() => { void load(); void loadStats(); }} disabled={loading} data-testid="request-log-refresh">{t("logs.refresh", "Refresh")}</button>
+        <HeadBtn icon="refresh" onClick={() => { void load(); void loadStats(); }} disabled={loading} data-testid="request-log-refresh">{t("logs.refresh", "Refresh")}</HeadBtn>
+        <MoreMenu label={t("logs.more", "More")} testId="request-log-more" items={[
+          { key: "failed", label: filterStatus === "error" ? t("requestLog.showAll", "Show all results") : t("requestLog.onlyFailed", "Only failed"), onSelect: () => setFilterStatus(filterStatus === "error" ? "" : "error"), testId: "request-log-only-failed" },
+          ...(hasFilter ? [{ key: "clear", label: t("logs.clearFilter", "Clear"), onSelect: clearFilter }] : []),
+        ]} />
       </PageHead>
 
       <Readouts items={readouts} testId="request-log-readouts" />
@@ -214,42 +218,33 @@ export function RequestLog() {
             { id: "test", label: t("requestLog.typeTest", "Test"), testId: "request-log-type-test" },
             { id: "quota", label: t("requestLog.typeQuota", "Balance"), testId: "request-log-type-quota" },
             { id: "fetch-models", label: t("requestLog.typeFetch", "Fetch models"), testId: "request-log-type-fetch" },
+            { id: "hello", label: t("requestLog.typeProbe", "Probe"), testId: "request-log-type-probe" },
           ]}
         />
-        {/* Platform */}
         <span data-testid="request-log-filter-platform" style={{ display: "contents" }}>
           <FilterSelect
             value={filterPlatform}
             onChange={setFilterPlatform}
             options={platforms.map(p => ({ value: String(p.id), label: p.name }))}
-            placeholder={t("logs.filterPlatform", "Platform")}
+            placeholder={t("stats.allPlatforms", "All Platforms")}
           />
         </span>
         <FilterSelect
-          value={filterStatus}
-          onChange={setFilterStatus}
+          value={filterTime === "all" ? "" : filterTime}
+          onChange={v => setFilterTime((v || "all") as TimePreset)}
           options={[
-            { value: "success", label: t("logs.statusSuccess", "Success") },
-            { value: "error", label: t("logs.statusError", "Failed") },
+            { value: "1h", label: t("logs.timeLast1h", "Last 1 hour") },
+            { value: "24h", label: t("requestLog.timeLast24h", "Last 24 hours") },
+            { value: "7d", label: t("stats.7d", "Last 7d") },
+            { value: "30d", label: t("stats.30d", "Last 30d") },
           ]}
-          placeholder={t("logs.filterStatus", "Status")}
-        />
-        <FilterSelect
-          value={filterTime}
-          onChange={v => setFilterTime(v as TimePreset)}
-          options={[
-            { value: "1h", label: "1h" },
-            { value: "6h", label: "6h" },
-            { value: "24h", label: "24h" },
-            { value: "7d", label: "7d" },
-            { value: "30d", label: "30d" },
-          ]}
-          placeholder={t("logs.filterTime", "Time")}
+          placeholder={t("requestLog.timeAll", "Any time")}
         />
         {hasFilter && (
           <button type="button" className="ins-chip" onClick={clearFilter} data-testid="request-log-clear">{t("logs.clearFilter", "Clear")}</button>
         )}
         <span className="gap" />
+        {filterStatus === "error" && <button type="button" className="ins-chip" aria-pressed="true" onClick={() => setFilterStatus("")}>{t("logs.statusError", "Failed")} ×</button>}
         <span className="hint">{t("requestLog.retentionHint", "Retention follows the proxy log's three-level settings")}</span>
       </div>
 

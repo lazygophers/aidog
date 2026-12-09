@@ -123,7 +123,7 @@ describe("ToolLog", () => {
     await screen.findByTestId("tool-log-filter-tool");
     const opts = Array.from(document.querySelectorAll('[data-testid^="tool-log-tool-"]')).map((o) => o.getAttribute("data-testid")!.replace("tool-log-tool-", ""));
     expect(opts).not.toContain("generate_video");
-    expect(opts).toEqual(["web_search", "web_fetch", "generate_image"]);
+    expect(opts).toEqual(["web_search", "web_fetch"]);
     const row = await screen.findByTestId("tool-log-row-9");
     expect(row.textContent).toContain("generate_video");
   });

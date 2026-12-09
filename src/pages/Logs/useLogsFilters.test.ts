@@ -18,6 +18,7 @@ vi.mock("../../services/api", () => ({
   platformApi: platformApiMock,
   groupDetailApi: groupDetailApiMock,
   proxyLogApi: proxyLogApiMock,
+  getClientVocab: vi.fn(async () => [{ code: "claude_code" }]),
 }));
 
 import { useLogsFilters } from "./useLogsFilters";

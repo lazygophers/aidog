@@ -6,10 +6,11 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toolLogApi, type ToolLog as ToolLogRow, type ToolLogFilter } from "../services/api";
 import { formatClockTime, formatDurationMs, formatNumber } from "../utils/formatters";
-import { InsightPage, PageHead, Seg, Readouts, SectionHead, Pager, FloatNotice, TableWrap, type Readout } from "../components/stats/insight";
+import { InsightPage, PageHead, Seg, Readouts, SectionHead, Pager, FloatNotice, TableWrap, HeadBtn, MoreMenu, type Readout } from "../components/stats/insight";
 
 const PAGE_SIZE = 50;
-const TOOLS = ["web_search", "web_fetch", "generate_image"] as const;
+const TOOLS = ["web_search", "web_fetch"] as const;
+const TOOL_LABEL: Record<string, [string, string]> = { web_search: ["toolLog.statSearch", "Web search"], web_fetch: ["toolLog.statFetch", "Web fetch"] };
 const TRIGGERS = ["gateway", "mcp"] as const;
 
 interface EngineDetail { engine: string; count: number; latency_ms: number; error: string | null }
@@ -21,6 +22,11 @@ function parseEngines(s: string): EngineDetail[] {
   } catch {
     return [];
   }
+}
+
+function engineName(engine: string, tool: string, t: (k: string, d: string) => string): string {
+  if (engine === "builtin") return tool === "web_fetch" ? t("toolLog.engineBuiltinFetch", "Built-in fetch") : t("toolLog.engineBuiltinSearch", "Built-in engine");
+  return engine === "tavily" ? "Tavily" : engine;
 }
 
 function Detail({ row }: { row: ToolLogRow }) {
@@ -147,9 +153,12 @@ export function ToolLog() {
         <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>{t("toolLog.retentionDays", "Retention days (0 = forever)")}</span>
         <input data-testid="tool-log-retention-input" type="number" min={0} value={days} className="ins-in" style={{ width: 80 }}
           onChange={(e) => { setDays(e.target.value); setSaved(false); }} />
-        <button type="button" data-testid="tool-log-retention-save" className="ins-btn" onClick={saveRetention}>
+        <HeadBtn data-testid="tool-log-retention-save" onClick={saveRetention}>
           {saved ? t("toolLog.saved", "Saved") : t("toolLog.save", "Save")}
-        </button>
+        </HeadBtn>
+        <MoreMenu label={t("logs.more", "More")} testId="tool-log-more" items={[
+          { key: "image", label: tool === "generate_image" ? t("toolLog.allTools", "All tools") : t("toolLog.onlyImage", "Only image generation"), onSelect: () => onFilter(setTool)(tool === "generate_image" ? "" : "generate_image"), testId: "tool-log-tool-generate_image" },
+        ]} />
       </PageHead>
 
       <Readouts items={readouts} testId="tool-log-readouts" />
@@ -161,13 +170,16 @@ export function ToolLog() {
           onChange={onFilter(setTool)}
           options={[
             { id: "", label: t("toolLog.allTools", "All tools"), testId: "tool-log-filter-tool" },
-            ...TOOLS.map((x) => ({ id: x as string, label: x, testId: `tool-log-tool-${x}` })),
+            ...TOOLS.map((x) => ({ id: x as string, label: t(TOOL_LABEL[x]![0], TOOL_LABEL[x]![1]), testId: `tool-log-tool-${x}` })),
           ]}
         />
         <select data-testid="tool-log-filter-trigger" value={trigger} className="ins-in"
           onChange={(e) => onFilter(setTrigger)(e.target.value)}>
           <option value="">{t("toolLog.allTriggers", "All triggers")}</option>
           {TRIGGERS.map((x) => <option key={x} value={x}>{t(`toolLog.trigger.${x}`, x)}</option>)}
+        </select>
+        <select data-testid="tool-log-filter-time" className="ins-in" disabled title="—" defaultValue="today">
+          <option value="today">{t("stats.today", "Today")}</option>
         </select>
         <input data-testid="tool-log-filter-group" value={group} className="ins-in" style={{ width: 160 }}
           placeholder={t("toolLog.groupPlaceholder", "Group name")}
@@ -209,14 +221,14 @@ export function ToolLog() {
                     <Fragment key={r.id}>
                       <tr data-testid={`tool-log-row-${r.id}`} className="row" onClick={() => toggle(r.id)} aria-expanded={openId === r.id}>
                         <td className="mono" style={{ color: "var(--ins-tx2)" }}>{formatClockTime(r.created_at)}</td>
-                        <td><span className="ins-tag mo">{openId === r.id ? "▾ " : "▸ "}{r.tool}</span></td>
+                        <td><span className="ins-tag mo">{r.tool}</span></td>
                         <td>{t(`toolLog.trigger.${r.trigger}`, r.trigger)}</td>
                         <td className="hide2">{r.group_name || "-"}</td>
                         <td className="ell mono" style={{ maxWidth: 300 }} title={r.query || undefined}>{r.query || "-"}</td>
                         <td className="r num">{r.result_count}</td>
                         <td className="r num">{formatDurationMs(r.duration_ms)}</td>
                         <td><span className={`ins-tag ${r.success ? "ok" : "er"}`}>{r.success ? t("toolLog.ok", "OK") : t("toolLog.fail", "Failed")}</span></td>
-                        <td className="hide2" data-testid="tool-log-engines">{engines.length > 0 ? engines.map((e) => e.engine).join(" → ") : "—"}</td>
+                        <td className="hide2" data-testid="tool-log-engines">{engines.length > 0 ? engines.map((e) => engineName(e.engine, r.tool, t)).join(" → ") : "—"}</td>
                         <td className="hide2" style={{ color: "var(--muted-foreground)" }}>{r.platform || "—"}</td>
                       </tr>
                       {openId === r.id && (
@@ -241,9 +253,9 @@ export function ToolLog() {
               nextDisabled={offset + PAGE_SIZE >= total}
               onPrev={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
               onNext={() => setOffset(offset + PAGE_SIZE)}
-              prevLabel={t("toolLog.prev", "Previous")}
-              nextLabel={t("toolLog.next", "Next")}
-              middle={<span className="num">{offset + 1}–{Math.min(offset + PAGE_SIZE, total)} / {total}</span>}
+              prevLabel={t("stats.prevPage", "Previous Page")}
+              nextLabel={t("stats.nextPage", "Next Page")}
+              middle={<span className="num">{t("toolLog.pageOf", "Page {{p}} / {{n}}", { p: Math.floor(offset / PAGE_SIZE) + 1, n: Math.max(1, Math.ceil(total / PAGE_SIZE)) })}</span>}
             />
           </>
         )}

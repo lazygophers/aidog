@@ -39,14 +39,14 @@ describe("Notifications 列表渲染", () => {
     expect(container).toBeTruthy();
   });
 
-  it("完整条目：title 拼接、severity 徽标、跳转按钮（proxy 双跳转）、cwd 显示、清空可用", async () => {
+  it("完整条目：title 单独显示、severity 徽标、跳转按钮（proxy 双跳转）、cwd 显示、清空可用", async () => {
     m.listInbox.mockResolvedValue([
       notif({ id: 1, title: "T", notif_type: "quota", body: "B", source: "proxy", severity: "error" }),
       notif({ id: 2, source: "hook", severity: "warn", vars: { cwd: "/w" } }),
     ]);
     const onNavigate = vi.fn();
     render(<Notifications onNavigate={onNavigate} />);
-    await waitFor(() => expect(screen.getByText("T · notif.type.quota")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("T")).toBeTruthy());
     expect(screen.getByText("B")).toBeTruthy();
     // 行标签与筛选条按钮共用同一组文案键，行标签按 id 取
     expect(screen.getAllByText("notif.severity.error").length).toBeGreaterThanOrEqual(2);
@@ -54,9 +54,9 @@ describe("Notifications 列表渲染", () => {
     expect(document.getElementById("notif-src-1")!.textContent).toBe("notif.source.proxy");
     expect(screen.getByText("/w")).toBeTruthy();
     // proxy 来源：platforms + logs 两个跳转；hook 来源：仅 logs
-    const jumps = screen.getAllByText("notif.jump.logs");
+    const jumps = screen.getAllByText(/notif\.jump\.logs/);
     expect(jumps).toHaveLength(2);
-    fireEvent.click(screen.getByText("notif.jump.platforms"));
+    fireEvent.click(screen.getByText(/notif\.jump\.platforms/));
     expect(onNavigate).toHaveBeenCalledWith("platforms");
     fireEvent.click(jumps[0]);
     expect(onNavigate).toHaveBeenLastCalledWith("logs");
@@ -90,28 +90,28 @@ describe("投递记录", () => {
       delivery({ id: 2, channel: "slack", status: "failed", error: "timeout", duration_ms: 500 }),
     ]);
     render(<Notifications />);
-    await waitFor(() => expect(screen.getByText("notif.inbox.showDeliveries")).toBeTruthy());
-    fireEvent.click(screen.getByText("notif.inbox.showDeliveries"));
+    await waitFor(() => expect(screen.getByText(/notif\.inbox\.showDeliveries/)).toBeTruthy());
+    fireEvent.click(screen.getByText(/notif\.inbox\.showDeliveries/));
     await waitFor(() => expect(screen.getByText("notif.inbox.hideDeliveries")).toBeTruthy());
     expect(m.listDeliveries).toHaveBeenCalledWith("ak1", 50);
-    expect(screen.getByText("notif.channel.webhook")).toBeTruthy();
+    expect(screen.getAllByText("notif.channel.webhook").length).toBeTruthy();
     expect(screen.getByText("notif.channel.slack")).toBeTruthy();
     expect(document.querySelector('[data-ok="yes"]')).toBeTruthy();
     expect(document.querySelector('[data-ok="no"]')).toBeTruthy();
     expect(screen.getByText("timeout")).toBeTruthy();
     // 收起
     fireEvent.click(screen.getByText("notif.inbox.hideDeliveries"));
-    await waitFor(() => expect(screen.getByText("notif.inbox.showDeliveries")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/notif\.inbox\.showDeliveries/)).toBeTruthy());
     expect(document.querySelector('[data-ok="yes"]')).toBeNull();
   });
 
   it("action_key 为空 → 不过滤；拉取失败 → 空数组 + 空态文案", async () => {
     m.listInbox.mockResolvedValue([notif({ action_key: "" })]);
     render(<Notifications />);
-    await waitFor(() => expect(screen.getByText("notif.inbox.showDeliveries")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/notif\.inbox\.showDeliveries/)).toBeTruthy());
     m.listDeliveries.mockRejectedValueOnce(new Error("x"));
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    fireEvent.click(screen.getByText("notif.inbox.showDeliveries"));
+    fireEvent.click(screen.getByText(/notif\.inbox\.showDeliveries/));
     await waitFor(() => expect(screen.getByText("notif.inbox.noDeliveries")).toBeTruthy());
     expect(m.listDeliveries).toHaveBeenCalledWith(undefined, 50);
     expect(errSpy).toHaveBeenCalled();
@@ -122,8 +122,8 @@ describe("投递记录", () => {
     m.listInbox.mockResolvedValue([notif({ action_key: "ak1" })]);
     m.listDeliveries.mockResolvedValue([delivery({ action_key: "other" })]);
     render(<Notifications />);
-    await waitFor(() => expect(screen.getByText("notif.inbox.showDeliveries")).toBeTruthy());
-    fireEvent.click(screen.getByText("notif.inbox.showDeliveries"));
+    await waitFor(() => expect(screen.getByText(/notif\.inbox\.showDeliveries/)).toBeTruthy());
+    fireEvent.click(screen.getByText(/notif\.inbox\.showDeliveries/));
     await waitFor(() => expect(screen.getByText("notif.inbox.noDeliveries")).toBeTruthy());
   });
 });

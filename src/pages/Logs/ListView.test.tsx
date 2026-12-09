@@ -40,6 +40,7 @@ function mkFilters(over: Record<string, unknown> = {}) {
     filterPlatform: "", filterGroup: "", filterStatus: "", filterTime: "",
     filterModel: "", filterActualModel: "", filterPath: "", filterObserved: "",
     filterType: "", filterSession: "", filterPromptId: "", filterSessionId: "",
+    filterClients: [], setFilterClients: vi.fn(), clientCodes: [],
     setFilterPlatform: vi.fn(), setFilterGroup: vi.fn(), setFilterStatus: vi.fn(), setFilterTime: vi.fn(),
     setFilterModel: vi.fn(), setFilterActualModel: vi.fn(), setFilterPath: vi.fn(),
     setFilterObserved: vi.fn(), setFilterType: vi.fn(), setFilterSession: vi.fn(),
@@ -98,7 +99,7 @@ describe("ListView — 筛选条", () => {
   it("path / prompt-id / session-id 输入写回；会话 chip 可移除；有筛选时清除按钮", async () => {
     const filters = mkFilters({ filterSession: "sess-9", hasFilter: true });
     render(<ListView filters={filters} list={mkList()} openDetail={vi.fn()} copyRow={vi.fn()} />);
-    fireEvent.change(document.querySelector('input[placeholder="logs.filterPath"]')!, { target: { value: "/v1/x" } });
+    fireEvent.change(document.querySelector('input[placeholder="logs.filterPathPh"]')!, { target: { value: "/v1/x" } });
     expect(filters.setFilterPath).toHaveBeenCalledWith("/v1/x");
     // 提示词 ID 筛选在「更多筛选」弹窗里
     openMenu();
@@ -115,8 +116,8 @@ describe("ListView — 筛选条", () => {
 
   it("协议搜索词加载后供平台下拉使用（不抛错即过）", async () => {
     render(<ListView filters={mkFilters()} list={mkList()} openDetail={vi.fn()} copyRow={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText("logs.filterPlatform")).toBeTruthy());
-    expect(screen.getAllByText("logs.model").length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByText("stats.allPlatforms")).toBeTruthy());
+    expect(screen.getAllByText("logs.colModel").length).toBeGreaterThan(0);
   });
 });
 
@@ -126,7 +127,7 @@ describe("ListView — 表格 / 分页 / 弹窗", () => {
     render(<ListView filters={mkFilters()} list={mkList()} openDetail={openDetail} />);
     const row = screen.getByText("m1").closest("tr")!;
     expect(row.textContent).toContain("logs.blockedRateLimit");
-    expect(row.textContent).toContain("↻1");
+    expect(row.textContent).toContain("logs.attemptsN");
     fireEvent.click(row);
     expect(openDetail).toHaveBeenCalledWith("log-1");
     expect(screen.getByTestId("log-row-actual-model").textContent).toContain("m2");
@@ -135,9 +136,9 @@ describe("ListView — 表格 / 分页 / 弹窗", () => {
   it("分页：下一页 → setOffset(pageSize)", () => {
     const list = mkList({ offset: 20, pageSize: 20 });
     render(<ListView filters={mkFilters()} list={list} openDetail={vi.fn()} copyRow={vi.fn()} />);
-    fireEvent.click(screen.getByText("→"));
+    fireEvent.click(screen.getByTestId("logs-next"));
     expect(list.setOffset).toHaveBeenCalledWith(40);
-    fireEvent.click(screen.getByText("←"));
+    fireEvent.click(screen.getByTestId("logs-prev"));
     expect(list.setOffset).toHaveBeenCalledWith(0);
   });
 
