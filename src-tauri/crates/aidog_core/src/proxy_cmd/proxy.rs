@@ -113,6 +113,7 @@ pub async fn proxy_start(port: u16) -> Result<String, ProxyStartError> {
             .lock()
             .map_err(|e| other_err(port, e.to_string()))?;
         *h = Some(proxy_handle);
+        super::ui_data::mark_proxy_started(port, chrono::Utc::now().timestamp_millis());
     }
 
     // 端口是用户设定值，不是启动流程的输出 —— 不回写设置（proxy-port-no-drift 根因 2）。
@@ -138,6 +139,7 @@ pub async fn proxy_stop() -> Result<(), String> {
         if let Some(jh) = h.take() {
             jh.abort();
         }
+        super::ui_data::mark_proxy_stopped();
     }
 
     // 通知桌面壳刷新托盘菜单（emit "tray-refresh"，listener 在 app_setup.rs）

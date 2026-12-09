@@ -3,6 +3,7 @@ import type { DimensionEntry } from "./DimensionEntry";
 import type { StatsBucket } from "./StatsBucket";
 import type { StatsOverview } from "./StatsOverview";
 import type { StatsSeries } from "./StatsSeries";
+import type { StatusErrorCount } from "./StatusErrorCount";
 
 export type StatsResult = { overview: StatsOverview, buckets: Array<StatsBucket>, dimension_data: Array<DimensionEntry>, 
 /**
@@ -19,4 +20,12 @@ series: Array<StatsSeries>,
  * 窗口内实际出现的客户端码（issue #66）：受时间 / 分组 / 平台过滤、不受客户端过滤，
  * 供前端客户端筛选下拉（与 available_models 同口径）。serde default 容忍旧 JSON。
  */
-available_clients: Array<string>, };
+available_clients: Array<string>, 
+/**
+ * 窗口内首字延迟（TTFT）p50 / p95（ms）；无样本 = None。
+ */
+ttft_p50_ms?: number | null, ttft_p95_ms?: number | null, 
+/**
+ * 窗口内失败请求（status_code >= 400）按状态码分布，次数降序。
+ */
+error_by_status: Array<StatusErrorCount>, };

@@ -2,7 +2,7 @@
 
 import { invoke } from "../transport";
 import { listen, type UnlistenFn } from "../transport";
-import type { ProxySettings, ProxyStartError, ProxyClientSettings, RequestLogSummary, RequestLogFilter, ProxyLogPage, ProxyLogDetail, ProxyLogSettings, ProxyTimeoutSettings, ProxyLogFilter, CleanupEstimate } from "./types";
+import type { ProxyStatusDetail, ProxyLogStatusCounts, ProxySettings, ProxyStartError, ProxyClientSettings, RequestLogSummary, RequestLogFilter, ProxyLogPage, ProxyLogDetail, ProxyLogSettings, ProxyTimeoutSettings, ProxyLogFilter, CleanupEstimate } from "./types";
 
 // proxy_start 失败时 invoke() 以 ProxyStartError 结构体（非纯字符串）reject（Rust 侧
 // serde 序列化的 struct，Tauri 原样传回 JS）。类型守卫供调用方判别 kind，别用字符串匹配。
@@ -16,6 +16,8 @@ export const proxyApi = {
   start: (port: number) => invoke<string>("proxy_start", { port }),
   stop: () => invoke<void>("proxy_stop"),
   status: () => invoke<boolean>("proxy_status"),
+  /** 运行态 + 实际端口 + 启动时刻（unix ms，已运行时长前端算）；`status()` 的 bool 形态保持不变。 */
+  statusDetail: () => invoke<ProxyStatusDetail>("proxy_status_detail"),
   getSettings: () => invoke<ProxySettings>("proxy_get_settings"),
   setAutostart: (enabled: boolean) =>
     invoke<void>("proxy_set_autostart", { enabled }),
@@ -54,6 +56,12 @@ export const proxyLogApi = {
   // actual=true → actual_model 列，false → model 列（请求模型 / 实际模型两个下拉各取一列）。
   distinctModels: (filter: ProxyLogFilter, actual: boolean, limit = 200) =>
     invoke<string[]>("proxy_log_distinct_models", { filter, actual, limit }),
+  /** 页头「成功 N / 失败 N / 总数」：忽略 filter.status，其余筛选相同。 */
+  countByStatus: (filter: ProxyLogFilter) =>
+    invoke<ProxyLogStatusCounts>("proxy_log_count_by_status", { filter }),
+  /** 「客户端」筛选下拉候选：当前筛选下近期出现过的客户端码（去重升序）。 */
+  distinctClients: (filter: ProxyLogFilter) =>
+    invoke<string[]>("proxy_log_distinct_clients", { filter }),
   getSettings: () =>
     invoke<ProxyLogSettings>("proxy_log_settings_get"),
   setSettings: (settings: ProxyLogSettings) =>

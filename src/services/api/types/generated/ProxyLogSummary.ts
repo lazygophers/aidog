@@ -47,4 +47,12 @@ request_class: string,
 /**
  * Claude Code 子代理类型提示头（见 `ProxyLog.agent_type`）；空串 = 无
  */
-agent_type: string, };
+agent_type: string, 
+/**
+ * 预估花费（proxy_log.est_cost，$）；无 = 0
+ */
+est_cost: number, 
+/**
+ * 首字延迟（ms）：proxy_log.attempts 末项 ttfb_ms；无记录（旧日志 / 连接失败）= 0
+ */
+ttfb_ms: number, };

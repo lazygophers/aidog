@@ -8,3 +8,4 @@ pub mod proxy_timeout;
 pub mod session_cmd;
 pub mod search;
 pub mod tool_log;
+pub mod ui_data;
