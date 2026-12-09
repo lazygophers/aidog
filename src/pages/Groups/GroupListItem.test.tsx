@@ -195,13 +195,13 @@ describe("GroupListItem — J2c 分组头与 L·P 芯片", () => {
   } as never as GroupDetail;
   const membership = new Map(plats.map((p, i) => [p.id, [{ gid: 3, name: "g", mode: "health_aware" as const, level: 8 - i, position: i + 1 }]]));
 
-  it("分组头：令牌脱敏 + 用途 + 优先级如何生效（随路由方式）+ 今日三数 + 汇总可用数", () => {
+  it("分组头：令牌脱敏 + 用途 + 不展示优先级说明 + 今日三数 + 汇总可用数", () => {
     const usage = { today_requests: 200, today_success: 190 } as never;
     render(<GroupListItem {...baseProps} platforms={plats} detail={det} membership={membership} usageStat={usage} totalTodayRequests={400} />);
     expect(screen.getByTestId("group-token").textContent).toContain("gk_abcdefg");
     expect(screen.getByTestId("group-token").textContent).not.toContain("0123456789");
     expect(screen.getByTestId("group-purpose")).toBeTruthy();
-    expect(screen.getByTestId("group-priority-note").textContent).toContain("L always leads");
+    expect(screen.queryByTestId("group-priority-note")).toBeNull();
     expect(screen.getByTestId("group-stat-req").textContent).toContain("200");
     expect(screen.getByTestId("group-stat-share").textContent).toContain("50");
     expect(screen.getByTestId("group-avail").textContent).toBeTruthy();

@@ -10,7 +10,7 @@ import type { PlatformCardActions, PlatformCardService } from "../../components/
 import { PlatformRow, PlatformRowCols, type GroupLp } from "../platforms/PlatformRow";
 import { groupColor } from "../platforms/groupColor";
 import type { PlatformModels, RoutingMode } from "../../services/api";
-import { ROUTING_MODES, routingModeLabel, routingModeDesc } from "../../domains/groups/routing";
+import { ROUTING_MODES, routingModeLabel } from "../../domains/groups/routing";
 import { GroupLastRequest as GroupLastRequestBadge } from "./GroupLastRequest";
 import type { DragHandleProps } from "../../components/SortableList";
 import { buildClaudeCommand, buildCodexCommand, buildPiCommand } from "../../domains/groups";
@@ -37,13 +37,6 @@ function maskToken(k: string): string {
   return k.length <= 16 ? k : `${k.slice(0, 10)}\u00b7\u00b7\u00b7${k.slice(-4)}`;
 }
 
-/** 「优先级如何生效」：三种主路由方式有专属说明，其余沿用路由方式说明。 */
-function priorityNote(t: TFunction, mode: RoutingMode): string {
-  if (mode === "failover") return t("group.priorityNote.failover", "Higher L first; within a tier, expiring sooner first, then more quota left; on failure the request falls to the next; broken or cooling platforms are skipped.");
-  if (mode === "health_aware") return t("group.priorityNote.health_aware", "L always leads; within the same tier, plans with more quota left and pay-as-you-go platforms with lower unit price go first, ties split by weighted random.");
-  if (mode === "load_balance") return t("group.priorityNote.load_balance", "Effective weight = weight × L.");
-  return routingModeDesc(t, mode);
-}
 
 /** usePlatformCards 的卡片展示状态快照（memo 化子组件按需接收） */
 export interface CardsSnapshot {
@@ -327,11 +320,6 @@ export const GroupListItem = memo(function GroupListItem({
                 onOpen={onNavigate ? (logId) => onNavigate("logs", { groupKey: group.group_key, logId }) : undefined}
               />
             )}
-          </div>
-          {/* 优先级如何生效：随路由方式切换 */}
-          <div data-testid="group-priority-note" onClick={e => e.stopPropagation()} style={{ display: "flex", alignItems: "flex-start", gap: 7, fontSize: 14, color: "var(--text-secondary)" }}>
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--primary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 3 }}><path d="M8 1.8l5 1.8v4c0 3-2.1 5.2-5 6.4-2.9-1.2-5-3.4-5-6.4v-4z" /><path d="M5.8 8l1.6 1.6L10.4 6.6" /></svg>
-            <span><b style={{ color: "var(--foreground)", fontWeight: 650 }}>{t("group.priorityNote.title", "How priority applies")}</b> {"·"} {priorityNote(t, group.routing_mode)}</span>
           </div>
         </div>
         {/* 右侧：今日三数（请求 / 成功率 / 占总请求 + 细进度条）+ 更多菜单 */}
