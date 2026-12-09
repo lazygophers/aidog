@@ -662,6 +662,13 @@ pub struct PlatformUsageStats {
     #[serde(default)]
     #[ts(type = "number")]
     pub today_success: i64,
+    /// 最近至多 50 条 2xx 请求耗时（duration_ms）中位数；无样本 = None。
+    #[serde(default)]
+    #[ts(optional, type = "number | null")]
+    pub latency_p50_ms: Option<f64>,
+    /// 今日失败率（百分比 0..100）= (today_requests - today_success) / today_requests；今日无请求 = 0。
+    #[serde(default)]
+    pub today_fail_rate: f64,
 }
 
 /// 平台×时间用量序列点（`platform_usage_series`）。`time` = 桶键：today 窗口为本地小时键
@@ -862,6 +869,13 @@ pub struct ProxyLogSummary {
     /// Claude Code 子代理类型提示头（见 `ProxyLog.agent_type`）；空串 = 无
     #[serde(default)]
     pub agent_type: String,
+    /// 预估花费（proxy_log.est_cost，$）；无 = 0
+    #[serde(default)]
+    pub est_cost: f64,
+    /// 首字延迟（ms）：proxy_log.attempts 末项 ttfb_ms；无记录（旧日志 / 连接失败）= 0
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub ttfb_ms: i64,
 }
 
 /// 请求记录（测试 / 余额 / 拉模型）列表行。独立表 `request_log`（log.db），不含模型与 token。

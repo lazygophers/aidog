@@ -1304,6 +1304,17 @@ ALTER TABLE "group_new" RENAME TO "group";
         [],
     );
 
+    // Migration 20261209-01 (T0a E2): group 加 purpose 列——分组用途自由文本（设计稿分组头）。
+    // 存量行 '' = 未填写，无需回填；ensure_column 先查 PRAGMA table_info，重复执行幂等。
+    if let Err(e) = ensure_column(
+        conn,
+        "\"group\"",
+        "purpose",
+        "ALTER TABLE \"group\" ADD COLUMN purpose TEXT NOT NULL DEFAULT ''",
+    ) {
+        tracing::warn!(error = %e, "platform late migration 20261209-01: group.purpose ADD COLUMN 失败");
+    }
+
     // Migration 20260727-08 (原 029): group_platform level_priority（已在 platform_early 建表含此列，ALTER 幂等）。
     let _ = conn.execute(
         "ALTER TABLE group_platform ADD COLUMN level_priority INTEGER NOT NULL DEFAULT 5",

@@ -1253,3 +1253,77 @@ async fn claude_hint_ids_roundtrip_and_filter() {
     assert_eq!(ids(ProxyLogFilter { prompt_id: Some("".into()), ..Default::default() }).await.len(), 3);
 }
 }
+
+
+// ═══ T0a G1 / G2 / G3：日志列表补列与计数 ═══
+#[cfg(test)]
+mod t0a_log_list {
+use crate::*;
+use aidog_db::models::{ProxyAttempt, ProxyLogFilter};
+use aidog_db::test_support::{ensure_test_master_key, sample_log, three_file_db};
+
+/// G1：列表摘要带 est_cost 与首字延迟（attempts 末项 ttfb_ms）；无 attempts / 无 ttfb = 0。
+#[tokio::test]
+async fn summary_carries_est_cost_and_ttfb_from_last_attempt() {
+    ensure_test_master_key();
+    let (db, _dir) = three_file_db().await;
+    let now = aidog_db::now();
+    let mut a = sample_log("g1-a", "g", now);
+    a.est_cost = 0.0123;
+    a.attempts = vec![
+        ProxyAttempt { status_code: 500, ttfb_ms: Some(900), ..Default::default() },
+        ProxyAttempt { status_code: 200, ttfb_ms: Some(321), ..Default::default() },
+    ];
+    upsert_proxy_log(&db, a).await.unwrap();
+    upsert_proxy_log(&db, sample_log("g1-b", "g", now - 1)).await.unwrap();
+
+    let page = filtered_list_proxy_logs(&db, &ProxyLogFilter::default(), 10, 0).await.unwrap();
+    let a = page.items.iter().find(|r| r.id == "g1-a").unwrap();
+    assert!((a.est_cost - 0.0123).abs() < 1e-9);
+    assert_eq!(a.ttfb_ms, 321);
+    let b = page.items.iter().find(|r| r.id == "g1-b").unwrap();
+    assert_eq!((b.est_cost, b.ttfb_ms), (0.0, 0));
+    // 无筛选的 list_proxy_logs 同形
+    let plain = list_proxy_logs(&db, 10, 0).await.unwrap();
+    assert_eq!(plain.iter().find(|r| r.id == "g1-a").unwrap().ttfb_ms, 321);
+}
+
+/// G2：同一其余筛选下的成功 / 失败 / 总数；忽略 filter.status。
+#[tokio::test]
+async fn count_by_status_splits_success_and_failed_ignoring_status_filter() {
+    ensure_test_master_key();
+    let (db, _dir) = three_file_db().await;
+    let now = aidog_db::now();
+    for (i, code) in [200, 200, 200, 500, 429].iter().enumerate() {
+        let mut l = sample_log(&format!("g2-{i}"), "ga", now - i as i64);
+        l.status_code = *code;
+        upsert_proxy_log(&db, l).await.unwrap();
+    }
+    let mut other = sample_log("g2-other", "gb", now);
+    other.status_code = 500;
+    upsert_proxy_log(&db, other).await.unwrap();
+
+    let f = ProxyLogFilter { group_key: Some("ga".into()), status: Some(200), ..Default::default() };
+    let c = count_by_status_proxy_logs(&db, &f).await.unwrap();
+    assert_eq!((c.total, c.success, c.failed), (5, 3, 2));
+    let all = count_by_status_proxy_logs(&db, &ProxyLogFilter::default()).await.unwrap();
+    assert_eq!((all.total, all.success, all.failed), (6, 3, 3));
+}
+
+/// G3：筛选下出现过的客户端去重升序，空串排除。
+#[tokio::test]
+async fn distinct_clients_dedup_sorted_nonempty() {
+    ensure_test_master_key();
+    let (db, _dir) = three_file_db().await;
+    let now = aidog_db::now();
+    for (i, (c, g)) in [("codex", "ga"), ("claude_code", "ga"), ("codex", "ga"), ("", "ga"), ("gemini_cli", "gb")].iter().enumerate() {
+        let mut l = sample_log(&format!("g3-{i}"), g, now - i as i64);
+        l.client = c.to_string();
+        upsert_proxy_log(&db, l).await.unwrap();
+    }
+    let all = distinct_clients_proxy_log(&db, &ProxyLogFilter::default()).await.unwrap();
+    assert_eq!(all, vec!["claude_code", "codex", "gemini_cli"]);
+    let ga = distinct_clients_proxy_log(&db, &ProxyLogFilter { group_key: Some("ga".into()), ..Default::default() }).await.unwrap();
+    assert_eq!(ga, vec!["claude_code", "codex"]);
+}
+}

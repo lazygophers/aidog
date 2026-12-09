@@ -87,6 +87,7 @@ mod tests {
             model_mappings: vec![],
             is_default: false,
             extra: String::new(),
+            purpose: String::new(),
         }
     }
 

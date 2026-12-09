@@ -11,6 +11,41 @@ const AGG_TOTAL_COLS: &str = "COALESCE(SUM(request_count), 0), \
      COALESCE(SUM(sum_input_tokens), 0), COALESCE(SUM(sum_output_tokens), 0), COALESCE(SUM(sum_cache_tokens), 0), \
      COALESCE(SUM(sum_est_cost), 0.0)";
 
+/// 今日失败率（百分比 0..100）；今日无请求 = 0。
+fn today_fail_rate(requests: i64, success: i64) -> f64 {
+    if requests > 0 { (requests - success).max(0) as f64 / requests as f64 * 100.0 } else { 0.0 }
+}
+
+/// 最近至多 50 条 2xx 请求耗时（duration_ms > 0）中位数（nearest-rank）；无样本 None。
+/// 过滤口径同 `recent_health_single`（直挂 + 自动分组回溯），走 platform_created / group_created 索引。
+fn recent_latency_p50(conn: &Connection, platform_id: u64, auto_keys: &[String]) -> Option<f64> {
+    let pid = platform_id as i64;
+    let mut binds: Vec<&dyn rusqlite::types::ToSql> = vec![&pid];
+    let group_clause = if auto_keys.is_empty() {
+        String::new()
+    } else {
+        let placeholders: Vec<String> = (0..auto_keys.len()).map(|i| format!("?{}", i + 2)).collect();
+        for k in auto_keys {
+            binds.push(k);
+        }
+        format!(" OR (platform_id = 0 AND group_key IN ({}))", placeholders.join(", "))
+    };
+    let sql = format!(
+        "SELECT duration_ms FROM proxy_log WHERE deleted_at = 0 AND (platform_id = ?1{group_clause}) \
+         AND status_code >= 200 AND status_code < 300 AND duration_ms > 0 ORDER BY created_at DESC LIMIT 50"
+    );
+    let mut v: Vec<f64> = conn
+        .prepare(&sql)
+        .and_then(|mut st| st.query_map(binds.as_slice(), |r| r.get::<_, f64>(0))?.collect::<SqlResult<Vec<_>>>())
+        .unwrap_or_default();
+    if v.is_empty() {
+        return None;
+    }
+    v.sort_by(|a, b| a.total_cmp(b));
+    let idx = ((0.5 * v.len() as f64).ceil() as usize).clamp(1, v.len()) - 1;
+    Some(v[idx])
+}
+
 /// 单平台最近 5 条请求健康度（recent_total / recent_failures），仍裸查 proxy_log：
 /// 聚合表 stats_agg_hourly 丢失请求级顺序无法重建近 5 条。LIMIT 5 走索引、便宜。
 ///
@@ -103,7 +138,9 @@ pub fn get_platform_usage_stats_window<'a>(
             let mut stmt = conn.prepare_cached(
                 &format!("SELECT {AGG_TOTAL_COLS}, \
                  COALESCE(SUM(CASE WHEN time_hour >= ?2 THEN sum_input_tokens + sum_output_tokens ELSE 0 END), 0), \
-                 COALESCE(SUM(CASE WHEN time_hour >= ?2 THEN sum_est_cost ELSE 0.0 END), 0.0) \
+                 COALESCE(SUM(CASE WHEN time_hour >= ?2 THEN sum_est_cost ELSE 0.0 END), 0.0), \
+                 COALESCE(SUM(CASE WHEN time_hour >= ?2 THEN request_count ELSE 0 END), 0), \
+                 COALESCE(SUM(CASE WHEN time_hour >= ?2 THEN success_count ELSE 0 END), 0) \
                  FROM stats_agg_hourly WHERE platform_id = ?1 AND deleted_at = 0 \
                  AND (?3 IS NULL OR time_hour >= ?3)"),
             )?;
@@ -116,6 +153,8 @@ pub fn get_platform_usage_stats_window<'a>(
                 let cost: f64 = row.get(5)?;
                 let today_tokens: i64 = row.get(6)?;
                 let today_cost: f64 = row.get(7)?;
+                let today_requests: i64 = row.get(8)?;
+                let today_success: i64 = row.get(9)?;
                 Ok(aidog_db::models::PlatformUsageStats {
                     total_requests: total,
                     success_count: success,
@@ -128,8 +167,10 @@ pub fn get_platform_usage_stats_window<'a>(
                     total_cost: cost,
                     today_tokens,
                     today_cost,
-                    today_requests: 0,
-                    today_success: 0,
+                    today_requests,
+                    today_success,
+                    latency_p50_ms: None,
+                    today_fail_rate: today_fail_rate(today_requests, today_success),
                 })
             })?;
             Ok(stats)
@@ -137,14 +178,18 @@ pub fn get_platform_usage_stats_window<'a>(
         .await
         .map_err(|e| format!("platform usage stats agg: {e}"))?;
         // ② log.db 读池：最近 5 条健康度（聚合表无法重建，裸查 proxy_log LIMIT 5 走索引）。
-        let (recent_failures, recent_total) = db
+        let ((recent_failures, recent_total), latency_p50) = db
             .call_read_proxy_log_traced(None, __db_caller, move |conn| {
-                Ok(recent_health_single(conn, platform_id, &auto_keys))
+                Ok((
+                    recent_health_single(conn, platform_id, &auto_keys),
+                    recent_latency_p50(conn, platform_id, &auto_keys),
+                ))
             })
             .await
             .map_err(|e| format!("platform usage stats recent_health: {e}"))?;
         stats.recent_failures = recent_failures;
         stats.recent_total = recent_total;
+        stats.latency_p50_ms = latency_p50;
         Ok(stats)
     }
 }
@@ -249,6 +294,8 @@ pub fn get_group_usage_stats<'a>(
                         today_cost,
                         today_requests,
                         today_success,
+                        latency_p50_ms: None,
+                        today_fail_rate: today_fail_rate(today_requests, today_success),
                     })
                 },
             )?;
@@ -315,6 +362,8 @@ pub fn get_all_group_usage_stats(
                         today_cost: 0.0,
                         today_requests,
                         today_success,
+                        latency_p50_ms: None,
+                        today_fail_rate: today_fail_rate(today_requests, today_success),
                     },
                 ))
             })?;
@@ -367,7 +416,9 @@ pub fn platform_usage_stats_all(
             let mut stmt = conn.prepare_cached(
                 &format!("SELECT platform_id, {AGG_TOTAL_COLS}, \
                  COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN sum_input_tokens + sum_output_tokens ELSE 0 END), 0), \
-                 COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN sum_est_cost ELSE 0.0 END), 0.0) \
+                 COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN sum_est_cost ELSE 0.0 END), 0.0), \
+                 COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN request_count ELSE 0 END), 0), \
+                 COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN success_count ELSE 0 END), 0) \
                  FROM stats_agg_hourly WHERE deleted_at = 0 \
                  GROUP BY platform_id"),
             )?;
@@ -381,6 +432,8 @@ pub fn platform_usage_stats_all(
                 let cost: f64 = row.get(6).unwrap_or(0.0);
                 let today_tokens: i64 = row.get(7).unwrap_or(0);
                 let today_cost: f64 = row.get(8).unwrap_or(0.0);
+                let today_requests: i64 = row.get(9).unwrap_or(0);
+                let today_success: i64 = row.get(10).unwrap_or(0);
                 Ok((
                     eff_pid,
                     aidog_db::models::PlatformUsageStats {
@@ -395,8 +448,10 @@ pub fn platform_usage_stats_all(
                         total_cost: cost,
                         today_tokens,
                         today_cost,
-                        today_requests: 0,
-                        today_success: 0,
+                        today_requests,
+                        today_success,
+                        latency_p50_ms: None,
+                        today_fail_rate: today_fail_rate(today_requests, today_success),
                     },
                 ))
             })?;
@@ -429,10 +484,10 @@ pub fn platform_usage_stats_all(
             inv
         };
         let map_pids: Vec<u64> = map.keys().copied().collect();
-        let recent: std::collections::HashMap<i64, (i64, i64)> = db
+        let recent: std::collections::HashMap<i64, (i64, i64, Option<f64>)> = db
             .call_read_proxy_log_traced(None, __db_caller, move |conn| {
                 // eff_pid → (近 5 条计数, 其中失败数)
-                let mut recent: std::collections::HashMap<i64, (i64, i64)> =
+                let mut recent: std::collections::HashMap<i64, (i64, i64, Option<f64>)> =
                     std::collections::HashMap::new();
                 for pid in map_pids {
                     let auto_keys = auto_keys_by_pid
@@ -441,16 +496,17 @@ pub fn platform_usage_stats_all(
                         .unwrap_or_default();
                     let (recent_failures, recent_total) =
                         recent_health_single(conn, pid, &auto_keys);
-                    recent.insert(pid as i64, (recent_total, recent_failures));
+                    recent.insert(pid as i64, (recent_total, recent_failures, recent_latency_p50(conn, pid, &auto_keys)));
                 }
                 Ok(recent)
             })
             .await
             .map_err(|e| format!("all platform usage stats recent_health: {e}"))?;
-        for (eff_pid, (recent_total, recent_failures)) in recent {
+        for (eff_pid, (recent_total, recent_failures, latency_p50)) in recent {
             if let Some(stats) = map.get_mut(&(eff_pid as u64)) {
                 stats.recent_total = recent_total;
                 stats.recent_failures = recent_failures;
+                stats.latency_p50_ms = latency_p50;
             }
         }
 

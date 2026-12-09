@@ -72,6 +72,10 @@ export const groupApi = {
   setDefault: (id: number | null) =>
     invoke<void>("group_set_default", { id }),
 
+  /** 分组用途（自由文本，分组头展示）；空串清除。 */
+  setPurpose: (id: number, purpose: string) =>
+    invoke<void>("group_set_purpose", { id, purpose }),
+
   /** 拖拽排序：传入按新顺序排列的 group id 列表 */
   reorder: (orderedIds: number[]) =>
     invoke<void>("group_reorder", { orderedIds }),

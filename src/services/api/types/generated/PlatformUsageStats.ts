@@ -31,4 +31,12 @@ today_requests: number,
 /**
  * 今日（本地 00:00 起）成功数（与 today_requests 配对算成功率）
  */
-today_success: number, };
+today_success: number, 
+/**
+ * 最近至多 50 条 2xx 请求耗时（duration_ms）中位数；无样本 = None。
+ */
+latency_p50_ms?: number | null, 
+/**
+ * 今日失败率（百分比 0..100）= (today_requests - today_success) / today_requests；今日无请求 = 0。
+ */
+today_fail_rate: number, };

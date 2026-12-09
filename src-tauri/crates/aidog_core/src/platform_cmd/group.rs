@@ -163,6 +163,17 @@ pub async fn group_platform_move(
 }
 
 crate::tauri_command! {
+/// 写分组用途文本（设计稿分组头）；空串清除。
+pub async fn group_set_purpose(
+    id: u64,
+    purpose: String) -> Result<(), String> {
+    let db = aidog_ctx::db();
+    tracing::debug!(command = "group_set_purpose", id, "command invoked");
+    db::set_group_purpose(db, id, purpose).await
+}
+}
+
+crate::tauri_command! {
 pub async fn group_set_default(
     id: Option<u64>) -> Result<(), String> {
     let db = aidog_ctx::db();

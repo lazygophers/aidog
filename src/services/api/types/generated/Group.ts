@@ -46,4 +46,8 @@ is_default: boolean,
  * JSON 扩展字段（仿 platform.extra）。当前承载 `_ui_*` UI 态（卡片折叠等），
  * 业务键扩展同模式插入。空串 = "{}" 的轻量表示（解析时空串视作 {}）。
  */
-extra: string, };
+extra: string, 
+/**
+ * 分组用途（自由文本，设计稿分组头展示）；空串 = 未填写。经 `group_set_purpose` 写入。
+ */
+purpose: string, };

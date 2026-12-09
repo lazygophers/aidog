@@ -56,6 +56,9 @@ pub struct Group {
     /// 业务键扩展同模式插入。空串 = "{}" 的轻量表示（解析时空串视作 {}）。
     #[serde(default)]
     pub extra: String,
+    /// 分组用途（自由文本，设计稿分组头展示）；空串 = 未填写。经 `group_set_purpose` 写入。
+    #[serde(default)]
+    pub purpose: String,
 }
 
 fn default_source_protocol() -> String {

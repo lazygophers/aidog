@@ -1,7 +1,7 @@
 // stats.ts — 从 services/api.ts 拆出（arch-redesign）；纯移动，零逻辑变更。
 
 import { invoke } from "../transport";
-import type { QuotaSnapshot, QuotaSnapshotsQuery, ScatterHistogram, ScatterHistogramQuery, SessionStats, StatsQuery, StatsResult, StatsSettings } from "./types";
+import type { AlertsSummary, PlatformQuotaOverviewItem, QuotaSnapshot, QuotaSnapshotsQuery, ScatterHistogram, ScatterHistogramQuery, SessionStats, StatsQuery, StatsResult, StatsSettings } from "./types";
 
 export const statsApi = {
   query: (query: StatsQuery) =>
@@ -25,6 +25,20 @@ export const statsApi = {
 
 // ─── Stats Settings (聚合表 retention) ────────────────────
 
+
+/** 首页预算刻度：全局日预算（美元，null = 未设置）与提醒汇总 / 额度总览（T0a）。 */
+export const dailyBudgetApi = {
+  get: () => invoke<number | null>("daily_budget_get"),
+  /** null 清除；非有限数或 <= 0 后端报错。 */
+  set: (value: number | null) => invoke<void>("daily_budget_set", { value }),
+};
+
+export const alertsApi = {
+  /** 提醒汇总：只返回结构化字段（kind + reason），文案由前端翻译。 */
+  summary: () => invoke<AlertsSummary>("alerts_summary"),
+  /** 全部平台最紧额度窗口（无窗口平台不返回），替代逐平台调 platform_quota_window_levels。 */
+  quotaOverview: () => invoke<PlatformQuotaOverviewItem[]>("quota_overview"),
+};
 
 export const statsSettingsApi = {
   get: () => invoke<StatsSettings>("stats_settings_get"),

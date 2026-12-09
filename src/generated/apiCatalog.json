@@ -47,6 +47,15 @@
       "returns": "Vec<AgentUpdateStatus>"
     },
     {
+      "name": "alerts_summary",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "AlertsSummary"
+    },
+    {
       "name": "all_group_usage_stats",
       "category": "proxy",
       "kind": "readonly",
@@ -858,6 +867,29 @@
       "returns": "usize"
     },
     {
+      "name": "daily_budget_get",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Option<f64>"
+    },
+    {
+      "name": "daily_budget_set",
+      "category": "proxy",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "value",
+          "type": "Option<f64>"
+        }
+      ],
+      "returns": "()"
+    },
+    {
       "name": "db_compact",
       "category": "backup",
       "kind": "mutating",
@@ -1310,6 +1342,24 @@
         {
           "name": "input",
           "type": "SetGroupPlatforms"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "group_set_purpose",
+      "category": "platform",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "purpose",
+          "type": "String"
         }
       ],
       "returns": "()"
@@ -3306,6 +3356,20 @@
       "returns": "u32"
     },
     {
+      "name": "proxy_log_count_by_status",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "filter",
+          "type": "ProxyLogFilter"
+        }
+      ],
+      "returns": "ProxyLogStatusCounts"
+    },
+    {
       "name": "proxy_log_count_filtered",
       "category": "proxy",
       "kind": "readonly",
@@ -3318,6 +3382,20 @@
         }
       ],
       "returns": "u32"
+    },
+    {
+      "name": "proxy_log_distinct_clients",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "filter",
+          "type": "ProxyLogFilter"
+        }
+      ],
+      "returns": "Vec<String>"
     },
     {
       "name": "proxy_log_distinct_models",
@@ -3470,6 +3548,15 @@
       "returns": "bool"
     },
     {
+      "name": "proxy_status_detail",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "ProxyStatusDetail"
+    },
+    {
       "name": "proxy_stop",
       "category": "proxy",
       "kind": "mutating",
@@ -3500,6 +3587,15 @@
         }
       ],
       "returns": "()"
+    },
+    {
+      "name": "quota_overview",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<PlatformQuotaOverviewItem>"
     },
     {
       "name": "quota_snapshots",
