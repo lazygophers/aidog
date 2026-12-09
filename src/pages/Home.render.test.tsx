@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "../test/render";
 import {
-  trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi,
+  trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi, alertsApi, dailyBudgetApi,
   type StatsResult, type StatsBucket, type TodayStats, type Platform, type ProxyLogSummary,
 } from "../services/api";
 import { Home, Hero } from "./Home";
@@ -42,9 +42,11 @@ function spyAll() {
   vi.spyOn(trayConfigApi, "todayStats").mockResolvedValue(today);
   vi.spyOn(platformApi, "list").mockResolvedValue([platA]);
   vi.spyOn(platformApi, "errorStatus").mockResolvedValue([{ platform_id: 7, code: 429, source: "cooldown", until_ms: Date.now() + 600_000 }]);
-  vi.spyOn(platformApi, "quotaWindowLevels").mockResolvedValue([
-    { key: "w5h", dimension: "tokens", reset_mode: "sliding", used: 62, budget: 100, remaining_ratio: 0.38, resets_at_ms: 0 },
+  vi.spyOn(alertsApi, "quotaOverview").mockResolvedValue([
+    { platform_id: 7, platform_name: "platA", tightest: { key: "w5h", dimension: "tokens", reset_mode: "sliding", used: 62, budget: 100, remaining_ratio: 0.38, resets_at_ms: 0 } },
   ]);
+  vi.spyOn(alertsApi, "summary").mockResolvedValue({ count: 1, items: [{ kind: "breaker", reason: "", platform_id: 7, platform_name: "platA", value: 2, until_ms: Date.now() + 60_000 }] });
+  vi.spyOn(dailyBudgetApi, "get").mockResolvedValue(null);
   vi.spyOn(statsApi, "query").mockResolvedValue(statsResult({ buckets: [bucket(1, 0.2, 50), bucket(2, 0.3, 80, "2026-11-30T11:00:00")] }));
   vi.spyOn(groupFlowApi, "flow").mockResolvedValue([
     { client: "claude_code", group_key: "g", req_model: "m", request_class: "", platform_id: 7, model: "m", requests: 1, tokens: 1, est_cost: 0 },
@@ -85,13 +87,28 @@ describe("Home 渲染", () => {
     expect(screen.getByTestId("home-recent-table").textContent).toContain("429");
   });
 
-  it("首字延迟与活跃客户端环比无数据源：留位显示「—」；不再有 hero 快捷按钮", async () => {
+  it("首字延迟中位取今日 ttft_p50_ms；无样本显示「—」；活跃客户端环比取今日 / 昨日同时段 available_clients", async () => {
+    vi.spyOn(statsApi, "query").mockImplementation(async (q: { end: number }) => (q.end < Date.now() - 3600_000 * 20
+      ? statsResult({ available_clients: ["a", "b"] })
+      : statsResult({ buckets: [bucket(1, 0.2, 50)], ttft_p50_ms: 611.6, available_clients: ["a", "b", "c"] })) as never);
+    const { unmount } = render(<Home onNavigate={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId("home-latency-value").textContent).toBe("612"));
+    await waitFor(() => expect(screen.getByTestId("home-delta-clients").textContent).toBe("↑ 50.0%"));
+    unmount();
+    vi.spyOn(statsApi, "query").mockResolvedValue(statsResult({ ttft_p50_ms: null }));
     render(<Home onNavigate={vi.fn()} />);
     await waitFor(() => expect(screen.getAllByTestId("home-recent-row")).toHaveLength(5));
-    expect(screen.getByTestId("home-read-latency").textContent).toContain("—");
+    expect(screen.getByTestId("home-latency-value").textContent).toBe("—");
     expect(screen.getByTestId("home-delta-clients").textContent).toBe("—");
     expect(screen.queryByTitle("home.copyBaseUrlTitle")).toBeNull();
     expect(screen.getByTestId("home-hero").textContent).not.toContain("⌘");
+  });
+
+  it("全局日预算（daily_budget_get）优先于平台手动预算之和；提醒汇总里的熔断项出现在提醒胶囊", async () => {
+    vi.spyOn(dailyBudgetApi, "get").mockResolvedValue(50);
+    render(<Home onNavigate={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId("home-budget-label").textContent).toContain("50"));
+    await waitFor(() => expect(screen.getAllByTestId("home-alert-other")).toHaveLength(1));
   });
 
   it("环比：今日 130 token 对昨日同时段 100 → ↑ 30.0%；费用同降为绿色", async () => {
@@ -119,6 +136,8 @@ describe("Home 渲染", () => {
     vi.spyOn(trayConfigApi, "todayStats").mockRejectedValue(new Error("t boom"));
     vi.spyOn(platformApi, "list").mockRejectedValue(new Error("p boom"));
     vi.spyOn(platformApi, "errorStatus").mockRejectedValue(new Error("e boom"));
+    vi.spyOn(alertsApi, "summary").mockRejectedValue(new Error("a boom"));
+    vi.spyOn(alertsApi, "quotaOverview").mockRejectedValue(new Error("q boom"));
     vi.spyOn(statsApi, "query").mockRejectedValue(new Error("s boom"));
     vi.spyOn(proxyLogApi, "listFiltered").mockRejectedValue(new Error("l boom"));
     render(<Home onNavigate={vi.fn()} />);
