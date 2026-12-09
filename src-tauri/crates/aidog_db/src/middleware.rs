@@ -510,7 +510,7 @@ pub fn list_notifications(
         db
         .call_read_proxy_log_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, notif_type, title, body, source, severity, vars_json, action_key, created_at FROM notification ORDER BY created_at DESC, id DESC LIMIT ?1",
+                "SELECT id, notif_type, title, body, source, severity, vars_json, action_key, created_at, read_at FROM notification ORDER BY created_at DESC, id DESC LIMIT ?1",
             )?;
             let rows = stmt.query_map(params![limit], map_notification)?;
             rows.collect::<SqlResult<Vec<_>>>()
@@ -555,7 +555,7 @@ pub fn list_notifications_filtered<'a>(
                 conds.push(format!("created_at >= ?{}", vals.len()));
             }
             let mut sql = String::from(
-                "SELECT id, notif_type, title, body, source, severity, vars_json, action_key, created_at FROM notification WHERE 1=1",
+                "SELECT id, notif_type, title, body, source, severity, vars_json, action_key, created_at, read_at FROM notification WHERE 1=1",
             );
             for c in &conds {
                 sql.push_str(&format!(" AND {c}"));
@@ -586,7 +586,81 @@ fn map_notification(row: &rusqlite::Row<'_>) -> rusqlite::Result<crate::models::
         vars: serde_json::from_str(&vars_json).unwrap_or_default(),
         action_key: row.get(7).unwrap_or_default(),
         created_at: row.get(8)?,
+        read_at: row.get(9).unwrap_or_default(),
     })
+}
+
+/// 标已读（`ids` = None → 全部未读；Some → 只这些）。已读行的 read_at 不被覆盖；返回本次新标记条数。
+#[track_caller]
+pub fn mark_notifications_read<'a>(
+    db: &'a Db,
+    ids: Option<&'a [i64]>,
+) -> impl std::future::Future<Output = Result<u32, String>> + 'a {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        let ts = now();
+        let ids: Option<Vec<i64>> = ids.map(<[i64]>::to_vec);
+        db.call_proxy_log_traced(None, __db_caller, move |conn| {
+            let n = match &ids {
+                None => conn.execute("UPDATE notification SET read_at = ?1 WHERE read_at IS NULL", params![ts])?,
+                Some(ids) if ids.is_empty() => 0,
+                Some(ids) => {
+                    let marks = vec!["?"; ids.len()].join(",");
+                    let mut args: Vec<i64> = vec![ts];
+                    args.extend(ids.iter().copied());
+                    conn.execute(
+                        &format!("UPDATE notification SET read_at = ?1 WHERE read_at IS NULL AND id IN ({})", marks),
+                        rusqlite::params_from_iter(args.iter()),
+                    )?
+                }
+            };
+            Ok(n as u32)
+        })
+        .await
+        .map_err(|e| format!("mark notifications read: {e}"))
+    }
+}
+
+/// 未读通知数。
+#[track_caller]
+pub fn count_unread_notifications(db: &Db) -> impl std::future::Future<Output = Result<i64, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_proxy_log_traced(None, __db_caller, |conn| {
+            conn.query_row("SELECT COUNT(*) FROM notification WHERE read_at IS NULL", [], |r| r.get(0))
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
+}
+
+/// 各渠道投递概况（`created_at >= since_ms`）：渠道 / 总数 / 失败数，总数降序。
+#[track_caller]
+pub fn notification_delivery_stats(
+    db: &Db,
+    since_ms: i64,
+) -> impl std::future::Future<Output = Result<Vec<crate::models::NotificationChannelStat>, String>> + '_ {
+    let __db_caller = std::panic::Location::caller();
+    async move {
+        db.call_read_proxy_log_traced(None, __db_caller, move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT channel, COUNT(*), COALESCE(SUM(status = 'failed'), 0) FROM notification_delivery \
+                 WHERE created_at >= ?1 GROUP BY channel ORDER BY COUNT(*) DESC, channel ASC",
+            )?;
+            let rows = stmt.query_map(params![since_ms], |r| {
+                let channel: String = r.get(0)?;
+                Ok(crate::models::NotificationChannelStat {
+                    local: matches!(channel.as_str(), "inbox" | "popup" | "sound" | "tts"),
+                    channel,
+                    total: r.get(1)?,
+                    failed: r.get(2)?,
+                })
+            })?;
+            rows.collect::<SqlResult<Vec<_>>>()
+        })
+        .await
+        .map_err(|e| e.to_string())
+    }
 }
 
 /// 外部渠道投递记录落库（log.db，每通知每渠道一条终态记录）。

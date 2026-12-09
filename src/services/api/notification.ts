@@ -1,7 +1,7 @@
 // notification.ts — 从 services/api.ts 拆出（arch-redesign）；纯移动，零逻辑变更。
 
 import { invoke } from "../transport";
-import type { NotifType, NotificationSettings, Notification, NotificationDelivery, NotifyHooksFragment, NotifyDispatchResult, HookClient } from "./types";
+import type { NotifType, NotificationSettings, Notification, NotificationDelivery, NotifyHooksFragment, NotifyDispatchResult, HookClient, NotificationChannelStat } from "./types";
 
 export const notificationApi = {
   /** 读取通知设置（无配置 → 默认全开 cross_platform）。 */
@@ -18,6 +18,14 @@ export const notificationApi = {
       severity: filter?.severity,
       sinceMs: filter?.sinceMs,
     }),
+  /** 标已读：传 ids 只标这些，或 { all: true } 标全部未读；返回本次新标记条数。 */
+  markRead: (target: { ids: number[] } | { all: true }) =>
+    invoke<number>("notification_mark_read", "all" in target ? { all: true } : { ids: target.ids }),
+  /** 未读数（侧栏 / 顶栏未读圆点）。 */
+  unreadCount: () => invoke<number>("notification_unread_count"),
+  /** 各渠道投递概况（sinceMs 缺省 = 本地今日 0 点）：渠道 / 总数 / 失败数 / 是否本地渠道。 */
+  deliveryStats: (sinceMs?: number) =>
+    invoke<NotificationChannelStat[]>("notification_delivery_stats", { sinceMs }),
   /** 清空收件箱。 */
   clearInbox: () => invoke<void>("notification_clear"),
   /** 测试通知（走分发逻辑，含弹窗/TTS）。 */

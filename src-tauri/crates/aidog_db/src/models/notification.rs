@@ -463,4 +463,21 @@ pub struct Notification {
     pub body: String,
     #[ts(type = "number")]
     pub created_at: i64,
+    /// 已读时刻（毫秒 Unix）；null = 未读（迁移 20261122-02 新增列，旧行为 null）。
+    #[serde(default)]
+    #[ts(type = "number | null")]
+    pub read_at: Option<i64>,
+}
+
+/// 通知渠道今日投递概况（`notification_delivery_stats`）：每渠道一行。
+/// 本地渠道（inbox / popup / sound / tts）与外部渠道同表记录，`local` 区分。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct NotificationChannelStat {
+    pub channel: String,
+    #[ts(type = "number")]
+    pub total: i64,
+    #[ts(type = "number")]
+    pub failed: i64,
+    pub local: bool,
 }
