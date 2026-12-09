@@ -174,6 +174,7 @@ pub fn run() {
             aidog_core::mcp_tools::mcp_tools_settings_get,
             aidog_core::proxy_cmd::tool_log::tool_log_list,
             aidog_core::proxy_cmd::tool_log::tool_log_get,
+            aidog_core::proxy_cmd::tool_log::tool_log_stats,
             aidog_core::proxy_cmd::tool_log::tool_log_retention_get,
             aidog_core::proxy_cmd::tool_log::tool_log_retention_set,
             aidog_core::kernel_settings::api_test_send,
@@ -218,6 +219,7 @@ pub fn run() {
             // Request Logs (test/quota page)
             aidog_core::proxy_cmd::proxy_log::request_log_list,
             aidog_core::proxy_cmd::proxy_log::request_log_count,
+            aidog_core::proxy_cmd::proxy_log::request_log_count_by_kind,
             aidog_core::proxy_cmd::proxy_log::request_log_get,
             // Stats aggregation settings + rebuild
             aidog_core::platform_cmd::stats::stats_settings_get,
@@ -253,6 +255,9 @@ pub fn run() {
             aidog_core::system_cmd::notification::notification_settings_set,
             aidog_core::system_cmd::notification::notification_inbox_list,
             aidog_core::system_cmd::notification::notification_clear,
+            aidog_core::system_cmd::notification::notification_mark_read,
+            aidog_core::system_cmd::notification::notification_unread_count,
+            aidog_core::system_cmd::notification::notification_delivery_stats,
             aidog_core::system_cmd::notification::notification_test,
             aidog_core::system_cmd::notification::notification_test_channel,
             aidog_core::system_cmd::notification::notification_rule_validate,
@@ -447,6 +452,7 @@ pub fn run() {
             aidog_core::client_usage_cmd::client_usage_session_hide,
             aidog_core::client_usage_cmd::client_usage_session_unhide,
             aidog_core::client_usage_cmd::client_usage_hidden_sessions,
+            aidog_core::client_usage_cmd::client_usage_hidden_count,
             aidog_core::client_usage_cmd::state::client_usage_session_states,
             aidog_core::client_usage_cmd::client_usage_refresh,
             aidog_core::client_usage_cmd::client_usage_retention_get,

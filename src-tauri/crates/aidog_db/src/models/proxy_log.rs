@@ -883,7 +883,7 @@ pub struct ProxyLogSummary {
 #[ts(export, export_to = "../../../../src/services/api/types/generated/")]
 pub struct RequestLogSummary {
     pub id: String,
-    /// 来源：test / quota / fetch-models
+    /// 来源：test / quota / fetch-models / probe（客户端启动对 `/api/hello` 的探测，platform_id=0）
     pub kind: String,
     pub group_key: String,
     #[ts(type = "number")]
@@ -891,8 +891,33 @@ pub struct RequestLogSummary {
     pub status_code: i32,
     pub duration_ms: i32,
     pub user_agent: String,
+    /// 请求目标 URL（测试 / 余额 / 拉模型为上游或接口地址；探测为被访问的 URL）；原始信息开关关闭时可能为空串。
+    #[serde(default)]
+    pub request_url: String,
+    /// 结果摘要（结构化，文案由前端按 `ok` / `status_code` 翻译，后端不拼中文）。
+    pub result_summary: RequestLogResultSummary,
     #[ts(type = "number")]
     pub created_at: i64,
+}
+
+/// 请求记录结果摘要：成功与否 + 状态码 + 失败时的简短原因。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct RequestLogResultSummary {
+    /// status_code ∈ [200, 300)。
+    pub ok: bool,
+    pub status_code: i32,
+    /// 失败时取响应正文里的错误文本（JSON `error.message` / `message` / `error`，否则正文前 120 字符）；
+    /// 成功、正文为空（原始信息开关关闭）= 空串。
+    pub detail: String,
+}
+
+/// 请求记录按 kind 计数行（`request_log_count_by_kind`）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct RequestLogKindCount {
+    pub kind: String,
+    pub count: u32,
 }
 
 /// 请求记录筛选：kind / 平台 / 状态 / 时间。

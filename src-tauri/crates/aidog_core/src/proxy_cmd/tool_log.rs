@@ -1,6 +1,6 @@
 //! 工具日志的管理接口命令（列表 / 详情 / 保留天数），表与读写在 `aidog_db::tool_log`。
 use aidog_db::Db;
-use aidog_db::models::{ToolLog, ToolLogFilter, ToolLogPage};
+use aidog_db::models::{ToolLog, ToolLogFilter, ToolLogPage, ToolLogStats};
 
 /// 设置键：保留天数（u32，0 = 永久保留）。独立于 proxy_log 的保留设置。
 const SCOPE: &str = "tool_log";
@@ -40,6 +40,14 @@ crate::tauri_command! {
             offset.unwrap_or(0) as i64,
         )
         .await
+    }
+}
+
+crate::tauri_command! {
+    /// 工具日志统计：今日调用 / 今日失败（本地时区当日 0 点起）/ 全部；filter 只取 tool / trigger / group_name。
+    pub async fn tool_log_stats(filter: Option<ToolLogFilter>) -> Result<ToolLogStats, String> {
+        let today = crate::gateway::manual_budget::local_day_start_ms(aidog_db::now());
+        aidog_db::tool_log_stats(aidog_ctx::db(), &filter.unwrap_or_default(), today).await
     }
 }
 

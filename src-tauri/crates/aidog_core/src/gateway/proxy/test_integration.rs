@@ -212,7 +212,7 @@ async fn hello_probe_returns_ok_and_records_request_log() {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(row.source_protocol, "test");
+        assert_eq!(row.source_protocol, "probe", "探测 kind=probe，与平台测试 kind=test 区分");
         assert_eq!(row.status_code, 200);
         assert!(row.done);
         assert!(row.request_url.ends_with("/proxy/api/hello"));

@@ -148,9 +148,9 @@ pub(crate) async fn handle_proxy_core(
     // ── Claude Code 连接预热探测分流（必须在读 body / 首次 upsert_log 之前）──
     // 客户端启动对 base_url 发 `HEAD /api/hello`（base_url 带 /proxy 前缀 → `/proxy/api/hello`），
     // 无 Authorization → 走 resolve_group 必 404。
-    // 新需求：探测也进入「请求记录」页（request_log 表），kind=test；仍不碰上游、不解析 body。
+    // 新需求：探测也进入「请求记录」页（request_log 表），kind=probe（platform_id=0，与平台测试 kind=test 区分）；仍不碰上游、不解析 body。
     if is_hello_endpoint(&path) {
-        log.source_protocol = "test".into();
+        log.source_protocol = "probe".into();
         log.request_url =
             build_url_from_host(req.headers(), req.uri()).unwrap_or_else(|| req.uri().to_string());
         log.status_code = 200;

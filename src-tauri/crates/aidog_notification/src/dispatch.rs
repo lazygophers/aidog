@@ -203,8 +203,14 @@ pub async fn dispatch(
         )
         .await
         {
-            Ok(id) => inbox_id = Some(id),
-            Err(e) => tracing::warn!(error = %e, "notify: insert inbox failed"),
+            Ok(id) => {
+                inbox_id = Some(id);
+                record_local_delivery(db, &action_key, "inbox", "success", "", 0).await;
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "notify: insert inbox failed");
+                record_local_delivery(db, &action_key, "inbox", "failed", &e, 0).await;
+            }
         }
     }
 
@@ -220,6 +226,7 @@ pub async fn dispatch(
             title.as_str()
         };
         show_popup(ctx, popup_title, &body);
+        record_local_delivery(db, &action_key, "popup", "success", "", 0).await;
     }
     // 提示音：有限等待真实播放结束（无头测试 ctx=None 跳过实际播音）。
     if do_sound && ctx.is_some() {
@@ -264,7 +271,16 @@ pub async fn dispatch(
     }
 }
 
-/// 音频渠道终态记录：失败（含超时与音频隔离）落 notification_delivery；成功只记 debug 日志。
+/// 本地渠道（inbox / popup / sound / tts）终态留痕，供「渠道今日投递数」统计；写失败只告警。
+async fn record_local_delivery(db: &Arc<Db>, action_key: &str, channel: &str, status: &str, error: &str, duration_ms: i64) {
+    if let Err(e) =
+        aidog_db::insert_notification_delivery(db, action_key, channel, status, error, duration_ms).await
+    {
+        tracing::warn!(channel, error = %e, "notify: insert local delivery record failed");
+    }
+}
+
+/// 音频渠道终态记录：成功 / 失败（含超时与音频隔离）都落 notification_delivery。
 async fn record_audio_result(
     db: &Arc<Db>,
     action_key: &str,
@@ -274,6 +290,7 @@ async fn record_audio_result(
 ) {
     if out.ok {
         tracing::debug!(channel, "notify: audio finished");
+        record_local_delivery(db, action_key, channel, "success", "", started.elapsed().as_millis() as i64).await;
         return;
     }
     tracing::warn!(channel, error = %out.error, timed_out = out.timed_out, "notify: audio channel failed");

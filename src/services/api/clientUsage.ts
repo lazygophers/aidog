@@ -21,10 +21,19 @@ export interface ClientUsageImportState {
   error: string;
 }
 
+/** 单个客户端最近一次导入（从未导入的客户端无键）。 */
+export interface ClientUsageClientImport {
+  finishedAtMs: number;
+  /** 该次导入新增的明细条数。 */
+  callsImported: number;
+}
+
 export interface ClientUsageStatus {
   consent: ClientUsageConsent;
   import: ClientUsageImportState;
   persistedParseErrors: number;
+  /** 各客户端最近一次导入：{ <client_code>: { finishedAtMs, callsImported } }。 */
+  perClient: Record<string, ClientUsageClientImport>;
 }
 
 export interface ClientUsageSummary {
@@ -52,6 +61,8 @@ export interface ClientUsageModelRow {
   calls: number;
   inputTokens: number;
   outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
   cost: number;
   unpricedCalls: number;
 }
@@ -167,6 +178,8 @@ export const clientUsageApi = {
     invoke<void>("client_usage_session_unhide", { clientCode, sessionId }),
   hiddenSessions: (fromMs?: number, toMs?: number) =>
     invoke<ClientUsageHiddenSessionRow[]>("client_usage_hidden_sessions", { fromMs, toMs }),
+  /** 回收站会话数（会话页头「回收站 N」）。 */
+  hiddenCount: () => invoke<number>("client_usage_hidden_count"),
   sessionStates: (sessionIds: string[], clientCode?: string) =>
     invoke<ClientUsageSessionState[]>("client_usage_session_states", { clientCode, sessionIds }),
   /** 继续会话（票 07 / 14）：返回先 cd 到工作目录再跑各家继续命令的整行，前端复制，不开终端。 */

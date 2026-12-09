@@ -560,3 +560,20 @@ fn action_follows_lang() {
     assert_eq!(en("Notification", &[("notification_type", "weird"), ("message", "原文")]).as_deref(), Some("原文"));
 }
 }
+
+/// 本地渠道（收件箱 / 语音）留痕：notification_delivery 里有 inbox 成功行，供「今日投递数」统计。
+#[tokio::test]
+async fn local_channels_leave_delivery_records() {
+    let _g = crate::audio::audio_test_lock().await;
+    let db = mem_db().await;
+    set_rules(&db, |_| {}).await;
+    let r = dispatch(&db, None, None, "task_complete", None, &vars(&[("project", "P1")])).await;
+    assert!(r.inbox && r.tts);
+    let rows = aidog_db::list_notification_deliveries(&db, None, 50).await.unwrap();
+    let inbox: Vec<_> = rows.iter().filter(|d| d.channel == "inbox").collect();
+    assert_eq!(inbox.len(), 1, "inbox 留一条: {rows:?}");
+    assert_eq!(inbox[0].status, "success");
+    assert!(rows.iter().any(|d| d.channel == "tts"), "tts 终态留痕（成功或失败）: {rows:?}");
+    let stats = aidog_db::notification_delivery_stats(&db, 0).await.unwrap();
+    assert!(stats.iter().any(|s| s.channel == "inbox" && s.total == 1 && s.local));
+}

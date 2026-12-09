@@ -76,6 +76,37 @@ crate::tauri_command! {
 }
 
 crate::tauri_command! {
+    /// 标已读：`ids` 给出则只标这些；`all = true` 标全部未读；两者都缺 → 报错。返回本次新标记条数。
+    pub async fn notification_mark_read(
+        ids: Option<Vec<i64>>,
+        all: Option<bool>) -> Result<u32, String> {
+        let db = aidog_ctx::db();
+        match (ids, all.unwrap_or(false)) {
+            (_, true) => aidog_db::mark_notifications_read(db, None).await,
+            (Some(ids), false) => aidog_db::mark_notifications_read(db, Some(&ids)).await,
+            (None, false) => Err("notification_mark_read: ids or all=true required".to_string()),
+        }
+    }
+}
+
+crate::tauri_command! {
+    /// 未读通知数（侧栏 / 顶栏未读圆点）。
+    pub async fn notification_unread_count() -> Result<i64, String> {
+        aidog_db::count_unread_notifications(aidog_ctx::db()).await
+    }
+}
+
+crate::tauri_command! {
+    /// 各渠道投递概况：`since_ms` 缺省 = 本地时区当日 0 点（今日）；渠道 / 总数 / 失败数 / 是否本地渠道，总数降序。
+    pub async fn notification_delivery_stats(
+        since_ms: Option<i64>) -> Result<Vec<NotificationChannelStat>, String> {
+        let since = since_ms
+            .unwrap_or_else(|| crate::gateway::manual_budget::local_day_start_ms(aidog_db::now()));
+        aidog_db::notification_delivery_stats(aidog_ctx::db(), since).await
+    }
+}
+
+crate::tauri_command! {
     pub async fn notification_clear() -> Result<(), String> {
     let db = aidog_ctx::db();
         aidog_db::clear_notifications(db).await

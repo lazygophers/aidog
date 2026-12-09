@@ -70,5 +70,14 @@ CREATE TABLE IF NOT EXISTS client_session (
     PRIMARY KEY (client_code, session_id)
 );",
     )?;
+    // Migration 20261122-01（UI 数据源 T0b）：各客户端最近一次导入记录（授权卡「上次导入 / 新增 N 条」）。
+    // 每客户端一行，覆盖写；新增表，旧数据不动。
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS client_import_state (
+    client_code    TEXT NOT NULL PRIMARY KEY,
+    finished_at_ms INTEGER NOT NULL DEFAULT 0,
+    calls_imported INTEGER NOT NULL DEFAULT 0
+);",
+    )?;
     Ok(())
 }

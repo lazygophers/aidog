@@ -226,6 +226,9 @@ CREATE INDEX IF NOT EXISTS idx_proxy_log_actual_model
         "ALTER TABLE notification ADD COLUMN action_key TEXT NOT NULL DEFAULT ''",
         [],
     );
+    // Migration 20261122-02（UI 数据源 T0b）：notification 加 read_at（已读时刻，NULL = 未读）。
+    // 旧行默认未读；ALTER 重复执行报 duplicate column 被吞，幂等。
+    let _ = conn.execute("ALTER TABLE notification ADD COLUMN read_at INTEGER", []);
     // Migration 20261105-01（API 票 03）：api_call_log 表（管理接口调用记录，log.db）。
     // 只存元数据（命令名 / 状态 / 耗时 / UA / 来源），不存请求与响应正文；保留 7 天
     // （run_retention_cleanup 链清理）。created_at 毫秒 Unix。

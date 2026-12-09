@@ -2346,7 +2346,7 @@ async fn migration_20261110_13_skips_broken_json() {
 mod merged_from_tool_log {
 use crate::test_support::*;
 use crate::*;
-use crate::models::{ToolLog, ToolLogFilter};
+use crate::models::{ToolLog, ToolLogFilter, ToolLogStats};
 use rusqlite::params;
 
 fn row(tool: &str, trigger: &str, group: &str, query: &str) -> ToolLog {
@@ -2439,5 +2439,52 @@ async fn tool_log_cleanup_respects_days_and_zero() {
     let rows = list_tool_logs(&db, &ToolLogFilter::default(), 10, 0).await.unwrap().rows;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].query, "fresh");
+}
+
+/// 时间窗 / success 筛选 + 统计：写后重开读回。
+#[tokio::test]
+async fn tool_log_time_success_filter_and_stats_across_reopen() {
+    let (db, dir) = three_file_db().await;
+    let day = 86_400_000i64;
+    let today = 10 * day;
+    for (at, tool, ok) in [
+        (today + 10, "web_search", 1),
+        (today + 20, "web_search", 0),
+        (today + 30, "web_fetch", 0),
+        (today - day, "web_search", 1),
+        (today - 2 * day, "web_search", 0),
+    ] {
+        db.call_proxy_log_traced(None, std::panic::Location::caller(), move |c| {
+            c.execute(
+                "INSERT INTO tool_log (created_at, tool, success, query) VALUES (?1,?2,?3,'q')",
+                params![at, tool, ok],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    }
+    drop(db);
+    let db = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    let f = |ts: Option<i64>, te: Option<i64>, ok: Option<bool>| ToolLogFilter {
+        time_start: ts,
+        time_end: te,
+        success: ok,
+        ..Default::default()
+    };
+    let n = |f: ToolLogFilter| {
+        let db = &db;
+        async move { list_tool_logs(db, &f, 50, 0).await.unwrap().total }
+    };
+    assert_eq!(n(f(Some(today), None, None)).await, 3);
+    assert_eq!(n(f(Some(today), Some(today + 20), None)).await, 2);
+    assert_eq!(n(f(None, None, Some(false))).await, 3);
+    assert_eq!(n(f(Some(today), None, Some(true))).await, 1);
+
+    let s = tool_log_stats(&db, &ToolLogFilter::default(), today).await.unwrap();
+    assert_eq!(s, ToolLogStats { today_calls: 3, today_failed: 2, total: 5 });
+    let only_search = ToolLogFilter { tool: Some("web_search".into()), ..Default::default() };
+    let s = tool_log_stats(&db, &only_search, today).await.unwrap();
+    assert_eq!(s, ToolLogStats { today_calls: 2, today_failed: 1, total: 4 });
 }
 }

@@ -45,7 +45,7 @@ pub fn window_duration_ms(budget: &ManualBudget) -> Option<i64> {
 }
 
 /// 本地自然日 00:00 的毫秒戳（包含 now_ms 的那一天）
-fn local_day_start_ms(now_ms: i64) -> i64 {
+pub(crate) fn local_day_start_ms(now_ms: i64) -> i64 {
     let dt = Local.timestamp_millis_opt(now_ms).single();
     match dt {
         Some(dt) => {

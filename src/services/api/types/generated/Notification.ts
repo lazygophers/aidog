@@ -19,4 +19,8 @@ vars: { [key in string]: string },
 /**
  * 触发操作 key（投递记录关联 + 日志串联；旧行空）。
  */
-action_key: string, title: string, body: string, created_at: number, };
+action_key: string, title: string, body: string, created_at: number, 
+/**
+ * 已读时刻（毫秒 Unix）；null = 未读（迁移 20261122-02 新增列，旧行为 null）。
+ */
+read_at: number | null, };

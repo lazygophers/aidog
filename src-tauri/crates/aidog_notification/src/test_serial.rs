@@ -346,6 +346,7 @@ async fn r4_disabled_channels_skipped_without_side_effects() {
     assert_eq!(ctx.popups.load(Ordering::SeqCst), 0, "弹窗未启用不应弹");
     assert!(my_events("serial-S").is_empty(), "音频未启用不应进执行器");
     let rows = aidog_db::list_notification_deliveries(&db, None, 64).await.unwrap();
-    assert!(rows.is_empty(), "外部渠道未启用不应有投递记录：{rows:?}");
+    // 本地渠道（inbox）自带留痕；未启用的外部 / 弹窗 / 音频渠道不应有记录。
+    assert!(rows.iter().all(|d| d.channel == "inbox"), "外部渠道未启用不应有投递记录：{rows:?}");
     assert!(cap.lock().unwrap().is_none(), "不应有外部请求");
 }

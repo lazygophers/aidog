@@ -620,3 +620,88 @@ async fn create_and_update_reject_fixed_mask_with_all() {
     };
     assert!(update_middleware_rule(&db, upd).await.unwrap_err().contains("reversible"));
 }
+
+// ── T0b：通知已读 / 渠道投递概况 ──
+
+#[tokio::test]
+async fn notification_read_state_roundtrip_across_reopen() {
+    let (db, dir) = three_file_db().await;
+    let a = insert_notification(&db, "error", "a", "").await.unwrap();
+    let b = insert_notification(&db, "error", "b", "").await.unwrap();
+    let c = insert_notification(&db, "error", "c", "").await.unwrap();
+    assert_eq!(count_unread_notifications(&db).await.unwrap(), 3);
+    assert_eq!(mark_notifications_read(&db, Some(&[a])).await.unwrap(), 1);
+    let first_read = list_notifications(&db, 10).await.unwrap().into_iter().find(|n| n.id == a).unwrap().read_at;
+    assert!(first_read.is_some_and(|t| t > 0));
+    // 已读行不被覆盖：再标一次 a + b，只新增 b。
+    assert_eq!(mark_notifications_read(&db, Some(&[a, b])).await.unwrap(), 1);
+    drop(db);
+
+    let db = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    let rows = list_notifications(&db, 10).await.unwrap();
+    let by = |id: i64| rows.iter().find(|n| n.id == id).unwrap().read_at;
+    assert_eq!(by(a), first_read, "重开后读回且未被覆盖");
+    assert!(by(b).is_some());
+    assert!(by(c).is_none(), "c 仍未读");
+    assert_eq!(count_unread_notifications(&db).await.unwrap(), 1);
+    assert_eq!(mark_notifications_read(&db, None).await.unwrap(), 1, "全部已读只动未读行");
+    assert_eq!(count_unread_notifications(&db).await.unwrap(), 0);
+    // 筛选列表也带 read_at。
+    let f = list_notifications_filtered(&db, None, None, None, None, 10).await.unwrap();
+    assert!(f.iter().all(|n| n.read_at.is_some()));
+}
+
+/// 迁移 20261122-02：旧库（无 read_at 列）升级后列存在、旧行默认未读；重复执行幂等。
+#[tokio::test]
+async fn notification_read_at_migration_upgrades_old_table_idempotently() {
+    let (db, _dir) = three_file_db().await;
+    let id = insert_notification(&db, "error", "old", "").await.unwrap();
+    db.call_proxy_log_traced(None, std::panic::Location::caller(), |c| {
+        c.execute("ALTER TABLE notification DROP COLUMN read_at", [])?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        db.call_proxy_log_traced(None, std::panic::Location::caller(), |c| {
+            crate::schema_early::run_migrations_proxy_log_early(c)
+        })
+        .await
+        .unwrap();
+    }
+    let rows = list_notifications(&db, 10).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, id);
+    assert_eq!(rows[0].read_at, None, "旧行默认未读");
+    assert_eq!(count_unread_notifications(&db).await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn notification_delivery_stats_groups_channels_since() {
+    let (db, dir) = three_file_db().await;
+    for (ch, st) in [
+        ("inbox", "success"),
+        ("inbox", "success"),
+        ("popup", "success"),
+        ("webhook", "success"),
+        ("webhook", "failed"),
+        ("telegram", "failed"),
+    ] {
+        insert_notification_delivery(&db, "k", ch, st, "", 1).await.unwrap();
+    }
+    drop(db);
+    let db = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    let s = |ch: &str, total: i64, failed: i64, local: bool| crate::models::NotificationChannelStat {
+        channel: ch.into(),
+        total,
+        failed,
+        local,
+    };
+    let got = notification_delivery_stats(&db, 0).await.unwrap();
+    assert_eq!(
+        got,
+        vec![s("inbox", 2, 0, true), s("webhook", 2, 1, false), s("popup", 1, 0, true), s("telegram", 1, 1, false)],
+        "总数降序、同数按渠道名升序"
+    );
+    assert!(notification_delivery_stats(&db, now() + 60_000).await.unwrap().is_empty(), "窗口外不计");
+}

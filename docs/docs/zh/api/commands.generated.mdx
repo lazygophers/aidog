@@ -46,6 +46,7 @@ description: 由 startup 注册表、Rust 实现和 TypeScript wrapper 生成的
 | `client_usage_by_model` | 否 | `src-tauri/crates/aidog_core/src/client_usage_cmd/mod.rs` | `src/services/api/clientUsage.ts` |
 | `client_usage_consent_get` | 否 | `src-tauri/crates/aidog_core/src/client_usage_cmd/mod.rs` | `src/services/api/clientUsage.ts` |
 | `client_usage_consent_set` | 否 | `src-tauri/crates/aidog_core/src/client_usage_cmd/mod.rs` | `src/services/api/clientUsage.ts` |
+| `client_usage_hidden_count` | 否 | `src-tauri/crates/aidog_core/src/client_usage_cmd/mod.rs` | `src/services/api/clientUsage.ts` |
 | `client_usage_hidden_sessions` | 否 | `src-tauri/crates/aidog_core/src/client_usage_cmd/mod.rs` | `src/services/api/clientUsage.ts` |
 | `client_usage_refresh` | 否 | `src-tauri/crates/aidog_core/src/client_usage_cmd/mod.rs` | `src/services/api/clientUsage.ts` |
 | `client_usage_retention_get` | 否 | `src-tauri/crates/aidog_core/src/client_usage_cmd/mod.rs` | `src/services/api/clientUsage.ts` |
@@ -154,7 +155,9 @@ description: 由 startup 注册表、Rust 实现和 TypeScript wrapper 生成的
 | `model_test` | 否 | `src-tauri/crates/aidog_core/src/ai_tools_cmd/model_test.rs` | `src/services/api/platforms.ts` |
 | `notification_clear` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
 | `notification_delivery_list` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
+| `notification_delivery_stats` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
 | `notification_inbox_list` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
+| `notification_mark_read` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
 | `notification_rule_validate` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
 | `notification_settings_get` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
 | `notification_settings_set` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
@@ -163,6 +166,7 @@ description: 由 startup 注册表、Rust 实现和 TypeScript wrapper 生成的
 | `notification_test_channel` | 是 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | 无 TS wrapper |
 | `notification_test_popup` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
 | `notification_test_tts` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
+| `notification_unread_count` | 否 | `src-tauri/crates/aidog_core/src/system_cmd/notification.rs` | `src/services/api/notification.ts` |
 | `pi_models_path` | 否 | `src-tauri/crates/aidog_core/src/gateway/pi.rs` | `src/services/api/settings.ts` |
 | `pi_settings_read` | 否 | `src-tauri/crates/aidog_core/src/gateway/pi.rs` | `src/services/api/settings.ts` |
 | `pi_settings_write` | 否 | `src-tauri/crates/aidog_core/src/gateway/pi.rs` | `src/services/api/settings.ts` |
@@ -275,6 +279,7 @@ description: 由 startup 注册表、Rust 实现和 TypeScript wrapper 生成的
 | `read_claude_code_settings` | 否 | `src-tauri/crates/aidog_core/src/settings.rs` | `src/services/api/settings.ts` |
 | `remove_hooks` | 否 | `src-tauri/crates/aidog_core/src/hooks.rs` | `src/services/api/notification.ts` |
 | `request_log_count` | 否 | `src-tauri/crates/aidog_core/src/proxy_cmd/proxy_log.rs` | `src/services/api/proxy.ts` |
+| `request_log_count_by_kind` | 否 | `src-tauri/crates/aidog_core/src/proxy_cmd/proxy_log.rs` | `src/services/api/proxy.ts` |
 | `request_log_get` | 否 | `src-tauri/crates/aidog_core/src/proxy_cmd/proxy_log.rs` | `src/services/api/proxy.ts` |
 | `request_log_list` | 否 | `src-tauri/crates/aidog_core/src/proxy_cmd/proxy_log.rs` | `src/services/api/proxy.ts` |
 | `scatter_histogram` | 否 | `src-tauri/crates/aidog_core/src/platform_cmd/stats.rs` | `src/services/api/stats.ts` |
@@ -335,6 +340,7 @@ description: 由 startup 注册表、Rust 实现和 TypeScript wrapper 生成的
 | `tool_log_list` | 否 | `src-tauri/crates/aidog_core/src/proxy_cmd/tool_log.rs` | `src/services/api/toolLog.ts` |
 | `tool_log_retention_get` | 否 | `src-tauri/crates/aidog_core/src/proxy_cmd/tool_log.rs` | `src/services/api/toolLog.ts` |
 | `tool_log_retention_set` | 否 | `src-tauri/crates/aidog_core/src/proxy_cmd/tool_log.rs` | `src/services/api/toolLog.ts` |
+| `tool_log_stats` | 否 | `src-tauri/crates/aidog_core/src/proxy_cmd/tool_log.rs` | `src/services/api/toolLog.ts` |
 | `tray_config_get` | 否 | `src-tauri/crates/aidog_core/src/platform_cmd/platform.rs` | `src/services/api/tray.ts` |
 | `tray_config_set` | 否 | `src-tauri/crates/aidog_core/src/platform_cmd/platform.rs` | `src/services/api/tray.ts` |
 | `tray_peak_status` | 否 | `src-tauri/crates/aidog_core/src/platform_cmd/platform.rs` | `src/services/api/tray.ts` |

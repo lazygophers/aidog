@@ -202,3 +202,62 @@ async fn test_log_overwrites_platform_extra_last_test() {
     assert_eq!(lt["created_at"], 200);
     assert_eq!(lt["error"], "boom");
 }
+
+#[tokio::test]
+async fn summary_carries_request_url_and_structured_result() {
+    let (db, dir) = three_file_db().await;
+    set_raw(&db, true).await;
+    let t = now();
+    upsert_request_log(&db, oob("ok1", "test", 5, 200, t)).await.unwrap();
+    let mut bad = oob("bad1", "quota", 6, 401, t - 10);
+    bad.response_body = r#"{"error":{"message":"invalid key"}}"#.into();
+    upsert_request_log(&db, bad).await.unwrap();
+    let mut raw = oob("bad2", "fetch-models", 6, 502, t - 20);
+    raw.response_body = "x".repeat(300);
+    upsert_request_log(&db, raw).await.unwrap();
+    drop(db);
+
+    let db2 = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    let all = list_request_logs(&db2, &RequestLogFilter::default(), 10, 0).await.unwrap();
+    let by = |id: &str| all.iter().find(|r| r.id == id).unwrap().clone();
+    assert_eq!(by("ok1").request_url, "/model-test/1");
+    assert_eq!(
+        by("ok1").result_summary,
+        RequestLogResultSummary { ok: true, status_code: 200, detail: String::new() }
+    );
+    assert_eq!(
+        by("bad1").result_summary,
+        RequestLogResultSummary { ok: false, status_code: 401, detail: "invalid key".into() }
+    );
+    let d = by("bad2").result_summary;
+    assert!(!d.ok && d.status_code == 502);
+    assert_eq!(d.detail.chars().count(), 120, "非 JSON 正文截断 120 字符");
+}
+
+#[tokio::test]
+async fn summary_detail_empty_when_raw_switch_off() {
+    let (db, _dir) = three_file_db().await;
+    set_raw(&db, false).await;
+    upsert_request_log(&db, oob("off1", "test", 5, 500, now())).await.unwrap();
+    let all = list_request_logs(&db, &RequestLogFilter::default(), 10, 0).await.unwrap();
+    assert_eq!(all[0].result_summary.detail, "");
+    assert!(!all[0].result_summary.ok);
+}
+
+#[tokio::test]
+async fn count_by_kind_ignores_kind_filter_keeps_others() {
+    let (db, dir) = three_file_db().await;
+    let t = now();
+    upsert_request_log(&db, oob("k1", "test", 5, 200, t)).await.unwrap();
+    upsert_request_log(&db, oob("k2", "test", 5, 500, t - 1)).await.unwrap();
+    upsert_request_log(&db, oob("k3", "probe", 0, 200, t - 2)).await.unwrap();
+    upsert_request_log(&db, oob("k4", "quota", 6, 200, t - 3)).await.unwrap();
+    drop(db);
+    let db2 = Db::new(dir.path().join("aidog.db").to_str().unwrap()).await.unwrap();
+    let kc = |k: &str, n: u32| RequestLogKindCount { kind: k.into(), count: n };
+    let all = count_request_logs_by_kind(&db2, &RequestLogFilter::default()).await.unwrap();
+    assert_eq!(all, vec![kc("test", 2), kc("probe", 1), kc("quota", 1)]);
+    // kind 筛选被忽略；平台筛选生效。
+    let f = RequestLogFilter { kind: Some("quota".into()), platform_id: Some(5), ..Default::default() };
+    assert_eq!(count_request_logs_by_kind(&db2, &f).await.unwrap(), vec![kc("test", 2)]);
+}
