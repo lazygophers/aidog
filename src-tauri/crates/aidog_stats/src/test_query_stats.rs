@@ -1266,3 +1266,43 @@ async fn client_filter_dimension_and_available_clients() {
     assert_eq!(m.dimension_data[0].name, "codex");
     assert_eq!(m.available_clients.len(), 2, "minute 路径 available_clients");
 }
+
+/// series_by=client（agg / minute 两路径）：按客户端拆趋势线，空串客户端保留为未知序列。
+#[tokio::test]
+async fn stats_series_by_client_agg_and_minute() {
+    let db = test_db().await;
+    let now = chrono::Utc::now().timestamp_millis();
+    for (id, client) in [("c1", "claude_code"), ("c2", "claude_code"), ("c3", "codex"), ("c4", "")] {
+        let mut a = sample_log(id, "g1", now);
+        a.client = client.into();
+        insert_proxy_log_columns(&db, ProxyLogColumns::from_log(&a, false, false))
+            .await
+            .unwrap();
+    }
+    rebuild_stats_agg_from_logs(&db).await.unwrap();
+    for gran in ["daily", "minute"] {
+        let q = StatsQuery {
+            start: None,
+            end: None,
+            granularity: Some(gran.into()),
+            group_by: None,
+            filter_group: None,
+            filter_model: None,
+            filter_platform: None,
+            filter_coding_plan: None,
+            filter_clients: None,
+            series_by: Some("client".into()),
+            limit: None,
+        };
+        let res = query_stats(&db, &q).await.unwrap();
+        let got: Vec<(String, i32)> = res
+            .series
+            .iter()
+            .map(|s| (s.name.clone(), s.buckets.iter().map(|b| b.total_requests).sum()))
+            .collect();
+        assert_eq!(got.len(), 3, "{gran}: {got:?}");
+        assert_eq!(got[0], ("claude_code".to_string(), 2), "{gran}: 按请求数降序 {got:?}");
+        assert!(got.contains(&("codex".to_string(), 1)), "{gran}: {got:?}");
+        assert!(got.contains(&(String::new(), 1)), "{gran}: 空串客户端保留 {got:?}");
+    }
+}

@@ -241,13 +241,14 @@ pub(crate) fn client_in_clause(clients: &[String], next_idx: usize) -> (String, 
     )
 }
 
-/// `series_by` 归一（chart-engine D1）：已知维度（platform/model/group）原样返回，
+/// `series_by` 归一（chart-engine D1）：已知维度（platform/model/group/client）原样返回，
 /// None / 未识别值 → None（`series` 为空，向后兼容）。
 fn series_dim(query: &StatsQuery) -> Option<&'static str> {
     match query.series_by.as_deref() {
         Some("platform") => Some("platform"),
         Some("model") => Some("model"),
         Some("group") => Some("group"),
+        Some("client") => Some("client"),
         _ => None,
     }
 }
@@ -537,6 +538,7 @@ fn query_stats_inner_agg(
         let (dim_expr, is_pid) = match dim {
             "platform" => ("platform_id", true),
             "model" => ("model", false),
+            "client" => ("client", false),
             _ => ("group_key", false),
         };
         // 与 dimension_data 同口径：model 维度排除空串行（无模型请求不是一条序列）。
@@ -1014,6 +1016,8 @@ pub(crate) fn query_stats_inner(
                     }
                     r.actual_model.clone()
                 }
+                // client 维度同 group_by=client：空串保留（无 UA 识别 = 未知客户端）。
+                "client" => r.client.clone(),
                 _ => r.group_key.clone(),
             };
             let key = utc_ms_to_local_minute_key(r.created_at, five_min);
