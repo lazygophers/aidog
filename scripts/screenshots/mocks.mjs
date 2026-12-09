@@ -104,6 +104,7 @@ export function statsResult(hours = 24) {
       output_tokens: req * 830,
       cache_tokens: req * 2600,
       avg_duration_ms: 3600 + (i % 7) * 300,
+      ttft_p50_ms: 780 + (i % 6) * 55,
       total_cost: Number((req * (0.02 + 0.004 * ((i % 5) / 5))).toFixed(4)),
     };
   };
@@ -142,6 +143,9 @@ export function statsResult(hours = 24) {
     dimension_data: dim,
     available_models: ["demo-sonnet-main", "demo-gpt-main", "demo-deep-main", "demo-fog-auto"],
     series,
+    available_clients: ["claude_code", "codex_tui", "gemini_cli"],
+    ttft_p50_ms: 860, ttft_p95_ms: 2140,
+    error_by_status: [{ code: 429, count: 3 }, { code: 502, count: 1 }, { code: 499, count: 1 }],
   };
 }
 
@@ -315,3 +319,89 @@ export const variablesPage = [
   { id: 1, key: "DEMO_API_BASE", value: "https://demo.example.com", scope: "global", description: "演示变量" },
   { id: 2, key: "DEMO_RETRY", value: "3", scope: "global", description: "演示变量" },
 ];
+
+// ── 新接线命令（字段形状对齐 Rust 序列化；类型见 src/services/api/ 与 types/generated/）──
+const qWin = (key, dimension, used, budget, resetMs) => ({ key, dimension, reset_mode: "sliding", used, budget, remaining_ratio: Math.max(0, 1 - used / budget), resets_at_ms: now + resetMs });
+const isoIn = (ms) => new Date(now + ms).toISOString();
+export const extraMocks = {
+  request_log_count: (a) => (a?.filter?.status === -1 ? requestLogs.filter((r) => r.status_code >= 400).length : requestLogs.length),
+  tool_log_list: (a) => {
+    const f = a?.filter ?? {};
+    const rows = toolLogRows.filter((r) => (!f.tool || r.tool.startsWith(f.tool)) && (!f.trigger || r.trigger === f.trigger));
+    const off = a?.offset ?? 0;
+    return { total: rows.length, rows: rows.slice(off, off + (a?.limit ?? 50)) };
+  },
+  settings_set: () => null,
+  sync_protocol_logo: () => null,
+  platform_health_detail: (a) => ({ platform_id: a?.platformId ?? 0, breaker_open: a?.platformId === 3, breaker_fails: a?.platformId === 3 ? 2 : 0, breaker_until_ms: a?.platformId === 3 ? now + 4 * 60000 : 0, quota_cooldown_secs: 0, quota_verdict_secs: 0, auth_cooldown_secs: 0, balance_cooldown_secs: 0, last_connect_fail_ms: 0, peak_disabled: false, updated_at: now }),
+  platform_query_quota: (a) => (/codepack/.test(a?.baseUrl ?? "")
+    ? { success: true, error: null, queried_at: now, balance: null, coding_plan: { level: "Pro", tiers: [
+        { name: "five_hour", utilization: 42, resets_at: isoIn(2 * 3600000), limit: null, remaining: null },
+        { name: "weekly_limit", utilization: 18, resets_at: isoIn(4 * D), limit: null, remaining: null },
+      ] } }
+    : { success: true, error: null, queried_at: now, balance: { remaining: 58.4, total: 100, used: 41.6, currency: "USD", is_valid: true }, coding_plan: null }),
+  app_get_autolaunch: () => true,
+  app_set_silent_launch: () => null,
+  context_compress_stats_cached: () => ({ stats: ccStats, fetched_at: now - 90000 }),
+  context_mode_sessions: () => [
+    { session_id: "demo-session-a1b2c3", reduction_pct: 38.5, tokens_saved: 182000, total_calls: 64 },
+    { session_id: "demo-session-d4e5f6", reduction_pct: 27.1, tokens_saved: 96000, total_calls: 31 },
+    { session_id: "demo-session-0789ab", reduction_pct: 44.9, tokens_saved: 240000, total_calls: 88 },
+  ],
+  kernel_update_status: () => ({ current_version: "0.0.0-demo", platform_key: "darwin-aarch64", updates_enabled: true, inflight: 0, phase: { phase: "idle" } }),
+  mcp_tools_settings_get: () => ({
+    search: { enabled: true, sources: ["demo-search", "demo-engine"], mode: "sequential", services: {}, searxng_base_urls: [] },
+    fetch: { enabled: true, format: "markdown" },
+  }),
+  middleware_try: () => ({
+    masked: "把 {{DEMO_SECRET_1}} 配到服务器，联系人 {{DEMO_PHONE_1}}，邮箱 {{DEMO_EMAIL_1}}。",
+    hits: ["演示规则 1：敏感信息脱敏"],
+    restored: "把 sk-DEMO-3f9a81c2b7e4 配到服务器，联系人 13800138000，邮箱 demo.user@corp.example。",
+    hit_details: [{ rule: "演示规则 1：敏感信息脱敏", count: 3 }],
+    unmatched: [],
+  }),
+  notification_unread_count: () => 3,
+  plugin_missing_platforms: () => [],
+  proxy_log_cleanup_estimate: () => ({ overdue_rows: 1200, overdue_body_bytes: 48000000, db_size_bytes: 320000000 }),
+  request_log_count_by_kind: () => [{ kind: "test", count: 9 }, { kind: "quota", count: 4 }, { kind: "fetch-models", count: 2 }],
+  skills_list_refresh: () => installedSkills,
+  alerts_summary: () => ({
+    count: 2,
+    items: [
+      { kind: "breaker", reason: "breaker_open", platform_id: 3, platform_name: "演示平台·备用", value: 3, until_ms: now + 4 * 60000 },
+      { kind: "quota", reason: "quota_low", platform_id: 2, platform_name: "演示平台·GPT", value: 0.12, until_ms: now + 90 * 60000 },
+    ],
+  }),
+  quota_overview: () => [
+    { platform_id: 1, platform_name: "演示平台·Sonnet", tightest: qWin("w1", "tokens", 640000, 1000000, 3 * 3600000) },
+    { platform_id: 2, platform_name: "演示平台·GPT", tightest: qWin("w2", "cost", 88, 100, 5 * 3600000) },
+  ],
+  daily_budget_get: () => 30,
+  proxy_status_detail: () => ({ running: true, port: 9890, started_at_ms: now - (3 * 3600 + 25 * 60) * 1000 }),
+  proxy_log_count_by_status: () => ({ total: 25, success: 22, failed: 3 }),
+  proxy_log_distinct_clients: () => ["claude_code", "codex_tui", "gemini_cli"],
+  tool_log_stats: () => ({ today_calls: 12, today_failed: 1, total: 148 }),
+  notification_delivery_stats: () => [
+    { channel: "desktop", total: 18, failed: 0, local: true },
+    { channel: "webhook", total: 7, failed: 1, local: false },
+  ],
+  client_usage_hidden_count: () => 0,
+  skills_check_updates: () => ({ ok: true, updates: ["演示技能·格式化"], new_available: [], raw: "", error: "" }),
+  mcp_sync_status: () => ({ ok: true, lastReconciledAt: now - 20 * 60000, drift: [] }),
+  search_source_stats: () => [
+    { id: "demo-search", calls_7d: 126, hit_rate_7d: 0.91, p50_ms: 840 },
+    { id: "demo-engine", calls_7d: 0, hit_rate_7d: null, p50_ms: null },
+  ],
+  middleware_stats: () => ({ month_hits: 1280, month_blocked: 14, active_placeholders: 6 }),
+  middleware_rule_hits: () => [
+    { rule_id: 1, rule_name: "演示规则 1：敏感信息脱敏", hits: 1100 },
+    { rule_id: 2, rule_name: "演示规则 2：请求日志采样", hits: 180 },
+  ],
+  variables_history: () => [
+    { at_ms: now - 2 * 3600000, changes: [{ key: "DEMO_API_BASE", kind: "changed", clients: ["claude_code", "codex"] }], written: ["claude_code", "codex"] },
+    { at_ms: now - 26 * 3600000, changes: [{ key: "DEMO_RETRY", kind: "added", clients: ["claude_code"] }], written: ["claude_code"] },
+  ],
+  plugins_bundle_check_updates: () => [
+    { name: "演示插件·格式化", installed: "1.2.0", latest: "1.3.0", update_available: true },
+  ],
+};

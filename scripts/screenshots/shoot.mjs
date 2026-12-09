@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import * as M from "./mocks.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const OUT = `${ROOT}screenshots`;
+const OUT = process.env.SHOOT_OUT ?? `${ROOT}screenshots`;
+const LOCALE = process.env.SHOOT_LOCALE ?? "zh-Hans"; // 例：SHOOT_LOCALE=ar-SA SHOOT_OUT=<dir> 截 RTL 验证图
 const LOG = `${ROOT}.tmp/screenshots-redo/unmatched.log`;
 const BASE = "http://localhost:1420";
 mkdirSync(OUT, { recursive: true });
@@ -44,7 +45,7 @@ if (!wanted.length) { console.error("no matching pages:", argPages.join(",")); p
 const MOCKS = {
   settings_get: (a) => {
     if (a?.key === "theme") return { mode: M.theme.current };
-    if (a?.key === "locale") return { locale: "zh-Hans" };
+    if (a?.key === "locale") return { locale: LOCALE };
     if (a?.key === "extension_variables") return [{ key: "DEMO_API_BASE", value: "https://demo.example.com/v1" }, { key: "DEMO_LOG_LEVEL", value: "info" }];
     return null;
   },
@@ -52,7 +53,7 @@ const MOCKS = {
   proxy_get_settings: () => ({ autostart: true, bind_lan: false, port: 9890 }),
   proxy_client_get_settings: () => ({ others_enabled: true }),
   platform_list: () => M.platforms,
-  platform_error_status: () => ({}),
+  platform_error_status: () => [],
   platform_usage_stats: () => ({ total_requests: 600, success_count: 592, today_requests: 32, today_success: 31, total_cost: 69.93 }),
   group_list: () => M.groups,
   group_detail_list: () => [],
@@ -174,6 +175,8 @@ const MOCKS = {
   proxy_timeout_get: () => ({}),
 };
 
+Object.assign(MOCKS, M.extraMocks);
+
 function pickMock(cmd, args) {
   const h = MOCKS[cmd];
   if (h) return h(args);
@@ -185,6 +188,7 @@ const seen = new Set();
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 
+page.on("pageerror", (e) => appendFileSync(LOG.replace("unmatched", "pageerror"), `${e.message}\n`));
 await page.route("**/api/rpc/**", async (route) => {
   const url = new URL(route.request().url());
   const cmd = decodeURIComponent(url.pathname.replace("/api/rpc/", ""));
@@ -198,16 +202,21 @@ await page.route("**/api/events", (route) =>
   route.fulfill({ status: 200, contentType: "text/event-stream", body: ": keep-alive\n\n" }));
 
 async function shoot([id, name]) {
-  await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${BASE}/ui/`, { waitUntil: "domcontentloaded" });
   const mode = M.theme.current;
-  await page.evaluate(([m, navId]) => {
-    localStorage.setItem("aidog-settings", JSON.stringify({ themeMode: m, locale: "zh-Hans" }));
-    localStorage.setItem("aidog.lastNav", navId);
-  }, [mode, id]);
-  await page.reload({ waitUntil: "networkidle" });
+  await page.evaluate(([m, navId, loc]) => {
+    localStorage.setItem("aidog-settings", JSON.stringify({ themeMode: m, locale: loc }));
+  }, [mode, id, LOCALE]);
+  // 路由即导航：path = /ui/<nav id>（settings 子页 /ui/settings/<tab>）
+  await page.goto(`${BASE}/ui/${id}`, { waitUntil: "networkidle" });
   // 等首页 app 挂载（sidebar 任一项出现）
-  await page.waitForSelector('[data-testid^="nav-item-"]', { timeout: 20000 });
+  await page.waitForSelector('[data-testid^="nav-item-"]', { timeout: 20000 }).catch(async (e) => {
+    await page.screenshot({ path: `${ROOT}.tmp/screenshots-redo/fail-${name}.png` });
+    throw e;
+  });
   await page.waitForTimeout(3500);
+  const boundary = await page.$('[data-testid="error-boundary-detail"]');
+  if (boundary) appendFileSync(LOG.replace("unmatched", "boundary"), `${name}: ${(await boundary.innerText()).split("\n").slice(0, 3).join(" | ")}\n`);
   const file = `${OUT}/${name}-${M.theme.current}.png`;
   await page.screenshot({ path: file, fullPage: false });
   console.log(`OK ${file}`);
