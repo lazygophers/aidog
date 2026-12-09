@@ -6,11 +6,12 @@ import {
   type SkillAgent,
   type SkillScope,
   type SkillsEnv,
+  type SkillsUpdateCheck,
   type SkillInfo,
   type SkillsOpResult,
 } from "../../services/api";
 import { pinyinMatch } from "../../utils/pinyin";
-import { AGENTS } from "./constants";
+import { AGENTS, DEFAULT_AGENTS } from "./constants";
 import { decodeSkillShare, skillCatalogId, type SkillSharePayload } from "./share";
 
 /**
@@ -58,7 +59,7 @@ export function useSkillsData() {
   const [pasteText, setPasteText] = useState("");
   // 批量导入确认 modal（列出将装 skill id → scope 选择 → 批量 skills_install）。
   const [importIds, setImportIds] = useState<string[] | null>(null);
-  const [importAgents, setImportAgents] = useState<Set<SkillAgent>>(() => new Set(AGENTS));
+  const [importAgents, setImportAgents] = useState<Set<SkillAgent>>(() => new Set(DEFAULT_AGENTS));
   const [importScopeKind, setImportScopeKind] = useState<"global" | "project">("global");
   const [importProjectPath, setImportProjectPath] = useState("");
   const [importBusy, setImportBusy] = useState(false);
@@ -91,6 +92,16 @@ export function useSkillsData() {
       );
     });
   }, [installed, searchQuery, enabledFilter]);
+
+  // 可更新检查（npx skills check，联网较慢）：env 就绪、scope 有效后后台查一次；失败只留 null 占位。
+  const [updateCheck, setUpdateCheck] = useState<SkillsUpdateCheck | null>(null);
+  useEffect(() => {
+    if (!writeReady || scopeInvalid) { setUpdateCheck(null); return; }
+    let off = false;
+    Promise.resolve().then(() => skillsApi.checkUpdates(scope)).then((r) => { if (!off) setUpdateCheck(r); }).catch(() => { if (!off) setUpdateCheck(null); });
+    return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [writeReady, scopeInvalid, scopeKind, projectPath]);
 
   // 环境探测（进页一次）。
   useEffect(() => {
@@ -192,10 +203,9 @@ export function useSkillsData() {
 
   // 统计：总计 + 每 agent 启用数（从已装列表派生，随列表刷新）。
   const total = installed.length;
-  const agentCounts: Partial<Record<SkillAgent, number>> = {
-    claude: installed.filter((s) => s.enabled_agents.includes("claude")).length,
-    codex: installed.filter((s) => s.enabled_agents.includes("codex")).length,
-  };
+  const agentCounts: Partial<Record<SkillAgent, number>> = Object.fromEntries(
+    AGENTS.map((a) => [a, installed.filter((s) => s.enabled_agents.includes(a)).length]),
+  );
 
   const pickProjectDir = async () => {
     try {
@@ -427,7 +437,7 @@ export function useSkillsData() {
   const openImportConfirm = (ids: string[]) => {
     if (ids.length === 0) return;
     setImportIds(ids);
-    setImportAgents(new Set(AGENTS));
+    setImportAgents(new Set(DEFAULT_AGENTS));
     setImportScopeKind("global");
     setImportProjectPath("");
   };
@@ -539,7 +549,7 @@ export function useSkillsData() {
     // enabled filter
     enabledFilter, setEnabledFilter,
     // stats
-    total, agentCounts,
+    total, agentCounts, updateCheck,
     // busy / message
     busyKey, message, setMessage,
     // handlers

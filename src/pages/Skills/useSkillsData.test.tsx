@@ -7,7 +7,7 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 const h = vi.hoisted(() => {
   const fns = [
     "checkEnv", "listInstalled", "listRefresh", "enable", "disable", "update",
-    "uninstallAll", "uninstall", "uninstallBatch", "alignAgents", "enableAll", "install",
+    "uninstallAll", "uninstall", "uninstallBatch", "alignAgents", "enableAll", "install", "checkUpdates",
   ];
   const api: Record<string, ReturnType<typeof vi.fn>> = {};
   for (const k of fns) api[k] = vi.fn();
@@ -65,10 +65,25 @@ async function mount(opts: { npx?: boolean; cached?: unknown; refresh?: unknown 
   if (opts.cached !== undefined) h.skillsApi.listInstalled.mockResolvedValue(opts.cached);
   if (opts.refresh !== undefined) h.skillsApi.listRefresh.mockResolvedValue(opts.refresh);
   const r = renderHook(() => useSkillsData());
+  // 成因：installedLoading / refreshing 初值即 false，原 waitFor 立即通过；checkEnv 尚未落定时 writeReady 仍 false，
+  // handle* 提前返回导致偶发失败。先等 checkEnv 落定（成功或失败）再继续。
+  await act(async () => { await Promise.allSettled(h.skillsApi.checkEnv.mock.results.map((x) => x.value)); });
   await waitFor(() => expect(r.result.current.installedLoading).toBe(false));
   await waitFor(() => expect(r.result.current.refreshing).toBe(false));
   return r;
 }
+
+describe("useSkillsData 可更新检查", () => {
+  it("env 就绪后调用 checkUpdates 并暴露 updateCheck；失败为 null", async () => {
+    h.skillsApi.checkUpdates.mockResolvedValue({ ok: true, updates: ["alpha"], new_available: [], raw: "", error: "" });
+    const r = await mount();
+    await waitFor(() => expect(r.result.current.updateCheck?.updates).toEqual(["alpha"]));
+    h.skillsApi.checkUpdates.mockRejectedValue(new Error("x"));
+    const r2 = await mount();
+    await waitFor(() => expect(h.skillsApi.checkUpdates).toHaveBeenCalledTimes(2));
+    expect(r2.result.current.updateCheck).toBeNull();
+  });
+});
 
 describe("useSkillsData 初始加载", () => {
   it("缓存命中：installed 就位 + 后台 refreshInstalled 拉取", async () => {
@@ -78,7 +93,7 @@ describe("useSkillsData 初始加载", () => {
     expect(r.result.current.writeReady).toBe(true);
     expect(h.skillsApi.listRefresh).toHaveBeenCalled();
     expect(r.result.current.total).toBe(1);
-    expect(r.result.current.agentCounts).toEqual({ claude: 1, codex: 0 });
+    expect(r.result.current.agentCounts).toEqual({ claude: 1, codex: 0, "gemini-cli": 0, opencode: 0 });
   });
 
   it("冷启动（stale=true）：走 listRefresh 填充", async () => {
