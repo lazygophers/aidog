@@ -3455,6 +3455,7 @@
   "requestLog.clickHint": "click a row for request and response",
   "requestLog.target": "Target",
   "requestLog.result": "Result",
+  "requestLog.resultOk": "OK",
   "scheduling.breakerDefaults": "Global breaker defaults",
   "scheduling.breakerDefaultsDesc": "Default breaker thresholds used when a platform does not override them (empty / 0).",
   "scheduling.cacheAffinity": "Cache affinity",

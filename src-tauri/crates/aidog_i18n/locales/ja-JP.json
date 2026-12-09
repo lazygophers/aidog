@@ -3543,6 +3543,7 @@
   "requestLog.clickHint": "行をクリックするとリクエストとレスポンスを表示",
   "requestLog.target": "宛先",
   "requestLog.result": "結果",
+  "requestLog.resultOk": "成功",
   "scheduling.breakerDefaults": "グローバルブレーカー既定値",
   "scheduling.breakerDefaultsDesc": "プラットフォームが上書きしない場合（空 / 0）に使用する既定ブレーカーしきい値。",
   "scheduling.cacheAffinity": "キャッシュアフィニティ",

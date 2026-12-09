@@ -3543,6 +3543,7 @@
   "requestLog.clickHint": "cliquez sur une ligne pour voir la requête et la réponse",
   "requestLog.target": "Cible",
   "requestLog.result": "Résultat",
+  "requestLog.resultOk": "Réussi",
   "scheduling.breakerDefaults": "Valeurs par défaut globales du disjoncteur",
   "scheduling.breakerDefaultsDesc": "Seuils de disjoncteur par défaut utilisés lorsqu'une plateforme ne les remplace pas (vide / 0).",
   "scheduling.cacheAffinity": "Affinité de cache",

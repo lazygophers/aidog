@@ -3455,6 +3455,7 @@
   "requestLog.clickHint": "点击行查看请求与响应",
   "requestLog.target": "目标",
   "requestLog.result": "结果",
+  "requestLog.resultOk": "成功",
   "scheduling.breakerDefaults": "全局熔断默认",
   "scheduling.breakerDefaultsDesc": "平台未单独覆盖（留空或 0）时使用的默认阈值。",
   "scheduling.cacheAffinity": "缓存亲和",

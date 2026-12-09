@@ -3543,6 +3543,7 @@
   "requestLog.clickHint": "انقر على سطر لعرض الطلب والاستجابة",
   "requestLog.target": "الهدف",
   "requestLog.result": "النتيجة",
+  "requestLog.resultOk": "نجاح",
   "scheduling.breakerDefaults": "الإعدادات الافتراضية العامة للقاطع",
   "scheduling.breakerDefaultsDesc": "عتبات القاطع الافتراضية المستخدمة عندما لا تتجاوزها المنصة (فارغ / 0).",
   "scheduling.cacheAffinity": "ترابط ذاكرة التخزين المؤقت",

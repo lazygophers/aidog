@@ -3543,6 +3543,7 @@
   "requestLog.clickHint": "Zeile anklicken für Anfrage und Antwort",
   "requestLog.target": "Ziel",
   "requestLog.result": "Ergebnis",
+  "requestLog.resultOk": "Erfolg",
   "scheduling.breakerDefaults": "Globale Schutzschalter-Standardwerte",
   "scheduling.breakerDefaultsDesc": "Standard-Schutzschalterschwellen, wenn eine Plattform sie nicht überschreibt (leer / 0).",
   "scheduling.cacheAffinity": "Cache-Affinität",

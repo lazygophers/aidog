@@ -3455,6 +3455,7 @@
   "requestLog.clickHint": "haga clic en una fila para ver la solicitud y la respuesta",
   "requestLog.target": "Destino",
   "requestLog.result": "Resultado",
+  "requestLog.resultOk": "Correcto",
   "scheduling.breakerDefaults": "Predeterminados globales del cortacircuitos",
   "scheduling.breakerDefaultsDesc": "Umbrales predeterminados del cortacircuitos usados cuando una plataforma no los sobrescribe (vacío / 0).",
   "scheduling.cacheAffinity": "Afinidad de caché",

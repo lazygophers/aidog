@@ -26,7 +26,7 @@ import { InsightPage, PageHead, Seg, Readouts, SectionHead, FloatNotice, TableWr
 const DEFAULT_PAGE_SIZE = 20;
 
 /** 类型筛选值 → 后端 kind；all = 不筛（test / quota / fetch-models 全部） */
-type TypeFilter = "all" | "test" | "quota" | "fetch-models" | "hello";
+type TypeFilter = "all" | "test" | "quota" | "fetch-models" | "probe";
 
 function buildMarkdown(d: ProxyLogDetail): string {
   const fj = (s: string) => { try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; } };
@@ -80,8 +80,8 @@ export function RequestLog() {
   const [copied, setCopied] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [error, setError] = useState("");
-  // 近 24 小时各类型记录数（读数条）；探测类无独立 kind，不统计
-  const [stats, setStats] = useState<{ total: number; test: number; quota: number; fetch: number; failed: number } | null>(null);
+  // 近 24 小时各类型记录数（读数条，来自 request_log_count_by_kind）
+  const [stats, setStats] = useState<{ total: number; test: number; quota: number; fetch: number; probe: number; failed: number } | null>(null);
 
   useEffect(() => {
     platformApi.list().then(setPlatforms).catch(() => {});
@@ -118,14 +118,12 @@ export function RequestLog() {
     const since = Date.now() - 24 * 3600_000;
     const w: RequestLogFilter = { time_start: since };
     try {
-      const [total, test, quota, fetch, failed] = await Promise.all([
-        requestLogApi.count(w),
-        requestLogApi.count({ ...w, kind: "test" }),
-        requestLogApi.count({ ...w, kind: "quota" }),
-        requestLogApi.count({ ...w, kind: "fetch-models" }),
+      const [kinds, failed] = await Promise.all([
+        requestLogApi.countByKind(w),
         requestLogApi.count({ ...w, status: -1 }),
       ]);
-      setStats({ total, test, quota, fetch, failed });
+      const n = (k: string) => kinds.find((x) => x.kind === k)?.count ?? 0;
+      setStats({ total: kinds.reduce((s, x) => s + x.count, 0), test: n("test"), quota: n("quota"), fetch: n("fetch-models"), probe: n("probe"), failed });
     } catch (e) { console.error(e); }
   }, []);
   useEffect(() => { void loadStats(); }, [loadStats]);
@@ -188,7 +186,7 @@ export function RequestLog() {
     { key: "test", label: t("requestLog.typeTest", "Test"), value: stats ? formatNumber(stats.test) : "—", display: true },
     { key: "quota", label: t("requestLog.typeQuota", "Balance"), value: stats ? formatNumber(stats.quota) : "—", display: true },
     { key: "fetch", label: t("requestLog.typeFetch", "Fetch models"), value: stats ? formatNumber(stats.fetch) : "—", display: true },
-    { key: "probe", label: t("requestLog.typeProbe", "Probe"), value: "—", display: true, testId: "request-log-ro-probe" },
+    { key: "probe", label: t("requestLog.typeProbe", "Probe"), value: stats ? formatNumber(stats.probe) : "—", display: true, testId: "request-log-ro-probe" },
     { key: "failed", label: t("requestLog.statFailed", "Failed"), value: stats ? formatNumber(stats.failed) : "—", display: true, tone: stats && stats.failed > 0 ? "er" : undefined, testId: "request-log-ro-failed" },
   ];
 
@@ -218,7 +216,7 @@ export function RequestLog() {
             { id: "test", label: t("requestLog.typeTest", "Test"), testId: "request-log-type-test" },
             { id: "quota", label: t("requestLog.typeQuota", "Balance"), testId: "request-log-type-quota" },
             { id: "fetch-models", label: t("requestLog.typeFetch", "Fetch models"), testId: "request-log-type-fetch" },
-            { id: "hello", label: t("requestLog.typeProbe", "Probe"), testId: "request-log-type-probe" },
+            { id: "probe", label: t("requestLog.typeProbe", "Probe"), testId: "request-log-type-probe" },
           ]}
         />
         <span data-testid="request-log-filter-platform" style={{ display: "contents" }}>

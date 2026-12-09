@@ -299,7 +299,7 @@ export const LogRow = memo(function LogRow({ log: row, platformName, groupName, 
   );
 });
 
-/** 请求记录（独立表 request_log）列表行：类型 / 平台 / 状态 / 耗时；摘要行无目标 URL 与结果摘要，对应列显示「—」。 */
+/** 请求记录（独立表 request_log）列表行：类型 / 平台 / 目标（request_url）/ 状态 / 耗时 / 结果（result_summary）；字段缺失（旧数据 / 原始信息开关关闭）显示「—」。 */
 export const RequestLogRow = memo(function RequestLogRow({ log, platformName, onOpen, t }: {
   log: RequestLogSummary; idx?: number; platformName?: string; onOpen: (id: string) => void; onCopy?: (id: string) => void; t: TFunc;
 }) {
@@ -312,14 +312,16 @@ export const RequestLogRow = memo(function RequestLogRow({ log, platformName, on
       <td className="num" style={{ color: "var(--ins-tx2)" }} title={new Date(log.created_at).toLocaleString()}>{formatClockTime(log.created_at)}</td>
       <td><span className={`ins-tag ${log.kind === "quota" ? "ok" : log.kind === "fetch-models" ? "" : probe ? "wr" : "bd"}`} data-testid="request-log-row-kind">{t(kindKey, kindDefault)}</span></td>
       <td title={log.user_agent || undefined} data-testid="request-log-row-ua">{platformName || log.group_key || "-"}</td>
-      <td className="mono hide2" data-testid="request-log-row-target" style={{ color: "var(--muted-foreground)" }}>—</td>
+      <td className="mono hide2 ell" data-testid="request-log-row-target" title={log.request_url || undefined} style={{ color: "var(--muted-foreground)", maxWidth: 260 }}>{log.request_url ? log.request_url.replace(/^https?:\/\//, "") : "—"}</td>
       <td>
         <span className={`ins-sc${ok ? "" : log.status_code === 429 || log.status_code === 0 ? " w" : " e"}`}>
           {log.status_code === 0 ? t("logs.statusIncomplete", "Incomplete") : log.status_code}
         </span>
       </td>
       <td className="r num">{formatDurationMs(log.duration_ms)}</td>
-      <td className="hide2" data-testid="request-log-row-result" style={{ color: "var(--muted-foreground)" }}>—</td>
+      <td className="hide2 ell" data-testid="request-log-row-result" data-ok={log.result_summary ? String(log.result_summary.ok) : ""} title={log.result_summary?.detail || undefined} style={{ color: log.result_summary && !log.result_summary.ok ? "var(--err)" : "var(--muted-foreground)", maxWidth: 260 }}>
+        {log.result_summary ? (log.result_summary.ok ? t("requestLog.resultOk", "OK") : (log.result_summary.detail || String(log.result_summary.status_code))) : "—"}
+      </td>
     </tr>
   );
 });

@@ -3543,6 +3543,7 @@
   "requestLog.clickHint": "нажмите строку, чтобы увидеть запрос и ответ",
   "requestLog.target": "Цель",
   "requestLog.result": "Результат",
+  "requestLog.resultOk": "Успешно",
   "scheduling.breakerDefaults": "Глобальные значения предохранителя по умолчанию",
   "scheduling.breakerDefaultsDesc": "Пороги предохранителя по умолчанию, когда платформа их не переопределяет (пусто / 0).",
   "scheduling.cacheAffinity": "Привязка к кэшу",

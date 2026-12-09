@@ -1,6 +1,6 @@
 // 请求记录页：无 模型/token 列；表头与行单元格数一致（时间 / 类型 / 平台 / 目标 / 状态 / 耗时 / 结果）；平台筛选仍在。锚 data-testid / DOM 结构，禁文案断言。
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "../test/render";
+import { fireEvent, render, screen, waitFor } from "../test/render";
 import { Table, TableBody } from "@/components/ui/table";
 import { LogRow } from "./Logs/primitives";
 import type { ProxyLogSummary } from "../services/api";
@@ -15,6 +15,7 @@ vi.mock("../services/api", async (orig) => ({
   requestLogApi: {
     list: vi.fn(async () => rows),
     count: vi.fn(async () => rows.length),
+    countByKind: vi.fn(async () => [{ kind: "test", count: 7 }, { kind: "probe", count: 3 }, { kind: "quota", count: 2 }]),
     get: vi.fn(async () => null),
   },
   platformApi: { list: vi.fn(async () => [{ id: 7, name: "P7" }, { id: 8, name: "P8" }]) },
@@ -34,6 +35,14 @@ describe("RequestLog 页", () => {
     expect(screen.queryByTestId("log-row-input-tokens")).toBeNull();
     expect(screen.queryByTestId("log-row-output-tokens")).toBeNull();
     expect(screen.getAllByTestId("request-log-row-ua")[0].getAttribute("title")).toBe("ua-1");
+  });
+
+  it("H1：读数条「探测」取 request_log_count_by_kind 的 probe 计数；类型筛选「探测」按 kind=probe 查询", async () => {
+    const { requestLogApi } = await import("../services/api");
+    render(<RequestLog />);
+    await waitFor(() => expect(screen.getByTestId("request-log-ro-probe").textContent).toContain("3"));
+    fireEvent.click(screen.getByTestId("request-log-type-probe"));
+    await waitFor(() => expect(requestLogApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "probe" }), expect.anything(), expect.anything()));
   });
 
   it("平台筛选下拉仍在", async () => {
