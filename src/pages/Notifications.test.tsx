@@ -174,9 +174,11 @@ describe("Notifications — 已读与渠道投递概况（K1 / K2）", () => {
     await waitFor(() => expect(screen.getByTestId("notif-ro-unread").textContent).toContain("7"));
     const rows = await screen.findAllByTestId("notif-row");
     expect(rows.map((r) => r.getAttribute("data-unread"))).toEqual(["true", "false"]);
+    expect(screen.getAllByTestId("notif-unread-dot")).toHaveLength(1);
     fireEvent.click(rows[0]);
     await waitFor(() => expect(m.markRead).toHaveBeenCalledWith({ ids: [1] }));
     await waitFor(() => expect(screen.getAllByTestId("notif-row")[0].getAttribute("data-unread")).toBe("false"));
+    expect(screen.queryAllByTestId("notif-unread-dot")).toHaveLength(0);
   });
 
   it("K1：「全部已读」仅未读 > 0 时可点，调 markRead({ all: true }) 并刷新读数", async () => {

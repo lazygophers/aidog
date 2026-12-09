@@ -144,16 +144,16 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
   const usageReqRef = useRef<Set<number>>(new Set());
   useEffect(() => {
     if (platforms.length === 0) { usageReqRef.current = new Set(); return; }
-    let alive = true;
+    // 用量响应按 pid 写入 map（幂等）：不因 platforms 引用变化 / StrictMode 重跑丢弃迟到响应——
+    // 已请求集合 usageReqRef 不会再发第二次，丢弃即永久缺失（分组行延迟 / 今日花费恒为「—」）。
     for (const p of platforms) {
       if (usageReqRef.current.has(p.id)) continue;
       usageReqRef.current.add(p.id);
       const pid = p.id;
       platformApi.usageStats(pid)
-        .then(s => { if (alive && s) cardsSetUsageMap(prev => ({ ...prev, [pid]: s })); })
+        .then(s => { if (s) cardsSetUsageMap(prev => ({ ...prev, [pid]: s })); })
         .catch(() => { /* ignore：该卡 usage 缺失不影响其它卡 */ });
     }
-    return () => { alive = false; };
   }, [platforms, cardsSetUsageMap, usageReqRef]);
 
   // 分组展开态：默认全展开。追踪「已折叠」集（默认空 = 全展开）。

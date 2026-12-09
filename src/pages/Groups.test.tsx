@@ -388,6 +388,13 @@ describe("批次 5 — 折叠持久化与列表基础", () => {
     expect(document.querySelector("[data-group-id='4']")!.getAttribute("data-expanded")).toBe("true");
   });
 
+  it("E1：分组视图内的平台行显示 usageStats 的延迟 p50（latency_p50_ms）", async () => {
+    apiMocks.usageStats.mockResolvedValueOnce({ total_requests: 3, today_requests: 10, today_cost: 0.1, success_count: 2, total_tokens: 100, today_tokens: 10, today_success: 9, latency_p50_ms: 820, today_fail_rate: 10 } as never);
+    render(<GroupsEmbedded onToast={vi.fn()} />);
+    await waitFor(() => expect(screen.getAllByTestId("group-section-menu").length).toBe(12));
+    await waitFor(() => expect(document.querySelector("[data-group-id='1'] [data-testid='row-latency']")?.getAttribute("data-ms")).toBe("820"));
+  });
+
   it("usageStats 命中 → 写 usageMap（行 usage 展示数据源）", async () => {
     render(<GroupsEmbedded onToast={() => {}} />);
     await waitFor(() => expect(apiMocks.usageStats).toHaveBeenCalled());

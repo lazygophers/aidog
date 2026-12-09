@@ -305,8 +305,8 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   const manualBudget = useMemo(() => platforms.filter(p => p.status === "enabled")
     .reduce((s, p) => s + (p.manual_budgets ?? []).filter(b => b.enabled && b.unit === "usd" && b.kind === "daily").reduce((a, b) => a + b.amount, 0), 0), [platforms]);
   const dailyBudget = dailyBudgetSetting != null && dailyBudgetSetting > 0 ? dailyBudgetSetting : manualBudget;
-  // 非「限频冷却」的其余提醒（熔断 / 额度窗口耗尽冷却 / 过期 / 自动禁用 / 高峰禁用）：限频冷却已由 limited 胶囊表达。
-  const otherAlerts = useMemo(() => alerts.filter(a => !(a.kind === "cooldown" && a.reason === "rate_limit")), [alerts]);
+  // 非「限频冷却」的其余提醒（熔断 / 额度窗口耗尽冷却 / 过期 / 自动禁用 / 高峰禁用）：限频冷却由 limited 胶囊、额度将尽由 home-alert-quota 胶囊表达，这里不重复。
+  const otherAlerts = useMemo(() => alerts.filter(a => !(a.kind === "cooldown" && a.reason === "rate_limit") && a.kind !== "quota"), [alerts]);
   const cost = today?.cost ?? 0;
   const elapsedFrac = Math.max(0, Math.min(1, (nowMs - todayStartMs(new Date(nowMs))) / DAY_MS));
   const projected = elapsedFrac >= 1 / 24 && cost > 0 ? cost / elapsedFrac : null;

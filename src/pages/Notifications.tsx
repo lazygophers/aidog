@@ -41,7 +41,10 @@ function NotificationItem({ item, t, onNavigate, onError, deliveryCount, onRead 
     <div className="ins-nrow" data-testid="notif-row" data-unread={String(item.read_at == null)} onClick={() => { if (item.read_at == null) onRead?.(item.id); }}>
       <span className="sev" style={{ background: SEV_COLOR[item.severity] ?? SEV_COLOR.info }} aria-hidden="true" />
       <div style={{ minWidth: 0 }}>
-        <h4 title={notifTypeLabel(item.notif_type, t)}>{item.title || notifTypeLabel(item.notif_type, t)}</h4>
+        <h4 title={notifTypeLabel(item.notif_type, t)}>
+          {item.read_at == null && <i data-testid="notif-unread-dot" aria-hidden="true" style={{ display: "inline-block", width: 7, height: 7, borderRadius: 99, background: "var(--primary)", marginInlineEnd: 6, verticalAlign: "middle" }} />}
+          {item.title || notifTypeLabel(item.notif_type, t)}
+        </h4>
         {item.body && <p style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{item.body}</p>}
         <div className="meta">
           {item.source && (
