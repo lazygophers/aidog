@@ -16,6 +16,7 @@
   .prow2-cap { display: none; font-size: 14px; color: var(--text-tertiary); margin-bottom: 2px; }
   .prow2-cols { min-height: 0; padding-top: 4px; padding-bottom: 6px; font-size: 14px; color: var(--text-tertiary); border-bottom: 1px solid var(--border); }
   .prow2-tags { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; flex-wrap: nowrap; }
+  .prow2-errline { display: block; min-width: 0; overflow: hidden; }
   .prow2-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
   .prow2-dot-live { animation: prow2-breathe 2.4s ease-in-out infinite; }
   @keyframes prow2-breathe {

@@ -303,7 +303,7 @@ export function PeakCell({ info, disableDuringPeak, t }: { info: PeakInfo; disab
           {peak && WARN_ICON}
           {peak ? t("platform.peakX", "Peak ×{{x}}", { x: info.multiplier }) : t("platform.peakOff", "Off-peak")}
         </span>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0, overflow: "hidden", color: disableDuringPeak ? "var(--primary)" : "var(--text-tertiary)", whiteSpace: "nowrap", fontWeight: disableDuringPeak ? 650 : 500 }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0, overflow: "hidden", color: disableDuringPeak ? "var(--color-danger)" : "var(--text-tertiary)", whiteSpace: "nowrap", fontWeight: disableDuringPeak ? 650 : 500 }}>
           {LOCK_ICON}<span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{disableDuringPeak ? t("platform.peakDisableOn", "Disable on") : t("platform.peakDisableOff", "Disable off")}</span>
         </span>
       </span>

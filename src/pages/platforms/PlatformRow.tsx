@@ -375,7 +375,6 @@ export function PlatformRow({
                   {t("platform.peak_disabled_badge", "Peak-disabled")}
                 </span>
               )}
-              {showLastOutcome && !!p.last_error && outcomeEl(true)}
               {!byPlatform && otherGroups.map(g => (
                 <span key={g.gid} data-testid="row-other-group"
                   title={t("group.alsoIn", "also in {{name}} #{{n}}", { name: g.name, n: g.position })}
@@ -385,6 +384,9 @@ export function PlatformRow({
                 </span>
               ))}
             </span>
+            {showLastOutcome && !!p.last_error && (
+              <span className="prow2-errline">{outcomeEl(true)}</span>
+            )}
           </span>
         </span>
         {/* 列 4：额度 / 限频 / 高峰期（≤1360px 折到第二行，自带小标题） */}
