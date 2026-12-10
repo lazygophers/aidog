@@ -225,6 +225,9 @@ function useProxyState() {
     let live = true;
     const load = () => {
       try {
+        // setRunning/setPort/setStartedAt 都是原始值，React 对 Object.is 相等自动跳过
+        // 重渲染：60s 兜底轮询数据不变时无重渲染、无排版绘制（验收线 0.01%/分钟下
+        // 每次轮询的全页排版 + 绘制都会超线）。
         proxyApi.status().then((r) => { if (live) setRunning(r); }).catch(() => { if (live) setRunning(null); });
         proxyApi.getSettings().then((s) => { if (live) setPort(s.port); }).catch(() => {});
         proxyApi.statusDetail?.().then((d) => { if (live) setStartedAt(d.running ? d.started_at_ms : 0); }).catch(() => {});

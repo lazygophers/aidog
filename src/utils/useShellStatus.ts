@@ -16,11 +16,11 @@ export function useShellStatus(intervalMs = 60000): ShellStatus {
     let live = true;
     const load = () => {
       try {
-        alertsApi?.summary().then((r) => { if (live) setStatus((s) => ({ ...s, alertCount: r.count })); }).catch(() => {});
+        alertsApi?.summary().then((r) => { if (live) setStatus((s) => s.alertCount === r.count ? s : { ...s, alertCount: r.count }); }).catch(() => {});
         const now = new Date();
         const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
         statsApi?.query({ start, end: now.getTime(), granularity: "hourly" })
-          .then((r) => { if (live) setStatus((s) => ({ ...s, ttftMedianMs: r.ttft_p50_ms ?? undefined })); })
+          .then((r) => { if (live) setStatus((s) => { const v = r.ttft_p50_ms ?? undefined; return s.ttftMedianMs === v ? s : { ...s, ttftMedianMs: v }; }); })
           .catch(() => {});
       } catch { /* 传输层不可用 */ }
     };

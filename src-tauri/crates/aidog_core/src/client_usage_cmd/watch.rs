@@ -245,13 +245,20 @@ async fn enabled_roots(db: &Db) -> Vec<(String, PathBuf)> {
     roots
 }
 
-/// 启动事件处理循环（桌面与内核启动路径各调一次；500ms 一拍，去抖到期即处理）。
+/// 启动事件处理循环（桌面与内核启动路径各调一次）。
+/// 监听面非空时 500ms 一拍（去抖到期即处理）；监听面为空（同意开关全关）时放宽到
+/// 5 秒一拍——空转的 2Hz 唤醒在静置 CPU 验收线（<0.01%/分钟）下不可忽略。consent_set
+/// 后最多 5 秒内恢复 500ms 节拍，仅首次启用后的首批导入有 ≤5 秒延迟。
 pub fn start_event_loop() {
     tokio::spawn(async {
-        let mut tick = tokio::time::interval(std::time::Duration::from_millis(500));
         loop {
-            tick.tick().await;
             let roots = enabled_roots(aidog_ctx::db()).await;
+            let wait = if roots.is_empty() {
+                std::time::Duration::from_secs(5)
+            } else {
+                std::time::Duration::from_millis(500)
+            };
+            tokio::time::sleep(wait).await;
             if roots.is_empty() {
                 continue;
             }
