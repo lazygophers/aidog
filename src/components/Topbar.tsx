@@ -67,7 +67,7 @@ export function Topbar({ crumb, onOpenNotifications, notifHidden, alertCount, tt
       <span id="g3-topbar-ttft" data-testid="topbar-ttft" className="g3-pill g3-pill-static">
         {boltIcon}
         {t("topbar.ttftMedian", "Median first token")}
-        <b style={{ fontVariantNumeric: "tabular-nums" }}>{ttftMedianMs != null ? Math.round(ttftMedianMs) : "—"}</b> ms
+        <bdi dir="ltr"><b style={{ fontVariantNumeric: "tabular-nums" }}>{ttftMedianMs != null ? Math.round(ttftMedianMs) : "—"}</b> ms</bdi>
       </span>
 
       <button

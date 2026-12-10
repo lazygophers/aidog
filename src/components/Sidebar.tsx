@@ -361,7 +361,7 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
         {searchIcon}
         {!collapsed && <span style={{ flex: 1, textAlign: "start" }}>{t("sidebar.searchPages", "Search pages")}</span>}
         {!collapsed && (
-          <kbd style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, padding: "0 5px", borderRadius: 5, background: "var(--card)", boxShadow: "0 0 0 1px var(--border)", color: "var(--text-tertiary)" }}>⌘K</kbd>
+          <kbd dir="ltr" style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 14, padding: "0 5px", borderRadius: 5, background: "var(--card)", boxShadow: "0 0 0 1px var(--border)", color: "var(--text-tertiary)" }}>⌘K</kbd>
         )}
       </button>
 
