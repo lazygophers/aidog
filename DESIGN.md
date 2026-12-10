@@ -1,152 +1,173 @@
 ---
 name: AiDog
-description: 观测台 G3 —— 本地 AI 网关的仪器化桌面界面（白底紫 / 石墨夜）
+description: 本地 AI 网关的仪器化桌面界面 —— J2c 暖白 + 细线分区 + Geist / Bricolage（暖黑夜色）
 colors:
-  iris-violet: "#7A46C9"
-  night-iris: "#8B5CD9"
-  night-iris-text: "#A377E8"
-  iris-wash: "rgba(122,70,201,.10)"
-  iris-edge: "#7A46C9"
-  graphite-paper: "#F6F7F9"
-  graphite-chrome: "#FAFBFC"
-  paper: "#FFFFFF"
-  graphite-surface-2: "#F1F3F6"
-  night-bg: "#16181D"
-  night-surface: "#1E2127"
-  night-surface-2: "#262A32"
-  ink: "#1C2430"
-  night-ink: "#E4E7EC"
-  ink-2: "#5B6878"
-  ink-3: "#6B7686"
-  night-ink-2: "#8E98A6"
-  night-ink-3: "#78818E"
-  line: "#E3E7EC"
-  night-line: "#2A2E36"
-  line-strong: "#C9D2DD"
-  night-line-strong: "#3A404C"
-  morandi-ok: "#1F9D61"
-  morandi-ok-night: "#3E9E6F"
-  morandi-peak: "#C77E1E"
-  morandi-peak-night: "#D9963C"
-  morandi-danger: "#D14B4B"
-  morandi-danger-night: "#E06A6A"
-  morandi-info: "#3D74D6"
-  morandi-info-night: "#6E9AE8"
-  chart-secondary: "#A377E8"
+  warm-paper: "#F6F1EA"
+  warm-chrome: "#FFFDFA"
+  panel: "#FFFFFF"
+  panel-2: "#FBF8F4"
+  night-bg: "#121014"
+  night-chrome: "#18151A"
+  night-panel: "#1B181D"
+  night-panel-2: "#221F25"
+  ink: "#2B2420"
+  ink-2: "#665B52"
+  ink-3: "#776C62"
+  night-ink: "#F3ECE6"
+  night-ink-2: "#B9AEA6"
+  night-ink-3: "#968B84"
+  line: "rgba(70,45,20,.09)"
+  line-strong: "rgba(70,45,20,.15)"
+  night-line: "rgba(255,235,220,.08)"
+  night-line-strong: "rgba(255,235,220,.16)"
+  brand: "#4A58DC"
+  brand-night: "#A5AFFF"
+  brand-wash: "rgba(85,102,238,.10)"
+  brand-wash-night: "rgba(141,154,255,.14)"
+  data-primary: "#5566EE"
+  data-primary-night: "#8D9AFF"
+  ok: "#117A5A"
+  ok-night: "#4CD6A4"
+  peak: "#9A6200"
+  peak-night: "#F5C453"
+  bad: "#C7383F"
+  bad-night: "#FF7C84"
+  chart-teal: "#16A99A"
+  chart-orange: "#EE8460"
+  chart-gold: "#DDA21C"
+  chart-pink: "#DB5A8B"
+  chart-blue: "#3D97E0"
+  chart-violet: "#8D6AE6"
 typography:
   display:
-    fontFamily: "IBM Plex Sans, Inter, -apple-system, PingFang SC, sans-serif"
+    fontFamily: "Bricolage Grotesque Variable, Geist Variable, -apple-system, PingFang SC, sans-serif"
     fontSize: "22px"
     fontWeight: 600
     lineHeight: 1.3
     letterSpacing: "-0.025em"
   title:
-    fontFamily: "IBM Plex Sans, Inter, -apple-system, PingFang SC, sans-serif"
+    fontFamily: "Geist Variable, -apple-system, PingFang SC, sans-serif"
     fontSize: "15px"
     fontWeight: 600
     letterSpacing: "-0.015em"
   tile:
-    fontFamily: "IBM Plex Sans, Inter, -apple-system, PingFang SC, sans-serif"
+    fontFamily: "Geist Variable, -apple-system, PingFang SC, sans-serif"
     fontSize: "13px"
     fontWeight: 600
   body:
-    fontFamily: "IBM Plex Sans, Inter, -apple-system, PingFang SC, sans-serif"
+    fontFamily: "Geist Variable, -apple-system, PingFang SC, sans-serif"
     fontSize: "13px"
     fontWeight: 400
     letterSpacing: "-0.011em"
   label:
-    fontFamily: "IBM Plex Sans, Inter, -apple-system, PingFang SC, sans-serif"
+    fontFamily: "Geist Variable, -apple-system, PingFang SC, sans-serif"
     fontSize: "12.5px"
     fontWeight: 400
+  caption:
+    fontFamily: "Geist Variable, -apple-system, PingFang SC, sans-serif"
+    fontSize: "12px"
+    fontWeight: 400
   micro:
-    fontFamily: "IBM Plex Sans, Inter, -apple-system, PingFang SC, sans-serif"
+    fontFamily: "Geist Variable, -apple-system, PingFang SC, sans-serif"
     fontSize: "11px"
     fontWeight: 500
     letterSpacing: "0.06em"
   num-xl:
-    fontFamily: "IBM Plex Mono, SF Mono, ui-monospace, monospace"
+    fontFamily: "Geist Mono Variable, ui-monospace, SF Mono, monospace"
     fontSize: "28px"
     fontWeight: 600
     letterSpacing: "-0.03em"
+  num-lg:
+    fontFamily: "Geist Mono Variable, ui-monospace, SF Mono, monospace"
+    fontSize: "18.5px"
+    fontWeight: 600
+    letterSpacing: "-0.03em"
   num-md:
-    fontFamily: "IBM Plex Mono, SF Mono, ui-monospace, monospace"
+    fontFamily: "Geist Mono Variable, ui-monospace, SF Mono, monospace"
     fontSize: "13.5px"
     fontWeight: 400
     letterSpacing: "-0.02em"
+  num-sm:
+    fontFamily: "Geist Mono Variable, ui-monospace, SF Mono, monospace"
+    fontSize: "12.5px"
+    fontWeight: 400
+    letterSpacing: "-0.02em"
 rounded:
-  badge: "4px"
-  button: "7px"
-  base: "8px"
-  card: "10px"
-  lg: "16px"
-  xl: "24px"
-  pill: "999px"
+  chip: "6px"
+  control: "10px"
+  panel: "18px"
+  pill: "99px"
 spacing:
   xs: "4px"
   sm: "6px"
-  md: "8px"
-  lg: "10px"
-  xl: "14px"
-  "2xl": "18px"
-  "3xl": "24px"
+  "8": "8px"
+  md: "10px"
+  lg: "14px"
+  xl: "18px"
+  "2xl": "24px"
 components:
   button-primary:
-    backgroundColor: "{colors.iris-violet}"
-    textColor: "{colors.paper}"
-    rounded: "{rounded.button}"
+    backgroundColor: "{colors.brand}"
+    textColor: "{colors.panel}"
+    rounded: "{rounded.control}"
     padding: "8px 16px"
     height: "36px"
+  button-primary-hover:
+    backgroundColor: "rgba(74,88,220,.9)"
   button-outline:
-    backgroundColor: "{colors.paper}"
+    backgroundColor: "{colors.warm-paper}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.button}"
+    rounded: "{rounded.control}"
     padding: "8px 16px"
     height: "36px"
   button-ghost:
     backgroundColor: "transparent"
     textColor: "{colors.ink}"
-    rounded: "{rounded.button}"
+    rounded: "{rounded.control}"
     padding: "8px 16px"
     height: "36px"
   card:
-    backgroundColor: "{colors.paper}"
+    backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.card}"
+    rounded: "{rounded.panel}"
   input:
-    backgroundColor: "{colors.paper}"
+    backgroundColor: "transparent"
     textColor: "{colors.ink}"
-    rounded: "{rounded.base}"
+    rounded: "{rounded.control}"
+  chip:
+    backgroundColor: "{colors.brand-wash}"
+    textColor: "{colors.brand}"
+    rounded: "{rounded.pill}"
 ---
-
-# Design System: AiDog · 观测台 G3
 
 <!-- impeccable:design-map -->
 Name: AiDog
-Colors: primary: iris-violet #7A46C9; secondary: chart-secondary #A377E8; tertiary: morandi-ok #1F9D61; neutral: graphite-paper #F6F7F9; primary: night-iris #8B5CD9; primary: night-iris-text #A377E8 (+13 more in the sidecar)
-Fonts: IBM Plex Sans (display, title, tile, body, label, micro); IBM Plex Mono (num-xl, num-md)
-Spacing: xs 4px, sm 6px, md 8px, lg 10px, xl 14px, 2xl 18px, 3xl 24px
-Radius: badge 4px, button 7px, base 8px, card 10px, lg 16px, xl 24px, pill 999px
+Colors: primary: brand #4A58DC; secondary: data-primary #5566EE; tertiary: ok #117A5A; neutral: warm-paper #F6F1EA; primary: brand-night #A5AFFF
+Fonts: Bricolage Grotesque (display)；Geist (title, tile, body, label, micro)；Geist Mono (num-xl, num-md)
+Spacing: xs 4px, sm 6px, 8px, md 10px, lg 14px, xl 18px, 2xl 24px
+Radius: chip 6px, control 10px, panel 18px, pill 99px
 North Star: "观测台（Observation Deck）"
 Rules:
-- The One Voice Rule. 饱和紫是唯一高声部，任何一屏 ≤10% 面积。状态色只许表状态，禁当装饰。
-- The Wash Rule. hover / 选中淡底一律用 accent-wash token，禁止从 --primary 现场混色——dark 下混出近黑不可见（select.tsx 先例）。
-- The Dark-Lift Rule. dark 模式语义色全体调亮一档保 4.5:1；新加颜色必须给两模式各验一次对比度。
-- The Mono-Is-Data Rule. 数值、协议名、密钥、模型名一律 IBM Plex Mono；正文叙述禁用等宽。
-- The 12px Floor Rule. 任何新文字不得低于 12px，micro 档只给大写徽标用。
+- The One Voice Rule. 饱和 brand 是唯一高声部，任何一屏 ≤10% 面积。状态色只许表状态，禁当装饰。
+- The Wash Rule. 悬停和选中的淡底使用 `--accent-subtle`。
+- The Dark-Lift Rule. 新增语义文字分别检查浅色与深色对比度。
+- The Mono-Is-Data Rule. 数值、协议名、密钥、模型名一律 Geist Mono；正文叙述禁用等宽。
+- The 12px Floor Rule. 任何新文字不得低于 12px，micro（11px）档只给大写徽标用。
+- The Flat-By-Default Rule. 表面静态几乎无阴影；深度靠细线与表面色差，阴影只作状态响应。
 Elevation:
-- rail-card: 0 1px 3px rgba(28,36,48,.05)
-- mid: 0 4px 20px rgba(28,36,48,.06)
-- float: 0 16px 40px -14px rgba(28,36,48,.14)
-- live-halo: 0 0 18px -6px rgba(139,92,217,.55)
+- tile: 0 1px 2px rgba(70,45,20,.06)（dark none）
+- mid: 0 4px 20px rgba(70,45,20,.08)（dark 纯黑）
+- float: 0 16px 34px -16px rgba(70,45,20,.20)（dark 纯黑）
+- live-halo: 0 0 18px -6px rgba(141,154,255,.55)（dark 专属）
 Don't:
 - Don't 用 `bg-accent` 当 hover 淡底（本仓 --accent 是文字紫，dark 下出近白块）；淡底一律 accent-subtle。
-- Don't 让图表跟随主色单色化——图表主系列保留蓝紫（用户拍板）。
+- Don't 让图表跟随主色单色化——图表主系列保留 data-primary 蓝紫（用户拍板）。
 - Don't 在 `globals.css` 裸写（unlayered）`position`；Tailwind 的 fixed / absolute 工具类在 layer 里会被压过，弹窗会脱位。
 - Don't 硬编码界面中文字面量（门禁 `check:no-cjk-literal` 强制走 i18n），布局禁写死 left/right（RTL）。
-- Don't 字号低于 12px、间距用档外数值、新增 side 抽屉（编辑流程用独立全页，浮层只用居中 Dialog）。
+- Don't 字号低于 12px、间距用档外数值、新增 side 抽屉、卡内嵌卡。
 Do:
 - Do 改色先改 `design/tokens/tokens.json` 跑 `yarn tokens`，组件样式挂在主题变量上。
 - Do hover / 选中淡底用 `--accent-subtle`（accent-wash）；浓 accent 底必须配对 `text-accent-foreground`。
-- (+3 more)
+- Do 弹层 `createPortal(document.body)` 居中 Dialog；编辑主流程独立全页。
 Map: design/tokens/tokens.json
 Full: .impeccable/design-full.md (read a section when you need its detail)

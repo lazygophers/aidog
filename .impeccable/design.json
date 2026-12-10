@@ -1,277 +1,567 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-06T12:00:00+08:00",
-  "title": "Design System: AiDog · 观测台 G3",
+  "generatedAt": "2026-12-10T08:19:41Z",
+  "title": "Design System: AiDog · J2c 暖白仪表台",
   "extensions": {
     "colorMeta": {
-      "iris-violet": {
-        "role": "primary",
-        "displayName": "鸢尾紫 Iris Violet",
-        "canonical": "#7A46C9",
-        "tonalRamp": [
-          "#3B2264",
-          "#4E2E85",
-          "#5F38A0",
-          "#6D40B4",
-          "#7A46C9",
-          "#9E74DA",
-          "#BCA0E6",
-          "#F0EAF9"
-        ]
-      },
-      "night-iris": {
-        "role": "primary",
-        "displayName": "夜鸢尾 Night Iris",
-        "canonical": "#8B5CD9",
-        "tonalRamp": [
-          "#3B2264",
-          "#4E2E85",
-          "#5F38A0",
-          "#7549BE",
-          "#8B5CD9",
-          "#A377E8",
-          "#BCA0E6",
-          "#F0EAF9"
-        ]
-      },
-      "night-iris-text": {
-        "role": "primary",
-        "displayName": "夜鸢尾文字",
-        "canonical": "#A377E8"
-      },
-      "iris-wash": {
-        "role": "primary",
-        "displayName": "鸢尾淡底 wash",
-        "canonical": "rgba(122,70,201,.10)",
-        "tonalRamp": [
-          "rgba(122,70,201,.04)",
-          "rgba(122,70,201,.06)",
-          "rgba(122,70,201,.08)",
-          "rgba(122,70,201,.10)",
-          "rgba(122,70,201,.14)",
-          "rgba(122,70,201,.20)",
-          "rgba(122,70,201,.30)",
-          "rgba(122,70,201,.45)"
-        ]
-      },
-      "graphite-paper": {
+      "warm-paper": {
         "role": "neutral",
-        "displayName": "石墨纸",
-        "canonical": "#F6F7F9",
+        "displayName": "暖白纸底",
         "tonalRamp": [
-          "#16181D",
-          "#1E2127",
-          "#262A32",
-          "#5B6878",
-          "#8E98A6",
-          "#C9D2DD",
-          "#E3E7EC",
-          "#F6F7F9"
+          "color-mix(in oklch, #F6F1EA 25%, black)",
+          "color-mix(in oklch, #F6F1EA 45%, black)",
+          "color-mix(in oklch, #F6F1EA 65%, black)",
+          "color-mix(in oklch, #F6F1EA 85%, black)",
+          "color-mix(in oklch, #F6F1EA 90%, white)",
+          "color-mix(in oklch, #F6F1EA 70%, white)",
+          "color-mix(in oklch, #F6F1EA 50%, white)",
+          "color-mix(in oklch, #F6F1EA 25%, white)"
         ]
       },
-      "paper": {
+      "warm-chrome": {
         "role": "neutral",
-        "displayName": "纸面",
-        "canonical": "#FFFFFF"
+        "displayName": "暖铬",
+        "tonalRamp": [
+          "color-mix(in oklch, #FFFDFA 25%, black)",
+          "color-mix(in oklch, #FFFDFA 45%, black)",
+          "color-mix(in oklch, #FFFDFA 65%, black)",
+          "color-mix(in oklch, #FFFDFA 85%, black)",
+          "color-mix(in oklch, #FFFDFA 90%, white)",
+          "color-mix(in oklch, #FFFDFA 70%, white)",
+          "color-mix(in oklch, #FFFDFA 50%, white)",
+          "color-mix(in oklch, #FFFDFA 25%, white)"
+        ]
       },
-      "graphite-surface-2": {
+      "panel": {
+        "role": "neutral",
+        "displayName": "面板白",
+        "tonalRamp": [
+          "color-mix(in oklch, #FFFFFF 25%, black)",
+          "color-mix(in oklch, #FFFFFF 45%, black)",
+          "color-mix(in oklch, #FFFFFF 65%, black)",
+          "color-mix(in oklch, #FFFFFF 85%, black)",
+          "color-mix(in oklch, #FFFFFF 90%, white)",
+          "color-mix(in oklch, #FFFFFF 70%, white)",
+          "color-mix(in oklch, #FFFFFF 50%, white)",
+          "color-mix(in oklch, #FFFFFF 25%, white)"
+        ]
+      },
+      "panel-2": {
         "role": "neutral",
         "displayName": "次表面",
-        "canonical": "#F1F3F6"
+        "tonalRamp": [
+          "color-mix(in oklch, #FBF8F4 25%, black)",
+          "color-mix(in oklch, #FBF8F4 45%, black)",
+          "color-mix(in oklch, #FBF8F4 65%, black)",
+          "color-mix(in oklch, #FBF8F4 85%, black)",
+          "color-mix(in oklch, #FBF8F4 90%, white)",
+          "color-mix(in oklch, #FBF8F4 70%, white)",
+          "color-mix(in oklch, #FBF8F4 50%, white)",
+          "color-mix(in oklch, #FBF8F4 25%, white)"
+        ]
       },
       "night-bg": {
         "role": "neutral",
-        "displayName": "石墨夜",
-        "canonical": "#16181D"
+        "displayName": "深色暖白纸底",
+        "tonalRamp": [
+          "color-mix(in oklch, #121014 25%, black)",
+          "color-mix(in oklch, #121014 45%, black)",
+          "color-mix(in oklch, #121014 65%, black)",
+          "color-mix(in oklch, #121014 85%, black)",
+          "color-mix(in oklch, #121014 90%, white)",
+          "color-mix(in oklch, #121014 70%, white)",
+          "color-mix(in oklch, #121014 50%, white)",
+          "color-mix(in oklch, #121014 25%, white)"
+        ]
       },
-      "night-surface": {
+      "night-chrome": {
         "role": "neutral",
-        "displayName": "夜表面",
-        "canonical": "#1E2127"
+        "displayName": "深色暖铬",
+        "tonalRamp": [
+          "color-mix(in oklch, #18151A 25%, black)",
+          "color-mix(in oklch, #18151A 45%, black)",
+          "color-mix(in oklch, #18151A 65%, black)",
+          "color-mix(in oklch, #18151A 85%, black)",
+          "color-mix(in oklch, #18151A 90%, white)",
+          "color-mix(in oklch, #18151A 70%, white)",
+          "color-mix(in oklch, #18151A 50%, white)",
+          "color-mix(in oklch, #18151A 25%, white)"
+        ]
       },
-      "night-surface-2": {
+      "night-panel": {
         "role": "neutral",
-        "displayName": "夜次表面",
-        "canonical": "#262A32"
+        "displayName": "深色面板白",
+        "tonalRamp": [
+          "color-mix(in oklch, #1B181D 25%, black)",
+          "color-mix(in oklch, #1B181D 45%, black)",
+          "color-mix(in oklch, #1B181D 65%, black)",
+          "color-mix(in oklch, #1B181D 85%, black)",
+          "color-mix(in oklch, #1B181D 90%, white)",
+          "color-mix(in oklch, #1B181D 70%, white)",
+          "color-mix(in oklch, #1B181D 50%, white)",
+          "color-mix(in oklch, #1B181D 25%, white)"
+        ]
+      },
+      "night-panel-2": {
+        "role": "neutral",
+        "displayName": "深色次表面",
+        "tonalRamp": [
+          "color-mix(in oklch, #221F25 25%, black)",
+          "color-mix(in oklch, #221F25 45%, black)",
+          "color-mix(in oklch, #221F25 65%, black)",
+          "color-mix(in oklch, #221F25 85%, black)",
+          "color-mix(in oklch, #221F25 90%, white)",
+          "color-mix(in oklch, #221F25 70%, white)",
+          "color-mix(in oklch, #221F25 50%, white)",
+          "color-mix(in oklch, #221F25 25%, white)"
+        ]
       },
       "ink": {
         "role": "neutral",
         "displayName": "墨色",
-        "canonical": "#1C2430"
+        "tonalRamp": [
+          "color-mix(in oklch, #2B2420 25%, black)",
+          "color-mix(in oklch, #2B2420 45%, black)",
+          "color-mix(in oklch, #2B2420 65%, black)",
+          "color-mix(in oklch, #2B2420 85%, black)",
+          "color-mix(in oklch, #2B2420 90%, white)",
+          "color-mix(in oklch, #2B2420 70%, white)",
+          "color-mix(in oklch, #2B2420 50%, white)",
+          "color-mix(in oklch, #2B2420 25%, white)"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "辅助墨",
+        "tonalRamp": [
+          "color-mix(in oklch, #665B52 25%, black)",
+          "color-mix(in oklch, #665B52 45%, black)",
+          "color-mix(in oklch, #665B52 65%, black)",
+          "color-mix(in oklch, #665B52 85%, black)",
+          "color-mix(in oklch, #665B52 90%, white)",
+          "color-mix(in oklch, #665B52 70%, white)",
+          "color-mix(in oklch, #665B52 50%, white)",
+          "color-mix(in oklch, #665B52 25%, white)"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "刻度墨",
+        "tonalRamp": [
+          "color-mix(in oklch, #776C62 25%, black)",
+          "color-mix(in oklch, #776C62 45%, black)",
+          "color-mix(in oklch, #776C62 65%, black)",
+          "color-mix(in oklch, #776C62 85%, black)",
+          "color-mix(in oklch, #776C62 90%, white)",
+          "color-mix(in oklch, #776C62 70%, white)",
+          "color-mix(in oklch, #776C62 50%, white)",
+          "color-mix(in oklch, #776C62 25%, white)"
+        ]
       },
       "night-ink": {
         "role": "neutral",
-        "displayName": "夜墨（近白）",
-        "canonical": "#E4E7EC"
+        "displayName": "深色墨色",
+        "tonalRamp": [
+          "color-mix(in oklch, #F3ECE6 25%, black)",
+          "color-mix(in oklch, #F3ECE6 45%, black)",
+          "color-mix(in oklch, #F3ECE6 65%, black)",
+          "color-mix(in oklch, #F3ECE6 85%, black)",
+          "color-mix(in oklch, #F3ECE6 90%, white)",
+          "color-mix(in oklch, #F3ECE6 70%, white)",
+          "color-mix(in oklch, #F3ECE6 50%, white)",
+          "color-mix(in oklch, #F3ECE6 25%, white)"
+        ]
+      },
+      "night-ink-2": {
+        "role": "neutral",
+        "displayName": "深色辅助墨",
+        "tonalRamp": [
+          "color-mix(in oklch, #B9AEA6 25%, black)",
+          "color-mix(in oklch, #B9AEA6 45%, black)",
+          "color-mix(in oklch, #B9AEA6 65%, black)",
+          "color-mix(in oklch, #B9AEA6 85%, black)",
+          "color-mix(in oklch, #B9AEA6 90%, white)",
+          "color-mix(in oklch, #B9AEA6 70%, white)",
+          "color-mix(in oklch, #B9AEA6 50%, white)",
+          "color-mix(in oklch, #B9AEA6 25%, white)"
+        ]
+      },
+      "night-ink-3": {
+        "role": "neutral",
+        "displayName": "深色刻度墨",
+        "tonalRamp": [
+          "color-mix(in oklch, #968B84 25%, black)",
+          "color-mix(in oklch, #968B84 45%, black)",
+          "color-mix(in oklch, #968B84 65%, black)",
+          "color-mix(in oklch, #968B84 85%, black)",
+          "color-mix(in oklch, #968B84 90%, white)",
+          "color-mix(in oklch, #968B84 70%, white)",
+          "color-mix(in oklch, #968B84 50%, white)",
+          "color-mix(in oklch, #968B84 25%, white)"
+        ]
       },
       "line": {
         "role": "neutral",
-        "displayName": "线",
-        "canonical": "#E3E7EC"
+        "displayName": "暖细线"
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "强细线"
       },
       "night-line": {
         "role": "neutral",
-        "displayName": "夜线",
-        "canonical": "#2A2E36"
+        "displayName": "深色暖细线"
       },
-      "morandi-ok": {
-        "role": "tertiary",
-        "displayName": "莫兰迪绿",
-        "canonical": "#1F9D61",
+      "night-line-strong": {
+        "role": "neutral",
+        "displayName": "深色强细线"
+      },
+      "brand": {
+        "role": "primary",
+        "displayName": "品牌蓝紫",
         "tonalRamp": [
-          "#14523A",
-          "#187A4E",
-          "#1F9D61",
-          "#3E9E6F",
-          "#5FB184",
-          "#84C6A0",
-          "#AFDCC3",
-          "#E2F2EA"
+          "color-mix(in oklch, #4A58DC 25%, black)",
+          "color-mix(in oklch, #4A58DC 45%, black)",
+          "color-mix(in oklch, #4A58DC 65%, black)",
+          "color-mix(in oklch, #4A58DC 85%, black)",
+          "color-mix(in oklch, #4A58DC 90%, white)",
+          "color-mix(in oklch, #4A58DC 70%, white)",
+          "color-mix(in oklch, #4A58DC 50%, white)",
+          "color-mix(in oklch, #4A58DC 25%, white)"
         ]
       },
-      "morandi-peak": {
-        "role": "tertiary",
-        "displayName": "莫兰迪橙（高峰）",
-        "canonical": "#C77E1E",
+      "brand-night": {
+        "role": "primary",
+        "displayName": "深色品牌蓝紫",
         "tonalRamp": [
-          "#6B4410",
-          "#8A5A16",
-          "#C77E1E",
-          "#D9963C",
-          "#E2AC60",
-          "#EBC488",
-          "#F3DAB4",
-          "#FAF0E0"
+          "color-mix(in oklch, #A5AFFF 25%, black)",
+          "color-mix(in oklch, #A5AFFF 45%, black)",
+          "color-mix(in oklch, #A5AFFF 65%, black)",
+          "color-mix(in oklch, #A5AFFF 85%, black)",
+          "color-mix(in oklch, #A5AFFF 90%, white)",
+          "color-mix(in oklch, #A5AFFF 70%, white)",
+          "color-mix(in oklch, #A5AFFF 50%, white)",
+          "color-mix(in oklch, #A5AFFF 25%, white)"
         ]
       },
-      "morandi-danger": {
-        "role": "tertiary",
-        "displayName": "莫兰迪红",
-        "canonical": "#D14B4B",
-        "tonalRamp": [
-          "#6E2626",
-          "#933636",
-          "#D14B4B",
-          "#E06A6A",
-          "#E88C8C",
-          "#F0AEAE",
-          "#F7D0D0",
-          "#FBEBEB"
-        ]
+      "brand-wash": {
+        "role": "primary",
+        "displayName": "品牌淡底"
       },
-      "morandi-info": {
-        "role": "tertiary",
-        "displayName": "莫兰迪蓝",
-        "canonical": "#3D74D6",
-        "tonalRamp": [
-          "#1F3D70",
-          "#2A5299",
-          "#3D74D6",
-          "#6E9AE8",
-          "#8FB4EE",
-          "#AFCBF3",
-          "#CFE0F8",
-          "#EBF2FC"
-        ]
+      "brand-wash-night": {
+        "role": "primary",
+        "displayName": "深色品牌淡底"
       },
-      "chart-secondary": {
+      "data-primary": {
         "role": "secondary",
-        "displayName": "图表次系列紫",
-        "canonical": "#A377E8"
+        "displayName": "图表主色",
+        "tonalRamp": [
+          "color-mix(in oklch, #5566EE 25%, black)",
+          "color-mix(in oklch, #5566EE 45%, black)",
+          "color-mix(in oklch, #5566EE 65%, black)",
+          "color-mix(in oklch, #5566EE 85%, black)",
+          "color-mix(in oklch, #5566EE 90%, white)",
+          "color-mix(in oklch, #5566EE 70%, white)",
+          "color-mix(in oklch, #5566EE 50%, white)",
+          "color-mix(in oklch, #5566EE 25%, white)"
+        ]
+      },
+      "data-primary-night": {
+        "role": "secondary",
+        "displayName": "深色图表主色",
+        "tonalRamp": [
+          "color-mix(in oklch, #8D9AFF 25%, black)",
+          "color-mix(in oklch, #8D9AFF 45%, black)",
+          "color-mix(in oklch, #8D9AFF 65%, black)",
+          "color-mix(in oklch, #8D9AFF 85%, black)",
+          "color-mix(in oklch, #8D9AFF 90%, white)",
+          "color-mix(in oklch, #8D9AFF 70%, white)",
+          "color-mix(in oklch, #8D9AFF 50%, white)",
+          "color-mix(in oklch, #8D9AFF 25%, white)"
+        ]
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "额度绿",
+        "tonalRamp": [
+          "color-mix(in oklch, #117A5A 25%, black)",
+          "color-mix(in oklch, #117A5A 45%, black)",
+          "color-mix(in oklch, #117A5A 65%, black)",
+          "color-mix(in oklch, #117A5A 85%, black)",
+          "color-mix(in oklch, #117A5A 90%, white)",
+          "color-mix(in oklch, #117A5A 70%, white)",
+          "color-mix(in oklch, #117A5A 50%, white)",
+          "color-mix(in oklch, #117A5A 25%, white)"
+        ]
+      },
+      "ok-night": {
+        "role": "tertiary",
+        "displayName": "深色额度绿",
+        "tonalRamp": [
+          "color-mix(in oklch, #4CD6A4 25%, black)",
+          "color-mix(in oklch, #4CD6A4 45%, black)",
+          "color-mix(in oklch, #4CD6A4 65%, black)",
+          "color-mix(in oklch, #4CD6A4 85%, black)",
+          "color-mix(in oklch, #4CD6A4 90%, white)",
+          "color-mix(in oklch, #4CD6A4 70%, white)",
+          "color-mix(in oklch, #4CD6A4 50%, white)",
+          "color-mix(in oklch, #4CD6A4 25%, white)"
+        ]
+      },
+      "peak": {
+        "role": "tertiary",
+        "displayName": "高峰琥珀",
+        "tonalRamp": [
+          "color-mix(in oklch, #9A6200 25%, black)",
+          "color-mix(in oklch, #9A6200 45%, black)",
+          "color-mix(in oklch, #9A6200 65%, black)",
+          "color-mix(in oklch, #9A6200 85%, black)",
+          "color-mix(in oklch, #9A6200 90%, white)",
+          "color-mix(in oklch, #9A6200 70%, white)",
+          "color-mix(in oklch, #9A6200 50%, white)",
+          "color-mix(in oklch, #9A6200 25%, white)"
+        ]
+      },
+      "peak-night": {
+        "role": "tertiary",
+        "displayName": "深色高峰琥珀",
+        "tonalRamp": [
+          "color-mix(in oklch, #F5C453 25%, black)",
+          "color-mix(in oklch, #F5C453 45%, black)",
+          "color-mix(in oklch, #F5C453 65%, black)",
+          "color-mix(in oklch, #F5C453 85%, black)",
+          "color-mix(in oklch, #F5C453 90%, white)",
+          "color-mix(in oklch, #F5C453 70%, white)",
+          "color-mix(in oklch, #F5C453 50%, white)",
+          "color-mix(in oklch, #F5C453 25%, white)"
+        ]
+      },
+      "bad": {
+        "role": "tertiary",
+        "displayName": "危险红",
+        "tonalRamp": [
+          "color-mix(in oklch, #C7383F 25%, black)",
+          "color-mix(in oklch, #C7383F 45%, black)",
+          "color-mix(in oklch, #C7383F 65%, black)",
+          "color-mix(in oklch, #C7383F 85%, black)",
+          "color-mix(in oklch, #C7383F 90%, white)",
+          "color-mix(in oklch, #C7383F 70%, white)",
+          "color-mix(in oklch, #C7383F 50%, white)",
+          "color-mix(in oklch, #C7383F 25%, white)"
+        ]
+      },
+      "bad-night": {
+        "role": "tertiary",
+        "displayName": "深色危险红",
+        "tonalRamp": [
+          "color-mix(in oklch, #FF7C84 25%, black)",
+          "color-mix(in oklch, #FF7C84 45%, black)",
+          "color-mix(in oklch, #FF7C84 65%, black)",
+          "color-mix(in oklch, #FF7C84 85%, black)",
+          "color-mix(in oklch, #FF7C84 90%, white)",
+          "color-mix(in oklch, #FF7C84 70%, white)",
+          "color-mix(in oklch, #FF7C84 50%, white)",
+          "color-mix(in oklch, #FF7C84 25%, white)"
+        ]
+      },
+      "chart-teal": {
+        "role": "tertiary",
+        "displayName": "图表青",
+        "tonalRamp": [
+          "color-mix(in oklch, #16A99A 25%, black)",
+          "color-mix(in oklch, #16A99A 45%, black)",
+          "color-mix(in oklch, #16A99A 65%, black)",
+          "color-mix(in oklch, #16A99A 85%, black)",
+          "color-mix(in oklch, #16A99A 90%, white)",
+          "color-mix(in oklch, #16A99A 70%, white)",
+          "color-mix(in oklch, #16A99A 50%, white)",
+          "color-mix(in oklch, #16A99A 25%, white)"
+        ]
+      },
+      "chart-orange": {
+        "role": "tertiary",
+        "displayName": "图表橙",
+        "tonalRamp": [
+          "color-mix(in oklch, #EE8460 25%, black)",
+          "color-mix(in oklch, #EE8460 45%, black)",
+          "color-mix(in oklch, #EE8460 65%, black)",
+          "color-mix(in oklch, #EE8460 85%, black)",
+          "color-mix(in oklch, #EE8460 90%, white)",
+          "color-mix(in oklch, #EE8460 70%, white)",
+          "color-mix(in oklch, #EE8460 50%, white)",
+          "color-mix(in oklch, #EE8460 25%, white)"
+        ]
+      },
+      "chart-gold": {
+        "role": "tertiary",
+        "displayName": "图表金",
+        "tonalRamp": [
+          "color-mix(in oklch, #DDA21C 25%, black)",
+          "color-mix(in oklch, #DDA21C 45%, black)",
+          "color-mix(in oklch, #DDA21C 65%, black)",
+          "color-mix(in oklch, #DDA21C 85%, black)",
+          "color-mix(in oklch, #DDA21C 90%, white)",
+          "color-mix(in oklch, #DDA21C 70%, white)",
+          "color-mix(in oklch, #DDA21C 50%, white)",
+          "color-mix(in oklch, #DDA21C 25%, white)"
+        ]
+      },
+      "chart-pink": {
+        "role": "tertiary",
+        "displayName": "图表粉",
+        "tonalRamp": [
+          "color-mix(in oklch, #DB5A8B 25%, black)",
+          "color-mix(in oklch, #DB5A8B 45%, black)",
+          "color-mix(in oklch, #DB5A8B 65%, black)",
+          "color-mix(in oklch, #DB5A8B 85%, black)",
+          "color-mix(in oklch, #DB5A8B 90%, white)",
+          "color-mix(in oklch, #DB5A8B 70%, white)",
+          "color-mix(in oklch, #DB5A8B 50%, white)",
+          "color-mix(in oklch, #DB5A8B 25%, white)"
+        ]
+      },
+      "chart-blue": {
+        "role": "tertiary",
+        "displayName": "限频蓝",
+        "tonalRamp": [
+          "color-mix(in oklch, #3D97E0 25%, black)",
+          "color-mix(in oklch, #3D97E0 45%, black)",
+          "color-mix(in oklch, #3D97E0 65%, black)",
+          "color-mix(in oklch, #3D97E0 85%, black)",
+          "color-mix(in oklch, #3D97E0 90%, white)",
+          "color-mix(in oklch, #3D97E0 70%, white)",
+          "color-mix(in oklch, #3D97E0 50%, white)",
+          "color-mix(in oklch, #3D97E0 25%, white)"
+        ]
+      },
+      "chart-violet": {
+        "role": "tertiary",
+        "displayName": "图表紫",
+        "tonalRamp": [
+          "color-mix(in oklch, #8D6AE6 25%, black)",
+          "color-mix(in oklch, #8D6AE6 45%, black)",
+          "color-mix(in oklch, #8D6AE6 65%, black)",
+          "color-mix(in oklch, #8D6AE6 85%, black)",
+          "color-mix(in oklch, #8D6AE6 90%, white)",
+          "color-mix(in oklch, #8D6AE6 70%, white)",
+          "color-mix(in oklch, #8D6AE6 50%, white)",
+          "color-mix(in oklch, #8D6AE6 25%, white)"
+        ]
       }
     },
     "typographyMeta": {
       "display": {
-        "displayName": "Display",
-        "purpose": "页面主标题，22px/600。"
+        "displayName": "display",
+        "purpose": "Hero 页面大标题，Bricolage。"
       },
       "title": {
-        "displayName": "Title",
-        "purpose": "卡片与区块标题，15px/600。"
+        "displayName": "title",
+        "purpose": "卡片/区块标题。"
       },
       "tile": {
-        "displayName": "Tile",
-        "purpose": "平台卡瓦片标题，13px/600。"
+        "displayName": "tile",
+        "purpose": "tile 标题、表头。"
       },
       "body": {
-        "displayName": "Body",
-        "purpose": "正文与控件文字，13px，根字号 14px。"
+        "displayName": "body",
+        "purpose": "正文密排 13px。"
       },
       "label": {
-        "displayName": "Label",
-        "purpose": "表单标签，12.5px。"
+        "displayName": "label",
+        "purpose": "表单标签。"
+      },
+      "caption": {
+        "displayName": "caption",
+        "purpose": "辅助说明，12px 下限。"
       },
       "micro": {
-        "displayName": "Micro",
-        "purpose": "大写徽标，11px/500/+0.06em；全系统字号下限 12px 的唯一豁免档。"
+        "displayName": "micro",
+        "purpose": "大写徽标专用（11px 唯一豁免）。"
       },
       "num-xl": {
-        "displayName": "Num XL",
-        "purpose": "余额等大数字，IBM Plex Mono 28px/600。"
+        "displayName": "num-xl",
+        "purpose": "KPI 大读数。"
+      },
+      "num-lg": {
+        "displayName": "num-lg",
+        "purpose": "次级读数。"
       },
       "num-md": {
-        "displayName": "Num MD",
-        "purpose": "行内数值，IBM Plex Mono 13.5px。"
+        "displayName": "num-md",
+        "purpose": "行内数值。"
+      },
+      "num-sm": {
+        "displayName": "num-sm",
+        "purpose": "紧凑数值。"
       }
     },
     "shadows": [
       {
-        "name": "rail-card",
-        "value": "0 1px 3px rgba(28,36,48,.05)",
-        "purpose": "卡片、瓦片默认细影（dark: 0 1px 3px rgba(0,0,0,.4)）。"
+        "name": "tile",
+        "value": "0 1px 2px rgba(70,45,20,.06)",
+        "purpose": "卡面默认微阴影，几乎不可察觉；dark 为 none。"
       },
       {
         "name": "mid",
-        "value": "0 4px 20px rgba(28,36,48,.06)",
-        "purpose": "中间态（dark: 0 4px 20px rgba(0,0,0,.5)）；token 表缺档，沿用原值。"
+        "value": "0 4px 20px rgba(70,45,20,.08)",
+        "purpose": "悬浮卡、下拉；dark 0 4px 20px rgba(0,0,0,.5)。"
       },
       {
         "name": "float",
-        "value": "0 16px 40px -14px rgba(28,36,48,.14)",
-        "purpose": "Dialog / Popover / DropdownMenu 浮层深影（dark: 0 16px 40px -12px rgba(0,0,0,.55)）。"
+        "value": "0 16px 34px -16px rgba(70,45,20,.20)",
+        "purpose": "弹层 / Dialog；dark 0 18px 36px -16px rgba(0,0,0,.65)。"
       },
       {
         "name": "live-halo",
-        "value": "0 0 18px -6px rgba(139,92,217,.55)",
-        "purpose": "活动节点紫色光晕，仅 dark，状态标记非装饰。"
+        "value": "none",
+        "purpose": "状态点光晕，dark 专属（light none）。"
       }
     ],
     "motion": [
       {
-        "name": "fast",
-        "value": "140ms",
-        "purpose": "hover 等快速状态反馈。"
-      },
-      {
-        "name": "base",
-        "value": "180ms",
-        "purpose": "默认过渡。"
-      },
-      {
-        "name": "slow",
-        "value": "260ms",
-        "purpose": "弹层进出。"
-      },
-      {
-        "name": "breathe",
-        "value": "3000ms",
-        "purpose": "呼吸态（活动指示循环）。"
-      },
-      {
         "name": "ease-standard",
         "value": "cubic-bezier(0.2, 0, 0, 1)",
-        "purpose": "默认缓动。"
+        "purpose": "状态过渡默认缓动。"
       },
       {
         "name": "ease-exit",
         "value": "cubic-bezier(0.4, 0, 1, 1)",
-        "purpose": "退场缓动。"
+        "purpose": "退出动效缓动。"
+      },
+      {
+        "name": "duration-fast/base/slow",
+        "value": "140ms / 180ms / 260ms",
+        "purpose": "三档时长；呼吸环 3000ms。"
       }
     ],
     "breakpoints": [
       {
         "name": "narrow",
         "value": "940px"
+      },
+      {
+        "name": "platform-edit-compact",
+        "value": "1100px"
+      },
+      {
+        "name": "platform-edit-single-column",
+        "value": "900px"
+      },
+      {
+        "name": "platform-edit-narrow",
+        "value": "640px"
+      },
+      {
+        "name": "platform-list-by-platform",
+        "value": "1179px"
+      },
+      {
+        "name": "platform-list-by-group",
+        "value": "1039px"
+      },
+      {
+        "name": "platform-list-three-rows",
+        "value": "600px"
       }
     ]
   },
@@ -280,112 +570,119 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "主操作：鸢尾紫实底白字，7px 圆角，hover 加深一档。",
+      "description": "主操作：brand 实底白字，10px 圆角，hover 降透明度。",
       "html": "<button class=\"ds-btn-primary\">保存</button>",
-      "css": ".ds-btn-primary { background: #7A46C9; color: #FFFFFF; border-radius: 7px; height: 36px; padding: 8px 16px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; border: none; box-shadow: 0 1px 2px rgba(28,36,48,.1); cursor: pointer; transition: background 140ms cubic-bezier(0.2,0,0,1); } .ds-btn-primary:hover { background: rgba(122,70,201,.9); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 1px rgba(122,70,201,.45); }"
-    },
-    {
-      "name": "Ghost Button",
-      "kind": "button",
-      "refersTo": "button-ghost",
-      "description": "次操作：透明底，hover 落 accent-wash 淡底（禁 bg-accent 惯用法）。",
-      "html": "<button class=\"ds-btn-ghost\">取消</button>",
-      "css": ".ds-btn-ghost { background: transparent; color: #1C2430; border-radius: 7px; height: 36px; padding: 8px 16px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; border: none; cursor: pointer; transition: background 140ms cubic-bezier(0.2,0,0,1); } .ds-btn-ghost:hover { background: rgba(122,70,201,.10); }"
+      "css": ".ds-btn-primary { background: var(--primary, #4A58DC); color: var(--primary-foreground, #fff); border: none; border-radius: 10px; height: 36px; padding: 8px 16px; font: 500 14px \"Geist Variable\", -apple-system, \"PingFang SC\", sans-serif; cursor: pointer; transition: background 180ms cubic-bezier(0.2,0,0,1), box-shadow 180ms; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--primary, #4A58DC) 90%, transparent); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent-subtle, rgba(85,102,238,.10)), 0 0 0 1px var(--primary, #4A58DC); }"
     },
     {
       "name": "Outline Button",
       "kind": "button",
       "refersTo": "button-outline",
-      "description": "描边按钮：纸面底 + 1px 强线，hover accent-wash。",
-      "html": "<button class=\"ds-btn-outline\">选择文件</button>",
-      "css": ".ds-btn-outline { background: #FFFFFF; color: #1C2430; border: 1px solid #C9D2DD; border-radius: 7px; height: 36px; padding: 8px 16px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; box-shadow: 0 1px 2px rgba(28,36,48,.05); cursor: pointer; transition: background 140ms cubic-bezier(0.2,0,0,1); } .ds-btn-outline:hover { background: rgba(122,70,201,.10); }"
+      "description": "次操作按钮，使用页面底色和细边，悬停时显示品牌淡底。",
+      "html": "<button class=\"ds-btn-outline\">取消</button>",
+      "css": ".ds-btn-outline { background: var(--background, #F6F1EA); color: var(--foreground, #2B2420); border: 1px solid var(--input, rgba(70,45,20,.15)); border-radius: 10px; height: 36px; padding: 8px 16px; font: 500 14px \"Geist Variable\", -apple-system, \"PingFang SC\", sans-serif; cursor: pointer; transition: background 180ms cubic-bezier(0.2,0,0,1); } .ds-btn-outline:hover { background: var(--accent-subtle, rgba(85,102,238,.10)); } .ds-btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent-subtle, rgba(85,102,238,.10)); }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "轻操作：无边框，hover accent-wash 淡底。",
+      "html": "<button class=\"ds-btn-ghost\">更多</button>",
+      "css": ".ds-btn-ghost { background: transparent; color: var(--foreground, #2B2420); border: none; border-radius: 10px; height: 36px; padding: 8px 16px; font: 500 14px \"Geist Variable\", -apple-system, \"PingFang SC\", sans-serif; cursor: pointer; transition: background 180ms cubic-bezier(0.2,0,0,1); } .ds-btn-ghost:hover { background: var(--accent-subtle, rgba(85,102,238,.10)); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--ring, #4A58DC); outline-offset: 2px; }"
     },
     {
       "name": "Card",
       "kind": "card",
-      "description": "观测台瓦片：纸面底、10px 圆角、1px 线、rail-card 细影。",
-      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">GLM Coding</div><div class=\"ds-card-num\">$12.40</div></div>",
-      "css": ".ds-card { background: #FFFFFF; border: 1px solid #E3E7EC; border-radius: 10px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(28,36,48,.05); font-family: 'IBM Plex Sans', system-ui, sans-serif; } .ds-card-title { font-size: 13px; font-weight: 600; color: #1C2430; } .ds-card-num { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; color: #1C2430; margin-top: 6px; }"
+      "description": "数据面板：纯白 18px 圆角，1px 暖细线，微阴影几乎不可见。",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-t\">今日请求</div><div class=\"ds-card-n\">32</div></div>",
+      "css": ".ds-card { background: var(--card, #fff); color: var(--foreground, #2B2420); border: 1px solid var(--border, rgba(70,45,20,.09)); border-radius: 18px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(70,45,20,.06); font-family: \"Geist Variable\", -apple-system, \"PingFang SC\", sans-serif; } .ds-card-t { font-size: 13px; font-weight: 600; } .ds-card-n { font-family: \"Geist Mono Variable\", ui-monospace, monospace; font-size: 28px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; margin-top: 6px; }",
+      "refersTo": "card"
     },
     {
       "name": "Input",
       "kind": "input",
-      "description": "文本输入：纸面底、强线描边、8px 圆角、焦点环 = live-edge。",
-      "html": "<input class=\"ds-input\" placeholder=\"sk-...\" />",
-      "css": ".ds-input { background: #FFFFFF; color: #1C2430; border: 1px solid #C9D2DD; border-radius: 8px; height: 36px; padding: 0 12px; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 13.5px; width: 220px; } .ds-input:focus { outline: none; border-color: rgba(122,70,201,.45); box-shadow: 0 0 0 1px rgba(122,70,201,.45); } .ds-input::placeholder { color: #6B7686; }"
+      "description": "输入框：透明底 + 强细线边，focus 2px brand ring。",
+      "html": "<input class=\"ds-input\" placeholder=\"平台名称\">",
+      "css": ".ds-input { background: transparent; color: var(--foreground, #2B2420); border: 1px solid var(--input, rgba(70,45,20,.15)); border-radius: 10px; height: 36px; padding: 0 12px; font: 400 14px \"Geist Variable\", -apple-system, \"PingFang SC\", sans-serif; transition: box-shadow 180ms, border-color 180ms; } .ds-input::placeholder { color: #776C62; } .ds-input:focus-visible { outline: none; border-color: var(--primary, #4A58DC); box-shadow: 0 0 0 2px var(--accent-subtle, rgba(85,102,238,.10)); }",
+      "refersTo": "input"
     },
     {
       "name": "Side Navigation Item",
       "kind": "nav",
-      "description": "左侧 rail 导航项：激活态 accent-wash 淡底 + 紫字。",
-      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-nav-active\"><span>AI 平台</span></a><a class=\"ds-nav-item\"><span>代理日志</span></a></nav>",
-      "css": ".ds-nav { display: flex; flex-direction: column; gap: 2px; width: 200px; font-family: 'IBM Plex Sans', system-ui, sans-serif; } .ds-nav-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 13px; color: #5B6878; text-decoration: none; transition: background 140ms cubic-bezier(0.2,0,0,1); } .ds-nav-item:hover { background: rgba(122,70,201,.10); } .ds-nav-active { background: rgba(122,70,201,.10); color: #7A46C9; font-weight: 600; }"
+      "description": "左 rail 导航项：hover/选中 accent-wash，选中文字转 brand。",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\" class=\"ds-nav-i\">首页</a><a href=\"#\" class=\"ds-nav-i ds-nav-active\">分组与平台</a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; gap: 2px; width: 200px; } .ds-nav-i { display: block; padding: 8px 12px; border-radius: 10px; color: var(--foreground, #2B2420); font: 500 14px \"Geist Variable\", -apple-system, \"PingFang SC\", sans-serif; text-decoration: none; cursor: pointer; transition: background 180ms cubic-bezier(0.2,0,0,1); } .ds-nav-i:hover { background: var(--accent-subtle, rgba(85,102,238,.10)); } .ds-nav-i.ds-nav-active { background: var(--accent-subtle, rgba(85,102,238,.10)); color: var(--primary, #4A58DC); font-weight: 600; } .ds-nav-i:focus-visible { outline: 2px solid var(--ring, #4A58DC); outline-offset: 2px; }"
     },
     {
       "name": "Status Chip",
       "kind": "chip",
-      "description": "莫兰迪语义状态徽标：4px 圆角、10% 语义淡底、12px 字号下限。",
-      "html": "<span class=\"ds-chip ds-chip-ok\">正常</span> <span class=\"ds-chip ds-chip-peak\">高峰</span> <span class=\"ds-chip ds-chip-bad\">异常</span>",
-      "css": ".ds-chip { display: inline-flex; align-items: center; border-radius: 4px; padding: 2px 8px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 12px; line-height: 1.5; } .ds-chip-ok { background: rgba(31,157,97,.10); color: #1F9D61; } .ds-chip-peak { background: rgba(199,126,30,.10); color: #C77E1E; } .ds-chip-bad { background: rgba(209,75,75,.10); color: #D14B4B; }"
+      "description": "状态徽章：语义淡底 + 同系文字色，胶囊 99px。",
+      "html": "<span class=\"ds-chip ds-chip-ok\">正常</span> <span class=\"ds-chip ds-chip-warn\">高峰</span> <span class=\"ds-chip ds-chip-err\">超限</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 99px; padding: 3px 10px; font: 500 12px \"Geist Variable\", -apple-system, \"PingFang SC\", sans-serif; } .ds-chip-ok { background: rgba(18,128,96,.10); color: #117A5A; } .ds-chip-warn { background: rgba(221,162,28,.16); color: #9A6200; } .ds-chip-err { background: rgba(199,56,63,.10); color: #C7383F; }"
     },
     {
       "name": "Dialog Surface",
       "kind": "custom",
-      "description": "居中弹窗面板：纸面、16px 圆角、float 深影——浮层影是层级信号。",
-      "html": "<div class=\"ds-dialog\"><div class=\"ds-dialog-title\">添加平台</div><div class=\"ds-dialog-body\">填写协议、Base URL 与上游 API Key。</div></div>",
-      "css": ".ds-dialog { background: #FFFFFF; border-radius: 16px; padding: 20px 24px; box-shadow: 0 16px 40px -14px rgba(28,36,48,.14), 0 0 0 1px #E3E7EC; width: 360px; font-family: 'IBM Plex Sans', system-ui, sans-serif; } .ds-dialog-title { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; color: #1C2430; } .ds-dialog-body { font-size: 13px; color: #5B6878; margin-top: 8px; line-height: 1.5; }"
+      "description": "居中弹层面板：白底 18px 圆角 + float 阴影；必须 createPortal 挂 body。",
+      "html": "<div class=\"ds-dialog\"><div class=\"ds-dialog-t\">删除平台</div><p class=\"ds-dialog-b\">此操作不可撤销。</p></div>",
+      "css": ".ds-dialog { background: var(--card, #fff); color: var(--foreground, #2B2420); border: 1px solid var(--border, rgba(70,45,20,.09)); border-radius: 18px; padding: 20px 22px; max-width: 420px; box-shadow: 0 16px 34px -16px rgba(70,45,20,.20), inset 0 1px 0 rgba(255,255,255,.05); font-family: \"Geist Variable\", -apple-system, \"PingFang SC\", sans-serif; } .ds-dialog-t { font: 600 22px/1.3 \"Bricolage Grotesque Variable\", \"Geist Variable\", sans-serif; letter-spacing: -0.025em; } .ds-dialog-b { color: #665B52; font-size: 13px; }"
     }
   ],
   "narrative": {
     "northStar": "观测台（Observation Deck）",
-    "overview": "AiDog 的界面是一台盯着本机请求流的观测仪器：白底紫（light）/ 石墨夜（dark）两态，饱和紫是唯一的高声部，其余一切是安静的石墨中性色阶。IBM Plex Sans 负责界面语言，IBM Plex Mono 专门承载机器吐出来的东西——数值、协议名、密钥、标签。路由画布铺 16px 点阵网格，像坐标纸；界面 8 种语言含阿拉伯语 RTL。组件性格（用户拍板）：触感坚实，敢于按压——状态反馈必须可感知。",
+    "overview": "AiDog 的界面用于监控本地 AI 网关和编辑路由配置。浅色使用暖白页面底和白色数据面板。深色使用暖黑页面底和分层面板。细线划分内容，品牌蓝紫标识操作与选中项。\n\n读数和状态是信息层级的重点。数字使用等宽字形对齐。状态以文字或图标配合语义色表达。紧凑列表用统一间距区分组内内容和独立区块。",
     "keyCharacteristics": [
-      "唯一高声部：饱和紫做主色，两模式同族，占比克制",
-      "双字体制度：IBM Plex Sans 界面 / IBM Plex Mono 数据",
-      "石墨中性色阶 + 莫兰迪去饱和语义色，dark 语义色调亮一档保 4.5:1",
-      "16px 点阵网格画布（数据流画布）",
-      "字号下限 12px，根字号 14px"
+      "暖白 / 暖黑双色模式，色值全部来自 `design/tokens/tokens.json`（单一真值源，`yarn tokens` 生成）",
+      "细线分区：1px 半透明暖棕/暖白线，禁用重色块分区",
+      "数字即界面：等宽 tabular-nums，28/18.5/13.5/12.5 四档读数",
+      "状态色只表状态（绿=额度、琥珀=高峰、红=超限、蓝=限频），不当装饰",
+      "品牌紫 ≤ 一屏 10% 面积，淡底一律 accent-wash"
     ],
     "rules": [
       {
         "name": "The One Voice Rule",
-        "body": "饱和紫是唯一高声部，任何一屏 ≤10% 面积。状态色只许表状态，禁当装饰。",
+        "body": "饱和 brand 是唯一高声部，任何一屏 ≤10% 面积。状态色只许表状态，禁当装饰。",
         "section": "colors"
       },
       {
         "name": "The Wash Rule",
-        "body": "hover / 选中淡底一律用 accent-wash token，禁止从 --primary 现场混色——dark 下混出近黑不可见（select.tsx 先例）。",
+        "body": "悬停和选中的淡底使用 `--accent-subtle`，由主题映射到 `accent-wash`。",
         "section": "colors"
       },
       {
         "name": "The Dark-Lift Rule",
-        "body": "dark 模式语义色全体调亮一档保 4.5:1；新加颜色必须给两模式各验一次对比度。",
+        "body": "新增语义文字在浅色和深色的实际背景上分别检查对比度，正文大小的文字目标为 4.5:1。",
         "section": "colors"
       },
       {
         "name": "The Mono-Is-Data Rule",
-        "body": "数值、协议名、密钥、模型名一律 IBM Plex Mono；正文叙述禁用等宽。",
+        "body": "数值、协议名、密钥、模型名一律 Geist Mono；正文叙述禁用等宽。",
         "section": "typography"
       },
       {
         "name": "The 12px Floor Rule",
-        "body": "任何新文字不得低于 12px，micro 档只给大写徽标用。",
+        "body": "任何新文字不得低于 12px，micro（11px）档只给大写徽标用。",
         "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "表面静态时几乎无阴影；深度靠细线与表面色差，阴影只作状态响应（弹层、悬浮）。",
+        "section": "elevation"
       }
     ],
     "dos": [
-      "Do 改色先改 design/tokens/tokens.json 跑 yarn tokens，组件样式挂在主题变量上。",
-      "Do hover / 选中淡底用 --accent-subtle（accent-wash）；浓 accent 底必须配对 text-accent-foreground。",
-      "Do 每个新颜色深浅两模式各验一次对比度（dark 语义色调亮一档保 4.5:1）。",
-      "Do 数字、协议名、密钥、模型名用 IBM Plex Mono；间距只用 7 档 token 值。",
-      "Do 弹窗居中 + createPortal(document.body)，祖先有 transform / backdrop-filter 时 position:fixed 会退化。"
+      "Do 改色先改 `design/tokens/tokens.json` 跑 `yarn tokens`，组件样式挂在主题变量上（`yarn check:tokens` 拦截忘生成）。",
+      "Do hover / 选中淡底用 `--accent-subtle`（accent-wash）；浓 accent 底必须配对 `text-accent-foreground`。",
+      "Do 数值、协议名、模型名用 Geist Mono + tabular-nums。",
+      "Do 弹层 `createPortal(document.body)` 居中 Dialog；编辑主流程独立全页。",
+      "Do 新文字 ≥12px、间距只用 7 档、新色两模式各验对比度。"
     ],
     "donts": [
-      "Don't 用 bg-accent 当 hover 淡底（本仓 --accent 是文字紫，dark 下出近白块）；淡底一律 accent-subtle。",
-      "Don't 让图表跟随主色单色化——图表主系列保留蓝紫（用户拍板）。",
-      "Don't 在 globals.css 裸写（unlayered）position；Tailwind 的 fixed / absolute 工具类在 layer 里会被压过，弹窗会脱位。",
-      "Don't 硬编码界面中文字面量（门禁 check:no-cjk-literal 强制走 i18n），布局禁写死 left/right（RTL）。",
-      "Don't 字号低于 12px、间距用档外数值、新增 side 抽屉（编辑流程用独立全页，浮层只用居中 Dialog）。"
+      "Don't 用 `bg-accent` 当 hover 淡底（本仓 `--accent` 是文字紫，dark 下出近白块）；淡底一律 accent-subtle。",
+      "Don't 让图表跟随主色单色化——图表主系列保留 data-primary 蓝紫（用户拍板）。",
+      "Don't 在 `globals.css` 裸写（unlayered）`position`；Tailwind 的 fixed / absolute 工具类在 layer 里会被压过，弹窗会脱位。",
+      "Don't 硬编码界面中文字面量（门禁 `check:no-cjk-literal` 强制走 i18n），布局禁写死 left/right（RTL）。",
+      "Don't 字号低于 12px、间距用档外数值、新增 side 抽屉、卡内嵌卡。"
     ]
   }
 }
