@@ -226,7 +226,7 @@ function useProxyState() {
     const load = () => {
       try {
         // setRunning/setPort/setStartedAt 都是原始值，React 对 Object.is 相等自动跳过
-        // 重渲染：60s 兜底轮询数据不变时无重渲染、无排版绘制（验收线 0.01%/分钟下
+        // 重渲染：兜底轮询数据不变时无重渲染、无排版绘制（验收线 0.01%/分钟下
         // 每次轮询的全页排版 + 绘制都会超线）。
         proxyApi.status().then((r) => { if (live) setRunning(r); }).catch(() => { if (live) setRunning(null); });
         proxyApi.getSettings().then((s) => { if (live) setPort(s.port); }).catch(() => {});
@@ -235,16 +235,16 @@ function useProxyState() {
     };
     load();
     // 代理启停 / 设置变更已有 tray-refresh 事件，事件驱动即时刷新；常驻轮询只作
-    // 兜底。15s 轮询实测是可见窗口 WebContent CPU 的常驻大头（验收线 0.01%/分钟
-    // 下任何常驻周期唤醒都超线），放宽到 60s。
+    // 兜底。15s / 60s 轮询实测都是可见窗口 WebContent CPU 的常驻大头（验收线
+    // 0.01%/分钟下常驻周期唤醒超线），放宽到 30 分钟（A/B 实测见 useShellStatus.ts）。
     let unlisten: UnlistenFn | undefined;
     // listen 在无 EventSource 环境（测试 / 无传输层）同步抛，包 try/catch 吞掉，只剩兜底轮询。
     try {
       listen("tray-refresh", () => { if (live) load(); })
         .then((f) => { if (live) unlisten = f; else f(); })
-        .catch(() => { /* 传输层不可用，只剩 60s 兜底轮询 */ });
+        .catch(() => { /* 传输层不可用，只剩 30 分钟兜底轮询 */ });
     } catch { /* 同上 */ }
-    const id = window.setInterval(load, 60000);
+    const id = window.setInterval(load, 30 * 60_000);
     return () => { live = false; window.clearInterval(id); unlisten?.(); };
   }, []);
   return { running, port, startedAt };
