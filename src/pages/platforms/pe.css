@@ -50,6 +50,7 @@
   /* 协议端点行：宽屏一行；窄窗换行，Base URL 独占一行，不再挤压裁切 */
   .pe-endpoint { display: flex; gap: 6px; align-items: center; }
   .pe-endpoint > .input { min-width: 0; }
+  .pe-endpoint > input.input { flex: 1; }
   @media (max-width: 640px) {
     .pe-endpoint { flex-wrap: wrap; }
     .pe-endpoint > input.input { flex-basis: 100%; }
@@ -80,5 +81,13 @@
     .pe-grid { grid-template-columns: minmax(0, 1fr); }
     .pe-nav { top: calc(var(--pe-hh) - 24px); z-index: 10; flex-direction: row; overflow-x: auto; background: var(--background); padding: 6px 0; margin: 0 -28px; padding-inline: 28px; }
     .pe-nav-i { white-space: nowrap; }
+  }
+  @media (max-width: 640px) {
+    .pe-h { position: static; height: auto; flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+    .pe-title { flex: 0 0 100%; }
+    .pe-title h2 { font-size: 17px; }
+    .pe-actions { flex: 0 0 100%; flex-wrap: wrap; gap: 6px; }
+    .pe-nav { top: 0; padding-inline: 12px; }
+    .pe-fields { grid-template-columns: minmax(0, 1fr); }
   }
 }

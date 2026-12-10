@@ -83,7 +83,6 @@ export function EndpointsSection({ draft, patch, protocol, t }: {
           </Select>
           <Input
             className="input"
-            style={{ flex: 1 }}
             placeholder="Endpoint Base URL"
             value={ep.base_url}
             disabled={locked}
