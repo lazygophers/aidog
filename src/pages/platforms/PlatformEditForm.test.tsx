@@ -173,13 +173,17 @@ const navIds = () => screen.getAllByTestId(/^pe-nav-/).map((b) => b.getAttribute
 const sectionIds = () => Array.from(document.querySelectorAll("[data-testid^='pe-section-']")).map((el) => el.getAttribute("data-testid")!.replace("pe-section-", ""));
 
 describe("PlatformEditForm section layout (flat sections + left nav)", () => {
-  it("renders 7 sections in design order, nav mirrors sections, no tablist", () => {
+  it("renders common / quota / ratelimits / peak / groups in design order, nav mirrors sections, no tablist", () => {
     render(<PlatformEditForm s={state("openai")} />);
-    const order = ["basic", "api", "quota", "ratelimits", "peak", "models", "groups"];
+    const order = ["common", "quota", "ratelimits", "peak", "groups"];
     expect(navIds()).toEqual(order);
     expect(sectionIds()).toEqual(order);
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-    expect(screen.getByTestId("pe-nav-basic")).toHaveAttribute("aria-current", "true");
+    expect(screen.getByTestId("pe-nav-common")).toHaveAttribute("aria-current", "true");
+    // 常用设置同区：平台信息 + 接口与密钥 + 模型槽位三个子分区都在
+    expect(screen.getByTestId("pe-sub-basic")).toBeInTheDocument();
+    expect(screen.getByTestId("pe-sub-api")).toBeInTheDocument();
+    expect(screen.getByTestId("pe-sub-models")).toBeInTheDocument();
   });
 
   it("nav click marks the section current and scrolls to it", () => {
@@ -188,7 +192,7 @@ describe("PlatformEditForm section layout (flat sections + left nav)", () => {
     render(<PlatformEditForm s={state("openai")} />);
     fireEvent.click(screen.getByTestId("pe-nav-peak"));
     expect(screen.getByTestId("pe-nav-peak")).toHaveAttribute("aria-current", "true");
-    expect(screen.getByTestId("pe-nav-basic")).not.toHaveAttribute("aria-current");
+    expect(screen.getByTestId("pe-nav-common")).not.toHaveAttribute("aria-current");
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
@@ -200,26 +204,28 @@ describe("PlatformEditForm section layout (flat sections + left nav)", () => {
     expect((s.form as { resetForm: ReturnType<typeof vi.fn> }).resetForm).toHaveBeenCalledTimes(1);
   });
 
-  it("mock platform keeps basic / api(breaker) / ratelimits / groups only", () => {
+  it("mock platform keeps common(basic+api breaker) / ratelimits / groups only", () => {
     const s = state("openai");
     (s.form as { isMock: boolean }).isMock = true;
     render(<PlatformEditForm s={s} />);
-    expect(navIds()).toEqual(["basic", "api", "ratelimits", "groups"]);
+    expect(navIds()).toEqual(["common", "ratelimits", "groups"]);
+    expect(screen.getByTestId("pe-sub-basic")).toBeInTheDocument();
+    expect(screen.queryByTestId("pe-sub-models")).not.toBeInTheDocument();
     expect(screen.getByTestId("breaker-section")).toBeInTheDocument();
   });
 
-  it("passThrough platform keeps basic / api / groups only", () => {
+  it("passThrough platform keeps common / groups only", () => {
     const s = state("openai");
     (s.form as { isPassThrough: boolean }).isPassThrough = true;
     render(<PlatformEditForm s={s} />);
-    expect(navIds()).toEqual(["basic", "api", "groups"]);
+    expect(navIds()).toEqual(["common", "groups"]);
   });
 
   it("create state shows the same sections and the breaker block without any tab click", () => {
     const s = state("openai");
     (s.form as { editing: unknown }).editing = null;
     render(<PlatformEditForm s={s} />);
-    expect(navIds()).toEqual(["basic", "api", "quota", "ratelimits", "peak", "models", "groups"]);
+    expect(navIds()).toEqual(["common", "quota", "ratelimits", "peak", "groups"]);
     expect(screen.getByTestId("breaker-section")).toBeInTheDocument();
   });
 });

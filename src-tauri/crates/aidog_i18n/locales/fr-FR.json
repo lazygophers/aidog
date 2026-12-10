@@ -2883,6 +2883,7 @@
   "platform.edit.navLabel": "Sections",
   "platform.edit.title": "Modifier la plateforme · {{name}}",
   "platform.edit.secBasic": "Informations de base",
+  "platform.edit.secCommon": "Réglages essentiels",
   "platform.edit.secApi": "Points d'accès et clés",
   "platform.edit.secQuota": "Fenêtres de quota",
   "platform.edit.secRateLimits": "Limites de débit",

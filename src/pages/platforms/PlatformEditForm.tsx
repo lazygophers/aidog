@@ -84,12 +84,10 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const peakN = draft.peak?.length ?? 0;
   const groupN = draft.joinGroupIds?.length ?? 0;
   const sections: EditSection[] = [
-    { id: "basic", label: t("platform.edit.secBasic", "Basic info"), desc: t("platform.edit.descBasic", "Name, protocol, proxy, expiry and client allowlist.") },
-    { id: "api", label: t("platform.edit.secApi", "Endpoints & keys"), desc: t("platform.edit.descApi", "Upstream endpoints, API keys and circuit breaker.") },
+    { id: "common", label: t("platform.edit.secCommon", "Essentials"), count: showModels && slotDefs.length > 0 ? `${slotFilled}/${slotDefs.length}` : undefined },
     ...(showQuota ? [{ id: "quota", label: t("platform.edit.secQuota", "Quota windows"), desc: t("platform.edit.descQuota", "Balance and plan quota queries, manual budgets and quota windows."), count: quotaN > 0 ? t("platform.edit.countItems", "{{n}} items", { n: quotaN }) : undefined }] : []),
     ...(showRateLimits ? [{ id: "ratelimits", label: t("platform.edit.secRateLimits", "Rate limits"), desc: t("platform.edit.descRateLimits", "Concurrency, RPM, TPM and per-model rules; scheduling excludes the platform when exceeded.") }] : []),
     ...(showPeak ? [{ id: "peak", label: t("platform.edit.secPeak", "Peak hours"), desc: t("platform.edit.descPeak", "Peak windows with price multipliers and the disable-during-peak switch."), count: peakN > 0 ? t("platform.edit.countWindows", "{{n}} windows", { n: peakN }) : undefined }] : []),
-    ...(showModels ? [{ id: "models", label: t("platform.edit.secModels", "Model slots"), desc: t("platform.edit.descModels", "Pick the upstream model per request category; time-based switching and direct models."), count: slotDefs.length > 0 ? `${slotFilled}/${slotDefs.length}` : undefined }] : []),
     { id: "groups", label: t("platform.edit.secGroups", "Groups & order"), desc: t("platform.edit.descGroups", "Tick the groups this platform joins; adjust order and tier L."), count: groupN > 0 ? t("platform.edit.countGroups", "{{n}} groups", { n: groupN }) : undefined },
   ];
   useResetScrollOnMount();
@@ -190,7 +188,10 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
       <div className="pe-grid">
         <EditNav sections={sections} active={active} onSelect={setActive} label={t("platform.edit.navLabel", "Sections")} />
         <div className="pe-main animate-fade-in">
-          <EditSectionBlock id="basic" section={sections[0]}>
+          <EditSectionBlock id="common" section={sections[0]}>
+            <div className="pe-sub" data-testid="pe-sub-basic">
+              <h4>{t("platform.edit.secBasic", "Basic info")}</h4>
+              <p className="pe-sec-desc">{t("platform.edit.descBasic", "Name, protocol, proxy, expiry and client allowlist.")}</p>
             <div className="pe-fields">
               <Input className="input" placeholder={t("platform.name")} value={name}
                 onChange={(e) => patch({ name: e.target.value })} />
@@ -242,7 +243,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
             <div className="pe-subsec" data-testid="pe-advanced" data-state={advOpen ? "open" : "closed"}>
               <button type="button" className="pe-adv-t" data-testid="pe-advanced-toggle" aria-expanded={advOpen} onClick={() => setAdvUser(!advOpen)}>
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform: advOpen ? "rotate(90deg)" : undefined, transition: "transform .18s" }}><path d="M4 2.5L8 6l-4 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                {t("platform.edit.advanced", "Advanced")}
+                <span style={{ whiteSpace: "nowrap" }}>{t("platform.edit.advanced", "Advanced")}</span>
                 <span className="pe-nav-c" style={{ fontWeight: 500 }}>{t("platform.edit.advancedHint", "Proxy, expiry, client allowlist")}</span>
               </button>
               <div style={{ display: advOpen ? "flex" : "none", flexDirection: "column", gap: 22 }}>
@@ -273,9 +274,10 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
                 )}
               </div>
             </div>
-          </EditSectionBlock>
-
-          <EditSectionBlock id="api" section={sections[1]}>
+            </div>
+            <div className="pe-sub" data-testid="pe-sub-api">
+              <h4>{t("platform.edit.secApi", "Endpoints & keys")}</h4>
+              <p className="pe-sec-desc">{t("platform.edit.descApi", "Upstream endpoints, API keys and circuit breaker.")}</p>
             {/* 自定义透传（passthrough）配置：base_url + apikey + 认证 header 预设（共识稿 §2） */}
             {isPassThrough && (
               <PassThroughSection
@@ -331,6 +333,51 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
                 t={t}
               />
             )}
+            </div>
+            {showModels && (
+            <div className="pe-sub" data-testid="pe-sub-models">
+              <h4>{t("platform.edit.secModels", "Model slots")}</h4>
+              <p className="pe-sec-desc">{t("platform.edit.descModels", "Pick the upstream model per request category; time-based switching and direct models.")}</p>
+              {/* Models Matrix — 默认列 + 时段档列合并 card（PRD 07-09） */}
+              <ModelsMatrixSection
+                models={models} onModelsChange={handleModelsChange}
+                activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
+                availableModels={availableModels} protocol={protocol}
+                fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
+                onFillAll={handleFillAll} onFetchModels={handleFetchModels}
+                apiKeyMissing={apiKeyMissing} endpointsCount={endpoints.length} endpoints={endpoints}
+                rules={draft.timeModels} setRules={patchOf("timeModels")} peak={draft.peak}
+                tzMode={windowsTz} setTzMode={setWindowsTz}
+                customSlotDefs={customSlotDefs ?? []} customSlotValues={customSlotValues}
+                onCustomSlotChange={(slotName, chain) => patch({ customSlotValues: { ...customSlotValues, [slotName]: chain } })}
+                disabledSlots={disabledSlots}
+                onSlotEnabledChange={(slot, enabled) => patch({ disabledSlots: enabled ? disabledSlots.filter((x) => x !== slot) : [...new Set([...disabledSlots, slot])] })}
+                t={t}
+              />
+              {/* 时段档（时段模型切换） */}
+              <ModelsMatrixSection
+                columns="time"
+                titleOverride={t("platform.time_windows_section_title", "Time-based models")}
+                models={models} onModelsChange={handleModelsChange}
+                activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
+                availableModels={availableModels} protocol={protocol}
+                fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
+                onFillAll={handleFillAll} onFetchModels={handleFetchModels}
+                apiKeyMissing={apiKeyMissing} endpointsCount={endpoints.length}
+                rules={draft.timeModels} setRules={patchOf("timeModels")} peak={draft.peak}
+                tzMode={windowsTz} setTzMode={setWindowsTz}
+                disabledSlots={disabledSlots}
+                platformCalendar={platformCalendar}
+                t={t}
+              />
+              {/* 直通模型（直接模型转发）：extra.direct_models */}
+              <DirectModelsSection
+                draft={draft} patch={patch}
+                availableModels={availableModels} protocol={protocol}
+                t={t}
+              />
+            </div>
+            )}
           </EditSectionBlock>
 
           {showQuota && (
@@ -368,49 +415,6 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
                 protocol={protocol}
                 platformCalendar={platformCalendar}
                 themeMode={themeMode}
-                t={t}
-              />
-            </EditSectionBlock>
-          )}
-
-          {showModels && (
-            <EditSectionBlock id="models" section={sections.find((x) => x.id === "models")!}>
-              {/* Models Matrix — 默认列 + 时段档列合并 card（PRD 07-09） */}
-              <ModelsMatrixSection
-                models={models} onModelsChange={handleModelsChange}
-                activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
-                availableModels={availableModels} protocol={protocol}
-                fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
-                onFillAll={handleFillAll} onFetchModels={handleFetchModels}
-                apiKeyMissing={apiKeyMissing} endpointsCount={endpoints.length} endpoints={endpoints}
-                rules={draft.timeModels} setRules={patchOf("timeModels")} peak={draft.peak}
-                tzMode={windowsTz} setTzMode={setWindowsTz}
-                customSlotDefs={customSlotDefs ?? []} customSlotValues={customSlotValues}
-                onCustomSlotChange={(slotName, chain) => patch({ customSlotValues: { ...customSlotValues, [slotName]: chain } })}
-                disabledSlots={disabledSlots}
-                onSlotEnabledChange={(slot, enabled) => patch({ disabledSlots: enabled ? disabledSlots.filter((x) => x !== slot) : [...new Set([...disabledSlots, slot])] })}
-                t={t}
-              />
-              {/* 时段档（时段模型切换） */}
-              <ModelsMatrixSection
-                columns="time"
-                titleOverride={t("platform.time_windows_section_title", "Time-based models")}
-                models={models} onModelsChange={handleModelsChange}
-                activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
-                availableModels={availableModels} protocol={protocol}
-                fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
-                onFillAll={handleFillAll} onFetchModels={handleFetchModels}
-                apiKeyMissing={apiKeyMissing} endpointsCount={endpoints.length}
-                rules={draft.timeModels} setRules={patchOf("timeModels")} peak={draft.peak}
-                tzMode={windowsTz} setTzMode={setWindowsTz}
-                disabledSlots={disabledSlots}
-                platformCalendar={platformCalendar}
-                t={t}
-              />
-              {/* 直通模型（直接模型转发）：extra.direct_models */}
-              <DirectModelsSection
-                draft={draft} patch={patch}
-                availableModels={availableModels} protocol={protocol}
                 t={t}
               />
             </EditSectionBlock>

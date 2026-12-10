@@ -1,7 +1,7 @@
 // 平台编辑页的分区导航：左侧粘性导航随滚动高亮（IntersectionObserver），点击平滑滚到分区；样式见 pe.css。
 import { useEffect, useState, type ReactNode } from "react";
 
-export interface EditSection { id: string; label: string; desc: string; /** 导航项右侧计数（如「1 条」「4/8」） */ count?: string }
+export interface EditSection { id: string; label: string; desc?: string; /** 导航项右侧计数（如「1 条」「4/8」） */ count?: string }
 
 const secDomId = (id: string) => `pe-sec-${id}`;
 
@@ -88,7 +88,7 @@ export function EditSectionBlock({ id, section, children }: { id: string; sectio
   return (
     <section id={secDomId(id)} className="pe-sec" data-testid={`pe-section-${id}`}>
       <h3>{section.label}</h3>
-      <p className="pe-sec-desc">{section.desc}</p>
+      {section.desc && <p className="pe-sec-desc">{section.desc}</p>}
       <div className="pe-sec-body">{children}</div>
     </section>
   );

@@ -2883,6 +2883,7 @@
   "platform.edit.navLabel": "Разделы",
   "platform.edit.title": "Редактирование платформы · {{name}}",
   "platform.edit.secBasic": "Основное",
+  "platform.edit.secCommon": "Основные настройки",
   "platform.edit.secApi": "Эндпоинты и ключи",
   "platform.edit.secQuota": "Окна квот",
   "platform.edit.secRateLimits": "Лимиты частоты",

@@ -2795,6 +2795,7 @@
   "platform.edit.navLabel": "Secciones",
   "platform.edit.title": "Editar plataforma · {{name}}",
   "platform.edit.secBasic": "Información básica",
+  "platform.edit.secCommon": "Ajustes frecuentes",
   "platform.edit.secApi": "Endpoints y claves",
   "platform.edit.secQuota": "Ventanas de cuota",
   "platform.edit.secRateLimits": "Límites de tasa",

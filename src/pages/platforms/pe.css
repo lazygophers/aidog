@@ -22,7 +22,8 @@
   .pe-status[data-state="off"] { color: var(--text-secondary); background: var(--secondary); }
   .pe-actions { display: flex; gap: 8px; flex: none; }
   .pe-del { color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 45%, transparent); }
-  .pe-adv-t { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 0; font-size: 14px; font-weight: 650; color: var(--text-secondary); cursor: pointer; }
+  .pe-adv-t { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; border: 0; background: transparent; padding: 0; font-size: 14px; font-weight: 650; color: var(--text-secondary); cursor: pointer; }
+  .pe-adv-t .pe-nav-c { white-space: normal; }
   .pe-grid { display: grid; grid-template-columns: 188px minmax(0, 1fr); column-gap: 40px; padding-top: 0; align-items: start; }
   .pe-nav { position: sticky; top: var(--pe-hh); display: flex; flex-direction: column; gap: 2px; padding: 14px 8px 14px 0; margin-top: 0; }
   .pe-nav-i {
@@ -41,6 +42,18 @@
   .pe-sec-body { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
   .pe-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
   .pe-subsec { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  /* 常用设置同区内的子分区（平台信息 / 接口与密钥 / 模型槽位） */
+  .pe-sub { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .pe-sub + .pe-sub { padding-top: 20px; border-top: 1px dashed var(--border); }
+  .pe-sub h4 { margin: 0; font-family: var(--font-display, inherit); font-size: 16px; font-weight: 650; }
+  .pe-sub .pe-sec-desc { margin: 4px 0 0; }
+  /* 协议端点行：宽屏一行；窄窗换行，Base URL 独占一行，不再挤压裁切 */
+  .pe-endpoint { display: flex; gap: 6px; align-items: center; }
+  .pe-endpoint > .input { min-width: 0; }
+  @media (max-width: 640px) {
+    .pe-endpoint { flex-wrap: wrap; }
+    .pe-endpoint > input.input { flex-basis: 100%; }
+  }
   .pe-sec-body > .pe-subsec + .pe-subsec, .pe-sec-body > .pe-fields + .pe-subsec { padding-top: 20px; border-top: 1px dashed var(--border); }
   .pe-gtable { display: flex; flex-direction: column; }
   .pe-grow {

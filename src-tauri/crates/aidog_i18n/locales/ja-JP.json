@@ -2883,6 +2883,7 @@
   "platform.edit.navLabel": "セクション",
   "platform.edit.title": "プラットフォームを編集 · {{name}}",
   "platform.edit.secBasic": "基本情報",
+  "platform.edit.secCommon": "よく使う設定",
   "platform.edit.secApi": "エンドポイントとキー",
   "platform.edit.secQuota": "クォータ枠",
   "platform.edit.secRateLimits": "レート制限",

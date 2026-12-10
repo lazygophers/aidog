@@ -60,7 +60,7 @@ export function EndpointsSection({ draft, patch, protocol, t }: {
         </div>
       )}
       {endpoints.map((ep, idx) => (
-        <div key={idx} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <div key={idx} className="pe-endpoint">
           <Select
             value={ep.protocol}
             onValueChange={(newProto) => {

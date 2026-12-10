@@ -2883,6 +2883,7 @@
   "platform.edit.navLabel": "Abschnitte",
   "platform.edit.title": "Plattform bearbeiten · {{name}}",
   "platform.edit.secBasic": "Grunddaten",
+  "platform.edit.secCommon": "Häufig genutzt",
   "platform.edit.secApi": "Endpunkte & Schlüssel",
   "platform.edit.secQuota": "Kontingentfenster",
   "platform.edit.secRateLimits": "Ratenlimits",

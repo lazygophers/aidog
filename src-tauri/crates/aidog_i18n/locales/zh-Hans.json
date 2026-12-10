@@ -2795,6 +2795,7 @@
   "platform.edit.navLabel": "分区",
   "platform.edit.title": "编辑平台 · {{name}}",
   "platform.edit.secBasic": "基本信息",
+  "platform.edit.secCommon": "常用设置",
   "platform.edit.secApi": "接口与密钥",
   "platform.edit.secQuota": "额度窗口",
   "platform.edit.secRateLimits": "限频策略",

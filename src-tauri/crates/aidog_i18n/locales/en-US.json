@@ -2795,6 +2795,7 @@
   "platform.edit.navLabel": "Sections",
   "platform.edit.title": "Edit platform · {{name}}",
   "platform.edit.secBasic": "Basic info",
+  "platform.edit.secCommon": "Essentials",
   "platform.edit.secApi": "Endpoints & keys",
   "platform.edit.secQuota": "Quota windows",
   "platform.edit.secRateLimits": "Rate limits",

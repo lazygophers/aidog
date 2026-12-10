@@ -2883,6 +2883,7 @@
   "platform.edit.navLabel": "الأقسام",
   "platform.edit.title": "تعديل المنصة · {{name}}",
   "platform.edit.secBasic": "المعلومات الأساسية",
+  "platform.edit.secCommon": "الإعدادات الشائعة",
   "platform.edit.secApi": "نقاط الاتصال والمفاتيح",
   "platform.edit.secQuota": "نوافذ الحصص",
   "platform.edit.secRateLimits": "حدود المعدل",
