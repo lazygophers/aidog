@@ -58,6 +58,18 @@ vi.mock("./ModelsMatrixSection", () => ({
       <button data-testid="mm-set-rules" onClick={() => setRules((prev: unknown) => prev)} />
     </div>
   ),
+  // 生产路径现在走一卡三态切换的 ModelTiersCard，槽位回调契约相同
+  ModelTiersCard: ({ onCustomSlotChange, onSlotEnabledChange, setRules }: {
+    onCustomSlotChange: (slot: string, chain: string[]) => void;
+    onSlotEnabledChange: (slot: string, enabled: boolean) => void;
+    setRules: (v: unknown) => void;
+  }) => (
+    <div data-testid="model-tiers-card">
+      <button data-testid="mm-custom-slot" onClick={() => onCustomSlotChange("cs1", ["m1"])} />
+      <button data-testid="mm-slot-toggle" onClick={() => onSlotEnabledChange("sonnet", false)} />
+      <button data-testid="mm-set-rules" onClick={() => setRules((prev: unknown) => prev)} />
+    </div>
+  ),
 }));
 vi.mock("../../components/platforms/SmartPasteModal", () => ({
   SmartPasteModal: (p: { onClose: () => void; onApply: (x: unknown) => void }) => (

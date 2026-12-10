@@ -29,10 +29,10 @@ import {
   FormSection, ApiKeyField,
   DevinConfigSection, PassThroughSection, EndpointsSection,
   BreakerSection, PeakSection, RateLimitsSection, GroupAssignSection,
-  ExpirySection, QuotaSection, DirectModelsSection, AppbuilderKeySection, ClientWhitelistSection,
+  ExpirySection, QuotaSection, AppbuilderKeySection, ClientWhitelistSection,
   ProxyEnabledSection,
 } from "./formSections";
-import { ModelsMatrixSection } from "./ModelsMatrixSection";
+import { ModelTiersCard } from "./ModelsMatrixSection";
 import { MultiKeyPreview } from "./MultiKeyPreview";
 import { makeRipple } from "../../components/shared";
 import { EditNav, EditSectionBlock, useResetScrollOnMount, type EditSection } from "./EditNav";
@@ -342,8 +342,8 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
             <div className="pe-sub" data-testid="pe-sub-models">
               <h4>{t("platform.edit.secModels", "Model slots")}</h4>
               <p className="pe-sec-desc">{t("platform.edit.descModels", "Pick the upstream model per request category; time-based switching and direct models.")}</p>
-              {/* Models Matrix — 默认列 + 时段档列合并 card（PRD 07-09） */}
-              <ModelsMatrixSection
+              {/* 模型槽位一卡三态切换：默认档 / 时段档 / 直通模型（2026-12-10 设计稿定稿） */}
+              <ModelTiersCard
                 models={models} onModelsChange={handleModelsChange}
                 activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
                 availableModels={availableModels} protocol={protocol}
@@ -356,28 +356,8 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
                 onCustomSlotChange={(slotName, chain) => patch({ customSlotValues: { ...customSlotValues, [slotName]: chain } })}
                 disabledSlots={disabledSlots}
                 onSlotEnabledChange={(slot, enabled) => patch({ disabledSlots: enabled ? disabledSlots.filter((x) => x !== slot) : [...new Set([...disabledSlots, slot])] })}
-                t={t}
-              />
-              {/* 时段档（时段模型切换） */}
-              <ModelsMatrixSection
-                columns="time"
-                titleOverride={t("platform.time_windows_section_title", "Time-based models")}
-                models={models} onModelsChange={handleModelsChange}
-                activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
-                availableModels={availableModels} protocol={protocol}
-                fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
-                onFillAll={handleFillAll} onFetchModels={handleFetchModels}
-                apiKeyMissing={apiKeyMissing} endpointsCount={endpoints.length}
-                rules={draft.timeModels} setRules={patchOf("timeModels")} peak={draft.peak}
-                tzMode={windowsTz} setTzMode={setWindowsTz}
-                disabledSlots={disabledSlots}
                 platformCalendar={platformCalendar}
-                t={t}
-              />
-              {/* 直通模型（直接模型转发）：extra.direct_models */}
-              <DirectModelsSection
                 draft={draft} patch={patch}
-                availableModels={availableModels} protocol={protocol}
                 t={t}
               />
             </div>

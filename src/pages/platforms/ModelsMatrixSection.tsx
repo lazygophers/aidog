@@ -17,7 +17,8 @@ import {
   MODEL_SLOTS, DEDICATED_MODEL_SLOTS, isOpenAIFamilyProtocol,
 } from "../../domains/platforms";
 import type { CustomSlotDef } from "../../services/api/customSlots";
-import { FormSection } from "./formSections";
+import { FormSection, DirectModelsPane } from "./formSections";
+import type { PlatformDraft } from "../../domains/platforms/platformDraft";
 import { WindowsEditModal } from "./WindowsEditModal";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -113,6 +114,79 @@ function SlotRow({ testId, name, count, badge, title, hint, toggle, cellMinWidth
   );
 }
 
+// ── 时段档规则操作（ModelsMatrixSection 与 ModelTiersCard 共用，全部只吃 rules + setRules）──
+export function ruleAdd(rules: TimeModelRule[], setRules: React.Dispatch<React.SetStateAction<TimeModelRule[]>>, presetOff: string[]) {
+  setRules([...rules, { windows: [], models: {}, disabled_slots: presetOff }]);
+}
+export function ruleImportPeak(rules: TimeModelRule[], setRules: React.Dispatch<React.SetStateAction<TimeModelRule[]>>, peak: TimeWindow[], presetOff: string[]) {
+  setRules([...rules, { windows: peak.map((w) => ({ ...w })), models: {}, disabled_slots: presetOff }]);
+}
+export function ruleRemove(rules: TimeModelRule[], setRules: React.Dispatch<React.SetStateAction<TimeModelRule[]>>, idx: number) {
+  setRules(rules.filter((_, i) => i !== idx));
+}
+export function ruleMove(_rules: TimeModelRule[], setRules: React.Dispatch<React.SetStateAction<TimeModelRule[]>>, idx: number, dir: -1 | 1) {
+  setRules((prev) => {
+    const j = idx + dir;
+    if (j < 0 || j >= prev.length) return prev;
+    const next = [...prev];
+    [next[j], next[idx]] = [next[idx], next[j]];
+    return next;
+  });
+}
+function ruleUpdate(rules: TimeModelRule[], setRules: React.Dispatch<React.SetStateAction<TimeModelRule[]>>, idx: number, patch: Partial<TimeModelRule>) {
+  setRules(rules.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+}
+
+// 左侧档位条目（ModelsMatrixSection 内置菜单与 ModelTiersCard 统一档位栏共用，testid 契约 tw-<idx> / tw-<idx>-enabled）。
+const btnMiniStyle = { padding: "1px 4px", fontSize: 14, height: "auto", minWidth: "auto" } as const;
+function TierItem({ idx, rule, on, isLast, tzMode, t, onSelect, onToggleEnabled, onMoveUp, onMoveDown, onRemove }: {
+  idx: number;
+  rule: TimeModelRule;
+  on: boolean;
+  isLast: boolean;
+  tzMode: TzMode;
+  t: TFunction;
+  onSelect: () => void;
+  onToggleEnabled: (v: boolean) => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onRemove: () => void;
+}) {
+  const enabled = rule.enabled !== false;
+  return (
+    <div
+      data-testid={`tw-${idx}`}
+      data-state={enabled ? "on" : "off"}
+      aria-current={on || undefined}
+      onClick={onSelect}
+      style={{
+        opacity: enabled ? 1 : 0.55,
+        display: "flex", flexDirection: "column", gap: 2,
+        padding: "7px 10px", borderRadius: "var(--radius-sm)", cursor: "pointer",
+        background: on ? "var(--accent-subtle)" : "transparent",
+        border: `1px solid ${on ? "var(--border)" : "transparent"}`,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <Switch data-testid={`tw-${idx}-enabled`} checked={enabled}
+          aria-label={t("platform.time_windows_rule_enabled", "Enable this time tier (off = treated as absent)")}
+          title={t("platform.time_windows_rule_enabled", "Enable this time tier (off = treated as absent)")}
+          onClick={(e) => e.stopPropagation()}
+          onCheckedChange={onToggleEnabled} />
+        <span style={{ fontSize: 14, fontWeight: 600, color: on ? "var(--text-primary)" : "var(--text-secondary)", flex: 1 }}>
+          {t("platform.time_windows_rule_n", "Tier {{n}}", { n: idx + 1 })}
+        </span>
+        <Button variant="ghost" size="icon" style={{ ...btnMiniStyle }} disabled={idx === 0} onClick={onMoveUp} title={t("action.moveUp", "Move up")}>↑</Button>
+        <Button variant="ghost" size="icon" style={{ ...btnMiniStyle }} disabled={isLast} onClick={onMoveDown} title={t("action.moveDown", "Move down")}>↓</Button>
+        <Button variant="ghost" size="icon" className="btn-danger" style={{ ...btnMiniStyle, color: "var(--color-danger)" }} onClick={onRemove} title={t("action.delete", "Delete")}>×</Button>
+      </div>
+      <span style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {describeWindows(rule.windows, tzMode, t)}
+      </span>
+    </div>
+  );
+}
+
 export function ModelsMatrixSection({
   // 视图选择器："default" 只渲染默认列（平铺区），"time" 只渲染时段档列（计费 tab）。
   // 2026-10-08 改版：时段档 UI 挪进计费 tab，同一组件渲染两个实例、各取一列视图。
@@ -135,8 +209,12 @@ export function ModelsMatrixSection({
   customSlotDefs = [], customSlotValues = {}, onCustomSlotChange,
   disabledSlots = [], onSlotEnabledChange,
   platformCalendar,
+  // bare：跳过 FormSection 卡壳直接渲染内容（ModelTiersCard 组合用）；hideMenu：时段档视图不渲染左侧档位菜单（菜单由卡片统一渲染）。
+  bare = false, hideMenu = false,
   t,
 }: {
+  bare?: boolean;
+  hideMenu?: boolean;
   columns?: "default" | "time";
   titleOverride?: string;
   models: Record<ModelSlot, string[]>;
@@ -304,162 +382,111 @@ export function ModelsMatrixSection({
   if (columns === "time") {
     const selIdx = Math.min(selectedRuleIdx, rules.length - 1);
     const sel = rules[selIdx];
-    const btnMini = {
-      padding: "1px 4px", fontSize: 14, height: "auto", minWidth: "auto",
-    } as const;
-    return (
-      <FormSection
-        title={titleOverride ?? t("platform.time_windows_section_title", "Time-based models")}
-        action={(
-          <div style={{ display: "flex", gap: 6 }}>
-            <Button
-              variant="ghost"
-              size="sm"
-              style={{ fontSize: 14, padding: "4px 10px", whiteSpace: "nowrap" }}
-              data-testid="time-rule-import-peak"
-              disabled={peak.length === 0}
-              title={peak.length === 0 ? t("platform.time_windows_no_peak", "No peak hours configured") : ""}
-              onClick={() => setImportModalOpen(true)}
-            >
-              {t("platform.time_windows_import_peak", "Import from peak hours")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              style={{ fontSize: 14, padding: "4px 10px", color: "var(--accent)" }}
-              data-testid="time-rule-add"
-              onClick={addRule}
-            >
-              + {t("platform.time_windows_add_rule", "Add time-slot column")}
-            </Button>
-          </div>
-        )}
-      >
-        {rules.length === 0 ? (
-          <div style={{ fontSize: 14, color: "var(--text-tertiary)", fontStyle: "italic" }}>
-            {t("platform.time_windows_empty", "No rules → use default models all day")}
-          </div>
-        ) : (
-          <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
-            {/* 左：时段分层菜单 */}
-            <div style={{ flexShrink: 0, width: 200, display: "flex", flexDirection: "column", gap: 4 }}>
-              {rules.map((rule, idx) => {
-                const on = idx === selIdx;
-                const enabled = rule.enabled !== false;
+    const editor = rules.length === 0 ? null : (
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>
+            {describeWindows(sel.windows, tzMode, t)}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            style={{ fontSize: 14, padding: "4px 10px" }}
+            onClick={() => setEditingIdx(selIdx)}
+          >
+            {t("platform.time_windows_edit_button", "Edit window")}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            style={{ fontSize: 14, padding: "4px 10px" }}
+            data-testid="time-rule-copy-models"
+            onClick={() => (MODEL_SLOTS.some(({ key }) => slotList(sel.models[key]).length > 0)
+              ? setCopyConfirmOpen(true) : copyFromModels(selIdx))}
+          >
+            {t("platform.time_windows_copy_models", "Copy from model config")}
+          </Button>
+        </div>
+        {MODEL_SLOTS.map(({ key, labelKey }) => (
+          <SlotRow
+            key={key} testId={`time-slot-${key}`} name={t(labelKey)}
+            count={slotList(sel.models[key]).length} cellMinWidth={0}
+            badge={dedicatedBadge(key, "time-slot-badge")} t={t}
+            toggle={enabledToggle(key, !ruleOff(sel).includes(key), (on) => setRuleSlotEnabled(selIdx, key, on), "time-slot-enabled")}
+            hint={!DEDICATED_MODEL_SLOTS.includes(key) ? (
+              // 聊天空槽落点：命中本档后空槽落到本档 default 链首，default 也空 → 透传请求模型名
+              slotList(sel.models[key]).length === 0 && (() => {
+                const head = slotList(sel.models.default)[0];
                 return (
                   <div
-                    key={idx}
-                    data-testid={`tw-${idx}`}
-                    data-state={enabled ? "on" : "off"}
-                    aria-current={on || undefined}
-                    onClick={() => setSelectedRuleIdx(idx)}
-                    style={{
-                      opacity: enabled ? 1 : 0.55,
-                      display: "flex", flexDirection: "column", gap: 2,
-                      padding: "7px 10px", borderRadius: "var(--radius-sm)", cursor: "pointer",
-                      background: on ? "var(--accent-subtle)" : "transparent",
-                      border: `1px solid ${on ? "var(--border)" : "transparent"}`,
-                    }}
+                    id={`time-slot-fallback-${key}`}
+                    data-state={head ? "default" : "passthrough"}
+                    data-model={head}
+                    style={{ fontSize: 14, color: "var(--text-tertiary)", marginTop: 2 }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                      <Switch data-testid={`tw-${idx}-enabled`} checked={enabled}
-                        aria-label={t("platform.time_windows_rule_enabled", "Enable this time tier (off = treated as absent)")}
-                        title={t("platform.time_windows_rule_enabled", "Enable this time tier (off = treated as absent)")}
-                        onClick={(e) => e.stopPropagation()}
-                        onCheckedChange={(v) => updateRule(idx, { enabled: v === true ? undefined : false })} />
-                      <span style={{ fontSize: 14, fontWeight: 600, color: on ? "var(--text-primary)" : "var(--text-secondary)", flex: 1 }}>
-                        {t("platform.time_windows_rule_n", "Tier {{n}}", { n: idx + 1 })}
-                      </span>
-                      <Button variant="ghost" size="icon" style={{ ...btnMini }} disabled={idx === 0} onClick={() => moveUp(idx)} title={t("action.moveUp", "Move up")}>↑</Button>
-                      <Button variant="ghost" size="icon" style={{ ...btnMini }} disabled={idx === rules.length - 1} onClick={() => moveDown(idx)} title={t("action.moveDown", "Move down")}>↓</Button>
-                      <Button variant="ghost" size="icon" className="btn-danger" style={{ ...btnMini, color: "var(--color-danger)" }} onClick={() => removeRule(idx)} title={t("action.delete", "Delete")}>×</Button>
-                    </div>
-                    <span style={{ fontSize: 14, color: "var(--text-tertiary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {describeWindows(rule.windows, tzMode, t)}
-                    </span>
+                    {head
+                      ? t("platform.timeSlotFallbackDefault", "Falls to this rule's default: {{model}}", { model: head })
+                      : t("platform.timeSlotFallbackPassthrough", "Passes the requested model name through")}
                   </div>
                 );
-              })}
-            </div>
-            {/* 右：选中档编辑器 */}
-            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>
-                  {describeWindows(sel.windows, tzMode, t)}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  style={{ fontSize: 14, padding: "4px 10px" }}
-                  onClick={() => setEditingIdx(selIdx)}
+              })()
+            ) : (
+              slotList(sel.models[key]).length === 0 ? (
+                // 命中时段档整套替换：档内没填 = 时段内本平台不接此类请求
+                <div
+                  id={`time-slot-hint-${key}`}
+                  data-state="empty"
+                  style={{ fontSize: 14, color: "var(--text-tertiary)", marginTop: 2 }}
                 >
-                  {t("platform.time_windows_edit_button", "Edit window")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  style={{ fontSize: 14, padding: "4px 10px" }}
-                  data-testid="time-rule-copy-models"
-                  onClick={() => (MODEL_SLOTS.some(({ key }) => slotList(sel.models[key]).length > 0)
-                    ? setCopyConfirmOpen(true) : copyFromModels(selIdx))}
+                  {t("platform.timeSlotDedicatedEmptyHint", "This platform does not accept this request type during this time rule")}
+                </div>
+              ) : !hasOpenAIEndpoint && (
+                <div
+                  id={`time-slot-hint-${key}`}
+                  data-state="warn"
+                  style={{ fontSize: 14, color: "var(--text-tertiary)", marginTop: 2 }}
                 >
-                  {t("platform.time_windows_copy_models", "Copy from model config")}
-                </Button>
-              </div>
-              {MODEL_SLOTS.map(({ key, labelKey }) => (
-                <SlotRow
-                  key={key} testId={`time-slot-${key}`} name={t(labelKey)}
-                  count={slotList(sel.models[key]).length} cellMinWidth={0}
-                  badge={dedicatedBadge(key, "time-slot-badge")} t={t}
-                  toggle={enabledToggle(key, !ruleOff(sel).includes(key), (on) => setRuleSlotEnabled(selIdx, key, on), "time-slot-enabled")}
-                  hint={!DEDICATED_MODEL_SLOTS.includes(key) ? (
-                    // 聊天空槽落点：命中本档后空槽落到本档 default 链首，default 也空 → 透传请求模型名
-                    slotList(sel.models[key]).length === 0 && (() => {
-                      const head = slotList(sel.models.default)[0];
-                      return (
-                        <div
-                          id={`time-slot-fallback-${key}`}
-                          data-state={head ? "default" : "passthrough"}
-                          data-model={head}
-                          style={{ fontSize: 14, color: "var(--text-tertiary)", marginTop: 2 }}
-                        >
-                          {head
-                            ? t("platform.timeSlotFallbackDefault", "Falls to this rule's default: {{model}}", { model: head })
-                            : t("platform.timeSlotFallbackPassthrough", "Passes the requested model name through")}
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    slotList(sel.models[key]).length === 0 ? (
-                      // 命中时段档整套替换：档内没填 = 时段内本平台不接此类请求
-                      <div
-                        id={`time-slot-hint-${key}`}
-                        data-state="empty"
-                        style={{ fontSize: 14, color: "var(--text-tertiary)", marginTop: 2 }}
-                      >
-                        {t("platform.timeSlotDedicatedEmptyHint", "This platform does not accept this request type during this time rule")}
-                      </div>
-                    ) : !hasOpenAIEndpoint && (
-                      <div
-                        id={`time-slot-hint-${key}`}
-                        data-state="warn"
-                        style={{ fontSize: 14, color: "var(--text-tertiary)", marginTop: 2 }}
-                      >
-                        {t("platform.dedicatedSlotNoOpenAIEndpointHint")}
-                      </div>
-                    )
-                  )}
-                >
-                  {renderCell(
-                    `r${selIdx}:${key}`,
-                    slotList(sel.models[key]),
-                    (v) => updateRuleModel(selIdx, key, v),
-                  )}
-                </SlotRow>
-              ))}
-            </div>
-          </div>
-        )}
+                  {t("platform.dedicatedSlotNoOpenAIEndpointHint")}
+                </div>
+              )
+            )}
+          >
+            {renderCell(
+              `r${selIdx}:${key}`,
+              slotList(sel.models[key]),
+              (v) => updateRuleModel(selIdx, key, v),
+            )}
+          </SlotRow>
+        ))}
+      </div>
+    );
+    const body = rules.length === 0 ? (
+      <div style={{ fontSize: 14, color: "var(--text-tertiary)", fontStyle: "italic" }}>
+        {t("platform.time_windows_empty", "No rules → use default models all day")}
+      </div>
+    ) : hideMenu ? (
+      // 统一档位栏模式：菜单由 ModelTiersCard 渲染，这里只出选中档编辑器
+      editor
+    ) : (
+      <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+        {/* 左：时段分层菜单 */}
+        <div style={{ flexShrink: 0, width: 200, display: "flex", flexDirection: "column", gap: 4 }}>
+          {rules.map((rule, idx) => (
+            <TierItem
+              key={idx} idx={idx} rule={rule} on={idx === selIdx} isLast={idx === rules.length - 1}
+              tzMode={tzMode} t={t}
+              onSelect={() => setSelectedRuleIdx(idx)}
+              onToggleEnabled={(v) => updateRule(idx, { enabled: v === true ? undefined : false })}
+              onMoveUp={() => moveUp(idx)} onMoveDown={() => moveDown(idx)} onRemove={() => removeRule(idx)}
+            />
+          ))}
+        </div>
+        {editor}
+      </div>
+    );
+    const content = (
+      <>
+        {body}
 
         <WindowsEditModal
           open={editingIdx !== null}
@@ -516,37 +543,44 @@ export function ModelsMatrixSection({
             </div>
           </DialogContent>
         </Dialog>
+      </>
+    );
+    if (bare) return content;
+    return (
+      <FormSection
+        title={titleOverride ?? t("platform.time_windows_section_title", "Time-based models")}
+        action={(
+          <div style={{ display: "flex", gap: 6 }}>
+            <Button
+              variant="ghost"
+              size="sm"
+              style={{ fontSize: 14, padding: "4px 10px", whiteSpace: "nowrap" }}
+              data-testid="time-rule-import-peak"
+              disabled={peak.length === 0}
+              title={peak.length === 0 ? t("platform.time_windows_no_peak", "No peak hours configured") : ""}
+              onClick={() => setImportModalOpen(true)}
+            >
+              {t("platform.time_windows_import_peak", "Import from peak hours")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              style={{ fontSize: 14, padding: "4px 10px", color: "var(--accent)" }}
+              data-testid="time-rule-add"
+              onClick={addRule}
+            >
+              + {t("platform.time_windows_add_rule", "Add time-slot column")}
+            </Button>
+          </div>
+        )}
+      >
+        {content}
       </FormSection>
     );
   }
 
-  return (
-    <FormSection
-      title={titleOverride ?? t("platform.models")}
-      action={(
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <Button
-            variant="ghost"
-            size="sm"
-            style={{ fontSize: 14, gap: 4, padding: "4px 10px", color: "var(--text-secondary)" }}
-            onClick={onFillAll}
-            disabled={models.default.length === 0}
-            title={t("platform.fillAllHint")}
-          >
-            {t("platform.fillAll")}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            style={{ fontSize: 14, gap: 4, padding: "4px 10px", color: "var(--accent)" }}
-            onClick={onFetchModels}
-            disabled={apiKeyMissing || endpointsCount === 0 || fetching}
-          >
-            {fetching ? t("status.loading") : t("platform.fetchModels")}
-          </Button>
-        </div>
-      )}
-    >
+  const content = (
+    <>
       {fetchError && (
         <div style={{ fontSize: 14, color: "var(--color-danger)", padding: "2px 0" }}>
           {fetchError}
@@ -650,6 +684,252 @@ export function ModelsMatrixSection({
               className="ripple"
               onClick={(e) => { makeRipple(e); importFromPeak(); }}
             >
+              {t("platform.time_windows_import_confirm_button", "Confirm")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+  if (bare) return content;
+  return (
+    <FormSection
+      title={titleOverride ?? t("platform.models")}
+      action={(
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <Button
+            variant="ghost"
+            size="sm"
+            style={{ fontSize: 14, gap: 4, padding: "4px 10px", color: "var(--text-secondary)" }}
+            onClick={onFillAll}
+            disabled={models.default.length === 0}
+            title={t("platform.fillAllHint")}
+          >
+            {t("platform.fillAll")}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            style={{ fontSize: 14, gap: 4, padding: "4px 10px", color: "var(--accent)" }}
+            onClick={onFetchModels}
+            disabled={apiKeyMissing || endpointsCount === 0 || fetching}
+          >
+            {fetching ? t("status.loading") : t("platform.fetchModels")}
+          </Button>
+        </div>
+      )}
+    >
+      {content}
+    </FormSection>
+  );
+}
+
+// ModelTiersCard — 模型槽位一卡三态切换（2026-12-10 设计稿定稿）：左侧统一档位栏（默认 / 时段档 N / 直通模型 / + 添加时段档），
+// 右侧显示选中档编辑器。数据映射不变：默认档 = platform.models + disabled_slots（固定第一项、不可删）；
+// 时段档 = extra.time_windows（rules）；直通模型 = extra.direct_models。
+export function ModelTiersCard({
+  models, onModelsChange,
+  activeDropdown, setActiveDropdown,
+  availableModels, protocol,
+  fetchError, fetchInfo, fetching,
+  onFillAll, onFetchModels, apiKeyMissing, endpointsCount, endpoints = [],
+  rules, setRules, peak,
+  tzMode, setTzMode,
+  customSlotDefs = [], customSlotValues = {}, onCustomSlotChange,
+  disabledSlots = [], onSlotEnabledChange,
+  platformCalendar,
+  draft, patch,
+  t,
+}: {
+  models: Record<ModelSlot, string[]>;
+  onModelsChange: (slot: ModelSlot, chain: string[]) => void;
+  activeDropdown: ModelSlot | null;
+  setActiveDropdown: React.Dispatch<React.SetStateAction<ModelSlot | null>>;
+  availableModels: string[];
+  protocol: Protocol;
+  fetchError: string;
+  fetchInfo: string;
+  fetching: boolean;
+  onFillAll: () => void;
+  onFetchModels: () => void;
+  apiKeyMissing: boolean;
+  endpointsCount: number;
+  endpoints?: { protocol: string }[];
+  rules: TimeModelRule[];
+  setRules: React.Dispatch<React.SetStateAction<TimeModelRule[]>>;
+  peak: TimeWindow[];
+  tzMode: TzMode;
+  setTzMode: React.Dispatch<React.SetStateAction<TzMode>>;
+  customSlotDefs?: CustomSlotDef[];
+  customSlotValues?: Record<string, string[]>;
+  onCustomSlotChange?: (name: string, chain: string[]) => void;
+  disabledSlots?: string[];
+  onSlotEnabledChange?: (slot: string, enabled: boolean) => void;
+  platformCalendar?: string;
+  draft: PlatformDraft;
+  patch: (p: Partial<PlatformDraft>) => void;
+  t: TFunction;
+}) {
+  // tab: "default" | "direct" | 时段档下标。删档后下标越界自动回落默认档。
+  const [tab, setTab] = useState<"default" | "direct" | number>("default");
+  const [importOpen, setImportOpen] = useState(false);
+  // 新建/导入档的内置槽开关按平台级开关预填（自定义槽开关只存平台级，不进时段档）。
+  const platformBuiltinOff = disabledSlots.filter((s) => MODEL_SLOTS.some((m) => m.key === s));
+  const pane: "default" | "direct" | "tier" =
+    tab === "direct" ? "direct"
+      : typeof tab === "number" && rules.length > 0 ? "tier"
+        : "default";
+  const selIdx = pane === "tier" ? Math.min(tab as number, rules.length - 1) : 0;
+
+  const importFromPeak = () => {
+    if (peak.length === 0) return;
+    ruleImportPeak(rules, setRules, peak, platformBuiltinOff);
+    setImportOpen(false);
+    setTab(rules.length);
+  };
+
+  return (
+    <FormSection
+      title={t("platform.models")}
+      action={(
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <Button
+            variant="ghost" size="sm"
+            style={{ fontSize: 14, padding: "4px 10px", whiteSpace: "nowrap" }}
+            data-testid="time-rule-import-peak"
+            disabled={peak.length === 0}
+            title={peak.length === 0 ? t("platform.time_windows_no_peak", "No peak hours configured") : ""}
+            onClick={() => setImportOpen(true)}
+          >
+            {t("platform.time_windows_import_peak", "Import from peak hours")}
+          </Button>
+          <Button
+            variant="ghost" size="sm"
+            style={{ fontSize: 14, gap: 4, padding: "4px 10px", color: "var(--text-secondary)" }}
+            onClick={onFillAll}
+            disabled={models.default.length === 0}
+            title={t("platform.fillAllHint")}
+          >
+            {t("platform.fillAll")}
+          </Button>
+          <Button
+            variant="ghost" size="sm"
+            style={{ fontSize: 14, gap: 4, padding: "4px 10px", color: "var(--accent)" }}
+            onClick={onFetchModels}
+            disabled={apiKeyMissing || endpointsCount === 0 || fetching}
+          >
+            {fetching ? t("status.loading") : t("platform.fetchModels")}
+          </Button>
+        </div>
+      )}
+    >
+      <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+        {/* 左：统一档位栏 */}
+        <div style={{ flexShrink: 0, width: 200, display: "flex", flexDirection: "column", gap: 4 }}>
+          <div
+            data-testid="mt-tab-default"
+            aria-current={pane === "default" || undefined}
+            onClick={() => setTab("default")}
+            style={{
+              padding: "7px 10px", borderRadius: "var(--radius-sm)", cursor: "pointer",
+              background: pane === "default" ? "var(--accent-subtle)" : "transparent",
+              border: `1px solid ${pane === "default" ? "var(--border)" : "transparent"}`,
+              fontSize: 14, fontWeight: 600, color: pane === "default" ? "var(--text-primary)" : "var(--text-secondary)",
+            }}
+          >
+            {t("platform.modelDefault")}
+          </div>
+          {rules.map((rule, idx) => (
+            <TierItem
+              key={idx} idx={idx} rule={rule} on={pane === "tier" && idx === selIdx}
+              isLast={idx === rules.length - 1} tzMode={tzMode} t={t}
+              onSelect={() => setTab(idx)}
+              onToggleEnabled={(v) => ruleUpdate(rules, setRules, idx, { enabled: v === true ? undefined : false })}
+              onMoveUp={() => ruleMove(rules, setRules, idx, -1)}
+              onMoveDown={() => ruleMove(rules, setRules, idx, 1)}
+              onRemove={() => ruleRemove(rules, setRules, idx)}
+            />
+          ))}
+          <div
+            data-testid="mt-tab-direct"
+            aria-current={pane === "direct" || undefined}
+            onClick={() => setTab("direct")}
+            style={{
+              display: "flex", alignItems: "center", gap: 6,
+              padding: "7px 10px", borderRadius: "var(--radius-sm)", cursor: "pointer",
+              background: pane === "direct" ? "var(--accent-subtle)" : "transparent",
+              border: `1px solid ${pane === "direct" ? "var(--border)" : "transparent"}`,
+              fontSize: 14, fontWeight: 600, color: pane === "direct" ? "var(--text-primary)" : "var(--text-secondary)",
+            }}
+          >
+            <span style={{ flex: 1 }}>{t("platform.direct_models", "Direct models")}</span>
+            <span style={{ fontSize: 14, fontWeight: 400, color: "var(--text-tertiary)" }}>{draft.directModels.length}</span>
+          </div>
+          <Button
+            variant="ghost" size="sm"
+            data-testid="time-rule-add"
+            style={{ fontSize: 14, padding: "4px 10px", color: "var(--accent)", border: "1px dashed var(--border)", justifyContent: "flex-start" }}
+            onClick={() => { ruleAdd(rules, setRules, platformBuiltinOff); setTab(rules.length); }}
+          >
+            + {t("platform.time_windows_add_rule", "Add time-slot column")}
+          </Button>
+        </div>
+        {/* 右：选中档内容 */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {pane === "default" && (
+            <ModelsMatrixSection
+              columns="default" bare
+              models={models} onModelsChange={onModelsChange}
+              activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
+              availableModels={availableModels} protocol={protocol}
+              fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
+              onFillAll={onFillAll} onFetchModels={onFetchModels}
+              apiKeyMissing={apiKeyMissing} endpointsCount={endpointsCount} endpoints={endpoints}
+              rules={rules} setRules={setRules} peak={peak}
+              tzMode={tzMode} setTzMode={setTzMode}
+              customSlotDefs={customSlotDefs} customSlotValues={customSlotValues}
+              onCustomSlotChange={onCustomSlotChange}
+              disabledSlots={disabledSlots} onSlotEnabledChange={onSlotEnabledChange}
+              t={t}
+            />
+          )}
+          {pane === "tier" && (
+            <ModelsMatrixSection
+              columns="time" bare hideMenu
+              models={models} onModelsChange={onModelsChange}
+              activeDropdown={activeDropdown} setActiveDropdown={setActiveDropdown}
+              availableModels={availableModels} protocol={protocol}
+              fetchError={fetchError} fetchInfo={fetchInfo} fetching={fetching}
+              onFillAll={onFillAll} onFetchModels={onFetchModels}
+              apiKeyMissing={apiKeyMissing} endpointsCount={endpointsCount} endpoints={endpoints}
+              rules={rules} setRules={setRules} peak={peak}
+              tzMode={tzMode} setTzMode={setTzMode}
+              disabledSlots={disabledSlots}
+              platformCalendar={platformCalendar}
+              t={t}
+            />
+          )}
+          {pane === "direct" && (
+            <DirectModelsPane draft={draft} patch={patch} availableModels={availableModels} protocol={protocol} t={t} />
+          )}
+        </div>
+      </div>
+
+      <Dialog open={importOpen} onOpenChange={(v) => { if (!v) setImportOpen(false); }}>
+        <DialogContent className="glass-elevated" style={{ maxWidth: 400 }}>
+          <DialogHeader>
+            <DialogTitle style={{ fontSize: 14 }}>
+              {t("platform.time_windows_import_confirm_title", "Import peak hours config?")}
+            </DialogTitle>
+            <DialogDescription style={{ fontSize: 14 }}>
+              {t("platform.time_windows_import_confirm_body", "Create new rule based on current peak hours ({{count}} windows). Independent and editable.").replace("{{count}}", String(peak.length))}
+            </DialogDescription>
+          </DialogHeader>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <Button variant="ghost" onClick={() => setImportOpen(false)}>
+              {t("action.cancel", "Cancel")}
+            </Button>
+            <Button data-testid="time-rule-import-confirm" className="ripple" onClick={(e) => { makeRipple(e); importFromPeak(); }}>
               {t("platform.time_windows_import_confirm_button", "Confirm")}
             </Button>
           </div>

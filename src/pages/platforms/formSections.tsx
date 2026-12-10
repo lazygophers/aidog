@@ -1899,9 +1899,8 @@ export function RateLimitsSection({ draft, patch, protocol, modelOptions, platfo
   );
 }
 
-/** 直通模型（直接模型转发）：平台声明 direct_models，声明即生效不查 registry。
- *  添加走文本输入（聚合站自定义模型名可配），逐条删除；空列表 = 未声明。 */
-export function DirectModelsSection({ draft, patch, availableModels, protocol, t }: {
+/** 直通模型编辑面板（不带 FormSection 外壳）：供 DirectModelsSection 与 ModelTiersCard 直通模型 tab 复用。 */
+export function DirectModelsPane({ draft, patch, availableModels, protocol, t }: {
   draft: PlatformDraft;
   patch: (p: Partial<PlatformDraft>) => void;
   availableModels: string[];
@@ -1919,10 +1918,7 @@ export function DirectModelsSection({ draft, patch, availableModels, protocol, t
     setInput("");
   };
   return (
-    <FormSection
-      title={t("platform.direct_models", "Direct models")}
-      desc={t("platform.direct_models_desc", "When declared, group requests carrying these model ids are routed only to platforms that declare them, preserving the requested model name (failover follows existing priority). If no platform declares the id, the default chain applies. Declaration takes effect immediately — no registry lookup.")}
-    >
+    <>
       <div className="aidog-anim-rise" style={C.strip}>
         <div style={C.tile("var(--data-primary)")}>{t("platform.tile.direct", "D")}</div>
         <span style={C.pill(models.length > 0 ? "ok" : "neutral")}>
@@ -1960,6 +1956,25 @@ export function DirectModelsSection({ draft, patch, availableModels, protocol, t
           + {t("platform.direct_models_add", "Add")}
         </button>
       </div>
+    </>
+  );
+}
+
+/** 直通模型（直接模型转发）：平台声明 direct_models，声明即生效不查 registry。
+ *  添加走文本输入（聚合站自定义模型名可配），逐条删除；空列表 = 未声明。 */
+export function DirectModelsSection({ draft, patch, availableModels, protocol, t }: {
+  draft: PlatformDraft;
+  patch: (p: Partial<PlatformDraft>) => void;
+  availableModels: string[];
+  protocol: Protocol;
+  t: TFunction;
+}) {
+  return (
+    <FormSection
+      title={t("platform.direct_models", "Direct models")}
+      desc={t("platform.direct_models_desc", "When declared, group requests carrying these model ids are routed only to platforms that declare them, preserving the requested model name (failover follows existing priority). If no platform declares the id, the default chain applies. Declaration takes effect immediately — no registry lookup.")}
+    >
+      <DirectModelsPane draft={draft} patch={patch} availableModels={availableModels} protocol={protocol} t={t} />
     </FormSection>
   );
 }
