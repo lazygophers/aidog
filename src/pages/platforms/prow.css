@@ -18,11 +18,7 @@
   .prow2-tags { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; flex-wrap: nowrap; }
   .prow2-errline { display: block; min-width: 0; overflow: hidden; }
   .prow2-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
-  .prow2-dot-live { animation: prow2-breathe 2.4s ease-in-out infinite; }
-  @keyframes prow2-breathe {
-    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-success) 45%, transparent); }
-    50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-success) 0%, transparent); }
-  }
+  /* 常驻无限动画让 WebContent 每帧作废重绘（平台页每行一个点），状态点一律静态。 */
   .prow2-detail {
     margin: 0 0 12px 0; padding: 14px 16px 16px 16px; border-radius: 16px;
     background: color-mix(in srgb, var(--foreground) 3%, transparent);

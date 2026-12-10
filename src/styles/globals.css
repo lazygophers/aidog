@@ -235,11 +235,6 @@ body {
   100% { background-position: 200% 0; }
 }
 
-@keyframes statusPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
@@ -379,7 +374,6 @@ body {
 .status-dot-active {
   background: var(--color-success);
   box-shadow: 0 0 8px color-mix(in srgb, var(--color-success) 50%, transparent);
-  animation: statusPulse 2s ease-in-out infinite;
 }
 
 .status-dot-inactive {
@@ -1539,16 +1533,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     border-radius: 50%;
     background: var(--g3-pc, var(--ok));
   }
-  .g3-pulse::after {
-    content: "";
-    position: absolute;
-    inset: -4px;
-    border-radius: 50%;
-    border: 1.5px solid var(--g3-pc, var(--ok));
-    opacity: 0;
-    animation: g3-ping 2.2s ease-out infinite;
-  }
-  .g3-live[data-state="unknown"] .g3-pulse::after { display: none; }
+  /* 常驻无限动画让合成器永久 60fps（可见窗口 CPU 大头），状态点一律静态，不再画扩散环。 */
   .g3-pill {
     display: inline-flex;
     align-items: center;
@@ -1581,8 +1566,4 @@ button[style*="color-scheme: unset"]:focus-visible {
     padding: 0 5px;
   }
   .g3-pill-static { cursor: default; }
-}
-@keyframes g3-ping {
-  0% { transform: scale(0.4); opacity: 0.7; }
-  100% { transform: scale(1.6); opacity: 0; }
 }

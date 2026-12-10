@@ -104,8 +104,7 @@
 .ins-float.err{box-shadow:0 8px 24px rgba(0,0,0,.25),inset 3px 0 0 var(--err)}
 .ins-float button{background:none;border:0;color:inherit;font-size:18px;line-height:1;cursor:pointer;opacity:.7}
 .ins-pulse{width:8px;height:8px;border-radius:50%;background:var(--ok);position:relative;display:inline-block;flex:none}
-.ins-pulse::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1.5px solid var(--ok);opacity:0;animation:ins-ping 2.2s ease-out infinite}
-@keyframes ins-ping{0%{transform:scale(.4);opacity:.7}100%{transform:scale(1.25);opacity:0}}
+/* 常驻无限动画让 WebContent 每帧作废重绘（日志页 / 统计页 CPU 大头），Live 点一律静态。 */
 /* 详情弹窗（请求详情）：居中、无内边距，头 / 体分区 */
 .ins-dlg{width:min(1140px,94vw)!important;max-width:none!important;max-height:86vh;padding:0!important;display:flex!important;flex-direction:column;gap:0!important;overflow:hidden;color:var(--foreground)}
 .ins-dh{display:flex;gap:12px;align-items:center;padding:16px 56px 12px 22px;border-bottom:1px solid var(--border);flex-wrap:wrap}
