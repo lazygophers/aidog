@@ -172,12 +172,12 @@ describe("PlatformEditForm usage warning", () => {
 const navIds = () => screen.getAllByTestId(/^pe-nav-/).map((b) => b.getAttribute("data-testid")!.replace("pe-nav-", ""));
 const sectionIds = () => Array.from(document.querySelectorAll("[data-testid^='pe-section-']")).map((el) => el.getAttribute("data-testid")!.replace("pe-section-", ""));
 
-describe("PlatformEditForm section layout (flat sections + left nav)", () => {
-  it("renders common / quota / ratelimits / peak / groups in design order, nav mirrors sections, no tablist", () => {
+describe("PlatformEditForm section layout (left nav switches independent views)", () => {
+  it("nav mirrors all sections; only the active one is rendered (view swap, no scroll)", () => {
     render(<PlatformEditForm s={state("openai")} />);
     const order = ["common", "quota", "ratelimits", "peak", "groups"];
     expect(navIds()).toEqual(order);
-    expect(sectionIds()).toEqual(order);
+    expect(sectionIds()).toEqual(["common"]);
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     expect(screen.getByTestId("pe-nav-common")).toHaveAttribute("aria-current", "true");
     // 常用设置同区：平台信息 + 接口与密钥 + 模型槽位三个子分区都在
@@ -186,14 +186,18 @@ describe("PlatformEditForm section layout (flat sections + left nav)", () => {
     expect(screen.getByTestId("pe-sub-models")).toBeInTheDocument();
   });
 
-  it("nav click marks the section current and scrolls to it", () => {
+  it("nav click swaps the view without scrolling", () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     render(<PlatformEditForm s={state("openai")} />);
     fireEvent.click(screen.getByTestId("pe-nav-peak"));
     expect(screen.getByTestId("pe-nav-peak")).toHaveAttribute("aria-current", "true");
     expect(screen.getByTestId("pe-nav-common")).not.toHaveAttribute("aria-current");
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(sectionIds()).toEqual(["peak"]);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    // 切走再切回：common 视图完整恢复
+    fireEvent.click(screen.getByTestId("pe-nav-common"));
+    expect(sectionIds()).toEqual(["common"]);
   });
 
   it("header is sticky-class and keeps back / cancel / save", () => {

@@ -35,7 +35,7 @@ import {
 import { ModelsMatrixSection } from "./ModelsMatrixSection";
 import { MultiKeyPreview } from "./MultiKeyPreview";
 import { makeRipple } from "../../components/shared";
-import { EditNav, EditSectionBlock, useActiveSection, useResetScrollOnMount, type EditSection } from "./EditNav";
+import { EditNav, EditSectionBlock, useResetScrollOnMount, type EditSection } from "./EditNav";
 import "./pe.css";
 
 export function PlatformEditForm({ s }: { s: PlatformsState }) {
@@ -72,7 +72,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const { groupDetails } = s.list;
   const { getPrimaryBaseUrl } = s;
 
-  // ── 分区（设计稿 J2c 平台编辑）：全部平铺，左侧导航随滚动高亮；字段与保存逻辑不变，只改布局 ──
+  // ── 分区（设计稿 J2c 平台编辑）：左侧菜单每项独立切换右侧视图；字段与保存逻辑不变，只改布局 ──
   const showQuota = !isMock && !isPassThrough;
   const showPeak = !isMock && !isPassThrough;
   const showModels = !isMock && !isPassThrough;
@@ -96,7 +96,10 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const [advUser, setAdvUser] = useState<boolean | null>(null);
   const advDefault = proxyEnabled || (draft.expiresAt ?? 0) > 0 || (draft.allowedClients?.length ?? 0) > 0 || (draft.uaRules?.length ?? 0) > 0;
   const advOpen = advUser ?? advDefault;
-  const [active, setActive] = useActiveSection(sections.map((x) => x.id));
+  // 左右主从切换：active 指当前显示的分区（菜单每项独立视图，非滚动锚定）；
+  // 协议切换（mock/透传）裁掉分区时回落到第一项。
+  const [activeRaw, setActiveRaw] = useState("common");
+  const active = sections.some((x) => x.id === activeRaw) ? activeRaw : sections[0].id;
   // 客户端词表（只读 command）：白名单区块渲染时拉一次。
   const [clientVocab, setClientVocab] = useState<ClientVocabCategory[]>([]);
   useEffect(() => {
@@ -186,8 +189,9 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
       )}
 
       <div className="pe-grid">
-        <EditNav sections={sections} active={active} onSelect={setActive} label={t("platform.edit.navLabel", "Sections")} />
+        <EditNav sections={sections} active={active} onSelect={setActiveRaw} label={t("platform.edit.navLabel", "Sections")} />
         <div className="pe-main animate-fade-in">
+          {active === "common" && (
           <EditSectionBlock id="common" section={sections[0]}>
             <div className="pe-sub" data-testid="pe-sub-basic">
               <h4>{t("platform.edit.secBasic", "Basic info")}</h4>
@@ -379,8 +383,9 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
             </div>
             )}
           </EditSectionBlock>
+          )}
 
-          {showQuota && (
+          {showQuota && active === "quota" && (
             <EditSectionBlock id="quota" section={sections.find((x) => x.id === "quota")!}>
               {/* 配额查询（quota-ia 票 03）：Tab「自动脚本 / 手动预算」互斥；表单内切换只弹确认 + 记忆目标，清空在保存时由后端执行。 */}
               <QuotaSection
@@ -399,14 +404,14 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
             </EditSectionBlock>
           )}
 
-          {showRateLimits && (
+          {showRateLimits && active === "ratelimits" && (
             <EditSectionBlock id="ratelimits" section={sections.find((x) => x.id === "ratelimits")!}>
               {/* 限频（rate-limit-aware 票 04：extra.rate_limits / extra.quota_windows；额度窗口编辑块经 portal 显示在上一区块） */}
               <RateLimitsSection draft={draft} patch={patch} protocol={protocol} modelOptions={allConfiguredModelValues({ models, extra: serializePlatformTimeWindows("", draft.timeModels) })} platformCalendar={platformCalendar} windowsTarget={showQuota ? windowsSlot : null} t={t} />
             </EditSectionBlock>
           )}
 
-          {showPeak && (
+          {showPeak && active === "peak" && (
             <EditSectionBlock id="peak" section={sections.find((x) => x.id === "peak")!}>
               {/* 高峰时段倍率（空数组 = 用 preset 默认 / 1.0） */}
               <PeakSection
@@ -420,6 +425,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
             </EditSectionBlock>
           )}
 
+          {active === "groups" && (
           <EditSectionBlock id="groups" section={sections[sections.length - 1]}>
             <GroupAssignSection
               editing={editing} groupDetails={groupDetails}
@@ -427,6 +433,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
               t={t}
             />
           </EditSectionBlock>
+          )}
 
           {saveError && (
             <div className="toast" style={{ fontSize: 14, wordBreak: "break-all" }}>
