@@ -555,17 +555,26 @@ pub async fn list_model_entries(
     platform_code: Option<&str>,
 ) -> Result<Vec<ModelEntry>, String> {
     let rows = select_model_entries(db, platform_code).await?;
+    Ok(merge_with_bundled(rows, |entry| {
+        platform_code.is_none_or(|code| entry.platform_code == code)
+    }))
+}
+
+fn merge_with_bundled(
+    rows: Vec<ModelEntry>,
+    matches: impl Fn(&ModelEntry) -> bool,
+) -> Vec<ModelEntry> {
     let mut merged: std::collections::BTreeMap<(String, String), ModelEntry> =
         bundled_model_entries()
             .iter()
-            .filter(|e| platform_code.is_none_or(|c| e.platform_code == c))
+            .filter(|entry| matches(entry))
             .cloned()
             .map(|e| ((e.platform_code.clone(), e.model_id.clone()), e))
             .collect();
     for entry in rows.into_iter().map(ui_entry) {
         merged.insert((entry.platform_code.clone(), entry.model_id.clone()), entry);
     }
-    Ok(merged.into_values().collect())
+    merged.into_values().collect()
 }
 
 /// bundled 快照里按主键找一条（切片已按 `(platform_code, model_id)` 升序，二分即可）。
@@ -727,17 +736,31 @@ pub async fn model_entry_for_price(
     } else {
         model_id
     };
-    if let Some(mut entry) = list_model_entries(db, None).await?.into_iter().find(|entry| {
-        entry.official && entry.model_id == lookup
-            && valid(&crate::price_resolve::parse_price_data(&entry.price_data))
-    }) {
+    let id = lookup.to_owned();
+    let rows = db
+        .call_read_traced(None, std::panic::Location::caller(), move |conn| {
+            let mut stmt = conn.prepare_cached(&format!(
+                "SELECT {MODEL_ENTRY_COLUMNS} FROM model_entry WHERE model_id = ?1 AND deleted_at = 0"
+            ))?;
+            stmt.query_map(params![id], row_to_model_entry)?
+                .collect::<SqlResult<Vec<_>>>()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    // 先合并再筛选官方条目，让非官方的数据库行也能覆盖同键内置条目。
+    for mut entry in merge_with_bundled(rows, |entry| entry.model_id == lookup) {
+        if !entry.official {
+            continue;
+        }
         let price_data = crate::price_resolve::parse_price_data(&entry.price_data);
-        entry.price_data.clear();
-        return Ok(Some(std::sync::Arc::new(BillingEntry {
-            price_data,
-            cross_platform: true,
-            entry,
-        })));
+        if valid(&price_data) {
+            entry.price_data.clear();
+            return Ok(Some(std::sync::Arc::new(BillingEntry {
+                price_data,
+                cross_platform: true,
+                entry,
+            })));
+        }
     }
     Ok(original)
 }

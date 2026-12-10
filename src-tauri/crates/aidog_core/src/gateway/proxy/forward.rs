@@ -149,18 +149,21 @@ pub(crate) async fn forward_attempt_model(
     .await
     .ok()
     .flatten();
-    let model_forces_thinking = model_forces_thinking(
-        &state.db,
-        &gate_key,
-        &actual_model,
-    )
-    .await;
-    let supported_reasoning_efforts = model_supported_reasoning_efforts(
-        &state.db,
-        &gate_key,
-        &actual_model,
-    )
-    .await;
+    // 这两个整形选项只使用本平台条目，不能沿用上限查询的跨平台回退。
+    // 条目缺失、查询失败或字段无效时，不强制思考，也不限推理档位。
+    let model_metadata = aidog_db::get_model_entry(&state.db, &gate_key, &actual_model)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|entry| serde_json::from_str::<Value>(&entry.price_data).ok());
+    let model_forces_thinking = model_metadata
+        .as_ref()
+        .and_then(|metadata| metadata.get("thinking_toggleable"))
+        .and_then(Value::as_bool)
+        == Some(false);
+    let supported_reasoning_efforts = model_metadata
+        .and_then(|mut metadata| metadata.as_object_mut()?.remove("supported_reasoning_efforts"))
+        .and_then(|value| serde_json::from_value::<Vec<String>>(value).ok());
 
     let Prepared { mut req_body, url, plugin } = match prepare_outbound(OutboundCtx {
         state,
@@ -555,34 +558,6 @@ pub(crate) async fn finalize_proxy_502(
     let mut r = (StatusCode::BAD_GATEWAY, user_response_body).into_response();
     inject_trace_header(&mut r);
     r
-}
-
-/// registry 条目是否强制思考（price_data 里 `thinking_toggleable == false`；
-/// 未标注 / 条目缺失 / 查询失败 → false，行为同现状）。
-async fn model_forces_thinking(db: &aidog_db::Db, platform_code: &str, model_id: &str) -> bool {
-    aidog_db::get_model_entry(db, platform_code, model_id)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|e| serde_json::from_str::<Value>(&e.price_data).ok())
-        .and_then(|v| v.get("thinking_toggleable").and_then(Value::as_bool))
-        .is_some_and(|t| !t)
-}
-
-/// registry 条目声明的 `supported_reasoning_efforts`（price_data 里字符串数组；
-/// 未标注 / 条目缺失 / 查询失败 → None = 不拦截，行为同现状）。
-async fn model_supported_reasoning_efforts(
-    db: &aidog_db::Db,
-    platform_code: &str,
-    model_id: &str,
-) -> Option<Vec<String>> {
-    aidog_db::get_model_entry(db, platform_code, model_id)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|e| serde_json::from_str::<Value>(&e.price_data).ok())
-        .and_then(|v| v.get("supported_reasoning_efforts").cloned())
-        .and_then(|v| serde_json::from_value::<Vec<String>>(v).ok())
 }
 
 // ── 阶段函数：select → prepare → send（forward_attempt 只留「选 → 备 → 发 → 收」骨架）──
