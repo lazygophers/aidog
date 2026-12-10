@@ -243,7 +243,12 @@ export function Flow3D({ L, rows, metric, width, height, text, label, fmtV, full
 
   return (
     <div className="af-3w" style={withLegend ? undefined : { display: 'block' }}>
-      <div className="af-sc af-sc3">
+      <div
+        className="af-sc af-sc3"
+        role="region"
+        aria-label={text.aria}
+        tabIndex={W > width ? 0 : undefined}
+      >
         <svg
           className={lit ? 'af-svg af-3d dim' : 'af-svg af-3d'}
           width={W}

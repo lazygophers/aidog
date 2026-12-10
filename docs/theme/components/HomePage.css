@@ -389,7 +389,7 @@
   min-height: 26px;
 }
 
-.af-h h3 {
+.af-h .af-title {
   margin: 0;
   color: var(--tx);
   font: 600 13px var(--f-sans);
@@ -435,6 +435,10 @@
   overflow: hidden hidden;
   overflow-x: auto;
   scrollbar-width: thin;
+}
+
+.af-sc[tabindex]:focus-visible {
+  outline-offset: -2px;
 }
 
 .af-svg {

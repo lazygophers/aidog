@@ -168,7 +168,7 @@ export function FlowChart({ lang }: { lang: HomeLang }) {
   return (
     <div className="af" ref={box}>
       <div className="af-h">
-        <h3>{t.title}</h3>
+        <h2 className="af-title">{t.title}</h2>
         <small>{view === '3d' ? t.hint3d : t.hint}</small>
         <span className="af-r">
           <button
@@ -218,7 +218,12 @@ export function FlowChart({ lang }: { lang: HomeLang }) {
           onTip={setTip}
         />
       ) : (
-      <div className="af-sc">
+      <div
+        className="af-sc"
+        role="region"
+        aria-label={t.title}
+        tabIndex={svgW > width ? 0 : undefined}
+      >
         <svg
           className={lit ? 'af-svg dim' : 'af-svg'}
           width={svgW}

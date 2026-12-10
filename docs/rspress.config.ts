@@ -7,6 +7,7 @@ export default defineConfig({
   title: 'aidog',
   description: 'aidog AI API 聚合、路由与用量管理文档。',
   lang: 'zh',
+  route: { localeRedirect: 'only-default-lang' },
   icon: '/aidog-logo.svg',
   logo: '/aidog-logo-a.svg',
   logoText: 'AiDog',
