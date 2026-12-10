@@ -29,12 +29,12 @@ vi.mock("./formSections", () => ({
   EndpointsSection: () => null,
   BreakerSection: () => <div data-testid="breaker-section" />,
   PeakSection: () => null,
-  RateLimitsSection: () => null,
+  RateLimitsSection: () => <div data-testid="rate-limits-section" />,
   GroupAssignSection: () => null,
   DirectModelsSection: () => null,
   ExpirySection: () => null,
   QuotaSection: () => null,
-  ClientWhitelistSection: () => null,
+  ClientWhitelistSection: () => <div data-testid="client-whitelist-section" />,
   ProxyEnabledSection: ({ onChange }: { onChange: (v: boolean) => void }) => (
     <button data-testid="proxy-toggle" onClick={() => onChange(true)} />
   ),
@@ -187,7 +187,7 @@ const sectionIds = () => Array.from(document.querySelectorAll("[data-testid^='pe
 describe("PlatformEditForm section layout (left nav switches independent views)", () => {
   it("nav mirrors all sections; only the active one is rendered (view swap, no scroll)", () => {
     render(<PlatformEditForm s={state("openai")} />);
-    const order = ["common", "quota", "ratelimits", "peak", "groups"];
+    const order = ["common", "quota", "ratelimits", "peak", "clients", "groups"];
     expect(navIds()).toEqual(order);
     expect(sectionIds()).toEqual(["common"]);
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
@@ -196,6 +196,15 @@ describe("PlatformEditForm section layout (left nav switches independent views)"
     expect(screen.getByTestId("pe-sub-basic")).toBeInTheDocument();
     expect(screen.getByTestId("pe-sub-api")).toBeInTheDocument();
     expect(screen.getByTestId("pe-sub-models")).toBeInTheDocument();
+    // 客户端白名单独立标签页；限频策略标签页内含熔断阈值
+    fireEvent.click(screen.getByTestId("pe-nav-clients"));
+    expect(screen.getByTestId("client-whitelist-section")).toBeVisible();
+    expect(sectionIds()).toEqual(["clients"]);
+    fireEvent.click(screen.getByTestId("pe-nav-ratelimits"));
+    expect(screen.getByTestId("breaker-section")).toBeInTheDocument();
+    expect(screen.getByTestId("rate-limits-section")).toBeVisible();
+    expect(screen.queryByTestId("client-whitelist-section")).not.toBeInTheDocument();
+    expect(sectionIds()).toEqual(["ratelimits"]);
   });
 
   it("nav click swaps the view without scrolling", () => {
@@ -220,28 +229,30 @@ describe("PlatformEditForm section layout (left nav switches independent views)"
     expect((s.form as { resetForm: ReturnType<typeof vi.fn> }).resetForm).toHaveBeenCalledTimes(1);
   });
 
-  it("mock platform keeps common(basic+api breaker) / ratelimits / groups only", () => {
+  it("mock platform keeps common / ratelimits(breaker) / groups only, no clients tab", () => {
     const s = state("openai");
     (s.form as { isMock: boolean }).isMock = true;
     render(<PlatformEditForm s={s} />);
     expect(navIds()).toEqual(["common", "ratelimits", "groups"]);
     expect(screen.getByTestId("pe-sub-basic")).toBeInTheDocument();
     expect(screen.queryByTestId("pe-sub-models")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("pe-nav-ratelimits"));
     expect(screen.getByTestId("breaker-section")).toBeInTheDocument();
   });
 
-  it("passThrough platform keeps common / groups only", () => {
+  it("passThrough platform keeps common / clients / groups only", () => {
     const s = state("openai");
     (s.form as { isPassThrough: boolean }).isPassThrough = true;
     render(<PlatformEditForm s={s} />);
-    expect(navIds()).toEqual(["common", "groups"]);
+    expect(navIds()).toEqual(["common", "clients", "groups"]);
   });
 
-  it("create state shows the same sections and the breaker block without any tab click", () => {
+  it("create state shows the same sections and the breaker in rate limits", () => {
     const s = state("openai");
     (s.form as { editing: unknown }).editing = null;
     render(<PlatformEditForm s={s} />);
-    expect(navIds()).toEqual(["common", "quota", "ratelimits", "peak", "groups"]);
+    expect(navIds()).toEqual(["common", "quota", "ratelimits", "peak", "clients", "groups"]);
+    fireEvent.click(screen.getByTestId("pe-nav-ratelimits"));
     expect(screen.getByTestId("breaker-section")).toBeInTheDocument();
   });
 });

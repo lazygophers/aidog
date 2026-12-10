@@ -6,7 +6,7 @@
 //
 // 行为零变更（纯结构重构）：不改业务逻辑 / i18n key / Tauri command 签名。
 // App.tsx import 路径 `./pages/Platforms` 保持不变。
-import { useRef, useMemo } from "react";
+import { Activity, useRef, useMemo } from "react";
 
 import type { PlatformCardService } from "../components/platforms/usePlatformCards";
 import { usePlatformsState } from "./platforms/usePlatformsState";
@@ -69,28 +69,23 @@ export function Platforms({ onNavigate, initialFilter }: { onNavigate?: (id: str
     onDetail: handleDetail,
   }), [handleDetail]);
 
-  // ── Edit / Add form (full page, no list) ──
-  if (form.showForm) {
-    return <PlatformEditForm s={s} />;
-  }
-
-  // ── 详情全页（T2）：列表状态原地保留，返回即恢复 ──
-  if (detailPlatform) {
-    return (
-      <PlatformDetail
-        platform={detailPlatform}
-        membership={platformMembership.get(detailPlatform.id)}
-        onBack={closeDetail}
-        onRefreshQuota={s.quota.refreshQuota}
-        service={cardService}
-      />
-    );
-  }
-
-  // ── List view ──
   return (
     <>
-      <PlatformListView s={s} cardService={cardService} openCreateGroupRef={openCreateGroupRef} />
+      {/* 保留分组详情和列表展开状态，编辑或查看平台详情后可以回到来源视图。 */}
+      <Activity mode={form.showForm || detailPlatform ? "hidden" : "visible"}>
+        <PlatformListView s={s} cardService={cardService} openCreateGroupRef={openCreateGroupRef} />
+      </Activity>
+      {form.showForm ? (
+        <PlatformEditForm s={s} />
+      ) : detailPlatform && (
+        <PlatformDetail
+          platform={detailPlatform}
+          membership={platformMembership.get(detailPlatform.id)}
+          onBack={closeDetail}
+          onRefreshQuota={s.quota.refreshQuota}
+          service={cardService}
+        />
+      )}
     </>
   );
 }

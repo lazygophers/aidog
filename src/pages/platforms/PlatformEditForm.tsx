@@ -86,15 +86,16 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const sections: EditSection[] = [
     { id: "common", label: t("platform.edit.secCommon", "Essentials"), count: showModels && slotDefs.length > 0 ? `${slotFilled}/${slotDefs.length}` : undefined },
     ...(showQuota ? [{ id: "quota", label: t("platform.edit.secQuota", "Quota windows"), desc: t("platform.edit.descQuota", "Balance and plan quota queries, manual budgets and quota windows."), count: quotaN > 0 ? t("platform.edit.countItems", "{{n}} items", { n: quotaN }) : undefined }] : []),
-    ...(showRateLimits ? [{ id: "ratelimits", label: t("platform.edit.secRateLimits", "Rate limits"), desc: t("platform.edit.descRateLimits", "Concurrency, RPM, TPM and per-model rules; scheduling excludes the platform when exceeded.") }] : []),
+    ...(showRateLimits ? [{ id: "ratelimits", label: t("platform.edit.secRateLimits", "Rate limits"), desc: t("platform.edit.descRateLimits", "Concurrency, RPM, TPM, per-model rules and circuit breaker; scheduling excludes the platform when exceeded.") }] : []),
     ...(showPeak ? [{ id: "peak", label: t("platform.edit.secPeak", "Peak hours"), desc: t("platform.edit.descPeak", "Peak windows with price multipliers and the disable-during-peak switch."), count: peakN > 0 ? t("platform.edit.countWindows", "{{n}} windows", { n: peakN }) : undefined }] : []),
+    ...(!isMock ? [{ id: "clients", label: t("platform.client_whitelist", "Client allowlist") }] : []),
     { id: "groups", label: t("platform.edit.secGroups", "Groups & order"), desc: t("platform.edit.descGroups", "Tick the groups this platform joins; adjust order and tier L."), count: groupN > 0 ? t("platform.edit.countGroups", "{{n}} groups", { n: groupN }) : undefined },
   ];
   useResetScrollOnMount();
   const [deleteOpen, setDeleteOpen] = useState(false);
-  // 高级（使用代理 / 过期时间 / 客户端白名单）默认折叠；已配置过任一项时默认展开，用户点击后以用户为准。
+  // 高级（使用代理 / 过期时间）默认折叠；已配置过任一项时默认展开，用户点击后以用户为准。
   const [advUser, setAdvUser] = useState<boolean | null>(null);
-  const advDefault = proxyEnabled || (draft.expiresAt ?? 0) > 0 || (draft.allowedClients?.length ?? 0) > 0 || (draft.uaRules?.length ?? 0) > 0;
+  const advDefault = proxyEnabled || (draft.expiresAt ?? 0) > 0;
   const advOpen = advUser ?? advDefault;
   // 左右主从切换：active 指当前显示的分区（菜单每项独立视图，非滚动锚定）；
   // 协议切换（mock/透传）裁掉分区时回落到第一项。
@@ -195,7 +196,6 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
           <EditSectionBlock id="common" section={sections[0]}>
             <div className="pe-sub" data-testid="pe-sub-basic">
               <h4>{t("platform.edit.secBasic", "Basic info")}</h4>
-              <p className="pe-sec-desc">{t("platform.edit.descBasic", "Name, protocol, proxy, expiry and client allowlist.")}</p>
             <div className="pe-fields">
               <Input className="input" placeholder={t("platform.name")} value={name}
                 onChange={(e) => patch({ name: e.target.value })} />
@@ -243,12 +243,11 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
               <DevinConfigSection config={draft.devinConfig} onChange={patchOf("devinConfig")} t={t} />
             )}
 
-            {/* 高级：使用代理 / 过期时间 / 客户端白名单（旧功能全量保留，默认折叠） */}
+            {/* 高级：使用代理 / 过期时间（旧功能全量保留，默认折叠） */}
             <div className="pe-subsec" data-testid="pe-advanced" data-state={advOpen ? "open" : "closed"}>
               <button type="button" className="pe-adv-t" data-testid="pe-advanced-toggle" aria-expanded={advOpen} onClick={() => setAdvUser(!advOpen)}>
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ transform: advOpen ? "rotate(90deg)" : undefined, transition: "transform .18s" }}><path d="M4 2.5L8 6l-4 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 <span style={{ whiteSpace: "nowrap" }}>{t("platform.edit.advanced", "Advanced")}</span>
-                <span className="pe-nav-c" style={{ fontWeight: 500 }}>{t("platform.edit.advancedHint", "Proxy, expiry, client allowlist")}</span>
               </button>
               <div style={{ display: advOpen ? "flex" : "none", flexDirection: "column", gap: 22 }}>
                 {/* 使用代理（issue #64 T03）：写 extra.proxy_enabled；mock 无出站不渲染 */}
@@ -268,20 +267,11 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
                   t={t}
                 />
 
-                {/* 客户端白名单：extra.allowed_clients；空 = 全放行（路由拦截见票 04） */}
-                {!isMock && (
-                  <ClientWhitelistSection
-                    vocab={clientVocab}
-                    draft={draft} patch={patch}
-                    t={t}
-                  />
-                )}
               </div>
             </div>
             </div>
             <div className="pe-sub" data-testid="pe-sub-api">
               <h4>{t("platform.edit.secApi", "Endpoints & keys")}</h4>
-              <p className="pe-sec-desc">{t("platform.edit.descApi", "Upstream endpoints, API keys and circuit breaker.")}</p>
             {/* 自定义透传（passthrough）配置：base_url + apikey + 认证 header 预设（共识稿 §2） */}
             {isPassThrough && (
               <PassThroughSection
@@ -329,14 +319,6 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
               />
             )}
 
-            {/* 熔断（Circuit Breaker 覆盖；空 = 继承全局默认） */}
-            {!isPassThrough && (
-              <BreakerSection
-                defaults={breakerDefaults}
-                draft={draft} patch={patch}
-                t={t}
-              />
-            )}
             </div>
             {showModels && (
             <div className="pe-sub" data-testid="pe-sub-models">
@@ -384,10 +366,18 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
             </EditSectionBlock>
           )}
 
-          {showRateLimits && active === "ratelimits" && (
-            <EditSectionBlock id="ratelimits" section={sections.find((x) => x.id === "ratelimits")!}>
-              {/* 限频（rate-limit-aware 票 04：extra.rate_limits / extra.quota_windows；额度窗口编辑块经 portal 显示在上一区块） */}
-              <RateLimitsSection draft={draft} patch={patch} protocol={protocol} modelOptions={allConfiguredModelValues({ models, extra: serializePlatformTimeWindows("", draft.timeModels) })} platformCalendar={platformCalendar} windowsTarget={showQuota ? windowsSlot : null} t={t} />
+          {showRateLimits && (active === "ratelimits" || active === "quota") && (
+            <div hidden={active !== "ratelimits"}>
+              <EditSectionBlock id="ratelimits" section={sections.find((x) => x.id === "ratelimits")!}>
+                <RateLimitsSection draft={draft} patch={patch} protocol={protocol} modelOptions={allConfiguredModelValues({ models, extra: serializePlatformTimeWindows("", draft.timeModels) })} platformCalendar={platformCalendar} windowsTarget={windowsSlot} t={t} />
+                <BreakerSection defaults={breakerDefaults} draft={draft} patch={patch} t={t} />
+              </EditSectionBlock>
+            </div>
+          )}
+
+          {!isMock && active === "clients" && (
+            <EditSectionBlock id="clients" section={sections.find((x) => x.id === "clients")!}>
+              <ClientWhitelistSection vocab={clientVocab} draft={draft} patch={patch} t={t} />
             </EditSectionBlock>
           )}
 

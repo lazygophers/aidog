@@ -322,9 +322,10 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
 
   // ════════════ 详情全页（T2）════════════
   // 详情态在列表 hook 内（与 form.showForm 同层）：列表状态原地保留，返回即恢复。
-  const [detailPlatform, setDetailPlatform] = useState<Platform | null>(null);
-  const handleDetail = useCallback((p: Platform) => setDetailPlatform(p), []);
-  const closeDetail = useCallback(() => setDetailPlatform(null), []);
+  const [detailPlatformId, setDetailPlatformId] = useState<number | null>(null);
+  const detailPlatform = platforms.find(p => p.id === detailPlatformId) ?? null;
+  const handleDetail = useCallback((p: Platform) => setDetailPlatformId(p.id), []);
+  const closeDetail = useCallback(() => setDetailPlatformId(null), []);
 
   // ════════════ MEMBERSHIP / GROUPS ════════════
   const [groupDetails, setGroupDetails] = useState<GroupDetail[]>([]);
@@ -378,9 +379,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
   const [breakerDefaults, setBreakerDefaults] = useState<SchedulingBreakerSettings | null>(null);
   // 平台管理页关键词搜索（纯前端 filter，按 name/base_url/协议拼音匹配）— 列表态过滤，留本 hook。
   const [searchQuery, setSearchQuery] = useState("");
-  // 外部导航上下文（如分组展开区点「编辑」→ onNavigate("platforms",{platformId})）打开对应平台编辑页。
-  // resetForm 复位此 ref 防二次编辑短路；声明前置以供 usePlatformForm listDeps 引用。
-  const consumedEditPidRef = useRef<number | null>(null);
+  const consumedPlatformNavigation = useRef<PlatformsStateParams["initialFilter"]>(undefined);
 
   // ════════════ FORM SUBSYSTEM (state + handlers 抽到 usePlatformForm) ════════════
   // ponytail: form state 与 form handlers 内聚，独立 hook；list 侧依赖（platforms/setPlatforms/
@@ -389,7 +388,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
     t, platforms, setPlatforms, platformsEpochRef, quota,
     groupDetails, setGroupDetails,
     setToast, breakerDefaults, setUsageMap, setLastTestMap,
-    onNavigate, consumedEditPidRef,
+    onNavigate,
   });
 
   // ════════════ LOAD / REFRESH ════════════
@@ -695,18 +694,17 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
     return () => { observer.disconnect(); };
   }, [platforms, quota]);
 
-  // 外部导航上下文（如分组展开区点「编辑」→ onNavigate("platforms",{platformId})）打开对应平台编辑页。
-  // ponytail: consumedEditPidRef 已在上方 shared state 节声明（供 usePlatformForm 的 resetForm 复位）。
+  // 每个导航请求只处理一次，保存后的列表刷新不会重放此前的详情或编辑请求。
   useEffect(() => {
     const pid = initialFilter?.platformId;
-    if (!pid || consumedEditPidRef.current === pid) return;
+    if (!pid || consumedPlatformNavigation.current === initialFilter) return;
     const target = platforms.find(p => p.id === pid);
-    if (!target) return;  // 列表尚未加载到该平台，待 platforms 更新后重试
-    consumedEditPidRef.current = pid;
-    if (initialFilter?.duplicate) form.handleDuplicate(target);
-    else if (initialFilter?.detail) setDetailPlatform(target);
+    if (!target) return;
+    consumedPlatformNavigation.current = initialFilter;
+    if (initialFilter.duplicate) form.handleDuplicate(target);
+    else if (initialFilter.detail) handleDetail(target);
     else form.handleEdit(target);
-  }, [initialFilter?.platformId, initialFilter?.duplicate, initialFilter?.detail, platforms]);
+  }, [initialFilter, platforms, handleDetail]);
 
   // 分组列表（multi-select 数据源 + 编辑态反查手动组归属 + 平台归属映射）。本地查询，失败不阻断编辑。
   useEffect(() => {

@@ -693,6 +693,25 @@ describe("usePlatformsState — deep-link 导入 / initialFilter / 信号监听"
     r1.unmount(); r2.unmount(); r3.unmount();
   });
 
+  it("keeps the current view after refresh and can reopen the same detail from a new navigation", async () => {
+    const initial = { platformId: 1, detail: true };
+    const { result, rerender } = renderHook(({ filter }) => usePlatformsState(makeParams(filter)), {
+      initialProps: { filter: initial },
+    });
+    await waitFor(() => expect(result.current.detail.detailPlatform?.id).toBe(1));
+
+    platformApiMock.list.mockResolvedValue([mkPlatform(1, "updated")]);
+    await act(async () => { await result.current.list.refreshPlatforms(); });
+    expect(result.current.detail.detailPlatform?.name).toBe("updated");
+
+    act(() => result.current.detail.closeDetail());
+    await act(async () => { await result.current.list.refreshPlatforms(); });
+    expect(result.current.detail.detailPlatform).toBeNull();
+
+    rerender({ filter: { ...initial } });
+    await waitFor(() => expect(result.current.detail.detailPlatform?.name).toBe("updated"));
+  });
+
   it("initialFilter 平台不在列表：等待不短路", async () => {
     await mount({ platformId: 99 });
     expect(formFns.handleEdit).not.toHaveBeenCalled();

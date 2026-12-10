@@ -56,8 +56,6 @@ export interface PlatformFormListDeps {
   setLastTestMap: React.Dispatch<React.SetStateAction<Record<number, LastTestResult>>>;
   /** 外部导航（分组区点编辑跳本页）。handleViewLogs 用。 */
   onNavigate?: (id: string, context?: { platformId?: number; platformName?: string; duplicate?: boolean }) => void;
-  /** resetForm 复位「已消费外部编辑 pid」ref（避免同一平台二次编辑被短路）。 */
-  consumedEditPidRef: React.MutableRefObject<number | null>;
 }
 
 export interface PlatformFormState {
@@ -138,7 +136,7 @@ export function usePlatformForm(listDeps: PlatformFormListDeps): PlatformFormSta
     t, platforms, setPlatforms, platformsEpochRef, quota,
     setGroupDetails,
     setToast, breakerDefaults, setUsageMap, setLastTestMap,
-    onNavigate, consumedEditPidRef,
+    onNavigate,
   } = listDeps;
 
   const [editing, setEditing] = useState<Platform | null>(null);
@@ -326,9 +324,6 @@ export function usePlatformForm(listDeps: PlatformFormListDeps): PlatformFormSta
     setEditing(null); setShowForm(false); setFetchError(""); setSaveError("");
     setQuotaSourcePristine(true);
     setExpiryEnabled(false);
-    // 关闭表单时复位「已消费的外部编辑导航 platformId」一次性 ref：否则经 onNavigate 进来的同一
-    // 平台第二次编辑会被 consumedEditPidRef 短路（initialFilter.platformId 值不变，effect 亦不重跑）。
-    consumedEditPidRef.current = null;
   };
 
   /** 打开平台创建表单（顶部「添加平台」或分组卡片 ➕ 触发）。

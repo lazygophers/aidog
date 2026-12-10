@@ -8,7 +8,6 @@ import { usePlatformForm } from "./usePlatformForm";
 function useForm() {
   const platformsEpochRef = useRef(0);
   const groupsReloadRef = useRef<(() => void) | null>(null);
-  const consumedEditPidRef = useRef<number | null>(null);
   const deps = {
     t: ((k: string, f?: string) => f ?? k) as any,
     platforms: [],
@@ -23,7 +22,6 @@ function useForm() {
     setUsageMap: vi.fn(),
     setLastTestMap: vi.fn(),
     onNavigate: vi.fn(),
-    consumedEditPidRef,
   };
   return usePlatformForm(deps as any);
 }

@@ -2011,7 +2011,7 @@ export function ClientWhitelistSection({ vocab, draft, patch, t }: {
             : t("platform.client_whitelist_none", "No restriction")}
         </span>
       </div>
-      <div style={{ maxHeight: 320, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {vocab.map(cat => {
           const st = clientCategoryState(selected, cat);
           const catName = t(cat.nameKey, cat.code);
