@@ -4,7 +4,8 @@
 
 1. **改组件渲染层前，按文件名定位就近测试，不靠 grep pattern**：测试与组件同目录同基名（`WindowsEditModal.tsx` ↔ `WindowsEditModal.test.tsx`），直接 `ls <组件目录>/<组件名>.test.tsx` 核存在。grep 零命中只说明 pattern 不匹配，不说明测试不存在（同模式：registry-data-edit.md「验证输出先看格式再 grep」）。
 2. **重构前把就近测试的每个选择器过一遍**：测试锚了什么（稳定 id / data-state / getByText 文案 / class 名 / DOM 层级），重设计后哪些会断——断的选择器与组件改动属同一任务文件集，同一个 commit 改掉，不等检查失败再补。
-3. **测试选择器禁锚 DOM 层级和 class 名**，锚稳定 id + `data-state`（例：`WindowsEditModal.tsx:347-350` 的 `dim-${widx}-${opt.key}` + data-state）；也不用 `getByText(文案)` 断言（另一 agent 改 locale 值会与改动无关的测试失败，见 WindowsEditModal.test.tsx:2 头注释）。新测试照此写。
+3. **修改共用测试 helper 前，检查全部调用点及对应交互**：菜单项改成常显按钮时，区分仍在菜单内的调用，并覆盖多个分组的按钮选择；运行该测试文件验证两类调用。
+4. **测试选择器禁锚 DOM 层级和 class 名**，锚稳定 id + `data-state`（例：`WindowsEditModal.tsx:347-350` 的 `dim-${widx}-${opt.key}` + data-state）；也不用 `getByText(文案)` 断言（另一 agent 改 locale 值会与改动无关的测试失败，见 WindowsEditModal.test.tsx:2 头注释）。新测试照此写。
 
 ## 拖拽交互：Vite-only 测不到落点，列人工验收
 
