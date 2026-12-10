@@ -469,7 +469,9 @@ rpc_routes! {
 }
 
 /// SSE 心跳间隔：穿过反向代理 / NAT 时防止空闲连接被掐。
-const SSE_KEEPALIVE_SECS: u64 = 15;
+// 事件流心跳：仅本机回环连接，死连接靠断开即知；15s 心跳会让前端 WebContent
+// 每分钟无谓唤醒 4 次（验收线 0.01%/分钟下常驻周期唤醒都超线），放宽到 60s。
+const SSE_KEEPALIVE_SECS: u64 = 60;
 
 /// `/events`：每个连接一个 broadcast 订阅。事件名 = `emit` 的第一个参数，data = payload 的
 /// JSON 原文，形状与 Tauri 侧一字不差。订阅者跟不上而丢的事件直接跳过（刷新语义幂等）。

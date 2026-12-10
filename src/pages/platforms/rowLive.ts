@@ -1,7 +1,9 @@
-// 行内实时数据：冷却 / 额度窗口水位 / 限频占用（三个只读 RPC，按需拉取，20 秒刷新）。
-// 缺方法或 RPC 失败一律静默（该格渲染空态），不阻断行渲染。
+// 行内实时数据：冷却 / 额度窗口水位 / 限频占用（三个只读 RPC，按需拉取）。
+// 请求活动有 proxy-log-updated 事件（共享 listener，防抖 2s 合并突发），常驻轮询
+// 只作兜底放宽到 60 秒（20s 轮询实测占平台页可见窗口常驻 CPU；验收线 0.01%/分钟
+// 下常驻周期唤醒都超线）。缺方法或 RPC 失败一律静默（该格渲染空态），不阻断行渲染。
 import { useEffect, useState } from "react";
-import { platformApi } from "../../services/api";
+import { platformApi, onProxyLogUpdated } from "../../services/api";
 import type { PlatformHealthDetail, PlatformQuotaWindowLevel, PlatformRateOccupancy } from "../../services/api";
 
 export interface RowLive {
@@ -11,7 +13,7 @@ export interface RowLive {
 }
 
 const EMPTY: RowLive = { health: null, windows: [], occ: [] };
-const REFRESH_MS = 20000;
+const REFRESH_MS = 60000;
 
 export function useRowLive(platformId: number, needWindows: boolean, needOcc: boolean): RowLive {
   const [live, setLive] = useState<RowLive>(EMPTY);
@@ -31,7 +33,8 @@ export function useRowLive(platformId: number, needWindows: boolean, needOcc: bo
     };
     void load();
     const timer = setInterval(() => { void load(); }, REFRESH_MS);
-    return () => { alive = false; clearInterval(timer); };
+    const off = onProxyLogUpdated(() => { if (alive) void load(); }, 2000);
+    return () => { alive = false; clearInterval(timer); off(); };
   }, [platformId, needWindows, needOcc]);
   return live;
 }

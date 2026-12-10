@@ -1,14 +1,16 @@
 // 顶栏 / 侧栏共用的壳层状态：提醒数（alerts_summary）与今日首字延迟中位（stats_query 的 ttft_p50_ms）。
-// 每 30 秒刷新；取不到（传输层不可用 / 内核未起）时对应值为 undefined，由消费方显示「—」。
+// 请求活动有 proxy-log-updated 事件（防抖后拉取），常驻轮询只作兜底放宽到 60 秒
+// （30s 轮询实测占可见窗口常驻 CPU；验收线 0.01%/分钟下常驻周期唤醒都超线）。
+// 取不到（传输层不可用 / 内核未起）时对应值为 undefined，由消费方显示「—」。
 import { useEffect, useState } from "react";
-import { alertsApi, statsApi } from "../services/api";
+import { alertsApi, statsApi, onProxyLogUpdated } from "../services/api";
 
 export interface ShellStatus {
   alertCount?: number;
   ttftMedianMs?: number;
 }
 
-export function useShellStatus(intervalMs = 30000): ShellStatus {
+export function useShellStatus(intervalMs = 60000): ShellStatus {
   const [status, setStatus] = useState<ShellStatus>({});
   useEffect(() => {
     let live = true;
@@ -24,7 +26,8 @@ export function useShellStatus(intervalMs = 30000): ShellStatus {
     };
     load();
     const id = window.setInterval(load, intervalMs);
-    return () => { live = false; window.clearInterval(id); };
+    const off = onProxyLogUpdated(() => { if (live) load(); }, 2000);
+    return () => { live = false; window.clearInterval(id); off(); };
   }, [intervalMs]);
   return status;
 }

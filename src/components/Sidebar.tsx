@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { proxyApi } from "../services/api";
+import { listen, type UnlistenFn } from "../services/transport";
 import { formatUptime } from "../utils/formatters";
 
 // ── SVG Icons ──
@@ -230,8 +231,18 @@ function useProxyState() {
       } catch { /* 传输层不可用 */ }
     };
     load();
-    const id = window.setInterval(load, 15000);
-    return () => { live = false; window.clearInterval(id); };
+    // 代理启停 / 设置变更已有 tray-refresh 事件，事件驱动即时刷新；常驻轮询只作
+    // 兜底。15s 轮询实测是可见窗口 WebContent CPU 的常驻大头（验收线 0.01%/分钟
+    // 下任何常驻周期唤醒都超线），放宽到 60s。
+    let unlisten: UnlistenFn | undefined;
+    // listen 在无 EventSource 环境（测试 / 无传输层）同步抛，包 try/catch 吞掉，只剩兜底轮询。
+    try {
+      listen("tray-refresh", () => { if (live) load(); })
+        .then((f) => { if (live) unlisten = f; else f(); })
+        .catch(() => { /* 传输层不可用，只剩 60s 兜底轮询 */ });
+    } catch { /* 同上 */ }
+    const id = window.setInterval(load, 60000);
+    return () => { live = false; window.clearInterval(id); unlisten?.(); };
   }, []);
   return { running, port, startedAt };
 }
