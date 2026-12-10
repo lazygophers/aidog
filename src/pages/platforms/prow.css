@@ -10,8 +10,8 @@
   .prow2-grid.prow2-byplat { grid-template-columns: 18px 220px minmax(170px, 1fr) minmax(0, 3.7fr) 76px 118px; }
   .prow2-grid > * { min-width: 0; }
   .prow2-grid:not(.prow2-cols) { border-bottom: 1px solid var(--border); }
-  /* 额度 / 限频 / 高峰期：限频收窄到原 1/4、高峰期到原 2/3，腾出的宽度给额度（全窗口逐条显示） */
-  .prow2-metrics { display: grid; grid-template-columns: minmax(0, 2.48fr) minmax(0, 0.25fr) minmax(0, 0.667fr); column-gap: 18px; align-items: center; min-width: 0; }
+  /* 额度 / 限频 / 高峰期：限频为原 1/4 再 ×1.5、高峰期为原 2/3，余宽给额度（全窗口逐条显示） */
+  .prow2-metrics { display: grid; grid-template-columns: minmax(0, 2.355fr) minmax(0, 0.375fr) minmax(0, 0.667fr); column-gap: 18px; align-items: center; min-width: 0; }
   .prow2-m { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
   .prow2-cap { display: none; font-size: 14px; color: var(--text-tertiary); margin-bottom: 2px; }
   .prow2-cols { min-height: 0; padding-top: 4px; padding-bottom: 6px; font-size: 14px; color: var(--text-tertiary); border-bottom: 1px solid var(--border); }
