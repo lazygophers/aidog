@@ -131,14 +131,14 @@ export function QuotaCell({ items, t, refreshBtn, manualRemainingTestId }: {
         return (
           <span key={it.id} data-testid="row-quota-item" data-tier={it.id} style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
             <span style={{ display: "flex", alignItems: "baseline", gap: 6, fontSize: 14, minWidth: 0 }}>
-              <span style={{ color: "var(--text-secondary)", whiteSpace: "nowrap", flexShrink: 0 }}>{it.label}</span>
-              <span className="num" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+              <span style={{ color: "var(--text-secondary)", flexShrink: 0, maxInlineSize: "40%", overflowWrap: "anywhere" }}>{it.label}</span>
+              <span className="num" style={{ fontVariantNumeric: "tabular-nums", minWidth: 0, overflowWrap: "anywhere" }}>
                 <span style={{ color: "var(--text-tertiary)" }}>{t("platform.quotaRemainShort", "left")} </span>
                 <span data-testid={manualRemainingTestId && it.id === "manual" ? "row-manual-remaining" : undefined} style={{ color: "var(--foreground)", fontWeight: 600 }}>{it.remainText}</span>
                 {it.totalText && <span style={{ color: "var(--text-tertiary)" }}>{" / "}{it.totalText}</span>}
                 {it.resetText && <span style={{ color: "var(--text-tertiary)" }}>{" · "}{t("platform.quotaResetIn", "resets in {{v}}", { v: it.resetText })}</span>}
               </span>
-              <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4, color: col, fontWeight: 650, flexShrink: 0 }}>
+              <span style={{ marginInlineStart: "auto", display: "inline-flex", alignItems: "center", gap: 4, color: col, fontWeight: 650, flexShrink: 0 }}>
                 {it.usedPct != null && it.usedPct >= 85 && WARN_ICON}
                 <span className="num" style={{ fontVariantNumeric: "tabular-nums" }}>{it.usedPct != null ? `${it.usedPct.toFixed(0)}%` : "—"}</span>
                 {i === 0 && refreshBtn}
@@ -194,15 +194,15 @@ export function RateCell({ limits, occ, health, t }: {
     return <span style={{ fontSize: 14, color: "var(--text-tertiary)" }}>{t("platform.rateNone", "No rate limit")}</span>;
   }
   return (
-    <span data-testid="row-rate" style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+    <span className="prow2-rate" data-testid="row-rate" style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
       {rows.map((r) => {
         const pct = r.cap > 0 ? (r.used / r.cap) * 100 : 0;
         const col = pct >= 90 ? "var(--color-danger)" : pct >= 70 ? "var(--color-warning)" : RATE_BLUE;
         return (
-          <span key={r.key} style={{ display: "grid", gridTemplateColumns: "40px minmax(16px,1fr) auto", alignItems: "center", gap: 6, fontSize: 14 }}>
+          <span key={r.key} className="prow2-rate-line">
             <span style={{ color: "var(--text-tertiary)" }}>{r.label}</span>
             <Bar pct={pct} color={col} />
-            <span className="num" style={{ fontVariantNumeric: "tabular-nums", color: pct >= 70 ? col : "var(--text-secondary)", fontWeight: pct >= 70 ? 650 : 500, whiteSpace: "nowrap" }}>{r.text}</span>
+            <span className="num" style={{ fontVariantNumeric: "tabular-nums", color: pct >= 70 ? col : "var(--text-secondary)", fontWeight: pct >= 70 ? 650 : 500 }}>{r.text}</span>
           </span>
         );
       })}

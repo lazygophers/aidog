@@ -399,7 +399,7 @@ export function PlatformRow({
             <PeakCell info={peakInfo} disableDuringPeak={disableDuringPeak} t={t} /></span>
         </span>
         {/* 列 5：延迟 + 今日失败率 */}
-        <span data-testid="row-last-test" data-result={testOk == null ? "none" : testOk ? "ok" : "fail"}
+        <span className="prow2-latency" data-testid="row-last-test" data-result={testOk == null ? "none" : testOk ? "ok" : "fail"}
           style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 0, fontSize: 14, minWidth: 0 }}>
           {testing ? (
             <span style={{ color: "var(--text-tertiary)" }}>{t("status.testing", "Testing…")}</span>
@@ -415,7 +415,7 @@ export function PlatformRow({
           )}
         </span>
         {/* 列 6：开关 + 编辑 + 展开（其余操作在展开面板） */}
-        <span style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }} onClick={e => e.stopPropagation()}>
+        <span className="prow2-actions" style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }} onClick={e => e.stopPropagation()}>
           <button type="button" role="switch" aria-checked={enabled} data-testid="row-toggle" data-state={enabled ? "on" : "off"}
             title={enabled ? t("platform.disable", "Disable") : t("platform.enable", "Enable")}
             onClick={() => onToggle?.(p)}

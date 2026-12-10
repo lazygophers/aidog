@@ -337,15 +337,15 @@ export const GroupListItem = memo(function GroupListItem({
           </div>
         </div>
         {/* 右侧：今日三数（请求 / 成功率 / 占总请求 + 细进度条）+ 更多菜单 */}
-        <div style={{ flex: "0 0 auto", display: "flex", alignItems: "flex-start", gap: 6, marginLeft: "auto" }}>
-          <span data-testid="group-stats" style={{ display: "inline-flex", alignItems: "stretch", fontSize: 14 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "flex-end", gap: 6, marginInlineStart: "auto", maxWidth: "100%" }}>
+          <span data-testid="group-stats" style={{ display: "inline-flex", alignItems: "stretch", fontSize: 14, minWidth: 0 }}>
             {[
               { k: "req", label: t("group.todayRequests", "Requests today"), v: u ? formatNumber(u.today_requests) : "0", unit: "" },
               { k: "ok", label: t("group.todaySuccessRate", "Success rate today"), v: unitSplit(okPct)[0], unit: unitSplit(okPct)[1] },
               { k: "share", label: t("group.shareOfTotal", "Share of total"), v: sharePct != null ? formatPercent(sharePct, 0).replace(/%$/, "") : "—", unit: sharePct != null ? "%" : "" },
             ].map((s, i) => (
-              <span key={s.k} data-testid={"group-stat-" + s.k} style={{ display: "flex", flexDirection: "column", padding: "0 16px", borderLeft: i === 0 ? undefined : "1px solid var(--border)", minWidth: 72 }}>
-                <span style={{ color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>{s.label}</span>
+              <span key={s.k} data-testid={"group-stat-" + s.k} style={{ display: "flex", flexDirection: "column", paddingInline: 8, borderInlineStart: i === 0 ? undefined : "1px solid var(--border)", minWidth: 0 }}>
+                <span style={{ color: "var(--text-tertiary)" }}>{s.label}</span>
                 <span className="num" style={{ fontSize: 24, fontWeight: 650, fontVariantNumeric: "tabular-nums", fontFamily: "var(--font-display, inherit)", lineHeight: 1.15 }}>
                   {s.v}{s.unit && <span style={{ fontSize: 14, color: "var(--text-tertiary)", fontWeight: 500 }}>{s.unit}</span>}
                 </span>

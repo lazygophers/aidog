@@ -74,8 +74,35 @@
     .prow2-grid.prow2-byplat .prow2-cap { display: block; }
     .prow2-cols.prow2-byplat { display: none; }
   }
+  .prow2-rate { container-type: inline-size; container-name: prow2-rate; }
+  .prow2-rate-line {
+    display: grid;
+    grid-template-columns: 40px minmax(16px, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .prow2-rate-line > .num { white-space: nowrap; }
+  @container prow2-rate (max-width: 136px) {
+    .prow2-rate-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 6px; }
+    .prow2-rate-line > :nth-child(2) { order: 1; flex-basis: 100%; }
+    .prow2-rate-line > .num { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
+  }
   @container prow2 (max-width: 600px) {
+    .prow2-grid, .prow2-grid.prow2-byplat {
+      grid-template-columns: 18px minmax(0, 56px) minmax(0, 1fr);
+      column-gap: 8px;
+    }
+    :is(.prow2-grid, .prow2-grid.prow2-byplat) > .prow2-metrics { grid-column: 1 / -1; }
+    :is(.prow2-grid, .prow2-grid.prow2-byplat) > .prow2-latency {
+      grid-area: 3 / 1 / auto / 3;
+      justify-self: start;
+    }
+    :is(.prow2-grid, .prow2-grid.prow2-byplat) > .prow2-actions {
+      grid-area: 3 / 3 / auto / -1;
+    }
     .prow2-metrics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 8px; }
+    .prow2-metrics > :first-child { grid-column: 1 / -1; }
     .prow2-cards { grid-template-columns: minmax(0, 1fr); }
   }
 }
