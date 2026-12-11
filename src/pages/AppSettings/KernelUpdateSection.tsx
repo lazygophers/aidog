@@ -48,7 +48,8 @@ export function KernelUpdateSection() {
   }, []);
 
   // 空闲时 1s 轮询是纯浪费（验收线 0.01%/分钟下常驻周期唤醒都超线）：
-  // 只有更新动作进行中（busy / 重启中 / 下载安装阶段）才 1s 跟进度，空闲放宽 30s。
+  // 只有更新动作进行中（busy / 重启中 / 下载安装阶段）才 1s 跟进度，空闲放宽 5 分钟
+  // （与 useShellStatus / Sidebar 的兜底周期同档；状态非实时数据，5 分钟延迟无碍）。
   const phase = st?.phase.phase ?? "idle";
   // idle / failed / ready_to_install 是稳态，慢轮询即可；checking / downloading /
   // installing / restarting 是进行态，1s 跟进度。
@@ -56,7 +57,7 @@ export function KernelUpdateSection() {
     busy || restarting.current || ["checking", "downloading", "installing", "restarting"].includes(phase);
   useEffect(() => {
     refresh();
-    const timer = setInterval(refresh, fastPoll ? POLL_MS : 30_000);
+    const timer = setInterval(refresh, fastPoll ? POLL_MS : 300_000);
     return () => clearInterval(timer);
   }, [refresh, fastPoll]);
 

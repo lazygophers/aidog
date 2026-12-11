@@ -38,9 +38,9 @@ const setup = () => {
   h.confirm.mockResolvedValue({ restarting: true });
 };
 
-// fake timers 下 waitFor 不走时钟：统一用 act 推进一个稳态轮询周期（30s，
-// 进行态 1s 快轮询被多推 29 次无害，mock 同值返回）+ 冲掉微任务
-const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+// fake timers 下 waitFor 不走时钟：统一用 act 推进一个稳态轮询周期（5 分钟，
+// 进行态 1s 快轮询被多推 299 次无害，mock 同值返回）+ 冲掉微任务
+const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
 const flush = () => act(async () => {});
 const click = (id: string) => { fireEvent.click(screen.getByTestId(id)); return flush(); };
 

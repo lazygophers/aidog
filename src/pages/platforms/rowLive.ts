@@ -32,9 +32,19 @@ export function useRowLive(platformId: number, needWindows: boolean, needOcc: bo
       if (alive) setLive({ health, windows: Array.isArray(windows) ? windows : [], occ: Array.isArray(occ) ? occ : [] });
     };
     void load();
-    const timer = setInterval(() => { void load(); }, REFRESH_MS);
+    // 页面隐藏时连定时器一起停（load 的 hidden 早退省的是 RPC，省不掉 JS 醒来），
+    // 恢复可见立即补拉一次再续，照 Stats.tsx 的 visibilitychange 形态。
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = () => { if (!timer) timer = setInterval(() => { void load(); }, REFRESH_MS); };
+    const stop = () => { if (timer) { clearInterval(timer); timer = undefined; } };
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else { void load(); start(); }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    if (!document.hidden) start();
     const off = onProxyLogUpdated(() => { if (alive) void load(); }, 2000);
-    return () => { alive = false; clearInterval(timer); off(); };
+    return () => { alive = false; stop(); document.removeEventListener("visibilitychange", onVisibility); off(); };
   }, [platformId, needWindows, needOcc]);
   return live;
 }
