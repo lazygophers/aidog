@@ -526,9 +526,12 @@ fn emit_log_events(
     aidog_ctx::emit("proxy-log-updated", platform_id.into());
     aidog_ctx::emit_unit("tray-refresh");
     // 会话级终态事件（统一 WS 通道 `sessions` topic，/api/events SSE 同广播源可见）。
-    // session_key 为空的行（未派生会话）不发。与上面两个事件同一处调用，
-    // 频次口径不变（每终态请求 1-2 次），broadcast send 非阻塞，不改热路径时序。
-    if let Some(payload) = log.and_then(|l| session_event_payload(l, final_cost)) {
+    // session_key 为空的行（未派生会话）不发；工作台停用时也不发（会话功能随插件停）。
+    // 与上面两个事件同一处调用，频次口径不变（每终态请求 1-2 次），broadcast send
+    // 非阻塞，不改热路径时序。
+    if let Some(payload) = log.and_then(|l| session_event_payload(l, final_cost))
+        && futures::executor::block_on(crate::workbench::enabled(&_state.db))
+    {
         aidog_ctx::emit("sessions", payload);
     }
 }

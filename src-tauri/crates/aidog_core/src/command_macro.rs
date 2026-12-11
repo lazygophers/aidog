@@ -32,6 +32,7 @@ macro_rules! tauri_command {
         #[tracing::instrument(skip_all, fields(trace_id = %$crate::logging::new_trace_id()))]
         pub async fn $name($($arg: $ty),*) -> Result<$ret, String> {
             tracing::debug!(command = stringify!($name), "command invoked");
+            $crate::workbench::check_command(stringify!($name)).await?;
             let __result: Result<$ret, String> = (async move $body).await;
             if let Err(ref __e) = __result {
                 tracing::error!(command = stringify!($name), error = %__e, "command failed");

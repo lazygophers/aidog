@@ -20,6 +20,7 @@ vi.mock("./services/transport", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./services/transport")>();
   return {
     ...actual,
+    invoke: vi.fn((cmd: string, args?: Record<string, unknown>) => cmd === "workbench_enabled_get" ? Promise.resolve(true) : actual.invoke(cmd, args)),
     listen: vi.fn(async (evt: string, cb: (e: { payload: unknown }) => void) => {
       h.listenHandlers[evt] = cb;
       return () => {};
@@ -81,6 +82,16 @@ function renderApp(initial: string[], index = initial.length - 1) {
   );
   return router;
 }
+
+it("停用工作台时深链不可达，重新启用后恢复", async () => {
+  renderApp(["/mcp"]);
+  await screen.findByTestId("page-stub-mcp");
+  act(() => h.listenHandlers["workbench-enabled-changed"]({ payload: false }));
+  await screen.findByTestId("page-stub-platform-plugins");
+  expect(screen.queryByTestId("page-stub-mcp")).toBeNull();
+  act(() => h.listenHandlers["workbench-enabled-changed"]({ payload: true }));
+  await screen.findByTestId("page-stub-mcp");
+});
 
 afterEach(() => {
   cleanup();

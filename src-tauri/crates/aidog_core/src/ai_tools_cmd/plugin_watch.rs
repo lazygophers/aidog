@@ -64,6 +64,14 @@ fn create_watcher(on_change: impl Fn() + Send + 'static) -> Result<RecommendedWa
     .map_err(|e| format!("initialize Claude plugin watcher: {e}"))
 }
 
+pub(crate) fn stop_plugins_watcher() {
+    if let Some(watcher) = WATCHER.get()
+        && let Ok(mut state) = watcher.lock()
+    {
+        *state = None;
+    }
+}
+
 /// Start and extend the process watcher. It watches only Claude settings and the current project.
 pub fn ensure_plugins_watcher(project: Option<&Path>) -> Result<(), String> {
     let paths = watch_paths(project)?;

@@ -4863,6 +4863,29 @@
         }
       ],
       "returns": "()"
+    },
+    {
+      "name": "workbench_enabled_get",
+      "category": "workbench",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "workbench_enabled_set",
+      "category": "workbench",
+      "kind": "mutating",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [
+        {
+          "name": "enabled",
+          "type": "bool"
+        }
+      ],
+      "returns": "()"
     }
   ]
 }

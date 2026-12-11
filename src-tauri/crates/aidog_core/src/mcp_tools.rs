@@ -86,8 +86,8 @@ crate::tauri_command! {
     /// 读时迁移旧形状并回写，返回值永远是新形状（无记录 → 默认值，不报错）。
     /// 写路径仍走通用 `settings_set` 读-改-写；key 字段经管理接口由 `secret_fields`
     /// 按 `keys` 后缀脱敏，桌面 IPC 不脱敏（与 `settings_get` 同口径）。
-    pub async fn mcp_tools_settings_get() -> McpToolsSettings {
-        load_mcp_tools_settings(aidog_ctx::db()).await
+    pub async fn mcp_tools_settings_get() -> Result<McpToolsSettings, String> {
+        Ok(load_mcp_tools_settings(aidog_ctx::db()).await)
     }
 }
 

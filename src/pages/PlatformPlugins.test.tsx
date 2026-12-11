@@ -26,6 +26,17 @@ vi.mock("../services/api/sideload", async (importOriginal) => ({
 
 import { PlatformPlugins } from "./PlatformPlugins";
 
+// 内置工作台开关测试：截获 workbench_enabled_set / _get。
+const workbench = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
+vi.mock("../services/transport", () => ({
+  invoke: vi.fn((cmd: string, args?: Record<string, unknown>) => {
+    if (cmd === "workbench_enabled_get") return workbench.get();
+    if (cmd === "workbench_enabled_set") return workbench.set(args?.enabled);
+    return Promise.reject(new Error(`unexpected invoke ${cmd}`));
+  }),
+  listen: vi.fn(async () => () => {}),
+}));
+
 const MARKETS = [
   { id: "official", index_url: "https://example.test/official.json", builtin: true, name: null, description: null, key_source: "official", plugin_count: 2, error: null },
   { id: "m1abc", index_url: "https://third.test/index.json", builtin: false, name: { "zh-Hans": "第三方", "en-US": "Third" }, description: null, key_source: "none", plugin_count: 1, error: null },
@@ -49,6 +60,8 @@ const renderAt = (path: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  workbench.get.mockResolvedValue(true);
+  workbench.set.mockResolvedValue(undefined);
   market.list.mockResolvedValue(MARKETS);
   market.catalogAll.mockResolvedValue({ rows: ROWS, errors: [{ market_id: "m1abc", message: "boom" }] });
   market.plugins.mockImplementation(async (id: string) => ROWS.filter((r) => r.market_id === id));
@@ -69,6 +82,28 @@ const tabTrigger = async (id: string) => {
 };
 
 describe("PlatformPlugins 路由", () => {
+  it("内置工作台行：只有开关无卸载，切换调 workbench_enabled_set 并回读对齐", async () => {
+    workbench.get.mockResolvedValue(true);
+    workbench.set.mockResolvedValue(undefined);
+    render(
+      <MemoryRouter initialEntries={["/platform-plugins"]}>
+        <Probe />
+        <PlatformPlugins workbenchEnabled={true} onWorkbenchChanged={() => {}} />
+      </MemoryRouter>,
+    );
+    const row = await screen.findByTestId("workbench-plugin");
+    // 本文件不初始化 i18n，断言文案键而非译文。
+    expect(row).toHaveTextContent("nav.section.workbench");
+    expect(row).toHaveTextContent("plugins.sourceBuiltin");
+    const sw = screen.getByTestId("workbench-plugin-enabled");
+    expect(sw.getAttribute("data-state")).toBe("checked");
+    expect(row.querySelectorAll("button")).toHaveLength(1);
+    fireEvent.click(sw);
+    await waitFor(() => expect(workbench.set).toHaveBeenCalledWith(false));
+    // set 成功后回读一次对齐（SSE 丢事件兜底）；初始态由 prop 传入，不再另发 get。
+    await waitFor(() => expect(workbench.get).toHaveBeenCalledTimes(1));
+  });
+
   it("无 tab 段 replace 到 installed", async () => {
     renderAt("/platform-plugins");
     await waitFor(() => expect(loc()).toBe("/platform-plugins/installed"));

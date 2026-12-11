@@ -7,6 +7,11 @@ const INSIGHT = "nav.section.insight";
 const WORKBENCH = "nav.section.workbench";
 const SETTINGS_ABOUT = "nav.section.settingsAbout";
 
+export const WORKBENCH_IDS = new Set([
+  "sessions", "skills", "mcp", "subagents", "variables", "plugins", "tools",
+  "tool-log", "client-usage", "settings/client_usage",
+]);
+
 export const BASE_NAV: NavItem[] = [
   { id: "home", icon: "home", labelKey: "nav.home" },
   { id: "platforms", icon: "platforms", labelKey: "nav.platforms", section: ROUTING },

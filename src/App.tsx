@@ -1,11 +1,12 @@
-import { useState, useEffect, useTransition, lazy, Suspense } from "react";
+import { useState, useEffect, useTransition, useRef, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "./services/transport";
 import { isTauri } from "./services/platform";
 import { PathPickerHost } from "./components/shared/PathPickerHost";
 import { ErrorBoundary } from "./components/shared/ErrorBoundary";
 import { Sidebar, type NavContext } from "./components/Sidebar";
-import { BASE_NAV, NAV_IDS, NAV_ALIASES } from "./navItems";
+import { BASE_NAV, NAV_IDS, NAV_ALIASES, WORKBENCH_IDS } from "./navItems";
+import { invoke } from "./services/transport";
 import { CommandPalette } from "./components/CommandPalette";
 import { Topbar } from "./components/Topbar";
 import { useShellStatus } from "./utils/useShellStatus";
@@ -64,6 +65,19 @@ function App() {
   // G3 全局骨架：⌘K 命令面板（设计稿顶栏 kbd）。
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [notifEnabled, setNotifEnabled] = useState(true);
+  const [workbenchEnabled, setWorkbenchEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    let changed = false;
+    const subscription = listen<boolean>("workbench-enabled-changed", (event) => {
+      changed = true;
+      if (live) setWorkbenchEnabled(event.payload);
+    });
+    void subscription.then(() => invoke<boolean>("workbench_enabled_get"))
+      .then((enabled) => { if (live && !changed) setWorkbenchEnabled(enabled); })
+      .catch(console.error);
+    return () => { live = false; void subscription.then((unlisten) => unlisten()).catch(console.error); };
+  }, []);
   const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null);
   const [, startTransition] = useTransition();
 
@@ -94,11 +108,16 @@ function App() {
   // 这里在 dispatch 同时把 payload 缓存到 window.__aidogDeepLink[entity]，目标页 mount 时
   // 取一次消费（删 key 防重复）；并对 platform entity 主动 setActiveNav("platforms") 触发挂载。
   // ponytail: per-entity 缓存对象（非队列），单条 last-write-wins，deep-link 不要求保序。
+  // 深链监听只挂一次；停用态经 ref 读最新值，避免重挂监听后旧 handler 里的缓存payload丢失。
+  const workbenchRef = useRef(workbenchEnabled);
+  workbenchRef.current = workbenchEnabled;
   useEffect(() => {
     const unlistenPromise = listen<{ entity: string; action: string; data: string }>(
       "aidog-deep-link",
       (e) => {
         const { entity, action, data } = e.payload;
+        // 工作台停用时 mcp / skill 深链直接丢弃：不缓存、不分发、不跳页（功能随插件停用）。
+        if (!workbenchRef.current && (entity === "mcp" || entity === "skill")) return;
         const w = window as unknown as { __aidogDeepLink?: Record<string, { action: string; data: string }> };
         if (!w.__aidogDeepLink) w.__aidogDeepLink = {};
         w.__aidogDeepLink[entity] = { action, data };
@@ -176,12 +195,20 @@ function App() {
   const shell = useShellStatus();
   const navItems = BASE_NAV.filter(n => {
     if (!notifEnabled && n.id === "notifications") return false;
+    if (!workbenchEnabled && WORKBENCH_IDS.has(n.id)) return false;
     return true;
-  }).map(n => (n.id === "platforms" && shell.alertCount ? { ...n, badge: shell.alertCount } : n));
+  }).map(n => {
+    if (n.id === "platforms" && shell.alertCount) return { ...n, badge: shell.alertCount };
+    if (!workbenchEnabled && n.children) {
+      return { ...n, children: n.children.filter(child => !WORKBENCH_IDS.has(child.id)) };
+    }
+    return n;
+  });
 
   // 保留子页后缀（如 "settings/claude"），Sidebar 靠它高亮二级菜单项。
   const resolvedNav =
     activeNav === "notifications" && !notifEnabled ? "platforms"
+    : !workbenchEnabled && (WORKBENCH_IDS.has(activeNav) || WORKBENCH_IDS.has(activeNav.split("/")[0])) ? "platform-plugins"
     : activeNav;
   const effectiveNav = resolvedNav.split("/")[0];
   // settings 子页：activeNav 形如 "settings/system"；裸 "settings" 回退 system。
@@ -261,7 +288,7 @@ function App() {
             {effectiveNav === "context-compress" && <ContextCompress />}
             {effectiveNav === "variables" && <Variables />}
             {effectiveNav === "plugins" && <Plugins />}
-            {effectiveNav === "platform-plugins" && <PlatformPlugins />}
+            {effectiveNav === "platform-plugins" && <PlatformPlugins workbenchEnabled={workbenchEnabled} onWorkbenchChanged={setWorkbenchEnabled} />}
             {effectiveNav === "middleware" && <MiddlewareSettingsTab />}
             {effectiveNav === "about" && <About />}
               </>

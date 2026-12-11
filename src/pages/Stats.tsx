@@ -42,7 +42,7 @@ import {
 import { DonutChart, LineChart, HourHeatmap, DimensionHeatmap, GaugeChart, ScatterChart, bucketMs, formatTimeTick, seriesColor, type GaugeTrendPoint } from "@/components/charts";
 import type { ChartConfig } from "@/components/ui/chart";
 import { useDisplayCurrency } from "../utils/displayCurrency";
-import { subscribeTopic, type WsStatus } from "../services/transport";
+import { invoke, listen, subscribeTopic, type WsStatus } from "../services/transport";
 import { usePageTab } from "../utils/pageTabs";
 
 // 桶解析已收编公共层（charts/ticks.ts）；re-export 维持 Stats.test.ts 既有导入路径。
@@ -336,6 +336,21 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
   const pageTab = usePageTab("stats");
   const activeTab = pageTab.tab as StatsTab;
   const setActiveTab = (id: StatsTab) => pageTab.setTab(id);
+  // 工作台停用时隐藏「会话」tab（会话功能随内置插件停用）。
+  const [workbenchEnabled, setWorkbenchEnabled] = useState(true);
+  useEffect(() => {
+    let live = true;
+    invoke<boolean>("workbench_enabled_get")
+      .then((enabled) => { if (live) setWorkbenchEnabled(enabled); })
+      .catch(() => {});
+    const unPromise = listen<boolean>("workbench-enabled-changed", (e) => { if (live) setWorkbenchEnabled(e.payload); });
+    return () => { live = false; void unPromise.then((un) => un()).catch(() => {}); };
+  }, []);
+  const tabs = TABS.filter(({ id }) => id !== "sessions" || workbenchEnabled);
+  // 停用时落在 sessions 深链 → 回默认 tab。
+  useEffect(() => {
+    if (!workbenchEnabled && activeTab === "sessions") setActiveTab("trend");
+  }, [workbenchEnabled, activeTab, setActiveTab]);
   // 时间序列 tab 视图切换（#39 批次二）：多序列时折线 / 堆叠面积两态
   const [trendStacked, setTrendStacked] = useState(true);
   // 密度 tab 按需 hourly 桶（主查询粒度可能是 daily，无小时信息可用）
@@ -778,7 +793,7 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
               label={t("page.stats", "Usage Statistics")}
               value={activeTab}
               onChange={setActiveTab}
-              options={TABS.map(({ id, key }) => ({ id, label: t(key) }))}
+              options={tabs.map(({ id, key }) => ({ id, label: t(key) }))}
             />
           </div>
 

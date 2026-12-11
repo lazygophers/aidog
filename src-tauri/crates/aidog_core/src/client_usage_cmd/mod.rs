@@ -60,6 +60,9 @@ pub struct ClientUsageConsent {
 
 /// 读同意开关（缺省全关、未询问）。
 pub async fn load_consent(db: &aidog_db::Db) -> ClientUsageConsent {
+    if !crate::workbench::enabled(db).await {
+        return ClientUsageConsent::default();
+    }
     aidog_db::get_setting(db, "client_usage", "client_usage_consent")
         .await
         .ok()
@@ -117,8 +120,8 @@ pub(crate) async fn cached_consent(db: &aidog_db::Db) -> ClientUsageConsent {
     c
 }
 
-/// consent 写库成功后调用：下一拍即读到新值。
-async fn invalidate_consent_cache() {
+/// 同意设置或工作台开关写库后调用。
+pub(crate) async fn invalidate_consent_cache() {
     *consent_cache_slot().lock().await = None;
 }
 

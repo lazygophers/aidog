@@ -32,6 +32,9 @@ pub async fn run_tool(
     args: &Value,
     settings: &McpToolsSettings,
 ) -> Result<String, String> {
+    if !crate::workbench::enabled(ctx.db).await {
+        return Err(crate::workbench::DISABLED.into());
+    }
     use aidog_search as search;
     let started = std::time::Instant::now();
     let mut engines: Vec<search::EngineReport> = Vec::new();
@@ -74,6 +77,9 @@ pub async fn run_web_search_hits(
     settings: &McpToolsSettings,
     keep: impl Fn(&aidog_search::SearchHit) -> bool,
 ) -> Result<Vec<aidog_search::SearchHit>, String> {
+    if !crate::workbench::enabled(ctx.db).await {
+        return Err(crate::workbench::DISABLED.into());
+    }
     use aidog_search as search;
     let started = std::time::Instant::now();
     let o = search::web_search_detailed(&settings.search, query, None, &search::SearchEnv::default()).await;

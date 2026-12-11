@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, Bot, ChevronRight, Code2, LayoutGrid, Plug, Route, SlidersHorizontal, Sparkles, Terminal, Upload, User, BarChart3, PanelTop } from "lucide-react";
-import { BASE_NAV } from "../../navItems";
+import { BASE_NAV, WORKBENCH_IDS } from "../../navItems";
+import { invoke, listen } from "../../services/transport";
 import { clientUsageApi } from "../../services/api/clientUsage";
 import { backupApi, kernelApi, notificationApi, popoverConfigApi, proxyApi, schedulingApi, settingsApi, settingsPresetApi, trayConfigApi } from "../../services/api";
 import { planPresetLoad } from "../../services/preset-select";
@@ -32,8 +33,17 @@ const CLIENT_TOTAL = 4;
 /** 设置总览：四个小标题下的页面入口，每项一行实时摘要；顶部是需要留意的几条状态。读不到的项回落静态说明。 */
 export function SettingsOverview({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const { t } = useTranslation();
-  const kids = BASE_NAV.find((n) => n.id === "settings")?.children ?? [];
+  const [workbench, setWorkbench] = useState(true);
   const [live, setLive] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let mounted = true;
+    invoke<boolean>("workbench_enabled_get").then((enabled) => { if (mounted) setWorkbench(enabled); }).catch(() => {});
+    const un = listen<boolean>("workbench-enabled-changed", (e) => { if (mounted) setWorkbench(e.payload); });
+    return () => { mounted = false; void un.then((f) => f()).catch(() => {}); };
+  }, []);
+  const kids = (BASE_NAV.find((n) => n.id === "settings")?.children ?? []).filter(
+    (c) => workbench || !WORKBENCH_IDS.has(c.id),
+  );
   const [noToken, setNoToken] = useState(false);
   const [claudeDiff, setClaudeDiff] = useState(0);
   const [backup, setBackup] = useState<{ ok: boolean; at: number } | null>(null);
@@ -56,6 +66,7 @@ export function SettingsOverview({ onNavigate }: { onNavigate?: (id: string) => 
       } catch { /* 同上 */ }
     })();
     (async () => {
+      if (!workbench) return;
       try {
         const c = await clientUsageApi.consentGet();
         put("client_usage", t("st.ov.clientUsageLive", "{{total}} clients · {{n}} authorized", { total: CLIENT_TOTAL, n: Object.values(c?.enabled ?? {}).filter(Boolean).length }));
@@ -106,7 +117,7 @@ export function SettingsOverview({ onNavigate }: { onNavigate?: (id: string) => 
       } catch { /* 同上 */ }
     })();
     return () => { alive = false; };
-  }, [t]);
+  }, [t, workbench]);
 
   const summary = (tab: string): string => live[tab] ?? t(`st.ov.${tab}`);
 

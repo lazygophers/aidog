@@ -62,7 +62,12 @@ pub async fn collect(db: &Db, scopes: &[String]) -> Result<Payload, String> {
 
     if scope_set.contains(super::SCOPE_SETTING) {
         let rows = aidog_db::list_all_settings_raw(db).await?;
-        payload.setting = rows.into_iter().map(|(s, k, v)| [s, k, v]).collect();
+        payload.setting = rows
+            .into_iter()
+            // 内置工作台开关随程序走，不进备份：恢复旧包不得翻转开关（workbench_enabled_set 同语义）。
+            .filter(|(s, k, _)| !(s == "global" && k == "workbench_enabled"))
+            .map(|(s, k, v)| [s, k, v])
+            .collect();
     }
 
     if scope_set.contains(super::SCOPE_CODEX) {

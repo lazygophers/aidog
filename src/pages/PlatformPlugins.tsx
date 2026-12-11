@@ -2,6 +2,8 @@
 // （/platform-plugins/<tab>[/<包 id 或市场 id>]）；页头「添加插件市场」「从本地导入」两个按钮，「刷新」强制重读市场清单。
 // 版面照 J3 扩展与工作台稿：页头 + 分段 tab + 四格读数条 + 细线表格。页根按语言设 dir，阿拉伯语下整页镜像。
 import { useCallback, useEffect, useState } from "react";
+import { Switch } from "../components/ui/switch";
+import { invoke } from "../services/transport";
 import { useTranslation } from "react-i18next";
 import { InsightPage, PageHead, Readouts, Seg } from "../components/stats/insight";
 import { pluginMarketApi } from "../services/api/pluginMarket";
@@ -34,7 +36,7 @@ function usePluginStats(reloadKey: number) {
   return { packages, updates, auto };
 }
 
-export function PlatformPlugins() {
+export function PlatformPlugins({ workbenchEnabled = null, onWorkbenchChanged }: { workbenchEnabled?: boolean | null; onWorkbenchChanged?: (enabled: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const u = useUnits();
   const { tab, sub, setTab } = usePageTab("platform-plugins");
@@ -43,6 +45,20 @@ export function PlatformPlugins() {
   const [reloadKey, setReloadKey] = useState(0);
   const bump = useCallback(() => setReloadKey((k) => k + 1), []);
   const [refreshing, setRefreshing] = useState(false);
+  const [workbenchBusy, setWorkbenchBusy] = useState(false);
+  const [workbenchError, setWorkbenchError] = useState("");
+  const setWorkbench = async (enabled: boolean) => {
+    setWorkbenchBusy(true);
+    setWorkbenchError("");
+    try {
+      await invoke<void>("workbench_enabled_set", { enabled });
+      // SSE 丢过广播时本窗口不会收到事件：写成功后回读对齐，不等广播。
+      const actual = await invoke<boolean>("workbench_enabled_get").catch(() => enabled);
+      onWorkbenchChanged?.(actual);
+    }
+    catch (error) { setWorkbenchError(String(error)); }
+    finally { setWorkbenchBusy(false); }
+  };
   const { packages, updates, auto } = usePluginStats(reloadKey);
   // 旧网址 /catalog 并入插件市场 tab。
   const view = tab === "installed" ? "installed" : "markets";
@@ -81,7 +97,7 @@ export function PlatformPlugins() {
             value={view}
             onChange={(v) => setTab(v)}
             options={[
-              { id: "installed", label: <>{t("plugins.tab.installed")} <span className="num">{packages.length}</span></>, testId: "plugins-tab-installed" },
+              { id: "installed", label: <>{t("plugins.tab.installed")} <span className="num">{packages.length + 1}</span></>, testId: "plugins-tab-installed" },
               { id: "markets", label: t("plugins.tab.markets"), testId: "plugins-tab-markets" },
             ]}
           />
@@ -90,7 +106,7 @@ export function PlatformPlugins() {
           <Readouts
             testId="plugins-readouts"
             items={[
-              { key: "installed", label: t("plugins.ro.installed"), value: packages.length, unit: u.item, sub: t("plugins.ro.installedSub", { builtin: bySource("builtin"), market: marketPkgs, sideload: bySource("sideload") }) },
+              { key: "installed", label: t("plugins.ro.installed"), value: packages.length + 1, unit: u.item, sub: t("plugins.ro.installedSub", { builtin: bySource("builtin") + 1, market: marketPkgs, sideload: bySource("sideload") }) },
               { key: "platforms", label: t("plugins.ro.platforms"), value: platformCodes.size, unit: u.item, sub: t("plugins.ro.platformsSub") },
               { key: "updates", label: t("plugins.ro.updates"), value: updates, unit: u.item, sub: t("plugins.ro.updatesSub") },
               { key: "auto", label: t("plugins.ro.auto"), value: `${auto} / ${marketPkgs}`, unit: t("plugins.ro.autoUnit", ""), display: true, sub: t("plugins.ro.autoSub") },
@@ -99,6 +115,14 @@ export function PlatformPlugins() {
         )}
         <div className="ins-s2">
           {view === "installed" ? (
+            <>
+            {!detailing && <div className="flex items-center justify-between gap-4 p-4" data-testid="workbench-plugin">
+              <div><strong>{t("nav.section.workbench")}</strong> <span>{t("plugins.sourceBuiltin")}</span></div>
+              <Switch checked={workbenchEnabled === true} disabled={workbenchEnabled === null || workbenchBusy}
+                aria-label={t("plugins.pkgToggleLabel", { id: t("nav.section.workbench") })}
+                data-testid="workbench-plugin-enabled" onCheckedChange={(v) => void setWorkbench(v)} />
+              {workbenchError && <span role="alert">{workbenchError}</span>}
+            </div>}
             <PluginPackages
               reloadKey={reloadKey}
               detailId={tab === "installed" ? sub : undefined}
@@ -106,6 +130,7 @@ export function PlatformPlugins() {
               onBack={() => setTab("installed")}
               onOpenMarket={(id) => setTab("markets", id)}
             />
+            </>
           ) : (
             <>
               <MarketsTab

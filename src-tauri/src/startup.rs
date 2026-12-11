@@ -339,6 +339,8 @@ pub fn run() {
             crate::update_relaunch::update_begin_drain,
             crate::update_relaunch::update_abort_drain,
             crate::update_relaunch::update_relaunch_when_drained,
+            aidog_core::workbench::workbench_enabled_get,
+            aidog_core::workbench::workbench_enabled_set,
             // CC / Codex integration toggles
             aidog_core::ai_tools_cmd::coding_tools::coding_tools_settings_get,
             aidog_core::ai_tools_cmd::coding_tools::coding_tools_settings_set,

@@ -12,6 +12,7 @@ crate::tauri_command! {
     pub async fn settings_get(scope: String, key: String) -> Result<Option<serde_json::Value>, String> {
     let db = aidog_ctx::db();
         tracing::debug!(command = "settings_get", scope = %scope, key = %key, "command invoked");
+        crate::workbench::check_setting(db, &scope, &key, false).await?;
         db::get_setting(db, &scope, &key).await
     }
 }
@@ -20,6 +21,7 @@ crate::tauri_command! {
     pub async fn settings_set(input: SetSettingInput) -> Result<(), String> {
     let db = aidog_ctx::db();
         tracing::debug!(command = "settings_set", scope = %input.scope, key = %input.key, "command invoked");
+        crate::workbench::check_setting(db, &input.scope, &input.key, true).await?;
         // 值没变（前端启动 / 重复写同一语言）不重画托盘。
         let locale_changed = input.scope == "app"
             && input.key == "locale"
@@ -42,6 +44,7 @@ crate::tauri_command! {
     pub async fn settings_delete(scope: String, key: String) -> Result<(), String> {
     let db = aidog_ctx::db();
         tracing::debug!(command = "settings_delete", scope = %scope, key = %key, "command invoked");
+        crate::workbench::check_setting(db, &scope, &key, true).await?;
         db::delete_setting(db, &scope, &key).await
     }
 }

@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Check, Info, Search } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { BASE_NAV } from "../../navItems";
+import { BASE_NAV, WORKBENCH_IDS } from "../../navItems";
+import { invoke, listen } from "../../services/transport";
 import { Ico, Seg } from "../stats/insight";
 import "../stats/insight.css";
 import "./st.css";
@@ -13,8 +14,11 @@ const ShellCtx = createContext<{ eyebrow: string }>({ eyebrow: "" });
 
 export interface StAnchor { id: string; title: string }
 
-function settingsChildren() {
-  return BASE_NAV.find((n) => n.id === "settings")?.children ?? [];
+function settingsChildren(enabled: boolean) {
+  // 工作台停用时隐藏「客户端用量」设置项（与 App 侧栏过滤同一 WORKBENCH_IDS）。
+  return (BASE_NAV.find((n) => n.id === "settings")?.children ?? []).filter(
+    (c) => enabled || !WORKBENCH_IDS.has(c.id),
+  );
 }
 
 /** 设置外壳：左侧二级导航（搜索 + 总览 + 四个小标题 + 当前页锚点）+ 右侧内容列。 */
@@ -25,7 +29,14 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
   const [anchors, setAnchors] = useState<StAnchor[]>([]);
   const [active, setActive] = useState("");
   const [q, setQ] = useState("");
-  const kids = useMemo(() => settingsChildren(), []);
+  const [workbench, setWorkbench] = useState(true);
+  useEffect(() => {
+    let live = true;
+    void invoke<boolean>("workbench_enabled_get").then((enabled) => { if (live) setWorkbench(enabled); }).catch(() => {});
+    const un = listen<boolean>("workbench-enabled-changed", (e) => { if (live) setWorkbench(e.payload); });
+    return () => { live = false; void un.then((f) => f()).catch(() => {}); };
+  }, []);
+  const kids = useMemo(() => settingsChildren(workbench), [workbench]);
   const cur = kids.find((c) => c.id === `settings/${tab}`);
   const eyebrow = cur ? `${t("nav.settings")} · ${t(cur.group)}` : t("nav.section.settingsAbout");
 

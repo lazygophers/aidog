@@ -346,6 +346,8 @@ rpc_routes! {
     readonly aidog_core::system_cmd::overview::settings_overview,
     readonly aidog_core::system_cmd::overview::update_settings_get,
     mutating aidog_core::system_cmd::auto_update::set_auto_update_enabled,
+    readonly aidog_core::workbench::workbench_enabled_get,
+    mutating aidog_core::workbench::workbench_enabled_set,
     readonly aidog_core::ai_tools_cmd::coding_tools::coding_tools_settings_get,
     mutating aidog_core::ai_tools_cmd::coding_tools::coding_tools_settings_set,
     readonly aidog_core::ai_tools_cmd::subagents::subagents_list,
