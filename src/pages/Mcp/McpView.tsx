@@ -3,14 +3,11 @@ import type { McpData } from "./useMcpData";
 import { TransportBadge } from "./primitives";
 import { ClipboardPaste, Plus, RefreshCw, ScanSearch } from "lucide-react";
 import { AgentChip, HBtn, MoreMenu, useUnits } from "./wb";
-import { AGENTS, agentSupported, cmdSummary, descFor } from "./constants";
+import { AGENTS, AGENT_ICONS, agentSupported, cmdSummary, descFor } from "./constants";
 import { InsightPage, PageHead, Readouts, SectionHead, TableWrap, Tag } from "@/components/stats/insight";
 import { PiUnsupportedNote } from "@/components/shared";
 import { formatRelativeTime } from "../../utils/formatters";
 import { usePluginOrigins, PluginOriginBadge } from "@/components/PluginOrigin";
-
-/** 客户端缩写（设计稿芯片）。 */
-const AGENT_CODE: Record<string, string> = { "claude-code": "CC", codex: "CX", "gemini-cli": "GM", opencode: "OC", jetbrains: "JB" };
 
 /**
  * 主列表视图（J3 扩展与工作台稿）：页头 + 读数条 + 服务器细线表格 + 推荐清单。
@@ -118,7 +115,7 @@ export function McpView({ d }: { d: McpData }) {
                             return (
                               <AgentChip
                                 key={agent}
-                                code={AGENT_CODE[agent]}
+                                icon={AGENT_ICONS[agent]}
                                 on={on}
                                 disabled={!supported}
                                 busy={busyKey === `${srv.name}::${agent}`}

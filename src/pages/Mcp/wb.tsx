@@ -36,9 +36,9 @@ export function HBtn({ icon: Icon, primary, children, ...rest }: ButtonHTMLAttri
   );
 }
 
-/** 客户端缩写芯片（CC / CX / GM / OC）。on=已启用（实心点），off=空心点；supported=false 时置灰不可点。 */
-export function AgentChip({ code, on, disabled, title, busy, onClick, testId }: {
-  code: string; on: boolean; disabled?: boolean; title?: string; busy?: boolean; onClick?: () => void; testId?: string;
+/** 客户端芯片：icon 传 logo 图显示 logo，否则显示 code 缩写。on=已启用（实心点），off=空心点；supported=false 时置灰不可点。 */
+export function AgentChip({ code, icon, on, disabled, title, busy, onClick, testId }: {
+  code?: string; icon?: string; on: boolean; disabled?: boolean; title?: string; busy?: boolean; onClick?: () => void; testId?: string;
 }) {
   return (
     <button
@@ -50,7 +50,7 @@ export function AgentChip({ code, on, disabled, title, busy, onClick, testId }: 
       onClick={onClick}
       data-testid={testId}
       data-state={on ? "on" : "off"}
-    ><i />{code}</button>
+    ><i />{icon ? <img src={icon} alt="" style={{ width: 14, height: 14, objectFit: "contain" }} /> : code}</button>
   );
 }
 
