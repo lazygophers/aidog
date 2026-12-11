@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { SearchSource, SearchSourceStat, SearxInstance } from "../../services/api/search";
 import { SortableList } from "../../components/SortableList";
 import { Switch } from "../../components/ui/switch";
-import { SectionHead, Tag } from "../../components/stats/insight";
+import { SectionHead, Seg, Tag } from "../../components/stats/insight";
 import { isImeComposing } from "../../utils/ime";
 import type { ToolsCard, ToolsCardId } from "./useToolsCard";
 import { FlowSvg } from "./FlowSvg";
@@ -264,10 +264,10 @@ export function SearchCard({ card, sourceList, sourceStats, keyedIds, searx, rev
         <div className="l">
           <div className="tl-modebar">
             <span className="tl-lbl">{t("tools.mode.label")}</span>
-            <div className="ins-seg" role="group" aria-label={t("tools.mode.label")}>
-              <button type="button" data-testid="tools-mode-sequential" data-state={search.mode === "sequential" ? "active" : "inactive"} aria-pressed={search.mode === "sequential"} onClick={() => setMode("sequential")}>{t("tools.mode.sequential")}</button>
-              <button type="button" data-testid="tools-mode-parallel" data-state={search.mode === "parallel" ? "active" : "inactive"} aria-pressed={search.mode === "parallel"} onClick={() => setMode("parallel")}>{t("tools.mode.parallel")}</button>
-            </div>
+            <Seg value={search.mode} onChange={setMode} label={t("tools.mode.label")} options={[
+              { id: "sequential", label: t("tools.mode.sequential"), testId: "tools-mode-sequential" },
+              { id: "parallel", label: t("tools.mode.parallel"), testId: "tools-mode-parallel" },
+            ]} />
             <span className="tl-hint">{search.mode === "sequential" ? t("tools.mode.sequentialHint") : t("tools.mode.parallelHint")}</span>
           </div>
           {search.mode === "parallel" && keyedCount > 0 && (

@@ -78,11 +78,11 @@ export function PageHead({ title, sub, children, titleTestId, subTestId }: { tit
 export interface SegOption<T extends string> { id: T; label: ReactNode; testId?: string }
 
 /** 分段控件：role=tablist 时用 tab 语义（aria-selected），否则用 aria-pressed 的按钮组。 */
-export function Seg<T extends string>({ value, options, onChange, label, tabs }: {
-  value: T; options: SegOption<T>[]; onChange: (v: T) => void; label?: string; tabs?: boolean;
+export function Seg<T extends string>({ value, options, onChange, label, tabs, testId }: {
+  value: T; options: SegOption<T>[]; onChange: (v: T) => void; label?: string; tabs?: boolean; testId?: string;
 }) {
   return (
-    <div className="ins-seg" role={tabs ? "tablist" : "group"} aria-label={label}>
+    <div className="ins-seg" role={tabs ? "tablist" : "group"} aria-label={label} data-testid={testId} data-value={value}>
       {options.map((o) => (
         <button
           key={o.id}
@@ -90,6 +90,7 @@ export function Seg<T extends string>({ value, options, onChange, label, tabs }:
           role={tabs ? "tab" : undefined}
           aria-selected={tabs ? value === o.id : undefined}
           aria-pressed={tabs ? undefined : value === o.id}
+          data-state={value === o.id ? "active" : "inactive"}
           data-testid={o.testId}
           onClick={() => onChange(o.id)}
         >{o.label}</button>

@@ -30,7 +30,7 @@ function vars(mode: ThemeMode): Record<string, string> {
     "--glass-blur": "20px",
     "--glass-saturate": "1.4",
     "--glass-border": "1px solid var(--glass-edge)",
-    "--transition": "250ms cubic-bezier(0.4, 0, 0.2, 1)",
+    "--transition": "250ms var(--ease)",
     // token 表只有 shadow-tile / shadow-float 两档，现仓要 sm/md/lg 三档 —— 缺项已回报票 10，
     // 在补进真值源之前保持原值不动（不现编一套三档）。
     // G3：卡面 0 1px 3px 5%（=token shadow-rail-card）、弹层 0 16px 40px 14%（=shadow-float）；md 档沿用旧中间值。

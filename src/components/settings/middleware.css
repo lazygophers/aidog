@@ -24,9 +24,9 @@
 .mw-try h3{margin:0;font-family:var(--font-display);font-size:20px;font-weight:700}
 .mw-try .sub{font-size:14px;color:var(--ins-tx2,var(--muted-foreground));margin:4px 0 14px}
 .mw-try label{display:block;font-size:14px;font-weight:600;color:var(--ins-tx2,var(--muted-foreground));margin:12px 0 4px}
-.mw-try textarea{width:100%;min-height:96px;border:0;border-radius:10px;background:var(--card);box-shadow:inset 0 0 0 1px var(--input);padding:10px 11px;font-size:14px;line-height:1.6;color:var(--foreground);outline:0;resize:vertical;font-family:inherit}
+.mw-try textarea{width:100%;min-height:96px;border:0;border-radius:var(--radius-md);background:var(--card);box-shadow:inset 0 0 0 1px var(--input);padding:10px 11px;font-size:14px;line-height:1.6;color:var(--foreground);outline:0;resize:vertical;font-family:inherit}
 .mw-try textarea:focus{box-shadow:inset 0 0 0 1.5px var(--accent)}
-.mw-try pre{margin:0;padding:12px 14px;border-radius:12px;background:var(--secondary);box-shadow:inset 0 0 0 1px var(--border);white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono)}
+.mw-try pre{margin:0;padding:12px 14px;border-radius:var(--radius);background:var(--secondary);box-shadow:inset 0 0 0 1px var(--border);white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 var(--font-mono)}
 .mw-try pre em{font-style:normal;color:var(--accent);font-weight:600}
 .mw-try .hit{display:flex;justify-content:space-between;gap:10px;min-height:32px;align-items:center;border-bottom:1px solid var(--border);font-size:14px}
 .mw-rec{display:grid;gap:0}
@@ -35,7 +35,7 @@
 .mw-rec .ev{padding:8px 0;border-bottom:1px solid var(--border);font-size:14px;overflow-wrap:anywhere;color:var(--ins-tx2,var(--muted-foreground))}
 .mw-rec .io{display:grid;gap:8px;margin-top:16px}
 .mw-rec .io label{font-size:14px;font-weight:600;color:var(--ins-tx2,var(--muted-foreground))}
-.mw-rec textarea{width:100%;min-height:90px;border:0;border-radius:10px;background:var(--card);box-shadow:inset 0 0 0 1px var(--input);padding:10px 11px;font-size:14px;line-height:1.6;color:var(--foreground);outline:0;resize:vertical;font-family:inherit}
+.mw-rec textarea{width:100%;min-height:90px;border:0;border-radius:var(--radius-md);background:var(--card);box-shadow:inset 0 0 0 1px var(--input);padding:10px 11px;font-size:14px;line-height:1.6;color:var(--foreground);outline:0;resize:vertical;font-family:inherit}
 @media (max-width:1180px){
  .mw-head,.mw-row{grid-template-columns:minmax(0,1.6fr) minmax(70px,.7fr) 52px 110px}
  .mw-head .c-scope,.mw-row .c-scope,.mw-head .c-hits,.mw-row .c-hits{display:none}
@@ -54,7 +54,7 @@
 .mw-dlg .sec{display:flex;flex-direction:column;gap:8px}
 .mw-dlg .sec>.hd{display:flex;align-items:center;gap:10px}
 .mw-dlg .sec>.hd small{margin:0;flex:1}
-.mw-dlg input:not([type=checkbox]):not([type=radio]),.mw-dlg textarea,.mw-dlg [role=combobox]{border:0!important;border-radius:9px!important;background:var(--card)!important;box-shadow:inset 0 0 0 1px var(--input)!important;font-size:14px;color:var(--foreground);outline:0}
+.mw-dlg input:not([type=checkbox]):not([type=radio]),.mw-dlg textarea,.mw-dlg [role=combobox]{border:0!important;border-radius:var(--radius-md)!important;background:var(--card)!important;box-shadow:inset 0 0 0 1px var(--input)!important;font-size:14px;color:var(--foreground);outline:0}
 .mw-dlg input:not([type=checkbox]):not([type=radio]):focus,.mw-dlg textarea:focus{box-shadow:inset 0 0 0 1.5px var(--accent)!important}
 .mw-dlg input:not([type=checkbox]):not([type=radio]),.mw-dlg [role=combobox]{height:34px}
 .mw-grp{border-inline-start:3px solid var(--accent);padding:8px 0 8px 16px;display:flex;flex-direction:column;gap:8px}
@@ -77,6 +77,6 @@
 .mw-dlg .mw-leaf2{display:flex;flex-direction:column;gap:6px}
 .mw-dlg .mw-leaf-adv{padding-inline-start:4px}
 .mw-grp .gf{display:flex;gap:8px;flex-wrap:wrap}
-.mw-add{height:30px;padding:0 12px;border-radius:9px;background:var(--card);box-shadow:inset 0 0 0 1px var(--input);font-size:14px;font-weight:600;cursor:pointer;border:0;color:var(--foreground)}
+.mw-add{height:30px;padding:0 12px;border-radius:var(--radius-md);background:var(--card);box-shadow:inset 0 0 0 1px var(--input);font-size:14px;font-weight:600;cursor:pointer;border:0;color:var(--foreground)}
 .mw-add:hover{color:var(--accent)}
 .mw-try .run{display:inline-flex;align-items:center;gap:6px}

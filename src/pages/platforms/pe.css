@@ -14,7 +14,7 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
   }
   .pe-status {
-    flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 99px; font-size: 14px; font-weight: 600;
+    flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: var(--radius-pill); font-size: 14px; font-weight: 600;
     color: var(--color-success); background: color-mix(in srgb, var(--color-success) 12%, transparent);
   }
   .pe-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -27,7 +27,7 @@
   .pe-grid { display: grid; grid-template-columns: 188px minmax(0, 1fr); column-gap: 40px; padding-top: 0; align-items: start; }
   .pe-nav { position: sticky; top: var(--pe-hh); display: flex; flex-direction: column; gap: 2px; padding: 14px 8px 14px 0; margin-top: 0; }
   .pe-nav-i {
-    text-align: start; font-size: 14px; padding: 8px 12px; border-radius: 10px; border: 0; background: transparent;
+    text-align: start; font-size: 14px; padding: 8px 12px; border-radius: var(--radius-md); border: 0; background: transparent;
     color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   }
   .pe-nav-c { font-size: 14px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -65,7 +65,7 @@
   .pe-grow > * { min-width: 0; }
   .pe-step { display: inline-flex; align-items: center; gap: 4px; }
   .pe-step button {
-    width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border); background: transparent;
+    width: 26px; height: 26px; border-radius: var(--radius-md); border: 1px solid var(--border); background: transparent;
     color: var(--foreground); cursor: pointer; font-size: 14px; line-height: 1; padding: 0; display: inline-flex; align-items: center; justify-content: center;
   }
   .pe-step button:hover:not(:disabled) { background: var(--accent-subtle); }

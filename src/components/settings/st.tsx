@@ -5,7 +5,7 @@ import { Check, Info, Search } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BASE_NAV } from "../../navItems";
-import { Ico } from "../stats/insight";
+import { Ico, Seg } from "../stats/insight";
 import "../stats/insight.css";
 import "./st.css";
 
@@ -212,14 +212,9 @@ export function StBig({ items, testId }: { items: StBigItem[]; testId?: string }
   );
 }
 
+/** 设置页的分段控件：与洞察页共用 Seg（样式 .ins-seg）。 */
 export function StSeg<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: ReactNode; testId?: string }[]; onChange: (v: T) => void; label?: string }) {
-  return (
-    <div className="st-seg" role="group" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.id} type="button" className={value === o.id ? "on" : ""} aria-pressed={value === o.id} data-testid={o.testId} onClick={() => onChange(o.id)}>{o.label}</button>
-      ))}
-    </div>
-  );
+  return <Seg value={value} options={options} onChange={onChange} label={label} />;
 }
 
 /** 推荐值胶囊：琥珀底，写在控件左侧（如「推荐: 开」）。 */

@@ -151,6 +151,10 @@
   --chart-4: #C77E1E;
   --chart-5: #DB5A8B;
   --radius: 8px;
+  /* 胶囊圆角与两条缓动曲线：页面样式统一引用，不再各写字面值。 */
+  --radius-pill: 99px;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-enter: cubic-bezier(.2, .7, .2, 1);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -255,11 +259,11 @@ body {
 }
 
 .animate-fade-in {
-  animation: fadeIn 350ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: fadeIn 350ms var(--ease) both;
 }
 
 .animate-slide-in {
-  animation: slideInLeft 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: slideInLeft 300ms var(--ease) both;
 }
 
 /* 一次性入场 fadeIn，时长按原内联 style 取值归类，供替换内联 animation 用 */
@@ -291,7 +295,7 @@ body {
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  transition: all 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 250ms var(--ease);
 }
 
 .glass:hover {
@@ -305,7 +309,7 @@ body {
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  transition: all 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 250ms var(--ease);
 }
 
 .glass-surface:hover {
@@ -399,7 +403,7 @@ body {
   /* ponytail: backdrop-filter 已删 —— background 是 var(--bg-glass)=var(--card) 全不透明色
      (globals.css:89, oklch 无 alpha)，blur 无可见对象，纯合成层开销无视觉收益。见
      .skein/task/frontend-compositing-purge/research/backdrop-audit.md */
-  transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 200ms var(--ease);
   user-select: none;
   outline: none;
   white-space: nowrap;
@@ -476,7 +480,7 @@ input[type="checkbox"] {
   font-family: inherit;
   outline: none;
   /* ponytail: backdrop-filter 已删，理由同 .btn（见上，globals.css:292 注释） */
-  transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 200ms var(--ease);
   width: 100%;
 }
 
@@ -543,11 +547,11 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 .toggle {
   width: 40px;
   height: 22px;
-  border-radius: 11px;
+  border-radius: var(--radius-pill);
   background: var(--bg-glass);
   border: 1px solid var(--border);
   cursor: pointer;
-  transition: all 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 250ms var(--ease);
   flex-shrink: 0;
 }
 
@@ -565,7 +569,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   height: 16px;
   border-radius: 50%;
   background: #fff;
-  transition: transform 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 250ms var(--ease);
   box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.35);
 }
 
@@ -580,7 +584,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -616,7 +620,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 .copy-btn:focus-visible {
   opacity: 1 !important;
   color: var(--text-primary);
-  border-color: var(--accent, #007aff);
+  border-color: var(--accent);
 }
 
 /* ── Toast ── */
@@ -639,8 +643,8 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);
-  animation: fadeIn 350ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  transition: all 200ms var(--ease);
+  animation: fadeIn 350ms var(--ease) both;
 }
 
 .card-item:hover {
@@ -1015,7 +1019,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.4);
   transform: scale(0);
-  animation: rippleOut 600ms cubic-bezier(0.4, 0, 0.2, 1);
+  animation: rippleOut 600ms var(--ease);
   pointer-events: none;
 }
 :root[data-mode="dark"] .ripple-wave { background: rgba(255, 255, 255, 0.18); }
@@ -1025,8 +1029,8 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 .reveal {
   opacity: 0;
   transform: translateY(20px);
-  transition: opacity 600ms cubic-bezier(0.4, 0, 0.2, 1),
-    transform 600ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 600ms var(--ease),
+    transform 600ms var(--ease);
 }
 .reveal.in { opacity: 1; transform: none; }
 
@@ -1040,7 +1044,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   color: var(--foreground);
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 7px 11px;
   cursor: pointer;
   font-family: inherit;
@@ -1058,8 +1062,8 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 
 /* hover 浮起 */
 .hover-lift {
-  transition: transform 250ms cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 250ms var(--ease),
+    box-shadow 250ms var(--ease);
 }
 .hover-lift:hover { transform: translateY(-2px); }
 
@@ -1092,7 +1096,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 }
 .g3-bar-fill {
   transform-origin: left center;
-  animation: g3-fill 600ms cubic-bezier(0.4, 0, 0.2, 1);
+  animation: g3-fill 600ms var(--ease);
 }
 
 /* ─── 定位上下文（必须 @layer components，禁裸写）────────────────────────────
@@ -1156,15 +1160,15 @@ input[type="week"]::-webkit-calendar-picker-indicator {
     to { opacity: 1; }
   }
   /* 只写 from：终点取元素自身样式（含行内 opacity 的禁用行 .62 降透明不被动画终帧顶掉）；
-     fill backwards 让 delay 期间保持 from 态。稿 5 .rise：9px / .45s / cubic-bezier(.2,.8,.3,1)。 */
+     fill backwards 让 delay 期间保持 from 态。稿 5 .rise：9px / .45s / var(--ease-enter)。 */
   @keyframes aidog-rise {
     from { opacity: 0; transform: translateY(9px); }
   }
   .aidog-anim-pop { animation: aidog-pop .35s cubic-bezier(.2,.9,.3,1.2) both; }
-  .aidog-anim-rise { animation: aidog-rise .45s cubic-bezier(.2,.8,.3,1) backwards; }
+  .aidog-anim-rise { animation: aidog-rise .45s var(--ease-enter) backwards; }
   /* 稿 5 barfill：余额条入场 0→N 宽 */
   @keyframes aidog-barfill { from { width: 0; } }
-  .aidog-barfill { animation: aidog-barfill .7s cubic-bezier(.2,.8,.3,1) backwards; }
+  .aidog-barfill { animation: aidog-barfill .7s var(--ease-enter) backwards; }
   /* 稿 5 .handle：行拖拽把手 hover 浮现（.row:hover 时 .85） */
   .aidog-dragfade { opacity: 0; transition: opacity .15s; }
   .aidog-row-hover:hover .aidog-dragfade { opacity: .85; }
@@ -1240,12 +1244,12 @@ input[type="week"]::-webkit-calendar-picker-indicator {
     width: 44px; max-height: 216px; overflow-y: auto;
   }
   .aidog-tpop-col button {
-    font-size: 14px; padding: 3px 0; border-radius: 6px; border: 0;
+    font-size: 14px; padding: 3px 0; border-radius: var(--radius-sm); border: 0;
     background: none; color: var(--text-secondary); cursor: pointer;
     font-variant-numeric: tabular-nums;
   }
   .aidog-tpop-col button:hover { background: var(--accent-subtle); }
-  .aidog-tpop-col button.on { background: var(--primary); color: #fff; }
+  .aidog-tpop-col button.on { background: var(--primary); color: var(--primary-foreground); }
   .aidog-tpop-col button:disabled { opacity: .25; cursor: default; background: none; }
 
   /* 「+ 添加窗口」虚线框按钮（1-时段窗口弹窗.html .add）：hover 变紫 */
@@ -1261,7 +1265,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   }
 
   /* 路由决策画布（路由画布-完整流程 03，RoutingCanvas）：五列网格 + SVG 连线，配色全走主题变量 */
-  .rc-scroll { overflow-x: auto; border-radius: 12px; border: 1px solid var(--border); }
+  .rc-scroll { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
   .rc-flow {
     position: relative; display: grid; align-items: start; gap: 44px; padding: 24px 24px 28px;
     grid-template-columns: 210px 220px minmax(max-content, 1fr) 190px; width: max-content; min-width: 100%;
@@ -1278,12 +1282,12 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   .rc-edges { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   .rc-node {
     position: relative; min-width: 0; display: flex; flex-direction: column; gap: 4px;
-    border-radius: 12px; padding: 10px 12px; background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 12px; background: var(--card); border: 1px solid var(--border);
     font-size: 14px; color: var(--text-secondary);
   }
   .rc-node h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; color: var(--text-primary); }
   .rc-ico {
-    width: 22px; height: 22px; border-radius: 7px; display: inline-grid; place-items: center; flex: none; font-size: 14px;
+    width: 22px; height: 22px; border-radius: var(--radius-sm); display: inline-grid; place-items: center; flex: none; font-size: 14px;
     background: var(--accent-subtle); color: var(--primary);
   }
   .rc-sub { font-size: 14px; color: var(--text-tertiary); overflow-wrap: anywhere; }
@@ -1305,7 +1309,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   .rc-step-model { font-weight: 500; font-size: 14px; color: var(--text-primary); overflow-wrap: anywhere; }
   .rc-step-line { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 14px; }
   .rc-pill {
-    display: inline-flex; align-items: center; border-radius: 99px; padding: 1px 8px; font-size: 14px; white-space: nowrap;
+    display: inline-flex; align-items: center; border-radius: var(--radius-pill); padding: 1px 8px; font-size: 14px; white-space: nowrap;
     border: 1px solid var(--border); color: var(--text-tertiary); margin-left: 4px;
   }
   .rc-tags .rc-pill, .rc-step-line .rc-pill, .rc-cand > .rc-pill { margin-left: 0; }
@@ -1322,7 +1326,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   .rc-mark.warn { color: var(--color-warning); } .rc-mark.na, .rc-mark.unrec, .rc-mark.inferred { color: var(--text-tertiary); }
   .rc-checks li[data-state="inferred"] .rc-v { font-style: italic; color: var(--text-tertiary); }
   .rc-unrec {
-    font-size: 14px; color: var(--text-tertiary); padding: 0 6px; border-radius: 6px; border: 1px dashed var(--border);
+    font-size: 14px; color: var(--text-tertiary); padding: 0 6px; border-radius: var(--radius-sm); border: 1px dashed var(--border);
     background: repeating-linear-gradient(135deg, transparent 0 5px, var(--accent-subtle) 5px 6px);
   }
   path.rc-edge { fill: none; stroke-width: 1.8; }
@@ -1342,7 +1346,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 @layer components {
   .tray-chip {
     display: inline-flex; align-items: center; gap: 7px;
-    border: 1px solid var(--input); background: var(--card); border-radius: 16px;
+    border: 1px solid var(--input); background: var(--card); border-radius: var(--radius);
     padding: 5px 12px 5px 9px; font-size: 14px; color: var(--foreground);
     cursor: pointer; transition: .15s; user-select: none; font-family: inherit;
   }
@@ -1419,7 +1423,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     display: flex;
     flex-direction: column;
     background: var(--card);
-    border-radius: 18px;
+    border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg), 0 0 0 1px var(--border);
     overflow: hidden;
   }
@@ -1449,7 +1453,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     height: 34px;
     padding: 0 10px;
     flex-shrink: 0;
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     color: var(--text-secondary);
     font-size: 14px;
     font-weight: 500;
@@ -1478,7 +1482,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     font-weight: 600;
     background: var(--warn-bg);
     color: var(--warn);
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     padding: 0 6px;
     line-height: 18px;
   }
@@ -1504,7 +1508,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     flex: none;
     width: 28px;
     height: 28px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     color: var(--text-secondary);
     cursor: pointer;
   }
@@ -1515,7 +1519,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     gap: 10px;
     margin: 0 4px 8px;
     padding: 10px 12px;
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: var(--ok-bg);
     color: var(--ok);
     font-size: 14px;
@@ -1541,7 +1545,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     height: 30px;
     padding: 0 12px;
     border: none;
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: var(--card);
     box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
     font-size: 14px;
@@ -1562,7 +1566,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     line-height: 18px;
     min-width: 18px;
     text-align: center;
-    border-radius: 9px;
+    border-radius: var(--radius-md);
     padding: 0 5px;
   }
   .g3-pill-static { cursor: default; }

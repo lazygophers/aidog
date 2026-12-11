@@ -6,8 +6,7 @@
 .var-split .ins-lt td small{display:block;white-space:normal;line-height:1.35}
 .var-split .wb-code{direction:ltr;text-align:left;unicode-bidi:plaintext}
 .var-split .wb-code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all}
-.var-split .wb-code .jk{color:#3F5AD9}.var-split .wb-code .jv{color:#12805C}.var-split .wb-code .jc{color:var(--muted-foreground)}
-.dark .var-split .wb-code .jk{color:#8FA0FF}.dark .var-split .wb-code .jv{color:#4FD1A5}
+.var-split .wb-code .jk{color:var(--accent)}.var-split .wb-code .jv{color:var(--color-success)}.var-split .wb-code .jc{color:var(--muted-foreground)}
 .ins-btn.idle{background:color-mix(in srgb,var(--foreground) 45%,var(--card))}
 @media (max-width:1180px){
  .var-split{grid-template-columns:minmax(0,1fr)}

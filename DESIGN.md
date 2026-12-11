@@ -145,7 +145,8 @@ Name: AiDog
 Colors: primary: brand #4A58DC; secondary: data-primary #5566EE; tertiary: ok #117A5A; neutral: warm-paper #F6F1EA; primary: brand-night #A5AFFF
 Fonts: Bricolage Grotesque (display)；Geist (title, tile, body, label, micro)；Geist Mono (num-xl, num-md)
 Spacing: xs 4px, sm 6px, 8px, md 10px, lg 14px, xl 18px, 2xl 24px
-Radius: chip 6px, control 10px, panel 18px, pill 99px
+Radius: chip 6px (--radius-sm), control 10px (--radius-md), card 12px (--radius), panel 18px (--radius-lg), pill 99px (--radius-pill)；1–4px 只给细条与图例色块
+Motion: --ease cubic-bezier(0.4,0,0.2,1) 状态过渡；--ease-enter cubic-bezier(.2,.7,.2,1) 入场与进度条填充
 North Star: "观测台（Observation Deck）"
 Rules:
 - The One Voice Rule. 饱和 brand 是唯一高声部，任何一屏 ≤10% 面积。状态色只许表状态，禁当装饰。

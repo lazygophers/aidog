@@ -20,27 +20,27 @@
   .prow2-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
   /* 常驻无限动画让 WebContent 每帧作废重绘（平台页每行一个点），状态点一律静态。 */
   .prow2-detail {
-    margin: 0 0 12px 0; padding: 14px 16px 16px 16px; border-radius: 16px;
+    margin: 0 0 12px 0; padding: 14px 16px 16px 16px; border-radius: var(--radius);
     background: color-mix(in srgb, var(--foreground) 3%, transparent);
   }
   .prow2-dhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 14px; color: var(--text-secondary); }
   .prow2-dmeta { display: flex; align-items: center; gap: 12px; min-width: 0; overflow: hidden; }
   .prow2-dact { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
   .prow2-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .prow2-card { border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 12px 14px; min-width: 0; display: flex; flex-direction: column; gap: 8px; line-height: 1.25; }
+  .prow2-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 12px 14px; min-width: 0; display: flex; flex-direction: column; gap: 8px; line-height: 1.25; }
   .prow2-card-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
   .prow2-qrow { display: grid; grid-template-columns: 64px minmax(0, 1fr) 44px; column-gap: 10px; align-items: center; font-size: 14px; }
   .prow2-qlabel { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .prow2-qbar { display: block; height: 5px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
-  .prow2-qbar > span { display: block; height: 100%; border-radius: 99px; }
+  .prow2-qbar { display: block; height: 5px; border-radius: var(--radius-pill); overflow: hidden; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+  .prow2-qbar > span { display: block; height: 100%; border-radius: var(--radius-pill); }
   .prow2-qpct { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
   .prow2-qnote { grid-column: 2 / -1; color: var(--text-tertiary); font-size: 14px; margin-top: -2px; }
   .prow2-qplain { display: flex; }
   .prow2-peaksw { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 6px 0 0; font-size: 14px; min-width: 0; flex-wrap: wrap; background: none; border: 0; color: inherit; font-family: inherit; text-align: start; cursor: pointer; }
   .prow2-peaksw:disabled { cursor: default; }
-  .prow2-miniswitch { position: relative; width: 28px; height: 16px; border-radius: 99px; flex-shrink: 0; display: inline-block; }
+  .prow2-miniswitch { position: relative; width: 28px; height: 16px; border-radius: var(--radius-pill); flex-shrink: 0; display: inline-block; }
   .prow2-miniswitch > span { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--primary-foreground); transition: transform .18s; display: block; }
-  .prow2-grow { display: grid; grid-template-columns: minmax(120px, 1.1fr) 130px 70px minmax(0, 4fr); gap: 12px; align-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--card); padding: 6px 12px; font-size: 14px; }
+  .prow2-grow { display: grid; grid-template-columns: minmax(120px, 1.1fr) 130px 70px minmax(0, 4fr); gap: 12px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); padding: 6px 12px; font-size: 14px; }
   .prow2-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   @container prow2 (max-width: 1039px) {
     .prow2-grid, .prow2-grid.prow2-byplat { grid-template-columns: 18px 100px minmax(0, 1fr) 76px 118px; row-gap: 10px; }

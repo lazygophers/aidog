@@ -28,7 +28,7 @@
 .sk-row .ag{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .sk-row input[type=checkbox]{width:16px;height:16px;margin-top:2px;accent-color:var(--accent);cursor:pointer}
 .sk-busy{position:fixed;inset:0;z-index:400;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.25)}
-.sk-busy>div{display:flex;align-items:center;gap:12px;padding:20px 28px;border-radius:14px;background:var(--card);box-shadow:var(--shadow-sm,0 8px 24px rgba(0,0,0,.2));font-size:14px;font-weight:600}
+.sk-busy>div{display:flex;align-items:center;gap:12px;padding:20px 28px;border-radius:var(--radius);background:var(--card);box-shadow:var(--shadow-sm,0 8px 24px rgba(0,0,0,.2));font-size:14px;font-weight:600}
 .sk-busy i{width:16px;height:16px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--accent);animation:sk-spin .8s linear infinite}
 @keyframes sk-spin{to{transform:rotate(360deg)}}
 @media (max-width:1180px){.sk-row{grid-template-columns:22px minmax(0,1fr) auto}.sk-row .ag{grid-column:2/-1;justify-content:flex-start}}
