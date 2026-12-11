@@ -15,8 +15,9 @@ use rusqlite::types::{ToSql, ToSqlOutput, Value, ValueRef};
 /// 原文字节长度达到该阈值才压缩（小于阈值压缩开销大于收益）。
 pub const LARGE_COMPRESS_THRESHOLD: usize = 4096;
 
-/// zstd 压缩等级（ticketer 决策：level 3，速度/压缩比平衡）。
-const ZSTD_LEVEL: i32 = 3;
+/// zstd 压缩等级。level 1 优先降低写入侧的压缩开销：A/B 实测 level 3 时编码开销
+/// 超过省下的加密写页开销（CPU/请求 +9.4%），level 1 翻正（−13.7%）且压缩比仍 3.3×。
+const ZSTD_LEVEL: i32 = 1;
 
 const ZSTD_MAGIC: [u8; 4] = [0x28, 0xB5, 0x2F, 0xFD];
 
