@@ -4,6 +4,7 @@
 - 提交信息格式：`<type>(<scope>): <description>`，type 遵循 conventional commits（feat / fix / chore / style / refactor / docs）
 - **git 授权**：合并 PR（仅在任务验收标准全部满足后）、code review、切换分支（checkout / switch）无需逐次确认。**issue 工作分支 push 到 origin 并创建 PR = 永久授权**；**其余分支（含 master）仍禁主动 push**，仅在用户当轮明说时推送。issue 分支 push 前核 `git rev-list --count origin/master..<分支>` 只含本 issue 提交、分支从 `origin/master` 开，细则见 `.claude/rules/shared-worktree.md`「推送只走 origin」节与「issue 开发：独立 worktree + PR」节。高危项仍需当轮明示：force push、改历史、删分支/删远端 ref。**分支保护**：master 开必需检查 secret-scan（gitleaks 扫描已并入 `.github/workflows/build-test.yml` 的 `Secret scan` 步骤，PR 只扫新增提交区间——全历史扫描撞 108 处测试假密钥属基线红；2026-12-01 并入时须同步把分支保护必需名单里的旧 `gitleaks` 检查名摘掉）+ `strict=true` + `allow_force_pushes=false`，master 强推被 GitHub 硬拦；未来历史重写须临时开 allow_force_pushes、推完关回（细则见 `.claude/rules/shared-worktree.md` 规则 8）
 - **`.git/index.lock` 残留自动清理，无需询问用户**：判据 `pgrep -fl 'git '` 无 git 进程且锁文件 0 字节才删；有 git 进程或非 0 字节不删（别的会话正在写）
+- **`git commit` 报 `fatal: could not read '/Users/luoxin/.stCommitMsg'` 时直接绕过**：本机 git 配置 `commit.template` 指向不存在文件（2026-12-11 先例），改用 `git -c commit.template=/dev/null commit ...` 一次完成；根因修复需用户 `git config --unset commit.template` 或创建该文件，回报里提醒即可
 - clippy 门禁以 make lint 内的 cargo clippy --workspace --all-targets -- -D warnings 为准，warning 必须清干净；会话内单跑用 cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings，不写 cd
 
 ## 项目结构要点

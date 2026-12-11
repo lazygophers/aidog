@@ -22,5 +22,5 @@
 
 - `/bin/ps` 和 `osascript` 等 Apple 受限程序在沙箱内执行会返回 `EPERM`。把依赖它们的超时监控放在沙箱外，按监控程序、`taskpolicy`、`sandbox-exec`、Cargo 的顺序启动。
 - 配置须含 `(allow mach-lookup)`，供 FSEvents 监听与 TLS 握手使用。外网仍由 `deny network*` 阻断。
-- 已知受限测试有 `proc_starts_batch_real_ps`、`ca::tests::osacompile_*`、`transport_retryable_connect_yes_timeout_no`。最后一项要求连接超时，沙箱会立即返回 `EPERM`。
+- 已知受限测试有 `proc_starts_batch_real_ps`、`ca::tests::osacompile_*`、`transport_retryable_connect_yes_timeout_no`。最后一项要求连接超时，沙箱会立即返回 `EPERM`。名单内测试在沙箱内失败属预期：沙箱外单跑一次定性（EXIT=0 即按既有受限结论收），不归因本轮改动、不为此修沙箱配置。
 - 全量检查首次非零退出时，先按写入路径、受限程序、系统服务或断言语义核对。缺沙箱权限时修配置再运行。记录由沙箱本身引起的失败。
