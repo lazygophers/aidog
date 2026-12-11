@@ -88,3 +88,10 @@ describe("StShell 页内导航", () => {
     expect(screen.queryByTestId("st-nav-overview")).toBeNull();
   });
 });
+
+describe("StSec 标题层级", () => {
+  it("区块标题用 h2，紧接页面 h1 不跳级", () => {
+    render(<StSec id="x" title="区块" />);
+    expect(screen.getByRole("heading", { level: 2, name: "区块" })).toBeInTheDocument();
+  });
+});

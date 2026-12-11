@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { seriesColor } from "@/components/charts";
 
 /** 请求趋势：按序列堆叠的柱 + 上一周期虚线 + 「现在」竖线（设计稿 J3 stats）。自绘 SVG，宽度随容器伸缩。 */
@@ -23,6 +23,7 @@ export function TrendChart({ rows, series, prev, domain, bucketMs: bw, nowMs, no
   testId?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const clipId = `tc-clip-${useId().replace(/:/g, "")}`;
   const [w, setW] = useState(640);
   useEffect(() => {
     const el = ref.current;
@@ -38,7 +39,7 @@ export function TrendChart({ rows, series, prev, domain, bucketMs: bw, nowMs, no
   const rest = series.length > MAIN + 1 ? series.slice(MAIN) : [];
   const legend: TrendSeries[] = rest.length ? [...shown, { key: "__other", label: otherLabel(rest.length) }] : shown;
   const colorOf = (i: number, key: string) => (key === "__other" ? "var(--muted-foreground)" : seriesColor(i));
-  // 后端桶按粒度取整，首桶起点可能早于窗口；整桶在窗口外的不画，跨边界的由 tc-clip 裁掉
+  // 后端桶按粒度取整，首桶起点可能早于窗口；整桶在窗口外的不画，跨边界的由裁剪区裁掉
   const stacks = rows.filter((r) => r.x + bw > domain[0] && r.x < domain[1]).map((r) => {
     const segs = legend.map((s) => ({ key: s.key, v: s.key === "__other" ? rest.reduce((a, b) => a + (r[b.key] ?? 0), 0) : (r[s.key] ?? 0) }));
     return { x: r.x, segs, total: segs.reduce((a, b) => a + b.v, 0) };
@@ -65,7 +66,7 @@ export function TrendChart({ rows, series, prev, domain, bucketMs: bw, nowMs, no
   return (
     <div ref={ref} className="ins-tc" data-testid={testId}>
       <svg width={w} height={height} role="img" aria-label="trend">
-        <defs><clipPath id="tc-clip"><rect x={L} y={0} width={iw} height={height} /></clipPath></defs>
+        <defs><clipPath id={clipId}><rect x={L} y={0} width={iw} height={height} /></clipPath></defs>
         {ticksY.map((v) => (
           <g key={v}>
             <line x1={L} x2={L + iw} y1={sy(v)} y2={sy(v)} stroke="var(--border)" strokeWidth={1} />
@@ -73,7 +74,7 @@ export function TrendChart({ rows, series, prev, domain, bucketMs: bw, nowMs, no
           </g>
         ))}
         {ticksX.map((x) => <text key={x} x={sx(x) + barW / 2} y={height - 6} textAnchor="middle" className="ax">{tickLabel(x)}</text>)}
-        <g clipPath="url(#tc-clip)">
+        <g clipPath={`url(#${clipId})`}>
         {stacks.map((s) => {
           let acc = 0;
           return (
@@ -90,7 +91,7 @@ export function TrendChart({ rows, series, prev, domain, bucketMs: bw, nowMs, no
         })}
         </g>
         {prevPath && (
-          <g clipPath="url(#tc-clip)">
+          <g clipPath={`url(#${clipId})`}>
             <path d={prevPath} fill="none" stroke="var(--ins-tx2)" strokeWidth={1.4} strokeDasharray="4 3" data-testid="trend-prev" />
             {prevLabel && labelPt && <text x={sx(labelPt.x + bw / 2) + 6} y={sy(labelPt.v) - 8} className="ax">{prevLabel}</text>}
           </g>

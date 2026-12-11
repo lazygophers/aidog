@@ -80,3 +80,13 @@ describe("SectionHead 标题层级", () => {
     expect(screen.getByRole("heading", { level: 2, name: "区块" })).toBeInTheDocument();
   });
 });
+
+describe("TrendChart 裁剪区 id", () => {
+  it("同页两个实例的裁剪区 id 不重复", () => {
+    const props = { rows: [{ x: 1000, v: 3 }], series: [{ key: "v", label: "V" }], domain: [1000, 1400] as [number, number], bucketMs: 100, otherLabel: (n: number) => String(n), tickLabel: (x: number) => String(x), valueFormat: (n: number) => String(n) };
+    const { container } = render(<><TrendChart {...props} /><TrendChart {...props} /></>);
+    const ids = [...container.querySelectorAll("clipPath")].map((c) => c.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+});
