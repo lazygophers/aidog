@@ -49,7 +49,7 @@
     color: inherit;
     /* preflight 的 `font: inherit` 缺的另一半。旧 .btn(:317)/.input(:397) 各自显式写了
        font-family: inherit，唯独 shadcn <Button> 的 cva 只给 text-sm font-medium，字体族
-       仍走 UA 默认 —— WKWebView 下 button 的 UA 中文 fallback 比 -apple-system 宽，配
+       仍走 UA 默认 —— WKWebView 下 button 的 UA 中文 fallback 比系统拉丁字族宽，配
        whitespace-nowrap 就横向冒出边框（Chromium 度量接近，浏览器里复现不了）。
        ponytail: 只继承 font-family 不继承 font-size —— 后者会让无显式字号的 button 从
        UA 13.333px 跳到 :root 15px，全站变版，非本 bug 所需。 */
@@ -1353,7 +1353,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
     color: var(--accent); cursor: default;
   }
   .tray-chip[data-state="loaded"] .tray-chip-v { color: var(--accent); }
-  .tray-chip-v { font-family: "Maple Mono NF", "Maple Mono", "SF Mono", ui-monospace, monospace; font-size: 14px; color: var(--muted-foreground); }
+  .tray-chip-v { font-family: var(--font-mono); font-size: 14px; color: var(--muted-foreground); }
 }
 
 /* 模型配置区行式增强（ModelsMatrixSection / ModelChainEditor）：
