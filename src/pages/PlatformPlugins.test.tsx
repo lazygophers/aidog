@@ -85,23 +85,45 @@ describe("PlatformPlugins 路由", () => {
   it("内置工作台行：只有开关无卸载，切换调 workbench_enabled_set 并回读对齐", async () => {
     workbench.get.mockResolvedValue(true);
     workbench.set.mockResolvedValue(undefined);
+    const pkg = (id: string, install_source: string) => ({
+      id, version: "1.0.0", official: false, install_source, trusted: false, enabled: true,
+      installed_at: 0n, platforms: [], pending: [],
+    });
+    pkgs.list.mockResolvedValue([pkg("zhipu", "builtin")]);
     render(
       <MemoryRouter initialEntries={["/platform-plugins"]}>
         <Probe />
         <PlatformPlugins workbenchEnabled={true} onWorkbenchChanged={() => {}} />
       </MemoryRouter>,
     );
-    const row = await screen.findByTestId("workbench-plugin");
+    const row = await screen.findByTestId("pkg-row-workbench");
     // 本文件不初始化 i18n，断言文案键而非译文。
     expect(row).toHaveTextContent("nav.section.workbench");
     expect(row).toHaveTextContent("plugins.sourceBuiltin");
     const sw = screen.getByTestId("workbench-plugin-enabled");
     expect(sw.getAttribute("data-state")).toBe("checked");
-    expect(row.querySelectorAll("button")).toHaveLength(1);
+    // 行内只有开关与「详情」两个按钮，无卸载。
+    expect(row.querySelectorAll("button")).toHaveLength(2);
+    expect(screen.getByTestId("pkg-open-workbench")).toBeTruthy();
     fireEvent.click(sw);
     await waitFor(() => expect(workbench.set).toHaveBeenCalledWith(false));
     // set 成功后回读一次对齐（SSE 丢事件兜底）；初始态由 prop 传入，不再另发 get。
     await waitFor(() => expect(workbench.get).toHaveBeenCalledTimes(1));
+  });
+
+  it("内置工作台详情：列出七个模块，无卸载按钮", async () => {
+    const pkg = (id: string, install_source: string) => ({
+      id, version: "1.0.0", official: false, install_source, trusted: false, enabled: true,
+      installed_at: 0n, platforms: [], pending: [],
+    });
+    pkgs.list.mockResolvedValue([pkg("zhipu", "builtin")]);
+    renderAt("/platform-plugins/installed/workbench");
+    await screen.findByTestId("pkg-detail-workbench");
+    for (const m of ["sessions", "skills", "mcp", "subagents", "variables", "plugins", "tools"]) {
+      expect(screen.getByTestId(`wb-module-${m}`)).toBeTruthy();
+    }
+    expect(screen.queryByTestId("pkg-uninstall")).toBeNull();
+    expect(screen.getByTestId("pkg-detail-origin").textContent).toBe("plugins.sourceBuiltin");
   });
 
   it("无 tab 段 replace 到 installed", async () => {
