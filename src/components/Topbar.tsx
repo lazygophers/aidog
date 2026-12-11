@@ -13,6 +13,8 @@ export interface TopbarProps {
   alertCount?: number;
   /** 首字延迟中位（毫秒）；缺省显示「—」。 */
   ttftMedianMs?: number;
+  /** 首页读数区已显示首字延迟中位时隐藏本胶囊，避免同屏重复。 */
+  ttftHidden?: boolean;
 }
 
 const svgProps = { width: 15, height: 15, viewBox: "0 0 18 18", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
@@ -29,7 +31,7 @@ const sunIcon = (
   <svg {...svgProps}><circle cx="9" cy="9" r="3" /><path d="M9 1.5v2M9 14.5v2M1.5 9h2M14.5 9h2M3.7 3.7l1.4 1.4M12.9 12.9l1.4 1.4M3.7 14.3l1.4-1.4M12.9 5.1l1.4-1.4" /></svg>
 );
 
-export function Topbar({ crumb, onOpenNotifications, notifHidden, alertCount, ttftMedianMs }: TopbarProps) {
+export function Topbar({ crumb, onOpenNotifications, notifHidden, alertCount, ttftMedianMs, ttftHidden }: TopbarProps) {
   const { t } = useTranslation();
   const { themeMode, toggleMode } = useApp();
   return (
@@ -64,11 +66,13 @@ export function Topbar({ crumb, onOpenNotifications, notifHidden, alertCount, tt
         </button>
       )}
 
+      {!ttftHidden && (
       <span id="g3-topbar-ttft" data-testid="topbar-ttft" className="g3-pill g3-pill-static">
         {boltIcon}
         {t("topbar.ttftMedian", "Median first token")}
         <bdi dir="ltr"><b style={{ fontVariantNumeric: "tabular-nums" }}>{ttftMedianMs != null ? Math.round(ttftMedianMs) : "—"}</b> ms</bdi>
       </span>
+      )}
 
       <button
         type="button"

@@ -387,7 +387,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
       {!loading && <GettingStarted hasPlatform={platforms.length > 0} hasGroup={groupCount > 0} hasRequest={recent.length > 0} onNavigate={onNavigate} />}
 
       <div className="hm-sec hm-rise" style={rise(1)} data-testid="home-flow-row">
-        <div className="hm-two">
+        <div className="hm-two flow">
           <div>
             <HomeFlowCard rows={flowRows} platforms={platforms} ungroupedLabel={ungroupedLabel} loading={loading} innerH={110} fit />
           </div>
@@ -443,13 +443,15 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
                     const gk = r.group_key || ungroupedLabel;
                     const model = r.actual_model || r.model;
                     return (
-                      <tr key={r.id} data-testid="home-recent-row">
+                      <tr key={r.id} data-testid="home-recent-row" tabIndex={0} title={t("home.recentOpenHint", "Click to see this request in the logs")}
+                        onClick={() => onNavigate("logs", { logId: r.id })}
+                        onKeyDown={e => { if (e.key === "Enter") onNavigate("logs", { logId: r.id }); }}>
                         <td className="c-time mono">{formatClockTime(ms)}</td>
                         <td className="c-cl">{r.client ? clientLabel(t, r.client) : "-"}</td>
                         <td className="c-gr" title={gk}><i className="gs" style={{ background: groupColor(r.group_key) }} />{gk}</td>
                         <td title={platName.get(r.platform_id) ?? `#${r.platform_id}`}>{platName.get(r.platform_id) ?? `#${r.platform_id}`}</td>
                         <td className="mono" title={model}>{model}</td>
-                        <td className="c-st"><span className="chip" style={{ color: chip.fg, background: chip.bg }}>{r.status_code}</span></td>
+                        <td className="c-st"><span className="chip" data-testid="home-recent-status" title={r.status_code === 429 ? t("logs.blockedRateLimit", "Rate limited") : r.status_code === 499 ? t("logs.statusInterrupted", "Interrupted") : undefined} style={{ color: chip.fg, background: chip.bg }}>{r.status_code}</span></td>
                         <td className="c-lat mono"><span className="lat"><s data-testid="home-lat-bar" style={{ width: Math.max(3, Math.round((r.duration_ms / maxLat) * 36)) }} />{formatDurationMs(r.duration_ms)}</span></td>
                       </tr>
                     );

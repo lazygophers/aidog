@@ -1164,7 +1164,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   @keyframes aidog-rise {
     from { opacity: 0; transform: translateY(9px); }
   }
-  .aidog-anim-pop { animation: aidog-pop .35s cubic-bezier(.2,.9,.3,1.2) both; }
+  .aidog-anim-pop { animation: aidog-pop .35s var(--ease-enter) both; }
   .aidog-anim-rise { animation: aidog-rise .45s var(--ease-enter) backwards; }
   /* 稿 5 barfill：余额条入场 0→N 宽 */
   @keyframes aidog-barfill { from { width: 0; } }

@@ -45,7 +45,7 @@
 .hm-two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0}
 .hm-two>div:first-child{padding-inline-end:28px}
 .hm-two>div:last-child{padding-inline-start:28px;border-inline-start:1px solid var(--hm-line)}
-.hm-two.recent{grid-template-columns:minmax(0,2.1fr) minmax(0,1fr)}
+.hm-two.recent,.hm-two.flow{grid-template-columns:minmax(0,2.1fr) minmax(0,1fr)}
 .hm-side{display:flex;flex-direction:column;gap:16px;min-width:0}
 .hm-side>.hm-spend{padding-top:16px;border-top:1px solid var(--hm-line)}
 @container (max-width: 860px){
@@ -78,9 +78,11 @@
 .hm-tbl{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
 .hm-tbl th{font-weight:400;color:var(--muted-foreground);text-align:start;padding:2px 8px 6px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hm-tbl td{padding:7px 8px 7px 0;border-top:1px solid var(--hm-line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s}
+.hm-tbl tbody tr{cursor:pointer}
 .hm-tbl tbody tr:hover td{background:var(--accent-subtle)}
+.hm-tbl tbody tr:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .hm-tbl .mono{font-family:var(--font-mono)}
-.hm-tbl .c-time{width:84px}.hm-tbl .c-st{width:64px}.hm-tbl .c-lat{width:108px;text-align:end}
+.hm-tbl .c-time{width:84px}.hm-tbl .c-cl{width:104px}.hm-tbl .c-st{width:64px}.hm-tbl .c-lat{width:108px;text-align:end}
 .hm-tbl th.c-lat,.hm-tbl td.c-lat{padding-inline-end:0}
 .hm-tbl .chip{font-family:var(--font-mono);padding:1px 8px;border-radius:var(--radius-sm);display:inline-block}
 .hm-tbl .gs{display:inline-block;width:8px;height:8px;border-radius:2px;margin-inline-end:7px}
@@ -108,7 +110,7 @@
 .hm-start-hide:hover{background:var(--accent-subtle);color:var(--foreground)}
 .hm-start-hide:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .hm-start-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.hm-start-step{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;min-width:0}
+.hm-start-step{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:var(--radius);min-width:0}
 .hm-start-step.cur{background:var(--accent-subtle)}
 .hm-start-step .mk{flex-shrink:0;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--hm-line);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--muted-foreground)}
 .hm-start-step.cur .mk{border-color:var(--primary);color:var(--primary)}

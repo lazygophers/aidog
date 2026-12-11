@@ -47,6 +47,11 @@ describe("Topbar — J2c 顶栏", () => {
     expect(screen.getByTestId("topbar-ttft").textContent).toContain("—");
   });
 
+  it("首页已有首字延迟读数：ttftHidden 时顶栏不再重复显示该胶囊", () => {
+    render(<Topbar crumb={["", "nav.home"]} ttftMedianMs={611.6} ttftHidden />);
+    expect(screen.queryByTestId("topbar-ttft")).toBeNull();
+  });
+
   it("主题切换按钮调 toggleMode", () => {
     render(<Topbar crumb={["", "nav.home"]} />);
     fireEvent.click(document.getElementById("g3-topbar-theme")!);

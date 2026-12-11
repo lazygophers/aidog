@@ -67,6 +67,18 @@ describe("Hero 句子", () => {
   });
 });
 
+describe("Home · 最近请求可点开", () => {
+  it("点一行进日志页并打开该条；429 状态带限频说明", async () => {
+    const nav = vi.fn();
+    render(<Home onNavigate={nav} />);
+    await waitFor(() => expect(screen.getAllByTestId("home-recent-row")).toHaveLength(5));
+    const row = screen.getAllByTestId("home-recent-row")[1];
+    expect(row.querySelector('[data-testid="home-recent-status"]')!.getAttribute("title")).toContain("logs.blockedRateLimit");
+    fireEvent.click(row);
+    expect(nav).toHaveBeenCalledWith("logs", { logId: "l2" });
+  });
+});
+
 describe("Home 渲染", () => {
   it("着色标题 / 读数与环比 / 最近请求恰 5 行含状态与耗时 / 节律格 168 个 + 小时刻度", async () => {
     render(<Home onNavigate={vi.fn()} />);

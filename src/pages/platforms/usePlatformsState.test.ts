@@ -431,6 +431,18 @@ describe("usePlatformsState — handleToggle / handleShare / handlePurgeDisabled
     expect(result.current.list.platforms[0]).toBe(updated);
   });
 
+  it("handleToggle 停用成功：提示带撤销，撤销把平台重新启用", async () => {
+    const { result } = await mount();
+    const updated = { ...mkPlatform(1, "a"), status: "disabled", enabled: false };
+    platformApiMock.update.mockResolvedValueOnce(updated);
+    await act(async () => { await result.current.list.handleToggle(result.current.list.platforms[0]); });
+    const undo = result.current.list.toast?.undo;
+    expect(undo).toBeTypeOf("function");
+    platformApiMock.update.mockResolvedValueOnce({ ...updated, status: "enabled", enabled: true });
+    await act(async () => { undo!(); });
+    expect(platformApiMock.update).toHaveBeenLastCalledWith({ id: 1, status: "enabled" });
+  });
+
   it("handleToggle 失败：回滚单项 + toast", async () => {
     const { result } = await mount();
     await waitFor(() => expect(result.current.list.platforms).toHaveLength(3));

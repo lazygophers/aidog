@@ -2,7 +2,7 @@
 // 每列 Top 6 + 「其他」；节点高度 ∝ 度量值，连线宽度 ∝ 流量并在节点处对齐堆叠；值为 0 的节点/连线不画。
 // 行是扁平记录：columns[i].key 取节点 id，row[metric] 取数值。
 // 动效：入场左→右依次展开、度量切换平滑过渡（JS 补间，WebKit 不支持 CSS `d` 过渡）、hover 高亮整条链路 + 数值 tooltip、空心小点沿连线流动。
-// 标签完整显示（名称 + 数值 · 占比），不截断：列间距按本列标签宽度自适应，容器不够宽时图内横向滚动。
+// 标签完整显示（名称 + 数值 · 占比），不截断：列间距按本列标签宽度自适应；容器略窄时整图缩放放进容器，窄太多才图内横向滚动。
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,7 @@ const LINE_H = 16; // 标签行高（字号 14）
 const WRAP_W = 160; // 名称折行宽度：超过则在分隔符处折成多行（完整显示，不截断）
 const ONE_LINE_W = 185; // 小节点单行式（名称 + 值 · 占比）允许的最大宽度，超过改叠成多行
 const MIN_H = 3;
+const FIT_MIN = 0.85; // 容器宽 ≥ 图自然宽 85% 时整图缩放放进容器（字号最小约 12px），更窄才横向滚动
 const DUR = 450;
 const STAGGER = 140;
 const TOKEN_COLORS = ["var(--chart-1)", "var(--chart-3)", "var(--chart-4)", "var(--chart-2)"];
@@ -328,6 +329,8 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   const stretch = cw > natW && baseGaps.length > 0 ? (cw - lastW - 4) / baseGaps.reduce((s, g) => s + g, 0) : 1;
   const gaps = baseGaps.map(g => g * stretch);
   const W = Math.max(natW, cw);
+  const fit = cw > 0 && natW > cw && cw / natW >= FIT_MIN;
+  const scroll = W > cw + 1 && cw > 0 && !fit;
   const H = Math.max(TOP, ...nodes.map(n => n.y + n.h / 2 + Math.max(n.h, labelPlan(n.ci, n.id, n.v, n.h, pct(n.ci, n.v)).hPx) / 2)) + 8;
   const nx = (ci: number) => 4 + gaps.slice(0, ci).reduce((s, g) => s + g, 0);
   // 容器或图宽变化后按当前滚动位置重算「已到最右」，避免窗口缩放后淡出状态停在旧值
@@ -368,13 +371,13 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   if (nodes.length === 0) return <div data-testid="flow-chart" />;
 
   return (
-    <div ref={attachBox} dir="ltr" data-testid="flow-chart" data-overflow={W > cw + 1 && cw > 0 ? "yes" : "no"}
+    <div ref={attachBox} dir="ltr" data-testid="flow-chart" data-overflow={scroll ? "yes" : "no"} data-fit={fit ? "yes" : "no"}
       onScroll={e => { const el = e.currentTarget; setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2); }}
-      style={{ overflowX: "auto", ...(W > cw + 1 && cw > 0 && !atEnd ? { maskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)", WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)" } : {}) }}>
-      <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ direction: "ltr", minWidth: W, fontFamily: "var(--font-mono, monospace)" }} role="img"
+      style={{ overflowX: "auto", ...(scroll && !atEnd ? { maskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)", WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)" } : {}) }}>
+      <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ direction: "ltr", minWidth: fit ? undefined : W, fontFamily: "var(--font-mono, monospace)" }} role="img"
         onMouseLeave={() => setHov(null)}>
         {columns.map((c, ci) => (
-          <text key={c.key} x={nx(ci)} y={12} fontSize={14} fill="var(--text-secondary)">{c.title}</text>
+          <text key={c.key} x={nx(ci)} y={12} fontSize={14} fill="var(--text-secondary)" style={{ fontFamily: SANS_NAME }}>{c.title}</text>
         ))}
         <defs>
           {links.map((l, i) => {

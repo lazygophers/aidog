@@ -1,6 +1,7 @@
 // 额度同心环：每个平台取最紧张档的已用比例，最多 3 环（外 → 内按已用比例降序）；
 // 图例行不设上限（全部条目可见），环只取前 3。无数据 → 灰色空环 + 「—」。
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 export interface QuotaRingItem {
   id: string;
@@ -17,6 +18,7 @@ const SW = 8;
 
 export function QuotaRings({ items }: { items: QuotaRingItem[] }) {
   // 首帧环为空，下一帧补间到目标值（入场填充动画）
+  const { t } = useTranslation();
   const [on, setOn] = useState(false);
   useEffect(() => { const id = requestAnimationFrame(() => setOn(true)); return () => cancelAnimationFrame(id); }, []);
   const shown = items.slice(0, 3);
@@ -30,7 +32,8 @@ export function QuotaRings({ items }: { items: QuotaRingItem[] }) {
           return (
             <g key={r} transform="rotate(-90 48 48)">
               <circle cx={48} cy={48} r={r} fill="none" stroke="var(--secondary)" strokeWidth={SW} />
-              {it && (
+              {/* 不足 1% 不画：strokeLinecap round 在极短弧上只剩一个圆点，像坏掉的进度 */}
+              {it && it.pct >= 1 && (
                 <circle data-testid="home-quota-ring" data-pct={it.pct} cx={48} cy={48} r={r} fill="none" stroke={COLORS[i]} strokeWidth={SW} strokeLinecap="round"
                   strokeDasharray={c} strokeDashoffset={on ? c * (1 - f) : c} />
               )}
@@ -44,7 +47,7 @@ export function QuotaRings({ items }: { items: QuotaRingItem[] }) {
           <div key={it.id} data-testid="home-quota-row" title={`${it.name} · ${it.window}`}>
             <i style={{ background: COLORS[i % COLORS.length] }} />
             <span className="n">{it.name}<em>{it.window}</em></span>
-            <span className="pc">{Math.round(it.pct)}%</span>
+            <span className="pc" dir={it.pct > 0 ? "ltr" : undefined} data-testid="home-quota-pct" data-state={it.pct > 0 ? "used" : "unused"}>{it.pct <= 0 ? t("home.quotaUnused", "Unused") : it.pct < 1 ? "<1%" : `${Math.round(it.pct)}%`}</span>
           </div>
         ))}
       </div>

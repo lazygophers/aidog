@@ -119,7 +119,7 @@ export function AgentUpdateSection() {
                 }}
               >
                 <div style={{ fontWeight: 600, minWidth: 90 }}>{toolLabel(s.tool)}</div>
-                <div className="text-secondary" style={{ fontSize: 14, fontFamily: "ui-monospace, Menlo, monospace" }}>
+                <div className="text-secondary" style={{ fontSize: 14, fontFamily: "var(--font-mono, monospace)" }}>
                   {s.installed ? `v${s.version ?? "?"}` : t("agentUpdate.notInstalled", "Not installed")}
                   {s.latest_version ? ` → v${s.latest_version}` : s.installed ? ` → ${t("agentUpdate.unknown", "unknown")}` : ""}
                 </div>

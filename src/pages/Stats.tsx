@@ -843,11 +843,11 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
                   <SectionHead title={t("stats.latencyTitle", "Latency")} hint={t("stats.ttftNote", "First-token latency")} />
                   <div style={{ display: "flex", gap: 22, alignItems: "baseline" }}>
                     <div>
-                      <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>P50</small>
+                      <small className="hint" title={t("stats.p50Hint", "Half of requests got their first token faster than this")} style={{ fontSize: 14, color: "var(--muted-foreground)", cursor: "help" }}>{t("stats.p50", "P50 · median")}</small>
                       <div className="num" data-testid="stats-latency-p50" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}><span data-testid="stats-latency-p50-value">{ttftP50 != null ? formatInteger(Math.round(ttftP50)) : "—"}</span><span style={{ fontSize: 14, color: "var(--muted-foreground)", marginInlineStart: 3 }}>ms</span></div>
                     </div>
                     <div>
-                      <small className="hint" style={{ fontSize: 14, color: "var(--muted-foreground)" }}>P95</small>
+                      <small className="hint" title={t("stats.p95Hint", "95% of requests got their first token faster than this; only the slowest 5% were slower")} style={{ fontSize: 14, color: "var(--muted-foreground)", cursor: "help" }}>{t("stats.p95", "P95 · slow end")}</small>
                       <div className="num" data-testid="stats-latency-p95" style={{ fontFamily: "var(--font-display)", fontSize: 30, fontWeight: 600 }}><span data-testid="stats-latency-p95-value">{ttftP95 != null ? formatInteger(Math.round(ttftP95)) : "—"}</span><span style={{ fontSize: 14, color: "var(--muted-foreground)", marginInlineStart: 3 }}>ms</span></div>
                     </div>
                   </div>

@@ -272,8 +272,8 @@ export const LogRow = memo(function LogRow({ log: row, platformName, groupName, 
             </span>
           </td>
           <td className="ell" style={{ maxWidth: 260 }}>
-            <span className="mono" data-testid="log-row-model">{log.model || "-"}</span>
-            <span className="sub2 mono" data-testid="log-row-actual-model">{mapped ? `→ ${log.actual_model}` : log.blocked_reason ? t("logs.notForwarded", "Not forwarded") : t("logs.sameModel", "Same name passthrough")}</span>
+            <span className="mono" data-testid="log-row-model" title={log.model || undefined}>{log.model || "-"}</span>
+            <span className="sub2 mono" data-testid="log-row-actual-model" title={mapped ? log.actual_model : undefined}>{mapped ? `→ ${log.actual_model}` : log.blocked_reason ? t("logs.notForwarded", "Not forwarded") : t("logs.sameModel", "Same name passthrough")}</span>
           </td>
         </>
       )}

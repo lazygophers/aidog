@@ -320,7 +320,7 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
         {!collapsed && (
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.2 }}>
             <b style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-primary)", fontFamily: "var(--font-display)", fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em" }}>{t("app.title")}</b>
-            <small style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-tertiary)", fontSize: 14 }}>{t("sidebar.brandTagline")}</small>
+            <small title={t("sidebar.brandTagline")} style={{ display: "block", color: "var(--text-tertiary)", fontSize: 14, textWrap: "balance" }}>{t("sidebar.brandTagline")}</small>
           </div>
         )}
         <button

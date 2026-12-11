@@ -40,6 +40,9 @@ function readExtraExpanded(extra: string | undefined | null): boolean {
   try { return JSON.parse(extra)._ui_expand_plat === true; } catch { return false; }
 }
 
+/** 平台页提示条；undo 存在时提示条里出现「撤销」按钮（停用平台后可一键恢复）。 */
+export type PlatformToast = { text: string; ok: boolean; undo?: () => void };
+
 export interface PlatformsStateParams {
   onNavigate?: (id: string, context?: { platformId?: number; platformName?: string; duplicate?: boolean; detail?: boolean }) => void;
   initialFilter?: { platformId?: number; platformName?: string; duplicate?: boolean; detail?: boolean };
@@ -100,8 +103,8 @@ export interface PlatformsListSlice {
   headerActive: number;
   headerTotal: number;
   // ── toast (list 态 + form 态共用) ──
-  toast: { text: string; ok: boolean } | null;
-  setToast: React.Dispatch<React.SetStateAction<{ text: string; ok: boolean } | null>>;
+  toast: PlatformToast | null;
+  setToast: React.Dispatch<React.SetStateAction<PlatformToast | null>>;
   // ── list handlers ──
   load: () => Promise<void>;
   refreshStats: () => Promise<void>;
@@ -374,7 +377,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
 
   // ════════════ SHARED STATE (toast / breaker 默认 / 搜索 / consumedEditPid ref) ════════════
   // 全局 toast：list 态（拖入分组/删除/测试）+ form 态（保存/批量）共用，故留本 hook。
-  const [toast, setToast] = useState<{ text: string; ok: boolean } | null>(null);
+  const [toast, setToast] = useState<PlatformToast | null>(null);
   // 全局调度+熔断默认（用于展示「继承默认 N」），本 hook effect 异步拉取，经 listDeps 注入 form hook。
   const [breakerDefaults, setBreakerDefaults] = useState<SchedulingBreakerSettings | null>(null);
   // 平台管理页关键词搜索（纯前端 filter，按 name/base_url/协议拼音匹配）— 列表态过滤，留本 hook。
@@ -536,6 +539,10 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
       const updated = await platformApi.update({ id: p.id, status: nextStatus });
       // 用后端返回值校正单个 item（含清退避后的派生字段），仍不动其他平台、不重拉列表。
       setPlatforms(prev => prev.map(x => x.id === p.id ? updated : x));
+      if (nextStatus === "disabled") {
+        setToast({ text: t("platform.disabledToast", { name: p.name, defaultValue: "{{name}} disabled; it no longer receives requests" }), ok: true, undo: () => { setToast(null); void handleToggle(updated); } });
+        setTimeout(() => setToast(cur => (cur?.undo ? null : cur)), 6000);
+      }
     } catch (e) {
       console.error(e);
       // 失败回滚该 item 到原状态 + 报错。

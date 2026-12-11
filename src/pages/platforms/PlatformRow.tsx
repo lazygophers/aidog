@@ -54,7 +54,7 @@ export function PlatformRowCols({ t, riseDelay, byPlatform }: { t: TFunction; ri
   return (
     <div className="prow2-c"><div data-testid="platform-row-cols" className={`prow2-grid prow2-cols${byPlatform ? " prow2-byplat" : ""}${riseDelay != null ? " aidog-anim-rise" : ""}`}
       style={{ ...(riseDelay != null ? { animationDelay: `${riseDelay}ms` } : {}) }}>
-      <span /><span>{byPlatform ? t("group.col.groupLp", "Group · L") : t("group.col.orderLp", "Order · L")}</span>
+      <span /><span title={t("group.col.lpHint", "Order: the platform's position in the group. L: tier 1–10; higher tiers are used first, same tier follows the order")} style={{ cursor: "help" }}>{byPlatform ? t("group.col.groupLp", "Group · L") : t("group.col.orderLp", "Order · L")}</span>
       <span>{t("platform.col.name", "Platform")}</span>
       <span className="prow2-metrics">
         <span>{t("platform.col.quota", "Quota")}</span>
@@ -424,7 +424,7 @@ export function PlatformRow({
             title={enabled ? t("platform.disable", "Disable") : t("platform.enable", "Enable")}
             onClick={() => onToggle?.(p)}
             style={{
-              width: 34, height: 20, borderRadius: 99, position: "relative", cursor: "pointer", flexShrink: 0, margin: "0 4px",
+              width: 34, height: 20, borderRadius: 99, position: "relative", cursor: "pointer", flexShrink: 0, marginInlineStart: 4, marginInlineEnd: 14,
               border: "none", padding: 0,
               background: enabled ? "var(--color-success)" : "color-mix(in srgb, var(--foreground) 14%, transparent)",
               transition: "background .18s",

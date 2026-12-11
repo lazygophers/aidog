@@ -228,7 +228,7 @@ function App() {
         onNavigate={handleNavigate}
         commands={paletteCommands}
       />
-      <Topbar crumb={crumb} onOpenNotifications={() => handleNavigate("notifications")} notifHidden={!notifEnabled} alertCount={shell.alertCount} ttftMedianMs={shell.ttftMedianMs} />
+      <Topbar crumb={crumb} onOpenNotifications={() => handleNavigate("notifications")} notifHidden={!notifEnabled} alertCount={shell.alertCount} ttftMedianMs={shell.ttftMedianMs} ttftHidden={activeNav === "home"} />
         <div className="g3-sheet">
         <main
           id="g3-main"

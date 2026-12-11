@@ -4,11 +4,12 @@ import { fireEvent, waitFor } from "@testing-library/react";
 import { render } from "../../test/render";
 import { FlowChart, formatPct, computeLayout, countCrossings, orderColumns, type FlowChartRow } from "./FlowChart";
 
+let roWidth = 800;
 // 覆盖率批次 14：jsdom 无 ResizeObserver，桩最小实现（observe 即回调一次宽度）→ attachBox 走挂观察器分支。
 class ROShim {
   cb: ResizeObserverCallback;
   constructor(cb: ResizeObserverCallback) { this.cb = cb; }
-  observe(el: Element) { this.cb([{ contentRect: { width: 800 } } as ResizeObserverEntry], this as unknown as ResizeObserver); }
+  observe(el: Element) { this.cb([{ contentRect: { width: roWidth } } as ResizeObserverEntry], this as unknown as ResizeObserver); }
   disconnect() {}
   unobserve() {}
 }
@@ -201,6 +202,32 @@ describe("FlowChart 补测", () => {
 });
 
 describe("FlowChart 横向滚动容器", () => {
+  const natW = () => {
+    roWidth = 10;
+    const { unmount } = render(<FlowChart columns={["a", "b", "c", "d"].map(col)} rows={rows} metric="tokens" />);
+    const w = Number(q("flow-chart").querySelector("svg")!.getAttribute("viewBox")!.split(" ")[2]);
+    unmount();
+    return w;
+  };
+
+  it("容器只比图窄一点（≥85%）时整图缩放放进容器，不横向滚动", () => {
+    const w = natW();
+    roWidth = Math.floor(w * 0.9);
+    render(<FlowChart columns={["a", "b", "c", "d"].map(col)} rows={rows} metric="tokens" />);
+    expect(q("flow-chart")).toHaveAttribute("data-overflow", "no");
+    expect(q("flow-chart")).toHaveAttribute("data-fit", "yes");
+    roWidth = 800;
+  });
+
+  it("容器窄太多时保留横向滚动", () => {
+    const w = natW();
+    roWidth = Math.floor(w * 0.5);
+    render(<FlowChart columns={["a", "b", "c", "d"].map(col)} rows={rows} metric="tokens" />);
+    expect(q("flow-chart")).toHaveAttribute("data-overflow", "yes");
+    expect(q("flow-chart")).toHaveAttribute("data-fit", "no");
+    roWidth = 800;
+  });
+
   it("滚动容器固定左到右：RTL 界面下滚动起点、右缘淡出与滚到末端的判断方向不变", () => {
     render(<FlowChart columns={["a", "b", "c", "d"].map(col)} rows={rows} metric="tokens" />);
     expect(q("flow-chart")).toHaveAttribute("dir", "ltr");

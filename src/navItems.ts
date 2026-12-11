@@ -29,7 +29,7 @@ export const BASE_NAV: NavItem[] = [
   {
     id: "settings",
     icon: "settings",
-    labelKey: "nav.settingsOverview",
+    labelKey: "nav.settings",
     section: SETTINGS_ABOUT,
     children: [
       { id: "settings/system", labelKey: "appSettings.systemTab", group: "nav.settingsGroup.general" },

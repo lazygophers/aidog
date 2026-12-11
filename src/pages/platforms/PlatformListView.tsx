@@ -306,7 +306,7 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
       {toast && createPortal(
         <div style={{
           position: "fixed", top: 24, left: "50%", transform: "translateX(-50%)",
-          zIndex: 2000, pointerEvents: "none",
+          zIndex: 2000, pointerEvents: toast.undo ? "auto" : "none",
           padding: "10px 20px", borderRadius: 10,
           background: toast.ok ? "var(--color-success)" : "var(--color-danger)",
           color: "var(--primary-foreground)", fontSize: 14, fontWeight: 600,
@@ -315,6 +315,12 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
           transition: "opacity 0.3s",
         }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{toast.ok ? <IconCheck size={14} color="var(--primary-foreground)" /> : <IconClose size={14} color="var(--primary-foreground)" />} {toast.text}</span>
+          {toast.undo && (
+            <button type="button" data-testid="platform-toast-undo" onClick={toast.undo}
+              style={{ marginInlineStart: 14, padding: "2px 10px", borderRadius: 6, border: "1px solid currentColor", background: "transparent", color: "inherit", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+              {t("platform.undo", "Undo")}
+            </button>
+          )}
         </div>,
         document.body,
       )}
