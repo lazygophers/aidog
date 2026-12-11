@@ -1,5 +1,6 @@
 {
   "id": "google",
+  "kind": "platform",
   "name": {
     "zh-Hans": "谷歌 Gemini",
     "en-US": "Google Gemini",

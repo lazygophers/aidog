@@ -1,5 +1,6 @@
 {
   "id": "modelscope",
+  "kind": "platform",
   "name": {
     "zh-Hans": "魔搭社区",
     "en-US": "ModelScope",

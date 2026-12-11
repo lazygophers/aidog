@@ -1,5 +1,6 @@
 {
   "id": "xai",
+  "kind": "platform",
   "name": {
     "zh-Hans": "xAI",
     "en-US": "xAI",

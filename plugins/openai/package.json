@@ -1,5 +1,6 @@
 {
   "id": "openai",
+  "kind": "platform",
   "name": {
     "zh-Hans": "OpenAI",
     "en-US": "OpenAI",

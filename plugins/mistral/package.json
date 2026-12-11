@@ -1,5 +1,6 @@
 {
   "id": "mistral",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Mistral",
     "en-US": "Mistral",

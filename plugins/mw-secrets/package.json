@@ -1,5 +1,6 @@
 {
   "id": "mw-secrets",
+  "kind": "middleware",
   "name": {
     "zh-Hans": "密钥与凭据脱敏",
     "en-US": "Credential redaction",

@@ -1,5 +1,6 @@
 {
   "id": "moonshot",
+  "kind": "platform",
   "name": {
     "zh-Hans": "月之暗面 Kimi",
     "en-US": "Moonshot Kimi",

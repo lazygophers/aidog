@@ -1,5 +1,6 @@
 {
   "id": "longcat",
+  "kind": "platform",
   "name": {
     "zh-Hans": "LongCat",
     "en-US": "LongCat",

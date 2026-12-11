@@ -1,5 +1,6 @@
 {
   "id": "mw-phone",
+  "kind": "middleware",
   "name": {
     "zh-Hans": "电话号码脱敏",
     "en-US": "Phone number redaction",

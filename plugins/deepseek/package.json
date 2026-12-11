@@ -1,5 +1,6 @@
 {
   "id": "deepseek",
+  "kind": "platform",
   "name": {
     "zh-Hans": "DeepSeek",
     "en-US": "DeepSeek",

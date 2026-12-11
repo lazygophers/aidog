@@ -1,5 +1,6 @@
 {
   "id": "mw-id-us",
+  "kind": "middleware",
   "name": {
     "zh-Hans": "美国社保号脱敏",
     "en-US": "US Social Security number redaction",

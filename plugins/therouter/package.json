@@ -1,5 +1,6 @@
 {
   "id": "therouter",
+  "kind": "platform",
   "name": {
     "zh-Hans": "TheRouter",
     "en-US": "TheRouter",

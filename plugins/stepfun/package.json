@@ -1,5 +1,6 @@
 {
   "id": "stepfun",
+  "kind": "platform",
   "name": {
     "zh-Hans": "阶跃星辰",
     "en-US": "StepFun",

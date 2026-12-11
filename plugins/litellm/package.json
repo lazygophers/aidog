@@ -1,5 +1,6 @@
 {
   "id": "litellm",
+  "kind": "platform",
   "name": {
     "zh-Hans": "LiteLLM",
     "en-US": "LiteLLM",

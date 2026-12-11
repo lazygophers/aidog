@@ -1,5 +1,6 @@
 {
   "id": "codex",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Codex",
     "en-US": "Codex",

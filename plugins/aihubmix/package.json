@@ -1,5 +1,6 @@
 {
   "id": "aihubmix",
+  "kind": "platform",
   "name": {
     "zh-Hans": "AiHubMix",
     "en-US": "AiHubMix",

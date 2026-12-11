@@ -1,5 +1,6 @@
 {
   "id": "tokenrhythm",
+  "kind": "platform",
   "name": {
     "zh-Hans": "TokenRhythm",
     "en-US": "TokenRhythm",

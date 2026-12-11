@@ -1,5 +1,6 @@
 {
   "id": "nvidia",
+  "kind": "platform",
   "name": {
     "zh-Hans": "NVIDIA",
     "en-US": "NVIDIA",

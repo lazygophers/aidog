@@ -1,11 +1,18 @@
 //! 包清单解析 / 校验测试（#259：一包多平台 + 命名空间前缀 + 中间件条目可识别）。
 
+use crate::manifest::PluginKind;
 use crate::package::{
     check_platform_code, parse_package_manifest, EntryKind, HOST_VERSION,
     SUPPORTED_INTERFACE_VERSIONS,
 };
 
 fn base_package(entries: serde_json::Value) -> String {
+    base_package_kind(None, entries)
+}
+
+/// kind 传 Some 时在清单里显式声明包类型；None = 缺省（按 entries 推导）。
+fn base_package_kind(kind: Option<&str>, entries: serde_json::Value) -> String {
+    let kind_line = kind.map(|k| format!("\"kind\": \"{k}\",")).unwrap_or_default();
     format!(
         r#"{{
         "id": "zhipu",
@@ -15,6 +22,7 @@ fn base_package(entries: serde_json::Value) -> String {
         "description": "智谱平台包",
         "engines": {{ "aidog": ">=0.1.0" }},
         "permissions": [],
+        {kind_line}
         "entries": {entries}
     }}"#
     )
@@ -116,21 +124,59 @@ fn parses_multi_platform_package() {
     assert_eq!(pkg.entries[1].code, "glm_coding");
     assert_eq!(pkg.entries[0].models.len(), 1);
     assert_eq!(pkg.version.to_string(), "1.0.0");
+    // 包类型缺省 = 按条目推导。
+    assert_eq!(pkg.kind, PluginKind::Platform);
 }
 
 #[test]
-fn parses_mixed_platform_and_middleware() {
+fn rejects_mixed_platform_and_middleware() {
+    // 包类型互斥：平台包不能混装中间件条目（2026-12-11 定案），反之亦然。
     let json = base_package(serde_json::json!([
         platform_entry_json("glm", "glm"),
         middleware_entry_json("logger", "example.http-logger")
     ]));
+    let err = parse_package_manifest(&json).expect_err("mixed kinds must fail");
+    assert!(err.to_string().contains("cannot mix platform and middleware"), "{err}");
+}
+
+#[test]
+fn derives_package_kind_from_entries() {
+    let json = base_package(serde_json::json!([middleware_entry_json("logger", "example.http-logger")]));
     let pkg = parse_package_manifest(&json).expect("valid package");
-    assert_eq!(pkg.entries.len(), 2);
-    let mid = &pkg.entries[1];
-    assert_eq!(mid.kind, EntryKind::Middleware);
-    assert_eq!(mid.r#type, "example.http-logger");
-    assert_eq!(mid.config.get("interval"), Some(&serde_json::json!(30)));
-    assert!(mid.code.is_empty());
+    assert_eq!(pkg.kind, PluginKind::Middleware);
+}
+
+#[test]
+fn declared_package_kind_must_match_entries() {
+    let json = base_package_kind(
+        Some("middleware"),
+        serde_json::json!([platform_entry_json("glm", "glm")]),
+    );
+    let err = parse_package_manifest(&json).expect_err("declared kind mismatch must fail");
+    assert!(err.to_string().contains("does not match entry kind"), "{err}");
+}
+
+#[test]
+fn rejects_unknown_package_kind() {
+    let json = base_package_kind(
+        Some("tool"),
+        serde_json::json!([platform_entry_json("glm", "glm")]),
+    );
+    let err = parse_package_manifest(&json).expect_err("unknown kind must fail");
+    assert!(err.to_string().contains("unknown value"), "{err}");
+}
+
+#[test]
+fn declared_package_kind_matches_entries() {
+    let json = base_package_kind(
+        Some("platform"),
+        serde_json::json!([
+            platform_entry_json("glm", "glm"),
+            platform_entry_json("glm_coding", "glm_coding")
+        ]),
+    );
+    let pkg = parse_package_manifest(&json).expect("valid package");
+    assert_eq!(pkg.kind, PluginKind::Platform);
 }
 
 #[test]

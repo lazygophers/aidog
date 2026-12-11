@@ -1,5 +1,6 @@
 {
   "id": "magpie",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Magpie",
     "en-US": "Magpie",

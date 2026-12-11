@@ -1,5 +1,6 @@
 {
   "id": "anthropic",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Anthropic",
     "en-US": "Anthropic",

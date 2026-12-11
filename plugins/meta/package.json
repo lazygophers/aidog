@@ -1,5 +1,6 @@
 {
   "id": "meta",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Meta",
     "en-US": "Meta",

@@ -1,5 +1,6 @@
 {
   "id": "baidu",
+  "kind": "platform",
   "name": {
     "zh-Hans": "百度千帆",
     "en-US": "Baidu Qianfan",

@@ -1,5 +1,6 @@
 {
   "id": "minimax",
+  "kind": "platform",
   "name": {
     "zh-Hans": "MiniMax",
     "en-US": "MiniMax",

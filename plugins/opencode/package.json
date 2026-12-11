@@ -1,5 +1,6 @@
 {
   "id": "opencode",
+  "kind": "platform",
   "name": {
     "zh-Hans": "OpenCode",
     "en-US": "OpenCode",

@@ -1,5 +1,6 @@
 {
   "id": "tencent",
+  "kind": "platform",
   "name": {
     "zh-Hans": "腾讯云",
     "en-US": "Tencent Cloud",

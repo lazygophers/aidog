@@ -1,5 +1,6 @@
 {
   "id": "intern",
+  "kind": "platform",
   "name": {
     "zh-Hans": "书生浦语",
     "en-US": "Intern",

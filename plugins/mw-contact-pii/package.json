@@ -1,5 +1,6 @@
 {
   "id": "mw-contact-pii",
+  "kind": "middleware",
   "name": {
     "zh-Hans": "邮箱与网络标识脱敏",
     "en-US": "Email and network identifier redaction",

@@ -893,10 +893,10 @@ async fn tampered_signature_installs_untrusted() {
     assert!(!report.trusted);
 }
 
-// ── 验收 4：同包平台 + 中间件条目 ──
+// ── 验收 4：包类型互斥（platform / middleware 不可混装，2026-12-11）──
 
 #[tokio::test]
-async fn mixed_package_registers_middleware_as_pending() {
+async fn mixed_package_is_rejected() {
     // from_dir 安装经 aidog_data_dir 落版本目录，HOME 须隔离防写真实 ~/.aidog。
     let _home = HomeGuard::new();
     let db = test_db().await;
@@ -907,15 +907,35 @@ async fn mixed_package_registers_middleware_as_pending() {
     }));
     let tmp = tempfile::tempdir().expect("tmp");
     let dir = write_package(&tmp.path().join("acmemix"), &pkg, false);
+    let error = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None)
+        .await
+        .expect_err("mixed kinds must fail");
+    assert!(error.contains("cannot mix platform and middleware"), "{error}");
+    assert!(package_summaries(&db).await.expect("list").is_empty(), "整包拒绝，原列表不变");
+}
+
+#[tokio::test]
+async fn pure_middleware_package_registers_pending() {
+    // 纯中间件包合法：条目登记为已注册、宿主未执行，摘要带包类型 middleware。
+    let _home = HomeGuard::new();
+    let db = test_db().await;
+    let mut pkg = non_official_package("acmelog", &[]);
+    pkg["entries"] = serde_json::json!([
+        { "id": "logger", "kind": "middleware", "version": "0.2.0",
+          "type": "example.http-logger", "config": { "interval": 30 } }
+    ]);
+    let tmp = tempfile::tempdir().expect("tmp");
+    let dir = write_package(&tmp.path().join("acmelog"), &pkg, false);
     let report = install_package_from_dir(&db, &dir, &test_pubkey(), &[], &[], None).await.expect("install");
     assert_eq!(report.middleware, vec!["example.http-logger"]);
 
     let summary = &package_summaries(&db).await.expect("list")[0];
+    assert_eq!(summary.kind, "middleware");
     assert_eq!(summary.pending.len(), 1);
     assert_eq!(summary.pending[0].kind, "middleware");
     assert_eq!(summary.pending[0].r#type, "example.http-logger");
     // 条目行状态 = 已登记、未执行。
-    let entries = aidog_db::plugin_entries_of(&db, "acmemix".into()).await.unwrap();
+    let entries = aidog_db::plugin_entries_of(&db, "acmelog".into()).await.unwrap();
     let mw = entries.iter().find(|e| e.kind == "middleware").unwrap();
     assert_eq!(mw.status, "registered");
 }

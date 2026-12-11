@@ -1,5 +1,6 @@
 {
   "id": "mw-content-filter",
+  "kind": "middleware",
   "name": {
     "zh-Hans": "上游内容审查分类",
     "en-US": "Upstream content moderation classification",

@@ -1,5 +1,6 @@
 {
   "id": "cline",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Cline",
     "en-US": "Cline",

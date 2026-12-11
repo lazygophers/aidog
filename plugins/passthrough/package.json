@@ -1,5 +1,6 @@
 {
   "id": "passthrough",
+  "kind": "platform",
   "name": {
     "zh-Hans": "透传",
     "en-US": "Passthrough",

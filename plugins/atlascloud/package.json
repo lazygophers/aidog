@@ -1,5 +1,6 @@
 {
   "id": "atlascloud",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Atlas Cloud",
     "en-US": "Atlas Cloud",

@@ -1,5 +1,6 @@
 {
   "id": "devin",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Devin",
     "en-US": "Devin",

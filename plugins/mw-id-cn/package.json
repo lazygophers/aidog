@@ -1,5 +1,6 @@
 {
   "id": "mw-id-cn",
+  "kind": "middleware",
   "name": {
     "zh-Hans": "中国身份证号脱敏",
     "en-US": "China identity number redaction",

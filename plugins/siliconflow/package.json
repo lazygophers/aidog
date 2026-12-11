@@ -1,5 +1,6 @@
 {
   "id": "siliconflow",
+  "kind": "platform",
   "name": {
     "zh-Hans": "硅基流动",
     "en-US": "SiliconFlow",

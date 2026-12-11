@@ -1,5 +1,6 @@
 {
   "id": "bytedance",
+  "kind": "platform",
   "name": {
     "zh-Hans": "字节跳动",
     "en-US": "ByteDance",

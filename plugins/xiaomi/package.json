@@ -1,5 +1,6 @@
 {
   "id": "xiaomi",
+  "kind": "platform",
   "name": {
     "zh-Hans": "小米 MiMo",
     "en-US": "Xiaomi MiMo",

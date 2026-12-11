@@ -1,5 +1,6 @@
 {
   "id": "sensenova",
+  "kind": "platform",
   "name": {
     "zh-Hans": "商汤日日新",
     "en-US": "SenseNova",

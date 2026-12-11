@@ -130,6 +130,8 @@ pub struct PluginPackageSummary {
     #[ts(type = "string | Record<string, string> | null")]
     pub description: Option<aidog_plugin::LocalizedText>,
     pub features: Vec<String>,
+    /// 包类型（platform / middleware）：包内条目互斥同类，一包可多个同类条目。
+    pub kind: String,
     pub version: String,
     pub official: bool,
     pub install_source: String,
@@ -139,6 +141,8 @@ pub struct PluginPackageSummary {
     pub enabled: bool,
     pub installed_at: i64,
     pub platforms: Vec<String>,
+    /// 包内所有中间件条目 ID，包含已启用和仅登记的条目。
+    pub middleware: Vec<String>,
     /// 已登记、未执行的条目（宿主不认识 / 尚不执行的类型）。
     pub pending: Vec<PluginPendingEntry>,
 }
@@ -834,11 +838,15 @@ pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSum
         if entries.iter().any(|entry| entry.kind == "middleware" && entry.status == "active") {
             features.push("middleware".into());
         }
+        let kind = entries.first().map(|entry| entry.kind.as_str())
+            .filter(|kind| entries.iter().all(|entry| entry.kind == *kind))
+            .unwrap_or_default();
         out.push(PluginPackageSummary {
             id: p.id.clone(),
             name: manifest.get_mut("name").and_then(|value| serde_json::from_value(value.take()).ok()),
             description: manifest.get_mut("description").and_then(|value| serde_json::from_value(value.take()).ok()),
             features,
+            kind: kind.into(),
             version: p.version.clone(),
             official: p.official,
             install_source: aidog_db::plugin_package_install_source(db, p.id.clone()).await?.unwrap_or_else(|| "unknown".into()),
@@ -850,6 +858,8 @@ pub async fn package_summaries(db: &aidog_db::Db) -> Result<Vec<PluginPackageSum
                 .filter(|e| e.kind == "platform")
                 .map(|e| e.code.clone())
                 .collect(),
+            middleware: entries.iter().filter(|entry| entry.kind == "middleware")
+                .map(|entry| entry.entry_id.clone()).collect(),
             pending: entries
                 .iter()
                 .filter(|e| e.status == "registered")

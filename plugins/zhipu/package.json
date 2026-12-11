@@ -1,5 +1,6 @@
 {
   "id": "zhipu",
+  "kind": "platform",
   "name": {
     "zh-Hans": "智谱 GLM",
     "en-US": "Zhipu GLM",

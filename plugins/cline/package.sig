@@ -1,4 +1,4 @@
 untrusted comment: signature from tauri secret key
-RUTuZhPJB0okMmTUK093LWK8wwXdMus5l2rc+hu3Z/bexJIjylKScaKrj1xxbTyiphTm1Ye/0CK7z4zb9dz8mSSB/C25dNFMLgk=
-trusted comment: timestamp:1796614344	file:package.json
-KSEB/ev8mMOPmTfSsmUAZGk803CQO4TAVhnigWrMHz9qafw8IlKbY6E4032xwU0u09iUNCT2Mls1vYK5kG0RAQ==
+RUTuZhPJB0okMuJfSOwqWGkA2ZVHKhT4mC6uXvMbhGJSp4rwZIl0zlaSDj4up/vrYRHsjF9x03YhL6n9azLBiUaXp0qtZQvmpQU=
+trusted comment: timestamp:1796999415	file:package.json
+UBYhyP/6X6AeDSPs+OS5Gz+ZKPdjg7cd3XyNP4emu5ed9xLO6f+hsf9L1oiYVJKPJmZd6xKmZ54jIiCsAG1uBA==

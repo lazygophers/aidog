@@ -1,5 +1,6 @@
 {
   "id": "mw-error-classify",
+  "kind": "middleware",
   "name": {
     "zh-Hans": "上游错误分类",
     "en-US": "Upstream error classification",

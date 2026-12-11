@@ -1,5 +1,6 @@
 {
   "id": "openrouter",
+  "kind": "platform",
   "name": {
     "zh-Hans": "OpenRouter",
     "en-US": "OpenRouter",

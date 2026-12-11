@@ -1,5 +1,6 @@
 {
   "id": "shengsuanyun",
+  "kind": "platform",
   "name": {
     "zh-Hans": "胜算云",
     "en-US": "Shengsuanyun",

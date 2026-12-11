@@ -1,5 +1,6 @@
 {
   "id": "commandcode",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Command Code",
     "en-US": "Command Code",

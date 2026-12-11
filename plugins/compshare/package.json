@@ -1,5 +1,6 @@
 {
   "id": "compshare",
+  "kind": "platform",
   "name": {
     "zh-Hans": "优云智算",
     "en-US": "Compshare",

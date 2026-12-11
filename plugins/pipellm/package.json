@@ -1,5 +1,6 @@
 {
   "id": "pipellm",
+  "kind": "platform",
   "name": {
     "zh-Hans": "PipeLLM",
     "en-US": "PipeLLM",

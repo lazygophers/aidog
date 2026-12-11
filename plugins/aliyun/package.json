@@ -1,5 +1,6 @@
 {
   "id": "aliyun",
+  "kind": "platform",
   "name": {
     "zh-Hans": "阿里云百炼",
     "en-US": "Alibaba Cloud Model Studio",

@@ -1,5 +1,6 @@
 {
   "id": "typesafe",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Typesafe",
     "en-US": "Typesafe",

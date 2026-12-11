@@ -1,5 +1,6 @@
 {
   "id": "mw-fin-intl",
+  "kind": "middleware",
   "name": {
     "zh-Hans": "国际金融账号脱敏",
     "en-US": "International financial identifier redaction",

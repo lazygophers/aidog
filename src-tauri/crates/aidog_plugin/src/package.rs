@@ -6,6 +6,8 @@
 //! 校验规则（装前全量，任一失败整包拒绝）：
 //! - `id`：slug，`[a-z0-9][a-z0-9_-]*`（同时充当非官方包的命名空间前缀）。
 //! - `engines.aidog`：最低宿主版本（semver requirement，须匹配当前宿主版本，#285）。
+//! - 包 `kind`（包类型）：platform / middleware 互斥——平台包不能混装中间件条目，
+//!   反之亦然；同类型条目可多个。显式声明须与条目一致，缺省按条目推导（兼容旧清单）。
 //! - 条目 ≥ 1；条目 `id` 包内唯一；`kind` 宿主词表（platform / middleware）。
 //! - platform 条目：`code` 非空且包内唯一；`preset` 为对象且含 `endpoints`（数组）
 //!   与 `name`（对象）；`models[]` 每项含非空 `model_id`。middleware 条目不得携带
@@ -18,7 +20,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::manifest::EngineReqs;
+use crate::manifest::{EngineReqs, PluginKind};
 use crate::version::PluginVersion;
 use crate::PluginError;
 
@@ -91,6 +93,8 @@ pub struct PackageManifest {
     pub author: LocalizedText,
     pub description: LocalizedText,
     pub engines: EngineReqs,
+    /// 包类型：包内全部条目的 kind（platform / middleware 互斥，同类可多个）。
+    pub kind: PluginKind,
     pub permissions: Vec<String>,
     pub entries: Vec<PackageEntry>,
 }
@@ -198,6 +202,9 @@ struct RawPackage {
     engines: RawEngines,
     #[serde(default)]
     permissions: Vec<String>,
+    /// 包类型（platform / middleware）；缺省按 entries 推导。
+    #[serde(default)]
+    kind: Option<String>,
     entries: Vec<RawEntry>,
 }
 
@@ -480,6 +487,38 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
         });
     }
 
+    // 包类型（platform / middleware 互斥）：包内条目必须同类、可多个；显式声明
+    // 与条目不一致整包拒绝，缺省按条目推导（旧清单无此字段仍可解析）。
+    let entry_kind = entries[0].kind;
+    if let Some(mixed) = entries.iter().find(|e| e.kind != entry_kind) {
+        return Err(invalid(
+            "package.entries",
+            format!(
+                "package cannot mix platform and middleware entries (entry \"{}\" is {})",
+                mixed.id,
+                mixed.kind.as_str(),
+            ),
+        ));
+    }
+    if let Some(declared) = raw.kind.as_deref() {
+        if !ENTRY_KINDS.contains(&declared) {
+            return Err(invalid(
+                "package.kind",
+                format!("unknown value \"{declared}\" (expected one of: {})", ENTRY_KINDS.join(", ")),
+            ));
+        }
+        if declared != entry_kind.as_str() {
+            return Err(invalid(
+                "package.kind",
+                format!("declared kind \"{declared}\" does not match entry kind \"{}\"", entry_kind.as_str()),
+            ));
+        }
+    }
+    let kind = match entry_kind {
+        EntryKind::Platform => PluginKind::Platform,
+        EntryKind::Middleware => PluginKind::Middleware,
+    };
+
     Ok(PackageManifest {
         id: raw.id,
         name: raw.name,
@@ -487,6 +526,7 @@ pub fn parse_package_manifest(json: &str) -> Result<PackageManifest, PluginError
         author: raw.author,
         description: raw.description,
         engines: EngineReqs { aidog },
+        kind,
         permissions: raw.permissions,
         entries,
     })

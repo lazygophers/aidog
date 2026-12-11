@@ -72,7 +72,7 @@
 
 ## 改包
 
-1. 直接编辑 `<id>/package.json`（它是平台预设与模型条目的真值源）。版本 4 级点分 `major.minor.patch.fix`（`aidog_plugin::PluginVersion`）：第 4 级随每次 bug 修复递增并分发；第 3 级只在确认没问题的大版本发布时递增，平时改内容不动第 3 级。存量 3 级字符串按第 4 级 = 0 解析。
+1. 直接编辑 `<id>/package.json`（它是平台预设与模型条目的真值源）。版本 4 级点分 `major.minor.patch.fix`（`aidog_plugin::PluginVersion`）：第 4 级随每次 bug 修复递增并分发；第 3 级只在确认没问题的大版本发布时递增，平时改内容不动第 3 级。存量 3 级字符串按第 4 级 = 0 解析。顶层 `kind` 必填（`platform` / `middleware`，互斥）：平台包不能混装中间件条目，反之亦然；同类型条目可多个（校验在 `aidog_plugin::package::parse_package_manifest` 与 `scripts/check-plugin-registry.mjs` 两处）。
 2. 重新签名（下节）。`package.json` 与 `package.sig` 必须成对提交：签名内容是 `package.json` 的字节，任何改动（含换行）都要重签，否则验签失败。
 3. 更新 `index.json` 对应条目的 `version` 与 `sha256`：
 

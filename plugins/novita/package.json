@@ -1,5 +1,6 @@
 {
   "id": "novita",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Novita",
     "en-US": "Novita",

@@ -1,5 +1,6 @@
 {
   "id": "crazyrouter",
+  "kind": "platform",
   "name": {
     "zh-Hans": "Crazyrouter",
     "en-US": "Crazyrouter",
