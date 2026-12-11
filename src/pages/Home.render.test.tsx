@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "../test/render";
 import {
-  trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi, alertsApi, dailyBudgetApi,
+  trayConfigApi, platformApi, groupApi, statsApi, groupFlowApi, proxyLogApi, alertsApi, dailyBudgetApi,
   type StatsResult, type StatsBucket, type TodayStats, type Platform, type ProxyLogSummary,
 } from "../services/api";
 import { Home, Hero } from "./Home";
@@ -146,5 +146,26 @@ describe("Home 渲染", () => {
     expect(screen.getByTestId("home-alert-empty")).toBeTruthy();
     expect(screen.queryAllByTestId("home-quota-ring")).toHaveLength(0);
     expect(screen.getByTestId("home-budget-bar").getAttribute("data-has-budget")).toBe("no");
+  });
+});
+
+describe("Home · 开始使用清单", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("新装：无平台 / 无分组 / 无请求 → 显示三步清单，最近请求给出说明文案", async () => {
+    vi.spyOn(platformApi, "list").mockResolvedValue([]);
+    vi.spyOn(groupApi, "list").mockResolvedValue([]);
+    vi.spyOn(proxyLogApi, "listFiltered").mockResolvedValue({ items: [], has_more: false });
+    render(<Home onNavigate={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("home-start")).toBeTruthy());
+    expect(screen.getAllByTestId(/^home-start-step-/).map(s => s.dataset.state)).toEqual(["todo", "todo", "todo"]);
+    expect(screen.getByText("home.recentEmpty")).toBeTruthy();
+  });
+
+  it("平台、分组、请求都已有 → 不显示清单", async () => {
+    vi.spyOn(groupApi, "list").mockResolvedValue([{ id: 1 }] as never);
+    render(<Home onNavigate={() => {}} />);
+    await waitFor(() => expect(screen.getAllByTestId("home-recent-row").length).toBeGreaterThan(0));
+    expect(screen.queryByTestId("home-start")).toBeNull();
   });
 });

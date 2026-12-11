@@ -183,7 +183,7 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
         ) : (
           <div style={{ overflow: "hidden" }}>
             {standalonePlatforms.length === 0 && (
-              <div className="text-tertiary" style={{ padding: 40, textAlign: "center", fontSize: 14 }}>{t("platform.empty")}</div>
+              <div className="text-tertiary" style={{ padding: 40, textAlign: "center", fontSize: 14, maxWidth: "60ch", marginInline: "auto", lineHeight: 1.6 }}>{t("platform.empty")}</div>
             )}
             {standalonePlatforms.length > 0 && <PlatformRowCols t={t} riseDelay={500} />}
             <div ref={platListRef} style={{ display: "flex", flexDirection: "column" }}>

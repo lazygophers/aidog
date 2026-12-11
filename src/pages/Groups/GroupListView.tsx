@@ -198,7 +198,7 @@ export function GroupListView(props: GroupListViewProps) {
         <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
           {details.length === 0 && (
             <div className="glass-surface" style={{ padding: 40, textAlign: "center" }}>
-              <div className="text-tertiary" style={{ fontSize: 14 }}>{t("group.empty")}</div>
+              <div className="text-tertiary" style={{ fontSize: 14, maxWidth: "60ch", marginInline: "auto", lineHeight: 1.6 }}>{t("group.empty")}</div>
             </div>
           )}
           {viewMode === "platform" ? (

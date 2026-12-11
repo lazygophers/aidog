@@ -6,7 +6,7 @@
 import { useState, useEffect, useCallback, useMemo, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  trayConfigApi, platformApi, statsApi, groupFlowApi, proxyLogApi, alertsApi, dailyBudgetApi, onProxyLogUpdated,
+  trayConfigApi, platformApi, groupApi, statsApi, groupFlowApi, proxyLogApi, alertsApi, dailyBudgetApi, onProxyLogUpdated,
   type TodayStats, type Platform, type StatsBucket, type FlowRow, type ProxyLogSummary, type DimensionEntry,
   type StatsOverview, type PlatformErrorStatus, type AlertItem,
 } from "../services/api";
@@ -15,6 +15,7 @@ import { formatNumber, formatInteger, formatMoney, formatPercent, formatDuration
 import { useCountUp } from "../components/shared/useCountUp";
 import { QuotaRings, type QuotaRingItem } from "./Home/QuotaRings";
 import { BudgetBar } from "./Home/BudgetBar";
+import { GettingStarted } from "./Home/GettingStarted";
 import "./Home/home.css";
 import { HomeFlowCard } from "./HomeFlowCard";
 import { bucketMs } from "../components/charts/ticks";
@@ -202,6 +203,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   const [, setPrev] = useState<StatsOverview | null>(null);
   const [todayBuckets, setTodayBuckets] = useState<StatsBucket[]>([]);
   const [platforms, setPlatforms] = useState<Platform[]>([]);
+  const [groupCount, setGroupCount] = useState(0);
   const [cooling, setCooling] = useState<PlatformErrorStatus[]>([]);
   const [rhythmBuckets, setRhythmBuckets] = useState<StatsBucket[]>([]);
   const [flowRows, setFlowRows] = useState<FlowRow[]>([]);
@@ -222,6 +224,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
       platformApi.list().then(async ps => {
         setPlatforms(ps);
       }).catch(() => setPlatforms([])),
+      groupApi.list().then(gs => setGroupCount(gs.length)).catch(() => setGroupCount(0)),
       alertsApi.summary().then(r => setAlerts(r.items)).catch(() => setAlerts([])),
       dailyBudgetApi.get().then(setDailyBudgetSetting).catch(() => setDailyBudgetSetting(null)),
       platformApi.errorStatus().then(setCooling).catch(() => setCooling([])),
@@ -381,6 +384,8 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
         </div>
       </div>
 
+      {!loading && <GettingStarted hasPlatform={platforms.length > 0} hasGroup={groupCount > 0} hasRequest={recent.length > 0} onNavigate={onNavigate} />}
+
       <div className="hm-sec hm-rise" style={rise(1)} data-testid="home-flow-row">
         <div className="hm-two">
           <div>
@@ -417,7 +422,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
               <span className="end"><button type="button" className="hm-link" onClick={() => onNavigate("logs")}>{t("home.recentAll", "All logs")} →</button></span>
             </div>
             {recent.length === 0 ? (
-              <div className="hm-empty">{loading ? "" : t("home.noToday", "No requests today")}</div>
+              <div className="hm-empty">{loading ? "" : t("home.recentEmpty", "No requests yet. Once a client sends a request through AiDog, it appears here with the platform it went to and what it cost.")}</div>
             ) : (
               <table className="hm-tbl" data-testid="home-recent-table">
                 <thead>

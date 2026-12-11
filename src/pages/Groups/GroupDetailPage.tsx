@@ -250,7 +250,7 @@ function MembersCard(props: {
       )}
       {fullPlats.length > 0 && <PlatformRowCols t={t} />}
       {fullPlats.length === 0 ? (
-        <div style={{ fontSize: 14, color: "var(--text-tertiary)", padding: "18px 14px" }}>{t("group.empty", "No groups yet.")}</div>
+        <div style={{ fontSize: 14, color: "var(--text-tertiary)", padding: "18px 14px" }}>{t("group.detailEmpty", "This group has no platforms yet. Drag ungrouped platforms here so requests have somewhere to go.")}</div>
       ) : fullPlats.map((p, idx) => {
         const gp = gps.find(g => g.platform.id === p.id);
         return (
