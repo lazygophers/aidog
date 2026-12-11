@@ -3,19 +3,21 @@ import claudeIcon from "../../assets/platforms/claude_code.svg";
 import codexIcon from "../../assets/platforms/openai.svg";
 import geminiIcon from "../../assets/platforms/gemini.svg";
 import opencodeIcon from "../../assets/platforms/opencode.svg";
+import jetbrainsIcon from "../../assets/platforms/jetbrains.svg";
 
-export const AGENTS: McpAgentSlug[] = ["claude-code", "codex", "gemini-cli", "opencode"];
+export const AGENTS: McpAgentSlug[] = ["claude-code", "codex", "gemini-cli", "opencode", "jetbrains"];
 export const AGENT_ICONS: Record<McpAgentSlug, string> = {
   "claude-code": claudeIcon,
   codex: codexIcon,
   "gemini-cli": geminiIcon,
   opencode: opencodeIcon,
+  jetbrains: jetbrainsIcon,
 };
 
 /** codex 支持 stdio 与 streamable http；sse MCP 不能给 codex 启用。 */
 export function agentSupported(transport: string, agent: McpAgentSlug): boolean {
   if (agent === "codex") return transport !== "sse";
-  return true; // claude-code 支持 stdio/http/sse
+  return true; // claude-code / jetbrains 支持 stdio/http/sse（jetbrains 的 sse 读回归一 http）
 }
 
 /** transport 配色 badge。 */

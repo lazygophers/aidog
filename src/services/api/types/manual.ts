@@ -80,7 +80,7 @@ export interface PlatformErrorStatus {
 // ─── 2. camelCase DTO（跨层 snake_case 硬约束下的唯一例外）──────────────
 // 以下均对应 Rust `#[serde(rename_all = "camelCase")]` 结构（mcp.rs / cc-switch 导入 / codex 解析），禁加 #[derive(TS)]（会与 snake_case 契约冲突），维持手写。
 
-export type McpAgentSlug = "claude-code" | "codex" | "gemini-cli" | "opencode";
+export type McpAgentSlug = "claude-code" | "codex" | "gemini-cli" | "opencode" | "jetbrains";
 
 /** MCP 传输类型。 */
 export type McpTransport = "stdio" | "http" | "sse";

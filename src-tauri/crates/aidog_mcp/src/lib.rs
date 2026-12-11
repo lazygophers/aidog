@@ -11,6 +11,7 @@
 //! - Codex: `~/.codex/config.toml` 的 `[mcp_servers.<name>]`（TOML，stdio + streamable http）
 //! - GeminiCli: `~/.gemini/settings.json` 的 `mcpServers`（JSON object，`httpUrl` = HTTP、`url` = SSE）
 //! - OpenCode: `~/.config/opencode/opencode.json` 的 `mcp`（JSON object，local / remote）
+//! - Jetbrains: `~/.jetbrains/mcp/mcp.json` 的 `mcpServers`（JSON object，stdio = command/args；http/sse = url）
 //!
 //! 敏感：env/headers 可能含 token/key/secret，前端展示经 `mask_env` 脱敏（`***`），
 //! DB 存原值，写 agent 配置用原值（非脱敏值）。
@@ -25,6 +26,7 @@
 mod backend_claude;
 mod backend_codex;
 mod backend_gemini;
+mod backend_jetbrains;
 mod backend_opencode;
 mod bundle;
 pub mod cfgwrite;
@@ -41,6 +43,7 @@ mod test_cfgwrite;
 use backend_claude::ClaudeCodeBackend;
 use backend_codex::CodexBackend;
 use backend_gemini::GeminiBackend;
+use backend_jetbrains::JetbrainsBackend;
 use backend_opencode::OpenCodeBackend;
 
 // 对外路径保持 `gateway::mcp::X` 不变。
@@ -79,6 +82,7 @@ pub(crate) fn backend_for(agent: McpAgent) -> Box<dyn McpAgentBackend> {
         McpAgent::Codex => Box::new(CodexBackend),
         McpAgent::GeminiCli => Box::new(GeminiBackend),
         McpAgent::OpenCode => Box::new(OpenCodeBackend),
+        McpAgent::Jetbrains => Box::new(JetbrainsBackend),
     }
 }
 

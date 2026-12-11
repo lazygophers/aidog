@@ -1546,6 +1546,7 @@
   "mcp.agent.codex": "Codex",
   "mcp.agent.gemini-cli": "Gemini CLI",
   "mcp.agent.opencode": "OpenCode",
+  "mcp.agent.jetbrains": "JetBrains AI",
   "mcp.alreadyImported": "مستورد",
   "mcp.category.browser": "متصفح",
   "mcp.category.code": "شيفرة",

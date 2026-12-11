@@ -1458,6 +1458,7 @@
   "mcp.agent.codex": "Codex",
   "mcp.agent.gemini-cli": "Gemini CLI",
   "mcp.agent.opencode": "OpenCode",
+  "mcp.agent.jetbrains": "JetBrains AI",
   "mcp.alreadyImported": "Imported",
   "mcp.category.browser": "Browser",
   "mcp.category.code": "Code",

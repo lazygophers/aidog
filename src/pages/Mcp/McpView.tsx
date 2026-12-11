@@ -10,7 +10,7 @@ import { formatRelativeTime } from "../../utils/formatters";
 import { usePluginOrigins, PluginOriginBadge } from "@/components/PluginOrigin";
 
 /** 客户端缩写（设计稿芯片）。 */
-const AGENT_CODE: Record<string, string> = { "claude-code": "CC", codex: "CX", "gemini-cli": "GM", opencode: "OC" };
+const AGENT_CODE: Record<string, string> = { "claude-code": "CC", codex: "CX", "gemini-cli": "GM", opencode: "OC", jetbrains: "JB" };
 
 /**
  * 主列表视图（J3 扩展与工作台稿）：页头 + 读数条 + 服务器细线表格 + 推荐清单。

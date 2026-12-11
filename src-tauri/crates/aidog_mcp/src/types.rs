@@ -16,6 +16,9 @@ pub enum McpAgent {
     Codex,
     GeminiCli,
     OpenCode,
+    /// JetBrains AI Assistant：`~/.jetbrains/mcp/mcp.json`（官方 https://www.jetbrains.com/help/ai-assistant/mcp.html）。
+    #[serde(rename = "jetbrains")]
+    Jetbrains,
 }
 
 impl McpAgent {
@@ -25,6 +28,7 @@ impl McpAgent {
             Self::Codex => "codex",
             Self::GeminiCli => "gemini-cli",
             Self::OpenCode => "opencode",
+            Self::Jetbrains => "jetbrains",
         }
     }
     pub fn display(&self) -> &'static str {
@@ -33,10 +37,11 @@ impl McpAgent {
             Self::Codex => "Codex",
             Self::GeminiCli => "Gemini CLI",
             Self::OpenCode => "OpenCode",
+            Self::Jetbrains => "JetBrains AI",
         }
     }
     pub fn all() -> &'static [Self] {
-        &[Self::ClaudeCode, Self::Codex, Self::GeminiCli, Self::OpenCode]
+        &[Self::ClaudeCode, Self::Codex, Self::GeminiCli, Self::OpenCode, Self::Jetbrains]
     }
     pub fn from_slug(s: &str) -> Option<Self> {
         Self::all().iter().copied().find(|a| a.slug() == s)
@@ -69,11 +74,12 @@ impl McpTransport {
         }
     }
     /// codex TOML `[mcp_servers.*]` 支持 stdio 与 streamable http（`url` + `http_headers`），不支持 sse。
+    /// JetBrains 官方支持 stdio / streamable http，sse 为 legacy 兼容（写 `url`，读回归一为 http，same_cfg 互认）。
     pub fn supported_by(self, agent: McpAgent) -> bool {
         match agent {
             McpAgent::ClaudeCode => true,
             McpAgent::Codex => self != Self::Sse,
-            McpAgent::GeminiCli | McpAgent::OpenCode => true,
+            McpAgent::GeminiCli | McpAgent::OpenCode | McpAgent::Jetbrains => true,
         }
     }
 }
