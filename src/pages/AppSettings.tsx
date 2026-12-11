@@ -110,7 +110,7 @@ function SystemTab() {
           />
         }
       />
-      {s.message && <StNote kind="i" testId="system-toast"><span className="toast">{s.message}</span></StNote>}
+      {s.message && <StNote kind="i" testId="system-toast">{s.message}</StNote>}
       <ProxyStatusSection s={s} />
       <StartupSection s={s} />
       <UpstreamProxySection s={s} />
