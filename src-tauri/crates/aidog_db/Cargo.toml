@@ -14,6 +14,7 @@ dirs = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 rusqlite = { workspace = true }
+zstd = { workspace = true }
 tokio-rusqlite = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }

@@ -1,5 +1,6 @@
 use aidog_db::models::*;
 use aidog_db::proxy_log_catalog::{self, Side};
+use aidog_db::proxy_log_compress;
 use aidog_db::{Db, incremental_vacuum_conn, now, retention_cutoff_secs};
 use rusqlite::{OptionalExtension, Result as SqlResult, params};
 
@@ -13,17 +14,18 @@ fn row_to_proxy_log(row: &rusqlite::Row) -> SqlResult<aidog_db::models::ProxyLog
         source_protocol: row.get(4)?,
         target_protocol: row.get(5)?,
         platform_id: row.get::<_, i64>(6)? as u64,
-        request_headers: row.get(7)?,
-        request_body: row.get(8)?,
-        upstream_request_headers: row.get(9)?,
-        upstream_request_body: row.get(10)?,
-        response_body: row.get(11)?,
+        // 8 个目录 large 列：写入侧可能已 zstd 压缩（BLOB），读取侧透明解压（票 01）。
+        request_headers: proxy_log_compress::read_large_col(row, 7)?,
+        request_body: proxy_log_compress::read_large_col(row, 8)?,
+        upstream_request_headers: proxy_log_compress::read_large_col(row, 9)?,
+        upstream_request_body: proxy_log_compress::read_large_col(row, 10)?,
+        response_body: proxy_log_compress::read_large_col(row, 11)?,
         request_url: row.get(12)?,
         upstream_request_url: row.get(13)?,
-        upstream_response_headers: row.get(14)?,
+        upstream_response_headers: proxy_log_compress::read_large_col(row, 14)?,
         upstream_status_code: row.get(15)?,
-        user_response_headers: row.get(16)?,
-        user_response_body: row.get(17)?,
+        user_response_headers: proxy_log_compress::read_large_col(row, 16)?,
+        user_response_body: proxy_log_compress::read_large_col(row, 17)?,
         status_code: row.get(18)?,
         duration_ms: row.get(19)?,
         input_tokens: row.get(20)?,
@@ -132,7 +134,7 @@ pub fn upsert_proxy_log(
             // 固定 SQL（列目录派生）→ prepare_cached 命中 rusqlite statement cache，省每次写的 prepare 开销
             let mut stmt = conn.prepare_cached(proxy_log_catalog::insert_sql(true))?;
             stmt.execute(
-                params![log.id, log.group_key, log.model, log.actual_model, log.source_protocol, log.target_protocol, log.platform_id as i64, log.request_headers, log.request_body, log.upstream_request_headers, log.upstream_request_body, log.response_body, log.request_url, log.upstream_request_url, log.upstream_response_headers, log.upstream_status_code, log.user_response_headers, log.user_response_body, log.status_code, log.duration_ms, log.input_tokens, log.output_tokens, log.cache_tokens, log.cache_write_tokens, log.cache_write_1h_tokens, log.est_cost, log.is_stream as i64, attempts_str, log.retry_count, log.blocked_by, log.blocked_reason, log.created_at, log.updated_at, log.deleted_at, log.done as i64, log.field_trace, log.body_omitted as i64, routing_str, log.client, log.user_agent, log.session_key, log.up_bytes, log.down_bytes, log.request_class, log.agent_type, log.prompt_id, log.session_id, log.agent_id, log.parent_agent_id, log.compaction, log.context_compacted, log.prev_tool_durations, log.fee_state.as_deref().unwrap_or("")],
+                params![log.id, log.group_key, log.model, log.actual_model, log.source_protocol, log.target_protocol, log.platform_id as i64, proxy_log_compress::compress_bind("request_headers", &log.request_headers), proxy_log_compress::compress_bind("request_body", &log.request_body), proxy_log_compress::compress_bind("upstream_request_headers", &log.upstream_request_headers), proxy_log_compress::compress_bind("upstream_request_body", &log.upstream_request_body), proxy_log_compress::compress_bind("response_body", &log.response_body), log.request_url, log.upstream_request_url, proxy_log_compress::compress_bind("upstream_response_headers", &log.upstream_response_headers), log.upstream_status_code, proxy_log_compress::compress_bind("user_response_headers", &log.user_response_headers), proxy_log_compress::compress_bind("user_response_body", &log.user_response_body), log.status_code, log.duration_ms, log.input_tokens, log.output_tokens, log.cache_tokens, log.cache_write_tokens, log.cache_write_1h_tokens, log.est_cost, log.is_stream as i64, attempts_str, log.retry_count, log.blocked_by, log.blocked_reason, log.created_at, log.updated_at, log.deleted_at, log.done as i64, log.field_trace, log.body_omitted as i64, routing_str, log.client, log.user_agent, log.session_key, log.up_bytes, log.down_bytes, log.request_class, log.agent_type, log.prompt_id, log.session_id, log.agent_id, log.parent_agent_id, log.compaction, log.context_compacted, log.prev_tool_durations, log.fee_state.as_deref().unwrap_or("")],
             )?;
             Ok(())
         })
@@ -436,10 +438,15 @@ impl ProxyLogColumns {
                 || (mask & (1 << bit) == 0
                     && self.raw_field(name).is_some_and(|v| !v.is_empty()));
             if should_write {
-                out.push((
-                    name,
-                    Box::new(self.raw_field(name).expect("catalog large col").clone()),
-                ));
+                let v = self.raw_field(name).expect("catalog large col");
+                // ColBind 要求 'static：压缩命中推 owned 字节（Blob），否则照旧推原文 clone。
+                if let proxy_log_compress::LargeBind::Zstd(b) =
+                    proxy_log_compress::compress_bind(name, v)
+                {
+                    out.push((name, Box::new(b.into_owned())));
+                } else {
+                    out.push((name, Box::new(v.clone())));
+                }
                 mask |= 1 << bit;
             }
         }
@@ -522,7 +529,7 @@ pub fn insert_proxy_log_columns(
             // 固定 SQL（列目录派生）→ prepare_cached 命中 statement cache（渐进式日志首节点高频）
             let mut stmt = conn.prepare_cached(proxy_log_catalog::insert_sql(false))?;
             stmt.execute(
-                params![cols.id, cols.group_key, cols.model, cols.actual_model, cols.source_protocol, cols.target_protocol, cols.platform_id, cols.request_headers, cols.request_body, cols.upstream_request_headers, cols.upstream_request_body, cols.response_body, cols.request_url, cols.upstream_request_url, cols.upstream_response_headers, cols.upstream_status_code, cols.user_response_headers, cols.user_response_body, cols.status_code, cols.duration_ms, cols.input_tokens, cols.output_tokens, cols.cache_tokens, cols.cache_write_tokens, cols.cache_write_1h_tokens, cols.est_cost, cols.is_stream, cols.attempts, cols.retry_count, cols.blocked_by, cols.blocked_reason, cols.created_at, cols.updated_at, cols.deleted_at, cols.done, cols.field_trace, cols.body_omitted, cols.routing, cols.client, cols.user_agent, cols.session_key, cols.up_bytes, cols.down_bytes, cols.request_class, cols.agent_type, cols.prompt_id, cols.session_id, cols.agent_id, cols.parent_agent_id, cols.compaction, cols.context_compacted, cols.prev_tool_durations, cols.fee_state],
+                params![cols.id, cols.group_key, cols.model, cols.actual_model, cols.source_protocol, cols.target_protocol, cols.platform_id, proxy_log_compress::compress_bind("request_headers", &cols.request_headers), proxy_log_compress::compress_bind("request_body", &cols.request_body), proxy_log_compress::compress_bind("upstream_request_headers", &cols.upstream_request_headers), proxy_log_compress::compress_bind("upstream_request_body", &cols.upstream_request_body), proxy_log_compress::compress_bind("response_body", &cols.response_body), cols.request_url, cols.upstream_request_url, proxy_log_compress::compress_bind("upstream_response_headers", &cols.upstream_response_headers), cols.upstream_status_code, proxy_log_compress::compress_bind("user_response_headers", &cols.user_response_headers), proxy_log_compress::compress_bind("user_response_body", &cols.user_response_body), cols.status_code, cols.duration_ms, cols.input_tokens, cols.output_tokens, cols.cache_tokens, cols.cache_write_tokens, cols.cache_write_1h_tokens, cols.est_cost, cols.is_stream, cols.attempts, cols.retry_count, cols.blocked_by, cols.blocked_reason, cols.created_at, cols.updated_at, cols.deleted_at, cols.done, cols.field_trace, cols.body_omitted, cols.routing, cols.client, cols.user_agent, cols.session_key, cols.up_bytes, cols.down_bytes, cols.request_class, cols.agent_type, cols.prompt_id, cols.session_id, cols.agent_id, cols.parent_agent_id, cols.compaction, cols.context_compacted, cols.prev_tool_durations, cols.fee_state],
             )?;
             Ok(())
         })
