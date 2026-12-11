@@ -741,6 +741,15 @@ fn split_mid_multibyte_char(line: &str, byte_offset_in_char: usize, ch: char) ->
     )
 }
 
+#[test]
+fn utf8_chunk_borrows_valid_input_and_replaces_invalid_bytes() {
+    let mut reassembler = Utf8ChunkReassembler::new();
+    let valid = "你好";
+    let text = reassembler.feed(valid.as_bytes());
+    assert_eq!(text.as_ptr(), valid.as_ptr());
+    assert_eq!(reassembler.feed(b"a\xffb"), "a\u{fffd}b");
+}
+
 /// 中文场景：三字节字符「好」（E5 A5 BD）在第 2 字节处被切成两个网络 chunk。
 #[test]
 fn utf8_char_split_across_network_chunk_corrupts_chinese_content() {

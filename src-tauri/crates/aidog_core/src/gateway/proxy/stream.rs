@@ -1,4 +1,5 @@
 use super::*;
+use std::borrow::Cow;
 
 /// 聚合 SSE body 的上限（字节）。OOM 止血：512MB → 16MB（N 并发 × 上限 = 物理内存预算）。
 /// 超限截断 + 标记，禁 panic / OOM。完整上游响应正文落库不依赖此上限（DB schema 列仍在）。
@@ -76,19 +77,18 @@ impl Utf8ChunkReassembler {
     }
 
     /// 喂入一个网络 chunk，返回本次可解码出的文本（已按需拼接上次残留字节）。
-    pub(crate) fn feed(&mut self, chunk: &[u8]) -> String {
-        // 无残留字节的常态路径：直接借 chunk 尝试整体解码，避免每 chunk 都拷贝一次
-        // （转发热路径最小 diff，符合 memory `high-freq-path-min-diff`）。
+    pub(crate) fn feed<'a>(&mut self, chunk: &'a [u8]) -> Cow<'a, str> {
+        // 无残留字节的常态路径直接借用网络 chunk。
         if self.pending.is_empty() {
             match std::str::from_utf8(chunk) {
-                Ok(s) => return s.to_string(),
+                Ok(s) => return Cow::Borrowed(s),
                 Err(e) if e.error_len().is_none() => {
                     // 尾部是不完整多字节序列（被 chunk 边界切断）：留到下次 feed 拼接。
                     let valid_up_to = e.valid_up_to();
                     self.pending.extend_from_slice(&chunk[valid_up_to..]);
-                    return String::from_utf8_lossy(&chunk[..valid_up_to]).into_owned();
+                    return String::from_utf8_lossy(&chunk[..valid_up_to]);
                 }
-                Err(_) => return String::from_utf8_lossy(chunk).into_owned(),
+                Err(_) => return String::from_utf8_lossy(chunk),
             }
         }
 
@@ -99,25 +99,25 @@ impl Utf8ChunkReassembler {
         if self.pending.len() > SSE_LINE_BUF_MAX_BYTES {
             let out = String::from_utf8_lossy(&self.pending).into_owned();
             self.pending.clear();
-            return out;
+            return Cow::Owned(out);
         }
         match std::str::from_utf8(&self.pending) {
             Ok(s) => {
                 let out = s.to_string();
                 self.pending.clear();
-                out
+                Cow::Owned(out)
             }
             Err(e) if e.error_len().is_none() => {
                 let valid_up_to = e.valid_up_to();
                 let out = String::from_utf8_lossy(&self.pending[..valid_up_to]).into_owned();
                 self.pending.drain(..valid_up_to);
-                out
+                Cow::Owned(out)
             }
             Err(_) => {
                 // 非跨边界的真正非法字节：lossy 兜底，不阻断转发。
                 let out = String::from_utf8_lossy(&self.pending).into_owned();
                 self.pending.clear();
-                out
+                Cow::Owned(out)
             }
         }
     }
