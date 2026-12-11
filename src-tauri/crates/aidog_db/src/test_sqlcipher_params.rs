@@ -91,7 +91,7 @@ fn set_hmac_off() {
     .unwrap();
 }
 
-/// ① 新库直接建为 16384 页，HMAC 默认开启（行为与现状一致）。
+/// ① 新库直接建为 16384 页，HMAC 出厂默认关闭。
 #[tokio::test]
 async fn new_db_uses_16384_page_size() {
     let _home = HomeGuard::new();
@@ -101,7 +101,7 @@ async fn new_db_uses_16384_page_size() {
     let db = Db::new(&path).await.unwrap();
     drop(db);
     assert_eq!(page_size_of(&path), sqlcipher::CIPHER_PAGE_SIZE);
-    assert!(hmac_enabled_of(&path), "出厂默认 HMAC 保持开启");
+    assert!(!hmac_enabled_of(&path), "出厂默认 HMAC 关闭");
 }
 
 /// ② 4096 存量库启动迁移 → 16384 + 数据完整。

@@ -11,7 +11,8 @@ use std::io::{Read, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const CIPHER_PAGE_SIZE: u32 = 16_384;
-// Edit ~/.aidog/db-cipher.json before launch; hmac_off defaults to false (HMAC enabled).
+// Edit ~/.aidog/db-cipher.json before launch; hmac_off defaults to true (HMAC disabled;
+// set "hmac_off": false explicitly to keep per-page integrity checks).
 const CIPHER_CONFIG_FILE: &str = "db-cipher.json";
 const CIPHER_MIGRATION_LOCK_FILE: &str = "db-cipher-migration.lock";
 
@@ -25,7 +26,7 @@ impl Default for CipherConfig {
     fn default() -> Self {
         Self {
             page_size: CIPHER_PAGE_SIZE,
-            hmac_off: false,
+            hmac_off: true,
         }
     }
 }
