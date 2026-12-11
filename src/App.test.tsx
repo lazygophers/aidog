@@ -20,6 +20,7 @@ vi.mock("./services/transport", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./services/transport")>();
   return {
     ...actual,
+    // workbench_enabled_get 逐功能查询一律默认启用（feature 参数被 mock 忽略）。
     invoke: vi.fn((cmd: string, args?: Record<string, unknown>) => cmd === "workbench_enabled_get" ? Promise.resolve(true) : actual.invoke(cmd, args)),
     listen: vi.fn(async (evt: string, cb: (e: { payload: unknown }) => void) => {
       h.listenHandlers[evt] = cb;
@@ -217,6 +218,17 @@ describe("App 事件接线（批次 13）", () => {
     expect(w.__aidogDeepLink?.platform).toEqual({ action: "import", data: "d1" });
     // 监听挂好后通知后端补发（aidog-ui-ready）
     await waitFor(() => expect(h.emit).toHaveBeenCalledWith("aidog-ui-ready"));
+  });
+
+  it("关闭会话插件只隐藏会话入口，技能保持启用", async () => {
+    renderApp(["/home"]);
+    await screen.findByTestId("page-stub-home");
+    const group = await screen.findByTestId("nav-section-nav.section.workbench");
+    if (group.getAttribute("aria-expanded") !== "true") fireEvent.click(group);
+    await screen.findByTestId("nav-item-sessions");
+    act(() => h.listenHandlers["workbench-feature-changed"]!({ payload: { feature: "sessions", enabled: false } }));
+    expect(screen.queryByTestId("nav-item-sessions")).toBeNull();
+    expect(screen.getByTestId("nav-item-skills")).toBeInTheDocument();
   });
 
   it("点当前菜单项派发 aidog:nav-reset", async () => {

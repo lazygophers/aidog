@@ -1997,6 +1997,7 @@
   "plugins.pluginProtocol": "Протокол плагина",
   "plugins.kindPlatform": "Платформа",
   "plugins.kindMiddleware": "Посредник",
+  "plugins.kindFeature": "Функция",
   "plugins.entryStatusActive": "Активна",
   "plugins.entryStatusRegistered": "Зарегистрирована, не выполнена",
   "plugins.pkgPermissions": "Разрешения",

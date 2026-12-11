@@ -31,7 +31,7 @@ pub(crate) async fn handle_mcp(
         inject_trace_header(&mut r);
         return r;
     };
-    if !crate::workbench::enabled(&state.db).await {
+    if !crate::workbench::enabled(&state.db, "mcp").await {
         return StatusCode::NOT_FOUND.into_response();
     }
     let msg: serde_json::Value = match serde_json::from_slice(&body) {

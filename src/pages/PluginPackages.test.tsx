@@ -35,15 +35,17 @@ const MANIFEST = JSON.stringify({
 });
 
 const SUMMARY = [
-  { id: "aidog.glm-family", version: "1.4.0", official: true, trusted: false, enabled: true, installed_at: 1764500000, platforms: ["glm", "glm_coding"], pending: [] },
+  { id: "aidog.glm-family", kind: "platform", version: "1.4.0", official: true, trusted: false, enabled: true, installed_at: 1764500000, platforms: ["glm", "glm_coding"], pending: [] },
   {
     id: "com.example.weather",
+    kind: "middleware",
     version: "0.3.1",
     official: false,
     trusted: true,
     enabled: false,
     installed_at: 1764600000,
-    platforms: ["com.example.weather/main"],
+    platforms: [],
+    middleware: ["logger", "sanitizer"],
     pending: [{ entry_id: "logger", kind: "middleware", type: "example.http-logger" }],
   },
 ];
@@ -84,16 +86,22 @@ describe("PluginPackages", () => {
     render(<Host />);
     const row = await screen.findByTestId("pkg-row-aidog.glm-family");
     expect(row.textContent).toContain("1.4.0");
+    // 包类型（2026-12-11）：平台包 / 中间件包互斥，列表展示类型与中间件包携带的条目类型。
+    expect(screen.getByTestId("pkg-kind-aidog.glm-family").textContent).toContain("plugins.kindPlatform");
+    expect(screen.getByTestId("pkg-kind-com.example.weather").textContent).toContain("plugins.kindMiddleware");
+    expect(screen.getByTestId("pkg-mw-entry-com.example.weather-logger").textContent).toContain("logger");
+    expect(screen.getByTestId("pkg-mw-entry-com.example.weather-sanitizer")).toBeTruthy();
     expect(screen.getByTestId("pkg-sig-aidog.glm-family").textContent).toContain("plugins.sideload.sig.official");
     expect(screen.getByTestId("pkg-sig-com.example.weather").textContent).toContain("plugins.sideload.sig.trusted");
     expect(screen.getByTestId("pkg-row-com.example.weather").textContent).toContain("0.3.1");
     expect(api.list).toHaveBeenCalledTimes(1);
   });
 
-  it("shows an empty state without packages", async () => {
+  it("shows the seven built-in features without installed packages", async () => {
     api.list.mockResolvedValue([]);
     render(<Host />);
-    expect(await screen.findByTestId("pkg-empty")).toBeTruthy();
+    expect(await screen.findByTestId("pkg-row-builtin:sessions")).toBeTruthy();
+    expect(screen.queryAllByTestId(/^pkg-row-builtin:/)).toHaveLength(7);
   });
 
   it("opens detail with manifest name, permissions and entries", async () => {
@@ -192,12 +200,13 @@ describe("PluginPackages manifest locale text", () => {
       ...SUMMARY[0],
       name: { "zh-Hans": "本地规则包", "en-US": "Local rules" },
       description: { "zh-Hans": "用于脱敏", "en-US": "Masks sensitive text" },
+      kind: "middleware",
       platforms: [],
       features: ["middleware"],
     }]);
     render(<Host />);
     const name = await screen.findByTestId("pkg-name-aidog.glm-family");
-    expect(name.textContent).toBe("本地规则包");
+    expect(name.textContent).toContain("本地规则包");
     expect(name.getAttribute("title")).toBe("用于脱敏");
     expect(screen.getByTestId("pkg-features-aidog.glm-family").textContent).toContain("plugins.kindMiddleware");
     expect(screen.queryByTestId("pkg-noplatform-aidog.glm-family")).toBeNull();

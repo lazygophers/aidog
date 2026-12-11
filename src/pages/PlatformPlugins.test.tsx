@@ -31,7 +31,7 @@ const workbench = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
 vi.mock("../services/transport", () => ({
   invoke: vi.fn((cmd: string, args?: Record<string, unknown>) => {
     if (cmd === "workbench_enabled_get") return workbench.get();
-    if (cmd === "workbench_enabled_set") return workbench.set(args?.enabled);
+    if (cmd === "workbench_enabled_set") return workbench.set(args?.feature, args?.enabled);
     return Promise.reject(new Error(`unexpected invoke ${cmd}`));
   }),
   listen: vi.fn(async () => () => {}),
@@ -82,7 +82,7 @@ const tabTrigger = async (id: string) => {
 };
 
 describe("PlatformPlugins 路由", () => {
-  it("内置工作台行：只有开关无卸载，切换调 workbench_enabled_set 并回读对齐", async () => {
+  it("内置功能行：独立开关，切换带 feature 并回读对齐", async () => {
     workbench.get.mockResolvedValue(true);
     workbench.set.mockResolvedValue(undefined);
     const pkg = (id: string, install_source: string) => ({
@@ -93,37 +93,30 @@ describe("PlatformPlugins 路由", () => {
     render(
       <MemoryRouter initialEntries={["/platform-plugins"]}>
         <Probe />
-        <PlatformPlugins workbenchEnabled={true} onWorkbenchChanged={() => {}} />
+        <PlatformPlugins workbenchStates={{ sessions: true }} onWorkbenchChanged={() => {}} />
       </MemoryRouter>,
     );
-    const row = await screen.findByTestId("pkg-row-workbench");
-    // 本文件不初始化 i18n，断言文案键而非译文。
-    expect(row).toHaveTextContent("nav.section.workbench");
+    const row = await screen.findByTestId("pkg-row-builtin:sessions");
+    expect(row).toHaveTextContent("nav.sessions");
     expect(row).toHaveTextContent("plugins.sourceBuiltin");
-    const sw = screen.getByTestId("workbench-plugin-enabled");
+    const sw = screen.getByTestId("pkg-enabled-builtin:sessions");
     expect(sw.getAttribute("data-state")).toBe("checked");
-    // 行内只有开关与「详情」两个按钮，无卸载。
     expect(row.querySelectorAll("button")).toHaveLength(2);
-    expect(screen.getByTestId("pkg-open-workbench")).toBeTruthy();
     fireEvent.click(sw);
-    await waitFor(() => expect(workbench.set).toHaveBeenCalledWith(false));
-    // set 成功后回读一次对齐（SSE 丢事件兜底）；初始态由 prop 传入，不再另发 get。
+    await waitFor(() => expect(workbench.set).toHaveBeenCalledWith("sessions", false));
     await waitFor(() => expect(workbench.get).toHaveBeenCalledTimes(1));
   });
 
-  it("内置工作台详情：列出七个模块，无卸载按钮", async () => {
+  it("内置功能详情：显示该功能的版本，无卸载按钮", async () => {
     const pkg = (id: string, install_source: string) => ({
       id, version: "1.0.0", official: false, install_source, trusted: false, enabled: true,
       installed_at: 0n, platforms: [], pending: [],
     });
     pkgs.list.mockResolvedValue([pkg("zhipu", "builtin")]);
-    renderAt("/platform-plugins/installed/workbench");
-    await screen.findByTestId("pkg-detail-workbench");
-    for (const m of ["sessions", "skills", "mcp", "subagents", "variables", "plugins", "tools"]) {
-      expect(screen.getByTestId(`wb-module-${m}`)).toBeTruthy();
-    }
+    renderAt("/platform-plugins/installed/builtin:sessions");
+    await screen.findByTestId("pkg-detail-builtin:sessions");
     expect(screen.queryByTestId("pkg-uninstall")).toBeNull();
-    expect(screen.getByTestId("pkg-detail-origin").textContent).toBe("plugins.sourceBuiltin");
+    expect(screen.getByTestId("pkg-detail-builtin:sessions").textContent).toContain("0.0.0.1");
   });
 
   it("无 tab 段 replace 到 installed", async () => {

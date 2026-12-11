@@ -65,7 +65,7 @@ pub async fn collect(db: &Db, scopes: &[String]) -> Result<Payload, String> {
         payload.setting = rows
             .into_iter()
             // 内置工作台开关随程序走，不进备份：恢复旧包不得翻转开关（workbench_enabled_set 同语义）。
-            .filter(|(s, k, _)| !(s == "global" && k == "workbench_enabled"))
+            .filter(|(s, k, _)| !(s == "global" && (k == "workbench_enabled" || k.starts_with("workbench_enabled_"))))
             .map(|(s, k, v)| [s, k, v])
             .collect();
     }

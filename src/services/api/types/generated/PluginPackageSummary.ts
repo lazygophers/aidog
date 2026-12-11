@@ -4,7 +4,11 @@ import type { PluginPendingEntry } from "./PluginPendingEntry";
 /**
  * 管理界面列表行（包级摘要 + 条目归类）。
  */
-export type PluginPackageSummary = { id: string, name: string | Record<string, string> | null, description: string | Record<string, string> | null, features: Array<string>, version: string, official: boolean, install_source: string, 
+export type PluginPackageSummary = { id: string, name: string | Record<string, string> | null, description: string | Record<string, string> | null, features: Array<string>, 
+/**
+ * 包类型（platform / middleware）：包内条目互斥同类，一包可多个同类条目。
+ */
+kind: string, version: string, official: boolean, install_source: string, 
 /**
  * 命中受信作者公钥（#273）。
  */
@@ -13,6 +17,10 @@ trusted: boolean,
  * 包级启用（#363）：停用后该包平台从添加平台入口消失。
  */
 enabled: boolean, installed_at: bigint, platforms: Array<string>, 
+/**
+ * 包内所有中间件条目 ID，包含已启用和仅登记的条目。
+ */
+middleware: Array<string>, 
 /**
  * 已登记、未执行的条目（宿主不认识 / 尚不执行的类型）。
  */

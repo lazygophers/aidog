@@ -990,7 +990,7 @@ impl attempt_plan::AttemptSender for ChatSender<'_> {
     ) -> Option<Response> {
         let wt = self.web_tool.as_ref()?;
         // 工作台停用时网关代执行（网页工具）一并停：照常转发上游，不短路。
-        if !crate::workbench::enabled(&state.db).await {
+        if !crate::workbench::enabled(&state.db, "tools").await {
             return None;
         }
         if super::web_takeover::takes_over(&route.platform.base_url) {

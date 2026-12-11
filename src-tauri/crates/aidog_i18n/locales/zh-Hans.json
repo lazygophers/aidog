@@ -1909,6 +1909,7 @@
   "plugins.pluginProtocol": "插件协议",
   "plugins.kindPlatform": "平台",
   "plugins.kindMiddleware": "中间件",
+  "plugins.kindFeature": "功能",
   "plugins.entryStatusActive": "已生效",
   "plugins.entryStatusRegistered": "已登记未执行",
   "plugins.pkgPermissions": "权限清单",

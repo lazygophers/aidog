@@ -1997,6 +1997,7 @@
   "plugins.pluginProtocol": "Protocole du plugin",
   "plugins.kindPlatform": "Plateforme",
   "plugins.kindMiddleware": "Middleware",
+  "plugins.kindFeature": "Fonctionnalité",
   "plugins.entryStatusActive": "Actif",
   "plugins.entryStatusRegistered": "Enregistré, non exécuté",
   "plugins.pkgPermissions": "Permissions",

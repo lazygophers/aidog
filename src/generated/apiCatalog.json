@@ -4870,7 +4870,12 @@
       "kind": "readonly",
       "exportsSecret": false,
       "desktopOnly": false,
-      "params": [],
+      "params": [
+        {
+          "name": "feature",
+          "type": "Option<String>"
+        }
+      ],
       "returns": "bool"
     },
     {
@@ -4883,6 +4888,10 @@
         {
           "name": "enabled",
           "type": "bool"
+        },
+        {
+          "name": "feature",
+          "type": "Option<String>"
         }
       ],
       "returns": "()"

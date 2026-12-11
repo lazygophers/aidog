@@ -52,6 +52,8 @@ pub mod kernel_settings;
 pub mod mcp_tools;
 pub mod mcp_server;
 pub mod tool_exec;
+#[doc(hidden)]
+pub mod workbench;
 pub mod display_currency;
 // C3 c3-commands 第 1 批：commands_tray 4 个 popover command 下沉（薄转发，纯搬运）。
 pub mod popover;

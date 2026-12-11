@@ -32,7 +32,7 @@ pub async fn run_tool(
     args: &Value,
     settings: &McpToolsSettings,
 ) -> Result<String, String> {
-    if !crate::workbench::enabled(ctx.db).await {
+    if !crate::workbench::enabled(ctx.db, "tools").await {
         return Err(crate::workbench::DISABLED.into());
     }
     use aidog_search as search;
@@ -77,7 +77,7 @@ pub async fn run_web_search_hits(
     settings: &McpToolsSettings,
     keep: impl Fn(&aidog_search::SearchHit) -> bool,
 ) -> Result<Vec<aidog_search::SearchHit>, String> {
-    if !crate::workbench::enabled(ctx.db).await {
+    if !crate::workbench::enabled(ctx.db, "tools").await {
         return Err(crate::workbench::DISABLED.into());
     }
     use aidog_search as search;

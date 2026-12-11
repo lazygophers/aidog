@@ -530,7 +530,7 @@ fn emit_log_events(
     // 与上面两个事件同一处调用，频次口径不变（每终态请求 1-2 次），broadcast send
     // 非阻塞，不改热路径时序。
     if let Some(payload) = log.and_then(|l| session_event_payload(l, final_cost))
-        && futures::executor::block_on(crate::workbench::enabled(&_state.db))
+        && futures::executor::block_on(crate::workbench::enabled(&_state.db, "sessions"))
     {
         aidog_ctx::emit("sessions", payload);
     }

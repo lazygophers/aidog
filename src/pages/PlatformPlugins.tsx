@@ -7,6 +7,7 @@ import { InsightPage, PageHead, Readouts, Seg } from "../components/stats/insigh
 import { pluginMarketApi } from "../services/api/pluginMarket";
 import { pluginPackagesApi } from "../services/api/pluginPackages";
 import type { PluginPackageSummary } from "../services/api/types/generated/PluginPackageSummary";
+import { WORKBENCH_PLUGINS, type WorkbenchPlugin, type WorkbenchState } from "../utils/workbenchPlugins";
 import { usePageTab } from "../utils/pageTabs";
 import { PluginPackages } from "./PluginPackages";
 import { Download, Plus, RefreshCw } from "lucide-react";
@@ -34,7 +35,7 @@ function usePluginStats(reloadKey: number) {
   return { packages, updates, auto };
 }
 
-export function PlatformPlugins({ workbenchEnabled = null, onWorkbenchChanged }: { workbenchEnabled?: boolean | null; onWorkbenchChanged?: (enabled: boolean) => void }) {
+export function PlatformPlugins({ workbenchStates, onWorkbenchChanged }: { workbenchStates?: WorkbenchState; onWorkbenchChanged?: (feature: WorkbenchPlugin, enabled: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const u = useUnits();
   const { tab, sub, setTab } = usePageTab("platform-plugins");
@@ -81,7 +82,7 @@ export function PlatformPlugins({ workbenchEnabled = null, onWorkbenchChanged }:
             value={view}
             onChange={(v) => setTab(v)}
             options={[
-              { id: "installed", label: <>{t("plugins.tab.installed")} <span className="num">{packages.length + 1}</span></>, testId: "plugins-tab-installed" },
+              { id: "installed", label: <>{t("plugins.tab.installed")} <span className="num">{packages.length + WORKBENCH_PLUGINS.length}</span></>, testId: "plugins-tab-installed" },
               { id: "markets", label: t("plugins.tab.markets"), testId: "plugins-tab-markets" },
             ]}
           />
@@ -90,7 +91,7 @@ export function PlatformPlugins({ workbenchEnabled = null, onWorkbenchChanged }:
           <Readouts
             testId="plugins-readouts"
             items={[
-              { key: "installed", label: t("plugins.ro.installed"), value: packages.length + 1, unit: u.item, sub: t("plugins.ro.installedSub", { builtin: bySource("builtin") + 1, market: marketPkgs, sideload: bySource("sideload") }) },
+              { key: "installed", label: t("plugins.ro.installed"), value: packages.length + WORKBENCH_PLUGINS.length, unit: u.item, sub: t("plugins.ro.installedSub", { builtin: bySource("builtin") + WORKBENCH_PLUGINS.length, market: marketPkgs, sideload: bySource("sideload") }) },
               { key: "platforms", label: t("plugins.ro.platforms"), value: platformCodes.size, unit: u.item, sub: t("plugins.ro.platformsSub") },
               { key: "updates", label: t("plugins.ro.updates"), value: updates, unit: u.item, sub: t("plugins.ro.updatesSub") },
               { key: "auto", label: t("plugins.ro.auto"), value: `${auto} / ${marketPkgs}`, unit: t("plugins.ro.autoUnit", ""), display: true, sub: t("plugins.ro.autoSub") },
@@ -106,7 +107,7 @@ export function PlatformPlugins({ workbenchEnabled = null, onWorkbenchChanged }:
               onOpen={(id) => setTab("installed", id)}
               onBack={() => setTab("installed")}
               onOpenMarket={(id) => setTab("markets", id)}
-              workbenchEnabled={workbenchEnabled}
+              workbenchStates={workbenchStates}
               onWorkbenchChanged={onWorkbenchChanged}
             />
             </>

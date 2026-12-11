@@ -1997,6 +1997,7 @@
   "plugins.pluginProtocol": "プラグインプロトコル",
   "plugins.kindPlatform": "プラットフォーム",
   "plugins.kindMiddleware": "ミドルウェア",
+  "plugins.kindFeature": "機能",
   "plugins.entryStatusActive": "有効",
   "plugins.entryStatusRegistered": "登録済み・未実行",
   "plugins.pkgPermissions": "権限",

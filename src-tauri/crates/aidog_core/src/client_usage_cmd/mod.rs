@@ -60,7 +60,7 @@ pub struct ClientUsageConsent {
 
 /// 读同意开关（缺省全关、未询问）。
 pub async fn load_consent(db: &aidog_db::Db) -> ClientUsageConsent {
-    if !crate::workbench::enabled(db).await {
+    if !crate::workbench::enabled(db, "sessions").await {
         return ClientUsageConsent::default();
     }
     aidog_db::get_setting(db, "client_usage", "client_usage_consent")

@@ -1909,6 +1909,7 @@
   "plugins.pluginProtocol": "Protocolo del complemento",
   "plugins.kindPlatform": "Plataforma",
   "plugins.kindMiddleware": "Middleware",
+  "plugins.kindFeature": "Función",
   "plugins.entryStatusActive": "Activo",
   "plugins.entryStatusRegistered": "Registrado, no ejecutado",
   "plugins.pkgPermissions": "Permisos",

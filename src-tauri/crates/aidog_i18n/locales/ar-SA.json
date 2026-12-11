@@ -1997,6 +1997,7 @@
   "plugins.pluginProtocol": "بروتوكول الإضافة",
   "plugins.kindPlatform": "منصة",
   "plugins.kindMiddleware": "وسيط",
+  "plugins.kindFeature": "ميزة",
   "plugins.entryStatusActive": "مُفعّل",
   "plugins.entryStatusRegistered": "مُسجّل، غير مُنفّذ",
   "plugins.pkgPermissions": "الصلاحيات",

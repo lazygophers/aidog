@@ -1997,6 +1997,7 @@
   "plugins.pluginProtocol": "Plugin-Protokoll",
   "plugins.kindPlatform": "Plattform",
   "plugins.kindMiddleware": "Middleware",
+  "plugins.kindFeature": "Funktion",
   "plugins.entryStatusActive": "Aktiv",
   "plugins.entryStatusRegistered": "Registriert, nicht ausgeführt",
   "plugins.pkgPermissions": "Berechtigungen",

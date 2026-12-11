@@ -23,6 +23,7 @@ import { invoke } from "../services/transport";
 import { presetProtocols, protocolLabels } from "../services/api/sideload";
 import type { PluginPackageDetail } from "../services/api/types/generated/PluginPackageDetail";
 import type { PluginPackageSummary } from "../services/api/types/generated/PluginPackageSummary";
+import { WORKBENCH_PLUGINS, type WorkbenchPlugin, type WorkbenchState } from "../utils/workbenchPlugins";
 import { formatDateTime } from "../utils/formatters";
 import { pickLocalized, type LocalizedText } from "../utils/localizedText";
 import { Av } from "./Mcp/wb";
@@ -34,10 +35,8 @@ import { WARN_TEXT, marketDisplayName } from "./plugins/marketUtil";
 
 const MUTED = "text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]";
 
-// 内置工作台条目：随应用构建的虚拟包，只占已安装列表一行 + 一个详情页，不可卸载；
-// 开关走 workbench_enabled_set（后端统一拦截七类工具命令），模块清单 = 工作台分组的七个侧栏项。
-const WORKBENCH_ID = "workbench";
-const WORKBENCH_MODULES = ["nav.sessions", "nav.skills", "nav.mcp", "nav.subagents", "nav.variables", "nav.plugins", "nav.tools"];
+const builtinId = (feature: WorkbenchPlugin) => `builtin:${feature}`;
+const BUILTIN_PLUGIN_VERSION = "0.0.0.1";
 
 const SOURCE_LABEL_KEYS: Record<string, string> = {
   bundled: "plugins.sourceBundled",
@@ -84,7 +83,7 @@ function entryStatusLabelKey(status: string): string | null {
   return null;
 }
 
-export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpenMarket, workbenchEnabled = null, onWorkbenchChanged }: {
+export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpenMarket, workbenchStates = {}, onWorkbenchChanged }: {
   /** 外部安装 / 添加后自增，触发数据刷新（不重挂载，保留已打开的详情与滚动位置）。 */
   reloadKey?: number;
   detailId?: string;
@@ -92,10 +91,8 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
   onBack?: () => void;
   /** 详情里「来源市场」链接：跳到该市场详情。 */
   onOpenMarket?: (marketId: string) => void;
-  /** 内置工作台总开关状态：null = 尚未读到，开关禁用。 */
-  workbenchEnabled?: boolean | null;
-  /** 开关切换成功（已回读对齐）后上报，由页面同步侧栏入口显隐。 */
-  onWorkbenchChanged?: (enabled: boolean) => void;
+  workbenchStates?: WorkbenchState;
+  onWorkbenchChanged?: (feature: WorkbenchPlugin, enabled: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [packages, setPackages] = useState<PluginPackageSummary[]>([]);
@@ -128,20 +125,21 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
   const [updates, setUpdates] = useState<Record<string, string>>({});
   // 逐包自动更新开关（只有市场来源的包有）：开着的包 id 集合；读失败按全关显示。
   const [autoIds, setAutoIds] = useState<Set<string>>(new Set());
-  // 内置工作台：切换进行中 + 失败提示；成功后回读对齐再上报（SSE 丢事件兜底）。
-  const [wbBusy, setWbBusy] = useState(false);
+  const [wbBusy, setWbBusy] = useState<WorkbenchPlugin | null>(null);
   const [wbError, setWbError] = useState("");
 
-  const setWorkbench = async (enabled: boolean) => {
+  const setWorkbench = async (feature: WorkbenchPlugin, enabled: boolean) => {
     setWbError("");
-    setWbBusy(true);
+    setWbBusy(feature);
     try {
-      await invoke<void>("workbench_enabled_set", { enabled });
-      const actual = await invoke<boolean>("workbench_enabled_get").catch(() => enabled);
-      onWorkbenchChanged?.(actual);
+      await invoke<void>("workbench_enabled_set", { feature, enabled });
+      const actual = await invoke<boolean>("workbench_enabled_get", { feature }).catch(() => enabled);
+      onWorkbenchChanged?.(feature, actual);
     } catch (e) {
       setWbError(String(e));
-    } finally { setWbBusy(false); }
+    } finally {
+      setWbBusy(null);
+    }
   };
 
   const refresh = useCallback(async () => {
@@ -150,7 +148,7 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
   }, []);
 
   useEffect(() => {
-    refresh().catch((e) => setListError(friendlyError(e, t)));
+    refresh().catch((e) => { setListError(friendlyError(e, t)); setLoaded(true); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh, reloadKey]);
 
@@ -169,12 +167,13 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
     return () => { live = false; };
   }, [reloadKey]);
 
-  const missing = detailId !== undefined && detailId !== WORKBENCH_ID && loaded && !packages.some((p) => p.id === detailId);
+  const builtin = WORKBENCH_PLUGINS.find((feature) => builtinId(feature) === detailId);
+  const missing = detailId !== undefined && !builtin && loaded && !packages.some((p) => p.id === detailId);
 
   // 详情随网址：detailId 变了就重拉；包不在列表里不请求；工作台是虚拟条目，不走 RPC。
   useEffect(() => {
     setDetailError(null);
-    if (!detailId || detailId === WORKBENCH_ID || !loaded || missing) { setSelected(null); return; }
+    if (!detailId || builtin || !loaded || missing) { setSelected(null); return; }
     let live = true;
     pluginPackagesApi
       .detail(detailId)
@@ -182,7 +181,7 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
       .catch((e) => { if (live) { setSelected(null); setDetailError(friendlyError(e, t)); } });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detailId, loaded, missing, reloadKey]);
+  }, [detailId, builtin, loaded, missing, reloadKey]);
 
   // 来源市场链接：官方目录安装的指向官方市场；第三方市场安装的从清单找记录的市场 id。失败只是不显示链接。
   const sourceKind = packages.find((p) => p.id === detailId)?.install_source;
@@ -288,6 +287,7 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
   return (
     <div className="flex flex-col gap-3" data-testid="plugin-packages">
       <ErrorNote error={listError} testId="pkg-list-error" />
+      {wbError && <span role="alert">{wbError}</span>}
       <ErrorNote error={toggleError} testId="pkg-toggle-error" />
       {batchFailed.length > 0 && (
         <p role="alert" className="text-sm text-[color-mix(in_srgb,var(--destructive)_72%,var(--foreground))]" data-testid="pkg-batch-error">
@@ -297,10 +297,7 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
 
       {detailId === undefined && (
         <>
-          {loaded && packages.length === 0 && !listError && (
-            <div className="ins-empty" data-testid="pkg-empty">{t("plugins.packagesEmpty")}</div>
-          )}
-          {packages.length > 0 && (
+          {loaded && (
             <>
               {checkedLive > 0 && (
                 <div className="ins-fb" data-testid="pkg-batch-bar">
@@ -320,6 +317,7 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                           className="pl-chk"
                           ref={(el) => { if (el) el.indeterminate = !allChecked && someChecked; }}
                           checked={allChecked}
+                          disabled={packages.length === 0}
                           aria-label={t("plugins.pkgSelectAll")}
                           data-testid="pkg-select-all"
                           onChange={(e) => setChecked(e.target.checked ? new Set(packages.map((p) => p.id)) : new Set())}
@@ -335,54 +333,32 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                     </tr>
                   </thead>
                   <tbody>
-                    <tr data-testid="pkg-row-workbench" data-enabled={workbenchEnabled === true} className={workbenchEnabled === false ? "pl-off" : undefined} style={{ height: 56 }}>
-                      <td><span className="wb-dim">—</span></td>
-                      <td style={{ maxWidth: 300 }}>
-                        <span className="wb-nm">
-                          <Av name={t("nav.section.workbench")} />
-                          <div>
-                            <b data-testid="pkg-name-workbench" title={t("plugins.workbench.desc")}>{t("nav.section.workbench")}</b>
-                            <small className="mono">{WORKBENCH_ID}</small>
-                          </div>
-                        </span>
-                      </td>
-                      <td>
-                        <span className="pp-src">
-                          <b className="src-builtin" data-testid="pkg-origin-workbench">{t("plugins.sourceBuiltin")}</b>
-                          <small data-testid="pkg-sig-workbench">{t("plugins.sideload.sig.official")}</small>
-                        </span>
-                      </td>
-                      <td style={{ whiteSpace: "normal", maxWidth: 360 }}>
-                        <span className="pp-pf" data-testid="pkg-features-workbench">
-                          {WORKBENCH_MODULES.map((key) => <Tag key={key}>{t(key)}</Tag>)}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="mono">{t("plugins.workbench.version")}</span>
-                      </td>
-                      <td><span className="wb-dim">—</span></td>
-                      <td>
-                        <Switch
-                          checked={workbenchEnabled === true}
-                          disabled={workbenchEnabled === null || wbBusy}
-                          aria-label={t("plugins.pkgToggleLabel", { id: t("nav.section.workbench") })}
-                          data-testid="workbench-plugin-enabled"
-                          onCheckedChange={(v) => void setWorkbench(v)}
-                        />
-                        <span className="sr-only" data-testid="pkg-state-workbench">{t(workbenchEnabled ? "plugins.pkgStateOn" : "plugins.pkgStateOff")}</span>
-                        {wbError && <span role="alert">{wbError}</span>}
-                      </td>
-                      <td className="r">
-                        <span className="wb-act">
-                          <button type="button" data-testid="pkg-open-workbench" onClick={() => openDetail(WORKBENCH_ID)}>{t("plugins.pkgOpenDetail")}</button>
-                        </span>
-                      </td>
-                    </tr>
+                    {WORKBENCH_PLUGINS.map((feature) => {
+                      const id = builtinId(feature);
+                      const name = t(`nav.${feature}`);
+                      const enabled = workbenchStates[feature];
+                      return (
+                        <tr key={id} data-testid={`pkg-row-${id}`} data-enabled={enabled === true} className={enabled === false ? "pl-off" : undefined} style={{ height: 56 }}>
+                          <td />
+                          <td><span className="wb-nm"><Av name={name} /><div><b>{name}{" "}<Tag testId={`pkg-kind-${id}`}>{t("plugins.kindFeature")}</Tag></b><small className="mono">{id}</small></div></span></td>
+                          <td><span className="pp-src"><b className="src-builtin">{t("plugins.sourceBuiltin")}</b></span></td>
+                          <td><Tag>{name}</Tag></td>
+                          <td><span className="mono">{BUILTIN_PLUGIN_VERSION}</span></td>
+                          <td><span className="wb-dim">—</span></td>
+                          <td>
+                            <Switch checked={enabled === true} disabled={enabled === undefined || wbBusy !== null}
+                              aria-label={t("plugins.pkgToggleLabel", { id: name })} data-testid={`pkg-enabled-${id}`}
+                              onCheckedChange={(value) => void setWorkbench(feature, value)} />
+                          </td>
+                          <td className="r"><span className="wb-act"><button type="button" data-testid={`pkg-open-${id}`} onClick={() => openDetail(id)}>{t("plugins.pkgOpenDetail")}</button></span></td>
+                        </tr>
+                      );
+                    })}
                     {packages.map((p) => {
                       const nm = pickLocalized(p.name, i18n.language) || p.id;
                       const srcKey = sourceLabelKey(p.install_source);
                       const sig = p.official ? "plugins.sideload.sig.official" : p.trusted ? "plugins.sideload.sig.trusted" : "plugins.sideload.sig.unsigned";
-                      const shown = p.platforms.slice(0, 3);
+                      const kindKey = entryKindLabelKey(p.kind);
                       return (
                         <tr key={p.id} data-testid={`pkg-row-${p.id}`} data-enabled={p.enabled} className={p.enabled ? undefined : "pl-off"} style={{ height: 56 }}>
                           <td>
@@ -401,6 +377,8 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                               <div>
                                 <b data-testid={`pkg-name-${p.id}`} title={pickLocalized(p.description, i18n.language) || undefined}>
                                   {nm}
+                                  {/* 包类型：platform / middleware 互斥（一包同类可多个），随包清单展示 */}
+                                  {kindKey && <>{" "}<Tag testId={`pkg-kind-${p.id}`}>{t(kindKey)}</Tag></>}
                                   {updates[p.id] && (
                                     <>{" "}<Tag tone="wr" testId={`pkg-update-${p.id}`}>{t("plugins.pkgUpdateAvailable", { version: updates[p.id] })}</Tag></>
                                   )}
@@ -418,8 +396,8 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                           </td>
                           <td style={{ whiteSpace: "normal", maxWidth: 360 }}>
                             <span className="pp-pf" data-testid={`pkg-features-${p.id}`}>
-                              {shown.map((code) => <Tag key={code} title={code}>{pfLabels[code] ?? code}</Tag>)}
-                              {p.platforms.length > shown.length && <Tag>+{p.platforms.length - shown.length}</Tag>}
+                              {p.platforms.map((code) => <Tag key={code} title={code}>{pfLabels[code] ?? code}</Tag>)}
+                              {p.middleware?.map((id) => <Tag key={id} testId={`pkg-mw-entry-${p.id}-${id}`}>{id}</Tag>)}
                               {/* 设计稿不显示能力标签：保留给读屏与测试 */}
                               <span className="sr-only">
                                 {p.features?.includes("models") && <Tag>{t("platform.col.models")}</Tag>}
@@ -493,66 +471,34 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
           <Button size="sm" variant="outline" data-testid="pkg-back" onClick={() => onBack?.()}>{i18n.dir() === "rtl" ? "→" : "←"} {t("plugins.pkgBack")}</Button>
         </div>
       )}
-      {detailId === WORKBENCH_ID && (
-        <div dir="auto" className="flex flex-col gap-4" data-testid="pkg-detail-workbench">
-          <div className="flex items-center gap-2 text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">
-            <Button size="sm" variant="ghost" data-testid="pkg-back" onClick={() => onBack?.()}>
-              {i18n.dir() === "rtl" ? "→" : "←"} {t("plugins.pkgBack")}
-            </Button>
-            <span className="font-mono">{WORKBENCH_ID}</span>
-          </div>
+      {builtin && (
+        <div dir="auto" className="flex flex-col gap-4" data-testid={`pkg-detail-${builtinId(builtin)}`}>
+          <Button size="sm" variant="ghost" className="self-start" data-testid="pkg-back" onClick={() => onBack?.()}>
+            {i18n.dir() === "rtl" ? "→" : "←"} {t("plugins.pkgBack")}
+          </Button>
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-2">
-              <Badge variant="outline" className="self-start" data-testid="pkg-detail-origin">{t("plugins.sourceBuiltin")}</Badge>
-              <h3 className="text-xl font-semibold" data-testid="pkg-detail-title">{t("nav.section.workbench")}</h3>
-              <span className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]" data-testid="pkg-detail-description">{t("plugins.workbench.desc")}</span>
+              <Badge variant="outline" className="self-start">{t("plugins.sourceBuiltin")}</Badge>
+              <h3 className="text-xl font-semibold">{t(`nav.${builtin}`)}</h3>
+              <span className="font-mono">{BUILTIN_PLUGIN_VERSION}</span>
             </div>
-            <Switch
-              checked={workbenchEnabled === true}
-              disabled={workbenchEnabled === null || wbBusy}
-              aria-label={t("plugins.pkgToggleLabel", { id: t("nav.section.workbench") })}
-              data-testid="workbench-plugin-enabled"
-              onCheckedChange={(v) => void setWorkbench(v)}
-            />
-          </div>
-          {wbError && <span role="alert">{wbError}</span>}
-          <div className="flex flex-col gap-2">
-            <h4 className="text-sm font-semibold">{t("plugins.pkgEntries")}</h4>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.entryColId")}</TableHead>
-                  <TableHead className="text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.entryColStatus")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {WORKBENCH_MODULES.map((key) => (
-                  <TableRow key={key} data-testid={`wb-module-${key.slice(4)}`}>
-                    <TableCell className="text-sm">{t(key)}</TableCell>
-                    <TableCell className="text-sm">
-                      <Badge variant="outline" data-testid={`wb-module-state-${key.slice(4)}`}>
-                        {workbenchEnabled ? t("plugins.pkgStateOn") : t("plugins.pkgStateOff")}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <p className="text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">{t("plugins.workbench.undisableNote")}</p>
+            <Switch checked={workbenchStates[builtin] === true} disabled={workbenchStates[builtin] === undefined || wbBusy !== null}
+              aria-label={t("plugins.pkgToggleLabel", { id: t(`nav.${builtin}`) })} data-testid={`pkg-enabled-${builtinId(builtin)}`}
+              onCheckedChange={(value) => void setWorkbench(builtin, value)} />
           </div>
         </div>
       )}
-      {detailId !== undefined && detailId !== WORKBENCH_ID && !missing && selected === null && !detailError && (
+      {detailId !== undefined && !builtin && !missing && selected === null && !detailError && (
         <p className={`text-sm ${MUTED}`} role="status" data-testid="pkg-detail-loading">{t("plugins.market.loading")}</p>
       )}
-      {detailId !== undefined && detailId !== WORKBENCH_ID && !missing && selected === null && detailError && (
+      {detailId !== undefined && !builtin && !missing && selected === null && detailError && (
         <div className="flex flex-col items-start gap-2">
           <ErrorNote error={detailError} testId="pkg-detail-error" />
           <Button size="sm" variant="outline" data-testid="pkg-back" onClick={() => onBack?.()}>{i18n.dir() === "rtl" ? "→" : "←"} {t("plugins.pkgBack")}</Button>
         </div>
       )}
 
-      {detailId !== undefined && selected !== null && (
+      {selected !== null && selected.package.id === detailId && (
         <div dir="auto" className="flex flex-col gap-4" data-testid="pkg-detail">
           <div className="flex items-center gap-2 text-sm text-[color-mix(in_srgb,var(--muted-foreground)_70%,var(--foreground))]">
             <Button size="sm" variant="ghost" data-testid="pkg-back" onClick={() => onBack?.()}>
