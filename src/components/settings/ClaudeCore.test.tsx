@@ -70,3 +70,10 @@ describe("PermissionModeCards", () => {
     expect(update).toHaveBeenLastCalledWith("permissions", { allow: ["Bash(git status)"], defaultMode: "plan" });
   });
 });
+
+describe("清理周期占位", () => {
+  it("未设置时占位显示 Claude Code 默认 30 天", () => {
+    render(<Core config={{}} def={{}} update={vi.fn()} />);
+    expect(screen.getByTestId("claude-cleanup")).toHaveAttribute("placeholder", "30");
+  });
+});

@@ -18,6 +18,7 @@
 .st-nav>*{flex-shrink:0}
 .st-nav .qs{height:32px;border-radius:var(--radius-md);background:var(--st-panel2);box-shadow:inset 0 0 0 1px var(--st-line);display:flex;align-items:center;gap:7px;padding:0 10px;color:var(--st-tx3);margin:0 2px 8px}
 .st-nav .qs input{flex:1;min-width:0;border:0;background:none;outline:0;font-family:inherit;font-size:14px;color:var(--foreground)}
+.st-nav .qs input::placeholder{color:var(--muted-foreground)}
 .st-nav .gl{font-size:14px;font-weight:600;letter-spacing:.08em;color:var(--st-tx3);padding:10px 10px 3px}
 .st-nav .ni{display:flex;align-items:center;height:30px;padding:0 10px;border-radius:var(--radius-md);font-size:14px;font-weight:500;color:var(--st-tx2);text-align:start;width:100%;position:relative;border:0;background:none;cursor:pointer}
 .st-nav .ni:hover{background:var(--st-panel2);color:var(--foreground)}
@@ -47,7 +48,7 @@
 .st-ss.first{border-top:0;padding-top:6px}
 .st-sh2{display:flex;gap:16px;align-items:flex-start;margin-bottom:6px}
 .st-sh2>div:first-child{flex:1;min-width:0}
-.st-sh2 h3{margin:0;font-size:16px;line-height:1.3;font-weight:700}
+.st-sh2 h2{margin:0;font-size:16px;line-height:1.3;font-weight:700}
 .st-sh2 p{margin:2px 0 0;font-size:14px;color:var(--st-tx2);max-width:640px}
 .st-sh2 .rt{display:flex;gap:8px;align-items:center;flex:none}
 .st-sr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center;padding:13px 0;border-top:1px solid var(--st-line)}

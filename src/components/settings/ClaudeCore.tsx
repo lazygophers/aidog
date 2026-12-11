@@ -92,6 +92,7 @@ export function ClaudeCoreRows({ config, defaultConfig, update, t }: { config: C
           className="st-num"
           aria-label={t("settings.f_cleanupPeriodDays", "Cleanup period")}
           data-testid="claude-cleanup"
+          placeholder="30"
           value={days ?? ""}
           onChange={(e) => update("cleanupPeriodDays", e.target.value === "" ? undefined : Math.max(0, Math.floor(Number(e.target.value) || 0)))}
         />

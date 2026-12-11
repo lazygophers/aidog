@@ -160,7 +160,7 @@ export function StSec({ id, title, sub, right, first, children, testId, extra }:
     <section className={`st-ss${first ? " first" : ""}`} data-st-sec={id} data-st-title={typeof title === "string" ? title : undefined} id={`st-${id}`} data-testid={testId} {...extra}>
       <div className="st-sh2">
         <div>
-          <h3>{title}</h3>
+          <h2>{title}</h2>
           {sub != null && <p>{sub}</p>}
         </div>
         {right != null && <div className="rt">{right}</div>}

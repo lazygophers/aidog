@@ -38,7 +38,8 @@ export function TrendChart({ rows, series, prev, domain, bucketMs: bw, nowMs, no
   const rest = series.length > MAIN + 1 ? series.slice(MAIN) : [];
   const legend: TrendSeries[] = rest.length ? [...shown, { key: "__other", label: otherLabel(rest.length) }] : shown;
   const colorOf = (i: number, key: string) => (key === "__other" ? "var(--muted-foreground)" : seriesColor(i));
-  const stacks = rows.map((r) => {
+  // 后端桶按粒度取整，首桶起点可能早于窗口；整桶在窗口外的不画，跨边界的由 tc-clip 裁掉
+  const stacks = rows.filter((r) => r.x + bw > domain[0] && r.x < domain[1]).map((r) => {
     const segs = legend.map((s) => ({ key: s.key, v: s.key === "__other" ? rest.reduce((a, b) => a + (r[b.key] ?? 0), 0) : (r[s.key] ?? 0) }));
     return { x: r.x, segs, total: segs.reduce((a, b) => a + b.v, 0) };
   });
@@ -72,6 +73,7 @@ export function TrendChart({ rows, series, prev, domain, bucketMs: bw, nowMs, no
           </g>
         ))}
         {ticksX.map((x) => <text key={x} x={sx(x) + barW / 2} y={height - 6} textAnchor="middle" className="ax">{tickLabel(x)}</text>)}
+        <g clipPath="url(#tc-clip)">
         {stacks.map((s) => {
           let acc = 0;
           return (
@@ -86,6 +88,7 @@ export function TrendChart({ rows, series, prev, domain, bucketMs: bw, nowMs, no
             </g>
           );
         })}
+        </g>
         {prevPath && (
           <g clipPath="url(#tc-clip)">
             <path d={prevPath} fill="none" stroke="var(--ins-tx2)" strokeWidth={1.4} strokeDasharray="4 3" data-testid="trend-prev" />

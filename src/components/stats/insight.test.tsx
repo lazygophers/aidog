@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "../../test/render";
-import { compactParts, MiniBars, HeadBtn } from "./insight";
+import { compactParts, MiniBars, HeadBtn, SectionHead } from "./insight";
 import { TrendChart } from "./TrendChart";
 
 describe("compactParts", () => {
@@ -59,5 +59,24 @@ describe("TrendChart", () => {
     const { container } = mk({ series, rows: [{ x: d0, s0: 1, s1: 1, s5: 2, s6: 3, s7: 4 }] });
     expect(container.querySelectorAll(".ins-leg span")).toHaveLength(6);
     expect(container.querySelector(".ins-leg")!.textContent).toContain("o3");
+  });
+});
+
+describe("TrendChart 窗口外的桶", () => {
+  it("起点早于横轴窗口的桶不画（不压到 Y 轴刻度区），窗口内的照画", () => {
+    const { container } = render(
+      <TrendChart rows={[{ x: 700, v: 5 }, { x: 1000, v: 3 }, { x: 1100, v: 4 }]} series={[{ key: "v", label: "V" }]}
+        domain={[1000, 1400]} bucketMs={100} otherLabel={(n) => String(n)} tickLabel={(x) => String(x)} valueFormat={(n) => String(n)} />,
+    );
+    expect(container.querySelector('.tc-col[data-x="700"]')).toBeNull();
+    expect(container.querySelector('.tc-col[data-x="1000"]')).not.toBeNull();
+    expect(container.querySelector('.tc-col[data-x="1100"]')).not.toBeNull();
+  });
+});
+
+describe("SectionHead 标题层级", () => {
+  it("区块标题用 h2，紧接页面 h1 不跳级", () => {
+    render(<SectionHead title="区块" />);
+    expect(screen.getByRole("heading", { level: 2, name: "区块" })).toBeInTheDocument();
   });
 });

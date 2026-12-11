@@ -41,7 +41,7 @@ export function SettingsHeader({ title, sub, mode, onModeChange, jsonLabel, sear
     ...(onImport ? [{ key: "import", label: t("settings.importFromClaudeCode", "Import from Claude Code"), onSelect: onImport }] : []),
     ...(moreItems ?? []),
   ];
-  const unsaved = unsavedCount != null && !toast
+  const unsaved = unsavedCount != null && unsavedCount > 0 && !toast
     ? <span data-testid="st-unsaved" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Ico name="info" />{t("settings.unsavedChanges", "Unsaved changes")} {unsavedCount}</span>
     : undefined;
   return (

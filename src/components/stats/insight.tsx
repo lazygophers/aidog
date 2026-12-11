@@ -126,7 +126,7 @@ export function TableWrap({ children }: { children: ReactNode }) {
 export function SectionHead({ title, hint, right }: { title: ReactNode; hint?: ReactNode; right?: ReactNode }) {
   return (
     <div className="ins-sh">
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       {hint != null && <small>{hint}</small>}
       {right != null && <span className="r">{right}</span>}
     </div>

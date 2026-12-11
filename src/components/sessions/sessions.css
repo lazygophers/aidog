@@ -4,7 +4,7 @@
 .ses-cli span{overflow:hidden;text-overflow:ellipsis}
 .ses-sec{border-top:1px solid var(--border);margin-top:22px;padding-top:18px}
 .ses-sec .ins-sh{margin-bottom:8px}
-.ses-sec .ins-sh h3{font-family:var(--font-display);font-size:20px;font-weight:700;letter-spacing:-.01em}
+.ses-sec .ins-sh h2{font-family:var(--font-display);font-size:20px;font-weight:700;letter-spacing:-.01em}
 .ses-head,.ses-row{display:grid;align-items:center;column-gap:14px;padding-inline:0}
 .ses-live .ses-row{grid-template-columns:120px minmax(0,1fr) 92px 130px 80px 110px 84px}
 .ses-recent .ses-row,.ses-recent .ses-head{grid-template-columns:120px minmax(0,1fr) 92px 170px 84px 110px 96px}

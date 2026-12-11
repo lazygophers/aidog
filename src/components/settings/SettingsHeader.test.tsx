@@ -36,3 +36,15 @@ describe("SettingsHeader 的 mode 切换按钮", () => {
     expect(stCss).toContain("--st-brand:var(--accent)");
   });
 });
+
+describe("SettingsHeader 未保存计数", () => {
+  const base = { title: "T", mode: "gui" as const, onModeChange: vi.fn(), onSave: vi.fn(), saving: false, toast: "", dirty: false };
+  it("0 处未保存时不显示提示", () => {
+    render(<SettingsHeader {...base} unsavedCount={0} />);
+    expect(screen.queryByTestId("st-unsaved")).toBeNull();
+  });
+  it("有未保存更改时显示计数", () => {
+    render(<SettingsHeader {...base} unsavedCount={2} dirty />);
+    expect(screen.getByTestId("st-unsaved")).toHaveTextContent("2");
+  });
+});
