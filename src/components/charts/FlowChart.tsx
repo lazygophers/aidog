@@ -305,7 +305,9 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   const [atEnd, setAtEnd] = useState(false);
   // callback ref：空数据时早退渲染的占位 div 没有 ref，不能用 useEffect([]) 挂观察器
   const roRef = useRef<ResizeObserver | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const attachBox = useCallback((el: HTMLDivElement | null) => {
+    boxRef.current = el;
     roRef.current?.disconnect();
     if (el && typeof ResizeObserver !== "undefined") {
       const ro = new ResizeObserver(es => setCw(es[0].contentRect.width));
@@ -328,6 +330,11 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   const W = Math.max(natW, cw);
   const H = Math.max(TOP, ...nodes.map(n => n.y + n.h / 2 + Math.max(n.h, labelPlan(n.ci, n.id, n.v, n.h, pct(n.ci, n.v)).hPx) / 2)) + 8;
   const nx = (ci: number) => 4 + gaps.slice(0, ci).reduce((s, g) => s + g, 0);
+  // 容器或图宽变化后按当前滚动位置重算「已到最右」，避免窗口缩放后淡出状态停在旧值
+  useEffect(() => {
+    const el = boxRef.current;
+    if (el) setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2);
+  }, [W, cw]);
 
   // 高亮链路：节点 → 其上游全部连线 ∪ 下游全部连线；连线 → 自身 ∪ 源上游 ∪ 宿下游
   const lit = useMemo(() => {
@@ -361,7 +368,7 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   if (nodes.length === 0) return <div data-testid="flow-chart" />;
 
   return (
-    <div ref={attachBox} data-testid="flow-chart" data-overflow={W > cw + 1 && cw > 0 ? "yes" : "no"}
+    <div ref={attachBox} dir="ltr" data-testid="flow-chart" data-overflow={W > cw + 1 && cw > 0 ? "yes" : "no"}
       onScroll={e => { const el = e.currentTarget; setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2); }}
       style={{ overflowX: "auto", ...(W > cw + 1 && cw > 0 && !atEnd ? { maskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)", WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)" } : {}) }}>
       <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ direction: "ltr", minWidth: W, fontFamily: "var(--font-mono, monospace)" }} role="img"

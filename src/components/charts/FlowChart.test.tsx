@@ -199,3 +199,10 @@ describe("FlowChart 补测", () => {
     expect(q("flow-chart")).toBeTruthy();
   });
 });
+
+describe("FlowChart 横向滚动容器", () => {
+  it("滚动容器固定左到右：RTL 界面下滚动起点、右缘淡出与滚到末端的判断方向不变", () => {
+    render(<FlowChart columns={["a", "b", "c", "d"].map(col)} rows={rows} metric="tokens" />);
+    expect(q("flow-chart")).toHaveAttribute("dir", "ltr");
+  });
+});
