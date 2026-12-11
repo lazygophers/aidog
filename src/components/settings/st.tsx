@@ -21,6 +21,7 @@ function settingsChildren() {
 export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate?: (id: string) => void; children: ReactNode }) {
   const { t } = useTranslation();
   const mainRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const [anchors, setAnchors] = useState<StAnchor[]>([]);
   const [active, setActive] = useState("");
   const [q, setQ] = useState("");
@@ -62,6 +63,15 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
     return () => scroller.removeEventListener("scroll", onScroll);
   }, [tab, anchors]);
 
+  // 窄窗下导航是横向滚动条：把当前页条目滚到条中间；竖排时没有横向溢出，不动。
+  useEffect(() => {
+    const nav = navRef.current;
+    const on = nav?.querySelector<HTMLElement>(".ni.on");
+    if (!nav || !on || nav.scrollWidth <= nav.clientWidth) return;
+    const n = nav.getBoundingClientRect(), r = on.getBoundingClientRect();
+    nav.scrollLeft += r.left + r.width / 2 - (n.left + n.width / 2);
+  }, [tab]);
+
   const jump = (id: string) => {
     const el = mainRef.current?.querySelector<HTMLElement>(`[data-st-sec="${id}"]`);
     el?.scrollIntoView?.({ block: "start", behavior: "smooth" });
@@ -81,7 +91,7 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
     <ShellCtx.Provider value={{ eyebrow }}>
       <div className="st-sheet" data-testid="st-sheet">
         <aside className="st-navcol">
-        <nav className="st-nav" aria-label={t("nav.settings")} data-testid="st-nav">
+        <nav ref={navRef} className="st-nav" aria-label={t("nav.settings")} data-testid="st-nav">
           <label className="qs">
             <Search size={14} aria-hidden />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("st.searchPlaceholder", "Search settings…")} aria-label={t("st.searchPlaceholder", "Search settings…")} data-testid="st-nav-search" />

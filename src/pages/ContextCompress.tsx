@@ -338,7 +338,7 @@ export function ContextCompress() {
         ]}
       />
 
-      <div className="ins-s2">
+      <div className="ins-s2 ins-tw">
         <table className="ins-lt" data-testid="cc-tools-table">
           <thead>
             <tr>

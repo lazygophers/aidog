@@ -239,3 +239,18 @@
   .st-kv{grid-template-columns:repeat(2,minmax(0,1fr))}
   .st-pgh h1{font-size:26px}
 }
+/* 窄窗（内容宽不足以并排二级导航与行式表单）：导航改顶部横向滚动条，表单行标签在上、控件在下。 */
+@media (max-width:760px){
+  .st-sheet{grid-template-columns:minmax(0,1fr)}
+  .st-navcol{border-inline-end:0;border-bottom:1px solid var(--st-line)}
+  .st-nav{position:static;max-height:none;flex-direction:row;align-items:center;gap:4px;overflow-x:auto;padding:12px 14px}
+  .st-nav .qs{width:160px;margin:0 4px 0 0}
+  .st-nav .gl,.st-nav .anc{display:none}
+  .st-nav div:not(.gl):not(.anc):not(.none){display:contents}
+  .st-nav .ni{width:auto;white-space:nowrap}
+  .st-main{padding:18px 18px 40px}
+  .st-sr{grid-template-columns:minmax(0,1fr);gap:8px}
+  .st-sr .c{justify-content:flex-start}
+  .st-fgrid,.st-fgrid.c3,.st-fgrid.c4,.st-cards.c2,.st-cards.c3,.st-hub,.pv-wrap{grid-template-columns:minmax(0,1fr)}
+  .st-kv{grid-template-columns:minmax(0,1fr)}
+}

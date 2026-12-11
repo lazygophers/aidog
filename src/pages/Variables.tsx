@@ -110,7 +110,7 @@ export function Variables() {
           <SectionHead title={t("variables.envTitle", "Environment variables")} hint={t("variables.envHint", "Names must match [A-Za-z_][A-Za-z0-9_]*, up to 128 chars")} />
           <table className="ins-lt">
             <thead>
-              <tr><th style={{ width: "36%" }}>{t("variables.colName", "Name")}</th><th>{t("variables.colValue", "Value")}</th><th style={{ width: 120 }}>{t("variables.colClients", "Applies to")}</th><th style={{ width: 80 }} /></tr>
+              <tr><th style={{ width: "36%" }}>{t("variables.colName", "Name")}</th><th>{t("variables.colValue", "Value")}</th><th style={{ width: 120 }}>{t("variables.colClients", "Applies to")}</th><th style={{ width: 40 }} /></tr>
             </thead>
             <tbody>
               {variables.map((item, index) => {
