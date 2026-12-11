@@ -1,6 +1,6 @@
 // HomeFlowCard — 首页「请求流量」卡（请求流向票 05）：客户端 → 请求类型 → 分组 → 请求模型 → 平台 → 实际模型，恒 24h。
 // 数据由 Home.load 拉取传入；度量切换 / 占比 / Top N 在 FlowChart 前端算。外壳走 PANEL 显式色（同 HomeTrendChart）。
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FlowRow, Platform } from "../services/api";
 import { FlowChart, type FlowMetric } from "../components/charts/FlowChart";
@@ -11,11 +11,18 @@ import { requestClassLabel } from "../utils/requestClass";
 import { usePanel } from "./Home";
 
 const METRICS: FlowMetric[] = ["tokens", "requests", "cost"];
+const FIT_MAX = 320;
+/** 自适应高度：绘图区可用高度减去列标题与底边留白（FlowChart TOP 22 + 8），夹在 [min, FIT_MAX]。 */
+export function fitInnerH(boxH: number, min: number): number {
+  return Math.round(Math.min(FIT_MAX, Math.max(min, boxH - 30)));
+}
 
-export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading, innerH }: {
+export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading, innerH, fit }: {
   rows: FlowRow[];
   /** 桑基绘图高度（首页整行版较矮），缺省沿用 FlowChart 默认。 */
   innerH?: number;
+  /** 绘图高度随所在卡片可用高度伸缩（innerH 作下限）；容器高度不由图撑开，避免互相放大。 */
+  fit?: boolean;
   platforms: Platform[];
   ungroupedLabel: string;
   loading: boolean;
@@ -26,6 +33,17 @@ export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading, innerH 
   const [metric, setMetric] = useState<FlowMetric>("tokens");
   // 视图选择只放组件 state，不持久化：重挂载回到桑基
   const [view, setView] = useState<"sankey" | "3d">("sankey");
+  const [boxH, setBoxH] = useState(0);
+  const roRef = useRef<ResizeObserver | null>(null);
+  const attachBox = useCallback((el: HTMLDivElement | null) => {
+    roRef.current?.disconnect();
+    if (el && typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(es => setBoxH(es[0].contentRect.height));
+      ro.observe(el);
+      roRef.current = ro;
+    }
+  }, []);
+  const chartH = fit && boxH > 0 ? fitInnerH(boxH, innerH ?? 110) : innerH;
 
   // 列 key 同时是 FlowChart 的 testid 后缀（flow-col-<key>），故把 FlowRow 字段改名成规格里的列名。
   const chartRows = useMemo(() => rows.map(r => ({
@@ -46,7 +64,7 @@ export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading, innerH 
   }, [t, platforms, ungroupedLabel]);
 
   return (
-    <div data-testid="home-flow" data-loading={loading ? "yes" : "no"} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div data-testid="home-flow" data-loading={loading ? "yes" : "no"} style={{ display: "flex", flexDirection: "column", gap: 8, ...(fit ? { height: "100%" } : {}) }}>
       <div className="hm-sec-h" style={{ marginBottom: 2 }}>
         <b style={{ color: P.fg }}>{t("home.flow.title", "Request flow · 24h")}</b>
         <span className="sub">{t("home.flow.sub", "Band width = current metric · top 6 per column + other")}</span>
@@ -67,9 +85,11 @@ export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading, innerH 
           {t("group.flow.empty", "No requests in window")}
         </div>
       ) : (
-        (view === "3d"
-          ? <Flow3DChart columns={columns} rows={chartRows} metric={metric} surface={P.s1} />
-          : <FlowChart columns={columns} rows={chartRows} metric={metric} surface={P.s1} innerH={innerH} />)
+        <div ref={fit ? attachBox : undefined} data-testid="home-flow-box" style={fit ? { flex: "1 1 0", minHeight: (innerH ?? 110) + 30, minWidth: 0 } : undefined}>
+          {view === "3d"
+            ? <Flow3DChart columns={columns} rows={chartRows} metric={metric} surface={P.s1} />
+            : <FlowChart columns={columns} rows={chartRows} metric={metric} surface={P.s1} innerH={chartH} />}
+        </div>
       )}
     </div>
   );

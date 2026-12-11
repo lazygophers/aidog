@@ -58,8 +58,8 @@ export function PlatformRowCols({ t, riseDelay, byPlatform }: { t: TFunction; ri
       <span>{t("platform.col.name", "Platform")}</span>
       <span className="prow2-metrics">
         <span>{t("platform.col.quota", "Quota")}</span>
-        <span>{t("platform.col.rate", "Rate limit · used / cap")}</span>
-        <span>{t("platform.col.peak", "Peak · 24 h")}</span>
+        <span data-col="rate">{t("platform.col.rate", "Rate limit · used / cap")}</span>
+        <span data-col="peak">{t("platform.col.peak", "Peak · 24 h")}</span>
       </span>
       <span style={{ textAlign: "right" }}>{t("platform.col.latency", "Latency")}</span>
       <span />
@@ -156,6 +156,10 @@ export function PlatformRow({
     [peakWindows, inPeak, hitWin, holidayCalendar, Math.floor(nowMs / 60000)],
   );
   const live = useRowLive(p.id, qwCount > 0, rlConfigured);
+  // 限频 / 高峰期没有内容时整格不渲染，空出的列宽并给左侧相邻格（data-span 由 prow.css 换成跨列）
+  const showRate = cooldownSecs(live.health) > 0 || !!(rlBase?.rpm || rlBase?.tpm || rlBase?.concurrency);
+  const showPeak = peakInfo.state !== "none";
+  const quotaSpan = showRate ? 1 : showPeak ? 2 : 3;
   const balCcys = useBalanceCurrencies();
   const quota = useMemo(() => computeQuotaDisplay(p, quotaRaw, !!quotaPreferReal, balCcys[String(p.id)]), [p, quotaRaw, quotaPreferReal, balCcys, dispCur]);
   const mb = useMemo(() => computeManualBudgetDisplay(p.manual_budgets), [p.manual_budgets]);
@@ -391,12 +395,12 @@ export function PlatformRow({
         </span>
         {/* 列 4：额度 / 限频 / 高峰期（≤1360px 折到第二行，自带小标题） */}
         <span className="prow2-metrics">
-          <span className="prow2-m"><span className="prow2-cap">{t("platform.col.quota", "Quota")}</span>
+          <span className="prow2-m" data-testid="row-m-quota" data-span={quotaSpan}><span className="prow2-cap">{t("platform.col.quota", "Quota")}</span>
             <QuotaCell items={quotaItems} t={t} manualRemainingTestId={manualRemainingMain} refreshBtn={refreshBtn} /></span>
-          <span className="prow2-m"><span className="prow2-cap">{t("platform.col.rate", "Rate limit · used / cap")}</span>
-            <RateCell limits={rlBase} occ={live.occ} health={live.health} t={t} /></span>
-          <span className="prow2-m"><span className="prow2-cap">{t("platform.col.peak", "Peak · 24 h")}</span>
-            <PeakCell info={peakInfo} disableDuringPeak={disableDuringPeak} t={t} /></span>
+          {showRate && <span className="prow2-m" data-col="rate" data-testid="row-m-rate" data-span={showPeak ? 1 : 2}><span className="prow2-cap">{t("platform.col.rate", "Rate limit · used / cap")}</span>
+            <RateCell limits={rlBase} occ={live.occ} health={live.health} t={t} /></span>}
+          {showPeak && <span className="prow2-m" data-col="peak" data-testid="row-m-peak"><span className="prow2-cap">{t("platform.col.peak", "Peak · 24 h")}</span>
+            <PeakCell info={peakInfo} disableDuringPeak={disableDuringPeak} t={t} /></span>}
         </span>
         {/* 列 5：延迟 + 今日失败率 */}
         <span className="prow2-latency" data-testid="row-last-test" data-result={testOk == null ? "none" : testOk ? "ok" : "fail"}

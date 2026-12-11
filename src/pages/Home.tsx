@@ -384,7 +384,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
       <div className="hm-sec hm-rise" style={rise(1)} data-testid="home-flow-row">
         <div className="hm-two">
           <div>
-            <HomeFlowCard rows={flowRows} platforms={platforms} ungroupedLabel={ungroupedLabel} loading={loading} innerH={110} />
+            <HomeFlowCard rows={flowRows} platforms={platforms} ungroupedLabel={ungroupedLabel} loading={loading} innerH={110} fit />
           </div>
           <div className="hm-side">
             <div data-testid="home-quota-card">

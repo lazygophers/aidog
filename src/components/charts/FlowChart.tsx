@@ -301,6 +301,8 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   const [pt, setPt] = useState({ x: 0, y: 0 });
 
   const [cw, setCw] = useState(0);
+  // 图比容器宽时右缘淡出提示可横向滚动；滚到最右端后撤掉淡出，最后一列标签完整可见
+  const [atEnd, setAtEnd] = useState(false);
   // callback ref：空数据时早退渲染的占位 div 没有 ref，不能用 useEffect([]) 挂观察器
   const roRef = useRef<ResizeObserver | null>(null);
   const attachBox = useCallback((el: HTMLDivElement | null) => {
@@ -359,7 +361,9 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   if (nodes.length === 0) return <div data-testid="flow-chart" />;
 
   return (
-    <div ref={attachBox} data-testid="flow-chart" style={{ overflowX: "auto" }}>
+    <div ref={attachBox} data-testid="flow-chart" data-overflow={W > cw + 1 && cw > 0 ? "yes" : "no"}
+      onScroll={e => { const el = e.currentTarget; setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2); }}
+      style={{ overflowX: "auto", ...(W > cw + 1 && cw > 0 && !atEnd ? { maskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)", WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)" } : {}) }}>
       <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ direction: "ltr", minWidth: W, fontFamily: "var(--font-mono, monospace)" }} role="img"
         onMouseLeave={() => setHov(null)}>
         {columns.map((c, ci) => (

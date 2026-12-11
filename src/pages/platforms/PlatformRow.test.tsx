@@ -385,3 +385,19 @@ describe("PlatformRow 接线 A（E1 延迟 p50 / 今日失败率，E3 展开面�
     expect((screen.getByTestId("row-detail-peak-switch") as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe("PlatformRow 空的限频 / 高峰列不展示", () => {
+  it("未设限频且无高峰时段：两列不渲染，额度占满三列", () => {
+    render(<PlatformRow {...base} />);
+    expect(screen.queryByTestId("row-m-rate")).toBeNull();
+    expect(screen.queryByTestId("row-m-peak")).toBeNull();
+    expect(screen.getByTestId("row-m-quota")).toHaveAttribute("data-span", "3");
+  });
+  it("设了限频、无高峰时段：高峰列不渲染，限频占两列", () => {
+    const p = { ...platform, extra: JSON.stringify({ rate_limits: { rpm: 20 } }) } as never as Platform;
+    render(<PlatformRow {...base} platform={p} />);
+    expect(screen.getByTestId("row-m-rate")).toHaveAttribute("data-span", "2");
+    expect(screen.queryByTestId("row-m-peak")).toBeNull();
+    expect(screen.getByTestId("row-m-quota")).toHaveAttribute("data-span", "1");
+  });
+});

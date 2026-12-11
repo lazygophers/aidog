@@ -127,8 +127,7 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
           <Button variant="outline" onClick={() => { resetForm(); setShowForm(true); }} style={{ borderRadius: 10, height: 34 }}>
             + {t("platform.add")}
           </Button>
-          <Button onClick={() => openCreateGroupRef.current?.()}
-            style={{ borderRadius: 10, height: 34, background: "var(--foreground)", color: "var(--background)", borderColor: "var(--foreground)" }}>
+          <Button onClick={() => openCreateGroupRef.current?.()} style={{ borderRadius: 10, height: 34 }}>
             + {t("group.add", "Add Group")}
           </Button>
           <DropdownMenu>

@@ -1,7 +1,7 @@
 // HomeFlowCard 测试（请求流向票 05）：选择器只锚 data-testid / data-state / data-loading，不断言文案。
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "../test/render";
-import { HomeFlowCard } from "./HomeFlowCard";
+import { fitInnerH, HomeFlowCard } from "./HomeFlowCard";
 import type { FlowRow, Platform } from "../services/api";
 
 const row = (o: Partial<FlowRow>): FlowRow => ({
@@ -84,5 +84,13 @@ describe("HomeFlowCard", () => {
     render(<HomeFlowCard rows={[row({})]} platforms={plats} ungroupedLabel="u" loading={false} />);
     expect(document.querySelector('[data-testid="request-class-filter"]')).toBeNull();
     expect(document.querySelector('[data-testid="flow-node-requestClass-main"]')).toBeTruthy();
+  });
+});
+
+describe("fitInnerH", () => {
+  it("可用高度减去列标题与留白，夹在下限与上限之间", () => {
+    expect(fitInnerH(80, 110)).toBe(110);
+    expect(fitInnerH(230, 110)).toBe(200);
+    expect(fitInnerH(900, 110)).toBe(320);
   });
 });
