@@ -1,19 +1,22 @@
 import { useEffect, useState } from "react";
 import { invoke, listen } from "../services/transport";
 
-export const WORKBENCH_PLUGINS = ["sessions", "client_usage", "skills", "mcp", "subagents", "variables", "plugins", "tools"] as const;
+export const WORKBENCH_PLUGINS = ["sessions", "client_usage", "skills", "mcp", "subagents", "context_compress", "variables", "plugins", "tools"] as const;
 export type WorkbenchPlugin = typeof WORKBENCH_PLUGINS[number];
 export type WorkbenchState = Partial<Record<WorkbenchPlugin, boolean>>;
 
 export function workbenchPluginForNav(nav: string): WorkbenchPlugin | undefined {
   if (nav === "settings/client_usage" || nav === "client-usage") return "client_usage";
+  if (nav === "context-compress") return "context_compress";
   if (nav === "tool-log") return "tools";
   return WORKBENCH_PLUGINS.find((feature) => nav === feature || nav.startsWith(`${feature}/`));
 }
 
-/** 内置功能行的显示名：client_usage 的导航 id 是 client-usage，locale 键不同名。 */
+/** 内置功能行的显示名：client_usage / context_compress 的导航 id 与 locale 键不同名。 */
 export function workbenchPluginLabel(feature: WorkbenchPlugin, t: (key: string) => string): string {
-  return t(feature === "client_usage" ? "nav.clientUsage" : `nav.${feature}`);
+  if (feature === "client_usage") return t("nav.clientUsage");
+  if (feature === "context_compress") return t("nav.contextCompress");
+  return t(`nav.${feature}`);
 }
 
 export function useWorkbenchPlugins(only?: WorkbenchPlugin) {

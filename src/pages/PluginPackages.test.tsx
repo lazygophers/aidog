@@ -97,12 +97,13 @@ describe("PluginPackages", () => {
     expect(api.list).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the eight built-in features without installed packages", async () => {
+  it("shows the nine built-in features without installed packages", async () => {
     api.list.mockResolvedValue([]);
     render(<Host />);
     expect(await screen.findByTestId("pkg-row-builtin:sessions")).toBeTruthy();
     expect(screen.findByTestId("pkg-row-builtin:client_usage")).toBeTruthy();
-    expect(screen.queryAllByTestId(/^pkg-row-builtin:/)).toHaveLength(8);
+    expect(screen.findByTestId("pkg-row-builtin:context_compress")).toBeTruthy();
+    expect(screen.queryAllByTestId(/^pkg-row-builtin:/)).toHaveLength(9);
   });
 
   it("opens detail with manifest name, permissions and entries", async () => {

@@ -10,6 +10,7 @@ const FEATURES: &[&str] = &[
     "skills",
     "mcp",
     "subagents",
+    "context_compress",
     "variables",
     "plugins",
     "tools",
@@ -102,6 +103,8 @@ fn command_feature(name: &str) -> Option<&'static str> {
         Some("mcp")
     } else if name.starts_with("subagents_") {
         Some("subagents")
+    } else if ["context_compress_", "context_mode_"].iter().any(|p| name.starts_with(p)) {
+        Some("context_compress")
     } else if name.starts_with("variables_") {
         Some("variables")
     } else if name.starts_with("plugins_") {
@@ -250,6 +253,8 @@ mod tests {
             ("skills_search", "skills"),
             ("mcp_self_install", "mcp"),
             ("subagents_list", "subagents"),
+            ("context_compress_status", "context_compress"),
+            ("context_mode_sessions", "context_compress"),
             ("variables_save", "variables"),
             ("plugins_bundle_list", "plugins"),
             ("search_sources", "tools"),
