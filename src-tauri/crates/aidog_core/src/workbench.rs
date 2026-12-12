@@ -6,6 +6,7 @@ const SCOPE: &str = "global";
 const KEY: &str = "workbench_enabled";
 const FEATURES: &[&str] = &[
     "sessions",
+    "client_usage",
     "skills",
     "mcp",
     "subagents",
@@ -36,7 +37,7 @@ pub(crate) async fn check_setting(
         );
     }
     let feature = match scope {
-        "client_usage" => Some("sessions"),
+        "client_usage" => Some("client_usage"),
         "mcp_tools" => Some("tools"),
         "tool_log" => Some("tools"),
         "subagents" => Some("subagents"),
@@ -89,11 +90,10 @@ pub(crate) async fn enabled(db: &Db, feature: &str) -> bool {
 }
 
 fn command_feature(name: &str) -> Option<&'static str> {
-    if ["session_", "client_usage_"]
-        .iter()
-        .any(|p| name.starts_with(p))
-    {
+    if name.starts_with("session_") {
         Some("sessions")
+    } else if name.starts_with("client_usage_") {
+        Some("client_usage")
     } else if ["skill_", "skills_"].iter().any(|p| name.starts_with(p)) {
         Some("skills")
     } else if name.starts_with("mcp_tools_") {
@@ -165,7 +165,7 @@ crate::tauri_command! {
         if !enabled && (feature.is_none() || feature.as_deref() == Some("plugins")) {
             crate::ai_tools_cmd::plugin_watch::stop_plugins_watcher();
         }
-        if feature.is_none() || feature.as_deref() == Some("sessions") {
+        if feature.is_none() || feature.as_deref() == Some("client_usage") {
             crate::client_usage_cmd::invalidate_consent_cache().await;
             crate::client_usage_cmd::watch::sync_watchers(db).await;
         }
@@ -211,6 +211,21 @@ mod tests {
         assert!(!read_enabled(&db, Some("mcp")).await.unwrap());
         assert!(!read_enabled(&db, None).await.unwrap());
         assert!(read_enabled(&db, Some("unknown")).await.is_err());
+        // client_usage 作用域归 client_usage 功能：仅功能开 → 放行；关总开关不加功能键 → 拦。
+        assert_eq!(
+            check_setting(&db, "client_usage", "client_usage_consent", false).await,
+            Err(DISABLED.into())
+        );
+        aidog_db::set_setting(
+            &db,
+            SetSettingInput {
+                scope: SCOPE.into(),
+                key: feature_key("client_usage").unwrap(),
+                value: Value::Bool(true),
+            },
+        )
+        .await
+        .unwrap();
         assert!(
             check_setting(&db, "client_usage", "client_usage_consent", false)
                 .await
@@ -231,7 +246,7 @@ mod tests {
     fn command_features_and_uninstall_exceptions() {
         for (name, feature) in [
             ("session_resume", "sessions"),
-            ("client_usage_summary", "sessions"),
+            ("client_usage_summary", "client_usage"),
             ("skills_search", "skills"),
             ("mcp_self_install", "mcp"),
             ("subagents_list", "subagents"),

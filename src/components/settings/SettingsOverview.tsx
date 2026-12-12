@@ -33,10 +33,10 @@ const CLIENT_TOTAL = 4;
 /** 设置总览：四个小标题下的页面入口，每项一行实时摘要；顶部是需要留意的几条状态。读不到的项回落静态说明。 */
 export function SettingsOverview({ onNavigate }: { onNavigate?: (id: string) => void }) {
   const { t } = useTranslation();
-  const [{ sessions }] = useWorkbenchPlugins("sessions");
+  const [{ client_usage }] = useWorkbenchPlugins("client_usage");
   const [live, setLive] = useState<Record<string, string>>({});
   const kids = (BASE_NAV.find((n) => n.id === "settings")?.children ?? []).filter(
-    (c) => sessions !== false || c.id !== "settings/client_usage",
+    (c) => client_usage !== false || c.id !== "settings/client_usage",
   );
   const [noToken, setNoToken] = useState(false);
   const [claudeDiff, setClaudeDiff] = useState(0);
@@ -60,7 +60,7 @@ export function SettingsOverview({ onNavigate }: { onNavigate?: (id: string) => 
       } catch { /* 同上 */ }
     })();
     (async () => {
-      if (sessions === false) return;
+      if (client_usage === false) return;
       try {
         const c = await clientUsageApi.consentGet();
         put("client_usage", t("st.ov.clientUsageLive", "{{total}} clients · {{n}} authorized", { total: CLIENT_TOTAL, n: Object.values(c?.enabled ?? {}).filter(Boolean).length }));
@@ -111,7 +111,7 @@ export function SettingsOverview({ onNavigate }: { onNavigate?: (id: string) => 
       } catch { /* 同上 */ }
     })();
     return () => { alive = false; };
-  }, [t, sessions]);
+  }, [t, client_usage]);
 
   const summary = (tab: string): string => live[tab] ?? t(`st.ov.${tab}`);
 

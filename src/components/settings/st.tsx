@@ -28,8 +28,8 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
   const [anchors, setAnchors] = useState<StAnchor[]>([]);
   const [active, setActive] = useState("");
   const [q, setQ] = useState("");
-  const [{ sessions }] = useWorkbenchPlugins("sessions");
-  const kids = useMemo(() => settingsChildren(sessions !== false), [sessions]);
+  const [{ client_usage }] = useWorkbenchPlugins("client_usage");
+  const kids = useMemo(() => settingsChildren(client_usage !== false), [client_usage]);
   const cur = kids.find((c) => c.id === `settings/${tab}`);
   const eyebrow = cur ? `${t("nav.settings")} · ${t(cur.group)}` : t("nav.section.settingsAbout");
 
