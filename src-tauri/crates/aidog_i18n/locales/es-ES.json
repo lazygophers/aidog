@@ -1874,7 +1874,7 @@
   "plugins.packagesTab": "Paquetes de plugins",
   "plugins.packagesEmpty": "No hay paquetes de plugins instalados",
   "plugins.pkgColId": "ID del paquete",
-  "plugins.pkgColEntries": "Plataformas incluidas",
+  "plugins.pkgColEntries": "Tipo / contenidos",
   "plugins.pkgColVersion": "Versión",
   "plugins.pkgColInstalledAt": "Instalado",
   "plugins.pkgColEnabled": "Estado",

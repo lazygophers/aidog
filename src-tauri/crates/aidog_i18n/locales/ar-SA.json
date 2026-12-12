@@ -1962,7 +1962,7 @@
   "plugins.packagesTab": "حزم الإضافات",
   "plugins.packagesEmpty": "لم يتم تثبيت أي حزم إضافات",
   "plugins.pkgColId": "معرّف الحزمة",
-  "plugins.pkgColEntries": "المنصات المضمّنة",
+  "plugins.pkgColEntries": "النوع / المحتويات",
   "plugins.pkgColVersion": "الإصدار",
   "plugins.pkgColInstalledAt": "تاريخ التثبيت",
   "plugins.pkgColEnabled": "الحالة",

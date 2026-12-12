@@ -1874,7 +1874,7 @@
   "plugins.packagesTab": "Platform packages",
   "plugins.packagesEmpty": "No platform packages installed",
   "plugins.pkgColId": "Package ID",
-  "plugins.pkgColEntries": "Platforms included",
+  "plugins.pkgColEntries": "Type / contents",
   "plugins.pkgColVersion": "Version",
   "plugins.pkgColInstalledAt": "Installed",
   "plugins.pkgColEnabled": "Status",

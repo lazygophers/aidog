@@ -1962,7 +1962,7 @@
   "plugins.packagesTab": "プラットフォームパッケージ",
   "plugins.packagesEmpty": "インストール済みのプラットフォームパッケージはありません",
   "plugins.pkgColId": "パッケージ ID",
-  "plugins.pkgColEntries": "含まれるプラットフォーム",
+  "plugins.pkgColEntries": "タイプ / 内容",
   "plugins.pkgColVersion": "バージョン",
   "plugins.pkgColInstalledAt": "インストール日時",
   "plugins.pkgColEnabled": "状態",

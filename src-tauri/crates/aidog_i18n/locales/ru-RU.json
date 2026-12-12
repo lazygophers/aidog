@@ -1962,7 +1962,7 @@
   "plugins.packagesTab": "Пакеты плагинов",
   "plugins.packagesEmpty": "Пакеты плагинов не установлены",
   "plugins.pkgColId": "ID пакета",
-  "plugins.pkgColEntries": "Включённые платформы",
+  "plugins.pkgColEntries": "Тип / содержимое",
   "plugins.pkgColVersion": "Версия",
   "plugins.pkgColInstalledAt": "Установлено",
   "plugins.pkgColEnabled": "Статус",

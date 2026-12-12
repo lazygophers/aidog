@@ -1874,7 +1874,7 @@
   "plugins.packagesTab": "平台插件包",
   "plugins.packagesEmpty": "尚未安装平台插件包",
   "plugins.pkgColId": "包 ID",
-  "plugins.pkgColEntries": "包含平台",
+  "plugins.pkgColEntries": "类型 / 包含内容",
   "plugins.pkgColVersion": "版本",
   "plugins.pkgColInstalledAt": "安装时间",
   "plugins.pkgColEnabled": "状态",
