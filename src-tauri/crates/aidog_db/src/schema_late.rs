@@ -458,6 +458,21 @@ CREATE TABLE IF NOT EXISTS plugin_entry (
         [],
     );
 
+    // Migration 20261212-01 (自动更新缺省开): 一次性把 builtin / official_catalog / market
+    // 存量行翻 1（侧载无市场来源保持 0）。守卫：'plugin'/'auto_update_default_on' 标记行，
+    // 插入成功（此前无标记）才执行 UPDATE——用户事后用开关关掉的行不会被下次启动再翻开。
+    // 幂等：标记行存在即零变化；新装行由插入语句显式写值。
+    let marked = conn.execute(
+        "INSERT OR IGNORE INTO setting (scope, key, value) VALUES ('plugin','auto_update_default_on','true')",
+        [],
+    );
+    if matches!(marked, Ok(n) if n > 0) {
+        let _ = conn.execute(
+            "UPDATE plugin_package SET auto_update = 1 WHERE install_source IN ('builtin','official_catalog','market')",
+            [],
+        );
+    }
+
     // Migration 20261206-04 (移除 MITM)：删 mitm_log / oauth_usage_sample / cc_oauth_profile
     // 三表（原 20260927-01 / 20260928-01 的建表已移除）与 setting scope mitm / cc_proxy_auth。
     drop_mitm_data(conn)?;

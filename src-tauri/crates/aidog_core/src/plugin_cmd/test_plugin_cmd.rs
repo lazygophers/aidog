@@ -53,6 +53,16 @@ pub(super) fn sign_manifest(msg: &[u8]) -> String {
     )
 }
 
+/// CATALOG_TEST_CONFIG 用的官方公钥文本（test_pubkey 同钥的 b64 全文）。
+pub(super) fn official_test_key_b64() -> String {
+    let signing = SigningKey::from_bytes(&[7u8; 32]);
+    let mut blob = Vec::new();
+    blob.extend_from_slice(b"Ed");
+    blob.extend_from_slice(&[0xABu8; 8]);
+    blob.extend_from_slice(&signing.verifying_key().to_bytes());
+    b64(format!("untrusted comment: test\n{}\n", b64(&blob)).as_bytes())
+}
+
 /// 官方包文案需 8 种语言齐全（D6b）。
 fn all_locales(text: &str) -> serde_json::Value {
     aidog_plugin::LOCALES.iter().map(|c| (c.to_string(), serde_json::json!(text))).collect::<serde_json::Map<_, _>>().into()

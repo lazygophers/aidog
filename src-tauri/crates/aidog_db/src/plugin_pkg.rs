@@ -336,9 +336,10 @@ pub fn install_plugin_package_with_source<'a>(
             }
             let ts = now();
             tx.execute(
-                // enabled 不进 ON CONFLICT UPDATE：升级/重装保留用户启停选择（#363）。
-                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled, install_source, install_generation)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9)
+                // enabled / auto_update 不进 ON CONFLICT UPDATE：升级/重装保留用户选择（#363）。
+                // auto_update 缺省开（侧载没有市场来源，写 0）。
+                "INSERT INTO plugin_package (id, version, official, manifest_json, installed_at, updated_at, trusted_author_fp, enabled, install_source, install_generation, auto_update)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9, ?10)
                  ON CONFLICT(id) DO UPDATE SET
                    version = ?2, official = ?3, manifest_json = ?4, updated_at = ?6, trusted_author_fp = ?7, install_source = ?8, install_generation = ?9, market_id = ''",
                 params![
@@ -350,7 +351,8 @@ pub fn install_plugin_package_with_source<'a>(
                     ts,
                     input.package.trusted_author_fp,
                     source,
-                    uuid::Uuid::new_v4().to_string()
+                    uuid::Uuid::new_v4().to_string(),
+                    if source == "sideload" { 0 } else { 1 },
                 ],
             )?;
 
@@ -633,7 +635,7 @@ pub async fn set_plugin_package_enabled(db: &Db, package_id: String, enabled: bo
     .map_err(|e| e.to_string())
 }
 
-/// 逐包自动更新开关（缺省关）：只翻 auto_update 位；包不存在报错。
+/// 逐包自动更新开关（缺省开，侧载缺省关）：只翻 auto_update 位；包不存在报错。
 pub async fn set_plugin_package_auto_update(db: &Db, package_id: String, enabled: bool) -> Result<(), String> {
     db.call_traced(None, std::panic::Location::caller(), move |conn| {
         let changed = conn.execute(

@@ -367,7 +367,8 @@ pub async fn adopt(db: &aidog_db::Db, catalog_url: &str, entry: &CatalogEntry, p
 pub async fn update(db: &aidog_db::Db, catalog_url: &str, entry: &CatalogEntry, pubkey: &PublicKey, confirm_override_codes: &[String]) -> Result<PluginInstallReport, String> {
     let identity = aidog_db::plugin_package_install_identity(db, entry.id.clone()).await?
         .ok_or("package is not installed")?;
-    if identity.1 != "official_catalog" || identity.2.is_empty() {
+    // 内置包装后由官方目录接管更新（装成 official_catalog）；两者都允许走目录更新。
+    if !matches!(identity.1.as_str(), "official_catalog" | "builtin") || identity.2.is_empty() {
         return Err("package is not installed from the official catalog".into());
     }
     let current = aidog_plugin::PluginVersion::parse(&identity.0).map_err(|e| format!("invalid installed version: {e}"))?;

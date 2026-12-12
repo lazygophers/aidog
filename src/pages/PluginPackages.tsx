@@ -1,7 +1,7 @@
 // 平台插件包（#266）：包列表 / 详情 / 卸载（先影响预览 → 用户确认）。
 // 数据源 = #259 包注册表；来源列 = #264 镜像表 source；权限 = 包契约 permissions[]（只展示）。
 // 包级启停 = #363：行内 Switch，停用后该包平台从添加平台入口消失；行首勾选可批量启用 / 停用。
-// 逐包自动更新：市场来源（official_catalog / market）的包一个 Switch，缺省关；内置与侧载包无此开关。
+// 逐包自动更新：内置与市场来源（builtin / official_catalog / market）的包一个 Switch，缺省开；侧载包无此开关。
 // 详情由网址驱动（/platform-plugins/installed/<包 id>），列表数据随 reloadKey 刷新，不重挂载。
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,7 +23,7 @@ import { invoke } from "../services/transport";
 import { presetProtocols, protocolLabels } from "../services/api/sideload";
 import type { PluginPackageDetail } from "../services/api/types/generated/PluginPackageDetail";
 import type { PluginPackageSummary } from "../services/api/types/generated/PluginPackageSummary";
-import { WORKBENCH_PLUGINS, type WorkbenchPlugin, type WorkbenchState } from "../utils/workbenchPlugins";
+import { WORKBENCH_PLUGINS, workbenchPluginLabel, type WorkbenchPlugin, type WorkbenchState } from "../utils/workbenchPlugins";
 import { formatDateTime } from "../utils/formatters";
 import { pickLocalized, type LocalizedText } from "../utils/localizedText";
 import { Av } from "./Mcp/wb";
@@ -335,7 +335,7 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                   <tbody>
                     {WORKBENCH_PLUGINS.map((feature) => {
                       const id = builtinId(feature);
-                      const name = t(`nav.${feature}`);
+                      const name = workbenchPluginLabel(feature, t);
                       const enabled = workbenchStates[feature];
                       return (
                         <tr key={id} data-testid={`pkg-row-${id}`} data-enabled={enabled === true} className={enabled === false ? "pl-off" : undefined} style={{ height: 56 }}>
@@ -426,7 +426,7 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
                             <small className="sub2">{t("plugins.pkgInstalledOn", { date: shortDate(p.installed_at, i18n.language) })}</small>
                           </td>
                           <td>
-                            {p.install_source === "official_catalog" || p.install_source === "market" ? (
+                            {p.install_source === "builtin" || p.install_source === "official_catalog" || p.install_source === "market" ? (
                               <Switch
                                 checked={autoIds.has(p.id)}
                                 aria-label={t("plugins.pkgAutoUpdateLabel", { id: p.id })}
@@ -479,11 +479,11 @@ export function PluginPackages({ reloadKey = 0, detailId, onOpen, onBack, onOpen
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-2">
               <Badge variant="outline" className="self-start">{t("plugins.sourceBuiltin")}</Badge>
-              <h3 className="text-xl font-semibold">{t(`nav.${builtin}`)}</h3>
+              <h3 className="text-xl font-semibold">{workbenchPluginLabel(builtin, t)}</h3>
               <span className="font-mono">{BUILTIN_PLUGIN_VERSION}</span>
             </div>
             <Switch checked={workbenchStates[builtin] === true} disabled={workbenchStates[builtin] === undefined || wbBusy !== null}
-              aria-label={t("plugins.pkgToggleLabel", { id: t(`nav.${builtin}`) })} data-testid={`pkg-enabled-${builtinId(builtin)}`}
+              aria-label={t("plugins.pkgToggleLabel", { id: workbenchPluginLabel(builtin, t) })} data-testid={`pkg-enabled-${builtinId(builtin)}`}
               onCheckedChange={(value) => void setWorkbench(builtin, value)} />
           </div>
         </div>

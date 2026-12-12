@@ -323,7 +323,8 @@ async fn check_origin(db: &aidog_db::Db, market_id: &str, plugin_id: &str) -> Re
     let Some((version, source, mid)) = aidog_db::plugin_package_origin(db, plugin_id.to_string()).await? else {
         return Ok(None);
     };
-    let same = if market_id == OFFICIAL_MARKET_ID { source == "official_catalog" } else { source == "market" && mid == market_id };
+    // 内置包归官方市场管（自动更新走官方目录装成 official_catalog）。
+    let same = if market_id == OFFICIAL_MARKET_ID { source == "official_catalog" || source == "builtin" } else { source == "market" && mid == market_id };
     if same { Ok(Some(version)) } else { Err("installed_from_other_source".into()) }
 }
 
@@ -344,7 +345,7 @@ pub async fn market_preview(db: &aidog_db::Db, market_id: String, plugin_id: Str
     let (installed_relation, installed_version) = match aidog_db::plugin_package_origin(db, plugin_id).await? {
         None => ("not_installed", None),
         Some((v, source, mid)) => {
-            let same = if market_id == OFFICIAL_MARKET_ID { source == "official_catalog" } else { source == "market" && mid == market_id };
+            let same = if market_id == OFFICIAL_MARKET_ID { source == "official_catalog" || source == "builtin" } else { source == "market" && mid == market_id };
             let rel = if !same {
                 "installed_from_other_source"
             } else {

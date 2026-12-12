@@ -97,11 +97,12 @@ describe("PluginPackages", () => {
     expect(api.list).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the seven built-in features without installed packages", async () => {
+  it("shows the eight built-in features without installed packages", async () => {
     api.list.mockResolvedValue([]);
     render(<Host />);
     expect(await screen.findByTestId("pkg-row-builtin:sessions")).toBeTruthy();
-    expect(screen.queryAllByTestId(/^pkg-row-builtin:/)).toHaveLength(7);
+    expect(screen.findByTestId("pkg-row-builtin:client_usage")).toBeTruthy();
+    expect(screen.queryAllByTestId(/^pkg-row-builtin:/)).toHaveLength(8);
   });
 
   it("opens detail with manifest name, permissions and entries", async () => {
@@ -269,6 +270,9 @@ describe("PluginPackages builtin", () => {
     expect(badge.textContent).toBe("plugins.sourceBuiltin");
     expect(screen.queryByTestId("pkg-builtin-badge-com.example.weather")).toBeNull();
     expect(screen.getByTestId("pkg-enabled-aidog.zhipu-demo")).toBeTruthy();
+    // 内置包有自动更新开关，侧载没有。
+    expect(screen.getByTestId("pkg-auto-update-aidog.zhipu-demo")).toBeTruthy();
+    expect(screen.queryByTestId("pkg-auto-update-com.example.weather")).toBeNull();
   });
 
   it("hides uninstall in detail for a builtin package", async () => {
