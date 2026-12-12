@@ -37,6 +37,19 @@ fn config_path() -> Result<PathBuf, String> {
     Ok(codex_home()?.join("config.toml"))
 }
 
+/// 原子写并保留原文件权限位（临时文件 + rename，防并发写交错损坏：
+/// 两个写者同时对同一 inode truncate+write 时，短内容后残留长内容的尾段）。
+fn write_atomic_keep_mode(path: &std::path::Path, content: &str) -> Result<(), String> {
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path).ok().map(|m| m.permissions().mode())
+    };
+    #[cfg(not(unix))]
+    let mode = None;
+    crate::ai_tools_cmd::profile::atomic_write(path, content, mode)
+}
+
 /// 某分组 profile 文件 `$CODEX_HOME/<group>.config.toml` 绝对路径。
 /// `codex -p <group>` 会把它层叠在用户 config.toml 之上（用户级 → 可含 model_providers）。
 fn profile_path(group: &str) -> Result<PathBuf, String> {
@@ -95,7 +108,7 @@ pub fn write_group_profile(group: &str, port: u16) -> Result<Option<String>, Str
     if existing == content {
         return Ok(None);
     }
-    std::fs::write(&path, &content).map_err(|e| {
+    write_atomic_keep_mode(&path, &content).map_err(|e| {
         tracing::error!(group, path = %path.display(), error = %e, "write codex group profile failed");
         format!("write codex profile {group}: {e}")
     })?;
@@ -192,7 +205,7 @@ pub fn codex_config_write(value: serde_json::Value) -> Result<(), String> {
         format!("create ~/.codex: {e}")
     })?;
     let path = dir.join("config.toml");
-    std::fs::write(&path, toml_str).map_err(|e| {
+    write_atomic_keep_mode(&path, &toml_str).map_err(|e| {
         tracing::error!(path = %path.display(), error = %e, "codex_config_write: write file failed");
         format!("write config.toml: {e}")
     })?;
