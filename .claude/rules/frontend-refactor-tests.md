@@ -7,6 +7,10 @@
 3. **修改共用测试 helper 前，检查全部调用点及对应交互**：菜单项改成常显按钮时，区分仍在菜单内的调用，并覆盖多个分组的按钮选择；运行该测试文件验证两类调用。
 4. **测试选择器禁锚 DOM 层级和 class 名**，锚稳定 id + `data-state`（例：`WindowsEditModal.tsx:347-350` 的 `dim-${widx}-${opt.key}` + data-state）；也不用 `getByText(文案)` 断言（另一 agent 改 locale 值会与改动无关的测试失败，见 WindowsEditModal.test.tsx:2 头注释）。新测试照此写。
 
+## 编辑保存返回来源视图
+
+编辑入口有列表、详情或嵌套详情等多个来源时，逐入口验证保存后返回原视图，并覆盖保存刷新数据后的状态。外部导航请求需避免因数据刷新重复消费；保留来源视图的状态，不用固定返回某个页面代替。平台编辑的现有实现见 `src/pages/Platforms.tsx::Platforms`、`src/pages/platforms/usePlatformsState.ts::usePlatformsState`。
+
 ## 拖拽交互：Vite-only 测不到落点，列人工验收
 
 托盘设置页依赖 Tauri IPC，Vite-only 不挂载（同 ui-color-bug-verify.md 回退节）。dnd-kit 拖拽只能在 vitest 里 mock `DndContext` 直接喂 `onDragEnd`，落点判定（pointer 命中哪个槽）无覆盖。
@@ -21,6 +25,7 @@
 - **新增整页 / 大块 UI 的验收标准必含 Playwright 真渲染截图两组：dark mode 一组、RTL（ar-SA）一组**（取证法见 ui-color-bug-verify.md 规则 2，`channel: "chrome"`）。截图落 `.scratch/<feature>/`；派发 prompt 写明不可豁免，只允许「渲染未变」依据豁免（parallel-implement.md §15）。单测 / 检查全部通过不构成豁免：button 重置、RTL flex 特异性这类全站级缺陷单测结构性抓不到。
 - **页面依赖 Tauri IPC 时，截图用 ui-color-bug-verify.md「mock 传输层真渲染」手法**（`page.route("**/api/rpc/**")` 按命令名喂假数据；假数据形状逐字段对齐真实 IPC 返回）——「Vite-only 挂载不了」不构成跳过截图的理由。
 - 图表 / 画布 / 动效类组件票的截图验收照旧走 parallel-implement.md §14（该节管组件级，本节管整页级，两者都含深色 + RTL）。
+- RTL 截图核对方向性内容：快捷键组合、单位、数值区间这类本身从左到右读的内容在 RTL 界面要保持 LTR（`unicode-bidi: isolate` / `dir` 属性隔离；先例 2026-12-10 阿拉伯语界面快捷键与首字延迟单位，commit 3be7d3d36）。RTL 抽查至少含一处带数字与快捷键的界面。
 
 ## 响应式自适应票：宽屏撑满 + 溢出走卡内滚动 + 空态截图不算覆盖
 

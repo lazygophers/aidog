@@ -11,6 +11,7 @@ rspress 静态资源根是 `docs/docs/public/`，md 里 `/xxx.png` 引用解析�
 1. `yarn check:docs`（gen-command-docs --check、docs workspace eslint / biome / rspress build；检查 Dead image 和图片断链）；
 2. `yarn check:docs-drift`；
 3. 相对路径断链用脚本核（参照 `.tmp/docs-final-commit/zh-link-check.mjs`：walk 目录 → 正则提取 `](相对路径)` → `fs.existsSync` 逐条核；站内 `/` 开头路由链接与 http 外链跳过）。README 图片相对路径在 8 语言目录各解析一次，逐语言核对——zh 链接对不代表译本对。
+4. 页面结构两项：标题不跳级（h1 后直接 h3 属缺陷，先例 2026-12-10 流向图 h3→h2）；站内跨语言链接保持当前 locale——英文页里指向中文页默认路径的链接要先经 locale 切换路由（实现见 `docs/rspress.config.ts::route.localeRedirect`，交互测试断言「首次访问英文页点站内链接仍在英文版」）。
 
 ## 多语言译本对齐
 
