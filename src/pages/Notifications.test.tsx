@@ -166,37 +166,18 @@ describe("筛选三轴", () => {
   });
 });
 
-describe("Notifications — 已读与渠道投递概况（K1 / K2）", () => {
-  it("K1：未读读数取 notification_unread_count；行 data-unread 按 read_at；点未读行标已读", async () => {
-    m.unreadCount.mockResolvedValue(7);
+describe("提醒历史与渠道投递概况", () => {
+  it("历史提醒统一显示，打开页面和点击提醒均不处理已读状态", async () => {
     m.listInbox.mockResolvedValue([notif({ id: 1, read_at: null }), notif({ id: 2, read_at: 1760000100000 })]);
     render(<Notifications />);
-    await waitFor(() => expect(screen.getByTestId("notif-ro-unread").textContent).toContain("7"));
     const rows = await screen.findAllByTestId("notif-row");
-    expect(rows.map((r) => r.getAttribute("data-unread"))).toEqual(["true", "false"]);
-    expect(screen.getAllByTestId("notif-unread-dot")).toHaveLength(1);
+    expect(rows).toHaveLength(2);
     fireEvent.click(rows[0]);
-    await waitFor(() => expect(m.markRead).toHaveBeenCalledWith({ ids: [1] }));
-    await waitFor(() => expect(screen.getAllByTestId("notif-row")[0].getAttribute("data-unread")).toBe("false"));
-    expect(screen.queryAllByTestId("notif-unread-dot")).toHaveLength(0);
-  });
-
-  it("K1：「全部已读」仅未读 > 0 时可点，调 markRead({ all: true }) 并刷新读数", async () => {
-    m.unreadCount.mockResolvedValueOnce(3).mockResolvedValue(0);
-    m.listInbox.mockResolvedValue([notif({ id: 1, read_at: null })]);
-    render(<Notifications />);
-    const btn = await screen.findByTestId("notif-mark-read");
-    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(btn);
-    await waitFor(() => expect(m.markRead).toHaveBeenCalledWith({ all: true }));
-    await waitFor(() => expect(screen.getByTestId("notif-ro-unread").textContent).toContain("0"));
-  });
-
-  it("K1：未读为 0 → 「全部已读」禁用", async () => {
-    render(<Notifications />);
-    const btn = await screen.findByTestId("notif-mark-read");
-    await waitFor(() => expect(m.unreadCount).toHaveBeenCalled());
-    expect((btn as HTMLButtonElement).disabled).toBe(true);
+    expect(m.unreadCount).not.toHaveBeenCalled();
+    expect(m.markRead).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("notif-mark-read")).toBeNull();
+    expect(screen.queryByTestId("notif-ro-unread")).toBeNull();
+    expect(screen.queryByTestId("notif-unread-dot")).toBeNull();
   });
 
   it("K2：渠道概况取 notification_delivery_stats（近 24 小时），本地渠道显示条数，外部渠道显示成功 / 失败", async () => {

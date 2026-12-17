@@ -1,5 +1,5 @@
 // ─── 应用内通知中心（收件箱）页（N3）────────────────────────
-// 侧栏入口 → 历史列表 + 已读 / 全部已读 + 清空 + 渠道概况（notification_delivery_stats，近 24 小时）。
+// 侧栏入口 → 历史列表 + 清空 + 渠道概况（notification_delivery_stats，近 24 小时）。
 // 消费 N1 契约（notificationApi / Notification），只读不改。版式：J3 观测稿。
 
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -24,7 +24,7 @@ const SEV_COLOR: Record<string, string> = { error: "var(--err)", warn: "var(--wa
 
 // 单条通知行：左严重度圆点，中标题 / 正文 / 标签行，右时刻。
 // 票 04：来源标签（hook/proxy/api）+ 来源跳转（proxy→平台页、hook→日志页）+ 投递记录展开。
-function NotificationItem({ item, t, onNavigate, onError, deliveryCount, onRead }: { deliveryCount?: number; onRead?: (id: number) => void; item: Notification; t: TFunction<"translation", undefined>; onNavigate?: (id: string) => void; onError: (e: string) => void }) {
+function NotificationItem({ item, t, onNavigate, onError, deliveryCount }: { deliveryCount?: number; item: Notification; t: TFunction<"translation", undefined>; onNavigate?: (id: string) => void; onError: (e: string) => void }) {
   const [deliveries, setDeliveries] = useState<NotificationDelivery[] | null>(null);
   const loadDeliveries = async () => {
     if (deliveries) { setDeliveries(null); return; }
@@ -38,11 +38,10 @@ function NotificationItem({ item, t, onNavigate, onError, deliveryCount, onRead 
     }
   };
   return (
-    <div className="ins-nrow" data-testid="notif-row" data-unread={String(item.read_at == null)} onClick={() => { if (item.read_at == null) onRead?.(item.id); }}>
+    <div className="ins-nrow" data-testid="notif-row">
       <span className="sev" style={{ background: SEV_COLOR[item.severity] ?? SEV_COLOR.info }} aria-hidden="true" />
       <div style={{ minWidth: 0 }}>
         <h4 title={notifTypeLabel(item.notif_type, t)}>
-          {item.read_at == null && <i data-testid="notif-unread-dot" aria-hidden="true" style={{ display: "inline-block", width: 7, height: 7, borderRadius: 99, background: "var(--primary)", marginInlineEnd: 6, verticalAlign: "middle" }} />}
           {item.title || notifTypeLabel(item.notif_type, t)}
         </h4>
         {item.body && <p style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{item.body}</p>}
@@ -100,7 +99,6 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
   const { t } = useTranslation();
   const [items, setItems] = useState<Notification[]>([]);
   const [deliveries, setDeliveries] = useState<NotificationDelivery[]>([]);
-  const [unread, setUnread] = useState<number | null>(null);
   const [chanStats, setChanStats] = useState<Map<string, NotificationChannelStat>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -142,11 +140,6 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
     return () => { cancelled = true; };
   }, []);
 
-  const refreshUnread = useCallback(() => {
-    Promise.resolve(notificationApi.unreadCount()).then(setUnread).catch(() => setUnread(null));
-  }, []);
-  useEffect(() => { refreshUnread(); }, [refreshUnread]);
-
   // 渠道投递概况：近 24 小时，本地 + 外部渠道同表
   useEffect(() => {
     let cancelled = false;
@@ -155,22 +148,6 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
-
-  const markOneRead = useCallback(async (id: number) => {
-    try {
-      await notificationApi.markRead({ ids: [id] });
-      setItems((cur) => cur.map((i) => (i.id === id && i.read_at == null ? { ...i, read_at: Date.now() } : i)));
-      refreshUnread();
-    } catch (e) { setError(String(e)); }
-  }, [refreshUnread]);
-
-  const markAllRead = async () => {
-    try {
-      await notificationApi.markRead({ all: true });
-      setItems((cur) => cur.map((i) => (i.read_at == null ? { ...i, read_at: Date.now() } : i)));
-      refreshUnread();
-    } catch (e) { setError(String(e)); }
-  };
 
   const handleClear = async () => {
     try {
@@ -210,7 +187,6 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
   const todayKey = dayKey(Date.now());
 
   const readouts: Readout[] = [
-    { key: "unread", label: t("notif.statUnread", "Unread"), value: unread != null ? formatNumber(unread) : "—", display: true, tone: unread ? "er" : undefined, testId: "notif-ro-unread" },
     { key: "today", label: t("stats.today", "Today"), value: formatNumber(todayN), display: true, testId: "notif-ro-today" },
     { key: "week", label: t("stats.7d", "Last 7d"), value: formatNumber(weekN), display: true, testId: "notif-ro-week" },
     { key: "failed", label: t("notif.statDeliveryFailed", "Delivery failures"), value: formatNumber(failedN), display: true, tone: failedN > 0 ? "er" : undefined, testId: "notif-ro-failed" },
@@ -219,7 +195,6 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
   return (
     <InsightPage testId="notifications-page" flat>
       <PageHead title={t("notif.inboxTitle", "Notifications")} sub={t("notif.inboxDesc", "Notifications from hooks, the proxy and the local API; expand a row to see per-channel delivery results.")}>
-        <HeadBtn icon="checks" disabled={!unread} onClick={markAllRead} data-testid="notif-mark-read">{t("notif.markAllRead", "Mark all read")}</HeadBtn>
         {onNavigate && (
           <HeadBtn icon="gear" onClick={() => onNavigate("settings/notifications")}>
             {t("notifications.goSettings", "Notification Settings")}
@@ -277,7 +252,7 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
                 <div key={g.key}>
                   <div className="ins-dayh">{g.key === todayKey ? t("stats.today", "Today") : g.key}</div>
                   {g.rows.map(item => (
-                    <NotificationItem key={item.id} item={item} t={t} onNavigate={onNavigate} onError={setError} onRead={markOneRead} deliveryCount={item.action_key ? deliveries.filter(d => d.action_key === item.action_key).length : undefined} />
+                    <NotificationItem key={item.id} item={item} t={t} onNavigate={onNavigate} onError={setError} deliveryCount={item.action_key ? deliveries.filter(d => d.action_key === item.action_key).length : undefined} />
                   ))}
                 </div>
               ))
