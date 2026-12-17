@@ -3,7 +3,7 @@ import { writeText } from "../../services/platform";
 import { F } from "../../domains/shared/tokens";
 import type { ProxyLogSummary, RequestLogSummary } from "../../services/api";
 import type { TFunc } from "./types";
-import { formatBytes, formatClockTime, formatDurationMs, formatMoney } from "../../utils/formatters";
+import { formatBytes, formatClockTime, formatDurationMs, formatMoney, formatNumber } from "../../utils/formatters";
 import { JsonCodeEditor } from "../../components/shared";
 import { Seg } from "../../components/stats/insight";
 import { Button } from "@/components/ui/button";
@@ -245,8 +245,9 @@ export const LogRow = memo(function LogRow({ log: row, platformName, groupName, 
     ? blockedReasonLabel(log.blocked_reason, t)
     : log.status_code === 499 ? t("logs.statusInterrupted", "Interrupted")
       : log.status_code === 429 ? t("logs.blockedRateLimit", "Rate limited") : "";
-  const mapped = log.actual_model && log.actual_model !== log.model;
-  const num = (n: number) => n.toLocaleString();
+  const showRequestedModel = log.model && log.model !== log.actual_model;
+  const cacheWriteTokens = log.cache_write_tokens ?? 0;
+  const longCacheWriteTokens = log.cache_write_1h_tokens ?? 0;
   return (
     <tr className="row log-row" data-testid="log-row" onClick={() => onOpen(log.id)}>
       <td className="num" style={{ color: "var(--ins-tx2)" }} title={new Date(log.created_at).toLocaleString()}>{formatClockTime(log.created_at)}</td>
@@ -272,8 +273,14 @@ export const LogRow = memo(function LogRow({ log: row, platformName, groupName, 
             </span>
           </td>
           <td className="ell" style={{ maxWidth: 260 }}>
-            <span className="mono" data-testid="log-row-model" title={log.model || undefined}>{log.model || "-"}</span>
-            <span className="sub2 mono" data-testid="log-row-actual-model" title={mapped ? log.actual_model : undefined}>{mapped ? `→ ${log.actual_model}` : log.blocked_reason ? t("logs.notForwarded", "Not forwarded") : t("logs.sameModel", "Same name passthrough")}</span>
+            <span className="mono" data-testid="log-row-actual-model" title={log.actual_model || undefined}>
+              {log.actual_model || (log.blocked_reason ? t("logs.notForwarded", "Not forwarded") : "-")}
+            </span>
+            {showRequestedModel && (
+              <span className="sub2" title={log.model}>
+                {t("logs.model", "Requested Model")} <bdi className="mono" data-testid="log-row-model">{log.model}</bdi>
+              </span>
+            )}
           </td>
         </>
       )}
@@ -286,9 +293,14 @@ export const LogRow = memo(function LogRow({ log: row, platformName, groupName, 
           )}
         </span>
       </td>
-      <td className="r num hide2">
-        <span data-testid="log-row-input-tokens">{tunnel ? "" : log.input_tokens ? num(log.input_tokens) : "-"}</span>
-        <span className="sub2" data-testid="log-row-output-tokens">{tunnel ? "" : log.output_tokens ? t("logs.outShort", "{{n}} out", { n: num(log.output_tokens) }) : "-"}</span>
+      <td className="r num" style={{ paddingBlock: 4 }}>
+        <span data-testid="log-row-input-tokens">{!tunnel && <>{t("logs.inputTokens", "Input Tokens")} <bdi>{formatNumber(log.input_tokens)}</bdi></>}</span>
+        <span className="sub2" data-testid="log-row-output-tokens">{!tunnel && <>{t("logs.outputTokens", "Output Tokens")} <bdi>{formatNumber(log.output_tokens)}</bdi></>}</span>
+        {!tunnel && <>
+          <span className="sub2" data-testid="log-row-cache-tokens">{t("logs.routing.cacheRead", "Cache read")} <bdi>{formatNumber(log.cache_tokens ?? 0)}</bdi></span>
+          {cacheWriteTokens > 0 && <span className="sub2" data-testid="log-row-cache-write-tokens">{t("clientUsage.cacheWrite", "Cache write")} <bdi>{formatNumber(cacheWriteTokens)}</bdi></span>}
+          {longCacheWriteTokens > 0 && <span className="sub2" data-testid="log-row-long-cache-write-tokens">{t("clientUsage.cacheWrite", "Cache write")} <bdi>1h</bdi> <bdi>{formatNumber(longCacheWriteTokens)}</bdi></span>}
+        </>}
       </td>
       <td className="r num hide2" data-testid="log-row-cost">{log.est_cost != null ? formatMoney(log.est_cost) : "—"}</td>
       <td className="r num">

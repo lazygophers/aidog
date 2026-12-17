@@ -17,6 +17,9 @@ import {
 } from "./formatters";
 
 describe("formatNumber", () => {
+  it("abbreviates billions with 3 decimals", () => {
+    expect(formatNumber(10_919_190_000)).toBe("10.919 B");
+  });
   it("abbreviates millions with 1 decimal", () => {
     expect(formatNumber(1_200_000)).toBe("1.2M");
     expect(formatNumber(1_000_000)).toBe("1.0M");

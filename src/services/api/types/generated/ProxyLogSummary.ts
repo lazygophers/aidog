@@ -55,4 +55,4 @@ est_cost: number,
 /**
  * 首字延迟（ms）：proxy_log.attempts 末项 ttfb_ms；无记录（旧日志 / 连接失败）= 0
  */
-ttfb_ms: number, };
+ttfb_ms: number, cache_write_tokens: number, cache_write_1h_tokens: number, };

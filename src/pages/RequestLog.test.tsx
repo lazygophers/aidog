@@ -51,8 +51,8 @@ describe("RequestLog 页", () => {
   });
 });
 
-describe("代理日志 LogRow 不受影响", () => {
-  it("仍显示模型与 token 列", () => {
+describe("代理日志 LogRow", () => {
+  it("显示上游模型与各类 token", () => {
     const log = {
       id: "p1", group_key: "g", model: "m1", actual_model: "m2", source_protocol: "anthropic",
       target_protocol: "openai", platform_id: 7, status_code: 200, duration_ms: 42,
@@ -64,7 +64,9 @@ describe("代理日志 LogRow 不受影响", () => {
         <LogRow log={log} platformName="P" groupName="G" onOpen={() => {}} onCopy={() => {}} t={((k: string, d?: string) => d ?? k) as never} />
       </TableBody></Table>,
     );
-    expect(screen.getByTestId("log-row-input-tokens").textContent).toBe("11");
-    expect(screen.getByTestId("log-row-output-tokens").textContent).toContain("22".length ? "out" : "");
+    expect(screen.getByTestId("log-row-actual-model").textContent).toBe("m2");
+    expect(screen.getByTestId("log-row-input-tokens").textContent).toContain("11");
+    expect(screen.getByTestId("log-row-output-tokens").textContent).toContain("22");
+    expect(screen.getByTestId("log-row-cache-tokens").textContent).toContain("0");
   });
 });

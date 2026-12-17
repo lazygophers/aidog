@@ -166,8 +166,9 @@ export function Pager({ left, onPrev, onNext, prevDisabled, nextDisabled, prevLa
   );
 }
 
-/** 读数拆成「数值 + 小号单位」：<1 万 = 千分位整数，K 保留 1 位，M 及以上保留 2 位。 */
+/** 读数拆成「数值 + 小号单位」：<1 万 = 千分位整数，K / M / B 分别保留 1 / 2 / 3 位。 */
 export function compactParts(n: number): { value: string; unit?: string } {
+  if (n >= 1_000_000_000) return { value: (n / 1_000_000_000).toFixed(3), unit: "B" };
   if (n >= 1_000_000) return { value: (n / 1_000_000).toFixed(2), unit: "M" };
   if (n >= 10_000) return { value: (n / 1_000).toFixed(1), unit: "K" };
   return { value: Math.round(n).toLocaleString("en-US") };

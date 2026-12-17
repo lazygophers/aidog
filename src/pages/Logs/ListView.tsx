@@ -202,7 +202,7 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
                   <th>{t("logs.request", "Request")}</th>
                   <th>{t("logs.colModel", "Model")}</th>
                   <th className="hide2">{t("logs.platform", "Platform")} / {t("logs.group")}</th>
-                  <th className="r hide2">{t("logs.inputTokens")}</th>
+                  <th className="r">{t("stats.tokenCol", "Token")}</th>
                   <th className="r hide2">{t("logs.cost", "Cost")}</th>
                   <th className="r">{t("logs.duration")}</th>
                 </tr>

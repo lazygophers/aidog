@@ -876,6 +876,10 @@ pub struct ProxyLogSummary {
     #[serde(default)]
     #[ts(type = "number")]
     pub ttfb_ms: i64,
+    #[serde(default)]
+    pub cache_write_tokens: i32,
+    #[serde(default)]
+    pub cache_write_1h_tokens: i32,
 }
 
 /// 请求记录（测试 / 余额 / 拉模型）列表行。独立表 `request_log`（log.db），不含模型与 token。

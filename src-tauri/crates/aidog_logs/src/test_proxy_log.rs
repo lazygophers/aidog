@@ -510,9 +510,11 @@ async fn list_proxy_logs_offset() {
 /// filtered_list + filtered_count：按 group_key 过滤。
 #[tokio::test]
 async fn filtered_list_by_group_key() {
-    let db = test_db().await;
+    let (db, _dir) = three_file_db().await;
     let now = now();
-    let l_g1 = sample_log("fg1", "group_a", now);
+    let mut l_g1 = sample_log("fg1", "group_a", now);
+    l_g1.cache_write_tokens = 40;
+    l_g1.cache_write_1h_tokens = 50;
     let l_g2 = sample_log("fg2", "group_b", now);
     insert_proxy_log_columns(&db, ProxyLogColumns::from_log(&l_g1, false, false))
         .await
@@ -531,6 +533,8 @@ async fn filtered_list_by_group_key() {
         .items;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, "fg1");
+    assert_eq!(rows[0].cache_write_tokens, 40);
+    assert_eq!(rows[0].cache_write_1h_tokens, 50);
 
     let count = filtered_count_proxy_logs(&db, &filter).await.unwrap();
     assert_eq!(count, 1);

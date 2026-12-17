@@ -12,6 +12,7 @@ import { getDisplayCurrency } from "./displayCurrency";
  * Groups.tsx `fmtTk`（非整数 < 1000 时原样输出 `${n}`）行为统一为此版（更一致）。
  */
 export function formatNumber(n: number): string {
+  if (n >= 1_000_000_000) return (n / 1_000_000_000).toFixed(3) + " B";
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M";
   if (n >= 1_000) return (n / 1_000).toFixed(1) + "K";
   return n.toFixed(n % 1 === 0 ? 0 : 1);

@@ -130,7 +130,29 @@ describe("ListView — 表格 / 分页 / 弹窗", () => {
     expect(row.textContent).toContain("logs.attemptsN");
     fireEvent.click(row);
     expect(openDetail).toHaveBeenCalledWith("log-1");
-    expect(screen.getByTestId("log-row-actual-model").textContent).toContain("m2");
+    expect(screen.getByTestId("log-row-actual-model").textContent).toBe("m2");
+    expect(screen.getByTestId("log-row-model").textContent).toBe("m1");
+  });
+
+  it.each([
+    { actual_model: "m1", blocked_reason: "", displayed: "m1", requested: undefined },
+    { actual_model: "", blocked_reason: "", displayed: "-", requested: "m1" },
+    { actual_model: "", blocked_reason: "rate_limit", displayed: "logs.notForwarded", requested: "m1" },
+  ])("展示上游模型 $displayed", ({ actual_model, blocked_reason, displayed, requested }) => {
+    const list = mkList({ logs: [{ ...log, actual_model, blocked_reason }] });
+    render(<ListView filters={mkFilters()} list={list} openDetail={vi.fn()} />);
+    expect(screen.getByTestId("log-row-actual-model").textContent).toBe(displayed);
+    expect(screen.queryByTestId("log-row-model")?.textContent).toBe(requested);
+  });
+
+  it("Token 列分别展示输入、输出、缓存读和两档缓存写", () => {
+    const list = mkList({ logs: [{ ...log, cache_tokens: 30, cache_write_tokens: 40, cache_write_1h_tokens: 50 }] });
+    render(<ListView filters={mkFilters()} list={list} openDetail={vi.fn()} />);
+    expect(screen.getByTestId("log-row-input-tokens").textContent).toContain("10");
+    expect(screen.getByTestId("log-row-output-tokens").textContent).toContain("20");
+    expect(screen.getByTestId("log-row-cache-tokens").textContent).toContain("30");
+    expect(screen.getByTestId("log-row-cache-write-tokens").textContent).toContain("40");
+    expect(screen.getByTestId("log-row-long-cache-write-tokens").textContent).toContain("50");
   });
 
   it("分页：下一页 → setOffset(pageSize)", () => {

@@ -598,7 +598,7 @@ pub fn list_proxy_logs(
         db
         .call_read_proxy_log_traced(None, __db_caller, move |conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT id, group_key, model, actual_model, source_protocol, target_protocol, platform_id, status_code, duration_ms, input_tokens, output_tokens, cache_tokens, is_stream, retry_count, blocked_by, blocked_reason, created_at, client, user_agent, request_url, up_bytes, down_bytes, request_class, agent_type, COALESCE(est_cost, 0.0), CASE WHEN json_valid(attempts) THEN COALESCE(json_extract(attempts, '$[#-1].ttfb_ms'), 0) ELSE 0 END
+                "SELECT id, group_key, model, actual_model, source_protocol, target_protocol, platform_id, status_code, duration_ms, input_tokens, output_tokens, cache_tokens, is_stream, retry_count, blocked_by, blocked_reason, created_at, client, user_agent, request_url, up_bytes, down_bytes, request_class, agent_type, COALESCE(est_cost, 0.0), CASE WHEN json_valid(attempts) THEN COALESCE(json_extract(attempts, '$[#-1].ttfb_ms'), 0) ELSE 0 END, cache_write_tokens, cache_write_1h_tokens
                  FROM proxy_log WHERE deleted_at = 0 ORDER BY created_at DESC LIMIT ?1 OFFSET ?2",
             )?;
             let rows = stmt.query_map(params![limit, offset], row_to_proxy_log_summary)?;
@@ -638,6 +638,8 @@ fn row_to_proxy_log_summary(row: &rusqlite::Row) -> SqlResult<aidog_db::models::
         agent_type: row.get(23)?,
         est_cost: row.get(24)?,
         ttfb_ms: row.get(25)?,
+        cache_write_tokens: row.get(26)?,
+        cache_write_1h_tokens: row.get(27)?,
     })
 }
 
@@ -719,7 +721,7 @@ pub fn filtered_list_proxy_logs<'a>(
             p.push(Box::new(probe_limit));
             p.push(Box::new(offset));
             let sql = format!(
-                "SELECT id, group_key, model, actual_model, source_protocol, target_protocol, platform_id, status_code, duration_ms, input_tokens, output_tokens, cache_tokens, is_stream, retry_count, blocked_by, blocked_reason, created_at, client, user_agent, request_url, up_bytes, down_bytes, request_class, agent_type, COALESCE(est_cost, 0.0), CASE WHEN json_valid(attempts) THEN COALESCE(json_extract(attempts, '$[#-1].ttfb_ms'), 0) ELSE 0 END \
+                "SELECT id, group_key, model, actual_model, source_protocol, target_protocol, platform_id, status_code, duration_ms, input_tokens, output_tokens, cache_tokens, is_stream, retry_count, blocked_by, blocked_reason, created_at, client, user_agent, request_url, up_bytes, down_bytes, request_class, agent_type, COALESCE(est_cost, 0.0), CASE WHEN json_valid(attempts) THEN COALESCE(json_extract(attempts, '$[#-1].ttfb_ms'), 0) ELSE 0 END, cache_write_tokens, cache_write_1h_tokens \
                  FROM proxy_log WHERE deleted_at = 0{where_sql} ORDER BY created_at DESC LIMIT ? OFFSET ?"
             );
             let mut stmt = conn.prepare(&sql)?;

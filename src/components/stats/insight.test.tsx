@@ -4,6 +4,11 @@ import { compactParts, MiniBars, HeadBtn, SectionHead } from "./insight";
 import { TrendChart } from "./TrendChart";
 
 describe("compactParts", () => {
+  it("十亿起用 B，保留三位小数", () => {
+    expect(compactParts(1_000_000_000)).toEqual({ value: "1.000", unit: "B" });
+    expect(compactParts(10_919_190_000)).toEqual({ value: "10.919", unit: "B" });
+  });
+
   it("<1 万千分位整数；K 1 位；M 2 位", () => {
     expect(compactParts(1846)).toEqual({ value: "1,846" });
     expect(compactParts(612400)).toEqual({ value: "612.4", unit: "K" });
