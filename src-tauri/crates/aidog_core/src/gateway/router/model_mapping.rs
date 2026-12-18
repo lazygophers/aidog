@@ -93,6 +93,10 @@ pub(crate) fn match_custom<'a>(
 /// 内置档位族（槽位名 = 请求名子串）。
 pub(crate) const TIER_FAMILIES: [&str; 5] = ["opus", "sonnet", "haiku", "gpt", "fable"];
 
+/// Claude Code auto mode 审查请求的路由名：handler 识别出审查请求后把 `chat_req.model` 改写成它。
+/// 名中含 "haiku" → 映射一律落 haiku 槽；候选筛选据此排除 haiku 槽未配置的平台（含透传平台）。
+pub(crate) const AUTO_MODE_REVIEW_MODEL: &str = "aidog-auto-mode-review-haiku";
+
 /// 去掉 Claude Code budget 后缀（如 `[1m]`、`[128k]`）。
 fn base_model_of(source_model: &str) -> &str {
     source_model.split('[').next().unwrap_or(source_model)

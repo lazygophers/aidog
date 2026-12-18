@@ -5664,3 +5664,43 @@ async fn raw_protocol_platform_fail_closed_on_missing_op_or_disabled() {
     let inputs = RouteInputs::load(&db, &g, RequestKind::Chat, true).await.unwrap();
     assert!(inputs.plugin_verified.contains_key(&pid));
 }
+
+/// auto mode 审查请求（路由名 AUTO_MODE_REVIEW_MODEL）只由配了 haiku 槽的平台承接，目标取 haiku 链首；
+/// 普通 haiku 请求不受影响（未配 haiku 的平台照旧落 default 链）。
+#[tokio::test]
+async fn auto_mode_review_only_haiku_filled_serves() {
+    let review = crate::gateway::router::AUTO_MODE_REVIEW_MODEL;
+    let (db, _dir) = db::test_support::three_file_db().await;
+    let p1 = mk_db_platform(&db, "a").await;
+    let p2 = mk_db_platform(&db, "b").await;
+    let pm1 = PlatformModels { default: chain(&["d1"]), haiku: chain(&["h1", "h2"]), ..Default::default() };
+    set_models_extra(&db, p1.id, pm1, "").await;
+    set_models_extra(&db, p2.id, slot_default("d2"), "").await;
+    let g = mk_db_group(&db, "g", &[p2.id, p1.id]).await;
+    let set = select_candidates_for_test(&db, &g, review, None, RequestKind::Chat)
+        .await
+        .expect("route");
+    assert_eq!(cand_ids(&set), vec![p1.id], "未配 haiku 的平台不得承接审查请求");
+    assert_eq!(set.candidates[0].target_model, "h1");
+    let plain = select_candidates_for_test(&db, &g, "claude-haiku-5-5", None, RequestKind::Chat)
+        .await
+        .expect("route");
+    assert_eq!(cand_ids(&plain).len(), 2, "普通 haiku 请求照旧两平台承接");
+}
+
+/// 单平台组未配 haiku：审查请求被拒（不 bypass）；普通请求照常。
+#[tokio::test]
+async fn auto_mode_review_single_platform_without_haiku_rejects() {
+    let review = crate::gateway::router::AUTO_MODE_REVIEW_MODEL;
+    let (db, _dir) = db::test_support::three_file_db().await;
+    let p = mk_db_platform(&db, "only").await;
+    set_models_extra(&db, p.id, slot_default("d"), "").await;
+    let g = mk_db_group(&db, "single", &[p.id]).await;
+    let e = select_candidates_for_test(&db, &g, review, None, RequestKind::Chat)
+        .await
+        .expect_err("must reject");
+    assert_eq!(e.reason, RouteFailReason::SlotDisabled);
+    select_candidates_for_test(&db, &g, "claude-opus-5-5", None, RequestKind::Chat)
+        .await
+        .expect("plain request routes");
+}

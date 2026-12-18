@@ -229,6 +229,7 @@ pub(crate) async fn handle_proxy_core(
         })
         .unwrap_or_else(|| (String::new(), None));
     log.model = raw_model.clone();
+    let auto_mode_review = super::client_detect::is_auto_mode_review(&log.request_class, req_value_opt.as_ref());
     // 会话归组键（票 08）：与 log_user_request 开关无关——session_key 是元数据（如 model），
     // 从单次解析的 JSON + 原始 headers 派生。
     log.session_key = super::log::derive_session_key(req_value_opt.as_ref(), &orig_headers);
@@ -635,6 +636,10 @@ pub(crate) async fn handle_proxy_core(
     // 补齐后模型映射与出站 path 才拿得到模型名。其余协议 model 本就来自 body，此赋值等价空操作。
     if chat_req.model.is_empty() {
         chat_req.model = requested_model.clone();
+    }
+    // auto mode 审查请求一律走 haiku 槽，未配 haiku 的平台由候选筛选排除；日志仍记客户端原名。
+    if auto_mode_review {
+        chat_req.model = crate::gateway::router::AUTO_MODE_REVIEW_MODEL.to_string();
     }
 
     // group 层命中的 inject/header_set 在此收集，路由后由 forward_attempt 写进上游请求头

@@ -17049,3 +17049,88 @@ async fn manual_budget_exhausted_returns_402_before_forward() {
     assert_eq!(log.status_code, 402);
     assert!(log.attempts.iter().any(|a| a.status_code == 402));
 }
+
+// ── Claude Code auto mode 审查请求：一律走 haiku 槽，未配 haiku 的平台不承接（本地假上游，无真实外呼）──
+
+async fn setup_review_group(state: &Arc<ProxyState>, gk: &str, base_url: &str, haiku: &[&str]) {
+    use crate::gateway::models::PlatformEndpoint;
+    let plat = aidog_db::create_platform(
+        &state.db,
+        CreatePlatform {
+            name: format!("rv-{gk}"),
+            platform_type: Protocol::Anthropic.into(),
+            base_url: base_url.to_string(),
+            api_key: "sk-up".into(),
+            extra: String::new(),
+            models: Some(aidog_db::models::PlatformModels {
+                default: vec!["main-model".into()],
+                haiku: haiku.iter().map(|s| s.to_string()).collect(),
+                ..Default::default()
+            }),
+            available_models: None,
+            endpoints: Some(vec![PlatformEndpoint {
+                protocol: Protocol::Anthropic,
+                protocol_raw: None,
+                base_url: base_url.to_string(),
+                client_type: "default".to_string(),
+                coding_plan: false,
+            }]),
+            manual_budgets: None,
+            auto_group: None,
+            join_group_ids: None,
+            expires_at: None,
+            quota_source: None,
+        },
+    )
+    .await
+    .unwrap();
+    let group = aidog_db::create_group(&state.db, aidog_db::test_support::sample_group(gk, vec![]))
+        .await
+        .unwrap();
+    aidog_db::set_group_platforms(
+        &state.db,
+        group.id,
+        &[GroupPlatformInput { platform_id: plat.id, priority: Some(0), weight: Some(1), level_priority: Some(0) }],
+    )
+    .await
+    .unwrap();
+}
+
+fn review_request(gk: &str) -> Request {
+    HttpRequest::builder()
+        .method("POST")
+        .uri("/v1/messages")
+        .header("authorization", format!("Bearer {gk}"))
+        .header("content-type", "application/json")
+        .header("x-claude-code-request-class", "auxiliary")
+        .body(Body::from(
+            r#"{"model":"claude-sonnet-5","max_tokens":10,"system":[{"type":"text","text":"You are a security monitor for autonomous AI coding agents."}],"messages":[{"role":"user","content":"check"}]}"#,
+        ))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn auto_mode_review_routes_to_haiku_slot() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
+    let state = make_state(test_db().await).await;
+    let (up, rec) = spawn_recording_upstream(ANTHROPIC_OK).await;
+    setup_review_group(&state, "gkrv", &up, &["haiku-up"]).await;
+    let resp = handle_proxy(AxumState(state.clone()), review_request("gkrv")).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let sent = rec.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    let body: serde_json::Value = serde_json::from_str(&sent[0].1).unwrap();
+    assert_eq!(body["model"], "haiku-up", "审查请求须落 haiku 槽而非请求名映射的 default");
+    assert_eq!(last_log_for(&state, "gkrv").await.model, "claude-sonnet-5", "日志记客户端原名");
+}
+
+#[tokio::test]
+async fn auto_mode_review_skips_platform_without_haiku() {
+    let _g = super::PROXY_E2E_LOCK.lock().await;
+    let state = make_state(test_db().await).await;
+    let (up, rec) = spawn_recording_upstream(ANTHROPIC_OK).await;
+    setup_review_group(&state, "gkrv0", &up, &[]).await;
+    let resp = handle_proxy(AxumState(state.clone()), review_request("gkrv0")).await;
+    assert_ne!(resp.status(), StatusCode::OK);
+    assert!(rec.lock().unwrap().is_empty(), "未配 haiku 的平台不得收到审查请求");
+}

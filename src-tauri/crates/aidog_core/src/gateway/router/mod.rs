@@ -12,6 +12,7 @@ use aidog_db::models::RouteReason;
 
 mod candidates;
 mod model_mapping;
+pub(crate) use model_mapping::AUTO_MODE_REVIEW_MODEL;
 mod ordering;
 
 #[allow(unused_imports)]

@@ -71,6 +71,25 @@ pub(crate) fn claude_hint_headers(headers: &HeaderMap) -> (String, String) {
     (get("x-claude-code-request-class"), get("x-claude-code-agent-type"))
 }
 
+/// Claude Code auto mode 审查提示词开头。官方文档未列，取自 Claude Code 2.1.352 实测请求
+/// （`CLAUDE_CODE_AUTO_MODE_SERVER=0` 时客户端自发的审查请求）；客户端改版后需重核。
+const AUTO_MODE_REVIEW_PROMPT: &str = "You are a security monitor for autonomous AI coding agents";
+
+/// Claude Code auto mode 审查请求：`x-claude-code-request-class: auxiliary` 且 system 含审查提示词。
+pub(crate) fn is_auto_mode_review(request_class: &str, body: Option<&serde_json::Value>) -> bool {
+    if request_class != "auxiliary" {
+        return false;
+    }
+    match body.and_then(|b| b.get("system")) {
+        Some(serde_json::Value::String(s)) => s.contains(AUTO_MODE_REVIEW_PROMPT),
+        Some(serde_json::Value::Array(blocks)) => blocks
+            .iter()
+            .filter_map(|b| b.get("text").and_then(|t| t.as_str()))
+            .any(|t| t.contains(AUTO_MODE_REVIEW_PROMPT)),
+        _ => false,
+    }
+}
+
 /// Claude Code 网关提示头里除 request-class / agent-type 之外的七个（见 `claude_hint_ext`）。
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct ClaudeHintsExt {
@@ -177,6 +196,21 @@ mod tests {
         let (rc, at) = claude_hint_headers(&h);
         assert_eq!(rc, "");
         assert_eq!(at.len(), 64);
+    }
+
+    #[test]
+    fn auto_mode_review_detected_by_class_and_prompt() {
+        let blocks = serde_json::json!({"system": [
+            {"type": "text", "text": "x-anthropic-billing-header: cc_version=2.1.352;"},
+            {"type": "text", "text": "You are a security monitor for autonomous AI coding agents.\n\n## Context"}
+        ]});
+        assert!(is_auto_mode_review("auxiliary", Some(&blocks)));
+        let plain = serde_json::json!({"system": "You are a security monitor for autonomous AI coding agents."});
+        assert!(is_auto_mode_review("auxiliary", Some(&plain)));
+        assert!(!is_auto_mode_review("main", Some(&blocks)), "非 auxiliary 不算");
+        let title = serde_json::json!({"system": "Generate a short title"});
+        assert!(!is_auto_mode_review("auxiliary", Some(&title)));
+        assert!(!is_auto_mode_review("auxiliary", None));
     }
 
     #[test]

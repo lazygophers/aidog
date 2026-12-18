@@ -1322,6 +1322,14 @@ async fn handle_single_platform(
         });
     }
 
+    // auto mode 审查请求：唯一平台未配 haiku 槽 → 不承接（单平台组同样不 bypass）。
+    if auto_review_unfilled(&only.platform, cache, now_ms, source_model) {
+        return Err(RouteFail {
+            reason: RouteFailReason::SlotDisabled,
+            routing: single_snapshot(only, group.routing_mode, RouteReason::ModelNotOnPlatform),
+        });
+    }
+
     // 命中槽位被关闭：单平台组同样不 bypass（与高峰禁用同位次）；透传 / 无槽命中 / Tools 恒不拦。
     if let Some(c) = cache
         && let Some(slot_reason) = disabled_slot_reason(
@@ -1954,6 +1962,13 @@ fn filter_candidates<'a>(
             continue;
         }
 
+        // auto mode 审查请求只由配了 haiku 槽的平台承接（透传平台无槽，同样排除）。
+        if auto_review_unfilled(&gp.platform, extra_cache.get(&gp.platform.id), now_ms, source_model) {
+            slot_disabled_count += 1;
+            excluded.push((gp, RouteReason::ModelNotOnPlatform));
+            continue;
+        }
+
         // 透传平台仍跳过失败计数、配额/auth 冷却与熔断；candidate_state 已单独检查高峰禁用。
         if matches!(gp.platform.platform_type, Protocol::Passthrough) {
             active.push(gp);
@@ -2261,6 +2276,15 @@ fn build_route_results(
             })
         })
         .collect()
+}
+
+/// auto mode 审查请求（路由名 = `AUTO_MODE_REVIEW_MODEL`）在该平台当前生效的 haiku 槽为空。
+fn auto_review_unfilled(platform: &Platform, cache: Option<&ExtraCache>, now_ms: i64, source_model: &str) -> bool {
+    if source_model != super::model_mapping::AUTO_MODE_REVIEW_MODEL {
+        return false;
+    }
+    let rules = cache.map(|c| c.time_windows.as_slice()).unwrap_or_default();
+    resolve_effective_models(platform, rules, now_ms, source_model).haiku.is_empty()
 }
 
 /// 内置模型槽位名（时段档开关集合只收这些；自定义槽开关始终只存平台级）。
