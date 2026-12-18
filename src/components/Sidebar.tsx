@@ -314,7 +314,7 @@ export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: Sideba
       }}>
         <div aria-hidden style={{
           width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: "grid", placeItems: "center",
-          background: "linear-gradient(135deg, var(--chart-3), var(--chart-7))", color: "#fff",
+          background: "linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 65%, var(--chart-7)))", color: "var(--primary-foreground)",
           fontFamily: "var(--font-display)", fontSize: 16, fontWeight: 800,
         }}>A</div>
         {!collapsed && (
