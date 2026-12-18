@@ -4,7 +4,7 @@
 //   均为 props 驱动的 JSX，无跨组件 setState。
 // 票 14（issue #58）：控件对草稿只经 s.form 的 draft + patch 一个口（兼容 setter 层已删）。
 import { MORPH_NAME } from "../../utils/viewTransition";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { ProtocolLogo } from "../../domains/platforms/ProtocolLogo";
 import { MODEL_SLOTS } from "../../domains/platforms/constants";
 import { slotList } from "../../domains/platforms/slotValue";
@@ -38,6 +38,20 @@ import { MultiKeyPreview } from "./MultiKeyPreview";
 import { makeRipple } from "../../components/shared";
 import { EditNav, EditSectionBlock, useResetScrollOnMount, type EditSection } from "./EditNav";
 import "./pe.css";
+
+/** 带可见标签的表单项：htmlFor 给原生输入；自带复合控件的（下拉）用 group + aria-labelledby 关联。 */
+function PeField({ testId, label, htmlFor, children }: { testId: string; label: string; htmlFor?: string; children: ReactNode }) {
+  const id = useId();
+  const style = { display: "flex", flexDirection: "column", gap: 6, minWidth: 0 } as const;
+  const labelEl = (
+    <label id={htmlFor ? undefined : id} htmlFor={htmlFor} style={{ fontSize: 14, fontWeight: 600, color: "var(--text-secondary)" }}>{label}</label>
+  );
+  return htmlFor ? (
+    <div data-testid={testId} style={style}>{labelEl}{children}</div>
+  ) : (
+    <div data-testid={testId} role="group" aria-labelledby={id} style={style}>{labelEl}{children}</div>
+  );
+}
 
 export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const { t, i18n } = useTranslation();
@@ -145,7 +159,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
         <Button variant="ghost" className="pe-back" onClick={resetForm}>
           ‹ {t("nav.platforms", "Groups & platforms")}
         </Button>
-        <div className="pe-title">
+        <div className="pe-title" style={{ gap: 12, paddingInline: 8, minWidth: 140 }}>
           {editing && <ProtocolLogo protocol={editing.platform_type} size={30} />}
           <h2>{editing ? t("platform.edit.title", "Edit platform · {{name}}", { name: editing.name }) : t("platform.add")}</h2>
           {editing && (
@@ -198,20 +212,26 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
             <div className="pe-sub" data-testid="pe-sub-basic">
               <h4>{t("platform.edit.secBasic", "Basic info")}</h4>
             <div className="pe-fields">
-              <Input className="input" placeholder={t("platform.name")} value={name}
-                onChange={(e) => patch({ name: e.target.value })} />
+              <PeField testId="pe-field-name" label={t("platform.name")} htmlFor="pe-name">
+                <Input id="pe-name" className="input" placeholder={t("platform.name")} value={name}
+                  onChange={(e) => patch({ name: e.target.value })} />
+              </PeField>
               {/* 协议可改（2026-10-27 用户拍板）：编辑态与创建态同款选择器；unknown 修复/正常切换共用 handleProtocolChange */}
-              <SearchableProtocolSelect
-                value={protocol}
-                codingPlan={codingPlan}
-                onChange={handleProtocolChange}
-              />
-              <HolidayCalendarSelect
-                value={parsePlatformHolidayCalendar(extra)}
-                inheritedValue={defaultHolidayCalendar}
-                onChange={calendar => patch({ extra: serializePlatformHolidayCalendar(extra, calendar) })}
-                t={t}
-              />
+              <PeField testId="pe-field-protocol" label={t("platform.protocol", "Protocol")}>
+                <SearchableProtocolSelect
+                  value={protocol}
+                  codingPlan={codingPlan}
+                  onChange={handleProtocolChange}
+                />
+              </PeField>
+              <PeField testId="pe-field-holiday" label={t("platform.holidayCalendar", "Holiday calendar")}>
+                <HolidayCalendarSelect
+                  value={parsePlatformHolidayCalendar(extra)}
+                  inheritedValue={defaultHolidayCalendar}
+                  onChange={calendar => patch({ extra: serializePlatformHolidayCalendar(extra, calendar) })}
+                  t={t}
+                />
+              </PeField>
               {protocol === "qianfan_coding" && (
                 <label>
                   {t("platform.subscriptionStartDate", "Subscription start date (Beijing time)")}

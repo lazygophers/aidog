@@ -140,3 +140,13 @@ describe("EndpointsSection — 厂商锁定协议（ENDPOINTS_LOCKED_PROTOCOLS�
     expect(container.querySelectorAll("button.btn-danger")).toHaveLength(0);
   });
 });
+
+describe("EndpointsSection 下拉可访问名称（评审 F11）", () => {
+  it("协议与客户端模拟下拉都有非空 aria-label", () => {
+    renderEndpoints({ ...emptyDraft(), protocol: "openai" as Protocol, endpoints: [ep()] });
+    for (const id of ["pe-ep-protocol-0", "pe-ep-client-0"]) {
+      const el = screen.getByTestId(id);
+      expect((el.getAttribute("aria-label") ?? "").trim().length).toBeGreaterThan(0);
+    }
+  });
+});

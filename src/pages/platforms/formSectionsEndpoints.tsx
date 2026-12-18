@@ -72,7 +72,7 @@ export function EndpointsSection({ draft, patch, protocol, t }: {
               });
             }}
           >
-            <SelectTrigger className="input" style={{ width: 120, flexShrink: 0 }} disabled={locked}>
+            <SelectTrigger className="input" data-testid={`pe-ep-protocol-${idx}`} aria-label={t("platform.protocol", "Protocol")} style={{ width: 120, flexShrink: 0 }} disabled={locked}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -83,6 +83,7 @@ export function EndpointsSection({ draft, patch, protocol, t }: {
           </Select>
           <Input
             className="input"
+            aria-label="Endpoint Base URL"
             placeholder="Endpoint Base URL"
             value={ep.base_url}
             disabled={locked}
@@ -100,7 +101,7 @@ export function EndpointsSection({ draft, patch, protocol, t }: {
               setEndpoints(next);
             }}
           >
-            <SelectTrigger className="input" style={{ width: 140, flexShrink: 0 }} title={t("platform.clientType", "Client Type")} disabled={locked}>
+            <SelectTrigger className="input" data-testid={`pe-ep-client-${idx}`} aria-label={t("platform.clientType", "Client Type")} style={{ width: 140, flexShrink: 0 }} title={t("platform.clientType", "Client Type")} disabled={locked}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
