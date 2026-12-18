@@ -43,8 +43,9 @@
   .pe-fields [data-testid="pe-field-holiday"] [role="combobox"] { width: 100% !important; height: var(--pe-select-h) !important; }
   .pe-fields [data-testid="pe-field-holiday"] > div { flex-wrap: nowrap; }
   .pe-fields [data-testid="pe-field-protocol"] .input { height: var(--pe-select-h); box-sizing: border-box; }
-  .pe-fields [data-testid="pe-field-protocol"] .input > span:last-child { font-size: 0 !important; display: inline-flex; align-items: center; justify-content: center; width: 16px; }
-  .pe-fields [data-testid="pe-field-protocol"] .input > span:last-child::before { content: ""; width: 6px; height: 6px; border-inline-end: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); opacity: .6; }
+  .pe-fields [data-testid="pe-field-protocol"] .input > span:last-child { display: none; }
+  .pe-fields [data-testid="pe-field-protocol"] .input::after { content: ""; flex: none; width: 6px; height: 6px; margin-inline-end: 4px; border-right: 1.5px solid var(--text-tertiary); border-bottom: 1.5px solid var(--text-tertiary); transform: translateY(-2px) rotate(45deg); transition: transform var(--dur-fast) var(--ease); }
+  .pe-fields [data-testid="pe-field-protocol"] .input[data-state="open"]::after { transform: translateY(2px) rotate(-135deg); }
   .pe-sec-desc { margin: 4px 0 16px; font-size: 14px; color: var(--text-tertiary); line-height: 1.5; }
   .pe-sec-body { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
   .pe-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
