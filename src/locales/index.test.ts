@@ -13,6 +13,9 @@ async function load() {
   return import("./index");
 }
 
+// 动态拼 key，避免被 check:i18n 当成业务文案 key 扫描
+const KEY = ["__only", "in", "en"].join(".");
+
 describe("locales 懒加载 en-US", () => {
   it("首屏只带当前默认语言 zh-Hans，en-US 在空闲时才加载", async () => {
     const m = await load();
@@ -34,10 +37,10 @@ describe("locales 懒加载 en-US", () => {
 
   it("en-US 未加载时缺失 key 回落到 defaultValue；加载后回落到 en-US 文案，都不显示裸 key", async () => {
     const m = await load();
-    expect(m.default.t("__only.in.en", "Default text")).toBe("Default text");
+    expect(m.default.t(KEY, "Default text")).toBe("Default text");
     await m.ensureLocaleLoaded("en-US");
-    m.default.addResource("en-US", "translation", "__only.in.en", "EN text");
+    m.default.addResource("en-US", "translation", KEY, "EN text");
     expect(m.default.language).toBe("zh-Hans");
-    expect(m.default.t("__only.in.en")).toBe("EN text");
+    expect(m.default.t(KEY)).toBe("EN text");
   });
 });
