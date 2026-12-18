@@ -30,7 +30,7 @@ export function LpChip({ level, effect, onLevel, t }: {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" data-testid="row-lp-chip" onClick={(e) => e.stopPropagation()}
+        <button type="button" data-testid="row-lp-chip" className="hit24" onClick={(e) => e.stopPropagation()}
           title={t("group.lp.chipHint", { level, defaultValue: "Tier L{{level}} (1–10): higher tiers are used first. Click to change" })}
           style={{
             fontFamily: "var(--font-mono, monospace)", fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", cursor: "pointer",

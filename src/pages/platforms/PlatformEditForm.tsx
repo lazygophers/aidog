@@ -3,6 +3,7 @@
 //   不持有自己的 state；表单分区（endpoints/models/budgets/breaker/group/expires）
 //   均为 props 驱动的 JSX，无跨组件 setState。
 // 票 14（issue #58）：控件对草稿只经 s.form 的 draft + patch 一个口（兼容 setter 层已删）。
+import { MORPH_NAME } from "../../utils/viewTransition";
 import { useEffect, useState } from "react";
 import { ProtocolLogo } from "../../domains/platforms/ProtocolLogo";
 import { MODEL_SLOTS } from "../../domains/platforms/constants";
@@ -138,7 +139,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
     return () => { cancelled = true; };
   }, [protocol, i18n.language]);
   return (
-    <div className="pe" data-testid="platform-edit-page">
+    <div className="pe" data-testid="platform-edit-page" style={{ viewTransitionName: MORPH_NAME }}>
       {/* 粘顶标题栏：在页面滚动容器内 sticky */}
       <div className="pe-h" data-testid="pe-header">
         <Button variant="ghost" className="pe-back" onClick={resetForm}>

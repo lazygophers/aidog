@@ -2767,6 +2767,8 @@
   "platform.col.rate": "Rate limit · used / cap",
   "platform.col.peak": "Peak · 24 h",
   "platform.failRate": "fail {{v}}",
+  "platform.failRateHint": "Failure rate today",
+  "platform.latencyNone": "No latency sample yet",
   "platform.expand": "Expand",
   "platform.detail.quotaWindowTitle": "Quota windows",
   "platform.detail.windowsCount": "{{n}} windows",

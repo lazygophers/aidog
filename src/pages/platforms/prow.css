@@ -5,9 +5,9 @@
   .prow2-c { container-type: inline-size; container-name: prow2; }
   .prow2-grid {
     display: grid; align-items: center; column-gap: 12px; padding: 7px 6px 7px 4px; line-height: 1.2; min-height: 68px; box-sizing: border-box;
-    grid-template-columns: 18px 100px minmax(170px, 1fr) minmax(0, 3.7fr) 76px 118px;
+    grid-template-columns: 18px 100px minmax(170px, 1fr) minmax(0, 3.7fr) 76px 144px;
   }
-  .prow2-grid.prow2-byplat { grid-template-columns: 18px 220px minmax(170px, 1fr) minmax(0, 3.7fr) 76px 118px; }
+  .prow2-grid.prow2-byplat { grid-template-columns: 18px 220px minmax(170px, 1fr) minmax(0, 3.7fr) 76px 144px; }
   .prow2-grid > * { min-width: 0; }
   .prow2-grid:not(.prow2-cols) { border-bottom: 1px solid var(--border); }
   /* 额度 / 限频 / 高峰期：限频为原 1/4 再 ×1.5、高峰期为原 2/3，余宽给额度（全窗口逐条显示） */
@@ -48,8 +48,8 @@
   .prow2-grow { display: grid; grid-template-columns: minmax(120px, 1.1fr) 130px 70px minmax(0, 4fr); gap: 12px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); padding: 6px 12px; font-size: 14px; }
   .prow2-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   @container prow2 (max-width: 1039px) {
-    .prow2-grid, .prow2-grid.prow2-byplat { grid-template-columns: 18px 100px minmax(0, 1fr) 76px 118px; row-gap: 10px; }
-    .prow2-grid.prow2-byplat { grid-template-columns: 18px 220px minmax(0, 1fr) 76px 118px; }
+    .prow2-grid, .prow2-grid.prow2-byplat { grid-template-columns: 18px 100px minmax(0, 1fr) 76px 144px; row-gap: 10px; }
+    .prow2-grid.prow2-byplat { grid-template-columns: 18px 220px minmax(0, 1fr) 76px 144px; }
     .prow2-grid > :not(.prow2-metrics) { grid-row: 1; }
     .prow2-grid > .prow2-metrics { grid-row: 2; grid-column: 2 / -1; }
     .prow2-cap { display: block; }
@@ -60,8 +60,8 @@
     .prow2-grow > :nth-child(4) { display: none; }
   }
   @media (max-width: 1360px) {
-    .prow2-grid, .prow2-grid.prow2-byplat { grid-template-columns: 18px 100px minmax(0, 1fr) 76px 118px; row-gap: 10px; }
-    .prow2-grid.prow2-byplat { grid-template-columns: 18px 220px minmax(0, 1fr) 76px 118px; }
+    .prow2-grid, .prow2-grid.prow2-byplat { grid-template-columns: 18px 100px minmax(0, 1fr) 76px 144px; row-gap: 10px; }
+    .prow2-grid.prow2-byplat { grid-template-columns: 18px 220px minmax(0, 1fr) 76px 144px; }
     .prow2-grid > :not(.prow2-metrics) { grid-row: 1; }
     .prow2-grid > .prow2-metrics { grid-row: 2; grid-column: 2 / -1; }
     .prow2-cap { display: block; }
@@ -69,7 +69,7 @@
     .prow2-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @container prow2 (max-width: 1179px) {
-    .prow2-grid.prow2-byplat { grid-template-columns: 18px 220px minmax(0, 1fr) 76px 118px; row-gap: 10px; }
+    .prow2-grid.prow2-byplat { grid-template-columns: 18px 220px minmax(0, 1fr) 76px 144px; row-gap: 10px; }
     .prow2-grid.prow2-byplat > :not(.prow2-metrics) { grid-row: 1; }
     .prow2-grid.prow2-byplat > .prow2-metrics { grid-row: 2; grid-column: 2 / -1; }
     .prow2-grid.prow2-byplat .prow2-cap { display: block; }
@@ -107,4 +107,18 @@
     .prow2-metrics > [data-span="2"], .prow2-metrics > .prow2-m:nth-child(2):last-child { grid-column: 1 / -1; }
     .prow2-cards { grid-template-columns: minmax(0, 1fr); }
   }
+}
+
+/* 命中区扩展：视觉尺寸不变，用透明伪元素把可点区域撑到 ≥24×24（WCAG 2.2 目标尺寸最小值） */
+@layer components {
+  .hit24 { position: relative; }
+  .hit24::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 24px); height: max(100%, 24px); transform: translate(-50%, -50%); }
+  /* 行尾图标按钮：默认无描边，悬停 / 聚焦才出现，减少每行四个方框的视觉拥挤 */
+  .prow2-ib { width: 28px; height: 28px; flex-shrink: 0; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-tertiary); cursor: pointer; border: 1px solid transparent; background: transparent; padding: 0; transition: background .15s, color .15s, border-color .15s; }
+  .prow2-ib:hover, .prow2-ib:focus-visible, .prow2-ib[aria-expanded="true"] { border-color: var(--border); color: var(--foreground); background: var(--accent-subtle); }
+}
+/* 卡片 → 编辑页过渡（View Transitions）：只动 transform / opacity，减弱动效偏好下整体关闭 */
+::view-transition-group(platform-morph) { animation-duration: .28s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

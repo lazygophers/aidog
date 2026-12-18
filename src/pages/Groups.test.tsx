@@ -571,7 +571,8 @@ describe("批次 5 — 分组详情页（映射 / 优先级 / 行操作 / 一键
     expect(modelTestMock.test.mock.calls[0]![0]).toMatchObject({ platform_id: 11 });
     // 行详情 → onNavigate("platforms", { detail: true })
     fireEvent.click(screen.getAllByTestId("row-chevron")[0]);
-    fireEvent.click(screen.getAllByTestId("row-detail-button")[0]); // 详情按钮已常显在行内
+    fireEvent.pointerDown(screen.getAllByTestId("row-menu")[0], { button: 0, ctrlKey: false }); // 详情收进行尾 ⋯ 菜单
+    fireEvent.click(screen.getByTestId("row-detail-item"));
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("platforms", expect.objectContaining({ detail: true, platformId: 11 })));
   });
 
@@ -656,10 +657,21 @@ describe("批次 5 — 列表展开区行操作与删平台 modal", () => {
     expect(document.querySelector("[data-group-id='1'] [data-testid='row-toggle']")!.getAttribute("data-state")).toBe(before);
   });
 
+  it("启停失败：乐观翻转后回滚到原状态，并 toast 失败（批次 3）", async () => {
+    apiMocks.update.mockRejectedValueOnce("upstream refused");
+    const { onToast } = await openListWithRows();
+    const sel = "[data-group-id='1'] [data-testid='row-toggle']";
+    const before = document.querySelector<HTMLElement>(sel)!.getAttribute("data-state");
+    fireEvent.click(document.querySelector<HTMLElement>(sel)!);
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ ok: false })));
+    expect(document.querySelector<HTMLElement>(sel)!.getAttribute("data-state")).toBe(before);
+  });
+
   it("行详情 / 行复制 → onNavigate 携上下文", async () => {
     const onNavigate = vi.fn();
     await openListWithRows(vi.fn(), onNavigate);
-    fireEvent.click(document.querySelector("[data-group-id='1'] [data-testid='row-detail-button']")!);
+    fireEvent.pointerDown(document.querySelector("[data-group-id='1'] [data-testid='row-menu']")!, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByTestId("row-detail-item"));
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("platforms", expect.objectContaining({ detail: true, platformId: 11 })));
   });
 

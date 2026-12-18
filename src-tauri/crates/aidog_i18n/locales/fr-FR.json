@@ -2855,6 +2855,8 @@
   "platform.col.rate": "Limite · utilisé / max",
   "platform.col.peak": "Pic · 24 h",
   "platform.failRate": "échecs {{v}}",
+  "platform.failRateHint": "Taux d'échec du jour",
+  "platform.latencyNone": "Pas encore d'échantillon de latence",
   "platform.expand": "Développer",
   "platform.detail.quotaWindowTitle": "Fenêtres de quota",
   "platform.detail.windowsCount": "{{n}} fenêtres",

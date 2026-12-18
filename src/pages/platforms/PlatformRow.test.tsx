@@ -119,18 +119,18 @@ describe("PlatformRow", () => {
     expect(onToggleExpanded).toHaveBeenCalledWith(false); // 已展开 → 点行收起
   });
 
-  it("行内详情按钮在编辑左侧并调用 onDetail(platform)；未传 onDetail 不渲染", () => {
+  it("详情在行尾 ⋯ 菜单里调用 onDetail(platform)；未传 onDetail 菜单无该项", () => {
     const onDetail = vi.fn();
     const { unmount } = render(<PlatformRow {...base} onDetail={onDetail} />);
     expect(screen.getByTitle("Edit")).toBeTruthy();
-    const actions = screen.getByTestId("platform-row").querySelectorAll("[data-testid='row-detail-button'], [data-testid='row-edit']");
-    expect(actions[0].getAttribute("data-testid")).toBe("row-detail-button"); // 详情在编辑左侧
-    expect(screen.queryByTestId("row-menu")).toBeNull();
-    fireEvent.click(actions[0]);
+    expect(screen.queryByTestId("row-detail-button")).toBeNull();
+    fireEvent.pointerDown(screen.getByTestId("row-menu"), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByTestId("row-detail-item"));
     expect(onDetail).toHaveBeenCalledWith(platform);
     unmount();
     render(<PlatformRow {...base} />);
-    expect(screen.queryByTestId("row-detail-button")).toBeNull();
+    fireEvent.pointerDown(screen.getByTestId("row-menu"), { button: 0, ctrlKey: false });
+    expect(screen.queryByTestId("row-detail-item")).toBeNull();
   });
 
   it("coding plan 平台带 usage：不显示 ⚡ 预估（票 01，对齐 5a5304129 意图）", () => {
@@ -270,8 +270,9 @@ describe("PlatformRow 批次 14 补测", () => {
       ] },
     } as never;
     render(<PlatformRow {...base} platform={p} quotaRaw={quotaRaw} onRefreshQuota={vi.fn()} expanded />);
-    // 三档全部逐条显示；刷新按钮在额度列（挂首条）
+    // 三档全部逐条显示；刷新额度收进行尾 ⋯ 菜单
     expect(screen.getAllByTestId("row-quota-item")).toHaveLength(3);
+    fireEvent.pointerDown(screen.getByTestId("row-menu"), { button: 0, ctrlKey: false });
     expect(screen.getByTestId("row-refresh-quota")).toBeTruthy();
   });
 

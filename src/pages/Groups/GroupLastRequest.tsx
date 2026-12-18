@@ -26,6 +26,7 @@ export function GroupLastRequest({ last, onOpen }: { last: Last | undefined; onO
   return (
     <span
       data-testid="group-last-request"
+      className={onOpen ? "hit24" : undefined}
       data-state={state}
       role={onOpen ? "button" : undefined}
       title={onOpen ? t("group.lastRequest.viewLog", "View log details") : undefined}

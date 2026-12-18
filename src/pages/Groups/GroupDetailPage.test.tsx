@@ -134,9 +134,10 @@ describe("GroupDetailPage — 观测台三栏", () => {
     expect(document.querySelector('[data-plat-id="1"]')!.textContent).toContain("glm_coding");
     expect(document.querySelector('[data-plat-id="2"]')!.textContent).toContain("platform.autoDisabledBadge");
     expect(document.querySelector('[data-plat-id="1"] [data-testid="row-quota-bar"]')).toBeTruthy();
-    expect(document.querySelector('[data-plat-id="1"] [data-testid="row-refresh-quota"]')).toBeTruthy();
+    // 刷新额度收进行尾 ⋯ 菜单（批次 3 F8）
     expect(document.querySelector('[data-plat-id="1"] [data-testid="row-level"]')).toBeTruthy();
-    fireEvent.click(document.querySelector('[data-plat-id="1"] [data-testid="row-refresh-quota"]')!);
+    fireEvent.pointerDown(document.querySelector('[data-plat-id="1"] [data-testid="row-menu"]')!, { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByTestId("row-refresh-quota"));
     expect(cards.refreshQuota).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
     // 模型映射 chip 链
     expect(document.querySelector('[data-testid="detail-mappings"]')!.textContent).toContain("gpt-5.2");

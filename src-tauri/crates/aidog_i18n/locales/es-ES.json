@@ -2767,6 +2767,8 @@
   "platform.col.rate": "Límite · usado / máx",
   "platform.col.peak": "Punta · 24 h",
   "platform.failRate": "fallos {{v}}",
+  "platform.failRateHint": "Tasa de fallos de hoy",
+  "platform.latencyNone": "Aún no hay muestras de latencia",
   "platform.expand": "Expandir",
   "platform.detail.quotaWindowTitle": "Ventanas de cuota",
   "platform.detail.windowsCount": "{{n}} ventanas",

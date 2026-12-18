@@ -453,7 +453,15 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       // 乐观：先本地翻转那一行，界面立刻响应；后端回来再用写回值校正，失败则回滚。
       const nextStatus = p.status === "enabled" ? "disabled" : "enabled";
       patchPlatform({ ...p, status: nextStatus, enabled: nextStatus === "enabled" });
-      const updated = await cards.handleToggle(p);
+      let updated: Awaited<ReturnType<typeof platformApi.update>> | null = null;
+      try {
+        updated = await platformApi.update({ id: p.id, status: nextStatus });
+      } catch (e) {
+        console.error(e);
+        // 失败：下面 patchPlatform(p) 回滚，并把原因告诉用户
+        onToast?.({ text: t("platform.toggleFail", { name: p.name, err: String(e), defaultValue: "Couldn't change {{name}}: {{err}}. It was set back." }), ok: false });
+        setTimeout(() => onToast?.(null), 3000);
+      }
       patchPlatform(updated ?? p);
     },
     onEdit: cards.handleEdit,
@@ -468,7 +476,7 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
     // 分组页进详情：跳平台页并带 detail 上下文（平台页列表加载后打开详情全页）。
     onDetail: (p) => onNavigate?.("platforms", { platformId: p.id, platformName: p.name, detail: true }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [cards, onDuplicatePlatform, onNavigate]);
+  }), [cards, onDuplicatePlatform, onNavigate, onToast, t]);
 
   // ── per-group 优先级（level_priority）就地编辑：乐观更新 + 失败回滚 + toast ──
   const handleSetLevelPriority = useCallback((gid: number, pid: number, next: number) => {

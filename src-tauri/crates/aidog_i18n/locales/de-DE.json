@@ -2855,6 +2855,8 @@
   "platform.col.rate": "Ratenlimit · genutzt / max",
   "platform.col.peak": "Spitze · 24 Std.",
   "platform.failRate": "Fehler {{v}}",
+  "platform.failRateHint": "Fehlerrate heute",
+  "platform.latencyNone": "Noch keine Latenzmessung",
   "platform.expand": "Aufklappen",
   "platform.detail.quotaWindowTitle": "Kontingentfenster",
   "platform.detail.windowsCount": "{{n}} Fenster",

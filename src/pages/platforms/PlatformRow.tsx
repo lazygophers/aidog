@@ -1,6 +1,6 @@
 // PlatformRow — J2c「J2b 平台行」：序号 + L 芯片 | 名称与标签 | 额度 / 限频 / 高峰期三列 | 延迟 | 操作；
 // 折叠态不出现模型信息，模型只在展开面板的 8 槽位网格里（点格编辑）。≤1360px 折成两行（样式见 prow.css）。
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import type { Platform, PlatformUsageStats, PlatformQuota, LastTestResult } from "../../services/api";
 import { parseRateLimitsBundle, parseProxyEnabled, parseDisableDuringPeak } from "../../services/api";
@@ -14,6 +14,7 @@ import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { useDisplayCurrency } from "../../utils/displayCurrency";
+import { withViewTransition } from "../../utils/viewTransition";
 import { useBalanceCurrencies } from "../../utils/balanceCurrency";
 import "./prow.css";
 import { LpChip } from "./LpChip";
@@ -103,7 +104,8 @@ export interface PlatformRowProps {
   onSetDisableDuringPeak?: (p: Platform, next: boolean) => Promise<void> | void;
   onSelect?: () => void;
   onToggleExpanded?: (next: boolean) => void;
-  onToggle?: (p: Platform) => void;
+  /** 返回 Promise 时，行在其完成前忽略重复点击并标 aria-busy。 */
+  onToggle?: (p: Platform) => void | Promise<void>;
   onEdit?: (p: Platform) => void;
   onDetail?: (p: Platform) => void;
   onShare?: (p: Platform) => void;
@@ -145,7 +147,6 @@ export function PlatformRow({
   const { isCpProtocol, defaultModels, peakWindows, holidayCalendar, protocolLabel } = useProtocolMeta(p.platform_type, p.extra ?? "", lang);
   const rateLimitsBundle = useMemo(() => parseRateLimitsBundle(p.extra ?? ""), [p.extra]);
   const rlBase = rateLimitsBundle.rate_limits;
-  const rlConfigured = !!(rlBase && ((rlBase.rpm ?? 0) > 0 || (rlBase.rps ?? 0) > 0 || (rlBase.tpm ?? 0) > 0 || (rlBase.concurrency ?? 0) > 0 || !!rlBase.rules?.some(r => r.enabled !== false)));
   const qwCount = rateLimitsBundle.quota_windows?.length ?? 0;
   const disableDuringPeak = useMemo(() => parseDisableDuringPeak(p.extra ?? ""), [p.extra]);
   const proxyConfigured = useProxyConfigured();
@@ -158,7 +159,7 @@ export function PlatformRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [peakWindows, inPeak, hitWin, holidayCalendar, Math.floor(nowMs / 60000)],
   );
-  const live = useRowLive(p.id, qwCount > 0, rlConfigured);
+  const live = useRowLive(p.id);
   // 限频 / 高峰期没有内容时整格不渲染，空出的列宽并给左侧相邻格（data-span 由 prow.css 换成跨列）
   const showRate = cooldownSecs(live.health) > 0 || !!(rlBase?.rpm || rlBase?.tpm || rlBase?.concurrency);
   const showPeak = peakInfo.state !== "none";
@@ -182,30 +183,25 @@ export function PlatformRow({
   const enabled = status === "enabled";
   const testOk = manualResult ? manualResult === "ok" : lastTest ? lastTest.success : null;
   const ago = lastTest ? formatRelativeTime(lastTest.created_at) : null;
+  const latencyText = p50 != null ? formatDurationMs(p50)
+    : lastTest ? (testOk ? formatDurationMs(lastTest.duration_ms) : String(lastTest.status_code ?? t("platform.testFail", "Test failed")))
+    : testOk === false ? t("platform.testFail", "Test failed") : null;
   const configuredModels = useMemo(() => {
     const explicit = allConfiguredModelValues(p);
     return explicit.length > 0 ? explicit : defaultModels;
   }, [p.models, p.extra, defaultModels]);
   const cdSecs = cooldownSecs(live.health);
 
-  const iconBtn = (extra?: React.CSSProperties): React.CSSProperties => ({
-    width: 28, height: 28, borderRadius: 9, display: "inline-flex", alignItems: "center", justifyContent: "center",
-    color: "var(--text-tertiary)", cursor: "pointer", border: "1px solid transparent", background: "transparent",
-    transition: "background .15s, color .15s, border-color .15s", ...extra,
-  });
-
-  const refreshBtn = onRefreshQuota && (
-    <button type="button" data-testid="row-refresh-quota" title={t("platform.quotaRefresh", "Refresh quota")}
-      disabled={refreshing} onClick={(e) => { e.stopPropagation(); onRefreshQuota(p); }}
-      style={iconBtn({ border: "1px solid var(--border)" })}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
-        className={refreshing ? "spin" : undefined}>
-        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-        <polyline points="21 3 21 9 15 9" />
-      </svg>
-    </button>
-  );
+  // 启停：进行中忽略重复点击（父级乐观更新 + 失败回滚由 handleToggle 负责，行只负责防抖与忙态）
+  const [toggling, setToggling] = useState(false);
+  const togglingRef = useRef(false);
+  const handleSwitch = () => {
+    if (togglingRef.current) return;
+    togglingRef.current = true;
+    setToggling(true);
+    void Promise.resolve(onToggle?.(p)).catch(() => {}).finally(() => { togglingRef.current = false; setToggling(false); });
+  };
+  const rowRef = useRef<HTMLDivElement>(null);
 
   const cur = groupsOf?.find(g => g.gid === currentGid);
   const effectText = (g: GroupLp) => routingModeDesc(t, g.mode);
@@ -239,11 +235,13 @@ export function PlatformRow({
   const menuNode = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" data-testid="row-menu" title={t("platform.more", "More")} style={iconBtn({ border: "1px solid var(--border)" })}>
+        <button type="button" data-testid="row-menu" className="prow2-ib hit24" aria-label={t("platform.more", "More")} title={t("platform.more", "More")}>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><circle cx="3" cy="7" r="1.3" /><circle cx="7" cy="7" r="1.3" /><circle cx="11" cy="7" r="1.3" /></svg>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" style={{ minWidth: 142 }}>
+        {onDetail && <DropdownMenuItem data-testid="row-detail-item" onSelect={() => onDetail(p)}>{t("platform.detailHint", "View platform details")}</DropdownMenuItem>}
+        {onRefreshQuota && <DropdownMenuItem data-testid="row-refresh-quota" disabled={refreshing} onSelect={() => onRefreshQuota(p)}>{t("platform.quotaRefresh", "Refresh quota")}</DropdownMenuItem>}
         {onQuickTest && <DropdownMenuItem data-testid="row-quick-test" onSelect={() => onQuickTest(p)}>{t("platform.quickTest", "Quick Test")}</DropdownMenuItem>}
         {onViewLogs && <DropdownMenuItem onSelect={() => onViewLogs(p)}>{t("platform.viewLogs", "View Logs")}</DropdownMenuItem>}
         {onCustomTest && <DropdownMenuItem data-testid="row-custom-test" onSelect={() => onCustomTest(p)}>{t("platform.customTest", "Custom Test")}</DropdownMenuItem>}
@@ -279,7 +277,7 @@ export function PlatformRow({
   const nowLabel = hhmm(nowMs);
 
   return (
-    <div data-testid="platform-row" data-platform-id={p.id} data-status={status} data-selected={selected ? "true" : undefined}
+    <div ref={rowRef} data-testid="platform-row" data-platform-id={p.id} data-status={status} data-selected={selected ? "true" : undefined}
       className={riseDelay != null ? "prow2-c aidog-anim-rise" : "prow2-c"}
       style={{
         position: "relative",
@@ -398,37 +396,46 @@ export function PlatformRow({
         </span>
         {/* 列 4：额度 / 限频 / 高峰期（≤1360px 折到第二行，自带小标题） */}
         <span className="prow2-metrics">
-          <span className="prow2-m" data-testid="row-m-quota" data-span={quotaSpan}><span className="prow2-cap">{t("platform.col.quota", "Quota")}</span>
-            <QuotaCell items={quotaItems} t={t} manualRemainingTestId={manualRemainingMain} refreshBtn={refreshBtn} /></span>
+          <span className="prow2-m" data-testid="row-m-quota" data-span={quotaSpan}>
+            {/* 有额度条目时值自带「余额 / 剩 / 窗口」前缀，不再叠小标题（F3）；无条目时小标题给「—」命名 */}
+            {quotaItems.length === 0 && <span className="prow2-cap" data-testid="row-m-quota-cap">{t("platform.col.quota", "Quota")}</span>}
+            <QuotaCell items={quotaItems} t={t} manualRemainingTestId={manualRemainingMain} /></span>
           {showRate && <span className="prow2-m" data-col="rate" data-testid="row-m-rate" data-span={showPeak ? 1 : 2}><span className="prow2-cap">{t("platform.col.rate", "Rate limit · used / cap")}</span>
             <RateCell limits={rlBase} occ={live.occ} health={live.health} t={t} /></span>}
           {showPeak && <span className="prow2-m" data-col="peak" data-testid="row-m-peak"><span className="prow2-cap">{t("platform.col.peak", "Peak · 24 h")}</span>
             <PeakCell info={peakInfo} disableDuringPeak={disableDuringPeak} t={t} /></span>}
         </span>
-        {/* 列 5：延迟 + 今日失败率 */}
+        {/* 列 5：延迟 + 今日失败率；没有延迟样本时「—」带说明，且有失败率时不再叠一个无标签的「—」（F4） */}
         <span className="prow2-latency" data-testid="row-last-test" data-result={testOk == null ? "none" : testOk ? "ok" : "fail"}
           style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 0, fontSize: 14, minWidth: 0 }}>
           {testing ? (
             <span style={{ color: "var(--text-tertiary)" }}>{t("status.testing", "Testing…")}</span>
           ) : (
             <>
-              <span data-testid="row-latency" data-ms={latencyMs ?? ""} className="num" style={{ fontWeight: 650, fontVariantNumeric: "tabular-nums", color: testOk === false ? "var(--color-danger)" : lastTest ? "var(--foreground)" : "var(--text-tertiary)", whiteSpace: "nowrap" }}>
-                {p50 != null ? formatDurationMs(p50) : lastTest ? (testOk ? formatDurationMs(lastTest.duration_ms) : String(lastTest.status_code ?? t("platform.testFail", "Test failed"))) : testOk === false ? t("platform.testFail", "Test failed") : "—"}
-              </span>
-              <span data-testid="row-fail-rate" data-value={failRate ?? ""} className="num" style={{ fontVariantNumeric: "tabular-nums", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>
+              {(latencyText != null || failRate == null) && (
+                <span data-testid="row-latency" data-ms={latencyMs ?? ""} className="num"
+                  title={latencyText == null ? t("platform.latencyNone", "No latency sample yet") : undefined}
+                  aria-label={latencyText == null ? t("platform.latencyNone", "No latency sample yet") : undefined}
+                  style={{ fontWeight: 650, fontVariantNumeric: "tabular-nums", color: testOk === false ? "var(--color-danger)" : lastTest ? "var(--foreground)" : "var(--text-tertiary)", whiteSpace: "nowrap" }}>
+                  {latencyText ?? "—"}
+                </span>
+              )}
+              <span data-testid="row-fail-rate" data-value={failRate ?? ""} className="num"
+                title={failRate != null ? t("platform.failRateHint", "Failure rate today") : undefined}
+                style={{ fontVariantNumeric: "tabular-nums", color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>
                 {failRate != null ? t("platform.failRate", "fail {{v}}", { v: formatPercent(failRate, 1) }) : ago ?? ""}
               </span>
             </>
           )}
         </span>
-        {/* 列 6：开关 + 编辑 + 展开（其余操作在展开面板） */}
+        {/* 列 6：开关 + 编辑 + 更多（详情 / 刷新额度 / 测试 / 日志 / 分享 / 复制 / 删除）+ 展开 */}
         <span className="prow2-actions" style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }} onClick={e => e.stopPropagation()}>
-          <button type="button" role="switch" aria-checked={enabled} data-testid="row-toggle" data-state={enabled ? "on" : "off"}
+          <button type="button" role="switch" aria-checked={enabled} aria-busy={toggling} data-testid="row-toggle" data-state={enabled ? "on" : "off"} className="hit24"
             title={enabled ? t("platform.disable", "Disable") : t("platform.enable", "Enable")}
-            onClick={() => onToggle?.(p)}
+            onClick={handleSwitch}
             style={{
-              width: 34, height: 20, borderRadius: 99, position: "relative", cursor: "pointer", flexShrink: 0, marginInlineStart: 4, marginInlineEnd: 14,
-              border: "none", padding: 0,
+              width: 34, height: 20, borderRadius: 99, position: "relative", cursor: toggling ? "progress" : "pointer", flexShrink: 0, marginInlineEnd: 4,
+              border: "none", padding: 0, opacity: toggling ? 0.7 : undefined,
               background: enabled ? "var(--color-success)" : "color-mix(in srgb, var(--foreground) 14%, transparent)",
               transition: "background .18s",
             }}>
@@ -438,16 +445,13 @@ export function PlatformRow({
               transform: enabled ? "translateX(14px)" : undefined, transition: "transform .18s, background .18s", display: "block",
             }} />
           </button>
-          {onDetail && <button type="button" className="ripple" data-testid="row-detail-button"
-            aria-label={t("platform.detailHint", "View platform details")} title={t("platform.detailHint", "View platform details")} style={iconBtn({ border: "1px solid var(--border)" })} onClick={() => onDetail(p)}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
-              <circle cx="7" cy="7" r="5.2" /><path d="M7 6.4v3.2M7 4.5h.01" />
-            </svg>
-          </button>}
-          <button type="button" className="ripple" data-testid="row-edit" title={t("action.edit", "Edit")} style={iconBtn({ border: "1px solid var(--border)" })} onClick={() => onEdit?.(p)}>
+          <button type="button" className="ripple prow2-ib hit24" data-testid="row-edit" title={t("action.edit", "Edit")} aria-label={t("action.edit", "Edit")}
+            onClick={() => withViewTransition(() => onEdit?.(p), rowRef.current)}>
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9.8 1.8l2.4 2.4L5 11.4l-3 .6.6-3z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
           </button>
-          <button type="button" data-testid="row-chevron" aria-expanded={!!expanded} title={t("platform.expand", "Expand")} style={iconBtn(expanded ? { background: "var(--accent-subtle)", color: "var(--primary)" } : undefined)}
+          {menuNode}
+          <button type="button" data-testid="row-chevron" className="prow2-ib hit24" aria-expanded={!!expanded} title={t("platform.expand", "Expand")} aria-label={t("platform.expand", "Expand")}
+            style={expanded ? { background: "var(--accent-subtle)", color: "var(--primary)" } : undefined}
             onClick={() => { if (!selecting) onToggleExpanded?.(!expanded); }}>
             <svg width="14" height="14" viewBox="0 0 12 12" fill="none" style={{ transform: expanded ? "rotate(180deg)" : undefined, transition: "transform .18s" }}>
               <path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -466,9 +470,6 @@ export function PlatformRow({
               </span>
               <span style={{ color: "var(--text-tertiary)", whiteSpace: "nowrap" }}>{t("platform.detail.todayCost", "Spend today")}</span>
               <span data-testid="row-today-cost" className="num" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0 }}>{u ? formatMoney(u.today_cost) : "—"}</span>
-            </span>
-            <span className="prow2-dact">
-              {menuNode}
             </span>
           </div>
           <div className="prow2-cards">

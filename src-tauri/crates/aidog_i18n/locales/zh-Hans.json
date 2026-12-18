@@ -2767,6 +2767,8 @@
   "platform.col.rate": "限频 · 占用 / 上限",
   "platform.col.peak": "高峰期 · 24 小时",
   "platform.failRate": "失败 {{v}}",
+  "platform.failRateHint": "今日失败率",
+  "platform.latencyNone": "暂无延迟样本",
   "platform.expand": "展开",
   "platform.detail.quotaWindowTitle": "额度窗口",
   "platform.detail.windowsCount": "{{n}} 个窗口",

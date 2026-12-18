@@ -2855,6 +2855,8 @@
   "platform.col.rate": "レート制限 · 使用 / 上限",
   "platform.col.peak": "ピーク · 24 時間",
   "platform.failRate": "失敗 {{v}}",
+  "platform.failRateHint": "本日の失敗率",
+  "platform.latencyNone": "遅延サンプルはまだありません",
   "platform.expand": "展開",
   "platform.detail.quotaWindowTitle": "クォータウィンドウ",
   "platform.detail.windowsCount": "{{n}} 件",
