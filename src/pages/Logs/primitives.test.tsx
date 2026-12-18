@@ -43,6 +43,23 @@ function row(log: ProxyLogSummary) {
   );
 }
 
+describe("LogRow 费用「—」原因", () => {
+  const titleOf = (over: Partial<ProxyLogSummary>) => {
+    const { unmount } = row({ ...base, source_protocol: "anthropic", target_protocol: "anthropic", ...over });
+    const t = screen.getByTestId("log-row-cost").getAttribute("title");
+    unmount();
+    return t;
+  };
+  it("有费用不带原因；无费用按「没转发 / 未结束 / 没价格」给出三种不同原因", () => {
+    expect(titleOf({ est_cost: 0.5 } as never)).toBeNull();
+    const blocked = titleOf({ blocked_reason: "rate_limit" });
+    const pending = titleOf({ status_code: 0 });
+    const unpriced = titleOf({ status_code: 200 });
+    expect(new Set([blocked, pending, unpriced]).size).toBe(3);
+    for (const x of [blocked, pending, unpriced]) expect(x).toBeTruthy();
+  });
+});
+
 describe("LogRow 隧道行", () => {
   it("显示目标地址、字节数；token 格留空不显示 0 或 -", () => {
     row(base);

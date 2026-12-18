@@ -21,6 +21,30 @@ function makeS(over: Partial<SystemSettings> = {}): SystemSettings {
   } as never as SystemSettings;
 }
 
+describe("ProxyStatusSection 停止代理确认", () => {
+  const withStop = (over: Partial<SystemSettings> = {}) => {
+    const handleProxyStop = vi.fn();
+    return { handleProxyStop, s: makeS({ running: true, proxyPort: 9890, handleProxyStop, ...over } as Partial<SystemSettings>) };
+  };
+  it("点「停止」只弹确认，不直接停；取消不停止", async () => {
+    const { s, handleProxyStop } = withStop();
+    render(<ProxyStatusSection s={s} />);
+    fireEvent.click(screen.getByTestId("proxy-stop"));
+    expect(await screen.findByTestId("proxy-stop-dialog")).toBeTruthy();
+    expect(handleProxyStop).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("proxy-stop-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("proxy-stop-dialog")).toBeNull());
+    expect(handleProxyStop).not.toHaveBeenCalled();
+  });
+  it("确认后才调 handleProxyStop", async () => {
+    const { s, handleProxyStop } = withStop();
+    render(<ProxyStatusSection s={s} />);
+    fireEvent.click(screen.getByTestId("proxy-stop"));
+    fireEvent.click(await screen.findByTestId("proxy-stop-confirm"));
+    await waitFor(() => expect(handleProxyStop).toHaveBeenCalledTimes(1));
+  });
+});
+
 describe("UpstreamProxySection（代理配置）", () => {
   it("无启用总开关：others_enabled=false 时主机输入仍可见（原总开关不再折叠配置区）", () => {
     render(<UpstreamProxySection s={makeS()} />);

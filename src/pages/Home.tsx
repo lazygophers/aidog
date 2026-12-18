@@ -342,7 +342,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
             <span>{dateText} · {t("home.updated", { time: clockText })}</span>
           </div>
           <h1 className="hm-title" data-testid="home-hero-text">
-            {hasToday ? <Hero text={heroText} /> : (loading ? "" : t("home.noToday", "No requests today"))}
+            {loading ? "" : platforms.length === 0 ? t("home.noPlatforms", "No platform yet. Add one and AiDog can start forwarding requests.") : hasToday ? <Hero text={heroText} /> : t("home.noToday", "No requests today")}
           </h1>
           <div className="hm-alerts" data-testid="home-alerts">
             {limited.slice(0, 2).map(l => (

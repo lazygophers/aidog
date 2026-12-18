@@ -84,7 +84,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
   const peakN = draft.peak?.length ?? 0;
   const groupN = draft.joinGroupIds?.length ?? 0;
   const sections: EditSection[] = [
-    { id: "common", label: t("platform.edit.secCommon", "Essentials"), count: showModels && slotDefs.length > 0 ? `${slotFilled}/${slotDefs.length}` : undefined },
+    { id: "common", label: t("platform.edit.secCommon", "Essentials"), count: showModels && slotDefs.length > 0 ? `${slotFilled}/${slotDefs.length}` : undefined, countHint: t("platform.edit.slotCountHint", "Model slots filled / total") },
     ...(showQuota ? [{ id: "quota", label: t("platform.edit.secQuota", "Quota windows"), desc: t("platform.edit.descQuota", "Balance and plan quota queries, manual budgets and quota windows."), count: quotaN > 0 ? t("platform.edit.countItems", "{{n}} items", { n: quotaN }) : undefined }] : []),
     ...(showRateLimits ? [{ id: "ratelimits", label: t("platform.edit.secRateLimits", "Rate limits"), desc: t("platform.edit.descRateLimits", "Concurrency, RPM, TPM, per-model rules and circuit breaker; scheduling excludes the platform when exceeded.") }] : []),
     ...(showPeak ? [{ id: "peak", label: t("platform.edit.secPeak", "Peak hours"), desc: t("platform.edit.descPeak", "Peak windows with price multipliers and the disable-during-peak switch."), count: peakN > 0 ? t("platform.edit.countWindows", "{{n}} windows", { n: peakN }) : undefined }] : []),

@@ -21,6 +21,7 @@ import { StBig, StField, StNote, StRow, StSec } from "../../components/settings/
 export function ProxyStatusSection({ s }: { s: SystemSettings }) {
   const { t } = useTranslation();
   const [now, setNow] = useState(() => Date.now());
+  const [stopConfirm, setStopConfirm] = useState(false);
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(id); }, []);
   const {
     running, proxyPort, setProxyPort,
@@ -37,7 +38,7 @@ export function ProxyStatusSection({ s }: { s: SystemSettings }) {
       right={!running ? (
         <Button size="sm" variant="default" onClick={handleProxyStart}>{t("proxy.start")}</Button>
       ) : (
-        <Button size="sm" variant="outline" onClick={handleProxyStop}><Square size={14} aria-hidden />{t("proxy.stop")}</Button>
+        <Button size="sm" variant="outline" data-testid="proxy-stop" onClick={() => setStopConfirm(true)}><Square size={14} aria-hidden />{t("proxy.stop")}</Button>
       )}
     >
       <StBig
@@ -70,6 +71,23 @@ export function ProxyStatusSection({ s }: { s: SystemSettings }) {
         <Switch checked={bindLan} onCheckedChange={handleBindLanChange} />
       </StRow>
       {bindLan && <StNote>{t("proxy.bindLanSecurity")}</StNote>}
+
+      <AlertDialog open={stopConfirm} onOpenChange={setStopConfirm}>
+        <AlertDialogContent data-testid="proxy-stop-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("proxy.stopConfirmTitle", "Stop the proxy?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("proxy.stopConfirmDesc", "Requests in progress are cut off, and Claude Code, Codex and other clients can't reach their platforms until you start it again.")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="proxy-stop-cancel">{t("action.cancel", "Cancel")}</AlertDialogCancel>
+            <AlertDialogAction data-testid="proxy-stop-confirm" onClick={() => { void handleProxyStop(); }}>
+              {t("proxy.stopConfirmAction", "Stop proxy")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </StSec>
   );
 }

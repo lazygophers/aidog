@@ -13,6 +13,10 @@ const writeHidden = () => {
   try { localStorage.setItem(START_HIDDEN_KEY, "1"); } catch { /* 存储不可用：本次会话内仍按 state 隐藏 */ }
 };
 
+const clearHidden = () => {
+  try { localStorage.removeItem(START_HIDDEN_KEY); } catch { /* 存储不可用：仅本次会话内按 state 显示 */ }
+};
+
 export function GettingStarted({ hasPlatform, hasGroup, hasRequest, onNavigate }: {
   hasPlatform: boolean; hasGroup: boolean; hasRequest: boolean; onNavigate: (id: string) => void;
 }) {
@@ -20,7 +24,17 @@ export function GettingStarted({ hasPlatform, hasGroup, hasRequest, onNavigate }
   const [hidden, setHidden] = useState(readHidden);
   const allDone = hasPlatform && hasGroup && hasRequest;
   useEffect(() => { if (allDone) writeHidden(); }, [allDone]);
-  if (hidden || allDone) return null;
+  if (allDone) return null;
+  if (hidden) {
+    // 关掉后保留一个小入口：清掉隐藏标记即可重新显示。
+    return (
+      <div className="hm-start-reopen" data-testid="home-start-reopen" style={{ margin: "0 0 12px" }}>
+        <button type="button" className="hm-link" data-testid="home-start-show" onClick={() => { clearHidden(); setHidden(false); }}>
+          {t("home.start.reopen", "Show the setup guide")}
+        </button>
+      </div>
+    );
+  }
 
   const steps = [
     { key: "platform", done: hasPlatform, title: t("home.start.platform", "Add a platform"), desc: t("home.start.platformDesc", "Enter an AI service's endpoint and key so AiDog can forward requests for you."), go: t("home.start.platformGo", "Add platform") },

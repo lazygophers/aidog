@@ -1,7 +1,7 @@
 // 平台编辑页的分区导航：左侧菜单每项独立切换右侧视图（左右主从结构，非滚动锚定）；样式见 pe.css。
 import { useEffect, type ReactNode } from "react";
 
-export interface EditSection { id: string; label: string; desc?: string; /** 导航项右侧计数（如「1 条」「4/8」） */ count?: string }
+export interface EditSection { id: string; label: string; desc?: string; /** 导航项右侧计数（如「1 条」「4/8」） */ count?: string; /** 计数的含义（悬停与读屏文本） */ countHint?: string }
 
 const secDomId = (id: string) => `pe-sec-${id}`;
 
@@ -34,7 +34,7 @@ export function EditNav({ sections, active, onSelect, label }: {
         <button key={s.id} type="button" className="pe-nav-i" data-testid={`pe-nav-${s.id}`}
           aria-current={active === s.id ? "true" : undefined} onClick={() => go(s.id)}>
           <span className="pe-nav-l">{s.label}</span>
-          {s.count && <span className="pe-nav-c" data-testid={`pe-count-${s.id}`}>{s.count}</span>}
+          {s.count && <span className="pe-nav-c" data-testid={`pe-count-${s.id}`} title={s.countHint} aria-label={s.countHint ? `${s.countHint}: ${s.count}` : undefined}>{s.count}</span>}
         </button>
       ))}
     </nav>

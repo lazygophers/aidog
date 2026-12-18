@@ -153,7 +153,7 @@ describe("Home 渲染", () => {
     vi.spyOn(statsApi, "query").mockRejectedValue(new Error("s boom"));
     vi.spyOn(proxyLogApi, "listFiltered").mockRejectedValue(new Error("l boom"));
     render(<Home onNavigate={vi.fn()} />);
-    await waitFor(() => expect(screen.getAllByText("home.noToday").length).toBeGreaterThanOrEqual(1));
+    await waitFor(() => expect(screen.getAllByText("home.noPlatforms").length).toBeGreaterThanOrEqual(1));
     expect(screen.queryAllByTestId("home-recent-row")).toHaveLength(0);
     expect(screen.getByTestId("home-alert-empty")).toBeTruthy();
     expect(screen.queryAllByTestId("home-quota-ring")).toHaveLength(0);

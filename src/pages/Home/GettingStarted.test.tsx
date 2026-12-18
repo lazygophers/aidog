@@ -48,4 +48,19 @@ describe("GettingStarted", () => {
     render(<GettingStarted {...props()} />);
     expect(screen.queryByTestId("home-start")).toBeNull();
   });
+
+  it("手动隐藏后留一个小入口：点它重新显示并清掉隐藏标记", () => {
+    render(<GettingStarted {...props()} />);
+    fireEvent.click(screen.getByTestId("home-start-hide"));
+    expect(screen.queryByTestId("home-start")).toBeNull();
+    expect(localStorage.getItem(START_HIDDEN_KEY)).toBe("1");
+    fireEvent.click(screen.getByTestId("home-start-show"));
+    expect(screen.getByTestId("home-start")).toBeTruthy();
+    expect(localStorage.getItem(START_HIDDEN_KEY)).toBeNull();
+  });
+
+  it("三步全完成时不出现重新显示入口", () => {
+    render(<GettingStarted {...props({ hasPlatform: true, hasGroup: true, hasRequest: true })} />);
+    expect(screen.queryByTestId("home-start-show")).toBeNull();
+  });
 });

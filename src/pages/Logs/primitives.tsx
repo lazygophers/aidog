@@ -302,7 +302,7 @@ export const LogRow = memo(function LogRow({ log: row, platformName, groupName, 
           {longCacheWriteTokens > 0 && <span className="sub2" data-testid="log-row-long-cache-write-tokens">{t("clientUsage.cacheWrite", "Cache write")} <bdi>1h</bdi> <bdi>{formatNumber(longCacheWriteTokens)}</bdi></span>}
         </>}
       </td>
-      <td className="r num hide2" data-testid="log-row-cost">{log.est_cost != null ? formatMoney(log.est_cost) : "—"}</td>
+      <td className="r num hide2" data-testid="log-row-cost" title={log.est_cost != null ? undefined : log.blocked_reason ? t("logs.costNone.blocked", "Not forwarded, so no cost") : log.status_code === 0 ? t("logs.costNone.pending", "Request not finished yet; cost is recorded when it ends") : t("logs.costNone.unpriced", "No price is recorded for this model, so the cost can't be estimated")}>{log.est_cost != null ? formatMoney(log.est_cost) : "—"}</td>
       <td className="r num">
         {formatDurationMs(log.duration_ms)}
         {log.ttfb_ms != null && log.ttfb_ms > 0 && <span className="sub2" data-testid="log-row-ttfb">{t("logs.ttfbShort", "TTFB {{v}}", { v: formatDurationMs(log.ttfb_ms) })}</span>}

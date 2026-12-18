@@ -23,6 +23,7 @@ describe("PluginSettingsSection", () => {
     api.cacheClear.mockResolvedValue({ index_entries: 2, retired_versions: 3, bytes: 2048 });
     render(<PluginSettingsSection />);
     fireEvent.click(await screen.findByTestId("plugin-cache-clear"));
+    fireEvent.click(await screen.findByTestId("plugin-cache-confirm"));
     const message = await screen.findByTestId("plugin-cache-message");
     expect(message.textContent).toBe("CLEARED 2/3/2.0 KB");
     expect(message.getAttribute("role")).toBe("status");
@@ -33,6 +34,21 @@ describe("PluginSettingsSection", () => {
     api.cacheClear.mockRejectedValue("disk busy");
     render(<PluginSettingsSection />);
     fireEvent.click(await screen.findByTestId("plugin-cache-clear"));
+    fireEvent.click(await screen.findByTestId("plugin-cache-confirm"));
     expect((await screen.findByTestId("plugin-cache-message")).textContent).toContain("disk busy");
+  });
+
+  it("点「清理」先弹确认：取消不调接口，确认才清理", async () => {
+    api.cacheClear.mockResolvedValue({ index_entries: 1, retired_versions: 0, bytes: 0 });
+    render(<PluginSettingsSection />);
+    fireEvent.click(await screen.findByTestId("plugin-cache-clear"));
+    expect(await screen.findByTestId("plugin-cache-confirm-dialog")).toBeTruthy();
+    expect(api.cacheClear).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("plugin-cache-confirm-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("plugin-cache-confirm-dialog")).toBeNull());
+    expect(api.cacheClear).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("plugin-cache-clear"));
+    fireEvent.click(await screen.findByTestId("plugin-cache-confirm"));
+    await waitFor(() => expect(api.cacheClear).toHaveBeenCalledTimes(1));
   });
 });

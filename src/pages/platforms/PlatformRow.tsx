@@ -63,7 +63,10 @@ export function PlatformRowCols({ t, riseDelay, byPlatform }: { t: TFunction; ri
       </span>
       <span style={{ textAlign: "right" }}>{t("platform.col.latency", "Latency")}</span>
       <span />
-    </div></div>
+    </div>
+      <div className="prow2-lhint" data-testid="platform-row-lhint" style={{ fontSize: 14, color: "var(--text-tertiary)", padding: "2px 6px 6px 4px" }}>
+        {t("group.lp.legend", "L = priority tier (1–10). Higher tiers are tried first; platforms in the same tier follow the list order.")}
+      </div></div>
   );
 }
 
