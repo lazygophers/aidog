@@ -53,7 +53,7 @@ async function dirtyAndRequestClose() {
   await waitFor(() => expect(api.get).toHaveBeenCalled());
   await act(async () => {});
   fireEvent.click(screen.getByRole("button", { name: "settings.jsonMode" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "JSON" }), { target: { value: '{"model":"draft"}' } });
+  fireEvent.change(await screen.findByRole("textbox", { name: "JSON" }), { target: { value: '{"model":"draft"}' } });
   act(() => closeHandler!({ preventDefault: vi.fn() }));
 }
 
