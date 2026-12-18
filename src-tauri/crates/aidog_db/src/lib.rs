@@ -1236,6 +1236,14 @@ impl Db {
         }
     }
 
+    /// 失效 disabled_package_platform_codes 缓存（plugin_package / plugin_entry 写入后调用：
+    /// 安装 / 升级 / 卸载 / 启停；绕过这些函数直接写表的路径走 invalidate_hot_caches）。
+    pub fn invalidate_disabled_package_codes_cache(&self) {
+        if let Ok(mut g) = self.1.disabled_package_codes.write() {
+            *g = None;
+        }
+    }
+
     /// 失效 list_groups 缓存（任意 group 表写入后调用）。
     /// group 表写同时影响 GroupDetail（其内嵌 Group），故连带失效 group_details。
     pub fn invalidate_groups_cache(&self) {
@@ -1278,6 +1286,7 @@ impl Db {
         self.invalidate_groups_cache();
         self.invalidate_model_entry_cache();
         self.invalidate_passthrough_extras_cache();
+        self.invalidate_disabled_package_codes_cache();
     }
 
     /// 取写连接的 clone（短暂持锁，纳秒级 channel sender clone）。

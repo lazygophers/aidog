@@ -710,6 +710,18 @@ pub async fn model_entry_for_billing(
     Ok(result)
 }
 
+/// 仅本平台条目的缓存读（出站整形读 thinking_toggleable / supported_reasoning_efforts 用）：
+/// 与 [`model_entry_for_billing`] 同一缓存，跨平台回退得到的条目视为缺失（出站闸门不借官方条目）。
+pub async fn model_entry_local_cached(
+    db: &Db,
+    platform_code: &str,
+    model_id: &str,
+) -> Result<Option<std::sync::Arc<BillingEntry>>, String> {
+    Ok(model_entry_for_billing(db, platform_code, model_id)
+        .await?
+        .filter(|b| !b.cross_platform))
+}
+
 /// 选择用于计费和展示的价格条目；无官方有效价时保留原有回退。
 pub async fn model_entry_for_price(
     db: &Db,

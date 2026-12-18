@@ -133,15 +133,17 @@ async fn relay_passthrough(
         opts.auth_inject.as_ref(),
         log_settings.log_upstream_request,
     );
-    log.upstream_request_body = String::from_utf8_lossy(&bytes).to_string();
+    log.upstream_request_body = upstream_body_for_log(&bytes, log_settings.log_upstream_request);
     tracing::info!(method = %orig_method, url = %log.upstream_request_url, tag = %opts.protocol_tag, "passthrough upstream request");
-    tracing::debug!(method = %orig_method, url = %log.upstream_request_url, body = %super::log_util::log_body_preview(&log.upstream_request_body), "passthrough upstream request body");
+    if tracing::enabled!(tracing::Level::DEBUG) {
+        tracing::debug!(method = %orig_method, url = %log.upstream_request_url, body = %super::log_util::log_body_preview(&String::from_utf8_lossy(&bytes)), "passthrough upstream request body");
+    }
 
     let method = match reqwest::Method::from_bytes(orig_method.as_str().as_bytes()) {
         Ok(m) => m,
         Err(_) => reqwest::Method::GET,
     };
-    let mut req_builder = client.request(method, &url).body(bytes.to_vec());
+    let mut req_builder = client.request(method, &url).body(bytes.clone());
     req_builder = req_builder.headers(fwd_headers);
 
     let attempt_ts = aidog_db::now();
@@ -873,10 +875,20 @@ async fn relay_passthrough_nonstream(
     log.user_response_headers = log.upstream_response_headers.clone();
     upsert_log(state, log, log_settings).await;
 
-    let mut response = (resp_status, body.to_vec()).into_response();
+    let mut response = (resp_status, body).into_response();
     *response.headers_mut() = resp_header_map;
     inject_trace_header(&mut response);
     response
+}
+
+/// 上游请求体日志列：仅 log_upstream_request 开时拷贝（关时入库本就被 strip_raw_sides 清空，
+/// 不白分配整份请求体）。
+fn upstream_body_for_log(bytes: &[u8], enabled: bool) -> String {
+    if enabled {
+        String::from_utf8_lossy(bytes).into_owned()
+    } else {
+        String::new()
+    }
 }
 
 /// 阶段 fn：透传流式 relay——StreamLogGuard + chunk 旁路聚合 + idle ping + 中间态 upsert。
