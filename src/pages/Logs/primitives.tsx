@@ -230,14 +230,16 @@ interface LogRowProps {
   idx?: number;
   platformName: string;
   groupName: string;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, source?: HTMLElement | null) => void;
   onCopy?: (id: string) => void;
+  /** 实时到达的新行：滑入动画（data-state="entering"） */
+  entering?: boolean;
   t: TFunc;
 }
 
 type LogRowData = ProxyLogSummary & { est_cost?: number; ttfb_ms?: number };
 
-export const LogRow = memo(function LogRow({ log: row, platformName, groupName, onOpen, t }: LogRowProps) {
+export const LogRow = memo(function LogRow({ log: row, platformName, groupName, onOpen, entering, t }: LogRowProps) {
   const log = row as LogRowData;
   const tunnel = log.source_protocol === "http-connect";
   const ok = log.status_code >= 200 && log.status_code < 300;
@@ -249,7 +251,7 @@ export const LogRow = memo(function LogRow({ log: row, platformName, groupName, 
   const cacheWriteTokens = log.cache_write_tokens ?? 0;
   const longCacheWriteTokens = log.cache_write_1h_tokens ?? 0;
   return (
-    <tr className="row log-row" data-testid="log-row" onClick={() => onOpen(log.id)}>
+    <tr className="row log-row" data-testid="log-row" data-state={entering ? "entering" : undefined} onClick={(e) => onOpen(log.id, e.currentTarget)}>
       <td className="num" style={{ color: "var(--ins-tx2)" }} title={new Date(log.created_at).toLocaleString()}>{formatClockTime(log.created_at)}</td>
       <td>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>

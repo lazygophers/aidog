@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { proxyLogApi, onProxyLogUpdated, type ProxyLogSummary, type ProxyLogFilter, type ProxyLogStatusCounts } from "../../services/api";
 
 const DEFAULT_PAGE_SIZE = 20;
+/** 新行滑入动画时长（insight.css 的 ins-row-in 240ms）+ 余量 */
+const ENTER_MS = 400;
 
 /**
  * Logs 页列表态：分页/加载/轮询刷新 + 清空/清理过期。
@@ -26,6 +28,13 @@ export function useLogsList(activeFilter: ProxyLogFilter, hasFilter: boolean) {
   // 500ms 静默刷新并发时，迟到的旧响应据此丢弃，不覆盖新一轮结果。
   const loadSeqRef = useRef(0);
 
+  // 新行滑入：静默刷新（实时到达）+ 第一页 + 非减弱动效时，把新出现的行 id 标为 entering，动画时长后清除。
+  // 首次加载 / 翻页 / 筛选切换走非静默 load 或 offset>0，不标记。
+  const [enteringIds, setEnteringIds] = useState<Set<string>>(() => new Set());
+  const prevIdsRef = useRef<Set<string> | null>(null);
+  const enterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (enterTimerRef.current) clearTimeout(enterTimerRef.current); }, []);
+
   const load = useCallback(async (silent = false) => {
     const seq = ++loadSeqRef.current;
     if (!silent) setLoading(true);
@@ -40,7 +49,18 @@ export function useLogsList(activeFilter: ProxyLogFilter, hasFilter: boolean) {
       // 陈旧轮次只跳过数据写入，不动 loading（早退会吞 setLoading(false)，
       // 静默刷新轮次不收尾 → spinner 卡死）
       if (loadSeqRef.current === seq) {
-        setLogs(page.items || []);
+        const items = page.items || [];
+        const prev = prevIdsRef.current;
+        if (silent && prev && offset === 0 && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+          const fresh = items.filter((r) => !prev.has(r.id)).map((r) => r.id);
+          if (fresh.length > 0) {
+            setEnteringIds(new Set(fresh));
+            if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
+            enterTimerRef.current = setTimeout(() => setEnteringIds(new Set()), ENTER_MS);
+          }
+        }
+        prevIdsRef.current = new Set(items.map((r) => r.id));
+        setLogs(items);
         setHasMore(page.has_more);
         setCounts(c);
       }
@@ -74,7 +94,7 @@ export function useLogsList(activeFilter: ProxyLogFilter, hasFilter: boolean) {
   };
 
   return {
-    logs, hasMore, counts, offset, pageSize, loading, setOffset, setPageSize, load,
+    logs, hasMore, counts, offset, pageSize, loading, setOffset, setPageSize, load, enteringIds,
     handleClear, handleCleanupExpired, showClearConfirm, setShowClearConfirm, cleanupMessage,
     error, clearError: () => setError(""),
   };

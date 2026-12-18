@@ -204,3 +204,12 @@ select.ins-in{appearance:none;-webkit-appearance:none;padding-inline-end:28px;ba
 .ins-mb{margin-bottom:22px}
 .ins-note.bar{background:var(--warn-bg);border-radius:var(--radius-md);padding:10px 14px;align-items:center;color:var(--foreground)}
 .ins-note.bar svg{color:var(--accent)}
+
+/* 日志页：实时新行滑入（只用 transform / opacity）；行 → 详情弹窗的 View Transition 时长 */
+@keyframes ins-row-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.ins-lt tbody tr[data-state="entering"]{animation:ins-row-in 240ms var(--ease-enter) both}
+::view-transition-group(log-morph){animation-duration:.28s;animation-timing-function:var(--ease-enter)}
+@media (prefers-reduced-motion:reduce){
+  .ins-lt tbody tr[data-state="entering"]{animation:none}
+  ::view-transition-group(log-morph),::view-transition-old(log-morph),::view-transition-new(log-morph){animation:none!important}
+}

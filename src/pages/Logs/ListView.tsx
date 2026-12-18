@@ -33,7 +33,7 @@ import {
 export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
   filters: LogsFiltersData;
   list: LogsListData;
-  openDetail: (id: string) => void;
+  openDetail: (id: string, source?: HTMLElement | null) => void;
   copyRow?: (id: string) => void;
   notice?: string;
   onCloseNotice?: () => void;
@@ -46,6 +46,7 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
     return () => { cancelled = true; };
   }, []);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [showCleanupConfirm, setShowCleanupConfirm] = useState(false);
   const {
     t, platforms, groups, filterPlatform, filterGroup, filterStatus, filterTime,
     filterModel, filterActualModel, filterPath, filterObserved, filterType, filterSession, filterPromptId, filterSessionId,
@@ -56,7 +57,7 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
   } = filters;
   const {
     logs, hasMore, counts, offset, pageSize, loading, load, setOffset, setPageSize,
-    handleClear, handleCleanupExpired, showClearConfirm, setShowClearConfirm, cleanupMessage,
+    handleClear, handleCleanupExpired, showClearConfirm, setShowClearConfirm, cleanupMessage, enteringIds,
   } = list;
 
   const currentPage = Math.floor(offset / pageSize) + 1;
@@ -69,9 +70,16 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
     ...(filterSession ? [{ key: "session", label: `${t("logs.sessionFilter", "Session")}: ${filterSession}`, clear: () => setFilterSession("") }] : []),
   ];
 
+  // 「更多筛选」弹窗里已生效的低频筛选数（按钮角标）
+  const moreCount = [
+    filterClients.length > 0, !!filterPath, !!filterModel, !!filterSessionId,
+    !!filterActualModel, !!filterType, !!filterObserved, !!filterPromptId,
+    filterTime === "6h" || filterTime === "24h" || filterTime === "30d",
+  ].filter(Boolean).length;
+
   const moreItems: MoreItem[] = [
-    { key: "filters", label: t("logs.moreFilters", "More filters…"), onSelect: () => setMoreOpen(true), testId: "logs-more-filters" },
     ...(hasFilter ? [{ key: "clear", label: t("logs.clearFilter", "Clear"), onSelect: clearFilter, testId: "logs-clear-filter" }] : []),
+    ...(logs.length > 0 ? [{ key: "cleanup", label: t("logs.cleanupExpired", "Cleanup Expired"), onSelect: () => setShowCleanupConfirm(true), testId: "logs-cleanup-expired" }] : []),
     ...(logs.length > 0 ? [{ key: "clearAll", label: t("logs.clear", "Clear All"), onSelect: () => setShowClearConfirm(true), testId: "logs-clear-all", danger: true, separatorBefore: true }] : []),
   ];
 
@@ -84,7 +92,6 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
         <span className="ins-chip static live" data-testid="logs-live"><span className="ins-pulse" />{t("logs.live", "Live")}</span>
         {cleanupMessage && <span style={{ fontSize: 14, color: "var(--text-secondary)" }}>{cleanupMessage}</span>}
         <HeadBtn icon="refresh" disabled={loading} onClick={() => load()} data-testid="logs-refresh">{t("logs.refresh", "Refresh")}</HeadBtn>
-        {logs.length > 0 && <HeadBtn onClick={() => handleCleanupExpired()}>{t("logs.cleanupExpired", "Cleanup Expired")}</HeadBtn>}
         <MoreMenu label={t("logs.more", "More")} testId="logs-more" items={moreItems} />
       </PageHead>
 
@@ -137,46 +144,25 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
           searchPlaceholder={t("stats.searchPlatform", "Search platform")}
           emptyLabel={t("stats.noMatch", "No match")}
         />
-        <ClientFilterSelect testId="log-filter-client" clients={clientCodes} selected={filterClients} onChange={setFilterClients} />
-        <input
-          type="text"
-          className="ins-in"
-          style={{ width: 170 }}
-          data-testid="log-filter-path"
-          value={filterPath}
-          onChange={e => setFilterPath(e.target.value)}
-          placeholder={t("logs.filterPathPh", "Search path /v1/messages")}
-        />
-        {/* 请求模型：文本输入 + 后端 DISTINCT 候选（datalist），精确匹配 */}
-        <input
-          type="text"
-          className="ins-in"
-          list="log-model-options"
-          style={{ width: 96 }}
-          data-testid="log-filter-model"
-          value={filterModel}
-          onChange={e => setFilterModel(e.target.value)}
-          placeholder={t("logs.modelPh", "Model")}
-        />
-        <datalist id="log-model-options">{modelOptions.map(m => <option key={m} value={m} />)}</datalist>
-        <input
-          type="text"
-          className="ins-in"
-          style={{ width: 100 }}
-          data-testid="log-filter-session-id"
-          value={filterSessionId}
-          onChange={e => setFilterSessionId(e.target.value)}
-          placeholder={t("logs.sessionIdPh", "Session ID")}
-        />
-        {extraChips.map(c => (
-          <button key={c.key} type="button" className="ins-chip" aria-pressed="true" data-testid={`logs-chip-${c.key}`} onClick={c.clear} title={t("logs.clearFilter", "Clear")}>
-            {c.label} ×
-          </button>
-        ))}
-        {hasFilter && (
-          <button type="button" className="ins-chip" data-testid="logs-clear-chip" onClick={clearFilter}>{t("logs.clearFilter", "Clear")}</button>
-        )}
+        <button type="button" className="ins-btn g" data-testid="logs-more-filters-btn" onClick={() => setMoreOpen(true)}>
+          {t("logs.moreFilters", "More filters…")}
+          {moreCount > 0 && <span className="ins-chip static" style={{ marginInlineStart: 6, padding: "0 6px", minWidth: 18, justifyContent: "center" }} data-testid="logs-more-filters-count">{moreCount}</span>}
+        </button>
       </div>
+
+      {/* 已生效的筛选 chip：单独一行，保证主筛选栏恒为单行 */}
+      {(extraChips.length > 0 || hasFilter) && (
+        <div className="ins-fb" style={{ marginTop: 8 }} data-testid="logs-chips">
+          {extraChips.map(c => (
+            <button key={c.key} type="button" className="ins-chip" aria-pressed="true" data-testid={`logs-chip-${c.key}`} onClick={c.clear} title={t("logs.clearFilter", "Clear")}>
+              {c.label} ×
+            </button>
+          ))}
+          {hasFilter && (
+            <button type="button" className="ins-chip" data-testid="logs-clear-chip" onClick={clearFilter}>{t("logs.clearFilter", "Clear")}</button>
+          )}
+        </div>
+      )}
 
       {/* Log Table */}
       <div className="ins-s2" style={{ marginTop: 14 }}>
@@ -216,6 +202,7 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
                     platformName={platformMap.get(log.platform_id) || "-"}
                     groupName={groupName(log.group_key)}
                     onOpen={openDetail}
+                    entering={enteringIds?.has(log.id)}
                     t={t}
                   />
                 ))}
@@ -240,21 +227,13 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
           <DialogTitle>{t("logs.moreFilters", "More filters…")}</DialogTitle>
           <DialogDescription>{t("logs.moreFiltersDesc", "Filters that do not fit the main bar")}</DialogDescription>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <ClientFilterSelect testId="log-filter-client" clients={clientCodes} selected={filterClients} onChange={setFilterClients} />
             <FilterSelect
               value={filterTime === "all" ? "" : filterTime}
               onChange={(v) => setFilterTime((v || "all") as TimePreset)}
               options={["1h", "6h", "24h", "7d", "30d"].map((x) => ({ value: x, label: x }))}
               placeholder={t("logs.filterTime", "Time")}
-            />
-            <FilterDropdown
-              width={400}
-              testId="log-filter-actual-model"
-              value={filterActualModel}
-              onChange={setFilterActualModel}
-              options={actualModelOptions.map(m => ({ value: m, label: m }))}
-              allLabel={t("logs.actualModel", "Actual Model")}
-              searchPlaceholder={t("stats.searchModel", "Search model")}
-              emptyLabel={t("stats.noMatch", "No match")}
             />
             <FilterSelect
               value={filterType}
@@ -271,6 +250,44 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
               options={[{ value: "observed", label: t("logs.observedOnly", "Observe-mode hits") }]}
               placeholder={t("logs.filterMiddleware", "Middleware")}
             />
+            </div>
+            <Input
+              type="text"
+              data-testid="log-filter-path"
+              value={filterPath}
+              onChange={e => setFilterPath(e.target.value)}
+              placeholder={t("logs.filterPathPh", "Search path /v1/messages")}
+              style={{ fontSize: 14, height: 34 }}
+            />
+            {/* 请求模型：文本输入 + 后端 DISTINCT 候选（datalist），精确匹配 */}
+            <Input
+              type="text"
+              list="log-model-options"
+              data-testid="log-filter-model"
+              value={filterModel}
+              onChange={e => setFilterModel(e.target.value)}
+              placeholder={t("logs.modelPh", "Model")}
+              style={{ fontSize: 14, height: 34 }}
+            />
+            <datalist id="log-model-options">{modelOptions.map(m => <option key={m} value={m} />)}</datalist>
+            <Input
+              type="text"
+              data-testid="log-filter-session-id"
+              value={filterSessionId}
+              onChange={e => setFilterSessionId(e.target.value)}
+              placeholder={t("logs.sessionIdPh", "Session ID")}
+              style={{ fontSize: 14, height: 34 }}
+            />
+            <FilterDropdown
+              width={400}
+              testId="log-filter-actual-model"
+              value={filterActualModel}
+              onChange={setFilterActualModel}
+              options={actualModelOptions.map(m => ({ value: m, label: m }))}
+              allLabel={t("logs.actualModel", "Actual Model")}
+              searchPlaceholder={t("stats.searchModel", "Search model")}
+              emptyLabel={t("stats.noMatch", "No match")}
+            />
             <Input
               type="text"
               data-testid="log-filter-prompt-id"
@@ -282,6 +299,32 @@ export function ListView({ filters, list, openDetail, notice, onCloseNotice }: {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* 清理过期确认：破坏性操作，沿用设置页同一组文案 */}
+      <AlertDialog open={showCleanupConfirm} onOpenChange={setShowCleanupConfirm}>
+        <AlertDialogContent style={{ maxWidth: 380, padding: 20 }}>
+          <AlertDialogHeader>
+            <AlertDialogTitle style={{ fontSize: 14, fontWeight: 600 }}>
+              {t("logs.cleanupConfirmTitle", "Cleanup Expired Logs")}
+            </AlertDialogTitle>
+            <AlertDialogDescription style={{ fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.6 }}>
+              {t("logs.cleanupConfirmNoEstimate", "Expired logs will be deleted according to the current retention period. This cannot be undone.")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="logs-cleanup-cancel" style={{ padding: "6px 14px", fontSize: 14 }}>
+              {t("logs.cancel", "Cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="logs-cleanup-confirm"
+              onClick={() => { handleCleanupExpired(); }}
+              style={{ padding: "6px 14px", fontSize: 14, background: "var(--err)" }}
+            >
+              {t("logs.cleanupExpired", "Cleanup Expired")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 清空确认弹窗 — AlertDialog（Radix Portal，替代手工 createPortal）。 */}
       <AlertDialog open={showClearConfirm} onOpenChange={setShowClearConfirm}>

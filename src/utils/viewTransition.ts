@@ -3,6 +3,7 @@
 import { flushSync } from "react-dom";
 
 export const MORPH_NAME = "platform-morph";
+export const LOG_MORPH = "log-morph";
 
 type VtDoc = Document & { startViewTransition?: (cb: () => void) => unknown };
 

@@ -76,13 +76,32 @@ describe("ListView — header", () => {
     expect(screen.queryByText("logs.clear")).toBeNull();
   });
 
+  it("清理过期（破坏性）不与刷新同权重：页头无独立按钮，收进「…」菜单，且需确认才执行", async () => {
+    const list = mkList();
+    render(<ListView filters={mkFilters()} list={list} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    expect(screen.queryByTestId("logs-cleanup-btn")).toBeNull();
+    openMenu();
+    fireEvent.click(screen.getByTestId("logs-cleanup-expired"));
+    await waitFor(() => expect(screen.queryByTestId("logs-cleanup-confirm")).not.toBeNull());
+    expect(list.handleCleanupExpired).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("logs-cleanup-confirm"));
+    expect(list.handleCleanupExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it("清理过期确认弹窗取消：不执行", async () => {
+    const list = mkList();
+    render(<ListView filters={mkFilters()} list={list} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    openMenu();
+    fireEvent.click(screen.getByTestId("logs-cleanup-expired"));
+    fireEvent.click(await screen.findByTestId("logs-cleanup-cancel"));
+    expect(list.handleCleanupExpired).not.toHaveBeenCalled();
+  });
+
   it("刷新 / 清理过期 / 清空（打开确认弹窗）", async () => {
     const list = mkList();
     render(<ListView filters={mkFilters()} list={list} openDetail={vi.fn()} copyRow={vi.fn()} />);
     fireEvent.click(screen.getByTestId("logs-refresh"));
     expect(list.load).toHaveBeenCalled();
-    fireEvent.click(screen.getByText("logs.cleanupExpired"));
-    expect(list.handleCleanupExpired).toHaveBeenCalled();
     // 「清空全部」收进页头「…」菜单；onSelect 延后一拍再打开确认弹窗（先例 GroupListItem）
     openMenu();
     fireEvent.click(screen.getByTestId("logs-clear-all"));
@@ -99,11 +118,10 @@ describe("ListView — 筛选条", () => {
   it("path / prompt-id / session-id 输入写回；会话 chip 可移除；有筛选时清除按钮", async () => {
     const filters = mkFilters({ filterSession: "sess-9", hasFilter: true });
     render(<ListView filters={filters} list={mkList()} openDetail={vi.fn()} copyRow={vi.fn()} />);
-    fireEvent.change(document.querySelector('input[placeholder="logs.filterPathPh"]')!, { target: { value: "/v1/x" } });
+    // 路径 / 提示词 ID / 会话 ID 都是低频项，收在「更多筛选」弹窗里
+    fireEvent.click(screen.getByTestId("logs-more-filters-btn"));
+    fireEvent.change(await screen.findByTestId("log-filter-path"), { target: { value: "/v1/x" } });
     expect(filters.setFilterPath).toHaveBeenCalledWith("/v1/x");
-    // 提示词 ID 筛选在「更多筛选」弹窗里
-    openMenu();
-    fireEvent.click(screen.getByTestId("logs-more-filters"));
     fireEvent.change(await screen.findByTestId("log-filter-prompt-id"), { target: { value: "pid" } });
     expect(filters.setFilterPromptId).toHaveBeenCalledWith("pid");
     fireEvent.change(screen.getByTestId("log-filter-session-id"), { target: { value: "sid" } });
@@ -121,6 +139,39 @@ describe("ListView — 筛选条", () => {
   });
 });
 
+describe("ListView — 筛选栏收纳（F7）", () => {
+  it("栏内只留常用筛选；低频项（路径 / 模型 / 会话 ID / 客户端）在「更多筛选」弹窗里", async () => {
+    render(<ListView filters={mkFilters()} list={mkList()} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    const bar = screen.getByTestId("logs-filters");
+    for (const id of ["log-filter-path", "log-filter-model", "log-filter-session-id", "log-filter-client"]) {
+      expect(bar.querySelector(`[data-testid="${id}"]`)).toBeNull();
+    }
+    fireEvent.click(screen.getByTestId("logs-more-filters-btn"));
+    const dlg = await screen.findByTestId("logs-more-dialog");
+    for (const id of ["log-filter-path", "log-filter-model", "log-filter-session-id", "log-filter-client"]) {
+      expect(dlg.querySelector(`[data-testid="${id}"]`)).not.toBeNull();
+    }
+  });
+
+  it("低频筛选生效时按钮显示生效数；无生效时不显示", () => {
+    const { unmount } = render(<ListView filters={mkFilters()} list={mkList()} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    expect(screen.queryByTestId("logs-more-filters-count")).toBeNull();
+    unmount();
+    render(<ListView filters={mkFilters({ filterPath: "/v1", filterModel: "m1", filterType: "tunnel", filterClients: ["codex"] })} list={mkList()} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    expect(screen.getByTestId("logs-more-filters-count").textContent).toBe("4");
+  });
+});
+
+describe("ListView — 新行滑入（B4-6）", () => {
+  it("enteringIds 里的行带 data-state=entering，其余行没有", () => {
+    const other = { ...log, id: "log-2" } as ProxyLogSummary;
+    render(<ListView filters={mkFilters()} list={mkList({ logs: [log, other], enteringIds: new Set(["log-1"]) })} openDetail={vi.fn()} copyRow={vi.fn()} />);
+    const rows = screen.getAllByTestId("log-row");
+    expect(rows[0].getAttribute("data-state")).toBe("entering");
+    expect(rows[1].getAttribute("data-state")).toBeNull();
+  });
+});
+
 describe("ListView — 表格 / 分页 / 弹窗", () => {
   it("行渲染：blocked 徽标 + 流式标记 + 重试标记；点击行 → openDetail", () => {
     const openDetail = vi.fn();
@@ -129,7 +180,7 @@ describe("ListView — 表格 / 分页 / 弹窗", () => {
     expect(row.textContent).toContain("logs.blockedRateLimit");
     expect(row.textContent).toContain("logs.attemptsN");
     fireEvent.click(row);
-    expect(openDetail).toHaveBeenCalledWith("log-1");
+    expect(openDetail).toHaveBeenCalledWith("log-1", expect.any(HTMLElement));
     expect(screen.getByTestId("log-row-actual-model").textContent).toBe("m2");
     expect(screen.getByTestId("log-row-model").textContent).toBe("m1");
   });

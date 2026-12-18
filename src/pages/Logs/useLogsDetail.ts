@@ -4,6 +4,7 @@ import type { TFunction } from "i18next";
 import { proxyLogApi, onProxyLogUpdated, type ProxyLogDetail } from "../../services/api";
 import { writeText } from "../../services/platform";
 import { pickUserResponseBody } from "./userResponseBody";
+import { withViewTransition, LOG_MORPH } from "../../utils/viewTransition";
 
 /**
  * Logs 页详情态：当前打开的 ProxyLogDetail + 复制（全量 markdown / 单条 id）+ 打开/刷新详情。
@@ -107,12 +108,13 @@ export function useLogsDetail() {
     } catch (e) { console.error(e); setError(String(e)); }
   }, [t]);
 
-  const openDetail = useCallback(async (id: string) => {
+  const openDetail = useCallback(async (id: string, source?: HTMLElement | null) => {
     // 竞态守卫：快速连点两行时慢的旧请求后到，不比对会覆盖面板显示错误请求的内容
     detailIdRef.current = id;
     try {
       const d = await proxyLogApi.get(id);
-      if (d && detailIdRef.current === id) setDetail(d);
+      // 数据到手后再过渡：行（source）→ 详情弹窗变形；不支持 / 减弱动效时直接切换
+      if (d && detailIdRef.current === id) withViewTransition(() => setDetail(d), source, LOG_MORPH);
     } catch (e) { console.error(e); setError(String(e)); }
   }, []);
 

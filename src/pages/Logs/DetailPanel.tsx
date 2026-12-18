@@ -13,6 +13,7 @@ import { useProtocolLabel } from "../../domains/platforms/useProtocolMeta";
 import type { Protocol } from "../../services/api";
 import { requestClassLabel, compactionLabel, parseToolDurations } from "../../utils/requestClass";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { LOG_MORPH } from "../../utils/viewTransition";
 
 /**
  * 日志详情视图（J3 观测稿）：居中 Dialog 叠在列表上，列表筛选 / 分页状态原位保留；
@@ -31,7 +32,7 @@ export function DetailPanel({ d }: { d: DetailPanelData }) {
   const { detail, t, copied, copiedId, setCopiedId, openDetail, copyDetail, platformMap, groupName, setDetail, slim } = d;
   return (
     <Dialog open={detail !== null} onOpenChange={(o) => { if (!o) setDetail(null); }}>
-      <DialogContent className="ins-dlg" data-testid="detail-page" aria-describedby={undefined}>
+      <DialogContent className="ins-dlg" data-testid="detail-page" aria-describedby={undefined} style={{ viewTransitionName: LOG_MORPH }}>
         {detail && (
           <DetailBody
             detail={detail}
