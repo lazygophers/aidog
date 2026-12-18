@@ -19,7 +19,13 @@
 .st-nav .qs{height:32px;border-radius:var(--radius-md);background:var(--st-panel2);box-shadow:inset 0 0 0 1px var(--st-line);display:flex;align-items:center;gap:7px;padding:0 10px;color:var(--st-tx3);margin:0 2px 8px}
 .st-nav .qs input{flex:1;min-width:0;border:0;background:none;outline:0;font-family:inherit;font-size:14px;color:var(--foreground)}
 .st-nav .qs input::placeholder{color:var(--muted-foreground)}
-.st-nav .gl{font-size:14px;font-weight:600;letter-spacing:.08em;color:var(--st-tx3);padding:10px 10px 3px}
+.st-nav .gl{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:none;cursor:pointer;text-align:start;font-family:inherit;font-size:14px;font-weight:600;letter-spacing:.08em;color:var(--st-tx3);padding:10px 10px 3px}
+.st-nav .gl:hover{color:var(--foreground)}
+.st-nav .gl::after{content:"";width:6px;height:6px;border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform var(--dur-fast,.15s) var(--ease,ease)}
+.st-nav .gl[data-state="closed"]::after{transform:rotate(-45deg)}
+[dir="rtl"] .st-nav .gl[data-state="closed"]::after{transform:rotate(135deg)}
+.st-nav .gb[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.st-nav .gl::after{transition:none}}
 .st-nav .ni{display:flex;align-items:center;height:30px;padding:0 10px;border-radius:var(--radius-md);font-size:14px;font-weight:500;color:var(--st-tx2);text-align:start;width:100%;position:relative;border:0;background:none;cursor:pointer}
 .st-nav .ni:hover{background:var(--st-panel2);color:var(--foreground)}
 .st-nav .ni.on{background:var(--st-brandbg);color:var(--st-brand);font-weight:600}
@@ -243,6 +249,7 @@
   .st-nav{position:static;max-height:none;flex-direction:row;align-items:center;gap:4px;overflow-x:auto;padding:12px 14px}
   .st-nav .qs{width:160px;margin:0 4px 0 0}
   .st-nav .gl,.st-nav .anc{display:none}
+  .st-nav .gb[hidden]{display:contents}
   .st-nav div:not(.gl):not(.anc):not(.none){display:contents}
   .st-nav .ni{width:auto;white-space:nowrap}
   .st-main{padding:18px 18px 40px}

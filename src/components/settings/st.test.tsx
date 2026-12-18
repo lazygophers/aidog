@@ -95,3 +95,26 @@ describe("StSec 标题层级", () => {
     expect(screen.getByRole("heading", { level: 2, name: "区块" })).toBeInTheDocument();
   });
 });
+
+
+describe("StShell 分组折叠", () => {
+  const GEN = "st-grp-nav.settingsGroup.general";
+  const INT = "st-grp-nav.settingsGroup.integration";
+  it("当前页所在组默认展开，其余组折叠", () => {
+    mount("claude");
+    expect(screen.getByTestId(INT)).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId(INT)).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId(GEN)).toHaveAttribute("data-state", "closed");
+    expect(screen.getByTestId(GEN)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("点组标题折叠 / 展开，导航项仍可点且 id 不变", () => {
+    const { onNavigate } = mount("claude");
+    fireEvent.click(screen.getByTestId(GEN));
+    expect(screen.getByTestId(GEN)).toHaveAttribute("data-state", "open");
+    fireEvent.click(screen.getByTestId("st-nav-system"));
+    expect(onNavigate).toHaveBeenCalledWith("settings/system");
+    fireEvent.click(screen.getByTestId(INT));
+    expect(screen.getByTestId(INT)).toHaveAttribute("data-state", "closed");
+  });
+});

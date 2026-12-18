@@ -28,6 +28,8 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
   const [anchors, setAnchors] = useState<StAnchor[]>([]);
   const [active, setActive] = useState("");
   const [q, setQ] = useState("");
+  // 用户手动切换过的组；没切换过的组：当前页所在组展开，其余折叠。
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [{ client_usage }] = useWorkbenchPlugins("client_usage");
   const kids = useMemo(() => settingsChildren(client_usage !== false), [client_usage]);
   const cur = kids.find((c) => c.id === `settings/${tab}`);
@@ -91,6 +93,8 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
     else groups.push({ key: c.group, items: [c] });
   }
 
+  const isOpen = (key: string) => !!needle || (toggled[key] ?? (cur?.group === key));
+
   return (
     <ShellCtx.Provider value={{ eyebrow }}>
       <div className="st-sheet" data-testid="st-sheet">
@@ -106,7 +110,8 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
           {groups.length === 0 && <div className="none">{t("st.noMatch", "No matching settings page")}</div>}
           {groups.map((g) => (
             <div key={g.key}>
-              <div className="gl">{t(g.key)}</div>
+              <button type="button" className="gl" aria-expanded={isOpen(g.key)} data-state={isOpen(g.key) ? "open" : "closed"} data-testid={`st-grp-${g.key}`} onClick={() => setToggled((p) => ({ ...p, [g.key]: !isOpen(g.key) }))}>{t(g.key)}</button>
+              <div className="gb" hidden={!isOpen(g.key)}>
               {g.items.map((c) => {
                 const on = c.id === `settings/${tab}`;
                 return (
@@ -122,6 +127,7 @@ export function StShell({ tab, onNavigate, children }: { tab: string; onNavigate
                   </div>
                 );
               })}
+              </div>
             </div>
           ))}
         </nav>
