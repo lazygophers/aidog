@@ -1,7 +1,6 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import zhHans from "@aidog-i18n/locales/zh-Hans.json";
-import enUS from "@aidog-i18n/locales/en-US.json";
 
 export type Locale =
   | "zh-Hans"
@@ -31,9 +30,11 @@ export function isRTL(locale: Locale): boolean {
   return (RTL_LOCALES as readonly string[]).includes(locale);
 }
 
-// 默认语言 (zh-Hans) + fallback (en-US) 同步打包，保证首屏 t() 立即可用；
-// 其余 5 语言按需 dynamic import，由 Vite 拆为独立 chunk，减小主包体积。
+// 只有默认语言 (zh-Hans) 同步打包，保证首屏 t() 立即可用；
+// 其余 7 语言（含 fallback en-US）dynamic import，由 Vite 拆为独立 chunk，减小主包体积。
+// en-US 作为 fallback 在首屏之后空闲时加载；当前语言是 en-US 时由 ensureLocaleLoaded 先加载再切换。
 const lazyLoaders: Partial<Record<Locale, () => Promise<{ default: Record<string, unknown> }>>> = {
+  "en-US": () => import("@aidog-i18n/locales/en-US.json"),
   "ar-SA": () => import("@aidog-i18n/locales/ar-SA.json"),
   "fr-FR": () => import("@aidog-i18n/locales/fr-FR.json"),
   "de-DE": () => import("@aidog-i18n/locales/de-DE.json"),
@@ -45,7 +46,6 @@ const lazyLoaders: Partial<Record<Locale, () => Promise<{ default: Record<string
 i18n.use(initReactI18next).init({
   resources: {
     "zh-Hans": { translation: zhHans },
-    "en-US": { translation: enUS },
   },
   lng: "zh-Hans",
   fallbackLng: "en-US",
@@ -67,6 +67,12 @@ export async function ensureLocaleLoaded(locale: Locale): Promise<void> {
   } catch {
     // 加载失败时静默降级到 fallback (en-US)，不阻塞切换
   }
+}
+
+if (typeof window !== "undefined") {
+  const warm = () => { void ensureLocaleLoaded("en-US"); };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(warm, { timeout: 5000 });
+  else setTimeout(warm, 2000);
 }
 
 export default i18n;
