@@ -471,8 +471,12 @@ pub fn install_plugin_package_with_source<'a>(
         })
         .await
         .map_err(|e| e.to_string())
-        // 写成功才失效计费缓存（镜像行被改写，同 upsert_model_entries 的钩子位置）。
-        .inspect(|_| db.invalidate_model_entry_cache())
+        // 写成功才失效计费缓存（镜像行被改写，同 upsert_model_entries 的钩子位置）；
+        // 包 / 条目行同事务写入，停用 code 集缓存同点失效。
+        .inspect(|_| {
+            db.invalidate_model_entry_cache();
+            db.invalidate_disabled_package_codes_cache();
+        })
     }
 }
 
@@ -612,6 +616,7 @@ pub async fn uninstall_plugin_package(db: &Db, package_id: String) -> Result<(),
         tx.commit()
     }).await.map_err(|e| e.to_string())?;
     db.invalidate_model_entry_cache();
+    db.invalidate_disabled_package_codes_cache();
     crate::registry::invalidate_presets_cache();
     crate::refresh_presets_cache(db)
         .await
@@ -633,6 +638,8 @@ pub async fn set_plugin_package_enabled(db: &Db, package_id: String, enabled: bo
     })
     .await
     .map_err(|e| e.to_string())
+    // 路由每请求读停用 code 集：写成功后立即失效，保证停用后下一请求不再路由。
+    .inspect(|_| db.invalidate_disabled_package_codes_cache())
 }
 
 /// 逐包自动更新开关（缺省开，侧载缺省关）：只翻 auto_update 位；包不存在报错。
@@ -665,7 +672,12 @@ pub async fn plugin_package_auto_update_ids(db: &Db) -> Result<Vec<String>, Stri
 /// 被停用包占有的平台 code 集（#363）：presets 文档读取层据此把这些 sideload
 /// 平台从添加平台入口剔除；同 code 的内置 registry 行不受影响（回落内置）。
 pub async fn disabled_package_platform_codes(db: &Db) -> Result<Vec<String>, String> {
-    db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
+    if let Ok(g) = db.1.disabled_package_codes.read()
+        && let Some(hit) = g.as_ref()
+    {
+        return Ok(hit.clone());
+    }
+    let rows = db.call_read_traced(None, std::panic::Location::caller(), move |conn| {
         let mut stmt = conn.prepare(
             "SELECT DISTINCT e.code FROM plugin_entry e
              JOIN plugin_package p ON p.id = e.package_id
@@ -677,7 +689,11 @@ pub async fn disabled_package_platform_codes(db: &Db) -> Result<Vec<String>, Str
         Ok(rows)
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if let Ok(mut g) = db.1.disabled_package_codes.write() {
+        *g = Some(rows.clone());
+    }
+    Ok(rows)
 }
 
 /// 已安装（活动条目 + enabled 包）插件平台的原始 code 集（issue #282 棒 B）。

@@ -934,3 +934,39 @@ async fn bundled_preset_upsert_preserves_external_row_data() {
         "bundled preset upsert 不得改写外装行数据"
     );
 }
+
+/// 出站整形读本平台条目走计费缓存：命中不再读库，写入失效后可见新值，跨平台回退条目视为缺失。
+#[tokio::test]
+async fn model_entry_local_cached_hits_cache_and_ignores_cross_platform() {
+    let (db, _dir) = three_file_db().await;
+    let mut e = entry("glm", "glm-gate", "glm-gate", true);
+    e.price_data = r#"{"thinking_toggleable":false,"supported_reasoning_efforts":["low","high"]}"#.to_string();
+    upsert_model_entries(&db, vec![e.clone()]).await.unwrap();
+
+    let first = model_entry_local_cached(&db, "glm", "glm-gate").await.unwrap().expect("local entry");
+    assert_eq!(first.price_data["thinking_toggleable"], serde_json::json!(false));
+    assert_eq!(first.price_data["supported_reasoning_efforts"], serde_json::json!(["low", "high"]));
+
+    // 绕过写入函数直接改行：缓存命中仍返回旧值（证明第二次不读库）。
+    db.call_traced(None, std::panic::Location::caller(), |conn| {
+        conn.execute(
+            "UPDATE model_entry SET price_data = '{\"thinking_toggleable\":true}' WHERE platform_code='glm' AND model_id='glm-gate'",
+            [],
+        )
+    })
+    .await
+    .unwrap();
+    let second = model_entry_local_cached(&db, "glm", "glm-gate").await.unwrap().unwrap();
+    assert_eq!(second.price_data["thinking_toggleable"], serde_json::json!(false));
+
+    // 经写入函数更新后失效，读到新值。
+    e.price_data = r#"{"thinking_toggleable":true}"#.to_string();
+    upsert_model_entries(&db, vec![e]).await.unwrap();
+    let third = model_entry_local_cached(&db, "glm", "glm-gate").await.unwrap().unwrap();
+    assert_eq!(third.price_data["thinking_toggleable"], serde_json::json!(true));
+
+    // 只有别的平台有该模型：billing 缓存会借条目，本平台闸门读必须是 None。
+    upsert_model_entries(&db, vec![entry("other", "only-other", "only-other", true)]).await.unwrap();
+    assert!(model_entry_for_billing(&db, "mirror", "only-other").await.unwrap().is_some());
+    assert!(model_entry_local_cached(&db, "mirror", "only-other").await.unwrap().is_none());
+}

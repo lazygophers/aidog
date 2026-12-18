@@ -151,18 +151,18 @@ pub(crate) async fn forward_attempt_model(
     .flatten();
     // 这两个整形选项只使用本平台条目，不能沿用上限查询的跨平台回退。
     // 条目缺失、查询失败或字段无效时，不强制思考，也不限推理档位。
-    let model_metadata = aidog_db::get_model_entry(&state.db, &gate_key, &actual_model)
+    // 与 model_max_output_tokens 同源走计费条目缓存（预解析 Value，零读库零 serde parse）。
+    let model_metadata = aidog_db::model_entry_local_cached(&state.db, &gate_key, &actual_model)
         .await
         .ok()
-        .flatten()
-        .and_then(|entry| serde_json::from_str::<Value>(&entry.price_data).ok());
+        .flatten();
     let model_forces_thinking = model_metadata
         .as_ref()
-        .and_then(|metadata| metadata.get("thinking_toggleable"))
+        .and_then(|b| b.price_data.get("thinking_toggleable"))
         .and_then(Value::as_bool)
         == Some(false);
     let supported_reasoning_efforts = model_metadata
-        .and_then(|mut metadata| metadata.as_object_mut()?.remove("supported_reasoning_efforts"))
+        .and_then(|b| b.price_data.get("supported_reasoning_efforts").cloned())
         .and_then(|value| serde_json::from_value::<Vec<String>>(value).ok());
 
     let Prepared { mut req_body, url, plugin } = match prepare_outbound(OutboundCtx {

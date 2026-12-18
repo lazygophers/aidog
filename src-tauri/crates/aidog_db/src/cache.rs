@@ -109,4 +109,8 @@ pub struct DbCache {
     /// None = 未缓存；platform 增删改 / extra 改动经 invalidate_group_details_cache
     /// 失效（同源失效时机，宁全勿漏）。
     pub passthrough_extras: RwLock<Option<std::sync::Arc<Vec<String>>>>,
+    /// disabled_package_platform_codes 结果缓存（路由 RouteInputs::load 每请求读一次）。
+    /// None = 未缓存；插件包安装 / 升级 / 卸载 / 启停写路径后经
+    /// [`Db::invalidate_disabled_package_codes_cache`] 失效。
+    pub disabled_package_codes: RwLock<Option<Vec<String>>>,
 }

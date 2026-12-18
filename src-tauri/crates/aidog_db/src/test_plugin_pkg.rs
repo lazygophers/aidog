@@ -799,3 +799,38 @@ async fn index_cache_roundtrip_touch_expire_delete_clear() {
     assert_eq!(clear_plugin_index_cache(&db).await.unwrap(), (1, 5));
     assert!(get_plugin_index_cache(&db, "https://a/x.json".into()).await.unwrap().is_none());
 }
+
+/// 路由热路径缓存：停用 / 启用 / 安装 / 卸载后，下一次读必须立即反映（不得读到旧缓存）。
+/// three_file_db：plugin_* 在主库读池，路由错误在内存库测不出（db-pool-routing.md）。
+#[tokio::test]
+async fn disabled_package_codes_cache_invalidated_on_every_write_path() {
+    let (db, _dir) = crate::test_support::three_file_db().await;
+    install_plugin_package(&db, install("acme", &["acmeplat"], false)).await.unwrap();
+    // 填缓存（空集），再命中一次。
+    assert!(disabled_package_platform_codes(&db).await.unwrap().is_empty());
+    assert!(disabled_package_platform_codes(&db).await.unwrap().is_empty());
+
+    // 停用后下一次读立即含该 code。
+    set_plugin_package_enabled(&db, "acme".into(), false).await.unwrap();
+    assert_eq!(disabled_package_platform_codes(&db).await.unwrap(), vec!["acmeplat".to_string()]);
+    // 启用后立即清空。
+    set_plugin_package_enabled(&db, "acme".into(), true).await.unwrap();
+    assert!(disabled_package_platform_codes(&db).await.unwrap().is_empty());
+
+    // 停用态下卸载：缓存里的 code 必须消失。
+    set_plugin_package_enabled(&db, "acme".into(), false).await.unwrap();
+    assert_eq!(disabled_package_platform_codes(&db).await.unwrap().len(), 1);
+    uninstall_plugin_package(&db, "acme".into()).await.unwrap();
+    assert!(disabled_package_platform_codes(&db).await.unwrap().is_empty());
+
+    // 重装 + 停用，再升级安装（新增平台 code）后缓存按新条目重建。
+    install_plugin_package(&db, install("acme", &["acmeplat"], false)).await.unwrap();
+    set_plugin_package_enabled(&db, "acme".into(), false).await.unwrap();
+    assert_eq!(disabled_package_platform_codes(&db).await.unwrap(), vec!["acmeplat".to_string()]);
+    let mut up = install("acme", &["acmeplat", "acmeplat2"], false);
+    up.package.version = "2.0.0".into();
+    install_plugin_package(&db, up).await.unwrap();
+    let mut got = disabled_package_platform_codes(&db).await.unwrap();
+    got.sort();
+    assert_eq!(got, vec!["acmeplat".to_string(), "acmeplat2".to_string()]);
+}

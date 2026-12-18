@@ -828,3 +828,10 @@ fn passthrough_request_headers_json_gated_by_log_switch() {
     );
     assert_eq!(v["content-type"], "application/json");
 }
+
+#[test]
+fn upstream_body_for_log_gated_by_switch() {
+    let body = "{\"model\":\"m\"}\u{fffd}".as_bytes();
+    assert_eq!(upstream_body_for_log(body, true), String::from_utf8_lossy(body));
+    assert_eq!(upstream_body_for_log(body, false), "");
+}
