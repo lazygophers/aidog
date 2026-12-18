@@ -344,3 +344,11 @@ agent 把检查链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 
 - 循环里用 `await`，或 `await Promise.all(list.map(…))`；返回值里带「期望数 / 实际跑完数」，两者不等按没跑完处理。
 - 每条检查仍按 §29 写日志加 EXIT 行，回报以日志 EXIT 数量对账（期望 N 条，日志里 EXIT 行 N 条）。
+
+## 42. 派前 grep 渲染树真实实现与受影响测试，写路径按它们列
+
+先例（2026-12-18 设计评审 26 项修复，批⑤）：任务点名「设置左栏折叠」，写路径只列 `Sidebar.tsx`，真实实现在 `src/components/settings/st.tsx::StShell`，agent 停手，批⑥补列 st.tsx / st.css / st.test.tsx 才做；批⑥ `JsonCodeEditor` 懒加载后，写路径外的 `src/pages/SettingsCloseGuard.test.tsx` 里同步 `getByRole` 失败，主会话补一行 `await findByRole`。
+
+- 改某界面元素的票，派前从路由入口顺渲染树 grep 到真正渲染该元素的组件文件（`grep -rn '<组件名\|data-testid' src/`），文件名相似的容器组件（Sidebar / st.tsx 这类）不当真值；真实实现文件及其同目录 css、就近测试一并写进写路径。
+- 改导出形态（同步 → 懒加载 / 异步、改 props、改 testid）的票，派前 grep 该符号的全部测试引用（`grep -rln '<符号>' src --include='*.test.tsx'`），清单写进写路径；agent 改完同样要跑这些测试。
+- 与 §35 配合：点名单装不下真实范围时 agent 停手回报，主会话据回报补写路径后重派，不自改（涉及多文件）。
