@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import type { TFunction } from "i18next";
 import type { Protocol } from "../../services/api";
-import { pinyinMatch } from "../../utils/pinyin";
+import { pinyinMatch, usePinyinReady } from "../../utils/pinyin";
 import { getDefaultModelList } from "../../domains/platforms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,6 +53,7 @@ export function ModelCombobox({
   const candidates = exclude ? source.filter((m) => !exclude.includes(m)) : source;
   const hasDropdown = candidates.length > 0;
   const query = value.trim().toLowerCase();
+  usePinyinReady(!!query); // 加载完成触发重渲染，下面的过滤每次渲染重算
   const filtered = hasDropdown
     ? (query ? candidates.filter((m) => pinyinMatch(query, m)) : candidates)
     : [];

@@ -10,7 +10,7 @@ import {
   type SkillInfo,
   type SkillsOpResult,
 } from "../../services/api";
-import { pinyinMatch } from "../../utils/pinyin";
+import { pinyinMatch, usePinyinReady } from "../../utils/pinyin";
 import { AGENTS, DEFAULT_AGENTS } from "./constants";
 import { decodeSkillShare, skillCatalogId, type SkillSharePayload } from "./share";
 
@@ -79,6 +79,7 @@ export function useSkillsData() {
   const [enabledFilter, setEnabledFilter] = useState<"all" | "enabled" | "disabled">("all");
 
   // 搜索 + 启用态筛选后的已装列表（统计/总数仍用全量 installed，筛选只影响列表展示）。
+  const pinyinReady = usePinyinReady(!!searchQuery.trim());
   const filteredInstalled = useMemo(() => {
     const q = searchQuery.trim();
     return installed.filter((s) => {
@@ -91,7 +92,7 @@ export function useSkillsData() {
         pinyinMatch(q, s.source ?? "")
       );
     });
-  }, [installed, searchQuery, enabledFilter]);
+  }, [installed, searchQuery, enabledFilter, pinyinReady]);
 
   // 可更新检查（npx skills check，联网较慢）：env 就绪、scope 有效后后台查一次；失败只留 null 占位。
   const [updateCheck, setUpdateCheck] = useState<SkillsUpdateCheck | null>(null);

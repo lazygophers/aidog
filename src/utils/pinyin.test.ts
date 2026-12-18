@@ -1,6 +1,16 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { pinyinMatch } from "./pinyin";
+import { ensurePinyin, pinyinMatch } from "./pinyin";
+
+describe("pinyin-pro 懒加载", () => {
+  it("未加载时拼音匹配不命中（仍支持子串），ensurePinyin 之后命中", async () => {
+    expect(pinyinMatch("百", "百炼")).toBe(true);
+    expect(pinyinMatch("bailian", "百炼")).toBe(false);
+    await ensurePinyin();
+    expect(pinyinMatch("bailian", "百炼")).toBe(true);
+    expect(pinyinMatch("bl", "百炼")).toBe(true);
+  });
+});
 
 describe("pinyinMatch", () => {
   it("empty query matches everything", () => {

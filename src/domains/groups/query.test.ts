@@ -1,8 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { platformMatchesQuery, groupMatchesQuery } from "./query";
+import { ensurePinyin } from "../../utils/pinyin";
 import type { Platform } from "../../services/api";
 
 const p = { id: 1, name: "GLM 测试", base_url: "https://open.bigmodel.cn/api/paas/v4", platform_type: "glm" } as unknown as Platform;
+beforeAll(() => ensurePinyin());
 const terms = { glm: ["智谱", "zhipu", "GLM-4.7", "bigmodel", "codegeex"] } as Record<string, string[]>;
 
 describe("platformMatchesQuery — 跨语言/拼音匹配", () => {

@@ -1,4 +1,29 @@
-import { pinyin as pinyinFn } from "pinyin-pro";
+import { useEffect, useState } from "react";
+
+// pinyin-pro 体积大，动态加载：不进入入口 chunk。加载前 pinyinMatch 只做子串匹配。
+let pinyinFn: typeof import("pinyin-pro").pinyin | null = null;
+let loading: Promise<void> | null = null;
+export function ensurePinyin(): Promise<void> {
+  return (loading ??= import("pinyin-pro").then((m) => { pinyinFn = m.pinyin; }));
+}
+// 首屏之后空闲时预热，用户开始搜索时通常已就绪。
+if (typeof window !== "undefined") {
+  const warm = () => { void ensurePinyin(); };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(warm, { timeout: 5000 });
+  else setTimeout(warm, 3000);
+}
+
+/** 搜索框有内容时触发加载，就绪后返回 true；调用方把返回值放进过滤 memo 的依赖，加载完成会重算。 */
+export function usePinyinReady(needed: boolean): boolean {
+  const [ready, setReady] = useState(pinyinFn !== null);
+  useEffect(() => {
+    if (!needed || ready) return;
+    let cancelled = false;
+    ensurePinyin().then(() => { if (!cancelled) setReady(true); });
+    return () => { cancelled = true; };
+  }, [needed, ready]);
+  return ready;
+}
 
 /** 拼音转换 LRU 缓存：搜索高频复用同一 target，避免每 keystroke 重算 */
 const PINYIN_CACHE_MAX = 500;
@@ -43,7 +68,7 @@ function computePinyin(text: string): string {
   let result = "";
   for (const ch of text) {
     if (/[一-鿿]/.test(ch)) {
-      result += pinyinFn(ch, { toneType: "none" });
+      result += pinyinFn!(ch, { toneType: "none" });
     } else {
       result += ch;
     }
@@ -55,7 +80,7 @@ function computeInitials(text: string): string {
   let result = "";
   for (const ch of text) {
     if (/[一-鿿]/.test(ch)) {
-      result += pinyinFn(ch, { pattern: "first", toneType: "none" });
+      result += pinyinFn!(ch, { pattern: "first", toneType: "none" });
     }
   }
   return result.toLowerCase();
@@ -81,6 +106,10 @@ export function pinyinMatch(query: string, target: string): boolean {
 
   // 1. 直接子串匹配
   if (t.includes(q)) return true;
+
+  // 含中文才需要 pinyin-pro；未加载则触发加载，本次先按未命中处理
+  if (!/[一-鿿]/.test(q + t)) return false;
+  if (!pinyinFn) { void ensurePinyin(); return false; }
 
   // 2. 目标转拼音后匹配
   const targetPinyin = toPinyin(target);

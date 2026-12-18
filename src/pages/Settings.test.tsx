@@ -74,7 +74,8 @@ async function loadedJson() {
   await waitFor(() => expect(api.get).toHaveBeenCalled());
   await act(async () => {});
   clickMode("json");
-  expect(screen.getByRole("textbox", { name: "JSON" })).toHaveValue(JSON.stringify({ model: "saved" }, null, 2));
+  // JsonCodeEditor 是懒加载：首次挂载要等 chunk 解析
+  expect(await screen.findByRole("textbox", { name: "JSON" })).toHaveValue(JSON.stringify({ model: "saved" }, null, 2));
 }
 function edit(value: string) {
   fireEvent.change(screen.getByRole("textbox", { name: "JSON" }), { target: { value } });

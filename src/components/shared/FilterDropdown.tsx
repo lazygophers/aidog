@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { makeRipple } from "../../utils/motion";
-import { pinyinMatch } from "../../utils/pinyin";
+import { pinyinMatch, usePinyinReady } from "../../utils/pinyin";
 
 export interface FilterDropdownProps {
   width: number;
@@ -27,6 +27,7 @@ export interface FilterDropdownProps {
 export function FilterDropdown({ width, value, onChange, allLabel, searchPlaceholder, options, emptyLabel, testId }: FilterDropdownProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const pinyinReady = usePinyinReady(!!search.trim());
 
   const filtered = useMemo(() => {
     const q = search.trim();
@@ -35,7 +36,7 @@ export function FilterDropdown({ width, value, onChange, allLabel, searchPlaceho
     // label 是用户/展示侧内容，仍走 pinyinMatch。
     const ql = q.toLowerCase();
     return options.filter(o => pinyinMatch(q, o.label) || !!o.searchTerms?.some(t => t.toLowerCase().includes(ql)));
-  }, [options, search]);
+  }, [options, search, pinyinReady]);
 
   const current = options.find(o => o.value === value);
 
