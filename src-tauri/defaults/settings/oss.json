@@ -215,6 +215,7 @@
     },
     "env": {
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
         "CLAUDE_CODE_ENABLE_TELEMETRY": "0",
         "DO_NOT_TRACK": "1",
         "CLAUDE_CODE_MCP_ALLOWLIST_ENV": "1",

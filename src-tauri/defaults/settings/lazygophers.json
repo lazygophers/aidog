@@ -42,7 +42,7 @@
     "showTurnDuration": true,
     "enableArtifact": false,
     "autoUpdatesChannel": "latest",
-    "minimumVersion": "2.1.304",
+    "minimumVersion": "2.1.314",
     "idleCompaction": true,
     "bashEditDiffEnabled": true,
     "fileCheckpointingEnabled": true,
@@ -744,6 +744,7 @@
     "subagentPromptCacheTtl": "5m",
     "skillListingBudgetFraction": 0.01,
     "env": {
+        "CLAUDE_CODE_AUTO_MODE_SERVER": "0",
         "CLAUDE_CODE_ENABLE_TASKS": "1",
         "ANTHROPIC_CUSTOM_HEADERS": "",
         "FORCE_HYPERLINK": "1",
