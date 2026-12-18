@@ -14,6 +14,17 @@
 //   handleShare / handlePurgeDisabled / deep-link / initialFilter / IO 回调入队 / 各失败分支。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
+import { createInstance } from "i18next";
+import { getI18n, setI18n } from "react-i18next";
+
+// 全局 i18n 未初始化时 t() 不做插值；断言提示里带出原因的用例临时换一个真实实例。
+async function withInterpolation<T>(fn: () => Promise<T>): Promise<T> {
+  const prev = getI18n();
+  const inst = createInstance();
+  await inst.init({ lng: "en", resources: {}, interpolation: { escapeValue: false } });
+  setI18n(inst);
+  try { return await fn(); } finally { setI18n(prev as never); }
+}
 
 // jsdom 缺 Pointer Capture API：拖拽 pointerdown 会调 setPointerCapture
 (HTMLElement.prototype as unknown as { setPointerCapture: unknown }).setPointerCapture ??= vi.fn();
@@ -329,6 +340,17 @@ describe("usePlatformsState — handleDelete (R3 Platforms 页路径复验)", ()
     expect(result.current.list.platformsEpochRef.current).toBe(epochBefore + 1);
     expect(result.current.list.toast?.ok).toBe(false);
   });
+
+  it("handleDelete 失败：提示带出后端原因（文案澄清 #4）", async () => {
+    await withInterpolation(async () => {
+      const { result } = await mount();
+      await waitFor(() => expect(result.current.list.platforms).toHaveLength(3));
+      platformApiMock.delete.mockRejectedValueOnce(new Error("boom"));
+      await act(async () => { try { await result.current.list.handleDelete(2); } catch { /* expected */ } });
+      expect(result.current.list.toast?.text).toContain("boom");
+      expect(result.current.list.toast?.text).not.toContain("{{");
+    });
+  });
 });
 
 // ════════════ 覆盖率批次 2 追加 ════════════
@@ -451,6 +473,18 @@ describe("usePlatformsState — handleToggle / handleShare / handlePurgeDisabled
     await act(async () => { await result.current.list.handleToggle(result.current.list.platforms[0]); });
     expect(result.current.list.platforms[0]).toBe(before);
     expect(result.current.list.toast?.ok).toBe(false);
+  });
+
+  it("handleToggle 失败：提示带出平台名与后端原因（文案澄清 #4）", async () => {
+    await withInterpolation(async () => {
+      const { result } = await mount();
+      await waitFor(() => expect(result.current.list.platforms).toHaveLength(3));
+      const before = result.current.list.platforms[0];
+      platformApiMock.update.mockRejectedValueOnce(new Error("nope"));
+      await act(async () => { await result.current.list.handleToggle(result.current.list.platforms[0]); });
+      expect(result.current.list.toast?.text).toContain("nope");
+      expect(result.current.list.toast?.text).toContain(before.name);
+    });
   });
 
   it("handleShare 成功 → form.setShareData；失败 → toast", async () => {

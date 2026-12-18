@@ -13,6 +13,7 @@ import type { ThemeMode } from "./themes/types";
 import {
   renderGrid,
   collectStatsQueries,
+  PopoverRetryContext,
   type PopoverData,
   type PopoverStatsMap,
   type PopoverStatsCtx,
@@ -232,6 +233,7 @@ function Popover() {
     () => ({ map: statsMap, loaded: statsLoaded }),
     [statsMap, statsLoaded],
   );
+  const retryLoad = React.useCallback(() => { reloadData(); }, [reloadData]);
   const grid = React.useMemo(() => {
     if (!data) return null;
     return renderGrid(data.config, data, groups, groupDetails, t, statsCtx);
@@ -243,7 +245,7 @@ function Popover() {
 
   return (
     <div ref={rootRef} className="popover-root">
-      {grid}
+      <PopoverRetryContext.Provider value={retryLoad}>{grid}</PopoverRetryContext.Provider>
     </div>
   );
 }

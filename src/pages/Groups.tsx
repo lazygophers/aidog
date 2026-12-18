@@ -556,7 +556,7 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       await silentReload();
     } catch (e) {
       console.error(e);
-      onToast?.({ text: `${t("group.saveFailed", "Failed to save group")}: ${e}`, ok: false });
+      onToast?.({ text: t("group.saveFailed", { err: String(e), defaultValue: "Couldn't save the group: {{err}}. Check the fields and try again" }), ok: false });
       setTimeout(() => onToast?.(null), 3000);
     }
   }, [silentReload, onToast, t]);
@@ -598,7 +598,7 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       onGroupsChanged?.();
     } catch (e) {
       console.error(e);
-      onToast?.({ text: `${t("group.saveFailed", "Failed to save group")}: ${e}`, ok: false });
+      onToast?.({ text: t("group.saveFailed", { err: String(e), defaultValue: "Couldn't save the group: {{err}}. Check the fields and try again" }), ok: false });
       setTimeout(() => onToast?.(null), 3000);
     }
   };
@@ -618,7 +618,7 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
       onGroupsChanged?.();
     } catch (e) {
       console.error(e);
-      onToast?.({ text: `${t("group.createFailed", "Failed to create group")}: ${e}`, ok: false });
+      onToast?.({ text: t("group.createFailed", { err: String(e), defaultValue: "Couldn't create the group: {{err}}. Check the name and key, then try again" }), ok: false });
     }
   };
 

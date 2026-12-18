@@ -275,9 +275,9 @@ describe("清理失效（purge）", () => {
     await waitFor(() => expect(screen.getByText("dead-1")).toBeTruthy());
     expect(screen.getByText("dead-2")).toBeTruthy();
     expect(screen.getByText("platform.purgeDisabledListTitle")).toBeTruthy();
-    fireEvent.click(screen.getByText("action.confirm"));
+    fireEvent.click(screen.getByText("platform.purgeConfirmAction"));
     await waitFor(() => expect(s.list.handlePurgeDisabled).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByText("action.confirm")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("platform.purgeConfirmAction")).toBeNull());
   });
 
   it("purging 期间 Escape 被拦截（onEscapeKeyDown preventDefault）", async () => {
@@ -288,7 +288,7 @@ describe("清理失效（purge）", () => {
     fireEvent.click(await screen.findByTestId("platforms-more-purge"));
     await waitFor(() => expect(screen.getByText("dead-1")).toBeTruthy());
     fireEvent.keyDown(document.body, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByText("action.confirm")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("platform.purgeConfirmAction")).toBeNull());
   });
 
   it("预览失败 → 空态文案；确认按钮禁用", async () => {
@@ -298,7 +298,7 @@ describe("清理失效（purge）", () => {
     openMore();
     fireEvent.click(await screen.findByTestId("platforms-more-purge"));
     await waitFor(() => expect(document.body.textContent).toContain("platform.purgeDisabledNone"));
-    const btn = screen.getByText("action.confirm").closest("button")!;
+    const btn = screen.getByText("platform.purgeConfirmAction").closest("button")!;
     expect((btn as HTMLButtonElement).disabled).toBe(true);
   });
 });

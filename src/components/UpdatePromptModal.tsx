@@ -44,7 +44,7 @@ export function UpdatePromptModal({ update, onClose }: UpdatePromptModalProps) {
       setBusy(false);
     } catch (e) {
       setBusy(false);
-      setError(`${t("updater.updateFailed", "Update failed")}: ${String(e)}`);
+      setError(t("updater.updateFailed", { err: String(e), defaultValue: "Update failed: {{err}}. Check your network and try again, or download it manually from GitHub Releases" }));
     }
   };
 
@@ -64,7 +64,7 @@ export function UpdatePromptModal({ update, onClose }: UpdatePromptModalProps) {
       await abortDrain().catch(() => {});
       setBusy(false);
       setProgress((p) => p && { ...p, phase: "ready" });
-      setError(`${t("updater.updateFailed", "Update failed")}: ${String(e)}`);
+      setError(t("updater.updateFailed", { err: String(e), defaultValue: "Update failed: {{err}}. Check your network and try again, or download it manually from GitHub Releases" }));
     }
   };
   // 已知总大小 → 百分比 + <progress> 语义；未知 → 只报已下载字节，不伪造百分比。

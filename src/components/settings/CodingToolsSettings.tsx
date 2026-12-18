@@ -168,7 +168,7 @@ export function CodingToolsSettingsTab() {
       setMessage(isApply ? t("codingTools.applied", "Applied") : t("codingTools.cleared", "Cleared"));
     } catch (e: any) {
       revert();
-      setError(t("codingTools.writeFailed", "Write failed") + ": " + String(e));
+      setError(t("codingTools.writeFailed", { err: String(e), defaultValue: "Couldn't write the config file: {{err}}. Check the file's permissions and try again" }));
     } finally {
       setBusy(false);
     }

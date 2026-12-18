@@ -68,7 +68,7 @@ export function KernelUpdateSection() {
     try {
       await fn();
     } catch (e) {
-      setActionErr(`${t("kernelUpdate.actionFailed", "Action failed")}: ${e}`);
+      setActionErr(t("kernelUpdate.actionFailed", { err: String(e), defaultValue: "Update action failed: {{err}}. Check that the kernel is running, then try again" }));
     } finally {
       setBusy(false);
     }

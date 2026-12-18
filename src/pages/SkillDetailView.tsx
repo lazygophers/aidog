@@ -43,13 +43,14 @@ export function SkillDetailView({ skill, onClose }: Props) {
   const [loadingList, setLoadingList] = useState(true);
   const [loadingFile, setLoadingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   const path = skill.installed_path;
 
   // 加载文件树，默认选 SKILL.md。
   useEffect(() => {
     if (!path) {
-      setError(t("skills.detail.loadFailed", { defaultValue: "Failed to load" }));
+      setError(t("skills.detail.noPath", { defaultValue: "This skill has no install path, so its files can't be read. Install it again." }));
       setLoadingList(false);
       return;
     }
@@ -72,7 +73,7 @@ export function SkillDetailView({ skill, onClose }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [path, t]);
+  }, [path, t, reloadTick]);
 
   // 选中文件变化 → 读内容。
   const loadFile = useCallback(
@@ -139,7 +140,7 @@ export function SkillDetailView({ skill, onClose }: Props) {
           </div>
 
           <div className="sk-view">
-            {error && <div className="wb-msg err" role="alert" style={{ marginTop: 0 }}>{t("skills.detail.readFailed", { defaultValue: "Failed to read" })}: {error}</div>}
+            {error && <div className="wb-msg err" role="alert" style={{ marginTop: 0 }}>{t("skills.detail.readFailed", { defaultValue: "Failed to read" })}: {error}{path && (<>{" "}<button type="button" className="wb-lnk" data-testid="skill-detail-retry" onClick={() => setReloadTick((n) => n + 1)}>{t("action.retry", "Retry")}</button></>)}</div>}
             {!error && loadingFile && <div className="ses-mut">…</div>}
             {!error && !loadingFile && content && selectedFile && (
               <>

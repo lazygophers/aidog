@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "../../test/render";
+import { fireEvent, render, screen, waitFor, testI18n } from "../../test/render";
 import type { ApiCallLog } from "../../services/api";
 
 const h = vi.hoisted(() => ({ callLog: vi.fn() }));
@@ -42,6 +42,17 @@ describe("ApiCallLogSection", () => {
     render(<ApiCallLogSection />);
     await waitFor(() => expect(screen.getByTestId("api-call-log")).toHaveAttribute("data-state", "error"));
     fireEvent.click(screen.getByTestId("api-call-log-refresh"));
+    await waitFor(() => expect(screen.getByTestId("api-call-log")).toHaveAttribute("data-state", "ready"));
+    expect(h.callLog).toHaveBeenCalledTimes(2);
+  });
+
+  it("加载失败：错误块带原因，点「重试」重新拉取", async () => {
+    testI18n.addResourceBundle("zh-Hans", "translation", { apiCallLog: { loadFailed: "LOAD {{err}}" } }, true, true);
+    h.callLog.mockRejectedValueOnce("net down").mockResolvedValueOnce([row(9)]);
+    render(<ApiCallLogSection />);
+    const err = await screen.findByTestId("api-call-log-error");
+    expect(err.textContent).toContain("LOAD net down");
+    fireEvent.click(screen.getByTestId("api-call-log-retry"));
     await waitFor(() => expect(screen.getByTestId("api-call-log")).toHaveAttribute("data-state", "ready"));
     expect(h.callLog).toHaveBeenCalledTimes(2);
   });

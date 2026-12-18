@@ -273,3 +273,14 @@ html, body {
   font-style: italic;
   padding: 4px 0;
 }
+.popover-retry {
+  font: inherit;
+  font-style: normal;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 4px 6px;
+  min-height: 24px;
+  cursor: pointer;
+  text-decoration: underline;
+}

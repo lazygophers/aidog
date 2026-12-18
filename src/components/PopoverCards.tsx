@@ -267,6 +267,24 @@ function trendTitle(item: PopoverItem, data: PopoverData, t: TFn): string {
   return t("popover.trendOverallTitle", "Overall Cost Trend");
 }
 
+/** 重试回调由 popover.tsx 提供（重拉 popover_data + 统计批量）；没有 Provider 时只显示原因。 */
+export const PopoverRetryContext = React.createContext<(() => void) | null>(null);
+
+function LoadFailed({ t }: { t: TFn }) {
+  const retry = React.useContext(PopoverRetryContext);
+  return (
+    <div className="popover-empty" data-testid="popover-load-failed">
+      {t("popover.trendLoadError", "Couldn't load data. The kernel may not be running.")}
+      {retry && (
+        <>
+          {" "}
+          <button type="button" className="popover-retry" data-testid="popover-load-retry" onClick={retry}>{t("action.retry", "Retry")}</button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function CostTrendCard({
   item,
   data,
@@ -295,7 +313,7 @@ export function CostTrendCard({
       {/* s: 无标题，仅迷你曲线；m/l: 标题；l: 额外汇总行 */}
       {size !== "s" && <div className="popover-stats-title">{trendTitle(item, data, t)}</div>}
       {failed ? (
-        <div className="popover-empty">{t("popover.trendLoadError", "Load failed")}</div>
+        <LoadFailed t={t} />
       ) : buckets === null ? (
         <div className="popover-empty">{t("common.loading", "Loading...")}</div>
       ) : buckets.length === 0 ? (
@@ -351,7 +369,7 @@ function PlatformShareCard({
     <div className={`popover-section pc-${size}`}>
       {size !== "s" && <div className="popover-stats-title">{t("popover.itemPlatformShare", "Platform share")}</div>}
       {failed ? (
-        <div className="popover-empty">{t("popover.trendLoadError", "Load failed")}</div>
+        <LoadFailed t={t} />
       ) : entries === null ? (
         <div className="popover-empty">{t("common.loading", "Loading...")}</div>
       ) : effective.length < 2 ? (
@@ -393,7 +411,7 @@ function HourHeatCard({
     <div className={`popover-section pc-${size}`}>
       {size !== "s" && <div className="popover-stats-title">{t("popover.itemHourHeat", "Today's activity")}</div>}
       {failed ? (
-        <div className="popover-empty">{t("popover.trendLoadError", "Load failed")}</div>
+        <LoadFailed t={t} />
       ) : buckets === null ? (
         <div className="popover-empty">{t("common.loading", "Loading...")}</div>
       ) : buckets.length === 0 ? (
@@ -451,7 +469,7 @@ function PlatformMetricCard({
     <div className={`popover-section pc-${size}`}>
       {size !== "s" && <div className="popover-stats-title">{platformMetricTitle(item, data, t)}</div>}
       {failed ? (
-        <div className="popover-empty">{t("popover.trendLoadError", "Load failed")}</div>
+        <LoadFailed t={t} />
       ) : overview === null ? (
         <div className="popover-empty">{t("common.loading", "Loading...")}</div>
       ) : (
@@ -507,7 +525,7 @@ function GroupCostCard({
     <div className={`popover-section pc-${size}`}>
       {size !== "s" && <div className="popover-stats-title">{t("popover.groupCostTitle", "{{name}} Cost", { name: groupName(item, groups, t) })}</div>}
       {failed ? (
-        <div className="popover-empty">{t("popover.trendLoadError", "Load failed")}</div>
+        <LoadFailed t={t} />
       ) : overview === null ? (
         <div className="popover-empty">{t("common.loading", "Loading...")}</div>
       ) : (
@@ -554,7 +572,7 @@ function GroupTokensCard({
     <div className={`popover-section pc-${size}`}>
       {size !== "s" && <div className="popover-stats-title">{t("popover.groupTokensTitle", "{{name}} Tokens Today", { name: groupName(item, groups, t) })}</div>}
       {failed ? (
-        <div className="popover-empty">{t("popover.trendLoadError", "Load failed")}</div>
+        <LoadFailed t={t} />
       ) : overview === null ? (
         <div className="popover-empty">{t("common.loading", "Loading...")}</div>
       ) : (
@@ -599,7 +617,7 @@ function GroupRequestsCard({
     <div className={`popover-section pc-${size}`}>
       {size !== "s" && <div className="popover-stats-title">{t("popover.groupRequestsTitle", "{{name}} Requests Today", { name: groupName(item, groups, t) })}</div>}
       {failed ? (
-        <div className="popover-empty">{t("popover.trendLoadError", "Load failed")}</div>
+        <LoadFailed t={t} />
       ) : overview === null ? (
         <div className="popover-empty">{t("common.loading", "Loading...")}</div>
       ) : (

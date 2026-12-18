@@ -246,7 +246,10 @@ export function Notifications({ onNavigate }: { onNavigate?: (id: string) => voi
             {loading ? (
               <div className="ins-empty">{t("status.loading", "Loading...")}</div>
             ) : items.length === 0 ? (
-              <div className="ins-empty">{t("notif.inboxEmpty", "No notifications")}</div>
+              <div className="ins-empty" data-testid="notif-empty">
+                {fSource || fSeverity || fTime ? t("notif.inboxEmptyFiltered", "Nothing matches these filters.") : t("notif.inboxEmpty", "No notifications")}
+                {(fSource || fSeverity || fTime) && (<>{" "}<button type="button" className="ins-chip" data-testid="notif-empty-clear" onClick={() => { setFSource(""); setFSeverity(""); setFTime(""); }}>{t("filter.clearAll", "Clear filters")}</button></>)}
+              </div>
             ) : (
               groups.map(g => (
                 <div key={g.key}>

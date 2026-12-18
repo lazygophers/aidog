@@ -1,14 +1,15 @@
 // PopoverCards 渲染全覆盖补遗：resolveColor / buildTrendQuery / collectStatsQueries 全分支、
 // renderGrid 网格、renderItem 全类型 × 全 size × loading/failed/data 三态。
 // 测试 i18n 回传 key 本身，断言用 key。
-import { describe, it, expect } from "vitest";
-import { render, screen } from "../test/render";
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "../test/render";
 import {
   resolveColor,
   buildTrendQuery,
   collectStatsQueries,
   renderItem,
   renderGrid,
+  PopoverRetryContext,
   type PopoverData,
   type PopoverStatsCtx,
 } from "./PopoverCards";
@@ -301,6 +302,18 @@ describe("renderItem: platform_metric / group 系列", () => {
       expect(screen.getByText("common.loading")).toBeTruthy();
       u3();
     }
+  });
+
+  it("加载失败：有重试回调时给「重试」按钮，点击触发重拉；无回调只显示原因", () => {
+    const retry = vi.fn();
+    const failed = renderItem(makeItem("cost_trend"), EMPTY_DATA, [], null, t, ctxFor("i-cost_trend", undefined, true));
+    const { unmount } = render(<>{failed}</>);
+    expect(screen.getByTestId("popover-load-failed")).toBeTruthy();
+    expect(screen.queryByTestId("popover-load-retry")).toBeNull();
+    unmount();
+    render(<PopoverRetryContext.Provider value={retry}>{failed}</PopoverRetryContext.Provider>);
+    fireEvent.click(screen.getByTestId("popover-load-retry"));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it("group_balance：detail 求和 / loading / 无组；s 尺寸无标题", () => {

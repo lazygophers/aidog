@@ -254,7 +254,10 @@ export function RequestLog() {
         {loading ? (
           <div className="ins-empty">{t("status.loading")}</div>
         ) : logs.length === 0 ? (
-          <div className="ins-empty">{t("requestLog.empty", "No request logs")}</div>
+          <div className="ins-empty" data-testid="request-log-empty">
+            {hasFilter ? t("requestLog.emptyFiltered", "Nothing matches these filters.") : t("requestLog.empty", "No request logs yet")}
+            {hasFilter && (<>{" "}<button type="button" className="ins-chip" data-testid="request-log-empty-clear" onClick={clearFilter}>{t("filter.clearAll", "Clear filters")}</button></>)}
+          </div>
         ) : (
           <>
             <TableWrap><table className="ins-lt">

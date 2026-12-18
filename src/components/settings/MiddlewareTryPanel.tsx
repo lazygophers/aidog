@@ -31,7 +31,7 @@ export function MiddlewareTryPanel() {
     try {
       setResult(await middlewareApi.tryRun(text));
     } catch (e) {
-      setError(`${t("middleware.try.failed", "Run failed")}: ${String(e)}`);
+      setError(t("middleware.try.failed", { err: String(e), defaultValue: "Run failed: {{err}}. Check the rule and the sample text, then run again" }));
     } finally {
       setRunning(false);
     }

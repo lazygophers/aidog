@@ -45,10 +45,14 @@ vi.mock("./services/api", () => ({
   statsApi: { queryBatch: (...a: unknown[]) => h.queryBatch(...a) },
   onProxyLogUpdated: (cb: () => void, ms?: number) => h.onProxyLogUpdated(cb, ms),
 }));
-vi.mock("./components/PopoverCards", () => ({
-  renderGrid: h.renderGrid,
-  collectStatsQueries: h.collectStatsQueries,
-}));
+vi.mock("./components/PopoverCards", async () => {
+  const React = await import("react");
+  return {
+    renderGrid: h.renderGrid,
+    collectStatsQueries: h.collectStatsQueries,
+    PopoverRetryContext: React.createContext<(() => void) | null>(null),
+  };
+});
 vi.mock("./locales", () => ({
   default: { changeLanguage: (...a: unknown[]) => h.changeLanguage(...a) },
   ensureLocaleLoaded: (...a: unknown[]) => h.ensureLocaleLoaded(...a),

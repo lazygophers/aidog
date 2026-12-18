@@ -356,7 +356,7 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
             <AlertDialogFooter>
               <AlertDialogCancel disabled={purging}>{t("action.cancel", "Cancel")}</AlertDialogCancel>
               <AlertDialogAction disabled={purging || previewLoading || !previewList || previewList.length === 0} onClick={onPurgeConfirm}>
-                {purging ? t("status.loading", "Loading...") : t("action.confirm", "Confirm")}
+                {purging ? t("status.loading", "Loading...") : t("platform.purgeConfirmAction", "Permanently delete platforms")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

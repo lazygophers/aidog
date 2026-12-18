@@ -1,7 +1,7 @@
 // Groups.test.tsx — GroupsEmbedded 列表→详情全链（复现 2026-10-27 用户报「点第 N 组详情，展示的是第一组」）。
 // 选择器锚稳定 testid；组名断言用 fixture 字面值（组名非 i18n 文案）。
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "../test/render";
+import { fireEvent, render, screen, waitFor, testI18n } from "../test/render";
 
 const plat = { id: 11, name: "P11", platform_type: "openai", base_url: "https://example.test", status: "enabled", enabled: true, models: {}, available_models: ["m1"], extra: "{}" };
 // 批量操作四流程（票 08）+ 平台列表刷新计数的可控 mock。
@@ -216,6 +216,8 @@ describe("GroupsEmbedded — 列表→详情全链", () => {
   });
 
   it("排序保存失败时显示错误", async () => {
+    // 测试用 i18n 没有译文表：补带 {{err}} 插值的一条，才能断言原因被带出来。
+    testI18n.addResourceBundle("zh-Hans", "translation", { group: { saveFailed: "SAVE {{err}}" } }, true, true);
     const onToast = vi.fn();
     vi.mocked(groupApi.reorder).mockRejectedValueOnce(new Error("isolated failure"));
     render(<GroupsEmbedded onToast={onToast} searchQuery="Work" />);
@@ -500,7 +502,7 @@ describe("批次 5 — 编辑分组视图（Settings → 保存 / 失败 / 取�
     const { onToast } = await openEditView();
     apiMocks.groupUpdate.mockRejectedValueOnce(new Error("save-boom"));
     fireEvent.click(screen.getByText("action.save"));
-    await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ ok: false, text: expect.stringContaining("group.saveFailed") })));
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ ok: false, text: expect.stringContaining("save-boom") })));
     expect(screen.getByText("action.save")).toBeTruthy(); // 仍在编辑视图
     fireEvent.click(screen.getAllByText("action.cancel").find(b => b.closest("button"))!);
     expect((await screen.findAllByTestId("group-section-menu")).length).toBe(12);
@@ -784,7 +786,7 @@ describe("批次 5 — 分组菜单（删除 / 默认 / 清理 / 一键测试）
     expect(await screen.findByText("platform.purgeDisabledActionUnassign")).toBeTruthy();
     // 零清理
     apiMocks.purgeDisabled.mockResolvedValueOnce({ deletedIds: [], unassignedIds: [] });
-    fireEvent.click(await screen.findByText("action.confirm"));
+    fireEvent.click(await screen.findByText("group.purgeConfirmAction"));
     await waitFor(() => expect(apiMocks.purgeDisabled).toHaveBeenCalledWith(1));
     await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ ok: true, text: "platform.purgeDisabledNone" })));
     // 有清理（delete 段也需要 preview 数据：默认 preview 只给 unassign，改 mock 覆盖 delete 段）
@@ -794,14 +796,14 @@ describe("批次 5 — 分组菜单（删除 / 默认 / 清理 / 一键测试）
     fireEvent.click(screen.getAllByTestId("group-section-menu")[0]);
     fireEvent.click(await screen.findByText("group.purgeDisabled"));
     expect(await screen.findByText("platform.purgeDisabledActionDelete")).toBeTruthy();
-    fireEvent.click(await screen.findByText("action.confirm"));
+    fireEvent.click(await screen.findByText("group.purgeConfirmAction"));
     await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ ok: true, text: expect.stringContaining("group.purgeDisabledDone") })));
     // 失败
     apiMocks.purgeDisabled.mockRejectedValueOnce(new Error("purge-boom"));
     fireEvent.pointerDown(screen.getAllByTestId("group-section-menu")[0], { button: 0, ctrlKey: false });
     fireEvent.click(screen.getAllByTestId("group-section-menu")[0]);
     fireEvent.click(await screen.findByText("group.purgeDisabled"));
-    fireEvent.click(await screen.findByText("action.confirm"));
+    fireEvent.click(await screen.findByText("group.purgeConfirmAction"));
     await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ ok: false, text: expect.stringContaining("group.purgeDisabled") })));
   });
 

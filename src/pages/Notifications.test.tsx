@@ -135,6 +135,18 @@ describe("投递记录", () => {
 });
 
 describe("筛选三轴", () => {
+  it("筛选后没有通知：显示「筛选下没有」并给清除按钮，点后恢复全量查询", async () => {
+    render(<Notifications />);
+    await waitFor(() => expect(m.listInbox).toHaveBeenCalled());
+    expect(screen.queryByTestId("notif-empty-clear")).toBeNull();
+    fireEvent.click(screen.getByTestId("notif-source-hook"));
+    await waitFor(() => expect(screen.getByTestId("notif-empty-clear")).toBeTruthy());
+    expect(screen.getByTestId("notif-empty").textContent).toContain("notif.inboxEmptyFiltered");
+    fireEvent.click(screen.getByTestId("notif-empty-clear"));
+    await waitFor(() => expect(m.listInbox).toHaveBeenLastCalledWith(200, { source: undefined, severity: undefined, sinceMs: undefined }));
+    await waitFor(() => expect(screen.queryByTestId("notif-empty-clear")).toBeNull());
+  });
+
   it("源/级别筛选透传；时间窗 24h/7d 传 sinceMs", async () => {
     render(<Notifications />);
     await waitFor(() => expect(m.listInbox).toHaveBeenCalled());

@@ -605,7 +605,7 @@ export const GroupListItem = memo(function GroupListItem({
                 try { await onPurgeDisabled(group.id); } finally { setPurging(false); setPurgeConfirmOpen(false); }
               }}
             >
-              {purging ? t("status.loading", "Loading...") : t("action.confirm", "Confirm")}
+              {purging ? t("status.loading", "Loading...") : t("group.purgeConfirmAction", "Remove these platforms")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

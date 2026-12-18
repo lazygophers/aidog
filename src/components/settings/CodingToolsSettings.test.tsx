@@ -2,7 +2,10 @@
 // 渲染真组件覆盖 effect 加载分支与 runCommit 全部分支（乐观翻转/回滚/错误态）。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "../../test/render";
+import { fireEvent, render, screen, waitFor, within, testI18n } from "../../test/render";
+
+// 测试用 i18n 没有译文表：补带 {{err}} 插值的一条，才能断言原因被带出来。
+testI18n.addResourceBundle("zh-Hans", "translation", { codingTools: { writeFailed: "WRITE {{err}}" } }, true, true);
 
 const h = vi.hoisted(() => ({
   ctsGet: vi.fn(),

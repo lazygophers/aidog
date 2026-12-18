@@ -86,9 +86,19 @@ describe("SkillDetailView 失败与空态", () => {
     expect(screen.getByText(/boom/)).toBeTruthy();
   });
 
-  it("无 installed_path → 直接落 loadFailed，不发请求", () => {
+  it("文件树加载失败：错误块带原因和「重试」，点击后重新拉取并恢复", async () => {
+    api.detail.mockRejectedValueOnce(new Error("disk gone"));
+    render(<SkillDetailView skill={skill()} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("skill-detail-retry")).toBeTruthy());
+    expect(document.body.textContent).toContain("disk gone");
+    fireEvent.click(screen.getByTestId("skill-detail-retry"));
+    await waitFor(() => expect(api.detail).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId("skill-detail-retry")).toBeNull());
+  });
+
+  it("无 installed_path → 直接落 noPath，不发请求", () => {
     render(<SkillDetailView skill={skill({ installed_path: "" })} onClose={() => {}} />);
-    expect(document.body.textContent).toContain("skills.detail.loadFailed");
+    expect(document.body.textContent).toContain("skills.detail.noPath");
     expect(api.detail).not.toHaveBeenCalled();
     expect(screen.getByText("skills.detail.empty")).toBeTruthy();
   });

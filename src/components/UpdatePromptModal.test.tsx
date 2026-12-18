@@ -2,7 +2,7 @@
 // download/install mocks 手动驱动状态，不连接真实更新服务。
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent } from "@testing-library/react";
-import { render, screen } from "../test/render";
+import { render, screen, testI18n } from "../test/render";
 import { UpdatePromptModal } from "./UpdatePromptModal";
 
 const downloadMock = vi.fn();
@@ -90,11 +90,12 @@ describe("UpdatePromptModal — 更新进度", () => {
   });
 
   it("下载失败：显示原因，不安装，稍后可关闭", async () => {
+    testI18n.addResourceBundle("zh-Hans", "translation", { updater: { updateFailed: "UPDATE {{err}}" } }, true, true);
     downloadMock.mockRejectedValue(new Error("download failed"));
     render(<UpdatePromptModal update={update} onClose={onClose} />);
     fireEvent.click(screen.getByTestId("update-start"));
     const err = await screen.findByTestId("update-error");
-    expect(err.textContent).toContain("updater.updateFailed");
+    expect(err.textContent).toContain("UPDATE");
     expect(err.textContent).toContain("download failed");
     expect(installMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("update-later"));
@@ -108,7 +109,7 @@ describe("UpdatePromptModal — 更新进度", () => {
     fireEvent.click(screen.getByTestId("update-start"));
     fireEvent.click(await screen.findByTestId("update-restart"));
     const err = await screen.findByTestId("update-error");
-    expect(err.textContent).toContain("updater.updateFailed");
+    expect(err.textContent).toContain("UPDATE");
     expect(err.textContent).toContain("install failed");
     expect(onClose).not.toHaveBeenCalled();
   });

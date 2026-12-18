@@ -269,6 +269,17 @@ describe("Stats 渲染：trend tab / Overview / 筛选", () => {
     expect(document.body.textContent).toContain("stats.fineGranBadge");
   });
 
+  it("筛选下没有数据：空态给清除筛选，点后筛选从查询里去掉", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    api.query.mockReset();
+    api.query.mockRejectedValue(new Error("none"));
+    render(<Stats initialFilter={{ groupKey: "gk" }} />);
+    await waitFor(() => expect(screen.getByTestId("stats-empty").textContent).toContain("stats.noDataFiltered"));
+    fireEvent.click(screen.getByTestId("stats-empty-clear"));
+    await waitFor(() => expect(api.query.mock.calls.at(-1)![0].filter_group).not.toBe("gk"));
+    err.mockRestore();
+  });
+
   it("查询失败 → console.error + 无数据空态", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     api.query.mockReset();

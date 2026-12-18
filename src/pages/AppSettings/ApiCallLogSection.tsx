@@ -10,14 +10,16 @@ export function ApiCallLogSection({ refreshKey = 0 }: { refreshKey?: number }) {
   const { t } = useTranslation();
   const [rows, setRows] = useState<ApiCallLog[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [failMsg, setFailMsg] = useState("");
 
   const load = useCallback(() => {
     setFailed(false);
     kernelApi
       .callLog(100)
       .then(setRows)
-      .catch(() => {
+      .catch((e) => {
         setRows([]);
+        setFailMsg(String(e));
         setFailed(true);
       });
   }, []);
@@ -35,7 +37,12 @@ export function ApiCallLogSection({ refreshKey = 0 }: { refreshKey?: number }) {
       extra={{ "data-state": state }}
       right={<Button type="button" size="sm" variant="outline" data-testid="api-call-log-refresh" onClick={load}>{t("apiCallLog.refresh")}</Button>}
     >
-      {failed && <div className="st-empty" data-testid="api-call-log-error">{t("apiCallLog.loadFailed")}</div>}
+      {failed && (
+        <div className="st-empty" data-testid="api-call-log-error">
+          {t("apiCallLog.loadFailed", { err: failMsg })}{" "}
+          <Button type="button" size="sm" variant="outline" data-testid="api-call-log-retry" onClick={load}>{t("action.retry", "Retry")}</Button>
+        </div>
+      )}
       {state === "empty" && <div className="st-empty" data-testid="api-call-log-empty">{t("apiCallLog.empty")}</div>}
       {state === "ready" && rows && (
         <div className="st-tw">

@@ -318,6 +318,9 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
   const [filterCodingPlan, setFilterCodingPlan] = useState(false);
   // 客户端筛选（issue #66）：多选，空数组 = 全部；选项来自后端窗口内实际出现的客户端码
   const [filterClients, setFilterClients] = useState<string[]>([]);
+  // 空态区分「从没有数据」与「被筛选掉」：任一筛选生效时给「清除筛选」。
+  const statsFiltered = !!(filterGroup || filterModel || filterPlatform || filterCodingPlan || filterClients.length > 0);
+  const clearStatsFilters = () => { setFilterGroup(""); setFilterModel(""); setFilterPlatform(""); setFilterCodingPlan(false); setFilterClients([]); };
   const [groups, setGroups] = useState<GroupDetail[]>([]);
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   // 协议搜索词（registry name 全 locale + keywords）：平台筛选下拉跨语言搜索用
@@ -1161,7 +1164,10 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
           ) : null}
         </>
       ) : (
-        <div className="ins-empty">{t("stats.noData", "No data available")}</div>
+        <div className="ins-empty" data-testid="stats-empty">
+          {statsFiltered ? t("stats.noDataFiltered", "Nothing matches these filters.") : t("stats.noData", "No data available")}
+          {statsFiltered && (<>{" "}<button type="button" className="ins-chip" data-testid="stats-empty-clear" onClick={clearStatsFilters}>{t("filter.clearAll", "Clear filters")}</button></>)}
+        </div>
       )}
       {notice && <FloatNotice message={notice.text} tone={notice.tone} onClose={closeNotice} />}
     </InsightPage>

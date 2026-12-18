@@ -520,7 +520,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
           return next;
         });
       }
-      setToast({ text: `${t("platform.deleteFail", "Delete failed")}`, ok: false });
+      setToast({ text: t("platform.deleteFail", { err: String(e), defaultValue: "Couldn't delete: {{err}}. Refresh the list and try again" }), ok: false });
       setTimeout(() => setToast(null), 3000);
     }
   };
@@ -547,7 +547,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
       console.error(e);
       // 失败回滚该 item 到原状态 + 报错。
       setPlatforms(prev => prev.map(x => x.id === p.id ? p : x));
-      setToast({ text: `${p.name}: ${t("platform.toggleFail", "Toggle failed")}`, ok: false });
+      setToast({ text: t("platform.toggleFail", { name: p.name, err: String(e), defaultValue: "Couldn't change {{name}}: {{err}}. It was set back." }), ok: false });
       setTimeout(() => setToast(null), 3000);
     }
   };

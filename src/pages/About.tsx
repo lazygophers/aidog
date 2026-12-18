@@ -134,7 +134,7 @@ export function About() {
         console.warn("checkUpdates failed:", e);
       });
     } catch (e) {
-      setCliErr(`${t("about.localEnv.checkFailed", "Check failed")}: ${e}`);
+      setCliErr(t("about.localEnv.checkFailed", { err: String(e), defaultValue: "Check failed: {{err}}. Try again in a moment" }));
     } finally {
       setCliBusy("");
     }
@@ -150,7 +150,7 @@ export function About() {
       setCliMsg(t("about.localEnv.installSuccess", "{{tool}} installed successfully", { tool }));
       await handleCliCheck();
     } catch (e) {
-      setCliErr(`${t("about.localEnv.installFailed", "Install failed")}: ${e}`);
+      setCliErr(t("about.localEnv.installFailed", { err: String(e), defaultValue: "Install failed: {{err}}. Check your network and try again" }));
     } finally {
       setCliBusy("");
       setCliPendingTool(null);
