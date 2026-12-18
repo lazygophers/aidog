@@ -359,6 +359,7 @@ export const ENV_VAR_DEFS: EnvVarDef[] = [
 
   // ── Feature Toggles ──
   { key: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", label: "Disable Nonessential Traffic", description: "Disable auto-update, feedback, error reporting, telemetry", type: "boolean", group: "toggles" },
+  { key: "CLAUDE_CODE_AUTO_MODE_SERVER", label: "Auto Mode Server Classifier", description: "Set 0 to run auto mode safety review on the client via the gateway instead of the server-side classifier", type: "boolean", group: "toggles" },
   { key: "DISABLE_TELEMETRY", label: "Disable Telemetry", description: "Opt out of telemetry", type: "boolean", group: "toggles" },
   { key: "CLAUDE_CODE_ENABLE_TELEMETRY", label: "Enable OpenTelemetry", description: "Enable OTEL data collection", type: "boolean", group: "toggles" },
   { key: "DISABLE_ERROR_REPORTING", label: "Disable Error Reporting", type: "boolean", group: "toggles" },

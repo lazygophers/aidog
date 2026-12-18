@@ -322,6 +322,8 @@
   "env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "تعطيل تعليمات Git",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "تعطيل حركة المرور غير الأساسية",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC.desc": "تعطيل التحديث التلقائي والملاحظات والإبلاغ عن الأخطاء والقياس عن بُعد",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER": "مصنّف الخادم لوضع Auto",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER.desc": "اضبطه على 0 لتشغيل مراجعة الأمان لوضع Auto على العميل عبر البوابة بدلاً من مصنّف الخادم",
   "env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "تعطيل عنوان الطرفية",
   "env.CLAUDE_CODE_DISABLE_THINKING": "تعطيل التفكير",
   "env.CLAUDE_CODE_DISABLE_THINKING.desc": "فرض تعطيل التفكير الموسع",

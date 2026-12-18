@@ -322,6 +322,8 @@
   "env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "Git 指示を無効化",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "非必須トラフィックを無効化",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC.desc": "自動更新、フィードバック、エラーレポート、テレメトリを無効化",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER": "Auto モードのサーバー側判定",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER.desc": "0 にすると Auto モードの安全審査をサーバー側分類器ではなくクライアントからゲートウェイ経由で実行",
   "env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "ターミナルタイトルを無効化",
   "env.CLAUDE_CODE_DISABLE_THINKING": "思考を無効化",
   "env.CLAUDE_CODE_DISABLE_THINKING.desc": "拡張思考を強制無効化",

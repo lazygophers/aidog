@@ -322,6 +322,8 @@
   "env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "Disable Git Instructions",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "Disable Non-essential Traffic",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC.desc": "Disable auto-update, feedback, error reporting, telemetry",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER": "Auto Mode Server Classifier",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER.desc": "Set 0 to run auto mode safety review on the client via the gateway instead of the server-side classifier",
   "env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "Disable Terminal Title",
   "env.CLAUDE_CODE_DISABLE_THINKING": "Disable Thinking",
   "env.CLAUDE_CODE_DISABLE_THINKING.desc": "Force disable extended thinking",

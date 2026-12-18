@@ -322,6 +322,8 @@
   "env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "Отключить инструкции Git",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "Отключить необязательный трафик",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC.desc": "Отключить автообновление, обратную связь, отчёты об ошибках, телеметрию",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER": "Серверный классификатор режима Auto",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER.desc": "0 — проверка безопасности режима Auto выполняется на клиенте через шлюз, а не серверным классификатором",
   "env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "Отключить заголовок терминала",
   "env.CLAUDE_CODE_DISABLE_THINKING": "Отключить мышление",
   "env.CLAUDE_CODE_DISABLE_THINKING.desc": "Принудительно отключить расширенное мышление",

@@ -322,6 +322,8 @@
   "env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "禁用 Git 说明",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "禁用非必要流量",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC.desc": "禁用自动更新、反馈、错误报告、遥测",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER": "Auto 模式服务端审查",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER.desc": "设为 0 时，auto 模式的安全审查改由客户端经网关发出，不走服务端分类器",
   "env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "禁用终端标题",
   "env.CLAUDE_CODE_DISABLE_THINKING": "禁用思考",
   "env.CLAUDE_CODE_DISABLE_THINKING.desc": "强制禁用扩展思考",

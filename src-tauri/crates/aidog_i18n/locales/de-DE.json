@@ -322,6 +322,8 @@
   "env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "Git-Anweisungen deaktivieren",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "Nicht essenziellen Traffic deaktivieren",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC.desc": "Auto-Update, Feedback, Fehlerberichte, Telemetrie deaktivieren",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER": "Server-Klassifikator für Auto-Modus",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER.desc": "Auf 0 setzen, damit die Sicherheitsprüfung des Auto-Modus clientseitig über das Gateway statt über den Server-Klassifikator läuft",
   "env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "Terminaltitel deaktivieren",
   "env.CLAUDE_CODE_DISABLE_THINKING": "Denken deaktivieren",
   "env.CLAUDE_CODE_DISABLE_THINKING.desc": "Erweitertes Denken deaktivieren erzwingen",

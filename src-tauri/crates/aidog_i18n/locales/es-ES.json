@@ -322,6 +322,8 @@
   "env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": "Desactivar instrucciones de Git",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "Desactivar tráfico no esencial",
   "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC.desc": "Desactivar actualización automática, feedback, reporte de errores, telemetría",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER": "Clasificador del servidor del modo Auto",
+  "env.CLAUDE_CODE_AUTO_MODE_SERVER.desc": "Pon 0 para ejecutar la revisión de seguridad del modo Auto en el cliente a través de la puerta de enlace en lugar del clasificador del servidor",
   "env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "Desactivar título de terminal",
   "env.CLAUDE_CODE_DISABLE_THINKING": "Desactivar pensamiento",
   "env.CLAUDE_CODE_DISABLE_THINKING.desc": "Forzar desactivación del pensamiento extendido",
