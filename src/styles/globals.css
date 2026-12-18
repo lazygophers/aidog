@@ -1481,7 +1481,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     font-size: 14px;
     font-weight: 600;
     background: var(--warn-bg);
-    color: var(--warn);
+    color: color-mix(in srgb, var(--warn) 70%, var(--foreground));
     border-radius: var(--radius-pill);
     padding: 0 6px;
     line-height: 18px;

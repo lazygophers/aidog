@@ -169,6 +169,16 @@ const openMore = () => {
   fireEvent.click(trigger);
 };
 
+describe("页头主次按钮（批次 3 F5）", () => {
+  it("页头只有一个主按钮：添加平台为主，添加分组为次（outline）", () => {
+    render(<PlatformListView s={makeState()} cardService={cards()} openCreateGroupRef={{ current: vi.fn() }} />);
+    const header = screen.getByTestId("platforms-header");
+    expect(screen.getByTestId("platforms-add-platform").getAttribute("data-variant")).toBe("primary");
+    expect(screen.getByTestId("platforms-add-group").getAttribute("data-variant")).toBe("secondary");
+    expect(header.querySelectorAll("[data-variant='primary']").length).toBe(1);
+  });
+});
+
 describe("页头与基础渲染", () => {
   it("页头：分段、添加分组/添加平台、「…」菜单里的搜索与清理失效", async () => {
     const s = makeState();

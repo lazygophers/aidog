@@ -124,10 +124,11 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
               </button>
             ))}
           </span>
-          <Button variant="outline" onClick={() => { resetForm(); setShowForm(true); }} style={{ borderRadius: 10, height: 34 }}>
+          {/* 页头只留一个主按钮：添加平台（分组内的成员来源）；添加分组降为次 */}
+          <Button data-testid="platforms-add-platform" data-variant="primary" onClick={() => { resetForm(); setShowForm(true); }} style={{ borderRadius: 10, height: 34 }}>
             + {t("platform.add")}
           </Button>
-          <Button onClick={() => openCreateGroupRef.current?.()} style={{ borderRadius: 10, height: 34 }}>
+          <Button variant="outline" data-testid="platforms-add-group" data-variant="secondary" onClick={() => openCreateGroupRef.current?.()} style={{ borderRadius: 10, height: 34 }}>
             + {t("group.add", "Add Group")}
           </Button>
           <DropdownMenu>
