@@ -159,7 +159,7 @@ export function PlatformEditForm({ s }: { s: PlatformsState }) {
         <Button variant="ghost" className="pe-back" onClick={resetForm}>
           ‹ {t("nav.platforms", "Groups & platforms")}
         </Button>
-        <div className="pe-title" style={{ gap: 12, paddingInline: 8, minWidth: 140 }}>
+        <div className="pe-title">
           {editing && <ProtocolLogo protocol={editing.platform_type} size={30} />}
           <h2>{editing ? t("platform.edit.title", "Edit platform · {{name}}", { name: editing.name }) : t("platform.add")}</h2>
           {editing && (

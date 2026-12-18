@@ -1,14 +1,14 @@
 /* 平台编辑全页（J2c）：粘顶标题栏 + 左侧分区导航 + 右侧分区表单。
    滚动容器是 App.tsx 的页面区（padding 24px 28px）：标题栏用负外边距铺满并在该容器内 sticky。 */
 @layer components {
-  .pe { --pe-hh: 68px; display: flex; flex-direction: column; width: 100%; }
+  .pe { --pe-hh: 68px; --pe-select-h: 32px; display: flex; flex-direction: column; width: 100%; }
   .pe-h {
     position: sticky; top: -24px; z-index: 20; box-sizing: border-box; height: var(--pe-hh);
     margin: -24px -28px 0; padding: 0 28px; display: flex; align-items: center; gap: 14px;
     background: var(--background); border-bottom: 1px solid var(--border);
   }
   .pe-back { padding: 4px 8px; font-size: 14px; flex: none; color: var(--text-secondary); }
-  .pe-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  .pe-title { flex: 1; min-width: 140px; display: flex; align-items: center; gap: 12px; padding-inline: 8px; }
   .pe-title h2 {
     margin: 0; font-family: var(--font-display, inherit); font-size: 20px; font-weight: 650; line-height: 1.2;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
@@ -38,6 +38,13 @@
   .pe-sec:first-child { border-top: 0; padding-top: 18px; }
   .pe-sec:last-of-type { min-height: calc(100vh - 150px); }
   .pe-sec h3 { margin: 0; font-family: var(--font-display, inherit); font-size: 20px; font-weight: 650; }
+  .pe-sec > h3 + .pe-sec-body { margin-top: 16px; }
+  /* 协议下拉（SearchableProtocolSelect，自绘）与节假日日历（Radix Select）：同宽、同高、同款箭头。内联样式只能用 !important 覆盖。 */
+  .pe-fields [data-testid="pe-field-holiday"] [role="combobox"] { width: 100% !important; height: var(--pe-select-h) !important; }
+  .pe-fields [data-testid="pe-field-holiday"] > div { flex-wrap: nowrap; }
+  .pe-fields [data-testid="pe-field-protocol"] .input { height: var(--pe-select-h); box-sizing: border-box; }
+  .pe-fields [data-testid="pe-field-protocol"] .input > span:last-child { font-size: 0 !important; display: inline-flex; align-items: center; justify-content: center; width: 16px; }
+  .pe-fields [data-testid="pe-field-protocol"] .input > span:last-child::before { content: ""; width: 6px; height: 6px; border-inline-end: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); opacity: .6; }
   .pe-sec-desc { margin: 4px 0 16px; font-size: 14px; color: var(--text-tertiary); line-height: 1.5; }
   .pe-sec-body { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
   .pe-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
