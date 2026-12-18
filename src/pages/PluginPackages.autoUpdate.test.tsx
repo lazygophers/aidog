@@ -1,4 +1,4 @@
-// 插件页：每个市场来源的包一个自动更新开关（缺省关）；内置与侧载包没有开关。
+// 插件页：市场、官方目录与内置来源的包各一个自动更新开关；侧载包没有开关。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, testI18n, waitFor } from "../test/render";
 
@@ -31,12 +31,12 @@ beforeEach(() => {
 });
 
 describe("PluginPackages 逐包自动更新开关", () => {
-  it("只有市场来源的包有开关；开着的包显示开，其余缺省关", async () => {
+  it("市场、官方目录与内置包有开关，侧载包没有；开着的包显示开，其余显示关", async () => {
     render(<PluginPackages />);
     const cat = await screen.findByTestId("pkg-auto-update-cat");
     await waitFor(() => expect(cat.getAttribute("data-state")).toBe("checked"));
     expect(screen.getByTestId("pkg-auto-update-mkt").getAttribute("data-state")).toBe("unchecked");
-    expect(screen.queryByTestId("pkg-auto-update-bi")).toBeNull();
+    expect(screen.getByTestId("pkg-auto-update-bi").getAttribute("data-state")).toBe("unchecked");
     expect(screen.queryByTestId("pkg-auto-update-side")).toBeNull();
   });
 
