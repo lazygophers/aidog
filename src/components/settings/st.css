@@ -21,7 +21,7 @@
 .st-nav .qs input::placeholder{color:var(--muted-foreground)}
 .st-nav .gl{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:none;cursor:pointer;text-align:start;font-family:inherit;font-size:14px;font-weight:600;letter-spacing:.08em;color:var(--st-tx3);padding:10px 10px 3px}
 .st-nav .gl:hover{color:var(--foreground)}
-.st-nav .gl::after{content:"";width:6px;height:6px;border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform var(--dur-fast,.15s) var(--ease,ease)}
+.st-nav .gl::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform var(--dur-fast,.15s) var(--ease,ease)}
 .st-nav .gl[data-state="closed"]::after{transform:rotate(-45deg)}
 [dir="rtl"] .st-nav .gl[data-state="closed"]::after{transform:rotate(135deg)}
 .st-nav .gb[hidden]{display:none}
