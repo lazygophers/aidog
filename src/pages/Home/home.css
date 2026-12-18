@@ -28,7 +28,19 @@
 .hm-ro .v u{text-decoration:none;font-size:14px;font-weight:500;color:var(--muted-foreground)}
 .hm-ro .v i{font-style:normal;font-size:14px;font-weight:600;color:var(--ok);margin-inline-start:4px}
 .hm-ro .v i.dn{color:var(--err)}.hm-ro .v i.nt{color:var(--muted-foreground);font-weight:500}
-@container (max-width: 820px){.hm-hero{grid-template-columns:minmax(0,1fr)}.hm-ro{min-width:0}}
+@container (max-width: 820px){
+  .hm-hero{grid-template-columns:minmax(0,1fr)}
+  .hm-ro{min-width:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .hm-ro>div{padding:8px 12px}
+  .hm-ro>div:nth-child(n+2){border-inline-start:1px solid var(--hm-line)}
+  .hm-ro>div:nth-child(n+3){border-top:0}
+}
+@container (max-width: 560px){
+  .hm-ro{grid-template-columns:1fr 1fr}
+  .hm-ro>div:nth-child(n+2){border-inline-start:0}
+  .hm-ro>div:nth-child(2n){border-inline-start:1px solid var(--hm-line)}
+  .hm-ro>div:nth-child(n+3){border-top:1px solid var(--hm-line)}
+}
 
 .hm-sec{border-top:1px solid var(--hm-line);padding:14px 0}
 .hm-sec-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
@@ -54,16 +66,31 @@
   .hm-two>div:last-child{padding-inline-start:0;border-inline-start:0;border-top:1px solid var(--hm-line);padding-top:18px}
 }
 
+/* 流向图行与最近请求行：容器 ≤1200px 时改单列，额度 + 花费面板移到流向图下方并排（≤640px 再竖排），避免图被挤到横向滚动、右列裁切。 */
+@container (max-width: 1200px){
+  .hm-two.flow,.hm-two.recent{grid-template-columns:minmax(0,1fr)}
+  .hm-two.flow>div:first-child,.hm-two.recent>div:first-child{padding-inline-end:0;padding-bottom:18px}
+  .hm-two.flow>div:last-child,.hm-two.recent>div:last-child{padding-inline-start:0;border-inline-start:0;border-top:1px solid var(--hm-line);padding-top:18px}
+  .hm-two.flow>div:first-child{min-height:340px}
+  .hm-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+  .hm-side>.hm-spend{padding-top:0;border-top:0}
+}
+@container (max-width: 640px){
+  .hm-side{grid-template-columns:minmax(0,1fr);gap:16px}
+  .hm-side>.hm-spend{padding-top:16px;border-top:1px solid var(--hm-line)}
+}
+
 .hm-quota{display:flex;align-items:center;gap:22px}
 .hm-rings{flex-shrink:0;width:84px;height:84px}
 .hm-rings circle{transition:stroke-dashoffset .9s var(--ease-enter)}
 .hm-legend{flex:1;min-width:0;display:grid;gap:6px}
-.hm-legend>div{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px;transition:background .15s;border-radius:var(--radius-sm)}
+.hm-legend>div{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;gap:8px;align-items:center;font-size:14px;transition:background .15s;border-radius:var(--radius-sm)}
 .hm-legend>div:hover{background:var(--accent-subtle)}
 .hm-legend i{width:10px;height:10px;border-radius:3px;display:block}
 .hm-legend .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hm-legend .n em{font-style:normal;color:var(--muted-foreground);margin-inline-start:6px}
 .hm-legend .pc{font-weight:600;font-variant-numeric:tabular-nums}
+.hm-legend .rm{color:var(--muted-foreground);font-variant-numeric:tabular-nums;white-space:nowrap}
 
 .hm-spend .big{font-family:var(--font-display);font-weight:600;font-size:32px;line-height:1.15;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .hm-spend .sb{color:var(--muted-foreground);font-size:14px;margin-top:2px}
@@ -82,7 +109,7 @@
 .hm-tbl tbody tr:hover td{background:var(--accent-subtle)}
 .hm-tbl tbody tr:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .hm-tbl .mono{font-family:var(--font-mono)}
-.hm-tbl .c-time{width:84px}.hm-tbl .c-cl{width:104px}.hm-tbl .c-st{width:64px}.hm-tbl .c-lat{width:108px;text-align:end}
+.hm-tbl .c-time{width:84px}.hm-tbl .c-cl{width:104px}.hm-tbl .c-gr{width:190px}.hm-tbl .c-st{width:64px}.hm-tbl .c-lat{width:108px;text-align:end}
 .hm-tbl th.c-lat,.hm-tbl td.c-lat{padding-inline-end:0}
 .hm-tbl .chip{font-family:var(--font-mono);padding:1px 8px;border-radius:var(--radius-sm);display:inline-block}
 .hm-tbl .gs{display:inline-block;width:8px;height:8px;border-radius:2px;margin-inline-end:7px}

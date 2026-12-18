@@ -448,7 +448,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
                         onKeyDown={e => { if (e.key === "Enter") onNavigate("logs", { logId: r.id }); }}>
                         <td className="c-time mono">{formatClockTime(ms)}</td>
                         <td className="c-cl">{r.client ? clientLabel(t, r.client) : "-"}</td>
-                        <td className="c-gr" title={gk}><i className="gs" style={{ background: groupColor(r.group_key) }} />{gk}</td>
+                        <td className="c-gr" data-testid="home-recent-group" title={gk}><i className="gs" style={{ background: groupColor(r.group_key) }} />{gk}</td>
                         <td title={platName.get(r.platform_id) ?? `#${r.platform_id}`}>{platName.get(r.platform_id) ?? `#${r.platform_id}`}</td>
                         <td className="mono" title={model}>{model}</td>
                         <td className="c-st"><span className="chip" data-testid="home-recent-status" title={r.status_code === 429 ? t("logs.blockedRateLimit", "Rate limited") : r.status_code === 499 ? t("logs.statusInterrupted", "Interrupted") : undefined} style={{ color: chip.fg, background: chip.bg }}>{r.status_code}</span></td>

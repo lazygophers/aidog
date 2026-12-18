@@ -780,6 +780,7 @@
   "home.quota": "クォータ",
   "home.quotaSub": "使用割合",
   "home.quotaUnused": "未使用",
+  "home.quotaRemain": "残り {{pct}}",
   "home.quotaLeft": "残り {{v}}",
   "home.budget": "予算",
   "home.budgetUsed": "使用 {{pct}}",

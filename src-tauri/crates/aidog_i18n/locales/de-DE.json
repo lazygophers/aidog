@@ -780,6 +780,7 @@
   "home.quota": "Kontingent",
   "home.quotaSub": "Verbrauchsanteil",
   "home.quotaUnused": "Ungenutzt",
+  "home.quotaRemain": "{{pct}} übrig",
   "home.quotaLeft": "{{v}} übrig",
   "home.budget": "Budget",
   "home.budgetUsed": "{{pct}} verbraucht",

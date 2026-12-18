@@ -164,6 +164,13 @@ describe("Home 渲染", () => {
 describe("Home · 开始使用清单", () => {
   beforeEach(() => localStorage.clear());
 
+  it("最近请求分组列带全名 title（列宽不够截断时仍可读）", async () => {
+    spyAll();
+    render(<Home onNavigate={vi.fn()} />);
+    await waitFor(() => expect(screen.getAllByTestId("home-recent-group").length).toBeGreaterThan(0));
+    expect(screen.getAllByTestId("home-recent-group")[0].getAttribute("title")).toBe("grp");
+  });
+
   it("新装：无平台 / 无分组 / 无请求 → 显示三步清单，最近请求给出说明文案", async () => {
     vi.spyOn(platformApi, "list").mockResolvedValue([]);
     vi.spyOn(groupApi, "list").mockResolvedValue([]);

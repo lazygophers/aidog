@@ -16,6 +16,9 @@ const COLORS = ["var(--hm-purple)", "var(--chart-3)", "var(--chart-1)"];
 const R = [40, 31, 22];
 const SW = 8;
 
+/** 剩余百分比 = 100 − 已显示的已用百分比（不足 1% 按 1% 计，与图例「<1%」一致），夹在 [0, 100]。 */
+const remainPct = (pct: number) => Math.max(0, 100 - (pct > 0 && pct < 1 ? 1 : Math.round(pct)));
+
 export function QuotaRings({ items }: { items: QuotaRingItem[] }) {
   // 首帧环为空，下一帧补间到目标值（入场填充动画）
   const { t } = useTranslation();
@@ -48,6 +51,7 @@ export function QuotaRings({ items }: { items: QuotaRingItem[] }) {
             <i style={{ background: COLORS[i % COLORS.length] }} />
             <span className="n">{it.name}<em>{it.window}</em></span>
             <span className="pc" dir={it.pct > 0 ? "ltr" : undefined} data-testid="home-quota-pct" data-state={it.pct > 0 ? "used" : "unused"}>{it.pct <= 0 ? t("home.quotaUnused", "Unused") : it.pct < 1 ? "<1%" : `${Math.round(it.pct)}%`}</span>
+            <span className="rm" data-testid="home-quota-remain" data-value={remainPct(it.pct)}>{t("home.quotaRemain", { pct: `${remainPct(it.pct)}%` })}</span>
           </div>
         ))}
       </div>

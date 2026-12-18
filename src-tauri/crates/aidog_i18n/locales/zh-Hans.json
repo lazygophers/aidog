@@ -780,6 +780,7 @@
   "home.quota": "额度",
   "home.quotaSub": "已用比例",
   "home.quotaUnused": "未使用",
+  "home.quotaRemain": "剩余 {{pct}}",
   "home.quotaLeft": "剩 {{v}}",
   "home.budget": "预算",
   "home.budgetUsed": "已用 {{pct}}",

@@ -780,6 +780,7 @@
   "home.quota": "Квота",
   "home.quotaSub": "Доля использования",
   "home.quotaUnused": "Не используется",
+  "home.quotaRemain": "осталось {{pct}}",
   "home.quotaLeft": "осталось {{v}}",
   "home.budget": "Бюджет",
   "home.budgetUsed": "использовано {{pct}}",

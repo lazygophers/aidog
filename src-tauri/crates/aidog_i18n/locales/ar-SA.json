@@ -780,6 +780,7 @@
   "home.quota": "الحصة",
   "home.quotaSub": "نسبة الاستخدام",
   "home.quotaUnused": "غير مستخدم",
+  "home.quotaRemain": "المتبقي {{pct}}",
   "home.quotaLeft": "المتبقي {{v}}",
   "home.budget": "الميزانية",
   "home.budgetUsed": "مستخدم {{pct}}",

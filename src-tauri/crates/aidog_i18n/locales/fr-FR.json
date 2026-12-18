@@ -780,6 +780,7 @@
   "home.quota": "Quota",
   "home.quotaSub": "Part utilisée",
   "home.quotaUnused": "Inutilisé",
+  "home.quotaRemain": "{{pct}} restant",
   "home.quotaLeft": "{{v}} restant",
   "home.budget": "Budget",
   "home.budgetUsed": "{{pct}} utilisé",
