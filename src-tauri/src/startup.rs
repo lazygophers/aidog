@@ -206,6 +206,7 @@ pub fn run() {
             aidog_core::proxy_cmd::ui_data::daily_budget_get,
             aidog_core::proxy_cmd::ui_data::daily_budget_set,
             aidog_core::proxy_cmd::ui_data::quota_overview,
+            aidog_core::proxy_cmd::ui_data::platform_live_all,
             aidog_core::proxy_cmd::ui_data::alerts_summary,
             aidog_core::proxy_cmd::ui_data::proxy_log_count_by_status,
             aidog_core::proxy_cmd::ui_data::proxy_log_distinct_clients,

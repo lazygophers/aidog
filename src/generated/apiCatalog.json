@@ -2323,6 +2323,15 @@
       "returns": "Vec<Platform>"
     },
     {
+      "name": "platform_live_all",
+      "category": "proxy",
+      "kind": "readonly",
+      "exportsSecret": false,
+      "desktopOnly": false,
+      "params": [],
+      "returns": "Vec<PlatformLiveItem>"
+    },
+    {
       "name": "platform_magpie_quota_names",
       "category": "platform",
       "kind": "readonly",

@@ -146,3 +146,49 @@ async fn alerts_summary_covers_each_kind() {
     assert!((q.value - 0.95).abs() < 1e-9, "已用比例 {}", q.value);
     assert_eq!(q.until_ms, now + 3_600_000);
 }
+
+/// 平台行实时数据（批量）：每个平台恒有一项；健康 / 额度窗口水位 / 限频占用各自与单平台命令同口径。
+#[tokio::test]
+async fn platform_live_all_returns_one_item_per_platform() {
+    let (db, _dir) = three_file_db().await;
+    let now = 1_700_000_000_000i64;
+    let plain = insert_test_platform(&db, "plain").await;
+    let brk = insert_test_platform(&db, "brk").await;
+    let quota = insert_test_platform(&db, "quota").await;
+    upsert_platform_health_state(
+        &db,
+        PlatformHealthStateRow {
+            platform_id: brk as i64,
+            breaker_state: "open".into(),
+            breaker_until_ms: now + 60_000,
+            breaker_fails: 2,
+            breaker_last_fail_ms: now,
+            quota_cooldown_until_ms: now + 30_000,
+            quota_verdict_until_ms: 0,
+            auth_cooldown_until_ms: 0,
+            balance_cooldown_until_ms: 0,
+            last_connect_fail_ms: 0,
+            updated_at: now,
+        },
+    )
+    .await
+    .unwrap();
+    set_extra(&db, quota, r#"{"quota_windows":[{"window":3600,"budget_count":20}]}"#).await;
+    put_usage(&db, quota, "3600|count|20", now, 5.0).await;
+
+    let rows = compute_platform_live_all(&db, now).await.unwrap();
+    assert_eq!(rows.len(), 3, "每个平台一项");
+    let by = |id: u64| rows.iter().find(|r| r.platform_id == id).unwrap();
+    assert!(!by(plain).health.breaker_open && by(plain).windows.is_empty());
+    assert!(by(brk).health.breaker_open);
+    assert_eq!((by(brk).health.breaker_fails, by(brk).health.quota_cooldown_secs), (2, 30));
+    assert_eq!(by(quota).windows.len(), 1);
+    assert!((by(quota).windows[0].remaining_ratio - 0.75).abs() < 1e-9);
+    // 与单平台命令同口径
+    let single = compute_platform_health_detail_for_test(&db, brk, now).await;
+    assert_eq!(single.quota_cooldown_secs, by(brk).health.quota_cooldown_secs);
+}
+
+async fn compute_platform_health_detail_for_test(db: &Db, id: u64, now: i64) -> PlatformHealthDetail {
+    crate::proxy_cmd::proxy_log::compute_platform_health_detail(db, id, now).await.unwrap()
+}

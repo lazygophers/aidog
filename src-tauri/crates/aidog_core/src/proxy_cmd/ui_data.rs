@@ -129,6 +129,45 @@ pub async fn quota_overview() -> Result<Vec<PlatformQuotaOverviewItem>, String> 
 }
 }
 
+// ── 平台行实时数据（批量） ──
+
+/// 全部平台的健康 / 额度窗口水位 / 限频占用，一次取齐（平台列表行共用，取代每行三个 RPC）。now_ms 可注入。
+pub async fn compute_platform_live_all(db: &Db, now_ms: i64) -> Result<Vec<PlatformLiveItem>, String> {
+    let platforms = aidog_db::list_platforms(db).await?;
+    let ids: Vec<u64> = platforms.iter().map(|p| p.id).collect();
+    let mut usage = gateway::quota_window::load_usage(db, &ids).await;
+    let mut out = Vec::with_capacity(platforms.len());
+    for p in &platforms {
+        let health = super::proxy_log::compute_platform_health_detail(db, p.id, now_ms).await?;
+        let windows_cfg = parse_quota_windows(&p.extra);
+        let mut u = usage.remove(&p.id).unwrap_or_default();
+        u.sort_by(|a, b| a.window_key.cmp(&b.window_key));
+        let windows = gateway::quota_window::water_levels(&windows_cfg, &u, now_ms)
+            .into_iter()
+            .map(|l| PlatformQuotaWindowLevel {
+                key: l.key,
+                dimension: l.dimension.into(),
+                reset_mode: l.reset_mode.into(),
+                used: l.used,
+                budget: l.budget,
+                remaining_ratio: l.remaining_ratio,
+                resets_at_ms: l.resets_at_ms,
+            })
+            .collect();
+        let occupancy = super::proxy_log::compute_platform_rate_occupancy(p.id, now_ms);
+        out.push(PlatformLiveItem { platform_id: p.id, health, windows, occupancy });
+    }
+    Ok(out)
+}
+
+crate::tauri_command! {
+/// 平台列表行实时数据（批量）：全部平台的健康明细 / 额度窗口水位 / 限频占用，替代逐平台调
+/// `platform_health_detail` / `platform_quota_window_levels` / `platform_rate_occupancy`。只读。
+pub async fn platform_live_all() -> Result<Vec<PlatformLiveItem>, String> {
+    compute_platform_live_all(aidog_ctx::db(), chrono::Utc::now().timestamp_millis()).await
+}
+}
+
 // ── A1 提醒汇总 ──
 
 /// 额度窗口剩余比例 <= 该值计入「额度将尽」提醒。

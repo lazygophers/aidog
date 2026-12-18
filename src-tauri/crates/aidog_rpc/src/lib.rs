@@ -235,6 +235,7 @@ rpc_routes! {
     readonly aidog_core::proxy_cmd::ui_data::daily_budget_get,
     mutating aidog_core::proxy_cmd::ui_data::daily_budget_set,
     readonly aidog_core::proxy_cmd::ui_data::quota_overview,
+    readonly aidog_core::proxy_cmd::ui_data::platform_live_all,
     readonly aidog_core::proxy_cmd::ui_data::alerts_summary,
     readonly aidog_core::proxy_cmd::ui_data::proxy_log_count_by_status,
     readonly aidog_core::proxy_cmd::ui_data::proxy_log_distinct_clients,

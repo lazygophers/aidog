@@ -1,6 +1,6 @@
 //! 界面数据源补齐（T0a）：提醒汇总 / 额度总览 / 代理状态明细 / 日志状态计数 / 错误按状态码分布。
 
-use super::PlatformQuotaWindowLevel;
+use super::{PlatformHealthDetail, PlatformQuotaWindowLevel, PlatformRateOccupancy};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -39,6 +39,18 @@ pub struct PlatformQuotaOverviewItem {
     pub platform_id: u64,
     pub platform_name: String,
     pub tightest: PlatformQuotaWindowLevel,
+}
+
+/// 平台行实时数据（`platform_live_all`）：一次返回全部平台的健康明细 / 额度窗口水位 / 限频占用，
+/// 取代平台列表每行各调三个 RPC（N+1）。每个平台恒有一项；无额度窗口 / 无限频计数 = 空数组。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../../src/services/api/types/generated/")]
+pub struct PlatformLiveItem {
+    #[ts(type = "number")]
+    pub platform_id: u64,
+    pub health: PlatformHealthDetail,
+    pub windows: Vec<PlatformQuotaWindowLevel>,
+    pub occupancy: Vec<PlatformRateOccupancy>,
 }
 
 /// 代理状态明细（`proxy_status_detail`）。旧命令 `proxy_status`（bool）保持不变。
