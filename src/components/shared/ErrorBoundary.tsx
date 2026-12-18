@@ -35,14 +35,14 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.error) return this.props.children;
     const detail = `${String(this.state.error)}\n${this.state.info?.componentStack ?? ""}`;
     return (
-      <div role="alert" style={{ maxWidth: 720, margin: "48px auto", padding: "24px", borderRadius: 10, border: "1px solid var(--color-danger, #D14B4B)", display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ fontSize: 16, fontWeight: 600, color: "var(--color-danger, #D14B4B)" }}>
+      <div role="alert" style={{ maxWidth: 720, margin: "48px auto", padding: "24px", borderRadius: 10, border: "1px solid var(--color-danger)", display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ fontSize: 15, fontWeight: 600, color: "var(--color-danger)" }}>
           {i18n.t("errorBoundary.title")}
         </div>
         <div style={{ fontSize: 14, color: "var(--text-secondary, #888)" }}>
           {i18n.t("errorBoundary.hint")}
         </div>
-        <pre data-testid="error-boundary-detail" style={{ margin: 0, padding: 12, borderRadius: 7, background: "var(--bg-elevated)", fontSize: 14, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 320, overflow: "auto" }}>
+        <pre data-testid="error-boundary-detail" style={{ margin: 0, padding: 12, borderRadius: 6, background: "var(--bg-elevated)", fontSize: 14, whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 320, overflow: "auto" }}>
           {detail}
         </pre>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

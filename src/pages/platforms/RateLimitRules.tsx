@@ -186,7 +186,7 @@ export function RateLimitRulesList({ rules, onChange, modelOptions, protocol, pl
                 <Input data-testid={`rl-rule-${i}-tpm`} type="number" min={0} value={r.tpm} placeholder="TPM" onChange={e => upd(i, { tpm: e.target.value })} style={numStyle} />
               </div>
               {err && (
-                <span role="alert" data-testid={`rl-rule-${i}-error`} data-state={err} style={{ fontSize: 14, color: "var(--destructive, #c0392b)" }}>{errText(err)}</span>
+                <span role="alert" data-testid={`rl-rule-${i}-error`} data-state={err} style={{ fontSize: 14, color: "var(--color-danger)" }}>{errText(err)}</span>
               )}
             </div>
           );

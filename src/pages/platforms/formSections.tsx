@@ -127,7 +127,7 @@ export function ProxyEnabledSection({ enabled, onChange, t }: { enabled: boolean
 const C = {
   /** 分区头图标瓦片 */
   tile: (color: string): React.CSSProperties => ({
-    width: 30, height: 30, borderRadius: 9, flex: "none", fontSize: 14, fontWeight: 600,
+    width: 30, height: 30, borderRadius: 10, flex: "none", fontSize: 14, fontWeight: 600,
     display: "flex", alignItems: "center", justifyContent: "center",
     color, background: `color-mix(in srgb, ${color} 12%, transparent)`,
     border: `1px solid color-mix(in srgb, ${color} 32%, transparent)`,
@@ -1861,28 +1861,28 @@ export function RateLimitsSection({ draft, patch, protocol, modelOptions, platfo
           <span style={labelStyle}>{t("platform.rateLimits.concurrency", "Concurrency (in-flight)")}</span>
           <Input id="rl-concurrency" type="number" min={0} value={rl.concurrency ?? ""} onChange={e => upd("concurrency", e.target.value)}
             className="aidog-bignum"
-            style={{ ...inputStyle, flex: 1, minWidth: 60, height: "auto", fontSize: 17, fontWeight: 300, border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, background: "transparent" }}
+            style={{ ...inputStyle, flex: 1, minWidth: 60, height: "auto", fontSize: 18.5, fontWeight: 300, border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, background: "transparent" }}
             placeholder="—" />
         </label>
         <label className="aidog-cell" style={{ display: "flex", alignItems: "baseline", gap: 8, ...C.row }}>
           <span style={labelStyle}>{t("platform.rateLimits.rpm", "RPM (req/min)")}</span>
           <Input id="rl-rpm" type="number" min={0} value={rl.rpm} onChange={e => upd("rpm", e.target.value)}
             className="aidog-bignum"
-            style={{ ...inputStyle, flex: 1, minWidth: 60, height: "auto", fontSize: 17, fontWeight: 300, border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, background: "transparent" }}
+            style={{ ...inputStyle, flex: 1, minWidth: 60, height: "auto", fontSize: 18.5, fontWeight: 300, border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, background: "transparent" }}
             placeholder="—" />
         </label>
         <label className="aidog-cell" style={{ display: "flex", alignItems: "baseline", gap: 8, ...C.row }}>
           <span style={labelStyle}>{t("platform.rateLimits.rps", "Calls per second (RPS)")}</span>
           <Input id="rl-rps" type="number" min={1} step={1} value={rl.rps ?? ""} onChange={e => upd("rps", e.target.value)}
             className="aidog-bignum"
-            style={{ ...inputStyle, flex: 1, minWidth: 60, height: "auto", fontSize: 17, fontWeight: 300, border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, background: "transparent" }}
+            style={{ ...inputStyle, flex: 1, minWidth: 60, height: "auto", fontSize: 18.5, fontWeight: 300, border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, background: "transparent" }}
             placeholder="—" />
         </label>
         <label className="aidog-cell" style={{ display: "flex", alignItems: "baseline", gap: 8, ...C.row }}>
           <span style={labelStyle}>{t("platform.rateLimits.tpm", "TPM (tokens/min)")}</span>
           <Input id="rl-tpm" type="number" min={0} value={rl.tpm} onChange={e => upd("tpm", e.target.value)}
             className="aidog-bignum"
-            style={{ ...inputStyle, flex: 1, minWidth: 60, height: "auto", fontSize: 17, fontWeight: 300, border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, background: "transparent" }}
+            style={{ ...inputStyle, flex: 1, minWidth: 60, height: "auto", fontSize: 18.5, fontWeight: 300, border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, background: "transparent" }}
             placeholder="—" />
         </label>
       </div>
@@ -2074,7 +2074,7 @@ export function ClientWhitelistSection({ vocab, draft, patch, t }: {
                 style={{ flex: 1, minWidth: 110, fontFamily: "var(--font-mono, monospace)", fontSize: 14, height: 28 }}
               />
               {err && (
-                <span style={{ fontSize: 14, color: "var(--danger, #c0392b)" }}>
+                <span style={{ fontSize: 14, color: "var(--color-danger)" }}>
                   {err === "empty"
                     ? t("platform.client_ua_rule_err_empty", "Must not be empty")
                     : t("platform.client_ua_rule_err_regex", "Invalid regex")}

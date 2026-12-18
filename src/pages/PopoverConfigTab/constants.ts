@@ -62,7 +62,7 @@ export const MAX_COLS = 3;
 /** 颜色编辑预设（follow + 3 预设；custom 走 hex input）。 */
 export const COLOR_PRESETS: { mode: "follow" | "preset"; value: string; css: string }[] = [
   { mode: "follow", value: "", css: "var(--text-primary)" },
-  { mode: "preset", value: "red", css: "var(--color-danger, #ff3b30)" },
+  { mode: "preset", value: "red", css: "var(--color-danger)" },
   { mode: "preset", value: "green", css: "#32d74b" },
   { mode: "preset", value: "orange", css: "var(--color-warning, #ff9500)" },
 ];

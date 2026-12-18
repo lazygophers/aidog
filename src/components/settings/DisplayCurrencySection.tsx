@@ -90,7 +90,7 @@ export function DisplayCurrencySection() {
                       style={{ width: 120 }}
                     />
                     {errors[r.code] && (
-                      <div data-testid={`currency-error-${r.code}`} style={{ color: "var(--destructive, #d33)" }}>
+                      <div data-testid={`currency-error-${r.code}`} style={{ color: "var(--color-danger)" }}>
                         {t("displayCurrency.invalidRate")}
                       </div>
                     )}
@@ -110,7 +110,7 @@ export function DisplayCurrencySection() {
         </table>
       </div>
       <StRow title={t("displayCurrency.save")} desc={saved ? t("displayCurrency.saved") : undefined}>
-        {saveError && <span data-testid="currency-save-error" style={{ fontSize: 14, color: "var(--destructive, #d33)" }}>{saveError}</span>}
+        {saveError && <span data-testid="currency-save-error" style={{ fontSize: 14, color: "var(--color-danger)" }}>{saveError}</span>}
         <Button data-testid="currency-save" size="sm" onClick={save}>{t("displayCurrency.save")}</Button>
       </StRow>
     </StSec>

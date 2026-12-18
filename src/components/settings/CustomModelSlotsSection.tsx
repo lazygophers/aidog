@@ -118,11 +118,11 @@ export function CustomModelSlotsSection() {
         <Button size="sm" data-testid="slot-add" onClick={add}>{t("customSlots.add")}</Button>
       </StRow>
       {error && (
-        <div data-testid="slot-error" data-state={error} style={{ fontSize: 14, color: "var(--destructive, #d33)" }}>
+        <div data-testid="slot-error" data-state={error} style={{ fontSize: 14, color: "var(--color-danger)" }}>
           {errorLabel(error)}
         </div>
       )}
-      {saveError && <div data-testid="slot-save-error" style={{ fontSize: 14, color: "var(--destructive, #d33)" }}>{saveError}</div>}
+      {saveError && <div data-testid="slot-save-error" style={{ fontSize: 14, color: "var(--color-danger)" }}>{saveError}</div>}
       <AlertDialog open={pending !== null} onOpenChange={(o) => { if (!o) setPending(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>

@@ -36,7 +36,7 @@ function StatCard(props: { big: React.ReactNode; label: string; delt?: React.Rea
       <div style={{ fontSize: 28, fontWeight: 600, letterSpacing: "-.5px", fontVariantNumeric: "tabular-nums" }}>{props.big}</div>
       <div style={{ fontSize: 14, color: "var(--text-tertiary)", marginTop: 2 }}>{props.label}</div>
       {props.delt != null && (
-        <div style={{ fontSize: 14, marginTop: 4, color: props.deltUp ? "var(--color-success, #1F9D61)" : "var(--color-danger, #D14B4B)" }}>{props.delt}</div>
+        <div style={{ fontSize: 14, marginTop: 4, color: props.deltUp ? "var(--color-success, #1F9D61)" : "var(--color-danger)" }}>{props.delt}</div>
       )}
       {props.children}
     </div>
