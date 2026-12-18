@@ -12,7 +12,7 @@
 .ses-head .r,.ses-row .r{text-align:end;justify-self:end}
 .ses-item{border-bottom:1px solid var(--border)}
 .ses-row{min-height:54px;padding-block:8px;cursor:pointer;font-size:14px;outline:0}
-.ses-row{transition:background-color .15s}
+.ses-row{transition:background-color var(--dur-fast) var(--ease)}
 .ses-row:hover,.ses-item[data-state="open"]>.ses-row{background:var(--secondary)}
 .ses-row:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
 .ses-ti{min-width:0}
@@ -30,7 +30,7 @@
 .ses-num bdi{display:block;overflow:hidden;text-overflow:ellipsis}
 .ses-cost{font-weight:600;font-variant-numeric:tabular-nums}
 .ses-go{display:inline-flex;align-items:center;gap:10px;justify-content:flex-end}
-.ses-go .chev{transition:transform .15s;color:var(--muted-foreground)}
+.ses-go .chev{transition:transform var(--dur-fast) var(--ease);color:var(--muted-foreground)}
 .ses-item[data-state="open"] .chev{transform:rotate(180deg)}
 .ses-spark{width:120px;height:24px;color:var(--accent);display:block}
 .ses-panel{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:0 32px;padding:6px 0 18px}
@@ -68,3 +68,4 @@
  .ses-panel>.rt{padding-top:14px}
  .ses-cli span{display:none}
 }
+@media (prefers-reduced-motion:reduce){.ses-st.run i{animation:none}.ses-go .chev{transition:none}}

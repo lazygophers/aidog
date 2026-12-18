@@ -38,3 +38,4 @@
 .sk-view .fm,.sk-dlg .sk-hd .path{direction:ltr;text-align:start;unicode-bidi:plaintext}
 .sk-view pre,.sk-view code{direction:ltr;text-align:left;unicode-bidi:plaintext}
 [dir="rtl"] .sk-dlg .sk-hd .path,[dir="rtl"] .sk-view .fm{text-align:right}
+@media (prefers-reduced-motion:reduce){.sk-busy i{animation-duration:2.4s}}

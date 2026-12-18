@@ -155,6 +155,10 @@
   --radius-pill: 99px;
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-enter: cubic-bezier(.2, .7, .2, 1);
+  /* 动效时长三档：悬停/反馈 fast、状态切换 base、入场与数据条 slow */
+  --dur-fast: 150ms;
+  --dur-base: 250ms;
+  --dur-slow: 500ms;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -208,7 +212,7 @@ body,
 
 body {
   background: var(--bg-base);
-  transition: background 400ms ease, color 400ms ease;
+  transition: background var(--dur-slow) var(--ease), color var(--dur-slow) var(--ease);
 }
 
 /* ponytail: bgShimmer 32s 背景微动层(body::before)已删——空闲态无条件常驻动画，
@@ -259,17 +263,17 @@ body {
 }
 
 .animate-fade-in {
-  animation: fadeIn 350ms var(--ease) both;
+  animation: fadeIn var(--dur-slow) var(--ease) both;
 }
 
 .animate-slide-in {
-  animation: slideInLeft 300ms var(--ease) both;
+  animation: slideInLeft var(--dur-base) var(--ease) both;
 }
 
 /* 一次性入场 fadeIn，时长按原内联 style 取值归类，供替换内联 animation 用 */
-.animate-fade-in-fast { animation: fadeIn 120ms ease both; }
-.animate-fade-in-150 { animation: fadeIn 150ms ease both; }
-.animate-fade-in-200 { animation: fadeIn 200ms ease both; }
+.animate-fade-in-fast { animation: fadeIn var(--dur-fast) var(--ease) both; }
+.animate-fade-in-150 { animation: fadeIn var(--dur-fast) var(--ease) both; }
+.animate-fade-in-200 { animation: fadeIn var(--dur-base) var(--ease) both; }
 
 /* 加载态旋转 spinner（原多处内联 animation: spin ...） */
 .spin {
@@ -295,7 +299,7 @@ body {
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  transition: all 250ms var(--ease);
+  transition: all var(--dur-base) var(--ease);
 }
 
 .glass:hover {
@@ -309,7 +313,7 @@ body {
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  transition: all 250ms var(--ease);
+  transition: all var(--dur-base) var(--ease);
 }
 
 .glass-surface:hover {
@@ -403,7 +407,7 @@ body {
   /* ponytail: backdrop-filter 已删 —— background 是 var(--bg-glass)=var(--card) 全不透明色
      (globals.css:89, oklch 无 alpha)，blur 无可见对象，纯合成层开销无视觉收益。见
      .skein/task/frontend-compositing-purge/research/backdrop-audit.md */
-  transition: all 200ms var(--ease);
+  transition: all var(--dur-base) var(--ease);
   user-select: none;
   outline: none;
   white-space: nowrap;
@@ -480,7 +484,7 @@ input[type="checkbox"] {
   font-family: inherit;
   outline: none;
   /* ponytail: backdrop-filter 已删，理由同 .btn（见上，globals.css:292 注释） */
-  transition: all 200ms var(--ease);
+  transition: all var(--dur-base) var(--ease);
   width: 100%;
 }
 
@@ -551,7 +555,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   background: var(--bg-glass);
   border: 1px solid var(--border);
   cursor: pointer;
-  transition: all 250ms var(--ease);
+  transition: all var(--dur-base) var(--ease);
   flex-shrink: 0;
 }
 
@@ -569,7 +573,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   height: 16px;
   border-radius: 50%;
   background: #fff;
-  transition: transform 250ms var(--ease);
+  transition: transform var(--dur-base) var(--ease);
   box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.35);
 }
 
@@ -633,7 +637,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   background: var(--bg-floating);
   /* ponytail: backdrop-filter 已删，理由同 .glass-elevated（见上，globals.css:231 注释） */
   box-shadow: var(--shadow-lg);
-  animation: fadeIn 300ms ease both;
+  animation: fadeIn var(--dur-base) var(--ease) both;
 }
 
 /* ── Card List Item ── */
@@ -643,8 +647,8 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  transition: all 200ms var(--ease);
-  animation: fadeIn 350ms var(--ease) both;
+  transition: all var(--dur-base) var(--ease);
+  animation: fadeIn var(--dur-slow) var(--ease) both;
 }
 
 .card-item:hover {
@@ -660,7 +664,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   cursor: grab;
   color: var(--text-tertiary);
   opacity: 0;
-  transition: opacity 200ms ease, color 150ms ease, background 150ms ease;
+  transition: opacity var(--dur-base) var(--ease), color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
   border-radius: var(--radius-md) 0 0 var(--radius-md);
   touch-action: none;
   user-select: none;
@@ -706,7 +710,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   gap: 6px;
   margin: 3px 0;
   padding: 0 12px;
-  animation: insertionLineIn 200ms ease both;
+  animation: insertionLineIn var(--dur-base) var(--ease) both;
 }
 .insertion-line::before {
   content: '';
@@ -992,7 +996,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
     #e8c547
   );
   opacity: 0;
-  transition: opacity 250ms ease;
+  transition: opacity var(--dur-base) var(--ease);
   pointer-events: none;
 }
 
@@ -1019,7 +1023,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.4);
   transform: scale(0);
-  animation: rippleOut 600ms var(--ease);
+  animation: rippleOut var(--dur-slow) var(--ease);
   pointer-events: none;
 }
 :root[data-mode="dark"] .ripple-wave { background: rgba(255, 255, 255, 0.18); }
@@ -1029,8 +1033,8 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 .reveal {
   opacity: 0;
   transform: translateY(20px);
-  transition: opacity 600ms var(--ease),
-    transform 600ms var(--ease);
+  transition: opacity var(--dur-slow) var(--ease),
+    transform var(--dur-slow) var(--ease);
 }
 .reveal.in { opacity: 1; transform: none; }
 
@@ -1048,7 +1052,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   padding: 7px 11px;
   cursor: pointer;
   font-family: inherit;
-  transition: border-color 0.15s ease;
+  transition: border-color var(--dur-fast) var(--ease);
 }
 .cmd-kb:hover { border-color: var(--accent-edge); }
 .cmd-kb .k {
@@ -1062,8 +1066,8 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 
 /* hover 浮起 */
 .hover-lift {
-  transition: transform 250ms var(--ease),
-    box-shadow 250ms var(--ease);
+  transition: transform var(--dur-base) var(--ease),
+    box-shadow var(--dur-base) var(--ease);
 }
 .hover-lift:hover { transform: translateY(-2px); }
 
@@ -1096,7 +1100,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
 }
 .g3-bar-fill {
   transform-origin: left center;
-  animation: g3-fill 600ms var(--ease);
+  animation: g3-fill var(--dur-slow) var(--ease);
 }
 
 /* ─── 定位上下文（必须 @layer components，禁裸写）────────────────────────────
@@ -1164,16 +1168,16 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   @keyframes aidog-rise {
     from { opacity: 0; transform: translateY(9px); }
   }
-  .aidog-anim-pop { animation: aidog-pop .35s var(--ease-enter) both; }
-  .aidog-anim-rise { animation: aidog-rise .45s var(--ease-enter) backwards; }
+  .aidog-anim-pop { animation: aidog-pop var(--dur-slow) var(--ease-enter) both; }
+  .aidog-anim-rise { animation: aidog-rise var(--dur-slow) var(--ease-enter) backwards; }
   /* 稿 5 barfill：余额条入场 0→N 宽 */
   @keyframes aidog-barfill { from { width: 0; } }
-  .aidog-barfill { animation: aidog-barfill .7s var(--ease-enter) backwards; }
+  .aidog-barfill { animation: aidog-barfill var(--dur-slow) var(--ease-enter) backwards; }
   /* 稿 5 .handle：行拖拽把手 hover 浮现（.row:hover 时 .85） */
-  .aidog-dragfade { opacity: 0; transition: opacity .15s; }
+  .aidog-dragfade { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
   .aidog-row-hover:hover .aidog-dragfade { opacity: .85; }
   /* 稿 5 .search:focus-within 紫晕 */
-  .aidog-search { transition: border-color .15s, box-shadow .15s; }
+  .aidog-search { transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
   .aidog-search:hover { border-color: color-mix(in srgb, var(--foreground) 15%, var(--border)); }
   .aidog-search:focus-within {
     border-color: var(--primary);
@@ -1184,13 +1188,13 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   .aidog-anim-rise:nth-child(3) { animation-delay: .12s; }
   .aidog-anim-rise:nth-child(4) { animation-delay: .18s; }
 
-  .aidog-rowcard { transition: border-color .2s; }
+  .aidog-rowcard { transition: border-color var(--dur-base) var(--ease); }
   .aidog-rowcard:hover {
     border-color: color-mix(in srgb, var(--primary) 35%, transparent);
   }
 
   /* 限频区 RPM/TPM 大数字格 hover（3-限频区.html .cell:hover）；独立于 .aidog-rowcard（后者被测试当行卡计数器） */
-  .aidog-cell { transition: border-color .2s; }
+  .aidog-cell { transition: border-color var(--dur-base) var(--ease); }
   .aidog-cell:hover {
     border-color: color-mix(in srgb, var(--primary) 35%, transparent);
   }
@@ -1210,14 +1214,14 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   .aidog-addbtn {
     font-size: 14px; padding: 5px 12px; border-radius: var(--radius-sm);
     border: 1px dashed var(--border); background: none; color: var(--text-secondary);
-    cursor: pointer; width: fit-content; transition: all .2s;
+    cursor: pointer; width: fit-content; transition: all var(--dur-base) var(--ease);
   }
   .aidog-addbtn:hover {
     border-color: var(--primary); color: var(--primary);
     background: color-mix(in srgb, var(--primary) 6%, transparent);
   }
 
-  .aidog-stepper-val { transition: border-color .15s, box-shadow .15s; }
+  .aidog-stepper-val { transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
   .aidog-stepper-val:hover {
     border-color: var(--primary);
     box-shadow: 0 0 10px -4px var(--primary);
@@ -1236,7 +1240,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
     backdrop-filter: blur(20px) saturate(1.4);
     border: 1px solid var(--border); border-radius: var(--radius-md);
     box-shadow: 0 16px 40px -12px rgba(9, 10, 12, .18);
-    animation: aidog-pop .18s ease-out;
+    animation: aidog-pop var(--dur-fast) var(--ease);
   }
   :root[data-mode="dark"] .aidog-tpop { box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .5); }
   .aidog-tpop-col {
@@ -1256,7 +1260,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   .aidog-dashed-add {
     border: 1px dashed var(--border);
     color: var(--text-secondary);
-    transition: border-color .2s, color .2s, background .2s;
+    transition: border-color var(--dur-base) var(--ease), color var(--dur-base) var(--ease), background var(--dur-base) var(--ease);
   }
   .aidog-dashed-add:hover {
     border-color: var(--primary);
@@ -1348,7 +1352,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
     display: inline-flex; align-items: center; gap: 7px;
     border: 1px solid var(--input); background: var(--card); border-radius: var(--radius);
     padding: 5px 12px 5px 9px; font-size: 14px; color: var(--foreground);
-    cursor: pointer; transition: .15s; user-select: none; font-family: inherit;
+    cursor: pointer; transition: var(--dur-fast) var(--ease); user-select: none; font-family: inherit;
   }
   .tray-chip:hover { border-color: var(--primary); color: var(--accent); background: var(--accent-subtle); }
   .tray-chip:active { transform: scale(.96); }
@@ -1375,7 +1379,7 @@ input[type="week"]::-webkit-calendar-picker-indicator {
   }
   .model-chip .model-chip-remove {
     opacity: 0;
-    transition: opacity 0.12s;
+    transition: opacity var(--dur-fast) var(--ease);
   }
   .model-chip:hover .model-chip-remove,
   .model-chip:focus-within .model-chip-remove {
@@ -1460,7 +1464,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     text-align: start;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color 140ms ease, color 140ms ease;
+    transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
   .g3-item:hover { background: var(--secondary); color: var(--foreground); }
   .g3-item[data-state="active"] { background: var(--accent-subtle); color: var(--accent); font-weight: 600; }
@@ -1500,7 +1504,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     color: var(--text-tertiary);
     cursor: pointer;
   }
-  .g3-ghead svg { margin-inline-start: auto; width: 14px; height: 14px; transition: transform 200ms; }
+  .g3-ghead svg { margin-inline-start: auto; width: 14px; height: 14px; transition: transform var(--dur-base) var(--ease); }
   .g3-ghead[aria-expanded="false"] svg { transform: rotate(-90deg); }
   .g3-fold {
     display: grid;
@@ -1553,7 +1557,7 @@ button[style*="color-scheme: unset"]:focus-visible {
     color: var(--text-secondary);
     white-space: nowrap;
     cursor: pointer;
-    transition: color 140ms ease;
+    transition: color var(--dur-fast) var(--ease);
   }
   .g3-pill:hover { color: var(--foreground); }
   .g3-pill svg { width: 15px; height: 15px; flex: none; }
@@ -1570,4 +1574,15 @@ button[style*="color-scheme: unset"]:focus-visible {
     padding: 0 5px;
   }
   .g3-pill-static { cursor: default; }
+}
+
+/* ── 减少动效：入场、流光、脉冲等装饰动画关闭；spin 保留旋转（忙碌指示）但放慢 ── */
+@media (prefers-reduced-motion: reduce) {
+  body { transition: none; }
+  .skeleton, .proxy-status-glow, .flow-border:hover::after, .progress-fill.striped,
+  .animate-fade-in, .animate-slide-in, .animate-fade-in-fast, .animate-fade-in-150, .animate-fade-in-200,
+  .toast, .card-item, .insertion-line, .ripple-wave, .g3-bar-fill,
+  .aidog-anim-pop, .aidog-anim-rise, .aidog-barfill, .aidog-tpop,
+  path.rc-edge.eval, .tools-flow-src, .tools-flow-par .tools-flow-src { animation: none; }
+  .spin { animation-duration: 2.7s; }
 }
