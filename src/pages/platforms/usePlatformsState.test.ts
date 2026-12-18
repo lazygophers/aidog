@@ -82,13 +82,22 @@ const { platformApiMock, groupDetailApiMock, schedulingApiMock, modelTestApiMock
   uiExtraMock: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
 }));
 
+const proxyHub = vi.hoisted(() => ({
+  impl: ((_cb: () => void, _ms?: number) => () => {}) as (cb: () => void, ms?: number) => () => void,
+  handler: null as null | ((e: { payload: unknown }) => void),
+}));
+
 vi.mock("../../services/api", () => ({
   platformApi: platformApiMock,
   groupDetailApi: groupDetailApiMock,
   schedulingApi: schedulingApiMock,
   modelTestApi: modelTestApiMock,
   // 避免 jsdom 下 Tauri listen 依赖：返回 noop cleanup。
-  onProxyLogUpdated: (_cb: () => void) => () => {},
+  onProxyLogUpdated: (cb: () => void, ms?: number) => proxyHub.impl(cb, ms),
+}));
+vi.mock("../../services/transport", () => ({
+  invoke: vi.fn(),
+  listen: vi.fn(async (_e: string, cb: (e: { payload: unknown }) => void) => { proxyHub.handler = cb; return () => {}; }),
 }));
 vi.mock("../../services/api/ui_extra", () => ({ setUiExtra: uiExtraMock }));
 vi.mock("./groupsChanged", () => ({ notifyPlatformMembershipChanged: notifyMock }));
@@ -405,6 +414,30 @@ describe("usePlatformsState — load / expandedIds / epoch 守卫", () => {
     await act(async () => { await new Promise((res) => setTimeout(res, 350)); });
     expect(uiExtraMock).toHaveBeenCalledTimes(1);
     expect(uiExtraMock).toHaveBeenCalledWith("platform", 1, "_ui_expand_plat", false);
+  });
+});
+
+describe("usePlatformsState — 事件重拉节流（B4-4）", () => {
+  it("连发 10 次事件（间隔 1s）只重拉 1 次", async () => {
+    Object.defineProperty(document, "hidden", { value: false, configurable: true });
+    const { onProxyLogUpdated: hub } = await vi.importActual<typeof import("../../services/api/proxy")>("../../services/api/proxy");
+    proxyHub.impl = (cb, ms) => hub(cb, ms);
+    try {
+      const { result } = await mount();
+      await waitFor(() => expect(result.current.list.platforms).toHaveLength(3));
+      await waitFor(() => expect(proxyHub.handler).not.toBeNull());
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        platformApiMock.list.mockResolvedValue([]);
+        const before = platformApiMock.list.mock.calls.length;
+        for (let i = 0; i < 10; i++) {
+          proxyHub.handler!({ payload: 1 });
+          await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        }
+        await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+        expect(platformApiMock.list.mock.calls.length - before).toBe(1);
+      } finally { vi.useRealTimers(); }
+    } finally { proxyHub.impl = () => () => {}; }
   });
 });
 

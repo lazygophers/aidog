@@ -14,6 +14,12 @@ const h = vi.hoisted(() => ({
   onProxyLogUpdated: vi.fn(),
 }));
 
+const tp = vi.hoisted(() => ({ handlers: [] as ((e: { payload: unknown }) => void)[] }));
+vi.mock("../../services/transport", () => ({
+  invoke: vi.fn(),
+  listen: vi.fn(async (_e: string, cb: (e: { payload: unknown }) => void) => { tp.handlers.push(cb); return () => {}; }),
+}));
+
 vi.mock("../../services/api", () => ({
   groupDetailApi: { listPaged: h.listPaged, get: h.groupGet },
   groupUsageApi: { statsAll: h.statsAll, lastRequests: h.lastRequests },
@@ -68,6 +74,27 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   ioCallback = null;
+});
+
+describe("useGroupData · 事件重拉节流（B4-4）", () => {
+  it("连发 10 次事件（间隔 1s）只重拉 1 次", async () => {
+    Object.defineProperty(document, "hidden", { value: false, configurable: true });
+    const { onProxyLogUpdated: hub } = await vi.importActual<typeof import("../../services/api/proxy")>("../../services/api/proxy");
+    h.onProxyLogUpdated.mockImplementation((cb: () => void, ms?: number) => hub(cb, ms));
+    const { result } = renderHook(() => useGroupData());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await waitFor(() => expect(tp.handlers.length).toBeGreaterThan(0));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const before = h.platList.mock.calls.length;
+      for (let i = 0; i < 10; i++) {
+        tp.handlers.forEach((hd) => hd({ payload: 1 }));
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+      expect(h.platList.mock.calls.length - before).toBe(1);
+    } finally { vi.useRealTimers(); }
+  });
 });
 
 describe("useGroupData", () => {

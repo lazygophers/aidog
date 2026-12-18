@@ -258,7 +258,7 @@ export function Home({ onNavigate }: { onNavigate: (id: string, context?: NavCon
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadFlow(); }, [loadFlow]);
-  useEffect(() => onProxyLogUpdated(() => { load(); loadFlow(); }), [load, loadFlow]);
+  useEffect(() => onProxyLogUpdated(() => { load(); loadFlow(); }, 2000), [load, loadFlow]);
 
   const ungroupedLabel = t("platform.ungrouped", "Ungrouped platforms");
   const totalBalance = platforms.reduce((acc, p) => acc + platformBalanceUsd(p.id, p.est_balance_remaining || 0), 0);

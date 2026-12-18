@@ -45,6 +45,23 @@ describe("onProxyLogUpdated", () => {
     offB();
   });
 
+  it("回调带 platformId：同窗口同一平台 → id，混合或无效 payload → null；旧的无参回调照常可用", () => {
+    const cb = vi.fn();
+    const off = onProxyLogUpdated(cb, 100);
+    hoisted.handler!({ payload: 7 });
+    hoisted.handler!({ payload: 7 });
+    vi.advanceTimersByTime(100);
+    expect(cb).toHaveBeenLastCalledWith(7);
+    hoisted.handler!({ payload: 7 });
+    hoisted.handler!({ payload: 8 });
+    vi.advanceTimersByTime(100);
+    expect(cb).toHaveBeenLastCalledWith(null);
+    hoisted.handler!({ payload: "x" });
+    vi.advanceTimersByTime(100);
+    expect(cb).toHaveBeenLastCalledWith(null);
+    off();
+  });
+
   it("未触发的 timer 被 cleanup 清掉", () => {
     const good = vi.fn();
     const cancelled = vi.fn();

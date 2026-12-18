@@ -733,7 +733,7 @@ export function usePlatformsState(params: PlatformsStateParams): PlatformsState 
   }, []);
 
   // 请求完成后轻量刷新统计（仅本地 DB 查询，不拉 quota HTTP）
-  useEffect(() => onProxyLogUpdated(() => { refreshStats(); }), []);
+  useEffect(() => onProxyLogUpdated(() => { refreshStats(); }, 2000), []);
 
   // 监听全局测试完成事件：单卡刷新「最近测试」徽章 + 写 testResults（驱动 health 走 manual 分支）
   useEffect(() => {

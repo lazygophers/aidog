@@ -352,7 +352,7 @@ export function useGroupData({ onCountChange }: UseGroupDataArgs = {}) {
   }, []);
 
   // 请求完成后轻量刷新统计（仅本地 DB 查询，不拉 quota HTTP）
-  useEffect(() => onProxyLogUpdated(() => { refreshStats(); }), []);
+  useEffect(() => onProxyLogUpdated(() => { refreshStats(); }, 2000), []);
 
   // aidog-groups-changed 监听已迁 Groups.tsx（票 09：单入口广播 + rowsChanged 分流 + onGroupsChanged 统一）。
 

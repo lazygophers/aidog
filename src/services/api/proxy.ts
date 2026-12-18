@@ -144,14 +144,17 @@ function ensureProxyLogListener(): Promise<UnlistenFn> {
  * 监听 proxy-log-updated（共享单 listener），debounce 合并突发后调 callback。
  * 返回 cleanup 函数：清 timer + 注销 subscriber，供 useEffect cleanup 使用。
  */
-export function onProxyLogUpdated(callback: () => void, debounceMs = 500): () => void {
+export function onProxyLogUpdated(callback: (platformId?: number | null) => void, debounceMs = 500): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pendingWhileHidden = false;
-  const wrapped: ProxyLogSubscriber = () => {
+  // 当前防抖窗口内的平台：全是同一平台 → 该 id；混合或 payload 无效 → null；窗口内无事件 → undefined
+  let windowPid: number | null | undefined;
+  const wrapped: ProxyLogSubscriber = (pid) => {
     if (document.hidden) { pendingWhileHidden = true; return; }
     pendingWhileHidden = false;
+    windowPid = windowPid === undefined || windowPid === pid ? pid : null;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => { callback(); }, debounceMs);
+    timer = setTimeout(() => { const p = windowPid ?? null; windowPid = undefined; callback(p); }, debounceMs);
   };
   // 隐藏期间积累的变化在恢复可见时补拉一次：callback 触发的 reload 拉当下数据，最终一致。
   const onVisible = () => {
