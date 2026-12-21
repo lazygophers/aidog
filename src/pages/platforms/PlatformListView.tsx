@@ -219,7 +219,8 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
                         usage={usageMap[p.id]}
                         quotaRaw={quota.quotaMap[p.id]}
                         quotaPreferReal={!!quota.quotaRealIds[p.id]}
-                        onRefreshQuota={(pp) => quota.refreshQuota(pp)}
+                        refreshing={!!quota.quotaRefreshing[p.id]}
+                        onRefreshQuota={(pp) => quota.refreshQuota(pp, { onError: (msg) => { setToast({ text: msg, ok: false }); setTimeout(() => setToast(null), 3000); } })}
                         lastTest={lastTestMap[p.id]}
                         manualResult={testResults[p.id]}
                         testing={testingId === p.id}

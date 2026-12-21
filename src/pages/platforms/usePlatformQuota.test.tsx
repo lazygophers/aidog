@@ -90,18 +90,27 @@ describe("fetchQuotaForPlatform", () => {
     api.queryNewapi.mockRejectedValue(new Error("boom"));
     await act(async () => { await result.current.fetchQuotaForPlatform(plat({ platform_type: "newapi", extra: "e" })); });
     expect(api.queryNewapi).toHaveBeenCalledWith("https://x.example", "k", "e", 1);
-    expect(result.current.quotaMap[1]).toBeUndefined();
+    expect(result.current.quotaMap[1]).toMatchObject({ success: false, error: "boom" });
     expect(result.current.quotaPending[1]).toBeUndefined();
 
     await act(async () => { await result.current.fetchQuotaForPlatform(plat({ platform_type: "devin" })); });
     expect(api.queryDevin).toHaveBeenCalledWith("https://x.example", "k", "", 1);
   });
 
-  it("success=false 不写 map", async () => {
+  it("success=false 写入失败结果 + 标记 realId：旧快照不再顶在展示位", async () => {
     const { result } = renderHook(() => usePlatformQuota((k) => k));
-    api.query.mockResolvedValue({ success: false } as PlatformQuota);
+    api.query.mockResolvedValue({ success: false, error: "HTTP 429" } as PlatformQuota);
     await act(async () => { await result.current.fetchQuotaForPlatform(plat()); });
-    expect(result.current.quotaMap[1]).toBeUndefined();
+    expect(result.current.quotaMap[1]).toMatchObject({ success: false, error: "HTTP 429" });
+    expect(result.current.quotaRealIds[1]).toBe(true);
+  });
+
+  it("抛异常也写入失败结果：错误信息进 quotaMap", async () => {
+    const { result } = renderHook(() => usePlatformQuota((k) => k));
+    api.query.mockRejectedValue(new Error("network down"));
+    await act(async () => { await result.current.fetchQuotaForPlatform(plat()); });
+    expect(result.current.quotaMap[1]).toMatchObject({ success: false, error: "network down" });
+    expect(result.current.quotaRealIds[1]).toBe(true);
   });
 });
 

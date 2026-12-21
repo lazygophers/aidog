@@ -232,6 +232,27 @@ export function PlatformRow({
     );
   };
 
+  const refreshBtn = onRefreshQuota ? (
+    <button
+      type="button"
+      data-testid="row-refresh-quota-inline"
+      aria-label={t("platform.quotaRefresh", "Refresh quota")}
+      title={t("platform.quotaRefresh", "Refresh quota")}
+      disabled={refreshing}
+      onClick={(e) => { e.stopPropagation(); void onRefreshQuota(p); }}
+      style={{
+        display: "inline-flex", alignItems: "center", justifyContent: "center", width: 20, height: 20,
+        padding: 0, border: 0, borderRadius: 5, background: "transparent", color: "inherit",
+        cursor: refreshing ? "progress" : "pointer", opacity: refreshing ? 0.55 : 1,
+      }}
+    >
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+        <path d="M13.5 5.5A5.5 5.5 0 1 0 14 9" />
+        <path d="M13.5 2.5v3h-3" />
+      </svg>
+    </button>
+  ) : undefined;
+
   const menuNode = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -398,8 +419,8 @@ export function PlatformRow({
         <span className="prow2-metrics">
           <span className="prow2-m" data-testid="row-m-quota" data-span={quotaSpan}>
             {/* 有额度条目时值自带「余额 / 剩 / 窗口」前缀，不再叠小标题（F3）；无条目时小标题给「—」命名 */}
-            {quotaItems.length === 0 && <span className="prow2-cap" data-testid="row-m-quota-cap">{t("platform.col.quota", "Quota")}</span>}
-            <QuotaCell items={quotaItems} t={t} manualRemainingTestId={manualRemainingMain} /></span>
+            {quotaItems.length === 0 && <span className="prow2-cap" data-testid="row-m-quota-cap" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{t("platform.col.quota", "Quota")}{refreshBtn}</span>}
+            <QuotaCell items={quotaItems} t={t} manualRemainingTestId={manualRemainingMain} refreshBtn={quotaItems.length > 0 ? refreshBtn : undefined} /></span>
           {showRate && <span className="prow2-m" data-col="rate" data-testid="row-m-rate" data-span={showPeak ? 1 : 2}><span className="prow2-cap">{t("platform.col.rate", "Rate limit · used / cap")}</span>
             <RateCell limits={rlBase} occ={live.occ} health={live.health} t={t} /></span>}
           {showPeak && <span className="prow2-m" data-col="peak" data-testid="row-m-peak"><span className="prow2-cap">{t("platform.col.peak", "Peak · 24 h")}</span>

@@ -78,8 +78,20 @@ export function usePlatformQuota(t: TFunction): UsePlatformQuotaResult {
         : p.platform_type === "devin"
           ? await quotaApi.queryDevin(baseUrl, p.api_key, p.extra ?? "", p.id)
           : await quotaApi.query(baseUrl, p.api_key, p.id);
-      if (q.success) setQuotaMap(prev => ({ ...prev, [p.id]: q }));
-    } catch { /* ignore */ }
+      if (q.success) {
+        setQuotaMap(prev => ({ ...prev, [p.id]: q }));
+      } else {
+        // 查询失败时锁定真实结果，避免继续显示旧的预估余额。
+        setQuotaMap(prev => ({ ...prev, [p.id]: q }));
+        setQuotaRealIds(prev => ({ ...prev, [p.id]: true }));
+      }
+    } catch (e) {
+      setQuotaMap(prev => ({
+        ...prev,
+        [p.id]: { success: false, error: e instanceof Error ? e.message : String(e), queried_at: Date.now(), balance: null, coding_plan: null },
+      }));
+      setQuotaRealIds(prev => ({ ...prev, [p.id]: true }));
+    }
     finally {
       setQuotaPending(prev => { const n = { ...prev }; delete n[p.id]; return n; });
     }
@@ -146,10 +158,15 @@ export function usePlatformQuota(t: TFunction): UsePlatformQuotaResult {
           opts?.onNewapiUserId?.(q.newapi_user_id);
         }
       } else {
+        // 失败也接管展示：清掉旧快照（可能与 429 实况矛盾），错误经 toast 提示。
+        setQuotaMap((s) => ({ ...s, [p.id]: q }));
+        setQuotaRealIds((s) => ({ ...s, [p.id]: true }));
         opts?.onError?.(`${p.name}: ${q.error || t("platform.quotaRefreshFail", "Failed to refresh quota")}`);
       }
     } catch (e) {
       console.error(e);
+      setQuotaMap((s) => ({ ...s, [p.id]: { success: false, error: e instanceof Error ? e.message : String(e), queried_at: Date.now(), balance: null, coding_plan: null } }));
+      setQuotaRealIds((s) => ({ ...s, [p.id]: true }));
       opts?.onError?.(`${p.name}: ${t("platform.quotaRefreshFail", "Failed to refresh quota")}`);
     }
     setQuotaRefreshing((s) => ({ ...s, [p.id]: false }));
