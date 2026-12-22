@@ -508,10 +508,8 @@ async fn apply_db(
     // setting
     for [scope, key, val] in &payload.setting {
         // MITM 已移除：旧导出包里的 mitm（含 CA 私钥）/ cc_proxy_auth 设置无消费者，不写回。
-        // 内置工作台开关只经 workbench_enabled_set 改写（含 watcher / 缓存 / 事件联动），备份恢复不绕过。
-        if matches!(scope.as_str(), "mitm" | "cc_proxy_auth")
-            || (scope == "global" && (key.as_str() == "workbench_enabled" || key.starts_with("workbench_enabled_")))
-        {
+        // 内部设置（工作台开关、升级标记行）不经备份恢复改写，见 is_internal_setting。
+        if matches!(scope.as_str(), "mitm" | "cc_proxy_auth") || super::is_internal_setting(scope, key) {
             continue;
         }
         let ck = format!("{scope}:{key}");

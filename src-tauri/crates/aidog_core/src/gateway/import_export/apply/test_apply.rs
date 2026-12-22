@@ -110,10 +110,22 @@ async fn preview_roundtrip_via_encrypt() {
     let src = test_db().await;
     seed_source(&src).await;
     let mut payload = collect::collect(&src, &scopes()).await.unwrap();
+    // 升级标记行不进新备份
+    assert!(
+        !payload.setting.iter().any(|[s, k, _]| s == "plugin" && k == "auto_update_default_on"),
+        "marker exported: {:?}",
+        payload.setting
+    );
+    // 模拟旧备份带着内部设置：预览不得报冲突
+    payload.setting.push(["plugin".into(), "auto_update_default_on".into(), "true".into()]);
+    payload.setting.push(["global".into(), "workbench_enabled".into(), "true".into()]);
     let plain = payload.serialize_with_checksum().unwrap();
     let cipher = container::encrypt(&plain).unwrap();
 
     let target = test_db().await;
+    super::db_rows::upsert_setting_row(&target, "global", "workbench_enabled", "true")
+        .await
+        .unwrap();
     let pv = preview(&cipher, &target).await.unwrap();
     assert!(pv.counts.get(SCOPE_PLATFORM).copied().unwrap_or(0) >= 1);
     // 空目标库 → 无用户数据冲突
