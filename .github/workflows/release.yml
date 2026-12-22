@@ -32,6 +32,8 @@ jobs:
       YARN_ENABLE_GLOBAL_CACHE: "false" # yarn 缓存落 .yarn/cache，供下方 actions/cache
     steps:
       - uses: actions/checkout@v5
+        with:
+          lfs: true # 图标等 PNG 走 Git LFS；不拉取时 tauri generate_context! 读到指针文件报 Invalid PNG signature
       - name: Verify tag matches .version
         if: github.event_name == 'push'
         run: |
@@ -123,6 +125,8 @@ jobs:
       YARN_ENABLE_GLOBAL_CACHE: "false"
     steps:
       - uses: actions/checkout@v5
+        with:
+          lfs: true # 图标等 PNG 走 Git LFS；不拉取时 tauri generate_context! 读到指针文件报 Invalid PNG signature
 
       - uses: actions/setup-node@v6
         with:
@@ -243,6 +247,8 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          lfs: true # 图标等 PNG 走 Git LFS；不拉取时 tauri generate_context! 读到指针文件报 Invalid PNG signature
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
