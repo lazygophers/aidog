@@ -20,6 +20,9 @@ import (
 	"time"
 )
 
+// loopbackOnly is the sandbox-exec profile that lets the kernel reach only loopback and unix sockets.
+const loopbackOnly = `(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))(allow network-outbound (remote unix-socket))`
+
 var proxyVars = []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"}
 
 // cleanEnv returns the parent env without proxy variables, plus extras (KEY=VALUE).
@@ -178,10 +181,17 @@ func StartKernel(bin, home string, port int) (*Kernel, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(bin, "--ui")
-	// A sandbox profile keeps the kernel off the network: sandbox-exec replaces itself with it, so
-	// the pid and command line checked on Stop stay the kernel's.
-	if profile := os.Getenv("AIDOG_PARITY_SANDBOX"); profile != "" {
+	// The kernel runs in a loopback-only sandbox by default: preset endpoints point at real vendors,
+	// and a parity run must never reach them. sandbox-exec replaces itself with the kernel, so the
+	// pid and command line checked on Stop stay the kernel's. AIDOG_PARITY_SANDBOX=off disables it;
+	// any other non-empty value is a profile file path.
+	var cmd *exec.Cmd
+	switch profile := os.Getenv("AIDOG_PARITY_SANDBOX"); profile {
+	case "off":
+		cmd = exec.Command(bin, "--ui")
+	case "":
+		cmd = exec.Command("/usr/bin/sandbox-exec", "-p", loopbackOnly, bin, "--ui")
+	default:
 		cmd = exec.Command("/usr/bin/sandbox-exec", "-f", profile, bin, "--ui")
 	}
 	cmd.Dir = home
