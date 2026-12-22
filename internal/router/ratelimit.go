@@ -5,7 +5,6 @@ import (
 	"slices"
 	"sort"
 	"sync"
-	"unicode/utf8"
 )
 
 const rateWindowMs = 60_000
@@ -281,28 +280,4 @@ func (s *Slot) Release() {
 	s.lim.release(s.whole)
 	s.lim.release(s.perModel)
 	s.whole, s.perModel, s.held = nil, nil, false
-}
-
-// shortcut: characters / 4 stands in for the tokenizer (ticket 20).
-func estimateTokens(body map[string]any, _ string) int64 {
-	n := 0
-	var walk func(v any)
-	walk = func(v any) {
-		switch x := v.(type) {
-		case string:
-			n += utf8.RuneCountInString(x)
-		case []any:
-			for _, e := range x {
-				walk(e)
-			}
-		case map[string]any:
-			for _, e := range x {
-				walk(e)
-			}
-		}
-	}
-	for _, k := range []string{"system", "messages", "tools"} {
-		walk(body[k])
-	}
-	return int64(max(n/4, 1))
 }

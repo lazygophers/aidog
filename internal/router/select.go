@@ -48,8 +48,8 @@ type Query struct {
 	Settings Settings
 	// Sticky is the session key; "" disables stickiness.
 	Sticky string
-	// Body estimates tokens for TPM limits; nil counts none.
-	Body map[string]any
+	// Body is the client's JSON, used to estimate tokens for TPM limits; nil counts none.
+	Body []byte
 	// Client is nil for requests exempt from the whitelist.
 	Client *Client
 	// Tools reports whether a platform type serves the requested tool path (ticket 23).

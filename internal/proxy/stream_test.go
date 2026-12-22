@@ -16,7 +16,7 @@ func TestBrokenStreamSendsErrorFrame(t *testing.T) {
 		w.(http.Flusher).Flush()
 		panic(http.ErrAbortHandler)
 	})
-	_, _, got := post(t, srv, "/v1/chat/completions", "g", `{"model":"m","stream":true}`)
+	_, _, got := post(t, srv, "/v1/chat/completions", "g", `{"model":"m","stream":true,"messages":[]}`)
 	if !strings.Contains(got, "upstream stream interrupted") || !strings.HasSuffix(got, "data: [DONE]\n\n") {
 		t.Errorf("body %q", got)
 	}
@@ -28,7 +28,7 @@ func TestEmptyStreamIs502(t *testing.T) {
 		w.Header().Set("content-type", "text/event-stream")
 		io.WriteString(w, "data: [DONE]\n\n")
 	})
-	status, _, _ := post(t, srv, "/v1/chat/completions", "g", `{"model":"m","stream":true}`)
+	status, _, _ := post(t, srv, "/v1/chat/completions", "g", `{"model":"m","stream":true,"messages":[]}`)
 	if status != 502 {
 		t.Errorf("status %d", status)
 	}
@@ -45,7 +45,7 @@ func TestCompressedResponseIsDecoded(t *testing.T) {
 		w.Header().Set("content-encoding", "gzip")
 		w.Write(b.Bytes())
 	})
-	_, h, got := post(t, srv, "/v1/chat/completions", "g", `{"model":"m"}`)
+	_, h, got := post(t, srv, "/v1/chat/completions", "g", `{"model":"m","messages":[]}`)
 	eq(t, "body", got, answer)
 	eq(t, "content-encoding", h.Get("content-encoding"), "")
 	eq(t, "upstream accept-encoding", up.header.Get("accept-encoding"), "gzip")

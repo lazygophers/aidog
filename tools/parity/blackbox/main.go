@@ -46,18 +46,21 @@ func main() {
 	mockPort := flag.Int("mock-port", 18981, "")
 	forward := flag.Bool("forward", false, "same-protocol forwarding comparison (uses -a -b -port-a -mock-port)")
 	routing := flag.Bool("routing", false, "-forward with the routing and scheduling scenarios")
+	convertMode := flag.Bool("convert", false, "protocol conversion and count_tokens comparison (uses -a -b -port-a -mock-port)")
 	dump := flag.String("dump", "", "-forward: write everything captured to this file")
 	logUser := flag.Bool("log-user", true, "-forward: log_user_request")
 	logUp := flag.Bool("log-upstream", true, "-forward: log_upstream_request")
 	flag.Parse()
 	var n int
 	var err error
-	if *forward {
+	if *convertMode {
+		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, convertRequests(), convertSeed, &capture{reply: fakeConvert})
+	} else if *forward {
 		reqs, seed := forwardRequests(), forwardSeed
 		if *routing {
 			reqs, seed = routingRequests(), routingSeed
 		}
-		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, reqs, seed)
+		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, reqs, seed, &capture{})
 	} else {
 		n, err = run(*a, *b, *mock, *reqDir, *allowed, *portA, *portB, *mockPort)
 	}

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -135,7 +137,7 @@ func capped(b []byte, what string) string {
 }
 
 // forward drives the attempt loop until an answer has been written to the client.
-func (c *call) forward(g group, protocol, apiPath string, raw []byte, stream bool) {
+func (c *call) forward(g group, raw []byte, stream bool) {
 	system := struct {
 		Request int64 `json:"request_timeout_secs"`
 		Connect int64 `json:"connect_timeout_secs"`
@@ -169,7 +171,7 @@ func (c *call) forward(g group, protocol, apiPath string, raw []byte, stream boo
 			continue
 		}
 		last := c.loop.Begin()
-		retry, connectFailed := c.attempt(route, protocol, apiPath, raw, stream, t, last)
+		retry, connectFailed := c.attempt(route, raw, stream, t, last)
 		if !retry {
 			return
 		}
@@ -189,8 +191,11 @@ func (c *call) syncLog() {
 	}
 	c.log.RetryCount = router.RetryCount(c.loop.Attempts)
 	c.log.BlockedBy, c.log.BlockedReason = "", c.loop.Blocked
-	if c.loop.Blocked != "" {
+	switch {
+	case c.loop.Blocked != "":
 		c.log.BlockedBy = "router"
+	case c.tools4xx:
+		c.log.BlockedBy, c.log.BlockedReason = "upstream", "tools_4xx"
 	}
 }
 
@@ -216,26 +221,27 @@ func (c *call) exhausted() {
 }
 
 // attempt sends one upstream call; retry reports that nothing was written to the client.
-func (c *call) attempt(route *router.Route, protocol, apiPath string, raw []byte, stream bool, t timeouts, last bool) (retry, connectFailed bool) {
+func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts, last bool) (retry, connectFailed bool) {
 	p := &route.Platform
-	var ep *router.Endpoint
-	for i := range p.Endpoints {
-		if p.Endpoints[i].Protocol == protocol {
-			ep = &p.Endpoints[i]
-			break
-		}
-	}
+	ep := c.target(p, router.SupportedProtocols(c.s.d, p.Type, route.Model))
+	c.passthrough, c.wire = ep.passthrough, ep.protocol
 	c.extra = p.Extra
-	c.log.PlatformID, c.log.ActualModel, c.log.TargetProtocol = p.ID, route.Model, protocol
+	c.log.PlatformID, c.log.ActualModel, c.log.TargetProtocol = p.ID, route.Model, ep.protocol
 	started := time.Now()
 	att := router.Attempt{PlatformID: p.ID, PlatformName: p.Name, Ts: started.UnixMilli(), Model: route.Model}
-	if ep == nil {
+	if !isWire(ep.protocol) {
 		c.log.TargetProtocol = ""
+		att.Error = "invalid target protocol: " + ep.protocol
+		c.loop.Attempts = append(c.loop.Attempts, att)
+		c.s.routes.SetLastError(p.ID, att.Error)
+		if !last {
+			return true, false
+		}
 		c.syncLog()
-		c.fail(501, "protocol conversion not ported yet", "protocol conversion not ported yet")
+		c.fail(502, att.Error, c.tr("upstream")+": endpoint selection failed (no valid wire protocol)")
 		return false, false
 	}
-	if strings.TrimSpace(ep.BaseURL) == "" {
+	if strings.TrimSpace(ep.baseURL) == "" {
 		att.Error = "base_url missing"
 		c.loop.Attempts = append(c.loop.Attempts, att)
 		c.s.routes.SetLastError(p.ID, att.Error)
@@ -249,16 +255,8 @@ func (c *call) attempt(route *router.Route, protocol, apiPath string, raw []byte
 	c.syncLog()
 	c.put()
 
-	value, _ := parseValue(raw)
-	body := object(value)
-	rewriteBody(body, protocol, route.Model, ep.BaseURL, stream)
-	out := []byte(jsonString(body))
-	target := joinUpstream(ep.BaseURL, apiPath)
-	clientType := ep.ClientType
-	if clientType == "" {
-		clientType = "default"
-	}
-	headers, logged := upstreamRequest(c.r.Header, clientType, protocol, p.APIKey, route.Model)
+	out, target := c.outbound(ep, route.Model, raw, stream)
+	headers, logged := upstreamRequest(c.r.Header, ep.clientType, ep.protocol, apiKey(p), route.Model)
 	c.log.UpstreamRequestURL = target
 	if c.settings.LogUpstreamRequest {
 		c.log.UpstreamRequestHeaders = jsonString(logged)
@@ -333,6 +331,8 @@ func (c *call) attempt(route *router.Route, protocol, apiPath string, raw []byte
 	ttfb := time.Since(started).Milliseconds()
 	att.TTFBMs, att.StatusCode = &ttfb, resp.StatusCode
 	c.log.UpstreamStatusCode = int64(resp.StatusCode)
+	// Lets the UI find models that probably lack tool support.
+	c.tools4xx = c.tools4xx || c.hasTools && resp.StatusCode >= 400 && resp.StatusCode <= 499
 	if c.settings.LogUpstreamRequest {
 		logHdr := resp.Header.Clone()
 		if len(resp.TransferEncoding) > 0 {
@@ -376,7 +376,7 @@ func (c *call) attempt(route *router.Route, protocol, apiPath string, raw []byte
 		c.commit(att)
 		c.finishBody(resp, b)
 	default:
-		return c.stream(resp, protocol, att, started, last), false
+		return c.relay(resp, att, started, last), false
 	}
 	return false, false
 }
@@ -462,6 +462,11 @@ func (c *call) finishBody(resp *http.Response, b []byte) {
 	value, ok := parseValue(b)
 	obj := object(value)
 	u := readUsage(object(obj["usage"]))
+	if _, has := obj["usage"]; !has {
+		if in, out, cached, ok := convert.GeminiUsage(obj["usageMetadata"]); ok {
+			u = usage{in: in, out: out, cache: cached}
+		}
+	}
 	c.log.InputTokens, c.log.OutputTokens, c.log.CacheTokens = u.in, u.out, u.cache
 	c.log.CacheWriteTokens, c.log.CacheWrite1hTokens = u.cacheWrite, u.cacheWrite1h
 	actual := resp.Header.Get("x-magpie-provider")
@@ -474,6 +479,13 @@ func (c *call) finishBody(resp *http.Response, b []byte) {
 	c.log.ActualModel = actual
 	if c.settings.LogUpstreamRequest {
 		c.log.ResponseBody = capped(b, "non-stream")
+	}
+	if !c.passthrough {
+		c.log.FieldTrace = appendTrace(c.log.FieldTrace, responseDrops(value, c.wire, c.source))
+		if converted, done := convert.Response(value, c.wire, c.source, requested); done {
+			obj, ok = converted, true
+			b = []byte(jsonString(converted))
+		}
 	}
 	// The client sees the model name it asked for.
 	if ok && obj != nil && requested != "" && str(obj["model"]) != requested {
@@ -498,7 +510,7 @@ type chunk struct {
 	err error
 }
 
-func (c *call) stream(resp *http.Response, protocol string, att router.Attempt, started time.Time, last bool) (retry bool) {
+func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time, last bool) (retry bool) {
 	chunks, stop := make(chan chunk), make(chan struct{})
 	defer close(stop)
 	go func() {
@@ -557,6 +569,9 @@ func (c *call) stream(resp *http.Response, protocol string, att router.Attempt, 
 
 	// The terminal row is built from the state before the client headers are recorded, as Rust does.
 	s := &sse{call: c, row: c.log, requested: c.log.Model, boundary: true}
+	if !c.passthrough {
+		s.conv = convert.NewStream(c.source, c.log.Model, c.includeUsage)
+	}
 	h := clientHeaders(resp.Header)
 	h.Set("content-type", "text/event-stream")
 	h.Set("cache-control", "no-cache")
@@ -600,7 +615,7 @@ func (c *call) stream(resp *http.Response, protocol string, att router.Attempt, 
 				return false
 			}
 		case <-ping.C:
-			if protocol == "anthropic" && s.boundary && !write([]byte(anthropicPing)) {
+			if c.source == convert.Anthropic && s.boundary && !write([]byte(anthropicPing)) {
 				return false
 			}
 		case <-c.r.Context().Done():
@@ -609,29 +624,31 @@ func (c *call) stream(resp *http.Response, protocol string, att router.Attempt, 
 		}
 		ping.Reset(pingInterval)
 	}
-	if ended == io.EOF {
-		s.done(200)
-		return false
-	}
-	if c.r.Context().Err() != nil {
+	broken := ended != io.EOF
+	if broken && c.r.Context().Err() != nil {
 		s.done(499)
 		return false
 	}
-	frame := errorFrame(protocol)
-	if c.settings.LogUserRequest {
-		s.client.WriteString(frame)
+	var tail string
+	if s.conv != nil {
+		if broken {
+			s.conv.MarkDone()
+		}
+		tail = s.conv.Flush()
 	}
+	if !broken {
+		if c.settings.LogUserRequest {
+			keepUpTo(&s.client, []byte(tail))
+		}
+		if write([]byte(tail)) {
+			s.done(200)
+		}
+		return false
+	}
+	// As Rust: the error frame is followed by a normal stop, and neither is logged.
 	s.done(502)
-	write([]byte(frame))
+	write([]byte(convert.ErrorFrame(c.source, "overloaded_error", "upstream stream interrupted") + convert.StopFrame(c.source, s.requested)))
 	return false
-}
-
-func errorFrame(protocol string) string {
-	const msg = "upstream stream interrupted"
-	if protocol == "openai" {
-		return "data: " + jsonString(map[string]any{"error": map[string]any{"message": msg, "type": "server_error", "code": 502}}) + "\n\ndata: [DONE]\n\n"
-	}
-	return "event: error\ndata: " + jsonString(map[string]any{"type": "error", "error": map[string]any{"type": "overloaded_error", "message": msg}}) + "\n\n"
 }
 
 // sse relays complete lines and gathers usage and the logged bodies.
@@ -643,6 +660,10 @@ type sse struct {
 	upstream, client  bytes.Buffer
 	usage             usage
 	boundary, flushed bool
+	// conv renders the client's protocol; nil when the upstream already speaks it.
+	conv  *convert.Stream
+	split convert.Splitter
+	drops []string
 }
 
 // keepUpTo appends b while the buffer is under the logged-body limit.
@@ -664,30 +685,17 @@ func (s *sse) feed(b []byte) []byte {
 	if len(s.line) > maxSSELine {
 		s.line = nil
 	}
-	for _, l := range strings.Split(ready, "\n") {
-		data, ok := strings.CutPrefix(strings.TrimSpace(l), "data: ")
-		if !ok || !strings.Contains(data, "usage") && (s.served != "" || !strings.Contains(data, "model")) {
-			continue
-		}
-		v, ok := parseValue([]byte(strings.TrimSpace(data)))
-		if !ok {
-			continue
-		}
-		o := object(v)
-		for _, u := range []any{o["usage"], object(o["message"])["usage"], object(o["response"])["usage"]} {
-			if m := object(u); m != nil {
-				n := readUsage(m)
-				s.usage = usage{max(s.usage.in, n.in), max(s.usage.out, n.out), max(s.usage.cache, n.cache),
-					max(s.usage.cacheWrite, n.cacheWrite), max(s.usage.cacheWrite1h, n.cacheWrite1h)}
-				break
+	if s.conv != nil {
+		ready = s.convert(ready)
+	} else {
+		for _, l := range strings.Split(ready, "\n") {
+			if o := s.frame(l); o != nil {
+				s.observe(o)
 			}
 		}
-		if s.served == "" {
-			s.served = responseModel(o)
+		if s.requested != "" && s.served != s.requested && strings.Contains(ready, `"model"`) {
+			ready = sseModel.ReplaceAllLiteralString(ready, `"model":`+jsonString(s.requested))
 		}
-	}
-	if s.requested != "" && s.served != s.requested && strings.Contains(ready, `"model"`) {
-		ready = sseModel.ReplaceAllLiteralString(ready, `"model":`+jsonString(s.requested))
 	}
 	if s.settings.LogUserRequest {
 		keepUpTo(&s.client, []byte(ready))
@@ -697,6 +705,99 @@ func (s *sse) feed(b []byte) []byte {
 		s.done(200)
 	}
 	return []byte(ready)
+}
+
+// frame decodes a data line that may carry usage or the served model.
+func (s *sse) frame(line string) map[string]any {
+	data, ok := strings.CutPrefix(strings.TrimSpace(line), "data: ")
+	if !ok || !strings.Contains(data, "usage") && (s.served != "" || !strings.Contains(data, "model")) {
+		return nil
+	}
+	v, _ := parseValue([]byte(strings.TrimSpace(data)))
+	return object(v)
+}
+
+// observe keeps the largest token counts seen so far (stream.rs::accumulate_sse_usage).
+func (s *sse) observe(o map[string]any) {
+	if s.served == "" {
+		s.served = responseModel(o)
+	}
+	for _, u := range []any{o["usage"], object(o["message"])["usage"], o["usageMetadata"], object(o["response"])["usage"]} {
+		m := object(u)
+		if m == nil {
+			continue
+		}
+		if _, out, cached, ok := convert.GeminiUsage(m); ok {
+			prompt, _ := num(m["promptTokenCount"])
+			previous := s.usage.cache
+			in := max(prompt-max(previous, cached), 0)
+			if cached > 0 || previous > 0 {
+				s.usage.in = in
+			} else {
+				s.usage.in = max(s.usage.in, in)
+			}
+			s.usage.cache, s.usage.out = max(previous, cached), max(s.usage.out, out)
+			return
+		}
+		n := readUsage(m)
+		s.usage = usage{max(s.usage.in, n.in), max(s.usage.out, n.out), max(s.usage.cache, n.cache),
+			max(s.usage.cacheWrite, n.cacheWrite), max(s.usage.cacheWrite1h, n.cacheWrite1h)}
+		return
+	}
+}
+
+// convert turns complete upstream lines into the client's frames.
+func (s *sse) convert(ready string) string {
+	if s.wire == convert.Gemini && (strings.Contains(ready, "executableCode") || strings.Contains(ready, "codeExecutionResult")) {
+		var names []string
+		for _, l := range strings.Split(ready, "\n") {
+			if data, ok := strings.CutPrefix(l, "data: "); ok {
+				v, _ := parseValue([]byte(strings.TrimSpace(data)))
+				_, _, unknown := convert.ServerToolEvents(v, s.wire)
+				names = append(names, unknown...)
+			}
+		}
+		slices.Sort(names)
+		for _, n := range slices.Compact(names) {
+			s.drops = append(s.drops, "drop:resp:"+n)
+		}
+	}
+	var out strings.Builder
+	for _, l := range strings.Split(ready, "\n") {
+		data, ok := strings.CutPrefix(strings.TrimSuffix(l, "\r"), "data: ")
+		if !ok {
+			continue
+		}
+		var events []convert.Event
+		if data = strings.TrimSpace(data); data == "[DONE]" {
+			events = []convert.Event{convert.StopEvent("end_turn")}
+		} else {
+			v, ok := parseValue([]byte(data))
+			if !ok {
+				continue
+			}
+			if o := object(v); o != nil && (strings.Contains(data, "usage") || s.served == "") {
+				s.observe(o)
+			}
+			events = convert.ParseSSE(v, s.wire)
+		}
+		for _, e := range events {
+			if e.Type == "server_tool_result" && s.source != convert.Anthropic {
+				for _, b := range e.Blocks {
+					if str(object(b)["type"]) == "server_tool_use" {
+						s.drops = append(s.drops, "drop:resp:"+str(object(b)["name"]))
+					}
+				}
+			}
+			if e.Type == "start" && s.requested != "" {
+				e.Model = s.requested
+			}
+			for _, e := range s.split.Split(e) {
+				out.WriteString(s.conv.Push(e))
+			}
+		}
+	}
+	return out.String()
 }
 
 // done writes the terminal row once.
@@ -713,6 +814,7 @@ func (s *sse) done(status int) {
 	row.InputTokens, row.OutputTokens, row.CacheTokens = s.usage.in, s.usage.out, s.usage.cache
 	row.CacheWriteTokens, row.CacheWrite1hTokens = s.usage.cacheWrite, s.usage.cacheWrite1h
 	row.StatusCode, row.Done, row.DurationMs = int64(status), true, s.elapsed()
+	row.FieldTrace = appendTrace(row.FieldTrace, s.drops)
 	row.ResponseBody = capped(s.upstream.Bytes(), "stream")
 	if s.settings.LogUserRequest {
 		row.UserResponseBody = capped(s.client.Bytes(), "stream")

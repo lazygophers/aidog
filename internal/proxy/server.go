@@ -1,6 +1,6 @@
-// Package proxy is the gateway's HTTP handler: same-protocol forwarding for openai and anthropic.
+// Package proxy is the gateway's HTTP handler: chat forwarding between the wire protocols and count_tokens.
 // Port of the single-platform path of Rust aidog_core/src/gateway/proxy/{handler,forward,finish}.rs.
-// Protocol conversion, routing, retries, middleware and billing are not here yet.
+// Middleware, billing and the other endpoints are not here yet.
 package proxy
 
 import (
@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
@@ -62,6 +63,15 @@ type call struct {
 	routing *router.Snapshot
 	// extra of the platform being called; cacheKey is set while cache affinity is on.
 	extra, cacheKey string
+
+	// req is the parsed client request. source is the client's protocol, wire the upstream's.
+	req                       *convert.Request
+	source, wire              string
+	passthrough, includeUsage bool
+	// stream_ is what the request asked for; the upstream may answer otherwise.
+	stream_ bool
+	// hasTools says the last outbound body defined tools; tools4xx marks an upstream that refused them.
+	hasTools, tools4xx bool
 }
 
 func (c *call) put() { c.s.logs.Put(c.log, c.settings) }
@@ -182,28 +192,56 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Header.Del("x-aidog-group")
 	c.log.GroupKey = g.Key
 
-	var protocol, apiPath string
-	switch p := strings.TrimRight(path, "/"); {
-	case r.Method == http.MethodPost && strings.HasSuffix(p, "/chat/completions"):
-		protocol, apiPath = "openai", "/chat/completions"
-	case r.Method == http.MethodPost && strings.HasSuffix(p, "/messages"):
-		protocol, apiPath = "anthropic", "/v1/messages"
-	default:
+	if isCountTokens(path) {
+		c.countTokens(g, raw)
+		return
+	}
+	if otherEndpoint(r.Method, path) {
 		c.fail(501, "endpoint not ported yet", "endpoint not ported yet: "+path)
 		return
 	}
-	c.log.SourceProtocol = protocol
+	c.source = sourceProtocol(path)
+	c.log.SourceProtocol = c.source
 	c.put()
-	if !parsed || body == nil {
+	if !parsed {
 		c.fail(400, "parse request json error: invalid JSON", c.tr("parseJson")+": invalid JSON")
 		return
 	}
-	stream, _ := body["stream"].(bool)
-	c.log.IsStream = stream
-
-	if c.route(g, body, ua) {
-		c.forward(g, protocol, apiPath, raw, stream)
+	c.req, err = convert.Parse(c.source, value)
+	if err != nil {
+		c.fail(400, "failed to parse request for protocol ("+c.source+"): "+err.Error(), c.tr("parseRequest"))
+		return
 	}
+	c.stream_ = c.req.Stream != nil && *c.req.Stream
+	c.log.IsStream = c.stream_
+	if c.req.Model != "" {
+		c.log.Model = c.req.Model
+	} else if c.log.Model == "" && c.source == convert.Gemini {
+		c.log.Model = modelFromGeminiPath(path)
+	}
+	c.req.Model = c.log.Model
+	c.includeUsage = object(body["stream_options"])["include_usage"] == true
+
+	// req.Model is replaced per attempt, so the review slot goes to the router only.
+	if c.route(g, body, raw, ua) {
+		c.forward(g, raw, c.stream_)
+	}
+}
+
+// otherEndpoint reports the endpoints that are not chat.
+func otherEndpoint(method, path string) bool {
+	p := strings.TrimRight(path, "/")
+	if method == http.MethodGet && (p == "" || p == "/proxy" || strings.HasSuffix(p, "/models")) {
+		return true
+	}
+	for _, s := range []string{"/api/hello", "/systemone", "/embeddings", "/rerank", "/images/generations", "/images/edits",
+		"/images/variations", "/audio/speech", "/audio/transcriptions", "/audio/translations"} {
+		if strings.HasSuffix(p, s) {
+			return true
+		}
+	}
+	i := strings.Index(path, "/v1/")
+	return i >= 0 && strings.HasPrefix(strings.TrimRight(path[i:], "/"), "/v1/responses/")
 }
 
 const autoReviewPrompt = "You are a security monitor for autonomous AI coding agents"
@@ -225,7 +263,7 @@ func isAutoModeReview(requestClass string, body map[string]any) bool {
 }
 
 // route makes the first selection and prepares the attempt loop.
-func (c *call) route(g group, body map[string]any, ua string) bool {
+func (c *call) route(g group, body map[string]any, raw []byte, ua string) bool {
 	settings := router.DefaultSettings()
 	router.Setting(c.s.d, "scheduling", "settings", &settings)
 	session := ""
@@ -241,7 +279,7 @@ func (c *call) route(g group, body map[string]any, ua string) bool {
 		model = router.AutoReviewModel
 	}
 	q := router.Query{Group: g.Group, Model: model, Kind: router.Chat, Settings: settings, Sticky: g.Key + "|" + session,
-		Body: body, Client: &router.Client{UA: ua, Code: code, Category: clientCategory(code)}}
+		Body: raw, Client: &router.Client{UA: ua, Code: code, Category: clientCategory(code)}}
 	if settings.CacheAffinity {
 		c.cacheKey = q.Sticky
 	}

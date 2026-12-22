@@ -33,6 +33,8 @@ type upReq struct {
 type capture struct {
 	mu   sync.Mutex
 	reqs []upReq
+	// reply replaces the default answers when set.
+	reply func(http.ResponseWriter, *http.Request, []byte)
 }
 
 func (c *capture) take() []upReq {
@@ -57,6 +59,11 @@ func (c *capture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.reqs = append(c.reqs, u)
 	c.mu.Unlock()
 
+	if c.reply != nil {
+		w.Header().Set("date", "Mon, 01 Jan 2024 00:00:00 GMT")
+		c.reply(w, r, body)
+		return
+	}
 	var in struct{ Stream bool }
 	_ = json.Unmarshal(body, &in)
 	anthropic := strings.HasSuffix(r.URL.Path, "/messages")
@@ -252,7 +259,7 @@ func copyHome(src, dst string) error {
 }
 
 func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser, logUpstream bool,
-	reqs []harness.Request, seed func(string, string, bool, bool) error) (int, error) {
+	reqs []harness.Request, seed func(string, string, bool, bool) error, cp *capture) (int, error) {
 	homeA, err := os.MkdirTemp("", "aidog-fwd-a-")
 	if err != nil {
 		return 0, err
@@ -264,7 +271,6 @@ func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser,
 	if err != nil {
 		return 0, err
 	}
-	cp := &capture{}
 	srv := &http.Server{Handler: cp}
 	go srv.Serve(lis)
 	defer srv.Close()
@@ -418,6 +424,15 @@ func dropKeys(s string) string {
 // canon re-encodes JSON with sorted keys (field order / escaping are allowed differences) and
 // masks ts / duration / ttfb / eval timings inside it; non-JSON text is returned unchanged.
 func canon(s string) string {
+	if strings.HasPrefix(s, "data:") || strings.HasPrefix(s, "event:") {
+		lines := strings.Split(s, "\n")
+		for i, l := range lines {
+			if d, ok := strings.CutPrefix(l, "data: "); ok {
+				lines[i] = "data: " + canon(d)
+			}
+		}
+		return strings.Join(lines, "\n")
+	}
 	var v any
 	d := json.NewDecoder(strings.NewReader(s))
 	d.UseNumber()
@@ -429,7 +444,7 @@ func canon(s string) string {
 	default:
 		return s
 	}
-	b, _ := json.Marshal(harness.MaskKeys(v, timingKeys))
+	b, _ := json.Marshal(inner(harness.MaskKeys(v, timingKeys)))
 	return string(b)
 }
 

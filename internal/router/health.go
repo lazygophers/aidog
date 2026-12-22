@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/tokenizer"
 )
 
 const (
@@ -47,8 +48,7 @@ type State struct {
 	// shortcut: the default is the fallback price; ticket 21 plugs in the price resolver.
 	Price func(platformType, model string, nowMs int64, isPeak bool, multiplier float64) float64
 	// Tokens estimates request tokens for TPM limits.
-	// shortcut: characters / 4; ticket 20 plugs in the tokenizer.
-	Tokens func(body map[string]any, model string) int64
+	Tokens func(body []byte, model string) int64
 	Rate   *Limiter
 
 	d      *db.DB
@@ -71,7 +71,7 @@ func NewState(d *db.DB) *State {
 		Setting(d, "price_sync", "settings", &v)
 		return v.Input / 1e6
 	}
-	s.Tokens = estimateTokens
+	s.Tokens = tokenizer.Estimate
 	s.restore()
 	return s
 }

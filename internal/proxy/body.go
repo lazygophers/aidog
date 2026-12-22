@@ -1,6 +1,6 @@
 package proxy
 
-// Same-protocol body rewrites and response reading.
+// Body rewrites shared by all protocols and response reading.
 // Port of Rust outbound_shape.rs, usage.rs, stream.rs and retry.rs (the parts forwarding needs).
 
 import (
@@ -31,49 +31,6 @@ func host(u string) string {
 		return ""
 	}
 	return strings.ToLower(p.Hostname())
-}
-
-// rewriteBody applies the outbound rewrites Rust applies when client and upstream speak the same protocol.
-func rewriteBody(body map[string]any, protocol, model, baseURL string, stream bool) {
-	body["model"] = model
-	msgs := list(body["messages"])
-	if protocol == "anthropic" {
-		msgs = dropBlocks(body, msgs, func(b map[string]any) bool {
-			t := str(b["type"])
-			return (t == "thinking" || t == "redacted_thinking") && str(b["signature"]) == ""
-		})
-		if host(baseURL) != "api.anthropic.com" {
-			for _, m := range msgs {
-				if str(object(m)["role"]) == "system" {
-					object(m)["role"] = "user"
-				}
-			}
-			dropUnmatchedThinking(body, msgs)
-		}
-	}
-	if protocol == "openai" {
-		if v, ok := body["max_completion_tokens"]; ok {
-			delete(body, "max_completion_tokens")
-			if v != nil {
-				body["max_tokens"] = v
-			}
-		}
-		stripAutoDetail(body)
-	}
-	for _, m := range list(body["messages"]) {
-		if c, ok := object(m)["content"].([]any); ok {
-			object(m)["content"] = keep(c, func(b map[string]any) bool { return str(b["type"]) != "redacted_thinking" })
-		}
-	}
-	if !stream {
-		hoistSystem(body)
-	}
-	if protocol == "openai" && host(baseURL) == "api.openai.com" {
-		if v, ok := body["max_tokens"]; ok {
-			delete(body, "max_tokens")
-			body["max_completion_tokens"] = v
-		}
-	}
 }
 
 func keep(blocks []any, f func(map[string]any) bool) []any {
