@@ -295,6 +295,7 @@ dependencies = [
  "minisign-verify",
  "rcgen",
  "reqwest",
+ "rusqlite",
  "rustls",
  "semver",
  "serde",

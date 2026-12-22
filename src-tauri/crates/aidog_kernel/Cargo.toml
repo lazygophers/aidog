@@ -45,6 +45,11 @@ semver = "1"
 # O7：入口设 #[global_allocator]（见 src/main.rs）
 mimalloc = { workspace = true }
 
+# Windows 的 SQLCipher 无 CommonCrypto，libsqlite3-sys build.rs 硬要 OPENSSL_DIR；与桌面壳同样
+# 开 vendored 特性，改由 openssl-src 源码自编（mac / Linux 不受此特性影响）。
+[target.'cfg(windows)'.dependencies]
+rusqlite = { workspace = true, features = ["bundled-sqlcipher-vendored-openssl"] }
+
 [dev-dependencies]
 ctor = { workspace = true }
 # quota E2E（#280）：注入 worker 进程 + 本地自签 HTTPS 假上游（test-tls-insecure 双闸）
