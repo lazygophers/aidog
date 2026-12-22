@@ -1,8 +1,6 @@
 package db
 
 // Cipher parameters, mirroring Rust aidog_db/src/sqlcipher.rs (ensure_cipher_params_uncached).
-// shortcut: Go never rewrites a database (plaintext import, parameter change, journal
-// recovery); it refuses or opens as found. Add the rewrite before Go replaces Rust.
 
 import (
 	"encoding/json"
@@ -114,11 +112,17 @@ func probeCipher(path string, key []byte) (int, bool, error) {
 	return 0, false, fmt.Errorf("sqlcipher probe %s: no known page size / HMAC combination decrypts it: %w", path, last)
 }
 
-// cipherParams returns the page size and HMAC switch to open path with.
+// cipherParams returns the page size and HMAC switch to open path with. Under the migration
+// lock it first recovers an interrupted rewrite, encrypts a plaintext database and rewrites
+// one whose parameters differ from db-cipher.json.
 func cipherParams(path, cfgPath string, key []byte) (int, bool, error) {
-	journal := path + ".aidog-cipher-migration.json"
-	if _, err := os.Stat(journal); !errors.Is(err, fs.ErrNotExist) {
-		return 0, false, fmt.Errorf("unfinished database migration (%s): start the previous AiDog version once to recover", journal)
+	unlock, err := lockMigration(filepath.Dir(cfgPath))
+	if err != nil {
+		return 0, false, err
+	}
+	defer unlock()
+	if err := recoverDatabase(path, key); err != nil {
+		return 0, false, err
 	}
 	want, cfgErr := readCipherConfig(cfgPath)
 	if cfgErr != nil {
@@ -137,18 +141,36 @@ func cipherParams(path, cfgPath string, key []byte) (int, bool, error) {
 		return defaultCipher.PageSize, defaultCipher.HmacOff, nil
 	}
 	if isPlaintext(path) {
-		return 0, false, fmt.Errorf("%s is not encrypted: start the previous AiDog version once to encrypt it", path)
+		if cfgErr != nil {
+			return 0, false, fmt.Errorf("repair %s before encrypting %s: %w", cfgPath, path, cfgErr)
+		}
+		conn := oneConn(path, "")
+		defer conn.Close()
+		if err := rewrite(conn, path, path+".cipher-mig", key, nil, want); err != nil {
+			return 0, false, fmt.Errorf("encrypt %s: %w", path, err)
+		}
+		saveCipherConfig(cfgPath, want)
+		return want.PageSize, want.HmacOff, nil
 	}
 	page, hmacOff, err := probeCipher(path, key)
-	if err != nil {
-		return 0, false, err
+	if err != nil || cfgErr != nil {
+		return page, hmacOff, err
 	}
-	if cfgErr == nil {
-		if page == want.PageSize && hmacOff == want.HmacOff {
-			saveCipherConfig(cfgPath, want)
-		} else {
-			slog.Warn("db cipher parameters differ from config; keeping current database format", "path", path)
+	have := cipherConfig{page, hmacOff}
+	if have != want {
+		conn, err := openWith(path, key, have)
+		if err == nil {
+			err = rewrite(conn, path, path+".cipher-mig2", key, &have, want)
+			conn.Close()
+		}
+		if err != nil {
+			slog.Warn("cipher params migration failed; keeping current database format", "path", path, "error", err)
+			if err := recoverDatabase(path, key); err != nil {
+				return 0, false, err
+			}
+			return probeCipher(path, key)
 		}
 	}
-	return page, hmacOff, nil
+	saveCipherConfig(cfgPath, want)
+	return want.PageSize, want.HmacOff, nil
 }

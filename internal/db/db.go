@@ -25,6 +25,7 @@ type DB struct {
 	Main, Platform, Log, ClientUsage Handle
 	Redaction                        *sql.DB // one connection for reads and writes, as in Rust
 	key                              []byte
+	dir                              string
 }
 
 const (
@@ -35,8 +36,7 @@ const (
 )
 
 // OpenAll opens (or creates) the five databases in dir. It does not create the schema
-// and does not rewrite existing files: plaintext databases and interrupted cipher
-// migrations are refused, other cipher parameters are opened as found.
+// (see Migrate); existing files are brought to the configured cipher parameters first.
 func OpenAll(dir string) (*DB, error) {
 	cfgPath, err := cipherConfigPath()
 	if err != nil {
@@ -52,7 +52,7 @@ func OpenAll(dir string) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &DB{key: key}
+	d := &DB{key: key, dir: dir}
 	// Order matters: new sidecars may copy the parameters of an existing aidog.db.
 	for _, f := range []struct {
 		name string

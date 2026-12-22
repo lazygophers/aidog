@@ -172,8 +172,7 @@ func TestCipherConfig(t *testing.T) {
 	must(t, err)
 	must(t, d.Close())
 	cfg := filepath.Join(dir, "db-cipher.json")
-	for _, bad := range []string{"{", `{"page_size":8192,"hmac_off":true}`, `{"page_size":4096}`,
-		`{"page_size":4096,"hmac_off":false}`} { // last: valid but mismatching
+	for _, bad := range []string{"{", `{"page_size":8192,"hmac_off":true}`, `{"page_size":4096}`} {
 		must(t, os.WriteFile(cfg, []byte(bad), 0o600))
 		d = openAll(t, dir)
 		var n int
