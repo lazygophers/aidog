@@ -1,11 +1,25 @@
 package proxy
 
+import "strings"
+
 // Port of the UA table in Rust aidog_core/src/client_vocab.rs; entries without rules are omitted.
 // Order matters: the first match wins.
 
 type uaRule struct {
 	kind byte // 'C' contains, 'P' prefix, 'E' equals, 'A' contains both
 	a, b string
+}
+
+// clientCategory is the parent entry of a variant code; other codes are their own category.
+func clientCategory(code string) string {
+	for _, v := range []struct{ prefix, category string }{{"claude_code", "claude_code"}, {"codex", "codex"}, {"pi_cli", "pi"},
+		{"anthropic_sdk", "anthropic_sdk"}, {"openai_sdk", "openai_sdk"}, {"python_", "python_http"}, {"node_", "node_http"},
+		{"java_", "java_http"}, {"curl", "cli_http"}, {"wget", "cli_http"}, {"httpie", "cli_http"}} {
+		if strings.HasPrefix(code, v.prefix) {
+			return v.category
+		}
+	}
+	return code
 }
 
 var clients = []struct {

@@ -5,11 +5,7 @@ package proxy
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -17,6 +13,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/proxylog"
+	"github.com/lazygophers/aidog/internal/router"
 )
 
 const maxRequestBody = 10 << 20
@@ -25,6 +22,9 @@ type Server struct {
 	d      *db.DB
 	logs   *proxylog.Writer
 	client *http.Client
+	routes *router.State
+	// wait overrides the pause between retry rounds.
+	wait *time.Duration
 }
 
 type connectTimeout struct{}
@@ -43,23 +43,11 @@ func New(d *db.DB) *Server {
 			return dialer.DialContext(ctx, network, addr)
 		},
 	}
-	return &Server{d: d, logs: proxylog.New(d), client: &http.Client{Transport: t}}
+	return &Server{d: d, logs: proxylog.New(d), client: &http.Client{Transport: t}, routes: router.NewState(d)}
 }
 
 // Close flushes the log queue. Call after the HTTP server has stopped.
 func (s *Server) Close() { s.logs.Close() }
-
-// setting decodes the JSON value of setting scope/key into v; v keeps its value when absent or invalid.
-func setting(d *db.DB, scope, key string, v any) {
-	var raw string
-	err := d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = ? AND key = ? AND deleted_at = 0", scope, key).Scan(&raw)
-	if err == nil {
-		err = json.Unmarshal([]byte(raw), v)
-	}
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		slog.Warn("read setting", "scope", scope, "key", key, "error", err)
-	}
-}
 
 // call is one proxied request.
 type call struct {
@@ -69,6 +57,11 @@ type call struct {
 	start    time.Time
 	log      proxylog.Log
 	settings proxylog.Settings
+
+	loop    *router.Loop
+	routing *router.Snapshot
+	// extra of the platform being called; cacheKey is set while cache affinity is on.
+	extra, cacheKey string
 }
 
 func (c *call) put() { c.s.logs.Put(c.log, c.settings) }
@@ -137,7 +130,7 @@ func isHex(c byte) bool {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c := &call{s: s, w: w, r: r, start: time.Now()}
-	setting(s.d, "proxy", "logging", &c.settings)
+	router.Setting(s.d, "proxy", "logging", &c.settings)
 	now := c.start.UnixMilli()
 	ua := header(r.Header, "user-agent")
 	headers := r.Header.Clone()
@@ -187,7 +180,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Header.Del("x-aidog-group")
-	c.log.GroupKey = g.key
+	c.log.GroupKey = g.Key
 
 	var protocol, apiPath string
 	switch p := strings.TrimRight(path, "/"); {
@@ -202,18 +195,135 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.log.SourceProtocol = protocol
 	c.put()
 	if !parsed || body == nil {
-		c.fail(400, "parse request json error: invalid JSON", "JSON 解析失败: invalid JSON")
+		c.fail(400, "parse request json error: invalid JSON", c.tr("parseJson")+": invalid JSON")
 		return
 	}
 	stream, _ := body["stream"].(bool)
 	c.log.IsStream = stream
 
-	p, err := s.platform(g.id)
-	if err != nil {
-		c.fail(503, "route error: "+err.Error(), "路由: "+err.Error())
-		return
+	if c.route(g, body, ua) {
+		c.forward(g, protocol, apiPath, raw, stream)
 	}
-	c.forward(g, p, protocol, apiPath, body, stream)
+}
+
+const autoReviewPrompt = "You are a security monitor for autonomous AI coding agents"
+
+// isAutoModeReview spots Claude Code's auto mode safety check, which goes to the haiku slot.
+func isAutoModeReview(requestClass string, body map[string]any) bool {
+	if requestClass != "auxiliary" {
+		return false
+	}
+	if s, ok := body["system"].(string); ok {
+		return strings.Contains(s, autoReviewPrompt)
+	}
+	for _, b := range list(body["system"]) {
+		if strings.Contains(str(object(b)["text"]), autoReviewPrompt) {
+			return true
+		}
+	}
+	return false
+}
+
+// route makes the first selection and prepares the attempt loop.
+func (c *call) route(g group, body map[string]any, ua string) bool {
+	settings := router.DefaultSettings()
+	router.Setting(c.s.d, "scheduling", "settings", &settings)
+	session := ""
+	for _, n := range []string{"x-session-id", "session_id", "user-agent"} {
+		if v := header(c.r.Header, n); v != "" {
+			session = v
+			break
+		}
+	}
+	code := detectClient(ua)
+	model := c.log.Model
+	if isAutoModeReview(c.log.RequestClass, body) {
+		model = router.AutoReviewModel
+	}
+	q := router.Query{Group: g.Group, Model: model, Kind: router.Chat, Settings: settings, Sticky: g.Key + "|" + session,
+		Body: body, Client: &router.Client{UA: ua, Code: code, Category: clientCategory(code)}}
+	if settings.CacheAffinity {
+		c.cacheKey = q.Sticky
+	}
+	res, fail := c.s.routes.Select(&q, nil)
+	if fail != nil {
+		c.routeFail(fail)
+		return false
+	}
+	eval := c.elapsed()
+	res.Routing.EvalMs = &eval
+	c.loop = c.s.routes.NewLoop(q, c.log.Model, res)
+	if c.s.wait != nil {
+		c.loop.Wait = *c.s.wait
+	}
+	c.routing = c.loop.Routing
+	return true
+}
+
+func (c *call) routeFail(f *router.Fail) {
+	eval := c.elapsed()
+	f.Routing.EvalMs = &eval
+	c.routing = &f.Routing
+	c.log.Routing = f.Routing.JSON()
+	reason := f.Reason
+	blocked := func(as string) { c.log.BlockedBy, c.log.BlockedReason = "router", as }
+	status, msg := 400, reason
+	switch {
+	case reason == router.FailQuotaExhausted:
+		blocked(reason)
+		c.quotaExhausted(f)
+		return
+	case reason == router.FailPeakDisabled:
+		blocked("peak")
+		status = 503
+	case reason == router.FailRateLimit, reason == router.FailQuotaWindow:
+		blocked(reason)
+		status = 429
+	case reason == router.FailSlotDisabled, reason == router.FailDirectUnavailable:
+		blocked(reason)
+		status = 503
+	case reason == router.FailUnknownProtocol:
+		blocked(reason)
+		status = 500
+	case reason == router.FailClient:
+		blocked(reason)
+		status, msg = 403, "client not allowed: no platform in this group accepts this client"
+	case reason == router.FailClientMixed:
+		blocked(reason)
+		status, msg = 503, "no available platform: some blocked by client whitelist, others unavailable"
+	case f.NoPlatform():
+		blocked(reason)
+		status = 404
+	case reason == router.FailGroupNoPlatforms:
+		status = 501
+	case reason == router.FailCensorshipBlocked:
+		status = 451
+	case reason == router.FailManuallyDisabled, reason == router.FailNoAvailable:
+		status = 503
+	}
+	c.log.ResponseBody = "route error: " + msg
+	c.finish(status)
+	c.retryAfter(status)
+	c.reply(status, "text/plain; charset=utf-8", c.tr("route")+": "+msg)
+}
+
+func (c *call) quotaExhausted(f *router.Fail) {
+	msg := c.tr("balance")
+	if f.CodingPlan {
+		msg = c.tr("plan")
+		if f.EarliestReset > 0 {
+			msg = strings.ReplaceAll(c.tr("planResume"), "{{time}}", time.UnixMilli(f.EarliestReset).Format("2006-01-02 15:04"))
+		}
+	}
+	answer := map[string]any{"error": map[string]any{"type": "quota_exhausted", "message": msg}}
+	if c.log.SourceProtocol == "anthropic" {
+		answer["type"] = "error"
+	}
+	body := jsonString(answer)
+	c.log.ResponseBody, c.log.UserResponseBody = body, body
+	c.log.UserResponseHeaders = `{"content-type":"application/json"}`
+	c.finish(402)
+	c.reply(402, "application/json", body)
 }
 
 // cut limits s to n bytes without splitting a rune.

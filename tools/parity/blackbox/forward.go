@@ -62,6 +62,28 @@ func (c *capture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	anthropic := strings.HasSuffix(r.URL.Path, "/messages")
 	w.Header().Set("date", "Mon, 01 Jan 2024 00:00:00 GMT")
 	w.Header().Set("x-fake-upstream", "1")
+	// Routing scenarios: the api key names the behaviour, a "nomodel" model is unknown.
+	key := r.Header.Get("authorization")
+	for status, msg := range map[string]string{"500": "boom", "401": "bad key", "429": "slow down"} {
+		if strings.HasSuffix(key, "-"+status) {
+			w.Header().Set("content-type", "application/json")
+			code, _ := strconv.Atoi(status)
+			w.WriteHeader(code)
+			fmt.Fprintf(w, `{"error":{"message":"%s"}}`, msg)
+			return
+		}
+	}
+	if bytes.Contains(body, []byte("nomodel")) {
+		w.Header().Set("content-type", "application/json")
+		w.WriteHeader(404)
+		io.WriteString(w, `{"error":{"code":"model_not_found","message":"model not found"}}`)
+		return
+	}
+	if r.Header.Get("anthropic-beta") != "" {
+		w.WriteHeader(400)
+		io.WriteString(w, `{"error":{"message":"unknown beta"}}`)
+		return
+	}
 	if bytes.Contains(body, []byte("please-400")) {
 		w.Header().Set("content-type", "application/json")
 		w.WriteHeader(400)
@@ -104,11 +126,11 @@ func (c *capture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 var forwardIgnored = map[string]string{
 	"id": "random", "created_at": "clock", "updated_at": "clock", "duration_ms": "clock",
 	// Not ported yet, not allowed differences: remove each line when its ticket lands.
-	"routing": "NOT PORTED, ticket 19", "est_cost": "NOT PORTED, ticket 21",
+	"est_cost": "NOT PORTED, ticket 21",
 }
 
-// Keys inside attempts written by failure verdicts (ticket 19) and error rules (ticket 22).
-var notPortedAttemptKeys = regexp.MustCompile("^(effects|error_class|error_rule)$")
+// Keys inside attempts written by error rules (ticket 22).
+var notPortedAttemptKeys = regexp.MustCompile("^error_rule$")
 
 func forwardRequests() []harness.Request {
 	var out []harness.Request
@@ -229,7 +251,8 @@ func copyHome(src, dst string) error {
 	return os.CopyFS(dst, os.DirFS(src))
 }
 
-func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser, logUpstream bool) (int, error) {
+func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser, logUpstream bool,
+	reqs []harness.Request, seed func(string, string, bool, bool) error) (int, error) {
 	homeA, err := os.MkdirTemp("", "aidog-fwd-a-")
 	if err != nil {
 		return 0, err
@@ -250,7 +273,7 @@ func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser,
 	if err != nil {
 		return 0, err
 	}
-	err = forwardSeed(k.Base(), fmt.Sprintf("http://127.0.0.1:%d", mockPort), logUser, logUpstream)
+	err = seed(k.Base(), fmt.Sprintf("http://127.0.0.1:%d", mockPort), logUser, logUpstream)
 	if e := k.Stop(); err == nil {
 		err = e
 	}
@@ -261,7 +284,6 @@ func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser,
 		return 0, err
 	}
 
-	reqs := forwardRequests()
 	var sides [2]sideResult
 	for i, s := range []struct{ bin, home string }{{binA, homeA}, {binB, homeB}} {
 		k, err := harness.StartKernel(s.bin, s.home, port)
@@ -270,6 +292,9 @@ func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser,
 		}
 		cp.take()
 		for _, r := range reqs {
+			if strings.HasPrefix(r.Name, "later:") {
+				time.Sleep(1500 * time.Millisecond) // past the one second breaker and cooldown windows
+			}
 			resp, err := harness.Send(k.Base(), r)
 			if err != nil {
 				k.Stop()
@@ -323,8 +348,8 @@ func compareForward(reqs []harness.Request, s [2]sideResult) int {
 			add("%s:\n      A: %s\n      B: %s", what, clip(a), clip(b))
 		}
 	}
-	if len(s[0].up) != len(reqs) || len(s[1].up) != len(reqs) {
-		add("upstream request count A=%d B=%d, want %d", len(s[0].up), len(s[1].up), len(reqs))
+	if len(s[0].up) != len(s[1].up) {
+		add("upstream request count A=%d B=%d", len(s[0].up), len(s[1].up))
 	}
 	for i := 0; i < len(s[0].up) && i < len(s[1].up); i++ {
 		a, b := s[0].up[i], s[1].up[i]
@@ -366,7 +391,7 @@ func compareForward(reqs []harness.Request, s [2]sideResult) int {
 	}
 	sort.Strings(ig)
 	fmt.Println("ignored proxy_log columns:", strings.Join(ig, ", "))
-	fmt.Println("ignored attempts keys: effects, error_class (NOT PORTED, ticket 19), error_rule (NOT PORTED, ticket 22)")
+	fmt.Println("ignored attempts keys: error_rule (NOT PORTED, ticket 22)")
 	fmt.Println("ignored client response header: x-aidog-trace (sent by debug builds of Rust only)")
 	for _, d := range diffs {
 		fmt.Println("DIFF", d)
@@ -415,6 +440,16 @@ func respHeaders(h http.Header) string {
 		for _, v := range vs {
 			if k == "x-aidog-trace" {
 				continue
+			}
+			// The fake upstream sends a fixed date; answers made by the proxy carry the clock.
+			if k == "date" && v != "Mon, 01 Jan 2024 00:00:00 GMT" {
+				v = "*"
+			}
+			// Seconds left until a window frees: one second of rounding depends on timing.
+			if k == "retry-after" {
+				if n, err := strconv.Atoi(v); err == nil {
+					v = "~" + strconv.Itoa((n+2)/5*5)
+				}
 			}
 			out = append(out, k+": "+v)
 		}

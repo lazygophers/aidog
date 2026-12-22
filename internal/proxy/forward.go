@@ -5,8 +5,12 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"context"
+	"errors"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,6 +19,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/lazygophers/aidog/internal/proxylog"
+	"github.com/lazygophers/aidog/internal/router"
 )
 
 const (
@@ -26,18 +31,6 @@ const (
 	anthropicPing  = "event: ping\ndata: {\"type\":\"ping\"}\n\n"
 	acceptEncoding = "zstd,gzip,deflate,br"
 )
-
-type attempt struct {
-	PlatformID   int64  `json:"platform_id"`
-	PlatformName string `json:"platform_name"`
-	StatusCode   int    `json:"status_code"`
-	Error        string `json:"error"`
-	DurationMs   int64  `json:"duration_ms"`
-	Ts           int64  `json:"ts"`
-	Model        string `json:"model"`
-	TTFBMs       int64  `json:"ttfb_ms"`
-	ErrorClass   string `json:"error_class,omitempty"`
-}
 
 // upstreamRequest builds the outbound headers and their redacted form for the log.
 func upstreamRequest(in http.Header, clientType, protocol, key, model string) (http.Header, map[string]string) {
@@ -141,48 +134,13 @@ func capped(b []byte, what string) string {
 	return strings.ToValidUTF8(string(b), string(utf8.RuneError))
 }
 
-func (c *call) forward(g group, p platform, protocol, apiPath string, body map[string]any, stream bool) {
-	var ep *endpoint
-	for i := range p.endpoints {
-		if p.endpoints[i].Protocol == protocol {
-			ep = &p.endpoints[i]
-			break
-		}
-	}
-	if ep == nil {
-		c.log.PlatformID = p.id
-		c.fail(501, "protocol conversion not ported yet", "protocol conversion not ported yet")
-		return
-	}
-	if strings.TrimSpace(ep.BaseURL) == "" {
-		c.log.PlatformID = p.id
-		c.fail(502, "base_url missing", "上游: base_url 缺失")
-		return
-	}
-	// Model mapping and slot resolution belong to routing: the requested model goes out unchanged.
-	model := c.log.Model
-	c.log.ActualModel, c.log.TargetProtocol, c.log.PlatformID = model, protocol, p.id
-	c.put()
-
-	rewriteBody(body, protocol, model, ep.BaseURL, stream)
-	out := []byte(jsonString(body))
-	target := joinUpstream(ep.BaseURL, apiPath)
-	clientType := ep.ClientType
-	if clientType == "" {
-		clientType = "default"
-	}
-	headers, logged := upstreamRequest(c.r.Header, clientType, protocol, p.apiKey, model)
-	c.log.UpstreamRequestURL = target
-	if c.settings.LogUpstreamRequest {
-		c.log.UpstreamRequestHeaders = jsonString(logged)
-		c.log.UpstreamRequestBody = string(out)
-	}
-
+// forward drives the attempt loop until an answer has been written to the client.
+func (c *call) forward(g group, protocol, apiPath string, raw []byte, stream bool) {
 	system := struct {
 		Request int64 `json:"request_timeout_secs"`
 		Connect int64 `json:"connect_timeout_secs"`
 	}{}
-	setting(c.s.d, "proxy", "timeout", &system)
+	router.Setting(c.s.d, "proxy", "timeout", &system)
 	pick := func(vs ...int64) time.Duration {
 		for _, v := range vs {
 			if v > 0 {
@@ -191,27 +149,163 @@ func (c *call) forward(g group, p platform, protocol, apiPath string, body map[s
 		}
 		return 0
 	}
-	ctx := context.WithValue(c.r.Context(), connectTimeout{}, pick(g.dialer, system.Connect, 10))
+	t := timeouts{connect: pick(g.ConnectTimeout, system.Connect, 10)}
 	if !stream {
+		t.request = pick(g.RequestTimeout, system.Request, 300)
+	}
+	defer c.loop.Close()
+	for {
+		route := c.loop.Next(c.r.Context())
+		if route == nil {
+			if c.r.Context().Err() != nil {
+				c.finish(499)
+				return
+			}
+			c.exhausted()
+			return
+		}
+		if !c.loop.Acquire() {
+			c.syncLog()
+			continue
+		}
+		last := c.loop.Begin()
+		retry, connectFailed := c.attempt(route, protocol, apiPath, raw, stream, t, last)
+		if !retry {
+			return
+		}
+		c.loop.Failed(connectFailed)
+		c.syncLog()
+	}
+}
+
+type timeouts struct{ request, connect time.Duration }
+
+// syncLog copies the loop's routing state into the log row.
+func (c *call) syncLog() {
+	c.log.Routing = c.loop.Routing.JSON()
+	c.log.Attempts = "[]"
+	if len(c.loop.Attempts) > 0 {
+		c.log.Attempts = jsonString(c.loop.Attempts)
+	}
+	c.log.RetryCount = router.RetryCount(c.loop.Attempts)
+	c.log.BlockedBy, c.log.BlockedReason = "", c.loop.Blocked
+	if c.loop.Blocked != "" {
+		c.log.BlockedBy = "router"
+	}
+}
+
+func (c *call) retryAfter(status int) {
+	if status == 429 && c.routing != nil && c.routing.RetryAtS > 0 {
+		ms := max(c.routing.RetryAtS*1000-time.Now().UnixMilli(), 0)
+		c.w.Header().Set("retry-after", strconv.FormatInt(max((ms+999)/1000, 1), 10))
+	}
+}
+
+func (c *call) exhausted() {
+	c.syncLog()
+	status := 503
+	if c.loop.Blocked != "" {
+		status = 429
+	}
+	answer := c.tr("upstream") + ": all candidates exhausted"
+	c.log.ResponseBody, c.log.UserResponseBody = "all candidates exhausted", answer
+	c.log.UserResponseHeaders = `{"content-type":"text/plain"}`
+	c.finish(status)
+	c.retryAfter(status)
+	c.reply(status, "text/plain; charset=utf-8", answer)
+}
+
+// attempt sends one upstream call; retry reports that nothing was written to the client.
+func (c *call) attempt(route *router.Route, protocol, apiPath string, raw []byte, stream bool, t timeouts, last bool) (retry, connectFailed bool) {
+	p := &route.Platform
+	var ep *router.Endpoint
+	for i := range p.Endpoints {
+		if p.Endpoints[i].Protocol == protocol {
+			ep = &p.Endpoints[i]
+			break
+		}
+	}
+	c.extra = p.Extra
+	c.log.PlatformID, c.log.ActualModel, c.log.TargetProtocol = p.ID, route.Model, protocol
+	started := time.Now()
+	att := router.Attempt{PlatformID: p.ID, PlatformName: p.Name, Ts: started.UnixMilli(), Model: route.Model}
+	if ep == nil {
+		c.log.TargetProtocol = ""
+		c.syncLog()
+		c.fail(501, "protocol conversion not ported yet", "protocol conversion not ported yet")
+		return false, false
+	}
+	if strings.TrimSpace(ep.BaseURL) == "" {
+		att.Error = "base_url missing"
+		c.loop.Attempts = append(c.loop.Attempts, att)
+		c.s.routes.SetLastError(p.ID, att.Error)
+		if !last {
+			return true, false
+		}
+		c.syncLog()
+		c.fail(502, att.Error, c.tr("upstream")+": base_url 缺失")
+		return false, false
+	}
+	c.syncLog()
+	c.put()
+
+	value, _ := parseValue(raw)
+	body := object(value)
+	rewriteBody(body, protocol, route.Model, ep.BaseURL, stream)
+	out := []byte(jsonString(body))
+	target := joinUpstream(ep.BaseURL, apiPath)
+	clientType := ep.ClientType
+	if clientType == "" {
+		clientType = "default"
+	}
+	headers, logged := upstreamRequest(c.r.Header, clientType, protocol, p.APIKey, route.Model)
+	c.log.UpstreamRequestURL = target
+	if c.settings.LogUpstreamRequest {
+		c.log.UpstreamRequestHeaders = jsonString(logged)
+		c.log.UpstreamRequestBody = string(out)
+	}
+
+	ctx := context.WithValue(c.r.Context(), connectTimeout{}, t.connect)
+	if t.request > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, pick(g.request, system.Request, 300))
+		ctx, cancel = context.WithTimeout(ctx, t.request)
 		defer cancel()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, &releaseBody{b: out})
-	if err != nil {
-		c.fail(502, err.Error(), "上游: "+err.Error())
-		return
+	do := func(h http.Header) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, &releaseBody{b: out})
+		if err != nil {
+			return nil, err
+		}
+		req.ContentLength = int64(len(out))
+		req.Header = h
+		return c.s.client.Do(req)
 	}
-	req.ContentLength = int64(len(out))
-	req.Header = headers
-
-	started := time.Now()
-	att := attempt{PlatformID: p.id, PlatformName: p.name, Ts: started.UnixMilli(), Model: model}
-	record := func(status int) {
-		att.StatusCode, att.DurationMs = status, time.Since(started).Milliseconds()
-		c.log.Attempts = jsonString([]attempt{att})
+	var resp *http.Response
+	var err error
+	for try := 0; ; try++ {
+		sent := time.Now()
+		if resp, err = do(headers.Clone()); err == nil || try >= transportRetries || c.r.Context().Err() != nil ||
+			errors.Is(err, context.DeadlineExceeded) || isTimeout(err) || time.Since(sent) >= transportFastFail {
+			break
+		}
+		slog.Warn("upstream transport error, retrying same platform", "url", target, "error", err, "retry", try+1)
+		r := att
+		r.Kind, r.Error, r.DurationMs = "retry", "upstream error (retrying): "+err.Error(), time.Since(started).Milliseconds()
+		c.loop.Attempts = append(c.loop.Attempts, r)
+		time.Sleep(200 * time.Millisecond << try)
 	}
-	resp, err := c.s.client.Do(req)
+	// Third-party relays may reject anthropic-beta with a 400: try once without it.
+	if err == nil && resp.StatusCode == 400 && c.r.Header.Get("anthropic-beta") != "" && host(target) != "api.anthropic.com" {
+		a := att
+		a.Kind, a.StatusCode, a.Error, a.DurationMs = "beta_downgrade", 400, "400 with anthropic-beta (retrying without it)", time.Since(started).Milliseconds()
+		c.loop.Attempts = append(c.loop.Attempts, a)
+		h := headers.Clone()
+		h.Del("anthropic-beta")
+		if again, e := do(h); e == nil {
+			resp.Body.Close()
+			resp = again
+		}
+	}
 	if err == nil {
 		err = decompress(resp)
 		if err != nil {
@@ -220,16 +314,24 @@ func (c *call) forward(g group, p platform, protocol, apiPath string, body map[s
 	}
 	if err != nil {
 		if c.r.Context().Err() != nil {
+			c.syncLog()
 			c.finish(499)
-			return
+			return false, false
 		}
-		att.Error = err.Error()
-		record(0)
-		c.fail(502, err.Error(), "上游: "+err.Error())
-		return
+		var op *net.OpError
+		connect := errors.As(err, &op) && op.Op == "dial"
+		att.Error, att.DurationMs = "upstream error: "+err.Error(), time.Since(started).Milliseconds()
+		c.loop.TransportFailed(att, connect, last)
+		if !last {
+			return true, connect
+		}
+		c.syncLog()
+		c.fail(502, att.Error, c.tr("upstream")+": "+err.Error())
+		return false, false
 	}
 	defer resp.Body.Close()
-	att.TTFBMs = time.Since(started).Milliseconds()
+	ttfb := time.Since(started).Milliseconds()
+	att.TTFBMs, att.StatusCode = &ttfb, resp.StatusCode
 	c.log.UpstreamStatusCode = int64(resp.StatusCode)
 	if c.settings.LogUpstreamRequest {
 		logHdr := resp.Header.Clone()
@@ -245,33 +347,79 @@ func (c *call) forward(g group, p platform, protocol, apiPath string, body map[s
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		b, _ := io.ReadAll(resp.Body)
 		text := strings.ToValidUTF8(string(b), string(utf8.RuneError))
-		att.Error = text
-		if len(text) > 500 {
-			att.Error = firstRunes(text, 500) + "…"
+		att.DurationMs = time.Since(started).Milliseconds()
+		o := c.loop.NonSuccess(att, router.Failure{Status: resp.StatusCode, Body: text, RetryAfter: resp.Header.Get("retry-after")}, last)
+		if o.Retry {
+			return true, false
 		}
-		record(resp.StatusCode)
 		h := clientHeaders(resp.Header)
 		if h.Get("content-type") == "" {
 			h.Set("content-type", "application/json")
 		}
+		normalizeRetryAfter(h)
+		c.syncLog()
 		c.log.ResponseBody, c.log.UserResponseBody = text, text
 		c.log.UserResponseHeaders = logHeaders(h, false)
-		c.finish(resp.StatusCode)
-		c.send(h, resp.StatusCode, b)
+		c.finish(o.Status)
+		c.send(h, o.Status, b)
 	case !stream:
 		b, _ := io.ReadAll(resp.Body)
 		if c.r.Context().Err() != nil {
+			c.syncLog()
 			c.finish(499)
-			return
+			return false, false
 		}
+		att.DurationMs = time.Since(started).Milliseconds()
 		if !validBody(b) {
-			c.emptyUpstream(&att, record, "200 but empty/invalid body", string(b))
-			return
+			return c.emptyUpstream(att, "200 but empty/invalid body", string(b), last), false
 		}
-		record(resp.StatusCode)
+		c.commit(att)
 		c.finishBody(resp, b)
 	default:
-		c.stream(resp, protocol, &att, record)
+		return c.stream(resp, protocol, att, started, last), false
+	}
+	return false, false
+}
+
+func isTimeout(err error) bool {
+	var t net.Error
+	return errors.As(err, &t) && t.Timeout()
+}
+
+const (
+	transportRetries  = 2
+	transportFastFail = 15 * time.Second
+)
+
+// normalizeRetryAfter turns an HTTP date into seconds; an unreadable value is dropped.
+func normalizeRetryAfter(h http.Header) {
+	v := strings.TrimSpace(h.Get("retry-after"))
+	if v == "" {
+		return
+	}
+	if _, err := strconv.ParseInt(v, 10, 64); err == nil {
+		return
+	}
+	if at, err := http.ParseTime(v); err == nil {
+		h.Set("retry-after", strconv.FormatInt(max(int64(time.Until(at).Seconds()), 0), 10))
+		return
+	}
+	h.Del("retry-after")
+}
+
+// commit records the successful attempt before the answer is relayed.
+func (c *call) commit(att router.Attempt) {
+	c.loop.Succeeded(att)
+	c.syncLog()
+}
+
+// account settles the rate and quota windows with the tokens of a successful answer.
+func (c *call) account(row proxylog.Log) {
+	c.loop.Occupancy().Settle(row.InputTokens + row.OutputTokens)
+	// shortcut: money windows record 0 until est_cost exists (ticket 21).
+	total := row.InputTokens + row.OutputTokens + row.CacheTokens + row.CacheWriteTokens + row.CacheWrite1hTokens
+	if extra := c.extra; extra != "" {
+		c.s.routes.RecordUsage(row.PlatformID, extra, float64(total), 0)
 	}
 }
 
@@ -285,10 +433,14 @@ func (c *call) send(h http.Header, status int, body []byte) {
 	_, _ = c.w.Write(body)
 }
 
-func (c *call) emptyUpstream(att *attempt, record func(int), reason, text string) {
-	att.Error, att.ErrorClass = reason, "service"
-	record(200)
-	answer := "上游: 200 but empty/invalid response"
+// emptyUpstream records an empty 2xx and reports whether another call follows.
+func (c *call) emptyUpstream(att router.Attempt, reason, text string, last bool) bool {
+	c.loop.Empty(att, reason)
+	if !last {
+		return true
+	}
+	c.syncLog()
+	answer := c.tr("upstream") + ": 200 but empty/invalid response"
 	if text == "" {
 		text = reason
 	} else if len(text) > 4096 {
@@ -296,12 +448,13 @@ func (c *call) emptyUpstream(att *attempt, record func(int), reason, text string
 		for n > 0 && !utf8.RuneStart(text[n]) {
 			n--
 		}
-		text = text[:n]
+		text = text[:n] + "…[truncated " + strconv.Itoa(len(text)-n) + " bytes]"
 	}
 	c.log.ResponseBody, c.log.UserResponseBody = text, answer
 	c.log.UserResponseHeaders = `{"content-type":"text/plain"}`
 	c.finish(502)
 	c.reply(502, "text/plain; charset=utf-8", answer)
+	return false
 }
 
 func (c *call) finishBody(resp *http.Response, b []byte) {
@@ -335,6 +488,7 @@ func (c *call) finishBody(resp *http.Response, b []byte) {
 		h.Set("content-type", "application/json")
 	}
 	c.log.UserResponseHeaders = logHeaders(h, false)
+	c.account(c.log)
 	c.finish(200)
 	c.send(h, 200, b)
 }
@@ -344,7 +498,7 @@ type chunk struct {
 	err error
 }
 
-func (c *call) stream(resp *http.Response, protocol string, att *attempt, record func(int)) {
+func (c *call) stream(resp *http.Response, protocol string, att router.Attempt, started time.Time, last bool) (retry bool) {
 	chunks, stop := make(chan chunk), make(chan struct{})
 	defer close(stop)
 	go func() {
@@ -377,14 +531,14 @@ func (c *call) stream(resp *http.Response, protocol string, att *attempt, record
 		select {
 		case k = <-chunks:
 		case <-c.r.Context().Done():
+			c.syncLog()
 			c.finish(499)
-			return
+			return false
 		}
 		if k.err != nil {
 			ended = k.err
 			if k.err != io.EOF || classifyStreamStart(text.String(), true) != meaningful {
-				c.emptyUpstream(att, record, "200 but empty/invalid stream", text.String())
-				return
+				return c.emptyUpstream(att, "200 but empty/invalid stream", text.String(), last)
 			}
 			break
 		}
@@ -392,14 +546,14 @@ func (c *call) stream(resp *http.Response, protocol string, att *attempt, record
 		text.Write(k.b)
 		decision = classifyStreamStart(text.String(), false)
 		if decision == emptyOrError {
-			c.emptyUpstream(att, record, "200 but empty/invalid stream", text.String())
-			return
+			return c.emptyUpstream(att, "200 but empty/invalid stream", text.String(), last)
 		}
 		if decision == needMore && (text.Len() >= peekBytes || len(head) >= peekChunks) {
 			decision = meaningful
 		}
 	}
-	record(resp.StatusCode)
+	att.DurationMs = time.Since(started).Milliseconds()
+	c.commit(att)
 
 	// The terminal row is built from the state before the client headers are recorded, as Rust does.
 	s := &sse{call: c, row: c.log, requested: c.log.Model, boundary: true}
@@ -430,7 +584,7 @@ func (c *call) stream(resp *http.Response, protocol string, att *attempt, record
 	}
 	for _, b := range head {
 		if !write(s.feed(b)) {
-			return
+			return false
 		}
 	}
 	ping := time.NewTimer(pingInterval)
@@ -443,25 +597,25 @@ func (c *call) stream(resp *http.Response, protocol string, att *attempt, record
 				continue
 			}
 			if !write(s.feed(k.b)) {
-				return
+				return false
 			}
 		case <-ping.C:
 			if protocol == "anthropic" && s.boundary && !write([]byte(anthropicPing)) {
-				return
+				return false
 			}
 		case <-c.r.Context().Done():
 			s.done(499)
-			return
+			return false
 		}
 		ping.Reset(pingInterval)
 	}
 	if ended == io.EOF {
 		s.done(200)
-		return
+		return false
 	}
 	if c.r.Context().Err() != nil {
 		s.done(499)
-		return
+		return false
 	}
 	frame := errorFrame(protocol)
 	if c.settings.LogUserRequest {
@@ -469,6 +623,7 @@ func (c *call) stream(resp *http.Response, protocol string, att *attempt, record
 	}
 	s.done(502)
 	write([]byte(frame))
+	return false
 }
 
 func errorFrame(protocol string) string {
@@ -561,6 +716,12 @@ func (s *sse) done(status int) {
 	row.ResponseBody = capped(s.upstream.Bytes(), "stream")
 	if s.settings.LogUserRequest {
 		row.UserResponseBody = capped(s.client.Bytes(), "stream")
+	}
+	if status == 200 {
+		if s.cacheKey != "" {
+			s.s.routes.CacheSignal(s.cacheKey, row.CacheTokens > 0 || row.CacheWriteTokens > 0 || row.CacheWrite1hTokens > 0)
+		}
+		s.account(row)
 	}
 	s.s.logs.Put(row, s.settings)
 }

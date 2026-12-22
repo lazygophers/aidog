@@ -2,18 +2,17 @@ package proxy
 
 import (
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"unicode"
+
+	"github.com/lazygophers/aidog/internal/router"
 )
 
 type group struct {
-	id              int64
-	key             string
-	request, dialer int64 // timeouts in seconds, 0 = system setting
+	router.Group
 }
 
 // keyCandidates lists the values that may be a group key, in the order Rust tries them.
@@ -49,48 +48,19 @@ func (s *Server) resolveGroup(r *http.Request) (g group, token string, ok bool) 
 		keys = []string{hint}
 	}
 	for _, k := range keys {
-		err := s.d.Platform.Read.QueryRow(`SELECT id, group_key, request_timeout_secs, connect_timeout_secs FROM "group"
-			WHERE group_key = ? AND deleted_at = 0`, k).Scan(&g.id, &g.key, &g.request, &g.dialer)
+		var mode, mappings string
+		err := s.d.Platform.Read.QueryRow(`SELECT id, group_key, routing_mode, model_mappings, max_retries,
+			request_timeout_secs, connect_timeout_secs FROM "group" WHERE group_key = ? AND deleted_at = 0`, k).
+			Scan(&g.ID, &g.Key, &mode, &mappings, &g.MaxRetries, &g.RequestTimeout, &g.ConnectTimeout)
 		if err == nil {
+			g.Mode = strings.Trim(mode, `"`)
+			if err := json.Unmarshal([]byte(mappings), &g.Mappings); err != nil && mappings != "" {
+				slog.Warn("group model_mappings", "group_id", g.ID, "error", err)
+			}
 			return g, token, true
 		}
 	}
 	return group{}, token, false
-}
-
-type endpoint struct {
-	Protocol   string `json:"protocol"`
-	BaseURL    string `json:"base_url"`
-	ClientType string `json:"client_type"`
-}
-
-type platform struct {
-	id                                  int64
-	name, kind, baseURL, apiKey, stored string
-	endpoints                           []endpoint
-}
-
-// platform picks the group's platform. Candidate filtering and ordering are not ported:
-// with several platforms the first enabled one by priority wins.
-func (s *Server) platform(groupID int64) (platform, error) {
-	var p platform
-	var endpoints string
-	err := s.d.Platform.Read.QueryRow(`SELECT p.id, p.name, p.platform_type, p.base_url, p.api_key, p.endpoints
-		FROM group_platform gp JOIN platform p ON p.id = gp.platform_id
-		WHERE gp.group_id = ? AND gp.deleted_at = 0 AND p.deleted_at = 0
-		ORDER BY p.status = 'enabled' DESC, gp.priority, gp.id LIMIT 1`, groupID).
-		Scan(&p.id, &p.name, &p.kind, &p.baseURL, &p.stored, &endpoints)
-	if err != nil {
-		return p, errors.New("no platform in group")
-	}
-	p.kind = strings.Trim(p.kind, `"`)
-	if err := json.Unmarshal([]byte(endpoints), &p.endpoints); err != nil && endpoints != "" {
-		slog.Warn("platform endpoints", "platform_id", p.id, "error", err)
-	}
-	if p.apiKey, err = s.d.DecryptField(p.stored); err != nil {
-		return p, errors.New("platform api key cannot be decrypted")
-	}
-	return p, nil
 }
 
 // joinUpstream appends apiPath to base, keeping a version segment they share only once.
