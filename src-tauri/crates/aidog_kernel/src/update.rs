@@ -530,14 +530,18 @@ async fn rpc_confirm()
     Ok(axum::Json(serde_json::json!({ "restarting": true })))
 }
 
+/// 更新链路测试共用的进程级锁：phase、AIDOG_UPDATE_* 环境变量与进程 HOME 跨 update_test 与 batch8
+/// 两个测试模块共享，两边必须持同一把锁串行，否则并行测试线程互相改环境变量。
+#[cfg(test)]
+static UPDATE_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[cfg(test)]
 #[path = "update_test.rs"]
 mod update_test;
 
 #[cfg(test)]
 mod batch8 {
-    /// AIDOG_UPDATE_MANIFEST_URL 是进程级 env：涉它的测试串行持锁（同 update_test.rs TEST_LOCK idiom）。
-    static UPDATE_ENV_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    use super::UPDATE_TEST_LOCK as UPDATE_ENV_TEST_LOCK;
     use super::*;
     use axum::extract::Request;
     use axum::response::IntoResponse;
@@ -575,6 +579,7 @@ mod batch8 {
 
     #[tokio::test]
     async fn parse_manifest_and_entry_guards() {
+        let _env = UPDATE_ENV_TEST_LOCK.lock().await;
         reset_state_for_test();
         // 非法清单
         assert!(parse_manifest("{bad").is_err());
@@ -605,6 +610,7 @@ mod batch8 {
 
     #[tokio::test]
     async fn phase_mutex_and_install_guards() {
+        let _env = UPDATE_ENV_TEST_LOCK.lock().await;
         reset_state_for_test();
         // 未 Ready → install / confirm 拒绝
         let err = install_update().unwrap_err();
@@ -628,6 +634,7 @@ mod batch8 {
 
     #[tokio::test]
     async fn install_inner_replaces_binary_and_guards() {
+        let _env = UPDATE_ENV_TEST_LOCK.lock().await;
         reset_state_for_test();
         let tmp = tempfile::tempdir().unwrap();
         // staged 缺失 → 明确报错
@@ -670,6 +677,7 @@ mod batch8 {
 
     #[tokio::test]
     async fn verify_package_error_arms() {
+        let _env = UPDATE_ENV_TEST_LOCK.lock().await;
         reset_state_for_test();
         // 非法 base64 签名
         let err = verify_package(b"data", "%%%not-b64", "1.0.0").unwrap_err();

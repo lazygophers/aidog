@@ -18,7 +18,7 @@ const PAYLOAD_B64: &str = "YWlkb2cta2VybmVsLXVwZGF0ZS10ZXN0LXBheWxvYWQtdjEK";
 /// 全局 phase / 环境变量 / 进程 HOME 都是进程级：整个测试模块串行。
 // tokio Mutex：异步测试持锁跨 await（HomeGuard / env / 假服务都在锁内），
 // 不触发 clippy await_holding_lock（先例 test_registry.rs:1088）。
-static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+use super::UPDATE_TEST_LOCK as TEST_LOCK;
 
 fn payload() -> Vec<u8> {
     b64_decode(PAYLOAD_B64)
