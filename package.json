@@ -4,7 +4,7 @@
   "workspaces": [
     "docs"
   ],
-  "version": "0.1.21",
+  "version": "0.1.22",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "packageManager": "yarn@4.18.1",
