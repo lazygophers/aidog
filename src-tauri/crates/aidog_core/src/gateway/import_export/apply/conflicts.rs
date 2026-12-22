@@ -47,6 +47,10 @@ pub(super) async fn detect_conflicts(
             .map(|(s, k, _)| format!("{s}:{k}"))
             .collect();
     for [scope, key, _val] in &payload.setting {
+        // 导入时不写回的内部设置不算冲突（旧备份里可能带着）。
+        if super::super::is_internal_setting(scope, key) {
+            continue;
+        }
         let ck = format!("{scope}:{key}");
         if existing_setting_keys.contains(&ck) {
             out.push(ConflictItem {

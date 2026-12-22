@@ -43,6 +43,14 @@ pub const SCOPE_MCP: &str = "mcp";
 pub const SCOPE_MIDDLEWARE: &str = "middleware";
 pub const SCOPE_MODEL_PRICE: &str = "model_price";
 
+/// 不随备份走的内部设置：内置工作台开关只经 workbench_enabled_set 改写；
+/// 'plugin'/'auto_update_default_on' 是数据库升级的一次性标记行，每个库都有。
+/// 导出不收、导入预览不报冲突、导入不写回。
+pub(crate) fn is_internal_setting(scope: &str, key: &str) -> bool {
+    (scope == "global" && (key == "workbench_enabled" || key.starts_with("workbench_enabled_")))
+        || (scope == "plugin" && key == "auto_update_default_on")
+}
+
 /// 命名文本对（group name → 文件内容）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NamedText {

@@ -64,8 +64,8 @@ pub async fn collect(db: &Db, scopes: &[String]) -> Result<Payload, String> {
         let rows = aidog_db::list_all_settings_raw(db).await?;
         payload.setting = rows
             .into_iter()
-            // 内置工作台开关随程序走，不进备份：恢复旧包不得翻转开关（workbench_enabled_set 同语义）。
-            .filter(|(s, k, _)| !(s == "global" && (k == "workbench_enabled" || k.starts_with("workbench_enabled_"))))
+            // 内部设置不进备份：恢复旧包不得翻转工作台开关，升级标记行每个库都有（见 is_internal_setting）。
+            .filter(|(s, k, _)| !super::is_internal_setting(s, k))
             .map(|(s, k, v)| [s, k, v])
             .collect();
     }

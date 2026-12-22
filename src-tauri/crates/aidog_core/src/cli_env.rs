@@ -1398,7 +1398,16 @@ mod test_cli_env_spawn {
         std::fs::write(&tool, "#!/bin/sh\nprintf 'versioned-tool 1.2.3\\n'\n").unwrap();
         std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
         let tool = tool.to_str().unwrap();
-        let (installed, version, path) = probe_version(tool);
+        // 刚写完的脚本立即执行，Linux 多线程测试下并发 fork 持有写句柄会让 exec 报 ETXTBSY，重试几次。
+        let mut probed = probe_version(tool);
+        for _ in 0..20 {
+            if probed.0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            probed = probe_version(tool);
+        }
+        let (installed, version, path) = probed;
         assert!(installed);
         assert_eq!(version.as_deref(), Some("1.2.3"));
         assert_eq!(path.as_deref(), Some(tool));
