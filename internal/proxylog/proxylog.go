@@ -39,6 +39,8 @@ type Writer struct {
 	closed  bool
 	// rows not yet terminal: id -> bit mask of the large columns already written
 	open map[string]uint
+	// Cost prices a row that has usage but no cost yet. Set it before the first Put.
+	Cost func(*Log) float64
 }
 
 func New(d *db.DB) *Writer { return newWriter(d, queueCap, queueBudget) }
@@ -137,6 +139,9 @@ func (w *Writer) write(l Log, s Settings) {
 		if c.side == sideUser && !s.LogUserRequest || c.side == sideUpstream && !s.LogUpstreamRequest {
 			*c.ptr(&l).(*string) = ""
 		}
+	}
+	if w.Cost != nil && l.EstCost == 0 && l.StatusCode != 0 && (l.InputTokens > 0 || l.OutputTokens > 0 || len(l.ToolCounts) > 0) {
+		l.EstCost = w.Cost(&l)
 	}
 	terminal := l.StatusCode != 0 && l.Done
 	mask, known := w.open[l.ID]

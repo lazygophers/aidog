@@ -83,7 +83,7 @@ func selectEndpoint(eps []router.Endpoint, source string, allowed func(string) b
 
 type target struct {
 	protocol, baseURL, clientType string
-	passthrough                   bool
+	passthrough, codingPlan       bool
 }
 
 func isWire(p string) bool {
@@ -122,7 +122,7 @@ func (c *call) target(p *router.Platform, supported []string) target {
 	}
 	t := target{protocol: p.Type, baseURL: p.BaseURL, clientType: "default"}
 	if ep != nil {
-		t = target{ep.Protocol, ep.BaseURL, ep.ClientType, ep.Protocol == want}
+		t = target{ep.Protocol, ep.BaseURL, ep.ClientType, ep.Protocol == want, ep.CodingPlan}
 		if t.clientType == "" {
 			t.clientType = "default"
 		}

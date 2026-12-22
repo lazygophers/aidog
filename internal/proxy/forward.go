@@ -19,6 +19,7 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
@@ -201,7 +202,7 @@ func (c *call) syncLog() {
 
 func (c *call) retryAfter(status int) {
 	if status == 429 && c.routing != nil && c.routing.RetryAtS > 0 {
-		ms := max(c.routing.RetryAtS*1000-time.Now().UnixMilli(), 0)
+		ms := max(c.routing.RetryAtS*1000-c.s.routes.Now(), 0)
 		c.w.Header().Set("retry-after", strconv.FormatInt(max((ms+999)/1000, 1), 10))
 	}
 }
@@ -225,7 +226,7 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 	p := &route.Platform
 	ep := c.target(p, router.SupportedProtocols(c.s.d, p.Type, route.Model))
 	c.passthrough, c.wire = ep.passthrough, ep.protocol
-	c.extra = p.Extra
+	c.extra, c.platformType, c.routeModel, c.codingPlan = p.Extra, p.Type, route.Model, ep.codingPlan
 	c.log.PlatformID, c.log.ActualModel, c.log.TargetProtocol = p.ID, route.Model, ep.protocol
 	started := time.Now()
 	att := router.Attempt{PlatformID: p.ID, PlatformName: p.Name, Ts: started.UnixMilli(), Model: route.Model}
@@ -413,14 +414,34 @@ func (c *call) commit(att router.Attempt) {
 	c.syncLog()
 }
 
-// account settles the rate and quota windows with the tokens of a successful answer.
+// account settles the rate and quota windows and the platform's estimates after an answer.
+// shortcut: Rust does this on a background task; here the few writes happen before the reply.
 func (c *call) account(row proxylog.Log) {
 	c.loop.Occupancy().Settle(row.InputTokens + row.OutputTokens)
-	// shortcut: money windows record 0 until est_cost exists (ticket 21).
-	total := row.InputTokens + row.OutputTokens + row.CacheTokens + row.CacheWriteTokens + row.CacheWrite1hTokens
-	if extra := c.extra; extra != "" {
-		c.s.routes.RecordUsage(row.PlatformID, extra, float64(total), 0)
+	tokens, usd, ok := billing.Settle(c.s.d, billing.Settlement{CodingPlan: c.codingPlan, Call: billing.Call{
+		Model: c.routeModel, PlatformType: c.platformType, Extra: c.extra, Usage: usageOf(&row),
+		PlatformID: row.PlatformID, CreatedAt: row.CreatedAt, Tools: row.ToolCounts}})
+	if ok {
+		c.s.routes.RecordUsage(row.PlatformID, c.extra, tokens, usd)
 	}
+}
+
+// toolCounts reads the server tool counts of a usage object.
+func toolCounts(search, fetch int64) (out []billing.ToolCount) {
+	if search > 0 {
+		out = append(out, billing.ToolCount{Name: "web_search", N: search})
+	}
+	if fetch > 0 {
+		out = append(out, billing.ToolCount{Name: "web_fetch", N: fetch})
+	}
+	return out
+}
+
+func serverTools(usage any) (search, fetch int64) {
+	m := object(object(usage)["server_tool_use"])
+	search, _ = num(m["web_search_requests"])
+	fetch, _ = num(m["web_fetch_requests"])
+	return search, fetch
 }
 
 func (c *call) send(h http.Header, status int, body []byte) {
@@ -469,6 +490,7 @@ func (c *call) finishBody(resp *http.Response, b []byte) {
 	}
 	c.log.InputTokens, c.log.OutputTokens, c.log.CacheTokens = u.in, u.out, u.cache
 	c.log.CacheWriteTokens, c.log.CacheWrite1hTokens = u.cacheWrite, u.cacheWrite1h
+	c.log.ToolCounts = toolCounts(serverTools(obj["usage"]))
 	actual := resp.Header.Get("x-magpie-provider")
 	if actual == "" {
 		actual = responseModel(obj)
@@ -659,6 +681,7 @@ type sse struct {
 	line              []byte
 	upstream, client  bytes.Buffer
 	usage             usage
+	search, fetch     int64
 	boundary, flushed bool
 	// conv renders the client's protocol; nil when the upstream already speaks it.
 	conv  *convert.Stream
@@ -727,6 +750,8 @@ func (s *sse) observe(o map[string]any) {
 		if m == nil {
 			continue
 		}
+		search, fetch := serverTools(m)
+		s.search, s.fetch = max(s.search, search), max(s.fetch, fetch)
 		if _, out, cached, ok := convert.GeminiUsage(m); ok {
 			prompt, _ := num(m["promptTokenCount"])
 			previous := s.usage.cache
@@ -813,17 +838,17 @@ func (s *sse) done(status int) {
 	}
 	row.InputTokens, row.OutputTokens, row.CacheTokens = s.usage.in, s.usage.out, s.usage.cache
 	row.CacheWriteTokens, row.CacheWrite1hTokens = s.usage.cacheWrite, s.usage.cacheWrite1h
+	row.ToolCounts = toolCounts(s.search, s.fetch)
 	row.StatusCode, row.Done, row.DurationMs = int64(status), true, s.elapsed()
 	row.FieldTrace = appendTrace(row.FieldTrace, s.drops)
 	row.ResponseBody = capped(s.upstream.Bytes(), "stream")
 	if s.settings.LogUserRequest {
 		row.UserResponseBody = capped(s.client.Bytes(), "stream")
 	}
-	if status == 200 {
-		if s.cacheKey != "" {
-			s.s.routes.CacheSignal(s.cacheKey, row.CacheTokens > 0 || row.CacheWriteTokens > 0 || row.CacheWrite1hTokens > 0)
-		}
-		s.account(row)
+	// A broken or abandoned stream is billed too: the upstream has done the work.
+	if s.cacheKey != "" {
+		s.s.routes.CacheSignal(s.cacheKey, row.CacheTokens > 0 || row.CacheWriteTokens > 0 || row.CacheWrite1hTokens > 0)
 	}
+	s.account(row)
 	s.s.logs.Put(row, s.settings)
 }

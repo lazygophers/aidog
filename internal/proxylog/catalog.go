@@ -3,6 +3,8 @@
 // aidog_core/src/gateway/proxy/log.rs. TestCatalogMatchesRust checks the column list for drift.
 package proxylog
 
+import "github.com/lazygophers/aidog/internal/billing"
+
 // Log is one proxy_log row, one field per column.
 type Log struct {
 	ID                      string
@@ -58,6 +60,8 @@ type Log struct {
 	ContextCompacted        string
 	PrevToolDurations       string
 	FeeState                string
+	// ToolCounts is not a column: it only feeds the price of the row.
+	ToolCounts []billing.ToolCount
 }
 
 type side int

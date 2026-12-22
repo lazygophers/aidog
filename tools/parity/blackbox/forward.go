@@ -35,6 +35,10 @@ type capture struct {
 	reqs []upReq
 	// reply replaces the default answers when set.
 	reply func(http.ResponseWriter, *http.Request, []byte)
+	// prepare edits side A's HOME between seeding and the copy for side B.
+	prepare func(home string) error
+	// queries are run against platform.db after each side and compared.
+	queries []string
 }
 
 func (c *capture) take() []upReq {
@@ -132,8 +136,6 @@ func (c *capture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Columns that differ run to run or belong to a later ticket; each one is printed with the result.
 var forwardIgnored = map[string]string{
 	"id": "random", "created_at": "clock", "updated_at": "clock", "duration_ms": "clock",
-	// Not ported yet, not allowed differences: remove each line when its ticket lands.
-	"est_cost": "NOT PORTED, ticket 21",
 }
 
 // Keys inside attempts written by error rules (ticket 22).
@@ -208,6 +210,58 @@ type sideResult struct {
 	up    []upReq
 	resps []*harness.Response
 	rows  []map[string]string
+	state []string
+}
+
+// numbers re-encodes a JSON column so 5.0 and 5 compare equal (number spelling may differ).
+func numbers(s string) string {
+	var v any
+	if json.Unmarshal([]byte(s), &v) != nil {
+		return s
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// readState formats every row of the queries, one line each.
+func readState(home string, queries []string) ([]string, error) {
+	os.Setenv("HOME", home)
+	os.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")
+	d, err := db.OpenAll(home + "/.aidog")
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	var out []string
+	for _, q := range queries {
+		rs, err := d.Platform.Read.Query(q)
+		if err != nil {
+			return nil, err
+		}
+		cols, err := rs.Columns()
+		if err != nil {
+			return nil, err
+		}
+		for rs.Next() {
+			vals := make([]any, len(cols))
+			ptrs := make([]any, len(cols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			if err := rs.Scan(ptrs...); err != nil {
+				return nil, err
+			}
+			line := ""
+			for i, v := range vals {
+				line += cols[i] + "=" + numbers(fmt.Sprint(v)) + " "
+			}
+			out = append(out, line)
+		}
+		if err := rs.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func readRows(home string) ([]map[string]string, error) {
@@ -286,6 +340,11 @@ func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser,
 	if err != nil {
 		return 0, fmt.Errorf("seed: %w", err)
 	}
+	if cp.prepare != nil {
+		if err := cp.prepare(homeA); err != nil {
+			return 0, fmt.Errorf("prepare: %w", err)
+		}
+	}
 	if err := copyHome(homeA, homeB); err != nil {
 		return 0, err
 	}
@@ -315,6 +374,9 @@ func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser,
 		sides[i].up = cp.take()
 		if sides[i].rows, err = readRows(s.home); err != nil {
 			return 0, fmt.Errorf("side %d rows: %w", i, err)
+		}
+		if sides[i].state, err = readState(s.home, cp.queries); err != nil {
+			return 0, fmt.Errorf("side %d state: %w", i, err)
 		}
 		home := []byte(s.home)
 		for j := range sides[i].rows {
@@ -390,6 +452,11 @@ func compareForward(reqs []harness.Request, s [2]sideResult) int {
 			eq(fmt.Sprintf("row %d %s", i, c), x, y)
 		}
 	}
+	eq("platform state", strconv.Itoa(len(s[0].state))+" rows", strconv.Itoa(len(s[1].state))+" rows")
+	for i := 0; i < len(s[0].state) && i < len(s[1].state); i++ {
+		eq(fmt.Sprintf("state %d", i), s[0].state[i], s[1].state[i])
+	}
+	fmt.Printf("compared: %d platform state rows\n", len(s[0].state))
 	fmt.Printf("compared: %d requests, %d/%d upstream requests, %d/%d proxy_log rows\n", len(reqs), len(s[0].up), len(s[1].up), len(s[0].rows), len(s[1].rows))
 	var ig []string
 	for c, why := range forwardIgnored {

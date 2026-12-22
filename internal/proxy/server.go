@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/proxylog"
@@ -44,7 +45,21 @@ func New(d *db.DB) *Server {
 			return dialer.DialContext(ctx, network, addr)
 		},
 	}
-	return &Server{d: d, logs: proxylog.New(d), client: &http.Client{Transport: t}, routes: router.NewState(d)}
+	s := &Server{d: d, logs: proxylog.New(d), client: &http.Client{Transport: t}, routes: router.NewState(d)}
+	s.routes.Price = billing.InputPrice(d)
+	s.logs.Cost = func(l *proxylog.Log) float64 {
+		// Priced by the model the upstream reported, not the one routed to.
+		model := l.ActualModel
+		if model == "" {
+			model = l.Model
+		}
+		return billing.LogCost(d, billing.Call{Model: model, Usage: usageOf(l), PlatformID: l.PlatformID, CreatedAt: l.CreatedAt, Tools: l.ToolCounts})
+	}
+	return s
+}
+
+func usageOf(l *proxylog.Log) billing.Usage {
+	return billing.Usage{Input: l.InputTokens, Output: l.OutputTokens, CacheRead: l.CacheTokens, CacheWrite: l.CacheWriteTokens, CacheWrite1h: l.CacheWrite1hTokens}
 }
 
 // Close flushes the log queue. Call after the HTTP server has stopped.
@@ -63,6 +78,9 @@ type call struct {
 	routing *router.Snapshot
 	// extra of the platform being called; cacheKey is set while cache affinity is on.
 	extra, cacheKey string
+	// What the call being sent is billed as.
+	platformType, routeModel string
+	codingPlan               bool
 
 	// req is the parsed client request. source is the client's protocol, wire the upstream's.
 	req                       *convert.Request

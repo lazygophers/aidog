@@ -45,7 +45,7 @@ type State struct {
 	// Now is the clock in unix milliseconds.
 	Now func() int64
 	// Price is the input price per token used to order pay-as-you-go platforms.
-	// shortcut: the default is the fallback price; ticket 21 plugs in the price resolver.
+	// The default is the fallback price; the proxy plugs in billing.InputPrice.
 	Price func(platformType, model string, nowMs int64, isPeak bool, multiplier float64) float64
 	// Tokens estimates request tokens for TPM limits.
 	Tokens func(body []byte, model string) int64
@@ -68,7 +68,7 @@ func NewState(d *db.DB) *State {
 			Input float64 `json:"fallback_input_price"`
 		}
 		v.Input = 3
-		Setting(d, "price_sync", "settings", &v)
+		Setting(d, "pricing", "sync", &v)
 		return v.Input / 1e6
 	}
 	s.Tokens = tokenizer.Estimate

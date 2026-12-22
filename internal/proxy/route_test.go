@@ -217,13 +217,14 @@ func TestRateLimitReturns429(t *testing.T) {
 
 func TestQuotaWindowReturns429(t *testing.T) {
 	c := newCluster(t, "failover", 3, plat{name: "a", extra: `{"quota_windows":[{"window":60,"budget_count":1}]}`})
+	// A stopped clock: the window opens and is refused at the same millisecond.
+	now := time.Now().Unix() * 1000
+	c.srv.routes.Now = func() int64 { return now }
 	c.send(t)
 	status, h, row := c.send(t)
 	eq(t, "status", itoa(status), "429")
 	eq(t, "blocked_reason", row["blocked_reason"], "quota_window_exhausted")
-	if s := h.Get("retry-after"); s != "60" && s != "59" {
-		t.Errorf("retry-after = %q", s)
-	}
+	eq(t, "retry-after", h.Get("retry-after"), "60")
 }
 
 func TestPeakDisabledReturns503(t *testing.T) {
