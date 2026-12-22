@@ -199,7 +199,7 @@ func toOpenAI(r *Request) M {
 			case "text":
 				texts = append(texts, b.Text)
 			case "tool_use":
-				calls = append(calls, M{"id": b.ID, "type": "function", "function": M{"name": b.Name, "arguments": Text(b.Input)}})
+				calls = append(calls, M{"id": b.ID, "type": "function", "function": M{"name": b.Name, "arguments": r.order.Text(b.Input)}})
 			case "tool_result":
 				hasResult = true
 			}
@@ -330,7 +330,7 @@ func toResponses(r *Request) M {
 				}
 			case b.Kind == "tool_use":
 				flush()
-				input = append(input, M{"type": "function_call", "call_id": b.ID, "name": b.Name, "arguments": Text(b.Input)})
+				input = append(input, M{"type": "function_call", "call_id": b.ID, "name": b.Name, "arguments": r.order.Text(b.Input)})
 			case b.Kind == "tool_result":
 				for _, cb := range b.Blocks {
 					if strAt(cb, "type") == "image" {
@@ -434,7 +434,7 @@ func toCompletions(r *Request) M {
 			case "text":
 				sb.WriteString(b.Text)
 			case "tool_use":
-				sb.WriteString("\n[tool_use " + b.Name + "] " + Text(b.Input))
+				sb.WriteString("\n[tool_use " + b.Name + "] " + r.order.Text(b.Input))
 			case "tool_result":
 				sb.WriteString("\n[tool_result] " + toolError(b.Content, b.IsError))
 			case "media":

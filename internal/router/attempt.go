@@ -292,8 +292,7 @@ func (l *Loop) NonSuccess(a Attempt, f Failure, last bool) Outcome {
 	}
 	f.CodeMeaning = CodeMeaning(l.s.d, f.Wire, f.Body)
 	th := l.thresholds()
-	// shortcut: no middleware error rules yet (ticket 22), so no rule marks an error final.
-	v := judge(f, judgeCtx{healthAware: th.healthAware, hasNextModel: l.HasNextModel(last), last: last, now: l.s.Now()})
+	v := judge(f, judgeCtx{healthAware: th.healthAware, hasNextModel: l.HasNextModel(last), last: last, ruleNonRetryable: f.RuleFinal, now: l.s.Now()})
 	if l.HasNextModel(last) && v.next != switchModel {
 		if v.class == classService {
 			a.ChainStop = "service"

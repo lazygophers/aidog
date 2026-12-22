@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lazygophers/aidog/internal/adapter"
+	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -143,7 +145,7 @@ func apiKey(p *router.Platform) string {
 func officialAnthropic(u string) bool { return host(u) == "api.anthropic.com" }
 
 // outbound builds the upstream body and URL for one attempt and records what was dropped on the way.
-func (c *call) outbound(t target, model string, raw []byte, stream bool) ([]byte, string) {
+func (c *call) outbound(t target, model string, raw []byte, stream bool, limits modelLimits, cappedRequest bool) ([]byte, string) {
 	value, _ := parseValue(raw)
 	src := object(value)
 	var body map[string]any
@@ -179,9 +181,28 @@ func (c *call) outbound(t target, model string, raw []byte, stream bool) ([]byte
 			emulateToolSearchRequest(c.req)
 		}
 		c.req.Model = model
-		body, path = convert.Build(c.req, t.protocol)
+		built, p := convert.Build(c.req, t.protocol)
+		adapter.CarryReasoning(adapterCode(c.platformType, t.protocol), built, c.req, t.protocol)
+		// Round trip so rules and adapters see plain decoded JSON.
+		fresh, _ := parseValue([]byte(jsonString(built)))
+		body, path = object(fresh), p
 	}
-	delete(body, "disable_thinking")
+	code := adapterCode(c.platformType, t.protocol)
+	if t.codingPlan {
+		adapter.CodingPlanFields(c.platformType, body, t.protocol)
+	}
+	explicit := c.disableThinking || str(object(body["thinking"])["type"]) == "disabled" ||
+		str(body["reasoning_effort"]) == "none" || str(object(body["reasoning"])["effort"]) == "none"
+	adapter.DisableThinking(code, body, c.disableThinking, t.protocol, t.baseURL, explicit && limits.forcesThinking)
+	adapter.StripEffort(body, limits.efforts)
+	adapter.AdjustToolChoice(code, body, t.protocol, model)
+	compat := struct {
+		Enabled bool `json:"enabled"`
+	}{}
+	router.Setting(c.s.d, "proxy", "builtin_tool_compat", &compat)
+	if compat.Enabled {
+		adapter.StripBuiltinTools(body)
+	}
 	switch t.protocol {
 	case convert.OpenAI:
 		if v, ok := body["max_completion_tokens"]; ok {
@@ -194,14 +215,25 @@ func (c *call) outbound(t target, model string, raw []byte, stream bool) ([]byte
 	case convert.Responses, convert.Completions:
 		stripAutoDetail(body)
 	}
+	capped := adapter.CapTokens(body, limits.maxOutput, t.protocol)
+	scope := c.scope(c.log.PlatformID)
+	scope.Model = model
+	changed := t.passthrough && c.mw.Body(body, t.protocol, scope, c.log.RequestHeaders)
 	dropped = fieldPassthrough(body, src, t)
 	if !t.passthrough {
 		dropped = append(dropped, c.droppedByTarget(t.protocol)...)
 	}
-	c.log.FieldTrace = ""
-	if len(dropped) > 0 {
-		c.log.FieldTrace = "drop:" + strings.Join(dropped, ",drop:")
+	var trace []string
+	if cappedRequest || capped {
+		trace = append(trace, "cap:max_tokens")
 	}
+	if changed {
+		trace = append(trace, "rewrite:middleware")
+	}
+	for _, d := range dropped {
+		trace = append(trace, "drop:"+d)
+	}
+	c.log.FieldTrace = strings.Join(trace, ",")
 	if t.protocol == convert.OpenAI && host(t.baseURL) == "api.openai.com" {
 		if v, ok := body["max_tokens"]; ok {
 			delete(body, "max_tokens")
@@ -222,6 +254,10 @@ func (c *call) outbound(t target, model string, raw []byte, stream bool) ([]byte
 		if !stream {
 			hoistSystem(body)
 		}
+	}
+	c.restore = c.mw.Mask(body, t.protocol, scope, c.log.RequestHeaders)
+	if c.restore != nil && c.settings.LogUserRequest {
+		c.log.RequestBody = c.restore.MaskLog(c.log.RequestBody)
 	}
 	c.hasTools = len(list(body["tools"])) > 0
 	return []byte(jsonString(body)), url
@@ -410,6 +446,67 @@ func emulateToolSearchRequest(r *convert.Request) {
 	if deferred && len(kept) == 0 {
 		r.Tools, r.ToolChoice = nil, nil
 	}
+}
+
+// adapterCode picks the platform family; plugin platforms go by the wire protocol.
+func adapterCode(platformType, wire string) string {
+	if platformType == "" || platformType == "unknown" {
+		return wire
+	}
+	return platformType
+}
+
+// modelLimits is what the model's catalogue entry says about an outbound request.
+type modelLimits struct {
+	maxOutput      int64
+	forcesThinking bool
+	efforts        []string
+}
+
+func (c *call) modelLimits(code, model string) (l modelLimits) {
+	var column *int64
+	var data string
+	const query = "SELECT max_output_tokens, price_data FROM model_entry WHERE deleted_at = 0 AND model_id = ?"
+	own := c.s.d.Main.Read.QueryRow(query+" AND platform_code = ?", model, code).Scan(&column, &data) == nil
+	if !own && c.s.d.Main.Read.QueryRow(query+" ORDER BY official DESC, platform_code LIMIT 1", model).Scan(&column, &data) != nil {
+		return l
+	}
+	v, _ := parseValue([]byte(data))
+	pd := object(billing.ParsePriceData(data))
+	if pd == nil {
+		pd = object(v)
+	}
+	if column != nil {
+		l.maxOutput = *column
+	} else if n, ok := num(object(v)["max_output_tokens"]); ok {
+		l.maxOutput = n
+	}
+	// Another platform's entry says nothing about what this one accepts.
+	if own {
+		l.forcesThinking = pd["thinking_toggleable"] == false
+		if list_, ok := pd["supported_reasoning_efforts"].([]any); ok {
+			l.efforts = []string{}
+			for _, e := range list_ {
+				s, ok := e.(string)
+				if !ok {
+					l.efforts = nil
+					break
+				}
+				l.efforts = append(l.efforts, s)
+			}
+		}
+	}
+	return l
+}
+
+// capRequest lowers the parsed request's limit, which the converted body is built from.
+func (c *call) capRequest(l modelLimits) bool {
+	if c.req.MaxTokens == nil || l.maxOutput <= 0 || int64(*c.req.MaxTokens) <= l.maxOutput {
+		return false
+	}
+	v := uint32(l.maxOutput)
+	c.req.MaxTokens = &v
+	return true
 }
 
 // responseDrops names the upstream's server-side activity the client will not see.

@@ -138,9 +138,6 @@ var forwardIgnored = map[string]string{
 	"id": "random", "created_at": "clock", "updated_at": "clock", "duration_ms": "clock",
 }
 
-// Keys inside attempts written by error rules (ticket 22).
-var notPortedAttemptKeys = regexp.MustCompile("^error_rule$")
-
 func forwardRequests() []harness.Request {
 	var out []harness.Request
 	for _, p := range []struct{ name, path, group, model string }{
@@ -234,7 +231,11 @@ func readState(home string, queries []string) ([]string, error) {
 	defer d.Close()
 	var out []string
 	for _, q := range queries {
-		rs, err := d.Platform.Read.Query(q)
+		h := d.Platform.Read
+		if rest, ok := strings.CutPrefix(q, "redaction:"); ok {
+			h, q = d.Redaction, rest
+		}
+		rs, err := h.Query(q)
 		if err != nil {
 			return nil, err
 		}
@@ -360,7 +361,11 @@ func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser,
 			if strings.HasPrefix(r.Name, "later:") {
 				time.Sleep(1500 * time.Millisecond) // past the one second breaker and cooldown windows
 			}
+			sent := time.Now()
 			resp, err := harness.Send(k.Base(), r)
+			if d := time.Since(sent); d > 3*time.Second {
+				fmt.Fprintf(os.Stderr, "slow: side %d %s %s\n", i, r.Name, d.Round(time.Millisecond))
+			}
 			if err != nil {
 				k.Stop()
 				return 0, fmt.Errorf("side %d %s: %w", i, r.Name, err)
@@ -446,15 +451,12 @@ func compareForward(reqs []harness.Request, s [2]sideResult) int {
 				continue
 			}
 			x, y := canon(s[0].rows[i][c]), canon(s[1].rows[i][c])
-			if c == "attempts" {
-				x, y = dropKeys(x), dropKeys(y)
-			}
 			eq(fmt.Sprintf("row %d %s", i, c), x, y)
 		}
 	}
 	eq("platform state", strconv.Itoa(len(s[0].state))+" rows", strconv.Itoa(len(s[1].state))+" rows")
 	for i := 0; i < len(s[0].state) && i < len(s[1].state); i++ {
-		eq(fmt.Sprintf("state %d", i), s[0].state[i], s[1].state[i])
+		eq(fmt.Sprintf("state %d", i), stable(s[0].state[i]), stable(s[1].state[i]))
 	}
 	fmt.Printf("compared: %d platform state rows\n", len(s[0].state))
 	fmt.Printf("compared: %d requests, %d/%d upstream requests, %d/%d proxy_log rows\n", len(reqs), len(s[0].up), len(s[1].up), len(s[0].rows), len(s[1].rows))
@@ -464,7 +466,6 @@ func compareForward(reqs []harness.Request, s [2]sideResult) int {
 	}
 	sort.Strings(ig)
 	fmt.Println("ignored proxy_log columns:", strings.Join(ig, ", "))
-	fmt.Println("ignored attempts keys: error_rule (NOT PORTED, ticket 22)")
 	fmt.Println("ignored client response header: x-aidog-trace (sent by debug builds of Rust only)")
 	for _, d := range diffs {
 		fmt.Println("DIFF", d)
@@ -472,25 +473,25 @@ func compareForward(reqs []harness.Request, s [2]sideResult) int {
 	return len(diffs)
 }
 
-func dropKeys(s string) string {
-	var list []map[string]any
-	if json.Unmarshal([]byte(s), &list) != nil {
-		return s
-	}
-	for _, m := range list {
-		for k := range m {
-			if notPortedAttemptKeys.MatchString(k) {
-				delete(m, k)
-			}
-		}
-	}
-	b, _ := json.Marshal(list)
-	return string(b)
+var (
+	maskTail  = regexp.MustCompile(`[0-9a-f]+\}\}( and | \\?")`) // the rest of a placeholder split across chunks
+	maskMid   = regexp.MustCompile(`":"[0-9a-f]{16,}"`)
+	cacheUUID = regexp.MustCompile(`(aidog-[\w.]+(?:-[\w.]+)*?)-[0-9a-f]{32}`)
+)
+
+// stable masks the random ids of reversible placeholders and of Kimi's per-call cache key.
+func stable(s string) string {
+	s = randMask.ReplaceAllString(s, "PII_MASK_<ID>")
+	s = maskTail.ReplaceAllString(s, "<ID>}}$1")
+	s = maskMid.ReplaceAllString(s, `":"<ID>"`)
+	return cacheUUID.ReplaceAllString(s, "$1-<ID>")
 }
 
 // canon re-encodes JSON with sorted keys (field order / escaping are allowed differences) and
 // masks ts / duration / ttfb / eval timings inside it; non-JSON text is returned unchanged.
 func canon(s string) string {
+	// Reversible placeholders carry a random id.
+	s = stable(s)
 	if strings.HasPrefix(s, "data:") || strings.HasPrefix(s, "event:") {
 		lines := strings.Split(s, "\n")
 		for i, l := range lines {

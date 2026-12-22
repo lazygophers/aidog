@@ -14,6 +14,7 @@ type answer struct {
 	tools              []toolUse
 	in, out, cacheRead int64
 	server             []any
+	order              Order
 }
 
 type toolUse struct {
@@ -28,9 +29,9 @@ func orModel(body any, fallback string) string {
 	return fallback
 }
 
-func arguments(v any) any {
+func arguments(v any, order Order) any {
 	if s, ok := v.(string); ok {
-		if x, ok := parsedJSON(s); ok {
+		if x, ok := order.Parsed(s); ok {
 			return x
 		}
 	}
@@ -112,7 +113,7 @@ func chatUsage(r *answer, body any, plainCached bool) {
 	r.cacheRead, _ = i64(cached)
 }
 
-func parseOpenAI(body any, fallback string) *answer {
+func parseOpenAI(body any, fallback string, order Order) *answer {
 	choice := object(firstChoice(body))
 	message, ok := choice["message"]
 	if !ok {
@@ -122,7 +123,7 @@ func parseOpenAI(body any, fallback string) *answer {
 	r := &answer{id: strAt(body, "id"), model: orModel(body, fallback), text: str(mo["content"]), reasoning: str(mo["reasoning_content"]), stop: "end_turn"}
 	for _, tc := range list(mo["tool_calls"]) {
 		fn := object(tc)["function"]
-		r.tools = append(r.tools, toolUse{strAt(tc, "id"), strAt(fn, "name"), arguments(object(fn)["arguments"])})
+		r.tools = append(r.tools, toolUse{strAt(tc, "id"), strAt(fn, "name"), arguments(object(fn)["arguments"], order)})
 	}
 	switch str(choice["finish_reason"]) {
 	case "tool_calls":
@@ -153,7 +154,7 @@ func parseCompletions(body any, fallback string) *answer {
 	return r
 }
 
-func parseResponses(body any, fallback string) *answer {
+func parseResponses(body any, fallback string, order Order) *answer {
 	o := object(body)
 	output, ok := o["output"].([]any)
 	if !ok {
@@ -167,7 +168,7 @@ func parseResponses(body any, fallback string) *answer {
 		if !ok {
 			cid = vo["id"]
 		}
-		t := toolUse{str(cid), str(vo["name"]), arguments(vo["arguments"])}
+		t := toolUse{str(cid), str(vo["name"]), arguments(vo["arguments"], order)}
 		if t.id != "" || t.name != "" {
 			r.tools = append(r.tools, t)
 		}
@@ -365,11 +366,16 @@ func ServerToolEvents(body any, wire string) (blocks []any, recognized, unrecogn
 
 // Response converts a non-stream upstream answer for the client; ok is false when it passes through.
 func Response(body any, wire, client, model string) (M, bool) {
+	return response(body, wire, client, model, nil)
+}
+
+func response(body any, wire, client, model string, order Order) (M, bool) {
 	if wire == client {
 		return nil, false
 	}
-	parsers := map[string]func(any, string) *answer{Anthropic: parseAnthropic, OpenAI: parseOpenAI,
-		Responses: parseResponses, Completions: parseCompletions, Gemini: parseGemini}
+	parsers := map[string]func(any, string) *answer{Anthropic: parseAnthropic, Completions: parseCompletions, Gemini: parseGemini,
+		OpenAI:    func(b any, m string) *answer { return parseOpenAI(b, m, order) },
+		Responses: func(b any, m string) *answer { return parseResponses(b, m, order) }}
 	parse, ok := parsers[wire]
 	if !ok {
 		return nil, false
@@ -378,6 +384,7 @@ func Response(body any, wire, client, model string) (M, bool) {
 	if r == nil {
 		return nil, false
 	}
+	r.order = order
 	if hasReasoningTag(r.text) {
 		inline, clean := splitReasoning(r.text)
 		r.text = clean
@@ -434,7 +441,7 @@ func renderOpenAI(r *answer) M {
 	if len(r.tools) > 0 {
 		calls := []any{}
 		for _, t := range r.tools {
-			calls = append(calls, M{"id": t.id, "type": "function", "function": M{"name": t.name, "arguments": Text(t.input)}})
+			calls = append(calls, M{"id": t.id, "type": "function", "function": M{"name": t.name, "arguments": r.order.Text(t.input)}})
 		}
 		message["tool_calls"] = calls
 	}
@@ -463,7 +470,7 @@ func renderResponses(r *answer) M {
 		output = append(output, M{"type": "summary", "text": r.reasoning})
 	}
 	for _, t := range r.tools {
-		output = append(output, M{"type": "function_call", "id": t.id, "call_id": t.id, "name": t.name, "arguments": Text(t.input)})
+		output = append(output, M{"type": "function_call", "id": t.id, "call_id": t.id, "name": t.name, "arguments": r.order.Text(t.input)})
 	}
 	if len(output) == 0 {
 		output = append(output, message(""))

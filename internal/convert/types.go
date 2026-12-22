@@ -145,29 +145,37 @@ type Request struct {
 	ThinkKind      *string
 	ThinkEffort    *string
 	Extra          M
+	order          Order
 }
 
 var errType = errors.New("invalid type")
 
 // Parse reads a client request body decoded with json.Number. The error texts of the non-anthropic
 // protocols match Rust's; anthropic errors are serde's there and only approximated.
-func Parse(protocol string, body any) (*Request, error) {
+func Parse(protocol string, body any) (*Request, error) { return parse(protocol, body, nil) }
+
+func parse(protocol string, body any, order Order) (*Request, error) {
 	var r *Request
 	switch protocol {
 	case OpenAI:
-		r = fromOpenAI(body)
+		r = fromOpenAI(body, order)
 	case Responses:
-		r = fromResponses(body)
+		r = fromResponses(body, order)
 	case Completions:
 		r = fromCompletions(body)
 	case Gemini:
-		r = fromGemini(body)
+		r = fromGemini(body, order)
 	default:
-		return fromAnthropic(body)
+		r, err := fromAnthropic(body, order)
+		if r != nil {
+			r.order = order
+		}
+		return r, err
 	}
 	if r == nil {
 		return nil, errors.New(protocol + " from_" + strings.TrimPrefix(protocol, "openai_") + " returned None")
 	}
+	r.order = order
 	return r, nil
 }
 
@@ -335,7 +343,7 @@ func BlockTextView(b any) string {
 	return "[" + t + " block]"
 }
 
-func blockFrom(v any) Block {
+func blockFrom(v any, order Order) Block {
 	o := object(v)
 	unknown := Block{Raw: v}
 	f := &fields{m: o}
@@ -363,7 +371,7 @@ func blockFrom(v any) Block {
 			b.Content, b.Blocks = sb.String(), c
 		case nil:
 		default:
-			b.Content = Text(c)
+			b.Content = order.Text(c)
 		}
 	case "media":
 		b = Block{Kind: "media", MediaType: f.reqStr("media_type"), Data: f.str("data"), URL: f.str("url")}

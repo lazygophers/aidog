@@ -179,6 +179,8 @@ type Failure struct {
 	Status               int
 	Body, RetryAfter     string
 	CodeMeaning, Wire    string
+	// RuleFinal is set when a middleware error rule marks the failure as not retryable.
+	RuleFinal bool
 }
 
 type judgeCtx struct {

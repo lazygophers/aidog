@@ -19,8 +19,10 @@ import (
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/lazygophers/aidog/internal/adapter"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
+	"github.com/lazygophers/aidog/internal/middleware"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -195,6 +197,8 @@ func (c *call) syncLog() {
 	switch {
 	case c.loop.Blocked != "":
 		c.log.BlockedBy = "router"
+	case c.observedBy != "":
+		c.log.BlockedBy, c.log.BlockedReason = c.observedBy, "observe"
 	case c.tools4xx:
 		c.log.BlockedBy, c.log.BlockedReason = "upstream", "tools_4xx"
 	}
@@ -256,8 +260,18 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 	c.syncLog()
 	c.put()
 
-	out, target := c.outbound(ep, route.Model, raw, stream)
+	limits := c.modelLimits(p.Type, route.Model)
+	capped := c.capRequest(limits)
+	if !c.platformStage(route, att, started) {
+		return false, false
+	}
+	c.restore = nil
+	out, target := c.outbound(ep, route.Model, raw, stream, limits, capped)
 	headers, logged := upstreamRequest(c.r.Header, ep.clientType, ep.protocol, apiKey(p), route.Model)
+	c.injectHeaders(headers, logged)
+	for name, value := range adapter.Headers(adapterCode(p.Type, ep.protocol), ep.protocol, stream) {
+		setHeader(headers, logged, name, value, value)
+	}
 	c.log.UpstreamRequestURL = target
 	if c.settings.LogUpstreamRequest {
 		c.log.UpstreamRequestHeaders = jsonString(logged)
@@ -349,20 +363,39 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 		b, _ := io.ReadAll(resp.Body)
 		text := strings.ToValidUTF8(string(b), string(utf8.RuneError))
 		att.DurationMs = time.Since(started).Milliseconds()
-		o := c.loop.NonSuccess(att, router.Failure{Status: resp.StatusCode, Body: text, RetryAfter: resp.Header.Get("retry-after")}, last)
+		billing.RecordHeaders(c.s.d, p.ID, resp.Header)
+		class := c.mw.Classify(resp.StatusCode, text, c.scope(p.ID), logHeaders(resp.Header, false))
+		if class != nil {
+			att.ErrorRule = class.By
+		}
+		o := c.loop.NonSuccess(att, router.Failure{Status: resp.StatusCode, Body: text, RetryAfter: resp.Header.Get("retry-after"),
+			RuleFinal: class != nil && !class.Retryable}, last)
 		if o.Retry {
 			return true, false
 		}
 		h := clientHeaders(resp.Header)
+		status, shown := o.Status, text
+		if class != nil {
+			if class.OverrideStatus != nil {
+				status = int(*class.OverrideStatus)
+				if status == 529 && strings.HasPrefix(p.Type, "glm") {
+					status = 429
+				}
+			}
+			if class.OverrideBody != nil {
+				shown, b = *class.OverrideBody, []byte(*class.OverrideBody)
+				h.Del("content-type")
+			}
+		}
 		if h.Get("content-type") == "" {
 			h.Set("content-type", "application/json")
 		}
 		normalizeRetryAfter(h)
 		c.syncLog()
-		c.log.ResponseBody, c.log.UserResponseBody = text, text
+		c.log.ResponseBody, c.log.UserResponseBody = text, shown
 		c.log.UserResponseHeaders = logHeaders(h, false)
-		c.finish(o.Status)
-		c.send(h, o.Status, b)
+		c.finish(status)
+		c.send(h, status, b)
 	case !stream:
 		b, _ := io.ReadAll(resp.Body)
 		if c.r.Context().Err() != nil {
@@ -375,6 +408,7 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 			return c.emptyUpstream(att, "200 but empty/invalid body", string(b), last), false
 		}
 		c.commit(att)
+		billing.RecordHeaders(c.s.d, p.ID, resp.Header)
 		c.finishBody(resp, b)
 	default:
 		return c.relay(resp, att, started, last), false
@@ -406,6 +440,19 @@ func normalizeRetryAfter(h http.Header) {
 		return
 	}
 	h.Del("retry-after")
+}
+
+// thinkingOnly answers 502 when stripping the thinking left nothing to deliver.
+func (c *call) thinkingOnly(resp *http.Response, stop string) {
+	body := jsonString(errorBody(c.source, "api_error", adapter.ThinkingOnly(stop)))
+	c.log.UserResponseBody, c.log.UserResponseHeaders = body, `{"content-type":"application/json"}`
+	c.account(c.log)
+	c.finish(502)
+	c.reply(502, "application/json", body)
+}
+
+func anthropicWire(protocol string) bool {
+	return protocol != convert.OpenAI && protocol != convert.Responses && protocol != convert.Completions && protocol != convert.Gemini
 }
 
 // commit records the successful attempt before the answer is relayed.
@@ -502,11 +549,32 @@ func (c *call) finishBody(resp *http.Response, b []byte) {
 	if c.settings.LogUpstreamRequest {
 		c.log.ResponseBody = capped(b, "non-stream")
 	}
+	code := adapterCode(c.platformType, c.wire)
 	if !c.passthrough {
 		c.log.FieldTrace = appendTrace(c.log.FieldTrace, responseDrops(value, c.wire, c.source))
-		if converted, done := convert.Response(value, c.wire, c.source, requested); done {
+		fresh, _ := parseValue(b)
+		if converted, done := convert.ResponseRaw(adapter.NormalizeReasoning(code, c.wire, fresh), b, c.wire, c.source, requested); done {
 			obj, ok = converted, true
 			b = []byte(jsonString(converted))
+		}
+	}
+	if c.disableThinking {
+		if v, valid := parseValue(b); valid {
+			if m := object(v); adapter.StripThinking(m, c.source) {
+				if adapter.Contentless(m, c.source) {
+					c.thinkingOnly(resp, str(m["stop_reason"]))
+					return
+				}
+				obj, b = m, []byte(jsonString(m))
+			}
+		}
+	}
+	if anthropicWire(c.source) {
+		order := convert.Order{}
+		if v, valid := order.Parsed(string(b)); valid {
+			if m := object(v); adapter.ConvertDSML(m, order) {
+				obj, b = m, []byte(jsonString(m))
+			}
 		}
 	}
 	// The client sees the model name it asked for.
@@ -514,8 +582,14 @@ func (c *call) finishBody(resp *http.Response, b []byte) {
 		obj["model"] = requested
 		b = []byte(jsonString(obj))
 	}
+	if text := c.mw.Outbound(string(b), c.scope(c.log.PlatformID), logHeaders(resp.Header, false)); text != string(b) {
+		b = []byte(text)
+	}
 	if c.settings.LogUserRequest {
 		c.log.UserResponseBody = capped(b, "non-stream")
+	}
+	if c.restore != nil {
+		b = []byte(c.restore.JSON(string(b)))
 	}
 	h := clientHeaders(resp.Header)
 	if h.Get("content-type") == "" {
@@ -588,11 +662,22 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 	}
 	att.DurationMs = time.Since(started).Milliseconds()
 	c.commit(att)
+	billing.RecordHeaders(c.s.d, c.log.PlatformID, resp.Header)
 
 	// The terminal row is built from the state before the client headers are recorded, as Rust does.
 	s := &sse{call: c, row: c.log, requested: c.log.Model, boundary: true}
 	if !c.passthrough {
 		s.conv = convert.NewStream(c.source, c.log.Model, c.includeUsage)
+	}
+	s.masker = c.mw.Stream(c.scope(c.log.PlatformID))
+	if c.restore != nil {
+		s.coalescer = c.restore.Coalescer()
+	}
+	if c.disableThinking {
+		s.stripper = adapter.NewStripper(c.source)
+	}
+	if c.passthrough && anthropicWire(c.source) {
+		s.dsml = adapter.NewDSMLRewriter()
 	}
 	h := clientHeaders(resp.Header)
 	h.Set("content-type", "text/event-stream")
@@ -609,6 +694,9 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 	_ = flusher.Flush()
 
 	write := func(b []byte) bool {
+		if len(b) > 0 && c.restore != nil {
+			b = []byte(c.restore.Frames(string(b)))
+		}
 		if len(b) == 0 {
 			return true
 		}
@@ -651,26 +739,64 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 		s.done(499)
 		return false
 	}
-	var tail string
-	if s.conv != nil {
-		if broken {
-			s.conv.MarkDone()
-		}
-		tail = s.conv.Flush()
-	}
 	if !broken {
-		if c.settings.LogUserRequest {
-			keepUpTo(&s.client, []byte(tail))
-		}
-		if write([]byte(tail)) {
+		if write([]byte(s.end())) {
 			s.done(200)
 		}
 		return false
 	}
 	// As Rust: the error frame is followed by a normal stop, and neither is logged.
+	tail := s.masker.Finish()
+	if c.settings.LogUserRequest {
+		keepUpTo(&s.client, []byte(tail))
+	}
+	if s.coalescer != nil {
+		tail = s.coalescer.Push(tail) + s.coalescer.Finish()
+	}
+	if s.conv != nil {
+		s.conv.MarkDone()
+		s.conv.Flush()
+	}
 	s.done(502)
-	write([]byte(convert.ErrorFrame(c.source, "overloaded_error", "upstream stream interrupted") + convert.StopFrame(c.source, s.requested)))
+	write([]byte(tail + convert.ErrorFrame(c.source, "overloaded_error", "upstream stream interrupted") + convert.StopFrame(c.source, s.requested)))
 	return false
+}
+
+// end is what is still to be sent when the upstream stream closes normally.
+func (s *sse) end() string {
+	tail := s.masker.Finish()
+	if s.stripper != nil {
+		pending := string(s.line)
+		s.line = nil
+		s.usageLines(pending)
+		tail += s.stripper.Push(pending) + s.stripper.Finish()
+		s.filtered = s.filtered || s.stripper.Errored
+	}
+	if s.disableThinking && !s.passthrough && !s.saw && !s.stopError {
+		s.filtered = true
+		s.conv.MarkDone()
+		tail += convert.ErrorFrame(s.source, "api_error", adapter.ThinkingOnly(""))
+	}
+	var flushed string
+	if s.conv != nil {
+		flushed = s.conv.Flush()
+	}
+	if s.coalescer != nil {
+		// Rust does not log the tail in this case.
+		return s.coalescer.Push(tail) + flushed + s.coalescer.Finish()
+	}
+	if s.settings.LogUserRequest {
+		keepUpTo(&s.client, []byte(tail+flushed))
+	}
+	return tail + flushed
+}
+
+func (s *sse) usageLines(ready string) {
+	for _, l := range strings.Split(ready, "\n") {
+		if o := s.frame(l); o != nil {
+			s.observe(o)
+		}
+	}
 }
 
 // sse relays complete lines and gathers usage and the logged bodies.
@@ -687,6 +813,13 @@ type sse struct {
 	conv  *convert.Stream
 	split convert.Splitter
 	drops []string
+
+	masker    *middleware.Masker
+	coalescer *middleware.SSERestorer
+	stripper  *adapter.Stripper
+	dsml      *adapter.DSMLRewriter
+	// saw: the client got content. stopError, filtered: a thinking-only answer became an error.
+	saw, stopError, filtered bool
 }
 
 // keepUpTo appends b while the buffer is under the logged-body limit.
@@ -708,22 +841,46 @@ func (s *sse) feed(b []byte) []byte {
 	if len(s.line) > maxSSELine {
 		s.line = nil
 	}
+	terminated := hasTerminator(string(b))
 	if s.conv != nil {
 		ready = s.convert(ready)
 	} else {
-		for _, l := range strings.Split(ready, "\n") {
-			if o := s.frame(l); o != nil {
-				s.observe(o)
+		s.usageLines(ready)
+		if s.stripper != nil {
+			last := strings.Contains(ready, "[DONE]") || strings.Contains(ready, "message_stop")
+			ready = s.stripper.Push(ready)
+			if last {
+				ready += s.stripper.Finish()
+			}
+			s.filtered = s.filtered || s.stripper.Errored
+		}
+		if s.dsml != nil {
+			last := strings.Contains(ready, "message_stop")
+			ready = s.dsml.Push(ready)
+			if last {
+				ready += s.dsml.Finish()
 			}
 		}
 		if s.requested != "" && s.served != s.requested && strings.Contains(ready, `"model"`) {
 			ready = sseModel.ReplaceAllLiteralString(ready, `"model":`+jsonString(s.requested))
 		}
 	}
+	if s.masker.Active() {
+		ready = s.masker.Push([]byte(ready))
+		if terminated {
+			ready += s.masker.Finish()
+		}
+	}
 	if s.settings.LogUserRequest {
 		keepUpTo(&s.client, []byte(ready))
 	}
-	if hasTerminator(string(b)) {
+	if s.coalescer != nil {
+		ready = s.coalescer.Push(ready)
+		if terminated {
+			ready += s.coalescer.Finish()
+		}
+	}
+	if terminated {
 		// Logged before the bytes are sent: the client may hang up as soon as it sees the end.
 		s.done(200)
 	}
@@ -804,7 +961,8 @@ func (s *sse) convert(ready string) string {
 			if o := object(v); o != nil && (strings.Contains(data, "usage") || s.served == "") {
 				s.observe(o)
 			}
-			events = convert.ParseSSE(v, s.wire)
+			v = adapter.NormalizeReasoning(adapterCode(s.platformType, s.wire), s.wire, v)
+			events = convert.ParseSSERaw(v, []byte(data), s.wire)
 		}
 		for _, e := range events {
 			if e.Type == "server_tool_result" && s.source != convert.Anthropic {
@@ -818,6 +976,23 @@ func (s *sse) convert(ready string) string {
 				e.Model = s.requested
 			}
 			for _, e := range s.split.Split(e) {
+				if s.disableThinking {
+					switch {
+					case e.Type == "reasoning_delta":
+						continue
+					case e.Type == "delta" && e.Text != "" || e.Type == "tool_delta":
+						s.saw = true
+					case e.Type == "stop" && !s.saw:
+						s.stopError, s.filtered = true, true
+						s.conv.MarkDone()
+						var reason string
+						if e.Finish != nil {
+							reason = *e.Finish
+						}
+						out.WriteString(convert.ErrorFrame(s.source, "api_error", adapter.ThinkingOnly(reason)))
+						continue
+					}
+				}
 				out.WriteString(s.conv.Push(e))
 			}
 		}
@@ -831,6 +1006,9 @@ func (s *sse) done(status int) {
 		return
 	}
 	s.flushed = true
+	if s.filtered && status == 200 {
+		status = 502
+	}
 	row := s.row
 	row.ActualModel = s.served
 	if row.ActualModel == "" {

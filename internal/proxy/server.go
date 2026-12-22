@@ -1,6 +1,6 @@
 // Package proxy is the gateway's HTTP handler: chat forwarding between the wire protocols and count_tokens.
 // Port of the single-platform path of Rust aidog_core/src/gateway/proxy/{handler,forward,finish}.rs.
-// Middleware, billing and the other endpoints are not here yet.
+// The other endpoints are not here yet.
 package proxy
 
 import (
@@ -14,6 +14,7 @@ import (
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/middleware"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -88,6 +89,13 @@ type call struct {
 	passthrough, includeUsage bool
 	// stream_ is what the request asked for; the upstream may answer otherwise.
 	stream_ bool
+	// mw holds the rules of this request; restore undoes this attempt's reversible masks.
+	mw              *middleware.Engine
+	restore         *middleware.Restore
+	groupInjects    []middleware.Header
+	injects         []middleware.Header
+	observedBy      string
+	disableThinking bool
 	// hasTools says the last outbound body defined tools; tools4xx marks an upstream that refused them.
 	hasTools, tools4xx bool
 }
@@ -225,7 +233,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.fail(400, "parse request json error: invalid JSON", c.tr("parseJson")+": invalid JSON")
 		return
 	}
-	c.req, err = convert.Parse(c.source, value)
+	c.req, err = convert.ParseRaw(c.source, value, raw)
 	if err != nil {
 		c.fail(400, "failed to parse request for protocol ("+c.source+"): "+err.Error(), c.tr("parseRequest"))
 		return
@@ -240,8 +248,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.req.Model = c.log.Model
 	c.includeUsage = object(body["stream_options"])["include_usage"] == true
 
+	c.disableThinking = body["disable_thinking"] == true
+	c.loadRules()
+	routeModel := c.log.Model
+	if isAutoModeReview(c.log.RequestClass, body) {
+		routeModel = router.AutoReviewModel
+	}
 	// req.Model is replaced per attempt, so the review slot goes to the router only.
-	if c.route(g, body, raw, ua) {
+	if c.groupStage(routeModel) && c.route(g, body, raw, ua) {
 		c.forward(g, raw, c.stream_)
 	}
 }

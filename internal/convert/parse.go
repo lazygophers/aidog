@@ -9,7 +9,7 @@ import (
 )
 
 // fromAnthropic is Rust's serde decoding of ChatRequest (the default arm of parse_incoming_request).
-func fromAnthropic(body any) (*Request, error) {
+func fromAnthropic(body any, order Order) (*Request, error) {
 	o := object(body)
 	if o == nil {
 		return nil, fmt.Errorf("%w: expected an object", errType)
@@ -35,7 +35,7 @@ func fromAnthropic(body any) (*Request, error) {
 		case []any:
 			m.Blocks = []Block{}
 			for _, b := range c {
-				m.Blocks = append(m.Blocks, blockFrom(b))
+				m.Blocks = append(m.Blocks, blockFrom(b, order))
 			}
 		default:
 			f.fail("content")
@@ -120,7 +120,7 @@ func dataImage(url string, fallbackURL bool) (M, bool) {
 
 func image(source any) Block { return Block{Raw: M{"type": "image", "source": source}} }
 
-func fromOpenAI(body any) *Request {
+func fromOpenAI(body any, order Order) *Request {
 	o := object(body)
 	if o == nil {
 		return nil
@@ -174,7 +174,7 @@ func fromOpenAI(body any) *Request {
 				m.Blocks = append(m.Blocks, Block{Kind: "text", Text: s})
 			}
 			for _, c := range parsed {
-				input, ok := parsedJSON(c.args)
+				input, ok := order.Parsed(c.args)
 				if !ok {
 					input = M{}
 				}
@@ -230,7 +230,7 @@ func fromOpenAI(body any) *Request {
 		case nil:
 			m.Text = new(string)
 		default:
-			s := Text(c)
+			s := order.Text(c)
 			m.Text = &s
 		}
 		r.Messages = append(r.Messages, m)
@@ -277,7 +277,7 @@ func fromOpenAI(body any) *Request {
 	return r
 }
 
-func fromResponses(body any) *Request {
+func fromResponses(body any, order Order) *Request {
 	o := object(body)
 	model, ok := o["model"].(string)
 	if !ok {
@@ -292,7 +292,7 @@ func fromResponses(body any) *Request {
 			io := object(item)
 			switch str(io["type"]) {
 			case "function_call":
-				args, ok := parsedJSON(str(io["arguments"]))
+				args, ok := order.Parsed(str(io["arguments"]))
 				if !ok || !isStr(io["arguments"]) {
 					args = nil
 				}
@@ -304,13 +304,13 @@ func fromResponses(body any) *Request {
 					if s, ok := v.(string); ok {
 						out = s
 					} else {
-						out = Text(v)
+						out = order.Text(v)
 					}
 				}
 				r.Messages = append(r.Messages, Message{Role: "tool",
 					Blocks: []Block{{Kind: "tool_result", UseID: str(io["call_id"]), Content: out}}})
 			default:
-				m := responsesContent(io["content"])
+				m := responsesContent(io["content"], order)
 				switch role := strings.ToLower(str(io["role"])); role {
 				case "assistant", "tool":
 					m.Role = role
@@ -371,14 +371,14 @@ func fromResponses(body any) *Request {
 	return r
 }
 
-func responsesContent(content any) Message {
+func responsesContent(content any, order Order) Message {
 	parts, ok := content.([]any)
 	if !ok {
 		s := ""
 		if x, ok := content.(string); ok {
 			s = x
 		} else if content != nil {
-			s = Text(content)
+			s = order.Text(content)
 		}
 		return Message{Text: &s}
 	}
@@ -441,7 +441,7 @@ func fromCompletions(body any) *Request {
 
 var geminiCallSeq atomic.Uint64
 
-func fromGemini(body any) *Request {
+func fromGemini(body any, order Order) *Request {
 	o := object(body)
 	contents, ok := o["contents"].([]any)
 	if !ok {
@@ -523,7 +523,7 @@ func fromGemini(body any) *Request {
 				if q := callIDs[name]; len(q) > 0 {
 					id, callIDs[name] = q[0], q[1:]
 				}
-				tools = append(tools, Block{Kind: "tool_result", UseID: id, Content: Text(response), ToolName: &name})
+				tools = append(tools, Block{Kind: "tool_result", UseID: id, Content: order.Text(response), ToolName: &name})
 			}
 		}
 		if len(tools)+len(thinking)+len(media) > 0 {

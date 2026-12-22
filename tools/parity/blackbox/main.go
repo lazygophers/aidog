@@ -48,13 +48,17 @@ func main() {
 	routing := flag.Bool("routing", false, "-forward with the routing and scheduling scenarios")
 	convertMode := flag.Bool("convert", false, "protocol conversion and count_tokens comparison (uses -a -b -port-a -mock-port)")
 	billing := flag.Bool("billing", false, "price, est_cost and estimate comparison (uses -a -b -port-a -mock-port)")
+	middlewareMode := flag.Bool("middleware", false, "rules, redaction and platform adapter comparison (uses -a -b -port-a -mock-port)")
 	dump := flag.String("dump", "", "-forward: write everything captured to this file")
 	logUser := flag.Bool("log-user", true, "-forward: log_user_request")
 	logUp := flag.Bool("log-upstream", true, "-forward: log_upstream_request")
 	flag.Parse()
 	var n int
 	var err error
-	if *billing {
+	if *middlewareMode {
+		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, middlewareRequests(), middlewareSeed,
+			&capture{reply: middlewareReply, prepare: middlewareData, queries: middlewareQueries})
+	} else if *billing {
 		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, billingRequests(), billingSeed,
 			&capture{reply: billingReply, prepare: billingPrices, queries: estimateQueries})
 	} else if *convertMode {

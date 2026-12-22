@@ -2,8 +2,8 @@ package router
 
 import (
 	"encoding/json"
+	"github.com/lazygophers/aidog/internal/rustre"
 	"log/slog"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -322,8 +322,7 @@ func (sel *selection) clientAllowed(m *member) bool {
 				return true
 			}
 		case "regex":
-			// shortcut: Go classes are ASCII; the Unicode rewrite of user regexes is ticket 22.
-			if re, err := regexp.Compile("(?i)" + r.Pattern); err == nil && re.MatchString(c.UA) {
+			if re, err := rustre.Compile("(?i)" + r.Pattern); err == nil && re.MatchString(c.UA) {
 				return true
 			}
 		}

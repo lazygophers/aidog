@@ -179,6 +179,11 @@ func StartKernel(bin, home string, port int) (*Kernel, error) {
 		return nil, err
 	}
 	cmd := exec.Command(bin, "--ui")
+	// A sandbox profile keeps the kernel off the network: sandbox-exec replaces itself with it, so
+	// the pid and command line checked on Stop stay the kernel's.
+	if profile := os.Getenv("AIDOG_PARITY_SANDBOX"); profile != "" {
+		cmd = exec.Command("/usr/bin/sandbox-exec", "-f", profile, bin, "--ui")
+	}
 	cmd.Dir = home
 	cmd.Env = cleanEnv("HOME="+home, "AIDOG_DB_MASTER_KEY_FILE="+filepath.Join(ad, "master.key"))
 	cmd.Stdout, cmd.Stderr = lg, lg

@@ -127,7 +127,9 @@ func wireUsage(data M, wire string) *Usage {
 }
 
 // ParseSSE reads the events of one upstream data frame.
-func ParseSSE(data any, wire string) (events []Event) {
+func ParseSSE(data any, wire string) []Event { return parseSSE(data, wire, nil) }
+
+func parseSSE(data any, wire string, order Order) (events []Event) {
 	o := object(data)
 	if u := wireUsage(o, wire); u != nil {
 		events = append(events, Event{Type: "usage", Usage: u})
@@ -146,13 +148,13 @@ func ParseSSE(data any, wire string) (events []Event) {
 						without[k] = v
 					}
 				}
-				if e, ok := parseGeminiEvent(M{"candidates": []any{without}}); ok {
+				if e, ok := parseGeminiEvent(M{"candidates": []any{without}}, order); ok {
 					events = append(events, e)
 				}
 			}
 		}
 	}
-	parsers := map[string]func(M) (Event, bool){Anthropic: parseAnthropicEvent, Gemini: parseGeminiEvent,
+	parsers := map[string]func(M) (Event, bool){Anthropic: parseAnthropicEvent, Gemini: func(o M) (Event, bool) { return parseGeminiEvent(o, order) },
 		Responses: parseResponsesEvent, Completions: parseCompletionsEvent}
 	parse, ok := parsers[wire]
 	if !ok {
@@ -204,7 +206,7 @@ func parseAnthropicEvent(data M) (Event, bool) {
 	return no, false
 }
 
-func parseGeminiEvent(data M) (Event, bool) {
+func parseGeminiEvent(data M, order Order) (Event, bool) {
 	c := list(data["candidates"])
 	if len(c) == 0 {
 		return Event{}, false
@@ -228,7 +230,7 @@ func parseGeminiEvent(data M) (Event, bool) {
 		e := Event{Type: "tool_delta", Name: strPtr(object(fc)["name"])}
 		e.CallID = e.Name
 		if args, ok := object(fc)["args"]; ok {
-			s := Text(args)
+			s := order.Text(args)
 			e.Input = &s
 		}
 		return e, true
