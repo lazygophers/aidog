@@ -112,7 +112,8 @@ func (d *DB) firstStart(main, logc, plat, client *mconn) error {
 			c    *mconn
 		}{{"aidog.db", main}, {"log.db", logc}, {"platform.db", plat}} {
 			for _, id := range frozenRecords[f.name] {
-				if !f.c.done(id) {
+				// A corrupt proxy_client setting is why frozen Rust never records 20261114-01.
+				if !f.c.done(id) && !(id == "20261114-01" && corruptProxyClient(main)) {
 					return fmt.Errorf("%w（%s 缺少记录 %s）", ErrNeedsFrozenRust, f.name, id)
 				}
 			}
@@ -131,6 +132,15 @@ func (d *DB) firstStart(main, logc, plat, client *mconn) error {
 		return err
 	}
 	return main.exec("INSERT OR IGNORE INTO migration_done (id) VALUES (?)", goMarker)
+}
+
+func corruptProxyClient(main *mconn) bool {
+	rows := main.rows(proxyClientSQL)
+	if len(rows) == 0 {
+		return false
+	}
+	_, ok := parseJSON(text(rows[0][0]))
+	return !ok
 }
 
 // backupDB writes a consistent copy with the same key and cipher parameters; an existing

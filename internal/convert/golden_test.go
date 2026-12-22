@@ -180,6 +180,12 @@ func compare(t *testing.T, i int, prefix string, got map[string]any, want map[st
 	}
 }
 
+func namelessToolChoice(v any) bool {
+	o, _ := v.(map[string]any)
+	c, _ := o["tool_choice"].(map[string]any)
+	return c != nil && c["name"] == nil && (c["type"] == "auto" || c["type"] == "any" || c["type"] == "none")
+}
+
 func TestRequestsMatchRust(t *testing.T) {
 	values, _, want := load(t)
 	f := &failures{t: t}
@@ -188,6 +194,10 @@ func TestRequestsMatchRust(t *testing.T) {
 		for _, src := range protocols {
 			r, err := convert.Parse(src, v)
 			if err != nil || r == nil {
+				continue
+			}
+			// Intended difference (toolchoice_test.go): Rust rejects the nameless anthropic modes.
+			if src == convert.Anthropic && namelessToolChoice(v) && want.Values[i]["req:"+src] == nil {
 				continue
 			}
 			targets := map[string]any{}

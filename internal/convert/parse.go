@@ -65,15 +65,18 @@ func fromAnthropic(body any, order Order) (*Request, error) {
 			r.Tools = append(r.Tools, t)
 		}
 	}
-	// Rust's untagged ToolChoice: only an object with a name matches, so {"type":"auto"} is rejected.
+	// An object with a name picks that tool. Unlike frozen Rust (400), the nameless auto, any and
+	// none modes are converted too.
 	if c := o["tool_choice"]; c != nil {
-		name, ok := object(c)["name"].(string)
-		if !ok {
-			if f.err == nil {
-				f.err = errors.New("data did not match any variant of untagged enum ToolChoice")
-			}
+		name, named := object(c)["name"].(string)
+		switch mode := str(object(c)["type"]); {
+		case named:
+			r.ToolChoice = &Choice{"named", name}
+		case mode == "auto", mode == "any", mode == "none":
+			r.ToolChoice = &Choice{Kind: mode}
+		case f.err == nil:
+			f.err = errors.New("data did not match any variant of untagged enum ToolChoice")
 		}
-		r.ToolChoice = &Choice{"named", name}
 	}
 	f.u32("thinking_budget")
 	if m := o["thinking_mode"]; m != nil {

@@ -172,6 +172,38 @@ func TestMigrateRefusesOlderThanFrozen(t *testing.T) {
 	}
 }
 
+// A corrupt proxy_client setting stops frozen Rust from recording 20261114-01; that data still
+// starts and the setting is left alone.
+func TestMigrateCorruptProxyClient(t *testing.T) {
+	const bad = "{not json"
+	for name, extra := range map[string]string{"starts": "", "other record missing": "20261110-12"} {
+		t.Run(name, func(t *testing.T) {
+			dir := sampleDir(t, "default")
+			d := openAll(t, dir)
+			_, err := d.Main.Write.Exec("INSERT OR REPLACE INTO setting (scope, key, value) VALUES ('proxy', 'proxy_client', ?)", bad)
+			must(t, err)
+			for db, id := range map[string]string{"aidog.db": "20261114-01", "platform.db": "20261114-01"} {
+				_, err = handles(d)[db].Exec("DELETE FROM migration_done WHERE id=?", id)
+				must(t, err)
+			}
+			if extra != "" {
+				_, err = d.Platform.Write.Exec("DELETE FROM migration_done WHERE id=?", extra)
+				must(t, err)
+				if err := d.Migrate(); !errors.Is(err, ErrNeedsFrozenRust) || !strings.Contains(err.Error(), extra) {
+					t.Fatalf("Migrate = %v, want ErrNeedsFrozenRust for %s", err, extra)
+				}
+				return
+			}
+			if err := d.Migrate(); err != nil {
+				t.Fatalf("Migrate with corrupt proxy_client = %v, want nil", err)
+			}
+			if got := query(t, d.Main.Write, "SELECT value FROM setting WHERE scope='proxy' AND key='proxy_client'")[0]; got != bad {
+				t.Errorf("setting = %q, want %q", got, bad)
+			}
+		})
+	}
+}
+
 func TestFirstStartBackup(t *testing.T) {
 	dir := sampleDir(t, "default")
 	d := migrated(t, dir)

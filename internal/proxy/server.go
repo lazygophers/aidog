@@ -238,6 +238,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.fail(400, "failed to parse request for protocol ("+c.source+"): "+err.Error(), c.tr("parseRequest"))
 		return
 	}
+	// Gemini asks for streaming by the method in the path; frozen Rust ignores it (intended difference).
+	if c.source == convert.Gemini && strings.Contains(path, ":streamGenerateContent") {
+		stream := true
+		c.req.Stream = &stream
+	}
 	c.stream_ = c.req.Stream != nil && *c.req.Stream
 	c.log.IsStream = c.stream_
 	if c.req.Model != "" {
