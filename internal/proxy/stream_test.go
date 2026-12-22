@@ -1,0 +1,52 @@
+package proxy
+
+import (
+	"bytes"
+	"compress/gzip"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestBrokenStreamSendsErrorFrame(t *testing.T) {
+	d, srv, _ := fixture(t, "openai", logAll, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("content-type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[]}\n\n")
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	})
+	_, _, got := post(t, srv, "/v1/chat/completions", "g", `{"model":"m","stream":true}`)
+	if !strings.Contains(got, "upstream stream interrupted") || !strings.HasSuffix(got, "data: [DONE]\n\n") {
+		t.Errorf("body %q", got)
+	}
+	eq(t, "status_code", one(t, d, "status_code")[0], "502")
+}
+
+func TestEmptyStreamIs502(t *testing.T) {
+	d, srv, _ := fixture(t, "openai", logAll, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("content-type", "text/event-stream")
+		io.WriteString(w, "data: [DONE]\n\n")
+	})
+	status, _, _ := post(t, srv, "/v1/chat/completions", "g", `{"model":"m","stream":true}`)
+	if status != 502 {
+		t.Errorf("status %d", status)
+	}
+	eq(t, "row", strings.Join(one(t, d, "status_code, upstream_status_code"), ","), "502,200")
+}
+
+func TestCompressedResponseIsDecoded(t *testing.T) {
+	const answer = `{"model":"m","choices":[{"message":{}}]}`
+	_, srv, up := fixture(t, "openai", logAll, func(w http.ResponseWriter, r *http.Request) {
+		var b bytes.Buffer
+		z := gzip.NewWriter(&b)
+		io.WriteString(z, answer)
+		z.Close()
+		w.Header().Set("content-encoding", "gzip")
+		w.Write(b.Bytes())
+	})
+	_, h, got := post(t, srv, "/v1/chat/completions", "g", `{"model":"m"}`)
+	eq(t, "body", got, answer)
+	eq(t, "content-encoding", h.Get("content-encoding"), "")
+	eq(t, "upstream accept-encoding", up.header.Get("accept-encoding"), "gzip")
+}

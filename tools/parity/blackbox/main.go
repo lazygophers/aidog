@@ -44,8 +44,18 @@ func main() {
 	portA := flag.Int("port-a", 19981, "")
 	portB := flag.Int("port-b", 19982, "")
 	mockPort := flag.Int("mock-port", 18981, "")
+	forward := flag.Bool("forward", false, "same-protocol forwarding comparison (uses -a -b -port-a -mock-port)")
+	dump := flag.String("dump", "", "-forward: write everything captured to this file")
+	logUser := flag.Bool("log-user", true, "-forward: log_user_request")
+	logUp := flag.Bool("log-upstream", true, "-forward: log_upstream_request")
 	flag.Parse()
-	n, err := run(*a, *b, *mock, *reqDir, *allowed, *portA, *portB, *mockPort)
+	var n int
+	var err error
+	if *forward {
+		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp)
+	} else {
+		n, err = run(*a, *b, *mock, *reqDir, *allowed, *portA, *portB, *mockPort)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "blackbox:", err)
 		os.Exit(2)
@@ -238,6 +248,8 @@ func clip(s string) string {
 	}
 	return s
 }
+
+var timingKeys = regexp.MustCompile("^(ts|duration_ms|ttfb_ms|eval_ms)$")
 
 var randMask = regexp.MustCompile("PII_MASK_[0-9a-f]+") // redaction placeholders carry a random id
 

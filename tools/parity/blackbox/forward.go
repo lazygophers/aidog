@@ -1,0 +1,424 @@
+package main
+
+// -forward mode: same-protocol forwarding without the management API on side B.
+// Kernel A seeds its data through /api/rpc, its HOME is copied for B, then A and B run one after
+// the other on the same port against an in-process capture upstream. Upstream requests, client
+// responses and proxy_log rows (read straight from log.db) are compared.
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/tools/parity/internal/harness"
+)
+
+type upReq struct {
+	Line    string
+	Headers []string
+	Body    string
+}
+
+type capture struct {
+	mu   sync.Mutex
+	reqs []upReq
+}
+
+func (c *capture) take() []upReq {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := c.reqs
+	c.reqs = nil
+	return out
+}
+
+func (c *capture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	u := upReq{Line: r.Method + " " + r.URL.RequestURI(), Body: string(body)}
+	u.Headers = append(u.Headers, "host: "+r.Host, "content-length: "+strconv.FormatInt(r.ContentLength, 10))
+	for k, vs := range r.Header {
+		for _, v := range vs {
+			u.Headers = append(u.Headers, strings.ToLower(k)+": "+v)
+		}
+	}
+	sort.Strings(u.Headers)
+	c.mu.Lock()
+	c.reqs = append(c.reqs, u)
+	c.mu.Unlock()
+
+	var in struct{ Stream bool }
+	_ = json.Unmarshal(body, &in)
+	anthropic := strings.HasSuffix(r.URL.Path, "/messages")
+	w.Header().Set("date", "Mon, 01 Jan 2024 00:00:00 GMT")
+	w.Header().Set("x-fake-upstream", "1")
+	if bytes.Contains(body, []byte("please-400")) {
+		w.Header().Set("content-type", "application/json")
+		w.WriteHeader(400)
+		io.WriteString(w, `{"error":{"type":"invalid_request_error","message":"bad request from fake upstream"}}`)
+		return
+	}
+	if !in.Stream {
+		w.Header().Set("content-type", "application/json")
+		if anthropic {
+			io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"mock-claude","content":[{"type":"text","text":"hi"}],"stop_reason":"end_turn","usage":{"input_tokens":11,"output_tokens":7,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}`)
+		} else {
+			io.WriteString(w, `{"id":"chatcmpl-1","object":"chat.completion","model":"mock-gpt","choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18,"prompt_tokens_details":{"cached_tokens":3}}}`)
+		}
+		return
+	}
+	w.Header().Set("content-type", "text/event-stream")
+	events := []string{
+		`data: {"id":"chatcmpl-1","object":"chat.completion.chunk","model":"mock-gpt","choices":[{"index":0,"delta":{"role":"assistant","content":"hel"},"finish_reason":null}]}`,
+		`data: {"id":"chatcmpl-1","object":"chat.completion.chunk","model":"mock-gpt","choices":[{"index":0,"delta":{"content":"lo"},"finish_reason":"stop"}],"usage":{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18}}`,
+		"data: [DONE]",
+	}
+	if anthropic {
+		events = []string{
+			"event: message_start\ndata: " + `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"mock-claude","content":[],"usage":{"input_tokens":11,"output_tokens":1,"cache_read_input_tokens":3}}}`,
+			"event: content_block_start\ndata: " + `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+			"event: content_block_delta\ndata: " + `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello"}}`,
+			"event: content_block_stop\ndata: " + `{"type":"content_block_stop","index":0}`,
+			"event: message_delta\ndata: " + `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":7}}`,
+			"event: message_stop\ndata: " + `{"type":"message_stop"}`,
+		}
+	}
+	for _, e := range events {
+		io.WriteString(w, e+"\n\n")
+		w.(http.Flusher).Flush()
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// Columns that differ run to run or belong to a later ticket; each one is printed with the result.
+var forwardIgnored = map[string]string{
+	"id": "random", "created_at": "clock", "updated_at": "clock", "duration_ms": "clock",
+	// Not ported yet, not allowed differences: remove each line when its ticket lands.
+	"routing": "NOT PORTED, ticket 19", "est_cost": "NOT PORTED, ticket 21",
+}
+
+// Keys inside attempts written by failure verdicts (ticket 19) and error rules (ticket 22).
+var notPortedAttemptKeys = regexp.MustCompile("^(effects|error_class|error_rule)$")
+
+func forwardRequests() []harness.Request {
+	var out []harness.Request
+	for _, p := range []struct{ name, path, group, model string }{
+		{"openai", "/v1/chat/completions", "fwd-oai", "mock-gpt"},
+		{"anthropic", "/v1/messages", "fwd-ant", "mock-claude"},
+		{"claude_code", "/v1/messages", "fwd-cc", "mock-claude"},
+		{"codex_tui", "/v1/chat/completions", "fwd-cx", "mock-gpt"},
+	} {
+		for _, stream := range []bool{false, true} {
+			h := map[string]string{"authorization": "Bearer " + p.group, "user-agent": "bbox/1.0", "x-custom": "kept"}
+			// One request leaves Accept-Encoding out, to compare the gateway's own default.
+			if !stream {
+				h["accept-encoding"] = "gzip"
+			}
+			if p.path == "/v1/messages" {
+				h["anthropic-version"] = "2023-06-01"
+			}
+			out = append(out, harness.Request{Name: fmt.Sprintf("%s-stream=%v", p.name, stream), Method: "POST", Path: p.path, Headers: h,
+				Body: map[string]any{"model": p.model, "max_tokens": 64, "stream": stream,
+					"messages": []any{map[string]any{"role": "user", "content": "say hello"}}}})
+		}
+		bad := out[len(out)-1]
+		bad.Name = p.name + "-upstream-400"
+		bad.Body = map[string]any{"model": p.model, "max_tokens": 64, "messages": []any{map[string]any{"role": "user", "content": "please-400"}}}
+		out = append(out, bad)
+	}
+	return out
+}
+
+func forwardSeed(base, up string, logUser, logUpstream bool) error {
+	call := func(cmd string, args any) (map[string]any, error) {
+		v, err := harness.MustRPC(base, cmd, args)
+		m, _ := v.(map[string]any)
+		return m, err
+	}
+	if _, err := call("proxy_log_settings_set", map[string]any{"settings": map[string]any{"enabled": true, "log_user_request": logUser, "log_upstream_request": logUpstream}}); err != nil {
+		return err
+	}
+	for _, p := range []struct{ group, proto, url, key, model, client string }{
+		{"fwd-oai", "openai", up + "/v1", "sk-fixture-fake-0001", "mock-gpt", "default"},
+		{"fwd-ant", "anthropic", up, "sk-ant-fixture-fake-0002", "mock-claude", "default"},
+		{"fwd-cc", "anthropic", up, "sk-ant-fixture-fake-0003", "mock-claude", "claude_code"},
+		{"fwd-cx", "openai", up + "/v1", "sk-fixture-fake-0004", "mock-gpt", "codex_tui"},
+	} {
+		pl, err := call("platform_create", map[string]any{"input": map[string]any{
+			"name": p.group, "platform_type": p.proto, "base_url": p.url, "api_key": p.key,
+			"models":     map[string]any{"default": p.model},
+			"endpoints":  []any{map[string]any{"protocol": p.proto, "base_url": p.url, "client_type": p.client}},
+			"auto_group": false, "quota_source": "manual"}})
+		if err != nil {
+			return err
+		}
+		g, err := call("group_create", map[string]any{"input": map[string]any{
+			"name": p.group, "group_key": p.group, "routing_mode": "failover", "source_protocol": p.proto, "model_mappings": []any{}}})
+		if err != nil {
+			return err
+		}
+		if _, err := harness.MustRPC(base, "group_set_platforms", map[string]any{"input": map[string]any{
+			"group_id": g["id"], "platforms": []any{map[string]any{"platform_id": pl["id"], "priority": 1, "weight": 1}}}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type sideResult struct {
+	up    []upReq
+	resps []*harness.Response
+	rows  []map[string]string
+}
+
+func readRows(home string) ([]map[string]string, error) {
+	os.Setenv("HOME", home)
+	os.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")
+	d, err := db.OpenAll(home + "/.aidog")
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	rs, err := d.Log.Read.Query("SELECT * FROM proxy_log ORDER BY created_at, rowid")
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	cols, err := rs.Columns()
+	if err != nil {
+		return nil, err
+	}
+	var out []map[string]string
+	for rs.Next() {
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rs.Scan(ptrs...); err != nil {
+			return nil, err
+		}
+		row := map[string]string{}
+		for i, c := range cols {
+			if b, ok := vals[i].([]byte); ok {
+				s, err := db.DecodeLarge(b)
+				if err != nil {
+					return nil, err
+				}
+				row[c] = s
+				continue
+			}
+			row[c] = fmt.Sprint(vals[i])
+		}
+		out = append(out, row)
+	}
+	return out, rs.Err()
+}
+
+func copyHome(src, dst string) error {
+	return os.CopyFS(dst, os.DirFS(src))
+}
+
+func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser, logUpstream bool) (int, error) {
+	homeA, err := os.MkdirTemp("", "aidog-fwd-a-")
+	if err != nil {
+		return 0, err
+	}
+	defer os.RemoveAll(homeA)
+	homeB := homeA + "-b"
+	defer os.RemoveAll(homeB)
+	lis, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", mockPort))
+	if err != nil {
+		return 0, err
+	}
+	cp := &capture{}
+	srv := &http.Server{Handler: cp}
+	go srv.Serve(lis)
+	defer srv.Close()
+
+	k, err := harness.StartKernel(binA, homeA, port)
+	if err != nil {
+		return 0, err
+	}
+	err = forwardSeed(k.Base(), fmt.Sprintf("http://127.0.0.1:%d", mockPort), logUser, logUpstream)
+	if e := k.Stop(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return 0, fmt.Errorf("seed: %w", err)
+	}
+	if err := copyHome(homeA, homeB); err != nil {
+		return 0, err
+	}
+
+	reqs := forwardRequests()
+	var sides [2]sideResult
+	for i, s := range []struct{ bin, home string }{{binA, homeA}, {binB, homeB}} {
+		k, err := harness.StartKernel(s.bin, s.home, port)
+		if err != nil {
+			return 0, fmt.Errorf("side %d: %w", i, err)
+		}
+		cp.take()
+		for _, r := range reqs {
+			resp, err := harness.Send(k.Base(), r)
+			if err != nil {
+				k.Stop()
+				return 0, fmt.Errorf("side %d %s: %w", i, r.Name, err)
+			}
+			sides[i].resps = append(sides[i].resps, resp)
+			time.Sleep(700 * time.Millisecond) // async log writer
+		}
+		if err := k.Stop(); err != nil {
+			return 0, err
+		}
+		sides[i].up = cp.take()
+		if sides[i].rows, err = readRows(s.home); err != nil {
+			return 0, fmt.Errorf("side %d rows: %w", i, err)
+		}
+		home := []byte(s.home)
+		for j := range sides[i].rows {
+			for c, v := range sides[i].rows[j] {
+				sides[i].rows[j][c] = string(bytes.ReplaceAll([]byte(v), home, []byte("<HOME>")))
+			}
+		}
+	}
+	if dumpPath != "" {
+		var sb bytes.Buffer
+		for i, s := range sides {
+			fmt.Fprintf(&sb, "===== side %d\n", i)
+			for _, u := range s.up {
+				fmt.Fprintf(&sb, "UP %s\n  %s\n  BODY %s\n", u.Line, strings.Join(u.Headers, "\n  "), u.Body)
+			}
+			for _, r := range s.resps {
+				h, _ := json.Marshal(r.Headers)
+				fmt.Fprintf(&sb, "RESP %d %s\n%s\n", r.Status, h, r.Body)
+			}
+			for _, row := range s.rows {
+				h, _ := json.Marshal(row)
+				fmt.Fprintf(&sb, "ROW %s\n", h)
+			}
+		}
+		if err := os.WriteFile(dumpPath, sb.Bytes(), 0o600); err != nil {
+			return 0, err
+		}
+	}
+	return compareForward(reqs, sides), nil
+}
+
+func compareForward(reqs []harness.Request, s [2]sideResult) int {
+	var diffs []string
+	add := func(f string, a ...any) { diffs = append(diffs, fmt.Sprintf(f, a...)) }
+	eq := func(what, a, b string) {
+		if a != b {
+			add("%s:\n      A: %s\n      B: %s", what, clip(a), clip(b))
+		}
+	}
+	if len(s[0].up) != len(reqs) || len(s[1].up) != len(reqs) {
+		add("upstream request count A=%d B=%d, want %d", len(s[0].up), len(s[1].up), len(reqs))
+	}
+	for i := 0; i < len(s[0].up) && i < len(s[1].up); i++ {
+		a, b := s[0].up[i], s[1].up[i]
+		eq(fmt.Sprintf("upstream %d line", i), a.Line, b.Line)
+		eq(fmt.Sprintf("upstream %d headers", i), strings.Join(a.Headers, " | "), strings.Join(b.Headers, " | "))
+		eq(fmt.Sprintf("upstream %d body (JSON)", i), canon(a.Body), canon(b.Body))
+	}
+	for i := range reqs {
+		a, b := s[0].resps[i], s[1].resps[i]
+		n := reqs[i].Name
+		eq(n+" status", strconv.Itoa(a.Status), strconv.Itoa(b.Status))
+		eq(n+" headers", respHeaders(a.Headers), respHeaders(b.Headers))
+		eq(n+" body", canon(string(a.Body)), canon(string(b.Body)))
+	}
+	if len(s[0].rows) != len(reqs) || len(s[1].rows) != len(reqs) {
+		add("proxy_log row count A=%d B=%d, want %d", len(s[0].rows), len(s[1].rows), len(reqs))
+	}
+	for i := 0; i < len(s[0].rows) && i < len(s[1].rows); i++ {
+		var cols []string
+		for c := range s[0].rows[i] {
+			cols = append(cols, c)
+		}
+		sort.Strings(cols)
+		for _, c := range cols {
+			if _, skip := forwardIgnored[c]; skip {
+				continue
+			}
+			x, y := canon(s[0].rows[i][c]), canon(s[1].rows[i][c])
+			if c == "attempts" {
+				x, y = dropKeys(x), dropKeys(y)
+			}
+			eq(fmt.Sprintf("row %d %s", i, c), x, y)
+		}
+	}
+	fmt.Printf("compared: %d requests, %d/%d upstream requests, %d/%d proxy_log rows\n", len(reqs), len(s[0].up), len(s[1].up), len(s[0].rows), len(s[1].rows))
+	var ig []string
+	for c, why := range forwardIgnored {
+		ig = append(ig, c+" ("+why+")")
+	}
+	sort.Strings(ig)
+	fmt.Println("ignored proxy_log columns:", strings.Join(ig, ", "))
+	fmt.Println("ignored attempts keys: effects, error_class (NOT PORTED, ticket 19), error_rule (NOT PORTED, ticket 22)")
+	fmt.Println("ignored client response header: x-aidog-trace (sent by debug builds of Rust only)")
+	for _, d := range diffs {
+		fmt.Println("DIFF", d)
+	}
+	return len(diffs)
+}
+
+func dropKeys(s string) string {
+	var list []map[string]any
+	if json.Unmarshal([]byte(s), &list) != nil {
+		return s
+	}
+	for _, m := range list {
+		for k := range m {
+			if notPortedAttemptKeys.MatchString(k) {
+				delete(m, k)
+			}
+		}
+	}
+	b, _ := json.Marshal(list)
+	return string(b)
+}
+
+// canon re-encodes JSON with sorted keys (field order / escaping are allowed differences) and
+// masks ts / duration / ttfb / eval timings inside it; non-JSON text is returned unchanged.
+func canon(s string) string {
+	var v any
+	d := json.NewDecoder(strings.NewReader(s))
+	d.UseNumber()
+	if d.Decode(&v) != nil || d.More() {
+		return s
+	}
+	switch v.(type) {
+	case map[string]any, []any:
+	default:
+		return s
+	}
+	b, _ := json.Marshal(harness.MaskKeys(v, timingKeys))
+	return string(b)
+}
+
+func respHeaders(h http.Header) string {
+	var out []string
+	for k, vs := range h {
+		k = strings.ToLower(k)
+		for _, v := range vs {
+			if k == "x-aidog-trace" {
+				continue
+			}
+			out = append(out, k+": "+v)
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, " | ")
+}

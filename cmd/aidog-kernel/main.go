@@ -1,9 +1,26 @@
-// aidog-kernel: headless kernel entry. Skeleton only: parses --version.
+// aidog-kernel: headless kernel entry. Opens and migrates the database, then serves the gateway.
 package main
 
 import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/proxy"
+	"github.com/lazygophers/aidog/internal/proxylog"
 )
 
 // version is injected at build time: go build -ldflags "-X main.version=$(cat .version)".
@@ -11,8 +28,117 @@ var version = "dev"
 
 func main() {
 	v := flag.Bool("version", false, "print version and exit")
+	ui := flag.Bool("ui", false, "serve the web UI")
+	uiDir := flag.String("ui-dir", "", "web UI asset directory")
 	flag.Parse()
 	if *v {
 		fmt.Println(version)
+		return
 	}
+	if *ui || *uiDir != "" {
+		slog.Warn("the web UI is not ported yet; serving the gateway only")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "aidog-kernel: fatal:", err)
+		os.Exit(1)
+	}
+}
+
+type proxySettings struct {
+	Port         int  `json:"port"`
+	Autostart    bool `json:"autostart"`
+	SilentLaunch bool `json:"silent_launch"`
+	BindLan      bool `json:"bind_lan"`
+}
+
+// loadProxySettings reads setting proxy/settings, moving the old proxy_settings.json into it first.
+func loadProxySettings(d *db.DB, dir string) (proxySettings, error) {
+	s := proxySettings{Port: 9890, Autostart: true}
+	var raw string
+	err := d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = 'proxy' AND key = 'settings' AND deleted_at = 0").Scan(&raw)
+	if err == nil {
+		if err := json.Unmarshal([]byte(raw), &s); err != nil {
+			return s, fmt.Errorf("parse proxy settings: %w", err)
+		}
+		return s, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return s, err
+	}
+	file := filepath.Join(dir, "proxy_settings.json")
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return s, nil
+	}
+	old := s
+	if json.Unmarshal(content, &old) != nil {
+		return s, nil
+	}
+	value, err := json.Marshal(old)
+	if err != nil {
+		return s, err
+	}
+	now := time.Now().UnixMilli()
+	_, err = d.Main.Write.Exec(`INSERT INTO setting (scope, key, value, created_at, updated_at) VALUES ('proxy', 'settings', ?, ?, ?)
+		ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, deleted_at = 0`, string(value), now, now)
+	if err != nil {
+		slog.Warn("migrate proxy_settings.json", "error", err)
+	} else if err := os.Remove(file); err != nil {
+		slog.Debug("remove proxy_settings.json", "error", err)
+	}
+	return old, nil
+}
+
+func run(ctx context.Context) error {
+	home, ok := os.LookupEnv("HOME")
+	if !ok {
+		return errors.New("HOME not set")
+	}
+	dir := filepath.Join(home, ".aidog")
+	d, err := db.OpenAll(dir)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer d.Close()
+	if err := d.Migrate(); err != nil {
+		return err
+	}
+	if err := proxylog.SweepIncomplete(d); err != nil {
+		slog.Warn("sweep interrupted requests", "error", err)
+	}
+	settings, err := loadProxySettings(d, dir)
+	if err != nil {
+		return err
+	}
+	if !settings.Autostart {
+		slog.Info("proxy autostart disabled in settings, not starting")
+		<-ctx.Done()
+		return nil
+	}
+	host := "127.0.0.1"
+	if settings.BindLan {
+		host = "0.0.0.0"
+	}
+	lis, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(settings.Port)))
+	if err != nil {
+		return fmt.Errorf("start proxy: %w", err)
+	}
+	gateway := proxy.New(d)
+	defer gateway.Close()
+	server := &http.Server{Handler: gateway, ReadHeaderTimeout: 30 * time.Second}
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(lis) }()
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+	drain, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if server.Shutdown(drain) != nil {
+		_ = server.Close()
+	}
+	return nil
 }
