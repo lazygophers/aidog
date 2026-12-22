@@ -1,0 +1,12 @@
+{
+  "command": "price_sync_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "fallback_input_price": 3,
+      "fallback_output_price": 3,
+      "registry_last_updated": 1796548410
+    }
+  }
+}

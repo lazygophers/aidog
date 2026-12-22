@@ -1,0 +1,8 @@
+{
+  "command": "settings_get",
+  "args": {},
+  "expect": {
+    "status": 400,
+    "body": "invalid args `scope`: invalid type: null, expected a string"
+  }
+}

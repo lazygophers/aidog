@@ -1,0 +1,10 @@
+{
+  "command": "middleware_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "enabled": true
+    }
+  }
+}

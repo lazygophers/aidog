@@ -1,0 +1,78 @@
+{
+  "command": "tray_config_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "align": "left",
+          "align_row2": null,
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "decimals": null,
+          "display": "",
+          "enabled": true,
+          "font_size": 9,
+          "item_type": "today_usage",
+          "label": null,
+          "line_mode": "single",
+          "metric": "cost",
+          "metrics": null,
+          "order": 0,
+          "platform_id": null,
+          "reset_format": null,
+          "unit": null,
+          "unit_position": null
+        },
+        {
+          "align": "left",
+          "align_row2": null,
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "decimals": null,
+          "display": "",
+          "enabled": true,
+          "font_size": 9,
+          "item_type": "routed_platform",
+          "label": null,
+          "line_mode": "single",
+          "metric": null,
+          "metrics": null,
+          "order": 1,
+          "platform_id": null,
+          "reset_format": null,
+          "unit": null,
+          "unit_position": null
+        },
+        {
+          "align": "left",
+          "align_row2": null,
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "decimals": null,
+          "display": "",
+          "enabled": true,
+          "font_size": 9,
+          "item_type": "peak",
+          "label": null,
+          "line_mode": "single",
+          "metric": null,
+          "metrics": null,
+          "order": 2,
+          "platform_id": null,
+          "reset_format": null,
+          "unit": null,
+          "unit_position": null
+        }
+      ],
+      "separator": "  "
+    }
+  }
+}

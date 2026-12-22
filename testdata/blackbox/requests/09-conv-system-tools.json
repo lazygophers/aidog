@@ -1,0 +1,35 @@
+{
+  "name": "09-conv-system-tools",
+  "method": "POST",
+  "path": "/v1/messages",
+  "headers": {
+    "x-api-key": "fx-conv",
+    "anthropic-version": "2023-06-01"
+  },
+  "body": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 64,
+    "stream": false,
+    "messages": [
+      {
+        "role": "user",
+        "content": "say hello"
+      }
+    ],
+    "system": "You are a test.",
+    "tools": [
+      {
+        "name": "get_weather",
+        "description": "w",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "city": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

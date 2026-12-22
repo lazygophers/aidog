@@ -1,0 +1,20 @@
+{
+  "name": "02-conv-stream",
+  "method": "POST",
+  "path": "/v1/messages",
+  "headers": {
+    "x-api-key": "fx-conv",
+    "anthropic-version": "2023-06-01"
+  },
+  "body": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 64,
+    "stream": true,
+    "messages": [
+      {
+        "role": "user",
+        "content": "say hello"
+      }
+    ]
+  }
+}

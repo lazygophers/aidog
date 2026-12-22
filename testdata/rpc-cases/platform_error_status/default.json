@@ -1,0 +1,8 @@
+{
+  "command": "platform_error_status",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

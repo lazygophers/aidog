@@ -1,0 +1,32 @@
+{
+  "command": "context_compress_stats_cached",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "fetched_at": 1797920797128,
+      "stats": {
+        "context_mode": null,
+        "rtk": {
+          "avg_savings_pct": 0,
+          "total_commands": 0,
+          "total_input": 0,
+          "total_output": 0,
+          "total_saved": 0
+        },
+        "rtk_daily": [],
+        "sqz": {
+          "avgReduction": 0,
+          "tokensIn": 0,
+          "tokensOut": 0,
+          "tokensSaved": 0,
+          "totalCompressions": 0
+        },
+        "sqz_daily": []
+      }
+    }
+  },
+  "mask": [
+    "$.fetched_at"
+  ]
+}

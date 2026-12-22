@@ -1,0 +1,8 @@
+{
+  "command": "middleware_budget_status",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "command": "proxy_log_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "log_upstream_request": true,
+      "log_user_request": true,
+      "retention_days": 90,
+      "retention_unit": "day",
+      "upstream_request_retention_days": 7,
+      "upstream_request_retention_unit": "day",
+      "user_request_retention_days": 7,
+      "user_request_retention_unit": "day"
+    }
+  }
+}

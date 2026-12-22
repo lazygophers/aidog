@@ -1,0 +1,61 @@
+{
+  "_doc": "Allowed differences between two kernels (spec 'allowed differences with Rust'). Everything not listed must be identical. Regexes are Go syntax.",
+  "http": {
+    "compare_headers": [
+      "content-type"
+    ],
+    "body_ignore_key_re": [
+      "^created$"
+    ],
+    "sse_ignore_key_re": [
+      "^created$"
+    ]
+  },
+  "proxy_log": {
+    "ignore_key_re": [
+      "^id$",
+      "^request_id$",
+      "^trace_id$",
+      "(_at|_ms)$",
+      "^(created|updated)_at$",
+      "^timestamp$",
+      "^duration",
+      "^ttft",
+      "^latency",
+      "^ts$"
+    ]
+  },
+  "files": {
+    "ignore_paths": [
+      ".aidog/*.db",
+      ".aidog/*.db-*",
+      ".aidog/master.key",
+      ".aidog/db-cipher*",
+      ".aidog/kernel.lock",
+      ".aidog/logs/**",
+      ".aidog/backups/**",
+      "kernel.log",
+      "kernel.pid",
+      "mock.log",
+      "mock.pid",
+      ".claude/shell-snapshots/**",
+      "Library/**",
+      ".cache/**"
+    ],
+    "json_ignore_key_re": [
+      "(_at|At|_ms)$",
+      "^ts$"
+    ],
+    "text_replace": {
+      "home": "<HOME>",
+      "port": "<PORT>"
+    }
+  },
+  "spec_allowed_not_exercised": [
+    "GLM / Qwen local token estimate (Go approximation); cl100k / o200k must match",
+    "time zone data version",
+    "web search fetch client fingerprint",
+    "JSON field order, escaping, number spelling (semantics equal)",
+    "plugin run limits (goja instruction budget, wazero timeout/memory)"
+  ]
+}

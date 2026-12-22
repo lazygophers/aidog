@@ -1,0 +1,11 @@
+{
+  "command": "proxy_timeout_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "connect_timeout_secs": 10,
+      "request_timeout_secs": 300
+    }
+  }
+}

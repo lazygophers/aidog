@@ -1,0 +1,8 @@
+{
+  "command": "tool_log_retention_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": 30
+  }
+}

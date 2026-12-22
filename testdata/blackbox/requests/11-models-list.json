@@ -1,0 +1,9 @@
+{
+  "name": "11-models-list",
+  "method": "GET",
+  "path": "/v1/models",
+  "headers": {
+    "x-api-key": "fx-conv",
+    "anthropic-version": "2023-06-01"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "command": "client_usage_status",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "consent": {
+        "asked": false,
+        "enabled": {}
+      },
+      "import": {
+        "callsImported": 0,
+        "clientCode": "",
+        "error": "",
+        "filesDone": 0,
+        "filesTotal": 0,
+        "finishedAtMs": 0,
+        "parseErrors": 0,
+        "running": false,
+        "startedAtMs": 0
+      },
+      "perClient": {},
+      "persistedParseErrors": 0
+    }
+  },
+  "mask": [
+    "$.import.finishedAtMs",
+    "$.import.startedAtMs"
+  ]
+}

@@ -1,0 +1,173 @@
+{
+  "command": "api_call_log_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "command": "all_platform_usage_stats",
+        "created_at": 1797920797082,
+        "duration_ms": 0,
+        "id": 16,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "all_group_usage_stats",
+        "created_at": 1797920797082,
+        "duration_ms": 0,
+        "id": 15,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "about_info",
+        "created_at": 1797920797081,
+        "duration_ms": 0,
+        "id": 14,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "mcp_add",
+        "created_at": 1797920797078,
+        "duration_ms": 0,
+        "id": 13,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "mcp_add",
+        "created_at": 1797920797078,
+        "duration_ms": 1,
+        "id": 12,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "middleware_create_rule",
+        "created_at": 1797920797076,
+        "duration_ms": 4,
+        "id": 11,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "group_set_platforms",
+        "created_at": 1797920797071,
+        "duration_ms": 29,
+        "id": 10,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "group_create",
+        "created_at": 1797920797041,
+        "duration_ms": 33,
+        "id": 9,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "group_set_platforms",
+        "created_at": 1797920797007,
+        "duration_ms": 27,
+        "id": 8,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "group_create",
+        "created_at": 1797920796978,
+        "duration_ms": 38,
+        "id": 7,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "group_set_platforms",
+        "created_at": 1797920796940,
+        "duration_ms": 36,
+        "id": 6,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "group_create",
+        "created_at": 1797920796903,
+        "duration_ms": 38,
+        "id": 5,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "platform_create",
+        "created_at": 1797920796864,
+        "duration_ms": 0,
+        "id": 4,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "platform_create",
+        "created_at": 1797920796863,
+        "duration_ms": 0,
+        "id": 3,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "platform_create",
+        "created_at": 1797920796863,
+        "duration_ms": 1,
+        "id": 2,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      },
+      {
+        "command": "proxy_log_settings_set",
+        "created_at": 1797920796861,
+        "duration_ms": 7,
+        "id": 1,
+        "source": "third_party",
+        "status_code": 200,
+        "success": true,
+        "user_agent": "Go-http-client/1.1"
+      }
+    ]
+  },
+  "mask": [
+    "$[*].created_at",
+    "$[*].duration_ms"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "07-conv-mapped-model",
+  "method": "POST",
+  "path": "/v1/messages",
+  "headers": {
+    "x-api-key": "fx-conv",
+    "anthropic-version": "2023-06-01"
+  },
+  "body": {
+    "model": "claude-fx",
+    "max_tokens": 64,
+    "stream": false,
+    "messages": [
+      {
+        "role": "user",
+        "content": "say hello"
+      }
+    ]
+  }
+}

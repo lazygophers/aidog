@@ -1,0 +1,11 @@
+{
+  "command": "plugins_codex_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "installed": [],
+      "marketplaces": []
+    }
+  }
+}

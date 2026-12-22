@@ -1,0 +1,48 @@
+{
+  "command": "mcp_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "args": [
+          "-y",
+          "fixture-mcp"
+        ],
+        "command": "npx",
+        "createdAt": 1797920797077,
+        "description": "",
+        "enabledAgents": [],
+        "env": {
+          "FIXTURE_TOKEN": "***"
+        },
+        "headers": {},
+        "id": 1,
+        "name": "fx-mcp",
+        "transport": "stdio",
+        "updatedAt": 1797920797077,
+        "url": ""
+      },
+      {
+        "args": [],
+        "command": "",
+        "createdAt": 1797920797078,
+        "description": "",
+        "enabledAgents": [],
+        "env": {},
+        "headers": {
+          "Authorization": "***"
+        },
+        "id": 2,
+        "name": "fx-mcp-http",
+        "transport": "http",
+        "updatedAt": 1797920797078,
+        "url": "http://127.0.0.1:1/mcp"
+      }
+    ]
+  },
+  "mask": [
+    "$[*].createdAt",
+    "$[*].updatedAt"
+  ]
+}

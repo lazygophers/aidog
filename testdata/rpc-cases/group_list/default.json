@@ -1,0 +1,79 @@
+{
+  "command": "group_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "auto_from_platform": "",
+        "connect_timeout_secs": 0,
+        "created_at": 1797920796864,
+        "deleted_at": 0,
+        "extra": "",
+        "group_key": "fx-conv",
+        "id": 1,
+        "is_default": false,
+        "max_retries": 10,
+        "model_mappings": [
+          {
+            "connect_timeout_secs": 0,
+            "request_timeout_secs": 0,
+            "source_model": "claude-fx",
+            "target_model": "mock-gpt-mapped",
+            "target_platform_id": 1
+          }
+        ],
+        "name": "fx-conv",
+        "purpose": "",
+        "request_timeout_secs": 0,
+        "routing_mode": "failover",
+        "sort_order": 0,
+        "source_protocol": "anthropic",
+        "updated_at": 1797920796864
+      },
+      {
+        "auto_from_platform": "",
+        "connect_timeout_secs": 0,
+        "created_at": 1797920796940,
+        "deleted_at": 0,
+        "extra": "",
+        "group_key": "fx-pass",
+        "id": 2,
+        "is_default": false,
+        "max_retries": 10,
+        "model_mappings": [],
+        "name": "fx-pass",
+        "purpose": "",
+        "request_timeout_secs": 0,
+        "routing_mode": "failover",
+        "sort_order": 0,
+        "source_protocol": "anthropic",
+        "updated_at": 1797920796940
+      },
+      {
+        "auto_from_platform": "",
+        "connect_timeout_secs": 0,
+        "created_at": 1797920797008,
+        "deleted_at": 0,
+        "extra": "",
+        "group_key": "fx-multi",
+        "id": 3,
+        "is_default": false,
+        "max_retries": 10,
+        "model_mappings": [],
+        "name": "fx-multi",
+        "purpose": "",
+        "request_timeout_secs": 0,
+        "routing_mode": "failover",
+        "sort_order": 0,
+        "source_protocol": "anthropic",
+        "updated_at": 1797920797008
+      }
+    ]
+  },
+  "mask": [
+    "$[*].created_at",
+    "$[*].deleted_at",
+    "$[*].updated_at"
+  ]
+}

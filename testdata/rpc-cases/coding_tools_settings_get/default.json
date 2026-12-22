@@ -1,0 +1,11 @@
+{
+  "command": "coding_tools_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "apply_to_claude_plugin": false,
+      "skip_claude_onboarding": false
+    }
+  }
+}

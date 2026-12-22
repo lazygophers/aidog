@@ -1,0 +1,344 @@
+{
+  "command": "group_detail_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "group": {
+          "auto_from_platform": "",
+          "connect_timeout_secs": 0,
+          "created_at": 1797920796864,
+          "deleted_at": 0,
+          "extra": "",
+          "group_key": "fx-conv",
+          "id": 1,
+          "is_default": false,
+          "max_retries": 10,
+          "model_mappings": [
+            {
+              "connect_timeout_secs": 0,
+              "request_timeout_secs": 0,
+              "source_model": "claude-fx",
+              "target_model": "mock-gpt-mapped",
+              "target_platform_id": 1
+            }
+          ],
+          "name": "fx-conv",
+          "purpose": "",
+          "request_timeout_secs": 0,
+          "routing_mode": "failover",
+          "sort_order": 0,
+          "source_protocol": "anthropic",
+          "updated_at": 1797920796864
+        },
+        "model_mappings": [
+          {
+            "connect_timeout_secs": 0,
+            "request_timeout_secs": 0,
+            "source_model": "claude-fx",
+            "target_model": "mock-gpt-mapped",
+            "target_platform_id": 1
+          }
+        ],
+        "platforms": [
+          {
+            "level_priority": 5,
+            "platform": {
+              "api_key": "***",
+              "auto_disable_strikes": 0,
+              "auto_disabled_until": 0,
+              "available_models": [],
+              "balance_level": "",
+              "base_url": "http://127.0.0.1:18971/v1",
+              "coding_window_cost": 0,
+              "created_at": 1797920796862,
+              "deleted_at": 0,
+              "enabled": true,
+              "endpoints": [
+                {
+                  "base_url": "http://127.0.0.1:18971/v1",
+                  "client_type": "default",
+                  "coding_plan": false,
+                  "protocol": "openai"
+                }
+              ],
+              "est_balance_remaining": 0,
+              "est_coding_plan": "",
+              "estimate_count": 0,
+              "expires_at": 0,
+              "extra": "",
+              "id": 1,
+              "last_error": "",
+              "last_error_at": 0,
+              "last_real_query_at": 0,
+              "manual_budgets": [],
+              "models": {
+                "default": [
+                  "mock-gpt"
+                ],
+                "haiku": [
+                  "mock-gpt"
+                ],
+                "opus": [
+                  "mock-gpt"
+                ],
+                "sonnet": [
+                  "mock-gpt"
+                ]
+              },
+              "name": "fx-openai",
+              "platform_type": "openai",
+              "quota_script": "",
+              "quota_source": "manual",
+              "rate_limit": "",
+              "show_in_tray": false,
+              "sort_order": 0,
+              "status": "enabled",
+              "tray_display": "balance",
+              "updated_at": 1797920796862
+            },
+            "priority": 1,
+            "weight": 1
+          }
+        ]
+      },
+      {
+        "group": {
+          "auto_from_platform": "",
+          "connect_timeout_secs": 0,
+          "created_at": 1797920796940,
+          "deleted_at": 0,
+          "extra": "",
+          "group_key": "fx-pass",
+          "id": 2,
+          "is_default": false,
+          "max_retries": 10,
+          "model_mappings": [],
+          "name": "fx-pass",
+          "purpose": "",
+          "request_timeout_secs": 0,
+          "routing_mode": "failover",
+          "sort_order": 0,
+          "source_protocol": "anthropic",
+          "updated_at": 1797920796940
+        },
+        "model_mappings": [],
+        "platforms": [
+          {
+            "level_priority": 5,
+            "platform": {
+              "api_key": "***",
+              "auto_disable_strikes": 0,
+              "auto_disabled_until": 0,
+              "available_models": [],
+              "balance_level": "",
+              "base_url": "http://127.0.0.1:18971",
+              "coding_window_cost": 0,
+              "created_at": 1797920796863,
+              "deleted_at": 0,
+              "enabled": true,
+              "endpoints": [
+                {
+                  "base_url": "http://127.0.0.1:18971",
+                  "client_type": "default",
+                  "coding_plan": false,
+                  "protocol": "anthropic"
+                }
+              ],
+              "est_balance_remaining": 0,
+              "est_coding_plan": "",
+              "estimate_count": 0,
+              "expires_at": 0,
+              "extra": "",
+              "id": 2,
+              "last_error": "",
+              "last_error_at": 0,
+              "last_real_query_at": 0,
+              "manual_budgets": [],
+              "models": {
+                "default": [
+                  "mock-claude"
+                ],
+                "haiku": [
+                  "mock-claude"
+                ],
+                "opus": [
+                  "mock-claude"
+                ],
+                "sonnet": [
+                  "mock-claude"
+                ]
+              },
+              "name": "fx-anthropic",
+              "platform_type": "anthropic",
+              "quota_script": "",
+              "quota_source": "manual",
+              "rate_limit": "",
+              "show_in_tray": false,
+              "sort_order": 0,
+              "status": "enabled",
+              "tray_display": "balance",
+              "updated_at": 1797920796863
+            },
+            "priority": 1,
+            "weight": 1
+          }
+        ]
+      },
+      {
+        "group": {
+          "auto_from_platform": "",
+          "connect_timeout_secs": 0,
+          "created_at": 1797920797008,
+          "deleted_at": 0,
+          "extra": "",
+          "group_key": "fx-multi",
+          "id": 3,
+          "is_default": false,
+          "max_retries": 10,
+          "model_mappings": [],
+          "name": "fx-multi",
+          "purpose": "",
+          "request_timeout_secs": 0,
+          "routing_mode": "failover",
+          "sort_order": 0,
+          "source_protocol": "anthropic",
+          "updated_at": 1797920797008
+        },
+        "model_mappings": [],
+        "platforms": [
+          {
+            "level_priority": 5,
+            "platform": {
+              "api_key": "***",
+              "auto_disable_strikes": 0,
+              "auto_disabled_until": 0,
+              "available_models": [],
+              "balance_level": "",
+              "base_url": "http://127.0.0.1:18971/v1",
+              "coding_window_cost": 0,
+              "created_at": 1797920796862,
+              "deleted_at": 0,
+              "enabled": true,
+              "endpoints": [
+                {
+                  "base_url": "http://127.0.0.1:18971/v1",
+                  "client_type": "default",
+                  "coding_plan": false,
+                  "protocol": "openai"
+                }
+              ],
+              "est_balance_remaining": 0,
+              "est_coding_plan": "",
+              "estimate_count": 0,
+              "expires_at": 0,
+              "extra": "",
+              "id": 1,
+              "last_error": "",
+              "last_error_at": 0,
+              "last_real_query_at": 0,
+              "manual_budgets": [],
+              "models": {
+                "default": [
+                  "mock-gpt"
+                ],
+                "haiku": [
+                  "mock-gpt"
+                ],
+                "opus": [
+                  "mock-gpt"
+                ],
+                "sonnet": [
+                  "mock-gpt"
+                ]
+              },
+              "name": "fx-openai",
+              "platform_type": "openai",
+              "quota_script": "",
+              "quota_source": "manual",
+              "rate_limit": "",
+              "show_in_tray": false,
+              "sort_order": 0,
+              "status": "enabled",
+              "tray_display": "balance",
+              "updated_at": 1797920796862
+            },
+            "priority": 1,
+            "weight": 1
+          },
+          {
+            "level_priority": 5,
+            "platform": {
+              "api_key": "***",
+              "auto_disable_strikes": 0,
+              "auto_disabled_until": 0,
+              "available_models": [],
+              "balance_level": "",
+              "base_url": "http://127.0.0.1:18971/v1",
+              "coding_window_cost": 0,
+              "created_at": 1797920796864,
+              "deleted_at": 0,
+              "enabled": true,
+              "endpoints": [
+                {
+                  "base_url": "http://127.0.0.1:18971/v1",
+                  "client_type": "default",
+                  "coding_plan": false,
+                  "protocol": "openai"
+                }
+              ],
+              "est_balance_remaining": 0,
+              "est_coding_plan": "",
+              "estimate_count": 0,
+              "expires_at": 0,
+              "extra": "",
+              "id": 3,
+              "last_error": "",
+              "last_error_at": 0,
+              "last_real_query_at": 0,
+              "manual_budgets": [],
+              "models": {
+                "default": [
+                  "mock-gpt-b"
+                ],
+                "haiku": [
+                  "mock-gpt-b"
+                ],
+                "opus": [
+                  "mock-gpt-b"
+                ],
+                "sonnet": [
+                  "mock-gpt-b"
+                ]
+              },
+              "name": "fx-openai-backup",
+              "platform_type": "openai",
+              "quota_script": "",
+              "quota_source": "manual",
+              "rate_limit": "",
+              "show_in_tray": false,
+              "sort_order": 0,
+              "status": "enabled",
+              "tray_display": "balance",
+              "updated_at": 1797920796864
+            },
+            "priority": 2,
+            "weight": 1
+          }
+        ]
+      }
+    ]
+  },
+  "mask": [
+    "$[*].group.created_at",
+    "$[*].group.deleted_at",
+    "$[*].group.updated_at",
+    "$[*].platforms[*].platform.created_at",
+    "$[*].platforms[*].platform.deleted_at",
+    "$[*].platforms[*].platform.expires_at",
+    "$[*].platforms[*].platform.last_error_at",
+    "$[*].platforms[*].platform.last_real_query_at",
+    "$[*].platforms[*].platform.updated_at"
+  ]
+}

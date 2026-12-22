@@ -1,0 +1,12 @@
+{
+  "command": "middleware_stats",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "active_placeholders": 0,
+      "month_blocked": 0,
+      "month_hits": 0
+    }
+  }
+}

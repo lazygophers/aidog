@@ -1,0 +1,631 @@
+{
+  "command": "plugin_package_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "description": {
+          "ar-SA": "Email and network identifier redaction",
+          "de-DE": "Email and network identifier redaction",
+          "en-US": "Email and network identifier redaction",
+          "es-ES": "Email and network identifier redaction",
+          "fr-FR": "Email and network identifier redaction",
+          "ja-JP": "Email and network identifier redaction",
+          "ru-RU": "Email and network identifier redaction",
+          "zh-Hans": "邮箱与网络标识脱敏"
+        },
+        "enabled": true,
+        "features": [
+          "middleware"
+        ],
+        "id": "mw-contact-pii",
+        "install_source": "builtin",
+        "installed_at": 1797920796596,
+        "kind": "middleware",
+        "middleware": [
+          "rules"
+        ],
+        "name": {
+          "ar-SA": "Email and network identifier redaction",
+          "de-DE": "Email and network identifier redaction",
+          "en-US": "Email and network identifier redaction",
+          "es-ES": "Email and network identifier redaction",
+          "fr-FR": "Email and network identifier redaction",
+          "ja-JP": "Email and network identifier redaction",
+          "ru-RU": "Email and network identifier redaction",
+          "zh-Hans": "邮箱与网络标识脱敏"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "Upstream content moderation classification",
+          "de-DE": "Upstream content moderation classification",
+          "en-US": "Upstream content moderation classification",
+          "es-ES": "Upstream content moderation classification",
+          "fr-FR": "Upstream content moderation classification",
+          "ja-JP": "Upstream content moderation classification",
+          "ru-RU": "Upstream content moderation classification",
+          "zh-Hans": "上游内容审查分类"
+        },
+        "enabled": true,
+        "features": [
+          "middleware"
+        ],
+        "id": "mw-content-filter",
+        "install_source": "builtin",
+        "installed_at": 1797920796604,
+        "kind": "middleware",
+        "middleware": [
+          "rules"
+        ],
+        "name": {
+          "ar-SA": "Upstream content moderation classification",
+          "de-DE": "Upstream content moderation classification",
+          "en-US": "Upstream content moderation classification",
+          "es-ES": "Upstream content moderation classification",
+          "fr-FR": "Upstream content moderation classification",
+          "ja-JP": "Upstream content moderation classification",
+          "ru-RU": "Upstream content moderation classification",
+          "zh-Hans": "上游内容审查分类"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "Upstream error classification",
+          "de-DE": "Upstream error classification",
+          "en-US": "Upstream error classification",
+          "es-ES": "Upstream error classification",
+          "fr-FR": "Upstream error classification",
+          "ja-JP": "Upstream error classification",
+          "ru-RU": "Upstream error classification",
+          "zh-Hans": "上游错误分类"
+        },
+        "enabled": true,
+        "features": [
+          "middleware"
+        ],
+        "id": "mw-error-classify",
+        "install_source": "builtin",
+        "installed_at": 1797920796607,
+        "kind": "middleware",
+        "middleware": [
+          "rules"
+        ],
+        "name": {
+          "ar-SA": "Upstream error classification",
+          "de-DE": "Upstream error classification",
+          "en-US": "Upstream error classification",
+          "es-ES": "Upstream error classification",
+          "fr-FR": "Upstream error classification",
+          "ja-JP": "Upstream error classification",
+          "ru-RU": "Upstream error classification",
+          "zh-Hans": "上游错误分类"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "China identity number redaction",
+          "de-DE": "China identity number redaction",
+          "en-US": "China identity number redaction",
+          "es-ES": "China identity number redaction",
+          "fr-FR": "China identity number redaction",
+          "ja-JP": "China identity number redaction",
+          "ru-RU": "China identity number redaction",
+          "zh-Hans": "中国身份证号脱敏"
+        },
+        "enabled": true,
+        "features": [
+          "middleware"
+        ],
+        "id": "mw-id-cn",
+        "install_source": "builtin",
+        "installed_at": 1797920796610,
+        "kind": "middleware",
+        "middleware": [
+          "rules"
+        ],
+        "name": {
+          "ar-SA": "China identity number redaction",
+          "de-DE": "China identity number redaction",
+          "en-US": "China identity number redaction",
+          "es-ES": "China identity number redaction",
+          "fr-FR": "China identity number redaction",
+          "ja-JP": "China identity number redaction",
+          "ru-RU": "China identity number redaction",
+          "zh-Hans": "中国身份证号脱敏"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "Phone number redaction",
+          "de-DE": "Phone number redaction",
+          "en-US": "Phone number redaction",
+          "es-ES": "Phone number redaction",
+          "fr-FR": "Phone number redaction",
+          "ja-JP": "Phone number redaction",
+          "ru-RU": "Phone number redaction",
+          "zh-Hans": "电话号码脱敏"
+        },
+        "enabled": true,
+        "features": [
+          "middleware"
+        ],
+        "id": "mw-phone",
+        "install_source": "builtin",
+        "installed_at": 1797920796613,
+        "kind": "middleware",
+        "middleware": [
+          "rules"
+        ],
+        "name": {
+          "ar-SA": "Phone number redaction",
+          "de-DE": "Phone number redaction",
+          "en-US": "Phone number redaction",
+          "es-ES": "Phone number redaction",
+          "fr-FR": "Phone number redaction",
+          "ja-JP": "Phone number redaction",
+          "ru-RU": "Phone number redaction",
+          "zh-Hans": "电话号码脱敏"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "Credential redaction",
+          "de-DE": "Credential redaction",
+          "en-US": "Credential redaction",
+          "es-ES": "Credential redaction",
+          "fr-FR": "Credential redaction",
+          "ja-JP": "Credential redaction",
+          "ru-RU": "Credential redaction",
+          "zh-Hans": "密钥与凭据脱敏"
+        },
+        "enabled": true,
+        "features": [
+          "middleware"
+        ],
+        "id": "mw-secrets",
+        "install_source": "builtin",
+        "installed_at": 1797920796617,
+        "kind": "middleware",
+        "middleware": [
+          "rules"
+        ],
+        "name": {
+          "ar-SA": "Credential redaction",
+          "de-DE": "Credential redaction",
+          "en-US": "Credential redaction",
+          "es-ES": "Credential redaction",
+          "fr-FR": "Credential redaction",
+          "ja-JP": "Credential redaction",
+          "ru-RU": "Credential redaction",
+          "zh-Hans": "密钥与凭据脱敏"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "منصات Zhipu GLM الرسمية المدمجة (BigModel وZ.ai، النسخة القياسية وخطة Coding Plan)",
+          "de-DE": "Offizielle integrierte Zhipu-GLM-Plattformen (BigModel und Z.ai, Standard und Coding Plan)",
+          "en-US": "Official built-in Zhipu GLM platforms (BigModel and Z.ai, standard and Coding Plan)",
+          "es-ES": "Plataformas oficiales integradas de Zhipu GLM (BigModel y Z.ai, estándar y Coding Plan)",
+          "fr-FR": "Plateformes Zhipu GLM officielles intégrées (BigModel et Z.ai, standard et Coding Plan)",
+          "ja-JP": "智譜 GLM 公式内蔵プラットフォーム（BigModel と Z.ai、標準版と Coding Plan）",
+          "ru-RU": "Официальные встроенные платформы Zhipu GLM (BigModel и Z.ai, стандартный тариф и Coding Plan)",
+          "zh-Hans": "智谱 GLM 官方内置平台（BigModel 与 Z.ai，标准版与 Coding Plan）"
+        },
+        "enabled": true,
+        "features": [
+          "models",
+          "quota"
+        ],
+        "id": "zhipu",
+        "install_source": "builtin",
+        "installed_at": 1797920796630,
+        "kind": "platform",
+        "middleware": [],
+        "name": {
+          "ar-SA": "Zhipu GLM",
+          "de-DE": "Zhipu GLM",
+          "en-US": "Zhipu GLM",
+          "es-ES": "Zhipu GLM",
+          "fr-FR": "Zhipu GLM",
+          "ja-JP": "智譜 GLM",
+          "ru-RU": "Zhipu GLM",
+          "zh-Hans": "智谱 GLM"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [
+          "glm",
+          "glm_coding",
+          "glm_coding_en",
+          "glm_en"
+        ],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "إعدادات منصة Anthropic المسبقة وإدخالات النماذج",
+          "de-DE": "Anthropic-Plattformvorgaben und Modelleinträge",
+          "en-US": "Anthropic platform presets and model entries",
+          "es-ES": "Preajustes de plataforma y modelos de Anthropic",
+          "fr-FR": "Préréglages de plateforme et modèles Anthropic",
+          "ja-JP": "Anthropic プラットフォームのプリセットとモデルエントリ",
+          "ru-RU": "Пресеты платформы Anthropic и записи моделей",
+          "zh-Hans": "Anthropic 平台预设与模型条目"
+        },
+        "enabled": true,
+        "features": [
+          "models"
+        ],
+        "id": "anthropic",
+        "install_source": "builtin",
+        "installed_at": 1797920796641,
+        "kind": "platform",
+        "middleware": [],
+        "name": {
+          "ar-SA": "Anthropic",
+          "de-DE": "Anthropic",
+          "en-US": "Anthropic",
+          "es-ES": "Anthropic",
+          "fr-FR": "Anthropic",
+          "ja-JP": "Anthropic",
+          "ru-RU": "Anthropic",
+          "zh-Hans": "Anthropic"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [
+          "anthropic"
+        ],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "إعدادات منصة OpenAI المسبقة وإدخالات النماذج",
+          "de-DE": "OpenAI-Plattformvorgaben und Modelleinträge",
+          "en-US": "OpenAI platform presets and model entries",
+          "es-ES": "Preajustes de plataforma y modelos de OpenAI",
+          "fr-FR": "Préréglages de plateforme et modèles OpenAI",
+          "ja-JP": "OpenAI プラットフォームのプリセットとモデルエントリ",
+          "ru-RU": "Пресеты платформы OpenAI и записи моделей",
+          "zh-Hans": "OpenAI 平台预设与模型条目"
+        },
+        "enabled": true,
+        "features": [
+          "models"
+        ],
+        "id": "openai",
+        "install_source": "builtin",
+        "installed_at": 1797920796651,
+        "kind": "platform",
+        "middleware": [],
+        "name": {
+          "ar-SA": "OpenAI",
+          "de-DE": "OpenAI",
+          "en-US": "OpenAI",
+          "es-ES": "OpenAI",
+          "fr-FR": "OpenAI",
+          "ja-JP": "OpenAI",
+          "ru-RU": "OpenAI",
+          "zh-Hans": "OpenAI"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [
+          "openai"
+        ],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "إعدادات منصة Google Gemini المسبقة وإدخالات النماذج",
+          "de-DE": "Google Gemini-Plattformvorgaben und Modelleinträge",
+          "en-US": "Google Gemini platform presets and model entries",
+          "es-ES": "Preajustes de plataforma y modelos de Google Gemini",
+          "fr-FR": "Préréglages de plateforme et modèles Google Gemini",
+          "ja-JP": "Google Gemini プラットフォームのプリセットとモデルエントリ",
+          "ru-RU": "Пресеты платформы Google Gemini и записи моделей",
+          "zh-Hans": "谷歌 Gemini 平台预设与模型条目"
+        },
+        "enabled": true,
+        "features": [
+          "models"
+        ],
+        "id": "google",
+        "install_source": "builtin",
+        "installed_at": 1797920796663,
+        "kind": "platform",
+        "middleware": [],
+        "name": {
+          "ar-SA": "Google Gemini",
+          "de-DE": "Google Gemini",
+          "en-US": "Google Gemini",
+          "es-ES": "Google Gemini",
+          "fr-FR": "Google Gemini",
+          "ja-JP": "Google Gemini",
+          "ru-RU": "Google Gemini",
+          "zh-Hans": "谷歌 Gemini"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [
+          "gemini"
+        ],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "إعدادات منصة DeepSeek المسبقة وإدخالات النماذج",
+          "de-DE": "DeepSeek-Plattformvorgaben und Modelleinträge",
+          "en-US": "DeepSeek platform presets and model entries",
+          "es-ES": "Preajustes de plataforma y modelos de DeepSeek",
+          "fr-FR": "Préréglages de plateforme et modèles DeepSeek",
+          "ja-JP": "DeepSeek プラットフォームのプリセットとモデルエントリ",
+          "ru-RU": "Пресеты платформы DeepSeek и записи моделей",
+          "zh-Hans": "DeepSeek 平台预设与模型条目"
+        },
+        "enabled": true,
+        "features": [
+          "models",
+          "quota"
+        ],
+        "id": "deepseek",
+        "install_source": "builtin",
+        "installed_at": 1797920796672,
+        "kind": "platform",
+        "middleware": [],
+        "name": {
+          "ar-SA": "DeepSeek",
+          "de-DE": "DeepSeek",
+          "en-US": "DeepSeek",
+          "es-ES": "DeepSeek",
+          "fr-FR": "DeepSeek",
+          "ja-JP": "DeepSeek",
+          "ru-RU": "DeepSeek",
+          "zh-Hans": "DeepSeek"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [
+          "deepseek"
+        ],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "إعدادات منصة Moonshot Kimi المسبقة وإدخالات النماذج",
+          "de-DE": "Moonshot Kimi-Plattformvorgaben und Modelleinträge",
+          "en-US": "Moonshot Kimi platform presets and model entries",
+          "es-ES": "Preajustes de plataforma y modelos de Moonshot Kimi",
+          "fr-FR": "Préréglages de plateforme et modèles Moonshot Kimi",
+          "ja-JP": "Moonshot Kimi プラットフォームのプリセットとモデルエントリ",
+          "ru-RU": "Пресеты платформы Moonshot Kimi и записи моделей",
+          "zh-Hans": "月之暗面 Kimi 平台预设与模型条目"
+        },
+        "enabled": true,
+        "features": [
+          "models",
+          "quota"
+        ],
+        "id": "moonshot",
+        "install_source": "builtin",
+        "installed_at": 1797920796681,
+        "kind": "platform",
+        "middleware": [],
+        "name": {
+          "ar-SA": "Moonshot Kimi",
+          "de-DE": "Moonshot Kimi",
+          "en-US": "Moonshot Kimi",
+          "es-ES": "Moonshot Kimi",
+          "fr-FR": "Moonshot Kimi",
+          "ja-JP": "Moonshot Kimi",
+          "ru-RU": "Moonshot Kimi",
+          "zh-Hans": "月之暗面 Kimi"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [
+          "kimi",
+          "kimi_coding",
+          "kimi_en"
+        ],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "إعدادات منصة MiniMax المسبقة وإدخالات النماذج",
+          "de-DE": "MiniMax-Plattformvorgaben und Modelleinträge",
+          "en-US": "MiniMax platform presets and model entries",
+          "es-ES": "Preajustes de plataforma y modelos de MiniMax",
+          "fr-FR": "Préréglages de plateforme et modèles MiniMax",
+          "ja-JP": "MiniMax プラットフォームのプリセットとモデルエントリ",
+          "ru-RU": "Пресеты платформы MiniMax и записи моделей",
+          "zh-Hans": "MiniMax 平台预设与模型条目"
+        },
+        "enabled": true,
+        "features": [
+          "models",
+          "quota"
+        ],
+        "id": "minimax",
+        "install_source": "builtin",
+        "installed_at": 1797920796704,
+        "kind": "platform",
+        "middleware": [],
+        "name": {
+          "ar-SA": "MiniMax",
+          "de-DE": "MiniMax",
+          "en-US": "MiniMax",
+          "es-ES": "MiniMax",
+          "fr-FR": "MiniMax",
+          "ja-JP": "MiniMax",
+          "ru-RU": "MiniMax",
+          "zh-Hans": "MiniMax"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [
+          "minimax",
+          "minimax_coding",
+          "minimax_en"
+        ],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "إعدادات منصة Magpie المسبقة وإدخالات النماذج",
+          "de-DE": "Magpie-Plattformvorgaben und Modelleinträge",
+          "en-US": "Magpie platform presets and model entries",
+          "es-ES": "Preajustes de plataforma y modelos de Magpie",
+          "fr-FR": "Préréglages de plateforme et modèles Magpie",
+          "ja-JP": "Magpie プラットフォームのプリセットとモデルエントリ",
+          "ru-RU": "Пресеты платформы Magpie и записи моделей",
+          "zh-Hans": "Magpie 平台预设与模型条目"
+        },
+        "enabled": true,
+        "features": [
+          "models",
+          "quota"
+        ],
+        "id": "magpie",
+        "install_source": "builtin",
+        "installed_at": 1797920796729,
+        "kind": "platform",
+        "middleware": [],
+        "name": {
+          "ar-SA": "Magpie",
+          "de-DE": "Magpie",
+          "en-US": "Magpie",
+          "es-ES": "Magpie",
+          "fr-FR": "Magpie",
+          "ja-JP": "Magpie",
+          "ru-RU": "Magpie",
+          "zh-Hans": "Magpie"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [
+          "magpie"
+        ],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "إعدادات منصة Passthrough المسبقة وإدخالات النماذج",
+          "de-DE": "Passthrough-Plattformvorgaben und Modelleinträge",
+          "en-US": "Passthrough platform presets and model entries",
+          "es-ES": "Preajustes de plataforma y modelos de Passthrough",
+          "fr-FR": "Préréglages de plateforme et modèles Passthrough",
+          "ja-JP": "Passthrough プラットフォームのプリセットとモデルエントリ",
+          "ru-RU": "Пресеты платформы Passthrough и записи моделей",
+          "zh-Hans": "透传 平台预设与模型条目"
+        },
+        "enabled": true,
+        "features": [],
+        "id": "passthrough",
+        "install_source": "builtin",
+        "installed_at": 1797920796753,
+        "kind": "platform",
+        "middleware": [],
+        "name": {
+          "ar-SA": "Passthrough",
+          "de-DE": "Passthrough",
+          "en-US": "Passthrough",
+          "es-ES": "Passthrough",
+          "fr-FR": "Passthrough",
+          "ja-JP": "Passthrough",
+          "ru-RU": "Passthrough",
+          "zh-Hans": "透传"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [
+          "passthrough"
+        ],
+        "trusted": false,
+        "version": "0.0.0.1"
+      },
+      {
+        "description": {
+          "ar-SA": "إعدادات منصة New API المسبقة وإدخالات النماذج",
+          "de-DE": "New API-Plattformvorgaben und Modelleinträge",
+          "en-US": "New API platform presets and model entries",
+          "es-ES": "Preajustes de plataforma y modelos de New API",
+          "fr-FR": "Préréglages de plateforme et modèles New API",
+          "ja-JP": "New API プラットフォームのプリセットとモデルエントリ",
+          "ru-RU": "Пресеты платформы New API и записи моделей",
+          "zh-Hans": "New API 平台预设与模型条目"
+        },
+        "enabled": true,
+        "features": [
+          "models",
+          "quota"
+        ],
+        "id": "newapi",
+        "install_source": "builtin",
+        "installed_at": 1797920796771,
+        "kind": "platform",
+        "middleware": [],
+        "name": {
+          "ar-SA": "New API",
+          "de-DE": "New API",
+          "en-US": "New API",
+          "es-ES": "New API",
+          "fr-FR": "New API",
+          "ja-JP": "New API",
+          "ru-RU": "New API",
+          "zh-Hans": "New API"
+        },
+        "official": true,
+        "pending": [],
+        "platforms": [
+          "newapi"
+        ],
+        "trusted": false,
+        "version": "0.0.0.1"
+      }
+    ]
+  },
+  "mask": [
+    "$[*].installed_at"
+  ]
+}

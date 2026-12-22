@@ -1,0 +1,25 @@
+{
+  "command": "context_compress_status",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "codex_present": true,
+      "context_mode_version": null,
+      "rtk_claude": false,
+      "rtk_codex": false,
+      "rtk_version": "1.3.0",
+      "sqz_claude": false,
+      "sqz_codex": false,
+      "sqz_enabled": false,
+      "sqz_mcp_version": "2.2.0",
+      "sqz_missing": [
+        "hook:PostToolUse",
+        "hook:PreCompact",
+        "self:claude",
+        "self:codex"
+      ],
+      "sqz_version": "2.2.0"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "command": "plugins_bundle_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "plugins": [],
+      "warnings": []
+    }
+  }
+}

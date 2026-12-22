@@ -1,0 +1,315 @@
+{
+  "command": "mcp_recommended_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "args": [
+          "@playwright/mcp@latest"
+        ],
+        "category": "browser",
+        "command": "npx",
+        "description": {
+          "ar-SA": "تحكّم بمتصفح حقيقي باللغة الطبيعية: النقر وملء النماذج والتقاط الشاشة وجلب المحتوى",
+          "de-DE": "Steuere einen echten Browser mit natürlicher Sprache: klicken, Formulare ausfüllen, Screenshots, Inhalte abrufen",
+          "en-US": "Drive a real browser with natural language: click, fill forms, screenshot, scrape",
+          "es-ES": "Controla un navegador real con lenguaje natural: clic, formularios, capturas y extracción de contenido",
+          "fr-FR": "Pilotez un vrai navigateur en langage naturel : clic, saisie de formulaires, capture d'écran, extraction de contenu",
+          "ja-JP": "自然言語で実ブラウザを操作：クリック・フォーム入力・スクリーンショット・取得",
+          "ru-RU": "Управление реальным браузером обычным языком: клики, заполнение форм, скриншоты, сбор данных",
+          "zh-Hans": "用自然语言驱动真实浏览器：点击、填表、截图、抓取内容"
+        },
+        "display_name": "Playwright",
+        "docs_url": "https://github.com/microsoft/playwright-mcp",
+        "env": {},
+        "headers": {},
+        "homepage_url": "https://playwright.dev",
+        "icon": "",
+        "name": "playwright",
+        "required_env_keys": [],
+        "transport": "stdio",
+        "url": ""
+      },
+      {
+        "args": [
+          "-y",
+          "chrome-devtools-mcp@latest",
+          "--no-usage-statistics"
+        ],
+        "category": "browser",
+        "command": "npx",
+        "description": {
+          "ar-SA": "افحص الصفحات الحيّة بأدوات Chrome DevTools: الشبكة والسجلّات وتحليل الأداء (تعطيل إحصاءات الاستخدام)",
+          "de-DE": "Live-Seiten mit Chrome DevTools untersuchen: Netzwerk, Konsole, Performance-Traces (Nutzungsstatistiken deaktiviert)",
+          "en-US": "Inspect live pages with Chrome DevTools: network, console, performance traces (usage statistics disabled)",
+          "es-ES": "Inspecciona páginas en vivo con Chrome DevTools: red, consola y trazas de rendimiento (estadísticas de uso desactivadas)",
+          "fr-FR": "Inspectez les pages en direct avec Chrome DevTools : réseau, console, traces de performance (statistiques d'usage désactivées)",
+          "ja-JP": "Chrome DevTools で稼働中ページを検査：ネットワーク・コンソール・パフォーマンストレース（使用統計は無効化済み）",
+          "ru-RU": "Инспекция живых страниц через Chrome DevTools: сеть, консоль, трассировка производительности (статистика использования отключена)",
+          "zh-Hans": "用 Chrome DevTools 检查活的网页：网络请求、console 日志、性能 trace（已关闭用量统计上报）"
+        },
+        "display_name": "Chrome DevTools",
+        "docs_url": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+        "env": {},
+        "headers": {},
+        "homepage_url": "https://developer.chrome.com/docs/devtools/",
+        "icon": "googlechrome",
+        "name": "chrome-devtools",
+        "required_env_keys": [],
+        "transport": "stdio",
+        "url": ""
+      },
+      {
+        "args": [
+          "-y",
+          "@upstash/context7-mcp"
+        ],
+        "category": "docs",
+        "command": "npx",
+        "description": {
+          "ar-SA": "إدراج أحدث الوثائق الرسمية لأي مكتبة لتفادي هلوسة واجهات قديمة؛ مفتاح API اختياري فقط لرفع حد الاستخدام",
+          "de-DE": "Bindet die aktuelle offizielle Doku jeder Bibliothek ein und verhindert veraltete API-Halluzinationen; API-Key optional, nur für höhere Limits",
+          "en-US": "Inject up-to-date official docs for any library to prevent stale-API hallucinations; API key optional, only for higher rate limits",
+          "es-ES": "Inyecta la documentación oficial al día de cualquier librería para evitar alucinaciones de APIs obsoletas; la clave API es opcional, solo para mayor cuota",
+          "fr-FR": "Injecte la documentation officielle à jour de n'importe quelle bibliothèque pour éviter les hallucinations d'API obsolètes ; clé API facultative, uniquement pour un quota plus élevé",
+          "ja-JP": "任意ライブラリの最新公式ドキュメントを注入し、古い API による幻覚を防止。API キーはレート制限緩和用のオプション",
+          "ru-RU": "Подставляет актуальную официальную документацию любой библиотеки, предотвращая галлюцинации устаревших API; API-ключ необязателен и нужен только для повышения лимитов",
+          "zh-Hans": "注入任意库的最新官方文档，防止过时 API 幻觉；API key 可选，仅用于提高限额"
+        },
+        "display_name": "Context7",
+        "docs_url": "https://github.com/upstash/context7",
+        "env": {},
+        "headers": {},
+        "homepage_url": "https://context7.com",
+        "icon": "",
+        "name": "context7",
+        "required_env_keys": [],
+        "transport": "stdio",
+        "url": ""
+      },
+      {
+        "args": [],
+        "category": "docs",
+        "command": "",
+        "description": {
+          "ar-SA": "ويكي مولَّد بالذكاء الاصطناعي يشرح طريقة عمل أي مستودع على GitHub",
+          "de-DE": "KI-generiertes Wiki, das erklärt, wie jedes GitHub-Repo funktioniert",
+          "en-US": "AI-generated wiki that explains how any GitHub repo works",
+          "es-ES": "Wiki generado por IA que explica cómo funciona cualquier repositorio de GitHub",
+          "fr-FR": "Wiki généré par IA qui explique le fonctionnement de n'importe quel dépôt GitHub",
+          "ja-JP": "AI が生成する wiki で、あらゆる GitHub リポジトリの使い方と仕組みを解説",
+          "ru-RU": "Сгенерированная ИИ вики, объясняющая устройство любого репозитория GitHub",
+          "zh-Hans": "用 AI 生成的 wiki 解答任何 GitHub 仓库的用法与实现"
+        },
+        "display_name": "DeepWiki",
+        "docs_url": "https://deepwiki.com",
+        "env": {},
+        "headers": {},
+        "homepage_url": "https://deepwiki.com",
+        "icon": "",
+        "name": "deepwiki",
+        "required_env_keys": [],
+        "transport": "http",
+        "url": "https://mcp.deepwiki.com/mcp"
+      },
+      {
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-memory"
+        ],
+        "category": "docs",
+        "command": "npx",
+        "description": {
+          "ar-SA": "ذاكرة رسم معرفي دائمة عبر الجلسات: كيانات وعلاقات وملاحظات (مسار تخزين افتراضي)",
+          "de-DE": "Persistenter Wissensgraph über Sitzungen hinweg: Entitäten, Relationen und Beobachtungen (Standard-Speicherpfad)",
+          "en-US": "Persistent knowledge-graph memory across sessions: entities, relations and observations (default storage path)",
+          "es-ES": "Memoria persistente en grafo de conocimiento entre sesiones: entidades, relaciones y observaciones (ruta de almacenamiento por defecto)",
+          "fr-FR": "Mémoire persistante en graphe de connaissances entre sessions : entités, relations et observations (chemin de stockage par défaut)",
+          "ja-JP": "セッションをまたぐナレッジグラフ形式のメモリ：エンティティ・関係・観察を永続化（デフォルトの保存パス）",
+          "ru-RU": "Персистентная память в виде графа знаний между сессиями: сущности, связи и наблюдения (путь хранения по умолчанию)",
+          "zh-Hans": "跨会话知识图谱记忆：实体、关系、观察的持久化存取（默认存储路径）"
+        },
+        "display_name": "Memory",
+        "docs_url": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+        "env": {},
+        "headers": {},
+        "homepage_url": "https://github.com/modelcontextprotocol/servers",
+        "icon": "",
+        "name": "memory",
+        "required_env_keys": [],
+        "transport": "stdio",
+        "url": ""
+      },
+      {
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-sequential-thinking"
+        ],
+        "category": "docs",
+        "command": "npx",
+        "description": {
+          "ar-SA": "أداة استدلال خطوة بخطوة منظَّم: قابلة للمراجعة والتفرّع مع تعديل ديناميكي لعدد الخطوات",
+          "de-DE": "Strukturiertes schrittweises Denken: revidierbar, verzweigbar, Schrittzahl dynamisch anpassbar",
+          "en-US": "Structured step-by-step reasoning: revisable, branchable, dynamically adjusts step count",
+          "es-ES": "Razonamiento paso a paso estructurado: revisable, con ramas y número de pasos ajustable dinámicamente",
+          "fr-FR": "Raisonnement structuré pas à pas : révisable, avec branches et nombre d'étapes ajustable dynamiquement",
+          "ja-JP": "構造化された段階的推論：修正・分岐・ステップ数の動的調整に対応",
+          "ru-RU": "Структурированное пошаговое рассуждение: с возвратом, ветвлением и динамическим числом шагов",
+          "zh-Hans": "结构化分步推理工具：可回溯、分支、动态调整步数"
+        },
+        "display_name": "Sequential Thinking",
+        "docs_url": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+        "env": {},
+        "headers": {},
+        "homepage_url": "https://github.com/modelcontextprotocol/servers",
+        "icon": "",
+        "name": "sequential-thinking",
+        "required_env_keys": [],
+        "transport": "stdio",
+        "url": ""
+      },
+      {
+        "args": [
+          "start-mcp-server",
+          "--context",
+          "claude-code",
+          "--project-from-cwd"
+        ],
+        "category": "code",
+        "command": "serena",
+        "description": {
+          "ar-SA": "بحث وتحرير دلالي للكود عبر LSP؛ يتطلب أولاً تنفيذ `uv tool install -p 3.13 serena-agent`",
+          "de-DE": "Semantische Codesuche und -bearbeitung per LSP; erfordert vorher `uv tool install -p 3.13 serena-agent`",
+          "en-US": "LSP-powered semantic code search and editing; requires running `uv tool install -p 3.13 serena-agent` first",
+          "es-ES": "Búsqueda y edición semántica de código vía LSP; requiere ejecutar antes `uv tool install -p 3.13 serena-agent`",
+          "fr-FR": "Recherche et édition sémantique de code via LSP ; nécessite d'abord d'exécuter `uv tool install -p 3.13 serena-agent`",
+          "ja-JP": "LSP ベースの意味的コード検索・編集。事前に `uv tool install -p 3.13 serena-agent` の実行が必要",
+          "ru-RU": "Семантический поиск и правка кода на базе LSP; сначала выполните `uv tool install -p 3.13 serena-agent`",
+          "zh-Hans": "LSP 级语义代码检索与编辑；需先执行 uv tool install -p 3.13 serena-agent 安装"
+        },
+        "display_name": "Serena",
+        "docs_url": "https://github.com/oraios/serena",
+        "env": {},
+        "headers": {},
+        "homepage_url": "https://oraios.github.io/serena/",
+        "icon": "",
+        "name": "serena",
+        "required_env_keys": [],
+        "transport": "stdio",
+        "url": ""
+      },
+      {
+        "args": [
+          "-y",
+          "@brave/brave-search-mcp-server",
+          "--transport",
+          "stdio"
+        ],
+        "category": "search",
+        "command": "npx",
+        "description": {
+          "ar-SA": "غلاف لواجهة بحث Brave: بحث الويب والصور والأخبار والفيديو؛ يتطلب BRAVE_API_KEY",
+          "de-DE": "Wrapper für die Brave-Such-API: Web-, Bild-, News- und Videosuche; erfordert BRAVE_API_KEY",
+          "en-US": "Brave Search API wrapper: web, image, news and video search; requires BRAVE_API_KEY",
+          "es-ES": "Envoltorio de la API de Brave Search: web, imágenes, noticias y vídeos; requiere BRAVE_API_KEY",
+          "fr-FR": "Encapsulation de l'API Brave Search : web, images, actualités et vidéos ; nécessite BRAVE_API_KEY",
+          "ja-JP": "Brave 検索 API ラッパー：ウェブ・画像・ニュース・動画検索。BRAVE_API_KEY 必須",
+          "ru-RU": "Обёртка над Brave Search API: поиск по вебу, картинкам, новостям и видео; требуется BRAVE_API_KEY",
+          "zh-Hans": "Brave 网页搜索 API 封装：网页/图片/新闻/视频搜索；需要 BRAVE_API_KEY"
+        },
+        "display_name": "Brave Search",
+        "docs_url": "https://github.com/brave/brave-search-mcp-server",
+        "env": {
+          "BRAVE_API_KEY": ""
+        },
+        "headers": {},
+        "homepage_url": "https://brave.com/search/api/",
+        "icon": "brave",
+        "name": "brave-search",
+        "required_env_keys": [
+          "BRAVE_API_KEY"
+        ],
+        "transport": "stdio",
+        "url": ""
+      },
+      {
+        "args": [],
+        "category": "service",
+        "command": "",
+        "description": {
+          "ar-SA": "أداة Sentry الرسمية لمراقبة الأخطاء: المشكلات وتتبّعات المكدس والإصدارات؛ تسجيل دخول OAuth عند أول استخدام",
+          "de-DE": "Offizielles Sentry-Fehlermonitoring: Issues, Stacktraces, Releases; OAuth-Login bei der ersten Nutzung",
+          "en-US": "Official Sentry error monitoring: issues, stack traces, releases; OAuth login on first use",
+          "es-ES": "Monitorización oficial de errores de Sentry: incidencias, trazas de pila, releases; inicio de sesión OAuth la primera vez",
+          "fr-FR": "Supervision officielle des erreurs Sentry : issues, piles d'appels, releases ; connexion OAuth au premier usage",
+          "ja-JP": "Sentry 公式エラー監視：issue・スタックトレース・リリース。初回利用時に OAuth ログインが必要",
+          "ru-RU": "Официальный мониторинг ошибок Sentry: issues, стек-трейсы, релизы; при первом использовании — вход через OAuth",
+          "zh-Hans": "Sentry 官方错误监控查询：issue、堆栈、release；首次使用需 OAuth 登录"
+        },
+        "display_name": "Sentry",
+        "docs_url": "https://github.com/getsentry/sentry-mcp",
+        "env": {},
+        "headers": {},
+        "homepage_url": "https://sentry.io",
+        "icon": "sentry",
+        "name": "sentry",
+        "required_env_keys": [],
+        "transport": "http",
+        "url": "https://mcp.sentry.dev"
+      },
+      {
+        "args": [],
+        "category": "service",
+        "command": "",
+        "description": {
+          "ar-SA": "إدارة مشاريع Supabase الرسمية: إنشاء الجداول وتشغيل الترحيلات والاستعلام عن البيانات؛ تسجيل دخول OAuth عند أول استخدام",
+          "de-DE": "Offizielles Supabase-Projektmanagement: Tabellen anlegen, Migrationen ausführen, Daten abfragen; OAuth-Login bei der ersten Nutzung",
+          "en-US": "Official Supabase project management: create tables, run migrations, query data; OAuth login on first use",
+          "es-ES": "Gestión oficial de proyectos Supabase: crear tablas, ejecutar migraciones, consultar datos; inicio de sesión OAuth la primera vez",
+          "fr-FR": "Gestion officielle des projets Supabase : créer des tables, lancer des migrations, interroger les données ; connexion OAuth au premier usage",
+          "ja-JP": "Supabase 公式プロジェクト管理：テーブル作成・マイグレーション実行・データ照会。初回利用時に OAuth ログインが必要",
+          "ru-RU": "Официальное управление проектами Supabase: создание таблиц, миграции, запросы данных; при первом использовании — вход через OAuth",
+          "zh-Hans": "Supabase 官方项目管理：建表改表、跑 migration、查数据；首次使用需 OAuth 登录"
+        },
+        "display_name": "Supabase",
+        "docs_url": "https://github.com/supabase/mcp",
+        "env": {},
+        "headers": {},
+        "homepage_url": "https://supabase.com",
+        "icon": "supabase",
+        "name": "supabase",
+        "required_env_keys": [],
+        "transport": "http",
+        "url": "https://mcp.supabase.com/mcp"
+      },
+      {
+        "args": [
+          "mcp-server-time"
+        ],
+        "category": "tool",
+        "command": "uvx",
+        "description": {
+          "ar-SA": "معرفة الوقت الحالي والتحويل بين المناطق الزمنية",
+          "de-DE": "Aktuelle Uhrzeit abfragen und Zeitzonen umrechnen",
+          "en-US": "Get the current time and convert between time zones",
+          "es-ES": "Consulta la hora actual y convierte entre zonas horarias",
+          "fr-FR": "Obtenir l'heure actuelle et convertir entre fuseaux horaires",
+          "ja-JP": "現在時刻の取得とタイムゾーン変換",
+          "ru-RU": "Текущее время и пересчёт между часовыми поясами",
+          "zh-Hans": "查询当前时间、做时区换算"
+        },
+        "display_name": "Time",
+        "docs_url": "https://github.com/modelcontextprotocol/servers/tree/main/src/time",
+        "env": {},
+        "headers": {},
+        "homepage_url": "https://github.com/modelcontextprotocol/servers",
+        "icon": "",
+        "name": "time",
+        "required_env_keys": [],
+        "transport": "stdio",
+        "url": ""
+      }
+    ]
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "command": "search_source_stats",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "tavily",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "brave",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "exa",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "firecrawl",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "youcom",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "deepseek",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "doubao",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "tencent_yuanbao",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "ddg",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "ddg_lite",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "bing",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "google",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "yandex",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "sogou",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "baidu",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "so360",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "arxiv",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "crossref",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "pubmed",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "searxng",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "wikipedia",
+        "p50_ms": null
+      },
+      {
+        "calls_7d": 0,
+        "hit_rate_7d": null,
+        "id": "github",
+        "p50_ms": null
+      }
+    ]
+  }
+}

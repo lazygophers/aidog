@@ -1,0 +1,10 @@
+{
+  "command": "proxy_log_get",
+  "args": {
+    "id": 1
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `id`: invalid type: integer `1`, expected a string"
+  }
+}

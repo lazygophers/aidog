@@ -1,0 +1,6 @@
+{
+  "name": "12-health",
+  "method": "GET",
+  "path": "/",
+  "headers": {}
+}
