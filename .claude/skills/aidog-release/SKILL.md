@@ -7,7 +7,7 @@ when_to_use: 要发一个新版本（改版本号 + 触发 CI + 出安装包）�
 
 # aidog 发版
 
-一次发版 = **改 `.version` → 同步 manifest → commit+push master → CI 出包 → 补 Release 说明**。
+一次发版 = **改 `.version` → 同步 manifest → commit+push master → 推 tag `v<版本>` → CI 出包 → 补 Release 说明**。
 
 > 行号漂移，定位以**文件名 / 符号名**为准。
 
@@ -16,8 +16,8 @@ when_to_use: 要发一个新版本（改版本号 + 触发 CI + 出安装包）�
 ## 0. 架构铁律（动手前必读）
 
 1. **版本唯一可信源 = 根目录 `.version`（单行 semver）。** `package.json` / `src-tauri/tauri.conf.json` / `src-tauri/Cargo.toml` / `docs/package.json` 全是派生物，只能由 `node scripts/sync-version.mjs` 写。手改 manifest = 漂移，CI 的 `Verify version sync` 步骤（`sync-version.mjs --check`）直接 exit 1。
-2. **CI 触发条件 = push master 且 diff 含 `.version` 或 `release.yml`**（`.github/workflows/release.yml:5-9`）。只改 manifest 不改 `.version` → 不触发；改了 `.version` 但没跑 sync → 触发后在门禁步骤挂。
-3. **tag `v<版本>` 已存在时 tauri-action 失败。** 正常 push 路径假定新版本无碰撞；重发同版本必须走 `workflow_dispatch`（cleanup job 会 `gh release delete --cleanup-tag`）。
+2. **CI 触发条件 = 推送 tag `v*`**（`.github/workflows/release.yml` 的 `on.push.tags`）。gates 首步核对 tag 名 == `v<.version>`，不等即失败；push master 不触发发版。改了 `.version` 但没跑 sync → 触发后在门禁步骤挂。
+3. **tag `v<版本>` 已存在时 tauri-action 失败。** 正常 tag 路径假定新版本无碰撞；重发同版本必须走 `workflow_dispatch`（cleanup job 会 `gh release delete --cleanup-tag`）。
 4. **Release 正文由 workflow 的 `releaseBody` 模板生成**（下载表 / macOS quarantine / 自动更新 / 文档链接）。`gh release edit` 写进去的 changelog **会被同版本重发（workflow_dispatch）整体重建冲掉** —— 所以正文的可信副本永远是仓库里的 `.github/release-notes/v<版本>.md`，**每次 dispatch 重发完成后立刻重跑 §4 的 `gh release edit`**，这条闭环是发版流程的一部分，不是可选收尾。
 5. **禁主 agent `sleep` 轮询 CI。** 监控脚本以 `run_in_background` 起，结果由 harness 通知回注（memory `no-sleep-polling`）。
 
@@ -41,7 +41,12 @@ git commit -m "chore(release): bump version to $NEW"
 
 ## 2. push 触发 CI
 
-`git push origin master`（本仓 push 需用户明确授权 —— 项目 CLAUDE.md 禁自动 push）。
+`git push origin master` 后打 tag 并推送（本仓 push 与推 tag 需用户明确授权 —— 项目 CLAUDE.md 禁自动 push）：
+
+```bash
+V=$(tr -d '[:space:]' < .version)
+git tag "v$V" && git push origin "v$V"
+```
 
 远端有两个 remote：`origin` = `https://github.com/lazygophers/aidog.git`（真发版目标），`no-mistakes` 是本地镜像，**push 它不触发任何 CI**。
 
@@ -61,7 +66,7 @@ matrix 三个 job：两个 `macos-latest`（`--target aarch64-apple-darwin` / `-
 | --- | --- | --- |
 | `Verify version sync` exit 1 | manifest 被手改 / 漏跑 sync | 跑 `node scripts/sync-version.mjs`，commit 后重推 |
 | tauri-action `tag already exists` | 同版本重发 | 走 `gh workflow run release.yml`（cleanup job 删旧 tag+release），**跑完重跑 §4 的 `gh release edit`**（§0-4） |
-| 仅 windows 或仅 macos 挂 | 平台特有编译/签名问题 | `gh run view <id> --log-failed` 看真实报错。修完代码后版本号不用动 —— 但 push 只在 diff 含 `.version`/`release.yml` 时才触发，所以同版本重跑一律走 `gh workflow run release.yml`，同样**跑完重跑 §4** |
+| 仅 windows 或仅 macos 挂 | 平台特有编译/签名问题 | `gh run view <id> --log-failed` 看真实报错。修完代码后版本号不用动 —— tag 已存在、重推不会再触发，所以同版本重跑一律走 `gh workflow run release.yml`，同样**跑完重跑 §4** |
 | 仅 ubuntu lint job 红：`dead_code` / `unused variable`（2026-11-06 v0.1.20 两轮：`tray_render.rs` macOS 专用 helper、`startup.rs` 非 macOS 下未用的 `app`） | 本机 macOS 的 clippy 只编 macOS cfg 分支，`#[cfg(target_os)]` 另一侧的死码本机永远看不见 | push 前自查：本次 diff 里新增/改动的 `cfg(target_os = ...)` 与只被 cfg 代码引用的 helper / 参数，helper 加同样的 cfg，参数用 `#[cfg_attr(not(target_os="macos"), allow(unused_variables))]` 或 `let _ = app;`；一次发版前集中改完，每轮失败 CI 约 40 分钟 |
 | ubuntu 上 `aidog_stats` 等测试二进制退出时 SIGABRT（测试全绿后崩，2026-11-06 两轮） | tokio-rusqlite 分离线程在进程退出时仍持连接，与 OpenSSL atexit 清理竞态 | `Db` 已 `impl Drop`（8ce5f0005）先 join 工作线程；新增持 SQLCipher 连接的类型照此做，别靠重跑碰运气 |
 | 签名相关报错 | `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` secret 缺失/过期 | 仓库 secrets 修，非代码问题 |

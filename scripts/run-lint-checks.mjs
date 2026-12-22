@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // lint-run 中段检查合批执行器（原 Makefile 逐条 recipe → 单条 spawn）。
-// 共 24 条命令、14 个 ▶ 分组，顺序与分组照抄原 Makefile lint-run（check:holidays → check-orphan-tests）。
+// 共 25 条命令、15 个 ▶ 分组，顺序与分组照抄原 Makefile lint-run（check:holidays → check-orphan-tests）。
 // 任一条非 0 退出码立即停并以该码退出；stdio inherit 保持原始输出（含 ▶ 标记），
 // make lint 的 .tmp/lint.log 解析契约（scripts/lint-report.mjs 按 ▶ 行计数与切段）不变。
 import { spawnSync } from 'node:child_process';
@@ -33,6 +33,7 @@ const groups = [
   ['▶ Font size floor check...', ['yarn check:font-size']],
   ['▶ No CJK literal check...', ['yarn check:no-cjk-literal', 'yarn test:no-cjk-literal']],
   ['▶ Orphan test wiring check...', ['node scripts/check-orphan-tests.mjs']],
+  ['▶ Migration freeze check...', ['yarn check:migration-freeze']],
 ];
 
 let total = 0;

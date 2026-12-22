@@ -1,12 +1,9 @@
 name: Release
 
-# 触发：根目录 .version 变更（版本唯一可信源）→ 多平台构建 + 签名 + 发布 GitHub Release + 生成 updater latest.json。
+# 触发：推送 v<版本> tag（须等于根目录 .version，版本唯一可信源）→ 多平台构建 + 签名 + 发布 GitHub Release + 生成 updater latest.json。
 on:
   push:
-    branches: [master]
-    paths:
-      - ".version"
-      - ".github/workflows/release.yml"
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +11,7 @@ permissions:
 
 jobs:
   # 手动 dispatch 时清旧 tag+release，让 tauri-action 干净重建（撞 tag 根因：v<版本> 已存在时 tauri-action 失败）。
-  # push 触发(.version 变更)本就是新版本无碰撞 → 跳过；`|| true` 幂等，删不存在的 tag 不报错。
+  # tag 推送触发时 tag 即本版本、Release 尚不存在 → 跳过（删了会连推上来的 tag 一起删）；`|| true` 幂等，删不存在的 tag 不报错。
   cleanup:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -35,6 +32,11 @@ jobs:
       YARN_ENABLE_GLOBAL_CACHE: "false" # yarn 缓存落 .yarn/cache，供下方 actions/cache
     steps:
       - uses: actions/checkout@v5
+      - name: Verify tag matches .version
+        if: github.event_name == 'push'
+        run: |
+          V=$(tr -d '[:space:]' < .version)
+          [ "$GITHUB_REF_NAME" = "v$V" ] || { echo "tag $GITHUB_REF_NAME != v$V (.version)"; exit 1; }
       # cargo check 在 ubuntu 上编 tauri 的 -sys crate（glib-sys 等）需要系统库 .pc 文件；mac/win runner 自带，无需此步。
       # v0.1.20 实测：apt-get update 仅 ~4s，慢在下载 186 个包 67.8MB 的镜像限速（44.9 kB/s，25min10s），
       # 故缓存 .deb 本身；命中后 apt-get install 直接用 /var/cache/apt/archives 里的包，只剩解包。

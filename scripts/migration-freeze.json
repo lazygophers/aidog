@@ -1,0 +1,6 @@
+{
+  "src-tauri/crates/aidog_db/src/schema.rs": "36b627ce990d201ba9641af643da85b227b3ee2a7df9f89468b14a9eaf58b4ae",
+  "src-tauri/crates/aidog_db/src/schema_early.rs": "132d33f42b25474a2769a53a85b48cde98bed2839eb3174b118bd47de6c7bf4b",
+  "src-tauri/crates/aidog_db/src/schema_late.rs": "7402acd9ce36d490a39eb441c4069359740fed79b2ec2ff436409d68e7307f7a",
+  "src-tauri/crates/aidog_db/src/schema_client_usage.rs": "b0c6ab86f6e01998b128db8ebf9f3478cd61d591f6c7cdde55fa00c16403b6ae"
+}
