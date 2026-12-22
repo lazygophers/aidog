@@ -133,6 +133,7 @@ function makeState(over: {
     quota: {
       quotaMap: { 1: { success: true } },
       quotaRealIds: { 1: true },
+      quotaRefreshing: {},
       refreshQuota: vi.fn(),
       ...over.quota,
     },
