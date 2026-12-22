@@ -809,7 +809,7 @@ func (s *State) selectCandidates(q *Query, in *Inputs) (*Result, *Fail) {
 		if e.Reason != reasonSelected || j < 0 {
 			continue
 		}
-		e.Target, e.Chain = routes[j].Model, fullChain(routes[j].Model, routes[j].Fallbacks)
+		e.Target, e.Chain = ptr(routes[j].Model), fullChain(routes[j].Model, routes[j].Fallbacks)
 		k := slices.IndexFunc(members, func(m *member) bool { return m.p.ID == e.PlatformID })
 		e.Via = sel.via(members[k], mapped, name)
 	}
@@ -948,7 +948,7 @@ func (sel *selection) direct(members []*member, ids map[int64]bool, model string
 	var routes []Route
 	for i, m := range ordered {
 		routes = append(routes, Route{Platform: m.p, Model: model})
-		routing.Entries[i].Target = model
+		routing.Entries[i].Target = ptr(model)
 		if mapped {
 			routing.Entries[i].Via = []string{"mapped"}
 		}
@@ -1011,6 +1011,8 @@ func (sel *selection) single(m *member, literal bool, name string, mapped bool) 
 		bypass(h.authUntil > sel.now || h.balanceUntil > sel.now, "auth-cooldown")
 	}
 	c := candidate(1, m, reasonSelected)
-	c.Target, c.Chain, c.Via = chain[0], fullChain(chain[0], chain[1:]), sel.via(m, mapped, name)
+	c.Target, c.Chain, c.Via = ptr(chain[0]), fullChain(chain[0], chain[1:]), sel.via(m, mapped, name)
 	return &Result{Routes: []Route{{m.p, chain[0], chain[1:]}}, Routing: Snapshot{Mode: q.Group.Mode, Entries: []Candidate{c}, Shortcut: short}}, nil
 }
+
+func ptr(s string) *string { return &s }

@@ -97,7 +97,8 @@ func TestReversibleMaskRoundTrip(t *testing.T) {
 			}
 			io.WriteString(w, "data: [DONE]\n\n")
 		})
-		srv.client.Transport = tap{srv.client.Transport, &sent}
+		cl := srv.clientFor(nil)
+		cl.Transport = tap{cl.Transport, &sent}
 		body := chat("mail bob@example.com")
 		if stream {
 			body = strings.Replace(body, "{", `{"stream":true,`, 1)

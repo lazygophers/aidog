@@ -20,6 +20,7 @@ type Request struct {
 	Headers  map[string]string `json:"headers"`
 	Body     map[string]any    `json:"body"`
 	PadBytes int               `json:"pad_bytes"` // grow messages[0].content to about this many bytes
+	Raw      string            `json:"raw"`       // sent as is instead of Body (malformed JSON, non-JSON bodies)
 }
 
 // Response is what Send returns.
@@ -75,7 +76,11 @@ func Send(base string, r Request) (*Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.Body != nil {
+	if r.Raw != "" {
+		req.Body = io.NopCloser(strings.NewReader(r.Raw))
+		req.ContentLength = int64(len(r.Raw))
+	}
+	if r.Body != nil || r.Raw != "" {
 		req.Header.Set("content-type", "application/json")
 	}
 	for k, v := range r.Headers {

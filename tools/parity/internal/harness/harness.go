@@ -212,7 +212,9 @@ func (k *Kernel) Stop() error { return k.proc.Stop() }
 
 func (k *Kernel) Base() string { return fmt.Sprintf("http://127.0.0.1:%d", k.Port) }
 
-var client = &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{Proxy: nil, DisableCompression: true}}
+// Redirects are compared, not followed.
+var client = &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{Proxy: nil, DisableCompression: true},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // Client is the proxy-less HTTP client used for all local calls.
 func Client() *http.Client { return client }

@@ -37,8 +37,10 @@ type capture struct {
 	reply func(http.ResponseWriter, *http.Request, []byte)
 	// prepare edits side A's HOME between seeding and the copy for side B.
 	prepare func(home string) error
-	// queries are run against platform.db after each side and compared.
+	// queries are run against platform.db ("log:" prefix: log.db) after each side and compared.
 	queries []string
+	// extra adds lines to each side's state after it ran.
+	extra func() []string
 }
 
 func (c *capture) take() []upReq {
@@ -235,6 +237,9 @@ func readState(home string, queries []string) ([]string, error) {
 		if rest, ok := strings.CutPrefix(q, "redaction:"); ok {
 			h, q = d.Redaction, rest
 		}
+		if rest, ok := strings.CutPrefix(q, "log:"); ok {
+			h, q = d.Log.Read, rest
+		}
 		rs, err := h.Query(q)
 		if err != nil {
 			return nil, err
@@ -383,6 +388,9 @@ func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser,
 		if sides[i].state, err = readState(s.home, cp.queries); err != nil {
 			return 0, fmt.Errorf("side %d state: %w", i, err)
 		}
+		if cp.extra != nil {
+			sides[i].state = append(sides[i].state, cp.extra()...)
+		}
 		home := []byte(s.home)
 		for j := range sides[i].rows {
 			for c, v := range sides[i].rows[j] {
@@ -437,8 +445,14 @@ func compareForward(reqs []harness.Request, s [2]sideResult) int {
 		eq(n+" headers", respHeaders(a.Headers), respHeaders(b.Headers))
 		eq(n+" body", canon(string(a.Body)), canon(string(b.Body)))
 	}
-	if len(s[0].rows) != len(reqs) || len(s[1].rows) != len(reqs) {
-		add("proxy_log row count A=%d B=%d, want %d", len(s[0].rows), len(s[1].rows), len(reqs))
+	want := 0
+	for _, r := range reqs {
+		if !strings.HasPrefix(r.Name, "nolog:") {
+			want++
+		}
+	}
+	if len(s[0].rows) != want || len(s[1].rows) != want {
+		add("proxy_log row count A=%d B=%d, want %d", len(s[0].rows), len(s[1].rows), want)
 	}
 	for i := 0; i < len(s[0].rows) && i < len(s[1].rows); i++ {
 		var cols []string
@@ -477,6 +491,8 @@ var (
 	maskTail  = regexp.MustCompile(`[0-9a-f]+\}\}( and | \\?")`) // the rest of a placeholder split across chunks
 	maskMid   = regexp.MustCompile(`":"[0-9a-f]{16,}"`)
 	cacheUUID = regexp.MustCompile(`(aidog-[\w.]+(?:-[\w.]+)*?)-[0-9a-f]{32}`)
+	// ids of answers the gateway makes itself (web tool takeover)
+	selfIDs = regexp.MustCompile(`\b(srvtoolu|msg)_[0-9a-f]{32}\b`)
 )
 
 // stable masks the random ids of reversible placeholders and of Kimi's per-call cache key.
@@ -484,6 +500,7 @@ func stable(s string) string {
 	s = randMask.ReplaceAllString(s, "PII_MASK_<ID>")
 	s = maskTail.ReplaceAllString(s, "<ID>}}$1")
 	s = maskMid.ReplaceAllString(s, `":"<ID>"`)
+	s = selfIDs.ReplaceAllString(s, "${1}_<ID>")
 	return cacheUUID.ReplaceAllString(s, "$1-<ID>")
 }
 

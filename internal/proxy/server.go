@@ -1,14 +1,13 @@
 // Package proxy is the gateway's HTTP handler: chat forwarding between the wire protocols and count_tokens.
-// Port of the single-platform path of Rust aidog_core/src/gateway/proxy/{handler,forward,finish}.rs.
-// The other endpoints are not here yet.
+// Port of Rust aidog_core/src/gateway/proxy/{handler,forward,finish}.rs; the fixed routes and the
+// other endpoints are in endpoints.go, local.go, aux.go, models.go, passthrough.go and tools.go.
 package proxy
 
 import (
-	"context"
 	"io"
-	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lazygophers/aidog/internal/billing"
@@ -24,8 +23,10 @@ const maxRequestBody = 10 << 20
 type Server struct {
 	d      *db.DB
 	logs   *proxylog.Writer
-	client *http.Client
 	routes *router.State
+	// clients by outbound proxy configuration (outbound.go).
+	mu      sync.Mutex
+	clients map[string]*http.Client
 	// wait overrides the pause between retry rounds.
 	wait *time.Duration
 }
@@ -33,20 +34,7 @@ type Server struct {
 type connectTimeout struct{}
 
 func New(d *db.DB) *Server {
-	t := &http.Transport{
-		// Compression is negotiated by hand so the client's Accept-Encoding passes through.
-		DisableCompression:  true,
-		ForceAttemptHTTP2:   true,
-		TLSHandshakeTimeout: 10 * time.Second,
-		MaxIdleConnsPerHost: 64,
-		IdleConnTimeout:     90 * time.Second,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			dialer := net.Dialer{KeepAlive: 30 * time.Second}
-			dialer.Timeout, _ = ctx.Value(connectTimeout{}).(time.Duration)
-			return dialer.DialContext(ctx, network, addr)
-		},
-	}
-	s := &Server{d: d, logs: proxylog.New(d), client: &http.Client{Transport: t}, routes: router.NewState(d)}
+	s := &Server{d: d, logs: proxylog.New(d), routes: router.NewState(d), clients: map[string]*http.Client{}}
 	s.routes.Price = billing.InputPrice(d)
 	s.logs.Cost = func(l *proxylog.Log) float64 {
 		// Priced by the model the upstream reported, not the one routed to.
@@ -98,6 +86,16 @@ type call struct {
 	disableThinking bool
 	// hasTools says the last outbound body defined tools; tools4xx marks an upstream that refused them.
 	hasTools, tools4xx bool
+	// matched is the key the group was found by; customHeaders the custom key headers to strip.
+	matched       *keyCandidate
+	customHeaders []string
+	body          map[string]any
+	raw           []byte
+	groupName     string
+	// noEval: the routing snapshot carries no eval_ms (aux_model.rs records the selection as is).
+	noEval bool
+	// webTool is the server web tool of an anthropic request the gateway may run itself.
+	webTool *webTool
 }
 
 func (c *call) put() { c.s.logs.Put(c.log, c.settings) }
@@ -164,13 +162,16 @@ func isHex(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
 }
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// proxy handles every request the fixed routes do not take (Rust handler.rs::handle_proxy_core).
+func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	c := &call{s: s, w: w, r: r, start: time.Now()}
 	router.Setting(s.d, "proxy", "logging", &c.settings)
+	custom := s.keyChannels()
+	c.customHeaders = customKeyHeaders(custom)
+	cands := keyCandidates(r.Header, r.URL.RawQuery, custom)
+	groupHint := strings.TrimSpace(r.Header.Get("x-aidog-group"))
 	now := c.start.UnixMilli()
 	ua := header(r.Header, "user-agent")
-	headers := r.Header.Clone()
-	headers.Set("host", r.Host)
 	path := r.URL.Path
 	c.log = proxylog.Log{
 		ID: uuid4(), CreatedAt: now, UpdatedAt: now, Attempts: "[]",
@@ -184,12 +185,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Compaction:        hint(r.Header, "x-claude-code-compaction", 64),
 		ContextCompacted:  hint(r.Header, "x-claude-code-context-compacted", 64),
 		PrevToolDurations: cut(percentDecode(hint(r.Header, "x-claude-code-prev-tool-durations", 1<<20), false), 4096),
-		RequestHeaders:    logHeaders(headers, true),
+		RequestHeaders:    requestHeaders(r, c.customHeaders),
 		RequestURL:        requestURL(r),
 	}
+	if isHello(path) {
+		c.hello()
+		return
+	}
+	r.Header.Del("x-aidog-group")
 
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBody))
 	r.Body = http.NoBody
+	c.raw = raw
 	if err != nil {
 		c.fail(400, "read body error: "+err.Error(), "读取请求体: "+err.Error())
 		return
@@ -201,12 +208,27 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body := object(value)
 	c.log.Model = str(body["model"])
 	c.log.SessionKey = sessionKey(body, r.Header)
-	c.put()
+	c.body = body
+	if !c.deferLog() {
+		c.put()
+	}
+	if r.Method == http.MethodGet && isModels(path) {
+		// A passthrough group relays the list from its upstream; the probe is not whitelisted.
+		if g, matched, ok := s.resolveGroup(cands, groupHint); ok {
+			if p, _, _ := c.passthroughFirst(g, "", nil); p != nil {
+				c.log.GroupKey, c.matched = g.Key, matched
+				c.passthroughPlatform(p)
+				return
+			}
+		}
+		c.modelsList(path, cands, groupHint)
+		return
+	}
 
-	g, token, ok := s.resolveGroup(r)
+	g, matched, ok := s.resolveGroup(cands, groupHint)
 	if !ok {
 		msg := "未匹配到分组"
-		if token != "" {
+		if len(cands) > 0 {
 			msg = "no matching group for token '[REDACTED]' or path '" + path + "'"
 		}
 		c.log.UserResponseHeaders = `{"content-type":"text/plain; charset=utf-8"}`
@@ -215,9 +237,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.reply(404, "text/plain; charset=utf-8", msg)
 		return
 	}
-	r.Header.Del("x-aidog-group")
+	c.matched, c.groupName = matched, g.Name
+	for _, n := range c.customHeaders {
+		r.Header.Del(n)
+	}
 	c.log.GroupKey = g.Key
+	gate := c.clientGate()
 
+	if protocolSubendpoint(path) && c.tryPassthrough(g, c.log.Model, gate) {
+		return
+	}
 	if isCountTokens(path) {
 		c.countTokens(g, raw)
 		return
@@ -226,14 +255,30 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.fail(501, "endpoint not ported yet", "endpoint not ported yet: "+path)
 		return
 	}
+	if isEmbedding(path) {
+		c.aux(g, raw, &embeddingSpec)
+		return
+	}
+	if isRerank(path) {
+		c.aux(g, raw, &rerankSpec)
+		return
+	}
 	c.source = sourceProtocol(path)
 	c.log.SourceProtocol = c.source
-	c.put()
+	if !c.deferLog() {
+		c.put()
+	}
+	if parsed {
+		c.req, err = convert.ParseRaw(c.source, value, raw)
+	}
+	// Passthrough does not read the protocol: what failed to parse is still relayed.
+	if (!parsed || err != nil) && c.tryPassthrough(g, c.log.Model, gate) {
+		return
+	}
 	if !parsed {
 		c.fail(400, "parse request json error: invalid JSON", c.tr("parseJson")+": invalid JSON")
 		return
 	}
-	c.req, err = convert.ParseRaw(c.source, value, raw)
 	if err != nil {
 		c.fail(400, "failed to parse request for protocol ("+c.source+"): "+err.Error(), c.tr("parseRequest"))
 		return
@@ -244,6 +289,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.req.Stream = &stream
 	}
 	c.stream_ = c.req.Stream != nil && *c.req.Stream
+	if c.source == convert.Anthropic {
+		c.webTool = detectWebTool(body)
+	}
 	c.log.IsStream = c.stream_
 	if c.req.Model != "" {
 		c.log.Model = c.req.Model
@@ -268,10 +316,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // otherEndpoint reports the endpoints that are not chat.
 func otherEndpoint(method, path string) bool {
 	p := strings.TrimRight(path, "/")
-	if method == http.MethodGet && (p == "" || p == "/proxy" || strings.HasSuffix(p, "/models")) {
+	if method == http.MethodGet && (p == "" || p == "/proxy") {
 		return true
 	}
-	for _, s := range []string{"/api/hello", "/systemone", "/embeddings", "/rerank", "/images/generations", "/images/edits",
+	for _, s := range []string{"/systemone", "/images/generations", "/images/edits",
 		"/images/variations", "/audio/speech", "/audio/transcriptions", "/audio/translations"} {
 		if strings.HasSuffix(p, s) {
 			return true
@@ -327,6 +375,11 @@ func (c *call) route(g group, body map[string]any, raw []byte, ua string) bool {
 	}
 	eval := c.elapsed()
 	res.Routing.EvalMs = &eval
+	if p := res.Routes[0].Platform; p.Type == "passthrough" {
+		c.log.Routing = res.Routing.JSON()
+		c.passthroughPlatform(&p)
+		return false
+	}
 	c.loop = c.s.routes.NewLoop(q, c.log.Model, res)
 	if c.s.wait != nil {
 		c.loop.Wait = *c.s.wait
@@ -336,8 +389,10 @@ func (c *call) route(g group, body map[string]any, raw []byte, ua string) bool {
 }
 
 func (c *call) routeFail(f *router.Fail) {
-	eval := c.elapsed()
-	f.Routing.EvalMs = &eval
+	if !c.noEval {
+		eval := c.elapsed()
+		f.Routing.EvalMs = &eval
+	}
 	c.routing = &f.Routing
 	c.log.Routing = f.Routing.JSON()
 	reason := f.Reason

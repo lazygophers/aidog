@@ -49,13 +49,20 @@ func main() {
 	convertMode := flag.Bool("convert", false, "protocol conversion and count_tokens comparison (uses -a -b -port-a -mock-port)")
 	billing := flag.Bool("billing", false, "price, est_cost and estimate comparison (uses -a -b -port-a -mock-port)")
 	middlewareMode := flag.Bool("middleware", false, "rules, redaction and platform adapter comparison (uses -a -b -port-a -mock-port)")
+	endpointsMode := flag.Bool("endpoints", false, "non-chat endpoints, local endpoints and outbound proxy comparison (uses -a -b -port-a -mock-port)")
 	dump := flag.String("dump", "", "-forward: write everything captured to this file")
 	logUser := flag.Bool("log-user", true, "-forward: log_user_request")
 	logUp := flag.Bool("log-upstream", true, "-forward: log_upstream_request")
 	flag.Parse()
 	var n int
 	var err error
-	if *middlewareMode {
+	if *endpointsMode {
+		var px *socks
+		if px, err = startSocks(); err == nil {
+			n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, endpointsRequests(), endpointsSeed,
+				&capture{reply: endpointsReply, prepare: endpointsData(px.addr), queries: endpointsQueries, extra: px.take})
+		}
+	} else if *middlewareMode {
 		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, middlewareRequests(), middlewareSeed,
 			&capture{reply: middlewareReply, prepare: middlewareData, queries: middlewareQueries})
 	} else if *billing {

@@ -169,6 +169,11 @@ func (c *call) forward(g group, raw []byte, stream bool) {
 			c.exhausted()
 			return
 		}
+		// The gateway runs the web tool itself unless the platform is Anthropic's own.
+		if c.webTool != nil && !officialAnthropic(route.Platform.BaseURL) && c.s.workbenchEnabled("tools") {
+			c.webTakeover(&route.Platform)
+			return
+		}
 		if !c.loop.Acquire() {
 			c.syncLog()
 			continue
@@ -291,7 +296,7 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 		}
 		req.ContentLength = int64(len(out))
 		req.Header = h
-		return c.s.client.Do(req)
+		return c.s.clientFor(&p.Extra).Do(req)
 	}
 	var resp *http.Response
 	var err error
@@ -360,42 +365,7 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 
 	switch {
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		b, _ := io.ReadAll(resp.Body)
-		text := strings.ToValidUTF8(string(b), string(utf8.RuneError))
-		att.DurationMs = time.Since(started).Milliseconds()
-		billing.RecordHeaders(c.s.d, p.ID, resp.Header)
-		class := c.mw.Classify(resp.StatusCode, text, c.scope(p.ID), logHeaders(resp.Header, false))
-		if class != nil {
-			att.ErrorRule = class.By
-		}
-		o := c.loop.NonSuccess(att, router.Failure{Status: resp.StatusCode, Body: text, RetryAfter: resp.Header.Get("retry-after"),
-			RuleFinal: class != nil && !class.Retryable}, last)
-		if o.Retry {
-			return true, false
-		}
-		h := clientHeaders(resp.Header)
-		status, shown := o.Status, text
-		if class != nil {
-			if class.OverrideStatus != nil {
-				status = int(*class.OverrideStatus)
-				if status == 529 && strings.HasPrefix(p.Type, "glm") {
-					status = 429
-				}
-			}
-			if class.OverrideBody != nil {
-				shown, b = *class.OverrideBody, []byte(*class.OverrideBody)
-				h.Del("content-type")
-			}
-		}
-		if h.Get("content-type") == "" {
-			h.Set("content-type", "application/json")
-		}
-		normalizeRetryAfter(h)
-		c.syncLog()
-		c.log.ResponseBody, c.log.UserResponseBody = text, shown
-		c.log.UserResponseHeaders = logHeaders(h, false)
-		c.finish(status)
-		c.send(h, status, b)
+		return c.nonSuccess(resp, att, p, started, last), false
 	case !stream:
 		b, _ := io.ReadAll(resp.Body)
 		if c.r.Context().Err() != nil {
@@ -1029,4 +999,46 @@ func (s *sse) done(status int) {
 	}
 	s.account(row)
 	s.s.logs.Put(row, s.settings)
+}
+
+// nonSuccess answers or retries a non-2xx upstream answer (non_success.rs::handle_non_success);
+// retry reports that another call follows.
+func (c *call) nonSuccess(resp *http.Response, att router.Attempt, p *router.Platform, started time.Time, last bool) (retry bool) {
+	b, _ := io.ReadAll(resp.Body)
+	text := strings.ToValidUTF8(string(b), string(utf8.RuneError))
+	att.DurationMs = time.Since(started).Milliseconds()
+	billing.RecordHeaders(c.s.d, p.ID, resp.Header)
+	class := c.mw.Classify(resp.StatusCode, text, c.scope(p.ID), logHeaders(resp.Header, false))
+	if class != nil {
+		att.ErrorRule = class.By
+	}
+	o := c.loop.NonSuccess(att, router.Failure{Status: resp.StatusCode, Body: text, RetryAfter: resp.Header.Get("retry-after"),
+		RuleFinal: class != nil && !class.Retryable}, last)
+	if o.Retry {
+		return true
+	}
+	h := clientHeaders(resp.Header)
+	status, shown := o.Status, text
+	if class != nil {
+		if class.OverrideStatus != nil {
+			status = int(*class.OverrideStatus)
+			if status == 529 && strings.HasPrefix(p.Type, "glm") {
+				status = 429
+			}
+		}
+		if class.OverrideBody != nil {
+			shown, b = *class.OverrideBody, []byte(*class.OverrideBody)
+			h.Del("content-type")
+		}
+	}
+	if h.Get("content-type") == "" {
+		h.Set("content-type", "application/json")
+	}
+	normalizeRetryAfter(h)
+	c.syncLog()
+	c.log.ResponseBody, c.log.UserResponseBody = text, shown
+	c.log.UserResponseHeaders = logHeaders(h, false)
+	c.finish(status)
+	c.send(h, status, b)
+	return false
 }

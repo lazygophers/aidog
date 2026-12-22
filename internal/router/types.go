@@ -5,7 +5,10 @@ package router
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
+
+	"github.com/lazygophers/aidog/internal/db"
 )
 
 // Models are the ten model slots of a platform; each value is an ordered chain, first = primary.
@@ -159,7 +162,7 @@ type Candidate struct {
 	Level      int      `json:"level_priority"`
 	Priority   int      `json:"priority"`
 	Reason     string   `json:"reason"`
-	Target     string   `json:"target_model,omitempty"`
+	Target     *string  `json:"target_model,omitempty"` // set (possibly "") once the platform is chosen
 	Tags       []string `json:"tags,omitempty"`
 	Via        []string `json:"model_via,omitempty"`
 	Chain      []string `json:"model_chain,omitempty"`
@@ -278,4 +281,51 @@ func (f *Fail) ConfigEmpty() bool {
 		return true
 	}
 	return f.NoPlatform()
+}
+
+// ChatValues are the chain values of the chat slots and jev, deduplicated in slot order
+// (PlatformModels::all_values: the model discovery list).
+func (m Models) ChatValues() []string {
+	var out []string
+	for _, l := range [][]string{m.Default, m.Sonnet, m.Opus, m.Fable, m.Haiku, m.GPT, m.Jev} {
+		for _, v := range l {
+			if !slices.Contains(out, v) {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
+// ModelConfigs are the platform models followed by the models of each enabled time rule
+// (time_windows.rs::model_configs).
+func ModelConfigs(def Models, extra string) []Models {
+	out := []Models{def}
+	var x struct {
+		TimeWindows []map[string]any `json:"time_windows"`
+	}
+	_ = json.Unmarshal([]byte(extra), &x)
+	for _, r := range x.TimeWindows {
+		if r["enabled"] == false || r["models"] == nil {
+			continue
+		}
+		b, _ := json.Marshal(r["models"])
+		var m Models
+		if json.Unmarshal(b, &m) == nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// GroupPlatforms are the platforms of a group in priority order.
+func GroupPlatforms(d *db.DB, group int64) ([]Platform, error) { return loadPlatforms(d, group) }
+
+// DirectModels is extra.direct_models.
+func DirectModels(extra string) []string {
+	var x struct {
+		Direct []string `json:"direct_models"`
+	}
+	_ = json.Unmarshal([]byte(extra), &x)
+	return x.Direct
 }
