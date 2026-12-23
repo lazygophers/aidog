@@ -262,11 +262,11 @@ func (m *mconn) has(q string, args ...any) bool { return len(m.rows(q, args...))
 func (m *mconn) done(id string) bool { return m.has("SELECT 1 FROM migration_done WHERE id = ?", id) }
 
 func (m *mconn) hasColumn(table, column string) bool {
-	return slices.ContainsFunc(m.rows("SELECT name FROM pragma_table_info(?)", table), func(r []any) bool { return text(r[0]) == column })
+	return slices.ContainsFunc(m.rows("SELECT name FROM pragma_table_info(?)", strings.Trim(table, `"`)), func(r []any) bool { return text(r[0]) == column })
 }
 
 func (m *mconn) tableExists(table string) bool {
-	return m.has("SELECT 1 FROM pragma_table_info(?)", table)
+	return m.has("SELECT 1 FROM pragma_table_info(?)", strings.Trim(table, `"`))
 }
 
 func (m *mconn) ensureColumn(table, column, def string) {
