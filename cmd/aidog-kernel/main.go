@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"syscall"
 	"time"
@@ -26,7 +27,20 @@ import (
 // version is injected at build time: go build -ldflags "-X main.version=$(cat .version)".
 var version = "dev"
 
+// defaultMemLimit is the soft heap limit shipped with the Go build; GOMEMLIMIT in the environment overrides it.
+const defaultMemLimit = 150 << 20
+
+// applyDefaultMemLimit sets the soft memory limit unless GOMEMLIMIT is set; reports whether it applied.
+func applyDefaultMemLimit(getenv func(string) string) bool {
+	if getenv("GOMEMLIMIT") != "" {
+		return false
+	}
+	debug.SetMemoryLimit(defaultMemLimit)
+	return true
+}
+
 func main() {
+	applyDefaultMemLimit(os.Getenv)
 	v := flag.Bool("version", false, "print version and exit")
 	ui := flag.Bool("ui", false, "serve the web UI")
 	uiDir := flag.String("ui-dir", "", "web UI asset directory")
