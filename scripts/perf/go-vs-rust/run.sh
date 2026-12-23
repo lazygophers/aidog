@@ -2,6 +2,7 @@
 # Go 版 vs 冻结版 Rust v0.1.22 转发性能复测。用法：bash run.sh [--smoke]
 set -uo pipefail
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+export MISE_OFFLINE=1 MISE_EXEC_AUTO_INSTALL=0  # mise shim（python3 等）不联网、不自动装
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$H/../../.." && pwd)"
 OUT="$REPO/.tmp/go-24"
