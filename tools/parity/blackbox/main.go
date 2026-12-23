@@ -58,9 +58,16 @@ func main() {
 	var err error
 	if *endpointsMode {
 		var px *socks
+		var web *webFake
 		if px, err = startSocks(); err == nil {
-			n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, endpointsRequests(), endpointsSeed,
-				&capture{reply: endpointsReply, prepare: endpointsData(px.addr), queries: endpointsQueries, extra: px.take})
+			web, err = startWebFake()
+		}
+		if err == nil {
+			reqs, before := web.cases()
+			n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, append(endpointsRequests(), reqs...), endpointsSeed,
+				&capture{reply: endpointsReply, prepare: endpointsData(px.addr), queries: endpointsQueries,
+					before: func(name, base, home string) error { return writeSettings(base, home, before[name]) },
+					extra:  func() []string { return append(px.take(), web.take()...) }})
 		}
 	} else if *middlewareMode {
 		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, middlewareRequests(), middlewareSeed,

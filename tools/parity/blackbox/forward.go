@@ -41,6 +41,9 @@ type capture struct {
 	queries []string
 	// extra adds lines to each side's state after it ran.
 	extra func() []string
+	// before runs ahead of each request while the side's kernel is up; base is "" on side B,
+	// which has no management API.
+	before func(name, base, home string) error
 }
 
 func (c *capture) take() []upReq {
@@ -366,6 +369,16 @@ func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser,
 			if strings.HasPrefix(r.Name, "later:") {
 				time.Sleep(1500 * time.Millisecond) // past the one second breaker and cooldown windows
 			}
+			if cp.before != nil {
+				api := k.Base()
+				if i != 0 {
+					api = ""
+				}
+				if err := cp.before(r.Name, api, s.home); err != nil {
+					k.Stop()
+					return 0, fmt.Errorf("side %d %s before: %w", i, r.Name, err)
+				}
+			}
 			sent := time.Now()
 			resp, err := harness.Send(k.Base(), r)
 			if d := time.Since(sent); d > 3*time.Second {
@@ -442,7 +455,11 @@ func compareForward(reqs []harness.Request, s [2]sideResult) int {
 		a, b := s[0].resps[i], s[1].resps[i]
 		n := reqs[i].Name
 		eq(n+" status", strconv.Itoa(a.Status), strconv.Itoa(b.Status))
-		eq(n+" headers", respHeaders(a.Headers), respHeaders(b.Headers))
+		ha, hb := respHeaders(a.Headers), respHeaders(b.Headers)
+		if transportErr.Match(a.Body) && transportErr.Match(b.Body) { // the length follows the masked text
+			ha, hb = lengthRe.ReplaceAllString(ha, ""), lengthRe.ReplaceAllString(hb, "")
+		}
+		eq(n+" headers", ha, hb)
 		eq(n+" body", canon(string(a.Body)), canon(string(b.Body)))
 	}
 	want := 0
@@ -493,6 +510,11 @@ var (
 	cacheUUID = regexp.MustCompile(`(aidog-[\w.]+(?:-[\w.]+)*?)-[0-9a-f]{32}`)
 	// ids of answers the gateway makes itself (web tool takeover)
 	selfIDs = regexp.MustCompile(`\b(srvtoolu|msg)_[0-9a-f]{32}\b`)
+	// clock values of web tool answers and of tool_log.engines
+	webClock = regexp.MustCompile(`(latency_ms\\?":|retrieved_at\\?":\\?")[0-9TZ:-]+`)
+	// transport error text of an https fetch (reqwest vs Go net wording is an allowed difference)
+	lengthRe     = regexp.MustCompile(`content-length: \d+`)
+	transportErr = regexp.MustCompile(`request: (error sending request for url \(https://[^)]*\)|Get \\?"https://[^"\\]*\\?": Forbidden)`)
 )
 
 // stable masks the random ids of reversible placeholders and of Kimi's per-call cache key.
@@ -501,6 +523,8 @@ func stable(s string) string {
 	s = maskTail.ReplaceAllString(s, "<ID>}}$1")
 	s = maskMid.ReplaceAllString(s, `":"<ID>"`)
 	s = selfIDs.ReplaceAllString(s, "${1}_<ID>")
+	s = webClock.ReplaceAllString(s, "${1}0")
+	s = transportErr.ReplaceAllString(s, "request: <transport error>")
 	return cacheUUID.ReplaceAllString(s, "$1-<ID>")
 }
 

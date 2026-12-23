@@ -3,12 +3,13 @@ package main
 // -endpoints: the gateway endpoints besides chat (ticket 23): health and probe, model discovery,
 // embeddings / rerank, passthrough platforms, server web tools, HTTP MCP, group-info / notify,
 // the outbound SOCKS5 proxy and the rules on non-chat paths. Requests named "nolog:" write no
-// proxy_log row. Everything points at local fakes: upstream, SOCKS5 proxy; no search engine
-// or fetch target is ever reached (fetch is disabled, searches carry no query).
+// proxy_log row. Everything points at local fakes: upstream, SOCKS5 proxy, and for web tools
+// that run (webtools.go) a SearXNG instance, pages and an HTTP proxy.
 
 import (
 	"database/sql"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -308,16 +309,11 @@ func endpointsData(proxyAddr string) func(home string) error {
 		}
 		defer d.Close()
 		host, port, _ := net.SplitHostPort(proxyAddr)
-		set := func(h *sql.DB, scope, key, value string) error {
-			_, err := h.Exec(`INSERT INTO setting (scope, key, value, created_at, updated_at) VALUES (?, ?, ?, 0, 0)
-				ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value, deleted_at = 0`, scope, key, value)
-			return err
-		}
 		for _, s := range [][3]string{
 			{"proxy", "proxy_client", `{"proxy_type":"socks5","host":"` + host + `","port":` + port + `,"no_proxy":"localhost,example.invalid"}`},
 			{"mcp_tools", "settings", `{"fetch":{"enabled":false}}`},
 		} {
-			if err := set(d.Main.Write, s[0], s[1], s[2]); err != nil {
+			if err := setSetting(d.Main.Write, s[0], s[1], s[2]); err != nil {
 				return err
 			}
 		}
@@ -325,6 +321,41 @@ func endpointsData(proxyAddr string) func(home string) error {
 			VALUES ('bb-block', '', '{"kind":"leaf","target":"request_body","field":"","match_type":"contains","pattern":"block-me"}', '[{"kind":"block"}]', '{}', 1, 1, 0, 0, 0, 0)`)
 		return err
 	}
+}
+
+func setSetting(h *sql.DB, scope, key, value string) error {
+	_, err := h.Exec(`INSERT INTO setting (scope, key, value, created_at, updated_at) VALUES (?, ?, ?, 0, 0)
+		ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value, deleted_at = 0`, scope, key, value)
+	return err
+}
+
+// writeSettings changes settings under a running kernel. Side A (base set) is Rust, which caches
+// settings and so has to write them itself (settings_set); the Go side reads the database.
+func writeSettings(base, home string, settings [][3]string) error {
+	if base != "" {
+		for _, s := range settings {
+			if _, err := harness.MustRPC(base, "settings_set", map[string]any{"input": map[string]any{"scope": s[0], "key": s[1], "value": json.RawMessage(s[2])}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if len(settings) == 0 {
+		return nil
+	}
+	os.Setenv("HOME", home)
+	os.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")
+	d, err := db.OpenAll(home + "/.aidog")
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	for _, s := range settings {
+		if err := setSetting(d.Main.Write, s[0], s[1], s[2]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 var endpointsQueries = []string{
