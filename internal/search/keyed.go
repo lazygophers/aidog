@@ -62,7 +62,9 @@ func keyedCall(c *http.Client, provider, base, key, query string, count int) ([]
 		}
 		req = postJSON(base, "/search", body)
 		list = func(v map[string]any) []any { return arr(v["results"]) }
-		hit = func(r map[string]any) Hit { return Hit{Title: s(r["title"]), URL: s(r["url"]), Snippet: s(r["content"])} }
+		hit = func(r map[string]any) Hit {
+			return Hit{Title: s(r["title"]), URL: s(r["url"]), Snippet: s(r["content"])}
+		}
 	case "brave":
 		u := base + "/res/v1/web/search?q=" + formEncode(query)
 		if count >= 0 {

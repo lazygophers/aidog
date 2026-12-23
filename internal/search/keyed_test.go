@@ -1,6 +1,7 @@
 package search
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -111,7 +112,7 @@ func TestRotationTriesAllKeysUntilSuccess(t *testing.T) {
 		}
 		return 401, "unauthorized"
 	})
-	if _, err := searchWithKeys("tavily", base, []string{"a1", "a2", "good"}, "q", -1); err != nil {
+	if _, err := searchWithKeys(context.Background(), "tavily", base, []string{"a1", "a2", "good"}, "q", -1); err != nil {
 		t.Fatal(err)
 	}
 	if n := tries.Load(); n < 1 || n > 3 {
@@ -121,7 +122,7 @@ func TestRotationTriesAllKeysUntilSuccess(t *testing.T) {
 
 func TestRotationAggregatesErrorsWhenAllKeysFail(t *testing.T) {
 	base := stub(t, func(stubReq) (int, string) { return 401, "unauthorized" })
-	_, err := searchWithKeys("tavily", base, []string{"k1", "k2"}, "q", -1)
+	_, err := searchWithKeys(context.Background(), "tavily", base, []string{"k1", "k2"}, "q", -1)
 	if err == nil {
 		t.Fatal("want error")
 	}
@@ -222,7 +223,9 @@ func TestTencentYuanbaoErrors(t *testing.T) {
 	if _, err := keyedCall(client(), "tencent_yuanbao", base, "k", "q", -1); err == nil || err.Error() != "Response.Pages 条目均无法解析为 JSON" {
 		t.Fatalf("err %v", err)
 	}
-	base = stub(t, func(stubReq) (int, string) { return 200, `{"Response":{"Error":{"Code":"AuthFailure","Message":"bad key"}}}` })
+	base = stub(t, func(stubReq) (int, string) {
+		return 200, `{"Response":{"Error":{"Code":"AuthFailure","Message":"bad key"}}}`
+	})
 	if _, err := keyedCall(client(), "tencent_yuanbao", base, "k", "q", -1); err == nil || err.Error() != "AuthFailure: bad key" {
 		t.Fatalf("err %v", err)
 	}

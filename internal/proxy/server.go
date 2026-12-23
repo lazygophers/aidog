@@ -36,6 +36,7 @@ type connectTimeout struct{}
 func New(d *db.DB) *Server {
 	s := &Server{d: d, logs: proxylog.New(d), routes: router.NewState(d), clients: map[string]*http.Client{}}
 	s.routes.Price = billing.InputPrice(d)
+	s.installWebToolClients()
 	s.logs.Cost = func(l *proxylog.Log) float64 {
 		// Priced by the model the upstream reported, not the one routed to.
 		model := l.ActualModel

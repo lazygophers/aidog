@@ -2,15 +2,16 @@ package proxy
 
 // Web tools run by the gateway (ADR 0012) and by HTTP MCP: tool execution, tool_log, and the
 // answer in Anthropic's server tool result shape. Port of Rust tool_exec.rs and
-// gateway/proxy/web_takeover.rs. The search engines and the page fetcher are SearchEngine and
-// FetchPage (ticket 34).
+// gateway/proxy/web_takeover.rs. Searching is internal/search, page fetching internal/webfetch.
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -18,24 +19,11 @@ import (
 
 	"github.com/lazygophers/aidog/internal/jsonerr"
 	"github.com/lazygophers/aidog/internal/router"
+	"github.com/lazygophers/aidog/internal/search"
+	"github.com/lazygophers/aidog/internal/webfetch"
 )
 
 const workbenchDisabled = "The built-in workbench plugin is disabled"
-
-// SearchHit is one web search result.
-type SearchHit struct{ Title, URL, PageAge, Snippet string }
-
-// SearchEngine runs the configured engine chain; it returns the hits and the engine report JSON.
-// nil until the search module is ported.
-var SearchEngine func(settings json.RawMessage, query string, count int) (hits []SearchHit, engines string, err error)
-
-// FetchPage fetches a page as text in the configured format. nil until the fetch module is ported.
-var FetchPage func(rawURL, format string) (string, error)
-
-// FormatHits renders hits for a tool result; set with SearchEngine.
-var FormatHits func([]SearchHit) string
-
-var errNotPorted = errors.New("web search / fetch engines are not available yet")
 
 // workbenchEnabled reads global/workbench_enabled_<feature>, else global/workbench_enabled; absent = on.
 func (s *Server) workbenchEnabled(feature string) bool {
@@ -57,29 +45,49 @@ func (s *Server) workbenchEnabled(feature string) bool {
 	return true
 }
 
-type mcpToolsSettings struct {
-	Search json.RawMessage `json:"search"`
-	Fetch  struct {
-		Enabled *bool  `json:"enabled"`
-		Format  string `json:"format"`
-	} `json:"fetch"`
-}
-
-func (s *Server) toolSettings() mcpToolsSettings {
-	var t mcpToolsSettings
+// toolSettings reads mcp_tools/settings (load_mcp_tools_settings): an old search shape is migrated
+// and written back; absent or unreadable gives the defaults.
+func (s *Server) toolSettings() search.Settings {
 	var raw string
-	if s.d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = 'mcp_tools' AND key = 'settings' AND deleted_at = 0").Scan(&raw) == nil {
-		if json.Unmarshal([]byte(raw), &t) != nil {
-			t = mcpToolsSettings{}
+	_ = s.d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = 'mcp_tools' AND key = 'settings' AND deleted_at = 0").Scan(&raw)
+	set, rewritten := search.ParseSettings(raw)
+	if rewritten != nil {
+		if _, err := s.d.Main.Write.Exec(`INSERT INTO setting (scope, key, value, created_at, updated_at) VALUES ('mcp_tools', 'settings', ?1, ?2, ?2)
+			ON CONFLICT(scope, key) DO UPDATE SET value = ?1, updated_at = ?2, deleted_at = 0`, string(rewritten), time.Now().UnixMilli()); err != nil {
+			slog.Warn("write back migrated mcp_tools settings failed", "error", err)
 		}
 	}
-	if t.Fetch.Format == "" {
-		t.Fetch.Format = "markdown"
-	}
-	return t
+	return set
 }
 
-func (t mcpToolsSettings) fetchEnabled() bool { return t.Fetch.Enabled == nil || *t.Fetch.Enabled }
+// fetchFormat maps the stored format to webfetch's.
+func fetchFormat(f string) webfetch.Format {
+	switch f {
+	case "html":
+		return webfetch.HTML
+	case "text":
+		return webfetch.Text
+	}
+	return webfetch.Markdown
+}
+
+// countArg is serde's as_u64: a non-negative JSON integer, else none (-1).
+func countArg(v any) int {
+	n, ok := v.(json.Number)
+	if !ok {
+		return -1
+	}
+	if i, err := n.Int64(); err == nil {
+		if i < 0 {
+			return -1
+		}
+		return int(i)
+	}
+	if u, err := strconv.ParseUint(n.String(), 10, 64); err == nil {
+		return int(min(u, math.MaxInt))
+	}
+	return -1
+}
 
 // toolCtx: trigger mcp / gateway, group name, and the platform a gateway run went around.
 type toolCtx struct{ trigger, group, platform string }
@@ -139,25 +147,17 @@ func (s *Server) runTool(ctx toolCtx, name string, args map[string]any) (string,
 	var err error
 	switch {
 	case name == "web_search":
-		if SearchEngine == nil {
-			err = errNotPorted
-			break
+		o := search.Search(set.Search, subject, countArg(args["count"]), search.DefaultEnv())
+		engines, count = search.EnginesJSON(o.Engines), len(o.Hits)
+		if o.Error != "" {
+			err = errors.New(o.Error)
+		} else {
+			out = search.FormatHits(o.Hits)
 		}
-		n, _ := num(args["count"])
-		var hits []SearchHit
-		hits, engines, err = SearchEngine(set.Search, subject, int(n))
-		count = len(hits)
-		if err == nil {
-			out = FormatHits(hits)
-		}
-	case name == "web_fetch" && !set.fetchEnabled():
+	case name == "web_fetch" && !set.FetchEnabled:
 		err = errors.New("web_fetch 已停用（「启用抓网页」已关闭）")
 	case name == "web_fetch":
-		if FetchPage == nil {
-			err = errNotPorted
-			break
-		}
-		out, err = FetchPage(subject, set.Fetch.Format)
+		out, err = webfetch.FetchURLText(subject, fetchFormat(set.FetchFormat))
 	default:
 		err = fmt.Errorf("未知工具：`%s`", name)
 	}
@@ -249,7 +249,7 @@ func entryMatches(u *url.URL, entry string, withPath bool) bool {
 
 // allows: the allow list wins; both empty keeps everything; an unparsable URL is dropped.
 func (t *webTool) allows(raw string) bool {
-	u, err := url.Parse(raw)
+	u, err := url.Parse(webfetch.EscapeStrayPercent(raw))
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return false
 	}
@@ -355,7 +355,7 @@ func (c *call) webTakeover(p *router.Platform) {
 				items = append(items, `{"type":"web_search_result","title":`+jsonString(h.Title)+`,"url":`+jsonString(h.URL)+`,"page_age":`+nullable(h.PageAge)+`}`)
 			}
 			content = "[" + strings.Join(items, ",") + "]"
-			summary = fmt.Sprintf("Web search results for \"%s\":\n\n%s", query, FormatHits(hits))
+			summary = fmt.Sprintf("Web search results for \"%s\":\n\n%s", query, search.FormatHits(hits))
 		}
 	} else {
 		u := extractURL(text)
@@ -372,7 +372,7 @@ func (c *call) webTakeover(p *router.Platform) {
 				content, summary = errContent("url_not_accessible"), "Web fetch failed: "+u
 				break
 			}
-			media := map[string]string{"html": "text/html", "text": "text/plain"}[c.s.toolSettings().Fetch.Format]
+			media := map[string]string{"html": "text/html", "text": "text/plain"}[c.s.toolSettings().FetchFormat]
 			if media == "" {
 				media = "text/markdown"
 			}
@@ -416,16 +416,16 @@ func (c *call) webTakeover(p *router.Platform) {
 		usageKey + `":1}}}`))
 }
 
-func nullable(s string) string {
-	if s == "" {
+func nullable(s *string) string {
+	if s == nil {
 		return "null"
 	}
-	return jsonString(s)
+	return jsonString(*s)
 }
 
 // searchHits runs the engines for a gateway search, keeps the hits the domain filters allow and
 // logs the call (tool_exec.rs::run_web_search_hits). An empty query runs nothing.
-func (c *call) searchHits(ctx toolCtx, query string) ([]SearchHit, error) {
+func (c *call) searchHits(ctx toolCtx, query string) ([]search.Hit, error) {
 	if query == "" {
 		return nil, nil
 	}
@@ -433,22 +433,21 @@ func (c *call) searchHits(ctx toolCtx, query string) ([]SearchHit, error) {
 		return nil, errors.New(workbenchDisabled)
 	}
 	started := time.Now()
-	if SearchEngine == nil {
-		c.s.writeToolLog(ctx, "web_search", query, 0, "", started, "", errNotPorted)
-		return nil, errNotPorted
-	}
-	hits, engines, err := SearchEngine(c.s.toolSettings().Search, query, 0)
-	var kept []SearchHit
-	for _, h := range hits {
-		if c.webTool.allows(h.URL) {
-			kept = append(kept, h)
-		}
-	}
+	o := search.Search(c.s.toolSettings().Search, query, -1, search.DefaultEnv())
+	var kept []search.Hit
 	var out string
-	if err == nil {
-		out = FormatHits(kept)
+	var err error
+	if o.Error != "" {
+		err = errors.New(o.Error)
+	} else {
+		for _, h := range o.Hits {
+			if c.webTool.allows(h.URL) {
+				kept = append(kept, h)
+			}
+		}
+		out = search.FormatHits(kept)
 	}
-	c.s.writeToolLog(ctx, "web_search", query, len(kept), engines, started, out, err)
+	c.s.writeToolLog(ctx, "web_search", query, len(kept), search.EnginesJSON(o.Engines), started, out, err)
 	return kept, err
 }
 

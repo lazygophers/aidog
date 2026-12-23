@@ -18,20 +18,20 @@ type Engine struct {
 
 // Engines is the keyless engine registry; its order is the merge order.
 var Engines = []Engine{
-	{ID: "ddg", DefaultOn: true},
-	{ID: "ddg_lite"},
-	{ID: "bing", DefaultOn: true},
-	{ID: "google", DefaultOn: true},
-	{ID: "yandex"},
-	{ID: "sogou"},
-	{ID: "baidu"},
-	{ID: "so360"},
-	{ID: "arxiv", DefaultOn: true},
-	{ID: "crossref"},
-	{ID: "pubmed"},
-	{ID: "searxng", DefaultOn: true},
-	{ID: "wikipedia", DefaultOn: true},
-	{ID: "github", DefaultOn: true},
+	{ID: "ddg", DefaultOn: true, Run: runDDG},
+	{ID: "ddg_lite", Run: runDDGLite},
+	{ID: "bing", DefaultOn: true, Run: runBing},
+	{ID: "google", DefaultOn: true, Run: runGoogle},
+	{ID: "yandex", Run: runYandex},
+	{ID: "sogou", Run: runSogou},
+	{ID: "baidu", Run: runBaidu},
+	{ID: "so360", Run: runSo360},
+	{ID: "arxiv", DefaultOn: true, Run: runArxiv},
+	{ID: "crossref", Run: runCrossref},
+	{ID: "pubmed", Run: runPubmed},
+	{ID: "searxng", DefaultOn: true, Run: runSearxng},
+	{ID: "wikipedia", DefaultOn: true, Run: runWikipedia},
+	{ID: "github", DefaultOn: true, Run: runGithub},
 }
 
 func engineByID(id string) *Engine {

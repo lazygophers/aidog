@@ -4,6 +4,7 @@ package search
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/jsonerr"
+	"github.com/lazygophers/aidog/internal/rustutf8"
 )
 
 // Hit is one search result; PageAge is nil when the provider gave none.
@@ -263,11 +265,13 @@ func runSource(cfg Config, env Env, id, query string, count int) ([]Hit, EngineR
 		err  error
 	}
 	ch := make(chan res, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), env.Timeout)
+	defer cancel()
 	go func() {
 		var r res
 		switch e := engineByID(id); {
 		case contains(KeyServices, id):
-			r.hits, r.err = keyedSearch(cfg, env, id, query, count)
+			r.hits, r.err = keyedSearch(ctx, cfg, env, id, query, count)
 		case e != nil:
 			var urls []string
 			for _, u := range cfg.SearxngURLs {
@@ -295,7 +299,7 @@ func runSource(cfg Config, env Env, id, query string, count int) ([]Hit, EngineR
 	return r.hits, rep
 }
 
-func keyedSearch(cfg Config, env Env, p, query string, count int) ([]Hit, error) {
+func keyedSearch(ctx context.Context, cfg Config, env Env, p, query string, count int) ([]Hit, error) {
 	base, ok := env.Bases[p]
 	if !ok {
 		base = keyBases[p]
@@ -306,7 +310,7 @@ func keyedSearch(cfg Config, env Env, p, query string, count int) ([]Hit, error)
 			keys = append(keys, k)
 		}
 	}
-	return searchWithKeys(p, base, keys, query, count)
+	return searchWithKeys(ctx, p, base, keys, query, count)
 }
 
 // dedupKey: percent-decoded (invalid escapes kept), trailing slashes trimmed.
@@ -320,7 +324,7 @@ func dedupKey(u string) string {
 		}
 		b = append(b, u[i])
 	}
-	return strings.TrimRight(strings.ToValidUTF8(string(b), "\uFFFD"), "/")
+	return strings.TrimRight(rustutf8.Lossy(b), "/")
 }
 
 func isHex(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
@@ -357,11 +361,13 @@ func mergeHits(lists [][]Hit, limit int) []Hit {
 	return hits
 }
 
-func searchWithKeys(provider, base string, keys []string, query string, count int) ([]Hit, error) {
+// searchWithKeys stops when ctx ends, as dropping the Rust future did.
+func searchWithKeys(ctx context.Context, provider, base string, keys []string, query string, count int) ([]Hit, error) {
 	if len(keys) == 0 {
 		return nil, fmt.Errorf("provider `%s` 未配置 API key", provider)
 	}
 	c := client()
+	c.Transport = ctxTransport{ctx, c.Transport}
 	start := int((rotation.Add(1) - 1) % uint64(len(keys)))
 	var errs []string
 	for i := range keys {
@@ -373,6 +379,20 @@ func searchWithKeys(provider, base string, keys []string, query string, count in
 		errs = append(errs, fmt.Sprintf("key#%d: %s", idx+1, err))
 	}
 	return nil, fmt.Errorf("provider `%s` 全部 %d 个 key 失败: %s", provider, len(keys), strings.Join(errs, "; "))
+}
+
+// ctxTransport binds every request to ctx.
+type ctxTransport struct {
+	ctx  context.Context
+	base http.RoundTripper
+}
+
+func (t ctxTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	b := t.base
+	if b == nil {
+		b = http.DefaultTransport
+	}
+	return b.RoundTrip(r.WithContext(t.ctx))
 }
 
 // sendErr words a transport failure as the Rust client did.
@@ -387,6 +407,13 @@ var errBodyRead = errors.New("read body")
 
 // call sends req and decodes a 2xx JSON answer.
 func call(c *http.Client, req *http.Request) (map[string]any, error) {
+	// reqwest's defaults: Accept */*, no User-Agent.
+	if req.Header.Get("Accept") == "" {
+		req.Header.Set("Accept", "*/*")
+	}
+	if _, ok := req.Header["User-Agent"]; !ok {
+		req.Header.Set("User-Agent", "")
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, sendErr(req, err)
@@ -399,6 +426,7 @@ func call(c *http.Client, req *http.Request) (map[string]any, error) {
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, TruncateChars(string(body), 200))
 	}
+	body = bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")) // reqwest text() drops a UTF-8 BOM
 	var v any
 	if err := json.Unmarshal(body, &v); err != nil {
 		return nil, fmt.Errorf("parse json: %s: %s", jsonerr.Serde(body), TruncateChars(string(body), 200))
