@@ -1,0 +1,10 @@
+{
+  "command": "plugin_market_remove",
+  "args": {
+    "marketId": "official"
+  },
+  "expect": {
+    "status": 500,
+    "body": "builtin_market_not_removable"
+  }
+}

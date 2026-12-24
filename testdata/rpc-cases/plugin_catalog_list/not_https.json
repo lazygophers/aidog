@@ -1,0 +1,8 @@
+{
+  "command": "plugin_catalog_list",
+  "args": {},
+  "expect": {
+    "status": 500,
+    "body": "catalog: URL must be HTTPS without credentials, query or fragment"
+  }
+}

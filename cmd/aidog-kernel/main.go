@@ -25,6 +25,7 @@ import (
 	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/platform"
+	"github.com/lazygophers/aidog/internal/plugin"
 	"github.com/lazygophers/aidog/internal/proxy"
 	"github.com/lazygophers/aidog/internal/proxylog"
 )
@@ -125,6 +126,16 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 	if err := platform.Seed(d); err != nil {
 		slog.Warn("registry seed", "error", err)
 	}
+	plugins := plugin.New(d)
+	logquery.BeforeRetention = func() {
+		if _, err := plugins.CleanupRetired(time.Now().Unix()); err != nil {
+			slog.Warn("plugin version cleanup failed", "error", err)
+		}
+	}
+	if err := errors.Join(plugins.InstallBuiltinMiddleware(), plugins.LoadHooks()); err != nil {
+		return fmt.Errorf("built-in middleware plugins: %w", err)
+	}
+	go func() { _ = plugins.InstallBuiltin(); plugins.StartupTasks() }()
 	// Settings files and scripts follow this version from the start (Rust try_sync_settings).
 	go extconf.TrySync(d)
 	if err := proxylog.SweepIncomplete(d); err != nil {

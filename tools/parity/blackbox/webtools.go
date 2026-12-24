@@ -76,6 +76,12 @@ func (f *webFake) page(w http.ResponseWriter, r *http.Request) {
 
 // forward relays an absolute-URI request to loopback; CONNECT is recorded and refused.
 func (f *webFake) forward(w http.ResponseWriter, r *http.Request) {
+	// Start-up fetches (plugin catalog, MCP recommendations) follow the persisted proxy settings and
+	// fire only on the side the harness restarts: they are not part of any case.
+	if r.Method == http.MethodConnect && (r.Host == "raw.githubusercontent.com:443" || r.Host == "cdn.jsdelivr.net:443") {
+		w.WriteHeader(403)
+		return
+	}
 	f.mu.Lock()
 	f.viaProxy++
 	f.mu.Unlock()

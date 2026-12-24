@@ -1,0 +1,11 @@
+{
+  "command": "plugin_trusted_author_add",
+  "args": {
+    "alias": "x",
+    "pubkeyB64": "!!"
+  },
+  "expect": {
+    "status": 500,
+    "body": "官方公钥解不开：not valid base64"
+  }
+}

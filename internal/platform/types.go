@@ -106,6 +106,9 @@ func (e *Endpoint) decodeSerde(v any) error {
 	return nil
 }
 
+// WireName is Protocol::from_db_str for other packages: the known wire name of raw, or "unknown".
+func WireName(raw string) string { return wireName(raw) }
+
 // ManualBudget is one manual quota of a platform.
 type ManualBudget struct {
 	ID            string     `json:"id" serde:"req"`

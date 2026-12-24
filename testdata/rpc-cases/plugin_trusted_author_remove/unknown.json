@@ -1,0 +1,10 @@
+{
+  "command": "plugin_trusted_author_remove",
+  "args": {
+    "fingerprint": "0000000000000000"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

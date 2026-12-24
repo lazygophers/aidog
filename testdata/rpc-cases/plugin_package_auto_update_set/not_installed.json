@@ -1,0 +1,11 @@
+{
+  "command": "plugin_package_auto_update_set",
+  "args": {
+    "enabled": true,
+    "packageId": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "plugin package not installed: nope"
+  }
+}

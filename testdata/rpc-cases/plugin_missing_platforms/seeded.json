@@ -1,0 +1,8 @@
+{
+  "command": "plugin_missing_platforms",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

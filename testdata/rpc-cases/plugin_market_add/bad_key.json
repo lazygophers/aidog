@@ -1,0 +1,11 @@
+{
+  "command": "plugin_market_add",
+  "args": {
+    "indexUrl": "https://example.invalid/index.json",
+    "pubkeyB64": "!!"
+  },
+  "expect": {
+    "status": 500,
+    "body": "public key: 官方公钥解不开：not valid base64"
+  }
+}

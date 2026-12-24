@@ -1,0 +1,12 @@
+{
+  "command": "plugin_rollback",
+  "args": {
+    "confirmOverrideCodes": [],
+    "id": "nope",
+    "version": "1.0.0"
+  },
+  "expect": {
+    "status": 500,
+    "body": "package is not installed"
+  }
+}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/middleware"
+	"github.com/lazygophers/aidog/internal/plugin"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -139,6 +140,10 @@ func reqwestDefaults(h http.Header) {
 
 func (c *call) passthroughPlatform(p *router.Platform) {
 	c.log.PlatformID = p.ID
+	if plugin.PlatformRequest(c.s.d, c.log.Model, &c.raw) {
+		c.block(plugin.Blocked)
+		return
+	}
 	target := strings.TrimRight(passthroughBase(p), "/") + stripProxyMount(c.r.URL.RequestURI())
 	target, authName, authValue := c.passthroughAuth(p, target)
 	c.log.SourceProtocol, c.log.TargetProtocol = "passthrough", "passthrough"
@@ -232,6 +237,7 @@ func (c *call) passthroughPlatform(p *router.Platform) {
 			c.reply(502, "text/plain; charset=utf-8", "upstream error: "+err.Error())
 			return
 		}
+		b = plugin.PassthroughResponse(c.s.d, resp.StatusCode, c.log.Model, b, out)
 		u := bodyUsage(b)
 		c.log.InputTokens, c.log.OutputTokens, c.log.CacheTokens = u.in, u.out, u.cache
 		c.log.CacheWriteTokens, c.log.CacheWrite1hTokens = u.cacheWrite, u.cacheWrite1h

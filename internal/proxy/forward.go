@@ -23,6 +23,7 @@ import (
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/middleware"
+	"github.com/lazygophers/aidog/internal/plugin"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -273,6 +274,10 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 	}
 	c.restore = nil
 	out, target := c.outbound(ep, route.Model, raw, stream, limits, capped)
+	if plugin.PlatformRequest(c.s.d, route.Model, &out) {
+		c.block(plugin.Blocked)
+		return false, false
+	}
 	headers, logged := upstreamRequest(c.r.Header, ep.clientType, ep.protocol, apiKey(p), route.Model)
 	c.injectHeaders(headers, logged)
 	for name, value := range adapter.Headers(adapterCode(p.Type, ep.protocol), ep.protocol, stream) {
@@ -557,6 +562,7 @@ func (c *call) finishBody(resp *http.Response, b []byte) {
 	if text := c.mw.Outbound(string(b), c.scope(c.log.PlatformID), logHeaders(resp.Header, false)); text != string(b) {
 		b = []byte(text)
 	}
+	b = plugin.Response(c.s.d, requested, b)
 	if c.settings.LogUserRequest {
 		c.log.UserResponseBody = capped(b, "non-stream")
 	}
@@ -1014,6 +1020,7 @@ func (c *call) nonSuccess(resp *http.Response, att router.Attempt, p *router.Pla
 	att.DurationMs = time.Since(started).Milliseconds()
 	billing.RecordHeaders(c.s.d, p.ID, resp.Header)
 	class := c.mw.Classify(resp.StatusCode, text, c.scope(p.ID), logHeaders(resp.Header, false))
+	class = plugin.Classify(c.s.d, class, c.log.Model, resp.StatusCode, text)
 	if class != nil {
 		att.ErrorRule = class.By
 	}

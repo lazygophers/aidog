@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/plugin"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -233,6 +234,14 @@ func (s *Server) clientFor(platformExtra *string) *http.Client {
 	}
 	s.clients[key] = c
 	return c
+}
+
+func init() { plugin.HTTPClient, plugin.ModelHeaders = OutboundClient, ModelListHeaders }
+
+// OutboundClient is the client of command-side calls (plugin downloads, model lists): 30 s, no redirects.
+func OutboundClient(d *db.DB, platformExtra *string) *http.Client {
+	c := (&Server{d: d, clients: map[string]*http.Client{}}).clientFor(platformExtra)
+	return &http.Client{Transport: c.Transport, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 // socks5Dial opens a CONNECT tunnel through a SOCKS5 proxy (RFC 1928, user/password RFC 1929).

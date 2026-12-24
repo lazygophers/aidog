@@ -3,6 +3,7 @@ package platform
 // The registry mirror: preset rows, quota script variants, startup seeding and the settings presets.
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -50,6 +51,14 @@ func defaultEndpoints(d *db.DB, code string) []Endpoint {
 		}
 	}
 	return orEmpty(stored[[]Endpoint](string(marshal(raw))))
+}
+
+// ClientTypeFor is Rust derive_client_type_for_platform.
+func ClientTypeFor(d *db.DB, code string) string {
+	if eps := defaultEndpoints(d, code); len(eps) > 0 {
+		return eps[0].ClientType
+	}
+	return cmp.Or(map[string]string{"anthropic": "claude_code", "newapi": "codex_tui", "openai": "codex_tui", "openai_responses": "codex_tui", "openai_completions": "codex_tui"}[code], "default")
 }
 
 type quotaVariant struct {

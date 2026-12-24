@@ -1,0 +1,10 @@
+{
+  "command": "plugin_package_detail",
+  "args": {
+    "packageId": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "plugin package not found"
+  }
+}

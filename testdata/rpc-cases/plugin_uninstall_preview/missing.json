@@ -1,0 +1,10 @@
+{
+  "command": "plugin_uninstall_preview",
+  "args": {
+    "packageId": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "plugin package not found"
+  }
+}

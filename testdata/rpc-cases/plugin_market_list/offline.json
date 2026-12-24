@@ -1,0 +1,21 @@
+{
+  "command": "plugin_market_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "builtin": true,
+        "description": null,
+        "error": "catalog: URL must be HTTPS without credentials, query or fragment",
+        "id": "official",
+        "index_url": "http://127.0.0.1:1/index.json",
+        "key_source": "official",
+        "name": null,
+        "offline": false,
+        "plugin_count": null,
+        "refreshed_at": null
+      }
+    ]
+  }
+}

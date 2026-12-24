@@ -1,0 +1,12 @@
+{
+  "command": "platform_fetch_models",
+  "args": {
+    "apiKey": "",
+    "baseUrl": "",
+    "protocol": "mock"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

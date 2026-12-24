@@ -1,0 +1,17 @@
+{
+  "command": "plugin_catalog_all",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "errors": [
+        {
+          "market_id": "official",
+          "message": "catalog: URL must be HTTPS without credentials, query or fragment"
+        }
+      ],
+      "offline_markets": [],
+      "rows": []
+    }
+  }
+}

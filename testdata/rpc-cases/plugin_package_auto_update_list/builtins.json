@@ -1,0 +1,25 @@
+{
+  "command": "plugin_package_auto_update_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      "anthropic",
+      "deepseek",
+      "google",
+      "magpie",
+      "minimax",
+      "moonshot",
+      "mw-contact-pii",
+      "mw-content-filter",
+      "mw-error-classify",
+      "mw-id-cn",
+      "mw-phone",
+      "mw-secrets",
+      "newapi",
+      "openai",
+      "passthrough",
+      "zhipu"
+    ]
+  }
+}

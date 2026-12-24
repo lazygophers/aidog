@@ -164,7 +164,13 @@ func cleanupClientUsage(d *db.DB, n uint32) error {
 }
 
 // RunRetention applies every retention rule; a failing step is logged and the rest still run.
+// BeforeRetention runs first in every cleanup pass; the shell sets it to the plugin old-version cleanup (Rust run_retention_cleanup).
+var BeforeRetention func()
+
 func RunRetention(d *db.DB, s LogSettings) {
+	if BeforeRetention != nil {
+		BeforeRetention()
+	}
 	if secs := s.UserRequestRetentionUnit.secs(s.UserRequestRetentionDays); secs > 0 {
 		warn("cleanup user_request fields failed", clearSide(d, nowMs()-secs*1000, userRaw))
 	}

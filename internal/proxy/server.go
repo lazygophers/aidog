@@ -17,6 +17,7 @@ import (
 	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/middleware"
+	"github.com/lazygophers/aidog/internal/plugin"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -285,6 +286,14 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	}
 	c.log.GroupKey = g.Key
 	gate := c.clientGate()
+	if parsed {
+		if blocked, changed := plugin.GroupRequest(s.d, c.log.Model, value, &raw); blocked {
+			c.block(plugin.Blocked)
+			return
+		} else if changed {
+			c.raw, c.pristine = raw, cloneValue(value)
+		}
+	}
 
 	if protocolSubendpoint(path) && c.tryPassthrough(g, c.log.Model, gate) {
 		return

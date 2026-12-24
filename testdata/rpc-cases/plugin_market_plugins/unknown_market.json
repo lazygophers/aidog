@@ -1,0 +1,10 @@
+{
+  "command": "plugin_market_plugins",
+  "args": {
+    "marketId": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "market_not_found"
+  }
+}

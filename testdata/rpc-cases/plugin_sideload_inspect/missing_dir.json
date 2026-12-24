@@ -1,0 +1,10 @@
+{
+  "command": "plugin_sideload_inspect",
+  "args": {
+    "source": "/nonexistent/aidog-plugin"
+  },
+  "expect": {
+    "status": 500,
+    "body": "读取 /nonexistent/aidog-plugin/package.json: No such file or directory (os error 2)"
+  }
+}

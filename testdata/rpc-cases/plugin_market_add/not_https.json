@@ -1,0 +1,11 @@
+{
+  "command": "plugin_market_add",
+  "args": {
+    "indexUrl": "http://example.invalid/index.json",
+    "pubkeyB64": null
+  },
+  "expect": {
+    "status": 500,
+    "body": "catalog: URL must be HTTPS without credentials, query or fragment"
+  }
+}

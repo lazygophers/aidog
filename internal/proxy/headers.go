@@ -235,3 +235,12 @@ func uuid4() string {
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x", b)
 }
+
+// ModelListHeaders are the simulated client's headers of a model list call, and their redacted form.
+func ModelListHeaders(clientType, protocol, key string) (http.Header, map[string]string) {
+	out, logged := upstreamRequest(http.Header{}, clientType, protocol, key, "")
+	out.Del("Content-Type")
+	out.Del("Accept-Encoding")
+	delete(logged, "Content-Type")
+	return out, logged
+}

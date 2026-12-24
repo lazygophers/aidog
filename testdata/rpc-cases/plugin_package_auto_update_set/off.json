@@ -1,0 +1,11 @@
+{
+  "command": "plugin_package_auto_update_set",
+  "args": {
+    "enabled": false,
+    "packageId": "zhipu"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

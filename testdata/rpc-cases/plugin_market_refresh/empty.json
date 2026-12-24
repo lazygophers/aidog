@@ -1,0 +1,8 @@
+{
+  "command": "plugin_market_refresh",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": 0
+  }
+}
