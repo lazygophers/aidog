@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/lazygophers/aidog/internal/rustutf8"
-	"golang.org/x/net/html"
+	"github.com/lazygophers/aidog/internal/xhtml"
 )
 
 // quotePlus keeps [A-Za-z0-9_.~-], turns spaces into "+" and percent-encodes the rest.

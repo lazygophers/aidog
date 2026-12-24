@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"golang.org/x/net/html"
+	"github.com/lazygophers/aidog/internal/xhtml"
 )
 
 // Only the selector syntax the engines use: tag.class[attr='v'], descendant chains, comma lists.

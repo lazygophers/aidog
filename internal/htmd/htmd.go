@@ -6,14 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"golang.org/x/net/html"
+	"github.com/lazygophers/aidog/internal/xhtml"
 )
 
-// Convert 转换整份 HTML 文档。
-// shortcut: x/net/html 拒绝超过 512 层未闭合元素的文档（html5ever 不限），此时返回 error；
-// 要对齐须在本地复制一份解析器并去掉该上限。
+// Convert 转换整份 HTML 文档，嵌套深度不设上限。
 func Convert(src string) (string, error) {
-	// html5ever 丢弃开头的 BOM，x/net/html 不丢。
+	// html5ever 丢弃开头的 BOM，xhtml 不丢。
 	doc, err := html.Parse(strings.NewReader(strings.TrimPrefix(src, "\uFEFF")))
 	if err != nil {
 		return "", err

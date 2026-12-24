@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/net/html"
+	"github.com/lazygophers/aidog/internal/xhtml"
 )
 
 // blockElements 取自 CommonMark 的 HTML block 列表。
