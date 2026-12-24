@@ -1,0 +1,8 @@
+{
+  "command": "quota_overview",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

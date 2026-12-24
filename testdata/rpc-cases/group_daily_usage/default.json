@@ -1,0 +1,10 @@
+{
+  "command": "group_daily_usage",
+  "args": {
+    "groupKey": "none"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

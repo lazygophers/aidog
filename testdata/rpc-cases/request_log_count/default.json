@@ -1,0 +1,10 @@
+{
+  "command": "request_log_count",
+  "args": {
+    "filter": {}
+  },
+  "expect": {
+    "status": 200,
+    "body": 0
+  }
+}

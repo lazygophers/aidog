@@ -1,0 +1,26 @@
+{
+  "command": "group_usage_stats",
+  "args": {
+    "groupKey": "none"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "cache_rate": 0,
+      "latency_p50_ms": null,
+      "recent_failures": 0,
+      "recent_total": 0,
+      "success_count": 0,
+      "today_cost": 0,
+      "today_fail_rate": 0,
+      "today_requests": 0,
+      "today_success": 0,
+      "today_tokens": 0,
+      "total_cache_tokens": 0,
+      "total_cost": 0,
+      "total_input_tokens": 0,
+      "total_output_tokens": 0,
+      "total_requests": 0
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "command": "tool_log_get",
+  "args": {
+    "id": 1
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

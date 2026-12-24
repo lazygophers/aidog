@@ -302,6 +302,16 @@ func balanceLevel(days float64) string {
 	return "green"
 }
 
+// CurrentPlan, BalanceLevel and BalanceUSD are what /api/group-info shares with the tray.
+func CurrentPlan(p *Platform, now int64) estPlan { return currentPlan(p, now) }
+
+func BalanceLevel(days float64) string { return balanceLevel(days) }
+
+func BalanceUSD(d *db.DB, p *Platform) float64 {
+	ccy, _ := setting(d, "balance_currency", strconv.FormatUint(p.ID, 10)).(string)
+	return displayCurrency(d).balanceUSD(p.EstBalanceRemaining, ccy)
+}
+
 // ---- coding plan as shown
 
 type estTier struct {

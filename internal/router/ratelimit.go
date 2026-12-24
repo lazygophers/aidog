@@ -253,6 +253,17 @@ func (lim *Limiter) release(it *item) {
 	}
 }
 
+func (lim *Limiter) Snapshot(p, now int64, f func(model string, inFlight, rpm, tpm int64)) { // a platform's buckets
+	lim.mu.Lock()
+	defer lim.mu.Unlock()
+	for k, b := range lim.buckets {
+		if k.platform == p {
+			b.prune(now)
+			f(k.model, b.inFlight, int64(len(b.hits)), b.used())
+		}
+	}
+}
+
 // Slot is the occupancy of one request: a platform bucket and a model bucket.
 type Slot struct {
 	lim             *Limiter

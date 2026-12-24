@@ -14,6 +14,7 @@ import (
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/middleware"
 	"github.com/lazygophers/aidog/internal/proxylog"
@@ -44,6 +45,7 @@ func New(d *db.DB) *Server {
 	s := &Server{Admin: mgmt.New(d), d: d, logs: proxylog.New(d), routes: router.NewState(d), clients: map[string]*http.Client{},
 		cpu: make(chan struct{}, max(4, 2*runtime.GOMAXPROCS(0)))}
 	s.routes.Price = billing.InputPrice(d)
+	logquery.Limiter.Store(s.routes.Rate)
 	s.installWebToolClients()
 	s.logs.Terminal = s.logEvents
 	s.logs.Cost = func(l *proxylog.Log) float64 {

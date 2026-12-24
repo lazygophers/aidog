@@ -8,10 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"slices"
 	"time"
-
-	"github.com/lazygophers/aidog/internal/router"
 )
 
 // mcpVersion is the version Rust reports (CARGO_PKG_VERSION of the frozen release).
@@ -40,69 +37,6 @@ func writeJSON(w http.ResponseWriter, status int, body string) {
 }
 
 // groupInfoResp is the statusline's local estimate of a group.
-type groupInfoResp struct {
-	Applicable           bool        `json:"applicable"`
-	Balance              json.Number `json:"balance"`
-	Spent                json.Number `json:"spent"`
-	CodingWindowCost     json.Number `json:"coding_window_cost"`
-	CodingPlan           []struct{}  `json:"coding_plan"`
-	Requests             int64       `json:"requests"`
-	SuccessRate          json.Number `json:"success_rate"`
-	CacheRate            json.Number `json:"cache_rate"`
-	TotalTokens          int64       `json:"total_tokens"`
-	Currency             string      `json:"currency"`
-	BalanceDaysRemaining *float64    `json:"balance_days_remaining"`
-	BalanceLevel         string      `json:"balance_level"`
-	GroupName            *string     `json:"group_name"`
-	LastPlatformName     *string     `json:"last_platform_name"`
-}
-
-func (s *Server) groupInfo(w http.ResponseWriter, r *http.Request) {
-	g, key, ok := s.keyedGroup(w, r, "group-info")
-	if !ok {
-		return
-	}
-	zero := float(0)
-	resp := groupInfoResp{CodingPlan: []struct{}{}, BalanceLevel: "neutral", Balance: zero, Spent: zero, CodingWindowCost: zero,
-		SuccessRate: zero, CacheRate: zero}
-	answer := func() {
-		b, _ := json.Marshal(resp)
-		writeJSON(w, http.StatusOK, string(b))
-	}
-	if g.ID == 0 {
-		answer()
-		return
-	}
-	ps, err := router.GroupPlatforms(s.d, g.ID)
-	if err != nil {
-		answer()
-		return
-	}
-	var selected *router.Platform
-	if len(ps) == 1 {
-		selected = &ps[0]
-	} else {
-		var pid int64
-		if s.d.Log.Read.QueryRow(`SELECT platform_id FROM proxy_log WHERE group_key = ? AND status_code >= 200 AND status_code < 300
-			AND deleted_at = 0 ORDER BY created_at DESC LIMIT 1`, key).Scan(&pid) == nil {
-			if i := slices.IndexFunc(ps, func(p router.Platform) bool { return p.ID == pid }); i >= 0 {
-				selected = &ps[i]
-			}
-		}
-	}
-	resp.GroupName = &g.Name
-	if selected == nil {
-		answer()
-		return
-	}
-	// shortcut: the per-platform estimate (usage stats, coding plan tiers, manual budgets, balance
-	// in USD, days left) needs the statistics and estimate modules (tickets 27 / 29); until they are
-	// ported the selected platform is reported as not applicable.
-	slog.Warn("group-info: platform estimate not ported yet", "group", g.Key, "platform", selected.ID)
-	resp.LastPlatformName = &selected.Name
-	answer()
-}
-
 // notify accepts a hook notification for the group. Delivery belongs to the notification module.
 func (s *Server) notify(w http.ResponseWriter, r *http.Request) {
 	g, _, ok := s.keyedGroup(w, r, "notify")

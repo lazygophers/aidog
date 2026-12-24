@@ -1,0 +1,10 @@
+{
+  "command": "get_last_test_result",
+  "args": {
+    "platformId": 1
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

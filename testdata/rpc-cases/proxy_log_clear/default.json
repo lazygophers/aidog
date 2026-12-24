@@ -1,0 +1,8 @@
+{
+  "command": "proxy_log_clear",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

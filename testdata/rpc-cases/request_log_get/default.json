@@ -1,0 +1,10 @@
+{
+  "command": "request_log_get",
+  "args": {
+    "id": "none"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

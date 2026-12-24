@@ -1,0 +1,16 @@
+{
+  "command": "tool_log_list",
+  "args": {
+    "filter": {
+      "tool": "web_search"
+    },
+    "limit": 5
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "rows": [],
+      "total": 0
+    }
+  }
+}

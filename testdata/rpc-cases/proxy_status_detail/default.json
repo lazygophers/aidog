@@ -1,0 +1,17 @@
+{
+  "command": "proxy_status_detail",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "port": 19980,
+      "running": true,
+      "started_at_ms": 1798114133136
+    }
+  },
+  "mask": [
+    "$.port",
+    "$.running",
+    "$.started_at_ms"
+  ]
+}

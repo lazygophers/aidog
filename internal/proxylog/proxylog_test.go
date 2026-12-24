@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -128,5 +129,60 @@ func TestCatalogMatchesRust(t *testing.T) {
 		if m[i][1] != catalog[i].name {
 			t.Errorf("column %d: rust %s, go %s", i, m[i][1], catalog[i].name)
 		}
+	}
+}
+
+func requests(t *testing.T, d *db.DB) (n int) {
+	t.Helper()
+	if err := d.Main.Read.QueryRow("SELECT COALESCE(SUM(request_count), 0) FROM stats_agg_hourly").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// The statistics are counted before the row is queued, so a full queue loses the row only.
+func TestDroppedRowIsStillCounted(t *testing.T) {
+	d := testDB(t)
+	w := newWriter(d, 1, queueBudget)
+	entered, release := make(chan struct{}, 3), make(chan struct{})
+	w.Terminal = func(*Log) { entered <- struct{}{}; <-release }
+	l := Log{GroupKey: "g", StatusCode: 200, Done: true, CreatedAt: 1_700_000_000_000}
+	l.ID = "a"
+	w.Put(l, on)
+	<-entered // the writer is busy, one slot is free
+	for _, id := range []string{"b", "c"} {
+		l.ID = id
+		w.Put(l, on)
+	}
+	dropped, counted := w.Dropped(), requests(t, d)
+	close(release)
+	w.Close()
+	if dropped != 1 || counted != 3 {
+		t.Errorf("dropped %d, counted %d, want 1 and 3", dropped, counted)
+	}
+}
+
+// Every terminal upsert of one request passes the gate once, within a bounded memory of ids.
+func TestRepeatedTerminalUpsertsCountOnce(t *testing.T) {
+	d := testDB(t)
+	w := New(d)
+	l := Log{ID: "a", GroupKey: "g", StatusCode: 200, Done: true, CreatedAt: 1_700_000_000_000}
+	for range 3 {
+		w.Put(l, on)
+	}
+	w.Close()
+	if n := requests(t, d); n != 1 {
+		t.Errorf("counted %d, want 1", n)
+	}
+	first := New(d)
+	defer first.Close()
+	if !first.markFirst("x") || first.markFirst("x") {
+		t.Error("an id passes exactly once")
+	}
+	for i := range aggDedupCap {
+		first.markFirst(strconv.Itoa(i))
+	}
+	if !first.markFirst("x") || len(first.seen) != aggDedupCap {
+		t.Errorf("the oldest id is forgotten first: %d remembered", len(first.seen))
 	}
 }

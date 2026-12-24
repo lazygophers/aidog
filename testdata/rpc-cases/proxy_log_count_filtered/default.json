@@ -1,0 +1,10 @@
+{
+  "command": "proxy_log_count_filtered",
+  "args": {
+    "filter": {}
+  },
+  "expect": {
+    "status": 200,
+    "body": 0
+  }
+}

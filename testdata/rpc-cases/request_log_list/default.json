@@ -1,0 +1,12 @@
+{
+  "command": "request_log_list",
+  "args": {
+    "filter": {},
+    "limit": 20,
+    "offset": 0
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

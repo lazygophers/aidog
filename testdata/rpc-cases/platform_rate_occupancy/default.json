@@ -1,0 +1,10 @@
+{
+  "command": "platform_rate_occupancy",
+  "args": {
+    "platformId": 1
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

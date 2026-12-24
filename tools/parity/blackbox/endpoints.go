@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/tools/parity/internal/harness"
@@ -232,6 +233,11 @@ func endpointsRequests() []harness.Request {
 		{Name: "proxy-off", Method: "POST", Path: "/v1/chat/completions", Headers: h("e-direct"), Body: msg("direct")},
 		{Name: "proxy-no-proxy-host", Method: "POST", Path: "/v1/chat/completions", Headers: h("e-local"), Body: msg("no_proxy")},
 		{Name: "proxy-embeddings", Method: "POST", Path: "/v1/embeddings", Headers: h("e-proxy"), Body: emb},
+		// group-info of one platform, last so the groups above have statistics
+		{Name: "nolog:group-info-traffic", Method: "POST", Path: "/api/group-info", Headers: h("e-emb")},
+		{Name: "nolog:group-info-after-error", Method: "POST", Path: "/api/group-info", Headers: h("e-err")},
+		{Name: "nolog:group-info-multi-active", Method: "POST", Path: "/api/group-info", Headers: h("e-multi")},
+		{Name: "nolog:group-info-estimates", Method: "POST", Path: "/api/group-info", Headers: h("e-info")},
 	}
 }
 
@@ -288,6 +294,7 @@ func endpointsSeed(base, up string, logUser, logUpstream bool) error {
 		group("e-multi", 1, plat{name: "e-multi-a", proto: "openai", url: oai, key: "sk-bb-ma"}, plat{name: "e-multi-b", proto: "openai", url: oai, key: "sk-bb-mb"}),
 		group("e-proxy", 1, plat{name: "e-proxy-p", proto: "openai", url: oai, key: "sk-bb-proxy", models: slots, extra: `{"proxy_enabled":true}`}),
 		group("e-direct", 1, plat{name: "e-direct-p", proto: "openai", url: oai, key: "sk-bb-direct", extra: `{"proxy_enabled":false}`}),
+		group("e-info", 1, plat{name: "e-info-p", proto: "openai", url: oai, key: "sk-bb-info"}),
 		group("e-local", 1, plat{name: "e-local-p", proto: "openai", url: localUp + "/v1", key: "sk-bb-local", extra: `{"proxy_enabled":true}`}),
 	}
 	for _, err := range steps {
@@ -317,10 +324,50 @@ func endpointsData(proxyAddr string) func(home string) error {
 				return err
 			}
 		}
+		if err := groupInfoData(d, time.Now()); err != nil {
+			return err
+		}
 		_, err = d.Main.Write.Exec(`INSERT INTO middleware_rule (name, description, conditions, actions, applies_to, priority, enabled, is_builtin, failed, created_at, updated_at)
 			VALUES ('bb-block', '', '{"kind":"leaf","target":"request_body","field":"","match_type":"contains","pattern":"block-me"}', '[{"kind":"block"}]', '{}', 1, 1, 0, 0, 0, 0)`)
 		return err
 	}
+}
+
+// groupInfoData gives e-info-p a balance in CNY, coding plan tiers, manual budgets and spend that
+// starts seven days before now, so that the daily rate does not depend on when a side runs.
+func groupInfoData(d *db.DB, now time.Time) error {
+	var id int64
+	if err := d.Platform.Write.QueryRow("SELECT id FROM platform WHERE name = 'e-info-p'").Scan(&id); err != nil {
+		return err
+	}
+	ms := now.UnixMilli()
+	plan := fmt.Sprintf(`{"tiers":[{"name":"five_hour","est_utilization":90,"window_start":%d},{"name":"weekly_limit","est_utilization":10,"window_start":%d,"window_end":%d},{"name":"mcp_monthly","est_utilization":45}],"level":null}`,
+		ms-3_600_000, ms-6*86_400_000, ms+86_400_000)
+	budgets := fmt.Sprintf(`[{"id":"t","kind":"total","unit":"usd","amount":50,"consumed":10},{"id":"r","kind":"rolling","unit":"usd","amount":10,"consumed":9,"window_hours":5,"window_unit":"hour","window_start_at":%d},{"id":"d","kind":"daily","unit":"usd","amount":8,"consumed":5,"window_hours":1.5,"window_unit":"day"},{"id":"off","kind":"fixed","unit":"usd","amount":1,"enabled":false}]`, ms-3_600_000)
+	if _, err := d.Platform.Write.Exec("UPDATE platform SET est_balance_remaining = 700, est_coding_plan = ?, manual_budgets = ? WHERE id = ?", plan, budgets, id); err != nil {
+		return err
+	}
+	if err := setSetting(d.Main.Write, "balance_currency", strconv.FormatInt(id, 10), `"CNY"`); err != nil {
+		return err
+	}
+	// The rate is spend / (now - first hour with spend), over hours from db.HourKey(now-7d) on. The
+	// negligible anchors on the three hours from seven days ago keep that span clamped to 7d when
+	// up to two hour boundaries pass before a side asks; 14 sits well inside the window.
+	week := now.Add(-7 * 24 * time.Hour).UnixMilli()
+	for _, r := range []struct {
+		hour     string
+		cost     float64
+		requests int
+	}{{db.HourKey(week), 1e-300, 0}, {db.HourKey(week + 3_600_000), 1e-300, 0}, {db.HourKey(week + 7_200_000), 1e-300, 0},
+		{db.HourKey(now.Add(-3 * 24 * time.Hour).UnixMilli()), 14, 4}, {db.HourKey(ms), 7, 4}} {
+		if _, err := d.Main.Write.Exec(`INSERT INTO stats_agg_hourly (time_hour, model, group_key, platform_id, client, req_model, request_class,
+			request_count, success_count, error_count, sum_input_tokens, sum_output_tokens, sum_cache_tokens, sum_est_cost, sum_duration_ms, created_at, updated_at, deleted_at)
+			VALUES (?, 'm', 'e-info', ?, '', 'm', '', ?, ?, ?, ?, ?, ?, ?, 10, ?, ?, 0)`, r.hour, id,
+			r.requests, r.requests*3/4, r.requests/4, r.requests*25, r.requests*25/2, r.requests*25/4, r.cost, ms, ms); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func setSetting(h *sql.DB, scope, key, value string) error {

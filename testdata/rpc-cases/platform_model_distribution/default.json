@@ -1,0 +1,11 @@
+{
+  "command": "platform_model_distribution",
+  "args": {
+    "platformId": 1,
+    "window": "year"
+  },
+  "expect": {
+    "status": 500,
+    "body": "platform model distribution: unknown window \"year\""
+  }
+}

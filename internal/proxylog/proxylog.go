@@ -1,6 +1,7 @@
 package proxylog
 
 import (
+	"cmp"
 	"log/slog"
 	"strings"
 	"sync"
@@ -27,6 +28,8 @@ type msg struct {
 	size int64
 }
 
+const aggDedupCap = 2048
+
 // Writer is the asynchronous single writer of proxy_log.
 type Writer struct {
 	d       *db.DB
@@ -43,12 +46,32 @@ type Writer struct {
 	Cost func(*Log) float64
 	// Terminal runs after a terminal row has been written. Set it before the first Put.
 	Terminal func(*Log)
+	// ids already counted in stats_agg_hourly, oldest first
+	aggMu sync.Mutex
+	seen  map[string]bool
+	order []string
+}
+
+// markFirst reports whether id is not yet counted and remembers it (Rust agg_mark_first).
+func (w *Writer) markFirst(id string) bool {
+	w.aggMu.Lock()
+	defer w.aggMu.Unlock()
+	if w.seen[id] {
+		return false
+	}
+	w.seen[id] = true
+	w.order = append(w.order, id)
+	if len(w.order) > aggDedupCap {
+		delete(w.seen, w.order[0])
+		w.order = w.order[1:]
+	}
+	return true
 }
 
 func New(d *db.DB) *Writer { return newWriter(d, queueCap, queueBudget) }
 
 func newWriter(d *db.DB, size int, budget int64) *Writer {
-	w := &Writer{d: d, ch: make(chan msg, size), budget: budget, done: make(chan struct{}), open: map[string]uint{}}
+	w := &Writer{d: d, ch: make(chan msg, size), budget: budget, done: make(chan struct{}), open: map[string]uint{}, seen: map[string]bool{}}
 	go func() {
 		defer close(w.done)
 		for m := range w.ch {
@@ -77,8 +100,28 @@ func queueBytes(l *Log) int64 {
 	return int64(n)
 }
 
+// price fills the cost of a row that has usage and a status but no cost yet.
+func (w *Writer) price(l *Log) {
+	if w.Cost != nil && l.EstCost == 0 && l.StatusCode != 0 && (l.InputTokens > 0 || l.OutputTokens > 0 || len(l.ToolCounts) > 0) {
+		l.EstCost = w.Cost(l)
+	}
+}
+
+// count adds a finished request to the statistics, once per id. It runs before the row is queued,
+// so a dropped or failed row is still counted (Rust proxy/log.rs::process_upsert).
+func (w *Writer) count(l *Log) {
+	if l.StatusCode == 0 || !l.Done || db.IsCountTokens(l.RequestURL) || !w.markFirst(l.ID) {
+		return
+	}
+	w.price(l)
+	db.CountRequest(w.d, db.StatsInput{CreatedAt: l.CreatedAt, Model: cmp.Or(l.ActualModel, l.Model), GroupKey: l.GroupKey, PlatformID: l.PlatformID,
+		Client: l.Client, ReqModel: l.Model, RequestClass: l.RequestClass, StatusCode: l.StatusCode, InputTokens: l.InputTokens,
+		OutputTokens: l.OutputTokens, CacheToken: l.CacheTokens, EstCost: l.EstCost, DurationMs: l.DurationMs})
+}
+
 // Put queues one upsert of l. A full queue drops the message, counts it and warns.
 func (w *Writer) Put(l Log, s Settings) {
+	w.count(&l)
 	// In-flight rows carry no bodies; they arrive with the response or the terminal write.
 	if l.StatusCode == 0 && !l.Done {
 		stripLarge(&l)
@@ -142,9 +185,7 @@ func (w *Writer) write(l Log, s Settings) {
 			*c.ptr(&l).(*string) = ""
 		}
 	}
-	if w.Cost != nil && l.EstCost == 0 && l.StatusCode != 0 && (l.InputTokens > 0 || l.OutputTokens > 0 || len(l.ToolCounts) > 0) {
-		l.EstCost = w.Cost(&l)
-	}
+	w.price(&l)
 	terminal := l.StatusCode != 0 && l.Done
 	mask, known := w.open[l.ID]
 	var names []string

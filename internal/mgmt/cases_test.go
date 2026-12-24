@@ -44,10 +44,14 @@ func TestRPCCases(t *testing.T) {
 		if body == nil && got.body != "" {
 			body = got.body // rpccase keeps a JSON null as the text "null"
 		}
-		for _, m := range c.Mask { // only "$[*].key" is used by these cases
-			key, _ := strings.CutPrefix(m, "$[*].")
+		for _, m := range c.Mask { // only "$[*].key" and "$.key" are used by these cases
+			key, each := strings.CutPrefix(m, "$[*].")
+			key = strings.TrimPrefix(key, "$.")
 			for _, rows := range []any{body, c.Expect.Body} {
 				list, _ := rows.([]any)
+				if !each {
+					list = []any{rows}
+				}
 				for _, row := range list {
 					if o, ok := row.(map[string]any); ok && o[key] != nil {
 						o[key] = "masked"

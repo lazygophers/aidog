@@ -1,0 +1,8 @@
+{
+  "command": "stats_rebuild_from_logs",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

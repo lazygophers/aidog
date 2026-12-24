@@ -211,3 +211,13 @@ func (s *State) RecordUsage(platform int64, extra string, tokens, usd float64) {
 		slog.Warn("record quota usage", "error", err)
 	}
 }
+
+func WindowLevels(d *db.DB, platform int64, extra string, now int64, f func(key, kind, mode string, used, limit float64, resets int64)) error { // live state per window
+	rows, err := usageRows(d.Platform.Read, platform)
+	for _, w := range parseQuota(extra) {
+		kind, limit := w.budget()
+		start, used := w.current(rows[w.key()], now)
+		f(w.key(), kind, w.Mode, used, limit, w.end(start, now))
+	}
+	return err
+}

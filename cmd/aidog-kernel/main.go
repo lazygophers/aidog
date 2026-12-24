@@ -21,6 +21,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/platform"
 	"github.com/lazygophers/aidog/internal/proxy"
@@ -130,6 +131,7 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 	if err != nil {
 		return err
 	}
+	go logquery.Run(ctx, d)
 	// --ui needs the management API: with the switch off the UI could only answer "disabled".
 	if ui && !mgmt.LoadKernelSettings(d).APIEnabled {
 		return errors.New("--ui needs the management API, which is disabled in settings (enable it in 设置 → API first)")
@@ -147,6 +149,7 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 	if err != nil {
 		return fmt.Errorf("start proxy: %w", err)
 	}
+	logquery.MarkStarted(settings.Port)
 	gateway := proxy.New(d)
 	defer gateway.Close()
 	if ui {

@@ -1,0 +1,10 @@
+{
+  "command": "stats_flow_breakdown",
+  "args": {
+    "window": "7d"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}
