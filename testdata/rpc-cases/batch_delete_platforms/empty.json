@@ -1,0 +1,13 @@
+{
+  "command": "batch_delete_platforms",
+  "args": {
+    "ids": []
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "applied": 0,
+      "skipped": []
+    }
+  }
+}

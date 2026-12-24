@@ -1,0 +1,10 @@
+{
+  "command": "platform_delete",
+  "args": {
+    "id": 9999
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

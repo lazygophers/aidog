@@ -1,0 +1,11 @@
+{
+  "command": "group_platform_reorder",
+  "args": {
+    "groupId": 1,
+    "orderedIds": []
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

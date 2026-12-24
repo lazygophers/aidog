@@ -1,0 +1,8 @@
+{
+  "command": "tray_config_set",
+  "args": {},
+  "expect": {
+    "status": 400,
+    "body": "invalid args `config`: invalid type: null, expected struct TrayConfig"
+  }
+}

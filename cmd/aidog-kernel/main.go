@@ -22,6 +22,7 @@ import (
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/mgmt"
+	"github.com/lazygophers/aidog/internal/platform"
 	"github.com/lazygophers/aidog/internal/proxy"
 	"github.com/lazygophers/aidog/internal/proxylog"
 )
@@ -118,6 +119,9 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 	defer d.Close()
 	if err := d.Migrate(); err != nil {
 		return err
+	}
+	if err := platform.Seed(d); err != nil {
+		slog.Warn("registry seed", "error", err)
 	}
 	if err := proxylog.SweepIncomplete(d); err != nil {
 		slog.Warn("sweep interrupted requests", "error", err)

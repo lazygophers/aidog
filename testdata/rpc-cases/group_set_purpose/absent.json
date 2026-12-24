@@ -1,0 +1,11 @@
+{
+  "command": "group_set_purpose",
+  "args": {
+    "id": 9999,
+    "purpose": "p"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

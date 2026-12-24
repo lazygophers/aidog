@@ -1,0 +1,14 @@
+{
+  "command": "batch_override_models",
+  "args": {
+    "ids": [],
+    "models": {}
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "applied": 0,
+      "skipped": []
+    }
+  }
+}

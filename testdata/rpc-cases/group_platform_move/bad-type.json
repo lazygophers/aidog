@@ -1,0 +1,12 @@
+{
+  "command": "group_platform_move",
+  "args": {
+    "fromGroupId": 1,
+    "platformId": -1,
+    "toGroupId": 2
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `platform_id`: invalid value: integer `-1`, expected u64"
+  }
+}

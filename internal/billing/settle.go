@@ -229,6 +229,11 @@ func calendarBounds(name, subscription string, now int64) (start, end int64, ok 
 	return at(month).UnixMilli(), at(month + 1).UnixMilli(), true
 }
 
+// CalendarBounds is calendarBounds for the display of qianfan's plan.
+func CalendarBounds(name, subscription string, now int64) (int64, int64, bool) {
+	return calendarBounds(name, subscription, now)
+}
+
 // refreshCalendar resets a qianfan tier that entered a new period; false drops the tier.
 func refreshCalendar(t *tier, subscription string, now int64) bool {
 	start, end, ok := calendarBounds(t.Name, subscription, now)

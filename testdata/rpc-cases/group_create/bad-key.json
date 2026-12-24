@@ -1,0 +1,14 @@
+{
+  "command": "group_create",
+  "args": {
+    "input": {
+      "group_key": "a b",
+      "name": "x",
+      "routing_mode": "failover"
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "group_key 只允许英文、数字、下划线、中划线，且不能为空"
+  }
+}

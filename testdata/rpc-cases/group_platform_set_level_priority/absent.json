@@ -1,0 +1,12 @@
+{
+  "command": "group_platform_set_level_priority",
+  "args": {
+    "groupId": 9999,
+    "levelPriority": 3,
+    "platformId": 1
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

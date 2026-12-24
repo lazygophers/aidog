@@ -3,6 +3,7 @@ package router
 import (
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
@@ -59,6 +60,21 @@ type State struct {
 	rotate map[int64]uint64
 }
 
+var live atomic.Pointer[State]
+
+// LiveHealth are the running scheduler's deadlines: quota, rate, balance, auth, breaker.
+func LiveHealth() (out map[int64][5]int64) {
+	if s := live.Load(); s != nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		out = map[int64][5]int64{}
+		for id, h := range s.health {
+			out[id] = [5]int64{h.quotaCooldown(), h.rateUntil, h.balanceUntil, h.authUntil, h.breakerHint}
+		}
+	}
+	return out
+}
+
 // NewState restores persisted cooldowns from platform.db.
 func NewState(d *db.DB) *State {
 	s := &State{d: d, Now: func() int64 { return time.Now().UnixMilli() }, Rate: &Limiter{},
@@ -73,6 +89,7 @@ func NewState(d *db.DB) *State {
 	}
 	s.Tokens = tokenizer.Estimate
 	s.restore()
+	live.Store(s)
 	return s
 }
 

@@ -5,9 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+var seeded = regexp.MustCompile(`(seeded|(group|group_detail|platform)_list/default|popover_data/default)\.json$`)
 
 // Replays testdata/rpc-cases of the commands ported so far (tools/parity/rpccase checks Rust with the same files).
 func TestRPCCases(t *testing.T) {
@@ -30,7 +33,8 @@ func TestRPCCases(t *testing.T) {
 			t.Fatalf("%s: %v", file, err)
 		}
 		// api_call_log_list/default was recorded after the full harness seed, which needs unported commands.
-		if _, ok := s.commands[c.Command]; !ok || strings.HasSuffix(file, "api_call_log_list/default.json") {
+		// The samples matching seeded read platforms and groups: tools/parity/blackbox/platformcases replays them.
+		if _, ok := s.commands[c.Command]; !ok || strings.HasSuffix(file, "api_call_log_list/default.json") || seeded.MatchString(file) {
 			continue
 		}
 		ran++

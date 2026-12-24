@@ -1,0 +1,15 @@
+{
+  "command": "batch_move_group",
+  "args": {
+    "ids": [],
+    "mode": "x",
+    "targetGroupId": 9999
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "applied": 0,
+      "skipped": []
+    }
+  }
+}

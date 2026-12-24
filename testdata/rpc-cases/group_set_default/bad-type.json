@@ -1,0 +1,10 @@
+{
+  "command": "group_set_default",
+  "args": {
+    "id": "x"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `id`: invalid type: string \"x\", expected u64"
+  }
+}

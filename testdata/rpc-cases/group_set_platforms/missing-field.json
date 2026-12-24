@@ -1,0 +1,12 @@
+{
+  "command": "group_set_platforms",
+  "args": {
+    "input": {
+      "group_id": 1
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `input`: missing field `platforms`"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "command": "group_reorder",
+  "args": {
+    "orderedIds": []
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

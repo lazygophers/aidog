@@ -1,0 +1,11 @@
+{
+  "command": "platform_set_tray",
+  "args": {
+    "platformId": 1,
+    "trayDisplay": "x"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `enabled`: invalid type: null, expected a boolean"
+  }
+}
