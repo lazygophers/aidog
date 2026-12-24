@@ -14,6 +14,7 @@ import (
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/middleware"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
@@ -22,6 +23,8 @@ import (
 const maxRequestBody = 10 << 20
 
 type Server struct {
+	// Admin answers the management paths; the shell sets Admin.UI.
+	Admin  *mgmt.Server
 	d      *db.DB
 	logs   *proxylog.Writer
 	routes *router.State
@@ -38,10 +41,11 @@ type Server struct {
 type connectTimeout struct{}
 
 func New(d *db.DB) *Server {
-	s := &Server{d: d, logs: proxylog.New(d), routes: router.NewState(d), clients: map[string]*http.Client{},
+	s := &Server{Admin: mgmt.New(d), d: d, logs: proxylog.New(d), routes: router.NewState(d), clients: map[string]*http.Client{},
 		cpu: make(chan struct{}, max(4, 2*runtime.GOMAXPROCS(0)))}
 	s.routes.Price = billing.InputPrice(d)
 	s.installWebToolClients()
+	s.logs.Terminal = s.logEvents
 	s.logs.Cost = func(l *proxylog.Log) float64 {
 		// Priced by the model the upstream reported, not the one routed to.
 		model := l.ActualModel

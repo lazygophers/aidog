@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -49,6 +50,7 @@ func Settle(d *db.DB, s Settlement) (tokens, usd float64, ok bool) {
 			float64(usd*balanceRate(d, s.PlatformID, r.SourceCNY)), s.PlatformID)
 	}
 	applyBudgets(d, s.PlatformID, usd, tokens, time.Now().UnixMilli())
+	appctx.Emit("tray-refresh", nil)
 	return tokens, usd, true
 }
 

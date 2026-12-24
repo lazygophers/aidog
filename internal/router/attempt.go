@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"slices"
 	"time"
+
+	"github.com/lazygophers/aidog/internal/appctx"
 )
 
 type pair struct {
@@ -357,6 +359,8 @@ func (l *Loop) Succeeded(a Attempt) {
 		if _, err := l.s.d.Platform.Write.Exec(`UPDATE platform SET status='enabled', enabled=1, auto_disable_strikes=0, auto_disabled_until=0,
 			updated_at=? WHERE id=? AND status='auto_disabled'`, l.s.Now(), p.ID); err != nil {
 			slog.Error("recover auto-disabled platform", "platform_id", p.ID, "error", err)
+		} else {
+			appctx.Emit("proxy-log-updated", p.ID)
 		}
 		InvalidatePlatforms(l.s.d)
 	}

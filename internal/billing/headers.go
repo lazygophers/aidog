@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -178,6 +179,8 @@ func RecordHeaders(d *db.DB, platform int64, h http.Header) {
 	}
 	if err != nil {
 		slog.Warn("record subscription windows", "error", err)
+	} else {
+		appctx.Emit("proxy-log-updated", platform)
 	}
 	router.InvalidatePlatforms(d)
 }

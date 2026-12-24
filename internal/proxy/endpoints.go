@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -17,6 +19,11 @@ const healthBody = `{"service":"aidog","ok":true}`
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	get := r.Method == http.MethodGet || r.Method == http.MethodHead
+	// The management interface comes before group resolution; absolute-form requests are proxied.
+	if !r.URL.IsAbs() && mgmt.Matches(r.URL.EscapedPath()) {
+		s.Admin.ServeHTTP(w, r)
+		return
+	}
 	switch r.URL.Path {
 	case "/api/group-info":
 		if r.Method != http.MethodPost {
@@ -120,6 +127,7 @@ func (c *call) hello() {
 	c.log.Done = true
 	c.log.DurationMs = c.elapsed()
 	proxylog.WriteRequestLog(c.s.d, c.log, c.settings)
+	appctx.Emit("proxy-log-updated", 0)
 	c.w.Header().Set("content-type", "application/json")
 	chunked(c.w)
 	_, _ = io.WriteString(c.w, healthBody)

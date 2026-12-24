@@ -50,13 +50,16 @@ func main() {
 	billing := flag.Bool("billing", false, "price, est_cost and estimate comparison (uses -a -b -port-a -mock-port)")
 	middlewareMode := flag.Bool("middleware", false, "rules, redaction and platform adapter comparison (uses -a -b -port-a -mock-port)")
 	endpointsMode := flag.Bool("endpoints", false, "non-chat endpoints, local endpoints and outbound proxy comparison (uses -a -b -port-a -mock-port)")
+	mgmtMode := flag.Bool("mgmt", false, "management interface comparison (uses -a -b -port-a -port-b)")
 	dump := flag.String("dump", "", "-forward: write everything captured to this file")
 	logUser := flag.Bool("log-user", true, "-forward: log_user_request")
 	logUp := flag.Bool("log-upstream", true, "-forward: log_upstream_request")
 	flag.Parse()
 	var n int
 	var err error
-	if *endpointsMode {
+	if *mgmtMode {
+		n, err = runMgmt(*a, *b, *portA, *portB, *dump)
+	} else if *endpointsMode {
 		var px *socks
 		var web *webFake
 		if px, err = startSocks(); err == nil {

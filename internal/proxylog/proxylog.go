@@ -41,6 +41,8 @@ type Writer struct {
 	open map[string]uint
 	// Cost prices a row that has usage but no cost yet. Set it before the first Put.
 	Cost func(*Log) float64
+	// Terminal runs after a terminal row has been written. Set it before the first Put.
+	Terminal func(*Log)
 }
 
 func New(d *db.DB) *Writer { return newWriter(d, queueCap, queueBudget) }
@@ -178,6 +180,9 @@ func (w *Writer) write(l Log, s Settings) {
 	}
 	if terminal {
 		delete(w.open, l.ID)
+		if w.Terminal != nil {
+			w.Terminal(&l)
+		}
 	} else {
 		w.open[l.ID] = mask
 	}

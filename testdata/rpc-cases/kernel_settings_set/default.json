@@ -1,0 +1,13 @@
+{
+  "command": "kernel_settings_set",
+  "args": {
+    "settings": {
+      "api_enabled": true,
+      "auth_token": ""
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

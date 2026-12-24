@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/andybalholm/brotli v1.3.0
+	github.com/coder/websocket v1.8.16
 	github.com/danieljoos/wincred v1.2.3
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/klauspost/compress v1.21.0

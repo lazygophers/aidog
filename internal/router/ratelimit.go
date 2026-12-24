@@ -5,6 +5,8 @@ import (
 	"slices"
 	"sort"
 	"sync"
+
+	"github.com/lazygophers/aidog/internal/appctx"
 )
 
 const rateWindowMs = 60_000
@@ -238,6 +240,7 @@ func (lim *Limiter) take(p int64, model string, l limits, now, est int64) *item 
 	b.hits = slices.Insert(b.hits, b.after(now), now)
 	cell := &tokenCell{now, est}
 	b.tokens = append(b.tokens, cell)
+	appctx.Emit("rate-occupancy-updated", nil)
 	return &item{b, cell}
 }
 
@@ -246,6 +249,7 @@ func (lim *Limiter) release(it *item) {
 		lim.mu.Lock()
 		it.b.inFlight--
 		lim.mu.Unlock()
+		appctx.Emit("rate-occupancy-updated", nil)
 	}
 }
 
@@ -262,6 +266,9 @@ type Slot struct {
 func (s *Slot) Settle(tokens int64) {
 	if s == nil || tokens <= 0 {
 		return
+	}
+	if s.held {
+		defer appctx.Emit("rate-occupancy-updated", nil)
 	}
 	s.lim.mu.Lock()
 	defer s.lim.mu.Unlock()

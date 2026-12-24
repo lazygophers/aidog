@@ -1,0 +1,10 @@
+{
+  "command": "api_call_log_list",
+  "args": {
+    "limit": "5"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `limit`: invalid type: string \"5\", expected i64"
+  }
+}

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/lazygophers/aidog/internal/appctx"
 )
 
 // Error classes of an upstream failure.
@@ -368,6 +370,7 @@ func (s *State) apply(v verdict, f Failure, p *Platform, th thresholds, total in
 				slog.Error("disable censorship-blocked platform", "platform_id", id, "error", err)
 			}
 			InvalidatePlatforms(s.d)
+			appctx.Emit("proxy-log-updated", id)
 		}
 	}
 	return names

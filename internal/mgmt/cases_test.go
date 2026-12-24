@@ -1,0 +1,61 @@
+package mgmt
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// Replays testdata/rpc-cases of the commands ported so far (tools/parity/rpccase checks Rust with the same files).
+func TestRPCCases(t *testing.T) {
+	_, s, f := fixture(t)
+	do(t, "POST", f.URL+"/api/rpc/kernel_settings_get", "{}") // api_call_log_list/latest needs a row
+	ran := 0
+	files, _ := filepath.Glob("../../testdata/rpc-cases/*/*.json")
+	for _, file := range files {
+		var c struct {
+			Command string
+			Args    json.RawMessage
+			Expect  struct {
+				Status int
+				Body   any
+			}
+			Mask []string
+		}
+		b, err := os.ReadFile(file)
+		if err != nil || json.Unmarshal(b, &c) != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		// api_call_log_list/default was recorded after the full harness seed, which needs unported commands.
+		if _, ok := s.commands[c.Command]; !ok || strings.HasSuffix(file, "api_call_log_list/default.json") {
+			continue
+		}
+		ran++
+		got := do(t, "POST", f.URL+"/api/rpc/"+c.Command, string(c.Args))
+		var body any
+		json.Unmarshal([]byte(got.body), &body)
+		if body == nil && got.body != "" {
+			body = got.body // rpccase keeps a JSON null as the text "null"
+		}
+		for _, m := range c.Mask { // only "$[*].key" is used by these cases
+			key, _ := strings.CutPrefix(m, "$[*].")
+			for _, rows := range []any{body, c.Expect.Body} {
+				list, _ := rows.([]any)
+				for _, row := range list {
+					if o, ok := row.(map[string]any); ok && o[key] != nil {
+						o[key] = "masked"
+					}
+				}
+			}
+		}
+		if got.status != c.Expect.Status || !reflect.DeepEqual(body, c.Expect.Body) {
+			t.Errorf("%s = %d %s", file, got.status, got.body)
+		}
+	}
+	if ran < 5 {
+		t.Errorf("only %d cases ran", ran)
+	}
+}

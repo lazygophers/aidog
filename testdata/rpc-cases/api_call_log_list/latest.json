@@ -1,0 +1,30 @@
+{
+  "command": "api_call_log_list",
+  "args": {
+    "limit": 1
+  },
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "id": 0,
+        "created_at": 0,
+        "command": "",
+        "status_code": 200,
+        "success": true,
+        "duration_ms": 0,
+        "user_agent": "",
+        "source": "third_party"
+      }
+    ]
+  },
+  "mask": [
+    "$[*].command",
+    "$[*].created_at",
+    "$[*].duration_ms",
+    "$[*].id",
+    "$[*].status_code",
+    "$[*].success",
+    "$[*].user_agent"
+  ]
+}

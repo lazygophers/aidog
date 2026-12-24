@@ -19,7 +19,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/proxy"
 	"github.com/lazygophers/aidog/internal/proxylog"
 )
@@ -49,12 +51,10 @@ func main() {
 		fmt.Println(version)
 		return
 	}
-	if *ui || *uiDir != "" {
-		slog.Warn("the web UI is not ported yet; serving the gateway only")
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx); err != nil {
+	appctx.Install(headless{})
+	if err := run(ctx, *ui, *uiDir); err != nil {
 		fmt.Fprintln(os.Stderr, "aidog-kernel: fatal:", err)
 		os.Exit(1)
 	}
@@ -105,7 +105,7 @@ func loadProxySettings(d *db.DB, dir string) (proxySettings, error) {
 	return old, nil
 }
 
-func run(ctx context.Context) error {
+func run(ctx context.Context, ui bool, uiDir string) error {
 	home, ok := os.LookupEnv("HOME")
 	if !ok {
 		return errors.New("HOME not set")
@@ -126,6 +126,10 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// --ui needs the management API: with the switch off the UI could only answer "disabled".
+	if ui && !mgmt.LoadKernelSettings(d).APIEnabled {
+		return errors.New("--ui needs the management API, which is disabled in settings (enable it in 设置 → API first)")
+	}
 	if !settings.Autostart {
 		slog.Info("proxy autostart disabled in settings, not starting")
 		<-ctx.Done()
@@ -141,6 +145,11 @@ func run(ctx context.Context) error {
 	}
 	gateway := proxy.New(d)
 	defer gateway.Close()
+	if ui {
+		gateway.Admin.UI = webUI(uiDir)
+		// Shells that start the kernel as a child read the address from this line.
+		fmt.Printf("AIDOG_KERNEL_LISTEN=http://127.0.0.1:%d/ui/\n", settings.Port)
+	}
 	server := &http.Server{Handler: gateway, ReadHeaderTimeout: 30 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(lis) }()
