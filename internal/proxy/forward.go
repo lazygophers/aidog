@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"compress/zlib"
 	"context"
@@ -24,6 +25,7 @@ import (
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/middleware"
 	"github.com/lazygophers/aidog/internal/plugin"
+	"github.com/lazygophers/aidog/internal/pluginproto"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -243,11 +245,18 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 	c.extra, c.platformType, c.routeModel, c.codingPlan = p.Extra, p.Type, route.Model, ep.codingPlan
 	c.quotaBase, c.quotaKey = ep.baseURL, apiKey(p)
 	c.log.PlatformID, c.log.ActualModel, c.log.TargetProtocol = p.ID, route.Model, ep.protocol
+	c.plug, c.chat, c.billCode = nil, nil, ""
+	if pe, ok := p.Plugin.(*plugin.PinnedEntry); ok {
+		c.plug, c.billCode = pe, p.Code
+	}
 	started := time.Now()
 	att := router.Attempt{PlatformID: p.ID, PlatformName: p.Name, Ts: started.UnixMilli(), Model: route.Model}
-	if !isWire(ep.protocol) {
+	if !isWire(ep.protocol) && ep.raw == "" {
 		c.log.TargetProtocol = ""
 		att.Error = "invalid target protocol: " + ep.protocol
+		if ep.protocol == "unknown" {
+			att.Error = "invalid target protocol: Unknown"
+		}
 		c.loop.Attempts = append(c.loop.Attempts, att)
 		c.s.routes.SetLastError(p.ID, att.Error)
 		if !last {
@@ -271,12 +280,15 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 	c.syncLog()
 	c.put()
 
-	limits := c.modelLimits(p.Type, route.Model)
+	limits := c.modelLimits(cmp.Or(c.billCode, p.Type), route.Model)
 	capped := c.capRequest(limits)
 	if !c.platformStage(route, att, started) {
 		return false, false
 	}
 	c.restore = nil
+	if c.plug != nil && !ep.passthrough && ep.protocol != c.source && c.pluginRequest(route, att, started, ep, raw) {
+		return false, false
+	}
 	out, target := c.outbound(ep, route.Model, raw, stream, limits, capped)
 	if plugin.PlatformRequest(c.s.d, route.Model, &out) {
 		c.block(plugin.Blocked)
@@ -423,6 +435,14 @@ func normalizeRetryAfter(h http.Header) {
 	h.Del("retry-after")
 }
 
+// failureWire is the protocol whose error codes apply: a plugin platform has only its endpoint's.
+func (c *call) failureWire(p *router.Platform) string {
+	if p.Code != "" {
+		return c.wire
+	}
+	return ""
+}
+
 // thinkingOnly answers 502 when stripping the thinking left nothing to deliver.
 func (c *call) thinkingOnly(resp *http.Response, stop string) {
 	body := jsonString(errorBody(c.source, "api_error", adapter.ThinkingOnly(stop)))
@@ -447,7 +467,7 @@ func (c *call) commit(att router.Attempt) {
 func (c *call) account(row proxylog.Log) {
 	c.loop.Occupancy().Settle(row.InputTokens + row.OutputTokens)
 	tokens, usd, ok := billing.Settle(c.s.d, billing.Settlement{CodingPlan: c.codingPlan, BaseURL: c.quotaBase, APIKey: c.quotaKey, Call: billing.Call{
-		Model: c.routeModel, PlatformType: c.platformType, Extra: c.extra, Usage: usageOf(&row),
+		Model: c.routeModel, PlatformType: cmp.Or(c.billCode, c.platformType), Extra: c.extra, Usage: usageOf(&row),
 		PlatformID: row.PlatformID, CreatedAt: row.CreatedAt, Tools: row.ToolCounts}})
 	if ok {
 		c.s.routes.RecordUsage(row.PlatformID, c.extra, tokens, usd)
@@ -519,6 +539,9 @@ func (c *call) finishBody(resp *http.Response, b []byte) {
 	c.log.InputTokens, c.log.OutputTokens, c.log.CacheTokens = u.in, u.out, u.cache
 	c.log.CacheWriteTokens, c.log.CacheWrite1hTokens = u.cacheWrite, u.cacheWrite1h
 	c.log.ToolCounts = toolCounts(serverTools(obj["usage"]))
+	if c.plug != nil {
+		c.log.FeeState = pluginFeeState(obj, u)
+	}
 	actual := resp.Header.Get("x-magpie-provider")
 	if actual == "" {
 		actual = responseModel(obj)
@@ -530,8 +553,19 @@ func (c *call) finishBody(resp *http.Response, b []byte) {
 	if c.settings.LogUpstreamRequest {
 		c.log.ResponseBody = capped(b, "non-stream")
 	}
+	// A per-request price applies without any usage, which the log writer would not price.
+	if c.plug != nil {
+		c.log.EstCost = c.s.logs.Cost(&c.log)
+	}
 	code := adapterCode(c.platformType, c.wire)
-	if !c.passthrough {
+	if c.chat != nil {
+		converted, done := c.pluginAnswer(b)
+		if !done {
+			return
+		}
+		b = []byte(jsonString(converted))
+		obj, ok = object(converted), true
+	} else if !c.passthrough {
 		c.log.FieldTrace = appendTrace(c.log.FieldTrace, responseDrops(value, c.wire, c.source))
 		fresh, _ := parseValue(b)
 		if converted, done := convert.ResponseRaw(adapter.NormalizeReasoning(code, c.wire, fresh), b, c.wire, c.source, requested); done {
@@ -616,7 +650,12 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 	var head [][]byte
 	var text strings.Builder
 	var ended error
-	for decision := needMore; decision != meaningful; {
+	// A plugin platform's stream is committed at once: the probe does not know its events.
+	decision := needMore
+	if c.plug != nil {
+		decision = meaningful
+	}
+	for decision != meaningful {
 		var k chunk
 		select {
 		case k = <-chunks:
@@ -651,6 +690,9 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 	if !c.passthrough {
 		s.conv = convert.NewStream(c.source, c.log.Model, c.includeUsage)
 	}
+	if c.chat != nil {
+		s.framer = &pluginproto.Framer{}
+	}
 	s.masker = c.mw.Stream(c.scope(c.log.PlatformID))
 	if c.restore != nil {
 		s.coalescer = c.restore.Coalescer()
@@ -678,7 +720,15 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 	flusher := http.NewResponseController(c.w)
 	_ = flusher.Flush()
 
+	// A plugin stream that cannot be converted is cut off.
+	abort := func() {
+		s.done(502)
+		panic(http.ErrAbortHandler)
+	}
 	write := func(b []byte) bool {
+		if s.failed {
+			abort()
+		}
 		if len(b) > 0 && c.restore != nil {
 			b = []byte(c.restore.Frames(string(b)))
 		}
@@ -725,6 +775,9 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 		return false
 	}
 	if !broken {
+		if s.framer != nil && s.framer.Incomplete() {
+			abort()
+		}
 		if write([]byte(s.end())) {
 			s.done(200)
 		}
@@ -805,6 +858,9 @@ type sse struct {
 	dsml      *adapter.DSMLRewriter
 	// saw: the client got content. stopError, filtered: a thinking-only answer became an error.
 	saw, stopError, filtered bool
+	// framer is set while a plugin's parse_sse produces the events.
+	framer                          *pluginproto.Framer
+	stopSeen, stopPublished, failed bool
 }
 
 // keepUpTo appends b while the buffer is under the logged-body limit.
@@ -827,7 +883,10 @@ func (s *sse) feed(b []byte) []byte {
 		s.line = nil
 	}
 	terminated := hasTerminator(string(b))
-	if s.conv != nil {
+	if s.framer != nil {
+		ready = s.convertPlugin(b)
+		terminated = terminated || s.stopSeen
+	} else if s.conv != nil {
 		ready = s.convert(ready)
 	} else {
 		s.usageLines(ready)
@@ -865,7 +924,9 @@ func (s *sse) feed(b []byte) []byte {
 			ready += s.coalescer.Finish()
 		}
 	}
-	if terminated {
+	if s.framer != nil {
+		s.stopPublished = s.stopPublished || s.stopSeen && hasTerminator(ready)
+	} else if terminated {
 		// Logged before the bytes are sent: the client may hang up as soon as it sees the end.
 		s.done(200)
 	}
@@ -950,39 +1011,47 @@ func (s *sse) convert(ready string) string {
 			events = convert.ParseSSERaw(v, []byte(data), s.wire)
 		}
 		for _, e := range events {
-			if e.Type == "server_tool_result" && s.source != convert.Anthropic {
-				for _, b := range e.Blocks {
-					if str(object(b)["type"]) == "server_tool_use" {
-						s.drops = append(s.drops, "drop:resp:"+str(object(b)["name"]))
-					}
-				}
-			}
-			if e.Type == "start" && s.requested != "" {
-				e.Model = s.requested
-			}
-			for _, e := range s.split.Split(e) {
-				if s.disableThinking {
-					switch {
-					case e.Type == "reasoning_delta":
-						continue
-					case e.Type == "delta" && e.Text != "" || e.Type == "tool_delta":
-						s.saw = true
-					case e.Type == "stop" && !s.saw:
-						s.stopError, s.filtered = true, true
-						s.conv.MarkDone()
-						var reason string
-						if e.Finish != nil {
-							reason = *e.Finish
-						}
-						out.WriteString(convert.ErrorFrame(s.source, "api_error", adapter.ThinkingOnly(reason)))
-						continue
-					}
-				}
-				out.WriteString(s.conv.Push(e))
-			}
+			s.render(&out, e)
 		}
 	}
 	return out.String()
+}
+
+// render writes one upstream event as the client's frames.
+func (s *sse) render(out *strings.Builder, e convert.Event) {
+	if e.Type == "server_tool_result" && s.source != convert.Anthropic {
+		for _, b := range e.Blocks {
+			if str(object(b)["type"]) == "server_tool_use" {
+				s.drops = append(s.drops, "drop:resp:"+str(object(b)["name"]))
+			}
+		}
+	}
+	if e.Type == "start" && s.requested != "" {
+		e.Model = s.requested
+	}
+	for _, e := range s.split.Split(e) {
+		if s.disableThinking {
+			switch {
+			case e.Type == "reasoning_delta":
+				continue
+			case e.Type == "delta" && e.Text != "" || e.Type == "tool_delta":
+				s.saw = true
+			case e.Type == "stop" && !s.saw:
+				s.stopError, s.filtered = true, true
+				s.conv.MarkDone()
+				var reason string
+				if e.Finish != nil {
+					reason = *e.Finish
+				}
+				out.WriteString(convert.ErrorFrame(s.source, "api_error", adapter.ThinkingOnly(reason)))
+				continue
+			}
+		}
+		if s.framer != nil && e.Type == "stop" {
+			s.stopSeen = true
+		}
+		out.WriteString(s.conv.Push(e))
+	}
 }
 
 // done writes the terminal row once.
@@ -993,6 +1062,13 @@ func (s *sse) done(status int) {
 	s.flushed = true
 	if s.filtered && status == 200 {
 		status = 502
+	}
+	if s.stopPublished {
+		if s.framer.Incomplete() {
+			status = 502
+		} else if status == 499 {
+			status = 200
+		}
 	}
 	row := s.row
 	row.ActualModel = s.served
@@ -1029,7 +1105,8 @@ func (c *call) nonSuccess(resp *http.Response, att router.Attempt, p *router.Pla
 		att.ErrorRule = class.By
 	}
 	o := c.loop.NonSuccess(att, router.Failure{Status: resp.StatusCode, Body: text, RetryAfter: resp.Header.Get("retry-after"),
-		RuleFinal: class != nil && !class.Retryable}, last)
+		RuleFinal: class != nil && !class.Retryable,
+		Wire:      c.failureWire(p)}, last)
 	if o.Retry {
 		return true
 	}

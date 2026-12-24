@@ -93,6 +93,11 @@ type Platform struct {
 	AutoDisabledUntil, ExpiresAt      int64
 
 	Priority, Weight, Level int
+
+	// Code is the stored platform_type when it is outside the wire vocabulary (Type is then
+	// "unknown", as Rust Protocol::Unknown); Plugin is set when a plugin lets it serve this request.
+	Code   string
+	Plugin any
 }
 
 // Mapping redirects a requested model.

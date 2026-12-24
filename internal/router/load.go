@@ -1,6 +1,7 @@
 package router
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -180,7 +181,9 @@ func readPlatforms(d *db.DB, group int64) ([]Platform, error) {
 			&models, &available, &endpoints, &p.AutoDisabledUntil, &p.ExpiresAt, &p.Priority, &p.Weight, &p.Level); err != nil {
 			return nil, err
 		}
-		p.Type = decodeName(p.Type)
+		if p.Type = decodeName(p.Type); !protocols[p.Type] {
+			p.Code, p.Type = p.Type, "unknown"
+		}
 		if p.APIKey, err = d.DecryptField(key); err != nil {
 			return nil, err
 		}
@@ -234,7 +237,7 @@ func Load(d *db.DB, g Group, kind Kind) (*Inputs, *Fail) {
 	if err != nil {
 		return read(err)
 	}
-	in := &Inputs{platforms: slices.DeleteFunc(ps, func(p Platform) bool { return disabled[p.Type] })}
+	in := &Inputs{platforms: slices.DeleteFunc(ps, func(p Platform) bool { return disabled[cmp.Or(p.Code, p.Type)] })}
 	switch kind {
 	case Decision:
 		in.decisionModels = map[string]map[string]bool{}
@@ -269,6 +272,21 @@ func Load(d *db.DB, g Group, kind Kind) (*Inputs, *Fail) {
 		}
 	}
 	return in, nil
+}
+
+// IsProtocol reports whether name is a wire protocol name Rust's Protocol enum knows.
+func IsProtocol(name string) bool { return protocols[name] }
+
+// admit asks hook about the platforms outside the wire vocabulary.
+func (in *Inputs) admit(hook func(*Platform) any) {
+	if hook == nil {
+		return
+	}
+	for i := range in.platforms {
+		if p := &in.platforms[i]; p.Type == "unknown" && p.Code != "" {
+			p.Plugin = hook(p)
+		}
+	}
 }
 
 // successCounts are the successful requests per platform in the last 24 hours.

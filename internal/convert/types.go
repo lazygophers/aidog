@@ -423,6 +423,9 @@ func (b Block) value() any {
 	return v
 }
 
+// Value is the block's wire JSON.
+func (b Block) Value() any { return b.value() }
+
 // rawType is the type of an unrecognised block.
 func (b Block) rawType() string {
 	if b.Kind != "" {

@@ -158,6 +158,7 @@ func requestHeaders(r *http.Request, custom []string) string {
 func (c *call) passthroughFirst(g group, model string, gate *router.Client) (*router.Platform, *router.Snapshot, *router.Fail) {
 	q := router.Query{Group: g.Group, Model: model, Kind: router.Chat, Settings: router.DefaultSettings()}
 	router.Setting(c.s.d, "scheduling", "settings", &q.Settings)
+	q.Plugin = c.pluginHook()
 	res, fail := c.s.routes.Select(&q, nil)
 	if fail != nil || len(res.Routes) == 0 || res.Routes[0].Platform.Type != "passthrough" {
 		return nil, nil, nil

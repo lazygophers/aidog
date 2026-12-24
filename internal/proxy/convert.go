@@ -11,6 +11,8 @@ import (
 	"github.com/lazygophers/aidog/internal/adapter"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
+	"github.com/lazygophers/aidog/internal/plugin"
+	"github.com/lazygophers/aidog/internal/pluginproto"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -86,6 +88,8 @@ func selectEndpoint(eps []router.Endpoint, source string, allowed func(string) b
 type target struct {
 	protocol, baseURL, clientType string
 	passthrough, codingPlan       bool
+	// raw is the plugin endpoint's protocol outside the wire vocabulary (protocol is "unknown").
+	raw string
 }
 
 func isWire(p string) bool {
@@ -103,6 +107,17 @@ func (c *call) target(p *router.Platform, supported []string) target {
 	if ep != nil && supported != nil && !slices.Contains(supported, ep.Protocol) {
 		if other := selectEndpoint(p.Endpoints, c.source, func(proto string) bool { return slices.Contains(supported, proto) }); other != nil {
 			ep = other
+		}
+	}
+	if p.Type == "unknown" {
+		// Only the client's own protocol, or one the plugin converts both ways.
+		ep = nil
+		if i := slices.IndexFunc(p.Endpoints, func(e router.Endpoint) bool { return e.Protocol == c.source }); i >= 0 {
+			ep = &p.Endpoints[i]
+		} else if pe, ok := p.Plugin.(*plugin.PinnedEntry); ok {
+			if i := pluginproto.CrossEndpoint(pe, p.Endpoints, c.source, c.stream_); i >= 0 {
+				ep = &p.Endpoints[i]
+			}
 		}
 	}
 	want := c.source
@@ -124,7 +139,10 @@ func (c *call) target(p *router.Platform, supported []string) target {
 	}
 	t := target{protocol: p.Type, baseURL: p.BaseURL, clientType: "default"}
 	if ep != nil {
-		t = target{ep.Protocol, ep.BaseURL, ep.ClientType, ep.Protocol == want, ep.CodingPlan}
+		t = target{protocol: ep.Protocol, baseURL: ep.BaseURL, clientType: ep.ClientType, passthrough: ep.Protocol == want, codingPlan: ep.CodingPlan}
+		if p.Type == "unknown" && !isWire(t.protocol) && t.protocol != "unknown" {
+			t.protocol, t.raw = "unknown", t.protocol
+		}
 		if t.clientType == "" {
 			t.clientType = "default"
 		}
@@ -180,6 +198,14 @@ func (c *call) outbound(t target, model string, raw []byte, stream bool, limits 
 			}
 		}
 		path = convert.PassthroughPath(t.protocol, model, c.stream_)
+	} else if c.chat != nil {
+		// A raw protocol's endpoint is already the whole URL.
+		if t.raw == "" {
+			path = convert.PassthroughPath(t.protocol, model, c.stream_)
+		}
+		if body = object(c.chat.converted); body == nil {
+			return jsonBytes(c.chat.converted, len(raw)), joinUpstream(t.baseURL, path)
+		}
 	} else {
 		if !officialAnthropic(t.baseURL) {
 			emulateToolSearchRequest(c.req)
@@ -222,7 +248,9 @@ func (c *call) outbound(t target, model string, raw []byte, stream bool, limits 
 	scope := c.scope(c.log.PlatformID)
 	scope.Model = model
 	changed := t.passthrough && c.mw.Body(body, t.protocol, scope, c.log.RequestHeaders)
-	dropped = fieldPassthrough(body, src, t)
+	if c.chat == nil {
+		dropped = fieldPassthrough(body, src, t)
+	}
 	if !t.passthrough {
 		dropped = append(dropped, c.droppedByTarget(t.protocol)...)
 	}

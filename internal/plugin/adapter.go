@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+
+	"github.com/lazygophers/aidog/internal/jsonerr"
 )
 
 // ioCeiling bounds a conversion's input and output (the former guest memory size).
@@ -45,6 +47,11 @@ func (m *Manager) Pin(code string) (*PinnedEntry, error) {
 		}
 	}
 	return nil, errEntryMissing
+}
+
+// Supports reports whether the contract declares the operation as supported.
+func (p *PinnedEntry) Supports(endpoint, operation, clientFormat string) bool {
+	return ensureSupported(p.Entry.Contract, endpoint, operation, clientFormat) == nil
 }
 
 // Adapter runs the conversion operations of one entry.
@@ -140,7 +147,7 @@ func (a *Adapter) Adapt(endpoint, operation, clientFormat string, input any) (an
 	}
 	v, ok := decodeJSON(out)
 	if !ok {
-		return nil, &adaptError{"Trap", "invalid adapter JSON"}
+		return nil, &adaptError{"Trap", "invalid adapter JSON: " + jsonerr.Serde(out)}
 	}
 	return v, nil
 }

@@ -54,6 +54,8 @@ type Query struct {
 	Client *Client
 	// Tools reports whether a platform type serves the requested tool path (ticket 23).
 	Tools func(platformType string) bool
+	// Plugin returns what lets a plugin platform serve this request, nil when nothing does.
+	Plugin func(*Platform) any
 }
 
 // Result is an ordered candidate list.
@@ -399,7 +401,7 @@ func (sel *selection) filter(members []*member, model, slotModel string, gate []
 	f := filtered{counts: map[string]int{}}
 	s, now := sel.s, sel.now
 	for _, m := range members {
-		if !protocols[m.p.Type] {
+		if !protocols[m.p.Type] && m.p.Plugin == nil {
 			f.drop(m, reasonUnknownProtocol)
 			continue
 		}
@@ -694,6 +696,7 @@ func (s *State) selectCandidates(q *Query, in *Inputs) (*Result, *Fail) {
 		if in, fail = Load(s.d, q.Group, q.Kind); fail != nil {
 			return nil, fail
 		}
+		in.admit(q.Plugin)
 	}
 	sel := &selection{s: s, q: q, in: in, now: s.Now()}
 	var target string
@@ -964,7 +967,7 @@ func (sel *selection) single(m *member, literal bool, name string, mapped bool) 
 	}
 	passthrough := p.Type == "passthrough"
 	switch {
-	case !protocols[p.Type]:
+	case !protocols[p.Type] && p.Plugin == nil:
 		return fail(FailUnknownProtocol, reasonUnknownProtocol)
 	case !sel.supports(m):
 		return fail(q.Kind.noPlatform(), reasonKindUnsupported)

@@ -69,6 +69,7 @@ func (l *Loop) rank() ([]Route, *Fail) {
 		if fail != nil {
 			return nil, fail
 		}
+		in.admit(l.q.Plugin)
 		l.in = in
 	}
 	res, fail := l.s.Select(&l.q, l.in)

@@ -55,6 +55,11 @@ func New(d *db.DB) *Server {
 		if model == "" {
 			model = l.Model
 		}
+		if l.FeeState != "" && !l.IsStream {
+			if m := pluginModel(d, l); m != "" {
+				model = m
+			}
+		}
 		return billing.LogCost(d, billing.Call{Model: model, Usage: usageOf(l), PlatformID: l.PlatformID, CreatedAt: l.CreatedAt, Tools: l.ToolCounts})
 	}
 	return s
@@ -83,7 +88,11 @@ type call struct {
 	// What the call being sent is billed as.
 	platformType, routeModel string
 	codingPlan               bool
-	quotaBase, quotaKey      string // what the attempt used, for the calibration query
+	// plug, billCode and chat are set while the attempt goes to a plugin platform.
+	plug                *plugin.PinnedEntry
+	billCode            string
+	chat                *pluginChat
+	quotaBase, quotaKey string // what the attempt used, for the calibration query
 
 	// req is the parsed client request. source is the client's protocol, wire the upstream's.
 	req                       *convert.Request
@@ -440,6 +449,7 @@ func (c *call) route(g group, body map[string]any, raw []byte, ua string) bool {
 	}
 	q := router.Query{Group: g.Group, Model: model, Kind: router.Chat, Settings: settings, Sticky: g.Key + "|" + session,
 		Body: raw, Client: &router.Client{UA: ua, Code: code, Category: clientCategory(code)}}
+	q.Plugin = c.pluginHook()
 	if settings.CacheAffinity {
 		c.cacheKey = q.Sticky
 	}
