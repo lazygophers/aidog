@@ -1,0 +1,11 @@
+{
+  "command": "api_test_send",
+  "args": {
+    "command": "bad/name",
+    "params": ""
+  },
+  "expect": {
+    "status": 500,
+    "body": "invalid_command"
+  }
+}
