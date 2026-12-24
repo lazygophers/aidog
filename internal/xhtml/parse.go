@@ -58,6 +58,8 @@ type parser struct {
 	// context is the context element when parsing an HTML fragment
 	// (section 12.4).
 	context *Node
+	// maxOE：打开元素栈长度上限，0 表示不限。超过时解析中止并返回 ErrOpenElements。
+	maxOE int
 	// textNodes holds buffers for TextNodes that have had multiple text
 	// tokens coalesced into them.
 	textNodes map[*Node][]byte
@@ -303,6 +305,9 @@ func (p *parser) addChild(n *Node) {
 
 func (p *parser) insertOpenElement(n *Node) {
 	p.oe = append(p.oe, n)
+	if p.maxOE > 0 && len(p.oe) > p.maxOE {
+		panic(ErrOpenElements)
+	}
 }
 
 // shouldFosterParent returns whether the next node to be added should be
@@ -2345,6 +2350,10 @@ func (p *parser) parseCurrentToken() {
 func (p *parser) parse() (err error) {
 	defer func() {
 		if panicErr := recover(); panicErr != nil {
+			if panicErr == ErrOpenElements {
+				err = ErrOpenElements
+				return
+			}
 			err = fmt.Errorf("%s", panicErr)
 		}
 	}()
@@ -2431,6 +2440,17 @@ type ParseOption func(p *parser)
 func ParseOptionEnableScripting(enable bool) ParseOption {
 	return func(p *parser) {
 		p.scripting = enable
+	}
+}
+
+// ErrOpenElements 表示打开元素栈超过 ParseOptionMaxOpenElements 设的上限。
+var ErrOpenElements = errors.New("html: open stack of elements exceeds limit")
+
+// ParseOptionMaxOpenElements 设打开元素栈长度上限：嵌套很深时作用域扫描让解析耗时随深度平方增长，
+// 超限即中止解析并返回 ErrOpenElements。n <= 0 表示不限（默认）。
+func ParseOptionMaxOpenElements(n int) ParseOption {
+	return func(p *parser) {
+		p.maxOE = n
 	}
 }
 

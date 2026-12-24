@@ -77,6 +77,15 @@ func TestFetchDeepPageIsMarkdown(t *testing.T) {
 	}
 }
 
+// 超过 1000 层的页面不转 markdown，改出纯文本（标题不带 "# "）。
+func TestFetchTooDeepPageFallsBackToText(t *testing.T) {
+	u := stub(t, 200, "text/html", strings.Repeat("<div>", 5000)+"<h1>Title A</h1>")
+	text, err := FetchURLText(u+"/deeper", Markdown)
+	if err != nil || text != "Title A" {
+		t.Fatalf("text=%q err=%v", text, err)
+	}
+}
+
 func TestFetchHTMLFormatReturnsRawHTML(t *testing.T) {
 	body := "<html><body><h1>Title A</h1><p>keep <b>tags</b></p></body></html>"
 	u := stub(t, 200, "text/html; charset=utf-8", "  "+body+"\n")

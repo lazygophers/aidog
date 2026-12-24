@@ -3,23 +3,71 @@ package htmd
 
 import (
 	"bytes"
+	"errors"
 	"slices"
 	"strings"
 
 	"github.com/lazygophers/aidog/internal/xhtml"
 )
 
-// Convert 转换整份 HTML 文档，嵌套深度不设上限。
+// MaxDepth 是可转换的元素嵌套层数上限，html、body 各算一层。
+// 更深的页面转换耗时随深度超线性增长（5000 层列表约两分钟），所以直接拒绝，由调用方改出纯文本。
+const MaxDepth = 1000
+
+// maxOpen 是解析阶段打开元素栈的上限，让超深页面在解析中途就停下（解析本身随深度平方变慢）。
+// 栈里的元素基本是一条嵌套链，只有表格里被移到表格前面的元素会让栈比实际层数长几层（按规范推断，未穷举证明），
+// 所以留一倍余量，让不超过 MaxDepth 层的页面不在这里被拒；是否超限最终以 tooDeep 为准。
+const maxOpen = 2 * MaxDepth
+
+// ErrTooDeep 表示文档元素嵌套超过 MaxDepth 层。
+var ErrTooDeep = errors.New("htmd: element nesting exceeds 1000 levels")
+
+// Convert 转换整份 HTML 文档；元素嵌套超过 MaxDepth 层时返回 ErrTooDeep。
 func Convert(src string) (string, error) {
 	// html5ever 丢弃开头的 BOM，xhtml 不丢。
-	doc, err := html.Parse(strings.NewReader(strings.TrimPrefix(src, "\uFEFF")))
+	doc, err := html.ParseWithOptions(strings.NewReader(strings.TrimPrefix(src, "\uFEFF")), html.ParseOptionMaxOpenElements(maxOpen))
+	if errors.Is(err, html.ErrOpenElements) {
+		return "", ErrTooDeep
+	}
 	if err != nil {
 		return "", err
 	}
 	normalize(doc)
+	if tooDeep(doc) {
+		return "", ErrTooDeep
+	}
 	var out []byte
 	walkNode(doc, &out, "", true, false)
 	return strings.Trim(string(out), "\n"), nil
+}
+
+// tooDeep 不递归地求最深元素的层数（自身与元素祖先数之和），超过 MaxDepth 即返回 true。
+func tooDeep(doc *html.Node) bool {
+	d, n := 0, doc
+	for {
+		if n.Type == html.ElementNode {
+			if d++; d > MaxDepth {
+				return true
+			}
+		}
+		if n.FirstChild != nil {
+			n = n.FirstChild
+			continue
+		}
+		for {
+			if n.Type == html.ElementNode {
+				d--
+			}
+			if n == doc {
+				return false
+			}
+			if n.NextSibling != nil {
+				n = n.NextSibling
+				break
+			}
+			n = n.Parent
+		}
+	}
 }
 
 // normalize 把 x/net/html 的树改成 html5ever 的形状：template 内容不算子节点，重名属性只留第一个。
