@@ -1,0 +1,56 @@
+arr = [
+    1,
+    "x",
+    [
+    2,
+    3,
+],
+]
+big = 10000000000000000000000.0
+bs = 'c:\path'
+empty = []
+f = 1
+flag = true
+g = 0.00000025
+"key with space" = "v"
+long = [
+    "aaaaaaaaaa",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "ccccccccccccccccccccccccccccccccccccc",
+]
+mixed = [
+    { a = 1 },
+    2,
+]
+ml = """
+line1
+line2
+"""
+model = '''
+a"b\c
+d'e'''
+q = "it's"
+z = 1
+"é" = "中文 \t tab \u0001"
+
+[a.only]
+sub = 2
+
+[et]
+
+[tbl]
+b = 1
+
+[tbl.a.deep]
+x = "y"
+
+[[tbl.arrt]]
+n = 1
+
+[tbl.arrt.sub]
+q = 1
+
+[[tbl.arrt]]
+n = 2
+
+[tbl.empty]

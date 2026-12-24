@@ -73,6 +73,9 @@ func integer(v any) (int64, bool) {
 	return int64(f), ok && f == math.Trunc(f)
 }
 
+// SerdeFloat is serdeFloat for writers of files other tools read.
+func SerdeFloat(s string) float64 { return serdeFloat(s) }
+
 // serdeFloat parses a JSON number as serde_json does without its float_roundtrip feature:
 // the digits as a u64, then one multiplication or division by a power of ten. Past 2^53 that
 // rounds twice and can differ from strconv by one unit in the last place.

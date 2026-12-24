@@ -1,0 +1,10 @@
+{
+  "command": "preview_statusline_script",
+  "args": {
+    "stored": {}
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `script_type`: invalid type: null, expected a string"
+  }
+}

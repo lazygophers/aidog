@@ -23,6 +23,12 @@ type Preset struct {
 	Config any    `json:"config"`
 }
 
+// OSSSettings is the bundled open-source Claude Code preset as shipped (display name included).
+func OSSSettings() []byte {
+	b, _ := fs.ReadFile(ossPresets, "presets/settings/oss.json")
+	return b
+}
+
 var presetDirs = map[string]string{"claude": "settings", "codex": "codex", "pi": "pi"}
 
 // Presets lists the recommended configurations of a tool.

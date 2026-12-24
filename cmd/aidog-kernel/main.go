@@ -21,6 +21,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/platform"
@@ -124,6 +125,8 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 	if err := platform.Seed(d); err != nil {
 		slog.Warn("registry seed", "error", err)
 	}
+	// Settings files and scripts follow this version from the start (Rust try_sync_settings).
+	go extconf.TrySync(d)
 	if err := proxylog.SweepIncomplete(d); err != nil {
 		slog.Warn("sweep interrupted requests", "error", err)
 	}

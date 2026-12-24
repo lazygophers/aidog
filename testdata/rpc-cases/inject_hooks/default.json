@@ -1,0 +1,11 @@
+{
+  "command": "inject_hooks",
+  "args": {
+    "client": "claude_code",
+    "group": "fx-conv"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

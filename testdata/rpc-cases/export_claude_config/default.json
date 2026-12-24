@@ -1,0 +1,13 @@
+{
+  "command": "export_claude_config",
+  "args": {
+    "port": 19960
+  },
+  "expect": {
+    "status": 200,
+    "body": "masked"
+  },
+  "mask": [
+    "$"
+  ]
+}

@@ -3,6 +3,7 @@ module github.com/lazygophers/aidog
 go 1.27
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/andybalholm/brotli v1.3.0
 	github.com/coder/websocket v1.8.16
 	github.com/danieljoos/wincred v1.2.3

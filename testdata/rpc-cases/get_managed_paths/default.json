@@ -1,0 +1,8 @@
+{
+  "command": "get_managed_paths",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

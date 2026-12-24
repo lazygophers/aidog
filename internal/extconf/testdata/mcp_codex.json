@@ -1,0 +1,50 @@
+[
+ {
+  "name": "empty",
+  "input": "",
+  "set": "[mcp_servers]\n\n[mcp_servers.fx]\ncommand = \"npx\"\nargs = [\"-y\", \"a b\", 'q\"uote', 'back\\slash', \"it's\"]\nenv = { A = \"\"\"\nx\ny\"\"\", B = \"2\" }\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n",
+  "removed": "[mcp_servers]\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n"
+ },
+ {
+  "name": "comments",
+  "input": "a = 1\n\n# about fx\n[mcp_servers.fx] # hdr\ncommand = \"p\"\n\n# env comment\n[mcp_servers.fx.env]\nX = \"1\"\n\n# about tail\n[tail]\nk = 1\n",
+  "set": "a = 1\n\n[mcp_servers.fx]\ncommand = \"npx\"\nargs = [\"-y\", \"a b\", 'q\"uote', 'back\\slash', \"it's\"]\nenv = { A = \"\"\"\nx\ny\"\"\", B = \"2\" }\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n\n# about tail\n[tail]\nk = 1\n",
+  "removed": "a = 1\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n\n# about tail\n[tail]\nk = 1\n"
+ },
+ {
+  "name": "bare",
+  "input": "a = 1",
+  "set": "a = 1\n\n[mcp_servers]\n\n[mcp_servers.fx]\ncommand = \"npx\"\nargs = [\"-y\", \"a b\", 'q\"uote', 'back\\slash', \"it's\"]\nenv = { A = \"\"\"\nx\ny\"\"\", B = \"2\" }\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n",
+  "removed": "a = 1\n\n[mcp_servers]\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n"
+ },
+ {
+  "name": "trailing",
+  "input": "[tail]\nk = 1\n\n\n# end\n",
+  "set": "[tail]\nk = 1\n\n[mcp_servers]\n\n[mcp_servers.fx]\ncommand = \"npx\"\nargs = [\"-y\", \"a b\", 'q\"uote', 'back\\slash', \"it's\"]\nenv = { A = \"\"\"\nx\ny\"\"\", B = \"2\" }\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n\n\n# end\n",
+  "removed": "[tail]\nk = 1\n\n[mcp_servers]\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n\n\n# end\n"
+ },
+ {
+  "name": "dotted",
+  "input": "mcp_servers.fx.command = \"p\"\nz = 1\n",
+  "set": "z = 1\n\n[mcp_servers.fx]\ncommand = \"npx\"\nargs = [\"-y\", \"a b\", 'q\"uote', 'back\\slash', \"it's\"]\nenv = { A = \"\"\"\nx\ny\"\"\", B = \"2\" }\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n",
+  "removed": "z = 1\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n"
+ },
+ {
+  "name": "parent",
+  "input": "# p\n[mcp_servers]\n\n[mcp_servers.b]\ncommand=\"b\"\n[other]\n[mcp_servers.c]\ncommand=\"c\"\n",
+  "set": "# p\n[mcp_servers]\n\n[mcp_servers.b]\ncommand=\"b\"\n[other]\n[mcp_servers.c]\ncommand=\"c\"\n\n[mcp_servers.fx]\ncommand = \"npx\"\nargs = [\"-y\", \"a b\", 'q\"uote', 'back\\slash', \"it's\"]\nenv = { A = \"\"\"\nx\ny\"\"\", B = \"2\" }\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n",
+  "removed": "# p\n[mcp_servers]\n\n[mcp_servers.b]\ncommand=\"b\"\n[other]\n[mcp_servers.c]\ncommand=\"c\"\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n"
+ },
+ {
+  "name": "crlf",
+  "input": "a = 1\r\n# x\r\n[t]\r\nk = 1\r\n",
+  "set": "a = 1\n# x\n[t]\nk = 1\n\n[mcp_servers]\n\n[mcp_servers.fx]\ncommand = \"npx\"\nargs = [\"-y\", \"a b\", 'q\"uote', 'back\\slash', \"it's\"]\nenv = { A = \"\"\"\nx\ny\"\"\", B = \"2\" }\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n",
+  "removed": "a = 1\n# x\n[t]\nk = 1\n\n[mcp_servers]\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n"
+ },
+ {
+  "name": "strings",
+  "input": "a = \"\"\"\n[not.a.header]\n# nope\n\"\"\"\nb = [\n  \"[x]\", # ]\n]\n\n# keep\n[mcp_servers.keep] # k\ncommand = 'k' # c\n\n[[arr]]\nv=1\n",
+  "set": "a = \"\"\"\n[not.a.header]\n# nope\n\"\"\"\nb = [\n  \"[x]\", # ]\n]\n\n# keep\n[mcp_servers.keep] # k\ncommand = 'k' # c\n\n[mcp_servers.fx]\ncommand = \"npx\"\nargs = [\"-y\", \"a b\", 'q\"uote', 'back\\slash', \"it's\"]\nenv = { A = \"\"\"\nx\ny\"\"\", B = \"2\" }\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n\n[[arr]]\nv=1\n",
+  "removed": "a = \"\"\"\n[not.a.header]\n# nope\n\"\"\"\nb = [\n  \"[x]\", # ]\n]\n\n# keep\n[mcp_servers.keep] # k\ncommand = 'k' # c\n\n[mcp_servers.\"h.t p\"]\nurl = \"http://127.0.0.1:1/mcp\"\nhttp_headers = { Authorization = \"Bearer x\", X-Y = \"1\" }\n\n[[arr]]\nv=1\n"
+ }
+]

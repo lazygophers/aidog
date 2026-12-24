@@ -1,0 +1,7 @@
+[
+  {"id": "sa-badge", "type": "agent-badge", "enabled": true, "newline": false, "options": {}},
+  {"id": "sa-name", "type": "custom", "enabled": true, "newline": false, "color": "#4A9EFF", "options": {"expr": ".label // .name // .id // \"?\""}},
+  {"id": "sa-ctx", "type": "context-pct", "enabled": true, "newline": false, "color": "#34C759", "options": {"suffix": "%", "degradeZero": true, "affixPre": "·"}},
+  {"id": "sa-tokens", "type": "context-tokens", "enabled": true, "newline": false, "color": "#BF5AF2", "options": {"mode": "sum", "abbrev": true, "affixPre": "·"}},
+  {"id": "sa-dur", "type": "session-duration", "enabled": true, "newline": false, "color": "#8E8E93", "options": {"format": "human", "affixPre": "·"}}
+]

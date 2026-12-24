@@ -24,6 +24,8 @@ type Command struct {
 	// RestoreArg names the argument whose "***" secrets are filled back from Old(arg).
 	RestoreArg string
 	Old        func(arg any) any
+	// Ordered commands get the request body as json.RawMessage and encode their own reply.
+	Ordered bool
 }
 
 // Error is a command rejection: the status and the JSON reject value.
@@ -74,6 +76,7 @@ func (s *Server) rpc(r *http.Request, name string) response {
 	if err != nil || len(body) > bodyLimit {
 		return response{status: 413}
 	}
+	sent := body
 	args, valid := decodeJSON(body)
 	if valid {
 		s.restore(c, args)
@@ -93,6 +96,9 @@ func (s *Server) rpc(r *http.Request, name string) response {
 		return textResponse(400, parseError+errorPath(body)+jsonerr.Serde(body))
 	}
 	status := 200
+	if c.Ordered {
+		args = json.RawMessage(sent)
+	}
 	out, err := c.Run(args)
 	if err != nil {
 		status, out = 500, err.Error()
@@ -103,7 +109,7 @@ func (s *Server) rpc(r *http.Request, name string) response {
 	}
 	// Through the generic form: keys come out sorted as Rust's Value, and secrets get masked.
 	b, err := encode(out)
-	if v, ok := decodeJSON(b); err == nil && ok {
+	if v, ok := decodeJSON(b); err == nil && ok && !c.Ordered {
 		maskValue(v)
 		b, err = encode(v)
 	}

@@ -1,0 +1,12 @@
+{
+  "command": "codex_config_write",
+  "args": {
+    "value": [
+      1
+    ]
+  },
+  "expect": {
+    "status": 500,
+    "body": "codex config must be a JSON object"
+  }
+}

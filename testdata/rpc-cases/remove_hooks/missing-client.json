@@ -1,0 +1,10 @@
+{
+  "command": "remove_hooks",
+  "args": {
+    "group": "fx-conv"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `client`: invalid type: null, expected a string"
+  }
+}

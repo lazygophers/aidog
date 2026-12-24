@@ -34,7 +34,7 @@ func commands(d *db.DB) []Command {
 	for _, f := range domains {
 		cmds = append(cmds, f(d)...)
 	}
-	return cmds
+	return withSync(d, cmds)
 }
 
 func shellCommands(d *db.DB) []Command {
