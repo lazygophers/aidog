@@ -380,3 +380,6 @@ func tomlDocument(o *Object) (string, error) {
 	err := section(&b, "", o, false)
 	return b.String(), err
 }
+
+// TOMLString writes a string as the Rust toml crates do.
+func TOMLString(s string) string { return tomlString(s) }

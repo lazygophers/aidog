@@ -1,0 +1,87 @@
+{
+  "command": "agent_config_uninstall",
+  "args": {
+    "dryRun": true
+  },
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "detail": "恢复/移除跳过 onboarding 注入",
+        "op": "restore_or_remove",
+        "surface": "claude_env",
+        "target": "hasCompletedOnboarding"
+      },
+      {
+        "detail": "恢复/移除插件 primaryApiKey=any",
+        "op": "restore_or_remove",
+        "surface": "claude_tools",
+        "target": "primaryApiKey"
+      },
+      {
+        "detail": "删除 aidog 分组 settings 文件",
+        "op": "delete_file",
+        "surface": "group_settings",
+        "target": "settings.fx-multi.json"
+      },
+      {
+        "detail": "删除 aidog 分组 settings 文件",
+        "op": "delete_file",
+        "surface": "group_settings",
+        "target": "settings.fx-pass.json"
+      },
+      {
+        "detail": "删除 aidog 分组 settings 文件",
+        "op": "delete_file",
+        "surface": "group_settings",
+        "target": "settings.fx-conv.json"
+      },
+      {
+        "detail": "删除 aidog 生成的 codex 分组 profile",
+        "op": "delete_file",
+        "surface": "codex_profile",
+        "target": "fx-pass.config.toml"
+      },
+      {
+        "detail": "删除 aidog 生成的 codex 分组 profile",
+        "op": "delete_file",
+        "surface": "codex_profile",
+        "target": "fx-multi.config.toml"
+      },
+      {
+        "detail": "删除 aidog 生成的 codex 分组 profile",
+        "op": "delete_file",
+        "surface": "codex_profile",
+        "target": "fx-conv.config.toml"
+      },
+      {
+        "detail": "移除指向 aidog 通知脚本的 notify",
+        "op": "remove",
+        "surface": "codex_notify",
+        "target": "config.toml: notify"
+      },
+      {
+        "detail": "移除 aidog- 前缀 provider 与我们写的 defaultProvider",
+        "op": "remove",
+        "surface": "pi",
+        "target": "models.json / settings.json"
+      },
+      {
+        "detail": "删除 aidog hook 通知脚本",
+        "op": "delete_file",
+        "surface": "hooks",
+        "target": "aidog-notify-complete.py"
+      },
+      {
+        "detail": "删除 aidog hook 通知脚本",
+        "op": "delete_file",
+        "surface": "hooks",
+        "target": "aidog-notify.py"
+      }
+    ]
+  },
+  "mask": [
+    "$[*].target",
+    "$[*].detail"
+  ]
+}

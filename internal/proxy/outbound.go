@@ -357,3 +357,9 @@ func socks5Handshake(c net.Conn, user, pass string, addr []byte, port int) error
 	_, err := io.ReadFull(c, make([]byte, skip+2))
 	return err
 }
+
+// SystemClient is the client of a call that belongs to no platform (build_http_client_system).
+func SystemClient(d *db.DB) *http.Client {
+	s := &Server{d: d, clients: map[string]*http.Client{}}
+	return s.clientFor(nil)
+}

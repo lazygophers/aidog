@@ -1,0 +1,10 @@
+{
+  "command": "subagents_import_preview",
+  "args": {
+    "source": ".aidog/scripts"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

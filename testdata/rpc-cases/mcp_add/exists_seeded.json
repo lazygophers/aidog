@@ -1,0 +1,24 @@
+{
+  "command": "mcp_add",
+  "args": {
+    "payload": {
+      "args": [
+        "-y",
+        "x"
+      ],
+      "command": "npx",
+      "env": {
+        "API_TOKEN": "t",
+        "P": "1"
+      },
+      "headers": {},
+      "name": "fx-mcp",
+      "transport": "stdio",
+      "url": ""
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "mcp server already exists: fx-mcp"
+  }
+}

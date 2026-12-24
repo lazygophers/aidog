@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/aitools"
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/extconf"
@@ -138,7 +139,15 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 	}
 	go func() { _ = plugins.InstallBuiltin(); plugins.StartupTasks() }()
 	// Settings files and scripts follow this version from the start (Rust try_sync_settings).
-	go extconf.TrySync(d)
+	go func() {
+		extconf.TrySync(d)
+		aitools.EnsureCodingDefaults(d)
+	}()
+	go func() {
+		if _, err := aitools.SyncRecommended(d, proxy.SystemClient(d), aitools.RecommendedBases); err != nil {
+			slog.Warn("mcp recommended prefetch", "error", err)
+		}
+	}()
 	if err := proxylog.SweepIncomplete(d); err != nil {
 		slog.Warn("sweep interrupted requests", "error", err)
 	}

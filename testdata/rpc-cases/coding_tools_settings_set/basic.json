@@ -1,0 +1,14 @@
+{
+  "command": "coding_tools_settings_set",
+  "args": {
+    "applyToClaudePlugin": true,
+    "skipClaudeOnboarding": true
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "apply_to_claude_plugin": true,
+      "skip_claude_onboarding": true
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "command": "mcp_add",
+  "args": {
+    "payload": {
+      "args": [
+        "-y",
+        "x"
+      ],
+      "command": "npx",
+      "env": {
+        "API_TOKEN": "t",
+        "P": "1"
+      },
+      "headers": {},
+      "name": "case-tmp",
+      "transport": "stdio",
+      "url": ""
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "args": [
+        "-y",
+        "x"
+      ],
+      "command": "npx",
+      "createdAt": 1798131312164,
+      "description": "",
+      "enabledAgents": [],
+      "env": {
+        "API_TOKEN": "***",
+        "P": "1"
+      },
+      "headers": {},
+      "id": 3,
+      "name": "case-tmp",
+      "transport": "stdio",
+      "updatedAt": 1798131312164,
+      "url": ""
+    }
+  },
+  "mask": [
+    "$.createdAt",
+    "$.updatedAt"
+  ]
+}

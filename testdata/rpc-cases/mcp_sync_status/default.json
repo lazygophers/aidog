@@ -8,5 +8,8 @@
       "lastReconciledAt": null,
       "ok": true
     }
-  }
+  },
+  "mask": [
+    "$.lastReconciledAt"
+  ]
 }

@@ -208,3 +208,6 @@ func PiSettingsWrite(v any) error {
 	_, err = writeIfChanged(p, v)
 	return err
 }
+
+// ClearPi removes every aidog provider and default from pi's files.
+func ClearPi() error { _, err := syncPi(nil, 0, piSettings{}); return err }

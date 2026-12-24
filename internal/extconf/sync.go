@@ -390,3 +390,6 @@ func NotifyHooksFragment(d *db.DB) (any, error) {
 	}
 	return NewObject(), nil
 }
+
+// OSSPreset is the configuration used while none is stored.
+func OSSPreset() any { return ossPreset() }

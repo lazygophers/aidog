@@ -1,0 +1,19 @@
+{
+  "command": "subagents_import",
+  "args": {
+    "agents": [
+      "codex"
+    ],
+    "source": ".aidog/scripts"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "added": [],
+      "conflicts": [],
+      "edited": [],
+      "have": [],
+      "updated": []
+    }
+  }
+}

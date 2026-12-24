@@ -1,0 +1,15 @@
+{
+  "command": "mcp_import_json",
+  "args": {
+    "json": "{\"mcpServers\":{\"fx-mcp\":{\"command\":\"j\"}}}"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "imported": [],
+      "skipped": [
+        "fx-mcp"
+      ]
+    }
+  }
+}

@@ -74,6 +74,13 @@ func setSetting(d *db.DB, scope, key string, v any) error {
 	return err
 }
 
+// ProxyPort lets other packages read the same port.
+func ProxyPort(d *db.DB) (int, error) { return proxyPort(d) }
+
+// GetSetting and PutSetting keep the key order of the stored JSON.
+func GetSetting(d *db.DB, scope, key string) (any, bool)   { return setting(d, scope, key) }
+func PutSetting(d *db.DB, scope, key string, v any) error { return setSetting(d, scope, key, v) }
+
 // proxyPort is load_proxy_settings().port.
 func proxyPort(d *db.DB) (int, error) {
 	raw, ok := router.RawSetting(d, "proxy", "settings")

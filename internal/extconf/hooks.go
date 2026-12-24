@@ -257,3 +257,6 @@ func removeCodexNotify(config *Object) {
 		config.Del("notify")
 	}
 }
+
+// RemoveCodexNotify drops a notify command pointing at an aidog script.
+func RemoveCodexNotify(config *Object) { removeCodexNotify(config) }

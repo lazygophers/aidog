@@ -161,3 +161,6 @@ func removeDefaultProfile() error {
 	}
 	return CodexConfigWrite(config)
 }
+
+// RemoveDefaultCodexProfile takes the aidog provider out of config.toml.
+func RemoveDefaultCodexProfile() error { return removeDefaultProfile() }
