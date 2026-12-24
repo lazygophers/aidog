@@ -279,7 +279,7 @@ func TestHookVerdicts(t *testing.T) {
 			t.Errorf("%s in %s: %+v changed=%v", c.verdict, c.phase, v, changed)
 		}
 	}
-	for _, bad := range []string{`{"action":"rewrite","pointer":"/content","replacement":"ok","x":1}`, `{"action":"block","retryable":true}`, `{"action":"rewrite"}`, `[1]`} {
+	for _, bad := range []string{`{"action":"rewrite","pointer":"/content","replacement":"ok","x":1}`, `{"action":"rewrite"}`, `[1]`} {
 		if _, ok := parseVerdict([]byte(bad)); ok {
 			t.Errorf("accepted %s", bad)
 		}

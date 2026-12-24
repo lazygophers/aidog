@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 )
 
 // Phases a hook can bind to.
@@ -126,20 +127,62 @@ type verdict struct {
 	Retryable   *bool   `json:"retryable"`
 }
 
+// parseVerdict reads a verdict as Rust's serde does (internally tagged, deny_unknown_fields):
+// keys are exact, "action" appears once, rewrite and classify take their own fields and nothing
+// else, and continue and block ignore whatever else they carry.
 func parseVerdict(b []byte) (v verdict, ok bool) {
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	if !json.Valid(b) || d.Decode(&v) != nil {
+	if !utf8.Valid(b) || !json.Valid(b) {
 		return v, false
 	}
-	rewrite, classify := v.Pointer != nil || v.Replacement != nil, v.Retryable != nil
+	d := json.NewDecoder(bytes.NewReader(b))
+	if t, _ := d.Token(); t != json.Delim('{') {
+		return sequenceVerdict(b)
+	}
+	fields, repeated := map[string]json.RawMessage{}, map[string]bool{}
+	for d.More() {
+		key, err := d.Token()
+		var value json.RawMessage
+		if err != nil || d.Decode(&value) != nil {
+			return v, false
+		}
+		name := key.(string)
+		repeated[name] = fields[name] != nil
+		fields[name] = value
+	}
+	read := func(name string, into any) bool {
+		raw := fields[name]
+		return raw != nil && !repeated[name] && string(raw) != "null" && json.Unmarshal(raw, into) == nil
+	}
+	if !read("action", &v.Action) {
+		return v, false
+	}
 	switch v.Action {
 	case "continue", "block":
-		return v, !rewrite && !classify
+		return v, true
 	case "rewrite":
-		return v, v.Pointer != nil && v.Replacement != nil && !classify
+		return v, len(fields) == 3 && read("pointer", &v.Pointer) && read("replacement", &v.Replacement)
 	case "classify":
-		return v, classify && !rewrite
+		return v, len(fields) == 2 && read("retryable", &v.Retryable)
+	}
+	return v, false
+}
+
+// sequenceVerdict is the positional form serde also reads: the tag, then the fields in order.
+func sequenceVerdict(b []byte) (v verdict, ok bool) {
+	var items []json.RawMessage
+	if json.Unmarshal(b, &items) != nil || len(items) == 0 || json.Unmarshal(items[0], &v.Action) != nil {
+		return v, false
+	}
+	read := func(i int, into any) bool {
+		return string(items[i]) != "null" && json.Unmarshal(items[i], into) == nil
+	}
+	switch v.Action {
+	case "continue", "block":
+		return v, len(items) == 1
+	case "rewrite":
+		return v, len(items) == 3 && read(1, &v.Pointer) && read(2, &v.Replacement)
+	case "classify":
+		return v, len(items) == 2 && read(1, &v.Retryable)
 	}
 	return v, false
 }
@@ -169,7 +212,7 @@ func rewriteText(body any, pointer, replacement string) bool {
 			body = next
 		case []any:
 			n, err := strconv.Atoi(step)
-			if err != nil || n < 0 || n >= len(node) || last || len(step) > 1 && step[0] == '0' {
+			if err != nil || step[0] == '+' || step[0] == '-' || n >= len(node) || last || len(step) > 1 && step[0] == '0' {
 				return false
 			}
 			body = node[n]
