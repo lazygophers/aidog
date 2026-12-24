@@ -1,0 +1,12 @@
+{
+  "command": "client_usage_session_detail",
+  "args": {
+    "clientCode": "claude_code",
+    "part": "interactions",
+    "sessionId": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "Transcript reading requires both client usage and transcript consent"
+  }
+}

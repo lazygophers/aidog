@@ -1,0 +1,10 @@
+{
+  "command": "client_usage_transcript_consent_set",
+  "args": {
+    "enabled": "x"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `enabled`: invalid type: string \"x\", expected a boolean"
+  }
+}

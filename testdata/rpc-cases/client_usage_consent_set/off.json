@@ -1,0 +1,13 @@
+{
+  "command": "client_usage_consent_set",
+  "args": {
+    "consent": {
+      "asked": false,
+      "enabled": {}
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

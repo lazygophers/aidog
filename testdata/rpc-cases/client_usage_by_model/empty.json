@@ -1,0 +1,12 @@
+{
+  "command": "client_usage_by_model",
+  "args": {
+    "clientCode": "codex",
+    "fromMs": 0,
+    "toMs": 9999999999999
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

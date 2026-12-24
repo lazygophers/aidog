@@ -1,0 +1,14 @@
+{
+  "command": "client_usage_consent_set",
+  "args": {
+    "consent": {
+      "enabled": {
+        "codex": 1
+      }
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `consent`: invalid type: integer `1`, expected a boolean"
+  }
+}

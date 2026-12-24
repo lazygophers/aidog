@@ -1,0 +1,10 @@
+{
+  "command": "client_usage_transcript_consent_set",
+  "args": {
+    "enabled": false
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

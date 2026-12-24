@@ -1,0 +1,10 @@
+{
+  "command": "client_usage_retention_set",
+  "args": {
+    "days": -1
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `days`: invalid value: integer `-1`, expected u32"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "command": "client_usage_session_detail",
+  "args": {
+    "clientCode": "claude_code",
+    "sessionId": "nope"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "agents": [],
+      "interactions": [],
+      "modelChain": [],
+      "points": []
+    }
+  }
+}

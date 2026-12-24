@@ -1,0 +1,263 @@
+package clientusage
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"sync"
+
+	"github.com/lazygophers/aidog/internal/billing"
+	"github.com/lazygophers/aidog/internal/db"
+)
+
+// ImportState is the in-memory progress; the durable one is client_file_progress.
+type ImportState struct {
+	Running       bool   `json:"running"`
+	ClientCode    string `json:"clientCode"`
+	StartedAtMs   int64  `json:"startedAtMs"`
+	FilesTotal    int64  `json:"filesTotal"`
+	FilesDone     int64  `json:"filesDone"`
+	CallsImported int64  `json:"callsImported"`
+	ParseErrors   int64  `json:"parseErrors"`
+	FinishedAtMs  int64  `json:"finishedAtMs"`
+	Error         string `json:"error"`
+}
+
+var (
+	stateMu sync.Mutex
+	state   ImportState
+)
+
+func snapshot() ImportState {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	return state
+}
+
+func update(f func(*ImportState)) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	f(&state)
+}
+
+// cost prices a call at the official rates; nil means the model has no price.
+func cost(d *db.DB, platform string, u usage) *float64 {
+	if u.model == "" {
+		return nil
+	}
+	doc := billing.Entry(d, platform, u.model).Doc
+	if doc == nil {
+		return nil
+	}
+	p := billing.ResolveFrom(doc, false, 0, 0, u.input, u.at)
+	if p.Source == "fallback" {
+		return nil
+	}
+	v := float64(u.input)*p.Input + float64(u.output)*p.Output + float64(u.cacheRead)*p.CacheRead + float64(u.cacheWrite)*p.CacheWrite
+	return &v
+}
+
+// insertCalls skips the (file, position) pairs already stored.
+func insertCalls(d *db.DB, code, path string, entries []usage) (n int64, err error) {
+	costs := make([]*float64, len(entries))
+	for i, u := range entries {
+		costs[i] = cost(d, adapters[code].billing, u)
+	}
+	for start := 0; start < len(entries); start += 500 {
+		tx, err := d.ClientUsage.Write.Begin()
+		if err != nil {
+			return n, fmt.Errorf("insert client_call: %w", err)
+		}
+		added := int64(0)
+		for i := start; i < min(start+500, len(entries)); i++ {
+			u := entries[i]
+			if u.at == 0 {
+				u.at = nowMs()
+			}
+			var r sql.Result
+			r, err = tx.Exec(`INSERT INTO client_call (client_code, session_id, is_sidechain, call_time_ms, model, input_tokens,
+				output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, cost, source_file_id, file_pos)
+				VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(source_file_id, file_pos) DO NOTHING`,
+				code, u.session, u.sidechain, u.at, u.model, u.input, u.output, u.cacheRead, u.cacheWrite, u.reasoning, costs[i], path, u.pos)
+			if err != nil {
+				tx.Rollback()
+				return n, fmt.Errorf("insert client_call: %w", err)
+			}
+			k, _ := r.RowsAffected()
+			added += k
+		}
+		if err := tx.Commit(); err != nil {
+			return n, fmt.Errorf("insert client_call: %w", err)
+		}
+		n += added
+	}
+	return n, nil
+}
+
+// scanFile reads one file from where prog left it, stores the calls and moves the progress;
+// a shrunk or rewritten file is read again from the start.
+func scanFile(d *db.DB, code, path string, prog *progress, root string) (int64, error) {
+	a, ok := adapters[code]
+	if !ok {
+		return 0, fmt.Errorf("unknown client: %s", code)
+	}
+	if prog != nil {
+		info, statErr := os.Stat(path)
+		var reset bool
+		if a.scan == nil {
+			if statErr == nil && prog.size == info.Size() && prog.mtime == info.ModTime().UnixMilli() {
+				return 0, nil
+			}
+			reset = true
+		} else {
+			reset = statErr == nil && (info.Size() < prog.offset || info.ModTime().UnixMilli() < prog.mtime)
+		}
+		if reset {
+			if err := deleteFile(d, code, path); err != nil {
+				return 0, err
+			}
+			prog = nil
+		}
+	}
+	var s scan
+	var sessions []session
+	next := progress{client: code, path: path}
+	if a.scan == nil {
+		var oc ocScan
+		var err error
+		if ext := path[max(len(path)-3, 0):]; ext == ".db" {
+			oc, err = scanDB(path)
+		} else {
+			oc, err = scanStore(path, root)
+		}
+		if err != nil {
+			return 0, err
+		}
+		s, sessions = oc.scan, oc.sessions
+		for i := range sessions {
+			sessions[i].title = truncateName(sessions[i].title, 60)
+		}
+		s.offset = s.size
+	} else {
+		var from progress
+		if prog != nil {
+			from = *prog
+		}
+		var err error
+		s, err = a.scan(path, from.offset, from.lastID, root)
+		if errors.Is(err, errTruncated) {
+			if err := deleteFile(d, code, path); err != nil {
+				return 0, err
+			}
+			s, err = a.scan(path, 0, "", root)
+		}
+		if errors.Is(err, errTruncated) {
+			return 0, fmt.Errorf("scan %s: %w", path, err)
+		}
+		if err != nil {
+			return 0, fmt.Errorf("scan %s: %s", path, ioError(err))
+		}
+		next.lastID = s.lastID
+		s.parseErrors += from.parseErrors
+		if s.sessionID != "" {
+			title := s.title
+			if title == "" {
+				title = s.prompt
+			}
+			sessions = []session{{s.sessionID, title, s.workdir, s.first, s.last}}
+		}
+	}
+	n, err := insertCalls(d, code, path, s.entries)
+	if err != nil {
+		return 0, err
+	}
+	for _, se := range sessions {
+		if err := upsertSession(d, code, se); err != nil {
+			return 0, err
+		}
+	}
+	next.size, next.mtime, next.offset, next.parseErrors = s.size, s.mtime, s.offset, s.parseErrors
+	return n, upsertProgress(d, next)
+}
+
+// runImport imports the given clients. onlyKnown (startup) reads only files with progress.
+func runImport(d *db.DB, clients []string, onlyKnown bool) error {
+	consent := LoadConsent(d)
+	for _, code := range clients {
+		// The gate: a switched off client is not even listed.
+		a, ok := adapters[code]
+		if !ok || !consent.Enabled[code] {
+			continue
+		}
+		root, ok := a.root()
+		if !ok {
+			continue
+		}
+		known, err := listProgress(d, code)
+		if err != nil {
+			return err
+		}
+		byPath := map[string]*progress{}
+		for i := range known {
+			byPath[known[i].path] = &known[i]
+		}
+		var paths []string
+		if onlyKnown && a.scan != nil {
+			for _, p := range known {
+				paths = append(paths, p.path)
+			}
+		} else {
+			for _, p := range files(code, root) {
+				if !onlyKnown || byPath[p] != nil {
+					paths = append(paths, p)
+				}
+			}
+		}
+		update(func(s *ImportState) {
+			*s = ImportState{Running: true, ClientCode: code, StartedAtMs: nowMs(), FilesTotal: int64(len(paths))}
+		})
+		imported := int64(0)
+		for _, p := range paths {
+			n, err := scanFile(d, code, p, byPath[p], root)
+			imported += n
+			update(func(s *ImportState) {
+				s.FilesDone++
+				s.CallsImported += n
+				if err != nil {
+					s.Error = err.Error()
+				}
+			})
+		}
+		finished := nowMs()
+		update(func(s *ImportState) { s.Running, s.FinishedAtMs = false, finished })
+		if err := write(d, "upsert client_import_state", `INSERT INTO client_import_state (client_code, finished_at_ms, calls_imported) VALUES (?1, ?2, ?3)
+			ON CONFLICT(client_code) DO UPDATE SET finished_at_ms = excluded.finished_at_ms, calls_imported = excluded.calls_imported`,
+			code, finished, imported); err != nil {
+			slog.Warn("persist client import state failed", "client", code, "error", err)
+		}
+	}
+	return nil
+}
+
+func enabled(d *db.DB) (out []string) {
+	c := LoadConsent(d)
+	for _, code := range codes {
+		if c.Enabled[code] {
+			out = append(out, code)
+		}
+	}
+	return out
+}
+
+// Refresh clears the progress display and reads new files and appended data in the background.
+func Refresh(d *db.DB) ImportState {
+	update(func(s *ImportState) { *s = ImportState{} })
+	go func() {
+		if err := runImport(d, enabled(d), false); err != nil {
+			slog.Warn("client usage refresh failed", "error", err)
+		}
+	}()
+	return ImportState{}
+}

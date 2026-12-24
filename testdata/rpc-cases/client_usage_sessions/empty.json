@@ -1,0 +1,12 @@
+{
+  "command": "client_usage_sessions",
+  "args": {
+    "fromMs": 0,
+    "limit": 5,
+    "toMs": 9999999999999
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

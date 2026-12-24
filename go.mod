@@ -9,6 +9,7 @@ require (
 	github.com/danieljoos/wincred v1.2.3
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/dop251/goja v0.0.0-20261220122146-9812e7653544
+	github.com/fsnotify/fsnotify v1.10.1
 	github.com/klauspost/compress v1.21.0
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/pkoukk/tiktoken-go v0.1.8

@@ -148,6 +148,9 @@ func deleteBefore(h *sql.DB, table, column string, secs int64, vacuum bool) erro
 	return err
 }
 
+// CleanupClientUsage is one cleanup of client_usage.db with n days kept (0 = skip).
+func CleanupClientUsage(d *db.DB, n uint32) error { return cleanupClientUsage(d, n) }
+
 func cleanupClientUsage(d *db.DB, n uint32) error {
 	if n == 0 {
 		return nil
