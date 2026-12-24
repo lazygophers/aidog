@@ -460,7 +460,7 @@ func compareForward(reqs []harness.Request, s [2]sideResult) int {
 	for i := 0; i < len(s[0].up) && i < len(s[1].up); i++ {
 		a, b := s[0].up[i], s[1].up[i]
 		eq(fmt.Sprintf("upstream %d line", i), a.Line, b.Line)
-		eq(fmt.Sprintf("upstream %d headers", i), strings.Join(a.Headers, " | "), strings.Join(b.Headers, " | "))
+		eq(fmt.Sprintf("upstream %d headers", i), wsKey.ReplaceAllString(strings.Join(a.Headers, " | "), "sec-websocket-key: <KEY>"), wsKey.ReplaceAllString(strings.Join(b.Headers, " | "), "sec-websocket-key: <KEY>"))
 		eq(fmt.Sprintf("upstream %d body (JSON)", i), canon(a.Body), canon(b.Body))
 	}
 	for i := range reqs {
@@ -523,7 +523,10 @@ var (
 	// ids of answers the gateway makes itself (web tool takeover)
 	selfIDs = regexp.MustCompile(`\b(srvtoolu|msg)_[0-9a-f]{32}\b`)
 	// clock values of web tool answers and of tool_log.engines
-	webClock = regexp.MustCompile(`(latency_ms\\?":|retrieved_at\\?":\\?")[0-9TZ:-]+`)
+	webClock  = regexp.MustCompile(`(latency_ms\\?":|retrieved_at\\?":\\?")[0-9TZ:-]+`)
+	mockIDs   = regexp.MustCompile(`\bmock-[0-9a-f]{32}\b`)
+	createdAt = regexp.MustCompile(`"created":1\d{9}\b`)
+	wsKey     = regexp.MustCompile(`sec-websocket-key: [A-Za-z0-9+/=]+`)
 	// transport error text of an https fetch (reqwest vs Go net wording is an allowed difference)
 	lengthRe     = regexp.MustCompile(`content-length: \d+`)
 	transportErr = regexp.MustCompile(`request: (error sending request for url \(https://[^)]*\)|Get \\?"https://[^"\\]*\\?": Forbidden)`)
@@ -537,6 +540,9 @@ func stable(s string) string {
 	s = selfIDs.ReplaceAllString(s, "${1}_<ID>")
 	s = webClock.ReplaceAllString(s, "${1}0")
 	s = transportErr.ReplaceAllString(s, "request: <transport error>")
+	s = mockIDs.ReplaceAllString(s, "mock-<ID>")
+	s = createdAt.ReplaceAllString(s, `"created":0`)
+	s = wsKey.ReplaceAllString(s, "sec-websocket-key: <KEY>")
 	return cacheUUID.ReplaceAllString(s, "$1-<ID>")
 }
 

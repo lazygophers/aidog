@@ -111,8 +111,13 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 	params := object(msg["params"])
 	id, hasID := msg["id"]
 	if msg["method"] == "tools/call" && params["name"] == "generate_image" {
-		// shortcut: image generation through the group's image chain is not ported yet (image ticket).
-		result := `{"content":[{"type":"text","text":"generate_image is not available yet"}],"isError":true}`
+		result := `{"content":[{"type":"text","text":`
+		text, err := s.generateImage(g, r, object(params["arguments"]))
+		if err != nil {
+			result += jsonString(err.Error()) + `}],"isError":true}`
+		} else {
+			result += jsonString(text) + `}]}`
+		}
 		writeJSON(w, 200, `{"jsonrpc":"2.0","id":`+jsonString(id)+`,"result":`+result+`}`)
 		return
 	}

@@ -110,6 +110,10 @@ type call struct {
 	groupName string
 	// noEval: the routing snapshot carries no eval_ms (aux_model.rs records the selection as is).
 	noEval bool
+	// toolsCall: a standalone search request.
+	toolsCall bool
+	// image: the attempt is an image request, whose failed row states how complete its fee is.
+	image bool
 	// webTool is the server web tool of an anthropic request the gateway may run itself.
 	webTool *webTool
 	// slot: this request holds one of Server.cpu.
@@ -233,7 +237,16 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Header.Del("x-aidog-group")
 
-	raw, err := readBody(w, r)
+	if isWebSocket(r) {
+		c.webSocket(cands, groupHint)
+		return
+	}
+
+	limit := int64(maxRequestBody)
+	if strings.HasSuffix(strings.TrimRight(path, "/"), imageEditSpec.apiPath) {
+		limit = maxImageEditBody
+	}
+	raw, err := readBody(w, r, limit)
 	r.Body = http.NoBody
 	c.raw = raw
 	if err != nil {
@@ -299,13 +312,18 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	if protocolSubendpoint(path) && c.tryPassthrough(g, c.log.Model, gate) {
 		return
 	}
+	if isResponsesSub(path) {
+		c.responsesSub(g, raw)
+		return
+	}
 	if isCountTokens(path) {
 		c.free()
 		c.countTokens(g, raw)
 		return
 	}
-	if otherEndpoint(r.Method, path) {
-		c.fail(501, "endpoint not ported yet", "endpoint not ported yet: "+path)
+	if isDecision(path) {
+		c.free()
+		c.decision(g, raw)
 		return
 	}
 	if isEmbedding(path) {
@@ -316,6 +334,24 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	if isRerank(path) {
 		c.free()
 		c.aux(g, raw, &rerankSpec)
+		return
+	}
+	if isImageVariation(path) {
+		c.log.SourceProtocol = sourceProtocol(path)
+		c.log.BlockedBy, c.log.BlockedReason = "router", "image_variations_unsupported"
+		msg := c.tr("variations")
+		c.log.UserResponseBody, c.log.UserResponseHeaders = msg, `{"content-type":"text/plain"}`
+		c.reject(400, msg)
+		return
+	}
+	if spec := mediaSpec(path); spec != nil {
+		c.free()
+		c.aux(g, raw, spec)
+		return
+	}
+	if declared := s.toolsEndpoints(); isToolsPath(declared, path) {
+		c.free()
+		c.tools(g, raw, declared)
 		return
 	}
 	c.source = sourceProtocol(path)
@@ -368,22 +404,6 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// otherEndpoint reports the endpoints that are not chat.
-func otherEndpoint(method, path string) bool {
-	p := strings.TrimRight(path, "/")
-	if method == http.MethodGet && (p == "" || p == "/proxy") {
-		return true
-	}
-	for _, s := range []string{"/systemone", "/images/generations", "/images/edits",
-		"/images/variations", "/audio/speech", "/audio/transcriptions", "/audio/translations"} {
-		if strings.HasSuffix(p, s) {
-			return true
-		}
-	}
-	i := strings.Index(path, "/v1/")
-	return i >= 0 && strings.HasPrefix(strings.TrimRight(path[i:], "/"), "/v1/responses/")
-}
-
 const autoReviewPrompt = "You are a security monitor for autonomous AI coding agents"
 
 // isAutoModeReview spots Claude Code's auto mode safety check, which goes to the haiku slot.
@@ -434,6 +454,11 @@ func (c *call) route(g group, body map[string]any, raw []byte, ua string) bool {
 		c.log.Routing = res.Routing.JSON()
 		c.passthroughPlatform(&p)
 		return false
+	} else if p.Type == "mock" {
+		// Answered locally from the first candidate: no upstream, no retry.
+		c.log.Routing = res.Routing.JSON()
+		c.mock(&res.Routes[0])
+		return false
 	}
 	c.loop = c.s.routes.NewLoop(q, c.log.Model, res)
 	c.loop.BeforeWait = c.free
@@ -480,6 +505,25 @@ func (c *call) routeFail(f *router.Fail) {
 	case f.NoPlatform():
 		blocked(reason)
 		status = 404
+		switch reason {
+		case "no_decision_platform":
+			msg = "分组内没有可用的决策平台：请为平台配置 jev 决策模型槽位，或接入带 decision 能力模型的平台"
+		case "no_chat_platform":
+			msg = "分组内没有可用的聊天平台：平台仅支持决策请求，或模型不支持此类请求"
+		case "no_tools_platform":
+			msg = "分组内没有可用的搜索平台：组内平台未声明该搜索端点"
+		case "no_image_platform":
+			c.log.ResponseBody = "route error: " + reason
+			c.finish(status)
+			c.reply(status, "text/plain; charset=utf-8", c.tr("route")+": "+c.tr("noImage"))
+			return
+		}
+		if msg != reason {
+			c.log.ResponseBody = msg
+			c.finish(status)
+			c.reply(status, "text/plain; charset=utf-8", c.tr("route")+": "+msg)
+			return
+		}
 	case reason == router.FailGroupNoPlatforms:
 		status = 501
 	case reason == router.FailCensorshipBlocked:
@@ -488,6 +532,11 @@ func (c *call) routeFail(f *router.Fail) {
 		status = 503
 	}
 	c.log.ResponseBody = "route error: " + msg
+	// The non-chat endpoints word the remaining reasons once more (decision.rs::route_fail_response).
+	if c.noEval && (status == 501 || status == 451 || reason == router.FailManuallyDisabled || reason == router.FailNoAvailable) {
+		msg = "route error: " + msg
+		c.log.ResponseBody = msg
+	}
 	c.finish(status)
 	c.retryAfter(status)
 	c.reply(status, "text/plain; charset=utf-8", c.tr("route")+": "+msg)

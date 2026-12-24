@@ -198,6 +198,9 @@ func (c *call) syncLog() {
 	c.log.Attempts = "[]"
 	if len(c.loop.Attempts) > 0 {
 		c.log.Attempts = jsonString(c.loop.Attempts)
+		if c.toolsCall { // Rust records the empty model of a search call
+			c.log.Attempts = strings.ReplaceAll(c.log.Attempts, `,"ts":`, `,"model":"","ts":`)
+		}
 	}
 	c.log.RetryCount = router.RetryCount(c.loop.Attempts)
 	c.log.BlockedBy, c.log.BlockedReason = "", c.loop.Blocked
@@ -1051,6 +1054,9 @@ func (c *call) nonSuccess(resp *http.Response, att router.Attempt, p *router.Pla
 	c.syncLog()
 	c.log.ResponseBody, c.log.UserResponseBody = text, shown
 	c.log.UserResponseHeaders = logHeaders(h, false)
+	if c.image {
+		c.setFeeState(failureFeeState(c.log.InputTokens, c.log.OutputTokens))
+	}
 	c.finish(status)
 	c.send(h, status, b)
 	return false

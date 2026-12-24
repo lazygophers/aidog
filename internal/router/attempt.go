@@ -299,7 +299,7 @@ func (l *Loop) NonSuccess(a Attempt, f Failure, last bool) Outcome {
 	}
 	f.CodeMeaning = CodeMeaning(l.s.d, f.Wire, f.Body)
 	th := l.thresholds()
-	v := judge(f, judgeCtx{healthAware: th.healthAware, hasNextModel: l.HasNextModel(last), last: last, ruleNonRetryable: f.RuleFinal, now: l.s.Now()})
+	v := judge(f, judgeCtx{healthAware: th.healthAware, hasNextModel: l.HasNextModel(last), last: last, ruleNonRetryable: f.RuleFinal, image: l.q.Kind == Image, now: l.s.Now()})
 	if l.HasNextModel(last) && v.next != switchModel {
 		if v.class == classService {
 			a.ChainStop = "service"

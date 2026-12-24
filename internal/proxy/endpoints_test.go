@@ -126,7 +126,7 @@ func TestRerankCountsSearchUnits(t *testing.T) {
 	if n, _ := rerankUsage(map[string]any{"meta": map[string]any{"tokens": map[string]any{"input_tokens": json.Number("5")}}}); n != 5 {
 		t.Errorf("siliconflow usage %d", n)
 	}
-	if n := rerankSpec.units(map[string]any{}); n != 1 {
+	if n := rerankSpec.units(nil, map[string]any{}); n != 1 {
 		t.Errorf("default units %d", n)
 	}
 }

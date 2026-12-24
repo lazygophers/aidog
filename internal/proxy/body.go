@@ -294,9 +294,9 @@ func bodyText(b []byte, replacement string) string {
 
 // readBody is io.ReadAll of the body capped at maxRequestBody, sized by Content-Length up front
 // so a large body is not copied while the buffer doubles.
-func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
-	body := http.MaxBytesReader(w, r.Body, maxRequestBody)
-	if r.ContentLength <= 0 || r.ContentLength > maxRequestBody {
+func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
+	body := http.MaxBytesReader(w, r.Body, limit)
+	if r.ContentLength <= 0 || r.ContentLength > limit {
 		return io.ReadAll(body)
 	}
 	buf := bytes.NewBuffer(make([]byte, 0, r.ContentLength+bytes.MinRead))

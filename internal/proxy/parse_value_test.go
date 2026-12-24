@@ -200,7 +200,7 @@ func TestReadBodyAsReadAll(t *testing.T) {
 	for _, n := range []int{0, 3, 5000, maxRequestBody, maxRequestBody + 1} {
 		body := strings.Repeat("x", n)
 		r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
-		got, err := readBody(httptest.NewRecorder(), r)
+		got, err := readBody(httptest.NewRecorder(), r, maxRequestBody)
 		r2 := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		want, werr := io.ReadAll(http.MaxBytesReader(httptest.NewRecorder(), r2.Body, maxRequestBody))
 		if string(got) != string(want) || (err == nil) != (werr == nil) {

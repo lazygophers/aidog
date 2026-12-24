@@ -50,6 +50,7 @@ func main() {
 	billing := flag.Bool("billing", false, "price, est_cost and estimate comparison (uses -a -b -port-a -mock-port)")
 	middlewareMode := flag.Bool("middleware", false, "rules, redaction and platform adapter comparison (uses -a -b -port-a -mock-port)")
 	endpointsMode := flag.Bool("endpoints", false, "non-chat endpoints, local endpoints and outbound proxy comparison (uses -a -b -port-a -mock-port)")
+	subMode := flag.Bool("subendpoints", false, "gateway sub-endpoint comparison (uses -a -b -port-a -mock-port)")
 	mgmtMode := flag.Bool("mgmt", false, "management interface comparison (uses -a -b -port-a -port-b)")
 	dump := flag.String("dump", "", "-forward: write everything captured to this file")
 	logUser := flag.Bool("log-user", true, "-forward: log_user_request")
@@ -73,6 +74,9 @@ func main() {
 					restartAfter: func(name string) bool { return len(before[name]) > 0 },
 					extra:        func() []string { return append(px.take(), web.take()...) }})
 		}
+	} else if *subMode {
+		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, subendpointsRequests(), subendpointsSeed,
+			&capture{reply: subendpointsReply, prepare: subendpointsData(*mockPort)})
 	} else if *middlewareMode {
 		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, middlewareRequests(), middlewareSeed,
 			&capture{reply: middlewareReply, prepare: middlewareData, queries: middlewareQueries})
