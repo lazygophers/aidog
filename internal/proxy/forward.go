@@ -171,6 +171,7 @@ func (c *call) forward(g group, raw []byte, stream bool) {
 		}
 		// The gateway runs the web tool itself unless the platform is Anthropic's own.
 		if c.webTool != nil && !officialAnthropic(route.Platform.BaseURL) && c.s.workbenchEnabled("tools") {
+			c.free()
 			c.webTakeover(&route.Platform)
 			return
 		}
@@ -296,6 +297,7 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 		}
 		req.ContentLength = int64(len(out))
 		req.Header = h
+		c.free()
 		return c.s.clientFor(&p.Extra).Do(req)
 	}
 	var resp *http.Response
@@ -660,8 +662,9 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 		c.w.Header()[k] = v
 	}
 	c.w.WriteHeader(200)
-	// The answer is committed: no attempt follows that would rebuild the body from it.
-	c.pristine = nil
+	// The answer is committed: no attempt follows that would rebuild the body from it, so the parsed
+	// request goes now instead of living as long as the stream (about half the memory of a large request).
+	c.pristine, c.req, c.body = nil, nil, nil
 	flusher := http.NewResponseController(c.w)
 	_ = flusher.Flush()
 

@@ -102,6 +102,7 @@ func (c *call) countTokens(g group, raw []byte) {
 		req.ContentLength = int64(len(out))
 		req.Header = http.Header{"Content-Type": {"application/json"}, "X-Api-Key": {p.APIKey}, "Anthropic-Version": {"2023-06-01"},
 			"Accept": {"*/*"}, "Accept-Encoding": {acceptEncoding}, "User-Agent": {""}}
+		c.free()
 		if resp, err = c.s.clientFor(&p.Extra).Do(req); err == nil {
 			defer resp.Body.Close()
 			err = decompress(resp)

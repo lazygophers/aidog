@@ -184,6 +184,7 @@ func (c *call) passthroughPlatform(p *router.Platform) {
 	ts := time.Now().UnixMilli()
 	if err == nil {
 		req.Header = h
+		c.free()
 		if resp, err = c.s.clientFor(&p.Extra).Do(req); err == nil {
 			if err = decompress(resp); err != nil {
 				resp.Body.Close()

@@ -16,6 +16,8 @@ type pair struct {
 type Loop struct {
 	// Wait separates rounds (Rust waits one second).
 	Wait time.Duration
+	// BeforeWait runs before that pause.
+	BeforeWait func()
 	// Routing is the request's proxy_log.routing; Attempts its proxy_log.attempts.
 	Routing  *Snapshot
 	Attempts []Attempt
@@ -88,6 +90,9 @@ func (l *Loop) newRound(ctx context.Context) bool {
 		return false
 	}
 	if l.Wait > 0 {
+		if l.BeforeWait != nil {
+			l.BeforeWait()
+		}
 		select {
 		case <-time.After(l.Wait):
 		case <-ctx.Done():

@@ -111,6 +111,7 @@ func (c *call) aux(g group, raw []byte, spec *auxSpec) {
 		return
 	}
 	c.loop = c.s.routes.NewLoop(q, model, res)
+	c.loop.BeforeWait = c.free
 	if c.s.wait != nil {
 		c.loop.Wait = *c.s.wait
 	}
@@ -185,6 +186,7 @@ func (c *call) auxAttempt(spec *auxSpec, route *router.Route, value any, order c
 		req.ContentLength = int64(len(out))
 		req.Header = http.Header{"Content-Type": {"application/json"}, "Authorization": {"Bearer " + p.APIKey}}
 		reqwestDefaults(req.Header)
+		c.free()
 		if resp, err = c.s.clientFor(&p.Extra).Do(req); err == nil {
 			if err = decompress(resp); err != nil {
 				resp.Body.Close()

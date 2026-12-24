@@ -6,6 +6,7 @@ package proxy
 import (
 	"io"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -29,12 +30,16 @@ type Server struct {
 	clients map[string]*http.Client
 	// wait overrides the pause between retry rounds.
 	wait *time.Duration
+	// cpu caps the requests between reading their body and their first upstream call: under a burst the
+	// rest wait holding only the raw body instead of all building their parsed and converted copies at once.
+	cpu chan struct{}
 }
 
 type connectTimeout struct{}
 
 func New(d *db.DB) *Server {
-	s := &Server{d: d, logs: proxylog.New(d), routes: router.NewState(d), clients: map[string]*http.Client{}}
+	s := &Server{d: d, logs: proxylog.New(d), routes: router.NewState(d), clients: map[string]*http.Client{},
+		cpu: make(chan struct{}, max(4, 2*runtime.GOMAXPROCS(0)))}
 	s.routes.Price = billing.InputPrice(d)
 	s.installWebToolClients()
 	s.logs.Cost = func(l *proxylog.Log) float64 {
@@ -99,6 +104,28 @@ type call struct {
 	noEval bool
 	// webTool is the server web tool of an anthropic request the gateway may run itself.
 	webTool *webTool
+	// slot: this request holds one of Server.cpu.
+	slot bool
+}
+
+// hold takes a CPU slot for the parse-and-build stretch; a client that goes away stops the wait.
+func (c *call) hold() {
+	if c.s.cpu == nil {
+		return
+	}
+	select {
+	case c.s.cpu <- struct{}{}:
+		c.slot = true
+	case <-c.r.Context().Done():
+	}
+}
+
+// free gives the slot back; called before every network wait and when the request ends.
+func (c *call) free() {
+	if c.slot {
+		c.slot = false
+		<-c.s.cpu
+	}
 }
 
 func (c *call) put() { c.s.logs.Put(c.log, c.settings) }
@@ -168,6 +195,7 @@ func isHex(c byte) bool {
 // proxy handles every request the fixed routes do not take (Rust handler.rs::handle_proxy_core).
 func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	c := &call{s: s, w: w, r: r, start: time.Now()}
+	defer c.free()
 	router.Setting(s.d, "proxy", "logging", &c.settings)
 	custom := s.keyChannels()
 	c.customHeaders = customKeyHeaders(custom)
@@ -204,6 +232,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		c.fail(400, "read body error: "+err.Error(), "读取请求体: "+err.Error())
 		return
 	}
+	c.hold()
 	if c.settings.LogUserRequest {
 		c.log.RequestBody = bodyText(raw, "?")
 	}
@@ -219,6 +248,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		c.put()
 	}
 	if r.Method == http.MethodGet && isModels(path) {
+		c.free()
 		// A passthrough group relays the list from its upstream; the probe is not whitelisted.
 		if g, matched, ok := s.resolveGroup(cands, groupHint); ok {
 			if p, _, _ := c.passthroughFirst(g, "", nil); p != nil {
@@ -254,6 +284,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if isCountTokens(path) {
+		c.free()
 		c.countTokens(g, raw)
 		return
 	}
@@ -262,10 +293,12 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if isEmbedding(path) {
+		c.free()
 		c.aux(g, raw, &embeddingSpec)
 		return
 	}
 	if isRerank(path) {
+		c.free()
 		c.aux(g, raw, &rerankSpec)
 		return
 	}
@@ -387,6 +420,7 @@ func (c *call) route(g group, body map[string]any, raw []byte, ua string) bool {
 		return false
 	}
 	c.loop = c.s.routes.NewLoop(q, c.log.Model, res)
+	c.loop.BeforeWait = c.free
 	if c.s.wait != nil {
 		c.loop.Wait = *c.s.wait
 	}
