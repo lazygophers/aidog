@@ -1,0 +1,8 @@
+{
+  "command": "proxy_status",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": true
+  }
+}

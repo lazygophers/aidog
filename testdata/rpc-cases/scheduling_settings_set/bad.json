@@ -1,0 +1,12 @@
+{
+  "command": "scheduling_settings_set",
+  "args": {
+    "settings": {
+      "enabled": 1
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `settings`: invalid type: integer `1`, expected a boolean"
+  }
+}

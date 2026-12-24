@@ -1,0 +1,10 @@
+{
+  "command": "workbench_enabled_get",
+  "args": {
+    "feature": "tools"
+  },
+  "expect": {
+    "status": 200,
+    "body": true
+  }
+}

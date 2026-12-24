@@ -1,0 +1,15 @@
+{
+  "command": "db_compact",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "after_bytes": 2375680,
+      "before_bytes": 2375680
+    }
+  },
+  "mask": [
+    "$.before_bytes",
+    "$.after_bytes"
+  ]
+}

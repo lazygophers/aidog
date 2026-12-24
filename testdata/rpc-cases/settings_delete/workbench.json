@@ -1,0 +1,11 @@
+{
+  "command": "settings_delete",
+  "args": {
+    "key": "workbench_enabled_tools",
+    "scope": "global"
+  },
+  "expect": {
+    "status": 500,
+    "body": "Use workbench_enabled_set to change the built-in workbench plugin setting"
+  }
+}

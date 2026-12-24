@@ -37,7 +37,9 @@ func TestRPCCases(t *testing.T) {
 		// The plugin samples need a running kernel (built-in packages, HTTP client, local catalog URL): rpccase replays them.
 		// These run rtk / sqz / codex / claude / npx from PATH or need the runner's fixtures.
 		external := strings.HasPrefix(c.Command, "context_compress_") || strings.HasPrefix(c.Command, "plugins_") || strings.HasPrefix(c.Command, "skill")
-		kernelOnly := external || strings.HasPrefix(c.Command, "plugin_") || c.Command == "platform_fetch_models"
+		// These read the kernel's built-in packages, port or build stamp.
+		stamped := regexp.MustCompile(`(about_info|price_sync_settings_get)/default|proxy_get_settings/|model_entry_list/|model_prices_resolve/|simulator_est_cost/first`)
+		kernelOnly := external || stamped.MatchString(file) || strings.HasPrefix(c.Command, "plugin_") || c.Command == "platform_fetch_models"
 		if _, ok := s.commands[c.Command]; !ok || kernelOnly || strings.HasSuffix(file, "api_call_log_list/default.json") || seeded.MatchString(file) {
 			continue
 		}

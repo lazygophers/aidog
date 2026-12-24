@@ -1,0 +1,39 @@
+{
+  "command": "model_prices_resolve",
+  "args": {
+    "modelIds": [
+      "group/a",
+      "anthropic/claude-sonnet-4-5"
+    ],
+    "platformCode": "magpie"
+  },
+  "expect": {
+    "status": 200,
+    "body": [
+      null,
+      {
+        "builtin_tools_excluded": [],
+        "canonical_model": "claude-sonnet-4-5",
+        "capabilities": [
+          "text"
+        ],
+        "context_window": 200000,
+        "display_name": "Claude Sonnet 4.5",
+        "family": "claude",
+        "max_input_tokens": 200000,
+        "max_output_tokens": 64000,
+        "model_id": "claude-sonnet-4-5",
+        "official": true,
+        "platform_code": "anthropic",
+        "predecessor": "",
+        "price_data": "{\"last_updated\":1794017726,\"supported_protocols\":[\"anthropic\"],\"model_id\":\"claude-sonnet-4-5\",\"display_name\":\"Claude Sonnet 4.5\",\"canonical_model\":\"claude-sonnet-4-5\",\"family\":\"claude\",\"version\":\"4.5\",\"thinking_supported\":true,\"capabilities\":[\"text\"],\"max_input_tokens\":200000,\"max_output_tokens\":64000,\"context_window\":200000,\"official\":true,\"thinking_toggleable\":true,\"price\":{\"currency\":\"USD\",\"input\":3e-6,\"output\":0.000015,\"cache_read\":3e-7,\"cache_write\":3.75e-6,\"cache_write_1h\":6e-6}}",
+        "updated_at": 1798147559767,
+        "version": "4.5"
+      }
+    ]
+  },
+  "mask": [
+    "$[*].price_data",
+    "$[*].updated_at"
+  ]
+}

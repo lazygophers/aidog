@@ -1,0 +1,12 @@
+{
+  "command": "price_sync_settings_set",
+  "args": {
+    "settings": {
+      "fallback_input_price": 2.5
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

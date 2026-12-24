@@ -1,0 +1,10 @@
+{
+  "command": "custom_slot_usage_count",
+  "args": {
+    "name": "x"
+  },
+  "expect": {
+    "status": 200,
+    "body": 0
+  }
+}

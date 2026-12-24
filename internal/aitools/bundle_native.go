@@ -208,6 +208,16 @@ func watchedPaths(project string) ([]string, error) {
 	return slices.Compact(paths), nil
 }
 
+// StopPluginWatcher closes the watcher; the next bundle listing starts a new one.
+func StopPluginWatcher() {
+	pluginWatch.Lock()
+	defer pluginWatch.Unlock()
+	if pluginWatch.w != nil {
+		_ = pluginWatch.w.Close()
+		pluginWatch.w, pluginWatch.paths = nil, nil
+	}
+}
+
 // ensurePluginWatcher emits plugins-updated when a settings or plugin registry file changes.
 func ensurePluginWatcher(project string) error {
 	paths, err := watchedPaths(project)

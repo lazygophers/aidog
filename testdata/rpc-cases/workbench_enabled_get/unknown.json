@@ -1,0 +1,10 @@
+{
+  "command": "workbench_enabled_get",
+  "args": {
+    "feature": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "Unknown workbench feature: nope"
+  }
+}

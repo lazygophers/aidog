@@ -1,0 +1,15 @@
+{
+  "command": "simulator_est_cost",
+  "args": {
+    "cacheTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 1,
+    "modelName": "m",
+    "outputTokens": 1,
+    "platformId": 999999
+  },
+  "expect": {
+    "status": 500,
+    "body": "platform 999999 not found"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "command": "proxy_client_get_settings",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "dns_over_proxy": true,
+      "host": "",
+      "no_proxy": "",
+      "others_enabled": false,
+      "password": "",
+      "port": 7890,
+      "proxy_type": "socks5",
+      "username": ""
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "command": "proxy_timeout_set",
+  "args": {
+    "settings": {
+      "request_timeout_secs": 200
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

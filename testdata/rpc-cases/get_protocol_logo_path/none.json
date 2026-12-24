@@ -1,0 +1,10 @@
+{
+  "command": "get_protocol_logo_path",
+  "args": {
+    "protocol": "nope"
+  },
+  "expect": {
+    "status": 200,
+    "body": ""
+  }
+}

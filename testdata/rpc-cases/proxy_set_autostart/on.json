@@ -1,0 +1,10 @@
+{
+  "command": "proxy_set_autostart",
+  "args": {
+    "enabled": true
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

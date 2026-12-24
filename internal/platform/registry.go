@@ -115,6 +115,9 @@ func materializeQuotaScript(d *db.DB, code, extra, current string, typeChanged b
 //go:embed registry_index.json
 var registryIndex []byte
 
+// RegistryIndex is the compiled registry index.json.
+func RegistryIndex() []byte { return registryIndex }
+
 // Seed removes bundled mirror rows no longer compiled in, keeping the codes platforms use
 // (price_sync.rs::seed_registry_from_bundled).
 // shortcut: upserts nothing; add that once the compiled registry holds platforms again (a test checks).

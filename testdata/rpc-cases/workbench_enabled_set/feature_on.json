@@ -1,0 +1,11 @@
+{
+  "command": "workbench_enabled_set",
+  "args": {
+    "enabled": true,
+    "feature": "skills"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

@@ -218,6 +218,9 @@ type PlatformToday struct {
 
 func today() string { return time.Now().Format("2006-01-02") + " 00:00:00" }
 
+// Today is today_stats over the hourly aggregate.
+func Today(d *db.DB) (TodayStats, error) { return todayStats(d) }
+
 func todayStats(d *db.DB) (s TodayStats, err error) {
 	err = d.Main.Read.QueryRow("SELECT COALESCE(SUM(sum_input_tokens),0), COALESCE(SUM(sum_output_tokens),0), COALESCE(SUM(sum_cache_tokens),0), COALESCE(SUM(request_count),0), COALESCE(SUM(sum_est_cost),0.0) FROM stats_agg_hourly WHERE time_hour >= ? AND deleted_at = 0", today()).
 		Scan(&s.InputTokens, &s.OutputTokens, &s.CacheTokens, &s.TotalRequests, &s.Cost)

@@ -1,0 +1,13 @@
+{
+  "command": "display_currency_set",
+  "args": {
+    "code": "USD",
+    "rates": {
+      "CNY": 0
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "invalid rate for CNY: must be finite and \u003e 0"
+  }
+}

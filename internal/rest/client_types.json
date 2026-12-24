@@ -1,0 +1,509 @@
+{
+  "last_updated": 1793374844,
+  "client_types": [
+    {
+      "value": "default",
+      "simulation": {
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "claude_code",
+      "simulation": {
+        "user_agent": "claude-cli/2.1.204 (external, cli)",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"},
+            {"name": "anthropic-version", "value": "2023-06-01"},
+            {"name": "anthropic-beta", "value": "claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,context-management-2025-06-27,prompt-caching-scope-2026-01-05,mid-conversation-system-2026-04-07,advanced-tool-use-2025-11-20,effort-2025-11-24,extended-cache-ttl-2025-04-11"},
+            {"name": "anthropic-dangerous-direct-browser-access", "value": "true"},
+            {"name": "x-app", "value": "cli"},
+            {"name": "x-stainless-arch", "value": "arm64"},
+            {"name": "x-stainless-lang", "value": "js"},
+            {"name": "x-stainless-os", "value": "MacOS"},
+            {"name": "x-stainless-package-version", "value": "0.94.0"},
+            {"name": "x-stainless-retry-count", "value": "0"},
+            {"name": "x-stainless-runtime", "value": "node"},
+            {"name": "x-stainless-runtime-version", "value": "v26.3.0"},
+            {"name": "x-stainless-timeout", "value": "600"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "claude_code_vscode",
+      "simulation": {
+        "user_agent": "claude-cli/2.1.204 (external, claude-vscode, agent-sdk/0.1.30)",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"},
+            {"name": "anthropic-version", "value": "2023-06-01"},
+            {"name": "anthropic-beta", "value": "claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,context-management-2025-06-27,prompt-caching-scope-2026-01-05,mid-conversation-system-2026-04-07,advanced-tool-use-2025-11-20,effort-2025-11-24,extended-cache-ttl-2025-04-11"},
+            {"name": "anthropic-dangerous-direct-browser-access", "value": "true"},
+            {"name": "x-app", "value": "cli"},
+            {"name": "x-stainless-arch", "value": "arm64"},
+            {"name": "x-stainless-lang", "value": "js"},
+            {"name": "x-stainless-os", "value": "MacOS"},
+            {"name": "x-stainless-package-version", "value": "0.94.0"},
+            {"name": "x-stainless-retry-count", "value": "0"},
+            {"name": "x-stainless-runtime", "value": "node"},
+            {"name": "x-stainless-runtime-version", "value": "v26.3.0"},
+            {"name": "x-stainless-timeout", "value": "600"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "claude_code_sdk_ts",
+      "simulation": {
+        "user_agent": "claude-cli/2.1.204 (external, sdk-ts, agent-sdk/0.3.314)",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"},
+            {"name": "anthropic-version", "value": "2023-06-01"},
+            {"name": "anthropic-beta", "value": "claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,context-management-2025-06-27,prompt-caching-scope-2026-01-05,mid-conversation-system-2026-04-07,advanced-tool-use-2025-11-20,effort-2025-11-24,extended-cache-ttl-2025-04-11"},
+            {"name": "anthropic-dangerous-direct-browser-access", "value": "true"},
+            {"name": "x-app", "value": "cli"},
+            {"name": "x-stainless-arch", "value": "arm64"},
+            {"name": "x-stainless-lang", "value": "js"},
+            {"name": "x-stainless-os", "value": "MacOS"},
+            {"name": "x-stainless-package-version", "value": "0.94.0"},
+            {"name": "x-stainless-retry-count", "value": "0"},
+            {"name": "x-stainless-runtime", "value": "node"},
+            {"name": "x-stainless-runtime-version", "value": "v26.3.0"},
+            {"name": "x-stainless-timeout", "value": "600"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "claude_code_sdk_py",
+      "simulation": {
+        "user_agent": "claude-cli/2.1.204 (external, sdk-py)",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"},
+            {"name": "anthropic-version", "value": "2023-06-01"},
+            {"name": "anthropic-beta", "value": "claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,context-management-2025-06-27,prompt-caching-scope-2026-01-05,mid-conversation-system-2026-04-07,advanced-tool-use-2025-11-20,effort-2025-11-24,extended-cache-ttl-2025-04-11"},
+            {"name": "anthropic-dangerous-direct-browser-access", "value": "true"},
+            {"name": "x-app", "value": "cli"},
+            {"name": "x-stainless-arch", "value": "arm64"},
+            {"name": "x-stainless-lang", "value": "js"},
+            {"name": "x-stainless-os", "value": "MacOS"},
+            {"name": "x-stainless-package-version", "value": "0.94.0"},
+            {"name": "x-stainless-retry-count", "value": "0"},
+            {"name": "x-stainless-runtime", "value": "node"},
+            {"name": "x-stainless-runtime-version", "value": "v26.3.0"},
+            {"name": "x-stainless-timeout", "value": "600"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "claude_code_gh_action",
+      "simulation": {
+        "user_agent": "claude-cli/2.1.204 (external, claude-code-github-action)",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"},
+            {"name": "anthropic-version", "value": "2023-06-01"},
+            {"name": "anthropic-beta", "value": "claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,context-management-2025-06-27,prompt-caching-scope-2026-01-05,mid-conversation-system-2026-04-07,advanced-tool-use-2025-11-20,effort-2025-11-24,extended-cache-ttl-2025-04-11"},
+            {"name": "anthropic-dangerous-direct-browser-access", "value": "true"},
+            {"name": "x-app", "value": "cli"},
+            {"name": "x-stainless-arch", "value": "arm64"},
+            {"name": "x-stainless-lang", "value": "js"},
+            {"name": "x-stainless-os", "value": "MacOS"},
+            {"name": "x-stainless-package-version", "value": "0.94.0"},
+            {"name": "x-stainless-retry-count", "value": "0"},
+            {"name": "x-stainless-runtime", "value": "node"},
+            {"name": "x-stainless-runtime-version", "value": "v26.3.0"},
+            {"name": "x-stainless-timeout", "value": "600"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "codex_cli",
+      "simulation": {
+        "user_agent": "codex_cli_rs/0.38.0 (MacOS; arm64) Terminal",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"},
+            {"name": "OpenAI-Beta", "value": "responses=experimental"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "codex_tui",
+      "simulation": {
+        "user_agent": "codex-tui/0.38.0",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"},
+            {"name": "OpenAI-Beta", "value": "responses=experimental"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "codex_desktop",
+      "simulation": {
+        "user_agent": "Codex Desktop/0.38.0",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"},
+            {"name": "OpenAI-Beta", "value": "responses=experimental"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "codex_vscode",
+      "simulation": {
+        "user_agent": "codex_vscode/0.38.0",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "api-key", "value": "{api_key}"},
+            {"name": "OpenAI-Beta", "value": "responses=experimental"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "pi_cli",
+      "simulation": {
+        "user_agent": "pi/0.84.2 (darwin; node/v24.0.0; arm64)",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"},
+            {"name": "anthropic-version", "value": "2023-06-01"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "kilo_code",
+      "simulation": {
+        "user_agent": "kilo/latest/7.8.18/cli",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "opencode",
+      "simulation": {
+        "user_agent": "opencode/1.19.5",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "qwen_code",
+      "simulation": {
+        "user_agent": "QwenCode/0.26.4 (darwin; arm64)",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "roo_code",
+      "simulation": {
+        "user_agent": "RooCode/3.54.0",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"},
+            {"name": "HTTP-Referer", "value": "https://github.com/RooVetGit/Roo-Cline"},
+            {"name": "X-Title", "value": "Roo Code"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "HTTP-Referer", "value": "https://github.com/RooVetGit/Roo-Cline"},
+            {"name": "X-Title", "value": "Roo Code"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"},
+            {"name": "HTTP-Referer", "value": "https://github.com/RooVetGit/Roo-Cline"},
+            {"name": "X-Title", "value": "Roo Code"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"},
+            {"name": "HTTP-Referer", "value": "https://github.com/RooVetGit/Roo-Cline"},
+            {"name": "X-Title", "value": "Roo Code"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "cline",
+      "simulation": {
+        "user_agent": "Cline/4.1.26",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "factory_droid",
+      "simulation": {
+        "user_agent": "factory-cli/1.0.0",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "crush",
+      "simulation": {
+        "user_agent": "Charm-Crush/0.99.0 (https://charm.land/crush)",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "continue",
+      "simulation": {
+        "user_agent": "Continue/IDE",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "zed",
+      "simulation": {
+        "user_agent": "Zed/1.26.2 (macos; aarch64)",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    },
+    {
+      "value": "gemini_cli",
+      "simulation": {
+        "user_agent": "GeminiCLI/0.66.0/{model} (darwin; arm64; terminal)",
+        "auth": {
+          "anthropic": [
+            {"name": "x-api-key", "value": "{api_key}"}
+          ],
+          "openai": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ],
+          "gemini": [
+            {"name": "x-goog-api-key", "value": "{api_key}"}
+          ],
+          "default": [
+            {"name": "Authorization", "value": "Bearer {api_key}"}
+          ]
+        }
+      }
+    }
+  ]
+}

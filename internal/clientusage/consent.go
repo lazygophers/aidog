@@ -113,6 +113,9 @@ func SaveConsent(d *db.DB, c Consent) error {
 	return nil
 }
 
+// SyncWatchers re-reads which client directories to watch.
+func SyncWatchers(d *db.DB) { syncWatchers(enabledRoots(d)) }
+
 // TranscriptConsent is the separate "may read conversation text" switch, off by default.
 func TranscriptConsent(d *db.DB) bool {
 	v, _ := setting(d, scope, "transcript_consent")

@@ -1,0 +1,13 @@
+{
+  "command": "proxy_get_settings",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "autostart": true,
+      "bind_lan": false,
+      "port": 19850,
+      "silent_launch": false
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "command": "set_auto_update_enabled",
+  "args": {
+    "enabled": false
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

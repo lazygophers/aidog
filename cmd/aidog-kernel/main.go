@@ -30,6 +30,7 @@ import (
 	"github.com/lazygophers/aidog/internal/plugin"
 	"github.com/lazygophers/aidog/internal/proxy"
 	"github.com/lazygophers/aidog/internal/proxylog"
+	"github.com/lazygophers/aidog/internal/rest"
 )
 
 // version is injected at build time: go build -ldflags "-X main.version=$(cat .version)".
@@ -60,6 +61,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	appctx.Install(headless{})
+	rest.Version = version
 	if err := run(ctx, *ui, *uiDir); err != nil {
 		fmt.Fprintln(os.Stderr, "aidog-kernel: fatal:", err)
 		os.Exit(1)

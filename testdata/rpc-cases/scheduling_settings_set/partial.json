@@ -1,0 +1,12 @@
+{
+  "command": "scheduling_settings_set",
+  "args": {
+    "settings": {
+      "cache_affinity": true
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "command": "settings_get",
+  "args": {
+    "key": "absent",
+    "scope": "ui"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "command": "balance_currency_map",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {}
+  }
+}

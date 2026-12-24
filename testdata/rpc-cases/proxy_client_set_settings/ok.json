@@ -1,0 +1,13 @@
+{
+  "command": "proxy_client_set_settings",
+  "args": {
+    "settings": {
+      "host": "h",
+      "password": "p"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

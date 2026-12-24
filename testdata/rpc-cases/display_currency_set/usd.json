@@ -1,0 +1,13 @@
+{
+  "command": "display_currency_set",
+  "args": {
+    "code": "USD",
+    "rates": {
+      "USD": 2
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "USD rate is fixed at 1"
+  }
+}

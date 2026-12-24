@@ -1,0 +1,11 @@
+{
+  "command": "app_log_frontend",
+  "args": {
+    "level": "warn",
+    "message": "hi"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}
