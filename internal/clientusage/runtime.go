@@ -11,8 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fsnotify/fsnotify"
-
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
 )
@@ -25,12 +23,27 @@ const (
 	updatedEvent = "client-usage-updated"
 )
 
-// watch holds the one file watcher. fsnotify is not recursive: every directory is added.
+// watch holds the watched roots; the platform part is watchRoot (watch_darwin.go, watch_other.go).
 var watch struct {
 	sync.Mutex
-	w       *fsnotify.Watcher
-	roots   map[string]bool
-	pending map[string]int64 // path -> newest event time
+	roots map[string]watched // wanted path -> running watch
+}
+
+type watched struct {
+	path string // canonical path being watched
+	stop func()
+}
+
+// pending has its own lock: stopping a watch waits for its callback, under watch's lock.
+var pending = struct {
+	sync.Mutex
+	at map[string]int64 // path -> newest event time
+}{at: map[string]int64{}}
+
+func noteEvent(path string) {
+	pending.Lock()
+	defer pending.Unlock()
+	pending.at[path] = nowMs()
 }
 
 type root struct{ code, path string }
@@ -60,100 +73,52 @@ func within(path, dir string) bool {
 	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
 }
 
-// addTree watches p (a file or a directory with all below); found also queues the files,
-// which may have been written before the watch existed.
-func addTree(p string, found bool) error {
-	if err := watch.w.Add(p); err != nil {
-		return err
-	}
-	entries, _ := os.ReadDir(p)
-	for _, e := range entries {
-		child := filepath.Join(p, e.Name())
-		if e.IsDir() {
-			if err := addTree(child, found); err != nil {
-				slog.Warn("client usage watch failed", "path", child, "error", err)
-			}
-		} else if found {
-			watch.pending[child] = nowMs()
-		}
-	}
-	return nil
-}
-
 // syncWatchers makes the watched trees equal to the wanted roots.
 func syncWatchers(want []root) {
 	watch.Lock()
 	defer watch.Unlock()
-	if watch.w == nil {
-		if len(want) == 0 {
-			return
-		}
-		w, err := fsnotify.NewWatcher()
-		if err != nil {
-			slog.Warn("client usage watcher create failed", "error", err)
-			return
-		}
-		watch.w, watch.roots, watch.pending = w, map[string]bool{}, map[string]int64{}
-		go consume(w)
+	if watch.roots == nil {
+		watch.roots = map[string]watched{}
 	}
 	wanted := map[string]bool{}
 	for _, r := range want {
-		wanted[canonical(r.path)] = true
+		wanted[r.path] = true
 	}
-	for old := range watch.roots {
-		// A removed root is forgotten so that it is added again once it is back.
-		if _, err := os.Stat(old); !wanted[old] || err != nil {
-			for _, p := range watch.w.WatchList() {
-				if within(p, old) {
-					_ = watch.w.Remove(p)
-				}
-			}
-			delete(watch.roots, old)
+	for p, old := range watch.roots {
+		drop := !wanted[p]
+		if c, err := filepath.EvalSymlinks(p); err == nil {
+			drop = drop || c != old.path // a symlinked root was pointed elsewhere
+		} else {
+			// Forgotten so that it is added again once it is back.
+			drop = drop || rewatchRemoved
+		}
+		if drop {
+			old.stop()
+			delete(watch.roots, p)
 		}
 	}
 	for p := range wanted {
-		if !watch.roots[p] {
-			if err := addTree(p, false); err != nil {
-				slog.Debug("client usage watch failed", "root", p, "error", err)
-				continue
-			}
-			watch.roots[p] = true
+		if _, ok := watch.roots[p]; ok {
+			continue
 		}
-	}
-}
-
-func consume(w *fsnotify.Watcher) {
-	for {
-		select {
-		case ev, ok := <-w.Events:
-			if !ok {
-				return
-			}
-			watch.Lock()
-			watch.pending[ev.Name] = nowMs()
-			if ev.Has(fsnotify.Create) && isDir(ev.Name) {
-				if err := addTree(ev.Name, true); err != nil {
-					slog.Warn("client usage watch failed", "path", ev.Name, "error", err)
-				}
-			}
-			watch.Unlock()
-		case err, ok := <-w.Errors:
-			if !ok {
-				return
-			}
-			slog.Debug("client usage watcher", "error", err)
+		dir := canonical(p)
+		stop, err := watchRoot(dir)
+		if err != nil {
+			slog.Debug("client usage watch failed", "root", dir, "error", err)
+			continue
 		}
+		watch.roots[p] = watched{dir, stop}
 	}
 }
 
 // duePaths takes the paths quiet for the debounce time.
 func duePaths(now int64) (due []string) {
-	watch.Lock()
-	defer watch.Unlock()
-	for p, t := range watch.pending {
+	pending.Lock()
+	defer pending.Unlock()
+	for p, t := range pending.at {
 		if now >= t+debounceMs {
 			due = append(due, p)
-			delete(watch.pending, p)
+			delete(pending.at, p)
 		}
 	}
 	return due
