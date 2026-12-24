@@ -1,0 +1,10 @@
+{
+  "command": "cli_upgrade",
+  "args": {
+    "tool": "powershell"
+  },
+  "expect": {
+    "status": 500,
+    "body": "unsupported tool: powershell"
+  }
+}

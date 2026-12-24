@@ -1,0 +1,44 @@
+{
+  "command": "cli_diagnose_conflicts",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "installations": [
+          {
+            "is_path_default": true,
+            "path": "/tmp/aidog-rpc-cli/.nvm/bin/claude",
+            "runnable": true,
+            "source": "nvm",
+            "version": "2.0.0"
+          },
+          {
+            "is_path_default": false,
+            "path": "/tmp/aidog-rpc-cli/other/claude",
+            "runnable": true,
+            "source": "system",
+            "version": "1.0.0"
+          }
+        ],
+        "is_conflicting": true,
+        "suggestion": "建议保留 PATH 默认 (/tmp/aidog-rpc-cli/.nvm/bin/claude) 并卸载其他安装，避免版本遮蔽；可用 `npm uninstall -g` / `brew uninstall` 等对应 source 命令清理。",
+        "tool": "claude"
+      },
+      {
+        "installations": [
+          {
+            "is_path_default": true,
+            "path": "/tmp/aidog-rpc-cli/.nvm/bin/codex",
+            "runnable": false,
+            "source": "nvm",
+            "version": null
+          }
+        ],
+        "is_conflicting": false,
+        "suggestion": "",
+        "tool": "codex"
+      }
+    ]
+  }
+}

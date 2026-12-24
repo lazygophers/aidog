@@ -1,0 +1,10 @@
+{
+  "command": "agent_update_apply",
+  "args": {
+    "tool": "powershell"
+  },
+  "expect": {
+    "status": 500,
+    "body": "unsupported tool: powershell"
+  }
+}

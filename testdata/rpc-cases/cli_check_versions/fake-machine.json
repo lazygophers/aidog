@@ -1,0 +1,33 @@
+{
+  "command": "cli_check_versions",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "broken": false,
+        "conflict": true,
+        "installed": true,
+        "name": "claude",
+        "path": "/tmp/aidog-rpc-cli/.nvm/bin/claude",
+        "version": "2.0.0"
+      },
+      {
+        "broken": true,
+        "conflict": false,
+        "installed": true,
+        "name": "codex",
+        "path": "/tmp/aidog-rpc-cli/.nvm/bin/codex",
+        "version": null
+      },
+      {
+        "broken": false,
+        "conflict": false,
+        "installed": false,
+        "name": "pi",
+        "path": null,
+        "version": null
+      }
+    ]
+  }
+}

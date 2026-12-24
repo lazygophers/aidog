@@ -1,0 +1,39 @@
+{
+  "command": "agent_update_check",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "has_update": null,
+        "installed": true,
+        "latest_version": null,
+        "manual_hint": null,
+        "source": "nvm",
+        "tool": "claude",
+        "updatable": true,
+        "version": "2.0.0"
+      },
+      {
+        "has_update": null,
+        "installed": true,
+        "latest_version": null,
+        "manual_hint": null,
+        "source": "nvm",
+        "tool": "codex",
+        "updatable": true,
+        "version": null
+      },
+      {
+        "has_update": null,
+        "installed": false,
+        "latest_version": null,
+        "manual_hint": null,
+        "source": null,
+        "tool": "pi",
+        "updatable": false,
+        "version": null
+      }
+    ]
+  }
+}
