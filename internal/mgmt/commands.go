@@ -25,8 +25,19 @@ func (c Command) restoring(arg string, old func(any) any) Command {
 	return c
 }
 
+// domains are the command groups other files add in init(); one file per area keeps parallel work apart.
+var domains []func(*db.DB) []Command
+
 // commands is the Go command table; names match Rust aidog_rpc.
 func commands(d *db.DB) []Command {
+	cmds := shellCommands(d)
+	for _, f := range domains {
+		cmds = append(cmds, f(d)...)
+	}
+	return cmds
+}
+
+func shellCommands(d *db.DB) []Command {
 	return []Command{
 		query("kernel_settings_get", func(any) (any, error) {
 			return LoadKernelSettings(d), nil
