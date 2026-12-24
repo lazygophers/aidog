@@ -1,0 +1,16 @@
+{
+  "command": "profile_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "created_at": 1798137867,
+        "name": "case"
+      }
+    ]
+  },
+  "mask": [
+    "$[*].created_at"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "command": "context_compress_install",
+  "args": {
+    "tool": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "unknown tool: nope"
+  }
+}

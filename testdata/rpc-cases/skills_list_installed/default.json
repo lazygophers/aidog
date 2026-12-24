@@ -1,0 +1,17 @@
+{
+  "command": "skills_list_installed",
+  "args": {
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "items": [],
+      "load_failed": false,
+      "stale": true
+    }
+  }
+}

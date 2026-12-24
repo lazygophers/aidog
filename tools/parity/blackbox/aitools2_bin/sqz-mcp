@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fake external tool for the rpccase samples: nothing is installed or changed outside HOME.
+echo "sqz-mcp 2.0.0"

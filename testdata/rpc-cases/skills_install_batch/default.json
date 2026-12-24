@@ -1,0 +1,25 @@
+{
+  "command": "skills_install_batch",
+  "args": {
+    "agents": [
+      "claude"
+    ],
+    "ids": [
+      "o/r@x",
+      "o/r@y",
+      "p/q"
+    ],
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "stderr": "",
+      "stdout": "[o/r] npx add o/r -a claude-code -s x y -y\n---\n[p/q] npx add p/q -a claude-code -y",
+      "success": true
+    }
+  }
+}

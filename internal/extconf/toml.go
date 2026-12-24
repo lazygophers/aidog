@@ -383,3 +383,7 @@ func tomlDocument(o *Object) (string, error) {
 
 // TOMLString writes a string as the Rust toml crates do.
 func TOMLString(s string) string { return tomlString(s) }
+
+// ParseTOML and TOMLDocument are toml::from_str and toml::to_string_pretty for other packages.
+func ParseTOML(s string) (*Object, error)    { return parseTOML(s) }
+func TOMLDocument(o *Object) (string, error) { return tomlDocument(o) }

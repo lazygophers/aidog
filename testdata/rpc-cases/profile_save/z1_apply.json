@@ -1,0 +1,11 @@
+{
+  "command": "profile_apply",
+  "args": {
+    "dryRun": false,
+    "name": "case"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

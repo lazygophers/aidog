@@ -1,0 +1,10 @@
+{
+  "command": "profile_delete",
+  "args": {
+    "name": "case"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

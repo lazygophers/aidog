@@ -1,0 +1,1 @@
+{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo pre"}]}],"Notification":[{"hooks":[{"type":"command","command":"echo n"}]}]}}

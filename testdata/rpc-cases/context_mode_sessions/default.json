@@ -1,0 +1,8 @@
+{
+  "command": "context_mode_sessions",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

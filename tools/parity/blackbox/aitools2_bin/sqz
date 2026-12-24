@@ -1,0 +1,7 @@
+#!/bin/sh
+# Fake external tool for the rpccase samples: nothing is installed or changed outside HOME.
+case "$1" in
+  stats) echo '{"totalCompressions":1,"tokensIn":2,"tokensOut":3,"tokensSaved":4,"avgReduction":5.5}' ;;
+  gain) : ;;
+  *) echo "sqz 2.0.0" ;;
+esac

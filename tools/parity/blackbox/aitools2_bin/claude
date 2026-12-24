@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fake external tool for the rpccase samples: nothing is installed or changed outside HOME.
+echo "claude 1.0.0"

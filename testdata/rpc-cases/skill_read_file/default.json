@@ -1,0 +1,15 @@
+{
+  "command": "skill_read_file",
+  "args": {
+    "installedPath": "/tmp/aidog-aitools2-fixtures/project/.agents/skills/a",
+    "rel": "SKILL.md"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "content": "---\ndescription: \"Skill A\"\n---\n",
+      "size": 31,
+      "truncated": false
+    }
+  }
+}

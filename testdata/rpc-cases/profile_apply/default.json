@@ -1,0 +1,11 @@
+{
+  "command": "profile_apply",
+  "args": {
+    "dryRun": true,
+    "name": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "read profile nope: No such file or directory (os error 2)"
+  }
+}

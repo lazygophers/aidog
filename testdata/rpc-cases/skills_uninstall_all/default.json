@@ -1,0 +1,17 @@
+{
+  "command": "skills_uninstall_all",
+  "args": {
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "stderr": "",
+      "stdout": "npx remove --all\n",
+      "success": true
+    }
+  }
+}

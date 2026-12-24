@@ -1,0 +1,17 @@
+{
+  "command": "skills_search",
+  "args": {
+    "keyword": "pdf"
+  },
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "description": "10 installs",
+        "id": "owner/repo@pdf",
+        "name": "pdf",
+        "repo_url": "https://skills.sh/owner/repo/pdf"
+      }
+    ]
+  }
+}

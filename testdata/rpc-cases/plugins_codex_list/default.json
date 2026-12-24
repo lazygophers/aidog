@@ -4,8 +4,23 @@
   "expect": {
     "status": 200,
     "body": {
-      "installed": [],
-      "marketplaces": []
+      "installed": [
+        {
+          "enabled": true,
+          "installed": true,
+          "marketplaceName": "m",
+          "name": "demo",
+          "pluginId": "demo@m",
+          "version": "1.0"
+        }
+      ],
+      "marketplaces": [
+        {
+          "name": "m",
+          "root": "/r",
+          "source": "owner/repo"
+        }
+      ]
     }
   }
 }

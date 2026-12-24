@@ -1,0 +1,8 @@
+{
+  "command": "skills_browse_catalog",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

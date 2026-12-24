@@ -1,0 +1,10 @@
+{
+  "command": "plugins_bundle_update",
+  "args": {
+    "name": "demo"
+  },
+  "expect": {
+    "status": 500,
+    "body": "no plugin called demo"
+  }
+}

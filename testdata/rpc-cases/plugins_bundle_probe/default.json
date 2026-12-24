@@ -1,0 +1,19 @@
+{
+  "command": "plugins_bundle_probe",
+  "args": {
+    "source": "/tmp/aidog-aitools2-fixtures/demo"
+  },
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "description": "",
+        "installed": true,
+        "name": "demo",
+        "rel": "",
+        "repository": null,
+        "version": "1.0.0"
+      }
+    ]
+  }
+}

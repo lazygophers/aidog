@@ -1,0 +1,21 @@
+{
+  "command": "skills_uninstall_batch",
+  "args": {
+    "names": [
+      "a",
+      " b "
+    ],
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "stderr": "",
+      "stdout": "npx remove a b -y\n",
+      "success": true
+    }
+  }
+}

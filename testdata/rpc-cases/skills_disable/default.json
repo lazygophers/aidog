@@ -1,0 +1,19 @@
+{
+  "command": "skills_disable",
+  "args": {
+    "agent": "gemini-cli",
+    "name": "a",
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "stderr": "",
+      "stdout": "npx remove -s a -a gemini-cli -y\n",
+      "success": true
+    }
+  }
+}

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Fake external tool for the rpccase samples: nothing is installed or changed outside HOME.
+shift 2 # --yes skills
+case "$1" in
+  find) printf 'owner/repo@pdf 10 installs\n  https://skills.sh/owner/repo/pdf\n' ;;
+  add) if [ "$3" = "-l" ]; then printf 'Available Skills\n  pdf\n    Read PDF files\n└ done\n'; else echo "npx $*"; fi ;;
+  check) printf '1 new skill(s) available: b\n- a update available\n' ;;
+  *) echo "npx $*" ;;
+esac

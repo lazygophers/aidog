@@ -1,0 +1,14 @@
+{
+  "command": "skills_check_env",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "node_version": "v24.24.0",
+      "npx_available": true
+    }
+  },
+  "mask": [
+    "$.node_version"
+  ]
+}

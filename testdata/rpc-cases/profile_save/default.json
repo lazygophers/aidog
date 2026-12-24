@@ -1,0 +1,17 @@
+{
+  "command": "profile_save",
+  "args": {
+    "name": "case",
+    "overwrite": true
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "created_at": 1798137867,
+      "name": "case"
+    }
+  },
+  "mask": [
+    "$.created_at"
+  ]
+}

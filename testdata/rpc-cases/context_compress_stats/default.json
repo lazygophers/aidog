@@ -6,19 +6,19 @@
     "body": {
       "context_mode": null,
       "rtk": {
-        "avg_savings_pct": 0,
-        "total_commands": 0,
-        "total_input": 0,
-        "total_output": 0,
-        "total_saved": 0
+        "avg_savings_pct": 5.5,
+        "total_commands": 1,
+        "total_input": 2,
+        "total_output": 3,
+        "total_saved": 4
       },
       "rtk_daily": [],
       "sqz": {
-        "avgReduction": 0,
-        "tokensIn": 0,
-        "tokensOut": 0,
-        "tokensSaved": 0,
-        "totalCompressions": 0
+        "avgReduction": 5.5,
+        "tokensIn": 2,
+        "tokensOut": 3,
+        "tokensSaved": 4,
+        "totalCompressions": 1
       },
       "sqz_daily": []
     }

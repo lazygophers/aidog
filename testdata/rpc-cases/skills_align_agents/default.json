@@ -1,0 +1,19 @@
+{
+  "command": "skills_align_agents",
+  "args": {
+    "from": "claude",
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    },
+    "to": "codex"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "stderr": "",
+      "stdout": "aligned 0 changes (0 enabled, 0 disabled)",
+      "success": true
+    }
+  }
+}

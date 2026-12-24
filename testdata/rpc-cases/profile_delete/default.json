@@ -1,0 +1,10 @@
+{
+  "command": "profile_delete",
+  "args": {
+    "name": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "profile not found: nope"
+  }
+}

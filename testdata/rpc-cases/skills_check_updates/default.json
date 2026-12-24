@@ -1,0 +1,23 @@
+{
+  "command": "skills_check_updates",
+  "args": {
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "error": "",
+      "new_available": [
+        "b"
+      ],
+      "ok": true,
+      "raw": "1 new skill(s) available: b\n- a update available\n",
+      "updates": [
+        "a"
+      ]
+    }
+  }
+}
