@@ -146,14 +146,18 @@ func officialAnthropic(u string) bool { return host(u) == "api.anthropic.com" }
 
 // outbound builds the upstream body and URL for one attempt and records what was dropped on the way.
 func (c *call) outbound(t target, model string, raw []byte, stream bool, limits modelLimits, cappedRequest bool) ([]byte, string) {
-	value, _ := parseValue(raw)
+	var value any
+	if c.pristine != nil {
+		value = cloneValue(c.pristine)
+	} else {
+		value, _ = parseValue(raw)
+	}
 	src := object(value)
 	var body map[string]any
 	var path string
 	var dropped []string
 	if t.passthrough {
-		fresh, _ := parseValue(raw)
-		body = object(fresh)
+		body = object(cloneValue(value))
 		if !officialAnthropic(t.baseURL) {
 			emulateToolSearch(body)
 		}
@@ -184,8 +188,7 @@ func (c *call) outbound(t target, model string, raw []byte, stream bool, limits 
 		built, p := convert.Build(c.req, t.protocol)
 		adapter.CarryReasoning(adapterCode(c.platformType, t.protocol), built, c.req, t.protocol)
 		// Round trip so rules and adapters see plain decoded JSON.
-		fresh, _ := parseValue([]byte(jsonString(built)))
-		body, path = object(fresh), p
+		body, path = object(plainJSON(built)), p
 	}
 	code := adapterCode(c.platformType, t.protocol)
 	if t.codingPlan {
@@ -260,7 +263,7 @@ func (c *call) outbound(t target, model string, raw []byte, stream bool, limits 
 		c.log.RequestBody = c.restore.MaskLog(c.log.RequestBody)
 	}
 	c.hasTools = len(list(body["tools"])) > 0
-	return []byte(jsonString(body)), url
+	return jsonBytes(body, len(raw)+len(raw)/16+4096), url
 }
 
 // droppedByTarget names the media and server tools the target protocol cannot carry.

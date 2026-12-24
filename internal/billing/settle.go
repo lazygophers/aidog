@@ -56,6 +56,7 @@ func exec(d *db.DB, q string, args ...any) {
 	if _, err := d.Platform.Write.Exec(q, args...); err != nil {
 		slog.Warn("record estimate", "error", err)
 	}
+	router.InvalidatePlatforms(d)
 }
 
 // balanceRate converts USD into the currency of the last real balance query; until there is
@@ -312,6 +313,7 @@ func applyPlan(d *db.DB, platform int64, platformType string, amount float64, at
 	if err != nil {
 		slog.Warn("record coding plan", "error", err)
 	}
+	router.InvalidatePlatforms(d)
 }
 
 // budget is one entry of platform.manual_budgets.
@@ -425,4 +427,5 @@ func applyBudgets(d *db.DB, platform int64, usd, tokens float64, now int64) {
 	if err != nil {
 		slog.Warn("record manual budgets", "error", err)
 	}
+	router.InvalidatePlatforms(d)
 }

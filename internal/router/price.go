@@ -20,7 +20,7 @@ func PeakFor(d *db.DB, platformType, extra string) []Window {
 	p := readPreset(d, platformType)
 	ws := slices.Clone(x.Peak)
 	if len(ws) == 0 {
-		ws = p.Peak
+		ws = slices.Clone(p.Peak)
 	}
 	code, _ := x.Calendar.(string)
 	if code == "" {

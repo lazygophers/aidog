@@ -12,6 +12,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/router"
 	"github.com/lazygophers/aidog/internal/rustre"
 )
 
@@ -104,6 +105,8 @@ type Engine struct {
 	Enabled bool
 	// OnFixed is told when a fixed mask rule changed something.
 	OnFixed func(ruleID int64, name string)
+	// sets answers the request-body regex leaves of all rules in one pass per text (setmatch.go).
+	sets setMemo
 }
 
 func responseSide(target string) bool {
@@ -146,12 +149,10 @@ func (n *Node) anyLeaf(f func(*Node) bool) bool {
 	return slices.ContainsFunc(n.Children, func(c *Node) bool { return c.anyLeaf(f) })
 }
 
-// Load reads the settings and the enabled rules.
-// shortcut: read per request; cache them when the rule commands exist to invalidate the cache.
+// Load returns an engine over the cached switch and rules; the rules are shared and never written.
 func Load(d *db.DB) *Engine {
 	e := &Engine{db: d, Enabled: true}
-	var stored string
-	if d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = 'middleware' AND key = 'settings'").Scan(&stored) == nil {
+	if stored, ok := router.RawSetting(d, "middleware", "settings"); ok {
 		s := struct {
 			Enabled bool `json:"enabled"`
 		}{true}
@@ -162,13 +163,18 @@ func Load(d *db.DB) *Engine {
 	if !e.Enabled {
 		return e
 	}
+	e.rules = router.Cached(d, router.CacheRules, struct{}{}, func() ([]*rule, bool) { return readRules(d) })
+	return e
+}
+
+func readRules(d *db.DB) (out []*rule, ok bool) {
 	rows, err := d.Main.Read.Query(`SELECT id, name, description, conditions, actions, applies_to FROM middleware_rule
 		WHERE enabled = 1 AND failed = 0 AND NOT EXISTS (SELECT 1 FROM plugin_middleware_rule pm JOIN plugin_package p ON p.id = pm.package_id
 			WHERE pm.middleware_rule_id = middleware_rule.id AND p.enabled = 0)
 		ORDER BY priority ASC, id ASC`)
 	if err != nil {
 		slog.Warn("middleware: load rules", "error", err)
-		return e
+		return nil, false
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -186,9 +192,9 @@ func Load(d *db.DB) *Engine {
 		}
 		_ = json.Unmarshal([]byte(applies), &r.applies)
 		r.conditions.compile()
-		e.rules = append(e.rules, r)
+		out = append(out, r)
 	}
-	return e
+	return out, rows.Err() == nil
 }
 
 // Scope is where a request is: its group and, once routed, its platform.
@@ -221,6 +227,8 @@ func (e *Engine) phase(response bool, m mount, s Scope) (out []*rule) {
 
 // view is what conditions are tested against; "" headers means none.
 type view struct {
+	// e, when set, answers request-body regex leaves from one pass over reqText.
+	e                          *Engine
 	reqText, reqHeaders, model string
 	respBody, respHeaders      string
 	status                     int
@@ -303,6 +311,11 @@ func (n *Node) eval(v *view) bool {
 	case "regex":
 		if n.re == nil {
 			return false
+		}
+		if n.Target == "request_body" && v.e != nil {
+			if hit, known := v.e.setHit(n, text); known && (!hit || n.Validator == "") {
+				return hit
+			}
 		}
 		if n.Validator == "" {
 			return n.re.MatchString(text)

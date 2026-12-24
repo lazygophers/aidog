@@ -143,12 +143,13 @@ func (e *Engine) Body(body map[string]any, wire string, s Scope, headers string)
 	if !e.Enabled || body == nil {
 		return false
 	}
+	defer e.forgetText()
 	t := collect(body, wire)
 	before := texts{system: slices.Clone(t.system), messages: slices.Clone(t.messages)}
 	type op struct{ target, value string } // target "" appends to the system prompt
 	var ops []op
 	for _, r := range e.phase(false, mountAny, s) {
-		if !r.conditions.eval(&view{reqText: t.aggregate(), reqHeaders: headers, model: s.Model}) {
+		if !r.conditions.eval(&view{e: e, reqText: t.aggregate(), reqHeaders: headers, model: s.Model}) {
 			continue
 		}
 	actions:

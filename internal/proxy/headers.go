@@ -101,6 +101,22 @@ func header(h http.Header, name string) string {
 
 // jsonString marshals without HTML escaping.
 func jsonString(v any) string {
+	if b, ok := appendPlain(make([]byte, 0, 4096), v); ok {
+		return string(b)
+	}
+	return encodeJSON(v)
+}
+
+// jsonBytes is jsonString as bytes, without copying the text; size is the expected length.
+func jsonBytes(v any, size int) []byte {
+	if b, ok := appendPlain(make([]byte, 0, size), v); ok {
+		return b
+	}
+	return []byte(encodeJSON(v))
+}
+
+// encodeJSON is encoding/json with HTML escaping off and no trailing newline; "" on error.
+func encodeJSON(v any) string {
 	var sb strings.Builder
 	e := json.NewEncoder(&sb)
 	e.SetEscapeHTML(false)

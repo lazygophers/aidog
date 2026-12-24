@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/lazygophers/aidog/internal/router"
 )
 
 // keyCandidate is one group key found in a request. The original value is prefix + key + suffix;
@@ -69,20 +71,22 @@ func customKeyHeaders(chs []keyChannel) []string {
 }
 
 func (s *Server) keyChannels() []keyChannel {
-	rows, err := s.d.Platform.Read.Query(`SELECT extra FROM platform WHERE deleted_at = 0 AND platform_type IN ('"passthrough"', 'passthrough')`)
-	if err != nil {
-		slog.Warn("load_custom_key_channels: list_passthrough_extras failed", "error", err)
-		return nil
-	}
-	defer rows.Close()
-	var extras []string
-	for rows.Next() {
-		var e string
-		if rows.Scan(&e) == nil {
-			extras = append(extras, e)
+	return router.Cached(s.d, router.CachePassthrough, struct{}{}, func() ([]keyChannel, bool) {
+		rows, err := s.d.Platform.Read.Query(`SELECT extra FROM platform WHERE deleted_at = 0 AND platform_type IN ('"passthrough"', 'passthrough')`)
+		if err != nil {
+			slog.Warn("load_custom_key_channels: list_passthrough_extras failed", "error", err)
+			return nil, false
 		}
-	}
-	return customKeyChannels(extras)
+		defer rows.Close()
+		var extras []string
+		for rows.Next() {
+			var e string
+			if rows.Scan(&e) == nil {
+				extras = append(extras, e)
+			}
+		}
+		return customKeyChannels(extras), rows.Err() == nil
+	})
 }
 
 // matchTemplate takes the key out of value by template pre{key}post (prefix and suffix ignore case).
@@ -147,21 +151,36 @@ func keyCandidates(h http.Header, rawQuery string, custom []keyChannel) []keyCan
 	return slices.DeleteFunc(out, func(c keyCandidate) bool { return c.key == "" })
 }
 
-// loadGroup reads the group with this key.
+// loadGroup finds the group with this key among all groups, cached as Rust list_groups is (the
+// key comes from the client, so it is no cache key). Shared: read only.
 func (s *Server) loadGroup(key string) (group, bool) {
-	var g group
-	var mode, mappings string
-	err := s.d.Platform.Read.QueryRow(`SELECT id, group_key, name, routing_mode, model_mappings, max_retries,
-		request_timeout_secs, connect_timeout_secs FROM "group" WHERE group_key = ? AND deleted_at = 0`, key).
-		Scan(&g.ID, &g.Key, &g.Name, &mode, &mappings, &g.MaxRetries, &g.RequestTimeout, &g.ConnectTimeout)
+	g, ok := router.Cached(s.d, router.CacheGroups, struct{}{}, func() (map[string]group, bool) { return s.readGroups() })[key]
+	return g, ok
+}
+
+func (s *Server) readGroups() (map[string]group, bool) {
+	rows, err := s.d.Platform.Read.Query(`SELECT id, group_key, name, routing_mode, model_mappings, max_retries,
+		request_timeout_secs, connect_timeout_secs FROM "group" WHERE deleted_at = 0`)
 	if err != nil {
-		return group{}, false
+		slog.Warn("resolve_group: list_groups failed", "error", err)
+		return nil, false
 	}
-	g.Mode = strings.Trim(mode, `"`)
-	if err := json.Unmarshal([]byte(mappings), &g.Mappings); err != nil && mappings != "" {
-		slog.Warn("group model_mappings", "group_id", g.ID, "error", err)
+	defer rows.Close()
+	out := map[string]group{}
+	for rows.Next() {
+		var g group
+		var mode, mappings string
+		if err := rows.Scan(&g.ID, &g.Key, &g.Name, &mode, &mappings, &g.MaxRetries, &g.RequestTimeout, &g.ConnectTimeout); err != nil {
+			slog.Warn("resolve_group: list_groups failed", "error", err)
+			return nil, false
+		}
+		g.Mode = strings.Trim(mode, `"`)
+		if err := json.Unmarshal([]byte(mappings), &g.Mappings); err != nil && mappings != "" {
+			slog.Warn("group model_mappings", "group_id", g.ID, "error", err)
+		}
+		out[g.Key] = g
 	}
-	return g, true
+	return out, rows.Err() == nil
 }
 
 // resolveGroup: X-Aidog-Group alone when set, else the first candidate that is a group key.

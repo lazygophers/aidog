@@ -280,7 +280,7 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 	c.log.UpstreamRequestURL = target
 	if c.settings.LogUpstreamRequest {
 		c.log.UpstreamRequestHeaders = jsonString(logged)
-		c.log.UpstreamRequestBody = string(out)
+		c.log.UpstreamRequestBody = sharedText(out)
 	}
 
 	ctx := context.WithValue(c.r.Context(), connectTimeout{}, t.connect)
@@ -660,6 +660,8 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 		c.w.Header()[k] = v
 	}
 	c.w.WriteHeader(200)
+	// The answer is committed: no attempt follows that would rebuild the body from it.
+	c.pristine = nil
 	flusher := http.NewResponseController(c.w)
 	_ = flusher.Flush()
 

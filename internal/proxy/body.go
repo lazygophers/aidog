@@ -4,7 +4,16 @@ package proxy
 // Port of Rust outbound_shape.rs, usage.rs, stream.rs and retry.rs (the parts forwarding needs).
 
 import (
+	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
+	"io"
+	"math"
+	"net/http"
+	"slices"
+	"strconv"
+	"unicode/utf8"
+	"unsafe"
 	"net/url"
 	"regexp"
 	"strings"
@@ -16,13 +25,310 @@ func str(v any) string            { s, _ := v.(string); return s }
 
 // parseObject decodes s as one JSON value, keeping number literals.
 func parseValue(s []byte) (any, bool) {
-	if !json.Valid(s) {
+	// As encoding/json Decoder.UseNumber into any: duplicate names (last wins), invalid UTF-8
+	// replaced, and nothing but whitespace after the value. Reading tokens directly skips the
+	// reflection the generic decoder goes through.
+	d := jsontext.NewDecoder(bytes.NewReader(s), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+	v, err := decodeAny(d)
+	if err != nil {
 		return nil, false
 	}
-	d := json.NewDecoder(strings.NewReader(string(s)))
-	d.UseNumber()
-	var v any
-	return v, d.Decode(&v) == nil
+	if _, err := d.ReadToken(); err != io.EOF {
+		return nil, false
+	}
+	return v, true
+}
+
+func decodeAny(d *jsontext.Decoder) (any, error) {
+	t, err := d.ReadToken()
+	if err != nil {
+		return nil, err
+	}
+	switch t.Kind() {
+	case '{':
+		m := map[string]any{}
+		for d.PeekKind() != '}' {
+			k, err := d.ReadToken()
+			if err != nil {
+				return nil, err
+			}
+			key := k.String() // the token is voided by the next read
+			v, err := decodeAny(d)
+			if err != nil {
+				return nil, err
+			}
+			m[key] = v
+		}
+		_, err := d.ReadToken()
+		return m, err
+	case '[':
+		l := []any{}
+		for d.PeekKind() != ']' {
+			v, err := decodeAny(d)
+			if err != nil {
+				return nil, err
+			}
+			l = append(l, v)
+		}
+		_, err := d.ReadToken()
+		return l, err
+	case '"':
+		return t.String(), nil
+	case '0':
+		return json.Number(t.String()), nil
+	case 't':
+		return true, nil
+	case 'f':
+		return false, nil
+	}
+	return nil, nil
+}
+
+// plainJSON returns what parseValue(jsonString(v)) returns without writing the text, for the
+// shapes convert.Build produces (maps, slices, strings, bools, numbers); any other shape goes
+// through the text.
+func plainJSON(v any) any {
+	if out, ok := plainValue(v); ok {
+		return out
+	}
+	fresh, _ := parseValue([]byte(jsonString(v)))
+	return fresh
+}
+
+func plainValue(v any) (any, bool) {
+	switch x := v.(type) {
+	case nil:
+		return nil, true
+	case bool:
+		return x, true
+	case string:
+		return encodedString(x), true
+	case json.Number:
+		if x == "" {
+			return json.Number("0"), true
+		}
+		if s := string(x); (s[0] == '-' || s[0] >= '0' && s[0] <= '9') && json.Valid([]byte(s)) {
+			return x, true
+		}
+	case float64:
+		if !math.IsNaN(x) && !math.IsInf(x, 0) {
+			b, err := json.Marshal(x)
+			return json.Number(b), err == nil
+		}
+	case int:
+		return json.Number(strconv.Itoa(x)), true
+	case int64:
+		return json.Number(strconv.FormatInt(x, 10)), true
+	case int32:
+		return json.Number(strconv.FormatInt(int64(x), 10)), true
+	case uint32:
+		return json.Number(strconv.FormatUint(uint64(x), 10)), true
+	case uint64:
+		return json.Number(strconv.FormatUint(x, 10)), true
+	case map[string]any:
+		if x == nil {
+			return nil, true
+		}
+		m := make(map[string]any, len(x))
+		for k, e := range x {
+			// A key the encoder would rewrite could collide with another one.
+			if !utf8.ValidString(k) {
+				return nil, false
+			}
+			pe, ok := plainValue(e)
+			if !ok {
+				return nil, false
+			}
+			m[k] = pe
+		}
+		return m, true
+	case []any:
+		if x == nil {
+			return nil, true
+		}
+		l := make([]any, len(x))
+		for i, e := range x {
+			pe, ok := plainValue(e)
+			if !ok {
+				return nil, false
+			}
+			l[i] = pe
+		}
+		return l, true
+	}
+	return nil, false
+}
+
+// encodedString is s after encoding/json wrote and read it: each invalid byte becomes U+FFFD.
+func encodedString(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		r, n := utf8.DecodeRuneInString(s[i:])
+		b.WriteRune(r)
+		i += n
+	}
+	return b.String()
+}
+
+// appendPlain writes v as encodeJSON does, without reflection, for maps, slices, strings, bools,
+// nil and json.Number; other values are written by encodeJSON. ok is false when encodeJSON fails.
+func appendPlain(b []byte, v any) ([]byte, bool) {
+	switch x := v.(type) {
+	case nil:
+		return append(b, "null"...), true
+	case bool:
+		if x {
+			return append(b, "true"...), true
+		}
+		return append(b, "false"...), true
+	case string:
+		return appendQuoted(b, x), true
+	case map[string]any:
+		if x == nil {
+			return append(b, "null"...), true
+		}
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		b = append(b, '{')
+		for i, k := range keys {
+			if i > 0 {
+				b = append(b, ',')
+			}
+			b = appendQuoted(b, k)
+			b = append(b, ':')
+			var ok bool
+			if b, ok = appendPlain(b, x[k]); !ok {
+				return b, false
+			}
+		}
+		return append(b, '}'), true
+	case []any:
+		if x == nil {
+			return append(b, "null"...), true
+		}
+		b = append(b, '[')
+		for i, e := range x {
+			if i > 0 {
+				b = append(b, ',')
+			}
+			var ok bool
+			if b, ok = appendPlain(b, e); !ok {
+				return b, false
+			}
+		}
+		return append(b, ']'), true
+	}
+	s := encodeJSON(v)
+	return append(b, s...), s != ""
+}
+
+// appendQuoted quotes s as encoding/json does with HTML escaping off.
+func appendQuoted(b []byte, s string) []byte {
+	const hex = "0123456789abcdef"
+	b = append(b, '"')
+	start := 0
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c < utf8.RuneSelf {
+			if c >= 0x20 && c != '"' && c != '\\' {
+				i++
+				continue
+			}
+			b = append(b, s[start:i]...)
+			switch c {
+			case '"', '\\':
+				b = append(b, '\\', c)
+			case '\b':
+				b = append(b, '\\', 'b')
+			case '\f':
+				b = append(b, '\\', 'f')
+			case '\n':
+				b = append(b, '\\', 'n')
+			case '\r':
+				b = append(b, '\\', 'r')
+			case '\t':
+				b = append(b, '\\', 't')
+			default:
+				b = append(b, '\\', 'u', '0', '0', hex[c>>4], hex[c&0xf])
+			}
+			i++
+			start = i
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == utf8.RuneError && n == 1:
+			b = append(b, s[start:i]...)
+			b = append(b, "\uFFFD"...)
+		case r == '\u2028' || r == '\u2029':
+			b = append(b, s[start:i]...)
+			b = append(b, '\\', 'u', '2', '0', '2', hex[r&0xf])
+		default:
+			i += n
+			continue
+		}
+		i += n
+		start = i
+	}
+	b = append(b, s[start:]...)
+	return append(b, '"')
+}
+
+// bodyText is b as text for a log column, invalid UTF-8 replaced. Valid text shares b's bytes:
+// request and upstream bodies are never written after they are read or built.
+func bodyText(b []byte, replacement string) string {
+	if len(b) == 0 {
+		return ""
+	}
+	if utf8.Valid(b) {
+		return unsafe.String(&b[0], len(b))
+	}
+	return strings.ToValidUTF8(string(b), replacement)
+}
+
+// readBody is io.ReadAll of the body capped at maxRequestBody, sized by Content-Length up front
+// so a large body is not copied while the buffer doubles.
+func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	body := http.MaxBytesReader(w, r.Body, maxRequestBody)
+	if r.ContentLength <= 0 || r.ContentLength > maxRequestBody {
+		return io.ReadAll(body)
+	}
+	buf := bytes.NewBuffer(make([]byte, 0, r.ContentLength+bytes.MinRead))
+	_, err := buf.ReadFrom(body)
+	return buf.Bytes(), err
+}
+
+// sharedText is string(b) without the copy; b is never written after it is built.
+func sharedText(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	return unsafe.String(&b[0], len(b))
+}
+
+// cloneValue deep-copies a tree parseValue returned; cheaper than parsing the bytes again.
+func cloneValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		m := make(map[string]any, len(x))
+		for k, e := range x {
+			m[k] = cloneValue(e)
+		}
+		return m
+	case []any:
+		l := make([]any, len(x))
+		for i, e := range x {
+			l[i] = cloneValue(e)
+		}
+		return l
+	}
+	return v
 }
 
 func host(u string) string {

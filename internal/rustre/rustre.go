@@ -35,6 +35,8 @@ type Regexp struct {
 	// uni is set when the pattern tests word boundaries; always when re cannot express them.
 	uni    *regexp2.Regexp
 	always bool
+	// dfa answers whether there is a match without simulating the NFA; nil with look-around.
+	dfa *dfa
 }
 
 var cache sync.Map // pattern -> compiled
@@ -75,6 +77,9 @@ func compile(pattern string) (*Regexp, error) {
 		return nil, err
 	}
 	out := &Regexp{re: re, always: w.lookaround}
+	if !w.lookaround {
+		out.dfa = newDFA(plain)
+	}
 	if w.boundary || w.lookaround {
 		if out.uni, err = regexp2.Compile(uni, regexp2.None); err != nil {
 			return nil, err
@@ -450,6 +455,11 @@ func isASCII(s string) bool {
 
 // FindAllStringSubmatchIndex lists every match as byte offsets of its groups.
 func (r *Regexp) FindAllStringSubmatchIndex(s string) [][]int {
+	if r.dfa != nil {
+		if m, ok := r.dfa.match(s); ok && !m {
+			return nil
+		}
+	}
 	if r.uni == nil || !r.always && isASCII(s) {
 		return r.re.FindAllStringSubmatchIndex(s, -1)
 	}
@@ -482,8 +492,16 @@ func (r *Regexp) FindAllStringSubmatchIndex(s string) [][]int {
 	return out
 }
 
+// Linear reports whether the pattern can join a Set (it has no look-around).
+func (r *Regexp) Linear() bool { return r.dfa != nil }
+
 // MatchString reports whether s contains a match.
 func (r *Regexp) MatchString(s string) bool {
+	if r.dfa != nil {
+		if m, ok := r.dfa.match(s); ok {
+			return m
+		}
+	}
 	if r.uni == nil || !r.always && isASCII(s) {
 		return r.re.MatchString(s)
 	}

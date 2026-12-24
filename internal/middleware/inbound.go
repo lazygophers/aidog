@@ -52,10 +52,11 @@ func (e *Engine) Platform(r *convert.Request, s Scope, headers string, injects *
 
 // inbound returns the refusal, or the rules that only observed a block ("; " joined).
 func (e *Engine) inbound(m mount, req *convert.Request, s Scope, headers string, injects *[]Header) (*Block, string) {
+	defer e.forgetText()
 	var observed []string
 	s.Model = req.Model
 	for _, r := range e.phase(false, m, s) {
-		if !r.conditions.eval(&view{reqText: requestText(req), reqHeaders: headers, model: req.Model}) {
+		if !r.conditions.eval(&view{e: e, reqText: requestText(req), reqHeaders: headers, model: req.Model}) {
 			continue
 		}
 	actions:

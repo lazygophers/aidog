@@ -66,8 +66,9 @@ func main() {
 			reqs, before := web.cases()
 			n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, append(endpointsRequests(), reqs...), endpointsSeed,
 				&capture{reply: endpointsReply, prepare: endpointsData(px.addr), queries: endpointsQueries,
-					before: func(name, base, home string) error { return writeSettings(base, home, before[name]) },
-					extra:  func() []string { return append(px.take(), web.take()...) }})
+					before:       func(name, base, home string) error { return writeSettings(base, home, before[name]) },
+					restartAfter: func(name string) bool { return len(before[name]) > 0 },
+					extra:        func() []string { return append(px.take(), web.take()...) }})
 		}
 	} else if *middlewareMode {
 		n, err = runForward(*a, *b, *portA, *mockPort, *dump, *logUser, *logUp, middlewareRequests(), middlewareSeed,

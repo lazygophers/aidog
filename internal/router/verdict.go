@@ -367,6 +367,7 @@ func (s *State) apply(v verdict, f Failure, p *Platform, th thresholds, total in
 				now+60*60*1000, now, now, id); err != nil {
 				slog.Error("disable censorship-blocked platform", "platform_id", id, "error", err)
 			}
+			InvalidatePlatforms(s.d)
 		}
 	}
 	return names

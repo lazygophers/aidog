@@ -44,6 +44,8 @@ type capture struct {
 	// before runs ahead of each request while the side's kernel is up; base is "" on side B,
 	// which has no management API.
 	before func(name, base, home string) error
+	// restartAfter reports whether side B's kernel restarts after before wrote for name.
+	restartAfter func(name string) bool
 }
 
 func (c *capture) take() []upReq {
@@ -377,6 +379,16 @@ func runForward(binA, binB string, port, mockPort int, dumpPath string, logUser,
 				if err := cp.before(r.Name, api, s.home); err != nil {
 					k.Stop()
 					return 0, fmt.Errorf("side %d %s before: %w", i, r.Name, err)
+				}
+				// The Go kernel caches settings like Rust and has no settings_set yet: what the
+				// hook wrote straight into its database takes effect after a restart.
+				if i != 0 && cp.restartAfter != nil && cp.restartAfter(r.Name) {
+					if err := k.Stop(); err != nil {
+						return 0, fmt.Errorf("side %d %s restart: %w", i, r.Name, err)
+					}
+					if k, err = harness.StartKernel(s.bin, s.home, port); err != nil {
+						return 0, fmt.Errorf("side %d %s restart: %w", i, r.Name, err)
+					}
 				}
 			}
 			sent := time.Now()

@@ -6,12 +6,15 @@
 package billing
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"math"
 	"strconv"
 	"strings"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/router"
 )
 
 // CNYPerUSD converts CNY priced entries; every stored cost is USD.
@@ -327,19 +330,43 @@ func priceable(pd map[string]any) bool {
 	return ResolveFrom(pd, false, 0, 0, 0, 0).Source != "fallback"
 }
 
-// shortcut: not cached, a few reads per price; cache like Rust does if the perf gate shows it.
+// ModelEntry is the cached catalogue entry of (platform type, model), shared: read only.
+type ModelEntry struct {
+	// Doc is nil when no platform has the model.
+	Doc map[string]any
+	// MaxOutput is the max_output_tokens column.
+	MaxOutput *int64
+	// Borrowed marks another platform's entry.
+	Borrowed bool
+}
+
+// Entry is the platform's own entry, else any platform's, official first
+// (model_entry_for_billing, cached as in Rust).
+func Entry(d *db.DB, code, model string) ModelEntry {
+	return router.Cached(d, router.CacheModelEntries, [2]string{code, model}, func() (e ModelEntry, ok bool) {
+		const query = "SELECT max_output_tokens, price_data FROM model_entry WHERE deleted_at = 0 AND model_id = ?"
+		var raw string
+		err := d.Main.Read.QueryRow(query+" AND platform_code = ?", model, code).Scan(&e.MaxOutput, &raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			e.Borrowed = true
+			err = d.Main.Read.QueryRow(query+" ORDER BY official DESC, platform_code LIMIT 1", model).Scan(&e.MaxOutput, &raw)
+		}
+		if err != nil {
+			return ModelEntry{}, errors.Is(err, sql.ErrNoRows)
+		}
+		e.Doc = document(raw)
+		return e, true
+	})
+}
+
 // lookup picks the entry to price with (model_entry_for_price): the platform's own when it has a
 // price, else the first official priced one, else whatever entry there is (own, or another
 // platform's, which mirror platforms without model files rely on). borrowed marks another platform's.
 func lookup(d *db.DB, code, model string) (pd map[string]any, borrowed bool) {
-	var raw string
-	if d.Main.Read.QueryRow(entryQuery+" AND platform_code = ?", model, code).Scan(&raw) == nil {
-		pd = document(raw)
-		if priceable(pd) {
-			return pd, false
-		}
-	} else if d.Main.Read.QueryRow(entryQuery+" ORDER BY official DESC, platform_code LIMIT 1", model).Scan(&raw) == nil {
-		pd, borrowed = document(raw), true
+	e := Entry(d, code, model)
+	pd, borrowed = e.Doc, e.Borrowed && e.Doc != nil
+	if pd != nil && !borrowed && priceable(pd) {
+		return pd, false
 	}
 	name := model
 	// magpie names models provider/model, except its own groups.
@@ -349,12 +376,14 @@ func lookup(d *db.DB, code, model string) (pd map[string]any, borrowed bool) {
 		}
 		name = rest
 	}
+	// Rust reads the official entries from the database every time.
 	rows, err := d.Main.Read.Query(entryQuery+" AND official != 0 ORDER BY platform_code", name)
 	if err != nil {
 		return pd, borrowed
 	}
 	defer rows.Close()
 	for rows.Next() {
+		var raw string
 		if rows.Scan(&raw) == nil {
 			if official := document(raw); priceable(official) {
 				return official, true

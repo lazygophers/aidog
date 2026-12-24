@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/router"
 )
 
 type rateLimit struct {
@@ -178,6 +179,7 @@ func RecordHeaders(d *db.DB, platform int64, h http.Header) {
 	if err != nil {
 		slog.Warn("record subscription windows", "error", err)
 	}
+	router.InvalidatePlatforms(d)
 }
 
 // Depleted returns the first enabled manual budget with nothing left.

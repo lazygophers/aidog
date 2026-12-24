@@ -353,5 +353,6 @@ func (l *Loop) Succeeded(a Attempt) {
 			updated_at=? WHERE id=? AND status='auto_disabled'`, l.s.Now(), p.ID); err != nil {
 			slog.Error("recover auto-disabled platform", "platform_id", p.ID, "error", err)
 		}
+		InvalidatePlatforms(l.s.d)
 	}
 }

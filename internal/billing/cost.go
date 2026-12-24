@@ -1,7 +1,9 @@
 package billing
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 
 	"github.com/lazygophers/aidog/internal/db"
@@ -60,12 +62,16 @@ func tokenCost(u Usage, p Price) float64 {
 		float64(float64(u.CacheWrite1h)*p.CacheWrite1h)
 }
 
+type presetKey string
+
 func presetData(d *db.DB, code string) map[string]any {
-	var raw string
-	if d.Main.Read.QueryRow("SELECT preset_data FROM platform_preset WHERE code = ? AND deleted_at = 0", code).Scan(&raw) != nil {
-		return nil
-	}
-	return object(parseJSON(raw))
+	return router.Cached(d, router.CachePresets, presetKey(code), func() (map[string]any, bool) {
+		var raw string
+		if err := d.Main.Read.QueryRow("SELECT preset_data FROM platform_preset WHERE code = ? AND deleted_at = 0", code).Scan(&raw); err != nil {
+			return nil, errors.Is(err, sql.ErrNoRows)
+		}
+		return object(parseJSON(raw)), true
+	})
 }
 
 // toolFee bills server tools by the platform preset's tools_pricing; undeclared tools cost 0.

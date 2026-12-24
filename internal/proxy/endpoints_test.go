@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/router"
 )
 
 func dbExec(t *testing.T, d *db.DB, main bool, q string, args ...any) {
@@ -22,6 +23,9 @@ func dbExec(t *testing.T, d *db.DB, main bool, q string, args ...any) {
 	}
 	if _, err := h.Exec(q, args...); err != nil {
 		t.Fatal(err)
+	}
+	if main {
+		router.InvalidateSettings(d) // these writes bypass the gateway's own write paths
 	}
 }
 
@@ -302,6 +306,7 @@ func TestPlatformProxySocks5(t *testing.T) {
 		t.Fatalf("proxy off: %d %s hits=%d", status, got, hits.Load())
 	}
 	dbExec(t, d, false, `UPDATE platform SET extra = '{"proxy_enabled":true}' WHERE id = 1`)
+	router.InvalidatePlatforms(d)
 	if status, _, got := post(t, srv, "/v1/chat/completions", "g", chat("hi")); status != 200 || hits.Load() != 1 || up.body == "" {
 		t.Fatalf("proxy on: %d %s hits=%d", status, got, hits.Load())
 	}

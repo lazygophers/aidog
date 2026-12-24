@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/router"
 )
 
 func pd(t *testing.T, s string) map[string]any {
@@ -197,6 +198,7 @@ func entry(t *testing.T, d *db.DB, platform, model, data string) {
 	if _, err := d.Main.Write.Exec(`INSERT OR REPLACE INTO model_entry (platform_code, model_id, price_data, official) VALUES (?, ?, ?, 1)`, platform, model, data); err != nil {
 		t.Fatal(err)
 	}
+	router.InvalidateModelEntries(d)
 }
 
 func TestPriceLookupPrefersPlatformThenOfficial(t *testing.T) {
@@ -260,6 +262,7 @@ func TestEstCost(t *testing.T) {
 	if _, err := d.Main.Write.Exec(`INSERT OR REPLACE INTO setting (scope, key, value) VALUES ('pricing', 'sync', '{"fallback_input_price":8,"fallback_output_price":9}')`); err != nil {
 		t.Fatal(err)
 	}
+	router.InvalidateSettings(d)
 	call.PlatformType, call.PlatformID = "openai", 0
 	eight, nine := 8.0/1e6, 9.0/1e6
 	check(t, "settings fallback, no platform so no peak", cost("nothing").Cost, float64(1000*eight)+float64(500*nine))

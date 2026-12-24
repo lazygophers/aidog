@@ -1,7 +1,9 @@
 package router
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -12,13 +14,28 @@ import (
 
 // Setting decodes the JSON value of setting scope/key into v; v keeps its value when absent or invalid.
 func Setting(d *db.DB, scope, key string, v any) {
-	var raw string
-	if d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = ? AND key = ? AND deleted_at = 0", scope, key).Scan(&raw) != nil {
+	raw, ok := RawSetting(d, scope, key)
+	if !ok {
 		return
 	}
 	if err := json.Unmarshal([]byte(raw), v); err != nil {
 		slog.Warn("read setting", "scope", scope, "key", key, "error", err)
 	}
+}
+
+type stored struct {
+	raw string
+	ok  bool
+}
+
+// RawSetting is the stored JSON text of setting scope/key, false when there is none.
+func RawSetting(d *db.DB, scope, key string) (string, bool) {
+	s := Cached(d, CacheSettings, [2]string{scope, key}, func() (stored, bool) {
+		var raw string
+		err := d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = ? AND key = ? AND deleted_at = 0", scope, key).Scan(&raw)
+		return stored{raw, err == nil}, err == nil || errors.Is(err, sql.ErrNoRows)
+	})
+	return s.raw, s.ok
 }
 
 // protocols are the wire names Rust's Protocol enum knows; anything else never routes.
@@ -49,15 +66,21 @@ type preset struct {
 	} `json:"endpoints"`
 }
 
+type presetKey string
+
+// readPreset is cached and shared: clone a slice before writing to it.
 func readPreset(d *db.DB, code string) preset {
-	var p preset
-	var raw string
-	if d.Main.Read.QueryRow("SELECT preset_data FROM platform_preset WHERE code = ? AND deleted_at = 0", code).Scan(&raw) == nil {
-		if err := json.Unmarshal([]byte(raw), &p); err != nil {
-			slog.Warn("platform preset", "code", code, "error", err)
+	return Cached(d, CachePresets, presetKey(code), func() (preset, bool) {
+		var p preset
+		var raw string
+		err := d.Main.Read.QueryRow("SELECT preset_data FROM platform_preset WHERE code = ? AND deleted_at = 0", code).Scan(&raw)
+		if err == nil {
+			if err := json.Unmarshal([]byte(raw), &p); err != nil {
+				slog.Warn("platform preset", "code", code, "error", err)
+			}
 		}
-	}
-	return p
+		return p, err == nil || errors.Is(err, sql.ErrNoRows)
+	})
 }
 
 // CodeMeaning maps the upstream body's error code through the preset of a wire protocol.
@@ -85,15 +108,20 @@ func CodeMeaning(d *db.DB, wire, body string) string {
 
 // supported returns the protocols a model is limited to on a platform type, nil when unlimited.
 func supported(d *db.DB, code, model string) []string {
+	// Rust builds this index with the presets, not with the billing entries.
+	return Cached(d, CachePresets, [2]string{code, model}, func() ([]string, bool) { return readSupported(d, code, model) })
+}
+
+func readSupported(d *db.DB, code, model string) ([]string, bool) {
 	var raw string
-	if d.Main.Read.QueryRow("SELECT price_data FROM model_entry WHERE platform_code = ? AND model_id = ? AND deleted_at = 0", code, model).Scan(&raw) != nil {
-		return nil
+	if err := d.Main.Read.QueryRow("SELECT price_data FROM model_entry WHERE platform_code = ? AND model_id = ? AND deleted_at = 0", code, model).Scan(&raw); err != nil {
+		return nil, errors.Is(err, sql.ErrNoRows)
 	}
 	var v struct {
 		Protocols []string `json:"supported_protocols"`
 	}
 	if json.Unmarshal([]byte(raw), &v) != nil {
-		return nil
+		return nil, true
 	}
 	list := slices.DeleteFunc(v.Protocols, func(p string) bool { return !protocols[p] })
 	var union []string
@@ -104,9 +132,9 @@ func supported(d *db.DB, code, model string) []string {
 	}
 	// A list equal to the preset's endpoints constrains nothing.
 	if len(union) > 0 && len(union) == len(list) && !slices.ContainsFunc(union, func(p string) bool { return !slices.Contains(list, p) }) {
-		return nil
+		return nil, true
 	}
-	return list
+	return list, true
 }
 
 // SupportedProtocols is supported for the forwarder's endpoint choice.
@@ -120,7 +148,21 @@ type Inputs struct {
 	quota          map[int64]map[string]usageRow
 }
 
+// loadPlatforms returns the caller's own copy of the group's cached members.
 func loadPlatforms(d *db.DB, group int64) ([]Platform, error) {
+	var err error
+	ps := slices.Clone(Cached(d, CachePlatforms, group, func() ([]Platform, bool) {
+		var ps []Platform
+		ps, err = readPlatforms(d, group)
+		return ps, err == nil
+	}))
+	for i := range ps {
+		ps[i].Endpoints = slices.Clone(ps[i].Endpoints)
+	}
+	return ps, err
+}
+
+func readPlatforms(d *db.DB, group int64) ([]Platform, error) {
 	rows, err := d.Platform.Read.Query(`SELECT p.id, p.name, p.platform_type, p.base_url, p.api_key, p.extra, p.status,
 		p.last_error, p.est_coding_plan, p.models, p.available_models, p.endpoints, p.auto_disabled_until, p.expires_at,
 		gp.priority, gp.weight, gp.level_priority
@@ -152,7 +194,18 @@ func loadPlatforms(d *db.DB, group int64) ([]Platform, error) {
 	return out, rows.Err()
 }
 
+// disabledCodes is cached and shared: read only.
 func disabledCodes(d *db.DB) (map[string]bool, error) {
+	var err error
+	codes := Cached(d, CacheDisabledCodes, struct{}{}, func() (map[string]bool, bool) {
+		var codes map[string]bool
+		codes, err = readDisabledCodes(d)
+		return codes, err == nil
+	})
+	return codes, err
+}
+
+func readDisabledCodes(d *db.DB) (map[string]bool, error) {
 	rows, err := d.Main.Read.Query(`SELECT DISTINCT e.code FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id
 		WHERE e.kind = 'platform' AND e.code != '' AND p.enabled = 0`)
 	if err != nil {

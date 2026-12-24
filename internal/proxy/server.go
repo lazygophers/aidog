@@ -92,6 +92,8 @@ type call struct {
 	customHeaders []string
 	body          map[string]any
 	raw           []byte
+	// pristine is the request body as parsed, never written; outbound clones it per attempt.
+	pristine any
 	groupName     string
 	// noEval: the routing snapshot carries no eval_ms (aux_model.rs records the selection as is).
 	noEval bool
@@ -195,7 +197,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Header.Del("x-aidog-group")
 
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBody))
+	raw, err := readBody(w, r)
 	r.Body = http.NoBody
 	c.raw = raw
 	if err != nil {
@@ -203,9 +205,12 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.settings.LogUserRequest {
-		c.log.RequestBody = strings.ToValidUTF8(string(raw), "?")
+		c.log.RequestBody = bodyText(raw, "?")
 	}
 	value, parsed := parseValue(raw)
+	if parsed {
+		c.pristine = cloneValue(value)
+	}
 	body := object(value)
 	c.log.Model = str(body["model"])
 	c.log.SessionKey = sessionKey(body, r.Header)

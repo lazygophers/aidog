@@ -64,6 +64,7 @@ func (n *Node) maskSegment(kind, seg string, m *Map) string {
 
 // reversible masks the strings of t in place with the reversible rules that match.
 func (e *Engine) reversible(t *texts, s Scope, headers string, m *Map) {
+	defer e.forgetText()
 	var text *string
 	for _, r := range e.phase(false, mountAny, s) {
 		var steps []Action
@@ -90,7 +91,7 @@ func (e *Engine) reversible(t *texts, s Scope, headers string, m *Map) {
 			all := b.String()
 			text = &all
 		}
-		if !r.conditions.eval(&view{reqText: *text, reqHeaders: headers, model: s.Model}) {
+		if !r.conditions.eval(&view{e: e, reqText: *text, reqHeaders: headers, model: s.Model}) {
 			continue
 		}
 		leaves := r.conditions.patterns("request_body")

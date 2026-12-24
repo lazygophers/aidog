@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/router"
 )
 
 // defaultNoProxy is Rust DEFAULT_NO_PROXY, used while no_proxy is blank.
@@ -44,8 +45,8 @@ func defaultProxyClient() proxyClient {
 // loadProxyClient reads the setting; a value that does not decode as a whole is the default.
 func loadProxyClient(d *db.DB) proxyClient {
 	p := defaultProxyClient()
-	var raw string
-	if d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = 'proxy' AND key = 'proxy_client' AND deleted_at = 0").Scan(&raw) != nil {
+	raw, ok := router.RawSetting(d, "proxy", "proxy_client")
+	if !ok {
 		return p
 	}
 	if json.Unmarshal([]byte(raw), &p) != nil {

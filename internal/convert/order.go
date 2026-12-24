@@ -4,7 +4,8 @@ package convert
 // is written back as a string: tool arguments, tool results, prompts.
 
 import (
-	"encoding/json"
+	"bytes"
+	"encoding/json/jsontext"
 	"reflect"
 	"slices"
 	"strings"
@@ -29,47 +30,64 @@ func NewOrder(value any, raw []byte) Order {
 
 func (o Order) read(value any, raw []byte) {
 	if o != nil {
-		d := json.NewDecoder(strings.NewReader(string(raw)))
-		d.UseNumber()
-		o.walk(d, value)
+		// As encoding/json decoded value: duplicate names allowed, invalid UTF-8 replaced.
+		o.walk(jsontext.NewDecoder(bytes.NewReader(raw), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)), value)
 	}
 }
 
 // walk consumes one value from d alongside its decoded form v (nil when a later duplicate won).
-func (o Order) walk(d *json.Decoder, v any) {
-	t, err := d.Token()
-	if err != nil {
-		return
-	}
-	switch t {
-	case json.Delim('{'):
+// Scalars are skipped without being decoded.
+func (o Order) walk(d *jsontext.Decoder, v any) {
+	switch d.PeekKind() {
+	case '{':
+		if _, err := d.ReadToken(); err != nil {
+			return
+		}
 		m := object(v)
 		var keys []string
-		for d.More() {
-			k, err := d.Token()
+		for {
+			switch d.PeekKind() {
+			case 0:
+				return
+			case '}':
+				d.ReadToken()
+				if len(keys) > 1 && m != nil {
+					o[address(m)] = objectKeys{m, keys}
+				}
+				return
+			}
+			k, err := d.ReadToken()
 			if err != nil {
 				return
 			}
-			key := str(k)
+			key := k.String()
 			if !slices.Contains(keys, key) {
 				keys = append(keys, key)
 			}
 			o.walk(d, m[key])
 		}
-		d.Token()
-		if len(keys) > 1 && m != nil {
-			o[address(m)] = objectKeys{m, keys}
+	case '[':
+		if _, err := d.ReadToken(); err != nil {
+			return
 		}
-	case json.Delim('['):
 		l := list(v)
-		for i := 0; d.More(); i++ {
+		for i := 0; ; i++ {
+			switch d.PeekKind() {
+			case 0:
+				return
+			case ']':
+				d.ReadToken()
+				return
+			}
 			var item any
 			if i < len(l) {
 				item = l[i]
 			}
 			o.walk(d, item)
 		}
-		d.Token()
+	case 0:
+	default:
+		d.SkipValue()
 	}
 }
 

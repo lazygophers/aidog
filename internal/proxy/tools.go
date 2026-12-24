@@ -56,6 +56,7 @@ func (s *Server) toolSettings() search.Settings {
 			ON CONFLICT(scope, key) DO UPDATE SET value = ?1, updated_at = ?2, deleted_at = 0`, string(rewritten), time.Now().UnixMilli()); err != nil {
 			slog.Warn("write back migrated mcp_tools settings failed", "error", err)
 		}
+		router.InvalidateSettings(s.d)
 	}
 	return set
 }
