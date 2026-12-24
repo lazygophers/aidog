@@ -1,0 +1,12 @@
+{
+  "command": "middleware_update_rule",
+  "args": {
+    "input": {
+      "name": "x"
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `input`: missing field `id`"
+  }
+}

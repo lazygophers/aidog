@@ -1,0 +1,12 @@
+{
+  "command": "middleware_settings_set",
+  "args": {
+    "settings": {
+      "enabled": "no"
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `settings`: invalid type: string \"no\", expected a boolean"
+  }
+}

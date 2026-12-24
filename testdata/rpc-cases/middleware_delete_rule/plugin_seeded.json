@@ -1,0 +1,10 @@
+{
+  "command": "middleware_delete_rule",
+  "args": {
+    "id": 1
+  },
+  "expect": {
+    "status": 500,
+    "body": "delete middleware rule: Error(\"Invalid parameter name: plugin middleware rule cannot be deleted\")"
+  }
+}

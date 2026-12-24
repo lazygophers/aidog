@@ -128,6 +128,14 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 	if err := platform.Seed(d); err != nil {
 		slog.Warn("registry seed", "error", err)
 	}
+	// Expired redaction originals are dropped hourly, first pass at start (Rust run_redaction_cleanup).
+	go func() {
+		for t := time.NewTicker(time.Hour); ; <-t.C {
+			if _, err := d.RedactionCleanup(time.Now().Unix()); err != nil {
+				slog.Warn("failed to clean up expired redaction records", "error", err)
+			}
+		}
+	}()
 	plugins := plugin.New(d)
 	logquery.BeforeRetention = func() {
 		if _, err := plugins.CleanupRetired(time.Now().Unix()); err != nil {

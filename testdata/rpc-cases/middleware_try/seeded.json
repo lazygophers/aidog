@@ -1,0 +1,51 @@
+{
+  "command": "middleware_try",
+  "args": {
+    "text": "mail a@example.com on 2026/1/2 call +8613800138000 key sk-fixture-abcdefghijklmnop"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "hit_details": [
+        {
+          "count": 1,
+          "rule": "内置·密钥脱敏"
+        },
+        {
+          "count": 1,
+          "rule": "内置·邮箱脱敏"
+        },
+        {
+          "count": 1,
+          "rule": "内置·手机号脱敏"
+        },
+        {
+          "count": 1,
+          "rule": "内置·日期格式改写防检测"
+        }
+      ],
+      "hits": [
+        "内置·密钥脱敏",
+        "内置·邮箱脱敏",
+        "内置·手机号脱敏",
+        "内置·日期格式改写防检测"
+      ],
+      "masked": "mail {{PII_EMAIL_55e65fb1}} on 2026-1-2 call **** key {{PII_SECRET_4d7cd646}}",
+      "restored": "mail a@example.com on 2026-1-2 call **** key sk-fixture-abcdefghijklmnop",
+      "unmatched": [
+        "内置·私钥脱敏",
+        "内置·数据库/Redis 凭据脱敏",
+        "内置·配置式密钥脱敏",
+        "内置·Bearer token 脱敏",
+        "内置·上下文超限",
+        "内置·内容审查拦截",
+        "内置·PDF/文件超限",
+        "内置·思考链错误",
+        "内置·参数错误",
+        "内置·非法请求",
+        "内置·缓存超限",
+        "fx-rule"
+      ]
+    }
+  }
+}

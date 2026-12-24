@@ -1,0 +1,13 @@
+{
+  "command": "middleware_redaction_transform",
+  "args": {
+    "input": {
+      "direction": "both",
+      "text": "x"
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `input`: unknown variant `both`, expected `mask` or `restore`"
+  }
+}

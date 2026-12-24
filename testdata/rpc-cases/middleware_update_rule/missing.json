@@ -1,0 +1,19 @@
+{
+  "command": "middleware_update_rule",
+  "args": {
+    "input": {
+      "conditions": {
+        "kind": "leaf",
+        "match_type": "exact",
+        "pattern": "a",
+        "target": "model"
+      },
+      "id": 99999,
+      "name": "x"
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "update middleware rule: Error(\"Query returned no rows\")"
+  }
+}

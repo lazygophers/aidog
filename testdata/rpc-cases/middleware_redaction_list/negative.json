@@ -1,0 +1,12 @@
+{
+  "command": "middleware_redaction_list",
+  "args": {
+    "input": {
+      "offset": -1
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "Invalid redaction page offset"
+  }
+}

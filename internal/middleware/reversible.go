@@ -168,7 +168,7 @@ func (e *Engine) persist(body map[string]any, temporary *Map) *Restore {
 		return x
 	})
 	local := &Restore{e: e, m: surviving}
-	if surviving.Len() == 0 {
+	if surviving.Len() == 0 || e.db == nil {
 		return local
 	}
 	originals := make([]string, 0, surviving.Len())
@@ -204,6 +204,9 @@ func (e *Engine) persist(body map[string]any, temporary *Map) *Restore {
 	})
 	return out
 }
+
+// Plain puts the originals back into plain text, without renewing anything.
+func (r *Restore) Plain(text string) string { return r.m.restore(text) }
 
 // MaskLog hides the masked originals in the logged client request.
 func (r *Restore) MaskLog(body string) string { return r.m.MaskLog(body) }

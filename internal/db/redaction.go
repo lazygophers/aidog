@@ -94,3 +94,22 @@ func (d *DB) RecordFixedMask(requestID string, ruleID int64, ruleName string, no
 	}
 	return err
 }
+
+// RedactionCleanup deletes expired mappings and fixed masks in one transaction (Rust redaction_cleanup); now is in seconds.
+func (d *DB) RedactionCleanup(now int64) (int64, error) {
+	tx, err := d.Redaction.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var n int64
+	for _, q := range []string{"DELETE FROM redaction_mapping WHERE expires_at<=?", "DELETE FROM redaction_fixed WHERE expires_at<=?"} {
+		res, err := tx.Exec(q, now)
+		if err != nil {
+			return 0, err
+		}
+		c, _ := res.RowsAffected()
+		n += c
+	}
+	return n, tx.Commit()
+}

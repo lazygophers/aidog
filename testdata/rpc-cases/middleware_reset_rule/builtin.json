@@ -1,0 +1,67 @@
+{
+  "command": "middleware_reset_rule",
+  "args": {
+    "id": 7
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "actions": [
+        {
+          "kind": "mask",
+          "params": {
+            "budget_usd": 0,
+            "category": "",
+            "fields": [
+              "messages",
+              "system"
+            ],
+            "inject_mode": "",
+            "mode": "fixed",
+            "observe": false,
+            "override_body": null,
+            "override_status": null,
+            "placeholder_type": "",
+            "replacement": "$1-$2-$3",
+            "retryable": true,
+            "target": "",
+            "value": ""
+          }
+        }
+      ],
+      "applies_to": {
+        "groups": [],
+        "models": [],
+        "platforms": []
+      },
+      "conditions": {
+        "children": [
+          {
+            "field": "",
+            "kind": "leaf",
+            "match_type": "regex",
+            "pattern": "(\\d{4})/(\\d{1,2})/(\\d{1,2})",
+            "target": "request_body",
+            "validator": ""
+          }
+        ],
+        "kind": "any"
+      },
+      "created_at": 1798142003392,
+      "description": "将请求文本中斜杠日期 YYYY/MM/DD 改写为 ISO 横杠 YYYY-MM-DD，防中文用户针对性检测。",
+      "enabled": true,
+      "failed": false,
+      "id": 7,
+      "is_builtin": true,
+      "is_plugin": false,
+      "name": "内置·日期格式改写防检测",
+      "priority": 15,
+      "updated_at": 1798142004177,
+      "user_modified": false
+    }
+  },
+  "mask": [
+    "$.created_at",
+    "$.updated_at"
+  ]
+}

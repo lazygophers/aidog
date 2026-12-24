@@ -197,6 +197,12 @@ func readRules(d *db.DB) (out []*rule, ok bool) {
 	return out, rows.Err() == nil
 }
 
+// Only is an engine over the listed rules that stores nothing (the "try" command).
+func Only(d *db.DB, enabled bool, ids map[int64]bool) *Engine {
+	r, _ := readRules(d)
+	return &Engine{Enabled: enabled, rules: slices.DeleteFunc(r, func(r *rule) bool { return !ids[r.id] })}
+}
+
 // Scope is where a request is: its group and, once routed, its platform.
 type Scope struct {
 	Group    string

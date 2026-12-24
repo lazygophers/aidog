@@ -1,0 +1,10 @@
+{
+  "command": "middleware_delete_rule",
+  "args": {
+    "id": 23
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

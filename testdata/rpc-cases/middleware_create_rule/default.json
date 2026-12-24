@@ -1,0 +1,18 @@
+{
+  "command": "middleware_create_rule",
+  "args": {
+    "input": {
+      "conditions": {
+        "kind": "leaf",
+        "match_type": "exact",
+        "pattern": "",
+        "target": "model"
+      },
+      "name": "x"
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "empty pattern not allowed on leaf target 'model'"
+  }
+}

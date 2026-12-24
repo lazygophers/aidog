@@ -1,0 +1,8 @@
+{
+  "command": "middleware_rule_hits",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

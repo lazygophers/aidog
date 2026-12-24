@@ -1,0 +1,16 @@
+{
+  "command": "middleware_redaction_list",
+  "args": {
+    "input": {
+      "offset": 0
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "fixed_events": [],
+      "has_more": false,
+      "mappings": []
+    }
+  }
+}

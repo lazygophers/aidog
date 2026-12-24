@@ -1,0 +1,29 @@
+{
+  "command": "middleware_create_rule",
+  "args": {
+    "input": {
+      "conditions": {
+        "children": [
+          {
+            "kind": "leaf",
+            "match_type": "exact",
+            "pattern": "a",
+            "target": "model"
+          },
+          {
+            "kind": "leaf",
+            "match_type": "exact",
+            "pattern": "1",
+            "target": "status"
+          }
+        ],
+        "kind": "any"
+      },
+      "name": "x"
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "mixed-phase conditions not allowed: leaf target 'status' on opposite side"
+  }
+}

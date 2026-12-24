@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-var seeded = regexp.MustCompile(`(seeded|(group|group_detail|platform|mcp)_list/default|mcp_sync_status/default|popover_data/default)\.json$`)
+var seeded = regexp.MustCompile(`(seeded|(group|group_detail|platform|mcp)_list/default|middleware_list_rules/default|mcp_sync_status/default|popover_data/default)\.json$`)
 
 // Replays testdata/rpc-cases of the commands ported so far (tools/parity/rpccase checks Rust with the same files).
 func TestRPCCases(t *testing.T) {

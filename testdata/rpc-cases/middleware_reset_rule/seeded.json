@@ -1,0 +1,10 @@
+{
+  "command": "middleware_reset_rule",
+  "args": {
+    "id": 22
+  },
+  "expect": {
+    "status": 500,
+    "body": "middleware rule 22 is not a builtin rule"
+  }
+}

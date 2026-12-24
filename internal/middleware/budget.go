@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/convert"
+	"github.com/lazygophers/aidog/internal/db"
 )
 
 // monthSpend sums this month's cost in scope from the hourly aggregates.
@@ -32,6 +33,19 @@ func anys[T any](l []T) []any {
 		out[i] = v
 	}
 	return out
+}
+
+// Gates reports every budget gate with this month's spend (Rust budget_states).
+func Gates(d *db.DB, f func(id int64, name string, budget, spent float64)) {
+	rules, _ := readRules(d)
+	for _, r := range rules {
+		for _, a := range r.actions {
+			if a.Kind == "budget_gate" && a.Params.BudgetUSD > 0 {
+				spent, _ := (&Engine{db: d}).monthSpend(r.applies)
+				f(r.id, r.name, a.Params.BudgetUSD, spent)
+			}
+		}
+	}
 }
 
 // Budget refuses the request when a monthly budget gate is used up. s.Platform 0 is the group stage.

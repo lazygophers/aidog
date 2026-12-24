@@ -1,0 +1,76 @@
+{
+  "command": "middleware_create_rule",
+  "args": {
+    "input": {
+      "actions": [
+        {
+          "kind": "budget_gate",
+          "params": {
+            "budget_usd": 5
+          }
+        }
+      ],
+      "conditions": {
+        "kind": "leaf",
+        "match_type": "contains",
+        "pattern": "zzz",
+        "target": "request_body"
+      },
+      "name": "case-rule",
+      "priority": 60
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "actions": [
+        {
+          "kind": "budget_gate",
+          "params": {
+            "budget_usd": 5,
+            "category": "",
+            "fields": [],
+            "inject_mode": "",
+            "mode": "fixed",
+            "observe": false,
+            "override_body": null,
+            "override_status": null,
+            "placeholder_type": "",
+            "replacement": "****",
+            "retryable": true,
+            "target": "",
+            "value": ""
+          }
+        }
+      ],
+      "applies_to": {
+        "groups": [],
+        "models": [],
+        "platforms": []
+      },
+      "conditions": {
+        "field": "",
+        "kind": "leaf",
+        "match_type": "contains",
+        "pattern": "zzz",
+        "target": "request_body",
+        "validator": ""
+      },
+      "created_at": 1798142004126,
+      "description": "",
+      "enabled": true,
+      "failed": false,
+      "id": 23,
+      "is_builtin": false,
+      "is_plugin": false,
+      "name": "case-rule",
+      "priority": 60,
+      "updated_at": 1798142004126,
+      "user_modified": false
+    }
+  },
+  "mask": [
+    "$.created_at",
+    "$.updated_at"
+  ]
+}

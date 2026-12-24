@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/lazygophers/aidog/internal/db"
 )
 
 //go:embed builtin
@@ -114,6 +116,9 @@ func (m *Manager) InstallBuiltin() (first error) {
 	m.invalidate()
 	return first
 }
+
+// PresetKeyPrefixes are the key prefixes of the platform presets in effect.
+func PresetKeyPrefixes(d *db.DB) []string { return presetKeyPrefixes(d) }
 
 // MissingPlatform is a platform code in use whose package is not installed.
 type MissingPlatform struct {

@@ -1,0 +1,8 @@
+{
+  "command": "middleware_try",
+  "args": {},
+  "expect": {
+    "status": 400,
+    "body": "invalid args `text`: invalid type: null, expected a string"
+  }
+}

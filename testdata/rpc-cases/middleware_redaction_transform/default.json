@@ -1,0 +1,16 @@
+{
+  "command": "middleware_redaction_transform",
+  "args": {
+    "input": {
+      "direction": "mask",
+      "text": "plain text"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "matched_id": null,
+      "output": "plain text"
+    }
+  }
+}
