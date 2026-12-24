@@ -469,6 +469,11 @@ func (c *call) route(g group, body map[string]any, raw []byte, ua string) bool {
 		c.log.Routing = res.Routing.JSON()
 		c.mock(&res.Routes[0])
 		return false
+	} else if p.Type == "devin" {
+		// A session API, not a forward: one candidate, no retry (devin.go).
+		c.log.Routing = res.Routing.JSON()
+		c.devin(&res.Routes[0])
+		return false
 	}
 	c.loop = c.s.routes.NewLoop(q, c.log.Model, res)
 	c.loop.BeforeWait = c.free
