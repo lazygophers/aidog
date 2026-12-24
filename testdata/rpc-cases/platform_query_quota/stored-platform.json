@@ -1,0 +1,24 @@
+{
+  "command": "platform_query_quota",
+  "args": {
+    "apiKey": "k",
+    "baseUrl": "http://127.0.0.1:18910",
+    "draftRequires": {
+      "a": "b"
+    },
+    "platformId": 1
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "balance": null,
+      "coding_plan": null,
+      "error": "Unsupported base_url for quota query: http://127.0.0.1:18910",
+      "queried_at": 1798135230353,
+      "success": false
+    }
+  },
+  "mask": [
+    "$.queried_at"
+  ]
+}

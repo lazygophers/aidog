@@ -16,9 +16,11 @@ import (
 type Settlement struct {
 	Call
 	// CodingPlan says the call went to a coding plan endpoint.
-	CodingPlan bool
+	CodingPlan      bool
+	BaseURL, APIKey string // what the call used, for the calibration query
 }
 
+var AfterSettle = func(d *db.DB, platform int64, baseURL, apiKey string) {} // after a call was billed
 // Settle updates the balance or coding plan estimate and the manual budgets. It returns the
 // tokens and USD the call used, for the quota windows; ok is false when there was nothing to bill.
 func Settle(d *db.DB, s Settlement) (tokens, usd float64, ok bool) {
@@ -51,6 +53,7 @@ func Settle(d *db.DB, s Settlement) (tokens, usd float64, ok bool) {
 	}
 	applyBudgets(d, s.PlatformID, usd, tokens, time.Now().UnixMilli())
 	appctx.Emit("tray-refresh", nil)
+	AfterSettle(d, s.PlatformID, s.BaseURL, s.APIKey)
 	return tokens, usd, true
 }
 
@@ -197,6 +200,12 @@ func planAnchors(d *db.DB, code string) []tier {
 		return out
 	}
 	return nil
+}
+
+func PlanAnchorsJSON(d *db.DB, code string) (string, bool) { // the preset's official quotas as est_coding_plan
+	t := planAnchors(d, code)
+	b, err := json.Marshal(codingPlan{Tiers: t})
+	return string(b), err == nil && len(t) > 0
 }
 
 var beijing = time.FixedZone("UTC+8", 8*3600)

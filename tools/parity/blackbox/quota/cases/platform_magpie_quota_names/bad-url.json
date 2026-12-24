@@ -1,0 +1,11 @@
+{
+  "command": "platform_magpie_quota_names",
+  "args": {
+    "apiKey": "k",
+    "baseUrl": "://x"
+  },
+  "expect": {
+    "status": 500,
+    "body": "builder error"
+  }
+}

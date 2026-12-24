@@ -1,0 +1,39 @@
+{
+  "command": "platform_query_quota_newapi",
+  "args": {
+    "apiKey": "k",
+    "baseUrl": "http://127.0.0.1:18910",
+    "extra": "{\"quota_custom_script\":\"return {success:true,balance:{remaining:1.5,total:10,used:8.5,currency:\\\"CNY\\\",is_valid:true},coding_plan:{level:\\\"pro\\\",tiers:[{name:\\\"five_hour\\\",utilization:42.5,resets_at:\\\"2027-01-01T00:00:00Z\\\",limit:100}]},newapi_user_id:\\\"42\\\"}\"}"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "balance": {
+        "currency": "CNY",
+        "is_valid": true,
+        "remaining": 1.5,
+        "total": 10,
+        "used": 8.5
+      },
+      "coding_plan": {
+        "level": "pro",
+        "tiers": [
+          {
+            "limit": 100,
+            "name": "five_hour",
+            "resets_at": "2027-01-01T00:00:00Z",
+            "utilization": 42.5
+          }
+        ]
+      },
+      "error": null,
+      "newapi_user_id": "42",
+      "queried_at": 1798135230446,
+      "success": true
+    }
+  },
+  "mask": [
+    "$.coding_plan.tiers[*].resets_at",
+    "$.queried_at"
+  ]
+}

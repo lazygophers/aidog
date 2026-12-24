@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/lazygophers/aidog/internal/quota"
 )
 
 //go:embed client_types.json
@@ -41,6 +43,8 @@ var simulations = func() map[string]simulation {
 	}
 	return m
 }()
+
+func init() { quota.UserAgent = func(t string) string { return simulations[t].UserAgent } }
 
 func authHeaders(sim simulation, protocol, key, uuid string) []simHeader {
 	hs, ok := sim.Auth[protocol]

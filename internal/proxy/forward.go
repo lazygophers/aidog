@@ -238,6 +238,7 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 	ep := c.target(p, router.SupportedProtocols(c.s.d, p.Type, route.Model))
 	c.passthrough, c.wire = ep.passthrough, ep.protocol
 	c.extra, c.platformType, c.routeModel, c.codingPlan = p.Extra, p.Type, route.Model, ep.codingPlan
+	c.quotaBase, c.quotaKey = ep.baseURL, apiKey(p)
 	c.log.PlatformID, c.log.ActualModel, c.log.TargetProtocol = p.ID, route.Model, ep.protocol
 	started := time.Now()
 	att := router.Attempt{PlatformID: p.ID, PlatformName: p.Name, Ts: started.UnixMilli(), Model: route.Model}
@@ -442,7 +443,7 @@ func (c *call) commit(att router.Attempt) {
 // shortcut: Rust does this on a background task; here the few writes happen before the reply.
 func (c *call) account(row proxylog.Log) {
 	c.loop.Occupancy().Settle(row.InputTokens + row.OutputTokens)
-	tokens, usd, ok := billing.Settle(c.s.d, billing.Settlement{CodingPlan: c.codingPlan, Call: billing.Call{
+	tokens, usd, ok := billing.Settle(c.s.d, billing.Settlement{CodingPlan: c.codingPlan, BaseURL: c.quotaBase, APIKey: c.quotaKey, Call: billing.Call{
 		Model: c.routeModel, PlatformType: c.platformType, Extra: c.extra, Usage: usageOf(&row),
 		PlatformID: row.PlatformID, CreatedAt: row.CreatedAt, Tools: row.ToolCounts}})
 	if ok {

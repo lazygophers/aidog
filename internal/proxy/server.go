@@ -83,6 +83,7 @@ type call struct {
 	// What the call being sent is billed as.
 	platformType, routeModel string
 	codingPlan               bool
+	quotaBase, quotaKey      string // what the attempt used, for the calibration query
 
 	// req is the parsed client request. source is the client's protocol, wire the upstream's.
 	req                       *convert.Request
@@ -105,8 +106,8 @@ type call struct {
 	body          map[string]any
 	raw           []byte
 	// pristine is the request body as parsed, never written; outbound clones it per attempt.
-	pristine any
-	groupName     string
+	pristine  any
+	groupName string
 	// noEval: the routing snapshot carries no eval_ms (aux_model.rs records the selection as is).
 	noEval bool
 	// webTool is the server web tool of an anthropic request the gateway may run itself.

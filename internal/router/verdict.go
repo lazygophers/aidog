@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/db"
 )
 
 // Error classes of an upstream failure.
@@ -327,6 +328,9 @@ func (s *State) SetLastError(id int64, msg string) {
 	}
 }
 
+// QuotaExhausted runs when a 429 names the time the quota comes back.
+var QuotaExhausted = func(d *db.DB, platform, until int64) {}
+
 // apply performs the health effects of a verdict and returns the names that took effect.
 func (s *State) apply(v verdict, f Failure, p *Platform, th thresholds, total int) []string {
 	id, now := p.ID, s.Now()
@@ -355,8 +359,10 @@ func (s *State) apply(v verdict, f Failure, p *Platform, th thresholds, total in
 		case "penalty_server", "penalty_client":
 			s.penalty(id, e.name == "penalty_server", now)
 		case "cooldown_minute", "cooldown_quota":
-			// shortcut: the quota refresh Rust schedules at the reset time is ticket 29.
 			s.update(id, true, func(h *health) { h.quotaUntil = max(h.quotaUntil, e.until) })
+			if e.name == "cooldown_quota" {
+				QuotaExhausted(s.d, id, e.until)
+			}
 		case "cooldown_rate_limit":
 			s.rateCooldown(id, now, e.hint)
 		case "cooldown_balance":

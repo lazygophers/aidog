@@ -1,0 +1,21 @@
+{
+  "command": "platform_query_quota_devin",
+  "args": {
+    "apiKey": "k",
+    "baseUrl": "http://127.0.0.1:18910",
+    "extra": "{\"quota_custom_script\":\"return {success:false,error:\\\"devin \\\"+ctx.apiKey}\"}"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "balance": null,
+      "coding_plan": null,
+      "error": "devin k",
+      "queried_at": 1798135230408,
+      "success": false
+    }
+  },
+  "mask": [
+    "$.queried_at"
+  ]
+}

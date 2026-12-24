@@ -1,0 +1,21 @@
+{
+  "command": "platform_query_quota_newapi",
+  "args": {
+    "apiKey": "k",
+    "baseUrl": "http://127.0.0.1:18910",
+    "extra": "{\"quota_custom_script\":\"return [1,\\\"a\\\"]\"}"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "balance": null,
+      "coding_plan": null,
+      "error": "script must return an object, got: [1,\"a\"]",
+      "queried_at": 1798135230438,
+      "success": false
+    }
+  },
+  "mask": [
+    "$.queried_at"
+  ]
+}

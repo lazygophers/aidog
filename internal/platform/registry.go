@@ -84,6 +84,11 @@ func extraString(extra, key string) string {
 	return s
 }
 
+// KnownProtocol, PresetScript and ExtraString serve the quota queries.
+func KnownProtocol(code string) bool                        { return slices.Contains(protocols, code) }
+func PresetScript(d *db.DB, code, id string) (string, bool) { return presetScript(d, code, id) }
+func ExtraString(extra, key string) string                  { return extraString(extra, key) }
+
 // hasQuotaScript decides a new platform's default quota source.
 func hasQuotaScript(d *db.DB, code, extra string) bool {
 	if strings.TrimSpace(extraString(extra, "quota_custom_script")) != "" {

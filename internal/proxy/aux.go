@@ -167,6 +167,7 @@ func (c *call) auxAttempt(spec *auxSpec, route *router.Route, value any, order c
 	out := []byte(order.Text(value))
 	c.extra, c.platformType, c.routeModel = p.Extra, p.Type, route.Model
 	c.codingPlan = false
+	c.quotaBase, c.quotaKey = p.BaseURL, apiKey(p)
 	for _, ep := range p.Endpoints {
 		c.codingPlan = c.codingPlan || ep.CodingPlan
 	}

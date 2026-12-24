@@ -208,6 +208,15 @@ func (s *State) snapshot(id int64) health {
 	return health{}
 }
 
+// SetQuotaVerdict overwrites the verdict cooldown (0 lifts it); false without a scheduler.
+func SetQuotaVerdict(platform, until int64) bool {
+	s := live.Load()
+	if s != nil {
+		s.update(platform, true, func(h *health) { h.verdictUntil = until })
+	}
+	return s != nil
+}
+
 func (h health) quotaCooldown() int64 { return max(h.quotaUntil, h.verdictUntil) }
 
 func (s *State) update(id int64, persist bool, f func(h *health)) {

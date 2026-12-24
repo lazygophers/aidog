@@ -1,0 +1,10 @@
+{
+  "command": "platform_query_quota",
+  "args": {
+    "baseUrl": "http://127.0.0.1:18910"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `api_key`: invalid type: null, expected a string"
+  }
+}

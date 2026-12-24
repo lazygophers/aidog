@@ -1,0 +1,10 @@
+{
+  "command": "platform_quota_tier_snapshots",
+  "args": {
+    "platformId": "x"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `platform_id`: invalid type: string \"x\", expected u64"
+  }
+}
