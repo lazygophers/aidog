@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(HERE + "/../../..")
 OUT, SMOKE = sys.argv[1], "--smoke" in sys.argv[2:]
 TMP = REPO + "/.tmp/go-24"
-RUST_REF, GO_REF = "v0.1.22", "16a3d170c"
+RUST_REF, GO_REF = "v0.1.22", "a39f1456a"
 PROXY, MOCK = 19894, 18904
 assert 9890 not in (PROXY, MOCK), "port 9890 belongs to the user's live AiDog"
 DEADLINE_S = int(os.environ.get("GO24_DEADLINE_S") or (900 if SMOKE else 3 * 3600))
