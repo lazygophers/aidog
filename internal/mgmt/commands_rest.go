@@ -11,6 +11,7 @@ import (
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/platform"
 	"github.com/lazygophers/aidog/internal/rest"
+	"github.com/lazygophers/aidog/internal/rest2"
 )
 
 func init() { domains = append(domains, restCommands) }
@@ -109,10 +110,10 @@ func restCommands(d *db.DB) []Command {
 		}),
 		query("balance_currency_map", noArgs(func() (any, error) { return rest.BalanceCurrencies(d) })),
 
-		// The kernel serves these commands on the proxy port, so the proxy is running whenever they are reached.
-		query("proxy_status", noArgs(func() (any, error) { return true, nil })),
+		// proxy_stop closes the listener (commands_rest2.go); proxy_start opens it again.
+		query("proxy_status", noArgs(func() (any, error) { return rest2.ProxyRunning(), nil })),
 		mutate("proxy_start", with1("port", func(port uint16) (any, error) {
-			return nil, &Error{500, map[string]any{"kind": "other", "port": port, "message": "proxy already running"}}
+			return nil, startProxy(d, port)
 		})),
 		query("proxy_get_settings", noArgs(func() (any, error) { return rest.Proxy(d) })),
 		mutate("proxy_set_autostart", flag("enabled", edit(func(s *rest.ProxySettings, v bool) { s.Autostart = v }))),

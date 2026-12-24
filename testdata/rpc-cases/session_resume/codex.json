@@ -1,0 +1,15 @@
+{
+  "command": "session_resume",
+  "args": {
+    "clientCode": "codex",
+    "sessionId": "s1",
+    "workdir": "/tmp/demo dir"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "command": "cd -- '/tmp/demo dir' \u0026\u0026 codex resume 's1'",
+      "launched": false
+    }
+  }
+}

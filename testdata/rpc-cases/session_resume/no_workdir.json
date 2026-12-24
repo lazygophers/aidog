@@ -1,0 +1,12 @@
+{
+  "command": "session_resume",
+  "args": {
+    "clientCode": "gemini_cli",
+    "sessionId": "s1",
+    "workdir": ""
+  },
+  "expect": {
+    "status": 500,
+    "body": "gemini_cli session has no workdir"
+  }
+}

@@ -5,6 +5,7 @@ package plugin
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,12 +14,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
 
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/platform"
 )
 
@@ -440,7 +443,7 @@ func modelRowOf(code string, model any) (modelRow, bool) {
 	official, _ := v["official"].(bool)
 	return modelRow{code, id, text("display_name"), strings.ToLower(canonical), text("family"), text("version"),
 		strings.ToLower(text("predecessor")), list("capabilities"), list("builtin_tools_excluded"),
-		num("max_input_tokens"), num("max_output_tokens"), num("context_window"), official, string(encodeJSON(v))}, true
+		num("max_input_tokens"), num("max_output_tokens"), num("context_window"), official, ""}, true
 }
 
 type seed struct {
@@ -488,6 +491,13 @@ func (m *Manager) install(r request) (*Report, error) {
 	in := packageInstall{rules: map[string][]rule{}}
 	platforms, middleware := []string{}, []string{}
 	var seeds []seed
+	// The stored JSON is taken from a second, order-preserving parse: serde_json keeps key order.
+	ordered, err := extconf.Parse(r.data)
+	if err != nil {
+		return nil, err
+	}
+	rawEntries, _ := ordered.(*extconf.Object).Get("entries").([]any)
+	rawEntry := func(i int, key string) any { o, _ := rawEntries[i].(*extconf.Object); return o.Get(key) }
 	for i := range man.Entries {
 		e := &man.Entries[i]
 		if e.Kind == "middleware" {
@@ -520,19 +530,18 @@ func (m *Manager) install(r request) (*Report, error) {
 				return nil, fmt.Errorf("条目 %s：%w", e.ID, err)
 			}
 		}
+		models, _ := rawEntry(i, "models").([]any)
 		for j, model := range e.Models {
 			row, ok := modelRowOf(e.Code, model)
 			if !ok {
 				return nil, fmt.Errorf("条目 %s models[%d]：缺少 model_id，无法登记", e.ID, j)
 			}
+			row.price = extconf.Compact(models[j])
 			in.models = append(in.models, row)
 		}
-		preset := map[string]any{}
-		for k, v := range e.Preset {
-			preset[k] = v
-		}
-		preset["last_updated"] = now() / 1000
-		in.presets = append(in.presets, [2]string{e.Code, string(encodeJSON(preset))})
+		preset, _ := rawEntry(i, "preset").(*extconf.Object)
+		preset.Set("last_updated", json.Number(strconv.FormatInt(now()/1000, 10)))
+		in.presets = append(in.presets, [2]string{e.Code, extconf.Compact(preset)})
 		platforms = append(platforms, e.Code)
 		if !builtin {
 			var endpoints []platform.Endpoint
@@ -564,7 +573,7 @@ func (m *Manager) install(r request) (*Report, error) {
 	if installed != nil && installed.Version == version && sameVersionConflict(installed.ManifestJSON, text) {
 		return nil, errors.New("同版本插件包内容不一致，拒绝安装")
 	}
-	for _, e := range man.Entries {
+	for i, e := range man.Entries {
 		row := EntryRow{PackageID: man.ID, EntryID: e.ID, Kind: e.Kind, Status: "active", ConfigJSON: "{}"}
 		if e.Kind == "platform" {
 			row.Code = e.Code
@@ -572,7 +581,7 @@ func (m *Manager) install(r request) (*Report, error) {
 			if e.Type != "rules" && e.Type != "hooks" {
 				row.Status = "registered"
 			}
-			row.Type, row.ConfigJSON = e.Type, string(encodeJSON(e.Config))
+			row.Type, row.ConfigJSON = e.Type, extconf.Compact(rawEntry(i, "config"))
 		}
 		in.entries = append(in.entries, row)
 	}

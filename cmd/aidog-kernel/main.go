@@ -9,13 +9,11 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -31,6 +29,7 @@ import (
 	"github.com/lazygophers/aidog/internal/proxy"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/rest"
+	"github.com/lazygophers/aidog/internal/rest2"
 )
 
 // version is injected at build time: go build -ldflags "-X main.version=$(cat .version)".
@@ -176,15 +175,6 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 		<-ctx.Done()
 		return nil
 	}
-	host := "127.0.0.1"
-	if settings.BindLan {
-		host = "0.0.0.0"
-	}
-	lis, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(settings.Port)))
-	if err != nil {
-		return fmt.Errorf("start proxy: %w", err)
-	}
-	logquery.MarkStarted(settings.Port)
 	gateway := proxy.New(d)
 	defer gateway.Close()
 	if ui {
@@ -193,10 +183,12 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 		fmt.Printf("AIDOG_KERNEL_LISTEN=http://127.0.0.1:%d/ui/\n", settings.Port)
 	}
 	server := &http.Server{Handler: gateway, ReadHeaderTimeout: 30 * time.Second}
-	served := make(chan error, 1)
-	go func() { served <- server.Serve(lis) }()
+	rest2.Gateway = rest2.NewListener(server)
+	if err := rest2.Gateway.Start(uint16(settings.Port), settings.BindLan); err != nil {
+		return fmt.Errorf("start proxy: %w", err)
+	}
 	select {
-	case err := <-served:
+	case err := <-rest2.Gateway.Failed:
 		return err
 	case <-ctx.Done():
 	}

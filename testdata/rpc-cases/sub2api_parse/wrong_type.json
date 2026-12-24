@@ -1,0 +1,10 @@
+{
+  "command": "sub2api_parse",
+  "args": {
+    "jsonText": "{\"type\":\"x\"}"
+  },
+  "expect": {
+    "status": 500,
+    "body": "非 sub2api 导出文件（type != sub2api-data，实际：「x」）"
+  }
+}

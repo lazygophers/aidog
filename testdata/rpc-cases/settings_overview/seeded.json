@@ -1,0 +1,31 @@
+{
+  "command": "settings_overview",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "auto_update_enabled": true,
+      "backup": {
+        "enabled": false,
+        "last_backup_at": 0,
+        "last_backup_error": ""
+      },
+      "claude_deviation_count": 0,
+      "daily_budget": null,
+      "group_count": 3,
+      "mcp_server_count": 2,
+      "middleware_enabled_count": 16,
+      "platform_count": 3,
+      "proxy": {
+        "port": 19830,
+        "running": true,
+        "started_at_ms": 1798150676997
+      },
+      "unread_notifications": 0
+    }
+  },
+  "mask": [
+    "$.backup.last_backup_at",
+    "$.proxy.started_at_ms"
+  ]
+}

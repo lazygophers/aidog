@@ -19,6 +19,9 @@ type ocScan struct {
 func isFile(p string) bool { i, err := os.Stat(p); return err == nil && i.Mode().IsRegular() }
 func isDir(p string) bool  { i, err := os.Stat(p); return err == nil && i.IsDir() }
 
+// OpencodeRoot is the database file or data directory of OpenCode.
+func OpencodeRoot() (string, bool) { return opencodeRoot() }
+
 func opencodeRoot() (string, bool) {
 	home, err := os.UserHomeDir()
 	if err != nil {

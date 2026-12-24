@@ -1,0 +1,10 @@
+{
+  "command": "search_searx_test",
+  "args": {
+    "url": "http://127.0.0.1:1"
+  },
+  "expect": {
+    "status": 500,
+    "body": "http://127.0.0.1:1/search?q=aidog\u0026format=json: error sending request for url (http://127.0.0.1:1/search?q=aidog\u0026format=json)"
+  }
+}

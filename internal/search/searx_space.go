@@ -130,6 +130,9 @@ func searxGet(url string, headers map[string]string) (int, string, error) {
 	return resp.StatusCode, strings.TrimPrefix(body, "\ufeff"), nil // reqwest text() drops a BOM
 }
 
+// RefreshSearxInstances is search_searx_instances, the only caller of the public list.
+func RefreshSearxInstances() ([]SearxInstance, error) { return FetchSearxInstances(SearxInstancesURL) }
+
 // FetchSearxInstances pulls the list once, for the manual refresh command.
 func FetchSearxInstances(url string) ([]SearxInstance, error) {
 	status, body, err := searxGet(url, nil)

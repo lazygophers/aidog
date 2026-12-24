@@ -35,6 +35,9 @@ var run = func(path, name string, args ...string) (stderr string, err error) {
 	return out.String(), err
 }
 
+// RuntimePath is runtimePath for other packages.
+func RuntimePath() string { return runtimePath() }
+
 // runtimePath is the login shell's PATH merged before ours; "" when it adds nothing.
 var runtimePath = sync.OnceValue(func() string {
 	if runtime.GOOS == "windows" {

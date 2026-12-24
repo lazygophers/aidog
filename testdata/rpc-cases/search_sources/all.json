@@ -1,0 +1,163 @@
+{
+  "command": "search_sources",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "billing": "per_request",
+        "default_on": false,
+        "id": "tavily",
+        "kind": "keyed",
+        "needs_key": true
+      },
+      {
+        "billing": "per_request",
+        "default_on": false,
+        "id": "brave",
+        "kind": "keyed",
+        "needs_key": true
+      },
+      {
+        "billing": "per_request",
+        "default_on": false,
+        "id": "exa",
+        "kind": "keyed",
+        "needs_key": true
+      },
+      {
+        "billing": "per_request",
+        "default_on": false,
+        "id": "firecrawl",
+        "kind": "keyed",
+        "needs_key": true
+      },
+      {
+        "billing": "per_request",
+        "default_on": false,
+        "id": "youcom",
+        "kind": "keyed",
+        "needs_key": true
+      },
+      {
+        "billing": "per_request",
+        "default_on": false,
+        "id": "deepseek",
+        "kind": "keyed",
+        "needs_key": true
+      },
+      {
+        "billing": "per_request",
+        "default_on": false,
+        "id": "doubao",
+        "kind": "keyed",
+        "needs_key": true
+      },
+      {
+        "billing": "per_request",
+        "default_on": false,
+        "id": "tencent_yuanbao",
+        "kind": "keyed",
+        "needs_key": true
+      },
+      {
+        "billing": "free",
+        "default_on": true,
+        "id": "ddg",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": false,
+        "id": "ddg_lite",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": true,
+        "id": "bing",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": true,
+        "id": "google",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": false,
+        "id": "yandex",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": false,
+        "id": "sogou",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": false,
+        "id": "baidu",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": false,
+        "id": "so360",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": true,
+        "id": "arxiv",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": false,
+        "id": "crossref",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": false,
+        "id": "pubmed",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": true,
+        "id": "searxng",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": true,
+        "id": "wikipedia",
+        "kind": "engine",
+        "needs_key": false
+      },
+      {
+        "billing": "free",
+        "default_on": true,
+        "id": "github",
+        "kind": "engine",
+        "needs_key": false
+      }
+    ]
+  }
+}
