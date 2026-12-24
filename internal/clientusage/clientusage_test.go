@@ -280,19 +280,19 @@ func TestIncrementalTruncateAndRetention(t *testing.T) {
 	f.Close()
 	e.refresh("append", func() bool { return e.calls("") == 2 })
 	e.write(".claude/projects/p/a.jsonl", assistant("m3", "s2", "m", "2026-11-19T10:00:00Z", 9, 9))
-	if n := clientusage.AlignOnce(e.d); n != 1 {
-		t.Errorf("align after truncation = %d", n)
-	}
+	// consent_set also starts the live watcher, which may pick the rewrite up before AlignOnce does
+	// (Rust does not serialise the two either): either path must end with only the new session.
+	clientusage.AlignOnce(e.d)
+	eventually(t, "rewrite imported", func() bool {
+		l, _ := e.get("client_usage_sessions", all).([]any)
+		return len(l) == 1 && at(l, "0.sessionId") == "s2"
+	})
 	list := e.get("client_usage_sessions", all)
 	want(t, list, "0.sessionId", "s2")
 	want(t, list, "1", nil)
 	os.Remove(p)
-	if n := clientusage.AlignOnce(e.d); n != 1 {
-		t.Errorf("align after delete = %d", n)
-	}
-	if n := e.calls(""); n != 0 {
-		t.Errorf("calls after delete = %v", n)
-	}
+	clientusage.AlignOnce(e.d)
+	eventually(t, "deleted file dropped", func() bool { return e.calls("") == 0 })
 
 	e.write(".claude/projects/p/old.jsonl", assistant("o", "old", "m", "2020-01-01T00:00:00Z", 1, 1))
 	e.refresh("old file", func() bool { return e.calls("") == 1 })
