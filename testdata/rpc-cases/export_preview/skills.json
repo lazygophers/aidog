@@ -1,0 +1,32 @@
+{
+  "command": "export_preview",
+  "args": {
+    "scopes": [
+      "skills"
+    ]
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "conflicts": [],
+      "counts": {},
+      "items": [],
+      "manifest": {
+        "aidog_version": "0.1.22",
+        "checksum": "",
+        "created_at": "2026-12-24T23:24:47.956597+00:00",
+        "format_version": 1,
+        "scopes": [
+          "skills"
+        ],
+        "source_machine": "unknown"
+      },
+      "scopes": [
+        "skills"
+      ]
+    }
+  },
+  "mask": [
+    "$.manifest"
+  ]
+}

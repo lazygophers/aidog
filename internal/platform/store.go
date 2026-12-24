@@ -595,3 +595,6 @@ func Errors(d *db.DB) ([]ErrorStatus, error) {
 	}
 	return out, rows.Err()
 }
+
+// UniqueName adds a random suffix when a live platform already has the name.
+func UniqueName(q *sql.Tx, name string) string { return uniqueName(q, name, 0) }

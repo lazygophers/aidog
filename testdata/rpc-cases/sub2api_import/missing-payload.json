@@ -1,0 +1,11 @@
+{
+  "command": "sub2api_import",
+  "args": {
+    "autoGroup": false,
+    "decisions": []
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `platform_payload`: invalid type: null, expected a sequence"
+  }
+}

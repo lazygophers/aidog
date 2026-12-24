@@ -1,0 +1,11 @@
+{
+  "command": "import_apply",
+  "args": {
+    "decisions": [],
+    "path": "/nonexistent/aidog.aidogx"
+  },
+  "expect": {
+    "status": 500,
+    "body": "read import file: No such file or directory (os error 2)"
+  }
+}

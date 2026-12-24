@@ -253,3 +253,8 @@ func warn(what string, err error) {
 		slog.Warn(what, "error", err)
 	}
 }
+
+// Exports for the import / export commands (internal/importexport).
+func Plaintext(d *db.DB) ([]byte, error)   { return payload(d) }
+func Encrypt(plain []byte) ([]byte, error) { return encrypt(plain) }
+func Canonical(raw []byte) ([]byte, error) { return canonical(raw) }

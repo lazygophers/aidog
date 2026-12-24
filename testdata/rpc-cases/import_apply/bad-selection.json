@@ -1,0 +1,16 @@
+{
+  "command": "import_apply",
+  "args": {
+    "decisions": [],
+    "path": "/nonexistent/a",
+    "selection": [
+      [
+        "platform"
+      ]
+    ]
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `selection`: invalid length 1, expected a tuple of size 2"
+  }
+}

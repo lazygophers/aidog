@@ -164,3 +164,6 @@ func removeDefaultProfile() error {
 
 // RemoveDefaultCodexProfile takes the aidog provider out of config.toml.
 func RemoveDefaultCodexProfile() error { return removeDefaultProfile() }
+
+// CodexHome is $CODEX_HOME, else ~/.codex.
+func CodexHome() (string, error) { return codexHome() }

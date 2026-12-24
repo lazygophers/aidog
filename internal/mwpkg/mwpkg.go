@@ -388,3 +388,10 @@ func SetSettings(d *db.DB, s Settings) error {
 	router.InvalidateSettings(d)
 	return nil
 }
+
+// Columns decodes a snapshot rule into its name and stored description, conditions, actions,
+// applies_to, priority, enabled and is_builtin.
+func Columns(v any) (string, []any, error) {
+	in, err := Decode(v, false)
+	return in.name, []any{in.description, text(in.conditions), text(in.actions), text(in.applies), in.priority, in.enabled, in.isBuiltin}, err
+}

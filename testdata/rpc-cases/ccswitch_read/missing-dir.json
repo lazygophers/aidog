@@ -1,0 +1,10 @@
+{
+  "command": "ccswitch_read",
+  "args": {
+    "path": "/nonexistent/cc"
+  },
+  "expect": {
+    "status": 500,
+    "body": "cc-switch 配置未检测到（探测路径：/nonexistent/cc）"
+  }
+}
