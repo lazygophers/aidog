@@ -1,0 +1,19 @@
+{
+  "command": "notification_test_channel",
+  "args": {
+    "channel": "webhook"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "attempts": 1,
+      "channel": "webhook",
+      "duration_ms": 7,
+      "error": "",
+      "ok": true
+    }
+  },
+  "mask": [
+    "$.duration_ms"
+  ]
+}

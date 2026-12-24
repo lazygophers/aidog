@@ -225,11 +225,17 @@ func (s *State) success(id int64) {
 	h := s.entry(id)
 	dirty := h.breakerFails > 0 || h.quotaUntil > 0 || h.verdictUntil > 0 || h.authUntil > 0 ||
 		h.balanceUntil > 0 || h.rateUntil > 0 || h.lastConnectFail > 0
+	if h.breakerFails > 0 {
+		BreakerEvent(s.d, id, "breaker_off")
+	}
 	*h = health{quotaUntil: h.quotaUntil, verdictUntil: h.verdictUntil, authUntil: h.authUntil, balanceUntil: h.balanceUntil}
 	if dirty {
 		s.persist(id)
 	}
 }
+
+// BreakerEvent reports breaker_on / breaker_off; it is called under the state lock and must not block.
+var BreakerEvent = func(d *db.DB, platform int64, event string) {}
 
 func (s *State) breakerFailure(h *health, t thresholds, now int64) {
 	h.resetStale(now)
@@ -238,8 +244,17 @@ func (s *State) breakerFailure(h *health, t thresholds, now int64) {
 	h.breakerHint = h.blockedUntil(t)
 }
 
+// countFailure is breakerFailure plus the event when it opens a closed breaker.
+func (s *State) countFailure(id int64, h *health, t thresholds, now int64) {
+	h.resetStale(now)
+	closed := h.blockedUntil(t) == 0
+	if s.breakerFailure(h, t, now); closed && h.breakerHint != 0 {
+		BreakerEvent(s.d, id, "breaker_on")
+	}
+}
+
 func (s *State) recordFailure(id int64, t thresholds, now int64) {
-	s.update(id, true, func(h *health) { s.breakerFailure(h, t, now) })
+	s.update(id, true, func(h *health) { s.countFailure(id, h, t, now) })
 }
 
 // connectFailure counts a connect error unless half of the candidates failed to connect
@@ -262,7 +277,7 @@ func (s *State) connectFailure(id int64, total int, t thresholds, now int64) boo
 	if n*2 >= max(total, 1) {
 		return false
 	}
-	s.breakerFailure(h, t, now)
+	s.countFailure(id, h, t, now)
 	s.persist(id)
 	return true
 }

@@ -244,6 +244,14 @@ func OutboundClient(d *db.DB, platformExtra *string) *http.Client {
 	return &http.Client{Transport: c.Transport, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
+// NonPlatformClient is the client of outbound calls that belong to no platform (webhooks).
+func NonPlatformClient(d *db.DB) *http.Client {
+	if p := loadProxyClient(d); shouldUseProxy(p, nil) {
+		return &http.Client{Transport: proxyTransport(p)}
+	}
+	return http.DefaultClient
+}
+
 // socks5Dial opens a CONNECT tunnel through a SOCKS5 proxy (RFC 1928, user/password RFC 1929).
 func socks5Dial(ctx context.Context, proxyAddr, user, pass string, remoteDNS bool, target string) (net.Conn, error) {
 	host, portStr, err := net.SplitHostPort(target)

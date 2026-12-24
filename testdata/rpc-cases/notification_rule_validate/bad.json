@@ -1,0 +1,11 @@
+{
+  "command": "notification_rule_validate",
+  "args": {
+    "expr": "type == a b"
+  },
+  "expect": {
+    "status": 500,
+    "body": "第 10 字符附近：多余的内容：Ident(\"b\")"
+  },
+  "mask": []
+}

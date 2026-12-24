@@ -168,6 +168,10 @@ func shortName(raw string) string {
 	return line
 }
 
+// ShortName and CodexName are the name rules the notification module shares.
+func ShortName(raw string) string                 { return shortName(raw) }
+func CodexName(home, tid string) (string, string) { return codexName(home, tid) }
+
 // sessionName is the client's own name of a session: the cache, else the client's files.
 func sessionName(d *db.DB, client, sid string) string {
 	if sid = strings.TrimSpace(sid); sid == "" {

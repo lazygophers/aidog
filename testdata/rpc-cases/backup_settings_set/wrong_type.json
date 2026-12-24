@@ -1,0 +1,13 @@
+{
+  "command": "backup_settings_set",
+  "args": {
+    "settings": {
+      "interval_hours": "x"
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `settings`: invalid type: string \"x\", expected i64"
+  },
+  "mask": []
+}

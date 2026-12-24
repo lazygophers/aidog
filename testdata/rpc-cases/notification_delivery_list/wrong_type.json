@@ -1,0 +1,11 @@
+{
+  "command": "notification_delivery_list",
+  "args": {
+    "limit": "x"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `limit`: invalid type: string \"x\", expected i64"
+  },
+  "mask": []
+}

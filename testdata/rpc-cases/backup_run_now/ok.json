@@ -1,0 +1,17 @@
+{
+  "command": "backup_run_now",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "error": null,
+      "ok": true,
+      "path": "/tmp/aidog-rpccase-1798124890571356000/.aidog/backups/aidog-backup-20261224-150811.aidogx",
+      "timestamp": 1798124891649
+    }
+  },
+  "mask": [
+    "$.path",
+    "$.timestamp"
+  ]
+}

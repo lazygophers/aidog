@@ -1,0 +1,11 @@
+{
+  "command": "notification_delivery_stats",
+  "args": {
+    "sinceMs": 0
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  },
+  "mask": []
+}

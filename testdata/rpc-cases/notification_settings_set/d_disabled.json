@@ -1,0 +1,43 @@
+{
+  "command": "notification_settings_set",
+  "args": {
+    "settings": {
+      "enabled": false,
+      "tts_enabled": true,
+      "tts_backend": "cross_platform",
+      "per_type": {},
+      "per_event": {
+        "Stop": {
+          "enabled": true
+        }
+      },
+      "inbox_retention_days": 7,
+      "channels": {
+        "webhook": {
+          "url": "http://127.0.0.1:18940/v1/chat/completions",
+          "template": ""
+        },
+        "telegram": null,
+        "bark": null,
+        "discord": null,
+        "slack": null,
+        "feishu": null,
+        "email": {
+          "smtp_host": "127.0.0.1",
+          "smtp_port": 19949,
+          "username": "u",
+          "password": "secret-pass",
+          "from": "a@x.test",
+          "to": "b@x.test"
+        }
+      },
+      "rules": [],
+      "dnd_enabled": false
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  },
+  "mask": []
+}

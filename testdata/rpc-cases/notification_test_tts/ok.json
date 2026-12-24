@@ -1,0 +1,11 @@
+{
+  "command": "notification_test_tts",
+  "args": {
+    "text": "parity"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  },
+  "mask": []
+}

@@ -1,0 +1,9 @@
+{
+  "command": "notification_test_tts",
+  "args": {},
+  "expect": {
+    "status": 400,
+    "body": "invalid args `text`: invalid type: null, expected a string"
+  },
+  "mask": []
+}

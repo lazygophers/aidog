@@ -1,0 +1,11 @@
+{
+  "command": "notification_test_channel",
+  "args": {
+    "channel": "telegram"
+  },
+  "expect": {
+    "status": 500,
+    "body": "渠道 telegram 未配置"
+  },
+  "mask": []
+}

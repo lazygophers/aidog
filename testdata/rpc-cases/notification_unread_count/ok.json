@@ -1,0 +1,9 @@
+{
+  "command": "notification_unread_count",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": 0
+  },
+  "mask": []
+}

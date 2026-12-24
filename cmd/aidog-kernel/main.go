@@ -24,6 +24,7 @@ import (
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/mgmt"
+	"github.com/lazygophers/aidog/internal/notify/wire"
 	"github.com/lazygophers/aidog/internal/platform"
 	"github.com/lazygophers/aidog/internal/plugin"
 	"github.com/lazygophers/aidog/internal/proxy"
@@ -146,6 +147,7 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 		return err
 	}
 	go logquery.Run(ctx, d)
+	wire.Start(ctx, d, version)
 	// --ui needs the management API: with the switch off the UI could only answer "disabled".
 	if ui && !mgmt.LoadKernelSettings(d).APIEnabled {
 		return errors.New("--ui needs the management API, which is disabled in settings (enable it in 设置 → API first)")

@@ -321,7 +321,11 @@ func applyPlan(d *db.DB, platform int64, platformType string, amount float64, at
 		slog.Warn("record coding plan", "error", err)
 	}
 	router.InvalidatePlatforms(d)
+	AfterPlan(d, platform, platformType)
 }
+
+// AfterPlan runs after a coding plan estimate changed.
+var AfterPlan = func(d *db.DB, platform int64, platformType string) {}
 
 // budget is one entry of platform.manual_budgets.
 type budget struct {

@@ -1,0 +1,9 @@
+{
+  "command": "notification_clear",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": "null"
+  },
+  "mask": []
+}

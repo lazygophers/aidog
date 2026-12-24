@@ -1,0 +1,11 @@
+{
+  "command": "notification_rule_validate",
+  "args": {
+    "expr": "type == \"error\" && vars.a contains b"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  },
+  "mask": []
+}
