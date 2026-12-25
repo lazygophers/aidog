@@ -13,8 +13,15 @@ const PreloadScript = `
     callbacks.set(id, (v) => { if (once) callbacks.delete(id); return cb && cb(v); });
     return id;
   };
+  const sent = new Map(); // messages delivered per channel
   window.mygo.on("aidog", ({ event, payload }) => {
     const data = JSON.parse(payload);
+    if (event === "__channel__") {
+      const index = sent.get(data.id) ?? 0;
+      sent.set(data.id, index + 1);
+      callbacks.get(data.id)?.({ index, message: data.message });
+      return;
+    }
     for (const [id, l] of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id, payload: data });
   });
   async function invoke(cmd, args) {
@@ -29,9 +36,12 @@ const PreloadScript = `
   window.__TAURI_INTERNALS__ = {
     invoke, transformCallback,
     unregisterCallback: (id) => callbacks.delete(id),
-    convertFileSrc: (p) => p,
+    convertFileSrc: (p) => "aidog-asset://localhost/" + encodeURIComponent(p),
     metadata: { currentWindow: { label }, currentWebview: { windowLabel: label, label } },
   };
+  // WKWebView has no web notifications; Tauri replaces window.Notification the same way.
+  window.Notification = Object.assign(function (title, options) { invoke("plugin:notification|notify", { options: { title, ...options } }); },
+    { permission: "granted", requestPermission: async () => "granted" });
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: (_, id) => listeners.delete(id) };
 })();
 `

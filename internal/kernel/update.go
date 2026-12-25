@@ -317,6 +317,9 @@ func verifyPackage(data []byte, signatureB64, announced string) error {
 	return errors.New("signature carries no signed version; refusing (downgrade protection)")
 }
 
+// VerifyPackage is the same check for the desktop updater (internal/desktop).
+var VerifyPackage = verifyPackage
+
 var errRollbackFailed = errors.New("rollback: FAILED")
 
 // Install swaps the verified package in for the running binary. On error the binary is untouched

@@ -426,8 +426,12 @@ func AutoUpdate(d *db.DB) bool {
 
 // SetAutoUpdate is set_auto_update_enabled.
 func SetAutoUpdate(d *db.DB, enabled bool) error {
+	defer OnAutoUpdate()
 	return put(d, "app", "auto_update_enabled", enabled)
 }
+
+// OnAutoUpdate lets the desktop recompute its update timer.
+var OnAutoUpdate = func() {}
 
 // Proxy is load_proxy_settings.
 func Proxy(d *db.DB) (ProxySettings, error) {

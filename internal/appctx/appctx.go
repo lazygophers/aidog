@@ -13,6 +13,12 @@ type AppCtx interface {
 	ShowPopup(title, body string) bool
 }
 
+// Autolauncher is the optional start-at-login capability; only the desktop shell has it.
+type Autolauncher interface {
+	AutolaunchEnabled() (bool, error)
+	SetAutolaunch(enabled bool) error
+}
+
 var (
 	mu  sync.RWMutex
 	cur AppCtx

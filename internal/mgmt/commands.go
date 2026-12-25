@@ -56,9 +56,9 @@ func shellCommands(d *db.DB) []Command {
 			}
 			return db.ListApiCallLogs(d, n)
 		}),
-		forbidden("platform_share_export", false),
-		forbidden("mcp_share_export", false),
-		forbidden("export_to_file", true),
+		forbidden("platform_share_export", false).runs(shareExport(d)),
+		forbidden("mcp_share_export", false).runs(mcpShare(d)),
+		forbidden("export_to_file", true).runs(exportToFile(d)),
 	}
 }
 

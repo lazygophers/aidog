@@ -47,6 +47,9 @@ func SyncProtocolLogo(d *db.DB, protocol string) error {
 	return nil
 }
 
+// SyncLogo downloads one logo now; the desktop fills the whole cache with it at start.
+var SyncLogo = syncLogo
+
 func syncLogo(d *db.DB, dataDir, protocol string) error {
 	var raw string
 	if err := d.Main.Read.QueryRow("SELECT preset_data FROM platform_preset WHERE code = ? AND deleted_at = 0", protocol).Scan(&raw); err != nil {

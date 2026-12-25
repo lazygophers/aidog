@@ -118,8 +118,8 @@ func restCommands(d *db.DB) []Command {
 		query("proxy_get_settings", noArgs(func() (any, error) { return rest.Proxy(d) })),
 		mutate("proxy_set_autostart", flag("enabled", edit(func(s *rest.ProxySettings, v bool) { s.Autostart = v }))),
 		mutate("app_set_silent_launch", flag("enabled", edit(func(s *rest.ProxySettings, v bool) { s.SilentLaunch = v }))),
-		query("app_get_autolaunch", noArgs(func() (any, error) { return nil, autolaunch })),
-		mutate("app_set_autolaunch", flag("enabled", func(bool) error { return autolaunch })),
+		query("app_get_autolaunch", noArgs(func() (any, error) { return getAutolaunch(autolaunch) })),
+		mutate("app_set_autolaunch", flag("enabled", func(v bool) error { return setAutolaunch(v, autolaunch) })),
 
 		query("workbench_enabled_get", with1("feature", func(f *string) (any, error) { return rest.WorkbenchEnabled(d, f) })),
 		mutate("workbench_enabled_set", with2("enabled", "feature", func(on bool, f *string) (any, error) { return nil, rest.SetWorkbench(d, on, f) })),

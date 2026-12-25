@@ -74,6 +74,16 @@ const t = window.__TAURI_INTERNALS__;
   events.aidog({ event: "ev", payload: '{"v":9}' });
   if (got.join() !== "7") throw new Error("events " + got);
   if (calls.length !== 2) throw new Error("event plugin reached Go");
+  const msgs = [];
+  const ch = t.transformCallback((m) => msgs.push(m.index + ":" + m.message.event));
+  events.aidog({ event: "__channel__", payload: JSON.stringify({ id: ch, message: { event: "Started" } }) });
+  events.aidog({ event: "__channel__", payload: JSON.stringify({ id: ch, message: { event: "Finished" } }) });
+  if (msgs.join() !== "0:Started,1:Finished") throw new Error("channel " + msgs);
+  if (window.Notification.permission !== "granted") throw new Error("notification permission");
+  new window.Notification("T", { body: "B" });
+  await new Promise((r) => setTimeout(r, 0));
+  if (calls[2].join() !== 'Desktop.Invoke,plugin:notification|notify,{"options":{"title":"T","body":"B"}}') throw new Error("notify " + calls[2]);
+  if (t.convertFileSrc("/h/a b.svg") !== "aidog-asset://localhost/%2Fh%2Fa%20b.svg") throw new Error("asset " + t.convertFileSrc("/h/a b.svg"));
   console.log("PASS");
 })().catch((x) => { console.error(x.message); process.exit(1); });
 `

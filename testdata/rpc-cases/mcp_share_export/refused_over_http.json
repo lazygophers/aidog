@@ -1,0 +1,13 @@
+{
+  "command": "mcp_share_export",
+  "args": {
+    "name": "x"
+  },
+  "expect": {
+    "status": 403,
+    "body": {
+      "error": "exports_secret_forbidden",
+      "message": "该命令导出密钥信息，管理接口不对外开放；请在 aidog 桌面界面中操作"
+    }
+  }
+}

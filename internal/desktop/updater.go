@@ -1,0 +1,338 @@
+package desktop
+
+// The desktop updater: same latest.json, keys, signature check and installer arguments as
+// tauri-plugin-updater 2.14.1, so a release serves old and new apps alike.
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/lazygophers/aidog/internal/kernel"
+)
+
+// Updater is the updater plugin of the page, over the latest.json of the Tauri releases.
+type Updater struct {
+	Current string
+	Exe     func() (string, error)
+	Run     func(name string, args ...string) error
+	Quit    func()
+	OS      string   // runtime.GOOS when empty
+	Args    []string // passed to the restarted app
+
+	mu    sync.Mutex
+	next  int
+	found map[int]release
+	data  map[int][]byte
+}
+
+type release struct{ version, url, signature string }
+
+// UpdateInfo is what plugin:updater|check answers.
+type UpdateInfo struct {
+	RID            int            `json:"rid"`
+	CurrentVersion string         `json:"currentVersion"`
+	Version        string         `json:"version"`
+	Date           *string        `json:"date"`
+	Body           *string        `json:"body"`
+	RawJSON        map[string]any `json:"rawJson"`
+}
+
+var updateClient = &http.Client{Timeout: 30 * time.Minute}
+
+func get(url string) (*http.Response, error) {
+	r, err := updateClient.Get(url)
+	if err == nil && r.StatusCode >= 300 {
+		r.Body.Close()
+		return nil, fmt.Errorf("HTTP status %s for url (%s)", r.Status, url)
+	}
+	return r, err
+}
+
+func (u *Updater) os() string {
+	if u.OS != "" {
+		return u.OS
+	}
+	return runtime.GOOS
+}
+
+// keys are tried in order: {os}-{arch}-{installer}, then {os}-{arch}.
+func (u *Updater) keys() []string {
+	installer := map[string]string{"darwin": "app", "windows": "nsis", "linux": "appimage"}[u.os()]
+	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
+	key := u.os() + "-" + arch
+	return []string{key + "-" + installer, key}
+}
+
+// Check returns the newer release, nil when this one is current.
+func (u *Updater) Check() (*UpdateInfo, error) {
+	address := kernel.ManifestURL()
+	r, err := get(address)
+	if err != nil {
+		return nil, fmt.Errorf("fetch manifest: %w", err)
+	}
+	defer r.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("read manifest: %w", err)
+	}
+	var m struct {
+		Version   string
+		Notes     *string
+		PubDate   *string `json:"pub_date"`
+		Platforms map[string]struct{ URL, Signature string }
+	}
+	var raw map[string]any
+	if err := errors.Join(json.Unmarshal(body, &m), json.Unmarshal(body, &raw)); err != nil {
+		return nil, fmt.Errorf("manifest is not valid latest.json: %w", err)
+	}
+	if !newer(m.Version, u.Current) {
+		return nil, nil
+	}
+	for _, key := range u.keys() {
+		p, ok := m.Platforms[key]
+		if !ok {
+			continue
+		}
+		if strings.HasPrefix(address, "https://") && !strings.HasPrefix(p.URL, "https://") {
+			return nil, fmt.Errorf("package url must be https, got: %s", p.URL)
+		}
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		u.next++
+		if u.found == nil {
+			u.found, u.data = map[int]release{}, map[int][]byte{}
+		}
+		u.found[u.next] = release{m.Version, p.URL, p.Signature}
+		return &UpdateInfo{u.next, u.Current, m.Version, m.PubDate, m.Notes, raw}, nil
+	}
+	return nil, fmt.Errorf("manifest has no entry for platform keys %v", u.keys())
+}
+
+type downloadEvent struct {
+	Event string `json:"event"`
+	Data  any    `json:"data,omitempty"`
+}
+
+type counter struct {
+	buf   bytes.Buffer // not embedded: its ReadFrom would bypass Write
+	event func(any)
+}
+
+func (c *counter) Write(b []byte) (int, error) {
+	c.event(downloadEvent{"Progress", map[string]int{"chunkLength": len(b)}})
+	return c.buf.Write(b)
+}
+
+// Download fetches and verifies the package of rid; the returned id names the bytes.
+func (u *Updater) Download(rid int, event func(any)) (int, error) {
+	u.mu.Lock()
+	next, ok := u.found[rid]
+	u.mu.Unlock()
+	if !ok {
+		return 0, fmt.Errorf("resource id %d is invalid", rid)
+	}
+	r, err := get(next.url)
+	if err != nil {
+		return 0, fmt.Errorf("fetch package: %w", err)
+	}
+	defer r.Body.Close()
+	started := map[string]any{"contentLength": nil}
+	if r.ContentLength >= 0 {
+		started["contentLength"] = r.ContentLength
+	}
+	event(downloadEvent{"Started", started})
+	got := &counter{event: event}
+	if _, err := io.Copy(got, r.Body); err != nil {
+		return 0, fmt.Errorf("download interrupted: %w", err)
+	}
+	if err := kernel.VerifyPackage(got.buf.Bytes(), next.signature, next.version); err != nil {
+		return 0, err
+	}
+	event(downloadEvent{Event: "Finished"})
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.next++
+	u.data = map[int][]byte{u.next: got.buf.Bytes()} // only the latest download is kept
+	return u.next, nil
+}
+
+// Install applies downloaded bytes; only Download puts them there, so they are verified.
+func (u *Updater) Install(rid, bytesRID int) error {
+	u.mu.Lock()
+	data, ok := u.data[bytesRID]
+	u.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("resource id %d is invalid", bytesRID)
+	}
+	return u.apply(data)
+}
+
+func (u *Updater) apply(data []byte) error {
+	switch u.os() {
+	case "windows":
+		return u.runInstaller(data)
+	case "darwin":
+		return u.replaceBundle(data)
+	}
+	return errors.New("this platform installs updates by hand")
+}
+
+// runInstaller starts the NSIS installer in passive update mode and leaves, as the Tauri updater.
+func (u *Updater) runInstaller(data []byte) error {
+	f, err := os.CreateTemp("", "AiDog-*-installer.exe")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	run := u.Run
+	if run == nil {
+		run = func(name string, args ...string) error { return exec.Command(name, args...).Start() }
+	}
+	args := []string{"/P", "/R", "/UPDATE"}
+	if len(u.Args) > 0 {
+		args = append(append(args, "/ARGS"), u.Args...)
+	}
+	if err := run(f.Name(), args...); err != nil {
+		return fmt.Errorf("start installer: %w", err)
+	}
+	u.Quit()
+	return nil
+}
+
+// replaceBundle swaps the .app.tar.gz content in for the running bundle, keeping its path.
+// shortcut: no administrator prompt for a bundle this user cannot write, as Tauri has;
+// add it when someone installs into a root-owned folder.
+func (u *Updater) replaceBundle(data []byte) error {
+	exe, err := u.Exe()
+	if err != nil {
+		return err
+	}
+	app := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
+	if !strings.HasSuffix(app, ".app") {
+		return fmt.Errorf("not running from an app bundle: %s", exe)
+	}
+	tmp, err := os.MkdirTemp(filepath.Dir(app), ".aidog-update-"+strconv.Itoa(os.Getpid())+"-")
+	if err != nil {
+		return fmt.Errorf("stage the update beside the app: %w", err)
+	}
+	defer os.RemoveAll(tmp)
+	top, err := untar(data, filepath.Join(tmp, "new"))
+	if err != nil {
+		return fmt.Errorf("unpack the update: %w", err)
+	}
+	old := filepath.Join(tmp, "old")
+	if err := os.Rename(app, old); err != nil {
+		return fmt.Errorf("move the running app aside: %w", err)
+	}
+	if err := os.Rename(top, app); err != nil {
+		return errors.Join(fmt.Errorf("put the new app in place: %w", err), os.Rename(old, app))
+	}
+	return nil
+}
+
+// untar unpacks a .tar.gz whose one top entry is a .app directory; nothing may leave dir.
+func untar(data []byte, dir string) (string, error) {
+	gz, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	root, err := os.OpenRoot(dir) // refuses paths and symlinks that leave dir
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	top := ""
+	for tr := tar.NewReader(gz); ; {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		} else if err != nil {
+			return "", err
+		}
+		name := filepath.Clean(h.Name)
+		first, _, _ := strings.Cut(filepath.ToSlash(name), "/")
+		if !strings.HasSuffix(first, ".app") || top != "" && first != top {
+			return "", fmt.Errorf("unexpected entry %q", h.Name)
+		}
+		top = first
+		switch h.Typeflag {
+		case tar.TypeDir:
+			err = root.MkdirAll(name, 0o755)
+		case tar.TypeSymlink:
+			err = errors.Join(root.MkdirAll(filepath.Dir(name), 0o755), root.Symlink(h.Linkname, name))
+		case tar.TypeReg:
+			err = writeEntry(root, name, fs.FileMode(h.Mode).Perm(), tr)
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	if top == "" {
+		return "", errors.New("empty archive")
+	}
+	return filepath.Join(dir, top), nil
+}
+
+func writeEntry(root *os.Root, name string, mode fs.FileMode, r io.Reader) error {
+	if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		return err
+	}
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, r)
+	return errors.Join(err, f.Close())
+}
+
+// newer compares dotted release numbers; a pre-release sorts before its release. A version that
+// does not parse ("dev") is never updated.
+func newer(latest, current string) bool {
+	parse := func(v string) (n [3]int, pre string, ok bool) {
+		v, _, _ = strings.Cut(strings.TrimPrefix(v, "v"), "+")
+		v, pre, _ = strings.Cut(v, "-")
+		parts := strings.Split(v, ".")
+		if len(parts) != 3 {
+			return n, pre, false
+		}
+		for i, p := range parts {
+			x, err := strconv.Atoi(p)
+			if err != nil {
+				return n, pre, false
+			}
+			n[i] = x
+		}
+		return n, pre, true
+	}
+	a, ap, okA := parse(latest)
+	b, bp, okB := parse(current)
+	if !okA || !okB {
+		return false
+	}
+	if a != b {
+		return slices.Compare(a[:], b[:]) > 0
+	}
+	return ap != bp && (ap == "" || bp != "" && ap > bp)
+}
