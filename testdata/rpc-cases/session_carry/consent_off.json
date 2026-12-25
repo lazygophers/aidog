@@ -1,0 +1,13 @@
+{
+  "command": "session_carry",
+  "args": {
+    "clientCode": "codex",
+    "sessionId": "s",
+    "targetClient": "claude_code",
+    "workdir": "/tmp"
+  },
+  "expect": {
+    "status": 500,
+    "body": "transcript consent is off"
+  }
+}

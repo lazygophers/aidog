@@ -210,7 +210,14 @@ func OpenTerminal(sid, group string) error {
 	if err != nil {
 		return err
 	}
-	stderr, err := Osascript(osascriptArgs(claudeResume(sid, group, dir)))
+	return runScript(claudeResume(sid, group, dir))
+}
+
+// ResumeLine and RunScript are shared with session_carry.
+var ResumeLine, RunScript = resumeLine, runScript
+
+func runScript(line string) error {
+	stderr, err := Osascript(osascriptArgs(line))
 	if err == nil {
 		return nil
 	}

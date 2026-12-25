@@ -1,0 +1,12 @@
+{
+  "command": "model_test",
+  "args": {
+    "req": {
+      "model": "x"
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `req`: missing field `platform_id`"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "command": "model_test",
+  "args": {
+    "req": {
+      "platform_id": 1,
+      "tool_test": true
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "duration_ms": 1,
+      "error": "模型未发起工具调用",
+      "input_tokens": 1000,
+      "model": "mock-gpt",
+      "output_tokens": 4,
+      "prompt_preview": "What is the weather in Tokyo? You must call the get_weather tool.",
+      "response_preview": "hello hello hello hello ",
+      "success": false
+    }
+  },
+  "mask": [
+    "$.duration_ms"
+  ]
+}

@@ -40,7 +40,8 @@ func TestRPCCases(t *testing.T) {
 			strings.HasSuffix(file, "/fake-machine.json") // cli probes: tools/parity/blackbox/cli.mjs
 		// These read the kernel's built-in packages, port or build stamp.
 		stamped := regexp.MustCompile(`(about_info|price_sync_settings_get)/default|proxy_get_settings/|model_entry_list/|model_prices_resolve/|simulator_est_cost/first`)
-		kernelOnly := external || stamped.MatchString(file) || strings.HasPrefix(c.Command, "plugin_") || c.Command == "platform_fetch_models"
+		// menu_bar_state reads the listening kernel; the model tests need the proxy package and a fake upstream.
+		kernelOnly := strings.HasPrefix(c.Command, "menu_bar") || c.Command == "model_test" || c.Command == "image_test" || external || stamped.MatchString(file) || strings.HasPrefix(c.Command, "plugin_") || c.Command == "platform_fetch_models"
 		if _, ok := s.commands[c.Command]; !ok || kernelOnly || strings.HasSuffix(file, "api_call_log_list/default.json") || seeded.MatchString(file) {
 			continue
 		}

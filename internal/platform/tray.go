@@ -305,6 +305,9 @@ func balanceLevel(days float64) string {
 	return "green"
 }
 
+// HourlyRate is shared with the menu bar state.
+var HourlyRate = hourlyRate
+
 // CurrentPlan, BalanceLevel and BalanceUSD are what /api/group-info shares with the tray.
 func CurrentPlan(p *Platform, now int64) estPlan { return currentPlan(p, now) }
 

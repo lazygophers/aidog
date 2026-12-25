@@ -1,0 +1,13 @@
+{
+  "command": "session_carry",
+  "args": {
+    "clientCode": "codex",
+    "sessionId": "s",
+    "targetClient": "codex",
+    "workdir": "/tmp"
+  },
+  "expect": {
+    "status": 500,
+    "body": "target client is the source client"
+  }
+}
