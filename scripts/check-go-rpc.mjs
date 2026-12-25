@@ -10,10 +10,11 @@ import { RPC_FILE, parseRpcTable } from "./lib/rpc-table.mjs";
 const rust = new Map(parseRpcTable(readFileSync(RPC_FILE, "utf8")).entries.map((e) => [e.name, e]));
 
 const go = new Map();
-const CMD = /\b(query|mutate|forbidden)\("([a-z0-9_]+)"(?:,\s*(true|false)\))?/g;
+// get / act / install are commands_plugin.go wrappers over query / mutate.
+const CMD = /\b(query|mutate|forbidden|get|act|install)\("([a-z0-9_]+)"(?:,\s*(true|false)\))?/g;
 for (const f of readdirSync("internal/mgmt").filter((f) => f.endsWith(".go") && !f.endsWith("_test.go"))) {
   for (const [, fn, name, mutating] of readFileSync(join("internal/mgmt", f), "utf8").matchAll(CMD)) {
-    const kind = fn === "mutate" || mutating === "true" ? "mutating" : "readonly";
+    const kind = fn === "mutate" || fn === "act" || fn === "install" || (fn === "forbidden" && mutating === "true") ? "mutating" : "readonly";
     go.set(name, { kind, secret: fn === "forbidden" });
   }
 }
