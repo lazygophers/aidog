@@ -42,7 +42,8 @@ func TestEmbeddedMatchesPlugins(t *testing.T) {
 	}))
 }
 
-// The id list matches Rust's aidog_core/build.rs::BUILTIN_IDS.
+// The id list matches Rust's aidog_core/build.rs::BUILTIN_IDS, plus the date rewrite package Rust
+// still seeds from the host (decision of 2026-12-25).
 func TestBuiltinIDsMatchRust(t *testing.T) {
 	src, err := os.ReadFile("../../src-tauri/crates/aidog_core/build.rs")
 	must(t, err)
@@ -58,7 +59,7 @@ func TestBuiltinIDsMatchRust(t *testing.T) {
 			rust = append(rust, part)
 		}
 	}
-	if !slices.Equal(rust, builtinIDs) {
+	if !slices.Equal(rust, slices.DeleteFunc(slices.Clone(builtinIDs), func(id string) bool { return id == "mw-date-rewrite" })) {
 		t.Errorf("rust %v, go %v", rust, builtinIDs)
 	}
 }
@@ -209,7 +210,7 @@ func TestInstallBuiltinAll(t *testing.T) {
 	if !matchesKey() {
 		t.Error("the secret rule lacks the package key prefixes")
 	}
-	if n := count(t, m, "SELECT COUNT(*) FROM plugin_middleware_rule"); n != 17 {
+	if n := count(t, m, "SELECT COUNT(*) FROM plugin_middleware_rule"); n != 18 {
 		t.Errorf("plugin rules %d", n)
 	}
 	if n := count(t, m, "SELECT COUNT(*) FROM middleware_rule WHERE id = ? AND is_builtin = 0 AND enabled = 1 AND description = 'user description'", edited); n != 1 {

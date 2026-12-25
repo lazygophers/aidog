@@ -33,10 +33,17 @@ func (s *Server) Invoke(name string, body []byte) (ok bool, reply []byte) {
 	if !valid {
 		return fail("invalid arguments")
 	}
+	var out any
+	var err error
 	if c.Ordered {
+		body, err = seqRaw(name, body)
 		args = json.RawMessage(body)
+	} else {
+		err = seqForm(name, args)
 	}
-	out, err := c.Run(args)
+	if err == nil {
+		out, err = c.Run(args)
+	}
 	if err != nil {
 		slog.Error("command failed", "command", name, "error", err)
 		if e, isError := err.(*Error); isError {

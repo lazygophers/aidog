@@ -90,6 +90,36 @@
   "enabled": true
  },
  {
+  "name": "内置·日期格式改写防检测",
+  "description": "将请求文本中斜杠日期 YYYY/MM/DD 改写为 ISO 横杠 YYYY-MM-DD，防中文用户针对性检测。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(\\d{4})/(\\d{1,2})/(\\d{1,2})"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "$1-$2-$3",
+     "fields": [
+      "messages",
+      "system"
+     ]
+    }
+   }
+  ],
+  "priority": 15,
+  "enabled": true
+ },
+ {
   "name": "内置·上下文超限",
   "description": "上游报上下文/prompt 过长 → prompt_limit（不可重试，换候选无益）。",
   "conditions": {

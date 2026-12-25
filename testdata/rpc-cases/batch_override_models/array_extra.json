@@ -1,0 +1,25 @@
+{
+  "command": "batch_override_models",
+  "args": {
+    "ids": [
+      999999
+    ],
+    "models": [
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      []
+    ]
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `models`: invalid length 11, expected fewer elements in array"
+  }
+}

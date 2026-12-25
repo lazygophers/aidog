@@ -5,6 +5,7 @@ package plugin
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 )
 
@@ -28,6 +30,7 @@ const (
 const (
 	maxHookIO        = 1 << 20
 	maxHooksPerPhase = 8
+	phaseTimeout     = 30 * time.Millisecond
 )
 
 type loadedHook struct {
@@ -103,6 +106,7 @@ func loadHookModule(root, id, version string, w *Wasm, bindings []string) (*wasm
 	if err != nil {
 		return nil, err
 	}
+	rt.timeout = hookCallTimeout
 	return rt, rt.validateABI(bindings)
 }
 
@@ -230,6 +234,8 @@ func applyHooks(hooks []loadedHook, phase, model string, status *int, body any, 
 		raw = nil
 	}
 	var input []byte
+	ctx, cancel := context.WithTimeout(context.Background(), phaseTimeout)
+	defer cancel()
 	for _, h := range hooks[:min(len(hooks), maxHooksPerPhase)] {
 		if input == nil {
 			b := raw
@@ -247,7 +253,15 @@ func applyHooks(hooks []loadedHook, phase, model string, status *int, body any, 
 				return nil
 			}
 		}
-		out, err := h.runtime.invoke(h.binding, input, maxHookIO)
+		out, err := h.runtime.invokeBy(ctx, h.binding, input, maxHookIO)
+		if errors.Is(err, errAdmission) {
+			slog.Warn("middleware WASM admission timed out", "package", h.pkg, "phase", phase)
+			return nil
+		}
+		if ctx.Err() != nil {
+			slog.Warn("middleware WASM phase timed out", "package", h.pkg)
+			return nil
+		}
 		v, ok := verdict{}, false
 		if err == nil {
 			v, ok = parseVerdict(out)

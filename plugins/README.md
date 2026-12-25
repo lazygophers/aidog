@@ -62,6 +62,7 @@
 | `mw-secrets` | API 密钥、私钥、连接串和其他凭据脱敏 | 是 |
 | `mw-contact-pii` | 邮箱和网络标识脱敏 | 是 |
 | `mw-phone` | 电话号码脱敏 | 是 |
+| `mw-date-rewrite` | 请求文本中斜杠日期改写为横杠（仅 Go 版内置，Rust 版仍由宿主播种） | 是 |
 | `mw-id-cn` | 中国大陆身份证号脱敏 | 是 |
 | `mw-content-filter` | 上游内容审查错误分类 | 是 |
 | `mw-error-classify` | 其他上游错误分类 | 是 |

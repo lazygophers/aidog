@@ -37,9 +37,6 @@ func builtinRuleSpecs(keyPrefixes []string) ([]ruleSpec, error) {
 	if err := json.Unmarshal(builtinRulesJSON, &specs); err != nil {
 		return nil, err
 	}
-	date, _ := parseJSON(`{"kind":"any","children":[{"kind":"leaf","target":"request_body","field":"","match_type":"regex","pattern":"(\\d{4})/(\\d{1,2})/(\\d{1,2})"}]}`)
-	mask, _ := parseJSON(`[{"kind":"mask","params":{"replacement":"$1-$2-$3","fields":["messages","system"]}}]`)
-	specs = append(specs, ruleSpec{"内置·日期格式改写防检测", "将请求文本中斜杠日期 YYYY/MM/DD 改写为 ISO 横杠 YYYY-MM-DD，防中文用户针对性检测。", date, mask, 15, true})
 	slices.SortStableFunc(specs, func(a, b ruleSpec) int { return a.Priority - b.Priority })
 	for i := range specs {
 		if specs[i].Name == cloudSecretRuleName {
@@ -77,7 +74,10 @@ func seedBuiltinRules(c *mconn, keyPrefixes []string) error {
 	}
 	pluginRules := c.tableExists("setting") && c.has(`SELECT 1 FROM setting WHERE scope = 'middleware' AND key = 'builtin_packages_migrated'
 		AND value = 'true' AND deleted_at = 0`)
-	_, stale, err := c.query("SELECT id, failed, conditions FROM middleware_rule WHERE is_builtin = 1 AND (?1 = 0 OR priority = 15)", pluginRules)
+	if pluginRules {
+		return nil // every built-in rule comes from a package now, the date rewrite included
+	}
+	_, stale, err := c.query("SELECT id, failed, conditions FROM middleware_rule WHERE is_builtin = 1")
 	if err != nil {
 		return err
 	}
@@ -94,9 +94,6 @@ func seedBuiltinRules(c *mconn, keyPrefixes []string) error {
 	}
 	ts := time.Now().UnixMilli()
 	for _, s := range specs {
-		if pluginRules && s.Priority != 15 {
-			continue
-		}
 		_, old, err := c.query("SELECT id, user_modified FROM middleware_rule WHERE name = ? AND is_builtin = 1 LIMIT 1", s.Name)
 		if err != nil {
 			return err

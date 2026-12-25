@@ -1,8 +1,8 @@
 package plugin
 
-// The WASM runtime of plugin modules (Rust runtime.rs, on wazero). Modules get no imports and at
-// most one memory. Per the 2026-12-22 decision there is no run time or memory limit; the input and
-// output size ceilings of the callers stay.
+// The WASM runtime of plugin modules (Rust runtime.rs, on wazero). Modules get no imports, at
+// most one memory, and Rust's limits (decision of 2026-12-25): 16 MiB of memory, 10 ms per hook
+// call, 1 s per adapter call. The input and output size ceilings of the callers stay.
 
 import (
 	"context"
@@ -12,14 +12,19 @@ import (
 	"math"
 	"runtime"
 	"slices"
-	"sync"
+	"time"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
+	"github.com/tetratelabs/wazero/experimental"
 )
 
 // Rust AdaptError; Error() is its Debug form, which reaches logs and command errors.
-var errResourceLimit = errors.New("ResourceLimit")
+var (
+	errResourceLimit = errors.New("ResourceLimit")
+	errTimeout       = errors.New("Timeout")
+	errAdmission     = errors.New("admission timed out")
+)
 
 type adaptError struct{ kind, text string }
 
@@ -31,11 +36,41 @@ func invalidModule(format string, a ...any) error {
 func trap(err error) error { return &adaptError{"Trap", err.Error()} }
 
 // callAdmission serialises module calls, as Rust does.
-var callAdmission sync.Mutex
+var callAdmission = make(chan struct{}, 1)
+
+const (
+	memoryMax          = 16 << 20
+	hookCallTimeout    = 10 * time.Millisecond
+	adapterCallTimeout = time.Second
+)
+
+// cappedMemory is a module's linear memory. Growing past memoryMax ends the call (Rust
+// trap_on_grow_failure); wazero's own page limit would only make memory.grow return -1.
+type cappedMemory struct {
+	buf    []byte
+	denied bool
+}
+
+func (m *cappedMemory) Reallocate(size uint64) []byte {
+	if size > memoryMax {
+		m.denied = true
+		panic(errResourceLimit)
+	}
+	if size > uint64(cap(m.buf)) {
+		grown := make([]byte, size, min(2*size, memoryMax))
+		copy(grown, m.buf)
+		m.buf = grown
+	}
+	m.buf = m.buf[:size]
+	return m.buf
+}
+
+func (m *cappedMemory) Free() {}
 
 type wasmRuntime struct {
-	rt     wazero.Runtime
-	module wazero.CompiledModule
+	rt      wazero.Runtime
+	module  wazero.CompiledModule
+	timeout time.Duration
 }
 
 // hasImports scans the module's sections for a non-empty import section.
@@ -61,8 +96,8 @@ func hasImports(module []byte) bool {
 
 func newRuntime(module []byte, exports []string) (*wasmRuntime, error) {
 	ctx := context.Background()
-	rt := wazero.NewRuntime(ctx)
-	w := &wasmRuntime{rt: rt}
+	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithCloseOnContextDone(true))
+	w := &wasmRuntime{rt: rt, timeout: adapterCallTimeout}
 	fail := func(err error) (*wasmRuntime, error) {
 		w.close()
 		return nil, err
@@ -115,24 +150,54 @@ func (w *wasmRuntime) validateABI(bindings []string) error {
 
 // invoke runs one export over input in a fresh instance.
 func (w *wasmRuntime) invoke(entry string, input []byte, maxIO int) ([]byte, error) {
+	return w.invokeBy(context.Background(), entry, input, maxIO)
+}
+
+// invokeBy is invoke under the deadline of ctx: waiting for admission and the call itself end
+// with it. The call also has its own limit, w.timeout.
+func (w *wasmRuntime) invokeBy(ctx context.Context, entry string, input []byte, maxIO int) (out []byte, err error) {
 	if len(input) > maxIO || len(input) > math.MaxInt32 {
 		return nil, errResourceLimit
 	}
-	callAdmission.Lock()
-	defer callAdmission.Unlock()
-	ctx := context.Background()
+	select {
+	case callAdmission <- struct{}{}:
+	case <-ctx.Done():
+		return nil, errAdmission
+	}
+	defer func() { <-callAdmission }()
+	defer runtime.KeepAlive(w) // its finalizer closes the modules of a call still running
+	ctx, cancel := context.WithTimeout(ctx, w.timeout)
+	defer cancel()
+	memoryOf := &cappedMemory{}
+	// failed words a call error: the deadline first, then a denied memory, as Rust.
+	failed := func(err error) error {
+		switch {
+		case ctx.Err() != nil:
+			return errTimeout
+		case memoryOf.denied:
+			return errResourceLimit
+		}
+		return trap(err)
+	}
+	defer func() { // a denied initial memory panics out of instantiation
+		if p := recover(); p != nil {
+			out, err = nil, failed(fmt.Errorf("%v", p))
+		}
+	}()
+	ctx = experimental.WithMemoryAllocator(ctx, experimental.MemoryAllocatorFunc(
+		func(_, _ uint64) experimental.LinearMemory { return memoryOf }))
 	mod, err := w.rt.InstantiateModule(ctx, w.module, wazero.NewModuleConfig().WithName("").WithStartFunctions())
 	if err != nil {
-		return nil, trap(err)
+		return nil, failed(err)
 	}
-	defer mod.Close(ctx)
+	defer mod.Close(context.Background())
 	memory, alloc, binding := mod.ExportedMemory("memory"), mod.ExportedFunction("alloc"), mod.ExportedFunction(entry)
 	if memory == nil || alloc == nil || binding == nil {
 		return nil, trap(errors.New("missing export"))
 	}
 	res, err := alloc.Call(ctx, uint64(len(input)))
 	if err != nil {
-		return nil, trap(err)
+		return nil, failed(err)
 	}
 	ptr := uint32(res[0])
 	if !memory.Write(ptr, input) {
@@ -140,15 +205,15 @@ func (w *wasmRuntime) invoke(entry string, input []byte, maxIO int) ([]byte, err
 	}
 	res, err = binding.Call(ctx, uint64(ptr), uint64(len(input)))
 	if err != nil {
-		return nil, trap(err)
+		return nil, failed(err)
 	}
 	outPtr, outLen := uint32(res[0]>>32), uint32(res[0])
 	if int64(outLen) > int64(maxIO) {
 		return nil, errResourceLimit
 	}
-	out, ok := memory.Read(outPtr, outLen)
+	view, ok := memory.Read(outPtr, outLen)
 	if !ok {
 		return nil, trap(errors.New("out of bounds memory access"))
 	}
-	return slices.Clone(out), nil
+	return slices.Clone(view), nil
 }

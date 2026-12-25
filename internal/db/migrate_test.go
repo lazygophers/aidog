@@ -330,7 +330,7 @@ func TestLegacyMiddlewareTranslation(t *testing.T) {
 // The embedded copy of the middleware packages must follow plugins/.
 func TestBuiltinRulesMatchPackages(t *testing.T) {
 	var want []any
-	for _, id := range []string{"contact-pii", "content-filter", "error-classify", "fin-intl", "id-cn", "id-us", "phone", "secrets"} {
+	for _, id := range []string{"contact-pii", "content-filter", "date-rewrite", "error-classify", "fin-intl", "id-cn", "id-us", "phone", "secrets"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "plugins", "mw-"+id, "package.json"))
 		must(t, err)
 		var m struct {

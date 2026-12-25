@@ -1,0 +1,14 @@
+{
+  "command": "skills_list_installed",
+  "args": {
+    "scope": [
+      "project",
+      "/x",
+      1
+    ]
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `scope`: invalid length 2, expected 1 element in sequence"
+  }
+}

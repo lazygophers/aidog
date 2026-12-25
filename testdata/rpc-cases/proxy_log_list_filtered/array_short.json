@@ -1,0 +1,12 @@
+{
+  "command": "proxy_log_list_filtered",
+  "args": {
+    "filter": [
+      null
+    ]
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `filter`: invalid length 1, expected struct ProxyLogFilter with 15 elements"
+  }
+}

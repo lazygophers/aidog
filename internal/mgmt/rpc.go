@@ -96,10 +96,16 @@ func (s *Server) rpc(r *http.Request, name string) response {
 		return textResponse(400, parseError+errorPath(body)+jsonerr.Serde(body))
 	}
 	status := 200
+	var out any
 	if c.Ordered {
+		sent, err = seqRaw(name, sent)
 		args = json.RawMessage(sent)
+	} else {
+		err = seqForm(name, args)
 	}
-	out, err := c.Run(args)
+	if err == nil {
+		out, err = c.Run(args)
+	}
 	if err != nil {
 		status, out = 500, err.Error()
 		if e, ok := err.(*Error); ok {

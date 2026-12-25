@@ -20,7 +20,7 @@ import (
 var builtinFS embed.FS
 
 var builtinIDs = strings.Fields("zhipu anthropic openai google deepseek moonshot minimax magpie passthrough newapi " +
-	"mw-contact-pii mw-content-filter mw-error-classify mw-id-cn mw-phone mw-secrets")
+	"mw-contact-pii mw-content-filter mw-date-rewrite mw-error-classify mw-id-cn mw-phone mw-secrets")
 
 func builtinPackage(id string) (data []byte, sig string) {
 	data, _ = builtinFS.ReadFile("builtin/" + id + "/" + packageFile)

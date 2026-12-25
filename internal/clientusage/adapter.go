@@ -33,12 +33,12 @@ func underHome(parts ...string) (string, bool) {
 
 var adapters = map[string]adapter{
 	"claude_code": {"anthropic", func() (string, bool) { return underHome(".claude", "projects") }, scanClaude},
-	// As Rust: without CODEX_HOME this is ~/sessions, not ~/.codex/sessions.
+	// Rust read ~/sessions without CODEX_HOME; corrected by decision (2026-12-25).
 	"codex": {"openai", func() (string, bool) {
 		if home, ok := os.LookupEnv("CODEX_HOME"); ok {
 			return filepath.Join(home, "sessions"), true
 		}
-		return underHome("sessions")
+		return underHome(".codex", "sessions")
 	}, scanCodex},
 	"gemini_cli": {"gemini", func() (string, bool) { return underHome(".gemini", "tmp") }, scanGemini},
 	"opencode":   {"", opencodeRoot, nil},

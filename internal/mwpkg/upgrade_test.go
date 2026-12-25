@@ -63,7 +63,8 @@ func TestUpgradeOldRules(t *testing.T) {
 				t.Errorf("boot %d %s: %+v", boot, name, got)
 			}
 		}
-		if got := named(t, d, date); len(got) != 1 || got[0].ID != ids[date] || got[0].Enabled || got[0].IsPlugin {
+		// The date rewrite is now a package rule too; the row and its switch carry over.
+		if got := named(t, d, date); len(got) != 1 || got[0].ID != ids[date] || got[0].Enabled || !got[0].IsPlugin {
 			t.Errorf("boot %d date rule: %+v", boot, got)
 		}
 		mail := named(t, d, email)
@@ -107,5 +108,27 @@ func TestFailedInstallIsRetried(t *testing.T) {
 	}
 	if len(named(t, d, "内置·IBAN 脱敏")) != 0 {
 		t.Error("the retired rule is left")
+	}
+}
+
+// An edited date rewrite stays as the user's own rule, switched as it was; the package rule comes
+// in switched off, and the host no longer seeds one of its own.
+func TestUpgradeEditedDateRewrite(t *testing.T) {
+	d := oldDB(t)
+	const date = "内置·日期格式改写防检测"
+	// A database the frozen Rust version already moved to packages still seeds this rule itself.
+	exec(t, d, "INSERT INTO setting (scope, key, value) VALUES ('middleware', 'builtin_packages_migrated', 'true')")
+	exec(t, d, "UPDATE middleware_rule SET user_modified = 1, description = 'edited' WHERE name = ?", date)
+	id := named(t, d, date)[0].ID
+	m := plugin.New(d)
+	for boot := range 2 {
+		must(t, d.Migrate())
+		must(t, m.InstallBuiltinMiddleware())
+		must(t, d.ReseedBuiltinRules(nil))
+		got := named(t, d, date)
+		if len(got) != 2 || got[0].ID != id || got[0].Description != "edited" || got[0].IsBuiltin || !got[0].Enabled ||
+			!got[1].IsPlugin || got[1].Enabled {
+			t.Errorf("boot %d: %+v", boot, got)
+		}
 	}
 }

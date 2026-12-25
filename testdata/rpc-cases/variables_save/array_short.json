@@ -1,0 +1,14 @@
+{
+  "command": "variables_save",
+  "args": {
+    "variables": [
+      [
+        "AIDOG_ARR"
+      ]
+    ]
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `variables`: invalid length 1, expected struct Variable with 3 elements"
+  }
+}

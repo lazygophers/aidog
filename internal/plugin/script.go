@@ -1,8 +1,7 @@
 package plugin
 
 // Plugin hook scripts (Rust runner.rs, on goja). A script body sees `input` and `host.call(name,
-// ...)` and returns an object. Per the 2026-12-22 decision there is no instruction budget; the
-// caller stops a script through the context.
+// ...)` and returns an object. The caller stops a script through the context.
 
 import (
 	"context"
@@ -14,10 +13,15 @@ import (
 	"github.com/dop251/goja"
 )
 
-const hostCallTimeout = time.Second
+const (
+	hostCallTimeout = time.Second
+	scriptBudget    = time.Second
+)
+
+const overBudget = "budget"
 
 // ScriptError is a failed hook script; Code is host_denied, host_timeout, invalid_output,
-// script_runtime or wall_clock_timeout.
+// script_runtime, budget_exhausted or wall_clock_timeout.
 type ScriptError struct{ Code, Message string }
 
 func (e *ScriptError) Error() string { return e.Code + ": " + e.Message }
@@ -29,6 +33,19 @@ type HostFunc func(ctx context.Context, args []any) (any, error)
 func RunScript(ctx context.Context, input any, script string, host map[string]HostFunc) (map[string]any, error) {
 	vm := goja.New()
 	var failed *ScriptError // the first host failure, kept even if the script catches it
+	left, since := scriptBudget, time.Now()
+	budget := time.AfterFunc(left, func() { vm.Interrupt(overBudget) })
+	defer budget.Stop()
+	pause := func() (resume func()) {
+		if !budget.Stop() {
+			return func() {}
+		}
+		left -= time.Since(since)
+		return func() {
+			since = time.Now()
+			budget.Reset(left)
+		}
+	}
 	deny := func(code, format string, a ...any) {
 		e := &ScriptError{code, fmt.Sprintf(format, a...)}
 		if failed == nil {
@@ -49,8 +66,10 @@ func RunScript(ctx context.Context, input any, script string, host map[string]Ho
 		if f == nil {
 			deny("host_denied", "host call \"%s\" is not whitelisted", name)
 		}
+		paused := pause() // host time is not the script's
 		started := time.Now()
 		out, err := f(ctx, args)
+		paused()
 		if time.Since(started) > hostCallTimeout {
 			deny("host_timeout", "host call \"%s\" exceeded %v", name, hostCallTimeout)
 		}
@@ -68,6 +87,8 @@ func RunScript(ctx context.Context, input any, script string, host map[string]Ho
 	if err != nil {
 		var interrupted *goja.InterruptedError
 		switch {
+		case errors.As(err, &interrupted) && interrupted.Value() == overBudget:
+			return nil, &ScriptError{"budget_exhausted", "script ran out of budget"}
 		case errors.As(err, &interrupted):
 			return nil, &ScriptError{"wall_clock_timeout", "script cancelled"}
 		case failed != nil && strings.Contains(err.Error(), failed.Message):

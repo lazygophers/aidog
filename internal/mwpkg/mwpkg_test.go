@@ -129,8 +129,8 @@ func TestDecodeAndValidate(t *testing.T) {
 }
 
 func TestBuiltinEditResetDelete(t *testing.T) {
-	d := testDB(t)
-	// The date rewrite is the one rule the host still owns.
+	// Before the move into packages the host owns the built-in rows.
+	d := oldDB(t)
 	r := find(t, d, "内置·日期格式改写防检测")
 	wantErr(t, Delete(d, r.ID), "builtin middleware rule cannot be deleted")
 	_, err := update(t, d, r, func(m map[string]any) { m["name"] = "other" })
@@ -188,7 +188,7 @@ func TestPluginRuleReadOnlyAndDisabledPackage(t *testing.T) {
 
 func TestUnreadableRowIsFailedAndDeletable(t *testing.T) {
 	d := testDB(t)
-	r := find(t, d, "内置·日期格式改写防检测")
+	r := create(t, d, "")
 	_, err := d.Main.Write.Exec("UPDATE middleware_rule SET conditions = '{' WHERE id = ?", r.ID)
 	must(t, err)
 	got := find(t, d, r.Name)
@@ -286,4 +286,21 @@ func TestStatsAndRedactions(t *testing.T) {
 	}
 	_, err = Transform(d, strings.Repeat("a", 2<<20+1), "mask")
 	wantErr(t, err, "Redaction input is too large")
+}
+
+// The date rewrite ships as a package: no edit, no delete, the coding tools switch still works.
+func TestDateRewriteIsAPackageRule(t *testing.T) {
+	d := testDB(t)
+	r := find(t, d, "内置·日期格式改写防检测")
+	if !r.IsPlugin || !r.IsBuiltin || !r.Enabled || r.Priority != 15 {
+		t.Fatalf("%+v", r)
+	}
+	_, err := update(t, d, r, func(m map[string]any) { m["description"] = "mine" })
+	wantErr(t, err, "plugin middleware rule is read-only")
+	wantErr(t, Delete(d, r.ID), "plugin middleware rule cannot be deleted")
+	u, err := update(t, d, r, func(m map[string]any) { m["enabled"] = false })
+	must(t, err)
+	if u.Enabled || u.UserModified {
+		t.Errorf("switch %+v", u)
+	}
 }

@@ -1,0 +1,12 @@
+{
+  "command": "skills_list_installed",
+  "args": {
+    "scope": [
+      "project"
+    ]
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `scope`: invalid length 0, expected struct variant SkillScope::Project with 1 element"
+  }
+}

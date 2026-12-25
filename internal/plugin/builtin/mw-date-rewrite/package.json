@@ -1,0 +1,82 @@
+{
+  "id": "mw-date-rewrite",
+  "kind": "middleware",
+  "name": {
+    "zh-Hans": "日期格式改写防检测",
+    "en-US": "Date Format Rewrite (Anti-Detection)",
+    "ar-SA": "إعادة كتابة تنسيق التاريخ (مضاد للكشف)",
+    "fr-FR": "Réécriture du format de date (anti-détection)",
+    "de-DE": "Datumsformat-Umschreibung (Anti-Erkennung)",
+    "ru-RU": "Переписывание формата даты (анти-обнаружение)",
+    "ja-JP": "日付フォーマット書き換え（検出回避）",
+    "es-ES": "Reescritura de formato de fecha (antidetección)"
+  },
+  "version": "0.0.0.1",
+  "description": {
+    "zh-Hans": "将请求 body 中的斜杠日期 YYYY/MM/DD 改写为 ISO 横杠 YYYY-MM-DD，避免被上游针对性检测识别为中文用户。",
+    "en-US": "Rewrites slash-format dates YYYY/MM/DD in request bodies to ISO dashes YYYY-MM-DD, avoiding targeted detection as a Chinese-region user.",
+    "ar-SA": "يعيد كتابة التواريخ بتنسيق الشرطة المائلة YYYY/MM/DD في نصوص الطلبات إلى شرطات ISO YYYY-MM-DD، لتجنب الكشف المستهدف كمستخدم من منطقة صينية.",
+    "fr-FR": "Réécrit les dates au format slash YYYY/MM/DD dans le corps des requêtes vers le format ISO YYYY-MM-DD, pour éviter une détection ciblée comme utilisateur de région chinoise.",
+    "de-DE": "Schreibt Schrägstrich-Daten YYYY/MM/DD in Anfrage-Bodys in ISO-Striche YYYY-MM-DD um, um eine gezielte Erkennung als Nutzer einer chinesischen Region zu vermeiden.",
+    "ru-RU": "Переписывает даты в формате слэша YYYY/MM/DD в телах запросов на ISO-тире YYYY-MM-DD, избегая целевого обнаружения как пользователя китайского региона.",
+    "ja-JP": "リクエスト body 内のスラッシュ日付 YYYY/MM/DD を ISO ハイフン YYYY-MM-DD に書き換え、中国語圏ユーザーとしての標的型検出を回避します。",
+    "es-ES": "Reescribe las fechas en formato con barras YYYY/MM/DD en los cuerpos de las solicitudes al formato ISO con guiones YYYY-MM-DD, para evitar la detección dirigida como usuario de región china."
+  },
+  "author": {
+    "zh-Hans": "AiDog",
+    "en-US": "AiDog",
+    "ar-SA": "AiDog",
+    "fr-FR": "AiDog",
+    "de-DE": "AiDog",
+    "ru-RU": "AiDog",
+    "ja-JP": "AiDog",
+    "es-ES": "AiDog"
+  },
+  "engines": {
+    "aidog": ">=0.1.21"
+  },
+  "entries": [
+    {
+      "id": "rules",
+      "kind": "middleware",
+      "version": "0.0.0.1",
+      "type": "rules",
+      "config": {
+        "rules": [
+          {
+            "id": "rule-15",
+            "name": "内置·日期格式改写防检测",
+            "description": "将请求文本中斜杠日期 YYYY/MM/DD 改写为 ISO 横杠 YYYY-MM-DD，防中文用户针对性检测。",
+            "conditions": {
+              "kind": "any",
+              "children": [
+                {
+                  "kind": "leaf",
+                  "target": "request_body",
+                  "field": "",
+                  "match_type": "regex",
+                  "pattern": "(\\d{4})/(\\d{1,2})/(\\d{1,2})"
+                }
+              ]
+            },
+            "actions": [
+              {
+                "kind": "mask",
+                "params": {
+                  "replacement": "$1-$2-$3",
+                  "fields": [
+                    "messages",
+                    "system"
+                  ]
+                }
+              }
+            ],
+            "applies_to": {},
+            "priority": 15,
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ]
+}
