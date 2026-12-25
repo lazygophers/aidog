@@ -86,20 +86,16 @@
 
 ## 签名步骤（持私钥者执行，把 `<id>` 换成包目录名）
 
+用仓库内的 Go 工具 `tools/sign`。`yarn tauri signer sign` 与随后的 `convert-tauri-signature.mjs` 转换步骤不再使用。
+
 ```sh
-# 1. 签名（本仓密钥无密码，可加 -p "" 非交互执行；产出 package.json.sig，为 minisign 文本的 base64）
-yarn tauri signer sign -f ~/.tauri/aidog.key /Users/luoxin/persons/lyxamour/aidog/plugins/<id>/package.json
+# 1. 签名，直接写出 aidog_plugin 验签用的 minisign 文本（密钥有密码时加 -p 或设 TAURI_SIGNING_PRIVATE_KEY_PASSWORD）
+go -C /Users/luoxin/persons/lyxamour/aidog run ./tools/sign -f ~/.tauri/aidog.key -raw \
+  -o /Users/luoxin/persons/lyxamour/aidog/plugins/<id>/package.sig \
+  /Users/luoxin/persons/lyxamour/aidog/plugins/<id>/package.json
 
-# 2. 转成 aidog_plugin 验签用的 minisign 文本
-node /Users/luoxin/persons/lyxamour/aidog/scripts/convert-tauri-signature.mjs \
-  /Users/luoxin/persons/lyxamour/aidog/plugins/<id>/package.json.sig \
-  /Users/luoxin/persons/lyxamour/aidog/plugins/<id>/package.sig
-
-# 3. 用官方公钥（signature.rs::UPDATER_RPK_B64）验签，输出 OK 即通过
+# 2. 用官方公钥（signature.rs::UPDATER_RPK_B64）验签，输出 OK 即通过
 node /Users/luoxin/persons/lyxamour/aidog/scripts/verify-plugin-signature.mjs \
   /Users/luoxin/persons/lyxamour/aidog/plugins/<id>/package.json \
   /Users/luoxin/persons/lyxamour/aidog/plugins/<id>/package.sig official
-
-# 4. 删中间产物，保留 package.sig
-rm /Users/luoxin/persons/lyxamour/aidog/plugins/<id>/package.json.sig
 ```

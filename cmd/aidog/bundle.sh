@@ -1,40 +1,49 @@
 #!/bin/sh
-# Builds AiDog.app and AiDog.app.tar.gz (the layout the Tauri updater of the old app unpacks).
-# Usage: cmd/aidog/bundle.sh <output dir> [version]   (run yarn build first)
-# Nothing is signed: the update signature needs the Tauri key, which only the release step holds.
+# Builds the macOS release files of this machine's architecture, named as the Tauri release named them:
+#   AiDog.app, AiDog_<version>_<arch>.dmg and AiDog_<arch>.app.tar.gz (what the updater unpacks).
+# With TAURI_SIGNING_PRIVATE_KEY set (release step only) it also writes AiDog_<arch>.app.tar.gz.sig.
+# Usage: cmd/aidog/bundle.sh <output dir> [version]   (run yarn build first)   env: GO_TAGS (oss_only)
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-out=$1
-version=${2:-$(cat "$root/.version")}
+mkdir -p "$1"
+out=$(CDPATH= cd -- "$1" && pwd)
+version=${2:-$(tr -d '[:space:]' <"$root/.version")}
+case $(go env GOARCH) in
+arm64) arch=aarch64 ;;
+amd64) arch=x64 ;;
+*) echo "unsupported architecture" >&2 && exit 1 ;;
+esac
 app="$out/AiDog.app"
 test -f "$root/dist/ui/index.html" || { echo "no $root/dist: run yarn build first" >&2; exit 1; }
 rm -rf "$root/cmd/aidog/dist" "$app"
 cp -R "$root/dist" "$root/cmd/aidog/dist"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-CGO_ENABLED=1 go -C "$root" build -tags embedui -ldflags "-X main.version=$version" -o "$app/Contents/MacOS/aidog" ./cmd/aidog
+VERSION="$version" GO_TAGS="embedui ${GO_TAGS:-}" sh "$root/scripts/go-build.sh" ./cmd/aidog "$app/Contents/MacOS/aidog"
 cp "$root/src-tauri/icons/icon.icns" "$app/Contents/Resources/icon.icns"
-cat > "$app/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleIdentifier</key><string>com.aidog.desktop</string>
-  <key>CFBundleName</key><string>AiDog</string>
-  <key>CFBundleDisplayName</key><string>AiDog</string>
-  <key>CFBundleExecutable</key><string>aidog</string>
-  <key>CFBundleIconFile</key><string>icon.icns</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>$version</string>
-  <key>CFBundleVersion</key><string>$version</string>
-  <key>NSHighResolutionCapable</key><true/>
-  <key>CFBundleURLTypes</key>
-  <array><dict>
-    <key>CFBundleURLName</key><string>com.aidog.desktop</string>
-    <key>CFBundleURLSchemes</key><array><string>aidog</string></array>
-  </dict></array>
-</dict>
-</plist>
-EOF
+sed "s/@VERSION@/$version/g" "$root/packaging/macos/Info.plist" >"$app/Contents/Info.plist"
 codesign --force --sign - "$app"
+
+# Signed under the name AiDog.app.tar.gz (as Tauri did), then renamed to the release name.
+tarball="$out/AiDog_$arch.app.tar.gz"
 COPYFILE_DISABLE=1 tar -C "$out" -czf "$out/AiDog.app.tar.gz" AiDog.app
-echo "$app"
+rm -f "$tarball.sig"
+if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+  go -C "$root" run ./tools/sign -app-version "$version" -o "$tarball.sig" "$out/AiDog.app.tar.gz"
+fi
+mv "$out/AiDog.app.tar.gz" "$tarball"
+
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+mkdir "$stage/dmg"
+cp -R "$app" "$stage/dmg/AiDog.app"
+ln -s /Applications "$stage/dmg/Applications"
+dmg="$out/AiDog_${version}_$arch.dmg"
+hdiutil create -quiet -ov -volname AiDog -srcfolder "$stage/dmg" -fs HFS+ -format UDZO "$dmg"
+# The license agreement shown on mounting (Tauri's licenseFile): its resources, with LICENSE as TEXT.
+base64 -i "$root/LICENSE" >"$stage/license.b64"
+sed -e "/@LICENSE@/{
+r $stage/license.b64
+d
+}" "$root/packaging/macos/dmg-license.xml" >"$stage/license.xml"
+hdiutil udifrez "$dmg" -xml "$stage/license.xml" -quiet
+ls "$out"

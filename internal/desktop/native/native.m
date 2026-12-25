@@ -1,3 +1,5 @@
+//go:build darwin
+
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
 #include <stdio.h>

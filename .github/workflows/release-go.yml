@@ -1,16 +1,19 @@
 name: release-go
 
-# DRAFT of the Go kernel release; release.yml still releases the Rust build.
-# Manual only: on a tag push these jobs would overwrite the Rust kernel assets of the same release.
-# At cutover: move the trigger to "push: tags: [v*]" and drop the Rust kernel jobs.
-# publish=false (default) builds and signs, and leaves the GitHub Release untouched.
-# Secrets: TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the desktop updater key);
-# GITHUB_TOKEN. The public key is compiled into the kernel.
+# The Go release: desktop packages, headless kernels and latest.json. Same trigger and version source
+# as release.yml (the Rust release, kept until the Rust sources are removed): while both exist a tag
+# push starts both. This one only builds, signs and checks unless started by hand with publish=true,
+# which uploads over the assets of the release v<.version>. At cutover: delete release.yml and make
+# publishing the default for tags.
+# Secrets: TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the updater key, read by
+# tools/sign); GITHUB_TOKEN. The public key is compiled into the apps.
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       publish:
-        description: "Upload to the existing release v<.version> and overwrite its kernel entries"
+        description: "Upload everything to the release v<.version>, overwriting its assets"
         type: boolean
         default: false
 
@@ -26,6 +29,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           lfs: true
+      - name: Verify tag matches .version
+        if: github.event_name == 'push'
+        run: |
+          V=$(tr -d '[:space:]' < .version)
+          [ "$GITHUB_REF_NAME" = "v$V" ] || { echo "tag $GITHUB_REF_NAME != v$V (.version)"; exit 1; }
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Verify version sync (.version)
+        run: node scripts/sync-version.mjs --check
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -79,73 +92,139 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: echo "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-      - name: Build kernel (version from .version, oss presets only, as the Rust CI release)
+      - name: Build and sign the kernel (version from .version, oss presets only, as the Rust CI release)
         shell: bash
         env:
           GO_TAGS: oss_only
-        run: sh scripts/go-build.sh ./cmd/aidog-kernel "kernel-dist/aidog-kernel-${{ matrix.target }}${{ matrix.exe }}"
-      - name: Sign kernel binary (trusted comment binds the version)
-        shell: bash
-        env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           V=$(tr -d '[:space:]' < .version)
-          npx --yes @tauri-apps/cli@2.12.4 signer sign --app-version "$V" "kernel-dist/aidog-kernel-${{ matrix.target }}${{ matrix.exe }}"
+          asset="kernel-dist/aidog-kernel-${{ matrix.target }}${{ matrix.exe }}"
+          # Signed under the name aidog-kernel, then renamed, as release.yml does.
+          sh scripts/go-build.sh ./cmd/aidog-kernel "kernel-dist/aidog-kernel${{ matrix.exe }}"
+          go run ./tools/sign -app-version "$V" -o "$asset.sig" "kernel-dist/aidog-kernel${{ matrix.exe }}"
+          mv "kernel-dist/aidog-kernel${{ matrix.exe }}" "$asset"
       - uses: actions/upload-artifact@v4
         with:
           name: kernel-${{ matrix.target }}
           path: kernel-dist/*
           if-no-files-found: error
 
-  # Needs the desktop release v<.version> with its latest.json (desktop packaging is not in this file yet).
-  kernel-manifest:
-    needs: [kernel-release]
-    if: inputs.publish
+  desktop-release:
+    needs: [gates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            name: darwin-aarch64
+          - platform: macos-15-intel
+            name: darwin-x86_64
+          - platform: windows-2022 # has NSIS and WiX 3 preinstalled
+            name: windows-x86_64
+    runs-on: ${{ matrix.platform }}
+    env:
+      GO_TAGS: oss_only
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Build the frontend
+        shell: bash
+        run: |
+          yarn install --immutable
+          yarn build
+      - name: Windows deps (MSYS2 mingw64 gcc + OpenSSL)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          release: false
+          update: true
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-openssl
+      - name: Windows PATH (mingw64 gcc, NSIS)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          echo "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          echo "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Package and sign (macOS)
+        if: runner.os == 'macOS'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          sh cmd/aidog/bundle.sh desktop-dist
+          test -s desktop-dist/AiDog_*.app.tar.gz.sig
+          rm -rf desktop-dist/AiDog.app
+      - name: Package and sign (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          V=$(tr -d '[:space:]' < .version)
+          setup="desktop-dist/AiDog_${V}_x64-setup.exe"
+          msi="desktop-dist/AiDog_${V}_x64_en-US.msi"
+          sh packaging/windows/build-exe.sh "$V" build/aidog.exe
+          mkdir -p desktop-dist
+          sh packaging/windows/build.sh "$V" build/aidog.exe "$setup"
+          sh packaging/windows/build-msi.sh "$V" build/aidog.exe "$msi"
+          go run ./tools/sign -app-version "$V" "$setup" "$msi"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: desktop-dist/*
+          if-no-files-found: error
+
+  # latest.json over all assets, every signature checked against the compiled-in public key.
+  manifest:
+    needs: [kernel-release, desktop-release]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v5
-      - name: Read version
-        id: v
-        run: echo "version=$(tr -d '[:space:]' < .version)" >> "$GITHUB_OUTPUT"
+        with:
+          lfs: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Linux deps (OpenSSL headers)
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - uses: actions/download-artifact@v4
         with:
-          pattern: kernel-*
+          pattern: "{kernel,desktop}-*"
           merge-multiple: true
-          path: kernel-dist
-      - name: Download desktop latest.json
-        run: gh release download "v${{ steps.v.outputs.version }}" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir .
-      - name: Merge kernel platforms into latest.json
-        env:
-          VERSION: ${{ steps.v.outputs.version }}
+          path: release-dist
+      - name: Write and verify latest.json
         run: |
-          node <<'EOF'
-          const fs = require("fs");
-          const repo = process.env.GITHUB_REPOSITORY;
-          const v = process.env.VERSION;
-          const manifest = JSON.parse(fs.readFileSync("latest.json", "utf8"));
-          if (manifest.version !== v) {
-            throw new Error(`latest.json version ${manifest.version} != .version ${v}`);
-          }
-          // Keys are what the kernel asks for (OS-ARCH-kernel, macOS is "macos" in Rust and Go).
-          const targets = [
-            ["aarch64-apple-darwin", "macos-aarch64-kernel", ""],
-            ["x86_64-apple-darwin", "macos-x86_64-kernel", ""],
-            ["x86_64-unknown-linux-gnu", "linux-x86_64-kernel", ""],
-            ["x86_64-pc-windows-msvc", "windows-x86_64-kernel", ".exe"],
-          ];
-          for (const [t, key, ext] of targets) {
-            const signature = fs.readFileSync(`kernel-dist/aidog-kernel-${t}${ext}.sig`, "utf8").trim();
-            manifest.platforms[key] = {
-              signature,
-              url: `https://github.com/${repo}/releases/download/v${v}/aidog-kernel-${t}${ext}`,
-            };
-          }
-          fs.writeFileSync("latest.json", JSON.stringify(manifest, null, 2) + "\n");
-          EOF
-      - name: Upload kernel assets + updated latest.json
-        run: gh release upload "v${{ steps.v.outputs.version }}" kernel-dist/* latest.json --clobber --repo "$GITHUB_REPOSITORY"
+          V=$(tr -d '[:space:]' < .version)
+          go run ./internal/releasebuild/latestjson -dir release-dist -version "$V" \
+            -repo "$GITHUB_REPOSITORY" -notes packaging/release-notes.md
+          AIDOG_RELEASE_DIR="$PWD/release-dist" go test -count=1 -v -run BuiltRelease ./internal/releasebuild
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release-dist/*
+          if-no-files-found: error
+      - name: Publish to the GitHub Release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(tr -d '[:space:]' < .version)
+          gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null ||
+            gh release create "v$V" --repo "$GITHUB_REPOSITORY" --title "AiDog v$V" \
+              --notes-file packaging/release-notes.md --target "$GITHUB_SHA"
+          gh release upload "v$V" release-dist/* --clobber --repo "$GITHUB_REPOSITORY"
