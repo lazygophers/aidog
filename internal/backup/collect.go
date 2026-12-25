@@ -172,8 +172,9 @@ func collect(d *db.DB) (document, error) {
 			return p, err
 		}
 		// Internal rows: restoring them would flip the workbench switches or the upgrade marks.
+		// Scope "ui" is window state (uistate.Scope), kept out like Rust's webview storage was.
 		internal := s == "global" && (k == "workbench_enabled" || strings.HasPrefix(k, "workbench_enabled_")) ||
-			s == "plugin" && k == "auto_update_default_on"
+			s == "plugin" && k == "auto_update_default_on" || s == "ui"
 		if !internal {
 			p.Setting = append(p.Setting, [3]string{s, k, v})
 		}

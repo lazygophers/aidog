@@ -108,6 +108,9 @@ func TestRunBackupWritesVerifiableContainer(t *testing.T) {
 	if err := db.SetSetting(d, "global", "workbench_enabled", "true"); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.SetSetting(d, "ui", "aidog.lastNav", "logs"); err != nil {
+		t.Fatal(err)
+	}
 	r := RunNow(d)
 	if !r.OK || r.Path == nil || r.Error != nil {
 		t.Fatalf("%+v %v", r, r.Error)
@@ -151,8 +154,8 @@ func TestRunBackupWritesVerifiableContainer(t *testing.T) {
 		t.Fatal(string(plain))
 	}
 	for _, s := range p.Setting {
-		if s[1] == "workbench_enabled" {
-			t.Fatal("internal setting exported")
+		if s[1] == "workbench_enabled" || s[0] == "ui" {
+			t.Fatal("internal setting exported", s)
 		}
 	}
 	if s := Load(d); s.LastBackupAt == 0 || s.LastBackupError != "" {

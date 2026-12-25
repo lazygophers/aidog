@@ -129,7 +129,19 @@ func open(path string) (*payload, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parsePayload(plain)
+	return parseImport(plain)
+}
+
+// parseImport is parsePayload plus the file-name check for files coming from outside.
+func parseImport(plain []byte) (*payload, error) {
+	p, err := parsePayload(plain)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkFileNames(p); err != nil {
+		return nil, err
+	}
+	return p, nil
 }
 
 // PreviewFile is import_read_file.

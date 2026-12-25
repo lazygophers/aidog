@@ -176,6 +176,23 @@ func parsePayload(plain []byte) (*payload, error) {
 	return &p, nil
 }
 
+// checkFileNames refuses profile / group names that would leave their config directory once
+// joined into a file path (Rust does not check; a crafted file could write anywhere).
+func checkFileNames(p *payload) error {
+	check := func(kind string, list []namedText) error {
+		for _, t := range list {
+			if t.Name == "" || t.Name == "." || strings.Contains(t.Name, "..") || strings.ContainsAny(t.Name, "/\\\x00") {
+				return fmt.Errorf("invalid %s name %q: path separators and .. are not allowed", kind, t.Name)
+			}
+		}
+		return nil
+	}
+	if err := check("codex profile", p.CodexProfiles); err != nil {
+		return err
+	}
+	return check("claude code group", p.ClaudeCodeGroupSettings)
+}
+
 const (
 	nonceLen = 12
 	keyLen   = 32
