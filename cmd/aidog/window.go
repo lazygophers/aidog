@@ -12,7 +12,9 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/desktop"
+	"github.com/lazygophers/aidog/internal/desktop/native"
 )
 
 type shell struct {
@@ -59,6 +61,7 @@ func (s *shell) event(name, payload string) {
 func (s *shell) emitLink(l desktop.DeepLink) { appctx.Publish("aidog-deep-link", l) }
 
 func (s *shell) links(ctx context.Context, links <-chan string) {
+	defer applog.Recover(crashLogs)
 	for {
 		select {
 		case <-ctx.Done():
@@ -89,6 +92,7 @@ func (s *shell) render() { renderTray(s, s.backend.MenuBar()) }
 // redraw draws the title at start, then when it changes by itself: each minute with a reset
 // countdown, else at midnight.
 func (s *shell) redraw(ctx context.Context) {
+	defer applog.Recover(crashLogs)
 	ch, cancel := appctx.Subscribe()
 	defer cancel()
 	s.render()
@@ -157,6 +161,16 @@ func (s *shell) showMain() {
 			b, _ := json.Marshal(map[string]any{"paths": e.Paths, "position": map[string]int{"x": e.X, "y": e.Y}})
 			s.event("tauri://drag-drop", string(b))
 		})
+		// Enter, over and leave of dragged files; MyGo only reports the drop.
+		mygo.RunOnMain(func() {
+			hooked := native.HookFileDrag("MyGoWebView", func(d native.Drag) {
+				name, payload := d.Event()
+				s.event(name, payload) // in order; these names only go to the pages
+			})
+			if !hooked && runtime.GOOS == "darwin" {
+				slog.Warn("dragged files are not highlighted: web view not hooked")
+			}
+		})
 		s.mu.Lock()
 		s.main = w
 		s.mu.Unlock()
@@ -205,6 +219,8 @@ func (s *shell) togglePopover(x, y, width, height float64) {
 	o.Position = &mygo.Point{X: int(x + width/2 - w/2), Y: top}
 	o.Frameless, o.Transparent, o.AlwaysOnTop, o.SkipTaskbar = true, true, true, true
 	p := mygo.NewWindow(o)
+	// Deactivating the app does not always blur the popover (popover_window.rs).
+	mygo.RunOnMain(func() { native.HideOnDeactivate(p.NativeHandle()) })
 	p.OnBlur(p.Close)
 	p.OnClosed(func() {
 		s.mu.Lock()

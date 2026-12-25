@@ -16,6 +16,9 @@ SetCompressor /SOLID lzma
 !include FileFunc.nsh
 !include LogicLib.nsh
 !include x64.nsh
+!include WordFunc.nsh
+!include WinMessages.nsh
+!include nsDialogs.nsh
 !include StrFunc.nsh
 !include "Win\RestartManager.nsh"
 ${StrCase}
@@ -49,17 +52,25 @@ RequestExecutionLevel user
 Var PassiveMode
 Var UpdateMode
 Var NoShortcutMode
+Var WixMode
+Var ReinstallPageCheck
+Var DeleteAppDataCheckbox
+Var DeleteAppDataCheckboxState
 
 !define MUI_ICON "..\..\src-tauri\icons\icon.ico"
 !define MUI_UNICON "..\..\src-tauri\icons\icon.ico"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_LICENSE "..\..\LICENSE"
+Page custom PageReinstall PageLeaveReinstall
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${MAINBINARYNAME}.exe"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_FINISH
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.ConfirmShow
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.ConfirmLeave
+!define MUI_PAGE_CUSTOMFUNCTION_PRE un.SkipIfPassive
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
@@ -122,26 +133,194 @@ Function SkipIfPassive
   ${IfThen} $PassiveMode = 1 ${|} Abort ${|}
 FunctionEnd
 
-; A Tauri MSI installation is removed first, or there would be two (PageReinstall in Tauri's script).
-Section "-Remove WiX installation"
+; The previous installation: a Tauri MSI one is found by name and publisher, $R6 is its key or "".
+Function FindWixInstall
+  StrCpy $R6 ""
   StrCpy $0 0
   wix_loop:
     EnumRegKey $1 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" $0
-    StrCmp $1 "" wix_done
+    StrCmp $1 "" wix_loop_done
     IntOp $0 $0 + 1
     ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "DisplayName"
     ReadRegStr $R1 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "Publisher"
     StrCmp "$R0$R1" "${PRODUCTNAME}${MANUFACTURER}" 0 wix_loop
-    ReadRegStr $R2 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "UninstallString"
-    ${StrCase} $R1 $R2 "L"
+    ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "UninstallString"
+    ${StrCase} $R1 $R0 "L"
     ${StrLoc} $R0 $R1 "msiexec" ">"
-    StrCmp $R0 0 0 wix_done
-    ExecWait "$R2" $3
-    ${If} $3 <> 0
-      Abort "Could not remove the previous installation"
+    StrCmp $R0 0 0 wix_loop_done
+    StrCpy $R6 "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1"
+  wix_loop_done:
+FunctionEnd
+
+; Tauri's reinstall/uninstall page; downgrading is allowed (bundler default), strings are its English ones.
+Function PageReinstall
+  Call FindWixInstall
+  ${If} $R6 != ""
+    StrCpy $WixMode 1
+    Goto compare_version
+  ${EndIf}
+
+  ReadRegStr $R0 SHCTX "${UNINSTKEY}" ""
+  ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
+  ${IfThen} "$R0$R1" == "" ${|} Abort ${|}
+
+  compare_version:
+  StrCpy $R4 "older"
+  ${If} $WixMode = 1
+    ReadRegStr $R0 HKLM "$R6" "DisplayVersion"
+  ${Else}
+    ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
+  ${EndIf}
+  ${IfThen} $R0 == "" ${|} StrCpy $R4 "unknown" ${|}
+
+  ; 0 same, 1 this installer is newer, 2 the installed one is newer (Tauri's -1)
+  ${VersionCompare} "${VERSION}" $R0 $R0
+
+  ${If} $R0 = 0
+    StrCpy $R1 "${PRODUCTNAME} ${VERSION} is already installed. Select the operation you want to perform and click Next to continue."
+    StrCpy $R2 "Add/Reinstall components"
+    StrCpy $R3 "Uninstall ${PRODUCTNAME}"
+    !insertmacro MUI_HEADER_TEXT "Already Installed" "Choose the maintenance option to perform."
+  ${ElseIf} $R0 = 1
+    StrCpy $R1 "An $R4 version of ${PRODUCTNAME} is installed on your system. It's recommended that you uninstall the current version before installing. Select the operation you want to perform and click Next to continue."
+    StrCpy $R2 "Uninstall before installing"
+    StrCpy $R3 "Do not uninstall"
+    !insertmacro MUI_HEADER_TEXT "Already Installed" "Choose how you want to install ${PRODUCTNAME}."
+  ${Else}
+    StrCpy $R1 "A newer version of ${PRODUCTNAME} is already installed! It is not recommended that you install an older version. If you really want to install this older version, it's better to uninstall the current version first. Select the operation you want to perform and click Next to continue."
+    StrCpy $R2 "Uninstall before installing"
+    StrCpy $R3 "Do not uninstall"
+    !insertmacro MUI_HEADER_TEXT "Already Installed" "Choose how you want to install ${PRODUCTNAME}."
+  ${EndIf}
+
+  ${If} $PassiveMode = 1
+    Call PageLeaveReinstall
+  ${Else}
+    nsDialogs::Create 1018
+    Pop $R4
+    ${NSD_CreateLabel} 0 0 100% 24u $R1
+    Pop $R1
+    ${NSD_CreateRadioButton} 30u 50u -30u 8u $R2
+    Pop $R2
+    ${NSD_OnClick} $R2 PageReinstallUpdateSelection
+    ${NSD_CreateRadioButton} 30u 70u -30u 8u $R3
+    Pop $R3
+    ${NSD_OnClick} $R3 PageReinstallUpdateSelection
+    ${If} $ReinstallPageCheck <> 2
+      SendMessage $R2 ${BM_SETCHECK} ${BST_CHECKED} 0
+    ${Else}
+      SendMessage $R3 ${BM_SETCHECK} ${BST_CHECKED} 0
     ${EndIf}
-  wix_done:
-SectionEnd
+    ${NSD_SetFocus} $R2
+    nsDialogs::Show
+  ${EndIf}
+FunctionEnd
+
+Function PageReinstallUpdateSelection
+  ${NSD_GetState} $R2 $R1
+  ${If} $R1 == ${BST_CHECKED}
+    StrCpy $ReinstallPageCheck 1
+  ${Else}
+    StrCpy $ReinstallPageCheck 2
+  ${EndIf}
+FunctionEnd
+
+Function PageLeaveReinstall
+  ${NSD_GetState} $R2 $R1
+
+  ${If} $WixMode = 1
+    Goto reinst_uninstall
+  ${EndIf}
+  ${If} $UpdateMode = 1
+    Goto reinst_done
+  ${EndIf}
+
+  ; $R1 = 1: the first radio button. Same version: the first adds, the second uninstalls;
+  ; another version: the first uninstalls, the second does not.
+  ${If} $R0 = 0
+    ${If} $R1 = 1
+      Goto reinst_done
+    ${Else}
+      Goto reinst_uninstall
+    ${EndIf}
+  ${Else}
+    ${If} $R1 = 1
+      Goto reinst_uninstall
+    ${Else}
+      Goto reinst_done
+    ${EndIf}
+  ${EndIf}
+
+  reinst_uninstall:
+    HideWindow
+    ClearErrors
+    ${If} $WixMode = 1
+      ReadRegStr $R1 HKLM "$R6" "UninstallString"
+      ExecWait '$R1' $0
+    ${Else}
+      ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
+      ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
+      ${IfThen} $UpdateMode = 1 ${|} StrCpy $R1 "$R1 /UPDATE" ${|}
+      ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|}
+      StrCpy $R1 "$R1 _?=$4"
+      ExecWait '$R1' $0
+    ${EndIf}
+    BringToFront
+    ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|}
+
+    ${If} $0 <> 0
+    ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+      ${If} $WixMode = 1
+      ${AndIf} $0 = 1602
+        Abort
+      ${EndIf}
+      ${If} $0 = 1
+        Abort
+      ${EndIf}
+      MessageBox MB_ICONEXCLAMATION "Unable to uninstall!"
+      Abort
+    ${EndIf}
+
+    ; Run in place (_?=), the uninstaller cannot delete itself or the directory.
+    ${If} $WixMode != 1
+    ${AndIf} $4 != ""
+      Delete "$4\uninstall.exe"
+      RMDir "$4"
+    ${EndIf}
+  reinst_done:
+FunctionEnd
+
+Function un.SkipIfPassive
+  ${IfThen} $PassiveMode = 1 ${|} Abort ${|}
+FunctionEnd
+
+; The "Delete the application data" box on the confirm page.
+Function un.ConfirmShow
+  FindWindow $1 "#32770" "" $HWNDPARENT
+  System::Call "user32::GetDpiForWindow(p r1) i .r2"
+  ${If} $(^RTL) = 1
+    StrCpy $3 "${__NSD_CheckBox_EXSTYLE} | 0x00400000" ; WS_EX_LAYOUTRTL
+    IntOp $4 50 * $2
+  ${Else}
+    StrCpy $3 "${__NSD_CheckBox_EXSTYLE}"
+    IntOp $4 0 * $2
+  ${EndIf}
+  IntOp $5 100 * $2
+  IntOp $6 400 * $2
+  IntOp $7 25 * $2
+  IntOp $4 $4 / 96
+  IntOp $5 $5 / 96
+  IntOp $6 $6 / 96
+  IntOp $7 $7 / 96
+  System::Call 'user32::CreateWindowEx(i r3, w "${__NSD_CheckBox_CLASS}", w "Delete the application data", i ${__NSD_CheckBox_STYLE}, i r4, i r5, i r6, i r7, p r1, i0, i0, i0) i .s'
+  Pop $DeleteAppDataCheckbox
+  SendMessage $HWNDPARENT ${WM_GETFONT} 0 0 $1
+  SendMessage $DeleteAppDataCheckbox ${WM_SETFONT} $1 1
+FunctionEnd
+
+Function un.ConfirmLeave
+  SendMessage $DeleteAppDataCheckbox ${BM_GETCHECK} 0 0 $DeleteAppDataCheckboxState
+FunctionEnd
 
 Section "-WebView2"
   ${If} $UpdateMode = 1
@@ -242,6 +421,19 @@ Section "Uninstall"
     Delete "$DESKTOP\${PRODUCTNAME}.lnk"
     DeleteRegValue HKCU "${RUNKEY}" "${PRODUCTNAME}"
   ${EndIf}
+  ; ~/.aidog stays, as with Tauri. MyGo keeps the webview data and window state under the product
+  ; name; Tauri's lived under the bundle id.
+  ${If} $DeleteAppDataCheckboxState = 1
+  ${AndIf} $UpdateMode != 1
+    DeleteRegKey SHCTX "${MANUPRODUCTKEY}"
+    DeleteRegKey /ifempty SHCTX "${MANUKEY}"
+    RmDir /r "$APPDATA\${BUNDLEID}"
+    RmDir /r "$LOCALAPPDATA\${BUNDLEID}"
+    RmDir /r "$APPDATA\${PRODUCTNAME}"
+    RmDir /r "$LOCALAPPDATA\${PRODUCTNAME}\WebView2"
+    RMDir "$LOCALAPPDATA\${PRODUCTNAME}"
+  ${EndIf}
+
   ${If} $PassiveMode = 1
   ${OrIf} $UpdateMode = 1
     SetAutoClose true

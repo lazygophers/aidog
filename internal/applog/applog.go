@@ -1,0 +1,280 @@
+// Package applog is the desktop's log file and crash record, as aidog_db/src/logging.rs writes them.
+//
+// shortcut: Go has no tracing spans, so the trailing trace id is new on every line;
+// carry one in a context when a request's lines must be found together.
+package applog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Settings is setting app/logging.
+type Settings struct {
+	FileEnabled    bool
+	Level          string
+	RetentionHours uint32
+}
+
+// CrashFile is not a *.log, so retention never removes it.
+const CrashFile = "crash.txt"
+
+// Init makes slog (and so the log package) write to the console and, when enabled, to <dir>/logs,
+// after dropping expired files. The returned function closes the file.
+func Init(dir string, s Settings) func() error {
+	h, done := newHandler(dir, s, os.Stderr, time.Now)
+	slog.SetDefault(slog.New(h))
+	Cleanup(dir, s.RetentionHours)
+	slog.Info("logging initialized", "file", s.FileEnabled, "retention_hours", s.RetentionHours)
+	return done
+}
+
+type sink struct {
+	mu      sync.Mutex
+	console io.Writer
+	now     func() time.Time
+	dir     string // empty without a log file
+	keep    int
+	file    *os.File
+	name    string
+}
+
+type handler struct {
+	*sink
+	level slog.Level
+	attrs []slog.Attr
+	group string
+}
+
+func newHandler(dir string, s Settings, console io.Writer, now func() time.Time) (slog.Handler, func() error) {
+	level := s.Level
+	if v := os.Getenv("RUST_LOG"); v != "" {
+		level = v
+	}
+	k := &sink{console: console, now: now, keep: int(s.RetentionHours)}
+	if k.keep == 0 {
+		k.keep = 72
+	}
+	if s.FileEnabled {
+		k.dir = filepath.Join(dir, "logs")
+		if err := os.MkdirAll(k.dir, 0o755); err != nil {
+			fmt.Fprintln(console, "failed to create log dir; console only:", err)
+			k.dir = ""
+		}
+	}
+	levels := map[string]slog.Level{"trace": slog.LevelDebug - 4, "debug": slog.LevelDebug, "info": slog.LevelInfo,
+		"warn": slog.LevelWarn, "error": slog.LevelError}
+	l, ok := levels[strings.ToLower(level)]
+	if !ok {
+		l = slog.LevelInfo
+	}
+	return &handler{sink: k, level: l}, func() error {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		if k.file == nil {
+			return nil
+		}
+		err := k.file.Close()
+		k.file, k.name, k.dir = nil, "", ""
+		return err
+	}
+}
+
+func (h *handler) Enabled(_ context.Context, l slog.Level) bool { return l >= h.level }
+
+func (h *handler) WithAttrs(a []slog.Attr) slog.Handler {
+	c := *h
+	c.attrs = slices.Clone(h.attrs)
+	for _, v := range a {
+		v.Key = h.group + v.Key
+		c.attrs = append(c.attrs, v)
+	}
+	return &c
+}
+
+func (h *handler) WithGroup(name string) slog.Handler {
+	c := *h
+	if name != "" {
+		c.group += name + "."
+	}
+	return &c
+}
+
+// Handle writes "time LEVEL file:line target message k=v id", coloured on the console only.
+func (h *handler) Handle(_ context.Context, r slog.Record) error {
+	file, line, target := "?", 0, "?"
+	if r.PC != 0 {
+		f, _ := runtime.CallersFrames([]uintptr{r.PC}).Next()
+		file, line = source(f.File), f.Line
+		target = f.Function[strings.LastIndexByte(f.Function, '/')+1:]
+	}
+	var extra strings.Builder
+	add := func(a slog.Attr) bool {
+		if a.Key == "target" {
+			target = a.Value.String()
+		} else {
+			fmt.Fprintf(&extra, "%s=%s ", a.Key, a.Value)
+		}
+		return true
+	}
+	for _, a := range h.attrs {
+		add(a)
+	}
+	r.Attrs(func(a slog.Attr) bool {
+		a.Key = h.group + a.Key
+		return add(a)
+	})
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := h.now()
+	stamp := now.Local().Format("2006-01-02 15:04:05.000")
+	level, color := "ERROR", 31
+	switch {
+	case r.Level < slog.LevelDebug:
+		level, color = "TRACE", 90
+	case r.Level < slog.LevelInfo:
+		level, color = "DEBUG", 34
+	case r.Level < slog.LevelWarn:
+		level, color = "INFO", 32
+	case r.Level < slog.LevelError:
+		level, color = "WARN", 33
+	}
+	loc := fmt.Sprintf("%s:%d %s", file, line, target)
+	msg, id := r.Message+" "+extra.String(), traceID()
+	_, err := fmt.Fprintf(h.console, "\x1b[90m%s\x1b[0m \x1b[%dm%-5s\x1b[0m \x1b[35m%s\x1b[0m %s\x1b[36m%s\x1b[0m\n", stamp, color, level, loc, msg, id)
+	if h.dir == "" {
+		return err
+	}
+	f, err := h.hourly(now)
+	if err == nil {
+		_, err = fmt.Fprintf(f, "%s %-5s %s %s%s\n", stamp, level, loc, msg, id)
+	}
+	return err
+}
+
+// hourly is the file of now, named and pruned as tracing-appender does (UTC hours, keep newest).
+func (k *sink) hourly(now time.Time) (*os.File, error) {
+	name := "aidog." + now.UTC().Format("2006-01-02-15") + ".log"
+	if name == k.name {
+		return k.file, nil
+	}
+	old, _ := filepath.Glob(filepath.Join(k.dir, "aidog.*.log"))
+	old = slices.DeleteFunc(old, func(p string) bool { return filepath.Base(p) == name })
+	slices.Sort(old)
+	for ; len(old) > k.keep-1; old = old[1:] {
+		if err := os.Remove(old[0]); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintln(k.console, "remove old log:", err)
+		}
+	}
+	f, err := os.OpenFile(filepath.Join(k.dir, name), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if k.file != nil {
+		k.file.Close()
+	}
+	k.file, k.name = f, name
+	return f, nil
+}
+
+func source(path string) string {
+	for _, root := range []string{"/internal/", "/cmd/"} {
+		if i := strings.LastIndex(path, root); i >= 0 {
+			return path[i+1:]
+		}
+	}
+	return path
+}
+
+func traceID() string {
+	const chars = "0123456789abcdefghijklmnopqrstuvwxyz"
+	b := make([]byte, 6)
+	for i := range b {
+		b[i] = chars[rand.IntN(len(chars))]
+	}
+	return string(b)
+}
+
+// Cleanup removes *.log files older than the retention; 0 keeps all.
+func Cleanup(dir string, hours uint32) {
+	if hours == 0 {
+		return
+	}
+	cutoff := time.Now().Add(-time.Duration(hours) * time.Hour)
+	logs, _ := filepath.Glob(filepath.Join(dir, "logs", "*.log"))
+	for _, p := range logs {
+		if i, err := os.Stat(p); err == nil && i.ModTime().Before(cutoff) {
+			os.Remove(p)
+		}
+	}
+}
+
+func crashFile(logs string) (*os.File, error) {
+	if err := os.MkdirAll(logs, 0o755); err != nil {
+		return nil, err
+	}
+	return os.OpenFile(filepath.Join(logs, CrashFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+}
+
+// CrashOutput makes the runtime append the traceback of a panic nothing recovered, or of a fatal
+// error, to <logs>/crash.txt. This covers goroutines without a Recover. The file must exist before the
+// crash, so call done at a normal exit: it removes the file when nothing was written.
+func CrashOutput(logs string) (done func(), err error) {
+	f, err := crashFile(logs)
+	if err != nil {
+		return func() {}, err
+	}
+	defer f.Close() // the runtime keeps its own descriptor
+	return func() {
+		debug.SetCrashOutput(nil, debug.CrashOptions{})
+		path := filepath.Join(logs, CrashFile)
+		if i, err := os.Stat(path); err == nil && i.Size() == 0 {
+			os.Remove(path)
+		}
+	}, debug.SetCrashOutput(f, debug.CrashOptions{})
+}
+
+// Recover is deferred at the top of a goroutine: it records the panic in the Rust format and lets
+// it go on, so that the process still dies.
+func Recover(logs string) {
+	p := recover()
+	if p == nil {
+		return
+	}
+	location := "<unknown>"
+	pcs := make([]uintptr, 32)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	for {
+		f, more := frames.Next()
+		if !strings.HasPrefix(f.Function, "runtime.") {
+			location = fmt.Sprintf("%s:%d", source(f.File), f.Line)
+			break
+		}
+		if !more {
+			break
+		}
+	}
+	stack := debug.Stack()
+	goroutine, _, _ := strings.Cut(string(stack), " [")
+	if f, err := crashFile(logs); err == nil {
+		fmt.Fprintf(f, "=== panic (unix %d) ===\nthread: %s\nlocation: %s\nmessage: %v\nbacktrace:\n%s\n\n",
+			time.Now().Unix(), goroutine, location, p, stack)
+		f.Sync()
+		f.Close()
+		debug.SetCrashOutput(nil, debug.CrashOptions{}) // recorded; not a second time
+	}
+	panic(p)
+}

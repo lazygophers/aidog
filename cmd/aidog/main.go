@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 
 	"github.com/egoist/mygo"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/desktop"
 )
 
@@ -26,6 +28,9 @@ type backendEvent struct {
 }
 
 var toPage = mygo.NewEvent[backendEvent]("aidog")
+
+// crashLogs is where every goroutine of the shell records its panic.
+var crashLogs string
 
 // defaultMemLimit is the soft heap limit shipped with the Go build; GOMEMLIMIT overrides it.
 const defaultMemLimit = 150 << 20
@@ -60,6 +65,16 @@ func run(uiDir string) error {
 	if err != nil {
 		return err
 	}
+	// After Prepare, so that the smoke check records into its temporary HOME.
+	if home, err := os.UserHomeDir(); err == nil {
+		crashLogs = filepath.Join(home, ".aidog", "logs")
+		done, err := applog.CrashOutput(crashLogs)
+		if err != nil {
+			slog.Warn("crash record not available", "error", err)
+		}
+		defer done()
+	}
+	defer applog.Recover(crashLogs)
 	web, err := frontend(uiDir)
 	if err != nil {
 		return err
@@ -105,6 +120,7 @@ func run(uiDir string) error {
 	mygo.BindAs("Desktop", backend.Service)
 
 	mygo.App.WhenReady(func() {
+		defer applog.Recover(crashLogs)
 		smoke := os.Getenv("AIDOG_SAMPLE_SMOKE") == "1"
 		mygo.RunOnMain(func() { installTray(s) })
 		desktop.Forward(ctx, s.event)

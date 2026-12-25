@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/desktop/native"
 	"github.com/lazygophers/aidog/internal/kernel"
 )
 
@@ -218,9 +219,9 @@ func (u *Updater) runInstaller(data []byte) error {
 	return nil
 }
 
-// replaceBundle swaps the .app.tar.gz content in for the running bundle, keeping its path.
-// shortcut: no administrator prompt for a bundle this user cannot write, as Tauri has;
-// add it when someone installs into a root-owned folder.
+// replaceBundle swaps the .app.tar.gz content in for the running bundle, keeping its path, as
+// tauri-plugin-updater does: unpack on the app's volume, exchange, and ask for an administrator
+// when this user cannot write there.
 func (u *Updater) replaceBundle(data []byte) error {
 	exe, err := u.Exe()
 	if err != nil {
@@ -230,23 +231,82 @@ func (u *Updater) replaceBundle(data []byte) error {
 	if !strings.HasSuffix(app, ".app") {
 		return fmt.Errorf("not running from an app bundle: %s", exe)
 	}
-	tmp, err := os.MkdirTemp(filepath.Dir(app), ".aidog-update-"+strconv.Itoa(os.Getpid())+"-")
-	if err != nil {
-		return fmt.Errorf("stage the update beside the app: %w", err)
+	root := os.TempDir()
+	if !sameVolume(root, app) {
+		root = filepath.Dir(app)
 	}
-	defer os.RemoveAll(tmp)
+	tmp, err := os.MkdirTemp(root, ".aidog-update-"+strconv.Itoa(os.Getpid())+"-")
+	if err != nil {
+		return fmt.Errorf("stage the update: %w", err)
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			os.RemoveAll(tmp)
+		}
+	}()
 	top, err := untar(data, filepath.Join(tmp, "new"))
 	if err != nil {
 		return fmt.Errorf("unpack the update: %w", err)
 	}
-	old := filepath.Join(tmp, "old")
-	if err := os.Rename(app, old); err != nil {
-		return fmt.Errorf("move the running app aside: %w", err)
+	// Every user of the machine must be able to start it.
+	if err := os.Chmod(top, 0o755); err != nil {
+		return err
 	}
-	if err := os.Rename(top, app); err != nil {
-		return errors.Join(fmt.Errorf("put the new app in place: %w", err), os.Rename(old, app))
+	old := filepath.Join(tmp, "old")
+	err = native.Swap(top, app)
+	if err != nil && !errors.Is(err, fs.ErrPermission) {
+		err = os.Rename(app, old)
+		if err == nil {
+			if err = os.Rename(top, app); err != nil {
+				err = errors.Join(fmt.Errorf("put the new app in place: %w", err), os.Rename(old, app))
+			}
+		}
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		run := u.Run
+		if run == nil {
+			run = runWait
+		}
+		err = run("/usr/bin/osascript", "-e", privilegedScript(app, top, old))
+	}
+	if err != nil {
+		if kept := keepPrevious(app, old); kept != "" {
+			keep = kept == old
+			return fmt.Errorf("the previous app is at %s: %w", kept, err)
+		}
+		return fmt.Errorf("move the new app into place: %w", err)
+	}
+	now := time.Now()
+	_ = os.Chtimes(app, now, now) // Finder and Launch Services notice the new bundle
+	return nil
+}
+
+func runWait(name string, args ...string) error {
+	if out, err := exec.Command(name, args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("%w: %s", err, bytes.TrimSpace(out))
 	}
 	return nil
+}
+
+// keepPrevious moves the backup somewhere lasting when the app never made it back: beside the app,
+// else into the home directory. It returns where the previous app is, "" when nothing is lost.
+func keepPrevious(app, backup string) string {
+	if _, err := os.Lstat(app); err == nil {
+		return ""
+	}
+	if _, err := os.Lstat(backup); err != nil {
+		return ""
+	}
+	name := strings.TrimSuffix(filepath.Base(app), ".app") + " (previous version).app"
+	home, _ := os.UserHomeDir()
+	for _, dir := range []string{filepath.Dir(app), home} {
+		kept := filepath.Join(dir, name)
+		if _, err := os.Lstat(kept); errors.Is(err, fs.ErrNotExist) && dir != "" && os.Rename(backup, kept) == nil {
+			return kept
+		}
+	}
+	return backup
 }
 
 // untar unpacks a .tar.gz whose one top entry is a .app directory; nothing may leave dir.

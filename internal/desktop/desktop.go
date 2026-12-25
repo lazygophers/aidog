@@ -184,6 +184,7 @@ type Backend struct {
 	port     uint16
 	gateway  interface{ Close() }
 	startErr error
+	closeLog func() error
 }
 
 // Start opens $HOME/.aidog, runs the startup work of the Rust desktop (app_setup.rs) and starts the
@@ -202,6 +203,7 @@ func Start(ctx context.Context, o Options) (*Backend, error) {
 	if err := d.Migrate(); err != nil {
 		return nil, err
 	}
+	closeLog := initLogging(d, dir)
 	if err := platform.Seed(d); err != nil {
 		slog.Warn("registry seed", "error", err)
 	}
@@ -267,7 +269,7 @@ func Start(ctx context.Context, o Options) (*Backend, error) {
 	}
 	server := &http.Server{Handler: gateway, ReadHeaderTimeout: 30 * time.Second}
 	rest2.Gateway = rest2.NewListener(server)
-	b := &Backend{db: d, gateway: gateway, Settings: settings, port: cmp.Or(o.Port, settings.Port)}
+	b := &Backend{db: d, gateway: gateway, Settings: settings, port: cmp.Or(o.Port, settings.Port), closeLog: closeLog}
 	b.Notices = &Notices{D: d, UIExists: o.UIExists, Popup: o.UI.Notify, Emit: appctx.Publish}
 	b.Service = &Service{mgmt: mgmt.New(d), version: o.Version, db: d, UI: o.UI, Updater: &Updater{
 		Current: o.Version, Exe: os.Executable, Quit: o.UI.Quit, Args: os.Args[1:]}}
@@ -407,6 +409,7 @@ func (b *Backend) Close() {
 	rest2.Gateway.Stop()
 	b.gateway.Close()
 	b.db.Close()
+	b.closeLog()
 }
 
 // Forward hands every event to sink until ctx ends.
