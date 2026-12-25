@@ -1,0 +1,1997 @@
+{
+ "ActionParams": {
+  "go": "plugin.actionParams",
+  "doc": "动作参数（一个平铺结构按需取用，各 kind 只读自己关心的字段；默认值安全）。",
+  "fields": {
+   "budget_usd": {
+    "doc": "budget_gate：本自然月预算上限（美元）。≤ 0 = 未配置，闸门不生效。"
+   },
+   "category": {
+    "doc": "classify：分类类别（人读/审计）"
+   },
+   "fields": {
+    "doc": "mask 的字段限定（request_body：messages/system；空 = 全部）"
+   },
+   "inject_mode": {
+    "doc": "inject：system_append | body_set"
+   },
+   "mode": {
+    "doc": "mask 的模式（缺省 fixed）",
+    "ts": "MaskMode"
+   },
+   "observe": {
+    "doc": "block：观察模式。true = 命中只落审计日志（proxy_log.blocked_reason='observe'）并放行，\n请求照常转发照常计费，用于拿真实流量验证正则不误伤；缺省 false = 真拦截。"
+   },
+   "override_body": {
+    "doc": "classify：覆写回客户端响应体"
+   },
+   "override_status": {
+    "doc": "classify：覆写回客户端状态码"
+   },
+   "placeholder_type": {
+    "doc": "mask（reversible）的占位符 TYPE 段（大写字母/数字/下划线）；空 = 按校验器派生，其余 `MASK`。"
+   },
+   "replacement": {
+    "doc": "mask/override 的替换文本"
+   },
+   "retryable": {
+    "doc": "classify：false = 立即返回不换候选；缺省 true（可重试）"
+   },
+   "target": {
+    "doc": "inject：body_set 的 JSON key / header_set 的 header 名"
+   },
+   "value": {
+    "doc": "inject 的注入值"
+   }
+  }
+ },
+ "ActionStep": {
+  "go": "mwpkg.Action",
+  "doc": "动作链一步。",
+  "fields": {
+   "kind": {
+    "ts": "ActionKind"
+   },
+   "params": {
+    "ts": "ActionParams"
+   }
+  }
+ },
+ "AlertItem": {
+  "go": "logquery.AlertItem",
+  "doc": "提醒条目（`alerts_summary`）。文案不在后端拼：前端按 `kind` + `reason` 翻译。\n\nkind：`cooldown`（冷却中，reason = rate_limit / quota_verdict / auth / balance；value = 剩余秒，until_ms = 截止）/\n`breaker`（熔断踢出中，value = 连续失败次数，until_ms = 截止）/\n`peak_disabled`（高峰期禁用中）/ `quota`（额度窗口将尽，reason = 窗口 key，value = 已用比例 0..1，until_ms = 窗口重置时刻）/\n`expired`（已过期，until_ms = 过期时刻）/ `offline`（自动禁用，reason = auto_disabled，until_ms = 下次试探时刻）。"
+ },
+ "AlertsSummary": {
+  "go": "logquery.Alerts",
+  "fields": {
+   "count": {
+    "doc": "条目总数（= items.len()）。"
+   }
+  }
+ },
+ "ApiCallLog": {
+  "go": "db.ApiCallLog",
+  "doc": "管理接口调用记录。只存元数据，不存请求与响应正文。",
+  "fields": {
+   "command": {
+    "doc": "命令名（`/api/rpc/<命令>` 末段）；`events` / `ui` 为非命令路径。"
+   },
+   "created_at": {
+    "doc": "毫秒 Unix。"
+   },
+   "source": {
+    "doc": "`third_party`（第三方）| `settings_test`（设置页测试面板）。"
+   },
+   "success": {
+    "doc": "status < 400。"
+   }
+  }
+ },
+ "ApiTestResult": {
+  "go": "mgmt.ApiTestResult",
+  "doc": "测试面板发送结果：真实状态码、耗时、响应正文。"
+ },
+ "AppliesTo": {
+  "go": "mwpkg.AppliesTo",
+  "doc": "规则应用范围过滤器：三维各自空 = 不限；多值 = 命中任一；三维间 AND。",
+  "fields": {
+   "platforms": {
+    "ts": "number[]"
+   }
+  }
+ },
+ "BackupOverview": {
+  "go": "rest2.BackupOverview",
+  "doc": "设置总览里的备份摘要（读 `backup/settings`，不触发 aidog_backup 的版本迁移）。",
+  "fields": {
+   "last_backup_at": {
+    "doc": "上次成功备份，毫秒 Unix；0 = 从未。"
+   },
+   "last_backup_error": {
+    "doc": "上次错误信息，空 = 无。"
+   }
+  }
+ },
+ "CatalogAll": {
+  "go": "plugin.CatalogAll",
+  "fields": {
+   "offline_markets": {
+    "doc": "清单取自本地旧缓存的市场 id（非最新）。"
+   }
+  }
+ },
+ "CleanupEstimate": {
+  "go": "logquery.CleanupEstimate",
+  "doc": "手动「立即清理」前的只读预估（三个数）。\n\n口径：`overdue_rows` / `overdue_body_bytes` 只按**整行保留期**（`retention_days` +\n`retention_unit`）算，与 `cleanup_proxy_logs` 的删除谓词逐字同源，故预估行数 = 随后\n实际删除的行数。`db_size_bytes` 取 `page_count × page_size`（**不含 WAL 文件**，\nWAL 在 checkpoint 后并入主文件，不是独立的可回收量）。",
+  "fields": {
+   "db_size_bytes": {
+    "doc": "log.db 当前大小（page_count × page_size，不含 WAL）"
+   },
+   "overdue_body_bytes": {
+    "doc": "上述行的四个 body 列字节总和（request/upstream_request/response/user_response）"
+   },
+   "overdue_rows": {
+    "doc": "超过整行保留期、下次清理会被物理删除的行数（保留期=0 时恒为 0）"
+   }
+  }
+ },
+ "ConditionLeaf": {
+  "go": "plugin.leaf",
+  "doc": "条件树叶子。",
+  "skip": [
+   "kind"
+  ],
+  "fields": {
+   "field": {
+    "doc": "空 = 目标整体文本；request_body/response_body 支持 JSON path（如 messages.0.content）"
+   },
+   "match_type": {
+    "ts": "MatchType"
+   },
+   "target": {
+    "ts": "Target"
+   },
+   "validator": {
+    "doc": "校验位二次校验器名（票 09）。空 = 不校验；`luhn` / `iban` / `cn_id`。\n非空时：正则命中的片段还必须通过该校验才算命中（挡掉纯正则的误报）。\n未知名字视同空（fail-open，只按正则判定）。"
+   }
+  }
+ },
+ "CreateMiddlewareRule": {
+  "go": "mwpkg.Rule",
+  "doc": "创建规则入参（前端不传 id/时间戳）。",
+  "skip": [
+   "id",
+   "is_plugin",
+   "failed",
+   "user_modified",
+   "created_at",
+   "updated_at"
+  ],
+  "fields": {
+   "conditions": {
+    "ts": "ConditionNode"
+   }
+  }
+ },
+ "DimensionEntry": {
+  "go": "logquery.DimensionEntry"
+ },
+ "EmailCfg": {
+  "go": "notify.EmailCfg",
+  "doc": "Email（SMTP）配置。password 属凭据：回显脱敏 + 哨兵保留（同 TelegramCfg.bot_token）。"
+ },
+ "EventSetting": {
+  "go": "notify.EventSetting",
+  "doc": "单事件触发配置（per_event 值，N2 hook 事件通知 — 逐事件自含）。\n\nkey（在 per_event map 里）= Claude Code 官方 hook 事件名（如 `Stop`/`SubagentStop`），\n见 `CC_HOOK_EVENTS` 全量目录。`enabled` 决定该事件是否注入 hook + 触发通知；\n`tts`/`popup` 为该事件独立通道开关（与全局 tts_enabled 取与决定 TTS）；\n`template` 为可选 per-event 自定义文案（空则回退 `default_template_for_event(event)`，\n再回退类型 default_template 防空）。全字段 serde default → 向后兼容：\n旧 DB per_event 含 `notif_type`（serde 无 deny_unknown → 反序列化忽略多余字段）；\n旧缺 `tts`/`popup` → serde default true（用户启用事件时两通道默认都开）。",
+  "fields": {
+   "enabled": {
+    "doc": "是否启用该事件（注入 hook + 触发通知）。"
+   },
+   "popup": {
+    "doc": "该事件是否弹窗。"
+   },
+   "sound": {
+    "doc": "该事件是否播提示音（独立通道 `play_beep`，不再跟随弹窗）。旧配置无 sound → 默认 true（向后兼容）。"
+   },
+   "template": {
+    "doc": "可选 per-event 自定义文案（空则回退 `default_template_for_event` / 类型 default_template）。"
+   },
+   "tts": {
+    "doc": "该事件是否 TTS 播报（与全局 tts_enabled 取与）。"
+   }
+  }
+ },
+ "ExcludeScope": {
+  "consts": "router.ExcludePlatform",
+  "doc": "失败的排除范围：`pair`（只排除该「平台 + 模型」组合，模型类 / 未知类）/\n`platform`（排除整个平台，服务类 / 连接失败 / 限频占位失败）。未排除（成功、不可重试直返）为 None。\n反序列化时未知字符串（历史日志）回落 `platform`（与旧 `parse` 的缺省语义一致）。",
+  "values": [
+   "pair",
+   "platform"
+  ]
+ },
+ "ExternalChannels": {
+  "go": "notify.ExternalChannels",
+  "doc": "外部渠道配置集合（通知体系票 03）：`None` = 该渠道旁路，配置即启用。\n本地 4 形态（popup/inbox/sound/tts）不走本结构（规则引擎 Channel 枚举）。"
+ },
+ "FlowRow": {
+  "go": "logquery.FlowRow",
+  "doc": "请求流向聚合行（请求流向票 03）：stats_agg_hourly 按 (client, group_key, req_model, platform_id, model) GROUP BY。\n旧数据 client / req_model 为空串，前端显示「未知」。",
+  "fields": {
+   "request_class": {
+    "doc": "Claude Code 请求类型（main / subagent ...）；旧数据为空串。"
+   },
+   "tokens": {
+    "doc": "input + output + cache"
+   }
+  }
+ },
+ "Group": {
+  "go": "platform.Group",
+  "fields": {
+   "auto_from_platform": {
+    "doc": "如果由平台自动创建，记录关联平台 ID（十进制字符串；空串表示非自动）"
+   },
+   "extra": {
+    "doc": "JSON 扩展字段（仿 platform.extra）。当前承载 `_ui_*` UI 态（卡片折叠等），\n业务键扩展同模式插入。空串 = \"{}\" 的轻量表示（解析时空串视作 {}）。"
+   },
+   "group_key": {
+    "doc": "分组密钥：Bearer token + 路由匹配键 + proxy_log 归属键（前端按 group_key 反查 name 显示）。\nUNIQUE。创建时若未提供则自动生成 `gk_<32hex>`；创建后锁定不可改。"
+   },
+   "is_default": {
+    "doc": "是否为默认分组（单选）：true 时该组 config merge 写入\n`~/.claude/settings.json` + `~/.codex/config.toml`，使用户直接 `claude`/`codex`\n不带 `-c`/`--profile` 即走此组。全局文件用 deep merge 保护用户其它字段。"
+   },
+   "max_retries": {
+    "doc": "分组级最大重试次数：失败后最多再换几个候选平台（0 = 不重试，只试 1 次）"
+   },
+   "model_mappings": {
+    "doc": "模型映射（内联 JSON 数组）"
+   },
+   "purpose": {
+    "doc": "分组用途（自由文本，设计稿分组头展示）；空串 = 未填写。经 `group_set_purpose` 写入。"
+   },
+   "request_timeout_secs": {
+    "doc": "超时设置（秒），0 = 继承系统设置"
+   },
+   "routing_mode": {
+    "doc": "RoutingMode 定义于锁定文件 protocol.rs（c4-protocol 并行任务），本轮不加 TS derive；\n手写 union 落 `types/manual.ts`。",
+    "ts": "import(\"../manual\").RoutingMode"
+   },
+   "sort_order": {
+    "doc": "排序权重（越小越靠前），0 = 按 created_at 排序"
+   },
+   "source_protocol": {
+    "doc": "入站协议（默认 anthropic）"
+   }
+  }
+ },
+ "GroupDailyBreakdown": {
+  "go": "logquery.GroupDailyBreakdown",
+  "doc": "分组页 7 天趋势行（详情页右栏趋势卡）：stats_agg_hourly 按天（本地日期）× 平台 GROUP BY。",
+  "fields": {
+   "day": {
+    "doc": "本地日期（time_hour 前 10 位，YYYY-MM-DD）。"
+   }
+  }
+ },
+ "GroupDetail": {
+  "go": "platform.Detail"
+ },
+ "GroupLastRequest": {
+  "go": "logquery.GroupLastRequest",
+  "doc": "分组「最后一次请求」摘要（分组列表卡片 / 详情页）：proxy_log 该 group_key 最新一条\n（排除 test/quota/fetch-models，与 Logs 主页同口径）。",
+  "fields": {
+   "blocked_reason": {
+    "doc": "拦截原因（proxy_log.blocked_reason，空 = 未被拦截）。"
+   },
+   "error": {
+    "doc": "失败摘要：最后一次带 error 的 attempt.error，否则响应体前 200 字符；成功为空。"
+   },
+   "id": {
+    "doc": "proxy_log.id，供跳转日志详情。"
+   }
+  }
+ },
+ "GroupPlatformDetail": {
+  "go": "platform.Member",
+  "fields": {
+   "level_priority": {
+    "doc": "per-group 平台优先级（1~10，默认 5，10=最高优先）。"
+   }
+  }
+ },
+ "LastTestResult": {
+  "go": "logquery.LastTestResult",
+  "doc": "平台「最近一次测试结果」（来自 proxy_log 中 source_protocol='test' 的最新一条）。\n供 PlatformCard 常驻徽章消费：ok/fail + 耗时 + 时间。",
+  "fields": {
+   "created_at": {
+    "doc": "proxy_log.created_at（毫秒 epoch）"
+   },
+   "error": {
+    "doc": "失败时取 response_body 截断 ~200 字符；成功为空串（徽章 title 短摘要用）"
+   },
+   "response_body": {
+    "doc": "测试响应正文（成功/失败均带），截断 ~4000 字符；供前端 JSON 解析结构化展示。"
+   },
+   "success": {
+    "doc": "status_code ∈ [200, 300) → true"
+   }
+  }
+ },
+ "LatestRouting": {
+  "go": "logquery.LatestRouting",
+  "doc": "最近一次路由快照（G3 票 03 双侧边「最近路由」常驻区）：proxy_log 最新一条带 routing 的行。",
+  "fields": {
+   "actual_model": {
+    "doc": "实际路由到的上游模型（proxy_log.actual_model）。"
+   },
+   "snapshot": {
+    "ts": "RoutingSnapshot"
+   }
+  }
+ },
+ "ManualBudget": {
+  "go": "platform.ManualBudget",
+  "doc": "手动预算限额（仅对无上游 quota 自动支持的平台开放）。\n一平台可同时启多条；任一耗尽即阻断转发。est_cost/token 由请求驱动累加。\n全字段向后兼容：旧平台无 manual_budgets → 空 Vec → 不阻断、不扣、行为不变。",
+  "fields": {
+   "amount": {
+    "doc": "限额额度（usd 为 $ / token 为 token 数 / count 为请求次数）"
+   },
+   "consumed": {
+    "doc": "当前窗口已消耗（系统维护，请求驱动累加；窗口重置时清零）"
+   },
+   "enabled": {
+    "doc": "是否启用此限额"
+   },
+   "id": {
+    "doc": "限额唯一 id（前端生成，UPDATE 回写按 id 对齐保留 consumed/window_start_at）"
+   },
+   "kind": {
+    "doc": "\"total\" 不重置 | \"rolling\" 滑动 N 个 window_unit | \"fixed\" 固定 N 个 window_unit 钟点对齐 | \"daily\" 自然日重置"
+   },
+   "unit": {
+    "doc": "\"usd\" 扣 est_cost | \"token\" 扣总 token | \"count\" 每请求扣 1（coding 套餐「N 次请求」口径）"
+   },
+   "window_hours": {
+    "doc": "窗口数值（该 window_unit 下的数量），仅 rolling/fixed 有意义。\n历史字段名保留为 window_hours（不改名以最小化迁移）：\n旧数据无 window_unit 时按小时解释（向后兼容）；新数据配合 window_unit 表任意单位。"
+   },
+   "window_start_at": {
+    "doc": "当前窗口起始毫秒戳（系统维护；rolling/fixed/daily 追踪重置基准）"
+   },
+   "window_unit": {
+    "doc": "窗口时长单位（minute/hour/day/week/month），旧数据缺失 → 默认 hour。"
+   }
+  }
+ },
+ "MarketError": {
+  "go": "plugin.MarketError"
+ },
+ "MarketPluginRow": {
+  "go": "plugin.MarketRow",
+  "fields": {
+   "author": {
+    "ts": "string | Record<string, string> | null"
+   },
+   "description": {
+    "ts": "string | Record<string, string> | null"
+   },
+   "name": {
+    "ts": "string | Record<string, string> | null"
+   },
+   "verify": {
+    "doc": "official / signed / sha256_only"
+   }
+  }
+ },
+ "MarketPreview": {
+  "go": "plugin.MarketPreview",
+  "doc": "安装前预览：验真通过的包清单摘要（不写库、不落盘）。",
+  "fields": {
+   "author": {
+    "ts": "string | Record<string, string>"
+   },
+   "description": {
+    "ts": "string | Record<string, string>"
+   },
+   "installed_relation": {
+    "doc": "not_installed / same_version / upgrade / downgrade / installed_from_other_source"
+   },
+   "name": {
+    "ts": "string | Record<string, string>"
+   },
+   "platforms": {
+    "doc": "包内全部平台条目的 code。"
+   },
+   "verify": {
+    "doc": "official / signed / sha256_only"
+   }
+  }
+ },
+ "MiddlewareBudgetStatus": {
+  "go": "mwpkg.BudgetStatus",
+  "doc": "预算闸门规则的当前窗口状态（票 06，`middleware_budget_status` 返回体）。\n窗口固定自然月；`spent_usd` 取本月 `stats_agg_hourly` 内 applies_to 范围的累计花费。",
+  "fields": {
+   "remaining_usd": {
+    "doc": "剩余额度，已超限为负。"
+   }
+  }
+ },
+ "MiddlewareRule": {
+  "go": "mwpkg.Rule",
+  "doc": "单条中间件规则（对应 `middleware_rule` 表一行）。\n\n`conditions` / `actions` / `applies_to` 在模型层是强类型结构（DB TEXT JSON 列）。\n`failed = true` 表示旧模型残留无法翻译（Failed Rule，前端引导手删，引擎不执行）。",
+  "fields": {
+   "conditions": {
+    "ts": "ConditionNode"
+   },
+   "failed": {
+    "doc": "旧模型残留无法翻译 → 前端展示失败态引导手删；引擎跳过。"
+   },
+   "is_plugin": {
+    "doc": "由插件包管理，用户只能切换启用状态。"
+   },
+   "user_modified": {
+    "doc": "用户改过内容（区别于纯启停）：seed 不再覆盖该内置规则，「还原默认」清除本标记。"
+   }
+  }
+ },
+ "MiddlewareRuleHit": {
+  "go": "mwpkg.RuleHit",
+  "doc": "某规则当月命中数（`middleware_rule_hits`）。命中 = 固定遮罩（Mask 动作）改写了请求文本；\n同一请求同一规则只计 1 次。其余动作类型（拦截 / 注入 / 改写）不在此计数，拦截见 `MiddlewareStats.month_blocked`。"
+ },
+ "MiddlewareSettings": {
+  "go": "mwpkg.Settings",
+  "doc": "中间件总设置（settings KV：scope=\"middleware\" key=\"settings\"）。\n统一引擎后仅剩总开关；旧 8 类 type_toggles 子开关已废（票 02）。"
+ },
+ "MiddlewareStats": {
+  "go": "mwpkg.Stats",
+  "doc": "中间件页读数（`middleware_stats`）：本月 = 本地时区当月 1 日 0 点起。",
+  "fields": {
+   "active_placeholders": {
+    "doc": "未过期的可还原占位符数（redaction_mapping）。"
+   },
+   "month_blocked": {
+    "doc": "本月被中间件拦截的请求数（proxy_log：blocked_by 非空且不是 router / upstream，blocked_reason 不是 observe / privacy_scrub_unavailable）。"
+   },
+   "month_hits": {
+    "doc": "本月固定遮罩命中请求次数（各规则 `middleware_rule_hits` 之和）。"
+   }
+  }
+ },
+ "MiddlewareTryHit": {
+  "go": "mwpkg.TryHit",
+  "doc": "「试一试」中某规则的命中详情：`count` = 该规则单独让文本多出的改动片段数（按空白分词的差异词数，最少 1）。"
+ },
+ "MiddlewareTryResult": {
+  "go": "mwpkg.TryResult",
+  "doc": "「试一试」结果（`middleware_try` 返回体）：替换后文本 / 命中规则名 / 还原后文本。",
+  "fields": {
+   "hit_details": {
+    "doc": "与 `hits` 同序的命中次数明细。"
+   },
+   "unmatched": {
+    "doc": "已启用但没改动样例文本的规则名。"
+   }
+  }
+ },
+ "MissingPluginPlatform": {
+  "go": "plugin.MissingPlatform",
+  "doc": "一个缺插件的平台 code 与应安装的包 id。"
+ },
+ "ModelEntry": {
+  "go": "rest.ModelEntry",
+  "doc": "`model_entry` 行：某平台视角下的一条模型条目。\n\n`price_data` 保留整份 registry 模型 JSON（同旧 `ModelPrice.price_data` idiom），\n计费需要的 `default_price` / `peak` / `context_tiers` / `time_tiers` 等结构化子树都在里面，\n不为每个价格维度开列。被查询/排序/搜索用到的字段才提列。",
+  "fields": {
+   "builtin_tools_excluded": {
+    "doc": "Claude Code 内置工具**黑名单**，空 = 全支持。"
+   },
+   "canonical_model": {
+    "doc": "内部统一 id，跨平台聚合键。缺省回落 `model_id`（写入层保证非空）。"
+   },
+   "capabilities": {
+    "doc": "text / vision / image_gen / tool_use / reasoning / audio / video / embedding"
+   },
+   "display_name": {
+    "doc": "人类可读展示名，单字符串全语言共用（模型名是品牌标识，不译）。\nregistry 里可缺省或为空串——**回落在读取层**：读出来的这个字段恒非空，\n缺省/空串时等于 `model_id`，调用方与前端不再各写回落分支。\n写入层原样存 registry 值（不把 `model_id` 回填进列），故 DB 列可为空串。"
+   },
+   "model_id": {
+    "doc": "该平台上的真实请求名。"
+   },
+   "official": {
+    "doc": "本平台这条价格是否厂商自营。聚合行的代表条目取 `official = true` 那条。"
+   },
+   "platform_code": {
+    "doc": "registry 平台目录名（= `index.json` 的 `code`，也是 protocol 裸名）。"
+   },
+   "price_data": {
+    "doc": "整份 registry 模型 JSON 文本。"
+   }
+  }
+ },
+ "ModelEntryGroup": {
+  "go": "rest.ModelEntryGroup",
+  "doc": "模型维度聚合行：一个 `canonical_model` 下的全部平台条目。",
+  "fields": {
+   "display_name": {
+    "doc": "聚合行默认展示名 = 代表条目（`primary_platform` 那条）的 `display_name`，恒非空。\n各平台条目的 `display_name` 各自独立，不被本字段覆盖。"
+   },
+   "entries": {
+    "doc": "该 canonical 下全部平台条目，`platform_code` 升序。"
+   },
+   "primary_platform": {
+    "doc": "代表条目所在平台：优先 `official = true`，否则按 `platform_code` 字典序第一条。"
+   }
+  }
+ },
+ "ModelInfoSnapshot": {
+  "go": "rest.ModelInfoSnapshot",
+  "doc": "模型信息页一次性数据源：聚合行 + 全部平台预设（含品牌字段），前端不做二次 RPC 拼装。",
+  "fields": {
+   "bundled": {
+    "doc": "true = DB 尚无同步数据，本次返回的是编译期内置 registry 兜底。"
+   },
+   "pricing_only": {
+    "doc": "只出比价条目、没有 `platform.json` 的来源 code（`index.json` 的 `pricing_only`，\n现为 litellm / meta / mistral）。这些不是用户可选的平台：前端不得把它们放进\n平台筛选下拉与平台维度列表。"
+   }
+  }
+ },
+ "ModelMapping": {
+  "go": "platform.ModelMapping",
+  "doc": "内联于 group.model_mappings JSON 数组的元素",
+  "fields": {
+   "request_timeout_secs": {
+    "doc": "超时设置（秒），0 = 继承分组设置"
+   },
+   "source_model": {
+    "doc": "对外模型名，如 \"claude-sonnet-4-6\""
+   },
+   "target_model": {
+    "doc": "实际模型名，如 \"glm-4-plus\""
+   }
+  }
+ },
+ "Notification": {
+  "go": "notify.Notification",
+  "doc": "收件箱通知项（notification 表行）。",
+  "fields": {
+   "action_key": {
+    "doc": "触发操作 key（投递记录关联 + 日志串联；旧行空）。"
+   },
+   "read_at": {
+    "doc": "已读时刻（毫秒 Unix）；null = 未读（迁移 20261122-02 新增列，旧行为 null）。"
+   },
+   "severity": {
+    "doc": "级别（info | warn | error；旧行空 = info）。"
+   },
+   "source": {
+    "doc": "事件来源（hook | proxy | api；旧行空 = hook）。"
+   },
+   "vars": {
+    "doc": "模板变量快照（来源跳转用：platform_id / cwd / session 等；旧行空 map）。",
+    "ts": "{ [key in string]: string }"
+   }
+  }
+ },
+ "NotificationChannelStat": {
+  "go": "notify.ChannelStat",
+  "doc": "通知渠道今日投递概况（`notification_delivery_stats`）：每渠道一行。\n本地渠道（inbox / popup / sound / tts）与外部渠道同表记录，`local` 区分。"
+ },
+ "NotificationDelivery": {
+  "go": "notify.Delivery",
+  "doc": "外部渠道投递记录（notification_delivery 表行，log.db）。每通知每渠道一条终态记录。",
+  "fields": {
+   "action_key": {
+    "doc": "触发本次投递的操作 key（与 dispatch action_key 同口径；测试发送为 \"test\"）。"
+   },
+   "status": {
+    "doc": "success | failed。"
+   }
+  }
+ },
+ "NotificationSettings": {
+  "go": "notify.NotificationSettings",
+  "doc": "通知设置（settings KV scope=`notification`, key=`settings`）。",
+  "fields": {
+   "channels": {
+    "doc": "外部渠道配置（票 03）。旧配置无此字段 → 空（全部旁路，行为不变）。"
+   },
+   "dnd_enabled": {
+    "doc": "免打扰总闸（票 04）：开 = 压掉打断性渠道（弹窗/提示音/TTS/外部），收件箱照落；\n规则 bypass_dnd = true 时穿透。"
+   },
+   "enabled": {
+    "doc": "总开关（OFF 时全部分发旁路）。default true。"
+   },
+   "inbox_retention_days": {
+    "doc": "收件箱历史自动清理保留天数。default 7。`0` = 不清理（永久保留）。\n清理为硬删（参 proxy_log retention 模式），避 SQLite 体积单调增长。\n旧配置无此字段 → serde default 回退 7。"
+   },
+   "per_event": {
+    "doc": "按事件配置（key = CC 事件名，见 CC_HOOK_EVENTS）。N2 hook 事件通知。\n旧配置无此字段 → 空 map（serde default），前端按默认目录展示，用户开启才写入。",
+    "ts": "{ [key in string]: EventSetting }"
+   },
+   "per_type": {
+    "doc": "按类型配置（key = NotifType 字面量）。缺省键视为全 true + Full。",
+    "ts": "{ [key in string]: TypeSetting }"
+   },
+   "rules": {
+    "doc": "通知规则（票 04：规则驱动分发）。空 = 视为未迁移/未配置 → `effective_rules()` 回落预置 6 条。"
+   },
+   "tts_backend": {
+    "doc": "TTS 后端。default CrossPlatform；存量 `web_speech` 读取时归一（issue #344）。",
+    "ts": "TtsBackend"
+   },
+   "tts_enabled": {
+    "doc": "TTS 总开关。default true。"
+   }
+  }
+ },
+ "Platform": {
+  "go": "platform.Platform",
+  "fields": {
+   "auto_disable_strikes": {
+    "doc": "连续自动禁用次数（指数退避指数）；恢复 enabled 时清零"
+   },
+   "auto_disabled_until": {
+    "doc": "auto_disabled 下次试探时间（毫秒 unix 时间戳）；退避用，0 = 立即可试探"
+   },
+   "available_models": {
+    "doc": "从 API 获取到的可用模型列表"
+   },
+   "balance_level": {
+    "doc": "余额使用速率配色级别（非 DB 列；`platform_list` 按动态窗口日速率算 days_remaining 后填充）。\n\"red\"|\"yellow\"|\"green\"|\"neutral\"，前端列表页余额只消费此 level 不重算阈值（usage_color 唯一源）。\n缺省空串 → 前端退中性。`skip_deserializing` 避免从前端入参反序列化。"
+   },
+   "coding_window_cost": {
+    "doc": "本周期折算花费 $（非 DB 列；`platform_list` 对 coding plan 平台按 est_coding_plan\n首个 window_start>0 的 tier 起 SUM(est_cost) 填充，spec B3 折算行用）。\n缺省 0 → 前端不渲染折算行。`skip_deserializing` 避免从前端入参反序列化。"
+   },
+   "enabled": {
+    "doc": "旧布尔启用位，保留向后兼容（旧读者 / 旧前端）。写入端从 status 同步：\n`status==Enabled → true`，否则 false。新逻辑（router 过滤 / 前端三态）走 status。\n`#[serde(default)]`：分享导出不含 enabled（导入回 default false，平台像「全新」）；\n旧 .aidogx 全字段含 enabled 仍可覆盖。"
+   },
+   "endpoints": {
+    "doc": "额外协议端点：每种协议对应不同的 base_url"
+   },
+   "est_balance_remaining": {
+    "doc": "预估剩余余额（按量计费平台，请求驱动增量自减；系统维护，前端只读）"
+   },
+   "est_coding_plan": {
+    "doc": "预估 coding plan JSON（含 tiers est_utilization + 方案 B 拟合系数/样本；系统维护，前端只读）"
+   },
+   "estimate_count": {
+    "doc": "自上次真查以来的预估次数（校准计数；系统维护，前端只读）"
+   },
+   "expires_at": {
+    "doc": "过期时间（毫秒 unix 时间戳，0 = 永不过期）。>0 且 now>=expires_at 时路由 `candidate_state`\n排除（等效自动禁用，但独立于 status 三态枚举；用户改值清空/延后即恢复，无需退避试探）。"
+   },
+   "extra": {
+    "doc": "JSON 额外配置"
+   },
+   "last_error": {
+    "doc": "最近一次失败的错误信息（DB 列；上游非 2xx / 连接失败 / 空 2xx 重试时写入，成功时清空）。\n前端平台卡片展示，非请求记录实时取。空串 = 最近一次成功或无记录。"
+   },
+   "last_error_at": {
+    "doc": "最近一次错误的毫秒 unix 时间戳（DB 列；0 = 无）。"
+   },
+   "last_real_query_at": {
+    "doc": "上次真实 quota 查询毫秒戳（校准基准；系统维护，前端只读）"
+   },
+   "manual_budgets": {
+    "doc": "手动预算限额列表（仅无上游 quota 自动支持平台；请求驱动扣减 + 耗尽阻断）"
+   },
+   "models": {
+    "doc": "平台模型配置"
+   },
+   "platform_type": {
+    "doc": "见 [`PlatformEndpoint::protocol`] 注释：手写落 `manual.ts`。",
+    "ts": "import(\"../manual\").Protocol"
+   },
+   "quota_script": {
+    "doc": "物化的 quota 查询脚本正文（quota-scripts spec，DB 列）：用户保存平台 / 选变体时从\nregistry 选中变体写入（`extra.quota_custom_script` 非空则物化用户手写脚本）；\n空 = 未物化，执行时回落 registry 首条变体。远程同步不动此列。"
+   },
+   "quota_source": {
+    "doc": "配额获取方式互斥开关（quota-ia spec §1）：'manual' = 手动预算（脚本侧配置不生效）；\n'auto' / '' = 自动脚本（'auto' 与空串读侧同义，空串 = 存量未标，读侧一律当 auto）。\n互斥由写路径强制（db/platform.rs create/update）：切 manual 清脚本侧（extra 两键 +\n物化列），切 auto 清 manual_budgets。est_balance_remaining 等系统维护值不动。"
+   },
+   "rate_limit": {
+    "doc": "上游响应头里的速率限制余量快照 JSON（每分钟能发多少；系统维护，前端只读）。\n与 `est_coding_plan`（周期内还剩多少）是两个维度，故独立列不复用。\n空串 = 该平台从未返回过可识别的速率限制头。"
+   },
+   "show_in_tray": {
+    "doc": "是否在 tray 中展示此平台"
+   },
+   "sort_order": {
+    "doc": "排序权重（越小越靠前），0 = 按 created_at 排序"
+   },
+   "status": {
+    "doc": "三态状态：enabled / disabled(用户手动) / auto_disabled(401/403 自动)。手写落 `manual.ts`。",
+    "ts": "import(\"../manual\").PlatformStatus"
+   },
+   "tray_display": {
+    "doc": "tray 展示类型: \"balance\" | \"coding\""
+   }
+  }
+ },
+ "PlatformBreaker": {
+  "go": "importexport.breaker",
+  "doc": "平台级熔断阈值覆盖，存于 `platform.extra` JSON 的嵌套对象 `breaker`。\n每字段 0/缺省 = 继承全局 `SchedulingBreakerSettings` 默认（语义同旧顶层列）。\n旧版的 `open_secs`（熔断时长）已删：存量值被 serde 忽略，下次写回 extra 时落盘即丢。"
+ },
+ "PlatformEndpoint": {
+  "go": "platform.Endpoint",
+  "doc": "平台协议端点：同一平台可支持多种协议，每种协议对应不同的 base_url\n\nserde 双向手写（issue #282 R1a）：JSON `protocol` 键是字符串，静态词表命中时照旧\n解析；词表外的专有上游协议标识原值保留在 `protocol_raw`（`protocol` 字段落\n`Protocol::Unknown` 维持 fail closed，不参与路由）。序列化时 `protocol` 键输出\n`protocol_raw` 原值（有）或静态 wire 名（无），JSON 形状与输入一致，旧读者不受影响。",
+  "fields": {
+   "client_type": {
+    "doc": "模拟的客户端类型（用于通过上游客户端校验）。\nJSON 驱动字符串（13 entry 见 `defaults/client-types.json`）。\n序列化容错在下方手写 impl：DB 中历史遗留空串 / null 归一化为 `\"default\"`，\n非空未知值原值保留（String arbitrary，前端从 client-types.json 派生\nlabel 时未知 value 直接展示原值，无反序列化失败风险）。"
+   },
+   "coding_plan": {
+    "doc": "是否为 Coding Plan（针对支持编程代理订阅的平台，如 Kimi Code Plan）"
+   },
+   "protocol": {
+    "doc": "Protocol 定义于锁定文件 protocol.rs（c4-protocol 并行任务），本轮不加 TS derive；\n手写 union 落 `types/manual.ts`，此处指向之，禁二次定义漂移源。",
+    "ts": "import(\"../manual\").Protocol"
+   }
+  }
+ },
+ "PlatformHealthDetail": {
+  "go": "logquery.PlatformHealthDetail",
+  "doc": "平台健康明细（`platform_health_detail`）：`platform_health_state` 行现算 +\n高峰禁用态从 `platform.extra` 现算（`disable_during_peak` + 命中 peak 窗口）。\n剩余秒数 = `max(0, until_ms - now) / 1000`，0 = 无冷却 / 已过期。",
+  "fields": {
+   "auth_cooldown_secs": {
+    "doc": "401/403 鉴权冷却剩余秒。"
+   },
+   "balance_cooldown_secs": {
+    "doc": "402 余额冷却剩余秒。"
+   },
+   "breaker_open": {
+    "doc": "持久化行 breaker_state == \"open\"（展示用；准入按请求分组模式现算）。"
+   },
+   "breaker_until_ms": {
+    "doc": "最近一次熔断算出的踢出截止（unix ms；仅快照展示）。"
+   },
+   "last_connect_fail_ms": {
+    "doc": "最近一次 connect 失败时刻（unix ms；0 = 无记录）。"
+   },
+   "peak_disabled": {
+    "doc": "`disable_during_peak` 开且当前命中 peak 窗口（路由排除中）。"
+   },
+   "quota_cooldown_secs": {
+    "doc": "429 配额冷却剩余秒。"
+   },
+   "quota_verdict_secs": {
+    "doc": "额度真查判定冷却剩余秒。"
+   }
+  }
+ },
+ "PlatformLiveItem": {
+  "go": "logquery.LiveItem",
+  "doc": "平台行实时数据（`platform_live_all`）：一次返回全部平台的健康明细 / 额度窗口水位 / 限频占用，\n取代平台列表每行各调三个 RPC（N+1）。每个平台恒有一项；无额度窗口 / 无限频计数 = 空数组。"
+ },
+ "PlatformModelDistributionRow": {
+  "go": "logquery.PlatformModelDistributionRow",
+  "doc": "平台×模型分布行（`platform_model_distribution`）。窗口内按请求数降序、token 次序降序。"
+ },
+ "PlatformModels": {
+  "go": "platform.Models",
+  "doc": "平台模型配置：9 个固定槽位（jev 为决策模型专用槽，见 jev-decision-proxy R2/R3；\nembedding / rerank 为向量化 / 重排序专用槽，见 .scratch/embedding-槽位/spec.md；\nimage 为生图专用槽，见 .scratch/生图-模型类型/spec.md）。\nembedding / rerank 路由读 `effective_models`（`candidates.rs` 现行为）；time_windows 档与 preset\n`models.peak` 档各自带完整 `PlatformModels`，两槽随命中的档整支替换。",
+  "fields": {
+   "default": {
+    "opt": true
+   },
+   "embedding": {
+    "doc": "向量化模型槽（/v1/embeddings 专用路径上游固定用此模型）",
+    "opt": true
+   },
+   "fable": {
+    "opt": true
+   },
+   "gpt": {
+    "opt": true
+   },
+   "haiku": {
+    "opt": true
+   },
+   "image": {
+    "doc": "生图模型槽（/v1/images/generations 专用路径上游固定用此模型，生图-模型类型 票 04）",
+    "opt": true
+   },
+   "jev": {
+    "doc": "决策模型槽（/v1/systemone 决策请求上游固定用此模型，jev-decision-proxy R8）",
+    "opt": true
+   },
+   "opus": {
+    "opt": true
+   },
+   "rerank": {
+    "doc": "重排序模型槽（/v1/rerank 专用路径上游固定用此模型）",
+    "opt": true
+   },
+   "sonnet": {
+    "opt": true
+   }
+  }
+ },
+ "PlatformPreset": {
+  "go": "rest.PlatformPreset",
+  "doc": "`platform_preset` 行：一份 `platform.json` 的整体快照。\n\n`preset_data` 是整份 JSON（endpoints / models / model_list / peak + 品牌字段\nname / logo_url / color / homepage / keywords / source_urls）。\n品牌字段不拆列——前端拿到整份即可渲染，同步也能整体覆盖（票 12）。"
+ },
+ "PlatformQuotaOverviewItem": {
+  "go": "logquery.QuotaOverviewItem",
+  "doc": "单平台最紧额度窗口（`quota_overview`）：remaining_ratio 最小的窗口。无额度窗口的平台不返回。"
+ },
+ "PlatformQuotaWindowLevel": {
+  "go": "logquery.PlatformQuotaWindowLevel",
+  "doc": "平台额度窗口水位（F 板块）。"
+ },
+ "PlatformRateOccupancy": {
+  "go": "logquery.PlatformRateOccupancy",
+  "doc": "平台限频实时占用（F 板块限频行）：extra.rate_limits 内存计数快照。\n全部为进程内存真实计数，代理从未启动过 → 空列表；代理停止后读最后实例的快照（同 cooldown_snapshot 口径）。",
+  "fields": {
+   "in_flight": {
+    "doc": "并发在途。"
+   },
+   "model": {
+    "doc": "桶的模型名；空串 = 平台级桶。"
+   },
+   "rpm_used": {
+    "doc": "60 秒滑动窗口内请求数。"
+   },
+   "tpm_used": {
+    "doc": "窗口内 token 占用（含预占，settle 修正）。"
+   }
+  }
+ },
+ "PlatformUsageSeriesPoint": {
+  "go": "logquery.PlatformUsageSeriesPoint",
+  "doc": "平台×时间用量序列点（`platform_usage_series`）。`time` = 桶键：today 窗口为本地小时键\n（`YYYY-MM-DD HH:00:00`，与 `stats_agg_hourly.time_hour` 同形），其余窗口为本地日键\n（`YYYY-MM-DD`，`substr(time_hour,1,10)`）。"
+ },
+ "PlatformUsageStats": {
+  "go": "logquery.UsageStats",
+  "doc": "平台使用统计（从 proxy_logs 聚合）",
+  "fields": {
+   "latency_p50_ms": {
+    "doc": "最近至多 50 条 2xx 请求耗时（duration_ms）中位数；无样本 = None。",
+    "opt": true
+   },
+   "recent_failures": {
+    "doc": "最近 N 次请求中失败的次数（用于可用性判断）"
+   },
+   "recent_total": {
+    "doc": "最近 N 次请求的总数"
+   },
+   "today_cost": {
+    "doc": "今日（本地 00:00 起）预估花费（$），基于 est_cost 聚合"
+   },
+   "today_fail_rate": {
+    "doc": "今日失败率（百分比 0..100）= (today_requests - today_success) / today_requests；今日无请求 = 0。"
+   },
+   "today_requests": {
+    "doc": "今日（本地 00:00 起）请求数（分组列表卡片「今日请求」展示口径）"
+   },
+   "today_success": {
+    "doc": "今日（本地 00:00 起）成功数（与 today_requests 配对算成功率）"
+   },
+   "today_tokens": {
+    "doc": "今日（本地 00:00 起）token 总量（input + output），按 eff_pid 聚合"
+   },
+   "total_cost": {
+    "doc": "累计预估花费（$），基于 est_cost 聚合"
+   }
+  }
+ },
+ "PluginCacheClearReport": {
+  "go": "plugin.CacheClearReport",
+  "doc": "「清理插件缓存」的结果。",
+  "fields": {
+   "bytes": {
+    "doc": "释放的字节数（清单正文 + 版本目录）。"
+   },
+   "index_entries": {
+    "doc": "清掉的市场清单缓存条数。"
+   },
+   "retired_versions": {
+    "doc": "清掉的退役旧版本目录数。"
+   }
+  }
+ },
+ "PluginEntryRow": {
+  "go": "plugin.EntryRow",
+  "doc": "一条已登记条目。",
+  "fields": {
+   "code": {
+    "doc": "platform 条目的平台 code；middleware 为空串。"
+   },
+   "config_json": {
+    "doc": "middleware 类型专属声明块 JSON；platform 为 \"{}\"。"
+   },
+   "kind": {
+    "doc": "platform / middleware。"
+   },
+   "status": {
+    "doc": "`active` = 平台条目（声明式配置已生效）；`registered` = 已登记、未执行\n（宿主尚不执行的条目类型，如未知 middleware）。"
+   },
+   "type": {
+    "doc": "middleware 条目的类型名；platform 为空串。"
+   }
+  }
+ },
+ "PluginInstallFromUrlInput": {
+  "go": "mgmt.PluginInstallFromURLInput",
+  "doc": "URL 安装入参（#273）：清单 URL，签名取 `<URL>.sig`（缺失按无签名处理）。",
+  "fields": {
+   "confirm_sha256": {
+    "doc": "同 [`PluginInstallInput::confirm_sha256`]（检查页摘要绑定）。"
+   }
+  }
+ },
+ "PluginInstallInput": {
+  "go": "mgmt.PluginInstallInput",
+  "doc": "安装入参：`path` = 包目录（含 package.json，可选 package.sig）。",
+  "fields": {
+   "confirm_override_codes": {
+    "doc": "目标为内置条目（覆盖内置 registry 平台）时按 #258 的逐项确认流程：\n用户已逐项确认的 platform code 列表；未确认项使整包激活失败。"
+   },
+   "confirm_sha256": {
+    "doc": "检查页展示的 manifest SHA-256（hex）。安装时复验：不匹配 = 包在检查后被替换\n或篡改（「摘要变化」），整包拒绝（#273 验收）。"
+   }
+  }
+ },
+ "PluginInstallReport": {
+  "go": "plugin.Report",
+  "doc": "安装结果。",
+  "fields": {
+   "middleware": {
+    "doc": "本次登记且宿主尚不执行的条目类型名（已登记、未执行）。"
+   },
+   "official": {
+    "doc": "minisign 验签通过 = 官方包（可声明内置 code）。"
+   },
+   "platforms": {
+    "doc": "本次登记的平台 code。"
+   },
+   "trusted": {
+    "doc": "非官方包命中受信作者公钥（#273）。"
+   }
+  }
+ },
+ "PluginMarket": {
+  "go": "plugin.Market",
+  "fields": {
+   "description": {
+    "ts": "string | Record<string, string> | null"
+   },
+   "key_source": {
+    "doc": "official / user / index / none"
+   },
+   "name": {
+    "ts": "string | Record<string, string> | null"
+   },
+   "offline": {
+    "doc": "清单取自本地旧缓存（网络读取失败的回落，非最新）。"
+   },
+   "refreshed_at": {
+    "doc": "清单缓存最近一次向上游确认的时刻，毫秒 Unix；没有缓存记录或已被强制刷新标记过期（fetched_at=0）= null。"
+   }
+  }
+ },
+ "PluginPackageDetail": {
+  "go": "plugin.Detail",
+  "doc": "包详情（详情页）：包行 + 条目 + 平台镜像来源。"
+ },
+ "PluginPackageRow": {
+  "go": "plugin.PackageRow",
+  "doc": "一条已登记包。",
+  "fields": {
+   "enabled": {
+    "doc": "包级启用维度（#363）：停用后该包平台从添加平台入口消失；独立于平台 status 三态。"
+   },
+   "install_source": {
+    "doc": "安装来源：builtin / sideload / official_catalog / unknown（旧记录）。\n写入以 `install_plugin_package_with_source` 的 source 参数为准，此字段仅读出。"
+   },
+   "installed_at": {
+    "ts": "bigint"
+   },
+   "manifest_json": {
+    "doc": "包清单原文（确认页 / 管理界面与卸载恢复都从这里读）。"
+   },
+   "official": {
+    "doc": "minisign 验签通过（官方）。"
+   },
+   "trusted_author_fp": {
+    "doc": "非官方包命中受信作者公钥时记录其指纹；官方包为空串（#273）。"
+   },
+   "updated_at": {
+    "ts": "bigint"
+   }
+  }
+ },
+ "PluginPackageSource": {
+  "go": "plugin.Source",
+  "doc": "平台条目的镜像来源行（#264 来源列，详情页展示）。",
+  "fields": {
+   "source": {
+    "doc": "platform_preset.source：bundled / sideload / official_catalog。"
+   }
+  }
+ },
+ "PluginPackageSummary": {
+  "go": "plugin.Summary",
+  "doc": "管理界面列表行（包级摘要 + 条目归类）。",
+  "fields": {
+   "description": {
+    "ts": "string | Record<string, string> | null"
+   },
+   "enabled": {
+    "doc": "包级启用（#363）：停用后该包平台从添加平台入口消失。"
+   },
+   "installed_at": {
+    "ts": "bigint"
+   },
+   "kind": {
+    "doc": "包类型（platform / middleware）：包内条目互斥同类，一包可多个同类条目。"
+   },
+   "middleware": {
+    "doc": "包内所有中间件条目 ID，包含已启用和仅登记的条目。"
+   },
+   "name": {
+    "ts": "string | Record<string, string> | null"
+   },
+   "pending": {
+    "doc": "已登记、未执行的条目（宿主不认识 / 尚不执行的类型）。"
+   },
+   "trusted": {
+    "doc": "命中受信作者公钥（#273）。"
+   }
+  }
+ },
+ "PluginPendingEntry": {
+  "go": "plugin.Pending"
+ },
+ "PluginSideloadPreview": {
+  "go": "plugin.Preview",
+  "doc": "侧载安装预览（检查结果；确认页展示与安装校验同一条验签链）。",
+  "fields": {
+   "author": {
+    "ts": "string | Record<string, string>"
+   },
+   "author_fingerprint": {
+    "doc": "命中受信作者时为其指纹，否则空串。"
+   },
+   "description": {
+    "ts": "string | Record<string, string>"
+   },
+   "name": {
+    "doc": "纯字符串或「语言代码 → 文本」对象，原样交前端按当前语言取值。",
+    "ts": "string | Record<string, string>"
+   },
+   "sha256": {
+    "doc": "manifest 原文 SHA-256 hex（展示与校验同函数）。"
+   },
+   "sig_state": {
+    "doc": "unsigned / official / trusted / untrusted（前端 `plugins.sideload.sig.<state>` i18n）。"
+   }
+  }
+ },
+ "PluginUpdateInfo": {
+  "go": "plugin.UpdateInfo",
+  "doc": "可更新的已装插件。",
+  "fields": {
+   "market_id": {
+    "doc": "来源市场 id（官方为 `official`）。"
+   }
+  }
+ },
+ "PopoverConfig": {
+  "go": "platform.PopoverConfig",
+  "doc": "Popover 浮窗整体配置（存 settings: scope=\"popover\", key=\"config\"）。",
+  "fields": {
+   "items": {
+    "ts": "import(\"../manual\").PopoverItem[]"
+   },
+   "rows": {
+    "doc": "各行布局元信息（按 row 索引）；缺省项 / 越界视为 cols=1。"
+   }
+  }
+ },
+ "PriceSyncSettings": {
+  "go": "rest.PriceSyncSettings",
+  "doc": "价格设置（远程同步已删 2026-10-21：registry 只读编译期内置，启动灌种进镜像表；\nsetting key 仍叫 `price_sync`，历史持久化行里已删键的 JSON 会被 serde 忽略）。",
+  "fields": {
+   "fallback_input_price": {
+    "doc": "兜底默认价格 $/M tokens"
+   },
+   "registry_last_updated": {
+    "doc": "上次灌种的 registry index `last_updated`（Unix 秒），诊断用"
+   }
+  }
+ },
+ "ProxyAttempt": {
+  "go": "router.Attempt",
+  "doc": "proxy_log.attempts JSON 数组元素：每次平台尝试的快照。",
+  "fields": {
+   "chain_stop": {
+    "doc": "同平台模型链在本次失败后提前终止（链上仍有未尝试的模型）的原因：\n`service`（上游服务类错误，直接换平台）/ `rule`（中间件 error_rule 标 non-retryable）/\n`rate_limit`（平台级限频占位失败，整条链未尝试）。\n仅终止那一项携带；日志页据此给链上未尝试的模型标「跳过」及原因。",
+    "opt": true
+   },
+   "code_meaning": {
+    "doc": "registry 错误码码义（`rate_limit` / `overloaded` 等；平台未声明则无）。",
+    "opt": true
+   },
+   "effects": {
+    "doc": "本次尝试引起的副作用（仅观测）：`breaker_count` / `penalty_server` / `penalty_client` /\n`cooldown_minute` / `cooldown_quota` / `cooldown_balance` / `cooldown_auth` / `disabled_censorship`。",
+    "opt": true
+   },
+   "error": {
+    "doc": "错误描述（连接失败 / 超时 / 上游错误体摘要）；成功为空串"
+   },
+   "error_class": {
+    "doc": "失败分类：`model` / `service` / `unknown`（同平台换模型的判据，见 retry.rs::classify_upstream_error）。",
+    "opt": true
+   },
+   "error_rule": {
+    "doc": "命中的中间件 error_rule（rule#id name）。",
+    "opt": true
+   },
+   "exclusion": {
+    "doc": "本次失败在请求内的排除范围；未排除（成功、不可重试直返）为 None。",
+    "ts": "ExcludeScope",
+    "opt": true
+   },
+   "kind": {
+    "doc": "尝试种类：`retry`（传输错误同平台原地重试）/ `beta_downgrade`（anthropic-beta 400 剔头重试）/\n`empty_200`（200 但空 / 无效响应，决策 B）/ `rate_limit_platform`（平台级限频占位失败）/\n`rate_limit_model`（模型级限频跳过）。缺省 None = 正常尝试（含旧日志）。",
+    "opt": true
+   },
+   "model": {
+    "doc": "当次请求模型（路由目标模型；旧日志无此字段，缺省 None，序列化时省略）。\n与 actual_model（上游自报）语义不同：此处记每次 attempt 发起时的模型。",
+    "opt": true
+   },
+   "status_code": {
+    "doc": "上游返回的 HTTP 状态码；连接失败 / 超时为 0"
+   },
+   "ts": {
+    "doc": "本次尝试发起时间（毫秒 unix 时间戳）"
+   },
+   "ttfb_ms": {
+    "doc": "本次尝试从发起到收到上游响应头（首字节）的毫秒数；连接失败 / 超时为 None，旧日志缺省 None。",
+    "ts": "number",
+    "opt": true
+   }
+  }
+ },
+ "ProxyClientSettings": {
+  "go": "rest.ProxyClientSettings",
+  "fields": {
+   "dns_over_proxy": {
+    "doc": "SOCKS5 时 DNS 走代理解析 (socks5h vs socks5)"
+   },
+   "host": {
+    "doc": "出厂默认空串 = 未配置代理（判定「已填写代理」= 主机非空；前端占位提示 127.0.0.1）"
+   },
+   "no_proxy": {
+    "doc": "不走代理的 host 列表（NO_PROXY 语义：逗号分隔，域名后缀/IP/CIDR）；空 = DEFAULT_NO_PROXY"
+   },
+   "others_enabled": {
+    "doc": "「其它请求使用代理」开关（非平台出站：余额/logo/model_fetch/skills/透传临时等价等）。\n旧总开关 `enabled` 已删（issue #64 T01）：反序列化忽略旧值，仅一次性迁移读取\n（schema_late.rs migrate_proxy_client_setting）；平台出站看平台 `extra.proxy_enabled`。"
+   },
+   "proxy_type": {
+    "doc": "\"socks5\" | \"http\" | \"https\""
+   }
+  }
+ },
+ "ProxyLogFilter": {
+  "go": "logquery.ProxyLogFilter",
+  "doc": "日志列表筛选条件",
+  "fields": {
+   "actual_model": {
+    "doc": "实际模型：按 actual_model 列精确匹配，与 model 同时给出时 AND",
+    "ts": "string",
+    "opt": true
+   },
+   "clients": {
+    "doc": "客户端码过滤（issue #66）：Some(non-empty) = client IN (...)；空 / None = 全部",
+    "ts": "Array<string>",
+    "opt": true
+   },
+   "exclude_sources": {
+    "doc": "None=不排; Some(non-empty)=source_protocol NOT IN (...) 排除筛选（如 [\"http-connect\"]）。\nsource_protocol 列 `NOT NULL DEFAULT ''`（schema_early.rs:119），故 SQL 侧无需 `OR IS NULL` 防御。",
+    "ts": "Array<string>",
+    "opt": true
+   },
+   "group_key": {
+    "ts": "string",
+    "opt": true
+   },
+   "model": {
+    "doc": "请求模型：按 model 列精确匹配",
+    "ts": "string",
+    "opt": true
+   },
+   "observed": {
+    "doc": "中间件观察模式命中筛选（票 04）：Some(true) = 仅 `blocked_reason='observe'` 的行；\nNone / Some(false) = 不加此谓词（全部）。",
+    "opt": true
+   },
+   "path": {
+    "doc": "路径片段：对 request_url 做 LIKE %v% 模糊匹配",
+    "ts": "string",
+    "opt": true
+   },
+   "platform_id": {
+    "opt": true
+   },
+   "prompt_id": {
+    "doc": "Claude Code `x-claude-code-prompt-id` 精确匹配",
+    "ts": "string",
+    "opt": true
+   },
+   "session_id": {
+    "doc": "Claude Code `x-claude-code-session-id` 精确匹配",
+    "ts": "string",
+    "opt": true
+   },
+   "session_key": {
+    "doc": "会话归组键：按 session_key 列精确匹配（magpie 票 09 会话统计下钻）",
+    "ts": "string",
+    "opt": true
+   },
+   "sources": {
+    "doc": "None=全部; Some(non-empty)=source_protocol IN (...) 包含筛选（如 [\"http-connect\"]）",
+    "ts": "Array<string>",
+    "opt": true
+   },
+   "status": {
+    "doc": "None=全部; Some(200)=仅成功; Some(-1)=仅失败",
+    "ts": "number",
+    "opt": true
+   },
+   "time_end": {
+    "opt": true
+   },
+   "time_start": {
+    "opt": true
+   }
+  }
+ },
+ "ProxyLogPage": {
+  "go": "logquery.ProxyLogPage",
+  "doc": "分页探测结果（logs-query-ipc-slimming s2）：`items` 恒为 `limit` 行，`has_more` 由\n`LIMIT limit+1` 探测出的第 limit+1 行是否存在决定（该行本身不下发，仅用于置位）。\n替代精确 `COUNT(*)` 全表扫，前端分页 UI 退化为「有更多/没有更多」，不再展示精确总数/总页数。"
+ },
+ "ProxyLogSettings": {
+  "go": "logquery.LogSettings",
+  "doc": "Proxy logging settings stored in settings table (scope=proxy, key=logging)",
+  "fields": {
+   "log_upstream_request": {
+    "doc": "Whether to record upstream-side raw data (upstream request headers + body +\nupstream response headers + upstream response body). 关闭后这些列入库即清空，只留解析后元数据。"
+   },
+   "log_user_request": {
+    "doc": "Whether to record user-side raw data (request headers + request body +\nresponse headers + response body to client + request_url). 关闭后这些列入库即清空，只留解析后元数据。\n元数据（token / cost / status / model / duration 等）恒记录，无总开关（2026-10-22 移除 enabled）。"
+   },
+   "retention_days": {
+    "doc": "Days to retain entire log record; 0 = keep forever"
+   },
+   "upstream_request_retention_days": {
+    "doc": "Days to retain upstream request data (headers, body); 0 = keep forever"
+   },
+   "user_request_retention_days": {
+    "doc": "Days to retain user request data (headers, body); 0 = keep forever"
+   },
+   "user_request_retention_unit": {
+    "doc": "单位（小时/天/周）—— 与同名 `*_retention_days` 字段值配对。\nserde default = Day：老 settings.json 缺此字段时按天解，配老 value 7 → 7 天不变（零迁移）。\n新装 Default::default() 三项均改 6 + Hour = 6 小时。\nvalue=0 永久保留（不看单位，0 小时 = 0 天 = 永久）。"
+   }
+  }
+ },
+ "ProxyLogStatusCounts": {
+  "go": "logquery.ProxyLogStatusCounts",
+  "doc": "日志按状态计数（`proxy_log_count_by_status`）：忽略 filter.status，同一其余筛选下分别计数。"
+ },
+ "ProxyLogSummary": {
+  "go": "logquery.ProxyLogSummary",
+  "doc": "Summary row for list view (excludes large body fields)",
+  "fields": {
+   "agent_type": {
+    "doc": "Claude Code 子代理类型提示头（见 `ProxyLog.agent_type`）；空串 = 无"
+   },
+   "blocked_by": {
+    "doc": "被拦截的环节（rate-limit-aware 票 04：'router' 等；空串 = 未被拦截）"
+   },
+   "blocked_reason": {
+    "doc": "拦截原因（'rate_limit' / 'peak' / 'observe' / …；空串 = 未被拦截）"
+   },
+   "client": {
+    "doc": "客户端代码（见 `ProxyLog.client`）；空串 = 未知"
+   },
+   "down_bytes": {
+    "doc": "隧道下行字节数（同上）"
+   },
+   "est_cost": {
+    "doc": "预估花费（proxy_log.est_cost，$）；无 = 0"
+   },
+   "is_stream": {
+    "doc": "是否为流式（SSE）请求；列表展示流式标记"
+   },
+   "request_class": {
+    "doc": "Claude Code 请求类型提示头（见 `ProxyLog.request_class`）；空串 = 无"
+   },
+   "request_url": {
+    "doc": "请求 URL；CONNECT 隧道行 = 目标 `host:port`（列表直接展示，免逐行取详情）"
+   },
+   "retry_count": {
+    "doc": "重试次数（retry_count>0 时列表显示重试徽标）"
+   },
+   "ttfb_ms": {
+    "doc": "首字延迟（ms）：proxy_log.attempts 末项 ttfb_ms；无记录（旧日志 / 连接失败）= 0"
+   },
+   "up_bytes": {
+    "doc": "隧道上行字节数（migration 20261109-02，仅 http-connect 行有值，其余 0）"
+   },
+   "user_agent": {
+    "doc": "入站原始 User-Agent（见 `ProxyLog.user_agent`）；空串 = 无"
+   }
+  }
+ },
+ "ProxyStatusDetail": {
+  "go": "logquery.ProxyStatusDetail",
+  "doc": "代理状态明细（`proxy_status_detail`）。旧命令 `proxy_status`（bool）保持不变。",
+  "fields": {
+   "port": {
+    "doc": "运行中 = 实际监听端口；未运行 = 已保存的设置端口。"
+   },
+   "started_at_ms": {
+    "doc": "本次启动时刻（unix ms）；未运行 = 0。已运行时长由前端算。"
+   }
+  }
+ },
+ "ProxyTimeoutSettings": {
+  "go": "rest.ProxyTimeoutSettings",
+  "doc": "Upstream request timeout configuration (stored in settings table)",
+  "fields": {
+   "connect_timeout_secs": {
+    "doc": "TCP connection timeout in seconds (0 = no limit)"
+   },
+   "request_timeout_secs": {
+    "doc": "Total request timeout in seconds (0 = no limit)"
+   }
+  }
+ },
+ "QuotaSnapshot": {
+  "go": "logquery.QuotaSnapshot",
+  "doc": "单条配额快照（chart-engine D4 / #34）：真实余额查询成功时的 `est_balance_remaining` 落库值。",
+  "fields": {
+   "created_at": {
+    "doc": "毫秒 Unix 时间戳。"
+   }
+  }
+ },
+ "QuotaSnapshotsQuery": {
+  "go": "logquery.SnapshotQuery",
+  "doc": "配额快照查询（chart-engine D4 / #34）：时间窗 + 可选平台过滤，\n返回快照序列（`QuotaSnapshot` 按 created_at 升序），供 C4 仪表盘趋势与 Stats 配额 tab。",
+  "fields": {
+   "end": {
+    "opt": true
+   },
+   "platform_id": {
+    "doc": "限定平台；None = 全部平台。",
+    "opt": true
+   },
+   "start": {
+    "opt": true
+   }
+  }
+ },
+ "QuotaTierSnapshot": {
+  "go": "quota.TierSnapshot",
+  "doc": "单档配额快照（订阅消耗曲线分档改版）：某平台某档位一次 quota 查询的解析值。\n`platform_quota_tier_snapshots` 返回 queried_at 升序序列，前端按 tier_name 分组画剩余%轨迹。",
+  "fields": {
+   "queried_at": {
+    "doc": "毫秒 Unix 时间戳（= 查询时刻 PlatformQuota.queried_at）。"
+   },
+   "resets_at": {
+    "doc": "重置时间 ISO 8601；空串 = 未知。"
+   },
+   "tier_name": {
+    "doc": "档位名（five_hour / weekly_limit / mcp_monthly …）。"
+   },
+   "unit": {
+    "doc": "计费单位（tokens / prompt_count / mcp_time）。"
+   },
+   "utilization": {
+    "doc": "已用百分比（0-100）。"
+   }
+  }
+ },
+ "RequestLogFilter": {
+  "go": "logquery.RequestLogFilter",
+  "doc": "请求记录筛选：kind / 平台 / 状态 / 时间。",
+  "fields": {
+   "kind": {
+    "ts": "string",
+    "opt": true
+   },
+   "platform_id": {
+    "opt": true
+   },
+   "status": {
+    "doc": "None=全部; Some(200)=仅成功; Some(-1)=仅失败",
+    "ts": "number",
+    "opt": true
+   },
+   "time_end": {
+    "opt": true
+   },
+   "time_start": {
+    "opt": true
+   }
+  }
+ },
+ "RequestLogKindCount": {
+  "go": "logquery.RequestLogKindCount",
+  "doc": "请求记录按 kind 计数行（`request_log_count_by_kind`）。"
+ },
+ "RequestLogResultSummary": {
+  "go": "logquery.RequestLogResultSummary",
+  "doc": "请求记录结果摘要：成功与否 + 状态码 + 失败时的简短原因。",
+  "fields": {
+   "detail": {
+    "doc": "失败时取响应正文里的错误文本（JSON `error.message` / `message` / `error`，否则正文前 120 字符）；\n成功、正文为空（原始信息开关关闭）= 空串。"
+   },
+   "ok": {
+    "doc": "status_code ∈ [200, 300)。"
+   }
+  }
+ },
+ "RequestLogSummary": {
+  "go": "logquery.RequestLogSummary",
+  "doc": "请求记录（测试 / 余额 / 拉模型）列表行。独立表 `request_log`（log.db），不含模型与 token。",
+  "fields": {
+   "kind": {
+    "doc": "来源：test / quota / fetch-models / probe（客户端启动对 `/api/hello` 的探测，platform_id=0）"
+   },
+   "request_url": {
+    "doc": "请求目标 URL（测试 / 余额 / 拉模型为上游或接口地址；探测为被访问的 URL）；原始信息开关关闭时可能为空串。"
+   },
+   "result_summary": {
+    "doc": "结果摘要（结构化，文案由前端按 `ok` / `status_code` 翻译，后端不拼中文）。"
+   }
+  }
+ },
+ "RetentionUnit": {
+  "go": "logquery.RetentionUnit",
+  "doc": "保留期单位。serde lowercase（hour/day/week），Default = Day（老配置兼容）。",
+  "values": [
+   "hour",
+   "day",
+   "week"
+  ]
+ },
+ "RouteCandidate": {
+  "go": "router.Candidate",
+  "doc": "单个候选平台的路由评估结果。",
+  "fields": {
+   "level_priority": {
+    "doc": "per-group 平台优先级（1~10，10 最高）"
+   },
+   "model_chain": {
+    "doc": "命中槽位的完整有序模型链（链首 = target_model）；仅链长 > 1 时携带，旧日志缺省空。",
+    "opt": true
+   },
+   "model_via": {
+    "doc": "目标模型选择来源（仅选中者携带；旧日志无此字段，缺省空）。",
+    "ts": "Array<ModelVia>",
+    "opt": true
+   },
+   "order": {
+    "doc": "排列序号（1 起；选中者按最终尝试顺序在前，排除者附后）"
+   },
+   "priority": {
+    "doc": "同级内优先级（小者先）"
+   },
+   "reason": {
+    "doc": "原因标签",
+    "ts": "RouteReason"
+   },
+   "tags": {
+    "doc": "位置标签（仅选中者携带）",
+    "ts": "Array<RouteTag>",
+    "opt": true
+   },
+   "target_model": {
+    "doc": "路由目标模型（build_route_results 解析的 target_model；排除候选算不到时为 None）。\n旧日志无此字段，缺省 None，序列化时省略。",
+    "ts": "string",
+    "opt": true
+   }
+  }
+ },
+ "RouteReason": {
+  "consts": "router.reasonSelected",
+  "doc": "候选条目的原因标签：`selected` = 进入最终尝试序列；其余为排除 / 跳过原因。\nserde rename（kebab-case）即 wire 值，与 TS 侧字面量逐字一致。"
+ },
+ "RoutingSnapshot": {
+  "go": "router.Snapshot",
+  "doc": "路由决策快照：单次请求的路由评估全程（proxy_log.routing 列）。",
+  "fields": {
+   "entries": {
+    "doc": "候选平台"
+   },
+   "eval_ms": {
+    "doc": "路由评估耗时（毫秒）：内核收到请求 → 候选平台评估完成。旧日志无此字段，缺省 None，序列化时省略。",
+    "ts": "number",
+    "opt": true
+   },
+   "max_retries": {
+    "doc": "分组 max_retries（路由画布 01）。旧日志 / 未进重试循环缺省 None。",
+    "opt": true
+   },
+   "mode": {
+    "doc": "本次路由模式（load_balance / failover / health_aware / sticky）",
+    "ts": "string | null",
+    "opt": true
+   },
+   "retry_at_s": {
+    "doc": "本地限频 / 上游限频冷却挡掉候选时，最早可再放行的时刻（Unix 秒，向上取整）：429 的 `Retry-After` 取它。\n缺省 None = 无已知时刻（含旧日志）。",
+    "opt": true
+   },
+   "round_starts": {
+    "doc": "尝试轮（候选全排除后间隔 1 秒从头重来）的起点：每个元素 = 该轮开始时 `attempts` 已有的条数\n（第 N+1 轮的起点是第 N 个元素；空轮会产生相同的值）。缺省 None = 只有第 1 轮（含旧日志）。",
+    "opt": true
+   },
+   "shortcut": {
+    "doc": "单平台短路触发标记及被绕过的状态（路由画布 01）。旧日志缺省 None。",
+    "ts": "SingleShortcut",
+    "opt": true
+   }
+  }
+ },
+ "RowMeta": {
+  "go": "platform.RowMeta",
+  "doc": "Popover 单行布局元信息（按 row 索引）。",
+  "fields": {
+   "cols": {
+    "doc": "该行列数 1 | 2 | 3。缺省视为 1。"
+   }
+  }
+ },
+ "Rule": {
+  "go": "notify.Rule",
+  "doc": "一条通知规则。",
+  "fields": {
+   "condition": {
+    "doc": "条件表达式（受限 DSL）；None = 无附加条件。"
+   },
+   "match_type": {
+    "doc": "匹配的事件类型（语义类型或透传事件名）；None = 任意类型。"
+   },
+   "preset": {
+    "doc": "系统级预置规则：只可开关 / 复制，不可改删。"
+   }
+  }
+ },
+ "RuleAction": {
+  "go": "notify.RuleAction",
+  "doc": "规则动作：命中后的投递动作。",
+  "fields": {
+   "bypass_dnd": {
+    "doc": "免打扰穿透（票 04 的免打扰总闸下仍投递）。"
+   },
+   "channels": {
+    "doc": "投递渠道集合（空 = 匹配但静默，用于「先关掉某类」的用户规则）。",
+    "ts": "Array<Channel>"
+   },
+   "dedup_window_secs": {
+    "doc": "去重窗口秒（同一 dedup_key 在窗口内只投一次；0 = 不去重）。"
+   }
+  }
+ },
+ "ScatterHistogram": {
+  "go": "logquery.Histogram",
+  "doc": "散点直方图（chart-engine D2 / #33）：服务端 bin 化的 `(duration_bin × cost_bin)` 矩阵。\n`counts[i][j]` = duration 落第 i 个 bin 且 est_cost 落第 j 个 bin 的请求数；\n边界数组长度 = bin 数 + 1（`[start, start+step, ..., start+n*step]`）。\n空窗口 / 全过滤掉 → 三个数组全空（不报错）。",
+  "fields": {
+   "cost_bins": {
+    "doc": "est_cost bin 边界（$）。"
+   },
+   "counts": {
+    "doc": "u64 越过 JS 安全整数区间的概率可忽略（单 bin 请求数 < 2^53），按 number 导出。"
+   },
+   "duration_bins": {
+    "doc": "duration bin 边界（ms）。"
+   }
+  }
+ },
+ "ScatterHistogramQuery": {
+  "go": "logquery.ScatterQuery",
+  "doc": "散点直方图查询（chart-engine D2 / #33）：时间窗 + 可选 filter，\nfilter 语义对齐 `StatsQuery` 的同名 `filter_*` 字段（不含粒度/分组/序列维度——\n散点矩阵本身即结果形态，无桶粒度与维度拆分概念）。",
+  "fields": {
+   "end": {
+    "opt": true
+   },
+   "filter_clients": {
+    "doc": "客户端码过滤（issue #66）：列表空 / None = 全部客户端。",
+    "ts": "Array<string>",
+    "opt": true
+   },
+   "filter_coding_plan": {
+    "doc": "仅统计 coding plan 平台（语义同 `StatsQuery.filter_coding_plan`）。",
+    "ts": "boolean",
+    "opt": true
+   },
+   "filter_group": {
+    "ts": "string",
+    "opt": true
+   },
+   "filter_model": {
+    "ts": "string",
+    "opt": true
+   },
+   "filter_platform": {
+    "ts": "string",
+    "opt": true
+   },
+   "start": {
+    "opt": true
+   }
+  }
+ },
+ "SchedulingBreakerSettings": {
+  "go": "rest.SchedulingBreakerSettings",
+  "doc": "全局调度 + 熔断默认设置（settings KV scope=`scheduling`, key=`settings`）。\nPlatform 的 `extra.breaker` 覆盖值为 0/缺省时继承本结构对应默认值。\n`enabled=false` 时熔断总开关旁路（候选过滤不踢任何 Open 平台）。",
+  "fields": {
+   "breaker_failure_threshold": {
+    "doc": "全局默认熔断失败阈值（连续失败达此数 → Open）。"
+   },
+   "breaker_half_open_max": {
+    "doc": "全局默认 HalfOpen 最大探测数。"
+   },
+   "cache_affinity": {
+    "doc": "缓存亲和（票 magpie-08）：开 = 粘性绑定条件化（响应带缓存信号才绑定/续期，\n连续两次无缓存解绑回退正常调度）；关 = 现状无条件粘性。"
+   },
+   "default_routing_mode": {
+    "doc": "全局默认调度策略字面量（与 RoutingMode serde rename 对齐）；Group routing_mode 覆盖之。"
+   },
+   "enabled": {
+    "doc": "熔断总开关。"
+   }
+  }
+ },
+ "SessionStats": {
+  "go": "logquery.SessionStats",
+  "doc": "会话统计聚合行（magpie 票 08）：`get_session_stats` 按 `proxy_log.session_key`\n聚合近 N 天的请求级数据。空 session_key 不产生行。",
+  "fields": {
+   "client": {
+    "doc": "会话末条请求的客户端标识（`client` 列）；空串 = 无"
+   },
+   "est_cost": {
+    "doc": "窗口内预估花费合计（$）"
+   },
+   "first_created_at": {
+    "doc": "窗口内首条请求 created_at（毫秒 epoch）"
+   },
+   "group_key": {
+    "doc": "会话末条请求所属分组（同会话跨分组取最新一条的值）；空串 = 无"
+   },
+   "last_created_at": {
+    "doc": "窗口内末条请求 created_at（毫秒 epoch）"
+   },
+   "requests": {
+    "doc": "窗口内请求数"
+   },
+   "session_id": {
+    "doc": "会话末条请求的 `x-claude-code-session-id` 原值（`claude --resume` 用）；空串 = 无"
+   },
+   "session_key": {
+    "doc": "会话归组键（派生规则见 `ProxyLog.session_key`）"
+   },
+   "title": {
+    "doc": "标题 = 该会话首条有 request_body 的请求前 60 字符；log_user_request 关着取不到 → 空串\n（UI 显示「未命名会话」）"
+   }
+  }
+ },
+ "SettingsOverview": {
+  "go": "rest2.SettingsOverview",
+  "doc": "设置总览（`settings_overview`）：设置页总览卡与提醒条一次取全。",
+  "fields": {
+   "claude_deviation_count": {
+    "doc": "全局 Claude Code 配置与内置 oss 预设在顶层键上的差异数（值不同、仅一侧有的键各算 1）；未保存过自定义配置 = 0。"
+   },
+   "daily_budget": {
+    "doc": "全局日预算（美元），未设置 = null。"
+   },
+   "middleware_enabled_count": {
+    "doc": "已启用的中间件规则数。"
+   }
+  }
+ },
+ "SingleShortcut": {
+  "go": "router.Shortcut",
+  "doc": "单平台短路标记（路由画布 01）：`literal` = 组内仅 1 个平台；否则为「恰好 1 个 Enabled」的等效单平台。",
+  "fields": {
+   "bypassed": {
+    "ts": "Array<ShortcutBypass>",
+    "opt": true
+   }
+  }
+ },
+ "StatsBucket": {
+  "go": "logquery.Bucket",
+  "fields": {
+   "ttft_p50_ms": {
+    "doc": "桶内首字延迟（TTFT）中位数（ms）；桶内无 TTFT 样本 = None。数据源 proxy_log.attempts 末项 ttfb_ms。",
+    "opt": true
+   }
+  }
+ },
+ "StatsOverview": {
+  "go": "logquery.StatsOverview"
+ },
+ "StatsQuery": {
+  "go": "logquery.StatsQuery",
+  "fields": {
+   "end": {
+    "opt": true
+   },
+   "filter_clients": {
+    "doc": "客户端码过滤（issue #66）：列表空 / None = 全部客户端。",
+    "ts": "Array<string>",
+    "opt": true
+   },
+   "filter_coding_plan": {
+    "doc": "仅统计 coding plan 平台（endpoints 任一 coding_plan=true，spec B3）。\ntrue = 过滤；false / None = 不过滤。",
+    "ts": "boolean",
+    "opt": true
+   },
+   "filter_group": {
+    "ts": "string",
+    "opt": true
+   },
+   "filter_model": {
+    "ts": "string",
+    "opt": true
+   },
+   "filter_platform": {
+    "ts": "string",
+    "opt": true
+   },
+   "granularity": {
+    "ts": "string",
+    "opt": true
+   },
+   "group_by": {
+    "ts": "string",
+    "opt": true
+   },
+   "limit": {
+    "doc": "维度基数上限（chart-engine D3 / #32）：约束 `dimension_data` 与 `series` 条数，\n缺省 50（替换原 SQL 硬编码 LIMIT 50）。",
+    "ts": "number",
+    "opt": true
+   },
+   "series_by": {
+    "doc": "交叉聚合维度（chart-engine D1 / #32）：值 = `platform` / `model` / `group` / `client`。\nSome → `series` 按该维度拆分返回；None / 未识别值 → `series` 空数组（向后兼容）。\n字段名与既有 `group_by` / `filter_*` 一致走 snake_case（前端 StatsQuery 同名）。",
+    "ts": "string",
+    "opt": true
+   },
+   "start": {
+    "opt": true
+   }
+  }
+ },
+ "StatsResult": {
+  "go": "logquery.StatsResult",
+  "fields": {
+   "available_clients": {
+    "doc": "窗口内实际出现的客户端码（issue #66）：受时间 / 分组 / 平台过滤、不受客户端过滤，\n供前端客户端筛选下拉（与 available_models 同口径）。serde default 容忍旧 JSON。"
+   },
+   "available_models": {
+    "doc": "当前筛选范围（日期 + 分组 + 平台，不含 filter_model）内实际有记录的模型名，\n供前端模型筛选下拉使用（避免列出配置过但无请求的模型）。"
+   },
+   "error_by_status": {
+    "doc": "窗口内失败请求（status_code >= 400）按状态码分布，次数降序。"
+   },
+   "series": {
+    "doc": "交叉聚合序列（chart-engine D1 / #32）：`series_by` 有值时按维度拆分的逐桶序列；\n未传 → 空数组（向后兼容）。serde default 容忍旧 JSON 无该键。"
+   },
+   "ttft_p50_ms": {
+    "doc": "窗口内首字延迟（TTFT）p50 / p95（ms）；无样本 = None。",
+    "opt": true
+   },
+   "ttft_p95_ms": {
+    "opt": true
+   }
+  }
+ },
+ "StatsSeries": {
+  "go": "logquery.Series",
+  "fields": {
+   "name": {
+    "doc": "维度值（platform 维度 = 平台名；model / group 维度 = 列值）。"
+   }
+  }
+ },
+ "StatsSettings": {
+  "go": "logquery.StatsSettings",
+  "doc": "统计聚合表设置（settings 表 scope=\"stats\" key=\"settings\"）。",
+  "fields": {
+   "retention_days": {
+    "doc": "stats_agg_hourly 聚合行保留天数；0 = 永久保留。默认 365。"
+   }
+  }
+ },
+ "StatusErrorCount": {
+  "go": "logquery.StatusErrorCount",
+  "doc": "错误按状态码分布的一项（`StatsResult.error_by_status`）。"
+ },
+ "TelegramCfg": {
+  "go": "notify.TelegramCfg",
+  "doc": "Telegram 配置。bot_token 属凭据：settings 回显脱敏（system_cmd 层），写入哨兵 `••••` = 保留旧值。",
+  "fields": {
+   "api_base": {
+    "doc": "API 反代 base（空 = 官方 https://api.telegram.org；自建反代/隔离测试注入用）。"
+   }
+  }
+ },
+ "ToolLog": {
+  "go": "logquery.ToolLog",
+  "doc": "一次工具执行（网关代执行 / HTTP MCP）。列表接口不带 `result`（正文按需经详情取）。",
+  "fields": {
+   "created_at": {
+    "doc": "毫秒 Unix。"
+   },
+   "engines": {
+    "doc": "各引擎明细 JSON：`[{engine,count,latency_ms,error}]`。"
+   },
+   "platform": {
+    "doc": "代执行时被绕开的平台名；MCP 触发为空。"
+   },
+   "query": {
+    "doc": "搜索词 / URL / 提示词。`log_user_request` 关时置空。"
+   },
+   "result": {
+    "doc": "结果内容。`log_user_request` 关时置空；列表接口恒为空串。"
+   },
+   "tool": {
+    "doc": "web_search | web_fetch | generate_image（历史行可能含已移除的 generate_video）。"
+   },
+   "trigger": {
+    "doc": "`gateway`（网关代执行）| `mcp`（HTTP MCP）。"
+   }
+  }
+ },
+ "ToolLogFilter": {
+  "go": "logquery.ToolLogFilter",
+  "doc": "列表筛选；`None` / 空串 = 不过滤。",
+  "fields": {
+   "success": {
+    "doc": "`Some(true)` 仅成功 / `Some(false)` 仅失败 / `None` 全部。",
+    "opt": true
+   },
+   "time_end": {
+    "doc": "结束时间（毫秒 Unix，含）。",
+    "opt": true
+   },
+   "time_start": {
+    "doc": "起始时间（毫秒 Unix，含）。",
+    "opt": true
+   }
+  }
+ },
+ "ToolLogPage": {
+  "go": "logquery.ToolLogPage",
+  "doc": "分页结果。"
+ },
+ "ToolLogStats": {
+  "go": "logquery.ToolLogStats",
+  "doc": "工具日志统计（`tool_log_stats`）：「今日」= 本地时区当日 0 点起；`total` 为全部时间。\n三个计数都先过 filter 里的 tool / trigger / group_name / success 筛选（time_start / time_end 不参与，\n因为「今日」自带时间窗）。"
+ },
+ "TrayColor": {
+  "go": "platform.TrayColor",
+  "doc": "单项颜色配置（三态）。\n- mode=\"follow\": 跟随系统（labelColor，自适应明暗）\n- mode=\"preset\": value ∈ {\"red\",\"green\",\"orange\"} → systemRed/Green/Orange（自适应明暗）\n- mode=\"custom\": value = hex（如 \"#RRGGBB\"），固定色，可能在某主题下可读性差\n- mode=\"auto\": 按 `TrayColumn.level`（usage_color）变 systemRed/Orange/Green，无 level 同 follow；新装载段的初始值"
+ },
+ "TrayConfig": {
+  "go": "platform.TrayConfig",
+  "doc": "托盘整体配置（存 settings: scope=\"tray\", key=\"config\"）。\n行模式（单/两行）改为每 item 各自 `line_mode`，全局仅保留 separator（多 item 间分隔）。",
+  "fields": {
+   "separator": {
+    "doc": "多 item 横排时各项之间的分隔符"
+   }
+  }
+ },
+ "TrayItem": {
+  "go": "platform.TrayItem",
+  "doc": "托盘单个展示项。\n- item_type=\"platform\": platform_id 指定平台，display ∈ {\"balance\",\"coding\"}\n- item_type=\"today_usage\": metric ∈ {\"tokens\",\"cache_rate\",\"cost\",\"requests\"}，display/platform_id 忽略\n- item_type=\"routed_platform\": 当前命中平台（取最近一条非测试 proxy_log 的平台），无字段\n- item_type=\"peak\": 高峰指示（按当前命中平台的 peak 窗口判定），无字段\n- item_type=\"separator\": display 存分隔符预设（\"|\"、\"｜\"、\"·\"、\"-\" 四选一，其余渲染时回落 \"·\"）；\n  不占段数，可放在任意相邻两段之间及首尾。票 I15 禁用的存量项（`enabled=false`）不恢复。",
+  "fields": {
+   "align": {
+    "doc": "对齐方式：\"left\" | \"center\" | \"right\"，默认 \"left\""
+   },
+   "align_row2": {
+    "doc": "两行模式下第二行对齐：\"left\" | \"center\" | \"right\"，默认跟随 align"
+   },
+   "decimals": {
+    "doc": "花费/余额小数位数。None = 默认 5 位（today_usage cost / today_cost）；platform 槽 balance 口径默认 2 位。"
+   },
+   "label": {
+    "doc": "自定义标签（优先于自动生成的 name）。None = 使用默认。"
+   },
+   "line_mode": {
+    "doc": "该项行模式（作为「一列」）：\"single\"（第一行 \"名 值\"，第二行该列留空占位）\n| \"two\"（第一行该列显 name，第二行该列显 value）。\niStat Menus 式两行多列：任一列 two → 整体两行模式（NSTextTab 列对齐），否则单行横排。"
+   },
+   "metrics": {
+    "doc": "仅 item_type=\"platform\"：多指标列表，按序用 \" · \" 拼进同一格。\ntoken 词表：`balance` | `coding`（首个 tier 剩余%）| `coding:<tier_name>`（指定窗口）|\n`reset_time:<tier_name>`（重置剩余时间，仅倒计时；旧值 `reset_in:` 同）|\n`reset_at:<tier_name>`（重置时刻，仅绝对时刻）|\n`today_cost` | `today_tokens`，\ntier 来自 platform.est_coding_plan。\nNone/空 = 沿用 display 旧口径（逐字不变）。"
+   },
+   "reset_format": {
+    "doc": "倒计时格式（仅 `reset_time:` / `reset_in:` 指标生效；`reset_at:` 不受影响）：\"compact\"（2h15m）| \"cn\"（2小时15分）|\n\"clock\"（2:15）。None / 未知值 = \"cn\"。"
+   },
+   "unit": {
+    "doc": "平台槽 / 今日花费 cost 段：自定义单位，非空替换该槽默认单位标记\n（$ 前缀 / \" tok\" 后缀；coding 的 % 固有，不受影响）。None = 默认。"
+   },
+   "unit_position": {
+    "doc": "金额段（今日花费 / 平台余额 / 平台今日花费）单位位置：\"prefix\" | \"suffix\"。\nNone = 旧语义：unit 非空 -> 后置，否则前置（保护已有自定义单位配置）。"
+   }
+  }
+ },
+ "TrustedAuthorInfo": {
+  "go": "plugin.TrustedAuthor",
+  "doc": "受信作者条目（管理列表 / 导入返回；公钥本体不出账面）。",
+  "fields": {
+   "added_at": {
+    "ts": "bigint"
+   }
+  }
+ },
+ "TypeSetting": {
+  "go": "notify.TypeSetting",
+  "doc": "单类型通知配置（per_type 值）。template 含变量占位（{project}/{status}/...）。",
+  "fields": {
+   "form": {
+    "doc": "呈现形态。",
+    "ts": "NotifForm"
+   },
+   "popup": {
+    "doc": "本类型是否弹窗。"
+   },
+   "template": {
+    "doc": "模板（body 文本，含变量占位）。"
+   },
+   "tts": {
+    "doc": "本类型是否 TTS 播报（与全局 tts_enabled 取与）。"
+   }
+  }
+ },
+ "UpdateMiddlewareRule": {
+  "go": "mwpkg.Rule",
+  "doc": "更新规则入参（全量覆盖，id 必填；Failed Rule 允许删除不允许编辑）。",
+  "skip": [
+   "is_builtin",
+   "is_plugin",
+   "failed",
+   "user_modified",
+   "created_at",
+   "updated_at"
+  ],
+  "fields": {
+   "conditions": {
+    "ts": "ConditionNode"
+   }
+  }
+ },
+ "UpdateSettingsInfo": {
+  "go": "rest.UpdateSettingsInfo",
+  "doc": "更新设置（`update_settings_get`）：关于页的自动检查开关与版本信息。",
+  "fields": {
+   "kernel_version": {
+    "doc": "内核引擎版本 = 本进程内核代码（aidog_core）的版本，桌面内嵌内核时与 app_version 相同。\n独立安装的内核二进制版本走内核管理接口 `kernel_update_status.current_version`。"
+   },
+   "last_check_at": {
+    "doc": "上次自动检查更新时刻，毫秒 Unix；从未检查 = null。"
+   },
+   "pending_version": {
+    "doc": "检查到、尚未被用户处理的新版本号。"
+   }
+  }
+ },
+ "UrlWebhookCfg": {
+  "go": "notify.UrlWebhookCfg",
+  "doc": "纯 URL webhook（bark / discord / slack / feishu：payload 结构由渠道层按各家 API 定）。"
+ },
+ "WebhookCfg": {
+  "go": "notify.WebhookCfg",
+  "doc": "通用 webhook 配置：URL + JSON 模板（`{title}`/`{body}` 占位；模板空用默认\n`{\"title\":\"{title}\",\"body\":\"{body}\"}`）。"
+ },
+ "WindowUnit": {
+  "go": "platform.WindowUnit",
+  "doc": "窗口时长单位（仅 rolling/fixed 有意义）。\nserde default = Hour，保证旧 JSON（无 window_unit 字段）解析为「小时」，\n即 window_hours 数值原意（向后兼容零回退）。month 固定按 30 天换算。",
+  "values": [
+   "minute",
+   "hour",
+   "day",
+   "week",
+   "month"
+  ]
+ }
+}

@@ -1,22 +1,17 @@
 package main
 
-import (
-	"os"
-	"testing"
-)
+import "testing"
 
 func TestGeneratedTypesMatchFiles(t *testing.T) {
-	got, err := generate("../../internal/db", "../../internal/mgmt")
+	total, differ, err := run("../..", "../../src/services/api/types/generated", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"ApiCallLog.ts", "ApiTestResult.ts"} {
-		want, err := os.ReadFile("../../src/services/api/types/generated/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got[name] != string(want) {
-			t.Errorf("%s differs\n got %q\nwant %q", name, got[name], want)
-		}
+	// Lower this only when a type is dropped on purpose.
+	if total < 124 {
+		t.Errorf("only %d types are generated", total)
+	}
+	if len(differ) > 0 {
+		t.Errorf("out of date (go run ./tools/tsgen -check): %v", differ)
 	}
 }
