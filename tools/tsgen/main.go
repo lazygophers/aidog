@@ -40,7 +40,8 @@ type field struct {
 }
 
 // entry is one generated file. Exactly one of Go (a struct or string type, "pkg.Name" under
-// internal/) and Consts ("pkg.name", any member of a string const block) is set.
+// internal/) and Consts ("pkg.name", any member of a string const block) is set. With Tag, the
+// file is a tagged union of Variants and Go only names the type that fields refer to.
 type entry struct {
 	Go     string           `json:"go,omitempty"`
 	Consts string           `json:"consts,omitempty"`
@@ -48,6 +49,19 @@ type entry struct {
 	Values []string         `json:"values,omitempty"` // variants of a type without consts, or their order
 	Skip   []string         `json:"skip,omitempty"`   // JSON fields of the Go type that the TS type leaves out
 	Order  []string         `json:"order,omitempty"`  // TS field order where it differs from Go
+	Fields map[string]field `json:"fields,omitempty"`
+	Raw    []string         `json:"raw,omitempty"` // union members that are not string literals
+
+	Tag      string    `json:"tag,omitempty"`
+	Variants []variant `json:"variants,omitempty"`
+}
+
+// variant is one member of a tagged union: the fields of the struct Go next to the tag, or the
+// generated type And intersected with it.
+type variant struct {
+	Tag    string           `json:"tag"`
+	Go     string           `json:"go,omitempty"`
+	And    string           `json:"and,omitempty"`
 	Fields map[string]field `json:"fields,omitempty"`
 }
 
@@ -243,6 +257,9 @@ func (g generator) render(name string, known map[string]bool) (string, error) {
 	} else if decl == nil {
 		return "", fmt.Errorf("no Go type %s", en.Go)
 	}
+	if en.Tag != "" {
+		return g.union(name, en, known)
+	}
 	st, isStruct := decl.(*ast.StructType)
 	if !isStruct {
 		if len(values) == 0 {
@@ -252,11 +269,43 @@ func (g generator) render(name string, known map[string]bool) (string, error) {
 		for i, v := range values {
 			quoted[i] = strconv.Quote(v)
 		}
+		quoted = append(quoted, en.Raw...)
 		return header + "\n" + jsdoc(en.Doc) + "export type " + name + " = " + strings.Join(quoted, " | ") + ";\n", nil
 	}
-	fields, err := g.src.fields(pkg, st)
+	body, used, err := g.body(en, pkg, st)
 	if err != nil {
 		return "", err
+	}
+	return header + g.imports(name, used, known) + "\n" + jsdoc(en.Doc) + "export type " + name + " = { " + body + "};\n", nil
+}
+
+func (g generator) union(name string, en entry, known map[string]bool) (string, error) {
+	var members, used []string
+	for _, v := range en.Variants {
+		m := "{ " + strconv.Quote(en.Tag) + ": " + strconv.Quote(v.Tag)
+		if v.Go == "" {
+			members, used = append(members, m+" } & "+v.And), append(used, v.And)
+			continue
+		}
+		pkg, _, _ := strings.Cut(v.Go, ".")
+		st, ok := g.src.types[v.Go].(*ast.StructType)
+		if !ok {
+			return "", fmt.Errorf("no Go struct %s", v.Go)
+		}
+		body, u, err := g.body(entry{Go: v.Go, Skip: []string{en.Tag}, Fields: v.Fields}, pkg, st)
+		if err != nil {
+			return "", err
+		}
+		members, used = append(members, m+", "+body+"}"), append(used, u...)
+	}
+	return header + g.imports(name, used, known) + "\n" + jsdoc(en.Doc) + "export type " + name + " = " + strings.Join(members, " | ") + ";\n", nil
+}
+
+// body renders the fields of a struct and returns the TS types it used.
+func (g generator) body(en entry, pkg string, st *ast.StructType) (string, []string, error) {
+	fields, err := g.src.fields(pkg, st)
+	if err != nil {
+		return "", nil, err
 	}
 	fields = slices.DeleteFunc(fields, func(f goField) bool { return slices.Contains(en.Skip, f.name) })
 	has := map[string]bool{}
@@ -265,25 +314,25 @@ func (g generator) render(name string, known map[string]bool) (string, error) {
 	}
 	for n := range en.Fields {
 		if !has[n] {
-			return "", fmt.Errorf("types.json names field %s that %s does not have", n, en.Go)
+			return "", nil, fmt.Errorf("types.json names field %s that %s does not have", n, en.Go)
 		}
 	}
 	if en.Order != nil {
 		if len(en.Order) != len(fields) {
-			return "", fmt.Errorf("order lists %d fields, %s has %d", len(en.Order), en.Go, len(fields))
+			return "", nil, fmt.Errorf("order lists %d fields, %s has %d", len(en.Order), en.Go, len(fields))
 		}
 		sort.SliceStable(fields, func(i, j int) bool {
 			return slices.Index(en.Order, fields[i].name) < slices.Index(en.Order, fields[j].name)
 		})
 	}
-	body := "export type " + name + " = { "
+	body := ""
 	var used []string
 	for _, f := range fields {
 		o := en.Fields[f.name]
 		t := o.TS
 		if t == "" {
 			if t = g.tsType(f.pkg, f.typ); t == "" {
-				return "", fmt.Errorf("field %s: give the TS type of %s in types.json", f.name, types.ExprString(f.typ))
+				return "", nil, fmt.Errorf("field %s: give the TS type of %s in types.json", f.name, types.ExprString(f.typ))
 			}
 		}
 		used = append(used, t)
@@ -296,7 +345,7 @@ func (g generator) render(name string, known map[string]bool) (string, error) {
 		}
 		body += f.name + mark + ": " + t + ", "
 	}
-	return header + g.imports(name, used, known) + "\n" + jsdoc(en.Doc) + body + "};\n", nil
+	return body, used, nil
 }
 
 func newGenerator(root string) (generator, error) {

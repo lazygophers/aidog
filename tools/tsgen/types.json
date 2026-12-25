@@ -1,4 +1,8 @@
 {
+ "ActionKind": {
+  "consts": "mwpkg.ActionMask",
+  "doc": "动作种类。"
+ },
  "ActionParams": {
   "go": "plugin.actionParams",
   "doc": "动作参数（一个平铺结构按需取用，各 kind 只读自己关心的字段；默认值安全）。",
@@ -120,6 +124,10 @@
    }
   }
  },
+ "Channel": {
+  "consts": "notify.ChannelPopup",
+  "doc": "动作渠道：本地 4 形态 + 外部 7 渠道（票 03；外部渠道配置在 models::ExternalChannels）。"
+ },
  "CleanupEstimate": {
   "go": "logquery.CleanupEstimate",
   "doc": "手动「立即清理」前的只读预估（三个数）。\n\n口径：`overdue_rows` / `overdue_body_bytes` 只按**整行保留期**（`retention_days` +\n`retention_unit`）算，与 `cleanup_proxy_logs` 的删除谓词逐字同源，故预估行数 = 随后\n实际删除的行数。`db_size_bytes` 取 `page_count × page_size`（**不含 WAL 文件**，\nWAL 在 checkpoint 后并入主文件，不是独立的可回收量）。",
@@ -155,6 +163,34 @@
     "doc": "校验位二次校验器名（票 09）。空 = 不校验；`luhn` / `iban` / `cn_id`。\n非空时：正则命中的片段还必须通过该校验才算命中（挡掉纯正则的误报）。\n未知名字视同空（fail-open，只按正则判定）。"
    }
   }
+ },
+ "ConditionNode": {
+  "go": "mwpkg.Condition",
+  "tag": "kind",
+  "doc": "条件树节点：嵌套 ALL/ANY/NOT 组或叶子。",
+  "variants": [
+   {
+    "tag": "all",
+    "go": "mwpkg.groupCondition"
+   },
+   {
+    "tag": "any",
+    "go": "mwpkg.groupCondition"
+   },
+   {
+    "tag": "not",
+    "go": "mwpkg.notCondition",
+    "fields": {
+     "child": {
+      "ts": "ConditionNode"
+     }
+    }
+   },
+   {
+    "tag": "leaf",
+    "and": "ConditionLeaf"
+   }
+  ]
  },
  "CreateMiddlewareRule": {
   "go": "mwpkg.Rule",
@@ -406,6 +442,14 @@
    }
   }
  },
+ "MaskMode": {
+  "consts": "mwpkg.MaskFixed",
+  "doc": "mask 动作模式：Fixed = 固定文本替换（不还原，缺省）；Reversible = 占位符替换，\n响应返回客户端时自动还原（忽略 `replacement`）。"
+ },
+ "MatchType": {
+  "consts": "mwpkg.MatchRegex",
+  "doc": "匹配方式。"
+ },
  "MiddlewareBudgetStatus": {
   "go": "mwpkg.BudgetStatus",
   "doc": "预算闸门规则的当前窗口状态（票 06，`middleware_budget_status` 返回体）。\n窗口固定自然月；`spent_usd` 取本月 `stats_agg_hourly` 内 applies_to 范围的累计花费。",
@@ -547,6 +591,46 @@
     "doc": "实际模型名，如 \"glm-4-plus\""
    }
   }
+ },
+ "ModelTestRequest": {
+  "go": "rest4.ModelTestRequest",
+  "fields": {
+   "max_tokens": {
+    "ts": "number",
+    "opt": true
+   },
+   "model": {
+    "ts": "string",
+    "opt": true
+   },
+   "prompt": {
+    "ts": "string",
+    "opt": true
+   },
+   "tool_test": {
+    "doc": "工具调用探测（builtin-tool-compat spec T5）：true = 携带 get_weather 工具定义，\n校验模型是否发起工具调用（默认 false，走常识问答）。",
+    "ts": "boolean",
+    "opt": true
+   }
+  }
+ },
+ "ModelTestResult": {
+  "go": "db.ModelTestResult"
+ },
+ "ModelVia": {
+  "consts": "router.ViaMapped",
+  "doc": "目标模型的选择来源（可叠加：如 `mapped` + `slot-opus`）。\n\n线格式是单个字符串：固定词用 kebab-case（`slot-opus`），自定义槽位为 `slot-custom:<槽名>`。\n手写 serde 而非 derive：带名字的变体用 derive 会成 `{\"slot-custom\":\"x\"}` 对象，破坏既有字符串数组形态。",
+  "raw": [
+   "`slot-custom:${string}`"
+  ]
+ },
+ "NotifForm": {
+  "consts": "notify.FormPopupOnly",
+  "doc": "呈现形态：完整播报 / 仅弹窗 / 仅收件箱 / 仅提示音。"
+ },
+ "NotifType": {
+  "consts": "notify.NotifTypeTaskComplete",
+  "doc": "通知类型枚举（serde snake_case）。3 类型：task_complete / waiting_input / error。"
  },
  "Notification": {
   "go": "notify.Notification",
@@ -1495,6 +1579,10 @@
   "consts": "router.reasonSelected",
   "doc": "候选条目的原因标签：`selected` = 进入最终尝试序列；其余为排除 / 跳过原因。\nserde rename（kebab-case）即 wire 值，与 TS 侧字面量逐字一致。"
  },
+ "RouteTag": {
+  "consts": "router.TagMappingPromoted",
+  "doc": "候选条目的位置标签（排序阶段的位置变化）。"
+ },
  "RoutingSnapshot": {
   "go": "router.Snapshot",
   "doc": "路由决策快照：单次请求的路由评估全程（proxy_log.routing 列）。",
@@ -1689,6 +1777,10 @@
    }
   }
  },
+ "ShortcutBypass": {
+  "consts": "router.BypassAutoDisabled",
+  "doc": "单平台短路时被绕过的状态（路由画布 01）。"
+ },
  "SingleShortcut": {
   "go": "router.Shortcut",
   "doc": "单平台短路标记（路由画布 01）：`literal` = 组内仅 1 个平台；否则为「恰好 1 个 Enabled」的等效单平台。",
@@ -1807,6 +1899,10 @@
   "go": "logquery.StatusErrorCount",
   "doc": "错误按状态码分布的一项（`StatsResult.error_by_status`）。"
  },
+ "Target": {
+  "consts": "mwpkg.TargetRequestBody",
+  "doc": "条件匹配目标。请求侧/响应侧 target 决定规则求值阶段（同规则内叶子必须同阶段）。"
+ },
  "TelegramCfg": {
   "go": "notify.TelegramCfg",
   "doc": "Telegram 配置。bot_token 属凭据：settings 回显脱敏（system_cmd 层），写入哨兵 `••••` = 保留旧值。",
@@ -1923,6 +2019,10 @@
     "ts": "bigint"
    }
   }
+ },
+ "TtsBackend": {
+  "consts": "notify.TTSCrossPlatform",
+  "doc": "TTS 后端：默认系统后端 / macOS `say` 命令。两者都经 Rust 系统执行路径播报\n（issue #344：网页 WebSpeech 播报已移除）。"
  },
  "TypeSetting": {
   "go": "notify.TypeSetting",

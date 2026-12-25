@@ -39,15 +39,9 @@ type Condition struct {
 func (c Condition) MarshalJSON() ([]byte, error) {
 	switch c.Kind {
 	case "all", "any":
-		return marshal(struct {
-			Kind     string      `json:"kind"`
-			Children []Condition `json:"children"`
-		}{c.Kind, c.Children})
+		return marshal(groupCondition{c.Kind, c.Children})
 	case "not":
-		return marshal(struct {
-			Kind  string     `json:"kind"`
-			Child *Condition `json:"child"`
-		}{c.Kind, c.Child})
+		return marshal(notCondition{c.Kind, c.Child})
 	}
 	return marshal(struct {
 		Kind      string `json:"kind"`
@@ -57,6 +51,17 @@ func (c Condition) MarshalJSON() ([]byte, error) {
 		Pattern   string `json:"pattern"`
 		Validator string `json:"validator"`
 	}{c.Kind, c.Target, c.Field, c.MatchType, c.Pattern, c.Validator})
+}
+
+// The wire forms of the group kinds; tools/tsgen reads them as union variants.
+type groupCondition struct {
+	Kind     string      `json:"kind"`
+	Children []Condition `json:"children"`
+}
+
+type notCondition struct {
+	Kind  string     `json:"kind"`
+	Child *Condition `json:"child"`
 }
 
 // Params are the settings of one action.

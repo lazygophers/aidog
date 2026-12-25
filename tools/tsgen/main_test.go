@@ -8,7 +8,7 @@ func TestGeneratedTypesMatchFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Lower this only when a type is dropped on purpose.
-	if total < 124 {
+	if total < 138 {
 		t.Errorf("only %d types are generated", total)
 	}
 	if len(differ) > 0 {
