@@ -22,9 +22,9 @@ func (h headless) ShowPopup(title, body string) bool {
 }
 
 // uiDirectory is --ui-dir, AIDOG_UI_DIR, <executable dir>/ui, then ./dist.
-func uiDirectory(flag string) string {
-	if flag != "" {
-		return flag
+func uiDirectory(flag *string) string {
+	if flag != nil {
+		return *flag
 	}
 	if d, ok := os.LookupEnv("AIDOG_UI_DIR"); ok {
 		return d
@@ -43,7 +43,7 @@ func isDir(p string) bool {
 }
 
 // webUI is the /ui handler; a missing directory only warns so the management API keeps working.
-func webUI(flag string) http.Handler {
+func webUI(flag *string) http.Handler {
 	dir := uiDirectory(flag)
 	if !isDir(dir) {
 		slog.Warn("web UI asset directory not found, /ui/ unavailable", "dir", dir)

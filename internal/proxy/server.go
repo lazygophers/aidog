@@ -127,6 +127,8 @@ type call struct {
 	webTool *webTool
 	// slot: this request holds one of Server.cpu.
 	slot bool
+	// release takes the request out of the update drain before the handler returns.
+	release func()
 }
 
 // hold takes a CPU slot for the parse-and-build stretch; a client that goes away stops the wait.
@@ -215,7 +217,13 @@ func isHex(c byte) bool {
 
 // proxy handles every request the fixed routes do not take (Rust handler.rs::handle_proxy_core).
 func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
-	c := &call{s: s, w: w, r: r, start: time.Now()}
+	release, admitted := Admit()
+	if !admitted {
+		refuseUpdating(w)
+		return
+	}
+	defer release()
+	c := &call{s: s, w: w, r: r, start: time.Now(), release: release}
 	defer c.free()
 	router.Setting(s.d, "proxy", "logging", &c.settings)
 	custom := s.keyChannels()

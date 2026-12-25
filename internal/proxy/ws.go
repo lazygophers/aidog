@@ -134,6 +134,7 @@ func (c *call) webSocket(cands []keyCandidate, hint string) {
 		return
 	}
 	defer down.CloseNow()
+	c.release() // Rust counts the upgrade response only, not the relay
 	up.SetReadLimit(-1)
 	down.SetReadLimit(-1)
 	ctx, stop := context.WithCancel(context.Background())

@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -14,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -21,6 +21,7 @@ import (
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/extconf"
+	"github.com/lazygophers/aidog/internal/kernel"
 	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/notify/wire"
@@ -49,23 +50,25 @@ func applyDefaultMemLimit(getenv func(string) string) bool {
 
 func main() {
 	applyDefaultMemLimit(os.Getenv)
-	v := flag.Bool("version", false, "print version and exit")
-	ui := flag.Bool("ui", false, "serve the web UI")
-	uiDir := flag.String("ui-dir", "", "web UI asset directory")
-	flag.Parse()
-	if *v {
-		fmt.Println(version)
-		return
+	opts, code, done := parseArgs(os.Args[1:], os.Stdout, os.Stderr)
+	if done {
+		os.Exit(code)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	appctx.Install(headless{})
 	rest.Version = version
-	if err := run(ctx, *ui, *uiDir); err != nil {
+	switch err := run(ctx, opts); {
+	case errors.Is(err, errRestart):
+		os.Exit(kernel.RestartExitCode)
+	case err != nil:
 		fmt.Fprintln(os.Stderr, "aidog-kernel: fatal:", err)
 		os.Exit(1)
 	}
 }
+
+// errRestart ends run after a confirmed update, so that everything is closed before the exit.
+var errRestart = errors.New("restart for update")
 
 type proxySettings struct {
 	Port         int  `json:"port"`
@@ -112,12 +115,29 @@ func loadProxySettings(d *db.DB, dir string) (proxySettings, error) {
 	return old, nil
 }
 
-func run(ctx context.Context, ui bool, uiDir string) error {
+func run(ctx context.Context, opts options) error {
 	home, ok := os.LookupEnv("HOME")
 	if !ok {
 		return errors.New("HOME not set")
 	}
 	dir := filepath.Join(home, ".aidog")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("create ~/.aidog: %w", err)
+	}
+	// Before the database: a second instance would cache separately and run the cleanups twice.
+	lock, existing, err := acquireLock(dir)
+	if err != nil {
+		return err
+	}
+	if lock == nil {
+		if existing == "" {
+			fmt.Println("aidog-kernel: another instance is already running (pure mode)")
+		} else {
+			fmt.Println("aidog-kernel: another instance is already running\n" + existing)
+		}
+		return nil
+	}
+	defer lock.Close()
 	d, err := db.OpenAll(dir)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -167,35 +187,56 @@ func run(ctx context.Context, ui bool, uiDir string) error {
 	go logquery.Run(ctx, d)
 	wire.Start(ctx, d, version)
 	// --ui needs the management API: with the switch off the UI could only answer "disabled".
-	if ui && !mgmt.LoadKernelSettings(d).APIEnabled {
+	if opts.ui && !mgmt.LoadKernelSettings(d).APIEnabled {
 		return errors.New("--ui needs the management API, which is disabled in settings (enable it in 设置 → API first)")
 	}
-	if !settings.Autostart {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var restarting atomic.Bool
+	updater := kernel.New(version, dir)
+	updater.Restart = func() {
+		restarting.Store(true)
+		cancel()
+	}
+	var server *http.Server
+	var failed <-chan error
+	if settings.Autostart {
+		gateway := proxy.New(d)
+		defer gateway.Close()
+		gateway.Admin.Routes = updater.Routes()
+		if opts.ui {
+			gateway.Admin.UI = webUI(opts.uiDir)
+		}
+		server = &http.Server{Handler: gateway, ReadHeaderTimeout: 30 * time.Second}
+		rest2.Gateway = rest2.NewListener(server)
+		failed = rest2.Gateway.Failed
+		// As Rust: a port that cannot be bound is reported and the background work goes on.
+		if err := rest2.Gateway.Start(uint16(settings.Port), settings.BindLan); err != nil {
+			slog.Error("kernel: proxy autostart failed", "port", settings.Port, "error", err)
+		}
+	} else {
 		slog.Info("proxy autostart disabled in settings, not starting")
-		<-ctx.Done()
-		return nil
 	}
-	gateway := proxy.New(d)
-	defer gateway.Close()
-	if ui {
-		gateway.Admin.UI = webUI(uiDir)
-		// Shells that start the kernel as a child read the address from this line.
-		fmt.Printf("AIDOG_KERNEL_LISTEN=http://127.0.0.1:%d/ui/\n", settings.Port)
-	}
-	server := &http.Server{Handler: gateway, ReadHeaderTimeout: 30 * time.Second}
-	rest2.Gateway = rest2.NewListener(server)
-	if err := rest2.Gateway.Start(uint16(settings.Port), settings.BindLan); err != nil {
-		return fmt.Errorf("start proxy: %w", err)
+	if opts.ui {
+		// Shells that start the kernel as a child read this line, the next instance reads it from the lock.
+		line := fmt.Sprintf("AIDOG_KERNEL_LISTEN=http://127.0.0.1:%d/ui/", settings.Port)
+		fmt.Println(line)
+		recordListenAddr(lock, line)
 	}
 	select {
-	case err := <-rest2.Gateway.Failed:
+	case err := <-failed:
 		return err
 	case <-ctx.Done():
 	}
-	drain, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if server.Shutdown(drain) != nil {
-		_ = server.Close()
+	if server != nil {
+		shutdown, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if server.Shutdown(shutdown) != nil {
+			_ = server.Close()
+		}
+	}
+	if restarting.Load() {
+		return errRestart
 	}
 	return nil
 }

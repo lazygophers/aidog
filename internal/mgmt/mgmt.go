@@ -21,6 +21,8 @@ import (
 type Server struct {
 	// UI serves /ui/* (path already stripped of /ui); nil means no web UI.
 	UI       http.Handler
+	// Routes are the kernel-only paths under /api/rpc/; nil outside the kernel.
+	Routes   map[string]Route
 	d        *db.DB
 	commands map[string]Command
 }

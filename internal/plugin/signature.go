@@ -156,6 +156,15 @@ func verifySignature(data []byte, sigText string, k PublicKey) error {
 	return nil
 }
 
+// VerifyComment reports whether data carries sigText's signature, with its trusted comment (kernel self-update).
+func (k PublicKey) VerifyComment(data []byte, sigText string) (comment string, ok bool, err error) {
+	s, err := decodeSignature(sigText)
+	if err != nil {
+		return "", false, err
+	}
+	return s.trustedComment, k.verify(data, s), nil
+}
+
 type trustedKey struct {
 	fingerprint string
 	key         PublicKey

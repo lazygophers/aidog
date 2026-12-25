@@ -70,7 +70,7 @@ func isJSONType(contentType string) bool {
 func (s *Server) rpc(r *http.Request, name string) response {
 	c, ok := s.commands[name]
 	if !ok {
-		return response{status: 404}
+		return s.route(name)
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, bodyLimit+1))
 	if err != nil || len(body) > bodyLimit {
