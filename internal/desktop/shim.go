@@ -36,7 +36,8 @@ const PreloadScript = `
   window.__TAURI_INTERNALS__ = {
     invoke, transformCallback,
     unregisterCallback: (id) => callbacks.delete(id),
-    convertFileSrc: (p) => "aidog-asset://localhost/" + encodeURIComponent(p),
+    // On Windows MyGo serves custom schemes at http://<scheme>.localhost/, which an <img> must use.
+    convertFileSrc: (p) => (location.hostname?.endsWith(".localhost") ? "http://aidog-asset.localhost/" : "aidog-asset://localhost/") + encodeURIComponent(p),
     metadata: { currentWindow: { label }, currentWebview: { windowLabel: label, label } },
   };
   // WKWebView has no web notifications; Tauri replaces window.Notification the same way.

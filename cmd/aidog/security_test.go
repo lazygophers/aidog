@@ -10,7 +10,7 @@ import (
 // sources replaced: asset: and http://ipc.localhost by aidog-asset:, and ipc: by nothing, because
 // the MyGo bridge posts to the page's own origin.
 func TestWindowPagesCarryContentSecurityPolicy(t *testing.T) {
-	const want = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' aidog-asset: data: blob:; " +
+	const want = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' aidog-asset: http://aidog-asset.localhost data: blob:; " +
 		"font-src 'self' data:; connect-src 'self' http: https: ws: wss:"
 	h := pageHandler(fstest.MapFS{"ui/index.html": {Data: []byte("<p>")}, "index.html": {Data: []byte("<p>")}, "ui/popover.html": {Data: []byte("<p>")}})
 	for _, p := range []string{"/ui/", "/ui/popover.html", "/ui/settings/api"} {

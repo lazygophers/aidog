@@ -84,6 +84,9 @@ const t = window.__TAURI_INTERNALS__;
   await new Promise((r) => setTimeout(r, 0));
   if (calls[2].join() !== 'Desktop.Invoke,plugin:notification|notify,{"options":{"title":"T","body":"B"}}') throw new Error("notify " + calls[2]);
   if (t.convertFileSrc("/h/a b.svg") !== "aidog-asset://localhost/%2Fh%2Fa%20b.svg") throw new Error("asset " + t.convertFileSrc("/h/a b.svg"));
+  // WebView2 serves the page at http://mygo.localhost/ and the asset scheme at http://aidog-asset.localhost/.
+  location.hostname = "mygo.localhost";
+  if (t.convertFileSrc("/h/a b.svg") !== "http://aidog-asset.localhost/%2Fh%2Fa%20b.svg") throw new Error("windows asset " + t.convertFileSrc("/h/a b.svg"));
   console.log("PASS");
 })().catch((x) => { console.error(x.message); process.exit(1); });
 `

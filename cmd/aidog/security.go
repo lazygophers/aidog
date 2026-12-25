@@ -12,7 +12,7 @@ import (
 // contentSecurityPolicy is app.security.csp of the frozen tauri.conf.json with Tauri's own sources
 // replaced: convertFileSrc gives aidog-asset: URLs, and the MyGo bridge posts to the page's own
 // origin ('self'). It is for the desktop window only; /ui/ in a browser has none, as in Rust.
-const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' aidog-asset: data: blob:; " +
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' aidog-asset: http://aidog-asset.localhost data: blob:; " +
 	"font-src 'self' data:; connect-src 'self' http: https: ws: wss:"
 
 // pageHandler serves the window's frontend with the policy. It replaces MyGo's own handler of the
