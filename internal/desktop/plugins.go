@@ -81,6 +81,7 @@ func (s *Service) plugin(cmd string, args []byte) (any, error) {
 		Value     map[string]struct{ Width, Height, X, Y float64 }
 		Text      string
 		URL       string
+		With      string
 		Path      string
 		Paths     []string
 		Directory int
@@ -156,6 +157,10 @@ func (s *Service) plugin(cmd string, args []byte) (any, error) {
 	case "plugin:clipboard-manager|read_text":
 		return s.UI.ReadClipboard(), nil
 	case "plugin:opener|open_url":
+		// The opener scope allows no program of the caller's choice.
+		if a.With != "" {
+			return nil, fmt.Errorf("Not allowed to open url %s with %s", a.URL, a.With)
+		}
 		return nil, s.UI.OpenURL(a.URL)
 	case "plugin:opener|open_path":
 		return nil, s.UI.OpenPath(a.Path)

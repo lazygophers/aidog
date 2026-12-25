@@ -4,6 +4,8 @@ import (
 	"log/slog"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/logquery"
+	"github.com/lazygophers/aidog/internal/platform"
 )
 
 // WriteRequestLog inserts one request_log row (probe, test, quota, model list), the raw sides
@@ -24,5 +26,13 @@ func WriteRequestLog(d *db.DB, l Log, s Settings) {
 		l.UpstreamRequestURL, l.UpstreamRequestHeaders, l.UpstreamRequestBody, l.UpstreamResponseHeaders, l.ResponseBody, l.CreatedAt)
 	if err != nil {
 		slog.Warn("hello probe: request_log write failed", "error", err)
+		return
+	}
+	// The platform keeps the newest test result, which log cleanup does not remove.
+	if l.SourceProtocol == "test" && l.PlatformID > 0 {
+		last := logquery.NewLastTest(int32(l.StatusCode), int32(l.DurationMs), l.CreatedAt, l.ResponseBody)
+		if err := platform.SetUIExtra(d, "platform", uint64(l.PlatformID), "last_test", last); err != nil {
+			slog.Warn("persist last_test to platform extra failed", "platform_id", l.PlatformID, "error", err)
+		}
 	}
 }

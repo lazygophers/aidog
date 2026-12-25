@@ -39,6 +39,8 @@
       "mock.log",
       "mock.pid",
       ".claude/shell-snapshots/**",
+      ".aidog/plugins/middleware/mw-date-rewrite/*/package.json",
+      ".aidog/plugins/middleware/mw-date-rewrite/*/package.sig",
       "Library/**",
       ".cache/**"
     ],

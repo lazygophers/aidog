@@ -213,6 +213,17 @@ type LastTestResult struct {
 	ResponseBody string `json:"response_body"`
 }
 
+// NewLastTest is the result of one test request: a 2xx succeeded, a failure keeps the first 200
+// characters of the body as its error, and the body is cut to 4000 characters.
+func NewLastTest(status, durationMs int32, createdAt int64, body string) LastTestResult {
+	r := LastTestResult{Success: status >= 200 && status < 300, StatusCode: status, DurationMs: durationMs, CreatedAt: createdAt}
+	if !r.Success {
+		r.Error = firstRunes(body, 200)
+	}
+	r.ResponseBody = firstRunes(body, 4000)
+	return r
+}
+
 // GetLastTest prefers platform.extra.last_test, which log cleanup does not remove.
 func GetLastTest(d *db.DB, platform uint64) (*LastTestResult, error) {
 	var extra string
@@ -244,10 +255,7 @@ func GetLastTest(d *db.DB, platform uint64) (*LastTestResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("last test result: %w", err)
 	}
-	if r.Success = r.StatusCode >= 200 && r.StatusCode < 300; !r.Success {
-		r.Error = firstRunes(r.ResponseBody, 200)
-	}
-	r.ResponseBody = firstRunes(r.ResponseBody, 4000)
+	r = NewLastTest(r.StatusCode, r.DurationMs, r.CreatedAt, r.ResponseBody)
 	return &r, nil
 }
 

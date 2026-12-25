@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"sync"
 
 	"github.com/egoist/mygo"
@@ -36,8 +37,15 @@ func (s *shell) SaveDialog(d desktop.FileDialog) (string, error) {
 
 func (s *shell) ReadClipboard() string   { return mygo.Clipboard.ReadText() }
 func (s *shell) WriteClipboard(v string) { mygo.Clipboard.WriteText(v) }
-func (s *shell) OpenURL(u string) error  { return mygo.Shell.OpenExternal(u) }
-func (s *shell) OpenPath(p string) error { return mygo.Shell.OpenPath(p) }
+func (s *shell) OpenURL(u string) error {
+	if !urlAllowed(u) {
+		return fmt.Errorf("Not allowed to open url %s", u)
+	}
+	return mygo.Shell.OpenExternal(u)
+}
+
+// OpenPath always refuses: the frozen app granted no open_path permission.
+func (s *shell) OpenPath(p string) error { return fmt.Errorf("Not allowed to open path %s", p) }
 func (s *shell) Reveal(p string) error   { return mygo.Shell.RevealItem(p) }
 func (s *shell) Relaunch()               { mygo.App.Relaunch() }
 func (s *shell) Quit()                   { mygo.App.Quit() }

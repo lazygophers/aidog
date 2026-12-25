@@ -118,6 +118,9 @@ func run(uiDir string) error {
 	defer backend.Close()
 	s.backend = backend
 	mygo.SetFrontend(web)
+	if err := mygo.Protocol.Handle("mygo", recordPanics(pageHandler(web))); err != nil {
+		return err
+	}
 	mygo.BindAs("Desktop", backend.Service)
 
 	mygo.App.WhenReady(func() {
