@@ -36,6 +36,8 @@ type Updater struct {
 	OS      string   // runtime.GOOS when empty
 	Args    []string // passed to the restarted app
 
+	Installer func() string // "msi", "nsis" or "" on Windows; detected when nil
+
 	mu    sync.Mutex
 	next  int
 	found map[int]release
@@ -74,10 +76,12 @@ func (u *Updater) os() string {
 
 // keys are tried in order: {os}-{arch}-{installer}, then {os}-{arch}.
 func (u *Updater) keys() []string {
-	installer := map[string]string{"darwin": "app", "windows": "nsis", "linux": "appimage"}[u.os()]
 	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
 	key := u.os() + "-" + arch
-	return []string{key + "-" + installer, key}
+	if installer := u.installer(); installer != "" {
+		return []string{key + "-" + installer, key}
+	}
+	return []string{key}
 }
 
 // Check returns the newer release, nil when this one is current.
@@ -194,9 +198,15 @@ func (u *Updater) apply(data []byte) error {
 	return errors.New("this platform installs updates by hand")
 }
 
-// runInstaller starts the NSIS installer in passive update mode and leaves, as the Tauri updater.
+// runInstaller starts the downloaded NSIS or MSI installer in passive update mode and leaves, as
+// the Tauri updater; the bytes say which of the two it is.
 func (u *Updater) runInstaller(data []byte) error {
-	f, err := os.CreateTemp("", "AiDog-*-installer.exe")
+	msi := bytes.HasPrefix(data, []byte("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")) // OLE compound file
+	ext := ".exe"
+	if msi {
+		ext = ".msi"
+	}
+	f, err := os.CreateTemp("", "AiDog-*-installer"+ext)
 	if err != nil {
 		return err
 	}
@@ -204,19 +214,50 @@ func (u *Updater) runInstaller(data []byte) error {
 	if err := errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	run := u.Run
-	if run == nil {
-		run = func(name string, args ...string) error { return exec.Command(name, args...).Start() }
-	}
-	args := []string{"/P", "/R", "/UPDATE"}
-	if len(u.Args) > 0 {
+	name, args := f.Name(), []string{"/P", "/R", "/UPDATE"}
+	if msi {
+		name, args = msiCommand(f.Name(), u.Args)
+	} else if len(u.Args) > 0 {
 		args = append(append(args, "/ARGS"), u.Args...)
 	}
-	if err := run(f.Name(), args...); err != nil {
+	run := u.Run
+	if run == nil {
+		run = startInstaller
+	}
+	if err := run(name, args...); err != nil {
 		return fmt.Errorf("start installer: %w", err)
 	}
 	u.Quit()
 	return nil
+}
+
+// msiCommand is the msiexec call of tauri-plugin-updater; the arguments are already quoted for it.
+func msiCommand(path string, restart []string) (string, []string) {
+	name := "msiexec.exe"
+	if root := os.Getenv("SYSTEMROOT"); root != "" {
+		name = root + `\System32\msiexec.exe`
+	}
+	escaped := make([]string, len(restart))
+	for i, a := range restart {
+		escaped[i] = msiPropertyArg(a)
+	}
+	return name, []string{"/i", `"` + path + `"`, "/passive", "/promptrestart", "AUTOLAUNCHAPP=True",
+		`LAUNCHAPPARGS="` + strings.Join(escaped, " ") + `"`}
+}
+
+// msiPropertyArg is escape_msi_property_arg of tauri-plugin-updater.
+func msiPropertyArg(a string) string {
+	if a == "" {
+		return `""""`
+	}
+	if !strings.ContainsAny(a, ` "`) {
+		return a
+	}
+	a = strings.ReplaceAll(a, `"`, `""""`)
+	if k, v, ok := strings.Cut(a, "="); ok && strings.HasPrefix(k, "-") {
+		return k + `=""` + v + `""`
+	}
+	return `""` + a + `""`
 }
 
 // replaceBundle swaps the .app.tar.gz content in for the running bundle, keeping its path, as

@@ -164,6 +164,7 @@ func (s *shell) showMain() {
 			b, _ := json.Marshal(map[string]any{"paths": e.Paths, "position": map[string]int{"x": e.X, "y": e.Y}})
 			s.event("tauri://drag-drop", string(b))
 		})
+		s.hookDrag(w)
 		// Enter, over and leave of dragged files; MyGo only reports the drop.
 		mygo.RunOnMain(func() {
 			hooked := native.HookFileDrag("MyGoWebView", func(d native.Drag) {
