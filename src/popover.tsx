@@ -20,6 +20,7 @@ import {
 } from "./components/PopoverCards";
 import i18n, { ensureLocaleLoaded, type Locale } from "./locales";
 import "./styles/popover.css";
+import { loadUiState, uiGet, uiSet } from "./utils/uiState";
 
 // ─── Theme + Locale ─────────────────────────────────────────
 
@@ -33,19 +34,19 @@ interface RawSettings {
   themeMode?: ThemeMode;
 }
 
-// 上次成功拉到的浮窗 config 本地缓存：下次弹出时立即据此并行发起 stats_query_batch，
+// 上次成功拉到的浮窗 config 缓存（存主库）：下次弹出时立即据此并行发起 stats_query_batch，
 // 不必等 popover_data resolve 才知道要查哪些卡（消两跳串行为并行）。
 const CONFIG_CACHE_KEY = "aidog-popover-config-cache";
 
 function loadCachedConfig(): PopoverConfig | null {
   try {
-    const s = localStorage.getItem(CONFIG_CACHE_KEY);
+    const s = uiGet(CONFIG_CACHE_KEY);
     return s ? (JSON.parse(s) as PopoverConfig) : null;
   } catch { return null; }
 }
 
 function saveCachedConfig(config: PopoverConfig) {
-  try { localStorage.setItem(CONFIG_CACHE_KEY, JSON.stringify(config)); } catch { /* ignore */ }
+  uiSet(CONFIG_CACHE_KEY, JSON.stringify(config));
 }
 
 function loadSettings(): Settings {
@@ -250,8 +251,9 @@ function Popover() {
   );
 }
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
+void loadUiState([CONFIG_CACHE_KEY]).finally(() => root.render(
   <React.StrictMode>
     <Popover />
   </React.StrictMode>,
-);
+));

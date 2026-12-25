@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider } from "react-router";
+import { resetUiState, uiSet } from "./utils/uiState";
 
 const h = vi.hoisted(() => ({
   listenHandlers: {} as Record<string, (e: { payload: unknown }) => void>,
@@ -97,12 +98,13 @@ it("停用工作台时深链不可达，重新启用后恢复", async () => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  resetUiState();
   window.history.replaceState({}, "", "/");
 });
 
 describe("路由行为（票 B）", () => {
   it("深链优先：URL 有效段优先于 localStorage 上次页", async () => {
-    localStorage.setItem("aidog.lastNav", "home");
+    uiSet("aidog.lastNav", "home");
     renderApp(["/logs"]);
     expect(await screen.findByTestId("page-stub-logs")).toBeInTheDocument();
     expect(screen.queryByTestId("page-stub-home")).not.toBeInTheDocument();

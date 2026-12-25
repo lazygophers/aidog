@@ -39,6 +39,9 @@ vi.mock("@tauri-apps/api/window", () => ({
   },
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: (...a: unknown[]) => h.listen(...a) }));
+vi.mock("./services/api/settings", () => ({
+  settingsApi: { get: async () => null, set: async () => undefined, delete: async () => undefined },
+}));
 vi.mock("./services/api", () => ({
   groupApi: { list: (...a: unknown[]) => h.groupList(...a) },
   groupDetailApi: { list: (...a: unknown[]) => h.groupDetailList(...a) },
@@ -73,8 +76,10 @@ if (typeof requestAnimationFrame === "undefined") {
 }
 
 import "./popover";
+import { resetUiState, uiGet, uiSet } from "./utils/uiState";
 
-// 模块导入即完成 createRoot().render(...)：在 beforeEach 清 calls 前捕获
+// 读完库里的浮窗缓存才 render：等它完成，在 beforeEach 清 calls 前捕获
+await vi.waitFor(() => expect(h.rootRender).toHaveBeenCalled(), { timeout: 3000 });
 const IMPORT_CALLS = {
   createRoot: h.createRoot.mock.calls.length,
   render: h.rootRender.mock.calls.length,
@@ -104,6 +109,7 @@ const unlisten = () => {};
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  resetUiState();
   h.listen.mockResolvedValue(unlisten);
   h.onProxyLogUpdated.mockImplementation((cb: () => void) => {
     h.logCb = cb;
@@ -156,11 +162,11 @@ describe("popover 入口", () => {
     expect(win.setPosition).toHaveBeenCalledTimes(1);
     expect(h.applyTheme).toHaveBeenCalledWith("dark");
     // 密钥缓存写入
-    expect(localStorage.getItem("aidog-popover-config-cache")).toBeTruthy();
+    expect(uiGet("aidog-popover-config-cache")).toBeTruthy();
   });
 
   it("缓存 config 且 items 未变：复用并行 batch，不再二次查询", async () => {
-    localStorage.setItem("aidog-popover-config-cache", JSON.stringify(CONFIG));
+    uiSet("aidog-popover-config-cache", JSON.stringify(CONFIG));
     h.invoke.mockResolvedValue({ config: CONFIG });
     h.queryBatch.mockResolvedValue([{ calls: 1 }]);
     render(popoverElement());
@@ -171,7 +177,7 @@ describe("popover 入口", () => {
   });
 
   it("config 已变（items 增删）：缓存打底 + 补查全量（queryBatch 两次）", async () => {
-    localStorage.setItem("aidog-popover-config-cache", JSON.stringify({ items: [{ id: "old" }] }));
+    uiSet("aidog-popover-config-cache", JSON.stringify({ items: [{ id: "old" }] }));
     h.invoke.mockResolvedValue({ config: CONFIG });
     h.queryBatch.mockResolvedValue([{ calls: 1 }]);
     render(popoverElement());

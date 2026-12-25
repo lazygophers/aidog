@@ -11,11 +11,10 @@ import { pickLocalized } from "../../utils/localizedText";
 import { formatRelativeTime } from "../../utils/formatters";
 import { MarketPluginList } from "./MarketPluginList";
 import { marketDisplayName } from "./marketUtil";
+import { uiGet, uiSet } from "../../utils/uiState";
 
 const INTRO_KEY = "aidog.plugins.marketIntroDismissed";
-const introDismissed = () => {
-  try { return localStorage.getItem(INTRO_KEY) === "1"; } catch { return false; }
-};
+const introDismissed = () => uiGet(INTRO_KEY) === "1";
 
 export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onOpenInstalled }: {
   detailId: string | undefined;
@@ -68,7 +67,7 @@ export function MarketsTab({ detailId, reloadKey, onOpen, onBack, onChanged, onO
   const label = (m: PluginMarket) => marketDisplayName(m, i18n.language, t("plugins.market.official"));
   const keyBadge = (m: PluginMarket) => <KeySourceBadge source={m.key_source} testId={`market-key-${m.id}`} />;
   const dismissIntro = () => {
-    try { localStorage.setItem(INTRO_KEY, "1"); } catch { /* 无存储时只对本次生效 */ }
+    uiSet(INTRO_KEY, "1");
     setIntro(false);
   };
   const confirmRemove = () => {

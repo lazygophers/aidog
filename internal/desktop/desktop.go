@@ -27,6 +27,7 @@ import (
 	"github.com/lazygophers/aidog/internal/rest"
 	"github.com/lazygophers/aidog/internal/rest2"
 	"github.com/lazygophers/aidog/internal/rest4"
+	"github.com/lazygophers/aidog/internal/uistate"
 )
 
 // Prepare keeps the sample away from the user's data and running app. With a real HOME it moves to
@@ -147,6 +148,7 @@ func Start(ctx context.Context, port uint16, version string) (*Backend, error) {
 	if err := platform.Seed(d); err != nil {
 		slog.Warn("registry seed", "error", err)
 	}
+	uistate.Migrate(d, uistate.DefaultRoots())
 	plugins := plugin.New(d)
 	if err := errors.Join(plugins.InstallBuiltinMiddleware(), plugins.LoadHooks()); err != nil {
 		return nil, fmt.Errorf("built-in middleware plugins: %w", err)

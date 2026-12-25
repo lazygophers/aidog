@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, waitFor } from "@testing-library/react";
 import { render, screen } from "../test/render";
 import { Sidebar, type NavItem } from "./Sidebar";
+import { resetUiState, uiGet } from "../utils/uiState";
 
 const api = vi.hoisted(() => ({ status: vi.fn(), getSettings: vi.fn(), statusDetail: vi.fn() }));
 vi.mock("../services/api", () => ({ proxyApi: { status: api.status, getSettings: api.getSettings, statusDetail: api.statusDetail } }));
@@ -37,7 +38,7 @@ beforeEach(() => {
   api.status.mockResolvedValue(true);
   api.getSettings.mockResolvedValue({ port: 9890 });
 });
-afterEach(() => { setWidth(1024); localStorage.removeItem("aidog.sidebar.collapsed"); });
+afterEach(() => { setWidth(1024); resetUiState(); });
 
 describe("Sidebar — 分组折叠", () => {
   it("非当前分组默认折叠，点节头展开，再点收起", () => {
@@ -66,12 +67,12 @@ describe("Sidebar — 分组折叠", () => {
 });
 
 describe("Sidebar — 64px 图标栏与窄窗", () => {
-  it("窗口 ≤900px 启动默认收起，不写 localStorage", () => {
+  it("窗口 ≤900px 启动默认收起，不写库", () => {
     setWidth(900);
     render(<Sidebar navItems={sectionItems} activeId="home" onNavigate={vi.fn()} />);
     expect(aside().getAttribute("data-state")).toBe("collapsed");
     expect(aside().style.width).toBe("64px");
-    expect(localStorage.getItem("aidog.sidebar.collapsed")).toBeNull();
+    expect(uiGet("aidog.sidebar.collapsed")).toBeNull();
   });
 
   it("窗口 901px 默认展开 232px", () => {
@@ -98,7 +99,7 @@ describe("Sidebar — 64px 图标栏与窄窗", () => {
     expect(aside().getAttribute("data-state")).toBe("collapsed");
     expect(screen.queryByTestId(sel)).toBeNull();
     expect(screen.queryByTitle("nav.home")).not.toBeNull();
-    expect(localStorage.getItem("aidog.sidebar.collapsed")).toBe("1");
+    expect(uiGet("aidog.sidebar.collapsed")).toBe("1");
   });
 
   it("图标态下已折叠分组的菜单项仍渲染，切回展开态仍是折叠", () => {
@@ -168,11 +169,11 @@ describe("Sidebar — 导航、设置子页、徽标", () => {
     expect(screen.getByTestId("sidebar-live").getAttribute("data-state")).toBe("unknown");
   });
 
-  it("折叠开关切换 data-state 并写 localStorage", () => {
+  it("折叠开关切换 data-state 并写库", () => {
     setup();
     fireEvent.click(document.getElementById("g3-sidebar-collapse")!);
     expect(aside().getAttribute("data-state")).toBe("collapsed");
-    expect(localStorage.getItem("aidog.sidebar.collapsed")).toBe("1");
+    expect(uiGet("aidog.sidebar.collapsed")).toBe("1");
   });
 });
 

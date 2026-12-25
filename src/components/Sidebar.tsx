@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { proxyApi } from "../services/api";
 import { listen, type UnlistenFn } from "../services/transport";
 import { formatUptime } from "../utils/formatters";
+import { uiGet, uiSet } from "../utils/uiState";
 
 // ── SVG Icons ──
 
@@ -213,7 +214,7 @@ const NARROW_PX = 900;
 
 function readCollapsed(): boolean {
   if (window.innerWidth <= NARROW_PX) return true;
-  try { return localStorage.getItem("aidog.sidebar.collapsed") === "1"; } catch { return false; }
+  return uiGet("aidog.sidebar.collapsed") === "1";
 }
 
 /** 代理运行态与端口：挂载时取一次并每 15 秒刷新；取不到（浏览器形态 / 内核未起）时 running 为 null。 */
@@ -253,10 +254,10 @@ function useProxyState() {
 export function Sidebar({ navItems, activeId, onNavigate, onOpenSearch }: SidebarProps) {
   const { t } = useTranslation();
   const proxy = useProxyState();
-  // 64px 图标栏 ↔ 232px；窗口 ≤900px 默认收起（不写 localStorage，宽窗口回来仍按用户记忆）。
+  // 64px 图标栏 ↔ 232px；窗口 ≤900px 默认收起（不写库，宽窗口回来仍按用户记忆）。
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const toggleCollapsed = () => setCollapsed((v) => {
-    try { localStorage.setItem("aidog.sidebar.collapsed", v ? "0" : "1"); } catch { /* 私有模式等 */ }
+    uiSet("aidog.sidebar.collapsed", v ? "0" : "1");
     return !v;
   });
   useEffect(() => {

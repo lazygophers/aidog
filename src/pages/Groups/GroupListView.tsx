@@ -22,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { uiGet, uiSet } from "../../utils/uiState";
 
 export interface GroupListViewProps {
   details: GroupDetail[];
@@ -112,12 +113,12 @@ export function GroupListView(props: GroupListViewProps) {
   const { i18n } = useTranslation();
   // 页内切换「按分组看（默认）/ 按平台看」
   const [innerMode, setInnerMode] = useState<"group" | "platform">(() => {
-    try { return localStorage.getItem("aidog.platforms.view") === "platform" ? "platform" : "group"; } catch { return "group"; }
+    return uiGet("aidog.platforms.view") === "platform" ? "platform" : "group";
   });
   const viewMode = props.viewMode ?? innerMode;
   const switchView = (m: "group" | "platform") => {
     setInnerMode(m);
-    try { localStorage.setItem("aidog.platforms.view", m); } catch { /* ignore */ }
+    uiSet("aidog.platforms.view", m);
   };
   // 平台 -> 所属分组（L / 路由方式）
   const membership = useMemo(() => {

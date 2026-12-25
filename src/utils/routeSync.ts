@@ -7,7 +7,7 @@ import { isNotFoundPath, navIdFromPath } from "./navPath";
 //
 // 深链优先：URL 有效段 → setActiveNav（网址权威）；
 // 应用内切换（侧栏 / 命令面板 / deep-link）：push 网址；webview 协议根（无段）不写网址，
-//   保 localStorage 记忆页（票 A R3）；
+//   保记忆页（票 A R3）；
 // 无效段 = 404：网址原样保留，不重写不进历史；
 // /ui 托管下无段 → replace 回 home；webview 协议根无段 → 不动；
 // 浏览器后退 / 前进（POP）经 navGuard 拦截：拦下留原页、history 不回退，确认后 blocker 放行。
@@ -38,7 +38,7 @@ export function useRouteNavSync(
     const id = navIdFromPath(location.pathname);
     if (id === activeNav) return;
     if (inApp) {
-      // webview 协议根（无段且非 /ui 托管）不写网址：保 localStorage 记忆页（票 A R3）。
+      // webview 协议根（无段且非 /ui 托管）不写网址：保记忆页（票 A R3）。
       if (id === null && !window.location.pathname.startsWith("/ui")) return;
       navigate(`/${activeNav}`);
       return;
