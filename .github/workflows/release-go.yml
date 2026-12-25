@@ -1,10 +1,8 @@
 name: release-go
 
-# The Go release: desktop packages, headless kernels and latest.json. Same trigger and version source
-# as release.yml (the Rust release, kept until the Rust sources are removed): while both exist a tag
-# push starts both. This one only builds, signs and checks unless started by hand with publish=true,
-# which uploads over the assets of the release v<.version>. At cutover: delete release.yml and make
-# publishing the default for tags.
+# The release: desktop packages, headless kernels and latest.json, started by pushing the tag
+# v<.version>. A tag push publishes; a run started by hand only builds, signs and checks unless
+# publish=true, which uploads over the assets of the release v<.version>.
 # Secrets: TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the updater key, read by
 # tools/sign); GITHUB_TOKEN. The public key is compiled into the apps.
 on:
@@ -101,7 +99,7 @@ jobs:
         run: |
           V=$(tr -d '[:space:]' < .version)
           asset="kernel-dist/aidog-kernel-${{ matrix.target }}${{ matrix.exe }}"
-          # Signed under the name aidog-kernel, then renamed, as release.yml does.
+          # Signed under the name aidog-kernel, then renamed, as the Tauri release did.
           sh scripts/go-build.sh ./cmd/aidog-kernel "kernel-dist/aidog-kernel${{ matrix.exe }}"
           go run ./tools/sign -app-version "$V" -o "$asset.sig" "kernel-dist/aidog-kernel${{ matrix.exe }}"
           mv "kernel-dist/aidog-kernel${{ matrix.exe }}" "$asset"
@@ -219,12 +217,15 @@ jobs:
           path: release-dist/*
           if-no-files-found: error
       - name: Publish to the GitHub Release
-        if: inputs.publish
+        if: github.event_name == 'push' || inputs.publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           V=$(tr -d '[:space:]' < .version)
-          gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null ||
-            gh release create "v$V" --repo "$GITHUB_REPOSITORY" --title "AiDog v$V" \
+          # A new release gets its files before it is published, so latest.json is never missing.
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            gh release upload "v$V" release-dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "v$V" release-dist/* --repo "$GITHUB_REPOSITORY" --title "AiDog v$V" \
               --notes-file packaging/release-notes.md --target "$GITHUB_SHA"
-          gh release upload "v$V" release-dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          fi
