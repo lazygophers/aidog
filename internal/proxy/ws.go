@@ -11,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -142,6 +143,7 @@ func (c *call) webSocket(cands []keyCandidate, hint string) {
 	done := make(chan struct{}, 2)
 	pump := func(from, to *websocket.Conn) {
 		defer func() { done <- struct{}{} }()
+		defer applog.Keep()
 		for {
 			kind, b, err := from.Read(ctx)
 			if err != nil {
@@ -149,6 +151,7 @@ func (c *call) webSocket(cands []keyCandidate, hint string) {
 					// Send the close frame without waiting for the peer to answer it.
 					sent := make(chan struct{})
 					go func() {
+						defer applog.Keep()
 						_ = to.Close(websocket.StatusNoStatusRcvd, "")
 						close(sent)
 					}()

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/plugin"
 )
@@ -423,6 +424,7 @@ func runUpdate(timeout time.Duration, path string, argv []string) (string, error
 	done := make(chan result, 1)
 	exec := run
 	go func() {
+		defer applog.Keep()
 		o, err := exec(path, argv)
 		done <- result{o, err}
 	}()

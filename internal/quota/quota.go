@@ -266,6 +266,7 @@ func ColdStart(d *db.DB) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
+				defer applog.Keep()
 				id := p.ID
 				if r, err := Query(d, p.BaseURL, p.APIKey, &id, nil); err == nil && r.Success {
 					appctx.Emit("tray-refresh", nil)
@@ -298,7 +299,7 @@ func seedPlan(d *db.DB, p *platform.Platform) {
 // Install connects calibration to billing and to the scheduler.
 func Install() {
 	billing.AfterSettle = func(d *db.DB, platform int64, baseURL, apiKey string) {
-		applog.Go(func() { afterSettle(d, platform, baseURL, apiKey) })
+		applog.GoKeep(func() { afterSettle(d, platform, baseURL, apiKey) })
 	}
 	router.QuotaExhausted = func(d *db.DB, id, until int64) {
 		if p := stored(d, uint64(id)); p != nil {

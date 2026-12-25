@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/platform"
 	"github.com/lazygophers/aidog/internal/rest"
@@ -95,6 +96,7 @@ type CloseGuard struct{ asked, acked atomic.Uint64 }
 func (g *CloseGuard) Request(timeout time.Duration, destroy func()) {
 	n := g.asked.Add(1)
 	time.AfterFunc(timeout, func() {
+		defer applog.Keep()
 		if g.acked.Load() < n {
 			slog.Warn("close ack timed out, destroying main window")
 			destroy()

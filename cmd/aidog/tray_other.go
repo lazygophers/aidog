@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/rest4"
 )
 
@@ -48,9 +49,9 @@ func renderTray(s *shell, state rest4.MenuBarState) {
 	}
 	items = append(items,
 		&mygo.MenuItem{Type: mygo.MenuItemSeparator},
-		&mygo.MenuItem{Label: toggle, Click: func(*mygo.MenuItem, *mygo.Window) { go s.toggleProxy() }},
+		&mygo.MenuItem{Label: toggle, Click: func(*mygo.MenuItem, *mygo.Window) { applog.GoKeep(s.toggleProxy) }},
 		&mygo.MenuItem{Type: mygo.MenuItemSeparator},
-		&mygo.MenuItem{Label: "Show Window", Click: func(*mygo.MenuItem, *mygo.Window) { go s.showMain() }},
+		&mygo.MenuItem{Label: "Show Window", Click: func(*mygo.MenuItem, *mygo.Window) { applog.GoKeep(s.showMain) }},
 		&mygo.MenuItem{Label: "Quit", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }})
 	tray.SetMenu(mygo.NewMenu(items))
 }

@@ -180,13 +180,13 @@ func run(ctx context.Context, opts options) error {
 	if err := errors.Join(plugins.InstallBuiltinMiddleware(), plugins.LoadHooks()); err != nil {
 		return fmt.Errorf("built-in middleware plugins: %w", err)
 	}
-	applog.Go(func() { _ = plugins.InstallBuiltin(); plugins.StartupTasks() })
+	applog.GoKeep(func() { _ = plugins.InstallBuiltin(); plugins.StartupTasks() })
 	// Settings files and scripts follow this version from the start (Rust try_sync_settings).
-	applog.Go(func() {
+	applog.GoKeep(func() {
 		extconf.TrySync(d)
 		aitools.EnsureCodingDefaults(d)
 	})
-	applog.Go(func() {
+	applog.GoKeep(func() {
 		if _, err := aitools.SyncRecommended(d, proxy.SystemClient(d), aitools.RecommendedBases); err != nil {
 			slog.Warn("mcp recommended prefetch", "error", err)
 		}

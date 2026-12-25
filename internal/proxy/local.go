@@ -47,7 +47,7 @@ func (s *Server) notify(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	raw, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBody))
+	raw, _ := io.ReadAll(http.MaxBytesReader(unwrap(w), r.Body, maxRequestBody))
 	var req struct {
 		Event   *string           `json:"event"`
 		Type    string            `json:"type"`
@@ -100,7 +100,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	raw, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBody))
+	raw, _ := io.ReadAll(http.MaxBytesReader(unwrap(w), r.Body, maxRequestBody))
 	var msg map[string]any
 	if !json.Valid(raw) {
 		writeJSON(w, 200, `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error","data":`+jsonString(serdeError(raw))+`}}`)

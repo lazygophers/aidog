@@ -87,7 +87,10 @@ func (s *shell) refresh() {
 	s.pending = time.AfterFunc(200*time.Millisecond, s.render)
 }
 
-func (s *shell) render() { renderTray(s, s.backend.MenuBar()) }
+func (s *shell) render() {
+	defer applog.Keep() // runs on its own goroutine or timer
+	renderTray(s, s.backend.MenuBar())
+}
 
 // redraw draws the title at start, then when it changes by itself: each minute with a reset
 // countdown, else at midnight.
@@ -190,10 +193,10 @@ func (s *shell) closed() {
 	}
 	// Links that arrived between letting the window close and its end need a new one.
 	if s.inbox.HasPending() {
-		go s.showMain()
+		applog.GoKeep(s.showMain)
 		return
 	}
-	go s.backend.Notices.FirstTrayClose()
+	applog.GoKeep(s.backend.Notices.FirstTrayClose)
 }
 
 // togglePopover builds the popover on demand and destroys it on the next click or blur.

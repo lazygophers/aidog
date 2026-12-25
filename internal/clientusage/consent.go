@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -104,6 +105,7 @@ func SaveConsent(d *db.DB, c Consent) error {
 	}
 	if len(newly) > 0 {
 		go func() {
+			defer applog.Keep()
 			if err := runImport(d, newly, false); err != nil {
 				slog.Warn("client usage full import failed", "error", err)
 			}

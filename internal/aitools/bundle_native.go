@@ -17,6 +17,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/applog"
 )
 
 func claudeDir() (string, error) {
@@ -232,6 +233,7 @@ func ensurePluginWatcher(project string) error {
 			return fmt.Errorf("initialize Claude plugin watcher: %w", err)
 		}
 		go func() {
+			defer applog.Keep()
 			for {
 				select {
 				case e, ok := <-w.Events:

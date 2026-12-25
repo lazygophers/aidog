@@ -250,6 +250,9 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		RequestURL:        requestURL(r),
 	}
 	defer applog.Bind(c.log.ID)() // as Rust: the lines carry proxy_log.id
+	if t, ok := w.(*tracked); ok {
+		defer t.recoverPanic(r) // deferred after Bind: the error line carries proxy_log.id
+	}
 	if isHello(path) {
 		c.hello()
 		return

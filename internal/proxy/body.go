@@ -10,13 +10,13 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"slices"
-	"strconv"
-	"unicode/utf8"
-	"unsafe"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf8"
+	"unsafe"
 )
 
 func object(v any) map[string]any { m, _ := v.(map[string]any); return m }
@@ -295,7 +295,7 @@ func bodyText(b []byte, replacement string) string {
 // readBody is io.ReadAll of the body capped at maxRequestBody, sized by Content-Length up front
 // so a large body is not copied while the buffer doubles.
 func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
-	body := http.MaxBytesReader(w, r.Body, limit)
+	body := http.MaxBytesReader(unwrap(w), r.Body, limit)
 	if r.ContentLength <= 0 || r.ContentLength > limit {
 		return io.ReadAll(body)
 	}

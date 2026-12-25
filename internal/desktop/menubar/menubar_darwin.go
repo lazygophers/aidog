@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"unsafe"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/rest4"
 )
 
@@ -58,7 +59,7 @@ func Render(s rest4.MenuBarState) {
 //export goMenuBarClick
 func goMenuBarClick(x, y, w, h C.double) {
 	if actions.Click != nil {
-		go actions.Click(float64(x), float64(y), float64(w), float64(h))
+		applog.GoKeep(func() { actions.Click(float64(x), float64(y), float64(w), float64(h)) })
 	}
 }
 
@@ -66,6 +67,6 @@ func goMenuBarClick(x, y, w, h C.double) {
 func goMenuBarMenu(tag C.int) {
 	f := map[C.int]func(){1: actions.ToggleProxy, 2: actions.Show, 3: actions.Quit}[tag]
 	if f != nil {
-		go f()
+		applog.GoKeep(f)
 	}
 }

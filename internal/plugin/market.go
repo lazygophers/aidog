@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/lazygophers/aidog/internal/applog"
 )
 
 const (
@@ -261,6 +263,7 @@ func parallel[T any](sources []marketSource, f func(marketSource) T) []T {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer applog.Keep()
 			out[i] = f(s)
 		}()
 	}

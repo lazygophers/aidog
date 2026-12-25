@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -88,7 +89,7 @@ func run(uiDir string) error {
 	if err != nil {
 		return err
 	}
-	if err := mygo.Protocol.Handle("aidog-asset", desktop.AssetHandler(home)); err != nil {
+	if err := mygo.Protocol.Handle("aidog-asset", recordPanics(desktop.AssetHandler(home))); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -103,9 +104,9 @@ func run(uiDir string) error {
 			slog.Warn("deep link dropped")
 		}
 	})
-	mygo.App.OnNotificationClick(func(string) { go s.showMain() })
-	mygo.App.OnSecondInstance(func([]string, string) { go s.showMain() })
-	mygo.App.OnActivate(func(bool) { go s.showMain() })
+	mygo.App.OnNotificationClick(func(string) { applog.GoKeep(s.showMain) })
+	mygo.App.OnSecondInstance(func([]string, string) { applog.GoKeep(s.showMain) })
+	mygo.App.OnActivate(func(bool) { applog.GoKeep(s.showMain) })
 	mygo.App.OnWindowAllClosed(func() {}) // the tray keeps the app running
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { s.quitting.Store(true) })
 
@@ -130,18 +131,31 @@ func run(uiDir string) error {
 			}
 		}
 		if smoke {
-			go s.smoke()
+			applog.GoKeep(s.smoke)
 			return
 		}
 		if backend.Settings.SilentLaunch {
 			mygo.App.Dock.Hide()
 		} else {
-			go s.showMain()
+			applog.GoKeep(s.showMain)
 		}
 		applog.Go(func() { s.links(ctx, links) })
-		go backend.ReportStartError() // a notification needs the running loop
+		applog.GoKeep(backend.ReportStartError) // a notification needs the running loop
 		applog.Go(func() { s.redraw(ctx) })
 		applog.Go(func() { backend.RunUpdateChecks(ctx) })
 	})
 	return mygo.App.Run()
+}
+
+// recordPanics writes the crash record of a panicking asset handler; mygo recovers and answers 500.
+func recordPanics(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if p := recover(); p != nil {
+				applog.Report(p)
+				panic(p)
+			}
+		}()
+		h.ServeHTTP(w, r)
+	})
 }

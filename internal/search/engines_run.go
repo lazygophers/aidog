@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/lazygophers/aidog/internal/applog"
 )
 
 var htmlHeaders = map[string]string{
@@ -123,6 +125,7 @@ func resolveAll(items []Hit, resolve func(url string) string) (out []Hit) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer applog.Keep()
 			if u := resolve(items[i].URL); strings.HasPrefix(u, "http") {
 				items[i].URL = u
 			}

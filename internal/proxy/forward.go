@@ -7,6 +7,7 @@ import (
 	"compress/zlib"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -21,6 +22,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/lazygophers/aidog/internal/adapter"
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/middleware"
@@ -626,6 +628,16 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 	chunks, stop := make(chan chunk), make(chan struct{})
 	defer close(stop)
 	go func() {
+		defer func() { // a panic must still end the stream, or relay waits for ever
+			if p := recover(); p != nil {
+				applog.Report(p)
+				slog.Error("upstream reader panicked", "panic", p)
+				select {
+				case chunks <- chunk{err: fmt.Errorf("read upstream: %v", p)}:
+				case <-stop:
+				}
+			}
+		}()
 		for {
 			buf := make([]byte, 32<<10)
 			n, err := resp.Body.Read(buf)

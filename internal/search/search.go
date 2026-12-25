@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/jsonerr"
 	"github.com/lazygophers/aidog/internal/rustutf8"
 )
@@ -221,6 +222,7 @@ func Search(cfg Config, query string, count int, env Env) Outcome {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
+				defer applog.Keep()
 				all[i].hits, all[i].rep = runSource(cfg, env, id, query, count)
 			}()
 		}
@@ -268,6 +270,7 @@ func runSource(cfg Config, env Env, id, query string, count int) ([]Hit, EngineR
 	ctx, cancel := context.WithTimeout(context.Background(), env.Timeout)
 	defer cancel()
 	go func() {
+		defer applog.Keep()
 		var r res
 		switch e := engineByID(id); {
 		case contains(KeyServices, id):

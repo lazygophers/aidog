@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -300,6 +301,7 @@ func refreshAt(d *db.DB, platformID int64, baseURL, apiKey string, at int64) {
 		return
 	}
 	time.AfterFunc(time.Duration(max(at-now, 0)+2_000)*time.Millisecond, func() {
+		defer applog.Keep()
 		Calibrate(d, platformID, queryByScripts(d, baseURL, apiKey, uint64(platformID), nil))
 		appctx.Emit("tray-refresh", nil)
 	})
@@ -351,6 +353,7 @@ func startBackoff(d *db.DB, platformID int64) {
 	arm = func(attempt int) {
 		var timer *time.Timer
 		timer = time.AfterFunc(backoffDelay(attempt), func() {
+			defer applog.Keep()
 			mu.Lock()
 			current := chains[platformID] == timer
 			mu.Unlock()

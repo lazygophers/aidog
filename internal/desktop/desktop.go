@@ -209,12 +209,11 @@ func Start(ctx context.Context, o Options) (*Backend, error) {
 		slog.Warn("registry seed", "error", err)
 	}
 	uistate.Migrate(d, uistate.DefaultRoots())
-	go func() {
-		defer applog.Task()()
+	applog.GoKeep(func() {
 		if _, err := d.MigrateAutoVacuum(); err != nil {
 			slog.Warn("db auto_vacuum migration failed on startup, will retry next launch", "error", err)
 		}
-	}()
+	})
 	if err := proxylog.SweepIncomplete(d); err != nil {
 		slog.Warn("sweep interrupted requests", "error", err)
 	}
@@ -240,22 +239,22 @@ func Start(ctx context.Context, o Options) (*Backend, error) {
 	if err := errors.Join(plugins.InstallBuiltinMiddleware(), plugins.LoadHooks()); err != nil {
 		return nil, fmt.Errorf("built-in middleware plugins: %w", err)
 	}
-	go func() {
+	applog.GoKeep(func() {
 		_ = plugins.InstallBuiltin()
 		if !o.Offline {
 			plugins.StartupTasks()
 		}
-	}()
-	go func() {
+	})
+	applog.GoKeep(func() {
 		extconf.TrySync(d)
 		aitools.EnsureCodingDefaults(d)
-	}()
+	})
 	if !o.Offline {
-		go func() {
+		applog.GoKeep(func() {
 			if _, err := aitools.SyncRecommended(d, proxy.SystemClient(d), aitools.RecommendedBases); err != nil {
 				slog.Warn("mcp recommended prefetch", "error", err)
 			}
-		}()
+		})
 	}
 	settings, err := loadProxySettings(d, dir)
 	if err != nil {
@@ -284,8 +283,8 @@ func Start(ctx context.Context, o Options) (*Backend, error) {
 	}
 	// After the listener: both are background work that may reach the network.
 	if !o.Offline {
-		applog.Go(func() { quota.ColdStart(d) })
-		applog.Go(func() { syncLogos(ctx, d, dir) })
+		applog.GoKeep(func() { quota.ColdStart(d) })
+		applog.GoKeep(func() { syncLogos(ctx, d, dir) })
 	}
 	return b, nil
 }

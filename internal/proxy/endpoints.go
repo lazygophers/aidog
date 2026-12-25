@@ -20,6 +20,9 @@ const healthBody = `{"service":"aidog","ok":true}`
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer applog.Bind("")() // one trace id for the request's log lines
+	t := &tracked{ResponseWriter: w}
+	defer t.recoverPanic(r)
+	w = t
 	get := r.Method == http.MethodGet || r.Method == http.MethodHead
 	// The management interface comes before group resolution; absolute-form requests are proxied.
 	if !r.URL.IsAbs() && mgmt.Matches(r.URL.EscapedPath()) {

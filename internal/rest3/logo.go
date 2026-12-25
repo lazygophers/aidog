@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/plugin"
 )
@@ -40,6 +41,7 @@ func SyncProtocolLogo(d *db.DB, protocol string) error {
 		return fmt.Errorf("create ~/.aidog: %w", err)
 	}
 	go func() {
+		defer applog.Keep()
 		if err := syncLogo(d, dir, protocol); err != nil {
 			slog.Debug("sync_one_logo failed", "protocol", protocol, "error", err)
 		}

@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/plugin"
 	"github.com/lazygophers/aidog/internal/proxy"
@@ -446,6 +447,7 @@ func (u *Updater) Routes() map[string]mgmt.Route {
 		// Long: runs in the background, progress is polled through status.
 		"kernel_update_download": func() (int, any) {
 			go func() {
+				defer applog.Keep()
 				if err := u.Download(); err != nil {
 					slog.Warn("kernel update download failed", "error", err)
 				}
@@ -465,6 +467,7 @@ func (u *Updater) Routes() map[string]mgmt.Route {
 				return failure(errors.New("nothing ready to install (download and install first)"))
 			}
 			go func() {
+				defer applog.Keep()
 				if err := u.Confirm(); err != nil {
 					slog.Warn("kernel update confirm failed", "error", err)
 				}

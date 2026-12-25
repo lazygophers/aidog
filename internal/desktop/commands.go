@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/proxy"
 )
 
@@ -46,6 +47,7 @@ func (s *Service) own(cmd string) (Reply, bool) {
 	case "update_relaunch_when_drained":
 		ui := s.UI
 		go func() {
+			defer applog.Keep()
 			ctx, cancel := context.WithTimeout(context.Background(), drainTimeout)
 			defer cancel()
 			_ = proxy.WaitEmpty(ctx)

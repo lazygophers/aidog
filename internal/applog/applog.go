@@ -286,8 +286,31 @@ func Go(f func()) {
 	}()
 }
 
+// Report writes the crash record of a recovered panic. Call it from the deferred function that
+// recovered; the process goes on.
+func Report(p any) { write("", p) }
+
+// Keep is `defer applog.Keep()` on a one-off background task: it records a panic and swallows it.
+func Keep() {
+	if p := recover(); p != nil {
+		write("", p)
+		slog.Error("background task panicked", "panic", p)
+	}
+}
+
+// GoKeep is Go for a one-off task: its panic is recorded and the process goes on.
+func GoKeep(f func()) { Go(func() { defer Keep(); f() }) }
+
 // record writes the crash record and panics again with p.
 func record(logs string, p any) {
+	if write(logs, p) {
+		debug.SetCrashOutput(nil, debug.CrashOptions{}) // recorded; not a second time
+	}
+	panic(p)
+}
+
+// write appends the record of p, in the Rust format; false when there is nowhere to write it.
+func write(logs string, p any) bool {
 	if logs == "" {
 		logs, _ = crashDir.Load().(string)
 	}
@@ -308,14 +331,16 @@ func record(logs string, p any) {
 	}
 	stack := debug.Stack()
 	name, _, _ := strings.Cut(string(stack), " [")
-	if logs != "" {
-		if f, err := crashFile(logs); err == nil {
-			fmt.Fprintf(f, "=== panic (unix %d) ===\nthread: %s\nlocation: %s\nmessage: %v\nbacktrace:\n%s\n\n",
-				time.Now().Unix(), name, location, p, stack)
-			f.Sync()
-			f.Close()
-			debug.SetCrashOutput(nil, debug.CrashOptions{}) // recorded; not a second time
-		}
+	if logs == "" {
+		return false
 	}
-	panic(p)
+	f, err := crashFile(logs)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "=== panic (unix %d) ===\nthread: %s\nlocation: %s\nmessage: %v\nbacktrace:\n%s\n\n",
+		time.Now().Unix(), name, location, p, stack)
+	f.Sync()
+	return true
 }

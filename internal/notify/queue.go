@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 )
 
@@ -20,6 +21,7 @@ var jobs = sync.OnceValue(func() chan func() {
 			func() {
 				defer func() {
 					if p := recover(); p != nil {
+						applog.Report(p)
 						slog.Error("notify: delivery panicked", "panic", p)
 					}
 				}()
@@ -66,6 +68,7 @@ func semantic(d *db.DB, event string, vars map[string]string) {
 // BreakerEvent reports breaker_on or breaker_off of a platform. It does not block the caller.
 func BreakerEvent(d *db.DB, platform int64, event string) {
 	go func() {
+		defer applog.Keep()
 		var typ string
 		_ = d.Platform.Read.QueryRow("SELECT platform_type FROM platform WHERE id = ?", platform).Scan(&typ)
 		semantic(d, event, map[string]string{"platform": typ, "platform_id": strconv.FormatInt(platform, 10)})

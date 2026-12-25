@@ -9,6 +9,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/applog"
 )
 
 // keepAlive is the idle heartbeat of /api/events.
@@ -84,6 +85,7 @@ func serveSocket(w http.ResponseWriter, r *http.Request) {
 	topics := map[string]bool{}
 	go func() {
 		defer stop()
+		defer applog.Keep()
 		for {
 			kind, msg, err := c.Read(ctx)
 			if err != nil {

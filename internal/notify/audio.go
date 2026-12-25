@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/lazygophers/aidog/internal/applog"
 )
 
 const (
@@ -125,6 +127,7 @@ func Beep() {
 	argv, env := player(runtime.GOOS, "sound", "")
 	run := runPlayer
 	go func() {
+		defer applog.Keep()
 		if argv == nil {
 			if runtime.GOOS == "linux" {
 				fmt.Print("\a") // terminal bell

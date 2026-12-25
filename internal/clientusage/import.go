@@ -8,6 +8,7 @@ import (
 	"os"
 	"sync"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/db"
 )
@@ -255,6 +256,7 @@ func enabled(d *db.DB) (out []string) {
 func Refresh(d *db.DB) ImportState {
 	update(func(s *ImportState) { *s = ImportState{} })
 	go func() {
+		defer applog.Keep()
 		if err := runImport(d, enabled(d), false); err != nil {
 			slog.Warn("client usage refresh failed", "error", err)
 		}
