@@ -1,0 +1,52 @@
+{
+  "validate": [
+    {"name":"luhn","input":"4111111111111111","valid":true},
+    {"name":"luhn","input":"4111 1111 1111 1111","valid":true},
+    {"name":"luhn","input":"5500-0000-0000-0004","valid":true},
+    {"name":"luhn","input":"123456789015","valid":true},
+    {"name":"luhn","input":"1234567890123456785","valid":true},
+    {"name":"luhn","input":"4111111111111112","valid":false},
+    {"name":"luhn","input":"1234567812345678","valid":false},
+    {"name":"luhn","input":"12345678903","valid":false},
+    {"name":"luhn","input":"12345678901234567894","valid":false},
+    {"name":"luhn","input":"4111a11111111111","valid":false},
+    {"name":"luhn","input":"４111111111111111","valid":false},
+    {"name":"luhn","input":"","valid":false},
+    {"name":"iban","input":"GB82WEST12345698765432","valid":true},
+    {"name":"iban","input":"gb82west12345698765432","valid":true},
+    {"name":"iban","input":"DE89 3704 0044 0532 0130 00","valid":true},
+    {"name":"iban","input":"NO9386011117947","valid":true},
+    {"name":"iban","input":"GB82WEST12345698765433","valid":false},
+    {"name":"iban","input":"XX00NOTANIBANATALL12","valid":false},
+    {"name":"iban","input":"GB82-WEST-1234-5698-7654-32","valid":false},
+    {"name":"iban","input":"NO938601111794","valid":false},
+    {"name":"iban","input":"8282WEST12345698765432","valid":false},
+    {"name":"iban","input":"GB82WEST1234569876543é","valid":false},
+    {"name":"iban","input":"","valid":false},
+    {"name":"cn_id","input":"11010519491231002X","valid":true},
+    {"name":"cn_id","input":"11010519491231002x","valid":true},
+    {"name":"cn_id","input":"110105194912310021","valid":false},
+    {"name":"cn_id","input":"11010519491231002","valid":false},
+    {"name":"cn_id","input":"11010519491231002XX","valid":false},
+    {"name":"cn_id","input":"1101051949123100AX","valid":false},
+    {"name":"cn_id","input":"1101051949123100中","valid":false},
+    {"name":"cn_id","input":"","valid":false},
+    {"name":"","input":"anything","valid":true},
+    {"name":"no-such-validator","input":"anything","valid":false},
+    {"name":"Luhn","input":"4111111111111111","valid":false}
+  ],
+  "match": [
+    {"pattern":"value[0-9]+","text":"prefix value42","match":true},
+    {"pattern":"value[0-9]+","text":"prefix value","match":false},
+    {"pattern":"sk-[A-Za-z0-9]+","text":"key sk-abc123 end","match":true},
+    {"pattern":"[0-9]{16}","text":"card 4111111111111111","match":true},
+    {"pattern":"[0-9]{16}","text":"card 4111","match":false},
+    {"pattern":"密钥","text":"我的密钥在这","match":true}
+  ],
+  "mask": [
+    {"pattern":"(value[0-9]+)","text":"prefix value42","replacement":"$1","want":"prefix $1"},
+    {"pattern":"(value[0-9]+)","text":"prefix","replacement":"****","want":"prefix"},
+    {"pattern":"[0-9]+","text":"a1b22c333","replacement":"*","want":"a*b*c*"},
+    {"pattern":"secret","text":"secret 中文 secret","replacement":"\\0$&","want":"\\0$& 中文 \\0$&"}
+  ]
+}
