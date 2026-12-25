@@ -228,13 +228,15 @@ func run(binA, binB, mock, reqDir, allowedPath string, portA, portB, mockPort in
 	if len(logs[0]) == 0 {
 		add("proxy_log: no rows recorded (check the harness, nothing to compare)")
 	}
+	for i, s := range sides {
+		for j := range logs[i] {
+			logs[i][j] = normJSON(maskAll(harness.Clone(logs[i][j]), logRe), s.k)
+		}
+		normRows(logs[i])
+	}
 	for i := 0; i < len(logs[0]) && i < len(logs[1]); i++ {
 		var ds []string
-		a1 := maskAll(harness.Clone(logs[0][i]), logRe)
-		b1 := maskAll(harness.Clone(logs[1][i]), logRe)
-		a1 = normJSON(a1, sides[0].k)
-		b1 = normJSON(b1, sides[1].k)
-		harness.Diff("$", a1, b1, &ds)
+		harness.Diff("$", logs[0][i], logs[1][i], &ds)
 		for _, d := range ds {
 			add("proxy_log row %d: %s", i, d)
 		}
@@ -302,6 +304,34 @@ func normJSON(v any, k *harness.Kernel) any {
 	var o any
 	_ = json.Unmarshal(normText(b, k), &o)
 	return o
+}
+
+// The fake upstream (mock_upstream.mjs) sends the wall clock as its date header.
+var dateRe = regexp.MustCompile(`"date":"[^"]*"`)
+
+// normRows rewrites proxy_log rows in place. JSON kept inside string columns (headers, bodies,
+// SSE data lines) is re-encoded with sorted keys: field order and escaping are allowed
+// differences (ADR 0018 item 7). Rows are then put in content order: the requests run back to
+// back, so created_at ties and proxy_log_list may return them either way round.
+func normRows(rows []any) {
+	key := func(v any) string {
+		m, _ := v.(map[string]any)
+		b, _ := json.Marshal([]any{m["request_url"], m["request_body"], m["status_code"], m["request_headers"]})
+		return string(b)
+	}
+	for _, row := range rows {
+		m, _ := row.(map[string]any)
+		for c, v := range m {
+			if s, ok := v.(string); ok {
+				s = canon(s)
+				if strings.HasSuffix(c, "_headers") {
+					s = dateRe.ReplaceAllString(s, `"date":"*"`)
+				}
+				m[c] = s
+			}
+		}
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return key(rows[i]) < key(rows[j]) })
 }
 
 func cmpBody(a, b []byte, re []*regexp.Regexp) []string {
