@@ -63,5 +63,12 @@
   "mask": [
     "$.created_at",
     "$.updated_at"
-  ]
+  ],
+  "go_diff": [
+    {
+      "path": "$.is_plugin",
+      "value": true
+    }
+  ],
+  "go_why": "ADR 0018 日期改写拆包"
 }

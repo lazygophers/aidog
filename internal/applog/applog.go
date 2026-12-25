@@ -1,7 +1,5 @@
-// Package applog is the desktop's log file and crash record, as aidog_db/src/logging.rs writes them.
-//
-// shortcut: Go has no tracing spans, so the trailing trace id is new on every line;
-// carry one in a context when a request's lines must be found together.
+// Package applog is the log file and crash record of the desktop and the headless kernel, as
+// aidog_db/src/logging.rs writes them.
 package applog
 
 import (
@@ -19,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -35,7 +34,7 @@ const CrashFile = "crash.txt"
 // Init makes slog (and so the log package) write to the console and, when enabled, to <dir>/logs,
 // after dropping expired files. The returned function closes the file.
 func Init(dir string, s Settings) func() error {
-	h, done := newHandler(dir, s, os.Stderr, time.Now)
+	h, done := newHandler(dir, s, os.Stdout, time.Now)
 	slog.SetDefault(slog.New(h))
 	Cleanup(dir, s.RetentionHours)
 	slog.Info("logging initialized", "file", s.FileEnabled, "retention_hours", s.RetentionHours)
@@ -54,16 +53,12 @@ type sink struct {
 
 type handler struct {
 	*sink
-	level slog.Level
-	attrs []slog.Attr
-	group string
+	toConsole, toFile filter
+	attrs             []slog.Attr
+	group             string
 }
 
 func newHandler(dir string, s Settings, console io.Writer, now func() time.Time) (slog.Handler, func() error) {
-	level := s.Level
-	if v := os.Getenv("RUST_LOG"); v != "" {
-		level = v
-	}
 	k := &sink{console: console, now: now, keep: int(s.RetentionHours)}
 	if k.keep == 0 {
 		k.keep = 72
@@ -75,13 +70,8 @@ func newHandler(dir string, s Settings, console io.Writer, now func() time.Time)
 			k.dir = ""
 		}
 	}
-	levels := map[string]slog.Level{"trace": slog.LevelDebug - 4, "debug": slog.LevelDebug, "info": slog.LevelInfo,
-		"warn": slog.LevelWarn, "error": slog.LevelError}
-	l, ok := levels[strings.ToLower(level)]
-	if !ok {
-		l = slog.LevelInfo
-	}
-	return &handler{sink: k, level: l}, func() error {
+	toConsole, toFile := filters(s.Level)
+	return &handler{sink: k, toConsole: toConsole, toFile: toFile}, func() error {
 		k.mu.Lock()
 		defer k.mu.Unlock()
 		if k.file == nil {
@@ -93,7 +83,9 @@ func newHandler(dir string, s Settings, console io.Writer, now func() time.Time)
 	}
 }
 
-func (h *handler) Enabled(_ context.Context, l slog.Level) bool { return l >= h.level }
+func (h *handler) Enabled(_ context.Context, l slog.Level) bool {
+	return l >= min(h.toConsole.lowest(), h.toFile.lowest())
+}
 
 func (h *handler) WithAttrs(a []slog.Attr) slog.Handler {
 	c := *h
@@ -123,9 +115,11 @@ func (h *handler) Handle(_ context.Context, r slog.Record) error {
 	}
 	var extra strings.Builder
 	add := func(a slog.Attr) bool {
-		if a.Key == "target" {
+		switch a.Key {
+		case "target":
 			target = a.Value.String()
-		} else {
+		case "trace_id": // the last field of the line already is the id
+		default:
 			fmt.Fprintf(&extra, "%s=%s ", a.Key, a.Value)
 		}
 		return true
@@ -137,6 +131,10 @@ func (h *handler) Handle(_ context.Context, r slog.Record) error {
 		a.Key = h.group + a.Key
 		return add(a)
 	})
+	toConsole, toFile := h.toConsole.enabled(target, r.Level), h.toFile.enabled(target, r.Level)
+	if !toConsole && !toFile {
+		return nil
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.now()
@@ -153,9 +151,12 @@ func (h *handler) Handle(_ context.Context, r slog.Record) error {
 		level, color = "WARN", 33
 	}
 	loc := fmt.Sprintf("%s:%d %s", file, line, target)
-	msg, id := r.Message+" "+extra.String(), traceID()
-	_, err := fmt.Fprintf(h.console, "\x1b[90m%s\x1b[0m \x1b[%dm%-5s\x1b[0m \x1b[35m%s\x1b[0m %s\x1b[36m%s\x1b[0m\n", stamp, color, level, loc, msg, id)
-	if h.dir == "" {
+	msg, id := r.Message+" "+extra.String(), currentID()
+	var err error
+	if toConsole {
+		_, err = fmt.Fprintf(h.console, "\x1b[90m%s\x1b[0m \x1b[%dm%-5s\x1b[0m \x1b[35m%s\x1b[0m %s\x1b[36m%s\x1b[0m\n", stamp, color, level, loc, msg, id)
+	}
+	if h.dir == "" || !toFile {
 		return err
 	}
 	f, err := h.hourly(now)
@@ -238,6 +239,7 @@ func CrashOutput(logs string) (done func(), err error) {
 		return func() {}, err
 	}
 	defer f.Close() // the runtime keeps its own descriptor
+	crashDir.Store(logs)
 	return func() {
 		debug.SetCrashOutput(nil, debug.CrashOptions{})
 		path := filepath.Join(logs, CrashFile)
@@ -247,19 +249,56 @@ func CrashOutput(logs string) (done func(), err error) {
 	}, debug.SetCrashOutput(f, debug.CrashOptions{})
 }
 
+// crashDir is the directory CrashOutput was given, for Recover("") and Task.
+var crashDir atomic.Value
+
 // Recover is deferred at the top of a goroutine: it records the panic in the Rust format and lets
-// it go on, so that the process still dies.
+// it go on, so that the process still dies. An empty logs is the directory of CrashOutput.
 func Recover(logs string) {
-	p := recover()
-	if p == nil {
-		return
+	if p := recover(); p != nil {
+		record(logs, p)
 	}
-	location := "<unknown>"
+}
+
+// Task is `defer applog.Task()()` at the top of a background goroutine: one trace id for its lines
+// and the crash record of Recover.
+func Task() func() {
+	restore := Bind("")
+	return func() {
+		defer restore()
+		if p := recover(); p != nil {
+			record("", p)
+		}
+	}
+}
+
+// Go runs f on a goroutine under a child of the caller's trace id (Rust spawn_traced), or a new
+// one, and records its panic.
+func Go(f func()) {
+	id := traceID()
+	if parent, ok := traces.Load(goroutine()); ok {
+		id = parent.(string) + "." + id
+	}
+	go func() {
+		defer Recover("")
+		defer Bind(id)()
+		f()
+	}()
+}
+
+// record writes the crash record and panics again with p.
+func record(logs string, p any) {
+	if logs == "" {
+		logs, _ = crashDir.Load().(string)
+	}
+	location, panicking := "<unknown>", false
 	pcs := make([]uintptr, 32)
-	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(1, pcs)])
 	for {
 		f, more := frames.Next()
-		if !strings.HasPrefix(f.Function, "runtime.") {
+		if strings.HasPrefix(f.Function, "runtime.") {
+			panicking = true
+		} else if panicking {
 			location = fmt.Sprintf("%s:%d", source(f.File), f.Line)
 			break
 		}
@@ -268,13 +307,15 @@ func Recover(logs string) {
 		}
 	}
 	stack := debug.Stack()
-	goroutine, _, _ := strings.Cut(string(stack), " [")
-	if f, err := crashFile(logs); err == nil {
-		fmt.Fprintf(f, "=== panic (unix %d) ===\nthread: %s\nlocation: %s\nmessage: %v\nbacktrace:\n%s\n\n",
-			time.Now().Unix(), goroutine, location, p, stack)
-		f.Sync()
-		f.Close()
-		debug.SetCrashOutput(nil, debug.CrashOptions{}) // recorded; not a second time
+	name, _, _ := strings.Cut(string(stack), " [")
+	if logs != "" {
+		if f, err := crashFile(logs); err == nil {
+			fmt.Fprintf(f, "=== panic (unix %d) ===\nthread: %s\nlocation: %s\nmessage: %v\nbacktrace:\n%s\n\n",
+				time.Now().Unix(), name, location, p, stack)
+			f.Sync()
+			f.Close()
+			debug.SetCrashOutput(nil, debug.CrashOptions{}) // recorded; not a second time
+		}
 	}
 	panic(p)
 }

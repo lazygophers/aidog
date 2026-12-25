@@ -16,6 +16,7 @@ import (
 func initLogging(d *db.DB, dir string) func() error {
 	migrateLogSettings(d, dir)
 	s := rest.AppLog(d)
+	applog.Dev = rest.Version == "dev"
 	return applog.Init(dir, applog.Settings{FileEnabled: s.FileEnabled, Level: s.Level, RetentionHours: s.RetentionHours})
 }
 

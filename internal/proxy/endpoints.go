@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
@@ -18,6 +19,7 @@ import (
 const healthBody = `{"service":"aidog","ok":true}`
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	defer applog.Bind("")() // one trace id for the request's log lines
 	get := r.Method == http.MethodGet || r.Method == http.MethodHead
 	// The management interface comes before group resolution; absolute-form requests are proxied.
 	if !r.URL.IsAbs() && mgmt.Matches(r.URL.EscapedPath()) {

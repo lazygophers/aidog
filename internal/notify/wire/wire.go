@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/backup"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/clientusage"
@@ -25,6 +26,6 @@ func Start(ctx context.Context, d *db.DB, version string) {
 	router.BreakerEvent, billing.AfterPlan = notify.BreakerEvent, notify.Forecast
 	quota.Install()
 	backup.Version = version
-	go backup.Run(ctx, d)
+	applog.Go(func() { backup.Run(ctx, d) })
 	clientusage.Start(ctx, d)
 }

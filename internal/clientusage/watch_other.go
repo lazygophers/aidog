@@ -9,6 +9,8 @@ import (
 	"sync"
 
 	"github.com/fsnotify/fsnotify"
+
+	"github.com/lazygophers/aidog/internal/applog"
 )
 
 // A removed directory takes its inotify / ReadDirectoryChangesW watch with it.
@@ -30,7 +32,7 @@ func watchRoot(dir string) (func(), error) {
 			return nil, err
 		}
 		notifier.w = w
-		go consume(w)
+		applog.Go(func() { consume(w) })
 	}
 	if err := addTree(dir, false); err != nil {
 		return nil, err

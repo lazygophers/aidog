@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
@@ -248,6 +249,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		RequestHeaders:    requestHeaders(r, c.customHeaders),
 		RequestURL:        requestURL(r),
 	}
+	defer applog.Bind(c.log.ID)() // as Rust: the lines carry proxy_log.id
 	if isHello(path) {
 		c.hello()
 		return

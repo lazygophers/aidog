@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 )
 
@@ -73,6 +74,7 @@ func New(d *db.DB) *Writer { return newWriter(d, queueCap, queueBudget) }
 func newWriter(d *db.DB, size int, budget int64) *Writer {
 	w := &Writer{d: d, ch: make(chan msg, size), budget: budget, done: make(chan struct{}), open: map[string]uint{}, seen: map[string]bool{}}
 	go func() {
+		defer applog.Task()()
 		defer close(w.done)
 		for m := range w.ch {
 			w.queued.Add(-m.size)

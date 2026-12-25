@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 )
 
@@ -206,6 +207,7 @@ func pause(ctx context.Context, wait time.Duration) bool {
 // Start runs the startup import, the file watcher and the periodic align until ctx ends.
 func Start(ctx context.Context, d *db.DB) {
 	go func() {
+		defer applog.Task()()
 		if err := runImport(d, enabled(d), true); err != nil {
 			slog.Warn("client usage startup import failed", "error", err)
 		}
@@ -227,6 +229,7 @@ func Start(ctx context.Context, d *db.DB) {
 		}
 	}()
 	go func() {
+		defer applog.Task()()
 		for pause(ctx, alignInterval) {
 			if AlignOnce(d) > 0 {
 				appctx.Emit(updatedEvent, nil)

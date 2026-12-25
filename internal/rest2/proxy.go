@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/logquery"
 )
 
@@ -47,6 +48,7 @@ func (l *Listener) Start(port uint16, lan bool) error {
 	l.lis = lis
 	logquery.MarkStarted(int(port))
 	go func() {
+		defer applog.Task()()
 		if err := l.Server.Serve(lis); !errors.Is(err, net.ErrClosed) && !errors.Is(err, http.ErrServerClosed) {
 			l.Failed <- err
 		}

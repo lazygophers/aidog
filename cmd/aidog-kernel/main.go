@@ -19,6 +19,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/aitools"
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/kernel"
@@ -54,17 +55,28 @@ func main() {
 	if done {
 		os.Exit(code)
 	}
+	os.Exit(serve(opts))
+}
+
+// serve runs the kernel; unlike main it returns, so the crash record is closed before the exit.
+func serve(opts options) int {
+	if home := os.Getenv("HOME"); home != "" {
+		defer installCrash(home)()
+	}
+	defer applog.Recover("")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	appctx.Install(headless{})
 	rest.Version = version
 	switch err := run(ctx, opts); {
 	case errors.Is(err, errRestart):
-		os.Exit(kernel.RestartExitCode)
+		return kernel.RestartExitCode
 	case err != nil:
 		fmt.Fprintln(os.Stderr, "aidog-kernel: fatal:", err)
-		os.Exit(1)
+		slog.Error("kernel: fatal", "error", err)
+		return 1
 	}
+	return 0
 }
 
 // errRestart ends run after a confirmed update, so that everything is closed before the exit.
@@ -146,17 +158,19 @@ func run(ctx context.Context, opts options) error {
 	if err := d.Migrate(); err != nil {
 		return err
 	}
+	defer initLogging(d, dir)()
+	slog.Info("aidog kernel starting", "version", version, "ui", opts.ui, "data_dir", dir)
 	if err := platform.Seed(d); err != nil {
 		slog.Warn("registry seed", "error", err)
 	}
 	// Expired redaction originals are dropped hourly, first pass at start (Rust run_redaction_cleanup).
-	go func() {
+	applog.Go(func() {
 		for t := time.NewTicker(time.Hour); ; <-t.C {
 			if _, err := d.RedactionCleanup(time.Now().Unix()); err != nil {
 				slog.Warn("failed to clean up expired redaction records", "error", err)
 			}
 		}
-	}()
+	})
 	plugins := plugin.New(d)
 	logquery.BeforeRetention = func() {
 		if _, err := plugins.CleanupRetired(time.Now().Unix()); err != nil {
@@ -166,17 +180,17 @@ func run(ctx context.Context, opts options) error {
 	if err := errors.Join(plugins.InstallBuiltinMiddleware(), plugins.LoadHooks()); err != nil {
 		return fmt.Errorf("built-in middleware plugins: %w", err)
 	}
-	go func() { _ = plugins.InstallBuiltin(); plugins.StartupTasks() }()
+	applog.Go(func() { _ = plugins.InstallBuiltin(); plugins.StartupTasks() })
 	// Settings files and scripts follow this version from the start (Rust try_sync_settings).
-	go func() {
+	applog.Go(func() {
 		extconf.TrySync(d)
 		aitools.EnsureCodingDefaults(d)
-	}()
-	go func() {
+	})
+	applog.Go(func() {
 		if _, err := aitools.SyncRecommended(d, proxy.SystemClient(d), aitools.RecommendedBases); err != nil {
 			slog.Warn("mcp recommended prefetch", "error", err)
 		}
-	}()
+	})
 	if err := proxylog.SweepIncomplete(d); err != nil {
 		slog.Warn("sweep interrupted requests", "error", err)
 	}
@@ -184,7 +198,7 @@ func run(ctx context.Context, opts options) error {
 	if err != nil {
 		return err
 	}
-	go logquery.Run(ctx, d)
+	applog.Go(func() { logquery.Run(ctx, d) })
 	wire.Start(ctx, d, version)
 	// --ui needs the management API: with the switch off the UI could only answer "disabled".
 	if opts.ui && !mgmt.LoadKernelSettings(d).APIEnabled {
@@ -235,6 +249,7 @@ func run(ctx context.Context, opts options) error {
 			_ = server.Close()
 		}
 	}
+	slog.Info("kernel: shutdown signal received, exiting")
 	if restarting.Load() {
 		return errRestart
 	}

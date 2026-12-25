@@ -21,5 +21,13 @@
       "passthrough",
       "zhipu"
     ]
-  }
+  },
+  "go_diff": [
+    {
+      "path": "$",
+      "insert": 8,
+      "value": "mw-date-rewrite"
+    }
+  ],
+  "go_why": "ADR 0018 日期改写拆包"
 }

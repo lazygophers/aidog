@@ -4,6 +4,11 @@
 // Case file: {"command": "...", "args": {...}, "expect": {"status": 200, "body": ...}, "mask": ["$.a[*].created_at"]}
 // mask paths ($ root, .key, [*] every array element) are replaced by a placeholder on both sides
 // before comparing; use them for timestamps and generated ids.
+//
+// Allowed differences of the Go kernel (ADR 0018) are written in the case and applied only with
+// -impl go: "go_diff": [{"path": "$.a[0].b", "value": true}, {"path": "$.ids", "insert": 2, "value": "x"}]
+// with the reason in "go_why". A patch sets the value at path, or inserts it into the array at path;
+// numeric indexes only, no [*].
 package main
 
 import (
@@ -13,7 +18,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/lazygophers/aidog/tools/parity/internal/harness"
@@ -29,7 +36,65 @@ type Case struct {
 	Args    any      `json:"args"`
 	Expect  *Expect  `json:"expect,omitempty"`
 	Mask    []string `json:"mask,omitempty"`
+	GoDiff  []Patch  `json:"go_diff,omitempty"`
+	GoWhy   string   `json:"go_why,omitempty"`
 }
+
+type Patch struct {
+	Path   string `json:"path"`
+	Insert *int   `json:"insert,omitempty"`
+	Value  any    `json:"value"`
+}
+
+var pathStep = regexp.MustCompile(`\.([^.\[\]]+)|\[(\d+)\]`)
+
+// forGo returns c with its go_diff applied to a copy of the expected body.
+func forGo(c Case) (Case, error) {
+	if len(c.GoDiff) == 0 {
+		return c, nil
+	}
+	body := harness.Clone(c.Expect.Body)
+	for _, p := range c.GoDiff {
+		var err error
+		if body, err = patch(body, pathStep.FindAllStringSubmatch(p.Path, -1), p); err != nil {
+			return c, fmt.Errorf("go_diff %s: %w", p.Path, err)
+		}
+	}
+	c.Expect = &Expect{Status: c.Expect.Status, Body: body}
+	return c, nil
+}
+
+func patch(v any, steps [][]string, p Patch) (any, error) {
+	if len(steps) == 0 {
+		if p.Insert == nil {
+			return p.Value, nil
+		}
+		a, ok := v.([]any)
+		if !ok || *p.Insert < 0 || *p.Insert > len(a) {
+			return nil, fmt.Errorf("cannot insert at %d", *p.Insert)
+		}
+		return slices.Insert(a, *p.Insert, p.Value), nil
+	}
+	var err error
+	if key := steps[0][1]; key != "" {
+		m, ok := v.(map[string]any)
+		if _, found := m[key]; !ok || !found {
+			return nil, fmt.Errorf("no key %s", key)
+		}
+		m[key], err = patch(m[key], steps[1:], p)
+		return m, err
+	}
+	a, ok := v.([]any)
+	i, _ := strconv.Atoi(steps[0][2])
+	if !ok || i >= len(a) {
+		return nil, fmt.Errorf("no element %d", i)
+	}
+	a[i], err = patch(a[i], steps[1:], p)
+	return a, err
+}
+
+// impl is the -impl flag.
+var impl string
 
 func main() {
 	dir := flag.String("cases", "", "testdata/rpc-cases")
@@ -40,6 +105,7 @@ func main() {
 	mockPort := flag.Int("mock-port", 18971, "fake upstream port with -bin")
 	record := flag.Bool("record", false, "fill expect (and time-like mask paths) from the target instead of comparing")
 	only := flag.String("only", "", "only this command")
+	flag.StringVar(&impl, "impl", "rust", "kernel under test: rust, or go (applies go_diff)")
 	flag.Parse()
 	code, err := run(*dir, *base, *bin, *mock, *port, *mockPort, *record, *only)
 	if err != nil {
@@ -112,6 +178,11 @@ func run(dir, base, bin, mock string, port, mockPort int, record bool, only stri
 		if c.Expect == nil {
 			return 0, fmt.Errorf("%s has no expect (run with -record)", f)
 		}
+		if impl == "go" {
+			if c, err = forGo(c); err != nil {
+				return 0, fmt.Errorf("%s: %w", f, err)
+			}
+		}
 		diffs := compare(c, st, got)
 		if len(diffs) == 0 {
 			pass++
@@ -180,4 +251,3 @@ func compare(c Case, status int, got any) []string {
 	harness.Diff("$", want, got, &diffs)
 	return diffs
 }
-

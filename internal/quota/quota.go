@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/platform"
@@ -296,7 +297,9 @@ func seedPlan(d *db.DB, p *platform.Platform) {
 
 // Install connects calibration to billing and to the scheduler.
 func Install() {
-	billing.AfterSettle = func(d *db.DB, platform int64, baseURL, apiKey string) { go afterSettle(d, platform, baseURL, apiKey) }
+	billing.AfterSettle = func(d *db.DB, platform int64, baseURL, apiKey string) {
+		applog.Go(func() { afterSettle(d, platform, baseURL, apiKey) })
+	}
 	router.QuotaExhausted = func(d *db.DB, id, until int64) {
 		if p := stored(d, uint64(id)); p != nil {
 			refreshAt(d, id, p.BaseURL, p.APIKey, until)

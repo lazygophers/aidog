@@ -138,10 +138,10 @@ func run(uiDir string) error {
 		} else {
 			go s.showMain()
 		}
-		go s.links(ctx, links)
+		applog.Go(func() { s.links(ctx, links) })
 		go backend.ReportStartError() // a notification needs the running loop
-		go s.redraw(ctx)
-		go backend.RunUpdateChecks(ctx)
+		applog.Go(func() { s.redraw(ctx) })
+		applog.Go(func() { backend.RunUpdateChecks(ctx) })
 	})
 	return mygo.App.Run()
 }

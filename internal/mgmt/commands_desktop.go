@@ -12,6 +12,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/aitools"
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/importexport"
 	"github.com/lazygophers/aidog/internal/platform"
@@ -21,6 +22,7 @@ import (
 // shows a login page there) and no secret masking or restoring, as Tauri IPC. It returns the JSON
 // of the result, or of the reject value when ok is false.
 func (s *Server) Invoke(name string, body []byte) (ok bool, reply []byte) {
+	defer applog.Bind("")()
 	fail := func(v any) (bool, []byte) {
 		b, _ := encode(v)
 		return false, b

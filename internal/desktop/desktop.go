@@ -20,6 +20,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/aitools"
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/desktop/autostart"
 	"github.com/lazygophers/aidog/internal/extconf"
@@ -209,6 +210,7 @@ func Start(ctx context.Context, o Options) (*Backend, error) {
 	}
 	uistate.Migrate(d, uistate.DefaultRoots())
 	go func() {
+		defer applog.Task()()
 		if _, err := d.MigrateAutoVacuum(); err != nil {
 			slog.Warn("db auto_vacuum migration failed on startup, will retry next launch", "error", err)
 		}
@@ -217,6 +219,7 @@ func Start(ctx context.Context, o Options) (*Backend, error) {
 		slog.Warn("sweep interrupted requests", "error", err)
 	}
 	go func() {
+		defer applog.Task()()
 		for t := time.NewTicker(time.Hour); ; {
 			if _, err := d.RedactionCleanup(time.Now().Unix()); err != nil {
 				slog.Warn("failed to clean up expired redaction records", "error", err)
@@ -258,7 +261,7 @@ func Start(ctx context.Context, o Options) (*Backend, error) {
 	if err != nil {
 		return nil, err
 	}
-	go logquery.Run(ctx, d)
+	applog.Go(func() { logquery.Run(ctx, d) })
 	wire.Start(ctx, d, o.Version)
 
 	gateway := proxy.New(d)
@@ -281,8 +284,8 @@ func Start(ctx context.Context, o Options) (*Backend, error) {
 	}
 	// After the listener: both are background work that may reach the network.
 	if !o.Offline {
-		go quota.ColdStart(d)
-		go syncLogos(ctx, d, dir)
+		applog.Go(func() { quota.ColdStart(d) })
+		applog.Go(func() { syncLogos(ctx, d, dir) })
 	}
 	return b, nil
 }
@@ -416,6 +419,7 @@ func (b *Backend) Close() {
 func Forward(ctx context.Context, sink func(event, payload string)) {
 	ch, cancel := appctx.Subscribe()
 	go func() {
+		defer applog.Task()()
 		defer cancel()
 		for {
 			select {
