@@ -47,6 +47,18 @@ release-debug: node_modules/.yarn-state.yml ## Build installer with debug symbol
 	yarn tauri build --debug
 	@printf "$(GREEN)✔ Bundles → $(TAURI_DIR)/target/debug/bundle/$(RESET)\n"
 
+##@ Go
+
+# VERSION defaults to .version; GO_TAGS=oss_only ships the oss presets only (what CI releases).
+GO_OUT ?= $(CURDIR)/.tmp/go-bin
+
+.PHONY: go-kernel go-desktop
+go-kernel: ## Build the Go headless kernel → $(GO_OUT)/aidog-kernel
+	sh scripts/go-build.sh ./cmd/aidog-kernel "$(GO_OUT)/aidog-kernel"
+
+go-desktop: ## Build the Go desktop binary (not packaged) → $(GO_OUT)/aidog
+	sh scripts/go-build.sh ./cmd/aidog "$(GO_OUT)/aidog"
+
 ##@ Maintenance
 
 .PHONY: check

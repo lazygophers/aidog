@@ -1,0 +1,151 @@
+name: release-go
+
+# DRAFT of the Go kernel release; release.yml still releases the Rust build.
+# Manual only: on a tag push these jobs would overwrite the Rust kernel assets of the same release.
+# At cutover: move the trigger to "push: tags: [v*]" and drop the Rust kernel jobs.
+# publish=false (default) builds and signs, and leaves the GitHub Release untouched.
+# Secrets: TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the desktop updater key);
+# GITHUB_TOKEN. The public key is compiled into the kernel.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Upload to the existing release v<.version> and overwrite its kernel entries"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Linux deps (OpenSSL headers)
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - run: go vet ./cmd/... ./internal/... ./tools/...
+      - run: go test ./...
+
+  kernel-release:
+    needs: [gates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Native builds only (cgo): one runner per architecture.
+          - platform: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            exe: ""
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            exe: ""
+          - platform: macos-15-intel
+            target: x86_64-apple-darwin
+            exe: ""
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc # asset name kept from the Rust release; built with mingw
+            exe: ".exe"
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Linux deps (OpenSSL headers)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Windows deps (MSYS2 mingw64 gcc + OpenSSL)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          release: false # the preinstalled C:\msys64, where third_party/go-sqlite3 looks for OpenSSL
+          update: true
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-openssl
+      - name: Windows PATH (mingw64 gcc first)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: echo "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build kernel (version from .version, oss presets only, as the Rust CI release)
+        shell: bash
+        env:
+          GO_TAGS: oss_only
+        run: sh scripts/go-build.sh ./cmd/aidog-kernel "kernel-dist/aidog-kernel-${{ matrix.target }}${{ matrix.exe }}"
+      - name: Sign kernel binary (trusted comment binds the version)
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          V=$(tr -d '[:space:]' < .version)
+          npx --yes @tauri-apps/cli@2.12.4 signer sign --app-version "$V" "kernel-dist/aidog-kernel-${{ matrix.target }}${{ matrix.exe }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ matrix.target }}
+          path: kernel-dist/*
+          if-no-files-found: error
+
+  # Needs the desktop release v<.version> with its latest.json (desktop packaging is not in this file yet).
+  kernel-manifest:
+    needs: [kernel-release]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read version
+        id: v
+        run: echo "version=$(tr -d '[:space:]' < .version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kernel-*
+          merge-multiple: true
+          path: kernel-dist
+      - name: Download desktop latest.json
+        run: gh release download "v${{ steps.v.outputs.version }}" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir .
+      - name: Merge kernel platforms into latest.json
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          node <<'EOF'
+          const fs = require("fs");
+          const repo = process.env.GITHUB_REPOSITORY;
+          const v = process.env.VERSION;
+          const manifest = JSON.parse(fs.readFileSync("latest.json", "utf8"));
+          if (manifest.version !== v) {
+            throw new Error(`latest.json version ${manifest.version} != .version ${v}`);
+          }
+          // Keys are what the kernel asks for (OS-ARCH-kernel, macOS is "macos" in Rust and Go).
+          const targets = [
+            ["aarch64-apple-darwin", "macos-aarch64-kernel", ""],
+            ["x86_64-apple-darwin", "macos-x86_64-kernel", ""],
+            ["x86_64-unknown-linux-gnu", "linux-x86_64-kernel", ""],
+            ["x86_64-pc-windows-msvc", "windows-x86_64-kernel", ".exe"],
+          ];
+          for (const [t, key, ext] of targets) {
+            const signature = fs.readFileSync(`kernel-dist/aidog-kernel-${t}${ext}.sig`, "utf8").trim();
+            manifest.platforms[key] = {
+              signature,
+              url: `https://github.com/${repo}/releases/download/v${v}/aidog-kernel-${t}${ext}`,
+            };
+          }
+          fs.writeFileSync("latest.json", JSON.stringify(manifest, null, 2) + "\n");
+          EOF
+      - name: Upload kernel assets + updated latest.json
+        run: gh release upload "v${{ steps.v.outputs.version }}" kernel-dist/* latest.json --clobber --repo "$GITHUB_REPOSITORY"
