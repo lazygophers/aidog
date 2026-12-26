@@ -2,7 +2,8 @@ PRODUCT_NAME := aidog
 APP_NAME     := AiDog
 TAURI_DIR    := src-tauri
 INSTALL_DIR  := /Applications
-APP_BUNDLE   := $(TAURI_DIR)/target/release/bundle/macos/$(APP_NAME).app
+GO_BUNDLE    ?= $(CURDIR)/.tmp/go-bundle
+APP_BUNDLE   := $(GO_BUNDLE)/$(APP_NAME).app
 INSTALLED    := $(INSTALL_DIR)/$(APP_NAME).app
 
 BOLD  := \033[1m
@@ -17,7 +18,7 @@ export TAURI_SIGNING_PRIVATE_KEY
 # 前端依赖栈: 缺 node/cargo/yarn 给出安装提示; package.json / yarn.lock 比 node_modules 新则按 lockfile 重装
 node_modules/.yarn-state.yml: package.json yarn.lock
 	@command -v node >/dev/null || { printf "$(BOLD)❌ 缺 node: 安装 Node.js (https://nodejs.org 或 mise/nvm)$(RESET)\n"; exit 1; }
-	@command -v cargo >/dev/null || { printf "$(BOLD)❌ 缺 cargo: 安装 Rust (https://rustup.rs)$(RESET)\n"; exit 1; }
+	@command -v go >/dev/null || { printf "$(BOLD)❌ 缺 go: 安装 Go (https://go.dev/dl)$(RESET)\n"; exit 1; }
 	@command -v yarn >/dev/null || corepack enable >/dev/null 2>&1 || { printf "$(BOLD)❌ 缺 yarn: 执行 corepack enable (或 npm i -g corepack)$(RESET)\n"; exit 1; }
 	@printf "$(CYAN)▶ 安装前端依赖 (yarn install --immutable)…$(RESET)\n"
 	yarn install --immutable
@@ -36,16 +37,18 @@ build: node_modules/.yarn-state.yml ## Build frontend (tsc && vite build)
 	yarn build
 
 .PHONY: release
-release: node_modules/.yarn-state.yml ## Build local installer for current platform → $(TAURI_DIR)/target/release/bundle/
+release: node_modules/.yarn-state.yml ## Build the macOS release files (.app, .dmg, updater tarball) → $(GO_BUNDLE)/
 	@printf "$(GREEN)▶ Building release installer ($(PRODUCT_NAME))...$(RESET)\n"
-	yarn tauri build
-	@printf "$(GREEN)✔ Bundles → $(TAURI_DIR)/target/release/bundle/$(RESET)\n"
+	yarn build
+	sh cmd/aidog/bundle.sh "$(GO_BUNDLE)"
+	@printf "$(GREEN)✔ Bundles → $(GO_BUNDLE)/$(RESET)\n"
 
 .PHONY: release-debug
-release-debug: node_modules/.yarn-state.yml ## Build installer with debug symbols (faster, larger)
+release-debug: node_modules/.yarn-state.yml ## Build the release files with debug symbols (larger)
 	@printf "$(GREEN)▶ Building debug installer ($(PRODUCT_NAME))...$(RESET)\n"
-	yarn tauri build --debug
-	@printf "$(GREEN)✔ Bundles → $(TAURI_DIR)/target/debug/bundle/$(RESET)\n"
+	yarn build
+	GO_DEBUG=1 sh cmd/aidog/bundle.sh "$(GO_BUNDLE)"
+	@printf "$(GREEN)✔ Bundles → $(GO_BUNDLE)/$(RESET)\n"
 
 ##@ Go
 
@@ -119,8 +122,9 @@ version-check: ## Verify manifests match .version
 .PHONY: install
 install: node_modules/.yarn-state.yml ## Release build + 安装 AiDog.app 到 /Applications (自动 kill 运行中实例)
 	@printf "$(GREEN)▶ Building release installer ($(PRODUCT_NAME))…$(RESET)\n"
-# 本地安装用 thin LTO + 16 codegen units 提速；Cargo.toml 的 fat LTO / 单 unit 仅留给 CI 发布包与 make release
-	CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 yarn tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+	yarn build
+# 本地安装不签更新包：清空签名私钥
+	TAURI_SIGNING_PRIVATE_KEY= sh cmd/aidog/bundle.sh "$(GO_BUNDLE)"
 	@test -d "$(APP_BUNDLE)" || { printf "$(BOLD)❌ build 产物缺失: $(APP_BUNDLE)$(RESET)\n"; exit 1; }
 	@printf "$(GREEN)▶ 安装 → $(INSTALLED)$(RESET)\n"
 	@rm -rf "$(INSTALLED)"

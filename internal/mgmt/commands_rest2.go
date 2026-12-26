@@ -1,6 +1,8 @@
 package mgmt
 
 import (
+	"log/slog"
+
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/extconf"
@@ -26,7 +28,10 @@ func startProxy(d *db.DB, port uint16) error {
 	if err := rest2.Gateway.Start(port, s.BindLan); err != nil {
 		return &Error{500, map[string]any{"kind": "other", "port": port, "message": err.Error()}}
 	}
-	extconf.TrySync(d)
+	// The group settings follow the port just opened, not the stored one.
+	if _, err := extconf.Sync(d, int(port)); err != nil {
+		slog.Warn("sync group settings failed", "error", err)
+	}
 	appctx.Emit("tray-refresh", nil)
 	return nil
 }

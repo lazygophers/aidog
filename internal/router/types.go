@@ -105,6 +105,9 @@ type Mapping struct {
 	Source     string `json:"source_model"`
 	Target     string `json:"target_model"`
 	PlatformID int64  `json:"target_platform_id"`
+	// 0 inherits the group's timeout.
+	RequestTimeout int64 `json:"request_timeout_secs"`
+	ConnectTimeout int64 `json:"connect_timeout_secs"`
 }
 
 // Group is the part of a group row routing needs.

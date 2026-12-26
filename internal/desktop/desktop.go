@@ -398,9 +398,13 @@ func (b *Backend) ToggleProxy() {
 		if err != nil {
 			s = rest.ProxySettings{Port: 9890}
 		}
-		if err := rest2.Gateway.Start(cmp.Or(s.Port, b.port), s.BindLan); err != nil {
+		port := cmp.Or(s.Port, b.port)
+		if err := rest2.Gateway.Start(port, s.BindLan); err != nil {
 			slog.Error("menubar: proxy start failed", "error", err)
 			b.Notices.ProxyStartFailed(s.Port, err)
+		} else if _, err := extconf.Sync(b.db, int(port)); err != nil {
+			// proxy_start syncs the group settings to the port it opened; the menubar toggle goes through it.
+			slog.Warn("sync group settings failed", "error", err)
 		}
 	}
 	appctx.Emit("tray-refresh", nil)

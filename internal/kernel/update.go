@@ -24,6 +24,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/netproxy"
+
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/mgmt"
 	"github.com/lazygophers/aidog/internal/plugin"
@@ -173,7 +175,8 @@ func entry(m manifest) (pending, error) {
 	return p, nil
 }
 
-var client = &http.Client{Timeout: 300 * time.Second}
+// The system proxy applies, as reqwest's system-proxy feature did for the Rust kernel.
+var client = &http.Client{Timeout: 300 * time.Second, Transport: netproxy.Transport()}
 
 // fetch is a GET that fails on 4xx and 5xx.
 func fetch(url string) (*http.Response, error) {

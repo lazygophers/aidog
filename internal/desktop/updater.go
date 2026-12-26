@@ -23,6 +23,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/netproxy"
+
 	"github.com/lazygophers/aidog/internal/desktop/native"
 	"github.com/lazygophers/aidog/internal/kernel"
 )
@@ -56,7 +58,8 @@ type UpdateInfo struct {
 	RawJSON        map[string]any `json:"rawJson"`
 }
 
-var updateClient = &http.Client{Timeout: 30 * time.Minute}
+// The system proxy applies, as reqwest's system-proxy feature did for the Tauri updater.
+var updateClient = &http.Client{Timeout: 30 * time.Minute, Transport: netproxy.Transport()}
 
 func get(url string) (*http.Response, error) {
 	r, err := updateClient.Get(url)
@@ -135,13 +138,30 @@ type downloadEvent struct {
 }
 
 type counter struct {
-	buf   bytes.Buffer // not embedded: its ReadFrom would bypass Write
-	event func(any)
+	buf     bytes.Buffer // not embedded: its ReadFrom would bypass Write
+	event   func(any)
+	pending int
+	last    time.Time
 }
 
+// progressEvery spaces Progress events: the page's event queue keeps 256, so one per chunk drops some.
+const progressEvery = 100 * time.Millisecond
+
 func (c *counter) Write(b []byte) (int, error) {
-	c.event(downloadEvent{"Progress", map[string]int{"chunkLength": len(b)}})
+	c.pending += len(b)
+	if now := time.Now(); now.Sub(c.last) >= progressEvery {
+		c.flush()
+		c.last = now
+	}
 	return c.buf.Write(b)
+}
+
+// flush reports the bytes not yet reported.
+func (c *counter) flush() {
+	if c.pending > 0 {
+		c.event(downloadEvent{"Progress", map[string]int{"chunkLength": c.pending}})
+		c.pending = 0
+	}
 }
 
 // Download fetches and verifies the package of rid; the returned id names the bytes.
@@ -166,6 +186,7 @@ func (u *Updater) Download(rid int, event func(any)) (int, error) {
 	if _, err := io.Copy(got, r.Body); err != nil {
 		return 0, fmt.Errorf("download interrupted: %w", err)
 	}
+	got.flush()
 	if err := kernel.VerifyPackage(got.buf.Bytes(), next.signature, next.version); err != nil {
 		return 0, err
 	}

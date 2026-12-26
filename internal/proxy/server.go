@@ -89,6 +89,8 @@ type call struct {
 	// What the call being sent is billed as.
 	platformType, routeModel string
 	codingPlan               bool
+	// mapModel is the model the router matched group mappings against.
+	mapModel string
 	// plug, billCode and chat are set while the attempt goes to a plugin platform.
 	plug                *plugin.PinnedEntry
 	billCode            string
@@ -460,6 +462,7 @@ func (c *call) route(g group, body map[string]any, raw []byte, ua string) bool {
 	if isAutoModeReview(c.log.RequestClass, body) {
 		model = router.AutoReviewModel
 	}
+	c.mapModel = model
 	q := router.Query{Group: g.Group, Model: model, Kind: router.Chat, Settings: settings, Sticky: g.Key + "|" + session,
 		Body: raw, Client: &router.Client{UA: ua, Code: code, Category: clientCategory(code)}}
 	q.Plugin = c.pluginHook()

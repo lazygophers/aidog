@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -55,6 +56,9 @@ func (s *shell) event(name, payload string) {
 		s.backend.Notices.Ack()
 	case "aidog-close-ack":
 		s.guard.Ack()
+	case "aidog-close-listeners":
+		n, _ := strconv.ParseInt(payload, 10, 64)
+		s.guard.Listeners(n)
 	}
 }
 
@@ -144,9 +148,10 @@ func (s *shell) showMain() {
 	w := s.main
 	s.mu.Unlock()
 	if w == nil {
+		s.guard.Listeners(0) // the new page reports its own
 		w = mygo.NewWindow(mainOptions())
 		w.OnClose(func(e *mygo.CloseEvent) {
-			if e.Quitting || s.quitting.Load() {
+			if e.Quitting || s.quitting.Load() || !s.guard.Listening() {
 				return
 			}
 			// The page asks about unsaved changes, then destroys the window itself.

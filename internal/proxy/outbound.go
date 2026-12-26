@@ -249,8 +249,15 @@ func NonPlatformClient(d *db.DB) *http.Client {
 	if p := loadProxyClient(d); shouldUseProxy(p, nil) {
 		return &http.Client{Transport: proxyTransport(p)}
 	}
-	return http.DefaultClient
+	return directClient
 }
+
+// directClient ignores the proxy environment variables: "use proxy" off means direct, as Rust's no_proxy() client.
+var directClient = func() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.Proxy = nil
+	return &http.Client{Transport: t}
+}()
 
 // socks5Dial opens a CONNECT tunnel through a SOCKS5 proxy (RFC 1928, user/password RFC 1929).
 func socks5Dial(ctx context.Context, proxyAddr, user, pass string, remoteDNS bool, target string) (net.Conn, error) {

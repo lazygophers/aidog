@@ -163,6 +163,11 @@ func run(ctx context.Context, opts options) error {
 	if err := platform.Seed(d); err != nil {
 		slog.Warn("registry seed", "error", err)
 	}
+	applog.GoKeep(func() {
+		if _, err := d.MigrateAutoVacuum(); err != nil {
+			slog.Warn("db auto_vacuum migration failed on startup, will retry next launch", "error", err)
+		}
+	})
 	// Expired redaction originals are dropped hourly, first pass at start (Rust run_redaction_cleanup).
 	applog.Go(func() {
 		for t := time.NewTicker(time.Hour); ; <-t.C {

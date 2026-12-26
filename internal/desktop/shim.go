@@ -24,15 +24,33 @@ const PreloadScript = `
     }
     for (const [id, l] of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id, payload: data });
   });
+  // The shell closes the main window at once while its page holds no close-requested listener.
+  const closeEvent = "tauri://close-requested";
+  const removeListener = (id) => {
+    const l = listeners.get(id);
+    listeners.delete(id);
+    if (l?.event === closeEvent) reportClose();
+  };
   async function invoke(cmd, args) {
-    if (cmd === "plugin:event|listen") { const id = next++; listeners.set(id, { event: args.event, handler: args.handler }); return id; }
-    if (cmd === "plugin:event|unlisten") { listeners.delete(args.eventId); return null; }
+    if (cmd === "plugin:event|listen") {
+      const id = next++;
+      listeners.set(id, { event: args.event, handler: args.handler });
+      if (args.event === closeEvent) reportClose();
+      return id;
+    }
+    if (cmd === "plugin:event|unlisten") { removeListener(args.eventId); return null; }
     const r = await window.mygo.call("Desktop.Invoke", cmd, JSON.stringify(args ?? {}));
     const v = r.body ? JSON.parse(r.body) : null;
     if (!r.ok) throw v;
     return v;
   }
   const label = location.pathname.endsWith("popover.html") ? "popover" : "main";
+  function reportClose() {
+    if (label !== "main") return;
+    let n = 0;
+    for (const l of listeners.values()) if (l.event === closeEvent) n++;
+    window.mygo.call("Desktop.Invoke", "plugin:event|emit", JSON.stringify({ event: "aidog-close-listeners", payload: n }));
+  }
   window.__TAURI_INTERNALS__ = {
     invoke, transformCallback,
     unregisterCallback: (id) => callbacks.delete(id),
@@ -43,6 +61,6 @@ const PreloadScript = `
   // WKWebView has no web notifications; Tauri replaces window.Notification the same way.
   window.Notification = Object.assign(function (title, options) { invoke("plugin:notification|notify", { options: { title, ...options } }); },
     { permission: "granted", requestPermission: async () => "granted" });
-  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: (_, id) => listeners.delete(id) };
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: (_, id) => removeListener(id) };
 })();
 `

@@ -151,18 +151,7 @@ func (c *call) forward(g group, raw []byte, stream bool) {
 		Connect int64 `json:"connect_timeout_secs"`
 	}{}
 	router.Setting(c.s.d, "proxy", "timeout", &system)
-	pick := func(vs ...int64) time.Duration {
-		for _, v := range vs {
-			if v > 0 {
-				return time.Duration(v) * time.Second
-			}
-		}
-		return 0
-	}
-	t := timeouts{connect: pick(g.ConnectTimeout, system.Connect, 10)}
-	if !stream {
-		t.request = pick(g.RequestTimeout, system.Request, 300)
-	}
+	t := resolveTimeouts(g.Group, c.mapModel, system.Request, system.Connect, stream)
 	defer c.loop.Close()
 	for {
 		route := c.loop.Next(c.r.Context())
@@ -195,6 +184,28 @@ func (c *call) forward(g group, raw []byte, stream bool) {
 }
 
 type timeouts struct{ request, connect time.Duration }
+
+// resolveTimeouts takes each timeout from the mapping of the routed model, then the group,
+// then the system setting, then 300s / 10s; 0 inherits. A stream has no request timeout.
+func resolveTimeouts(g router.Group, model string, systemReq, systemConn int64, stream bool) timeouts {
+	var m router.Mapping
+	if i := slices.IndexFunc(g.Mappings, func(m router.Mapping) bool { return m.Source == model }); i >= 0 {
+		m = g.Mappings[i]
+	}
+	pick := func(vs ...int64) time.Duration {
+		for _, v := range vs {
+			if v > 0 {
+				return time.Duration(v) * time.Second
+			}
+		}
+		return 0
+	}
+	t := timeouts{connect: pick(m.ConnectTimeout, g.ConnectTimeout, systemConn, 10)}
+	if !stream {
+		t.request = pick(m.RequestTimeout, g.RequestTimeout, systemReq, 300)
+	}
+	return t
+}
 
 // syncLog copies the loop's routing state into the log row.
 func (c *call) syncLog() {
