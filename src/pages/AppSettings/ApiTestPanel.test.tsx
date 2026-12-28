@@ -10,9 +10,9 @@ vi.mock("../../services/api", () => ({
 vi.mock("../../generated/apiCatalog.json", () => ({
   default: {
     commands: [
-      { name: "platform_list", category: "platform", kind: "readonly", exportsSecret: false, desktopOnly: false, params: [], returns: "Vec<Platform>" },
-      { name: "platform_delete", category: "platform", kind: "mutating", exportsSecret: false, desktopOnly: false, params: [{ name: "id", type: "u64" }], returns: "()" },
-      { name: "db_master_key_reveal", category: "system", kind: null, exportsSecret: false, desktopOnly: true, params: [], returns: "String" },
+      { name: "platform_list", category: "platform", kind: "readonly", exportsSecret: false, desktopOnly: false, params: [], returns: "Platform[]" },
+      { name: "platform_delete", category: "platform", kind: "mutating", exportsSecret: false, desktopOnly: false, params: [{ name: "id", type: "number" }], returns: "null" },
+      { name: "db_master_key_reveal", category: "system", kind: null, exportsSecret: false, desktopOnly: true, params: [], returns: "string" },
     ],
   },
 }));
