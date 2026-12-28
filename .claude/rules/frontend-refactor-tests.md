@@ -13,7 +13,7 @@
 
 ## 拖拽交互：Vite-only 测不到落点，列人工验收
 
-托盘设置页依赖 Tauri IPC，Vite-only 不挂载（同 ui-color-bug-verify.md 回退节）。dnd-kit 拖拽只能在 vitest 里 mock `DndContext` 直接喂 `onDragEnd`，落点判定（pointer 命中哪个槽）无覆盖。
+托盘设置页依赖桌面外壳，Vite-only 不挂载（同 ui-color-bug-verify.md 回退节）。dnd-kit 拖拽只能在 vitest 里 mock `DndContext` 直接喂 `onDragEnd`，落点判定（pointer 命中哪个槽）无覆盖。
 
 - 测试断言 `onDragEnd` 之后的状态（如 `moveSegment` 用 arrayMove 而非 swap，2ffa12be4）。
 - 回报与账本遗留单列人工验收：候选拖入槽、槽内手柄排序、拖回移除、键盘手柄（pr-merge-discipline.md §2 同口径）。
@@ -23,7 +23,7 @@
 深色一张、RTL 一张，各能抓到单测结构性抓不到的全站级缺陷（例：preflight 阶段缺 button 重置样式 9a5b96916、RTL 下 flex 特异性压过 `flex-col`）。
 
 - **新增整页 / 大块 UI 的验收标准必含 Playwright 真渲染截图两组：dark mode 一组、RTL（ar-SA）一组**（取证法见 ui-color-bug-verify.md 规则 2，`channel: "chrome"`）。截图落 `.scratch/<feature>/`；派发 prompt 写明不可豁免，只允许「渲染未变」依据豁免（parallel-implement.md §15）。单测 / 检查全部通过不构成豁免：button 重置、RTL flex 特异性这类全站级缺陷单测结构性抓不到。
-- **页面依赖 Tauri IPC 时，截图用 ui-color-bug-verify.md「mock 传输层真渲染」手法**（`page.route("**/api/rpc/**")` 按命令名喂假数据；假数据形状逐字段对齐真实 IPC 返回）——「Vite-only 挂载不了」不构成跳过截图的理由。
+- **页面依赖桌面外壳或后端数据时，截图用 ui-color-bug-verify.md「mock 传输层真渲染」手法**（`page.route("**/api/rpc/**")` 按命令名喂假数据；假数据形状逐字段对齐真实接口返回）——「Vite-only 挂载不了」不构成跳过截图的理由。
 - 图表 / 画布 / 动效类组件票的截图验收照旧走 parallel-implement.md §14（该节管组件级，本节管整页级，两者都含深色 + RTL）。
 - RTL 截图核对方向性内容：快捷键组合、单位、数值区间这类本身从左到右读的内容在 RTL 界面要保持 LTR（`unicode-bidi: isolate` / `dir` 属性隔离；先例 2026-12-10 阿拉伯语界面快捷键与首字延迟单位，commit 3be7d3d36）。RTL 抽查至少含一处带数字与快捷键的界面。
 

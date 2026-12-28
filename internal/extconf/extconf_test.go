@@ -1,6 +1,6 @@
 package extconf
 
-// The testdata files were written by the frozen Rust kernel (tools/parity/blackbox/extconf).
+// The testdata files were written by the frozen v0.1.22 kernel.
 
 import (
 	"encoding/json"

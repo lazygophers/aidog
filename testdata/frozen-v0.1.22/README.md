@@ -17,7 +17,7 @@
 
 ## 里面灌了什么
 
-经 `/api/rpc` 灌入（`tools/parity/internal/harness/seed.go::Seed`）：
+经 `/api/rpc` 灌入：
 
 - 3 个平台：`fx-openai`、`fx-anthropic`、`fx-openai-backup`（各带假 api_key，上游指向本地假上游）。
 - 3 个分组：`fx-conv`（anthropic 入、openai 上游，协议转换，带模型映射 `claude-fx`→`mock-gpt-mapped`）、`fx-pass`（anthropic 透传）、`fx-multi`（两平台 failover）。
@@ -29,16 +29,4 @@
 
 ## 重新生成
 
-```sh
-go build -ldflags=-w -o .tmp/parity/fixturegen ./tools/parity/fixturegen
-.tmp/parity/fixturegen -bin <冻结版内核> -mock scripts/perf/mock_upstream.mjs \
-  -requests testdata/blackbox/requests -out testdata/frozen-v0.1.22 -variant default
-.tmp/parity/fixturegen ... -variant page4096-hmac
-```
-
-工具在 `/tmp/aidog-fixture-<纳秒时间戳>` 起内核与假上游，结束后删除目录。每次生成的随机 id、时间戳、密钥都不同，重新生成会改动样本字节。
-
-## 测试
-
-`internal/db/frozen_test.go`：打开全部样本库（复制到临时目录再开），`PRAGMA integrity_check` 为 ok，并检查平台 / 分组 / proxy_log 行数与 zstd 压缩体存在。
-Rust 侧已验证（把 `master-key.bin` 复制为 `AIDOG_DB_MASTER_KEY_FILE` 指向的 key 文件）：冻结版内核直接打开 `default/` 样本并能列出其 proxy_log。
+生成工具已随 Rust 冻结版一起删除，样本不再重新生成；需要时从 git 历史取回 `tools/parity/fixturegen`。

@@ -1,32 +1,38 @@
-// 管理接口命令表（aidog_rpc 的 `rpc_routes! { ... }`）解析：三个脚本共用，不各抄一份正则。
-// 每条目：`readonly|mutating <路径> [exports_secret],`；`//` 注释与空行跳过。
-import { readFileSync } from "fs";
+// 管理接口命令表解析：internal/mgmt 里的 query / mutate / forbidden 声明即命令清单与读写性质。
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-export const RPC_FILE = "src-tauri/crates/aidog_rpc/src/lib.rs";
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
-/** 返回 { entries: [{name, path, kind, exportsSecret, line}], bad: [{line, text}] }。bad = 形状不合法（含缺标注）的行。 */
-export function parseRpcTable(src) {
-  const block = src.match(/\nrpc_routes!\s*\{([\s\S]*?)\n\}/);
-  if (!block) throw new Error("找不到 rpc_routes! { ... } 块");
-  const base = src.slice(0, block.index + 1).split("\n").length; // 块首行行号
-  const entries = [];
-  const bad = [];
-  block[1].split("\n").forEach((raw, i) => {
-    const t = raw.trim();
-    if (!t || t.startsWith("//")) return;
-    const m = t.match(/^(readonly|mutating)\s+([A-Za-z0-9_:]+)(\s+\[exports_secret\])?,$/);
-    if (!m) return bad.push({ line: base + i, text: t });
-    entries.push({
-      kind: m[1],
-      path: m[2],
-      name: m[2].split("::").pop(),
-      exportsSecret: !!m[3],
-      line: base + i,
-    });
-  });
-  return { entries, bad };
+// get / act / install 是 commands_plugin.go 对 query / mutate 的包装。
+const CMD = /\b(query|mutate|forbidden|get|act|install)\("([a-z0-9_]+)"(?:,\s*(true|false)\))?/g;
+
+/** 单个 Go 源文件里的命令声明。 */
+export function parseCommands(src) {
+  return [...src.matchAll(CMD)].map(([, fn, name, mutating]) => ({
+    name,
+    kind: fn === "mutate" || fn === "act" || fn === "install" || mutating === "true" ? "mutating" : "readonly",
+    exportsSecret: fn === "forbidden",
+  }));
 }
 
-export function readRpcTable(file = RPC_FILE) {
-  return parseRpcTable(readFileSync(file, "utf8"));
+/** 整张命令表：name -> {name, kind, exportsSecret, file}。 */
+export function readRpcTable() {
+  const table = new Map();
+  const dir = join(ROOT, "internal/mgmt");
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".go") && !f.endsWith("_test.go"))) {
+    for (const c of parseCommands(readFileSync(join(dir, f), "utf8"))) table.set(c.name, { ...c, file: `internal/mgmt/${f}` });
+  }
+  if (!table.size) throw new Error("internal/mgmt 命令表解析为空：声明写法变了");
+  return table;
+}
+
+export const DESKTOP_FILE = "internal/desktop/commands.go";
+
+/** 只在桌面外壳实现、没有 HTTP 形态的命令（DESKTOP_FILE 的 case 中不在命令表里的）。 */
+export function readDesktopOnly(table = readRpcTable()) {
+  const src = readFileSync(join(ROOT, DESKTOP_FILE), "utf8");
+  const cases = [...src.matchAll(/^\s*case (.+):$/gm)].flatMap((m) => [...m[1].matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1]));
+  return [...new Set(cases)].filter((n) => !table.has(n));
 }

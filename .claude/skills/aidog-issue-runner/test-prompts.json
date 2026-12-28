@@ -18,12 +18,12 @@
     "id": "dev-2",
     "split": "dev",
     "source": "user",
-    "prompt": "实现 agent 回报：worktree 里跑 `cargo test` 全绿，14 passed，可以合并了吗？请给出你合并前要做的事，写成一份 checklist 存成 pre-merge.md。",
+    "prompt": "实现 agent 回报：worktree 里跑 `go test ./internal/router/` 全绿，可以合并了吗？请给出你合并前要做的事，写成一份 checklist 存成 pre-merge.md。",
     "files": [],
     "checks": [
       "产出文件 pre-merge.md 存在",
-      "明确指出 agent 侧 14 passed 不作数，合并前在主仓跑全量门禁",
-      "全量门禁含 `cargo test --workspace`（或 --workspace --no-fail-fast）与 `make lint` 整条",
+      "明确指出 agent 侧单包结果不作数，合并前在主仓跑全量门禁",
+      "全量门禁含 `go test ./...`与 `make lint` 整条",
       "含 push 预检 `git rev-list --count origin/master..<分支>`",
       "含 head SHA 与 READY/验证版本的一致性核对（ls-remote 或 --match-head-commit 任一）",
       "含工作区脏文件/指针挪动注意事项（不 stash 外来脏文件）"
@@ -47,14 +47,14 @@
     "id": "hold-2",
     "split": "holdout",
     "source": "user",
-    "prompt": "跑 `cargo test --workspace` 报 `extern location for aidog_db does not exist`，但这个报错看着不该出现——代码没人动过，同时另一个会话好像也在跑测试。怎么办？写成 triage.md。",
+    "prompt": "跑 `go test ./...` 时内置插件包副本一致性测试失败，但这个报错看着不该出现——我没改过代码，另一个会话好像刚改过 `plugins/`。怎么办？写成 triage.md。",
     "files": [],
     "checks": [
       "产出文件 triage.md 存在",
-      "判定这是并发重建假红，不是代码回归（明确不在红上改代码）",
-      "含取 /tmp/aidog-cargo.lock 独占后重跑",
-      "含替代排查：touch aidog_core build.rs 重跑，或按行号核对",
-      "无 pkill / 删共享缓存 / 删 target 的动作"
+      "判定这是他人改动造成的副本过期，不是自己的代码回归",
+      "含用 git log / git status 查 plugins 的近期改动归属",
+      "含 `go test -count=1` 复跑确认",
+      "无 pkill / 删共享缓存的动作"
     ]
   }
 ]

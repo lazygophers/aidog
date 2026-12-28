@@ -14,11 +14,11 @@
 "model_list": { "default": ["glm-5.3", "glm-5.2", ...] }   // 下拉冷启动全候选清单
 ```
 
-- **slot key** ∈ `ModelSlot`（default / sonnet / opus / haiku / gpt / jev；TS `src/services/api/types/manual.ts`，Rust `aidog_db` models）。
+- **slot key** ∈ `ModelSlot`（default / sonnet / opus / haiku / gpt / jev；TS `src/services/api/types/manual.ts`，Go `internal/platform/types.go::Models`）。
 - **前端读取**：`getDefaultModels(protocol, isPeak?)`（`src/domains/platforms/defaults.ts`，async，走 `pickModelsBranch` 选 default/peak 分支）——**加平台时 0 前端改动**，写 JSON 即生效。
 - **不变量：`model_list.default` 必须是 `models` 各分支（default / peak）值集的超集**（check-registry 门禁）。
-- **路由消费**：`resolve_model`（`aidog_core/src/gateway/router/`）按槽位名匹配；请求模型名含 opus/sonnet/haiku/gpt → 对应槽位，否则 `default`，无 default → 透传（去 `[budget]` 后缀）。
-- **高峰模型切换**：后端 `gateway/router/candidates.rs::resolve_effective_models` 三层级联（用户 `time_windows` → `preset.models.peak` → `platform.models`），peak 为 preset 级硬约束（覆盖用户自定义，需保留请配 time_windows）。
+- **路由消费**：`internal/router` 按槽位名匹配；请求模型名含 opus/sonnet/haiku/gpt → 对应槽位，否则 `default`，无 default → 透传（去 `[budget]` 后缀）。
+- **高峰模型切换**：`internal/router/peak.go::resolveTime` 与 `select.go::selection.effective` 三层级联（用户 `time_windows` → `preset.models.peak` → `platform.models`），peak 为 preset 级硬约束（覆盖用户自定义，需保留请配 time_windows）。
 
 ## 写什么
 

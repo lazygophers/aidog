@@ -13,7 +13,7 @@ RUN set -e; \
       fi; \
     done
 
-# Tauri Linux 构建依赖（与 build-test.yml 原 apt 步骤同一组包，依赖烘进镜像后该步骤删除）
+# Linux 构建依赖（桌面 WebKitGTK 外壳）（与 build-test.yml 原 apt 步骤同一组包，依赖烘进镜像后该步骤删除）
 # --allow-downgrades + libdbus 运行库/开发库同装：基础镜像与 apt 源的 libdbus 补丁版本
 # 漂移时允许解析器对齐两侧版本，否则 libdbus-1-dev 的 (=) 依赖撞已装新版报 held broken。
 RUN apt-get update \
@@ -32,9 +32,3 @@ RUN apt-get update \
         libwayland-dev \
         libclang-dev \
     && rm -rf /var/lib/apt/lists/*
-
-# 预置 cargo-nextest（CI 暂仍用 cargo test 执行器，此二进制为后续切换备好）
-ARG NEXTEST_VERSION=0.9.152
-RUN curl -sSfL "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/cargo-nextest-${NEXTEST_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
-    | tar -xz -C /usr/local/bin/ cargo-nextest \
-    && cargo-nextest --version

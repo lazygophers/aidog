@@ -3,7 +3,6 @@
 // 逐文件对照 src-tauri/defaults/registry/schema/ 的三个 schema（draft-07）。
 // 另检查 models 目录/文件缺失（见下方「models 完整性检查」）。
 // 用法：node scripts/check-registry.mjs   （AIDOG_REGISTRY_DIR 可指 fixture 目录；AIDOG_REGISTRY_STRICT=1 开严格模式）
-// 与 Rust 侧 test_registry.rs 的漂移断言互补：那边锁清单一致性，这边锁字段形状。
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";

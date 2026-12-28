@@ -1,16 +1,16 @@
 ---
-title: Tauri Command 使用方式
-description: 了解桌面前端如何通过 invoke 调用 Rust Command 及其类型边界。
+title: 管理命令使用方式
+description: 了解前端如何通过 invoke 调用后端命令及其类型边界。
 ---
 
-# Tauri Command 使用方式
+# 管理命令使用方式
 
-前端通过 Tauri `invoke` 调用注册的 Rust command。调用名取 `#[tauri::command]` 函数名，与 Rust 模块路径无关；`src-tauri/src/startup.rs` 的注册集合是唯一真值源。
+前端通过 `invoke` 调用后端命令。桌面窗口在进程内调用，浏览器访问时走 `POST /api/rpc/<命令名>`，分流由 `src/services/transport.ts` 处理。命令名的唯一真值源是 `internal/mgmt` 的命令表；只有桌面窗口可用的命令在 `internal/desktop/commands.go`。
 
 ```ts
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../transport';
 
 const value = await invoke<ReturnType>('command_name', { argumentName: value });
 ```
 
-应用代码应优先复用 `src/services/api/` 中已有 wrapper，不在页面重复拼 command 名。参数采用 Tauri 序列化后的字段名，错误通过 rejected Promise 进入调用方。
+应用代码应优先复用 `src/services/api/` 中已有 wrapper，不在页面重复拼命令名。参数使用 lowerCamelCase 字段名，错误通过 rejected Promise 进入调用方。

@@ -9,7 +9,7 @@ On the settings page `settings/claude`, click **Load recommended settings**. AiD
 
 Once a default group is set, AiDog becomes the single source of truth for `~/.claude/settings.json`: every sync **rewrites the whole file** with the default group's configuration (settings page content + routing `env` + hooks). Keys you wrote by hand that AiDog does not know are deleted. **There is no backup** — the content can always be regenerated from the AiDog settings page.
 
-The file is written only when content actually changes (`old == new` exits early), so files are touched only when settings or the default group change. Implementation: `write_default_claude_settings` in `src-tauri/crates/aidog_core/src/sync_settings.rs`.
+The file is written only when content actually changes (`old == new` exits early), so files are touched only when settings or the default group change. Implementation: `writeDefaultSettings` in `internal/extconf/claude.go`.
 
 To keep hand-written content, do not set a default group — AiDog then only generates `~/.aidog/settings.<group>.json` and never touches the global file.
 

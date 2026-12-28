@@ -12,7 +12,7 @@
   {
     "type": "file",
     "name": "tauri-commands",
-    "label": "Tauri Command 使用方式"
+    "label": "管理命令使用方式"
   },
   {
     "type": "file",

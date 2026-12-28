@@ -13,7 +13,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = dirname(scriptDir);
 
 // 包类型 lint（2026-12-11）：package.json 顶层 kind 必填（platform / middleware），
-// 与全部 entries 的 kind 一致——Rust 侧 parse_package_manifest 同规则，这里拦仓库存量。
+// 与全部 entries 的 kind 一致——internal/plugin/manifest.go 同规则，这里拦仓库存量。
 function checkPackageKinds(root) {
   const failures = [];
   for (const dir of readdirSync(join(root, "plugins"))) {

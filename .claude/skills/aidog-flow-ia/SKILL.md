@@ -23,8 +23,8 @@ when_to_use: 某个操作流程繁琐/易卡住要精简；成对操作（新增
 | 离页保护 | `utils/navGuard.ts` 注册表 | 有未保存改动时拦截切页 |
 | 设置保存 | 字段保存时**确定性物化**，禁靠 debounce effect | 改 group 配置后须 `syncGroupSettings` |
 | Group 统计 | 前端逐 group 调 `groupUsageApi.stats` | 后端按 `proxy_log.group_name` 聚合 |
-| 平台重试 | 多平台失败 failover + 三态 status | 后端 `router.rs` + `scheduling.rs` |
-| 导入导出 | 7 scope 逐项冲突处理 | `gateway/import_export/` |
+| 平台重试 | 多平台失败 failover + 三态 status | 后端 `internal/router` |
+| 导入导出 | 7 scope 逐项冲突处理 | `internal/importexport/` |
 
 ## 执行流程
 

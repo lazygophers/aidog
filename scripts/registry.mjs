@@ -1,5 +1,5 @@
 // registry（src-tauri/defaults/registry/）的 JS 读取层：合并 platforms/*/platform.json
-// → 旧 platform-presets.json 等价文档。与 Rust 侧 aidog_db::registry::presets() 同形状。
+// → 旧 platform-presets.json 等价文档。
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

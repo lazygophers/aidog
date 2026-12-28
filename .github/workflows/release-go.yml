@@ -62,7 +62,7 @@ jobs:
             target: x86_64-apple-darwin
             exe: ""
           - platform: windows-latest
-            target: x86_64-pc-windows-msvc # asset name kept from the Rust release; built with mingw
+            target: x86_64-pc-windows-msvc # asset name the updater expects; built with mingw
             exe: ".exe"
     runs-on: ${{ matrix.platform }}
     steps:
@@ -90,7 +90,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: echo "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-      - name: Build and sign the kernel (version from .version, oss presets only, as the Rust CI release)
+      - name: Build and sign the kernel (version from .version, oss presets only)
         shell: bash
         env:
           GO_TAGS: oss_only

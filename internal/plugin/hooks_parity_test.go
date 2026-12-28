@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// The verdicts the frozen Rust kernel honours and ignores (serde's internally tagged enum:
-// tools/parity/blackbox/wasmhooks plays the same ones against both kernels).
+// The verdicts the frozen v0.1.22 kernel honours and ignores (serde's internally tagged enum).
 func TestVerdictParsingMatchesRust(t *testing.T) {
 	for in, want := range map[string]bool{
 		`{"action":"continue"}`: true,

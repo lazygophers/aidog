@@ -23,7 +23,7 @@ _Avoid_: 平台代理开关
 _Avoid_: 供应商（那是 registry 里的协议概念）
 
 **协议 (Protocol)**:
-平台类型的枚举值，既是 wire 协议名也是平台别名（如 anthropic / openai / glm_coding），Rust 与 TS 双写。
+平台类型的枚举值，既是 wire 协议名也是平台别名（如 anthropic / openai / glm_coding），Go 与 TS 双写。
 _Avoid_: 通道、线路
 
 **透传平台 (Passthrough Platform)**:
@@ -91,12 +91,12 @@ _Avoid_: 模型级覆盖、时段窗口（合并前的两种旧叫法）
 _Avoid_: 限频策略（那是用户 / registry 声明的上限规则）
 
 **失败裁决 (Failure Verdict)**:
-一次上游调用失败后的分类与处置判定，收在 `gateway/proxy/failure_verdict.rs`：`judge` 纯函数产出排除范围（`ExcludeScope`：pair=只排除该「平台 + 模型」组合 / platform=排除整个平台）或终态直返，`apply` 统一执行副作用。模型类失败永不碰平台健康的单一出口。
-_Avoid_: 错误分类（那是 `classify_upstream_error` 的上游一步）、重试策略（那是用户配置）
+一次上游调用失败后的分类与处置判定，收在 `internal/router/verdict.go`：`judge` 纯函数产出排除范围（pair=只排除该「平台 + 模型」组合 / platform=排除整个平台）或终态直返，`State.apply` 统一执行副作用。模型类失败永不碰平台健康的单一出口。
+_Avoid_: 错误分类（那是 `internal/router/verdict.go::classify` 的上游一步）、重试策略（那是用户配置）
 
 **调用作用域 (CallScope)**:
-单次上游调用（一个「平台 + 模型」组合）的记账收口，`gateway/proxy/call_scope.rs`：传输失败与成功记账（熔断指标 / 恢复 auto_disabled / attempts 记录）统一从 `CallScope` 与 `commit_success` 走，聊天与四类辅助请求共用。
-_Avoid_: 尝试作用域（指整个 AttemptLoop）、会话（客户端会话）
+单次上游调用（一个「平台 + 模型」组合）的记账收口：传输失败记账走 `internal/router/attempt.go::Loop.TransportFailed`，成功记账走 `Loop.Succeeded` 与 `internal/proxy/forward.go::call.commit`（熔断指标 / 恢复 auto_disabled / attempts 记录），聊天与四类辅助请求共用。
+_Avoid_: 尝试作用域（指整个尝试循环 `router.Loop`）、会话（客户端会话）
 
 **Client**:
 A program that sends requests to aidog: AI coding CLIs, IDE plugins, language SDKs, and HTTP tools. Identified by User-Agent against a two-level vocabulary (category → variant).
@@ -205,10 +205,10 @@ _避免_: peak multiplier（倍率是平台级回落机制，不是模型价格�
 
 **Quota Script（配额脚本）**:
 platform.json 顶层 `quota_scripts` 数组里的一条自包含 JS 脚本，查询一个平台的余额 / Coding
-Plan 配额：内部多次调上游接口再汇总，返回一份完整 PlatformQuota。执行走 boa 沙箱（仅
+Plan 配额：内部多次调上游接口再汇总，返回一份完整 PlatformQuota。执行走 goja 沙箱（仅
 http.get/post 出站、统一系统代理 + 落日志）；用户参数按 `requires` 声明存 `platform.extra`，
-脚本经 `ctx.extra` 读。取代旧的 per-platform Rust 查询实现（ADR 0007）。
-_避免_: quota.rs、custom query script（那是旧的泛型用户脚本入口，机制已统一）
+脚本经 `ctx.extra` 读。见 ADR 0007。
+_避免_: custom query script（那是旧的泛型用户脚本入口，机制已统一）
 
 **Quota Script Variant（配额脚本变体）**:
 同一平台协议下的一个部署形态对应一条 Quota Script（如 new-api 的各种 fork 各一条）。用户
@@ -219,7 +219,7 @@ _避免_: deployment、provider preset
 
 ## 统一日志（卡顿/故障定位入口）
 
-前后端同文件：`~/.aidog/logs/aidog.<YYYY-MM-DD-HH>.log`，按小时分割，按 `retention_hours`（默认 24）自动清理，设置页可调（`app_log_settings_get/set`，file_enabled/level/retention_hours）。前端 console（error/warn/info/debug）与未捕获异常由 `src/utils/frontendLog.ts` 入口 patch 转发 `app_log_frontend` 命令，Rust 侧 tracing `target=frontend` 落同一 appender。定位卡顿：复现时段内 grep `frontend`（前端渲染异常）+ `trace_id`（代理请求链）+ `ERROR`（后端），打包给 AI：`tar czf aidog-logs.tgz -C ~/.aidog logs`。_避免_: appender、webview console
+前后端同文件：`~/.aidog/logs/aidog.<YYYY-MM-DD-HH>.log`，按小时分割，按 `retention_hours`（默认 24）自动清理，设置页可调（`app_log_settings_get/set`，file_enabled/level/retention_hours）。前端 console（error/warn/info/debug）与未捕获异常由 `src/utils/frontendLog.ts` 入口 patch 转发 `app_log_frontend` 命令，后端以 `target=frontend` 写入同一日志文件。定位卡顿：复现时段内 grep `frontend`（前端渲染异常）+ `trace_id`（代理请求链）+ `ERROR`（后端），打包给 AI：`tar czf aidog-logs.tgz -C ~/.aidog logs`。_避免_: appender、webview console
 
 **请求模型 (Requested Model)**:
 客户端请求里带的模型名，存 `proxy_log.model`；经路由映射后实际发给上游的名字是「实际模型」（`proxy_log.actual_model`）。

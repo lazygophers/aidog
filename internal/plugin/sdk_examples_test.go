@@ -27,7 +27,7 @@ func TestSDKExamples(t *testing.T) {
 	}
 	must(t, json.Unmarshal(data, &cases))
 	bindings := []string{"check_luhn", "check_iban", "check_cn_id"}
-	for _, language := range []string{"rust", "go", "ts", "python"} {
+	for _, language := range []string{"go", "ts", "python"} {
 		t.Run(language, func(t *testing.T) {
 			module, err := os.ReadFile("../../sdk/examples/validator_" + language + ".wasm")
 			if errors.Is(err, fs.ErrNotExist) {

@@ -1,6 +1,0 @@
-#!/bin/sh
-# Fake external tool for the rpccase samples: nothing is installed or changed outside HOME.
-case "$1" in
-  gain) echo '{"summary":{"total_commands":1,"total_input":2,"total_output":3,"total_saved":4,"avg_savings_pct":5.5},"daily":[]}' ;;
-  *) echo "rtk 1.0.0" ;;
-esac

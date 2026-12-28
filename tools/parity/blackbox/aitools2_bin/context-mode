@@ -1,3 +1,0 @@
-#!/bin/sh
-# Fake external tool for the rpccase samples: nothing is installed or changed outside HOME.
-echo "context-mode 3.0.0"

@@ -51,7 +51,7 @@ tracker 约定值是 `claimed` / `resolved`（`docs/agents/issue-tracker.md` Way
 
 ## 7. 收到新答案先对照已定决策查冲突
 
-每张票收到答案、结票之前，逐条对照 map 的 **Decisions so far** 和当天账本，检查新答案会不会让已定决策在某条代码路径上失效（短路、回退、bypass 最易漏）。例：新答案「过滤并入 filter_candidates」会被单平台分组短路绕过（`candidates.rs:104`），与已定决策「分组没有决策平台就报错」冲突。有冲突时：① **不自己挑边**，下一张表单把冲突原样摆出（「A 与 B 在 X 路径上冲突，选哪个」），附冲突点 file:line；② 账本记「改成 / 原本」两边，「原本」写被冲突的决策。
+每张票收到答案、结票之前，逐条对照 map 的 **Decisions so far** 和当天账本，检查新答案会不会让已定决策在某条代码路径上失效（短路、回退、bypass 最易漏）。例：新答案「过滤并入 filter_candidates」会被单平台分组短路绕过（`internal/router/select.go::selection.single`），与已定决策「分组没有决策平台就报错」冲突。有冲突时：① **不自己挑边**，下一张表单把冲突原样摆出（「A 与 B 在 X 路径上冲突，选哪个」），附冲突点 file:line；② 账本记「改成 / 原本」两边，「原本」写被冲突的决策。
 
 ## 8. 选项里引用代码先例之前先核实
 
@@ -107,7 +107,7 @@ research agent 可能只有 web 读取类工具（无 Bash/Edit/Write），「�
 
 ## 15. 表单前提里的「做不到 / 写不出」也要先 grep 现有能力
 
-§14 的存在性判断同样覆盖「X 做不到 / 写不出 / 要新造」：发表单前 grep 一遍涉及的能力，命中现有实现就写进 background，不把「要新造」当前提（例：表单前提写「检测器正则写不出来」，实际中间件早有 regex + validator 内置识别器，`aidog_db/src/schema.rs`、`aidog_middleware/src/validators.rs`）；前提来自记忆而没 grep 过，按 §1 标「未证实」。
+§14 的存在性判断同样覆盖「X 做不到 / 写不出 / 要新造」：发表单前 grep 一遍涉及的能力，命中现有实现就写进 background，不把「要新造」当前提（例：表单前提写「检测器正则写不出来」，实际中间件早有 regex + validator 内置识别器，`internal/db/migrate_rules.go`、`internal/middleware/validators.go`）；前提来自记忆而没 grep 过，按 §1 标「未证实」。
 
 ## 16. 口径统一类定案必带「存量怎么办」子题
 

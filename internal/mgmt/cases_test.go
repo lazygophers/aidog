@@ -12,7 +12,7 @@ import (
 
 var seeded = regexp.MustCompile(`(seeded|(group|group_detail|platform|mcp)_list/default|middleware_list_rules/default|mcp_sync_status/default|popover_data/default)\.json$`)
 
-// Replays testdata/rpc-cases of the commands ported so far (tools/parity/rpccase checks Rust with the same files).
+// Replays testdata/rpc-cases, recorded from the frozen v0.1.22 kernel.
 func TestRPCCases(t *testing.T) {
 	_, s, f := fixture(t)
 	do(t, "POST", f.URL+"/api/rpc/kernel_settings_get", "{}") // api_call_log_list/latest needs a row
@@ -33,11 +33,11 @@ func TestRPCCases(t *testing.T) {
 			t.Fatalf("%s: %v", file, err)
 		}
 		// api_call_log_list/default was recorded after the full harness seed, which needs unported commands.
-		// The samples matching seeded read platforms and groups: tools/parity/blackbox/platformcases replays them.
+		// The samples matching seeded read platforms and groups.
 		// The plugin samples need a running kernel (built-in packages, HTTP client, local catalog URL): rpccase replays them.
 		// These run rtk / sqz / codex / claude / npx from PATH or need the runner's fixtures.
 		external := strings.HasPrefix(c.Command, "context_compress_") || strings.HasPrefix(c.Command, "plugins_") || strings.HasPrefix(c.Command, "skill") ||
-			strings.HasSuffix(file, "/fake-machine.json") // cli probes: tools/parity/blackbox/cli.mjs
+			strings.HasSuffix(file, "/fake-machine.json") // cli probes
 		// These read the kernel's built-in packages, port or build stamp.
 		stamped := regexp.MustCompile(`(about_info|price_sync_settings_get)/default|proxy_get_settings/|model_entry_list/|model_prices_resolve/|simulator_est_cost/first`)
 		// menu_bar_state reads the listening kernel; the model tests need the proxy package and a fake upstream.

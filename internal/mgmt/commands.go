@@ -6,7 +6,7 @@ import (
 )
 
 // query is a read-only command, mutate one that changes data, forbidden one that exports secrets.
-// scripts/check-go-rpc.mjs reads these calls.
+// scripts/lib/rpc-table.mjs reads these calls.
 func query(name string, run func(any) (any, error)) Command {
 	return Command{Name: name, Run: run}
 }

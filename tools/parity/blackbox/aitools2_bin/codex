@@ -1,6 +1,0 @@
-#!/bin/sh
-# Fake external tool for the rpccase samples: nothing is installed or changed outside HOME.
-case "$*" in
-  "plugin list --json") echo '{"installed":[{"pluginId":"demo@m","name":"demo","marketplaceName":"m","version":"1.0","installed":true,"enabled":true}]}' ;;
-  "plugin marketplace list --json") echo '{"marketplaces":[{"name":"m","root":"/r","marketplaceSource":{"source":"owner/repo"}}]}' ;;
-esac

@@ -7,7 +7,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 version=${VERSION:-$(tr -d '[:space:]' <"$root/.version")}
 ldflags="-X main.version=$version"
 [ -n "${GO_DEBUG:-}" ] || ldflags="-s -w $ldflags"
-# mingw: without this the exe needs the MSYS2 DLLs at run time (the Rust build is standalone).
+# mingw: link statically, or the exe needs the MSYS2 DLLs at run time.
 [ "$(go env GOOS)" = windows ] && ldflags="$ldflags -extldflags=-static"
 # The desktop app is a GUI program: no console window.
 [ "$(go env GOOS)" = windows ] && [ "$1" = ./cmd/aidog ] && ldflags="$ldflags -H windowsgui"

@@ -1,38 +1,38 @@
-# aidog_db 三库拆分：连接池 handle 路由与测试盲区
+# 五库拆分：handle 路由与测试
 
-内存库 fallback 下三个 handle 复用同一主内存连接，**路由错误在内存库测试里不可见**：查错库的调用可能通过测试，真机操作才报错。
+## 路由表（真值源 `internal/db/db.go::DB`）
 
-## 路由表（真值源 `aidog_db/src/lib.rs` 的 `Db` 结构体 doc，self.0~self.7）
+| 表 | handle |
+|---|---|
+| platform / group（platform.db） | `d.Platform` |
+| proxy_log（log.db） | `d.Log` |
+| 客户端统计 client_call / client_file_progress / client_session（client_usage.db） | `d.ClientUsage` |
+| 脱敏记录（redaction.db） | `d.Redaction`（读写同一连接），见 `internal/db/redaction.go` |
+| 其余（aidog.db 主库） | `d.Main` |
 
-| 表 | 写 handle | 读 handle |
-|---|---|---|
-| platform / group（platform.db） | `call_platform_traced` | `call_read_platform_traced` |
-| proxy_log（log.db） | `call_proxy_log_traced` | `call_read_proxy_log_traced` |
-| 客户端统计（client_usage.db） | `call_client_usage_traced` | `call_read_client_usage_traced` |
-| 脱敏记录（redaction.db） | `Db.10.call`，见 `aidog_db/src/redaction.rs` | 同一连接 |
-| 其余（aidog.db 主库） | `call_traced` | `call_read_traced` |
+每个 handle 分 `Write`（单连接）与 `Read`（只读连接池），`Redaction` 除外。
 
 ## 规则
 
-1. 改任何 SQL 的 call 站点，先按表对照上表选 handle。「函数在哪个文件」不构成依据——`middleware.rs` 一个文件混着三种 handle，`settings.rs` 混着两种。
-2. **内存库测试证明不了路由正确。** 新增/改动 split 表（platform / group / proxy_log）的 call 站点，验证二选一：用三个独立临时文件路径构造 `Db` 跑一次（错路由当场 `no such table`）；或真机跑通该路径。fixture helper：`aidog_db::test_support::three_file_db()`（test_support.rs，三独立文件路径），platform / group / proxy_log 的 call 站点测试一律用它。
-3. 审计命令（列全部主库 handle 调用点，逐个人工核对闭包内查的表）：
+1. 改任何 SQL 的调用点，先按表对照上表选 handle。「函数在哪个文件」不构成依据：一个文件可能混用多个 handle。
+2. 新增或改动拆分表（platform / group / proxy_log）的调用点，测试用 `db.OpenAll(t.TempDir())` 加 `Migrate` 建五个独立库文件（错路由当场 `no such table`），或真机跑通该路径。
+3. 审计命令（列全部主库 handle 调用点，逐个人工核对查的表）：
 
    ```
-   grep -rn 'call_read_traced\|call_traced(' src-tauri/crates/aidog_db/src/ | grep -v _platform_traced | grep -v _proxy_log_traced
+   grep -rnE '\.Main\.(Read|Write)' internal --include='*.go'
    ```
 
 ## 错路由可以零报错
 
-split 表调用路由错误时，前端可能吞掉真机错误，导致「UI 态永不持久化」等静默失效。因此新增或修改这类调用时必须使用 three_file_db 测试，断言写入后重开 DB 能读回数据，不能只断言不 panic。
+拆分表调用路由错误时，调用方可能吞掉错误，导致「UI 态永不持久化」等静默失效。因此新增或修改这类调用时，测试断言写入后重新打开库能读回数据，不能只断言不 panic。
 
 ## 脱敏记录的边界
 
-`redaction.db` 含原文，保持独立加密库且不注册 SQL 跟踪。调整备份、导出或数据库迁移时，检查整库复制路径，验证脱敏记录不会进入备份或导出；仅检查表级导出不足以覆盖整库复制。
+`redaction.db` 含原文，保持独立加密库且不记录 SQL。调整备份、导出或数据库迁移时，检查整库复制路径，验证脱敏记录不会进入备份或导出；仅检查表级导出不足以覆盖整库复制。
 
-占位符跨请求复用不等于代理可跨请求还原：还原前只取本次请求实际脱敏的映射，并在数据库事务中检查有效期和续期。修改还原或清理时，覆盖过期、并发清理和迟到续期，避免过期映射恢复有效。现有实现与测试见 `aidog_db/src/redaction.rs`。
+占位符跨请求复用不等于代理可跨请求还原：还原前只取本次请求实际脱敏的映射，并在数据库事务中检查有效期和续期。修改还原或清理时，覆盖过期、并发清理和迟到续期，避免过期映射恢复有效。现有实现见 `internal/db/redaction.go`。
 
 ## 测试不得弹系统 GUI 窗
 
-- **测试弹 GUI 窗 = 测试缺陷**，不是环境噪声：阻塞 CI/无头环境、并发测试在授权窗上排队、还可能把测试凭据写进用户真 keychain。涉及 keyring / master_key / 系统凭据的新测试，必须走 env 注入或 TMPDIR key 文件，不触真系统服务。
-- 修法现状即规则（debug 构建下 master_key env 未设时先认 TMPDIR 测试 key 文件再 keychain，release 不短路，已内置），新测试无需重复实现；但给共享初始化路径（如 `init_tables_raw` 这类被大量老测试摸到的函数）加系统资源依赖时，先数一遍未注入凭据的既有测试路径——`ensure_test_master_key` 式 env 注入有并行竞态窗口，注入不到的路径就是弹窗路径。
+- **测试弹 GUI 窗 = 测试缺陷**，不是环境噪声：阻塞 CI/无头环境、并发测试在授权窗上排队、还可能把测试凭据写进用户真 keychain。涉及 keychain / 主密钥 / 系统凭据的新测试，必须走 env 注入或 TMPDIR key 文件，不触真系统服务。
+- 主密钥读取顺序见 `internal/db/crypt.go::resolveMasterKey`：`go test` 下自动使用 TMPDIR 测试 key 文件；测试替换 `keychainGet`，不触真 keychain。管理员验证窗经 `internal/desktop/commands.go` 的 `adminVerify` 变量替换。给共享初始化路径加系统资源依赖时，先数一遍未替换的既有测试路径。

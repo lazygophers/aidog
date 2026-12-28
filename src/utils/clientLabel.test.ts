@@ -6,8 +6,10 @@ import { clientLabel, UA_CODE_PREFIX } from "./clientLabel";
 
 const root = resolve(__dirname, "../..");
 const localeDir = resolve(root, "src-tauri/crates/aidog_i18n/locales");
-const vocabSrc = readFileSync(resolve(root, "src-tauri/crates/aidog_core/src/client_vocab.rs"), "utf8");
-const vocabCodes = [...vocabSrc.matchAll(/^\s*(?:cat|var)\("([a-z0-9_]+)"/gm)].map(m => m[1]);
+const staticSrc = readFileSync(resolve(root, "internal/rest/static.go"), "utf8");
+const vocabSrc = staticSrc.slice(staticSrc.indexOf("var vocabTable"), staticSrc.indexOf("\n}\n", staticSrc.indexOf("var vocabTable")));
+const vocabCodes = [...vocabSrc.matchAll(/\{"([a-z0-9_]+)", "[a-z0-9_]*", (?:true|false)\}/g)].map(m => m[1]);
+const headersSrc = readFileSync(resolve(root, "internal/proxy/headers.go"), "utf8");
 const legacy = ["claude_code", "codex", "pi", "cursor", "windsurf", "gemini_cli"];
 const allCodes = [...new Set([...vocabCodes, ...legacy, "other"])];
 // 品牌名本身即代码字面量，显示名与代码相同属正确。
@@ -16,8 +18,8 @@ const sameAsCode = new Set(["opencode", "curl"]);
 const locales = readdirSync(localeDir).filter(f => f.endsWith(".json"));
 
 describe("clientLabel", () => {
-  it("ua: 前缀与 Rust client_vocab::UA_CODE_PREFIX 一致（跨层）", () => {
-    const m = vocabSrc.match(/pub const UA_CODE_PREFIX: &str = "([^"]+)";/);
+  it("ua: 前缀与后端 internal/proxy/headers.go 一致（跨层）", () => {
+    const m = headersSrc.match(/return "([^"]+)" \+ string\(name\)/);
     expect(m?.[1]).toBe(UA_CODE_PREFIX);
   });
 

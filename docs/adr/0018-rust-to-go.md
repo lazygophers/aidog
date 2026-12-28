@@ -57,3 +57,7 @@ ADR 0014 当时的判断是换栈解决不了性能痛点。本次在定案前�
 - **维持 Rust**：落选。小样在内存、CPU、额外等待、编译四项上都明显优于现状，且用户的维护与打包理由不依赖性能。复活条件：决策 5 的复测任一条不达标。
 - **开发期间 Go 在前、未换部分转给 Rust，两个进程同时运行并按块切换**：落选。用户选择按模块翻译、全部完成后一次切换，不写转手与切换开关代码。复活条件：要求中间版本对外发布，或要在真实环境逐块验证。
 - **全部替换完再做性能复测**：落选，用户选择转发部分写完即复测，尽早止损。
+
+## 状态
+
+Rust 代码（`src-tauri/crates/*`、`src-tauri/src`、`sdk/rust`、`scripts/plugin-cross-guest`）已删除。仍被前端、脚本与 Go 读取的数据保留在原路径：`src-tauri/defaults/`、`src-tauri/icons/`、`src-tauri/tauri.conf.json`、`src-tauri/crates/aidog_i18n/locales/`、`src-tauri/crates/aidog_hooks/scripts/` 与测试对照用的 JSON。

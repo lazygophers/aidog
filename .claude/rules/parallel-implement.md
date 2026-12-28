@@ -58,17 +58,16 @@ worktree 基点落后主 checkout 时，agent 在旧代码上写补丁、检查�
 
 ## 7. agent 检查结论的误报通过盲区
 
-agent 可能只跑部分 target 或 crate，导致子集检查全部通过、完整检查失败。**「agent 报通过」和「检查真通过」之间隔着命令面和 crate 面两个盲区，口头回报不构成证据。**
+agent 可能只跑部分包或部分测试，导致子集检查全部通过、完整检查失败。**「agent 报通过」和「检查真通过」之间隔着命令面和包面两个盲区，口头回报不构成证据。**
 
-- **新增 `test_*.rs` 文件必须接线 `mod` 声明**。新增测试文件的回报加一条证据：`grep -rn 'mod <文件名去.rs>' <crate>/src/` 命中挂载处；机械检查已落地：`scripts/check-orphan-tests.mjs`（walk 全部 test_*.rs 对照 mod 声明，已进 `make lint`）。补声明前先 grep `#[path=`：同一文件可能已在他处以 `#[path]` 挂载，重复 `mod` 声明会把同一文件编成两个模块（先例 commit 8fdba617d 轮排坑）。
-- 派发 prompt 的检查命令写全文不写缩写：clippy 一律 `cargo clippy --all-targets -- -D warnings`，要求 agent 回报贴命令行原文 + warning/failed 计数；修完必须重跑同一条命令再报。
-- **子集检查的范围按数据流向定，不按改动 crate 定**：spec 改共享层（写入层——列加密、列改格式、写入语义变更）时，验收范围 = grep 该列/表名找所有 select 它的测试所在 crate（`grep -rn '<列名>' src-tauri/crates/*/src/ --include='*test*'`），grep 一圈比事后跑全量检查便宜。
+- 派发 prompt 的检查命令写全文不写缩写：`go vet ./cmd/... ./internal/... ./tools/...` 与 `gofmt -l cmd internal tools`（无输出才算通过），要求 agent 回报贴命令行原文 + EXIT 值；修完必须重跑同一条命令再报。
+- **子集检查的范围按数据流向定，不按改动包定**：spec 改共享层（写入层——列加密、列改格式、写入语义变更）时，验收范围 = grep 该列/表名找所有 select 它的测试所在包（`grep -rn '<列名>' internal --include='*_test.go'`），grep 一圈比事后跑全量检查便宜。
 - 主会话采信 agent 检查前自己复跑一次（合并轮的「全量重跑检查」三前提已含此条，无 PR / 直合路径同样成立）。
-- 检查输出禁纯 grep 过滤 test result：命令模板改 `2>&1 | tee .tmp/<任务名>/gate.log | grep -E 'test result|error'`——全量落文件，屏幕只留摘要，flaky 复现时失败名还在。
-- **`&&` 检查链上禁裸 grep 计数**：`cargo clippy 2>&1 | grep -cE '^warning|^error' && cargo test ...` 零 warning 时 grep 退出码 1，`&&` 后面的 cargo test / tsc / vitest 全部静默不跑——输出看似有结果实为残缺。计数类 grep 补 `|| true`，且链尾固定 `echo GATE_CHAIN_DONE`：回看后台输出先找 MARK，不在场 = 链没跑完，中间结果再多也不算检查跑过。
-- **裸 `cargo test` 只跑根包，是 workspace 子集误报通过**：本仓 src-tauri 是 cargo workspace，`cargo test` 不带 `--workspace` 时 crates/* 成员（aidog_core / aidog_db 等）的测试一个不跑。票 01 检查照写根包版，根包 14 passed 全部通过，成员 crate 的直通测试实际没跑——agent 自行补跑 `--workspace` 才暴露。票面 / 派发 prompt 的 Rust 检查一律写 `cargo test --workspace`；agent 拿到短命令自行补全并在回报注明。
-- **执行段可用 nextest 提速（实测 138.6s→64s，`.tmp/test-speed/bin/cargo-nextest run --workspace`）；cargo test 语义仍是真值源**——nextest 不跑 doctests，配置在 `src-tauri/.config/nextest.toml`（retries 0 不变，slow-timeout 提前到 30s 仅标记）。make lint 等检查链不动。
-- **MARK 在场 ≠ 链跑完**：`grep ... | head; echo MARK` 结构把 cargo 中途失败吞掉，MARK 照打，cargo 编译期失败中断时也照打。检查链除 MARK 外再核一个数：`test result: ok` 计数 = suite 总数；开工前在干净 HEAD 数一次期望值写进派发 prompt（<N> 随 crate 增减变，不当常量）。
+- 检查输出禁纯 grep 过滤 test result：命令模板改 `2>&1 | tee .tmp/<任务名>/gate.log | grep -E '^ok|FAIL|panic'`——全量落文件，屏幕只留摘要，flaky 复现时失败名还在。
+- **`&&` 检查链上禁裸 grep 计数**：`go vet ./... 2>&1 | grep -c . && go test ./...` 零命中时 grep 退出码 1，`&&` 后面的 go test / tsc / vitest 全部静默不跑——输出看似有结果实为残缺。计数类 grep 补 `|| true`，且链尾固定 `echo GATE_CHAIN_DONE`：回看后台输出先找 MARK，不在场 = 链没跑完，中间结果再多也不算检查跑过。
+- **Go 检查一律跑全部包**：票面 / 派发 prompt 写 `go test ./...`，只写单个包目录是子集，会误报通过；agent 拿到短命令自行补全并在回报注明。
+- **排查与验收用 `go test -count=1`**，避免缓存结果（输出带 `(cached)`）被当成本轮实跑。
+- **MARK 在场 ≠ 链跑完**：`grep ... | head; echo MARK` 结构把编译失败吞掉，MARK 照打。检查链除 MARK 外再核一个数：`^ok` 行数 = 有测试的包数；开工前在干净 HEAD 数一次期望值写进派发 prompt（随包增减变，不当常量）。
 - **检查脚本名从 `package.json` scripts 抄，不凭记忆写**：同族脚本名如 `check:registry` / `check:modal` / `check:tokens` / `check:rpc` / `check:docs`。
 
 ## 7b. 检查失败先问「是不是我顺手改的」
@@ -106,10 +105,10 @@ agent 可能只跑部分 target 或 crate，导致子集检查全部通过、完
 worktree 缺 docs 子包依赖（`typescript-eslint`）时，`yarn check:docs` 恒 EXIT 2，与改动无关。
 
 - 派发 prompt 写明：worktree 内 `check:docs` EXIT 2 属已知，不修、不复跑；其余步骤全 0 即交付。
-- `yarn test:statusline-golden` 同理：`scripts/statusline-golden/build.mjs` 不读 `CARGO_TARGET_DIR`，在设了独立 `CARGO_TARGET_DIR`（`.worktrees/.target`）的 worktree 里 ENOENT，只在主仓跑。
+- `yarn test:statusline-golden` 在 worktree 内需本地有 `yarn install` 过的依赖；缺依赖时在主仓跑。
 - harness 隔离 worktree 里的 agent 对主仓的 git 操作可能被 harness 拒绝；合并一律派发任务独的合并 agent 在主仓做。基点落后 master 时用 `merge --no-ff`，并在主仓重跑完整检查（agent 侧测试数不作数）。
 - 合并 agent 在主仓补跑 `check:docs`，改了 command 签名 / 删 command 的票还要重新生成 docs（先例 bf3ba6cd8）。
-- 新增 / 改签名 `tauri_command!` 的票，其检查必含 `yarn check:api-catalog`（已在 `make lint`，无 CI、无 pre-commit，不手跑就没人跑）；失败则 `yarn gen:api-catalog` 后一并提交。
+- 新增 / 删除 / 改读写性质管理接口命令（`internal/mgmt` 命令表）的票，其检查必含 `yarn check:api-catalog` 与 `yarn check:rpc`（已在 `make lint`）；接口清单 `src/generated/apiCatalog.json` 手工维护。
 
 ## 13. 已回报的 agent：回报转述后当场 TaskStop
 
@@ -135,7 +134,7 @@ completed 的后台 subagent 不会从列表消失，界面一直显示最后一
   1. 票 `Status:` 是否停在 `claimed`（未写 `## Answer` = 没结票）；
   2. `git -C <worktree> status --short` / `diff --stat` 半成品范围，最后一次编译错误原文；
   3. 主仓 `status --short` 有无误写副本（与 worktree `cmp`）；
-  4. 锁残留：`/tmp/aidog-cargo.lock`（见 shared-worktree.md）、`.git/index.lock`；
+  4. 锁残留：`.git/index.lock`；
   5. 半成品含 JSON / 数据文件先跑语法检查（`yarn check:defaults` 覆盖 `src-tauri/defaults/` 全部 JSON）再续做——非法 JSON 可以躲过编译与既有检查。半成品采信走 shared-worktree.md「implementer 挂掉后的半成品采信」三前提。
 - **派数据 / JSON 批量编辑给 agent 时，prompt 附确定性脚本全文**：prompt 只写「精确文本插入」描述、让 agent 自己拼编辑脚本时，agent 侧同样发生生成流劣化（surgical-refactor.md §3 同模式），agent 被中断后脚本垃圾直接落进数据文件。改法：把删垃圾 + 锚点插入的 python/node 脚本全文写进 prompt，agent 只负责跑与回报校验输出。
 - **prompt 内嵌脚本的验证对象是写进文件工件，不是 prompt 副本**：插入类 prompt 常同时给出①待插入脚本原文②步骤 1 的「先验证」命令——两处若互为复制粘贴，bug（漏 import、转义错）会同时住进脚本与验证命令，验证只是复述 bug。改法：验证命令改为**先插入、后从盘上读出实际 command 再跑**（node/python 读 JSON 取出脚本串执行），一份原文一处维护；先例：resume 钩子派发 prompt 的 JSON 块与测试命令共用同一份漏 `import sys` 的 python，实现 agent 实测跑测试才抓出（commit 7ed8cd5f0）。
@@ -147,26 +146,25 @@ completed 的后台 subagent 不会从列表消失，界面一直显示最后一
 
 新增测试的「先失败」证据：`{ cmd; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/red.log 2>&1`，再对每个新测试名各 grep 一次 `FAILED|failed|<测试名>`；管到 `head` / `tail` 会截掉新测试的失败行，无法确认它先失败过。
 
-## 17. 检查里的计时断言偶发失败：`--no-fail-fast` 取全量，重跑定性
+## 17. 检查里的计时断言偶发失败：取全量结果，重跑定性
 
-`cargo test --workspace` 遇一个 suite 失败就停，后面的 suite 不跑，拿不到全量结果。检查命令写 `{ cargo test --workspace --no-fail-fast; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/x.log 2>&1`。计时断言（如 `aidog_stats::test_usage_stats::flow_breakdown_7d_scale_guard`）首轮失败先单跑该测试一次：通过 = 负载抖动，记账本遗留；仍失败才按回归处理。重跑定性前先分清两类失败：负载抖动 vs **结构必失败**——以「>0」断言计时量的测试，计时源必须用不掉精度的单位（`f64` 秒），`elapsed().as_millis()` 整毫秒截断会把亚毫秒成功请求记 0，本地桩上游（亚毫秒响应）下必偶发失败，单跑也复现；修法是改计时源精度而非放宽断言（先例：`lock_aux_decision_success_resets_state`，`record_success` 参数改 f64）。同族挂钟断言：`aidog_core::gateway::proxy::test_integration::mock_platform_ttft_and_inter_chunk_split`（ttft 阈值 40–160ms、chunk 间隔 ≤60ms，已加入预热请求）。再失败先查机器负载 / 内存压力，不当回归。
-
-- **单跑通过、全量跑失败的第二类成因是进程级全局态竞态**：静态表 / 全局原子量跨测试窗口滞后写入（断言的是状态或响应码，不是计时，与上句的抖动区分）。修法 = `cfg(test)` 全局 Mutex + 触碰该全局的测试首行持锁（先例 commit 8fdba617d：`PROXY_E2E_LOCK` 串行化经 `handle_proxy` 的全部测试、`audio_test_lock` 串行化 `AUDIO_SUSPENDED` 写入）；批量补锁写写进文件脚本机械插入，不手工逐处。补锁只锁触碰面——全局锁把套件串行化有耗时代价（aidog_core 205s→256s）。
+`go test ./...` 一个包失败不会中止其他包，但单个包内 panic 会中止该包剩余测试。检查命令写 `{ go test -count=1 ./...; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/x.log 2>&1`。计时断言首轮失败先单跑该测试一次（`go test -count=1 -run '^<测试名>$' <包路径>`）：通过 = 负载抖动，记账本遗留；仍失败才按回归处理。重跑定性前先分清两类失败：负载抖动 vs **结构必失败**——以「>0」断言计时量的测试，计时源必须用不掉精度的单位，`time.Since(x).Milliseconds()` 整毫秒截断会把亚毫秒成功请求记 0，本地桩上游（亚毫秒响应）下必偶发失败，单跑也复现；修法是改计时源精度而非放宽断言。再失败先查机器负载 / 内存压力，不当回归。
+- **单跑通过、全量跑失败的第二类成因是进程级全局态竞态**：同一包的测试在一个进程里运行，包级变量跨测试残留或滞后写入（断言的是状态或响应码，不是计时，与上句的抖动区分）。修法 = 测试用 `t.Cleanup` 复位全局态；仍冲突时在 `_test.go` 里加包级 `sync.Mutex`，触碰该全局的测试首行持锁。只锁触碰面——全局锁把套件串行化有耗时代价。
 
 ## 18. 网络断连中断、先失败严格性、票状态词、带密钥写命令登记
 
 - **SSL / 断网中断是常态**：续做走 §15 的核对现场清单；采信半成品的 commit message 注明 `adopted from interrupted agent`，检查整条重跑。派续做 agent 时 prompt 写明「前一 agent 因断网中止，先 `git diff` 逐 hunk 核对再接着做」，不让它从头重写。
 - **先失败要严格**：先只写测试跑出失败（`{ cmd; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/red.log 2>&1`），回报**贴 EXIT 值与失败测试名**，再写实现；确实做不到（测试与实现不可分）写明原因并改用「改坏实现→失败→按行号还原」反证，回报标「非严格先失败」。回报只写「先失败已验」而无 EXIT 值和失败名，按没验处理。**失败必须是断言失败，不是编译失败**：先加桩（新符号只给签名 + 默认返回值，夹具补全）使测试编译通过，再跑出断言失败。review 修复补的测试同样适用：派 review-fix agent 时 prompt 照贴本条。
-- **`make lint` 整条跑**：收尾检查以 `{ make lint; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/lint.log 2>&1` 为准，分项通过不算；收尾 agent 回报贴 EXIT 值，没跑写「做了没验证」。**agent 级派发同样适用**：改动含前端文件（tsx / css / locale）的修复类派发，prompt 检查清单写 `make lint` 整条，不枚举 cargo 子集——字号下限 / tsc / biome 都不在 cargo 子集里，cargo 全部通过证不了前端检查。
+- **`make lint` 整条跑**：收尾检查以 `{ make lint; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/lint.log 2>&1` 为准，分项通过不算；收尾 agent 回报贴 EXIT 值，没跑写「做了没验证」。**agent 级派发同样适用**：改动含前端文件（tsx / css / locale）的修复类派发，prompt 检查清单写 `make lint` 整条，不枚举 Go 子集——字号下限 / tsc / biome 都不在 Go 子集里，Go 全部通过证不了前端检查。
 - **绕开脏文件另建模块只是权宜**：占用解除后并回原模块，账本遗留写明并入条件；不把「文件被占」当拆文件的设计理由。
 - **票 `Status:` 只有 `claimed` → `resolved`**：与 wayfinder-session.md §2 同口径，派发 prompt 三行词表照贴；合并后当场 grep `Status:`。to-tickets 本地票（初始 `Status: open`）同口径：票提交后当轮改 `resolved`，不留到收尾批量补（先例：智谱内置插件 6 张票全部做完后仍是 `open`，收尾才用脚本批量改）。
-- **两个写码 agent 并行时 `make lint` 与全量 `cargo test` 不让任一 agent 跑**：各 agent 只跑自己文件集的子集检查，整条 lint 与全量测试由主会话在两者都回报后统一跑一次（按 §19 主会话后台 Bash 跑即可）（两线同时跑会互相读到对方半截改动，出假失败）；派发 prompt 写明「全量检查由主会话统一跑」。
-- **新增带密钥的写命令，同提交登记 `RESTORERS`**（`aidog_rpc/src/secret_fields.rs:114`）：派发含新增写命令且涉及 `SECRET_PATHS` 字段的票时，prompt 写明此登记要求，review 时对照检查。建议做成机械检查：「`SECRET_PATHS` 涉及的写命令 ⊆ `RESTORERS`」测试（未做，属代码改动；重审触发：再新增带密钥写命令）。
+- **两个写码 agent 并行时 `make lint` 与全量 `go test ./...` 不让任一 agent 跑**：各 agent 只跑自己文件集的子集检查，整条 lint 与全量测试由主会话在两者都回报后统一跑一次（按 §19 主会话后台 Bash 跑即可）（两线同时跑会互相读到对方半截改动，出假失败）；派发 prompt 写明「全量检查由主会话统一跑」。
+- **新增带密钥的写命令，命令表里用 `.restoring(...)` 声明回填**（`internal/mgmt/commands.go::Command.restoring`，密钥路径清单 `internal/mgmt/secret_fields.go::secretPaths`）：派发含新增写命令且涉及密钥字段的票时，prompt 写明此要求，review 时对照检查。
 
 ## 18b. 检查日志与构建目录收回仓库（原编号重复，18b）
 
 - 上文各节的 `/tmp/<名>.log` 一律落仓库 `.tmp/<任务名>/<名>.log`（`.gitignore` 已忽略），收工删该目录；命令前先 `mkdir -p .tmp/<任务名>`。**先失败（`red*.log`）与检查日志例外：实现 agent 不删**——留到 review 核对与合并完成后由收尾 agent / 主会话清；派发 prompt 交代清场边界时带上这句。
-- 上文 `CARGO_TARGET_DIR=/tmp/aidog-agent-target` 作废：主 checkout 用默认 `src-tauri/target`，仅 worktree 用 `<项目根>/.worktrees/.target`（见 shared-worktree.md「构建目录」）。
+- worktree 与主 checkout 共用默认 `GOCACHE`，不设独立构建缓存目录（见 shared-worktree.md「构建目录与构建缓存」）。
 
 ## 19. implementer 的检查链一律前台同步跑
 
@@ -178,7 +176,7 @@ agent 把检查链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 
 ## 20. 本机代理测试假失败与下载故障记录
 
-**测试方向**：`cargo test --workspace` 在设了 `HTTP_PROXY` 的本机上会出与本改动无关的假失败，去掉代理变量后全部通过。检查命令前缀 `env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy`，派发 prompt 照贴；全量跑偶发失败、单运行通过的，按 §17 先单跑定性，仍未归因的记账本遗留。
+**测试方向**：`go test ./...` 在设了 `HTTP_PROXY` 的本机上会出与本改动无关的假失败，去掉代理变量后全部通过。检查命令前缀 `env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy`，派发 prompt 照贴；全量跑偶发失败、单运行通过的，按 §17 先单跑定性，仍未归因的记账本遗留。
 
 **下载方向**：直连包管理源偶发 `ENOTFOUND` 属当轮环境记录，不构成 DNS 故障的普遍归因或代理、镜像配置建议。git push 的 SSL 失败与 GitHub 合并结果分别核验，规则见 pr-merge-discipline.md §5。
 
@@ -186,21 +184,21 @@ agent 把检查链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 
 ## 21. 「加功能」票派发前先审计存在性；外部协议字面量的来源分级
 
-先例：派发 prompt 照 CLAUDE.md 旧文写「新增」，实际 `passthrough.rs::group_model_ids` 早已按分组返回、`ENV_VAR_DEFS`（`src/services/claude-settings-schema.ts:340`）早有该条目，重复加条目只有 `yarn test` 拦下（CLAUDE.md 对应条目已过时）。
+先例：派发 prompt 照 CLAUDE.md 旧文写「新增」，实际功能与 `ENV_VAR_DEFS`（`src/services/claude-settings-schema.ts`）条目早已存在，重复加条目只有 `yarn test` 拦下（CLAUDE.md 对应条目已过时）。
 
 - 与 wayfinder-session.md §14 同源：派「新增 X」的实现票前，主会话先 grep 代码确认 X 不存在（枚举 / 表 / 常量表 / 路由）；已存在就把票改成「补差额」，prompt 写明现状 file:line。
 - agent 开工第一步同样 grep，发现已存在按「补差额」做，回报写「已有 / 本次补」；CLAUDE.md 文字与代码不符时顺手改文并在回报列出。
 - 往常量表（`ENV_VAR_DEFS`、registry 清单这类）加条目前先 grep 键名；检查必含 `yarn test`，它是重复键的唯一拦截点。
 - 官方文档未列的协议字面量（头名等）若取自逆向 Claude Code 二进制：账本 / 回报标「逆向，版本 X」，代码常量处注明版本，遗留写重开条件（官方文档补列或改名时回头核对）。逆向值不得冒充第 1 类出处。
-- clippy 常见两处：`collapsible_if`、`MutexGuard` 跨 `.await`（先取值后释放锁再 await）；检查照旧 `--all-targets -D warnings`。
-- **「给 X 加开关」票派发前 grep 开关字段的 Rust 消费者**：零消费者 = 假开关，UI 只是摆设。此时先定案执行语义（超限挡不挡、挡在哪一层）再动 UI；反方向同样成立——给已有 UI 开关接执行逻辑的票，prompt 写明现状 file:line。
+- Go 常见两处：持锁期间做阻塞 I/O（先取值后释放锁）、`for` 循环里 `defer` 到函数返回才执行；`go vet` 照旧跑全部包。
+- **「给 X 加开关」票派发前 grep 开关字段的后端消费者**：零消费者 = 假开关，UI 只是摆设。此时先定案执行语义（超限挡不挡、挡在哪一层）再动 UI；反方向同样成立——给已有 UI 开关接执行逻辑的票，prompt 写明现状 `文件::符号`。
 - **修数据类字段后 grep 消费端；grep 证据直接写进派发 prompt**：零消费者 = 假修复，修完数据 grep 读取端取 file:line；主会话把证据原文写进修复票派发 prompt，agent 从证据开工、不重复取证。
 - **「入口 / 控件加在某组件上」票派发前 grep 该组件的生产渲染点**：存在性审计面从后端符号（枚举 / 表 / 常量表 / 路由）扩到 UI 挂载点：票面点名的每个组件先 grep `<组件名` 生产渲染点，仅测试引用的组件不算挂载面（按钮落在零渲染点的组件上，应用内不可达）；落点组件有渲染但操作排已满（固定宽列 / grid 溢出）时，票面写明布局约束与替代落点，不硬塞。
 
 ## 22. 先失败只算新行为测试；断言「AiDog 写了 X 文件」先 grep 写入点
 
 - 在旧代码上已通过的新增测试只是回归护栏，不算新行为证据。回报把新测试分两列：「先失败（贴 EXIT 与失败名）」/「回归护栏（旧码已通过，不算新行为证据）」；护栏不计入「先失败已验」。非严格先失败按本文 §18 标注。
-- 断言「AiDog 会写 / 会改某用户目录文件」前，先 grep 写入点（`sync_settings.rs` 等的路径常量）取到 file:line，取不到标 `推测:`。
+- 断言「AiDog 会写 / 会改某用户目录文件」前，先 grep 写入点（`internal/extconf/sync.go`、`internal/extconf/claude.go` 等的路径常量）取到 `文件::符号`，取不到标 `推测:`。
 
 ## 23. 前端先失败：先渲染 testid 空桩；渲染类票截图不得「为省时」跳过；非英文 locale 机翻要复核
 
@@ -231,11 +229,11 @@ agent 把检查链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 - **探索 agent 的报告走 subagent JSONL 文件传递**：下游 agent 要用时，把 JSONL 复制到 `.tmp/<任务名>/`，让下游自己写脚本（写进文件成文件再跑）提取最后一条 assistant 消息；报告全文不经主会话转贴。
 - **前序探索报告的数字是假设**：规划 agent 的 prompt 写明「探索报告的计数、调用点、死码判断先 grep 复核，再写进 spec」（§6 同口径）。
 
-## 27. 状态码 / 错误码规范化票：派发 prompt 带语义表与 RFC 依据；`&&` 检查链不丢 cargo 退出码
+## 27. 状态码 / 错误码规范化票：派发 prompt 带语义表与 RFC 依据；`&&` 检查链不丢退出码
 
 - 派发 prompt 列「失败原因 → 状态码 + RFC 9110 依据」表（限频 429、审核 451、无实现 501、无该类资源 404、白名单 403、内部读库失败 500），写明可用 4xx/5xx 之外的码；表由主会话先定案，agent 只实现。
 - 改状态码必同轮改：全部断言该码的测试名（旧名含 `400` 的会误导）、CLAUDE.md 对应描述、locale 文案；回报列出未同步项。
-- 检查写 `{ cargo test --workspace --no-fail-fast; rc=$?; echo EXIT=$rc; } > .tmp/<任务>/t.log 2>&1`，回报必须带 EXIT 值；只贴 `passed` 计数不算。
+- 检查写 `{ go test -count=1 ./...; rc=$?; echo EXIT=$rc; } > .tmp/<任务>/t.log 2>&1`，回报必须带 EXIT 值；只贴 `ok` 计数不算。
 - 跑到一半 `No space left on device`：先报主会话，不删 `target`（别的会话已整体清过一次）。
 
 ## 28. 子 agent 保持单层；中断续做先核现场；结束前独立审查
@@ -258,11 +256,10 @@ agent 把检查链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 
 ## 31. 同会话多 agent 并行：锁等待、归属、临时目录、审计结论时效
 
-- **cargo 锁被占时等锁，不杀等待循环**：取锁用 shared-worktree.md「构建目录」节的 node 轮询脚本，等到为止；锁超过合理时长再按该节判据（无 cargo 进程）处理，不绕过锁直接跑 cargo，也不放弃重跑。
 - **脏文件归属先核对再下结论**：说归属前先对照主会话派发清单与 `git status --short`；清单内的 agent 改动属本会话，不当外来脏文件回避或上报。
 - **`.tmp/<任务名>/` 清理前核对在用者**：收尾删目录前确认同任务全部 agent 已回报；多个 agent 共用任务名时，各用子目录 `.tmp/<任务名>/<agent名>/`，只删自己的。
 - **审计结论落笔前复核时效**：过期的「某测试每次必失败」类审计断言会被当成现状引用。引用审计结论写进 issue / 规则前，用当前 HEAD 跑一次对应命令（同 §26「前序数字先复核」）。跨轮回报前读取任务状态文件和相关票面的最新结论，再写「未核实」或阻塞状态；已有核查结论时引用结论及其证据，不沿用旧状态。
-- **zsh 变量后接 `:` 要加花括号**：`$B:src` 会被当作 `:s` 修饰符展开，写 `${B}:src`（例：`git show "${B}:src/x.rs"`）；push 的 refspec 同理，写 `"${S}:refs/heads/master"`，不写 `$S:refs/heads/master`（2026-12-07 push 因此失败一次）。
+- **zsh 变量后接 `:` 要加花括号**：`$B:src` 会被当作 `:s` 修饰符展开，写 `${B}:src`（例：`git show "${B}:src/x.ts"`）；push 的 refspec 同理，写 `"${S}:refs/heads/master"`，不写 `$S:refs/heads/master`（2026-12-07 push 因此失败一次）。
 
 ## 32. 执行 agent 的依赖性命令前台运行；自动后台由主会话接续
 
@@ -308,35 +305,35 @@ agent 把检查链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 ## 37. 用户换「展示什么」先问形态还是列；大测试日志合并后压成摘要
 
 - **用户说「X 换了，我想要展示 …」，派发前先确认要改的是视觉形态（图表 / 表格）还是数据列**：两种解读都成立时按 §2「需求词有歧义就先定义」走 ask-me，prompt 写明「保留图表形态，只换数据项」这类完整口径，不照抄原词。
-- **全量测试日志在 review 与合并完成后压缩**：`cargo test --workspace` 全量日志可达 190MB，留在 `.tmp/` 占盘。按 §18，先失败与检查日志留到 review 核对与合并完成；之后由收尾方保留 `EXIT=`、`test result:`、失败测试名与 panic 行（`grep -E 'EXIT=|test result|FAILED|panicked' x.log > x.summary.log`），再删原日志。磁盘余量不足（<10G）需提前压缩时，先报主会话。
+- **全量测试日志在 review 与合并完成后压缩**：全量测试日志留在 `.tmp/` 占盘。按 §18，先失败与检查日志留到 review 核对与合并完成；之后由收尾方保留 `EXIT=`、`ok` / `FAIL` 行、失败测试名与 panic 行（`grep -E 'EXIT=|^ok|FAIL|panic' x.log > x.summary.log`），再删原日志。磁盘余量不足（<10G）需提前压缩时，先报主会话。
 
 ## 38. 资源不足只缓跑检查，不划掉检查
 
-「磁盘余量 <10G 不开跑」（shared-worktree.md「构建目录」）管的是不开新的全量构建，不是把检查从验收清单划掉。agent 因磁盘 / 资源不足跳过任何检查命令时，回报必须单列「跳过的检查命令 + 原因 + 补跑条件」，由主会话决定排队、改走隔离构建（shared-worktree「取锁排队超约 30 分钟，改用隔离构建」节）或压缩后补跑，并派接手 agent 补齐——静默降级检查清单 = 误报通过交付（先例：两个 agent 磁盘 <10G 跳过 Rust 检查，靠后续 agent 补跑结束）。
+「磁盘余量 <10G 不开跑」（shared-worktree.md「构建目录与构建缓存」）管的是不开新的全量构建，不是把检查从验收清单划掉。agent 因磁盘 / 资源不足跳过任何检查命令时，回报必须单列「跳过的检查命令 + 原因 + 补跑条件」，由主会话决定排队或压缩后补跑，并派接手 agent 补齐——静默降级检查清单 = 误报通过交付。
 
 ## 39. 分发形态与落点先定再派：哪些包内置、放哪个目录、谁签名
 
 先例（2026-12-06 xai / 阿里抽插件轮）：派发任务前未确认「哪些包随程序内置」，agent 按「三包全内置」做完被停、补丁作废；插件目录先放 `src-tauri/defaults/builtin-plugins/`，用户纠正应在仓库根 `plugins/`。
 
 - 涉及打包 / 分发的票（插件、预设、内置资源），派发任务前用一张 ask-me 问齐三项：哪些内置、落点目录、签名由谁执行；答案写进派发 prompt。
-- 签名密钥操作由主会话执行，派发任务写「agent 不碰密钥、不读 `~/.tauri`」；agent 只产出待签的 `package.json`，签名与验签（`yarn tauri signer sign -f ~/.tauri/aidog.key -p ""` 非交互可用）回主会话做。
+- 签名密钥操作由主会话执行，派发任务写「agent 不碰密钥、不读 `~/.tauri`」；agent 只产出待签的 `package.json`，签名与验签（`go run ./tools/sign -raw -f ~/.tauri/aidog.key -p "" -o package.sig package.json` 非交互可用）回主会话做。
 - 对应步骤见 `plugins/README.md`。
 
 ### 数据源迁移（清空 / 搬走编译期数据）：先 grep 全部消费者，检查含 `yarn test`
 
 先例（2026-12-06 其余 56 平台插件化轮）：编译期 registry 清空后，`scripts/registry.mjs::readPresets` 读到空数据，`platformPaste.test.ts` 7 个测试失败；`check-i18n` / `check-protocol-sync` 静默变成空检查却仍 EXIT=0。搬迁 agent 只跑了 `make lint`，问题到下一个 agent 跑全量 `yarn test` 才暴露，主会话补修。
 
-- 派发任务前 grep 读该数据源的全部消费者（Rust 之外含 `scripts/*.mjs` 与前端测试，如 `grep -rn 'defaults/registry\|readPresets' scripts src`），清单写进派发 prompt；搬迁后每个消费者读到的条目数要与搬迁前对账。
-- 检查清单必含全量 `yarn test`，与 `make lint`、`cargo test --workspace` 并列；检查类脚本 EXIT=0 但输入为空（读到 0 条）属假通过，回报贴各检查脚本实际扫描的条目数。
-- 搬迁 agent 预计耗时按全量 cargo 测试多轮估：本轮预计 90 分钟、实际 127 分钟。
+- 派发任务前 grep 读该数据源的全部消费者（Go 之外含 `scripts/*.mjs` 与前端测试，如 `grep -rn 'defaults/registry\|readPresets' scripts src internal`），清单写进派发 prompt；搬迁后每个消费者读到的条目数要与搬迁前对账。
+- 检查清单必含全量 `yarn test`，与 `make lint`、`go test ./...` 并列；检查类脚本 EXIT=0 但输入为空（读到 0 条）属假通过，回报贴各检查脚本实际扫描的条目数。
+- 搬迁 agent 预计耗时按全量测试多轮估。
 
 ## 40. 删除类票：引用面含 screenshots / docs，计数断言随删减同轮改，改断言后重跑全量
 
-先例（2026-12-07 移除 MITM / claude_code 轮）：两张 MITM 截图 `git grep` 零引用，到收尾才发现是残留；删包后 `plugin_cmd/test_plugin_cmd.rs` 里 `ids.len() >= 42` 一类包数下限断言变失败；票 05 agent 改完该断言后只跑了该测试，主会话补跑全量 cargo 才确认。
+先例（2026-12-07 移除 MITM / claude_code 轮）：两张 MITM 截图 `git grep` 零引用，到收尾才发现是残留；删包后包数下限断言变失败，agent 改完该断言后只跑了该测试，主会话补跑全量测试才确认。
 
 - 派删除类票前，引用面 grep 覆盖 `screenshots/`、`docs/docs/public/`、`assets/`（三处图片目录，见 docs-site.md）与 README 八语言：按功能名与文件名模式找无引用的图片，列入票面删除清单。
-- 删包、删平台、删条目前，`grep -rnE 'len\(\) *(>=|==) *[0-9]+|>= ?[0-9]{2}' <相关 crate 测试与 scripts>` 找写死数量的断言，同票改成新数量或改为按真值源计算；清单写进派发 prompt。
-- agent 改断言（含计数断言）后，重跑该断言所在 crate 的全量测试再回报（§7 同口径）；只跑单测不算。
+- 删包、删平台、删条目前，`grep -rnE 'len\(\) *(>=|==) *[0-9]+|>= ?[0-9]{2}' <相关包测试与 scripts>` 找写死数量的断言，同票改成新数量或改为按真值源计算；清单写进派发 prompt。
+- agent 改断言（含计数断言）后，重跑该断言所在包的全部测试再回报（§7 同口径）；只跑单测不算。
 
 ## 41. REPL 脚本里循环跑检查：每个 shell 调用必须 await
 

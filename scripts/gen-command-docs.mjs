@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-/** 从 startup、Rust 实现和 TS wrapper 生成 Tauri command 字典。 */
+/** 从 Go 命令表、桌面外壳命令和 TS wrapper 生成命令字典。 */
 
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { DESKTOP_FILE, readDesktopOnly, readRpcTable } from "./lib/rpc-table.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
-const startupPath = path.join(root, "src-tauri/src/startup.rs");
-const rustRoot = path.join(root, "src-tauri");
 const tsRoot = path.join(root, "src/services/api");
 const outputPath = path.join(root, "docs/docs/zh/api/commands.generated.mdx");
 
@@ -21,47 +20,8 @@ function filesUnder(dir, suffix) {
   return result;
 }
 
-// 票 07：测试模块里也会用 `tauri_command!` 定义夹具命令（如 t07_echo），它们不进
-// `generate_handler!`，比对时必须排除。判据同 scripts/t06-macro-names.mjs：文件是被
-// `#[cfg(test)] #[path = ".."]` 挂进来的 —— 只有这种文件不参与编译产物。
-function testOnlyFiles(files) {
-  const testOnly = new Set();
-  for (const file of files) {
-    const source = fs.readFileSync(file, "utf8");
-    for (const match of source.matchAll(/#\[cfg\(test\)\]\s*#\[path\s*=\s*"([^"]+)"\]/g)) {
-      testOnly.add(file.replace(/[^/]+$/, match[1]));
-    }
-  }
-  return testOnly;
-}
-
 function sorted(values) {
   return [...values].sort((a, b) => a.localeCompare(b));
-}
-
-function parseStartup(source) {
-  const handler = source.match(/generate_handler!\s*\[([\s\S]*?)\]\s*\)/);
-  if (!handler) throw new Error("startup.rs 中找不到 generate_handler! 注册表");
-  // 注册表条目不止 aidog_core：workspace 拆分后 aidog_backup 等 crate
-  // 也直接注册 command，写死 `aidog_core::` 会把它们整批漏掉（表现为「TS wrapper 未注册 startup」误报）。
-  const entries = [...handler[1].matchAll(/\baidog_[a-z0-9_]+::[A-Za-z0-9_:]+::([A-Za-z0-9_]+)\s*,?/g)];
-  if (!entries.length) throw new Error("startup.rs 注册表为空或格式无法解析");
-  return new Map(entries.map(([, name]) => [name, "startup.rs"]));
-}
-
-function parseRust(files) {
-  const commands = new Map();
-  for (const file of files) {
-    const source = fs.readFileSync(file, "utf8");
-    // 宏调用路径两种：crate 内 `crate::tauri_command!`，其他 crate `aidog_core::tauri_command!`。
-    for (const match of source.matchAll(/^\s*(?:crate|aidog_core)::tauri_command!\s*\{\s*(?:\/\/[^\n]*\n\s*)*pub\s+(?:async\s+)?fn\s+([A-Za-z0-9_]+)/gm)) {
-      commands.set(match[1], path.relative(root, file));
-    }
-    for (const match of source.matchAll(/^\s*#\[tauri::command(?:\([^\]]*\))?\]\s*(?:#\[[^\n]+\]\s*)*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_]+)/gm)) {
-      commands.set(match[1], path.relative(root, file));
-    }
-  }
-  return commands;
 }
 
 function parseTs(files) {
@@ -75,59 +35,40 @@ function parseTs(files) {
   return commands;
 }
 
-// 桌面 IPC 专属命令：带 AppHandle 参数，不能走 tauri_command! 宏（宏会展开
-// http handler，AppHandle 无 HTTP 形态），前端 invoke 走
-// scripts/check-frontend-rpc-coverage.mjs 的 ALLOW 白名单豁免，同样不注册
-// generate_handler!。实现见 src-tauri/src/update_relaunch.rs。
-const desktopOnlyCommands = new Set([
-  "update_abort_drain",
-  "update_begin_drain",
-  "update_relaunch_when_drained",
-]);
-
 function difference(left, right) {
   return sorted([...left].filter((value) => !right.has(value)));
 }
 
-function render(startup, rust, ts) {
-  const rows = sorted(startup.keys()).map((name) => {
-    const internal = !ts.has(name);
-    return `| \`${name}\` | ${internal ? "是" : "否"} | \`${rust.get(name)}\` | ${internal ? "无 TS wrapper" : `\`${ts.get(name)}\``} |`;
+function render(commands, ts) {
+  const rows = sorted(commands.keys()).map((name) => {
+    const wrapper = ts.has(name) ? `\`${ts.get(name)}\`` : "无 TS wrapper";
+    return `| \`${name}\` | ${ts.has(name) ? "否" : "是"} | \`${commands.get(name)}\` | ${wrapper} |`;
   });
   return `---
-title: Tauri Command 字典
-description: 由 startup 注册表、Rust 实现和 TypeScript wrapper 生成的 command 清单。
+title: 命令字典
+description: 由 Go 命令表、桌面外壳命令和 TypeScript wrapper 生成的 command 清单。
 ---
 
-# Tauri Command 字典
+# 命令字典
 
 此页由 \`scripts/gen-command-docs.mjs\` 生成，请勿手工编辑。
 
-| Command | Internal | Rust 实现 | TypeScript wrapper |
+| Command | Internal | Go 实现 | TypeScript wrapper |
 | --- | --- | --- | --- |
 ${rows.join("\n")}
 `;
 }
 
 try {
-  const startup = parseStartup(fs.readFileSync(startupPath, "utf8"));
-  const rustFiles = filesUnder(rustRoot, ".rs");
-  const testOnly = testOnlyFiles(rustFiles);
-  const rust = parseRust(rustFiles.filter((file) => !testOnly.has(file)));
+  const table = readRpcTable();
+  const commands = new Map([...table].map(([name, c]) => [name, c.file]));
+  for (const name of readDesktopOnly(table)) commands.set(name, DESKTOP_FILE);
   const ts = parseTs(filesUnder(tsRoot, ".ts"));
-  const startupSet = new Set(startup.keys());
-  const rustSet = new Set(rust.keys());
-  const tsSet = new Set(ts.keys());
-  const errors = [];
-  const missingRust = difference(startupSet, rustSet);
-  const unregisteredRust = difference(rustSet, new Set([...startupSet, ...desktopOnlyCommands]));
-  const unregisteredTs = difference(tsSet, startupSet);
-  if (missingRust.length) errors.push(`startup 已注册但 Rust 未实现: ${missingRust.join(", ")}`);
-  if (unregisteredRust.length) errors.push(`Rust command 未注册 startup: ${unregisteredRust.join(", ")}`);
-  if (unregisteredTs.length) errors.push(`TS wrapper 未注册 startup: ${unregisteredTs.join(", ")}`);
-  if (errors.length) throw new Error(errors.join("\n"));
+  // 内核专属路由只在内核进程实现，不进字典。
+  const unknown = difference(new Set(ts.keys()), new Set(commands.keys())).filter((n) => !n.startsWith("kernel_update_"));
+  if (unknown.length) throw new Error(`TS wrapper 调用了不存在的命令: ${unknown.join(", ")}`);
 
-  const generated = render(startup, rust, ts);
+  const generated = render(commands, ts);
   const checking = process.argv.includes("--check");
   if (checking) {
     if (!fs.existsSync(outputPath)) throw new Error(`生成文件不存在: ${path.relative(root, outputPath)}`);
@@ -138,7 +79,7 @@ try {
     fs.mkdirSync(path.dirname(outputPath), { recursive: true });
     fs.writeFileSync(outputPath, generated);
   }
-  process.stdout.write(`${checking ? "command 文档检查通过" : `已生成 ${path.relative(root, outputPath)}`}（${startup.size} 个 command）\n`);
+  process.stdout.write(`${checking ? "command 文档检查通过" : `已生成 ${path.relative(root, outputPath)}`}（${commands.size} 个 command）\n`);
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
   process.exitCode = 1;

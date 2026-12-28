@@ -320,7 +320,7 @@ export const variablesPage = [
   { id: 2, key: "DEMO_RETRY", value: "3", scope: "global", description: "演示变量" },
 ];
 
-// ── 新接线命令（字段形状对齐 Rust 序列化；类型见 src/services/api/ 与 types/generated/）──
+// ── 新接线命令（字段形状对齐后端 JSON；类型见 src/services/api/ 与 types/generated/）──
 const qWin = (key, dimension, used, budget, resetMs) => ({ key, dimension, reset_mode: "sliding", used, budget, remaining_ratio: Math.max(0, 1 - used / budget), resets_at_ms: now + resetMs });
 const isoIn = (ms) => new Date(now + ms).toISOString();
 export const extraMocks = {

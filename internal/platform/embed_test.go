@@ -65,4 +65,3 @@ func TestEmbeddedCopiesMatchSources(t *testing.T) {
 		}
 	}
 }
-

@@ -1,15 +1,15 @@
 ---
 title: API 概览
-description: 查阅 AiDog 本机 HTTP API、Tauri 调用方式和命令字典。
+description: 查阅 AiDog 本机 HTTP API、命令调用方式和命令字典。
 ---
 
 # API 概览
 
-AiDog 提供供本机工具使用的 HTTP API，也使用 Tauri IPC 连接桌面前端与 Rust 后端。
+AiDog 提供供本机工具使用的 HTTP API，桌面前端在进程内调用同一套后端命令。
 
 - [本机 HTTP API](/api/local-api)
-- [Tauri Command 使用方式](/api/tauri-commands)
+- [管理命令使用方式](/api/tauri-commands)
 - [生成的命令字典](/api/commands.generated)
 - [调用契约与错误](/api/contracts)
 
-HTTP 管理接口仅限本机访问。Tauri Command 只供应用内部调用，不是远程服务接口。
+HTTP 管理接口仅限本机访问。管理命令只供本机应用调用，不是远程服务接口。

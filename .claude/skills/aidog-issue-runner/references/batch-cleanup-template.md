@@ -11,11 +11,11 @@ LOG=$ROOT/.tmp/pr-<批次>/gate-merged.log   # 每批次独立目录，勿复用
 : > "$LOG"
 /usr/bin/git -C "$ROOT" log --oneline -3 >> "$LOG" 2>&1
 { env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy \
-  CARGO_BUILD_JOBS=1 cargo test --manifest-path $ROOT/src-tauri/Cargo.toml --workspace --no-fail-fast -- --test-threads=1
+  go -C "$ROOT" test -count=1 -p 1 -parallel 1 ./...
   rc=$?; echo "EXIT_TEST=$rc"; } >> "$LOG" 2>&1
 { env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy \
-  CARGO_BUILD_JOBS=1 cargo clippy --manifest-path $ROOT/src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
-  rc=$?; echo "EXIT_CLIPPY=$rc"; } >> "$LOG" 2>&1
+  go -C "$ROOT" vet ./cmd/... ./internal/... ./tools/...
+  rc=$?; echo "EXIT_VET=$rc"; } >> "$LOG" 2>&1
 { make -C "$ROOT" lint
   rc=$?; echo "EXIT_LINT=$rc"; } >> "$LOG" 2>&1
 { yarn --cwd "$ROOT" check:rpc
@@ -23,7 +23,7 @@ LOG=$ROOT/.tmp/pr-<批次>/gate-merged.log   # 每批次独立目录，勿复用
 echo "GATE_CHAIN_DONE" >> "$LOG" 2>&1
 ```
 
-判读：EXIT_TEST=0 / EXIT_CLIPPY=0 / EXIT_RPC=0；EXIT_LINT=2 = registry 存量基线（判据 = 与开工前基线 diff 零新增，见 registry-data-edit.md），非本批引入不作红。
+判读：EXIT_TEST=0 / EXIT_VET=0 / EXIT_RPC=0；EXIT_LINT=2 = registry 存量基线（判据 = 与开工前基线 diff 零新增，见 registry-data-edit.md），非本批引入不作红。
 
 ## cleanup.mjs：归档 → 删 worktree → 删分支
 

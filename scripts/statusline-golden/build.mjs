@@ -20,11 +20,6 @@ mkdirSync(GOLDEN, { recursive: true });
 mkdirSync(TMP, { recursive: true });
 
 const mode = process.argv[2] || "check";
-// `golden --bash` regenerates the golden from the *original bash* generators
-// (.bash-orig.ts, extracted from git HEAD). Plain `golden` / `check` use the
-// current (Python) generator. Authentic golden must always be `golden --bash`.
-const useBash = process.argv.includes("--bash");
-
 // (config, kind, input, [groupFixture]) cases. groupFixture → serve via mock server.
 const CASES = [
   ["main-default", "main", "full"],
@@ -74,28 +69,14 @@ const CASES = [
   ["subagent-official-b", "subagent", "sa_effort_num"],
 ];
 
-// Emitter. Python path: the Rust generator (aidog_core::statusline) — the same
-// code that materializes the real scripts during settings sync — built once as
-// an example binary. Bash path (bootstrap only): the gitignored emit-bash.mjs,
-// bundled with esbuild.
-const SRC_TAURI = join(ROOT, "src-tauri");
-let emitBundle = null, emitBin = null;
-if (useBash) {
-  emitBundle = join(TMP, "emit.bundle.mjs");
-  execFileSync(join(ROOT, "node_modules/.bin/esbuild"), [
-    join(HERE, "emit-bash.mjs"), "--bundle", "--platform=node", "--format=esm",
-    `--outfile=${emitBundle}`,
-  ], { stdio: ["ignore", "ignore", "inherit"] });
-} else {
-  execFileSync("cargo", [
-    "build", "-p", "aidog_core", "--example", "statusline_emit", "--no-default-features",
-  ], { cwd: SRC_TAURI, stdio: ["ignore", "ignore", "inherit"] });
-  emitBin = join(SRC_TAURI, "target/debug/examples/statusline_emit");
-}
+// Emitter: ./emit wraps internal/extconf, the same code that writes the real scripts.
+const emitBin = join(TMP, "emit");
+execFileSync("go", ["build", "-o", emitBin, "./scripts/statusline-golden/emit"], {
+  cwd: ROOT, stdio: ["ignore", "ignore", "inherit"],
+});
 
 function genScript(cfg, kind) {
-  if (useBash) return execFileSync("node", [emitBundle, kind, cfg]);
-  // `segments: null` → let the Rust generator pick its own built-in default.
+  // `segments: null` → the generator picks its own built-in default.
   const segments = CONFIGS[cfg]?.segments ?? null;
   return execFileSync(emitBin, [kind], { input: JSON.stringify(segments) });
 }

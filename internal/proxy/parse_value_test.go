@@ -4,15 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
-	"math/rand/v2"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
-	"math"
 
 	"github.com/lazygophers/aidog/internal/convert"
 )

@@ -2,18 +2,13 @@
 
 适用于起 aidog 内核做压测、延迟、CPU / 内存采样的活，含派给后台 agent 的。
 
-## 0. Rust 构建与测试资源上限（强制，跨平台）
+## 0. Go 构建与测试资源上限（强制，跨平台）
 
-- cargo 构建 / 测试 / clippy 使用 `CARGO_BUILD_JOBS=1`（或 `-j1`），限制 Cargo 同时运行的构建任务数为 1；测试使用 `RUST_TEST_THREADS=1` 或 `--test-threads=1`，限制测试运行器同时运行的测试数为 1。`--manifest-path` 形式写 `cargo test --manifest-path <路径> ... -- --test-threads=1`。这些参数不限制构建脚本、编译器或测试创建的线程；Rust 稳定工具链没有等效的跨平台单核环境变量，要硬限整棵进程的 CPU 须由运行环境支持。派 agent 时把整条命令格式写进 prompt。
-- 内存不做采样监控（2026-11-26 定案：Rust / Node 编译打包峰值参考 4 GiB，仅作量级参考，不挂 RSS / 磁盘采样软上限，不设运行时内存强制；macOS `ulimit -v` / `ulimit -d` 不可用属平台细节，不改变这条口径）。
-- 长构建收尾阶段才输出诊断，中途的零计数不作数；超时监控墙钟 deadline 随命令记录。
-- 包装链（超时监控 → taskpolicy → 沙箱 → cargo）的退出码以最外层 wrapper 记录为准；wrapper 中途限流或身份核对 REFUSED 提前退出时，内部命令的真实退出码丢失——「编译 Finished + 零 warning 行」不作通过证据，按「做了没验证（缺 EXIT）」记，磁盘 / 资源恢复后重跑取真实 EXIT。
-- 超时监控限流触发时的身份核对锚点用「record 命令的 basename 出现在 live argv 最后一个路径元素」后逐项子串比对：exec 包装链上 launcher 内部参数消失属预期，逐字比对会安全侧 REFUSED 误判。
-- **watcher pid 文件禁通配清理**：`resource-watch.mjs` 的 pid 文件带 watch 进程 pid 后缀（`resource-watch-<pid>.pid.json`），多 watcher 并存是常态；wrapper 收尾 `rm -f resource-watch-*.pid.json` 会毁掉他 watcher 的身份核对依据（先例：run-db-test.sh 通配 rm 误删其他 watcher 的 pid 文件，verify agent 报出）。清理只删自己那份：起跑前快照现存清单、收尾只删新增；根因修法 = watch 脚本 exit 时 unlink 自己的 pid 文件。
-- RSS / 磁盘阈值不设（采样监控已撤）；阈值类监控不覆盖卡住不退出：子进程基准父子互等 EOF（父进程写 stdin 后未 drop、子进程 `read_to_string` 等不到管道关闭）卡住不退出 39 分钟。任何基准 / 长任务的超时监控带墙钟 deadline，超时按 pid 文件 + 身份核验终止进程组；harness 里父进程写完子进程 stdin 立即 drop。
-- **门控脚本解析外部命令输出：首条采样对照人工直跑，解析失败显式退出**：外部命令输出的数值单位与格式不能假设（先例：`sysctl vm.swapusage` 实际输出 `used = 18565.69M`，门控正则只认 G，永远读到 999G 哨兵值——门槛永不开、空转到超时，险些把「等换页回落」误报成「实测搁置」，2026-11-29 内存审计轮）。门控挂上后首条采样必须与人工直跑该命令的输出对照核验单位与格式后再信任；采样解析失败让门控进程非零退出并写日志，不读哨兵值继续空转。
-- CI（自托管 1 核 runner）豁免上条的显式 env：`CARGO_BUILD_JOBS` / `RUST_TEST_THREADS` 缺省值即核数 = 1，显式设置是恒等式（2026-12-01 定案），`.github/workflows/build-test.yml` 已删；runner 升配时需重新定案并恢复显式设置。
-- CI 的 Rust 测试执行器是 cargo-nextest（0.9.152，烘在 aidog-ci 镜像 `Dockerfile.ci`）：`cargo nextest run --manifest-path src-tauri/Cargo.toml --workspace --cargo-profile ci -j 2`（2026-12-01 定案）。`--cargo-profile ci` 用 `src-tauri/Cargo.toml` 的 `[profile.ci]`（仅 debug=0；依赖包 opt-level 1 已撤——CI 实测 1 核冷编译 11.4min→26min，测试段省的时间补不回。给 CI 加任何依赖级编译优化（opt-level / LTO / codegen-units）前先对账：编译增量按全依赖冷编译计，测试段节省按实测计，增量更大即净亏不做）；`-j 2` 让 I/O 密集测试与计算重叠，1G 内存 OOM 则降 `-j 1`。nextest 不跑 doctests（与旧 `--tests` 等价）、失败后跑完全部套件（cargo test 单套件挂即停）；**cargo test 仍是本地真值源**。`CARGO_INCREMENTAL=0`（冷编译无缓存，增量产物纯开销）保留。
+- Go 构建 / 测试使用 `-p 1`（同时编译和测试的包数为 1），测试再加 `-parallel 1`（单个测试程序内同时运行的 `t.Parallel` 测试数为 1）：`go test -p 1 -parallel 1 ./...`。这些参数不限制编译器与测试自己创建的线程；要硬限整棵进程的 CPU 须由运行环境支持。派 agent 时把整条命令格式写进 prompt。
+- 内存不做采样监控（2026-11-26 定案：Go / Node 编译打包峰值参考 4 GiB，仅作量级参考，不挂 RSS / 磁盘采样软上限，不设运行时内存强制；macOS `ulimit -v` / `ulimit -d` 不可用属平台细节，不改变这条口径）。
+- 长构建 / 长测试的超时监控墙钟 deadline 随命令记录。
+- 包装链（超时监控 → taskpolicy → 沙箱 → go）的退出码以最外层 wrapper 记录为准；wrapper 中途限流或身份核对 REFUSED 提前退出时，内部命令的真实退出码丢失，按「做了没验证（缺 EXIT）」记，磁盘 / 资源恢复后重跑取真实 EXIT。
+- CI 的 Go 测试在 `.github/workflows/go-build.yml`（mac / Windows / Linux 三个系统跑 `go build ./...` 与 `go test ./...`），`make lint-ci` 在 `.github/workflows/build-test.yml`。
 
 ## 1. 用户的 AiDog 不能碰
 
@@ -26,7 +21,7 @@
 
 ## 2. 必须测真实转发路径
 
-旧压测打 mock 分组，在 `gateway/proxy/handler.rs` 里 `Protocol::Mock` → `handle_mock` 被提前截走，从没经过 `forward_attempt`（协议转换 + 透传 + 写日志），数字再漂亮也不是代理开销。
+打 mock 分组的压测在 `internal/proxy/mock.go` 里被提前应答，从没经过 `internal/proxy/forward.go::call.attempt`（协议转换 + 透传 + 写日志），数字再漂亮也不是代理开销。
 
 - 上游用本地假上游进程（harness 的 `mock_upstream.mjs`），平台是真协议（openai / anthropic）、`base_url` 指向假上游。
 - 快速检查时核对假上游计数（`curl 127.0.0.1:<mock>/stats`）和隔离 `log.db` 最新行，确认请求真到了上游。
@@ -43,7 +38,7 @@
 `samply` attach 报 `task_for_pid ... code 5`，要先跑 `samply setup` 改系统签名设置，用户没授权——不要跑，也不要当「装一下就好」。
 
 - 回退：`/usr/bin/sample <pid> 30 -mayDie -file <out>`，配 harness 的 `sample_analyze.py` 去掉阻塞等待叶子。
-- 要行号：另建带符号副本，`CARGO_PROFILE_RELEASE_STRIP=false CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`，`--target-dir` 指 `<项目根>/.worktrees/.target/perf`（worktree 独立 target 子目录，与 release 配置隔离；压测二进制按 §6 在 detach worktree 构建，不污染 `src-tauri/target`）。
+- 要符号与行号：另建带调试信息的副本，`GO_DEBUG=1 sh scripts/go-build.sh ./cmd/aidog-kernel .tmp/go-bin/aidog-kernel-debug`（压测二进制按 §6 在 detach worktree 构建）。
 
 ## 5. 收尾清 /tmp，保留 harness
 
@@ -56,9 +51,9 @@
 
 共享 checkout 的 HEAD 随时被别的会话切走——在被切走的树上构建，测到的就是别人的代码，整轮结论作废。
 
-- **被测二进制一律从独立源构建**：`/usr/bin/git worktree add --detach /tmp/<dir> <目标 commit>` 后在该目录里 build（manifest 指向 `/tmp/<dir>/src-tauri/Cargo.toml`，或 `KERNEL_BIN` 指过去），绝不信共享 checkout 的 `src-tauri/target`。
+- **被测二进制一律从独立源构建**：`/usr/bin/git worktree add --detach /tmp/<dir> <目标 commit>` 后在该目录里跑 `scripts/go-build.sh ./cmd/aidog-kernel <输出路径>`（或 `KERNEL_BIN` 指过去），绝不信共享 checkout 的 `.tmp/go-bin` 产物。
 - **开测前验构建来源**（两条 `strings`，几秒的事）：`strings $KERNEL_BIN | grep -c <本轮引入的符号>` >0；`strings $KERNEL_BIN | grep -c <本轮删掉的符号>` =0。符号随分支内容定，测前想清楚「引入了什么、删了什么」各验一条。
-- 该 worktree 的 `CARGO_TARGET_DIR` 指 `<项目根>/.worktrees/.target`（带符号构建用子目录 `.worktrees/.target/perf`），禁共享主仓 target（构建产物混用与 `cargo clean -p` 误伤见 shared-worktree.md「构建目录」）。
+- 构建缓存 `GOCACHE` 按内容寻址，可与主仓共用；可执行文件输出路径按 worktree 分开。
 - profile 里出现「按理已删的函数」就是构建来源污染的直接信号，先验二进制再怀疑采样工具（ui-parity-audit.md「先核实再下结论」同模式）。
 
 ## 7. 性能异常归因：双版本同环境对照，未复现关闭带重开条件

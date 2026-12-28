@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Aidog request inspector — 经 aidog-kernel 管理面 (/rpc) 读取一条 proxy_log 并格式化输出。
+"""Aidog request inspector — 经 AiDog 管理接口 (/api/rpc) 读取一条 proxy_log 并格式化输出。
 
 背景: SQLCipher 全库加密落地后(spec db-sqlcipher-full 票 01, 2026-10-20), sqlite3 直查
 ~/.aidog/log.db 报 "file is not a database", 本脚本改走内核命令
-POST /rpc/proxy_log_get 与 /rpc/proxy_log_list_filtered。
+POST /api/rpc/proxy_log_get 与 /api/rpc/proxy_log_list_filtered。
 
 用法:
   python3 req_inspect.py <request_id>              # 查单条(摘要 + 各 body, body 默认截断)
@@ -12,17 +12,17 @@ POST /rpc/proxy_log_get 与 /rpc/proxy_log_list_filtered。
   python3 req_inspect.py --recent [N]              # 最近 N 条摘要(默认 10)
   python3 req_inspect.py --recent 20 --group glm-coding-plan-auto   # 过滤 group
   python3 req_inspect.py --recent 20 --status 400  # 过滤状态码 (200=仅成功, -1=仅失败, 其它=精确码)
-  python3 req_inspect.py --port 9891 --token <t>   # 管理面端口/凭据 (默认 127.0.0.1:9891, 无凭据)
+  python3 req_inspect.py --port 9890 --token <t>   # 代理端口/凭据 (默认 127.0.0.1:9890, 无凭据)
 
-前置: 需有 aidog-kernel --ui 在跑(读写同一 ~/.aidog 数据 + keychain 密钥)。
-  aidog-kernel --ui --port 9891
+前置: 需有 AiDog 桌面版或内核在跑(读写同一 ~/.aidog 数据与主密钥)。
+  aidog-kernel  # 端口默认 9890
 约定:
   - headers 里的鉴权字段(authorization/x-api-key/x-goog-api-key/api-key/cookie)自动脱敏。
   - body 若是 JSON 则 pretty-print; 默认截断 4000 字符, --full 关闭截断。
 """
 import sys, json, argparse, urllib.request, urllib.error
 
-DEFAULT_PORT = 9891
+DEFAULT_PORT = 9890
 TRUNC = 4000
 SENSITIVE_KEYS = {"authorization", "x-api-key", "x-goog-api-key", "api-key",
                   "apikey", "cookie", "set-cookie", "x-goog-api-client"}
@@ -33,7 +33,7 @@ _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 def rpc(base, token, name, args):
     req = urllib.request.Request(
-        f"{base}/rpc/{name}", method="POST",
+        f"{base}/api/rpc/{name}", method="POST",
         data=json.dumps(args).encode(),
         headers={"content-type": "application/json"})
     if token:
@@ -43,10 +43,10 @@ def rpc(base, token, name, args):
             return json.loads(resp.read().decode())
     except urllib.error.HTTPError as e:
         body = e.read().decode(errors="replace")
-        sys.exit(f"/rpc/{name} HTTP {e.code}: {body}")
+        sys.exit(f"/api/rpc/{name} HTTP {e.code}: {body}")
     except urllib.error.URLError as e:
         sys.exit(f"连不上内核管理面 {base}: {e.reason}\n"
-                 f"先起内核: aidog-kernel --ui --port <端口>  (纯内核形态无 /rpc)")
+                 f"先起内核: aidog-kernel  (需本机实例在跑)")
 
 
 def mask(val):

@@ -1,9 +1,9 @@
 ---
 name: aidog-request-inspect
-description: 按 request id 经 aidog-kernel 管理面 (/rpc/proxy_log_get) 读取单条 Aidog 代理请求的完整链路（入站请求→协议转换→上游请求→上游响应→回客户端），含状态码、token、est_cost、重试链；headers 自动脱敏，body 可 pretty-print。也支持列最近 N 条 / 按 group / 状态码筛选。触发词：request id、请求 id、日志 id、查请求、这次请求、上游发了什么、proxy_log、最近请求、失败请求、400/500 排查。
+description: 按 request id 经 AiDog 管理接口 (/api/rpc/proxy_log_get) 读取单条 Aidog 代理请求的完整链路（入站请求→协议转换→上游请求→上游响应→回客户端），含状态码、token、est_cost、重试链；headers 自动脱敏，body 可 pretty-print。也支持列最近 N 条 / 按 group / 状态码筛选。触发词：request id、请求 id、日志 id、查请求、这次请求、上游发了什么、proxy_log、最近请求、失败请求、400/500 排查。
 when_to_use: 用户给出 request id/日志 id（hex32）查请求详情；排查某次代理请求（请求/响应 body、上游 URL、协议转换、状态码、token、重试、耗时）；列最近或失败请求时
 argument-hint: <request_id> [--full|--raw] | --recent [N] [--group <g>] [--status <code>] [--port <p>] [--token <t>]
-arguments: 透传给 req_inspect.py 的参数。首参为 request id（hex32）查单条；或 --recent [N] 列最近，配 --group/--status 筛选；--full 不截断 body，--raw 输出原始 JSON；--port/--token 指定内核管理面端口与凭据（默认 127.0.0.1:9891、无凭据）。
+arguments: 透传给 req_inspect.py 的参数。首参为 request id（hex32）查单条；或 --recent [N] 列最近，配 --group/--status 筛选；--full 不截断 body，--raw 输出原始 JSON；--port/--token 指定代理端口与凭据（默认 127.0.0.1:9890、无凭据）。
 ---
 
 # aidog-request-inspect
@@ -22,10 +22,10 @@ SQLCipher 全库加密落地（spec db-sqlcipher-full 票 01）后，`~/.aidog/l
 
 ## 数据源
 
-- 内核命令（不碰 DB 文件）：`POST /rpc/proxy_log_get`（单条完整行）与 `POST /rpc/proxy_log_list_filtered`（列表+筛选），由 `aidog-kernel --ui` 管理面提供（`crates/aidog_kernel/src/rpc.rs`，与前端 invoke 同一批命令的 HTTP 形态）。内核用自己的 keychain 主密钥解密读库。
-- **前置：需要 `aidog-kernel --ui` 在跑**（默认端口 9891，只绑 127.0.0.1）。桌面 app 不带 /rpc 管理面——排查时先起一个内核：
+- 管理命令（不碰 DB 文件）：`POST /api/rpc/proxy_log_get`（单条完整行）与 `POST /api/rpc/proxy_log_list_filtered`（列表+筛选），挂在代理端口（`internal/mgmt/mgmt.go::Server.ServeHTTP`，与前端 invoke 同一批命令的 HTTP 形态）。程序自己用主密钥解密读库。
+- **前置：需要 AiDog 在跑**（桌面版或内核版，默认端口 9890，只接受本机）。没有实例时起一个内核：
   ```bash
-  aidog-kernel --ui --port 9891          # 与桌面 app 共用 ~/.aidog 与 keychain 密钥，WAL 并发读安全
+  aidog-kernel                            # 与桌面 app 共用 ~/.aidog 与主密钥；桌面版未运行时使用
   ```
   Linux headless / keychain 不可用环境：内核启动前 `export AIDOG_DB_MASTER_KEY_FILE=<key 文件>`（与既有 DB 同一把钥）。
 - 管理面配了凭据（KernelSettings auth_token）时脚本需 `--token <t>`（Bearer）。
@@ -72,7 +72,7 @@ python3 .claude/skills/aidog-request-inspect/req_inspect.py --recent 20 --port 9
 - **脱敏**：headers 里 `authorization` / `x-api-key` / `x-goog-api-key` / `api-key` / `cookie` 等自动打码（头尾各留 4 字符）。`--raw` 模式**不脱敏**，仅在确需原始密钥排查时用，输出含敏感信息。注意 DB 入库的鉴权头本身已是 `[REDACTED]`（ProxyLogSettings 开关控制，见项目 CLAUDE.md「Proxy 日志」）——脚本再脱敏一层是兜底。
 - **body 截断**：默认 4000 字符，`--full` 看全部。流式响应 body 可能很大。
 - **找不到**：报错提示 id 不存在或已被 retention 清理（aidog 的 retention 会清空字段或删行）。若读不到刚发生的请求，确认内核在跑（`curl http://127.0.0.1:<port>/healthz`）+ id 正确 + 读写的是同一个 HOME。
-- **连不上管理面**：脚本会提示先起 `aidog-kernel --ui`；纯内核形态（无 `--ui`）没有 /rpc。
+- **连不上管理接口**：确认 AiDog 桌面版或内核在跑、端口正确，`kernel/settings` 的 `api_enabled` 未关闭。
 - **记录开关**：headers/body 入库受 ProxyLogSettings 的 log_user_request / log_upstream_request 控制，关掉后只能读到元数据——这不是链路坏了。
 
 ## 禁止清单（反模式）
@@ -81,10 +81,10 @@ python3 .claude/skills/aidog-request-inspect/req_inspect.py --recent 20 --port 9
 - 🔴 粘贴任何未脱敏的 `authorization` / `x-api-key` / `x-goog-api-key` / `api-key` / `cookie` 值。
 - 默认用脱敏模式（不带 `--raw`）排查；仅在确需原始密钥比对时才临时本地使用 `--raw`，用后不留存。
 - 🔴 禁再用 sqlite3 / 任何标准 SQLite 工具直查 `~/.aidog/*.db`（全库已加密，只会得到 `file is not a database`）；也禁为绕过加密自行解密 DB 文件——读日志一律走内核命令链路。
-- 🔴 禁经 `/rpc` 调写类命令改库（proxy_log_clear / settings_set 等）；本 skill 只读（proxy_log_get / proxy_log_list_filtered）。
+- 🔴 禁经 `/api/rpc` 调写类命令改库（proxy_log_clear / settings_set 等）；本 skill 只读（proxy_log_get / proxy_log_list_filtered）。
 - 引用请求详情对外说明时，只引脱敏后的字段（状态码 / 协议 / token / 耗时 / 平台 / 错误信息），不引原始 header 值。
 
-## 字段速查（proxy_log 关键列，经 /rpc 返回的 JSON 键同名）
+## 字段速查（proxy_log 关键列，经 /api/rpc 返回的 JSON 键同名）
 
 | 类 | 列 |
 |---|---|

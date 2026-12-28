@@ -1,6 +1,5 @@
 PRODUCT_NAME := aidog
 APP_NAME     := AiDog
-TAURI_DIR    := src-tauri
 INSTALL_DIR  := /Applications
 GO_BUNDLE    ?= $(CURDIR)/.tmp/go-bundle
 APP_BUNDLE   := $(GO_BUNDLE)/$(APP_NAME).app
@@ -15,7 +14,7 @@ RESET := \033[0m
 TAURI_SIGNING_PRIVATE_KEY ?= $(shell cat $(HOME)/.tauri/aidog.key 2>/dev/null)
 export TAURI_SIGNING_PRIVATE_KEY
 
-# 前端依赖栈: 缺 node/cargo/yarn 给出安装提示; package.json / yarn.lock 比 node_modules 新则按 lockfile 重装
+# 前端依赖栈: 缺 node/go/yarn 给出安装提示; package.json / yarn.lock 比 node_modules 新则按 lockfile 重装
 node_modules/.yarn-state.yml: package.json yarn.lock
 	@command -v node >/dev/null || { printf "$(BOLD)❌ 缺 node: 安装 Node.js (https://nodejs.org 或 mise/nvm)$(RESET)\n"; exit 1; }
 	@command -v go >/dev/null || { printf "$(BOLD)❌ 缺 go: 安装 Go (https://go.dev/dl)$(RESET)\n"; exit 1; }
@@ -27,9 +26,10 @@ node_modules/.yarn-state.yml: package.json yarn.lock
 ##@ Build
 
 .PHONY: run
-run: node_modules/.yarn-state.yml ## Start dev server with hot reload (frontend + Rust HMR)
-	@printf "$(GREEN)▶ Starting Tauri dev server...$(RESET)\n"
-	yarn tauri dev
+run: node_modules/.yarn-state.yml ## Build the frontend and run the desktop app from source
+	@printf "$(GREEN)▶ Starting desktop app...$(RESET)\n"
+	yarn build
+	go run ./cmd/aidog
 
 .PHONY: build
 build: node_modules/.yarn-state.yml ## Build frontend (tsc && vite build)
@@ -65,13 +65,13 @@ go-desktop: ## Build the Go desktop binary (not packaged) → $(GO_OUT)/aidog
 ##@ Maintenance
 
 .PHONY: check
-check: ## Run TypeScript + Rust type checks
+check: ## Run TypeScript + Go type checks
 	@printf "$(CYAN)▶ TypeScript check...$(RESET)\n"
 	npx tsc --noEmit
 	@printf "$(CYAN)▶ TypeScript check (tests)...$(RESET)\n"
 	npx tsc -p tsconfig.test.json --noEmit
-	@printf "$(CYAN)▶ Rust check...$(RESET)\n"
-	cd $(TAURI_DIR) && cargo check --workspace --all-targets
+	@printf "$(CYAN)▶ Go check...$(RESET)\n"
+	go vet ./cmd/... ./internal/... ./tools/...
 
 .PHONY: lint lint-run
 lint: ## Run linters (quiet: full log at .tmp/lint.log, errors only on stderr output)
@@ -94,14 +94,11 @@ lint-run:
 	  yarn check:registry; \
 	fi
 	node scripts/run-lint-checks.mjs
-	@printf "$(CYAN)▶ Linting...$(RESET)\n"
-	cd $(TAURI_DIR) && cargo clippy --workspace --all-targets -- -D warnings
 
 .PHONY: clean
 clean: ## Remove build artifacts
 	@printf "$(CYAN)▶ Cleaning...$(RESET)\n"
 	rm -rf dist
-	cd $(TAURI_DIR) && cargo clean
 
 .PHONY: deps
 deps: ## Install frontend dependencies

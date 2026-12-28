@@ -25,7 +25,7 @@ func pluginFixture(t *testing.T, entry wasmfix.Entry, endpoint string) (ask func
 		s.mu.Lock()
 		sentBody := s.body
 		s.mu.Unlock()
-				if strings.Contains(sentBody, `"stream":true`) {
+		if strings.Contains(sentBody, `"stream":true`) {
 			w.Header().Set("content-type", "text/event-stream")
 			for _, n := range []string{"1", "2", "3"} {
 				b.WriteString("event: " + n + "\ndata: {\"model\":\"up-model\",\"usage\":{\"input_tokens\":5,\"output_tokens\":6}}\n\n")

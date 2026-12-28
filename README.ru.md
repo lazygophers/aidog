@@ -74,19 +74,19 @@ AiDog хранит настройки и базы данных на вашем �
 
 ## Сборка из исходников
 
-Сначала установите инструменты и системные зависимости согласно [официальным требованиям Tauri](https://v2.tauri.app/start/prerequisites/).
+Сначала установите Node.js, Yarn, Go (версия указана в `go.mod`) и компилятор C (cgo): в macOS — Xcode Command Line Tools, в Linux дополнительно заголовки разработки OpenSSL, в Windows — MinGW-w64 с OpenSSL.
 
 ```bash
 git clone https://github.com/lazygophers/aidog.git
 cd aidog
 yarn install
-yarn tauri dev
+make run
 ```
 
 Сборка установщика:
 
 ```bash
-yarn tauri build
+make release   # macOS
 ```
 
 ## Лицензия

@@ -41,13 +41,13 @@ feature 分支与 master 各自盖戳后再合并必冲突：master 侧是 bump 
 
 1. **功能字段保留分支侧，`last_updated` 取两边最大**——冲突点只有时间戳与功能字段交叠，功能内容永不丢；两边都只动时间戳的文件（index.json）取 max。
 2. 解完跑 `bump-registry-last-updated.mjs` + `check-registry` 检查，随 merge commit 交付。
-3. master 新增的测试夹具构造点不必然补新字段：字段带 serde 默认值时夹具照常编译。要不要补以 cargo check 实测为准，不按预期预改。
+3. master 新增的测试夹具构造点不必然补新字段：字段缺省解码为零值时夹具照常编译。要不要补以 `go test ./...` 实测为准，不按预期预改。
 
 ## 非 registry 数据目录豁免盖戳：先证明灌种层不存在，再写 ADR
 
 三件套与盖戳约定默认适用于有 DB 灌种的 registry。新数据目录（如编译期内置 `holidays/` 日历）偏离约定（无 last_updated、无 schema）前，先 grep 证明豁免成立：
 
-1. 灌种层三查：build.rs 是否编译期 `include_str!`（`aidog_db/build.rs:84-102` 静态表）→ 内存缓存层是否读 DB（`registry.rs:42`）→ schema 目录 grep 该目录名零命中。三查成立 = 无 DB 灌种机制可参与，盖戳纯增重。
+1. 灌种层三查：是否经 `//go:embed` 编进程序（如 `internal/router/peak.go`、`internal/platform/registry.go`）→ 内存缓存层是否读 DB（`internal/router/load.go`）→ schema 目录 grep 该目录名零命中。三查成立 = 无 DB 灌种机制可参与，盖戳纯增重。
 2. 豁免成立 → 写一行真值源说明并落 ADR（先例：`holidays/` → ADR 0016，含改 JSON → rerun-if-changed 重编 → check-holidays 检查），审查质疑时引 ADR 应答；不成立 → 照常进三件套。
 3. 判据：**有没有消费者经 DB 读它**，不是「是不是 JSON 数据」。134 份文件全量盖 last_updated 是落选方案，理由见 ADR 0016。
 
@@ -80,9 +80,9 @@ per-platform `models/*.json` 的增删不自动反映到 `index.json` 的平台 
 
 ## schema 拦截 ≠ 数据没丢：按 schema 删键前 grep 读取层
 
-本条是三件套（加字段方向）的反向对称件。model.schema.json 禁 `context_tier` 档内 `cache_write` / `cache_write_1h`（additionalProperties:false），check-registry 检查**全部通过**——但 `price_resolve.rs:163-171` 的 `overlay_prices` 显式读这两键：按 schema 删掉 gpt-6.1-terra 系档内 cache_write 价（2.5e-6）后，运行时行为从「档内价覆盖 base」静默变成「继承 base 价」。检查通过 + schema 是契约，挡不住 schema 与读取层错位导致的数据静默删除。
+本条是三件套（加字段方向）的反向对称件。model.schema.json 禁 `context_tier` 档内 `cache_write` / `cache_write_1h`（additionalProperties:false），check-registry 检查**全部通过**——但 `internal/billing/price.go::Price.overlay` 显式读这两键：按 schema 删掉 gpt-6.1-terra 系档内 cache_write 价（2.5e-6）后，运行时行为从「档内价覆盖 base」静默变成「继承 base 价」。检查通过 + schema 是契约，挡不住 schema 与读取层错位导致的数据静默删除。
 
-规则：按 schema 删数据键、或改 schema 禁键之前，先 grep Rust / TS 读取层有无显式读该键的消费者（`grep -rn '<键名>' src-tauri/crates/*/src/`）；有 → 先定案（扩 schema 保留，或确认「删除 = 运行时行为变更」并留重开条件），不静默删。落选的「扩 schema 保留」带重开条件写进报告遗留。
+规则：按 schema 删数据键、或改 schema 禁键之前，先 grep Go / TS 读取层有无显式读该键的消费者（`grep -rn '<键名>' internal src`）；有 → 先定案（扩 schema 保留，或确认「删除 = 运行时行为变更」并留重开条件），不静默删。落选的「扩 schema 保留」带重开条件写进报告遗留。
 
 ## 取证值文件的形状 = 落库目标字段的形状
 
@@ -92,18 +92,18 @@ per-platform `models/*.json` 的增删不自动反映到 `index.json` 的平台 
 
 ## 批量上量前 grep 全量反断言
 
-test_registry.rs 躺着「除 4 个 GLM 平台外其余平台不得有 rate_limit_policies」式全量反断言，批量给 14 个平台落数据后必失败。
+检查脚本与测试里可能有「除少数平台外其余平台不得带某字段」式全量反断言，批量给多个平台落数据后必失败。
 
-1. 「样本扩大」类批量数据轮派发任务前，先 grep 检查里的全量反断言（`grep -nE '不得|只允许|除.*外|NO_[A-Z_]+' src-tauri/crates/aidog_db/src/test_registry.rs` 与 `scripts/check-registry.mjs`），命中名单写进派发 prompt。
+1. 「样本扩大」类批量数据轮派发任务前，先 grep 检查里的全量反断言（`grep -rnE '不得|只允许|除.*外|NO_[A-Z_]+' internal --include='*_test.go'` 与 `scripts/check-registry.mjs`），命中名单写进派发 prompt。
 2. 数据扩大后反断言同轮同步：扩白名单，或改写成正向断言（先例 commit 85d69bb75「限频断言改正向」），不等检查失败再修。
 
 ## 外部数值落库前量级核对
 
-aliyun rerank 档官方 TPM 4.98e9 超 u32 上限 4.29e9，`RateLimitCaps` 首版 u32 装不下，靠 cargo test 抓住后改 u64（`registry.rs::RateLimitCaps` 字段注释即此出处，u64 注释现 :413）。外部官方数值（TPM / RPM / 上下文窗口 / 价格）落库前做一次量级核对：grep struct 定义看整数宽度（u32 上限 4.29e9，u64 约 1.8e19），超限 → 先改字段类型再落库，禁截断 / 估算塞入。机械拦截候选：check-registry lint 加数值范围检查（未做，属代码改动，需要时开票）。
+外部官方数值（TPM / RPM / 上下文窗口 / 价格）落库前做一次量级核对（例：aliyun rerank 档官方 TPM 4.98e9 超过 32 位无符号上限 4.29e9）：grep 读取该字段的 Go 结构体看整数宽度，超限 → 先改字段类型再落库，禁截断 / 估算塞入。机械拦截候选：check-registry lint 加数值范围检查（未做，属代码改动，需要时开票）。
 
 ## 审计口径先对检查源码，摘要数字不算工作清单
 
-审计 agent 按文件路径比对 model_list 与 models 目录，报 63 条「死引用」，3/4 平台（cline/cline_pass/novita/atlascloud）为误报——真值在代码注释里：模型文件名只求稳定唯一，引用比对键是文件内 `model_id`（`src-tauri/crates/aidog_db/src/registry.rs:5` 注释 + `scripts/check-registry.mjs:69-101` walkModels 按 model_id 收集）。基线 EXIT=0 本身是「检查口径下无此问题」的线索，被当成「检查覆盖不到」跳过了。
+审计 agent 按文件路径比对 model_list 与 models 目录，报 63 条「死引用」，3/4 平台（cline/cline_pass/novita/atlascloud）为误报——真值在代码注释里：模型文件名只求稳定唯一，引用比对键是文件内 `model_id`（`scripts/check-registry.mjs` 的 `walkModels` 按 model_id 收集）。基线 EXIT=0 本身是「检查口径下无此问题」的线索，被当成「检查覆盖不到」跳过了。
 
 1. **审计报大量违规而基线全部通过时，先怀疑审计口径与检查口径不一致**：读检查脚本与真值定义处的代码注释，确认比对键（文件名 / 文件内字段 / index 清单）一致；真缺口（openrouter 72 条）与误报靠口径核对逐平台分拣，不整批采信也不整批否掉。
 2. **agent 摘要数字（「约 940 条」）不是工作清单**：两波取证都复现不出（全量盘点脚本实际 3944 格）。摘要数字只用于定案叙事；进执行段前跑全量盘点脚本复现，对不上以盘点脚本输出为准。
