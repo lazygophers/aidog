@@ -43,7 +43,7 @@
   "apiCallLog.empty": "暂无调用记录。",
   "apiCallLog.loadFailed": "调用记录加载失败：{{err}}",
   "apiCatalog.title": "接口清单",
-  "apiCatalog.desc": "全部管理命令，来自 Rust 命令注册表。",
+  "apiCatalog.desc": "管理接口命令（与代码中的命令表一致），以及 Local API 和转发端点。curl 示例可直接复制。",
   "apiCatalog.search": "按命令名搜索",
   "apiCatalog.allCategories": "全部分类",
   "apiCatalog.count": "共 {{count}} 个命令",
