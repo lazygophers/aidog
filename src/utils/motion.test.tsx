@@ -4,7 +4,7 @@ import { useInView, useReveal, useCounter, makeRipple } from "./motion";
 
 // 动效 hooks 全部依赖 IntersectionObserver。jsdom 不实现它，所以每个测试自己装一个
 // 假实现并保留回调句柄，用来手动模拟「进入视口」。缺 IO 的降级路径（直接激活）
-// 通过删掉全局对象来测 —— Tauri webview 一定有 IO，但 SSR/旧 webview 会走这条。
+// 通过删掉全局对象来测 —— 桌面 webview 一定有 IO，但 SSR/旧 webview 会走这条。
 
 type IOCallback = (entries: { isIntersecting: boolean }[]) => void;
 

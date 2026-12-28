@@ -1,11 +1,10 @@
 // ─── 发现新版本提醒 modal ───────────────────────────────────
-// 自定义 in-app modal (禁原生 confirm/alert，破坏 Tauri)。
+// 自定义 in-app modal (禁原生 confirm/alert，破坏桌面外壳)。
 // shadcn Dialog (Radix Portal) satisfies createPortal(document.body) centering rule.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Update } from "@tauri-apps/plugin-updater";
-import { abortDrain, beginDrain, downloadUpdate, installUpdate, relaunchWhenDrained } from "../services/updater";
+import { abortDrain, beginDrain, downloadUpdate, installUpdate, relaunchWhenDrained, type Update } from "../services/updater";
 import {
   Dialog,
   DialogContent,
@@ -36,7 +35,7 @@ export function UpdatePromptModal({ update, onClose }: UpdatePromptModalProps) {
     setError("");
     setProgress({ downloaded: 0, phase: "downloading" });
     try {
-      await downloadUpdate(update, (downloaded, contentLength) => {
+      await downloadUpdate((downloaded, contentLength) => {
         setProgress({ downloaded, contentLength, phase: "downloading" });
       });
       // download() 返回前已完成签名校验；安装必须等用户确认。
@@ -55,7 +54,7 @@ export function UpdatePromptModal({ update, onClose }: UpdatePromptModalProps) {
       // 确认即拒新请求；确认前不排空（在途请求不受影响）。
       await beginDrain();
       setProgress((p) => p && { ...p, phase: "installing" });
-      await installUpdate(update);
+      await installUpdate();
       setProgress((p) => p && { ...p, phase: "draining" });
       // 在途清零后内核侧重启进新版，应用随后退出。
       await relaunchWhenDrained();

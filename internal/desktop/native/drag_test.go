@@ -7,10 +7,10 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// Tauri sends the paths again with the drop.
-func TestDropEventMatchesTauri(t *testing.T) {
+// The drop carries the paths again.
+func TestDropEventCarriesPaths(t *testing.T) {
 	name, payload := Drag{Kind: "drop", Paths: []string{"/a.aidogx"}, X: 2, Y: 3}.Event()
-	if name != "tauri://drag-drop" || payload != `{"paths":["/a.aidogx"],"position":{"x":2,"y":3}}` {
+	if name != "drag-drop" || payload != `{"paths":["/a.aidogx"],"position":{"x":2,"y":3}}` {
 		t.Errorf("%s %s", name, payload)
 	}
 }

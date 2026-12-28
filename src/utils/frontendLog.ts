@@ -8,10 +8,10 @@
  *
  * 约束：
  * - 防递归：转发失败（invoke 抛错）时静默吞——绝不能走 console.error 再触发自己。
- * - 非 Tauri 环境（vite dev 纯浏览器 / vitest）不装 patch，console 行为不变。
+ * - 非桌面环境（vite dev 纯浏览器 / vitest）不装 patch，console 行为不变。
  * - 参数序列化尽量短：对象 JSON.stringify 失败退 String()，超长由后端截断。
  */
-import { invoke, isTauri } from "../services/transport";
+import { invoke, isDesktop } from "../services/transport";
 
 let installed = false;
 
@@ -34,7 +34,7 @@ function forward(level: string, args: unknown[]) {
 }
 
 export function installFrontendLog() {
-  if (installed || !isTauri()) return;
+  if (installed || !isDesktop()) return;
   installed = true;
   for (const level of ["error", "warn", "info", "debug"] as const) {
     const orig = console[level].bind(console);

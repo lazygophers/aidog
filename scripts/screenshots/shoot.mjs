@@ -133,7 +133,7 @@ const MOCKS = {
   middleware: () => null,
   kernel_settings_get: () => ({ api_enabled: true, auth_token: "" }),
   app_log_settings_get: () => ({ level: "info" }),
-  about_info: () => ({ app_version: "0.0.0-demo", tauri_version: "2.0.0", os: "macOS", arch: "arm64", family: "unix", profile: "release", git_commit: "demo0000", build_time: String(Math.floor(M.nowMs / 1000)) }),
+  about_info: () => ({ app_version: "0.0.0-demo", os: "macOS", arch: "arm64", family: "unix", profile: "release", git_commit: "demo0000", build_time: String(Math.floor(M.nowMs / 1000)) }),
   cli_check_versions: () => [
     { name: "claude", installed: true, version: "2.1.319", path: "/usr/local/bin/claude", broken: false, conflict: false },
     { name: "codex", installed: true, version: "0.9.0", path: "/usr/local/bin/codex", broken: false, conflict: false },

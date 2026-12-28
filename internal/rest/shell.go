@@ -27,14 +27,13 @@ var Version = "dev"
 
 // AboutInfo is about_info.
 type AboutInfo struct {
-	AppVersion   string `json:"app_version"`
-	TauriVersion string `json:"tauri_version"`
-	OS           string `json:"os"`
-	Arch         string `json:"arch"`
-	Family       string `json:"family"`
-	Profile      string `json:"profile"`
-	GitCommit    string `json:"git_commit"`
-	BuildTime    string `json:"build_time"`
+	AppVersion string `json:"app_version"`
+	OS         string `json:"os"`
+	Arch       string `json:"arch"`
+	Family     string `json:"family"`
+	Profile    string `json:"profile"`
+	GitCommit  string `json:"git_commit"`
+	BuildTime  string `json:"build_time"`
 }
 
 // About is about_info; OS and architecture use the names macos / windows / linux and x86_64 / aarch64.
@@ -45,7 +44,7 @@ func About() AboutInfo {
 		}
 		return v
 	}
-	a := AboutInfo{AppVersion: Version, TauriVersion: "headless",
+	a := AboutInfo{AppVersion: Version,
 		OS:     name(runtime.GOOS, map[string]string{"darwin": "macos"}),
 		Arch:   name(runtime.GOARCH, map[string]string{"amd64": "x86_64", "arm64": "aarch64", "386": "x86"}),
 		Family: "unix", Profile: "release", GitCommit: "unknown", BuildTime: "0"}

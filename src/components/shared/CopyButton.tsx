@@ -71,8 +71,8 @@ export function CopyButton({
   }, []);
 
   const runCopy = (t: string) => {
-    // Tauri writeText 走权限系统（capabilities default.json allow-write-text），
-    // WKWebView 无手势激活时 navigator.clipboard 被拒静默失败，Tauri 路径更可靠（参 ShareModal/SmartPasteModal）。
+    // writeText 在桌面走外壳命令：
+    // WKWebView 无手势激活时 navigator.clipboard 被拒静默失败，外壳路径更可靠（参 ShareModal/SmartPasteModal）。
     writeText(t).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);

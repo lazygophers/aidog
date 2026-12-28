@@ -22,7 +22,7 @@ import (
 // version is injected at build time: go build -ldflags "-X main.version=$(cat .version)".
 var version = "dev"
 
-// event carries every backend event to the pages; the preload script fans them out by name.
+// event carries every backend event to the pages, which dispatch them by name.
 type backendEvent struct {
 	Event   string `json:"event"`
 	Payload string `json:"payload"`

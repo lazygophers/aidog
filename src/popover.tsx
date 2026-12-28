@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow, LogicalSize, LogicalPosition } from "@tauri-apps/api/window";
-import { listen } from "@tauri-apps/api/event";
+import { desktopInvoke } from "./services/desktop";
+import { listen } from "./services/transport";
 import { useTranslation } from "react-i18next";
 import type { Group, GroupDetail, PopoverConfig, StatsResult } from "./services/api";
 import { groupApi, groupDetailApi, statsApi, onProxyLogUpdated } from "./services/api";
@@ -87,8 +86,6 @@ function Popover() {
   const centerXRef = React.useRef<number | null>(null);
   const yLogicalRef = React.useRef<number | null>(null);
   const appliedRef = React.useRef<{ w: number; h: number } | null>(null);
-  // 窗口复用后 scaleFactor 恒定，首测缓存复用，省去每次 resize 的 IPC 往返。
-  const scaleRef = React.useRef<number | null>(null);
 
   // 重拉 popover_data + 统计批量 + 分组列表。mount 首拉 + proxy-log-updated 事件触发复用。
   // cancel 守卫防慢后端晚到 resolve 覆盖 newer 状态（参考 [[mount-fetch-late-resolve-overwrites-optimistic]]）。
@@ -108,7 +105,7 @@ function Popover() {
         .catch(() => new Map<string, StatsResult>())
       : null;
 
-    invoke<PopoverData>("popover_data")
+    desktopInvoke<PopoverData>("popover_data")
       .then(async (d) => {
         if (cancelled) return;
         setData(d);
@@ -156,7 +153,7 @@ function Popover() {
       ensureLocaleLoaded(s.locale).then(() => i18n.changeLanguage(s.locale)).catch(() => {});
     }
     const cancel = reloadData();
-    // popover = 按需创建的 Tauri webview window（托盘点击时建，收起即 destroy）；
+    // popover = 按需创建的桌面窗口（托盘点击时建，收起即 destroy）；
     // 后端 app.emit 广播所有 webview，可达 → 事件订阅。1000ms debounce 避免高频 re-render。
     // 窗口销毁后本模块的监听器随 webview 一起消失（per-webview 模块状态），无需额外清理。
     const unlisten = onProxyLogUpdated(() => { reloadData(); }, 1000);
@@ -179,7 +176,6 @@ function Popover() {
     if (!data) return;
     const el = rootRef.current;
     if (!el) return;
-    const win = getCurrentWindow();
     let cancelled = false;
 
     const applySize = async () => {
@@ -188,25 +184,21 @@ function Popover() {
       const prev = appliedRef.current;
       if (prev && Math.abs(prev.w - w) <= DELTA && Math.abs(prev.h - h) <= DELTA) return;
       try {
-        // scaleFactor 恒定：首测缓存，后续 resize 复用（省 IPC 往返）。
-        if (scaleRef.current === null) scaleRef.current = await win.scaleFactor();
-        if (cancelled) return;
-        const scale = scaleRef.current;
-        // 首次（或 show 后重置）：一次 outerPosition 同时推导居中锚点 center_x 与恒定顶部 y
-        // （resize 后 y 不变，二次查询系冗余，合一省一趟 IPC）。
+        // 首次（或 show 后重置）：读一次窗口几何，同时推导居中锚点 center_x 与恒定顶部 y
+        // （resize 后 y 不变，二次查询系冗余）。坐标与尺寸都是逻辑点。
         if (centerXRef.current === null || yLogicalRef.current === null) {
-          const pos = await win.outerPosition(); // Physical
+          const pos = await desktopInvoke<{ x: number; y: number }>("desktop_window_get", { label: "popover" });
           if (cancelled) return;
           const curW = prev?.w ?? w;
-          centerXRef.current = pos.x / scale + curW / 2;
-          yLogicalRef.current = pos.y / scale;
+          centerXRef.current = pos.x + curW / 2;
+          yLogicalRef.current = pos.y;
         }
         appliedRef.current = { w, h };
         const newX = (centerXRef.current as number) - w / 2;
         const yLogical = yLogicalRef.current as number;
-        await win.setSize(new LogicalSize(w, h));
-        if (cancelled) return;
-        await win.setPosition(new LogicalPosition(Math.round(newX), Math.round(yLogical)));
+        await desktopInvoke("desktop_window_set", {
+          label: "popover", x: Math.round(newX), y: Math.round(yLogical), width: w, height: h,
+        });
       } catch { /* 窗口可能已隐藏/不可用 */ }
     };
 

@@ -256,7 +256,6 @@ export interface FetchModelsError {
 
 export interface AboutInfo {
   app_version: string;
-  tauri_version: string;
   os: string;
   arch: string;
   family: string;

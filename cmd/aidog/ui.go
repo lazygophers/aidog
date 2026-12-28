@@ -74,7 +74,9 @@ func (w window) SetSize(a, b int)     { w.w.SetSize(a, b) }
 func (w window) SetPosition(a, b int) { w.w.SetPosition(a, b) }
 func (w window) Destroy()             { w.destroy() }
 
-// Window resolves the label the preload script gave the page.
+func (s *shell) GuardClose(enabled bool) { s.guard.Enable(enabled) }
+
+// Window resolves the "main" or "popover" label a page passes.
 func (s *shell) Window(label string) (desktop.Window, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

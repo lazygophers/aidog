@@ -10,8 +10,7 @@
       "family": "unix",
       "git_commit": "8937fa64a",
       "os": "macos",
-      "profile": "release",
-      "tauri_version": "headless"
+      "profile": "release"
     }
   },
   "mask": [

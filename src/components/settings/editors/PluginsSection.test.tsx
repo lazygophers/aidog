@@ -5,8 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { fireEvent, render, screen } from "../../../test/render";
 
-vi.mock("../../../services/transport", () => ({ invoke: vi.fn(), isTauri: vi.fn(() => false) }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("../../../services/transport", () => ({ invoke: vi.fn(), isDesktop: vi.fn(() => false) }));
 vi.mock("../../shared", () => ({
   useReveal: () => ({ ref: vi.fn(), shown: true }),
   makeRipple: vi.fn(),

@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "../test/render";
 import { Settings } from "./Settings";
 import { useCloseGuard } from "../utils/closeGuard";
+import { mockDesktop, emitDesktop } from "../test/desktopMock";
 
-// 真 Settings + 真 closeGuard + 真 navGuard：只 mock Tauri 窗口 / 事件 API 与后端 api。
+// 真 Settings + 真 closeGuard + 真 navGuard：只 mock 桌面外壳与后端 api。
 const api = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), syncGroupSettings: vi.fn() }));
 vi.mock("../services/api", () => ({
   settingsApi: api,
@@ -18,18 +19,8 @@ vi.mock("../components/shared/JsonCodeEditor", () => ({
   ),
 }));
 
-let closeHandler: ((e: { preventDefault: () => void }) => void) | null = null;
-const destroy = vi.fn().mockResolvedValue(undefined);
-vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: () => ({
-    onCloseRequested: async (h: typeof closeHandler) => {
-      closeHandler = h;
-      return () => {};
-    },
-    destroy,
-  }),
-}));
-vi.mock("@tauri-apps/api/event", () => ({ emit: vi.fn().mockResolvedValue(undefined) }));
+const destroy = vi.fn();
+const guard = vi.fn();
 
 function Page() {
   useCloseGuard();
@@ -38,7 +29,11 @@ function Page() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  closeHandler = null;
+  mockDesktop((cmd, args) => {
+    if (cmd === "desktop_close_guard") guard(args.enabled);
+    else if (cmd === "desktop_window_destroy") destroy();
+    else if (cmd !== "desktop_emit") throw `unmocked ${cmd}`; // 其余命令同无后端：调用失败
+  });
   api.get.mockResolvedValue({ model: "saved" });
   api.set.mockResolvedValue(undefined);
   api.syncGroupSettings.mockResolvedValue(undefined);
@@ -49,12 +44,12 @@ beforeEach(() => {
 
 async function dirtyAndRequestClose() {
   render(<Page />);
-  await waitFor(() => expect(closeHandler).not.toBeNull());
+  await waitFor(() => expect(guard).toHaveBeenCalledWith(true));
   await waitFor(() => expect(api.get).toHaveBeenCalled());
   await act(async () => {});
   fireEvent.click(screen.getByRole("button", { name: "settings.jsonMode" }));
   fireEvent.change(await screen.findByRole("textbox", { name: "JSON" }), { target: { value: '{"model":"draft"}' } });
-  act(() => closeHandler!({ preventDefault: vi.fn() }));
+  act(() => emitDesktop("close-requested"));
 }
 
 describe("关窗 × 未保存的 Settings", () => {

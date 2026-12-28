@@ -156,7 +156,6 @@
   "about.repo": "Repository",
   "about.reportIssue": "Report Issue",
   "about.subtitle": "Version info and project links",
-  "about.tauriVersion": "Tauri Version",
   "about.title": "About",
   "about.upToDate": "Already up to date",
   "about.updateError": "Update check failed",

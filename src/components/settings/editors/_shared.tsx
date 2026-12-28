@@ -4,8 +4,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { open } from "@tauri-apps/plugin-dialog";
-import { invoke, isTauri } from "../../../services/transport";
+import { desktopInvoke } from "../../../services/desktop";
+import { invoke, isDesktop } from "../../../services/transport";
 import { type SettingField, type ObjectSubField } from "../../../services/claude-settings-schema";
 import { F, S } from "./tokens";
 import { SectionIcon } from "./icons";
@@ -559,7 +559,7 @@ export function PathInput({
     }
     const timeoutId = setTimeout(async () => {
       try {
-        // 票 10：改走传输层。原先这里判 `__TAURI_INTERNALS__`、非 Tauri 就返空数组，
+        // 票 10：改走传输层。原先这里非桌面就返空数组，
         // 浏览器形态下补全会整个失灵 —— 而补全正是浏览器里代替原生对话框的那半边。
         // `invoke` 在浏览器下走 `POST /api/rpc/fs_autocomplete`，同一个后端命令。
         const result = await invoke<PathSuggestion[]>("fs_autocomplete", { input });
@@ -576,7 +576,7 @@ export function PathInput({
 
   const pick = async () => {
     try {
-      const selected = await open({
+      const selected = await desktopInvoke<string | null>("desktop_dialog_open", {
         directory: pathType === "directory",
         multiple: false,
         title: pathType === "directory" ? t("settings.editor.chooseDir", "Choose Directory") : t("settings.editor.chooseFile", "Choose File"),
@@ -653,7 +653,7 @@ export function PathInput({
         {/* 票 10：原生文件对话框只有桌面壳有。浏览器里这个按钮点了也弹不出东西，
             直接不渲染 —— 左边的文本框 + 服务端补全就是浏览器形态的选路径方式。
             （本组件同时被浏览器形态的 PathPickerHost 复用，若保留按钮还会递归弹窗。）*/}
-        {isTauri() && (
+        {isDesktop() && (
           <Button variant="ghost"
             type="button"
 

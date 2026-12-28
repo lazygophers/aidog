@@ -33,7 +33,7 @@ function start(): void {
   if (started) return;
   started = true;
   void refresh();
-  // listen 在无 Tauri / 无 EventSource 的环境会同步抛，包进 promise 链统一吞成日志
+  // listen 在无桌面外壳 / 无 EventSource 的环境会同步抛，包进 promise 链统一吞成日志
   Promise.resolve()
     .then(() => listen(DISPLAY_CURRENCY_EVENT, () => void refresh()))
     .catch((e) => console.error(e));

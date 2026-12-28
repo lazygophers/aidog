@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
-const isTauri = vi.hoisted(() => vi.fn(() => true));
-vi.mock("../services/transport", () => ({ invoke, isTauri }));
+const isDesktop = vi.hoisted(() => vi.fn(() => true));
+vi.mock("../services/transport", () => ({ invoke, isDesktop }));
 
 const LEVELS = ["error", "warn", "info", "debug"] as const;
 const con = console as unknown as Record<string, unknown>;
@@ -17,7 +17,7 @@ async function load() {
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockResolvedValue(undefined);
-  isTauri.mockReturnValue(true);
+  isDesktop.mockReturnValue(true);
   // 让 install 绑定到可观察的 stub，避免测试输出污染
   for (const [l, f] of stubs) {
     f.mockClear();
@@ -58,8 +58,8 @@ describe("installFrontendLog", () => {
     await Promise.resolve();
   });
 
-  it("非 Tauri 环境：不 patch console、不 invoke", async () => {
-    isTauri.mockReturnValue(false);
+  it("非桌面环境：不 patch console、不 invoke", async () => {
+    isDesktop.mockReturnValue(false);
     const before = console.error;
     const install = await load();
     install();

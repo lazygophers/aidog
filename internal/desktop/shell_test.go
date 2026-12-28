@@ -47,6 +47,7 @@ type fakeShell struct {
 	calls []string
 	paths []string
 	win   fakeWindow
+	guard CloseGuard
 }
 
 type fakeWindow struct{ x, y, w, h, destroyed int }
@@ -71,35 +72,35 @@ func (s *fakeShell) OpenURL(v string) error         { s.log("url %s", v); return
 func (s *fakeShell) OpenPath(v string) error        { s.log("path %s", v); return nil }
 func (s *fakeShell) Reveal(v string) error          { s.log("reveal %s", v); return nil }
 func (s *fakeShell) Notify(a, b string) bool        { s.log("notify %s|%s", a, b); return true }
+func (s *fakeShell) GuardClose(on bool)             { s.guard.Enable(on) }
 func (s *fakeShell) Relaunch()                      { s.log("relaunch") }
 func (s *fakeShell) Quit()                          { s.log("quit") }
 func (s *fakeShell) Window(l string) (Window, bool) { return &s.win, l == "popover" }
 
-func TestPluginCommands(t *testing.T) {
+func TestDesktopPageCommands(t *testing.T) {
 	s := &Service{version: "1.2.3", UI: &fakeShell{}}
 	f := s.UI.(*fakeShell)
 	t.Setenv("HOME", "/home/x")
 	for _, c := range []struct{ cmd, args, paths, want string }{
-		{"plugin:dialog|open", `{"options":{"title":"T","directory":true,"filters":[{"name":"J","extensions":["json"]}]}}`, "/a", `"/a"`},
-		{"plugin:dialog|open", `{"options":{"multiple":true}}`, "/a", `["/a"]`},
-		{"plugin:dialog|open", `{"options":{}}`, "", "null"},
-		{"plugin:dialog|save", `{"options":{"defaultPath":"x.aidogx"}}`, "/s", `"/s"`},
-		{"plugin:dialog|save", `{"options":{}}`, "", "null"},
-		{"plugin:clipboard-manager|write_text", `{"text":"hi"}`, "", "null"},
-		{"plugin:clipboard-manager|read_text", `{}`, "", `"clip"`},
-		{"plugin:opener|open_url", `{"url":"https://x.com"}`, "", "null"},
-		{"plugin:opener|reveal_item_in_dir", `{"paths":["/f"]}`, "", "null"},
-		{"plugin:notification|is_permission_granted", `{}`, "", "true"},
-		{"plugin:notification|notify", `{"options":{"title":"a","body":"b"}}`, "", "null"},
-		{"plugin:app|version", `{}`, "", `"1.2.3"`},
-		{"plugin:path|resolve_directory", `{"directory":21}`, "", `"/home/x"`},
-		{"plugin:window|scale_factor", `{"label":"popover"}`, "", "1"},
-		{"plugin:window|set_size", `{"label":"popover","value":{"Logical":{"width":320.4,"height":200}}}`, "", "null"},
-		{"plugin:window|set_position", `{"label":"popover","value":{"Logical":{"x":10,"y":20}}}`, "", "null"},
-		{"plugin:window|outer_position", `{"label":"popover"}`, "", `{"x":10,"y":20}`},
-		{"plugin:window|outer_size", `{"label":"popover"}`, "", `{"height":200,"width":320}`},
-		{"plugin:window|destroy", `{"label":"popover"}`, "", "null"},
-		{"plugin:resources|close", `{"rid":1}`, "", "null"},
+		{"desktop_dialog_open", `{"title":"T","directory":true,"filters":[{"name":"J","extensions":["json"]}]}`, "/a", `"/a"`},
+		{"desktop_dialog_open", `{"multiple":true}`, "/a", `["/a"]`},
+		{"desktop_dialog_open", `{}`, "", "null"},
+		{"desktop_dialog_save", `{"defaultPath":"x.aidogx"}`, "/s", `"/s"`},
+		{"desktop_dialog_save", `{}`, "", "null"},
+		{"desktop_clipboard_write", `{"text":"hi"}`, "", "null"},
+		{"desktop_clipboard_read", `{}`, "", `"clip"`},
+		{"desktop_open_url", `{"url":"https://x.com"}`, "", "null"},
+		{"desktop_open_path", `{"path":"/p"}`, "", "null"},
+		{"desktop_reveal", `{"path":"/f"}`, "", "null"},
+		{"desktop_notify", `{"title":"a","body":"b"}`, "", "null"},
+		{"desktop_restart", `{}`, "", "null"},
+		{"desktop_quit", `{}`, "", "null"},
+		{"desktop_app_version", `{}`, "", `"1.2.3"`},
+		{"desktop_home_dir", `{}`, "", `"/home/x"`},
+		{"desktop_window_set", `{"label":"popover","width":320.4,"height":200}`, "", "null"},
+		{"desktop_window_set", `{"label":"popover","x":10,"y":20}`, "", "null"},
+		{"desktop_window_get", `{"label":"popover"}`, "", `{"height":200,"width":320,"x":10,"y":20}`},
+		{"desktop_window_destroy", `{"label":"popover"}`, "", "null"},
 	} {
 		f.paths = nil
 		if c.paths != "" {
@@ -109,7 +110,7 @@ func TestPluginCommands(t *testing.T) {
 			t.Errorf("%s: ok=%v body=%s, want %s", c.cmd, r.OK, r.Body, c.want)
 		}
 	}
-	for _, want := range []string{"open T dir=true multi=false [{J [json]}]", "save x.aidogx", "write hi", "url https://x.com", "reveal /f", "notify a|b"} {
+	for _, want := range []string{"open T dir=true multi=false [{J [json]}]", "save x.aidogx", "write hi", "url https://x.com", "path /p", "reveal /f", "notify a|b", "relaunch", "quit"} {
 		if !slices.Contains(f.calls, want) {
 			t.Errorf("no call %q in %q", want, f.calls)
 		}
@@ -117,8 +118,15 @@ func TestPluginCommands(t *testing.T) {
 	if f.win.destroyed != 1 {
 		t.Errorf("destroyed %d", f.win.destroyed)
 	}
-	if r := s.Invoke("plugin:window|set_size", `{"label":"gone","value":{}}`); r.OK {
-		t.Error("unknown window accepted")
+	for _, c := range []struct{ cmd, args string }{{"desktop_window_set", `{"label":"gone"}`}, {"desktop_nope", `{}`}} {
+		if r := s.Invoke(c.cmd, c.args); r.OK {
+			t.Errorf("%s accepted", c.cmd)
+		}
+	}
+	for _, on := range []bool{true, false} {
+		if r := s.Invoke("desktop_close_guard", fmt.Sprintf(`{"enabled":%v}`, on)); !r.OK || f.guard.Enabled() != on {
+			t.Errorf("close guard %v: %+v", on, r)
+		}
 	}
 }
 
@@ -424,23 +432,37 @@ func TestUpdaterFindsVerifiesAndReplacesTheBundle(t *testing.T) {
 	os.MkdirAll(filepath.Dir(exe), 0o755)
 	os.WriteFile(exe, []byte("old"), 0o755)
 	u := &Updater{Current: "1.0.0", Exe: func() (string, error) { return exe, nil }, OS: "darwin"}
-	info, err := u.Check()
-	if err != nil || info == nil || info.Version != "2.0.0" || info.CurrentVersion != "1.0.0" || *info.Body != "n" {
-		t.Fatalf("check: %+v %v", info, err)
+	s := &Service{Updater: u}
+	if r := s.Invoke("desktop_update_download", "{}"); r.OK {
+		t.Error("downloaded before any check")
+	}
+	if r := s.Invoke("desktop_update_install", "{}"); r.OK {
+		t.Error("installed before any download")
+	}
+	want := `{"current_version":"1.0.0","version":"2.0.0","date":null,"body":"n"}`
+	if r := s.Invoke("desktop_update_check", "{}"); !r.OK || r.Body != want {
+		t.Fatalf("check: %+v", r)
+	}
+	ch, cancel := appctx.Subscribe()
+	defer cancel()
+	if r := s.Invoke("desktop_update_download", "{}"); !r.OK || r.Body != "null" {
+		t.Fatalf("download: %+v", r)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "old" {
+		t.Errorf("download replaced the executable: %q", b)
+	}
+	if r := s.Invoke("desktop_update_install", "{}"); !r.OK || r.Body != "null" {
+		t.Fatalf("install: %+v", r)
 	}
 	var events []string
-	bytesRID, err := u.Download(info.RID, func(e any) {
-		b, _ := json.Marshal(e)
-		events = append(events, string(b))
-	})
-	if err != nil {
-		t.Fatal(err)
+	for len(ch) > 0 {
+		if e := <-ch; e.Name == "update-progress" {
+			events = append(events, string(e.Payload))
+		}
 	}
-	if len(events) < 3 || !strings.Contains(events[0], "Started") || !strings.Contains(events[1], "chunkLength") || !strings.Contains(events[len(events)-1], "Finished") {
+	if len(events) < 3 || !strings.HasPrefix(events[0], `{"event":"Started","data":{"contentLength":`) ||
+		!strings.Contains(events[1], "chunkLength") || events[len(events)-1] != `{"event":"Finished"}` {
 		t.Errorf("events: %q", events)
-	}
-	if err := u.Install(info.RID, bytesRID); err != nil {
-		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(exe); string(b) != "new" {
 		t.Errorf("executable: %q", b)
@@ -450,12 +472,15 @@ func TestUpdaterFindsVerifiesAndReplacesTheBundle(t *testing.T) {
 	}
 
 	served = append([]byte("x"), served...)
-	if _, err := u.Download(info.RID, func(any) {}); err == nil {
+	if r := s.Invoke("desktop_update_download", "{}"); r.OK {
 		t.Error("tampered package accepted")
 	}
 	u.Current = "2.0.0"
-	if info, err := u.Check(); info != nil || err != nil {
-		t.Errorf("same version: %+v %v", info, err)
+	if r := s.Invoke("desktop_update_check", "{}"); !r.OK || r.Body != "null" {
+		t.Errorf("same version: %+v", r)
+	}
+	if r := s.Invoke("desktop_update_download", "{}"); r.OK {
+		t.Error("downloaded after a check that found nothing")
 	}
 }
 

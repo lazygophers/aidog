@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-func TestDragEventsMatchTauri(t *testing.T) {
+func TestDragEventNamesAndPayloads(t *testing.T) {
 	for d, want := range map[*Drag][2]string{
-		{Kind: "enter", Paths: []string{"/a.aidogx"}, X: 2, Y: 3}: {"tauri://drag-enter", `{"paths":["/a.aidogx"],"position":{"x":2,"y":3}}`},
-		{Kind: "over", X: 2, Y: 3}:                                {"tauri://drag-over", `{"position":{"x":2,"y":3}}`},
-		{Kind: "leave"}:                                           {"tauri://drag-leave", "null"},
+		{Kind: "enter", Paths: []string{"/a.aidogx"}, X: 2, Y: 3}: {"drag-enter", `{"paths":["/a.aidogx"],"position":{"x":2,"y":3}}`},
+		{Kind: "over", X: 2, Y: 3}:                                {"drag-over", `{"position":{"x":2,"y":3}}`},
+		{Kind: "leave"}:                                           {"drag-leave", "null"},
 	} {
 		if name, payload := d.Event(); name != want[0] || payload != want[1] {
 			t.Errorf("%s %s, want %v", name, payload, want)

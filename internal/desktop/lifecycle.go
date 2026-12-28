@@ -92,15 +92,15 @@ func (i *Inbox) HasPending() bool {
 // CloseGuard destroys a window whose page does not answer a close request.
 type CloseGuard struct {
 	asked, acked atomic.Uint64
-	listeners    atomic.Int64
+	enabled      atomic.Bool
 }
 
-// Listeners is the page's aidog-close-listeners: how many close-requested listeners it holds.
-func (g *CloseGuard) Listeners(n int64) { g.listeners.Store(n) }
+// Enable is the page's desktop_close_guard.
+func (g *CloseGuard) Enable(on bool) { g.enabled.Store(on) }
 
-// Listening reports a page that handles close requests. Without one the window closes at once,
-// as a Tauri window with no close-requested listener does.
-func (g *CloseGuard) Listening() bool { return g.listeners.Load() > 0 }
+// Enabled reports a page that wants to be asked before the window closes. Without one the window
+// closes at once.
+func (g *CloseGuard) Enabled() bool { return g.enabled.Load() }
 
 // Request starts the clock of one close request.
 func (g *CloseGuard) Request(timeout time.Duration, destroy func()) {

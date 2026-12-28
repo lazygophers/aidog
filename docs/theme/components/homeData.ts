@@ -230,7 +230,7 @@ export const HOME_LINKS: Record<HomeGroupId, HomeLink[]> = {
       },
     },
     {
-      path: '/api/tauri-commands',
+      path: '/api/management-commands',
       title: { zh: '管理命令使用方式', en: 'Management command usage' },
       desc: {
         zh: '了解前端如何通过 POST /api/rpc/<命令> 调用管理命令及其类型边界。',

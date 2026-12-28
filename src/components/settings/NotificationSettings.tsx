@@ -26,7 +26,7 @@ import { StDialogMenu, StNote, StPageHead, StRow, StSec } from "./st";
 // 与 api.ts 契约对齐（禁裸 string）；web_speech 已移除（issue #344）。
 const TTS_BACKENDS: TtsBackend[] = ["cross_platform", "mac_say"];
 
-// macOS 检测：webview UA 含 "Macintosh"。不引 @tauri-apps/plugin-os 依赖，纯前端判定。
+// macOS 检测：webview UA 含 "Macintosh"。不引依赖，纯前端判定。
 // 仅 macOS 显示「打开系统通知设置」引导（Windows/Linux 通知一般默认可用，避免误导）。
 const IS_MACOS = typeof navigator !== "undefined" && /Macintosh|Mac OS X/.test(navigator.userAgent);
 // Ventura/13+ 新「系统设置」通知面板。

@@ -2,7 +2,7 @@
 // 真值源 = registry（`defaults/registry/platforms/<code>/platform.json`），
 // 经 get_defaults_json 合并回传；此处用两组 registry fixture 断言切 locale 后名字变化。
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
-import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
+import { mockDesktop, clearDesktop } from "../../test/desktopMock";
 import {
   getProtocolLabel,
   getProtocolLabelMap,
@@ -51,15 +51,15 @@ const REGISTRY_MOCK = JSON.stringify({
 
 beforeAll(async () => {
   __resetDefaultsCacheForTests();
-  mockIPC((cmd: string) => (cmd === "get_defaults_json" ? REGISTRY_MOCK : null));
-  // 预热 docPromise：setup.ts afterEach 会 clearMocks，缓存必须在 mock 仍挂载时建立。
+  mockDesktop((cmd: string) => (cmd === "get_defaults_json" ? REGISTRY_MOCK : null));
+  // 预热 docPromise：setup.ts afterEach 会 clearDesktop，缓存必须在 mock 仍挂载时建立。
   await getProtocolLabel("deepseek" as Protocol, "en-US");
 });
 // buildProtocolsFromPresets 走 fetchDoc（无缓存直读），每测试重挂 IPC mock。
-beforeEach(() => mockIPC((cmd: string) => (cmd === "get_defaults_json" ? REGISTRY_MOCK : null)));
+beforeEach(() => mockDesktop((cmd: string) => (cmd === "get_defaults_json" ? REGISTRY_MOCK : null)));
 
 afterAll(() => {
-  clearMocks();
+  clearDesktop();
 });
 
 describe("normalizeDefaultsLocale — 与后端 locale 键归一对称", () => {

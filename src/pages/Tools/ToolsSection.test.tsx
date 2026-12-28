@@ -102,7 +102,7 @@ describe("接线 B：来源 7 天统计与接入地址", () => {
     expect(screen.getByTestId("tools-src-stat-ddg").textContent).toBe("—");
   });
   it("桌面 webview（无 http 来源）用 proxy 端口拼接入地址", async () => {
-    vi.stubGlobal("location", { protocol: "tauri:", port: "", host: "tauri.localhost" });
+    vi.stubGlobal("location", { protocol: "app:", port: "", host: "app.localhost" });
     try {
       render(<ToolsSection />);
       await waitFor(() => expect(screen.getByTestId("tools-mcp-url").textContent).toBe("http://127.0.0.1:9890/mcp"));

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"runtime"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -56,9 +55,6 @@ func (s *shell) event(name, payload string) {
 		s.backend.Notices.Ack()
 	case "aidog-close-ack":
 		s.guard.Ack()
-	case "aidog-close-listeners":
-		n, _ := strconv.ParseInt(payload, 10, 64)
-		s.guard.Listeners(n)
 	}
 }
 
@@ -126,16 +122,10 @@ func (s *shell) redraw(ctx context.Context) {
 
 func (s *shell) toggleProxy() { s.backend.ToggleProxy() }
 
-func page(url string) mygo.WindowOptions {
-	return mygo.WindowOptions{URL: url, Page: mygo.PageOptions{PreloadScript: desktop.PreloadScript}}
-}
-
-// mainOptions is the main window of tauri.conf.json: it opens maximized (the work area of the screen,
+// mainOptions is the main window: it opens maximized (the work area of the screen,
 // not macOS full screen) and unmaximizes to 1026x759.
 func mainOptions() mygo.WindowOptions {
-	o := page("/ui/")
-	o.Title, o.Width, o.Height, o.Maximized = "AiDog", 1026, 759, true
-	return o
+	return mygo.WindowOptions{URL: "/ui/", Title: "AiDog", Width: 1026, Height: 759, Maximized: true}
 }
 
 // showMain shows the main window, creating it again when it was closed: closing destroys it and
@@ -148,15 +138,15 @@ func (s *shell) showMain() {
 	w := s.main
 	s.mu.Unlock()
 	if w == nil {
-		s.guard.Listeners(0) // the new page reports its own
+		s.guard.Enable(false) // the new page asks for its own
 		w = mygo.NewWindow(mainOptions())
 		w.OnClose(func(e *mygo.CloseEvent) {
-			if e.Quitting || s.quitting.Load() || !s.guard.Listening() {
+			if e.Quitting || s.quitting.Load() || !s.guard.Enabled() {
 				return
 			}
 			// The page asks about unsaved changes, then destroys the window itself.
 			e.PreventDefault()
-			s.event("tauri://close-requested", "null")
+			s.event("close-requested", "null")
 			s.guard.Request(3*time.Second, w.Destroy)
 		})
 		w.OnClosed(s.closed)
@@ -167,7 +157,7 @@ func (s *shell) showMain() {
 		})
 		w.OnFileDrop(func(e *mygo.FileDropEvent) {
 			b, _ := json.Marshal(map[string]any{"paths": e.Paths, "position": map[string]int{"x": e.X, "y": e.Y}})
-			s.event("tauri://drag-drop", string(b))
+			s.event("drag-drop", string(b))
 		})
 		s.hookDrag(w)
 		// Enter, over and leave of dragged files; MyGo only reports the drop.
@@ -219,8 +209,7 @@ func (s *shell) togglePopover(x, y, width, height float64) {
 	if time.Since(closed) < 200*time.Millisecond {
 		return
 	}
-	o := page("/ui/popover.html")
-	o.Width, o.Height = w, h
+	o := mygo.WindowOptions{URL: "/ui/popover.html", Width: w, Height: h}
 	top := int(y + height)
 	if runtime.GOOS == "windows" { // the notification area is at the bottom
 		top = int(y) - h

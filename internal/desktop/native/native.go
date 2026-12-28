@@ -6,7 +6,7 @@ import (
 	"reflect"
 )
 
-// Drag is one tauri://drag-enter, drag-over, drag-drop or drag-leave of a window.
+// Drag is one drag-enter, drag-over, drag-drop or drag-leave of a window.
 type Drag struct {
 	Kind  string // "enter", "over", "drop" or "leave"
 	Paths []string
@@ -32,7 +32,7 @@ func ControllerOf(window any) uintptr {
 	return uintptr(v.Uint())
 }
 
-// Event is the Tauri event name and payload of d.
+// Event is the event name and payload of d.
 func (d Drag) Event() (string, string) {
 	var p map[string]any
 	if d.Kind != "leave" {
@@ -42,5 +42,5 @@ func (d Drag) Event() (string, string) {
 		}
 	}
 	b, _ := json.Marshal(p)
-	return "tauri://drag-" + d.Kind, string(b)
+	return "drag-" + d.Kind, string(b)
 }

@@ -1,37 +1,43 @@
-// updater service 的拆分契约：download() 回调进度并先完成验签；install() 仅装包不重启；
+// updater service 契约：downloadUpdate() 走 desktop_update_download 并按 update-progress 事件回调进度，installUpdate() 走 desktop_update_install；
 // 排空与重启走内核命令 update_begin_drain / update_relaunch_when_drained。
-import { describe, it, expect, vi } from "vitest";
-import type { Update } from "@tauri-apps/plugin-updater";
-import { abortDrain, beginDrain, downloadUpdate, installUpdate, relaunchWhenDrained } from "./updater";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { abortDrain, beginDrain, checkForUpdateManual, downloadUpdate, installUpdate, relaunchWhenDrained } from "./updater";
+import { mockDesktop, emitDesktop } from "../test/desktopMock";
 
 const invokeMock = vi.fn();
-vi.mock("@tauri-apps/plugin-updater", () => ({ check: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
+
+beforeEach(() => {
+  invokeMock.mockReset();
+  mockDesktop((cmd) => invokeMock(cmd));
+});
 
 describe("updater service", () => {
-  it("等待下载与验签完成后，安装不重启（重启由排空链路接管）", async () => {
-    const order: string[] = [];
-    const update = {
-      download: vi.fn(async (onEvent: (event: never) => void) => {
-        order.push("download");
-        onEvent({ event: "Started", data: { contentLength: 10 } } as never);
-        onEvent({ event: "Progress", data: { chunkLength: 3 } } as never);
-        onEvent({ event: "Progress", data: { chunkLength: 4 } } as never);
-        onEvent({ event: "Finished" } as never);
-        // 真实 Update.download 在返回前完成签名校验。
-      }),
-      install: vi.fn(async () => { order.push("install"); }),
-    } as unknown as Update;
+  it("checkForUpdateManual 返回外壳给的版本信息", async () => {
+    const update = { version: "9.9.9", current_version: "1.0.0", date: null, body: "notes" };
+    invokeMock.mockResolvedValue(update);
+    await expect(checkForUpdateManual()).resolves.toEqual(update);
+    expect(invokeMock).toHaveBeenLastCalledWith("desktop_update_check");
+  });
+
+  it("下载期间回调进度，不安装不排空不重启；结束后不再收进度", async () => {
+    invokeMock.mockImplementation(() => {
+      emitDesktop("update-progress", { event: "Started", data: { contentLength: 10 } });
+      emitDesktop("update-progress", { event: "Progress", data: { chunkLength: 3 } });
+      emitDesktop("update-progress", { event: "Progress", data: { chunkLength: 4 } });
+      emitDesktop("update-progress", { event: "Finished" });
+    });
     const progress = vi.fn();
 
-    await downloadUpdate(update, progress);
-    expect(order).toEqual(["download"]);
-    expect(update.install).not.toHaveBeenCalled();
+    await downloadUpdate(progress);
+    emitDesktop("update-progress", { event: "Progress", data: { chunkLength: 1 } });
     expect(progress.mock.calls).toEqual([[0, 10], [3, 10], [7, 10], [7, 10]]);
+    expect(invokeMock.mock.calls).toEqual([["desktop_update_download"]]);
+  });
 
-    await installUpdate(update);
-    expect(order).toEqual(["download", "install"]);
-    expect(invokeMock).not.toHaveBeenCalled();
+  it("installUpdate 走 desktop_update_install", async () => {
+    invokeMock.mockResolvedValue(null);
+    await installUpdate();
+    expect(invokeMock.mock.calls).toEqual([["desktop_update_install"]]);
   });
 
   it("beginDrain / relaunchWhenDrained 走内核排空命令", async () => {
@@ -46,14 +52,10 @@ describe("updater service", () => {
     expect(invokeMock).toHaveBeenLastCalledWith("update_abort_drain");
   });
 
-  it("下载或验签失败时不调用安装与排空", async () => {
-    const update = {
-      download: vi.fn().mockRejectedValue(new Error("signature invalid")),
-      install: vi.fn(),
-    } as unknown as Update;
+  it("下载或验签失败时抛出原因，不排空", async () => {
+    invokeMock.mockRejectedValue("signature invalid");
 
-    await expect(downloadUpdate(update)).rejects.toThrow("signature invalid");
-    expect(update.install).not.toHaveBeenCalled();
-    expect(invokeMock).not.toHaveBeenCalled();
+    await expect(downloadUpdate()).rejects.toBe("signature invalid");
+    expect(invokeMock.mock.calls).toEqual([["desktop_update_download"]]);
   });
 });

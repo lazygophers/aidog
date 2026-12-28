@@ -13,8 +13,7 @@ import { useState, useEffect, useRef } from "react";
 import { Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { pickPath } from "../../../services/pathPicker";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { isTauri } from "../../../services/transport";
+import { desktopListen, isDesktop } from "../../../services/desktop";
 import {
   importExportApi,
   type ImportExportScope,
@@ -76,7 +75,7 @@ export function ImportExportTab() {
   const [importing, setImporting] = useState(false);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState("");
-  // 原生文件拖入高亮态（Tauri onDragDropEvent；HTML5 DnD 在 macOS WKWebView 失效，故走原生事件）。
+  // 原生文件拖入高亮态（外壳拖拽事件；HTML5 DnD 在 macOS WKWebView 失效，故走原生事件）。
   const [dragActive, setDragActive] = useState(false);
   // loadPreview 最新引用，供拖入回调调用（避免 effect 依赖 loadPreview 反复重订阅）。
   const loadPreviewRef = useRef<(p: string) => Promise<void>>(async () => {});
@@ -271,45 +270,28 @@ export function ImportExportTab() {
   // loadPreview 引用同步（拖入回调读 ref，effect 只订阅一次）。
   loadPreviewRef.current = loadPreview;
 
-  // 原生文件拖入：Tauri onDragDropEvent（HTML5 onDrop/onDragOver 在 macOS WKWebView drop 不触发）。
-  // enter/over 高亮；drop 取首个 .aidogx 路径走 loadPreview；leave/cancel 清高亮。卸载 unlisten。
+  // 原生文件拖入：外壳事件（HTML5 onDrop/onDragOver 在 macOS WKWebView drop 不触发）。
+  // enter 高亮；drop 取首个 .aidogx 路径走 loadPreview；leave 清高亮。
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    let cancelled = false;
-    // 浏览器形态（票 09）没有 Tauri webview：`getCurrentWebview()` 会**同步**抛
-    // TypeError（读 `window.__TAURI_INTERNALS__.metadata`），effect 里抛出会把整棵
-    // React 树卸掉。这里直接跳过订阅 —— 原生拖入是桌面独有能力，浏览器里点按钮选文件。
-    if (!isTauri()) return;
-    getCurrentWebview()
-      .onDragDropEvent((event) => {
-        const { type } = event.payload;
-        if (type === "enter" || type === "over") {
-          const paths = (event.payload as { paths?: string[] }).paths ?? [];
-          // 仅当拖入含 .aidogx 时高亮（拖其它文件不误导）。
-          if (type === "enter") setDragActive(paths.some((p) => p.toLowerCase().endsWith(".aidogx")));
-        } else if (type === "drop") {
-          setDragActive(false);
-          const paths = (event.payload as { paths?: string[] }).paths ?? [];
-          const target = paths.find((p) => p.toLowerCase().endsWith(".aidogx"));
-          if (target) {
-            void loadPreviewRef.current(target);
-          } else if (paths.length > 0) {
-            setError(t("importExport.error.notAidogx", "Please drop a .aidogx backup file"));
-          }
-        } else {
-          // leave / cancel
-          setDragActive(false);
+    // 原生拖入是桌面独有能力，浏览器里点按钮选文件。
+    if (!isDesktop()) return;
+    const aidogx = (p: string) => p.toLowerCase().endsWith(".aidogx");
+    const stops = [
+      // 仅当拖入含 .aidogx 时高亮（拖其它文件不误导）。
+      desktopListen<{ paths?: string[] }>("drag-enter", ({ payload }) => setDragActive((payload.paths ?? []).some(aidogx))),
+      desktopListen("drag-leave", () => setDragActive(false)),
+      desktopListen<{ paths?: string[] }>("drag-drop", ({ payload }) => {
+        setDragActive(false);
+        const paths = payload.paths ?? [];
+        const target = paths.find(aidogx);
+        if (target) {
+          void loadPreviewRef.current(target);
+        } else if (paths.length > 0) {
+          setError(t("importExport.error.notAidogx", "Please drop a .aidogx backup file"));
         }
-      })
-      .then((fn) => {
-        if (cancelled) fn();
-        else unlisten = fn;
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+      }),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, [t]);
 
   const handleApply = async () => {
@@ -489,9 +471,9 @@ export function ImportExportTab() {
             票 10：浏览器形态下拖入拿不到绝对路径（沙箱只给文件内容），而导入按路径走后端，
             所以那里换文案 + 拦一下拖放，当场把原因说清楚，别让用户对着不动的框反复试。 */}
         <div
-          onDragOver={isTauri() ? undefined : (e) => { e.preventDefault(); setDragActive(true); }}
-          onDragLeave={isTauri() ? undefined : () => setDragActive(false)}
-          onDrop={isTauri() ? undefined : (e) => {
+          onDragOver={isDesktop() ? undefined : (e) => { e.preventDefault(); setDragActive(true); }}
+          onDragLeave={isDesktop() ? undefined : () => setDragActive(false)}
+          onDrop={isDesktop() ? undefined : (e) => {
             e.preventDefault();
             setDragActive(false);
             setError(t("importExport.dropUnsupportedInBrowser", "A browser drop gives no full path — click here and type the path to your .aidogx file instead."));
@@ -500,8 +482,8 @@ export function ImportExportTab() {
           <DropZone
             onClick={handlePickFile}
             active={dragActive}
-            title={isTauri() ? t("st.ie.dropTitle", "Drop an .aidogx file, or click to choose") : t("importExport.pickFile", "Pick .aidogx file")}
-            hint={isTauri()
+            title={isDesktop() ? t("st.ie.dropTitle", "Drop an .aidogx file, or click to choose") : t("importExport.pickFile", "Pick .aidogx file")}
+            hint={isDesktop()
               ? t("importExport.dropHint", "Auto-decrypt · Skills auto-install")
               : t("importExport.pickHintBrowser", "Click to type the full path to your .aidogx (with completion) · auto-decrypt · skills auto-installed")}
           />

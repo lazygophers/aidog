@@ -5,9 +5,9 @@ import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
 import path from "node:path";
 
-const host = process.env.TAURI_DEV_HOST;
+const host = process.env.AIDOG_DEV_HOST;
 
-// 桌面 webview 的资源协议不剥离 /ui 前缀（tauri get_asset 直接查 dist/<path>），
+// 桌面 webview 的资源协议不剥离 /ui 前缀（直接查 dist/<path>），
 // 把整份产物复制进 dist/ui/，让绝对引用 /ui/assets/* 在协议根下也能命中。
 // 浏览器与内核 --ui-dir 托管侧自带 strip /ui + SPA 回落，用根拷贝即可。
 function uiNestedCopy(): Plugin {

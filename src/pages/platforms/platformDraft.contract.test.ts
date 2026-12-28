@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useRef } from "react";
 import { platformApi } from "../../services/api";
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockDesktop } from "../../test/desktopMock";
 import { __resetDefaultsCacheForTests } from "../../domains/platforms/defaults";
 import { usePlatformForm } from "./usePlatformForm";
 import type { Platform, SharePlatform } from "../../services/api";
@@ -90,7 +90,7 @@ beforeEach(() => {
   __resetDefaultsCacheForTests();
   vi.spyOn(platformApi, "create").mockResolvedValue({ id: 99 } as unknown as Platform);
   vi.spyOn(platformApi, "update").mockResolvedValue({ id: 21 } as unknown as Platform);
-  mockIPC((cmd: string) => {
+  mockDesktop((cmd: string) => {
     if (cmd === "get_defaults_json") {
       return JSON.stringify({ protocols: { deepseek: { endpoints: { default: [] }, models: {}, model_list: { default: [] }, quota_scripts: [{ id: "voapi", requires: [] }] } } });
     }

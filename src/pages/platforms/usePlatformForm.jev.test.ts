@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useRef } from "react";
 import { platformApi } from "../../services/api";
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockDesktop } from "../../test/desktopMock";
 import { __resetDefaultsCacheForTests } from "../../domains/platforms/defaults";
 import { usePlatformForm } from "./usePlatformForm";
 
@@ -31,7 +31,7 @@ function useForm() {
 describe("protocol changes", () => {
   it("preserves filled model chains and fills empty slots from the new preset", async () => {
     __resetDefaultsCacheForTests();
-    mockIPC((cmd: string) => cmd === "get_defaults_json" ? JSON.stringify({
+    mockDesktop((cmd: string) => cmd === "get_defaults_json" ? JSON.stringify({
       protocols: { gemini: { endpoints: { default: [] }, models: { default: { default: ["preset"], sonnet: ["preset-sonnet"] } }, model_list: { default: [] } } },
     }) : null);
     const { result } = renderHook(() => useForm());

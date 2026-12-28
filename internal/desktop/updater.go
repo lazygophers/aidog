@@ -29,7 +29,7 @@ import (
 	"github.com/lazygophers/aidog/internal/kernel"
 )
 
-// Updater is the updater plugin of the page, over the latest.json of the Tauri releases.
+// Updater finds, verifies and installs releases listed in latest.json.
 type Updater struct {
 	Current string
 	Exe     func() (string, error)
@@ -40,22 +40,23 @@ type Updater struct {
 
 	Installer func() string // "msi", "nsis" or "" on Windows; detected when nil
 
-	mu    sync.Mutex
-	next  int
-	found map[int]release
-	data  map[int][]byte
+	mu     sync.Mutex
+	latest int // the release of the last check, 0 when it found none
+	ready  int // the bytes DownloadLatest kept, 0 when none
+	next   int
+	found  map[int]release
+	data   map[int][]byte
 }
 
 type release struct{ version, url, signature string }
 
-// UpdateInfo is what plugin:updater|check answers.
+// UpdateInfo is what desktop_update_check answers.
 type UpdateInfo struct {
-	RID            int            `json:"rid"`
-	CurrentVersion string         `json:"currentVersion"`
-	Version        string         `json:"version"`
-	Date           *string        `json:"date"`
-	Body           *string        `json:"body"`
-	RawJSON        map[string]any `json:"rawJson"`
+	RID            int     `json:"-"` // names the release to Download
+	CurrentVersion string  `json:"current_version"`
+	Version        string  `json:"version"`
+	Date           *string `json:"date"`
+	Body           *string `json:"body"`
 }
 
 // The system proxy applies.
@@ -105,11 +106,13 @@ func (u *Updater) Check() (*UpdateInfo, error) {
 		PubDate   *string `json:"pub_date"`
 		Platforms map[string]struct{ URL, Signature string }
 	}
-	var raw map[string]any
-	if err := errors.Join(json.Unmarshal(body, &m), json.Unmarshal(body, &raw)); err != nil {
+	if err := json.Unmarshal(body, &m); err != nil {
 		return nil, fmt.Errorf("manifest is not valid latest.json: %w", err)
 	}
 	if !newer(m.Version, u.Current) {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		u.latest = 0
 		return nil, nil
 	}
 	for _, key := range u.keys() {
@@ -127,7 +130,8 @@ func (u *Updater) Check() (*UpdateInfo, error) {
 			u.found, u.data = map[int]release{}, map[int][]byte{}
 		}
 		u.found[u.next] = release{m.Version, p.URL, p.Signature}
-		return &UpdateInfo{u.next, u.Current, m.Version, m.PubDate, m.Notes, raw}, nil
+		u.latest = u.next
+		return &UpdateInfo{u.next, u.Current, m.Version, m.PubDate, m.Notes}, nil
 	}
 	return nil, fmt.Errorf("manifest has no entry for platform keys %v", u.keys())
 }
@@ -207,6 +211,36 @@ func (u *Updater) Install(rid, bytesRID int) error {
 		return fmt.Errorf("resource id %d is invalid", bytesRID)
 	}
 	return u.apply(data)
+}
+
+// DownloadLatest downloads and verifies the release the last Check found and keeps it for
+// InstallDownloaded.
+func (u *Updater) DownloadLatest(event func(any)) error {
+	u.mu.Lock()
+	rid := u.latest
+	u.mu.Unlock()
+	if rid == 0 {
+		return errors.New("no update to download: check first")
+	}
+	n, err := u.Download(rid, event)
+	if err != nil {
+		return err
+	}
+	u.mu.Lock()
+	u.ready = n
+	u.mu.Unlock()
+	return nil
+}
+
+// InstallDownloaded installs what DownloadLatest kept.
+func (u *Updater) InstallDownloaded() error {
+	u.mu.Lock()
+	n := u.ready
+	u.mu.Unlock()
+	if n == 0 {
+		return errors.New("no update to install: download first")
+	}
+	return u.Install(0, n)
 }
 
 func (u *Updater) apply(data []byte) error {

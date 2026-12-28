@@ -1,6 +1,6 @@
 // popover.tsx 入口测试：模块顶层 ReactDOM.createRoot 被 mock 捕获，
 // 再用 RTL 挂载捕获到的 <Popover/> 元素驱动组件体。
-// Tauri window/event/core 与 services/api / PopoverCards / locales / themes 全 mock。
+// 桌面外壳走假 window.mygo；事件订阅与 services/api / PopoverCards / locales / themes 全 mock。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "./test/render";
@@ -10,7 +10,8 @@ const h = vi.hoisted(() => ({
   // 工厂体内引用 h.rootRender：调用发生在 h 赋值之后，闭包自引用安全
   createRoot: vi.fn(() => ({ render: (h as { rootRender: unknown }).rootRender })),
   invoke: vi.fn(),
-  getCurrentWindow: vi.fn(),
+  windowGet: vi.fn(),
+  windowSet: vi.fn(),
   listen: vi.fn(),
   groupList: vi.fn(),
   groupDetailList: vi.fn(),
@@ -28,17 +29,10 @@ const h = vi.hoisted(() => ({
 vi.mock("react-dom/client", () => ({
   default: { createRoot: (...a: unknown[]) => h.createRoot(...a) },
 }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: (...a: unknown[]) => h.invoke(...a) }));
-vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: (...a: unknown[]) => h.getCurrentWindow(...a),
-  LogicalSize: class {
-    constructor(public w: number, public hh: number) {}
-  },
-  LogicalPosition: class {
-    constructor(public x: number, public y: number) {}
-  },
+vi.mock("./services/transport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./services/transport")>()),
+  listen: (...a: unknown[]) => h.listen(...a),
 }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: (...a: unknown[]) => h.listen(...a) }));
 vi.mock("./services/api/settings", () => ({
   settingsApi: { get: async () => null, set: async () => undefined, delete: async () => undefined },
 }));
@@ -75,6 +69,7 @@ if (typeof requestAnimationFrame === "undefined") {
   vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
 }
 
+import { mockDesktop } from "./test/desktopMock";
 import "./popover";
 import { resetUiState, uiGet, uiSet } from "./utils/uiState";
 
@@ -93,16 +88,6 @@ function popoverElement(): React.ReactElement {
   return rootEl.props.children as React.ReactElement;
 }
 
-function makeWin(overrides: Record<string, unknown> = {}) {
-  return {
-    scaleFactor: vi.fn().mockResolvedValue(2),
-    outerPosition: vi.fn().mockResolvedValue({ x: 600, y: 100 }),
-    setSize: vi.fn().mockResolvedValue(undefined),
-    setPosition: vi.fn().mockResolvedValue(undefined),
-    ...overrides,
-  };
-}
-
 const CONFIG = { items: [{ id: "a" }] };
 const unlisten = () => {};
 
@@ -110,6 +95,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   resetUiState();
+  h.windowGet.mockResolvedValue({ x: 300, y: 50, width: 300, height: 80 });
+  mockDesktop((cmd, args) => {
+    if (cmd === "popover_data") return h.invoke();
+    if (cmd === "desktop_window_get") return h.windowGet(args);
+    if (cmd === "desktop_window_set") return h.windowSet(args);
+    return null;
+  });
   h.listen.mockResolvedValue(unlisten);
   h.onProxyLogUpdated.mockImplementation((cb: () => void) => {
     h.logCb = cb;
@@ -124,7 +116,6 @@ beforeEach(() => {
     }),
   );
   h.renderGrid.mockReturnValue(<div data-testid="grid" />);
-  h.getCurrentWindow.mockReturnValue(makeWin());
 });
 
 describe("popover 入口", () => {
@@ -151,15 +142,13 @@ describe("popover 入口", () => {
   it("数据到达后渲染 grid；无缓存 config 时先批量拉 stats；窗口按内容自适应", async () => {
     h.invoke.mockResolvedValue({ config: CONFIG });
     h.queryBatch.mockResolvedValue([{ calls: 1 }]);
-    const win = makeWin();
-    h.getCurrentWindow.mockReturnValue(win);
     render(popoverElement());
     await waitFor(() => expect(screen.getByTestId("grid")).toBeDefined());
     expect(h.queryBatch).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(win.setSize).toHaveBeenCalled());
+    await waitFor(() => expect(h.windowSet).toHaveBeenCalled());
     // offsetWidth/Height 在 jsdom 为 0 → clamp 到 MIN_W/MIN_H
-    expect(win.setSize.mock.calls[0][0]).toMatchObject({ w: 300, hh: 80 });
-    expect(win.setPosition).toHaveBeenCalledTimes(1);
+    // 锚点 = x 300 + 300/2 = 450；宽 300 → 左缘 300，y 不变
+    expect(h.windowSet.mock.calls).toEqual([[{ label: "popover", x: 300, y: 50, width: 300, height: 80 }]]);
     expect(h.applyTheme).toHaveBeenCalledWith("dark");
     // 密钥缓存写入
     expect(uiGet("aidog-popover-config-cache")).toBeTruthy();
@@ -224,15 +213,15 @@ describe("popover 入口", () => {
     await waitFor(() => expect(h.invoke.mock.calls.length).toBeGreaterThan(before));
   });
 
-  it("scaleFactor 失败落入 catch，不 setSize", async () => {
+  it("读窗口几何失败落入 catch，不改窗口", async () => {
     h.invoke.mockResolvedValue({ config: CONFIG });
     h.queryBatch.mockResolvedValue([]);
-    const win = makeWin({ scaleFactor: vi.fn().mockRejectedValue(new Error("win gone")) });
-    h.getCurrentWindow.mockReturnValue(win);
+    h.windowGet.mockRejectedValue("win gone");
     render(popoverElement());
     await waitFor(() => expect(screen.getByTestId("grid")).toBeDefined());
+    await waitFor(() => expect(h.windowGet).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 40));
-    expect(win.setSize).not.toHaveBeenCalled();
+    expect(h.windowSet).not.toHaveBeenCalled();
   });
 
   it("localStorage 带 locale 时 ensureLocaleLoaded + changeLanguage；分组明细失败回落空数组", async () => {

@@ -58,7 +58,7 @@ export function DbStatsSection({ s }: { s: SystemSettings }) {
         </Button>
       </StRow>
 
-      {/* 压缩确认弹窗 — AlertDialog（Radix Portal，替代原生 window.confirm：破坏 Tauri，项目禁用）。 */}
+      {/* 压缩确认弹窗 — AlertDialog（Radix Portal，替代原生 window.confirm：破坏桌面外壳，项目禁用）。 */}
       <AlertDialog open={dbCompactConfirm} onOpenChange={setDbCompactConfirm}>
         <AlertDialogContent className="glass-elevated" style={{ maxWidth: 380, padding: 20 }}>
           <AlertDialogHeader>

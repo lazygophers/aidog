@@ -1,4 +1,4 @@
-// ImportExportTab 就近测试：mock api/transport/pathPicker/webview，渲染真组件。
+// ImportExportTab 就近测试：mock api/desktop/pathPicker，渲染真组件。
 // 子组件 ItemSelector / ConflictRow / ReportView 以 testid 桩替身驱动回调，
 // 覆盖 ImportExportTab.tsx 自身的 handlers / effects / 分支（frontend-refactor-tests 规则）。
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,19 +10,20 @@ const h = vi.hoisted(() => ({
   readPreview: vi.fn(),
   apply: vi.fn(),
   pickPath: vi.fn(),
-  isTauri: vi.fn(() => false),
-  onDragDropEvent: vi.fn(async () => () => {}),
-  dragCb: null as ((e: { payload: { type: string; paths?: string[] } }) => void) | null,
+  isDesktop: vi.fn(() => false),
+  desktopListen: vi.fn(),
+  dragCbs: {} as Record<string, (e: { payload: { paths?: string[] } }) => void>,
   reloadFromDB: vi.fn(async () => {}),
 }));
 
+vi.mock("../../../services/desktop", () => ({
+  isDesktop: h.isDesktop,
+  desktopListen: h.desktopListen,
+}));
 vi.mock("../../../services/transport", () => ({
-  isTauri: h.isTauri,
+  isDesktop: h.isDesktop,
   invoke: vi.fn(),
   listen: vi.fn(async () => () => {}),
-}));
-vi.mock("@tauri-apps/api/webview", () => ({
-  getCurrentWebview: () => ({ onDragDropEvent: h.onDragDropEvent }),
 }));
 vi.mock("../../../services/pathPicker", () => ({ pickPath: h.pickPath }));
 vi.mock("../../../services/api", async (importOriginal) => {
@@ -126,9 +127,9 @@ const PREVIEW = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.isTauri.mockReturnValue(false);
-  h.onDragDropEvent.mockImplementation(async (cb: never) => {
-    h.dragCb = cb;
+  h.isDesktop.mockReturnValue(false);
+  h.desktopListen.mockImplementation((event: string, cb: never) => {
+    h.dragCbs[event] = cb;
     return () => {};
   });
   h.reloadFromDB.mockResolvedValue(undefined);
@@ -387,37 +388,34 @@ describe("ImportExportTab — 拖入", () => {
     await waitFor(() => expect(screen.getByText("importExport.dropUnsupportedInBrowser")).toBeTruthy());
   });
 
-  it("浏览器形态不订阅 Tauri 原生拖入事件", async () => {
+  it("浏览器形态不订阅原生拖入事件", async () => {
     render(<ImportExportTab />);
     await screen.findByRole("button", { name: /importExport.pickFile/ });
-    expect(h.onDragDropEvent).not.toHaveBeenCalled();
+    expect(h.desktopListen).not.toHaveBeenCalled();
   });
 
-  it("Tauri 形态：订阅 onDragDropEvent；drop .aidogx 走 loadPreview；非 aidogx 显错误；leave 清高亮", async () => {
-    h.isTauri.mockReturnValue(true);
+  it("桌面形态：订阅 drag-* 事件；drop .aidogx 走 loadPreview；非 aidogx 显错误；leave 清高亮", async () => {
+    h.isDesktop.mockReturnValue(true);
     render(<ImportExportTab />);
-    await waitFor(() => expect(h.dragCb).toBeTruthy());
+    await waitFor(() => expect(h.dragCbs["drag-drop"]).toBeTruthy());
     const zone = screen.getByRole("button", { name: /st.ie.dropTitle/ });
     expect(zone).toBeTruthy();
 
     await act(async () => {
-      h.dragCb!({ payload: { type: "enter", paths: ["/x/backup.aidogx"] } });
+      h.dragCbs["drag-enter"]!({ payload: { paths: ["/x/backup.aidogx"] } });
     });
     await act(async () => {
-      h.dragCb!({ payload: { type: "over", paths: ["/x/other.txt"] } });
-    });
-    await act(async () => {
-      h.dragCb!({ payload: { type: "drop", paths: ["/x/backup.aidogx"] } });
+      h.dragCbs["drag-drop"]!({ payload: { paths: ["/x/backup.aidogx"] } });
     });
     await waitFor(() => expect(h.readPreview).toHaveBeenCalledWith("/x/backup.aidogx"));
     await waitFor(() => expect(screen.getByText("importExport.sourceMachine")).toBeTruthy());
 
     await act(async () => {
-      h.dragCb!({ payload: { type: "drop", paths: ["/x/nope.txt"] } });
+      h.dragCbs["drag-drop"]!({ payload: { paths: ["/x/nope.txt"] } });
     });
     await waitFor(() => expect(screen.getByText("importExport.error.notAidogx")).toBeTruthy());
     await act(async () => {
-      h.dragCb!({ payload: { type: "leave" } });
+      h.dragCbs["drag-leave"]!({ payload: {} });
     });
   });
 });

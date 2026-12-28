@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
+import { mockDesktop, clearDesktop } from "../../test/desktopMock";
 import { getProtocolUsageWarning, __resetDefaultsCacheForTests } from "./defaults";
 import type { Protocol } from "../../services/api";
 
@@ -15,10 +15,10 @@ const DOC = JSON.stringify({
 
 beforeAll(async () => {
   __resetDefaultsCacheForTests();
-  mockIPC((cmd: string) => (cmd === "get_defaults_json" ? DOC : null));
+  mockDesktop((cmd: string) => (cmd === "get_defaults_json" ? DOC : null));
   await getProtocolUsageWarning("deepseek" as Protocol);
 });
-afterAll(() => clearMocks());
+afterAll(() => clearDesktop());
 
 describe("getProtocolUsageWarning", () => {
   it("按 locale 返回对应文案", async () => {

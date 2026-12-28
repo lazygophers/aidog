@@ -3,7 +3,7 @@
 // 全部流程（清单、验签、原子替换、排空、重启）在 internal/kernel/update.go。
 // 进度不经事件：内核以 kernel_update_status 轮询为唯一进度出口。
 
-import { invoke, isTauri } from "../transport";
+import { invoke, isDesktop } from "../transport";
 import { proxyApi } from "./proxy";
 import { kernelApi } from "./kernel";
 
@@ -38,7 +38,7 @@ async function kernelHttpRpc<T>(cmd: string, args?: Record<string, unknown>): Pr
 }
 
 function callKernel<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  return isTauri() ? kernelHttpRpc<T>(cmd, args) : invoke<T>(cmd, args);
+  return isDesktop() ? kernelHttpRpc<T>(cmd, args) : invoke<T>(cmd, args);
 }
 
 /** 内核更新阶段（镜像内核更新阶段的 tagged 形状）。 */

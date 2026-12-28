@@ -14,17 +14,22 @@ import (
 // AIDOG_SAMPLE_SMOKE=1 loads both pages in hidden windows, checks the channel from inside them,
 // prints one line per page and quits. It proves commands and events, not anything visible.
 const smokeScript = `(async () => {
-  const t = window.__TAURI_INTERNALS__;
+  const invoke = async (cmd, args = {}) => {
+    const r = await window.mygo.call("Desktop.Invoke", cmd, JSON.stringify(args));
+    const v = r.body ? JSON.parse(r.body) : null;
+    if (!r.ok) throw v;
+    return v;
+  };
   const got = [];
-  await t.invoke("plugin:event|listen", { event: "smoke", handler: t.transformCallback((e) => got.push(e.payload)) });
-  const plugins = [await t.invoke("plugin:app|version"), await t.invoke("plugin:path|resolve_directory", { directory: 21 }) !== "",
-    await t.invoke("plugin:window|scale_factor", { label: "main" }).catch(String), window.Notification.permission];
-  const settings = await t.invoke("kernel_settings_get", {});
-  await t.invoke("kernel_settings_set", { settings: { ...settings, auth_token: "smoke-token" } });
-  const after = await t.invoke("kernel_settings_get", {});
-  await t.invoke("kernel_settings_set", { settings });
+  window.mygo.on("aidog", ({ event, payload }) => { if (event === "smoke") got.push(JSON.parse(payload)); });
+  const desktop = [await invoke("desktop_app_version"), await invoke("desktop_home_dir") !== "",
+    await invoke("desktop_window_get", { label: "main" }).catch(String)];
+  const settings = await invoke("kernel_settings_get", {});
+  await invoke("kernel_settings_set", { settings: { ...settings, auth_token: "smoke-token" } });
+  const after = await invoke("kernel_settings_get", {});
+  await invoke("kernel_settings_set", { settings });
   for (let i = 0; i < 100 && !got.length; i++) await new Promise((r) => setTimeout(r, 50));
-  return JSON.stringify({ plugins, path: location.pathname, token: after.auth_token, event: got[0] ?? null,
+  return JSON.stringify({ desktop, path: location.pathname, token: after.auth_token, event: got[0] ?? null,
     rendered: (document.getElementById("root")?.textContent ?? "").slice(0, 60) });
 })()`
 
@@ -33,8 +38,7 @@ func (s *shell) smoke() {
 	time.AfterFunc(90*time.Second, func() { os.Exit(2) })
 	code := 0
 	for _, url := range []string{"/ui/", "/ui/popover.html"} {
-		o := page(url)
-		o.Hidden, o.Width, o.Height = true, 1026, 759
+		o := mygo.WindowOptions{URL: url, Hidden: true, Width: 1026, Height: 759}
 		w := mygo.NewWindow(o)
 		time.Sleep(3 * time.Second)
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

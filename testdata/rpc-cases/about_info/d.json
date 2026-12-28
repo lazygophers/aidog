@@ -10,15 +10,13 @@
       "family": "unix",
       "git_commit": "e6a3723ab",
       "os": "macos",
-      "profile": "debug",
-      "tauri_version": "headless"
+      "profile": "debug"
     }
   },
   "mask": [
     "$.app_version",
     "$.git_commit",
     "$.build_time",
-    "$.profile",
-    "$.tauri_version"
+    "$.profile"
   ]
 }

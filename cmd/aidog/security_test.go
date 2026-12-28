@@ -6,9 +6,8 @@ import (
 	"testing/fstest"
 )
 
-// Every document of the window carries the policy of the frozen tauri.conf.json, with Tauri's own
-// sources replaced: asset: and http://ipc.localhost by aidog-asset:, and ipc: by nothing, because
-// the MyGo bridge posts to the page's own origin.
+// Every document of the window carries the policy: logos come from aidog-asset:, and the MyGo
+// bridge posts to the page's own origin.
 func TestWindowPagesCarryContentSecurityPolicy(t *testing.T) {
 	const want = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' aidog-asset: http://aidog-asset.localhost data: blob:; " +
 		"font-src 'self' data:; connect-src 'self' http: https: ws: wss:"

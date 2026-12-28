@@ -10,7 +10,7 @@ import (
 	"github.com/lazygophers/aidog/internal/desktop/native"
 )
 
-// hookDrag highlights files dragged over the page as the Tauri app did. The child windows of the
+// hookDrag highlights files dragged over the page. The child windows of the
 // web view exist once a page loaded; the drop then comes from here too, not from OnFileDrop.
 func (s *shell) hookDrag(w *mygo.Window) {
 	w.Page().OnDOMReady(func() {

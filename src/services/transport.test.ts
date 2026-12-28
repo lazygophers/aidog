@@ -1,16 +1,16 @@
 // transport.test.ts — 传输层分流（票 09）。
 //
 // 覆盖三件事：
-// 1. 探测 `window.__TAURI_INTERNALS__` 选中正确实现（有 → Tauri IPC，无 → HTTP）；
-// 2. 两条路的参数形状一致（同一次调用，Tauri 侧收到的 args 与 HTTP body 逐字相同）；
-// 3. 错误值形状一致（Tauri reject 值 == HTTP 非 2xx body）。
+// 1. 探测 `window.mygo` 选中正确实现（有 → 桌面外壳，无 → HTTP）；
+// 2. 两条路的参数形状一致（同一次调用，桌面侧收到的 args 与 HTTP body 逐字相同）；
+// 3. 错误值形状一致（桌面 reject 值 == HTTP 非 2xx body）。
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
+import { mockDesktop, emitDesktop, clearDesktop } from "../test/desktopMock";
 import {
   invoke,
   listen,
-  isTauri,
+  isDesktop,
   RPC_UNAUTHORIZED,
   __resetEventSourceForTests,
   subscribeTopic,
@@ -48,53 +48,51 @@ const ARGS = { platformId: 7, filter: { model: "gpt-5" }, limit: 50 };
 
 describe("transport 分流", () => {
   beforeEach(() => {
-    // `clearMocks()` 只删 `__TAURI_INTERNALS__` 的成员、留着空壳对象，探测标志因此仍为
-    // 真。要测「非 Tauri 分支」必须把整个对象删掉。
-    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    clearDesktop();
     __resetEventSourceForTests();
     FakeEventSource.last = null;
     (globalThis as unknown as { EventSource: unknown }).EventSource = FakeEventSource;
   });
 
   afterEach(() => {
-    clearMocks();
+    clearDesktop();
     vi.unstubAllGlobals();
     __resetEventSourceForTests();
   });
 
-  it("Tauri 存在时走 IPC，不发 HTTP 请求", async () => {
+  it("桌面外壳存在时走外壳，不发 HTTP 请求", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const seen: Array<{ cmd: string; args: unknown }> = [];
-    mockIPC((cmd, args) => {
+    mockDesktop((cmd, args) => {
       seen.push({ cmd, args });
       return "ok";
     });
 
-    expect(isTauri()).toBe(true);
+    expect(isDesktop()).toBe(true);
     await expect(invoke<string>("proxy_log_list", ARGS)).resolves.toBe("ok");
     expect(seen).toEqual([{ cmd: "proxy_log_list", args: ARGS }]);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("Tauri 不存在时 POST /api/rpc/<命令>，body 就是 args", async () => {
+  it("桌面外壳不存在时 POST /api/rpc/<命令>，body 就是 args", async () => {
     const fetchSpy = vi.fn().mockResolvedValue(
       new Response(JSON.stringify([{ id: "a" }]), { status: 200 }),
     );
     vi.stubGlobal("fetch", fetchSpy);
 
-    expect(isTauri()).toBe(false);
+    expect(isDesktop()).toBe(false);
     await expect(invoke("proxy_log_list", ARGS)).resolves.toEqual([{ id: "a" }]);
 
     const [url, init] = fetchSpy.mock.calls[0];
     expect(url).toBe("/api/rpc/proxy_log_list");
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({ "Content-Type": "application/json" });
-    // 参数形状与 Tauri 路一致（同一个对象原样 JSON 化，键名不做任何转换）。
+    // 参数形状与桌面 路一致（同一个对象原样 JSON 化，键名不做任何转换）。
     expect(JSON.parse(init.body)).toEqual(ARGS);
   });
 
-  it("无 args 时 HTTP body 是空对象（对齐 Tauri 的 args 缺省）", async () => {
+  it("无 args 时 HTTP body 是空对象（对齐桌面的 args 缺省）", async () => {
     const fetchSpy = vi.fn().mockResolvedValue(new Response("null", { status: 200 }));
     vi.stubGlobal("fetch", fetchSpy);
 
@@ -102,14 +100,13 @@ describe("transport 分流", () => {
     expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toEqual({});
   });
 
-  it("HTTP 非 2xx 抛出 body 本身，与 Tauri reject 值同形", async () => {
-    // Tauri 路：后端返回的 ProxyStartError 原样 reject。
-    mockIPC(() => {
+  it("HTTP 非 2xx 抛出 body 本身，与桌面 reject 值同形", async () => {
+    // 桌面路：后端返回的 ProxyStartError 原样 reject。
+    mockDesktop(() => {
       throw { kind: "addr_in_use", port: 8080 };
     });
-    const tauriErr = await invoke("proxy_start", { port: 8080 }).catch((e) => e);
-    clearMocks();
-    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    const desktopErr = await invoke("proxy_start", { port: 8080 }).catch((e) => e);
+    clearDesktop();
 
     // HTTP 路：同一个值落在非 2xx 响应 body 里。
     vi.stubGlobal(
@@ -120,7 +117,7 @@ describe("transport 分流", () => {
     );
     const httpErr = await invoke("proxy_start", { port: 8080 }).catch((e) => e);
 
-    expect(httpErr).toEqual(tauriErr);
+    expect(httpErr).toEqual(desktopErr);
     expect(httpErr).toEqual({ kind: "addr_in_use", port: 8080 });
   });
 
@@ -150,14 +147,19 @@ describe("transport 分流", () => {
     expect(err).toBe("<html>502 Bad Gateway</html>");
   });
 
-  it("Tauri 存在时 listen 走事件总线，不开 SSE", async () => {
-    mockIPC(() => 1);
-    const un = await listen("proxy-log-updated", () => {});
+  it("桌面外壳存在时 listen 走事件总线，不开 SSE", async () => {
+    mockDesktop(() => 1);
+    const seen: unknown[] = [];
+    const un = await listen<number>("proxy-log-updated", (e) => seen.push(e.payload));
     expect(FakeEventSource.last).toBeNull();
+    emitDesktop("other", 1);
+    emitDesktop("proxy-log-updated", 3);
     un();
+    emitDesktop("proxy-log-updated", 4);
+    expect(seen).toEqual([3]);
   });
 
-  it("Tauri 不存在时 listen 订阅 /api/events 的具名 SSE 事件，payload 与 emit 同形", async () => {
+  it("桌面外壳不存在时 listen 订阅 /api/events 的具名 SSE 事件，payload 与 emit 同形", async () => {
     const seen: unknown[] = [];
     const un = await listen<number>("proxy-log-updated", (e) => seen.push(e.payload));
 
@@ -212,14 +214,14 @@ class FakeWebSocket {
 
 describe("subscribeTopic（统一 WS 通道）", () => {
   beforeEach(() => {
-    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    clearDesktop();
     FakeWebSocket.last = null;
     FakeWebSocket.instances = [];
     vi.stubGlobal("WebSocket", FakeWebSocket);
   });
 
   afterEach(() => {
-    clearMocks();
+    clearDesktop();
     vi.unstubAllGlobals();
   });
 
@@ -283,8 +285,8 @@ describe("subscribeTopic（统一 WS 通道）", () => {
     un();
   });
 
-  it("Tauri 存在时 topic 走事件总线，不开 WebSocket", () => {
-    mockIPC(() => 1);
+  it("桌面外壳存在时 topic 走事件总线，不开 WebSocket", () => {
+    mockDesktop(() => 1);
     const un = subscribeTopic<number>("sessions", () => {});
     expect(FakeWebSocket.last).toBeNull();
     un();

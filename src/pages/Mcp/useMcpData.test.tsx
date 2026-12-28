@@ -1,8 +1,8 @@
-// useMcpData 全分支 hook 测试：mockIPC 拦 transport 层，零真实外呼、零文件写入。
+// useMcpData 全分支 hook 测试：mockDesktop 拦 transport 层，零真实外呼、零文件写入。
 // 断言走返回 state（message/servers/…），i18n key 直出（空 resources）。
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
+import { mockDesktop, clearDesktop } from "../../test/desktopMock";
 import { I18nextProvider } from "react-i18next";
 import { testI18n } from "../../test/render";
 import { useMcpData } from "./useMcpData";
@@ -30,7 +30,7 @@ let failCmd: string | null = null; // 该命令抛错（模拟后端 Err）
 let calls: Record<string, unknown[]> = {};
 
 function installIpc() {
-  mockIPC((cmd: string, args: unknown) => {
+  mockDesktop((cmd: string, args: unknown) => {
     calls[cmd] = calls[cmd] ?? [];
     calls[cmd].push(args);
     if (cmd === failCmd) throw `backend error: ${cmd}`;
@@ -57,7 +57,7 @@ function setup() {
 const msg = (r: { current: ReturnType<typeof useMcpData> }) => r.current.message;
 
 beforeEach(() => {
-  clearMocks();
+  clearDesktop();
   calls = {};
   list = [SRV("docs"), SRV("mine", { enabledAgents: ["claude-code"] })];
   scanItems = [SCAN("fresh"), SCAN("dup", { alreadyImported: true })];
@@ -115,7 +115,7 @@ describe("useMcpData — 列表加载与 per-agent 切换", () => {
     const srv = result.current.servers[0];
     let resolveAgent!: () => void;
     // 拦 set_agent 挂起，制造 busy 窗口
-    mockIPC((cmd: string) => {
+    mockDesktop((cmd: string) => {
       calls[cmd] = calls[cmd] ?? [];
       calls[cmd].push(cmd);
       if (cmd === "mcp_set_agent") return new Promise<void>(r => { resolveAgent = r; });

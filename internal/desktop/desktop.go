@@ -1,5 +1,5 @@
 // Package desktop is the part of the desktop shell that needs no window: the in-process backend,
-// the channel between the page and the commands, the Tauri plugin commands and the updater.
+// the channel between the page and the commands, the desktop_* commands and the updater.
 package desktop
 
 import (
@@ -105,13 +105,13 @@ type Service struct {
 	Updater *Updater
 }
 
-// Invoke runs one command; Tauri plugin and desktop-only commands are answered here.
+// Invoke runs one command; desktop-only commands are answered here.
 func (s *Service) Invoke(cmd, args string) Reply {
-	if strings.HasPrefix(cmd, "plugin:") {
-		v, err := s.plugin(cmd, []byte(args))
+	if strings.HasPrefix(cmd, "desktop_") {
+		v, err := s.page(cmd, []byte(args))
 		if err != nil {
 			v = err.Error()
-			slog.Debug("desktop plugin call failed", "command", cmd, "error", err)
+			slog.Debug("desktop command failed", "command", cmd, "error", err)
 		}
 		b, errJSON := json.Marshal(v)
 		if errJSON != nil {

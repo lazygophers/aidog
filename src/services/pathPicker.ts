@@ -1,6 +1,6 @@
 // pathPicker.ts — 本地路径选择的双形态实现（票 10）。
 //
-// 桌面版弹**原生文件对话框**（`@tauri-apps/plugin-dialog`），行为与改造前一字不差。
+// 桌面版弹**原生文件对话框**（`desktop_dialog_open` / `desktop_dialog_save`）。
 // 浏览器里没有这东西——沙箱内的 `<input type=file>` 只给文件内容，**拿不到绝对路径**，
 // 而 aidog 这几处要的正是路径（后端按路径读写）。所以浏览器形态退化成
 // **文本框 + 服务端路径补全**（后端 `fs_autocomplete` 命令，本就存在）。
@@ -15,8 +15,8 @@
 // 浏览器分支靠一个模块级订阅者把请求推给挂在 App 根上的 `<PathPickerHost/>`，
 // 它渲染弹窗、拿到结果后 resolve 上面这个 Promise。
 
-import { open as tauriOpen, save as tauriSave } from "@tauri-apps/plugin-dialog";
-import { isTauri } from "./transport";
+import { desktopInvoke } from "./desktop";
+import { isDesktop } from "./transport";
 
 export interface PickPathOptions {
   /** 选目录（默认选文件）。与 `save` 互斥。 */
@@ -49,20 +49,19 @@ export function registerPathPickerHost(fn: Subscriber | null): void {
 /**
  * 选一个本地路径。返回绝对路径；用户取消返回 `null`。
  *
- * - 桌面（Tauri）：原生文件 / 目录 / 保存对话框。
+ * - 桌面：原生文件 / 目录 / 保存对话框。
  * - 浏览器：文本框 + 服务端补全的弹窗。
  */
 export async function pickPath(options: PickPathOptions = {}): Promise<string | null> {
-  if (isTauri()) {
+  if (isDesktop()) {
     if (options.save) {
-      const picked = await tauriSave({
+      return desktopInvoke<string | null>("desktop_dialog_save", {
         defaultPath: options.defaultPath,
         filters: options.filters,
         title: options.title,
       });
-      return picked ?? null;
     }
-    const picked = await tauriOpen({
+    const picked = await desktopInvoke<string | string[] | null>("desktop_dialog_open", {
       directory: options.directory,
       multiple: false,
       defaultPath: options.defaultPath,

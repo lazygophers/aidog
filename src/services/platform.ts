@@ -1,38 +1,27 @@
 // platform.ts — 桌面原生能力的浏览器兜底（票 10）。
 //
 // 票 09 的 `transport.ts` 解决的是「命令怎么发」；本模块解决的是「桌面独有的那几件事，
-// 在浏览器里怎么办」。同一份 dist 既跑在 Tauri webview 里，也跑在 `aidog-kernel --ui`
-// 托管的普通浏览器页里，所以每个能力都按 `isTauri()` 分两条路：
+// 在浏览器里怎么办」。同一份 dist 既跑在桌面外壳里，也跑在 `aidog-kernel --ui`
+// 托管的普通浏览器页里，所以每个能力都按 `isDesktop()` 分两条路：
 //
-// | 能力 | 桌面（Tauri） | 浏览器 |
+// | 能力 | 桌面（外壳命令） | 浏览器 |
 // |---|---|---|
-// | 写剪贴板 | `plugin-clipboard-manager` | `navigator.clipboard` →（非安全上下文）`execCommand` |
-// | 读剪贴板 | `plugin-clipboard-manager` | `navigator.clipboard.readText`（要用户授权） |
-// | 打开外部链接 | `plugin-opener` | `window.open` |
-// | 在文件管理器里定位文件 | `plugin-opener` | **无等价能力** → 退化成「复制路径」 |
-// | 应用版本号 | `@tauri-apps/api/app` | 后端 `about_info().app_version` |
-// | 系统通知 | `plugin-notification` | `window.Notification` |
-// | 本地图片 URL | `convertFileSrc` | 后端 `get_protocol_logo_data_url`（见 useProtocolLogo） |
-//
-// **静态 import 是安全的**：这些插件模块加载时不碰 `window.__TAURI_INTERNALS__`，
-// 只有真调用才会。（会同步抛的是 `getCurrentWebview()` 那类，不在本模块里。）
+// | 写剪贴板 | `desktop_clipboard_write` | `navigator.clipboard` →（非安全上下文）`execCommand` |
+// | 读剪贴板 | `desktop_clipboard_read` | `navigator.clipboard.readText`（要用户授权） |
+// | 打开外部链接 | `desktop_open_url` | `window.open` |
+// | 在文件管理器里定位文件 | `desktop_reveal` | **无等价能力** → 退化成「复制路径」 |
+// | 应用版本号 | `desktop_app_version` | 后端 `about_info().app_version` |
+// | 系统通知 | `desktop_notify` | `window.Notification` |
+// | 本地图片 URL | `assetUrl` | 后端 `get_protocol_logo_data_url`（见 useProtocolLogo） |
 //
 // 剪贴板的非安全上下文兜底不是多余的：内核管理面自己只绑 127.0.0.1（安全上下文），但跨机
 // 访问的推荐做法是用户自己架反向代理，反代若以明文 `http://` 对外（局域网里很常见），页面
 // 就落在**非**安全上下文里，`navigator.clipboard` 直接是 `undefined`。
 
-import { writeText as tauriWriteText, readText as tauriReadText } from "@tauri-apps/plugin-clipboard-manager";
-import { openUrl as tauriOpenUrl, revealItemInDir as tauriRevealItemInDir } from "@tauri-apps/plugin-opener";
-import { getVersion as tauriGetVersion } from "@tauri-apps/api/app";
-import { homeDir as tauriHomeDir } from "@tauri-apps/api/path";
-import {
-  isPermissionGranted as tauriIsPermissionGranted,
-  requestPermission as tauriRequestPermission,
-  sendNotification as tauriSendNotification,
-} from "@tauri-apps/plugin-notification";
-import { invoke, isTauri } from "./transport";
+import { desktopInvoke } from "./desktop";
+import { invoke, isDesktop } from "./transport";
 
-export { isTauri };
+export { isDesktop };
 
 // ─── 剪贴板 ─────────────────────────────────────────────────
 
@@ -55,11 +44,10 @@ function execCommandCopy(text: string): void {
 /**
  * 写剪贴板。
  *
- * 桌面走 Tauri 插件（原注释：WKWebView 无手势激活时 `navigator.clipboard` 会静默失败，
- * 插件路径更可靠），浏览器走标准 API。
+ * 桌面走外壳命令（WKWebView 无手势激活时 `navigator.clipboard` 会静默失败），浏览器走标准 API。
  */
 export async function writeText(text: string): Promise<void> {
-  if (isTauri()) return tauriWriteText(text);
+  if (isDesktop()) return desktopInvoke("desktop_clipboard_write", { text });
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
   execCommandCopy(text);
 }
@@ -69,7 +57,7 @@ export async function writeText(text: string): Promise<void> {
  * 调用方按原有的失败路径提示即可。
  */
 export async function readText(): Promise<string> {
-  if (isTauri()) return tauriReadText();
+  if (isDesktop()) return desktopInvoke("desktop_clipboard_read");
   if (!navigator.clipboard?.readText) {
     throw new Error("clipboard read unavailable (insecure context)");
   }
@@ -80,12 +68,12 @@ export async function readText(): Promise<string> {
 
 /** 用系统默认浏览器打开外部链接；浏览器形态开新标签页。 */
 export async function openUrl(url: string): Promise<void> {
-  if (isTauri()) return tauriOpenUrl(url);
+  if (isDesktop()) return desktopInvoke("desktop_open_url", { url });
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
 /** 浏览器沙箱里没有「在访达/资源管理器里定位这个文件」这回事，UI 要据此换按钮。 */
-export const canRevealItemInDir = (): boolean => isTauri();
+export const canRevealItemInDir = (): boolean => isDesktop();
 
 /**
  * 在系统文件管理器里定位文件。
@@ -94,20 +82,20 @@ export const canRevealItemInDir = (): boolean => isTauri();
  * 调用方应先用 `canRevealItemInDir()` 换掉按钮文案，别让用户以为窗口会弹出来。
  */
 export async function revealItemInDir(path: string): Promise<void> {
-  if (isTauri()) return tauriRevealItemInDir(path);
+  if (isDesktop()) return desktopInvoke("desktop_reveal", { path });
   return writeText(path);
 }
 
 /** 本机家目录；浏览器形态拿不到，返回 null（调用方原样用路径）。 */
 export async function homeDir(): Promise<string | null> {
-  return isTauri() ? tauriHomeDir() : null;
+  return isDesktop() ? desktopInvoke("desktop_home_dir") : null;
 }
 
 // ─── 应用版本 ────────────────────────────────────────────────
 
 /** 应用版本号。浏览器里问后端要（`about_info` 的 `app_version` 就是同一个值）。 */
 export async function getAppVersion(): Promise<string> {
-  if (isTauri()) return tauriGetVersion();
+  if (isDesktop()) return desktopInvoke("desktop_app_version");
   const info = await invoke<{ app_version: string }>("about_info");
   return info.app_version;
 }
@@ -122,10 +110,8 @@ export async function getAppVersion(): Promise<string> {
  */
 export async function notify(title: string, body: string): Promise<void> {
   try {
-    if (isTauri()) {
-      let granted = await tauriIsPermissionGranted();
-      if (!granted) granted = (await tauriRequestPermission()) === "granted";
-      if (granted) tauriSendNotification({ title, body });
+    if (isDesktop()) {
+      await desktopInvoke("desktop_notify", { title, body });
       return;
     }
     if (typeof Notification === "undefined") return;

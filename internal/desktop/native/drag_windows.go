@@ -2,7 +2,7 @@
 
 package native
 
-// File drags on Windows, the way Tauri takes them (WebView2 drag and drop): WebView2 stops
+// File drags on Windows (WebView2 drag and drop): WebView2 stops
 // accepting external drops and every child window of the app window gets our IDropTarget. A page
 // cannot do this itself: HTML5 drag events hide the file names until the drop.
 

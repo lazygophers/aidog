@@ -8,7 +8,7 @@ import { resetUiState, uiSet } from "./utils/uiState";
 
 const h = vi.hoisted(() => ({
   listenHandlers: {} as Record<string, (e: { payload: unknown }) => void>,
-  isTauri: vi.fn(() => false),
+  isDesktop: vi.fn(() => false),
   listenKernelUpdate: vi.fn(async (cb: (u: unknown) => void) => {
     h.updateCb = cb;
     return () => {};
@@ -30,9 +30,12 @@ vi.mock("./services/transport", async (importOriginal) => {
   };
 });
 
-vi.mock("./services/platform", () => ({ isTauri: h.isTauri }));
+vi.mock("./services/platform", () => ({ isDesktop: h.isDesktop }));
 vi.mock("./services/updateEvent", () => ({ listenKernelUpdate: h.listenKernelUpdate }));
-vi.mock("@tauri-apps/api/event", () => ({ emit: h.emit }));
+vi.mock("./services/desktop", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./services/desktop")>()),
+  desktopEmit: h.emit,
+}));
 
 vi.mock("./services/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./services/api")>();
@@ -200,13 +203,13 @@ describe("路由行为（票 B）", () => {
 
 describe("App 事件接线（批次 13）", () => {
   afterEach(() => {
-    h.isTauri.mockReturnValue(false);
+    h.isDesktop.mockReturnValue(false);
     h.updateCb = null;
     delete (window as unknown as { __aidogDeepLink?: unknown }).__aidogDeepLink;
   });
 
   it("aidog-deep-link：缓存 + 分发 + platform/mcp/skill 三路导航；桌面形态 emit ui-ready", async () => {
-    h.isTauri.mockReturnValue(true);
+    h.isDesktop.mockReturnValue(true);
     renderApp(["/home"]);
     await screen.findByTestId("page-stub-home");
     const dl = h.listenHandlers["aidog-deep-link"]!;
@@ -255,7 +258,7 @@ describe("App 事件接线（批次 13）", () => {
   });
 
   it("内核更新事件弹提示，关闭清 pendingUpdate", async () => {
-    h.isTauri.mockReturnValue(true);
+    h.isDesktop.mockReturnValue(true);
     renderApp(["/home"]);
     await screen.findByTestId("page-stub-home");
     h.updateCb!({ version: "9.9.9", body: "x", currentVersion: "1.0.0" } as never);

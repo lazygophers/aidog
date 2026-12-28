@@ -512,7 +512,7 @@ select.input {
 }
 
 /* ── datetime-local / date / time / month 原生控件跟主题 ──
-   .input className 已覆盖 color/bg/border，但 Tauri WKWebView 原生日期控件：
+   .input className 已覆盖 color/bg/border，但 WKWebView 原生日期控件：
    (1) 不响应 web color-scheme → 须显式声明兜底弹层明暗；
    (2) ::-webkit-calendar-picker-indicator 默认黑图标在暗主题下不可见 → 按 data-mode 反色。
    Platforms.tsx 内联 style={{ colorScheme: themeMode }} 控弹层明暗；此处作为全局兜底 + 染色 indicator。

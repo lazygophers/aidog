@@ -117,7 +117,7 @@ export const builtinToolCompatGlobalApi = {
 export const PROXY_LOG_UPDATED = "proxy-log-updated";
 
 // ─── proxy-log-updated hub (single shared listen per JS context) ────────
-// ponytail: 1 underlying Tauri listen() per webview, fan-out to N subscribers.
+// ponytail: 1 underlying listen() per webview, fan-out to N subscribers.
 // Previously each page called listen() separately (7 concurrent listeners in
 // main window). Each webview has its own JS context → its own module state:
 // main window = 1 listener for all pages; popover window = 1 for its own.

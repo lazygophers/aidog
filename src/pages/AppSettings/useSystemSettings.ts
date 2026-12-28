@@ -276,7 +276,7 @@ export function useSystemSettings() {
     }
   };
 
-  // 确认改走 AlertDialog（Radix Portal）：原生 window.confirm 破坏 Tauri，项目禁用。
+  // 确认改走 AlertDialog（Radix Portal）：原生 window.confirm 破坏桌面外壳，项目禁用。
   const requestDbCompact = () => setDbCompactConfirm(true);
 
   const runDbCompact = async () => {

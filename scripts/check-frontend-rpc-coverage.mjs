@@ -14,9 +14,9 @@ const SRC_DIRS = ["src"];
 const rpcNames = new Set(readRpcTable().keys());
 
 // ── 前端 invoke 的命令名 ──
-// `invoke<T>("cmd"` / `invoke("cmd"`。命令名一律是字面量；出现变量名时这里抓不到，
+// `invoke<T>("cmd"` / `invoke("cmd"` / `desktopInvoke(...)`。命令名一律是字面量；出现变量名时这里抓不到，
 // 评审时能一眼看见 invoke 后面不是字符串。
-const CALL = /\binvoke\s*(?:<[^(]*?>)?\s*\(\s*"([a-z0-9_]+)"/g;
+const CALL = /\b(?:invoke|desktopInvoke)\s*(?:<[^(]*?>)?\s*\(\s*"([a-z0-9_]+)"/g;
 
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir)) {
@@ -50,6 +50,27 @@ const ALLOW = new Map([
   ["update_begin_drain", "桌面更新收尾：排空本地网关，仅桌面外壳"],
   ["update_abort_drain", "桌面更新收尾：解除排空，仅桌面外壳"],
   ["update_relaunch_when_drained", "桌面更新收尾：在途清零后重启，仅桌面外壳"],
+  // 页面与桌面外壳之间的命令（services/desktop.ts）
+  ["desktop_dialog_open", "仅桌面外壳实现"],
+  ["desktop_dialog_save", "仅桌面外壳实现"],
+  ["desktop_clipboard_read", "仅桌面外壳实现"],
+  ["desktop_clipboard_write", "仅桌面外壳实现"],
+  ["desktop_open_url", "仅桌面外壳实现"],
+  ["desktop_open_path", "仅桌面外壳实现"],
+  ["desktop_reveal", "仅桌面外壳实现"],
+  ["desktop_notify", "仅桌面外壳实现"],
+  ["desktop_restart", "仅桌面外壳实现"],
+  ["desktop_quit", "仅桌面外壳实现"],
+  ["desktop_app_version", "仅桌面外壳实现"],
+  ["desktop_home_dir", "仅桌面外壳实现"],
+  ["desktop_window_get", "仅桌面外壳实现"],
+  ["desktop_window_set", "仅桌面外壳实现"],
+  ["desktop_window_destroy", "仅桌面外壳实现"],
+  ["desktop_emit", "仅桌面外壳实现"],
+  ["desktop_close_guard", "仅桌面外壳实现"],
+  ["desktop_update_check", "仅桌面外壳实现"],
+  ["desktop_update_download", "仅桌面外壳实现"],
+  ["desktop_update_install", "仅桌面外壳实现"],
 ]);
 
 const missing = [...feNames].filter(([name]) => !rpcNames.has(name) && !ALLOW.has(name));

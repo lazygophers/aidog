@@ -54,7 +54,7 @@ export type TimeWindow = {
   end_at?: number;
 };
 
-/** defaults.json 运行时缓存：进程内只拉一次 Tauri command，5 函数共享。
+/** defaults.json 运行时缓存：进程内只拉一次后端命令，5 函数共享。
  *  bundled/app-data 内容在会话内不变；同步链写入由后端覆盖下次进程启动。
  *  ponytail: 模块加载即发 invoke（Promise），5 函数 await 它 — 单次 RPC 共享，零状态机。 */
 /** JSON 内 name 用的 8 locale BCP 47 标识（zh 用 script 子标签 zh-Hans）。 */

@@ -1,6 +1,6 @@
 [
   { "type": "file", "name": "index", "label": "API overview" },
   { "type": "file", "name": "local-api", "label": "Local HTTP API" },
-  { "type": "file", "name": "tauri-commands", "label": "Management commands" },
+  { "type": "file", "name": "management-commands", "label": "Management commands" },
   { "type": "file", "name": "contracts", "label": "Calling contracts and errors" }
 ]

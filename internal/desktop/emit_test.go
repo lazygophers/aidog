@@ -9,7 +9,7 @@ import (
 func TestFrontendEmitReachesSubscribers(t *testing.T) {
 	ch, cancel := appctx.Subscribe()
 	defer cancel()
-	r := (&Service{}).Invoke("plugin:event|emit", `{"event":"e","payload":{"v":1}}`)
+	r := (&Service{}).Invoke("desktop_emit", `{"event":"e","payload":{"v":1}}`)
 	if !r.OK {
 		t.Fatal(r)
 	}
