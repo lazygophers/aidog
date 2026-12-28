@@ -1,6 +1,6 @@
 # Registry JSON Schema
 
-`src-tauri/defaults/registry/` 数据的字段形状约束（JSON Schema draft-07）。registry 手维护、禁机器生成覆盖，schema 的作用是**抓手滑**：字段名拼错、类型写错、必填漏填，在提交前就报出来。
+`defaults/registry/` 数据的字段形状约束（JSON Schema draft-07）。registry 手维护、禁机器生成覆盖，schema 的作用是**抓手滑**：字段名拼错、类型写错、必填漏填，在提交前就报出来。
 
 ## 文件
 
@@ -121,5 +121,5 @@ registry/
 1. 确认 app 代码消费点（Rust / TS）已写好适配；
 2. 改对应 schema（`additionalProperties: false` 会挡住未登记字段）；
 3. 写数据文件；
-4. `yarn check:registry` + `cd src-tauri && cargo test`（跨文件不变量在 test_registry.rs）；
+4. `yarn check:registry` + `go test ./internal/platform/`；
 5. 更新本文档映射表。

@@ -165,12 +165,6 @@ func TestBundledRecommendedMatchesRepository(t *testing.T) {
 	if string(src) != string(bundledRecommended) {
 		t.Fatal("recommended.json differs from defaults/mcp")
 	}
-	// Versions up to 0.1.22 download the list from the old path.
-	old, err := os.ReadFile("../../src-tauri/defaults/mcp/recommended.json")
-	must(t, err)
-	if string(old) != string(src) {
-		t.Fatal("src-tauri/defaults/mcp/recommended.json differs from defaults/mcp")
-	}
 }
 
 func TestSubagentFilesTheUserChangedAreLeftAlone(t *testing.T) {
