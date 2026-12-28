@@ -11,7 +11,7 @@ import (
 	"github.com/lazygophers/aidog/internal/router"
 )
 
-// locales.json is the notif.* subset of src-tauri/crates/aidog_i18n/locales (checked by a test).
+// locales.json is the notif.* subset of locales (checked by a test).
 //
 //go:embed locales.json
 var localesJSON []byte

@@ -23,9 +23,9 @@ import type { TrayItem, TodayStats, Platform } from "../services/api";
 import type { DisplayCurrency } from "../services/api/types";
 import { setDisplayCurrency, USD_DISPLAY } from "../utils/displayCurrency";
 import { setBalanceCurrencies } from "../utils/balanceCurrency";
-import golden from "../../src-tauri/crates/aidog_core/src/testdata/tray_golden.json";
-import platformGolden from "../../src-tauri/crates/aidog_core/src/testdata/tray_platform_golden.json";
-import levelGolden from "../../src-tauri/crates/aidog_core/src/testdata/tray_level_golden.json";
+import golden from "../../testdata/golden/tray_golden.json";
+import platformGolden from "../../testdata/golden/tray_platform_golden.json";
+import levelGolden from "../../testdata/golden/tray_level_golden.json";
 
 const mk = (code: string, symbol: string, decimals: number, rate: number): DisplayCurrency =>
   ({ code, symbol, decimals, rate, table: [] });

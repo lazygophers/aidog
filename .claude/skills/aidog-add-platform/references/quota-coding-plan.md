@@ -23,7 +23,7 @@ quota 查询是数据驱动脚本：脚本住 **registry `platform.json`**（插
 
 ## 2. 脚本写法（照 deepseek 模板改）
 
-模板：`src-tauri/defaults/registry/platforms/deepseek/platform.json` 的 `quota_scripts[0]`（余额）、
+模板：`defaults/registry/platforms/deepseek/platform.json` 的 `quota_scripts[0]`（余额）、
 glm_coding / kimi_coding 的 coding plan 变体。要点：
 
 - JS 语法（非 TS），顶层隐式 return 结果对象：`{ success, error, balance?, coding_plan? }`。

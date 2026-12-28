@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const DIR = `${process.cwd()}/src-tauri/crates/aidog_i18n/locales/`;
+const DIR = `${process.cwd()}/locales/`;
 const files = readdirSync(DIR).filter((f) => f.endsWith(".json"));
 const load = (f: string) => JSON.parse(readFileSync(DIR + f, "utf8")) as Record<string, string>;
 

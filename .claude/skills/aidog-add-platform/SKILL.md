@@ -15,7 +15,7 @@ when_to_use: 给 aidog 新增一个平台（下拉里能选、自动填 base_url
 ## 0. 认知纠偏（动手前必读）
 
 1. **平台预设住 registry JSON，不在前端、不在后端代码。**
-   真值源 = `src-tauri/defaults/registry/`：`index.json`（平台清单）+ `platforms/<code>/platform.json`（一平台一文件）+ `platforms/<code>/models/<model>.json`（per-platform 模型条目）。前端 `src/pages/Platforms.tsx` / `src/domains/platforms/` **零硬编码预设**：下拉（`buildProtocolsFromPresets`）、显示名（`getProtocolLabelMap`）、品牌色（`getProtocolColorMap`）、端点/默认模型（`getDefaultEndpoints` / `getDefaultModels`）全部 async 从 presets 文档派生（`src/domains/platforms/defaults.ts`，模块级 `docPromise` 单次 RPC 缓存）。**改预设 = 改 JSON，不改前端代码。**
+   真值源 = `defaults/registry/`：`index.json`（平台清单）+ `platforms/<code>/platform.json`（一平台一文件）+ `platforms/<code>/models/<model>.json`（per-platform 模型条目）。前端 `src/pages/Platforms.tsx` / `src/domains/platforms/` **零硬编码预设**：下拉（`buildProtocolsFromPresets`）、显示名（`getProtocolLabelMap`）、品牌色（`getProtocolColorMap`）、端点/默认模型（`getDefaultEndpoints` / `getDefaultModels`）全部 async 从 presets 文档派生（`src/domains/platforms/defaults.ts`，模块级 `docPromise` 单次 RPC 缓存）。**改预设 = 改 JSON，不改前端代码。**
 
 2. **🔴 新平台 code 必须进 Protocol 词表 Go↔TS 双写，漏了该平台被路由排除。**
    - Go：`internal/platform/protocol.go` 的 `protocols` 词表。
@@ -49,7 +49,7 @@ when_to_use: 给 aidog 新增一个平台（下拉里能选、自动填 base_url
 
 ## 2. 路径 1：普通平台（3 硬触点 + 2 可选，缺一即失败）
 
-### ① registry 三件套 — `src-tauri/defaults/registry/`
+### ① registry 三件套 — `defaults/registry/`
 - `platforms/<code>/platform.json`：`endpoints`（`default` 分支；coding 套餐是独立 code 无分支）+ `models`（default / 可选 peak 分支）+ `model_list`（default，**必须是 models 各分支值集的超集**）+ 品牌字段（`name` 8 locale / `logo_url`（simpleicons slug）/ `color` / `homepage` / `keywords` / `source_urls` 对象 `{docs, pricing}`）+ 可选 `key_prefixes` / `peak` / `quota_url_match` / `quota_scripts`，顶层 `last_updated`。
 - `platforms/<code>/models/<model>.json`：每模型一条，`model_id` / `canonical_model` / `supported_protocols`（**必填 ≥1**，值域见 schema）/ `price`（`input` 必填，全数值）等。
 - `index.json`：platforms 数组登记 `{code, platform_file, models_dir, models[]}`（漏登记 = 远程同步永远拉不到）。

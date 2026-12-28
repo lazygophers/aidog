@@ -1026,7 +1026,7 @@ export const quotaApi = {
 
 /** 平台默认配置与品牌字段（endpoints / models / model_list / client_type / name / logo_url /
  *  color / homepage / keywords / source_urls），唯一真值源 = registry
- *  （`src-tauri/defaults/registry/`，编译期 include，见 `aidog_db::registry::presets_json`）。
+ *  （`defaults/registry/`，编译期 include，见 `aidog_db::registry::presets_json`）。
  *  返回原始 JSON 字符串，前端解析缓存。 */
 export function getDefaultsJson(): Promise<string> {
   return invoke<string>("get_defaults_json");

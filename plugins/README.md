@@ -51,7 +51,7 @@
 | `xiaomi` | `xiaomi_mimo` `xiaomi_mimo_coding` `xiaomi_mimo_coding_en` | 否：只能从市场安装 |
 | `zhipu` | `glm` `glm_coding` `glm_en` `glm_coding_en` | 是：构建时编进程序，启动时验签安装（`install_source=builtin`，可停用不可卸载） |
 
-全部平台预设与模型条目都只存在于这些包里，编译期 registry（`src-tauri/defaults/registry/`）已为空（`platforms/` 只留 `.gitkeep`，`index.json` 的清单为空，机制保留）。内置包列表在 `internal/plugin/builtin.go` 的 `builtinIDs`，新增内置包 = 加 id、把包复制到 `internal/plugin/builtin/<id>/` 并签名。`index.json` 每项带 `codes`（该包声明的平台 code），供「缺插件清单」命令（`plugin_missing_platforms`）映射 code → 包 id。老用户升级后不会自动安装市场包，灌种也不会清掉他们已有平台所用 code 的旧预设行。Protocol 枚举（`internal/platform/protocol.go` 与 `src/services/api/types/manual.ts`）仍保留它们的 code。
+全部平台预设与模型条目都只存在于这些包里，编译期 registry（`defaults/registry/`）已为空（`platforms/` 只留 `.gitkeep`，`index.json` 的清单为空，机制保留）。内置包列表在 `internal/plugin/builtin.go` 的 `builtinIDs`，新增内置包 = 加 id、把包复制到 `internal/plugin/builtin/<id>/` 并签名。`index.json` 每项带 `codes`（该包声明的平台 code），供「缺插件清单」命令（`plugin_missing_platforms`）映射 code → 包 id。老用户升级后不会自动安装市场包，灌种也不会清掉他们已有平台所用 code 的旧预设行。Protocol 枚举（`internal/platform/protocol.go` 与 `src/services/api/types/manual.ts`）仍保留它们的 code。
 
 ## 中间件包
 

@@ -5,7 +5,7 @@ description: Item-by-item notes on AiDog's built-in Claude Code recommended sett
 
 # Claude Code recommended settings
 
-On the settings page `settings/claude`, click **Load recommended settings**. AiDog diffs the built-in recommendations against your current configuration and writes only the items you tick. The source of truth is `src-tauri/defaults/settings/oss.json`, referenced by the frontend through `RECOMMENDED_CONFIG` in `src/services/claude-settings-schema.ts` (the only difference: `language` is detected from the system language).
+On the settings page `settings/claude`, click **Load recommended settings**. AiDog diffs the built-in recommendations against your current configuration and writes only the items you tick. The source of truth is `defaults/settings/oss.json`, referenced by the frontend through `RECOMMENDED_CONFIG` in `src/services/claude-settings-schema.ts` (the only difference: `language` is detected from the system language).
 
 Once a default group is set, AiDog becomes the single source of truth for `~/.claude/settings.json`: every sync **rewrites the whole file** with the default group's configuration (settings page content + routing `env` + hooks). Keys you wrote by hand that AiDog does not know are deleted. **There is no backup** — the content can always be regenerated from the AiDog settings page.
 

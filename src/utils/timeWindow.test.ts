@@ -13,7 +13,7 @@ import {
   setHolidayCalendarData,
 } from "./timeWindow";
 import type { TimeWindow } from "../domains/platforms/defaults";
-import goldenFixture from "../../src-tauri/crates/aidog_core/src/gateway/testdata/peak_golden.json";
+import goldenFixture from "../../testdata/golden/peak_golden.json";
 
 describe("shiftClock", () => {
   it("offset=0 恒等", () => {

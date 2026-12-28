@@ -1,6 +1,6 @@
 // ─── 关于页 ──────────────────────────────────────────────
 // 展示完整版本信息（App / Tauri / OS / 架构 / 构建）+ GitHub 静态链接。
-// 版本数据单一事实源 = 后端 about_info（tauri.conf.json + build.rs 注入），禁前端硬编码。
+// 版本数据单一事实源 = 后端 about_info（版本号构建时由 .version 注入），禁前端硬编码。
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";

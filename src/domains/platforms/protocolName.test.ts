@@ -1,5 +1,5 @@
 // 平台展示名读取层：三层回落（name[locale] → name["en-US"] → 协议 code）与品牌外链。
-// 真值源 = registry（`src-tauri/defaults/registry/platforms/<code>/platform.json`），
+// 真值源 = registry（`defaults/registry/platforms/<code>/platform.json`），
 // 经 get_defaults_json 合并回传；此处用两组 registry fixture 断言切 locale 后名字变化。
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";

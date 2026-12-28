@@ -1,11 +1,11 @@
-// 语法门禁：src-tauri/defaults/ 下所有 JSON 必须 JSON.parse 通过且无重复键。
+// 语法门禁：defaults/ 下所有 JSON 必须 JSON.parse 通过且无重复键。
 // registry/ 另有 check-registry（schema + 字段），此处只兜语法——非法 JSON 编译期
 // include_str! 不报错，启动灌种才炸（2026-11-02 agent 半成品实锤）。
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { findDuplicateKeys } from './json-dup-keys.mjs';
 
-const root = join(import.meta.dirname, '..', 'src-tauri', 'defaults');
+const root = join(import.meta.dirname, '..', 'defaults');
 const files = [];
 
 function walk(dir) {

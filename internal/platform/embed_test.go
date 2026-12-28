@@ -1,6 +1,6 @@
 package platform
 
-// The embedded copies must stay identical to their Rust sources.
+// The embedded copies must stay identical to the repository files.
 
 import (
 	"encoding/json"
@@ -10,11 +10,11 @@ import (
 	"testing"
 )
 
-const rust = "../../src-tauri/"
+const repo = "../../"
 
 func TestEmbeddedCopiesMatchSources(t *testing.T) {
 	same := func(copy []byte, src string) {
-		b, err := os.ReadFile(rust + src)
+		b, err := os.ReadFile(repo + src)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -24,7 +24,7 @@ func TestEmbeddedCopiesMatchSources(t *testing.T) {
 	}
 	for _, dir := range presetDirs {
 		files, _ := fs.Glob(presetFiles, "presets/"+dir+"/*.json")
-		src, _ := os.ReadDir(rust + "defaults/" + dir)
+		src, _ := os.ReadDir(repo + "defaults/" + dir)
 		if len(files) != len(src) {
 			t.Errorf("%s: %d copies for %d sources", dir, len(files), len(src))
 		}
@@ -50,7 +50,7 @@ func TestEmbeddedCopiesMatchSources(t *testing.T) {
 		t.Fatal(len(texts), err)
 	}
 	for locale, m := range texts {
-		b, err := os.ReadFile(rust + "crates/aidog_i18n/locales/" + locale + ".json")
+		b, err := os.ReadFile(repo + "locales/" + locale + ".json")
 		if err != nil {
 			t.Fatal(err)
 		}

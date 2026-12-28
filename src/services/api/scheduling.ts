@@ -41,7 +41,7 @@ export const middlewareApi = {
 };
 
 // ─── Scheduling & Breaker Settings ─────────────────────────
-// 字段名与 Rust serde（src-tauri/src/gateway/models.rs SchedulingBreakerSettings）一致。
+// 字段名与后端 JSON一致。
 // Platform 的 breaker_* 字段为 0 时继承本结构对应默认值（5/1800/2）。
 
 /** 全局调度 + 熔断默认设置（settings scope=scheduling）。 */
@@ -56,7 +56,7 @@ export const schedulingApi = {
 };
 
 // ─── Notification（N1 — 系统通知模块；契约冻结，N3 消费）────
-// 字段名与 Rust serde（src-tauri/src/gateway/models.rs / notification.rs）一致。
+// 字段名与后端 JSON一致。
 
 /** 通知类型（serde snake_case）。3 类型：task_complete / waiting_input / error。 */
 

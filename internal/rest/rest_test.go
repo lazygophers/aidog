@@ -121,7 +121,7 @@ func TestSnapshotPricesAndDefaults(t *testing.T) {
 }
 
 func TestCopiesMatchSources(t *testing.T) {
-	root := "../../src-tauri/"
+	root := "../../"
 	files, _ := filepath.Glob(root + "defaults/holidays/*.json")
 	if len(files) != len(Holidays()) {
 		t.Errorf("holiday calendars: %d files, %d embedded", len(files), len(Holidays()))

@@ -29,7 +29,7 @@ export const groupUsageApi = {
 };
 
 // ─── Tray Config API ───────────────────────────────────────
-// 字段名与 Rust serde（src-tauri/src/gateway/models.rs TrayConfig/TrayItem/TrayColor）保持 snake_case 一致。
+// 字段名与后端 JSON保持 snake_case 一致。
 
 /** 单项颜色（三态）。
  * - mode="follow": 跟随系统（labelColor，自适应明暗），value 忽略

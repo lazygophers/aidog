@@ -38,7 +38,7 @@ worktree 基点落后主 checkout 时，agent 在旧代码上写补丁、检查�
 - 派活后开工前核对基点：`git -C <worktree> rev-parse HEAD` 对比主 checkout HEAD；落后就先 rebase / 重建 worktree，再让 agent 动手。agent 运行期间主 checkout 前进（别的会话提交）同样造成漂移——合并前再对一次，不等开工时那一次管全程。
 - **基点落后会让 agent 停下提问**：派发 prompt 写明目标基点 sha，并要求「开工先 `git -C <worktree> rev-parse HEAD`，不等于该 sha 就先 `git merge --ff-only <sha>` 或 rebase，再动手，不停下提问」。
 - 基点已落后且补丁已产出：按 shared-worktree.md「采信半成品」三前提处理——逐 hunk 重审 + 主会话全量重跑检查，不采信 agent 侧检查结论。
-- **数据落库与代码票并行时，基点漂移的是数据**：agent 基点下写的「某数据缺失 / 为 0」类断言，可能被主会话随后的落库提交推翻，合并必失败。采信前对每条这类断言，`git log <agent 基点>..HEAD -- src-tauri/defaults/registry/` 查基点后有无数据提交；有就改按真值断言，或让断言自带 stub 数据不依赖 registry 现状。
+- **数据落库与代码票并行时，基点漂移的是数据**：agent 基点下写的「某数据缺失 / 为 0」类断言，可能被主会话随后的落库提交推翻，合并必失败。采信前对每条这类断言，`git log <agent 基点>..HEAD -- defaults/registry/` 查基点后有无数据提交；有就改按真值断言，或让断言自带 stub 数据不依赖 registry 现状。
 
 ## 5. 多补丁流水线：`git apply --check` 通过 ≠ 已应用
 
@@ -135,7 +135,7 @@ completed 的后台 subagent 不会从列表消失，界面一直显示最后一
   2. `git -C <worktree> status --short` / `diff --stat` 半成品范围，最后一次编译错误原文；
   3. 主仓 `status --short` 有无误写副本（与 worktree `cmp`）；
   4. 锁残留：`.git/index.lock`；
-  5. 半成品含 JSON / 数据文件先跑语法检查（`yarn check:defaults` 覆盖 `src-tauri/defaults/` 全部 JSON）再续做——非法 JSON 可以躲过编译与既有检查。半成品采信走 shared-worktree.md「implementer 挂掉后的半成品采信」三前提。
+  5. 半成品含 JSON / 数据文件先跑语法检查（`yarn check:defaults` 覆盖 `defaults/` 全部 JSON）再续做——非法 JSON 可以躲过编译与既有检查。半成品采信走 shared-worktree.md「implementer 挂掉后的半成品采信」三前提。
 - **派数据 / JSON 批量编辑给 agent 时，prompt 附确定性脚本全文**：prompt 只写「精确文本插入」描述、让 agent 自己拼编辑脚本时，agent 侧同样发生生成流劣化（surgical-refactor.md §3 同模式），agent 被中断后脚本垃圾直接落进数据文件。改法：把删垃圾 + 锚点插入的 python/node 脚本全文写进 prompt，agent 只负责跑与回报校验输出。
 - **prompt 内嵌脚本的验证对象是写进文件工件，不是 prompt 副本**：插入类 prompt 常同时给出①待插入脚本原文②步骤 1 的「先验证」命令——两处若互为复制粘贴，bug（漏 import、转义错）会同时住进脚本与验证命令，验证只是复述 bug。改法：验证命令改为**先插入、后从盘上读出实际 command 再跑**（node/python 读 JSON 取出脚本串执行），一份原文一处维护；先例：resume 钩子派发 prompt 的 JSON 块与测试命令共用同一份漏 `import sys` 的 python，实现 agent 实测跑测试才抓出（commit 7ed8cd5f0）。
 - **harness 并发上限是环境变量 `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`（官方默认 20，需 Claude Code ≥ v2.1.217；ultracode / resume 已结束 agent / /subtask / workflow / teammate 不受此限）**：用户说「不要管限制」只解除本项目的 ≤2 约定，不改 harness；第 3 个派发报 `Concurrent subagent limit reached` 时不重试，任务排队，任一完成再派。
@@ -216,7 +216,7 @@ agent 把检查链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 ## 25. 设计稿类 agent 不开隔离；并发账本对失败 agent 不释放；自检零命中不算缺失
 
 - **只产 `.scratch/` 设计稿 / 报告、不改代码的 agent 派发时不带 `isolation`**：隔离 agent 的 Write 工具被限在自己的 worktree，写主仓 `.scratch/<feature>/design-demos/` 只能先写 worktree 再 `cat` 拼回主仓，多一步且易留副本。隔离只用于 shared-worktree.md 文首「有必要」三种写码情形。
-- **并发上限账本（`src-tauri/crates/aidog_hooks/scripts/aidog-subagent-cap.mjs`，状态在 `~/.aidog/subagent-cap/<session_id>.json`）对 failed / 被 kill 的 agent 同样不释放**，与 §8 的 TaskStop 情形同病。被拦且确认在途 agent 已全部结束时，跑 `node src-tauri/crates/aidog_hooks/scripts/aidog-subagent-cap.mjs --reset <session_id>` 清零后重派。`--reset` 清的是该会话全部登记，仍有 running agent 时不跑（会让在途数少算）。
+- **并发上限账本（`internal/extconf/assets/aidog-subagent-cap.mjs`，状态在 `~/.aidog/subagent-cap/<session_id>.json`）对 failed / 被 kill 的 agent 同样不释放**，与 §8 的 TaskStop 情形同病。被拦且确认在途 agent 已全部结束时，跑 `node internal/extconf/assets/aidog-subagent-cap.mjs --reset <session_id>` 清零后重派。`--reset` 清的是该会话全部登记，仍有 running agent 时不跑（会让在途数少算）。
 - **agent 用 grep 字面词自检「某内容没保留」得零命中，不构成缺失结论**：主会话采信「缺失」类自报前，按内容本身（具体数据值、节点名）再 grep 一次（同 registry-data-edit.md「grep 零命中只说明 pattern 不匹配」）。
 
 ## 26. 规划 / 调研 agent 防断连丢结论；探索报告转交；前序数字先复核
@@ -313,7 +313,7 @@ agent 把检查链挂后台 Bash 自己 idle 等「完成通知」时，链早�
 
 ## 39. 分发形态与落点先定再派：哪些包内置、放哪个目录、谁签名
 
-先例（2026-12-06 xai / 阿里抽插件轮）：派发任务前未确认「哪些包随程序内置」，agent 按「三包全内置」做完被停、补丁作废；插件目录先放 `src-tauri/defaults/builtin-plugins/`，用户纠正应在仓库根 `plugins/`。
+先例（2026-12-06 xai / 阿里抽插件轮）：派发任务前未确认「哪些包随程序内置」，agent 按「三包全内置」做完被停、补丁作废；插件目录先放 `defaults/builtin-plugins/`，用户纠正应在仓库根 `plugins/`。
 
 - 涉及打包 / 分发的票（插件、预设、内置资源），派发任务前用一张 ask-me 问齐三项：哪些内置、落点目录、签名由谁执行；答案写进派发 prompt。
 - 签名密钥操作由主会话执行，派发任务写「agent 不碰密钥、不读 `~/.tauri`」；agent 只产出待签的 `package.json`，签名与验签（`go run ./tools/sign -raw -f ~/.tauri/aidog.key -p "" -o package.sig package.json` 非交互可用）回主会话做。

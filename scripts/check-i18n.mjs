@@ -11,7 +11,7 @@
  *   D. labelKey/group 属性字面量覆盖 — t(变量) 路径 (t(item.labelKey)/t(g.key)) 数据源,
  *      扫 NAV_ITEMS/sections 配置的 labelKey/group 字面量, 每 key 必须 8 locale 存在。
  *      (A/B/C 都要求 t( 后跟引号/反引号, t(变量) 完全漏扫 → D 堵此盲区)。
- *   E. registry 平台展示名 8 locale 完整性 — 真值源 src-tauri/defaults/registry/platforms/<code>/platform.json
+ *   E. registry 平台展示名 8 locale 完整性 — 真值源 defaults/registry/platforms/<code>/platform.json
  *      的 name，任一平台缺任一 locale 或值空白 → 报红。
  *   F. locale 文件重复键 — 同一对象内重复 key (JSON.parse 取后者, 前者静默丢失) → 报文件+key+行号。
  *
@@ -31,14 +31,14 @@ const LOCALES = ['zh-Hans', 'en-US', 'ar-SA', 'fr-FR', 'de-DE', 'ru-RU', 'ja-JP'
 const BASE = 'en-US'; // 动态模板覆盖度基准
 
 function loadLocale(l) {
-  const obj = JSON.parse(readFileSync(`src-tauri/crates/aidog_i18n/locales/${l}.json`, 'utf8'));
+  const obj = JSON.parse(readFileSync(`locales/${l}.json`, 'utf8'));
   return new Set(Object.keys(obj));
 }
 
 // ── F. locale 文件重复键 (JSON.parse 静默取后者, 其余检查看不到) ──
 const dupKeys = []; // {locale, key, line, firstLine}
 for (const l of LOCALES) {
-  const text = readFileSync(`src-tauri/crates/aidog_i18n/locales/${l}.json`, 'utf8');
+  const text = readFileSync(`locales/${l}.json`, 'utf8');
   for (const d of findDuplicateKeys(text)) dupKeys.push({ locale: l, ...d });
 }
 
@@ -92,7 +92,7 @@ for (const l of LOCALES) {
 // 每 protocol 必须 8 locale 都有非空 name（缺失 → 切语言时协议选择器裸 key）
 // 注：desc 字段 2026-07-10 删除（无 UI 消费），不再校验
 const DEFAULTS_LOCALES = ['en-US', 'zh-Hans', 'ar-SA', 'fr-FR', 'de-DE', 'ru-RU', 'ja-JP', 'es-ES'];
-// 真值源 = src-tauri/defaults/registry/platforms/<code>/platform.json（一协议一文件）
+// 真值源 = defaults/registry/platforms/<code>/platform.json（一协议一文件）
 const presetsProtocols = readPresets().protocols;
 const protocolMissing = []; // {protocol, field, miss}
 for (const [proto, entry] of Object.entries(presetsProtocols)) {

@@ -13,7 +13,7 @@ func TestLocalesMatchSources(t *testing.T) {
 	}
 	want := regexp.MustCompile(`^notif\.(type|typeTemplate|eventTemplate|action)\.`)
 	for locale, got := range locales() {
-		b, err := os.ReadFile("../../src-tauri/crates/aidog_i18n/locales/" + locale + ".json")
+		b, err := os.ReadFile("../../locales/" + locale + ".json")
 		if err != nil {
 			t.Fatal(err)
 		}

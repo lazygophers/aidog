@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import codexOss from "../../src-tauri/defaults/codex/oss.json";
-import piOss from "../../src-tauri/defaults/pi/oss.json";
+import codexOss from "../../defaults/codex/oss.json";
+import piOss from "../../defaults/pi/oss.json";
 import { renderPresetPlaceholders } from "./preset-select";
 
 // 期望值取自迁移前 master (c998452) 的 buildCodexRecommendedConfig(port) / PI_RECOMMENDED_CONFIG 字面值。

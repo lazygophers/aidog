@@ -57,8 +57,8 @@ Var ReinstallPageCheck
 Var DeleteAppDataCheckbox
 Var DeleteAppDataCheckboxState
 
-!define MUI_ICON "..\..\src-tauri\icons\icon.ico"
-!define MUI_UNICON "..\..\src-tauri\icons\icon.ico"
+!define MUI_ICON "..\..\icons\icon.ico"
+!define MUI_UNICON "..\..\icons\icon.ico"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive

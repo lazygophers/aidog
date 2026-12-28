@@ -19,7 +19,7 @@ rm -rf "$root/cmd/aidog/dist" "$app"
 cp -R "$root/dist" "$root/cmd/aidog/dist"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 VERSION="$version" GO_TAGS="embedui ${GO_TAGS:-}" sh "$root/scripts/go-build.sh" ./cmd/aidog "$app/Contents/MacOS/aidog"
-cp "$root/src-tauri/icons/icon.icns" "$app/Contents/Resources/icon.icns"
+cp "$root/icons/icon.icns" "$app/Contents/Resources/icon.icns"
 sed "s/@VERSION@/$version/g" "$root/packaging/macos/Info.plist" >"$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 

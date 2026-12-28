@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = join(scriptDir, "..");
 const pluginsDir = join(root, "plugins");
-const realRegistry = join(root, "src-tauri", "defaults", "registry");
+const realRegistry = join(root, "defaults", "registry");
 
 /** 展开到已存在的空目录 outDir，返回 outDir。skipPackages：不展开的包 id。 */
 export function explodePluginRegistry(outDir, { skipPackages = [] } = {}) {

@@ -38,7 +38,7 @@ AiDog 在本机运行一个 AI 代理网关：把上游 AI 平台和 API Key 保
 
 ## Brand Commitments
 
-- 名称 AiDog；应用图标源文件在 `src-tauri/icons/source/logo.svg`，全套图标由它生成。
+- 名称 AiDog；应用图标源文件在 `icons/source/logo.svg`，全套图标由它生成。
 - 界面语言与 README / 文档均为 8 语言，翻译以中文版为结构真值。
 
 ## Evidence on Hand

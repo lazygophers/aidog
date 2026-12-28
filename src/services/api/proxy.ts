@@ -107,8 +107,7 @@ export const builtinToolCompatGlobalApi = {
 };
 
 // ─── Middleware Rule Engine API (C1 契约冻结点) ─────────────
-// 字段名与 Rust serde（src-tauri/src/gateway/models.rs MiddlewareRule/MiddlewareSettings
-// + 枚举 RuleType/RuleScope/MatchType/RuleAction）严格 snake_case 一致。
+// 字段名与后端 internal/mwpkg 的 MiddlewareRule / MiddlewareSettings 及枚举 JSON 严格 snake_case 一致。
 // 契约由 C1 冻结，C5(UI) 仅消费不改。设计见 design.md。
 // 注：熔断器已移出中间件层（归 group 独立 task），MiddlewareSettings 不含 breaker。
 

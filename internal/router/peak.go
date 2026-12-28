@@ -10,7 +10,7 @@ import (
 	_ "time/tzdata" // zone names must resolve on every platform, as chrono-tz does
 )
 
-// Generated from src-tauri/defaults/holidays/*.json (code -> {extends, years}).
+// Generated from defaults/holidays/*.json (code -> {extends, years}).
 //
 //go:embed holidays.json
 var holidaysJSON []byte

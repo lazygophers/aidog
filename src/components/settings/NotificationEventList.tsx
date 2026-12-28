@@ -5,7 +5,7 @@
 // 用户改动才落 settings.per_event（经父组件 persist）。仅 claude_code（Codex 不逐事件）。
 //
 // 跨层镜像：CC_HOOK_EVENTS / DEFAULT_ON_EVENTS / EVENT_CATALOG 逐字镜像后端
-// src-tauri/crates/aidog_db/src/models/notification.rs（CC_HOOK_EVENTS / DEFAULT_ON_EVENTS / default_template_for_event
+// internal/extconf/hooks.go（CC_HOOK_EVENTS / DEFAULT_ON_EVENTS / default_template_for_event
 // + 事件目录表的专属入参），改一侧务必同步另一侧。事件名为 CC 官方英文原样，不翻译。
 
 import type { TFunction } from "i18next";
@@ -60,7 +60,7 @@ const COMMON_VARS = ["{project}", "{session}", "{session_name}"];
 
 /**
  * per-event 目录：每事件**专属可用入参**（每事件不同）；专属默认模板在 locale `notif.eventTemplate.<事件>`，
- * 与后端 `src-tauri/crates/aidog_db/src/models/notification.rs` 的 `default_template_for_event` 读同一份 key。
+ * 与后端 `internal/extconf/hooks.go` 的 `default_template_for_event` 读同一份 key。
  * 专属入参列跨层镜像后端事件目录表，改一侧务必同步另一侧。
  * vars 为该事件**额外**专属占位（不含 COMMON_VARS）。
  */

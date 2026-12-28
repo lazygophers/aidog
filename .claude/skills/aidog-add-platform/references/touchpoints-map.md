@@ -10,9 +10,9 @@
 
 | # | 触点 | 位置 | 改什么 | 漏改后果 |
 |---|---|---|---|---|
-| ① | registry platform.json | `src-tauri/defaults/registry/platforms/<code>/platform.json` | endpoints / models / model_list / 品牌字段（name 8 locale / logo_url / color / homepage / keywords / source_urls）+ 可选 key_prefixes / peak / quota_* | 选不到 / 无预填 / check-registry 红 |
-| ① | registry 模型文件 | `src-tauri/defaults/registry/platforms/<code>/models/<model>.json` | 每模型一条：model_id / canonical_model / **supported_protocols 必填** / price | check-registry 红 |
-| ① | index.json 登记 | `src-tauri/defaults/registry/index.json` | platforms 数组加 `{code, platform_file, models_dir, models[]}` | 远程同步永远拉不到该平台 |
+| ① | registry platform.json | `defaults/registry/platforms/<code>/platform.json` | endpoints / models / model_list / 品牌字段（name 8 locale / logo_url / color / homepage / keywords / source_urls）+ 可选 key_prefixes / peak / quota_* | 选不到 / 无预填 / check-registry 红 |
+| ① | registry 模型文件 | `defaults/registry/platforms/<code>/models/<model>.json` | 每模型一条：model_id / canonical_model / **supported_protocols 必填** / price | check-registry 红 |
+| ① | index.json 登记 | `defaults/registry/index.json` | platforms 数组加 `{code, platform_file, models_dir, models[]}` | 远程同步永远拉不到该平台 |
 | ① | 盖戳 | `node scripts/bump-registry-last-updated.mjs` | 所有改过的 json 重盖 last_updated（输出数字 > 0 才算盖了） | 远程同步按内容比较跳过 |
 | ② | Go Protocol 词表 | `internal/platform/protocol.go` 的 `protocols` | 加 `<code>` | 该平台解析为 unknown，不参与路由 |
 | ③ | TS `Protocol` 联合类型 | `src/services/api/types/manual.ts`（`export type Protocol =`） | 加 `\| "<code>"`，与 ② 逐字一致 | 无编译强制；TS 类型失效 |
@@ -53,7 +53,7 @@ Go 侧 switch 有缺省分支，编译器不指路，逐项核对。
 | 4 | wire 鉴权头 | `internal/proxy/forward.go::upstreamRequest` |
 | 5 | 端点协议选项 + 显示名 | `src/domains/platforms/constants.ts` 的 `ENDPOINT_PROTOCOLS` + `PROTOCOL_LABELS`（两处同集） |
 | 6 | 客户端形态缺省 | `ClientTypeFor` ↔ `defaults.ts::clientTypeForProtocol` |
-| 7 | model schema 词表 | `src-tauri/defaults/registry/schema/` + `scripts/check-registry.mjs`（supported_protocols 词表两处对称） |
+| 7 | model schema 词表 | `defaults/registry/schema/` + `scripts/check-registry.mjs`（supported_protocols 词表两处对称） |
 
 ---
 

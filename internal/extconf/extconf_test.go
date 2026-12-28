@@ -179,7 +179,6 @@ func TestAssetsMatchSources(t *testing.T) {
 	for asset, source := range map[string]string{
 		"engine.py":              "scripts/statusline-golden/engine.py",
 		"fallback.py":            "scripts/statusline-golden/fallback.py",
-		"aidog-subagent-cap.mjs": "src-tauri/crates/aidog_hooks/scripts/aidog-subagent-cap.mjs",
 	} {
 		want, err := os.ReadFile("../../" + source)
 		must(t, err)
@@ -188,7 +187,7 @@ func TestAssetsMatchSources(t *testing.T) {
 		same(t, asset, string(got), string(want))
 	}
 	for code, p := range prefixes {
-		b, err := os.ReadFile("../../src-tauri/crates/aidog_i18n/locales/" + code + ".json")
+		b, err := os.ReadFile("../../locales/" + code + ".json")
 		must(t, err)
 		var m map[string]any
 		must(t, json.Unmarshal(b, &m))

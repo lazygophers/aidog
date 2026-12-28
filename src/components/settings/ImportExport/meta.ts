@@ -79,7 +79,7 @@ export const SETTING_SCOPE_GROUP: Record<string, MenuGroupId> = {
 // setting item 的 `<scope>:<key>` → i18n label key。
 // 后端 build_items 对 setting scope 存裸 key（`app:theme` 等稳定标识），前端展示层做本地化映射；
 // 未命中（新增/未知 setting key）→ 回退裸 key（不崩不空）。
-// 全集来源：grep src-tauri set_setting/get_setting 各 (scope,key) 调用点。
+// 全集来源：后端各 (scope,key) 设置读写调用点。
 export const SETTING_KEY_LABEL: Record<string, string> = {
   "app:theme": "importExport.settingLabel.app_theme",
   "app:locale": "importExport.settingLabel.app_locale",

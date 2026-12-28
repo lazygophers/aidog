@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const file = new URL("../src-tauri/defaults/settings/lazygophers.json", import.meta.url);
+const file = new URL("../defaults/settings/lazygophers.json", import.meta.url);
 const cfg = JSON.parse(readFileSync(file, "utf8"));
 const hook = cfg.hooks.PreToolUse.flatMap((g) => (g.matcher === "Bash" ? g.hooks : [])).find((h) =>
   h.command.includes("mysqldump"),

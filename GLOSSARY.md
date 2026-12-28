@@ -166,7 +166,7 @@ _Avoid_: broken rule, invalid rule
 ### Model Info（模型信息）
 
 **Registry（注册表）**:
-内置平台/协议/模型条目的数据真值源（`src-tauri/defaults/registry/`），随应用发布、人工维护：一个平台一个文件夹，内含该平台的平台描述文件与模型文件，顶层一个索引文件。取代旧的单文件 `models.json` 与 `platform-presets.json`。
+内置平台/协议/模型条目的数据真值源（`defaults/registry/`），随应用发布、人工维护：一个平台一个文件夹，内含该平台的平台描述文件与模型文件，顶层一个索引文件。取代旧的单文件 `models.json` 与 `platform-presets.json`。
 _避免_: catalog、presets（指新结构时）、knowledge base
 
 **Registry Index（注册表索引）**:

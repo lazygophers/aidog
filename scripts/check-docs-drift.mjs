@@ -96,14 +96,14 @@ function protocolWords() {
 function registryCounts() {
   let idx;
   try {
-    idx = JSON.parse(readFile(path.join(ROOT, 'src-tauri', 'defaults', 'registry', 'index.json')));
+    idx = JSON.parse(readFile(path.join(ROOT, 'defaults', 'registry', 'index.json')));
   } catch (e) {
-    envError('src-tauri/defaults/registry/index.json', e.message);
+    envError('defaults/registry/index.json', e.message);
     return { platforms: 0, models: 0 };
   }
   const platforms = Array.isArray(idx.platforms) ? idx.platforms.length : 0;
   let models = 0;
-  const base = path.join(ROOT, 'src-tauri', 'defaults', 'registry', 'platforms');
+  const base = path.join(ROOT, 'defaults', 'registry', 'platforms');
   try {
     for (const plat of fs.readdirSync(base)) {
       const mdir = path.join(base, plat, 'models');
@@ -123,7 +123,7 @@ const { platforms: ACTUAL_PLATFORMS, models: ACTUAL_MODELS } = registryCounts();
 // 代码标识符全量（用于区分「已删除命令」与「文档提到的其他代码符号」）
 function codeIdentifiers() {
   const out = new Set();
-  const targets = ['src', 'internal', 'cmd', 'tools', 'src-tauri/crates', 'scripts'];
+  const targets = ['src', 'internal', 'cmd', 'tools', 'scripts'];
   for (const t of targets) {
     let listing;
     try {

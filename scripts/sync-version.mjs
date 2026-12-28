@@ -73,7 +73,6 @@ function jsonTarget(relPath) {
 
 const targets = [
   jsonTarget("package.json"),
-  jsonTarget("src-tauri/tauri.conf.json"),
   jsonTarget("docs/package.json"),
 ];
 

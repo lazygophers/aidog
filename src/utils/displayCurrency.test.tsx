@@ -19,7 +19,7 @@ vi.mock("../services/api/currency", () => ({
   displayCurrencyApi: { get: h.get },
 }));
 
-import golden from "../../src-tauri/crates/aidog_db/src/currency_golden.json";
+import golden from "../../testdata/golden/currency_golden.json";
 import { formatMoney } from "./formatters";
 import { setDisplayCurrency, useDisplayCurrency, USD_DISPLAY } from "./displayCurrency";
 import type { DisplayCurrency } from "../services/api/types";

@@ -10,7 +10,7 @@ test("改一个数据文件 → 盖戳并推高 index.json 顶层 last_updated�
   const root = mkdtempSync(join(tmpdir(), "bump-"));
   try {
     const git = (...a) => execFileSync("git", ["-C", root, ...a], { stdio: "pipe" });
-    const reg = join(root, "src-tauri/defaults/registry");
+    const reg = join(root, "defaults/registry");
     mkdirSync(join(root, "scripts"), { recursive: true });
     mkdirSync(join(reg, "platforms/x"), { recursive: true });
     cpSync(join(import.meta.dirname, "bump-registry-last-updated.mjs"), join(root, "scripts/bump.mjs"));

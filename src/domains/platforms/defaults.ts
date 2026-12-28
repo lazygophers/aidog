@@ -313,7 +313,7 @@ export function isOpenAIFamilyProtocol(protocol: string): boolean {
 export const defaultClientForProtocol = clientTypeForProtocol;
 
 /** 根据 ProtocolOption 生成默认端点
- *  数据来源：registry（`src-tauri/defaults/registry/`，经 get_defaults_json 合并回传；无 app data 覆盖链）。
+ *  数据来源：registry（`defaults/registry/`，经 get_defaults_json 合并回传；无 app data 覆盖链）。
  *  registry 不存冗余 client_type：缺省按 endpoint protocol 派生（clientTypeForProtocol），
  *  仅例外平台显式标注。 */
 export async function getDefaultEndpoints(protocol: Protocol): Promise<PlatformEndpoint[]> {

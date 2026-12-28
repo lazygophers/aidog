@@ -25,7 +25,7 @@ aidog 是 Go（MyGo 外壳）+ React 19 + TS 桌面应用。本 skill 把「UI �
 | 展示组件 | 卡片/统计/余额条复用 shared | `src/components/shared/`（CompactCard / StatChip / BalanceBar / colorScale / usageColor） |
 | 导航 | 无 react-router，导航 = `App.tsx` 侧栏 + `AppSettings.tsx` tab 的本地 state | `src/App.tsx` / `src/pages/AppSettings.tsx` |
 | 离页拦截 | 禁原生 `confirm`/`beforeunload`（破坏桌面外壳）；用 navGuard 注册表 | `src/utils/navGuard.ts` |
-| i18n | 8 语言（zh-Hans/en-US/ar-SA/fr-FR/de-DE/ru-RU/ja-JP/es-ES），文案禁硬编码，走 `t()` | `src-tauri/crates/aidog_i18n/locales/`，门禁 `yarn check:i18n`（已进 `make lint`） |
+| i18n | 8 语言（zh-Hans/en-US/ar-SA/fr-FR/de-DE/ru-RU/ja-JP/es-ES），文案禁硬编码，走 `t()` | `locales/`，门禁 `yarn check:i18n`（已进 `make lint`） |
 | RTL | ar-SA 是 RTL，方向相关样式（margin/padding/对齐/图标方向）必须逻辑属性或 `[dir]` 适配 | — |
 | 拼音搜索 | 中文搜索走 `utils/pinyin.ts`，禁另写 | `src/utils/pinyin.ts` |
 

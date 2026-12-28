@@ -45,8 +45,8 @@ type recommendedCache struct {
 
 // RecommendedBases are the two sources, tried in order.
 var RecommendedBases = []string{
-	"https://cdn.jsdelivr.net/gh/lazygophers/aidog@master/src-tauri/defaults/mcp",
-	"https://raw.githubusercontent.com/lazygophers/aidog/master/src-tauri/defaults/mcp",
+	"https://cdn.jsdelivr.net/gh/lazygophers/aidog@master/defaults/mcp",
+	"https://raw.githubusercontent.com/lazygophers/aidog/master/defaults/mcp",
 }
 
 // parseManifest rejects a document with a missing field, as serde does.

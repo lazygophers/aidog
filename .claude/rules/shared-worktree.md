@@ -24,7 +24,7 @@
 
 1. **禁止 `git commit -a` / `git commit` 不带路径。** 一律 `git commit -- <路径> [<路径>…]`；pathspec 精确到文件，禁目录级（例外见规则 6 的已核对暂存面提交）。
 2. **提交前逐 hunk 认领**：`git diff -- <文件>` 扫一遍，确认每一段改动都是自己写的。不是自己的就 `git add -p` 只挑自己的那几段，再 `git commit`（不带 `-a`）。
-3. `git status` 只认到**文件**这一层，**防不住同文件内跨 hunk 的误扫**——文件是自己的活，里面可能还有别人的几段。`git commit -- <路径>` 提交整文件，规则 2 只靠事后扫 diff 拦不住：**开工前**对将要改的文件跑 `git status --short`，已脏的文件记下，提交时对这些文件必须 `git add -p` / `git apply --cached` 只暂存自己的 hunk，再 `git diff --cached --stat` 核对；干净起步的文件才可整文件提交。**locale 文件（`src-tauri/crates/aidog_i18n/locales/*.json`）一律按脏文件处理、走下文 patch 过滤**，不论开工时是否干净。派发含文案改动的票时，prompt 照贴这句。
+3. `git status` 只认到**文件**这一层，**防不住同文件内跨 hunk 的误扫**——文件是自己的活，里面可能还有别人的几段。`git commit -- <路径>` 提交整文件，规则 2 只靠事后扫 diff 拦不住：**开工前**对将要改的文件跑 `git status --short`，已脏的文件记下，提交时对这些文件必须 `git add -p` / `git apply --cached` 只暂存自己的 hunk，再 `git diff --cached --stat` 核对；干净起步的文件才可整文件提交。**locale 文件（`locales/*.json`）一律按脏文件处理、走下文 patch 过滤**，不论开工时是否干净。派发含文案改动的票时，prompt 照贴这句。
 4. 发现自己扫走了别人的改动：**不回滚、不重写历史**（代价大于收益），立刻告诉对方「你的那部分已经在 `<commit>` 里了」，让对方撤掉本地副本，否则会重复改一遍。
 5. **共享 checkout 上 `git pull --rebase --autostash` 会把工作区里所有人（含别人的 dirty 文件）一起 stash 再 pop**。用前先确认远端新提交不碰 dirty 文件集：`git fetch && git diff HEAD...@{u} --name-only` 对照 `git status --short`，无交集才可用；有交集就停，改手动处理——前置检查才是安全条件，autostash 本身不安全。
 6. **`git commit -- <pathspec>` 提交的是工作区整文件，不是暂存面**（pathspec 提交忽略索引、直接取匹配文件的工作区内容）。先 `git add -p` 挑完自己的 hunk、再用 `git commit -- <目录>` 收尾，别人的 hunk 照样被带走——pathspec 越宽扫走越多。共改文件的选择性提交唯一安全流程：`git add -p` 只暂存自己的 hunk → `git diff --cached --stat` 与 `git diff -- <文件>` 核对暂存面 == 想提交的内容 → **不带 pathspec 的 `git commit`**（此时提交的就是暂存面，规则 1 的例外；索引里有不明来源文件时按「开工前核对索引」节处理，不并入提交）。agent 驱动不了交互式 `git add -p`，非交互等价手法见下「非交互选择性暂存」节。
@@ -129,7 +129,7 @@ Bash 的 cwd 本就不跨调用保留（系统行为，主会话与派生 agent 
 
 ## 别的会话当天 commit 改夹具，通过检查中途变失败
 
-共享 checkout 上另一会话当天改了夹具（如给 `src-tauri/defaults/settings.json` 加用户 hooks），依赖旧夹具语义的测试断言随之过时——检查中途变失败而本 session 的 diff 不碰它。主会话按 parallel-implement.md「基线失败只由主会话修一次」收敛断言，不删别人夹具里的用户配置。
+共享 checkout 上另一会话当天改了夹具（如给 `defaults/settings.json` 加用户 hooks），依赖旧夹具语义的测试断言随之过时——检查中途变失败而本 session 的 diff 不碰它。主会话按 parallel-implement.md「基线失败只由主会话修一次」收敛断言，不删别人夹具里的用户配置。
 
 - **排查中途新失败先看夹具的近期提交**：`git log --oneline -5 -- <测试断言涉及的夹具文件>`，别的会话当天改过就先归因到它，不在自己 diff 里翻（perf-testing.md §6「按理已删的函数出现在 profile 里」同模式：先核实环境，再怀疑自己）。
 - 共享 checkout 上「开工时跑过全部通过」不能保证收官时还通过——夹具、默认配置（defaults/*.json）、检查脚本本身都可能被并行会话推进。修法守基线失败纪律：主会话修一次、修断言不改别人夹具、commit 里注明夹具来源。

@@ -96,7 +96,10 @@ func errorHas(t *testing.T, err error, part string) {
 	}
 }
 
-func phaseName(u *Updater) string { s, _ := u.Status()["phase"].(map[string]any)["phase"].(string); return s }
+func phaseName(u *Updater) string {
+	s, _ := u.Status()["phase"].(map[string]any)["phase"].(string)
+	return s
+}
 
 func read(t *testing.T, path string) string {
 	t.Helper()
@@ -172,11 +175,11 @@ func TestCheckVersions(t *testing.T) {
 	_, err := u.Check()
 	errorHas(t, err, `invalid semver "9.9"`)
 	for manifest, want := range map[string]string{
-		"{bad":            "manifest is not valid latest.json",
-		`{"platforms":{}}`: "manifest is not valid latest.json",
-		`{"version":"9.9.9","platforms":null}`:        "manifest is not valid latest.json",
-		`{"version":"9.9.9","platforms":{"x":{}}}`:    "manifest is not valid latest.json",
-		`{"version":"9.9.9"}`:                         "manifest has no entry for platform key",
+		"{bad":                                 "manifest is not valid latest.json",
+		`{"platforms":{}}`:                     "manifest is not valid latest.json",
+		`{"version":"9.9.9","platforms":null}`: "manifest is not valid latest.json",
+		`{"version":"9.9.9","platforms":{"x":{}}}`: "manifest is not valid latest.json",
+		`{"version":"9.9.9"}`:                      "manifest has no entry for platform key",
 	} {
 		rel.manifest = manifest
 		_, err := u.Check()
@@ -324,25 +327,11 @@ func TestRoutes(t *testing.T) {
 	}
 }
 
-// Both values must stay those of the desktop updater while tauri.conf.json exists.
-func TestUpstreamMatchesTauriConfig(t *testing.T) {
-	b, err := os.ReadFile("../../src-tauri/tauri.conf.json")
-	if os.IsNotExist(err) {
-		t.Skip("Rust removed")
-	}
-	must(t, err)
-	var conf struct {
-		Plugins struct {
-			Updater struct {
-				Endpoints []string
-				Pubkey    string
-			}
-		}
-	}
-	must(t, json.Unmarshal(b, &conf))
+// Both values are those of the desktop updater: one release channel, one signing key.
+func TestUpstreamMatchesDesktopUpdater(t *testing.T) {
 	t.Setenv("AIDOG_UPDATE_MANIFEST_URL", "")
 	t.Setenv("AIDOG_UPDATE_PUBKEY_B64", "")
-	if ManifestURL() != conf.Plugins.Updater.Endpoints[0] || publicKey() != conf.Plugins.Updater.Pubkey {
-		t.Error("endpoint or public key differ from tauri.conf.json")
+	if ManifestURL() != "https://github.com/lazygophers/aidog/releases/latest/download/latest.json" || publicKey() != "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMyMjQ0QTA3QzkxMzY2RUUKUldUdVpoUEpCMG9rTW9DekF0aytXYUcyaDM0cWV0cS9kbXlJdDh1S0JiMzByNmVxNTdmMzVpSXEK" {
+		t.Error("endpoint or public key differ from the desktop updater")
 	}
 }

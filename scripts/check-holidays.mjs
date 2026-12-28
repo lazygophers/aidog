@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const root = process.env.HOLIDAYS_DIR ?? join(import.meta.dirname, '..', 'src-tauri', 'defaults', 'holidays');
+const root = process.env.HOLIDAYS_DIR ?? join(import.meta.dirname, '..', 'defaults', 'holidays');
 const files = [];
 
 function walk(dir) {

@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { clientLabel, UA_CODE_PREFIX } from "./clientLabel";
 
 const root = resolve(__dirname, "../..");
-const localeDir = resolve(root, "src-tauri/crates/aidog_i18n/locales");
+const localeDir = resolve(root, "locales");
 const staticSrc = readFileSync(resolve(root, "internal/rest/static.go"), "utf8");
 const vocabSrc = staticSrc.slice(staticSrc.indexOf("var vocabTable"), staticSrc.indexOf("\n}\n", staticSrc.indexOf("var vocabTable")));
 const vocabCodes = [...vocabSrc.matchAll(/\{"([a-z0-9_]+)", "[a-z0-9_]*", (?:true|false)\}/g)].map(m => m[1]);

@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const registryDir =
-  process.env.AIDOG_REGISTRY_DIR ?? join(scriptDir, "..", "src-tauri", "defaults", "registry");
+  process.env.AIDOG_REGISTRY_DIR ?? join(scriptDir, "..", "defaults", "registry");
 
 const FLAT_FIELDS = ["input", "output", "cache_read", "cache_write", "cache_write_1h"];
 

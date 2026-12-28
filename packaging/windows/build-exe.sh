@@ -12,7 +12,7 @@ syso="$root/cmd/aidog/rsrc_windows_amd64.syso"
 trap 'rm -f "$rc" "$syso"' EXIT
 numbers=$(echo "$version.0.0.0.0" | cut -d. -f1-4 | tr . ,)
 cat >"$rc" <<EOF
-32512 ICON "$(cygpath -m "$root/src-tauri/icons/icon.ico")"
+32512 ICON "$(cygpath -m "$root/icons/icon.ico")"
 1 VERSIONINFO
 FILEVERSION $numbers
 PRODUCTVERSION $numbers

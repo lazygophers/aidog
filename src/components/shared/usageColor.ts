@@ -1,5 +1,5 @@
 // ── 使用速率配色（前端唯一事实源）──
-// 与后端 src-tauri/crates/aidog_core/src/gateway/usage_color.rs 阈值常量一一对应，禁前端各处各写一套。
+// 与后端 internal/proxy/groupinfo.go 阈值常量一一对应，禁前端各处各写一套。
 // 全部「金额 / 额度」颜色统一按使用速率算红黄绿；后端能算 level 的路径（statusline / group-info）
 // 直接消费后端 level，本模块供前端列表页从原始 est 数据本地算 level（同一阈值，无漂移）。
 

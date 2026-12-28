@@ -17,7 +17,7 @@ when_to_use: registry 模型价/参数过期需刷新；加新平台/新模型�
 
 1. **est_cost 必走 `internal/billing/price.go::Resolve` 回退链，禁自查表绕过默认价。** 所有成本估算经 `Resolve`（ADR 0006），回退顺序固定不可换：① 命中 preset `peak` 窗口且条目 `price.peak` 存在 → 用模型 **peak 绝对价**（结果标记已应用峰值价，调用方**不得再乘平台倍率**）→ ② 否则条目默认价 × 平台 `peak` 倍率 → ③ 条目缺失 → `PriceSyncSettings` 的 fallback 单价（默认 3.0 $/M，不返 0）。加价/改价走 registry 同步进 `model_entry` 表，**别在估算代码里自查表硬编码默认价**。
 
-2. **信源 = `src-tauri/defaults/registry/`（只读内置，无远程同步）。** 真值源是 registry 目录三件套：`index.json`（平台清单 + 全局 `last_updated`）/ `platforms/<code>/platform.json`（端点 + 模型清单 + peak + key_prefixes）/ `platforms/<code>/models/<model>.json`（per-platform 模型条目，含 `price` 子树与 `max_input_tokens`/`max_output_tokens`/`context_window`）。改 JSON 后重启 app，`internal/platform/registry.go::Seed` 启动灌种 进 `model_entry` 表（内容变才写；内置清单即全量，清单外旧行 prune）。
+2. **信源 = `defaults/registry/`（只读内置，无远程同步）。** 真值源是 registry 目录三件套：`index.json`（平台清单 + 全局 `last_updated`）/ `platforms/<code>/platform.json`（端点 + 模型清单 + peak + key_prefixes）/ `platforms/<code>/models/<model>.json`（per-platform 模型条目，含 `price` 子树与 `max_input_tokens`/`max_output_tokens`/`context_window`）。改 JSON 后重启 app，`internal/platform/registry.go::Seed` 启动灌种 进 `model_entry` 表（内容变才写；内置清单即全量，清单外旧行 prune）。
 
 3. **模型名月级腐化必靠 fetchModels 兜底，改默认价须 WebSearch 核官方。** 平台默认模型 `getDefaultModels`（前端 `Platforms.tsx`）是前端预设，模型名月级腐化，运行期靠 `fetchModels` 兜底。改某模型默认价/型号前 **WebSearch 核官方当前页**，禁凭记忆；改价票派发前先取**上游一手数据链**（上游源码 / 官方 API 原始响应），内置 registry 快照不当比对真值（registry-data-edit.md「修数据票先核对上游一手数据链」）。
 
@@ -31,7 +31,7 @@ when_to_use: registry 模型价/参数过期需刷新；加新平台/新模型�
 
 模型价格月级腐化 → 手编 registry JSON 后重启 app（启动灌种入库），不手改 DB 单值。
 
-1. 定位目标文件：`src-tauri/defaults/registry/platforms/<code>/models/<model>.json`。
+1. 定位目标文件：`defaults/registry/platforms/<code>/models/<model>.json`。
 2. 编辑 `price` 子树（数值字段 `$/token`，禁字符串表达式）：
    - `input` 必填 + `output` 必填 + `cache_read` / `cache_write` 可选 + `peak` 绝对价可选 + `free` 显式免费标记（仅官方来源才标 `true`）+ `context_tiers` / `time_tiers` 可选。
 3. 同步 `max_input_tokens` / `max_output_tokens` / `context_window`（同源官方页）。
@@ -51,7 +51,7 @@ when_to_use: registry 模型价/参数过期需刷新；加新平台/新模型�
 
 ### 任务 C：加新模型到已存在平台
 
-1. 落 `src-tauri/defaults/registry/platforms/<code>/models/<new_model>.json`，字段对齐 schema/model.schema.json 必填：`last_updated` / `model_id` / `canonical_model` / `capabilities` / `official` / `supported_protocols` / `price`。
+1. 落 `defaults/registry/platforms/<code>/models/<new_model>.json`，字段对齐 schema/model.schema.json 必填：`last_updated` / `model_id` / `canonical_model` / `capabilities` / `official` / `supported_protocols` / `price`。
 2. **同步更新 `platform.json` 的 `models.default` 数组**（加入新 model_id）与 `model_list.default`（下拉冷启动兜底列全候选），**不变量**：`model_list.default` 必须是 `models` 各分支（default/peak）值集的超集。
 3. 同步更新 `index.json`（如新模型触达 `pricing_only` 豁免，已于 2026-08-31 起为空，本任务场景不涉及）。
 4. 盖戳 + 门禁 + commit（同 A 步骤 6-8）。
@@ -161,7 +161,7 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u al
 - 门禁与盖戳：`scripts/check-registry.mjs`、`scripts/bump-registry-last-updated.mjs`
 - 关键纪律：`.claude/rules/registry-data-edit.md`（预检 + 数值漂移 + 模型清单同步）、`.claude/rules/shared-worktree.md`（commit 不带 `-a` + 共享 checkout 提交纪律）
 - 主要涉及文件：
-  - `src-tauri/defaults/registry/index.json`
-  - `src-tauri/defaults/registry/platforms/<code>/platform.json`
-  - `src-tauri/defaults/registry/platforms/<code>/models/<model>.json`
-  - `src-tauri/defaults/registry/schema/{model,platform,index}.schema.json`
+  - `defaults/registry/index.json`
+  - `defaults/registry/platforms/<code>/platform.json`
+  - `defaults/registry/platforms/<code>/models/<model>.json`
+  - `defaults/registry/schema/{model,platform,index}.schema.json`

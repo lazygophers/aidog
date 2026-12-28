@@ -19,7 +19,7 @@ var clientTypes string
 // ClientTypes is get_client_types_json (a copy of internal/proxy/client_types.json; a test keeps them identical).
 func ClientTypes() string { return clientTypes }
 
-// Copies of src-tauri/defaults/holidays; a test keeps them identical.
+// Copies of defaults/holidays; a test keeps them identical.
 //
 //go:embed holidays/*.json
 var holidayFiles embed.FS

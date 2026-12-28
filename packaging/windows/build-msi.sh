@@ -14,7 +14,7 @@ trap 'rm -rf "$tmp"' EXIT
   printf '%s\n' '}'
 } >"$tmp/LICENSE.rtf"
 "$wix/candle.exe" -nologo -arch x64 "-dVersion=$1" "-dExe=$(cygpath -w "$2")" \
-  "-dIcon=$(cygpath -w "$root/src-tauri/icons/icon.ico")" "-dLicense=$(cygpath -w "$tmp/LICENSE.rtf")" \
+  "-dIcon=$(cygpath -w "$root/icons/icon.ico")" "-dLicense=$(cygpath -w "$tmp/LICENSE.rtf")" \
   -out "$(cygpath -w "$tmp/aidog.wixobj")" "$(cygpath -w "$here/aidog.wxs")"
 "$wix/light.exe" -nologo -ext WixUIExtension -cultures:en-us -loc "$(cygpath -w "$here/en-US.wxl")" \
   -out "$(cygpath -w "$3")" "$(cygpath -w "$tmp/aidog.wixobj")"

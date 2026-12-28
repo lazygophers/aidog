@@ -39,8 +39,8 @@ export default defineConfig(async () => ({
     // ponytail: @ alias 供 shadcn 组件 (@/components/ui, @/lib/utils) 解析, 与 tsconfig paths 同步
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
-      // aidog_i18n crate：前端 locale JSON 真值源（Rust/前端共享，禁抄第二份）
-      "@aidog-i18n": path.resolve(import.meta.dirname, "./src-tauri/crates/aidog_i18n"),
+      // locales/：locale JSON 真值源（前端与 Go 共用，禁抄第二份）
+      "@aidog-i18n": path.resolve(import.meta.dirname, "."),
     },
   },
 
@@ -57,8 +57,8 @@ export default defineConfig(async () => ({
         }
       : undefined,
     watch: {
-      // ponytail: 排除 src-tauri + 所有 worktree（task worktree 内 dist 改动会触发误 reload）
-      ignored: ["**/src-tauri/**", "**/.worktrees/**"],
+      // 排除所有 worktree（task worktree 内 dist 改动会触发误 reload）
+      ignored: ["**/.worktrees/**"],
     },
   },
   build: {

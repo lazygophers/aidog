@@ -160,10 +160,16 @@ func TestRecommendedListRefreshesFromAFakeSource(t *testing.T) {
 
 // The bundled list equals the file the daily refresh downloads from the repository.
 func TestBundledRecommendedMatchesRepository(t *testing.T) {
-	src, err := os.ReadFile("../../src-tauri/defaults/mcp/recommended.json")
+	src, err := os.ReadFile("../../defaults/mcp/recommended.json")
 	must(t, err)
 	if string(src) != string(bundledRecommended) {
-		t.Fatal("recommended.json differs from src-tauri/defaults/mcp")
+		t.Fatal("recommended.json differs from defaults/mcp")
+	}
+	// Versions up to 0.1.22 download the list from the old path.
+	old, err := os.ReadFile("../../src-tauri/defaults/mcp/recommended.json")
+	must(t, err)
+	if string(old) != string(src) {
+		t.Fatal("src-tauri/defaults/mcp/recommended.json differs from defaults/mcp")
 	}
 }
 

@@ -6,7 +6,7 @@
 - 文档框架：Rspress v2。
 - 中文文档根：`docs/docs/zh/`。
 - 产品核心术语：AI 平台、分组路由、代理服务、代理日志、请求日志、统计、通知中心、MCP、Skills、Claude Code、Codex。
-- Tauri command 注册名真值源：`src-tauri/src/startup.rs` 中 `tauri::generate_handler!`。
+- 管理接口命令名真值源：`internal/mgmt` 的命令表（`query` / `mutate` 声明）。
 - TS invoke wrapper：`src/services/api/*.ts`。
 - 文档中"HTML 渲染现状"：使用共享 MDX/React 组件复刻当前界面，不使用截图，不读取真实用户数据。
 

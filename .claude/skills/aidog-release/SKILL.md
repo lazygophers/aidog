@@ -1,7 +1,7 @@
 ---
 name: aidog-release
 description: |
-  aidog 发版全流程（版本号 → push 触发 CI → 后台监控构建 → 更新 Release 说明）。固化 `.version` 单一可信源（禁手改 package.json / tauri.conf.json / docs/package.json，必须跑 sync-version.mjs）、CI 的 `--check` 漂移门禁、tag 撞车与 workflow_dispatch 重发路径、gh run 后台监控（禁主 agent sleep 轮询）、gh release edit 覆盖 releaseBody 模板。触发词：发版、发布新版本、release、出包、bump 版本、更新版本号、打 tag、CI 挂了、构建失败、release 说明、changelog、latest.json、自动更新。
+  aidog 发版全流程（版本号 → push 触发 CI → 后台监控构建 → 更新 Release 说明）。固化 `.version` 单一可信源（禁手改 package.json / docs/package.json，必须跑 sync-version.mjs）、CI 的 `--check` 漂移门禁、tag 撞车与 workflow_dispatch 重发路径、gh run 后台监控（禁主 agent sleep 轮询）、gh release edit 覆盖 releaseBody 模板。触发词：发版、发布新版本、release、出包、bump 版本、更新版本号、打 tag、CI 挂了、构建失败、release 说明、changelog、latest.json、自动更新。
 when_to_use: 要发一个新版本（改版本号 + 触发 CI + 出安装包）；release CI 失败要定位修复；已发布的 Release 说明要补 changelog；版本漂移（sync-version --check 红）要修
 ---
 
@@ -15,7 +15,7 @@ when_to_use: 要发一个新版本（改版本号 + 触发 CI + 出安装包）�
 
 ## 0. 架构铁律（动手前必读）
 
-1. **版本唯一可信源 = 根目录 `.version`（单行 semver）。** `package.json` / `src-tauri/tauri.conf.json` / `docs/package.json` 全是派生物，只能由 `node scripts/sync-version.mjs` 写。手改 manifest = 漂移，CI 的 `Verify version sync` 步骤（`sync-version.mjs --check`）直接 exit 1。
+1. **版本唯一可信源 = 根目录 `.version`（单行 semver）。** `package.json` / `docs/package.json` 全是派生物，只能由 `node scripts/sync-version.mjs` 写。手改 manifest = 漂移，CI 的 `Verify version sync` 步骤（`sync-version.mjs --check`）直接 exit 1。
 2. **CI 触发条件 = 推送 tag `v*`**（`.github/workflows/release-go.yml` 的 `on.push.tags`）。gates 首步核对 tag 名 == `v<.version>`，不等即失败；push master 不触发发版。改了 `.version` 但没跑 sync → 触发后在门禁步骤挂。
 3. **同版本重发**：tag 已存在，重推不会再触发；走 `gh workflow run release-go.yml -f publish=true`，覆盖该 release 的资产（`--clobber`）。缺省 `publish=false` 只构建、签名、检查。
 4. **Release 正文**：workflow 新建 release 时用 `packaging/release-notes.md`。本次改动清单写在仓库的 `.github/release-notes/v<版本>.md`，按 §4 用 `gh release edit` 写上去。
@@ -33,7 +33,7 @@ NEW=$(echo "$CUR" | awk -F. '{printf "%d.%d.%d", $1, $2, $3+1}')
 echo "$NEW" > .version
 node scripts/sync-version.mjs        # 写入 3 个 manifest
 node scripts/sync-version.mjs --check # 必须 ✓
-git add .version package.json src-tauri/tauri.conf.json docs/package.json
+git add .version package.json docs/package.json
 git commit -m "chore(release): bump version to $NEW"
 ```
 
