@@ -158,13 +158,12 @@ func TestRecommendedListRefreshesFromAFakeSource(t *testing.T) {
 	}
 }
 
-func TestBundledRecommendedMatchesRust(t *testing.T) {
-	rust, err := os.ReadFile("../../src-tauri/defaults/mcp/recommended.json")
-	if err != nil {
-		t.Skip("Rust tree removed")
-	}
-	if string(rust) != string(bundledRecommended) {
-		t.Fatal("recommended.json differs from the Rust copy")
+// The bundled list equals the file the daily refresh downloads from the repository.
+func TestBundledRecommendedMatchesRepository(t *testing.T) {
+	src, err := os.ReadFile("../../src-tauri/defaults/mcp/recommended.json")
+	must(t, err)
+	if string(src) != string(bundledRecommended) {
+		t.Fatal("recommended.json differs from src-tauri/defaults/mcp")
 	}
 }
 

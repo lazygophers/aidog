@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -121,7 +120,7 @@ func TestSnapshotPricesAndDefaults(t *testing.T) {
 	}
 }
 
-func TestCopiesMatchRustSources(t *testing.T) {
+func TestCopiesMatchSources(t *testing.T) {
 	root := "../../src-tauri/"
 	files, _ := filepath.Glob(root + "defaults/holidays/*.json")
 	if len(files) != len(Holidays()) {
@@ -137,22 +136,6 @@ func TestCopiesMatchRustSources(t *testing.T) {
 	shipped, _ := os.ReadFile("../proxy/client_types.json")
 	if string(shipped) != ClientTypes() || !json.Valid(shipped) {
 		t.Error("client_types.json differs from internal/proxy")
-	}
-	src, err := os.ReadFile(root + "crates/aidog_core/src/client_vocab.rs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	table := string(src)[strings.Index(string(src), "CLIENTS: &[ClientEntry]"):]
-	table = table[:strings.Index(table, "\n];")]
-	var want, got []string
-	for _, m := range regexp.MustCompile(`(?m)^\s*(?:var|cat)\("([a-z0-9_]+)"(?:,\s*"([a-z0-9_]+)")?,\s*&\[`).FindAllStringSubmatch(table, -1) {
-		want = append(want, m[1]+"/"+m[2])
-	}
-	for _, c := range vocabTable {
-		got = append(got, c.code+"/"+c.parent)
-	}
-	if !slices.Equal(want, got) {
-		t.Errorf("vocabulary: want %v got %v", want, got)
 	}
 }
 

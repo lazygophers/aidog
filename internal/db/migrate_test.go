@@ -355,51 +355,6 @@ func TestBuiltinRulesMatchPackages(t *testing.T) {
 	}
 }
 
-// Every migration number named in the Rust sources is named in the Go port and back.
-func TestMigrationNumbersMatchRust(t *testing.T) {
-	ids := func(paths []string) []string {
-		set := map[string]bool{}
-		for _, p := range paths {
-			b, err := os.ReadFile(p)
-			must(t, err)
-			s := string(b)
-			if i := strings.Index(s, "\n#[cfg(test)]\nmod "); i >= 0 {
-				s = s[:i]
-			}
-			for _, id := range regexp.MustCompile(`20[23]\d{5}-\d\d`).FindAllString(s, -1) {
-				set[id] = true
-			}
-		}
-		var out []string
-		for id := range set {
-			out = append(out, id)
-		}
-		sort.Strings(out)
-		return out
-	}
-	rust := filepath.Join("..", "..", "src-tauri", "crates", "aidog_db", "src")
-	if _, err := os.Stat(rust); err != nil {
-		t.Skip("Rust sources removed")
-	}
-	var rs []string
-	for _, f := range []string{"schema.rs", "schema_early.rs", "schema_late.rs", "schema_client_usage.rs"} {
-		rs = append(rs, filepath.Join(rust, f))
-	}
-	gos, err := filepath.Glob("migrate*.go")
-	must(t, err)
-	var src []string
-	for _, p := range gos {
-		if !strings.HasSuffix(p, "_test.go") {
-			src = append(src, p)
-		}
-	}
-	a, b := ids(rs), ids(src)
-	t.Logf("migration numbers: rust %d go %d", len(a), len(b))
-	if strings.Join(a, " ") != strings.Join(b, " ") {
-		t.Errorf("rust %d %v\ngo %d %v", len(a), a, len(b), b)
-	}
-}
-
 func TestEncryptsPlaintextDatabase(t *testing.T) {
 	dir := env(t)
 	path := filepath.Join(dir, "aidog.db")

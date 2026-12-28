@@ -3,7 +3,6 @@ package proxylog
 import (
 	"bytes"
 	"log/slog"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -113,22 +112,6 @@ func TestFullQueueCountsAndWarns(t *testing.T) {
 	}
 	if !regexp.MustCompile(`level=WARN.*dropped_total=[2-9]`).MatchString(out.String()) {
 		t.Errorf("no warn with the running count: %q", out.String())
-	}
-}
-
-func TestCatalogMatchesRust(t *testing.T) {
-	src, err := os.ReadFile("../../src-tauri/crates/aidog_db/src/proxy_log_catalog.rs")
-	if err != nil {
-		t.Skip("Rust tree removed")
-	}
-	m := regexp.MustCompile(`Col \{ name: "(\w+)"`).FindAllStringSubmatch(string(src), -1)
-	if len(m) != len(catalog) {
-		t.Fatalf("columns: rust %d, go %d", len(m), len(catalog))
-	}
-	for i := range m {
-		if m[i][1] != catalog[i].name {
-			t.Errorf("column %d: rust %s, go %s", i, m[i][1], catalog[i].name)
-		}
 	}
 }
 

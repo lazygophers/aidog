@@ -42,28 +42,6 @@ func TestEmbeddedMatchesPlugins(t *testing.T) {
 	}))
 }
 
-// The id list matches Rust's aidog_core/build.rs::BUILTIN_IDS, plus the date rewrite package Rust
-// still seeds from the host (decision of 2026-12-25).
-func TestBuiltinIDsMatchRust(t *testing.T) {
-	src, err := os.ReadFile("../../src-tauri/crates/aidog_core/build.rs")
-	must(t, err)
-	_, list, ok := strings.Cut(string(src), "BUILTIN_IDS")
-	if !ok {
-		t.Fatal("BUILTIN_IDS not found")
-	}
-	_, list, _ = strings.Cut(list, "= &[")
-	list, _, _ = strings.Cut(list, "];")
-	var rust []string
-	for i, part := range strings.Split(list, "\"") {
-		if i%2 == 1 {
-			rust = append(rust, part)
-		}
-	}
-	if !slices.Equal(rust, slices.DeleteFunc(slices.Clone(builtinIDs), func(id string) bool { return id == "mw-date-rewrite" })) {
-		t.Errorf("rust %v, go %v", rust, builtinIDs)
-	}
-}
-
 func TestBuiltinSignaturesAndCodes(t *testing.T) {
 	key, err := OfficialPublicKey()
 	must(t, err)

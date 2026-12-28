@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io/fs"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -67,22 +66,3 @@ func TestEmbeddedCopiesMatchSources(t *testing.T) {
 	}
 }
 
-func TestProtocolListMatchesRust(t *testing.T) {
-	src, err := os.ReadFile(rust + "crates/aidog_db/src/models/protocol.rs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := string(src)
-	body = body[strings.Index(body, "pub enum Protocol {"):]
-	body = body[:strings.Index(body, "\n}")]
-	var names []string
-	for _, line := range strings.Split(body, "\n") {
-		if _, rest, ok := strings.Cut(strings.TrimSpace(line), `#[serde(rename = "`); ok {
-			name, _, _ := strings.Cut(rest, `"`)
-			names = append(names, name)
-		}
-	}
-	if !slices.Equal(names, protocols) {
-		t.Errorf("protocol list differs:\n%v\n%v", names, protocols)
-	}
-}
