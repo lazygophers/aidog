@@ -7,7 +7,7 @@ import (
 )
 
 // parity.json 的期望值由 htmd 0.5.6（解析器为 html5ever 0.38.0）生成，每条对应一类解析器差异。
-func TestParserParityWithRustHtmd(t *testing.T) {
+func TestParserParityMatchesFixtures(t *testing.T) {
 	raw, err := os.ReadFile("testdata/parity.json")
 	if err != nil {
 		t.Fatal(err)

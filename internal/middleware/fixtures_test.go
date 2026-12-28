@@ -33,7 +33,7 @@ func builtin(t *testing.T, name string) *Node {
 }
 
 // Pattern constants where the rules as seeded (the packaged ones) spell a pattern differently.
-var rustConstants = map[string]string{
+var unpackagedPatterns = map[string]string{
 	"内置·手机号脱敏":          `(?:\+?\d{1,3}[\s\-]?)?1[3-9]\d{9}`,
 	"内置·数据库/Redis 凭据脱敏": `(?i)\b(?:mysql|postgres(?:ql)?|redis|mssql|mongodb(?:\+srv)?|amqp)://[^\s@/:"']*(?::[^\s/@'"]+)?@`,
 	"内置·配置式密钥脱敏":        `(?i)\b(password|passwd|pwd|secret|api_key|apikey|access_token)\s*["']?\s*[=:]\s*["']?[A-Za-z0-9_\-./+=]{8,}`,
@@ -68,7 +68,7 @@ func TestBuiltinPatternSamples(t *testing.T) {
 		"内置·中国身份证号脱敏": {[]string{"id 11010519491231002X here"}, []string{"id 110105194912310021 here"}},
 	} {
 		var node *Node
-		if p := rustConstants[name]; p != "" {
+		if p := unpackagedPatterns[name]; p != "" {
 			node = &Node{Kind: "leaf", Target: "request_body", MatchType: "regex", Pattern: p}
 			node.compile()
 		} else {
@@ -94,7 +94,7 @@ func TestBuiltinPatternSamples(t *testing.T) {
 	}
 }
 
-func TestMaskRewritesAsRust(t *testing.T) {
+func TestMaskRewritesMatchFrozen(t *testing.T) {
 	card := builtin(t, "内置·信用卡号脱敏").patterns("request_body")
 	if got := card[0].replace("card 4111111111111111 order 1234567812345678", "****"); got != "card **** order 1234567812345678" {
 		t.Errorf("card: %q", got)

@@ -7,7 +7,7 @@ import (
 )
 
 // The verdicts the frozen v0.1.22 kernel honours and ignores (serde's internally tagged enum).
-func TestVerdictParsingMatchesRust(t *testing.T) {
+func TestVerdictParsingMatchesFrozen(t *testing.T) {
 	for in, want := range map[string]bool{
 		`{"action":"continue"}`: true,
 		`{"action":"block"}`:    true,

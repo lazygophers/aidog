@@ -21,8 +21,8 @@ import (
 	"time"
 )
 
-// ErrNeedsFrozenRust: the data was written by a version older than 0.1.22.
-var ErrNeedsFrozenRust = errors.New("数据来自更早的版本，请先安装 AiDog v0.1.22（或更新的 Rust 版）并启动一次，再升级本版本。下载地址: https://github.com/lazygophers/aidog/releases")
+// ErrNeedsFrozenVersion: the data was written by a version older than 0.1.22.
+var ErrNeedsFrozenVersion = errors.New("数据来自更早的版本，请先安装 AiDog v0.1.22 并启动一次，再升级本版本。下载地址: https://github.com/lazygophers/aidog/releases")
 
 const (
 	backupDirName = "backup-before-go"
@@ -113,7 +113,7 @@ func (d *DB) firstStart(main, logc, plat, client *mconn) error {
 			for _, id := range frozenRecords[f.name] {
 				// A corrupt proxy_client setting is why 0.1.22 never records 20261114-01.
 				if !f.c.done(id) && !(id == "20261114-01" && corruptProxyClient(main)) {
-					return fmt.Errorf("%w（%s 缺少记录 %s）", ErrNeedsFrozenRust, f.name, id)
+					return fmt.Errorf("%w（%s 缺少记录 %s）", ErrNeedsFrozenVersion, f.name, id)
 				}
 			}
 		}

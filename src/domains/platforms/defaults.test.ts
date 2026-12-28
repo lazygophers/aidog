@@ -150,7 +150,7 @@ describe("getDefaultEndpoints / getDefaultModelList — 单分支 default + clie
     expect(eps[0].client_type).toBe("default");
   });
 
-  it("clientTypeForProtocol typesafe → default（jev-decision-proxy s2，与 Rust derive_client_type 对称）", () => {
+  it("clientTypeForProtocol typesafe → default（jev-decision-proxy s2，与后端 ClientTypeFor 对称）", () => {
     expect(clientTypeForProtocol("typesafe")).toBe("default");
   });
 

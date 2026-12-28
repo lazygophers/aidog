@@ -55,7 +55,7 @@ func TestBoundLinesShareAnID(t *testing.T) {
 	}
 }
 
-func TestRustLogDirectives(t *testing.T) {
+func TestLogFilterDirectives(t *testing.T) {
 	emit := func(env string) string {
 		t.Setenv("RUST_LOG", env)
 		var console bytes.Buffer
@@ -104,7 +104,7 @@ func TestDevBuildConsoleShowsDebug(t *testing.T) {
 	}
 }
 
-func TestSpawnedPanicsUseTheRustFormat(t *testing.T) {
+func TestSpawnedPanicsMatchFrozenFormat(t *testing.T) {
 	if mode := os.Getenv("APPLOG_SPAWN"); mode != "" {
 		done, _ := CrashOutput(os.Getenv("APPLOG_DIR"))
 		defer done()
@@ -122,7 +122,7 @@ func TestSpawnedPanicsUseTheRustFormat(t *testing.T) {
 	}
 	for _, mode := range []string{"go", "task"} {
 		logs := filepath.Join(t.TempDir(), "logs")
-		cmd := exec.Command(os.Args[0], "-test.run=^TestSpawnedPanicsUseTheRustFormat$")
+		cmd := exec.Command(os.Args[0], "-test.run=^TestSpawnedPanicsMatchFrozenFormat$")
 		cmd.Env = append(os.Environ(), "APPLOG_SPAWN="+mode, "APPLOG_DIR="+logs)
 		if err := cmd.Run(); err == nil {
 			t.Fatal(mode, ": the process must still die")

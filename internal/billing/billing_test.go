@@ -34,7 +34,7 @@ func near(t *testing.T, what string, got, want float64) {
 // Price resolution fixtures.
 const turbo = `{"price":{"input":6.944444444444444e-07,"output":3.055555555555555e-06,"cache_read":1.6666666666666665e-07,"time_tiers":[{"start_at":1790784000,"input":1.3888888888888888e-06,"output":6.111111111111111e-06,"cache_read":3.333333333333333e-07,"context_tiers":[{"min_tokens":32768,"input":1.9444444444444444e-06,"output":7.222222222222222e-06,"cache_read":5.0e-07}]}]}}`
 
-func TestResolvePriceMatchesRustTiers(t *testing.T) {
+func TestResolvePriceMatchesFrozenTiers(t *testing.T) {
 	long := pd(t, `{"price":{"input":5e-6,"output":3e-5,"cache_read":5e-7,"context_tiers":[{"min_tokens":272000,"input":1e-5,"output":4.5e-5,"cache_read":1e-6}]}}`)
 	for _, c := range []struct {
 		tokens        int64
@@ -65,7 +65,7 @@ func TestResolvePriceMatchesRustTiers(t *testing.T) {
 	check(t, "time+tier source", r.Source, "model_entry+time+tier")
 }
 
-func TestResolvePriceMatchesRustPaths(t *testing.T) {
+func TestResolvePriceMatchesFrozenPaths(t *testing.T) {
 	peak := pd(t, `{"price":{"input":1.1e-6,"output":4.2e-6,"cache_read":1.1e-7,"peak":{"input":3.3e-6,"output":1.26e-5}}}`)
 	r := ResolveFrom(peak, true, 3, 3, 0, 0)
 	check(t, "applied", r.PeakApplied, true)
@@ -102,7 +102,7 @@ func TestResolvePriceMatchesRustPaths(t *testing.T) {
 	near(t, "cny fallback input", r.Input, 3.0/1e6)
 }
 
-func TestResolvePriceMatchesRustUnits(t *testing.T) {
+func TestResolvePriceMatchesFrozenUnits(t *testing.T) {
 	unit := func(s string, now int64) Resolution { return ResolveFrom(pd(t, s), false, 3, 15, 1000, now) }
 	up := func(r Resolution) float64 {
 		if r.UnitPrice == nil {

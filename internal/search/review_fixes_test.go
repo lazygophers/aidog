@@ -47,7 +47,7 @@ func TestKeyedStopsTryingKeysAfterTimeout(t *testing.T) {
 	}
 }
 
-func TestDedupKeyLossyLikeRust(t *testing.T) {
+func TestDedupKeyLossyMatchesFrozen(t *testing.T) {
 	if got := dedupKey("https://a/%FF%FE/"); got != "https://a/\ufffd\ufffd" {
 		t.Fatalf("%q", got)
 	}

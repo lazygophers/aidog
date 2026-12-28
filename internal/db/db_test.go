@@ -83,7 +83,7 @@ func TestFrozenReadWrite(t *testing.T) {
 			block, _ := aes.NewCipher(d.key)
 			gcm, _ := cipher.NewGCM(block)
 			if got := encryptWithNonce(gcm, raw[:12], plain); got != stored {
-				t.Errorf("re-encrypt differs from Rust: %s != %s", got, stored)
+				t.Errorf("re-encrypt differs from the 0.1.22 ciphertext: %s != %s", got, stored)
 			}
 			var envJSON string
 			must(t, d.Main.Read.QueryRow("SELECT env_json FROM mcp_server WHERE env_json LIKE 'enc1:%' LIMIT 1").Scan(&envJSON))

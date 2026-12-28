@@ -63,7 +63,7 @@ describe("buildCurl", () => {
     expect(s).toContain("'x-api-key: {key}'");
   });
 
-  it("六头名单语义与 Rust is_sensitive_log_header 镜像", () => {
+  it("六头名单语义与后端敏感头脱敏名单镜像", () => {
     expect([...SENSITIVE_AUTH_HEADER_NAMES].sort()).toEqual(
       ["api-key", "authorization", "cookie", "set-cookie", "x-api-key", "x-goog-api-key"].sort(),
     );

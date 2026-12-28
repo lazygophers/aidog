@@ -11,8 +11,8 @@ const docSpace = "\t\n\r "
 func trimDoc(s string) string      { return strings.Trim(s, docSpace) }
 func trimRightDoc(s string) string { return strings.TrimRight(s, docSpace) }
 
-// rustLines 按行切分：行尾的 \n、\r\n 去掉，末尾换行不产生空行。
-func rustLines(s string) []string {
+// splitLines 按行切分：行尾的 \n、\r\n 去掉，末尾换行不产生空行。
+func splitLines(s string) []string {
 	var res []string
 	for s != "" {
 		line, rest, found := strings.Cut(s, "\n")
@@ -27,7 +27,7 @@ func rustLines(s string) []string {
 
 // indentExceptFirst 给首行之外的非空行缩进，并去掉行尾空白。
 func indentExceptFirst(text string, indent int) string {
-	lines := rustLines(text)
+	lines := splitLines(text)
 	pad := strings.Repeat(" ", indent)
 	for i, l := range lines {
 		l = trimRightDoc(l)

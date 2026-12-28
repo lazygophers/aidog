@@ -48,7 +48,7 @@ describe("allConfiguredModelValues", () => {
     ] });
     expect(allConfiguredModelValues({ models: { default: "a" }, extra })).toEqual(["a", "w1", "w2", "w3"]);
   });
-  it("关掉的时段档（enabled:false）视为不存在，与 Rust model_configs 对称", () => {
+  it("关掉的时段档（enabled:false）视为不存在，与后端 Go 实现对称", () => {
     const extra = JSON.stringify({ time_windows: [
       { windows: [], models: { default: "off" }, enabled: false },
       { windows: [], models: { default: "on" }, enabled: true },

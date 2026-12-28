@@ -55,7 +55,7 @@ describe("useCloseGuard", () => {
     await waitFor(() => expect(destroy).toHaveBeenCalledTimes(1));
   });
 
-  it("关窗请求同步 emit ack（Rust 兜底计时据此放过）", async () => {
+  it("关窗请求同步 emit ack（后端兜底计时据此放过）", async () => {
     const off = registerNavGuard(() => {});
     await mount();
     requestClose();
@@ -64,7 +64,7 @@ describe("useCloseGuard", () => {
     off();
   });
 
-  it("放行：先通知 Rust 界面即将关闭，再销毁", async () => {
+  it("放行：先通知后端界面即将关闭，再销毁", async () => {
     await mount();
     requestClose();
     await waitFor(() => expect(destroy).toHaveBeenCalledTimes(1));

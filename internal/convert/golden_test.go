@@ -186,7 +186,7 @@ func namelessToolChoice(v any) bool {
 	return c != nil && c["name"] == nil && (c["type"] == "auto" || c["type"] == "any" || c["type"] == "none")
 }
 
-func TestRequestsMatchRust(t *testing.T) {
+func TestRequestsMatchGolden(t *testing.T) {
 	values, _, want := load(t)
 	f := &failures{t: t}
 	for i, v := range values {
@@ -212,7 +212,7 @@ func TestRequestsMatchRust(t *testing.T) {
 	t.Log("request cases:", f.n)
 }
 
-func TestResponsesMatchRust(t *testing.T) {
+func TestResponsesMatchGolden(t *testing.T) {
 	values, _, want := load(t)
 	f := &failures{t: t}
 	for i, v := range values {
@@ -229,7 +229,7 @@ func TestResponsesMatchRust(t *testing.T) {
 	t.Log("response cases:", f.n)
 }
 
-func TestSSEEventsMatchRust(t *testing.T) {
+func TestSSEEventsMatchGolden(t *testing.T) {
 	values, _, want := load(t)
 	f := &failures{t: t}
 	for i, v := range values {
@@ -244,7 +244,7 @@ func TestSSEEventsMatchRust(t *testing.T) {
 	t.Log("event cases:", f.n)
 }
 
-func TestStreamsMatchRust(t *testing.T) {
+func TestStreamsMatchGolden(t *testing.T) {
 	_, streams, want := load(t)
 	for i, s := range streams {
 		for key, expected := range want.Streams[i] {

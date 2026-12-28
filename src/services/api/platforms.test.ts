@@ -146,7 +146,7 @@ describe("resolveQuotaSelection", () => {
 });
 
 describe("readRequiresValue", () => {
-  it("嵌套优先（newapi/devin）→ 顶层兜底；嵌套空串/缺失/非字符串都回落顶层（与脚本/Rust 对齐）", () => {
+  it("嵌套优先（newapi/devin）→ 顶层兜底；嵌套空串/缺失/非字符串都回落顶层（与脚本 / 后端对齐）", () => {
     const extra = JSON.stringify({
       newapi: { balance_base_url: "https://n.example", balance_api_key: "" },
       devin: { org_id: "" },

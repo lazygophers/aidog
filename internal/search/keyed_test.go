@@ -239,7 +239,7 @@ func TestCallErrorTexts(t *testing.T) {
 	}
 }
 
-func TestDedupKeyDecodesLikeRust(t *testing.T) {
+func TestDedupKeyDecodingMatchesFrozen(t *testing.T) {
 	for in, want := range map[string]string{"https://a/b%20c/": "https://a/b c", "https://a/%zz/": "https://a/%zz", "https://a/x+y": "https://a/x+y", "https://a//": "https://a", "https://a/b%20%zz": "https://a/b %zz", "https://a/%E4%B8%AD": "https://a/中"} {
 		if got := dedupKey(in); got != want {
 			t.Errorf("dedupKey(%q) = %q, want %q", in, got, want)

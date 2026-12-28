@@ -4,7 +4,7 @@ import "testing"
 
 // Expected values match Rust from_utf8_lossy (maximal subpart; checked against Python's
 // errors="replace", which follows the same Unicode practice).
-func TestLossyMatchesRustFromUTF8Lossy(t *testing.T) {
+func TestLossyMatchesFixtures(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"ok", "ok"},
 		{"\xe2\x82a", "\ufffda"},

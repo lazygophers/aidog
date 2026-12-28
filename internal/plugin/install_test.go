@@ -494,7 +494,7 @@ func TestTrustedAuthors(t *testing.T) {
 }
 
 // Command errors keep the 0.1.22 wording.
-func TestRustErrorText(t *testing.T) {
+func TestErrorTextMatchesFrozen(t *testing.T) {
 	m := testManager(t)
 	_, err := m.InstallDir("/nonexistent/aidog-plugin", nil, "")
 	if err == nil || err.Error() != "No such file or directory (os error 2)" {

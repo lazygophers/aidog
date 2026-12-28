@@ -42,7 +42,7 @@ func TestAnthropicStreamOnOpenAIUpstream(t *testing.T) {
 	}
 }
 
-func TestRequestRustRejectsIsRejected(t *testing.T) {
+func TestRequestRejectionMatchesFrozen(t *testing.T) {
 	d, srv, up := fixture(t, "openai", logAll, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"choices":[{"message":{}}]}`) })
 	status, _, body := post(t, srv, "/v1/chat/completions", "g", `{"model":"m"}`)
 	if status != 400 || body != "failed to parse request" {

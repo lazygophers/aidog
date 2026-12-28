@@ -85,7 +85,7 @@ func TestJSONLikeSerde(t *testing.T) {
 	same(t, "pretty", Pretty(NewObject("x", []any{true, nil})), "{\n  \"x\": [\n    true,\n    null\n  ]\n}")
 }
 
-func TestCodexWriteMatchesRust(t *testing.T) {
+func TestCodexWriteMatchesGolden(t *testing.T) {
 	sandbox(t)
 	in, err := os.ReadFile("testdata/codex_write.json")
 	must(t, err)
@@ -106,7 +106,7 @@ var (
 	mcpHTTP  = MCPServer{Transport: "http", URL: "http://127.0.0.1:1/mcp", Headers: map[string]string{"Authorization": "Bearer x", "X-Y": "1"}}
 )
 
-func TestCodexMCPMatchesRust(t *testing.T) {
+func TestCodexMCPMatchesFixtures(t *testing.T) {
 	var cases []struct{ Name, Input, Set, Removed string }
 	fixtureJSON(t, "mcp_codex.json", &cases)
 	for _, c := range cases {
@@ -121,7 +121,7 @@ func TestCodexMCPMatchesRust(t *testing.T) {
 	}
 }
 
-func TestJSONMCPMatchesRust(t *testing.T) {
+func TestJSONMCPMatchesFixtures(t *testing.T) {
 	var cases []struct{ Agent, Path, Input, Set, Removed string }
 	fixtureJSON(t, "mcp_json.json", &cases)
 	for _, c := range cases {
@@ -160,7 +160,7 @@ func TestMCPRefusesBrokenFiles(t *testing.T) {
 	}
 }
 
-func TestStatuslineMatchesRust(t *testing.T) {
+func TestStatuslineMatchesFixtures(t *testing.T) {
 	var cases []struct {
 		Locale, Kind, Script string
 		Stored               json.RawMessage

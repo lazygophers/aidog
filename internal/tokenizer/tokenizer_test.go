@@ -10,7 +10,7 @@ import (
 	"github.com/lazygophers/aidog/internal/tokenizer"
 )
 
-func TestCountMatchesRust(t *testing.T) {
+func TestCountMatchesGolden(t *testing.T) {
 	raw, err := os.ReadFile("testdata/golden.json")
 	if err != nil {
 		t.Fatal(err)

@@ -33,7 +33,7 @@ function Probe() {
 
 beforeEach(() => setDisplayCurrency(USD_DISPLAY));
 
-describe("跨层 golden（与 Rust currency_golden.json 同数据）", () => {
+describe("跨层 golden（与后端 currency_golden.json 同数据）", () => {
   it.each(golden as Array<{ code: string; usd: number; rate: number; symbol: string; decimals: number; expected: string }>)(
     "$code $usd -> $expected",
     (c) => {

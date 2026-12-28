@@ -159,8 +159,8 @@ func TestMigrateRefusesOlderThanFrozen(t *testing.T) {
 			_, err := handles(d)[db].Exec("DELETE FROM migration_done WHERE id=?", id)
 			must(t, err)
 			err = d.Migrate()
-			if !errors.Is(err, ErrNeedsFrozenRust) || !strings.Contains(err.Error(), "github.com/lazygophers/aidog/releases") {
-				t.Fatalf("Migrate = %v, want ErrNeedsFrozenRust with download address", err)
+			if !errors.Is(err, ErrNeedsFrozenVersion) || !strings.Contains(err.Error(), "github.com/lazygophers/aidog/releases") {
+				t.Fatalf("Migrate = %v, want ErrNeedsFrozenVersion with download address", err)
 			}
 			if got := query(t, d.Main.Write, "SELECT count(*) FROM migration_done WHERE id LIKE 'go-%'")[0]; got != "0" {
 				t.Error("first start marker written by a refused start")
@@ -189,8 +189,8 @@ func TestMigrateCorruptProxyClient(t *testing.T) {
 			if extra != "" {
 				_, err = d.Platform.Write.Exec("DELETE FROM migration_done WHERE id=?", extra)
 				must(t, err)
-				if err := d.Migrate(); !errors.Is(err, ErrNeedsFrozenRust) || !strings.Contains(err.Error(), extra) {
-					t.Fatalf("Migrate = %v, want ErrNeedsFrozenRust for %s", err, extra)
+				if err := d.Migrate(); !errors.Is(err, ErrNeedsFrozenVersion) || !strings.Contains(err.Error(), extra) {
+					t.Fatalf("Migrate = %v, want ErrNeedsFrozenVersion for %s", err, extra)
 				}
 				return
 			}

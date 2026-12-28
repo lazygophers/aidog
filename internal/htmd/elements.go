@@ -64,7 +64,7 @@ func handleElement(n *html.Node) (string, bool) {
 	case "li":
 		return listItem(n), true
 	case "blockquote":
-		lines := rustLines(trimRightDoc(strings.TrimLeft(childMarkdown(n), "\n")))
+		lines := splitLines(trimRightDoc(strings.TrimLeft(childMarkdown(n), "\n")))
 		for i := range lines {
 			lines[i] = "> " + lines[i]
 		}
@@ -114,7 +114,7 @@ func attr(n *html.Node, key string) (val string, ok bool) {
 // quotedLines 处理 img 的 alt / title 与链接的 title：逐行去空白、丢空行、转义引号。
 func quotedLines(s string) string {
 	var keep []string
-	for _, l := range rustLines(s) {
+	for _, l := range splitLines(s) {
 		if l = trimDoc(l); l != "" {
 			keep = append(keep, strings.ReplaceAll(l, `"`, `\"`))
 		}

@@ -80,7 +80,7 @@ func TestMCPWebSearchAndFetchRun(t *testing.T) {
 func TestDomainFilterAcceptsStrayPercent(t *testing.T) {
 	w := &webTool{search: true, blocked: []string{"b.com"}}
 	if !w.allows("https://a.com/50%off") || w.allows("https://b.com/50%off") {
-		t.Fatal("stray % must parse as Rust url does")
+		t.Fatal("stray % must not break URL parsing for the domain filter")
 	}
 }
 

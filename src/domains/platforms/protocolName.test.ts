@@ -62,7 +62,7 @@ afterAll(() => {
   clearMocks();
 });
 
-describe("normalizeDefaultsLocale — 与 Rust Lang::from_locale().locale_key() 对称", () => {
+describe("normalizeDefaultsLocale — 与后端 locale 键归一对称", () => {
   it("8 locale 原样归一", () => {
     expect(normalizeDefaultsLocale("zh-Hans")).toBe("zh-Hans");
     expect(normalizeDefaultsLocale("ja-JP")).toBe("ja-JP");

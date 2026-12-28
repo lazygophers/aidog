@@ -15,7 +15,7 @@ func ts(t *testing.T, s string) int64 {
 }
 
 // Coding plan rule and calendar cases.
-func TestCodingPlanRulesMatchRust(t *testing.T) {
+func TestCodingPlanRulesMatchFrozen(t *testing.T) {
 	peak := ts(t, "2026-11-23T14:00:00+08:00")
 	u := Usage{Input: 10_000, Output: 1_000, CacheRead: 20_000}
 	for _, c := range []struct {
