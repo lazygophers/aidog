@@ -1,6 +1,6 @@
 package kernel
 
-// Version ordering as the Rust semver crate (build metadata orders too).
+// Semver precedence ordering (build metadata orders too).
 
 import (
 	"cmp"

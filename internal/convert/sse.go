@@ -508,7 +508,7 @@ func StopFrame(client, model string) string {
 	return anthropicFrame(stop)
 }
 
-// ErrorFrame is a stream error in the client's protocol (thinking_strip.rs::wire_error_frame).
+// ErrorFrame is a stream error in the client's protocol.
 func ErrorFrame(client, anthropicType, message string) string {
 	switch client {
 	case OpenAI, Responses, Completions:
@@ -851,7 +851,7 @@ func (s *responses) close(e Event, model string) string {
 			"part": M{"type": "summary_text", "text": text}})
 		closures = append(closures, closure{r.idx, frames, M{"id": r.id, "type": "reasoning", "summary": []any{M{"type": "summary_text", "text": text}}}})
 	}
-	// ponytail: Rust iterates a HashMap here, so the order of several tool closures is random there.
+	// ponytail: map iteration, so the order of several tool closures is random here.
 	var tools []*toolItem
 	for _, t := range s.tools {
 		tools = append(tools, t)

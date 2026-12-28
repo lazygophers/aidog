@@ -301,7 +301,7 @@ func transcriptFiles(root string) []string {
 				continue
 			}
 			if isDir(p) {
-				// shortcut: Rust has no cycle guard and would not return on one.
+				// shortcut: no cycle guard; a cycle never returns.
 				if !seen[p] {
 					seen[p] = true
 					walk(p)

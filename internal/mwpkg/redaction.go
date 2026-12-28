@@ -1,6 +1,6 @@
 package mwpkg
 
-// The redaction records page and the manual mask / restore box (Rust proxy_cmd/redaction.rs).
+// The redaction records page and the manual mask / restore box.
 
 import (
 	"database/sql"

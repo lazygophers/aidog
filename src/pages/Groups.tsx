@@ -257,7 +257,7 @@ export function GroupsEmbedded({ onNavigate, onGroupsChanged, onPlatformDeleted,
     setRemoveTarget({ platform: p, gid, groupCount, groupNames });
   }, [groupCountOf, details]);
 
-  // 确认删除（仅属本组的平台）：走 delete_platform（连带清关联，后端 026289e 已处理）。
+  // 确认删除（仅属本组的平台）：走后端删除平台（连带清关联）。
   // 失败时 toast 报错 + 不刷新本地状态（保持弹窗上下文，对齐 usePlatformsState.handleDelete 行为）。
   const confirmDeletePlatform = useCallback(async () => {
     if (!removeTarget) return;

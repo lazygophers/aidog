@@ -1,8 +1,7 @@
 package proxy
 
 // Group keys (ADR 0009): the places a client may carry its group key, and custom header channels
-// declared by passthrough platforms. Port of Rust gateway/proxy/endpoint.rs::{key_candidates,
-// custom_key_channels, resolve_group}.
+// declared by passthrough platforms.
 
 import (
 	"encoding/json"
@@ -151,7 +150,7 @@ func keyCandidates(h http.Header, rawQuery string, custom []keyChannel) []keyCan
 	return slices.DeleteFunc(out, func(c keyCandidate) bool { return c.key == "" })
 }
 
-// loadGroup finds the group with this key among all groups, cached as Rust list_groups is (the
+// loadGroup finds the group with this key among all groups, cached as the group list is (the
 // key comes from the client, so it is no cache key). Shared: read only.
 func (s *Server) loadGroup(key string) (group, bool) {
 	g, ok := router.Cached(s.d, router.CacheGroups, struct{}{}, func() (map[string]group, bool) { return s.readGroups() })[key]

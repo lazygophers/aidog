@@ -1,6 +1,6 @@
 package aitools
 
-// Profiles: a snapshot of every config file AiDog touches plus the groups (ai_tools_cmd/profile.rs).
+// Profiles: a snapshot of every config file AiDog touches plus the groups.
 
 import (
 	"encoding/json"

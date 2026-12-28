@@ -1,6 +1,6 @@
 package plugin
 
-// Inspecting, installing, rolling back, listing and removing packages (Rust plugin_cmd/mod.rs).
+// Inspecting, installing, rolling back, listing and removing packages.
 
 import (
 	"crypto/sha256"

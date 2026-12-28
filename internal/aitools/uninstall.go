@@ -1,6 +1,6 @@
 package aitools
 
-// Removing everything AiDog wrote into the agents' configuration (agent_config.rs).
+// Removing everything AiDog wrote into the agents' configuration.
 
 import (
 	"errors"
@@ -77,7 +77,7 @@ func isAidogProfile(content []byte) bool {
 	return t["model_provider"] == "aidog" || has
 }
 
-// dirNames keeps the order the filesystem gives, as Rust read_dir.
+// dirNames keeps the order the filesystem gives.
 func dirNames(dir string) []string {
 	f, err := os.Open(dir)
 	if err != nil {

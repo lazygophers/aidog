@@ -1,6 +1,6 @@
 // Package menubar is the macOS status item with its multi-column title. MyGo's Tray only has a
-// one-line SetTitle, so the item is our own NSStatusItem, as in Rust menubar.rs. This file ports the
-// geometry and run sequence of set_tray_attributed_title (tray_render.rs); menubar_darwin.m draws it.
+// one-line SetTitle, so the item is our own NSStatusItem. This file holds the
+// geometry and run sequence of the attributed title; menubar_darwin.m draws it.
 package menubar
 
 import (

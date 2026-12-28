@@ -1,6 +1,6 @@
 package logquery
 
-// stats_query. Port of Rust aidog_stats/src/{query_stats,stats_log_enrich}.rs. Hourly and daily
+// stats_query. Hourly and daily
 // read stats_agg_hourly; minute and 5min read proxy_log.
 
 import (

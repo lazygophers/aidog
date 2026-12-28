@@ -1,6 +1,6 @@
 package platform
 
-// Groups and their members: aidog_db group.rs, group_platform.rs and the group commands.
+// Groups and their members, and the group commands.
 
 import (
 	"database/sql"

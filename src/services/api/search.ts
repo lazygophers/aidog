@@ -35,10 +35,10 @@ export const searchApi = {
   searxTest: (url: string) => invoke<number>("search_searx_test", { url }),
 };
 
-/** 单个 key 服务的配置（Rust `aidog_search::ServiceConfig`；keys 经管理接口按后缀脱敏）。 */
+/** 单个 key 服务的配置（后端 `ServiceConfig`；keys 经管理接口按后缀脱敏）。 */
 export type SearchServiceConfig = { keys: string[] };
 
-/** `mcp_tools_settings_get` 返回（Rust `McpToolsSettings`，已迁移 + 已默认化，永不报错缺记录回默认）。 */
+/** `mcp_tools_settings_get` 返回（后端 `McpToolsSettings`，已迁移 + 已默认化，永不报错缺记录回默认）。 */
 export type McpToolsSettings = {
   search: {
     enabled: boolean;

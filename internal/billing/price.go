@@ -1,8 +1,6 @@
 // Package billing prices a request and deducts it from a platform's estimates.
-// Port of Rust aidog_db/src/price_resolve.rs, aidog_core/src/gateway/billing.rs and estimate/*.rs.
-//
 // Every product is wrapped in float64() so the compiler cannot fuse it into an FMA: amounts
-// have to be bit for bit what Rust computes.
+// have to be bit for bit what 0.1.22 computes.
 package billing
 
 import (
@@ -344,7 +342,7 @@ type ModelEntry struct {
 }
 
 // Entry is the platform's own entry, else any platform's, official first
-// (model_entry_for_billing, cached as in Rust).
+// (cached).
 func Entry(d *db.DB, code, model string) ModelEntry {
 	return router.Cached(d, router.CacheModelEntries, [2]string{code, model}, func() (e ModelEntry, ok bool) {
 		const query = "SELECT max_output_tokens, price_data FROM model_entry WHERE deleted_at = 0 AND model_id = ?"
@@ -379,7 +377,7 @@ func lookup(d *db.DB, code, model string) (pd map[string]any, borrowed bool) {
 		}
 		name = rest
 	}
-	// Rust reads the official entries from the database every time.
+	// The official entries are read from the database every time.
 	rows, err := d.Main.Read.Query(entryQuery+" AND official != 0 ORDER BY platform_code", name)
 	if err != nil {
 		return pd, borrowed

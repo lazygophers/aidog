@@ -13,11 +13,11 @@ import (
 )
 
 type mcpRow struct {
-	id                                  int64
-	name, transport, command, argsJSON  string
-	envJSON, url, headersJSON, enabled  string
-	created, updated                    int64
-	description                         string
+	id                                 int64
+	name, transport, command, argsJSON string
+	envJSON, url, headersJSON, enabled string
+	created, updated                   int64
+	description                        string
 }
 
 const mcpColumns = "id, name, transport, command, args_json, env_json, url, headers_json, enabled_agents, created_at, updated_at, description"

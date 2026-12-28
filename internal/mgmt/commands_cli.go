@@ -5,7 +5,7 @@ import (
 	"github.com/lazygophers/aidog/internal/db"
 )
 
-// Rust aidog_core: cli_env.
+// Command line tool commands.
 func init() {
 	domains = append(domains, cliCommands)
 }

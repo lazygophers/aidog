@@ -1,4 +1,4 @@
-/** 前端高峰时段判定 helper（与 Rust `gateway::peak::is_in_peak_window` 对称）。
+/** 前端高峰时段判定 helper（与后端对称）。
  *  跨层一致：minute 精度 + days_of_week / days_of_month 过滤 + model scope 过滤 + 跨天 end<start 半开 [start,end)；
  *  days_of_week 0=Sun…6=Sat 缺省=每天；model scope 缺省=全平台；空/无命中=false。
  *  for: 平台列表徽标 + 编辑表单预览 + Groups 指示（D7/D8/D9 共用此 helper）。 */
@@ -86,7 +86,7 @@ function splitFraction(h: number, existingMinute: number | undefined): { hour: n
 }
 
 /** t 在 tz（IANA 名，缺省 / 非法 = UTC）的**本地**全时间分量（DST 由浏览器 tz 数据处理）。
- *  与 Rust `peak::wall_time` 对称（跨层一致）。非法时区名回落 UTC（数据脏不炸 UI）。
+ *  与后端对称（跨层一致）。非法时区名回落 UTC（数据脏不炸 UI）。
  *  ponytail: Intl.DateTimeFormat formatToParts 免手算 epoch 偏移。 */
 export function wallTimeInTz(
   ms: number,
@@ -121,7 +121,7 @@ export function wallTimeInTz(
 }
 
 /** 当前 UTC 时刻命中窗口？
- *  与 Rust `peak::hit` + `window_models_hit` + `period_active` 逐行对称：
+ *  与后端命中判定逐行对称：
  *   - 生效期判定（PRD 07-09 D2，优先级最高）：start_at Some 且 epoch_sec < start_at → 未启用跳过；
  *     end_at Some 且 epoch_sec >= end_at → 已失效跳过；二者均 absent = 永久/立即可用。
  *   - days_of_week 过滤（含则需在列表里；双 Some 与 days_of_month 取 AND 兜底）
@@ -145,7 +145,7 @@ function hit(
   localDate: string,
   platformCalendar?: string,
 ): boolean {
-  // 生效期判定（与 Rust period_active 对称，优先级最高）
+  // 生效期判定（与后端生效期判定对称，优先级最高）
   if (w.start_at !== undefined && epochSec < w.start_at) return false;
   if (w.end_at !== undefined && epochSec >= w.end_at) return false;
   if (w.day_type) {
@@ -174,7 +174,7 @@ function clampMinute(m: number): number {
   return m;
 }
 
-/** 窗口 model scope 是否覆盖 requestModel（与 Rust `peak::window_models_hit` 对称）。
+/** 窗口 model scope 是否覆盖 requestModel（与后端对称）。
  *  - requestModel === "" → true（调用方无上下文，跳过过滤，兼容旧行为）
  *  - w.models undefined → true（窗口未限定，全平台生效）
  *  - w.models 定义 → 任一 pattern 命中（exact 或 `prefix*` 通配）
@@ -185,7 +185,7 @@ function windowModelsHit(w: TimeWindow, requestModel: string): boolean {
   return w.models.some((p) => modelMatch(p, requestModel));
 }
 
-/** 单 pattern 与请求模型匹配（与 Rust `peak::model_match` 对称）：
+/** 单 pattern 与请求模型匹配（与后端对称）：
  *  exact OR 前缀通配（`"glm-5.2*"` 覆盖 `glm-5.2` / `glm-5.2-turbo`）。
  *  exact-first：非 `*` 结尾走精确匹配；`*` 结尾取前缀，`requestModel === prefix || startsWith(prefix)`。
  */
@@ -199,8 +199,8 @@ function modelMatch(pattern: string, requestModel: string): boolean {
 
 /** first-match 命中任一窗口 → true（不关心 multiplier 值）；空/无命中 → false。
  *  时段基准：每窗口各自 timezone（缺省 = UTC，向后兼容），hour/weekday/day_of_month
- *  按该窗口时区本地时刻取 —— 与 Rust `peak::is_in_peak_window` 每窗口
- *  `wall_time(epoch_ms, w.timezone)` 对称。
+ *  按该窗口时区本地时刻取 —— 与后端每窗口
+ *  按自身时区取时刻对称。
  *
  *  requestModel（PRD 07-09 D2）：请求模型名，用于 model scope 过滤；
  *  缺省 / 空串 = 无 model 上下文 → 跳过 model 过滤（兼容旧行为，向后兼容）。 */

@@ -1,7 +1,7 @@
 package proxy
 
 // Devin is a stateful session API (create, poll, read messages), so a devin candidate is answered
-// here instead of being forwarded. Port of Rust gateway/proxy/devin.rs.
+// here instead of being forwarded.
 
 import (
 	"bytes"
@@ -101,8 +101,8 @@ func devinSuspended(detail string) string {
 	return "Devin session suspended: " + detail
 }
 
-// devinExtra reads org_id (devin.org_id, else the top level org_id) and devin.dev_timeout. As the
-// Rust typed parse, a devin block of the wrong shape voids the whole extra.
+// devinExtra reads org_id (devin.org_id, else the top level org_id) and devin.dev_timeout. A
+// devin block of the wrong shape voids the whole extra.
 func devinExtra(extra string) (org string, timeout uint64) {
 	timeout = devinDefaultTimeout
 	v, ok := parseValue([]byte(extra))
@@ -195,7 +195,7 @@ type devinAPI struct {
 	timeout   time.Duration // of one HTTP call
 }
 
-// send makes one call; errors are worded as the Rust client words them.
+// send makes one call and words its errors.
 func (a *devinAPI) send(method, path, body string) ([]byte, error) {
 	target := a.base + path
 	ctx, cancel := context.WithTimeout(context.WithValue(a.c.r.Context(), connectTimeout{}, a.connect), a.timeout)
@@ -212,7 +212,7 @@ func (a *devinAPI) send(method, path, body string) ([]byte, error) {
 	req.Header.Set("authorization", "Bearer "+a.key)
 	req.Header.Set("accept", "*/*")
 	req.Header.Set("accept-encoding", "zstd,gzip,deflate,br") // as reqwest
-	req.Header.Set("user-agent", "")                          // Rust sends none
+	req.Header.Set("user-agent", "")                          // send no user agent
 	if body != "" {
 		req.Header.Set("content-type", "application/json")
 	}
@@ -393,7 +393,7 @@ func (c *call) devinStream(id, content string, timedOut bool, acus float64) {
 	}
 }
 
-// devinHeaderID is the client's session id; Rust ignores a value that is not visible ASCII.
+// devinHeaderID is the client's session id; a value that is not visible ASCII is ignored.
 func devinHeaderID(h http.Header) string {
 	v := h.Get("x-devin-session-id")
 	for i := 0; i < len(v); i++ {
@@ -523,7 +523,7 @@ func (c *call) devin(route *router.Route) {
 			}
 			return
 		}
-	case "error": // a JSON body even when the client asked for a stream, as Rust
+	case "error": // a JSON body even when the client asked for a stream
 		c.devinAnswered(502, devinError(c.source, id, "Devin session error"), s.acus)
 		return
 	case "suspended":

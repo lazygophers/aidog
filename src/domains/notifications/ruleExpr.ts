@@ -1,5 +1,5 @@
 // 规则表达式可视化 ⇄ 文本双向转换（通知体系票 05）。
-// 文本语法真值源：Rust aidog_db::models::notification_rules 的受限 DSL
+// 文本语法真值源：后端的受限 DSL
 // （字段比较 + ==/!=/contains + &&/|| + 括号）。本模块的解析器是该 DSL 的 TS 镜像，
 // 只额外负责「能否安全转成可视化」的判定。
 //
@@ -20,7 +20,7 @@ export interface Visual {
   terms: Term[];
 }
 
-/** 可视化 → 规范式文本。值一律双引号包裹（无转义语义，与 Rust lexer 对齐）。 */
+/** 可视化 → 规范式文本。值一律双引号包裹（无转义语义，与后端词法分析一致）。 */
 export function toText(v: Visual): string {
   return v.terms
     .map(t => `${t.field} ${t.op} ${JSON.stringify(t.value)}`)

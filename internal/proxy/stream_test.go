@@ -35,7 +35,7 @@ func TestEmptyStreamIs502(t *testing.T) {
 	eq(t, "row", strings.Join(one(t, d, "status_code, upstream_status_code"), ","), "502,200")
 }
 
-// Frozen Rust treats :streamGenerateContent as non-stream; streaming it is an intended difference.
+// 0.1.22 treats :streamGenerateContent as non-stream; streaming it is an intended difference.
 func TestGeminiStreamGenerateContent(t *testing.T) {
 	for _, c := range []struct{ upstream, path, frame string }{
 		{"openai", "/v1/chat/completions", `data: {"choices":[{"index":0,"delta":{"content":"hi"}}]}` + "\n\ndata: [DONE]\n\n"},

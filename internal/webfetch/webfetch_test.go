@@ -68,7 +68,7 @@ func TestFetchMarkdownFormatConvertsHTMLToMarkdown(t *testing.T) {
 	}
 }
 
-// Rust (html5ever) has no nesting limit: deep pages still become Markdown, not plain text.
+// html5ever has no nesting limit: deep pages still become Markdown, not plain text.
 func TestFetchDeepPageIsMarkdown(t *testing.T) {
 	u := stub(t, 200, "text/html", strings.Repeat("<div>", 600)+"<h1>Title A</h1>")
 	text, err := FetchURLText(u+"/deep", Markdown)

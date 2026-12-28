@@ -1,6 +1,6 @@
 package aitools
 
-// Which MCP entries a plugin bundle wrote (aidog_mcp bundle.rs, setting global/mcp_bundle_own_write).
+// Which MCP entries a plugin bundle wrote (setting global/mcp_bundle_own_write).
 
 import "github.com/lazygophers/aidog/internal/db"
 

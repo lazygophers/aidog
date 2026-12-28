@@ -1,9 +1,8 @@
 // Package mwpkg is the middleware management commands: rules, settings, statistics, the "try"
-// panel and the redaction records (Rust proxy_cmd/{middleware,redaction}.rs and
-// aidog_db/src/middleware.rs).
+// panel and the redaction records.
 package mwpkg
 
-// The argument and stored types, decoded as serde does (Rust models/middleware.rs).
+// The argument and stored types, decoded with serde semantics.
 
 import (
 	"encoding/json"
@@ -292,7 +291,7 @@ func Decode(v any, update bool) (in Input, err error) {
 	return in, object(v, set, required...)
 }
 
-// validate is Rust's validate_rule_phases and validate_rule_actions.
+// validate checks the rule phases and actions.
 func validate(in Input) error {
 	var phase *bool
 	var walk func(c Condition) error

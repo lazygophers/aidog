@@ -1,6 +1,5 @@
 // Package proxylog writes proxy_log rows: column catalog, raw-side switches and the async queue.
-// Port of Rust aidog_db/src/proxy_log_catalog.rs, aidog_logs/src/proxy_log.rs and
-// aidog_core/src/gateway/proxy/log.rs. TestCatalogMatchesRust checks the column list for drift.
+// TestCatalogMatchesRust checks the column list for drift.
 package proxylog
 
 import "github.com/lazygophers/aidog/internal/billing"

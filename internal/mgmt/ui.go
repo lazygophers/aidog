@@ -19,7 +19,7 @@ func (s *Server) ui(_ http.ResponseWriter, r *http.Request) response {
 	return response{status: 200, stream: func(w http.ResponseWriter) { s.UI.ServeHTTP(w, sub) }}
 }
 
-// mimeTypes follows Rust's mime_guess for the files a web build has.
+// mimeTypes covers the files a web build has.
 var mimeTypes = map[string]string{
 	"css": "text/css", "html": "text/html", "htm": "text/html", "js": "text/javascript", "mjs": "text/javascript",
 	"json": "application/json", "map": "application/json", "svg": "image/svg+xml", "png": "image/png",

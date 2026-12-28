@@ -1,6 +1,6 @@
 package aitools
 
-// Context compression tools: rtk, sqz and context-mode (ai_tools_cmd/context_compress.rs).
+// Context compression tools: rtk, sqz and context-mode.
 
 import (
 	"encoding/json"
@@ -132,7 +132,7 @@ type cmdline struct {
 	args []string
 }
 
-// MarshalJSON writes the pair as the Rust tuple.
+// MarshalJSON writes the pair as a two-element array.
 func (c cmdline) MarshalJSON() ([]byte, error) { return json.Marshal([]any{c.cmd, c.args}) }
 
 func (c *cmdline) UnmarshalJSON(b []byte) error {

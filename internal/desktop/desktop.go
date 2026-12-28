@@ -188,7 +188,7 @@ type Backend struct {
 	closeLog func() error
 }
 
-// Start opens $HOME/.aidog, runs the startup work of the Rust desktop (app_setup.rs) and starts the
+// Start opens $HOME/.aidog, runs the desktop startup work and starts the
 // gateway when the settings say so.
 func Start(ctx context.Context, o Options) (*Backend, error) {
 	appctx.Install(shell{o.UI})
@@ -296,7 +296,7 @@ func (b *Backend) ReportStartError() {
 	}
 }
 
-// syncLogos fills ~/.aidog/logos for every preset (Rust sync_all_logos).
+// syncLogos fills ~/.aidog/logos for every preset.
 func syncLogos(ctx context.Context, d *db.DB, dir string) {
 	rows, err := d.Main.Read.QueryContext(ctx, "SELECT code FROM platform_preset WHERE deleted_at = 0 ORDER BY code")
 	if err != nil {

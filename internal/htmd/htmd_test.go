@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// golden.json 由 htmd 0.5.6（Rust，skip_tags script/style）对同一批输入生成：
+// golden.json 由 htmd 0.5.6（skip_tags script/style）对同一批输入生成：
 // htmd 自带测试用例的输入、turndown 用例、若干本地 HTML 文档与边界用例。
 func TestConvertMatchesRustHtmd(t *testing.T) {
 	raw, err := os.ReadFile("testdata/golden.json")

@@ -21,7 +21,7 @@ export const trayApi = {
 };
 
 
-/** 最近命中平台的高峰态（Rust `tray_render::TrayPeakStatus`）；从未转发 → null。 */
+/** 最近命中平台的高峰态（后端 `TrayPeakStatus`）；从未转发 → null。 */
 export interface TrayPeakStatus {
   platform_name: string;
   in_peak: boolean;

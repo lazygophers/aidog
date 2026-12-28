@@ -1,4 +1,4 @@
-// Package jsonerr words JSON syntax errors as serde_json does, so Go error texts match the Rust ones.
+// Package jsonerr words JSON syntax errors as serde_json does, the error texts of 0.1.22.
 package jsonerr
 
 import (

@@ -1,5 +1,5 @@
 // Package appctx is the single seam between command code and the shell (desktop or headless kernel).
-// Port of Rust aidog_ctx::AppCtx; one process-wide instance.
+// One process-wide instance.
 package appctx
 
 import "sync"

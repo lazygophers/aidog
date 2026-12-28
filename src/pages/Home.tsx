@@ -27,7 +27,7 @@ import { platformBalanceUsd, useBalanceCurrencies } from "../utils/balanceCurren
 export const DIM_TOP_N = 8;
 
 /** 今日窗口起点（本地时区 00:00）：与 KPI 行 trayConfigApi.todayStats 同口径
- *  （Rust `stats_today.rs::local_today_hour_key` = 本地 "YYYY-MM-DD 00:00:00" 起算）。 */
+ *  （后端按本地 "YYYY-MM-DD 00:00:00" 起算）。 */
 export function todayStartMs(now = new Date()): number {
   const d = new Date(now);
   d.setHours(0, 0, 0, 0);
@@ -41,7 +41,7 @@ const dimTokens = (d: DimensionEntry) => d.input_tokens + d.output_tokens + d.ca
 export function buildDimRows(
   data: DimensionEntry[],
   /** 分组维度传入「未分组平台」标签：空 group_key 是真实语义，标出且不可点下钻。
-   *  模型维度不传：空 model 行已被 Rust 过滤，这里再滤一道防旧内核。 */
+   *  模型维度不传：空 model 行已被后端过滤，这里再滤一道防旧内核。 */
   ungroupedLabel?: string,
 ): { rows: { name: string; d: DimensionEntry; other: boolean; unclickable: boolean }[]; total: number } {
   const named = ungroupedLabel

@@ -1,7 +1,7 @@
 package backup
 
-// The full export, as Rust gateway/import_export/{collect,skills_sync}.rs with the scopes of a
-// scheduled backup. Field order is the order Rust reads and re-serializes.
+// The full export with the scopes of a scheduled backup. Field order is the order 0.1.22 reads and
+// re-serializes.
 
 import (
 	"bytes"
@@ -117,7 +117,7 @@ func optionalText(path string) *string {
 	}
 	s := strings.ToValidUTF8(string(b), "")
 	if s != string(b) {
-		return nil // Rust read_to_string refuses invalid UTF-8
+		return nil // invalid UTF-8 is refused
 	}
 	return &s
 }
@@ -172,7 +172,7 @@ func collect(d *db.DB) (document, error) {
 			return p, err
 		}
 		// Internal rows: restoring them would flip the workbench switches or the upgrade marks.
-		// Scope "ui" is window state (uistate.Scope), kept out like Rust's webview storage was.
+		// Scope "ui" is window state (uistate.Scope), so it is kept out.
 		internal := s == "global" && (k == "workbench_enabled" || strings.HasPrefix(k, "workbench_enabled_")) ||
 			s == "plugin" && k == "auto_update_default_on" || s == "ui"
 		if !internal {

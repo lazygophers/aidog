@@ -174,11 +174,11 @@ func TestStatuslineMatchesRust(t *testing.T) {
 	}
 }
 
-// The embedded scripts are copies; the prefixes are the Rust locale texts.
+// The embedded scripts are copies; the prefixes are the locale texts.
 func TestAssetsMatchSources(t *testing.T) {
 	for asset, source := range map[string]string{
-		"engine.py":              "scripts/statusline-golden/engine.py",
-		"fallback.py":            "scripts/statusline-golden/fallback.py",
+		"engine.py":   "scripts/statusline-golden/engine.py",
+		"fallback.py": "scripts/statusline-golden/fallback.py",
 	} {
 		want, err := os.ReadFile("../../" + source)
 		must(t, err)

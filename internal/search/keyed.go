@@ -48,7 +48,7 @@ func obj(v any) map[string]any { m, _ := v.(map[string]any); return m }
 
 func arr(v any) []any { a, _ := v.([]any); return a }
 
-// keyedCall runs one key service request (lib.rs tavily_search … tencent_yuanbao_search); count < 0 = not given.
+// keyedCall runs one key service request; count < 0 = not given.
 func keyedCall(c *http.Client, provider, base, key, query string, count int) ([]Hit, error) {
 	body := map[string]any{"query": query}
 	var req *http.Request

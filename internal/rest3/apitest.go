@@ -1,6 +1,6 @@
 package rest3
 
-// The settings page test panel (kernel_settings.rs send_management_request).
+// The settings page test panel.
 
 import (
 	"errors"

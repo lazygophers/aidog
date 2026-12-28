@@ -1,7 +1,6 @@
 package plugin
 
-// The run limits of hook modules and scripts, the numbers of Rust (middleware_hooks.rs,
-// runtime.rs, runner.rs).
+// The run limits of hook modules and scripts.
 
 import (
 	"bytes"

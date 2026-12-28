@@ -1,7 +1,7 @@
 package extconf
 
-// The MCP server entry writers of each agent and the shared write path (aidog_mcp backend_*.rs,
-// cfgwrite.rs). The mcp_* commands (ticket 31) call SetMCPServer and RemoveMCPServer.
+// The MCP server entry writers of each agent and the shared write path.
+// The mcp_* commands call SetMCPServer and RemoveMCPServer.
 
 import (
 	"bytes"

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "index.schema.json",
   "title": "registry index",
-  "description": "registry 清单真值源。远程同步（price_sync.rs）先拉本文件，再照 platforms[].models / pricing_only[].models 逐文件拉取；漏登记一个模型文件 = 该模型线上永远同步不下来。",
+  "description": "registry 清单真值源。加载方照 platforms[].models / pricing_only[].models 逐文件读取；漏登记一个模型文件 = 该模型读不到。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -55,9 +55,9 @@
             "items": {
               "type": "string",
               "pattern": "^[^/].+\\.json$",
-              "description": "相对 models_dir 的文件路径（vendor 子目录模型如 mistralai/codestral-2.json 含子目录前缀）。必须与磁盘文件零差集（test_registry.rs 锁定）。"
+              "description": "相对 models_dir 的文件路径（vendor 子目录模型如 mistralai/codestral-2.json 含子目录前缀）。必须与磁盘文件零差集。"
             },
-            "description": "【必填】该平台模型文件名清单（相对 models_dir）。必须与磁盘文件零差集（test_registry.rs 锁定）。"
+            "description": "【必填】该平台模型文件名清单（相对 models_dir）。必须与磁盘文件零差集。"
           }
         }
       },

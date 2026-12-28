@@ -168,7 +168,7 @@ func run(ctx context.Context, opts options) error {
 			slog.Warn("db auto_vacuum migration failed on startup, will retry next launch", "error", err)
 		}
 	})
-	// Expired redaction originals are dropped hourly, first pass at start (Rust run_redaction_cleanup).
+	// Expired redaction originals are dropped hourly, first pass at start.
 	applog.Go(func() {
 		for t := time.NewTicker(time.Hour); ; <-t.C {
 			if _, err := d.RedactionCleanup(time.Now().Unix()); err != nil {
@@ -186,7 +186,7 @@ func run(ctx context.Context, opts options) error {
 		return fmt.Errorf("built-in middleware plugins: %w", err)
 	}
 	applog.GoKeep(func() { _ = plugins.InstallBuiltin(); plugins.StartupTasks() })
-	// Settings files and scripts follow this version from the start (Rust try_sync_settings).
+	// Settings files and scripts follow this version from the start.
 	applog.GoKeep(func() {
 		extconf.TrySync(d)
 		aitools.EnsureCodingDefaults(d)
@@ -229,7 +229,7 @@ func run(ctx context.Context, opts options) error {
 		server = &http.Server{Handler: gateway, ReadHeaderTimeout: 30 * time.Second}
 		rest2.Gateway = rest2.NewListener(server)
 		failed = rest2.Gateway.Failed
-		// As Rust: a port that cannot be bound is reported and the background work goes on.
+		// A port that cannot be bound is reported and the background work goes on.
 		if err := rest2.Gateway.Start(uint16(settings.Port), settings.BindLan); err != nil {
 			slog.Error("kernel: proxy autostart failed", "port", settings.Port, "error", err)
 		}

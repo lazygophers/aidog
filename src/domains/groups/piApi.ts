@@ -4,7 +4,7 @@ import { configApi } from "../../services/api/settings";
 
 /**
  * 分组的 pi 线路协议。取值与 pi `models.json` 的 `api` 字段一致，
- * 也与 Rust `gateway::pi::PiApi` 一一对应。
+ * 也与后端取值一一对应。
  *
  * 版本后缀由后端按协议推导（anthropic 用裸根地址、openai 带 `/v1`、google 带 `/v1beta`），
  * 用户在 UI 上无处输入 URL。
@@ -18,7 +18,7 @@ export const PI_APIS = [
 
 export type PiApi = (typeof PI_APIS)[number];
 
-/** 老分组无此配置时的取值。与 Rust `PiApi::default()` 一致。 */
+/** 老分组无此配置时的取值。与后端缺省一致。 */
 export const PI_API_DEFAULT: PiApi = "anthropic-messages";
 
 /** 从 group.extra JSON 读协议；缺失 / 非法 JSON / 未知值一律回落默认。 */

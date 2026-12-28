@@ -39,7 +39,7 @@ func RawSetting(d *db.DB, scope, key string) (string, bool) {
 	return s.raw, s.ok
 }
 
-// protocols are the wire names Rust's Protocol enum knows; anything else never routes.
+// protocols are the known wire protocol names; anything else never routes.
 var protocols = map[string]bool{}
 
 func init() {
@@ -109,7 +109,7 @@ func CodeMeaning(d *db.DB, wire, body string) string {
 
 // supported returns the protocols a model is limited to on a platform type, nil when unlimited.
 func supported(d *db.DB, code, model string) []string {
-	// Rust builds this index with the presets, not with the billing entries.
+	// This index is built with the presets, not with the billing entries.
 	return Cached(d, CachePresets, [2]string{code, model}, func() ([]string, bool) { return readSupported(d, code, model) })
 }
 
@@ -274,7 +274,7 @@ func Load(d *db.DB, g Group, kind Kind) (*Inputs, *Fail) {
 	return in, nil
 }
 
-// IsProtocol reports whether name is a wire protocol name Rust's Protocol enum knows.
+// IsProtocol reports whether name is a known wire protocol name.
 func IsProtocol(name string) bool { return protocols[name] }
 
 // admit asks hook about the platforms outside the wire vocabulary.

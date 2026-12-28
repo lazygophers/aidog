@@ -1,5 +1,5 @@
 // aidog-subagent-cap.mjs 自检（node 零依赖）：spawn 脚本喂 stdin payload，隔离 HOME。
-// 跑法：node src-tauri/crates/aidog_hooks/scripts/aidog-subagent-cap.test.mjs
+// 跑法：node internal/extconf/assets/aidog-subagent-cap.test.mjs
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

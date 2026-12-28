@@ -6,7 +6,7 @@ import (
 	"github.com/lazygophers/aidog/internal/rest4"
 )
 
-// Rust aidog_core: the menu bar frame, "continue in another client" and the model tests.
+// The menu bar frame, "continue in another client" and the model tests.
 func init() {
 	domains = append(domains, restCommands4)
 }

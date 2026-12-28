@@ -1,4 +1,4 @@
-// Port of Rust menubar.rs (host) and the AppKit half of set_tray_attributed_title.
+// The status item host and the AppKit half of the attributed title.
 #import <Cocoa/Cocoa.h>
 #include "menubar.h"
 #include "_cgo_export.h"

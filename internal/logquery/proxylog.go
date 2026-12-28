@@ -1,6 +1,6 @@
 package logquery
 
-// proxy_log queries. Port of Rust aidog_logs/src/proxy_log.rs.
+// proxy_log queries.
 
 import (
 	"database/sql"

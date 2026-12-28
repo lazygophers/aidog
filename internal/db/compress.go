@@ -1,6 +1,6 @@
 package db
 
-// proxy_log large columns, mirroring Rust aidog_db/src/proxy_log_compress.rs:
+// proxy_log large columns, the same stored form as 0.1.22:
 // values >= 4096 bytes are stored as a zstd BLOB when that is smaller, else as TEXT.
 
 import (
@@ -21,7 +21,7 @@ const (
 
 var (
 	zstdMagic = []byte{0x28, 0xB5, 0x2F, 0xFD}
-	// SpeedFastest is the counterpart of Rust's level 1. EncodeAll is concurrency safe.
+	// SpeedFastest is the counterpart of zstd level 1. EncodeAll is concurrency safe.
 	zstdEncoder, _ = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedFastest))
 )
 

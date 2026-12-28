@@ -1,6 +1,6 @@
 package extconf
 
-// Notification hook scripts and their injection (hooks.rs, aidog_hooks).
+// Notification hook scripts and their injection.
 
 import (
 	_ "embed"
@@ -42,7 +42,7 @@ var ccHookEvents = []string{"SessionStart", "Setup", "InstructionsLoaded", "User
 	"TaskCreated", "TaskCompleted", "ConfigChange", "CwdChanged", "FileChanged", "WorktreeCreate", "WorktreeRemove",
 	"PreCompact", "PostCompact", "Elicitation", "ElicitationResult", "SessionEnd"}
 
-// loginPath is the PATH of the interactive login shell merged with ours (aidog_skills env.rs).
+// loginPath is the PATH of the interactive login shell merged with ours.
 var loginPath = sync.OnceValue(func() string {
 	shell := os.Getenv("SHELL")
 	if shell == "" {

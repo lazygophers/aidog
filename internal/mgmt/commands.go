@@ -28,7 +28,7 @@ func (c Command) restoring(arg string, old func(any) any) Command {
 // domains are the command groups other files add in init(); one file per area keeps parallel work apart.
 var domains []func(*db.DB) []Command
 
-// commands is the Go command table; names match Rust aidog_rpc.
+// commands is the command table.
 func commands(d *db.DB) []Command {
 	cmds := shellCommands(d)
 	for _, f := range domains {

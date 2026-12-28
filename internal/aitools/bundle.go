@@ -1,7 +1,7 @@
 package aitools
 
 // Plugin bundles: a Claude plugin folder split into skills, subagents, hooks and MCP servers that
-// Claude Code and Codex can both use (ai_tools_cmd/plugin_bundle.rs).
+// Claude Code and Codex can both use.
 
 import (
 	"crypto/sha256"

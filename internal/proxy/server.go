@@ -1,5 +1,5 @@
 // Package proxy is the gateway's HTTP handler: chat forwarding between the wire protocols and count_tokens.
-// Port of Rust aidog_core/src/gateway/proxy/{handler,forward,finish}.rs; the fixed routes and the
+// The fixed routes and the
 // other endpoints are in endpoints.go, local.go, aux.go, models.go, passthrough.go and tools.go.
 package proxy
 
@@ -120,7 +120,7 @@ type call struct {
 	// pristine is the request body as parsed, never written; outbound clones it per attempt.
 	pristine  any
 	groupName string
-	// noEval: the routing snapshot carries no eval_ms (aux_model.rs records the selection as is).
+	// noEval: the routing snapshot carries no eval_ms (the non-chat endpoints record the selection as is).
 	noEval bool
 	// toolsCall: a standalone search request.
 	toolsCall bool
@@ -168,7 +168,7 @@ func (c *call) finish(status int) {
 func (c *call) reply(status int, contentType, body string) {
 	c.w.Header().Set("content-type", contentType)
 	c.w.WriteHeader(status)
-	_ = http.NewResponseController(c.w).Flush() // chunked, as Rust
+	_ = http.NewResponseController(c.w).Flush() // chunked
 	_, _ = io.WriteString(c.w, body)
 }
 
@@ -218,7 +218,7 @@ func isHex(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
 }
 
-// proxy handles every request the fixed routes do not take (Rust handler.rs::handle_proxy_core).
+// proxy handles every request the fixed routes do not take.
 func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 	release, admitted := Admit()
 	if !admitted {
@@ -251,7 +251,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		RequestHeaders:    requestHeaders(r, c.customHeaders),
 		RequestURL:        requestURL(r),
 	}
-	defer applog.Bind(c.log.ID)() // as Rust: the lines carry proxy_log.id
+	defer applog.Bind(c.log.ID)() // the lines carry proxy_log.id
 	if t, ok := w.(*tracked); ok {
 		defer t.recoverPanic(r) // deferred after Bind: the error line carries proxy_log.id
 	}
@@ -398,7 +398,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		c.fail(400, "failed to parse request for protocol ("+c.source+"): "+err.Error(), c.tr("parseRequest"))
 		return
 	}
-	// Gemini asks for streaming by the method in the path; frozen Rust ignores it (intended difference).
+	// Gemini asks for streaming by the method in the path; 0.1.22 ignores it (intended difference).
 	if c.source == convert.Gemini && strings.Contains(path, ":streamGenerateContent") {
 		stream := true
 		c.req.Stream = &stream
@@ -563,7 +563,7 @@ func (c *call) routeFail(f *router.Fail) {
 		status = 503
 	}
 	c.log.ResponseBody = "route error: " + msg
-	// The non-chat endpoints word the remaining reasons once more (decision.rs::route_fail_response).
+	// The non-chat endpoints word the remaining reasons once more.
 	if c.noEval && (status == 501 || status == 451 || reason == router.FailManuallyDisabled || reason == router.FailNoAvailable) {
 		msg = "route error: " + msg
 		c.log.ResponseBody = msg

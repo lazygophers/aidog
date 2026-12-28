@@ -1,6 +1,6 @@
 package tokenizer_test
 
-// testdata/golden.json holds the counts of Rust's tiktoken-rs and tokenizers crates.
+// testdata/golden.json holds the counts of the tiktoken-rs and tokenizers crates.
 
 import (
 	"encoding/json"

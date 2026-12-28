@@ -33,7 +33,7 @@ func underHome(parts ...string) (string, bool) {
 
 var adapters = map[string]adapter{
 	"claude_code": {"anthropic", func() (string, bool) { return underHome(".claude", "projects") }, scanClaude},
-	// Rust read ~/sessions without CODEX_HOME; corrected by decision (2026-12-25).
+	// Without CODEX_HOME read ~/.codex/sessions, not ~/sessions.
 	"codex": {"openai", func() (string, bool) {
 		if home, ok := os.LookupEnv("CODEX_HOME"); ok {
 			return filepath.Join(home, "sessions"), true
@@ -44,7 +44,7 @@ var adapters = map[string]adapter{
 	"opencode":   {"", opencodeRoot, nil},
 }
 
-// sortPaths orders by path components, as Rust sorts PathBuf.
+// sortPaths orders by path components.
 func sortPaths(p []string) {
 	slices.SortFunc(p, func(a, b string) int {
 		return cmp.Compare(strings.ReplaceAll(filepath.ToSlash(a), "/", "\x00"), strings.ReplaceAll(filepath.ToSlash(b), "/", "\x00"))

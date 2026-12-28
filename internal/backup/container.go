@@ -1,6 +1,6 @@
 package backup
 
-// The .aidogx container, as Rust gateway/import_export/container.rs:
+// The .aidogx container, the same bytes as 0.1.22:
 // ADGX, version, flags, nonce and key lengths, key XOR pad, nonce, length, AES-256-GCM, HMAC-SHA256.
 
 import (

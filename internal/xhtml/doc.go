@@ -4,7 +4,7 @@
 
 // 本目录复制自 golang.org/x/net v0.65.0 的 html 与 html/atom（BSD，见 LICENSE；未带测试与 atom/gen.go）。
 // 改动只有两处：import 路径改为本仓库；parse.go insertOpenElement 去掉 512 层打开元素上限
-// （Rust 侧 html5ever 没有该上限）。
+// （html5ever 没有该上限）。
 
 /*
 Package html implements an HTML5-compliant tokenizer and parser.

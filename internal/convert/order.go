@@ -1,6 +1,6 @@
 package convert
 
-// Object key order, as Rust keeps it (serde_json preserve_order). It only matters where an object
+// Object key order is the order of the input. It only matters where an object
 // is written back as a string: tool arguments, tool results, prompts.
 
 import (

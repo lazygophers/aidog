@@ -1,6 +1,6 @@
 package middleware
 
-// Placeholders of reversible masks and their restoring (Rust aidog_middleware/placeholder.rs).
+// Placeholders of reversible masks and their restoring.
 
 import (
 	"fmt"

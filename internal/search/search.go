@@ -1,5 +1,5 @@
 // Package search runs web_search and web_fetch: the key services, the free engines and the page
-// fetcher. Port of Rust crates/aidog_search.
+// fetcher.
 package search
 
 import (
@@ -364,7 +364,7 @@ func mergeHits(lists [][]Hit, limit int) []Hit {
 	return hits
 }
 
-// searchWithKeys stops when ctx ends, as dropping the Rust future did.
+// searchWithKeys stops when ctx ends.
 func searchWithKeys(ctx context.Context, provider, base string, keys []string, query string, count int) ([]Hit, error) {
 	if len(keys) == 0 {
 		return nil, fmt.Errorf("provider `%s` 未配置 API key", provider)
@@ -398,7 +398,7 @@ func (t ctxTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return b.RoundTrip(r.WithContext(t.ctx))
 }
 
-// sendErr words a transport failure as the Rust client did.
+// sendErr words a transport failure.
 func sendErr(req *http.Request, err error) error {
 	if errors.Is(err, errBodyRead) {
 		return err

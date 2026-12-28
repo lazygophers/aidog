@@ -9,7 +9,7 @@ import (
 )
 
 // WriteRequestLog inserts one request_log row (probe, test, quota, model list), the raw sides
-// cleared by their switches as in proxy_log. Port of Rust aidog_logs::upsert_request_log.
+// cleared by their switches as in proxy_log.
 // A failed write only warns.
 func WriteRequestLog(d *db.DB, l Log, s Settings) {
 	for _, c := range catalog {

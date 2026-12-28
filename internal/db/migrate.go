@@ -1,8 +1,7 @@
 package db
 
-// Schema creation and migrations, mirroring Rust aidog_db/src/schema.rs::init_tables_raw and
-// redaction.rs::init. As in Rust every migration runs on every start; only the data-changing
-// ones are gated by a migration_done row. Errors Rust swallows (duplicate column) are swallowed.
+// Schema creation and migrations. Every migration runs on every start; only the data-changing
+// ones are gated by a migration_done row. Duplicate column errors are swallowed.
 
 import (
 	"context"
@@ -22,7 +21,7 @@ import (
 	"time"
 )
 
-// ErrNeedsFrozenRust: the data was written by a Rust version older than the frozen one.
+// ErrNeedsFrozenRust: the data was written by a version older than 0.1.22.
 var ErrNeedsFrozenRust = errors.New("数据来自更早的版本，请先安装 AiDog v0.1.22（或更新的 Rust 版）并启动一次，再升级本版本。下载地址: https://github.com/lazygophers/aidog/releases")
 
 const (
@@ -38,7 +37,7 @@ var frozenRecords = map[string][]string{
 }
 
 // Migrate creates and upgrades the schema of the five databases. It refuses data older than
-// the frozen Rust version, and backs up before the first Go start touches existing data.
+// 0.1.22, and backs up before the first Go start touches existing data.
 func (d *DB) Migrate() error {
 	var conns []*mconn
 	defer func() {
@@ -112,7 +111,7 @@ func (d *DB) firstStart(main, logc, plat, client *mconn) error {
 			c    *mconn
 		}{{"aidog.db", main}, {"log.db", logc}, {"platform.db", plat}} {
 			for _, id := range frozenRecords[f.name] {
-				// A corrupt proxy_client setting is why frozen Rust never records 20261114-01.
+				// A corrupt proxy_client setting is why 0.1.22 never records 20261114-01.
 				if !f.c.done(id) && !(id == "20261114-01" && corruptProxyClient(main)) {
 					return fmt.Errorf("%w（%s 缺少记录 %s）", ErrNeedsFrozenRust, f.name, id)
 				}
@@ -171,7 +170,7 @@ func backupDB(src, dst string, key []byte) error {
 	return os.Rename(tmp, dst)
 }
 
-// MigrateAutoVacuum mirrors Rust maintenance.rs::migrate_auto_vacuum (run once, after start).
+// MigrateAutoVacuum switches the databases to auto vacuum (run once, after start).
 func (d *DB) MigrateAutoVacuum() (bool, error) {
 	var v string
 	err := d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = 'db' AND key = 'compact_migrated_v1' AND deleted_at = 0").Scan(&v)
@@ -215,7 +214,7 @@ func (m *mconn) exec(q string, args ...any) error {
 	return err
 }
 
-// try ignores the error, like Rust's `let _ = conn.execute(..)`.
+// try ignores the error.
 func (m *mconn) try(q string, args ...any) { _ = m.exec(q, args...) }
 
 func (m *mconn) each(qs ...string) error {
@@ -251,7 +250,7 @@ func (m *mconn) query(q string, args ...any) (cols []string, out [][]any, err er
 	return cols, out, rows.Err()
 }
 
-// rows is query with errors treated as "no rows", like Rust's unwrap_or_default.
+// rows is query with errors treated as "no rows".
 func (m *mconn) rows(q string, args ...any) [][]any {
 	_, out, _ := m.query(q, args...)
 	return out

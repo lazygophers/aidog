@@ -1,4 +1,4 @@
-// Package keychain reads the master key entry that old Rust builds stored in the system keychain.
+// Package keychain reads the master key entry that 0.1.22 and earlier stored in the system keychain.
 package keychain
 
 import (
@@ -10,7 +10,7 @@ import (
 )
 
 // Get returns the base64 key; found is false when there is no entry.
-// The Rust keyring crate names the credential "<user>.<service>" and stores UTF-16LE.
+// The credential is named "<user>.<service>" and holds UTF-16LE.
 // Not verified on a real Windows machine.
 func Get() (secret string, found bool, err error) {
 	c, err := wincred.GetGenericCredential("db-master-key.aidog")

@@ -1,6 +1,6 @@
 package aitools
 
-// Environment variables injected into Claude Code and Codex (variables.rs).
+// Environment variables injected into Claude Code and Codex.
 
 import (
 	"encoding/json"

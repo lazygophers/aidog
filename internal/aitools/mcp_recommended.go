@@ -1,6 +1,6 @@
 package aitools
 
-// The recommended server list: bundled, refreshed daily from the repository (mcp_recommend.rs).
+// The recommended server list: bundled, refreshed daily from the repository.
 
 import (
 	_ "embed"

@@ -11,7 +11,7 @@ import (
 	"github.com/lazygophers/aidog/internal/webfetch"
 )
 
-// decodingTransport is the client web_search / web_fetch used in Rust (reqwest with gzip, br,
+// decodingTransport is the client of web_search / web_fetch (gzip, br,
 // deflate and zstd, connect timeout 10s): it asks for compression and undoes it.
 type decodingTransport struct{ base http.RoundTripper }
 

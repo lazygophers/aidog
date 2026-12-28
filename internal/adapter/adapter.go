@@ -1,5 +1,4 @@
 // Package adapter holds what one platform family does differently on the wire.
-// Port of Rust aidog_adapter/src/platform/{hooks,registry}.rs, thinking_strip.rs and dsml.rs.
 package adapter
 
 import (

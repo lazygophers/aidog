@@ -2,7 +2,7 @@ package db
 
 import "time"
 
-// SetSetting upserts the JSON text of setting scope/key, as Rust set_setting. The caller drops
+// SetSetting upserts the JSON text of setting scope/key. The caller drops
 // the settings cache (router.InvalidateSettings).
 func SetSetting(d *DB, scope, key, value string) error {
 	now := time.Now().UnixMilli()

@@ -1,6 +1,6 @@
 package db
 
-// client_usage.db, mirroring Rust schema_client_usage.rs.
+// client_usage.db.
 func migrateClientUsage(c *mconn) error {
 	// 20261119-01
 	if err := c.exec(`CREATE TABLE IF NOT EXISTS client_call (

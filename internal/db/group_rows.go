@@ -1,6 +1,6 @@
 package db
 
-// Restoring group rows and links by name (gateway/import_export/apply/db_rows.rs). Callers
+// Restoring group rows and links by name. Callers
 // invalidate the router caches afterwards.
 
 import (

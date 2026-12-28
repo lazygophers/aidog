@@ -1,6 +1,6 @@
 package plugin
 
-// The WASM middleware hooks of the request path (Rust middleware_hooks.rs). The loaded set is
+// The WASM middleware hooks of the request path. The loaded set is
 // process-wide and replaced whole after every plugin change.
 
 import (
@@ -131,7 +131,7 @@ type verdict struct {
 	Retryable   *bool   `json:"retryable"`
 }
 
-// parseVerdict reads a verdict as Rust's serde does (internally tagged, deny_unknown_fields):
+// parseVerdict reads a verdict with serde semantics (internally tagged, deny_unknown_fields):
 // keys are exact, "action" appears once, rewrite and classify take their own fields and nothing
 // else, and continue and block ignore whatever else they carry.
 func parseVerdict(b []byte) (v verdict, ok bool) {

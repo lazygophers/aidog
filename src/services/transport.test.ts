@@ -103,7 +103,7 @@ describe("transport 分流", () => {
   });
 
   it("HTTP 非 2xx 抛出 body 本身，与 Tauri reject 值同形", async () => {
-    // Tauri 路：Rust `Err(ProxyStartError)` 原样 reject。
+    // Tauri 路：后端返回的 ProxyStartError 原样 reject。
     mockIPC(() => {
       throw { kind: "addr_in_use", port: 8080 };
     });
@@ -125,7 +125,7 @@ describe("transport 分流", () => {
   });
 
   it("401 被认出来是未授权，而不是 JSON 解析报错", async () => {
-    // 内核 `server.rs::UNAUTHORIZED_BODY` 回的就是这段 JSON 字符串字面量。
+    // 内核未授权响应回的就是这段 JSON 字符串字面量。
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(

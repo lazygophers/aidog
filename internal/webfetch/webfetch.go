@@ -1,5 +1,4 @@
 // Package webfetch runs the web_fetch tool: fetch one http/https URL and return its text.
-// Port of Rust aidog_search::fetch_url_text.
 package webfetch
 
 import (
@@ -68,7 +67,7 @@ func FetchURLText(url string, format Format) (string, error) {
 	if isHTML {
 		switch format {
 		case Markdown:
-			// Rust falls back to text when conversion fails.
+			// Fall back to text when conversion fails.
 			if md, err := htmd.Convert(text); err == nil {
 				text = trim(md)
 			} else {
@@ -86,7 +85,7 @@ func FetchURLText(url string, format Format) (string, error) {
 }
 
 // EscapeStrayPercent turns a '%' not followed by two hex digits into %25: WHATWG URL parsing
-// (Rust) accepts it, Go's url.Parse rejects it.
+// accepts it, Go's url.Parse rejects it.
 func EscapeStrayPercent(s string) string {
 	if !strings.Contains(s, "%") {
 		return s
@@ -104,7 +103,7 @@ func EscapeStrayPercent(s string) string {
 
 func isHex(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
 
-// trim is Rust str::trim (Unicode White_Space).
+// trim removes Unicode White_Space.
 func trim(s string) string { return strings.TrimFunc(s, unicode.IsSpace) }
 
 var blockTags = map[string]bool{"br": true, "p": true, "div": true, "li": true, "tr": true, "ul": true, "ol": true,
@@ -247,7 +246,7 @@ func decodeEntities(s string) string {
 	return out.String()
 }
 
-// parseCodepoint is Rust u32 parsing (one optional leading '+') then char::from_u32.
+// parseCodepoint parses a u32 (one optional leading '+') and converts it to a rune if valid.
 func parseCodepoint(s string, base int) (rune, bool) {
 	v, err := strconv.ParseUint(strings.TrimPrefix(s, "+"), base, 32)
 	if err != nil || v > unicode.MaxRune || v >= 0xD800 && v <= 0xDFFF {

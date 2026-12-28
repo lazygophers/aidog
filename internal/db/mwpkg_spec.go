@@ -7,7 +7,7 @@ type BuiltinRule struct {
 	Enabled                          bool
 }
 
-// BuiltinRuleSpec finds a built-in rule by name (Rust schema.rs::builtin_rule_spec_by_name).
+// BuiltinRuleSpec finds a built-in rule by name.
 func BuiltinRuleSpec(name string, keyPrefixes []string) (BuiltinRule, bool) {
 	specs, err := builtinRuleSpecs(keyPrefixes)
 	if err != nil {

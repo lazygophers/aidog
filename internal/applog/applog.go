@@ -1,5 +1,5 @@
-// Package applog is the log file and crash record of the desktop and the headless kernel, as
-// aidog_db/src/logging.rs writes them.
+// Package applog is the log file and crash record of the desktop and the headless kernel, in the
+// same format as 0.1.22.
 package applog
 
 import (
@@ -252,7 +252,7 @@ func CrashOutput(logs string) (done func(), err error) {
 // crashDir is the directory CrashOutput was given, for Recover("") and Task.
 var crashDir atomic.Value
 
-// Recover is deferred at the top of a goroutine: it records the panic in the Rust format and lets
+// Recover is deferred at the top of a goroutine: it records the panic in the log format and lets
 // it go on, so that the process still dies. An empty logs is the directory of CrashOutput.
 func Recover(logs string) {
 	if p := recover(); p != nil {
@@ -272,7 +272,7 @@ func Task() func() {
 	}
 }
 
-// Go runs f on a goroutine under a child of the caller's trace id (Rust spawn_traced), or a new
+// Go runs f on a goroutine under a child of the caller's trace id, or a new
 // one, and records its panic.
 func Go(f func()) {
 	id := traceID()
@@ -309,7 +309,7 @@ func record(logs string, p any) {
 	panic(p)
 }
 
-// write appends the record of p, in the Rust format; false when there is nowhere to write it.
+// write appends the record of p; false when there is nowhere to write it.
 func write(logs string, p any) bool {
 	if logs == "" {
 		logs, _ = crashDir.Load().(string)

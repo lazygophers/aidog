@@ -11,7 +11,7 @@ const docSpace = "\t\n\r "
 func trimDoc(s string) string      { return strings.Trim(s, docSpace) }
 func trimRightDoc(s string) string { return strings.TrimRight(s, docSpace) }
 
-// rustLines 对齐 Rust str::lines：行尾的 \n、\r\n 去掉，末尾换行不产生空行。
+// rustLines 按行切分：行尾的 \n、\r\n 去掉，末尾换行不产生空行。
 func rustLines(s string) []string {
 	var res []string
 	for s != "" {

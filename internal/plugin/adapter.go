@@ -1,7 +1,7 @@
 package plugin
 
-// Protocol conversion by an installed platform plugin (Rust InstalledAdapter, PinnedPluginEntry,
-// adapt_installed). The gateway's forward path is the caller.
+// Protocol conversion by an installed platform plugin.
+// The gateway's forward path is the caller.
 
 import (
 	"database/sql"

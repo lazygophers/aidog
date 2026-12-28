@@ -1,6 +1,6 @@
 package plugin
 
-// Plugin hook scripts (Rust runner.rs, on goja). A script body sees `input` and `host.call(name,
+// Plugin hook scripts, on goja. A script body sees `input` and `host.call(name,
 // ...)` and returns an object. The caller stops a script through the context.
 
 import (

@@ -1,6 +1,6 @@
 package mgmt
 
-// MCP, subagent, variable and coding tool commands (Rust aidog_core ai_tools_cmd, aidog_mcp).
+// MCP, subagent, variable and coding tool commands.
 
 import (
 	"errors"

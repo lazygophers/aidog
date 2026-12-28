@@ -1,7 +1,6 @@
 package logquery
 
-// request_log queries and tool_log. Port of Rust aidog_logs/src/request_log.rs and
-// aidog_db/src/tool_log.rs.
+// request_log queries and tool_log.
 
 import (
 	"database/sql"

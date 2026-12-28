@@ -1,8 +1,6 @@
 package db
 
-// The built-in middleware rules once they come from the mw-* plugin packages (Rust
-// schema.rs::{finish_builtin_middleware_migration, refresh_plugin_middleware_key_prefixes,
-// reseed_builtin_middleware_rules}).
+// The built-in middleware rules once they come from the mw-* plugin packages.
 
 import "context"
 

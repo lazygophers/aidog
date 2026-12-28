@@ -13,7 +13,7 @@ import type { ConditionNode, ConditionLeaf } from "../services/api";
 
 const TARGETS = ["request_body", "request_headers", "response_body", "response_headers", "status", "model"] as const;
 const OPS = ["contains", "regex", "exact"] as const;
-// 与 Rust `aidog_middleware::validators::validate` 的分支一一对应。未知名在后端是
+// 与后端校验器的分支一一对应。未知名在后端是
 // fail-closed（整条规则不命中），所以拼错必须在保存前就报出来，不能让它静默失效。
 const VALIDATORS = ["luhn", "iban", "cn_id"] as const;
 

@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-// Rule engine and the condition DSL, as Rust models/notification_rules.rs.
+// Rule engine and the condition DSL.
 
 type tok struct{ kind, text string } // kind: Ident, Str, Num, Op, Eof
 

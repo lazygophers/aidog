@@ -5,7 +5,7 @@
 //
 // 与 cc-switch 路径差异：无本地探测（用户提供 JSON），平台匹配为直映射（更简单）。
 // 复用：sub2apiApi.parse/import（services/api.ts）+ mapPlatformToProtocol /
-// sub2apiAccountToPlatformJson（utils/sub2apiMatch.ts）+ apply::apply 写入。
+// sub2apiAccountToPlatformJson（utils/sub2apiMatch.ts）+ 后端导入写入流程。
 
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";

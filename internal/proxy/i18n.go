@@ -6,7 +6,7 @@ import (
 	"github.com/lazygophers/aidog/internal/router"
 )
 
-// The error texts the proxy writes itself, per app locale (Rust aidog_i18n).
+// The error texts the proxy writes itself, per app locale.
 var messages = map[string]map[string]string{
 	"zh": {"noImage": "分组内没有可用的生图平台：请为平台配置生图模型槽位", "variations": "暂不支持图片变体端点，请使用图片生成或图片编辑端点", "parseJson": "JSON 解析失败", "parseRequest": "请求解析失败", "route": "路由", "upstream": "上游", "plan": "套餐额度已用完", "planResume": "套餐额度已用完，将于 {{time}} 恢复", "balance": "余额不足", "blocked": "请求被中间件规则拦截", "budget": "手动预算已耗尽", "budgetDaily": "预算将在本地午夜重置。", "budgetRolling": "预算将在滚动窗口到期后重置。", "budgetFixed": "预算将在下一个固定窗口边界重置。", "budgetTotal": "总预算已耗尽，请增加或重置限额以恢复。"},
 	"en": {"noImage": "no image platform in this group: configure image model slots for a platform", "variations": "image variations are not supported; use image generations or edits", "parseJson": "parse json", "parseRequest": "failed to parse request", "route": "route", "upstream": "upstream", "plan": "Plan quota exhausted", "planResume": "Plan quota exhausted, will resume at {{time}}", "balance": "Insufficient balance", "blocked": "Request blocked by a middleware rule", "budget": "Manual budget exhausted", "budgetDaily": "Budget will reset at local midnight.", "budgetRolling": "Budget will reset after the rolling window elapses.", "budgetFixed": "Budget will reset at the next fixed window boundary.", "budgetTotal": "Total budget exhausted; increase or reset the limit to resume."},

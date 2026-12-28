@@ -1,6 +1,6 @@
 package aitools
 
-// Coding tool switches (coding_tools.rs, claude_integration.rs) and the script executor.
+// Coding tool switches and the script executor.
 
 import (
 	"errors"
@@ -28,10 +28,10 @@ var (
 
 // claudeKey is one value AiDog writes into a Claude Code file.
 type claudeKey struct {
-	backup      string
-	file        []string
-	label, key  string
-	value       any
+	backup     string
+	file       []string
+	label, key string
+	value      any
 }
 
 // readObject is {} for a missing or blank file.

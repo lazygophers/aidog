@@ -1,6 +1,6 @@
 package aitools
 
-// The MCP server commands (aidog_mcp domain.rs, aidog_core ai_tools_cmd/mcp.rs).
+// The MCP server commands.
 
 import (
 	"errors"

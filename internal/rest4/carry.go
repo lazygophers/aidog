@@ -1,8 +1,7 @@
 package rest4
 
 // "Continue in another client" (session_carry): Claude Code and Codex transcripts are rewritten as
-// a new session of the other one; other pairs get a handoff prompt naming the source file. Port of
-// Rust client_usage_cmd/carry.rs.
+// a new session of the other one; other pairs get a handoff prompt naming the source file.
 
 import (
 	"database/sql"

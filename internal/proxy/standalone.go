@@ -1,7 +1,6 @@
 package proxy
 
-// Decision requests, standalone search endpoints and the Responses sub-endpoints. Port of Rust
-// gateway/proxy/{decision,tools,responses}.rs.
+// Decision requests, standalone search endpoints and the Responses sub-endpoints.
 
 import (
 	"bytes"

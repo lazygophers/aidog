@@ -116,7 +116,7 @@ func TestFailedInstallIsRetried(t *testing.T) {
 func TestUpgradeEditedDateRewrite(t *testing.T) {
 	d := oldDB(t)
 	const date = "内置·日期格式改写防检测"
-	// A database the frozen Rust version already moved to packages still seeds this rule itself.
+	// A database 0.1.22 already moved to packages still seeds this rule itself.
 	exec(t, d, "INSERT INTO setting (scope, key, value) VALUES ('middleware', 'builtin_packages_migrated', 'true')")
 	exec(t, d, "UPDATE middleware_rule SET user_modified = 1, description = 'edited' WHERE name = ?", date)
 	id := named(t, d, date)[0].ID

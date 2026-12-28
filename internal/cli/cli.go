@@ -1,5 +1,4 @@
-// Package cli detects, installs and updates the claude / codex / pi command line tools
-// (Rust aidog_core/src/cli_env.rs).
+// Package cli detects, installs and updates the claude / codex / pi command line tools.
 package cli
 
 import (
@@ -166,7 +165,7 @@ func installations(tool string) []Installation {
 			continue
 		}
 		seen[real] = true
-		// The merged PATH is deliberately not set here, as in Rust.
+		// The merged PATH is deliberately not set here.
 		version, _, ok := versionOf("", p, "--version")
 		list = append(list, Installation{p, version, ok, inferSource(p), real == defaultReal})
 	}
@@ -412,7 +411,7 @@ func tail400(s string) string {
 	return string(r[max(0, len(r)-400):])
 }
 
-// runUpdate returns stdout+stderr; a timeout leaves the program running, as Rust does.
+// runUpdate returns stdout+stderr; a timeout leaves the program running.
 func runUpdate(timeout time.Duration, path string, argv []string) (string, error) {
 	if len(argv) == 0 {
 		return "", errors.New("empty argv")

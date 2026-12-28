@@ -2,7 +2,7 @@ package pluginproto
 
 import "github.com/lazygophers/aidog/internal/convert"
 
-// Request is the JSON a module's convert_request receives: Rust's serde form of ChatRequest.
+// Request is the JSON a module's convert_request receives: the serde form of a chat request.
 func Request(r *convert.Request) map[string]any {
 	out := map[string]any{}
 	for k, v := range r.Extra {
@@ -51,7 +51,7 @@ func Request(r *convert.Request) map[string]any {
 		}
 		return tools
 	})
-	// The unit variants of Rust's untagged ToolChoice are all null.
+	// The unit variants of the untagged tool choice are all null.
 	set("tool_choice", r.ToolChoice != nil, func() any {
 		if r.ToolChoice.Kind == "named" {
 			return map[string]any{"name": r.ToolChoice.Name}

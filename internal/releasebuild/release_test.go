@@ -15,7 +15,7 @@ import (
 const (
 	root    = "../.."
 	version = "9.9.9-selftest"
-	// Present only in a preset that is not oss (the marker of the Rust self-check).
+	// Present only in a preset that is not oss (the marker of the self-check).
 	privateMarker = "lazygophers/ccplugin"
 )
 

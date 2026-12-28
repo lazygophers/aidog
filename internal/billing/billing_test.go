@@ -31,7 +31,7 @@ func near(t *testing.T, what string, got, want float64) {
 	}
 }
 
-// The cases below are the fixtures of Rust aidog_db/src/test_price_resolve.rs.
+// Price resolution fixtures.
 const turbo = `{"price":{"input":6.944444444444444e-07,"output":3.055555555555555e-06,"cache_read":1.6666666666666665e-07,"time_tiers":[{"start_at":1790784000,"input":1.3888888888888888e-06,"output":6.111111111111111e-06,"cache_read":3.333333333333333e-07,"context_tiers":[{"min_tokens":32768,"input":1.9444444444444444e-06,"output":7.222222222222222e-06,"cache_read":5.0e-07}]}]}}`
 
 func TestResolvePriceMatchesRustTiers(t *testing.T) {

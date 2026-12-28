@@ -1,5 +1,4 @@
-// Package aitools is the MCP, skills, subagent, profile and variable commands (Rust aidog_mcp,
-// aidog_skills and aidog_core/src/ai_tools_cmd).
+// Package aitools is the MCP, skills, subagent, profile and variable commands.
 package aitools
 
 import (

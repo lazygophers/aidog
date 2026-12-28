@@ -1,9 +1,9 @@
 // profile.ts — agent 配置方案（Profile）快照：保存 / 一键切回 / 列表 / 删除（magpie 票 06）。
-// 类型与 Rust `ai_tools_cmd::profile` 的 serde 形状逐字对齐。
+// 类型与后端 profile 的 JSON 形状逐字对齐。
 
 import { invoke } from "../transport";
 
-/** 单文件差异 / 应用结果（与 Rust ProfileDiffItem 对齐）。 */
+/** 单文件差异 / 应用结果（与后端 ProfileDiffItem 对齐）。 */
 export interface ProfileDiffItem {
   /** 文件 key 或 `db:groups`。 */
   target: string;

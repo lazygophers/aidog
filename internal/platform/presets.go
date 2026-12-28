@@ -9,7 +9,7 @@ import (
 )
 
 // Copies of defaults/{settings,codex,pi}; a test keeps them identical. Release builds
-// that must ship only the oss presets (Rust: GITHUB_ACTIONS=true) pass -tags oss_only.
+// that must ship only the oss presets pass -tags oss_only.
 //
 //go:embed presets/*/oss.json
 var ossPresets embed.FS

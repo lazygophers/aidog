@@ -1,6 +1,6 @@
 package aitools
 
-// Subagent definitions written to Claude Code and Codex (subagents.rs).
+// Subagent definitions written to Claude Code and Codex.
 
 import (
 	"cmp"
@@ -165,7 +165,9 @@ func loadSubagents(d *db.DB) []Subagent {
 	return list
 }
 
-func storeSubagents(d *db.DB, list []Subagent) error { return setSetting(d, "global", "subagents", list) }
+func storeSubagents(d *db.DB, list []Subagent) error {
+	return setSetting(d, "global", "subagents", list)
+}
 
 func views(list []Subagent, dirs subagentDirs) []SubagentView {
 	out := []SubagentView{}

@@ -11,7 +11,7 @@ import (
 	"github.com/lazygophers/aidog/internal/search"
 )
 
-// Rust aidog_core: search, settings overview, tray peak, sessions, proxy stop, sub2api reader.
+// Search, settings overview, tray peak, sessions, proxy stop, sub2api reader.
 func init() {
 	domains = append(domains, restCommands2)
 }

@@ -40,7 +40,7 @@ ttfb_ms?: number,
  */
 kind?: string, 
 /**
- * 失败分类：`model` / `service` / `unknown`（同平台换模型的判据，见 retry.rs::classify_upstream_error）。
+ * 失败分类：`model` / `service` / `unknown`（同平台换模型的判据）。
  */
 error_class?: string, 
 /**

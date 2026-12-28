@@ -1,7 +1,6 @@
 package db
 
-// platform.db, mirroring Rust schema_early.rs::run_migrations_platform_early,
-// schema_late.rs::run_migrations_platform_late and the platform parts of schema.rs.
+// platform.db.
 
 import (
 	"encoding/json"
@@ -230,7 +229,7 @@ type endpoint struct {
 	CodingPlan bool   `json:"coding_plan"`
 }
 
-// parseEndpoints returns nil for anything Rust's parse_endpoints rejects.
+// parseEndpoints returns nil for anything that is not a well-formed endpoint list.
 func parseEndpoints(s string) []endpoint {
 	v, _ := parseJSON(s)
 	list, ok := v.([]any)

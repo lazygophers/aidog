@@ -1,5 +1,5 @@
 // pluginPackages.ts — 平台插件包（#259 包注册）：列表 / 详情 / 卸载（#275 后端）。
-// 字段名与 Rust serde 原样（snake_case），类型见 types/generated。
+// 字段名与后端 JSON 原样（snake_case），类型见 types/generated。
 
 import { invoke } from "../transport";
 import type { PluginPackageDetail } from "./types/generated/PluginPackageDetail";

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "platform.schema.json",
   "title": "platform preset",
-  "description": "platforms/<code>/platform.json。构建期由 build.rs include_str! 内置，运行期 DB 空表时兜底（ADR 0005）。",
+  "description": "platforms/<code>/platform.json。随程序或插件包内置，运行期 DB 空表时兜底（ADR 0005）。",
   "type": "object",
   "additionalProperties": false,
   "definitions": {
@@ -83,7 +83,7 @@
     },
     "is_coding_plan": {
       "type": "boolean",
-      "description": "【可选】编码套餐（coding plan）协议标记：true = 整套协议走 coding 套餐（独立子域 / 配额计费）。router/ordering.rs 优先普通平台；前端 ProtocolOption.codingPlan / PlatformCard 徽标据此派生。coding 套餐一律是独立协议条目（禁与普通版同 code 双 preset）。"
+      "description": "【可选】编码套餐（coding plan）协议标记：true = 整套协议走 coding 套餐（独立子域 / 配额计费）。路由优先普通平台；前端 ProtocolOption.codingPlan / PlatformCard 徽标据此派生。coding 套餐一律是独立协议条目（禁与普通版同 code 双 preset）。"
     },
     "holiday_calendar": {
       "type": "string",
@@ -122,7 +122,7 @@
             "properties": {
               "protocol": {
                 "type": "string",
-                "description": "【必填】端点 wire 协议（= Rust Protocol 枚举头段请求协议，与前端 constants.ts PROTOCOLS 对称）。typesafe = System One 决策协议（/v1/systemone，非 chat）。平台类型协议（glm_coding / mock / devin 等）不作为 endpoint 协议。",
+                "description": "【必填】端点 wire 协议（= 后端 Protocol 词表头段请求协议，与前端 constants.ts PROTOCOLS 对称）。typesafe = System One 决策协议（/v1/systemone，非 chat）。平台类型协议（glm_coding / mock / devin 等）不作为 endpoint 协议。",
                 "enum": [
                   "anthropic",
                   "openai",
@@ -154,7 +154,7 @@
                   "cursor",
                   "windsurf"
                 ],
-                "description": "【可选】可选：端点客户端形态覆盖。缺省按 protocol 派生（前端 defaults.ts::clientTypeForProtocol / Rust registry.rs::derive_client_type 对称）：anthropic → claude_code、openai 系 → codex_tui、其余 → default。仅派生规则不适用的例外平台标注（如官方 claude_code 直连端点标 default 不模拟客户端）。"
+                "description": "【可选】可选：端点客户端形态覆盖。缺省按 protocol 派生（前端 defaults.ts::clientTypeForProtocol / 后端 internal/platform/registry.go::ClientTypeFor 对称）：anthropic → claude_code、openai 系 → codex_tui、其余 → default。仅派生规则不适用的例外平台标注（如官方 claude_code 直连端点标 default 不模拟客户端）。"
               },
               "coding_plan": {
                 "type": "boolean",
@@ -198,7 +198,7 @@
               "minLength": 1
             }
           },
-          "description": "【可选】高峰时段模型切换分支（PRD 07-11，现仅 glm_coding）。槽位值同 default 为有序列表。命中平台 peak 任一窗口时整支替换 default（router/candidates.rs 三层级联第 ② 层）。"
+          "description": "【可选】高峰时段模型切换分支（PRD 07-11，现仅 glm_coding）。槽位值同 default 为有序列表。命中平台 peak 任一窗口时整支替换 default（路由 三层级联第 ② 层）。"
         }
       },
       "description": "【必填】客户端模型槽位映射表。default 必填；peak 高峰切换（现仅 glm_coding）。coding 套餐是独立协议，无 coding_plan 分支。"
@@ -624,7 +624,7 @@
     },
     "logo_url": {
       "type": "string",
-      "description": "【必填】Simple Icons slug（如 minimax）或完整图片 URL，空串走 favicon/clearbit/首字母 fallback。本项目不存储任何平台 logo，由用户端从第三方获取（logo_sync.rs 三路拉取）。"
+      "description": "【必填】Simple Icons slug（如 minimax）或完整图片 URL，空串走 favicon/clearbit/首字母 fallback。本项目不存储任何平台 logo，由用户端从第三方获取。"
     },
     "keywords": {
       "type": "array",
@@ -647,7 +647,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "【可选】配额查询 base_url 启发式关键词（小写子串数组，元素如 api.deepseek.com）。无平台行的零配置路径（aidog_adapter::quota query_quota_inner）据此把 base_url 分派到本协议跑 registry quota 脚本；同族多协议共享关键词时取文档序首个（如 bigmodel.cn → glm）。平台匹配词一律存此处数据驱动，禁在 Rust 代码硬编码；含路径段的关键词（如 api.kimi.com/coding）照子串匹配。"
+      "description": "【可选】配额查询 base_url 启发式关键词（小写子串数组，元素如 api.deepseek.com）。无平台行的零配置路径（配额查询）据此把 base_url 分派到本协议跑 registry quota 脚本；同族多协议共享关键词时取文档序首个（如 bigmodel.cn → glm）。平台匹配词一律存此处数据驱动，禁在代码硬编码；含路径段的关键词（如 api.kimi.com/coding）照子串匹配。"
     },
     "plan_quotas": {
       "type": "array",

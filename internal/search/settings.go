@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Settings is mcp_tools/settings (Rust McpToolsSettings): the search config and the web_fetch switch and format.
+// Settings is mcp_tools/settings: the search config and the web_fetch switch and format.
 type Settings struct {
 	Search       Config
 	FetchEnabled bool

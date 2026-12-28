@@ -2,7 +2,7 @@ package proxy
 
 import "strings"
 
-// Port of the UA table in Rust aidog_core/src/client_vocab.rs; entries without rules are omitted.
+// The client UA table; entries without rules are omitted.
 // Order matters: the first match wins.
 
 type uaRule struct {

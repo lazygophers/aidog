@@ -1,7 +1,7 @@
 package proxy
 
 // Image and audio endpoints: their specs, the multipart form handling, the image stream and the
-// fee state of an image row. Port of Rust gateway/proxy/aux_model.rs (IMAGE, IMAGE_EDITS, AUDIO_*).
+// fee state of an image row.
 
 import (
 	"bytes"

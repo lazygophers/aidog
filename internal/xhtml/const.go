@@ -93,7 +93,7 @@ var isSpecialElementMap = map[string]bool{
 	"xmp":        true,
 }
 
-// html5ever tag_sets.rs special_tag 只含 HTML 命名空间元素。
+// html5ever special_tag 只含 HTML 命名空间元素。
 func isSpecialElement(element *Node) bool {
 	return element.Namespace == "" && isSpecialElementMap[element.Data]
 }

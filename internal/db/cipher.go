@@ -1,6 +1,6 @@
 package db
 
-// Cipher parameters, mirroring Rust aidog_db/src/sqlcipher.rs (ensure_cipher_params_uncached).
+// Cipher parameters, compatible with databases written by 0.1.22.
 
 import (
 	"encoding/json"
@@ -75,7 +75,7 @@ func writeCipherConfig(path string, c cipherConfig) error {
 	return os.Rename(tmp, path)
 }
 
-// saveCipherConfig only warns on failure, like Rust.
+// saveCipherConfig only warns on failure.
 func saveCipherConfig(path string, c cipherConfig) {
 	if err := writeCipherConfig(path, c); err != nil {
 		slog.Warn("write db cipher config failed", "error", err)

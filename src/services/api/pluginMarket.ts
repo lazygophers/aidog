@@ -1,5 +1,5 @@
 // pluginMarket.ts — 插件市场命令（契约见 .scratch/平台插件-插件市场/spec.md「命令契约」）。
-// 手写类型，后端 ts-rs 生成后由收尾对齐；LocalizedText 字段后端为 serde_json::Value。
+// 手写类型；LocalizedText 字段后端为任意 JSON。
 import { invoke } from "../transport";
 import { pickLocalized } from "../../utils/localizedText";
 import type { CatalogAll } from "./types/generated/CatalogAll";

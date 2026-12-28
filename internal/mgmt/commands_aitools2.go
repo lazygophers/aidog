@@ -1,6 +1,6 @@
 package mgmt
 
-// Skills, profiles, context compression and plugin commands (Rust aidog_core ai_tools_cmd).
+// Skills, profiles, context compression and plugin commands.
 
 import (
 	"errors"

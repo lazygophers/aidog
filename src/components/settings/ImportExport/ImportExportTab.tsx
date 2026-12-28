@@ -315,7 +315,7 @@ export function ImportExportTab() {
   const handleApply = async () => {
     if (!importPath) return;
     setError("");
-    // 重命名决策的新名为空 → 后端静默回落原名（apply/mod.rs 空new_key分支），
+    // 重命名决策的新名为空 → 后端静默回落原名,
     // 用户以为保留两条实际覆盖本地。前置拦截，与 Flutter 侧同闸。
     for (const d of decisions.values()) {
       if (d.kind === "rename" && !d.new_key.trim()) {

@@ -1,6 +1,6 @@
 package plugin
 
-// Rust platform_cmd/test_model_fetch.rs and the refresh command.
+// Model list fetching and the refresh command.
 
 import (
 	"errors"
@@ -12,7 +12,7 @@ import (
 
 func TestFetchModels(t *testing.T) {
 	m := testManager(t)
-	// Longer than the module ceiling: Rust reads the whole body.
+	// Longer than the module ceiling: the whole body is read.
 	big := strings.Repeat(" ", moduleMax+1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

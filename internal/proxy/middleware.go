@@ -1,7 +1,6 @@
 package proxy
 
-// Where the rules and the platform adapters meet the forwarding path
-// (Rust handler.rs, forward.rs::prepare_outbound, finish.rs).
+// Where the rules and the platform adapters meet the forwarding path.
 
 import (
 	"encoding/json"
@@ -109,7 +108,7 @@ func (c *call) platformStage(route *router.Route, att router.Attempt, started ti
 		blocked = c.mw.Budget(c.req, scope, c.log.RequestHeaders)
 	}
 	if blocked != nil {
-		// The row of a refused request lists no attempts, as in Rust.
+		// The row of a refused request lists no attempts.
 		c.log.Attempts, c.log.RetryCount = "[]", 0
 		c.block(blocked)
 		return false

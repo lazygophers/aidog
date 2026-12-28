@@ -54,7 +54,7 @@ export function toBase64Utf8(s: string): string {
   return btoa(bin);
 }
 
-/** 按所选格式把分享对象转文本。base64 包 YAML（解析端 serde_yml 兼容）。
+/** 按所选格式把分享对象转文本。base64 包 YAML（与解析端兼容）。
  * url 格式：拼 `${urlScheme}?data=<base64(JSON)>`（与 QR / 旧 copyUrl 同源）。 */
 function formatShare<T extends object>(share: T, fmt: ShareFormat, urlScheme?: string): string {
   if (fmt === "url") {

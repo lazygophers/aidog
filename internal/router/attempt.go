@@ -16,7 +16,7 @@ type pair struct {
 
 // Loop drives the upstream calls of one request: every call re-ranks what is not excluded yet.
 type Loop struct {
-	// Wait separates rounds (Rust waits one second).
+	// Wait separates rounds (one second).
 	Wait time.Duration
 	// BeforeWait runs before that pause.
 	BeforeWait func()

@@ -1,6 +1,6 @@
 package extconf
 
-// pi: ~/.pi/agent/{models,settings}.json (gateway/pi.rs).
+// pi: ~/.pi/agent/{models,settings}.json.
 
 import (
 	"fmt"

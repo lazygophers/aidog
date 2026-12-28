@@ -53,7 +53,7 @@ func defaultEndpoints(d *db.DB, code string) []Endpoint {
 	return orEmpty(stored[[]Endpoint](string(marshal(raw))))
 }
 
-// ClientTypeFor is Rust derive_client_type_for_platform.
+// ClientTypeFor derives the client type of a platform.
 func ClientTypeFor(d *db.DB, code string) string {
 	if eps := defaultEndpoints(d, code); len(eps) > 0 {
 		return eps[0].ClientType
@@ -118,8 +118,7 @@ var registryIndex []byte
 // RegistryIndex is the compiled registry index.json.
 func RegistryIndex() []byte { return registryIndex }
 
-// Seed removes bundled mirror rows no longer compiled in, keeping the codes platforms use
-// (price_sync.rs::seed_registry_from_bundled).
+// Seed removes bundled mirror rows no longer compiled in, keeping the codes platforms use.
 // shortcut: upserts nothing; add that once the compiled registry holds platforms again (a test checks).
 func Seed(d *db.DB) error {
 	var index struct {

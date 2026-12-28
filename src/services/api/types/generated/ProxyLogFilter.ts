@@ -26,7 +26,7 @@ path?: string,
 sources?: Array<string>, 
 /**
  * None=不排; Some(non-empty)=source_protocol NOT IN (...) 排除筛选（如 ["http-connect"]）。
- * source_protocol 列 `NOT NULL DEFAULT ''`（schema_early.rs:119），故 SQL 侧无需 `OR IS NULL` 防御。
+ * source_protocol 列 `NOT NULL DEFAULT ''`，故 SQL 侧无需 `OR IS NULL` 防御。
  */
 exclude_sources?: Array<string>, 
 /**

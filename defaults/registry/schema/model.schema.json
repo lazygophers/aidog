@@ -77,7 +77,7 @@
         "cache_write": {
           "type": "number",
           "minimum": 0,
-          "description": "【可选】本档缓存写单价（$/token）。缺省继承 base 的 cache_write（price_resolve.rs overlay_prices 非 null 才覆盖）。"
+          "description": "【可选】本档缓存写单价（$/token）。缺省继承 base 的 cache_write（非 null 才覆盖）。"
         },
         "cache_write_1h": {
           "type": "number",
@@ -109,7 +109,7 @@
     "canonical_model": {
       "type": "string",
       "minLength": 1,
-      "description": "【必填】跨平台聚合键。写入层缺省回落 model_id（model_entry.rs），schema 层必填。"
+      "description": "【必填】跨平台聚合键。写入层缺省回落 model_id，schema 层必填。"
     },
     "display_name": {
       "type": "string",
@@ -178,7 +178,7 @@
     },
     "official": {
       "type": "boolean",
-      "description": "【必填】是否官方渠道条目。不变量：每个 model_id 至少有一个平台条目 official=true（test_registry.rs 锁定）。"
+      "description": "【必填】是否官方渠道条目。不变量：每个 model_id 至少有一个平台条目 official=true。"
     },
     "thinking_supported": {
       "type": "boolean",
@@ -288,12 +288,12 @@
               "description": "【可选】高峰缓存读单价（$/token）。"
             }
           },
-          "description": "【可选】高峰时段绝对价（price_resolve.rs：命中平台 peak 窗口且条目带 peak → 用绝对价，平台倍率压成 1.0，不得再乘，否则双重计价）。未写字段继承默认价。"
+          "description": "【可选】高峰时段绝对价（命中平台 peak 窗口且条目带 peak → 用绝对价，平台倍率压成 1.0，不得再乘，否则双重计价）。未写字段继承默认价。"
         },
         "currency": {
           "type": "string",
           "enum": ["CNY", "USD", "EUR", "JPY"],
-          "description": "【可选】条目单价的计价币种标注（缺省=USD）。非 USD 时条目单价按该币种落库，price_resolve.rs 换算 USD 计费（CNY 单价 ÷ CNY_PER_USD=6.6675，ECB 参考汇率）。票 04（2026-11-07）：CNY 条目一律存官方原币价（CNY/M × 1e-6），禁再按家族汇率 ÷7.2 预换算——预换算叠加运行时 ÷ 会双重换算低计费。enum 四值出自票 17（2026-10-28 拍板回执 a9dd9711ae82）。"
+          "description": "【可选】条目单价的计价币种标注（缺省=USD）。非 USD 时条目单价按该币种落库，计费时换算 USD 计费（CNY 单价 ÷ CNY_PER_USD=6.6675，ECB 参考汇率）。票 04（2026-11-07）：CNY 条目一律存官方原币价（CNY/M × 1e-6），禁再按家族汇率 ÷7.2 预换算——预换算叠加运行时 ÷ 会双重换算低计费。enum 四值出自票 17（2026-10-28 拍板回执 a9dd9711ae82）。"
         },
         "context_tiers": {
           "$ref": "#/definitions/context_tiers",
@@ -369,7 +369,7 @@
               }
             }
           },
-          "description": "【可选】按生效时间切换的价目（start_at Unix 秒，latest wins）。token 档（input+output）与按次档（unit_price）二选一；按次档生效后覆盖顶层 unit_price（price_resolve.rs 按次分支）。"
+          "description": "【可选】按生效时间切换的价目（start_at Unix 秒，latest wins）。token 档（input+output）与按次档（unit_price）二选一；按次档生效后覆盖顶层 unit_price。"
         }
       },
       "description": "【必填】计价结构：默认单价 + 高峰绝对价 + 分档价，全部数值字段（$/token），禁字符串表达式。旧顶层价格字段（input_cost_per_token 等 + default_price）2026-08-30 已收归于此。"

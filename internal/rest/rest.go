@@ -119,7 +119,7 @@ type SetSettingInput struct {
 
 const disabled = "The built-in workbench plugin is disabled"
 
-// features are the built-in workbench features (workbench.rs).
+// features are the built-in workbench features.
 var features = []string{"sessions", "client_usage", "skills", "mcp", "subagents", "context_compress", "variables", "plugins", "tools"}
 
 func featureKey(feature string) (string, error) {
@@ -309,7 +309,7 @@ type SchedulingBreakerSettings struct {
 	CacheAffinity           bool   `json:"cache_affinity"`
 }
 
-// The values of absent fields, as the Rust Default impls (ProxyTimeoutSettings fields default to 0).
+// The values of absent fields (ProxyTimeoutSettings fields default to 0).
 var (
 	DefaultScheduling  = SchedulingBreakerSettings{"health_aware", 5, 2, true, false}
 	DefaultPriceSync   = PriceSyncSettings{0, 3, 3}
@@ -372,7 +372,7 @@ func PriceSync(d *db.DB) PriceSyncSettings {
 	return load(d, "pricing", "sync", DefaultPriceSync, DefaultPriceSync)
 }
 
-// SetPriceSync is price_sync_settings_set; a failed write is only logged, as in Rust.
+// SetPriceSync is price_sync_settings_set; a failed write is only logged.
 func SetPriceSync(d *db.DB, s PriceSyncSettings) {
 	if err := put(d, "pricing", "sync", s); err != nil {
 		slog.Error("persist price sync settings failed", "error", err)

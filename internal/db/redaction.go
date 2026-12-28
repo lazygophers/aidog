@@ -1,6 +1,6 @@
 package db
 
-// Reversible mask mappings and fixed mask events in redaction.db (Rust aidog_db/src/redaction.rs).
+// Reversible mask mappings and fixed mask events in redaction.db.
 // The originals never leave this file: it is not part of backups or exports.
 
 import (
@@ -40,7 +40,7 @@ func (d *DB) MaskMappings(originals []string, now int64) ([]Mapping, error) {
 		switch err := tx.QueryRow("SELECT id, original, placeholder FROM redaction_mapping WHERE digest=?", digest).Scan(&m.ID, &stored, &m.Placeholder); {
 		case errors.Is(err, sql.ErrNoRows):
 			id := newKey()[:16]
-			id[6], id[8] = id[6]&0x0f|0x40, id[8]&0x3f|0x80 // uuid v4, as Rust
+			id[6], id[8] = id[6]&0x0f|0x40, id[8]&0x3f|0x80 // uuid v4
 			m.Placeholder = "{{PII_MASK_" + hex.EncodeToString(id) + "}}"
 			res, err := tx.Exec("INSERT INTO redaction_mapping(digest,original,placeholder,last_used_at,expires_at) VALUES(?,?,?,?,?)",
 				digest, original, m.Placeholder, now, now+redactionTTL)
@@ -95,7 +95,7 @@ func (d *DB) RecordFixedMask(requestID string, ruleID int64, ruleName string, no
 	return err
 }
 
-// RedactionCleanup deletes expired mappings and fixed masks in one transaction (Rust redaction_cleanup); now is in seconds.
+// RedactionCleanup deletes expired mappings and fixed masks in one transaction; now is in seconds.
 func (d *DB) RedactionCleanup(now int64) (int64, error) {
 	tx, err := d.Redaction.Begin()
 	if err != nil {

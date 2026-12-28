@@ -1,6 +1,6 @@
 package proxy
 
-// The fixed routes in front of the gateway, as Rust gateway/proxy/mod.rs::build_router:
+// The fixed routes in front of the gateway:
 // group-info, notify, HTTP MCP and the health endpoints; everything else is proxied.
 
 import (
@@ -95,7 +95,7 @@ func loopback(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// bearer is the trimmed value after "Bearer " (case-sensitive, as Rust strip_prefix).
+// bearer is the trimmed value after "Bearer " (case-sensitive).
 func bearer(r *http.Request) string {
 	v, ok := strings.CutPrefix(r.Header.Get("authorization"), "Bearer ")
 	if !ok {
@@ -114,7 +114,7 @@ func isEmbedding(path string) bool {
 
 func isRerank(path string) bool { return strings.HasSuffix(strings.TrimRight(path, "/"), "/rerank") }
 
-// hostURL is scheme://host + path?query as Rust build_url_from_host ("" without a Host).
+// hostURL is scheme://host + path?query ("" without a Host).
 func hostURL(r *http.Request) string {
 	if strings.TrimSpace(r.Host) == "" {
 		return r.URL.RequestURI()
@@ -138,7 +138,7 @@ func (c *call) hello() {
 	_, _ = io.WriteString(c.w, healthBody)
 }
 
-// chunked sends the headers now: answers of the proxy handler go out chunked, as Rust streams them.
+// chunked sends the headers now: answers of the proxy handler go out chunked.
 func chunked(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusOK)
 	_ = http.NewResponseController(w).Flush()

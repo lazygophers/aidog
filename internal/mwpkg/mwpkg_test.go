@@ -1,6 +1,6 @@
 package mwpkg
 
-// Rust proxy_cmd/test_middleware.rs, test_middleware_try.rs and the rule tests of aidog_db.
+// Middleware command, try panel and rule tests.
 
 import (
 	"encoding/json"

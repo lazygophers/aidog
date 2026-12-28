@@ -1,7 +1,7 @@
 package proxy
 
 // WebSocket passthrough (ADR 0008): the client's connection is pumped to the group's passthrough
-// platform. Port of Rust gateway/proxy/ws.rs.
+// platform.
 
 import (
 	"context"
@@ -135,7 +135,7 @@ func (c *call) webSocket(cands []keyCandidate, hint string) {
 		return
 	}
 	defer down.CloseNow()
-	c.release() // Rust counts the upgrade response only, not the relay
+	c.release() // count the upgrade response only, not the relay
 	up.SetReadLimit(-1)
 	down.SetReadLimit(-1)
 	ctx, stop := context.WithCancel(context.Background())

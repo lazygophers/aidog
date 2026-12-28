@@ -1,6 +1,6 @@
 package platform
 
-// Wire names of Rust's Protocol enum in declaration order (serde lists them in its error text).
+// Wire protocol names in declaration order (the serde-style error text lists them).
 
 import "strings"
 

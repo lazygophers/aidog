@@ -1,6 +1,6 @@
 package db
 
-// Built-in middleware rule seed, mirroring Rust aidog_db/src/schema.rs.
+// Built-in middleware rule seed.
 // builtin_rules.json is a copy of plugins/mw-*/package.json rules (go:embed cannot reach
 // plugins/); TestBuiltinRulesMatchPackages fails when it goes stale.
 
@@ -52,7 +52,7 @@ func cloudSecretPattern(keyPrefixes []string) string {
 	var esc []string
 	for _, p := range keyPrefixes {
 		var b strings.Builder
-		for _, r := range p { // the set Rust's regex::escape escapes
+		for _, r := range p { // the regex metacharacters that get escaped
 			if strings.ContainsRune(`\.+*?()|[]{}^$#&-~`, r) {
 				b.WriteByte('\\')
 			}
@@ -115,7 +115,7 @@ func seedBuiltinRules(c *mconn, keyPrefixes []string) error {
 	return nil
 }
 
-// validCondition: does the JSON parse as Rust's ConditionNode.
+// validCondition: does the JSON parse as a condition tree.
 func validCondition(s string) bool {
 	v, ok := parseJSON(s)
 	return ok && validNode(v)

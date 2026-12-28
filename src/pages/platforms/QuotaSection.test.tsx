@@ -1,4 +1,4 @@
-// quota-ia 票 03：合区 Tab 互斥切换（表单内只记忆目标，数据不动；保存清库在 Rust 侧测）。
+// quota-ia 票 03：合区 Tab 互斥切换（表单内只记忆目标，数据不动；保存清库在后端测）。
 // + 配额查询「测试」按钮：无脚本配置禁用、点击调 quotaApi.query、success/failure 展示。
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";

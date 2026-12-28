@@ -70,7 +70,7 @@ func socket(r *http.Request) response {
 }
 
 func serveSocket(w http.ResponseWriter, r *http.Request) {
-	// No origin check, as Rust; the loopback and credential gate has already run.
+	// No origin check; the loopback and credential gate has already run.
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return

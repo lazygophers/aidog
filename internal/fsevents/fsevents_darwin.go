@@ -1,5 +1,5 @@
 // Package fsevents is a minimal FSEvents binding: one recursive, per-file stream per root,
-// with the flags of the Rust notify backend (FileEvents | NoDefer, latency 0, since now).
+// with flags FileEvents | NoDefer, latency 0, since now.
 // It holds no file descriptor per watched file.
 package fsevents
 

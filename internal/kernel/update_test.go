@@ -1,7 +1,7 @@
 package kernel
 
-// Port of Rust aidog_kernel/src/update_test.rs and update.rs::batch8, against a local fake download
-// server. The key pair and signature are the Rust test's one-time TEST ONLY vectors.
+// Self-update cases against a local fake download
+// server. The key pair and signature are one-time TEST ONLY vectors.
 
 import (
 	"bytes"

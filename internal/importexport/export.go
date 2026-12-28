@@ -24,7 +24,7 @@ func collect(d *db.DB, scopes []string) (*payload, error) {
 	}
 	p.Manifest.Scopes = slices.Clone(scopes)
 	want := func(s string) bool { return slices.Contains(scopes, s) }
-	// Rust reads the profile names from the exported groups.
+	// The profile names are read from the exported groups.
 	if !want(scopeGroup) {
 		p.Group, p.CodexProfiles, p.ClaudeCodeGroupSettings = nil, nil, nil
 	}

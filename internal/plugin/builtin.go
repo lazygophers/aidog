@@ -1,7 +1,7 @@
 package plugin
 
-// The packages compiled into the program and installed at startup (Rust builtin.rs, missing.rs,
-// aidog_core/build.rs::BUILTIN_IDS). builtin/ is a copy of plugins/ (go:embed cannot reach it);
+// The packages compiled into the program and installed at startup.
+// builtin/ is a copy of plugins/ (go:embed cannot reach it);
 // TestEmbeddedMatchesPlugins fails when it goes stale.
 
 import (

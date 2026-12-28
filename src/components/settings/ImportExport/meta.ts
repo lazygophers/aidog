@@ -37,7 +37,7 @@ export function scopeLabel(t: TFunction, scope: string): string {
 // 导出/导入条目不再按裸 scope 平铺，而是按菜单组聚合呈现：
 //   - 平台模块三 scope 各自独立子分组（platform / group / group_platform 分开，不一组平铺）
 //   - setting scope 的条目按其 key 前缀（settingScope）二次归类到对应菜单组
-//     （key 形如 `<settingScope>:<settingKey>`，见后端 build_items setting 约定）
+//     （key 形如 `<settingScope>:<settingKey>`，见后端导出条目的 setting 约定）
 export type MenuGroupId =
   | "platform" | "group" | "group_platform"
   | "extension" | "rules" | "scheduling" | "uiPref" | "system";
@@ -77,7 +77,7 @@ export const SETTING_SCOPE_GROUP: Record<string, MenuGroupId> = {
 };
 
 // setting item 的 `<scope>:<key>` → i18n label key。
-// 后端 build_items 对 setting scope 存裸 key（`app:theme` 等稳定标识），前端展示层做本地化映射；
+// 后端对 setting scope 存裸 key（`app:theme` 等稳定标识），前端展示层做本地化映射；
 // 未命中（新增/未知 setting key）→ 回退裸 key（不崩不空）。
 // 全集来源：后端各 (scope,key) 设置读写调用点。
 export const SETTING_KEY_LABEL: Record<string, string> = {
@@ -100,11 +100,11 @@ export const SETTING_KEY_LABEL: Record<string, string> = {
   "popover:config": "importExport.settingLabel.popover_config",
   "global:claude_code": "importExport.settingLabel.global_claude_code",
   "global:coding_tools_settings": "importExport.settingLabel.global_coding_tools_settings",
-  // ponytail: 旧 key，schema_late.rs migration 030 迁到 coding_tools_settings；
+  // ponytail: 旧 key，migration 030 迁到 coding_tools_settings；
   // 老 DB 残留未迁时导出仍出此 key，补兜底 label 避免裸 key 展示（迁移另一回事，此处只兜底展示）。
   "global:cc_codex_settings": "importExport.settingLabel.global_cc_codex_settings",
   "backup:settings": "importExport.settingLabel.backup_settings",
-  // ponytail: 内部迁移标记，迁移完成后必落库（db/maintenance.rs），导出高频可见，故补 label 而非裸 key 兜底。
+  // ponytail: 内部迁移标记，迁移完成后必落库，导出高频可见，故补 label 而非裸 key 兜底。
   "db:compact_migrated_v1": "importExport.settingLabel.db_compact_migrated_v1",
 };
 

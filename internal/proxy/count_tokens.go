@@ -1,7 +1,6 @@
 package proxy
 
 // POST /v1/messages/count_tokens: asked upstream, estimated locally when that fails.
-// Port of Rust aidog_core/src/gateway/proxy/count_tokens.rs.
 
 import (
 	"context"
@@ -30,7 +29,7 @@ func (c *call) countTokens(g group, raw []byte) {
 	answer := func(status int, b []byte) {
 		c.w.Header().Set("content-type", "application/json")
 		c.w.WriteHeader(status)
-		_ = http.NewResponseController(c.w).Flush() // chunked, as Rust
+		_ = http.NewResponseController(c.w).Flush() // chunked
 		_, _ = c.w.Write(b)
 	}
 	estimate := func(why string) {

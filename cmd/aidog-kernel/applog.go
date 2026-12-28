@@ -12,7 +12,7 @@ import (
 	"github.com/lazygophers/aidog/internal/router"
 )
 
-// initLogging applies setting app/logging, read once at start as the Rust kernel does.
+// initLogging applies setting app/logging, read once at start.
 func initLogging(d *db.DB, dir string) func() error {
 	migrateLogSettings(d, dir)
 	applog.Dev = version == "dev"

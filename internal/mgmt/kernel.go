@@ -24,7 +24,7 @@ type ApiTestResult struct {
 	Body       string `json:"body"`
 }
 
-// parseKernelSettings deserialises as serde does the Rust struct: missing fields take the default,
+// parseKernelSettings deserialises with serde semantics: missing fields take the default,
 // unknown ones are ignored, a sequence fills the fields in order.
 func parseKernelSettings(v any) (KernelSettings, error) {
 	s := KernelSettings{APIEnabled: true}

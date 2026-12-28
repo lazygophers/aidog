@@ -58,5 +58,5 @@ export const schedulingApi = {
 // ─── Notification（N1 — 系统通知模块；契约冻结，N3 消费）────
 // 字段名与后端 JSON一致。
 
-/** 通知类型（serde snake_case）。3 类型：task_complete / waiting_input / error。 */
+/** 通知类型（snake_case）。3 类型：task_complete / waiting_input / error。 */
 

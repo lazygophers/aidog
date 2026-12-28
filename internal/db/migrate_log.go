@@ -2,8 +2,7 @@ package db
 
 import "strings"
 
-// log.db, mirroring Rust schema_early.rs::run_migrations_proxy_log_early and
-// schema_late.rs::run_migrations_proxy_log_late.
+// log.db.
 
 func migrateLog(c *mconn, cpaPids []int64, notifications [][]any) error {
 	// 20260727-01 proxy_log, 20260727-02 model indexes

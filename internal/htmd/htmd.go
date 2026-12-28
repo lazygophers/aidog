@@ -1,4 +1,4 @@
-// Package htmd 把 HTML 转成 Markdown，逐行为对齐 Rust htmd 0.5.6 的 Pure 模式与默认选项（另跳过 script / style）。
+// Package htmd 把 HTML 转成 Markdown，输出与 htmd 0.5.6 的 Pure 模式与默认选项一致（另跳过 script / style）。
 package htmd
 
 import (

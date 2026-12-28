@@ -8,7 +8,7 @@ import (
 	"github.com/lazygophers/aidog/internal/rest4"
 )
 
-// Cases from Rust test_tray_render.rs (geometry) and the run sequence of set_tray_attributed_title.
+// Geometry and run sequence cases of the attributed title.
 
 func fakeMeasure(text string, size float64) float64 { return float64(len([]rune(text))) * size }
 

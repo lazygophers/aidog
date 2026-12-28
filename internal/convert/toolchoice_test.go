@@ -6,7 +6,7 @@ import (
 	"github.com/lazygophers/aidog/internal/convert"
 )
 
-// Frozen Rust answers 400 for these; converting them is an intended difference.
+// 0.1.22 answers 400 for these; converting them is an intended difference.
 func TestAnthropicToolChoiceModes(t *testing.T) {
 	for mode, openai := range map[string]string{"auto": "auto", "any": "required", "none": "none"} {
 		r, err := convert.Parse(convert.Anthropic, map[string]any{"model": "m",

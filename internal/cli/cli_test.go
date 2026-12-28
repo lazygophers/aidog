@@ -152,7 +152,7 @@ func TestRunCheckedMessages(t *testing.T) {
 	}
 }
 
-// script writes a local shell fixture, as the Rust tests do.
+// script writes a local shell fixture.
 func script(t *testing.T, dir, name, body string) string {
 	t.Helper()
 	p := filepath.Join(dir, name)

@@ -1,6 +1,6 @@
 package plugin
 
-// Minisign verification (Rust aidog_plugin signature.rs, minisign-verify). Only public keys here.
+// Minisign verification. Only public keys here.
 
 import (
 	"crypto/ed25519"
@@ -39,7 +39,7 @@ func keyFromLine(line string) (PublicKey, error) {
 	return k, nil
 }
 
-// looseB64 skips padding and line breaks, as the Rust decoder does.
+// looseB64 skips padding and line breaks.
 func looseB64(s string) ([]byte, bool) {
 	s = strings.NewReplacer("=", "", "\n", "", "\r", "").Replace(s)
 	if len(s)%4 == 1 {

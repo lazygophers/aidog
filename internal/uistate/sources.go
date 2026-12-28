@@ -6,8 +6,8 @@ package uistate
 //     layout) or Default/<hash>/<hash>/LocalStorage/localstorage.sqlite3
 //     (WebsiteDataStoreCocoa.mm, LocalStorageManager.cpp, OriginStorageManager.cpp).
 //   - Windows and Linux: tauri sets the data directory to <local data>/<identifier>
-//     (tauri manager/webview.rs). WebView2 keeps a Chromium profile in EBWebView/Default;
-//     WebKitGTK gets it as base data directory (wry webkitgtk/web_context.rs).
+//     (manager/webview). WebView2 keeps a Chromium profile in EBWebView/Default;
+//     WebKitGTK gets it as base data directory (wry webkitgtk web context).
 
 import (
 	"database/sql"

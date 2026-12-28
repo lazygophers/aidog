@@ -64,7 +64,7 @@ var spawn = func(c cmdSpec) cmdOut {
 // lossy is String::from_utf8_lossy.
 func lossy(b []byte) string { return strings.ToValidUTF8(string(b), "�") }
 
-// osErr words a file or spawn error as Rust's io::Error does.
+// osErr words a file or spawn error in the "<message> (os error N)" form of 0.1.22.
 func osErr(err error) string {
 	if errors.Is(err, exec.ErrNotFound) {
 		return "No such file or directory (os error 2)"

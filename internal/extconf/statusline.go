@@ -1,6 +1,6 @@
 package extconf
 
-// Status line scripts (statusline.rs). The engine sources are copies of scripts/statusline-golden.
+// Status line scripts. The engine sources are copies of scripts/statusline-golden.
 
 import (
 	_ "embed"

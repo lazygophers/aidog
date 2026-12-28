@@ -1,4 +1,4 @@
-// currency.ts — 显示币种命令封装（票 01）。事件名与 Rust `DISPLAY_CURRENCY_EVENT` 一致。
+// currency.ts — 显示币种命令封装（票 01）。事件名与后端一致。
 
 import { invoke } from "../transport";
 import type { DisplayCurrency } from "./types";

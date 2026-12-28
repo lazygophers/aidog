@@ -70,7 +70,7 @@ func TestFrozenReadWrite(t *testing.T) {
 			keychainGet = func() (string, bool, error) { t.Error("keychain touched"); return "", false, nil }
 			d := openAll(t, dir)
 
-			// enc1 values written by Rust.
+			// enc1 values written by 0.1.22.
 			var id int64
 			var stored string
 			must(t, d.Platform.Read.QueryRow("SELECT id, api_key FROM platform ORDER BY id LIMIT 1").Scan(&id, &stored))
@@ -78,7 +78,7 @@ func TestFrozenReadWrite(t *testing.T) {
 			if err != nil || !strings.HasPrefix(plain, "sk-fixture-fake") {
 				t.Fatalf("decrypt api_key = %q, %v", plain, err)
 			}
-			// GCM is deterministic for a given nonce: same bytes as Rust proves the Go format.
+			// GCM is deterministic for a given nonce: same bytes as 0.1.22 proves the Go format.
 			raw, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(stored, "enc1:"))
 			block, _ := aes.NewCipher(d.key)
 			gcm, _ := cipher.NewGCM(block)
@@ -91,7 +91,7 @@ func TestFrozenReadWrite(t *testing.T) {
 				t.Errorf("decrypt env_json = %q, %v", p, err)
 			}
 
-			// zstd value written by Rust.
+			// zstd value written by 0.1.22.
 			var body any
 			must(t, d.Log.Read.QueryRow("SELECT request_body FROM proxy_log WHERE typeof(request_body)='blob' LIMIT 1").Scan(&body))
 			text, err := DecodeLarge(body)

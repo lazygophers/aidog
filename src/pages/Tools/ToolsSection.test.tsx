@@ -68,7 +68,7 @@ const seed = (v: unknown) => {
 
 describe("票57-01 旧形状迁移", () => {
   it("旧形状 search blob（provider/keys，无 sources）经迁移视图打开保存后不丢 key", async () => {
-    // 命令返回迁移后类型化视图（迁移本身是后端职责，Rust 测试锁定；这里喂后端会返回的形状）。
+    // 命令返回迁移后类型化视图（迁移本身是后端职责，后端测试锁定；这里喂后端会返回的形状）。
     mt.settings.mockResolvedValue({
       search: { enabled: true, sources: [], mode: "sequential", services: { brave: { keys: ["k1"] } }, searxng_base_urls: [] },
       fetch: { enabled: true, format: "markdown" },

@@ -1,7 +1,6 @@
 package proxy
 
 // The MCP tool generate_image: the calling group's image chain, answered as markdown links.
-// Port of Rust aux_model.rs::mcp_generate_image.
 
 import (
 	"bytes"

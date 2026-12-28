@@ -1,7 +1,6 @@
 package plugin
 
 // plugin_* tables (main database) and the platform rows plugins touch (platform database).
-// Port of Rust aidog_db/src/plugin_pkg.rs.
 
 import (
 	"database/sql"
@@ -37,7 +36,7 @@ type EntryRow struct {
 	ConfigJSON string `json:"config_json"`
 }
 
-// The two database errors Rust shows with tokio_rusqlite's wrapper.
+// The two database errors shown in 0.1.22's wrapper form.
 var (
 	errNoRows   = errors.New(`Error("Query returned no rows")`)
 	errConflict = errors.New(`Error("Query is not read-only")`)

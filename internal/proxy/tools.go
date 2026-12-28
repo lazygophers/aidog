@@ -1,8 +1,7 @@
 package proxy
 
 // Web tools run by the gateway (ADR 0012) and by HTTP MCP: tool execution, tool_log, and the
-// answer in Anthropic's server tool result shape. Port of Rust tool_exec.rs and
-// gateway/proxy/web_takeover.rs. Searching is internal/search, page fetching internal/webfetch.
+// answer in Anthropic's server tool result shape. Searching is internal/search, page fetching internal/webfetch.
 
 import (
 	"encoding/json"
@@ -128,7 +127,7 @@ func truncateChars(s string, n int) string {
 	return string([]rune(s)[:n])
 }
 
-// runTool executes one tool and logs it (tool_exec.rs::run_tool).
+// runTool executes one tool and logs it.
 func (s *Server) runTool(ctx toolCtx, name string, args map[string]any) (string, error) {
 	if !s.workbenchEnabled("tools") {
 		return "", errors.New(workbenchDisabled)
@@ -425,7 +424,7 @@ func nullable(s *string) string {
 }
 
 // searchHits runs the engines for a gateway search, keeps the hits the domain filters allow and
-// logs the call (tool_exec.rs::run_web_search_hits). An empty query runs nothing.
+// logs the call. An empty query runs nothing.
 func (c *call) searchHits(ctx toolCtx, query string) ([]search.Hit, error) {
 	if query == "" {
 		return nil, nil

@@ -1,7 +1,6 @@
 package proxy
 
 // Body rewrites shared by all protocols and response reading.
-// Port of Rust outbound_shape.rs, usage.rs, stream.rs and retry.rs (the parts forwarding needs).
 
 import (
 	"bytes"

@@ -22,7 +22,7 @@ func TestManyBlocksIsLinear(t *testing.T) {
 	}
 }
 
-// deep.json 由 htmd 0.5.6（Rust）生成：输入为 Unit 重复 Depth 次后接 "x"。html5ever 没有嵌套上限；
+// deep.json 由 htmd 0.5.6生成：输入为 Unit 重复 Depth 次后接 "x"。html5ever 没有嵌套上限；
 // Go 超过 MaxDepth 层返回 ErrTooDeep。table 单元每重复一次嵌套 table、tbody、tr、td 四层，511 次已超限。
 func TestDeepNestingMatchesRustHtmd(t *testing.T) {
 	raw, err := os.ReadFile("testdata/deep.json")

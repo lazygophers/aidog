@@ -13,8 +13,8 @@ import (
 	"github.com/lazygophers/aidog/internal/logquery"
 )
 
-// sessionName is the client's name of the session a notification is about, as Rust
-// aidog_notification/src/session_name.rs; the result is cached in session_name_cache.
+// sessionName is the client's name of the session a notification is about;
+// the result is cached in session_name_cache.
 func sessionName(d *db.DB, vars map[string]string) string {
 	get := func(k string) string { return strings.TrimSpace(vars[k]) }
 	home, _ := os.UserHomeDir()

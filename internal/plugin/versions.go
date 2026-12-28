@@ -1,6 +1,6 @@
 package plugin
 
-// The versioned package directories: <root>/<kind>/<id>/<version>/ (Rust version_store.rs).
+// The versioned package directories: <root>/<kind>/<id>/<version>/.
 
 import (
 	"bytes"

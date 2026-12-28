@@ -1,6 +1,5 @@
 // Package quota queries the balance and coding plan quota of a platform and aligns the stored
-// estimates with the answer. Port of Rust aidog_adapter/src/quota, aidog_core
-// platform_cmd/quota.rs and gateway/estimate (the calibration half).
+// estimates with the answer (the calibration half).
 package quota
 
 import (
@@ -20,7 +19,7 @@ import (
 	"github.com/lazygophers/aidog/internal/router"
 )
 
-// Result is Rust PlatformQuota.
+// Result is the quota of a platform.
 type Result struct {
 	Success      bool        `json:"success"`
 	Error        *string     `json:"error"`
@@ -92,7 +91,7 @@ func runScript(d *db.DB, code, baseURL, apiKey, extra, materialized string, plat
 	return eval(d, scriptContext{baseURL, apiKey, extra, code}, script, platformID), true
 }
 
-// resolveScript is Rust resolve_quota_script: the stored script, the user's own, else the preset's.
+// resolveScript picks the stored script, the user's own, else the preset's.
 func resolveScript(d *db.DB, code, extra, materialized string) (string, bool) {
 	for _, s := range []string{materialized, platform.ExtraString(extra, "quota_custom_script")} {
 		if strings.TrimSpace(s) != "" {
@@ -238,8 +237,8 @@ func hasScript(d *db.DB, p *platform.Platform) bool {
 
 const coldStartBatch = 4
 
-// ColdStart queries every enabled platform whose estimates are older than ten minutes. Rust runs
-// it in the desktop shell only; the headless kernel does not call it.
+// ColdStart queries every enabled platform whose estimates are older than ten minutes. Only
+// the desktop shell calls it; the headless kernel does not.
 func ColdStart(d *db.DB) {
 	list, err := platform.List(d)
 	if err != nil {

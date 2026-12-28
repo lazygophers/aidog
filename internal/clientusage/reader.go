@@ -1,6 +1,6 @@
 package clientusage
 
-// The claude_code, codex and gemini_cli session readers (Rust reader*.rs).
+// The claude_code, codex and gemini_cli session readers.
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ import (
 )
 
 // scanCap bounds one incremental Claude read; the rest waits for the next pass.
-// shortcut: a single line above 8 MiB stalls the file, as in Rust.
+// shortcut: a single line above 8 MiB stalls the file.
 const scanCap = 8 << 20
 
 type usage struct {
@@ -53,7 +53,7 @@ func (s *scan) add(u usage) {
 
 var errTruncated = errors.New("file truncated")
 
-// ioError words an OS error as Rust does.
+// ioError words an OS error in the "<message> (os error N)" form of 0.1.22.
 func ioError(err error) string {
 	var no syscall.Errno
 	if errors.As(err, &no) {

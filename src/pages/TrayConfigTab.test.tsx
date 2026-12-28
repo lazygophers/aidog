@@ -105,7 +105,7 @@ describe("previewValue", () => {
   });
 });
 
-// 跨层 golden：与 Rust test_tray_render.rs 的 tray_money_golden_cases_match 共读同一份 tray_golden.json。
+// 跨层 golden：与后端测试共用同一份 tray_golden.json 用例。
 describe("trayMoney（对拍 Rust tray_money）", () => {
   it.each(golden as Array<{ code: string; symbol: string; decimals: number; rate: number; usd: number; d: number; unit?: string; pos?: string | null; expected: string }>)(
     "$code $usd $unit $pos -> $expected",
@@ -186,9 +186,9 @@ describe("previewValue 平台槽多指标", () => {
     ).toBe("10.1 U · 1240 U");
   });
 
-  // 跨层 golden：与 Rust platform_metrics_use_display_currency 共读 tray_platform_golden.json。
+  // 跨层 golden：与后端测试共用 tray_platform_golden.json 用例。
   // reset 用例（带 now_local_h / ws_local_h）的 now 与 window_start 取「本地零点 + 小时偏移」，
-  // 与 Rust 侧同式推导：同一固定 now 注入（防秒边界抖动），绝对时间不随时区漂移。
+  // 与后端同式推导：同一固定 now 注入（防秒边界抖动），绝对时间不随时区漂移。
   it.each(platformGolden as Array<{ code: string; symbol: string; decimals: number; rate: number; balance: number; balance_ccy: string | null; cost: number; metrics: string[]; unit: string | null; ws_local_h?: number; now_local_h?: number; reset_format?: string; expected: string }>)(
     "多指标金额按显示币种（对拍 Rust）$expected",
     (c) => {
@@ -1019,7 +1019,7 @@ describe("颜色 auto 模式", () => {
   });
 });
 
-// 跨层 golden：与 Rust platform_item_level_golden_cases_match 共读 tray_level_golden.json。
+// 跨层 golden：与后端测试共用 tray_level_golden.json 用例。
 describe("previewLevel 对拍 Rust platform_item_level", () => {
   const now = 1_800_000_000_000;
   type LevelCase = {
@@ -1039,7 +1039,7 @@ describe("previewLevel 对拍 Rust platform_item_level", () => {
   });
 });
 
-// ── 托盘倒计时三格式（与 Rust format_countdown 同语义；nowMs 注入）──
+// ── 托盘倒计时三格式（与后端同语义；nowMs 注入）──
 
 describe("formatCountdown", () => {
   const now = 1_800_000_000_000;

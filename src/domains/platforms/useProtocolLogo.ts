@@ -12,7 +12,7 @@ import { getProtocolLogoPath, syncProtocolLogo } from "../../services/api";
  *    本会话不再轮询；下次 mount 命中即用。
  *  - `<img>` onError → 清 logoSrc fallback 首字母圆圈（防 broken image icon）。
  *
- *  ponytail: 单查询无状态机 / 无轮询。Rust 后台预热 + 用户重启会话覆盖绝大多数场景。 */
+ *  ponytail: 单查询无状态机 / 无轮询。后端后台预热 + 用户重启会话覆盖绝大多数场景。 */
 export function useProtocolLogo(protocol: Protocol): {
   logoSrc: string | null;
   fallbackInitial: string;

@@ -110,7 +110,7 @@ const reqSum = (bs: StatsBucket[]) => bs.reduce((s, b) => s + b.total_requests, 
 // 活跃会话窗口：末条请求距今 < 5 分钟（N=5 拍板定值）
 const ACTIVE_WINDOW_MS = 5 * 60_000;
 
-// sessions topic 事件载荷（与 Rust `gateway::proxy::log::session_event_payload` 同形；
+// sessions topic 事件载荷（与后端事件载荷同形；
 // 字段缺省兜底旧内核无事件 / 部分字段）
 interface SessionsEvent {
   session_key: string;
@@ -554,10 +554,10 @@ export function Stats({ initialFilter, onNavigate }: { initialFilter?: { platfor
 
   const overview = data?.overview;
   const buckets = data?.buckets ?? [];
-  // 维度名回溯失败兜底：Rust 返空串（与 stats_today 口径一致）。
+  // 维度名回溯失败兜底：后端返空串（与今日统计口径一致）。
   // 单点归一化，donut / 维度表 / 趋势图例 / 维度热力四消费点全覆盖。
   // 按维度取名：platform 回溯失败 =「未知平台」；group 维度空串是真实语义
-  // （未分组请求）=「未分组平台」；model 空串已被 Rust 侧过滤（无模型请求
+  // （未分组请求）=「未分组平台」；model 空串已被后端过滤（无模型请求
   // 不构成一个模型），落到这里只可能是旧内核，仍归「未知平台」。
   const fallbackName = groupBy === "group"
     ? t("platform.ungrouped", "Ungrouped platforms")

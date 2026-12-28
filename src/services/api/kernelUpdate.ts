@@ -1,7 +1,7 @@
 // kernelUpdate.ts — 内核更新操作接口（票 magpie-07）。
 // 桌面只调内核管理接口（POST /api/rpc/kernel_update_*），不实现第二套下载/校验/替换逻辑：
-// 全部流程（清单、验签、原子替换、排空、重启）在 aidog_kernel/src/update.rs。
-// 进度不经事件：内核以 kernel_update_status 轮询为唯一进度出口（rpc_download 注释同口径）。
+// 全部流程（清单、验签、原子替换、排空、重启）在 internal/kernel/update.go。
+// 进度不经事件：内核以 kernel_update_status 轮询为唯一进度出口。
 
 import { invoke, isTauri } from "../transport";
 import { proxyApi } from "./proxy";
@@ -9,7 +9,7 @@ import { kernelApi } from "./kernel";
 
 /**
  * 桌面形态直连本机代理端口的管理接口：kernel_update_* 路由只装在内核进程上
- * （`aidog_kernel/src/update.rs::install_routes`），桌面壳 IPC 无这组命令，走 invoke 恒失败。
+ * （`internal/kernel/update.go`），桌面壳 IPC 无这组命令，走 invoke 恒失败。
  * 端口 = proxy_get_settings（与 statusline 等消费方同一来源）；auth_token 非空才带 Bearer
  * （空 = 内核不校验，ADR 0010 闸门不放宽：仍只打本机回环）。
  * 浏览器形态（内核 --ui 同源托管）照常走 transport 的 /api/rpc。
@@ -41,7 +41,7 @@ function callKernel<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   return isTauri() ? kernelHttpRpc<T>(cmd, args) : invoke<T>(cmd, args);
 }
 
-/** 内核更新阶段（镜像 `aidog_kernel::update::Phase` 的 serde tagged 形状）。 */
+/** 内核更新阶段（镜像内核更新阶段的 tagged 形状）。 */
 export type KernelUpdatePhase =
   | { phase: "idle" }
   | { phase: "checking" }

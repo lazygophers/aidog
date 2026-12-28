@@ -1,6 +1,6 @@
 package clientusage
 
-// Running state of sessions (Rust state.rs).
+// Running state of sessions.
 
 import (
 	"database/sql"

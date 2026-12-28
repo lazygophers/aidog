@@ -1,5 +1,5 @@
 // 票07：内核更新区块测试。mock services/api（即 mock /api/rpc 传输层之上的服务封装），
-// 断言只依赖内核管理接口的返回形状（镜像 aidog_kernel::update::status() 的 serde 输出）。
+// 断言只依赖内核管理接口的返回形状（镜像内核更新状态的 JSON 输出）。
 // 测试 i18n 缺 key 回 key 本身（render.tsx 口径），文案断言用 key；版本值走 data-version。
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "../../test/render";

@@ -103,9 +103,9 @@ describe("tzOffsetMinutes / utcToDisplay / displayToUtc", () => {
 });
 
 // hit() 的每个过滤维度独立测。基准时刻 2026-06-26T08:30:00Z = 周五(5)、26 号。
-// 镜像 Rust peak 时区测试（wall_time_* / resolve_multiplier_* / is_in_peak_window_*）。
+// 镜像后端 peak 时区测试。
 
-// peak golden fixture：与 Rust include_str! 同一份共享真值（上面 import 的 peak_golden.json），
+// peak golden fixture：与后端测试同一份共享真值（上面 import 的 peak_golden.json），
 // 向量维护只改 JSON，两侧测试只做驱动。TS 特有 API 形状（null / undefined 入参）留在本文件。
 type GoldenWallTimeCase = {
   name: string;

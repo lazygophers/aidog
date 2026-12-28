@@ -1,7 +1,6 @@
 package proxy
 
 // Local endpoints behind loopback + group key: /api/group-info, /api/notify and POST /mcp.
-// Port of Rust gateway/proxy/{group_info,notify,mcp_http}.rs and mcp_server.rs.
 
 import (
 	"encoding/json"
@@ -11,7 +10,7 @@ import (
 	"time"
 )
 
-// mcpVersion is the version of the program, as Rust reported CARGO_PKG_VERSION.
+// mcpVersion is the version of the program.
 const mcpVersion = "0.1.23"
 
 // keyedGroup checks loopback and the Bearer group key; it answers 403 / 401 itself.

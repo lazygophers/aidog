@@ -10,8 +10,7 @@
  */
 export type PlatformEndpoint = { 
 /**
- * Protocol 定义于锁定文件 protocol.rs（c4-protocol 并行任务），本轮不加 TS derive；
- * 手写 union 落 `types/manual.ts`，此处指向之，禁二次定义漂移源。
+ * Protocol 由手写 union 定义于 `types/manual.ts`，此处指向之，禁二次定义漂移源。
  */
 protocol: import("../manual").Protocol, base_url: string, 
 /**

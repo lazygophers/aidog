@@ -1,6 +1,6 @@
 package notify
 
-// System sound and speech, as Rust aidog_notification/src/{audio,tts}.rs: the player process
+// System sound and speech: the player process
 // ending is the end of the playback.
 
 import (
@@ -29,7 +29,7 @@ var (
 )
 
 // runPlayer starts a player and waits for it; tests replace it. No test binary ever makes a
-// sound, as the Rust executor under cfg(test).
+// sound.
 var runPlayer = func(argv, env []string, timeout time.Duration) error {
 	if testing.Testing() {
 		return nil
@@ -122,7 +122,7 @@ func Play(kind, text string) error {
 	return err
 }
 
-// Beep starts the system beep and returns at once (tts.rs play_beep); a failure is only logged.
+// Beep starts the system beep and returns at once; a failure is only logged.
 func Beep() {
 	argv, env := player(runtime.GOOS, "sound", "")
 	run := runPlayer

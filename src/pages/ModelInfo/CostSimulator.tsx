@@ -124,7 +124,7 @@ export function CostSimulator({ groups, labelMap }: {
     return tier;
   }, [primary, primaryDto]);
 
-  // CNY 条目：Rust 计费链已换算 USD，明细行单价是条目原币种，标 ¥ 避免被读成 $。
+  // CNY 条目：后端计费链已换算 USD，明细行单价是条目原币种，标 ¥ 避免被读成 $。
   const primaryCny = primary ? parsePriceData(primary.entry.price_data).currency === "CNY" : false;
 
   const unsupported = (dto: SimulatorEstCostDto) => dto.price_source === "unsupported";

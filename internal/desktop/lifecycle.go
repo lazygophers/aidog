@@ -1,7 +1,7 @@
 package desktop
 
-// The parts of the Tauri shell (deep_link.rs, ui_window.rs, app_setup.rs) and of the desktop-only
-// core (update_check.rs, ui_notice.rs) that need no window.
+// The parts of the desktop shell (deep links, windows, startup) and of the desktop-only core
+// (update check, notices) that need no window.
 
 import (
 	"encoding/json"

@@ -9,7 +9,7 @@ import (
 	"github.com/lazygophers/aidog/internal/rest"
 )
 
-// log_settings.json of old versions moves into the database once (system_cmd/app_log.rs).
+// log_settings.json of old versions moves into the database once.
 func TestOldLogSettingsFileMovesIntoTheDatabase(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)

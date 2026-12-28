@@ -1,7 +1,6 @@
 package quota
 
-// Aligning the stored estimates with a real query (Rust estimate/db_ops.rs::calibrate_from_quota,
-// algo.rs and backoff.rs).
+// Aligning the stored estimates with a real query.
 
 import (
 	"encoding/json"

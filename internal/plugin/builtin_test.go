@@ -1,7 +1,6 @@
 package plugin
 
-// Rust plugin_cmd/builtin.rs, missing.rs, the builtin tests of test_plugin_cmd.rs and
-// middleware_hooks.rs.
+// Built-in package, missing plugin and middleware hook tests.
 
 import (
 	"bytes"

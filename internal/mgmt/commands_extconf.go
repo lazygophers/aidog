@@ -1,7 +1,7 @@
 package mgmt
 
 // Commands that write or read other tools' configuration files, and the settings sync the group
-// commands trigger (Rust sync_settings.rs, hooks.rs, gateway/{codex,pi}.rs, settings.rs).
+// commands trigger.
 
 import (
 	"encoding/json"
@@ -79,7 +79,7 @@ var syncAfter = []string{"group_create", "group_update", "group_delete", "group_
 	"group_platform_reorder", "group_platform_set_level_priority", "group_platform_move", "group_set_default"}
 
 // withSync makes the group commands sync after they succeed; only group_set_default reports a
-// failed sync (platform_cmd/group.rs).
+// failed sync.
 func withSync(d *db.DB, cmds []Command) []Command {
 	for i, c := range cmds {
 		if !slices.Contains(syncAfter, c.Name) {

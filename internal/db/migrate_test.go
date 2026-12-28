@@ -119,7 +119,7 @@ func TestMigrateFrozenSampleKeepsData(t *testing.T) {
 				out := map[string]string{}
 				for name, q := range handles(d) {
 					for _, tb := range query(t, q, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'") {
-						if tb == "migration_done" || tb == "middleware_rule" { // rules are re-seeded every start, as in Rust
+						if tb == "migration_done" || tb == "middleware_rule" { // rules are re-seeded every start
 							continue
 						}
 						out[name+"/"+tb] = strings.Join(query(t, q, `SELECT * FROM "`+tb+`"`), "\n")
@@ -172,7 +172,7 @@ func TestMigrateRefusesOlderThanFrozen(t *testing.T) {
 	}
 }
 
-// A corrupt proxy_client setting stops frozen Rust from recording 20261114-01; that data still
+// A corrupt proxy_client setting stops 0.1.22 from recording 20261114-01; that data still
 // starts and the setting is left alone.
 func TestMigrateCorruptProxyClient(t *testing.T) {
 	const bad = "{not json"

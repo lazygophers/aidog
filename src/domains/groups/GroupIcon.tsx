@@ -4,7 +4,7 @@ import { getPlatformLogo, getFaviconUrl } from "../../assets/platforms";
 
 /**
  * Group 图标：仅关联 1 个平台、或组内唯一启用平台时跟随该平台 logo（与 Platforms 页一致），
- * 否则回退分组名首字文字框。口径须与 Rust 侧 `sole_platform`（gateway/router/mod.rs）保持对称，
+ * 否则回退分组名首字文字框。口径须与后端路由的唯一启用平台判定保持对称，
  * 见 .skein/task/single-enabled-platform-shortcut/design.md §3。
  */
 export function GroupIcon({ gps, group }: { gps: GroupDetail["platforms"]; group: GroupDetail["group"] }) {

@@ -1,7 +1,6 @@
 // Package pluginproto puts the protocol conversion of platform plugins on the request path: which
 // plugin platforms may serve a request, which endpoint they use, and the JSON exchanged with their
-// modules. Port of Rust router/candidates.rs::verify_plugin_wire, proxy/forward.rs
-// (select_plugin_cross_endpoint, self_plugin_conversion) and proxy/stream.rs::SseEventFramer.
+// modules.
 package pluginproto
 
 import (

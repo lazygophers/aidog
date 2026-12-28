@@ -1,5 +1,5 @@
 // Package mgmt is the management interface on the proxy port: /api/rpc/<command>, /api/events,
-// /api/ws and /ui. Port of Rust gateway/proxy/management.rs and the aidog_rpc crate.
+// /api/ws and /ui.
 package mgmt
 
 import (
@@ -20,7 +20,7 @@ import (
 // Server answers the management paths.
 type Server struct {
 	// UI serves /ui/* (path already stripped of /ui); nil means no web UI.
-	UI       http.Handler
+	UI http.Handler
 	// Routes are the kernel-only paths under /api/rpc/; nil outside the kernel.
 	Routes   map[string]Route
 	d        *db.DB
@@ -68,7 +68,7 @@ func textResponse(status int, body string) response {
 	return response{status: status, header: map[string]string{"content-type": "text/plain; charset=utf-8"}, body: []byte(body)}
 }
 
-// head is the first value of a header; a value with other than visible ASCII counts as absent, as Rust to_str.
+// head is the first value of a header; a value with other than visible ASCII counts as absent.
 func head(r *http.Request, name string) string {
 	v := r.Header.Get(name)
 	for i := range len(v) {
@@ -242,7 +242,7 @@ func login(r *http.Request, token string) response {
 	}}
 }
 
-// formValue is the first value of name in a form body, decoded leniently as Rust form_urlencoded
+// formValue is the first value of name in a form body, decoded leniently
 // (url.ParseQuery rejects semicolons and stray percent signs).
 func formValue(body, name string) string {
 	decode := func(s string) string {

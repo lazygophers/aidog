@@ -1,6 +1,6 @@
 package aitools
 
-// Codex plugins through the codex CLI (ai_tools_cmd/plugins.rs).
+// Codex plugins through the codex CLI.
 
 import (
 	"encoding/json"

@@ -1,6 +1,6 @@
 package extconf
 
-// Claude Code: ~/.claude.json and ~/.claude/settings.json (sync_settings.rs).
+// Claude Code: ~/.claude.json and ~/.claude/settings.json.
 
 import (
 	"fmt"

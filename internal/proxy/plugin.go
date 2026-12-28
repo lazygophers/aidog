@@ -1,6 +1,6 @@
 package proxy
 
-// Plugin platforms on the request path (Rust forward.rs::self_plugin_conversion, finish.rs and the
+// Plugin platforms on the request path (their own protocol conversion, finishing and the
 // plugin parts of the stream relay).
 
 import (
@@ -92,7 +92,7 @@ func (c *call) pluginRequest(route *router.Route, att router.Attempt, started ti
 	if policy == "reject" && len(extras) > 0 {
 		body := jsonString(errorBody(c.source, "invalid_request_error", "unmodeled request fields not accepted by plugin adapter: ["+
 			strings.Join(extras, ", ")+"]; package="+a.PackageID+" endpoint="+endpoint+" client_format="+format+" extra_fields=reject"))
-		// The row of a refused request lists no attempts, as in Rust.
+		// The row of a refused request lists no attempts.
 		c.log.Attempts, c.log.RetryCount = "[]", 0
 		c.log.ResponseBody, c.log.UserResponseBody = body, ""
 		if c.settings.LogUserRequest {
@@ -175,7 +175,7 @@ func pluginFeeState(obj map[string]any, u usage) string {
 	return "unknown"
 }
 
-// pluginModel is the routed model of a plugin platform's row, which Rust bills a non-stream answer
+// pluginModel is the routed model of a plugin platform's row, which a non-stream answer is billed
 // by; "" for any other row.
 func pluginModel(d *db.DB, l *proxylog.Log) string {
 	var raw string
@@ -193,7 +193,7 @@ func pluginModel(d *db.DB, l *proxylog.Log) string {
 	return attempts[len(attempts)-1].Model
 }
 
-// parsePluginEvent is one parse_sse call; the module's input keeps Rust's key order.
+// parsePluginEvent is one parse_sse call; the module's input keeps the upstream key order.
 func (s *sse) parsePluginEvent(input map[string]any) (any, error) {
 	data, _ := input["data"].(string)
 	if v, ok := parseValue([]byte(data)); ok {

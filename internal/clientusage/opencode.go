@@ -1,6 +1,6 @@
 package clientusage
 
-// OpenCode: an SQLite database, or the older JSON store when there is no database (Rust reader_opencode.rs).
+// OpenCode: an SQLite database, or the older JSON store when there is no database.
 
 import (
 	"database/sql"

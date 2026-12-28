@@ -49,7 +49,7 @@ func plistValues(t *testing.T, path string) map[string]string {
 	}
 }
 
-// The keys and values of the Info.plist that tauri-bundler wrote into the installed Rust app. Only
+// The keys and values of the Info.plist that tauri-bundler wrote into the installed 0.1.22 app. Only
 // the minimum system differs: Tauri declared 10.13, the Go 1.27 runtime starts on macOS 13.
 func TestInfoPlistMatchesTauri(t *testing.T) {
 	want := map[string]string{

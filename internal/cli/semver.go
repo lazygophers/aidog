@@ -30,7 +30,7 @@ func parseSemver(s string) (v semver, ok bool) {
 	return v, true
 }
 
-// compare orders like the Rust semver crate's Ord, which also ranks build metadata.
+// compare orders by semver precedence and also ranks build metadata.
 func (a semver) compare(b semver) int {
 	for i := range a.core {
 		if c := cmp.Compare(a.core[i], b.core[i]); c != 0 {

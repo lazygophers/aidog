@@ -1,7 +1,7 @@
 package mgmt
 
 // serde also reads a struct written as a JSON array, fields in declaration order, and an internally
-// tagged enum as [tag, fields...]. These commands accept that form as Rust does: it is turned into
+// tagged enum as [tag, fields...]. These commands accept that form: it is turned into
 // the object form before the command's own decoder runs. The error texts are serde_json's.
 
 import (

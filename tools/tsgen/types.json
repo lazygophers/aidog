@@ -289,7 +289,7 @@
     "doc": "超时设置（秒），0 = 继承系统设置"
    },
    "routing_mode": {
-    "doc": "RoutingMode 定义于锁定文件 protocol.rs（c4-protocol 并行任务），本轮不加 TS derive；\n手写 union 落 `types/manual.ts`。",
+    "doc": "RoutingMode 由手写 union 定义于 `types/manual.ts`。",
     "ts": "import(\"../manual\").RoutingMode"
    },
    "sort_order": {
@@ -768,7 +768,7 @@
     "doc": "物化的 quota 查询脚本正文（quota-scripts spec，DB 列）：用户保存平台 / 选变体时从\nregistry 选中变体写入（`extra.quota_custom_script` 非空则物化用户手写脚本）；\n空 = 未物化，执行时回落 registry 首条变体。远程同步不动此列。"
    },
    "quota_source": {
-    "doc": "配额获取方式互斥开关（quota-ia spec §1）：'manual' = 手动预算（脚本侧配置不生效）；\n'auto' / '' = 自动脚本（'auto' 与空串读侧同义，空串 = 存量未标，读侧一律当 auto）。\n互斥由写路径强制（db/platform.rs create/update）：切 manual 清脚本侧（extra 两键 +\n物化列），切 auto 清 manual_budgets。est_balance_remaining 等系统维护值不动。"
+    "doc": "配额获取方式互斥开关（quota-ia spec §1）：'manual' = 手动预算（脚本侧配置不生效）；\n'auto' / '' = 自动脚本（'auto' 与空串读侧同义，空串 = 存量未标，读侧一律当 auto）。\n互斥由写路径强制（平台 create / update）：切 manual 清脚本侧（extra 两键 +\n物化列），切 auto 清 manual_budgets。est_balance_remaining 等系统维护值不动。"
    },
    "rate_limit": {
     "doc": "上游响应头里的速率限制余量快照 JSON（每分钟能发多少；系统维护，前端只读）。\n与 `est_coding_plan`（周期内还剩多少）是两个维度，故独立列不复用。\n空串 = 该平台从未返回过可识别的速率限制头。"
@@ -803,7 +803,7 @@
     "doc": "是否为 Coding Plan（针对支持编程代理订阅的平台，如 Kimi Code Plan）"
    },
    "protocol": {
-    "doc": "Protocol 定义于锁定文件 protocol.rs（c4-protocol 并行任务），本轮不加 TS derive；\n手写 union 落 `types/manual.ts`，此处指向之，禁二次定义漂移源。",
+    "doc": "Protocol 由手写 union 定义于 `types/manual.ts`，此处指向之，禁二次定义漂移源。",
     "ts": "import(\"../manual\").Protocol"
    }
   }
@@ -848,7 +848,7 @@
  },
  "PlatformModels": {
   "go": "platform.Models",
-  "doc": "平台模型配置：9 个固定槽位（jev 为决策模型专用槽，见 jev-decision-proxy R2/R3；\nembedding / rerank 为向量化 / 重排序专用槽，见 .scratch/embedding-槽位/spec.md；\nimage 为生图专用槽，见 .scratch/生图-模型类型/spec.md）。\nembedding / rerank 路由读 `effective_models`（`candidates.rs` 现行为）；time_windows 档与 preset\n`models.peak` 档各自带完整 `PlatformModels`，两槽随命中的档整支替换。",
+  "doc": "平台模型配置：9 个固定槽位（jev 为决策模型专用槽，见 jev-decision-proxy R2/R3；\nembedding / rerank 为向量化 / 重排序专用槽，见 .scratch/embedding-槽位/spec.md；\nimage 为生图专用槽，见 .scratch/生图-模型类型/spec.md）。\nembedding / rerank 路由读 `effective_models`；time_windows 档与 preset\n`models.peak` 档各自带完整 `PlatformModels`，两槽随命中的档整支替换。",
   "fields": {
    "default": {
     "opt": true
@@ -1200,7 +1200,7 @@
     "doc": "错误描述（连接失败 / 超时 / 上游错误体摘要）；成功为空串"
    },
    "error_class": {
-    "doc": "失败分类：`model` / `service` / `unknown`（同平台换模型的判据，见 retry.rs::classify_upstream_error）。",
+    "doc": "失败分类：`model` / `service` / `unknown`（同平台换模型的判据）。",
     "opt": true
    },
    "error_rule": {
@@ -1246,7 +1246,7 @@
     "doc": "不走代理的 host 列表（NO_PROXY 语义：逗号分隔，域名后缀/IP/CIDR）；空 = DEFAULT_NO_PROXY"
    },
    "others_enabled": {
-    "doc": "「其它请求使用代理」开关（非平台出站：余额/logo/model_fetch/skills/透传临时等价等）。\n旧总开关 `enabled` 已删（issue #64 T01）：反序列化忽略旧值，仅一次性迁移读取\n（schema_late.rs migrate_proxy_client_setting）；平台出站看平台 `extra.proxy_enabled`。"
+    "doc": "「其它请求使用代理」开关（非平台出站：余额/logo/model_fetch/skills/透传临时等价等）。\n旧总开关 `enabled` 已删（issue #64 T01）：反序列化忽略旧值，仅一次性迁移读取\n（migrate_proxy_client_setting）；平台出站看平台 `extra.proxy_enabled`。"
    },
    "proxy_type": {
     "doc": "\"socks5\" | \"http\" | \"https\""
@@ -1268,7 +1268,7 @@
     "opt": true
    },
    "exclude_sources": {
-    "doc": "None=不排; Some(non-empty)=source_protocol NOT IN (...) 排除筛选（如 [\"http-connect\"]）。\nsource_protocol 列 `NOT NULL DEFAULT ''`（schema_early.rs:119），故 SQL 侧无需 `OR IS NULL` 防御。",
+    "doc": "None=不排; Some(non-empty)=source_protocol NOT IN (...) 排除筛选（如 [\"http-connect\"]）。\nsource_protocol 列 `NOT NULL DEFAULT ''`，故 SQL 侧无需 `OR IS NULL` 防御。",
     "ts": "Array<string>",
     "opt": true
    },
@@ -2022,7 +2022,7 @@
  },
  "TtsBackend": {
   "consts": "notify.TTSCrossPlatform",
-  "doc": "TTS 后端：默认系统后端 / macOS `say` 命令。两者都经 Rust 系统执行路径播报\n（issue #344：网页 WebSpeech 播报已移除）。"
+  "doc": "TTS 后端：默认系统后端 / macOS `say` 命令。两者都经系统执行路径播报\n（issue #344：网页 WebSpeech 播报已移除）。"
  },
  "TypeSetting": {
   "go": "notify.TypeSetting",

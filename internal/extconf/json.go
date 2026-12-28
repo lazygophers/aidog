@@ -1,6 +1,6 @@
 // Package extconf writes the configuration files of other tools: Claude Code, Codex, pi, Gemini,
-// OpenCode, JetBrains and the hook / statusline scripts. Every file is byte for byte what the Rust
-// kernel writes (aidog_core sync_settings / hooks / statusline / gateway::{codex,pi}, aidog_mcp).
+// OpenCode, JetBrains and the hook / statusline scripts. Every file is byte for byte what 0.1.22
+// writes.
 package extconf
 
 import (

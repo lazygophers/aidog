@@ -1,7 +1,6 @@
 package proxy
 
 // Header capture, redaction, client detection and outbound headers.
-// Port of Rust aidog_core/src/gateway/proxy/{headers,client_detect}.rs.
 
 import (
 	"crypto/rand"
@@ -159,7 +158,6 @@ func firstRunes(s string, n int) string {
 	return string([]rune(s)[:n])
 }
 
-// Same as Rust USER_AGENT_MAX_CHARS.
 const userAgentMax = 512
 
 func detectClient(ua string) string {

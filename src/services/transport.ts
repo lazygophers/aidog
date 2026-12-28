@@ -13,12 +13,12 @@
 // 两条路的签名严格对齐，调用方（`services/api/*.ts`）只换 import 路径，代码一行不改：
 //
 // - `invoke<T>(cmd, args)` → `Promise<T>`；失败时 reject 的值两条路一致
-//   （Tauri 是 Rust `Err(e)` 的 JSON，HTTP 是非 2xx 响应的 JSON body，
-//   由 `aidog_core::http_command` 保证是同一个值）。
+//   （Tauri 是后端错误的 JSON，HTTP 是非 2xx 响应的 JSON body，
+//   由后端保证是同一个值）。
 // - `listen<T>(event, handler)` → `Promise<UnlistenFn>`。
 //
 // 参数键名两条路也一致：Tauri v2 按 lowerCamelCase 取参，内核的 HTTP 形态
-// （`http_command.rs::extract_arg`）先按 camelCase 取、取不到再按 snake_case 取，
+// 先按 camelCase 取、取不到再按 snake_case 取，
 // 所以前端发什么都不用改。
 
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
@@ -29,7 +29,7 @@ export type { UnlistenFn };
 /** 事件回调签名（与 `@tauri-apps/api/event` 的 `EventCallback<T>` 对齐）。 */
 export type EventCallback<T> = (event: TauriEvent<T>) => void;
 
-/** 管理接口 RPC 前缀，与代理端口 `/api/rpc/{*cmd}` 路由一致（`aidog_rpc::management_router`）。 */
+/** 管理接口 RPC 前缀，与代理端口 `/api/rpc/{*cmd}` 路由一致。 */
 const RPC_PREFIX = "/api/rpc/";
 
 /** 管理接口 SSE 端点（代理端口 `/api/events`）。 */
@@ -45,7 +45,7 @@ export function isTauri(): boolean {
 }
 
 /**
- * 未授权时管理面 reject 的值（代理端口 `management.rs`）。
+ * 未授权时管理面 reject 的值（代理端口管理接口）。
  *
  * 配了访问令牌但请求没带对 Bearer 时，`invoke` 抛的就是这个字符串。判断方式：
  * `e === RPC_UNAUTHORIZED`。
@@ -59,7 +59,7 @@ async function httpInvoke<T>(cmd: string, args?: Record<string, unknown>): Promi
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(args ?? {}),
   });
-  // 无返回值的命令（Rust `()`）body 是 "null"；空 body 也按 null 处理。
+  // 无返回值的命令body 是 "null"；空 body 也按 null 处理。
   const text = await res.text();
   let data: unknown = null;
   if (text.length > 0) {
@@ -93,7 +93,7 @@ export function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<
 // ─── SSE 事件（浏览器形态） ──────────────────────────────────
 // 整个 JS 上下文共用一条 `/api/events` 连接，按事件名 `addEventListener` 扇出。
 // 这与 Tauri 侧的语义一致：内核把 `emit(name, payload)` 原样广播成 SSE 具名事件
-// （`aidog_rpc`），data 就是 payload 的 JSON 原文。
+// ，data 就是 payload 的 JSON 原文。
 
 let eventSource: EventSource | null = null;
 
@@ -143,9 +143,9 @@ export function listen<T>(event: string, handler: EventCallback<T>): Promise<Unl
 }
 
 // ─── 统一 WS 事件通道（2026-11-21 日志统计-会话列表 票） ─────────────────
-// 端点 = 代理端口管理面 `GET /api/ws`（闸门与 /api/rpc、/api/events 同层，aidog_rpc::ws）。
+// 端点 = 代理端口管理面 `GET /api/ws`（闸门与 /api/rpc、/api/events 同层）。
 // 协议：连上后发 {"subscribe":"<topic>"}，服务端按 topic 推 {"topic","data"}。
-// topic = aidog_ctx 事件名：桌面版 emit 同进 Tauri 事件总线（topic 即事件名，listen 直收）；
+// topic = 后端事件名：桌面版 emit 同进 Tauri 事件总线（topic 即事件名，listen 直收）；
 // 浏览器版走本 WS 客户端（断线 3s 退避重连）。订阅方按 status 决定降级（"down" 不画流图）。
 
 /** 管理接口 WS 端点（代理端口 `/api/ws`）。 */
@@ -158,7 +158,7 @@ export type WsStatus = "connecting" | "open" | "down";
 const WS_RECONNECT_MS = 3000;
 
 /**
- * 订阅统一 WS 通道的一个 topic。桌面版 topic 即事件名（`aidog_ctx::emit` 同时进
+ * 订阅统一 WS 通道的一个 topic。桌面版 topic 即事件名（后端 emit 同时进
  * Tauri 事件总线），浏览器版连 `/api/ws` 断线自动重连。返回退订函数（同步）。
  */
 export function subscribeTopic<T>(

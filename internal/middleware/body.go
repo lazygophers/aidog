@@ -1,7 +1,7 @@
 package middleware
 
 // Rules on a same-protocol body, which is forwarded as it is: the text slots of each wire
-// protocol are rewritten in place (Rust proxy/middleware_body.rs).
+// protocol are rewritten in place.
 
 import (
 	"log/slog"

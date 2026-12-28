@@ -22,7 +22,7 @@ func parseDoctype(s string) (n *Node, quirks bool) {
 		space = len(s)
 	}
 	n.Data = s[:space]
-	// html5ever 的分词器先把名字转小写，再比较（data.rs doctype_error_and_quirks）。
+	// html5ever 的分词器先把名字转小写，再比较（doctype_error_and_quirks）。
 	if !strings.EqualFold(n.Data, "html") {
 		quirks = true
 	}
@@ -103,7 +103,7 @@ func parseDoctype(s string) (n *Node, quirks bool) {
 	return n, quirks
 }
 
-// 列表与 html5ever data.rs QUIRKY_PUBLIC_PREFIXES / QUIRKY_PUBLIC_MATCHES 一致
+// 列表与 html5ever QUIRKY_PUBLIC_PREFIXES / QUIRKY_PUBLIC_MATCHES 一致
 // （去掉 x/net 多出的 silmaril 项，改正 "-/w3c/" 拼写）。
 //
 // quirkyIDs is a list of public doctype identifiers that cause a document

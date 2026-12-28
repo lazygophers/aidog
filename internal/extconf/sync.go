@@ -1,6 +1,6 @@
 package extconf
 
-// do_sync_group_settings and the commands around it (sync_settings.rs, hooks.rs).
+// Group settings sync and the commands around it.
 
 import (
 	"encoding/json"
@@ -19,7 +19,7 @@ import (
 	"github.com/lazygophers/aidog/internal/router"
 )
 
-// Rust lets concurrent syncs race; serialising them writes the same files without half states.
+// Concurrent syncs are serialised: they write the same files without half states.
 var syncMu sync.Mutex
 
 // ossPreset is the bundled default configuration without its display name.

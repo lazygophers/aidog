@@ -130,7 +130,7 @@ func (f *Framer) ignore(chunk []byte) error {
 	return nil
 }
 
-// Events decodes a module's parse_sse answer: an array of Rust ChatStreamEvent values.
+// Events decodes a module's parse_sse answer: an array of chat stream events.
 func Events(v any) ([]convert.Event, error) {
 	list, ok := v.([]any)
 	if !ok {

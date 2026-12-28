@@ -64,7 +64,7 @@ func storedApplies(s string) AppliesTo {
 	return a
 }
 
-// dbErr words a database error as Rust's tokio_rusqlite does.
+// dbErr words a database error in the form 0.1.22 uses.
 func dbErr(err error) error {
 	msg := err.Error()
 	if errors.Is(err, sql.ErrNoRows) {
@@ -98,7 +98,7 @@ func List(d *db.DB) ([]Rule, error) {
 	return out, rows.Err()
 }
 
-// changed drops the loaded rules after a write (Rust engine.reload).
+// changed drops the loaded rules after a write.
 func changed(d *db.DB) { middleware.InvalidateRules(d) }
 
 func Create(d *db.DB, in Input) (Rule, error) {

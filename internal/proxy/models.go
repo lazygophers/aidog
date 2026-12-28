@@ -2,7 +2,6 @@ package proxy
 
 // Model discovery: GET /models and /v1/models answer the group's models (or the official
 // default list) in the protocol of the path, without asking an upstream.
-// Port of Rust gateway/proxy/passthrough.rs::{handle_models_list, group_model_ids, build_models_json}.
 
 import (
 	"database/sql"

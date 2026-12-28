@@ -87,7 +87,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst, home := testDB(t)
-	// Rust does not create $CODEX_HOME: the import fails without it.
+	// $CODEX_HOME is not created: the import fails without it.
 	put(t, filepath.Join(home, ".codex", "config.toml"), "old")
 	put(t, filepath.Join(home, ".claude", "settings.json"), "{\"old\":1}")
 	preview, err := PreviewFile(dst, path)

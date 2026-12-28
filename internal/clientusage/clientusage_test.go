@@ -281,7 +281,7 @@ func TestIncrementalTruncateAndRetention(t *testing.T) {
 	e.refresh("append", func() bool { return e.calls("") == 2 })
 	e.write(".claude/projects/p/a.jsonl", assistant("m3", "s2", "m", "2026-11-19T10:00:00Z", 9, 9))
 	// consent_set also starts the live watcher, which may pick the rewrite up before AlignOnce does
-	// (Rust does not serialise the two either): either path must end with only the new session.
+	// (the two are not serialised): either path must end with only the new session.
 	clientusage.AlignOnce(e.d)
 	eventually(t, "rewrite imported", func() bool {
 		l, _ := e.get("client_usage_sessions", all).([]any)

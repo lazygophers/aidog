@@ -1,6 +1,6 @@
 package db
 
-// stats_agg_hourly writes. Port of Rust aidog_stats/src/stats_agg.rs::upsert_stats_agg.
+// stats_agg_hourly writes.
 
 import (
 	"database/sql"
@@ -17,7 +17,7 @@ func AutoFromMap(d *DB) (map[string]int64, error) {
 	out := map[string]int64{}
 	rows, err := d.Platform.Read.Query(`SELECT group_key, CAST(auto_from_platform AS INTEGER) FROM "group" WHERE auto_from_platform != '' AND deleted_at = 0`)
 	if err != nil {
-		return out, nil // as Rust: no table means no mapping
+		return out, nil // no table means no mapping
 	}
 	defer rows.Close()
 	for rows.Next() {

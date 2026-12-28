@@ -34,7 +34,7 @@ export function buildCodexCommand(groupKey: string): string {
   ].join(" ");
 }
 
-/** aidog 为分组生成的 pi provider id 前缀。与 Rust `gateway::pi::PROVIDER_PREFIX` 一致。 */
+/** aidog 为分组生成的 pi provider id 前缀。与后端一致。 */
 export const PI_PROVIDER_PREFIX = "aidog-";
 
 /**
@@ -42,7 +42,7 @@ export const PI_PROVIDER_PREFIX = "aidog-";
  * 沿用会话原分组路由：`--settings "$HOME"/.aidog/settings.<group>.json`（与
  * [`buildClaudeCommand`] 同一 settings 链路）。分组空 = 不带 `--settings`。
  * session_id 与分组名都过 [`shellSquote`]，杜绝命令注入；家目录前缀留在单引号外，
- * 否则 `~` 不展开（Rust 侧 `proxy_cmd/session_cmd.rs::build_resume_command` 改传绝对路径）。
+ * 否则 `~` 不展开（后端生成的恢复命令改传绝对路径）。
  */
 export function buildResumeCommand(sessionId: string, groupKey: string): string {
   const parts = ["claude", "--resume", shellSquote(sessionId)];

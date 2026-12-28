@@ -1,6 +1,6 @@
 package plugin
 
-// Fetching a platform's model list (Rust platform_cmd/model_fetch.rs).
+// Fetching a platform's model list.
 
 import (
 	"errors"
@@ -121,7 +121,7 @@ func (m *Manager) FetchModels(protocol, baseURL, apiKey string, platformExtra *s
 		router.Setting(m.d, "proxy", "logging", &settings)
 		proxylog.WriteRequestLog(m.d, proxylog.Log{
 			ID: requestID, GroupKey: "[fetch-models]", SourceProtocol: "fetch-models",
-			// Rust writes the lower-cased variant name.
+			// The variant name is written lower-cased.
 			TargetProtocol: strings.ReplaceAll(protocol, "_", ""),
 			RequestHeaders: `{"source":"fetch-models"}`, UpstreamRequestHeaders: string(encodeJSON(logged)),
 			ResponseBody: body, RequestURL: "/fetch-models", UpstreamRequestURL: redactURL(target),
@@ -135,7 +135,7 @@ func (m *Manager) FetchModels(protocol, baseURL, apiKey string, platformExtra *s
 		return nil, err
 	}
 	follow := *client
-	follow.CheckRedirect = nil // unlike downloads, Rust's model list client follows redirects
+	follow.CheckRedirect = nil // unlike downloads, the model list client follows redirects
 	req, err := http.NewRequest(http.MethodGet, target, nil)
 	var resp *http.Response
 	if err == nil {
@@ -228,7 +228,7 @@ func checkRefreshIDs(models []string) error {
 // RefreshModels refetches the model list of an installed plugin platform into its mirror rows.
 func (m *Manager) RefreshModels(code string) ([]string, error) {
 	other := func(err error) ([]string, error) { return nil, fetchError(0, err.Error()) }
-	// Rust checks the active entry (enabled packages only) before the disabled list, so a disabled
+	// The active entry (enabled packages only) is checked before the disabled list, so a disabled
 	// platform also reads as not installed.
 	active, err := column[string](m.d.Main.Read, "SELECT p.id FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND p.enabled = 1 AND e.code = ?", code)
 	if err != nil {

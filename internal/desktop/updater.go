@@ -58,7 +58,7 @@ type UpdateInfo struct {
 	RawJSON        map[string]any `json:"rawJson"`
 }
 
-// The system proxy applies, as reqwest's system-proxy feature did for the Tauri updater.
+// The system proxy applies.
 var updateClient = &http.Client{Timeout: 30 * time.Minute, Transport: netproxy.Transport()}
 
 func get(url string) (*http.Response, error) {

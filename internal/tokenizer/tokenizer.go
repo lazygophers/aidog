@@ -1,4 +1,4 @@
-// Package tokenizer counts tokens the way Rust's proxy/tokenizer.rs does: tiktoken for OpenAI and
+// Package tokenizer counts tokens: tiktoken for OpenAI and
 // unknown models, the bundled Hugging Face vocabularies for GLM and Qwen.
 package tokenizer
 
@@ -56,7 +56,7 @@ func Count(text, model string) int {
 }
 
 // Estimate counts the input tokens of a request body: every string value under system, messages and
-// tools, in that order, at least 1 (count_tokens.rs::estimate_input_tokens).
+// tools, in that order, at least 1.
 func Estimate(body []byte, model string) int64 {
 	var top struct{ System, Messages, Tools json.RawMessage }
 	var keys map[string]json.RawMessage

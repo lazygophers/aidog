@@ -1,7 +1,7 @@
 package adapter
 
 // DeepSeek sometimes writes its tool calls as DSML markup inside the text; they are turned back
-// into tool_use blocks (dsml.rs).
+// into tool_use blocks.
 
 import (
 	"fmt"

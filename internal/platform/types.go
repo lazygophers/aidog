@@ -1,6 +1,6 @@
 package platform
 
-// The command payloads, field for field as Rust aidog_db/src/models.
+// The command payloads.
 
 import (
 	"errors"

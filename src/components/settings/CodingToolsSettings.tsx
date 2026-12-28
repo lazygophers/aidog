@@ -32,7 +32,7 @@ import { AgentUpdateSection } from "./AgentUpdateSection";
 import { StDialogMenu, StNote, StPageHead, StRow, StSec, StSeg, StField, StTag } from "./st";
 import { isImeComposing } from "../../utils/ime";
 
-// 内置·日期格式改写防检测 规则名（与 schema.rs builtin_rule_specs 一致）。
+// 内置·日期格式改写防检测 规则名（与后端内置规则定义一致）。
 // 该开关镜像 middleware_rule.enabled，不写 coding_tools_settings。
 const DATE_REWRITE_RULE_NAME = "内置·日期格式改写防检测";
 

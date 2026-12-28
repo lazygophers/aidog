@@ -1,5 +1,5 @@
 // Package importexport is the .aidogx export / import and the cc-switch and sub2api imports
-// (Rust gateway/import_export).
+// imports.
 package importexport
 
 import (
@@ -70,7 +70,7 @@ type skillEntry struct {
 	Agents []agentState `json:"agents"`
 }
 
-// payload is the plaintext document; field order is the order Rust re-serializes.
+// payload is the plaintext document; field order is the order it is re-serialized in.
 type payload struct {
 	Manifest                Manifest          `json:"manifest"`
 	Platform                []json.RawMessage `json:"platform"`
@@ -177,7 +177,7 @@ func parsePayload(plain []byte) (*payload, error) {
 }
 
 // checkFileNames refuses profile / group names that would leave their config directory once
-// joined into a file path (Rust does not check; a crafted file could write anywhere).
+// joined into a file path (a crafted file could otherwise write anywhere).
 func checkFileNames(p *payload) error {
 	check := func(kind string, list []namedText) error {
 		for _, t := range list {
@@ -250,7 +250,7 @@ func decrypt(file []byte) ([]byte, error) {
 	return bytes.Clone(plain), nil
 }
 
-// ioErr words a file error as Rust's io::Error does.
+// ioErr words a file error in the "<message> (os error N)" form of 0.1.22.
 func ioErr(err error) error {
 	var errno syscall.Errno
 	if errors.As(err, &errno) {

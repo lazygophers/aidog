@@ -1,6 +1,5 @@
 // Package router picks the platform and model of every upstream call, and keeps the health
-// state those picks depend on. Port of Rust aidog_core/src/gateway/{router,scheduling,
-// quota_window,rate_limit,peak,time_windows} and proxy/{attempt_plan,failure_verdict}.rs.
+// state those picks depend on.
 package router
 
 import (
@@ -95,7 +94,7 @@ type Platform struct {
 	Priority, Weight, Level int
 
 	// Code is the stored platform_type when it is outside the wire vocabulary (Type is then
-	// "unknown", as Rust Protocol::Unknown); Plugin is set when a plugin lets it serve this request.
+	// "unknown"); Plugin is set when a plugin lets it serve this request.
 	Code   string
 	Plugin any
 }
@@ -249,7 +248,7 @@ const (
 	reasonRetryLimit      = "retry-limit"
 )
 
-// Failure kinds of a route selection, as Rust's RouteFailReason::wire_str.
+// Failure kinds of a route selection, as their wire strings.
 const (
 	FailUnknownProtocol   = "unknown_protocol"
 	FailPeakDisabled      = "peak_disabled"
@@ -305,8 +304,7 @@ func (m Models) ChatValues() []string {
 	return out
 }
 
-// ModelConfigs are the platform models followed by the models of each enabled time rule
-// (time_windows.rs::model_configs).
+// ModelConfigs are the platform models followed by the models of each enabled time rule.
 func ModelConfigs(def Models, extra string) []Models {
 	out := []Models{def}
 	var x struct {

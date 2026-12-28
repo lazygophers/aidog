@@ -1,6 +1,6 @@
 package desktop
 
-// Generated once from Rust aidog_i18n/src/lib.rs (t_en .. t_es); only the four shell notifications.
+// Only the four shell notifications.
 var messages = map[string]map[string]string{
 	"zh-Hans": {
 		"ProxyStartPortInUse": "端口 {{port}} 被占用，代理未启动",

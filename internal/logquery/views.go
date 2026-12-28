@@ -1,6 +1,6 @@
 package logquery
 
-// Breakdowns of one platform or group. Port of Rust aidog_stats/src/usage_stats.rs.
+// Breakdowns of one platform or group.
 
 import (
 	"database/sql"

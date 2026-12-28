@@ -1,6 +1,6 @@
 package clientusage
 
-// Writes of client_usage.db (Rust aidog_db::client_usage).
+// Writes of client_usage.db.
 
 import (
 	"database/sql"

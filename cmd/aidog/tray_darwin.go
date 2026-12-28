@@ -9,7 +9,7 @@ import (
 	"github.com/lazygophers/aidog/internal/rest4"
 )
 
-// The Dock icon set while running (dock_icon.rs; the light and dark images are the same file).
+// The Dock icon set while running (the light and dark images are the same file).
 //
 //go:embed dock.png
 var dockIcon []byte

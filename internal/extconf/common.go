@@ -28,8 +28,8 @@ func writeFile(p, content string) error { return os.WriteFile(p, []byte(content)
 // readOr is read_to_string(..).unwrap_or_default().
 func readOr(p string) string { b, _ := os.ReadFile(p); return string(b) }
 
-// atomicWrite writes a sibling temp file, restores the mode bits and renames it over path
-// (ai_tools_cmd/profile.rs::atomic_write). A zero mode leaves the default one.
+// atomicWrite writes a sibling temp file, restores the mode bits and renames it over path.
+// A zero mode leaves the default one.
 func atomicWrite(path, content string, mode fs.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o777); err != nil {
@@ -78,7 +78,7 @@ func setSetting(d *db.DB, scope, key string, v any) error {
 func ProxyPort(d *db.DB) (int, error) { return proxyPort(d) }
 
 // GetSetting and PutSetting keep the key order of the stored JSON.
-func GetSetting(d *db.DB, scope, key string) (any, bool)   { return setting(d, scope, key) }
+func GetSetting(d *db.DB, scope, key string) (any, bool)  { return setting(d, scope, key) }
 func PutSetting(d *db.DB, scope, key string, v any) error { return setSetting(d, scope, key, v) }
 
 // proxyPort is load_proxy_settings().port.

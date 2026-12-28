@@ -8,7 +8,7 @@ import (
 )
 
 // PeakFor is the platform's peak windows: its own, else the preset's, with the holiday
-// calendar filled in (peak.rs::peak_for).
+// calendar filled in.
 func PeakFor(d *db.DB, platformType, extra string) []Window {
 	var x struct {
 		Peak     []Window `json:"peak"`

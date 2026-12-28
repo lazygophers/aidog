@@ -16,7 +16,7 @@ import { Ico } from "../components/stats/insight";
 
 type UpdateState = "idle" | "checking" | "uptodate" | "error";
 
-/** CLI 名 → i18n key + 兜底展示名。后端 `cli_env::TOOLS` 是名字的真值源。 */
+/** CLI 名 → i18n key + 兜底展示名。后端工具清单是名字的真值源。 */
 const CLI_TOOL_LABELS: Record<CliTool, { key: string; fallback: string }> = {
   claude: { key: "about.localEnv.claudeCode", fallback: "Claude Code" },
   codex: { key: "about.localEnv.codex", fallback: "Codex CLI" },

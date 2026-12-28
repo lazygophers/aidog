@@ -18,7 +18,7 @@ export const ENDPOINT_PROTOCOLS: { value: Protocol; label: string }[] = [
 ];
 
 /** 客户端模拟选项已迁移到 JSON 派生层（见 defaults.ts::buildClientTypesFromPresets）。
- *  出站定义真值源 Rust `client_types_const.rs`（`get_client_types_json`），显示名/分组来自词表
+ *  出站定义真值源在后端（`get_client_types_json`），显示名/分组来自词表
  *  `get_client_vocab` + `flow.client.*`，禁直读 github / 文件系统。
  *  旧模块级 CLIENT_TYPES 常量已删除（见 prd `07-10-client-types-json-sync`）。 */
 
@@ -39,8 +39,8 @@ export const PROTOCOL_LABELS: Partial<Record<Protocol, string>> = {
 
 /** 厂商直连平台（官方端点固定）端点锁死集合：禁改协议端点，编辑表单只读展示，
  *  保存时后端强制重置为内置 preset 端点。
- *  跨层对称：Rust `Protocol::endpoints_locked()`（gateway/models/protocol.rs）为唯一真值，
- *  本集合必须与其 matches! 分支一致，禁单侧改。 MiniMax 家族支持用户配置端点。 */
+ *  跨层对称：后端为唯一真值，
+ *  本集合必须与后端清单一致，禁单侧改。 MiniMax 家族支持用户配置端点。 */
 export const ENDPOINTS_LOCKED_PROTOCOLS: ReadonlySet<Protocol> = new Set<Protocol>([
   "mock",
   "glm", "glm_coding", "glm_en", "glm_coding_en", "kimi", "kimi_en", "kimi_coding",

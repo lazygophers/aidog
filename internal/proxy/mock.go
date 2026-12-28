@@ -1,7 +1,6 @@
 package proxy
 
-// The mock platform answers locally from its configuration and the request's overrides. Port of
-// Rust gateway/proxy/mock.rs and aidog_adapter/src/protocols/mock.
+// The mock platform answers locally from its configuration and the request's overrides.
 
 import (
 	"encoding/json"

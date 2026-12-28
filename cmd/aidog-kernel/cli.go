@@ -1,6 +1,6 @@
 package main
 
-// Command line and single-instance lock, as Rust aidog_kernel/src/main.rs.
+// Command line and single-instance lock.
 
 import (
 	"fmt"

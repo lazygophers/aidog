@@ -1,7 +1,6 @@
 package logquery
 
 // Retention: the cleanup chain, its schedule, the settings and the one-time statistic repairs.
-// Port of Rust proxy_cmd/proxy_log.rs, aidog_db/src/maintenance.rs and aidog_stats/src/stats_agg.rs.
 
 import (
 	"context"
@@ -167,7 +166,7 @@ func cleanupClientUsage(d *db.DB, n uint32) error {
 }
 
 // RunRetention applies every retention rule; a failing step is logged and the rest still run.
-// BeforeRetention runs first in every cleanup pass; the shell sets it to the plugin old-version cleanup (Rust run_retention_cleanup).
+// BeforeRetention runs first in every cleanup pass; the shell sets it to the plugin old-version cleanup.
 var BeforeRetention func()
 
 func RunRetention(d *db.DB, s LogSettings) {

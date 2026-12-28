@@ -1,6 +1,6 @@
 package mgmt
 
-// Secrets are write-only over HTTP (Rust aidog_rpc/src/secret_fields.rs): reads mask them,
+// Secrets are write-only over HTTP: reads mask them,
 // writes that send the mask back keep the stored value.
 
 import (

@@ -32,7 +32,7 @@ func encodeJSON(v any) []byte {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
 }
 
-// osErr words a file system error as Rust's std::io::Error does.
+// osErr words a file system error in the "<message> (os error N)" form of 0.1.22.
 func osErr(err error) error {
 	var e syscall.Errno
 	if !errors.As(err, &e) {

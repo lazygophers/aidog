@@ -1,5 +1,5 @@
 // Package clientusage reads the local session files of coding clients into client_usage.db,
-// mirroring Rust client_usage_cmd. The consent switch is the only gate: off means no file is read.
+// The consent switch is the only gate: off means no file is read.
 package clientusage
 
 import (

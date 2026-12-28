@@ -1,7 +1,7 @@
 package middleware
 
 // Reversible masking: originals become placeholders on the way out, are stored in redaction.db
-// and put back into the answer of the same request (Rust reversible.rs, middleware_body.rs).
+// and put back into the answer of the same request.
 
 import (
 	"log/slog"

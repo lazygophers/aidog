@@ -337,7 +337,7 @@ func TestPassthroughPlatformRelays(t *testing.T) {
 	}
 }
 
-// Messages observed from the frozen Rust kernel (serde_json) for the same bodies.
+// Messages observed from 0.1.22 (serde_json) for the same bodies.
 func TestSerdeErrorWording(t *testing.T) {
 	for raw, want := range map[string]string{
 		"{nope":     "key must be a string at line 1 column 2",

@@ -1,7 +1,7 @@
 package convert_test
 
-// testdata/golden.json is what Rust aidog_protocol produces for testdata/input.json: the JSON literals
-// of the Rust converter tests plus hand-written cases.
+// testdata/golden.json is the expected output for testdata/input.json, recorded from 0.1.22: converter
+// test literals plus hand-written cases.
 
 import (
 	"encoding/json"
@@ -37,7 +37,7 @@ func canon(v any) any {
 	case map[string]any:
 		m := map[string]any{}
 		for k, e := range x {
-			// Rust orders the closing frames of several tool calls by HashMap iteration.
+			// The order of the closing frames of several tool calls is not fixed in the recorded output.
 			if k == "created_at" || k == "sequence_number" && x["type"] == "response.function_call_arguments.done" {
 				e = nil
 			}
@@ -62,7 +62,7 @@ func canon(v any) any {
 				return map[string]any{"json": canon(inner)}
 			}
 		}
-		// Inputs inlined into a completions prompt keep the client's key order in Rust.
+		// Inputs inlined into a completions prompt keep the client's key order.
 		if strings.Contains(x, "[tool_use ") {
 			x = toolInput.ReplaceAllStringFunc(x, func(s string) string {
 				d := json.NewDecoder(strings.NewReader(s))
@@ -196,7 +196,7 @@ func TestRequestsMatchRust(t *testing.T) {
 			if err != nil || r == nil {
 				continue
 			}
-			// Intended difference (toolchoice_test.go): Rust rejects the nameless anthropic modes.
+			// Intended difference (toolchoice_test.go): 0.1.22 rejects the nameless anthropic modes.
 			if src == convert.Anthropic && namelessToolChoice(v) && want.Values[i]["req:"+src] == nil {
 				continue
 			}

@@ -35,7 +35,7 @@ func anys[T any](l []T) []any {
 	return out
 }
 
-// Gates reports every budget gate with this month's spend (Rust budget_states).
+// Gates reports every budget gate with this month's spend.
 func Gates(d *db.DB, f func(id int64, name string, budget, spent float64)) {
 	rules, _ := readRules(d)
 	for _, r := range rules {

@@ -1,6 +1,6 @@
 package aitools
 
-// Skills: the npx "skills" CLI and the lock file it keeps (Rust aidog_skills).
+// Skills: the npx "skills" CLI and the lock file it keeps.
 
 import (
 	"encoding/json"
@@ -575,7 +575,7 @@ var (
 	findURL  = regexp.MustCompile(`https://skills\.sh/[^\s\p{Z}]+`)
 )
 
-// SkillsBrowseCatalog is empty: the Rust kernel has no catalog to read either.
+// SkillsBrowseCatalog is empty: there is no catalog to read.
 func SkillsBrowseCatalog() []CatalogEntry { return []CatalogEntry{} }
 
 func SkillsSearch(d *db.DB, keyword string) []CatalogEntry {

@@ -396,7 +396,7 @@ func (f *filtered) retry(at int64) {
 	}
 }
 
-// filter runs every exclusion rule in Rust's order. slotModel "" skips the slot switches.
+// filter runs every exclusion rule in a fixed order. slotModel "" skips the slot switches.
 func (sel *selection) filter(members []*member, model, slotModel string, gate []string) filtered {
 	f := filtered{counts: map[string]int{}}
 	s, now := sel.s, sel.now
@@ -846,7 +846,7 @@ func (sel *selection) why(members []*member, f *filtered) *Fail {
 	return &Fail{Reason: FailNoAvailable}
 }
 
-// openEnded mirrors Rust's QUOTA_OPEN_ENDED_UNTIL_MS: a cooldown with no known reset.
+// openEnded marks a cooldown with no known reset.
 const openEnded = int64(4102444800000)
 
 func (sel *selection) quotaFail(ms []rejected) *Fail {

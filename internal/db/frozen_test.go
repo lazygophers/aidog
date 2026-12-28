@@ -9,7 +9,7 @@ import (
 )
 
 // Samples written by the frozen v0.1.22 kernel (testdata/frozen-v0.1.22/README.md).
-// redaction.db is always SQLCipher defaults (page 4096, HMAC on): Rust opens it with PRAGMA key only.
+// redaction.db is always SQLCipher defaults (page 4096, HMAC on): 0.1.22 opens it with PRAGMA key only.
 type dbHandle struct{ *sql.DB }
 
 var frozenDBs = []string{"aidog.db", "platform.db", "log.db", "client_usage.db", "redaction.db"}

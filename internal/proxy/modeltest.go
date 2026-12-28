@@ -1,7 +1,6 @@
 package proxy
 
 // model_test and image_test: one request to one platform, recorded in request_log (kind "test").
-// Port of Rust aidog_core ai_tools_cmd/model_test.rs.
 
 import (
 	"context"
@@ -68,7 +67,7 @@ func verifyTestResponse(text string, expected *string) bool {
 	return want != "" && strings.Contains(norm(text), want)
 }
 
-// truncateText cuts at max bytes, backing up to a character boundary (Rust panics inside one).
+// truncateText cuts at max bytes, backing up to a character boundary.
 func truncateText(s string, max int) string {
 	if len(s) <= max {
 		return s

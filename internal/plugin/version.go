@@ -1,6 +1,5 @@
 // Package plugin is the plugin system: package parsing and signatures, installation, the built-in
-// packages, the plugin market, and the script and WASM runtimes. Port of Rust aidog_plugin,
-// aidog_core::plugin_cmd and aidog_db::plugin_pkg.
+// packages, the plugin market, and the script and WASM runtimes.
 package plugin
 
 import (
@@ -36,7 +35,7 @@ func ParseVersion(text string) (v Version, err error) {
 	return v, nil
 }
 
-// parseUint is Rust's u64 parse, which also takes a leading "+".
+// parseUint parses a u64, which also takes a leading "+".
 func parseUint(s string) (uint64, error) {
 	return strconv.ParseUint(strings.TrimPrefix(s, "+"), 10, 64)
 }

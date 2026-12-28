@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-// lockFile takes the exclusive lock Rust's File::lock takes; closing f releases it.
+// lockFile takes the exclusive file lock; closing f releases it.
 func lockFile(f *os.File) error { return syscall.Flock(int(f.Fd()), syscall.LOCK_EX) }
 
 func syncDir(path string) error {

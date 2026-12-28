@@ -1,8 +1,8 @@
 package db
 
-// Master key and enc1: column encryption, mirroring Rust aidog_db/src/crypt.rs.
+// Master key and enc1: column encryption, compatible with data written by 0.1.22.
 //
-// Key lookup order (Rust resolve_master_key / resolve_master_key_from):
+// Key lookup order:
 //
 //	step | source                                          | Go here
 //	-----+-------------------------------------------------+-----------------------------------------

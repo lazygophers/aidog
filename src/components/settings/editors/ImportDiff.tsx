@@ -42,7 +42,7 @@ function collectLeafPaths(node: DiffNode, out: string[]): void {
 /**
  * Read the aidog-managed dot-path set from the aidog internal DB
  * (command `get_managed_paths` → `setting` table scope=`claude_default_group`/
- * key=`managed_paths`, written by the Rust side `write_default_claude_settings`).
+ * key=`managed_paths`, written by the backend).
  * These are the exact leaf paths aidog's default group injected into
  * ~/.claude/settings.json (env routing vars, statusLine, hooks, aidog's own
  * enabledPlugins/mcpServers entries, …). The import diff excludes these so only
@@ -64,7 +64,7 @@ export async function readManagedPaths(): Promise<Set<string>> {
 }
 
 /**
- * Mirror of the Rust `collect_leaf_paths`: walk a value and push the dot-path of
+ * Mirrors the backend leaf-path collection: walk a value and push the dot-path of
  * every leaf (scalar / array / null), skipping `_aidog_` keys. Used to compare a
  * subtree's full leaf set against the managed set so one-level diff nodes
  * (`hooks.Stop`, `extraKnownMarketplaces.x`) whose *entire* subtree is
@@ -86,7 +86,7 @@ function collectValueLeafPaths(value: any, prefix: string, out: string[]): void 
  * A one-level diff child at `path` is fully managed iff its incoming subtree is
  * non-empty and every leaf path under it is in `managed`. Returns false when the
  * subtree contains any user-added (non-managed) leaf, so such nodes stay in the
- * diff. Exactly matches the Rust leaf granularity (`env.X`, `hooks.Stop.0...`).
+ * diff. Exactly matches the backend leaf granularity (`env.X`, `hooks.Stop.0...`).
  */
 function isFullyManaged(incomingValue: any, path: string, managed: Set<string>): boolean {
   if (managed.size === 0) return false;
@@ -124,7 +124,7 @@ function isCcRuntimeIgnored(path: string): boolean {
 
 /**
  * Claude Code Global config 段（preset 顶层可选键）。同步时写入 `~/.claude.json`
- * （`sync_settings.rs::merge_claude_json`），是用户可见变更而非内部状态，
+ * ，是用户可见变更而非内部状态，
  * 推荐配置 diff 按段内子键照常对比（2026-11-10 用户报 copyOnSelect 变更不展示）。
  * 其余 `_aidog_*` 键（statusline / hooks 开关等草稿态）仍按内部键跳过。
  */
@@ -219,7 +219,7 @@ export function buildImportDiffTree(
  * 除 `_aidog_*` 内部键外全部对比；`_aidog_claude_json` 段写 ~/.claude.json 属
  * 用户可见变更，例外入树）。
  * 推荐配置里没有、当前配置里有的键（含 statusLine 等物化残留）照常列为
- * 「删除」项，由用户逐项决定——删除后 Rust sync 仍会按 `_aidog_*` 重新物化。
+ * 「删除」项，由用户逐项决定——删除后后端同步仍会按 `_aidog_*` 重新物化。
  */
 export function buildRecommendedDiffTree(
   current: Record<string, any>,

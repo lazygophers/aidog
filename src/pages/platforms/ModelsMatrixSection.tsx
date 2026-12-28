@@ -344,7 +344,7 @@ export function ModelsMatrixSection({
     />
   );
 
-  // 与 Rust `has_openai_family_endpoint` 同口径：endpoints 任一 OpenAI 系，或平台协议本身即 OpenAI 系
+  // 与后端同口径：endpoints 任一 OpenAI 系，或平台协议本身即 OpenAI 系
   const hasOpenAIEndpoint = isOpenAIFamilyProtocol(protocol)
     || endpoints.some((e) => isOpenAIFamilyProtocol(e.protocol));
 

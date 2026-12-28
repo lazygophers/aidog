@@ -1,7 +1,6 @@
 package db
 
-// aidog.db, mirroring Rust schema_early.rs::run_migrations_early, schema_late.rs::run_migrations_late
-// and the main-database part of schema.rs::init_tables_raw.
+// aidog.db.
 
 import (
 	"fmt"
@@ -76,7 +75,7 @@ func (d *DB) migrateMain(c, logc *mconn) (moved movedData, err error) {
 	for _, col := range []string{"max_input_tokens", "max_output_tokens", "context_window"} {
 		c.try("ALTER TABLE model_price ADD COLUMN " + col + " INTEGER")
 	}
-	// 20260727-13: Rust names the table "settings", so it never ran there. Run it once on the
+	// 20260727-13: 0.1.22 names the table "settings", so it never ran there. Run it once on the
 	// real table; a value the user has saved since under the new key wins.
 	c.runOnce("20260727-13", func() error {
 		return c.exec("UPDATE OR IGNORE setting SET key = 'coding_tools_settings' WHERE scope = 'global' AND key = 'cc_codex_settings'")
@@ -316,7 +315,7 @@ func translateMiddlewareRules(c *mconn) error {
 		ALTER TABLE middleware_rule ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;`); err != nil {
 		return err
 	}
-	// Already added by 20261111-01 above; Rust adds it again here and aborts the start.
+	// Already added by 20261111-01 above; adding it again would abort the start.
 	c.ensureColumn("middleware_rule", "user_modified", "INTEGER NOT NULL DEFAULT 0")
 	_, rows, err := c.query("SELECT id, rule_type, scope, scope_ref, match_type, pattern, action, config FROM middleware_rule")
 	if err != nil {

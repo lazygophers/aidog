@@ -1,7 +1,7 @@
 package tokenizer
 
 // Minimal Hugging Face BPE encoder for the two bundled tokenizer.json files (NFC, Split regex,
-// ByteLevel, BPE, added tokens). Vocabularies are copies of the Rust crate's assets, zstd packed.
+// ByteLevel, BPE, added tokens). Vocabularies are copies of the upstream tokenizer files, zstd packed.
 
 import (
 	"container/heap"

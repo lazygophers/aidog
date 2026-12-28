@@ -1,6 +1,6 @@
 package extconf
 
-// TOML as the Rust kernel reads and writes it: toml::Value (sorted keys) and to_string_pretty.
+// TOML as 0.1.22 reads and writes it: sorted keys and the pretty layout.
 
 import (
 	"encoding/json"
@@ -20,7 +20,7 @@ import (
 // datetimeKey is how toml::Value's datetime looks as a serde_json value.
 const datetimeKey = "$__toml_private_datetime"
 
-// parseTOML decodes a document into the JSON form the Rust kernel hands the frontend.
+// parseTOML decodes a document into the JSON form handed to the frontend.
 func parseTOML(s string) (*Object, error) {
 	var m map[string]any
 	if _, err := toml.Decode(s, &m); err != nil {
@@ -381,7 +381,7 @@ func tomlDocument(o *Object) (string, error) {
 	return b.String(), err
 }
 
-// TOMLString writes a string as the Rust toml crates do.
+// TOMLString writes a string with the quoting 0.1.22 uses.
 func TOMLString(s string) string { return tomlString(s) }
 
 // ParseTOML and TOMLDocument are toml::from_str and toml::to_string_pretty for other packages.

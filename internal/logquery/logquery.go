@@ -1,6 +1,5 @@
 // Package logquery serves the proxy_log / request_log / tool_log queries, the statistics built on
-// them and the retention cleanup. Port of Rust aidog_logs, aidog_stats and the matching commands
-// of aidog_core.
+// them and the retention cleanup.
 package logquery
 
 import (

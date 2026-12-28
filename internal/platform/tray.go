@@ -1,6 +1,6 @@
 package platform
 
-// Tray and popover settings and the data of the popover (tray_render.rs without the drawing).
+// Tray and popover settings and the data of the popover (no drawing).
 
 import (
 	"cmp"
@@ -460,7 +460,7 @@ func (c currency) balanceUSD(amount float64, ccy string) float64 {
 //go:embed tray_locales.json
 var trayLocales []byte
 
-// trayText returns the lookup of the app language (Rust Lang::from_locale, default en-US).
+// trayText returns the lookup of the app language (default en-US).
 func trayText(d *db.DB) func(string) string {
 	var s struct {
 		Locale string `json:"locale"`

@@ -1,7 +1,7 @@
 package plugin
 
-// The WASM runtime of plugin modules (Rust runtime.rs, on wazero). Modules get no imports, at
-// most one memory, and Rust's limits (decision of 2026-12-25): 16 MiB of memory, 10 ms per hook
+// The WASM runtime of plugin modules, on wazero. Modules get no imports, at
+// most one memory, and fixed limits: 16 MiB of memory, 10 ms per hook
 // call, 1 s per adapter call. The input and output size ceilings of the callers stay.
 
 import (
@@ -19,7 +19,7 @@ import (
 	"github.com/tetratelabs/wazero/experimental"
 )
 
-// Rust AdaptError; Error() is its Debug form, which reaches logs and command errors.
+// AdaptError; Error() is the Debug-style form of 0.1.22, which reaches logs and command errors.
 var (
 	errResourceLimit = errors.New("ResourceLimit")
 	errTimeout       = errors.New("Timeout")
@@ -35,7 +35,7 @@ func invalidModule(format string, a ...any) error {
 }
 func trap(err error) error { return &adaptError{"Trap", err.Error()} }
 
-// callAdmission serialises module calls, as Rust does.
+// callAdmission serialises module calls.
 var callAdmission = make(chan struct{}, 1)
 
 const (
@@ -44,8 +44,8 @@ const (
 	adapterCallTimeout = time.Second
 )
 
-// cappedMemory is a module's linear memory. Growing past memoryMax ends the call (Rust
-// trap_on_grow_failure); wazero's own page limit would only make memory.grow return -1.
+// cappedMemory is a module's linear memory. Growing past memoryMax ends the call;
+// wazero's own page limit would only make memory.grow return -1.
 type cappedMemory struct {
 	buf    []byte
 	denied bool
@@ -169,7 +169,7 @@ func (w *wasmRuntime) invokeBy(ctx context.Context, entry string, input []byte, 
 	ctx, cancel := context.WithTimeout(ctx, w.timeout)
 	defer cancel()
 	memoryOf := &cappedMemory{}
-	// failed words a call error: the deadline first, then a denied memory, as Rust.
+	// failed words a call error: the deadline first, then a denied memory.
 	failed := func(err error) error {
 		switch {
 		case ctx.Err() != nil:

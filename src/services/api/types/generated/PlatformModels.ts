@@ -4,7 +4,7 @@
  * 平台模型配置：9 个固定槽位（jev 为决策模型专用槽，见 jev-decision-proxy R2/R3；
  * embedding / rerank 为向量化 / 重排序专用槽，见 .scratch/embedding-槽位/spec.md；
  * image 为生图专用槽，见 .scratch/生图-模型类型/spec.md）。
- * embedding / rerank 路由读 `effective_models`（`candidates.rs` 现行为）；time_windows 档与 preset
+ * embedding / rerank 路由读 `effective_models`；time_windows 档与 preset
  * `models.peak` 档各自带完整 `PlatformModels`，两槽随命中的档整支替换。
  */
 export type PlatformModels = { default?: Array<string>, sonnet?: Array<string>, opus?: Array<string>, fable?: Array<string>, haiku?: Array<string>, gpt?: Array<string>, 

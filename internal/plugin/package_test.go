@@ -1,6 +1,6 @@
 package plugin
 
-// Rust aidog_plugin test_package.rs, test_signature.rs, test_runner.rs and version.rs.
+// Package parsing, signature, script runner and version tests.
 
 import (
 	"context"
@@ -358,7 +358,7 @@ func TestScript(t *testing.T) {
 	if code(err) != "host_timeout" {
 		t.Errorf("slow: %v", err)
 	}
-	// Rust stops a loop with an instruction budget; here the caller's context does (2026-12-22).
+	// A loop is stopped by the caller's context, not by an instruction budget (2026-12-22).
 	cancelled, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
 	if _, err := RunScript(cancelled, nil, "for (;;) {}", nil); code(err) != "wall_clock_timeout" {

@@ -1,5 +1,5 @@
 // Package kernel is the headless kernel's self-update: manifest, download, minisign check, atomic
-// replacement with rollback, drain and restart. Port of Rust aidog_kernel/src/update.rs.
+// replacement with rollback, drain and restart.
 //
 // Release contract: the desktop updater's Ed25519 key and latest.json; kernel assets sit under the
 // platform keys OS-ARCH-kernel. latest.json itself is unsigned, so the signature's trusted comment
@@ -175,7 +175,7 @@ func entry(m manifest) (pending, error) {
 	return p, nil
 }
 
-// The system proxy applies, as reqwest's system-proxy feature did for the Rust kernel.
+// The system proxy applies.
 var client = &http.Client{Timeout: 300 * time.Second, Transport: netproxy.Transport()}
 
 // fetch is a GET that fails on 4xx and 5xx.
@@ -358,7 +358,7 @@ func (u *Updater) replace(staged string) error {
 	}
 	_ = os.Remove(probe)
 	// The data directory may be on another filesystem: copy next to the binary, then rename.
-	// Frozen Rust leaves the staged file's 0644 on the new binary, which then cannot be started;
+	// 0.1.22 leaves the staged file's 0644 on the new binary, which then cannot be started;
 	// the replaced binary's mode is kept here (intended difference).
 	mode := fs.FileMode(0o755)
 	if info, err := os.Stat(exe); err == nil {

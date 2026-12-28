@@ -1,4 +1,4 @@
-// Code generated from the Rust serde structs of the command arguments; edit by hand after Rust is gone.
+// Field order of the command argument structs; edit by hand.
 
 package mgmt
 

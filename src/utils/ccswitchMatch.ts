@@ -1,8 +1,8 @@
 // cc-switch provider → aidog Platform 匹配回退链（纯函数）。
 //
-// **禁在 Rust 重复实现 preset 匹配**：preset 单一事实源是 domains/platforms
+// **禁在后端重复实现 preset 匹配**：preset 单一事实源是 domains/platforms
 // 的 buildProtocolsFromPresets + getDefaultEndpoints，此文件复用之（记忆
-// `aidog-add-platform-skill` 反直觉点 1）。后端 ccswitch.rs 只做原始数据
+// `aidog-add-platform-skill` 反直觉点 1）。后端只做原始数据
 // 读取 + DTO 透传。
 //
 // 回退链 4 步（prd「base_url → 平台匹配 + 回退链路设计」）：
@@ -120,7 +120,7 @@ function buildFallback(
       base_url: baseUrl,
       // 与 defaults/client-types.json `codex_tui` entry 对齐（simulation.user_agent = "codex-tui/0.38.0"）。
       // 此处属 ccswitch 协议检测启发式的默认值（请求格式协议的小常量例外类，spec frontend/derived-constants.md），
-      // 后端无对应 simulation 真值源（client-types.json 真值源由 Rust 内部消费，前端不感知）。
+      // 后端无对应 simulation 真值源（client-types.json 真值源由后端内部消费，前端不感知）。
       // 改 default 值需同步此字面量。
       client_type: "codex_tui",
       coding_plan: false,
@@ -195,7 +195,7 @@ export async function matchCcProvider(
   return buildFallback(provider, baseUrl);
 }
 
-// ── 转换为 Platform JSON（喂给后端 apply::apply）──
+// ── 转换为 Platform JSON（喂给后端导入写入流程）──
 
 /** 从 cc-switch provider 提取模型映射（D2）。 */
 export function extractModels(provider: CcProvider): PlatformModels {
@@ -231,7 +231,7 @@ export const DEFAULT_DIMS: CcImportDims = { d1: true, d2: true, d4: true };
 
 /**
  * 把 cc-switch provider + 匹配结果转换为 aidog Platform JSON（同
- * collect.rs `serde_json::to_value(Platform)` 形态），喂给 ccswitch_import。
+ * 后端导出的 Platform JSON 形态），喂给 ccswitch_import。
  */
 export function ccProviderToPlatformJson(
   provider: CcProvider,

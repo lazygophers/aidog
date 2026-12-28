@@ -160,19 +160,19 @@ function MultiSelect<T extends number | string>({
 const TARGETS = ["request_body", "request_headers", "response_body", "response_headers", "status", "model"] as const;
 const MATCH_TYPES = ["contains", "regex", "exact"] as const;
 const ACTION_KINDS = ["mask", "block", "warn", "inject", "override", "classify", "budget_gate"] as const;
-// mask 的 fields 是闭集：Rust 侧 inbound.rs 只认 "messages" / "system"，
+// mask 的 fields 是闭集：后端固定模式只认 "messages" / "system"，
 // 写别的值等于什么都不 mask（静默失效），故这里用多选而非自由文本。
-// "all"（全部内容）只有可还原模式的 Rust 侧（reversible.rs）认，固定模式下不提供。
+// "all"（全部内容）只有后端可还原模式认，固定模式下不提供。
 const MASK_FIELDS = ["messages", "system"] as const;
 const MASK_FIELDS_REVERSIBLE = [...MASK_FIELDS, "all"] as const;
 type MaskField = (typeof MASK_FIELDS_REVERSIBLE)[number];
 
-/** target 是否响应侧（与 Rust Target::is_response_side 对称）。 */
+/** target 是否响应侧（与后端对称）。 */
 function isResponseTarget(t: string): boolean {
   return t === "response_body" || t === "response_headers" || t === "status";
 }
 
-/** 混阶段检查：树内所有叶子必须同侧（与 Rust validate_rule_phases 对称，前端提前提示）。 */
+/** 混阶段检查：树内所有叶子必须同侧（与后端校验对称，前端提前提示）。 */
 function mixedPhase(node: ConditionNode, t: TFunction): string | null {
   let phase: boolean | null = null;
   const walk = (n: ConditionNode) => {
@@ -385,7 +385,7 @@ function ConditionNodeEditor({ node, onChange, onRemove, removeLabel, depth }: N
 
 // ── 动作链编辑器（有序，票 04）──
 
-/** ActionParams 前端默认值（与 Rust serde default 对齐）。 */
+/** ActionParams 前端默认值（与后端缺省值对齐）。 */
 function defaultParams(): ActionStep["params"] {
   return {
     replacement: "****",

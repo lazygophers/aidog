@@ -1,7 +1,6 @@
 package proxy
 
-// POST /api/group-info: what the status line shows of a group. Port of Rust
-// gateway/proxy/group_info.rs and gateway/usage_color.rs.
+// POST /api/group-info: what the status line shows of a group.
 
 import (
 	"encoding/json"
@@ -170,7 +169,7 @@ func (s *Server) groupInfo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Window budgets are listed as tiers, total budgets count as balance.
-	total := math.Copysign(0, -1) // Rust's empty f64 sum, visible in the answer as -0.0
+	total := math.Copysign(0, -1) // empty sum, visible in the answer as -0.0
 	for _, b := range p.ManualBudgets {
 		if !b.Enabled {
 			continue

@@ -1,7 +1,7 @@
 package proxy
 
-// The update drain gate (Rust gateway/proxy/drain.rs): once an update is confirmed new proxy requests
-// are refused, and the restart waits for the ones in flight. Process wide, as in Rust.
+// The update drain gate: once an update is confirmed new proxy requests
+// are refused, and the restart waits for the ones in flight. Process wide.
 
 import (
 	"context"

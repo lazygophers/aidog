@@ -52,7 +52,7 @@ func execRun(path string, argv []string) (output, error) {
 	return output{rustutf8.Lossy([]byte(out.String())), rustutf8.Lossy([]byte(errOut.String())), cmd.ProcessState.ExitCode()}, nil
 }
 
-// ioError words an error as Rust io::Error does.
+// ioError words an error in the "<message> (os error N)" form of 0.1.22.
 func ioError(err error) error {
 	var n syscall.Errno
 	if errors.Is(err, exec.ErrNotFound) {

@@ -1,6 +1,5 @@
 // Package middleware runs the rules of the gateway: blocking, masking (fixed and reversible),
-// injection, error classification and budget gates. Port of Rust crates/aidog_middleware and of
-// aidog_core/src/gateway/proxy/middleware_body.rs. Plugin WASM hooks are not here.
+// injection, error classification and budget gates. Plugin WASM hooks are not here.
 package middleware
 
 import (
@@ -296,7 +295,7 @@ func (n *Node) eval(v *view) bool {
 	var ok bool
 	switch n.Target {
 	case "request_body":
-		// Rust never fills the parsed request body, so a field path sees the whole text too.
+		// The parsed request body is never filled, so a field path sees the whole text too.
 		text, ok = v.reqText, !v.response
 	case "request_headers":
 		text, ok = headerValue(v.reqHeaders, n.Field)

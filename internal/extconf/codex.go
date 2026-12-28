@@ -1,6 +1,6 @@
 package extconf
 
-// Codex: $CODEX_HOME/config.toml and the per group <group>.config.toml (gateway/codex.rs).
+// Codex: $CODEX_HOME/config.toml and the per group <group>.config.toml.
 
 import (
 	"errors"

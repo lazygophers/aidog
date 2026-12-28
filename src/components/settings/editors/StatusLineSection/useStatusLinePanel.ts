@@ -91,9 +91,9 @@ export function useStatusLinePanel({
     updateSegments(segments.filter(s => !ids.has(s.id)));
   };
 
-  // Script preview — rendered by Rust (same generator that materializes the real
+  // Script preview — rendered by the backend (same generator that materializes the real
   // file during sync), so what's shown is exactly what lands on disk. Read-only:
-  // the actual .py files are (re)written by do_sync_group_settings on every
+  // the actual .py files are (re)written by the backend group settings sync on every
   // startup and on every settings change, never from here.
   const [scriptPreview, setScriptPreview] = useState("");
   useEffect(() => {

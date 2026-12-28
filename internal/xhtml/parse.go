@@ -65,8 +65,8 @@ type parser struct {
 	textNodes map[*Node][]byte
 }
 
-// declaresEncoding 对应 html5ever rules.rs InHead base/basefont/bgsound/link/meta：有 charset 属性，或 http-equiv=content-type
-// 且 content 里能取出 charset（encoding.rs extract_a_character_encoding_from_a_meta_element）。
+// declaresEncoding 对应 html5ever InHead base/basefont/bgsound/link/meta：有 charset 属性，或 http-equiv=content-type
+// 且 content 里能取出 charset（extract_a_character_encoding_from_a_meta_element）。
 func declaresEncoding(attrs []Attribute) bool {
 	get := func(key string) (string, bool) {
 		for _, t := range attrs {
@@ -115,7 +115,7 @@ func asciiLower(s string) string {
 }
 
 // htmlAtom 返回 HTML 元素的 atom，外来（svg / math）元素返回 0。
-// html5ever 的标签集与 html_elem_named 都只匹配 HTML 命名空间（tag_sets.rs）。
+// html5ever 的标签集与 html_elem_named 都只匹配 HTML 命名空间。
 func htmlAtom(n *Node) a.Atom {
 	if n.Namespace != "" {
 		return 0
@@ -131,7 +131,7 @@ func (p *parser) top() *Node {
 }
 
 // Stop tags for use in popUntil. These come from section 12.2.4.2.
-// html5ever tag_sets.rs default_scope：不含 annotation-xml。
+// html5ever default_scope：不含 annotation-xml。
 var (
 	defaultScopeStopTags = map[string][]a.Atom{
 		"":     {a.Applet, a.Caption, a.Html, a.Table, a.Td, a.Th, a.Marquee, a.Object, a.Template, a.Select},
@@ -742,7 +742,7 @@ func inHeadIM(p *parser) bool {
 			// Ignore the token.
 			return true
 		case a.Template:
-			// html5ever rules.rs InHead <template>：栈里有外来元素也照常插入。
+			// html5ever InHead <template>：栈里有外来元素也照常插入。
 			p.addElement()
 			p.afe = append(p.afe, &scopeMarker)
 			p.framesetOK = false
@@ -900,7 +900,7 @@ func afterHeadIM(p *parser) bool {
 		return true
 	}
 
-	// html5ever rules.rs AfterHead 的隐式 <body> 不改 frameset_ok。
+	// html5ever AfterHead 的隐式 <body> 不改 frameset_ok。
 	framesetOK := p.framesetOK
 	p.parseImpliedToken(StartTagToken, a.Body, a.Body.String())
 	p.framesetOK = framesetOK
@@ -989,7 +989,7 @@ func inBodyIM(p *parser) bool {
 		case a.Pre, a.Listing:
 			p.popUntil(buttonScope, a.P)
 			p.addElement()
-			// html5ever rules.rs：ignore_lf 只管紧邻的下一个 token。
+			// html5ever：ignore_lf 只管紧邻的下一个 token。
 			p.ignoreLF = true
 			p.framesetOK = false
 		case a.Form:
@@ -1195,7 +1195,7 @@ func inBodyIM(p *parser) bool {
 			}
 			p.addElement()
 		case a.Math, a.Svg:
-			// html5ever rules.rs enter_foreign 不重建活动格式元素。
+			// html5ever enter_foreign 不重建活动格式元素。
 			if p.tok.DataAtom == a.Math {
 				adjustAttributeNames(p.tok.Attr, mathMLAttributeAdjustments)
 			} else {
@@ -1395,7 +1395,7 @@ func (p *parser) inBodyEndTagFormatting(tagAtom a.Atom, tagName string) {
 			// active formatting elements.
 			if ni := p.afe.index(node); j > 3 && ni > -1 {
 				p.afe.remove(node)
-				// html5ever mod.rs adoption_agency：超过 3 次的节点同时移出打开元素栈。
+				// html5ever adoption_agency：超过 3 次的节点同时移出打开元素栈。
 				p.oe.remove(node)
 				// If any element of the list of active formatting elements is removed,
 				// we need to take care whether bookmark should be decremented or not.
@@ -1520,7 +1520,7 @@ func textIM(p *parser) bool {
 	return p.tok.Type == EndTagToken
 }
 
-// flushTableText：html5ever rules.rs InTableText。任一段含非空白时全部 foster parent，
+// flushTableText：html5ever InTableText。任一段含非空白时全部 foster parent，
 // 否则原样插入。
 func (p *parser) flushTableText() {
 	pending := p.tableText
@@ -1548,7 +1548,7 @@ func inTableIM(p *parser) bool {
 		p.tok.Data = strings.Replace(p.tok.Data, "\x00", "", -1)
 		switch htmlAtom(p.oe.top()) {
 		case a.Table, a.Tbody, a.Tfoot, a.Thead, a.Tr:
-			// html5ever rules.rs InTableText：攒到下一个非文本 token 再决定。
+			// html5ever InTableText：攒到下一个非文本 token 再决定。
 			p.tableText = append(p.tableText, p.tok.Data)
 			return true
 		}
@@ -1642,7 +1642,7 @@ func inCaptionIM(p *parser) bool {
 	case StartTagToken:
 		switch p.tok.DataAtom {
 		case a.Caption, a.Col, a.Colgroup, a.Tbody, a.Td, a.Tfoot, a.Th, a.Thead, a.Tr:
-			// html5ever rules.rs InCaption 含 <th>。
+			// html5ever InCaption 含 <th>。
 			if !p.popUntil(tableScope, a.Caption) {
 				// Ignore the token.
 				return true
@@ -1751,7 +1751,7 @@ func inTableBodyIM(p *parser) bool {
 			p.parseImpliedToken(StartTagToken, a.Tr, a.Tr.String())
 			return false
 		case a.Caption, a.Col, a.Colgroup, a.Tbody, a.Tfoot, a.Thead:
-			// html5ever rules.rs InTableBody：作用域里找 table / tbody / tfoot（不含 thead），
+			// html5ever InTableBody：作用域里找 table / tbody / tfoot（不含 thead），
 			// 再清到表体上下文并弹出当前节点。
 			if p.elementInScope(tableScope, a.Table, a.Tbody, a.Tfoot) {
 				p.clearStackToContext(tableBodyScope)
@@ -1772,7 +1772,7 @@ func inTableBodyIM(p *parser) bool {
 			}
 			return true
 		case a.Table:
-			// html5ever rules.rs InTableBody：作用域里找 table / tbody / tfoot（不含 thead），
+			// html5ever InTableBody：作用域里找 table / tbody / tfoot（不含 thead），
 			// 再清到表体上下文并弹出当前节点。
 			if p.elementInScope(tableScope, a.Table, a.Tbody, a.Tfoot) {
 				p.clearStackToContext(tableBodyScope)
@@ -2165,7 +2165,7 @@ func afterAfterFramesetIM(p *parser) bool {
 }
 
 // ignoreStartTag：x/net 的分词器按标签名自己进入原始文本模式；html5ever 由树构造器决定
-// （rules.rs parse_raw_data），忽略掉的标签不进入。
+// （parse_raw_data），忽略掉的标签不进入。
 func (p *parser) ignoreStartTag() {
 	p.tokenizer.NextIsNotRawText()
 }
@@ -2231,7 +2231,7 @@ func parseForeignContent(p *parser) bool {
 			p.acknowledgeSelfClosingTag()
 		}
 	case EndTagToken:
-		// html5ever rules.rs step_foreign：</br> 与 </p> 同样跳出外来内容。
+		// html5ever step_foreign：</br> 与 </p> 同样跳出外来内容。
 		if p.tok.DataAtom == a.Br || p.tok.DataAtom == a.P {
 			p.breakOutOfForeign()
 			return p.im(p)
@@ -2258,7 +2258,7 @@ func parseForeignContent(p *parser) bool {
 
 // Section 12.2.4.2.
 // breakOutOfForeign 弹到 HTML 元素或集成点为止。html5ever 的集成点这里不含
-// annotation-xml（mod.rs unexpected_start_tag_in_foreign_content）。
+// annotation-xml（unexpected_start_tag_in_foreign_content）。
 func (p *parser) breakOutOfForeign() {
 	for i := len(p.oe) - 1; i >= 0; i-- {
 		n := p.oe[i]
@@ -2379,7 +2379,7 @@ func (p *parser) parse() (err error) {
 			}
 		}
 		// html5ever 在 </script> 与带编码声明的 <meta> 处暂停分词器，再次 feed 时重新执行
-		// discard_bom（tokenizer/mod.rs feed），下一段输入开头的 U+FEFF 会被丢掉。
+		// discard_bom（feed），下一段输入开头的 U+FEFF 会被丢掉。
 		if p.skipBOM {
 			p.skipBOM = false
 			if p.tok.Type == TextToken && rawBOM {
@@ -2388,7 +2388,7 @@ func (p *parser) parse() (err error) {
 				}
 			}
 		}
-		// html5ever mod.rs process_token：<pre> / <listing> / <textarea> 之后的下一个 token
+		// html5ever process_token：<pre> / <listing> / <textarea> 之后的下一个 token
 		// 若是以换行开头的文本，丢掉这个换行。
 		ignoreLF := p.ignoreLF
 		p.ignoreLF = false

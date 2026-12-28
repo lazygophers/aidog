@@ -80,7 +80,7 @@ type planTier struct {
 	End         int64   `json:"window_end"`
 }
 
-// shortcut: qianfan calendar tiers are read as stored, without the refresh Rust applies (ticket 29).
+// shortcut: qianfan calendar tiers are read as stored, without a refresh.
 func planTiers(plan string) []planTier {
 	var v struct {
 		Tiers []planTier `json:"tiers"`

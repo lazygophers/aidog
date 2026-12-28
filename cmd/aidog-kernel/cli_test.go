@@ -1,6 +1,6 @@
 package main
 
-// Port of Rust aidog_kernel/src/test_kernel.rs: argument parsing and the single-instance lock.
+// Argument parsing and the single-instance lock.
 
 import (
 	"os"

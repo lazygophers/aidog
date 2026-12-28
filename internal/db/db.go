@@ -23,7 +23,7 @@ type Querier interface {
 // client_session -> ClientUsage; redaction tables -> Redaction; everything else -> Main.
 type DB struct {
 	Main, Platform, Log, ClientUsage Handle
-	Redaction                        *sql.DB // one connection for reads and writes, as in Rust
+	Redaction                        *sql.DB // one connection for reads and writes
 	key                              []byte
 	dir                              string
 }

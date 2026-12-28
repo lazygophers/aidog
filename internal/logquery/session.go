@@ -1,7 +1,7 @@
 package logquery
 
-// Session grouping of proxy_log. Port of Rust aidog_stats/src/session_stats.rs and the cached
-// client session names of aidog_notification/src/session_name.rs.
+// Session grouping of proxy_log and the cached
+// client session names.
 
 import (
 	"bytes"

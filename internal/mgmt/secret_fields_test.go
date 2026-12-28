@@ -16,7 +16,7 @@ func decode(t *testing.T, s string) (v any) {
 
 func encoded(v any) string { b, _ := json.Marshal(v); return string(b) }
 
-// Cases of Rust secret_fields.rs.
+// Secret field masking cases.
 func TestMaskAndRestore(t *testing.T) {
 	cfg := `{"api_key":"sk-real","apiKey":"sk-camel","base_url":"http://x","keys":["sk-1","sk-2"],
 	"extra":"{\"auth_header\":\"x-my-key\",\"newapi\":{\"balance_api_key\":\"bk\"},\"other\":1}",

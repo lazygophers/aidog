@@ -1,5 +1,5 @@
 // 平台余额币种 store（票 08）：est_balance_remaining / 真查余额都是平台**原币种**，
-// 显示前先折 USD（CNY ÷ 币种表生效 CNY 汇率，其余视 USD，镜像 Rust `DisplayCurrency::balance_to_usd`），
+// 显示前先折 USD（CNY ÷ 币种表生效 CNY 汇率，其余视 USD，与后端同口径），
 // 再交给 formatMoney 按显示币种换算。币种表来自显示币种 store，不另存汇率。
 // shortcut: 仅识别 CNY（与后端余额扣减 balance_fx 一致），其它币种按 USD 处理；新增币种时两端同改。
 import { useSyncExternalStore } from "react";

@@ -1,8 +1,7 @@
 package proxy
 
 // Outbound proxy (issue #64): which calls go through the configured HTTP / SOCKS5 proxy, and the
-// clients that do it. Port of Rust gateway/http_client.rs::{should_use_proxy, build_http_client}
-// and aidog_db ProxyClientSettings.
+// clients that do it.
 
 import (
 	"context"
@@ -24,7 +23,7 @@ import (
 	"github.com/lazygophers/aidog/internal/router"
 )
 
-// defaultNoProxy is Rust DEFAULT_NO_PROXY, used while no_proxy is blank.
+// defaultNoProxy is used while no_proxy is blank.
 const defaultNoProxy = "localhost,127.0.0.1,::1,0.0.0.0,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,fe80::/10,.local,.internal,.cn,aliyuncs.com,deepseek.com,volces.com,bigmodel.cn,kimi.com,moonshot.cn,moonshot.ai,minimaxi.com,minimax.io,modelscope.cn,baidubce.com,sensenova.cn,sensenova.ai,siliconflow.cn,siliconflow.com,stepfun.com,stepfun.ai,xiaomimimo.com,z.ai,compshare.cn,modelverse.cn"
 
 // proxyClient is setting proxy/proxy_client.
@@ -230,7 +229,7 @@ func (s *Server) clientFor(platformExtra *string) *http.Client {
 	}
 	c := &http.Client{Transport: t}
 	if len(s.clients) >= 16 {
-		clear(s.clients) // shortcut: Rust evicts the least recently used of 16; settings rarely change
+		clear(s.clients) // shortcut: drop all instead of evicting the least recently used of 16; settings rarely change
 	}
 	s.clients[key] = c
 	return c
@@ -252,7 +251,7 @@ func NonPlatformClient(d *db.DB) *http.Client {
 	return directClient
 }
 
-// directClient ignores the proxy environment variables: "use proxy" off means direct, as Rust's no_proxy() client.
+// directClient ignores the proxy environment variables: "use proxy" off means direct.
 var directClient = func() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil

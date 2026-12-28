@@ -1,6 +1,6 @@
 package platform
 
-// The platform table: aidog_db platform.rs and platform_lifecycle.rs.
+// The platform table.
 
 import (
 	"crypto/rand"
@@ -230,7 +230,7 @@ func uniqueName(q interface {
 	return fmt.Sprintf("%s-%d", name, nowMs())
 }
 
-// dbError words a database failure as Rust does (tokio_rusqlite wraps the SQLite message).
+// dbError words a database failure in the form 0.1.22 uses (wraps the SQLite message).
 func dbError(what string, err error) error { return fmt.Errorf("%s: Error(%q)", what, err.Error()) }
 
 // storedTypeColumn is the platform_type column: a known wire name as a JSON string.

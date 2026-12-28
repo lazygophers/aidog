@@ -11,7 +11,7 @@ import (
 	"github.com/lazygophers/aidog/internal/db"
 )
 
-// consentArg decodes as serde does the Rust ClientUsageConsent (every field defaults).
+// consentArg decodes the client usage consent (every field defaults).
 func consentArg(args any) (c clientusage.Consent, err error) {
 	v := Arg(args, "consent")
 	fields := []func(any) error{
@@ -110,7 +110,7 @@ func clientUsageCommands(d *db.DB) []Command {
 				}
 				return clientusage.Sessions(d, from, to, c, n)
 			})
-			// Rust checks the arguments in order: limit is the last one.
+			// The arguments are checked in order: limit is the last one.
 			if _, _, _, err := rangeArgs(args); err == nil {
 				if limit, err = logArg[*int64](args, "limit"); err != nil {
 					return nil, err

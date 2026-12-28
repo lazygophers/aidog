@@ -1,6 +1,6 @@
 package quota
 
-// Quota scripts on goja (Rust script.rs on boa): globals ctx and http, the body runs as a
+// Quota scripts on goja: globals ctx and http, the body runs as a
 // function and returns the fixed result shape.
 
 import (

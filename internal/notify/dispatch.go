@@ -10,7 +10,7 @@ import (
 	"github.com/lazygophers/aidog/internal/db"
 )
 
-// Result is what one dispatch did (Rust DispatchResult).
+// Result is what one dispatch did.
 type Result struct {
 	Dispatched bool   `json:"dispatched"`
 	Title      string `json:"title"`

@@ -15,7 +15,7 @@ export const FORWARD_API: StaticEndpoint[] = [
   { id: "models", method: "GET", path: "/v1/models" },
 ];
 
-/** Rust 类型 → 占位值（仅用于 curl 示例的请求体）。 */
+/** 参数类型串 → 占位值（仅用于 curl 示例的请求体）。 */
 function placeholder(type: string): unknown {
   if (type.startsWith("Option<")) return null;
   if (type.startsWith("Vec<")) return [];

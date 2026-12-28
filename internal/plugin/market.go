@@ -1,7 +1,7 @@
 package plugin
 
 // The plugin markets: the built-in official one and the user's, their catalogs, installs from
-// them, and the update check (Rust market.rs, update_check.rs, the catalog_* commands).
+// them, and the update check.
 
 import (
 	"crypto/sha256"

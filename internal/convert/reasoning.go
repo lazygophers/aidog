@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-// Inline <think> tags in a text stream (reasoning_tags.rs).
+// Inline <think> tags in a text stream.
 var tagPairs = [][2]string{{"<thinking>", "</thinking>"}, {"<think>", "</think>"}}
 
 type segment struct {

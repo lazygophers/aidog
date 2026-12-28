@@ -224,7 +224,7 @@ type VocabCategory struct {
 	Variants  []VocabVariant `json:"variants"`
 }
 
-// vocabTable is client_vocab.rs CLIENTS: code, parent, has UA rules (a test keeps it identical).
+// vocabTable is the client list: code, parent, has UA rules (a test keeps it identical).
 var vocabTable = []struct {
 	code, parent string
 	rules        bool

@@ -6,7 +6,7 @@ import (
 	"github.com/lazygophers/aidog/internal/logquery"
 )
 
-// Every cleanup pass runs the plugin old-version cleanup first (Rust run_retention_cleanup).
+// Every cleanup pass runs the plugin old-version cleanup first.
 func TestRunRetentionCallsBeforeRetention(t *testing.T) {
 	e := setup(t)
 	calls := 0

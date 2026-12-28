@@ -2,7 +2,7 @@ package clientusage
 
 import "github.com/lazygophers/aidog/internal/fsevents"
 
-// FSEvents watches by path, as in Rust: a removed root keeps its stream.
+// FSEvents watches by path: a removed root keeps its stream.
 const rewatchRemoved = false
 
 // watchRoot watches dir and all below it.

@@ -1,6 +1,6 @@
 package plugin
 
-// Rust aidog_core plugin_cmd/test_plugin_cmd.rs: sideload installs, versions, WASM modules.
+// Sideload installs, versions, WASM modules.
 
 import (
 	"errors"
@@ -493,7 +493,7 @@ func TestTrustedAuthors(t *testing.T) {
 	}
 }
 
-// Command errors keep the Rust wording.
+// Command errors keep the 0.1.22 wording.
 func TestRustErrorText(t *testing.T) {
 	m := testManager(t)
 	_, err := m.InstallDir("/nonexistent/aidog-plugin", nil, "")

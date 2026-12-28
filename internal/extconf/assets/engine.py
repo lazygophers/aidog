@@ -544,12 +544,12 @@ def seg_group_window_cost(inp, o, gi):
         return None
     return (o.get("prefix", "$")) + "%.2f" % c
 
-# coding plan 配额色阈值：按「额度已用% − 时间已过%」的百分点差着色，与 usage_color.rs
+# coding plan 配额色阈值：按「额度已用% − 时间已过%」的百分点差着色，与应用内用量配色
 # 同口径（> +3 红 / ±3 内 黄 / < -3 绿）。旧口径只看剩余配额%，不看时间维度 —— 周期只剩
 # 17m 还剩 42% 配额（明显省着用）会被判黄，与直觉矛盾。
 _CODING_PACE_DELTA_PP = 3
 
-# 周期时长（秒，按 tier name 硬编码，对齐 usage_color.rs::cycle_ms_for_tier）。
+# 周期时长（秒，按 tier name 硬编码）。
 _CODING_CYCLE_SECS = {
     "five_hour": 5 * 3600,
     "seven_day": 7 * 86400,
@@ -607,7 +607,7 @@ def _coding_text(gi):
 
 def _coding_color(remain, left_secs, cycle_secs):
     # 差额 = 额度已用% − 时间已过%。负 = 省着用（绿），正 = 超支（红），±3pp 内 = 黄。
-    # 缺剩余时间 / 未知周期 → None（不上色），与 usage_color.rs 的 Neutral 同语义。
+    # 缺剩余时间 / 未知周期 → None（不上色），按中性处理。
     if left_secs is None or not cycle_secs:
         return None
     if remain <= 0:

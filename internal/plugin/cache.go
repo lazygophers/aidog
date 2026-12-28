@@ -1,6 +1,6 @@
 package plugin
 
-// Removing package files: uninstall, orphan directories, retired versions (Rust cache.rs).
+// Removing package files: uninstall, orphan directories, retired versions.
 
 import (
 	"errors"

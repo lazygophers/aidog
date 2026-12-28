@@ -8,7 +8,7 @@ import (
 	"github.com/lazygophers/aidog/internal/router"
 )
 
-// logEvents tells the UI about a finished request (Rust proxy/log.rs emit_log_events).
+// logEvents tells the UI about a finished request.
 func (s *Server) logEvents(l *proxylog.Log) {
 	appctx.Emit("proxy-log-updated", l.PlatformID)
 	appctx.Emit("tray-refresh", nil)

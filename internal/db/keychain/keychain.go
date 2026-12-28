@@ -1,6 +1,6 @@
 //go:build !windows
 
-// Package keychain reads the master key entry that old Rust builds stored in the system keychain.
+// Package keychain reads the master key entry that 0.1.22 and earlier stored in the system keychain.
 package keychain
 
 import (

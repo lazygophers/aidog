@@ -139,7 +139,7 @@ func mainOptions() mygo.WindowOptions {
 }
 
 // showMain shows the main window, creating it again when it was closed: closing destroys it and
-// leaves the app in the tray (ui_window.rs).
+// leaves the app in the tray.
 func (s *shell) showMain() {
 	s.opening.Lock()
 	defer s.opening.Unlock()
@@ -228,7 +228,7 @@ func (s *shell) togglePopover(x, y, width, height float64) {
 	o.Position = &mygo.Point{X: int(x + width/2 - w/2), Y: top}
 	o.Frameless, o.Transparent, o.AlwaysOnTop, o.SkipTaskbar = true, true, true, true
 	p := mygo.NewWindow(o)
-	// Deactivating the app does not always blur the popover (popover_window.rs).
+	// Deactivating the app does not always blur the popover.
 	mygo.RunOnMain(func() { native.HideOnDeactivate(p.NativeHandle()) })
 	p.OnBlur(p.Close)
 	p.OnClosed(func() {

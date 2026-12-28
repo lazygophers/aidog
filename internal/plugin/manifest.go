@@ -1,7 +1,7 @@
 package plugin
 
-// Package manifest (package.json) parsing and validation: Rust aidog_plugin package.rs and
-// contract.rs. Messages that Rust writes itself are kept; serde's own lose the line/column.
+// Package manifest (package.json) parsing and validation.
+// The messages match 0.1.22; serde-style ones lose the line/column.
 
 import (
 	"encoding/json"

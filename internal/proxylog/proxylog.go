@@ -53,7 +53,7 @@ type Writer struct {
 	order []string
 }
 
-// markFirst reports whether id is not yet counted and remembers it (Rust agg_mark_first).
+// markFirst reports whether id is not yet counted and remembers it.
 func (w *Writer) markFirst(id string) bool {
 	w.aggMu.Lock()
 	defer w.aggMu.Unlock()
@@ -110,7 +110,7 @@ func (w *Writer) price(l *Log) {
 }
 
 // count adds a finished request to the statistics, once per id. It runs before the row is queued,
-// so a dropped or failed row is still counted (Rust proxy/log.rs::process_upsert).
+// so a dropped or failed row is still counted.
 func (w *Writer) count(l *Log) {
 	if l.StatusCode == 0 || !l.Done || db.IsCountTokens(l.RequestURL) || !w.markFirst(l.ID) {
 		return
@@ -163,7 +163,7 @@ func (w *Writer) Close() {
 	<-w.done
 }
 
-// value converts a field pointer to what Rust binds.
+// value converts a field pointer to the value bound in SQL.
 func value(c column, l *Log) any {
 	switch p := c.ptr(l).(type) {
 	case *string:

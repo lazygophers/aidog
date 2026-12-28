@@ -37,7 +37,7 @@ type AboutInfo struct {
 	BuildTime    string `json:"build_time"`
 }
 
-// About is about_info; OS and architecture use Rust's names.
+// About is about_info; OS and architecture use the names macos / windows / linux and x86_64 / aarch64.
 func About() AboutInfo {
 	name := func(v string, m map[string]string) string {
 		if n, ok := m[v]; ok {

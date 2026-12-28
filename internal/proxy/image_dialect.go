@@ -1,7 +1,6 @@
 package proxy
 
-// The gemini image dialect: OpenAI Images requests to the Interactions API and back. Port of Rust
-// gateway/proxy/image_dialect.rs.
+// The gemini image dialect: OpenAI Images requests to the Interactions API and back.
 
 import (
 	"bytes"

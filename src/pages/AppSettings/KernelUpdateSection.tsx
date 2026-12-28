@@ -93,7 +93,7 @@ export function KernelUpdateSection() {
     run(() => kernelUpdateApi.confirm());
   };
 
-  // 各动作的可用相（与内核 try_begin / ReadyToInstall 门槛一致）；busy 兜住双击窗口。
+  // 各动作的可用相（与内核的阶段门槛一致）；busy 兜住双击窗口。
   const canCheck = phase === "idle" || phase === "failed";
   const canDownload = canCheck && available !== null;
   const canInstall = phase === "ready_to_install";

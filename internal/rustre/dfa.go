@@ -11,8 +11,8 @@ import (
 )
 
 // dfa answers "does s contain a match" with a lazily built deterministic automaton over the
-// program Go's regexp runs. Go's regexp simulates the NFA at every position (Rust's regex uses a
-// lazy DFA), which costs ~100 ms per 280 KB request body across the built-in rules.
+// program Go's regexp runs. Go's regexp simulates the NFA at every position,
+// which costs ~100 ms per 280 KB request body across the built-in rules.
 // Word boundaries use Rust's Unicode word characters, so on non-ASCII text the answer is the one
 // regexp2 gives for the boundary pattern; patterns with look-around are not handled.
 type dfa struct {
@@ -23,7 +23,7 @@ type dfa struct {
 	set     bool
 	matchOf []uint8
 	mu      sync.Mutex // guards states, scratch and building new transitions
-	start *dstate
+	start   *dstate
 	// states maps context + kernel to a state. Bounded: past maxStates match reports !ok.
 	states  map[string]*dstate
 	stack   []uint32

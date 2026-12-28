@@ -2,8 +2,7 @@ package convert
 
 import "strings"
 
-// Build renders r for the upstream wire protocol and returns the body and the API path
-// (converter/request.rs).
+// Build renders r for the upstream wire protocol and returns the body and the API path.
 func Build(r *Request, wire string) (M, string) {
 	switch wire {
 	case Anthropic:

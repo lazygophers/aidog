@@ -205,7 +205,7 @@ func TestStatisticsFromRebuiltAggregate(t *testing.T) {
 			t.Errorf("query %d = %+v", i, r)
 		}
 	}
-	// As Rust, the enrichment filters on the stored platform id: an auto group's rows (0) drop out
+	// The enrichment filters on the stored platform id: an auto group's rows (0) drop out
 	// of the coding plan query and stay in the other.
 	if batch[0].P50 != 0 || len(batch[0].Errors) != 0 || batch[1].P50 != 40 || len(batch[1].Errors) != 1 || batch[1].Errors[0]["code"] != 429 {
 		t.Errorf("enrichment = %+v", batch)

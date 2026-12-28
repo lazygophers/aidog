@@ -1,6 +1,6 @@
 package plugin
 
-// The rules of a "rules" middleware entry (Rust plugin_pkg.rs::parse_plugin_rule_config).
+// The rules of a "rules" middleware entry.
 
 import (
 	"errors"
@@ -67,7 +67,7 @@ func variant(o map[string]any, key string, names []string) (string, error) {
 	return s, nil
 }
 
-// condition normalises a condition tree to the form Rust stores; it also collects the leaves.
+// condition normalises a condition tree to the stored form; it also collects the leaves.
 func condition(v any, leaves *[]*leaf) (any, error) {
 	o, ok := v.(map[string]any)
 	if !ok {

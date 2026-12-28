@@ -1,8 +1,6 @@
 package proxy
 
 // Endpoint choice and the outbound request, converted or passed through.
-// Port of Rust forward.rs::{select_endpoint_target,prepare_outbound}, outbound_assemble.rs,
-// outbound_shape.rs, endpoint.rs and tool_search.rs.
 
 import (
 	"slices"
@@ -316,8 +314,7 @@ func (c *call) droppedByTarget(wire string) (out []string) {
 var tracedFields = []string{"stop", "stop_sequences", "top_k", "seed", "stream_options", "presence_penalty",
 	"frequency_penalty", "n", "user", "response_format"}
 
-// fieldPassthrough carries the client fields the converted body lost and returns the ones still missing
-// (hooks.rs::apply_field_passthrough).
+// fieldPassthrough carries the client fields the converted body lost and returns the ones still missing.
 func fieldPassthrough(body, src map[string]any, t target) []string {
 	if src == nil || body == nil {
 		return nil

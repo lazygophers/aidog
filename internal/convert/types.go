@@ -1,5 +1,4 @@
 // Package convert translates chat requests, responses and SSE streams between the wire protocols.
-// Port of Rust crates/aidog_protocol (types, protocols/*, converter/*).
 package convert
 
 import (
@@ -55,7 +54,7 @@ func u64(v any) (uint64, bool) {
 	return i, err == nil
 }
 
-// u32Of reads an unsigned integer the way Rust's `as_u64 ... as u32` does.
+// u32Of reads an unsigned integer and truncates it to 32 bits.
 func u32Of(v any) *uint32 {
 	if u, ok := u64(v); ok {
 		x := uint32(u)
@@ -64,7 +63,7 @@ func u32Of(v any) *uint32 {
 	return nil
 }
 
-// f32Of rounds a number to float32 precision, as Rust stores temperature and top_p.
+// f32Of rounds a number to float32 precision, the precision of temperature and top_p.
 func f32Of(v any) *float64 {
 	if n, ok := v.(json.Number); ok {
 		if f, err := strconv.ParseFloat(string(n), 64); err == nil {
@@ -151,7 +150,7 @@ type Request struct {
 var errType = errors.New("invalid type")
 
 // Parse reads a client request body decoded with json.Number. The error texts of the non-anthropic
-// protocols match Rust's; anthropic errors are serde's there and only approximated.
+// protocols match 0.1.22's; anthropic errors are only approximated.
 func Parse(protocol string, body any) (*Request, error) { return parse(protocol, body, nil) }
 
 func parse(protocol string, body any, order Order) (*Request, error) {
@@ -264,7 +263,7 @@ func rest(m M, known ...string) M {
 	return out
 }
 
-// ---- thinking (thinking.rs) ----
+// ---- thinking ----
 
 func effortBudget(e string) *uint32 {
 	var b uint32

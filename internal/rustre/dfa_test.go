@@ -3,10 +3,10 @@ package rustre
 import (
 	"encoding/json"
 	"fmt"
-	"sync"
 	"math/rand/v2"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 )
 

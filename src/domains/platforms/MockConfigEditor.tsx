@@ -30,7 +30,7 @@ export function MockConfigEditor({ config, onChange }: MockConfigEditorProps) {
     </label>
   );
 
-  // 可选数值字段：留空 = undefined（透传给 Rust Option，None 时回退默认行为，禁塞 0 假装默认）
+  // 可选数值字段：留空 = undefined（透传给后端，缺省时回退默认行为，禁塞 0 假装默认）
   const optionalNumberField = (
     label: string,
     key: "ttft_ms" | "inter_chunk_ms" | "error_rate",

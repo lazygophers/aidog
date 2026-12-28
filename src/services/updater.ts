@@ -1,6 +1,6 @@
 // ─── 应用更新服务 ───────────────────────────────────────────
 // 前端封装 tauri-plugin-updater (check) + tauri-plugin-process (relaunch)。
-// 每日自动检查在内核 (aidog_core::update_check)，发现新版本经 updateEvent.ts 回到前端。
+// 每日自动检查在内核 (internal/desktop/lifecycle.go)，发现新版本经 updateEvent.ts 回到前端。
 //
 // 策略：
 //   - checkForUpdateManual()         — 手动按钮，忽略节流，区分「已是最新」/失败。

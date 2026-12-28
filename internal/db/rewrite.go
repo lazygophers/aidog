@@ -1,7 +1,7 @@
 package db
 
 // Plaintext import, cipher parameter change and recovery of an interrupted rewrite,
-// mirroring Rust aidog_db/src/sqlcipher.rs (same lock file, journal and backup names).
+// with the same lock file, journal and backup names as 0.1.22.
 
 import (
 	"bytes"
@@ -383,7 +383,7 @@ func recoverDatabase(path string, key []byte) error {
 		}
 		backup := filepath.Join(filepath.Dir(path), *j.BackupFile)
 		if !slices.Contains(backups, backup) {
-			// Rust rejects any journal whose backup is not on disk.
+			// Any journal whose backup is not on disk is rejected.
 			return fmt.Errorf("migration journal %s%s names an invalid backup; preserving database", path, journalSuffix)
 		}
 		d, err := openChecked(backup, key)

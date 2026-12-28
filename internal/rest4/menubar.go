@@ -13,8 +13,8 @@ import (
 	"github.com/lazygophers/aidog/internal/rest"
 )
 
-// Port of Rust menubar_state.rs and the layout half of tray_render.rs; the values themselves are
-// the popover's (platform.PopoverData), which Rust also takes from the same layout.
+// Menu bar state and the layout half of the tray title; the values themselves are
+// the popover's (platform.PopoverData), taken from the same layout.
 
 // TrayColumn is one column of the menu bar title.
 type TrayColumn struct {

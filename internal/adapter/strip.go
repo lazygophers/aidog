@@ -1,6 +1,6 @@
 package adapter
 
-// Removing thinking from answers of requests that asked for none (thinking_strip.rs).
+// Removing thinking from answers of requests that asked for none.
 
 import (
 	"encoding/json"
@@ -210,7 +210,7 @@ func (s *Stripper) frame(frame string) string {
 		return frame
 	}
 	out := func() string { return prefix + "data: " + order.Text(json_) + "\n\n" }
-	// Rust drops the frame's other lines for the OpenAI family.
+	// Drop the frame's other lines for the OpenAI family.
 	bare := func() string { return "data: " + order.Text(json_) + "\n\n" }
 	switch s.protocol {
 	case convert.OpenAI, convert.Completions:

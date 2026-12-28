@@ -157,11 +157,11 @@ function Popover() {
     }
     const cancel = reloadData();
     // popover = 按需创建的 Tauri webview window（托盘点击时建，收起即 destroy）；
-    // 后端 log.rs app.emit 广播所有 webview，可达 → 事件订阅。1000ms debounce 避免高频 re-render。
+    // 后端 app.emit 广播所有 webview，可达 → 事件订阅。1000ms debounce 避免高频 re-render。
     // 窗口销毁后本模块的监听器随 webview 一起消失（per-webview 模块状态），无需额外清理。
     const unlisten = onProxyLogUpdated(() => { reloadData(); }, 1000);
-    // Rust show() 后 emit "popover-shown"：新建窗口下 mount 已自拉一次，此路径覆盖
-    // 「窗口已在但需重新定位」的竞态。同时清 centerX，让下次 applySize 从 Rust 定位后的
+    // 后端 show() 后 emit "popover-shown"：新建窗口下 mount 已自拉一次，此路径覆盖
+    // 「窗口已在但需重新定位」的竞态。同时清 centerX，让下次 applySize 从后端定位后的
     // 当前几何重新推导居中锚点（tray 位置若变化亦能对齐）。
     const shownPromise = listen("popover-shown", () => {
       centerXRef.current = null;
@@ -171,8 +171,8 @@ function Popover() {
     return () => { cancel(); unlisten(); shownPromise.then((f) => f()); };
   }, [reloadData]);
 
-  // 失焦自动关闭由 Rust 端处理（startup.rs on_window_event Focused(false)），
-  // 不在 webview 内监听：依赖 JS→Rust IPC 的写法在 macOS 下偶发失效。
+  // 失焦自动关闭由后端处理（窗口失焦事件），
+  // 不在 webview 内监听：依赖 JS→后端 IPC 的写法在 macOS 下偶发失效。
 
   // 窗口尺寸随内容自适应 + 保持 tray 下方居中。
   useEffect(() => {

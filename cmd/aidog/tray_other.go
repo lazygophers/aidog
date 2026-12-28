@@ -17,7 +17,7 @@ var trayIcon []byte
 var tray *mygo.Tray
 
 // installTray is the notification area icon (Windows has no title text): left click toggles the
-// popover, the menu is that of tray_render.rs build_tray_menu.
+// popover.
 func installTray(s *shell) {
 	t, err := mygo.NewTray(mygo.TrayOptions{})
 	if err == nil {

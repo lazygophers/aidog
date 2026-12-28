@@ -1,7 +1,6 @@
 package billing
 
-// What the upstream's response headers say about limits left (Rust estimate/rate_limit.rs and
-// db_ops.rs::write_unified_tiers).
+// What the upstream's response headers say about limits left.
 
 import (
 	"encoding/json"

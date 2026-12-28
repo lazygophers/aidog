@@ -1,7 +1,6 @@
 package logquery
 
 // Live platform data: health, quota windows, rate occupancy, alerts, proxy status, daily budget.
-// Port of Rust proxy_cmd/{ui_data,proxy_log}.rs.
 
 import (
 	"database/sql"

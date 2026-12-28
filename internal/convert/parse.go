@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 )
 
-// fromAnthropic is Rust's serde decoding of ChatRequest (the default arm of parse_incoming_request).
+// fromAnthropic decodes the anthropic form, the default arm of parsing an incoming request.
 func fromAnthropic(body any, order Order) (*Request, error) {
 	o := object(body)
 	if o == nil {
@@ -65,7 +65,7 @@ func fromAnthropic(body any, order Order) (*Request, error) {
 			r.Tools = append(r.Tools, t)
 		}
 	}
-	// An object with a name picks that tool. Unlike frozen Rust (400), the nameless auto, any and
+	// An object with a name picks that tool. Unlike 0.1.22 (400), the nameless auto, any and
 	// none modes are converted too.
 	if c := o["tool_choice"]; c != nil {
 		name, named := object(c)["name"].(string)

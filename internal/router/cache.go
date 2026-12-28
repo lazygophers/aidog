@@ -1,8 +1,7 @@
-// Per database caches of the request path, as Rust holds them in memory (aidog_db/src/cache.rs,
-// proxy/settings_cache.rs, registry PRESET_CACHE and SUPPORTED_RT). What Rust reads on every
+// Per database caches of the request path. What is read on every
 // request (health, success counts, quota usage, decision models, budgets) is not cached.
 //
-// Every write path must drop what it changed, as the Rust one does. A new one (management
+// Every write path must drop what it changed. A new one (management
 // command, plugin install, seeding, import) has to call:
 //   - setting written or deleted: InvalidateSettings
 //   - "group" or group membership created or deleted: InvalidateGroups

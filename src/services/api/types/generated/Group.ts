@@ -8,8 +8,7 @@ export type Group = { id: number, name: string,
  */
 group_key: string, 
 /**
- * RoutingMode 定义于锁定文件 protocol.rs（c4-protocol 并行任务），本轮不加 TS derive；
- * 手写 union 落 `types/manual.ts`。
+ * RoutingMode 由手写 union 定义于 `types/manual.ts`。
  */
 routing_mode: import("../manual").RoutingMode, 
 /**

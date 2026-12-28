@@ -1,7 +1,7 @@
 package plugin
 
-// Rust plugin_cmd/test_market.rs, test_index_cache.rs, test_update.rs and the catalog tests of
-// test_plugin_cmd.rs. Every market here is a local fake server.
+// Market, index cache, update and catalog tests.
+// Every market here is a local fake server.
 
 import (
 	"context"

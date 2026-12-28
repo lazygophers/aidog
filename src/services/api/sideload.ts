@@ -1,5 +1,5 @@
 // sideload.ts — 插件侧载安装（#273）：本地目录 / HTTPS URL 安装 + 受信作者公钥管理。
-// 类型对齐后端 tauri_command! 结构（snake_case wire 字段）。
+// 类型对齐后端结构（snake_case wire 字段）。
 
 import { invoke } from "../transport";
 import type { LocalizedText } from "../../utils/localizedText";

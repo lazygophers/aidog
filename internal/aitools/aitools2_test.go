@@ -1,6 +1,6 @@
 package aitools
 
-// Translations of the Rust tests of skills, context compression, plugin bundles and profiles.
+// Tests of skills, context compression, plugin bundles and profiles.
 
 import (
 	"os"

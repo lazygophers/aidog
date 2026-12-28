@@ -184,7 +184,7 @@ func Package(entries []Entry) (manifest, module []byte) {
 			"preset":   map[string]any{"name": map[string]any{"zh-Hans": "p"}, "endpoints": map[string]any{"default": endpoints}},
 			"models":   []any{map[string]any{"model_id": Model, "price": price}},
 			"contract": contracts[n], "exports": exports[n],
-			"wasm":     map[string]any{"path": "module.wasm", "interface_version": "1", "sha256": hex.EncodeToString(sum[:])}})
+			"wasm": map[string]any{"path": "module.wasm", "interface_version": "1", "sha256": hex.EncodeToString(sum[:])}})
 	}
 	manifest, _ = json.Marshal(map[string]any{"id": "acme", "name": "Acme", "version": "1.0.0", "author": "acme", "description": "protocol conversion fixture",
 		"engines": map[string]any{"aidog": ">=0.1.0"}, "permissions": []any{}, "entries": list})

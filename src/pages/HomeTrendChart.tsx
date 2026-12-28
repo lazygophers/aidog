@@ -127,7 +127,7 @@ export function HomeTrendChart({
 }: {
   modelSeries: StatsSeries[];
   groupSeries: StatsSeries[];
-  /** 序列名 = 平台显示名（后端 platform_id_name_map 回填，非 id），无需前端映射。 */
+  /** 序列名 = 平台显示名（后端按 id → 名称回填，非 id），无需前端映射。 */
   platformSeries: StatsSeries[];
   ungroupedLabel: string;
   loading: boolean;

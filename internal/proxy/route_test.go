@@ -149,7 +149,7 @@ func TestRouteResolvesModelSlot(t *testing.T) {
 	c := newCluster(t, "failover", 3, plat{name: "a", models: `{"default":["x1","x2"]}`}, plat{name: "b"})
 	_, _, row := c.send(t)
 	eq(t, "calls", c.got(), "a:x1")
-	// The upstream named no model, so the requested one is logged, as Rust does.
+	// The upstream named no model, so the requested one is logged.
 	eq(t, "actual_model", row["actual_model"], "m")
 	has(t, "routing", row["routing"], `"model_chain":["x1","x2"]`, `"model_via":["slot-default"]`)
 }

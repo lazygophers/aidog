@@ -1,6 +1,6 @@
 package plugin
 
-// Rust plugin_cmd/test_cache.rs and the retention tests of test_plugin_cmd.rs.
+// Cache removal and retention tests.
 
 import (
 	"os"

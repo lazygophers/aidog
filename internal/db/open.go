@@ -1,4 +1,4 @@
-// Package db opens SQLCipher database files (PRAGMA order mirrors Rust aidog_db/src/sqlcipher.rs::key_pragma_sql).
+// Package db opens SQLCipher database files (the PRAGMA order is the one 0.1.22 uses).
 package db
 
 import (
@@ -24,7 +24,7 @@ func keyOnly(key []byte) string {
 	return fmt.Sprintf("PRAGMA key = \"x'%s'\";", hex.EncodeToString(key))
 }
 
-// keyPragmaSQL: PRAGMA key first, then page size, then optional HMAC off (same order as Rust).
+// keyPragmaSQL: PRAGMA key first, then page size, then optional HMAC off (same order as 0.1.22).
 func keyPragmaSQL(key []byte, pageSize int, hmacOff bool) (string, error) {
 	if len(key) != 32 {
 		return "", fmt.Errorf("db key must be 32 bytes, got %d", len(key))

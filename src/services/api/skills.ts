@@ -69,5 +69,5 @@ export const skillsApi = {
 
 // ─── MCP 管理 ─────────────────────────────────────────────
 
-/** 受管 agent slug（对齐后端 mcp.rs::McpAgent，注意 claude-code 非 "claude"）。 */
+/** 受管 agent slug（对齐后端受管 agent 清单，注意 claude-code 非 "claude"）。 */
 

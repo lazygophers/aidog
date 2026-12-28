@@ -1,6 +1,6 @@
 package logquery
 
-// Usage statistics of platforms and groups. Port of Rust aidog_stats/src/usage_stats.rs.
+// Usage statistics of platforms and groups.
 
 import (
 	"database/sql"
@@ -147,7 +147,7 @@ func GroupUsage(d *db.DB, groupKey string) (s UsageStats, err error) {
 	return s, nil
 }
 
-// AllGroupUsage has no today token and cost columns, as Rust.
+// AllGroupUsage has no today token and cost columns.
 func AllGroupUsage(d *db.DB) (map[string]UsageStats, error) {
 	out := map[string]UsageStats{}
 	_, err := collect(d.Main.Read, func(rows *sql.Rows) (struct{}, error) {

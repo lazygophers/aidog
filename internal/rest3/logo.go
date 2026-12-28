@@ -1,7 +1,7 @@
 // Package rest3 is the third batch of leftover commands (ticket 35).
 package rest3
 
-// Protocol logo sync (gateway/logo_sync.rs): ~/.aidog/logos/<protocol>.<ext> plus a .src marker.
+// Protocol logo sync: ~/.aidog/logos/<protocol>.<ext> plus a .src marker.
 
 import (
 	"encoding/json"

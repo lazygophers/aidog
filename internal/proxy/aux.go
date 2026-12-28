@@ -1,7 +1,6 @@
 package proxy
 
-// The non-chat endpoints that walk a route loop: embeddings, rerank, images and audio. Port of
-// Rust gateway/proxy/aux_model.rs.
+// The non-chat endpoints that walk a route loop: embeddings, rerank, images and audio.
 
 import (
 	"context"
@@ -455,7 +454,7 @@ func (c *call) auxTransport(att router.Attempt, started time.Time, err error, la
 	return false, false
 }
 
-// replaceModel sets "model" of a JSON object answer to the client's name (stream.rs::replace_model_in_json).
+// replaceModel sets "model" of a JSON object answer to the client's name.
 func replaceModel(b []byte, model string) []byte {
 	v, ok := parseValue(b)
 	if !ok {

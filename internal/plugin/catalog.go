@@ -1,7 +1,6 @@
 package plugin
 
-// Catalog index fetching and caching, downloads, and the official catalog install paths
-// (Rust catalog.rs).
+// Catalog index fetching and caching, downloads, and the official catalog install paths.
 
 import (
 	"crypto/sha256"

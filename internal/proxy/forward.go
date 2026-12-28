@@ -213,7 +213,7 @@ func (c *call) syncLog() {
 	c.log.Attempts = "[]"
 	if len(c.loop.Attempts) > 0 {
 		c.log.Attempts = jsonString(c.loop.Attempts)
-		if c.toolsCall { // Rust records the empty model of a search call
+		if c.toolsCall { // records the empty model of a search call
 			c.log.Attempts = strings.ReplaceAll(c.log.Attempts, `,"ts":`, `,"model":"","ts":`)
 		}
 	}
@@ -476,7 +476,7 @@ func (c *call) commit(att router.Attempt) {
 }
 
 // account settles the rate and quota windows and the platform's estimates after an answer.
-// shortcut: Rust does this on a background task; here the few writes happen before the reply.
+// shortcut: the few writes happen before the reply, not on a background task.
 func (c *call) account(row proxylog.Log) {
 	c.loop.Occupancy().Settle(row.InputTokens + row.OutputTokens)
 	tokens, usd, ok := billing.Settle(c.s.d, billing.Settlement{CodingPlan: c.codingPlan, BaseURL: c.quotaBase, APIKey: c.quotaKey, Call: billing.Call{
@@ -510,7 +510,7 @@ func (c *call) send(h http.Header, status int, body []byte) {
 		c.w.Header()[k] = v
 	}
 	c.w.WriteHeader(status)
-	// Rust wraps every body in a stream, so answers go out chunked.
+	// Every body is a stream, so answers go out chunked.
 	_ = http.NewResponseController(c.w).Flush()
 	_, _ = c.w.Write(body)
 }
@@ -708,7 +708,7 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 	c.commit(att)
 	billing.RecordHeaders(c.s.d, c.log.PlatformID, resp.Header)
 
-	// The terminal row is built from the state before the client headers are recorded, as Rust does.
+	// The terminal row is built from the state before the client headers are recorded.
 	s := &sse{call: c, row: c.log, requested: c.log.Model, boundary: true}
 	if !c.passthrough {
 		s.conv = convert.NewStream(c.source, c.log.Model, c.includeUsage)
@@ -806,7 +806,7 @@ func (c *call) relay(resp *http.Response, att router.Attempt, started time.Time,
 		}
 		return false
 	}
-	// As Rust: the error frame is followed by a normal stop, and neither is logged.
+	// The error frame is followed by a normal stop, and neither is logged.
 	tail := s.masker.Finish()
 	if c.settings.LogUserRequest {
 		keepUpTo(&s.client, []byte(tail))
@@ -843,7 +843,7 @@ func (s *sse) end() string {
 		flushed = s.conv.Flush()
 	}
 	if s.coalescer != nil {
-		// Rust does not log the tail in this case.
+		// The tail is not logged in this case.
 		return s.coalescer.Push(tail) + flushed + s.coalescer.Finish()
 	}
 	if s.settings.LogUserRequest {
@@ -966,7 +966,7 @@ func (s *sse) frame(line string) map[string]any {
 	return object(v)
 }
 
-// observe keeps the largest token counts seen so far (stream.rs::accumulate_sse_usage).
+// observe keeps the largest token counts seen so far.
 func (s *sse) observe(o map[string]any) {
 	if s.served == "" {
 		s.served = responseModel(o)
@@ -1115,7 +1115,7 @@ func (s *sse) done(status int) {
 	s.s.logs.Put(row, s.settings)
 }
 
-// nonSuccess answers or retries a non-2xx upstream answer (non_success.rs::handle_non_success);
+// nonSuccess answers or retries a non-2xx upstream answer;
 // retry reports that another call follows.
 func (c *call) nonSuccess(resp *http.Response, att router.Attempt, p *router.Platform, started time.Time, last bool) (retry bool) {
 	b, _ := io.ReadAll(resp.Body)

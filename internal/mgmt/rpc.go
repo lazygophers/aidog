@@ -37,7 +37,7 @@ type Error struct {
 func (e *Error) Error() string { b, _ := encode(e.Body); return string(b) }
 
 const (
-	bodyLimit  = 256 << 20 // Rust secret_fields guard
+	bodyLimit  = 256 << 20 // body limit of the secret field guard
 	jsonLimit  = 2 << 20   // axum DefaultBodyLimit
 	parseError = "Failed to parse the request body as JSON: "
 )
@@ -113,7 +113,7 @@ func (s *Server) rpc(r *http.Request, name string) response {
 		}
 		slog.Error("command failed", "command", name, "error", err)
 	}
-	// Through the generic form: keys come out sorted as Rust's Value, and secrets get masked.
+	// Through the generic form: keys come out sorted and secrets get masked.
 	b, err := encode(out)
 	if v, ok := decodeJSON(b); err == nil && ok && !c.Ordered {
 		maskValue(v)

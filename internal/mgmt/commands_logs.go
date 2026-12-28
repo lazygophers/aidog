@@ -15,10 +15,10 @@ import (
 	"github.com/lazygophers/aidog/internal/router"
 )
 
-// rustNames are the serde names of argument structs that differ here.
+// rustNames are the serde names of argument structs that differ here; error texts use them.
 var rustNames = map[string]string{"LogSettings": "ProxyLogSettings", "ScatterQuery": "ScatterHistogramQuery", "SnapshotQuery": "QuotaSnapshotsQuery"}
 
-// decodeInto fills dst as serde deserialises the Rust type: absent struct fields keep their value,
+// decodeInto fills dst with serde semantics: absent struct fields keep their value,
 // unknown ones are ignored, null is None for a pointer only.
 func decodeInto(v any, dst reflect.Value) error {
 	wrong := func(expected string) error { return errors.New(invalidType(v, expected)) }

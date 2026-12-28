@@ -1,6 +1,6 @@
 package extconf
 
-// Read-only views of ~/.claude (settings.rs).
+// Read-only views of ~/.claude.
 
 import (
 	"fmt"

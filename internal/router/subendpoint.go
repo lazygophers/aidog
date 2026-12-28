@@ -2,7 +2,7 @@ package router
 
 import "encoding/json"
 
-// Hooks the non-chat endpoints of the gateway need (Rust aux_model.rs, responses.rs).
+// Hooks the non-chat endpoints of the gateway need.
 
 // ClientAllowed applies a platform's client whitelist (extra.allowed_clients / client_ua_rules).
 func ClientAllowed(rawExtra string, c *Client) bool {

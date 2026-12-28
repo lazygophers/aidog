@@ -230,7 +230,7 @@ export function draftFromPlatform(p: Platform, mode: "edit" | "duplicate"): Plat
 }
 
 /** 分享串 → 草稿。SharePlatform 不携带 quota_source：quota_source 由
- *  manual_budgets 非空推导（Rust 保存侧 source=auto 会清 manual_budgets）；expires_at
+ *  manual_budgets 非空推导（后端保存时 source=auto 会清 manual_budgets）；expires_at
  *  由分享串携带（旧串缺字段时回落 0 = 永不过期）。 */
 export function draftFromShare(s: SharePlatform): PlatformDraft {
   const ex = s.extra ?? "";

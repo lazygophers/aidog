@@ -1,8 +1,7 @@
 package proxy
 
 // Passthrough platforms (ADR 0008): the client's request relayed 1:1 to the platform base_url,
-// only the auth headers rewritten. Port of Rust gateway/proxy/passthrough.rs::{handle_passthrough_platform,
-// relay_passthrough, passthrough_outbound_auth}.
+// only the auth headers rewritten.
 
 import (
 	"bytes"
@@ -225,7 +224,7 @@ func (c *call) passthroughPlatform(p *router.Platform) {
 	}
 	out := clientHeaders(resp.Header)
 	if out.Get("content-type") == "" {
-		out["Content-Type"] = nil // no sniffed type: Rust sends exactly the upstream headers
+		out["Content-Type"] = nil // no sniffed type: exactly the upstream headers are sent
 	}
 	stream := strings.Contains(resp.Header.Get("content-type"), "text/event-stream") ||
 		len(resp.TransferEncoding) > 0 && resp.TransferEncoding[0] == "chunked"
@@ -265,7 +264,7 @@ func (c *call) passthroughStream(resp *http.Response, out http.Header) {
 	c.log.IsStream = true
 	c.log.StatusCode = int64(resp.StatusCode)
 	c.log.DurationMs = c.elapsed()
-	// Rust's terminal row is a copy taken before user_response_headers is set, so it stays empty.
+	// The terminal row is a copy taken before user_response_headers is set, so it stays empty.
 	row := c.log
 	c.put()
 	for k, v := range out {
@@ -341,7 +340,7 @@ func (c *call) passthroughStream(resp *http.Response, out http.Header) {
 	}
 }
 
-// bodyUsage is the usage of a non-stream JSON answer (stream.rs::extract_usage).
+// bodyUsage is the usage of a non-stream JSON answer.
 func bodyUsage(b []byte) usage {
 	v, _ := parseValue(b)
 	obj := object(v)

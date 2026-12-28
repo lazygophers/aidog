@@ -1,6 +1,6 @@
 package mgmt
 
-// Argument extraction and the serde error texts, as Rust http_command.rs.
+// Argument extraction and the serde-style error texts.
 
 import (
 	"encoding/json"

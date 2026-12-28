@@ -1,6 +1,6 @@
 package middleware
 
-// The samples of Rust aidog_middleware/src/test_mod.rs, run on the built-in rules as seeded.
+// Rule samples, run on the built-in rules as seeded.
 
 import (
 	"encoding/json"
@@ -32,7 +32,7 @@ func builtin(t *testing.T, name string) *Node {
 	return nil
 }
 
-// Rust's constants where the rules as seeded (the packaged ones) spell a pattern differently.
+// Pattern constants where the rules as seeded (the packaged ones) spell a pattern differently.
 var rustConstants = map[string]string{
 	"内置·手机号脱敏":          `(?:\+?\d{1,3}[\s\-]?)?1[3-9]\d{9}`,
 	"内置·数据库/Redis 凭据脱敏": `(?i)\b(?:mysql|postgres(?:ql)?|redis|mssql|mongodb(?:\+srv)?|amqp)://[^\s@/:"']*(?::[^\s/@'"]+)?@`,

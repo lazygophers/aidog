@@ -14,11 +14,11 @@ export interface PriceTier {
 }
 
 /** registry `price` 子树形状（2026-08-30 起价格收归于条目 `price` 字段；
- *  Rust ui_entry 读取出口已把未重同步的旧顶层形状归一化，这里只认新形状）。
+ *  后端读取出口已把未重同步的旧顶层形状归一化，这里只认新形状）。
  *  非 chat 模态（图像/视频/搜索工具类）用 `unit` + `unit_price` 计价（$/张、$/秒、$/次），
  *  token 单价字段不适用；chat 计费链不消费这类条目（无 token 价自动 fallback）。 */
 export interface ModelPriceData extends PriceTier {
-  /** 计价币种，缺省 USD；CNY 条目 Rust 计费链按汇率换算 USD。 */
+  /** 计价币种，缺省 USD；CNY 条目 后端计费链按汇率换算 USD。 */
   currency?: string | null;
   /** 计价单位，缺省 token。 */
   unit?: "token" | "image" | "second" | "request" | "char" | "mp" | null;
@@ -31,7 +31,7 @@ export interface ModelPriceData extends PriceTier {
   /** 上下文阶梯价：按请求 input_tokens 选档，`min_tokens` 为起档阈值。 */
   context_tiers?: Array<PriceTier & { min_tokens?: number | null }> | null;
   /** 按次计价分档（`tier` 标签 + 单价，顺序=官方档位顺序）；展示取第一档为现价。
-   *  与 Rust `price_resolve` 同口径：计费链拿不到尺寸/分辨率参数，第一档=缺参兜底档。 */
+   *  与后端计费解析同口径：计费链拿不到尺寸/分辨率参数，第一档=缺参兜底档。 */
   unit_tiers?: Array<{ tier: string; unit_price: number }> | null;
   /** time_tiers 档（展示层只消费按次条目的 `unit_price` 切换）。 */
   time_tiers?: Array<{ start_at?: number | null; unit_price?: number | null }> | null;
@@ -79,7 +79,7 @@ export function parseEntryFlags(raw: string): EntryFlags {
   return {};
 }
 
-/** 与 Rust `price_resolve::CNY_PER_USD` 同值：CNY 计价条目（`price.currency == "CNY"`）先 ÷ 此值成 USD，
+/** 与后端的 CNY/USD 汇率常量同值：CNY 计价条目（`price.currency == "CNY"`）先 ÷ 此值成 USD，
  *  再交 formatMoney 按显示币种换算（formatMoney 入参恒为 USD，禁对 CNY 原价直接乘显示汇率）。
  *  不取用户可改的显示汇率：条目原价→USD 是计费口径，须与后端一致。 */
 export const CNY_PER_USD = 6.6675;
@@ -100,7 +100,7 @@ export function fmtPricePerUnit(v?: number | null, unit?: string | null, currenc
 }
 
 /** 按次条目现价（$/unit，条目原币种）：time 档 `unit_price`（start_at <= nowMs，latest wins）
- *  > `unit_tiers` 第一档 > 顶层 `unit_price`；无任何值返回 null。与 Rust `price_resolve`
+ *  > `unit_tiers` 第一档 > 顶层 `unit_price`；无任何值返回 null。与后端计费解析
  *  按次分支同口径（`nowMs` 缺省 = 当前时间）。 */
 export function effectiveUnitPrice(p: ModelPriceData, nowMs = Date.now()): number | null {
   let up = typeof p.unit_price === "number" ? p.unit_price : null;

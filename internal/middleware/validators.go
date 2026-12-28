@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// validate checks a regex hit beyond its shape (Rust aidog_middleware_sdk/validators.rs).
+// validate checks a regex hit beyond its shape.
 func validate(name, s string) bool {
 	switch name {
 	case "":

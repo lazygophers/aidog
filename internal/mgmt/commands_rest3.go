@@ -6,7 +6,7 @@ import (
 	"github.com/lazygophers/aidog/internal/rest3"
 )
 
-// Rust aidog_core: logo sync and the API test panel.
+// Logo sync and the API test panel.
 func init() {
 	domains = append(domains, restCommands3)
 }

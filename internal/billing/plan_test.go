@@ -14,7 +14,7 @@ func ts(t *testing.T, s string) int64 {
 	return at.UnixMilli()
 }
 
-// Cases of Rust estimate/test_algo.rs and calendar.rs.
+// Coding plan rule and calendar cases.
 func TestCodingPlanRulesMatchRust(t *testing.T) {
 	peak := ts(t, "2026-11-23T14:00:00+08:00")
 	u := Usage{Input: 10_000, Output: 1_000, CacheRead: 20_000}
