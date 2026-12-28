@@ -5,7 +5,6 @@ import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
 import path from "node:path";
 
-// @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
 // 桌面 webview 的资源协议不剥离 /ui 前缀（tauri get_asset 直接查 dist/<path>），
@@ -83,7 +82,7 @@ export default defineConfig(async () => ({
     maxWorkers: 4,
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
     coverage: {
-      provider: "v8",
+      provider: "v8" as const,
       reporter: ["text", "text-summary", "html", "lcov"],
       reportsDirectory: "./coverage",
       include: ["src/**/*.{ts,tsx}"],
