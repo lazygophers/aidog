@@ -192,6 +192,35 @@ func TestBuiltinScripts(t *testing.T) {
 	}
 }
 
+func TestOpenCodeGoUsage(t *testing.T) {
+	d := open(t)
+	script := func(u *upstream) string {
+		return builtinScript(t, "../../../plugins/opencode", "opencode", "https://opencode.ai", u.URL)
+	}
+	u := fake(t, [3]string{"/inference/go/v1/usage", "200", `{"usage":{"rolling":{"status":"ok","percent":30,"resetsAt":"2026-11-21T15:00:00.000Z"},
+		"weekly":{"status":"rate-limited","percent":100,"resetsAt":"2026-11-23T00:00:00.000Z"},"monthly":{"status":"ok","percent":0,"resetsAt":"2026-12-01T00:00:00.000Z"}}}`})
+	r := run(t, d, u.URL, script(u))
+	if !r.Success || r.CodingPlan == nil || len(r.CodingPlan.Tiers) != 3 {
+		t.Fatalf("usage %+v %s", r, message(r))
+	}
+	for i, want := range []Tier{{Name: "five_hour", Utilization: 30}, {Name: "weekly_limit", Utilization: 100}, {Name: "monthly", Utilization: 0}} {
+		if got := r.CodingPlan.Tiers[i]; got.Name != want.Name || got.Utilization != want.Utilization || got.ResetsAt == nil {
+			t.Errorf("tier %d: %+v", i, got)
+		}
+	}
+	if u.hits[0].auth != "Bearer sk-test-key" {
+		t.Errorf("auth %q", u.hits[0].auth)
+	}
+	u = fake(t, [3]string{"/inference/go/v1/usage", "401", `{"error":{"message":"Unauthorized"}}`})
+	if r = run(t, d, u.URL, script(u)); r.Success || !strings.Contains(message(r), "HTTP 401") {
+		t.Errorf("bad key %+v %s", r, message(r))
+	}
+	u = fake(t, [3]string{"/inference/go/v1/usage", "200", `{}`})
+	if r = run(t, d, u.URL, script(u)); r.Success {
+		t.Errorf("empty answer %+v", r)
+	}
+}
+
 func scalar[T any](t *testing.T, h db.Handle, q string, args ...any) (v T) {
 	t.Helper()
 	if err := h.Read.QueryRow(q, args...).Scan(&v); err != nil {

@@ -39,7 +39,7 @@ type codingTier struct {
 	ResetAt     *int64      `json:"reset_at"`
 }
 
-var tierCycles = map[string]int64{"five_hour": 5 * 3_600_000, "weekly_limit": 7 * 86_400_000, "seven_day": 7 * 86_400_000, "mcp_monthly": 30 * 86_400_000}
+var tierCycles = map[string]int64{"five_hour": 5 * 3_600_000, "weekly_limit": 7 * 86_400_000, "seven_day": 7 * 86_400_000, "monthly": 30 * 86_400_000, "mcp_monthly": 30 * 86_400_000}
 
 var windowUnits = map[platform.WindowUnit]struct {
 	short string

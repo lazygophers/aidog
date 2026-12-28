@@ -47,6 +47,7 @@ export function cycleMsForTier(name: string): number | null {
     case "weekly_limit":
     case "seven_day":
       return 7 * DAY_MS;
+    case "monthly":
     case "mcp_monthly":
       return 30 * DAY_MS;
     default:

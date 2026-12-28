@@ -3,7 +3,9 @@ package proxy
 // Header capture, redaction, client detection and outbound headers.
 
 import (
+	"cmp"
 	"crypto/rand"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
@@ -13,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/quota"
 )
 
@@ -236,6 +239,39 @@ func uuid4() string {
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x", b)
+}
+
+// goSession gives an OpenCode Go call the session id Go refuses to work without; the client's own id stays.
+func goSession(out http.Header, logged map[string]string, target, session string) {
+	const name = "x-opencode-session"
+	if host(target) == "opencode.ai" && strings.Contains(target, "/go/") && out.Get(name) == "" {
+		setHeader(out, logged, name, session, session)
+	}
+}
+
+// conversationID is a stable id of the conversation a request belongs to: the client's own id, else
+// the group and the opening user message.
+func conversationID(l *proxylog.Log, h http.Header, raw []byte) string {
+	id := cmp.Or(l.SessionID, h.Get("session_id"), h.Get("session-id"), l.SessionKey)
+	if id == "" {
+		v, _ := parseValue(raw)
+		body := object(v)
+		var opening any
+		for _, k := range []string{"messages", "input", "contents"} {
+			if opening = body[k]; opening != nil {
+				break
+			}
+		}
+		for _, m := range list(opening) {
+			if str(object(m)["role"]) == "user" {
+				opening = m
+				break
+			}
+		}
+		id = encodeJSON(opening)
+	}
+	sum := sha256.Sum256([]byte(l.GroupKey + "\n" + id))
+	return "ses_" + hex.EncodeToString(sum[:16])
 }
 
 // ModelListHeaders are the simulated client's headers of a model list call, and their redacted form.

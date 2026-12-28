@@ -11,7 +11,7 @@
     "ja-JP": "OpenCode",
     "es-ES": "OpenCode"
   },
-  "version": "0.0.0.1",
+  "version": "0.0.0.2",
   "author": {
     "zh-Hans": "AiDog",
     "en-US": "AiDog",
@@ -40,16 +40,16 @@
     {
       "id": "opencode",
       "kind": "platform",
-      "version": "0.0.0.1",
+      "version": "0.0.0.2",
       "code": "opencode",
       "preset": {
-        "last_updated": 1795488926,
+        "last_updated": 1798463006,
         "holiday_calendar": "US-CA",
         "endpoints": {
           "default": [
             {
               "protocol": "openai",
-              "base_url": "https://opencode.ai/zen/go/v1"
+              "base_url": "https://opencode.ai/inference/go/openai/v1"
             }
           ]
         },
@@ -59,7 +59,7 @@
               "glm-5.3"
             ],
             "opus": [
-              "kimi-k2.7-code"
+              "kimi-k3.1-pro"
             ],
             "sonnet": [
               "minimax-m3"
@@ -77,30 +77,42 @@
             "claude-haiku-5-5",
             "mimo-v2.6-pro",
             "minimax-m3.1-flash",
-            "step-5-preview",
-            "beam-free",
             "iceman-contributor-free",
             "gemini-4-argon",
             "hy4",
-            "hy4-flash-free",
             "qwen4-max",
             "longcat-2.5",
             "glm-5.3",
             "glm-5.3-flash",
             "gpt-5.6-luna",
-            "hy3",
-            "kimi-k2.7-code",
             "kimi-k3",
             "minimax-m3",
-            "muse-spark-1.2-contributor",
             "qwen3.7-plus",
             "qwen3.8-max",
-            "hy4-preview",
             "qwen3.8-flash",
             "gpt-6-luna",
             "kimi-k3.1-pro",
             "mimo-v2.6-flash",
-            "muse-spark-1.3-contributor"
+            "step-5",
+            "jev-1.14",
+            "gemini-decision-1",
+            "gpt-6-luna-decision",
+            "text-embedding-3-small",
+            "qwen3-embedding-8b",
+            "gemini-embedding-2",
+            "hy4-flash",
+            "beam-contributor",
+            "glm-5.4",
+            "minimax-m4",
+            "muse-ember-1.1",
+            "deepseek-v4.1-flash-fast",
+            "gemini-decision-2",
+            "jev-1.16",
+            "glm-5.3-fast",
+            "kimi-k3.1-pro-fast",
+            "kimi-k3.2-flash",
+            "subq-savant-1.4",
+            "subq-savant-1.5"
           ]
         },
         "name": {
@@ -114,40 +126,80 @@
           "es-ES": "OpenCode Go"
         },
         "source_urls": {
-          "docs": "https://opencode.ai/docs/",
-          "pricing": "https://opencode.ai/docs/zen/"
+          "docs": "https://opencode.ai/docs/console/go",
+          "pricing": "https://opencode.ai/docs/console/go"
         },
         "homepage": "https://opencode.ai",
         "logo_url": "opencode",
         "keywords": [
           "opencode"
         ],
-        "color": "#211E1E"
+        "color": "#211E1E",
+        "quota_url_match": [
+          "opencode.ai/inference/go",
+          "opencode.ai/zen/go"
+        ],
+        "quota_scripts": [
+          {
+            "id": "default",
+            "name": {
+              "en-US": "Go usage limits",
+              "zh-Hans": "Go 用量限额",
+              "ar-SA": "حدود استخدام Go",
+              "fr-FR": "Limites d'utilisation Go",
+              "de-DE": "Go-Nutzungslimits",
+              "ru-RU": "Лимиты использования Go",
+              "ja-JP": "Go の使用量上限",
+              "es-ES": "Límites de uso de Go"
+            },
+            "requires": [],
+            "returns": {
+              "balance": false,
+              "coding_plan": true,
+              "mcp": false,
+              "tiers": [
+                "five_hour",
+                "weekly_limit",
+                "monthly"
+              ]
+            },
+            "script": "var body;\ntry {\n  body = http.get(\"https://opencode.ai/inference/go/v1/usage\", { \"Authorization\": \"Bearer \" + ctx.apiKey });\n} catch (e) {\n  return { success: false, error: e && e.message ? String(e.message) : String(e) };\n}\nvar usage = body && body.usage;\nvar tiers = [];\n[[\"rolling\", \"five_hour\"], [\"weekly\", \"weekly_limit\"], [\"monthly\", \"monthly\"]].forEach(function (pair) {\n  var meter = usage && usage[pair[0]];\n  if (meter && typeof meter.percent === \"number\") {\n    tiers.push({ name: pair[1], utilization: meter.percent, resets_at: meter.resetsAt || null });\n  }\n});\nif (tiers.length === 0) return { success: false, error: \"Parse: usage meters missing\" };\nreturn { success: true, error: null, balance: null, coding_plan: { level: null, tiers: tiers } };"
+          }
+        ],
+        "peak": [
+          {
+            "start_hour": 1,
+            "end_hour": 4,
+            "multiplier": 2,
+            "days_of_week": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "models": [
+              "deepseek-v4.1-flash-fast"
+            ]
+          },
+          {
+            "start_hour": 6,
+            "end_hour": 10,
+            "multiplier": 2,
+            "days_of_week": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "models": [
+              "deepseek-v4.1-flash-fast"
+            ]
+          }
+        ]
       },
       "models": [
-        {
-          "last_updated": 1795488926,
-          "supported_protocols": [
-            "openai"
-          ],
-          "model_id": "beam-free",
-          "display_name": "Beam Free",
-          "canonical_model": "beam-free",
-          "family": "beam",
-          "capabilities": [
-            "text"
-          ],
-          "max_output_tokens": 131072,
-          "official": false,
-          "price": {
-            "currency": "USD",
-            "input": 0,
-            "output": 0,
-            "cache_read": 0,
-            "free": true
-          },
-          "context_window": 1048576
-        },
         {
           "last_updated": 1795488926,
           "supported_protocols": [
@@ -418,82 +470,6 @@
           "context_window": 500000
         },
         {
-          "last_updated": 1795488926,
-          "supported_protocols": [
-            "openai"
-          ],
-          "model_id": "hy3",
-          "display_name": "Hy3",
-          "canonical_model": "hy3",
-          "family": "hunyuan",
-          "version": "3",
-          "thinking_supported": true,
-          "thinking_toggleable": true,
-          "capabilities": [
-            "text"
-          ],
-          "max_input_tokens": 192000,
-          "max_output_tokens": 128000,
-          "official": true,
-          "price": {
-            "currency": "USD",
-            "input": 1.4e-7,
-            "output": 5.8e-7,
-            "cache_read": 3.5e-8
-          },
-          "context_window": 256000
-        },
-        {
-          "last_updated": 1795488926,
-          "supported_protocols": [
-            "openai"
-          ],
-          "model_id": "hy4-flash-free",
-          "display_name": "Hy4 flash Free",
-          "canonical_model": "hy4-flash-free",
-          "family": "hy4",
-          "version": "4",
-          "capabilities": [
-            "text"
-          ],
-          "max_input_tokens": 983040,
-          "max_output_tokens": 65536,
-          "official": false,
-          "price": {
-            "currency": "USD",
-            "input": 0,
-            "output": 0,
-            "cache_read": 0
-          },
-          "context_window": 1048576
-        },
-        {
-          "last_updated": 1795488926,
-          "supported_protocols": [
-            "openai"
-          ],
-          "model_id": "hy4-preview",
-          "display_name": "Hy4 preview",
-          "canonical_model": "hy4-preview",
-          "thinking_supported": true,
-          "thinking_toggleable": true,
-          "capabilities": [
-            "text"
-          ],
-          "official": true,
-          "family": "hunyuan",
-          "version": "4",
-          "price": {
-            "currency": "USD",
-            "input": 8.34e-7,
-            "output": 0.000002501,
-            "cache_read": 4.2e-8
-          },
-          "max_output_tokens": 64000,
-          "context_window": 1024000,
-          "max_input_tokens": 1024000
-        },
-        {
           "last_updated": 1795755353,
           "supported_protocols": [
             "openai"
@@ -537,32 +513,6 @@
             "output": 0,
             "cache_read": 0,
             "free": true
-          },
-          "context_window": 262144
-        },
-        {
-          "last_updated": 1795488926,
-          "supported_protocols": [
-            "openai"
-          ],
-          "model_id": "kimi-k2.7-code",
-          "display_name": "Kimi K2.7 Code",
-          "canonical_model": "kimi-k2.7-code",
-          "family": "kimi",
-          "version": "2.7",
-          "capabilities": [
-            "text"
-          ],
-          "max_input_tokens": 262144,
-          "max_output_tokens": 262144,
-          "official": false,
-          "thinking_supported": true,
-          "thinking_toggleable": false,
-          "price": {
-            "currency": "USD",
-            "input": 9.499999999999999e-7,
-            "output": 0.000004,
-            "cache_read": 1.9e-7
           },
           "context_window": 262144
         },
@@ -753,57 +703,6 @@
           "supported_protocols": [
             "openai"
           ],
-          "model_id": "muse-spark-1.2-contributor",
-          "display_name": "Meta: Muse Spark 1.2 Contributor",
-          "canonical_model": "muse-spark-1.2-contributor",
-          "family": "muse-spark",
-          "version": "1.2",
-          "thinking_supported": true,
-          "thinking_toggleable": true,
-          "capabilities": [
-            "text"
-          ],
-          "max_input_tokens": 1048576,
-          "max_output_tokens": 131072,
-          "official": true,
-          "price": {
-            "currency": "USD",
-            "input": 1.0000000000000001e-7,
-            "output": 2.0000000000000002e-7,
-            "cache_read": 2e-9
-          },
-          "context_window": 1048576
-        },
-        {
-          "last_updated": 1794017726,
-          "supported_protocols": [
-            "openai"
-          ],
-          "model_id": "muse-spark-1.3-contributor",
-          "display_name": "Muse Spark 1.3 Contributor",
-          "canonical_model": "muse-spark-1.3-contributor",
-          "family": "muse",
-          "thinking_supported": true,
-          "thinking_toggleable": true,
-          "capabilities": [
-            "text"
-          ],
-          "max_input_tokens": 1048576,
-          "max_output_tokens": 131072,
-          "official": true,
-          "price": {
-            "currency": "USD",
-            "input": 1e-7,
-            "output": 2e-7,
-            "cache_read": 2e-9
-          },
-          "context_window": 1048576
-        },
-        {
-          "last_updated": 1795488926,
-          "supported_protocols": [
-            "openai"
-          ],
           "model_id": "qwen3.7-plus",
           "display_name": "Qwen3.7 Plus",
           "canonical_model": "qwen3.7-plus",
@@ -915,17 +814,22 @@
           "context_window": 1000000
         },
         {
-          "last_updated": 1795488926,
+          "last_updated": 1798463006,
           "supported_protocols": [
             "openai"
           ],
-          "model_id": "step-5-preview",
-          "display_name": "Step 5 Preview",
-          "canonical_model": "step-5-preview",
+          "model_id": "step-5",
+          "display_name": "Step 5",
+          "canonical_model": "step-5",
           "family": "stepfun",
           "version": "5",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
           "capabilities": [
-            "text"
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
           ],
           "max_input_tokens": 1000000,
           "max_output_tokens": 65536,
@@ -937,6 +841,500 @@
             "cache_read": 1e-7
           },
           "context_window": 1000000
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "jev-1.14",
+          "display_name": "Jev 1.14",
+          "canonical_model": "jev-1.14",
+          "family": "jev",
+          "version": "1.14",
+          "capabilities": [
+            "decision"
+          ],
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 4.2e-8,
+            "output": 0
+          },
+          "context_window": 64000
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "gemini-decision-1",
+          "display_name": "Gemini Decision 1",
+          "canonical_model": "gemini-decision-1",
+          "family": "gemini",
+          "version": "1",
+          "capabilities": [
+            "decision"
+          ],
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 1e-7,
+            "output": 0
+          },
+          "context_window": 262144
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "gpt-6-luna-decision",
+          "display_name": "GPT-6 Luna Decision",
+          "canonical_model": "gpt-6-luna-decision",
+          "family": "gpt",
+          "version": "6",
+          "capabilities": [
+            "decision"
+          ],
+          "max_input_tokens": 922000,
+          "max_output_tokens": 128000,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 1e-7,
+            "output": 0,
+            "cache_read": 1e-8,
+            "cache_write": 1.25e-7,
+            "cache_write_1h": 2.5e-7,
+            "context_tiers": [
+              {
+                "min_tokens": 272001,
+                "input": 2e-7,
+                "output": 0,
+                "cache_read": 2e-8,
+                "cache_write": 2.5e-7,
+                "cache_write_1h": 5e-7
+              }
+            ]
+          },
+          "context_window": 1050000
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "text-embedding-3-small",
+          "display_name": "text-embedding-3-small",
+          "canonical_model": "text-embedding-3-small",
+          "family": "text-embedding",
+          "capabilities": [
+            "embedding"
+          ],
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 2e-8,
+            "output": 0
+          },
+          "context_window": 8192
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "qwen3-embedding-8b",
+          "display_name": "Qwen3 Embedding 8B",
+          "canonical_model": "Qwen3-Embedding-8B",
+          "family": "qwen",
+          "capabilities": [
+            "embedding"
+          ],
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 1e-8,
+            "output": 0
+          },
+          "context_window": 32768
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "gemini-embedding-2",
+          "display_name": "Gemini Embedding 2",
+          "canonical_model": "gemini-embedding-2",
+          "family": "gemini",
+          "capabilities": [
+            "embedding"
+          ],
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 2e-7,
+            "output": 0
+          },
+          "context_window": 8192
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "hy4-flash",
+          "display_name": "Hy4.1 flash",
+          "canonical_model": "hy4-flash",
+          "family": "hunyuan",
+          "version": "4",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_input_tokens": 983040,
+          "max_output_tokens": 65536,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 7e-8,
+            "output": 2.81e-7,
+            "cache_read": 3e-9
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "beam-contributor",
+          "display_name": "Beam Contributor",
+          "canonical_model": "beam-contributor",
+          "family": "beam",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_output_tokens": 131072,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 0,
+            "output": 0,
+            "cache_read": 0,
+            "free": true
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "glm-5.4",
+          "display_name": "GLM-5.4",
+          "canonical_model": "glm-5.4",
+          "family": "glm",
+          "version": "5.4",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_output_tokens": 131072,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 0.0000014,
+            "output": 0.0000044,
+            "cache_read": 2.6e-7
+          },
+          "context_window": 1000000
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "minimax-m4",
+          "display_name": "MiniMax M4",
+          "canonical_model": "minimax-m4",
+          "family": "minimax",
+          "version": "4",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_output_tokens": 262144,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 8e-7,
+            "output": 0.0000031,
+            "cache_read": 5e-8
+          },
+          "context_window": 1000000
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "muse-ember-1.1",
+          "display_name": "Muse Ember 1.1",
+          "canonical_model": "muse-ember-1.1",
+          "family": "muse",
+          "version": "1.1",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_output_tokens": 270000,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 7e-8,
+            "output": 3.5e-7,
+            "cache_read": 2e-9
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "deepseek-v4.1-flash-fast",
+          "display_name": "DeepSeek V4.1 Flash 1214 Fast",
+          "canonical_model": "deepseek-v4.1-flash-fast",
+          "family": "deepseek",
+          "version": "4.1",
+          "thinking_supported": true,
+          "thinking_toggleable": true,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_output_tokens": 384000,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 3e-7,
+            "output": 0.0000012,
+            "cache_read": 6e-9,
+            "peak": {
+              "input": 6e-7,
+              "output": 0.0000024,
+              "cache_read": 1.2e-8
+            }
+          },
+          "context_window": 1000000
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "gemini-decision-2",
+          "display_name": "Gemini Decision 2",
+          "canonical_model": "gemini-decision-2",
+          "family": "gemini",
+          "version": "2",
+          "capabilities": [
+            "decision"
+          ],
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 1e-7,
+            "output": 0
+          },
+          "context_window": 262144
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "jev-1.16",
+          "display_name": "Jev 1.16",
+          "canonical_model": "jev-1.16",
+          "family": "jev",
+          "version": "1.16",
+          "capabilities": [
+            "decision"
+          ],
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 2.1e-8,
+            "output": 0
+          },
+          "context_window": 64000
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "glm-5.3-fast",
+          "display_name": "GLM-5.3 Fast",
+          "canonical_model": "glm-5.3-fast",
+          "family": "glm",
+          "version": "5.3",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_output_tokens": 131072,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 0.0000028,
+            "output": 0.0000088,
+            "cache_read": 5.2e-7
+          },
+          "context_window": 1000000
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "kimi-k3.1-pro-fast",
+          "display_name": "Kimi K3.1 Pro Fast",
+          "canonical_model": "kimi-k3.1-pro-fast",
+          "family": "kimi",
+          "version": "3.1",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_output_tokens": 1048576,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 0.000004,
+            "output": 0.00002,
+            "cache_read": 4e-7,
+            "cache_write": 0.000004
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "kimi-k3.2-flash",
+          "display_name": "Kimi K3.2 Flash",
+          "canonical_model": "kimi-k3.2-flash",
+          "family": "kimi",
+          "version": "3.2",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_output_tokens": 1048576,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 3e-7,
+            "output": 0.0000012,
+            "cache_read": 6e-9,
+            "cache_write": 3e-7
+          },
+          "context_window": 1048576
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "subq-savant-1.4",
+          "display_name": "SubQ Savant 1.4",
+          "canonical_model": "subq-savant-1.4",
+          "family": "subq-savant",
+          "version": "1.4",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_output_tokens": 4194304,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 1e-7,
+            "output": 5e-7,
+            "cache_read": 1e-8
+          },
+          "context_window": 4194304
+        },
+        {
+          "last_updated": 1798463006,
+          "supported_protocols": [
+            "openai"
+          ],
+          "model_id": "subq-savant-1.5",
+          "display_name": "SubQ Savant 1.5",
+          "canonical_model": "subq-savant-1.5",
+          "family": "subq-savant",
+          "version": "1.5",
+          "thinking_supported": true,
+          "thinking_toggleable": false,
+          "capabilities": [
+            "text",
+            "vision",
+            "tool_use",
+            "reasoning"
+          ],
+          "max_output_tokens": 4194304,
+          "official": false,
+          "price": {
+            "currency": "USD",
+            "input": 1e-7,
+            "output": 5e-7,
+            "cache_read": 1e-8
+          },
+          "context_window": 4194304
         }
       ]
     },

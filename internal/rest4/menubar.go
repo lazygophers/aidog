@@ -148,7 +148,7 @@ func daysRemaining(d *db.DB, p *platform.Platform) *float64 {
 	return &days
 }
 
-var tierCycles = map[string]int64{"five_hour": 5 * 3_600_000, "weekly_limit": 7 * 86_400_000, "seven_day": 7 * 86_400_000, "mcp_monthly": 30 * 86_400_000}
+var tierCycles = map[string]int64{"five_hour": 5 * 3_600_000, "weekly_limit": 7 * 86_400_000, "seven_day": 7 * 86_400_000, "monthly": 30 * 86_400_000, "mcp_monthly": 30 * 86_400_000}
 
 // paceLevel compares the used share of a coding window with its elapsed share.
 func paceLevel(name string, used float64, start, end, now int64) string {

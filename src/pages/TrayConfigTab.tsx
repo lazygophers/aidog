@@ -230,7 +230,7 @@ export function trayMoney(
 const CYCLE_MS: Record<string, number> = {
   five_hour: 5 * 3_600_000,
   weekly_limit: 7 * 86_400_000, seven_day: 7 * 86_400_000,
-  mcp_monthly: 30 * 86_400_000,
+  monthly: 30 * 86_400_000, mcp_monthly: 30 * 86_400_000,
 };
 
 /** 托盘重置倒计时（与后端托盘逐字对齐，单位读同一组 `tray.render.*` key）：精确到分钟（ceil），过期 → null。 */

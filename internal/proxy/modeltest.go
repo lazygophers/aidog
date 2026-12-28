@@ -133,6 +133,7 @@ func (t *testCall) simulated() {
 	for _, h := range authHeaders(sim, t.protocol, "[REDACTED]", uuid) {
 		logged[h.Name] = h.Value
 	}
+	goSession(t.headers, logged, t.url, uuid)
 	t.log.UpstreamRequestHeaders = encodeJSON(logged)
 }
 

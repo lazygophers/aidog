@@ -309,6 +309,9 @@ func (c *call) attempt(route *router.Route, raw []byte, stream bool, t timeouts,
 	}
 	headers, logged := upstreamRequest(c.r.Header, ep.clientType, ep.protocol, apiKey(p), route.Model)
 	c.injectHeaders(headers, logged)
+	if host(target) == "opencode.ai" {
+		goSession(headers, logged, target, conversationID(&c.log, c.r.Header, raw))
+	}
 	for name, value := range adapter.Headers(adapterCode(p.Type, ep.protocol), ep.protocol, stream) {
 		setHeader(headers, logged, name, value, value)
 	}

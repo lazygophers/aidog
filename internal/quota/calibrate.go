@@ -75,7 +75,7 @@ func resetMillis(raw *string) (int64, bool) {
 	return 0, false
 }
 
-var cycles = map[string]int64{"five_hour": 5 * 3_600_000, "weekly_limit": 7 * 86_400_000, "seven_day": 7 * 86_400_000, "mcp_monthly": 30 * 86_400_000}
+var cycles = map[string]int64{"five_hour": 5 * 3_600_000, "weekly_limit": 7 * 86_400_000, "seven_day": 7 * 86_400_000, "monthly": 30 * 86_400_000, "mcp_monthly": 30 * 86_400_000}
 
 var glmLimits = map[string]map[string]float64{
 	"lite": {"five_hour": 2_000, "weekly_limit": 10_000},

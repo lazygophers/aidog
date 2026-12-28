@@ -163,6 +163,7 @@ export function computeQuotaDisplay(p: Platform, q: PlatformQuota | undefined, p
 export function tierLabel(name: string): string {
   if (name === "five_hour") return "5h";
   if (name === "weekly_limit") return "week";
+  if (name === "monthly") return "month";
   if (name === "mcp_monthly") return "MCP";
   return name;
 }

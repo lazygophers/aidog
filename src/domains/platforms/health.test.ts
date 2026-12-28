@@ -93,6 +93,7 @@ describe("tierLabel", () => {
   it("档名短标签", () => {
     expect(tierLabel("five_hour")).toBe("5h");
     expect(tierLabel("weekly_limit")).toBe("week");
+    expect(tierLabel("monthly")).toBe("month");
     expect(tierLabel("mcp_monthly")).toBe("MCP");
     expect(tierLabel("other")).toBe("other");
   });

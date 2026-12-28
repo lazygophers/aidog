@@ -1096,10 +1096,10 @@
   },
   {
     "id": "opencode",
-    "version": "0.0.0.1",
+    "version": "0.0.0.2",
     "url": "opencode/package.json",
     "signature_url": "opencode/package.sig",
-    "sha256": "43c77e598046c7dc37a2f746561dc0a7e5ac7913f71f803475c81beeba119d5c",
+    "sha256": "27c87431f39513a1b8d305551ac135b917681fdaebf8561c6ea0a86605ba6bf5",
     "name": {
       "zh-Hans": "OpenCode",
       "en-US": "OpenCode",
