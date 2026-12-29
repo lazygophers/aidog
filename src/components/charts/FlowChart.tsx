@@ -24,6 +24,8 @@ export interface FlowChartProps {
   surface?: string;
   /** 最高一列的绘图高度（px），缺省 INNER_H；首页整行流向图用较矮值。 */
   innerH?: number;
+  /** 给出时整图高度（含小节点标签）压在 innerH 内，色带按比例收窄；收到此值仍放不下，就撑高父容器，不溢出。 */
+  minInnerH?: number;
 }
 
 const TOP_N = 6;
@@ -33,6 +35,7 @@ const NODE_W = 10;
 const LABEL_PAD = 6; // 节点条右缘到标签起点
 const LABEL_GAP = 6; // 标签右端到下一列节点左缘的空隙
 const TOP = 22; // 列标题高度
+const BOTTOM = 8; // 底边留白
 const INNER_H = 260; // 最高一列的绘图高度
 const NODE_GAP = 6; // 相邻节点「标签占位」之间的最小空隙；标签占位高 = max(节点高, 标签块高)，相邻标签不纵向互碰
 const LINE_H = 16; // 标签行高（字号 14）
@@ -182,6 +185,7 @@ export function computeLayout(
   columns: FlowChartColumn[], rows: FlowChartRow[], metric: FlowMetric, innerH = INNER_H,
   /** 节点标签块高（px）：返回值 > 节点高时，该节点占位被标签撑高（长名称折行不压邻节点）。缺省 = 单行。 */
   labelHOf: (ci: number, id: string, v: number, h: number) => number = () => LINE_H,
+  minInnerH?: number,
 ) {
   const val = (r: FlowChartRow) => Number(r[metric]) || 0;
   const pos = rows.filter(r => val(r) > 0);
@@ -212,9 +216,23 @@ export function computeLayout(
   });
   orderColumns(cols.map(c => c.ids), edges).forEach((ids, ci) => { cols[ci].ids = ids; });
   const maxN = Math.max(1, ...cols.map(c => c.ids.length));
-  const k = total > 0 ? (innerH - (maxN - 1) * NODE_GAP) / total : 0;
-  const slotOf = (ci: number, id: string) => { const v = cols[ci].nodes.get(id) ?? 0, h = Math.max(MIN_H, v * k); return Math.max(h, labelHOf(ci, id, v, h)); };
-  const colH = cols.map((c, ci) => c.ids.reduce((s, id) => s + slotOf(ci, id), 0) + Math.max(0, c.ids.length - 1) * NODE_GAP);
+  const scaleFor = (h: number) => (total > 0 ? Math.max(0, h - (maxN - 1) * NODE_GAP) / total : 0);
+  const slotAt = (s: number, ci: number, id: string) => { const v = cols[ci].nodes.get(id) ?? 0, h = Math.max(MIN_H, v * s); return Math.max(h, labelHOf(ci, id, v, h)); };
+  const colHAt = (s: number) => cols.map((c, ci) => c.ids.reduce((a, id) => a + slotAt(s, ci, id), 0) + Math.max(0, c.ids.length - 1) * NODE_GAP);
+  const maxHAt = (s: number) => Math.max(0, ...colHAt(s));
+  let k = scaleFor(innerH);
+  let minH = 0;
+  if (minInnerH !== undefined) {
+    let lo = Math.min(k, scaleFor(minInnerH));
+    minH = maxHAt(lo);
+    if (maxHAt(k) > innerH) {
+      // 列高随比例单调不减：二分取放得下的最大比例
+      for (let i = 0; i < 20; i++) { const mid = (lo + k) / 2; if (maxHAt(mid) > innerH) k = mid; else lo = mid; }
+      k = lo;
+    }
+  }
+  const slotOf = (ci: number, id: string) => slotAt(k, ci, id);
+  const colH = colHAt(k);
   const maxH = Math.max(0, ...colH);
   const nodes: LNode[] = [];
   const nmap = new Map<string, LNode>();
@@ -258,7 +276,7 @@ export function computeLayout(
     }
     links.push(...ls);
   }
-  return { cols, nodes, links, total };
+  return { cols, nodes, links, total, minH };
 }
 
 // easeOutBack，轻微回弹（c1 小，过冲约 2%）
@@ -305,7 +323,7 @@ function useTween(target: Map<string, number[]>, delayOf: (key: string) => numbe
 
 type Hover = { kind: "node"; key: string } | { kind: "link"; key: string };
 
-export function FlowChart({ columns, rows, metric, surface = "var(--card)", innerH }: FlowChartProps) {
+export function FlowChart({ columns, rows, metric, surface = "var(--card)", innerH, minInnerH }: FlowChartProps) {
   const { t } = useTranslation();
   const label = (ci: number, id: string) =>
     id === OTHER ? t("group.flow.other", "Other") : (columns[ci].labelOf?.(id) ?? (id === "" ? t("flow.model.none", "Unspecified") : id));
@@ -317,9 +335,9 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
     return { lines, tail, stacked, w: stacked ? Math.max(...lines.map(nameW), monoW(tail)) : nameW(name) + 6 + monoW(tail), hPx: (stacked ? lines.length + 1 : 1) * LINE_H };
   };
   // 布局占位按「占比 100.0%」最宽的尾巴估算，真实占比只会更短
-  const layout = useMemo(() => computeLayout(columns, rows, metric, innerH, (ci, id, v, h) => labelPlan(ci, id, v, h, 100).hPx), // eslint-disable-line react-hooks/exhaustive-deps
-    [columns, rows, metric, innerH, t]);
-  const { cols, nodes, links, total } = layout;
+  const layout = useMemo(() => computeLayout(columns, rows, metric, innerH, (ci, id, v, h) => labelPlan(ci, id, v, h, 100).hPx, minInnerH), // eslint-disable-line react-hooks/exhaustive-deps
+    [columns, rows, metric, innerH, minInnerH, t]);
+  const { cols, nodes, links, total, minH } = layout;
   const target = useMemo(() => {
     const m = new Map<string, number[]>();
     for (const n of nodes) m.set(`n:${n.key}`, [n.y, n.h]);
@@ -362,7 +380,7 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   const W = Math.max(natW, cw);
   const fit = cw > 0 && natW > cw && cw / natW >= FIT_MIN;
   const scroll = W > cw + 1 && cw > 0 && !fit;
-  const H = Math.max(TOP, ...nodes.map(n => n.y + n.h / 2 + Math.max(n.h, labelPlan(n.ci, n.id, n.v, n.h, pct(n.ci, n.v)).hPx) / 2)) + 8;
+  const H = Math.max(TOP, ...nodes.map(n => n.y + n.h / 2 + Math.max(n.h, labelPlan(n.ci, n.id, n.v, n.h, pct(n.ci, n.v)).hPx) / 2)) + BOTTOM;
   const nx = (ci: number) => 4 + gaps.slice(0, ci).reduce((s, g) => s + g, 0);
   // 标签底块（也是光点避让区）：与文字同一几何，按布局终态位置
   const labelBoxes = nodes.map(n => {
@@ -410,8 +428,8 @@ export function FlowChart({ columns, rows, metric, surface = "var(--card)", inne
   return (
     <div ref={attachBox} dir="ltr" data-testid="flow-chart" data-overflow={scroll ? "yes" : "no"} data-fit={fit ? "yes" : "no"}
       onScroll={e => { const el = e.currentTarget; setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2); }}
-      style={{ overflowX: "auto", ...(scroll && !atEnd ? { maskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)", WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)" } : {}) }}>
-      <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ direction: "ltr", minWidth: fit ? undefined : W, fontFamily: "var(--font-mono, monospace)" }} role="img"
+      style={{ overflowX: "auto", ...(minInnerH !== undefined ? { position: "relative", height: "100%", minHeight: TOP + minH + BOTTOM } : {}), ...(scroll && !atEnd ? { maskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)", WebkitMaskImage: "linear-gradient(to right, #000 calc(100% - 48px), transparent)" } : {}) }}>
+      <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ ...(minInnerH !== undefined ? { position: "absolute", insetInlineStart: 0, top: 0 } : {}), direction: "ltr", minWidth: fit ? undefined : W, fontFamily: "var(--font-mono, monospace)" }} role="img"
         onMouseLeave={() => setHov(null)}>
         {columns.map((c, ci) => (
           <text key={c.key} x={nx(ci)} y={12} fontSize={14} fill="var(--text-secondary)" style={{ fontFamily: SANS_NAME }}>{c.title}</text>

@@ -87,6 +87,17 @@ describe("HomeFlowCard", () => {
   });
 });
 
+describe("HomeFlowCard 自适应高度", () => {
+  it("小节点多时按内容撑高：图的最小高度不小于实际绘图高度，不盖住下方内容", () => {
+    const rows = [row({ tokens: 1e6 }), ...Array.from({ length: 6 }, (_, i) => row({ client: `c${i}`, req_model: `m${i}`, tokens: 10 + i }))];
+    render(<HomeFlowCard rows={rows} platforms={plats} ungroupedLabel="u" loading={false} innerH={230} fit />);
+    const chart = document.querySelector<HTMLElement>('[data-testid="flow-chart"]')!;
+    const drawn = Number(chart.querySelector("svg")!.getAttribute("viewBox")!.split(" ")[3]);
+    expect(drawn).toBeGreaterThan(260);
+    expect(parseFloat(chart.style.minHeight)).toBeGreaterThanOrEqual(drawn - 0.5);
+  });
+});
+
 describe("fitInnerH", () => {
   it("可用高度减去列标题与留白，夹在下限与上限之间", () => {
     expect(fitInnerH(80, 110)).toBe(110);

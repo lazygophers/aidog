@@ -85,10 +85,10 @@ export function HomeFlowCard({ rows, platforms, ungroupedLabel, loading, innerH,
           {t("group.flow.empty", "No requests in window")}
         </div>
       ) : (
-        <div ref={fit ? attachBox : undefined} data-testid="home-flow-box" style={fit ? { flex: "1 1 0", minHeight: (innerH ?? 110) + 30, minWidth: 0 } : undefined}>
+        <div ref={fit ? attachBox : undefined} data-testid="home-flow-box" style={fit ? { flex: "1 1 0", minHeight: "auto", minWidth: 0 } : undefined}>
           {view === "3d"
             ? <Flow3DChart columns={columns} rows={chartRows} metric={metric} surface={P.s1} />
-            : <FlowChart columns={columns} rows={chartRows} metric={metric} surface={P.s1} innerH={chartH} />}
+            : <FlowChart columns={columns} rows={chartRows} metric={metric} surface={P.s1} innerH={chartH} minInnerH={fit ? (innerH ?? 110) : undefined} />}
         </div>
       )}
     </div>

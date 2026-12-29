@@ -233,3 +233,27 @@ describe("FlowChart 横向滚动容器", () => {
     expect(q("flow-chart")).toHaveAttribute("dir", "ltr");
   });
 });
+
+describe("computeLayout 限高", () => {
+  const cols = [col("a"), col("b")];
+  const skewed = [{ a: "big", b: "p", tokens: 1e6 }, ...Array.from({ length: 5 }, (_, i) => ({ a: `s${i}`, b: "p", tokens: 10 + i }))];
+  const height = (L: ReturnType<typeof computeLayout>) => Math.max(...L.nodes.map(n => n.y + n.h / 2 + Math.max(n.h, 32) / 2)) - 22;
+  const layout = (innerH: number) => computeLayout(cols, skewed, "tokens", innerH, () => 32, 230);
+
+  it("放得下：连同小节点标签压在 innerH 内，并用满", () => {
+    expect(height(layout(420))).toBeLessThanOrEqual(420);
+    expect(height(layout(420))).toBeGreaterThan(418);
+  });
+
+  it("放不下：停在下限比例，高度等于上报的 minH", () => {
+    const L = layout(240);
+    expect(L.minH).toBeGreaterThan(240);
+    expect(height(L)).toBeCloseTo(L.minH, 1);
+  });
+
+  it("各行都大时不缩放，下限高度就是 minInnerH", () => {
+    const L = computeLayout(cols, [{ a: "x", b: "p", tokens: 6 }, { a: "y", b: "p", tokens: 4 }], "tokens", 300, () => 32, 230);
+    expect(height(L)).toBeCloseTo(300, 1);
+    expect(L.minH).toBeCloseTo(230, 1);
+  });
+});
