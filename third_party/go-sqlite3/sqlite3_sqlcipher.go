@@ -12,6 +12,6 @@ package sqlite3
 #cgo linux CFLAGS: -DSQLCIPHER_CRYPTO_OPENSSL
 #cgo linux LDFLAGS: -lcrypto
 #cgo windows CFLAGS: -DSQLCIPHER_CRYPTO_OPENSSL -IC:/msys64/mingw64/include
-#cgo windows LDFLAGS: -LC:/msys64/mingw64/lib -Wl,-Bstatic -lcrypto -Wl,-Bdynamic -lws2_32 -lcrypt32 -luser32 -ladvapi32
+#cgo windows LDFLAGS: -LC:/msys64/mingw64/lib -Wl,-Bstatic -lcrypto -Wl,-Bdynamic -lws2_32 -lbcrypt -lcrypt32 -luser32 -ladvapi32
 */
 import "C"
