@@ -152,6 +152,7 @@ func scanFile(d *db.DB, code, path string, prog *progress, root string) (int64, 
 			if err := deleteFile(d, code, path); err != nil {
 				return 0, err
 			}
+			from.session = ""
 			s, err = a.scan(path, 0, "", root)
 		}
 		if errors.Is(err, errTruncated) {
@@ -160,7 +161,7 @@ func scanFile(d *db.DB, code, path string, prog *progress, root string) (int64, 
 		if err != nil {
 			return 0, fmt.Errorf("scan %s: %s", path, ioError(err))
 		}
-		next.lastID = s.lastID
+		next.lastID, next.session = s.lastID, from.session
 		s.parseErrors += from.parseErrors
 		if s.sessionID != "" {
 			title := s.title
@@ -178,6 +179,9 @@ func scanFile(d *db.DB, code, path string, prog *progress, root string) (int64, 
 		if err := upsertSession(d, code, se); err != nil {
 			return 0, err
 		}
+	}
+	for _, u := range s.entries {
+		next.addSession(u.session)
 	}
 	next.size, next.mtime, next.offset, next.parseErrors = s.size, s.mtime, s.offset, s.parseErrors
 	return n, upsertProgress(d, next)

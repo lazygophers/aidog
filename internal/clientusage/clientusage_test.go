@@ -444,6 +444,47 @@ func TestSessionStates(t *testing.T) {
 	want(t, e.get("client_usage_session_states", `{"sessionIds":[]}`), "", "[]")
 }
 
+// fileActivity compares the activity with a search of every call, the slow way it is defined.
+func (e env) fileActivity(want map[string]int64) {
+	e.t.Helper()
+	for id, ms := range want {
+		rows, err := clientusage.SessionStates(e.d, nil, []string{id})
+		if err != nil || len(rows) != 1 {
+			e.t.Fatal(rows, err)
+		}
+		var slow int64
+		if err := e.d.ClientUsage.Read.QueryRow(`SELECT MAX(s.last_call_ms, COALESCE((SELECT MAX(p.mtime_ms) FROM client_file_progress p
+			WHERE p.client_code = s.client_code AND p.path IN (SELECT c.source_file_id FROM client_call c
+			WHERE c.client_code = s.client_code AND c.session_id = s.session_id) AND NOT EXISTS (SELECT 1 FROM client_call o
+			WHERE o.source_file_id = p.path AND o.session_id <> s.session_id)), 0)) FROM client_session s WHERE s.session_id = ?`, id).Scan(&slow); err != nil {
+			e.t.Fatal(err)
+		}
+		if got := rows[0].LastActivityMs; got != slow || got != ms {
+			e.t.Errorf("activity of %s = %d, slow query %d, want %d", id, got, slow, ms)
+		}
+	}
+}
+
+func TestFileSharedBySessionsIsNoActivity(t *testing.T) {
+	e := setup(t)
+	const first, second = "2026-11-19T08:00:00Z", "2026-11-19T09:00:00Z"
+	ms := func(s string) int64 { v, _ := time.Parse(time.RFC3339, s); return v.UnixMilli() }
+	p := e.write(".claude/projects/p/a.jsonl", assistant("m1", "s", "m", first, 1, 1))
+	e.enable("claude_code")
+	info, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.fileActivity(map[string]int64{"s": info.ModTime().UnixMilli()})
+	// The appended part alone has one session; the file as a whole has two.
+	f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(assistant("m2", "other", "m", second, 5, 5) + "\n")
+	f.Close()
+	e.refresh("append", func() bool { return e.calls("") == 2 })
+	clientusage.AlignOnce(e.d)
+	e.fileActivity(map[string]int64{"s": ms(first), "other": ms(second)})
+}
+
 type recorder chan string
 
 func (recorder) ShowPopup(string, string) bool { return false }

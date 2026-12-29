@@ -94,6 +94,9 @@ func TestMigrateFreshMatchesFrozenSchema(t *testing.T) {
 	for name, q := range handles(d) {
 		wantSchema[name], wantMarks[name] = schemaOf(t, q), markers(t, q)
 	}
+	// client_usage.db changed after v0.1.22: a fresh file must equal an upgraded one.
+	must(t, d.Migrate())
+	wantSchema["client_usage.db"] = schemaOf(t, d.ClientUsage.Write)
 	must(t, d.Close())
 
 	d = migrated(t, env(t))
@@ -131,6 +134,13 @@ func TestMigrateFrozenSampleKeepsData(t *testing.T) {
 			// The second frozen start re-adds platform.auto_group (dropped only while the breaker
 			// columns still exist), so compare against that shape.
 			_, err := d.Platform.Write.Exec("ALTER TABLE platform ADD COLUMN auto_group INTEGER NOT NULL DEFAULT 1")
+			must(t, err)
+			// The v0.1.22 shape of client_usage.db plus the changes of 20261229-01.
+			_, err = d.ClientUsage.Write.Exec(`ALTER TABLE client_file_progress ADD COLUMN session_id TEXT NOT NULL DEFAULT '';
+				CREATE INDEX idx_client_file_session ON client_file_progress(client_code, session_id, mtime_ms);
+				CREATE INDEX idx_client_call_usage ON client_call(client_code, session_id, call_time_ms, cost, input_tokens,
+				output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, is_sidechain);
+				DROP INDEX idx_client_call_session`)
 			must(t, err)
 			before := snapshot(d)
 			must(t, d.Migrate())
@@ -417,4 +427,27 @@ func TestRecoversInterruptedMigration(t *testing.T) {
 		t.Errorf("rows = %s", got)
 	}
 	assertNoLeftovers(t, dir)
+}
+
+func TestMigrateFillsFileSession(t *testing.T) {
+	dir := env(t)
+	d := migrated(t, dir)
+	_, err := d.ClientUsage.Write.Exec(`DROP INDEX idx_client_file_session; DROP INDEX idx_client_call_usage;
+		ALTER TABLE client_file_progress DROP COLUMN session_id;
+		CREATE INDEX idx_client_call_session ON client_call(client_code, session_id, call_time_ms);
+		INSERT INTO client_file_progress (client_code, path) VALUES ('c','one'),('c','two'),('c','none'),('c','blank');
+		INSERT INTO client_call (client_code, session_id, source_file_id, file_pos) VALUES
+			('c','a','one',1),('c','a','one',2),('c','a','two',1),('c','b','two',2),('c','','blank',1)`)
+	must(t, err)
+	must(t, d.Close())
+	for range 2 {
+		d = migrated(t, dir)
+		if got := strings.Join(query(t, d.ClientUsage.Write, "SELECT path, session_id FROM client_file_progress ORDER BY id"), ","); got != "one a,two *,none ,blank *" {
+			t.Errorf("sessions %q", got)
+		}
+		if got := query(t, d.ClientUsage.Write, "SELECT name FROM sqlite_master WHERE name = 'idx_client_call_session'"); len(got) != 0 {
+			t.Error("old index kept")
+		}
+		must(t, d.Close())
+	}
 }

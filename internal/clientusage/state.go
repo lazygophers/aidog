@@ -89,9 +89,7 @@ func SessionStates(d *db.DB, client *string, ids []string) ([]SessionState, erro
 	}
 	// A file shared by several sessions (opencode.db) does not count as activity.
 	q := "SELECT s.client_code, s.session_id, MAX(s.last_call_ms, COALESCE((SELECT MAX(p.mtime_ms) FROM client_file_progress p " +
-		"WHERE p.client_code = s.client_code AND p.path IN (SELECT c.source_file_id FROM client_call c " +
-		"WHERE c.client_code = s.client_code AND c.session_id = s.session_id) AND NOT EXISTS (SELECT 1 FROM client_call o " +
-		"WHERE o.source_file_id = p.path AND o.session_id <> s.session_id)), 0)) FROM client_session s WHERE s.session_id IN (" + marks + ")"
+		"WHERE p.client_code = s.client_code AND p.session_id = s.session_id), 0)) FROM client_session s WHERE s.session_id IN (" + marks + ")"
 	activityArgs := args
 	if client != nil {
 		q, activityArgs = q+" AND s.client_code = ?", append(args[:len(args):len(args)], *client)
