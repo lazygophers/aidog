@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -406,6 +407,9 @@ INSERT INTO session_message VALUES('3','r','user',3,'{"type":"user","parts":[{"t
 }
 
 func TestSessionStates(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs ps")
+	}
 	e := setup(t)
 	now := time.Now().UTC()
 	old := now.Add(-time.Hour).Format(time.RFC3339)

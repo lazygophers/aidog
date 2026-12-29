@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -75,6 +76,9 @@ func TestSearchSourceStatsReadsRecentWebSearch(t *testing.T) {
 }
 
 func TestResumeLine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell lines with POSIX paths")
+	}
 	const dir = "/Users/demo/.aidog"
 	for _, c := range []struct{ client, sid, group, workdir, want string }{
 		{"claude_code", "s1", "", "", "claude --resume 's1'"},
@@ -100,6 +104,9 @@ func TestResumeLine(t *testing.T) {
 }
 
 func TestSessionResumeUsesLoggedGroup(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell lines with POSIX paths")
+	}
 	d, _ := testDB(t)
 	if _, err := d.Log.Write.Exec("INSERT INTO proxy_log (id, session_id, group_key, created_at, updated_at, deleted_at) VALUES ('a', 's1', 'old', 1, 1, 0), ('b', 's1', 'new', 2, 2, 0), ('c', 's1', '', 3, 3, 0)"); err != nil {
 		t.Fatal(err)
@@ -128,6 +135,9 @@ func TestOpencodeSessionExistsInJSONStore(t *testing.T) {
 }
 
 func TestOpenTerminal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("opens Terminal.app")
+	}
 	_, home := testDB(t)
 	defer func(f func([]string) (string, error), os string) { Osascript, goos = f, os }(Osascript, goos)
 	goos = "darwin"
@@ -212,7 +222,7 @@ func TestSub2API(t *testing.T) {
 	if _, err := ParseSub2API(`{"type":"x"}`); err == nil || err.Error() != "非 sub2api 导出文件（type != sub2api-data，实际：「x」）" {
 		t.Error(err)
 	}
-	if _, err := ReadSub2APIFile("/no/such/file"); err == nil || err.Error() != "read /no/such/file: No such file or directory (os error 2)" {
+	if _, err := ReadSub2APIFile("/no/such/file"); err == nil || !strings.HasPrefix(err.Error(), "read /no/such/file: ") || !strings.Contains(err.Error(), " (os error ") {
 		t.Error(err)
 	}
 }

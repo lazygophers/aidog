@@ -20,6 +20,7 @@ func TestRPCCases(t *testing.T) {
 	ran := 0
 	files, _ := filepath.Glob("../../testdata/rpc-cases/*/*.json")
 	for _, file := range files {
+		file = filepath.ToSlash(file)
 		var c struct {
 			Command string
 			Args    json.RawMessage

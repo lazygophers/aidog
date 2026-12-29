@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,7 +75,8 @@ func TestDispatchRulesAndChannels(t *testing.T) {
 		t.Fatalf("stop event: %+v", r)
 	}
 	// Without a shell there is no popup and no beep; speech is still dispatched.
-	if got := calls(); len(got) != 1 || !strings.HasSuffix(got[0], "demo task completed 5m0s") {
+	// Windows passes the text to PowerShell in an environment variable, not as an argument.
+	if got := calls(); len(got) != 1 || runtime.GOOS != "windows" && !strings.HasSuffix(got[0], "demo task completed 5m0s") {
 		t.Fatal("audio", got)
 	}
 	got := column(t, d, "SELECT channel || ':' || status FROM notification_delivery ORDER BY id")

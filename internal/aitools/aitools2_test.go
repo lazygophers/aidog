@@ -179,7 +179,7 @@ func TestBundleInstallToggleRemove(t *testing.T) {
 	if len(v.Warnings) != 0 || p.Version != "1.0.0" || !p.On || !slices.Equal(p.Skills, []string{"s1"}) || !slices.Equal(p.Subagents, []string{"helper"}) || !slices.Equal(p.Servers, []string{"srv"}) || len(p.Left) != 2 {
 		t.Fatalf("install = %+v %+v", p, v.Warnings)
 	}
-	root := filepath.Join(h, ".aidog", "plugins", "demo")
+	root := filepath.ToSlash(filepath.Join(h, ".aidog", "plugins", "demo"))
 	if got := slurp(filepath.Join(h, ".codex", "skills", "s1", "SKILL.md")); got != "root="+root+"\n" {
 		t.Fatalf("skill = %q", got)
 	}

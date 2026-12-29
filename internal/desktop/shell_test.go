@@ -82,6 +82,7 @@ func TestDesktopPageCommands(t *testing.T) {
 	s := &Service{version: "1.2.3", UI: &fakeShell{}}
 	f := s.UI.(*fakeShell)
 	t.Setenv("HOME", "/home/x")
+	t.Setenv("USERPROFILE", "/home/x") // os.UserHomeDir on Windows
 	for _, c := range []struct{ cmd, args, paths, want string }{
 		{"desktop_dialog_open", `{"title":"T","directory":true,"filters":[{"name":"J","extensions":["json"]}]}`, "/a", `"/a"`},
 		{"desktop_dialog_open", `{"multiple":true}`, "/a", `["/a"]`},

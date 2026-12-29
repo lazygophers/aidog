@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -232,7 +233,7 @@ func TestDroppedVariablesRestoreWhatTheyReplaced(t *testing.T) {
 	if !strings.Contains(got, `FOO = "before"`) || strings.Contains(got, "BAR") {
 		t.Fatalf("codex = %q", got)
 	}
-	if st, err := os.Stat(codex); err != nil || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(codex); err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("mode = %v %v", st.Mode(), err)
 	}
 	if h := VariablesHistory(d); len(h) != 2 || h[0].Changes[0].Kind != "removed" {
@@ -264,6 +265,9 @@ func TestUninstallRestoresTheValuesFromBeforeAiDog(t *testing.T) {
 }
 
 func TestInstallUVNeverDownloadsWhenPresent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uv is installed on Unix only")
+	}
 	_, d := sandbox(t)
 	var calls []string
 	run = func(_, name string, _ ...string) (string, error) { calls = append(calls, name); return "", nil }

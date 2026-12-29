@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -129,7 +130,7 @@ func TestDownloadVerifiesAndInstalls(t *testing.T) {
 	// The staged file is not executable; the installed one must stay so.
 	info, err := os.Stat(exe)
 	must(t, err)
-	if info.Mode().Perm() != 0o755 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o755 {
 		t.Errorf("installed mode %o", info.Mode().Perm())
 	}
 }

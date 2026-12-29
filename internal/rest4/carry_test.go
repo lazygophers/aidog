@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -146,6 +147,9 @@ func TestCarryWriters(t *testing.T) {
 }
 
 func TestHandoffLine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell lines with POSIX paths")
+	}
 	const dir, p = "/Users/demo/.aidog", "'请阅读 /s/a.jsonl 了解上一会话的上下文'"
 	for _, c := range [][3]string{
 		{"claude_code", "teamA", "cd -- '/w' && claude --settings '/Users/demo/.aidog/settings.teamA.json' " + p},

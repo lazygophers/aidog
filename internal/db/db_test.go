@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -16,6 +17,7 @@ func env(t *testing.T) (dir string) {
 	home, tmp := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TMP", tmp) // os.TempDir on Windows
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", "")
 	os.Unsetenv("AIDOG_DB_MASTER_KEY_FILE")
 	old := keychainGet
@@ -242,7 +244,7 @@ func TestMasterKeyOrder(t *testing.T) {
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", p)
 	made, err := resolveMasterKey()
 	must(t, err)
-	if st, err := os.Stat(p); err != nil || st.Size() != 32 || st.Mode().Perm() != 0o600 || len(made) != 32 {
+	if st, err := os.Stat(p); err != nil || st.Size() != 32 || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 || len(made) != 32 {
 		t.Fatalf("env key file: %v %v", st, err)
 	}
 	must(t, os.WriteFile(p, []byte("short"), 0o600))

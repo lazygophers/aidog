@@ -213,7 +213,7 @@ func TestOldAndForeignRows(t *testing.T) {
 	if _, err := PreviewFile(d, path); err == nil || !strings.HasPrefix(err.Error(), "checksum mismatch: stored ") {
 		t.Fatal(err)
 	}
-	if _, err := PreviewFile(d, path+".none"); err == nil || err.Error() != "read import file: No such file or directory (os error 2)" {
+	if _, err := PreviewFile(d, path+".none"); err == nil || !strings.HasPrefix(err.Error(), "read import file: ") || !strings.HasSuffix(err.Error(), " (os error 2)") {
 		t.Fatal(err)
 	}
 }
@@ -236,7 +236,7 @@ func TestImportPlatformsGroupsTheNewRows(t *testing.T) {
 func TestCcswitch(t *testing.T) {
 	_, home := testDB(t)
 	dir := filepath.Join(home, ".cc-switch")
-	if det, err := Detect(nil); err != nil || asJSON(det) != `{"found":false,"path":"`+dir+`","sourceType":"none","providerCount":0}` {
+	if det, err := Detect(nil); err != nil || asJSON(det) != `{"found":false,"path":`+asJSON(dir)+`,"sourceType":"none","providerCount":0}` {
 		t.Fatal(asJSON(det), err)
 	}
 	if _, err := Read(nil); err == nil || err.Error() != "cc-switch 配置未检测到（探测路径："+dir+"）" {
@@ -248,7 +248,7 @@ func TestCcswitch(t *testing.T) {
 	}
 	file := filepath.Join(dir, "config.json")
 	got, err := Read(&file)
-	want := `{"sourceType":"json","path":"` + file + `","providers":[{"id":"json-claude-0","appType":"claude","name":"c","settingsConfig":{"env":{"ANTHROPIC_BASE_URL":"u","ANTHROPIC_AUTH_TOKEN":"","ANTHROPIC_API_KEY":"k"}},"websiteUrl":null,"detectedBaseUrl":"u","detectedApiKey":"k","codexConfigParsed":null},{"id":"x","appType":"codex","name":"unnamed","settingsConfig":null,"websiteUrl":"w","detectedBaseUrl":null,"detectedApiKey":null,"codexConfigParsed":null}]}`
+	want := `{"sourceType":"json","path":` + asJSON(file) + `,"providers":[{"id":"json-claude-0","appType":"claude","name":"c","settingsConfig":{"env":{"ANTHROPIC_BASE_URL":"u","ANTHROPIC_AUTH_TOKEN":"","ANTHROPIC_API_KEY":"k"}},"websiteUrl":null,"detectedBaseUrl":"u","detectedApiKey":"k","codexConfigParsed":null},{"id":"x","appType":"codex","name":"unnamed","settingsConfig":null,"websiteUrl":"w","detectedBaseUrl":null,"detectedApiKey":null,"codexConfigParsed":null}]}`
 	if err != nil || asJSON(got) != want {
 		t.Fatal(asJSON(got), err)
 	}

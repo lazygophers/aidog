@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -175,6 +176,9 @@ func real(t *testing.T, dir string) {
 }
 
 func TestRunUpdate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("runs sh scripts")
+	}
 	dir := t.TempDir()
 	real(t, dir)
 	out, err := runUpdate(10*time.Second, "", []string{script(t, dir, "ok", "echo updated; echo noise >&2\n")})
@@ -205,6 +209,9 @@ func TestRunUpdate(t *testing.T) {
 }
 
 func TestVersionAtAndCanonical(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("runs sh scripts")
+	}
 	dir := t.TempDir()
 	real(t, dir)
 	bin := script(t, dir, "tool", "echo 'fake-tool 1.2.3'\n")
@@ -238,6 +245,9 @@ func machine() map[string]output {
 }
 
 func TestCheckVersionsAndConflicts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes which, not where")
+	}
 	calls := fake(t, "/p", machine())
 	same(t, CheckVersions(), []ToolStatus{
 		{Name: "claude", Installed: true, Version: str("2.0.0"), Path: str("/x/.nvm/bin/claude"), Conflict: true},
@@ -260,6 +270,9 @@ func TestCheckVersionsAndConflicts(t *testing.T) {
 }
 
 func TestSuggestions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes which, not where")
+	}
 	fake(t, "", map[string]output{"which -a claude": {stdout: "/a\n/b\n"}, "/a --version": {stdout: "1.0.0"}, "/b --version": {stdout: "1.0.0"}, "which -a pi": {stdout: "/c\n/d\n"}, "/c --version": {stdout: "1.0.0"}})
 	got := DiagnoseConflicts()
 	if len(got) != 2 || got[0].Suggestion != "多处安装但版本一致且均可运行，无需处理。" || got[1].Suggestion != "多处安装版本分歧或运行态混合，建议卸载旧版本以避免遮蔽。" {
@@ -313,6 +326,9 @@ func TestCheckUpdatesFailedFetch(t *testing.T) {
 }
 
 func TestInstallAndUpgradeCommands(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes the bash installer")
+	}
 	const native = "bash -c tmp=$(mktemp) && curl -fsSL https://claude.ai/install.sh -o $tmp && bash $tmp; status=$?; rm -f $tmp; exit $status"
 	const claude, codex, pi = "npm i -g @anthropic-ai/claude-code@latest", "npm i -g @openai/codex@latest", "npm i -g --ignore-scripts @earendil-works/pi-coding-agent@latest"
 	ok, bad := output{}, output{code: 1, stderr: "no"}
@@ -354,6 +370,9 @@ func TestInstallAndUpgradeCommands(t *testing.T) {
 }
 
 func TestAgentUpdate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakes which, not where")
+	}
 	table := machine()
 	table["npm install -g @anthropic-ai/claude-code@latest"] = output{stdout: "added 1\n", stderr: "warn\n"}
 	calls := fake(t, "/p", table)
