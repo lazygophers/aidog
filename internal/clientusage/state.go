@@ -3,13 +3,17 @@ package clientusage
 // Running state of sessions.
 
 import (
-	"database/sql"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientfileprogress"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientsession"
 )
 
 const (
@@ -82,26 +86,27 @@ func SessionStates(d *db.DB, client *string, ids []string) ([]SessionState, erro
 	if len(ids) == 0 {
 		return []SessionState{}, nil
 	}
-	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
-	}
-	// A file shared by several sessions (opencode.db) does not count as activity.
-	q := "SELECT s.client_code, s.session_id, MAX(s.last_call_ms, COALESCE((SELECT MAX(p.mtime_ms) FROM client_file_progress p " +
-		"WHERE p.client_code = s.client_code AND p.session_id = s.session_id), 0)) FROM client_session s WHERE s.session_id IN (" + marks + ")"
-	activityArgs := args
+	q := d.ClientUsage.Reader.ClientSession.Query().Where(clientsession.SessionIDIn(ids...))
 	if client != nil {
-		q, activityArgs = q+" AND s.client_code = ?", append(args[:len(args):len(args)], *client)
+		q.Where(clientsession.ClientCode(*client))
 	}
-	rows, err := query(d, func(r *sql.Rows) (s SessionState, err error) {
-		err = r.Scan(&s.ClientCode, &s.SessionID, &s.LastActivityMs)
-		return s, err
-	}, q, activityArgs...)
+	rows := []SessionState{}
+	// A file shared by several sessions (opencode.db) does not count as activity.
+	err := q.Modify(func(s *sql.Selector) {
+		p := sql.Table(clientfileprogress.Table)
+		written := sql.Select(sql.Max(p.C(clientfileprogress.FieldMtimeMs))).From(p).Where(sql.And(
+			sql.ColumnsEQ(p.C(clientfileprogress.FieldClientCode), s.C(clientsession.FieldClientCode)),
+			sql.ColumnsEQ(p.C(clientfileprogress.FieldSessionID), s.C(clientsession.FieldSessionID))))
+		s.SelectExpr(db.Col(s, clientsession.FieldClientCode, "clientCode"), db.Col(s, clientsession.FieldSessionID, "sessionId"),
+			sql.ExprFunc(func(b *sql.Builder) {
+				b.WriteString("MAX(").Ident(s.C(clientsession.FieldLastCallMs)).WriteString(", COALESCE((").Join(written).
+					WriteString("), 0)) AS `lastActivityMs`")
+			}))
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return nil, wrapErr("client_session_activity", err)
 	}
-	var claude []any
+	var claude []string
 	for _, r := range rows {
 		if r.ClientCode == "claude_code" {
 			claude = append(claude, r.SessionID)
@@ -114,22 +119,14 @@ func SessionStates(d *db.DB, client *string, ids []string) ([]SessionState, erro
 		if dir, ok := claudeSessionsDir(); ok {
 			pids = pidFiles(dir)
 		}
-		marks := strings.TrimSuffix(strings.Repeat("?,", len(claude)), ",")
-		found, err := d.Log.Read.Query("SELECT DISTINCT session_id FROM proxy_log WHERE deleted_at = 0 AND done = 0 AND created_at >= ? AND session_id IN ("+marks+")",
-			append([]any{now - inflightWindow}, claude...)...)
+		found, err := d.Log.Reader.ProxyLog.Query().Where(proxylog.DeletedAt(0), proxylog.Done(false),
+			proxylog.CreatedAtGTE(now-inflightWindow), proxylog.SessionIDIn(claude...)).
+			Unique(true).Select(proxylog.FieldSessionID).Strings(db.Bg)
 		if err != nil {
 			return nil, err
 		}
-		defer found.Close()
-		for found.Next() {
-			var id string
-			if err := found.Scan(&id); err != nil {
-				return nil, err
-			}
+		for _, id := range found {
 			inflight[id] = true
-		}
-		if err := found.Err(); err != nil {
-			return nil, err
 		}
 	}
 	for i := range rows {

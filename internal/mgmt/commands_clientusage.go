@@ -108,7 +108,7 @@ func clientUsageCommands(d *db.DB) []Command {
 				if limit != nil {
 					n = *limit
 				}
-				return clientusage.Sessions(d, from, to, c, n)
+				return clientusage.Sessions(d, from, to, c, int(n))
 			})
 			// The arguments are checked in order: limit is the last one.
 			if _, _, _, err := rangeArgs(args); err == nil {

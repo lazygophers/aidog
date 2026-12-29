@@ -1,7 +1,6 @@
 package clientusage
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,6 +10,8 @@ import (
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientcall"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientimportstate"
 )
 
 // ImportState is the in-memory progress; the durable one is client_file_progress.
@@ -67,7 +68,7 @@ func insertCalls(d *db.DB, code, path string, entries []usage) (n int64, err err
 		costs[i] = cost(d, adapters[code].billing, u)
 	}
 	for start := 0; start < len(entries); start += 500 {
-		tx, err := d.ClientUsage.Write.Begin()
+		tx, err := d.ClientUsage.Writer.Tx(db.Bg)
 		if err != nil {
 			return n, fmt.Errorf("insert client_call: %w", err)
 		}
@@ -77,17 +78,17 @@ func insertCalls(d *db.DB, code, path string, entries []usage) (n int64, err err
 			if u.at == 0 {
 				u.at = nowMs()
 			}
-			var r sql.Result
-			r, err = tx.Exec(`INSERT INTO client_call (client_code, session_id, is_sidechain, call_time_ms, model, input_tokens,
-				output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, cost, source_file_id, file_pos)
-				VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(source_file_id, file_pos) DO NOTHING`,
-				code, u.session, u.sidechain, u.at, u.model, u.input, u.output, u.cacheRead, u.cacheWrite, u.reasoning, costs[i], path, u.pos)
+			ok, err := db.Inserted(tx.ClientCall.Create().SetClientCode(code).SetSessionID(u.session).SetIsSidechain(u.sidechain).
+				SetCallTimeMs(u.at).SetModel(u.model).SetInputTokens(u.input).SetOutputTokens(u.output).SetCacheReadTokens(u.cacheRead).
+				SetCacheWriteTokens(u.cacheWrite).SetReasoningTokens(u.reasoning).SetNillableCost(costs[i]).SetSourceFileID(path).SetFilePos(u.pos).
+				OnConflictColumns(clientcall.FieldSourceFileID, clientcall.FieldFilePos).DoNothing().Exec(db.Bg))
 			if err != nil {
 				tx.Rollback()
 				return n, fmt.Errorf("insert client_call: %w", err)
 			}
-			k, _ := r.RowsAffected()
-			added += k
+			if ok {
+				added++
+			}
 		}
 		if err := tx.Commit(); err != nil {
 			return n, fmt.Errorf("insert client_call: %w", err)
@@ -237,9 +238,8 @@ func runImport(d *db.DB, clients []string, onlyKnown bool) error {
 		}
 		finished := nowMs()
 		update(func(s *ImportState) { s.Running, s.FinishedAtMs = false, finished })
-		if err := write(d, "upsert client_import_state", `INSERT INTO client_import_state (client_code, finished_at_ms, calls_imported) VALUES (?1, ?2, ?3)
-			ON CONFLICT(client_code) DO UPDATE SET finished_at_ms = excluded.finished_at_ms, calls_imported = excluded.calls_imported`,
-			code, finished, imported); err != nil {
+		if err := d.ClientUsage.Writer.ClientImportState.Create().SetID(code).SetFinishedAtMs(finished).SetCallsImported(imported).
+			OnConflictColumns(clientimportstate.FieldID).UpdateNewValues().Exec(db.Bg); err != nil {
 			slog.Warn("persist client import state failed", "client", code, "error", err)
 		}
 	}

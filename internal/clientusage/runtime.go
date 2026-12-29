@@ -14,6 +14,7 @@ import (
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientfileprogress"
 )
 
 const (
@@ -151,7 +152,7 @@ func processDue(d *db.DB, roots []root) {
 				continue
 			}
 			var prog *progress
-			if rows, err := listProgress(d, owner.code, p); err == nil && len(rows) > 0 {
+			if rows, err := listProgress(d, owner.code, clientfileprogress.Path(p)); err == nil && len(rows) > 0 {
 				prog = &rows[0]
 			}
 			n, err := scanFile(d, owner.code, p, prog, owner.path)

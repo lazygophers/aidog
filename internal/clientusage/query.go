@@ -3,12 +3,19 @@ package clientusage
 // The queries behind the client_usage_* commands.
 
 import (
-	"database/sql"
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientcall"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientsession"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientsessionhidden"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/predicate"
 	"github.com/lazygophers/aidog/internal/logquery"
 )
 
@@ -33,27 +40,20 @@ func GetStatus(d *db.DB) Status {
 			s.PersistedParseErrors += r.parseErrors
 		}
 	}
-	type row struct {
-		code string
-		ClientImport
-	}
-	rows, _ := query(d, func(r *sql.Rows) (x row, err error) {
-		err = r.Scan(&x.code, &x.FinishedAtMs, &x.CallsImported)
-		return x, err
-	}, "SELECT client_code, finished_at_ms, calls_imported FROM client_import_state")
+	rows, _ := d.ClientUsage.Reader.ClientImportState.Query().All(db.Bg)
 	for _, r := range rows {
-		s.PerClient[r.code] = r.ClientImport
+		s.PerClient[r.ID] = ClientImport{r.FinishedAtMs, r.CallsImported}
 	}
 	return s
 }
 
-// window builds the time range condition with the optional client filter.
-func window(from, to int64, client *string) (string, []any) {
-	cond, args := " FROM client_call WHERE call_time_ms BETWEEN ?1 AND ?2", []any{from, to}
+// calls selects a time range with the optional client filter.
+func calls(d *db.DB, from, to int64, client *string) *usagedb.ClientCallQuery {
+	q := d.ClientUsage.Reader.ClientCall.Query().Where(clientcall.CallTimeMsGTE(from), clientcall.CallTimeMsLTE(to))
 	if client != nil {
-		cond, args = cond+" AND client_code = ?3", append(args, *client)
+		q.Where(clientcall.ClientCode(*client))
 	}
-	return cond, args
+	return q
 }
 
 func wrapErr(name string, err error) error { return fmt.Errorf("%s: %w", name, err) }
@@ -77,11 +77,15 @@ func wrap[T any](name string, v T, err error) (T, error) {
 }
 
 func GetSummary(d *db.DB, from, to int64, client *string) (s Summary, err error) {
-	cond, args := window(from, to, client)
-	err = d.ClientUsage.Read.QueryRow("SELECT COUNT(*), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0), "+
-		"COALESCE(SUM(cache_read_tokens),0), COALESCE(SUM(cache_write_tokens),0), COALESCE(SUM(reasoning_tokens),0), "+
-		"COALESCE(SUM(cost),0), COUNT(CASE WHEN cost IS NULL THEN 1 END)"+cond, args...).Scan(&s.Calls, &s.InputTokens,
-		&s.OutputTokens, &s.CacheReadTokens, &s.CacheWriteTokens, &s.ReasoningTokens, &s.Cost, &s.UnpricedCalls)
+	var rows []Summary
+	err = calls(d, from, to, client).Modify(func(q *sql.Selector) {
+		q.SelectExpr(db.CountAll("calls"), db.Sum(q, clientcall.FieldInputTokens, "inputTokens"), db.Sum(q, clientcall.FieldOutputTokens, "outputTokens"),
+			db.Sum(q, clientcall.FieldCacheReadTokens, "cacheReadTokens"), db.Sum(q, clientcall.FieldCacheWriteTokens, "cacheWriteTokens"),
+			db.Sum(q, clientcall.FieldReasoningTokens, "reasoningTokens"), db.Sum(q, clientcall.FieldCost, "cost"), db.CountNull(q, clientcall.FieldCost, "unpricedCalls"))
+	}).Scan(db.Bg, &rows)
+	if err == nil {
+		s = rows[0]
+	}
 	return wrap("client_usage_summary", s, err)
 }
 
@@ -96,12 +100,13 @@ type TrendRow struct {
 }
 
 func Trend(d *db.DB, from, to int64, client *string) ([]TrendRow, error) {
-	cond, args := window(from, to, client)
-	rows, err := query(d, func(r *sql.Rows) (t TrendRow, err error) {
-		err = r.Scan(&t.DayMs, &t.Calls, &t.InputTokens, &t.OutputTokens, &t.Cost, &t.UnpricedCalls)
-		return t, err
-	}, "SELECT (call_time_ms / 86400000) * 86400000, COUNT(*), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0), "+
-		"COALESCE(SUM(cost),0), COUNT(CASE WHEN cost IS NULL THEN 1 END)"+cond+" GROUP BY 1 ORDER BY 1", args...)
+	rows := []TrendRow{}
+	err := calls(d, from, to, client).Modify(func(q *sql.Selector) {
+		at := q.C(clientcall.FieldCallTimeMs)
+		q.SelectExpr(sql.Raw("("+at+" / 86400000) * 86400000 AS `dayMs`"), db.CountAll("calls"), db.Sum(q, clientcall.FieldInputTokens, "inputTokens"),
+			db.Sum(q, clientcall.FieldOutputTokens, "outputTokens"), db.Sum(q, clientcall.FieldCost, "cost"), db.CountNull(q, clientcall.FieldCost, "unpricedCalls")).
+			GroupBy("dayMs").OrderBy("dayMs")
+	}).Scan(db.Bg, &rows)
 	return wrap("client_usage_trend", rows, err)
 }
 
@@ -117,13 +122,13 @@ type ModelRow struct {
 }
 
 func ByModel(d *db.DB, from, to int64, client *string) ([]ModelRow, error) {
-	cond, args := window(from, to, client)
-	rows, err := query(d, func(r *sql.Rows) (m ModelRow, err error) {
-		err = r.Scan(&m.Model, &m.Calls, &m.InputTokens, &m.OutputTokens, &m.Cost, &m.UnpricedCalls, &m.CacheReadTokens, &m.CacheWriteTokens)
-		return m, err
-	}, "SELECT model, COUNT(*), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0), COALESCE(SUM(cost),0), "+
-		"COUNT(CASE WHEN cost IS NULL THEN 1 END), COALESCE(SUM(cache_read_tokens),0), COALESCE(SUM(cache_write_tokens),0)"+
-		cond+" GROUP BY model ORDER BY 5 DESC, 2 DESC", args...)
+	rows := []ModelRow{}
+	err := calls(d, from, to, client).Modify(func(q *sql.Selector) {
+		q.SelectExpr(db.Col(q, clientcall.FieldModel, "model"), db.CountAll("calls"), db.Sum(q, clientcall.FieldInputTokens, "inputTokens"),
+			db.Sum(q, clientcall.FieldOutputTokens, "outputTokens"), db.Sum(q, clientcall.FieldCost, "cost"), db.CountNull(q, clientcall.FieldCost, "unpricedCalls"),
+			db.Sum(q, clientcall.FieldCacheReadTokens, "cacheReadTokens"), db.Sum(q, clientcall.FieldCacheWriteTokens, "cacheWriteTokens")).
+			GroupBy(q.C(clientcall.FieldModel)).OrderBy(sql.Desc("cost"), sql.Desc("calls"))
+	}).Scan(db.Bg, &rows)
 	return wrap("client_usage_by_model", rows, err)
 }
 
@@ -151,34 +156,59 @@ type HiddenRow struct {
 	HiddenAt int64 `json:"hiddenAt"`
 }
 
-// sessions cuts the sorted sessions first and aggregates only their calls.
-func sessions(d *db.DB, from, to int64, client *string, limit int64, hidden bool) ([]HiddenRow, error) {
-	col, outer, join, filter, order := "", ", 0", "", " AND NOT EXISTS (SELECT 1 FROM client_session_hidden h WHERE h.client_code = s.client_code AND h.session_id = s.session_id)", "last_call_ms"
-	if hidden {
-		col, outer, filter, order = ", h.hidden_at AS hidden_at", ", s.hidden_at", "", "hidden_at"
-		join = " JOIN client_session_hidden h ON h.client_code = s.client_code AND h.session_id = s.session_id"
-	}
-	args := []any{from, to}
-	if client != nil {
-		filter, args = filter+" AND s.client_code = ?3", append(args, *client)
-	}
-	q := fmt.Sprintf("SELECT s.client_code, s.session_id, s.title, s.workdir, s.first_call_ms, s.last_call_ms, "+
-		"COUNT(c.id), COALESCE(SUM(c.cost),0), COUNT(CASE WHEN c.id IS NOT NULL AND c.cost IS NULL THEN 1 END), "+
-		"COALESCE(SUM(c.input_tokens),0), COALESCE(SUM(c.output_tokens),0), COALESCE(SUM(c.cache_read_tokens),0), "+
-		"COALESCE(SUM(c.cache_write_tokens),0), COALESCE(SUM(c.reasoning_tokens),0), COALESCE(SUM(c.is_sidechain),0)%s "+
-		"FROM (SELECT s.*%s FROM client_session s%s WHERE 1=1%s ORDER BY %s DESC LIMIT %d) s "+
-		"LEFT JOIN client_call c ON c.client_code = s.client_code AND c.session_id = s.session_id AND c.call_time_ms BETWEEN ?1 AND ?2 "+
-		"GROUP BY s.id ORDER BY s.%s DESC", outer, col, join, filter, order, limit, order)
-	return query(d, func(r *sql.Rows) (h HiddenRow, err error) {
-		s := &h.SessionRow
-		err = r.Scan(&s.ClientCode, &s.SessionID, &s.Title, &s.Workdir, &s.FirstCallMs, &s.LastCallMs, &s.Calls, &s.Cost,
-			&s.UnpricedCalls, &s.InputTokens, &s.OutputTokens, &s.CacheReadTokens, &s.CacheWriteTokens, &s.ReasoningTokens,
-			&s.SidechainCalls, &h.HiddenAt)
-		return h, err
-	}, q, args...)
+// sameSession joins two tables on client and session id.
+func sameSession(a, b *sql.SelectTable) *sql.Predicate {
+	return sql.And(sql.ColumnsEQ(a.C(clientsession.FieldClientCode), b.C(clientsession.FieldClientCode)),
+		sql.ColumnsEQ(a.C(clientsession.FieldSessionID), b.C(clientsession.FieldSessionID)))
 }
 
-func Sessions(d *db.DB, from, to int64, client *string, limit int64) ([]SessionRow, error) {
+// sessions cuts the sorted sessions first and aggregates only their calls.
+func sessions(d *db.DB, from, to int64, client *string, limit int, hidden bool) ([]HiddenRow, error) {
+	const hiddenAt = clientsessionhidden.FieldHiddenAt
+	s, h := sql.Table(clientsession.Table), sql.Table(clientsessionhidden.Table)
+	page := sql.Select(s.Columns(clientsession.Columns...)...).From(s)
+	order := clientsession.FieldLastCallMs
+	if hidden {
+		page.Join(h).OnP(sameSession(h, s))
+		page.AppendSelect(h.C(hiddenAt)).OrderBy(sql.Desc(h.C(hiddenAt))).Limit(limit)
+		order = hiddenAt
+	} else {
+		page.Where(sql.NotExists(sql.Select(h.C(hiddenAt)).From(h).Where(sameSession(h, s)))).
+			OrderBy(sql.Desc(s.C(order))).Limit(limit)
+	}
+	if client != nil {
+		page.Where(sql.EQ(s.C(clientsession.FieldClientCode), *client))
+	}
+	page.As("s")
+	rows := []HiddenRow{}
+	err := d.ClientUsage.Reader.ClientSession.Query().Modify(func(q *sql.Selector) {
+		c := sql.Table(clientcall.Table).As("c")
+		sum := func(col, as string) sql.Querier { return db.SumOf(c.C(col), as) }
+		at := sql.Raw("0 AS `hiddenAt`")
+		if hidden {
+			at = sql.Raw(page.C(hiddenAt) + " AS `hiddenAt`")
+		}
+		q.From(page).LeftJoin(c).OnP(sql.And(
+			sql.ColumnsEQ(c.C(clientcall.FieldClientCode), page.C(clientsession.FieldClientCode)),
+			sql.ColumnsEQ(c.C(clientcall.FieldSessionID), page.C(clientsession.FieldSessionID)),
+			sql.GTE(c.C(clientcall.FieldCallTimeMs), from), sql.LTE(c.C(clientcall.FieldCallTimeMs), to)))
+		q.Select().AppendSelectExprAs(sql.Raw(page.C(clientsession.FieldClientCode)), "clientCode")
+		q.AppendSelectExprAs(sql.Raw(page.C(clientsession.FieldSessionID)), "sessionId").
+			AppendSelectExprAs(sql.Raw(page.C(clientsession.FieldTitle)), "title").
+			AppendSelectExprAs(sql.Raw(page.C(clientsession.FieldWorkdir)), "workdir").
+			AppendSelectExprAs(sql.Raw(page.C(clientsession.FieldFirstCallMs)), "firstCallMs").
+			AppendSelectExprAs(sql.Raw(page.C(clientsession.FieldLastCallMs)), "lastCallMs").
+			AppendSelectExprAs(sql.Raw("COUNT("+c.C(clientcall.FieldID)+")"), "calls").
+			AppendSelectExprAs(sql.Raw("COUNT(CASE WHEN "+c.C(clientcall.FieldID)+" IS NOT NULL AND "+c.C(clientcall.FieldCost)+" IS NULL THEN 1 END)"), "unpricedCalls")
+		q.AppendSelectExpr(sum(clientcall.FieldCost, "cost"), sum(clientcall.FieldInputTokens, "inputTokens"), sum(clientcall.FieldOutputTokens, "outputTokens"),
+			sum(clientcall.FieldCacheReadTokens, "cacheReadTokens"), sum(clientcall.FieldCacheWriteTokens, "cacheWriteTokens"),
+			sum(clientcall.FieldReasoningTokens, "reasoningTokens"), sum(clientcall.FieldIsSidechain, "sidechainCalls"), at)
+		q.GroupBy(page.C(clientsession.FieldID)).OrderBy(sql.Desc(page.C(order)))
+	}).Scan(db.Bg, &rows)
+	return rows, err
+}
+
+func Sessions(d *db.DB, from, to int64, client *string, limit int) ([]SessionRow, error) {
 	rows, err := sessions(d, from, to, client, limit, false)
 	out := make([]SessionRow, len(rows))
 	for i, r := range rows {
@@ -188,21 +218,37 @@ func Sessions(d *db.DB, from, to int64, client *string, limit int64) ([]SessionR
 }
 
 func HiddenSessions(d *db.DB, from, to int64) ([]HiddenRow, error) {
-	rows, err := sessions(d, from, to, nil, 1<<63-1, true)
+	rows, err := sessions(d, from, to, nil, math.MaxInt64, true)
 	return wrap("client_usage_hidden_sessions", rows, err)
 }
 
 // Hide only marks the session; files and usage rows stay.
 func Hide(d *db.DB, client, id string) error {
-	return write(d, "hide client_session", "INSERT INTO client_session_hidden (client_code, session_id, hidden_at) VALUES (?1,?2,?3) ON CONFLICT(client_code, session_id) DO NOTHING", client, id, nowMs())
+	err := d.ClientUsage.Writer.ClientSessionHidden.Create().SetClientCode(client).SetSessionID(id).SetHiddenAt(nowMs()).
+		OnConflictColumns(clientsessionhidden.FieldClientCode, clientsessionhidden.FieldSessionID).DoNothing().Exec(db.Bg)
+	if _, err := db.Inserted(err); err != nil {
+		return wrapErr("hide client_session", err)
+	}
+	return nil
 }
 
 func Unhide(d *db.DB, client, id string) error {
-	return write(d, "unhide client_session", "DELETE FROM client_session_hidden WHERE client_code = ? AND session_id = ?", client, id)
+	_, err := d.ClientUsage.Writer.ClientSessionHidden.Delete().
+		Where(clientsessionhidden.ClientCode(client), clientsessionhidden.SessionID(id)).Exec(db.Bg)
+	if err != nil {
+		return wrapErr("unhide client_session", err)
+	}
+	return nil
 }
 
 func HiddenCount(d *db.DB) (n int64, err error) {
-	err = d.ClientUsage.Read.QueryRow("SELECT COUNT(*) FROM client_session_hidden h JOIN client_session s ON s.client_code = h.client_code AND s.session_id = h.session_id").Scan(&n)
+	c, err := d.ClientUsage.Reader.ClientSessionHidden.Query().Where(func(q *sql.Selector) {
+		s := sql.Table(clientsession.Table)
+		q.Where(sql.Exists(sql.Select(s.C(clientsession.FieldID)).From(s).Where(sql.And(
+			sql.ColumnsEQ(s.C(clientsession.FieldClientCode), q.C(clientsessionhidden.FieldClientCode)),
+			sql.ColumnsEQ(s.C(clientsession.FieldSessionID), q.C(clientsessionhidden.FieldSessionID))))))
+	}).Count(db.Bg)
+	n = int64(c)
 	return wrap("client_usage_hidden_count", n, err)
 }
 
@@ -275,24 +321,24 @@ func SessionDetail(d *db.DB, client, id string, part *string) (Detail, error) {
 	return wrap("client_usage_session_detail", out, err)
 }
 
+func ofSession(client, id string) predicate.ClientCall {
+	return clientcall.And(clientcall.ClientCode(client), clientcall.SessionID(id))
+}
+
 func readCalls(d *db.DB, client, id string, points, chain bool, out *Detail) error {
-	type call struct {
-		model string
-		TokenPoint
-	}
-	calls, err := query(d, func(r *sql.Rows) (c call, err error) {
-		err = r.Scan(&c.CallTimeMs, &c.model, &c.InputTokens, &c.OutputTokens, &c.CacheReadTokens, &c.CacheWriteTokens)
-		return c, err
-	}, "SELECT call_time_ms, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens FROM client_call WHERE client_code = ? AND session_id = ? ORDER BY call_time_ms, file_pos", client, id)
+	calls, err := d.ClientUsage.Reader.ClientCall.Query().Where(ofSession(client, id)).
+		Order(clientcall.ByCallTimeMs(), clientcall.ByFilePos()).
+		Select(clientcall.FieldCallTimeMs, clientcall.FieldModel, clientcall.FieldInputTokens, clientcall.FieldOutputTokens,
+			clientcall.FieldCacheReadTokens, clientcall.FieldCacheWriteTokens).All(db.Bg)
 	for _, c := range calls {
 		if points {
-			out.Points = append(out.Points, c.TokenPoint)
+			out.Points = append(out.Points, TokenPoint{c.CallTimeMs, c.InputTokens, c.OutputTokens, c.CacheReadTokens, c.CacheWriteTokens})
 		}
 		if !chain {
 			continue
 		}
-		if n := len(out.ModelChain); n == 0 || out.ModelChain[n-1].Model != c.model {
-			out.ModelChain = append(out.ModelChain, ModelSegment{Model: c.model, FirstCallMs: c.CallTimeMs})
+		if n := len(out.ModelChain); n == 0 || out.ModelChain[n-1].Model != c.Model {
+			out.ModelChain = append(out.ModelChain, ModelSegment{Model: c.Model, FirstCallMs: c.CallTimeMs})
 		}
 		s := &out.ModelChain[len(out.ModelChain)-1]
 		s.Calls++
@@ -321,27 +367,30 @@ func claudeAgentID(path string) string {
 // agentGroups sums per file and merges the files into main line and subagents, main first.
 func agentGroups(d *db.DB, client, id string) ([]AgentGroup, error) {
 	type file struct {
-		path      string
-		sidechain int64
+		Path      string `json:"path"`
+		Sidechain bool   `json:"sidechain"`
 		AgentGroup
 	}
 	groups, subs := []AgentGroup{}, []AgentGroup{}
-	rows, err := query(d, func(r *sql.Rows) (f file, err error) {
-		err = r.Scan(&f.path, &f.sidechain, &f.Calls, &f.InputTokens, &f.OutputTokens, &f.CacheReadTokens, &f.CacheWriteTokens, &f.Cost, &f.UnpricedCalls)
-		return f, err
-	}, "SELECT source_file_id, is_sidechain, COUNT(*), SUM(input_tokens), SUM(output_tokens), SUM(cache_read_tokens), SUM(cache_write_tokens), "+
-		"COALESCE(SUM(cost),0), COUNT(CASE WHEN cost IS NULL THEN 1 END) FROM client_call WHERE client_code = ? AND session_id = ? "+
-		"GROUP BY source_file_id, is_sidechain ORDER BY MIN(call_time_ms), source_file_id", client, id)
+	var rows []file
+	err := d.ClientUsage.Reader.ClientCall.Query().Where(ofSession(client, id)).Modify(func(q *sql.Selector) {
+		path := q.C(clientcall.FieldSourceFileID)
+		q.SelectExpr(db.Col(q, clientcall.FieldSourceFileID, "path"), db.Col(q, clientcall.FieldIsSidechain, "sidechain"), db.CountAll("calls"),
+			db.Sum(q, clientcall.FieldInputTokens, "inputTokens"), db.Sum(q, clientcall.FieldOutputTokens, "outputTokens"),
+			db.Sum(q, clientcall.FieldCacheReadTokens, "cacheReadTokens"), db.Sum(q, clientcall.FieldCacheWriteTokens, "cacheWriteTokens"),
+			db.Sum(q, clientcall.FieldCost, "cost"), db.CountNull(q, clientcall.FieldCost, "unpricedCalls")).
+			GroupBy(path, q.C(clientcall.FieldIsSidechain)).OrderExpr(sql.Raw("MIN("+q.C(clientcall.FieldCallTimeMs)+")"), sql.Raw(path))
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return groups, err
 	}
 	for _, f := range rows {
 		agent := ""
 		if client == "claude_code" {
-			agent = claudeAgentID(f.path)
+			agent = claudeAgentID(f.Path)
 		}
 		list, kind := &groups, "main"
-		if f.sidechain != 0 || agent != "" {
+		if f.Sidechain || agent != "" {
 			list, kind = &subs, "subagent"
 		}
 		var g *AgentGroup
@@ -354,7 +403,7 @@ func agentGroups(d *db.DB, client, id string) ([]AgentGroup, error) {
 			n := AgentGroup{Kind: kind}
 			if agent != "" {
 				n.AgentID = &agent
-				meta, ok := readJSON(filepath.Join(filepath.Dir(f.path), "agent-"+agent+".meta.json"))
+				meta, ok := readJSON(filepath.Join(filepath.Dir(f.Path), "agent-"+agent+".meta.json"))
 				if t := strings.TrimSpace(str(meta, "agentType")); ok && t != "" {
 					n.AgentType = &t
 				}
