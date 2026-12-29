@@ -3,6 +3,7 @@ package notify_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 // Over HTTP the form reads "***" for secrets; sending it back must keep the stored ones.
 func TestSettingsSetKeepsMaskedSecrets(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", os.Getenv("HOME")) // os.UserHomeDir on Windows
 	d, err := db.OpenAll(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

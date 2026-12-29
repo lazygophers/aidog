@@ -36,6 +36,7 @@ func setup(t *testing.T) env {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	t.Setenv("CODEX_HOME", home+"/.codex")
 	t.Setenv("XDG_DATA_HOME", home+"/.local/share")
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")

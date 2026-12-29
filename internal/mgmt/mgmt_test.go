@@ -20,7 +20,8 @@ func fixture(t *testing.T) (*db.DB, *Server, *httptest.Server) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("CODEX_HOME", "") // commands write config files: keep them inside HOME
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
+	t.Setenv("CODEX_HOME", "")    // commands write config files: keep them inside HOME
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("PI_CODING_AGENT_DIR", "")
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")

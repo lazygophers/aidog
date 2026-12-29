@@ -34,6 +34,7 @@ func newCluster(t *testing.T, mode string, maxRetries int, platforms ...plat) *c
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")
 	d, err := db.OpenAll(home + "/.aidog")
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 func testDB(t *testing.T) *db.DB {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", os.Getenv("HOME")) // os.UserHomeDir on Windows
 	d, err := db.OpenAll(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

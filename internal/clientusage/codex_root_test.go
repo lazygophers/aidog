@@ -10,6 +10,7 @@ import (
 func TestCodexSessionRoot(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	t.Setenv("CODEX_HOME", "")
 	os.Unsetenv("CODEX_HOME")
 	if got, _ := adapters["codex"].root(); got != filepath.Join(home, ".codex", "sessions") {

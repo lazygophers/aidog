@@ -16,6 +16,7 @@ func testDB(t *testing.T) (*db.DB, string) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	d, err := db.OpenAll(t.TempDir())

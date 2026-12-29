@@ -31,6 +31,7 @@ func testDB(t *testing.T) *db.DB {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir) // os.UserHomeDir on Windows
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", filepath.Join(dir, "master.key"))
 	d, err := db.OpenAll(filepath.Join(dir, ".aidog"))
 	if err == nil {

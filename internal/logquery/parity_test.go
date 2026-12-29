@@ -438,6 +438,7 @@ func TestSessionNameCacheUpsert(t *testing.T) {
 	d := paritySeed(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	writeSession(t, home, "zzz", "new name")
 	for range 2 {
 		if got := sessionName(d, "claude_code", "zzz"); got != "new name" {

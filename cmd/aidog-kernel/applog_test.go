@@ -16,6 +16,7 @@ import (
 func TestKernelWritesTheApplicationLog(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	t.Setenv("RUST_LOG", "info")
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")
 	old := slog.Default()

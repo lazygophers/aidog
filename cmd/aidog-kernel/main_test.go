@@ -10,6 +10,7 @@ import (
 func TestOldProxySettingsFileIsMovedIntoTheDatabase(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")
 	dir := home + "/.aidog"
 	d, err := db.OpenAll(dir)

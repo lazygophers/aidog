@@ -13,6 +13,7 @@ import (
 func TestOldLogSettingsFileMovesIntoTheDatabase(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir) // os.UserHomeDir on Windows
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", filepath.Join(dir, "key"))
 	d, err := db.OpenAll(dir)
 	if err != nil {

@@ -290,6 +290,7 @@ func TestRoutes(t *testing.T) {
 	u, _ := fixture(t, &fakeRelease{status: 500})
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")
 	d, err := db.OpenAll(home + "/.aidog")
 	must(t, err)

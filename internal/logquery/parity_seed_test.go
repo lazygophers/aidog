@@ -14,6 +14,7 @@ func paritySeed(t *testing.T) *db.DB {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
 	t.Setenv("CODEX_HOME", home+"/.codex")
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")
 	d, err := db.OpenAll(home + "/.aidog")

@@ -1,6 +1,7 @@
 package mgmt
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 
 func TestDesktopInvoke(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", os.Getenv("HOME")) // os.UserHomeDir on Windows
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", t.TempDir()+"/master.key")
 	d, err := db.OpenAll(t.TempDir())
 	if err != nil {

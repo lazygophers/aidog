@@ -1,3 +1,5 @@
+# LF everywhere: a CRLF checkout on Windows breaks the signatures of the built-in packages.
+* text=auto eol=lf
 graphify-out/graph.json merge=graphify
 *.png filter=lfs diff=lfs merge=lfs -text
 *.icns filter=lfs diff=lfs merge=lfs -text

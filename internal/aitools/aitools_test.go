@@ -18,6 +18,7 @@ func sandbox(t *testing.T) (string, *db.DB) {
 	t.Helper()
 	h := t.TempDir()
 	t.Setenv("HOME", h)
+	t.Setenv("USERPROFILE", h) // os.UserHomeDir on Windows
 	t.Setenv("AIDOG_DB_MASTER_KEY_FILE", filepath.Join(h, ".aidog", "master.key"))
 	for _, k := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR"} {
 		t.Setenv(k, "")
