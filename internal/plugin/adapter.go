@@ -4,11 +4,15 @@ package plugin
 // The gateway's forward path is the caller.
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
 
+	"entgo.io/ent/dialect/sql"
+
+	"github.com/lazygophers/aidog/internal/db"
+	pe "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginentry"
+	pk "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginpackage"
 	"github.com/lazygophers/aidog/internal/jsonerr"
 )
 
@@ -29,14 +33,20 @@ type PinnedEntry struct {
 func (m *Manager) Pin(code string) (*PinnedEntry, error) {
 	switchLock.Lock()
 	defer switchLock.Unlock()
-	var entryID, manifest string
-	err := m.d.Main.Read.QueryRow("SELECT e.entry_id, p.manifest_json FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND p.enabled = 1 AND e.code = ?", code).Scan(&entryID, &manifest)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+	var rows []struct {
+		EntryID  string `sql:"entry_id"`
+		Manifest string `sql:"manifest_json"`
 	}
-	if err != nil {
+	err := m.d.Main.Reader.PluginEntry.Query().Where(pe.Kind("platform"), pe.Status("active"), pe.Code(code)).Modify(func(s *sql.Selector) {
+		p := sql.Table(pk.Table)
+		s.Join(p).On(p.C(pk.FieldID), s.C(pe.FieldPackageID))
+		s.Where(sql.EQ(p.C(pk.FieldEnabled), true))
+		s.Select(s.C(pe.FieldEntryID), p.C(pk.FieldManifestJSON))
+	}).Scan(db.Bg, &rows)
+	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
+	entryID, manifest := rows[0].EntryID, rows[0].Manifest
 	man, err := ParseManifest([]byte(manifest))
 	if err != nil {
 		return nil, err

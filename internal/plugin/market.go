@@ -16,6 +16,10 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/applog"
+	"github.com/lazygophers/aidog/internal/db"
+	pic "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginindexcache"
+	pmk "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginmarket"
+	pk "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginpackage"
 )
 
 const (
@@ -300,12 +304,8 @@ func (m *Manager) MarketAdd(indexURL string, pubkey *string) (*Market, error) {
 	if _, err := m.load(src, false); err != nil {
 		return nil, err
 	}
-	res, err := m.d.Main.Write.Exec("INSERT OR IGNORE INTO plugin_market (id, index_url, pubkey_b64, created_at) VALUES (?, ?, ?, ?)", src.id, indexURL, pubkey, now())
-	if err != nil {
+	if err := storeMarket(m.d, src.id, indexURL, pubkey); err != nil {
 		return nil, err
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		return nil, errors.New("market_already_exists")
 	}
 	out := m.describe(src)
 	return &out, nil
@@ -317,27 +317,46 @@ func (m *Manager) MarketRemove(id string) error {
 		return errors.New("builtin_market_not_removable")
 	}
 	var u string
-	_ = m.d.Main.Read.QueryRow("SELECT index_url FROM plugin_market WHERE id = ?", id).Scan(&u)
-	res, err := m.d.Main.Write.Exec("DELETE FROM plugin_market WHERE id = ?", id)
+	if row, err := m.d.Main.Reader.PluginMarket.Query().Where(pmk.ID(id)).First(db.Bg); err == nil {
+		u = row.IndexURL
+	}
+	n, err := m.d.Main.Writer.PluginMarket.Delete().Where(pmk.ID(id)).Exec(db.Bg)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n != 1 {
+	if n != 1 {
 		return errors.New("market_not_found")
 	}
 	if u != "" {
-		_, err = m.d.Main.Write.Exec("DELETE FROM plugin_index_cache WHERE url = ?", u)
+		_, err = m.d.Main.Writer.PluginIndexCache.Delete().Where(pic.ID(u)).Exec(db.Bg)
 	}
 	return err
 }
 
+// storeMarket stores a new user market; its id and address are unique.
+func storeMarket(d *db.DB, id, url string, pubkey *string) error {
+	tx, err := d.Main.Writer.Tx(db.Bg)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The skipped insert of an ON CONFLICT DO NOTHING is not reported for a caller-chosen id.
+	exists, err := tx.PluginMarket.Query().Where(pmk.Or(pmk.ID(id), pmk.IndexURL(url))).Exist(db.Bg)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return errors.New("market_already_exists")
+	}
+	if err := tx.PluginMarket.Create().SetID(id).SetIndexURL(url).SetNillablePubkeyB64(pubkey).SetCreatedAt(now()).Exec(db.Bg); err != nil {
+		return db.Cause(err)
+	}
+	return tx.Commit()
+}
+
 // MarketRefresh expires every cached index; the next read revalidates.
 func (m *Manager) MarketRefresh() (uint32, error) {
-	res, err := m.d.Main.Write.Exec("UPDATE plugin_index_cache SET fetched_at = 0")
-	if err != nil {
-		return 0, err
-	}
-	n, err := res.RowsAffected()
+	n, err := m.d.Main.Writer.PluginIndexCache.Update().SetFetchedAt(0).Save(db.Bg)
 	return uint32(n), err
 }
 
@@ -495,7 +514,7 @@ func (m *Manager) MarketInstall(market, id string, confirm []string) (*Report, e
 	if err != nil {
 		return nil, fmt.Errorf("installation: %w", err)
 	}
-	_, err = m.d.Main.Write.Exec("UPDATE plugin_package SET market_id = ? WHERE id = ?", market, id)
+	_, err = m.d.Main.Writer.PluginPackage.Update().Where(pk.ID(id)).SetMarketID(market).Save(db.Bg)
 	return report, err
 }
 
@@ -602,7 +621,7 @@ var (
 
 // AutoUpdateIDs are the packages that update themselves.
 func (m *Manager) AutoUpdateIDs() ([]string, error) {
-	ids, err := column[string](m.d.Main.Read, "SELECT id FROM plugin_package WHERE auto_update = 1 ORDER BY id")
+	ids, err := m.d.Main.Reader.PluginPackage.Query().Where(pk.AutoUpdate(true)).Order(pk.ByID()).IDs(db.Bg)
 	return orEmpty(ids), err
 }
 
@@ -618,7 +637,7 @@ func (m *Manager) SetAutoUpdate(id string, enabled bool) error {
 	if o.source != "builtin" && o.source != "official_catalog" && o.source != "market" {
 		return errors.New("only builtin and market packages support auto update")
 	}
-	return changedOne(m.d.Main.Write.Exec("UPDATE plugin_package SET auto_update = ? WHERE id = ?", enabled, id))
+	return changedOne(m.d.Main.Writer.PluginPackage.Update().Where(pk.ID(id)).SetAutoUpdate(enabled).Save(db.Bg))
 }
 
 // CheckUpdates revalidates the markets, records newer versions and installs the automatic ones.

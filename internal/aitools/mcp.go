@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/lazygophers/aidog/internal/db"
+	ms "github.com/lazygophers/aidog/internal/db/ent/maindb/mcpserver"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/platform"
 )
@@ -316,8 +317,8 @@ func McpSetAgent(d *db.DB, name, slug string, enabled bool) error {
 			}
 		}
 	}
-	if _, err := d.Main.Write.Exec("UPDATE mcp_server SET enabled_agents = ?1, updated_at = ?2 WHERE name = ?3",
-		strings.Join(slugs(set), ","), nowMs(), name); err != nil {
+	if _, err := d.Main.Writer.McpServer.Update().Where(ms.Name(name)).SetEnabledAgents(strings.Join(slugs(set), ",")).
+		SetUpdatedAt(nowMs()).Save(db.Bg); err != nil {
 		return fmt.Errorf("set mcp enabled agents: %w", err)
 	}
 	return nil
@@ -528,12 +529,12 @@ func McpStatus(d *db.DB) (McpSyncStatus, error) {
 }
 
 func McpSetDescription(d *db.DB, name, description string) error {
-	res, err := d.Main.Write.Exec("UPDATE mcp_server SET description = ?1, updated_at = ?2 WHERE name = ?3",
-		strings.TrimFunc(description, unicode.IsSpace), nowMs(), name)
+	n, err := d.Main.Writer.McpServer.Update().Where(ms.Name(name)).SetDescription(strings.TrimFunc(description, unicode.IsSpace)).
+		SetUpdatedAt(nowMs()).Save(db.Bg)
 	if err != nil {
 		return fmt.Errorf("set mcp description: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return errors.New("mcp server not found: " + name)
 	}
 	return nil

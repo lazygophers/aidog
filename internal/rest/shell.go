@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -185,31 +184,13 @@ type CompactResult struct {
 	AfterBytes  int64 `json:"after_bytes"`
 }
 
-func size(h *sql.DB) (int64, error) {
-	var pages, page int64
-	if err := h.QueryRow("PRAGMA page_count").Scan(&pages); err != nil {
-		return 0, err
-	}
-	err := h.QueryRow("PRAGMA page_size").Scan(&page)
-	return pages * page, err
-}
-
 // Compact is db_compact: VACUUM the main, platform and log databases.
 func Compact(d *db.DB) (r CompactResult, err error) {
 	for _, h := range []struct {
 		name string
 		db   db.Handle
 	}{{"main", d.Main.Handle}, {"platform", d.Platform.Handle}, {"proxy_log", d.Log.Handle}} {
-		before, err := size(h.db.Write)
-		if err == nil {
-			_, _ = h.db.Write.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
-			_, err = h.db.Write.Exec("VACUUM")
-		}
-		var after int64
-		if err == nil {
-			_, _ = h.db.Write.Exec("ANALYZE")
-			after, err = size(h.db.Write)
-		}
+		before, after, err := h.db.Compact()
 		if err != nil {
 			return r, fmt.Errorf("compact %s database: %w", h.name, err)
 		}

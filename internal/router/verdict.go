@@ -12,6 +12,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 )
 
 // Error classes of an upstream failure.
@@ -317,12 +318,13 @@ func mustObject(body string) map[string]any { o, _ := jsonObject(body); return o
 
 // SetLastError records or, with "", clears platform.last_error.
 func (s *State) SetLastError(id int64, msg string) {
-	var err error
+	u := s.d.Platform.Writer.Platform.Update()
 	if msg == "" {
-		_, err = s.d.Platform.Write.Exec("UPDATE platform SET last_error = '', last_error_at = 0 WHERE id = ? AND last_error != ''", id)
+		u.Where(pt.ID(id), pt.LastErrorNEQ("")).SetLastError("").SetLastErrorAt(0)
 	} else {
-		_, err = s.d.Platform.Write.Exec("UPDATE platform SET last_error = ?, last_error_at = ? WHERE id = ?", msg, s.Now(), id)
+		u.Where(pt.ID(id)).SetLastError(msg).SetLastErrorAt(s.Now())
 	}
+	_, err := u.Save(db.Bg)
 	if err != nil {
 		slog.Warn("platform last_error", "platform_id", id, "error", err)
 	}
@@ -370,9 +372,9 @@ func (s *State) apply(v verdict, f Failure, p *Platform, th thresholds, total in
 		case "cooldown_auth":
 			s.update(id, true, func(h *health) { h.authUntil = max(h.authUntil, now+authCooldownMs) })
 		case "disabled_censorship":
-			if _, err := s.d.Platform.Write.Exec(`UPDATE platform SET status='auto_disabled', enabled=0, auto_disabled_until=?,
-				last_error='HTTP 400 [censorship_blocked]', last_error_at=?, updated_at=? WHERE id=? AND status != 'disabled'`,
-				now+60*60*1000, now, now, id); err != nil {
+			if _, err := s.d.Platform.Writer.Platform.Update().Where(pt.ID(id), pt.StatusNEQ("disabled")).SetStatus("auto_disabled").
+				SetEnabled(false).SetAutoDisabledUntil(now + 60*60*1000).SetLastError("HTTP 400 [censorship_blocked]").
+				SetLastErrorAt(now).SetUpdatedAt(now).Save(db.Bg); err != nil {
 				slog.Error("disable censorship-blocked platform", "platform_id", id, "error", err)
 			}
 			InvalidatePlatforms(s.d)

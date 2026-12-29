@@ -4,7 +4,6 @@ package rest4
 // a new session of the other one; other pairs get a handoff prompt naming the source file.
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,10 +17,13 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	entsql "entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+
 	"github.com/lazygophers/aidog/internal/aitools"
 	"github.com/lazygophers/aidog/internal/clientusage"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientcall"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/rest2"
 )
@@ -690,19 +692,14 @@ func SessionCarry(d *db.DB, from, sid, workdir, to string) (*rest2.SessionResume
 	if transcribe && !(clientusage.TranscriptConsent(d) && clientusage.LoadConsent(d).Enabled[from]) {
 		return nil, errors.New("transcript consent is off")
 	}
-	source := ""
-	err = d.ClientUsage.Read.QueryRow("SELECT source_file_id FROM client_call WHERE client_code = ? AND session_id = ? AND is_sidechain = 0 GROUP BY source_file_id ORDER BY MIN(call_time_ms), source_file_id LIMIT 1", from, sid).Scan(&source)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errors.New("source file not found")
-	}
+	source, err := mainSourceFile(d, from, sid)
 	if err != nil {
-		return nil, fmt.Errorf("client_usage_session_detail: %w", err)
+		return nil, err
 	}
 	group := ""
 	if from == "claude_code" || from == "codex" {
-		err := d.Log.Read.QueryRow("SELECT group_key FROM proxy_log WHERE deleted_at = 0 AND session_id = ?1 AND group_key != '' ORDER BY created_at DESC LIMIT 1", sid).Scan(&group)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("session_group_key: %w", err)
+		if group, err = rest2.SessionGroupKey(d, sid); err != nil {
+			return nil, err
 		}
 	}
 	var line string
@@ -719,6 +716,23 @@ func SessionCarry(d *db.DB, from, sid, workdir, to string) (*rest2.SessionResume
 		return nil, err
 	}
 	return &rest2.SessionResumeResult{Launched: launched, Command: line}, nil
+}
+
+// mainSourceFile is the client file of the earliest call of a session outside its subagents.
+func mainSourceFile(d *db.DB, client, sid string) (string, error) {
+	var sources []string
+	err := d.ClientUsage.Reader.ClientCall.Query().
+		Where(clientcall.ClientCode(client), clientcall.SessionID(sid), clientcall.IsSidechain(false)).Modify(func(s *entsql.Selector) {
+		file := s.C(clientcall.FieldSourceFileID)
+		s.Select(file).GroupBy(file).OrderExpr(entsql.Raw("MIN("+s.C(clientcall.FieldCallTimeMs)+")"), entsql.Raw(file)).Limit(1)
+	}).Scan(db.Bg, &sources)
+	if err != nil {
+		return "", fmt.Errorf("client_usage_session_detail: %w", err)
+	}
+	if len(sources) == 0 {
+		return "", errors.New("source file not found")
+	}
+	return sources[0], nil
 }
 
 // transcribeSession writes the new session and returns the line that resumes it.

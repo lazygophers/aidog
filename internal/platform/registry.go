@@ -13,6 +13,9 @@ import (
 
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
+	me "github.com/lazygophers/aidog/internal/db/ent/maindb/modelentry"
+	pp "github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -23,9 +26,9 @@ func presetDoc(d *db.DB, code string) (p struct {
 	} `json:"endpoints"`
 	QuotaScripts json.RawMessage `json:"quota_scripts"`
 }) {
-	var raw string
-	if d.Main.Read.QueryRow("SELECT preset_data FROM platform_preset WHERE code = ? AND deleted_at = 0", code).Scan(&raw) == nil {
-		_ = json.Unmarshal([]byte(raw), &p)
+	raw, err := d.Main.Reader.PlatformPreset.Query().Where(pp.ID(code), pp.DeletedAt(0)).Select(pp.FieldPresetData).Strings(db.Bg)
+	if err == nil && len(raw) > 0 {
+		_ = json.Unmarshal([]byte(raw[0]), &p)
 	}
 	return p
 }
@@ -135,39 +138,34 @@ func Seed(d *db.DB) error {
 			}
 		}
 	}
-	count := func(table string) (n int) {
-		_ = d.Main.Read.QueryRow("SELECT COUNT(*) FROM " + table + " WHERE deleted_at = 0").Scan(&n)
-		return n
-	}
-	if fmt.Sprint(settings["registry_last_updated"]) == fmt.Sprint(index.Stamp) && count("platform_preset") == 0 && count("model_entry") == 0 {
+	// A failed count reads as 0.
+	presets, _ := d.Main.Reader.PlatformPreset.Query().Where(pp.DeletedAt(0)).Count(db.Bg)
+	models, _ := d.Main.Reader.ModelEntry.Query().Where(me.DeletedAt(0)).Count(db.Bg)
+	if fmt.Sprint(settings["registry_last_updated"]) == fmt.Sprint(index.Stamp) && presets == 0 && models == 0 {
 		return nil
 	}
-	rows, err := d.Platform.Read.Query("SELECT DISTINCT platform_type FROM platform WHERE deleted_at = 0")
+	types, err := d.Platform.Reader.Platform.Query().Where(pt.DeletedAt(0)).Unique(true).Select(pt.FieldPlatformType).Strings(db.Bg)
 	if err != nil {
 		return err
 	}
-	used := []any{}
-	for rows.Next() {
-		var t string
-		if err := rows.Scan(&t); err != nil {
-			rows.Close()
-			return err
-		}
+	used := []string{}
+	for _, t := range types {
 		used = append(used, strings.Trim(strings.TrimSpace(t), `"`))
 	}
-	rows.Close()
-	keep := string(marshal(used))
-	var pruned int64
-	for _, q := range []string{
-		"DELETE FROM model_entry WHERE source = 'bundled' AND deleted_at = 0 AND platform_code NOT IN (SELECT value FROM json_each(?))",
-		"DELETE FROM platform_preset WHERE source = 'bundled' AND deleted_at = 0 AND code NOT IN (SELECT value FROM json_each(?))",
+	var pruned int
+	for _, prune := range []func() (int, error){
+		func() (int, error) {
+			return d.Main.Writer.ModelEntry.Delete().Where(me.Source("bundled"), me.DeletedAt(0), me.PlatformCodeNotIn(used...)).Exec(db.Bg)
+		},
+		func() (int, error) {
+			return d.Main.Writer.PlatformPreset.Delete().Where(pp.Source("bundled"), pp.DeletedAt(0), pp.IDNotIn(used...)).Exec(db.Bg)
+		},
 	} {
-		res, err := d.Main.Write.Exec(q, keep)
+		n, err := prune()
 		if err != nil {
 			slog.Warn("registry seed: prune", "error", err)
 			continue
 		}
-		n, _ := res.RowsAffected()
 		pruned += n
 	}
 	router.InvalidatePresets(d)

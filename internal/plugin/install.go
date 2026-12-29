@@ -21,6 +21,8 @@ import (
 
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
+	pp "github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
+	pk "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginpackage"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/platform"
 )
@@ -428,10 +430,10 @@ func modelRowOf(code string, model any) (modelRow, bool) {
 		}
 		return string(encodeJSON(out))
 	}
-	num := func(k string) any {
+	num := func(k string) *int64 {
 		if n, ok := v[k].(interface{ Int64() (int64, error) }); ok {
 			if i, err := n.Int64(); err == nil {
-				return i
+				return &i
 			}
 		}
 		return nil
@@ -660,7 +662,7 @@ func sameVersionConflict(previous, current string) bool {
 
 // presetKeyPrefixes are the key prefixes of every installed preset.
 func presetKeyPrefixes(d *db.DB) []string {
-	docs, err := column[string](d.Main.Read, "SELECT preset_data FROM platform_preset WHERE deleted_at = 0")
+	docs, err := d.Main.Reader.PlatformPreset.Query().Where(pp.DeletedAt(0)).Select(pp.FieldPresetData).Strings(db.Bg)
 	if err != nil {
 		slog.Warn("read platform presets", "error", err)
 	}
@@ -715,7 +717,7 @@ func (m *Manager) uninstall(id string) error {
 func (m *Manager) SetEnabled(id string, enabled bool) error {
 	switchLock.Lock()
 	defer switchLock.Unlock()
-	if err := changedOne(m.d.Main.Write.Exec("UPDATE plugin_package SET enabled = ?, updated_at = ? WHERE id = ?", enabled, now(), id)); err != nil {
+	if err := changedOne(m.d.Main.Writer.PluginPackage.Update().Where(pk.ID(id)).SetEnabled(enabled).SetUpdatedAt(now()).Save(db.Bg)); err != nil {
 		return err
 	}
 	m.invalidate()
@@ -801,9 +803,9 @@ func (m *Manager) PackageDetail(id string) (*Detail, error) {
 	}
 	sources := []Source{}
 	for _, code := range platformCodes(entries) {
-		var s string
-		if m.d.Main.Read.QueryRow("SELECT source FROM platform_preset WHERE deleted_at = 0 AND code = ?", code).Scan(&s) == nil {
-			sources = append(sources, Source{code, s})
+		s, err := m.d.Main.Reader.PlatformPreset.Query().Where(pp.DeletedAt(0), pp.ID(code)).Select(pp.FieldSource).Strings(db.Bg)
+		if err == nil && len(s) > 0 {
+			sources = append(sources, Source{code, s[0]})
 		}
 	}
 	return &Detail{*p, orEmpty(entries), sources, knownProtocols([]byte(p.ManifestJSON))}, nil

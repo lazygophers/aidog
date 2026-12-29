@@ -16,6 +16,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	st "github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
 	"github.com/lazygophers/aidog/internal/jsonerr"
 	"github.com/lazygophers/aidog/internal/router"
 	"github.com/lazygophers/aidog/internal/search"
@@ -27,8 +30,8 @@ const workbenchDisabled = "The built-in workbench plugin is disabled"
 // workbenchEnabled reads global/workbench_enabled_<feature>, else global/workbench_enabled; absent = on.
 func (s *Server) workbenchEnabled(feature string) bool {
 	for _, key := range []string{"workbench_enabled_" + feature, "workbench_enabled"} {
-		var raw string
-		if s.d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = 'global' AND key = ? AND deleted_at = 0", key).Scan(&raw) != nil {
+		raw, ok := s.setting("global", key)
+		if !ok {
 			continue
 		}
 		var v any
@@ -44,15 +47,26 @@ func (s *Server) workbenchEnabled(feature string) bool {
 	return true
 }
 
+// setting reads the stored value past the settings cache.
+func (s *Server) setting(scope, key string) (string, bool) {
+	raws, err := s.d.Main.Reader.Setting.Query().Where(st.Scope(scope), st.Key(key), st.DeletedAt(0)).Select(st.FieldValue).Strings(db.Bg)
+	if err != nil || len(raws) == 0 {
+		return "", false
+	}
+	return raws[0], true
+}
+
 // toolSettings reads mcp_tools/settings (load_mcp_tools_settings): an old search shape is migrated
 // and written back; absent or unreadable gives the defaults.
 func (s *Server) toolSettings() search.Settings {
-	var raw string
-	_ = s.d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = 'mcp_tools' AND key = 'settings' AND deleted_at = 0").Scan(&raw)
+	raw, _ := s.setting("mcp_tools", "settings")
 	set, rewritten := search.ParseSettings(raw)
 	if rewritten != nil {
-		if _, err := s.d.Main.Write.Exec(`INSERT INTO setting (scope, key, value, created_at, updated_at) VALUES ('mcp_tools', 'settings', ?1, ?2, ?2)
-			ON CONFLICT(scope, key) DO UPDATE SET value = ?1, updated_at = ?2, deleted_at = 0`, string(rewritten), time.Now().UnixMilli()); err != nil {
+		ts := time.Now().UnixMilli()
+		if err := s.d.Main.Writer.Setting.Create().SetScope("mcp_tools").SetKey("settings").SetValue(string(rewritten)).SetCreatedAt(ts).
+			SetUpdatedAt(ts).SetDeletedAt(0).OnConflictColumns(st.FieldScope, st.FieldKey).Update(func(u *maindb.SettingUpsert) {
+			u.UpdateValue().UpdateUpdatedAt().UpdateDeletedAt()
+		}).Exec(db.Bg); err != nil {
 			slog.Warn("write back migrated mcp_tools settings failed", "error", err)
 		}
 		router.InvalidateSettings(s.d)
@@ -112,9 +126,9 @@ func (s *Server) writeToolLog(ctx toolCtx, name, subject string, count int, engi
 	if engines == "" {
 		engines = "[]"
 	}
-	_, e := s.d.Log.Write.Exec(`INSERT INTO tool_log (created_at, tool, trigger, group_name, platform, query, result_count, engines,
-		duration_ms, success, error, result) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, time.Now().UnixMilli(), name, ctx.trigger, ctx.group,
-		ctx.platform, query, count, engines, time.Since(started).Milliseconds(), err == nil, msg, result)
+	e := s.d.Log.Writer.ToolLog.Create().SetCreatedAt(time.Now().UnixMilli()).SetTool(name).SetTrigger(ctx.trigger).
+		SetGroupName(ctx.group).SetPlatform(ctx.platform).SetQuery(query).SetResultCount(int64(count)).SetEngines(engines).
+		SetDurationMs(time.Since(started).Milliseconds()).SetSuccess(err == nil).SetError(msg).SetResult(result).Exec(db.Bg)
 	if e != nil {
 		slog.Warn("write tool_log failed", "tool", name, "error", e)
 	}

@@ -3,36 +3,38 @@ package middleware
 import (
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
+
+	"entgo.io/ent/dialect/sql"
 
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/predicate"
+	sh "github.com/lazygophers/aidog/internal/db/ent/maindb/statsagghourly"
 )
 
 // monthSpend sums this month's cost in scope from the hourly aggregates.
 func (e *Engine) monthSpend(at appliesTo) (spent float64, err error) {
-	q := "SELECT COALESCE(SUM(sum_est_cost), 0.0) FROM stats_agg_hourly WHERE deleted_at = 0 AND time_hour >= ?"
-	args := []any{time.Now().Format("2006-01") + "-01 00:00:00"}
-	in := func(column string, values []any) {
-		if len(values) > 0 {
-			q += " AND " + column + " IN (?" + strings.Repeat(", ?", len(values)-1) + ")"
-			args = append(args, values...)
-		}
+	where := []predicate.StatsAggHourly{sh.DeletedAt(0), sh.TimeHourGTE(time.Now().Format("2006-01") + "-01 00:00:00")}
+	if len(at.Platforms) > 0 {
+		where = append(where, sh.PlatformIDIn(at.Platforms...))
 	}
-	in("platform_id", anys(at.Platforms))
-	in("group_key", anys(at.Groups))
-	in("model", anys(at.Models))
-	err = e.db.Main.Read.QueryRow(q, args...).Scan(&spent)
+	if len(at.Groups) > 0 {
+		where = append(where, sh.GroupKeyIn(at.Groups...))
+	}
+	if len(at.Models) > 0 {
+		where = append(where, sh.ModelIn(at.Models...))
+	}
+	var rows []struct {
+		Spent float64 `sql:"spent"`
+	}
+	err = e.db.Main.Reader.StatsAggHourly.Query().Where(where...).Modify(func(s *sql.Selector) {
+		s.SelectExpr(db.Sum(s, sh.FieldSumEstCost, "spent"))
+	}).Scan(db.Bg, &rows)
+	if err == nil {
+		spent = rows[0].Spent
+	}
 	return spent, err
-}
-
-func anys[T any](l []T) []any {
-	out := make([]any, len(l))
-	for i, v := range l {
-		out[i] = v
-	}
-	return out
 }
 
 // Gates reports every budget gate with this month's spend.

@@ -4,6 +4,9 @@ package plugin
 
 import (
 	"strings"
+
+	"github.com/lazygophers/aidog/internal/db"
+	pta "github.com/lazygophers/aidog/internal/db/ent/maindb/plugintrustedauthor"
 )
 
 // TrustedAuthor is one public key the user trusts for sideloads.
@@ -24,8 +27,8 @@ func (m *Manager) TrustedAdd(alias, pubkey string) (*TrustedAuthor, error) {
 		return nil, err
 	}
 	at := now()
-	_, err = m.d.Main.Write.Exec(`INSERT INTO plugin_trusted_author (fingerprint, alias, pubkey_b64, added_at) VALUES (?1, ?2, ?3, ?4)
-		ON CONFLICT(fingerprint) DO UPDATE SET alias = ?2, pubkey_b64 = ?3, added_at = ?4`, fp, alias, pubkey, at)
+	err = m.d.Main.Writer.PluginTrustedAuthor.Create().SetID(fp).SetAlias(alias).SetPubkeyB64(pubkey).SetAddedAt(at).
+		OnConflictColumns(pta.FieldID).UpdateNewValues().Exec(db.Bg)
 	return &TrustedAuthor{fp, alias, at}, err
 }
 
@@ -41,7 +44,7 @@ func (m *Manager) TrustedList() ([]TrustedAuthor, error) {
 
 // TrustedRemove forgets a key.
 func (m *Manager) TrustedRemove(fp string) error {
-	_, err := m.d.Main.Write.Exec("DELETE FROM plugin_trusted_author WHERE fingerprint = ?", fp)
+	_, err := m.d.Main.Writer.PluginTrustedAuthor.Delete().Where(pta.ID(fp)).Exec(db.Bg)
 	return err
 }
 

@@ -14,9 +14,13 @@ import (
 	"strings"
 	"unicode"
 
+	entsql "entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/aitools"
 	"github.com/lazygophers/aidog/internal/clientusage"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
 )
 
 // SessionResumeResult is session_resume: the command line for the user to run.
@@ -129,9 +133,8 @@ func SessionResume(d *db.DB, client, sid, workdir string) (*SessionResumeResult,
 	}
 	group := ""
 	if client == "claude_code" || client == "codex" {
-		err := d.Log.Read.QueryRow("SELECT group_key FROM proxy_log WHERE deleted_at = 0 AND session_id = ?1 AND group_key != '' ORDER BY created_at DESC LIMIT 1", sid).Scan(&group)
-		if err != nil && !isNoRows(err) {
-			return nil, fmt.Errorf("session_group_key: %w", err)
+		if group, err = SessionGroupKey(d, sid); err != nil {
+			return nil, err
 		}
 	}
 	line, err := resumeLine(client, sid, group, workdir, dir)
@@ -139,6 +142,19 @@ func SessionResume(d *db.DB, client, sid, workdir string) (*SessionResumeResult,
 		return nil, err
 	}
 	return &SessionResumeResult{Command: line}, nil
+}
+
+// SessionGroupKey is the group of the newest logged request of a client session, empty without one.
+func SessionGroupKey(d *db.DB, sid string) (string, error) {
+	row, err := d.Log.Reader.ProxyLog.Query().Where(proxylog.DeletedAt(0), proxylog.SessionID(sid), proxylog.GroupKeyNEQ("")).
+		Order(proxylog.ByCreatedAt(entsql.OrderDesc())).Select(proxylog.FieldGroupKey).First(db.Bg)
+	if logdb.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("session_group_key: %w", err)
+	}
+	return row.GroupKey, nil
 }
 
 // opencodeSessionExists looks the id up in the database, else in the JSON store; false when unreadable.

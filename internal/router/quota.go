@@ -1,7 +1,6 @@
 package router
 
 import (
-	"database/sql"
 	"encoding/json"
 	"log/slog"
 	"slices"
@@ -9,6 +8,8 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
+	qw "github.com/lazygophers/aidog/internal/db/ent/platformdb/quotawindowusage"
 )
 
 type quotaWindow struct {
@@ -115,35 +116,27 @@ func exhaustedUntil(ws []quotaWindow, rows map[string]usageRow, now int64) int64
 	return at
 }
 
-func usageRows(q interface {
-	Query(string, ...any) (*sql.Rows, error)
-}, platform int64) (map[string]usageRow, error) {
-	rows, err := q.Query("SELECT window_key, window_start_at, consumed FROM quota_window_usage WHERE platform_id = ?", platform)
+func usageRows(c *platformdb.QuotaWindowUsageClient, platform int64) (map[string]usageRow, error) {
+	rows, err := c.Query().Where(qw.PlatformID(platform)).All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := map[string]usageRow{}
-	for rows.Next() {
-		var k string
-		var r usageRow
-		if err := rows.Scan(&k, &r.start, &r.consumed); err != nil {
-			return nil, err
-		}
-		out[k] = r
+	for _, r := range rows {
+		out[r.WindowKey] = usageRow{start: r.WindowStartAt, consumed: r.Consumed}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // settleQuota updates the windows of one platform under the single platform.db writer.
 func settleQuota(d *db.DB, platform int64, ws []quotaWindow, now int64,
 	f func(w quotaWindow, start int64, used float64) (next float64, write, stop bool)) error {
-	tx, err := d.Platform.Write.Begin()
+	tx, err := d.Platform.Writer.Tx(db.Bg)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	rows, err := usageRows(tx, platform)
+	defer func() { _ = tx.Rollback() }()
+	rows, err := usageRows(tx.QuotaWindowUsage, platform)
 	if err != nil {
 		return err
 	}
@@ -156,8 +149,8 @@ func settleQuota(d *db.DB, platform int64, ws []quotaWindow, now int64,
 		if !write {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT INTO quota_window_usage (platform_id, window_key, window_start_at, consumed) VALUES (?1, ?2, ?3, ?4)
-			ON CONFLICT(platform_id, window_key) DO UPDATE SET window_start_at = ?3, consumed = ?4`, platform, w.key(), start, next); err != nil {
+		if err := tx.QuotaWindowUsage.Create().SetPlatformID(platform).SetWindowKey(w.key()).SetWindowStartAt(start).SetConsumed(next).
+			OnConflictColumns(qw.FieldPlatformID, qw.FieldWindowKey).UpdateNewValues().Exec(db.Bg); err != nil {
 			return err
 		}
 	}
@@ -213,7 +206,7 @@ func (s *State) RecordUsage(platform int64, extra string, tokens, usd float64) {
 }
 
 func WindowLevels(d *db.DB, platform int64, extra string, now int64, f func(key, kind, mode string, used, limit float64, resets int64)) error { // live state per window
-	rows, err := usageRows(d.Platform.Read, platform)
+	rows, err := usageRows(d.Platform.Reader.QuotaWindowUsage, platform)
 	for _, w := range parseQuota(extra) {
 		kind, limit := w.budget()
 		start, used := w.current(rows[w.key()], now)

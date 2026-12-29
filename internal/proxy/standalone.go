@@ -13,8 +13,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
+	"github.com/lazygophers/aidog/internal/db"
+	pp "github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -123,22 +127,22 @@ func (s *Server) toolsEndpoints() map[string]map[string]string {
 
 func (s *Server) readToolsEndpoints() (map[string]map[string]string, bool) {
 	out := map[string]map[string]string{}
-	rows, err := s.d.Main.Read.Query("SELECT code, preset_data FROM platform_preset WHERE deleted_at = 0 AND preset_data LIKE '%tools_endpoints%'")
+	rows, err := s.d.Main.Reader.PlatformPreset.Query().Where(pp.DeletedAt(0), func(sel *sql.Selector) {
+		sel.Where(sql.Like(sel.C(pp.FieldPresetData), "%tools_endpoints%"))
+	}).Select(pp.FieldPresetData).All(db.Bg)
 	if err != nil {
 		slog.Warn("read tools endpoints", "error", err)
 		return out, false
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var code, data string
+	for _, r := range rows {
 		var p struct {
 			Tools map[string]string `json:"tools_endpoints"`
 		}
-		if rows.Scan(&code, &data) == nil && json.Unmarshal([]byte(data), &p) == nil {
-			out[code] = p.Tools
+		if json.Unmarshal([]byte(r.PresetData), &p) == nil {
+			out[r.ID] = p.Tools
 		}
 	}
-	return out, rows.Err() == nil
+	return out, true
 }
 
 // toolKey is the first declared tool (by key) whose URL has the request's path, /proxy tolerated.

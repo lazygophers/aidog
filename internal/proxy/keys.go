@@ -11,6 +11,9 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/lazygophers/aidog/internal/db"
+	gt "github.com/lazygophers/aidog/internal/db/ent/platformdb/group"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -71,20 +74,13 @@ func customKeyHeaders(chs []keyChannel) []string {
 
 func (s *Server) keyChannels() []keyChannel {
 	return router.Cached(s.d, router.CachePassthrough, struct{}{}, func() ([]keyChannel, bool) {
-		rows, err := s.d.Platform.Read.Query(`SELECT extra FROM platform WHERE deleted_at = 0 AND platform_type IN ('"passthrough"', 'passthrough')`)
+		extras, err := s.d.Platform.Reader.Platform.Query().Where(pt.DeletedAt(0), pt.PlatformTypeIn(`"passthrough"`, "passthrough")).
+			Select(pt.FieldExtra).Strings(db.Bg)
 		if err != nil {
 			slog.Warn("load_custom_key_channels: list_passthrough_extras failed", "error", err)
 			return nil, false
 		}
-		defer rows.Close()
-		var extras []string
-		for rows.Next() {
-			var e string
-			if rows.Scan(&e) == nil {
-				extras = append(extras, e)
-			}
-		}
-		return customKeyChannels(extras), rows.Err() == nil
+		return customKeyChannels(extras), true
 	})
 }
 
@@ -158,28 +154,24 @@ func (s *Server) loadGroup(key string) (group, bool) {
 }
 
 func (s *Server) readGroups() (map[string]group, bool) {
-	rows, err := s.d.Platform.Read.Query(`SELECT id, group_key, name, routing_mode, model_mappings, max_retries,
-		request_timeout_secs, connect_timeout_secs FROM "group" WHERE deleted_at = 0`)
+	rows, err := s.d.Platform.Reader.Group.Query().Where(gt.DeletedAt(0)).Select(gt.FieldGroupKey, gt.FieldName, gt.FieldRoutingMode,
+		gt.FieldModelMappings, gt.FieldMaxRetries, gt.FieldRequestTimeoutSecs, gt.FieldConnectTimeoutSecs).All(db.Bg)
 	if err != nil {
 		slog.Warn("resolve_group: list_groups failed", "error", err)
 		return nil, false
 	}
-	defer rows.Close()
 	out := map[string]group{}
-	for rows.Next() {
+	for _, r := range rows {
 		var g group
-		var mode, mappings string
-		if err := rows.Scan(&g.ID, &g.Key, &g.Name, &mode, &mappings, &g.MaxRetries, &g.RequestTimeout, &g.ConnectTimeout); err != nil {
-			slog.Warn("resolve_group: list_groups failed", "error", err)
-			return nil, false
-		}
-		g.Mode = strings.Trim(mode, `"`)
-		if err := json.Unmarshal([]byte(mappings), &g.Mappings); err != nil && mappings != "" {
+		g.ID, g.Key, g.Name, g.MaxRetries = r.ID, r.GroupKey, r.Name, int(r.MaxRetries)
+		g.RequestTimeout, g.ConnectTimeout = r.RequestTimeoutSecs, r.ConnectTimeoutSecs
+		g.Mode = strings.Trim(r.RoutingMode, `"`)
+		if err := json.Unmarshal([]byte(r.ModelMappings), &g.Mappings); err != nil && r.ModelMappings != "" {
 			slog.Warn("group model_mappings", "group_id", g.ID, "error", err)
 		}
 		out[g.Key] = g
 	}
-	return out, rows.Err() == nil
+	return out, true
 }
 
 // resolveGroup: X-Aidog-Group alone when set, else the first candidate that is a group key.

@@ -18,6 +18,8 @@ import (
 
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
 	"github.com/lazygophers/aidog/internal/plugin"
 )
 
@@ -53,10 +55,15 @@ func SyncProtocolLogo(d *db.DB, protocol string) error {
 var SyncLogo = syncLogo
 
 func syncLogo(d *db.DB, dataDir, protocol string) error {
-	var raw string
-	if err := d.Main.Read.QueryRow("SELECT preset_data FROM platform_preset WHERE code = ? AND deleted_at = 0", protocol).Scan(&raw); err != nil {
+	row, err := d.Main.Reader.PlatformPreset.Query().Where(platformpreset.ID(protocol), platformpreset.DeletedAt(0)).
+		Select(platformpreset.FieldPresetData).First(db.Bg)
+	if maindb.IsNotFound(err) {
+		err = errors.New("sql: no rows in result set")
+	}
+	if err != nil {
 		return fmt.Errorf("protocol `%s` not found: %w", protocol, err)
 	}
+	raw := row.PresetData
 	var preset map[string]any
 	if err := json.Unmarshal([]byte(raw), &preset); err != nil {
 		return err

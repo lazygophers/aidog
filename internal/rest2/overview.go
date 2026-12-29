@@ -2,13 +2,15 @@ package rest2
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"reflect"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/mwpkg"
@@ -115,9 +117,11 @@ func Overview(d *db.DB) (SettingsOverview, error) {
 		return o, err
 	}
 	o.PlatformCount, o.GroupCount = uint32(len(platforms)), uint32(len(groups))
-	if err := d.Main.Read.QueryRow("SELECT COUNT(*) FROM mcp_server").Scan(&o.McpServerCount); err != nil {
+	servers, err := d.Main.Reader.McpServer.Query().Count(db.Bg)
+	if err != nil {
 		return o, err
 	}
+	o.McpServerCount = uint32(servers)
 	unread, err := notify.Unread(d)
 	o.UnreadNotifications = uint32(max(unread, 0))
 	return o, err
@@ -132,14 +136,17 @@ type TrayPeakStatus struct {
 
 // TrayPeak is the peak state of the platform that served the last request; nil when there is none.
 func TrayPeak(d *db.DB) (*TrayPeakStatus, error) {
-	var id uint64
-	err := d.Log.Read.QueryRow("SELECT platform_id FROM proxy_log WHERE deleted_at = 0 AND +platform_id > 0 ORDER BY created_at DESC LIMIT 1").Scan(&id)
-	if isNoRows(err) {
+	// The unary plus keeps SQLite on the created_at order instead of the platform_id index.
+	row, err := d.Log.Reader.ProxyLog.Query().Where(proxylog.DeletedAt(0), func(s *entsql.Selector) {
+		s.Where(entsql.P(func(b *entsql.Builder) { b.WriteString("+").Ident(s.C(proxylog.FieldPlatformID)).WriteString(" > 0") }))
+	}).Order(proxylog.ByCreatedAt(entsql.OrderDesc())).Select(proxylog.FieldPlatformID).First(db.Bg)
+	if logdb.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	id := uint64(row.PlatformID)
 	p, err := platform.Get(d, id)
 	if err != nil || p == nil {
 		return nil, nil
@@ -155,5 +162,3 @@ func peakStatus(d *db.DB, p *platform.Platform, now int64) *TrayPeakStatus {
 	}
 	return s
 }
-
-func isNoRows(err error) bool { return errors.Is(err, sql.ErrNoRows) }

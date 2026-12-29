@@ -14,6 +14,7 @@ import (
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -186,7 +187,9 @@ func Calibrate(d *db.DB, platformID int64, r Result) {
 		}
 	}
 	var prevJSON, platformType string
-	_ = d.Platform.Read.QueryRow("SELECT est_coding_plan, platform_type FROM platform WHERE id = ?", platformID).Scan(&prevJSON, &platformType)
+	if row, err := d.Platform.Reader.Platform.Query().Where(pt.ID(platformID)).Select(pt.FieldEstCodingPlan, pt.FieldPlatformType).First(db.Bg); err == nil {
+		prevJSON, platformType = row.EstCodingPlan, row.PlatformType
+	}
 	isPlan := r.CodingPlan != nil
 	if !isPlan && r.Balance == nil && prevJSON != "" {
 		return
@@ -202,12 +205,9 @@ func Calibrate(d *db.DB, platformID int64, r Result) {
 		balance = r.Balance.Remaining
 	}
 	// The source may have turned manual while the query ran (issue #383).
-	written := int64(0)
-	res, err := d.Platform.Write.Exec("UPDATE platform SET est_balance_remaining = ?, est_coding_plan = ?, last_real_query_at = ?, estimate_count = 0 WHERE id = ? AND quota_source != 'manual'",
-		balance, planJSON, now, platformID)
-	if err == nil {
-		written, _ = res.RowsAffected()
-	} else {
+	written, err := d.Platform.Writer.Platform.Update().Where(pt.ID(platformID), pt.QuotaSourceNEQ("manual")).SetEstBalanceRemaining(balance).
+		SetEstCodingPlan(planJSON).SetLastRealQueryAt(now).SetEstimateCount(0).Save(db.Bg)
+	if err != nil {
 		slog.Warn("write real quota", "platform_id", platformID, "error", err)
 	}
 	if written > 0 {
@@ -220,8 +220,8 @@ func Calibrate(d *db.DB, platformID int64, r Result) {
 		appctx.Emit("proxy-log-updated", platformID)
 	}
 	if !isPlan && r.Balance != nil {
-		if _, err := d.Main.Write.Exec("INSERT INTO quota_snapshot (platform_id, est_balance_remaining, created_at) VALUES (?, ?, ?)",
-			platformID, r.Balance.Remaining, time.Now().UnixMilli()); err != nil {
+		if err := d.Main.Writer.QuotaSnapshot.Create().SetPlatformID(platformID).SetEstBalanceRemaining(r.Balance.Remaining).
+			SetCreatedAt(time.Now().UnixMilli()).Exec(db.Bg); err != nil {
 			slog.Warn("insert quota snapshot", "platform_id", platformID, "error", err)
 		}
 	}
@@ -318,10 +318,11 @@ func claimAttempt(platformID, now int64) bool {
 }
 
 func afterSettle(d *db.DB, platformID int64, baseURL, apiKey string) {
-	var last, count int64
-	if d.Platform.Read.QueryRow("SELECT last_real_query_at, estimate_count FROM platform WHERE id = ?", platformID).Scan(&last, &count) != nil {
+	row, err := d.Platform.Reader.Platform.Query().Where(pt.ID(platformID)).Select(pt.FieldLastRealQueryAt, pt.FieldEstimateCount).First(db.Bg)
+	if err != nil {
 		return
 	}
+	last, count := row.LastRealQueryAt, row.EstimateCount
 	now := time.Now().UnixMilli()
 	if now-last <= calibrateInterval && count < calibrateCount || !claimAttempt(platformID, now) {
 		return

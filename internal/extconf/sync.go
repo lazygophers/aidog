@@ -3,6 +3,7 @@ package extconf
 // Group settings sync and the commands around it.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +15,10 @@ import (
 	"strings"
 	"sync"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	me "github.com/lazygophers/aidog/internal/db/ent/maindb/modelentry"
 	"github.com/lazygophers/aidog/internal/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -104,8 +108,13 @@ func maxContextWindow(d *db.DB, mappings []platform.ModelMapping, configs []rout
 		models = chain(models, c.Default, c.Sonnet, c.Opus, c.Fable)
 	}
 	for _, model := range models {
-		var window *int64
-		if d.Main.Read.QueryRow("SELECT COALESCE(max_input_tokens, context_window) FROM model_entry WHERE model_id = ? AND deleted_at = 0 ORDER BY official DESC, platform_code LIMIT 1", model).Scan(&window) != nil || window == nil {
+		row, err := d.Main.Reader.ModelEntry.Query().Where(me.ModelID(model), me.DeletedAt(0)).
+			Order(me.ByOfficial(sql.OrderDesc()), me.ByPlatformCode()).Select(me.FieldMaxInputTokens, me.FieldContextWindow).First(db.Bg)
+		if err != nil {
+			continue
+		}
+		window := cmp.Or(row.MaxInputTokens, row.ContextWindow)
+		if window == nil {
 			continue
 		}
 		if !found || *window > best {
@@ -119,17 +128,14 @@ func maxContextWindow(d *db.DB, mappings []platform.ModelMapping, configs []rout
 func defaultModelIDs(d *db.DB) []string {
 	var out []string
 	for _, code := range []string{"anthropic", "openai", "typesafe"} {
-		rows, err := d.Main.Read.Query("SELECT model_id FROM model_entry WHERE deleted_at = 0 AND platform_code = ? ORDER BY platform_code, model_id", code)
+		ids, err := d.Main.Reader.ModelEntry.Query().Where(me.DeletedAt(0), me.PlatformCode(code)).
+			Order(me.ByPlatformCode(), me.ByModelID()).Select(me.FieldModelID).Strings(db.Bg)
 		if err != nil {
 			continue
 		}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil {
-				out = chain(out, []string{id})
-			}
+		for _, id := range ids {
+			out = chain(out, []string{id})
 		}
-		rows.Close()
 	}
 	return out
 }

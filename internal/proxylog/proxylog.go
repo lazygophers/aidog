@@ -2,14 +2,18 @@ package proxylog
 
 import (
 	"cmp"
+	"errors"
 	"log/slog"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"entgo.io/ent"
+
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/body"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
 )
 
 // Settings mirrors the two raw-information switches of setting proxy/logging.
@@ -163,20 +167,20 @@ func (w *Writer) Close() {
 	<-w.done
 }
 
-// value converts a field pointer to the value bound in SQL.
-func value(c column, l *Log) any {
+// value converts a field pointer to the type the generated mutation takes.
+func value(c column, l *Log) ent.Value {
 	switch p := c.ptr(l).(type) {
 	case *string:
-		return db.CompressCol(c.name, *p)
+		if c.large >= 0 {
+			return body.Text(*p)
+		}
+		return *p
 	case *int64:
 		return *p
 	case *float64:
 		return *p
 	case *bool:
-		if *p {
-			return 1
-		}
-		return 0
+		return *p
 	}
 	panic("proxylog: unsupported column type " + c.name)
 }
@@ -190,8 +194,13 @@ func (w *Writer) write(l Log, s Settings) {
 	w.price(&l)
 	terminal := l.StatusCode != 0 && l.Done
 	mask, known := w.open[l.ID]
-	var names []string
-	var args []any
+	create := w.d.Log.Writer.ProxyLog.Create().SetID(l.ID)
+	update := w.d.Log.Writer.ProxyLog.Update().Where(proxylog.ID(l.ID))
+	m := create.Mutation()
+	if known {
+		m = update.Mutation()
+	}
+	var err error
 	for _, c := range catalog {
 		if c.large >= 0 {
 			p := c.ptr(&l).(*string)
@@ -204,20 +213,19 @@ func (w *Writer) write(l Log, s Settings) {
 				mask |= 1 << c.large
 			}
 		}
-		if known && (c.name == "id" || c.name == "body_omitted" && !l.BodyOmitted) {
+		if c.name == proxylog.FieldID || known && c.name == proxylog.FieldBodyOmitted && !l.BodyOmitted {
 			continue // body_omitted is sticky
 		}
-		names = append(names, c.name)
-		args = append(args, value(c, &l))
+		err = errors.Join(err, m.SetField(c.name, value(c, &l)))
 	}
-	var q string
-	if known {
-		q = "UPDATE proxy_log SET " + strings.Join(names, " = ?, ") + " = ? WHERE id = ?"
-		args = append(args, l.ID)
-	} else {
-		q = "INSERT INTO proxy_log (" + strings.Join(names, ", ") + ") VALUES (?" + strings.Repeat(",?", len(names)-1) + ")"
+	if err == nil {
+		if known {
+			err = update.Exec(db.Bg)
+		} else {
+			err = create.Exec(db.Bg)
+		}
 	}
-	if _, err := w.d.Log.Write.Exec(q, args...); err != nil {
+	if err != nil {
 		slog.Warn("proxy_log write failed", "id", l.ID, "error", err)
 		return
 	}
@@ -233,6 +241,6 @@ func (w *Writer) write(l Log, s Settings) {
 
 // SweepIncomplete turns rows left in flight by a killed process into 499.
 func SweepIncomplete(d *db.DB) error {
-	_, err := d.Log.Write.Exec("UPDATE proxy_log SET status_code = 499, done = 1, updated_at = ? WHERE status_code = 0 AND deleted_at = 0", time.Now().UnixMilli())
-	return err
+	return d.Log.Writer.ProxyLog.Update().Where(proxylog.StatusCode(0), proxylog.DeletedAt(0)).
+		SetStatusCode(499).SetDone(true).SetUpdatedAt(time.Now().UnixMilli()).Exec(db.Bg)
 }

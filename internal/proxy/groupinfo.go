@@ -10,6 +10,10 @@ import (
 	"strconv"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
+	"github.com/lazygophers/aidog/internal/db"
+	entlog "github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
 	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/platform"
 )
@@ -116,10 +120,10 @@ func (s *Server) groupInfo(w http.ResponseWriter, r *http.Request) {
 	p := solePlatform(members)
 	if p == nil {
 		// Several platforms: the one that answered last is the active one.
-		var id uint64
-		if s.d.Log.Read.QueryRow(`SELECT platform_id FROM proxy_log WHERE group_key = ? AND status_code >= 200 AND status_code < 300
-			AND deleted_at = 0 ORDER BY created_at DESC LIMIT 1`, key).Scan(&id) == nil {
-			if i := slices.IndexFunc(members, func(m platform.Member) bool { return m.Platform.ID == id }); i >= 0 {
+		row, err := s.d.Log.Reader.ProxyLog.Query().Where(entlog.GroupKey(key), entlog.StatusCodeGTE(200), entlog.StatusCodeLT(300),
+			entlog.DeletedAt(0)).Order(entlog.ByCreatedAt(sql.OrderDesc())).Select(entlog.FieldPlatformID).First(db.Bg)
+		if err == nil {
+			if i := slices.IndexFunc(members, func(m platform.Member) bool { return m.Platform.ID == uint64(row.PlatformID) }); i >= 0 {
 				p = &members[i].Platform
 			}
 		}

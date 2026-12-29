@@ -4,13 +4,30 @@ package logquery
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/apicalllog"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/notification"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/requestlog"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/predicate"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/quotasnapshot"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/quotatiersnapshot"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/sessionnamecache"
+	settingrow "github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/statsagghourly"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/group"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/groupplatform"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientcall"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientsession"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientsessionhidden"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -86,63 +103,77 @@ func (s LogSettings) Interval() time.Duration {
 }
 
 // batched repeats a statement until it changes nothing, so writers get in between.
-func batched(h *sql.DB, q string, args ...any) error {
+func batched(step func() (int, error)) error {
 	for {
-		res, err := h.Exec(q, args...)
-		if err != nil {
+		n, err := step()
+		if err != nil || n == 0 {
 			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return nil
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 }
 
+// firstRows selects the first n rows of table that match, by id: DELETE and UPDATE have no LIMIT.
+func firstRows(table string, n int, match ...func(*sql.Selector)) func(*sql.Selector) {
+	return func(s *sql.Selector) {
+		t := sql.Table(table)
+		ids := sql.Select(t.C(proxylog.FieldID)).From(t)
+		query(match).where(ids)
+		s.Where(sql.In(s.C(proxylog.FieldID), ids.Limit(n)))
+	}
+}
+
 // The raw columns of each side, as the catalog of internal/proxylog assigns them.
 var (
-	userRaw     = []string{"request_headers", "request_body", "request_url", "user_response_headers", "user_response_body"}
-	upstreamRaw = []string{"upstream_request_headers", "upstream_request_body", "response_body", "upstream_request_url", "upstream_response_headers", "field_trace"}
+	userRaw = []string{proxylog.FieldRequestHeaders, proxylog.FieldRequestBody, proxylog.FieldRequestURL, proxylog.FieldUserResponseHeaders,
+		proxylog.FieldUserResponseBody}
+	upstreamRaw = []string{proxylog.FieldUpstreamRequestHeaders, proxylog.FieldUpstreamRequestBody, proxylog.FieldResponseBody,
+		proxylog.FieldUpstreamRequestURL, proxylog.FieldUpstreamResponseHeaders, proxylog.FieldFieldTrace}
 )
 
 // clearSide empties one side's raw columns of the rows older than cutoff.
 func clearSide(d *db.DB, cutoff int64, columns []string) error {
-	clear := func(table string, cols []string) error {
-		return batched(d.Log.Write, "UPDATE "+table+" SET "+strings.Join(cols, " = '', ")+" = '' WHERE rowid IN (SELECT rowid FROM "+table+
-			" WHERE created_at < ? AND ("+strings.Join(cols, " != '' OR ")+" != '') LIMIT 200)", cutoff)
+	// stale picks 200 rows older than cutoff that still hold one of cols.
+	stale := func(table string, cols []string) func(*sql.Selector) {
+		return firstRows(table, 200, sql.FieldLT(proxylog.FieldCreatedAt, cutoff), func(s *sql.Selector) {
+			held := make([]*sql.Predicate, len(cols))
+			for i, c := range cols {
+				held[i] = sql.NEQ(s.C(c), "")
+			}
+			s.Where(sql.Or(held...))
+		})
 	}
-	if err := clear("proxy_log", columns); err != nil {
+	empty := func(cols []string) func(*sql.UpdateBuilder) {
+		return func(u *sql.UpdateBuilder) {
+			for _, c := range cols {
+				u.Set(c, "")
+			}
+		}
+	}
+	err := batched(func() (int, error) {
+		return d.Log.Writer.ProxyLog.Update().Where(stale(proxylog.Table, columns)).Modify(empty(columns)).Save(db.Bg)
+	})
+	if err != nil {
 		return err
 	}
 	// request_log has no field_trace.
-	return clear("request_log", columns[:5])
+	return batched(func() (int, error) {
+		return d.Log.Writer.RequestLog.Update().Where(stale(requestlog.Table, columns[:5])).Modify(empty(columns[:5])).Save(db.Bg)
+	})
 }
 
-// incrementalVacuum returns up to pages free pages (0 = all); the pragma frees one per step.
-func incrementalVacuum(h *sql.DB, pages int) {
-	rows, err := h.Query(fmt.Sprintf("PRAGMA incremental_vacuum(%d)", pages))
-	if err == nil {
-		for rows.Next() {
-		}
-		err = rows.Err()
-		rows.Close()
-	}
-	warn("incremental_vacuum failed", err)
+func incrementalVacuum(h db.Handle, pages int) {
+	warn("incremental_vacuum failed", h.IncrementalVacuum(pages))
 }
 
-func exec(h *sql.DB, q string, args ...any) error {
-	_, err := h.Exec(q, args...)
-	return err
-}
-
-// deleteBefore deletes the rows older than secs; 0 keeps everything.
-func deleteBefore(h *sql.DB, table, column string, secs int64, vacuum bool) error {
+// deleteBefore calls del with the time secs ago; 0 keeps everything. vacuum may be nil.
+func deleteBefore(secs int64, vacuum *db.Handle, del func(cutoff int64) (int, error)) error {
 	if secs == 0 {
 		return nil
 	}
-	err := exec(h, "DELETE FROM "+table+" WHERE "+column+" < ?", nowMs()-secs*1000)
-	if err == nil && vacuum {
-		incrementalVacuum(h, 100)
+	_, err := del(nowMs() - secs*1000)
+	if err == nil && vacuum != nil {
+		incrementalVacuum(*vacuum, 100)
 	}
 	return err
 }
@@ -150,19 +181,29 @@ func deleteBefore(h *sql.DB, table, column string, secs int64, vacuum bool) erro
 // CleanupClientUsage is one cleanup of client_usage.db with n days kept (0 = skip).
 func CleanupClientUsage(d *db.DB, n uint32) error { return cleanupClientUsage(d, n) }
 
+// noRow is true without a row of table that has the same client and session as the row of s.
+func noRow(s *sql.Selector, table string) {
+	t := sql.Table(table)
+	s.Where(sql.NotExists(sql.Select(t.C(clientcall.FieldID)).From(t).Where(sql.And(
+		sql.ColumnsEQ(t.C(clientcall.FieldClientCode), s.C(clientcall.FieldClientCode)),
+		sql.ColumnsEQ(t.C(clientcall.FieldSessionID), s.C(clientcall.FieldSessionID))))))
+}
+
 func cleanupClientUsage(d *db.DB, n uint32) error {
 	if n == 0 {
 		return nil
 	}
 	cutoff := nowMs() - int64(n)*dayMs
-	h := d.ClientUsage.Write
-	if err := exec(h, "DELETE FROM client_call WHERE call_time_ms < ?", cutoff); err != nil {
+	w := d.ClientUsage.Writer
+	if _, err := w.ClientCall.Delete().Where(clientcall.CallTimeMsLT(cutoff)).Exec(db.Bg); err != nil {
 		return err
 	}
-	if err := exec(h, "DELETE FROM client_session WHERE NOT EXISTS (SELECT 1 FROM client_call c WHERE c.client_code = client_session.client_code AND c.session_id = client_session.session_id)"); err != nil {
+	if _, err := w.ClientSession.Delete().Where(func(s *sql.Selector) { noRow(s, clientcall.Table) }).Exec(db.Bg); err != nil {
 		return err
 	}
-	return exec(h, "DELETE FROM client_session_hidden WHERE hidden_at < ? AND NOT EXISTS (SELECT 1 FROM client_session s WHERE s.client_code = client_session_hidden.client_code AND s.session_id = client_session_hidden.session_id)", cutoff)
+	_, err := w.ClientSessionHidden.Delete().Where(clientsessionhidden.HiddenAtLT(cutoff),
+		func(s *sql.Selector) { noRow(s, clientsession.Table) }).Exec(db.Bg)
+	return err
 }
 
 // RunRetention applies every retention rule; a failing step is logged and the rest still run.
@@ -179,27 +220,40 @@ func RunRetention(d *db.DB, s LogSettings) {
 	if secs := s.UpstreamRequestRetentionUnit.secs(s.UpstreamRequestRetentionDays); secs > 0 {
 		warn("cleanup upstream_request fields failed", clearSide(d, nowMs()-secs*1000, upstreamRaw))
 	}
+	lw := d.Log.Writer
 	if secs := s.RetentionUnit.secs(s.RetentionDays); secs > 0 {
 		cutoff := nowMs() - secs*1000
-		err := batched(d.Log.Write, "DELETE FROM proxy_log WHERE rowid IN (SELECT rowid FROM proxy_log WHERE created_at < ? AND deleted_at = 0 LIMIT 1000)", cutoff)
+		err := batched(func() (int, error) {
+			return lw.ProxyLog.Delete().Where(firstRows(proxylog.Table, 1000, proxylog.CreatedAtLT(cutoff), proxylog.DeletedAt(0))).Exec(db.Bg)
+		})
 		if err == nil {
-			err = batched(d.Log.Write, "DELETE FROM request_log WHERE rowid IN (SELECT rowid FROM request_log WHERE created_at < ? LIMIT 1000)", cutoff)
+			err = batched(func() (int, error) {
+				return lw.RequestLog.Delete().Where(firstRows(requestlog.Table, 1000, requestlog.CreatedAtLT(cutoff))).Exec(db.Bg)
+			})
 		}
 		if err == nil {
-			incrementalVacuum(d.Log.Write, 100)
-			_ = exec(d.Log.Write, "ANALYZE proxy_log")
+			incrementalVacuum(d.Log.Handle, 100)
+			_ = d.Log.Maintain("ANALYZE " + proxylog.Table)
 		}
 		warn("cleanup proxy_logs failed", err)
-		warn("cleanup quota_snapshots failed", deleteBefore(d.Main.Write, "quota_snapshot", "created_at", secs, true))
-		warn("cleanup tier snapshots failed", deleteBefore(d.Main.Write, "quota_tier_snapshot", "queried_at", secs, false))
+		warn("cleanup quota_snapshots failed", deleteBefore(secs, &d.Main.Handle, func(t int64) (int, error) {
+			return d.Main.Writer.QuotaSnapshot.Delete().Where(quotasnapshot.CreatedAtLT(t)).Exec(db.Bg)
+		}))
+		warn("cleanup tier snapshots failed", deleteBefore(secs, nil, func(t int64) (int, error) {
+			return d.Main.Writer.QuotaTierSnapshot.Delete().Where(quotatiersnapshot.QueriedAtLT(t)).Exec(db.Bg)
+		}))
 	}
-	warn("cleanup api_call_log failed", deleteBefore(d.Log.Write, "api_call_log", "created_at", 7*86400, false))
+	warn("cleanup api_call_log failed", deleteBefore(7*86400, nil, func(t int64) (int, error) {
+		return lw.ApiCallLog.Delete().Where(apicalllog.CreatedAtLT(t)).Exec(db.Bg)
+	}))
 	warn("cleanup tool_log failed", cleanupToolLogs(d, ToolLogRetentionDays(d)))
 	warn("cleanup client_usage failed", cleanupClientUsage(d, days(d, "client_usage", 90)))
-	if err := batched(d.Log.Write, "DELETE FROM proxy_log WHERE rowid IN (SELECT rowid FROM proxy_log WHERE deleted_at != 0 LIMIT 1000)"); err != nil {
+	if err := batched(func() (int, error) {
+		return lw.ProxyLog.Delete().Where(firstRows(proxylog.Table, 1000, proxylog.DeletedAtNEQ(0))).Exec(db.Bg)
+	}); err != nil {
 		warn("purge deleted proxy_logs failed", err)
 	} else {
-		incrementalVacuum(d.Log.Write, 100)
+		incrementalVacuum(d.Log.Handle, 100)
 	}
 }
 
@@ -215,21 +269,20 @@ type CleanupEstimate struct {
 
 func EstimateCleanup(d *db.DB, s LogSettings) (e CleanupEstimate, err error) {
 	if secs := s.RetentionUnit.secs(s.RetentionDays); secs > 0 {
-		err = d.Log.Read.QueryRow("SELECT COUNT(*), COALESCE(SUM(length(CAST(request_body AS BLOB)) + length(CAST(upstream_request_body AS BLOB)) "+
-			"+ length(CAST(response_body AS BLOB)) + length(CAST(user_response_body AS BLOB))), 0) FROM proxy_log WHERE created_at < ? AND deleted_at = 0",
-			nowMs()-secs*1000).Scan(&e.OverdueRows, &e.OverdueBodyBytes)
+		var rows []CleanupEstimate
+		err = d.Log.Reader.ProxyLog.Query().Where(proxylog.CreatedAtLT(nowMs()-secs*1000), proxylog.DeletedAt(0)).Modify(func(q *sql.Selector) {
+			size := func(col string) string { return "length(CAST(" + q.C(col) + " AS BLOB))" }
+			q.SelectExpr(db.CountAll("overdue_rows"), sql.Raw("COALESCE(SUM("+size(proxylog.FieldRequestBody)+" + "+size(proxylog.FieldUpstreamRequestBody)+
+				" + "+size(proxylog.FieldResponseBody)+" + "+size(proxylog.FieldUserResponseBody)+"), 0) AS `overdue_body_bytes`"))
+		}).Scan(db.Bg, &rows)
 		if err != nil {
 			return e, fmt.Errorf("estimate cleanup: %w", err)
 		}
+		e = rows[0]
 	}
-	var pages, size int64
-	if err = d.Log.Read.QueryRow("PRAGMA page_count").Scan(&pages); err == nil {
-		err = d.Log.Read.QueryRow("PRAGMA page_size").Scan(&size)
-	}
-	if err != nil {
+	if e.DbSizeBytes, err = d.Log.Size(); err != nil {
 		return e, fmt.Errorf("estimate cleanup: %w", err)
 	}
-	e.DbSizeBytes = pages * size
 	return e, nil
 }
 
@@ -247,7 +300,9 @@ func GetStatsSettings(d *db.DB) StatsSettings {
 }
 
 func cleanupStatsAgg(d *db.DB, s StatsSettings) error {
-	return deleteBefore(d.Main.Write, "stats_agg_hourly", "created_at", 86400*int64(s.RetentionDays), true)
+	return deleteBefore(86400*int64(s.RetentionDays), &d.Main.Handle, func(t int64) (int, error) {
+		return d.Main.Writer.StatsAggHourly.Delete().Where(statsagghourly.CreatedAtLT(t)).Exec(db.Bg)
+	})
 }
 
 func SetStatsSettings(d *db.DB, s StatsSettings) error {
@@ -258,47 +313,46 @@ func SetStatsSettings(d *db.DB, s StatsSettings) error {
 	return nil
 }
 
-// vacuumByFreeRatio rebuilds a file a quarter of which is free, else returns its free pages.
-func vacuumByFreeRatio(h *sql.DB) error {
-	var free, pages int64
-	if err := h.QueryRow("PRAGMA freelist_count").Scan(&free); err != nil {
-		return err
-	}
-	if err := h.QueryRow("PRAGMA page_count").Scan(&pages); err != nil {
-		return err
-	}
-	if pages > 0 && float64(free) >= float64(pages)*0.25 {
-		_ = exec(h, "PRAGMA wal_checkpoint(TRUNCATE)")
-		if err := exec(h, "VACUUM"); err != nil {
-			return err
-		}
-		_ = exec(h, "ANALYZE")
-		return nil
-	}
-	incrementalVacuum(h, 0)
-	return nil
-}
-
 // ScheduledPass is one round of the periodic maintenance.
 func ScheduledPass(d *db.DB) {
 	// Soft-deleted rows older than three days.
 	cutoff := nowMs() - 3*dayMs
 	for _, t := range []struct {
-		h     *sql.DB
 		table string
-	}{{d.Main.Write, "setting"}, {d.Platform.Write, "platform"}, {d.Platform.Write, `"group"`}, {d.Platform.Write, "group_platform"}, {d.Log.Write, "proxy_log"}} {
-		warn("purge soft deleted "+t.table, exec(t.h, "DELETE FROM "+t.table+" WHERE deleted_at > 0 AND deleted_at < ?", cutoff))
+		purge func() (int, error)
+	}{
+		{"setting", func() (int, error) {
+			return d.Main.Writer.Setting.Delete().Where(settingrow.DeletedAtGT(0), settingrow.DeletedAtLT(cutoff)).Exec(db.Bg)
+		}},
+		{"platform", func() (int, error) {
+			return d.Platform.Writer.Platform.Delete().Where(platform.DeletedAtGT(0), platform.DeletedAtLT(cutoff)).Exec(db.Bg)
+		}},
+		{`"group"`, func() (int, error) {
+			return d.Platform.Writer.Group.Delete().Where(group.DeletedAtGT(0), group.DeletedAtLT(cutoff)).Exec(db.Bg)
+		}},
+		{"group_platform", func() (int, error) {
+			return d.Platform.Writer.GroupPlatform.Delete().Where(groupplatform.DeletedAtGT(0), groupplatform.DeletedAtLT(cutoff)).Exec(db.Bg)
+		}},
+		{"proxy_log", func() (int, error) {
+			return d.Log.Writer.ProxyLog.Delete().Where(proxylog.DeletedAtGT(0), proxylog.DeletedAtLT(cutoff)).Exec(db.Bg)
+		}},
+	} {
+		_, err := t.purge()
+		warn("purge soft deleted "+t.table, err)
 	}
 	inbox := struct {
 		Days uint32 `json:"inbox_retention_days"`
 	}{7}
 	inbox = setting(d, "notification", "settings", inbox, inbox)
-	warn("cleanup notifications failed", deleteBefore(d.Log.Write, "notification", "created_at", 86400*int64(inbox.Days), true))
-	warn("cleanup session_name_cache failed", exec(d.Main.Write, "DELETE FROM session_name_cache WHERE updated_at < ?", nowMs()/1000-30*86400))
+	warn("cleanup notifications failed", deleteBefore(86400*int64(inbox.Days), &d.Log.Handle, func(t int64) (int, error) {
+		return d.Log.Writer.Notification.Delete().Where(notification.CreatedAtLT(t)).Exec(db.Bg)
+	}))
+	_, err := d.Main.Writer.SessionNameCache.Delete().Where(sessionnamecache.UpdatedAtLT(nowMs()/1000 - 30*86400)).Exec(db.Bg)
+	warn("cleanup session_name_cache failed", err)
 	warn("cleanup stats_agg failed", cleanupStatsAgg(d, GetStatsSettings(d)))
 	RunRetention(d, GetLogSettings(d))
-	for _, h := range []*sql.DB{d.Main.Write, d.Platform.Write, d.Log.Write} {
-		warn("scheduled vacuum failed", vacuumByFreeRatio(h))
+	for _, h := range []db.Handle{d.Main.Handle, d.Platform.Handle, d.Log.Handle} {
+		warn("scheduled vacuum failed", h.VacuumByFreeRatio())
 	}
 }
 
@@ -346,18 +400,38 @@ func Rebuild(d *db.DB, dropOrphans bool) error {
 		return fmt.Errorf("rebuild stats agg load auto_map: %w", err)
 	}
 	agg := map[aggKey]*sum{}
-	_, err = collect(d.Log.Read, func(rows *sql.Rows) (struct{}, error) {
-		var k aggKey
-		var row sum
-		var created, status int64
-		err := rows.Scan(&created, &k.model, &k.group, &k.platform, &status, &row.in, &row.out, &row.cache, &row.cost, &row.dur, &k.client, &k.reqModel, &k.class)
-		if err != nil {
-			return struct{}{}, err
-		}
-		k.platform = lookup{auto: auto}.eff(k.platform, k.group)
-		k.hour = db.HourKey(created)
-		row.req = 1
-		if status >= 200 && status < 300 {
+	var logs []struct {
+		CreatedAt    int64   `json:"created_at"`
+		Model        string  `json:"model"`
+		GroupKey     string  `json:"group_key"`
+		PlatformID   int64   `json:"platform_id"`
+		StatusCode   int64   `json:"status_code"`
+		InputTokens  int64   `json:"input_tokens"`
+		OutputTokens int64   `json:"output_tokens"`
+		CacheTokens  int64   `json:"cache_tokens"`
+		EstCost      float64 `json:"est_cost"`
+		DurationMs   int64   `json:"duration_ms"`
+		Client       string  `json:"client"`
+		ReqModel     string  `json:"req_model"`
+		RequestClass string  `json:"request_class"`
+	}
+	err = d.Log.Reader.ProxyLog.Query().Where(proxylog.DeletedAt(0)).Modify(func(s *sql.Selector) {
+		actual, model := s.C(proxylog.FieldActualModel), s.C(proxylog.FieldModel)
+		s.Select(s.Columns(proxylog.FieldCreatedAt, proxylog.FieldGroupKey, proxylog.FieldPlatformID, proxylog.FieldStatusCode,
+			proxylog.FieldInputTokens, proxylog.FieldOutputTokens, proxylog.FieldCacheTokens, proxylog.FieldEstCost, proxylog.FieldDurationMs,
+			proxylog.FieldClient, proxylog.FieldRequestClass)...).AppendSelectExpr(
+			sql.Raw("CASE WHEN "+actual+" != '' THEN "+actual+" ELSE "+model+" END AS `model`"), sql.Raw(model+" AS `req_model`"))
+		s.Where(sql.Not(sql.Like(s.C(proxylog.FieldRequestURL), "%count_tokens%")))
+	}).Scan(db.Bg, &logs)
+	if err != nil {
+		return fmt.Errorf("rebuild stats agg aggregate: %w", err)
+	}
+	for _, x := range logs {
+		k := aggKey{model: x.Model, group: x.GroupKey, client: x.Client, reqModel: x.ReqModel, class: x.RequestClass}
+		k.platform = lookup{auto: auto}.eff(x.PlatformID, k.group)
+		k.hour = db.HourKey(x.CreatedAt)
+		row := sum{req: 1, in: x.InputTokens, out: x.OutputTokens, cache: x.CacheTokens, cost: x.EstCost, dur: x.DurationMs}
+		if x.StatusCode >= 200 && x.StatusCode < 300 {
 			row.succ = 1
 		} else {
 			row.fail = 1
@@ -366,60 +440,54 @@ func Rebuild(d *db.DB, dropOrphans bool) error {
 			agg[k] = &sum{}
 		}
 		agg[k].add(row)
-		return struct{}{}, nil
-	}, "SELECT created_at, CASE WHEN actual_model != '' THEN actual_model ELSE model END, group_key, platform_id, status_code, "+
-		"COALESCE(input_tokens, 0), COALESCE(output_tokens, 0), COALESCE(cache_tokens, 0), COALESCE(est_cost, 0.0), COALESCE(duration_ms, 0), "+
-		"client, model, request_class FROM proxy_log WHERE deleted_at = 0 AND request_url NOT LIKE '%count_tokens%'")
-	if err != nil {
-		return fmt.Errorf("rebuild stats agg aggregate: %w", err)
 	}
-	tx, err := d.Main.Write.Begin()
+	tx, err := d.Main.Writer.Tx(db.Bg)
 	if err != nil {
 		return fmt.Errorf("rebuild stats agg: %w", err)
 	}
 	defer tx.Rollback()
+	bucket := func(k aggKey) predicate.StatsAggHourly {
+		return statsagghourly.And(statsagghourly.TimeHour(k.hour), statsagghourly.Model(k.model), statsagghourly.GroupKey(k.group),
+			statsagghourly.PlatformID(k.platform))
+	}
 	// Rows of the older shapes would be counted twice: drop them all before writing any new one.
 	for k := range agg {
-		if _, err := tx.Exec("DELETE FROM stats_agg_hourly WHERE time_hour = ?1 AND model = ?2 AND group_key = ?3 AND platform_id = ?4 "+
-			"AND ((client = '' AND req_model = '') OR (client = ?5 AND req_model = ?6 AND request_class = ''))",
-			k.hour, k.model, k.group, k.platform, k.client, k.reqModel); err != nil {
+		if _, err := tx.StatsAggHourly.Delete().Where(bucket(k), statsagghourly.Or(
+			statsagghourly.And(statsagghourly.Client(""), statsagghourly.ReqModel("")),
+			statsagghourly.And(statsagghourly.Client(k.client), statsagghourly.ReqModel(k.reqModel), statsagghourly.RequestClass("")),
+		)).Exec(db.Bg); err != nil {
 			return fmt.Errorf("rebuild stats agg: %w", err)
 		}
 	}
 	now := nowMs()
 	for k, s := range agg {
-		if _, err := tx.Exec(`INSERT INTO stats_agg_hourly (time_hour, model, group_key, platform_id, client, req_model, request_class,
-			request_count, success_count, error_count, sum_input_tokens, sum_output_tokens, sum_cache_tokens, sum_est_cost, sum_duration_ms,
-			created_at, updated_at, deleted_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?16,0)
-			ON CONFLICT(time_hour, model, group_key, platform_id, client, req_model, request_class) DO UPDATE SET
-			request_count = excluded.request_count, success_count = excluded.success_count, error_count = excluded.error_count,
-			sum_input_tokens = excluded.sum_input_tokens, sum_output_tokens = excluded.sum_output_tokens,
-			sum_cache_tokens = excluded.sum_cache_tokens, sum_est_cost = excluded.sum_est_cost,
-			sum_duration_ms = excluded.sum_duration_ms, updated_at = excluded.updated_at`,
-			k.hour, k.model, k.group, k.platform, k.client, k.reqModel, k.class, s.req, s.succ, s.fail, s.in, s.out, s.cache, s.cost, s.dur, now); err != nil {
+		err := tx.StatsAggHourly.Create().SetTimeHour(k.hour).SetModel(k.model).SetGroupKey(k.group).SetPlatformID(k.platform).SetClient(k.client).
+			SetReqModel(k.reqModel).SetRequestClass(k.class).SetRequestCount(s.req).SetSuccessCount(s.succ).SetErrorCount(s.fail).
+			SetSumInputTokens(s.in).SetSumOutputTokens(s.out).SetSumCacheTokens(s.cache).SetSumEstCost(s.cost).SetSumDurationMs(s.dur).
+			SetCreatedAt(now).SetUpdatedAt(now).SetDeletedAt(0).
+			OnConflictColumns(statsagghourly.FieldTimeHour, statsagghourly.FieldModel, statsagghourly.FieldGroupKey, statsagghourly.FieldPlatformID,
+				statsagghourly.FieldClient, statsagghourly.FieldReqModel, statsagghourly.FieldRequestClass).
+			Update(func(u *maindb.StatsAggHourlyUpsert) {
+				u.UpdateRequestCount().UpdateSuccessCount().UpdateErrorCount().UpdateSumInputTokens().UpdateSumOutputTokens().
+					UpdateSumCacheTokens().UpdateSumEstCost().UpdateSumDurationMs().UpdateUpdatedAt()
+			}).Exec(db.Bg)
+		if err != nil {
 			return fmt.Errorf("rebuild stats agg: %w", err)
 		}
 	}
 	if dropOrphans {
-		rows, err := tx.Query("SELECT time_hour, model, group_key, platform_id, client, req_model, request_class FROM stats_agg_hourly")
+		rows, err := tx.StatsAggHourly.Query().Select(statsagghourly.FieldTimeHour, statsagghourly.FieldModel, statsagghourly.FieldGroupKey,
+			statsagghourly.FieldPlatformID, statsagghourly.FieldClient, statsagghourly.FieldReqModel, statsagghourly.FieldRequestClass).All(db.Bg)
 		if err != nil {
 			return fmt.Errorf("correct count_tokens agg: %w", err)
 		}
-		var orphans []aggKey
-		for rows.Next() {
-			var k aggKey
-			if err := rows.Scan(&k.hour, &k.model, &k.group, &k.platform, &k.client, &k.reqModel, &k.class); err != nil {
-				rows.Close()
-				return fmt.Errorf("correct count_tokens agg: %w", err)
+		for _, r := range rows {
+			k := aggKey{r.TimeHour, r.Model, r.GroupKey, r.PlatformID, r.Client, r.ReqModel, r.RequestClass}
+			if agg[k] != nil {
+				continue
 			}
-			if agg[k] == nil {
-				orphans = append(orphans, k)
-			}
-		}
-		rows.Close()
-		for _, k := range orphans {
-			if _, err := tx.Exec("DELETE FROM stats_agg_hourly WHERE time_hour = ? AND model = ? AND group_key = ? AND platform_id = ? AND client = ? AND req_model = ? AND request_class = ?",
-				k.hour, k.model, k.group, k.platform, k.client, k.reqModel, k.class); err != nil {
+			if _, err := tx.StatsAggHourly.Delete().Where(bucket(k), statsagghourly.Client(k.client), statsagghourly.ReqModel(k.reqModel),
+				statsagghourly.RequestClass(k.class)).Exec(db.Bg); err != nil {
 				return fmt.Errorf("correct count_tokens agg: %w", err)
 			}
 		}

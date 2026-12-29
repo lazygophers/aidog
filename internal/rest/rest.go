@@ -16,6 +16,8 @@ import (
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/db"
+	settingrow "github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
+	platformrow "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/platform"
 	"github.com/lazygophers/aidog/internal/router"
@@ -224,27 +226,20 @@ func SettingsDelete(d *db.DB, scope, key string) error {
 	if err := checkSetting(d, scope, key, true); err != nil {
 		return err
 	}
-	_, err := d.Main.Write.Exec("UPDATE setting SET deleted_at = ?1 WHERE scope = ?2 AND key = ?3", time.Now().UnixMilli(), scope, key)
+	err := d.Main.Writer.Setting.Update().Where(settingrow.Scope(scope), settingrow.Key(key)).SetDeletedAt(time.Now().UnixMilli()).Exec(db.Bg)
 	router.InvalidateSettings(d)
 	return err
 }
 
 // SettingsList is settings_list: the live keys of a scope.
 func SettingsList(d *db.DB, scope string) ([]string, error) {
-	rows, err := d.Main.Read.Query("SELECT key FROM setting WHERE scope = ?1 AND deleted_at = 0 ORDER BY key", scope)
+	out := []string{}
+	err := d.Main.Reader.Setting.Query().Where(settingrow.Scope(scope), settingrow.DeletedAt(0)).Order(settingrow.ByKey()).
+		Select(settingrow.FieldKey).Scan(db.Bg, &out)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []string{}
-	for rows.Next() {
-		var k string
-		if err := rows.Scan(&k); err != nil {
-			return nil, err
-		}
-		out = append(out, k)
-	}
-	return out, rows.Err()
+	return out, nil
 }
 
 type slotHit struct {
@@ -254,18 +249,13 @@ type slotHit struct {
 
 // customSlot lists the platforms whose extra.custom_slots has name.
 func customSlot(d *db.DB, name string) ([]slotHit, error) {
-	rows, err := d.Platform.Read.Query(`SELECT id, extra FROM "platform"`)
+	rows, err := d.Platform.Reader.Platform.Query().Select(platformrow.FieldExtra).All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []slotHit
-	for rows.Next() {
-		var id int64
-		var raw string
-		if err := rows.Scan(&id, &raw); err != nil {
-			return nil, err
-		}
+	for _, r := range rows {
+		id, raw := r.ID, r.Extra
 		extra, ok := ordered(raw).(*extconf.Object)
 		if !ok {
 			continue
@@ -274,7 +264,7 @@ func customSlot(d *db.DB, name string) ([]slotHit, error) {
 			out = append(out, slotHit{id, extra})
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // CustomSlotUsage is custom_slot_usage_count.
@@ -292,7 +282,7 @@ func CustomSlotPurge(d *db.DB, name string) (int, error) {
 	for _, h := range hits {
 		h.extra.Get("custom_slots").(*extconf.Object).Del(name)
 		s := extconf.Compact(h.extra)
-		if _, err := d.Platform.Write.Exec(`UPDATE "platform" SET extra = ?1 WHERE id = ?2`, s, h.id); err != nil {
+		if err := d.Platform.Writer.Platform.Update().Where(platformrow.ID(h.id)).SetExtra(s).Exec(db.Bg); err != nil {
 			return 0, err
 		}
 	}

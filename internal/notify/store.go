@@ -1,13 +1,15 @@
 package notify
 
 import (
-	"database/sql"
 	"encoding/json"
 	"log/slog"
-	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/notification"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/notificationdelivery"
 )
 
 func warn(what string, err error) {
@@ -52,66 +54,70 @@ type ChannelStat struct {
 }
 
 func insertInbox(d *db.DB, typ, title, body, source, severity string, vars map[string]string, key string) (int64, error) {
-	r, err := d.Log.Write.Exec("INSERT INTO notification (notif_type, title, body, source, severity, vars_json, action_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		typ, title, body, source, severity, string(marshal(vars)), key, nowMs())
+	r, err := d.Log.Writer.Notification.Create().SetNotifType(typ).SetTitle(title).SetBody(body).SetSource(source).SetSeverity(severity).
+		SetVarsJSON(string(marshal(vars))).SetActionKey(key).SetCreatedAt(nowMs()).Save(db.Bg)
 	if err != nil {
 		return 0, err
 	}
-	return r.LastInsertId()
+	return r.ID, nil
 }
 
 // Inbox lists notifications, newest first; empty filters are ignored.
 func Inbox(d *db.DB, source, typ, severity *string, since *int64, limit int64) ([]Notification, error) {
-	q := "SELECT id, notif_type, title, body, source, severity, vars_json, action_key, created_at, read_at FROM notification WHERE 1=1"
-	var args []any
+	q := d.Log.Reader.Notification.Query()
 	for col, v := range []*string{source, typ, severity} {
 		if v != nil && *v != "" {
-			q += " AND " + []string{"source", "notif_type", "severity"}[col] + " = ?"
-			args = append(args, *v)
+			q.Where(sql.FieldEQ([]string{notification.FieldSource, notification.FieldNotifType, notification.FieldSeverity}[col], *v))
 		}
 	}
 	if since != nil {
-		q += " AND created_at >= ?"
-		args = append(args, *since)
+		q.Where(notification.CreatedAtGTE(*since))
 	}
-	rows, err := d.Log.Read.Query(q+" ORDER BY created_at DESC, id DESC LIMIT ?", append(args, limit)...)
+	// The limit is set on the statement: the builder's own Limit drops 0.
+	var rows []struct {
+		ID        int64  `json:"id"`
+		NotifType string `json:"notif_type"`
+		Title     string `json:"title"`
+		Body      string `json:"body"`
+		Source    string `json:"source"`
+		Severity  string `json:"severity"`
+		VarsJSON  string `json:"vars_json"`
+		ActionKey string `json:"action_key"`
+		CreatedAt int64  `json:"created_at"`
+		ReadAt    *int64 `json:"read_at"`
+	}
+	err := q.Modify(func(s *sql.Selector) {
+		s.OrderBy(sql.Desc(s.C(notification.FieldCreatedAt)), sql.Desc(s.C(notification.FieldID))).Limit(int(limit))
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []Notification{}
-	for rows.Next() {
-		var n Notification
-		var source, severity, vars, key sql.NullString
-		if err := rows.Scan(&n.ID, &n.NotifType, &n.Title, &n.Body, &source, &severity, &vars, &key, &n.CreatedAt, &n.ReadAt); err != nil {
-			return nil, err
-		}
-		n.Source, n.Severity, n.ActionKey = source.String, severity.String, key.String
-		if json.Unmarshal([]byte(vars.String), &n.Vars) != nil || n.Vars == nil {
+	for _, r := range rows {
+		n := Notification{ID: r.ID, NotifType: r.NotifType, Source: r.Source, Severity: r.Severity, ActionKey: r.ActionKey, Title: r.Title,
+			Body: r.Body, CreatedAt: r.CreatedAt, ReadAt: r.ReadAt}
+		if json.Unmarshal([]byte(r.VarsJSON), &n.Vars) != nil || n.Vars == nil {
 			n.Vars = map[string]string{}
 		}
 		out = append(out, n)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // MarkRead marks the listed rows, or every unread row when ids is nil; it reports how many changed.
 func MarkRead(d *db.DB, ids []int64) (int64, error) {
-	q, args := "UPDATE notification SET read_at = ? WHERE read_at IS NULL", []any{nowMs()}
+	q := d.Log.Writer.Notification.Update().Where(notification.ReadAtIsNil()).SetReadAt(nowMs())
 	if ids != nil {
 		if len(ids) == 0 {
 			return 0, nil
 		}
-		q += " AND id IN (?" + strings.Repeat(",?", len(ids)-1) + ")"
-		for _, id := range ids {
-			args = append(args, id)
-		}
+		q.Where(notification.IDIn(ids...))
 	}
-	r, err := d.Log.Write.Exec(q, args...)
+	n, err := q.Save(db.Bg)
 	if err != nil {
 		return 0, fmtErr("mark notifications read", err)
 	}
-	return r.RowsAffected()
+	return int64(n), nil
 }
 
 type wrapped struct{ s string }
@@ -121,14 +127,14 @@ func (w wrapped) Error() string { return w.s }
 func fmtErr(what string, err error) error { return wrapped{what + ": " + err.Error()} }
 
 // Unread is the number of unread notifications.
-func Unread(d *db.DB) (n int64, err error) {
-	err = d.Log.Read.QueryRow("SELECT COUNT(*) FROM notification WHERE read_at IS NULL").Scan(&n)
-	return n, err
+func Unread(d *db.DB) (int64, error) {
+	n, err := d.Log.Reader.Notification.Query().Where(notification.ReadAtIsNil()).Count(db.Bg)
+	return int64(n), err
 }
 
 // Clear empties the inbox.
 func Clear(d *db.DB) error {
-	if _, err := d.Log.Write.Exec("DELETE FROM notification"); err != nil {
+	if _, err := d.Log.Writer.Notification.Delete().Exec(db.Bg); err != nil {
 		return fmtErr("clear notifications", err)
 	}
 	return nil
@@ -139,11 +145,10 @@ func Cleanup(d *db.DB, days uint32) error {
 	if days == 0 {
 		return nil
 	}
-	if _, err := d.Log.Write.Exec("DELETE FROM notification WHERE created_at < ?", nowMs()-int64(days)*86_400_000); err != nil {
+	if _, err := d.Log.Writer.Notification.Delete().Where(notification.CreatedAtLT(nowMs() - int64(days)*86_400_000)).Exec(db.Bg); err != nil {
 		return err
 	}
-	_, err := d.Log.Write.Exec("PRAGMA incremental_vacuum(100)")
-	return err
+	return d.Log.Maintain("PRAGMA incremental_vacuum(100)")
 }
 
 // Stats counts deliveries per channel since the time (nil is local midnight today).
@@ -153,44 +158,38 @@ func Stats(d *db.DB, since *int64) ([]ChannelStat, error) {
 	if since != nil {
 		from = *since
 	}
-	rows, err := d.Log.Read.Query(`SELECT channel, COUNT(*), COALESCE(SUM(status = 'failed'), 0) FROM notification_delivery
-		WHERE created_at >= ? GROUP BY channel ORDER BY COUNT(*) DESC, channel ASC`, from)
+	var rows []ChannelStat
+	err := d.Log.Reader.NotificationDelivery.Query().Where(notificationdelivery.CreatedAtGTE(from)).Modify(func(s *sql.Selector) {
+		channel := s.C(notificationdelivery.FieldChannel)
+		s.SelectExpr(db.Col(s, notificationdelivery.FieldChannel, "channel"), db.CountAll("total"),
+			sql.Raw("COALESCE(SUM("+s.C(notificationdelivery.FieldStatus)+" = 'failed'), 0) AS `failed`")).
+			GroupBy(channel).OrderBy(sql.Desc("total"), sql.Asc(channel))
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []ChannelStat{}
-	for rows.Next() {
-		var s ChannelStat
-		if err := rows.Scan(&s.Channel, &s.Total, &s.Failed); err != nil {
-			return nil, err
-		}
+	for _, s := range rows {
 		s.Local = s.Channel == "inbox" || s.Channel == "popup" || s.Channel == "sound" || s.Channel == "tts"
 		out = append(out, s)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func record(d *db.DB, key, channel, status, message string, ms int64) {
-	_, err := d.Log.Write.Exec("INSERT INTO notification_delivery (action_key, channel, status, error, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-		key, channel, status, message, ms, nowMs())
+	err := d.Log.Writer.NotificationDelivery.Create().SetActionKey(key).SetChannel(channel).SetStatus(status).SetError(message).
+		SetDurationMs(ms).SetCreatedAt(nowMs()).Exec(db.Bg)
 	warn("notify: insert delivery record", err)
 }
 
 // Deliveries lists the newest delivery records.
 func Deliveries(d *db.DB, limit int64) ([]Delivery, error) {
-	rows, err := d.Log.Read.Query("SELECT id, action_key, channel, status, error, duration_ms, created_at FROM notification_delivery ORDER BY created_at DESC, id DESC LIMIT ?", limit)
+	out := []Delivery{}
+	err := d.Log.Reader.NotificationDelivery.Query().Modify(func(s *sql.Selector) {
+		s.OrderBy(sql.Desc(s.C(notificationdelivery.FieldCreatedAt)), sql.Desc(s.C(notificationdelivery.FieldID))).Limit(int(limit))
+	}).Scan(db.Bg, &out)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []Delivery{}
-	for rows.Next() {
-		var x Delivery
-		if err := rows.Scan(&x.ID, &x.ActionKey, &x.Channel, &x.Status, &x.Error, &x.DurationMS, &x.CreatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, rows.Err()
+	return out, nil
 }

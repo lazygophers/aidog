@@ -4,7 +4,6 @@ package logquery
 // the query entry points.
 
 import (
-	"database/sql"
 	"fmt"
 	"maps"
 	"math"
@@ -12,7 +11,11 @@ import (
 	"strconv"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/quotasnapshot"
 )
 
 func minuteKey(ms int64, five bool) string {
@@ -26,14 +29,12 @@ func minuteKey(ms int64, five bool) string {
 // rawWhere is the pushed-down part of a proxy_log query.
 func rawWhere(start, end int64, group, model *string) query {
 	w := query{}
-	w.add("deleted_at = 0")
-	w.add("created_at >= ?", start)
-	w.add("created_at <= ?", end)
+	w.add(proxylog.DeletedAt(0), proxylog.CreatedAtGTE(start), proxylog.CreatedAtLTE(end))
 	if group != nil {
-		w.add("group_key = ?", *group)
+		w.add(proxylog.GroupKey(*group))
 	}
 	if model != nil {
-		w.add("(model = ? OR actual_model = ?)", *model, *model)
+		w.add(proxylog.Or(proxylog.Model(*model), proxylog.ActualModel(*model)))
 	}
 	return w
 }
@@ -87,24 +88,25 @@ func statsRaw(d *db.DB, q StatsQuery, l lookup) (r StatsResult, err error) {
 		return group, true
 	}
 	w := rawWhere(start, end, q.FilterGroup, q.FilterModel)
-	_, err = collect(d.Log.Read, func(rows *sql.Rows) (struct{}, error) {
-		var created, status, platform int64
-		var row sum
-		var group, model, c string
-		if err := rows.Scan(&created, &status, &row.in, &row.out, &row.cache, &row.dur, &row.cost, &platform, &group, &model, &c); err != nil {
-			return struct{}{}, err
-		}
-		eff := l.eff(platform, group)
+	rows, err := d.Log.Reader.ProxyLog.Query().Where(w.where).Select(proxylog.FieldCreatedAt, proxylog.FieldStatusCode, proxylog.FieldInputTokens,
+		proxylog.FieldOutputTokens, proxylog.FieldCacheTokens, proxylog.FieldDurationMs, proxylog.FieldEstCost, proxylog.FieldPlatformID,
+		proxylog.FieldGroupKey, proxylog.FieldActualModel, proxylog.FieldClient).All(db.Bg)
+	if err != nil {
+		return r, err
+	}
+	for _, x := range rows {
+		group, model, c := x.GroupKey, x.ActualModel, x.Client
+		eff := l.eff(x.PlatformID, group)
 		if !filter.keep(eff) || !client(c) {
-			return struct{}{}, nil
+			continue
 		}
-		row.req = 1
-		if status >= 200 && status < 300 {
+		row := sum{req: 1, in: x.InputTokens, out: x.OutputTokens, cache: x.CacheTokens, dur: x.DurationMs, cost: x.EstCost}
+		if x.StatusCode >= 200 && x.StatusCode < 300 {
 			row.succ = 1
 		} else {
 			row.fail = 1
 		}
-		key := minuteKey(created, five)
+		key := minuteKey(x.CreatedAt, five)
 		total.add(row)
 		if buckets[key] == nil {
 			buckets[key] = &sum{}
@@ -123,11 +125,6 @@ func statsRaw(d *db.DB, q StatsQuery, l lookup) (r StatsResult, err error) {
 				put(series, k, key).add(row)
 			}
 		}
-		return struct{}{}, nil
-	}, "SELECT created_at, status_code, COALESCE(input_tokens,0), COALESCE(output_tokens,0), COALESCE(cache_tokens,0), COALESCE(duration_ms,0), "+
-		"COALESCE(est_cost,0.0), platform_id, group_key, actual_model, client FROM proxy_log WHERE "+w.and(), w.args...)
-	if err != nil {
-		return r, err
 	}
 	r.StatsOverview = total.overview()
 	r.Buckets = []Bucket{}
@@ -149,26 +146,23 @@ func statsRaw(d *db.DB, q StatsQuery, l lookup) (r StatsResult, err error) {
 	// The option lists ignore the model and client filters.
 	models, clients := map[string]bool{}, map[string]bool{}
 	options := rawWhere(start, end, q.FilterGroup, nil)
-	_, err = collect(d.Log.Read, func(rows *sql.Rows) (struct{}, error) {
-		var platform int64
-		var group, actual, model, c string
-		if err := rows.Scan(&platform, &group, &actual, &model, &c); err != nil {
-			return struct{}{}, err
+	rows, err = d.Log.Reader.ProxyLog.Query().Where(options.where).Select(proxylog.FieldPlatformID, proxylog.FieldGroupKey,
+		proxylog.FieldActualModel, proxylog.FieldModel, proxylog.FieldClient).All(db.Bg)
+	for _, x := range rows {
+		if !filter.keep(l.eff(x.PlatformID, x.GroupKey)) {
+			continue
 		}
-		if !filter.keep(l.eff(platform, group)) {
-			return struct{}{}, nil
-		}
+		c, actual := x.Client, x.ActualModel
 		if c != "" {
 			clients[c] = true
 		}
 		if client(c) {
 			if actual == "" {
-				actual = model
+				actual = x.Model
 			}
 			models[actual] = true
 		}
-		return struct{}{}, nil
-	}, "SELECT platform_id, group_key, actual_model, model, client FROM proxy_log WHERE "+options.and(), options.args...)
+	}
 	r.AvailableModels = slices.AppendSeq([]string{}, maps.Keys(models))
 	r.AvailableClients = slices.AppendSeq([]string{}, maps.Keys(clients))
 	slices.Sort(r.AvailableModels)
@@ -182,41 +176,49 @@ func enrich(d *db.DB, q StatsQuery, l lookup, r *StatsResult) error {
 	w := rawWhere(start, end, q.FilterGroup, q.FilterModel)
 	if q.FilterPlatform != nil {
 		if id, err := strconv.ParseInt(*q.FilterPlatform, 10, 64); err == nil {
-			w.add("platform_id = ?", id)
+			w.add(proxylog.PlatformID(id))
 		}
 	}
 	if q.codingFilter() && l.coding != nil {
-		w.coding(l.coding)
+		w.coding(proxylog.FieldPlatformID, l.coding)
 	}
 	if q.FilterClients != nil && len(*q.FilterClients) > 0 {
-		w.in("client", "IN", *q.FilterClients)
+		w.add(proxylog.ClientIn(*q.FilterClients...))
 	}
 	var all []float64
 	byBucket := map[string][]float64{}
-	_, err := collect(d.Log.Read, func(rows *sql.Rows) (struct{}, error) {
-		var created int64
-		var t float64
-		if err := rows.Scan(&created, &t); err != nil {
-			return struct{}{}, err
-		}
+	// The newest successes, then those with a first-byte time.
+	t := sql.Table(proxylog.Table)
+	newest := sql.Select(t.C(proxylog.FieldCreatedAt)).From(t)
+	newest.AppendSelectExprAs(sql.Raw(ttfbExpr(t.C(proxylog.FieldAttempts))), "t")
+	w.where(newest)
+	proxylog.StatusCodeGTE(200)(newest)
+	proxylog.StatusCodeLT(300)(newest)
+	newest.OrderBy(sql.Desc(t.C(proxylog.FieldCreatedAt))).Limit(200000).As("r")
+	var rows []struct {
+		CreatedAt int64   `json:"created_at"`
+		T         float64 `json:"t"`
+	}
+	err := d.Log.Reader.ProxyLog.Query().Modify(func(s *sql.Selector) {
+		s.From(newest).Select(newest.C(proxylog.FieldCreatedAt), newest.C("t")).Where(sql.GT(newest.C("t"), 0))
+	}).Scan(db.Bg, &rows)
+	if err != nil {
+		return err
+	}
+	for _, x := range rows {
 		var key string
 		switch g := q.Granularity; {
 		case g != nil && *g == "hourly":
-			key = db.HourKey(created)
+			key = db.HourKey(x.CreatedAt)
 		case g != nil && *g == "minute":
-			key = minuteKey(created, false)
+			key = minuteKey(x.CreatedAt, false)
 		case g != nil && *g == "5min":
-			key = minuteKey(created, true)
+			key = minuteKey(x.CreatedAt, true)
 		default:
-			key = db.HourKey(created)[:10]
+			key = db.HourKey(x.CreatedAt)[:10]
 		}
-		all = append(all, t)
-		byBucket[key] = append(byBucket[key], t)
-		return struct{}{}, nil
-	}, "SELECT created_at, t FROM (SELECT created_at, "+ttfbExpr+" AS t FROM proxy_log WHERE "+w.and()+
-		" AND status_code >= 200 AND status_code < 300 ORDER BY created_at DESC LIMIT 200000) WHERE t > 0", w.args...)
-	if err != nil {
-		return err
+		all = append(all, x.T)
+		byBucket[key] = append(byBucket[key], x.T)
 	}
 	if len(all) > 0 {
 		slices.Sort(all)
@@ -230,10 +232,13 @@ func enrich(d *db.DB, q StatsQuery, l lookup, r *StatsResult) error {
 			r.Buckets[i].TtftP50Ms = &p
 		}
 	}
-	r.ErrorByStatus, err = collect(d.Log.Read, func(rows *sql.Rows) (e StatusErrorCount, err error) {
-		return e, rows.Scan(&e.Code, &e.Count)
-	}, "SELECT status_code, COUNT(*) FROM proxy_log WHERE "+w.and()+" AND status_code >= 400 GROUP BY status_code ORDER BY COUNT(*) DESC, status_code ASC", w.args...)
-	return err
+	r.ErrorByStatus = []StatusErrorCount{}
+	return d.Log.Reader.ProxyLog.Query().Modify(func(s *sql.Selector) {
+		s.SelectExpr(db.Col(s, proxylog.FieldStatusCode, "code"), db.CountAll("count"))
+		w.where(s)
+		proxylog.StatusCodeGTE(400)(s)
+		s.GroupBy(s.C(proxylog.FieldStatusCode)).OrderBy(sql.Desc("count"), sql.Asc(s.C(proxylog.FieldStatusCode)))
+	}).Scan(db.Bg, &r.ErrorByStatus)
 }
 
 // QueryStats answers a batch of statistics queries.
@@ -350,22 +355,19 @@ func Scatter(d *db.DB, q ScatterQuery) (Histogram, error) {
 	start, end := StatsQuery{Start: q.Start, End: q.End}.span()
 	w := rawWhere(start, end, q.FilterGroup, q.FilterModel)
 	if q.FilterClients != nil && len(*q.FilterClients) > 0 {
-		w.in("client", "IN", *q.FilterClients)
+		w.add(proxylog.ClientIn(*q.FilterClients...))
 	}
 	filter := newPlatformFilter(q.FilterPlatform, coding, l)
 	var points [][2]float64
-	_, err = collect(d.Log.Read, func(rows *sql.Rows) (struct{}, error) {
-		var dur, platform int64
-		var cost float64
-		var group string
-		err := rows.Scan(&dur, &cost, &platform, &group)
-		if err == nil && filter.keep(l.eff(platform, group)) {
-			points = append(points, [2]float64{float64(dur), cost})
-		}
-		return struct{}{}, err
-	}, "SELECT COALESCE(duration_ms,0), COALESCE(est_cost,0.0), platform_id, group_key FROM proxy_log WHERE "+w.and(), w.args...)
+	rows, err := d.Log.Reader.ProxyLog.Query().Where(w.where).
+		Select(proxylog.FieldDurationMs, proxylog.FieldEstCost, proxylog.FieldPlatformID, proxylog.FieldGroupKey).All(db.Bg)
 	if err != nil {
 		return h, err
+	}
+	for _, x := range rows {
+		if filter.keep(l.eff(x.PlatformID, x.GroupKey)) {
+			points = append(points, [2]float64{float64(x.DurationMs), x.EstCost})
+		}
 	}
 	return histogram(points), nil
 }
@@ -397,11 +399,15 @@ func QuotaSnapshots(d *db.DB, q SnapshotQuery) ([]QuotaSnapshot, error) {
 		start = *q.Start
 	}
 	w := query{}
-	w.add("created_at >= ? AND created_at <= ?", start, end)
+	w.add(quotasnapshot.CreatedAtGTE(start), quotasnapshot.CreatedAtLTE(end))
 	if q.PlatformID != nil {
-		w.add("platform_id = ?", int64(*q.PlatformID))
+		w.add(quotasnapshot.PlatformID(int64(*q.PlatformID)))
 	}
-	return collect(d.Main.Read, func(rows *sql.Rows) (s QuotaSnapshot, err error) {
-		return s, rows.Scan(&s.PlatformID, &s.Remaining, &s.CreatedAt)
-	}, "SELECT platform_id, est_balance_remaining, created_at FROM quota_snapshot WHERE "+w.and()+" ORDER BY created_at", w.args...)
+	out := []QuotaSnapshot{}
+	err := d.Main.Reader.QuotaSnapshot.Query().Where(w.where).Order(quotasnapshot.ByCreatedAt()).
+		Select(quotasnapshot.FieldPlatformID, quotasnapshot.FieldEstBalanceRemaining, quotasnapshot.FieldCreatedAt).Scan(db.Bg, &out)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }

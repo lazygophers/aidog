@@ -11,6 +11,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
+	platformrow "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 )
 
 // One FIFO for every source: one notification runs, 256 wait, more are refused.
@@ -70,7 +71,9 @@ func BreakerEvent(d *db.DB, platform int64, event string) {
 	go func() {
 		defer applog.Keep()
 		var typ string
-		_ = d.Platform.Read.QueryRow("SELECT platform_type FROM platform WHERE id = ?", platform).Scan(&typ)
+		if p, err := d.Platform.Reader.Platform.Query().Where(platformrow.ID(platform)).Select(platformrow.FieldPlatformType).First(db.Bg); err == nil {
+			typ = p.PlatformType
+		}
 		semantic(d, event, map[string]string{"platform": typ, "platform_id": strconv.FormatInt(platform, 10)})
 	}()
 }
@@ -81,7 +84,9 @@ var forecastSent sync.Map
 // Forecast warns when a coding plan tier will run out within 30 minutes at the current speed.
 func Forecast(d *db.DB, platform int64, platformType string) {
 	var raw string
-	_ = d.Platform.Read.QueryRow("SELECT est_coding_plan FROM platform WHERE id = ?", platform).Scan(&raw)
+	if p, err := d.Platform.Reader.Platform.Query().Where(platformrow.ID(platform)).Select(platformrow.FieldEstCodingPlan).First(db.Bg); err == nil {
+		raw = p.EstCodingPlan
+	}
 	var plan struct {
 		Tiers []struct {
 			Name        string  `json:"name"`

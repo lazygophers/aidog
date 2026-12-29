@@ -3,13 +3,16 @@ package logquery
 // request_log queries and tool_log.
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/requestlog"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/toollog"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -22,27 +25,24 @@ type RequestLogFilter struct {
 	TimeEnd    *int64  `json:"time_end"`
 }
 
-func (f RequestLogFilter) where() (string, []any) {
+func (f RequestLogFilter) where() query {
 	q := query{}
 	if f.Kind != nil {
-		q.add("kind = ?", *f.Kind)
+		q.add(requestlog.Kind(*f.Kind))
 	}
 	if f.PlatformID != nil {
-		q.add("platform_id = ?", int64(*f.PlatformID))
+		q.add(requestlog.PlatformID(int64(*f.PlatformID)))
 	}
 	if f.Status != nil {
-		statusFilter(&q, *f.Status)
+		statusFilter(&q, requestlog.FieldStatusCode, *f.Status)
 	}
 	if f.TimeStart != nil {
-		q.add("created_at >= ?", *f.TimeStart)
+		q.add(requestlog.CreatedAtGTE(*f.TimeStart))
 	}
 	if f.TimeEnd != nil {
-		q.add("created_at <= ?", *f.TimeEnd)
+		q.add(requestlog.CreatedAtLTE(*f.TimeEnd))
 	}
-	if len(q.parts) == 0 {
-		return "", nil
-	}
-	return " WHERE " + q.and(), q.args
+	return q
 }
 
 // 请求记录结果摘要：成功与否 + 状态码 + 失败时的简短原因。
@@ -110,20 +110,38 @@ type RequestLogSummary struct {
 }
 
 func ListRequestLogs(d *db.DB, f RequestLogFilter, limit, offset uint32) ([]RequestLogSummary, error) {
-	w, args := f.where()
-	return collect(d.Log.Read, func(rows *sql.Rows) (s RequestLogSummary, err error) {
-		var body string
-		err = rows.Scan(&s.ID, &s.Kind, &s.GroupKey, &s.PlatformID, &s.StatusCode, &s.DurationMs, &s.UserAgent, &s.CreatedAt, &s.RequestURL, &body)
-		s.RequestLogResultSummary = resultSummary(s.StatusCode, body)
-		return s, err
-	}, "SELECT id, kind, group_key, platform_id, status_code, duration_ms, user_agent, created_at, request_url, substr(response_body, 1, 2000) FROM request_log"+
-		w+" ORDER BY created_at DESC LIMIT ? OFFSET ?", append(args, limit, offset)...)
+	var rows []struct {
+		RequestLogSummary
+		Body any `json:"body"`
+	}
+	err := d.Log.Reader.RequestLog.Query().Modify(func(s *sql.Selector) {
+		s.Select(s.Columns(requestlog.FieldID, requestlog.FieldKind, requestlog.FieldGroupKey, requestlog.FieldPlatformID, requestlog.FieldStatusCode,
+			requestlog.FieldDurationMs, requestlog.FieldUserAgent, requestlog.FieldCreatedAt, requestlog.FieldRequestURL)...)
+		response := s.C(requestlog.FieldResponseBody)
+		s.
+			// A substring of a zstd BLOB cannot be read, so a compressed body comes whole.
+			AppendSelectExpr(sql.Raw("CASE WHEN typeof(" + response + ") = 'blob' THEN " + response + " ELSE substr(" + response + ", 1, 2000) END AS `body`"))
+		f.where().where(s)
+		s.OrderBy(sql.Desc(s.C(requestlog.FieldCreatedAt))).Limit(int(limit)).Offset(int(offset))
+	}).Scan(db.Bg, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RequestLogSummary, len(rows))
+	for i, r := range rows {
+		text, err := db.DecodeLarge(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = r.RequestLogSummary
+		out[i].RequestLogResultSummary = resultSummary(r.StatusCode, firstRunes(text, 2000))
+	}
+	return out, nil
 }
 
-func CountRequestLogs(d *db.DB, f RequestLogFilter) (n uint32, err error) {
-	w, args := f.where()
-	err = d.Log.Read.QueryRow("SELECT COUNT(*) FROM request_log"+w, args...).Scan(&n)
-	return n, err
+func CountRequestLogs(d *db.DB, f RequestLogFilter) (uint32, error) {
+	n, err := d.Log.Reader.RequestLog.Query().Where(f.where().where).Modify(db.Rows).Int(db.Bg)
+	return uint32(n), err
 }
 
 // 请求记录按 kind 计数行（`request_log_count_by_kind`）。
@@ -136,29 +154,33 @@ type RequestLogKindCount struct {
 
 func CountRequestLogsByKind(d *db.DB, f RequestLogFilter) ([]RequestLogKindCount, error) {
 	f.Kind = nil
-	w, args := f.where()
-	return collect(d.Log.Read, func(rows *sql.Rows) (c RequestLogKindCount, err error) {
-		return c, rows.Scan(&c.Kind, &c.Count)
-	}, "SELECT kind, COUNT(*) FROM request_log"+w+" GROUP BY kind ORDER BY COUNT(*) DESC, kind ASC", args...)
+	out := []RequestLogKindCount{}
+	err := d.Log.Reader.RequestLog.Query().Where(f.where().where).Modify(func(s *sql.Selector) {
+		s.SelectExpr(db.Col(s, requestlog.FieldKind, "kind"), db.CountAll("count")).
+			GroupBy(s.C(requestlog.FieldKind)).OrderBy(sql.Desc("count"), sql.Asc(s.C(requestlog.FieldKind)))
+	}).Scan(db.Bg, &out)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // GetRequestLog returns a request record in the shape of a proxy log.
 func GetRequestLog(d *db.DB, id string) (*ProxyLog, error) {
-	p := ProxyLog{ToolCallCounts: []any{}, Attempts: []router.Attempt{}, Done: true}
-	err := d.Log.Read.QueryRow(`SELECT id, kind, group_key, platform_id, target_protocol, status_code, upstream_status_code, duration_ms,
-		user_agent, request_url, request_headers, request_body, user_response_headers, user_response_body, upstream_request_url,
-		upstream_request_headers, upstream_request_body, upstream_response_headers, response_body, created_at
-		FROM request_log WHERE id = ?`, id).Scan(&p.ID, &p.SourceProtocol, &p.GroupKey, &p.PlatformID, &p.TargetProtocol, &p.StatusCode,
-		&p.UpstreamStatusCode, &p.DurationMs, &p.UserAgent, &p.RequestURL, &p.RequestHeaders, &p.RequestBody, &p.UserResponseHeaders,
-		&p.UserResponseBody, &p.UpstreamRequestURL, &p.UpstreamRequestHeaders, &p.UpstreamRequestBody, &p.UpstreamResponseHeaders,
-		&p.ResponseBody, &p.CreatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
+	r, err := d.Log.Reader.RequestLog.Query().Where(requestlog.ID(id)).First(db.Bg)
+	if logdb.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &p, nil
+	return &ProxyLog{ToolCallCounts: []any{}, Attempts: []router.Attempt{}, Done: true, ID: r.ID, SourceProtocol: r.Kind, GroupKey: r.GroupKey,
+		PlatformID: uint64(r.PlatformID), TargetProtocol: r.TargetProtocol, StatusCode: int32(r.StatusCode),
+		UpstreamStatusCode: int32(r.UpstreamStatusCode), DurationMs: int32(r.DurationMs), UserAgent: r.UserAgent, RequestURL: r.RequestURL,
+		RequestHeaders: string(r.RequestHeaders), RequestBody: string(r.RequestBody), UserResponseHeaders: string(r.UserResponseHeaders),
+		UserResponseBody: string(r.UserResponseBody), UpstreamRequestURL: r.UpstreamRequestURL,
+		UpstreamRequestHeaders: string(r.UpstreamRequestHeaders), UpstreamRequestBody: string(r.UpstreamRequestBody),
+		UpstreamResponseHeaders: string(r.UpstreamResponseHeaders), ResponseBody: string(r.ResponseBody), CreatedAt: r.CreatedAt}, nil
 }
 
 // ToolLogFilter narrows the tool_log queries.
@@ -173,13 +195,12 @@ type ToolLogFilter struct {
 
 func (f ToolLogFilter) names() query {
 	q := query{}
-	q.add("1")
 	for _, c := range []struct {
 		col string
 		v   *string
-	}{{"tool", f.Tool}, {"trigger", f.Trigger}, {"group_name", f.GroupName}} {
+	}{{toollog.FieldTool, f.Tool}, {toollog.FieldTrigger, f.Trigger}, {toollog.FieldGroupName, f.GroupName}} {
 		if c.v != nil && *c.v != "" {
-			q.add(c.col+" = ?", *c.v)
+			q.add(sql.FieldEQ(c.col, *c.v))
 		}
 	}
 	return q
@@ -211,11 +232,9 @@ type ToolLog struct {
 	Result string `json:"result"`
 }
 
-const toolCols = "id, created_at, tool, trigger, group_name, platform, query, result_count, engines, duration_ms, success, error"
-
-func (l *ToolLog) dest(success *int64) []any {
-	return []any{&l.ID, &l.CreatedAt, &l.Tool, &l.Trigger, &l.GroupName, &l.Platform, &l.Query, &l.ResultCount, &l.Engines, &l.DurationMs, success, &l.Error}
-}
+var toolCols = []string{toollog.FieldID, toollog.FieldCreatedAt, toollog.FieldTool, toollog.FieldTrigger, toollog.FieldGroupName,
+	toollog.FieldPlatform, toollog.FieldQuery, toollog.FieldResultCount, toollog.FieldEngines, toollog.FieldDurationMs, toollog.FieldSuccess,
+	toollog.FieldError}
 
 // ToolLogPage is one page with the total of the filter.
 type ToolLogPage struct {
@@ -226,23 +245,24 @@ type ToolLogPage struct {
 func ListToolLogs(d *db.DB, f ToolLogFilter, limit, offset int64) (p ToolLogPage, err error) {
 	q := f.names()
 	if f.TimeStart != nil {
-		q.add("created_at >= ?", *f.TimeStart)
+		q.add(toollog.CreatedAtGTE(*f.TimeStart))
 	}
 	if f.TimeEnd != nil {
-		q.add("created_at <= ?", *f.TimeEnd)
+		q.add(toollog.CreatedAtLTE(*f.TimeEnd))
 	}
 	if f.Success != nil {
-		q.add("success = ?", *f.Success)
+		q.add(toollog.Success(*f.Success))
 	}
-	if err = d.Log.Read.QueryRow("SELECT COUNT(*) FROM tool_log WHERE "+q.and(), q.args...).Scan(&p.Total); err != nil {
+	total, err := d.Log.Reader.ToolLog.Query().Where(q.where).Modify(db.Rows).Int(db.Bg)
+	if err != nil {
 		return p, err
 	}
-	p.Rows, err = collect(d.Log.Read, func(rows *sql.Rows) (l ToolLog, err error) {
-		var ok int64
-		err = rows.Scan(l.dest(&ok)...)
-		l.Success = ok != 0
-		return l, err
-	}, "SELECT "+toolCols+" FROM tool_log WHERE "+q.and()+" ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", append(q.args, limit, offset)...)
+	p.Total, p.Rows = int64(total), []ToolLog{}
+	err = d.Log.Reader.ToolLog.Query().Modify(func(s *sql.Selector) {
+		s.Select(s.Columns(toolCols...)...)
+		q.where(s)
+		s.OrderBy(sql.Desc(s.C(toollog.FieldCreatedAt)), sql.Desc(s.C(toollog.FieldID))).Limit(int(limit)).Offset(int(offset))
+	}).Scan(db.Bg, &p.Rows)
 	return p, err
 }
 
@@ -260,23 +280,31 @@ type ToolLogStats struct {
 func StatToolLogs(d *db.DB, f ToolLogFilter) (s ToolLogStats, err error) {
 	q := f.names()
 	today := dayStart(nowMs())
-	err = d.Log.Read.QueryRow("SELECT COALESCE(SUM(created_at >= ?), 0), COALESCE(SUM(created_at >= ? AND success = 0), 0), COUNT(*) FROM tool_log WHERE "+q.and(),
-		append([]any{today, today}, q.args...)...).Scan(&s.TodayCalls, &s.TodayFailed, &s.Total)
+	var rows []ToolLogStats
+	err = d.Log.Reader.ToolLog.Query().Where(q.where).Modify(func(sel *sql.Selector) {
+		created := sel.C(toollog.FieldCreatedAt)
+		since := func(more, name string) sql.Querier {
+			return sql.ExprFunc(func(b *sql.Builder) {
+				b.WriteString("COALESCE(SUM(" + created + " >= ").Arg(today).WriteString(more + "), 0) AS `" + name + "`")
+			})
+		}
+		sel.SelectExpr(since("", "today_calls"), since(" AND "+sel.C(toollog.FieldSuccess)+" = 0", "today_failed"), db.CountAll("total"))
+	}).Scan(db.Bg, &rows)
+	if err == nil {
+		s = rows[0]
+	}
 	return s, err
 }
 
 func GetToolLog(d *db.DB, id int64) (*ToolLog, error) {
-	var l ToolLog
-	var ok int64
-	err := d.Log.Read.QueryRow("SELECT "+toolCols+", result FROM tool_log WHERE id = ?", id).Scan(append(l.dest(&ok), &l.Result)...)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
+	var rows []ToolLog
+	err := d.Log.Reader.ToolLog.Query().Where(toollog.ID(id)).Modify(func(s *sql.Selector) {
+		s.Select(s.Columns(append(toolCols[:len(toolCols):len(toolCols)], toollog.FieldResult)...)...)
+	}).Scan(db.Bg, &rows)
+	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	l.Success = ok != 0
-	return &l, nil
+	return &rows[0], nil
 }
 
 // ToolLogRetentionDays is setting tool_log/retention_days, 30 by default, 0 = keep.
@@ -302,7 +330,7 @@ func cleanupToolLogs(d *db.DB, n uint32) error {
 	if n == 0 {
 		return nil
 	}
-	_, err := d.Log.Write.Exec("DELETE FROM tool_log WHERE created_at < ?", nowMs()-int64(n)*dayMs)
+	_, err := d.Log.Writer.ToolLog.Delete().Where(toollog.CreatedAtLT(nowMs() - int64(n)*dayMs)).Exec(db.Bg)
 	if err != nil {
 		return fmt.Errorf("cleanup tool_log: %w", err)
 	}

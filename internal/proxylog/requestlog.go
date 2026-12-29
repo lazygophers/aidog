@@ -4,6 +4,8 @@ import (
 	"log/slog"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/body"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/requestlog"
 	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/platform"
 )
@@ -17,13 +19,14 @@ func WriteRequestLog(d *db.DB, l Log, s Settings) {
 			*c.ptr(&l).(*string) = ""
 		}
 	}
-	_, err := d.Log.Write.Exec(`INSERT OR REPLACE INTO request_log (id, kind, group_key, platform_id, target_protocol, status_code,
-		upstream_status_code, duration_ms, user_agent, request_url, request_headers, request_body, user_response_headers,
-		user_response_body, upstream_request_url, upstream_request_headers, upstream_request_body, upstream_response_headers,
-		response_body, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		l.ID, l.SourceProtocol, l.GroupKey, l.PlatformID, l.TargetProtocol, l.StatusCode, l.UpstreamStatusCode, l.DurationMs,
-		l.UserAgent, l.RequestURL, l.RequestHeaders, l.RequestBody, l.UserResponseHeaders, l.UserResponseBody,
-		l.UpstreamRequestURL, l.UpstreamRequestHeaders, l.UpstreamRequestBody, l.UpstreamResponseHeaders, l.ResponseBody, l.CreatedAt)
+	err := d.Log.Writer.RequestLog.Create().SetID(l.ID).SetKind(l.SourceProtocol).SetGroupKey(l.GroupKey).SetPlatformID(l.PlatformID).
+		SetTargetProtocol(l.TargetProtocol).SetStatusCode(l.StatusCode).SetUpstreamStatusCode(l.UpstreamStatusCode).SetDurationMs(l.DurationMs).
+		SetUserAgent(l.UserAgent).SetRequestURL(l.RequestURL).SetRequestHeaders(body.Text(l.RequestHeaders)).
+		SetRequestBody(body.Text(l.RequestBody)).SetUserResponseHeaders(body.Text(l.UserResponseHeaders)).
+		SetUserResponseBody(body.Text(l.UserResponseBody)).SetUpstreamRequestURL(l.UpstreamRequestURL).
+		SetUpstreamRequestHeaders(body.Text(l.UpstreamRequestHeaders)).SetUpstreamRequestBody(body.Text(l.UpstreamRequestBody)).
+		SetUpstreamResponseHeaders(body.Text(l.UpstreamResponseHeaders)).SetResponseBody(body.Text(l.ResponseBody)).SetCreatedAt(l.CreatedAt).
+		OnConflictColumns(requestlog.FieldID).UpdateNewValues().Exec(db.Bg)
 	if err != nil {
 		slog.Warn("hello probe: request_log write failed", "error", err)
 		return

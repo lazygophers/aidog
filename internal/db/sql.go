@@ -7,6 +7,9 @@ import (
 	"fmt"
 
 	entsql "entgo.io/ent/dialect/sql"
+
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
 )
 
 // Bg is the context of queries nobody cancels.
@@ -32,6 +35,10 @@ func SumOf(col, as string) entsql.Querier {
 // CountAll is COUNT(*).
 func CountAll(as string) entsql.Querier { return entsql.Raw("COUNT(*) AS `" + as + "`") }
 
+// Rows turns a query into COUNT(*), read with Int. ent's own Count counts the ids, which an index
+// that leaves the text id out cannot answer: every matching row would be read.
+func Rows(s *entsql.Selector) { s.SelectExpr(entsql.Raw("COUNT(*)")) }
+
 // CountNull counts the rows without a value in col.
 func CountNull(s *entsql.Selector, col, as string) entsql.Querier {
 	return quoted(s, col, as, "COUNT(CASE WHEN %s IS NULL THEN 1 END)")
@@ -44,6 +51,19 @@ func Col(s *entsql.Selector, col, as string) entsql.Querier { return quoted(s, c
 // such as MAX.
 func Merge(function, table, col string) entsql.Querier {
 	return entsql.Raw(fmt.Sprintf("%s(`%s`.`%s`, `excluded`.`%s`)", function, table, col, col))
+}
+
+// Cause is the SQLite error under ent's constraint wrapper; stored and shown messages carry that text.
+func Cause(err error) error {
+	var m *maindb.ConstraintError
+	var p *platformdb.ConstraintError
+	switch {
+	case errors.As(err, &m):
+		return m.Unwrap()
+	case errors.As(err, &p):
+		return p.Unwrap()
+	}
+	return err
 }
 
 // Inserted tells whether a Create with OnConflict DoNothing stored the row: ent reports a skipped

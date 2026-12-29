@@ -15,6 +15,7 @@ import (
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/backup"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/mwpkg"
 	"github.com/lazygophers/aidog/internal/platform"
@@ -199,21 +200,13 @@ func detectConflicts(d *db.DB, p *payload) ([]ConflictItem, error) {
 			add(scopeGroup, key, "已存在同密钥分组「"+name+"」", "导入将覆盖分组「"+name+"」配置")
 		}
 	}
-	rows, err := d.Main.Read.Query("SELECT scope, key FROM setting WHERE deleted_at = 0")
+	rows, err := d.Main.Reader.Setting.Query().Where(setting.DeletedAt(0)).Select(setting.FieldScope, setting.FieldKey).All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	settings := map[string]bool{}
-	for rows.Next() {
-		var s, k string
-		if err := rows.Scan(&s, &k); err != nil {
-			return nil, err
-		}
-		settings[s+":"+k] = true
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	for _, r := range rows {
+		settings[r.Scope+":"+r.Key] = true
 	}
 	for _, s := range p.Setting {
 		if ck := s[0] + ":" + s[1]; !internalSetting(s[0], s[1]) && settings[ck] {
@@ -271,7 +264,7 @@ func ImportPlatforms(d *db.DB, source string, platforms []any, decisions []Decis
 	var before map[int64]bool
 	if group != "" {
 		var err error
-		if before, err = ids(d.Platform.Write); err != nil {
+		if before, err = ids(d.Platform.Writer.Platform); err != nil {
 			return Report{}, fmt.Errorf("snapshot platform ids: %w", err)
 		}
 	}

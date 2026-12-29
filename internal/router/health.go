@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
+	phs "github.com/lazygophers/aidog/internal/db/ent/platformdb/platformhealthstate"
 	"github.com/lazygophers/aidog/internal/tokenizer"
 )
 
@@ -94,13 +95,11 @@ func NewState(d *db.DB) *State {
 }
 
 func (s *State) restore() {
-	rows, err := s.d.Platform.Read.Query(`SELECT platform_id, breaker_until_ms, quota_cooldown_until_ms, quota_verdict_until_ms,
-		auth_cooldown_until_ms, balance_cooldown_until_ms, last_connect_fail_ms, breaker_fails, breaker_last_fail_ms FROM platform_health_state`)
+	rows, err := s.d.Platform.Reader.PlatformHealthState.Query().All(db.Bg)
 	if err != nil {
 		slog.Warn("restore platform_health_state", "error", err)
 		return
 	}
-	defer rows.Close()
 	now := s.Now()
 	future := func(v int64) int64 {
 		if v > now {
@@ -108,12 +107,10 @@ func (s *State) restore() {
 		}
 		return 0
 	}
-	for rows.Next() {
-		var id, until, quota, verdict, auth, balance, connect, fails, last int64
-		if err := rows.Scan(&id, &until, &quota, &verdict, &auth, &balance, &connect, &fails, &last); err != nil {
-			slog.Warn("restore platform_health_state", "error", err)
-			return
-		}
+	for _, r := range rows {
+		id, until, quota, verdict := r.ID, r.BreakerUntilMs, r.QuotaCooldownUntilMs, r.QuotaVerdictUntilMs
+		auth, balance, connect := r.AuthCooldownUntilMs, r.BalanceCooldownUntilMs, r.LastConnectFailMs
+		fails, last := r.BreakerFails, r.BreakerLastFailMs
 		h := health{quotaUntil: future(quota), verdictUntil: future(verdict), authUntil: future(auth), balanceUntil: future(balance)}
 		if fails > 0 && last > 0 && now-last <= breakerResetMs {
 			h.breakerFails, h.breakerLastFail, h.breakerHint = fails, last, future(until)
@@ -143,11 +140,11 @@ func (s *State) persist(id int64) {
 	if h.breakerHint > 0 {
 		state = "open"
 	}
-	if _, err := s.d.Platform.Write.Exec(`INSERT OR REPLACE INTO platform_health_state (platform_id, breaker_state, breaker_until_ms,
-		quota_cooldown_until_ms, quota_verdict_until_ms, auth_cooldown_until_ms, balance_cooldown_until_ms, last_connect_fail_ms,
-		updated_at, breaker_fails, breaker_last_fail_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, state, h.breakerHint, h.quotaUntil, h.verdictUntil, h.authUntil, h.balanceUntil, h.lastConnectFail,
-		s.Now(), h.breakerFails, h.breakerLastFail); err != nil {
+	if err := s.d.Platform.Writer.PlatformHealthState.Create().SetID(id).SetBreakerState(state).SetBreakerUntilMs(h.breakerHint).
+		SetQuotaCooldownUntilMs(h.quotaUntil).SetQuotaVerdictUntilMs(h.verdictUntil).SetAuthCooldownUntilMs(h.authUntil).
+		SetBalanceCooldownUntilMs(h.balanceUntil).SetLastConnectFailMs(h.lastConnectFail).SetUpdatedAt(s.Now()).
+		SetBreakerFails(h.breakerFails).SetBreakerLastFailMs(h.breakerLastFail).
+		OnConflictColumns(phs.FieldID).UpdateNewValues().Exec(db.Bg); err != nil {
 		slog.Warn("persist platform_health_state", "error", err)
 	}
 }

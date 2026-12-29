@@ -9,8 +9,13 @@ import (
 	"strconv"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
+	mr "github.com/lazygophers/aidog/internal/db/ent/maindb/middlewarerule"
+	pm "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginmiddlewarerule"
+	pk "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginpackage"
 	"github.com/lazygophers/aidog/internal/router"
 	"github.com/lazygophers/aidog/internal/rustre"
 )
@@ -166,22 +171,25 @@ func Load(d *db.DB) *Engine {
 	return e
 }
 
+// OfEnabledPackage keeps the rules no disabled plugin package owns.
+func OfEnabledPackage(s *sql.Selector) {
+	t, p := sql.Table(pm.Table).As("pm"), sql.Table(pk.Table).As("p")
+	s.Where(sql.NotExists(sql.Select(t.C(pm.FieldID)).From(t).Join(p).On(p.C(pk.FieldID), t.C(pm.FieldPackageID)).
+		Where(sql.And(sql.ColumnsEQ(t.C(pm.FieldMiddlewareRuleID), s.C(mr.FieldID)), sql.EQ(p.C(pk.FieldEnabled), false)))))
+}
+
 func readRules(d *db.DB) (out []*rule, ok bool) {
-	rows, err := d.Main.Read.Query(`SELECT id, name, description, conditions, actions, applies_to FROM middleware_rule
-		WHERE enabled = 1 AND failed = 0 AND NOT EXISTS (SELECT 1 FROM plugin_middleware_rule pm JOIN plugin_package p ON p.id = pm.package_id
-			WHERE pm.middleware_rule_id = middleware_rule.id AND p.enabled = 0)
-		ORDER BY priority ASC, id ASC`)
+	rows, err := d.Main.Reader.MiddlewareRule.Query().Where(mr.Enabled(true), mr.Failed(false), OfEnabledPackage).
+		Order(mr.ByPriority(), mr.ByID()).
+		Select(mr.FieldName, mr.FieldDescription, mr.FieldConditions, mr.FieldActions, mr.FieldAppliesTo).All(db.Bg)
 	if err != nil {
 		slog.Warn("middleware: load rules", "error", err)
 		return nil, false
 	}
-	defer rows.Close()
-	for rows.Next() {
+	for _, row := range rows {
 		r := &rule{}
-		var conditions, actions, applies string
-		if rows.Scan(&r.id, &r.name, &r.description, &conditions, &actions, &applies) != nil {
-			continue
-		}
+		r.id, r.name, r.description = row.ID, row.Name, row.Description
+		conditions, actions, applies := row.Conditions, row.Actions, row.AppliesTo
 		if json.Unmarshal([]byte(conditions), &r.conditions) != nil || r.conditions == nil || !r.conditions.valid() {
 			slog.Warn("middleware: unreadable conditions, rule skipped", "rule", r.id)
 			continue
@@ -193,7 +201,7 @@ func readRules(d *db.DB) (out []*rule, ok bool) {
 		r.conditions.compile()
 		out = append(out, r)
 	}
-	return out, rows.Err() == nil
+	return out, true
 }
 
 // Only is an engine over the listed rules that stores nothing (the "try" command).

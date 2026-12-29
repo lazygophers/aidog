@@ -15,6 +15,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -148,7 +149,7 @@ func restoreKey(d *db.DB, path, key, backup string) func() error {
 }
 
 func deleteSetting(d *db.DB, scope, key string) error {
-	_, err := d.Main.Write.Exec("UPDATE setting SET deleted_at = ?1 WHERE scope = ?2 AND key = ?3", nowMs(), scope, key)
+	_, err := d.Main.Writer.Setting.Update().Where(setting.Scope(scope), setting.Key(key)).SetDeletedAt(nowMs()).Save(db.Bg)
 	router.InvalidateSettings(d)
 	if err != nil {
 		return fmt.Errorf("delete setting: %w", err)

@@ -16,6 +16,10 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/group"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/groupplatform"
+	platformrow "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/platform"
 )
 
@@ -161,16 +165,13 @@ func collect(d *db.DB) (document, error) {
 	if p.GroupPlatform, err = pairs(d); err != nil {
 		return p, err
 	}
-	rows, err := d.Main.Read.Query("SELECT scope, key, value FROM setting WHERE deleted_at = 0 ORDER BY scope, key")
+	rows, err := d.Main.Reader.Setting.Query().Where(setting.DeletedAt(0)).Order(setting.ByScope(), setting.ByKey()).
+		Select(setting.FieldScope, setting.FieldKey, setting.FieldValue).All(db.Bg)
 	if err != nil {
 		return p, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var s, k, v string
-		if err := rows.Scan(&s, &k, &v); err != nil {
-			return p, err
-		}
+	for _, r := range rows {
+		s, k, v := r.Scope, r.Key, r.Value
 		// Internal rows: restoring them would flip the workbench switches or the upgrade marks.
 		// Scope "ui" is window state (uistate.Scope), so it is kept out.
 		internal := s == "global" && (k == "workbench_enabled" || strings.HasPrefix(k, "workbench_enabled_")) ||
@@ -178,9 +179,6 @@ func collect(d *db.DB) (document, error) {
 		if !internal {
 			p.Setting = append(p.Setting, [3]string{s, k, v})
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return p, err
 	}
 
 	home, err := os.UserHomeDir()
@@ -207,50 +205,37 @@ func collect(d *db.DB) (document, error) {
 
 // pairs are the (group name, platform name) links, sorted.
 func pairs(d *db.DB) ([][2]string, error) {
-	names := func(q string) (map[int64]string, error) {
-		rows, err := d.Platform.Read.Query(q)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		m := map[int64]string{}
-		for rows.Next() {
-			var id int64
-			var name string
-			if err := rows.Scan(&id, &name); err != nil {
-				return nil, err
-			}
-			m[id] = name
-		}
-		return m, rows.Err()
-	}
-	groups, err := names(`SELECT id, name FROM "group"`)
+	// Soft-deleted groups and platforms still name their live links.
+	groups, platforms := map[int64]string{}, map[int64]string{}
+	gs, err := d.Platform.Reader.Group.Query().Select(group.FieldName).All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	platforms, err := names("SELECT id, name FROM platform")
+	for _, g := range gs {
+		groups[g.ID] = g.Name
+	}
+	ps, err := d.Platform.Reader.Platform.Query().Select(platformrow.FieldName).All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.Platform.Read.Query("SELECT group_id, platform_id FROM group_platform WHERE deleted_at = 0")
+	for _, p := range ps {
+		platforms[p.ID] = p.Name
+	}
+	links, err := d.Platform.Reader.GroupPlatform.Query().Where(groupplatform.DeletedAt(0)).
+		Select(groupplatform.FieldGroupID, groupplatform.FieldPlatformID).All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := [][2]string{}
-	for rows.Next() {
-		var g, p int64
-		if err := rows.Scan(&g, &p); err != nil {
-			return nil, err
-		}
-		gn, ok1 := groups[g]
-		pn, ok2 := platforms[p]
+	for _, l := range links {
+		gn, ok1 := groups[l.GroupID]
+		pn, ok2 := platforms[l.PlatformID]
 		if ok1 && ok2 {
 			out = append(out, [2]string{gn, pn})
 		}
 	}
 	slices.SortFunc(out, func(a, b [2]string) int { return slices.Compare(a[:], b[:]) })
-	return out, rows.Err()
+	return out, nil
 }
 
 // skills are the globally installed skills of ~/.agents/.skill-lock.json and the agents that

@@ -9,7 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/sessionnamecache"
 	"github.com/lazygophers/aidog/internal/logquery"
 )
 
@@ -49,7 +52,10 @@ func sessionName(d *db.DB, vars map[string]string) string {
 		Offset int    `json:"offset"`
 	}
 	var raw string
-	_ = d.Main.Read.QueryRow("SELECT value FROM session_name_cache WHERE client = 'claude_code' AND session_id = ?", sid).Scan(&raw)
+	if c, err := d.Main.Reader.SessionNameCache.Query().Where(sessionnamecache.Client("claude_code"), sessionnamecache.SessionID(sid)).
+		Select(sessionnamecache.FieldValue).First(db.Bg); err == nil {
+		raw = c.Value
+	}
 	_ = json.Unmarshal([]byte(raw), &cached)
 	// shortcut: rereads the whole transcript instead of resuming at the offset; resume when
 	// long transcripts make notifications slow.
@@ -87,8 +93,16 @@ func sessionName(d *db.DB, vars map[string]string) string {
 }
 
 func cacheName(d *db.DB, client, sid string, value []byte) {
-	_, err := d.Main.Write.Exec(`INSERT INTO session_name_cache (client, session_id, value, updated_at) VALUES (?, ?, ?, ?)
-		ON CONFLICT(client, session_id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-		WHERE value <> excluded.value`, client, sid, string(value), time.Now().Unix())
+	// An unchanged value writes nothing, which ent reports as a row not inserted.
+	err := d.Main.Writer.SessionNameCache.Create().SetClient(client).SetSessionID(sid).SetValue(string(value)).SetUpdatedAt(time.Now().Unix()).
+		OnConflict(sql.ConflictColumns(sessionnamecache.FieldClient, sessionnamecache.FieldSessionID),
+			// Written as text: Ident would qualify both names with the table.
+			sql.UpdateWhere(sql.P(func(b *sql.Builder) {
+				b.WriteString("`" + sessionnamecache.FieldValue + "` <> `excluded`.`" + sessionnamecache.FieldValue + "`")
+			})),
+			sql.ResolveWith(func(u *sql.UpdateSet) {
+				u.SetExcluded(sessionnamecache.FieldValue).SetExcluded(sessionnamecache.FieldUpdatedAt)
+			})).Exec(db.Bg)
+	_, err = db.Inserted(err)
 	warn("session_name: write cache", err)
 }

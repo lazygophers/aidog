@@ -3,7 +3,6 @@ package platform
 // Groups and their members, and the group commands.
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,11 +11,15 @@ import (
 	"strconv"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
+	gt "github.com/lazygophers/aidog/internal/db/ent/platformdb/group"
+	gpt "github.com/lazygophers/aidog/internal/db/ent/platformdb/groupplatform"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
-
-const groupColumns = "id, name, routing_mode, auto_from_platform, created_at, updated_at, request_timeout_secs, connect_timeout_secs, source_protocol, model_mappings, sort_order, max_retries, group_key, is_default, extra, purpose"
 
 func warn(what string, id uint64, err error) {
 	if err != nil {
@@ -24,38 +27,36 @@ func warn(what string, id uint64, err error) {
 	}
 }
 
-func queryGroups(d *db.DB, tail string, a ...any) ([]Group, error) {
-	rows, err := d.Platform.Read.Query(`SELECT `+groupColumns+` FROM "group" WHERE `+tail, a...)
+func liveGroups(d *db.DB) *platformdb.GroupQuery {
+	return d.Platform.Reader.Group.Query().Where(gt.DeletedAt(0))
+}
+
+func queryGroups(q *platformdb.GroupQuery) ([]Group, error) {
+	rows, err := q.All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []Group{}
-	for rows.Next() {
-		var g Group
-		var mode, mappings string
-		var isDefault int64
-		var extra, purpose sql.NullString
-		if err := rows.Scan(&g.ID, &g.Name, &mode, &g.AutoFromPlatform, &g.CreatedAt, &g.UpdatedAt, &g.RequestTimeoutSecs,
-			&g.ConnectTimeoutSecs, &g.SourceProtocol, &mappings, &g.SortOrder, &g.MaxRetries, &g.GroupKey, &isDefault, &extra, &purpose); err != nil {
-			return nil, err
-		}
-		g.RoutingMode = stored[RoutingMode](mode)
-		g.ModelMappings = orEmpty(stored[[]ModelMapping](mappings))
-		g.IsDefault, g.Extra, g.Purpose = isDefault != 0, extra.String, purpose.String
+	for _, r := range rows {
+		g := Group{ID: uint64(r.ID), Name: r.Name, AutoFromPlatform: r.AutoFromPlatform, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			RequestTimeoutSecs: uint64(r.RequestTimeoutSecs), ConnectTimeoutSecs: uint64(r.ConnectTimeoutSecs),
+			SourceProtocol: r.SourceProtocol, SortOrder: r.SortOrder, MaxRetries: uint32(r.MaxRetries), GroupKey: r.GroupKey,
+			IsDefault: r.IsDefault, Extra: r.Extra, Purpose: r.Purpose}
+		g.RoutingMode = stored[RoutingMode](r.RoutingMode)
+		g.ModelMappings = orEmpty(stored[[]ModelMapping](r.ModelMappings))
 		out = append(out, g)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // ListGroups is every group in display order.
 func ListGroups(d *db.DB) ([]Group, error) {
-	return queryGroups(d, "deleted_at = 0 ORDER BY sort_order, created_at")
+	return queryGroups(liveGroups(d).Order(gt.BySortOrder(), gt.ByCreatedAt()))
 }
 
 // GetGroup is the group, nil when there is none.
 func GetGroup(d *db.DB, id uint64) (*Group, error) {
-	gs, err := queryGroups(d, "id = ? AND deleted_at = 0", id)
+	gs, err := queryGroups(liveGroups(d).Where(gt.ID(int64(id))))
 	if err != nil || len(gs) == 0 {
 		return nil, err
 	}
@@ -101,17 +102,14 @@ func createGroup(d *db.DB, in CreateGroup) (Group, error) {
 	if g.GroupKey == "" {
 		g.GroupKey = "gk_" + uuidHex()
 	}
-	res, err := d.Platform.Write.Exec(`INSERT INTO "group" (name, group_key, routing_mode, auto_from_platform, created_at, updated_at, request_timeout_secs, connect_timeout_secs, source_protocol, model_mappings, max_retries) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-		g.Name, g.GroupKey, string(marshal(g.RoutingMode)), g.AutoFromPlatform, ts, ts, g.RequestTimeoutSecs, g.ConnectTimeoutSecs,
-		g.SourceProtocol, string(marshal(g.ModelMappings)), g.MaxRetries)
+	row, err := d.Platform.Writer.Group.Create().SetName(g.Name).SetGroupKey(g.GroupKey).SetRoutingMode(string(marshal(g.RoutingMode))).
+		SetAutoFromPlatform(g.AutoFromPlatform).SetCreatedAt(ts).SetUpdatedAt(ts).SetRequestTimeoutSecs(int64(g.RequestTimeoutSecs)).
+		SetConnectTimeoutSecs(int64(g.ConnectTimeoutSecs)).SetSourceProtocol(g.SourceProtocol).
+		SetModelMappings(string(marshal(g.ModelMappings))).SetMaxRetries(int64(g.MaxRetries)).Save(db.Bg)
 	if err != nil {
 		return Group{}, dbError("create group", err)
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Group{}, dbError("create group", err)
-	}
-	g.ID = uint64(id)
+	g.ID = uint64(row.ID)
 	router.InvalidateGroups(d)
 	return g, nil
 }
@@ -150,22 +148,25 @@ func ApplyGroupUpdate(d *db.DB, in UpdateGroup) (Group, error) {
 		g.MaxRetries = *in.MaxRetries
 	}
 	g.ModelMappings, g.UpdatedAt = orEmpty(in.ModelMappings), nowMs()
-	if _, err := d.Platform.Write.Exec(`UPDATE "group" SET name=?, routing_mode=?, updated_at=?, request_timeout_secs=?, connect_timeout_secs=?, source_protocol=?, model_mappings=?, max_retries=? WHERE id=?`,
-		g.Name, string(marshal(g.RoutingMode)), g.UpdatedAt, g.RequestTimeoutSecs, g.ConnectTimeoutSecs, g.SourceProtocol,
-		string(marshal(g.ModelMappings)), g.MaxRetries, g.ID); err != nil {
+	u := d.Platform.Writer.Group.Update().Where(gt.ID(int64(g.ID))).SetName(g.Name).SetRoutingMode(string(marshal(g.RoutingMode))).
+		SetUpdatedAt(g.UpdatedAt).SetRequestTimeoutSecs(int64(g.RequestTimeoutSecs)).SetConnectTimeoutSecs(int64(g.ConnectTimeoutSecs)).
+		SetSourceProtocol(g.SourceProtocol).SetModelMappings(string(marshal(g.ModelMappings))).SetMaxRetries(int64(g.MaxRetries))
+	if _, err := u.Save(db.Bg); err != nil {
 		return Group{}, dbError("update group", err)
 	}
 	router.InvalidateGroups(d)
 	return g, nil
 }
 
-// writeGroups runs one statement and drops the group caches.
-func writeGroups(d *db.DB, what, q string, a ...any) error {
-	if _, err := d.Platform.Write.Exec(q, a...); err != nil {
-		return dbError(what, err)
+// wrote reports the result of one write and drops the group caches.
+func wrote(d *db.DB, what string) func(int, error) error {
+	return func(_ int, err error) error {
+		if err != nil {
+			return dbError(what, err)
+		}
+		router.InvalidateGroups(d)
+		return nil
 	}
-	router.InvalidateGroups(d)
-	return nil
 }
 
 // DeleteGroup soft-deletes an existing group.
@@ -177,38 +178,53 @@ func DeleteGroup(d *db.DB, id uint64) error {
 	if g == nil {
 		return errors.New("group not found")
 	}
-	return writeGroups(d, "delete group", `UPDATE "group" SET deleted_at = ? WHERE id = ?`, nowMs(), id)
+	return wrote(d, "delete group")(d.Platform.Writer.Group.Update().Where(gt.ID(int64(id))).SetDeletedAt(nowMs()).Save(db.Bg))
 }
 
 // SetDefaultGroup marks one group, or none, as the default.
 func SetDefaultGroup(d *db.DB, id *uint64) error {
 	ts := nowMs()
-	if id == nil {
-		return writeGroups(d, "set default group", `UPDATE "group" SET is_default = 0, updated_at = ? WHERE is_default = 1 AND deleted_at = 0`, ts)
-	}
-	return writeGroups(d, "set default group", `UPDATE "group" SET is_default = CASE WHEN id = ?1 THEN 1 ELSE 0 END, updated_at = CASE WHEN id = ?1 OR is_default = 1 THEN ?2 ELSE updated_at END WHERE deleted_at = 0`, *id, ts)
+	err := inTx(d, func(tx *platformdb.Tx) error {
+		old := tx.Group.Update().Where(gt.IsDefault(true), gt.DeletedAt(0))
+		if id != nil {
+			old.Where(gt.IDNEQ(int64(*id)))
+		}
+		if _, err := old.SetIsDefault(false).SetUpdatedAt(ts).Save(db.Bg); err != nil || id == nil {
+			return err
+		}
+		_, err := tx.Group.Update().Where(gt.ID(int64(*id)), gt.DeletedAt(0)).SetIsDefault(true).SetUpdatedAt(ts).Save(db.Bg)
+		return err
+	})
+	return wrote(d, "set default group")(0, err)
 }
 
 // SetPurpose stores the group's purpose tag.
 func SetPurpose(d *db.DB, id uint64, purpose string) error {
-	return writeGroups(d, "set group purpose", `UPDATE "group" SET purpose = ?, updated_at = ? WHERE id = ? AND deleted_at = 0`, purpose, nowMs(), id)
+	return wrote(d, "set group purpose")(d.Platform.Writer.Group.Update().Where(gt.ID(int64(id)), gt.DeletedAt(0)).
+		SetPurpose(purpose).SetUpdatedAt(nowMs()).Save(db.Bg))
 }
 
 // ReorderGroups stores the group order.
 func ReorderGroups(d *db.DB, ids []uint64) error {
 	for i, id := range ids {
-		if err := writeGroups(d, "reorder group", `UPDATE "group" SET sort_order = ?, updated_at = ? WHERE id = ?`, i+1, nowMs(), id); err != nil {
+		if err := wrote(d, "reorder group")(d.Platform.Writer.Group.Update().Where(gt.ID(int64(id))).
+			SetSortOrder(int64(i + 1)).SetUpdatedAt(nowMs()).Save(db.Bg)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// member updates the live membership of platform in group.
+func member(d *db.DB, group, platform uint64) *platformdb.GroupPlatformUpdate {
+	return d.Platform.Writer.GroupPlatform.Update().Where(gpt.GroupID(int64(group)), gpt.PlatformID(int64(platform)), gpt.DeletedAt(0))
+}
+
 // ReorderMembers stores the platform order inside a group.
 func ReorderMembers(d *db.DB, group uint64, ids []uint64) error {
 	ts := nowMs()
 	for i, id := range ids {
-		if err := writeGroups(d, "reorder group platforms", "UPDATE group_platform SET priority = ?, updated_at = ? WHERE group_id = ? AND platform_id = ? AND deleted_at = 0", i+1, ts, group, id); err != nil {
+		if err := wrote(d, "reorder group platforms")(member(d, group, id).SetPriority(int64(i + 1)).SetUpdatedAt(ts).Save(db.Bg)); err != nil {
 			return err
 		}
 	}
@@ -219,26 +235,41 @@ func clampLevel(v int32) int32 { return min(max(v, 1), 10) }
 
 // SetLevelPriority sets a member's priority level.
 func SetLevelPriority(d *db.DB, group, platform uint64, level int32) error {
-	return writeGroups(d, "set group platform level_priority", "UPDATE group_platform SET level_priority = ?, updated_at = ? WHERE group_id = ? AND platform_id = ? AND deleted_at = 0",
-		clampLevel(level), nowMs(), group, platform)
+	return wrote(d, "set group platform level_priority")(member(d, group, platform).
+		SetLevelPriority(int64(clampLevel(level))).SetUpdatedAt(nowMs()).Save(db.Bg))
+}
+
+// addMember creates a membership with weight 1.
+func addMember(tx *platformdb.Tx, group, platform uint64, priority int64) error {
+	ts := nowMs()
+	return tx.GroupPlatform.Create().SetGroupID(int64(group)).SetPlatformID(int64(platform)).SetPriority(priority).SetWeight(1).
+		SetCreatedAt(ts).SetUpdatedAt(ts).Exec(db.Bg)
+}
+
+func dropMember(tx *platformdb.Tx, group, platform uint64) error {
+	_, err := tx.GroupPlatform.Delete().Where(gpt.GroupID(int64(group)), gpt.PlatformID(int64(platform))).Exec(db.Bg)
+	return err
 }
 
 // MoveMember moves a platform to the end of another group.
 func MoveMember(d *db.DB, platform, from, to uint64) error {
-	err := inTx(d, func(tx *sql.Tx) error {
-		if _, err := tx.Exec("DELETE FROM group_platform WHERE group_id = ? AND platform_id = ? AND deleted_at = 0", from, platform); err != nil {
+	err := inTx(d, func(tx *platformdb.Tx) error {
+		if _, err := tx.GroupPlatform.Delete().Where(gpt.GroupID(int64(from)), gpt.PlatformID(int64(platform)), gpt.DeletedAt(0)).Exec(db.Bg); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("DELETE FROM group_platform WHERE group_id = ? AND platform_id = ?", to, platform); err != nil {
+		if err := dropMember(tx, to, platform); err != nil {
 			return err
 		}
-		var last int64
-		if err := tx.QueryRow("SELECT COALESCE(MAX(priority), 0) FROM group_platform WHERE group_id = ? AND deleted_at = 0", to).Scan(&last); err != nil {
+		var last []struct {
+			Priority int64 `sql:"priority"`
+		}
+		err := tx.GroupPlatform.Query().Where(gpt.GroupID(int64(to)), gpt.DeletedAt(0)).Modify(func(s *sql.Selector) {
+			s.SelectExpr(sql.Raw("COALESCE(MAX(" + s.C(gpt.FieldPriority) + "), 0) AS `priority`"))
+		}).Scan(db.Bg, &last)
+		if err != nil {
 			return err
 		}
-		ts := nowMs()
-		_, err := tx.Exec("INSERT INTO group_platform (group_id, platform_id, priority, weight, created_at, updated_at) VALUES (?,?,?,1,?,?)", to, platform, last+1, ts, ts)
-		return err
+		return addMember(tx, to, platform, last[0].Priority+1)
 	})
 	if err != nil {
 		return dbError("move group platform", err)
@@ -250,8 +281,8 @@ func MoveMember(d *db.DB, platform, from, to uint64) error {
 // SetPlatforms replaces a group's members.
 func SetPlatforms(d *db.DB, in SetGroupPlatforms) error {
 	ts := nowMs()
-	err := inTx(d, func(tx *sql.Tx) error {
-		if _, err := tx.Exec("DELETE FROM group_platform WHERE group_id = ?", in.GroupID); err != nil {
+	err := inTx(d, func(tx *platformdb.Tx) error {
+		if _, err := tx.GroupPlatform.Delete().Where(gpt.GroupID(int64(in.GroupID))).Exec(db.Bg); err != nil {
 			return err
 		}
 		for _, p := range in.Platforms {
@@ -265,8 +296,9 @@ func SetPlatforms(d *db.DB, in SetGroupPlatforms) error {
 			if p.LevelPriority != nil {
 				level = *p.LevelPriority
 			}
-			if _, err := tx.Exec("INSERT INTO group_platform (group_id, platform_id, priority, weight, level_priority, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
-				in.GroupID, p.PlatformID, priority, weight, clampLevel(level), ts, ts); err != nil {
+			if err := tx.GroupPlatform.Create().SetGroupID(int64(in.GroupID)).SetPlatformID(int64(p.PlatformID)).
+				SetPriority(int64(priority)).SetWeight(int64(weight)).SetLevelPriority(int64(clampLevel(level))).
+				SetCreatedAt(ts).SetUpdatedAt(ts).Exec(db.Bg); err != nil {
 				return err
 			}
 		}
@@ -281,28 +313,22 @@ func SetPlatforms(d *db.DB, in SetGroupPlatforms) error {
 
 // Members are a group's platforms in priority order.
 func Members(d *db.DB, group uint64) ([]Member, error) {
-	ps, err := queryPlatforms(d, "deleted_at = 0 AND id IN (SELECT platform_id FROM group_platform WHERE group_id = ? AND deleted_at = 0)", group)
+	ps, err := queryPlatforms(d, live(d, memberOf(group)))
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.Platform.Read.Query("SELECT platform_id, priority, weight, level_priority FROM group_platform WHERE group_id = ? AND deleted_at = 0 ORDER BY priority", group)
+	rows, err := d.Platform.Reader.GroupPlatform.Query().Where(gpt.GroupID(int64(group)), gpt.DeletedAt(0)).Order(gpt.ByPriority()).All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []Member{}
-	for rows.Next() {
-		var id uint64
-		var m Member
-		if err := rows.Scan(&id, &m.Priority, &m.Weight, &m.LevelPriority); err != nil {
-			return nil, err
-		}
+	for _, r := range rows {
+		id := uint64(r.PlatformID)
 		if i := slices.IndexFunc(ps, func(p Platform) bool { return p.ID == id }); i >= 0 {
-			m.Platform, m.LevelPriority = ps[i], clampLevel(m.LevelPriority)
-			out = append(out, m)
+			out = append(out, Member{Platform: ps[i], Priority: int32(r.Priority), Weight: int32(r.Weight), LevelPriority: clampLevel(int32(r.LevelPriority))})
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func detail(d *db.DB, g Group) (Detail, error) {
@@ -386,24 +412,27 @@ func EnsureAutoGroup(d *db.DB, id uint64) error {
 
 // syncManualGroups makes the platform's hand-made groups exactly target; auto groups are left.
 func syncManualGroups(d *db.DB, platform uint64, target []uint64) error {
-	rows, err := d.Platform.Read.Query(`SELECT g.id, g.auto_from_platform FROM group_platform gp JOIN "group" g ON g.id = gp.group_id WHERE gp.platform_id = ? AND gp.deleted_at = 0 AND g.deleted_at = 0`, platform)
+	var rows []struct {
+		ID   uint64 `sql:"id"`
+		Auto string `sql:"auto_from_platform"`
+	}
+	err := d.Platform.Reader.GroupPlatform.Query().Where(gpt.PlatformID(int64(platform)), gpt.DeletedAt(0)).Modify(func(s *sql.Selector) {
+		g := sql.Table(gt.Table)
+		s.Join(g).On(s.C(gpt.FieldGroupID), g.C(gt.FieldID))
+		s.Where(sql.EQ(g.C(gt.FieldDeletedAt), 0))
+		s.Select(g.C(gt.FieldID), g.C(gt.FieldAutoFromPlatform))
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return fmt.Errorf("sync_platform_manual_groups: list current: %w", err)
 	}
 	current := map[uint64]string{}
-	for rows.Next() {
-		var id uint64
-		var auto string
-		if err := rows.Scan(&id, &auto); err != nil {
-			rows.Close()
-			return err
-		}
-		current[id] = auto
+	for _, r := range rows {
+		current[r.ID] = r.Auto
 	}
-	rows.Close()
 	for id, auto := range current {
 		if auto == "" && !slices.Contains(target, id) {
-			if err := writeGroups(d, fmt.Sprintf("sync_platform_manual_groups: remove from group %d", id), "DELETE FROM group_platform WHERE group_id = ? AND platform_id = ?", id, platform); err != nil {
+			if err := wrote(d, fmt.Sprintf("sync_platform_manual_groups: remove from group %d", id))(d.Platform.Writer.GroupPlatform.Delete().
+				Where(gpt.GroupID(int64(id)), gpt.PlatformID(int64(platform))).Exec(db.Bg)); err != nil {
 				return err
 			}
 		}
@@ -489,26 +518,24 @@ func BatchMoveGroup(d *db.DB, ids []uint64, target uint64, mode string) (BatchRe
 	}
 	for _, id := range ids {
 		if !move {
-			var n int
-			if err := d.Platform.Read.QueryRow("SELECT COUNT(*) FROM group_platform WHERE group_id = ? AND platform_id = ? AND deleted_at = 0", target, id).Scan(&n); err != nil {
+			n, err := d.Platform.Reader.GroupPlatform.Query().Where(gpt.GroupID(int64(target)), gpt.PlatformID(int64(id)), gpt.DeletedAt(0)).Count(db.Bg)
+			if err != nil {
 				return BatchReport{}, err
 			}
 			if n > 0 {
 				continue
 			}
 		}
-		err := inTx(d, func(tx *sql.Tx) error {
+		err := inTx(d, func(tx *platformdb.Tx) error {
 			if move {
-				if _, err := tx.Exec("DELETE FROM group_platform WHERE platform_id = ? AND deleted_at = 0", id); err != nil {
+				if _, err := tx.GroupPlatform.Delete().Where(gpt.PlatformID(int64(id)), gpt.DeletedAt(0)).Exec(db.Bg); err != nil {
 					return err
 				}
 			}
-			if _, err := tx.Exec("DELETE FROM group_platform WHERE group_id = ? AND platform_id = ?", target, id); err != nil {
+			if err := dropMember(tx, target, id); err != nil {
 				return err
 			}
-			ts := nowMs()
-			_, err := tx.Exec("INSERT INTO group_platform (group_id, platform_id, priority, weight, created_at, updated_at) VALUES (?,?,0,1,?,?)", target, id, ts, ts)
-			return err
+			return addMember(tx, target, id, 0)
 		})
 		if err != nil {
 			verb := "add"
@@ -527,13 +554,20 @@ func SetUIExtra(d *db.DB, table string, id uint64, key string, value any) error 
 	if table != "platform" && table != "group" {
 		return fmt.Errorf(`update_extra_key: unsupported table '%s' (allowed: ["platform", "group"])`, table)
 	}
-	var raw string
-	if err := d.Platform.Write.QueryRow(`SELECT extra FROM "`+table+`" WHERE id = ?`, id).Scan(&raw); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			err = errors.New("Query returned no rows")
-		}
+	var raws []string
+	var err error
+	if table == "platform" {
+		raws, err = d.Platform.Writer.Platform.Query().Where(pt.ID(int64(id))).Select(pt.FieldExtra).Strings(db.Bg)
+	} else {
+		raws, err = d.Platform.Writer.Group.Query().Where(gt.ID(int64(id))).Select(gt.FieldExtra).Strings(db.Bg)
+	}
+	if err == nil && len(raws) == 0 {
+		err = errors.New("Query returned no rows")
+	}
+	if err != nil {
 		return dbError("update_extra_key", err)
 	}
+	raw := raws[0]
 	o := &object{m: map[string]json.RawMessage{}}
 	if strings.TrimSpace(raw) != "" {
 		if !json.Valid([]byte(raw)) {
@@ -547,5 +581,8 @@ func SetUIExtra(d *db.DB, table string, id uint64, key string, value any) error 
 		}
 	}
 	o.set(key, marshal(value))
-	return writeGroups(d, "update_extra_key", `UPDATE "`+table+`" SET extra = ? WHERE id = ?`, o.String(), id)
+	if table == "platform" {
+		return wrote(d, "update_extra_key")(d.Platform.Writer.Platform.Update().Where(pt.ID(int64(id))).SetExtra(o.String()).Save(db.Bg))
+	}
+	return wrote(d, "update_extra_key")(d.Platform.Writer.Group.Update().Where(gt.ID(int64(id))).SetExtra(o.String()).Save(db.Bg))
 }

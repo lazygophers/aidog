@@ -2,7 +2,6 @@ package rest
 
 import (
 	"cmp"
-	"database/sql"
 	"encoding/json"
 	"log/slog"
 	"maps"
@@ -10,8 +9,16 @@ import (
 	"strconv"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/modelentry"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/pluginentry"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/pluginpackage"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/predicate"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/platform"
 )
@@ -81,40 +88,40 @@ func normalizedPrice(raw string) string {
 	return after
 }
 
-// entries are the live model_entry rows, ordered by platform and model (where is appended).
-func entries(d *db.DB, where string, args ...any) ([]ModelEntry, error) {
-	rows, err := d.Main.Read.Query("SELECT platform_code, model_id, canonical_model, family, version, predecessor, capabilities, builtin_tools_excluded, max_input_tokens, max_output_tokens, context_window, official, price_data, updated_at, display_name FROM model_entry WHERE deleted_at = 0"+where, args...)
+// liveEntries selects the live model_entry rows.
+func liveEntries(d *db.DB, where ...predicate.ModelEntry) *maindb.ModelEntryQuery {
+	return d.Main.Reader.ModelEntry.Query().Where(modelentry.DeletedAt(0)).Where(where...)
+}
+
+var byModel = []modelentry.OrderOption{modelentry.ByPlatformCode(), modelentry.ByModelID()}
+
+// entries reads the rows of q.
+func entries(q *maindb.ModelEntryQuery) ([]ModelEntry, error) {
+	rows, err := q.All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []ModelEntry{}
-	for rows.Next() {
-		var e ModelEntry
-		var caps, excluded string
-		var official int64
-		if err := rows.Scan(&e.PlatformCode, &e.ModelID, &e.CanonicalModel, &e.Family, &e.Version, &e.Predecessor, &caps, &excluded,
-			&e.MaxInputTokens, &e.MaxOutputTokens, &e.ContextWindow, &official, &e.PriceData, &e.UpdatedAt, &e.DisplayName); err != nil {
-			return nil, err
-		}
-		e.CanonicalModel, e.Predecessor = strings.ToLower(e.CanonicalModel), strings.ToLower(e.Predecessor)
-		e.Capabilities, e.BuiltinToolsExcluded = strs(caps), strs(excluded)
-		e.Official = official != 0
+	for _, r := range rows {
+		e := ModelEntry{PlatformCode: r.PlatformCode, ModelID: r.ModelID, CanonicalModel: strings.ToLower(r.CanonicalModel), Family: r.Family,
+			Version: r.Version, Predecessor: strings.ToLower(r.Predecessor), Capabilities: strs(r.Capabilities),
+			BuiltinToolsExcluded: strs(r.BuiltinToolsExcluded), MaxInputTokens: r.MaxInputTokens, MaxOutputTokens: r.MaxOutputTokens,
+			ContextWindow: r.ContextWindow, Official: r.Official, PriceData: r.PriceData, UpdatedAt: r.UpdatedAt, DisplayName: r.DisplayName}
 		if e.DisplayName = strings.TrimSpace(e.DisplayName); e.DisplayName == "" {
 			e.DisplayName = e.ModelID
 		}
 		e.PriceData = normalizedPrice(e.PriceData)
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // ModelEntries is model_entry_list.
 func ModelEntries(d *db.DB, code *string) ([]ModelEntry, error) {
 	if code != nil {
-		return entries(d, " AND platform_code = ?1 ORDER BY platform_code, model_id", *code)
+		return entries(liveEntries(d, modelentry.PlatformCode(*code)).Order(byModel...))
 	}
-	return entries(d, " ORDER BY platform_code, model_id")
+	return entries(liveEntries(d).Order(byModel...))
 }
 
 func first(es []ModelEntry, err error) (*ModelEntry, error) {
@@ -126,7 +133,7 @@ func first(es []ModelEntry, err error) (*ModelEntry, error) {
 
 // ModelEntryOf is model_entry_get.
 func ModelEntryOf(d *db.DB, code, model string) (*ModelEntry, error) {
-	return first(entries(d, " AND platform_code = ?1 AND model_id = ?2", code, model))
+	return first(entries(liveEntries(d, modelentry.PlatformCode(code), modelentry.ModelID(model))))
 }
 
 // priced returns e with its price document in normal form when that document has a price.
@@ -146,7 +153,8 @@ func priceEntry(d *db.DB, code, model string) (*ModelEntry, error) {
 	}
 	own := original != nil
 	if !own {
-		original, err = first(entries(d, " AND model_id = ?1 ORDER BY official DESC, platform_code LIMIT 1", model))
+		original, err = first(entries(liveEntries(d, modelentry.ModelID(model)).
+			Order(modelentry.ByOfficial(sql.OrderDesc()), modelentry.ByPlatformCode()).Limit(1)))
 		if err != nil {
 			return nil, err
 		}
@@ -166,7 +174,7 @@ func priceEntry(d *db.DB, code, model string) (*ModelEntry, error) {
 		}
 		lookup = rest
 	}
-	all, err := entries(d, " AND model_id = ?1 ORDER BY platform_code, model_id", lookup)
+	all, err := entries(liveEntries(d, modelentry.ModelID(lookup)).Order(byModel...))
 	if err != nil {
 		return nil, err
 	}
@@ -193,46 +201,34 @@ func ModelPrices(d *db.DB, code string, models []string) ([]*ModelEntry, error) 
 
 // disabledCodes are the platform codes of switched off plugin packages.
 func disabledCodes(d *db.DB) (map[string]bool, error) {
-	return codeSet(d, `SELECT DISTINCT e.code FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id
-		WHERE e.kind = 'platform' AND e.code != '' AND p.enabled = 0`)
-}
-
-func codeSet(d *db.DB, query string) (map[string]bool, error) {
-	rows, err := d.Main.Read.Query(query)
+	codes, err := d.Main.Reader.PluginEntry.Query().Where(pluginentry.Kind("platform"), pluginentry.CodeNEQ(""), func(s *sql.Selector) {
+		p := sql.Table(pluginpackage.Table)
+		s.Where(sql.In(s.C(pluginentry.FieldPackageID), sql.Select(p.C(pluginpackage.FieldID)).From(p).Where(sql.EQ(p.C(pluginpackage.FieldEnabled), false))))
+	}).Select(pluginentry.FieldCode).Strings(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := map[string]bool{}
-	for rows.Next() {
-		var c string
-		if err := rows.Scan(&c); err != nil {
-			return nil, err
-		}
+	for _, c := range codes {
 		out[c] = true
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // presets are the live platform_preset rows of enabled packages, by code.
 func presets(d *db.DB, disabled map[string]bool) ([]PlatformPreset, error) {
-	rows, err := d.Main.Read.Query("SELECT code, preset_data, updated_at FROM platform_preset WHERE deleted_at = 0 ORDER BY code")
+	rows, err := d.Main.Reader.PlatformPreset.Query().Where(platformpreset.DeletedAt(0)).Order(platformpreset.ByID()).
+		Select(platformpreset.FieldPresetData, platformpreset.FieldUpdatedAt).All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []PlatformPreset{}
-	for rows.Next() {
-		var p PlatformPreset
-		var at sql.NullInt64
-		if err := rows.Scan(&p.Code, &p.PresetData, &at); err != nil {
-			return nil, err
-		}
-		if p.UpdatedAt = at.Int64; !disabled[p.Code] {
-			out = append(out, p)
+	for _, r := range rows {
+		if !disabled[r.ID] {
+			out = append(out, PlatformPreset{Code: r.ID, PresetData: r.PresetData, UpdatedAt: r.UpdatedAt})
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // Snapshot is model_info_snapshot.

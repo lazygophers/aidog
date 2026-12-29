@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +20,8 @@ import (
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/kernel"
 	"github.com/lazygophers/aidog/internal/logquery"
@@ -92,15 +93,15 @@ type proxySettings struct {
 // loadProxySettings reads setting proxy/settings, moving the old proxy_settings.json into it first.
 func loadProxySettings(d *db.DB, dir string) (proxySettings, error) {
 	s := proxySettings{Port: 9890, Autostart: true}
-	var raw string
-	err := d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = 'proxy' AND key = 'settings' AND deleted_at = 0").Scan(&raw)
+	row, err := d.Main.Reader.Setting.Query().Where(setting.Scope("proxy"), setting.Key("settings"), setting.DeletedAt(0)).
+		Select(setting.FieldValue).First(db.Bg)
 	if err == nil {
-		if err := json.Unmarshal([]byte(raw), &s); err != nil {
+		if err := json.Unmarshal([]byte(row.Value), &s); err != nil {
 			return s, fmt.Errorf("parse proxy settings: %w", err)
 		}
 		return s, nil
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	if !maindb.IsNotFound(err) {
 		return s, err
 	}
 	file := filepath.Join(dir, "proxy_settings.json")
@@ -117,8 +118,9 @@ func loadProxySettings(d *db.DB, dir string) (proxySettings, error) {
 		return s, err
 	}
 	now := time.Now().UnixMilli()
-	_, err = d.Main.Write.Exec(`INSERT INTO setting (scope, key, value, created_at, updated_at) VALUES ('proxy', 'settings', ?, ?, ?)
-		ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, deleted_at = 0`, string(value), now, now)
+	err = d.Main.Writer.Setting.Create().SetScope("proxy").SetKey("settings").SetValue(string(value)).SetCreatedAt(now).SetUpdatedAt(now).
+		SetDeletedAt(0).OnConflictColumns(setting.FieldScope, setting.FieldKey).
+		Update(func(u *maindb.SettingUpsert) { u.UpdateValue().UpdateUpdatedAt().UpdateDeletedAt() }).Exec(db.Bg)
 	if err != nil {
 		slog.Warn("migrate proxy_settings.json", "error", err)
 	} else if err := os.Remove(file); err != nil {

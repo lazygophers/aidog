@@ -4,7 +4,6 @@ package platform
 
 import (
 	"crypto/rand"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,12 +12,17 @@ import (
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
+	gpt "github.com/lazygophers/aidog/internal/db/ent/platformdb/groupplatform"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/predicate"
 	"github.com/lazygophers/aidog/internal/router"
 	"github.com/lazygophers/aidog/internal/rustre"
 )
-
-const platformColumns = "id, name, platform_type, base_url, api_key, extra, models, available_models, endpoints, enabled, created_at, updated_at, est_balance_remaining, est_coding_plan, last_real_query_at, estimate_count, show_in_tray, tray_display, sort_order, manual_budgets, status, auto_disabled_until, auto_disable_strikes, expires_at, last_error, last_error_at, quota_script, rate_limit, quota_source"
 
 func nowMs() int64 { return time.Now().UnixMilli() }
 
@@ -57,55 +61,53 @@ func storedType(raw string) string {
 	return wireName(s)
 }
 
-type scanner interface{ Scan(...any) error }
-
-func scanPlatform(d *db.DB, row scanner) (p Platform, err error) {
-	var ptype, key, models, available, endpoints, budgets, status string
-	var enabled, tray int64
-	if err = row.Scan(&p.ID, &p.Name, &ptype, &p.BaseURL, &key, &p.Extra, &models, &available, &endpoints, &enabled, &p.CreatedAt,
-		&p.UpdatedAt, &p.EstBalanceRemaining, &p.EstCodingPlan, &p.LastRealQueryAt, &p.EstimateCount, &tray, &p.TrayDisplay,
-		&p.SortOrder, &budgets, &status, &p.AutoDisabledUntil, &p.AutoDisableStrikes, &p.ExpiresAt, &p.LastError, &p.LastErrorAt,
-		&p.QuotaScript, &p.RateLimit, &p.QuotaSource); err != nil {
+func toPlatform(d *db.DB, r *platformdb.Platform) (p Platform, err error) {
+	p = Platform{ID: uint64(r.ID), Name: r.Name, PlatformType: storedType(r.PlatformType), BaseURL: r.BaseURL, Extra: r.Extra,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, EstBalanceRemaining: r.EstBalanceRemaining, EstCodingPlan: r.EstCodingPlan,
+		LastRealQueryAt: r.LastRealQueryAt, EstimateCount: r.EstimateCount, TrayDisplay: r.TrayDisplay, SortOrder: r.SortOrder,
+		AutoDisabledUntil: r.AutoDisabledUntil, AutoDisableStrikes: r.AutoDisableStrikes, ExpiresAt: r.ExpiresAt, LastError: r.LastError,
+		LastErrorAt: r.LastErrorAt, QuotaScript: r.QuotaScript, RateLimit: r.RateLimit, QuotaSource: r.QuotaSource,
+		Enabled: r.Enabled, ShowInTray: r.ShowInTray}
+	if p.APIKey, err = d.DecryptField(r.APIKey); err != nil {
 		return p, err
 	}
-	p.PlatformType = storedType(ptype)
-	if p.APIKey, err = d.DecryptField(key); err != nil {
-		return p, err
-	}
-	p.Models = stored[Models](models)
-	p.AvailableModels = orEmpty(stored[[]string](available))
-	p.Endpoints = orEmpty(stored[[]Endpoint](endpoints))
-	p.ManualBudgets = orEmpty(stored[[]ManualBudget](budgets))
-	p.Enabled, p.ShowInTray = enabled == 1, tray == 1
-	switch status {
+	p.Models = stored[Models](r.Models)
+	p.AvailableModels = orEmpty(stored[[]string](r.AvailableModels))
+	p.Endpoints = orEmpty(stored[[]Endpoint](r.Endpoints))
+	p.ManualBudgets = orEmpty(stored[[]ManualBudget](r.ManualBudgets))
+	switch r.Status {
 	case "disabled", "auto_disabled":
-		p.Status = Status(status)
+		p.Status = Status(r.Status)
 	default:
 		p.Status = "enabled"
 	}
 	return p, nil
 }
 
-func queryPlatforms(d *db.DB, tail string, a ...any) ([]Platform, error) {
-	rows, err := d.Platform.Read.Query("SELECT "+platformColumns+" FROM platform WHERE "+tail, a...)
+// live queries the platforms that are not deleted.
+func live(d *db.DB, more ...predicate.Platform) *platformdb.PlatformQuery {
+	return d.Platform.Reader.Platform.Query().Where(pt.DeletedAt(0)).Where(more...)
+}
+
+func queryPlatforms(d *db.DB, q *platformdb.PlatformQuery) ([]Platform, error) {
+	rows, err := q.All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []Platform{}
-	for rows.Next() {
-		p, err := scanPlatform(d, rows)
+	for _, r := range rows {
+		p, err := toPlatform(d, r)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // Get is the stored platform, nil when there is none.
 func Get(d *db.DB, id uint64) (*Platform, error) {
-	ps, err := queryPlatforms(d, "id = ? AND deleted_at = 0", id)
+	ps, err := queryPlatforms(d, live(d, pt.ID(int64(id))))
 	if err != nil || len(ps) == 0 {
 		return nil, err
 	}
@@ -118,7 +120,7 @@ func Get(d *db.DB, id uint64) (*Platform, error) {
 
 // List is every platform with its display-only balance level and window cost.
 func List(d *db.DB) ([]Platform, error) {
-	ps, err := queryPlatforms(d, "deleted_at = 0 ORDER BY sort_order, created_at")
+	ps, err := queryPlatforms(d, live(d).Order(pt.BySortOrder(), pt.ByCreatedAt()))
 	if err != nil {
 		return nil, err
 	}
@@ -211,13 +213,10 @@ func normalizeSource(s string) string {
 	return "auto"
 }
 
-func uniqueName(q interface {
-	QueryRow(string, ...any) *sql.Row
-}, name string, exclude uint64) string {
+func uniqueName(c *platformdb.PlatformClient, name string, exclude uint64) string {
 	taken := func(n string) bool {
-		var c int
-		_ = q.QueryRow("SELECT COUNT(*) FROM platform WHERE deleted_at = 0 AND name = ? AND id != ?", n, exclude).Scan(&c)
-		return c > 0
+		count, _ := c.Query().Where(pt.DeletedAt(0), pt.Name(n), pt.IDNEQ(int64(exclude))).Count(db.Bg)
+		return count > 0
 	}
 	if !taken(name) {
 		return name
@@ -231,7 +230,9 @@ func uniqueName(q interface {
 }
 
 // dbError words a database failure in the form 0.1.22 uses (wraps the SQLite message).
-func dbError(what string, err error) error { return fmt.Errorf("%s: Error(%q)", what, err.Error()) }
+func dbError(what string, err error) error {
+	return fmt.Errorf("%s: Error(%q)", what, db.Cause(err).Error())
+}
 
 // storedTypeColumn is the platform_type column: a known wire name as a JSON string.
 func storedTypeColumn(wire string) string { return string(marshal(wire)) }
@@ -294,18 +295,16 @@ func Create(d *db.DB, in CreatePlatform) (Platform, error) {
 	if in.ManualBudgets != nil {
 		budgets = orEmpty(*in.ManualBudgets)
 	}
-	p.Name = uniqueName(d.Platform.Write, p.Name, 0)
-	res, err := d.Platform.Write.Exec("INSERT INTO platform (name, platform_type, base_url, api_key, extra, models, available_models, endpoints, enabled, created_at, updated_at, manual_budgets, expires_at, quota_script, quota_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-		p.Name, typeColumn, p.BaseURL, key, storedExtra, string(marshal(p.Models)), string(marshal(p.AvailableModels)),
-		string(marshal(p.Endpoints)), 1, ts, ts, string(marshal(budgets)), p.ExpiresAt, p.QuotaScript, p.QuotaSource)
+	p.Name = uniqueName(d.Platform.Writer.Platform, p.Name, 0)
+	row, err := d.Platform.Writer.Platform.Create().SetName(p.Name).SetPlatformType(typeColumn).SetBaseURL(p.BaseURL).SetAPIKey(key).
+		SetExtra(storedExtra).SetModels(string(marshal(p.Models))).SetAvailableModels(string(marshal(p.AvailableModels))).
+		SetEndpoints(string(marshal(p.Endpoints))).SetEnabled(true).SetCreatedAt(ts).SetUpdatedAt(ts).
+		SetManualBudgets(string(marshal(budgets))).SetExpiresAt(p.ExpiresAt).SetQuotaScript(p.QuotaScript).
+		SetQuotaSource(p.QuotaSource).Save(db.Bg)
 	if err != nil {
 		return p, dbError("create platform", err)
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return p, fmt.Errorf("create platform: %w", err)
-	}
-	p.ID = uint64(id)
+	p.ID = uint64(row.ID)
 	router.InvalidatePlatforms(d)
 	if in.AutoGroup == nil || *in.AutoGroup {
 		if err := createAutoGroup(d, p); err != nil {
@@ -320,7 +319,7 @@ func Create(d *db.DB, in CreatePlatform) (Platform, error) {
 
 // Update changes the given fields.
 func Update(d *db.DB, in UpdatePlatform) (Platform, error) {
-	ps, err := queryPlatforms(d, "id = ? AND deleted_at = 0", in.ID)
+	ps, err := queryPlatforms(d, live(d, pt.ID(int64(in.ID))))
 	if err != nil {
 		return Platform{}, err
 	}
@@ -366,10 +365,11 @@ func Update(d *db.DB, in UpdatePlatform) (Platform, error) {
 	if in.ExpiresAt != nil {
 		p.ExpiresAt = max(*in.ExpiresAt, 0)
 	}
-	var typeColumn any
+	var typeColumn *string
 	if in.PlatformType != nil {
 		p.PlatformType = string(*in.PlatformType)
-		typeColumn = storedTypeColumn(p.PlatformType)
+		column := storedTypeColumn(p.PlatformType)
+		typeColumn = &column
 	}
 	if endpointsLocked(p.PlatformType) {
 		p.Endpoints = defaultEndpoints(d, p.PlatformType)
@@ -414,11 +414,14 @@ func Update(d *db.DB, in UpdatePlatform) (Platform, error) {
 	if err != nil {
 		return p, fmt.Errorf("update platform: %w", err)
 	}
-	p.Name = uniqueName(d.Platform.Write, p.Name, p.ID)
-	if _, err := d.Platform.Write.Exec("UPDATE platform SET name=?, platform_type=COALESCE(?, platform_type), base_url=?, api_key=?, extra=?, models=?, available_models=?, endpoints=?, enabled=?, updated_at=?, manual_budgets=?, status=?, auto_disabled_until=?, auto_disable_strikes=?, expires_at=?, quota_script=?, quota_source=? WHERE id=?",
-		p.Name, typeColumn, p.BaseURL, key, p.Extra, string(marshal(p.Models)), string(marshal(p.AvailableModels)), string(marshal(p.Endpoints)),
-		p.Enabled, p.UpdatedAt, string(marshal(p.ManualBudgets)), string(p.Status), p.AutoDisabledUntil, p.AutoDisableStrikes, p.ExpiresAt,
-		p.QuotaScript, p.QuotaSource, p.ID); err != nil {
+	p.Name = uniqueName(d.Platform.Writer.Platform, p.Name, p.ID)
+	u := d.Platform.Writer.Platform.Update().Where(pt.ID(int64(p.ID))).SetName(p.Name).SetNillablePlatformType(typeColumn).
+		SetBaseURL(p.BaseURL).SetAPIKey(key).SetExtra(p.Extra).SetModels(string(marshal(p.Models))).
+		SetAvailableModels(string(marshal(p.AvailableModels))).SetEndpoints(string(marshal(p.Endpoints))).SetEnabled(p.Enabled).
+		SetUpdatedAt(p.UpdatedAt).SetManualBudgets(string(marshal(p.ManualBudgets))).SetStatus(string(p.Status)).
+		SetAutoDisabledUntil(p.AutoDisabledUntil).SetAutoDisableStrikes(int64(p.AutoDisableStrikes)).SetExpiresAt(p.ExpiresAt).
+		SetQuotaScript(p.QuotaScript).SetQuotaSource(p.QuotaSource)
+	if _, err := u.Save(db.Bg); err != nil {
 		return p, dbError("update platform", err)
 	}
 	router.InvalidatePlatforms(d)
@@ -429,12 +432,12 @@ func Update(d *db.DB, in UpdatePlatform) (Platform, error) {
 }
 
 // inTx runs f in one platform.db write transaction.
-func inTx(d *db.DB, f func(tx *sql.Tx) error) error {
-	tx, err := d.Platform.Write.Begin()
+func inTx(d *db.DB, f func(tx *platformdb.Tx) error) error {
+	tx, err := d.Platform.Writer.Tx(db.Bg)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err := f(tx); err != nil {
 		return err
 	}
@@ -443,11 +446,11 @@ func inTx(d *db.DB, f func(tx *sql.Tx) error) error {
 
 // Delete soft-deletes the platform and drops its memberships.
 func Delete(d *db.DB, id uint64) error {
-	err := inTx(d, func(tx *sql.Tx) error {
-		if _, err := tx.Exec("UPDATE platform SET deleted_at = ? WHERE id = ?", nowMs(), id); err != nil {
+	err := inTx(d, func(tx *platformdb.Tx) error {
+		if _, err := tx.Platform.Update().Where(pt.ID(int64(id))).SetDeletedAt(nowMs()).Save(db.Bg); err != nil {
 			return err
 		}
-		_, err := tx.Exec("DELETE FROM group_platform WHERE platform_id = ?", id)
+		_, err := tx.GroupPlatform.Delete().Where(gpt.PlatformID(int64(id))).Exec(db.Bg)
 		return err
 	})
 	if err != nil {
@@ -457,38 +460,58 @@ func Delete(d *db.DB, id uint64) error {
 	return nil
 }
 
+// memberOf keeps the platforms that are live members of the group.
+func memberOf(group uint64) predicate.Platform {
+	return func(s *sql.Selector) {
+		g := sql.Table(gpt.Table)
+		s.Where(sql.In(s.C(pt.FieldID), sql.Select(g.C(gpt.FieldPlatformID)).From(g).
+			Where(sql.And(sql.EQ(g.C(gpt.FieldGroupID), group), sql.EQ(g.C(gpt.FieldDeletedAt), 0)))))
+	}
+}
+
 // PurgeCandidates are the auth-failed or expired platforms, of one group or of all.
 func PurgeCandidates(d *db.DB, group *uint64) ([]PurgeCandidate, error) {
 	now := nowMs()
-	q := "SELECT id, name, status, COALESCE(last_error, ''), (SELECT COUNT(*) FROM group_platform g WHERE g.platform_id = platform.id AND g.deleted_at = 0) FROM platform WHERE deleted_at = 0 AND ((status = 'auto_disabled' AND (last_error LIKE 'HTTP 401%' OR last_error LIKE 'HTTP 403%')) OR (expires_at > 0 AND expires_at < ?))"
-	a := []any{now}
+	q := live(d, func(s *sql.Selector) {
+		s.Where(sql.Or(
+			sql.And(sql.EQ(s.C(pt.FieldStatus), "auto_disabled"),
+				sql.Or(sql.Like(s.C(pt.FieldLastError), "HTTP 401%"), sql.Like(s.C(pt.FieldLastError), "HTTP 403%"))),
+			sql.And(sql.GT(s.C(pt.FieldExpiresAt), 0), sql.LT(s.C(pt.FieldExpiresAt), now))))
+	})
 	if group != nil {
-		q += " AND id IN (SELECT platform_id FROM group_platform WHERE group_id = ? AND deleted_at = 0)"
-		a = append(a, *group)
+		q.Where(memberOf(*group))
 	}
-	rows, err := d.Platform.Read.Query(q, a...)
+	var rows []struct {
+		ID        uint64 `sql:"id"`
+		Name      string `sql:"name"`
+		Status    string `sql:"status"`
+		LastError string `sql:"last_error"`
+		Members   int    `sql:"members"`
+	}
+	err := q.Modify(func(s *sql.Selector) {
+		g := sql.Table(gpt.Table).As("g")
+		count := sql.Select(sql.Count("*")).From(g).Where(sql.And(
+			sql.ColumnsEQ(g.C(gpt.FieldPlatformID), s.C(pt.FieldID)), sql.EQ(g.C(gpt.FieldDeletedAt), 0)))
+		s.Select(s.C(pt.FieldID), s.C(pt.FieldName), s.C(pt.FieldStatus), s.C(pt.FieldLastError))
+		s.AppendSelectExprAs(sql.ExprFunc(func(b *sql.Builder) {
+			b.Wrap(func(b *sql.Builder) { b.Join(count) })
+		}), "members")
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []PurgeCandidate{}
-	for rows.Next() {
-		var c PurgeCandidate
-		var status, lastError string
-		var members int
-		if err := rows.Scan(&c.ID, &c.Name, &status, &lastError, &members); err != nil {
-			return nil, err
-		}
-		c.Reason, c.Action = "expired", "delete"
-		if status == "auto_disabled" && (strings.HasPrefix(lastError, "HTTP 401") || strings.HasPrefix(lastError, "HTTP 403")) {
+	for _, r := range rows {
+		c := PurgeCandidate{ID: r.ID, Name: r.Name, Reason: "expired", Action: "delete"}
+		if r.Status == "auto_disabled" && (strings.HasPrefix(r.LastError, "HTTP 401") || strings.HasPrefix(r.LastError, "HTTP 403")) {
 			c.Reason = "auth_failed"
 		}
-		if group != nil && members > 1 {
+		if group != nil && r.Members > 1 {
 			c.Action = "unassign"
 		}
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // Purge deletes the candidates; one shared with other groups only leaves this group.
@@ -500,7 +523,8 @@ func Purge(d *db.DB, group *uint64) (PurgeResult, error) {
 	}
 	for _, c := range cs {
 		if c.Action == "unassign" {
-			if _, err := d.Platform.Write.Exec("DELETE FROM group_platform WHERE group_id = ? AND platform_id = ? AND deleted_at = 0", *group, c.ID); err != nil {
+			if _, err := d.Platform.Writer.GroupPlatform.Delete().
+				Where(gpt.GroupID(int64(*group)), gpt.PlatformID(int64(c.ID)), gpt.DeletedAt(0)).Exec(db.Bg); err != nil {
 				return res, dbError("remove group_platform on purge", err)
 			}
 			res.UnassignedIDs = append(res.UnassignedIDs, c.ID)
@@ -521,14 +545,14 @@ func SetTray(d *db.DB, id uint64, display string, enabled bool) error {
 	if display != "coding" {
 		display = "balance"
 	}
-	err := inTx(d, func(tx *sql.Tx) error {
-		if _, err := tx.Exec("UPDATE platform SET show_in_tray = 0, updated_at = ? WHERE show_in_tray = 1", ts); err != nil {
+	err := inTx(d, func(tx *platformdb.Tx) error {
+		if _, err := tx.Platform.Update().Where(pt.ShowInTray(true)).SetShowInTray(false).SetUpdatedAt(ts).Save(db.Bg); err != nil {
 			return err
 		}
 		if !enabled {
 			return nil
 		}
-		_, err := tx.Exec("UPDATE platform SET show_in_tray = 1, tray_display = ?, updated_at = ? WHERE id = ? AND deleted_at = 0", display, ts, id)
+		_, err := tx.Platform.Update().Where(pt.ID(int64(id)), pt.DeletedAt(0)).SetShowInTray(true).SetTrayDisplay(display).SetUpdatedAt(ts).Save(db.Bg)
 		return err
 	})
 	if err != nil {
@@ -544,7 +568,7 @@ func SetTray(d *db.DB, id uint64, display string, enabled bool) error {
 // Reorder stores the platform order.
 func Reorder(d *db.DB, ids []uint64) error {
 	for i, id := range ids {
-		if _, err := d.Platform.Write.Exec("UPDATE platform SET sort_order = ?, updated_at = ? WHERE id = ?", i+1, nowMs(), id); err != nil {
+		if _, err := d.Platform.Writer.Platform.Update().Where(pt.ID(int64(id))).SetSortOrder(int64(i + 1)).SetUpdatedAt(nowMs()).Save(db.Bg); err != nil {
 			return dbError("reorder platform", err)
 		}
 	}
@@ -578,23 +602,28 @@ func Errors(d *db.DB) ([]ErrorStatus, error) {
 		covered[id] = true
 		out = append(out, ErrorStatus{id, code, "cooldown", &until})
 	}
-	rows, err := d.Log.Read.Query("SELECT platform_id, upstream_status_code, MAX(created_at) FROM proxy_log WHERE deleted_at = 0 AND created_at >= ? AND upstream_status_code >= 400 GROUP BY platform_id", now-24*60*60*1000)
+	var rows []struct {
+		ID   int64 `sql:"platform_id"`
+		Code int32 `sql:"code"`
+		At   int64 `sql:"at"`
+	}
+	err := d.Log.Reader.ProxyLog.Query().
+		Where(proxylog.DeletedAt(0), proxylog.CreatedAtGTE(now-24*60*60*1000), proxylog.UpstreamStatusCodeGTE(400)).
+		Modify(func(s *sql.Selector) {
+			// MAX picks the row the bare status column is read from.
+			s.SelectExpr(db.Col(s, proxylog.FieldPlatformID, "platform_id"), db.Col(s, proxylog.FieldUpstreamStatusCode, "code"),
+				sql.Raw("MAX("+s.C(proxylog.FieldCreatedAt)+") AS `at`")).GroupBy(s.C(proxylog.FieldPlatformID))
+		}).Scan(db.Bg, &rows)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, at int64
-		var code int32
-		if err := rows.Scan(&id, &code, &at); err != nil {
-			return nil, err
-		}
-		if !covered[id] {
-			out = append(out, ErrorStatus{id, code, "log", nil})
+	for _, r := range rows {
+		if !covered[r.ID] {
+			out = append(out, ErrorStatus{r.ID, r.Code, "log", nil})
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // UniqueName adds a random suffix when a live platform already has the name.
-func UniqueName(q *sql.Tx, name string) string { return uniqueName(q, name, 0) }
+func UniqueName(c *platformdb.PlatformClient, name string) string { return uniqueName(c, name, 0) }

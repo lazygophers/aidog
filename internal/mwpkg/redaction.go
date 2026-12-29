@@ -3,13 +3,16 @@ package mwpkg
 // The redaction records page and the manual mask / restore box.
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	rf "github.com/lazygophers/aidog/internal/db/ent/redactiondb/redactionfixed"
+	rm "github.com/lazygophers/aidog/internal/db/ent/redactiondb/redactionmapping"
 )
 
 const (
@@ -37,15 +40,14 @@ func DecodeTransform(v any) (text, direction string, err error) {
 
 func mappings(d *db.DB, offset, limit int64) ([]Mapping, error) {
 	out := []Mapping{}
-	err := query(d.Redaction, func(rows *sql.Rows) error {
-		var m Mapping
-		err := rows.Scan(&m.ID, &m.Original, &m.Placeholder, &m.LastUsedAt, &m.ExpiresAt)
-		out = append(out, m)
-		return err
-	}, "SELECT id, original, placeholder, last_used_at, expires_at FROM redaction_mapping WHERE expires_at > ? ORDER BY last_used_at DESC, id DESC LIMIT ? OFFSET ?",
-		time.Now().Unix(), limit, offset)
+	rows, err := d.Masks.RedactionMapping.Query().Where(rm.ExpiresAtGT(time.Now().Unix())).
+		Order(rm.ByLastUsedAt(sql.OrderDesc()), rm.ByID(sql.OrderDesc())).Limit(int(limit)).Offset(int(offset)).
+		Select(rm.FieldOriginal, rm.FieldPlaceholder, rm.FieldLastUsedAt, rm.FieldExpiresAt).All(db.Bg)
 	if err != nil {
 		return nil, fmt.Errorf("redaction list: %w", err)
+	}
+	for _, r := range rows {
+		out = append(out, Mapping{ID: r.ID, Original: r.Original, Placeholder: r.Placeholder, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt})
 	}
 	return out, nil
 }
@@ -59,15 +61,14 @@ func Redactions(d *db.DB, offset int64) (p Page, err error) {
 		return p, err
 	}
 	p.FixedEvents = []FixedEvent{}
-	err = query(d.Redaction, func(rows *sql.Rows) error {
-		var e FixedEvent
-		err := rows.Scan(&e.RuleName, &e.MatchedAt)
-		p.FixedEvents = append(p.FixedEvents, e)
-		return err
-	}, "SELECT rule_name, created_at FROM redaction_fixed WHERE expires_at > ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-		time.Now().Unix(), pageSize+1, offset)
+	events, err := d.Masks.RedactionFixed.Query().Where(rf.ExpiresAtGT(time.Now().Unix())).
+		Order(rf.ByCreatedAt(sql.OrderDesc()), rf.ByID(sql.OrderDesc())).Limit(pageSize+1).Offset(int(offset)).
+		Select(rf.FieldRuleName, rf.FieldCreatedAt).All(db.Bg)
 	if err != nil {
 		return p, fmt.Errorf("redaction fixed list: %w", err)
+	}
+	for _, e := range events {
+		p.FixedEvents = append(p.FixedEvents, FixedEvent{RuleName: e.RuleName, MatchedAt: e.CreatedAt})
 	}
 	p.HasMore = len(p.Mappings) > pageSize || len(p.FixedEvents) > pageSize
 	p.Mappings = p.Mappings[:min(len(p.Mappings), pageSize)]

@@ -13,6 +13,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/plugin"
 	"github.com/lazygophers/aidog/internal/pluginproto"
 	"github.com/lazygophers/aidog/internal/proxylog"
@@ -178,10 +179,11 @@ func pluginFeeState(obj map[string]any, u usage) string {
 // pluginModel is the routed model of a plugin platform's row, which a non-stream answer is billed
 // by; "" for any other row.
 func pluginModel(d *db.DB, l *proxylog.Log) string {
-	var raw string
-	if d.Platform.Read.QueryRow("SELECT platform_type FROM platform WHERE id = ? AND deleted_at = 0", l.PlatformID).Scan(&raw) != nil {
+	raws, err := d.Platform.Reader.Platform.Query().Where(pt.ID(l.PlatformID), pt.DeletedAt(0)).Select(pt.FieldPlatformType).Strings(db.Bg)
+	if err != nil || len(raws) == 0 {
 		return ""
 	}
+	raw := raws[0]
 	var name string
 	if json.Unmarshal([]byte(raw), &name) != nil {
 		name = raw

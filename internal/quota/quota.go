@@ -11,10 +11,14 @@ import (
 	"sync"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/db"
+	pp "github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
@@ -103,8 +107,11 @@ func resolveScript(d *db.DB, code, extra, materialized string) (string, bool) {
 
 // codeForURL is the first preset, by code, whose quota_url_match occurs in the lower-cased URL.
 func codeForURL(d *db.DB, url string) (code string, ok bool) {
-	err := d.Main.Read.QueryRow(`SELECT p.code FROM platform_preset p, json_each(p.preset_data, '$.quota_url_match') k
-		WHERE p.deleted_at = 0 AND json_valid(p.preset_data) AND k.type = 'text' AND instr(?, k.value) > 0 ORDER BY p.code LIMIT 1`, url).Scan(&code)
+	code, err := d.Main.Reader.PlatformPreset.Query().Where(pp.DeletedAt(0), func(s *sql.Selector) {
+		doc := s.C(pp.FieldPresetData)
+		s.Where(sql.ExprP("CASE WHEN json_valid("+doc+") THEN EXISTS (SELECT 1 FROM json_each("+doc+
+			", '$.quota_url_match') k WHERE k.type = 'text' AND instr(?, k.value) > 0) ELSE 0 END", url))
+	}).Order(pp.ByID()).FirstID(db.Bg)
 	return code, err == nil
 }
 
@@ -283,12 +290,14 @@ func seedPlan(d *db.DB, p *platform.Platform) {
 		return
 	}
 	var raw string
-	_ = d.Platform.Read.QueryRow("SELECT est_coding_plan FROM platform WHERE id = ?", p.ID).Scan(&raw)
+	if raws, err := d.Platform.Reader.Platform.Query().Where(pt.ID(int64(p.ID))).Select(pt.FieldEstCodingPlan).Strings(db.Bg); err == nil && len(raws) > 0 {
+		raw = raws[0]
+	}
 	if len(parsePlan(raw).Tiers) > 0 {
 		return
 	}
-	if _, err := d.Platform.Write.Exec("UPDATE platform SET est_balance_remaining = 0, est_coding_plan = ?, last_real_query_at = ?, estimate_count = 0 WHERE id = ?",
-		plan, time.Now().UnixMilli(), p.ID); err != nil {
+	if _, err := d.Platform.Writer.Platform.Update().Where(pt.ID(int64(p.ID))).SetEstBalanceRemaining(0).SetEstCodingPlan(plan).
+		SetLastRealQueryAt(time.Now().UnixMilli()).SetEstimateCount(0).Save(db.Bg); err != nil {
 		slog.Warn("seed plan quotas", "platform_id", p.ID, "error", err)
 		return
 	}

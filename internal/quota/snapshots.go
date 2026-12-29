@@ -3,7 +3,10 @@ package quota
 import (
 	"log/slog"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	qts "github.com/lazygophers/aidog/internal/db/ent/maindb/quotatiersnapshot"
 )
 
 // TierSnapshot is one stored tier of one past query.
@@ -29,9 +32,9 @@ func insertTiers(d *db.DB, platformID int64, r Result) {
 		if t.ResetsAt != nil {
 			resets = *t.ResetsAt
 		}
-		if _, err := d.Main.Write.Exec(`INSERT OR IGNORE INTO quota_tier_snapshot
-			(platform_id, tier_name, unit, utilization, limit_value, remaining, resets_at, queried_at) VALUES (?,?,?,?,?,?,?,?)`,
-			platformID, t.Name, unit, t.Utilization, t.Limit, t.Remaining, resets, r.QueriedAt); err != nil {
+		if _, err := db.Inserted(d.Main.Writer.QuotaTierSnapshot.Create().SetPlatformID(platformID).SetTierName(t.Name).SetUnit(unit).
+			SetUtilization(t.Utilization).SetNillableLimitValue(t.Limit).SetNillableRemaining(t.Remaining).SetResetsAt(resets).
+			SetQueriedAt(r.QueriedAt).OnConflict(sql.DoNothing()).Exec(db.Bg)); err != nil {
 			slog.Warn("insert tier snapshots", "platform_id", platformID, "error", err)
 			return
 		}
@@ -40,19 +43,15 @@ func insertTiers(d *db.DB, platformID int64, r Result) {
 
 // TierSnapshots is a platform's history, oldest first.
 func TierSnapshots(d *db.DB, platformID uint64) ([]TierSnapshot, error) {
-	rows, err := d.Main.Read.Query(`SELECT tier_name, unit, utilization, limit_value, remaining, resets_at, queried_at
-		FROM quota_tier_snapshot WHERE platform_id = ? ORDER BY queried_at ASC, id ASC`, int64(platformID))
+	rows, err := d.Main.Reader.QuotaTierSnapshot.Query().Where(qts.PlatformID(int64(platformID))).
+		Order(qts.ByQueriedAt(), qts.ByID()).All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []TierSnapshot{}
-	for rows.Next() {
-		var s TierSnapshot
-		if err := rows.Scan(&s.TierName, &s.Unit, &s.Utilization, &s.LimitValue, &s.Remaining, &s.ResetsAt, &s.QueriedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, s)
+	for _, r := range rows {
+		out = append(out, TierSnapshot{TierName: r.TierName, Unit: r.Unit, Utilization: r.Utilization, LimitValue: r.LimitValue,
+			Remaining: r.Remaining, ResetsAt: r.ResetsAt, QueriedAt: r.QueriedAt})
 	}
-	return out, rows.Err()
+	return out, nil
 }

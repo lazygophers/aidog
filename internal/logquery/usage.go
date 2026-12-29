@@ -3,16 +3,25 @@ package logquery
 // Usage statistics of platforms and groups.
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"slices"
 	"strconv"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/predicate"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/requestlog"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/statsagghourly"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/group"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
+	platformpredicate "github.com/lazygophers/aidog/internal/db/ent/platformdb/predicate"
 )
 
 // dayStart is local midnight of the day of now.
@@ -48,18 +57,30 @@ type UsageStats struct {
 	TodayFailRate     float64  `json:"today_fail_rate"`
 }
 
-const aggTotals = "COALESCE(SUM(request_count), 0), COALESCE(SUM(success_count), 0), COALESCE(SUM(sum_input_tokens), 0), " +
-	"COALESCE(SUM(sum_output_tokens), 0), COALESCE(SUM(sum_cache_tokens), 0), COALESCE(SUM(sum_est_cost), 0.0)"
+// aggTotals are the all-time columns of a UsageStats.
+func aggTotals(s *sql.Selector) []sql.Querier {
+	return []sql.Querier{db.Sum(s, statsagghourly.FieldRequestCount, "total_requests"), db.Sum(s, statsagghourly.FieldSuccessCount, "success_count"),
+		db.Sum(s, statsagghourly.FieldSumInputTokens, "total_input_tokens"), db.Sum(s, statsagghourly.FieldSumOutputTokens, "total_output_tokens"),
+		db.Sum(s, statsagghourly.FieldSumCacheTokens, "total_cache_tokens"), db.Sum(s, statsagghourly.FieldSumEstCost, "total_cost")}
+}
 
-// aggToday binds today's hour key four times.
-const aggToday = "COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN sum_input_tokens + sum_output_tokens ELSE 0 END), 0), " +
-	"COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN sum_est_cost ELSE 0.0 END), 0.0), " +
-	"COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN request_count ELSE 0 END), 0), " +
-	"COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN success_count ELSE 0 END), 0)"
+// sumSince sums value over the rows from the hour key since on.
+func sumSince(s *sql.Selector, since, value, name string) sql.Querier {
+	hour := s.C(statsagghourly.FieldTimeHour)
+	return sql.ExprFunc(func(b *sql.Builder) {
+		b.WriteString("COALESCE(SUM(CASE WHEN " + hour + " >= ").Arg(since).WriteString(" THEN " + value + " ELSE 0 END), 0) AS `" + name + "`")
+	})
+}
 
-func (s *UsageStats) dest() []any {
-	return []any{&s.TotalRequests, &s.SuccessCount, &s.TotalInputTokens, &s.TotalOutputTokens, &s.TotalCacheTokens, &s.TotalCost,
-		&s.TodayTokens, &s.TodayCost, &s.TodayRequests, &s.TodaySuccess}
+func todayCounts(s *sql.Selector, today string) []sql.Querier {
+	return []sql.Querier{sumSince(s, today, s.C(statsagghourly.FieldRequestCount), "today_requests"),
+		sumSince(s, today, s.C(statsagghourly.FieldSuccessCount), "today_success")}
+}
+
+// aggToday are the columns of today, tokens and cost included.
+func aggToday(s *sql.Selector, today string) []sql.Querier {
+	return append([]sql.Querier{sumSince(s, today, s.C(statsagghourly.FieldSumInputTokens)+" + "+s.C(statsagghourly.FieldSumOutputTokens), "today_tokens"),
+		sumSince(s, today, s.C(statsagghourly.FieldSumEstCost), "today_cost")}, todayCounts(s, today)...)
 }
 
 func (s *UsageStats) rates() {
@@ -74,19 +95,28 @@ func (s *UsageStats) rates() {
 // recent fills the last-five health and the median latency of the last 50 successes; a platform's
 // auto groups contribute their rows without a platform id.
 func (s *UsageStats) recent(d *db.DB, platform uint64, autoKeys []string) {
-	where, args := "platform_id = ?", []any{int64(platform)}
+	where := proxylog.PlatformID(int64(platform))
 	if len(autoKeys) > 0 {
-		where += " OR (platform_id = 0 AND group_key IN (" + marks(len(autoKeys)) + "))"
-		args = append(args, anys(autoKeys)...)
+		where = proxylog.Or(where, proxylog.And(proxylog.PlatformID(0), proxylog.GroupKeyIn(autoKeys...)))
 	}
-	where = "deleted_at = 0 AND (" + where + ")"
-	var total, failed sql.NullInt64
-	err := d.Log.Read.QueryRow("SELECT COUNT(*), SUM(CASE WHEN status_code < 200 OR status_code >= 300 THEN 1 ELSE 0 END) FROM (SELECT status_code FROM proxy_log WHERE "+
-		where+" ORDER BY created_at DESC LIMIT 5)", args...).Scan(&total, &failed)
+	newest := func(more ...predicate.ProxyLog) *logdb.ProxyLogQuery {
+		return d.Log.Reader.ProxyLog.Query().Where(proxylog.DeletedAt(0), where).Where(more...).Order(proxylog.ByCreatedAt(sql.OrderDesc()))
+	}
+	last, err := newest().Limit(5).Select(proxylog.FieldStatusCode).Ints(db.Bg)
 	warn("recent health", err)
-	s.RecentTotal, s.RecentFailures = total.Int64, failed.Int64
-	v, err := collect(d.Log.Read, func(rows *sql.Rows) (f float64, err error) { return f, rows.Scan(&f) },
-		"SELECT duration_ms FROM proxy_log WHERE "+where+" AND status_code >= 200 AND status_code < 300 AND duration_ms > 0 ORDER BY created_at DESC LIMIT 50", args...)
+	s.RecentTotal, s.RecentFailures = int64(len(last)), 0
+	for _, status := range last {
+		if status < 200 || status >= 300 {
+			s.RecentFailures++
+		}
+	}
+	v := []float64{}
+	// The + keeps SQLite off the status index: it would sort every success to find the newest 50.
+	succeeded := func(s *sql.Selector) {
+		s.Where(sql.ExprP("+" + s.C(proxylog.FieldStatusCode) + " BETWEEN 200 AND 299"))
+	}
+	err = newest(succeeded, proxylog.DurationMsGT(0)).Limit(50).
+		Select(proxylog.FieldDurationMs).Scan(db.Bg, &v)
 	warn("recent latency", err)
 	if len(v) > 0 {
 		slices.Sort(v)
@@ -122,46 +152,54 @@ func PlatformUsage(d *db.DB, platform uint64, window *string) (s UsageStats, err
 	if !ok {
 		return s, fmt.Errorf("platform usage stats: unknown window %s", strconv.Quote(w))
 	}
-	autoKeys, err := collect(d.Platform.Read, oneString, `SELECT group_key FROM "group" WHERE auto_from_platform = ? AND deleted_at = 0`,
-		strconv.FormatUint(platform, 10))
+	autoKeys, err := d.Platform.Reader.Group.Query().
+		Where(group.AutoFromPlatform(strconv.FormatUint(platform, 10)), group.DeletedAt(0)).Select(group.FieldGroupKey).Strings(db.Bg)
 	if err != nil {
 		return s, fmt.Errorf("platform usage stats load auto_keys: %w", err)
 	}
-	err = d.Main.Read.QueryRow("SELECT "+aggTotals+", "+aggToday+" FROM stats_agg_hourly WHERE platform_id = ?2 AND deleted_at = 0 AND (?3 IS NULL OR time_hour >= ?3)",
-		todayKey(), int64(platform), since).Scan(s.dest()...)
+	var rows []UsageStats
+	err = d.Main.Reader.StatsAggHourly.Query().Where(ofPlatform(platform, since)).Modify(func(q *sql.Selector) {
+		q.SelectExpr(append(aggTotals(q), aggToday(q, todayKey())...)...)
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return s, fmt.Errorf("platform usage stats agg: %w", err)
 	}
+	s = rows[0]
 	s.rates()
 	s.recent(d, platform, autoKeys)
 	return s, nil
 }
 
 func GroupUsage(d *db.DB, groupKey string) (s UsageStats, err error) {
-	err = d.Main.Read.QueryRow("SELECT "+aggTotals+", "+aggToday+" FROM stats_agg_hourly WHERE group_key = ?2 AND deleted_at = 0",
-		todayKey(), groupKey).Scan(s.dest()...)
+	var rows []UsageStats
+	err = d.Main.Reader.StatsAggHourly.Query().Where(statsagghourly.GroupKey(groupKey), statsagghourly.DeletedAt(0)).Modify(func(q *sql.Selector) {
+		q.SelectExpr(append(aggTotals(q), aggToday(q, todayKey())...)...)
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return s, fmt.Errorf("group usage stats: %w", err)
 	}
+	s = rows[0]
 	s.rates()
 	return s, nil
 }
 
 // AllGroupUsage has no today token and cost columns.
 func AllGroupUsage(d *db.DB) (map[string]UsageStats, error) {
-	out := map[string]UsageStats{}
-	_, err := collect(d.Main.Read, func(rows *sql.Rows) (struct{}, error) {
-		var key string
-		var s UsageStats
-		err := rows.Scan(&key, &s.TotalRequests, &s.SuccessCount, &s.TotalInputTokens, &s.TotalOutputTokens, &s.TotalCacheTokens,
-			&s.TotalCost, &s.TodayRequests, &s.TodaySuccess)
-		s.rates()
-		out[key] = s
-		return struct{}{}, err
-	}, "SELECT group_key, "+aggTotals+", COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN request_count ELSE 0 END), 0), "+
-		"COALESCE(SUM(CASE WHEN time_hour >= ?1 THEN success_count ELSE 0 END), 0) FROM stats_agg_hourly WHERE deleted_at = 0 AND group_key <> '' GROUP BY group_key", todayKey())
+	var rows []struct {
+		GroupKey string `json:"group_key"`
+		UsageStats
+	}
+	err := d.Main.Reader.StatsAggHourly.Query().Where(statsagghourly.DeletedAt(0), statsagghourly.GroupKeyNEQ("")).Modify(func(q *sql.Selector) {
+		key := q.C(statsagghourly.FieldGroupKey)
+		q.Select(key).AppendSelectExpr(append(aggTotals(q), todayCounts(q, todayKey())...)...).GroupBy(key)
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("all group usage stats: %w", err)
+	}
+	out := map[string]UsageStats{}
+	for _, r := range rows {
+		r.rates()
+		out[r.GroupKey] = r.UsageStats
 	}
 	return out, nil
 }
@@ -175,19 +213,23 @@ func AllPlatformUsage(d *db.DB) (map[uint64]UsageStats, error) {
 	for k, id := range auto {
 		keys[id] = append(keys[id], k)
 	}
-	found := map[uint64]UsageStats{}
-	_, err = collect(d.Main.Read, func(rows *sql.Rows) (struct{}, error) {
-		var id int64
-		var s UsageStats
-		err := rows.Scan(append([]any{&id}, s.dest()...)...)
-		if id > 0 {
-			s.rates()
-			found[uint64(id)] = s
-		}
-		return struct{}{}, err
-	}, "SELECT platform_id, "+aggTotals+", "+aggToday+" FROM stats_agg_hourly WHERE deleted_at = 0 GROUP BY platform_id", todayKey())
+	var rows []struct {
+		PlatformID int64 `json:"platform_id"`
+		UsageStats
+	}
+	err = d.Main.Reader.StatsAggHourly.Query().Where(statsagghourly.DeletedAt(0)).Modify(func(q *sql.Selector) {
+		id := q.C(statsagghourly.FieldPlatformID)
+		q.Select(id).AppendSelectExpr(append(aggTotals(q), aggToday(q, todayKey())...)...).GroupBy(id)
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("all platform usage stats agg: %w", err)
+	}
+	found := map[uint64]UsageStats{}
+	for _, r := range rows {
+		if r.PlatformID > 0 {
+			r.rates()
+			found[uint64(r.PlatformID)] = r.UsageStats
+		}
 	}
 	for id, s := range found {
 		s.recent(d, id, keys[int64(id)])
@@ -225,10 +267,9 @@ func NewLastTest(status, durationMs int32, createdAt int64, body string) LastTes
 }
 
 // GetLastTest prefers platform.extra.last_test, which log cleanup does not remove.
-func GetLastTest(d *db.DB, platform uint64) (*LastTestResult, error) {
-	var extra string
-	err := d.Platform.Read.QueryRow("SELECT extra FROM platform WHERE id = ?", int64(platform)).Scan(&extra)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+func GetLastTest(d *db.DB, id uint64) (*LastTestResult, error) {
+	extra, err := platformExtra(d, platform.ID(int64(id)))
+	if err != nil {
 		return nil, fmt.Errorf("last test result: %w", err)
 	}
 	var stored struct {
@@ -246,17 +287,29 @@ func GetLastTest(d *db.DB, platform uint64) (*LastTestResult, error) {
 			return &LastTestResult{*l.Success, *l.StatusCode, *l.DurationMs, *l.CreatedAt, *l.Error, *l.ResponseBody}, nil
 		}
 	}
-	var r LastTestResult
-	err = d.Log.Read.QueryRow("SELECT status_code, duration_ms, created_at, response_body FROM request_log WHERE platform_id = ? AND kind = 'test' ORDER BY created_at DESC LIMIT 1",
-		int64(platform)).Scan(&r.StatusCode, &r.DurationMs, &r.CreatedAt, &r.ResponseBody)
-	if errors.Is(err, sql.ErrNoRows) {
+	row, err := d.Log.Reader.RequestLog.Query().Where(requestlog.PlatformID(int64(id)), requestlog.Kind("test")).
+		Order(requestlog.ByCreatedAt(sql.OrderDesc())).
+		Select(requestlog.FieldStatusCode, requestlog.FieldDurationMs, requestlog.FieldCreatedAt, requestlog.FieldResponseBody).First(db.Bg)
+	if logdb.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("last test result: %w", err)
 	}
-	r = NewLastTest(r.StatusCode, r.DurationMs, r.CreatedAt, r.ResponseBody)
+	r := NewLastTest(int32(row.StatusCode), int32(row.DurationMs), row.CreatedAt, string(row.ResponseBody))
 	return &r, nil
+}
+
+// platformExtra is platform.extra of the first match, empty without one.
+func platformExtra(d *db.DB, where ...platformpredicate.Platform) (string, error) {
+	p, err := d.Platform.Reader.Platform.Query().Where(where...).Select(platform.FieldExtra).First(db.Bg)
+	if platformdb.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return p.Extra, nil
 }
 
 // GroupHourlyRate is the average spend per hour of a group over at most seven days, false without
@@ -264,15 +317,22 @@ func GetLastTest(d *db.DB, platform uint64) (*LastTestResult, error) {
 func GroupHourlyRate(d *db.DB, groupKey string) (float64, bool) {
 	const minSpan, maxSpan = 5 * 60_000, 7 * dayMs
 	now := nowMs()
-	var first sql.NullString
-	var total float64
-	err := d.Main.Read.QueryRow("SELECT MIN(CASE WHEN sum_est_cost > 0 THEN time_hour END), COALESCE(SUM(sum_est_cost), 0.0) FROM stats_agg_hourly "+
-		"WHERE time_hour >= ? AND deleted_at = 0 AND group_key = ?", db.HourKey(now-maxSpan), groupKey).Scan(&first, &total)
-	if err != nil || !first.Valid || total <= 0 {
+	var rows []struct {
+		First *string `json:"first"`
+		Total float64 `json:"total"`
+	}
+	err := d.Main.Reader.StatsAggHourly.Query().
+		Where(statsagghourly.TimeHourGTE(db.HourKey(now-maxSpan)), statsagghourly.DeletedAt(0), statsagghourly.GroupKey(groupKey)).
+		Modify(func(q *sql.Selector) {
+			q.SelectExpr(sql.Raw("MIN(CASE WHEN "+q.C(statsagghourly.FieldSumEstCost)+" > 0 THEN "+q.C(statsagghourly.FieldTimeHour)+" END) AS `first`"),
+				db.Sum(q, statsagghourly.FieldSumEstCost, "total"))
+		}).Scan(db.Bg, &rows)
+	if err != nil || rows[0].First == nil || rows[0].Total <= 0 {
 		return 0, false
 	}
+	first, total := *rows[0].First, rows[0].Total
 	start := now
-	if t, err := time.ParseInLocation("2006-01-02 15:04:05", first.String, time.Local); err == nil {
+	if t, err := time.ParseInLocation("2006-01-02 15:04:05", first, time.Local); err == nil {
 		start = t.UnixMilli()
 	}
 	return total / (float64(min(max(now-start, minSpan), maxSpan)) / 3_600_000), true
@@ -281,8 +341,17 @@ func GroupHourlyRate(d *db.DB, groupKey string) (float64, bool) {
 // CostSince is a platform's spend from the hour of since on; 0 without a start.
 func CostSince(d *db.DB, platform uint64, since int64) (total float64) {
 	if since > 0 {
-		warn("sum est cost since", d.Main.Read.QueryRow("SELECT COALESCE(SUM(sum_est_cost), 0.0) FROM stats_agg_hourly WHERE time_hour >= ? AND deleted_at = 0 AND platform_id = ?",
-			db.HourKey(since), int64(platform)).Scan(&total))
+		var rows []struct {
+			Total float64 `json:"total"`
+		}
+		from := db.HourKey(since)
+		err := d.Main.Reader.StatsAggHourly.Query().Where(ofPlatform(platform, &from)).Modify(func(q *sql.Selector) {
+			q.SelectExpr(db.Sum(q, statsagghourly.FieldSumEstCost, "total"))
+		}).Scan(db.Bg, &rows)
+		warn("sum est cost since", err)
+		if err == nil {
+			total = rows[0].Total
+		}
 	}
 	return total
 }

@@ -14,6 +14,8 @@ import (
 
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -107,25 +109,25 @@ func unifiedTiers(h http.Header) (out []unifiedTier) {
 func RecordHeaders(d *db.DB, platform int64, h http.Header) {
 	if r := parseRateLimit(h, time.Now().UnixMilli()); r != nil {
 		if b, err := json.Marshal(r); err == nil {
-			exec(d, "UPDATE platform SET rate_limit = ? WHERE id = ?", string(b), platform)
+			record(d, platform, func(u *platformdb.PlatformUpdate) { u.SetRateLimit(string(b)) })
 		}
 	}
 	tiers := unifiedTiers(h)
 	if len(tiers) == 0 {
 		return
 	}
-	tx, err := d.Platform.Write.Begin()
+	tx, err := d.Platform.Writer.Tx(db.Bg)
 	if err != nil {
 		slog.Warn("record subscription windows", "error", err)
 		return
 	}
-	defer tx.Rollback()
-	var raw string
-	if err := tx.QueryRow("SELECT est_coding_plan FROM platform WHERE id = ?", platform).Scan(&raw); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	row, err := tx.Platform.Query().Where(pt.ID(platform)).Select(pt.FieldEstCodingPlan).First(db.Bg)
+	if err != nil {
 		slog.Warn("record subscription windows", "error", err)
 		return
 	}
-	plan := parsePlan(raw)
+	plan := parsePlan(row.EstCodingPlan)
 	changed := false
 	for _, u := range tiers {
 		i := slices.IndexFunc(plan.Tiers, func(t tier) bool { return t.Name == u.name })
@@ -171,7 +173,7 @@ func RecordHeaders(d *db.DB, platform int64, h http.Header) {
 	}
 	out, err := json.Marshal(plan)
 	if err == nil {
-		_, err = tx.Exec("UPDATE platform SET est_coding_plan = ? WHERE id = ?", string(out), platform)
+		_, err = tx.Platform.Update().Where(pt.ID(platform)).SetEstCodingPlan(string(out)).Save(db.Bg)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -186,8 +188,8 @@ func RecordHeaders(d *db.DB, platform int64, h http.Header) {
 
 // Depleted returns the first enabled manual budget with nothing left.
 func Depleted(d *db.DB, platform int64) (kind, unit string, amount float64, ok bool) {
-	var raw string
-	if d.Platform.Read.QueryRow("SELECT manual_budgets FROM platform WHERE id = ?", platform).Scan(&raw) != nil {
+	raw, found := storedBudgets(d.Platform.Reader.Platform, platform)
+	if !found {
 		return "", "", 0, false
 	}
 	now := time.Now().UnixMilli()

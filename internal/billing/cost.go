@@ -1,12 +1,12 @@
 package billing
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"log/slog"
 
 	"github.com/lazygophers/aidog/internal/db"
+	pp "github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -66,10 +66,11 @@ type presetKey string
 
 func presetData(d *db.DB, code string) map[string]any {
 	return router.Cached(d, router.CachePresets, presetKey(code), func() (map[string]any, bool) {
-		var raw string
-		if err := d.Main.Read.QueryRow("SELECT preset_data FROM platform_preset WHERE code = ? AND deleted_at = 0", code).Scan(&raw); err != nil {
-			return nil, errors.Is(err, sql.ErrNoRows)
+		raws, err := d.Main.Reader.PlatformPreset.Query().Where(pp.ID(code), pp.DeletedAt(0)).Select(pp.FieldPresetData).Strings(db.Bg)
+		if err != nil || len(raws) == 0 {
+			return nil, err == nil
 		}
+		raw := raws[0]
 		return object(parseJSON(raw)), true
 	})
 }
@@ -129,11 +130,13 @@ func InputPrice(d *db.DB) func(platformType, model string, now int64, isPeak boo
 
 // LogCost prices a finished proxy_log row from the platform's current type and extra.
 func LogCost(d *db.DB, c Call) float64 {
-	var raw string
-	if d.Platform.Read.QueryRow("SELECT platform_type, extra FROM platform WHERE id = ? AND deleted_at = 0", c.PlatformID).Scan(&raw, &c.Extra) == nil {
+	row, err := d.Platform.Reader.Platform.Query().Where(pt.ID(c.PlatformID), pt.DeletedAt(0)).
+		Select(pt.FieldPlatformType, pt.FieldExtra).First(db.Bg)
+	if err == nil {
+		c.Extra = row.Extra
 		// Stored as a JSON string by the management commands.
-		if json.Unmarshal([]byte(raw), &c.PlatformType) != nil {
-			c.PlatformType = raw
+		if json.Unmarshal([]byte(row.PlatformType), &c.PlatformType) != nil {
+			c.PlatformType = row.PlatformType
 		}
 	}
 	return EstCost(d, c).Cost

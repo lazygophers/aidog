@@ -5,13 +5,15 @@ package logquery
 
 import (
 	"cmp"
-	"database/sql"
 	"encoding/json"
 	"maps"
 	"slices"
 	"strconv"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -141,28 +143,25 @@ func (l lookup) eff(platform int64, group string) int64 {
 
 // codingPlanIDs are the platforms with a coding plan endpoint.
 func codingPlanIDs(d *db.DB) ([]int64, error) {
+	rows, err := d.Platform.Reader.Platform.Query().Select(platform.FieldEndpoints).All(db.Bg)
+	if err != nil {
+		return nil, err
+	}
 	ids := []int64{}
-	_, err := collect(d.Platform.Read, func(rows *sql.Rows) (struct{}, error) {
-		var id int64
-		var raw string
-		err := rows.Scan(&id, &raw)
+	for _, r := range rows {
 		var eps []router.Endpoint
-		if json.Unmarshal([]byte(raw), &eps) == nil && slices.ContainsFunc(eps, func(e router.Endpoint) bool { return e.CodingPlan }) {
-			ids = append(ids, id)
+		if json.Unmarshal([]byte(r.Endpoints), &eps) == nil && slices.ContainsFunc(eps, func(e router.Endpoint) bool { return e.CodingPlan }) {
+			ids = append(ids, r.ID)
 		}
-		return struct{}{}, err
-	}, "SELECT id, endpoints FROM platform")
-	return ids, err
+	}
+	return ids, nil
 }
 
 func platformNames(d *db.DB, out map[int64]string) error {
-	_, err := collect(d.Platform.Read, func(rows *sql.Rows) (struct{}, error) {
-		var id int64
-		var name string
-		err := rows.Scan(&id, &name)
-		out[id] = name
-		return struct{}{}, err
-	}, "SELECT id, name FROM platform")
+	rows, err := d.Platform.Reader.Platform.Query().Select(platform.FieldName).All(db.Bg)
+	for _, r := range rows {
+		out[r.ID] = r.Name
+	}
 	return err
 }
 
@@ -197,13 +196,8 @@ func (q StatsQuery) seriesDim() string {
 
 func (q StatsQuery) codingFilter() bool { return q.FilterCodingPlan != nil && *q.FilterCodingPlan }
 
-func (q *query) coding(ids []int64) {
-	if len(ids) == 0 {
-		q.add("1=0")
-		return
-	}
-	q.add("platform_id IN ("+marks(len(ids))+")", anys(ids)...)
-}
+// coding narrows col to the platforms ids; none match without any.
+func (q *query) coding(col string, ids []int64) { q.add(sql.FieldIn(col, ids...)) }
 
 // series keeps the largest dimensions, by total requests, and names platform ids.
 func makeSeries(m map[string]map[string]*sum, platform bool, names map[int64]string, limit int) []Series {

@@ -3,13 +3,16 @@ package logquery
 // proxy_log queries.
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/body"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -34,67 +37,68 @@ type ProxyLogFilter struct {
 
 func (f ProxyLogFilter) where() query {
 	q := query{}
-	q.add("deleted_at = 0")
+	q.add(proxylog.DeletedAt(0))
 	if f.PlatformID != nil {
-		q.add("platform_id = ?", int64(*f.PlatformID))
+		q.add(proxylog.PlatformID(int64(*f.PlatformID)))
 	}
 	if f.GroupKey != nil {
-		q.add("group_key = ?", *f.GroupKey)
+		q.add(proxylog.GroupKey(*f.GroupKey))
 	}
 	if f.Status != nil {
-		statusFilter(&q, *f.Status)
+		statusFilter(&q, proxylog.FieldStatusCode, *f.Status)
 	}
 	if f.TimeStart != nil {
-		q.add("created_at >= ?", *f.TimeStart)
+		q.add(proxylog.CreatedAtGTE(*f.TimeStart))
 	}
 	if f.TimeEnd != nil {
-		q.add("created_at <= ?", *f.TimeEnd)
+		q.add(proxylog.CreatedAtLTE(*f.TimeEnd))
 	}
 	if f.Model != nil {
-		q.add("model = ?", *f.Model)
+		q.add(proxylog.Model(*f.Model))
 	}
 	if f.ActualModel != nil {
-		q.add("actual_model = ?", *f.ActualModel)
+		q.add(proxylog.ActualModel(*f.ActualModel))
 	}
 	if f.Path != nil {
 		if p := strings.TrimSpace(*f.Path); p != "" {
-			q.add("request_url LIKE ?", "%"+p+"%")
+			// Not RequestURLContains: the wildcards of the input stay wildcards.
+			q.add(func(s *sql.Selector) { s.Where(sql.Like(s.C(proxylog.FieldRequestURL), "%"+p+"%")) })
 		}
 	}
 	if f.Sources != nil && len(*f.Sources) > 0 {
-		q.in("source_protocol", "IN", *f.Sources)
+		q.add(proxylog.SourceProtocolIn(*f.Sources...))
 	}
 	if f.ExcludeSources != nil && len(*f.ExcludeSources) > 0 {
-		q.in("source_protocol", "NOT IN", *f.ExcludeSources)
+		q.add(proxylog.SourceProtocolNotIn(*f.ExcludeSources...))
 	}
 	if f.Observed != nil && *f.Observed {
-		q.add("blocked_reason = ?", "observe")
+		q.add(proxylog.BlockedReason("observe"))
 	}
 	for _, c := range []struct {
 		col string
 		v   *string
-	}{{"session_key", f.SessionKey}, {"prompt_id", f.PromptID}, {"session_id", f.SessionID}} {
+	}{{proxylog.FieldSessionKey, f.SessionKey}, {proxylog.FieldPromptID, f.PromptID}, {proxylog.FieldSessionID, f.SessionID}} {
 		if c.v != nil {
 			if t := strings.TrimSpace(*c.v); t != "" {
-				q.add(c.col+" = ?", t)
+				q.add(sql.FieldEQ(c.col, t))
 			}
 		}
 	}
 	if f.Clients != nil && len(*f.Clients) > 0 {
-		q.in("client", "IN", *f.Clients)
+		q.add(proxylog.ClientIn(*f.Clients...))
 	}
 	return q
 }
 
 // statusFilter: 200 means any 2xx, -1 any other status.
-func statusFilter(q *query, s int32) {
+func statusFilter(q *query, col string, s int32) {
 	switch s {
 	case 200:
-		q.add("status_code >= 200 AND status_code < 300")
+		q.add(sql.FieldGTE(col, 200), sql.FieldLT(col, 300))
 	case -1:
-		q.add("(status_code < 200 OR status_code >= 300)")
+		q.add(sql.OrPredicates(sql.FieldLT(col, 200), sql.FieldGTE(col, 300)))
 	default:
-		q.add("status_code = ?", s)
+		q.add(sql.FieldEQ(col, s))
 	}
 }
 
@@ -146,24 +150,36 @@ type ProxyLogSummary struct {
 }
 
 // ttfbExpr is the first-byte time of the last attempt.
-const ttfbExpr = "CASE WHEN json_valid(attempts) THEN COALESCE(json_extract(attempts, '$[#-1].ttfb_ms'), 0) ELSE 0 END"
+func ttfbExpr(attempts string) string {
+	return "CASE WHEN json_valid(" + attempts + ") THEN COALESCE(json_extract(" + attempts + ", '$[#-1].ttfb_ms'), 0) ELSE 0 END"
+}
 
-const summaryCols = "id, group_key, model, actual_model, source_protocol, target_protocol, platform_id, status_code, duration_ms, input_tokens, output_tokens, cache_tokens, is_stream, retry_count, blocked_by, blocked_reason, created_at, client, user_agent, request_url, up_bytes, down_bytes, request_class, agent_type, COALESCE(est_cost, 0.0), " + ttfbExpr + ", cache_write_tokens, cache_write_1h_tokens"
+// The list columns that are stored under their JSON name.
+var summaryCols = []string{proxylog.FieldID, proxylog.FieldGroupKey, proxylog.FieldModel, proxylog.FieldActualModel, proxylog.FieldSourceProtocol,
+	proxylog.FieldTargetProtocol, proxylog.FieldPlatformID, proxylog.FieldStatusCode, proxylog.FieldDurationMs, proxylog.FieldInputTokens,
+	proxylog.FieldOutputTokens, proxylog.FieldCacheTokens, proxylog.FieldIsStream, proxylog.FieldRetryCount, proxylog.FieldBlockedBy,
+	proxylog.FieldBlockedReason, proxylog.FieldCreatedAt, proxylog.FieldClient, proxylog.FieldUserAgent, proxylog.FieldRequestURL,
+	proxylog.FieldUpBytes, proxylog.FieldDownBytes, proxylog.FieldRequestClass, proxylog.FieldAgentType, proxylog.FieldCacheWriteTokens,
+	proxylog.FieldCacheWrite1hTokens}
 
-func scanSummary(rows *sql.Rows) (s ProxyLogSummary, err error) {
-	var stream int64
-	var by, reason sql.NullString
-	err = rows.Scan(&s.ID, &s.GroupKey, &s.Model, &s.ActualModel, &s.SourceProtocol, &s.TargetProtocol, &s.PlatformID, &s.StatusCode,
-		&s.DurationMs, &s.InputTokens, &s.OutputTokens, &s.CacheTokens, &stream, &s.RetryCount, &by, &reason, &s.CreatedAt, &s.Client,
-		&s.UserAgent, &s.RequestURL, &s.UpBytes, &s.DownBytes, &s.RequestClass, &s.AgentType, &s.EstCost, &s.TtfbMs,
-		&s.CacheWriteTokens, &s.CacheWrite1hTokens)
-	s.IsStream, s.BlockedBy, s.BlockedReason = stream == 1, by.String, reason.String
-	return s, err
+// summaries are the newest rows of q. LIMIT 0 stays an empty page, which the query builder's own Limit would not keep.
+func summaries(d *db.DB, q query, limit int, offset uint32) ([]ProxyLogSummary, error) {
+	out := []ProxyLogSummary{}
+	err := d.Log.Reader.ProxyLog.Query().Modify(func(s *sql.Selector) {
+		s.Select(s.Columns(summaryCols...)...).AppendSelectExpr(
+			sql.Raw("COALESCE("+s.C(proxylog.FieldEstCost)+", 0.0) AS `est_cost`"), sql.Raw(ttfbExpr(s.C(proxylog.FieldAttempts))+" AS `ttfb_ms`"))
+		q.where(s)
+		s.OrderBy(sql.Desc(s.C(proxylog.FieldCreatedAt))).Limit(limit).Offset(int(offset))
+	}).Scan(db.Bg, &out)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // ListProxyLogs is the newest page.
 func ListProxyLogs(d *db.DB, limit, offset uint32) ([]ProxyLogSummary, error) {
-	return collect(d.Log.Read, scanSummary, "SELECT "+summaryCols+" FROM proxy_log WHERE deleted_at = 0 ORDER BY created_at DESC LIMIT ? OFFSET ?", limit, offset)
+	return summaries(d, ProxyLogFilter{}.where(), int(limit), offset)
 }
 
 // ProxyLogPage is a filtered page; HasMore says whether another row follows it.
@@ -173,9 +189,7 @@ type ProxyLogPage struct {
 }
 
 func ListProxyLogsFiltered(d *db.DB, f ProxyLogFilter, limit, offset uint32) (ProxyLogPage, error) {
-	q := f.where()
-	items, err := collect(d.Log.Read, scanSummary, "SELECT "+summaryCols+" FROM proxy_log WHERE "+q.and()+" ORDER BY created_at DESC LIMIT ? OFFSET ?",
-		append(q.args, int64(limit)+1, offset)...)
+	items, err := summaries(d, f.where(), int(limit)+1, offset)
 	if err != nil {
 		return ProxyLogPage{}, err
 	}
@@ -186,10 +200,9 @@ func ListProxyLogsFiltered(d *db.DB, f ProxyLogFilter, limit, offset uint32) (Pr
 	return ProxyLogPage{items, more}, nil
 }
 
-func CountProxyLogsFiltered(d *db.DB, f ProxyLogFilter) (n uint32, err error) {
-	q := f.where()
-	err = d.Log.Read.QueryRow("SELECT COUNT(*) FROM proxy_log WHERE "+q.and(), q.args...).Scan(&n)
-	return n, err
+func CountProxyLogsFiltered(d *db.DB, f ProxyLogFilter) (uint32, error) {
+	n, err := d.Log.Reader.ProxyLog.Query().Where(f.where().where).Modify(db.Rows).Int(db.Bg)
+	return uint32(n), err
 }
 
 func CountProxyLogs(d *db.DB) (uint32, error) { return CountProxyLogsFiltered(d, ProxyLogFilter{}) }
@@ -206,26 +219,45 @@ type ProxyLogStatusCounts struct {
 func CountByStatus(d *db.DB, f ProxyLogFilter) (c ProxyLogStatusCounts, err error) {
 	f.Status = nil
 	q := f.where()
-	err = d.Log.Read.QueryRow("SELECT COUNT(*), COALESCE(SUM(CASE WHEN status_code >= 200 AND status_code < 300 THEN 1 ELSE 0 END), 0) FROM proxy_log WHERE "+q.and(), q.args...).Scan(&c.Total, &c.Success)
+	var rows []ProxyLogStatusCounts
+	err = d.Log.Reader.ProxyLog.Query().Where(q.where).Modify(func(s *sql.Selector) {
+		status := s.C(proxylog.FieldStatusCode)
+		s.SelectExpr(db.CountAll("total"), sql.Raw("COALESCE(SUM(CASE WHEN "+status+" >= 200 AND "+status+" < 300 THEN 1 ELSE 0 END), 0) AS `success`"))
+	}).Scan(db.Bg, &rows)
+	if err == nil {
+		c = rows[0]
+	}
 	c.Failed = c.Total - c.Success
 	return c, err
 }
 
+// distinct are the values of col among the newest limit rows of q, sorted, without the empty one.
+func distinct(d *db.DB, col string, q query, limit int) ([]string, error) {
+	t := sql.Table(proxylog.Table)
+	newest := sql.Select(t.C(col)).From(t)
+	q.where(newest)
+	newest.OrderBy(sql.Desc(t.C(proxylog.FieldCreatedAt))).Limit(limit).As("r")
+	out := []string{}
+	err := d.Log.Reader.ProxyLog.Query().Modify(func(s *sql.Selector) {
+		s.From(newest).Select(newest.C(col)).Distinct().Where(sql.NEQ(newest.C(col), "")).OrderBy(newest.C(col))
+	}).Scan(db.Bg, &out)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // DistinctClients looks at the newest 5000 matching rows only.
 func DistinctClients(d *db.DB, f ProxyLogFilter) ([]string, error) {
-	q := f.where()
-	return collect(d.Log.Read, oneString, "SELECT DISTINCT client FROM (SELECT client FROM proxy_log WHERE "+q.and()+
-		" ORDER BY created_at DESC LIMIT 5000) WHERE client != '' ORDER BY client", q.args...)
+	return distinct(d, proxylog.FieldClient, f.where(), 5000)
 }
 
 func DistinctModels(d *db.DB, f ProxyLogFilter, actual bool, limit uint32) ([]string, error) {
-	col := "model"
+	col := proxylog.FieldModel
 	if actual {
-		col = "actual_model"
+		col = proxylog.FieldActualModel
 	}
-	q := f.where()
-	return collect(d.Log.Read, oneString, "SELECT DISTINCT "+col+" FROM (SELECT "+col+" FROM proxy_log WHERE "+q.and()+
-		" ORDER BY created_at DESC LIMIT ?) WHERE "+col+" != '' ORDER BY "+col, append(q.args, limit)...)
+	return distinct(d, col, f.where(), int(limit))
 }
 
 // ProxyLog is a whole row as the detail view reads it.
@@ -311,56 +343,38 @@ func parseRouting(s string) *router.Snapshot {
 	return &v
 }
 
-// large scans a column that may hold a zstd BLOB.
-type large struct{ dst *string }
-
-func (l large) Scan(v any) error {
-	if b, ok := v.([]byte); ok {
-		v = append([]byte(nil), b...)
-	}
-	s, err := db.DecodeLarge(v)
-	*l.dst = s
-	return err
-}
-
 // GetProxyLog is the row of id, nil when there is none.
 func GetProxyLog(d *db.DB, id string) (*ProxyLog, error) {
-	p := ProxyLog{ToolCallCounts: []any{}}
-	var stream, done, omitted int64
-	var attempts, routing string
-	var fee sql.NullString
-	err := d.Log.Read.QueryRow(`SELECT id, group_key, model, actual_model, source_protocol, target_protocol, platform_id,
-		request_headers, request_body, upstream_request_headers, upstream_request_body, response_body, request_url,
-		upstream_request_url, upstream_response_headers, upstream_status_code, user_response_headers, user_response_body,
-		status_code, duration_ms, input_tokens, output_tokens, cache_tokens, cache_write_tokens, cache_write_1h_tokens,
-		est_cost, is_stream, attempts, retry_count, blocked_by, blocked_reason, created_at, updated_at, deleted_at, done,
-		field_trace, body_omitted, routing, client, user_agent, session_key, request_class, agent_type, prompt_id, session_id,
-		agent_id, parent_agent_id, compaction, context_compacted, prev_tool_durations, fee_state
-		FROM proxy_log WHERE id = ? AND deleted_at = 0`, id).Scan(&p.ID, &p.GroupKey, &p.Model, &p.ActualModel, &p.SourceProtocol,
-		&p.TargetProtocol, &p.PlatformID, large{&p.RequestHeaders}, large{&p.RequestBody}, large{&p.UpstreamRequestHeaders},
-		large{&p.UpstreamRequestBody}, large{&p.ResponseBody}, &p.RequestURL, &p.UpstreamRequestURL, large{&p.UpstreamResponseHeaders},
-		&p.UpstreamStatusCode, large{&p.UserResponseHeaders}, large{&p.UserResponseBody}, &p.StatusCode, &p.DurationMs, &p.InputTokens,
-		&p.OutputTokens, &p.CacheTokens, &p.CacheWriteTokens, &p.CacheWrite1hTokens, &p.EstCost, &stream, &attempts, &p.RetryCount,
-		&p.BlockedBy, &p.BlockedReason, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt, &done, &p.FieldTrace, &omitted, &routing, &p.Client,
-		&p.UserAgent, &p.SessionKey, &p.RequestClass, &p.AgentType, &p.PromptID, &p.SessionID, &p.AgentID, &p.ParentAgentID,
-		&p.Compaction, &p.ContextCompacted, &p.PrevToolDurations, &fee)
-	if errors.Is(err, sql.ErrNoRows) {
+	r, err := d.Log.Reader.ProxyLog.Query().Where(proxylog.ID(id), proxylog.DeletedAt(0)).First(db.Bg)
+	if logdb.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get proxy log: %w", err)
 	}
-	p.IsStream, p.Done, p.BodyOmitted = stream == 1, done == 1, omitted == 1
-	p.Attempts, p.Routing = parseAttempts(attempts), parseRouting(routing)
-	if fee.String != "" {
-		p.FeeState = &fee.String
+	str := func(t body.Text) string { return string(t) }
+	p := ProxyLog{ID: r.ID, GroupKey: r.GroupKey, Model: r.Model, ActualModel: r.ActualModel, SourceProtocol: r.SourceProtocol,
+		TargetProtocol: r.TargetProtocol, PlatformID: uint64(r.PlatformID), RequestHeaders: str(r.RequestHeaders), RequestBody: str(r.RequestBody),
+		UpstreamRequestHeaders: str(r.UpstreamRequestHeaders), UpstreamRequestBody: str(r.UpstreamRequestBody), ResponseBody: str(r.ResponseBody),
+		RequestURL: r.RequestURL, UpstreamRequestURL: r.UpstreamRequestURL, UpstreamResponseHeaders: str(r.UpstreamResponseHeaders),
+		UpstreamStatusCode: int32(r.UpstreamStatusCode), UserResponseHeaders: str(r.UserResponseHeaders), UserResponseBody: str(r.UserResponseBody),
+		StatusCode: int32(r.StatusCode), DurationMs: int32(r.DurationMs), InputTokens: int32(r.InputTokens), OutputTokens: int32(r.OutputTokens),
+		CacheTokens: int32(r.CacheTokens), CacheWriteTokens: int32(r.CacheWriteTokens), CacheWrite1hTokens: int32(r.CacheWrite1hTokens),
+		EstCost: r.EstCost, ToolCallCounts: []any{}, IsStream: r.IsStream, Attempts: parseAttempts(r.Attempts), RetryCount: int32(r.RetryCount),
+		BlockedBy: r.BlockedBy, BlockedReason: r.BlockedReason, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt,
+		Done: r.Done, FieldTrace: r.FieldTrace, BodyOmitted: r.BodyOmitted, Routing: parseRouting(r.Routing), Client: r.Client,
+		UserAgent: r.UserAgent, SessionKey: r.SessionKey, RequestClass: r.RequestClass, AgentType: r.AgentType, PromptID: r.PromptID,
+		SessionID: r.SessionID, AgentID: r.AgentID, ParentAgentID: r.ParentAgentID, Compaction: r.Compaction,
+		ContextCompacted: r.ContextCompacted, PrevToolDurations: r.PrevToolDurations, UpBytes: r.UpBytes, DownBytes: r.DownBytes}
+	if r.FeeState != "" {
+		p.FeeState = &r.FeeState
 	}
 	return &p, nil
 }
 
 // ClearProxyLogs soft-deletes every row.
 func ClearProxyLogs(d *db.DB) error {
-	_, err := d.Log.Write.Exec("UPDATE proxy_log SET deleted_at = ? WHERE deleted_at = 0", nowMs())
+	err := d.Log.Writer.ProxyLog.Update().Where(proxylog.DeletedAt(0)).SetDeletedAt(nowMs()).Exec(db.Bg)
 	if err != nil {
 		return fmt.Errorf("clear proxy logs: %w", err)
 	}

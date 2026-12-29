@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/appctx"
+	"github.com/lazygophers/aidog/internal/db"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 )
 
 type pair struct {
@@ -357,8 +359,8 @@ func (l *Loop) Succeeded(a Attempt) {
 	l.s.SetLastError(p.ID, "")
 	l.Attempts = append(l.Attempts, a)
 	if p.Status == "auto_disabled" {
-		if _, err := l.s.d.Platform.Write.Exec(`UPDATE platform SET status='enabled', enabled=1, auto_disable_strikes=0, auto_disabled_until=0,
-			updated_at=? WHERE id=? AND status='auto_disabled'`, l.s.Now(), p.ID); err != nil {
+		if _, err := l.s.d.Platform.Writer.Platform.Update().Where(pt.ID(p.ID), pt.Status("auto_disabled")).SetStatus("enabled").
+			SetEnabled(true).SetAutoDisableStrikes(0).SetAutoDisabledUntil(0).SetUpdatedAt(l.s.Now()).Save(db.Bg); err != nil {
 			slog.Error("recover auto-disabled platform", "platform_id", p.ID, "error", err)
 		} else {
 			appctx.Emit("proxy-log-updated", p.ID)

@@ -12,6 +12,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lazygophers/aidog/internal/db"
+	me "github.com/lazygophers/aidog/internal/db/ent/maindb/modelentry"
+	pp "github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
+	pe "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginentry"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/platform"
 	"github.com/lazygophers/aidog/internal/proxylog"
 	"github.com/lazygophers/aidog/internal/router"
@@ -230,24 +235,28 @@ func (m *Manager) RefreshModels(code string) ([]string, error) {
 	other := func(err error) ([]string, error) { return nil, fetchError(0, err.Error()) }
 	// The active entry (enabled packages only) is checked before the disabled list, so a disabled
 	// platform also reads as not installed.
-	active, err := column[string](m.d.Main.Read, "SELECT p.id FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id WHERE e.kind = 'platform' AND e.status = 'active' AND p.enabled = 1 AND e.code = ?", code)
+	active, err := m.d.Main.Reader.PluginEntry.Query().Where(pe.Kind("platform"), pe.Status("active"), pe.Code(code), inEnabledPackage()).
+		Select(pe.FieldPackageID).Strings(db.Bg)
 	if err != nil {
 		return other(err)
 	}
 	if len(active) == 0 {
 		return nil, &FetchError{"NotFound", 0, "plugin platform not installed: " + code}
 	}
-	var preset string
-	if m.d.Main.Read.QueryRow("SELECT preset_data FROM platform_preset WHERE code = ? AND deleted_at = 0", code).Scan(&preset) != nil {
+	presets, err := m.d.Main.Reader.PlatformPreset.Query().Where(pp.ID(code), pp.DeletedAt(0)).Select(pp.FieldPresetData).Strings(db.Bg)
+	if err != nil || len(presets) == 0 {
 		return nil, &FetchError{"NotFound", 0, "plugin platform preset missing: " + code}
 	}
+	preset := presets[0]
 	protocol, base, err := approvedEndpoint([]byte(preset))
 	if err != nil {
 		return nil, err
 	}
 	var apiKey, extra string
-	if m.d.Platform.Read.QueryRow("SELECT api_key, extra FROM platform WHERE platform_type IN (?, ?) AND deleted_at = 0 ORDER BY sort_order, created_at LIMIT 1", code, quote(code)).Scan(&apiKey, &extra) == nil {
-		if apiKey, err = m.d.DecryptField(apiKey); err != nil {
+	if row, err := m.d.Platform.Reader.Platform.Query().Where(platformTypes(code), pt.DeletedAt(0)).
+		Order(pt.BySortOrder(), pt.ByCreatedAt()).Select(pt.FieldAPIKey, pt.FieldExtra).First(db.Bg); err == nil {
+		extra = row.Extra
+		if apiKey, err = m.d.DecryptField(row.APIKey); err != nil {
 			apiKey = ""
 		}
 	}
@@ -266,26 +275,20 @@ func (m *Manager) RefreshModels(code string) ([]string, error) {
 
 // replaceSideloadModels keeps the price and name of models that stay.
 func (m *Manager) replaceSideloadModels(code string, ids []string) error {
-	tx, err := m.d.Main.Write.Begin()
+	tx, err := m.d.Main.Writer.Tx(db.Bg)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	rows, err := tx.Query("SELECT model_id, price_data, display_name FROM model_entry WHERE platform_code = ? AND source = 'sideload' AND deleted_at = 0", code)
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.ModelEntry.Query().Where(me.PlatformCode(code), me.Source("sideload"), me.DeletedAt(0)).All(db.Bg)
 	if err != nil {
 		return err
 	}
 	old := map[string][2]string{}
-	for rows.Next() {
-		var id, price, name string
-		if err := rows.Scan(&id, &price, &name); err != nil {
-			rows.Close()
-			return err
-		}
-		old[id] = [2]string{price, name}
+	for _, r := range rows {
+		old[r.ModelID] = [2]string{r.PriceData, r.DisplayName}
 	}
-	rows.Close()
-	if _, err := tx.Exec("DELETE FROM model_entry WHERE platform_code = ? AND source = 'sideload'", code); err != nil {
+	if _, err := tx.ModelEntry.Delete().Where(me.PlatformCode(code), me.Source("sideload")).Exec(db.Bg); err != nil {
 		return err
 	}
 	ts := now()
@@ -294,10 +297,10 @@ func (m *Manager) replaceSideloadModels(code string, ids []string) error {
 		if !ok {
 			kept = [2]string{"{}", id}
 		}
-		if _, err := tx.Exec(`INSERT INTO model_entry (platform_code, model_id, canonical_model, family, version, predecessor, capabilities, builtin_tools_excluded,
-			max_input_tokens, max_output_tokens, context_window, official, price_data, created_at, updated_at, deleted_at, display_name, source)
-			VALUES (?1, ?2, ?2, '', '', '', '[]', '[]', NULL, NULL, NULL, 0, ?3, ?4, ?4, 0, ?5, 'sideload')`, code, id, kept[0], ts, kept[1]); err != nil {
-			return err
+		if err := tx.ModelEntry.Create().SetPlatformCode(code).SetModelID(id).SetCanonicalModel(id).SetFamily("").SetVersion("").
+			SetPredecessor("").SetCapabilities("[]").SetBuiltinToolsExcluded("[]").SetOfficial(false).SetPriceData(kept[0]).
+			SetCreatedAt(ts).SetUpdatedAt(ts).SetDeletedAt(0).SetDisplayName(kept[1]).SetSource("sideload").Exec(db.Bg); err != nil {
+			return db.Cause(err)
 		}
 	}
 	if err := tx.Commit(); err != nil {

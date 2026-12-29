@@ -6,9 +6,14 @@ import (
 	"slices"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/adapter"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/convert"
+	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	me "github.com/lazygophers/aidog/internal/db/ent/maindb/modelentry"
 	"github.com/lazygophers/aidog/internal/plugin"
 	"github.com/lazygophers/aidog/internal/pluginproto"
 	"github.com/lazygophers/aidog/internal/router"
@@ -492,13 +497,19 @@ type modelLimits struct {
 }
 
 func (c *call) modelLimits(code, model string) (l modelLimits) {
-	var column *int64
-	var data string
-	const query = "SELECT max_output_tokens, price_data FROM model_entry WHERE deleted_at = 0 AND model_id = ?"
-	own := c.s.d.Main.Read.QueryRow(query+" AND platform_code = ?", model, code).Scan(&column, &data) == nil
-	if !own && c.s.d.Main.Read.QueryRow(query+" ORDER BY official DESC, platform_code LIMIT 1", model).Scan(&column, &data) != nil {
-		return l
+	entries := func() *maindb.ModelEntryQuery {
+		return c.s.d.Main.Reader.ModelEntry.Query().Where(me.DeletedAt(0), me.ModelID(model))
 	}
+	row, err := entries().Where(me.PlatformCode(code)).Select(me.FieldMaxOutputTokens, me.FieldPriceData).First(db.Bg)
+	own := err == nil
+	if !own {
+		row, err = entries().Order(me.ByOfficial(sql.OrderDesc()), me.ByPlatformCode()).
+			Select(me.FieldMaxOutputTokens, me.FieldPriceData).First(db.Bg)
+		if err != nil {
+			return l
+		}
+	}
+	column, data := row.MaxOutputTokens, row.PriceData
 	v, _ := parseValue([]byte(data))
 	pd := object(billing.ParsePriceData(data))
 	if pd == nil {

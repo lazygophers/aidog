@@ -3,11 +3,12 @@
 package logquery
 
 import (
-	"database/sql"
 	"encoding/json"
 	"log/slog"
 	"strings"
 	"time"
+
+	"entgo.io/ent/dialect/sql"
 
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/router"
@@ -18,53 +19,16 @@ var nowMs = func() int64 { return time.Now().UnixMilli() }
 
 const dayMs = 86_400_000
 
-// query collects WHERE conditions with their arguments.
-type query struct {
-	parts []string
-	args  []any
-}
+// query collects the WHERE predicates of one statement.
+type query []func(*sql.Selector)
 
-func (q *query) add(part string, args ...any) {
-	q.parts = append(q.parts, part)
-	q.args = append(q.args, args...)
-}
+func (q *query) add(p ...func(*sql.Selector)) { *q = append(*q, p...) }
 
-// in adds "col [NOT] IN (?,...)".
-func (q *query) in(col, op string, values []string) {
-	q.add(col+" "+op+" ("+marks(len(values))+")", anys(values)...)
-}
-
-func (q *query) and() string { return strings.Join(q.parts, " AND ") }
-
-func marks(n int) string { return strings.TrimSuffix(strings.Repeat("?,", n), ",") }
-
-func anys[T any](v []T) []any {
-	out := make([]any, len(v))
-	for i := range v {
-		out[i] = v[i]
+func (q query) where(s *sql.Selector) {
+	for _, p := range q {
+		p(s)
 	}
-	return out
 }
-
-// collect runs a query and scans each row with f; the result is never nil.
-func collect[T any](d *sql.DB, f func(*sql.Rows) (T, error), q string, args ...any) ([]T, error) {
-	rows, err := d.Query(q, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []T{}
-	for rows.Next() {
-		v, err := f(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, rows.Err()
-}
-
-func oneString(rows *sql.Rows) (s string, err error) { return s, rows.Scan(&s) }
 
 // plain removes the JSON quotes some name columns carry.
 func plain(raw string) string {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/platform"
 	"github.com/lazygophers/aidog/internal/plugin"
 )
@@ -28,7 +29,9 @@ const (
 // rawType is the stored platform code; a loaded Platform reads plugin codes as "unknown".
 func rawType(d *db.DB, id uint64) string {
 	var raw, decoded string
-	_ = d.Platform.Read.QueryRow("SELECT platform_type FROM platform WHERE id = ? AND deleted_at = 0", id).Scan(&raw)
+	if raws, err := d.Platform.Reader.Platform.Query().Where(pt.ID(int64(id)), pt.DeletedAt(0)).Select(pt.FieldPlatformType).Strings(db.Bg); err == nil && len(raws) > 0 {
+		raw = raws[0]
+	}
 	if json.Unmarshal([]byte(raw), &decoded) == nil {
 		return decoded
 	}

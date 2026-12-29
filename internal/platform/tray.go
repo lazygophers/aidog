@@ -4,7 +4,6 @@ package platform
 
 import (
 	"cmp"
-	"database/sql"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -14,8 +13,15 @@ import (
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/predicate"
+	sh "github.com/lazygophers/aidog/internal/db/ent/maindb/statsagghourly"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -161,7 +167,7 @@ func TrayConfigGet(d *db.DB) (TrayConfig, error) {
 		}
 		c.Items = append(c.Items, it)
 	}
-	ps, err := queryPlatforms(d, "show_in_tray = 1 AND deleted_at = 0 LIMIT 1")
+	ps, err := queryPlatforms(d, live(d, pt.ShowInTray(true)).Limit(1))
 	if err != nil {
 		return c, err
 	}
@@ -222,8 +228,21 @@ func today() string { return time.Now().Format("2006-01-02") + " 00:00:00" }
 func Today(d *db.DB) (TodayStats, error) { return todayStats(d) }
 
 func todayStats(d *db.DB) (s TodayStats, err error) {
-	err = d.Main.Read.QueryRow("SELECT COALESCE(SUM(sum_input_tokens),0), COALESCE(SUM(sum_output_tokens),0), COALESCE(SUM(sum_cache_tokens),0), COALESCE(SUM(request_count),0), COALESCE(SUM(sum_est_cost),0.0) FROM stats_agg_hourly WHERE time_hour >= ? AND deleted_at = 0", today()).
-		Scan(&s.InputTokens, &s.OutputTokens, &s.CacheTokens, &s.TotalRequests, &s.Cost)
+	var rows []struct {
+		Input    int64   `sql:"input"`
+		Output   int64   `sql:"output"`
+		Cache    int64   `sql:"cache"`
+		Requests int64   `sql:"requests"`
+		Cost     float64 `sql:"cost"`
+	}
+	err = hourly(d, sh.TimeHourGTE(today())).Modify(func(s *sql.Selector) {
+		s.SelectExpr(db.Sum(s, sh.FieldSumInputTokens, "input"), db.Sum(s, sh.FieldSumOutputTokens, "output"),
+			db.Sum(s, sh.FieldSumCacheTokens, "cache"), db.Sum(s, sh.FieldRequestCount, "requests"), db.Sum(s, sh.FieldSumEstCost, "cost"))
+	}).Scan(db.Bg, &rows)
+	if err == nil {
+		r := rows[0]
+		s.InputTokens, s.OutputTokens, s.CacheTokens, s.TotalRequests, s.Cost = r.Input, r.Output, r.Cache, r.Requests, r.Cost
+	}
 	if err != nil {
 		return s, fmt.Errorf("today stats: %w", err)
 	}
@@ -237,42 +256,50 @@ func todayStats(d *db.DB) (s TodayStats, err error) {
 // TodayByPlatform is today's usage per platform.
 func TodayByPlatform(d *db.DB) ([]PlatformToday, error) {
 	names := map[int64]string{}
-	rows, err := d.Platform.Read.Query("SELECT id, name FROM platform")
+	platforms, err := d.Platform.Reader.Platform.Query().Select(pt.FieldName).All(db.Bg)
 	if err != nil {
 		return nil, fmt.Errorf("today platform stats names: %w", err)
 	}
-	for rows.Next() {
-		var id int64
-		var n string
-		if err := rows.Scan(&id, &n); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		names[id] = n
+	for _, p := range platforms {
+		names[p.ID] = p.Name
 	}
-	rows.Close()
-	rows, err = d.Main.Read.Query("SELECT platform_id, COALESCE(SUM(sum_input_tokens + sum_output_tokens),0) AS tokens, COALESCE(SUM(sum_est_cost),0.0) AS cost, COALESCE(SUM(request_count),0) FROM stats_agg_hourly WHERE time_hour >= ? AND deleted_at = 0 GROUP BY platform_id ORDER BY cost DESC, tokens DESC", today())
+	var rows []struct {
+		ID       int64   `sql:"platform_id"`
+		Tokens   int64   `sql:"tokens"`
+		Cost     float64 `sql:"cost"`
+		Requests int64   `sql:"requests"`
+	}
+	err = hourly(d, sh.TimeHourGTE(today())).Modify(func(s *sql.Selector) {
+		s.SelectExpr(db.Col(s, sh.FieldPlatformID, "platform_id"), db.SumOf(s.C(sh.FieldSumInputTokens)+" + "+s.C(sh.FieldSumOutputTokens), "tokens"),
+			db.Sum(s, sh.FieldSumEstCost, "cost"), db.Sum(s, sh.FieldRequestCount, "requests")).
+			GroupBy(s.C(sh.FieldPlatformID)).OrderBy(sql.Desc("cost"), sql.Desc("tokens"))
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("today platform stats agg: %w", err)
 	}
-	defer rows.Close()
 	out := []PlatformToday{}
-	for rows.Next() {
-		var pid int64
-		var s PlatformToday
-		if err := rows.Scan(&pid, &s.Tokens, &s.Cost, &s.Requests); err != nil {
-			return nil, err
-		}
-		s.PlatformID, s.PlatformName = uint64(max(pid, 0)), names[pid]
-		out = append(out, s)
+	for _, r := range rows {
+		out = append(out, PlatformToday{uint64(max(r.ID, 0)), names[r.ID], r.Tokens, r.Cost, r.Requests})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
-func costSince(d *db.DB, platform uint64, since int64) (total float64) {
-	_ = d.Main.Read.QueryRow("SELECT COALESCE(SUM(sum_est_cost),0.0) FROM stats_agg_hourly WHERE time_hour >= ? AND deleted_at = 0 AND platform_id = ?",
-		time.UnixMilli(since).Format(hourKey), platform).Scan(&total)
-	return total
+// hourly queries the live rows of the hourly aggregate.
+func hourly(d *db.DB, more ...predicate.StatsAggHourly) *maindb.StatsAggHourlyQuery {
+	return d.Main.Reader.StatsAggHourly.Query().Where(sh.DeletedAt(0)).Where(more...)
+}
+
+func costSince(d *db.DB, platform uint64, since int64) float64 {
+	var rows []struct {
+		Total float64 `sql:"total"`
+	}
+	err := hourly(d, sh.TimeHourGTE(time.UnixMilli(since).Format(hourKey)), sh.PlatformID(int64(platform))).Modify(func(s *sql.Selector) {
+		s.SelectExpr(db.Sum(s, sh.FieldSumEstCost, "total"))
+	}).Scan(db.Bg, &rows)
+	if err != nil || len(rows) == 0 {
+		return 0
+	}
+	return rows[0].Total
 }
 
 // hourlyRate is the average spend per hour over at most 7 days, false without any.
@@ -280,14 +307,20 @@ func hourlyRate(d *db.DB, platform uint64) (float64, bool) {
 	const minSpan, maxSpan = 5 * 60 * 1000, int64(7 * 24 * 60 * 60 * 1000)
 	now := nowMs()
 	from := time.UnixMilli(now - maxSpan).Format(hourKey)
-	var first sql.NullString
-	var total float64
-	err := d.Main.Read.QueryRow("SELECT MIN(CASE WHEN sum_est_cost > 0 THEN time_hour END), COALESCE(SUM(sum_est_cost),0.0) FROM stats_agg_hourly WHERE time_hour >= ? AND deleted_at = 0 AND platform_id = ?", from, platform).Scan(&first, &total)
-	if err != nil || !first.Valid || total <= 0 {
+	var rows []struct {
+		First *string `sql:"first"`
+		Total float64 `sql:"total"`
+	}
+	err := hourly(d, sh.TimeHourGTE(from), sh.PlatformID(int64(platform))).Modify(func(s *sql.Selector) {
+		s.SelectExpr(sql.Raw("MIN(CASE WHEN "+s.C(sh.FieldSumEstCost)+" > 0 THEN "+s.C(sh.FieldTimeHour)+" END) AS `first`"),
+			db.Sum(s, sh.FieldSumEstCost, "total"))
+	}).Scan(db.Bg, &rows)
+	if err != nil || len(rows) == 0 || rows[0].First == nil || rows[0].Total <= 0 {
 		return 0, false
 	}
+	first, total := rows[0].First, rows[0].Total
 	start := now
-	if t, err := time.ParseInLocation(hourKey, first.String, time.Local); err == nil {
+	if t, err := time.ParseInLocation(hourKey, *first, time.Local); err == nil {
 		start = t.UnixMilli()
 	}
 	return total / (float64(min(max(now-start, minSpan), maxSpan)) / 3_600_000), true
@@ -640,12 +673,14 @@ type Popover struct {
 
 // lastRouted is the platform of the newest logged request, nil without one.
 func lastRouted(d *db.DB) *Platform {
-	var id uint64
-	err := d.Log.Read.QueryRow("SELECT platform_id FROM proxy_log WHERE deleted_at = 0 AND +platform_id > 0 ORDER BY created_at DESC LIMIT 1").Scan(&id)
+	row, err := d.Log.Reader.ProxyLog.Query().Where(proxylog.DeletedAt(0), func(s *sql.Selector) {
+		// The unary plus keeps SQLite on the created_at index.
+		s.Where(sql.ExprP("+" + s.C(proxylog.FieldPlatformID) + " > 0"))
+	}).Order(proxylog.ByCreatedAt(sql.OrderDesc())).Select(proxylog.FieldPlatformID).First(db.Bg)
 	if err != nil {
 		return nil
 	}
-	ps, err := queryPlatforms(d, "id = ? AND deleted_at = 0", id)
+	ps, err := queryPlatforms(d, live(d, pt.ID(row.PlatformID)))
 	if err != nil || len(ps) == 0 {
 		return nil
 	}
@@ -673,7 +708,7 @@ func trayEntries(d *db.DB, stats TodayStats) ([]Entry, error) {
 			if it.PlatformID == nil {
 				continue
 			}
-			ps, err := queryPlatforms(d, "id = ? AND deleted_at = 0", *it.PlatformID)
+			ps, err := queryPlatforms(d, live(d, pt.ID(int64(*it.PlatformID))))
 			if err != nil || len(ps) == 0 {
 				continue
 			}

@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	ms "github.com/lazygophers/aidog/internal/db/ent/maindb/mcpserver"
 	"github.com/lazygophers/aidog/internal/extconf"
 )
 
@@ -20,21 +22,15 @@ type mcpRow struct {
 	description                        string
 }
 
-const mcpColumns = "id, name, transport, command, args_json, env_json, url, headers_json, enabled_agents, created_at, updated_at, description"
-
-func queryServers(d *db.DB, where string, args ...any) ([]mcpRow, error) {
-	rows, err := d.Main.Read.Query("SELECT "+mcpColumns+" FROM mcp_server "+where, args...)
+func queryServers(d *db.DB, q *maindb.McpServerQuery) ([]mcpRow, error) {
+	rows, err := q.All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []mcpRow
-	for rows.Next() {
-		var r mcpRow
-		if err := rows.Scan(&r.id, &r.name, &r.transport, &r.command, &r.argsJSON, &r.envJSON, &r.url, &r.headersJSON,
-			&r.enabled, &r.created, &r.updated, &r.description); err != nil {
-			return nil, err
-		}
+	for _, x := range rows {
+		r := mcpRow{x.ID, x.Name, x.Transport, x.Command, x.ArgsJSON, x.EnvJSON, x.URL, x.HeadersJSON, x.EnabledAgents, x.CreatedAt,
+			x.UpdatedAt, x.Description}
 		for _, f := range []*string{&r.envJSON, &r.headersJSON} {
 			if *f, err = d.DecryptField(*f); err != nil {
 				return nil, err
@@ -42,11 +38,11 @@ func queryServers(d *db.DB, where string, args ...any) ([]mcpRow, error) {
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func listServers(d *db.DB) ([]mcpRow, error) {
-	rows, err := queryServers(d, "ORDER BY name")
+	rows, err := queryServers(d, d.Main.Reader.McpServer.Query().Order(ms.ByName()))
 	if err != nil {
 		return nil, fmt.Errorf("list mcp servers: %w", err)
 	}
@@ -55,7 +51,7 @@ func listServers(d *db.DB) ([]mcpRow, error) {
 
 // getServer is nil when there is no server of that name.
 func getServer(d *db.DB, name string) (*mcpRow, error) {
-	rows, err := queryServers(d, "WHERE name = ?1", name)
+	rows, err := queryServers(d, d.Main.Reader.McpServer.Query().Where(ms.Name(name)))
 	if err != nil {
 		return nil, fmt.Errorf("get mcp server: %w", err)
 	}
@@ -82,13 +78,12 @@ func upsertServer(d *db.DB, r mcpRow) error {
 	if err != nil {
 		return fmt.Errorf("upsert mcp server: encrypt headers_json: %w", err)
 	}
-	_, err = d.Main.Write.Exec(`INSERT INTO mcp_server
-		(name, transport, command, args_json, env_json, url, headers_json, enabled_agents, created_at, updated_at, description)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-		ON CONFLICT(name) DO UPDATE SET transport=excluded.transport, command=excluded.command, args_json=excluded.args_json,
-		env_json=excluded.env_json, url=excluded.url, headers_json=excluded.headers_json,
-		enabled_agents=excluded.enabled_agents, updated_at=excluded.updated_at`,
-		r.name, r.transport, r.command, r.argsJSON, env, r.url, headers, r.enabled, r.created, r.updated, r.description)
+	err = d.Main.Writer.McpServer.Create().SetName(r.name).SetTransport(r.transport).SetCommand(r.command).SetArgsJSON(r.argsJSON).
+		SetEnvJSON(env).SetURL(r.url).SetHeadersJSON(headers).SetEnabledAgents(r.enabled).SetCreatedAt(r.created).SetUpdatedAt(r.updated).
+		SetDescription(r.description).OnConflictColumns(ms.FieldName).Update(func(u *maindb.McpServerUpsert) {
+		u.UpdateTransport().UpdateCommand().UpdateArgsJSON().UpdateEnvJSON().UpdateURL().UpdateHeadersJSON().UpdateEnabledAgents().
+			UpdateUpdatedAt()
+	}).Exec(db.Bg)
 	if err != nil {
 		return fmt.Errorf("upsert mcp server: %w", err)
 	}
@@ -96,7 +91,7 @@ func upsertServer(d *db.DB, r mcpRow) error {
 }
 
 func deleteRow(d *db.DB, name string) error {
-	if _, err := d.Main.Write.Exec("DELETE FROM mcp_server WHERE name = ?1", name); err != nil {
+	if _, err := d.Main.Writer.McpServer.Delete().Where(ms.Name(name)).Exec(db.Bg); err != nil {
 		return fmt.Errorf("delete mcp server: %w", err)
 	}
 	return nil

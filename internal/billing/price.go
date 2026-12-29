@@ -4,14 +4,16 @@
 package billing
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"math"
 	"strconv"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	me "github.com/lazygophers/aidog/internal/db/ent/maindb/modelentry"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -317,8 +319,6 @@ func ResolveFrom(pd map[string]any, isPeak bool, fallbackIn, fallbackOut float64
 	return r
 }
 
-const entryQuery = "SELECT price_data FROM model_entry WHERE deleted_at = 0 AND model_id = ?"
-
 func document(raw string) map[string]any {
 	// An unreadable document is still an entry, without a price.
 	if pd := object(ParsePriceData(raw)); pd != nil {
@@ -345,17 +345,19 @@ type ModelEntry struct {
 // (cached).
 func Entry(d *db.DB, code, model string) ModelEntry {
 	return router.Cached(d, router.CacheModelEntries, [2]string{code, model}, func() (e ModelEntry, ok bool) {
-		const query = "SELECT max_output_tokens, price_data FROM model_entry WHERE deleted_at = 0 AND model_id = ?"
-		var raw string
-		err := d.Main.Read.QueryRow(query+" AND platform_code = ?", model, code).Scan(&e.MaxOutput, &raw)
-		if errors.Is(err, sql.ErrNoRows) {
+		own := func() *maindb.ModelEntryQuery {
+			return d.Main.Reader.ModelEntry.Query().Where(me.DeletedAt(0), me.ModelID(model))
+		}
+		row, err := own().Where(me.PlatformCode(code)).Select(me.FieldMaxOutputTokens, me.FieldPriceData).First(db.Bg)
+		if maindb.IsNotFound(err) {
 			e.Borrowed = true
-			err = d.Main.Read.QueryRow(query+" ORDER BY official DESC, platform_code LIMIT 1", model).Scan(&e.MaxOutput, &raw)
+			row, err = own().Order(me.ByOfficial(sql.OrderDesc()), me.ByPlatformCode()).Select(me.FieldMaxOutputTokens, me.FieldPriceData).First(db.Bg)
 		}
 		if err != nil {
-			return ModelEntry{}, errors.Is(err, sql.ErrNoRows)
+			return ModelEntry{}, maindb.IsNotFound(err)
 		}
-		e.Doc = document(raw)
+		e.MaxOutput = row.MaxOutputTokens
+		e.Doc = document(row.PriceData)
 		return e, true
 	})
 }
@@ -378,17 +380,14 @@ func lookup(d *db.DB, code, model string) (pd map[string]any, borrowed bool) {
 		name = rest
 	}
 	// The official entries are read from the database every time.
-	rows, err := d.Main.Read.Query(entryQuery+" AND official != 0 ORDER BY platform_code", name)
+	rows, err := d.Main.Reader.ModelEntry.Query().Where(me.DeletedAt(0), me.ModelID(name), me.Official(true)).
+		Order(me.ByPlatformCode()).Select(me.FieldPriceData).Strings(db.Bg)
 	if err != nil {
 		return pd, borrowed
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var raw string
-		if rows.Scan(&raw) == nil {
-			if official := document(raw); priceable(official) {
-				return official, true
-			}
+	for _, raw := range rows {
+		if official := document(raw); priceable(official) {
+			return official, true
 		}
 	}
 	return pd, borrowed

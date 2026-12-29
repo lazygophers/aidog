@@ -16,6 +16,10 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/lazygophers/aidog/internal/db"
+	pic "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginindexcache"
+	pk "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginpackage"
 )
 
 // allowLoopbackHTTP lets tests use a local fake market; production is https only.
@@ -255,7 +259,7 @@ func (m *Manager) loadIndex(u string, at int64, ignoreTTL bool) (*marketIndex, e
 		if err != nil {
 			return nil, err
 		}
-		if _, err := m.d.Main.Write.Exec("UPDATE plugin_index_cache SET fetched_at = ? WHERE url = ?", at, u); err != nil {
+		if _, err := m.d.Main.Writer.PluginIndexCache.Update().Where(pic.ID(u)).SetFetchedAt(at).Save(db.Bg); err != nil {
 			slog.Warn("plugin index cache touch failed", "error", err)
 		}
 		return idx, nil
@@ -264,9 +268,8 @@ func (m *Manager) loadIndex(u string, at int64, ignoreTTL bool) (*marketIndex, e
 	if err != nil {
 		return nil, err
 	}
-	if _, err := m.d.Main.Write.Exec(`INSERT INTO plugin_index_cache (url, body, etag, last_modified, fetched_at) VALUES (?1, ?2, ?3, ?4, ?5)
-		ON CONFLICT(url) DO UPDATE SET body = excluded.body, etag = excluded.etag, last_modified = excluded.last_modified, fetched_at = excluded.fetched_at`,
-		u, f.data, f.etag, f.lastModified, at); err != nil {
+	if err := m.d.Main.Writer.PluginIndexCache.Create().SetID(u).SetBody(f.data).SetEtag(f.etag).SetLastModified(f.lastModified).
+		SetFetchedAt(at).OnConflictColumns(pic.FieldID).UpdateNewValues().Exec(db.Bg); err != nil {
 		slog.Warn("plugin index cache write failed", "error", err)
 	}
 	return idx, nil
@@ -543,12 +546,13 @@ func (m *Manager) adopt(catalogURL string, e CatalogEntry, key PublicKey) error 
 	}
 	switchLock.Lock()
 	defer switchLock.Unlock()
-	res, err := m.d.Main.Write.Exec("UPDATE plugin_package SET install_source = 'official_catalog', install_generation = ? WHERE id = ? AND version = ? AND install_source = 'unknown' AND install_generation = ? AND manifest_json = ?",
-		newID(), e.ID, id.version, id.generation, installed.ManifestJSON)
+	n, err := m.d.Main.Writer.PluginPackage.Update().Where(pk.ID(e.ID), pk.Version(id.version), pk.InstallSource("unknown"),
+		pk.InstallGeneration(id.generation), pk.ManifestJSON(installed.ManifestJSON)).
+		SetInstallSource("official_catalog").SetInstallGeneration(newID()).Save(db.Bg)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n != 1 {
+	if n != 1 {
 		return errors.New("package changed or source is not unknown")
 	}
 	return nil

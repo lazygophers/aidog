@@ -9,6 +9,8 @@ import (
 
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -48,8 +50,8 @@ func Settle(d *db.DB, s Settlement) (tokens, usd float64, ok bool) {
 		applyPlan(d, s.PlatformID, s.PlatformType, amount, at)
 	} else {
 		// The balance is in the platform's own currency.
-		exec(d, "UPDATE platform SET est_balance_remaining = est_balance_remaining - ?, estimate_count = estimate_count + 1 WHERE id = ?",
-			float64(usd*balanceRate(d, s.PlatformID, r.SourceCNY)), s.PlatformID)
+		spent := float64(usd * balanceRate(d, s.PlatformID, r.SourceCNY))
+		record(d, s.PlatformID, func(u *platformdb.PlatformUpdate) { u.AddEstBalanceRemaining(-spent).AddEstimateCount(1) })
 	}
 	applyBudgets(d, s.PlatformID, usd, tokens, time.Now().UnixMilli())
 	appctx.Emit("tray-refresh", nil)
@@ -57,8 +59,11 @@ func Settle(d *db.DB, s Settlement) (tokens, usd float64, ok bool) {
 	return tokens, usd, true
 }
 
-func exec(d *db.DB, q string, args ...any) {
-	if _, err := d.Platform.Write.Exec(q, args...); err != nil {
+// record writes one estimate of a platform.
+func record(d *db.DB, platform int64, set func(*platformdb.PlatformUpdate)) {
+	u := d.Platform.Writer.Platform.Update().Where(pt.ID(platform))
+	set(u)
+	if _, err := u.Save(db.Bg); err != nil {
 		slog.Warn("record estimate", "error", err)
 	}
 	router.InvalidatePlatforms(d)
@@ -260,17 +265,18 @@ func refreshCalendar(t *tier, subscription string, now int64) bool {
 
 func applyPlan(d *db.DB, platform int64, platformType string, amount float64, at int64) {
 	// One write transaction: two calls must not overwrite each other's counts.
-	tx, err := d.Platform.Write.Begin()
+	tx, err := d.Platform.Writer.Tx(db.Bg)
 	if err != nil {
 		slog.Warn("record coding plan", "error", err)
 		return
 	}
-	defer tx.Rollback()
-	var raw, extra string
-	if err := tx.QueryRow("SELECT est_coding_plan, extra FROM platform WHERE id = ?", platform).Scan(&raw, &extra); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	row, err := tx.Platform.Query().Where(pt.ID(platform)).Select(pt.FieldEstCodingPlan, pt.FieldExtra).First(db.Bg)
+	if err != nil {
 		slog.Warn("record coding plan", "error", err)
 		return
 	}
+	raw, extra := row.EstCodingPlan, row.Extra
 	plan := parsePlan(raw)
 	qianfan := platformType == "qianfan_coding"
 	var sub struct {
@@ -321,7 +327,7 @@ func applyPlan(d *db.DB, platform int64, platformType string, amount float64, at
 	}
 	out, err := json.Marshal(plan)
 	if err == nil {
-		_, err = tx.Exec("UPDATE platform SET est_coding_plan = ?, estimate_count = estimate_count + 1 WHERE id = ?", string(out), platform)
+		_, err = tx.Platform.Update().Where(pt.ID(platform)).SetEstCodingPlan(string(out)).AddEstimateCount(1).Save(db.Bg)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -407,18 +413,27 @@ func (b *budget) reset(now int64) {
 	b.Start = &start
 }
 
+// storedBudgets is the manual_budgets column, false without the platform.
+func storedBudgets(c *platformdb.PlatformClient, platform int64) (string, bool) {
+	raws, err := c.Query().Where(pt.ID(platform)).Select(pt.FieldManualBudgets).Strings(db.Bg)
+	if err != nil || len(raws) == 0 {
+		return "", false
+	}
+	return raws[0], true
+}
+
 func applyBudgets(d *db.DB, platform int64, usd, tokens float64, now int64) {
-	var raw string
-	if d.Platform.Read.QueryRow("SELECT manual_budgets FROM platform WHERE id = ?", platform).Scan(&raw) != nil || len(parseBudgets(raw)) == 0 {
+	raw, ok := storedBudgets(d.Platform.Reader.Platform, platform)
+	if !ok || len(parseBudgets(raw)) == 0 {
 		return
 	}
-	tx, err := d.Platform.Write.Begin()
+	tx, err := d.Platform.Writer.Tx(db.Bg)
 	if err != nil {
 		slog.Warn("record manual budgets", "error", err)
 		return
 	}
-	defer tx.Rollback()
-	if tx.QueryRow("SELECT manual_budgets FROM platform WHERE id = ?", platform).Scan(&raw) != nil {
+	defer func() { _ = tx.Rollback() }()
+	if raw, ok = storedBudgets(tx.Platform, platform); !ok {
 		return
 	}
 	budgets := parseBudgets(raw)
@@ -439,7 +454,7 @@ func applyBudgets(d *db.DB, platform int64, usd, tokens float64, now int64) {
 	}
 	out, err := json.Marshal(budgets)
 	if err == nil {
-		_, err = tx.Exec("UPDATE platform SET manual_budgets = ? WHERE id = ?", string(out), platform)
+		_, err = tx.Platform.Update().Where(pt.ID(platform)).SetManualBudgets(string(out)).Save(db.Bg)
 	}
 	if err == nil {
 		err = tx.Commit()

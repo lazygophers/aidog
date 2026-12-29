@@ -3,13 +3,17 @@ package logquery
 // Breakdowns of one platform or group.
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
 	"strconv"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/predicate"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/statsagghourly"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -46,16 +50,37 @@ func UsageSeries(d *db.DB, platform uint64, window *string) ([]PlatformUsageSeri
 	if err != nil {
 		return nil, fmt.Errorf("platform usage series: %w", err)
 	}
-	bucket := "substr(time_hour, 1, 10)"
+	bucket := expr(dayExpr)
 	if hourly {
-		bucket = "time_hour"
+		bucket = column(statsagghourly.FieldTimeHour)
 	}
-	return collect(d.Main.Read, func(rows *sql.Rows) (p PlatformUsageSeriesPoint, err error) {
-		return p, rows.Scan(&p.Time, &p.Requests, &p.Success, &p.InputTokens, &p.OutputTokens, &p.CacheTokens, &p.EstCost, &p.DurationMs)
-	}, "SELECT "+bucket+", COALESCE(SUM(request_count), 0), COALESCE(SUM(success_count), 0), COALESCE(SUM(sum_input_tokens), 0), "+
-		"COALESCE(SUM(sum_output_tokens), 0), COALESCE(SUM(sum_cache_tokens), 0), COALESCE(SUM(sum_est_cost), 0.0), COALESCE(SUM(sum_duration_ms), 0) "+
-		"FROM stats_agg_hourly WHERE platform_id = ?1 AND deleted_at = 0 AND (?2 IS NULL OR time_hour >= ?2) GROUP BY "+bucket+" ORDER BY 1",
-		int64(platform), since)
+	out := []PlatformUsageSeriesPoint{}
+	err = d.Main.Reader.StatsAggHourly.Query().Where(ofPlatform(platform, since)).Modify(func(q *sql.Selector) {
+		q.SelectExpr(as(bucket, q, "time"), db.Sum(q, statsagghourly.FieldRequestCount, "requests"), db.Sum(q, statsagghourly.FieldSuccessCount, "success"),
+			db.Sum(q, statsagghourly.FieldSumInputTokens, "input_tokens"), db.Sum(q, statsagghourly.FieldSumOutputTokens, "output_tokens"),
+			db.Sum(q, statsagghourly.FieldSumCacheTokens, "cache_tokens"), db.Sum(q, statsagghourly.FieldSumEstCost, "est_cost"),
+			db.Sum(q, statsagghourly.FieldSumDurationMs, "duration_ms")).GroupBy("time").OrderBy("time")
+	}).Scan(db.Bg, &out)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ofPlatform selects a platform's live aggregate rows from the hour of since on.
+func ofPlatform(platform uint64, since *string) predicate.StatsAggHourly {
+	w := query{}
+	w.add(statsagghourly.PlatformID(int64(platform)), statsagghourly.DeletedAt(0))
+	if since != nil {
+		w.add(statsagghourly.TimeHourGTE(*since))
+	}
+	return w.where
+}
+
+// tokenSum is input + output + cache of the grouped rows.
+func tokenSum(q *sql.Selector) sql.Querier {
+	return sql.Raw("SUM(" + q.C(statsagghourly.FieldSumInputTokens) + " + " + q.C(statsagghourly.FieldSumOutputTokens) + " + " +
+		q.C(statsagghourly.FieldSumCacheTokens) + ") AS `tokens`")
 }
 
 // 平台×模型分布行（`platform_model_distribution`）。窗口内按请求数降序、token 次序降序。
@@ -73,11 +98,15 @@ func ModelDistribution(d *db.DB, platform uint64, window *string) ([]PlatformMod
 	if err != nil {
 		return nil, fmt.Errorf("platform model distribution: %w", err)
 	}
-	return collect(d.Main.Read, func(rows *sql.Rows) (m PlatformModelDistributionRow, err error) {
-		return m, rows.Scan(&m.Model, &m.Requests, &m.Tokens, &m.EstCost)
-	}, "SELECT model, COALESCE(SUM(request_count), 0), COALESCE(SUM(sum_input_tokens + sum_output_tokens + sum_cache_tokens), 0), "+
-		"COALESCE(SUM(sum_est_cost), 0.0) FROM stats_agg_hourly WHERE platform_id = ?1 AND deleted_at = 0 AND (?2 IS NULL OR time_hour >= ?2) "+
-		"GROUP BY model ORDER BY 2 DESC, 3 DESC", int64(platform), since)
+	out := []PlatformModelDistributionRow{}
+	err = d.Main.Reader.StatsAggHourly.Query().Where(ofPlatform(platform, since)).Modify(func(q *sql.Selector) {
+		q.SelectExpr(db.Col(q, statsagghourly.FieldModel, "model"), db.Sum(q, statsagghourly.FieldRequestCount, "requests"), tokenSum(q),
+			db.Sum(q, statsagghourly.FieldSumEstCost, "est_cost")).GroupBy(q.C(statsagghourly.FieldModel)).OrderBy(sql.Desc("requests"), sql.Desc("tokens"))
+	}).Scan(db.Bg, &out)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // 请求流向聚合行（请求流向票 03）：stats_agg_hourly 按 (client, group_key, req_model, platform_id, model) GROUP BY。
@@ -112,12 +141,22 @@ func FlowBreakdown(d *db.DB, window string, groupKey *string) ([]FlowRow, error)
 	default:
 		return nil, fmt.Errorf("stats_flow_breakdown: unknown window %s", strconv.Quote(window))
 	}
-	return collect(d.Main.Read, func(rows *sql.Rows) (f FlowRow, err error) {
-		return f, rows.Scan(&f.Client, &f.GroupKey, &f.ReqModel, &f.RequestClass, &f.PlatformID, &f.Model, &f.Requests, &f.Tokens, &f.EstCost)
-	}, "SELECT client, group_key, req_model, request_class, platform_id, model, SUM(request_count), "+
-		"SUM(sum_input_tokens + sum_output_tokens + sum_cache_tokens), SUM(sum_est_cost) FROM stats_agg_hourly "+
-		"WHERE time_hour >= ?1 AND time_hour <= ?2 AND deleted_at = 0 AND (?3 IS NULL OR group_key = ?3) "+
-		"GROUP BY client, group_key, req_model, request_class, platform_id, model ORDER BY 7 DESC", since, end, groupKey)
+	w := query{}
+	w.add(statsagghourly.TimeHourGTE(since), statsagghourly.TimeHourLTE(end), statsagghourly.DeletedAt(0))
+	if groupKey != nil {
+		w.add(statsagghourly.GroupKey(*groupKey))
+	}
+	out := []FlowRow{}
+	err := d.Main.Reader.StatsAggHourly.Query().Where(w.where).Modify(func(q *sql.Selector) {
+		by := q.Columns(statsagghourly.FieldClient, statsagghourly.FieldGroupKey, statsagghourly.FieldReqModel, statsagghourly.FieldRequestClass,
+			statsagghourly.FieldPlatformID, statsagghourly.FieldModel)
+		q.Select(by...).AppendSelectExpr(db.Sum(q, statsagghourly.FieldRequestCount, "requests"), tokenSum(q),
+			db.Sum(q, statsagghourly.FieldSumEstCost, "est_cost")).GroupBy(by...).OrderBy(sql.Desc("requests"))
+	}).Scan(db.Bg, &out)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // 分组页 7 天趋势行（详情页右栏趋势卡）：stats_agg_hourly 按天（本地日期）× 平台 GROUP BY。
@@ -134,11 +173,18 @@ type GroupDailyBreakdown struct {
 // DailyBreakdown covers the last seven days.
 func DailyBreakdown(d *db.DB, groupKey string) ([]GroupDailyBreakdown, error) {
 	since := time.UnixMilli(nowMs()-7*dayMs).Format("2006-01-02") + " 00:00:00"
-	return collect(d.Main.Read, func(rows *sql.Rows) (r GroupDailyBreakdown, err error) {
-		return r, rows.Scan(&r.Day, &r.PlatformID, &r.Requests, &r.EstCost)
-	}, "SELECT substr(time_hour, 1, 10), platform_id, SUM(request_count), SUM(sum_est_cost) FROM stats_agg_hourly "+
-		"WHERE group_key = ?1 AND time_hour >= ?2 AND deleted_at = 0 GROUP BY substr(time_hour, 1, 10), platform_id ORDER BY 1, 3 DESC",
-		groupKey, since)
+	out := []GroupDailyBreakdown{}
+	err := d.Main.Reader.StatsAggHourly.Query().
+		Where(statsagghourly.GroupKey(groupKey), statsagghourly.TimeHourGTE(since), statsagghourly.DeletedAt(0)).
+		Modify(func(q *sql.Selector) {
+			q.SelectExpr(as(dayExpr, q, "day"), db.Col(q, statsagghourly.FieldPlatformID, "platform_id"),
+				db.Sum(q, statsagghourly.FieldRequestCount, "requests"), db.Sum(q, statsagghourly.FieldSumEstCost, "est_cost")).
+				GroupBy("day", q.C(statsagghourly.FieldPlatformID)).OrderBy("day", sql.Desc("requests"))
+		}).Scan(db.Bg, &out)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // LatestRouting is the newest routing snapshot of a group.
@@ -151,17 +197,17 @@ type LatestRouting struct {
 }
 
 func GetLatestRouting(d *db.DB, groupKey string) (*LatestRouting, error) {
-	var r LatestRouting
-	var routing string
-	err := d.Log.Read.QueryRow("SELECT platform_id, model, actual_model, created_at, routing FROM proxy_log WHERE group_key = ? AND routing != '' AND deleted_at = 0 ORDER BY id DESC LIMIT 1",
-		groupKey).Scan(&r.PlatformID, &r.SourceModel, &r.ActualModel, &r.CreatedAt, &routing)
-	if errors.Is(err, sql.ErrNoRows) {
+	row, err := d.Log.Reader.ProxyLog.Query().Where(proxylog.GroupKey(groupKey), proxylog.RoutingNEQ(""), proxylog.DeletedAt(0)).
+		Order(proxylog.ByID(sql.OrderDesc())).
+		Select(proxylog.FieldPlatformID, proxylog.FieldModel, proxylog.FieldActualModel, proxylog.FieldCreatedAt, proxylog.FieldRouting).First(db.Bg)
+	if logdb.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("latest routing snapshot: %w", err)
 	}
-	if r.Snapshot = parseRouting(routing); r.Snapshot == nil {
+	r := LatestRouting{PlatformID: row.PlatformID, SourceModel: row.Model, ActualModel: row.ActualModel, CreatedAt: row.CreatedAt}
+	if r.Snapshot = parseRouting(row.Routing); r.Snapshot == nil {
 		return nil, nil
 	}
 	return &r, nil
@@ -186,17 +232,18 @@ type GroupLastRequest struct {
 func LastRequests(d *db.DB, keys []string) (map[string]GroupLastRequest, error) {
 	out := map[string]GroupLastRequest{}
 	for _, key := range keys {
-		var r GroupLastRequest
-		var attempts, body string
 		// The whole column, cut after decompression: a substring of a zstd BLOB cannot be read.
-		err := d.Log.Read.QueryRow("SELECT id, status_code, created_at, duration_ms, blocked_reason, attempts, response_body FROM proxy_log WHERE group_key = ? AND deleted_at = 0 ORDER BY created_at DESC LIMIT 1",
-			key).Scan(&r.ID, &r.StatusCode, &r.CreatedAt, &r.DurationMs, &r.BlockedReason, &attempts, large{&body})
-		if errors.Is(err, sql.ErrNoRows) {
+		row, err := d.Log.Reader.ProxyLog.Query().Where(proxylog.GroupKey(key), proxylog.DeletedAt(0)).Order(proxylog.ByCreatedAt(sql.OrderDesc())).
+			Select(proxylog.FieldStatusCode, proxylog.FieldCreatedAt, proxylog.FieldDurationMs, proxylog.FieldBlockedReason,
+				proxylog.FieldAttempts, proxylog.FieldResponseBody).First(db.Bg)
+		if logdb.IsNotFound(err) {
 			continue
 		}
 		if err != nil {
 			return nil, fmt.Errorf("group last requests: %w", err)
 		}
+		r := GroupLastRequest{ID: row.ID, StatusCode: int32(row.StatusCode), CreatedAt: row.CreatedAt, DurationMs: int32(row.DurationMs), BlockedReason: row.BlockedReason}
+		attempts, body := row.Attempts, string(row.ResponseBody)
 		if r.StatusCode < 200 || r.StatusCode >= 300 {
 			r.Error = firstRunes(body, 200)
 			list := parseAttempts(attempts)

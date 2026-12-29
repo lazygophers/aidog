@@ -2,15 +2,23 @@ package router
 
 import (
 	"cmp"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	me "github.com/lazygophers/aidog/internal/db/ent/maindb/modelentry"
+	pp "github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
+	pe "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginentry"
+	pk "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginpackage"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
+	sh "github.com/lazygophers/aidog/internal/db/ent/maindb/statsagghourly"
+	gpt "github.com/lazygophers/aidog/internal/db/ent/platformdb/groupplatform"
+	pt "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 )
 
 // Setting decodes the JSON value of setting scope/key into v; v keeps its value when absent or invalid.
@@ -32,9 +40,12 @@ type stored struct {
 // RawSetting is the stored JSON text of setting scope/key, false when there is none.
 func RawSetting(d *db.DB, scope, key string) (string, bool) {
 	s := Cached(d, CacheSettings, [2]string{scope, key}, func() (stored, bool) {
-		var raw string
-		err := d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = ? AND key = ? AND deleted_at = 0", scope, key).Scan(&raw)
-		return stored{raw, err == nil}, err == nil || errors.Is(err, sql.ErrNoRows)
+		raws, err := d.Main.Reader.Setting.Query().Where(setting.Scope(scope), setting.Key(key), setting.DeletedAt(0)).
+			Select(setting.FieldValue).Strings(db.Bg)
+		if err != nil || len(raws) == 0 {
+			return stored{}, err == nil
+		}
+		return stored{raws[0], true}, true
 	})
 	return s.raw, s.ok
 }
@@ -73,14 +84,13 @@ type presetKey string
 func readPreset(d *db.DB, code string) preset {
 	return Cached(d, CachePresets, presetKey(code), func() (preset, bool) {
 		var p preset
-		var raw string
-		err := d.Main.Read.QueryRow("SELECT preset_data FROM platform_preset WHERE code = ? AND deleted_at = 0", code).Scan(&raw)
-		if err == nil {
-			if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		raws, err := d.Main.Reader.PlatformPreset.Query().Where(pp.ID(code), pp.DeletedAt(0)).Select(pp.FieldPresetData).Strings(db.Bg)
+		if err == nil && len(raws) > 0 {
+			if err := json.Unmarshal([]byte(raws[0]), &p); err != nil {
 				slog.Warn("platform preset", "code", code, "error", err)
 			}
 		}
-		return p, err == nil || errors.Is(err, sql.ErrNoRows)
+		return p, err == nil
 	})
 }
 
@@ -114,10 +124,12 @@ func supported(d *db.DB, code, model string) []string {
 }
 
 func readSupported(d *db.DB, code, model string) ([]string, bool) {
-	var raw string
-	if err := d.Main.Read.QueryRow("SELECT price_data FROM model_entry WHERE platform_code = ? AND model_id = ? AND deleted_at = 0", code, model).Scan(&raw); err != nil {
-		return nil, errors.Is(err, sql.ErrNoRows)
+	raws, err := d.Main.Reader.ModelEntry.Query().Where(me.PlatformCode(code), me.ModelID(model), me.DeletedAt(0)).
+		Select(me.FieldPriceData).Strings(db.Bg)
+	if err != nil || len(raws) == 0 {
+		return nil, err == nil
 	}
+	raw := raws[0]
 	var v struct {
 		Protocols []string `json:"supported_protocols"`
 	}
@@ -164,37 +176,57 @@ func loadPlatforms(d *db.DB, group int64) ([]Platform, error) {
 }
 
 func readPlatforms(d *db.DB, group int64) ([]Platform, error) {
-	rows, err := d.Platform.Read.Query(`SELECT p.id, p.name, p.platform_type, p.base_url, p.api_key, p.extra, p.status,
-		p.last_error, p.est_coding_plan, p.models, p.available_models, p.endpoints, p.auto_disabled_until, p.expires_at,
-		gp.priority, gp.weight, gp.level_priority
-		FROM group_platform gp JOIN platform p ON p.id = gp.platform_id
-		WHERE gp.group_id = ? AND gp.deleted_at = 0 AND p.deleted_at = 0 ORDER BY gp.priority, gp.id`, group)
+	var rows []struct {
+		ID                int64  `sql:"id"`
+		Name              string `sql:"name"`
+		Type              string `sql:"platform_type"`
+		BaseURL           string `sql:"base_url"`
+		APIKey            string `sql:"api_key"`
+		Extra             string `sql:"extra"`
+		Status            string `sql:"status"`
+		LastError         string `sql:"last_error"`
+		EstPlan           string `sql:"est_coding_plan"`
+		Models            string `sql:"models"`
+		Available         string `sql:"available_models"`
+		Endpoints         string `sql:"endpoints"`
+		AutoDisabledUntil int64  `sql:"auto_disabled_until"`
+		ExpiresAt         int64  `sql:"expires_at"`
+		Priority          int    `sql:"priority"`
+		Weight            int    `sql:"weight"`
+		Level             int    `sql:"level_priority"`
+	}
+	err := d.Platform.Reader.GroupPlatform.Query().Where(gpt.GroupID(group), gpt.DeletedAt(0)).Modify(func(s *sql.Selector) {
+		p := sql.Table(pt.Table)
+		s.Join(p).On(p.C(pt.FieldID), s.C(gpt.FieldPlatformID))
+		s.Where(sql.EQ(p.C(pt.FieldDeletedAt), 0))
+		s.Select(p.C(pt.FieldID), p.C(pt.FieldName), p.C(pt.FieldPlatformType), p.C(pt.FieldBaseURL), p.C(pt.FieldAPIKey),
+			p.C(pt.FieldExtra), p.C(pt.FieldStatus), p.C(pt.FieldLastError), p.C(pt.FieldEstCodingPlan), p.C(pt.FieldModels),
+			p.C(pt.FieldAvailableModels), p.C(pt.FieldEndpoints), p.C(pt.FieldAutoDisabledUntil), p.C(pt.FieldExpiresAt),
+			s.C(gpt.FieldPriority), s.C(gpt.FieldWeight), s.C(gpt.FieldLevelPriority)).
+			OrderBy(s.C(gpt.FieldPriority), s.C(gpt.FieldID))
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []Platform
-	for rows.Next() {
-		var p Platform
-		var key, models, available, endpoints string
-		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.BaseURL, &key, &p.Extra, &p.Status, &p.LastError, &p.EstPlan,
-			&models, &available, &endpoints, &p.AutoDisabledUntil, &p.ExpiresAt, &p.Priority, &p.Weight, &p.Level); err != nil {
-			return nil, err
-		}
+	for _, r := range rows {
+		p := Platform{ID: r.ID, Name: r.Name, Type: r.Type, BaseURL: r.BaseURL, Extra: r.Extra, Status: r.Status, LastError: r.LastError,
+			EstPlan: r.EstPlan, AutoDisabledUntil: r.AutoDisabledUntil, ExpiresAt: r.ExpiresAt, Priority: r.Priority, Weight: r.Weight,
+			Level: r.Level}
 		if p.Type = decodeName(p.Type); !protocols[p.Type] {
 			p.Code, p.Type = p.Type, "unknown"
 		}
-		if p.APIKey, err = d.DecryptField(key); err != nil {
+		if p.APIKey, err = d.DecryptField(r.APIKey); err != nil {
 			return nil, err
 		}
-		_ = json.Unmarshal([]byte(models), &p.Models)
-		_ = json.Unmarshal([]byte(available), &p.Available)
-		if err := json.Unmarshal([]byte(endpoints), &p.Endpoints); err != nil && endpoints != "" {
+		_ = json.Unmarshal([]byte(r.Models), &p.Models)
+		_ = json.Unmarshal([]byte(r.Available), &p.Available)
+		if err := json.Unmarshal([]byte(r.Endpoints), &p.Endpoints); err != nil && r.Endpoints != "" {
 			slog.Warn("platform endpoints", "platform_id", p.ID, "error", err)
 		}
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // disabledCodes is cached and shared: read only.
@@ -209,21 +241,18 @@ func disabledCodes(d *db.DB) (map[string]bool, error) {
 }
 
 func readDisabledCodes(d *db.DB) (map[string]bool, error) {
-	rows, err := d.Main.Read.Query(`SELECT DISTINCT e.code FROM plugin_entry e JOIN plugin_package p ON p.id = e.package_id
-		WHERE e.kind = 'platform' AND e.code != '' AND p.enabled = 0`)
+	codes, err := d.Main.Reader.PluginEntry.Query().Where(pe.Kind("platform"), pe.CodeNEQ(""), func(s *sql.Selector) {
+		t := sql.Table(pk.Table)
+		s.Where(sql.In(s.C(pe.FieldPackageID), sql.Select(t.C(pk.FieldID)).From(t).Where(sql.EQ(t.C(pk.FieldEnabled), false))))
+	}).Unique(true).Select(pe.FieldCode).Strings(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := map[string]bool{}
-	for rows.Next() {
-		var c string
-		if err := rows.Scan(&c); err != nil {
-			return nil, err
-		}
+	for _, c := range codes {
 		out[c] = true
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // Load reads the group's members, leaving out platforms of disabled plugin packages.
@@ -241,20 +270,18 @@ func Load(d *db.DB, g Group, kind Kind) (*Inputs, *Fail) {
 	switch kind {
 	case Decision:
 		in.decisionModels = map[string]map[string]bool{}
-		rows, err := d.Main.Read.Query("SELECT platform_code, model_id FROM model_entry WHERE deleted_at = 0 AND capabilities LIKE '%\"decision\"%'")
+		rows, err := d.Main.Reader.ModelEntry.Query().Where(me.DeletedAt(0), func(s *sql.Selector) {
+			s.Where(sql.Like(s.C(me.FieldCapabilities), `%"decision"%`))
+		}).Select(me.FieldPlatformCode, me.FieldModelID).All(db.Bg)
 		if err != nil {
 			slog.Warn("decision routing: model entries unavailable, slot-only matching", "error", err)
 			break
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var code, model string
-			if rows.Scan(&code, &model) == nil {
-				if in.decisionModels[code] == nil {
-					in.decisionModels[code] = map[string]bool{}
-				}
-				in.decisionModels[code][model] = true
+		for _, r := range rows {
+			if in.decisionModels[r.PlatformCode] == nil {
+				in.decisionModels[r.PlatformCode] = map[string]bool{}
 			}
+			in.decisionModels[r.PlatformCode][r.ModelID] = true
 		}
 	case Chat:
 		var defs []any
@@ -265,7 +292,7 @@ func Load(d *db.DB, g Group, kind Kind) (*Inputs, *Fail) {
 		in.quota = map[int64]map[string]usageRow{}
 		for _, p := range in.platforms {
 			if len(parseQuota(p.Extra)) > 0 {
-				if rows, err := usageRows(d.Platform.Read, p.ID); err == nil {
+				if rows, err := usageRows(d.Platform.Reader.QuotaWindowUsage, p.ID); err == nil {
 					in.quota[p.ID] = rows
 				}
 			}
@@ -293,17 +320,20 @@ func (in *Inputs) admit(hook func(*Platform) any) {
 func successCounts(d *db.DB, now int64) map[int64]int64 {
 	out := map[int64]int64{}
 	since := time.UnixMilli(now-86_400_000).Format("2006-01-02 15") + ":00:00"
-	rows, err := d.Main.Read.Query(`SELECT platform_id, COALESCE(SUM(success_count), 0) FROM stats_agg_hourly
-		WHERE deleted_at = 0 AND time_hour >= ? GROUP BY platform_id`, since)
+	var rows []struct {
+		ID int64 `sql:"platform_id"`
+		N  int64 `sql:"n"`
+	}
+	err := d.Main.Reader.StatsAggHourly.Query().Where(sh.DeletedAt(0), sh.TimeHourGTE(since)).Modify(func(s *sql.Selector) {
+		s.SelectExpr(db.Col(s, sh.FieldPlatformID, "platform_id"), db.Sum(s, sh.FieldSuccessCount, "n")).GroupBy(s.C(sh.FieldPlatformID))
+	}).Scan(db.Bg, &rows)
 	if err != nil {
 		slog.Warn("usage routing: success counts query failed, falling back to weight order", "error", err)
 		return out
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, n int64
-		if rows.Scan(&id, &n) == nil && id > 0 {
-			out[id] = n
+	for _, r := range rows {
+		if r.ID > 0 {
+			out[r.ID] = r.N
 		}
 	}
 	return out

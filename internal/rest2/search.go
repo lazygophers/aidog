@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/toollog"
 	"github.com/lazygophers/aidog/internal/search"
 )
 
@@ -94,23 +95,15 @@ func SourceStats(rows, ids []string) []SearchSourceStat {
 
 // SearchSourceStats is search_source_stats: the last 7 days of web_search calls.
 func SearchSourceStats(d *db.DB) ([]SearchSourceStat, error) {
-	rows, err := d.Log.Read.Query("SELECT engines FROM tool_log WHERE tool = 'web_search' AND created_at >= ?1 AND engines <> ''",
-		time.Now().UnixMilli()-7*24*3600*1000)
+	var engines []string
+	err := d.Log.Reader.ToolLog.Query().Where(toollog.Tool("web_search"), toollog.CreatedAtGTE(time.Now().UnixMilli()-7*24*3600*1000),
+		toollog.EnginesNEQ("")).Select(toollog.FieldEngines).Scan(db.Bg, &engines)
 	if err != nil {
 		return nil, err
-	}
-	defer rows.Close()
-	var engines []string
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			return nil, err
-		}
-		engines = append(engines, s)
 	}
 	var ids []string
 	for _, s := range SearchSources() {
 		ids = append(ids, s.ID)
 	}
-	return SourceStats(engines, ids), rows.Err()
+	return SourceStats(engines, ids), nil
 }

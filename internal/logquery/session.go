@@ -5,7 +5,6 @@ package logquery
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -13,7 +12,12 @@ import (
 	"strconv"
 	"strings"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/proxylog"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/sessionnamecache"
 )
 
 const (
@@ -57,20 +61,19 @@ func GetSessionStats(d *db.DB, days *uint32, clients *[]string) ([]SessionStats,
 		n = min(max(*days, 1), 90)
 	}
 	q := query{}
-	q.add("deleted_at = 0 AND session_key != ''")
-	q.add("created_at >= ?", nowMs()-int64(n)*dayMs)
+	q.add(proxylog.DeletedAt(0), proxylog.SessionKeyNEQ(""), proxylog.CreatedAtGTE(nowMs()-int64(n)*dayMs))
 	if clients != nil && len(*clients) > 0 {
-		q.in("client", "IN", *clients)
+		q.add(proxylog.ClientIn(*clients...))
 	}
 	wrap := func(err error) error { return fmt.Errorf("session stats agg: %w", err) }
-	out, err := collect(d.Log.Read, func(rows *sql.Rows) (s SessionStats, err error) {
-		var in, outTokens, cache sql.NullInt64
-		var cost sql.NullFloat64
-		err = rows.Scan(&s.SessionKey, &s.Requests, &in, &outTokens, &cache, &cost, &s.FirstCreatedAt, &s.LastCreatedAt)
-		s.InputTokens, s.OutputTokens, s.CacheTokens, s.EstCost = in.Int64, outTokens.Int64, cache.Int64, cost.Float64
-		return s, err
-	}, "SELECT session_key, COUNT(*), SUM(input_tokens), SUM(output_tokens), SUM(cache_tokens), SUM(est_cost), MIN(created_at), MAX(created_at) FROM proxy_log WHERE "+
-		q.and()+" GROUP BY session_key ORDER BY MAX(created_at) DESC LIMIT "+strconv.Itoa(sessionLimit), q.args...)
+	out := []SessionStats{}
+	err := d.Log.Reader.ProxyLog.Query().Where(q.where).Modify(func(s *sql.Selector) {
+		created := s.C(proxylog.FieldCreatedAt)
+		s.SelectExpr(db.Col(s, proxylog.FieldSessionKey, "session_key"), db.CountAll("requests"), db.Sum(s, proxylog.FieldInputTokens, "input_tokens"),
+			db.Sum(s, proxylog.FieldOutputTokens, "output_tokens"), db.Sum(s, proxylog.FieldCacheTokens, "cache_tokens"),
+			db.Sum(s, proxylog.FieldEstCost, "est_cost"), sql.Raw("MIN("+created+") AS `first_created_at`"), sql.Raw("MAX("+created+") AS `last_created_at`")).
+			GroupBy(s.C(proxylog.FieldSessionKey)).OrderBy(sql.Desc("last_created_at")).Limit(sessionLimit)
+	}).Scan(db.Bg, &out)
 	if err != nil {
 		return nil, wrap(err)
 	}
@@ -81,7 +84,7 @@ func GetSessionStats(d *db.DB, days *uint32, clients *[]string) ([]SessionStats,
 	for i, s := range out {
 		keys[i] = s.SessionKey
 	}
-	q.in("session_key", "IN", keys)
+	q.add(proxylog.SessionKeyIn(keys...))
 
 	// Per session: requests and latest session id of each client, and the last group.
 	type use struct {
@@ -91,13 +94,15 @@ func GetSessionStats(d *db.DB, days *uint32, clients *[]string) ([]SessionStats,
 	byClient := map[string]map[string]*use{}
 	group, anySid := map[string]string{}, map[string]string{}
 	seq := 0
-	_, err = collect(d.Log.Read, func(rows *sql.Rows) (struct{}, error) {
-		var key, gk, client, sid string
-		if err := rows.Scan(&key, &gk, &client, &sid); err != nil {
-			return struct{}{}, err
-		}
+	rows, err := d.Log.Reader.ProxyLog.Query().Where(q.where).Order(proxylog.ByCreatedAt()).
+		Select(proxylog.FieldSessionKey, proxylog.FieldGroupKey, proxylog.FieldClient, proxylog.FieldSessionID).All(db.Bg)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	for _, r := range rows {
+		key, client, sid := r.SessionKey, r.Client, r.SessionID
 		seq++
-		group[key] = gk
+		group[key] = r.GroupKey
 		if byClient[key] == nil {
 			byClient[key] = map[string]*use{}
 		}
@@ -111,29 +116,30 @@ func GetSessionStats(d *db.DB, days *uint32, clients *[]string) ([]SessionStats,
 		if sid != "" {
 			u.sid, anySid[key] = sid, sid
 		}
-		return struct{}{}, nil
-	}, "SELECT session_key, group_key, client, session_id FROM proxy_log WHERE "+q.and()+" ORDER BY created_at ASC", q.args...)
+	}
+
+	// The title is the start of the first request body kept: SQLite takes the bare column from the MIN row,
+	// so only one body per session is read.
+	var first []struct {
+		SessionKey  string `json:"session_key"`
+		RequestBody any    `json:"request_body"`
+		First       int64  `json:"first"`
+	}
+	err = d.Log.Reader.ProxyLog.Query().Where(q.where).Modify(func(s *sql.Selector) {
+		s.SelectExpr(db.Col(s, proxylog.FieldSessionKey, "session_key"), db.Col(s, proxylog.FieldRequestBody, "request_body"),
+			sql.Raw("MIN("+s.C(proxylog.FieldCreatedAt)+") AS `first`"))
+		s.Where(sql.NEQ(s.C(proxylog.FieldRequestBody), "")).GroupBy(s.C(proxylog.FieldSessionKey))
+	}).Scan(db.Bg, &first)
 	if err != nil {
 		return nil, wrap(err)
 	}
-
-	// The title is the start of the first request body kept.
 	titles := map[string]string{}
-	_, err = collect(d.Log.Read, func(rows *sql.Rows) (struct{}, error) {
-		var key, body string
-		var raw any
-		if err := rows.Scan(&key, &raw); err != nil {
-			return struct{}{}, err
+	for _, r := range first {
+		body, err := db.DecodeLarge(r.RequestBody)
+		if err != nil {
+			return nil, wrap(err)
 		}
-		if _, done := titles[key]; done {
-			return struct{}{}, nil
-		}
-		err := large{&body}.Scan(raw)
-		titles[key] = firstRunes(body, titleRunes)
-		return struct{}{}, err
-	}, "SELECT session_key, request_body FROM proxy_log WHERE "+q.and()+" AND request_body != '' ORDER BY created_at ASC", q.args...)
-	if err != nil {
-		return nil, wrap(err)
+		titles[r.SessionKey] = firstRunes(body, titleRunes)
 	}
 
 	for i := range out {
@@ -177,17 +183,22 @@ func sessionName(d *db.DB, client, sid string) string {
 	if sid = strings.TrimSpace(sid); sid == "" {
 		return ""
 	}
-	cache := func() (raw string) {
-		_ = d.Main.Read.QueryRow("SELECT value FROM session_name_cache WHERE client = ? AND session_id = ?", client, sid).Scan(&raw)
-		return raw
+	cache := func() string {
+		c, err := d.Main.Reader.SessionNameCache.Query().Where(sessionnamecache.Client(client), sessionnamecache.SessionID(sid)).
+			Select(sessionnamecache.FieldValue).First(db.Bg)
+		if err != nil {
+			return ""
+		}
+		return c.Value
 	}
 	put := func(v map[string]any) {
 		b, _ := json.Marshal(v)
 		if string(b) == cache() {
 			return
 		}
-		_, err := d.Main.Write.Exec(`INSERT INTO session_name_cache (client, session_id, value, updated_at) VALUES (?, ?, ?, ?)
-			ON CONFLICT(client, session_id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, client, sid, string(b), nowMs()/1000)
+		err := d.Main.Writer.SessionNameCache.Create().SetClient(client).SetSessionID(sid).SetValue(string(b)).SetUpdatedAt(nowMs()/1000).
+			OnConflictColumns(sessionnamecache.FieldClient, sessionnamecache.FieldSessionID).
+			Update(func(u *maindb.SessionNameCacheUpsert) { u.UpdateValue().UpdateUpdatedAt() }).Exec(db.Bg)
 		warn("session_name: write cache failed", err)
 	}
 	var cached struct {

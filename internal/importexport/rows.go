@@ -5,13 +5,24 @@ package importexport
 
 import (
 	"crypto/rand"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/mcpserver"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/middlewarerule"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/modelentry"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/pluginmiddlewarerule"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/group"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/groupplatform"
+	platformrow "github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 	"github.com/lazygophers/aidog/internal/platform"
 )
 
@@ -53,19 +64,14 @@ type ModelEntry struct {
 func now() int64 { return time.Now().UnixMilli() }
 
 func mcpRows(d *db.DB) ([]McpServerRow, error) {
-	rows, err := d.Main.Read.Query(`SELECT id, name, transport, command, args_json, env_json, url, headers_json, enabled_agents,
-		created_at, updated_at, description FROM mcp_server ORDER BY name`)
+	rows, err := d.Main.Reader.McpServer.Query().Order(mcpserver.ByName()).All(db.Bg)
 	if err != nil {
 		return nil, fmt.Errorf("list mcp servers: %w", err)
 	}
-	defer rows.Close()
 	var out []McpServerRow
-	for rows.Next() {
-		var r McpServerRow
-		if err := rows.Scan(&r.ID, &r.Name, &r.Transport, &r.Command, &r.ArgsJSON, &r.EnvJSON, &r.URL, &r.HeadersJSON,
-			&r.EnabledAgents, &r.CreatedAt, &r.UpdatedAt, &r.Description); err != nil {
-			return nil, fmt.Errorf("list mcp servers: %w", err)
-		}
+	for _, x := range rows {
+		r := McpServerRow{ID: x.ID, Name: x.Name, Transport: x.Transport, Command: x.Command, ArgsJSON: x.ArgsJSON, EnvJSON: x.EnvJSON, URL: x.URL,
+			HeadersJSON: x.HeadersJSON, EnabledAgents: x.EnabledAgents, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, Description: x.Description}
 		for _, f := range []*string{&r.EnvJSON, &r.HeadersJSON} {
 			if *f, err = d.DecryptField(*f); err != nil {
 				return nil, fmt.Errorf("list mcp servers: %w", err)
@@ -73,7 +79,7 @@ func mcpRows(d *db.DB) ([]McpServerRow, error) {
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func upsertMCP(d *db.DB, r McpServerRow) error {
@@ -85,13 +91,11 @@ func upsertMCP(d *db.DB, r McpServerRow) error {
 	if err != nil {
 		return fmt.Errorf("upsert mcp server: encrypt headers_json: %w", err)
 	}
-	_, err = d.Main.Write.Exec(`INSERT INTO mcp_server
-		(name, transport, command, args_json, env_json, url, headers_json, enabled_agents, created_at, updated_at, description)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-		ON CONFLICT(name) DO UPDATE SET transport=excluded.transport, command=excluded.command, args_json=excluded.args_json,
-		env_json=excluded.env_json, url=excluded.url, headers_json=excluded.headers_json,
-		enabled_agents=excluded.enabled_agents, updated_at=excluded.updated_at`,
-		r.Name, r.Transport, r.Command, r.ArgsJSON, env, r.URL, headers, r.EnabledAgents, r.CreatedAt, r.UpdatedAt, r.Description)
+	err = d.Main.Writer.McpServer.Create().SetName(r.Name).SetTransport(r.Transport).SetCommand(r.Command).SetArgsJSON(r.ArgsJSON).SetEnvJSON(env).
+		SetURL(r.URL).SetHeadersJSON(headers).SetEnabledAgents(r.EnabledAgents).SetCreatedAt(r.CreatedAt).SetUpdatedAt(r.UpdatedAt).
+		SetDescription(r.Description).OnConflictColumns(mcpserver.FieldName).Update(func(u *maindb.McpServerUpsert) {
+		u.UpdateTransport().UpdateCommand().UpdateArgsJSON().UpdateEnvJSON().UpdateURL().UpdateHeadersJSON().UpdateEnabledAgents().UpdateUpdatedAt()
+	}).Exec(db.Bg)
 	if err != nil {
 		return fmt.Errorf("upsert mcp server: %w", err)
 	}
@@ -107,44 +111,42 @@ func stringList(raw string) []string {
 }
 
 func modelRows(d *db.DB) ([]ModelEntry, error) {
-	rows, err := d.Main.Read.Query(`SELECT platform_code, model_id, canonical_model, family, version, predecessor, capabilities,
-		builtin_tools_excluded, max_input_tokens, max_output_tokens, context_window, official, price_data, updated_at, display_name
-		FROM model_entry WHERE deleted_at = 0 ORDER BY platform_code, model_id`)
+	rows, err := d.Main.Reader.ModelEntry.Query().Where(modelentry.DeletedAt(0)).Order(modelentry.ByPlatformCode(), modelentry.ByModelID()).All(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []ModelEntry
-	for rows.Next() {
-		var e ModelEntry
-		var caps, excluded string
-		var official int64
-		if err := rows.Scan(&e.PlatformCode, &e.ModelID, &e.CanonicalModel, &e.Family, &e.Version, &e.Predecessor, &caps, &excluded,
-			&e.MaxInputTokens, &e.MaxOutputTokens, &e.ContextWindow, &official, &e.PriceData, &e.UpdatedAt, &e.DisplayName); err != nil {
-			return nil, err
-		}
-		e.CanonicalModel, e.Predecessor = strings.ToLower(e.CanonicalModel), strings.ToLower(e.Predecessor)
-		e.Capabilities, e.BuiltinToolsExcluded, e.Official = stringList(caps), stringList(excluded), official != 0
-		out = append(out, e)
+	for _, r := range rows {
+		out = append(out, ModelEntry{PlatformCode: r.PlatformCode, ModelID: r.ModelID, DisplayName: r.DisplayName,
+			CanonicalModel: strings.ToLower(r.CanonicalModel), Family: r.Family, Version: r.Version, Predecessor: strings.ToLower(r.Predecessor),
+			Capabilities: stringList(r.Capabilities), BuiltinToolsExcluded: stringList(r.BuiltinToolsExcluded), MaxInputTokens: r.MaxInputTokens,
+			MaxOutputTokens: r.MaxOutputTokens, ContextWindow: r.ContextWindow, Official: r.Official, PriceData: r.PriceData, UpdatedAt: r.UpdatedAt})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // upsertModel only overwrites rows that came with the app.
 func upsertModel(d *db.DB, e ModelEntry) error {
 	caps, _ := json.Marshal(e.Capabilities)
 	excluded, _ := json.Marshal(e.BuiltinToolsExcluded)
-	_, err := d.Main.Write.Exec(`INSERT INTO model_entry (platform_code, model_id, canonical_model, family, version, predecessor,
-		capabilities, builtin_tools_excluded, max_input_tokens, max_output_tokens, context_window, official, price_data,
-		created_at, updated_at, deleted_at, display_name)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, 0, ?15)
-		ON CONFLICT(platform_code, model_id) DO UPDATE SET canonical_model = ?3, family = ?4, version = ?5, predecessor = ?6,
-		capabilities = ?7, builtin_tools_excluded = ?8, max_input_tokens = ?9, max_output_tokens = ?10, context_window = ?11,
-		official = ?12, price_data = ?13, updated_at = ?14, display_name = ?15, deleted_at = 0
-		WHERE EXISTS(SELECT 1 FROM model_entry t WHERE t.platform_code = excluded.platform_code
-		AND t.model_id = excluded.model_id AND t.source = 'bundled')`,
-		e.PlatformCode, e.ModelID, e.CanonicalModel, e.Family, e.Version, e.Predecessor, string(caps), string(excluded),
-		e.MaxInputTokens, e.MaxOutputTokens, e.ContextWindow, e.Official, e.PriceData, now(), e.DisplayName)
+	at := now()
+	err := d.Main.Writer.ModelEntry.Create().SetPlatformCode(e.PlatformCode).SetModelID(e.ModelID).SetCanonicalModel(e.CanonicalModel).
+		SetFamily(e.Family).SetVersion(e.Version).SetPredecessor(e.Predecessor).SetCapabilities(string(caps)).
+		SetBuiltinToolsExcluded(string(excluded)).SetNillableMaxInputTokens(e.MaxInputTokens).SetNillableMaxOutputTokens(e.MaxOutputTokens).
+		SetNillableContextWindow(e.ContextWindow).SetOfficial(e.Official).SetPriceData(e.PriceData).SetCreatedAt(at).SetUpdatedAt(at).
+		SetDeletedAt(0).SetDisplayName(e.DisplayName).
+		OnConflict(sql.ConflictColumns(modelentry.FieldPlatformCode, modelentry.FieldModelID),
+			sql.UpdateWhere(sql.P(func(b *sql.Builder) { b.WriteString("`" + modelentry.FieldSource + "` = ").Arg("bundled") })),
+			sql.ResolveWith(func(u *sql.UpdateSet) {
+				for _, c := range []string{modelentry.FieldCanonicalModel, modelentry.FieldFamily, modelentry.FieldVersion, modelentry.FieldPredecessor,
+					modelentry.FieldCapabilities, modelentry.FieldBuiltinToolsExcluded, modelentry.FieldMaxInputTokens, modelentry.FieldMaxOutputTokens,
+					modelentry.FieldContextWindow, modelentry.FieldOfficial, modelentry.FieldPriceData, modelentry.FieldUpdatedAt,
+					modelentry.FieldDisplayName, modelentry.FieldDeletedAt} {
+					u.SetExcluded(c)
+				}
+			})).Exec(db.Bg)
+	// A row the app did not ship stays, which ent reports as a row not inserted.
+	_, err = db.Inserted(err)
 	if err != nil {
 		return fmt.Errorf("upsert model entries: %w", err)
 	}
@@ -152,8 +154,10 @@ func upsertModel(d *db.DB, e ModelEntry) error {
 }
 
 func upsertSetting(d *db.DB, scope, key, value string) error {
-	_, err := d.Main.Write.Exec(`INSERT INTO setting (scope, key, value, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)
-		ON CONFLICT(scope, key) DO UPDATE SET value = ?3, updated_at = ?4, deleted_at = 0`, scope, key, value, now())
+	at := now()
+	err := d.Main.Writer.Setting.Create().SetScope(scope).SetKey(key).SetValue(value).SetCreatedAt(at).SetUpdatedAt(at).SetDeletedAt(0).
+		OnConflictColumns(setting.FieldScope, setting.FieldKey).
+		Update(func(u *maindb.SettingUpsert) { u.UpdateValue().UpdateUpdatedAt().UpdateDeletedAt() }).Exec(db.Bg)
 	if err != nil {
 		return fmt.Errorf("upsert setting: %w", err)
 	}
@@ -162,18 +166,24 @@ func upsertSetting(d *db.DB, scope, key, value string) error {
 
 // upsertRule writes a rule by name (not unique in the table); plugin rules are left alone.
 func upsertRule(d *db.DB, name string, cols []any, failed bool) error {
-	var id int64
-	err := d.Main.Write.QueryRow(`SELECT id FROM middleware_rule WHERE name = ?1 AND NOT EXISTS
-		(SELECT 1 FROM plugin_middleware_rule WHERE middleware_rule_id = middleware_rule.id)`, name).Scan(&id)
 	// cols: description, conditions, actions, applies_to, priority, enabled, is_builtin.
-	args := append(append([]any{}, cols...), failed, now())
+	description, conditions, actions, applies := cols[0].(string), cols[1].(string), cols[2].(string), cols[3].(string)
+	priority, enabled, builtin := cols[4].(int64), cols[5].(bool), cols[6].(bool)
+	w := d.Main.Writer
+	rule, err := w.MiddlewareRule.Query().Where(middlewarerule.Name(name), func(s *sql.Selector) {
+		p := sql.Table(pluginmiddlewarerule.Table)
+		s.Where(sql.NotExists(sql.Select(p.C(pluginmiddlewarerule.FieldID)).From(p).
+			Where(sql.ColumnsEQ(p.C(pluginmiddlewarerule.FieldMiddlewareRuleID), s.C(middlewarerule.FieldID)))))
+	}).Select(middlewarerule.FieldID).First(db.Bg)
+	at := now()
 	if err == nil {
-		_, err = d.Main.Write.Exec(`UPDATE middleware_rule SET description = ?2, conditions = ?3, actions = ?4, applies_to = ?5,
-			priority = ?6, enabled = ?7, is_builtin = ?8, failed = ?9, updated_at = ?10 WHERE id = ?1`, append([]any{id}, args...)...)
+		err = w.MiddlewareRule.Update().Where(middlewarerule.ID(rule.ID)).SetDescription(description).SetConditions(conditions).
+			SetActions(actions).SetAppliesTo(applies).SetPriority(priority).SetEnabled(enabled).SetIsBuiltin(builtin).SetFailed(failed).
+			SetUpdatedAt(at).Exec(db.Bg)
 	} else {
-		_, err = d.Main.Write.Exec(`INSERT INTO middleware_rule
-			(name, description, conditions, actions, applies_to, priority, enabled, is_builtin, failed, created_at, updated_at)
-			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)`, append([]any{name}, args...)...)
+		err = w.MiddlewareRule.Create().SetName(name).SetDescription(description).SetConditions(conditions).SetActions(actions).
+			SetAppliesTo(applies).SetPriority(priority).SetEnabled(enabled).SetIsBuiltin(builtin).SetFailed(failed).
+			SetCreatedAt(at).SetUpdatedAt(at).Exec(db.Bg)
 	}
 	if err != nil {
 		return fmt.Errorf("upsert middleware rule: %w", err)
@@ -193,22 +203,20 @@ func insertPlatform(d *db.DB, name string, row object) error {
 	if row.str("quota_source") == "manual" {
 		quota = "manual"
 	}
-	tx, err := d.Platform.Write.Begin()
+	tx, err := d.Platform.Writer.Tx(db.Bg)
 	if err != nil {
 		return fmt.Errorf("insert platform: %w", err)
 	}
 	defer tx.Rollback()
-	_, err = tx.Exec(`INSERT INTO platform
-		(name, platform_type, base_url, api_key, extra, models, available_models, endpoints,
-		 enabled, status, auto_disabled_until, auto_disable_strikes, created_at, updated_at, deleted_at,
-		 est_balance_remaining, est_coding_plan, last_real_query_at, estimate_count,
-		 show_in_tray, tray_display, sort_order, manual_budgets, quota_source)
-		VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?13,0,?14,?15,?16,?17,?18,?19,?20,?21,?22)`,
-		platform.UniqueName(tx, name), string(row["platform_type"]), row.str("base_url"), row.str("api_key"), extraWithBreaker(row),
-		compact(models), row.strOr("available_models", "[]"), row.strOr("endpoints", "[]"),
-		row.boolean("enabled"), row.str("status"), row.int("auto_disabled_until"), row.int("auto_disable_strikes"), now(),
-		row.float("est_balance_remaining"), row.str("est_coding_plan"), row.int("last_real_query_at"), row.int("estimate_count"),
-		row.boolean("show_in_tray"), row.str("tray_display"), row.int("sort_order"), row.str("manual_budgets"), quota)
+	at := now()
+	err = tx.Platform.Create().SetName(platform.UniqueName(tx.Platform, name)).SetPlatformType(string(row["platform_type"])).SetBaseURL(row.str("base_url")).
+		SetAPIKey(row.str("api_key")).SetExtra(extraWithBreaker(row)).SetModels(compact(models)).
+		SetAvailableModels(row.strOr("available_models", "[]")).SetEndpoints(row.strOr("endpoints", "[]")).SetEnabled(row.boolean("enabled")).
+		SetStatus(row.str("status")).SetAutoDisabledUntil(row.int("auto_disabled_until")).SetAutoDisableStrikes(row.int("auto_disable_strikes")).
+		SetCreatedAt(at).SetUpdatedAt(at).SetDeletedAt(0).SetEstBalanceRemaining(row.float("est_balance_remaining")).
+		SetEstCodingPlan(row.str("est_coding_plan")).SetLastRealQueryAt(row.int("last_real_query_at")).SetEstimateCount(row.int("estimate_count")).
+		SetShowInTray(row.boolean("show_in_tray")).SetTrayDisplay(row.str("tray_display")).SetSortOrder(row.int("sort_order")).
+		SetManualBudgets(row.str("manual_budgets")).SetQuotaSource(quota).Exec(db.Bg)
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -218,49 +226,44 @@ func insertPlatform(d *db.DB, name string, row object) error {
 	return nil
 }
 
-func ids(q interface {
-	Query(string, ...any) (*sql.Rows, error)
-}) (map[int64]bool, error) {
-	rows, err := q.Query("SELECT id FROM platform WHERE deleted_at = 0")
+func ids(q *platformdb.PlatformClient) (map[int64]bool, error) {
+	list, err := q.Query().Where(platformrow.DeletedAt(0)).IDs(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := map[int64]bool{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
+	for _, id := range list {
 		out[id] = true
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // ensureGroup finds or creates the group by name and attaches the platforms not in before.
 func ensureGroup(d *db.DB, name string, before map[int64]bool) error {
-	tx, err := d.Platform.Write.Begin()
+	tx, err := d.Platform.Writer.Tx(db.Bg)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	var gid int64
-	if tx.QueryRow(`SELECT id FROM "group" WHERE name = ?1 AND deleted_at = 0`, name).Scan(&gid) != nil {
+	found, err := tx.Group.Query().Where(group.Name(name), group.DeletedAt(0)).Select(group.FieldID).First(db.Bg)
+	if err == nil {
+		gid = found.ID
+	} else {
 		var u [16]byte
 		if _, err := rand.Read(u[:]); err != nil {
 			return err
 		}
 		u[6], u[8] = u[6]&0x0f|0x40, u[8]&0x3f|0x80
-		res, err := tx.Exec(`INSERT INTO "group" (name, group_key, routing_mode, auto_from_platform, sort_order, created_at, updated_at)
-			VALUES (?1, ?2, '"load_balance"', '', 0, ?3, ?3)`, name, fmt.Sprintf("gk_%x", u), now())
+		at := now()
+		created, err := tx.Group.Create().SetName(name).SetGroupKey(fmt.Sprintf("gk_%x", u)).SetRoutingMode(`"load_balance"`).
+			SetAutoFromPlatform("").SetSortOrder(0).SetCreatedAt(at).SetUpdatedAt(at).Save(db.Bg)
 		if err != nil {
 			return err
 		}
-		if gid, err = res.LastInsertId(); err != nil {
-			return err
-		}
+		gid = created.ID
 	}
-	all, err := ids(tx)
+	all, err := ids(tx.Platform)
 	if err != nil {
 		return err
 	}
@@ -268,8 +271,10 @@ func ensureGroup(d *db.DB, name string, before map[int64]bool) error {
 		if before[pid] {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT INTO group_platform (group_id, platform_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)
-			ON CONFLICT(group_id, platform_id) DO UPDATE SET deleted_at = 0, updated_at = ?3`, gid, pid, now()); err != nil {
+		at := now()
+		if err := tx.GroupPlatform.Create().SetGroupID(gid).SetPlatformID(pid).SetCreatedAt(at).SetUpdatedAt(at).
+			OnConflictColumns(groupplatform.FieldGroupID, groupplatform.FieldPlatformID).
+			Update(func(u *platformdb.GroupPlatformUpsert) { u.SetDeletedAt(0).UpdateUpdatedAt() }).Exec(db.Bg); err != nil {
 			return err
 		}
 	}

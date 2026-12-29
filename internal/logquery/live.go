@@ -3,9 +3,7 @@ package logquery
 // Live platform data: health, quota windows, rate occupancy, alerts, proxy status, daily budget.
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -13,6 +11,9 @@ import (
 	"sync/atomic"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/platformhealthstate"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -71,11 +72,17 @@ type platformRow struct {
 }
 
 func platforms(d *db.DB) ([]platformRow, error) {
-	return collect(d.Platform.Read, func(rows *sql.Rows) (p platformRow, err error) {
-		err = rows.Scan(&p.id, &p.name, &p.kind, &p.extra, &p.status, &p.autoDisabledUntil, &p.until)
-		p.kind, p.status = plain(p.kind), plain(p.status)
-		return p, err
-	}, "SELECT id, name, platform_type, extra, status, auto_disabled_until, expires_at FROM platform WHERE deleted_at = 0 ORDER BY sort_order, created_at")
+	rows, err := d.Platform.Reader.Platform.Query().Where(platform.DeletedAt(0)).Order(platform.BySortOrder(), platform.ByCreatedAt()).
+		Select(platform.FieldName, platform.FieldPlatformType, platform.FieldExtra, platform.FieldStatus, platform.FieldAutoDisabledUntil,
+			platform.FieldExpiresAt).All(db.Bg)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]platformRow, len(rows))
+	for i, r := range rows {
+		out[i] = platformRow{uint64(r.ID), r.Name, plain(r.PlatformType), r.Extra, plain(r.Status), r.AutoDisabledUntil, r.ExpiresAt}
+	}
+	return out, nil
 }
 
 // 平台健康明细（`platform_health_detail`）：`platform_health_state` 行现算 +
@@ -105,24 +112,25 @@ type PlatformHealthDetail struct {
 	UpdatedAt    int64 `json:"updated_at"`
 }
 
-func PlatformHealth(d *db.DB, platform uint64) (PlatformHealthDetail, error) {
+func PlatformHealth(d *db.DB, id uint64) (PlatformHealthDetail, error) {
 	now := nowMs()
-	h := PlatformHealthDetail{PlatformID: int64(platform)}
+	h := PlatformHealthDetail{PlatformID: int64(id)}
 	wrap := func(err error) (PlatformHealthDetail, error) { return h, fmt.Errorf("platform health detail: %w", err) }
-	var state string
-	var quota, verdict, auth, balance int64
-	err := d.Platform.Read.QueryRow("SELECT breaker_state, breaker_until_ms, quota_cooldown_until_ms, quota_verdict_until_ms, auth_cooldown_until_ms, "+
-		"balance_cooldown_until_ms, last_connect_fail_ms, updated_at, breaker_fails FROM platform_health_state WHERE platform_id = ?", h.PlatformID).
-		Scan(&state, &h.BreakerUntilMs, &quota, &verdict, &auth, &balance, &h.LastConnectFailMs, &h.UpdatedAt, &h.BreakerFails)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	state, err := d.Platform.Reader.PlatformHealthState.Query().Where(platformhealthstate.ID(h.PlatformID)).First(db.Bg)
+	switch {
+	case platformdb.IsNotFound(err):
+		state = &platformdb.PlatformHealthState{}
+	case err != nil:
 		return wrap(err)
 	}
+	h.BreakerUntilMs, h.LastConnectFailMs, h.UpdatedAt, h.BreakerFails = state.BreakerUntilMs, state.LastConnectFailMs, state.UpdatedAt, state.BreakerFails
 	left := func(until int64) int64 { return max(until-now, 0) / 1000 }
-	h.BreakerOpen = state == "open"
-	h.QuotaCooldownSecs, h.QuotaVerdictSecs, h.AuthCooldownSecs, h.BalanceCooldownSecs = left(quota), left(verdict), left(auth), left(balance)
-	var extra, kind string
-	err = d.Platform.Read.QueryRow("SELECT extra, platform_type FROM platform WHERE id = ? AND deleted_at = 0", h.PlatformID).Scan(&extra, &kind)
-	if errors.Is(err, sql.ErrNoRows) {
+	h.BreakerOpen = state.BreakerState == "open"
+	h.QuotaCooldownSecs, h.QuotaVerdictSecs, h.AuthCooldownSecs, h.BalanceCooldownSecs = left(state.QuotaCooldownUntilMs),
+		left(state.QuotaVerdictUntilMs), left(state.AuthCooldownUntilMs), left(state.BalanceCooldownUntilMs)
+	p, err := d.Platform.Reader.Platform.Query().Where(platform.ID(h.PlatformID), platform.DeletedAt(0)).
+		Select(platform.FieldExtra, platform.FieldPlatformType).First(db.Bg)
+	if platformdb.IsNotFound(err) {
 		return h, nil
 	}
 	if err != nil {
@@ -131,8 +139,8 @@ func PlatformHealth(d *db.DB, platform uint64) (PlatformHealthDetail, error) {
 	var x struct {
 		Disable bool `json:"disable_during_peak"`
 	}
-	if json.Unmarshal([]byte(extra), &x) == nil && x.Disable {
-		h.PeakDisabled = router.InWindow(router.PeakFor(d, plain(kind), extra), now, "")
+	if json.Unmarshal([]byte(p.Extra), &x) == nil && x.Disable {
+		h.PeakDisabled = router.InWindow(router.PeakFor(d, plain(p.PlatformType), p.Extra), now, "")
 	}
 	return h, nil
 }
@@ -166,13 +174,12 @@ func windowLevels(d *db.DB, platform uint64, extra string) []PlatformQuotaWindow
 	return out
 }
 
-func QuotaWindowLevels(d *db.DB, platform uint64) ([]PlatformQuotaWindowLevel, error) {
-	var extra string
-	err := d.Platform.Read.QueryRow("SELECT extra FROM platform WHERE id = ? AND deleted_at = 0", int64(platform)).Scan(&extra)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+func QuotaWindowLevels(d *db.DB, id uint64) ([]PlatformQuotaWindowLevel, error) {
+	extra, err := platformExtra(d, platform.ID(int64(id)), platform.DeletedAt(0))
+	if err != nil {
 		return nil, err
 	}
-	return windowLevels(d, platform, extra), nil
+	return windowLevels(d, id, extra), nil
 }
 
 // 平台限频实时占用（F 板块限频行）：extra.rate_limits 内存计数快照。

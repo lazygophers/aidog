@@ -22,6 +22,7 @@ import (
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
 	"github.com/lazygophers/aidog/internal/desktop/autostart"
 	"github.com/lazygophers/aidog/internal/extconf"
 	"github.com/lazygophers/aidog/internal/logquery"
@@ -298,19 +299,11 @@ func (b *Backend) ReportStartError() {
 
 // syncLogos fills ~/.aidog/logos for every preset.
 func syncLogos(ctx context.Context, d *db.DB, dir string) {
-	rows, err := d.Main.Read.QueryContext(ctx, "SELECT code FROM platform_preset WHERE deleted_at = 0 ORDER BY code")
+	codes, err := d.Main.Reader.PlatformPreset.Query().Where(platformpreset.DeletedAt(0)).Order(platformpreset.ByID()).IDs(ctx)
 	if err != nil {
 		slog.Warn("logos sync: read registry presets failed", "error", err)
 		return
 	}
-	var codes []string
-	for rows.Next() {
-		var code string
-		if rows.Scan(&code) == nil {
-			codes = append(codes, code)
-		}
-	}
-	rows.Close()
 	for _, code := range codes {
 		if ctx.Err() != nil {
 			return

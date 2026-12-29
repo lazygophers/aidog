@@ -4,12 +4,14 @@ package proxy
 // default list) in the protocol of the path, without asking an upstream.
 
 import (
-	"database/sql"
+	"cmp"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/lazygophers/aidog/internal/convert"
+	"github.com/lazygophers/aidog/internal/db"
+	me "github.com/lazygophers/aidog/internal/db/ent/maindb/modelentry"
 	"github.com/lazygophers/aidog/internal/router"
 )
 
@@ -17,17 +19,16 @@ import (
 func (s *Server) defaultModelIDs() []string {
 	var out []string
 	for _, code := range []string{"anthropic", "openai", "typesafe"} {
-		rows, err := s.d.Main.Read.Query("SELECT model_id FROM model_entry WHERE deleted_at = 0 AND platform_code = ? ORDER BY platform_code, model_id", code)
+		ids, err := s.d.Main.Reader.ModelEntry.Query().Where(me.DeletedAt(0), me.PlatformCode(code)).
+			Order(me.ByPlatformCode(), me.ByModelID()).Select(me.FieldModelID).Strings(db.Bg)
 		if err != nil {
 			continue
 		}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil && !slices.Contains(out, id) {
+		for _, id := range ids {
+			if !slices.Contains(out, id) {
 				out = append(out, id)
 			}
 		}
-		rows.Close()
 	}
 	return out
 }
@@ -72,27 +73,20 @@ func (s *Server) groupModelIDs(cands []keyCandidate, hint string) []string {
 // contextMap is canonical model and model id -> largest context (max_input_tokens, else context_window).
 func (s *Server) contextMap() map[string]int64 {
 	out := map[string]int64{}
-	rows, err := s.d.Main.Read.Query("SELECT canonical_model, model_id, max_input_tokens, context_window FROM model_entry WHERE deleted_at = 0 ORDER BY platform_code, model_id")
+	rows, err := s.d.Main.Reader.ModelEntry.Query().Where(me.DeletedAt(0)).Order(me.ByPlatformCode(), me.ByModelID()).
+		Select(me.FieldCanonicalModel, me.FieldModelID, me.FieldMaxInputTokens, me.FieldContextWindow).All(db.Bg)
 	if err != nil {
 		return out
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var canonical, id string
-		var input, window sql.NullInt64
-		if rows.Scan(&canonical, &id, &input, &window) != nil {
+	for _, r := range rows {
+		ctx := cmp.Or(r.MaxInputTokens, r.ContextWindow)
+		if ctx == nil {
 			continue
 		}
-		ctx := input
-		if !ctx.Valid {
-			ctx = window
-		}
-		if !ctx.Valid {
-			continue
-		}
+		canonical, id := r.CanonicalModel, r.ModelID
 		for _, k := range []string{canonical, id} {
-			if v, ok := out[k]; !ok || ctx.Int64 > v {
-				out[k] = ctx.Int64
+			if v, ok := out[k]; !ok || *ctx > v {
+				out[k] = *ctx
 			}
 		}
 	}

@@ -9,6 +9,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"entgo.io/ent/dialect/sql"
+
+	"github.com/lazygophers/aidog/internal/db"
+	pic "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginindexcache"
 )
 
 // Removed counts deleted directories and their bytes.
@@ -220,15 +225,23 @@ func (m *Manager) CleanupRetired(at int64) (removed Removed, err error) {
 // ClearCache drops the market index cache and every retired version.
 func (m *Manager) ClearCache() (*CacheClearReport, error) {
 	var entries, size int64
-	tx, err := m.d.Main.Write.Begin()
+	tx, err := m.d.Main.Writer.Tx(db.Bg)
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
-	if err := tx.QueryRow("SELECT COALESCE(SUM(LENGTH(body)), 0), COUNT(*) FROM plugin_index_cache").Scan(&size, &entries); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	var rows []struct {
+		Size    int64 `sql:"size"`
+		Entries int64 `sql:"entries"`
+	}
+	err = tx.PluginIndexCache.Query().Modify(func(s *sql.Selector) {
+		s.SelectExpr(sql.Raw("COALESCE(SUM(LENGTH("+s.C(pic.FieldBody)+")), 0) AS `size`"), db.CountAll("entries"))
+	}).Scan(db.Bg, &rows)
+	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec("DELETE FROM plugin_index_cache"); err != nil {
+	size, entries = rows[0].Size, rows[0].Entries
+	if _, err := tx.PluginIndexCache.Delete().Exec(db.Bg); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
