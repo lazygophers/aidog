@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -42,7 +43,9 @@ func TestRPCCases(t *testing.T) {
 		stamped := regexp.MustCompile(`(about_info|price_sync_settings_get)/default|proxy_get_settings/|model_entry_list/|model_prices_resolve/|simulator_est_cost/first`)
 		// menu_bar_state reads the listening kernel; the model tests need the proxy package and a fake upstream.
 		kernelOnly := strings.HasPrefix(c.Command, "menu_bar") || c.Command == "model_test" || c.Command == "image_test" || external || stamped.MatchString(file) || strings.HasPrefix(c.Command, "plugin_") || c.Command == "platform_fetch_models"
-		if _, ok := s.commands[c.Command]; !ok || kernelOnly || strings.HasSuffix(file, "api_call_log_list/default.json") || seeded.MatchString(file) {
+		// Recorded on macOS: the platform name, and a command only macOS has.
+		macOnly := strings.HasPrefix(c.Command, "about_info") || c.Command == "session_open_terminal"
+		if _, ok := s.commands[c.Command]; !ok || kernelOnly || macOnly && runtime.GOOS != "darwin" || strings.HasSuffix(file, "api_call_log_list/default.json") || seeded.MatchString(file) {
 			continue
 		}
 		ran++

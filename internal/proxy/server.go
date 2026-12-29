@@ -1,6 +1,6 @@
 // Package proxy is the gateway's HTTP handler: chat forwarding between the wire protocols and count_tokens.
 // The fixed routes and the
-// other endpoints are in endpoints.go, local.go, aux.go, models.go, passthrough.go and tools.go.
+// other endpoints are in endpoints.go, local.go, auxiliary.go, models.go, passthrough.go and tools.go.
 package proxy
 
 import (

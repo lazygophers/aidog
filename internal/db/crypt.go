@@ -38,7 +38,13 @@ const (
 	keyLen    = 32
 )
 
-var keychainGet = keychain.Get // swapped in tests: they must never touch the real keychain
+// Tests see an empty keychain: they must never touch the real one, and CI machines have none.
+var keychainGet = func() (string, bool, error) {
+	if testing.Testing() {
+		return "", false, nil
+	}
+	return keychain.Get()
+}
 
 func resolveMasterKey() ([]byte, error) {
 	if p, ok := os.LookupEnv("AIDOG_DB_MASTER_KEY_FILE"); ok {

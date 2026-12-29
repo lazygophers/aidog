@@ -3,7 +3,7 @@ package db
 import "testing"
 
 func TestRedactionCleanupDropsOnlyExpired(t *testing.T) {
-	d := openAll(t, t.TempDir())
+	d := openAll(t, env(t))
 	if err := d.Migrate(); err != nil {
 		t.Fatal(err)
 	}

@@ -36,6 +36,7 @@ func TestMain(m *testing.M) {
 
 func open(t *testing.T) *db.DB {
 	t.Helper()
+	t.Setenv("HOME", t.TempDir())
 	d, err := db.OpenAll(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
