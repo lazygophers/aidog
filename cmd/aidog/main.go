@@ -104,19 +104,23 @@ func run(uiDir string) error {
 			slog.Warn("deep link dropped")
 		}
 	})
-	mygo.App.OnNotificationClick(func(string) { applog.GoKeep(s.showMain) })
-	mygo.App.OnSecondInstance(func([]string, string) { applog.GoKeep(s.showMain) })
-	mygo.App.OnActivate(func(bool) { applog.GoKeep(s.showMain) })
 	mygo.App.OnWindowAllClosed(func() {}) // the tray keeps the app running
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { s.quitting.Store(true) })
 
 	backend, err := desktop.Start(ctx, desktop.Options{Version: version, Web: web, UI: s, UIExists: s.exists, Port: port,
 		Offline: os.Getenv("AIDOG_SAMPLE_SMOKE") == "1"})
 	if err != nil {
+		if os.Getenv("AIDOG_SAMPLE_SMOKE") != "1" {
+			showStartFailure(filepath.Join(home, ".aidog"), err)
+		}
 		return err
 	}
 	defer backend.Close()
 	s.backend = backend
+	// Only now: these open the main window, which needs the backend.
+	mygo.App.OnNotificationClick(func(string) { applog.GoKeep(s.showMain) })
+	mygo.App.OnSecondInstance(func([]string, string) { applog.GoKeep(s.showMain) })
+	mygo.App.OnActivate(func(bool) { applog.GoKeep(s.showMain) })
 	mygo.SetFrontend(web)
 	if err := mygo.Protocol.Handle("mygo", recordPanics(pageHandler(web))); err != nil {
 		return err
@@ -148,6 +152,24 @@ func run(uiDir string) error {
 		applog.Go(func() { backend.RunUpdateChecks(ctx) })
 	})
 	return mygo.App.Run()
+}
+
+// showStartFailure logs why the backend did not start and shows it until the user closes the dialog:
+// started from the Finder, the app has no console. The language setting is in the database, which
+// may be what failed, so the title is in both languages.
+func showStartFailure(dir string, cause error) {
+	closeLog := applog.Init(dir, applog.Settings{FileEnabled: true, Level: "info"})
+	defer closeLog()
+	slog.Error("startup failed", "error", cause)
+	mygo.App.WhenReady(func() {
+		applog.GoKeep(func() {
+			defer mygo.App.Quit()
+			mygo.Dialog.Error("AiDog 无法启动 / AiDog could not start", cause.Error()+"\n\n"+filepath.Join(dir, "logs"))
+		})
+	})
+	if err := mygo.App.Run(); err != nil {
+		slog.Error("startup failure dialog", "error", err)
+	}
 }
 
 // recordPanics writes the crash record of a panicking asset handler; mygo recovers and answers 500.

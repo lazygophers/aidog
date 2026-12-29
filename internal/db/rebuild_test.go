@@ -76,6 +76,24 @@ func TestRebuildKeepsOldFilesAndCounters(t *testing.T) {
 	backupOf(t, dir) // still one
 }
 
+// A table the schemas no longer have may still have statistics, as log.db's hourly sums did.
+func TestRebuildSkipsStatisticsOfLeftoverTables(t *testing.T) {
+	dir := sampleDir(t, "default")
+	d := openAll(t, dir)
+	_, err := d.Log.Write.Exec("CREATE TABLE leftover (a INTEGER); CREATE INDEX leftover_a ON leftover (a); INSERT INTO leftover VALUES (1); ANALYZE leftover")
+	must(t, err)
+	must(t, d.Migrate())
+	if got := query(t, d.Log.Write, "SELECT count(*) FROM sqlite_master WHERE name = 'leftover'")[0]; got != "0" {
+		t.Error("the leftover table was copied")
+	}
+	old, err := openChecked(filepath.Join(backupOf(t, dir), "log.db"), d.key)
+	must(t, err)
+	defer old.Close()
+	if got := query(t, old, "SELECT count(*) FROM leftover")[0]; got != "1" {
+		t.Errorf("leftover rows in the backup = %s", got)
+	}
+}
+
 func TestRebuildFailureLeavesFilesAlone(t *testing.T) {
 	dir := sampleDir(t, "default")
 	d := openAll(t, dir)

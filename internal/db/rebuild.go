@@ -234,7 +234,14 @@ func analyzeLike(old, c *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	built, err := names(c, "SELECT name FROM sqlite_master WHERE type = 'table'")
+	if err != nil {
+		return err
+	}
 	for _, t := range tables {
+		if !slices.Contains(built, t) {
+			continue // copyTables left it in the backup
+		}
 		if _, err := c.Exec("ANALYZE " + quoteIdent(t)); err != nil {
 			return fmt.Errorf("analyze %s: %w", t, err)
 		}
