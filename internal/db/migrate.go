@@ -19,7 +19,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
+
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
 )
 
 // ErrNeedsFrozenVersion: the data was written by a version older than 0.1.22.
@@ -173,9 +174,8 @@ func backupDB(src, dst string, key []byte) error {
 
 // MigrateAutoVacuum switches the databases to auto vacuum (run once, after start).
 func (d *DB) MigrateAutoVacuum() (bool, error) {
-	var v string
-	err := d.Main.Read.QueryRow("SELECT value FROM setting WHERE scope = 'db' AND key = 'compact_migrated_v1' AND deleted_at = 0").Scan(&v)
-	if err == nil && v == "true" {
+	done, err := d.Main.Reader.Setting.Query().Where(setting.Scope("db"), setting.Key("compact_migrated_v1"), setting.DeletedAt(0)).First(Bg)
+	if err == nil && done.Value == "true" {
 		return false, nil
 	}
 	migrated := false
@@ -194,9 +194,7 @@ func (d *DB) MigrateAutoVacuum() (bool, error) {
 		_, _ = h.Exec("ANALYZE")
 		migrated = true
 	}
-	_, err = d.Main.Write.Exec(`INSERT INTO setting (scope, key, value, created_at, updated_at) VALUES ('db', 'compact_migrated_v1', 'true', ?1, ?1)
-		ON CONFLICT(scope, key) DO UPDATE SET value = 'true', updated_at = ?1, deleted_at = 0`, time.Now().UnixMilli())
-	return migrated, err
+	return migrated, SetSetting(d, "db", "compact_migrated_v1", "true")
 }
 
 // mconn is one pinned connection, so BEGIN ... COMMIT stay on it.

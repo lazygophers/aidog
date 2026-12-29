@@ -11,13 +11,20 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
+	"time"
 
 	"ariga.io/atlas/sql/schema"
 	"entgo.io/ent/dialect"
 	entschema "entgo.io/ent/dialect/sql/schema"
 
 	logmigrate "github.com/lazygophers/aidog/internal/db/ent/logdb/migrate"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/mcpserver"
 	mainmigrate "github.com/lazygophers/aidog/internal/db/ent/maindb/migrate"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/modelentry"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/platformpreset"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/sessionnamecache"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
 	platformmigrate "github.com/lazygophers/aidog/internal/db/ent/platformdb/migrate"
 	redactionmigrate "github.com/lazygophers/aidog/internal/db/ent/redactiondb/migrate"
 	usagemigrate "github.com/lazygophers/aidog/internal/db/ent/usagedb/migrate"
@@ -147,15 +154,10 @@ func (d *DB) Migrate() error {
 
 // repairRows runs the data steps that every start repeats.
 func (d *DB) repairRows() error {
-	main, err := pin(d.Main.Write)
-	if err != nil {
+	if err := InsertSettingIfAbsent(d, "plugin", "auto_update_default_on", "true"); err != nil {
 		return err
 	}
-	defer main.c.Close()
-	if err := main.exec("INSERT OR IGNORE INTO setting (scope, key, value) VALUES ('plugin', 'auto_update_default_on', 'true')"); err != nil {
-		return err
-	}
-	if err := d.repairMain(main); err != nil {
+	if err := d.repairMain(); err != nil {
 		return fmt.Errorf("aidog.db: %w", err)
 	}
 	plat, err := pin(d.Platform.Write)
@@ -172,4 +174,44 @@ func (d *DB) repairRows() error {
 func pin(d *sql.DB) (*mconn, error) {
 	c, err := d.Conn(context.Background())
 	return &mconn{c}, err
+}
+
+func (d *DB) repairMain() error {
+	if err := d.ReseedBuiltinRules(nil); err != nil {
+		return err
+	}
+	w := d.Main.Writer
+	if _, err := w.Setting.Delete().Where(setting.ScopeIn("mitm", "cc_proxy_auth")).Exec(Bg); err != nil {
+		return err
+	}
+	if _, err := w.SessionNameCache.Delete().Where(sessionnamecache.UpdatedAtLT(time.Now().Unix() - 30*24*3600)).Exec(Bg); err != nil {
+		return err
+	}
+	// Delisted platforms: built-in mirror rows only.
+	if _, err := w.PlatformPreset.Delete().Where(platformpreset.IDIn(delistedPlatformCodes...), platformpreset.Source("bundled")).Exec(Bg); err != nil {
+		return err
+	}
+	if _, err := w.ModelEntry.Delete().Where(modelentry.PlatformCodeIn(delistedPlatformCodes...), modelentry.Source("bundled")).Exec(Bg); err != nil {
+		return err
+	}
+	// Secrets still in plain text are encrypted; a failed row is tried again on the next start.
+	servers, err := w.McpServer.Query().Where(mcpserver.Or(mcpserver.Not(mcpserver.EnvJSONHasPrefix(encPrefix)),
+		mcpserver.Not(mcpserver.HeadersJSONHasPrefix(encPrefix)))).All(Bg)
+	if err != nil {
+		return err
+	}
+	for _, s := range servers {
+		env, err := d.EncryptField(s.EnvJSON)
+		var headers string
+		if err == nil {
+			headers, err = d.EncryptField(s.HeadersJSON)
+		}
+		if err == nil {
+			err = w.McpServer.UpdateOne(s).SetEnvJSON(env).SetHeadersJSON(headers).Exec(Bg)
+		}
+		if err != nil {
+			slog.Warn("encrypt migration failed, plaintext kept for next start", "table", mcpserver.Table, "id", s.ID, "error", err)
+		}
+	}
+	return nil
 }

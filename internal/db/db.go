@@ -125,7 +125,9 @@ func openHandle(h *Handle, path, cfgPath string, key []byte) error {
 		return err
 	}
 	// auto_vacuum can only be chosen before the first table exists.
-	if h.Write, err = openSQL(path, keyed+writerPragmas, "PRAGMA auto_vacuum = INCREMENTAL;"); err != nil {
+	// A write transaction takes the lock at once: upgrading a read lock fails when another
+	// process wrote in between, busy_timeout or not.
+	if h.Write, err = openSQL(path+"?_txlock=immediate", keyed+writerPragmas, "PRAGMA auto_vacuum = INCREMENTAL;"); err != nil {
 		return err
 	}
 	h.Write.SetMaxOpenConns(1)

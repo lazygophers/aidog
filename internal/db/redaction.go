@@ -6,10 +6,16 @@ package db
 import (
 	"crypto/hmac"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"time"
+
+	"entgo.io/ent/dialect/sql"
+
+	"github.com/lazygophers/aidog/internal/db/ent/redactiondb"
+	"github.com/lazygophers/aidog/internal/db/ent/redactiondb/middlewarehitstat"
+	"github.com/lazygophers/aidog/internal/db/ent/redactiondb/redactionfixed"
+	"github.com/lazygophers/aidog/internal/db/ent/redactiondb/redactionmapping"
 )
 
 const redactionTTL = int64(7 * 24 * 60 * 60)
@@ -22,7 +28,7 @@ type Mapping struct {
 
 // MaskMappings returns the mapping of each original, creating the missing ones; now is in seconds.
 func (d *DB) MaskMappings(originals []string, now int64) ([]Mapping, error) {
-	tx, err := d.Redaction.Begin()
+	tx, err := d.Masks.Tx(Bg)
 	if err != nil {
 		return nil, err
 	}
@@ -32,27 +38,25 @@ func (d *DB) MaskMappings(originals []string, now int64) ([]Mapping, error) {
 		mac := hmac.New(sha256.New, d.key)
 		mac.Write([]byte("redaction-index-v1\x00" + original))
 		digest := mac.Sum(nil)
-		if _, err := tx.Exec("DELETE FROM redaction_mapping WHERE digest=? AND expires_at<=?", digest, now); err != nil {
+		if _, err := tx.RedactionMapping.Delete().Where(redactionmapping.Digest(digest), redactionmapping.ExpiresAtLTE(now)).Exec(Bg); err != nil {
 			return nil, err
 		}
-		m := Mapping{Original: original}
-		var stored string
-		switch err := tx.QueryRow("SELECT id, original, placeholder FROM redaction_mapping WHERE digest=?", digest).Scan(&m.ID, &stored, &m.Placeholder); {
-		case errors.Is(err, sql.ErrNoRows):
+		stored, err := tx.RedactionMapping.Query().Where(redactionmapping.Digest(digest)).First(Bg)
+		switch {
+		case redactiondb.IsNotFound(err):
 			id := newKey()[:16]
 			id[6], id[8] = id[6]&0x0f|0x40, id[8]&0x3f|0x80 // uuid v4
-			m.Placeholder = "{{PII_MASK_" + hex.EncodeToString(id) + "}}"
-			res, err := tx.Exec("INSERT INTO redaction_mapping(digest,original,placeholder,last_used_at,expires_at) VALUES(?,?,?,?,?)",
-				digest, original, m.Placeholder, now, now+redactionTTL)
+			stored, err = tx.RedactionMapping.Create().SetDigest(digest).SetOriginal(original).
+				SetPlaceholder("{{PII_MASK_" + hex.EncodeToString(id) + "}}").SetLastUsedAt(now).SetExpiresAt(now + redactionTTL).Save(Bg)
 			if err != nil {
 				return nil, err
 			}
-			m.ID, _ = res.LastInsertId()
 		case err != nil:
 			return nil, err
-		case stored != original:
+		case stored.Original != original:
 			return nil, errors.New("redaction digest collision")
 		}
+		m := Mapping{stored.ID, original, stored.Placeholder}
 		out = append(out, m)
 	}
 	return out, tx.Commit()
@@ -60,7 +64,7 @@ func (d *DB) MaskMappings(originals []string, now int64) ([]Mapping, error) {
 
 // UseMappings renews the mappings that have not expired and returns their ids.
 func (d *DB) UseMappings(ids []int64) (map[int64]bool, error) {
-	tx, err := d.Redaction.Begin()
+	tx, err := d.Masks.Tx(Bg)
 	if err != nil {
 		return nil, err
 	}
@@ -68,48 +72,52 @@ func (d *DB) UseMappings(ids []int64) (map[int64]bool, error) {
 	now := time.Now().Unix()
 	used := map[int64]bool{}
 	for _, id := range ids {
-		res, err := tx.Exec("UPDATE redaction_mapping SET last_used_at=MAX(last_used_at,?1), expires_at=MAX(expires_at,?2) WHERE id=?3 AND expires_at>?1",
-			now, now+redactionTTL, id)
+		n, err := tx.RedactionMapping.Update().Where(redactionmapping.ID(id), redactionmapping.ExpiresAtGT(now)).Modify(func(u *sql.UpdateBuilder) {
+			u.Set(redactionmapping.FieldLastUsedAt, atLeast(redactionmapping.FieldLastUsedAt, now)).
+				Set(redactionmapping.FieldExpiresAt, atLeast(redactionmapping.FieldExpiresAt, now+redactionTTL))
+		}).Save(Bg)
 		if err != nil {
 			return nil, err
 		}
-		if n, _ := res.RowsAffected(); n != 0 {
+		if n != 0 {
 			used[id] = true
 		}
 	}
 	return used, tx.Commit()
 }
 
+// atLeast is MAX(col, v).
+func atLeast(col string, v int64) sql.Querier {
+	return sql.ExprFunc(func(b *sql.Builder) { b.WriteString("MAX(").Ident(col).Comma().Arg(v).WriteString(")") })
+}
+
 // RecordFixedMask notes that a fixed mask rule rewrote something in a request.
 func (d *DB) RecordFixedMask(requestID string, ruleID int64, ruleName string, now int64) error {
-	res, err := d.Redaction.Exec("INSERT OR IGNORE INTO redaction_fixed(request_id,rule_id,rule_name,created_at,expires_at) VALUES(?,?,?,?,?)",
-		requestID, ruleID, ruleName, now, now+redactionTTL)
-	if err != nil {
+	added, err := Inserted(d.Masks.RedactionFixed.Create().SetRequestID(requestID).SetRuleID(ruleID).SetRuleName(ruleName).
+		SetCreatedAt(now).SetExpiresAt(now+redactionTTL).
+		OnConflictColumns(redactionfixed.FieldRequestID, redactionfixed.FieldRuleID).DoNothing().Exec(Bg))
+	if err != nil || !added {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n > 0 {
-		_, err = d.Redaction.Exec(`INSERT INTO middleware_hit_stat(rule_id,month,rule_name,hits) VALUES(?,?,?,1)
-			ON CONFLICT(rule_id,month) DO UPDATE SET hits=hits+1, rule_name=excluded.rule_name`,
-			ruleID, time.Unix(now, 0).Format("2006-01"), ruleName)
-	}
-	return err
+	return d.Masks.MiddlewareHitStat.Create().SetRuleID(ruleID).SetMonth(time.Unix(now, 0).Format("2006-01")).SetRuleName(ruleName).SetHits(1).
+		OnConflictColumns(middlewarehitstat.FieldRuleID, middlewarehitstat.FieldMonth).
+		Update(func(u *redactiondb.MiddlewareHitStatUpsert) { u.AddHits(1).UpdateRuleName() }).Exec(Bg)
 }
 
 // RedactionCleanup deletes expired mappings and fixed masks in one transaction; now is in seconds.
 func (d *DB) RedactionCleanup(now int64) (int64, error) {
-	tx, err := d.Redaction.Begin()
+	tx, err := d.Masks.Tx(Bg)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
-	var n int64
-	for _, q := range []string{"DELETE FROM redaction_mapping WHERE expires_at<=?", "DELETE FROM redaction_fixed WHERE expires_at<=?"} {
-		res, err := tx.Exec(q, now)
-		if err != nil {
-			return 0, err
-		}
-		c, _ := res.RowsAffected()
-		n += c
+	mappings, err := tx.RedactionMapping.Delete().Where(redactionmapping.ExpiresAtLTE(now)).Exec(Bg)
+	if err != nil {
+		return 0, err
 	}
-	return n, tx.Commit()
+	fixed, err := tx.RedactionFixed.Delete().Where(redactionfixed.ExpiresAtLTE(now)).Exec(Bg)
+	if err != nil {
+		return 0, err
+	}
+	return int64(mappings + fixed), tx.Commit()
 }

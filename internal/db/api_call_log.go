@@ -1,6 +1,11 @@
 package db
 
-import "time"
+import (
+	"time"
+
+	"github.com/lazygophers/aidog/internal/db/ent/logdb"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb/apicalllog"
+)
 
 // 管理接口调用记录。只存元数据，不存请求与响应正文。
 //
@@ -22,25 +27,14 @@ type ApiCallLog struct {
 
 // InsertApiCallLog records one management call; success is status < 400.
 func InsertApiCallLog(d *DB, command string, status int, durationMs int64, userAgent, source string) error {
-	_, err := d.Log.Write.Exec("INSERT INTO api_call_log (created_at, command, status_code, success, duration_ms, user_agent, source) VALUES (?,?,?,?,?,?,?)",
-		time.Now().UnixMilli(), command, status, status < 400, durationMs, userAgent, source)
-	return err
+	return d.Log.Writer.ApiCallLog.Create().SetCreatedAt(time.Now().UnixMilli()).SetCommand(command).SetStatusCode(int64(status)).
+		SetSuccess(status < 400).SetDurationMs(durationMs).SetUserAgent(userAgent).SetSource(source).Exec(Bg)
 }
 
 // ListApiCallLogs returns the newest rows first.
 func ListApiCallLogs(d *DB, limit int64) ([]ApiCallLog, error) {
-	rows, err := d.Log.Read.Query("SELECT id, created_at, command, status_code, success, duration_ms, user_agent, source FROM api_call_log ORDER BY created_at DESC, id DESC LIMIT ?", limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	out := []ApiCallLog{}
-	for rows.Next() {
-		var l ApiCallLog
-		if err := rows.Scan(&l.ID, &l.CreatedAt, &l.Command, &l.StatusCode, &l.Success, &l.DurationMs, &l.UserAgent, &l.Source); err != nil {
-			return nil, err
-		}
-		out = append(out, l)
-	}
-	return out, rows.Err()
+	err := d.Log.Reader.ApiCallLog.Query().Order(logdb.Desc(apicalllog.FieldCreatedAt, apicalllog.FieldID)).Limit(int(limit)).
+		Select(apicalllog.Columns...).Scan(Bg, &out)
+	return out, err
 }

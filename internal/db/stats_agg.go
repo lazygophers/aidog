@@ -9,26 +9,31 @@ import (
 	"strings"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	sqlite3 "github.com/mattn/go-sqlite3"
+
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	stats "github.com/lazygophers/aidog/internal/db/ent/maindb/statsagghourly"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/group"
 )
 
 // AutoFromMap maps an auto group's group_key to its source platform id (load_auto_from_map).
 func AutoFromMap(d *DB) (map[string]int64, error) {
 	out := map[string]int64{}
-	rows, err := d.Platform.Read.Query(`SELECT group_key, CAST(auto_from_platform AS INTEGER) FROM "group" WHERE auto_from_platform != '' AND deleted_at = 0`)
+	var rows []struct {
+		Key string `json:"key"`
+		ID  int64  `json:"id"`
+	}
+	err := d.Platform.Reader.Group.Query().Where(group.AutoFromPlatformNEQ(""), group.DeletedAt(0)).Modify(func(s *entsql.Selector) {
+		s.SelectExpr(Col(s, group.FieldGroupKey, "key"), entsql.Raw("CAST("+s.C(group.FieldAutoFromPlatform)+" AS INTEGER) AS `id`"))
+	}).Scan(Bg, &rows)
 	if err != nil {
 		return out, nil // no table means no mapping
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var k string
-		var id int64
-		if err := rows.Scan(&k, &id); err != nil {
-			return nil, err
-		}
-		out[k] = id
+	for _, r := range rows {
+		out[r.Key] = r.ID
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // HourKey is the local hour bucket of a unix millisecond time.
@@ -72,22 +77,23 @@ func UpsertStatsAgg(d *DB, in StatsInput) error {
 		}
 		pid = m[in.GroupKey]
 	}
-	success, failed := 0, 1
+	var success, failed int64 = 0, 1
 	if in.StatusCode >= 200 && in.StatusCode < 300 {
 		success, failed = 1, 0
 	}
-	_, err := d.Main.Write.Exec(`INSERT INTO stats_agg_hourly
-		(time_hour, model, group_key, platform_id, client, req_model, request_class, request_count, success_count, error_count,
-		 sum_input_tokens, sum_output_tokens, sum_cache_tokens, sum_est_cost, sum_duration_ms, created_at, updated_at, deleted_at)
-		VALUES (strftime('%Y-%m-%d %H:00:00', ?1/1000, 'unixepoch', 'localtime'), ?2, ?3, ?4, ?13, ?14, ?15, 1, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, 0)
-		ON CONFLICT(time_hour, model, group_key, platform_id, client, req_model, request_class) DO UPDATE SET
-		 request_count = request_count + 1, success_count = success_count + ?5, error_count = error_count + ?6,
-		 sum_input_tokens = sum_input_tokens + ?7, sum_output_tokens = sum_output_tokens + ?8,
-		 sum_cache_tokens = sum_cache_tokens + ?9, sum_est_cost = sum_est_cost + ?10,
-		 sum_duration_ms = sum_duration_ms + ?11, updated_at = ?12`,
-		in.CreatedAt, in.Model, in.GroupKey, pid, success, failed, in.InputTokens, in.OutputTokens, in.CacheToken, in.EstCost, in.DurationMs,
-		time.Now().UnixMilli(), in.Client, in.ReqModel, in.RequestClass)
-	return err
+	now := time.Now().UnixMilli()
+	return d.Main.Writer.StatsAggHourly.Create().SetTimeHour(HourKey(in.CreatedAt)).SetModel(in.Model).SetGroupKey(in.GroupKey).
+		SetPlatformID(pid).SetClient(in.Client).SetReqModel(in.ReqModel).SetRequestClass(in.RequestClass).
+		SetRequestCount(1).SetSuccessCount(success).SetErrorCount(failed).SetSumInputTokens(in.InputTokens).
+		SetSumOutputTokens(in.OutputTokens).SetSumCacheTokens(in.CacheToken).SetSumEstCost(in.EstCost).
+		SetSumDurationMs(in.DurationMs).SetCreatedAt(now).SetUpdatedAt(now).
+		OnConflictColumns(stats.FieldTimeHour, stats.FieldModel, stats.FieldGroupKey, stats.FieldPlatformID, stats.FieldClient,
+			stats.FieldReqModel, stats.FieldRequestClass).
+		Update(func(u *maindb.StatsAggHourlyUpsert) {
+			u.AddRequestCount(1).AddSuccessCount(success).AddErrorCount(failed).AddSumInputTokens(in.InputTokens).
+				AddSumOutputTokens(in.OutputTokens).AddSumCacheTokens(in.CacheToken).AddSumEstCost(in.EstCost).
+				AddSumDurationMs(in.DurationMs).UpdateUpdatedAt()
+		}).Exec(Bg)
 }
 
 // ForeignText reads one text value from another program's unencrypted SQLite file, read-only.

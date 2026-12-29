@@ -182,9 +182,6 @@ func (d *DB) migrateMain(c, logc *mconn) (moved movedData, err error) {
 		value TEXT NOT NULL DEFAULT '{}', updated_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (client, session_id))`); err != nil {
 		return
 	}
-	if err = d.repairMain(c); err != nil {
-		return
-	}
 	for _, r := range c.rows(`SELECT id FROM platform WHERE platform_type LIKE '"cpa-%'`) {
 		moved.cpaPids = append(moved.cpaPids, integer(r[0]))
 		c.try("DELETE FROM stats_agg_hourly WHERE platform_id = ?", r[0])
@@ -197,26 +194,6 @@ func (d *DB) migrateMain(c, logc *mconn) (moved movedData, err error) {
 	}
 	c.try("DROP TABLE IF EXISTS notification")
 	return
-}
-
-// repairMain: the data steps of aidog.db that run on every start.
-func (d *DB) repairMain(c *mconn) error {
-	if err := seedBuiltinRules(c, nil); err != nil { // 20260727-07
-		return err
-	}
-	if err := c.exec("DELETE FROM setting WHERE scope IN ('mitm', 'cc_proxy_auth')"); err != nil { // 20261206-04
-		return err
-	}
-	if err := c.exec("DELETE FROM session_name_cache WHERE updated_at < ?", time.Now().Unix()-30*24*3600); err != nil {
-		return err
-	}
-	// Delisted platforms: built-in mirror rows only.
-	for _, code := range delistedPlatformCodes {
-		c.try("DELETE FROM platform_preset WHERE code = ? AND source = 'bundled'", code)
-		c.try("DELETE FROM model_entry WHERE platform_code = ? AND source = 'bundled'", code)
-	}
-	d.encryptColumns(c, "mcp_server", "env_json", "headers_json")
-	return nil
 }
 
 // encryptColumns (re)writes plaintext secrets as enc1:; a failed row stays plaintext and is
@@ -396,5 +373,5 @@ func translateMiddlewareRules(c *mconn) error {
 	if err := c.exec("CREATE INDEX idx_mw_rule_lookup ON middleware_rule(enabled, priority)"); err != nil {
 		return err
 	}
-	return seedBuiltinRules(c, nil)
+	return nil
 }

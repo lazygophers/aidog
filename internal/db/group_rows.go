@@ -4,16 +4,20 @@ package db
 // invalidate the router caches afterwards.
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/group"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/groupplatform"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb/platform"
 )
 
-func platformTx(d *DB, fn func(*sql.Tx) error) error {
-	tx, err := d.Platform.Write.Begin()
+func platformTx(d *DB, fn func(*platformdb.Tx) error) error {
+	tx, err := d.Platform.Writer.Tx(Bg)
 	if err != nil {
 		return err
 	}
@@ -33,17 +37,15 @@ func UpsertGroupRow(d *DB, groupKey, name string, row map[string]json.RawMessage
 	}
 	var order int64
 	_ = json.Unmarshal(row["sort_order"], &order)
-	err := platformTx(d, func(tx *sql.Tx) error {
+	err := platformTx(d, func(tx *platformdb.Tx) error {
 		now := time.Now().UnixMilli()
-		var id int64
-		if tx.QueryRow(`SELECT id FROM "group" WHERE group_key = ?1 AND deleted_at = 0`, groupKey).Scan(&id) == nil {
-			_, err := tx.Exec(`UPDATE "group" SET name = ?1, routing_mode = ?2, auto_from_platform = ?3, sort_order = ?4, updated_at = ?5 WHERE id = ?6`,
-				name, mode, text("auto_from_platform"), order, now, id)
-			return err
+		id, err := tx.Group.Query().Where(group.GroupKey(groupKey), group.DeletedAt(0)).FirstID(Bg)
+		if err == nil {
+			return tx.Group.Update().Where(group.ID(id)).SetName(name).SetRoutingMode(mode).SetAutoFromPlatform(text("auto_from_platform")).
+				SetSortOrder(order).SetUpdatedAt(now).Exec(Bg)
 		}
-		_, err := tx.Exec(`INSERT INTO "group" (name, group_key, routing_mode, auto_from_platform, sort_order, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?5)`,
-			name, groupKey, mode, text("auto_from_platform"), now)
-		return err
+		return tx.Group.Create().SetName(name).SetGroupKey(groupKey).SetRoutingMode(mode).SetAutoFromPlatform(text("auto_from_platform")).
+			SetSortOrder(0).SetCreatedAt(now).SetUpdatedAt(now).Exec(Bg)
 	})
 	if err != nil {
 		return fmt.Errorf("upsert group: %w", err)
@@ -52,17 +54,17 @@ func UpsertGroupRow(d *DB, groupKey, name string, row map[string]json.RawMessage
 }
 
 // RelinkGroupPlatform puts the named platform back into the named group.
-func RelinkGroupPlatform(d *DB, group, platform string) error {
-	err := platformTx(d, func(tx *sql.Tx) error {
-		var gid, pid int64
-		e1 := tx.QueryRow(`SELECT id FROM "group" WHERE name = ?1 AND deleted_at = 0`, group).Scan(&gid)
-		e2 := tx.QueryRow(`SELECT id FROM platform WHERE name = ?1 AND deleted_at = 0`, platform).Scan(&pid)
+func RelinkGroupPlatform(d *DB, groupName, platformName string) error {
+	err := platformTx(d, func(tx *platformdb.Tx) error {
+		gid, e1 := tx.Group.Query().Where(group.Name(groupName), group.DeletedAt(0)).FirstID(Bg)
+		pid, e2 := tx.Platform.Query().Where(platform.Name(platformName), platform.DeletedAt(0)).FirstID(Bg)
 		if e1 != nil || e2 != nil {
-			return errors.New("missing group/platform: " + group + " / " + platform)
+			return errors.New("missing group/platform: " + groupName + " / " + platformName)
 		}
-		_, err := tx.Exec(`INSERT INTO group_platform (group_id, platform_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)
-			ON CONFLICT(group_id, platform_id) DO UPDATE SET deleted_at = 0, updated_at = ?3`, gid, pid, time.Now().UnixMilli())
-		return err
+		now := time.Now().UnixMilli()
+		return tx.GroupPlatform.Create().SetGroupID(gid).SetPlatformID(pid).SetCreatedAt(now).SetUpdatedAt(now).
+			OnConflictColumns(groupplatform.FieldGroupID, groupplatform.FieldPlatformID).
+			Update(func(u *platformdb.GroupPlatformUpsert) { u.SetDeletedAt(0).UpdateUpdatedAt() }).Exec(Bg)
 	})
 	if err != nil {
 		return fmt.Errorf("relink: %w", err)
@@ -72,51 +74,30 @@ func RelinkGroupPlatform(d *DB, group, platform string) error {
 
 // GroupPlatformPairs is every (group name, platform name) link.
 func GroupPlatformPairs(d *DB) ([][2]string, error) {
-	rows, err := d.Platform.Read.Query(`SELECT group_id, platform_id FROM group_platform WHERE deleted_at = 0`)
+	links, err := d.Platform.Reader.GroupPlatform.Query().Where(groupplatform.DeletedAt(0)).
+		Select(groupplatform.FieldGroupID, groupplatform.FieldPlatformID).All(Bg)
 	if err != nil {
 		return nil, err
 	}
-	var links [][2]int64
-	for rows.Next() {
-		var l [2]int64
-		if err := rows.Scan(&l[0], &l[1]); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		links = append(links, l)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	names := func(query string) (map[int64]string, error) {
-		rows, err := d.Platform.Read.Query(query)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		m := map[int64]string{}
-		for rows.Next() {
-			var id int64
-			var name string
-			if err := rows.Scan(&id, &name); err != nil {
-				return nil, err
-			}
-			m[id] = name
-		}
-		return m, rows.Err()
-	}
-	groups, err := names(`SELECT id, name FROM "group"`)
+	groups, platforms := map[int64]string{}, map[int64]string{}
+	gs, err := d.Platform.Reader.Group.Query().Select(group.FieldID, group.FieldName).All(Bg)
 	if err != nil {
 		return nil, err
 	}
-	platforms, err := names(`SELECT id, name FROM platform`)
+	for _, g := range gs {
+		groups[g.ID] = g.Name
+	}
+	ps, err := d.Platform.Reader.Platform.Query().Select(platform.FieldID, platform.FieldName).All(Bg)
 	if err != nil {
 		return nil, err
+	}
+	for _, p := range ps {
+		platforms[p.ID] = p.Name
 	}
 	out := [][2]string{}
 	for _, l := range links {
-		g, ok1 := groups[l[0]]
-		p, ok2 := platforms[l[1]]
+		g, ok1 := groups[l.GroupID]
+		p, ok2 := platforms[l.PlatformID]
 		if ok1 && ok2 {
 			out = append(out, [2]string{g, p})
 		}

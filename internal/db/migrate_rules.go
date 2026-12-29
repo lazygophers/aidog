@@ -10,6 +10,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/middlewarerule"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
 )
 
 //go:embed builtin_rules.json
@@ -68,22 +72,20 @@ func cloudSecretPattern(keyPrefixes []string) string {
 	return `(?:\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|(?i:aws)[A-Za-z_\-]{0,20}(?:secret|key)[A-Za-z_\-]{0,20}\s*[=:]\s*[\x22']?[A-Za-z0-9/+]{40}` + vendor + ")"
 }
 
-func seedBuiltinRules(c *mconn, keyPrefixes []string) error {
-	if !c.hasColumn("middleware_rule", "conditions") {
-		return nil
+func seedBuiltinRules(tx *maindb.Tx, keyPrefixes []string) error {
+	pluginRules, err := tx.Setting.Query().Where(setting.Scope("middleware"), setting.Key("builtin_packages_migrated"),
+		setting.Value("true"), setting.DeletedAt(0)).Exist(Bg)
+	if err != nil || pluginRules {
+		return err // every built-in rule comes from a package now, the date rewrite included
 	}
-	pluginRules := c.tableExists("setting") && c.has(`SELECT 1 FROM setting WHERE scope = 'middleware' AND key = 'builtin_packages_migrated'
-		AND value = 'true' AND deleted_at = 0`)
-	if pluginRules {
-		return nil // every built-in rule comes from a package now, the date rewrite included
-	}
-	_, stale, err := c.query("SELECT id, failed, conditions FROM middleware_rule WHERE is_builtin = 1")
+	stale, err := tx.MiddlewareRule.Query().Where(middlewarerule.IsBuiltin(true)).
+		Select(middlewarerule.FieldID, middlewarerule.FieldFailed, middlewarerule.FieldConditions).All(Bg)
 	if err != nil {
 		return err
 	}
 	for _, r := range stale {
-		if integer(r[1]) == 1 || !validCondition(text(r[2])) {
-			if err := c.exec("DELETE FROM middleware_rule WHERE id = ?", r[0]); err != nil {
+		if r.Failed || !validCondition(r.Conditions) {
+			if err := tx.MiddlewareRule.DeleteOneID(r.ID).Exec(Bg); err != nil {
 				return err
 			}
 		}
@@ -94,19 +96,15 @@ func seedBuiltinRules(c *mconn, keyPrefixes []string) error {
 	}
 	ts := time.Now().UnixMilli()
 	for _, s := range specs {
-		_, old, err := c.query("SELECT id, user_modified FROM middleware_rule WHERE name = ? AND is_builtin = 1 LIMIT 1", s.Name)
-		if err != nil {
-			return err
-		}
+		old, err := tx.MiddlewareRule.Query().Where(middlewarerule.Name(s.Name), middlewarerule.IsBuiltin(true)).First(Bg)
 		cond, act := toJSON(s.Conditions), toJSON(s.Actions)
 		switch {
-		case len(old) == 0:
-			err = c.exec(`INSERT INTO middleware_rule
-				(name, description, conditions, actions, applies_to, priority, enabled, is_builtin, failed, created_at, updated_at)
-				VALUES (?1, ?2, ?3, ?4, '{}', ?5, ?7, 1, 0, ?6, ?6)`, s.Name, s.Description, cond, act, s.Priority, ts, s.Enabled)
-		case integer(old[0][1]) != 1:
-			err = c.exec(`UPDATE middleware_rule SET description = ?2, conditions = ?3, actions = ?4, priority = ?5,
-				failed = 0, updated_at = ?6 WHERE id = ?1`, old[0][0], s.Description, cond, act, s.Priority, ts)
+		case maindb.IsNotFound(err):
+			err = tx.MiddlewareRule.Create().SetName(s.Name).SetDescription(s.Description).SetConditions(cond).SetActions(act).
+				SetPriority(int64(s.Priority)).SetEnabled(s.Enabled).SetIsBuiltin(true).SetCreatedAt(ts).SetUpdatedAt(ts).Exec(Bg)
+		case err == nil && !old.UserModified:
+			err = tx.MiddlewareRule.UpdateOneID(old.ID).SetDescription(s.Description).SetConditions(cond).SetActions(act).
+				SetPriority(int64(s.Priority)).SetFailed(false).SetUpdatedAt(ts).Exec(Bg)
 		}
 		if err != nil {
 			return err
