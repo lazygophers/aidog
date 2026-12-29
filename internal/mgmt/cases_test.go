@@ -46,6 +46,9 @@ func TestRPCCases(t *testing.T) {
 		kernelOnly := strings.HasPrefix(c.Command, "menu_bar") || c.Command == "model_test" || c.Command == "image_test" || external || stamped.MatchString(file) || strings.HasPrefix(c.Command, "plugin_") || c.Command == "platform_fetch_models"
 		// Recorded on macOS: the platform name, and a command only macOS has.
 		macOnly := strings.HasPrefix(c.Command, "about_info") || c.Command == "session_open_terminal"
+		if text, _ := c.Expect.Body.(string); runtime.GOOS == "windows" && strings.Contains(text, "(os error ") {
+			continue // Windows words system errors differently
+		}
 		if _, ok := s.commands[c.Command]; !ok || kernelOnly || macOnly && runtime.GOOS != "darwin" || strings.HasSuffix(file, "api_call_log_list/default.json") || seeded.MatchString(file) {
 			continue
 		}

@@ -15,6 +15,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -502,6 +503,9 @@ func rewrite(conn *sql.DB, path, dst string, key []byte, from *cipherConfig, to 
 	copied.Close()
 	if err != nil {
 		return errors.Join(err, removeIfExists(dst, dst+"-wal", dst+"-shm"))
+	}
+	if runtime.GOOS == "windows" {
+		conn.Close() // Windows neither removes nor replaces an open file; elsewhere the lock is held across the swap
 	}
 	if err := removeSidecars(path); err != nil {
 		return err
