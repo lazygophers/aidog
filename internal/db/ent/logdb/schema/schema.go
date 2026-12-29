@@ -81,19 +81,19 @@ func (ProxyLog) Fields() []ent.Field {
 
 func (ProxyLog) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("session_id").StorageKey("idx_proxy_log_session_id").Annotations(entsql.IndexWhere("deleted_at = 0")),
-		index.Fields("prompt_id").StorageKey("idx_proxy_log_prompt_id").Annotations(entsql.IndexWhere("deleted_at = 0")),
-		index.Fields("session_key", "created_at").StorageKey("idx_proxy_log_session_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
-		index.Fields("blocked_reason", "created_at").StorageKey("idx_proxy_log_blocked_reason_created"),
-		index.Fields("platform_id", "source_protocol", "created_at").StorageKey("idx_proxy_log_platform_protocol_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
-		index.Fields("source_protocol", "created_at").StorageKey("idx_proxy_log_source_protocol_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
-		index.Fields("group_key", "created_at").StorageKey("idx_proxy_log_group_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
-		index.Fields("platform_id", "created_at").StorageKey("idx_proxy_log_platform_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
-		index.Fields("status_code", "created_at").StorageKey("idx_proxy_log_status_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
-		index.Fields("group_key", "est_cost", "input_tokens", "output_tokens", "cache_tokens", "status_code").StorageKey("idx_proxy_log_group_key_stats").Annotations(entsql.IndexWhere("deleted_at = 0")),
-		index.Fields("created_at", "est_cost", "input_tokens", "output_tokens", "cache_tokens", "status_code").StorageKey("idx_proxy_log_stats").Annotations(entsql.IndexWhere("deleted_at = 0")),
-		index.Fields("actual_model").StorageKey("idx_proxy_log_actual_model").Annotations(entsql.IndexWhere("deleted_at = 0")),
 		index.Fields("model").StorageKey("idx_proxy_log_model").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("actual_model").StorageKey("idx_proxy_log_actual_model").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("created_at", "est_cost", "input_tokens", "output_tokens", "cache_tokens", "status_code").StorageKey("idx_proxy_log_stats").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("group_key", "est_cost", "input_tokens", "output_tokens", "cache_tokens", "status_code").StorageKey("idx_proxy_log_group_key_stats").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("status_code", "created_at").StorageKey("idx_proxy_log_status_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("platform_id", "created_at").StorageKey("idx_proxy_log_platform_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("group_key", "created_at").StorageKey("idx_proxy_log_group_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("source_protocol", "created_at").StorageKey("idx_proxy_log_source_protocol_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("platform_id", "source_protocol", "created_at").StorageKey("idx_proxy_log_platform_protocol_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("blocked_reason", "created_at").StorageKey("idx_proxy_log_blocked_reason_created"),
+		index.Fields("session_key", "created_at").StorageKey("idx_proxy_log_session_created").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("prompt_id").StorageKey("idx_proxy_log_prompt_id").Annotations(entsql.IndexWhere("deleted_at = 0")),
+		index.Fields("session_id").StorageKey("idx_proxy_log_session_id").Annotations(entsql.IndexWhere("deleted_at = 0")),
 	}
 }
 
@@ -242,7 +242,7 @@ func (RequestLog) Fields() []ent.Field {
 
 func (RequestLog) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("platform_id", "kind", "created_at").StorageKey("idx_request_log_platform_kind"),
 		index.Fields("created_at").StorageKey("idx_request_log_created"),
+		index.Fields("platform_id", "kind", "created_at").StorageKey("idx_request_log_platform_kind"),
 	}
 }

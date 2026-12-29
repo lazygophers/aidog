@@ -130,9 +130,9 @@ func (StatsAggHourly) Fields() []ent.Field {
 
 func (StatsAggHourly) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("platform_id").StorageKey("idx_stats_agg_platform"),
-		index.Fields("time_hour").StorageKey("idx_stats_agg_time"),
 		index.Fields("time_hour", "model", "group_key", "platform_id", "client", "req_model", "request_class").Unique(),
+		index.Fields("time_hour").StorageKey("idx_stats_agg_time"),
+		index.Fields("platform_id").StorageKey("idx_stats_agg_platform"),
 	}
 }
 
@@ -167,8 +167,8 @@ func (ModelEntry) Fields() []ent.Field {
 
 func (ModelEntry) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("platform_code", "model_id").Unique(),
 		index.Fields("canonical_model").StorageKey("idx_model_entry_canonical"),
+		index.Fields("platform_code", "model_id").Unique(),
 	}
 }
 
@@ -229,8 +229,8 @@ func (QuotaTierSnapshot) Fields() []ent.Field {
 
 func (QuotaTierSnapshot) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("platform_id", "tier_name", "queried_at").StorageKey("idx_quota_tier_snapshot_platform"),
 		index.Fields("platform_id", "tier_name", "unit", "queried_at").Unique(),
+		index.Fields("platform_id", "tier_name", "queried_at").StorageKey("idx_quota_tier_snapshot_platform"),
 	}
 }
 

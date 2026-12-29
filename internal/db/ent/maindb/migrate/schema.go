@@ -98,14 +98,14 @@ var (
 		PrimaryKey: []*schema.Column{ModelEntryColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "modelentry_platform_code_model_id",
-				Unique:  true,
-				Columns: []*schema.Column{ModelEntryColumns[1], ModelEntryColumns[2]},
-			},
-			{
 				Name:    "idx_model_entry_canonical",
 				Unique:  false,
 				Columns: []*schema.Column{ModelEntryColumns[3]},
+			},
+			{
+				Name:    "modelentry_platform_code_model_id",
+				Unique:  true,
+				Columns: []*schema.Column{ModelEntryColumns[1], ModelEntryColumns[2]},
 			},
 		},
 	}
@@ -269,14 +269,14 @@ var (
 		PrimaryKey: []*schema.Column{QuotaTierSnapshotColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "idx_quota_tier_snapshot_platform",
-				Unique:  false,
-				Columns: []*schema.Column{QuotaTierSnapshotColumns[1], QuotaTierSnapshotColumns[2], QuotaTierSnapshotColumns[8]},
-			},
-			{
 				Name:    "quotatiersnapshot_platform_id_tier_name_unit_queried_at",
 				Unique:  true,
 				Columns: []*schema.Column{QuotaTierSnapshotColumns[1], QuotaTierSnapshotColumns[2], QuotaTierSnapshotColumns[3], QuotaTierSnapshotColumns[8]},
+			},
+			{
+				Name:    "idx_quota_tier_snapshot_platform",
+				Unique:  false,
+				Columns: []*schema.Column{QuotaTierSnapshotColumns[1], QuotaTierSnapshotColumns[2], QuotaTierSnapshotColumns[8]},
 			},
 		},
 	}
@@ -353,9 +353,9 @@ var (
 		PrimaryKey: []*schema.Column{StatsAggHourlyColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "idx_stats_agg_platform",
-				Unique:  false,
-				Columns: []*schema.Column{StatsAggHourlyColumns[4]},
+				Name:    "statsagghourly_time_hour_model_group_key_platform_id_client_req_model_request_class",
+				Unique:  true,
+				Columns: []*schema.Column{StatsAggHourlyColumns[1], StatsAggHourlyColumns[2], StatsAggHourlyColumns[3], StatsAggHourlyColumns[4], StatsAggHourlyColumns[5], StatsAggHourlyColumns[6], StatsAggHourlyColumns[7]},
 			},
 			{
 				Name:    "idx_stats_agg_time",
@@ -363,9 +363,9 @@ var (
 				Columns: []*schema.Column{StatsAggHourlyColumns[1]},
 			},
 			{
-				Name:    "statsagghourly_time_hour_model_group_key_platform_id_client_req_model_request_class",
-				Unique:  true,
-				Columns: []*schema.Column{StatsAggHourlyColumns[1], StatsAggHourlyColumns[2], StatsAggHourlyColumns[3], StatsAggHourlyColumns[4], StatsAggHourlyColumns[5], StatsAggHourlyColumns[6], StatsAggHourlyColumns[7]},
+				Name:    "idx_stats_agg_platform",
+				Unique:  false,
+				Columns: []*schema.Column{StatsAggHourlyColumns[4]},
 			},
 		},
 	}

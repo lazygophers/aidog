@@ -160,86 +160,9 @@ var (
 		PrimaryKey: []*schema.Column{ProxyLogColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "idx_proxy_log_session_id",
+				Name:    "idx_proxy_log_model",
 				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[46]},
-				Annotation: &entsql.IndexAnnotation{
-					Where: "deleted_at = 0",
-				},
-			},
-			{
-				Name:    "idx_proxy_log_prompt_id",
-				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[45]},
-				Annotation: &entsql.IndexAnnotation{
-					Where: "deleted_at = 0",
-				},
-			},
-			{
-				Name:    "idx_proxy_log_session_created",
-				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[40], ProxyLogColumns[23]},
-				Annotation: &entsql.IndexAnnotation{
-					Where: "deleted_at = 0",
-				},
-			},
-			{
-				Name:    "idx_proxy_log_blocked_reason_created",
-				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[31], ProxyLogColumns[23]},
-			},
-			{
-				Name:    "idx_proxy_log_platform_protocol_created",
-				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[6], ProxyLogColumns[4], ProxyLogColumns[23]},
-				Annotation: &entsql.IndexAnnotation{
-					Where: "deleted_at = 0",
-				},
-			},
-			{
-				Name:    "idx_proxy_log_source_protocol_created",
-				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[4], ProxyLogColumns[23]},
-				Annotation: &entsql.IndexAnnotation{
-					Where: "deleted_at = 0",
-				},
-			},
-			{
-				Name:    "idx_proxy_log_group_created",
-				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[1], ProxyLogColumns[23]},
-				Annotation: &entsql.IndexAnnotation{
-					Where: "deleted_at = 0",
-				},
-			},
-			{
-				Name:    "idx_proxy_log_platform_created",
-				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[6], ProxyLogColumns[23]},
-				Annotation: &entsql.IndexAnnotation{
-					Where: "deleted_at = 0",
-				},
-			},
-			{
-				Name:    "idx_proxy_log_status_created",
-				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[18], ProxyLogColumns[23]},
-				Annotation: &entsql.IndexAnnotation{
-					Where: "deleted_at = 0",
-				},
-			},
-			{
-				Name:    "idx_proxy_log_group_key_stats",
-				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[1], ProxyLogColumns[26], ProxyLogColumns[20], ProxyLogColumns[21], ProxyLogColumns[22], ProxyLogColumns[18]},
-				Annotation: &entsql.IndexAnnotation{
-					Where: "deleted_at = 0",
-				},
-			},
-			{
-				Name:    "idx_proxy_log_stats",
-				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[23], ProxyLogColumns[26], ProxyLogColumns[20], ProxyLogColumns[21], ProxyLogColumns[22], ProxyLogColumns[18]},
+				Columns: []*schema.Column{ProxyLogColumns[2]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "deleted_at = 0",
 				},
@@ -253,9 +176,86 @@ var (
 				},
 			},
 			{
-				Name:    "idx_proxy_log_model",
+				Name:    "idx_proxy_log_stats",
 				Unique:  false,
-				Columns: []*schema.Column{ProxyLogColumns[2]},
+				Columns: []*schema.Column{ProxyLogColumns[23], ProxyLogColumns[26], ProxyLogColumns[20], ProxyLogColumns[21], ProxyLogColumns[22], ProxyLogColumns[18]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "deleted_at = 0",
+				},
+			},
+			{
+				Name:    "idx_proxy_log_group_key_stats",
+				Unique:  false,
+				Columns: []*schema.Column{ProxyLogColumns[1], ProxyLogColumns[26], ProxyLogColumns[20], ProxyLogColumns[21], ProxyLogColumns[22], ProxyLogColumns[18]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "deleted_at = 0",
+				},
+			},
+			{
+				Name:    "idx_proxy_log_status_created",
+				Unique:  false,
+				Columns: []*schema.Column{ProxyLogColumns[18], ProxyLogColumns[23]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "deleted_at = 0",
+				},
+			},
+			{
+				Name:    "idx_proxy_log_platform_created",
+				Unique:  false,
+				Columns: []*schema.Column{ProxyLogColumns[6], ProxyLogColumns[23]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "deleted_at = 0",
+				},
+			},
+			{
+				Name:    "idx_proxy_log_group_created",
+				Unique:  false,
+				Columns: []*schema.Column{ProxyLogColumns[1], ProxyLogColumns[23]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "deleted_at = 0",
+				},
+			},
+			{
+				Name:    "idx_proxy_log_source_protocol_created",
+				Unique:  false,
+				Columns: []*schema.Column{ProxyLogColumns[4], ProxyLogColumns[23]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "deleted_at = 0",
+				},
+			},
+			{
+				Name:    "idx_proxy_log_platform_protocol_created",
+				Unique:  false,
+				Columns: []*schema.Column{ProxyLogColumns[6], ProxyLogColumns[4], ProxyLogColumns[23]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "deleted_at = 0",
+				},
+			},
+			{
+				Name:    "idx_proxy_log_blocked_reason_created",
+				Unique:  false,
+				Columns: []*schema.Column{ProxyLogColumns[31], ProxyLogColumns[23]},
+			},
+			{
+				Name:    "idx_proxy_log_session_created",
+				Unique:  false,
+				Columns: []*schema.Column{ProxyLogColumns[40], ProxyLogColumns[23]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "deleted_at = 0",
+				},
+			},
+			{
+				Name:    "idx_proxy_log_prompt_id",
+				Unique:  false,
+				Columns: []*schema.Column{ProxyLogColumns[45]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "deleted_at = 0",
+				},
+			},
+			{
+				Name:    "idx_proxy_log_session_id",
+				Unique:  false,
+				Columns: []*schema.Column{ProxyLogColumns[46]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "deleted_at = 0",
 				},
@@ -292,14 +292,14 @@ var (
 		PrimaryKey: []*schema.Column{RequestLogColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "idx_request_log_platform_kind",
-				Unique:  false,
-				Columns: []*schema.Column{RequestLogColumns[3], RequestLogColumns[1], RequestLogColumns[19]},
-			},
-			{
 				Name:    "idx_request_log_created",
 				Unique:  false,
 				Columns: []*schema.Column{RequestLogColumns[19]},
+			},
+			{
+				Name:    "idx_request_log_platform_kind",
+				Unique:  false,
+				Columns: []*schema.Column{RequestLogColumns[3], RequestLogColumns[1], RequestLogColumns[19]},
 			},
 		},
 	}

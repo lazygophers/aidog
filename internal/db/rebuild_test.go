@@ -35,7 +35,7 @@ func TestRebuildKeepsOldFilesAndCounters(t *testing.T) {
 	_, err := d.Platform.Write.Exec("INSERT INTO platform (id, name) VALUES (900, 'gone'); DELETE FROM platform WHERE id = 900")
 	must(t, err)
 	// Values SQLite accepts although the column type says otherwise survive as they are.
-	_, err = d.Log.Write.Exec("INSERT INTO proxy_log (id, request_body, group_key) VALUES ('blob', x'28b52ffd00', x'00ff')")
+	_, err = d.Log.Write.Exec("INSERT INTO proxy_log (id, request_body, group_key) VALUES ('blob', x'28b52ffd00', x'00ff'); ANALYZE proxy_log")
 	must(t, err)
 	must(t, d.Migrate())
 	noRebuildLeftovers(t, dir)
@@ -46,6 +46,9 @@ func TestRebuildKeepsOldFilesAndCounters(t *testing.T) {
 	}
 	if got := query(t, d.Log.Write, "SELECT hex(request_body), typeof(request_body), typeof(group_key) FROM proxy_log WHERE id = 'blob'")[0]; got != "28B52FFD00 blob blob" {
 		t.Errorf("stored types: %s", got)
+	}
+	if query(t, d.Log.Write, "SELECT count(*) FROM sqlite_stat1 WHERE tbl = 'proxy_log'")[0] == "0" {
+		t.Error("the statistics of proxy_log are gone")
 	}
 	b := backupOf(t, dir)
 	for _, f := range sampleFiles {
@@ -189,5 +192,24 @@ func TestMixedFilesAreRefused(t *testing.T) {
 	d = openAll(t, dir)
 	if err := d.Migrate(); err == nil || !strings.Contains(err.Error(), "platform.db") {
 		t.Errorf("Migrate = %v", err)
+	}
+}
+
+// SQLite takes the index created last when two look equally good, so another order means other,
+// possibly far slower, query plans.
+func TestRebuildKeepsIndexOrder(t *testing.T) {
+	dir := sampleDir(t, "default")
+	d := migrated(t, dir)
+	b := backupOf(t, dir)
+	const q = "SELECT tbl_name || '.' || name FROM sqlite_master WHERE type = 'index' AND sql NOT NULL ORDER BY tbl_name, rowid"
+	for i, c := range d.writers() {
+		old, err := openChecked(filepath.Join(b, schemaFiles[i].name), d.key)
+		must(t, err)
+		want := query(t, old, q)
+		old.Close()
+		got := slices.DeleteFunc(query(t, c, q), func(n string) bool { return !slices.Contains(want, n) })
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: indexes %v, want %v", schemaFiles[i].name, got, want)
+		}
 	}
 }

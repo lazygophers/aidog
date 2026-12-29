@@ -105,6 +105,9 @@ func (d *DB) buildFile(f schemaFile, old *sql.DB) error {
 	if err := copyTables(f, old, c); err != nil {
 		return err
 	}
+	if err := analyzeLike(old, c); err != nil {
+		return err
+	}
 	if err := integrityCheck(c); err != nil {
 		return err
 	}
@@ -218,6 +221,25 @@ func copyTables(f schemaFile, old, c *sql.DB) error {
 		return fmt.Errorf("copy sqlite_sequence: %w", err)
 	}
 	return tx.Commit()
+}
+
+// analyzeLike measures the tables the old file had statistics of; without them SQLite picks other
+// indexes than before.
+func analyzeLike(old, c *sql.DB) error {
+	measured, err := names(old, "SELECT name FROM sqlite_master WHERE name = 'sqlite_stat1'")
+	if err != nil || len(measured) == 0 {
+		return err
+	}
+	tables, err := names(old, "SELECT DISTINCT tbl FROM sqlite_stat1 WHERE tbl IN (SELECT name FROM sqlite_master)")
+	if err != nil {
+		return err
+	}
+	for _, t := range tables {
+		if _, err := c.Exec("ANALYZE " + quoteIdent(t)); err != nil {
+			return fmt.Errorf("analyze %s: %w", t, err)
+		}
+	}
+	return nil
 }
 
 // sameTable compares every row of a table, value types included.

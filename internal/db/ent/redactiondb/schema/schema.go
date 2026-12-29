@@ -54,8 +54,8 @@ func (RedactionFixed) Fields() []ent.Field {
 
 func (RedactionFixed) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("expires_at").StorageKey("redaction_fixed_expiry"),
 		index.Fields("request_id", "rule_id").Unique(),
+		index.Fields("expires_at").StorageKey("redaction_fixed_expiry"),
 	}
 }
 

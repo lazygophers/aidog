@@ -46,14 +46,14 @@ var (
 		PrimaryKey: []*schema.Column{RedactionFixedColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "redaction_fixed_expiry",
-				Unique:  false,
-				Columns: []*schema.Column{RedactionFixedColumns[5]},
-			},
-			{
 				Name:    "redactionfixed_request_id_rule_id",
 				Unique:  true,
 				Columns: []*schema.Column{RedactionFixedColumns[1], RedactionFixedColumns[2]},
+			},
+			{
+				Name:    "redaction_fixed_expiry",
+				Unique:  false,
+				Columns: []*schema.Column{RedactionFixedColumns[5]},
 			},
 		},
 	}

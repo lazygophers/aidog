@@ -33,14 +33,14 @@ var (
 		PrimaryKey: []*schema.Column{ClientCallColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "clientcall_source_file_id_file_pos",
-				Unique:  true,
-				Columns: []*schema.Column{ClientCallColumns[12], ClientCallColumns[13]},
-			},
-			{
 				Name:    "idx_client_call_usage",
 				Unique:  false,
 				Columns: []*schema.Column{ClientCallColumns[1], ClientCallColumns[2], ClientCallColumns[4], ClientCallColumns[11], ClientCallColumns[6], ClientCallColumns[7], ClientCallColumns[8], ClientCallColumns[9], ClientCallColumns[10], ClientCallColumns[3]},
+			},
+			{
+				Name:    "clientcall_source_file_id_file_pos",
+				Unique:  true,
+				Columns: []*schema.Column{ClientCallColumns[12], ClientCallColumns[13]},
 			},
 		},
 	}
@@ -63,14 +63,14 @@ var (
 		PrimaryKey: []*schema.Column{ClientFileProgressColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "clientfileprogress_client_code_path",
-				Unique:  true,
-				Columns: []*schema.Column{ClientFileProgressColumns[1], ClientFileProgressColumns[2]},
-			},
-			{
 				Name:    "idx_client_file_session",
 				Unique:  false,
 				Columns: []*schema.Column{ClientFileProgressColumns[1], ClientFileProgressColumns[8], ClientFileProgressColumns[4]},
+			},
+			{
+				Name:    "clientfileprogress_client_code_path",
+				Unique:  true,
+				Columns: []*schema.Column{ClientFileProgressColumns[1], ClientFileProgressColumns[2]},
 			},
 		},
 	}

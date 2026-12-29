@@ -40,8 +40,8 @@ func (ClientCall) Fields() []ent.Field {
 
 func (ClientCall) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("source_file_id", "file_pos").Unique(),
 		index.Fields("client_code", "session_id", "call_time_ms", "cost", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "is_sidechain").StorageKey("idx_client_call_usage"),
+		index.Fields("source_file_id", "file_pos").Unique(),
 	}
 }
 
@@ -66,8 +66,8 @@ func (ClientFileProgress) Fields() []ent.Field {
 
 func (ClientFileProgress) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("client_code", "path").Unique(),
 		index.Fields("client_code", "session_id", "mtime_ms").StorageKey("idx_client_file_session"),
+		index.Fields("client_code", "path").Unique(),
 	}
 }
 
