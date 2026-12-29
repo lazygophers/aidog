@@ -10,21 +10,31 @@
 | 脱敏记录（redaction.db） | `d.Redaction`（读写同一连接），见 `internal/db/redaction.go` |
 | 其余（aidog.db 主库） | `d.Main` |
 
-每个 handle 分 `Write`（单连接）与 `Read`（只读连接池），`Redaction` 除外。
+每个 handle 是 `Store`：`Writer`（单连接，写）与 `Reader`（只读连接池，读）是该库文件自己的 ent 客户端，客户端里只有该文件的表，查错文件编译不通过。`Write` / `Read` 是底层 `*sql.DB`，只给 `internal/db` 用。脱敏记录的客户端是 `d.Masks`。
+
+## 改表结构
+
+1. 表定义只在 `internal/db/ent/<库>/schema/schema.go`。加一列 = 加一行字段，再跑 `go generate ./internal/db/ent`，生成的代码一并提交，不手改。
+2. 新列必须有默认值或可为空；启动时自动补缺少的表、列、索引。改类型、删列、改名会让启动报错，须另写升级步骤。
+3. `internal/db/migrate*.go` 只服务旧结构，不再增加步骤。背景见 `docs/adr/0019-ent-schemas.md`。
+
+## ent 的易错处
+
+- `UpdateNewValues()` 会把没设的列写回定义里的默认值；冲突更新时逐列写明要更新的列。
+- 自增 id 的表用 `DoNothing()` 跳过冲突行时返回 `sql.ErrNoRows`，用 `db.Inserted` 判断是否写入；自定义主键的表不报告跳过，须在事务里先查。
+- 数大表的行用 `Modify(db.Rows).Int(db.Bg)`；ent 的 `Count` 数的是 id，会把每行都读一遍。
+- 索引按 `Indexes()` 里的顺序创建，SQLite 在两个索引看起来一样好时用最后创建的：新索引加在末尾，不调换已有顺序。
+- `Contains` 会转义 `%` 和 `_`；`All()` 读全部列，日志表的正文列很大，列表查询用 `Select` 指定列。
 
 ## 规则
 
-1. 改任何 SQL 的调用点，先按表对照上表选 handle。「函数在哪个文件」不构成依据：一个文件可能混用多个 handle。
-2. 新增或改动拆分表（platform / group / proxy_log）的调用点，测试用 `db.OpenAll(t.TempDir())` 加 `Migrate` 建五个独立库文件（错路由当场 `no such table`），或真机跑通该路径。
-3. 审计命令（列全部主库 handle 调用点，逐个人工核对查的表）：
+1. 写操作用 `Writer`，只读查询用 `Reader`。写完马上要读到结果时，在同一事务里读。
+2. 新增或改动拆分表（platform / group / proxy_log）的调用点，测试用 `db.OpenAll(t.TempDir())` 加 `Migrate` 建五个独立库文件，或真机跑通该路径。
+3. `internal/db` 以外不直接用 `database/sql`，读取其他程序数据库文件的代码除外；由 `internal/db` 的测试检查。
 
-   ```
-   grep -rnE '\.Main\.(Read|Write)' internal --include='*.go'
-   ```
+## 写入失败可以零报错
 
-## 错路由可以零报错
-
-拆分表调用路由错误时，调用方可能吞掉错误，导致「UI 态永不持久化」等静默失效。因此新增或修改这类调用时，测试断言写入后重新打开库能读回数据，不能只断言不 panic。
+调用方可能吞掉写入错误，导致「UI 态永不持久化」等静默失效。因此新增或修改写入时，测试断言写入后重新打开库能读回数据，不能只断言不 panic。
 
 ## 脱敏记录的边界
 
