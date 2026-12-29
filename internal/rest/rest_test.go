@@ -64,7 +64,7 @@ func TestSettingsKeepOrderDeleteAndGate(t *testing.T) {
 
 func TestPartialSettingsAndCurrency(t *testing.T) {
 	d := testDB(t)
-	exec(t, d.Main, "INSERT INTO setting (scope, key, value, created_at, updated_at) VALUES ('pricing','sync','{\"registry_last_updated\":5}',0,0), ('proxy','timeout','{\"request_timeout_secs\":9}',0,0)")
+	exec(t, d.Main.Handle, "INSERT INTO setting (scope, key, value, created_at, updated_at) VALUES ('pricing','sync','{\"registry_last_updated\":5}',0,0), ('proxy','timeout','{\"request_timeout_secs\":9}',0,0)")
 	if got := js(PriceSync(d)); got != `{"registry_last_updated":5,"fallback_input_price":3.0,"fallback_output_price":3.0}` {
 		t.Errorf("price sync: %s", got)
 	}
@@ -81,7 +81,7 @@ func TestPartialSettingsAndCurrency(t *testing.T) {
 
 func TestCustomSlotPurgeUsesPlatformDB(t *testing.T) {
 	d := testDB(t)
-	exec(t, d.Platform, `INSERT INTO "platform" (name, platform_type, base_url, api_key, extra, created_at, updated_at) VALUES ('p','openai','','','{"z":1,"custom_slots":{"x":"m","y":"n"}}',0,0)`)
+	exec(t, d.Platform.Handle, `INSERT INTO "platform" (name, platform_type, base_url, api_key, extra, created_at, updated_at) VALUES ('p','openai','','','{"z":1,"custom_slots":{"x":"m","y":"n"}}',0,0)`)
 	if n, err := CustomSlotPurge(d, "x"); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -96,9 +96,9 @@ func TestCustomSlotPurgeUsesPlatformDB(t *testing.T) {
 
 func TestSnapshotPricesAndDefaults(t *testing.T) {
 	d := testDB(t)
-	exec(t, d.Main, `INSERT INTO model_entry (platform_code, model_id, canonical_model, official, price_data, updated_at) VALUES
+	exec(t, d.Main.Handle, `INSERT INTO model_entry (platform_code, model_id, canonical_model, official, price_data, updated_at) VALUES
 		('relay','m1','M1',0,'{}',1), ('openai','m1','m1',1,'{"price":{"input":0.000001,"output":0.000002}}',2), ('relay','old','old',0,'{"input_cost_per_token":1}',3)`)
-	exec(t, d.Main, `INSERT INTO platform_preset (code, preset_data, updated_at) VALUES ('openai','{"b":1,"a":2}',4000000000000)`)
+	exec(t, d.Main.Handle, `INSERT INTO platform_preset (code, preset_data, updated_at) VALUES ('openai','{"b":1,"a":2}',4000000000000)`)
 	s, err := Snapshot(d)
 	if err != nil {
 		t.Fatal(err)

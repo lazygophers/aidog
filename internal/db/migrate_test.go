@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -70,6 +71,33 @@ func schemaOf(t *testing.T, q *sql.DB) string {
 	return strings.Join(b, "\n")
 }
 
+// commonShape is schemaOf without what the ent schemas write differently on purpose: bool columns,
+// key columns that are NOT NULL, the id in place of a multi-column key, index names, and the
+// useless ” defaults of the unique group columns.
+func commonShape(t *testing.T, q *sql.DB) string {
+	t.Helper()
+	surrogate := []string{"model_entry", "plugin_entry", "plugin_middleware_rule", "session_name_cache", "quota_window_usage", "client_session_hidden", "middleware_hit_stat"}
+	var b []string
+	for _, tb := range query(t, q, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name") {
+		b = append(b, "table "+tb)
+		for _, l := range query(t, q, `SELECT name, replace(upper(type), 'BOOL', 'INTEGER'), pk OR "notnull",
+			replace(replace(dflt_value, 'true', '1'), 'false', '0') FROM pragma_table_info(?) ORDER BY name`, tb) {
+			switch {
+			case strings.HasPrefix(l, "id ") && slices.Contains(surrogate, tb), strings.HasPrefix(l, "auto_group "):
+				continue
+			case tb == "group" && (strings.HasPrefix(l, "name ") || strings.HasPrefix(l, "group_key ")):
+				l = strings.Replace(l, "''", "<nil>", 1)
+			}
+			b = append(b, l)
+		}
+		idx := query(t, q, `SELECT l."unique", l.partial, group_concat(i.name || i."desc") FROM pragma_index_list(?) l,
+			pragma_index_xinfo(l.name) i WHERE i.key AND i.name IS NOT NULL GROUP BY l.name`, tb)
+		sort.Strings(idx)
+		b = append(b, idx...)
+	}
+	return strings.Join(b, "\n")
+}
+
 func migrated(t *testing.T, dir string) *DB {
 	t.Helper()
 	d := openAll(t, dir)
@@ -77,35 +105,29 @@ func migrated(t *testing.T, dir string) *DB {
 	return d
 }
 
-const markersSQL = "SELECT id FROM migration_done WHERE id NOT LIKE 'go-%' AND id != '20260727-13' ORDER BY id"
-
-func markers(t *testing.T, q *sql.DB) string {
-	t.Helper()
-	if len(query(t, q, "SELECT 1 FROM sqlite_master WHERE name='migration_done'")) == 0 {
-		return ""
-	}
-	return strings.Join(query(t, q, markersSQL), ",")
-}
-
-func TestMigrateFreshMatchesFrozenSchema(t *testing.T) {
-	wantSchema, wantMarks := map[string]string{}, map[string]string{}
-	dir := sampleDir(t, "default")
-	d := openAll(t, dir)
+// The ent schemas must describe exactly what the old migrations left behind, and a new file must
+// equal an upgraded one.
+func TestSchemasMatchUpgradedFiles(t *testing.T) {
+	d := openAll(t, sampleDir(t, "default"))
+	must(t, d.migrateLegacy())
+	legacy := map[string]string{}
 	for name, q := range handles(d) {
-		wantSchema[name], wantMarks[name] = schemaOf(t, q), markers(t, q)
+		legacy[name] = commonShape(t, q)
 	}
-	// client_usage.db changed after v0.1.22: a fresh file must equal an upgraded one.
 	must(t, d.Migrate())
-	wantSchema["client_usage.db"] = schemaOf(t, d.ClientUsage.Write)
+	upgraded := map[string]string{}
+	for name, q := range handles(d) {
+		upgraded[name] = schemaOf(t, q)
+		if got := commonShape(t, q); got != legacy[name] {
+			t.Errorf("%s: the definition differs from the old tables\n%s\n--- old\n%s", name, got, legacy[name])
+		}
+	}
 	must(t, d.Close())
 
 	d = migrated(t, env(t))
 	for name, q := range handles(d) {
-		if got := schemaOf(t, q); got != wantSchema[name] {
-			t.Errorf("%s schema differs\n--- got\n%s\n--- frozen\n%s", name, got, wantSchema[name])
-		}
-		if got := markers(t, q); got != wantMarks[name] {
-			t.Errorf("%s migration_done = %q, frozen %q", name, got, wantMarks[name])
+		if got := schemaOf(t, q); got != upgraded[name] {
+			t.Errorf("%s: a new file differs from an upgraded one\n%s\n--- upgraded\n%s", name, got, upgraded[name])
 		}
 	}
 	if n := query(t, d.Main.Write, "SELECT count(*) FROM middleware_rule WHERE is_builtin=1")[0]; n == "0" {
@@ -118,6 +140,7 @@ func TestMigrateFrozenSampleKeepsData(t *testing.T) {
 		t.Run(variant, func(t *testing.T) {
 			dir := sampleDir(t, variant)
 			d := openAll(t, dir)
+			cols := map[string]string{} // of the old tables
 			snapshot := func(d *DB) map[string]string {
 				out := map[string]string{}
 				for name, q := range handles(d) {
@@ -125,23 +148,14 @@ func TestMigrateFrozenSampleKeepsData(t *testing.T) {
 						if tb == "migration_done" || tb == "middleware_rule" { // rules are re-seeded every start
 							continue
 						}
-						out[name+"/"+tb] = strings.Join(query(t, q, `SELECT * FROM "`+tb+`"`), "\n")
+						if cols[name+tb] == "" {
+							cols[name+tb] = strings.Join(query(t, q, "SELECT '\"' || name || '\"' FROM pragma_table_info(?)", tb), ",")
+						}
+						out[name+"/"+tb] = strings.Join(query(t, q, "SELECT "+cols[name+tb]+` FROM "`+tb+`" ORDER BY rowid`), "\n")
 					}
-					out[name+" schema"] = schemaOf(t, q)
 				}
 				return out
 			}
-			// The second frozen start re-adds platform.auto_group (dropped only while the breaker
-			// columns still exist), so compare against that shape.
-			_, err := d.Platform.Write.Exec("ALTER TABLE platform ADD COLUMN auto_group INTEGER NOT NULL DEFAULT 1")
-			must(t, err)
-			// The v0.1.22 shape of client_usage.db plus the changes of 20261229-01.
-			_, err = d.ClientUsage.Write.Exec(`ALTER TABLE client_file_progress ADD COLUMN session_id TEXT NOT NULL DEFAULT '';
-				CREATE INDEX idx_client_file_session ON client_file_progress(client_code, session_id, mtime_ms);
-				CREATE INDEX idx_client_call_usage ON client_call(client_code, session_id, call_time_ms, cost, input_tokens,
-				output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, is_sidechain);
-				DROP INDEX idx_client_call_session`)
-			must(t, err)
 			before := snapshot(d)
 			must(t, d.Migrate())
 			must(t, d.Migrate())
@@ -237,11 +251,11 @@ func TestFirstStartBackup(t *testing.T) {
 		t.Errorf("backup platform rows = %s", got)
 	}
 	// An existing backup is never overwritten.
+	dir = sampleDir(t, "default")
+	b = filepath.Join(dir, backupDirName)
+	must(t, os.MkdirAll(b, 0o700))
 	must(t, os.WriteFile(filepath.Join(b, "aidog.db"), []byte("keep"), 0o600))
-	d = openAll(t, dir)
-	_, err = d.Main.Write.Exec("DELETE FROM migration_done WHERE id='go-first-start'")
-	must(t, err)
-	must(t, d.Migrate())
+	migrated(t, dir)
 	if got, _ := os.ReadFile(filepath.Join(b, "aidog.db")); string(got) != "keep" {
 		t.Error("backup overwritten")
 	}
@@ -430,11 +444,9 @@ func TestRecoversInterruptedMigration(t *testing.T) {
 }
 
 func TestMigrateFillsFileSession(t *testing.T) {
-	dir := env(t)
-	d := migrated(t, dir)
-	_, err := d.ClientUsage.Write.Exec(`DROP INDEX idx_client_file_session; DROP INDEX idx_client_call_usage;
-		ALTER TABLE client_file_progress DROP COLUMN session_id;
-		CREATE INDEX idx_client_call_session ON client_call(client_code, session_id, call_time_ms);
+	dir := sampleDir(t, "default")
+	d := openAll(t, dir)
+	_, err := d.ClientUsage.Write.Exec(`DELETE FROM client_call; DELETE FROM client_file_progress;
 		INSERT INTO client_file_progress (client_code, path) VALUES ('c','one'),('c','two'),('c','none'),('c','blank');
 		INSERT INTO client_call (client_code, session_id, source_file_id, file_pos) VALUES
 			('c','a','one',1),('c','a','one',2),('c','a','two',1),('c','b','two',2),('c','','blank',1)`)

@@ -199,40 +199,43 @@ func verifyCopy(a, b *sql.DB) error {
 		if err != nil {
 			return err
 		}
-		q := "SELECT " + sel + " FROM " + quoteIdent(t) + " ORDER BY " + order
-		other, err := b.Query(q)
-		if err != nil {
-			return err
-		}
-		cols, err := other.Columns()
-		if err == nil {
-			err = readRows(a, q, func(x []any) error {
-				y := make([]any, len(cols))
-				p := make([]any, len(cols))
-				for i := range y {
-					p[i] = &y[i]
-				}
-				if !other.Next() {
-					return fmt.Errorf("migration row count differs in table %s", t)
-				}
-				if err := other.Scan(p...); err != nil {
-					return err
-				}
-				if !slices.EqualFunc(x, y, sameValue) {
-					return fmt.Errorf("migration data differs in table %s", t)
-				}
-				return nil
-			})
-		}
-		if err == nil && other.Next() {
-			err = fmt.Errorf("migration row count differs in table %s", t)
-		}
-		err = errors.Join(err, other.Err(), other.Close())
-		if err != nil {
+		if err := sameRows(a, b, "SELECT "+sel+" FROM "+quoteIdent(t)+" ORDER BY "+order, t); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// sameRows runs q on both databases and compares the results row by row.
+func sameRows(a, b *sql.DB, q, table string) error {
+	other, err := b.Query(q)
+	if err != nil {
+		return err
+	}
+	cols, err := other.Columns()
+	if err == nil {
+		err = readRows(a, q, func(x []any) error {
+			y := make([]any, len(cols))
+			p := make([]any, len(cols))
+			for i := range y {
+				p[i] = &y[i]
+			}
+			if !other.Next() {
+				return fmt.Errorf("migration row count differs in table %s", table)
+			}
+			if err := other.Scan(p...); err != nil {
+				return err
+			}
+			if !slices.EqualFunc(x, y, sameValue) {
+				return fmt.Errorf("migration data differs in table %s", table)
+			}
+			return nil
+		})
+	}
+	if err == nil && other.Next() {
+		err = fmt.Errorf("migration row count differs in table %s", table)
+	}
+	return errors.Join(err, other.Err(), other.Close())
 }
 
 func verifySame(a, b string, key []byte) error {
@@ -426,8 +429,13 @@ func exportDB(conn *sql.DB, dst string, key []byte, to cipherConfig) error {
 	if to.HmacOff {
 		target += " PRAGMA cipher_mig.cipher_use_hmac = OFF;"
 	}
-	_, err := conn.Exec(fmt.Sprintf("ATTACH DATABASE '%s' AS cipher_mig KEY \"x'%s'\"; %s SELECT sqlcipher_export('cipher_mig'); DETACH DATABASE cipher_mig;",
-		strings.ReplaceAll(dst, "'", "''"), hex.EncodeToString(key), target))
+	// sqlcipher_export leaves out user_version, which marks the schema (see schema.go).
+	var version int
+	if err := conn.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	_, err := conn.Exec(fmt.Sprintf("ATTACH DATABASE '%s' AS cipher_mig KEY \"x'%s'\"; %s SELECT sqlcipher_export('cipher_mig'); PRAGMA cipher_mig.user_version = %d; DETACH DATABASE cipher_mig;",
+		strings.ReplaceAll(dst, "'", "''"), hex.EncodeToString(key), target, version))
 	return err
 }
 

@@ -1,7 +1,8 @@
 package db
 
-// Schema creation and migrations. Every migration runs on every start; only the data-changing
-// ones are gated by a migration_done row. Duplicate column errors are swallowed.
+// The migrations of files written before the ent schemas (see schema.go), closed for new steps.
+// Only the data-changing ones are gated by a migration_done row. Duplicate column errors are
+// swallowed.
 
 import (
 	"context"
@@ -36,16 +37,16 @@ var frozenRecords = map[string][]string{
 	"platform.db": {"20261116-01-clear-group-env-vars", "20261110-11", "20261110-12", "20261114-01"},
 }
 
-// Migrate creates and upgrades the schema of the five databases. It refuses data older than
-// 0.1.22, and backs up before the first Go start touches existing data.
-func (d *DB) Migrate() error {
+// migrateLegacy brings files without the ent schemas to their last shape. It refuses data older
+// than 0.1.22, and backs up before the first Go start touches existing data.
+func (d *DB) migrateLegacy() error {
 	var conns []*mconn
 	defer func() {
 		for _, c := range conns {
 			c.c.Close()
 		}
 	}()
-	for _, p := range []*sql.DB{d.Main.Write, d.Log.Write, d.Platform.Write, d.ClientUsage.Write, d.Redaction} {
+	for _, p := range d.writers() {
 		c, err := p.Conn(context.Background())
 		if err != nil {
 			return err

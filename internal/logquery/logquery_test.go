@@ -99,12 +99,12 @@ func (e env) exec(h db.Handle, q string, args ...any) {
 // seed is one platform with an auto group, and two finished requests of that group.
 func (e env) seed() {
 	now := time.Now().UnixMilli()
-	e.exec(e.d.Platform, `INSERT INTO platform (id, name, platform_type, extra, endpoints, created_at, updated_at)
+	e.exec(e.d.Platform.Handle, `INSERT INTO platform (id, name, platform_type, extra, endpoints, created_at, updated_at)
 		VALUES (1, 'p1', '"openai"', '{"quota_windows":[{"window":3600,"budget_count":10}]}', '[{"protocol":"openai","coding_plan":true}]', 1, 1)`)
-	e.exec(e.d.Platform, `INSERT INTO "group" (id, name, group_key, auto_from_platform, created_at, updated_at) VALUES (1, 'g', 'gk', '1', 1, 1)`)
+	e.exec(e.d.Platform.Handle, `INSERT INTO "group" (id, name, group_key, auto_from_platform, created_at, updated_at) VALUES (1, 'g', 'gk', '1', 1, 1)`)
 	big := strings.Repeat("hello ", 2000)
 	for i, status := range []int{200, 429} {
-		e.exec(e.d.Log, `INSERT INTO proxy_log (id, group_key, model, actual_model, status_code, duration_ms, input_tokens, output_tokens, est_cost,
+		e.exec(e.d.Log.Handle, `INSERT INTO proxy_log (id, group_key, model, actual_model, status_code, duration_ms, input_tokens, output_tokens, est_cost,
 			created_at, updated_at, done, request_body, response_body, session_key, client, session_id, attempts, routing)
 			VALUES (?, 'gk', 'm', 'am', ?, 100, 10, 5, 0.5, ?, ?, 1, ?, ?, 's1', 'claude_code', 'sid', ?, '{"mode":"usage","entries":[]}')`,
 			[]string{"a", "b"}[i], status, now+int64(i), now, db.CompressCol("request_body", big), db.CompressCol("response_body", big),
@@ -227,8 +227,8 @@ func TestStatisticsFromRebuiltAggregate(t *testing.T) {
 func TestRetentionClearsSidesThenDeletes(t *testing.T) {
 	e := setup(t)
 	old := time.Now().Add(-48 * time.Hour).UnixMilli()
-	e.exec(e.d.Log, "INSERT INTO proxy_log (id, request_body, response_body, created_at, updated_at) VALUES ('old', 'u', 'r', ?, ?)", old, old)
-	e.exec(e.d.Log, "INSERT INTO tool_log (created_at, tool, trigger, group_name, platform, query, result_count, engines, duration_ms, success, error, result) VALUES (?, 'web_search','mcp','g','','q',0,'',1,1,'','')", old)
+	e.exec(e.d.Log.Handle, "INSERT INTO proxy_log (id, request_body, response_body, created_at, updated_at) VALUES ('old', 'u', 'r', ?, ?)", old, old)
+	e.exec(e.d.Log.Handle, "INSERT INTO tool_log (created_at, tool, trigger, group_name, platform, query, result_count, engines, duration_ms, success, error, result) VALUES (?, 'web_search','mcp','g','','q',0,'',1,1,'','')", old)
 	var est logquery.CleanupEstimate
 	var sides [2]string
 	e.ok("proxy_log_settings_set", `{"settings":{"user_request_retention_days":1,"upstream_request_retention_days":0,"retention_days":3}}`, nil)
@@ -255,7 +255,7 @@ func TestRetentionClearsSidesThenDeletes(t *testing.T) {
 
 func TestWorkbenchSwitchGatesToolAndSessionCommands(t *testing.T) {
 	e := setup(t)
-	e.exec(e.d.Main, "INSERT INTO setting (scope, key, value) VALUES ('global', 'workbench_enabled', 'false')")
+	e.exec(e.d.Main.Handle, "INSERT INTO setting (scope, key, value) VALUES ('global', 'workbench_enabled', 'false')")
 	for _, name := range []string{"session_stats", "tool_log_retention_get"} {
 		if status, body := e.call(name, "{}"); status != 500 || body != `"The built-in workbench plugin is disabled"` {
 			t.Errorf("%s = %d %s", name, status, body)

@@ -199,7 +199,7 @@ func Compact(d *db.DB) (r CompactResult, err error) {
 	for _, h := range []struct {
 		name string
 		db   db.Handle
-	}{{"main", d.Main}, {"platform", d.Platform}, {"proxy_log", d.Log}} {
+	}{{"main", d.Main.Handle}, {"platform", d.Platform.Handle}, {"proxy_log", d.Log.Handle}} {
 		before, err := size(h.db.Write)
 		if err == nil {
 			_, _ = h.db.Write.Exec("PRAGMA wal_checkpoint(TRUNCATE)")

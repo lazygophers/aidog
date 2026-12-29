@@ -241,19 +241,19 @@ func TestQueryCalibratesBalance(t *testing.T) {
 	if err != nil || !r.Success {
 		t.Fatal(err, message(r))
 	}
-	if v := scalar[float64](t, d.Platform, "SELECT est_balance_remaining FROM platform WHERE id=?", id); v != 3.5 {
+	if v := scalar[float64](t, d.Platform.Handle, "SELECT est_balance_remaining FROM platform WHERE id=?", id); v != 3.5 {
 		t.Fatal("balance", v)
 	}
-	if scalar[int64](t, d.Platform, "SELECT last_real_query_at FROM platform WHERE id=?", id) == 0 {
+	if scalar[int64](t, d.Platform.Handle, "SELECT last_real_query_at FROM platform WHERE id=?", id) == 0 {
 		t.Fatal("last_real_query_at")
 	}
-	if v := scalar[float64](t, d.Main, "SELECT est_balance_remaining FROM quota_snapshot WHERE platform_id=?", id); v != 3.5 {
+	if v := scalar[float64](t, d.Main.Handle, "SELECT est_balance_remaining FROM quota_snapshot WHERE platform_id=?", id); v != 3.5 {
 		t.Fatal("snapshot", v)
 	}
-	if v := scalar[string](t, d.Main, "SELECT value FROM setting WHERE scope='balance_currency' AND key=?", id); v != `"CNY"` {
+	if v := scalar[string](t, d.Main.Handle, "SELECT value FROM setting WHERE scope='balance_currency' AND key=?", id); v != `"CNY"` {
 		t.Fatal("currency", v)
 	}
-	row := scalar[string](t, d.Log, "SELECT group_key||'|'||kind||'|'||platform_id||'|'||upstream_request_url||'|'||upstream_request_headers FROM request_log")
+	row := scalar[string](t, d.Log.Handle, "SELECT group_key||'|'||kind||'|'||platform_id||'|'||upstream_request_url||'|'||upstream_request_headers FROM request_log")
 	if !strings.HasPrefix(row, "[quota:script]|quota|") || strings.Contains(row, "sk-test-key") || !strings.Contains(row, "REDACTED") {
 		t.Fatal("log", row)
 	}
@@ -263,7 +263,7 @@ func TestManualSourceKeepsBudget(t *testing.T) {
 	d := open(t)
 	id := addPlatform(t, d, "custom-x", "http://127.0.0.1:1", "{}", "manual")
 	Calibrate(d, int64(id), Result{Success: true, Balance: &Balance{Remaining: 9, Currency: "USD"}})
-	if v := scalar[float64](t, d.Platform, "SELECT est_balance_remaining FROM platform WHERE id=?", id); v != 0 {
+	if v := scalar[float64](t, d.Platform.Handle, "SELECT est_balance_remaining FROM platform WHERE id=?", id); v != 0 {
 		t.Fatal("manual overwritten", v)
 	}
 }
@@ -275,7 +275,7 @@ func TestCalibrateCodingPlanAndVerdict(t *testing.T) {
 	id := addPlatform(t, d, "custom-x", u.URL, "{}", "auto")
 	reset := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 	Calibrate(d, int64(id), Result{Success: true, QueriedAt: 77, CodingPlan: &CodingPlan{Tiers: []Tier{{Name: "five_hour", Utilization: 100, ResetsAt: &reset}}}})
-	plan := scalar[string](t, d.Platform, "SELECT est_coding_plan FROM platform WHERE id=?", id)
+	plan := scalar[string](t, d.Platform.Handle, "SELECT est_coding_plan FROM platform WHERE id=?", id)
 	if !strings.Contains(plan, `"est_utilization":100`) || !strings.Contains(plan, `"unit":"tokens"`) || strings.Contains(plan, `"window_start":0`) {
 		t.Fatal("plan", plan)
 	}
@@ -403,7 +403,7 @@ func TestSettleCalibrates(t *testing.T) {
 	billing.Settle(d, billing.Settlement{Call: billing.Call{PlatformType: "custom-x", PlatformID: int64(id), Model: "m", Usage: billing.Usage{Input: 10}},
 		BaseURL: u.URL, APIKey: "k"})
 	deadline := time.Now().Add(5 * time.Second)
-	for scalar[float64](t, d.Platform, "SELECT est_balance_remaining FROM platform WHERE id=?", id) != 8 {
+	for scalar[float64](t, d.Platform.Handle, "SELECT est_balance_remaining FROM platform WHERE id=?", id) != 8 {
 		if time.Now().After(deadline) {
 			t.Fatal("not calibrated after settle")
 		}
@@ -421,10 +421,10 @@ func TestColdStart(t *testing.T) {
 	}
 	seeded := addPlatform(t, d, "bailian_coding", u.URL, "{}", "auto")
 	ColdStart(d)
-	if v := scalar[float64](t, d.Platform, "SELECT est_balance_remaining FROM platform WHERE id=?", queried); v != 2 {
+	if v := scalar[float64](t, d.Platform.Handle, "SELECT est_balance_remaining FROM platform WHERE id=?", queried); v != 2 {
 		t.Fatal("not queried", v)
 	}
-	if v := scalar[string](t, d.Platform, "SELECT est_coding_plan FROM platform WHERE id=?", seeded); !strings.Contains(v, `"limit":90`) {
+	if v := scalar[string](t, d.Platform.Handle, "SELECT est_coding_plan FROM platform WHERE id=?", seeded); !strings.Contains(v, `"limit":90`) {
 		t.Fatal("not seeded", v)
 	}
 	// Queried less than ten minutes ago: left alone.

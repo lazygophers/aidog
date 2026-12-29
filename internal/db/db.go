@@ -7,10 +7,27 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+
+	"github.com/lazygophers/aidog/internal/db/ent/logdb"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
+	"github.com/lazygophers/aidog/internal/db/ent/redactiondb"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb"
 )
 
-// Handle is one database file: a single writer connection and a read-only pool.
+// Handle is one database file: a single writer connection and a read-only pool. Only this
+// package and tests use it; everything else goes through the typed clients of Store.
 type Handle struct{ Write, Read *sql.DB }
+
+// Store is a database file with the generated clients of its tables. Writer has one
+// connection: inside a transaction use the transaction's client only.
+type Store[C any] struct {
+	Handle
+	Writer, Reader *C
+}
 
 // Querier is the part of *sql.DB every handle offers.
 type Querier interface {
@@ -22,17 +39,21 @@ type Querier interface {
 // platform / group -> Platform; proxy_log -> Log; client_call / client_file_progress /
 // client_session -> ClientUsage; redaction tables -> Redaction; everything else -> Main.
 type DB struct {
-	Main, Platform, Log, ClientUsage Handle
-	Redaction                        *sql.DB // one connection for reads and writes
-	key                              []byte
-	dir                              string
+	Main        Store[maindb.Client]
+	Platform    Store[platformdb.Client]
+	Log         Store[logdb.Client]
+	ClientUsage Store[usagedb.Client]
+	Redaction   *sql.DB             // one connection for reads and writes
+	Masks       *redactiondb.Client // the tables of Redaction
+	key         []byte
+	dir, cfg    string
 }
 
 const (
 	readPoolSize    = 8
 	connPragmas     = " PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;"
 	writerPragmas   = connPragmas + " PRAGMA synchronous=NORMAL; PRAGMA journal_size_limit=67108864;"
-	redactionPragma = " PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;"
+	redactionPragma = " PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;"
 )
 
 // OpenAll opens (or creates) the five databases in dir. It does not create the schema
@@ -52,26 +73,47 @@ func OpenAll(dir string) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &DB{key: key, dir: dir}
+	unlock, err := lockMigration(filepath.Dir(cfgPath))
+	if err != nil {
+		return nil, err
+	}
+	err = finishSwap(dir)
+	unlock()
+	if err != nil {
+		return nil, err
+	}
+	d := &DB{key: key, dir: dir, cfg: cfgPath}
+	if err := d.open(); err != nil {
+		return nil, errors.Join(err, d.Close())
+	}
+	return d, nil
+}
+
+func (d *DB) open() (err error) {
 	// Order matters: new sidecars may copy the parameters of an existing aidog.db.
 	for _, f := range []struct {
 		name string
 		h    *Handle
-	}{{"aidog.db", &d.Main}, {"log.db", &d.Log}, {"platform.db", &d.Platform}, {"client_usage.db", &d.ClientUsage}} {
-		if err := openHandle(f.h, filepath.Join(dir, f.name), cfgPath, key); err != nil {
-			d.Close()
-			return nil, err
+	}{{"aidog.db", &d.Main.Handle}, {"log.db", &d.Log.Handle}, {"platform.db", &d.Platform.Handle}, {"client_usage.db", &d.ClientUsage.Handle}} {
+		if err := openHandle(f.h, filepath.Join(d.dir, f.name), d.cfg, d.key); err != nil {
+			return err
 		}
 	}
 	// redaction.db: PRAGMA key only, SQLCipher default parameters, db-cipher.json ignored.
-	d.Redaction, err = openSQL(filepath.Join(dir, "redaction.db"), keyOnly(key)+redactionPragma)
+	d.Redaction, err = openSQL(filepath.Join(d.dir, "redaction.db"), keyOnly(d.key)+redactionPragma)
 	if err != nil {
-		d.Close()
-		return nil, err
+		return err
 	}
 	d.Redaction.SetMaxOpenConns(1)
-	return d, nil
+	d.Main.Writer, d.Main.Reader = maindb.NewClient(maindb.Driver(entDriver(d.Main.Write))), maindb.NewClient(maindb.Driver(entDriver(d.Main.Read)))
+	d.Platform.Writer, d.Platform.Reader = platformdb.NewClient(platformdb.Driver(entDriver(d.Platform.Write))), platformdb.NewClient(platformdb.Driver(entDriver(d.Platform.Read)))
+	d.Log.Writer, d.Log.Reader = logdb.NewClient(logdb.Driver(entDriver(d.Log.Write))), logdb.NewClient(logdb.Driver(entDriver(d.Log.Read)))
+	d.ClientUsage.Writer, d.ClientUsage.Reader = usagedb.NewClient(usagedb.Driver(entDriver(d.ClientUsage.Write))), usagedb.NewClient(usagedb.Driver(entDriver(d.ClientUsage.Read)))
+	d.Masks = redactiondb.NewClient(redactiondb.Driver(entDriver(d.Redaction)))
+	return nil
 }
+
+func entDriver(d *sql.DB) dialect.Driver { return entsql.OpenDB(dialect.SQLite, d) }
 
 func openHandle(h *Handle, path, cfgPath string, key []byte) error {
 	page, hmacOff, err := cipherParams(path, cfgPath, key)

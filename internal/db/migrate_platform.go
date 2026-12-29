@@ -53,15 +53,6 @@ func (d *DB) migratePlatform(c *mconn, moved []tableRows) error {
 		return err
 	}
 
-	// 20260727-01
-	rewriteEndpoints(c, "kimi", func(eps []endpoint) (changed bool) {
-		for i, ep := range eps {
-			if ep.Protocol == "openai" && ep.CodingPlan && ep.ClientType == "codex_tui" {
-				eps[i].ClientType, changed = "claude_code", true
-			}
-		}
-		return
-	})
 	c.try("ALTER TABLE platform ADD COLUMN auto_group INTEGER NOT NULL DEFAULT 1") // 20260727-02
 	// 20260727-03 (drop group.path), 20260727-04 (split group_key from name)
 	for _, m := range []struct {
@@ -90,18 +81,6 @@ func (d *DB) migratePlatform(c *mconn, moved []tableRows) error {
 			return err
 		}
 	}
-	// 20260727-05
-	rewriteEndpoints(c, "glm", func(eps []endpoint) (changed bool) {
-		if !slices.ContainsFunc(eps, func(e endpoint) bool { return e.CodingPlan && e.Protocol == "openai" }) {
-			return false
-		}
-		for i, ep := range eps {
-			if ep.Protocol == "anthropic" && !ep.CodingPlan {
-				eps[i].CodingPlan, changed = true, true
-			}
-		}
-		return
-	})
 	// 20260727-06
 	if c.hasColumn("platform", "breaker_failure_threshold") {
 		_, rows, err := c.query("SELECT id, extra, breaker_failure_threshold, breaker_half_open_max FROM platform")
@@ -140,38 +119,11 @@ func (d *DB) migratePlatform(c *mconn, moved []tableRows) error {
 	c.runOnce("20261116-01-clear-group-env-vars", func() error {
 		return c.exec(`UPDATE "group" SET env_vars = '[]' WHERE env_vars != '[]'`)
 	})
-	reextractLastError(c)                                                  // 20260727-12
-	c.try(`ALTER TABLE "group" ADD COLUMN extra TEXT NOT NULL DEFAULT ''`) // 20260727-13
-	// 20260727-15 old CPA platforms; 20260727-14 and 20260727-16 are void
-	c.try(`DELETE FROM group_platform WHERE platform_id IN (SELECT id FROM platform WHERE platform_type LIKE '"cpa-%')`)
-	c.try(`DELETE FROM platform WHERE platform_type LIKE '"cpa-%'`)
-
-	rewriteExtra(c, "peak_hours", stripW2PeakCopies)                                                                // 20260729-01
-	rewriteExtra(c, `"time_models"`, func(root obj) bool { return renameKey(root, "time_models", "time_windows") }) // 20260829-01
-	rewriteExtra(c, `"peak_hours"`, func(root obj) bool { return renameKey(root, "peak_hours", "peak") })           // 20260829-02
-	listifyModels(c)                                                                                                // 20261102-01
-	backfillDedicatedModels(c)                                                                                      // 20261110-11
-	rewriteExtra(c, `"time_windows"`, addSlotSwitches)                                                              // 20261110-13
-	rewriteExtra(c, "rate_limits", rateLimitsToRules)                                                               // 20261110-14
-	// 20261110-12
-	c.runOnce("20261110-12", func() error { return c.exec(`UPDATE "group" SET max_retries = 10`) })
+	c.try(`ALTER TABLE "group" ADD COLUMN extra TEXT NOT NULL DEFAULT ''`)         // 20260727-13
 	c.try("ALTER TABLE platform ADD COLUMN quota_script TEXT NOT NULL DEFAULT ''") // 20260901-01
-	// 20260910-01
-	c.try(`DELETE FROM group_platform WHERE platform_id IN (SELECT id FROM platform WHERE platform_type IN ('"cli-proxy"', 'cli-proxy'))`)
-	c.try(`DELETE FROM platform WHERE platform_type IN ('"cli-proxy"', 'cli-proxy')`)
 	c.try("DROP TABLE IF EXISTS cli_proxy_provider")
 	c.try("ALTER TABLE platform ADD COLUMN rate_limit TEXT NOT NULL DEFAULT ''")   // 20260916-01
 	c.try("ALTER TABLE platform ADD COLUMN quota_source TEXT NOT NULL DEFAULT ''") // 20260926-01
-	c.try(`UPDATE platform SET quota_source = 'auto'
-		WHERE quota_script != '' OR extra LIKE '%"quota_custom_script"%' OR extra LIKE '%"quota_script_id"%'`)
-	c.try("UPDATE platform SET quota_source = 'manual' WHERE quota_source = '' AND manual_budgets NOT IN ('', '[]')")
-	c.try("UPDATE platform SET manual_budgets = '[]' WHERE quota_source = 'auto' AND manual_budgets NOT IN ('', '[]')")
-	if c.hasColumn("platform", "deleted_at") && c.hasColumn("platform", "name") { // 20260928-02
-		if err := dedupeNames(c); err != nil {
-			return err
-		}
-	}
-	c.try(`UPDATE "group" SET routing_mode = 'load_balance' WHERE routing_mode = 'least_latency'`) // 20260928-04
 	// 20260928-01
 	if err := c.exec(`CREATE TABLE IF NOT EXISTS platform_health_state (
 		platform_id INTEGER PRIMARY KEY, breaker_state TEXT NOT NULL DEFAULT 'closed',
@@ -203,6 +155,61 @@ func (d *DB) migratePlatform(c *mconn, moved []tableRows) error {
 			}
 		}
 	}
+	if err := d.repairPlatform(c); err != nil {
+		return err
+	}
+	backfillDedicatedModels(c) // 20261110-11
+	c.runOnce("20261110-12", func() error { return c.exec(`UPDATE "group" SET max_retries = 10`) })
+	return nil
+}
+
+// repairPlatform: the data steps of platform.db that run on every start; an imported backup can
+// bring rows of any older shape.
+func (d *DB) repairPlatform(c *mconn) error {
+	// 20260727-01
+	rewriteEndpoints(c, "kimi", func(eps []endpoint) (changed bool) {
+		for i, ep := range eps {
+			if ep.Protocol == "openai" && ep.CodingPlan && ep.ClientType == "codex_tui" {
+				eps[i].ClientType, changed = "claude_code", true
+			}
+		}
+		return
+	})
+	// 20260727-05
+	rewriteEndpoints(c, "glm", func(eps []endpoint) (changed bool) {
+		if !slices.ContainsFunc(eps, func(e endpoint) bool { return e.CodingPlan && e.Protocol == "openai" }) {
+			return false
+		}
+		for i, ep := range eps {
+			if ep.Protocol == "anthropic" && !ep.CodingPlan {
+				eps[i].CodingPlan, changed = true, true
+			}
+		}
+		return
+	})
+	reextractLastError(c) // 20260727-12
+	// 20260727-15 old CPA platforms; 20260727-14 and 20260727-16 are void
+	c.try(`DELETE FROM group_platform WHERE platform_id IN (SELECT id FROM platform WHERE platform_type LIKE '"cpa-%')`)
+	c.try(`DELETE FROM platform WHERE platform_type LIKE '"cpa-%'`)
+
+	rewriteExtra(c, "peak_hours", stripW2PeakCopies)                                                                // 20260729-01
+	rewriteExtra(c, `"time_models"`, func(root obj) bool { return renameKey(root, "time_models", "time_windows") }) // 20260829-01
+	rewriteExtra(c, `"peak_hours"`, func(root obj) bool { return renameKey(root, "peak_hours", "peak") })           // 20260829-02
+	listifyModels(c)                                                                                                // 20261102-01
+	rewriteExtra(c, `"time_windows"`, addSlotSwitches)                                                              // 20261110-13
+	rewriteExtra(c, "rate_limits", rateLimitsToRules)                                                               // 20261110-14
+	// 20260910-01
+	c.try(`DELETE FROM group_platform WHERE platform_id IN (SELECT id FROM platform WHERE platform_type IN ('"cli-proxy"', 'cli-proxy'))`)
+	c.try(`DELETE FROM platform WHERE platform_type IN ('"cli-proxy"', 'cli-proxy')`)
+	// 20260926-01
+	c.try(`UPDATE platform SET quota_source = 'auto'
+		WHERE quota_script != '' OR extra LIKE '%"quota_custom_script"%' OR extra LIKE '%"quota_script_id"%'`)
+	c.try("UPDATE platform SET quota_source = 'manual' WHERE quota_source = '' AND manual_budgets NOT IN ('', '[]')")
+	c.try("UPDATE platform SET manual_budgets = '[]' WHERE quota_source = 'auto' AND manual_budgets NOT IN ('', '[]')")
+	if err := dedupeNames(c); err != nil { // 20260928-02
+		return err
+	}
+	c.try(`UPDATE "group" SET routing_mode = 'load_balance' WHERE routing_mode = 'least_latency'`) // 20260928-04
 	cleanupDelistedPlatforms(c)
 	// 20261207-02
 	c.try(`DELETE FROM group_platform WHERE platform_id IN (SELECT id FROM platform WHERE platform_type IN ('claude_code', '"claude_code"'))`)

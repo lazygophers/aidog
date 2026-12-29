@@ -59,9 +59,6 @@ func (d *DB) migrateMain(c, logc *mconn) (moved movedData, err error) {
 		return
 	}
 	c.try("ALTER TABLE middleware_rule ADD COLUMN user_modified INTEGER NOT NULL DEFAULT 0") // 20261111-01
-	if err = seedBuiltinRules(c, nil); err != nil {                                          // 20260727-07
-		return
-	}
 	// 20260727-11
 	if err = c.exec(`CREATE TABLE IF NOT EXISTS mcp_server (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
 		transport TEXT NOT NULL DEFAULT 'stdio', command TEXT NOT NULL DEFAULT '', args_json TEXT NOT NULL DEFAULT '[]',
@@ -180,24 +177,14 @@ func (d *DB) migrateMain(c, logc *mconn) (moved movedData, err error) {
 			return
 		}
 	}
-	if err = c.exec("DELETE FROM setting WHERE scope IN ('mitm', 'cc_proxy_auth')"); err != nil {
-		return
-	}
 	// 20261102-02
 	if err = c.exec(`CREATE TABLE IF NOT EXISTS session_name_cache (client TEXT NOT NULL, session_id TEXT NOT NULL,
 		value TEXT NOT NULL DEFAULT '{}', updated_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (client, session_id))`); err != nil {
 		return
 	}
-	if err = c.exec("DELETE FROM session_name_cache WHERE updated_at < ?", time.Now().Unix()-30*24*3600); err != nil {
+	if err = d.repairMain(c); err != nil {
 		return
 	}
-
-	// Delisted platforms: built-in mirror rows only.
-	for _, code := range delistedPlatformCodes {
-		c.try("DELETE FROM platform_preset WHERE code = ? AND source = 'bundled'", code)
-		c.try("DELETE FROM model_entry WHERE platform_code = ? AND source = 'bundled'", code)
-	}
-	d.encryptColumns(c, "mcp_server", "env_json", "headers_json")
 	for _, r := range c.rows(`SELECT id FROM platform WHERE platform_type LIKE '"cpa-%'`) {
 		moved.cpaPids = append(moved.cpaPids, integer(r[0]))
 		c.try("DELETE FROM stats_agg_hourly WHERE platform_id = ?", r[0])
@@ -210,6 +197,26 @@ func (d *DB) migrateMain(c, logc *mconn) (moved movedData, err error) {
 	}
 	c.try("DROP TABLE IF EXISTS notification")
 	return
+}
+
+// repairMain: the data steps of aidog.db that run on every start.
+func (d *DB) repairMain(c *mconn) error {
+	if err := seedBuiltinRules(c, nil); err != nil { // 20260727-07
+		return err
+	}
+	if err := c.exec("DELETE FROM setting WHERE scope IN ('mitm', 'cc_proxy_auth')"); err != nil { // 20261206-04
+		return err
+	}
+	if err := c.exec("DELETE FROM session_name_cache WHERE updated_at < ?", time.Now().Unix()-30*24*3600); err != nil {
+		return err
+	}
+	// Delisted platforms: built-in mirror rows only.
+	for _, code := range delistedPlatformCodes {
+		c.try("DELETE FROM platform_preset WHERE code = ? AND source = 'bundled'", code)
+		c.try("DELETE FROM model_entry WHERE platform_code = ? AND source = 'bundled'", code)
+	}
+	d.encryptColumns(c, "mcp_server", "env_json", "headers_json")
+	return nil
 }
 
 // encryptColumns (re)writes plaintext secrets as enc1:; a failed row stays plaintext and is
