@@ -53,31 +53,65 @@ func (d *DB) migratePlatform(c *mconn, moved []tableRows) error {
 		return err
 	}
 
+	if err := migrateConfigTables(c); err != nil {
+		return err
+	}
+	c.try("DROP TABLE IF EXISTS cli_proxy_provider")
+	// 20260928-01
+	if err := c.exec(`CREATE TABLE IF NOT EXISTS platform_health_state (
+		platform_id INTEGER PRIMARY KEY, breaker_state TEXT NOT NULL DEFAULT 'closed',
+		breaker_until_ms INTEGER NOT NULL DEFAULT 0, quota_cooldown_until_ms INTEGER NOT NULL DEFAULT 0,
+		auth_cooldown_until_ms INTEGER NOT NULL DEFAULT 0, balance_cooldown_until_ms INTEGER NOT NULL DEFAULT 0,
+		last_connect_fail_ms INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)`); err != nil {
+		return err
+	}
+	for _, col := range []string{
+		"balance_cooldown_until_ms",             // 20261004-01
+		"breaker_fails", "breaker_last_fail_ms", // 20261110-14
+		"quota_verdict_until_ms", // 20261105-02
+	} {
+		c.try("ALTER TABLE platform_health_state ADD COLUMN " + col + " INTEGER NOT NULL DEFAULT 0")
+	}
+	// 20261116-01
+	if err := c.exec(`CREATE TABLE IF NOT EXISTS quota_window_usage (
+		platform_id INTEGER NOT NULL, window_key TEXT NOT NULL, window_start_at INTEGER NOT NULL DEFAULT 0,
+		consumed REAL NOT NULL DEFAULT 0, PRIMARY KEY (platform_id, window_key))`); err != nil {
+		return err
+	}
+
+	// Rows moved out of aidog.db, ids kept; a replay skips rows already copied.
+	for _, t := range moved {
+		for i := len(t.cols) - 1; i >= 0; i-- { // auto_group, already dropped here
+			if !c.hasColumn(t.table, t.cols[i]) {
+				t.cols = slices.Delete(t.cols, i, i+1)
+				for j := range t.rows {
+					t.rows[j] = slices.Delete(t.rows[j], i, i+1)
+				}
+			}
+		}
+		q := "INSERT OR IGNORE INTO " + t.table + " (" + strings.Join(t.cols, ", ") + ") VALUES (?" + strings.Repeat(",?", len(t.cols)-1) + ")"
+		for _, r := range t.rows {
+			if err := c.exec(q, r...); err != nil {
+				return err
+			}
+		}
+	}
+	if err := d.repairPlatform(c); err != nil {
+		return err
+	}
+	if err := backfillDedicatedModels(c); err != nil { // 20261110-11
+		return err
+	}
+	return c.runOnce("20261110-12", func() error { return c.exec(`UPDATE "group" SET max_retries = 10`) })
+}
+
+// migrateConfigTables brings platform, "group" and group_platform to their last columns, in
+// whichever file they are.
+func migrateConfigTables(c *mconn) error {
 	c.try("ALTER TABLE platform ADD COLUMN auto_group INTEGER NOT NULL DEFAULT 1") // 20260727-02
 	// 20260727-03 (drop group.path), 20260727-04 (split group_key from name)
-	for _, m := range []struct {
-		run                bool
-		key, fill, uniques string
-	}{
-		{c.hasColumn("group", "path"), "", "", "UNIQUE(name)"},
-		{false, "group_key TEXT NOT NULL DEFAULT '', ", "group_key, ", "UNIQUE(name), UNIQUE(group_key)"},
-	} {
-		if m.key != "" {
-			m.run = !c.hasColumn("group", "group_key")
-		}
-		if !m.run {
-			continue
-		}
-		const kept = "routing_mode, auto_from_platform, source_protocol, model_mappings, request_timeout_secs, " +
-			"connect_timeout_secs, created_at, updated_at, deleted_at, sort_order, max_retries"
-		from := "id, name, "
-		if m.fill != "" {
-			from += "name, "
-		}
-		if err := c.exec(`CREATE TABLE IF NOT EXISTS "group_new" (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT '', ` +
-			m.key + groupBase + m.uniques + `);
-			INSERT INTO "group_new" (id, name, ` + m.fill + kept + ") SELECT " + from + kept + ` FROM "group";
-			DROP TABLE "group"; ALTER TABLE "group_new" RENAME TO "group";`); err != nil {
+	if c.hasColumn("group", "path") || !c.hasColumn("group", "group_key") {
+		if err := c.tx(func() error { return rebuildGroups(c) }); err != nil {
 			return err
 		}
 	}
@@ -116,51 +150,48 @@ func (d *DB) migratePlatform(c *mconn, moved []tableRows) error {
 	c.try("ALTER TABLE platform ADD COLUMN last_error TEXT NOT NULL DEFAULT ''")             // 20260727-10
 	c.try("ALTER TABLE platform ADD COLUMN last_error_at INTEGER NOT NULL DEFAULT 0")
 	c.try(`ALTER TABLE "group" ADD COLUMN env_vars TEXT NOT NULL DEFAULT '[]'`) // 20260727-11
-	c.runOnce("20261116-01-clear-group-env-vars", func() error {
+	if err := c.runOnce("20261116-01-clear-group-env-vars", func() error {
 		return c.exec(`UPDATE "group" SET env_vars = '[]' WHERE env_vars != '[]'`)
-	})
+	}); err != nil {
+		return err
+	}
 	c.try(`ALTER TABLE "group" ADD COLUMN extra TEXT NOT NULL DEFAULT ''`)         // 20260727-13
 	c.try("ALTER TABLE platform ADD COLUMN quota_script TEXT NOT NULL DEFAULT ''") // 20260901-01
-	c.try("DROP TABLE IF EXISTS cli_proxy_provider")
 	c.try("ALTER TABLE platform ADD COLUMN rate_limit TEXT NOT NULL DEFAULT ''")   // 20260916-01
 	c.try("ALTER TABLE platform ADD COLUMN quota_source TEXT NOT NULL DEFAULT ''") // 20260926-01
-	// 20260928-01
-	if err := c.exec(`CREATE TABLE IF NOT EXISTS platform_health_state (
-		platform_id INTEGER PRIMARY KEY, breaker_state TEXT NOT NULL DEFAULT 'closed',
-		breaker_until_ms INTEGER NOT NULL DEFAULT 0, quota_cooldown_until_ms INTEGER NOT NULL DEFAULT 0,
-		auth_cooldown_until_ms INTEGER NOT NULL DEFAULT 0, balance_cooldown_until_ms INTEGER NOT NULL DEFAULT 0,
-		last_connect_fail_ms INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)`); err != nil {
-		return err
-	}
-	for _, col := range []string{
-		"balance_cooldown_until_ms",             // 20261004-01
-		"breaker_fails", "breaker_last_fail_ms", // 20261110-14
-		"quota_verdict_until_ms", // 20261105-02
-	} {
-		c.try("ALTER TABLE platform_health_state ADD COLUMN " + col + " INTEGER NOT NULL DEFAULT 0")
-	}
-	// 20261116-01
-	if err := c.exec(`CREATE TABLE IF NOT EXISTS quota_window_usage (
-		platform_id INTEGER NOT NULL, window_key TEXT NOT NULL, window_start_at INTEGER NOT NULL DEFAULT 0,
-		consumed REAL NOT NULL DEFAULT 0, PRIMARY KEY (platform_id, window_key))`); err != nil {
-		return err
-	}
+	return nil
+}
 
-	// Rows moved out of aidog.db, ids kept; a replay skips rows already copied.
-	for _, t := range moved {
-		q := "INSERT OR IGNORE INTO " + t.table + " (" + strings.Join(t.cols, ", ") + ") VALUES (?" + strings.Repeat(",?", len(t.cols)-1) + ")"
-		for _, r := range t.rows {
-			if err := c.exec(q, r...); err != nil {
+// rebuildGroups makes name and group_key the unique columns. Before 0.1.2 only path was unique, so
+// a deleted group can share its name with a later one: the first live group keeps the name.
+func rebuildGroups(c *mconn) error {
+	_, rows, err := c.query(`SELECT id, name FROM "group" ORDER BY deleted_at != 0, id`)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, r := range rows {
+		name := text(r[1])
+		for seen[name] {
+			name = text(r[1]) + "-" + randomHex(4)
+		}
+		seen[name] = true
+		if name != text(r[1]) {
+			if err := c.exec(`UPDATE "group" SET name = ? WHERE id = ?`, name, r[0]); err != nil {
 				return err
 			}
 		}
 	}
-	if err := d.repairPlatform(c); err != nil {
-		return err
+	key := "name"
+	if c.hasColumn("group", "group_key") {
+		key = "group_key"
 	}
-	backfillDedicatedModels(c) // 20261110-11
-	c.runOnce("20261110-12", func() error { return c.exec(`UPDATE "group" SET max_retries = 10`) })
-	return nil
+	const kept = "routing_mode, auto_from_platform, source_protocol, model_mappings, request_timeout_secs, " +
+		"connect_timeout_secs, created_at, updated_at, deleted_at, sort_order, max_retries"
+	return c.exec(`CREATE TABLE "group_new" (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT '',
+		group_key TEXT NOT NULL DEFAULT '', ` + groupBase + ` UNIQUE(name), UNIQUE(group_key));
+		INSERT INTO "group_new" (id, name, group_key, ` + kept + ") SELECT id, name, " + key + ", " + kept + ` FROM "group";
+		DROP TABLE "group"; ALTER TABLE "group_new" RENAME TO "group";`)
 }
 
 // repairPlatform: the data steps of platform.db that run on every start; an imported backup can
@@ -392,8 +423,8 @@ func listifyModels(c *mconn) {
 }
 
 // backfillDedicatedModels gives existing time rules the platform's embedding / rerank models, once.
-func backfillDedicatedModels(c *mconn) {
-	c.runOnce("20261110-11", func() error {
+func backfillDedicatedModels(c *mconn) error {
+	return c.runOnce("20261110-11", func() error {
 		for _, r := range c.rows("SELECT id, models, extra FROM platform") {
 			defaults, ok1 := parseJSON(text(r[1]))
 			root, ok2 := parseObject(text(r[2]))
@@ -609,8 +640,8 @@ func readProxyClientLegacy(c *mconn) (legacy *bool, ok bool) {
 
 const proxyClientSQL = "SELECT value FROM setting WHERE scope='proxy' AND key='proxy_client' AND deleted_at = 0"
 
-func migrateProxyClientPlatform(c *mconn, legacy *bool) {
-	c.runOnceTx("20261114-01", func() error {
+func migrateProxyClientPlatform(c *mconn, legacy *bool) error {
+	return c.runOnce("20261114-01", func() error {
 		if legacy == nil {
 			return nil
 		}
@@ -635,8 +666,8 @@ func migrateProxyClientPlatform(c *mconn, legacy *bool) {
 	})
 }
 
-func migrateProxyClientMain(c *mconn) {
-	c.runOnceTx("20261114-01", func() error {
+func migrateProxyClientMain(c *mconn) error {
+	return c.runOnce("20261114-01", func() error {
 		_, rows, err := c.query(proxyClientSQL)
 		if err != nil || len(rows) == 0 {
 			return err

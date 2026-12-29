@@ -93,7 +93,9 @@ func migrateLog(c *mconn, cpaPids []int64, notifications [][]any) error {
 	c.try("DROP INDEX IF EXISTS idx_proxy_log_status")
 	c.try("DROP INDEX IF EXISTS idx_proxy_log_platform_id")
 	c.try("DROP INDEX IF EXISTS idx_proxy_log_group_key")
-	c.runOnce("20260727-14-analyze", func() error { return c.exec("ANALYZE proxy_log") })
+	if err := c.runOnce("20260727-14-analyze", func() error { return c.exec("ANALYZE proxy_log") }); err != nil {
+		return err
+	}
 	// 20260727-15
 	c.try("DROP INDEX IF EXISTS idx_stats_agg_model")
 	c.try("DROP INDEX IF EXISTS idx_stats_agg_group")
@@ -105,10 +107,12 @@ func migrateLog(c *mconn, cpaPids []int64, notifications [][]any) error {
 	}
 	// 20260824-01
 	c.ensureColumn("proxy_log", "done", "INTEGER NOT NULL DEFAULT 0")
-	c.runOnce("20260824-01-done-backfill", func() error {
+	if err := c.runOnce("20260824-01-done-backfill", func() error {
 		return c.each("UPDATE proxy_log SET done = 1 WHERE status_code != 0 AND response_body != '[stream]' AND done = 0",
 			"UPDATE proxy_log SET done = 1, response_body = '' WHERE response_body = '[stream]'")
-	})
+	}); err != nil {
+		return err
+	}
 	// 20260827-01
 	c.ensureColumn("proxy_log", "field_trace", "TEXT NOT NULL DEFAULT ''")
 	// 20260727-19
@@ -133,13 +137,17 @@ func migrateLog(c *mconn, cpaPids []int64, notifications [][]any) error {
 	c.ensureColumn("proxy_log", "session_key", str)  // 20261107-01
 	c.try("CREATE INDEX IF NOT EXISTS idx_proxy_log_session_created ON proxy_log(session_key, created_at) WHERE deleted_at = 0")
 	// 20261109-01
-	c.runOnce("20261109-01-purge", func() error {
+	if err := c.runOnce("20261109-01-purge", func() error {
 		return c.exec("DELETE FROM proxy_log WHERE source_protocol = 'http-connect' AND platform_id = 0")
-	})
+	}); err != nil {
+		return err
+	}
 	// 20261207-01
-	c.runOnce("20261207-01-purge-cc", func() error {
+	if err := c.runOnce("20261207-01-purge-cc", func() error {
 		return c.exec("DELETE FROM proxy_log WHERE source_protocol IN ('claude_code', 'http-connect') OR target_protocol = 'claude_code'")
-	})
+	}); err != nil {
+		return err
+	}
 	c.ensureColumn("proxy_log", "up_bytes", num) // 20261109-02
 	c.ensureColumn("proxy_log", "down_bytes", num)
 	c.ensureColumn("proxy_log", "request_class", str) // 20261110-01

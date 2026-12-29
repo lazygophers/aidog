@@ -16,7 +16,7 @@
 
 1. 表定义只在 `internal/db/ent/<库>/schema/schema.go`。加一列 = 加一行字段，再跑 `go generate ./internal/db/ent`，生成的代码一并提交，不手改。
 2. 新列必须有默认值或可为空；启动时自动补缺少的表、列、索引。改类型、删列、改名会让启动报错，须另写升级步骤。
-3. `internal/db/migrate*.go` 只服务旧结构，不再增加步骤。背景见 `docs/adr/0019-ent-schemas.md`。
+3. `internal/db/migrate*.go` 只升级 0.1.0 到 0.1.22 的旧结构，新结构的改动不写在这里。改动它时跑 `TestMigrateReleasedVersions`（`testdata/released-schemas/` 每个已发布版本一份表结构）。背景见 `docs/adr/0019-ent-schemas.md`。
 
 ## ent 的易错处
 

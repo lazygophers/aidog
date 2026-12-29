@@ -3,7 +3,6 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -175,56 +174,20 @@ func TestMigrateFrozenSampleKeepsData(t *testing.T) {
 	}
 }
 
-func TestMigrateRefusesOlderThanFrozen(t *testing.T) {
-	for db, id := range map[string]string{"aidog.db": "20261114-01", "log.db": "20261207-01-purge-cc", "platform.db": "20261110-12"} {
-		t.Run(db, func(t *testing.T) {
-			dir := sampleDir(t, "default")
-			d := openAll(t, dir)
-			_, err := handles(d)[db].Exec("DELETE FROM migration_done WHERE id=?", id)
-			must(t, err)
-			err = d.Migrate()
-			if !errors.Is(err, ErrNeedsFrozenVersion) || !strings.Contains(err.Error(), "github.com/lazygophers/aidog/releases") {
-				t.Fatalf("Migrate = %v, want ErrNeedsFrozenVersion with download address", err)
-			}
-			if got := query(t, d.Main.Write, "SELECT count(*) FROM migration_done WHERE id LIKE 'go-%'")[0]; got != "0" {
-				t.Error("first start marker written by a refused start")
-			}
-			if _, err := os.Stat(filepath.Join(dir, backupDirName)); err == nil {
-				t.Error("backup written by a refused start")
-			}
-		})
-	}
-}
-
-// A corrupt proxy_client setting stops 0.1.22 from recording 20261114-01; that data still
+// A corrupt proxy_client setting stopped 0.1.22 from recording 20261114-01; that data still
 // starts and the setting is left alone.
 func TestMigrateCorruptProxyClient(t *testing.T) {
 	const bad = "{not json"
-	for name, extra := range map[string]string{"starts": "", "other record missing": "20261110-12"} {
-		t.Run(name, func(t *testing.T) {
-			dir := sampleDir(t, "default")
-			d := openAll(t, dir)
-			_, err := d.Main.Write.Exec("INSERT OR REPLACE INTO setting (scope, key, value) VALUES ('proxy', 'proxy_client', ?)", bad)
-			must(t, err)
-			for db, id := range map[string]string{"aidog.db": "20261114-01", "platform.db": "20261114-01"} {
-				_, err = handles(d)[db].Exec("DELETE FROM migration_done WHERE id=?", id)
-				must(t, err)
-			}
-			if extra != "" {
-				_, err = d.Platform.Write.Exec("DELETE FROM migration_done WHERE id=?", extra)
-				must(t, err)
-				if err := d.Migrate(); !errors.Is(err, ErrNeedsFrozenVersion) || !strings.Contains(err.Error(), extra) {
-					t.Fatalf("Migrate = %v, want ErrNeedsFrozenVersion for %s", err, extra)
-				}
-				return
-			}
-			if err := d.Migrate(); err != nil {
-				t.Fatalf("Migrate with corrupt proxy_client = %v, want nil", err)
-			}
-			if got := query(t, d.Main.Write, "SELECT value FROM setting WHERE scope='proxy' AND key='proxy_client'")[0]; got != bad {
-				t.Errorf("setting = %q, want %q", got, bad)
-			}
-		})
+	d := openAll(t, sampleDir(t, "default"))
+	_, err := d.Main.Write.Exec("INSERT OR REPLACE INTO setting (scope, key, value) VALUES ('proxy', 'proxy_client', ?)", bad)
+	must(t, err)
+	for _, db := range []string{"aidog.db", "platform.db"} {
+		_, err = handles(d)[db].Exec("DELETE FROM migration_done WHERE id='20261114-01'")
+		must(t, err)
+	}
+	must(t, d.Migrate())
+	if got := query(t, d.Main.Write, "SELECT value FROM setting WHERE scope='proxy' AND key='proxy_client'")[0]; got != bad {
+		t.Errorf("setting = %q, want %q", got, bad)
 	}
 }
 
@@ -394,6 +357,29 @@ func TestEncryptsPlaintextDatabase(t *testing.T) {
 		t.Error("still plaintext")
 	}
 	assertNoLeftovers(t, dir)
+}
+
+// Rowid gaps that deleted rows, dropped tables and repeated ANALYZE leave behind.
+func TestEncryptsPlaintextWithGaps(t *testing.T) {
+	const c = "CREATE TABLE c(id INTEGER PRIMARY KEY AUTOINCREMENT, x);"
+	for name, s := range map[string]string{
+		"dropped table": "CREATE TABLE z(id INTEGER PRIMARY KEY AUTOINCREMENT, x); INSERT INTO z(x) VALUES (1);" + c + "INSERT INTO c(x) VALUES (1); DROP TABLE z",
+		"statistics": c + `CREATE INDEX ic ON c(x); CREATE TABLE z(id INTEGER PRIMARY KEY, x); CREATE INDEX iz ON z(x);
+			INSERT INTO z(x) VALUES (1); INSERT INTO c(x) VALUES (1), (2); ANALYZE z; ANALYZE c; DROP TABLE z`,
+		"text key": "CREATE TABLE c(id TEXT PRIMARY KEY, x); INSERT INTO c VALUES ('1', 1), ('2', 2), ('3', 3); DELETE FROM c WHERE id = '2'",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := env(t)
+			plain := sql.OpenDB(connector{drv: newDriver(), path: filepath.Join(dir, "aidog.db")})
+			_, err := plain.Exec(s)
+			must(t, err)
+			want := query(t, plain, "SELECT * FROM c")
+			must(t, plain.Close())
+			if got := query(t, openAll(t, dir).Main.Write, "SELECT * FROM c"); !slices.Equal(got, want) {
+				t.Errorf("rows %q, want %q", got, want)
+			}
+		})
+	}
 }
 
 func assertNoLeftovers(t *testing.T, dir string) {

@@ -96,7 +96,7 @@
 
 ### 数据库表结构（ADR 0019）
 - 表由 ent 定义：`internal/db/ent/<库>/schema/schema.go` 是唯一来源，改后跑 `go generate ./internal/db/ent` 并提交生成代码。启动时自动补缺少的表 / 列 / 索引，其余差异启动报错（`internal/db/schema.go::createSchema`）。
-- 旧库首次启动时复制到新文件、逐行核对后替换（`internal/db/rebuild.go`），旧文件留在 `~/.aidog/backup-before-ent-<时间>/`；`internal/db/migrate*.go` 只服务旧结构，不再增加步骤。
+- 旧库首次启动时复制到新文件、逐行核对后替换（`internal/db/rebuild.go`），旧文件留在 `~/.aidog/backup-before-ent-<时间>/`；`internal/db/migrate*.go` 只升级 0.1.0 到 0.1.22 的旧结构，新结构的改动不写在这里。
 - 用法与易错处见 `.claude/rules/db-pool-routing.md`。
 
 ### Local API

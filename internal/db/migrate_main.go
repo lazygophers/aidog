@@ -74,14 +74,26 @@ func (d *DB) migrateMain(c, logc *mconn) (moved movedData, err error) {
 	}
 	// 20260727-13: 0.1.22 names the table "settings", so it never ran there. Run it once on the
 	// real table; a value the user has saved since under the new key wins.
-	c.runOnce("20260727-13", func() error {
+	if err = c.runOnce("20260727-13", func() error {
 		return c.exec("UPDATE OR IGNORE setting SET key = 'coding_tools_settings' WHERE scope = 'global' AND key = 'cc_codex_settings'")
-	})
+	}); err != nil {
+		return
+	}
 	c.try("DROP INDEX IF EXISTS idx_model_price_name") // 20260727-14, 20260727-15
-	if err = c.exec(statsAggSQL); err != nil {         // 20260727-16
+	if c.tableExists("group") {                        // before 0.1.9 these tables were in aidog.db
+		if err = migrateConfigTables(c); err != nil {
+			return
+		}
+	}
+	if err = c.exec(statsAggSQL); err != nil { // 20260727-16
 		return
 	}
 	if c.tableExists("proxy_log") {
+		if !c.hasColumn("proxy_log", "group_key") {
+			if err = c.exec("ALTER TABLE proxy_log RENAME COLUMN group_name TO group_key"); err != nil {
+				return
+			}
+		}
 		if err = backfillStats(c); err != nil {
 			return
 		}
@@ -96,8 +108,9 @@ func (d *DB) migrateMain(c, logc *mconn) (moved movedData, err error) {
 	if err = rebuildStatsAgg(c, "request_class", "client, req_model, "); err != nil { // 20261110-02
 		return
 	}
-	if c.tableExists("middleware_rule") && !c.hasColumn("middleware_rule", "conditions") { // 20260824-02
-		if err = translateMiddlewareRules(c); err != nil {
+	// 20260824-02. 0.1.22 stops in the middle of this step on such data: the old columns tell whether it is done.
+	if c.hasColumn("middleware_rule", "rule_type") {
+		if err = c.tx(func() error { return translateMiddlewareRules(c) }); err != nil {
 			return
 		}
 	}
@@ -293,14 +306,12 @@ func rebuildStatsAgg(c *mconn, column, extra string) error {
 
 // translateMiddlewareRules: 20260824-02, the eight legacy rule types become the unified model.
 func translateMiddlewareRules(c *mconn) error {
-	if err := c.exec(`ALTER TABLE middleware_rule ADD COLUMN conditions TEXT NOT NULL DEFAULT '';
-		ALTER TABLE middleware_rule ADD COLUMN actions TEXT NOT NULL DEFAULT '[]';
-		ALTER TABLE middleware_rule ADD COLUMN applies_to TEXT NOT NULL DEFAULT '{}';
-		ALTER TABLE middleware_rule ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;`); err != nil {
-		return err
+	for _, col := range [][2]string{{"conditions", "''"}, {"actions", "'[]'"}, {"applies_to", "'{}'"}} {
+		c.ensureColumn("middleware_rule", col[0], "TEXT NOT NULL DEFAULT "+col[1])
 	}
-	// Already added by 20261111-01 above; adding it again would abort the start.
-	c.ensureColumn("middleware_rule", "user_modified", "INTEGER NOT NULL DEFAULT 0")
+	for _, col := range []string{"failed", "user_modified"} {
+		c.ensureColumn("middleware_rule", col, "INTEGER NOT NULL DEFAULT 0")
+	}
 	_, rows, err := c.query("SELECT id, rule_type, scope, scope_ref, match_type, pattern, action, config FROM middleware_rule")
 	if err != nil {
 		return err

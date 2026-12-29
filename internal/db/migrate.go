@@ -23,23 +23,13 @@ import (
 	"github.com/lazygophers/aidog/internal/db/ent/maindb/setting"
 )
 
-// ErrNeedsFrozenVersion: the data was written by a version older than 0.1.22.
-var ErrNeedsFrozenVersion = errors.New("数据来自更早的版本，请先安装 AiDog v0.1.22 并启动一次，再升级本版本。下载地址: https://github.com/lazygophers/aidog/releases")
-
 const (
 	backupDirName = "backup-before-go"
 	goMarker      = "go-first-start"
 )
 
-// frozenRecords are the migration_done rows every database started by frozen v0.1.22 holds.
-var frozenRecords = map[string][]string{
-	"aidog.db":    {"20261114-01"},
-	"log.db":      {"20261109-01-purge", "20260727-14-analyze", "20260824-01-done-backfill", "20261207-01-purge-cc", "20261114-01-move"},
-	"platform.db": {"20261116-01-clear-group-env-vars", "20261110-11", "20261110-12", "20261114-01"},
-}
-
-// migrateLegacy brings files without the ent schemas to their last shape. It refuses data older
-// than 0.1.22, and backs up before the first Go start touches existing data.
+// migrateLegacy brings the files of any released version to their last shape, and backs up before
+// the first Go start touches existing data.
 func (d *DB) migrateLegacy() error {
 	var conns []*mconn
 	defer func() {
@@ -74,8 +64,12 @@ func (d *DB) migrateLegacy() error {
 	}
 	// 20261114-01 spans two databases: platform rows first, then the main setting.
 	if legacy, ok := readProxyClientLegacy(main); ok {
-		migrateProxyClientPlatform(plat, legacy)
-		migrateProxyClientMain(main)
+		if err := migrateProxyClientPlatform(plat, legacy); err != nil {
+			return fmt.Errorf("platform.db: %w", err)
+		}
+		if err := migrateProxyClientMain(main); err != nil {
+			return fmt.Errorf("aidog.db: %w", err)
+		}
 	}
 	// Drop the tables that moved to platform.db only after the copy succeeded.
 	for _, t := range []string{"platform", `"group"`, "group_platform", "cli_proxy_provider"} {
@@ -104,21 +98,10 @@ const redactionSchema = `CREATE TABLE IF NOT EXISTS redaction_mapping (
 	rule_id INTEGER NOT NULL, month TEXT NOT NULL, rule_name TEXT NOT NULL,
 	hits INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(rule_id, month));`
 
-// firstStart runs until the first-start marker exists: version check, backup, marker.
+// firstStart runs until the first-start marker exists: backup, marker.
 func (d *DB) firstStart(main, logc, plat, client *mconn) error {
 	const anyTable = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT IN ('migration_done', 'sqlite_sequence')"
 	if main.has(anyTable) || logc.has(anyTable) || plat.has(anyTable) || client.has(anyTable) {
-		for _, f := range []struct {
-			name string
-			c    *mconn
-		}{{"aidog.db", main}, {"log.db", logc}, {"platform.db", plat}} {
-			for _, id := range frozenRecords[f.name] {
-				// A corrupt proxy_client setting is why 0.1.22 never records 20261114-01.
-				if !f.c.done(id) && !(id == "20261114-01" && corruptProxyClient(main)) {
-					return fmt.Errorf("%w（%s 缺少记录 %s）", ErrNeedsFrozenVersion, f.name, id)
-				}
-			}
-		}
 		dir := filepath.Join(d.dir, backupDirName)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
@@ -133,15 +116,6 @@ func (d *DB) firstStart(main, logc, plat, client *mconn) error {
 		return err
 	}
 	return main.exec("INSERT OR IGNORE INTO migration_done (id) VALUES (?)", goMarker)
-}
-
-func corruptProxyClient(main *mconn) bool {
-	rows := main.rows(proxyClientSQL)
-	if len(rows) == 0 {
-		return false
-	}
-	_, ok := parseJSON(text(rows[0][0]))
-	return !ok
 }
 
 // backupDB writes a consistent copy with the same key and cipher parameters; an existing
@@ -290,35 +264,25 @@ func (m *mconn) tx(f func() error) error {
 	return err
 }
 
-// runOnce writes the marker only after f succeeded; a failure retries on the next start.
-func (m *mconn) runOnce(id string, f func() error) {
-	if m.exec("CREATE TABLE IF NOT EXISTS migration_done (id TEXT PRIMARY KEY)") != nil || m.done(id) {
-		return
+// runOnce runs f and writes its marker in one transaction, unless the marker exists. An error must
+// stop the upgrade: the steps do not run again once the files are rebuilt.
+func (m *mconn) runOnce(id string, f func() error) error {
+	if err := m.exec("CREATE TABLE IF NOT EXISTS migration_done (id TEXT PRIMARY KEY)"); err != nil {
+		return err
 	}
-	if err := f(); err != nil {
-		slog.Warn("one-time migration failed, retrying next start", "id", id, "error", err)
-		return
-	}
-	m.try("INSERT OR IGNORE INTO migration_done (id) VALUES (?)", id)
-}
-
-// runOnceTx is runOnce with the check, f and the marker in one transaction.
-func (m *mconn) runOnceTx(id string, f func() error) {
-	if m.exec("CREATE TABLE IF NOT EXISTS migration_done (id TEXT PRIMARY KEY)") != nil {
-		return
+	if m.done(id) {
+		return nil
 	}
 	err := m.tx(func() error {
-		if m.done(id) {
-			return nil
-		}
 		if err := f(); err != nil {
 			return err
 		}
 		return m.exec("INSERT INTO migration_done (id) VALUES (?)", id)
 	})
 	if err != nil {
-		slog.Warn("one-time migration failed, retrying next start", "id", id, "error", err)
+		return fmt.Errorf("migration %s: %w", id, err)
 	}
+	return nil
 }
 
 func text(v any) string {

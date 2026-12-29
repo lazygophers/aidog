@@ -142,8 +142,13 @@ func sameValue(a, b any) bool {
 	return a == b
 }
 
-// orderBy picks a column list that walks the table in a stable order, rowid first.
+// orderBy picks a column list that walks the table in a stable order, rowid first. SQLite's own
+// tables are compared by content: a dropped table leaves gaps in their rowids that a copy closes.
 func orderBy(d *sql.DB, table string) (sel, order string, err error) {
+	if strings.HasPrefix(table, "sqlite_") {
+		cols, err := names(d, columnsSQL, table)
+		return "*", strings.Join(cols, ", "), err
+	}
 	var withoutRowid bool
 	if err = d.QueryRow("SELECT wr FROM pragma_table_list WHERE schema = 'main' AND name = ?", table).Scan(&withoutRowid); err != nil {
 		return
