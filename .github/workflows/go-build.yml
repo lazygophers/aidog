@@ -26,6 +26,7 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
+          release: false # the preinstalled C:\msys64, where third_party/go-sqlite3 looks for OpenSSL
           update: true
           install: mingw-w64-x86_64-gcc mingw-w64-x86_64-openssl
       - name: Windows PATH (mingw64 gcc first)
