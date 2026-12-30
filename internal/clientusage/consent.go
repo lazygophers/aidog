@@ -94,7 +94,10 @@ func SaveConsent(d *db.DB, c Consent) error {
 	if c.Enabled == nil {
 		c.Enabled = map[string]bool{}
 	}
-	if err := saveSetting(d, "client_usage_consent", c); err != nil {
+	scanning.Lock() // wait for the file being read: once this returns, a client switched off is not read
+	err := saveSetting(d, "client_usage_consent", c)
+	scanning.Unlock()
+	if err != nil {
 		return err
 	}
 	var newly []string

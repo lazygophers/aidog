@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"unicode"
@@ -262,6 +263,32 @@ func nameSessionID(path string) string {
 	return id
 }
 
+// codexModel is the model of the last turn_context before offset, searched from the end.
+func codexModel(f io.ReaderAt, offset int64) (string, error) {
+	for size := int64(64 << 10); ; size *= 4 {
+		start := max(offset-size, 0)
+		buf := make([]byte, offset-start)
+		if _, err := f.ReadAt(buf, start); err != nil && err != io.EOF {
+			return "", err
+		}
+		lines := bytes.Split(buf, []byte("\n"))
+		if start > 0 {
+			lines = lines[1:] // the first one may be cut
+		}
+		for _, line := range slices.Backward(lines) {
+			if !bytes.Contains(line, []byte("turn_context")) {
+				continue
+			}
+			if v, ok := parseJSON(line); ok && str(v, "type") == "turn_context" {
+				return str(v, "payload", "model"), nil
+			}
+		}
+		if start == 0 {
+			return "", nil
+		}
+	}
+}
+
 func scanCodex(path string, offset int64, lastSig, root string) (scan, error) {
 	f, s, err := open(path, offset)
 	if err != nil {
@@ -275,6 +302,11 @@ func scanCodex(path string, offset int64, lastSig, root string) (scan, error) {
 	}
 	var events []event
 	model, forkedFrom := "", ""
+	if offset > 0 && s.size > offset {
+		if model, err = codexModel(f, offset); err != nil {
+			return s, err
+		}
+	}
 	if err := s.lines(f, func(v any, pos int64) {
 		switch str(v, "type") {
 		case "session_meta":

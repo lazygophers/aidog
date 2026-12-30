@@ -3,6 +3,7 @@ package clientusage
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"sync"
@@ -106,12 +107,42 @@ var scanning sync.Mutex
 // scanFile reads one file from where its progress left it, stores the calls and moves the progress;
 // a shrunk or rewritten file is read again from the start.
 func scanFile(d *db.DB, code, path, root string) (int64, error) {
+	scanning.Lock()
+	defer scanning.Unlock()
+	if !LoadConsent(d).Enabled[code] { // may have been switched off while waiting
+		return 0, nil
+	}
+	return scanLocked(d, code, path, root)
+}
+
+// syncFile makes the rows of one file equal to the disk: a deleted file is dropped, any other one is
+// read. With seen, a file still equal to that progress is left alone. gone means it was dropped.
+func syncFile(d *db.DB, code, path, root string, seen *progress) (n int64, gone bool, err error) {
+	scanning.Lock()
+	defer scanning.Unlock()
+	if !LoadConsent(d).Enabled[code] {
+		return 0, false, nil
+	}
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = deleteFile(d, code, path)
+		return 0, err == nil, err
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if seen != nil && info.Size() == seen.size && info.ModTime().UnixMilli() == seen.mtime {
+		return 0, false, nil
+	}
+	n, err = scanLocked(d, code, path, root)
+	return n, false, err
+}
+
+func scanLocked(d *db.DB, code, path, root string) (int64, error) {
 	a, ok := adapters[code]
 	if !ok {
 		return 0, fmt.Errorf("unknown client: %s", code)
 	}
-	scanning.Lock()
-	defer scanning.Unlock()
 	rows, err := listProgress(d, code, clientfileprogress.Path(path))
 	if err != nil {
 		return 0, err
@@ -120,21 +151,21 @@ func scanFile(d *db.DB, code, path, root string) (int64, error) {
 	if len(rows) > 0 {
 		prog = &rows[0]
 	}
+	reset := false // the old rows go only once the file has been read
 	if prog != nil {
-		info, statErr := os.Stat(path)
-		var reset bool
+		info, err := os.Stat(path)
+		if err != nil {
+			return 0, fmt.Errorf("scan %s: %s", path, ioError(err))
+		}
 		if a.scan == nil {
-			if statErr == nil && prog.size == info.Size() && prog.mtime == info.ModTime().UnixMilli() {
+			if prog.size == info.Size() && prog.mtime == info.ModTime().UnixMilli() {
 				return 0, nil
 			}
 			reset = true
 		} else {
-			reset = statErr == nil && (info.Size() < prog.offset || info.ModTime().UnixMilli() < prog.mtime)
+			reset = info.Size() < prog.offset || info.ModTime().UnixMilli() < prog.mtime
 		}
 		if reset {
-			if err := deleteFile(d, code, path); err != nil {
-				return 0, err
-			}
 			prog = nil
 		}
 	}
@@ -165,10 +196,7 @@ func scanFile(d *db.DB, code, path, root string) (int64, error) {
 		var err error
 		s, err = a.scan(path, from.offset, from.lastID, root)
 		if errors.Is(err, errTruncated) {
-			if err := deleteFile(d, code, path); err != nil {
-				return 0, err
-			}
-			from.session = ""
+			reset, from = true, progress{}
 			s, err = a.scan(path, 0, "", root)
 		}
 		if errors.Is(err, errTruncated) {
@@ -185,6 +213,11 @@ func scanFile(d *db.DB, code, path, root string) (int64, error) {
 				title = s.prompt
 			}
 			sessions = []session{{s.sessionID, title, s.workdir, s.first, s.last}}
+		}
+	}
+	if reset {
+		if err := deleteFile(d, code, path); err != nil {
+			return 0, err
 		}
 	}
 	n, err := insertCalls(d, code, path, s.entries)
@@ -205,11 +238,10 @@ func scanFile(d *db.DB, code, path, root string) (int64, error) {
 
 // runImport imports the given clients. onlyKnown (startup) reads only files with progress.
 func runImport(d *db.DB, clients []string, onlyKnown bool) error {
-	consent := LoadConsent(d)
 	for _, code := range clients {
 		// The gate: a switched off client is not even listed.
 		a, ok := adapters[code]
-		if !ok || !consent.Enabled[code] {
+		if !ok || !LoadConsent(d).Enabled[code] {
 			continue
 		}
 		root, ok := a.root()

@@ -5,7 +5,6 @@ package clientusage
 import (
 	"context"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -142,31 +141,17 @@ func processDue(d *db.DB, roots []root) {
 			changed = true
 		case !acceptsEvent(owner.code, p):
 		default:
-			if _, err := os.Stat(p); err != nil {
-				if err := forget(d, owner.code, p); err != nil {
-					slog.Warn("client usage watch delete failed", "path", p, "error", err)
-				} else {
-					changed = true
-				}
-				continue
-			}
-			n, err := scanFile(d, owner.code, p, owner.path)
+			n, gone, err := syncFile(d, owner.code, p, owner.path, nil)
 			if err != nil {
 				slog.Warn("client usage watch scan failed", "path", p, "error", err)
 			}
 			total += n
+			changed = changed || gone
 		}
 	}
 	if changed || total > 0 {
 		appctx.Emit(updatedEvent, nil)
 	}
-}
-
-// forget drops the rows of a deleted file.
-func forget(d *db.DB, code, path string) error {
-	scanning.Lock()
-	defer scanning.Unlock()
-	return deleteFile(d, code, path)
 }
 
 // AlignOnce compares every known file with the disk and returns the number of changes.
@@ -180,25 +165,16 @@ func AlignOnce(d *db.DB) int64 {
 			slog.Warn("client usage align failed", "client", code, "error", err)
 			continue
 		}
+		dir, _ := adapters[code].root()
 		for _, r := range rows {
-			info, err := os.Stat(r.path)
-			if err != nil {
-				if err := forget(d, code, r.path); err != nil {
-					slog.Warn("client usage align delete failed", "path", r.path, "error", err)
-				} else {
-					total++
-				}
-				continue
-			}
-			if info.Size() == r.size && info.ModTime().UnixMilli() == r.mtime {
-				continue
-			}
-			dir, _ := adapters[code].root()
-			n, err := scanFile(d, code, r.path, dir)
+			n, gone, err := syncFile(d, code, r.path, dir, &r)
 			if err != nil {
 				slog.Warn("client usage align scan failed", "path", r.path, "error", err)
 			}
 			total += n
+			if gone {
+				total++
+			}
 		}
 	}
 	return total
