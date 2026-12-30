@@ -11,7 +11,7 @@ peak / 时段窗口需要按「工作日 / 节假日」限定（`platform.schema
 1. **数据来源与可信分级**：只以官方来源为准——国家级法规 / 官方年度表（Finlex、
    BOE、gov.uk 等）> 官方人事部门年度表（美国州雇员带薪假日）> EURES 国家页面。
    每份日历的 `source_urls` 必须是官方 HTTPS URL；取不到官方正文的日期不写入。
-2. **数据形状**：`src-tauri/defaults/holidays/<code>.json`，一地区一文件：
+2. **数据形状**：`defaults/holidays/<code>.json`，一地区一文件：
    `code`（= 文件名）/ `name`（8 locale）/ `extends`（可选，继承父日历，如
    `CH-*` 继承 `CH` 的 8 月 1 日）/ `source_urls` / `years.<year>.{holidays, workdays}`。
    同一日期不得同时出现在两数组；`extends` 禁环。
