@@ -8,7 +8,7 @@
 - 内存不做采样监控（2026-11-26 定案：Go / Node 编译打包峰值参考 4 GiB，仅作量级参考，不挂 RSS / 磁盘采样软上限，不设运行时内存强制；macOS `ulimit -v` / `ulimit -d` 不可用属平台细节，不改变这条口径）。
 - 长构建 / 长测试的超时监控墙钟 deadline 随命令记录。
 - 包装链（超时监控 → taskpolicy → 沙箱 → go）的退出码以最外层 wrapper 记录为准；wrapper 中途限流或身份核对 REFUSED 提前退出时，内部命令的真实退出码丢失，按「做了没验证（缺 EXIT）」记，磁盘 / 资源恢复后重跑取真实 EXIT。
-- CI 的 Go 测试在 `.github/workflows/go-build.yml`（mac / Windows / Linux 三个系统跑 `go build ./...` 与 `go test ./...`），`make lint-ci` 在 `.github/workflows/build-test.yml`。
+- CI 的 Go 测试在 `.github/workflows/go-build.yml`（跑 `go build ./...` 与 `go test ./...`：PR 只在自有 Linux 机器上跑，发布前由 `release-go.yml` 调用时加跑 mac / Windows），`make lint-ci` 在 `.github/workflows/build-test.yml`。
 
 ## 1. 用户的 AiDog 不能碰
 

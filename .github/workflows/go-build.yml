@@ -1,26 +1,56 @@
 name: go-build
 
+# A pull request is tested on the self-hosted Linux machine only; macOS and Windows are tested before
+# a release (called by release-go.yml) or when this is started by hand.
 on:
   pull_request:
   workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: go-build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read # the private image of the Linux job
+
+env:
+  CGO_ENABLED: "1"
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    env:
-      CGO_ENABLED: "1"
+  linux:
+    runs-on: [self-hosted, Linux]
+    container:
+      image: ghcr.io/lazygophers/aidog-ci:24.04
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      # The files belong to another user than the container's: without this git refuses to report the
+      # commit and go build fails.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Linux deps (OpenSSL headers)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+          cache: false
+      - run: go build ./...
+      - run: go test -timeout 30m ./...
+
+  desktop:
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - name: Windows deps (MSYS2 mingw64 gcc + OpenSSL)
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
