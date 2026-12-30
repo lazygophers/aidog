@@ -67,7 +67,7 @@ jobs:
         run: yarn test src/pages/OfficialCatalog.test.tsx
 
       # lint 放在前面：最快的反馈面先行，失败即停。Go 测试在 go-build.yml。
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
