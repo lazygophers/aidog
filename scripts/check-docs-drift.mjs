@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readDesktopOnly, readRpcTable } from './lib/rpc-table.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const drifts = [];
@@ -70,47 +71,39 @@ function stripFences(content) {
 
 // ---------- 真值源 ----------
 function commandSet() {
-  let src;
   try {
-    src = readFile(path.join(ROOT, 'src-tauri', 'src', 'startup.rs'));
+    const table = readRpcTable();
+    return new Set([...table.keys(), ...readDesktopOnly(table)]);
   } catch (e) {
-    envError('src-tauri/src/startup.rs', e.message);
+    envError('internal/mgmt', e.message);
     return new Set();
   }
-  const m = src.match(/tauri::generate_handler!\[([\s\S]*?)\]/);
-  if (!m) return new Set();
-  const names = new Set();
-  for (const entry of m[1].split(/[\n,]/)) {
-    const id = entry.trim().split('::').pop();
-    if (id && /^[a-z_][a-z0-9_]*$/.test(id)) names.add(id);
-  }
-  return names;
 }
 
 function protocolWords() {
   let src;
   try {
-    src = readFile(path.join(ROOT, 'src-tauri', 'crates', 'aidog_db', 'src', 'models', 'protocol.rs'));
+    src = readFile(path.join(ROOT, 'internal', 'platform', 'protocol.go'));
   } catch (e) {
-    envError('src-tauri/crates/aidog_db/src/models/protocol.rs', e.message);
+    envError('internal/platform/protocol.go', e.message);
     return new Set();
   }
-  const words = new Set();
-  for (const m of src.matchAll(/serde\(rename\s*=\s*"([^"]+)"\)/g)) words.add(m[1]);
-  return words;
+  const body = src.match(/var protocols = strings\.Fields\(`([^`]*)`\)/)?.[1];
+  if (!body) envError('internal/platform/protocol.go', '未找到 protocols 词表');
+  return new Set(body ? body.trim().split(/\s+/) : []);
 }
 
 function registryCounts() {
   let idx;
   try {
-    idx = JSON.parse(readFile(path.join(ROOT, 'src-tauri', 'defaults', 'registry', 'index.json')));
+    idx = JSON.parse(readFile(path.join(ROOT, 'defaults', 'registry', 'index.json')));
   } catch (e) {
-    envError('src-tauri/defaults/registry/index.json', e.message);
+    envError('defaults/registry/index.json', e.message);
     return { platforms: 0, models: 0 };
   }
   const platforms = Array.isArray(idx.platforms) ? idx.platforms.length : 0;
   let models = 0;
-  const base = path.join(ROOT, 'src-tauri', 'defaults', 'registry', 'platforms');
+  const base = path.join(ROOT, 'defaults', 'registry', 'platforms');
   try {
     for (const plat of fs.readdirSync(base)) {
       const mdir = path.join(base, plat, 'models');
@@ -130,7 +123,7 @@ const { platforms: ACTUAL_PLATFORMS, models: ACTUAL_MODELS } = registryCounts();
 // 代码标识符全量（用于区分「已删除命令」与「文档提到的其他代码符号」）
 function codeIdentifiers() {
   const out = new Set();
-  const targets = ['src', 'src-tauri/crates', 'src-tauri/src', 'scripts'];
+  const targets = ['src', 'internal', 'cmd', 'tools', 'scripts'];
   for (const t of targets) {
     let listing;
     try {
@@ -139,7 +132,7 @@ function codeIdentifiers() {
       continue;
     }
     for (const f of listing.split('\n')) {
-      if (!/\.(rs|ts|tsx|js|mjs|jsx)$/.test(f)) continue;
+      if (!/\.(go|ts|tsx|js|mjs|jsx)$/.test(f)) continue;
       let content;
       try {
         content = readFile(path.join(ROOT, f));
@@ -213,8 +206,8 @@ for (const file of docFiles) {
       if (commands.has(tok)) continue;
       if (codeIds.has(tok)) continue; // 是活跃代码符号，不是陈旧命令名
       if (dirNames.has(tok)) continue; // 是仓库目录名
-      if (pkgJson.includes(tok)) continue; // 是 package.json scripts / 命令参数（如 cargo test 过滤器 export_bindings）
-      drift('命令名', `${rel}:${lineNo}`, `\`${tok}\``, `不在 startup.rs 的 tauri::generate_handler![...] 集合（${commands.size} 个命令），且代码中无该标识符`);
+      if (pkgJson.includes(tok)) continue; // 是 package.json scripts / 命令参数
+      drift('命令名', `${rel}:${lineNo}`, `\`${tok}\``, `不在命令表与桌面外壳命令中（${commands.size} 个命令），且代码中无该标识符`);
     }
 
     // 类别 2：数字声明（平台 / 模型数）
@@ -236,7 +229,7 @@ for (const file of docFiles) {
         if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(tok)) continue;
         if (protocols.has(tok)) continue;
         if (codeIds.has(tok)) continue;
-        drift('协议', `${rel}:${lineNo}`, `\`${tok}\``, `不在 protocol.rs Protocol 枚举 serde rename 词表（${protocols.size} 个）`);
+        drift('协议', `${rel}:${lineNo}`, `\`${tok}\``, `不在 protocol.go 的 protocols 词表（${protocols.size} 个）`);
       }
     }
 
@@ -248,7 +241,7 @@ for (const file of docFiles) {
       if (/^(https?:|mailto:|data:|~)/.test(tok) || tok.includes('://')) continue;
       if (tok.startsWith('/')) continue; // URL / API 路径片段，非仓库路径
       if (urls.some((u) => u.includes(tok))) continue; // 是外链 URL 的一部分
-      const bare = tok.split('#')[0].trim();
+      const bare = tok.split('#')[0].split('::')[0].trim(); // `file::symbol` 只核对文件
       if (!bare || /\s/.test(bare) || /[<>*]/.test(bare)) continue;
       // ADR 引用惯例：`docs/adr/NNNN` 按编号前缀指向 docs/adr/NNNN-*.md，不要求完整文件名
       const adrPrefix = bare.match(/^docs\/adr\/(\d+)$/);

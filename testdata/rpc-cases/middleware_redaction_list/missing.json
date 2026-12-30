@@ -1,0 +1,10 @@
+{
+  "command": "middleware_redaction_list",
+  "args": {
+    "input": {}
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `input`: missing field `offset`"
+  }
+}

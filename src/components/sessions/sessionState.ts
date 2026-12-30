@@ -1,6 +1,6 @@
 // 会话运行状态本地派生（扩展-会话页 票 05，spec S7 / S8）。
 // 后端给出 state + source + lastActivityMs；source = activity 的会话由前端按阈值随时间重新派生，
-// pid_file / gateway 来源只随数据事件更新。阈值与 Rust `client_usage_cmd/state.rs` 对称。
+// pid_file / gateway 来源只随数据事件更新。阈值与后端对称。
 import type { ClientUsageSessionState, SessionRunState } from "../../services/api/clientUsage";
 
 export const RUNNING_WITHIN_MS = 2 * 60_000;

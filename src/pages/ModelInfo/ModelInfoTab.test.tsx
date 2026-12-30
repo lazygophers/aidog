@@ -34,7 +34,7 @@ vi.mock("@/components/ui/select", () => ({
   SelectItem: ({ value }: { value: string }) => <option value={value}>{value}</option>,
 }));
 
-// 票 10：复制统一走 services/platform（按 Tauri / 浏览器分流），mock 换到那一层。
+// 票 10：复制统一走 services/platform（按桌面 / 浏览器分流），mock 换到那一层。
 const writeText = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("../../services/platform", () => ({ writeText }));
 

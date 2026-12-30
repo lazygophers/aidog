@@ -1,0 +1,12 @@
+{
+  "command": "plugin_install_from_url",
+  "args": {
+    "input": {
+      "url": "http://example.invalid/package.json"
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "URL 安装仅支持 HTTPS"
+  }
+}

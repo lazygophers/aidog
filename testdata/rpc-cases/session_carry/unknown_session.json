@@ -1,0 +1,13 @@
+{
+  "command": "session_carry",
+  "args": {
+    "clientCode": "gemini_cli",
+    "sessionId": "nope",
+    "targetClient": "opencode",
+    "workdir": "/tmp"
+  },
+  "expect": {
+    "status": 500,
+    "body": "source file not found"
+  }
+}

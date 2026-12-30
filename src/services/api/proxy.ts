@@ -4,8 +4,8 @@ import { invoke } from "../transport";
 import { listen, type UnlistenFn } from "../transport";
 import type { ProxyStatusDetail, ProxyLogStatusCounts, ProxySettings, ProxyStartError, ProxyClientSettings, RequestLogSummary, RequestLogFilter, RequestLogKindCount, ProxyLogPage, ProxyLogDetail, ProxyLogSettings, ProxyTimeoutSettings, ProxyLogFilter, CleanupEstimate } from "./types";
 
-// proxy_start 失败时 invoke() 以 ProxyStartError 结构体（非纯字符串）reject（Rust 侧
-// serde 序列化的 struct，Tauri 原样传回 JS）。类型守卫供调用方判别 kind，别用字符串匹配。
+// proxy_start 失败时 invoke() 以 ProxyStartError 结构体（非纯字符串）reject（后端返回的
+// 结构体原样传回 JS）。类型守卫供调用方判别 kind，别用字符串匹配。
 export function isProxyStartError(e: unknown): e is ProxyStartError {
   return typeof e === "object" && e !== null && "kind" in e && "port" in e;
 }
@@ -40,7 +40,7 @@ export const proxyApi = {
 // ─── Proxy Log API ─────────────────────────────────────────
 
 export const proxyLogApi = {
-  // logs-query-ipc-slimming s2：不再返精确总数，改 has_more 探测（LIMIT limit+1 由 Rust 侧截断）。
+  // logs-query-ipc-slimming s2：不再返精确总数，改 has_more 探测（LIMIT limit+1 由后端截断）。
   listFiltered: (filter: ProxyLogFilter, limit = 50, offset = 0) =>
     invoke<ProxyLogPage>("proxy_log_list_filtered", { filter, limit, offset }),
   get: (id: string) =>
@@ -97,7 +97,7 @@ export const proxyTimeoutApi = {
 // ─── Builtin Tool Compat Global Switch ──────────────────────
 // 全局总开关（scope "proxy" / key "builtin_tool_compat"），与平台级 platform.extra.
 // builtin_tool_compat.enabled AND 关系，两层默认均 false。走通用 settings_get/set：
-// settings_set 内部自动 refresh_proxy_settings_cache，代理热路径立即生效。
+// settings_set 内部自动刷新代理设置缓存，代理热路径立即生效。
 
 export const builtinToolCompatGlobalApi = {
   get: () =>
@@ -107,8 +107,7 @@ export const builtinToolCompatGlobalApi = {
 };
 
 // ─── Middleware Rule Engine API (C1 契约冻结点) ─────────────
-// 字段名与 Rust serde（src-tauri/src/gateway/models.rs MiddlewareRule/MiddlewareSettings
-// + 枚举 RuleType/RuleScope/MatchType/RuleAction）严格 snake_case 一致。
+// 字段名与后端 internal/mwpkg 的 MiddlewareRule / MiddlewareSettings 及枚举 JSON 严格 snake_case 一致。
 // 契约由 C1 冻结，C5(UI) 仅消费不改。设计见 design.md。
 // 注：熔断器已移出中间件层（归 group 独立 task），MiddlewareSettings 不含 breaker。
 
@@ -118,12 +117,12 @@ export const builtinToolCompatGlobalApi = {
 export const PROXY_LOG_UPDATED = "proxy-log-updated";
 
 // ─── proxy-log-updated hub (single shared listen per JS context) ────────
-// ponytail: 1 underlying Tauri listen() per webview, fan-out to N subscribers.
+// ponytail: 1 underlying listen() per webview, fan-out to N subscribers.
 // Previously each page called listen() separately (7 concurrent listeners in
 // main window). Each webview has its own JS context → its own module state:
 // main window = 1 listener for all pages; popover window = 1 for its own.
 // Subscribers carry their own debounce; hub just fans out the raw event with
-// platform_id (Rust emit payload = platform_id number).
+// platform_id (backend emit payload = platform_id number).
 type ProxyLogSubscriber = (platformId: number | null) => void;
 const proxyLogSubscribers = new Set<ProxyLogSubscriber>();
 let proxyLogListenPromise: Promise<UnlistenFn> | null = null;
@@ -174,7 +173,7 @@ export function onProxyLogUpdated(callback: (platformId?: number | null) => void
 }
 
 // ─── Skills API ────────────────────────────────────────────
-// 字段名严格 snake_case，与 Rust gateway/skills.rs 模型一一对齐（cross-layer-rules）。
+// 字段名严格 snake_case，与后端模型一一对齐（cross-layer-rules）。
 
 /** 目标 agent（决定 --agent 参数 + 本地配置目录）。 */
 

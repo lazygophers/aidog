@@ -18,10 +18,10 @@
       "params": [
         {
           "name": "dryRun",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "Vec<UninstallAction>"
+      "returns": "UninstallAction[]"
     },
     {
       "name": "agent_update_apply",
@@ -32,7 +32,7 @@
       "params": [
         {
           "name": "tool",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "AgentUpdateResult"
@@ -44,7 +44,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<AgentUpdateStatus>"
+      "returns": "AgentUpdateStatus[]"
     },
     {
       "name": "alerts_summary",
@@ -62,7 +62,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "std::collections::HashMap<String, gateway::models::PlatformUsageStats>"
+      "returns": "Record<string, PlatformUsageStats>"
     },
     {
       "name": "all_platform_usage_stats",
@@ -71,7 +71,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "std::collections::HashMap<u64, gateway::models::PlatformUsageStats>"
+      "returns": "Record<number, PlatformUsageStats>"
     },
     {
       "name": "api_call_log_list",
@@ -82,10 +82,10 @@
       "params": [
         {
           "name": "limit",
-          "type": "Option<i64>"
+          "type": "number | null"
         }
       ],
-      "returns": "Vec<aidog_db::models::ApiCallLog>"
+      "returns": "ApiCallLog[]"
     },
     {
       "name": "api_test_send",
@@ -96,11 +96,11 @@
       "params": [
         {
           "name": "command",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "params",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "ApiTestResult"
@@ -112,7 +112,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "bool"
+      "returns": "boolean"
     },
     {
       "name": "app_log_frontend",
@@ -123,14 +123,14 @@
       "params": [
         {
           "name": "level",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "message",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "app_log_settings_get",
@@ -139,7 +139,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "logging::AppLogSettings"
+      "returns": "AppLogSettings"
     },
     {
       "name": "app_log_settings_set",
@@ -150,10 +150,10 @@
       "params": [
         {
           "name": "settings",
-          "type": "logging::AppLogSettings"
+          "type": "AppLogSettings"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "app_set_autolaunch",
@@ -164,10 +164,10 @@
       "params": [
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "app_set_silent_launch",
@@ -178,10 +178,10 @@
       "params": [
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "backup_run_now",
@@ -190,7 +190,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "crate::BackupResult"
+      "returns": "BackupResult"
     },
     {
       "name": "backup_settings_get",
@@ -199,7 +199,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "crate::BackupSettings"
+      "returns": "BackupSettings"
     },
     {
       "name": "backup_settings_set",
@@ -210,10 +210,10 @@
       "params": [
         {
           "name": "settings",
-          "type": "crate::BackupSettings"
+          "type": "BackupSettings"
         }
       ],
-      "returns": "crate::BackupSettings"
+      "returns": "BackupSettings"
     },
     {
       "name": "balance_currency_map",
@@ -222,7 +222,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "HashMap<u64, String>"
+      "returns": "Record<string, string>"
     },
     {
       "name": "batch_delete_platforms",
@@ -233,7 +233,7 @@
       "params": [
         {
           "name": "ids",
-          "type": "Vec<u64>"
+          "type": "number[]"
         }
       ],
       "returns": "BatchReport"
@@ -247,15 +247,15 @@
       "params": [
         {
           "name": "ids",
-          "type": "Vec<u64>"
+          "type": "number[]"
         },
         {
           "name": "targetGroupId",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "mode",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "BatchReport"
@@ -269,7 +269,7 @@
       "params": [
         {
           "name": "ids",
-          "type": "Vec<u64>"
+          "type": "number[]"
         },
         {
           "name": "models",
@@ -287,11 +287,11 @@
       "params": [
         {
           "name": "ids",
-          "type": "Vec<u64>"
+          "type": "number[]"
         },
         {
           "name": "status",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "BatchReport"
@@ -303,7 +303,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "serde_json::Value"
+      "returns": "NotifyHooksFragment"
     },
     {
       "name": "ccswitch_detect",
@@ -314,10 +314,10 @@
       "params": [
         {
           "name": "overridePath",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "gateway::import_export::CcswitchDetection"
+      "returns": "CcswitchDetection"
     },
     {
       "name": "ccswitch_import",
@@ -328,18 +328,18 @@
       "params": [
         {
           "name": "platformPayload",
-          "type": "Vec<serde_json::Value>"
+          "type": "unknown[]"
         },
         {
           "name": "decisions",
-          "type": "Vec<gateway::import_export::ConflictDecision>"
+          "type": "ConflictDecision[]"
         },
         {
           "name": "autoGroup",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "gateway::import_export::ImportReport"
+      "returns": "ImportReport"
     },
     {
       "name": "ccswitch_read",
@@ -350,10 +350,10 @@
       "params": [
         {
           "name": "path",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "gateway::import_export::CcswitchReadResult"
+      "returns": "CcswitchReadResult"
     },
     {
       "name": "check_uv",
@@ -362,7 +362,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "bool"
+      "returns": "boolean"
     },
     {
       "name": "claude_output_styles_list",
@@ -371,7 +371,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "cli_check_updates",
@@ -380,7 +380,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<CliToolStatus>"
+      "returns": "CliToolStatus[]"
     },
     {
       "name": "cli_check_versions",
@@ -389,7 +389,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<CliToolStatus>"
+      "returns": "CliToolStatus[]"
     },
     {
       "name": "cli_diagnose_conflicts",
@@ -398,7 +398,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<CliConflict>"
+      "returns": "CliConflict[]"
     },
     {
       "name": "cli_install",
@@ -409,10 +409,10 @@
       "params": [
         {
           "name": "tool",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "cli_upgrade",
@@ -423,10 +423,10 @@
       "params": [
         {
           "name": "tool",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "client_usage_by_model",
@@ -437,18 +437,18 @@
       "params": [
         {
           "name": "fromMs",
-          "type": "i64"
+          "type": "number"
         },
         {
           "name": "toMs",
-          "type": "i64"
+          "type": "number"
         },
         {
           "name": "clientCode",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "Vec<aidog_db::ClientUsageModelRow>"
+      "returns": "ClientUsageModelRow[]"
     },
     {
       "name": "client_usage_consent_get",
@@ -471,7 +471,7 @@
           "type": "ClientUsageConsent"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "client_usage_hidden_count",
@@ -480,7 +480,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "i64"
+      "returns": "number"
     },
     {
       "name": "client_usage_hidden_sessions",
@@ -491,14 +491,14 @@
       "params": [
         {
           "name": "fromMs",
-          "type": "Option<i64>"
+          "type": "number | null"
         },
         {
           "name": "toMs",
-          "type": "Option<i64>"
+          "type": "number | null"
         }
       ],
-      "returns": "Vec<aidog_db::ClientUsageHiddenSessionRow>"
+      "returns": "ClientUsageHiddenSessionRow[]"
     },
     {
       "name": "client_usage_refresh",
@@ -507,7 +507,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "ImportState"
+      "returns": "ClientUsageImportState"
     },
     {
       "name": "client_usage_retention_get",
@@ -516,7 +516,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "u32"
+      "returns": "number"
     },
     {
       "name": "client_usage_retention_set",
@@ -527,10 +527,10 @@
       "params": [
         {
           "name": "days",
-          "type": "u32"
+          "type": "number"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "client_usage_session_detail",
@@ -541,18 +541,18 @@
       "params": [
         {
           "name": "clientCode",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "sessionId",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "part",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "ClientUsageSessionDetailResponse"
+      "returns": "ClientUsageSessionDetail"
     },
     {
       "name": "client_usage_session_hide",
@@ -563,14 +563,14 @@
       "params": [
         {
           "name": "clientCode",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "sessionId",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "client_usage_session_states",
@@ -581,14 +581,14 @@
       "params": [
         {
           "name": "clientCode",
-          "type": "Option<String>"
+          "type": "string | null"
         },
         {
           "name": "sessionIds",
-          "type": "Vec<String>"
+          "type": "string[]"
         }
       ],
-      "returns": "Vec<SessionStateRow>"
+      "returns": "ClientUsageSessionState[]"
     },
     {
       "name": "client_usage_session_unhide",
@@ -599,14 +599,14 @@
       "params": [
         {
           "name": "clientCode",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "sessionId",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "client_usage_sessions",
@@ -617,22 +617,22 @@
       "params": [
         {
           "name": "fromMs",
-          "type": "i64"
+          "type": "number"
         },
         {
           "name": "toMs",
-          "type": "i64"
+          "type": "number"
         },
         {
           "name": "clientCode",
-          "type": "Option<String>"
+          "type": "string | null"
         },
         {
           "name": "limit",
-          "type": "Option<i64>"
+          "type": "number | null"
         }
       ],
-      "returns": "Vec<aidog_db::ClientUsageSessionRow>"
+      "returns": "ClientUsageSessionRow[]"
     },
     {
       "name": "client_usage_status",
@@ -652,18 +652,18 @@
       "params": [
         {
           "name": "fromMs",
-          "type": "i64"
+          "type": "number"
         },
         {
           "name": "toMs",
-          "type": "i64"
+          "type": "number"
         },
         {
           "name": "clientCode",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "aidog_db::ClientUsageSummary"
+      "returns": "ClientUsageSummary"
     },
     {
       "name": "client_usage_transcript_consent_get",
@@ -672,7 +672,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "bool"
+      "returns": "boolean"
     },
     {
       "name": "client_usage_transcript_consent_set",
@@ -683,10 +683,10 @@
       "params": [
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "client_usage_trend",
@@ -697,18 +697,18 @@
       "params": [
         {
           "name": "fromMs",
-          "type": "i64"
+          "type": "number"
         },
         {
           "name": "toMs",
-          "type": "i64"
+          "type": "number"
         },
         {
           "name": "clientCode",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "Vec<aidog_db::ClientUsageTrendRow>"
+      "returns": "ClientUsageTrendRow[]"
     },
     {
       "name": "codex_config_path",
@@ -717,7 +717,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "codex_config_read",
@@ -726,7 +726,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "serde_json::Value"
+      "returns": "Record<string, unknown>"
     },
     {
       "name": "codex_config_write",
@@ -737,10 +737,10 @@
       "params": [
         {
           "name": "value",
-          "type": "serde_json::Value"
+          "type": "unknown"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "coding_tools_settings_get",
@@ -760,11 +760,11 @@
       "params": [
         {
           "name": "applyToClaudePlugin",
-          "type": "Option<bool>"
+          "type": "boolean | null"
         },
         {
           "name": "skipClaudeOnboarding",
-          "type": "Option<bool>"
+          "type": "boolean | null"
         }
       ],
       "returns": "CodingToolsSettings"
@@ -778,7 +778,7 @@
       "params": [
         {
           "name": "tool",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "ContextCompressStatus"
@@ -792,7 +792,7 @@
       "params": [
         {
           "name": "on",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
       "returns": "RtkSetResult"
@@ -806,11 +806,11 @@
       "params": [
         {
           "name": "client",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "on",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
       "returns": "RtkSetResult"
@@ -824,7 +824,7 @@
       "params": [
         {
           "name": "on",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
       "returns": "ContextCompressStatus"
@@ -845,7 +845,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Option<CachedContextCompressStats>"
+      "returns": "CachedContextCompressStats | null"
     },
     {
       "name": "context_compress_status",
@@ -863,7 +863,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<ContextModeSessionRatio>"
+      "returns": "ContextModeSessionRatio[]"
     },
     {
       "name": "custom_slot_purge",
@@ -874,10 +874,10 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "usize"
+      "returns": "number"
     },
     {
       "name": "custom_slot_usage_count",
@@ -888,10 +888,10 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "usize"
+      "returns": "number"
     },
     {
       "name": "daily_budget_get",
@@ -900,7 +900,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Option<f64>"
+      "returns": "number | null"
     },
     {
       "name": "daily_budget_set",
@@ -911,10 +911,10 @@
       "params": [
         {
           "name": "value",
-          "type": "Option<f64>"
+          "type": "number | null"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "db_compact",
@@ -923,7 +923,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "aidog_db::CompactResult"
+      "returns": "DbCompactResult"
     },
     {
       "name": "db_master_key_reveal",
@@ -932,7 +932,7 @@
       "exportsSecret": false,
       "desktopOnly": true,
       "params": [],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "display_currency_get",
@@ -952,11 +952,11 @@
       "params": [
         {
           "name": "code",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "rates",
-          "type": "BTreeMap<String, f64>"
+          "type": "Record<string, number>"
         }
       ],
       "returns": "DisplayCurrency"
@@ -970,10 +970,10 @@
       "params": [
         {
           "name": "port",
-          "type": "u16"
+          "type": "number"
         }
       ],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "export_preview",
@@ -984,10 +984,10 @@
       "params": [
         {
           "name": "scopes",
-          "type": "Vec<String>"
+          "type": "string[]"
         }
       ],
-      "returns": "gateway::import_export::ImportPreview"
+      "returns": "ImportPreview"
     },
     {
       "name": "export_to_file",
@@ -998,18 +998,18 @@
       "params": [
         {
           "name": "scopes",
-          "type": "Vec<String>"
+          "type": "string[]"
         },
         {
           "name": "path",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "selection",
-          "type": "Option<Vec<(String, String)>>"
+          "type": "[string, string][] | null"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "fs_autocomplete",
@@ -1020,10 +1020,10 @@
       "params": [
         {
           "name": "input",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<PathEntry>"
+      "returns": "PathSuggestion[]"
     },
     {
       "name": "get_auto_update_enabled",
@@ -1032,7 +1032,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "bool"
+      "returns": "boolean"
     },
     {
       "name": "get_client_types_json",
@@ -1041,7 +1041,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "get_client_vocab",
@@ -1050,7 +1050,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<VocabCategory>"
+      "returns": "ClientVocabCategory[]"
     },
     {
       "name": "get_default_hooks_enabled",
@@ -1059,7 +1059,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "bool"
+      "returns": "boolean"
     },
     {
       "name": "get_defaults_json",
@@ -1068,7 +1068,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "get_last_test_result",
@@ -1079,10 +1079,10 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "Option<gateway::models::LastTestResult>"
+      "returns": "LastTestResult | null"
     },
     {
       "name": "get_managed_paths",
@@ -1091,7 +1091,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "get_protocol_logo_data_url",
@@ -1102,10 +1102,10 @@
       "params": [
         {
           "name": "protocol",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "get_protocol_logo_path",
@@ -1116,10 +1116,10 @@
       "params": [
         {
           "name": "protocol",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "group_create",
@@ -1144,10 +1144,10 @@
       "params": [
         {
           "name": "groupKey",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<gateway::models::GroupDailyBreakdown>"
+      "returns": "GroupDailyBreakdown[]"
     },
     {
       "name": "group_delete",
@@ -1158,10 +1158,10 @@
       "params": [
         {
           "name": "id",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "group_detail",
@@ -1172,10 +1172,10 @@
       "params": [
         {
           "name": "id",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "Option<GroupDetail>"
+      "returns": "GroupDetail | null"
     },
     {
       "name": "group_detail_list",
@@ -1184,7 +1184,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<GroupDetail>"
+      "returns": "GroupDetail[]"
     },
     {
       "name": "group_detail_list_paged",
@@ -1195,14 +1195,14 @@
       "params": [
         {
           "name": "offset",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "limit",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "Vec<GroupDetail>"
+      "returns": "GroupDetail[]"
     },
     {
       "name": "group_get",
@@ -1213,10 +1213,10 @@
       "params": [
         {
           "name": "id",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "Option<Group>"
+      "returns": "Group | null"
     },
     {
       "name": "group_get_platforms",
@@ -1227,10 +1227,10 @@
       "params": [
         {
           "name": "groupId",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "Vec<GroupPlatformDetail>"
+      "returns": "GroupPlatformDetail[]"
     },
     {
       "name": "group_last_requests",
@@ -1241,10 +1241,10 @@
       "params": [
         {
           "name": "groupKeys",
-          "type": "Vec<String>"
+          "type": "string[]"
         }
       ],
-      "returns": "std::collections::HashMap<String, gateway::models::GroupLastRequest>"
+      "returns": "Record<string, GroupLastRequest>"
     },
     {
       "name": "group_latest_routing",
@@ -1255,10 +1255,10 @@
       "params": [
         {
           "name": "groupKey",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Option<gateway::models::LatestRouting>"
+      "returns": "LatestRouting | null"
     },
     {
       "name": "group_list",
@@ -1267,7 +1267,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<Group>"
+      "returns": "Group[]"
     },
     {
       "name": "group_platform_move",
@@ -1278,18 +1278,18 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "fromGroupId",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "toGroupId",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "group_platform_reorder",
@@ -1300,14 +1300,14 @@
       "params": [
         {
           "name": "groupId",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "orderedIds",
-          "type": "Vec<u64>"
+          "type": "number[]"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "group_platform_set_level_priority",
@@ -1318,18 +1318,18 @@
       "params": [
         {
           "name": "groupId",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "levelPriority",
-          "type": "i32"
+          "type": "number"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "group_reorder",
@@ -1340,10 +1340,10 @@
       "params": [
         {
           "name": "orderedIds",
-          "type": "Vec<u64>"
+          "type": "number[]"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "group_set_default",
@@ -1354,10 +1354,10 @@
       "params": [
         {
           "name": "id",
-          "type": "Option<u64>"
+          "type": "number | null"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "group_set_platforms",
@@ -1371,7 +1371,7 @@
           "type": "SetGroupPlatforms"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "group_set_purpose",
@@ -1382,14 +1382,14 @@
       "params": [
         {
           "name": "id",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "purpose",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "group_update",
@@ -1414,10 +1414,10 @@
       "params": [
         {
           "name": "groupKey",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "gateway::models::PlatformUsageStats"
+      "returns": "PlatformUsageStats"
     },
     {
       "name": "holiday_calendar_get",
@@ -1428,10 +1428,10 @@
       "params": [
         {
           "name": "code",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "aidog_db::registry::HolidayCalendar"
+      "returns": "HolidayCalendar"
     },
     {
       "name": "holiday_calendar_list",
@@ -1440,7 +1440,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<aidog_db::registry::HolidayCalendarSummary>"
+      "returns": "HolidayCalendarSummary[]"
     },
     {
       "name": "image_test",
@@ -1465,18 +1465,18 @@
       "params": [
         {
           "name": "path",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "decisions",
-          "type": "Vec<gateway::import_export::ConflictDecision>"
+          "type": "ConflictDecision[]"
         },
         {
           "name": "selection",
-          "type": "Option<Vec<(String, String)>>"
+          "type": "[string, string][] | null"
         }
       ],
-      "returns": "gateway::import_export::ImportReport"
+      "returns": "ImportReport"
     },
     {
       "name": "import_read_file",
@@ -1487,10 +1487,10 @@
       "params": [
         {
           "name": "path",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "gateway::import_export::ImportPreview"
+      "returns": "ImportPreview"
     },
     {
       "name": "inject_hooks",
@@ -1501,14 +1501,14 @@
       "params": [
         {
           "name": "group",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "client",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "install_uv",
@@ -1517,7 +1517,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "bool"
+      "returns": "boolean"
     },
     {
       "name": "kernel_settings_get",
@@ -1540,7 +1540,7 @@
           "type": "KernelSettings"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "mcp_add",
@@ -1551,10 +1551,10 @@
       "params": [
         {
           "name": "payload",
-          "type": "gateway::mcp::McpUpdatePayload"
+          "type": "McpUpdatePayload"
         }
       ],
-      "returns": "gateway::mcp::McpServerInfo"
+      "returns": "McpServerInfo"
     },
     {
       "name": "mcp_delete",
@@ -1565,10 +1565,10 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "mcp_import",
@@ -1579,10 +1579,10 @@
       "params": [
         {
           "name": "items",
-          "type": "Vec<gateway::mcp::McpImportPayload>"
+          "type": "McpImportPayload[]"
         }
       ],
-      "returns": "gateway::mcp::ImportReport"
+      "returns": "McpImportReport"
     },
     {
       "name": "mcp_import_json",
@@ -1593,10 +1593,10 @@
       "params": [
         {
           "name": "json",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "gateway::mcp::ImportReport"
+      "returns": "McpImportReport"
     },
     {
       "name": "mcp_list",
@@ -1605,7 +1605,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<gateway::mcp::McpServerInfo>"
+      "returns": "McpServerInfo[]"
     },
     {
       "name": "mcp_recommended_list",
@@ -1614,7 +1614,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<gateway::mcp::RecommendedEntry>"
+      "returns": "McpRecommendedEntry[]"
     },
     {
       "name": "mcp_resync",
@@ -1623,7 +1623,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "usize"
+      "returns": "number"
     },
     {
       "name": "mcp_scan",
@@ -1632,7 +1632,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<gateway::mcp::McpScanItem>"
+      "returns": "McpScanItem[]"
     },
     {
       "name": "mcp_self_install",
@@ -1652,18 +1652,18 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "agent",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "mcp_set_description",
@@ -1674,14 +1674,14 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "description",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "mcp_share_export",
@@ -1692,10 +1692,10 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "serde_json::Value"
+      "returns": "Record<string, unknown>"
     },
     {
       "name": "mcp_sync_status",
@@ -1704,7 +1704,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "gateway::mcp::McpSyncStatus"
+      "returns": "McpSyncStatus"
     },
     {
       "name": "mcp_tools_settings_get",
@@ -1724,14 +1724,14 @@
       "params": [
         {
           "name": "oldName",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "payload",
-          "type": "gateway::mcp::McpUpdatePayload"
+          "type": "McpUpdatePayload"
         }
       ],
-      "returns": "gateway::mcp::McpServerInfo"
+      "returns": "McpServerInfo"
     },
     {
       "name": "menu_bar_state",
@@ -1749,7 +1749,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<MiddlewareBudgetStatus>"
+      "returns": "MiddlewareBudgetStatus[]"
     },
     {
       "name": "middleware_create_rule",
@@ -1774,10 +1774,10 @@
       "params": [
         {
           "name": "id",
-          "type": "i64"
+          "type": "number"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "middleware_list_rules",
@@ -1786,7 +1786,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<MiddlewareRule>"
+      "returns": "MiddlewareRule[]"
     },
     {
       "name": "middleware_redaction_list",
@@ -1825,7 +1825,7 @@
       "params": [
         {
           "name": "id",
-          "type": "i64"
+          "type": "number"
         }
       ],
       "returns": "MiddlewareRule"
@@ -1837,7 +1837,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<aidog_db::models::MiddlewareRuleHit>"
+      "returns": "MiddlewareRuleHit[]"
     },
     {
       "name": "middleware_settings_get",
@@ -1860,7 +1860,7 @@
           "type": "MiddlewareSettings"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "middleware_stats",
@@ -1869,7 +1869,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "aidog_db::models::MiddlewareStats"
+      "returns": "MiddlewareStats"
     },
     {
       "name": "middleware_try",
@@ -1880,7 +1880,7 @@
       "params": [
         {
           "name": "text",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "MiddlewareTryResult"
@@ -1908,14 +1908,14 @@
       "params": [
         {
           "name": "platformCode",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "modelId",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Option<gateway::models::ModelEntry>"
+      "returns": "ModelEntry | null"
     },
     {
       "name": "model_entry_list",
@@ -1926,10 +1926,10 @@
       "params": [
         {
           "name": "platformCode",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "Vec<gateway::models::ModelEntry>"
+      "returns": "ModelEntry[]"
     },
     {
       "name": "model_info_snapshot",
@@ -1938,7 +1938,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "gateway::models::ModelInfoSnapshot"
+      "returns": "ModelInfoSnapshot"
     },
     {
       "name": "model_prices_resolve",
@@ -1949,14 +1949,14 @@
       "params": [
         {
           "name": "platformCode",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "modelIds",
-          "type": "Vec<String>"
+          "type": "string[]"
         }
       ],
-      "returns": "Vec<Option<gateway::models::ModelEntry>>"
+      "returns": "(ModelEntry | null)[]"
     },
     {
       "name": "model_test",
@@ -1979,7 +1979,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "notification_delivery_list",
@@ -1990,10 +1990,10 @@
       "params": [
         {
           "name": "limit",
-          "type": "Option<i64>"
+          "type": "number | null"
         }
       ],
-      "returns": "Vec<aidog_db::models::NotificationDelivery>"
+      "returns": "NotificationDelivery[]"
     },
     {
       "name": "notification_delivery_stats",
@@ -2004,10 +2004,10 @@
       "params": [
         {
           "name": "sinceMs",
-          "type": "Option<i64>"
+          "type": "number | null"
         }
       ],
-      "returns": "Vec<NotificationChannelStat>"
+      "returns": "NotificationChannelStat[]"
     },
     {
       "name": "notification_inbox_list",
@@ -2018,26 +2018,26 @@
       "params": [
         {
           "name": "limit",
-          "type": "Option<i64>"
+          "type": "number | null"
         },
         {
           "name": "source",
-          "type": "Option<String>"
+          "type": "string | null"
         },
         {
           "name": "notifType",
-          "type": "Option<String>"
+          "type": "string | null"
         },
         {
           "name": "severity",
-          "type": "Option<String>"
+          "type": "string | null"
         },
         {
           "name": "sinceMs",
-          "type": "Option<i64>"
+          "type": "number | null"
         }
       ],
-      "returns": "Vec<Notification>"
+      "returns": "Notification[]"
     },
     {
       "name": "notification_mark_read",
@@ -2048,14 +2048,14 @@
       "params": [
         {
           "name": "ids",
-          "type": "Option<Vec<i64>>"
+          "type": "number[] | null"
         },
         {
           "name": "all",
-          "type": "Option<bool>"
+          "type": "boolean | null"
         }
       ],
-      "returns": "u32"
+      "returns": "number"
     },
     {
       "name": "notification_rule_validate",
@@ -2066,10 +2066,10 @@
       "params": [
         {
           "name": "expr",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "notification_settings_get",
@@ -2092,7 +2092,7 @@
           "type": "NotificationSettings"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "notification_test",
@@ -2103,14 +2103,14 @@
       "params": [
         {
           "name": "notifType",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "content",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "aidog_notification::DispatchResult"
+      "returns": "NotifyDispatchResult"
     },
     {
       "name": "notification_test_beep",
@@ -2119,7 +2119,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "notification_test_channel",
@@ -2130,10 +2130,10 @@
       "params": [
         {
           "name": "channel",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "aidog_notification::channels::DeliverySummary"
+      "returns": "DeliverySummary"
     },
     {
       "name": "notification_test_popup",
@@ -2144,14 +2144,14 @@
       "params": [
         {
           "name": "title",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "body",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "notification_test_tts",
@@ -2162,10 +2162,10 @@
       "params": [
         {
           "name": "text",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "notification_unread_count",
@@ -2174,7 +2174,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "i64"
+      "returns": "number"
     },
     {
       "name": "pi_models_path",
@@ -2183,7 +2183,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "pi_settings_read",
@@ -2192,7 +2192,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Value"
+      "returns": "Record<string, unknown>"
     },
     {
       "name": "pi_settings_write",
@@ -2203,10 +2203,10 @@
       "params": [
         {
           "name": "config",
-          "type": "Value"
+          "type": "unknown"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "platform_create",
@@ -2231,10 +2231,10 @@
       "params": [
         {
           "name": "id",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "platform_ensure_auto_group",
@@ -2245,10 +2245,10 @@
       "params": [
         {
           "name": "id",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "platform_error_status",
@@ -2257,7 +2257,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<PlatformErrorStatus>"
+      "returns": "PlatformErrorStatus[]"
     },
     {
       "name": "platform_fetch_models",
@@ -2272,18 +2272,18 @@
         },
         {
           "name": "baseUrl",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "apiKey",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "proxyEnabled",
-          "type": "Option<bool>"
+          "type": "boolean | null"
         }
       ],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "platform_get",
@@ -2294,10 +2294,10 @@
       "params": [
         {
           "name": "id",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "Option<Platform>"
+      "returns": "Platform | null"
     },
     {
       "name": "platform_health_detail",
@@ -2308,10 +2308,10 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "gateway::models::PlatformHealthDetail"
+      "returns": "PlatformHealthDetail"
     },
     {
       "name": "platform_list",
@@ -2320,7 +2320,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<Platform>"
+      "returns": "Platform[]"
     },
     {
       "name": "platform_live_all",
@@ -2329,7 +2329,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<PlatformLiveItem>"
+      "returns": "PlatformLiveItem[]"
     },
     {
       "name": "platform_magpie_quota_names",
@@ -2340,14 +2340,14 @@
       "params": [
         {
           "name": "baseUrl",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "apiKey",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "platform_model_distribution",
@@ -2358,14 +2358,14 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "window",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "Vec<gateway::models::PlatformModelDistributionRow>"
+      "returns": "PlatformModelDistributionRow[]"
     },
     {
       "name": "platform_purge_disabled",
@@ -2376,10 +2376,10 @@
       "params": [
         {
           "name": "groupId",
-          "type": "Option<u64>"
+          "type": "number | null"
         }
       ],
-      "returns": "db::PurgeResult"
+      "returns": "PurgeResult"
     },
     {
       "name": "platform_purge_disabled_preview",
@@ -2390,10 +2390,10 @@
       "params": [
         {
           "name": "groupId",
-          "type": "Option<u64>"
+          "type": "number | null"
         }
       ],
-      "returns": "Vec<db::PurgeCandidate>"
+      "returns": "PurgeCandidate[]"
     },
     {
       "name": "platform_query_quota",
@@ -2404,19 +2404,19 @@
       "params": [
         {
           "name": "baseUrl",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "apiKey",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "platformId",
-          "type": "Option<u64>"
+          "type": "number | null"
         },
         {
           "name": "draftRequires",
-          "type": "Option<HashMap<String, String>>"
+          "type": "Record<string, string> | null"
         }
       ],
       "returns": "PlatformQuota"
@@ -2430,19 +2430,19 @@
       "params": [
         {
           "name": "baseUrl",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "apiKey",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "extra",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "platformId",
-          "type": "Option<u64>"
+          "type": "number | null"
         }
       ],
       "returns": "PlatformQuota"
@@ -2456,19 +2456,19 @@
       "params": [
         {
           "name": "baseUrl",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "apiKey",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "extra",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "platformId",
-          "type": "Option<u64>"
+          "type": "number | null"
         }
       ],
       "returns": "PlatformQuota"
@@ -2482,10 +2482,10 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "Vec<aidog_db::models::QuotaTierSnapshot>"
+      "returns": "QuotaTierSnapshot[]"
     },
     {
       "name": "platform_quota_window_levels",
@@ -2496,10 +2496,10 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "Vec<gateway::models::PlatformQuotaWindowLevel>"
+      "returns": "PlatformQuotaWindowLevel[]"
     },
     {
       "name": "platform_rate_occupancy",
@@ -2510,10 +2510,10 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         }
       ],
-      "returns": "Vec<gateway::models::PlatformRateOccupancy>"
+      "returns": "PlatformRateOccupancy[]"
     },
     {
       "name": "platform_reorder",
@@ -2524,10 +2524,10 @@
       "params": [
         {
           "name": "orderedIds",
-          "type": "Vec<u64>"
+          "type": "number[]"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "platform_set_tray",
@@ -2538,18 +2538,18 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "trayDisplay",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "platform_share_export",
@@ -2560,7 +2560,7 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         }
       ],
       "returns": "SharePlatform"
@@ -2574,7 +2574,7 @@
       "params": [
         {
           "name": "text",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "SharePlatform"
@@ -2602,14 +2602,14 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "window",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "Vec<gateway::models::PlatformUsageSeriesPoint>"
+      "returns": "PlatformUsageSeriesPoint[]"
     },
     {
       "name": "platform_usage_stats",
@@ -2620,14 +2620,14 @@
       "params": [
         {
           "name": "platformId",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "window",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "gateway::models::PlatformUsageStats"
+      "returns": "PlatformUsageStats"
     },
     {
       "name": "plugin_cache_clear",
@@ -2636,7 +2636,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "cache::PluginCacheClearReport"
+      "returns": "PluginCacheClearReport"
     },
     {
       "name": "plugin_catalog_adopt",
@@ -2647,18 +2647,18 @@
       "params": [
         {
           "name": "id",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "version",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "sha256",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "plugin_catalog_all",
@@ -2667,7 +2667,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "market::CatalogAll"
+      "returns": "CatalogAll"
     },
     {
       "name": "plugin_catalog_install",
@@ -2678,19 +2678,19 @@
       "params": [
         {
           "name": "id",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "version",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "sha256",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "confirmOverrideCodes",
-          "type": "Vec<String>"
+          "type": "string[]"
         }
       ],
       "returns": "PluginInstallReport"
@@ -2702,7 +2702,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "serde_json::Value"
+      "returns": "unknown"
     },
     {
       "name": "plugin_catalog_preview",
@@ -2713,18 +2713,18 @@
       "params": [
         {
           "name": "id",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "version",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "sha256",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "plugin_catalog_update",
@@ -2735,19 +2735,19 @@
       "params": [
         {
           "name": "id",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "version",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "sha256",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "confirmOverrideCodes",
-          "type": "Vec<String>"
+          "type": "string[]"
         }
       ],
       "returns": "PluginInstallReport"
@@ -2787,7 +2787,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<i64>"
+      "returns": "number[]"
     },
     {
       "name": "plugin_market_add",
@@ -2798,14 +2798,14 @@
       "params": [
         {
           "name": "indexUrl",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "pubkeyB64",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "market::PluginMarket"
+      "returns": "PluginMarket"
     },
     {
       "name": "plugin_market_install",
@@ -2816,11 +2816,11 @@
       "params": [
         {
           "name": "marketId",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "pluginId",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "PluginInstallReport"
@@ -2832,7 +2832,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<market::PluginMarket>"
+      "returns": "PluginMarket[]"
     },
     {
       "name": "plugin_market_plugins",
@@ -2843,10 +2843,10 @@
       "params": [
         {
           "name": "marketId",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<market::MarketPluginRow>"
+      "returns": "MarketPluginRow[]"
     },
     {
       "name": "plugin_market_preview",
@@ -2857,14 +2857,14 @@
       "params": [
         {
           "name": "marketId",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "pluginId",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "market::MarketPreview"
+      "returns": "MarketPreview"
     },
     {
       "name": "plugin_market_refresh",
@@ -2873,7 +2873,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "u32"
+      "returns": "number"
     },
     {
       "name": "plugin_market_remove",
@@ -2884,10 +2884,10 @@
       "params": [
         {
           "name": "marketId",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "plugin_missing_platforms",
@@ -2896,7 +2896,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<missing::MissingPluginPlatform>"
+      "returns": "MissingPluginPlatform[]"
     },
     {
       "name": "plugin_package_auto_update_list",
@@ -2905,7 +2905,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "plugin_package_auto_update_set",
@@ -2916,14 +2916,14 @@
       "params": [
         {
           "name": "packageId",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "plugin_package_detail",
@@ -2934,7 +2934,7 @@
       "params": [
         {
           "name": "packageId",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "PluginPackageDetail"
@@ -2946,7 +2946,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<PluginPackageSummary>"
+      "returns": "PluginPackageSummary[]"
     },
     {
       "name": "plugin_package_set_enabled",
@@ -2957,14 +2957,14 @@
       "params": [
         {
           "name": "packageId",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "plugin_refresh_models",
@@ -2975,10 +2975,10 @@
       "params": [
         {
           "name": "platformCode",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "plugin_rollback",
@@ -2989,15 +2989,15 @@
       "params": [
         {
           "name": "id",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "version",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "confirmOverrideCodes",
-          "type": "Vec<String>"
+          "type": "string[]"
         }
       ],
       "returns": "PluginInstallReport"
@@ -3011,7 +3011,7 @@
       "params": [
         {
           "name": "source",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "PluginSideloadPreview"
@@ -3025,11 +3025,11 @@
       "params": [
         {
           "name": "alias",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "pubkeyB64",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "TrustedAuthorInfo"
@@ -3041,7 +3041,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<TrustedAuthorInfo>"
+      "returns": "TrustedAuthorInfo[]"
     },
     {
       "name": "plugin_trusted_author_remove",
@@ -3052,10 +3052,10 @@
       "params": [
         {
           "name": "fingerprint",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "plugin_uninstall",
@@ -3066,10 +3066,10 @@
       "params": [
         {
           "name": "packageId",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "plugin_uninstall_preview",
@@ -3080,10 +3080,10 @@
       "params": [
         {
           "name": "packageId",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<(String, Vec<String>)>"
+      "returns": "UninstallImpact[]"
     },
     {
       "name": "plugin_updates_available",
@@ -3092,7 +3092,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<update_check::PluginUpdateInfo>"
+      "returns": "PluginUpdateInfo[]"
     },
     {
       "name": "plugins_bundle_check_updates",
@@ -3101,7 +3101,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<PluginUpdateInfo>"
+      "returns": "ClaudePluginUpdateInfo[]"
     },
     {
       "name": "plugins_bundle_install",
@@ -3112,18 +3112,18 @@
       "params": [
         {
           "name": "source",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "agents",
-          "type": "Vec<String>"
+          "type": "string[]"
         },
         {
           "name": "selected",
-          "type": "Option<Vec<String>>"
+          "type": "string[] | null"
         }
       ],
-      "returns": "PluginViewList"
+      "returns": "ClaudePluginViewList"
     },
     {
       "name": "plugins_bundle_list",
@@ -3132,7 +3132,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "PluginViewList"
+      "returns": "ClaudePluginViewList"
     },
     {
       "name": "plugins_bundle_probe",
@@ -3143,10 +3143,10 @@
       "params": [
         {
           "name": "source",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<PluginCandidate>"
+      "returns": "ClaudePluginCandidate[]"
     },
     {
       "name": "plugins_bundle_remove",
@@ -3157,10 +3157,10 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "PluginViewList"
+      "returns": "ClaudePluginViewList"
     },
     {
       "name": "plugins_bundle_set",
@@ -3171,14 +3171,14 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "on",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "PluginViewList"
+      "returns": "ClaudePluginViewList"
     },
     {
       "name": "plugins_bundle_set_agents",
@@ -3189,14 +3189,14 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "agents",
-          "type": "Vec<String>"
+          "type": "string[]"
         }
       ],
-      "returns": "PluginViewList"
+      "returns": "ClaudePluginViewList"
     },
     {
       "name": "plugins_bundle_update",
@@ -3207,10 +3207,10 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "PluginViewList"
+      "returns": "ClaudePluginViewList"
     },
     {
       "name": "plugins_codex_add",
@@ -3221,7 +3221,7 @@
       "params": [
         {
           "name": "pluginId",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "CodexPluginsView"
@@ -3244,7 +3244,7 @@
       "params": [
         {
           "name": "source",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "CodexPluginsView"
@@ -3258,7 +3258,7 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "CodexPluginsView"
@@ -3272,7 +3272,7 @@
       "params": [
         {
           "name": "pluginId",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "CodexPluginsView"
@@ -3284,7 +3284,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "gateway::models::PopoverConfig"
+      "returns": "PopoverConfig"
     },
     {
       "name": "popover_config_set",
@@ -3295,10 +3295,10 @@
       "params": [
         {
           "name": "config",
-          "type": "gateway::models::PopoverConfig"
+          "type": "PopoverConfig"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "popover_data",
@@ -3316,7 +3316,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<aidog_stats::TodayPlatformStat>"
+      "returns": "TodayPlatformStat[]"
     },
     {
       "name": "preview_statusline_script",
@@ -3327,14 +3327,14 @@
       "params": [
         {
           "name": "scriptType",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "stored",
-          "type": "serde_json::Value"
+          "type": "unknown"
         }
       ],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "price_sync_settings_get",
@@ -3343,7 +3343,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "gateway::models::PriceSyncSettings"
+      "returns": "PriceSyncSettings"
     },
     {
       "name": "price_sync_settings_set",
@@ -3354,10 +3354,10 @@
       "params": [
         {
           "name": "settings",
-          "type": "gateway::models::PriceSyncSettings"
+          "type": "PriceSyncSettings"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "profile_apply",
@@ -3368,14 +3368,14 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "dryRun",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "Vec<ProfileDiffItem>"
+      "returns": "ProfileDiffItem[]"
     },
     {
       "name": "profile_delete",
@@ -3386,10 +3386,10 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "profile_list",
@@ -3398,7 +3398,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<ProfileMeta>"
+      "returns": "ProfileMeta[]"
     },
     {
       "name": "profile_save",
@@ -3409,11 +3409,11 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "overwrite",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
       "returns": "ProfileMeta"
@@ -3425,7 +3425,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "gateway::models::ProxyClientSettings"
+      "returns": "ProxyClientSettings"
     },
     {
       "name": "proxy_client_set_settings",
@@ -3436,10 +3436,10 @@
       "params": [
         {
           "name": "settings",
-          "type": "gateway::models::ProxyClientSettings"
+          "type": "ProxyClientSettings"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "proxy_get_settings",
@@ -3457,7 +3457,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "gateway::models::CleanupEstimate"
+      "returns": "CleanupEstimate"
     },
     {
       "name": "proxy_log_cleanup_expired",
@@ -3466,7 +3466,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "proxy_log_clear",
@@ -3475,7 +3475,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "proxy_log_count",
@@ -3484,7 +3484,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "u32"
+      "returns": "number"
     },
     {
       "name": "proxy_log_count_by_status",
@@ -3512,7 +3512,7 @@
           "type": "ProxyLogFilter"
         }
       ],
-      "returns": "u32"
+      "returns": "number"
     },
     {
       "name": "proxy_log_distinct_clients",
@@ -3526,7 +3526,7 @@
           "type": "ProxyLogFilter"
         }
       ],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "proxy_log_distinct_models",
@@ -3541,14 +3541,14 @@
         },
         {
           "name": "actual",
-          "type": "bool"
+          "type": "boolean"
         },
         {
           "name": "limit",
-          "type": "u32"
+          "type": "number"
         }
       ],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "proxy_log_get",
@@ -3559,10 +3559,10 @@
       "params": [
         {
           "name": "id",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Option<ProxyLog>"
+      "returns": "ProxyLogDetail | null"
     },
     {
       "name": "proxy_log_list",
@@ -3573,14 +3573,14 @@
       "params": [
         {
           "name": "limit",
-          "type": "u32"
+          "type": "number"
         },
         {
           "name": "offset",
-          "type": "u32"
+          "type": "number"
         }
       ],
-      "returns": "Vec<ProxyLogSummary>"
+      "returns": "ProxyLogSummary[]"
     },
     {
       "name": "proxy_log_list_filtered",
@@ -3595,11 +3595,11 @@
         },
         {
           "name": "limit",
-          "type": "u32"
+          "type": "number"
         },
         {
           "name": "offset",
-          "type": "u32"
+          "type": "number"
         }
       ],
       "returns": "ProxyLogPage"
@@ -3625,7 +3625,7 @@
           "type": "ProxyLogSettings"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "proxy_set_autostart",
@@ -3636,10 +3636,10 @@
       "params": [
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "proxy_set_bind_lan",
@@ -3650,10 +3650,10 @@
       "params": [
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "proxy_start",
@@ -3664,10 +3664,10 @@
       "params": [
         {
           "name": "port",
-          "type": "u16"
+          "type": "number"
         }
       ],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "proxy_status",
@@ -3676,7 +3676,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "bool"
+      "returns": "boolean"
     },
     {
       "name": "proxy_status_detail",
@@ -3694,7 +3694,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "proxy_timeout_get",
@@ -3717,7 +3717,7 @@
           "type": "ProxyTimeoutSettings"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "quota_overview",
@@ -3726,7 +3726,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<PlatformQuotaOverviewItem>"
+      "returns": "PlatformQuotaOverviewItem[]"
     },
     {
       "name": "quota_snapshots",
@@ -3740,7 +3740,7 @@
           "type": "QuotaSnapshotsQuery"
         }
       ],
-      "returns": "Vec<QuotaSnapshot>"
+      "returns": "QuotaSnapshot[]"
     },
     {
       "name": "read_claude_code_settings",
@@ -3749,7 +3749,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "serde_json::Value"
+      "returns": "Record<string, unknown>"
     },
     {
       "name": "remove_hooks",
@@ -3760,14 +3760,14 @@
       "params": [
         {
           "name": "group",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "client",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "request_log_count",
@@ -3781,7 +3781,7 @@
           "type": "RequestLogFilter"
         }
       ],
-      "returns": "u32"
+      "returns": "number"
     },
     {
       "name": "request_log_count_by_kind",
@@ -3795,7 +3795,7 @@
           "type": "RequestLogFilter"
         }
       ],
-      "returns": "Vec<RequestLogKindCount>"
+      "returns": "RequestLogKindCount[]"
     },
     {
       "name": "request_log_get",
@@ -3806,10 +3806,10 @@
       "params": [
         {
           "name": "id",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Option<ProxyLog>"
+      "returns": "ProxyLogDetail | null"
     },
     {
       "name": "request_log_list",
@@ -3824,14 +3824,14 @@
         },
         {
           "name": "limit",
-          "type": "u32"
+          "type": "number"
         },
         {
           "name": "offset",
-          "type": "u32"
+          "type": "number"
         }
       ],
-      "returns": "Vec<RequestLogSummary>"
+      "returns": "RequestLogSummary[]"
     },
     {
       "name": "scatter_histogram",
@@ -3868,7 +3868,7 @@
           "type": "SchedulingBreakerSettings"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "search_searx_instances",
@@ -3877,7 +3877,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<SearxInstance>"
+      "returns": "SearxInstance[]"
     },
     {
       "name": "search_searx_test",
@@ -3888,10 +3888,10 @@
       "params": [
         {
           "name": "url",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "f64"
+      "returns": "number"
     },
     {
       "name": "search_source_stats",
@@ -3900,7 +3900,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<SearchSourceStat>"
+      "returns": "SearchSourceStat[]"
     },
     {
       "name": "search_sources",
@@ -3909,7 +3909,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<SearchSource>"
+      "returns": "SearchSource[]"
     },
     {
       "name": "session_carry",
@@ -3920,19 +3920,19 @@
       "params": [
         {
           "name": "clientCode",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "sessionId",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "workdir",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "targetClient",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "SessionResumeResult"
@@ -3944,7 +3944,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "session_open_terminal",
@@ -3955,14 +3955,14 @@
       "params": [
         {
           "name": "sessionId",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "groupKey",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "session_resume",
@@ -3973,15 +3973,15 @@
       "params": [
         {
           "name": "clientCode",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "sessionId",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "workdir",
-          "type": "String"
+          "type": "string"
         }
       ],
       "returns": "SessionResumeResult"
@@ -3995,14 +3995,14 @@
       "params": [
         {
           "name": "days",
-          "type": "Option<u32>"
+          "type": "number | null"
         },
         {
           "name": "clients",
-          "type": "Option<Vec<String>>"
+          "type": "string[] | null"
         }
       ],
-      "returns": "Vec<gateway::models::SessionStats>"
+      "returns": "SessionStats[]"
     },
     {
       "name": "set_auto_update_enabled",
@@ -4013,10 +4013,10 @@
       "params": [
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "set_default_hooks_enabled",
@@ -4027,10 +4027,10 @@
       "params": [
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "set_script_executor",
@@ -4041,10 +4041,10 @@
       "params": [
         {
           "name": "executor",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "set_ui_extra",
@@ -4055,22 +4055,22 @@
       "params": [
         {
           "name": "target",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "id",
-          "type": "u64"
+          "type": "number"
         },
         {
           "name": "key",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "value",
-          "type": "serde_json::Value"
+          "type": "unknown"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "settings_delete",
@@ -4081,14 +4081,14 @@
       "params": [
         {
           "name": "scope",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "key",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "settings_get",
@@ -4099,14 +4099,14 @@
       "params": [
         {
           "name": "scope",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "key",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Option<serde_json::Value>"
+      "returns": "unknown"
     },
     {
       "name": "settings_list",
@@ -4117,10 +4117,10 @@
       "params": [
         {
           "name": "scope",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "settings_overview",
@@ -4140,10 +4140,10 @@
       "params": [
         {
           "name": "kind",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<PresetItem>"
+      "returns": "SettingsPreset[]"
     },
     {
       "name": "settings_set",
@@ -4157,7 +4157,7 @@
           "type": "SetSettingInput"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "simulator_est_cost",
@@ -4168,31 +4168,31 @@
       "params": [
         {
           "name": "platformId",
-          "type": "i64"
+          "type": "number"
         },
         {
           "name": "modelName",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "inputTokens",
-          "type": "i32"
+          "type": "number"
         },
         {
           "name": "outputTokens",
-          "type": "i32"
+          "type": "number"
         },
         {
           "name": "cacheTokens",
-          "type": "i32"
+          "type": "number"
         },
         {
           "name": "cacheWriteTokens",
-          "type": "i32"
+          "type": "number"
         },
         {
           "name": "atMs",
-          "type": "Option<i64>"
+          "type": "number | null"
         }
       ],
       "returns": "SimulatorEstCostDto"
@@ -4206,10 +4206,10 @@
       "params": [
         {
           "name": "installedPath",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "gateway::skills::SkillDetail"
+      "returns": "SkillDetail"
     },
     {
       "name": "skill_read_file",
@@ -4220,14 +4220,14 @@
       "params": [
         {
           "name": "installedPath",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "rel",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "gateway::skills::SkillFileContent"
+      "returns": "SkillFileContent"
     },
     {
       "name": "skills_align_agents",
@@ -4258,7 +4258,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<CatalogEntry>"
+      "returns": "CatalogEntry[]"
     },
     {
       "name": "skills_check_env",
@@ -4281,7 +4281,7 @@
           "type": "SkillScope"
         }
       ],
-      "returns": "gateway::skills::SkillsUpdateCheck"
+      "returns": "SkillsUpdateCheck"
     },
     {
       "name": "skills_disable",
@@ -4292,7 +4292,7 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "agent",
@@ -4314,11 +4314,11 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "path",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "agent",
@@ -4358,11 +4358,11 @@
       "params": [
         {
           "name": "id",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "agents",
-          "type": "Vec<SkillAgent>"
+          "type": "SkillAgent[]"
         },
         {
           "name": "scope",
@@ -4380,11 +4380,11 @@
       "params": [
         {
           "name": "ids",
-          "type": "Vec<String>"
+          "type": "string[]"
         },
         {
           "name": "agents",
-          "type": "Vec<SkillAgent>"
+          "type": "SkillAgent[]"
         },
         {
           "name": "scope",
@@ -4430,10 +4430,10 @@
       "params": [
         {
           "name": "keyword",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<CatalogEntry>"
+      "returns": "CatalogEntry[]"
     },
     {
       "name": "skills_uninstall",
@@ -4444,7 +4444,7 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "scope",
@@ -4476,7 +4476,7 @@
       "params": [
         {
           "name": "names",
-          "type": "Vec<String>"
+          "type": "string[]"
         },
         {
           "name": "scope",
@@ -4508,14 +4508,14 @@
       "params": [
         {
           "name": "window",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "groupKey",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "Vec<gateway::models::FlowRow>"
+      "returns": "FlowRow[]"
     },
     {
       "name": "stats_query",
@@ -4540,10 +4540,10 @@
       "params": [
         {
           "name": "queries",
-          "type": "Vec<StatsQuery>"
+          "type": "StatsQuery[]"
         }
       ],
-      "returns": "Vec<StatsResult>"
+      "returns": "StatsResult[]"
     },
     {
       "name": "stats_rebuild_from_logs",
@@ -4552,7 +4552,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "stats_settings_get",
@@ -4575,7 +4575,7 @@
           "type": "StatsSettings"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "sub2api_import",
@@ -4586,18 +4586,18 @@
       "params": [
         {
           "name": "platformPayload",
-          "type": "Vec<serde_json::Value>"
+          "type": "unknown[]"
         },
         {
           "name": "decisions",
-          "type": "Vec<gateway::import_export::ConflictDecision>"
+          "type": "ConflictDecision[]"
         },
         {
           "name": "autoGroup",
-          "type": "bool"
+          "type": "boolean"
         }
       ],
-      "returns": "gateway::import_export::ImportReport"
+      "returns": "ImportReport"
     },
     {
       "name": "sub2api_parse",
@@ -4608,10 +4608,10 @@
       "params": [
         {
           "name": "jsonText",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "gateway::import_export::Sub2ApiReadResult"
+      "returns": "Sub2ApiReadResult"
     },
     {
       "name": "sub2api_read_file",
@@ -4622,10 +4622,10 @@
       "params": [
         {
           "name": "path",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "String"
+      "returns": "string"
     },
     {
       "name": "subagents_delete",
@@ -4636,10 +4636,10 @@
       "params": [
         {
           "name": "name",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "subagents_import",
@@ -4650,15 +4650,15 @@
       "params": [
         {
           "name": "source",
-          "type": "String"
+          "type": "string"
         },
         {
           "name": "agents",
-          "type": "Vec<String>"
+          "type": "string[]"
         },
         {
           "name": "selected",
-          "type": "Option<Vec<String>>"
+          "type": "string[] | null"
         }
       ],
       "returns": "SubagentImportReport"
@@ -4672,10 +4672,10 @@
       "params": [
         {
           "name": "source",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "Vec<SubagentImportCandidate>"
+      "returns": "SubagentImportCandidate[]"
     },
     {
       "name": "subagents_list",
@@ -4684,7 +4684,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<SubagentView>"
+      "returns": "SubagentView[]"
     },
     {
       "name": "subagents_save",
@@ -4695,14 +4695,14 @@
       "params": [
         {
           "name": "oldName",
-          "type": "Option<String>"
+          "type": "string | null"
         },
         {
           "name": "subagent",
           "type": "Subagent"
         }
       ],
-      "returns": "Vec<SubagentView>"
+      "returns": "SubagentView[]"
     },
     {
       "name": "sync_group_settings",
@@ -4711,7 +4711,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<String>"
+      "returns": "string[]"
     },
     {
       "name": "sync_protocol_logo",
@@ -4722,10 +4722,10 @@
       "params": [
         {
           "name": "protocol",
-          "type": "String"
+          "type": "string"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "tool_log_get",
@@ -4736,10 +4736,10 @@
       "params": [
         {
           "name": "id",
-          "type": "i64"
+          "type": "number"
         }
       ],
-      "returns": "Option<ToolLog>"
+      "returns": "ToolLog | null"
     },
     {
       "name": "tool_log_list",
@@ -4750,15 +4750,15 @@
       "params": [
         {
           "name": "filter",
-          "type": "Option<ToolLogFilter>"
+          "type": "ToolLogFilter | null"
         },
         {
           "name": "limit",
-          "type": "Option<u32>"
+          "type": "number | null"
         },
         {
           "name": "offset",
-          "type": "Option<u32>"
+          "type": "number | null"
         }
       ],
       "returns": "ToolLogPage"
@@ -4770,7 +4770,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "u32"
+      "returns": "number"
     },
     {
       "name": "tool_log_retention_set",
@@ -4781,10 +4781,10 @@
       "params": [
         {
           "name": "days",
-          "type": "u32"
+          "type": "number"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "tool_log_stats",
@@ -4795,7 +4795,7 @@
       "params": [
         {
           "name": "filter",
-          "type": "Option<ToolLogFilter>"
+          "type": "ToolLogFilter | null"
         }
       ],
       "returns": "ToolLogStats"
@@ -4821,7 +4821,7 @@
           "type": "TrayConfig"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "tray_peak_status",
@@ -4830,7 +4830,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Option<crate::tray_render::TrayPeakStatus>"
+      "returns": "TrayPeakStatus | null"
     },
     {
       "name": "tray_today_stats",
@@ -4839,7 +4839,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "aidog_stats::TodayStats"
+      "returns": "TodayStats"
     },
     {
       "name": "update_settings_get",
@@ -4857,7 +4857,7 @@
       "exportsSecret": false,
       "desktopOnly": false,
       "params": [],
-      "returns": "Vec<VariablesHistoryEntry>"
+      "returns": "VariablesHistoryEntry[]"
     },
     {
       "name": "variables_save",
@@ -4868,10 +4868,10 @@
       "params": [
         {
           "name": "variables",
-          "type": "Vec<Variable>"
+          "type": "Variable[]"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     },
     {
       "name": "workbench_enabled_get",
@@ -4882,10 +4882,10 @@
       "params": [
         {
           "name": "feature",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "bool"
+      "returns": "boolean"
     },
     {
       "name": "workbench_enabled_set",
@@ -4896,14 +4896,14 @@
       "params": [
         {
           "name": "enabled",
-          "type": "bool"
+          "type": "boolean"
         },
         {
           "name": "feature",
-          "type": "Option<String>"
+          "type": "string | null"
         }
       ],
-      "returns": "()"
+      "returns": "null"
     }
   ]
 }

@@ -1,0 +1,10 @@
+{
+  "command": "settings_preset_list",
+  "args": {
+    "kind": "x"
+  },
+  "expect": {
+    "status": 500,
+    "body": "unsupported preset kind: x"
+  }
+}

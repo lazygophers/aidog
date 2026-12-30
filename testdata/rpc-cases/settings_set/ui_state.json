@@ -1,0 +1,14 @@
+{
+  "command": "settings_set",
+  "args": {
+    "input": {
+      "key": "aidog.lastNav",
+      "scope": "ui",
+      "value": "logs"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

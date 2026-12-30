@@ -1,0 +1,17 @@
+{
+  "name": "aidog-middleware-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "node fix-regex.mjs",
+    "test": "asc assembly/test.ts --outFile build/test.wasm --bindings esm --runtime minimal && node test.mjs",
+    "build": "asc assembly/guest.ts --outFile ../examples/validator_ts.wasm --runtime stub --use abort= -O3 --converge"
+  },
+  "dependencies": {
+    "assemblyscript-regex": "1.6.4"
+  },
+  "devDependencies": {
+    "assemblyscript": "0.28.21"
+  }
+}

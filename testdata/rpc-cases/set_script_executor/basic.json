@@ -1,0 +1,10 @@
+{
+  "command": "set_script_executor",
+  "args": {
+    "executor": "python3"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

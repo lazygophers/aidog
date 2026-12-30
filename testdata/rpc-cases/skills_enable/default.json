@@ -1,0 +1,20 @@
+{
+  "command": "skills_enable",
+  "args": {
+    "agent": "codex",
+    "name": "a",
+    "path": "/x/a",
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "stderr": "",
+      "stdout": "npx add /x/a -a codex -y\n",
+      "success": true
+    }
+  }
+}

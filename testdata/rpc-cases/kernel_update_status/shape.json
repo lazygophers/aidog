@@ -1,0 +1,21 @@
+{
+  "command": "kernel_update_status",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "current_version": "0.1.22",
+      "platform_key": "macos-aarch64-kernel",
+      "updates_enabled": true,
+      "inflight": 0,
+      "phase": {
+        "phase": "idle"
+      }
+    }
+  },
+  "mask": [
+    "$.current_version",
+    "$.platform_key",
+    "$.phase"
+  ]
+}

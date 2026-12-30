@@ -1,54 +1,38 @@
 // 票 10：桌面原生能力兜底的回归测试。
 //
-// 每条能力都要证明两件事：桌面走 Tauri 插件、浏览器走标准 Web API。
+// 每条能力都要证明两件事：桌面走外壳命令、浏览器走标准 Web API。
 // 走错一边的后果是「换个形态就少个功能」，而这正是本票要根除的。
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const isTauri = vi.hoisted(() => vi.fn(() => false));
+const isDesktop = vi.hoisted(() => vi.fn(() => false));
 const invoke = vi.hoisted(() => vi.fn());
-vi.mock("./transport", () => ({ isTauri, invoke }));
+vi.mock("./transport", () => ({ isDesktop, invoke }));
 
-const tauriWriteText = vi.hoisted(() => vi.fn(() => Promise.resolve()));
-const tauriReadText = vi.hoisted(() => vi.fn(() => Promise.resolve("from-tauri")));
-vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
-  writeText: tauriWriteText,
-  readText: tauriReadText,
-}));
+// 假外壳：每个命令记到一个 spy 上。
+const shell = vi.hoisted(() => vi.fn());
 
-const tauriOpenUrl = vi.hoisted(() => vi.fn(() => Promise.resolve()));
-const tauriReveal = vi.hoisted(() => vi.fn(() => Promise.resolve()));
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openUrl: tauriOpenUrl,
-  revealItemInDir: tauriReveal,
-}));
-
-const tauriGetVersion = vi.hoisted(() => vi.fn(() => Promise.resolve("9.9.9")));
-vi.mock("@tauri-apps/api/app", () => ({ getVersion: tauriGetVersion }));
-
-const isPermissionGranted = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
-const requestPermission = vi.hoisted(() => vi.fn(() => Promise.resolve("granted")));
-const tauriSendNotification = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-notification", () => ({
-  isPermissionGranted,
-  requestPermission,
-  sendNotification: tauriSendNotification,
-}));
-
+import { mockDesktop } from "../test/desktopMock";
 import {
   writeText, readText, openUrl, revealItemInDir, canRevealItemInDir, getAppVersion, notify,
 } from "./platform";
 
 beforeEach(() => {
-  isTauri.mockReturnValue(false);
+  isDesktop.mockReturnValue(false);
   vi.clearAllMocks();
+  mockDesktop((cmd, args) => {
+    shell(cmd, args);
+    if (cmd === "desktop_clipboard_read") return "from-shell";
+    if (cmd === "desktop_app_version") return "9.9.9";
+    return null;
+  });
 });
 
 describe("剪贴板", () => {
-  it("桌面走 Tauri 插件", async () => {
-    isTauri.mockReturnValue(true);
+  it("桌面走外壳命令", async () => {
+    isDesktop.mockReturnValue(true);
     await writeText("hi");
-    expect(tauriWriteText).toHaveBeenCalledWith("hi");
+    expect(shell).toHaveBeenCalledWith("desktop_clipboard_write", { text: "hi" });
   });
 
   it("浏览器走 navigator.clipboard", async () => {
@@ -56,7 +40,7 @@ describe("剪贴板", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText: wt } });
     await writeText("hi");
     expect(wt).toHaveBeenCalledWith("hi");
-    expect(tauriWriteText).not.toHaveBeenCalled();
+    expect(shell).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 
@@ -70,11 +54,11 @@ describe("剪贴板", () => {
     vi.unstubAllGlobals();
   });
 
-  it("读剪贴板：桌面用插件，浏览器用 navigator", async () => {
-    isTauri.mockReturnValue(true);
-    expect(await readText()).toBe("from-tauri");
+  it("读剪贴板：桌面用外壳，浏览器用 navigator", async () => {
+    isDesktop.mockReturnValue(true);
+    expect(await readText()).toBe("from-shell");
 
-    isTauri.mockReturnValue(false);
+    isDesktop.mockReturnValue(false);
     vi.stubGlobal("navigator", { clipboard: { readText: () => Promise.resolve("from-web") } });
     expect(await readText()).toBe("from-web");
     vi.unstubAllGlobals();
@@ -83,11 +67,11 @@ describe("剪贴板", () => {
 
 describe("打开链接 / 定位文件", () => {
   it("桌面用系统浏览器，浏览器开新标签页", async () => {
-    isTauri.mockReturnValue(true);
+    isDesktop.mockReturnValue(true);
     await openUrl("https://x.dev");
-    expect(tauriOpenUrl).toHaveBeenCalledWith("https://x.dev");
+    expect(shell).toHaveBeenCalledWith("desktop_open_url", { url: "https://x.dev" });
 
-    isTauri.mockReturnValue(false);
+    isDesktop.mockReturnValue(false);
     const open = vi.fn();
     vi.stubGlobal("open", open);
     await openUrl("https://x.dev");
@@ -100,14 +84,14 @@ describe("打开链接 / 定位文件", () => {
     const wt = vi.fn(() => Promise.resolve());
     vi.stubGlobal("navigator", { clipboard: { writeText: wt } });
     await revealItemInDir("/tmp/backup.aidogx");
-    expect(tauriReveal).not.toHaveBeenCalled();
+    expect(shell).not.toHaveBeenCalled();
     expect(wt).toHaveBeenCalledWith("/tmp/backup.aidogx");
     vi.unstubAllGlobals();
 
-    isTauri.mockReturnValue(true);
+    isDesktop.mockReturnValue(true);
     expect(canRevealItemInDir()).toBe(true);
     await revealItemInDir("/tmp/backup.aidogx");
-    expect(tauriReveal).toHaveBeenCalledWith("/tmp/backup.aidogx");
+    expect(shell).toHaveBeenCalledWith("desktop_reveal", { path: "/tmp/backup.aidogx" });
   });
 });
 
@@ -118,18 +102,18 @@ describe("应用版本", () => {
     expect(invoke).toHaveBeenCalledWith("about_info");
   });
 
-  it("桌面直接用 Tauri 的 getVersion", async () => {
-    isTauri.mockReturnValue(true);
+  it("桌面直接问外壳要版本", async () => {
+    isDesktop.mockReturnValue(true);
     expect(await getAppVersion()).toBe("9.9.9");
     expect(invoke).not.toHaveBeenCalled();
   });
 });
 
 describe("系统通知", () => {
-  it("桌面走插件（先要权限再发）", async () => {
-    isTauri.mockReturnValue(true);
+  it("桌面走外壳通知命令", async () => {
+    isDesktop.mockReturnValue(true);
     await notify("t", "b");
-    expect(tauriSendNotification).toHaveBeenCalledWith({ title: "t", body: "b" });
+    expect(shell).toHaveBeenCalledWith("desktop_notify", { title: "t", body: "b" });
   });
 
   it("浏览器走 window.Notification", async () => {

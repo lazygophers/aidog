@@ -1,0 +1,11 @@
+{
+  "command": "build_notify_hooks_fragment",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": "masked"
+  },
+  "mask": [
+    "$"
+  ]
+}

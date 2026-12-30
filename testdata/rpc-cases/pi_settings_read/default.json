@@ -1,0 +1,11 @@
+{
+  "command": "pi_settings_read",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": "masked"
+  },
+  "mask": [
+    "$"
+  ]
+}

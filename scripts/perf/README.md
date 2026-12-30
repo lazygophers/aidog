@@ -4,7 +4,7 @@
 
 ```bash
 H=<repo>/scripts/perf（本仓库即 /Users/luoxin/persons/lyxamour/aidog/scripts/perf）
-$H/build.sh                 # cargo build --release -p aidog_kernel → src-tauri/target/release/aidog-kernel
+$H/build.sh                 # scripts/go-build.sh ./cmd/aidog-kernel → .tmp/go-bin/aidog-kernel
 node $H/gen_bodies.mjs      # → $H/results/bodies/body-{280k,1m}[-nostream].json（确定性，290551 / 1050785 字节）
 $H/start.sh                 # 假上游 :18901 + 隔离内核（HOME=/tmp/aidog-perf-default，代理 :19890，管理接口 /api/rpc 挂在代理端口，ADR 0010）
 $H/seed.sh                  # 经 /rpc 建 2 平台 + 2 分组（已灌过则跳过）

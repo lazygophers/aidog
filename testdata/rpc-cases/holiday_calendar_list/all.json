@@ -1,0 +1,1751 @@
+{
+  "command": "holiday_calendar_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "code": "AT",
+        "name": {
+          "ar-SA": "النمسا",
+          "de-DE": "Österreich",
+          "en-US": "Austria",
+          "es-ES": "Austria",
+          "fr-FR": "Autriche",
+          "ja-JP": "オーストリア",
+          "ru-RU": "Австрия",
+          "zh-Hans": "奥地利"
+        }
+      },
+      {
+        "code": "BE",
+        "name": {
+          "ar-SA": "بلجيكا",
+          "de-DE": "Belgien",
+          "en-US": "Belgium",
+          "es-ES": "Bélgica",
+          "fr-FR": "Belgique",
+          "ja-JP": "ベルギー",
+          "ru-RU": "Бельгия",
+          "zh-Hans": "比利时"
+        }
+      },
+      {
+        "code": "BG",
+        "name": {
+          "ar-SA": "بلغاريا",
+          "de-DE": "Bulgarien",
+          "en-US": "Bulgaria",
+          "es-ES": "Bulgaria",
+          "fr-FR": "Bulgarie",
+          "ja-JP": "ブルガリア",
+          "ru-RU": "Болгария",
+          "zh-Hans": "保加利亚"
+        }
+      },
+      {
+        "code": "CH-AG",
+        "name": {
+          "ar-SA": "أرغاو",
+          "de-DE": "Aargau",
+          "en-US": "Aargau",
+          "es-ES": "Argovia",
+          "fr-FR": "Argovie",
+          "ja-JP": "アールガウ州",
+          "ru-RU": "Аргау",
+          "zh-Hans": "阿尔高州"
+        }
+      },
+      {
+        "code": "CH-AI",
+        "name": {
+          "ar-SA": "أبينزيل إينرهودن",
+          "de-DE": "Appenzell Innerrhoden",
+          "en-US": "Appenzell Innerrhoden",
+          "es-ES": "Appenzell Rodas Interiores",
+          "fr-FR": "Appenzell Rhodes-Intérieures",
+          "ja-JP": "アッペンツェル・インナーローデン準州",
+          "ru-RU": "Аппенцелль-Иннерроден",
+          "zh-Hans": "内阿彭策尔州"
+        }
+      },
+      {
+        "code": "CH-AR",
+        "name": {
+          "ar-SA": "أبينزيل أوسرهودن",
+          "de-DE": "Appenzell Ausserrhoden",
+          "en-US": "Appenzell Ausserrhoden",
+          "es-ES": "Appenzell Rodas Exteriores",
+          "fr-FR": "Appenzell Rhodes-Extérieures",
+          "ja-JP": "アッペンツェル・アウサーローデン準州",
+          "ru-RU": "Аппенцелль-Ауссерроден",
+          "zh-Hans": "外阿彭策尔州"
+        }
+      },
+      {
+        "code": "CH-BE",
+        "name": {
+          "ar-SA": "برن",
+          "de-DE": "Bern",
+          "en-US": "Bern",
+          "es-ES": "Berna",
+          "fr-FR": "Berne",
+          "ja-JP": "ベルン州",
+          "ru-RU": "Берн",
+          "zh-Hans": "伯尔尼州"
+        }
+      },
+      {
+        "code": "CH-BL",
+        "name": {
+          "ar-SA": "بازل لاندشافت",
+          "de-DE": "Basel-Landschaft",
+          "en-US": "Basel-Landschaft",
+          "es-ES": "Basilea-Campiña",
+          "fr-FR": "Bâle-Campagne",
+          "ja-JP": "バーゼル＝ラント準州",
+          "ru-RU": "Базель-Ланд",
+          "zh-Hans": "巴塞尔乡村州"
+        }
+      },
+      {
+        "code": "CH-BS",
+        "name": {
+          "ar-SA": "بازل شتات",
+          "de-DE": "Basel-Stadt",
+          "en-US": "Basel-Stadt",
+          "es-ES": "Basilea-Ciudad",
+          "fr-FR": "Bâle-Ville",
+          "ja-JP": "バーゼル＝シュタット準州",
+          "ru-RU": "Базель-Штадт",
+          "zh-Hans": "巴塞尔城市州"
+        }
+      },
+      {
+        "code": "CH-FR",
+        "name": {
+          "ar-SA": "فريبورغ",
+          "de-DE": "Freiburg",
+          "en-US": "Fribourg",
+          "es-ES": "Friburgo",
+          "fr-FR": "Fribourg",
+          "ja-JP": "フリブール州",
+          "ru-RU": "Фрибур",
+          "zh-Hans": "弗里堡州"
+        }
+      },
+      {
+        "code": "CH-GE",
+        "name": {
+          "ar-SA": "جنيف",
+          "de-DE": "Genf",
+          "en-US": "Geneva",
+          "es-ES": "Ginebra",
+          "fr-FR": "Genève",
+          "ja-JP": "ジュネーヴ州",
+          "ru-RU": "Женева",
+          "zh-Hans": "日内瓦州"
+        }
+      },
+      {
+        "code": "CH-GL",
+        "name": {
+          "ar-SA": "غلاروس",
+          "de-DE": "Glarus",
+          "en-US": "Glarus",
+          "es-ES": "Glaris",
+          "fr-FR": "Glaris",
+          "ja-JP": "グラールス州",
+          "ru-RU": "Гларус",
+          "zh-Hans": "格拉鲁斯州"
+        }
+      },
+      {
+        "code": "CH-GR",
+        "name": {
+          "ar-SA": "غراوبوندن",
+          "de-DE": "Graubünden",
+          "en-US": "Grisons",
+          "es-ES": "Grisones",
+          "fr-FR": "Grisons",
+          "ja-JP": "グラウビュンデン州",
+          "ru-RU": "Граубюнден",
+          "zh-Hans": "格劳宾登州"
+        }
+      },
+      {
+        "code": "CH-JU",
+        "name": {
+          "ar-SA": "جورا",
+          "de-DE": "Jura",
+          "en-US": "Jura",
+          "es-ES": "Jura",
+          "fr-FR": "Jura",
+          "ja-JP": "ジュラ州",
+          "ru-RU": "Юра",
+          "zh-Hans": "汝拉州"
+        }
+      },
+      {
+        "code": "CH-LU",
+        "name": {
+          "ar-SA": "لوسيرن",
+          "de-DE": "Luzern",
+          "en-US": "Lucerne",
+          "es-ES": "Lucerna",
+          "fr-FR": "Lucerne",
+          "ja-JP": "ルツェルン州",
+          "ru-RU": "Люцерн",
+          "zh-Hans": "卢塞恩州"
+        }
+      },
+      {
+        "code": "CH-NE",
+        "name": {
+          "ar-SA": "نوشاتيل",
+          "de-DE": "Neuenburg",
+          "en-US": "Neuchâtel",
+          "es-ES": "Neuchâtel",
+          "fr-FR": "Neuchâtel",
+          "ja-JP": "ヌーシャテル州",
+          "ru-RU": "Невшатель",
+          "zh-Hans": "纳沙泰尔州"
+        }
+      },
+      {
+        "code": "CH-NW",
+        "name": {
+          "ar-SA": "نيدفالدن",
+          "de-DE": "Nidwalden",
+          "en-US": "Nidwalden",
+          "es-ES": "Nidwalden",
+          "fr-FR": "Nidwald",
+          "ja-JP": "ニトヴァルデン準州",
+          "ru-RU": "Нидвальден",
+          "zh-Hans": "下瓦尔登州"
+        }
+      },
+      {
+        "code": "CH-OW",
+        "name": {
+          "ar-SA": "أوبفالدن",
+          "de-DE": "Obwalden",
+          "en-US": "Obwalden",
+          "es-ES": "Obwalden",
+          "fr-FR": "Obwald",
+          "ja-JP": "オプヴァルデン準州",
+          "ru-RU": "Обвальден",
+          "zh-Hans": "上瓦尔登州"
+        }
+      },
+      {
+        "code": "CH-SG",
+        "name": {
+          "ar-SA": "سانت غالن",
+          "de-DE": "St. Gallen",
+          "en-US": "St. Gallen",
+          "es-ES": "San Galo",
+          "fr-FR": "Saint-Gall",
+          "ja-JP": "ザンクト・ガレン州",
+          "ru-RU": "Санкт-Галлен",
+          "zh-Hans": "圣加仑州"
+        }
+      },
+      {
+        "code": "CH-SH",
+        "name": {
+          "ar-SA": "شافهاوزن",
+          "de-DE": "Schaffhausen",
+          "en-US": "Schaffhausen",
+          "es-ES": "Schaffhausen",
+          "fr-FR": "Schaffhouse",
+          "ja-JP": "シャフハウゼン州",
+          "ru-RU": "Шаффхаузен",
+          "zh-Hans": "沙夫豪森州"
+        }
+      },
+      {
+        "code": "CH-SO",
+        "name": {
+          "ar-SA": "سولوتورن",
+          "de-DE": "Solothurn",
+          "en-US": "Solothurn",
+          "es-ES": "Soleura",
+          "fr-FR": "Soleure",
+          "ja-JP": "ゾロトゥルン州",
+          "ru-RU": "Золотурн",
+          "zh-Hans": "索洛图恩州"
+        }
+      },
+      {
+        "code": "CH-SZ",
+        "name": {
+          "ar-SA": "شفيتس",
+          "de-DE": "Schwyz",
+          "en-US": "Schwyz",
+          "es-ES": "Schwyz",
+          "fr-FR": "Schwytz",
+          "ja-JP": "シュヴィーツ州",
+          "ru-RU": "Швиц",
+          "zh-Hans": "施维茨州"
+        }
+      },
+      {
+        "code": "CH-TG",
+        "name": {
+          "ar-SA": "تورغاو",
+          "de-DE": "Thurgau",
+          "en-US": "Thurgau",
+          "es-ES": "Turgovia",
+          "fr-FR": "Thurgovie",
+          "ja-JP": "トゥールガウ州",
+          "ru-RU": "Тургау",
+          "zh-Hans": "图尔高州"
+        }
+      },
+      {
+        "code": "CH-TI",
+        "name": {
+          "ar-SA": "تيسينو",
+          "de-DE": "Tessin",
+          "en-US": "Ticino",
+          "es-ES": "Tesino",
+          "fr-FR": "Tessin",
+          "ja-JP": "ティチーノ州",
+          "ru-RU": "Тичино",
+          "zh-Hans": "提契诺州"
+        }
+      },
+      {
+        "code": "CH-UR",
+        "name": {
+          "ar-SA": "أوري",
+          "de-DE": "Uri",
+          "en-US": "Uri",
+          "es-ES": "Uri",
+          "fr-FR": "Uri",
+          "ja-JP": "ウーリ州",
+          "ru-RU": "Ури",
+          "zh-Hans": "乌里州"
+        }
+      },
+      {
+        "code": "CH-VD",
+        "name": {
+          "ar-SA": "فو",
+          "de-DE": "Waadt",
+          "en-US": "Vaud",
+          "es-ES": "Vaud",
+          "fr-FR": "Vaud",
+          "ja-JP": "ヴォー州",
+          "ru-RU": "Во",
+          "zh-Hans": "沃州"
+        }
+      },
+      {
+        "code": "CH-VS",
+        "name": {
+          "ar-SA": "فاليه",
+          "de-DE": "Wallis",
+          "en-US": "Valais",
+          "es-ES": "Valais",
+          "fr-FR": "Valais",
+          "ja-JP": "ヴァレー州",
+          "ru-RU": "Вале",
+          "zh-Hans": "瓦莱州"
+        }
+      },
+      {
+        "code": "CH-ZG",
+        "name": {
+          "ar-SA": "تسوغ",
+          "de-DE": "Zug",
+          "en-US": "Zug",
+          "es-ES": "Zug",
+          "fr-FR": "Zoug",
+          "ja-JP": "ツーク州",
+          "ru-RU": "Цуг",
+          "zh-Hans": "楚格州"
+        }
+      },
+      {
+        "code": "CH-ZH",
+        "name": {
+          "ar-SA": "زيورخ",
+          "de-DE": "Zürich",
+          "en-US": "Zurich",
+          "es-ES": "Zúrich",
+          "fr-FR": "Zurich",
+          "ja-JP": "チューリッヒ州",
+          "ru-RU": "Цюрих",
+          "zh-Hans": "苏黎世州"
+        }
+      },
+      {
+        "code": "CH",
+        "name": {
+          "ar-SA": "سويسرا",
+          "de-DE": "Schweiz",
+          "en-US": "Switzerland",
+          "es-ES": "Suiza",
+          "fr-FR": "Suisse",
+          "ja-JP": "スイス",
+          "ru-RU": "Швейцария",
+          "zh-Hans": "瑞士"
+        }
+      },
+      {
+        "code": "CN",
+        "name": {
+          "ar-SA": "الصين",
+          "de-DE": "China",
+          "en-US": "China",
+          "es-ES": "China",
+          "fr-FR": "Chine",
+          "ja-JP": "中国",
+          "ru-RU": "Китай",
+          "zh-Hans": "中国"
+        }
+      },
+      {
+        "code": "CY",
+        "name": {
+          "ar-SA": "قبرص",
+          "de-DE": "Zypern",
+          "en-US": "Cyprus",
+          "es-ES": "Chipre",
+          "fr-FR": "Chypre",
+          "ja-JP": "キプロス",
+          "ru-RU": "Кипр",
+          "zh-Hans": "塞浦路斯"
+        }
+      },
+      {
+        "code": "CZ",
+        "name": {
+          "ar-SA": "التشيك",
+          "de-DE": "Tschechien",
+          "en-US": "Czechia",
+          "es-ES": "Chequia",
+          "fr-FR": "Tchéquie",
+          "ja-JP": "チェコ",
+          "ru-RU": "Чехия",
+          "zh-Hans": "捷克"
+        }
+      },
+      {
+        "code": "DE-BB",
+        "name": {
+          "ar-SA": "براندنبورغ",
+          "de-DE": "Brandenburg",
+          "en-US": "Brandenburg",
+          "es-ES": "Brandeburgo",
+          "fr-FR": "Brandebourg",
+          "ja-JP": "ブランデンブルク州",
+          "ru-RU": "Бранденбург",
+          "zh-Hans": "勃兰登堡州"
+        }
+      },
+      {
+        "code": "DE-BE",
+        "name": {
+          "ar-SA": "برلين",
+          "de-DE": "Berlin",
+          "en-US": "Berlin",
+          "es-ES": "Berlín",
+          "fr-FR": "Berlin",
+          "ja-JP": "ベルリン州",
+          "ru-RU": "Берлин",
+          "zh-Hans": "柏林州"
+        }
+      },
+      {
+        "code": "DE-BW",
+        "name": {
+          "ar-SA": "بادن-فورتمبيرغ",
+          "de-DE": "Baden-Württemberg",
+          "en-US": "Baden-Württemberg",
+          "es-ES": "Baden-Württemberg",
+          "fr-FR": "Bade-Wurtemberg",
+          "ja-JP": "バーデン＝ヴュルテンベルク州",
+          "ru-RU": "Баден-Вюртемберг",
+          "zh-Hans": "巴登-符腾堡州"
+        }
+      },
+      {
+        "code": "DE-BY",
+        "name": {
+          "ar-SA": "بافاريا",
+          "de-DE": "Bayern",
+          "en-US": "Bavaria",
+          "es-ES": "Baviera",
+          "fr-FR": "Bavière",
+          "ja-JP": "バイエルン州",
+          "ru-RU": "Бавария",
+          "zh-Hans": "巴伐利亚州"
+        }
+      },
+      {
+        "code": "DE-HB",
+        "name": {
+          "ar-SA": "بريمن",
+          "de-DE": "Bremen",
+          "en-US": "Bremen",
+          "es-ES": "Bremen",
+          "fr-FR": "Brême",
+          "ja-JP": "ブレーメン州",
+          "ru-RU": "Бремен",
+          "zh-Hans": "不来梅州"
+        }
+      },
+      {
+        "code": "DE-HE",
+        "name": {
+          "ar-SA": "هيسن",
+          "de-DE": "Hessen",
+          "en-US": "Hesse",
+          "es-ES": "Hesse",
+          "fr-FR": "Hesse",
+          "ja-JP": "ヘッセン州",
+          "ru-RU": "Гессен",
+          "zh-Hans": "黑森州"
+        }
+      },
+      {
+        "code": "DE-HH",
+        "name": {
+          "ar-SA": "هامبورغ",
+          "de-DE": "Hamburg",
+          "en-US": "Hamburg",
+          "es-ES": "Hamburgo",
+          "fr-FR": "Hambourg",
+          "ja-JP": "ハンブルク州",
+          "ru-RU": "Гамбург",
+          "zh-Hans": "汉堡州"
+        }
+      },
+      {
+        "code": "DE-MV",
+        "name": {
+          "ar-SA": "مكلنبورغ-فوربومرن",
+          "de-DE": "Mecklenburg-Vorpommern",
+          "en-US": "Mecklenburg-Western Pomerania",
+          "es-ES": "Mecklemburgo-Pomerania Occidental",
+          "fr-FR": "Mecklembourg-Poméranie-Occidentale",
+          "ja-JP": "メクレンブルク＝フォアポンメルン州",
+          "ru-RU": "Мекленбург-Передняя Померания",
+          "zh-Hans": "梅克伦堡-前波美拉尼亚州"
+        }
+      },
+      {
+        "code": "DE-NI",
+        "name": {
+          "ar-SA": "سكسونيا السفلى",
+          "de-DE": "Niedersachsen",
+          "en-US": "Lower Saxony",
+          "es-ES": "Baja Sajonia",
+          "fr-FR": "Basse-Saxe",
+          "ja-JP": "ニーダーザクセン州",
+          "ru-RU": "Нижняя Саксония",
+          "zh-Hans": "下萨克森州"
+        }
+      },
+      {
+        "code": "DE-NW",
+        "name": {
+          "ar-SA": "شمال الراين-وستفاليا",
+          "de-DE": "Nordrhein-Westfalen",
+          "en-US": "North Rhine-Westphalia",
+          "es-ES": "Renania del Norte-Westfalia",
+          "fr-FR": "Rhénanie-du-Nord-Westphalie",
+          "ja-JP": "ノルトライン＝ヴェストファーレン州",
+          "ru-RU": "Северный Рейн-Вестфалия",
+          "zh-Hans": "北莱茵-威斯特法伦州"
+        }
+      },
+      {
+        "code": "DE-RP",
+        "name": {
+          "ar-SA": "راينلاند-بفالتس",
+          "de-DE": "Rheinland-Pfalz",
+          "en-US": "Rhineland-Palatinate",
+          "es-ES": "Renania-Palatinado",
+          "fr-FR": "Rhénanie-Palatinat",
+          "ja-JP": "ラインラント＝プファルツ州",
+          "ru-RU": "Рейнланд-Пфальц",
+          "zh-Hans": "莱茵兰-普法尔茨州"
+        }
+      },
+      {
+        "code": "DE-SH",
+        "name": {
+          "ar-SA": "شليسفيغ-هولشتاين",
+          "de-DE": "Schleswig-Holstein",
+          "en-US": "Schleswig-Holstein",
+          "es-ES": "Schleswig-Holstein",
+          "fr-FR": "Schleswig-Holstein",
+          "ja-JP": "シュレースヴィヒ＝ホルシュタイン州",
+          "ru-RU": "Шлезвиг-Гольштейн",
+          "zh-Hans": "石勒苏益格-荷尔斯泰因州"
+        }
+      },
+      {
+        "code": "DE-SL",
+        "name": {
+          "ar-SA": "سارلاند",
+          "de-DE": "Saarland",
+          "en-US": "Saarland",
+          "es-ES": "Sarre",
+          "fr-FR": "Sarre",
+          "ja-JP": "ザールラント州",
+          "ru-RU": "Саар",
+          "zh-Hans": "萨尔州"
+        }
+      },
+      {
+        "code": "DE-SN",
+        "name": {
+          "ar-SA": "ساكسونيا",
+          "de-DE": "Sachsen",
+          "en-US": "Saxony",
+          "es-ES": "Sajonia",
+          "fr-FR": "Saxe",
+          "ja-JP": "ザクセン州",
+          "ru-RU": "Саксония",
+          "zh-Hans": "萨克森州"
+        }
+      },
+      {
+        "code": "DE-ST",
+        "name": {
+          "ar-SA": "ساكسونيا-أنهالت",
+          "de-DE": "Sachsen-Anhalt",
+          "en-US": "Saxony-Anhalt",
+          "es-ES": "Sajonia-Anhalt",
+          "fr-FR": "Saxe-Anhalt",
+          "ja-JP": "ザクセン＝アンハルト州",
+          "ru-RU": "Саксония-Анхальт",
+          "zh-Hans": "萨克森-安哈尔特州"
+        }
+      },
+      {
+        "code": "DE-TH",
+        "name": {
+          "ar-SA": "تورينغن",
+          "de-DE": "Thüringen",
+          "en-US": "Thuringia",
+          "es-ES": "Turingia",
+          "fr-FR": "Thuringe",
+          "ja-JP": "テューリンゲン州",
+          "ru-RU": "Тюрингия",
+          "zh-Hans": "图林根州"
+        }
+      },
+      {
+        "code": "DE",
+        "name": {
+          "ar-SA": "ألمانيا",
+          "de-DE": "Deutschland",
+          "en-US": "Germany",
+          "es-ES": "Alemania",
+          "fr-FR": "Allemagne",
+          "ja-JP": "ドイツ",
+          "ru-RU": "Германия",
+          "zh-Hans": "德国"
+        }
+      },
+      {
+        "code": "DK",
+        "name": {
+          "ar-SA": "الدنمارك",
+          "de-DE": "Dänemark",
+          "en-US": "Denmark",
+          "es-ES": "Dinamarca",
+          "fr-FR": "Danemark",
+          "ja-JP": "デンマーク",
+          "ru-RU": "Дания",
+          "zh-Hans": "丹麦"
+        }
+      },
+      {
+        "code": "EE",
+        "name": {
+          "ar-SA": "إستونيا",
+          "de-DE": "Estland",
+          "en-US": "Estonia",
+          "es-ES": "Estonia",
+          "fr-FR": "Estonie",
+          "ja-JP": "エストニア",
+          "ru-RU": "Эстония",
+          "zh-Hans": "爱沙尼亚"
+        }
+      },
+      {
+        "code": "ES",
+        "name": {
+          "ar-SA": "إسبانيا",
+          "de-DE": "Spanien",
+          "en-US": "Spain",
+          "es-ES": "España",
+          "fr-FR": "Espagne",
+          "ja-JP": "スペイン",
+          "ru-RU": "Испания",
+          "zh-Hans": "西班牙"
+        }
+      },
+      {
+        "code": "FI",
+        "name": {
+          "ar-SA": "فنلندا",
+          "de-DE": "Finnland",
+          "en-US": "Finland",
+          "es-ES": "Finlandia",
+          "fr-FR": "Finlande",
+          "ja-JP": "フィンランド",
+          "ru-RU": "Финляндия",
+          "zh-Hans": "芬兰"
+        }
+      },
+      {
+        "code": "FR",
+        "name": {
+          "ar-SA": "فرنسا",
+          "de-DE": "Frankreich",
+          "en-US": "France",
+          "es-ES": "Francia",
+          "fr-FR": "France",
+          "ja-JP": "フランス",
+          "ru-RU": "Франция",
+          "zh-Hans": "法国"
+        }
+      },
+      {
+        "code": "GB-ENG",
+        "name": {
+          "ar-SA": "إنجلترا",
+          "de-DE": "England",
+          "en-US": "England",
+          "es-ES": "Inglaterra",
+          "fr-FR": "Angleterre",
+          "ja-JP": "イングランド",
+          "ru-RU": "Англия",
+          "zh-Hans": "英格兰"
+        }
+      },
+      {
+        "code": "GB-NIR",
+        "name": {
+          "ar-SA": "أيرلندا الشمالية",
+          "de-DE": "Nordirland",
+          "en-US": "Northern Ireland",
+          "es-ES": "Irlanda del Norte",
+          "fr-FR": "Irlande du Nord",
+          "ja-JP": "北アイルランド",
+          "ru-RU": "Северная Ирландия",
+          "zh-Hans": "北爱尔兰"
+        }
+      },
+      {
+        "code": "GB-SCT",
+        "name": {
+          "ar-SA": "اسكتلندا",
+          "de-DE": "Schottland",
+          "en-US": "Scotland",
+          "es-ES": "Escocia",
+          "fr-FR": "Écosse",
+          "ja-JP": "スコットランド",
+          "ru-RU": "Шотландия",
+          "zh-Hans": "苏格兰"
+        }
+      },
+      {
+        "code": "GB-WLS",
+        "name": {
+          "ar-SA": "ويلز",
+          "de-DE": "Wales",
+          "en-US": "Wales",
+          "es-ES": "Gales",
+          "fr-FR": "Pays de Galles",
+          "ja-JP": "ウェールズ",
+          "ru-RU": "Уэльс",
+          "zh-Hans": "威尔士"
+        }
+      },
+      {
+        "code": "GB",
+        "name": {
+          "ar-SA": "المملكة المتحدة",
+          "de-DE": "Vereinigtes Königreich",
+          "en-US": "United Kingdom",
+          "es-ES": "Reino Unido",
+          "fr-FR": "Royaume-Uni",
+          "ja-JP": "英国",
+          "ru-RU": "Великобритания",
+          "zh-Hans": "英国"
+        }
+      },
+      {
+        "code": "GR",
+        "name": {
+          "ar-SA": "اليونان",
+          "de-DE": "Griechenland",
+          "en-US": "Greece",
+          "es-ES": "Grecia",
+          "fr-FR": "Grèce",
+          "ja-JP": "ギリシャ",
+          "ru-RU": "Греция",
+          "zh-Hans": "希腊"
+        }
+      },
+      {
+        "code": "HK",
+        "name": {
+          "ar-SA": "هونغ كونغ",
+          "de-DE": "Hongkong",
+          "en-US": "Hong Kong",
+          "es-ES": "Hong Kong",
+          "fr-FR": "Hong Kong",
+          "ja-JP": "香港",
+          "ru-RU": "Гонконг",
+          "zh-Hans": "中国香港"
+        }
+      },
+      {
+        "code": "HR",
+        "name": {
+          "ar-SA": "كرواتيا",
+          "de-DE": "Kroatien",
+          "en-US": "Croatia",
+          "es-ES": "Croacia",
+          "fr-FR": "Croatie",
+          "ja-JP": "クロアチア",
+          "ru-RU": "Хорватия",
+          "zh-Hans": "克罗地亚"
+        }
+      },
+      {
+        "code": "HU",
+        "name": {
+          "ar-SA": "المجر",
+          "de-DE": "Ungarn",
+          "en-US": "Hungary",
+          "es-ES": "Hungría",
+          "fr-FR": "Hongrie",
+          "ja-JP": "ハンガリー",
+          "ru-RU": "Венгрия",
+          "zh-Hans": "匈牙利"
+        }
+      },
+      {
+        "code": "IE",
+        "name": {
+          "ar-SA": "أيرلندا",
+          "de-DE": "Irland",
+          "en-US": "Ireland",
+          "es-ES": "Irlanda",
+          "fr-FR": "Irlande",
+          "ja-JP": "アイルランド",
+          "ru-RU": "Ирландия",
+          "zh-Hans": "爱尔兰"
+        }
+      },
+      {
+        "code": "IS",
+        "name": {
+          "ar-SA": "آيسلندا",
+          "de-DE": "Island",
+          "en-US": "Iceland",
+          "es-ES": "Islandia",
+          "fr-FR": "Islande",
+          "ja-JP": "アイスランド",
+          "ru-RU": "Исландия",
+          "zh-Hans": "冰岛"
+        }
+      },
+      {
+        "code": "IT",
+        "name": {
+          "ar-SA": "إيطاليا",
+          "de-DE": "Italien",
+          "en-US": "Italy",
+          "es-ES": "Italia",
+          "fr-FR": "Italie",
+          "ja-JP": "イタリア",
+          "ru-RU": "Италия",
+          "zh-Hans": "意大利"
+        }
+      },
+      {
+        "code": "JP",
+        "name": {
+          "ar-SA": "اليابان",
+          "de-DE": "Japan",
+          "en-US": "Japan",
+          "es-ES": "Japón",
+          "fr-FR": "Japon",
+          "ja-JP": "日本",
+          "ru-RU": "Япония",
+          "zh-Hans": "日本"
+        }
+      },
+      {
+        "code": "LI",
+        "name": {
+          "ar-SA": "ليختنشتاين",
+          "de-DE": "Liechtenstein",
+          "en-US": "Liechtenstein",
+          "es-ES": "Liechtenstein",
+          "fr-FR": "Liechtenstein",
+          "ja-JP": "リヒテンシュタイン",
+          "ru-RU": "Лихтенштейн",
+          "zh-Hans": "列支敦士登"
+        }
+      },
+      {
+        "code": "LT",
+        "name": {
+          "ar-SA": "ليتوانيا",
+          "de-DE": "Litauen",
+          "en-US": "Lithuania",
+          "es-ES": "Lituania",
+          "fr-FR": "Lituanie",
+          "ja-JP": "リトアニア",
+          "ru-RU": "Литва",
+          "zh-Hans": "立陶宛"
+        }
+      },
+      {
+        "code": "LU",
+        "name": {
+          "ar-SA": "لوكسمبورغ",
+          "de-DE": "Luxemburg",
+          "en-US": "Luxembourg",
+          "es-ES": "Luxemburgo",
+          "fr-FR": "Luxembourg",
+          "ja-JP": "ルクセンブルク",
+          "ru-RU": "Люксембург",
+          "zh-Hans": "卢森堡"
+        }
+      },
+      {
+        "code": "LV",
+        "name": {
+          "ar-SA": "لاتفيا",
+          "de-DE": "Lettland",
+          "en-US": "Latvia",
+          "es-ES": "Letonia",
+          "fr-FR": "Lettonie",
+          "ja-JP": "ラトビア",
+          "ru-RU": "Латвия",
+          "zh-Hans": "拉脱维亚"
+        }
+      },
+      {
+        "code": "MT",
+        "name": {
+          "ar-SA": "مالطا",
+          "de-DE": "Malta",
+          "en-US": "Malta",
+          "es-ES": "Malta",
+          "fr-FR": "Malte",
+          "ja-JP": "マルタ",
+          "ru-RU": "Мальта",
+          "zh-Hans": "马耳他"
+        }
+      },
+      {
+        "code": "NL",
+        "name": {
+          "ar-SA": "هولندا",
+          "de-DE": "Niederlande",
+          "en-US": "Netherlands",
+          "es-ES": "Países Bajos",
+          "fr-FR": "Pays-Bas",
+          "ja-JP": "オランダ",
+          "ru-RU": "Нидерланды",
+          "zh-Hans": "荷兰"
+        }
+      },
+      {
+        "code": "NO",
+        "name": {
+          "ar-SA": "النرويج",
+          "de-DE": "Norwegen",
+          "en-US": "Norway",
+          "es-ES": "Noruega",
+          "fr-FR": "Norvège",
+          "ja-JP": "ノルウェー",
+          "ru-RU": "Норвегия",
+          "zh-Hans": "挪威"
+        }
+      },
+      {
+        "code": "PL",
+        "name": {
+          "ar-SA": "بولندا",
+          "de-DE": "Polen",
+          "en-US": "Poland",
+          "es-ES": "Polonia",
+          "fr-FR": "Pologne",
+          "ja-JP": "ポーランド",
+          "ru-RU": "Польша",
+          "zh-Hans": "波兰"
+        }
+      },
+      {
+        "code": "PT",
+        "name": {
+          "ar-SA": "البرتغال",
+          "de-DE": "Portugal",
+          "en-US": "Portugal",
+          "es-ES": "Portugal",
+          "fr-FR": "Portugal",
+          "ja-JP": "ポルトガル",
+          "ru-RU": "Португалия",
+          "zh-Hans": "葡萄牙"
+        }
+      },
+      {
+        "code": "RO",
+        "name": {
+          "ar-SA": "رومانيا",
+          "de-DE": "Rumänien",
+          "en-US": "Romania",
+          "es-ES": "Rumanía",
+          "fr-FR": "Roumanie",
+          "ja-JP": "ルーマニア",
+          "ru-RU": "Румыния",
+          "zh-Hans": "罗马尼亚"
+        }
+      },
+      {
+        "code": "SE",
+        "name": {
+          "ar-SA": "السويد",
+          "de-DE": "Schweden",
+          "en-US": "Sweden",
+          "es-ES": "Suecia",
+          "fr-FR": "Suède",
+          "ja-JP": "スウェーデン",
+          "ru-RU": "Швеция",
+          "zh-Hans": "瑞典"
+        }
+      },
+      {
+        "code": "SG",
+        "name": {
+          "ar-SA": "سنغافورة",
+          "de-DE": "Singapur",
+          "en-US": "Singapore",
+          "es-ES": "Singapur",
+          "fr-FR": "Singapour",
+          "ja-JP": "シンガポール",
+          "ru-RU": "Сингапур",
+          "zh-Hans": "新加坡"
+        }
+      },
+      {
+        "code": "SI",
+        "name": {
+          "ar-SA": "سلوفينيا",
+          "de-DE": "Slowenien",
+          "en-US": "Slovenia",
+          "es-ES": "Eslovenia",
+          "fr-FR": "Slovénie",
+          "ja-JP": "スロベニア",
+          "ru-RU": "Словения",
+          "zh-Hans": "斯洛文尼亚"
+        }
+      },
+      {
+        "code": "SK",
+        "name": {
+          "ar-SA": "سلوفاكيا",
+          "de-DE": "Slowakei",
+          "en-US": "Slovakia",
+          "es-ES": "Eslovaquia",
+          "fr-FR": "Slovaquie",
+          "ja-JP": "スロバキア",
+          "ru-RU": "Словакия",
+          "zh-Hans": "斯洛伐克"
+        }
+      },
+      {
+        "code": "TW",
+        "name": {
+          "ar-SA": "تايوان",
+          "de-DE": "Taiwan",
+          "en-US": "Taiwan",
+          "es-ES": "Taiwán",
+          "fr-FR": "Taïwan",
+          "ja-JP": "台湾",
+          "ru-RU": "Тайвань",
+          "zh-Hans": "中国台湾"
+        }
+      },
+      {
+        "code": "US-AK",
+        "name": {
+          "ar-SA": "ألاسكا",
+          "de-DE": "Alaska",
+          "en-US": "Alaska",
+          "es-ES": "Alaska",
+          "fr-FR": "Alaska",
+          "ja-JP": "アラスカ州",
+          "ru-RU": "Аляска",
+          "zh-Hans": "阿拉斯加州"
+        }
+      },
+      {
+        "code": "US-AL",
+        "name": {
+          "ar-SA": "ألاباما",
+          "de-DE": "Alabama",
+          "en-US": "Alabama",
+          "es-ES": "Alabama",
+          "fr-FR": "Alabama",
+          "ja-JP": "アラバマ州",
+          "ru-RU": "Алабама",
+          "zh-Hans": "阿拉巴马州"
+        }
+      },
+      {
+        "code": "US-AR",
+        "name": {
+          "ar-SA": "أركنساس",
+          "de-DE": "Arkansas",
+          "en-US": "Arkansas",
+          "es-ES": "Arkansas",
+          "fr-FR": "Arkansas",
+          "ja-JP": "アーカンソー州",
+          "ru-RU": "Арканзас",
+          "zh-Hans": "阿肯色州"
+        }
+      },
+      {
+        "code": "US-AZ",
+        "name": {
+          "ar-SA": "أريزونا",
+          "de-DE": "Arizona",
+          "en-US": "Arizona",
+          "es-ES": "Arizona",
+          "fr-FR": "Arizona",
+          "ja-JP": "アリゾナ州",
+          "ru-RU": "Аризона",
+          "zh-Hans": "亚利桑那州"
+        }
+      },
+      {
+        "code": "US-CA",
+        "name": {
+          "ar-SA": "كاليفورنيا",
+          "de-DE": "Kalifornien",
+          "en-US": "California",
+          "es-ES": "California",
+          "fr-FR": "Californie",
+          "ja-JP": "カリフォルニア州",
+          "ru-RU": "Калифорния",
+          "zh-Hans": "加利福尼亚州"
+        }
+      },
+      {
+        "code": "US-CO",
+        "name": {
+          "ar-SA": "كولورادو",
+          "de-DE": "Colorado",
+          "en-US": "Colorado",
+          "es-ES": "Colorado",
+          "fr-FR": "Colorado",
+          "ja-JP": "コロラド州",
+          "ru-RU": "Колорадо",
+          "zh-Hans": "科罗拉多州"
+        }
+      },
+      {
+        "code": "US-CT",
+        "name": {
+          "ar-SA": "كونيتيكت",
+          "de-DE": "Connecticut",
+          "en-US": "Connecticut",
+          "es-ES": "Connecticut",
+          "fr-FR": "Connecticut",
+          "ja-JP": "コネチカット州",
+          "ru-RU": "Коннектикут",
+          "zh-Hans": "康涅狄格州"
+        }
+      },
+      {
+        "code": "US-DE",
+        "name": {
+          "ar-SA": "ديلاوير",
+          "de-DE": "Delaware",
+          "en-US": "Delaware",
+          "es-ES": "Delaware",
+          "fr-FR": "Delaware",
+          "ja-JP": "デラウェア州",
+          "ru-RU": "Делавэр",
+          "zh-Hans": "特拉华州"
+        }
+      },
+      {
+        "code": "US-FL",
+        "name": {
+          "ar-SA": "فلوريدا",
+          "de-DE": "Florida",
+          "en-US": "Florida",
+          "es-ES": "Florida",
+          "fr-FR": "Floride",
+          "ja-JP": "フロリダ州",
+          "ru-RU": "Флорида",
+          "zh-Hans": "佛罗里达州"
+        }
+      },
+      {
+        "code": "US-GA",
+        "name": {
+          "ar-SA": "جورجيا",
+          "de-DE": "Georgia",
+          "en-US": "Georgia",
+          "es-ES": "Georgia",
+          "fr-FR": "Géorgie",
+          "ja-JP": "ジョージア州",
+          "ru-RU": "Джорджия",
+          "zh-Hans": "佐治亚州"
+        }
+      },
+      {
+        "code": "US-HI",
+        "name": {
+          "ar-SA": "هاواي",
+          "de-DE": "Hawaii",
+          "en-US": "Hawaii",
+          "es-ES": "Hawái",
+          "fr-FR": "Hawaï",
+          "ja-JP": "ハワイ州",
+          "ru-RU": "Гавайи",
+          "zh-Hans": "夏威夷州"
+        }
+      },
+      {
+        "code": "US-IA",
+        "name": {
+          "ar-SA": "آيوا",
+          "de-DE": "Iowa",
+          "en-US": "Iowa",
+          "es-ES": "Iowa",
+          "fr-FR": "Iowa",
+          "ja-JP": "アイオワ州",
+          "ru-RU": "Айова",
+          "zh-Hans": "爱荷华州"
+        }
+      },
+      {
+        "code": "US-ID",
+        "name": {
+          "ar-SA": "أيداهو",
+          "de-DE": "Idaho",
+          "en-US": "Idaho",
+          "es-ES": "Idaho",
+          "fr-FR": "Idaho",
+          "ja-JP": "アイダホ州",
+          "ru-RU": "Айдахо",
+          "zh-Hans": "爱达荷州"
+        }
+      },
+      {
+        "code": "US-IL",
+        "name": {
+          "ar-SA": "إلينوي",
+          "de-DE": "Illinois",
+          "en-US": "Illinois",
+          "es-ES": "Illinois",
+          "fr-FR": "Illinois",
+          "ja-JP": "イリノイ州",
+          "ru-RU": "Иллинойс",
+          "zh-Hans": "伊利诺伊州"
+        }
+      },
+      {
+        "code": "US-IN",
+        "name": {
+          "ar-SA": "إنديانا",
+          "de-DE": "Indiana",
+          "en-US": "Indiana",
+          "es-ES": "Indiana",
+          "fr-FR": "Indiana",
+          "ja-JP": "インディアナ州",
+          "ru-RU": "Индиана",
+          "zh-Hans": "印第安纳州"
+        }
+      },
+      {
+        "code": "US-KS",
+        "name": {
+          "ar-SA": "كانساس",
+          "de-DE": "Kansas",
+          "en-US": "Kansas",
+          "es-ES": "Kansas",
+          "fr-FR": "Kansas",
+          "ja-JP": "カンザス州",
+          "ru-RU": "Канзас",
+          "zh-Hans": "堪萨斯州"
+        }
+      },
+      {
+        "code": "US-KY",
+        "name": {
+          "ar-SA": "كنتاكي",
+          "de-DE": "Kentucky",
+          "en-US": "Kentucky",
+          "es-ES": "Kentucky",
+          "fr-FR": "Kentucky",
+          "ja-JP": "ケンタッキー州",
+          "ru-RU": "Кентукки",
+          "zh-Hans": "肯塔基州"
+        }
+      },
+      {
+        "code": "US-LA",
+        "name": {
+          "ar-SA": "لويزيانا",
+          "de-DE": "Louisiana",
+          "en-US": "Louisiana",
+          "es-ES": "Luisiana",
+          "fr-FR": "Louisiane",
+          "ja-JP": "ルイジアナ州",
+          "ru-RU": "Луизиана",
+          "zh-Hans": "路易斯安那州"
+        }
+      },
+      {
+        "code": "US-MA",
+        "name": {
+          "ar-SA": "ماساتشوستس",
+          "de-DE": "Massachusetts",
+          "en-US": "Massachusetts",
+          "es-ES": "Massachusetts",
+          "fr-FR": "Massachusetts",
+          "ja-JP": "マサチューセッツ州",
+          "ru-RU": "Массачусетс",
+          "zh-Hans": "马萨诸塞州"
+        }
+      },
+      {
+        "code": "US-MD",
+        "name": {
+          "ar-SA": "ماريلاند",
+          "de-DE": "Maryland",
+          "en-US": "Maryland",
+          "es-ES": "Maryland",
+          "fr-FR": "Maryland",
+          "ja-JP": "メリーランド州",
+          "ru-RU": "Мэриленд",
+          "zh-Hans": "马里兰州"
+        }
+      },
+      {
+        "code": "US-ME",
+        "name": {
+          "ar-SA": "مين",
+          "de-DE": "Maine",
+          "en-US": "Maine",
+          "es-ES": "Maine",
+          "fr-FR": "Maine",
+          "ja-JP": "メイン州",
+          "ru-RU": "Мэн",
+          "zh-Hans": "缅因州"
+        }
+      },
+      {
+        "code": "US-MI",
+        "name": {
+          "ar-SA": "ميشيغان",
+          "de-DE": "Michigan",
+          "en-US": "Michigan",
+          "es-ES": "Míchigan",
+          "fr-FR": "Michigan",
+          "ja-JP": "ミシガン州",
+          "ru-RU": "Мичиган",
+          "zh-Hans": "密歇根州"
+        }
+      },
+      {
+        "code": "US-MN",
+        "name": {
+          "ar-SA": "مينيسوتا",
+          "de-DE": "Minnesota",
+          "en-US": "Minnesota",
+          "es-ES": "Minnesota",
+          "fr-FR": "Minnesota",
+          "ja-JP": "ミネソタ州",
+          "ru-RU": "Миннесота",
+          "zh-Hans": "明尼苏达州"
+        }
+      },
+      {
+        "code": "US-MO",
+        "name": {
+          "ar-SA": "ميزوري",
+          "de-DE": "Missouri",
+          "en-US": "Missouri",
+          "es-ES": "Misuri",
+          "fr-FR": "Missouri",
+          "ja-JP": "ミズーリ州",
+          "ru-RU": "Миссури",
+          "zh-Hans": "密苏里州"
+        }
+      },
+      {
+        "code": "US-MS",
+        "name": {
+          "ar-SA": "ميسيسيبي",
+          "de-DE": "Mississippi",
+          "en-US": "Mississippi",
+          "es-ES": "Misisipi",
+          "fr-FR": "Mississippi",
+          "ja-JP": "ミシシッピ州",
+          "ru-RU": "Миссисипи",
+          "zh-Hans": "密西西比州"
+        }
+      },
+      {
+        "code": "US-MT",
+        "name": {
+          "ar-SA": "مونتانا",
+          "de-DE": "Montana",
+          "en-US": "Montana",
+          "es-ES": "Montana",
+          "fr-FR": "Montana",
+          "ja-JP": "モンタナ州",
+          "ru-RU": "Монтана",
+          "zh-Hans": "蒙大拿州"
+        }
+      },
+      {
+        "code": "US-NC",
+        "name": {
+          "ar-SA": "كارولاينا الشمالية",
+          "de-DE": "North Carolina",
+          "en-US": "North Carolina",
+          "es-ES": "Carolina del Norte",
+          "fr-FR": "Caroline du Nord",
+          "ja-JP": "ノースカロライナ州",
+          "ru-RU": "Северная Каролина",
+          "zh-Hans": "北卡罗来纳州"
+        }
+      },
+      {
+        "code": "US-ND",
+        "name": {
+          "ar-SA": "داكوتا الشمالية",
+          "de-DE": "Norddakota",
+          "en-US": "North Dakota",
+          "es-ES": "Dakota del Norte",
+          "fr-FR": "Dakota du Nord",
+          "ja-JP": "ノースダコタ州",
+          "ru-RU": "Северная Дакота",
+          "zh-Hans": "北达科他州"
+        }
+      },
+      {
+        "code": "US-NE",
+        "name": {
+          "ar-SA": "نبراسكا",
+          "de-DE": "Nebraska",
+          "en-US": "Nebraska",
+          "es-ES": "Nebraska",
+          "fr-FR": "Nebraska",
+          "ja-JP": "ネブラスカ州",
+          "ru-RU": "Небраска",
+          "zh-Hans": "内布拉斯加州"
+        }
+      },
+      {
+        "code": "US-NH",
+        "name": {
+          "ar-SA": "نيوهامبشير",
+          "de-DE": "New Hampshire",
+          "en-US": "New Hampshire",
+          "es-ES": "Nuevo Hampshire",
+          "fr-FR": "New Hampshire",
+          "ja-JP": "ニューハンプシャー州",
+          "ru-RU": "Нью-Гэмпшир",
+          "zh-Hans": "新罕布什尔州"
+        }
+      },
+      {
+        "code": "US-NJ",
+        "name": {
+          "ar-SA": "نيوجيرسي",
+          "de-DE": "New Jersey",
+          "en-US": "New Jersey",
+          "es-ES": "Nueva Jersey",
+          "fr-FR": "New Jersey",
+          "ja-JP": "ニュージャージー州",
+          "ru-RU": "Нью-Джерси",
+          "zh-Hans": "新泽西州"
+        }
+      },
+      {
+        "code": "US-NM",
+        "name": {
+          "ar-SA": "نيومكسيكو",
+          "de-DE": "New Mexico",
+          "en-US": "New Mexico",
+          "es-ES": "Nuevo México",
+          "fr-FR": "Nouveau-Mexique",
+          "ja-JP": "ニューメキシコ州",
+          "ru-RU": "Нью-Мексико",
+          "zh-Hans": "新墨西哥州"
+        }
+      },
+      {
+        "code": "US-NV",
+        "name": {
+          "ar-SA": "نيفادا",
+          "de-DE": "Nevada",
+          "en-US": "Nevada",
+          "es-ES": "Nevada",
+          "fr-FR": "Nevada",
+          "ja-JP": "ネバダ州",
+          "ru-RU": "Невада",
+          "zh-Hans": "内华达州"
+        }
+      },
+      {
+        "code": "US-NY",
+        "name": {
+          "ar-SA": "نيويورك",
+          "de-DE": "New York",
+          "en-US": "New York",
+          "es-ES": "Nueva York",
+          "fr-FR": "New York",
+          "ja-JP": "ニューヨーク州",
+          "ru-RU": "Нью-Йорк",
+          "zh-Hans": "纽约州"
+        }
+      },
+      {
+        "code": "US-OH",
+        "name": {
+          "ar-SA": "أوهايو",
+          "de-DE": "Ohio",
+          "en-US": "Ohio",
+          "es-ES": "Ohio",
+          "fr-FR": "Ohio",
+          "ja-JP": "オハイオ州",
+          "ru-RU": "Огайо",
+          "zh-Hans": "俄亥俄州"
+        }
+      },
+      {
+        "code": "US-OK",
+        "name": {
+          "ar-SA": "أوكلاهوما",
+          "de-DE": "Oklahoma",
+          "en-US": "Oklahoma",
+          "es-ES": "Oklahoma",
+          "fr-FR": "Oklahoma",
+          "ja-JP": "オクラホマ州",
+          "ru-RU": "Оклахома",
+          "zh-Hans": "俄克拉何马州"
+        }
+      },
+      {
+        "code": "US-OR",
+        "name": {
+          "ar-SA": "أوريغون",
+          "de-DE": "Oregon",
+          "en-US": "Oregon",
+          "es-ES": "Oregón",
+          "fr-FR": "Oregon",
+          "ja-JP": "オレゴン州",
+          "ru-RU": "Орегон",
+          "zh-Hans": "俄勒冈州"
+        }
+      },
+      {
+        "code": "US-PA",
+        "name": {
+          "ar-SA": "بنسلفانيا",
+          "de-DE": "Pennsylvania",
+          "en-US": "Pennsylvania",
+          "es-ES": "Pensilvania",
+          "fr-FR": "Pennsylvanie",
+          "ja-JP": "ペンシルベニア州",
+          "ru-RU": "Пенсильвания",
+          "zh-Hans": "宾夕法尼亚州"
+        }
+      },
+      {
+        "code": "US-RI",
+        "name": {
+          "ar-SA": "رود آيلاند",
+          "de-DE": "Rhode Island",
+          "en-US": "Rhode Island",
+          "es-ES": "Rhode Island",
+          "fr-FR": "Rhode Island",
+          "ja-JP": "ロードアイランド州",
+          "ru-RU": "Род-Айленд",
+          "zh-Hans": "罗得岛州"
+        }
+      },
+      {
+        "code": "US-SC",
+        "name": {
+          "ar-SA": "كارولاينا الجنوبية",
+          "de-DE": "South Carolina",
+          "en-US": "South Carolina",
+          "es-ES": "Carolina del Sur",
+          "fr-FR": "Caroline du Sud",
+          "ja-JP": "サウスカロライナ州",
+          "ru-RU": "Южная Каролина",
+          "zh-Hans": "南卡罗来纳州"
+        }
+      },
+      {
+        "code": "US-SD",
+        "name": {
+          "ar-SA": "داكوتا الجنوبية",
+          "de-DE": "South Dakota",
+          "en-US": "South Dakota",
+          "es-ES": "Dakota del Sur",
+          "fr-FR": "Dakota du Sud",
+          "ja-JP": "サウスダコタ州",
+          "ru-RU": "Южная Дакота",
+          "zh-Hans": "南达科他州"
+        }
+      },
+      {
+        "code": "US-TN",
+        "name": {
+          "ar-SA": "تينيسي",
+          "de-DE": "Tennessee",
+          "en-US": "Tennessee",
+          "es-ES": "Tennessee",
+          "fr-FR": "Tennessee",
+          "ja-JP": "テネシー州",
+          "ru-RU": "Теннесси",
+          "zh-Hans": "田纳西州"
+        }
+      },
+      {
+        "code": "US-TX",
+        "name": {
+          "ar-SA": "تكساس",
+          "de-DE": "Texas",
+          "en-US": "Texas",
+          "es-ES": "Texas",
+          "fr-FR": "Texas",
+          "ja-JP": "テキサス州",
+          "ru-RU": "Техас",
+          "zh-Hans": "得克萨斯州"
+        }
+      },
+      {
+        "code": "US-UT",
+        "name": {
+          "ar-SA": "يوتا",
+          "de-DE": "Utah",
+          "en-US": "Utah",
+          "es-ES": "Utah",
+          "fr-FR": "Utah",
+          "ja-JP": "ユタ州",
+          "ru-RU": "Юта",
+          "zh-Hans": "犹他州"
+        }
+      },
+      {
+        "code": "US-VA",
+        "name": {
+          "ar-SA": "فرجينيا",
+          "de-DE": "Virginia",
+          "en-US": "Virginia",
+          "es-ES": "Virginia",
+          "fr-FR": "Virginie",
+          "ja-JP": "バージニア州",
+          "ru-RU": "Вирджиния",
+          "zh-Hans": "弗吉尼亚州"
+        }
+      },
+      {
+        "code": "US-VT",
+        "name": {
+          "ar-SA": "فيرمونت",
+          "de-DE": "Vermont",
+          "en-US": "Vermont",
+          "es-ES": "Vermont",
+          "fr-FR": "Vermont",
+          "ja-JP": "バーモント州",
+          "ru-RU": "Вермонт",
+          "zh-Hans": "佛蒙特州"
+        }
+      },
+      {
+        "code": "US-WA",
+        "name": {
+          "ar-SA": "واشنطن",
+          "de-DE": "Washington",
+          "en-US": "Washington",
+          "es-ES": "Washington",
+          "fr-FR": "Washington",
+          "ja-JP": "ワシントン州",
+          "ru-RU": "Вашингтон",
+          "zh-Hans": "华盛顿州"
+        }
+      },
+      {
+        "code": "US-WI",
+        "name": {
+          "ar-SA": "ويسكونسن",
+          "de-DE": "Wisconsin",
+          "en-US": "Wisconsin",
+          "es-ES": "Wisconsin",
+          "fr-FR": "Wisconsin",
+          "ja-JP": "ウィスコンシン州",
+          "ru-RU": "Висконсин",
+          "zh-Hans": "威斯康星州"
+        }
+      },
+      {
+        "code": "US-WV",
+        "name": {
+          "ar-SA": "فرجينيا الغربية",
+          "de-DE": "West Virginia",
+          "en-US": "West Virginia",
+          "es-ES": "Virginia Occidental",
+          "fr-FR": "Virginie-Occidentale",
+          "ja-JP": "ウェストバージニア州",
+          "ru-RU": "Западная Виргиния",
+          "zh-Hans": "西弗吉尼亚州"
+        }
+      },
+      {
+        "code": "US-WY",
+        "name": {
+          "ar-SA": "وايومنغ",
+          "de-DE": "Wyoming",
+          "en-US": "Wyoming",
+          "es-ES": "Wyoming",
+          "fr-FR": "Wyoming",
+          "ja-JP": "ワイオミング州",
+          "ru-RU": "Вайоминг",
+          "zh-Hans": "怀俄明州"
+        }
+      },
+      {
+        "code": "US",
+        "name": {
+          "ar-SA": "الولايات المتحدة",
+          "de-DE": "Vereinigte Staaten",
+          "en-US": "United States",
+          "es-ES": "Estados Unidos",
+          "fr-FR": "États-Unis",
+          "ja-JP": "アメリカ合衆国",
+          "ru-RU": "Соединённые Штаты",
+          "zh-Hans": "美国"
+        }
+      }
+    ]
+  }
+}

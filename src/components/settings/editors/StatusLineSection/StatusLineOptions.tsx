@@ -7,7 +7,7 @@ export type StatusLineOptionKey = "padding" | "refreshInterval" | "hideVimModeIn
 const isInt = (v: unknown, min: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= min;
 
-/** 与 Rust `statusline.rs::apply_options` 对称：只取用户设过且合法的项。 */
+/** 与后端对称：只取用户设过且合法的项。 */
 export function pickStatusLineOptions(stored: Record<string, any>): Record<string, any> {
   const out: Record<string, any> = {};
   if (isInt(stored.padding, 0)) out.padding = stored.padding;

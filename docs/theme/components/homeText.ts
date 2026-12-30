@@ -88,7 +88,7 @@ export const HOME_TEXT: Record<HomeLang, HomeText> = {
       observe: { title: '观测', desc: '查看请求记录、用量与通知。' },
       reference: {
         title: '参考',
-        desc: '本机 HTTP API、Tauri Command 与契约。',
+        desc: '本机 HTTP API、管理命令与契约。',
       },
     },
     maintenance: {
@@ -178,7 +178,7 @@ export const HOME_TEXT: Record<HomeLang, HomeText> = {
       },
       reference: {
         title: 'Reference',
-        desc: 'The local HTTP API, Tauri commands and contracts.',
+        desc: 'The local HTTP API, management commands and contracts.',
       },
     },
     maintenance: {

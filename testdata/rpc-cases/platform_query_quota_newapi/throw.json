@@ -1,0 +1,21 @@
+{
+  "command": "platform_query_quota_newapi",
+  "args": {
+    "apiKey": "k",
+    "baseUrl": "http://127.0.0.1:18910",
+    "extra": "{\"quota_custom_script\":\"try{throw new Error(\\\"boom\\\")}catch(e){return {success:false,error:String(e)+\\\" | \\\"+e.message}};return {success:false,error:\\\"no error\\\"}\"}"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "balance": null,
+      "coding_plan": null,
+      "error": "Error: boom | boom",
+      "queried_at": 1798135230456,
+      "success": false
+    }
+  },
+  "mask": [
+    "$.queried_at"
+  ]
+}

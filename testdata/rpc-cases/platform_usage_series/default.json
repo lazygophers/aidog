@@ -1,0 +1,11 @@
+{
+  "command": "platform_usage_series",
+  "args": {
+    "platformId": 1,
+    "window": "all"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

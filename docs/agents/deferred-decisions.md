@@ -17,46 +17,43 @@
 | 旧日志已落库 `retry_count` 含限频计数，不回填 | 历史数据 | 用户要求历史统计口径一致 | `2026-11-04.md:245` |
 | `RoutingCanvas` 渲染未拆子组件 | 判断题 | 再改画布渲染时顺手拆 | `2026-11-04.md:247` |
 | 路由快照不记命中第几个模型，前端用 `model_chain` + `attempts` 推导（票 06） | 数据足够推导，少一处持久化字段 | 前端以外消费方（统计、导出、API）需要命中序号，或推导与真实命中不一致被复现 | `2026-10-30.md:477`（2026-11-02 裁决） |
-| embedding / rerank 链读 `platform.models` 不走 `time_windows` | 既有行为（`candidates.rs` 注释） | 用户要求专用槽按时段切换 | `2026-11-04.md:365` |
-| 自动脚本样例：Rust `include_str` 5 层相对路径（S5）；样例不做 i18n（S6，换语言会让已存副本被判已修改） | S5 移目录时编译即报错；S6 为 spec 决策 | S5 样例文件需迁目录；S6 用户要求多语言样例 | `2026-11-04.md:290` |
+| embedding / rerank 链读 `platform.models` 不走 `time_windows` | 既有行为（`internal/router` 现行行为） | 用户要求专用槽按时段切换 | `2026-11-04.md:365` |
+| 自动脚本样例不做 i18n（S6，换语言会让已存副本被判已修改） | spec 决策 | 用户要求多语言样例 | `2026-11-04.md:290` |
 
 ## 路由 / 计时 / 日志（2026-11-05）
 
 | 事项 | 理由 | 复活条件 | 来源 |
 |---|---|---|---|
-| `compile_ua_rules` 每请求每平台执行 + 进程级全局 Mutex 缓存（spec 要求「加载进路由缓存时编译一次」） | 无实测性能数据，regex 已缓存不重编译（实测数据优先） | 压测 / profile 显示该锁在热路径排队，或缓存满 256 清空尖峰可测 | `2026-11-05.md:57,215` |
-| `NonSuccessCtx` 第 10 字段合并进 `AttemptTiming`（S2） | 行为中性重构 | 再加计时字段 | `2026-11-05.md:42,178` |
+| `internal/router/select.go::selection.clientAllowed` 每请求每平台编译正则规则（spec 要求「加载进路由缓存时编译一次」） | 无实测性能数据（实测数据优先） | 压测 / profile 显示正则编译在热路径占比可测 | `2026-11-05.md:57,215` |
 | `ttfb_ms` / `eval_ms`（i64）与 `duration_ms`（i32）口径不一（S3） | 未造成错误 | 出现溢出或比较 bug | `2026-11-05.md:42,179` |
-| `ttfb_ms` 起点含 `prepare_outbound`，非纯上游 TTFB | 票面「发起到收到响应头」语义可接受 | 用户要求纯上游 TTFB | `2026-11-05.md:42,180` |
+| `ttfb_ms` 起点含出站请求构造，非纯上游 TTFB | 票面「发起到收到响应头」语义可接受 | 用户要求纯上游 TTFB | `2026-11-05.md:42,180` |
 | jev / embedding / rerank / tools 路径 `ttfb_ms` 恒 `None` | 票 Answer 已声明 | 用户要求这些路径显示首字 | `2026-11-05.md:42,181` |
-| `RouteFail.reason` 用字符串编码 `quota_exhausted;cp=..;reset=..`（Std1） | 当前唯一带参 route fail，改结构要动 handler / ws / tools / aux_model / decision 全部调用点 | 出现第二个带参 route fail | `2026-11-05.md:527` |
-| 新增 route fail 需改 handler 白名单、decision if 链、`RoutingCanvas` 三处（Std2） | 既有结构，本次未恶化 | 与 Std1 同时重构 | `2026-11-05.md:528` |
+| 新增路由失败原因需改 `internal/router/types.go`、`internal/proxy/server.go::call.routeFail` 与前端 `RoutingCanvas`（Std2） | 既有结构 | 再次新增原因并漏改任一处 | `2026-11-05.md:528` |
 | 提交 1719f68e8 混入他会话 rustfmt 与 `blockedLabel` 改动 | 已入历史，不回滚 | 对方会话报告冲突 | `2026-11-05.md:588` |
-| `ModelVia.ts` 末行无分号 | ts-rs `type=` 覆写产物，`check:serde-ts` 绿 | `check:serde-ts` 或 `export_bindings` 再生成出现 diff | `2026-11-05.md:589` |
+| `ModelVia.ts` 末行无分号 | `tools/tsgen` 按该格式生成，`go run ./tools/tsgen -check` 通过 | `tsgen -write` 再生成出现 diff | `2026-11-05.md:589` |
 <!-- 2026-11-18 复核：前提已消失 -->
 | 自定义槽匹配基于 `model_mappings` 映射后的名 | 与内置槽一致 | 用户反馈分组映射后自定义槽不命中 | `2026-11-05.md:590` |
-| `worth_keeping` 不修（`scheduling.rs`） | 实际无影响 | `record` 改为条件调用，或 `worth_keeping` 被独立调用 | `2026-11-08.md:27`（2026-11-08） |
+| `State.worthKeeping` 不修（`internal/router/health.go`） | 实际无影响 | 记录改为条件调用，或 `worthKeeping` 增加其它调用方 | `2026-11-08.md:27`（2026-11-08） |
 
 ## 前端表单 / 托盘 / 通知（2026-11-05 起）
 
 | 事项 | 理由 | 复活条件 | 来源 |
 |---|---|---|---|
-| `mode` / `unit_position` / `level` 改 enum（S3） | 持久化值与 ts-rs 联合类型牵动面大 | 新增取值，或出现拼写致静默回落的 bug | `2026-11-05.md:22,197` |
+| `mode` / `unit_position` / `level` 改 enum（S3） | 持久化值与生成的前端联合类型牵动面大 | 新增取值，或出现拼写致静默回落的 bug | `2026-11-05.md:22,197` |
 | `TrayConfigTab.tsx`（现 1207 行）拆纯函数（S4）、`MoneyFmt` 打包（S5） | 行为中性重构 | 下次改间隙算法或金额格式化时一并做 | `2026-11-05.md:22,198` |
 | 无 metrics 的 platform 段不读 `unit` / `unit_position`（U4） | 票 04 已披露 | 用户要求该类段也显示单位位置 | `2026-11-05.md:22,199` |
 | `Exclude<SortKey,"name">` + `d[key]` 依赖 `DimensionEntry` 含各键（S3） | 当前仅 1 个派生分支 | `SortKey` 再加派生键 | `2026-11-05.md:29,146` |
-| 大 transcript `read_to_end` / `session_index.jsonl` 全量读（F3） | 无延迟投诉 | 通知延迟可感，或 index 超 10MB | `2026-11-05.md:35,160` |
+| 大 transcript 与 `session_index.jsonl` 全量读（F3，`internal/logquery/session.go::codexName`） | 无延迟投诉 | 通知延迟可感，或 index 超 10MB | `2026-11-05.md:35,160` |
 | `ClaudeCache.source` 改枚举（F4） | 判断题 | 新增来源类型 | `2026-11-05.md:35,161` |
-| 默认模板 Rust / TS 双份（F7） | 项目要求逐字镜像 | 账本未记 | `2026-11-05.md:35` |
+| 默认模板后端 / 前端双份（F7） | 项目要求逐字镜像 | 账本未记 | `2026-11-05.md:35` |
 | 名字不变不刷新 `updated_at`，30 天后全量重读一次（c3） | 不影响正确性 | 出现性能投诉 | `2026-11-05.md:35,163` |
 | 四处列表内精确去重实现（S1） | 当前规则一致 | 改比较规则（如忽略大小写）时抽共用 helper | `2026-11-05.md:64,230` |
 | `exclude` 未写 trim 约定（S2） | 调用方均传已 trim 值 | 新增未 trim 调用方 | `2026-11-05.md:64,231` |
 | 模型组合框无键盘上下键导航 | 预先存在，非本票 | 用户要求键盘选择 | `2026-11-05.md:64,232` |
 | 代理未运行提示只在测试面板（Spec4） | 清单为静态展示，不依赖代理 | 清单区块加实时调用 | `2026-11-05.md:109,253` |
-| `on_reopen` / `on_second_instance` 只转调 `open`（Std3）；4 个进程级 static 靠测试串行锁（Std4）；三处代理启动失败块重复（Std5） | 入口名表达事件来源；与 `popover_window.rs` 先例一致；存量问题 | 两入口长期一行转调且出现第三个；出现并发测试互踩的 flaky；再改这三处任一处 | `2026-11-05.md:390-392,476-478` |
+| `OnActivate` / `OnSecondInstance` / `OnNotificationClick` 只转调 `showMain`（Std3，`cmd/aidog/main.go`） | 入口名表达事件来源 | 入口长期一行转调且新增第四个 | `2026-11-05.md:390-392,476-478` |
 | 托盘预览双 mode 真渲染 computed style 未验 | 门禁已到 token 静态断言级，`--mb-*` 为独立新 token | 用户肉眼报某 mode 下托盘预览不可读，按 `ui-color-bug-verify.md` 真渲染验证 | `2026-10-29.md:14` |
 | spark 壳 / 高峰徽标 spec 字面未含 | 壳不编造数据，出自定稿 HTML 真值源 | spec 补注记轮顺手加一行 | `2026-10-29.md:15` |
 | 4 个孤儿旧 tray i18n key（`preview` / `pickAtMost` / `addItem` / `noItems`） | 无消费者，零成本 | i18n 例行清理轮统一扫 | `2026-10-29.md:16` |
-| `tools_url_matches` 容忍尾 `/` 与 `/proxy` 前缀宽于语义 | 注释已记客户端前缀场景，误命中风险极低 | 两平台声明 path 互为前缀变体致误分流 | `2026-10-29.md:54` |
 | 平台编辑：endpoint 字面量三处散写；测试 placeholder 选择器；`handleDuplicate` 同款 base_url 显示缺口 | 量小 / 锦上添花 / 票面范围仅编辑入口 | 出现第四处；该测试因 placeholder 改文案断过一次；复制路径被报同问题 | `2026-10-20.md:49,50` |
 | 限频 review 4 条判断题（重复 model id 覆盖无提示、弹窗符号未 i18n、999K 观感、floor 截断） | 判断题 | 用户报对应观感问题 | `2026-10-04.md:53`（2026-10-04） |

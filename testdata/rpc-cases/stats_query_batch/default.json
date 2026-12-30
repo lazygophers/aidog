@@ -1,0 +1,61 @@
+{
+  "command": "stats_query_batch",
+  "args": {
+    "queries": [
+      {
+        "granularity": "hourly"
+      },
+      {
+        "granularity": "5min"
+      }
+    ]
+  },
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "available_clients": [],
+        "available_models": [],
+        "buckets": [],
+        "dimension_data": [],
+        "error_by_status": [],
+        "overview": {
+          "avg_duration_ms": 0,
+          "cache_rate": 0,
+          "success_rate": 0,
+          "total_cache_tokens": 0,
+          "total_cost": 0,
+          "total_input_tokens": 0,
+          "total_output_tokens": 0,
+          "total_requests": 0
+        },
+        "series": [],
+        "ttft_p50_ms": null,
+        "ttft_p95_ms": null
+      },
+      {
+        "available_clients": [],
+        "available_models": [],
+        "buckets": [],
+        "dimension_data": [],
+        "error_by_status": [],
+        "overview": {
+          "avg_duration_ms": 0,
+          "cache_rate": 0,
+          "success_rate": 0,
+          "total_cache_tokens": 0,
+          "total_cost": 0,
+          "total_input_tokens": 0,
+          "total_output_tokens": 0,
+          "total_requests": 0
+        },
+        "series": [],
+        "ttft_p50_ms": null,
+        "ttft_p95_ms": null
+      }
+    ]
+  },
+  "mask": [
+    "$[*].overview.avg_duration_ms"
+  ]
+}

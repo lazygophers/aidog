@@ -1,0 +1,13 @@
+{
+  "command": "set_ui_extra",
+  "args": {
+    "id": 1,
+    "key": "k",
+    "target": "setting",
+    "value": 1
+  },
+  "expect": {
+    "status": 500,
+    "body": "update_extra_key: unsupported table 'setting' (allowed: [\"platform\", \"group\"])"
+  }
+}

@@ -1,0 +1,1017 @@
+{
+  "command": "middleware_list_rules",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "all"
+              ],
+              "inject_mode": "",
+              "mode": "reversible",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "PRIVATE_KEY",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "脱敏 PEM 私钥块（-----BEGIN ... PRIVATE KEY----- 到 END，整块换成占位符）。",
+        "enabled": true,
+        "failed": false,
+        "id": 1,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·私钥脱敏",
+        "priority": 9,
+        "updated_at": 1797920796619,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "all"
+              ],
+              "inject_mode": "",
+              "mode": "reversible",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "SECRET",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)\\b(?:sk-[A-Za-z0-9._\\-]{16,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9._\\-]{16,}|xox[baprs]-[A-Za-z0-9\\-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[A-Za-z0-9_\\-]{20,}|(?:ya29|AQ)\\.[A-Za-z0-9._\\-]{16,}|eyJ[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}|(?:bfl|gsk|hf|fal|r8|nvapi|pplx|tvly|csk|ark|tp|xai|dop_v1|rk|pk|ak)[_\\-][A-Za-z0-9._\\-]{8,}|(?:key|token|auth|sess|session|cred|bearer)[_\\-](?:[A-Za-z0-9._\\-]{11,}[0-9][A-Za-z0-9._\\-]*|[A-Za-z0-9._\\-]*[0-9][A-Za-z0-9._\\-]{11,})|[A-Za-z][A-Za-z0-9]{1,11}[_\\-](?:[A-Za-z0-9._\\-]{15,}[0-9][A-Za-z0-9._\\-]*|[A-Za-z0-9._\\-]*[0-9][A-Za-z0-9._\\-]{15,}))",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "脱敏各平台 API 密钥（sk- 系 / ghp_ / AKIA / AIza / bfl_ / key_ / AQ. 等，含未知厂商的长随机 token）。",
+        "enabled": true,
+        "failed": false,
+        "id": 2,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·密钥脱敏",
+        "priority": 10,
+        "updated_at": 1797920796619,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "all"
+              ],
+              "inject_mode": "",
+              "mode": "reversible",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "EMAIL",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "脱敏邮箱地址。",
+        "enabled": true,
+        "failed": false,
+        "id": 3,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·邮箱脱敏",
+        "priority": 11,
+        "updated_at": 1797920796599,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "messages",
+                "system"
+              ],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?:\\+?\\d{1,3}[\\s\\-]?)?1[3-9]\\d{9}|\\+\\d{6,15}",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "脱敏手机号（中国大陆 11 位 + E.164 国际形式）。",
+        "enabled": true,
+        "failed": false,
+        "id": 4,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·手机号脱敏",
+        "priority": 12,
+        "updated_at": 1797920796614,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "messages",
+                "system"
+              ],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)\\b(?:mysql|postgres(?:ql)?|redis|mssql|mongodb(?:\\+srv)?|amqp)://[^\\s@/:\"']+(?::[^\\s/'\"]+)?@",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "脱敏连接串中的明文凭据（mysql/postgres/redis/mongodb 等 scheme://user:pass@host）。",
+        "enabled": true,
+        "failed": false,
+        "id": 5,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·数据库/Redis 凭据脱敏",
+        "priority": 13,
+        "updated_at": 1797920796619,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "messages",
+                "system"
+              ],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)\\b(password|passwd|pwd|secret|api_key|apikey|access_token)\\s*[=:]\\s*[\"']?[A-Za-z0-9_\\-./+=]{8,}",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "脱敏 password/secret/api_key 等显式 key=value 形式的明文密钥。",
+        "enabled": true,
+        "failed": false,
+        "id": 6,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·配置式密钥脱敏",
+        "priority": 14,
+        "updated_at": 1797920796619,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "messages",
+                "system"
+              ],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "$1-$2-$3",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(\\d{4})/(\\d{1,2})/(\\d{1,2})",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "将请求文本中斜杠日期 YYYY/MM/DD 改写为 ISO 横杠 YYYY-MM-DD，防中文用户针对性检测。",
+        "enabled": true,
+        "failed": false,
+        "id": 7,
+        "is_builtin": true,
+        "is_plugin": false,
+        "name": "内置·日期格式改写防检测",
+        "priority": 15,
+        "updated_at": 1797920796785,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "all"
+              ],
+              "inject_mode": "",
+              "mode": "reversible",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "BEARER_TOKEN",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)\\bbearer\\s+[A-Za-z0-9._~+/=\\-]{16,}",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "脱敏 Authorization 头式 `Bearer \u003ctoken\u003e`（token ≥ 16 位）。",
+        "enabled": true,
+        "failed": false,
+        "id": 8,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·Bearer token 脱敏",
+        "priority": 16,
+        "updated_at": 1797920796619,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "classify",
+            "params": {
+              "budget_usd": 0,
+              "category": "prompt_limit",
+              "fields": [],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "****",
+              "retryable": false,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)(context length|context window|maximum context|prompt is too long|too many tokens|reduce the length|maximum.*tokens)",
+              "target": "response_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "上游报上下文/prompt 过长 → prompt_limit（不可重试，换候选无益）。",
+        "enabled": true,
+        "failed": false,
+        "id": 9,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·上下文超限",
+        "priority": 20,
+        "updated_at": 1797920796608,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "classify",
+            "params": {
+              "budget_usd": 0,
+              "category": "content_filter",
+              "fields": [],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "****",
+              "retryable": false,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)(content filter|content_filter|content policy|safety|flagged|moderation|responsible_ai_policy)",
+              "target": "response_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "上游内容安全过滤拦截 → content_filter（不可重试）。",
+        "enabled": true,
+        "failed": false,
+        "id": 10,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·内容审查拦截",
+        "priority": 21,
+        "updated_at": 1797920796605,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "classify",
+            "params": {
+              "budget_usd": 0,
+              "category": "pdf_limit",
+              "fields": [],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "****",
+              "retryable": false,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)(pdf.*(too many pages|exceed|too large|limit)|too many pages|file.*too large|maximum.*pages)",
+              "target": "response_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "上游报 PDF/文件页数或大小超限 → pdf_limit（不可重试）。",
+        "enabled": true,
+        "failed": false,
+        "id": 11,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·PDF/文件超限",
+        "priority": 22,
+        "updated_at": 1797920796608,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "classify",
+            "params": {
+              "budget_usd": 0,
+              "category": "thinking_error",
+              "fields": [],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "****",
+              "retryable": false,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)(thinking|reasoning).*(not (supported|allowed|enabled)|invalid|must be|required|error)",
+              "target": "response_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "上游报 thinking/reasoning 字段错误 → thinking_error（不可重试）。",
+        "enabled": true,
+        "failed": false,
+        "id": 12,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·思考链错误",
+        "priority": 23,
+        "updated_at": 1797920796608,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "classify",
+            "params": {
+              "budget_usd": 0,
+              "category": "parameter_error",
+              "fields": [],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "****",
+              "retryable": false,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)(invalid.*parameter|unsupported parameter|unknown parameter|parameter.*(invalid|not supported)|unexpected.*field)",
+              "target": "response_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "上游报参数非法 → parameter_error（不可重试，换候选同样会失败）。",
+        "enabled": true,
+        "failed": false,
+        "id": 13,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·参数错误",
+        "priority": 24,
+        "updated_at": 1797920796608,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "classify",
+            "params": {
+              "budget_usd": 0,
+              "category": "invalid_request",
+              "fields": [],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "****",
+              "retryable": false,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)(invalid_request_error|invalid request|bad request|malformed)",
+              "target": "response_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "上游报 invalid_request → invalid_request（不可重试）。",
+        "enabled": true,
+        "failed": false,
+        "id": 14,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·非法请求",
+        "priority": 25,
+        "updated_at": 1797920796608,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "classify",
+            "params": {
+              "budget_usd": 0,
+              "category": "cache_limit",
+              "fields": [],
+              "inject_mode": "",
+              "mode": "fixed",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "",
+              "replacement": "****",
+              "retryable": false,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?i)(cache.*(limit|exceed|too many)|prompt cache|cache_control.*(limit|exceed|maximum))",
+              "target": "response_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "上游报 prompt cache 写入/数量超限 → cache_limit（不可重试）。",
+        "enabled": true,
+        "failed": false,
+        "id": 15,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·缓存超限",
+        "priority": 26,
+        "updated_at": 1797920796608,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "all"
+              ],
+              "inject_mode": "",
+              "mode": "reversible",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "CLOUD_SECRET",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "(?:\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b|(?i:aws)[A-Za-z_\\-]{0,20}(?:secret|key)[A-Za-z_\\-]{0,20}\\s*[=:]\\s*[\\x22']?[A-Za-z0-9/+]{40}|(?:sk\\-ant\\-|sk\\-cp\\-|sk\\-kimi\\-|sk\\-proj\\-)[A-Za-z0-9._\\-]{12,})",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "脱敏 AWS Access Key / Secret 与各 LLM 平台 token 前缀（前缀清单来自 registry key_prefixes，随平台数据自动扩展）。",
+        "enabled": false,
+        "failed": false,
+        "id": 16,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·云厂商密钥脱敏",
+        "priority": 30,
+        "updated_at": 1797920796619,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "all"
+              ],
+              "inject_mode": "",
+              "mode": "reversible",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "IP_MAC",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "\\b(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\b|\\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\\b|\\b(?:[0-9A-Fa-f]{2}[:\\-]){5}[0-9A-Fa-f]{2}\\b",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "脱敏 IPv4 / IPv6 地址与 MAC 地址。",
+        "enabled": false,
+        "failed": false,
+        "id": 17,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·IP/MAC 地址脱敏",
+        "priority": 31,
+        "updated_at": 1797920796599,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "all"
+              ],
+              "inject_mode": "",
+              "mode": "reversible",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "ID_NUMBER",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "\\b\\d{17}[\\dXx]\\b",
+              "target": "request_body",
+              "validator": "cn_id"
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920796543,
+        "description": "脱敏 18 位中国大陆身份证号；正则命中后再跑 GB 11643 校验位，校验不过的 18 位数字原样保留。",
+        "enabled": false,
+        "failed": false,
+        "id": 20,
+        "is_builtin": true,
+        "is_plugin": true,
+        "name": "内置·中国身份证号脱敏",
+        "priority": 34,
+        "updated_at": 1797920796611,
+        "user_modified": false
+      },
+      {
+        "actions": [
+          {
+            "kind": "mask",
+            "params": {
+              "budget_usd": 0,
+              "category": "",
+              "fields": [
+                "all"
+              ],
+              "inject_mode": "",
+              "mode": "reversible",
+              "observe": false,
+              "override_body": null,
+              "override_status": null,
+              "placeholder_type": "SECRET",
+              "replacement": "****",
+              "retryable": true,
+              "target": "",
+              "value": ""
+            }
+          }
+        ],
+        "applies_to": {
+          "groups": [],
+          "models": [],
+          "platforms": []
+        },
+        "conditions": {
+          "children": [
+            {
+              "field": "",
+              "kind": "leaf",
+              "match_type": "regex",
+              "pattern": "FIXTURE-SECRET-\\d+",
+              "target": "request_body",
+              "validator": ""
+            }
+          ],
+          "kind": "any"
+        },
+        "created_at": 1797920797072,
+        "description": "fixture secret mask",
+        "enabled": true,
+        "failed": false,
+        "id": 22,
+        "is_builtin": false,
+        "is_plugin": false,
+        "name": "fx-rule",
+        "priority": 50,
+        "updated_at": 1797920797072,
+        "user_modified": false
+      }
+    ]
+  },
+  "mask": [
+    "$[*].created_at",
+    "$[*].updated_at"
+  ],
+  "go_diff": [
+    {
+      "path": "$[6].is_plugin",
+      "value": true
+    }
+  ],
+  "go_why": "ADR 0018 日期改写拆包"
+}

@@ -1,0 +1,32 @@
+{
+  "command": "model_entry_get",
+  "args": {
+    "model_id": "gpt-4o",
+    "platform_code": "openai"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "builtin_tools_excluded": [],
+      "canonical_model": "gpt-4o",
+      "capabilities": [
+        "text"
+      ],
+      "context_window": 128000,
+      "display_name": "GPT-4o",
+      "family": "gpt",
+      "max_input_tokens": 128000,
+      "max_output_tokens": 16384,
+      "model_id": "gpt-4o",
+      "official": true,
+      "platform_code": "openai",
+      "predecessor": "",
+      "price_data": "{\"last_updated\":1793289610,\"supported_protocols\":[\"openai\"],\"model_id\":\"gpt-4o\",\"display_name\":\"GPT-4o\",\"canonical_model\":\"gpt-4o\",\"capabilities\":[\"text\"],\"max_input_tokens\":128000,\"max_output_tokens\":16384,\"context_window\":128000,\"official\":true,\"thinking_supported\":false,\"thinking_toggleable\":false,\"price\":{\"currency\":\"USD\",\"input\":2.5e-6,\"output\":0.00001,\"cache_read\":1.25e-6},\"family\":\"gpt\",\"version\":\"4o\"}",
+      "updated_at": 1797920796652,
+      "version": "4o"
+    }
+  },
+  "mask": [
+    "$.updated_at"
+  ]
+}

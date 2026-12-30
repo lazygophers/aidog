@@ -68,7 +68,7 @@ const seed = (v: unknown) => {
 
 describe("票57-01 旧形状迁移", () => {
   it("旧形状 search blob（provider/keys，无 sources）经迁移视图打开保存后不丢 key", async () => {
-    // 命令返回迁移后类型化视图（迁移本身是后端职责，Rust 测试锁定；这里喂后端会返回的形状）。
+    // 命令返回迁移后类型化视图（迁移本身是后端职责，后端测试锁定；这里喂后端会返回的形状）。
     mt.settings.mockResolvedValue({
       search: { enabled: true, sources: [], mode: "sequential", services: { brave: { keys: ["k1"] } }, searxng_base_urls: [] },
       fetch: { enabled: true, format: "markdown" },
@@ -102,7 +102,7 @@ describe("接线 B：来源 7 天统计与接入地址", () => {
     expect(screen.getByTestId("tools-src-stat-ddg").textContent).toBe("—");
   });
   it("桌面 webview（无 http 来源）用 proxy 端口拼接入地址", async () => {
-    vi.stubGlobal("location", { protocol: "tauri:", port: "", host: "tauri.localhost" });
+    vi.stubGlobal("location", { protocol: "app:", port: "", host: "app.localhost" });
     try {
       render(<ToolsSection />);
       await waitFor(() => expect(screen.getByTestId("tools-mcp-url").textContent).toBe("http://127.0.0.1:9890/mcp"));

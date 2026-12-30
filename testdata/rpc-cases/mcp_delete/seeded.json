@@ -1,0 +1,10 @@
+{
+  "command": "mcp_delete",
+  "args": {
+    "name": "case-tmp"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

@@ -12,7 +12,7 @@
 
 ## 2. 真机行为的人工验收清单
 
-`cargo test`、`clippy`、`tsc`、`vitest` 覆盖不了的行为——抓包验证、图形界面交互、外部客户端实测——合并前在回报单列「人工验收 N 条未执行」，并同步账本遗留段。清单不出现在当轮回复，验收义务会静默丢失。
+`go test`、`go vet`、`tsc`、`vitest` 覆盖不了的行为——抓包验证、图形界面交互、外部客户端实测——合并前在回报单列「人工验收 N 条未执行」，并同步账本遗留段。清单不出现在当轮回复，验收义务会静默丢失。
 
 ## 3. PR 正文按审查改写后
 
@@ -34,7 +34,7 @@
 - READY 必须绑定完整 head SHA（40 位）。READY 后 head 变更，旧结论失效：fetch 新 head，审查增量 diff，确认受影响的测试和 CI 通过，再更新 READY 与 SHA。
 - 合并前比较 GitHub 当前 head 与 READY SHA：优先 `gh pr merge <PR> --match-head-commit <完整SHA>`；不支持时用 `git ls-remote origin <分支>` 比较，一致才合并，否则停止并重新审查增量。
 - 已发生不等时：合并后 `git fetch && git diff <本地验证commit>..origin/master` 核对差异仅含 base 差异、无内容丢失，实际合入的 sha 写进账本交付行。
-- 多个 PR 同动 `Cargo.lock` 或同一 crate 时，合并后对合并态跑一次全量测试再清理：GitHub 文本合并零冲突不代表语义组合已验证。
+- 多个 PR 同动 `go.mod` / `go.sum` 或同一 Go 包时，合并后对合并态跑一次全量测试再清理：GitHub 文本合并零冲突不代表语义组合已验证。
 - 冲突解法涉及行为两侧真值时，增量核对要独立源码比对，不以 GitHub 零冲突为准。
 
 ## 6. admin 合并与直推 master

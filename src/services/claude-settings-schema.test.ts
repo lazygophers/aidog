@@ -80,7 +80,7 @@ describe("claude-settings-schema", () => {
   const LOCALES = ["zh-Hans", "en-US", "ar-SA", "fr-FR", "de-DE", "ru-RU", "ja-JP", "es-ES"];
   it.each(LOCALES)("%s 覆盖所有环境变量的 label 与 desc", (locale) => {
     const dict = JSON.parse(
-      readFileSync(`src-tauri/crates/aidog_i18n/locales/${locale}.json`, "utf8"),
+      readFileSync(`locales/${locale}.json`, "utf8"),
     ) as Record<string, string>;
     const missing = ENV_VAR_DEFS.flatMap((d) =>
       [`env.${d.key}`, `env.${d.key}.desc`].filter((k) => !dict[k]?.trim()),
@@ -92,7 +92,7 @@ describe("claude-settings-schema", () => {
 // 内置默认的隐私基线：这些键一旦被删，新用户会在无提示的情况下重新暴露凭证或自动联网。
 describe("defaults/settings/oss.json 隐私基线", () => {
   const defaults = JSON.parse(
-    readFileSync("src-tauri/defaults/settings/oss.json", "utf8"),
+    readFileSync("defaults/settings/oss.json", "utf8"),
   ) as {
     permissions: { deny: string[]; ask: string[] };
     env: Record<string, string>;
@@ -249,7 +249,7 @@ describe("defaults/settings/oss.json 隐私基线", () => {
 describe("defaults/settings/lazygophers.json", () => {
   it("合法对象且带显示名", () => {
     const cfg = JSON.parse(
-      readFileSync("src-tauri/defaults/settings/lazygophers.json", "utf8"),
+      readFileSync("defaults/settings/lazygophers.json", "utf8"),
     ) as Record<string, unknown>;
     expect(typeof cfg).toBe("object");
     expect(typeof cfg._aidog_preset_name).toBe("string");

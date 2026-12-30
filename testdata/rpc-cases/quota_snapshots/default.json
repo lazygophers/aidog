@@ -1,0 +1,10 @@
+{
+  "command": "quota_snapshots",
+  "args": {
+    "query": {}
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

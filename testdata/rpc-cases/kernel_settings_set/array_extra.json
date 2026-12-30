@@ -1,0 +1,14 @@
+{
+  "command": "kernel_settings_set",
+  "args": {
+    "settings": [
+      true,
+      "",
+      1
+    ]
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `settings`: invalid length 3, expected fewer elements in array"
+  }
+}

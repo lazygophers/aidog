@@ -5,11 +5,11 @@ description: aidog 内置的 Claude Code 推荐配置逐项说明：顶层开关
 
 # Claude Code 推荐配置
 
-在设置页 `settings/claude` 点击「加载推荐配置」，aidog 会把内置推荐值与当前配置做差异对比，逐项勾选后才写入。真值源是 `src-tauri/defaults/settings/oss.json`，前端通过 `src/services/claude-settings-schema.ts` 的 `RECOMMENDED_CONFIG` 引用（唯一改动是 `language` 按系统语言探测）。
+在设置页 `settings/claude` 点击「加载推荐配置」，aidog 会把内置推荐值与当前配置做差异对比，逐项勾选后才写入。真值源是 `defaults/settings/oss.json`，前端通过 `src/services/claude-settings-schema.ts` 的 `RECOMMENDED_CONFIG` 引用（唯一改动是 `language` 按系统语言探测）。
 
 ```mermaid
 flowchart LR
-  A["src-tauri/defaults/settings/oss.json"] --> B["RECOMMENDED_CONFIG"]
+  A["defaults/settings/oss.json"] --> B["RECOMMENDED_CONFIG"]
   B --> C["差异树 buildRecommendedDiffTree"]
   D["当前配置"] --> C
   C --> E["逐项勾选弹窗"]
@@ -22,7 +22,7 @@ flowchart LR
 
 设了默认分组之后，aidog 就是 `~/.claude/settings.json` 的唯一真值源：每次同步把该文件**整份重写**成默认组的配置（aidog 设置页内容 + 路由 `env` + hooks），你手写在这个文件里、aidog 侧没有的键会被删掉。**不备份** —— 内容随时能从 aidog 设置页重新生成。
 
-只有内容真的变化时才落盘（`old == new` 早退），所以「改设置 / 换默认分组」才会写文件，重复同步不动它。实现见 `src-tauri/crates/aidog_core/src/sync_settings.rs` 的 `write_default_claude_settings`。
+只有内容真的变化时才落盘（`old == new` 早退），所以「改设置 / 换默认分组」才会写文件，重复同步不动它。实现见 `internal/extconf/claude.go` 的 `writeDefaultSettings`。
 
 要保留手写内容就别设默认分组 —— 那样 aidog 只生成 `~/.aidog/settings.<分组>.json`，不碰全局文件。
 

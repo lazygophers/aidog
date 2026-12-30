@@ -8,7 +8,7 @@ export type SlotValue = string | string[] | null | undefined;
 
 const SLOTS: ModelSlot[] = MODEL_SLOTS.map((s) => s.key);
 
-/** 槽位完整链：trim、去空、去重保序（与 Rust normalize_model_list 同口径）。 */
+/** 槽位完整链：trim、去空、去重保序（与后端同口径）。 */
 export function slotList(v: SlotValue): string[] {
   const raw = Array.isArray(v) ? v : v ? [v] : [];
   const out: string[] = [];

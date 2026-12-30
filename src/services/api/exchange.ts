@@ -37,7 +37,7 @@ export const ccswitchApi = {
   read: (path?: string) =>
     invoke<CcswitchReadResult>("ccswitch_read", { path }),
   /**
-   * 接收前端转换好的 Platform JSON + 决策，走 apply::apply 写入。
+   * 接收前端转换好的 Platform JSON + 决策，走后端导入写入流程写入。
    * autoGroup=true 时导入后建/加入 `cc-switch` 分组（toggle 默认开）。
    */
   import: (platformPayload: unknown[], decisions: ConflictDecision[], autoGroup: boolean) =>
@@ -55,7 +55,7 @@ export const sub2apiApi = {
   readFile: (path: string) =>
     invoke<string>("sub2api_read_file", { path }),
   /**
-   * 接收前端转换好的 Platform JSON + 决策，走 apply::apply 写入。
+   * 接收前端转换好的 Platform JSON + 决策，走后端导入写入流程写入。
    * autoGroup=true 时导入后建/加入 `sub2api` 分组（toggle 默认开）。
    */
   import: (platformPayload: unknown[], decisions: ConflictDecision[], autoGroup: boolean) =>

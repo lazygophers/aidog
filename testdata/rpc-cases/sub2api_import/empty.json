@@ -1,0 +1,16 @@
+{
+  "command": "sub2api_import",
+  "args": {
+    "autoGroup": false,
+    "decisions": [],
+    "platformPayload": []
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "applied": {},
+      "errors": [],
+      "skipped": {}
+    }
+  }
+}

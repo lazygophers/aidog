@@ -1,0 +1,8 @@
+{
+  "command": "platform_live_all",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

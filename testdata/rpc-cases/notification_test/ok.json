@@ -1,0 +1,21 @@
+{
+  "command": "notification_test",
+  "args": {
+    "notifType": "task_complete",
+    "content": "done"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "body": "",
+      "dispatched": true,
+      "inbox": false,
+      "inbox_id": null,
+      "popup": false,
+      "sound": false,
+      "title": "",
+      "tts": false
+    }
+  },
+  "mask": []
+}

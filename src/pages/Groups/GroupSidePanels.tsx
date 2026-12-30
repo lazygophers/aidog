@@ -1,5 +1,5 @@
 // GroupSidePanels — G3 分组页双侧边（整体风格重设计票 03，brief 21/22）。
-// 上：静态候选序（前端按 sort_by_routing_mode 同构排序 + 状态过滤）与「下一个请求」预期路径；
+// 上：静态候选序（前端按后端路由排序同构排序 + 状态过滤）与「下一个请求」预期路径；
 // 下：最近一次路由决策快照（group_latest_routing，proxy_log.routing 最新一条）。同屏常驻，无点击切换。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,7 @@ import { groupFlowApi, type Group, type GroupPlatformDetail, type LatestRouting 
 import { routingModeLabel } from "../../domains/groups";
 import { formatDateTime } from "../../utils/formatters";
 
-/** 静态候选序：与后端 sort_by_routing_mode 同构的简化排序——
+/** 静态候选序：与后端路由排序同构的简化排序——
  *  仅启用的平台参与；failover/health_aware/sticky 按 (level_priority 降, priority 升) 定序；
  *  load_balance 同序但语义为权重分布（level_priority 视作权重近似）。 */
 export function staticOrder(gps: GroupPlatformDetail[]): GroupPlatformDetail[] {

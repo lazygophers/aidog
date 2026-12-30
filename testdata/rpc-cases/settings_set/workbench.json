@@ -1,0 +1,14 @@
+{
+  "command": "settings_set",
+  "args": {
+    "input": {
+      "key": "workbench_enabled",
+      "scope": "global",
+      "value": false
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "Use workbench_enabled_set to change the built-in workbench plugin setting"
+  }
+}

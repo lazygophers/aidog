@@ -1,0 +1,18 @@
+{
+  "command": "skills_uninstall",
+  "args": {
+    "name": " ",
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "stderr": "skill name is empty",
+      "stdout": "",
+      "success": false
+    }
+  }
+}

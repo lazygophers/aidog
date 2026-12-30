@@ -1,0 +1,10 @@
+{
+  "command": "proxy_log_distinct_clients",
+  "args": {
+    "filter": {}
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

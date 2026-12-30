@@ -1,0 +1,20 @@
+{
+  "command": "simulator_est_cost",
+  "args": {
+    "cacheTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 100000,
+    "modelName": "claude-sonnet-4-5",
+    "outputTokens": 1000,
+    "platformId": 1
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "est_cost": 0.315,
+      "is_peak": false,
+      "multiplier": 1,
+      "price_source": "official_entry"
+    }
+  }
+}

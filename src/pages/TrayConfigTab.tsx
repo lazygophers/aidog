@@ -120,7 +120,7 @@ export function segmentKey(item: TrayItem): string {
   }
 }
 
-/** 分隔符 4 预设（与 Rust tray_render.rs SEPARATOR_PRESETS 一致）。 */
+/** 分隔符 4 预设（与后端一致）。 */
 export const SEPARATOR_PRESETS = ["|", "｜", "·", "-"] as const;
 
 /** 候选段清单：今日统计 4 项 + 当前命中平台 + 高峰指示 + 每个平台（含禁用）。 */
@@ -171,7 +171,7 @@ const LEVEL_COLORS: Partial<Record<ColorLevel, string>> = {
   danger: "var(--mb-red)", warning: "var(--mb-orange)", success: "var(--mb-green)",
 };
 
-/** auto 预览用的 level：余额取后端 balance_level，coding 按 usageColor 进度差（与 Rust platform_item_level 同源阈值）；其余 neutral。 */
+/** auto 预览用的 level：余额取后端 balance_level，coding 按 usageColor 进度差（与后端同源阈值）；其余 neutral。 */
 export function previewLevel(item: TrayItem, platforms: Platform[], nowMs: number = Date.now()): ColorLevel {
   if (item.item_type !== "platform") return "neutral";
   const p = platforms.find((pp) => pp.id === item.platform_id);
@@ -209,9 +209,9 @@ const TREND_ITEM: PopoverItem = {
 };
 
 /**
- * USD 金额 → 托盘文本：与 Rust `tray_render.rs::tray_money` 同规则（符号 + 换算后定点 + 去尾零；
+ * USD 金额 → 托盘文本：与后端托盘同规则（符号 + 换算后定点 + 去尾零；
  * 0 位小数币种恒 0 位）。刻意不复用 formatMoney（量级舍入规则不同），预览须与菜单栏逐字一致；
- * 跨层对拍见 TrayConfigTab.test.tsx 与 test_tray_render.rs。
+ * 跨层对拍见 TrayConfigTab.test.tsx。
  */
 export function trayMoney(
   usd: number, cur: DisplayCurrency, decimals: number,
@@ -219,21 +219,21 @@ export function trayMoney(
 ): string {
   const d = cur.decimals === 0 ? 0 : decimals;
   const num = trimZeros((usd * cur.rate).toFixed(d));
-  // 与 Rust tray_money_unit 同规则：pos 缺省 = 旧语义（unit 非空后置，否则前置）。
+  // 与后端同规则：pos 缺省 = 旧语义（unit 非空后置，否则前置）。
   const suffix = pos ? pos === "suffix" : !!unit;
   if (unit) return suffix ? num + unit : unit + num;
   if (!suffix) return cur.symbol + num;
   return cur.symbol.endsWith(" ") ? `${num} ${cur.symbol.trimEnd()}` : num + cur.symbol;
 }
 
-// reset 时刻 = window_start + cycle（与 Rust usage_color::cycle_ms_for_tier 对称的窗口周期表）。
+// reset 时刻 = window_start + cycle（与后端对称的窗口周期表）。
 const CYCLE_MS: Record<string, number> = {
   five_hour: 5 * 3_600_000,
   weekly_limit: 7 * 86_400_000, seven_day: 7 * 86_400_000,
-  mcp_monthly: 30 * 86_400_000,
+  monthly: 30 * 86_400_000, mcp_monthly: 30 * 86_400_000,
 };
 
-/** 托盘重置倒计时（与 Rust `format_countdown` 逐字对齐，单位读同一组 `tray.render.*` key）：精确到分钟（ceil），过期 → null。 */
+/** 托盘重置倒计时（与后端托盘逐字对齐，单位读同一组 `tray.render.*` key）：精确到分钟（ceil），过期 → null。 */
 export function formatCountdown(resetAtMs: number, nowMs: number, fmt?: string | null): string | null {
   const min = Math.ceil((resetAtMs - nowMs) / 60_000);
   if (min <= 0) return null;
@@ -253,7 +253,7 @@ export function formatCountdown(resetAtMs: number, nowMs: number, fmt?: string |
   ] as const).filter(([n]) => n).map(([n, k, f]) => i18n.t(k, { n, defaultValue: f })).join("").trimEnd();
 }
 
-/** 预览值。peak 与真实托盘同口径（`tray.render.peakOn/peakOff`，Rust `peak_item_parts`）；routed_platform 仍占位。
+/** 预览值。peak 与真实托盘同口径（`tray.render.peakOn/peakOff`，与后端一致）；routed_platform 仍占位。
  *  nowMs 可选注入：reset_* 指标的倒计时（golden 两侧同 now 对算）。 */
 export function previewValue(
   item: TrayItem,
@@ -275,10 +275,10 @@ export function previewValue(
     case "platform": {
       const p = platforms.find((pp) => pp.id === item.platform_id);
       if (!p) return "--.--";
-      // usd 为 USD 金额：按显示币种换算（与 Rust platform_metric_value 同口径）；自定义 unit 替换币种符号。
+      // usd 为 USD 金额：按显示币种换算（与后端同口径）；自定义 unit 替换币种符号。
       const money = (usd: number, d: number) =>
         trayMoney(usd, cur, d, item.unit, item.unit_position);
-      // 原币种余额先折 USD，与 Rust platform_item_parts 同口径。
+      // 原币种余额先折 USD，与后端同口径。
       const balanceUsd = platformBalanceUsd(p.id, p.est_balance_remaining);
       let tiers: { name: string; est_utilization: number; window_start?: number }[] = [];
       try {
@@ -288,7 +288,7 @@ export function previewValue(
         const tier = metric === "coding" ? tiers[0] : tiers.find((x) => `coding:${x.name}` === metric);
         return tier ? `${Math.max(0, 100 - tier.est_utilization).toFixed(0)}%` : null;
       };
-      // reset_time（旧值 reset_in 同）仅倒计时；reset_at 仅绝对时刻（与 Rust platform_item_value 同口径）。
+      // reset_time（旧值 reset_in 同）仅倒计时；reset_at 仅绝对时刻（与后端同口径）。
       const resetTime = (metric: string): string | null => {
         const [kind, name] = metric.split(":");
         const tier = tiers.find((x) => x.name === name);

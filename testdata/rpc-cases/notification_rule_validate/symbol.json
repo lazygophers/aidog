@@ -1,0 +1,11 @@
+{
+  "command": "notification_rule_validate",
+  "args": {
+    "expr": "type = 1"
+  },
+  "expect": {
+    "status": 500,
+    "body": "第 5 字符附近：非法符号（可用：== != contains && || 括号）"
+  },
+  "mask": []
+}

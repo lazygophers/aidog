@@ -1,0 +1,10 @@
+{
+  "command": "client_usage_session_states",
+  "args": {
+    "sessionIds": []
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

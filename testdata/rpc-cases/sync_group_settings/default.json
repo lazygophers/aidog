@@ -1,0 +1,11 @@
+{
+  "command": "sync_group_settings",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": "masked"
+  },
+  "mask": [
+    "$"
+  ]
+}

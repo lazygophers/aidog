@@ -1,0 +1,12 @@
+{
+  "command": "platform_update",
+  "args": {
+    "input": {
+      "id": 9999
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "platform not found"
+  }
+}

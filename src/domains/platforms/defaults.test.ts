@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
-import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
+import { mockDesktop, clearDesktop } from "../../test/desktopMock";
 import {
   getDefaultHolidayCalendar,
   getDefaultModels,
@@ -90,16 +90,16 @@ const DEFAULTS_MOCK = JSON.stringify({
 
 beforeAll(async () => {
   __resetDefaultsCacheForTests();
-  mockIPC((cmd: string) => (cmd === "get_defaults_json" ? DEFAULTS_MOCK : null));
-  // 预热 docPromise：setup.ts afterEach 会 clearMocks，缓存必须在 mock 仍挂载时建立。
+  mockDesktop((cmd: string) => (cmd === "get_defaults_json" ? DEFAULTS_MOCK : null));
+  // 预热 docPromise：setup.ts afterEach 会 clearDesktop，缓存必须在 mock 仍挂载时建立。
   await getDefaultModels("deepseek" as Protocol);
 });
 // buildProtocolsFromPresets 走 fetchDoc（无缓存直读），每测试都发一次 IPC：
 // setup.ts afterEach 清了 mock，这里重挂。
-beforeEach(() => mockIPC((cmd: string) => (cmd === "get_defaults_json" ? DEFAULTS_MOCK : null)));
+beforeEach(() => mockDesktop((cmd: string) => (cmd === "get_defaults_json" ? DEFAULTS_MOCK : null)));
 
 afterAll(() => {
-  clearMocks();
+  clearDesktop();
 });
 
 describe("getDefaultHolidayCalendar", () => {
@@ -150,7 +150,7 @@ describe("getDefaultEndpoints / getDefaultModelList — 单分支 default + clie
     expect(eps[0].client_type).toBe("default");
   });
 
-  it("clientTypeForProtocol typesafe → default（jev-decision-proxy s2，与 Rust derive_client_type 对称）", () => {
+  it("clientTypeForProtocol typesafe → default（jev-decision-proxy s2，与后端 ClientTypeFor 对称）", () => {
     expect(clientTypeForProtocol("typesafe")).toBe("default");
   });
 
@@ -252,7 +252,7 @@ describe("buildClientTypesFromPresets（出站模拟下拉 = 词表 ∩ 有出�
 
   it("选项集合 = 词表中有出站定义的码 + default；label/组名走 flow.client.*", async () => {
     __resetClientTypesCacheForTests();
-    mockIPC((cmd: string) => (cmd === "get_client_types_json" ? DOC : cmd === "get_client_vocab" ? VOCAB : null));
+    mockDesktop((cmd: string) => (cmd === "get_client_types_json" ? DOC : cmd === "get_client_vocab" ? VOCAB : null));
     const t = (k: string) => `T(${k})`;
     const opts = await buildClientTypesFromPresets(t);
     expect(opts.map((o) => o.value)).toEqual(["default", "claude_code", "claude_code_vscode", "kilo_code"]);
@@ -265,7 +265,7 @@ describe("buildClientTypesFromPresets（出站模拟下拉 = 词表 ∩ 有出�
 
   it("client-types 文档非 JSON / 缺 client_types 数组 → 空定义集；vocab RPC 失败 → 空词表", async () => {
     __resetClientTypesCacheForTests();
-    mockIPC((cmd: string) => (cmd === "get_client_types_json" ? "not-json{{" : cmd === "get_client_vocab" ? Promise.reject("rpc-down") : null));
+    mockDesktop((cmd: string) => (cmd === "get_client_types_json" ? "not-json{{" : cmd === "get_client_vocab" ? Promise.reject("rpc-down") : null));
     const opts = await buildClientTypesFromPresets();
     expect(opts).toEqual([]);
     __resetClientTypesCacheForTests();
@@ -345,12 +345,12 @@ describe("缓存失效与索引就绪", () => {
 
   it("get_defaults_json 返回非 JSON → 回落空文档（getDefaultEndpoints=[]）", async () => {
     __resetDefaultsCacheForTests();
-    mockIPC(() => "not-json{{");
+    mockDesktop(() => "not-json{{");
     expect(await getDefaultEndpoints("deepseek" as Protocol)).toEqual([]);
     expect(await getDefaultModelList("deepseek" as Protocol)).toEqual([]);
     // 恢复正常 mock 并重建缓存，保证后续用例（跨文件不共享，但本文件 beforeEach 重挂）
     __resetDefaultsCacheForTests();
-    mockIPC((cmd: string) => (cmd === "get_defaults_json" ? DEFAULTS_MOCK : null));
+    mockDesktop((cmd: string) => (cmd === "get_defaults_json" ? DEFAULTS_MOCK : null));
     await ensureQuotaScriptIndex();
   });
 });

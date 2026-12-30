@@ -1,0 +1,10 @@
+{
+  "command": "subagents_delete",
+  "args": {
+    "name": "absent"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

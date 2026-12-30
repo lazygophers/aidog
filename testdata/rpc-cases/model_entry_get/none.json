@@ -1,0 +1,11 @@
+{
+  "command": "model_entry_get",
+  "args": {
+    "modelId": "y",
+    "platformCode": "x"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

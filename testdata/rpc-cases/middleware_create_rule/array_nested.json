@@ -1,0 +1,38 @@
+{
+  "command": "middleware_create_rule",
+  "args": {
+    "input": [
+      "arr-rule",
+      "",
+      [
+        "all",
+        [
+          [
+            "leaf",
+            "request_body",
+            "",
+            "contains",
+            "",
+            ""
+          ]
+        ]
+      ],
+      [
+        [
+          "warn"
+        ]
+      ],
+      [
+        [],
+        [],
+        [
+          "m"
+        ]
+      ]
+    ]
+  },
+  "expect": {
+    "status": 500,
+    "body": "empty pattern not allowed on leaf target 'request_body'"
+  }
+}

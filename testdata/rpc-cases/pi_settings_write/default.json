@@ -1,0 +1,12 @@
+{
+  "command": "pi_settings_write",
+  "args": {
+    "config": {
+      "theme": "dark"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "command": "stats_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "retention_days": 365
+    }
+  }
+}

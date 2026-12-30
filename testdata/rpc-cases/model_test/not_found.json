@@ -1,0 +1,12 @@
+{
+  "command": "model_test",
+  "args": {
+    "req": {
+      "platform_id": 999999
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "platform not found"
+  }
+}

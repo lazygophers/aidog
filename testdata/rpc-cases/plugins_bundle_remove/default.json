@@ -1,0 +1,13 @@
+{
+  "command": "plugins_bundle_remove",
+  "args": {
+    "name": "demo"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "plugins": [],
+      "warnings": []
+    }
+  }
+}

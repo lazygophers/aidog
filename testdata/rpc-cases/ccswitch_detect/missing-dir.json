@@ -1,0 +1,15 @@
+{
+  "command": "ccswitch_detect",
+  "args": {
+    "overridePath": "/nonexistent/cc"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "found": false,
+      "path": "/nonexistent/cc",
+      "providerCount": 0,
+      "sourceType": "none"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "command": "notification_delivery_stats",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

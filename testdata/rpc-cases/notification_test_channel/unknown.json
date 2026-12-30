@@ -1,0 +1,11 @@
+{
+  "command": "notification_test_channel",
+  "args": {
+    "channel": "fax"
+  },
+  "expect": {
+    "status": 500,
+    "body": "未知渠道：fax"
+  },
+  "mask": []
+}

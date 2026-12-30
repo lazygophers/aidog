@@ -1,0 +1,187 @@
+[
+ {
+  "Name": "listing-ignored-end-tag-lf",
+  "HTML": "<listing></em>\n)",
+  "MD": " )"
+ },
+ {
+  "Name": "pre-ignored-end-tag-lf",
+  "HTML": "<pre></hr>\n~",
+  "MD": "~"
+ },
+ {
+  "Name": "textarea-leading-lf",
+  "HTML": "<textarea>\n\na</textarea>b",
+  "MD": "a\n\nb"
+ },
+ {
+  "Name": "isindex-special-in-li",
+  "HTML": "<dt><isindex> <dt>|",
+  "MD": "|"
+ },
+ {
+  "Name": "isindex-adoption",
+  "HTML": "<s><b><isindex>t</s>)",
+  "MD": "**t)**"
+ },
+ {
+  "Name": "math-no-reconstruct",
+  "HTML": "<section><i></section><math>`",
+  "MD": "\\`"
+ },
+ {
+  "Name": "svg-no-reconstruct",
+  "HTML": "<div><b></div><svg>x",
+  "MD": "x"
+ },
+ {
+  "Name": "duplicate-href-first-wins",
+  "HTML": "<a href=z href=a>x</a><a href=m title=t class=c href=b>y",
+  "MD": "[x](z)[y](m \"t\")"
+ },
+ {
+  "Name": "template-after-svg",
+  "HTML": "<svg><template>a</template>b</svg>c<p>d",
+  "MD": "abc\n\nd"
+ },
+ {
+  "Name": "template-in-math",
+  "HTML": "<math><mi><template></template></mi></math><p>after",
+  "MD": "after"
+ },
+ {
+  "Name": "caption-th",
+  "HTML": "<table><caption>c<th>h",
+  "MD": "c\n| h |\n| - |"
+ },
+ {
+  "Name": "foreign-select-scope",
+  "HTML": "<svg><foreignObject><select><option>a</select>b",
+  "MD": "a\n\nb"
+ },
+ {
+  "Name": "annotation-xml-not-default-scope",
+  "HTML": "<p><math><annotation-xml></p>x",
+  "MD": "x"
+ },
+ {
+  "Name": "breakout-annotation-xml",
+  "HTML": "<math><annotation-xml encoding=text/html><svg><b>x",
+  "MD": "**x**"
+ },
+ {
+  "Name": "end-p-in-foreign",
+  "HTML": "<p><svg></p>x",
+  "MD": "x"
+ },
+ {
+  "Name": "end-br-in-foreign",
+  "HTML": "<svg></br>x",
+  "MD": "  \nx"
+ },
+ {
+  "Name": "foreign-special",
+  "HTML": "<b><math><mi></b>x",
+  "MD": "**x**"
+ },
+ {
+  "Name": "template-thead-end-table",
+  "HTML": "<template><thead><tr><td>a</table>b</template>c",
+  "MD": "c"
+ },
+ {
+  "Name": "adoption-counter",
+  "HTML": "<b><i><u><s><em><div></b>x",
+  "MD": "*x*"
+ },
+ {
+  "Name": "frameset-textarea",
+  "HTML": "<frameset><textarea></frameset>x",
+  "MD": ""
+ },
+ {
+  "Name": "frameset-ok-after-head",
+  "HTML": "<head><template></template></head><frameset>x",
+  "MD": ""
+ },
+ {
+  "Name": "doctype-name-lowercased",
+  "HTML": "<!doctype HTML><p>n<table>;",
+  "MD": "n\n\n;"
+ },
+ {
+  "Name": "frameset-ignored-rawtext",
+  "HTML": "<frameset><title><noframes></wbr>",
+  "MD": "\\</wbr>"
+ },
+ {
+  "Name": "bom-after-script",
+  "HTML": "<script></script>﻿a",
+  "MD": "a"
+ },
+ {
+  "Name": "bom-after-meta-charset",
+  "HTML": "<meta charset=x>﻿a",
+  "MD": "a"
+ },
+ {
+  "Name": "bom-after-meta-http-equiv",
+  "HTML": "<meta http-equiv=content-type content=\"text/html;charset=x\">﻿a",
+  "MD": "a"
+ },
+ {
+  "Name": "bom-charref-kept",
+  "HTML": "<script></script>&#xfeff",
+  "MD": "﻿"
+ },
+ {
+  "Name": "empty-end-tag-no-token",
+  "HTML": "<ol>|</> q",
+  "MD": "| q"
+ },
+ {
+  "Name": "script-escaped-lt",
+  "HTML": "<script><!--  b  </mn><<svg><script></script> ",
+  "MD": ""
+ },
+ {
+  "Name": "script-double-escape-reenter",
+  "HTML": "<script><!--<script></script><![CDATA[c]]><script x></script>;",
+  "MD": ""
+ },
+ {
+  "Name": "table-text-split-chunks",
+  "HTML": "0<table>&#13</",
+  "MD": "0 </"
+ },
+ {
+  "Name": "table-text-ws-then-lt-slash",
+  "HTML": "<svg><iframe><table>\t</",
+  "MD": " </"
+ },
+ {
+  "Name": "table-text-empty-end-tag",
+  "HTML": "<table> </>x",
+  "MD": "x"
+ },
+ {
+  "Name": "bom-after-bgsound-charset",
+  "HTML": "<bgsound charset=x>﻿a",
+  "MD": "a"
+ },
+ {
+  "Name": "cdata-no-entity",
+  "HTML": "<svg><![CDATA[&amp;#1]]>",
+  "MD": "&amp;#1"
+ },
+ {
+  "Name": "cdata-nul",
+  "HTML": "<math><![CDATA[a\u0000b]]>",
+  "MD": "a�b"
+ },
+ {
+  "Name": "unquoted-slash-after-duplicate-attr",
+  "HTML": "<svg><<a href=x <a href=y/>-",
+  "MD": "<[-](x)"
+ }
+]

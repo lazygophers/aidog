@@ -8,7 +8,7 @@
 //
 // mock 策略：usePlatformForm / usePlatformQuota 子系统整包 mock（缩减表单/quota HTTP surface）；
 //   services/api 经 vi.mock 拦截 platformApi.delete / platformApi.list / groupDetailApi.list；
-//   onProxyLogUpdated 替换为 no-op 注册器（避免 Tauri listen 在 jsdom 抛错）。
+//   onProxyLogUpdated 替换为 no-op 注册器（避免桌面 listen 在 jsdom 抛错）。
 //
 // 覆盖率批次 2 追加：拖拽 reorder / 分组拖入 / toggleExpanded / refreshStats / handleToggle /
 //   handleShare / handlePurgeDisabled / deep-link / initialFilter / IO 回调入队 / 各失败分支。
@@ -92,7 +92,7 @@ vi.mock("../../services/api", () => ({
   groupDetailApi: groupDetailApiMock,
   schedulingApi: schedulingApiMock,
   modelTestApi: modelTestApiMock,
-  // 避免 jsdom 下 Tauri listen 依赖：返回 noop cleanup。
+  // 避免 jsdom 下桌面 listen 依赖：返回 noop cleanup。
   onProxyLogUpdated: (cb: () => void, ms?: number) => proxyHub.impl(cb, ms),
 }));
 vi.mock("../../services/transport", () => ({

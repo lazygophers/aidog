@@ -1,0 +1,28 @@
+{
+  "command": "mcp_tools_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "fetch": {
+        "enabled": true,
+        "format": "markdown"
+      },
+      "search": {
+        "enabled": true,
+        "mode": "parallel",
+        "searxng_base_urls": [],
+        "services": {},
+        "sources": [
+          "ddg",
+          "bing",
+          "google",
+          "arxiv",
+          "searxng",
+          "wikipedia",
+          "github"
+        ]
+      }
+    }
+  }
+}

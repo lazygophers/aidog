@@ -1,0 +1,10 @@
+{
+  "command": "kernel_update_download",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "started": true
+    }
+  }
+}

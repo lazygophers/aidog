@@ -6,11 +6,6 @@ import { PlatformDetail } from "./PlatformDetail";
 import type { Platform } from "../../services/api";
 import type { PlatformCardService } from "../../components/platforms/usePlatformCards";
 
-// Mock Tauri invoke
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-}));
-
 // WaterLevel（T3 数据板块）经 SSE 传输层订阅；jsdom 无 EventSource，桩成空实现（不外呼）。
 vi.stubGlobal("EventSource", class { onerror = null; addEventListener() {} removeEventListener() {} close() {} });
 

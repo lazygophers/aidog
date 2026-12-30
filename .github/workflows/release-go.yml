@@ -1,0 +1,231 @@
+name: release-go
+
+# The release: desktop packages, headless kernels and latest.json, started by pushing the tag
+# v<.version>. A tag push publishes; a run started by hand only builds, signs and checks unless
+# publish=true, which uploads over the assets of the release v<.version>.
+# Secrets: TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the updater key, read by
+# tools/sign); GITHUB_TOKEN. The public key is compiled into the apps.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Upload everything to the release v<.version>, overwriting its assets"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - name: Verify tag matches .version
+        if: github.event_name == 'push'
+        run: |
+          V=$(tr -d '[:space:]' < .version)
+          [ "$GITHUB_REF_NAME" = "v$V" ] || { echo "tag $GITHUB_REF_NAME != v$V (.version)"; exit 1; }
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Verify version sync (.version)
+        run: node scripts/sync-version.mjs --check
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Linux deps (OpenSSL headers)
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - run: go vet ./cmd/... ./internal/... ./tools/...
+      - run: go test ./...
+
+  kernel-release:
+    needs: [gates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Native builds only (cgo): one runner per architecture.
+          - platform: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            exe: ""
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            exe: ""
+          - platform: macos-15-intel
+            target: x86_64-apple-darwin
+            exe: ""
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc # asset name the updater expects; built with mingw
+            exe: ".exe"
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Linux deps (OpenSSL headers)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Windows deps (MSYS2 mingw64 gcc + OpenSSL)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          release: false # the preinstalled C:\msys64, where third_party/go-sqlite3 looks for OpenSSL
+          update: true
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-openssl
+      - name: Windows PATH (mingw64 gcc first)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: echo "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build and sign the kernel (version from .version, oss presets only)
+        shell: bash
+        env:
+          GO_TAGS: oss_only
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          V=$(tr -d '[:space:]' < .version)
+          asset="kernel-dist/aidog-kernel-${{ matrix.target }}${{ matrix.exe }}"
+          # Signed under the name aidog-kernel, then renamed, as the Tauri release did.
+          sh scripts/go-build.sh ./cmd/aidog-kernel "kernel-dist/aidog-kernel${{ matrix.exe }}"
+          go run ./tools/sign -app-version "$V" -o "$asset.sig" "kernel-dist/aidog-kernel${{ matrix.exe }}"
+          mv "kernel-dist/aidog-kernel${{ matrix.exe }}" "$asset"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ matrix.target }}
+          path: kernel-dist/*
+          if-no-files-found: error
+
+  desktop-release:
+    needs: [gates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            name: darwin-aarch64
+          - platform: macos-15-intel
+            name: darwin-x86_64
+          - platform: windows-2022 # has NSIS and WiX 3 preinstalled
+            name: windows-x86_64
+    runs-on: ${{ matrix.platform }}
+    env:
+      GO_TAGS: oss_only
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Build the frontend
+        shell: bash
+        run: |
+          yarn install --immutable
+          yarn build
+      - name: Windows deps (MSYS2 mingw64 gcc + OpenSSL)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          release: false
+          update: true
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-openssl
+      - name: Windows PATH (mingw64 gcc, NSIS)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          echo "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          echo "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Package and sign (macOS)
+        if: runner.os == 'macOS'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          sh cmd/aidog/bundle.sh desktop-dist
+          test -s desktop-dist/AiDog_*.app.tar.gz.sig
+          rm -rf desktop-dist/AiDog.app
+      - name: Package and sign (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          V=$(tr -d '[:space:]' < .version)
+          setup="desktop-dist/AiDog_${V}_x64-setup.exe"
+          msi="desktop-dist/AiDog_${V}_x64_en-US.msi"
+          sh packaging/windows/build-exe.sh "$V" build/aidog.exe
+          mkdir -p desktop-dist
+          sh packaging/windows/build.sh "$V" build/aidog.exe "$setup"
+          sh packaging/windows/build-msi.sh "$V" build/aidog.exe "$msi"
+          go run ./tools/sign -app-version "$V" "$setup" "$msi"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: desktop-dist/*
+          if-no-files-found: error
+
+  # latest.json over all assets, every signature checked against the compiled-in public key.
+  manifest:
+    needs: [kernel-release, desktop-release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Linux deps (OpenSSL headers)
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{kernel,desktop}-*"
+          merge-multiple: true
+          path: release-dist
+      - name: Write and verify latest.json
+        run: |
+          V=$(tr -d '[:space:]' < .version)
+          go run ./internal/releasebuild/latestjson -dir release-dist -version "$V" \
+            -repo "$GITHUB_REPOSITORY" -notes packaging/release-notes.md
+          AIDOG_RELEASE_DIR="$PWD/release-dist" go test -count=1 -v -run BuiltRelease ./internal/releasebuild
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release-dist/*
+          if-no-files-found: error
+      - name: Publish to the GitHub Release
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(tr -d '[:space:]' < .version)
+          # A new release gets its files before it is published, so latest.json is never missing.
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            gh release upload "v$V" release-dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "v$V" release-dist/* --repo "$GITHUB_REPOSITORY" --title "AiDog v$V" \
+              --notes-file packaging/release-notes.md --target "$GITHUB_SHA"
+          fi

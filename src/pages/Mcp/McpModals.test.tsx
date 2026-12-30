@@ -7,8 +7,8 @@ import { McpModals } from "./McpModals";
 import { McpView } from "./McpView";
 import { useMcpData } from "./useMcpData";
 import type { McpRecommendedEntry, McpServerInfo } from "../../services/api";
-// mockIPC 注入 window.__TAURI_INTERNALS__ → transport 分流走 Tauri IPC 路径被拦截
-import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
+// mockDesktop 注入 window.mygo → transport 分流走桌面路径被拦截
+import { mockDesktop, clearDesktop } from "../../test/desktopMock";
 
 const REC: McpRecommendedEntry[] = [
   {
@@ -47,7 +47,7 @@ function Page() {
 }
 
 async function openAdd(installed: string[] = []) {
-  mockIPC((cmd: string) => {
+  mockDesktop((cmd: string) => {
     if (cmd === "mcp_list") return installed.map(SERVER);
     if (cmd === "mcp_recommended_list") return REC;
     return null;
@@ -59,7 +59,7 @@ async function openAdd(installed: string[] = []) {
 
 describe("McpModals 推荐区（票 09）", () => {
   beforeEach(() => {
-    clearMocks();
+    clearDesktop();
   });
 
   it("默认推荐 tab：分组 + 卡片（名称/描述/命令行摘要），可切手动配置", async () => {
@@ -122,7 +122,7 @@ describe("McpModals 推荐区（票 09）", () => {
   it("保存走 mcp_add 路径并关闭弹窗", async () => {
     await openAdd();
     fireEvent.click(screen.getByText("DeepWiki"));
-    mockIPC((cmd: string, args?: unknown) => {
+    mockDesktop((cmd: string, args?: unknown) => {
       if (cmd === "mcp_add") {
         expect((args as { payload: { name: string; transport: string; url: string } }).payload).toMatchObject({
           name: "deepwiki",

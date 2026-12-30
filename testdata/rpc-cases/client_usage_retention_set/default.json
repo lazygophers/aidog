@@ -1,0 +1,10 @@
+{
+  "command": "client_usage_retention_set",
+  "args": {
+    "days": 90
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

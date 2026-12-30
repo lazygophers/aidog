@@ -1,0 +1,11 @@
+{
+  "command": "codex_config_path",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": "masked"
+  },
+  "mask": [
+    "$"
+  ]
+}

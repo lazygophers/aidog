@@ -41,7 +41,6 @@
 - 计时断言偶红：先单跑该测试一次，绿 = 负载抖动记遗留，仍红才按回归。
 - 本机代理 env：`cargo test --workspace` 设了 HTTP_PROXY 时 4~5 测红；门禁命令前缀 `env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy`。
 - 中途新红先看夹具近期提交（`git log --oneline -5 -- <夹具文件>`），别在自己 diff 里翻。
-- 首跑红且无 panic / build-script 产物缺失：先 `touch src-tauri/crates/aidog_core/build.rs` + 重跑，再谈归因。
 
 ## F · commit 与提交面纪律（先验缺 → 新增）
 

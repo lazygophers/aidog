@@ -1,0 +1,20 @@
+{
+  "command": "update_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "app_version": "0.1.22",
+      "auto_update_enabled": false,
+      "kernel_version": "0.1.22",
+      "last_check_at": null,
+      "pending_version": null
+    }
+  },
+  "mask": [
+    "$.app_version",
+    "$.kernel_version",
+    "$.last_check_at",
+    "$.pending_version"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "command": "platform_ensure_auto_group",
+  "args": {
+    "id": 9999
+  },
+  "expect": {
+    "status": 500,
+    "body": "platform 9999 not found"
+  }
+}

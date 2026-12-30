@@ -1,7 +1,7 @@
 // sub2api account → aidog Platform 映射（纯函数）。
 //
 // 比 ccswitchMatch.ts 简单：sub2api 的 `platform` 值（anthropic/openai/gemini）
-// 天然与 aidog Protocol serde 值对齐（均小写，见 models.rs:5-16），直映射即可，
+// 天然与 aidog Protocol 值对齐（均小写），直映射即可，
 // 未识别兜底 openai + 前端预览行下拉手改（prd §4.1 评审决策 ②）。
 //
 // endpoints 构造同 ccswitchMatch.ts buildMatch：取 getDefaultEndpoints(protocol)
@@ -50,7 +50,7 @@ async function buildEndpoints(protocol: Protocol, baseUrl: string): Promise<Plat
 
 /**
  * 把 sub2api account + 用户选定 protocol 转换为 aidog Platform JSON
- * （同 ccProviderToPlatformJson 形态），喂给 sub2api_import → apply::apply。
+ * （同 ccProviderToPlatformJson 形态），喂给 sub2api_import。
  *
  * @param account 后端解析的账号 DTO
  * @param protocolOverride 用户在预览行下拉手改的 protocol（缺省走 platform 映射）

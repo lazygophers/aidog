@@ -20,7 +20,7 @@ echo "[watch-release] version=${VERSION} sha=${SHA}" | tee "$OUT"
 RUN_ID=""
 # GitHub takes a few seconds to register the run after a push; wait up to 5 minutes.
 for _ in $(seq 1 60); do
-  RUN_ID="$(gh run list --workflow=release.yml --limit 20 \
+  RUN_ID="$(gh run list --workflow=release-go.yml --limit 20 \
     --json databaseId,headSha \
     -q "[.[] | select(.headSha == \"${SHA}\")] | .[0].databaseId" 2>/dev/null || true)"
   [ -n "$RUN_ID" ] && [ "$RUN_ID" != "null" ] && break
@@ -30,7 +30,7 @@ done
 
 if [ -z "$RUN_ID" ]; then
   echo "[watch-release] no run found for ${SHA} after 5 minutes" | tee -a "$OUT"
-  echo "[watch-release] did the push land on master, and does the diff touch .version or release.yml?" | tee -a "$OUT"
+  echo "[watch-release] did the push land on master, and does the diff touch .version or release-go.yml?" | tee -a "$OUT"
   exit 2
 fi
 

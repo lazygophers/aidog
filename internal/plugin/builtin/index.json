@@ -1,0 +1,2050 @@
+[
+  {
+    "id": "aihubmix",
+    "version": "0.0.0.1",
+    "url": "aihubmix/package.json",
+    "signature_url": "aihubmix/package.sig",
+    "sha256": "14e0d63f79ee4139202634e29537b68ea68164867885bbec5a17c1204cc0eb10",
+    "name": {
+      "zh-Hans": "AiHubMix",
+      "en-US": "AiHubMix",
+      "ar-SA": "AiHubMix",
+      "fr-FR": "AiHubMix",
+      "de-DE": "AiHubMix",
+      "ru-RU": "AiHubMix",
+      "ja-JP": "AiHubMix",
+      "es-ES": "AiHubMix"
+    },
+    "description": {
+      "zh-Hans": "AiHubMix 平台预设与模型条目",
+      "en-US": "AiHubMix platform presets and model entries",
+      "ar-SA": "إعدادات منصة AiHubMix المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles AiHubMix",
+      "de-DE": "AiHubMix-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы AiHubMix и записи моделей",
+      "ja-JP": "AiHubMix プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de AiHubMix"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "aihubmix"
+    ]
+  },
+  {
+    "id": "aliyun",
+    "version": "0.0.0.1",
+    "url": "aliyun/package.json",
+    "signature_url": "aliyun/package.sig",
+    "sha256": "5de1285a2f0731061891547548ac459c84edd47cd633e3f020dbf795a95bd324",
+    "name": {
+      "zh-Hans": "阿里云百炼",
+      "en-US": "Alibaba Cloud Model Studio",
+      "ar-SA": "Alibaba Cloud Model Studio",
+      "fr-FR": "Alibaba Cloud Model Studio",
+      "de-DE": "Alibaba Cloud Model Studio",
+      "ru-RU": "Alibaba Cloud Model Studio",
+      "ja-JP": "Alibaba Cloud Model Studio（百煉）",
+      "es-ES": "Alibaba Cloud Model Studio"
+    },
+    "description": {
+      "zh-Hans": "阿里云百炼官方平台（国内站、国际站、香港与美国地域，标准版与 Coding Plan）",
+      "en-US": "Official Alibaba Cloud Model Studio platforms (China, international, Hong Kong and US regions; standard and Coding Plan)",
+      "ar-SA": "منصات Alibaba Cloud Model Studio الرسمية (الصين والدولية وهونغ كونغ والولايات المتحدة، النسخة القياسية وخطة Coding Plan)",
+      "fr-FR": "Plateformes Alibaba Cloud Model Studio officielles (Chine, international, Hong Kong et États-Unis ; standard et Coding Plan)",
+      "de-DE": "Offizielle Alibaba-Cloud-Model-Studio-Plattformen (China, International, Hongkong und USA; Standard und Coding Plan)",
+      "ru-RU": "Официальные платформы Alibaba Cloud Model Studio (Китай, международный сайт, Гонконг и США; стандартный тариф и Coding Plan)",
+      "ja-JP": "Alibaba Cloud Model Studio 公式プラットフォーム（中国、国際、香港、米国リージョン、標準版と Coding Plan）",
+      "es-ES": "Plataformas oficiales de Alibaba Cloud Model Studio (China, internacional, Hong Kong y EE. UU.; estándar y Coding Plan)"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "bailian",
+      "bailian_coding",
+      "bailian_coding_en",
+      "bailian_en",
+      "bailian_hk_global",
+      "bailian_hk_local",
+      "bailian_us_global",
+      "bailian_us_local"
+    ]
+  },
+  {
+    "id": "anthropic",
+    "version": "0.0.0.1",
+    "url": "anthropic/package.json",
+    "signature_url": "anthropic/package.sig",
+    "sha256": "aabab574acd908171c7aed56bfb7bb3e197d2154732a4aaeda0b0bc564688d98",
+    "name": {
+      "zh-Hans": "Anthropic",
+      "en-US": "Anthropic",
+      "ar-SA": "Anthropic",
+      "fr-FR": "Anthropic",
+      "de-DE": "Anthropic",
+      "ru-RU": "Anthropic",
+      "ja-JP": "Anthropic",
+      "es-ES": "Anthropic"
+    },
+    "description": {
+      "zh-Hans": "Anthropic 平台预设与模型条目",
+      "en-US": "Anthropic platform presets and model entries",
+      "ar-SA": "إعدادات منصة Anthropic المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Anthropic",
+      "de-DE": "Anthropic-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Anthropic и записи моделей",
+      "ja-JP": "Anthropic プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Anthropic"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "anthropic"
+    ]
+  },
+  {
+    "id": "atlascloud",
+    "version": "0.0.0.1",
+    "url": "atlascloud/package.json",
+    "signature_url": "atlascloud/package.sig",
+    "sha256": "c5774e63e39ba5d1a3f34818e79f070bbab6f6bb41ba6ae20d417f9474961c41",
+    "name": {
+      "zh-Hans": "Atlas Cloud",
+      "en-US": "Atlas Cloud",
+      "ar-SA": "Atlas Cloud",
+      "fr-FR": "Atlas Cloud",
+      "de-DE": "Atlas Cloud",
+      "ru-RU": "Atlas Cloud",
+      "ja-JP": "Atlas Cloud",
+      "es-ES": "Atlas Cloud"
+    },
+    "description": {
+      "zh-Hans": "Atlas Cloud 平台预设与模型条目",
+      "en-US": "Atlas Cloud platform presets and model entries",
+      "ar-SA": "إعدادات منصة Atlas Cloud المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Atlas Cloud",
+      "de-DE": "Atlas Cloud-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Atlas Cloud и записи моделей",
+      "ja-JP": "Atlas Cloud プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Atlas Cloud"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "atlascloud"
+    ]
+  },
+  {
+    "id": "baidu",
+    "version": "0.0.0.1",
+    "url": "baidu/package.json",
+    "signature_url": "baidu/package.sig",
+    "sha256": "0311bcefbad51a7cbd4a97637aa8b1acaea2f21e0a8a7f1944c67afc16968fe7",
+    "name": {
+      "zh-Hans": "百度千帆",
+      "en-US": "Baidu Qianfan",
+      "ar-SA": "Baidu Qianfan",
+      "fr-FR": "Baidu Qianfan",
+      "de-DE": "Baidu Qianfan",
+      "ru-RU": "Baidu Qianfan",
+      "ja-JP": "Baidu Qianfan",
+      "es-ES": "Baidu Qianfan"
+    },
+    "description": {
+      "zh-Hans": "百度千帆 平台预设与模型条目",
+      "en-US": "Baidu Qianfan platform presets and model entries",
+      "ar-SA": "إعدادات منصة Baidu Qianfan المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Baidu Qianfan",
+      "de-DE": "Baidu Qianfan-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Baidu Qianfan и записи моделей",
+      "ja-JP": "Baidu Qianfan プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Baidu Qianfan"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "qianfan",
+      "qianfan_coding"
+    ]
+  },
+  {
+    "id": "bytedance",
+    "version": "0.0.0.1",
+    "url": "bytedance/package.json",
+    "signature_url": "bytedance/package.sig",
+    "sha256": "827c8f2b5f5a5282d40832f9adb0f5878f472ab70772c47df82b473f17632d0a",
+    "name": {
+      "zh-Hans": "字节跳动",
+      "en-US": "ByteDance",
+      "ar-SA": "ByteDance",
+      "fr-FR": "ByteDance",
+      "de-DE": "ByteDance",
+      "ru-RU": "ByteDance",
+      "ja-JP": "ByteDance",
+      "es-ES": "ByteDance"
+    },
+    "description": {
+      "zh-Hans": "字节跳动 平台预设与模型条目",
+      "en-US": "ByteDance platform presets and model entries",
+      "ar-SA": "إعدادات منصة ByteDance المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles ByteDance",
+      "de-DE": "ByteDance-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы ByteDance и записи моделей",
+      "ja-JP": "ByteDance プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de ByteDance"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "byteplus",
+      "doubao"
+    ]
+  },
+  {
+    "id": "cline",
+    "version": "0.0.0.1",
+    "url": "cline/package.json",
+    "signature_url": "cline/package.sig",
+    "sha256": "b32eb35fb2c222821537fd09e103e0882e6c09e51908b9bb577cb18b1db4f365",
+    "name": {
+      "zh-Hans": "Cline",
+      "en-US": "Cline",
+      "ar-SA": "Cline",
+      "fr-FR": "Cline",
+      "de-DE": "Cline",
+      "ru-RU": "Cline",
+      "ja-JP": "Cline",
+      "es-ES": "Cline"
+    },
+    "description": {
+      "zh-Hans": "Cline 平台预设与模型条目",
+      "en-US": "Cline platform presets and model entries",
+      "ar-SA": "إعدادات منصة Cline المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Cline",
+      "de-DE": "Cline-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Cline и записи моделей",
+      "ja-JP": "Cline プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Cline"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "cline",
+      "cline_pass"
+    ]
+  },
+  {
+    "id": "codex",
+    "version": "0.0.0.1",
+    "url": "codex/package.json",
+    "signature_url": "codex/package.sig",
+    "sha256": "99b12e572c7dd588e4917edabf9ac4a92e32491486cc1a7fa01da6cb9b160c66",
+    "name": {
+      "zh-Hans": "Codex",
+      "en-US": "Codex",
+      "ar-SA": "Codex",
+      "fr-FR": "Codex",
+      "de-DE": "Codex",
+      "ru-RU": "Codex",
+      "ja-JP": "Codex",
+      "es-ES": "Codex"
+    },
+    "description": {
+      "zh-Hans": "Codex 平台预设与模型条目",
+      "en-US": "Codex platform presets and model entries",
+      "ar-SA": "إعدادات منصة Codex المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Codex",
+      "de-DE": "Codex-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Codex и записи моделей",
+      "ja-JP": "Codex プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Codex"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "codex"
+    ]
+  },
+  {
+    "id": "commandcode",
+    "version": "0.0.0.1",
+    "url": "commandcode/package.json",
+    "signature_url": "commandcode/package.sig",
+    "sha256": "cee20098153b67d1aca17ab361fa76785626907472656951800c048e86cdbd91",
+    "name": {
+      "zh-Hans": "Command Code",
+      "en-US": "Command Code",
+      "ar-SA": "Command Code",
+      "fr-FR": "Command Code",
+      "de-DE": "Command Code",
+      "ru-RU": "Command Code",
+      "ja-JP": "Command Code",
+      "es-ES": "Command Code"
+    },
+    "description": {
+      "zh-Hans": "Command Code 平台预设与模型条目",
+      "en-US": "Command Code platform presets and model entries",
+      "ar-SA": "إعدادات منصة Command Code المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Command Code",
+      "de-DE": "Command Code-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Command Code и записи моделей",
+      "ja-JP": "Command Code プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Command Code"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "commandcode"
+    ]
+  },
+  {
+    "id": "compshare",
+    "version": "0.0.0.1",
+    "url": "compshare/package.json",
+    "signature_url": "compshare/package.sig",
+    "sha256": "4f54af198c7689799725a445f3b039bbe641316d7bff144dd7ed2a321b1fcbbc",
+    "name": {
+      "zh-Hans": "优云智算",
+      "en-US": "Compshare",
+      "ar-SA": "Compshare",
+      "fr-FR": "Compshare",
+      "de-DE": "Compshare",
+      "ru-RU": "Compshare",
+      "ja-JP": "Compshare",
+      "es-ES": "Compshare"
+    },
+    "description": {
+      "zh-Hans": "优云智算 平台预设与模型条目",
+      "en-US": "Compshare platform presets and model entries",
+      "ar-SA": "إعدادات منصة Compshare المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Compshare",
+      "de-DE": "Compshare-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Compshare и записи моделей",
+      "ja-JP": "Compshare プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Compshare"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "compshare",
+      "compshare_coding"
+    ]
+  },
+  {
+    "id": "crazyrouter",
+    "version": "0.0.0.1",
+    "url": "crazyrouter/package.json",
+    "signature_url": "crazyrouter/package.sig",
+    "sha256": "281fca75a8aaa848ac07c934f8aa2feba5a130cac56fbd4cd68c6676c8c56de7",
+    "name": {
+      "zh-Hans": "Crazyrouter",
+      "en-US": "Crazyrouter",
+      "ar-SA": "Crazyrouter",
+      "fr-FR": "Crazyrouter",
+      "de-DE": "Crazyrouter",
+      "ru-RU": "Crazyrouter",
+      "ja-JP": "Crazyrouter",
+      "es-ES": "Crazyrouter"
+    },
+    "description": {
+      "zh-Hans": "Crazyrouter 平台预设与模型条目",
+      "en-US": "Crazyrouter platform presets and model entries",
+      "ar-SA": "إعدادات منصة Crazyrouter المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Crazyrouter",
+      "de-DE": "Crazyrouter-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Crazyrouter и записи моделей",
+      "ja-JP": "Crazyrouter プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Crazyrouter"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "crazyrouter"
+    ]
+  },
+  {
+    "id": "deepseek",
+    "version": "0.0.0.1",
+    "url": "deepseek/package.json",
+    "signature_url": "deepseek/package.sig",
+    "sha256": "0fa60d8a4f0def4133f44d3eab322e7743a15cd4ea754a43d6060fd0c2a4bf81",
+    "name": {
+      "zh-Hans": "DeepSeek",
+      "en-US": "DeepSeek",
+      "ar-SA": "DeepSeek",
+      "fr-FR": "DeepSeek",
+      "de-DE": "DeepSeek",
+      "ru-RU": "DeepSeek",
+      "ja-JP": "DeepSeek",
+      "es-ES": "DeepSeek"
+    },
+    "description": {
+      "zh-Hans": "DeepSeek 平台预设与模型条目",
+      "en-US": "DeepSeek platform presets and model entries",
+      "ar-SA": "إعدادات منصة DeepSeek المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles DeepSeek",
+      "de-DE": "DeepSeek-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы DeepSeek и записи моделей",
+      "ja-JP": "DeepSeek プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de DeepSeek"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "deepseek"
+    ]
+  },
+  {
+    "id": "devin",
+    "version": "0.0.0.1",
+    "url": "devin/package.json",
+    "signature_url": "devin/package.sig",
+    "sha256": "2865ffafbe8b2f0ea2d95b87b108f95ce377b4c2c48dabad6bb36ac1aadb02f8",
+    "name": {
+      "zh-Hans": "Devin",
+      "en-US": "Devin",
+      "ar-SA": "Devin",
+      "fr-FR": "Devin",
+      "de-DE": "Devin",
+      "ru-RU": "Devin",
+      "ja-JP": "Devin",
+      "es-ES": "Devin"
+    },
+    "description": {
+      "zh-Hans": "Devin 平台预设与模型条目",
+      "en-US": "Devin platform presets and model entries",
+      "ar-SA": "إعدادات منصة Devin المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Devin",
+      "de-DE": "Devin-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Devin и записи моделей",
+      "ja-JP": "Devin プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Devin"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "devin"
+    ]
+  },
+  {
+    "id": "google",
+    "version": "0.0.0.1",
+    "url": "google/package.json",
+    "signature_url": "google/package.sig",
+    "sha256": "06ba00bc7b7086d79953edf3a3f839d38ed1ae55baab22ea4119956a6a3c6b09",
+    "name": {
+      "zh-Hans": "谷歌 Gemini",
+      "en-US": "Google Gemini",
+      "ar-SA": "Google Gemini",
+      "fr-FR": "Google Gemini",
+      "de-DE": "Google Gemini",
+      "ru-RU": "Google Gemini",
+      "ja-JP": "Google Gemini",
+      "es-ES": "Google Gemini"
+    },
+    "description": {
+      "zh-Hans": "谷歌 Gemini 平台预设与模型条目",
+      "en-US": "Google Gemini platform presets and model entries",
+      "ar-SA": "إعدادات منصة Google Gemini المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Google Gemini",
+      "de-DE": "Google Gemini-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Google Gemini и записи моделей",
+      "ja-JP": "Google Gemini プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Google Gemini"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "gemini"
+    ]
+  },
+  {
+    "id": "intern",
+    "version": "0.0.0.1",
+    "url": "intern/package.json",
+    "signature_url": "intern/package.sig",
+    "sha256": "3e7d6d45b1307a025480370bf76cab432e88634ef32bf8c4357de26299dc93c5",
+    "name": {
+      "zh-Hans": "书生浦语",
+      "en-US": "Intern",
+      "ar-SA": "Intern",
+      "fr-FR": "Intern",
+      "de-DE": "Intern",
+      "ru-RU": "Intern",
+      "ja-JP": "Intern",
+      "es-ES": "Intern"
+    },
+    "description": {
+      "zh-Hans": "书生浦语 平台预设与模型条目",
+      "en-US": "Intern platform presets and model entries",
+      "ar-SA": "إعدادات منصة Intern المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Intern",
+      "de-DE": "Intern-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Intern и записи моделей",
+      "ja-JP": "Intern プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Intern"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "intern_inkstone"
+    ]
+  },
+  {
+    "id": "litellm",
+    "version": "0.0.0.1",
+    "url": "litellm/package.json",
+    "signature_url": "litellm/package.sig",
+    "sha256": "6b7e6a68a6cbb2c93e0358e0c62ca162ad4f124200452a1c722935687b50889d",
+    "name": {
+      "zh-Hans": "LiteLLM",
+      "en-US": "LiteLLM",
+      "ar-SA": "LiteLLM",
+      "fr-FR": "LiteLLM",
+      "de-DE": "LiteLLM",
+      "ru-RU": "LiteLLM",
+      "ja-JP": "LiteLLM",
+      "es-ES": "LiteLLM"
+    },
+    "description": {
+      "zh-Hans": "LiteLLM 平台预设与模型条目",
+      "en-US": "LiteLLM platform presets and model entries",
+      "ar-SA": "إعدادات منصة LiteLLM المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles LiteLLM",
+      "de-DE": "LiteLLM-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы LiteLLM и записи моделей",
+      "ja-JP": "LiteLLM プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de LiteLLM"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "litellm"
+    ]
+  },
+  {
+    "id": "longcat",
+    "version": "0.0.0.1",
+    "url": "longcat/package.json",
+    "signature_url": "longcat/package.sig",
+    "sha256": "5f125baab994686b1c45060e934f1c95f69144bb300ea288ba306d1eb8ae451c",
+    "name": {
+      "zh-Hans": "LongCat",
+      "en-US": "LongCat",
+      "ar-SA": "LongCat",
+      "fr-FR": "LongCat",
+      "de-DE": "LongCat",
+      "ru-RU": "LongCat",
+      "ja-JP": "LongCat",
+      "es-ES": "LongCat"
+    },
+    "description": {
+      "zh-Hans": "LongCat 平台预设与模型条目",
+      "en-US": "LongCat platform presets and model entries",
+      "ar-SA": "إعدادات منصة LongCat المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles LongCat",
+      "de-DE": "LongCat-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы LongCat и записи моделей",
+      "ja-JP": "LongCat プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de LongCat"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "longcat"
+    ]
+  },
+  {
+    "id": "magpie",
+    "version": "0.0.0.1",
+    "url": "magpie/package.json",
+    "signature_url": "magpie/package.sig",
+    "sha256": "3c07071ae377c661df34b453de84895af855ef307605c7c330ce3e8a19db2c26",
+    "name": {
+      "zh-Hans": "Magpie",
+      "en-US": "Magpie",
+      "ar-SA": "Magpie",
+      "fr-FR": "Magpie",
+      "de-DE": "Magpie",
+      "ru-RU": "Magpie",
+      "ja-JP": "Magpie",
+      "es-ES": "Magpie"
+    },
+    "description": {
+      "zh-Hans": "Magpie 平台预设与模型条目",
+      "en-US": "Magpie platform presets and model entries",
+      "ar-SA": "إعدادات منصة Magpie المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Magpie",
+      "de-DE": "Magpie-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Magpie и записи моделей",
+      "ja-JP": "Magpie プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Magpie"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "magpie"
+    ]
+  },
+  {
+    "id": "meta",
+    "version": "0.0.0.1",
+    "url": "meta/package.json",
+    "signature_url": "meta/package.sig",
+    "sha256": "100ae5b7dbee1a2b982eb208fa5474c95ae25b125dc49c2c9718ae738e8d1866",
+    "name": {
+      "zh-Hans": "Meta",
+      "en-US": "Meta",
+      "ar-SA": "Meta",
+      "fr-FR": "Meta",
+      "de-DE": "Meta",
+      "ru-RU": "Meta",
+      "ja-JP": "Meta",
+      "es-ES": "Meta"
+    },
+    "description": {
+      "zh-Hans": "Meta 平台预设与模型条目",
+      "en-US": "Meta platform presets and model entries",
+      "ar-SA": "إعدادات منصة Meta المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Meta",
+      "de-DE": "Meta-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Meta и записи моделей",
+      "ja-JP": "Meta プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Meta"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "meta"
+    ]
+  },
+  {
+    "id": "minimax",
+    "version": "0.0.0.1",
+    "url": "minimax/package.json",
+    "signature_url": "minimax/package.sig",
+    "sha256": "3f789a75ac33dc39ae4d6723f998c50920a22156361cc524e2d8fe8a1eec1370",
+    "name": {
+      "zh-Hans": "MiniMax",
+      "en-US": "MiniMax",
+      "ar-SA": "MiniMax",
+      "fr-FR": "MiniMax",
+      "de-DE": "MiniMax",
+      "ru-RU": "MiniMax",
+      "ja-JP": "MiniMax",
+      "es-ES": "MiniMax"
+    },
+    "description": {
+      "zh-Hans": "MiniMax 平台预设与模型条目",
+      "en-US": "MiniMax platform presets and model entries",
+      "ar-SA": "إعدادات منصة MiniMax المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles MiniMax",
+      "de-DE": "MiniMax-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы MiniMax и записи моделей",
+      "ja-JP": "MiniMax プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de MiniMax"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "minimax",
+      "minimax_coding",
+      "minimax_en"
+    ]
+  },
+  {
+    "id": "mistral",
+    "version": "0.0.0.1",
+    "url": "mistral/package.json",
+    "signature_url": "mistral/package.sig",
+    "sha256": "1298eb547d7532fe8df26bd71af1fac36b06cebab1b4bcaf431ae3d25457095a",
+    "name": {
+      "zh-Hans": "Mistral",
+      "en-US": "Mistral",
+      "ar-SA": "Mistral",
+      "fr-FR": "Mistral",
+      "de-DE": "Mistral",
+      "ru-RU": "Mistral",
+      "ja-JP": "Mistral",
+      "es-ES": "Mistral"
+    },
+    "description": {
+      "zh-Hans": "Mistral 平台预设与模型条目",
+      "en-US": "Mistral platform presets and model entries",
+      "ar-SA": "إعدادات منصة Mistral المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Mistral",
+      "de-DE": "Mistral-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Mistral и записи моделей",
+      "ja-JP": "Mistral プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Mistral"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "mistral"
+    ]
+  },
+  {
+    "id": "modelscope",
+    "version": "0.0.0.1",
+    "url": "modelscope/package.json",
+    "signature_url": "modelscope/package.sig",
+    "sha256": "58b82d0e971074c267e79296edd498496096b3391153dc10a8fdf2ce767790f9",
+    "name": {
+      "zh-Hans": "魔搭社区",
+      "en-US": "ModelScope",
+      "ar-SA": "ModelScope",
+      "fr-FR": "ModelScope",
+      "de-DE": "ModelScope",
+      "ru-RU": "ModelScope",
+      "ja-JP": "ModelScope",
+      "es-ES": "ModelScope"
+    },
+    "description": {
+      "zh-Hans": "魔搭社区 平台预设与模型条目",
+      "en-US": "ModelScope platform presets and model entries",
+      "ar-SA": "إعدادات منصة ModelScope المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles ModelScope",
+      "de-DE": "ModelScope-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы ModelScope и записи моделей",
+      "ja-JP": "ModelScope プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de ModelScope"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "modelscope"
+    ]
+  },
+  {
+    "id": "moonshot",
+    "version": "0.0.0.1",
+    "url": "moonshot/package.json",
+    "signature_url": "moonshot/package.sig",
+    "sha256": "d31e2ab642d1131f070da9abe408dcbc4ef1951ce03d74455e3e3d7a56e37ed9",
+    "name": {
+      "zh-Hans": "月之暗面 Kimi",
+      "en-US": "Moonshot Kimi",
+      "ar-SA": "Moonshot Kimi",
+      "fr-FR": "Moonshot Kimi",
+      "de-DE": "Moonshot Kimi",
+      "ru-RU": "Moonshot Kimi",
+      "ja-JP": "Moonshot Kimi",
+      "es-ES": "Moonshot Kimi"
+    },
+    "description": {
+      "zh-Hans": "月之暗面 Kimi 平台预设与模型条目",
+      "en-US": "Moonshot Kimi platform presets and model entries",
+      "ar-SA": "إعدادات منصة Moonshot Kimi المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Moonshot Kimi",
+      "de-DE": "Moonshot Kimi-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Moonshot Kimi и записи моделей",
+      "ja-JP": "Moonshot Kimi プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Moonshot Kimi"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "kimi",
+      "kimi_coding",
+      "kimi_en"
+    ]
+  },
+  {
+    "id": "newapi",
+    "version": "0.0.0.1",
+    "url": "newapi/package.json",
+    "signature_url": "newapi/package.sig",
+    "sha256": "985d7f487f9fc677e6436959ed9b42bb8eecd4f8603b6c04e9a1e8d9888b9464",
+    "name": {
+      "zh-Hans": "New API",
+      "en-US": "New API",
+      "ar-SA": "New API",
+      "fr-FR": "New API",
+      "de-DE": "New API",
+      "ru-RU": "New API",
+      "ja-JP": "New API",
+      "es-ES": "New API"
+    },
+    "description": {
+      "zh-Hans": "New API 平台预设与模型条目",
+      "en-US": "New API platform presets and model entries",
+      "ar-SA": "إعدادات منصة New API المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles New API",
+      "de-DE": "New API-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы New API и записи моделей",
+      "ja-JP": "New API プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de New API"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "newapi"
+    ]
+  },
+  {
+    "id": "novita",
+    "version": "0.0.0.1",
+    "url": "novita/package.json",
+    "signature_url": "novita/package.sig",
+    "sha256": "cd33ee572521e17a85647e6ef0962780da95bfc73e8d60cd4e6de44b39fee26d",
+    "name": {
+      "zh-Hans": "Novita",
+      "en-US": "Novita",
+      "ar-SA": "Novita",
+      "fr-FR": "Novita",
+      "de-DE": "Novita",
+      "ru-RU": "Novita",
+      "ja-JP": "Novita",
+      "es-ES": "Novita"
+    },
+    "description": {
+      "zh-Hans": "Novita 平台预设与模型条目",
+      "en-US": "Novita platform presets and model entries",
+      "ar-SA": "إعدادات منصة Novita المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Novita",
+      "de-DE": "Novita-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Novita и записи моделей",
+      "ja-JP": "Novita プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Novita"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "novita"
+    ]
+  },
+  {
+    "id": "nvidia",
+    "version": "0.0.0.1",
+    "url": "nvidia/package.json",
+    "signature_url": "nvidia/package.sig",
+    "sha256": "3ec6f99fa14f52652b74ef23a9f783f22594d8e1f3536132ed943d56345dc1e4",
+    "name": {
+      "zh-Hans": "NVIDIA",
+      "en-US": "NVIDIA",
+      "ar-SA": "NVIDIA",
+      "fr-FR": "NVIDIA",
+      "de-DE": "NVIDIA",
+      "ru-RU": "NVIDIA",
+      "ja-JP": "NVIDIA",
+      "es-ES": "NVIDIA"
+    },
+    "description": {
+      "zh-Hans": "NVIDIA 平台预设与模型条目",
+      "en-US": "NVIDIA platform presets and model entries",
+      "ar-SA": "إعدادات منصة NVIDIA المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles NVIDIA",
+      "de-DE": "NVIDIA-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы NVIDIA и записи моделей",
+      "ja-JP": "NVIDIA プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de NVIDIA"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "nvidia"
+    ]
+  },
+  {
+    "id": "openai",
+    "version": "0.0.0.1",
+    "url": "openai/package.json",
+    "signature_url": "openai/package.sig",
+    "sha256": "ce42fe0d640f6afdc37befe05e8321ceb77163bb7251b5eabab60d94c4524a3e",
+    "name": {
+      "zh-Hans": "OpenAI",
+      "en-US": "OpenAI",
+      "ar-SA": "OpenAI",
+      "fr-FR": "OpenAI",
+      "de-DE": "OpenAI",
+      "ru-RU": "OpenAI",
+      "ja-JP": "OpenAI",
+      "es-ES": "OpenAI"
+    },
+    "description": {
+      "zh-Hans": "OpenAI 平台预设与模型条目",
+      "en-US": "OpenAI platform presets and model entries",
+      "ar-SA": "إعدادات منصة OpenAI المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles OpenAI",
+      "de-DE": "OpenAI-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы OpenAI и записи моделей",
+      "ja-JP": "OpenAI プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de OpenAI"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "openai"
+    ]
+  },
+  {
+    "id": "opencode",
+    "version": "0.0.0.2",
+    "url": "opencode/package.json",
+    "signature_url": "opencode/package.sig",
+    "sha256": "27c87431f39513a1b8d305551ac135b917681fdaebf8561c6ea0a86605ba6bf5",
+    "name": {
+      "zh-Hans": "OpenCode",
+      "en-US": "OpenCode",
+      "ar-SA": "OpenCode",
+      "fr-FR": "OpenCode",
+      "de-DE": "OpenCode",
+      "ru-RU": "OpenCode",
+      "ja-JP": "OpenCode",
+      "es-ES": "OpenCode"
+    },
+    "description": {
+      "zh-Hans": "OpenCode 平台预设与模型条目",
+      "en-US": "OpenCode platform presets and model entries",
+      "ar-SA": "إعدادات منصة OpenCode المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles OpenCode",
+      "de-DE": "OpenCode-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы OpenCode и записи моделей",
+      "ja-JP": "OpenCode プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de OpenCode"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "opencode",
+      "opencode_zen"
+    ]
+  },
+  {
+    "id": "openrouter",
+    "version": "0.0.0.1",
+    "url": "openrouter/package.json",
+    "signature_url": "openrouter/package.sig",
+    "sha256": "e2c9ab0bf758dac4f0e77cf637ad8150e6af0fc84c7cf6d014f040616164e32a",
+    "name": {
+      "zh-Hans": "OpenRouter",
+      "en-US": "OpenRouter",
+      "ar-SA": "OpenRouter",
+      "fr-FR": "OpenRouter",
+      "de-DE": "OpenRouter",
+      "ru-RU": "OpenRouter",
+      "ja-JP": "OpenRouter",
+      "es-ES": "OpenRouter"
+    },
+    "description": {
+      "zh-Hans": "OpenRouter 平台预设与模型条目",
+      "en-US": "OpenRouter platform presets and model entries",
+      "ar-SA": "إعدادات منصة OpenRouter المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles OpenRouter",
+      "de-DE": "OpenRouter-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы OpenRouter и записи моделей",
+      "ja-JP": "OpenRouter プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de OpenRouter"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "openrouter"
+    ]
+  },
+  {
+    "id": "passthrough",
+    "version": "0.0.0.1",
+    "url": "passthrough/package.json",
+    "signature_url": "passthrough/package.sig",
+    "sha256": "883344e7e0bf972a455381d7aa31196ca57889fcce915bb06f1faf34c4ca0556",
+    "name": {
+      "zh-Hans": "透传",
+      "en-US": "Passthrough",
+      "ar-SA": "Passthrough",
+      "fr-FR": "Passthrough",
+      "de-DE": "Passthrough",
+      "ru-RU": "Passthrough",
+      "ja-JP": "Passthrough",
+      "es-ES": "Passthrough"
+    },
+    "description": {
+      "zh-Hans": "透传 平台预设与模型条目",
+      "en-US": "Passthrough platform presets and model entries",
+      "ar-SA": "إعدادات منصة Passthrough المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Passthrough",
+      "de-DE": "Passthrough-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Passthrough и записи моделей",
+      "ja-JP": "Passthrough プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Passthrough"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "passthrough"
+    ]
+  },
+  {
+    "id": "pipellm",
+    "version": "0.0.0.1",
+    "url": "pipellm/package.json",
+    "signature_url": "pipellm/package.sig",
+    "sha256": "636742f90cd108790cb49743528f23cf5dd80a7f2a38109c496ef5ef4d3ddb09",
+    "name": {
+      "zh-Hans": "PipeLLM",
+      "en-US": "PipeLLM",
+      "ar-SA": "PipeLLM",
+      "fr-FR": "PipeLLM",
+      "de-DE": "PipeLLM",
+      "ru-RU": "PipeLLM",
+      "ja-JP": "PipeLLM",
+      "es-ES": "PipeLLM"
+    },
+    "description": {
+      "zh-Hans": "PipeLLM 平台预设与模型条目",
+      "en-US": "PipeLLM platform presets and model entries",
+      "ar-SA": "إعدادات منصة PipeLLM المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles PipeLLM",
+      "de-DE": "PipeLLM-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы PipeLLM и записи моделей",
+      "ja-JP": "PipeLLM プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de PipeLLM"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "pipellm"
+    ]
+  },
+  {
+    "id": "sensenova",
+    "version": "0.0.0.1",
+    "url": "sensenova/package.json",
+    "signature_url": "sensenova/package.sig",
+    "sha256": "dcb0f0aca46f82404ecb3bd40eb1f6fd036292e06e1d4c387ea3ef3f5f63e2dd",
+    "name": {
+      "zh-Hans": "商汤日日新",
+      "en-US": "SenseNova",
+      "ar-SA": "SenseNova",
+      "fr-FR": "SenseNova",
+      "de-DE": "SenseNova",
+      "ru-RU": "SenseNova",
+      "ja-JP": "SenseNova",
+      "es-ES": "SenseNova"
+    },
+    "description": {
+      "zh-Hans": "商汤日日新 平台预设与模型条目",
+      "en-US": "SenseNova platform presets and model entries",
+      "ar-SA": "إعدادات منصة SenseNova المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles SenseNova",
+      "de-DE": "SenseNova-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы SenseNova и записи моделей",
+      "ja-JP": "SenseNova プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de SenseNova"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "sensenova",
+      "sensenova_en"
+    ]
+  },
+  {
+    "id": "shengsuanyun",
+    "version": "0.0.0.1",
+    "url": "shengsuanyun/package.json",
+    "signature_url": "shengsuanyun/package.sig",
+    "sha256": "cef033ff65e1e78846526ee650b93e8cf9d39119a7c0bd7a4a00094324a21b36",
+    "name": {
+      "zh-Hans": "胜算云",
+      "en-US": "Shengsuanyun",
+      "ar-SA": "Shengsuanyun",
+      "fr-FR": "Shengsuanyun",
+      "de-DE": "Shengsuanyun",
+      "ru-RU": "Shengsuanyun",
+      "ja-JP": "Shengsuanyun",
+      "es-ES": "Shengsuanyun"
+    },
+    "description": {
+      "zh-Hans": "胜算云 平台预设与模型条目",
+      "en-US": "Shengsuanyun platform presets and model entries",
+      "ar-SA": "إعدادات منصة Shengsuanyun المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Shengsuanyun",
+      "de-DE": "Shengsuanyun-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Shengsuanyun и записи моделей",
+      "ja-JP": "Shengsuanyun プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Shengsuanyun"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "shengsuanyun"
+    ]
+  },
+  {
+    "id": "siliconflow",
+    "version": "0.0.0.1",
+    "url": "siliconflow/package.json",
+    "signature_url": "siliconflow/package.sig",
+    "sha256": "dc6c353bbfb1c075a1fbd146577598b1e8ef9c7edbe5a0571f78c43e2e263487",
+    "name": {
+      "zh-Hans": "硅基流动",
+      "en-US": "SiliconFlow",
+      "ar-SA": "SiliconFlow",
+      "fr-FR": "SiliconFlow",
+      "de-DE": "SiliconFlow",
+      "ru-RU": "SiliconFlow",
+      "ja-JP": "SiliconFlow",
+      "es-ES": "SiliconFlow"
+    },
+    "description": {
+      "zh-Hans": "硅基流动 平台预设与模型条目",
+      "en-US": "SiliconFlow platform presets and model entries",
+      "ar-SA": "إعدادات منصة SiliconFlow المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles SiliconFlow",
+      "de-DE": "SiliconFlow-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы SiliconFlow и записи моделей",
+      "ja-JP": "SiliconFlow プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de SiliconFlow"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "siliconflow",
+      "siliconflow_en"
+    ]
+  },
+  {
+    "id": "stepfun",
+    "version": "0.0.0.1",
+    "url": "stepfun/package.json",
+    "signature_url": "stepfun/package.sig",
+    "sha256": "c38f5d4ff5e80ddac70035fe26c5582806db9cc5199e5cbf554bf56b03038d67",
+    "name": {
+      "zh-Hans": "阶跃星辰",
+      "en-US": "StepFun",
+      "ar-SA": "StepFun",
+      "fr-FR": "StepFun",
+      "de-DE": "StepFun",
+      "ru-RU": "StepFun",
+      "ja-JP": "StepFun",
+      "es-ES": "StepFun"
+    },
+    "description": {
+      "zh-Hans": "阶跃星辰 平台预设与模型条目",
+      "en-US": "StepFun platform presets and model entries",
+      "ar-SA": "إعدادات منصة StepFun المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles StepFun",
+      "de-DE": "StepFun-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы StepFun и записи моделей",
+      "ja-JP": "StepFun プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de StepFun"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "stepfun",
+      "stepfun_en"
+    ]
+  },
+  {
+    "id": "tencent",
+    "version": "0.0.0.1",
+    "url": "tencent/package.json",
+    "signature_url": "tencent/package.sig",
+    "sha256": "982acafa253be5e6344182d672126f25c4f4ada3f26b75ef7a9f2a7aca25cc72",
+    "name": {
+      "zh-Hans": "腾讯云",
+      "en-US": "Tencent Cloud",
+      "ar-SA": "Tencent Cloud",
+      "fr-FR": "Tencent Cloud",
+      "de-DE": "Tencent Cloud",
+      "ru-RU": "Tencent Cloud",
+      "ja-JP": "Tencent Cloud",
+      "es-ES": "Tencent Cloud"
+    },
+    "description": {
+      "zh-Hans": "腾讯云 平台预设与模型条目",
+      "en-US": "Tencent Cloud platform presets and model entries",
+      "ar-SA": "إعدادات منصة Tencent Cloud المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Tencent Cloud",
+      "de-DE": "Tencent Cloud-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Tencent Cloud и записи моделей",
+      "ja-JP": "Tencent Cloud プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Tencent Cloud"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "tencent_coding",
+      "tencent_tokenhub",
+      "tencent_tokenhub_intl"
+    ]
+  },
+  {
+    "id": "therouter",
+    "version": "0.0.0.1",
+    "url": "therouter/package.json",
+    "signature_url": "therouter/package.sig",
+    "sha256": "8a02c4dc4857eea2d62266f49446415a1460fc38c1ce134a7dc314f8d1d13e1a",
+    "name": {
+      "zh-Hans": "TheRouter",
+      "en-US": "TheRouter",
+      "ar-SA": "TheRouter",
+      "fr-FR": "TheRouter",
+      "de-DE": "TheRouter",
+      "ru-RU": "TheRouter",
+      "ja-JP": "TheRouter",
+      "es-ES": "TheRouter"
+    },
+    "description": {
+      "zh-Hans": "TheRouter 平台预设与模型条目",
+      "en-US": "TheRouter platform presets and model entries",
+      "ar-SA": "إعدادات منصة TheRouter المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles TheRouter",
+      "de-DE": "TheRouter-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы TheRouter и записи моделей",
+      "ja-JP": "TheRouter プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de TheRouter"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "therouter"
+    ]
+  },
+  {
+    "id": "tokenrhythm",
+    "version": "0.0.0.1",
+    "url": "tokenrhythm/package.json",
+    "signature_url": "tokenrhythm/package.sig",
+    "sha256": "5d71ce4931e74c74fc5eae7d314bcb964c305f7e7c26c9ebf7214cb6e2c6a671",
+    "name": {
+      "zh-Hans": "TokenRhythm",
+      "en-US": "TokenRhythm",
+      "ar-SA": "TokenRhythm",
+      "fr-FR": "TokenRhythm",
+      "de-DE": "TokenRhythm",
+      "ru-RU": "TokenRhythm",
+      "ja-JP": "TokenRhythm",
+      "es-ES": "TokenRhythm"
+    },
+    "description": {
+      "zh-Hans": "TokenRhythm 平台预设与模型条目",
+      "en-US": "TokenRhythm platform presets and model entries",
+      "ar-SA": "إعدادات منصة TokenRhythm المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles TokenRhythm",
+      "de-DE": "TokenRhythm-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы TokenRhythm и записи моделей",
+      "ja-JP": "TokenRhythm プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de TokenRhythm"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "tokenrhythm"
+    ]
+  },
+  {
+    "id": "typesafe",
+    "version": "0.0.0.1",
+    "url": "typesafe/package.json",
+    "signature_url": "typesafe/package.sig",
+    "sha256": "5d9d62e3820d8e36270536b016c539b6fa0a9775500bd91de6e16b2f2e451e7a",
+    "name": {
+      "zh-Hans": "Typesafe",
+      "en-US": "Typesafe",
+      "ar-SA": "Typesafe",
+      "fr-FR": "Typesafe",
+      "de-DE": "Typesafe",
+      "ru-RU": "Typesafe",
+      "ja-JP": "Typesafe",
+      "es-ES": "Typesafe"
+    },
+    "description": {
+      "zh-Hans": "Typesafe 平台预设与模型条目",
+      "en-US": "Typesafe platform presets and model entries",
+      "ar-SA": "إعدادات منصة Typesafe المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Typesafe",
+      "de-DE": "Typesafe-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Typesafe и записи моделей",
+      "ja-JP": "Typesafe プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Typesafe"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "typesafe"
+    ]
+  },
+  {
+    "id": "xai",
+    "version": "0.0.0.1",
+    "url": "xai/package.json",
+    "signature_url": "xai/package.sig",
+    "sha256": "bc4b2082809c30f229b71fe08d173106c2108ebd0d978970dec5dd26bc6ab6f9",
+    "name": {
+      "zh-Hans": "xAI",
+      "en-US": "xAI",
+      "ar-SA": "xAI",
+      "fr-FR": "xAI",
+      "de-DE": "xAI",
+      "ru-RU": "xAI",
+      "ja-JP": "xAI",
+      "es-ES": "xAI"
+    },
+    "description": {
+      "zh-Hans": "xAI 官方平台（Grok 系列模型）",
+      "en-US": "Official xAI platform (Grok models)",
+      "ar-SA": "منصة xAI الرسمية (نماذج Grok)",
+      "fr-FR": "Plateforme xAI officielle (modèles Grok)",
+      "de-DE": "Offizielle xAI-Plattform (Grok-Modelle)",
+      "ru-RU": "Официальная платформа xAI (модели Grok)",
+      "ja-JP": "xAI 公式プラットフォーム（Grok シリーズ）",
+      "es-ES": "Plataforma oficial de xAI (modelos Grok)"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "xai"
+    ]
+  },
+  {
+    "id": "xiaomi",
+    "version": "0.0.0.1",
+    "url": "xiaomi/package.json",
+    "signature_url": "xiaomi/package.sig",
+    "sha256": "5ce8982a8e4f178c68cb5862dbcf0460d3d3eadbd6c79bd6cebfa772dc771fe1",
+    "name": {
+      "zh-Hans": "小米 MiMo",
+      "en-US": "Xiaomi MiMo",
+      "ar-SA": "Xiaomi MiMo",
+      "fr-FR": "Xiaomi MiMo",
+      "de-DE": "Xiaomi MiMo",
+      "ru-RU": "Xiaomi MiMo",
+      "ja-JP": "Xiaomi MiMo",
+      "es-ES": "Xiaomi MiMo"
+    },
+    "description": {
+      "zh-Hans": "小米 MiMo 平台预设与模型条目",
+      "en-US": "Xiaomi MiMo platform presets and model entries",
+      "ar-SA": "إعدادات منصة Xiaomi MiMo المسبقة وإدخالات النماذج",
+      "fr-FR": "Préréglages de plateforme et modèles Xiaomi MiMo",
+      "de-DE": "Xiaomi MiMo-Plattformvorgaben und Modelleinträge",
+      "ru-RU": "Пресеты платформы Xiaomi MiMo и записи моделей",
+      "ja-JP": "Xiaomi MiMo プラットフォームのプリセットとモデルエントリ",
+      "es-ES": "Preajustes de plataforma y modelos de Xiaomi MiMo"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "xiaomi_mimo",
+      "xiaomi_mimo_coding",
+      "xiaomi_mimo_coding_en"
+    ]
+  },
+  {
+    "id": "zhipu",
+    "version": "0.0.0.1",
+    "url": "zhipu/package.json",
+    "signature_url": "zhipu/package.sig",
+    "sha256": "1ca4fc291c9784b49cd52c2aaa608b8b7e950776a192547a5759a97f5c397b0c",
+    "name": {
+      "zh-Hans": "智谱 GLM",
+      "en-US": "Zhipu GLM",
+      "ar-SA": "Zhipu GLM",
+      "fr-FR": "Zhipu GLM",
+      "de-DE": "Zhipu GLM",
+      "ru-RU": "Zhipu GLM",
+      "ja-JP": "智譜 GLM",
+      "es-ES": "Zhipu GLM"
+    },
+    "description": {
+      "zh-Hans": "智谱 GLM 官方内置平台（BigModel 与 Z.ai，标准版与 Coding Plan）",
+      "en-US": "Official built-in Zhipu GLM platforms (BigModel and Z.ai, standard and Coding Plan)",
+      "ar-SA": "منصات Zhipu GLM الرسمية المدمجة (BigModel وZ.ai، النسخة القياسية وخطة Coding Plan)",
+      "fr-FR": "Plateformes Zhipu GLM officielles intégrées (BigModel et Z.ai, standard et Coding Plan)",
+      "de-DE": "Offizielle integrierte Zhipu-GLM-Plattformen (BigModel und Z.ai, Standard und Coding Plan)",
+      "ru-RU": "Официальные встроенные платформы Zhipu GLM (BigModel и Z.ai, стандартный тариф и Coding Plan)",
+      "ja-JP": "智譜 GLM 公式内蔵プラットフォーム（BigModel と Z.ai、標準版と Coding Plan）",
+      "es-ES": "Plataformas oficiales integradas de Zhipu GLM (BigModel y Z.ai, estándar y Coding Plan)"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": [
+      "glm",
+      "glm_coding",
+      "glm_en",
+      "glm_coding_en"
+    ]
+  },
+  {
+    "id": "mw-contact-pii",
+    "version": "0.0.0.1",
+    "url": "mw-contact-pii/package.json",
+    "signature_url": "mw-contact-pii/package.sig",
+    "sha256": "d591fb6da46d0f35a8f7c2acc5d2045a7500d6faeccce57bf30c91edc274eee7",
+    "name": {
+      "zh-Hans": "邮箱与网络标识脱敏",
+      "en-US": "Email and network identifier redaction",
+      "ar-SA": "Email and network identifier redaction",
+      "fr-FR": "Email and network identifier redaction",
+      "de-DE": "Email and network identifier redaction",
+      "ru-RU": "Email and network identifier redaction",
+      "ja-JP": "Email and network identifier redaction",
+      "es-ES": "Email and network identifier redaction"
+    },
+    "description": {
+      "zh-Hans": "邮箱与网络标识脱敏",
+      "en-US": "Email and network identifier redaction",
+      "ar-SA": "Email and network identifier redaction",
+      "fr-FR": "Email and network identifier redaction",
+      "de-DE": "Email and network identifier redaction",
+      "ru-RU": "Email and network identifier redaction",
+      "ja-JP": "Email and network identifier redaction",
+      "es-ES": "Email and network identifier redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-content-filter",
+    "version": "0.0.0.1",
+    "url": "mw-content-filter/package.json",
+    "signature_url": "mw-content-filter/package.sig",
+    "sha256": "0cf0621448d0d18b08d8fab18774faef81696110a37f473698fa9df508fae35c",
+    "name": {
+      "zh-Hans": "上游内容审查分类",
+      "en-US": "Upstream content moderation classification",
+      "ar-SA": "Upstream content moderation classification",
+      "fr-FR": "Upstream content moderation classification",
+      "de-DE": "Upstream content moderation classification",
+      "ru-RU": "Upstream content moderation classification",
+      "ja-JP": "Upstream content moderation classification",
+      "es-ES": "Upstream content moderation classification"
+    },
+    "description": {
+      "zh-Hans": "上游内容审查分类",
+      "en-US": "Upstream content moderation classification",
+      "ar-SA": "Upstream content moderation classification",
+      "fr-FR": "Upstream content moderation classification",
+      "de-DE": "Upstream content moderation classification",
+      "ru-RU": "Upstream content moderation classification",
+      "ja-JP": "Upstream content moderation classification",
+      "es-ES": "Upstream content moderation classification"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-date-rewrite",
+    "version": "0.0.0.1",
+    "url": "mw-date-rewrite/package.json",
+    "signature_url": "mw-date-rewrite/package.sig",
+    "sha256": "e12acd8854530cd0c19935f85c419a2bd18458a161d1c2687b34506cf75d4a9b",
+    "name": {
+      "zh-Hans": "日期格式改写防检测",
+      "en-US": "Date Format Rewrite (Anti-Detection)",
+      "ar-SA": "إعادة كتابة تنسيق التاريخ (مضاد للكشف)",
+      "fr-FR": "Réécriture du format de date (anti-détection)",
+      "de-DE": "Datumsformat-Umschreibung (Anti-Erkennung)",
+      "ru-RU": "Переписывание формата даты (анти-обнаружение)",
+      "ja-JP": "日付フォーマット書き換え（検出回避）",
+      "es-ES": "Reescritura de formato de fecha (antidetección)"
+    },
+    "description": {
+      "zh-Hans": "将请求 body 中的斜杠日期 YYYY/MM/DD 改写为 ISO 横杠 YYYY-MM-DD，避免被上游针对性检测识别为中文用户。",
+      "en-US": "Rewrites slash-format dates YYYY/MM/DD in request bodies to ISO dashes YYYY-MM-DD, avoiding targeted detection as a Chinese-region user.",
+      "ar-SA": "يعيد كتابة التواريخ بتنسيق الشرطة المائلة YYYY/MM/DD في نصوص الطلبات إلى شرطات ISO YYYY-MM-DD، لتجنب الكشف المستهدف كمستخدم من منطقة صينية.",
+      "fr-FR": "Réécrit les dates au format slash YYYY/MM/DD dans le corps des requêtes vers le format ISO YYYY-MM-DD, pour éviter une détection ciblée comme utilisateur de région chinoise.",
+      "de-DE": "Schreibt Schrägstrich-Daten YYYY/MM/DD in Anfrage-Bodys in ISO-Striche YYYY-MM-DD um, um eine gezielte Erkennung als Nutzer einer chinesischen Region zu vermeiden.",
+      "ru-RU": "Переписывает даты в формате слэша YYYY/MM/DD в телах запросов на ISO-тире YYYY-MM-DD, избегая целевого обнаружения как пользователя китайского региона.",
+      "ja-JP": "リクエスト body 内のスラッシュ日付 YYYY/MM/DD を ISO ハイフン YYYY-MM-DD に書き換え、中国語圏ユーザーとしての標的型検出を回避します。",
+      "es-ES": "Reescribe las fechas en formato con barras YYYY/MM/DD en los cuerpos de las solicitudes al formato ISO con guiones YYYY-MM-DD, para evitar la detección dirigida como usuario de región china."
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-error-classify",
+    "version": "0.0.0.1",
+    "url": "mw-error-classify/package.json",
+    "signature_url": "mw-error-classify/package.sig",
+    "sha256": "ead6e0c3611da4054e523a37fed7497c2302c1ad1535a1284e0277a3f2ff93f7",
+    "name": {
+      "zh-Hans": "上游错误分类",
+      "en-US": "Upstream error classification",
+      "ar-SA": "Upstream error classification",
+      "fr-FR": "Upstream error classification",
+      "de-DE": "Upstream error classification",
+      "ru-RU": "Upstream error classification",
+      "ja-JP": "Upstream error classification",
+      "es-ES": "Upstream error classification"
+    },
+    "description": {
+      "zh-Hans": "上游错误分类",
+      "en-US": "Upstream error classification",
+      "ar-SA": "Upstream error classification",
+      "fr-FR": "Upstream error classification",
+      "de-DE": "Upstream error classification",
+      "ru-RU": "Upstream error classification",
+      "ja-JP": "Upstream error classification",
+      "es-ES": "Upstream error classification"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-fin-intl",
+    "version": "0.0.0.1",
+    "url": "mw-fin-intl/package.json",
+    "signature_url": "mw-fin-intl/package.sig",
+    "sha256": "e4a72bb6a45ab9a6fbc75c25408335043b85b47cab2d31617636713d5ab09dc6",
+    "name": {
+      "zh-Hans": "国际金融账号脱敏",
+      "en-US": "International financial identifier redaction",
+      "ar-SA": "International financial identifier redaction",
+      "fr-FR": "International financial identifier redaction",
+      "de-DE": "International financial identifier redaction",
+      "ru-RU": "International financial identifier redaction",
+      "ja-JP": "International financial identifier redaction",
+      "es-ES": "International financial identifier redaction"
+    },
+    "description": {
+      "zh-Hans": "国际金融账号脱敏",
+      "en-US": "International financial identifier redaction",
+      "ar-SA": "International financial identifier redaction",
+      "fr-FR": "International financial identifier redaction",
+      "de-DE": "International financial identifier redaction",
+      "ru-RU": "International financial identifier redaction",
+      "ja-JP": "International financial identifier redaction",
+      "es-ES": "International financial identifier redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-id-cn",
+    "version": "0.0.0.1",
+    "url": "mw-id-cn/package.json",
+    "signature_url": "mw-id-cn/package.sig",
+    "sha256": "53a40190deb24c1db876a3c115a91c0ac6874e9fb976d3452e8f44521040c9d3",
+    "name": {
+      "zh-Hans": "中国身份证号脱敏",
+      "en-US": "China identity number redaction",
+      "ar-SA": "China identity number redaction",
+      "fr-FR": "China identity number redaction",
+      "de-DE": "China identity number redaction",
+      "ru-RU": "China identity number redaction",
+      "ja-JP": "China identity number redaction",
+      "es-ES": "China identity number redaction"
+    },
+    "description": {
+      "zh-Hans": "中国身份证号脱敏",
+      "en-US": "China identity number redaction",
+      "ar-SA": "China identity number redaction",
+      "fr-FR": "China identity number redaction",
+      "de-DE": "China identity number redaction",
+      "ru-RU": "China identity number redaction",
+      "ja-JP": "China identity number redaction",
+      "es-ES": "China identity number redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-id-us",
+    "version": "0.0.0.1",
+    "url": "mw-id-us/package.json",
+    "signature_url": "mw-id-us/package.sig",
+    "sha256": "17f850474d2149d69440bb0e62c724c7a5d396f566fa659e84e3121033bd150f",
+    "name": {
+      "zh-Hans": "美国社保号脱敏",
+      "en-US": "US Social Security number redaction",
+      "ar-SA": "US Social Security number redaction",
+      "fr-FR": "US Social Security number redaction",
+      "de-DE": "US Social Security number redaction",
+      "ru-RU": "US Social Security number redaction",
+      "ja-JP": "US Social Security number redaction",
+      "es-ES": "US Social Security number redaction"
+    },
+    "description": {
+      "zh-Hans": "美国社保号脱敏",
+      "en-US": "US Social Security number redaction",
+      "ar-SA": "US Social Security number redaction",
+      "fr-FR": "US Social Security number redaction",
+      "de-DE": "US Social Security number redaction",
+      "ru-RU": "US Social Security number redaction",
+      "ja-JP": "US Social Security number redaction",
+      "es-ES": "US Social Security number redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-phone",
+    "version": "0.0.0.1",
+    "url": "mw-phone/package.json",
+    "signature_url": "mw-phone/package.sig",
+    "sha256": "517b3bf71c09ee5943b6bd6cf5846e413964f4a9fbde786b5b54af9879dd99d1",
+    "name": {
+      "zh-Hans": "电话号码脱敏",
+      "en-US": "Phone number redaction",
+      "ar-SA": "Phone number redaction",
+      "fr-FR": "Phone number redaction",
+      "de-DE": "Phone number redaction",
+      "ru-RU": "Phone number redaction",
+      "ja-JP": "Phone number redaction",
+      "es-ES": "Phone number redaction"
+    },
+    "description": {
+      "zh-Hans": "电话号码脱敏",
+      "en-US": "Phone number redaction",
+      "ar-SA": "Phone number redaction",
+      "fr-FR": "Phone number redaction",
+      "de-DE": "Phone number redaction",
+      "ru-RU": "Phone number redaction",
+      "ja-JP": "Phone number redaction",
+      "es-ES": "Phone number redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  },
+  {
+    "id": "mw-secrets",
+    "version": "0.0.0.1",
+    "url": "mw-secrets/package.json",
+    "signature_url": "mw-secrets/package.sig",
+    "sha256": "3c8826cb8fb667456a268e4e0da5a7f6e49887850101dd1eb66336099dc20576",
+    "name": {
+      "zh-Hans": "密钥与凭据脱敏",
+      "en-US": "Credential redaction",
+      "ar-SA": "Credential redaction",
+      "fr-FR": "Credential redaction",
+      "de-DE": "Credential redaction",
+      "ru-RU": "Credential redaction",
+      "ja-JP": "Credential redaction",
+      "es-ES": "Credential redaction"
+    },
+    "description": {
+      "zh-Hans": "密钥与凭据脱敏",
+      "en-US": "Credential redaction",
+      "ar-SA": "Credential redaction",
+      "fr-FR": "Credential redaction",
+      "de-DE": "Credential redaction",
+      "ru-RU": "Credential redaction",
+      "ja-JP": "Credential redaction",
+      "es-ES": "Credential redaction"
+    },
+    "author": {
+      "zh-Hans": "AiDog",
+      "en-US": "AiDog",
+      "ar-SA": "AiDog",
+      "fr-FR": "AiDog",
+      "de-DE": "AiDog",
+      "ru-RU": "AiDog",
+      "ja-JP": "AiDog",
+      "es-ES": "AiDog"
+    },
+    "codes": []
+  }
+]

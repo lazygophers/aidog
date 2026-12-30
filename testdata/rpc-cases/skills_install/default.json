@@ -1,0 +1,22 @@
+{
+  "command": "skills_install",
+  "args": {
+    "agents": [
+      "claude",
+      "codex"
+    ],
+    "id": "owner/repo@a",
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "stderr": "",
+      "stdout": "[claude-code] npx add owner/repo@a -a claude-code -y\n---\n[codex] npx add owner/repo@a -a codex -y",
+      "success": true
+    }
+  }
+}

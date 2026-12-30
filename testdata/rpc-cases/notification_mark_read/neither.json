@@ -1,0 +1,9 @@
+{
+  "command": "notification_mark_read",
+  "args": {},
+  "expect": {
+    "status": 500,
+    "body": "notification_mark_read: ids or all=true required"
+  },
+  "mask": []
+}

@@ -1,0 +1,14 @@
+{
+  "command": "plugins_bundle_set_agents",
+  "args": {
+    "agents": [
+      "codex",
+      "bogus"
+    ],
+    "name": "demo"
+  },
+  "expect": {
+    "status": 500,
+    "body": "no plugin called demo"
+  }
+}

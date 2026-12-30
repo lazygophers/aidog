@@ -1,0 +1,8 @@
+{
+  "command": "mcp_scan",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

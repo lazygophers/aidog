@@ -1,0 +1,629 @@
+[
+ {
+  "name": "内置·邮箱脱敏",
+  "description": "脱敏邮箱地址。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "mode": "reversible",
+     "fields": [
+      "all"
+     ],
+     "placeholder_type": "EMAIL"
+    }
+   }
+  ],
+  "priority": 11,
+  "enabled": true
+ },
+ {
+  "name": "内置·IP/MAC 地址脱敏",
+  "description": "脱敏 IPv4 / IPv6 地址与 MAC 地址。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "\\b(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\b|\\b(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}\\b|\\b(?:[0-9A-Fa-f]{2}[:\\-]){5}[0-9A-Fa-f]{2}\\b",
+     "validator": ""
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "mode": "reversible",
+     "fields": [
+      "all"
+     ],
+     "placeholder_type": "IP_MAC"
+    }
+   }
+  ],
+  "priority": 31,
+  "enabled": false
+ },
+ {
+  "name": "内置·内容审查拦截",
+  "description": "上游内容安全过滤拦截 → content_filter（不可重试）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "response_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)(content filter|content_filter|content policy|safety|flagged|moderation|responsible_ai_policy)"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "classify",
+    "params": {
+     "category": "content_filter",
+     "retryable": false
+    }
+   }
+  ],
+  "priority": 21,
+  "enabled": true
+ },
+ {
+  "name": "内置·日期格式改写防检测",
+  "description": "将请求文本中斜杠日期 YYYY/MM/DD 改写为 ISO 横杠 YYYY-MM-DD，防中文用户针对性检测。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(\\d{4})/(\\d{1,2})/(\\d{1,2})"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "$1-$2-$3",
+     "fields": [
+      "messages",
+      "system"
+     ]
+    }
+   }
+  ],
+  "priority": 15,
+  "enabled": true
+ },
+ {
+  "name": "内置·上下文超限",
+  "description": "上游报上下文/prompt 过长 → prompt_limit（不可重试，换候选无益）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "response_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)(context length|context window|maximum context|prompt is too long|too many tokens|reduce the length|maximum.*tokens)"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "classify",
+    "params": {
+     "category": "prompt_limit",
+     "retryable": false
+    }
+   }
+  ],
+  "priority": 20,
+  "enabled": true
+ },
+ {
+  "name": "内置·PDF/文件超限",
+  "description": "上游报 PDF/文件页数或大小超限 → pdf_limit（不可重试）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "response_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)(pdf.*(too many pages|exceed|too large|limit)|too many pages|file.*too large|maximum.*pages)"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "classify",
+    "params": {
+     "category": "pdf_limit",
+     "retryable": false
+    }
+   }
+  ],
+  "priority": 22,
+  "enabled": true
+ },
+ {
+  "name": "内置·思考链错误",
+  "description": "上游报 thinking/reasoning 字段错误 → thinking_error（不可重试）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "response_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)(thinking|reasoning).*(not (supported|allowed|enabled)|invalid|must be|required|error)"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "classify",
+    "params": {
+     "category": "thinking_error",
+     "retryable": false
+    }
+   }
+  ],
+  "priority": 23,
+  "enabled": true
+ },
+ {
+  "name": "内置·参数错误",
+  "description": "上游报参数非法 → parameter_error（不可重试，换候选同样会失败）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "response_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)(invalid.*parameter|unsupported parameter|unknown parameter|parameter.*(invalid|not supported)|unexpected.*field)"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "classify",
+    "params": {
+     "category": "parameter_error",
+     "retryable": false
+    }
+   }
+  ],
+  "priority": 24,
+  "enabled": true
+ },
+ {
+  "name": "内置·非法请求",
+  "description": "上游报 invalid_request → invalid_request（不可重试）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "response_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)(invalid_request_error|invalid request|bad request|malformed)"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "classify",
+    "params": {
+     "category": "invalid_request",
+     "retryable": false
+    }
+   }
+  ],
+  "priority": 25,
+  "enabled": true
+ },
+ {
+  "name": "内置·缓存超限",
+  "description": "上游报 prompt cache 写入/数量超限 → cache_limit（不可重试）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "response_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)(cache.*(limit|exceed|too many)|prompt cache|cache_control.*(limit|exceed|maximum))"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "classify",
+    "params": {
+     "category": "cache_limit",
+     "retryable": false
+    }
+   }
+  ],
+  "priority": 26,
+  "enabled": true
+ },
+ {
+  "name": "内置·信用卡号脱敏",
+  "description": "脱敏 12–19 位银行卡号；正则命中后再跑 Luhn 校验位，校验不过的数字串原样保留。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "\\b(?:\\d[ \\-]?){11,18}\\d\\b",
+     "validator": "luhn"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "mode": "reversible",
+     "fields": [
+      "all"
+     ],
+     "placeholder_type": "BANK_CARD"
+    }
+   }
+  ],
+  "priority": 32,
+  "enabled": false
+ },
+ {
+  "name": "内置·IBAN 脱敏",
+  "description": "脱敏国际银行账号 IBAN；正则命中后再跑 ISO 13616 mod-97 校验，校验不过的不算命中。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b",
+     "validator": "iban"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "mode": "reversible",
+     "fields": [
+      "all"
+     ],
+     "placeholder_type": "IBAN"
+    }
+   }
+  ],
+  "priority": 33,
+  "enabled": false
+ },
+ {
+  "name": "内置·中国身份证号脱敏",
+  "description": "脱敏 18 位中国大陆身份证号；正则命中后再跑 GB 11643 校验位，校验不过的 18 位数字原样保留。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "\\b\\d{17}[\\dXx]\\b",
+     "validator": "cn_id"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "mode": "reversible",
+     "fields": [
+      "all"
+     ],
+     "placeholder_type": "ID_NUMBER"
+    }
+   }
+  ],
+  "priority": 34,
+  "enabled": false
+ },
+ {
+  "name": "内置·美国社保号脱敏",
+  "description": "脱敏美国社保号 SSN（按官方有效号段判定，排除 000/666/9xx 等无效段）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "\\b(?:0(?:0[1-9]|[1-9][0-9])|[1-5][0-9]{2}|6[0-5][0-9]|66[0-57-9]|6[7-9][0-9]|[78][0-9]{2})[ \\-]?(?:0[1-9]|[1-9][0-9])[ \\-]?(?:000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})\\b",
+     "validator": ""
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "mode": "reversible",
+     "fields": [
+      "all"
+     ],
+     "placeholder_type": "US_SSN"
+    }
+   }
+  ],
+  "priority": 35,
+  "enabled": false
+ },
+ {
+  "name": "内置·手机号脱敏",
+  "description": "脱敏手机号（中国大陆 11 位 + E.164 国际形式）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?:\\+?\\d{1,3}[\\s\\-]?)?1[3-9]\\d{9}|\\+\\d{6,15}"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "fields": [
+      "messages",
+      "system"
+     ]
+    }
+   }
+  ],
+  "priority": 12,
+  "enabled": true
+ },
+ {
+  "name": "内置·私钥脱敏",
+  "description": "脱敏 PEM 私钥块（-----BEGIN ... PRIVATE KEY----- 到 END，整块换成占位符）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+     "validator": ""
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "mode": "reversible",
+     "fields": [
+      "all"
+     ],
+     "placeholder_type": "PRIVATE_KEY"
+    }
+   }
+  ],
+  "priority": 9,
+  "enabled": true
+ },
+ {
+  "name": "内置·密钥脱敏",
+  "description": "脱敏各平台 API 密钥（sk- 系 / ghp_ / AKIA / AIza / bfl_ / key_ / AQ. 等，含未知厂商的长随机 token）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)\\b(?:sk-[A-Za-z0-9._\\-]{16,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9._\\-]{16,}|xox[baprs]-[A-Za-z0-9\\-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[A-Za-z0-9_\\-]{20,}|(?:ya29|AQ)\\.[A-Za-z0-9._\\-]{16,}|eyJ[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}\\.[A-Za-z0-9_\\-]{8,}|(?:bfl|gsk|hf|fal|r8|nvapi|pplx|tvly|csk|ark|tp|xai|dop_v1|rk|pk|ak)[_\\-][A-Za-z0-9._\\-]{8,}|(?:key|token|auth|sess|session|cred|bearer)[_\\-](?:[A-Za-z0-9._\\-]{11,}[0-9][A-Za-z0-9._\\-]*|[A-Za-z0-9._\\-]*[0-9][A-Za-z0-9._\\-]{11,})|[A-Za-z][A-Za-z0-9]{1,11}[_\\-](?:[A-Za-z0-9._\\-]{15,}[0-9][A-Za-z0-9._\\-]*|[A-Za-z0-9._\\-]*[0-9][A-Za-z0-9._\\-]{15,}))"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "mode": "reversible",
+     "fields": [
+      "all"
+     ],
+     "placeholder_type": "SECRET"
+    }
+   }
+  ],
+  "priority": 10,
+  "enabled": true
+ },
+ {
+  "name": "内置·数据库/Redis 凭据脱敏",
+  "description": "脱敏连接串中的明文凭据（mysql/postgres/redis/mongodb 等 scheme://user:pass@host）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)\\b(?:mysql|postgres(?:ql)?|redis|mssql|mongodb(?:\\+srv)?|amqp)://[^\\s@/:\"']+(?::[^\\s/'\"]+)?@"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "fields": [
+      "messages",
+      "system"
+     ]
+    }
+   }
+  ],
+  "priority": 13,
+  "enabled": true
+ },
+ {
+  "name": "内置·配置式密钥脱敏",
+  "description": "脱敏 password/secret/api_key 等显式 key=value 形式的明文密钥。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)\\b(password|passwd|pwd|secret|api_key|apikey|access_token)\\s*[=:]\\s*[\"']?[A-Za-z0-9_\\-./+=]{8,}"
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "fields": [
+      "messages",
+      "system"
+     ]
+    }
+   }
+  ],
+  "priority": 14,
+  "enabled": true
+ },
+ {
+  "name": "内置·Bearer token 脱敏",
+  "description": "脱敏 Authorization 头式 `Bearer <token>`（token ≥ 16 位）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?i)\\bbearer\\s+[A-Za-z0-9._~+/=\\-]{16,}",
+     "validator": ""
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "mode": "reversible",
+     "fields": [
+      "all"
+     ],
+     "placeholder_type": "BEARER_TOKEN"
+    }
+   }
+  ],
+  "priority": 16,
+  "enabled": true
+ },
+ {
+  "name": "内置·云厂商密钥脱敏",
+  "description": "脱敏 AWS Access Key / Secret 与各 LLM 平台 token 前缀（前缀清单来自 registry key_prefixes，随平台数据自动扩展）。",
+  "conditions": {
+   "kind": "any",
+   "children": [
+    {
+     "kind": "leaf",
+     "target": "request_body",
+     "field": "",
+     "match_type": "regex",
+     "pattern": "(?:\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b|(?i:aws)[A-Za-z_\\-]{0,20}(?:secret|key)[A-Za-z_\\-]{0,20}\\s*[=:]\\s*[\\x22']?[A-Za-z0-9/+]{40})",
+     "validator": ""
+    }
+   ]
+  },
+  "actions": [
+   {
+    "kind": "mask",
+    "params": {
+     "replacement": "****",
+     "mode": "reversible",
+     "fields": [
+      "all"
+     ],
+     "placeholder_type": "CLOUD_SECRET"
+    }
+   }
+  ],
+  "priority": 30,
+  "enabled": false
+ }
+]

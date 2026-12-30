@@ -9,7 +9,7 @@ when_to_use: 用户要求处理一个或全部 GitHub issue；继续 issue 处�
 
 你是每张票的交付负责人：**完成 = 合并进 master + worktree 清理 + 票关闭**，代码写完只是中间站。
 
-总览 = 一个循环：**清点 → 提取一个 issue → 执行单票闭环 → 合并清理 → 未清零回到提取**。#67（出站协议转换总任务）留到最后关单。2~3 张票轮转、各自走完整闭环，同一时刻 2~3 个 worktree 并行写，cargo 测试全局串行。
+总览 = 一个循环：**清点 → 提取一个 issue → 执行单票闭环 → 合并清理 → 未清零回到提取**。#67（出站协议转换总任务）留到最后关单。2~3 张票轮转、各自走完整闭环，同一时刻 2~3 个 worktree 并行写，全量 Go 测试全局串行。
 
 ## 提取顺序
 
@@ -28,14 +28,14 @@ when_to_use: 用户要求处理一个或全部 GitHub issue；继续 issue 处�
 3. **增量测试**：只跑改动面相关子集。worktree 内 `check:docs` EXIT 2、`yarn test:statusline-golden` ENOENT 属已知红，不修。假红（extern 丢失 / E0463 / 代理 env / 夹具漂移）归因见 [references/gate-and-dispatch.md](references/gate-and-dispatch.md)。
 4. **审查**：对照 issue 验收标准查行为与边界；失败在原 worktree 内回到「修复 → 增量测试 → 再审查」。同一问题连续三轮仍失败 → 停，ask-me。
 5. **push + PR**：验收标准全部满足后 push 并建 PR（永久授权）。push 前自问：「GitHub 端 head SHA 还是我验证过的那个吗？」push 预检、失败处置、READY 的 SHA 绑定见 [references/merge-and-interrupt.md](references/merge-and-interrupt.md)。
-6. **合并**：合并回 master 在主仓做，只挪指针、不动在途脏文件。**合并前在主仓跑全量门禁一次**（`cargo test --workspace --no-fail-fast` + `make lint` 整条）——agent 侧增量子集不作数。多 PR 同动 Cargo.lock / 同 crate：对合并态全量测试后再清理。
+6. **合并**：合并回 master 在主仓做，只挪指针、不动在途脏文件。**合并前在主仓跑全量门禁一次**（`go test -count=1 ./...` + `make lint` 整条）——agent 侧增量子集不作数。多 PR 同动 go.mod / go.sum 或同一 Go 包：对合并态全量测试后再清理。
 7. **清理**：先把门禁证据日志移到主仓 `.tmp/pr-<PR号>/`，再删 worktree 与分支；删前 `git -C <worktree> status --short` 非空则停手上报。批次收官（多票合并 + 关单）的合并态门禁与清理直接用脚本模板 [references/batch-cleanup-template.md](references/batch-cleanup-template.md)，只改 issue/PR 号参数，不手写临时脚本。
 
 ## 常见误读（遇事先对表）
 
 | 误读 | 事实 | 出处 |
 |---|---|---|
-| agent 报绿 = 门禁真绿 | 命令面与 crate 面两个盲区，采信前主会话复跑 | parallel-implement.md §7 |
+| agent 报绿 = 门禁真绿 | 命令面与包面两个盲区，采信前主会话复跑 | parallel-implement.md §7 |
 | check:docs 在 worktree 红 = 改坏了 | worktree 恒 EXIT 2 属已知，合并时主仓补跑 | parallel-implement.md §12 |
 | push 失败 = 换本地基线重开 | fetch 失败禁回落；正解 = merge origin/master 进分支 | shared-worktree.md「push 预检条件设计」节 |
 | 门禁中途红 = 我的回归 | 先查夹具近期提交与他人脏文件集 | parallel-implement.md 派发前置条 |
@@ -43,9 +43,9 @@ when_to_use: 用户要求处理一个或全部 GitHub issue；继续 issue 处�
 
 ## 并行约束
 
-- cargo 按 worktree 独立（2026-11-24 用户拍板：锁只是 worktree 级）：每个 worktree 用自己的 target（`CARGO_TARGET_DIR=<worktree>/target`），不取 `/tmp/aidog-cargo.lock`、不因他线持锁等待排队；收工连同自己的 target 一起删。共享 target 与全局锁各条见 shared-worktree.md「构建目录」节 2026-11-24 改版。
+- 各 worktree 共用默认 `GOCACHE`，构建互不等待；收工连同 worktree 删除（见 shared-worktree.md「构建目录与构建缓存」节）。
 - 后台 agent 同时 ≤ 3 个；同一工作区一个写 agent。
-- 开跑前 `df -h .`，余量 <10G 不开跑；满盘先报主会话，不擅自删 target。
+- 开跑前 `df -h .`，余量 <10G 不开跑；满盘先报主会话，不擅自删缓存。
 - 分支保护：master 禁强推，secret-scan 是必需检查，PR/push 只扫新增提交区间。
 
 ## 派发与收尾

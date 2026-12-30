@@ -1,0 +1,10 @@
+{
+  "command": "kernel_update_confirm",
+  "args": {},
+  "expect": {
+    "status": 400,
+    "body": {
+      "error": "nothing ready to install (download and install first)"
+    }
+  }
+}

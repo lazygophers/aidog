@@ -74,19 +74,19 @@ AiDog 将设置和数据库保存在本机。代理请求会把必要内容转�
 
 ## 从源码运行
 
-前置工具与系统依赖请先按 [Tauri 官方先决条件](https://v2.tauri.app/start/prerequisites/)安装。
+需要先安装 Node.js、Yarn、Go（版本见 `go.mod`）和 C 编译器（cgo）：macOS 装 Xcode 命令行工具，Linux 另装 OpenSSL 开发头文件，Windows 用 MinGW-w64 与 OpenSSL。
 
 ```bash
 git clone https://github.com/lazygophers/aidog.git
 cd aidog
 yarn install
-yarn tauri dev
+make run
 ```
 
 构建安装包：
 
 ```bash
-yarn tauri build
+make release   # macOS
 ```
 
 ## 许可

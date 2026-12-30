@@ -1,0 +1,12 @@
+{
+  "command": "plugin_install",
+  "args": {
+    "input": {
+      "path": "/nonexistent/aidog-plugin"
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "No such file or directory (os error 2)"
+  }
+}

@@ -1,4 +1,4 @@
-// About 页就近测试：mock aboutApi / cliEnvApi / updater / platform（openUrl + isTauri），
+// About 页就近测试：mock aboutApi / cliEnvApi / updater / platform（openUrl + isDesktop），
 // 断言用 i18n key（render helper 空 resources → 缺 key 回 key 本身）。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
@@ -16,12 +16,12 @@ const h = vi.hoisted(() => ({
   diagnoseConflicts: vi.fn(),
   checkForUpdateManual: vi.fn(),
   openUrl: vi.fn(),
-  isTauri: vi.fn((): boolean => true),
+  isDesktop: vi.fn((): boolean => true),
 }));
 
 vi.mock("../services/platform", () => ({
   openUrl: (...a: unknown[]) => h.openUrl(...a),
-  isTauri: () => h.isTauri(),
+  isDesktop: () => h.isDesktop(),
 }));
 vi.mock("../services/api", () => ({
   kernelUpdateApi: { status: (...a: unknown[]) => h.kernelStatus(...a) },
@@ -51,7 +51,6 @@ import { About } from "./About";
 
 const INFO = {
   app_version: "1.2.3",
-  tauri_version: "2.0.0",
   os: "macOS",
   arch: "arm64",
   profile: "release",
@@ -78,7 +77,7 @@ const CONFLICT_FULL = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.isTauri.mockReturnValue(true);
+  h.isDesktop.mockReturnValue(true);
   h.info.mockResolvedValue(INFO);
   h.checkVersions.mockResolvedValue(TOOLS);
   h.checkUpdates.mockImplementation(() => Promise.reject(new Error("no update check")));
@@ -97,7 +96,7 @@ async function renderLoaded() {
 describe("About — 版本信息", () => {
   it("加载后渲染 9 行版本信息与 build_time 格式化（内核版本 / 自动检查更新来自各自命令）", async () => {
     await renderLoaded();
-    for (const label of ["about.appVersion", "about.tauriVersion", "about.os", "about.arch", "about.profile", "about.gitCommit", "about.buildTime", "about.autoCheck", "about.kernelVersion"]) {
+    for (const label of ["about.appVersion", "about.os", "about.arch", "about.profile", "about.gitCommit", "about.buildTime", "about.autoCheck", "about.kernelVersion"]) {
       expect(screen.getByText(label)).toBeDefined();
     }
     expect(screen.getAllByText("1.2.3").length).toBeGreaterThanOrEqual(2); // 标题 + 应用版本行
@@ -140,7 +139,7 @@ describe("About — 检查更新", () => {
   });
 
   it("浏览器形态不渲染检查按钮，显示 desktop-only 说明", async () => {
-    h.isTauri.mockReturnValue(false);
+    h.isDesktop.mockReturnValue(false);
     await renderLoaded();
     expect(screen.queryByText("about.checkUpdate")).toBeNull();
     expect(screen.getByText("about.updateDesktopOnly")).toBeDefined();

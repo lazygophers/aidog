@@ -1,0 +1,11 @@
+{
+  "command": "remove_hooks",
+  "args": {
+    "client": "codex",
+    "group": "fx-conv"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "command": "notification_delivery_list",
+  "args": {
+    "limit": 5
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  },
+  "mask": []
+}

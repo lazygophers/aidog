@@ -22,7 +22,7 @@ export function DetailActions({ platform: p, onRefreshQuota, service }: {
   const endpoint = p.endpoints?.[0];
   const protocol = endpoint?.protocol ?? p.platform_type;
   const isPlugin = p.platform_type.includes("/");
-  // 与 Rust `approved_endpoint` 对称：可查询协议 = ENDPOINT_PROTOCOLS 词表内的端点协议。
+  // 与后端对称：可查询协议 = ENDPOINT_PROTOCOLS 词表内的端点协议。
   const supportsDiscovery = ENDPOINT_PROTOCOLS.some((item) => item.value === protocol);
   const fetchModels = async () => {
     if (fetching) return;

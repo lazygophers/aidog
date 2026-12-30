@@ -1,0 +1,15 @@
+{
+  "command": "variables_save",
+  "args": {
+    "variables": [
+      {
+        "key": "CASE_VAR",
+        "value": "1"
+      }
+    ]
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

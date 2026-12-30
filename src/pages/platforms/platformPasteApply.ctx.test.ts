@@ -3,7 +3,7 @@
 // runBatchCreateFromPaste（noBaseUrl / 成功 / 失败汇总 / lockedGroupId）。ctx 全 mock，纯函数直调。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { platformApi, type Platform } from "../../services/api";
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockDesktop } from "../../test/desktopMock";
 import { __resetDefaultsCacheForTests } from "../../domains/platforms/defaults";
 import { applyPaste, previewBatchNames, runBatchCreateFromPaste, type PlatformPasteCtx } from "./platformPasteApply";
 
@@ -54,7 +54,7 @@ describe("previewBatchNames", () => {
 describe("applyPaste", () => {
   beforeEach(() => {
     __resetDefaultsCacheForTests();
-    mockIPC((cmd: string) => (cmd === "get_defaults_json" ? JSON.stringify({ protocols: {} }) : null));
+    mockDesktop((cmd: string) => (cmd === "get_defaults_json" ? JSON.stringify({ protocols: {} }) : null));
   });
   afterEach(() => {
     __resetDefaultsCacheForTests();
@@ -184,7 +184,7 @@ describe("runBatchCreateFromPaste", () => {
   beforeEach(() => {
     __resetDefaultsCacheForTests();
     vi.spyOn(platformApi, "create").mockResolvedValue({ id: 1, name: "n" } as unknown as Platform);
-    mockIPC((cmd: string) => (cmd === "get_defaults_json" ? JSON.stringify({ protocols: {} }) : null));
+    mockDesktop((cmd: string) => (cmd === "get_defaults_json" ? JSON.stringify({ protocols: {} }) : null));
   });
   afterEach(() => {
     __resetDefaultsCacheForTests();

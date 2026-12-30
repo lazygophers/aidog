@@ -1,8 +1,8 @@
 // ─── 平台「分享」弹窗 ──────────────────────────
 // 展示单平台可分享配置（含明文 api_key）→ 打开即自动复制剪贴板 + 手动复制按钮。
 // 格式切换器 YAML(默认) / JSON / Base64 三路；视觉沿用 glass-elevated overlay 范式。
-// 剪贴板走 Tauri 插件 writeText：macOS WKWebView 无手势激活时 navigator.clipboard 被拒静默失败，
-// Tauri 侧走权限系统更可靠。
+// 剪贴板走 services/platform 的 writeText：macOS WKWebView 无手势激活时 navigator.clipboard 被拒静默失败，
+// 桌面走外壳命令更可靠。
 // Dialog 走 Radix Portal（替代 shared/Modal，liquid glass 居中由 Portal 保证）。
 
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
@@ -54,7 +54,7 @@ export function toBase64Utf8(s: string): string {
   return btoa(bin);
 }
 
-/** 按所选格式把分享对象转文本。base64 包 YAML（解析端 serde_yml 兼容）。
+/** 按所选格式把分享对象转文本。base64 包 YAML（与解析端兼容）。
  * url 格式：拼 `${urlScheme}?data=<base64(JSON)>`（与 QR / 旧 copyUrl 同源）。 */
 function formatShare<T extends object>(share: T, fmt: ShareFormat, urlScheme?: string): string {
   if (fmt === "url") {

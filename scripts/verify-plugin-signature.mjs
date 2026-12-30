@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// 纯 node 的 minisign 验签（对照 aidog_plugin::verify_signature）。
+// 纯 node 的 minisign 验签（对照 internal/plugin/signature.go）。
 // 用法：node scripts/verify-plugin-signature.mjs <package.json> <package.sig> <pubkey-file-base64>
-// 第三参数是 minisign 公钥文件全文的 base64（同 signature.rs::UPDATER_RPK_B64）；也可传 "official" 取该常量。
+// 第三参数是 minisign 公钥文件全文的 base64（同 signature.go 的 OfficialPublicKeyB64）；也可传 "official" 取该常量。
 // 退出码 0 = 验签通过，1 = 失败。
 import { readFileSync } from 'node:fs';
 import { createHash, createPublicKey, verify } from 'node:crypto';
@@ -16,8 +16,8 @@ if (!pkgFile || !sigFile || !pk) {
 let pkB64 = pk;
 if (pk === 'official') {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const src = readFileSync(join(root, 'src-tauri/crates/aidog_plugin/src/signature.rs'), 'utf8');
-  pkB64 = src.match(/UPDATER_RPK_B64: &str = "([^"]+)"/)[1];
+  const src = readFileSync(join(root, 'internal/plugin/signature.go'), 'utf8');
+  pkB64 = src.match(/OfficialPublicKeyB64 = "([^"]+)"/)[1];
 }
 const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1); };
 

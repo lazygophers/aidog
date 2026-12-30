@@ -16,11 +16,11 @@
 
 ## 改动范围
 
-<!-- 勾选涉及的层，跨 Rust↔TS 边界的改动尤其要标 -->
+<!-- 勾选涉及的层，跨 Go↔TS 边界的改动尤其要标 -->
 
-- [ ] Rust 后端（gateway / proxy / converter / router / db …）
+- [ ] Go 后端（gateway / proxy / converter / router / db …）
 - [ ] React 前端（pages / components / services）
-- [ ] 跨 Rust↔TS 边界（字段名 / 类型契约）
+- [ ] 跨 Go↔TS 边界（字段名 / 类型契约）
 - [ ] 文档（docs/ Rspress 站点）
 - [ ] 构建 / CI / 脚本
 
@@ -34,10 +34,10 @@
 - [ ] `yarn version:check` 通过（动了 .version / 各 manifest 时必跑）
 - [ ] `yarn test:statusline-golden`（动了 statusline 脚本时）
 
-**后端**（动了 `src-tauri/` 时必跑）
-- [ ] `cargo build` 通过
-- [ ] `cargo clippy` 零 warning
-- [ ] `cargo test` 通过
+**后端**（动了 `cmd/`、`internal/`、`tools/` 时必跑）
+- [ ] `go build ./...` 通过
+- [ ] `go vet ./cmd/... ./internal/... ./tools/...` 与 `gofmt -l cmd internal` 无输出
+- [ ] `go test ./...` 通过
 
 ## 截图 / 录屏
 

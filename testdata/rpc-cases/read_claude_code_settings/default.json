@@ -1,0 +1,8 @@
+{
+  "command": "read_claude_code_settings",
+  "args": {},
+  "expect": {
+    "status": 500,
+    "body": "~/.claude/settings.json not found"
+  }
+}

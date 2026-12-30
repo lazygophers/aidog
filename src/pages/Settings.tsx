@@ -142,8 +142,8 @@ export function Settings() {
     setSaving(true);
     setSaveError("");
     try {
-      // statusLine / subagentStatusLine are NOT materialized here: Rust's
-      // do_sync_group_settings derives both native fields (and rewrites the .py
+      // statusLine / subagentStatusLine are NOT materialized here: the
+      // backend group settings sync derives both native fields (and rewrites the .py
       // scripts) from the persisted `_aidog_*` drafts on every sync.
       const value = mode === "json" ? JSON.parse(editJson) : { ...config };
       await settingsApi.set("global", CONFIG_KEY, value);

@@ -1,0 +1,12 @@
+{
+  "command": "stats_settings_set",
+  "args": {
+    "settings": {
+      "retention_days": 30
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "command": "daily_budget_set",
+  "args": {
+    "value": -1
+  },
+  "expect": {
+    "status": 500,
+    "body": "daily budget must be a finite number \u003e 0, got -1"
+  }
+}

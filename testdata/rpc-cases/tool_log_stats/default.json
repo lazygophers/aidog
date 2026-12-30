@@ -1,0 +1,12 @@
+{
+  "command": "tool_log_stats",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "today_calls": 0,
+      "today_failed": 0,
+      "total": 0
+    }
+  }
+}

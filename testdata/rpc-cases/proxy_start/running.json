@@ -1,0 +1,14 @@
+{
+  "command": "proxy_start",
+  "args": {
+    "port": 19851
+  },
+  "expect": {
+    "status": 500,
+    "body": {
+      "kind": "other",
+      "message": "proxy already running",
+      "port": 19851
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
-import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
+import { mockDesktop, clearDesktop } from "../test/desktopMock";
 import {
   matchCcProvider,
   extractModels,
@@ -9,7 +9,7 @@ import {
 import { __resetDefaultsCacheForTests } from "../domains/platforms";
 import type { CcProvider } from "../services/api";
 
-// defaults.json 走 Tauri command 异步读，测试环境 mock 最小数据（deepseek + anthropic + openai）。
+// defaults.json 走后端命令 异步读，测试环境 mock 最小数据（deepseek + anthropic + openai）。
 // PROTOCOLS async 化后 keywords/name 也从 JSON 派生（buildProtocolsFromPresets），mock 须含字段。
 // keywords 对齐 platform-presets.json 真值（anthropic: ["claude","克劳德","官方"]，禁用 "anthropic"
 // 避免误匹配 base_url 子串 https://api.deepseek.com/anthropic）。
@@ -32,14 +32,14 @@ const DEFAULTS_MOCK = JSON.stringify({
 
 beforeAll(async () => {
   __resetDefaultsCacheForTests();
-  mockIPC((cmd: string) => cmd === "get_defaults_json" ? DEFAULTS_MOCK : null);
-  // 见 sub2apiMatch.test.ts：setup.ts afterEach clearMocks 在每测试后清 invoke，
-  // docPromise 必须在 mockIPC 仍挂载时缓存好（预热触发 loadDoc 一次）。
+  mockDesktop((cmd: string) => cmd === "get_defaults_json" ? DEFAULTS_MOCK : null);
+  // 见 sub2apiMatch.test.ts：setup.ts afterEach clearDesktop 在每测试后清 invoke，
+  // docPromise 必须在 mockDesktop 仍挂载时缓存好（预热触发 loadDoc 一次）。
   await matchCcProvider({ id: "_warmup", appType: "claude", name: "zzz-unmatched", settingsConfig: {} });
 });
 // buildProtocolsFromPresets 走 fetchDoc（无缓存直读），每测试重挂 IPC mock。
-beforeEach(() => mockIPC((cmd: string) => cmd === "get_defaults_json" ? DEFAULTS_MOCK : null));
-afterAll(() => clearMocks());
+beforeEach(() => mockDesktop((cmd: string) => cmd === "get_defaults_json" ? DEFAULTS_MOCK : null));
+afterAll(() => clearDesktop());
 
 function claudeProvider(over: Partial<CcProvider> = {}): CcProvider {
   return {

@@ -1,0 +1,9 @@
+{
+  "command": "notification_test_beep",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": "null"
+  },
+  "mask": []
+}

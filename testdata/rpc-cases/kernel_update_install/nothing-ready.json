@@ -1,0 +1,13 @@
+{
+  "command": "kernel_update_install",
+  "args": {},
+  "expect": {
+    "status": 400,
+    "body": {
+      "error": "x"
+    }
+  },
+  "mask": [
+    "$.error"
+  ]
+}

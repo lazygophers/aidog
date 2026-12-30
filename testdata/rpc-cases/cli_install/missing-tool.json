@@ -1,0 +1,8 @@
+{
+  "command": "cli_install",
+  "args": {},
+  "expect": {
+    "status": 400,
+    "body": "invalid args `tool`: invalid type: null, expected a string"
+  }
+}

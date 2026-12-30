@@ -1,0 +1,359 @@
+{
+  "command": "plugin_catalog_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "id": "aihubmix",
+        "sha256": "14e0d63f79ee4139202634e29537b68ea68164867885bbec5a17c1204cc0eb10",
+        "signature_url": "aihubmix/package.sig",
+        "url": "aihubmix/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "aliyun",
+        "sha256": "5de1285a2f0731061891547548ac459c84edd47cd633e3f020dbf795a95bd324",
+        "signature_url": "aliyun/package.sig",
+        "url": "aliyun/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "anthropic",
+        "sha256": "aabab574acd908171c7aed56bfb7bb3e197d2154732a4aaeda0b0bc564688d98",
+        "signature_url": "anthropic/package.sig",
+        "url": "anthropic/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "atlascloud",
+        "sha256": "c5774e63e39ba5d1a3f34818e79f070bbab6f6bb41ba6ae20d417f9474961c41",
+        "signature_url": "atlascloud/package.sig",
+        "url": "atlascloud/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "baidu",
+        "sha256": "0311bcefbad51a7cbd4a97637aa8b1acaea2f21e0a8a7f1944c67afc16968fe7",
+        "signature_url": "baidu/package.sig",
+        "url": "baidu/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "bytedance",
+        "sha256": "827c8f2b5f5a5282d40832f9adb0f5878f472ab70772c47df82b473f17632d0a",
+        "signature_url": "bytedance/package.sig",
+        "url": "bytedance/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "cline",
+        "sha256": "b32eb35fb2c222821537fd09e103e0882e6c09e51908b9bb577cb18b1db4f365",
+        "signature_url": "cline/package.sig",
+        "url": "cline/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "codex",
+        "sha256": "99b12e572c7dd588e4917edabf9ac4a92e32491486cc1a7fa01da6cb9b160c66",
+        "signature_url": "codex/package.sig",
+        "url": "codex/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "commandcode",
+        "sha256": "cee20098153b67d1aca17ab361fa76785626907472656951800c048e86cdbd91",
+        "signature_url": "commandcode/package.sig",
+        "url": "commandcode/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "compshare",
+        "sha256": "4f54af198c7689799725a445f3b039bbe641316d7bff144dd7ed2a321b1fcbbc",
+        "signature_url": "compshare/package.sig",
+        "url": "compshare/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "crazyrouter",
+        "sha256": "281fca75a8aaa848ac07c934f8aa2feba5a130cac56fbd4cd68c6676c8c56de7",
+        "signature_url": "crazyrouter/package.sig",
+        "url": "crazyrouter/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "deepseek",
+        "sha256": "0fa60d8a4f0def4133f44d3eab322e7743a15cd4ea754a43d6060fd0c2a4bf81",
+        "signature_url": "deepseek/package.sig",
+        "url": "deepseek/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "devin",
+        "sha256": "2865ffafbe8b2f0ea2d95b87b108f95ce377b4c2c48dabad6bb36ac1aadb02f8",
+        "signature_url": "devin/package.sig",
+        "url": "devin/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "google",
+        "sha256": "06ba00bc7b7086d79953edf3a3f839d38ed1ae55baab22ea4119956a6a3c6b09",
+        "signature_url": "google/package.sig",
+        "url": "google/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "intern",
+        "sha256": "3e7d6d45b1307a025480370bf76cab432e88634ef32bf8c4357de26299dc93c5",
+        "signature_url": "intern/package.sig",
+        "url": "intern/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "litellm",
+        "sha256": "6b7e6a68a6cbb2c93e0358e0c62ca162ad4f124200452a1c722935687b50889d",
+        "signature_url": "litellm/package.sig",
+        "url": "litellm/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "longcat",
+        "sha256": "5f125baab994686b1c45060e934f1c95f69144bb300ea288ba306d1eb8ae451c",
+        "signature_url": "longcat/package.sig",
+        "url": "longcat/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "magpie",
+        "sha256": "3c07071ae377c661df34b453de84895af855ef307605c7c330ce3e8a19db2c26",
+        "signature_url": "magpie/package.sig",
+        "url": "magpie/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "meta",
+        "sha256": "100ae5b7dbee1a2b982eb208fa5474c95ae25b125dc49c2c9718ae738e8d1866",
+        "signature_url": "meta/package.sig",
+        "url": "meta/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "minimax",
+        "sha256": "3f789a75ac33dc39ae4d6723f998c50920a22156361cc524e2d8fe8a1eec1370",
+        "signature_url": "minimax/package.sig",
+        "url": "minimax/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "mistral",
+        "sha256": "1298eb547d7532fe8df26bd71af1fac36b06cebab1b4bcaf431ae3d25457095a",
+        "signature_url": "mistral/package.sig",
+        "url": "mistral/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "modelscope",
+        "sha256": "58b82d0e971074c267e79296edd498496096b3391153dc10a8fdf2ce767790f9",
+        "signature_url": "modelscope/package.sig",
+        "url": "modelscope/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "moonshot",
+        "sha256": "d31e2ab642d1131f070da9abe408dcbc4ef1951ce03d74455e3e3d7a56e37ed9",
+        "signature_url": "moonshot/package.sig",
+        "url": "moonshot/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "newapi",
+        "sha256": "985d7f487f9fc677e6436959ed9b42bb8eecd4f8603b6c04e9a1e8d9888b9464",
+        "signature_url": "newapi/package.sig",
+        "url": "newapi/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "novita",
+        "sha256": "cd33ee572521e17a85647e6ef0962780da95bfc73e8d60cd4e6de44b39fee26d",
+        "signature_url": "novita/package.sig",
+        "url": "novita/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "nvidia",
+        "sha256": "3ec6f99fa14f52652b74ef23a9f783f22594d8e1f3536132ed943d56345dc1e4",
+        "signature_url": "nvidia/package.sig",
+        "url": "nvidia/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "openai",
+        "sha256": "ce42fe0d640f6afdc37befe05e8321ceb77163bb7251b5eabab60d94c4524a3e",
+        "signature_url": "openai/package.sig",
+        "url": "openai/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "opencode",
+        "sha256": "43c77e598046c7dc37a2f746561dc0a7e5ac7913f71f803475c81beeba119d5c",
+        "signature_url": "opencode/package.sig",
+        "url": "opencode/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "openrouter",
+        "sha256": "e2c9ab0bf758dac4f0e77cf637ad8150e6af0fc84c7cf6d014f040616164e32a",
+        "signature_url": "openrouter/package.sig",
+        "url": "openrouter/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "passthrough",
+        "sha256": "883344e7e0bf972a455381d7aa31196ca57889fcce915bb06f1faf34c4ca0556",
+        "signature_url": "passthrough/package.sig",
+        "url": "passthrough/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "pipellm",
+        "sha256": "636742f90cd108790cb49743528f23cf5dd80a7f2a38109c496ef5ef4d3ddb09",
+        "signature_url": "pipellm/package.sig",
+        "url": "pipellm/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "sensenova",
+        "sha256": "dcb0f0aca46f82404ecb3bd40eb1f6fd036292e06e1d4c387ea3ef3f5f63e2dd",
+        "signature_url": "sensenova/package.sig",
+        "url": "sensenova/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "shengsuanyun",
+        "sha256": "cef033ff65e1e78846526ee650b93e8cf9d39119a7c0bd7a4a00094324a21b36",
+        "signature_url": "shengsuanyun/package.sig",
+        "url": "shengsuanyun/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "siliconflow",
+        "sha256": "dc6c353bbfb1c075a1fbd146577598b1e8ef9c7edbe5a0571f78c43e2e263487",
+        "signature_url": "siliconflow/package.sig",
+        "url": "siliconflow/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "stepfun",
+        "sha256": "c38f5d4ff5e80ddac70035fe26c5582806db9cc5199e5cbf554bf56b03038d67",
+        "signature_url": "stepfun/package.sig",
+        "url": "stepfun/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "tencent",
+        "sha256": "982acafa253be5e6344182d672126f25c4f4ada3f26b75ef7a9f2a7aca25cc72",
+        "signature_url": "tencent/package.sig",
+        "url": "tencent/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "therouter",
+        "sha256": "8a02c4dc4857eea2d62266f49446415a1460fc38c1ce134a7dc314f8d1d13e1a",
+        "signature_url": "therouter/package.sig",
+        "url": "therouter/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "tokenrhythm",
+        "sha256": "5d71ce4931e74c74fc5eae7d314bcb964c305f7e7c26c9ebf7214cb6e2c6a671",
+        "signature_url": "tokenrhythm/package.sig",
+        "url": "tokenrhythm/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "typesafe",
+        "sha256": "5d9d62e3820d8e36270536b016c539b6fa0a9775500bd91de6e16b2f2e451e7a",
+        "signature_url": "typesafe/package.sig",
+        "url": "typesafe/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "xai",
+        "sha256": "bc4b2082809c30f229b71fe08d173106c2108ebd0d978970dec5dd26bc6ab6f9",
+        "signature_url": "xai/package.sig",
+        "url": "xai/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "xiaomi",
+        "sha256": "5ce8982a8e4f178c68cb5862dbcf0460d3d3eadbd6c79bd6cebfa772dc771fe1",
+        "signature_url": "xiaomi/package.sig",
+        "url": "xiaomi/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "zhipu",
+        "sha256": "1ca4fc291c9784b49cd52c2aaa608b8b7e950776a192547a5759a97f5c397b0c",
+        "signature_url": "zhipu/package.sig",
+        "url": "zhipu/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "mw-contact-pii",
+        "sha256": "d591fb6da46d0f35a8f7c2acc5d2045a7500d6faeccce57bf30c91edc274eee7",
+        "signature_url": "mw-contact-pii/package.sig",
+        "url": "mw-contact-pii/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "mw-content-filter",
+        "sha256": "0cf0621448d0d18b08d8fab18774faef81696110a37f473698fa9df508fae35c",
+        "signature_url": "mw-content-filter/package.sig",
+        "url": "mw-content-filter/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "mw-error-classify",
+        "sha256": "ead6e0c3611da4054e523a37fed7497c2302c1ad1535a1284e0277a3f2ff93f7",
+        "signature_url": "mw-error-classify/package.sig",
+        "url": "mw-error-classify/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "mw-fin-intl",
+        "sha256": "e4a72bb6a45ab9a6fbc75c25408335043b85b47cab2d31617636713d5ab09dc6",
+        "signature_url": "mw-fin-intl/package.sig",
+        "url": "mw-fin-intl/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "mw-id-cn",
+        "sha256": "53a40190deb24c1db876a3c115a91c0ac6874e9fb976d3452e8f44521040c9d3",
+        "signature_url": "mw-id-cn/package.sig",
+        "url": "mw-id-cn/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "mw-id-us",
+        "sha256": "17f850474d2149d69440bb0e62c724c7a5d396f566fa659e84e3121033bd150f",
+        "signature_url": "mw-id-us/package.sig",
+        "url": "mw-id-us/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "mw-phone",
+        "sha256": "517b3bf71c09ee5943b6bd6cf5846e413964f4a9fbde786b5b54af9879dd99d1",
+        "signature_url": "mw-phone/package.sig",
+        "url": "mw-phone/package.json",
+        "version": "0.0.0.1"
+      },
+      {
+        "id": "mw-secrets",
+        "sha256": "3c8826cb8fb667456a268e4e0da5a7f6e49887850101dd1eb66336099dc20576",
+        "signature_url": "mw-secrets/package.sig",
+        "url": "mw-secrets/package.json",
+        "version": "0.0.0.1"
+      }
+    ]
+  }
+}

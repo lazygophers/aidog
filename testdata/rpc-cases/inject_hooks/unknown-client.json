@@ -1,0 +1,11 @@
+{
+  "command": "inject_hooks",
+  "args": {
+    "client": "vim",
+    "group": "fx-conv"
+  },
+  "expect": {
+    "status": 500,
+    "body": "unknown hook client: vim"
+  }
+}

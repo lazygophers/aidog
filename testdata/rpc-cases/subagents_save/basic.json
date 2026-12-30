@@ -1,0 +1,44 @@
+{
+  "command": "subagents_save",
+  "args": {
+    "subagent": {
+      "agents": [
+        "claude-code"
+      ],
+      "description": "d",
+      "name": "case-agent",
+      "prompt": "p"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "agents": [
+          "claude-code"
+        ],
+        "capabilities": {
+          "claude-code": [
+            "skills",
+            "mcpServers"
+          ],
+          "codex": [
+            "model"
+          ]
+        },
+        "description": "d",
+        "mcp_servers": [],
+        "name": "case-agent",
+        "prompt": "p",
+        "skills": [],
+        "status": {
+          "claude-code": "on",
+          "codex": "off"
+        },
+        "written": {
+          "claude-code": "6658761c49187e77ac4274ae791c2b19572c34ecfe8d5fb395352da6db751701"
+        }
+      }
+    ]
+  }
+}

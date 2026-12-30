@@ -1,6 +1,6 @@
-// MCP 主列表就近测试：插件分发的 server 行内标出所属插件。mockIPC 拦截 transport 的 Tauri IPC 路径。
+// MCP 主列表就近测试：插件分发的 server 行内标出所属插件。mockDesktop 拦截 transport 的桌面路径。
 import { beforeEach, describe, expect, it } from "vitest";
-import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
+import { mockDesktop, clearDesktop } from "../../test/desktopMock";
 import { fireEvent, render, screen, waitFor } from "../../test/render";
 import { McpView } from "./McpView";
 import { useMcpData } from "./useMcpData";
@@ -16,10 +16,10 @@ function Page() {
 }
 
 describe("McpView plugin origin", () => {
-  beforeEach(() => clearMocks());
+  beforeEach(() => clearDesktop());
 
   it("marks servers that came with a plugin", async () => {
-    mockIPC((cmd: string) => {
+    mockDesktop((cmd: string) => {
       if (cmd === "mcp_list") return [SERVER("docs"), SERVER("mine")];
       if (cmd === "plugins_bundle_list") {
         return { plugins: [{ name: "demo", source: "/x", scope: null, projectPath: null, canOperate: true, operationError: null, pick: null, agents: [], on: true, skills: [], subagents: [], hooks: [], servers: ["docs"], left: [], external: false }], warnings: [] };
@@ -33,7 +33,7 @@ describe("McpView plugin origin", () => {
   });
 
   it("粘贴导入不在主版面，收在更多菜单", async () => {
-    mockIPC((cmd: string) => (cmd === "mcp_list" ? [SERVER("docs")] : null));
+    mockDesktop((cmd: string) => (cmd === "mcp_list" ? [SERVER("docs")] : null));
     render(<Page />);
     await screen.findByText("docs");
     expect(screen.queryByTestId("mcp-paste")).toBeNull();
@@ -43,10 +43,10 @@ describe("McpView plugin origin", () => {
 });
 
 describe("McpView 数据源接线", () => {
-  beforeEach(() => clearMocks());
+  beforeEach(() => clearDesktop());
 
   it("配置同步读数显示对账状态与偏差数", async () => {
-    mockIPC((cmd: string) => {
+    mockDesktop((cmd: string) => {
       if (cmd === "mcp_list") return [SERVER("docs")];
       if (cmd === "mcp_sync_status") return { ok: false, lastReconciledAt: Date.now() - 3_600_000, drift: [{ name: "docs", agent: "codex", reason: "modified" }] };
       return null;
@@ -58,7 +58,7 @@ describe("McpView 数据源接线", () => {
   });
 
   it("无偏差显示正常", async () => {
-    mockIPC((cmd: string) => {
+    mockDesktop((cmd: string) => {
       if (cmd === "mcp_list") return [SERVER("docs")];
       if (cmd === "mcp_sync_status") return { ok: true, lastReconciledAt: null, drift: [] };
       return null;
@@ -69,7 +69,7 @@ describe("McpView 数据源接线", () => {
   });
 
   it("服务器描述来自 mcp_list.description；四个客户端芯片可点", async () => {
-    mockIPC((cmd: string) => (cmd === "mcp_list" ? [{ ...SERVER("docs"), description: "演示描述 docs" }] : null));
+    mockDesktop((cmd: string) => (cmd === "mcp_list" ? [{ ...SERVER("docs"), description: "演示描述 docs" }] : null));
     render(<Page />);
     await screen.findByText("docs");
     expect(screen.getByTestId("mcp-desc-docs").textContent).toBe("演示描述 docs");

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
+import { mockDesktop, clearDesktop } from "../test/desktopMock";
 import * as api from "./api";
 import {
   parseNewApiConfig,
@@ -108,11 +108,11 @@ describe("onProxyLogUpdated", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    clearMocks();
+    clearDesktop();
   });
 
   it("registers a listener and returns a cleanup fn", () => {
-    mockIPC(() => undefined, { shouldMockEvents: true });
+    mockDesktop(() => undefined);
     const cb = vi.fn();
     const off = onProxyLogUpdated(cb, 100);
     expect(typeof off).toBe("function");
@@ -120,20 +120,20 @@ describe("onProxyLogUpdated", () => {
   });
 });
 
-// ─── invoke 封装批量 smoke（mockIPC 拦截全部命令）──────────────
+// ─── invoke 封装批量 smoke（mockDesktop 拦截全部命令）──────────────
 // 目的：覆盖各 namespace 方法的一行 invoke 直传（functions/lines 计入），
-// 并顺带断言 payload key 走 camelCase（防回归 tauri-invoke-param-camelcase）。
+// 并顺带断言 payload key 走 camelCase（防回归 invoke-param-camelcase）。
 
 describe("api namespaces (bulk invoke smoke)", () => {
   beforeEach(() => {
     // 通用返回：依命令名给出宽松默认；多数封装只是透传 invoke 结果。
-    mockIPC((cmd: string) => {
+    mockDesktop((cmd: string) => {
       if (cmd.endsWith("_list") || cmd.includes("list")) return [];
       if (cmd.includes("stats") || cmd.includes("query")) return [];
       return null;
     });
   });
-  afterEach(() => clearMocks());
+  afterEach(() => clearDesktop());
 
   it("platformApi methods invoke without throwing", async () => {
     await expect(api.platformApi.list()).resolves.toBeDefined();
@@ -155,7 +155,7 @@ describe("api namespaces (bulk invoke smoke)", () => {
 
   it("camelCase payload keys are preserved across boundary", async () => {
     const handler = vi.fn(() => null);
-    mockIPC(handler);
+    mockDesktop(handler);
     await api.platformApi.reorder([5, 6]);
     const [, payload] = handler.mock.calls[0];
     expect(payload).toHaveProperty("orderedIds");
@@ -163,7 +163,7 @@ describe("api namespaces (bulk invoke smoke)", () => {
 
   it("passes optional proxyEnabled to platform_fetch_models", async () => {
     const handler = vi.fn(() => null);
-    mockIPC(handler);
+    mockDesktop(handler);
     await api.platformApi.fetchModels("openai", "u", "k", true);
     expect(handler.mock.calls[0]).toEqual([
       "platform_fetch_models",
@@ -214,8 +214,8 @@ describe("api namespaces (bulk invoke smoke)", () => {
 // ─── 顶层导出的裸 invoke 函数（不属任何 namespace）────────────
 
 describe("top-level invoke helpers", () => {
-  beforeEach(() => mockIPC(() => ""));
-  afterEach(() => clearMocks());
+  beforeEach(() => mockDesktop(() => ""));
+  afterEach(() => clearDesktop());
 
   it("每个顶层函数导出都可调用", async () => {
     const fns = Object.entries(api).filter(

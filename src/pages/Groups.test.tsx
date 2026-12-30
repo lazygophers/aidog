@@ -110,7 +110,7 @@ vi.mock("@/components/ui/select", () => ({
   SelectItem: ({ value, children }: { value: string; children?: React.ReactNode }) => <option value={value}>{children}</option>,
 }));
 
-// 协议搜索词挂载拉取走 defaults docPromise（tauri IPC，jsdom 不可用）→ 空表 mock。
+// 协议搜索词挂载拉取走 defaults docPromise（后端命令，jsdom 不可用）→ 空表 mock。
 vi.mock("../domains/platforms/defaults", async () => {
   const actual = await vi.importActual<typeof import("../domains/platforms/defaults")>("../domains/platforms/defaults");
   return { ...actual, getProtocolSearchTermsMap: vi.fn(async () => ({})) };

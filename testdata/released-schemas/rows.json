@@ -1,0 +1,46 @@
+{
+  "platform": [
+    {"id":1,"name":"main","platform_type":"\"openai\"","base_url":"https://api.openai.com/v1","api_key":"sk-fixture-1","models":"{\"default\":\"m1\",\"opus\":\"\"}","extra":"{\"note\":\"keep\"}","endpoints":"[{\"protocol\":\"openai\",\"base_url\":\"https://api.openai.com/v1\",\"client_type\":\"codex_tui\",\"coding_plan\":false}]","manual_budgets":"[{\"kind\":\"total\",\"amount\":10.0}]","breaker_failure_threshold":4,"breaker_open_secs":30,"breaker_half_open_max":2,"status":"enabled","created_at":1790000000000,"updated_at":1790000000000,"sort_order":1},
+    {"id":2,"name":"main","platform_type":"\"anthropic\"","base_url":"https://api.anthropic.com","api_key":"sk-fixture-2","status":"manual_disabled","enabled":0,"created_at":1790000000000,"updated_at":1790000000000,"sort_order":2},
+    {"id":3,"name":"gone","platform_type":"\"openai\"","api_key":"sk-fixture-3","created_at":1790000000000,"updated_at":1790000000000,"deleted_at":1790000000005}
+  ],
+  "group": [
+    {"id":2,"name":"work","path":"/work","group_key":"work","routing_mode":"\"failover\"","model_mappings":"[{\"source_model\":\"claude\",\"target_platform_id\":1,\"target_model\":\"m1\"}]","max_retries":3,"request_timeout_secs":60,"created_at":1790000000000,"updated_at":1790000000000},
+    {"id":3,"name":"main","path":"/main","group_key":"main","auto_from_platform":"1","routing_mode":"\"load_balance\"","created_at":1790000000000,"updated_at":1790000000000},
+    {"id":4,"name":"work","path":"/work-old","group_key":"work","routing_mode":"\"failover\"","created_at":1790000000000,"updated_at":1790000000000,"deleted_at":1790000000005}
+  ],
+  "group_platform": [
+    {"id":1,"group_id":2,"platform_id":1,"priority":1,"weight":3,"created_at":1790000000000,"updated_at":1790000000000},
+    {"id":2,"group_id":2,"platform_id":2,"priority":2,"weight":1,"created_at":1790000000000,"updated_at":1790000000000},
+    {"id":3,"group_id":3,"platform_id":1,"created_at":1790000000000,"updated_at":1790000000000}
+  ],
+  "setting": [
+    {"scope":"global","key":"cc_codex_settings","value":"{\"a\":true}","created_at":1790000000000,"updated_at":1790000000000},
+    {"scope":"proxy","key":"proxy_client","value":"{\"enabled\":true,\"host\":\"127.0.0.1\",\"port\":7890}","created_at":1790000000000,"updated_at":1790000000000},
+    {"scope":"global","key":"locale","value":"\"ja-JP\"","created_at":1790000000000,"updated_at":1790000000000},
+    {"scope":"mitm","key":"ca","value":"{}","created_at":1790000000000,"updated_at":1790000000000}
+  ],
+  "middleware_rule": [
+    {"name":"block words","rule_type":"request_filter","scope":"group","scope_ref":"work","match_type":"contains","pattern":"forbidden","action":"block","conditions":"{\"kind\":\"all\",\"children\":[{\"kind\":\"leaf\",\"target\":\"request_body\",\"field\":\"\",\"match_type\":\"contains\",\"pattern\":\"forbidden\"}]}","actions":"[{\"kind\":\"block\",\"params\":{}}]","applies_to":"{\"groups\":[\"work\"]}","priority":7,"created_at":1790000000000,"updated_at":1790000000000}
+  ],
+  "mcp_server": [
+    {"name":"files","command":"npx","args_json":"[\"-y\",\"files\"]","env_json":"{\"TOKEN\":\"fixture\"}","enabled_agents":"codex","created_at":1790000000000,"updated_at":1790000000000}
+  ],
+  "proxy_log": [
+    {"id":"a1","group_name":"main","group_key":"main","model":"claude","actual_model":"m1","source_protocol":"anthropic","target_protocol":"openai","platform_id":0,"request_body":"{}","response_body":"{\"ok\":1}","status_code":200,"duration_ms":120,"input_tokens":10,"output_tokens":5,"cache_tokens":2,"est_cost":0.5,"created_at":1790000000000,"updated_at":1790000000000},
+    {"id":"a2","group_name":"work","group_key":"work","model":"claude","actual_model":"m1","source_protocol":"anthropic","target_protocol":"openai","platform_id":2,"response_body":"[stream]","is_stream":1,"status_code":500,"duration_ms":30,"created_at":1790000000000,"updated_at":1790000000000},
+    {"id":"a3","group_name":"","group_key":"","model":"m1","source_protocol":"test","target_protocol":"openai","platform_id":1,"status_code":200,"duration_ms":9,"created_at":1790000000000,"updated_at":1790000000000}
+  ],
+  "stats_agg_hourly": [
+    {"time_hour":"2026-09-21 20:00:00","model":"m1","group_key":"work","platform_id":1,"request_count":4,"success_count":3,"error_count":1,"sum_input_tokens":100,"sum_output_tokens":50,"sum_cache_tokens":20,"sum_est_cost":1.5,"sum_duration_ms":900,"created_at":1790000000000,"updated_at":1790000000000}
+  ],
+  "notification": [
+    {"notif_type":"done","title":"hello","body":"world","created_at":1790000000000}
+  ],
+  "model_price": [
+    {"model_name":"m1","price_data":"{\"input\":1}","created_at":1790000000000,"updated_at":1790000000000}
+  ],
+  "cli_proxy_provider": [
+    {"name":"c","wire_protocol":"openai","base_url":"u","created_at":1790000000000,"updated_at":1790000000000}
+  ]
+}

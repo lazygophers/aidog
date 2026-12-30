@@ -1,0 +1,13 @@
+{
+  "command": "kernel_update_check",
+  "args": {},
+  "expect": {
+    "status": 502,
+    "body": {
+      "error": "x"
+    }
+  },
+  "mask": [
+    "$.error"
+  ]
+}

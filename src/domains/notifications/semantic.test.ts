@@ -1,5 +1,5 @@
 // 跨层镜像一致性（通知体系票 01）：CC_EVENT_SEMANTIC 的键 ⊆ 前端 CC_HOOK_EVENTS 全量目录，
-// 且每个 CC 事件要么有语义映射要么明确透传——映射侧（Rust）改动不同步时这里红。
+// 且每个 CC 事件要么有语义映射要么明确透传——映射侧（后端）改动不同步时这里红。
 import { describe, it, expect } from "vitest";
 import { CC_HOOK_EVENTS } from "@/components/settings/NotificationEventList";
 import {

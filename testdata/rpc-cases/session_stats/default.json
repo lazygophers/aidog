@@ -1,0 +1,13 @@
+{
+  "command": "session_stats",
+  "args": {
+    "clients": [
+      "codex"
+    ],
+    "days": 7
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

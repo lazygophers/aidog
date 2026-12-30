@@ -2,12 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "../../test/render";
 import { GettingStarted, START_HIDDEN_KEY } from "./GettingStarted";
+import { resetUiState, uiGet } from "../../utils/uiState";
 
 const props = (over: Partial<Parameters<typeof GettingStarted>[0]> = {}) => ({
   hasPlatform: false, hasGroup: false, hasRequest: false, onNavigate: vi.fn(), ...over,
 });
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => resetUiState());
 
 describe("GettingStarted", () => {
   it("新用户：三步都未完成，各带一个跳转按钮", () => {
@@ -37,7 +38,7 @@ describe("GettingStarted", () => {
   it("三步全完成：不渲染，并记下永久隐藏", () => {
     render(<GettingStarted {...props({ hasPlatform: true, hasGroup: true, hasRequest: true })} />);
     expect(screen.queryByTestId("home-start")).toBeNull();
-    expect(localStorage.getItem(START_HIDDEN_KEY)).toBe("1");
+    expect(uiGet(START_HIDDEN_KEY)).toBe("1");
   });
 
   it("手动隐藏后不再出现", () => {
@@ -53,10 +54,10 @@ describe("GettingStarted", () => {
     render(<GettingStarted {...props()} />);
     fireEvent.click(screen.getByTestId("home-start-hide"));
     expect(screen.queryByTestId("home-start")).toBeNull();
-    expect(localStorage.getItem(START_HIDDEN_KEY)).toBe("1");
+    expect(uiGet(START_HIDDEN_KEY)).toBe("1");
     fireEvent.click(screen.getByTestId("home-start-show"));
     expect(screen.getByTestId("home-start")).toBeTruthy();
-    expect(localStorage.getItem(START_HIDDEN_KEY)).toBeNull();
+    expect(uiGet(START_HIDDEN_KEY)).toBeNull();
   });
 
   it("三步全完成时不出现重新显示入口", () => {

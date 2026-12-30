@@ -1,0 +1,16 @@
+---
+title: 管理命令使用方式
+description: 了解前端如何通过 invoke 调用后端命令及其类型边界。
+---
+
+# 管理命令使用方式
+
+前端通过 `invoke` 调用后端命令。桌面窗口在进程内调用，浏览器访问时走 `POST /api/rpc/<命令名>`，分流由 `src/services/transport.ts` 处理。命令名的唯一真值源是 `internal/mgmt` 的命令表；只有桌面窗口可用的命令在 `internal/desktop/commands.go`。
+
+```ts
+import { invoke } from '../transport';
+
+const value = await invoke<ReturnType>('command_name', { argumentName: value });
+```
+
+应用代码应优先复用 `src/services/api/` 中已有 wrapper，不在页面重复拼命令名。参数使用 lowerCamelCase 字段名，错误通过 rejected Promise 进入调用方。

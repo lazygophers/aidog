@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // registry JSON Schema 校验：index.json + platforms/*/platform.json + platforms/*/models/**/*.json
-// 逐文件对照 src-tauri/defaults/registry/schema/ 的三个 schema（draft-07）。
+// 逐文件对照 defaults/registry/schema/ 的三个 schema（draft-07）。
 // 另检查 models 目录/文件缺失（见下方「models 完整性检查」）。
 // 用法：node scripts/check-registry.mjs   （AIDOG_REGISTRY_DIR 可指 fixture 目录；AIDOG_REGISTRY_STRICT=1 开严格模式）
-// 与 Rust 侧 test_registry.rs 的漂移断言互补：那边锁清单一致性，这边锁字段形状。
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -12,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import Ajv from "ajv";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
-const registryDir = process.env.AIDOG_REGISTRY_DIR ?? join(scriptDir, "..", "src-tauri", "defaults", "registry");
+const registryDir = process.env.AIDOG_REGISTRY_DIR ?? join(scriptDir, "..", "defaults", "registry");
 const schemaDir = join(registryDir, "schema");
 
 const ajv = new Ajv({ allErrors: true, strict: false });
@@ -440,7 +439,7 @@ try {
     .split("\n")
     .filter((f) => f && f.endsWith(".json"));
   for (const rel of changed) {
-    const p = join(registryDir, rel.slice("src-tauri/defaults/registry/".length));
+    const p = join(registryDir, rel.slice("defaults/registry/".length));
     let head;
     try {
       head = execFileSync("git", ["show", `HEAD:${rel}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });

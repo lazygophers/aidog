@@ -1,0 +1,11 @@
+{
+  "command": "mcp_set_description",
+  "args": {
+    "description": " d ",
+    "name": "aidog"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

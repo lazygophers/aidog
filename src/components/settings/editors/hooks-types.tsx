@@ -60,7 +60,7 @@ export type MatcherGroup = {
 export type HooksConfig = Record<string, MatcherGroup[]>;
 
 // ─── notify hook 快捷注入/移除（Hooks 区按钮共享逻辑）──────────────
-// 与后端 gateway::hooks 识别约定一致：按命令串含脚本文件名识别 aidog notify 项。
+// 与后端识别约定一致：按命令串含脚本文件名识别 aidog notify 项。
 const AIDOG_NOTIFY_MARKERS = ["aidog-notify-complete", "aidog-notify-waiting"];
 
 /** 判断一个 handler 是否为 aidog notify 命令（按 command 串含脚本文件名识别）。 */

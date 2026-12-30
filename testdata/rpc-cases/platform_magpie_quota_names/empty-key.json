@@ -1,0 +1,11 @@
+{
+  "command": "platform_magpie_quota_names",
+  "args": {
+    "apiKey": " ",
+    "baseUrl": "http://127.0.0.1:18910"
+  },
+  "expect": {
+    "status": 500,
+    "body": "API key is empty"
+  }
+}

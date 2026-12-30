@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { uiGet, uiSet } from "../../utils/uiState";
 
 export function PlatformListView({ s, cardService, openCreateGroupRef }: {
   s: PlatformsState;
@@ -28,13 +29,13 @@ export function PlatformListView({ s, cardService, openCreateGroupRef }: {
 }) {
   const { t, i18n } = useTranslation();
   const [searchOpen, setSearchOpen] = useState(false);
-  // 页头分段（按分组看 / 按平台看）由本视图持有，列表读同一份 localStorage 值。
+  // 页头分段（按分组看 / 按平台看）由本视图持有，列表读同一份存库值。
   const [viewMode, setViewMode] = useState<"group" | "platform">(() => {
-    try { return localStorage.getItem("aidog.platforms.view") === "platform" ? "platform" : "group"; } catch { return "group"; }
+    return uiGet("aidog.platforms.view") === "platform" ? "platform" : "group";
   });
   const switchView = (m: "group" | "platform") => {
     setViewMode(m);
-    try { localStorage.setItem("aidog.platforms.view", m); } catch { /* ignore */ }
+    uiSet("aidog.platforms.view", m);
   };
   const [proxyPort, setProxyPort] = useState(9890);
   useEffect(() => {

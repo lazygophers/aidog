@@ -1,0 +1,26 @@
+{
+  "command": "notification_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "channels": {
+        "bark": null,
+        "discord": null,
+        "email": null,
+        "feishu": null,
+        "slack": null,
+        "telegram": null,
+        "webhook": null
+      },
+      "dnd_enabled": false,
+      "enabled": true,
+      "inbox_retention_days": 7,
+      "per_event": {},
+      "per_type": {},
+      "rules": [],
+      "tts_backend": "cross_platform",
+      "tts_enabled": true
+    }
+  }
+}

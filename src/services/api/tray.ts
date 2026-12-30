@@ -21,7 +21,7 @@ export const trayApi = {
 };
 
 
-/** 最近命中平台的高峰态（Rust `tray_render::TrayPeakStatus`）；从未转发 → null。 */
+/** 最近命中平台的高峰态（后端 `TrayPeakStatus`）；从未转发 → null。 */
 export interface TrayPeakStatus {
   platform_name: string;
   in_peak: boolean;
@@ -40,7 +40,7 @@ export const trayConfigApi = {
 };
 
 // ─── Popover Config API ────────────────────────────────────
-// 字段名与 Rust serde（src-tauri/src/gateway/models.rs PopoverConfig/PopoverItem）保持 snake_case 一致。
+// 字段名与后端 JSON保持 snake_case 一致。
 
 /** Popover 浮窗预定义指标集 item type。
  * - "today_cost"       今日已用金额

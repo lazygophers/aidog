@@ -92,7 +92,7 @@ async function main() {
   const args = process.argv.slice(2);
   if (args.includes('--self-test')) return selfTest();
   const write = args.includes('--write');
-  const file = args.find((a) => !a.startsWith('--')) ?? join(import.meta.dirname, '..', 'src-tauri', 'defaults', 'settings', 'lazygophers.json');
+  const file = args.find((a) => !a.startsWith('--')) ?? join(import.meta.dirname, '..', 'defaults', 'settings', 'lazygophers.json');
 
   let settings, env;
   try {

@@ -1,0 +1,8 @@
+{
+  "command": "all_platform_usage_stats",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {}
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "command": "app_log_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "file_enabled": true,
+      "level": "info",
+      "retention_hours": 24
+    }
+  }
+}

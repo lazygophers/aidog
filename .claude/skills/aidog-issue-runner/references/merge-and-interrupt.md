@@ -12,7 +12,7 @@
 - READY 必须绑定完整 40 位 head SHA；READY 后 head 变更（作者合 master 解冲突等），旧结论作废：fetch 新 head、审增量 diff、必要测试和 CI 过了再更新 READY 与 SHA。
 - 合并优先带 SHA 条件：`gh pr merge <PR> --match-head-commit <完整SHA>`；不支持时先 `git ls-remote origin <分支>` 与 READY SHA 比对，不一致停止重审。
 - push 失败但 `gh pr merge` 成功时，GitHub 合的可能是旧版：合并后 `git fetch && git diff <本地验证commit>..origin/master` 核差异仅含 base 差异、无内容丢失；实际合入 sha 写进账本。
-- 多 PR 同动 Cargo.lock / 同 crate：GitHub 文本合并零冲突 ≠ 语义组合已验证，对合并态跑一次全量测试再清理。
+- 多 PR 同动 go.mod / go.sum 或同一 Go 包：GitHub 文本合并零冲突 ≠ 语义组合已验证，对合并态跑一次全量测试再清理。
 - 审查 PR 用只读 refs：`git fetch origin pull/<N>/head:refs/remotes/pr/<N>`，`git diff origin/master...refs/remotes/pr/<N>`，不 checkout。审查结论自动发 PR 评论（`gh pr comment <N> --body-file`，专业书面语，无本地路径/密钥/称呼）。
 - 合并前的那条评论必须自带证据：三项门禁命令原文 + EXIT 值 + 测试通过数 + 变异反证（改坏点 / 失败测试名 / EXIT）。
 - 含真机行为的 PR：人工验收清单显式留在回报里，并同步账本遗留段；清单不出现 = 验收义务静默蒸发。
@@ -25,7 +25,7 @@ SSL / 429 / 会话退出中断是常态。续做 agent 先五查，再接着做�
 1. 票 `Status:` 是否停在 `claimed`（无 `## Answer` = 没结票）；
 2. `git -C <worktree> status --short` / `diff --stat` 半成品范围 + 最后一次报错原文；
 3. 主仓 `status --short` 有无误写副本（与 worktree `cmp`，同内容撤主仓副本）；
-4. 锁残留：issue worktree 用各自 target、无 `/tmp/aidog-cargo.lock`（2026-11-24 改版）；主仓共享场景残留判据照 shared-worktree.md「构建目录」节；`.git/index.lock`（无 git 进程 + 0 字节才删）；
+4. 锁残留：`.git/index.lock`（无 git 进程 + 0 字节才删）；
 5. 半成品含 JSON / 数据文件先跑 `yarn check:defaults` 再续做。
 
 半成品采信三前提（你信的判据只有一个：能否独立验证到绿；沉没的 token 不是续做理由）：
@@ -38,7 +38,7 @@ SSL / 429 / 会话退出中断是常态。续做 agent 先五查，再接着做�
 
 ## 磁盘与产物（shared-worktree.md「构建目录」「减少磁盘残留」节，§24/§37）
 
-- 开跑前 `df -h .`；余量 <10G 不开跑；跑到一半满盘先报主会话，删 target / 缓存要授权且持锁。
-- 门禁命令写法：`{ cmd; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/x.log 2>&1`，退出码不进管道；`&&` 链上计数类 grep 补 `|| true`，链尾 `echo GATE_CHAIN_DONE`，链尾再核 `test result: ok` 计数 = 期望 suite 数。
-- 先红与门禁日志留到 review 与合并完成，之后压缩：`grep -E 'EXIT=|test result|FAILED|panicked' x.log > x.summary.log` 再删原日志。
-- 临时产物全部进仓库 `.tmp/<任务名>/`（`.gitignore` 内），收工清自己建的；issue worktree 连自己的 target 一起清（2026-11-24 改版，无共享锁目录例外）。
+- 开跑前 `df -h .`；余量 <10G 不开跑；跑到一半满盘先报主会话，删缓存要授权。
+- 门禁命令写法：`{ cmd; rc=$?; echo EXIT=$rc; } > .tmp/<任务名>/x.log 2>&1`，退出码不进管道；`&&` 链上计数类 grep 补 `|| true`，链尾 `echo GATE_CHAIN_DONE`，链尾再核 `^ok` 行数 = 有测试的包数。
+- 先红与门禁日志留到 review 与合并完成，之后压缩：`grep -E 'EXIT=|^ok|FAIL|panic' x.log > x.summary.log` 再删原日志。
+- 临时产物全部进仓库 `.tmp/<任务名>/`（`.gitignore` 内），收工清自己建的。

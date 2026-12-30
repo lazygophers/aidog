@@ -1,0 +1,11 @@
+{
+  "command": "ccswitch_import",
+  "args": {
+    "decisions": [],
+    "platformPayload": []
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `auto_group`: invalid type: null, expected a boolean"
+  }
+}

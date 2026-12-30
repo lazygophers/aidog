@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 构建 release aidog-kernel → src-tauri/target/release/aidog-kernel
+# 构建 release aidog-kernel → $KERNEL_BIN（缺省 .tmp/go-bin/aidog-kernel）
 set -euo pipefail; source "$(dirname "$0")/env.sh"
-cargo build --release -p aidog_kernel --manifest-path "$REPO/src-tauri/Cargo.toml"
+sh "$REPO/scripts/go-build.sh" ./cmd/aidog-kernel "$KERNEL_BIN"
 ls -la "$KERNEL_BIN"

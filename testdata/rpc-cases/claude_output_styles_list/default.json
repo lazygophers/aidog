@@ -1,0 +1,8 @@
+{
+  "command": "claude_output_styles_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
+import { mockDesktop, clearDesktop } from "../test/desktopMock";
 import {
   mapPlatformToProtocol,
   sub2apiAccountToPlatformJson,
@@ -7,7 +7,7 @@ import {
 import { __resetDefaultsCacheForTests } from "../domains/platforms";
 import type { Sub2ApiAccount } from "../services/api";
 
-// defaults.json 走 Tauri command 异步读，测试环境 mock 最小数据（anthropic/openai/gemini）。
+// defaults.json 走后端命令 异步读，测试环境 mock 最小数据（anthropic/openai/gemini）。
 const DEFAULTS_MOCK = JSON.stringify({
   version: "1",
   last_updated: 0,
@@ -26,13 +26,13 @@ const DEFAULTS_MOCK = JSON.stringify({
 
 beforeAll(async () => {
   __resetDefaultsCacheForTests();
-  mockIPC((cmd: string) => cmd === "get_defaults_json" ? DEFAULTS_MOCK : null);
-  // setup.ts 的 afterEach 在每测试后 clearMocks() 删 invoke，docPromise 必须在 mockIPC 仍挂载时
+  mockDesktop((cmd: string) => cmd === "get_defaults_json" ? DEFAULTS_MOCK : null);
+  // setup.ts 的 afterEach 在每测试后 clearDesktop() 删 invoke，docPromise 必须在 mockDesktop 仍挂载时
   // 缓存好（生产里 doc 在首次调用 4 函数时异步拉，测试环境 here-and-now 预热）。
   // 通过 sub2apiAccountToPlatformJson 触发 loadDoc 一次，docPromise 进程缓存好后后续测试直接命中。
   await sub2apiAccountToPlatformJson({ name: "_warmup", platform: "anthropic" });
 });
-afterAll(() => clearMocks());
+afterAll(() => clearDesktop());
 
 describe("mapPlatformToProtocol", () => {
   it("maps known platform values directly", () => {

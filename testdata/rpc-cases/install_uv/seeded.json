@@ -1,0 +1,11 @@
+{
+  "command": "install_uv",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": true
+  },
+  "mask": [
+    "$"
+  ]
+}

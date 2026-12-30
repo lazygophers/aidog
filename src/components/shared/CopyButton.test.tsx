@@ -3,7 +3,7 @@ import { render, screen } from "../../test/render";
 import userEvent from "@testing-library/user-event";
 import { CopyButton } from "./CopyButton";
 
-// 复制走 services/platform 的 writeText（票 10 起它按形态分流：桌面 Tauri 插件 /
+// 复制走 services/platform 的 writeText（票 10 起它按形态分流：桌面外壳命令 /
 // 浏览器 navigator.clipboard。这里 mock 那一层，不关心它内部选哪条路）。
 const writeText = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("../../services/platform", () => ({ writeText }));

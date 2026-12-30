@@ -1,0 +1,11 @@
+{
+  "command": "platform_purge_disabled",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "deletedIds": [],
+      "unassignedIds": []
+    }
+  }
+}

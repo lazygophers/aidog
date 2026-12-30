@@ -1,0 +1,14 @@
+{
+  "command": "batch_set_status",
+  "args": {
+    "ids": [],
+    "status": "x"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "applied": 0,
+      "skipped": []
+    }
+  }
+}

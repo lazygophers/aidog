@@ -1,0 +1,15 @@
+{
+  "command": "mcp_sync_status",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "drift": [],
+      "lastReconciledAt": null,
+      "ok": true
+    }
+  },
+  "mask": [
+    "$.lastReconciledAt"
+  ]
+}

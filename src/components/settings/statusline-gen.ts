@@ -1,6 +1,6 @@
 // ─── Statusline script generator (pure, no React) ──────────
 // Extracted from editors.tsx: segment model + bash→Python script generation.
-// Pure functions only — no React/Tauri imports — so a Node test harness can
+// Pure functions only — no React/desktop imports — so a Node test harness can
 // import these to build golden-output regression fixtures.
 //
 // arch-redesign phase 6 S6: large constant tables (SEGMENT_DEFS + derived) and

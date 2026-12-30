@@ -1,0 +1,8 @@
+{
+  "command": "plugin_trusted_author_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

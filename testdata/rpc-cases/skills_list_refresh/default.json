@@ -1,0 +1,45 @@
+{
+  "command": "skills_list_refresh",
+  "args": {
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "description": "Skill A",
+          "enabled_agents": [
+            "claude",
+            "codex",
+            "gemini-cli",
+            "opencode"
+          ],
+          "installed_path": "/tmp/aidog-aitools2-fixtures/project/.agents/skills/a",
+          "name": "a",
+          "scope": {
+            "kind": "project",
+            "path": "/tmp/aidog-aitools2-fixtures/project"
+          },
+          "source": "owner/repo",
+          "source_type": "github"
+        },
+        {
+          "description": null,
+          "enabled_agents": [],
+          "installed_path": "/tmp/aidog-aitools2-fixtures/project/.agents/skills/b",
+          "name": "b",
+          "scope": {
+            "kind": "project",
+            "path": "/tmp/aidog-aitools2-fixtures/project"
+          }
+        }
+      ],
+      "load_failed": false,
+      "stale": false
+    }
+  }
+}

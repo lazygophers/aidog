@@ -10,7 +10,7 @@ import {
   splitApiKeys,
   type PastePresetRef,
 } from "./platformPaste";
-// 真值源 = src-tauri/defaults/registry/（一协议一 platform.json）——数据驱动回归矩阵用。
+// 真值源 = defaults/registry/（一协议一 platform.json）——数据驱动回归矩阵用。
 // 合并读取走 scripts/registry.mjs（与 scripts/check-i18n.mjs 同一入口）。
 // @ts-expect-error 无类型声明的构建脚本
 import { readPresets } from "../../scripts/registry.mjs";

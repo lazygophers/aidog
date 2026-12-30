@@ -1,0 +1,12 @@
+{
+  "command": "notification_test_popup",
+  "args": {
+    "title": "t",
+    "body": "b"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  },
+  "mask": []
+}

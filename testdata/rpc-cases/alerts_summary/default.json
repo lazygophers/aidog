@@ -1,0 +1,11 @@
+{
+  "command": "alerts_summary",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "count": 0,
+      "items": []
+    }
+  }
+}

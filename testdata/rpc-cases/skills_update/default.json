@@ -1,0 +1,17 @@
+{
+  "command": "skills_update",
+  "args": {
+    "scope": {
+      "kind": "project",
+      "path": "/tmp/aidog-aitools2-fixtures/project"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "stderr": "",
+      "stdout": "npx update -y\n",
+      "success": true
+    }
+  }
+}

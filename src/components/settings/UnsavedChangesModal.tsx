@@ -1,5 +1,5 @@
 // ─── Unsaved changes confirm modal ──────────────────────────
-// Custom in-app confirm (NOT browser `confirm`, which breaks Tauri).
+// Custom in-app confirm (NOT browser `confirm`, which breaks the desktop shell).
 // shadcn Dialog (Radix Portal) satisfies createPortal(document.body) centering rule.
 
 import { useTranslation } from "react-i18next";

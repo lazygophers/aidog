@@ -1,0 +1,11 @@
+{
+  "command": "session_open_terminal",
+  "args": {
+    "groupKey": "",
+    "sessionId": ""
+  },
+  "expect": {
+    "status": 500,
+    "body": "session_id is empty"
+  }
+}

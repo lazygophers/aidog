@@ -1,0 +1,10 @@
+{
+  "command": "tool_log_retention_set",
+  "args": {
+    "days": 9
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

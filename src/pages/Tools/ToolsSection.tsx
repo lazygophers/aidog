@@ -2,7 +2,7 @@
 // 卡片展示与草稿变换在 SearchCard / FetchCard / InstallCard；草稿 / 快照 / dirty /
 // 保存样板在 useMcpToolsCard（hook 挂在容器层，rail 切换不卸载状态，行为与拆分前一致）。
 // 设置键 scope=mcp_tools / key=settings。读取走 mcp_tools_settings_get（票 57-01 读时迁移）；
-// keys 路径保持 `keys` 结尾（管理接口脱敏按该后缀匹配，secret_fields.rs）；api_key / keys
+// keys 路径保持 `keys` 结尾（管理接口脱敏按该后缀匹配）；api_key / keys
 // 一律密码框（默认隐藏），加载回填的 `***` 提交原样保持原值。保存走 settingsApi
 // （settings_set），SECRET_PATHS 脱敏 + RESTORERS 回填；每卡保存前重新 settingsApi.get
 // 只覆盖本卡字段（读-改-写，防两卡互相覆盖）。
@@ -172,7 +172,7 @@ export function ToolsSection() {
 
   // 每卡保存：hook 内部保存前重新 get，只覆盖本卡字段（读-改-写）。
   // 生图卡已移除（票 08）：generate_image 走平台分组的生图模型链；存量 `image` 键
-  // 不在此清理（后端 serde 忽略未知字段，polish 归票 11）。
+  // 不在此清理（后端忽略未知字段，polish 归票 11）。
   const saveCard = async (card: ToolsCardId) => {
     setSavedCard("");
     setSaveError("");

@@ -1,0 +1,71 @@
+{
+  "command": "display_currency_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "code": "USD",
+      "decimals": 2,
+      "rate": 1,
+      "symbol": "$",
+      "table": [
+        {
+          "code": "USD",
+          "decimals": 2,
+          "default_rate": 1,
+          "rate": 1,
+          "symbol": "$"
+        },
+        {
+          "code": "CNY",
+          "decimals": 2,
+          "default_rate": 6.6675,
+          "rate": 6.6675,
+          "symbol": "¥"
+        },
+        {
+          "code": "EUR",
+          "decimals": 2,
+          "default_rate": 0.8985,
+          "rate": 0.8985,
+          "symbol": "€"
+        },
+        {
+          "code": "JPY",
+          "decimals": 0,
+          "default_rate": 158.06,
+          "rate": 158.06,
+          "symbol": "JP¥"
+        },
+        {
+          "code": "GBP",
+          "decimals": 2,
+          "default_rate": 0.7509,
+          "rate": 0.7509,
+          "symbol": "£"
+        },
+        {
+          "code": "HKD",
+          "decimals": 2,
+          "default_rate": 7.8464,
+          "rate": 7.8464,
+          "symbol": "HK$"
+        },
+        {
+          "code": "CHF",
+          "decimals": 2,
+          "default_rate": 0.8286,
+          "rate": 0.8286,
+          "symbol": "CHF "
+        },
+        {
+          "code": "RUB",
+          "decimals": 2,
+          "default_rate": 80.6761,
+          "rate": 80.6761,
+          "symbol": "₽"
+        }
+      ]
+    }
+  }
+}

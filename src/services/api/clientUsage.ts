@@ -1,5 +1,5 @@
 // clientUsage.ts — 日志统计 → 客户端统计（issue #65 票 02b）。
-// 类型逐字段对齐 aidog_core::client_usage_cmd 与 aidog_db::client_usage 的 serde camelCase。
+// 类型逐字段对齐后端客户端统计的 camelCase JSON。
 
 import { invoke } from "../transport";
 

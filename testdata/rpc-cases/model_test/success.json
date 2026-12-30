@@ -1,0 +1,25 @@
+{
+  "command": "model_test",
+  "args": {
+    "req": {
+      "platform_id": 1,
+      "prompt": "hi"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "duration_ms": 0,
+      "error": "",
+      "input_tokens": 1000,
+      "model": "mock-gpt",
+      "output_tokens": 4,
+      "prompt_preview": "hi",
+      "response_preview": "hello hello hello hello ",
+      "success": true
+    }
+  },
+  "mask": [
+    "$.duration_ms"
+  ]
+}

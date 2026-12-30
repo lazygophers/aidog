@@ -1,0 +1,12 @@
+{
+  "command": "image_test",
+  "args": {
+    "req": {
+      "platform_id": 1
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "未配置生图模型（models.image 槽位为空）"
+  }
+}

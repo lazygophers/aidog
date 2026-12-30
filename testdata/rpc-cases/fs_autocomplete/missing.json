@@ -1,0 +1,10 @@
+{
+  "command": "fs_autocomplete",
+  "args": {
+    "input": "/nonexistent-aidog/x"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

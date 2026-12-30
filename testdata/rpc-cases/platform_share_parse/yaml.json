@@ -1,0 +1,21 @@
+{
+  "command": "platform_share_parse",
+  "args": {
+    "text": "aidog_platform_share: 1\nname: n\nplatform_type: openai\nbase_url: http://x\napi_key: sk-fake\nextra: \"{}\"\nexpires_at: 5\n"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "aidog_platform_share": 1,
+      "api_key": "***",
+      "base_url": "http://x",
+      "expires_at": 5,
+      "extra": "{}",
+      "name": "n",
+      "platform_type": "openai"
+    }
+  },
+  "mask": [
+    "$.expires_at"
+  ]
+}

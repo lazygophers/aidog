@@ -1,0 +1,11 @@
+{
+  "command": "plugin_market_install",
+  "args": {
+    "marketId": "nope",
+    "pluginId": "zhipu"
+  },
+  "expect": {
+    "status": 500,
+    "body": "market_not_found"
+  }
+}

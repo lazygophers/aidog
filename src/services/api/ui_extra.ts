@@ -1,5 +1,5 @@
 // ui_extra.ts — UI 态持久化 invoke 封装。
-// 对应 Rust `commands_platform::ui_extra::set_ui_extra`（读改写 platform/group extra JSON 单键）。
+// 对应后端 set_ui_extra 命令（读改写 platform/group extra JSON 单键）。
 // key 推荐 `_ui_` 前缀（与业务键 peak/breaker/...共存无副作用；导出时 strip）。
 
 import { invoke } from "../transport";
@@ -17,7 +17,7 @@ export type UiExtraKey =
 
 /** 写单键到 extra JSON（读改写，保留其余键）。
  *  - target="platform": 现支持；target="group": 待 s7 group 表加 extra 列后开放。
- *  - value 经 serde_json::Value 透传。 */
+ *  - value 按任意 JSON 透传。 */
 export function setUiExtra(
   target: UiExtraTarget,
   id: number,

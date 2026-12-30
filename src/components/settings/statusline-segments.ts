@@ -4,8 +4,8 @@
 // here; statusline-gen.ts keeps the pure generation functions and re-exports
 // every symbol below so consumers import paths stay unchanged.
 //
-// Pure data only — no React/Tauri imports — safe to load in a Node test harness.
-// Prefix defaults follow the UI language via i18n (same keys as Rust statusline.rs default_options).
+// Pure data only — no React/desktop imports — safe to load in a Node test harness.
+// Prefix defaults follow the UI language via i18n (same keys as the backend default options).
 
 import i18n from "../../locales";
 

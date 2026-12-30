@@ -1,0 +1,12 @@
+{
+  "command": "client_usage_session_detail",
+  "args": {
+    "clientCode": "claude_code",
+    "part": "x",
+    "sessionId": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "client_usage_session_detail: unknown part x"
+  }
+}

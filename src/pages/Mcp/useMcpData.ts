@@ -206,7 +206,7 @@ export function useMcpData() {
     setMessage(null);
     try {
       // base64 分享文本（YAML/JSON 经 toBase64Utf8 编码）→ 解码后交给 mcp_import_json。
-      // mcp_import_json 走 serde_json 解析；YAML 是 JSON 超集但非严格 JSON，故仅尝试 JSON.parse 兜底。
+      // mcp_import_json 按 JSON 解析；YAML 是 JSON 超集但非严格 JSON，故仅尝试 JSON.parse 兜底。
       let json = pasteText.trim();
       if (/^[A-Za-z0-9+/=\s]+$/.test(json) && json.length > 16) {
         try {

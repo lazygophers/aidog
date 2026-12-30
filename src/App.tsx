@@ -1,7 +1,8 @@
 import { useState, useEffect, useTransition, useRef, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "./services/transport";
-import { isTauri } from "./services/platform";
+import { isDesktop } from "./services/platform";
+import { desktopEmit } from "./services/desktop";
 import { PathPickerHost } from "./components/shared/PathPickerHost";
 import { ErrorBoundary } from "./components/shared/ErrorBoundary";
 import { Sidebar, type NavContext } from "./components/Sidebar";
@@ -49,7 +50,7 @@ import {
 } from "./services/api";
 import { invalidateDefaultsDoc } from "./domains/platforms/defaults";
 import { listenKernelUpdate } from "./services/updateEvent";
-import type { Update } from "@tauri-apps/plugin-updater";
+import type { Update } from "./services/updater";
 import { requestNavigation } from "./utils/navGuard";
 import { useCloseGuard } from "./utils/closeGuard";
 import { usePersistedNav } from "./utils/lastNav";
@@ -82,7 +83,7 @@ function App() {
       .catch(() => {});
   }, []);
 
-  // 注册表远程同步落库有变更（Rust emit "registry-updated"）→ 失效 defaults docPromise，
+  // 注册表远程同步落库有变更（后端 emit "registry-updated"）→ 失效 defaults docPromise，
   // 后续 getDefault* 调用重新走 RPC（消费点分散在表单默认值 / 模型候选列，不在此逐个刷新）。
   // 模型信息页自身的 snapshot 重拉由 ModelInfoTab 自己订阅同一事件。
   useEffect(() => onRegistryUpdated(() => { invalidateDefaultsDoc(); }), []);
@@ -116,15 +117,15 @@ function App() {
         if (entity === "skill") setActiveNav("skills");
       },
     );
-    // 每日检查更新由内核做（节流 / 开关都在 Rust），发现新版本 emit 事件，这里弹现有提示。
+    // 每日检查更新由内核做（节流 / 开关都在内核），发现新版本 emit 事件，这里弹现有提示。
     // 桌面壳独有：浏览器形态 `check()` 必抛错，不挂。
-    const updatePromise = isTauri()
+    const updatePromise = isDesktop()
       ? listenKernelUpdate((u) => setPendingUpdate(u))
       : Promise.resolve(() => {});
     // 两个监听都挂好后通知后端补发排队的链接 / 新版本（界面按需新建，创建到挂载之间的 emit 会丢）。
-    if (isTauri()) {
+    if (isDesktop()) {
       Promise.all([unlistenPromise, updatePromise])
-        .then(() => import("@tauri-apps/api/event").then((m) => m.emit("aidog-ui-ready")))
+        .then(() => desktopEmit("aidog-ui-ready"))
         .catch((e) => console.error(e));
     }
     return () => {

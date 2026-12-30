@@ -1,0 +1,10 @@
+{
+  "command": "sync_protocol_logo",
+  "args": {
+    "protocol": "no-such-protocol"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

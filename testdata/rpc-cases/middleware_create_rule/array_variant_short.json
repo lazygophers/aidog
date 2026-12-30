@@ -1,0 +1,17 @@
+{
+  "command": "middleware_create_rule",
+  "args": {
+    "input": [
+      "arr-rule2",
+      "",
+      [
+        "leaf",
+        "request_body"
+      ]
+    ]
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `input`: invalid length 2, expected struct ConditionLeaf with 5 elements"
+  }
+}

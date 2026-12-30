@@ -1,0 +1,100 @@
+[
+ {
+  "text": "",
+  "gpt-4o": 0,
+  "gpt-4": 0,
+  "glm-4.6": 0,
+  "qwen-max": 0
+ },
+ {
+  "text": "hello world",
+  "gpt-4o": 2,
+  "gpt-4": 2,
+  "glm-4.6": 2,
+  "qwen-max": 2
+ },
+ {
+  "text": "你好世界，今天天气怎么样？",
+  "gpt-4o": 8,
+  "gpt-4": 16,
+  "glm-4.6": 7,
+  "qwen-max": 7
+ },
+ {
+  "text": "こんにちは 안녕하세요 Привет مرحبا",
+  "gpt-4o": 7,
+  "gpt-4": 13,
+  "glm-4.6": 9,
+  "qwen-max": 10
+ },
+ {
+  "text": "func main() {\n\tfmt.Println(\"x <|endoftext|> y\")\n}\n",
+  "gpt-4o": 18,
+  "gpt-4": 17,
+  "glm-4.6": 13,
+  "qwen-max": 13
+ },
+ {
+  "text": "👨‍👩‍👧‍👦 emoji 🎉🎉",
+  "gpt-4o": 16,
+  "gpt-4": 25,
+  "glm-4.6": 22,
+  "qwen-max": 15
+ },
+ {
+  "text": "<|im_start|>system\nyou are<|im_end|>",
+  "gpt-4o": 16,
+  "gpt-4": 16,
+  "glm-4.6": 16,
+  "qwen-max": 6
+ },
+ {
+  "text": "   multiple   spaces\n\n\n\nnewlines  ",
+  "gpt-4o": 8,
+  "gpt-4": 8,
+  "glm-4.6": 8,
+  "qwen-max": 8
+ },
+ {
+  "text": "1234567890 3.14159 https://example.com/a?b=c&d=e",
+  "gpt-4o": 20,
+  "gpt-4": 20,
+  "glm-4.6": 22,
+  "qwen-max": 29
+ },
+ {
+  "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "gpt-4o": 375,
+  "gpt-4": 375,
+  "glm-4.6": 375,
+  "qwen-max": 375
+ },
+ {
+  "text": "中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中",
+  "gpt-4o": 1500,
+  "gpt-4": 1500,
+  "glm-4.6": 1500,
+  "qwen-max": 1500
+ },
+ {
+  "text": "é é é ﬁ",
+  "gpt-4o": 5,
+  "gpt-4": 6,
+  "glm-4.6": 6,
+  "qwen-max": 5
+ },
+ {
+  "text": "I'm you're they've WE'LL",
+  "gpt-4o": 6,
+  "gpt-4": 9,
+  "glm-4.6": 9,
+  "qwen-max": 9
+ },
+ {
+  "text": "use serde::{Deserialize, Serialize};\n\n/// 统一内部消息格式（基于 Anthropic Messages API 扩展）\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct ChatRequest {\n    pub model: String,\n    pub messages: Vec<Message>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub system: Option<SystemContent>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub max_tokens: Option<u32>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub temperature: Option<f32>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub top_p: Option<f32>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub stream: Option<bool>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub tools: Option<Vec<Tool>>,\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub tool_choice: Option<ToolChoice>,\n    /// 思考预算 tokens（Anthropic thinking.budget_tokens / Gemini thinkingBudget /\n    /// OpenAI reasoning_effort 三家的统一映射；None = 未开启思考）\n    #[serde(skip_serializing_if = \"Option::is_none\")]\n    pub thinking_budget: Option<u32>,\n    /// 思考档位（与 `thinking_budget` 并存：预算是数字，档位是三态 + effort 名）\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub thinking_mode: Option<ThinkingMode>,\n    /// 额外参数（协议特有字段透传）\n    #[serde(flatten)]\n    pub extra: Option<serde_json::Value>,\n}\n\n/// 思考档位的中立表示：原值透传，不在入站做换算（换算表由出站映射统一持有）。\n///\n/// - `kind`：Anthropic `thinking.type` 三态原值（`enabled` / `disabled` / `adaptive`）\n/// - `effort`：档位名原值（Anthropic `output_config.effort` / OpenAI `reasoning_effort` /\n///   Responses `reasoning.effort`）\n///\n/// 两者可并存：Claude Code 2.x 会同时发 `thinking.type=adaptive` 与 `output_config.effort=high`。\n#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]\npub struct ThinkingMode {\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub kind: Option<String>,\n    #[serde(default, skip_serializing_if = \"Option::is_none\")]\n    pub effort: Option<String>,\n}\n\nimpl ThinkingMode {\n    /// 两个档位来源都为空时视作「没有档位信息」，避免出站写出空对象。\n    pub fn is_empty(&self) -> bool {\n        self.kind.is_none() && self.effort.is_none()\n    }\n\n    /// 由两个可选来源构造；都为空返回 None。入站解析的统一入口。\n    pub fn from_parts(kind: Option<String>, effort: Option<String>) -> Option<Self> {\n        let m = ThinkingMode { kind, effort };\n        (!m.is_empty()).then_some(m)\n    }\n}\n\n/// System content: can be a plain string or array of content blocks\n#[derive(Debug, Clone, Serialize, Deserialize)]\n#[serde(untagged)]\npub enum SystemContent {\n    Text(String),\n    Blocks(Vec<serde_json::Value>),\n}\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct Message {\n    pub role: Role,\n    pub content: MessageContent,\n}\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\n#[serde(rename_all = \"lowercase\")]\npub enum Role {\n    User,\n    Assistant,\n    System,\n    Tool,\n}\n\n/// 消息内容：文本或多内容块\n#[derive(Debug, Clone, Serialize, Deserialize)]\n#[serde(untagged)]\npub enum MessageContent {\n    Text(String),\n    Blocks(Vec<ContentBlock>),\n}\n\nimpl MessageContent {\n    /// 纯文本视图：Text 原样；Blocks 拼接全部 Text block（其他类型跳过）。\n    /// adapter 各协议序列化的「取文本」统一出口。\n    pub fn as_text(&self) -> String {\n        match self {\n            MessageContent::Text(s) => s.clone(),\n            MessageContent::Blocks(blocks) => blocks\n                .iter()\n                .filter_map(|b| match b {\n                    ContentBlock::Text { text, .. } => Some(text.as_str()),\n                    _ => None,\n                })\n                .collect::<Vec<_>>()\n                .join(\"\"),\n        }\n    }\n\n    /// block 列表视图：Text 折叠为单 Text block。\n    pub fn blocks(&self) -> Vec<ContentBlock> {\n        match self {\n            MessageContent::Text(s) => vec![ContentBlock::Text {\n                text: s.clone(),\n                extra: None,\n            }],\n            MessageContent::Blocks(blocks) => blocks.clone(),\n        }\n    }\n\n    /// 追加 block：Text 自动升级为 Blocks。adapter 组装多 block 消息的统一入口。\n    pub fn push_block(&mut self, block: ContentBlock) {\n        match self {\n            MessageCon",
+  "gpt-4o": 1110,
+  "gpt-4": 1177,
+  "glm-4.6": 1107,
+  "qwen-max": 1127
+ }
+]

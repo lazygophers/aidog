@@ -15,13 +15,13 @@ export const FORWARD_API: StaticEndpoint[] = [
   { id: "models", method: "GET", path: "/v1/models" },
 ];
 
-/** Rust 类型 → 占位值（仅用于 curl 示例的请求体）。 */
+/** 参数类型串 → 占位值（仅用于 curl 示例的请求体）。 */
 function placeholder(type: string): unknown {
-  if (type.startsWith("Option<")) return null;
-  if (type.startsWith("Vec<")) return [];
-  if (type === "bool") return false;
-  if (/^[iuf]\d+$|^[iu]size$/.test(type)) return 0;
-  if (type === "String" || type === "&str") return "";
+  if (type.endsWith(" | null")) return null;
+  if (type.endsWith("[]")) return [];
+  if (type === "boolean") return false;
+  if (type === "number") return 0;
+  if (type === "string") return "";
   return {};
 }
 

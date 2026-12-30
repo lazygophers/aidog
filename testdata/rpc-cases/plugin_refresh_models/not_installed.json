@@ -1,0 +1,14 @@
+{
+  "command": "plugin_refresh_models",
+  "args": {
+    "platformCode": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": {
+      "code": 0,
+      "kind": "NotFound",
+      "message": "plugin platform not installed: nope"
+    }
+  }
+}

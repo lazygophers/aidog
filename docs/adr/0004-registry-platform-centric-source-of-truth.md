@@ -13,7 +13,7 @@ per-(模型, 平台) 属性。
 
 ## 决策
 
-1. **新真值源** `src-tauri/defaults/registry/`，**以平台为基准拆分**：
+1. **新真值源** `defaults/registry/`，**以平台为基准拆分**：
    - `registry/index.json`：列出全部平台（名称、code、platform 文件与模型文件位置）
    - `registry/platforms/<code>/platform.json`：该平台（协议）的 endpoints / models / model_list /
      peak（由 platform-presets.json 拆分收编，一协议一文件；决策时键名 `peak_hours`，2026-08-29 全链路更名 `peak`）

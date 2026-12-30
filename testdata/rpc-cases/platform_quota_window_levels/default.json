@@ -1,0 +1,10 @@
+{
+  "command": "platform_quota_window_levels",
+  "args": {
+    "platformId": 1
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

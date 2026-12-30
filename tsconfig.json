@@ -17,7 +17,7 @@
     /* Path aliases */
     "paths": {
       "@/*": ["./src/*"],
-      "@aidog-i18n/*": ["./src-tauri/crates/aidog_i18n/*"]
+      "@aidog-i18n/*": ["./*"]
     },
 
     /* Linting */
@@ -26,7 +26,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "src-tauri/crates/aidog_i18n/locales/*.json"],
+  "include": ["src", "locales/*.json"],
   "exclude": [
     "src/**/*.test.ts",
     "src/**/*.test.tsx",

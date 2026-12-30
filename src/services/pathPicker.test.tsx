@@ -9,22 +9,23 @@ import userEvent from "@testing-library/user-event";
 import { PathPickerHost } from "../components/shared/PathPickerHost";
 import { pickPath, registerPathPickerHost } from "./pathPicker";
 
-// transport：默认非 Tauri（浏览器形态）。invoke 只会被 fs_autocomplete 用到。
-const isTauri = vi.hoisted(() => vi.fn(() => false));
+// transport：默认非桌面（浏览器形态）。invoke 只会被 fs_autocomplete 用到。
+const isDesktop = vi.hoisted(() => vi.fn(() => false));
 const invoke = vi.hoisted(() => vi.fn());
-vi.mock("./transport", () => ({ isTauri, invoke }));
+vi.mock("./transport", () => ({ isDesktop, invoke }));
 
 // 原生对话框：桌面分支用，浏览器分支必须一次都不调。
-const tauriOpen = vi.hoisted(() => vi.fn());
-const tauriSave = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: tauriOpen, save: tauriSave }));
+const dialogOpen = vi.hoisted(() => vi.fn());
+const dialogSave = vi.hoisted(() => vi.fn());
+import { mockDesktop } from "../test/desktopMock";
 
 beforeEach(() => {
-  isTauri.mockReturnValue(false);
+  isDesktop.mockReturnValue(false);
   invoke.mockReset();
   invoke.mockResolvedValue([]);
-  tauriOpen.mockReset();
-  tauriSave.mockReset();
+  dialogOpen.mockReset();
+  dialogSave.mockReset();
+  mockDesktop((cmd, args) => (cmd === "desktop_dialog_save" ? dialogSave(args) : dialogOpen(args)));
 });
 afterEach(() => registerPathPickerHost(null));
 
@@ -39,8 +40,8 @@ describe("浏览器形态", () => {
     await user.click(screen.getByRole("button", { name: "action.confirm" }));
 
     await expect(promise).resolves.toBe("/tmp/x");
-    expect(tauriOpen).not.toHaveBeenCalled();
-    expect(tauriSave).not.toHaveBeenCalled();
+    expect(dialogOpen).not.toHaveBeenCalled();
+    expect(dialogSave).not.toHaveBeenCalled();
   });
 
   it("取消 resolve null（不是抛错，调用方按「用户取消」处理）", async () => {
@@ -85,24 +86,24 @@ describe("浏览器形态", () => {
 
 describe("桌面形态", () => {
   it("走原生 open 对话框，不渲染弹窗", async () => {
-    isTauri.mockReturnValue(true);
-    tauriOpen.mockResolvedValue("/picked/dir");
+    isDesktop.mockReturnValue(true);
+    dialogOpen.mockResolvedValue("/picked/dir");
     render(<PathPickerHost />);
 
     await expect(pickPath({ directory: true, title: "t" })).resolves.toBe("/picked/dir");
-    expect(tauriOpen).toHaveBeenCalledWith(
+    expect(dialogOpen).toHaveBeenCalledWith(
       expect.objectContaining({ directory: true, multiple: false, title: "t" }),
     );
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("save:true 走原生保存对话框；用户取消（null）归一成 null", async () => {
-    isTauri.mockReturnValue(true);
-    tauriSave.mockResolvedValue(null);
+    isDesktop.mockReturnValue(true);
+    dialogSave.mockResolvedValue(null);
     render(<PathPickerHost />);
 
     await expect(pickPath({ save: true, defaultPath: "a.aidogx" })).resolves.toBeNull();
-    expect(tauriSave).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "a.aidogx" }));
-    expect(tauriOpen).not.toHaveBeenCalled();
+    expect(dialogSave).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "a.aidogx" }));
+    expect(dialogOpen).not.toHaveBeenCalled();
   });
 });

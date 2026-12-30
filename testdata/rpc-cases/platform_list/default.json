@@ -1,0 +1,179 @@
+{
+  "command": "platform_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "api_key": "***",
+        "auto_disable_strikes": 0,
+        "auto_disabled_until": 0,
+        "available_models": [],
+        "balance_level": "neutral",
+        "base_url": "http://127.0.0.1:18971/v1",
+        "coding_window_cost": 0,
+        "created_at": 1797920796862,
+        "deleted_at": 0,
+        "enabled": true,
+        "endpoints": [
+          {
+            "base_url": "http://127.0.0.1:18971/v1",
+            "client_type": "default",
+            "coding_plan": false,
+            "protocol": "openai"
+          }
+        ],
+        "est_balance_remaining": 0,
+        "est_coding_plan": "",
+        "estimate_count": 0,
+        "expires_at": 0,
+        "extra": "",
+        "id": 1,
+        "last_error": "",
+        "last_error_at": 0,
+        "last_real_query_at": 0,
+        "manual_budgets": [],
+        "models": {
+          "default": [
+            "mock-gpt"
+          ],
+          "haiku": [
+            "mock-gpt"
+          ],
+          "opus": [
+            "mock-gpt"
+          ],
+          "sonnet": [
+            "mock-gpt"
+          ]
+        },
+        "name": "fx-openai",
+        "platform_type": "openai",
+        "quota_script": "",
+        "quota_source": "manual",
+        "rate_limit": "",
+        "show_in_tray": false,
+        "sort_order": 0,
+        "status": "enabled",
+        "tray_display": "balance",
+        "updated_at": 1797920796862
+      },
+      {
+        "api_key": "***",
+        "auto_disable_strikes": 0,
+        "auto_disabled_until": 0,
+        "available_models": [],
+        "balance_level": "neutral",
+        "base_url": "http://127.0.0.1:18971",
+        "coding_window_cost": 0,
+        "created_at": 1797920796863,
+        "deleted_at": 0,
+        "enabled": true,
+        "endpoints": [
+          {
+            "base_url": "http://127.0.0.1:18971",
+            "client_type": "default",
+            "coding_plan": false,
+            "protocol": "anthropic"
+          }
+        ],
+        "est_balance_remaining": 0,
+        "est_coding_plan": "",
+        "estimate_count": 0,
+        "expires_at": 0,
+        "extra": "",
+        "id": 2,
+        "last_error": "",
+        "last_error_at": 0,
+        "last_real_query_at": 0,
+        "manual_budgets": [],
+        "models": {
+          "default": [
+            "mock-claude"
+          ],
+          "haiku": [
+            "mock-claude"
+          ],
+          "opus": [
+            "mock-claude"
+          ],
+          "sonnet": [
+            "mock-claude"
+          ]
+        },
+        "name": "fx-anthropic",
+        "platform_type": "anthropic",
+        "quota_script": "",
+        "quota_source": "manual",
+        "rate_limit": "",
+        "show_in_tray": false,
+        "sort_order": 0,
+        "status": "enabled",
+        "tray_display": "balance",
+        "updated_at": 1797920796863
+      },
+      {
+        "api_key": "***",
+        "auto_disable_strikes": 0,
+        "auto_disabled_until": 0,
+        "available_models": [],
+        "balance_level": "neutral",
+        "base_url": "http://127.0.0.1:18971/v1",
+        "coding_window_cost": 0,
+        "created_at": 1797920796864,
+        "deleted_at": 0,
+        "enabled": true,
+        "endpoints": [
+          {
+            "base_url": "http://127.0.0.1:18971/v1",
+            "client_type": "default",
+            "coding_plan": false,
+            "protocol": "openai"
+          }
+        ],
+        "est_balance_remaining": 0,
+        "est_coding_plan": "",
+        "estimate_count": 0,
+        "expires_at": 0,
+        "extra": "",
+        "id": 3,
+        "last_error": "",
+        "last_error_at": 0,
+        "last_real_query_at": 0,
+        "manual_budgets": [],
+        "models": {
+          "default": [
+            "mock-gpt-b"
+          ],
+          "haiku": [
+            "mock-gpt-b"
+          ],
+          "opus": [
+            "mock-gpt-b"
+          ],
+          "sonnet": [
+            "mock-gpt-b"
+          ]
+        },
+        "name": "fx-openai-backup",
+        "platform_type": "openai",
+        "quota_script": "",
+        "quota_source": "manual",
+        "rate_limit": "",
+        "show_in_tray": false,
+        "sort_order": 0,
+        "status": "enabled",
+        "tray_display": "balance",
+        "updated_at": 1797920796864
+      }
+    ]
+  },
+  "mask": [
+    "$[*].created_at",
+    "$[*].deleted_at",
+    "$[*].expires_at",
+    "$[*].last_error_at",
+    "$[*].last_real_query_at",
+    "$[*].updated_at"
+  ]
+}

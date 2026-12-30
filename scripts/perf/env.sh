@@ -6,7 +6,7 @@ ISO="/tmp/aidog-perf-$PERF_ID"          # 隔离 HOME；数据在 $ISO/.aidog
 PROXY_PORT="${PROXY_PORT:-19890}"       # 代理端口（禁 9890）
 MGMT_PORT="${MGMT_PORT:-19891}"         # 已无监听（ADR 0010：/api/rpc 挂代理端口），仅兼容旧调用
 MOCK_PORT="${MOCK_PORT:-18901}"         # 假上游端口
-KERNEL_BIN="${KERNEL_BIN:-$REPO/src-tauri/target/release/aidog-kernel}"
+KERNEL_BIN="${KERNEL_BIN:-$REPO/.tmp/go-bin/aidog-kernel}"
 BODIES="${BODIES:-$HARNESS_DIR/results/bodies}"
 if [ "$PROXY_PORT" = 9890 ] || [ "$MGMT_PORT" = 9890 ] || [ "$MOCK_PORT" = 9890 ]; then
   echo "refuse: port 9890 belongs to the user's live AiDog" >&2; exit 1

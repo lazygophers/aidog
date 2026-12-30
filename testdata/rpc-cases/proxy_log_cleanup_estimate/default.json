@@ -1,0 +1,15 @@
+{
+  "command": "proxy_log_cleanup_estimate",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "db_size_bytes": 557056,
+      "overdue_body_bytes": 0,
+      "overdue_rows": 0
+    }
+  },
+  "mask": [
+    "$.db_size_bytes"
+  ]
+}

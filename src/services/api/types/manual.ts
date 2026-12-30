@@ -1,22 +1,18 @@
-// types/manual.ts — c1b (ts-rs codegen) 手写类型收敛文件。
+// types/manual.ts — 手写类型收敛文件。
 //
-// 本文件收纳「不该 / 不能由 ts-rs 从 Rust struct 派生」的类型，按理由分 6 节：
-//   1. 手写 enum（Protocol 的 Rust↔TS 词表由同步门禁校验）
-//   2. camelCase DTO（跨层 snake_case 硬约束下唯一例外，Rust 侧本就 #[serde(rename_all = "camelCase")]）
-//   3. 非 aidog_core::gateway::models crate（commands_* / aidog_core 其他子模块，本 subtask 授权编辑范围仅
-//      gateway/models/**，越界不碰；多为 commands_platform/commands_system/commands_cli_env）
-//   4. 前端派生 / 无 Rust 同名结构（字面量联合类型细化、或数据本就来自 serde_json::Value 内嵌子对象，
-//      Rust 侧无强类型 struct 承载，只能手写）
-//   5. aidog_core::gateway::models 内已知 drift / 不兼容豁免（ProxyLogDetail↔ProxyLog 字段差，
-//      ts-rs 生成不出对应形状）
-//   6. 其余待核实（尚无法 100% 确认 Rust 侧真实来源，暂手写占位）
+// 本文件收纳「不由 tools/tsgen 从后端结构体生成」的类型，按理由分 6 节：
+//   1. 手写 enum（Protocol 的 Go↔TS 词表由同步门禁校验）
+//   2. camelCase DTO（跨层 snake_case 硬约束下唯一例外，后端本就以 camelCase 序列化）
+//   3. 后端其他包的类型
+//   4. 前端派生 / 无后端同名结构（字面量联合类型细化、或数据本就来自内嵌 JSON 子对象，只能手写）
+//   5. 已知 drift / 不兼容豁免（ProxyLogDetail↔ProxyLog 字段差）
+//   6. 其余待核实（尚无法 100% 确认后端真实来源，暂手写占位）
 //
-// generated/ 下由 ts-rs `cargo test -p aidog_core` 产出的类型不放这里，见 generated/index.ts。
-// 迁移完成：part1~5.ts + check-types.mjs 已删，Rust 侧 gateway/models/** 为唯一真值源。
+// generated/ 下由 `go run ./tools/tsgen -write` 产出的类型不放这里，见 generated/index.ts。
 
 // ─── 1. 手写 enum（Protocol / RoutingMode / PlatformStatus）──────────────
-// Protocol 与 aidog_db 的 Rust 枚举双写，由 scripts/check-protocol-sync.mjs 校验双向一致。
-// RoutingMode / PlatformStatus 仍需手工保持与 Rust 同步。
+// Protocol 与 Go 词表双写，由 scripts/check-protocol-sync.mjs 校验双向一致。
+// RoutingMode / PlatformStatus 仍需手工保持与后端同步。
 
 export type Protocol =
   // ── AI 请求协议（endpoint 协议）──
@@ -40,12 +36,12 @@ export type Protocol =
   | "newapi"
   // ── 自定义透传（用户配 base_url + apikey header，其余原样转发）──
   | "passthrough"
-  // ── Devin（Cognition）：特殊平台，接入走 handler.rs 平台分支不经 wire 协议层，preset 无标准 endpoint ──
+  // ── Devin（Cognition）：特殊平台，接入走后端平台分支不经 wire 协议层，preset 无标准 endpoint ──
   | "devin"
   // ── 测试 ──
   | "mock"
-  // ── 未知协议（票 architecture-deepening 06）：DB platform_type 枚举外值的显式标记（Rust
-  //    Protocol::Unknown 对称）；正常写入路径不产生，仅读 DB 脏行 / 降级读新数据时出现，
+  // ── 未知协议（票 architecture-deepening 06）：DB platform_type 枚举外值的显式标记（与后端
+  //    未知协议对称）；正常写入路径不产生，仅读 DB 脏行 / 降级读新数据时出现，
   //    不参与路由、不计价，UI 显示「未知协议」──
   | "unknown";
 
@@ -78,7 +74,7 @@ export interface PlatformErrorStatus {
 }
 
 // ─── 2. camelCase DTO（跨层 snake_case 硬约束下的唯一例外）──────────────
-// 以下均对应 Rust `#[serde(rename_all = "camelCase")]` 结构（mcp.rs / cc-switch 导入 / codex 解析），禁加 #[derive(TS)]（会与 snake_case 契约冲突），维持手写。
+// 以下均对应后端 camelCase 结构（MCP / cc-switch 导入 / codex 解析），禁由生成器导出（会与 snake_case 契约冲突），维持手写。
 
 export type McpAgentSlug = "claude-code" | "codex" | "gemini-cli" | "opencode" | "jetbrains";
 
@@ -87,7 +83,7 @@ export type McpTransport = "stdio" | "http" | "sse";
 
 /**
  * DB 中 MCP server（列表用）。env/headers 已脱敏（敏感值 → "***"）。
- * 后端 McpServerInfo serde camelCase。
+ * 后端 McpServerInfo camelCase。
  */
 export interface McpServerInfo {
   id: number;
@@ -230,16 +226,7 @@ export interface Sub2ApiReadResult {
   accounts: Sub2ApiAccount[];
 }
 
-// ─── 3. 非 aidog_core::gateway::models crate（越界不碰）────────────────
-// 以下 Rust 定义已核实位置，均不在本 subtask 授权编辑范围（gateway/models/**）内：
-// SharePlatform/FetchModelsError → commands_platform；AboutInfo → commands_system；
-// CliInstallation/CliToolStatus/CliConflict → commands_cli_env；
-// CodingToolsSettings → commands_ai_tools；ProxySettings/TodayStats/TodayPlatformStat/
-// AppLogSettings/MockConfig/BackupSettings/BackupResult/QuotaTier/BalanceInfo/
-// CodingPlanInfo/PlatformQuota → aidog_core 内但在 gateway/models 之外
-// （shared.rs / gateway/db/stats_today.rs / logging.rs / gateway/adapter/mock/config.rs /
-// gateway/backup/mod.rs / gateway/quota/http.rs）。
-// Skills/MCP 子系统（SkillInfo 等）→ commands_ai_tools，同样越界，一并归此节手写维护。
+// ─── 3. 后端其他包的类型 ────────────────
 
 export interface SharePlatform {
   aidog_platform_share: number;
@@ -252,7 +239,7 @@ export interface SharePlatform {
   available_models: string[];
   endpoints: import("./generated/PlatformEndpoint").PlatformEndpoint[];
   manual_budgets: import("./generated/ManualBudget").ManualBudget[];
-  /** 毫秒 unix 时间戳，0 = 永不过期；Rust 侧零值跳过序列化，旧分享串无此字段。 */
+  /** 毫秒 unix 时间戳，0 = 永不过期；后端零值跳过序列化，旧分享串无此字段。 */
   expires_at?: number;
 }
 
@@ -269,7 +256,6 @@ export interface FetchModelsError {
 
 export interface AboutInfo {
   app_version: string;
-  tauri_version: string;
   os: string;
   arch: string;
   family: string;
@@ -291,7 +277,7 @@ export interface CliInstallation {
   is_path_default: boolean;
 }
 
-/** aidog 管理安装/升级的 CLI 客户端。与 Rust `cli_env::TOOLS` 一一对应。 */
+/** aidog 管理安装/升级的 CLI 客户端。与后端 CLI 工具清单一一对应。 */
 export type CliTool = "claude" | "codex" | "pi";
 
 /** 工具状态（claude / codex / pi）。 */
@@ -319,7 +305,7 @@ export interface CliConflict {
   suggestion: string;
 }
 
-/** 票 07：单 agent 更新状态（版本对照 + 可否自动更新）。对应 aidog_core::cli_env::AgentUpdateStatus。 */
+/** 票 07：单 agent 更新状态（版本对照 + 可否自动更新）。对应后端 AgentUpdateStatus。 */
 export interface AgentUpdateStatus {
   tool: string;
   installed: boolean;
@@ -336,7 +322,7 @@ export interface AgentUpdateStatus {
   manual_hint?: string | null;
 }
 
-/** 票 07：单 agent 更新执行结果（前后版本回显）。对应 aidog_core::cli_env::AgentUpdateResult。 */
+/** 票 07：单 agent 更新执行结果（前后版本回显）。对应后端 AgentUpdateResult。 */
 export interface AgentUpdateResult {
   tool: string;
   source: string;
@@ -351,7 +337,7 @@ export interface CodingToolsSettings {
   skip_claude_onboarding: boolean;
 }
 
-/** 应用日志设置（对应 aidog_core::logging::AppLogSettings，logging.rs 在 gateway/models 之外）。 */
+/** 应用日志设置（对应后端 AppLogSettings）。 */
 export interface AppLogSettings {
   file_enabled: boolean;
   level: string;
@@ -415,7 +401,7 @@ export interface PlatformQuota {
 
 export type SkillAgent = "claude" | "codex" | "gemini-cli" | "opencode";
 
-/** `skills_check_updates` 返回（Rust `SkillsUpdateCheck`，snake_case）。 */
+/** `skills_check_updates` 返回（后端 `SkillsUpdateCheck`，snake_case）。 */
 export interface SkillsUpdateCheck {
   /** `npx skills check` 退出码为 0。 */
   ok: boolean;
@@ -429,14 +415,14 @@ export interface SkillsUpdateCheck {
   error: string;
 }
 
-/** `mcp_sync_status` 的一条偏差（Rust `McpDrift`）。 */
+/** `mcp_sync_status` 的一条偏差（后端 `McpDrift`）。 */
 export interface McpDrift {
   name: string;
   agent: McpAgentSlug;
   reason: "missing" | "modified";
 }
 
-/** `mcp_sync_status` 返回（Rust `McpSyncStatus`，camelCase）。 */
+/** `mcp_sync_status` 返回（后端 `McpSyncStatus`，camelCase）。 */
 export interface McpSyncStatus {
   /** 无偏差 = true。 */
   ok: boolean;
@@ -446,7 +432,7 @@ export interface McpSyncStatus {
 }
 
 /**
- * 安装 scope（Rust 端 #[serde(tag = "kind")] 内部 tag 枚举）。
+ * 安装 scope（以 kind 字段作内部 tag 的联合）。
  * - global：用户级全局（npx skills add -g）。
  * - project：项目级，path 为项目根目录。
  */
@@ -525,7 +511,7 @@ export interface SkillFileContent {
  * SWR list 缓存返回（后端 `skills_list_installed` / `skills_list_refresh`）。
  * - items：缓存/最新 skill 列表。
  * - stale：true = 无缓存命中（冷启动），前端应显加载态并强制 refresh。
- * - load_failed：true = list_refresh 中 npx 失败 / HOME 缺失，缓存未被更新（保留旧 items），
+ * - load_failed：true = 后台刷新列表时 npx 失败 / HOME 缺失，缓存未被更新（保留旧 items），
  *   前端应显「加载失败，显示上次缓存」提示（旧后端未返此字段，默认 false 兼容）。
  */
 export interface CachedSkills {
@@ -534,10 +520,10 @@ export interface CachedSkills {
   load_failed?: boolean;
 }
 
-// ─── 4. 前端派生 / 无 Rust 同名结构 ─────────────────────────────────────
-// 字面量联合细化（PopoverItemType 等）、或数据来自 serde_json::Value 内嵌子对象
+// ─── 4. 前端派生 / 无后端同名结构 ─────────────────────────────────────
+// 字面量联合细化（PopoverItemType 等）、或数据来自内嵌 JSON 子对象
 // （platform.extra 的 mock/newapi/devin 子配置、manual_budget 的 kind/unit 字段），
-// Rust 侧无强类型 struct/enum 承载，grep 全 crate 未命中同名定义，只能手写。
+// 后端无强类型结构/枚举承载，只能手写。
 
 export type ClientType = string;
 
@@ -623,7 +609,7 @@ export interface ProxySettings {
 }
 
 /**
- * 管理接口设置（Rust `aidog_core::kernel_settings::KernelSettings`，ADR 0010）。
+ * 管理接口设置（后端 `KernelSettings`，ADR 0010）。
  *
  * 管理接口挂在代理端口上，只接受本机连接（与上面 `ProxySettings.bind_lan` 无关）。
  * `api_enabled` 缺省开；`auth_token` 为空 = 不校验。
@@ -634,7 +620,7 @@ export interface KernelSettings {
 }
 
 /**
- * proxy_start 失败时 invoke() 的 reject 值（Rust `ProxyStartError`，proxy_cmd/proxy.rs）。
+ * proxy_start 失败时 invoke() 的 reject 值（后端 `ProxyStartError`）。
  * `kind` 区分「端口占用」与「其他绑定失败」；`message` 是英文调试信息，禁直接展示给用户
  * （用户可见文案走 i18n，按 kind + port 拼模板，见 proxy-port-no-drift/design.md）。
  */
@@ -689,9 +675,9 @@ export type PopoverTrendWindow = "today" | "7d" | "30d";
 export type PopoverItemSize = "s" | "m" | "l";
 
 /** Popover 浮窗单个展示项（预定义指标集内组合）。
- * 跨层字段名与 Rust serde（PopoverItem，无 rename）保持 snake_case 一致；
- * 注：Rust 端 item_type/scope/time_window/size 字段类型均为 String（非强类型 enum），
- * ts-rs 生成版会退化为 string，本手写版保留字面量联合供前端使用，两者字段名一致、类型细化不同。 */
+ * 跨层字段名与后端 PopoverItem 保持 snake_case 一致；
+ * 注：后端 item_type/scope/time_window/size 字段类型均为字符串（非强类型 enum），
+ * 生成版会退化为 string，本手写版保留字面量联合供前端使用，两者字段名一致、类型细化不同。 */
 export interface PopoverItem {
   /** 稳定 id（前端生成，拖拽 key 用）。 */
   id: string;
@@ -747,9 +733,9 @@ export interface NotifyDispatchResult {
   inbox_id: number | null;
 }
 
-// ─── 5. aidog_core::gateway::models 内已知 drift / 不兼容豁免 ──────────
-// 在授权编辑范围内，但故意不加 #[derive(TS)]：
-// - ProxyLogDetail：Rust 侧同义结构名为 `ProxyLog`（proxy_log.rs）。历史曾比 TS 版多
+// ─── 5. 已知 drift / 不兼容豁免 ──────────
+// 故意不由生成器导出：
+// - ProxyLogDetail：后端同义结构名为 `ProxyLog`。历史曾比 TS 版多
 //   blocked_by/blocked_reason 两字段；rate-limit-aware 票 04 起已补齐进 TS。
 
 export interface ProxyLogDetail {
@@ -805,7 +791,7 @@ export interface ProxyLogDetail {
   prompt_id: string;
   /** `x-claude-code-session-id`；空串 = 无。 */
   session_id: string;
-  /** 会话归组键（`derive_session_key` 派生：anthropic metadata.user_id 的 session UUID / openai 系 session_id / header x-session-id）；空串 = 无。 */
+  /** 会话归组键（后端派生：anthropic metadata.user_id 的 session UUID / openai 系 session_id / header x-session-id）；空串 = 无。 */
   session_key: string;
   /** `x-claude-code-agent-id`（子代理）；空串 = 无。 */
   agent_id: string;
@@ -822,7 +808,7 @@ export interface ProxyLogDetail {
   deleted_at: number;
 }
 
-// ─── 6. 待核实（import/export 子系统，尚未定位 Rust 侧确切来源，占位手写）──
+// ─── 6. 待核实（import/export 子系统，尚未定位后端确切来源，占位手写）──
 
 export type ImportExportScope =
   | "platform"
@@ -888,7 +874,7 @@ export interface ImportReport {
   errors: string[];
 }
 
-// ─── 显示币种（Rust: aidog_db::currency::DisplayCurrency / CurrencyRow，字段逐字对齐 serde）───
+// ─── 显示币种（后端 DisplayCurrency / CurrencyRow，字段逐字对齐 JSON）───
 export interface CurrencyRow {
   code: string;
   symbol: string;

@@ -1,8 +1,9 @@
 [tools]
-node = "22"
+go = "1.27"
+node = "24"
 yarn = "latest"
-rust = "latest"
 python = "latest"
-cmake = "latest"
-make = "4.4.1"
+make = "latest"
 clang = "23.1.6"
+
+"go:github.com/egoist/mygo/cmd/mygo" = "latest"

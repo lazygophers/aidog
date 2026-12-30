@@ -11,8 +11,8 @@
   },
   {
     "type": "file",
-    "name": "tauri-commands",
-    "label": "Tauri Command 使用方式"
+    "name": "management-commands",
+    "label": "管理命令使用方式"
   },
   {
     "type": "file",

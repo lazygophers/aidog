@@ -1,0 +1,12 @@
+{
+  "command": "app_log_settings_set",
+  "args": {
+    "settings": {
+      "level": "debug"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

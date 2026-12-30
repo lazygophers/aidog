@@ -1,0 +1,290 @@
+{
+  "command": "get_client_vocab",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      {
+        "code": "claude_code",
+        "matchable": true,
+        "nameKey": "flow.client.claude_code",
+        "variants": [
+          {
+            "code": "claude_code_vscode",
+            "nameKey": "flow.client.claude_code_vscode"
+          },
+          {
+            "code": "claude_code_sdk_ts",
+            "nameKey": "flow.client.claude_code_sdk_ts"
+          },
+          {
+            "code": "claude_code_sdk_py",
+            "nameKey": "flow.client.claude_code_sdk_py"
+          },
+          {
+            "code": "claude_code_sdk_cli",
+            "nameKey": "flow.client.claude_code_sdk_cli"
+          },
+          {
+            "code": "claude_code_gh_action",
+            "nameKey": "flow.client.claude_code_gh_action"
+          },
+          {
+            "code": "claude_code_desktop",
+            "nameKey": "flow.client.claude_code_desktop"
+          },
+          {
+            "code": "claude_code_mcp",
+            "nameKey": "flow.client.claude_code_mcp"
+          },
+          {
+            "code": "claude_code_local_agent",
+            "nameKey": "flow.client.claude_code_local_agent"
+          }
+        ]
+      },
+      {
+        "code": "pi",
+        "matchable": false,
+        "nameKey": "flow.client.pi",
+        "variants": [
+          {
+            "code": "pi_cli",
+            "nameKey": "flow.client.pi_cli"
+          }
+        ]
+      },
+      {
+        "code": "kilo_code",
+        "matchable": true,
+        "nameKey": "flow.client.kilo_code",
+        "variants": []
+      },
+      {
+        "code": "opencode",
+        "matchable": true,
+        "nameKey": "flow.client.opencode",
+        "variants": []
+      },
+      {
+        "code": "qwen_code",
+        "matchable": true,
+        "nameKey": "flow.client.qwen_code",
+        "variants": []
+      },
+      {
+        "code": "roo_code",
+        "matchable": true,
+        "nameKey": "flow.client.roo_code",
+        "variants": []
+      },
+      {
+        "code": "cline",
+        "matchable": true,
+        "nameKey": "flow.client.cline",
+        "variants": []
+      },
+      {
+        "code": "factory_droid",
+        "matchable": true,
+        "nameKey": "flow.client.factory_droid",
+        "variants": []
+      },
+      {
+        "code": "amp",
+        "matchable": true,
+        "nameKey": "flow.client.amp",
+        "variants": []
+      },
+      {
+        "code": "crush",
+        "matchable": true,
+        "nameKey": "flow.client.crush",
+        "variants": []
+      },
+      {
+        "code": "continue",
+        "matchable": true,
+        "nameKey": "flow.client.continue",
+        "variants": []
+      },
+      {
+        "code": "zed",
+        "matchable": true,
+        "nameKey": "flow.client.zed",
+        "variants": []
+      },
+      {
+        "code": "copilot_cli",
+        "matchable": true,
+        "nameKey": "flow.client.copilot_cli",
+        "variants": []
+      },
+      {
+        "code": "gemini_cli",
+        "matchable": true,
+        "nameKey": "flow.client.gemini_cli",
+        "variants": []
+      },
+      {
+        "code": "cursor",
+        "matchable": true,
+        "nameKey": "flow.client.cursor",
+        "variants": []
+      },
+      {
+        "code": "windsurf",
+        "matchable": true,
+        "nameKey": "flow.client.windsurf",
+        "variants": []
+      },
+      {
+        "code": "codex",
+        "matchable": true,
+        "nameKey": "flow.client.codex",
+        "variants": [
+          {
+            "code": "codex_cli",
+            "nameKey": "flow.client.codex_cli"
+          },
+          {
+            "code": "codex_tui",
+            "nameKey": "flow.client.codex_tui"
+          },
+          {
+            "code": "codex_vscode",
+            "nameKey": "flow.client.codex_vscode"
+          },
+          {
+            "code": "codex_desktop",
+            "nameKey": "flow.client.codex_desktop"
+          },
+          {
+            "code": "codex_exec",
+            "nameKey": "flow.client.codex_exec"
+          }
+        ]
+      },
+      {
+        "code": "litellm",
+        "matchable": true,
+        "nameKey": "flow.client.litellm",
+        "variants": []
+      },
+      {
+        "code": "langchain",
+        "matchable": true,
+        "nameKey": "flow.client.langchain",
+        "variants": []
+      },
+      {
+        "code": "anthropic_sdk",
+        "matchable": false,
+        "nameKey": "flow.client.anthropic_sdk",
+        "variants": [
+          {
+            "code": "anthropic_sdk_py",
+            "nameKey": "flow.client.anthropic_sdk_py"
+          },
+          {
+            "code": "anthropic_sdk_ts",
+            "nameKey": "flow.client.anthropic_sdk_ts"
+          }
+        ]
+      },
+      {
+        "code": "openai_sdk",
+        "matchable": false,
+        "nameKey": "flow.client.openai_sdk",
+        "variants": [
+          {
+            "code": "openai_sdk_py",
+            "nameKey": "flow.client.openai_sdk_py"
+          },
+          {
+            "code": "openai_sdk_node",
+            "nameKey": "flow.client.openai_sdk_node"
+          }
+        ]
+      },
+      {
+        "code": "python_http",
+        "matchable": false,
+        "nameKey": "flow.client.python_http",
+        "variants": [
+          {
+            "code": "python_requests",
+            "nameKey": "flow.client.python_requests"
+          },
+          {
+            "code": "python_httpx",
+            "nameKey": "flow.client.python_httpx"
+          },
+          {
+            "code": "python_aiohttp",
+            "nameKey": "flow.client.python_aiohttp"
+          }
+        ]
+      },
+      {
+        "code": "node_http",
+        "matchable": false,
+        "nameKey": "flow.client.node_http",
+        "variants": [
+          {
+            "code": "node_fetch",
+            "nameKey": "flow.client.node_fetch"
+          },
+          {
+            "code": "node_axios",
+            "nameKey": "flow.client.node_axios"
+          },
+          {
+            "code": "node_node_fetch",
+            "nameKey": "flow.client.node_node_fetch"
+          }
+        ]
+      },
+      {
+        "code": "go_http",
+        "matchable": true,
+        "nameKey": "flow.client.go_http",
+        "variants": []
+      },
+      {
+        "code": "java_http",
+        "matchable": false,
+        "nameKey": "flow.client.java_http",
+        "variants": [
+          {
+            "code": "java_okhttp",
+            "nameKey": "flow.client.java_okhttp"
+          },
+          {
+            "code": "java_httpclient",
+            "nameKey": "flow.client.java_httpclient"
+          }
+        ]
+      },
+      {
+        "code": "cli_http",
+        "matchable": false,
+        "nameKey": "flow.client.cli_http",
+        "variants": [
+          {
+            "code": "curl",
+            "nameKey": "flow.client.curl"
+          },
+          {
+            "code": "wget",
+            "nameKey": "flow.client.wget"
+          },
+          {
+            "code": "httpie",
+            "nameKey": "flow.client.httpie"
+          }
+        ]
+      }
+    ]
+  }
+}

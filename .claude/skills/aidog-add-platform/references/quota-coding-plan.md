@@ -1,9 +1,9 @@
 # 余额 / coding plan 配额查询（registry 数据驱动脚本）
 
-校对于 2026-10-02。quota 查询不再写 Rust 函数：脚本住 **registry `platform.json`**，脚本解析 / 回落链在
-`aidog_db/src/registry.rs`（`resolve_quota_script` / `materialize_quota_script` / `quota_scripts_in`），
-执行引擎是 boa JS（`aidog_adapter/src/quota/script.rs` 的 `http.get` / `http.post` native 函数）。
-唯二留在代码里的特例：newapi / devin（`aidog_core/src/platform_cmd/quota.rs` + `aidog_adapter/src/{newapi,devin}/quota.rs`）。
+quota 查询是数据驱动脚本：脚本住 **registry `platform.json`**（插件包内 `entries[].preset`），解析 / 执行在
+`internal/quota`（`quota.go::resolveScript` / `queryByScripts` / `codeForURL`），物化在
+`internal/platform/registry.go::materializeQuotaScript`，执行引擎是 goja（`internal/quota/script.go` 的 `http.get` / `http.post`）。
+唯二留在代码里的特例：newapi / devin（`internal/quota/quota.go::QueryNewAPI` / `QueryDevin`）。
 
 ## 1. 两个字段
 
@@ -23,7 +23,7 @@
 
 ## 2. 脚本写法（照 deepseek 模板改）
 
-模板：`src-tauri/defaults/registry/platforms/deepseek/platform.json` 的 `quota_scripts[0]`（余额）、
+模板：`defaults/registry/platforms/deepseek/platform.json` 的 `quota_scripts[0]`（余额）、
 glm_coding / kimi_coding 的 coding plan 变体。要点：
 
 - JS 语法（非 TS），顶层隐式 return 结果对象：`{ success, error, balance?, coding_plan? }`。
@@ -31,18 +31,18 @@ glm_coding / kimi_coding 的 coding plan 变体。要点：
   `{ success: false, error }` 返回）、`ctx.apiKey`（用户 key）等 `requires` 声明的 ctx 字段。
 - `balance` → `{ remaining, total, used, currency, is_valid }`（数字 / "CNY" 等 / bool）。
 - `coding_plan` → `{ tiers: [{ name, usage, limit, reset_at? }], level? }`。
-  🔴 tier `name` 必须 ∈ `cycle_ms_for_tier` 已知集合（`aidog_core/src/gateway/usage_color.rs:29`，
+  🔴 tier `name` 必须 ∈ 周期映射的已知集合（需要: 无 Go 对应引用，集合见下，
   `{"five_hour","weekly_limit","seven_day","mcp_monthly"}`），否则 statusline 配色退 Neutral。
 - 数值清洗自带兜底（string → Number，NaN → 0）。
 - 多变体（同平台多查询形态）：数组多条 + 各自 `id`，用户 `platform.extra.quota_script_id` 选中；
-  缺省 / id 失效回落**首条**（`select_quota_variant`）。
+  缺省 / id 失效回落**首条**。
 
 ## 3. 分派与回落链（0 代码改动）
 
-- **分派**：`registry.rs::quota_code_for_base_url` 读各协议 `quota_url_match` 小写子串匹配，命中的
-  首个协议 code。同族多协议共享关键词时 base 变体排前（serde Map 按协议名序）。
-- **子串匹配的限制**（2026-11-12 magpie 轮遗留，2026-11-15 记入）：`quota_url_match` 是 base_url 小写 `contains` 匹配（`registry.rs:473-490`），关键词含端口 / 主机时，用户改端口或域名后不命中（本地 magpie 即此），属机制限制，无修复计划；关键词尽量取不含端口的域名片段，平台允许用户改地址时在交付说明里写明。
-- **执行脚本解析**（`resolve_quota_script` 回落链，顺序不可换）：
+- **分派**：`internal/quota/quota.go::codeForURL` 读各协议 `quota_url_match` 小写子串匹配，命中的
+  首个协议 code。同族多协议共享关键词时 base 变体排前（按协议名序）。
+- **子串匹配的限制**（2026-11-12 magpie 轮遗留，2026-11-15 记入）：`quota_url_match` 是 base_url 小写 `contains` 匹配（`codeForURL`），关键词含端口 / 主机时，用户改端口或域名后不命中（本地 magpie 即此），属机制限制，无修复计划；关键词尽量取不含端口的域名片段，平台允许用户改地址时在交付说明里写明。
+- **执行脚本解析**（`resolveScript` 回落链，顺序不可换）：
   ① 平台 `quota_script` 物化列非空（用户保存时固化，远程同步不换）→
   ② `platform.extra.quota_custom_script` 用户手写 →
   ③ registry 变体（`extra.quota_script_id` → 首条，零配置开箱即用）。

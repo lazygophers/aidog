@@ -1,0 +1,12 @@
+{
+  "command": "group_create",
+  "args": {
+    "input": [
+      "arr-group2"
+    ]
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `input`: invalid length 2, expected struct CreateGroup with 9 elements"
+  }
+}

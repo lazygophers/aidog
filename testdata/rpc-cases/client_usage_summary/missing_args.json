@@ -1,0 +1,8 @@
+{
+  "command": "client_usage_summary",
+  "args": {},
+  "expect": {
+    "status": 400,
+    "body": "invalid args `from_ms`: invalid type: null, expected i64"
+  }
+}

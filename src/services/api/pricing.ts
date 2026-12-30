@@ -27,7 +27,7 @@ export const modelInfoApi = {
 };
 
 // ─── 事前花费模拟器（计费预计算票 11）─────────────────────
-// 后端走既有 calc_est_cost 计价链（resolve_price 三层 + peak 语义）；透传/未知协议
+// 后端走既有计价链（三层价格解析 + peak 语义）；透传/未知协议
 // 平台返 est_cost=0 + price_source="unsupported"。
 
 export interface SimulatorEstCostDto {

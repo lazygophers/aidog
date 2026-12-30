@@ -11,6 +11,7 @@ import "./styles/globals.css";
 import { installFrontendLog } from "./utils/frontendLog";
 import { ErrorBoundary } from "./components/shared/ErrorBoundary";
 import { routerBasename } from "./utils/navPath";
+import { loadUiState } from "./utils/uiState";
 
 installFrontendLog();
 
@@ -20,7 +21,10 @@ const router = createBrowserRouter([{ path: "*", element: <App /> }], {
   basename: routerBasename(),
 });
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
+
+// 侧栏、记忆页等在首帧就要读到库里的值，读完再渲染（本机读库，超时照默认值渲染）。
+void loadUiState().finally(() => root.render(
   <React.StrictMode>
     <ErrorBoundary scope="root">
       <AppProvider>
@@ -28,4 +32,4 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       </AppProvider>
     </ErrorBoundary>
   </React.StrictMode>,
-);
+));

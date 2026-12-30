@@ -1,0 +1,11 @@
+{
+  "command": "display_currency_set",
+  "args": {
+    "code": "XXX",
+    "rates": {}
+  },
+  "expect": {
+    "status": 500,
+    "body": "unsupported currency code: XXX"
+  }
+}

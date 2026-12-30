@@ -1,13 +1,12 @@
 // ─── 关于页 ──────────────────────────────────────────────
-// 展示完整版本信息（App / Tauri / OS / 架构 / 构建）+ GitHub 静态链接。
-// 版本数据单一事实源 = 后端 about_info（tauri.conf.json + build.rs 注入），禁前端硬编码。
+// 展示完整版本信息（App / OS / 架构 / 构建）+ GitHub 静态链接。
+// 版本数据单一事实源 = 后端 about_info（版本号构建时由 .version 注入），禁前端硬编码。
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { openUrl, isTauri } from "../services/platform";
-import type { Update } from "@tauri-apps/plugin-updater";
+import { openUrl, isDesktop } from "../services/platform";
 import { aboutApi, autoUpdateApi, cliEnvApi, kernelUpdateApi, type AboutInfo, type CliTool, type CliToolStatus, type CliConflict } from "../services/api";
-import { checkForUpdateManual } from "../services/updater";
+import { checkForUpdateManual, type Update } from "../services/updater";
 import { UpdatePromptModal } from "../components/UpdatePromptModal";
 import { IconGlobe } from "../components/icons";
 import { Button } from "@/components/ui/button";
@@ -16,7 +15,7 @@ import { Ico } from "../components/stats/insight";
 
 type UpdateState = "idle" | "checking" | "uptodate" | "error";
 
-/** CLI 名 → i18n key + 兜底展示名。后端 `cli_env::TOOLS` 是名字的真值源。 */
+/** CLI 名 → i18n key + 兜底展示名。后端工具清单是名字的真值源。 */
 const CLI_TOOL_LABELS: Record<CliTool, { key: string; fallback: string }> = {
   claude: { key: "about.localEnv.claudeCode", fallback: "Claude Code" },
   codex: { key: "about.localEnv.codex", fallback: "Codex CLI" },
@@ -214,7 +213,6 @@ export function About() {
   const rows: { label: string; value: string; mono?: boolean }[] = info
     ? [
         { label: t("about.appVersion", "App Version"), value: info.app_version },
-        { label: t("about.tauriVersion", "Tauri Version"), value: info.tauri_version },
         { label: t("about.os", "OS"), value: info.os },
         { label: t("about.arch", "Architecture"), value: info.arch, mono: true },
         { label: t("about.profile", "Build Profile"), value: info.profile, mono: true },
@@ -257,7 +255,7 @@ export function About() {
               {updState === "checking" && <span className="st-hint">{updStatusText}</span>}
               {/* 票 10：自动更新换的是本机安装包，只有桌面壳有意义。浏览器形态下按钮必然报错，
                   换成一句说明，别给一个点了只会失败的按钮。 */}
-              {isTauri() ? (
+              {isDesktop() ? (
                 <Button variant="default" disabled={updBusy} onClick={handleCheckUpdate}>
                   <Ico name="refresh" />{updBusy ? t("about.checking", "Checking…") : t("about.checkUpdate", "Check for Updates")}
                 </Button>

@@ -1,0 +1,12 @@
+{
+  "command": "notification_inbox_list",
+  "args": {
+    "limit": 10,
+    "source": "hook"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  },
+  "mask": []
+}

@@ -1,0 +1,12 @@
+{
+  "command": "plugin_rollback",
+  "args": {
+    "confirmOverrideCodes": [],
+    "id": "zhipu",
+    "version": "0.0.1"
+  },
+  "expect": {
+    "status": 500,
+    "body": "package version not found"
+  }
+}

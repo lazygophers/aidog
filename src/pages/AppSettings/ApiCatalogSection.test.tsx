@@ -11,10 +11,10 @@ vi.mock("../../services/api", () => ({
 vi.mock("../../generated/apiCatalog.json", () => ({
   default: {
     commands: [
-      { name: "platform_list", category: "platform", kind: "readonly", exportsSecret: false, desktopOnly: false, params: [], returns: "Vec<Platform>" },
-      { name: "platform_delete", category: "platform", kind: "mutating", exportsSecret: false, desktopOnly: false, params: [{ name: "id", type: "u64" }], returns: "()" },
-      { name: "backup_export", category: "backup", kind: "mutating", exportsSecret: true, desktopOnly: false, params: [{ name: "passphrase", type: "Option<String>" }], returns: "String" },
-      { name: "db_master_key_reveal", category: "system", kind: null, exportsSecret: false, desktopOnly: true, params: [], returns: "String" },
+      { name: "platform_list", category: "platform", kind: "readonly", exportsSecret: false, desktopOnly: false, params: [], returns: "Platform[]" },
+      { name: "platform_delete", category: "platform", kind: "mutating", exportsSecret: false, desktopOnly: false, params: [{ name: "id", type: "number" }], returns: "null" },
+      { name: "backup_export", category: "backup", kind: "mutating", exportsSecret: true, desktopOnly: false, params: [{ name: "passphrase", type: "string | null" }], returns: "string" },
+      { name: "db_master_key_reveal", category: "system", kind: null, exportsSecret: false, desktopOnly: true, params: [], returns: "string" },
     ],
   },
 }));
@@ -36,8 +36,8 @@ describe("ApiCatalogSection", () => {
     expect(screen.getByTestId("api-cmd-platform_delete")).toHaveAttribute("data-kind", "mutating");
     expect(screen.getByTestId("api-cmd-backup_export")).toHaveAttribute("data-secret", "true");
     expect(screen.getByTestId("api-cmd-db_master_key_reveal")).toHaveAttribute("data-kind", "desktop");
-    expect(screen.getByTestId("api-cmd-platform_delete")).toHaveTextContent("id: u64");
-    expect(screen.getByTestId("api-cmd-platform_list")).toHaveTextContent("Vec<Platform>");
+    expect(screen.getByTestId("api-cmd-platform_delete")).toHaveTextContent("id: number");
+    expect(screen.getByTestId("api-cmd-platform_list")).toHaveTextContent("Platform[]");
   });
 
   it("search filters by name, category select filters by category", async () => {

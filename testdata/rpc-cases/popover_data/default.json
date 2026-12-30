@@ -1,0 +1,142 @@
+{
+  "command": "popover_data",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "config": {
+        "items": [
+          {
+            "color": {
+              "mode": "follow",
+              "value": ""
+            },
+            "id": "popover-proxy_status",
+            "item_type": "proxy_status",
+            "order": 0,
+            "row": 0,
+            "scope": "overall",
+            "scope_ref": null,
+            "size": "m",
+            "time_window": "7d",
+            "visible": true
+          },
+          {
+            "color": {
+              "mode": "follow",
+              "value": ""
+            },
+            "id": "popover-platform_balance",
+            "item_type": "platform_balance",
+            "order": 1,
+            "row": 1,
+            "scope": "overall",
+            "scope_ref": null,
+            "size": "m",
+            "time_window": "7d",
+            "visible": true
+          },
+          {
+            "color": {
+              "mode": "follow",
+              "value": ""
+            },
+            "id": "popover-today_cost",
+            "item_type": "today_cost",
+            "order": 2,
+            "row": 2,
+            "scope": "overall",
+            "scope_ref": null,
+            "size": "m",
+            "time_window": "7d",
+            "visible": true
+          },
+          {
+            "color": {
+              "mode": "follow",
+              "value": ""
+            },
+            "id": "popover-today_cache_rate",
+            "item_type": "today_cache_rate",
+            "order": 3,
+            "row": 3,
+            "scope": "overall",
+            "scope_ref": null,
+            "size": "m",
+            "time_window": "7d",
+            "visible": true
+          },
+          {
+            "color": {
+              "mode": "follow",
+              "value": ""
+            },
+            "id": "popover-today_tokens",
+            "item_type": "today_tokens",
+            "order": 4,
+            "row": 4,
+            "scope": "overall",
+            "scope_ref": null,
+            "size": "m",
+            "time_window": "7d",
+            "visible": true
+          },
+          {
+            "color": {
+              "mode": "follow",
+              "value": ""
+            },
+            "id": "popover-platform_today",
+            "item_type": "platform_today",
+            "order": 5,
+            "row": 5,
+            "scope": "overall",
+            "scope_ref": null,
+            "size": "m",
+            "time_window": "7d",
+            "visible": true
+          }
+        ],
+        "rows": []
+      },
+      "entries": [
+        {
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "name": "Cost",
+          "value": "$0"
+        },
+        {
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "name": "Routed",
+          "value": "—"
+        },
+        {
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "name": "Peak",
+          "value": "Off-peak"
+        }
+      ],
+      "platform_today": [],
+      "proxy_port": 19960,
+      "proxy_running": true,
+      "today_stats": {
+        "cache_rate": 0,
+        "cache_tokens": 0,
+        "cost": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "tokens": 0,
+        "total_requests": 0
+      }
+    }
+  }
+}

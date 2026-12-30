@@ -17,7 +17,7 @@ export function healthStatus(recentTotal: number, recentFailures: number): Healt
 }
 
 /** 判定平台是否处于「key 失效」状态：auto_disabled 且 last_error 为 HTTP 401/403。
- *  收口 401/403 知识，避免前端 (PlatformRow) / 后端 auto_disable / usePlatformQuota
+ *  收口 401/403 知识，避免前端 (PlatformRow) / 后端自动禁用 / usePlatformQuota
  *  三处各自维护一份 keyInvalid 派生。*/
 export function keyInvalidFromStatus(
   status: Platform["status"],
@@ -35,7 +35,7 @@ export function keyInvalidFromStatus(
  *  入参：
  *  - status / last_error / manual / usage.recent_total / usage.recent_failures
  *
- *  调用方：PlatformRow（替代 L158-172 内联硬编码）；后端 auto_disable / usePlatformQuota
+ *  调用方：PlatformRow（替代 L158-172 内联硬编码）；后端自动禁用 / usePlatformQuota
  *  复用 keyInvalidFromStatus 共享 401/403 真值（cross-layer 一致）。 */
 export function deriveHealth(args: {
   status: Platform["status"];
@@ -74,7 +74,7 @@ export function allModelValues(models: Partial<Record<(typeof MODEL_SLOTS)[numbe
  *  汇总计数 / 下拉用它；卡片主模型徽章仍用 allModelValues(p.models) 显示当前生效。 */
 export function allConfiguredModelValues(p: { models: Parameters<typeof allModelValues>[0]; extra?: string }): string[] {
   // 读侧统一走 parsePlatformTimeWindows（票 07）：非法 extra → []，窗口经 normalizeWindow；
-  // 关掉的档（enabled:false）视为不存在，与 Rust parse_platform_time_windows 对称。
+  // 关掉的档（enabled:false）视为不存在，与后端对称。
   const windows = parsePlatformTimeWindows(p.extra ?? "").filter(w => w.enabled !== false);
   return [...new Set([p.models, ...windows.map(w => w?.models ?? {})].flatMap(allModelValues))];
 }
@@ -163,6 +163,7 @@ export function computeQuotaDisplay(p: Platform, q: PlatformQuota | undefined, p
 export function tierLabel(name: string): string {
   if (name === "five_hour") return "5h";
   if (name === "weekly_limit") return "week";
+  if (name === "monthly") return "month";
   if (name === "mcp_monthly") return "MCP";
   return name;
 }

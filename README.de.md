@@ -74,19 +74,19 @@ AiDog speichert Einstellungen und Datenbanken auf deinem Rechner. Proxy-Anfragen
 
 ## Aus dem Quellcode starten
 
-Installiere zuerst die Werkzeuge und Systemabhängigkeiten gemäß den [offiziellen Tauri-Voraussetzungen](https://v2.tauri.app/start/prerequisites/).
+Installiere zuerst Node.js, Yarn, Go (Version siehe `go.mod`) und einen C-Compiler (cgo): unter macOS die Xcode Command Line Tools, unter Linux zusätzlich die OpenSSL-Entwicklungsheader, unter Windows MinGW-w64 mit OpenSSL.
 
 ```bash
 git clone https://github.com/lazygophers/aidog.git
 cd aidog
 yarn install
-yarn tauri dev
+make run
 ```
 
 Installationspaket erstellen:
 
 ```bash
-yarn tauri build
+make release   # macOS
 ```
 
 ## Lizenz

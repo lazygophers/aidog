@@ -1,21 +1,15 @@
 // 首页「开始使用」清单：添加平台 → 建分组 → 第一条请求经代理成功。每步按真实数据自动打勾（不靠用户点「完成」），
-// 三步全完成或用户手动隐藏后写 localStorage，之后永不再出现（老用户数据已齐，首次渲染即写入隐藏）。
+// 三步全完成或用户手动隐藏后写库，之后永不再出现（老用户数据已齐，首次渲染即写入隐藏）。
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, Check, X } from "lucide-react";
+import { uiGet, uiRemove, uiSet } from "../../utils/uiState";
 
 export const START_HIDDEN_KEY = "aidog.home.startHidden";
 
-const readHidden = () => {
-  try { return localStorage.getItem(START_HIDDEN_KEY) === "1"; } catch { return false; }
-};
-const writeHidden = () => {
-  try { localStorage.setItem(START_HIDDEN_KEY, "1"); } catch { /* 存储不可用：本次会话内仍按 state 隐藏 */ }
-};
-
-const clearHidden = () => {
-  try { localStorage.removeItem(START_HIDDEN_KEY); } catch { /* 存储不可用：仅本次会话内按 state 显示 */ }
-};
+const readHidden = () => uiGet(START_HIDDEN_KEY) === "1";
+const writeHidden = () => uiSet(START_HIDDEN_KEY, "1");
+const clearHidden = () => uiRemove(START_HIDDEN_KEY);
 
 export function GettingStarted({ hasPlatform, hasGroup, hasRequest, onNavigate }: {
   hasPlatform: boolean; hasGroup: boolean; hasRequest: boolean; onNavigate: (id: string) => void;

@@ -1,0 +1,30 @@
+[
+ {
+  "agent": "claude-code",
+  "path": ".claude.json",
+  "input": "{\"mcpServers\":{\"keep\":{\"command\":\"k\"}},\"z\":1e2}",
+  "set": "{\n  \"mcpServers\": {\n    \"keep\": {\n      \"command\": \"k\"\n    },\n    \"fx\": {\n      \"type\": \"stdio\",\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"a b\",\n        \"q\\\"uote\",\n        \"back\\\\slash\",\n        \"it's\"\n      ],\n      \"env\": {\n        \"A\": \"x\\ny\",\n        \"B\": \"2\"\n      }\n    },\n    \"h.t p\": {\n      \"type\": \"http\",\n      \"url\": \"http://127.0.0.1:1/mcp\",\n      \"headers\": {\n        \"Authorization\": \"Bearer x\",\n        \"X-Y\": \"1\"\n      }\n    }\n  },\n  \"z\": 100.0\n}",
+  "removed": "{\n  \"mcpServers\": {\n    \"keep\": {\n      \"command\": \"k\"\n    },\n    \"h.t p\": {\n      \"type\": \"http\",\n      \"url\": \"http://127.0.0.1:1/mcp\",\n      \"headers\": {\n        \"Authorization\": \"Bearer x\",\n        \"X-Y\": \"1\"\n      }\n    }\n  },\n  \"z\": 100.0\n}"
+ },
+ {
+  "agent": "gemini-cli",
+  "path": ".gemini/settings.json",
+  "input": "",
+  "set": "{\n  \"mcpServers\": {\n    \"fx\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"a b\",\n        \"q\\\"uote\",\n        \"back\\\\slash\",\n        \"it's\"\n      ],\n      \"env\": {\n        \"A\": \"x\\ny\",\n        \"B\": \"2\"\n      }\n    },\n    \"h.t p\": {\n      \"httpUrl\": \"http://127.0.0.1:1/mcp\",\n      \"headers\": {\n        \"Authorization\": \"Bearer x\",\n        \"X-Y\": \"1\"\n      }\n    }\n  }\n}",
+  "removed": "{\n  \"mcpServers\": {\n    \"h.t p\": {\n      \"httpUrl\": \"http://127.0.0.1:1/mcp\",\n      \"headers\": {\n        \"Authorization\": \"Bearer x\",\n        \"X-Y\": \"1\"\n      }\n    }\n  }\n}"
+ },
+ {
+  "agent": "opencode",
+  "path": ".config/opencode/opencode.json",
+  "input": "{\"theme\":\"x\"}",
+  "set": "{\n  \"theme\": \"x\",\n  \"mcp\": {\n    \"fx\": {\n      \"type\": \"local\",\n      \"command\": [\n        \"npx\",\n        \"-y\",\n        \"a b\",\n        \"q\\\"uote\",\n        \"back\\\\slash\",\n        \"it's\"\n      ],\n      \"environment\": {\n        \"A\": \"x\\ny\",\n        \"B\": \"2\"\n      },\n      \"enabled\": true\n    },\n    \"h.t p\": {\n      \"type\": \"remote\",\n      \"url\": \"http://127.0.0.1:1/mcp\",\n      \"headers\": {\n        \"Authorization\": \"Bearer x\",\n        \"X-Y\": \"1\"\n      },\n      \"enabled\": true\n    }\n  }\n}",
+  "removed": "{\n  \"theme\": \"x\",\n  \"mcp\": {\n    \"h.t p\": {\n      \"type\": \"remote\",\n      \"url\": \"http://127.0.0.1:1/mcp\",\n      \"headers\": {\n        \"Authorization\": \"Bearer x\",\n        \"X-Y\": \"1\"\n      },\n      \"enabled\": true\n    }\n  }\n}"
+ },
+ {
+  "agent": "jetbrains",
+  "path": ".jetbrains/mcp/mcp.json",
+  "input": "  \n",
+  "set": "{\n  \"mcpServers\": {\n    \"fx\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"a b\",\n        \"q\\\"uote\",\n        \"back\\\\slash\",\n        \"it's\"\n      ],\n      \"env\": {\n        \"A\": \"x\\ny\",\n        \"B\": \"2\"\n      }\n    },\n    \"h.t p\": {\n      \"url\": \"http://127.0.0.1:1/mcp\",\n      \"headers\": {\n        \"Authorization\": \"Bearer x\",\n        \"X-Y\": \"1\"\n      }\n    }\n  }\n}",
+  "removed": "{\n  \"mcpServers\": {\n    \"h.t p\": {\n      \"url\": \"http://127.0.0.1:1/mcp\",\n      \"headers\": {\n        \"Authorization\": \"Bearer x\",\n        \"X-Y\": \"1\"\n      }\n    }\n  }\n}"
+ }
+]

@@ -1,0 +1,19 @@
+{
+  "command": "about_info",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "app_version": "0.1.21",
+      "arch": "aarch64",
+      "build_time": "1797872976",
+      "family": "unix",
+      "git_commit": "8937fa64a",
+      "os": "macos",
+      "profile": "release"
+    }
+  },
+  "mask": [
+    "$.build_time"
+  ]
+}

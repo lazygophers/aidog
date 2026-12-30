@@ -4,7 +4,7 @@
 // - per-agent 启用/禁用：每行右侧 claude/codex 图标，启用=accent，禁用=grayscale。
 // - 删除：从 DB + 所有 enabled agent 配置移除（二次确认）。
 //
-// env/headers 敏感值经后端 mask_env 脱敏（***）。写 agent 配置用 DB 原值。
+// env/headers 敏感值经后端脱敏（***）。写 agent 配置用 DB 原值。
 // transport: stdio（command+args）/ http|sse（url+headers）。codex 仅支持 stdio。
 //
 // 拆分（arch 阶段6 S4）：state/actions 外迁 Mcp/useMcpData，JSX 分 McpView（主列表）+

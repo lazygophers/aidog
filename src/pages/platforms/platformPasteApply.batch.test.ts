@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useRef } from "react";
 import { platformApi } from "../../services/api";
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockDesktop } from "../../test/desktopMock";
 import { __resetDefaultsCacheForTests } from "../../domains/platforms/defaults";
 import { usePlatformForm } from "./usePlatformForm";
 import type { Platform } from "../../services/api";
@@ -32,7 +32,7 @@ describe("runBatchCreateFromPaste — 共享草稿批量创建（票 13 回归�
   beforeEach(() => {
     __resetDefaultsCacheForTests();
     vi.spyOn(platformApi, "create").mockResolvedValue({ id: 1 } as unknown as Platform);
-    mockIPC((cmd: string) => {
+    mockDesktop((cmd: string) => {
       if (cmd === "get_defaults_json") return JSON.stringify({ protocols: {} });
       if (cmd === "group_detail_list") return [];
       if (cmd === "settings_get") return null;

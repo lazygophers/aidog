@@ -1,0 +1,19 @@
+{
+  "command": "sub2api_parse",
+  "args": {
+    "jsonText": "{\"type\":\"sub2api-data\",\"accounts\":[{\"name\":\"a\",\"platform\":\"OpenAI\",\"credentials\":{\"api_key\":\"k\"}}]}"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "accounts": [
+        {
+          "apiKey": "***",
+          "baseUrl": null,
+          "name": "a",
+          "platform": "openai"
+        }
+      ]
+    }
+  }
+}

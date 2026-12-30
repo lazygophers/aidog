@@ -1,0 +1,34 @@
+{
+  "command": "ccswitch_import",
+  "args": {
+    "autoGroup": false,
+    "decisions": [
+      {
+        "decision": {
+          "kind": "skip"
+        },
+        "key": "cc-skip",
+        "scope": "platform"
+      }
+    ],
+    "platformPayload": [
+      {
+        "name": "cc-skip",
+        "platform_type": "openai"
+      },
+      {
+        "base_url": "no name"
+      }
+    ]
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "applied": {},
+      "errors": [],
+      "skipped": {
+        "platform": 1
+      }
+    }
+  }
+}

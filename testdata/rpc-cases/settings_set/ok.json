@@ -1,0 +1,21 @@
+{
+  "command": "settings_set",
+  "args": {
+    "input": {
+      "key": "t35",
+      "scope": "ui",
+      "value": {
+        "a": [
+          1,
+          "x",
+          null
+        ],
+        "b": 2
+      }
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

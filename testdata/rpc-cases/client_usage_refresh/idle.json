@@ -1,0 +1,22 @@
+{
+  "command": "client_usage_refresh",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "callsImported": 0,
+      "clientCode": "",
+      "error": "",
+      "filesDone": 0,
+      "filesTotal": 0,
+      "finishedAtMs": 0,
+      "parseErrors": 0,
+      "running": false,
+      "startedAtMs": 0
+    }
+  },
+  "mask": [
+    "$.finishedAtMs",
+    "$.startedAtMs"
+  ]
+}

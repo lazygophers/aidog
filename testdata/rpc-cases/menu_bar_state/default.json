@@ -1,0 +1,67 @@
+{
+  "command": "menu_bar_state",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "layout": {
+        "columns": [
+          {
+            "align": "left",
+            "align_row2": null,
+            "color": {
+              "mode": "follow",
+              "value": ""
+            },
+            "font_size": 9,
+            "level": null,
+            "name": "Cost",
+            "two_line": false,
+            "value": "$0"
+          },
+          {
+            "align": "left",
+            "align_row2": null,
+            "color": {
+              "mode": "follow",
+              "value": ""
+            },
+            "font_size": 9,
+            "level": null,
+            "name": "Routed",
+            "two_line": false,
+            "value": "—"
+          },
+          {
+            "align": "left",
+            "align_row2": null,
+            "color": {
+              "mode": "follow",
+              "value": ""
+            },
+            "font_size": 9,
+            "level": null,
+            "name": "Peak",
+            "two_line": false,
+            "value": "Off-peak"
+          }
+        ],
+        "gaps": [
+          null,
+          null
+        ],
+        "lead_gap": null,
+        "trail_gap": null
+      },
+      "proxy_running": true,
+      "quota_text": "Cost $0     Routed —     Peak Off-peak",
+      "separator": "  ",
+      "status_text": "● Proxy Running :19780"
+    }
+  },
+  "mask": [
+    "$.status_text",
+    "$.quota_text",
+    "$.layout.columns[*].value"
+  ]
+}

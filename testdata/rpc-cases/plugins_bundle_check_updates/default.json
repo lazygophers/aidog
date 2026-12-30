@@ -1,0 +1,8 @@
+{
+  "command": "plugins_bundle_check_updates",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "command": "mcp_import",
+  "args": {
+    "items": [
+      {
+        "args": [
+          "-y",
+          "x"
+        ],
+        "command": "npx",
+        "env": {
+          "API_TOKEN": "t",
+          "P": "1"
+        },
+        "headers": {},
+        "name": "case-srv",
+        "sourceAgent": "vim",
+        "transport": "stdio",
+        "url": ""
+      }
+    ]
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "imported": [],
+      "skipped": [
+        "case-srv"
+      ]
+    }
+  }
+}

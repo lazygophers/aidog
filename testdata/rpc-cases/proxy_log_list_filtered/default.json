@@ -1,0 +1,18 @@
+{
+  "command": "proxy_log_list_filtered",
+  "args": {
+    "filter": {
+      "path": "x",
+      "status": -1
+    },
+    "limit": 10,
+    "offset": 0
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "has_more": false,
+      "items": []
+    }
+  }
+}

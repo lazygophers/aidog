@@ -1,38 +1,48 @@
-# aidog_db 三库拆分：连接池 handle 路由与测试盲区
+# 五库拆分：handle 路由与测试
 
-内存库 fallback 下三个 handle 复用同一主内存连接，**路由错误在内存库测试里不可见**：查错库的调用可能通过测试，真机操作才报错。
+## 路由表（真值源 `internal/db/db.go::DB`）
 
-## 路由表（真值源 `aidog_db/src/lib.rs` 的 `Db` 结构体 doc，self.0~self.7）
+| 表 | handle |
+|---|---|
+| platform / group（platform.db） | `d.Platform` |
+| proxy_log（log.db） | `d.Log` |
+| 客户端统计 client_call / client_file_progress / client_session（client_usage.db） | `d.ClientUsage` |
+| 脱敏记录（redaction.db） | `d.Redaction`（读写同一连接），见 `internal/db/redaction.go` |
+| 其余（aidog.db 主库） | `d.Main` |
 
-| 表 | 写 handle | 读 handle |
-|---|---|---|
-| platform / group（platform.db） | `call_platform_traced` | `call_read_platform_traced` |
-| proxy_log（log.db） | `call_proxy_log_traced` | `call_read_proxy_log_traced` |
-| 客户端统计（client_usage.db） | `call_client_usage_traced` | `call_read_client_usage_traced` |
-| 脱敏记录（redaction.db） | `Db.10.call`，见 `aidog_db/src/redaction.rs` | 同一连接 |
-| 其余（aidog.db 主库） | `call_traced` | `call_read_traced` |
+每个 handle 是 `Store`：`Writer`（单连接，写）与 `Reader`（只读连接池，读）是该库文件自己的 ent 客户端，客户端里只有该文件的表，查错文件编译不通过。`Write` / `Read` 是底层 `*sql.DB`，只给 `internal/db` 用。脱敏记录的客户端是 `d.Masks`。
+
+## 改表结构
+
+1. 表定义只在 `internal/db/ent/<库>/schema/schema.go`。加一列 = 加一行字段，再跑 `go generate ./internal/db/ent`，生成的代码一并提交，不手改。
+2. 新列必须有默认值或可为空；启动时自动补缺少的表、列、索引。改类型、删列、改名会让启动报错，须另写升级步骤。
+3. `internal/db/migrate*.go` 只升级 0.1.0 到 0.1.22 的旧结构，新结构的改动不写在这里。改动它时跑 `TestMigrateReleasedVersions`（`testdata/released-schemas/` 每个已发布版本一份表结构）。背景见 `docs/adr/0019-ent-schemas.md`。
+
+## ent 的易错处
+
+- `UpdateNewValues()` 会把没设的列写回定义里的默认值；冲突更新时逐列写明要更新的列。
+- 自增 id 的表用 `DoNothing()` 跳过冲突行时返回 `sql.ErrNoRows`，用 `db.Inserted` 判断是否写入；自定义主键的表不报告跳过，须在事务里先查。
+- 数大表的行用 `Modify(db.Rows).Int(db.Bg)`；ent 的 `Count` 数的是 id，会把每行都读一遍。
+- 索引按 `Indexes()` 里的顺序创建，SQLite 在两个索引看起来一样好时用最后创建的：新索引加在末尾，不调换已有顺序。
+- `Contains` 会转义 `%` 和 `_`；`All()` 读全部列，日志表的正文列很大，列表查询用 `Select` 指定列。
 
 ## 规则
 
-1. 改任何 SQL 的 call 站点，先按表对照上表选 handle。「函数在哪个文件」不构成依据——`middleware.rs` 一个文件混着三种 handle，`settings.rs` 混着两种。
-2. **内存库测试证明不了路由正确。** 新增/改动 split 表（platform / group / proxy_log）的 call 站点，验证二选一：用三个独立临时文件路径构造 `Db` 跑一次（错路由当场 `no such table`）；或真机跑通该路径。fixture helper：`aidog_db::test_support::three_file_db()`（test_support.rs，三独立文件路径），platform / group / proxy_log 的 call 站点测试一律用它。
-3. 审计命令（列全部主库 handle 调用点，逐个人工核对闭包内查的表）：
+1. 写操作用 `Writer`，只读查询用 `Reader`。写完马上要读到结果时，在同一事务里读。
+2. 新增或改动拆分表（platform / group / proxy_log）的调用点，测试用 `db.OpenAll(t.TempDir())` 加 `Migrate` 建五个独立库文件，或真机跑通该路径。
+3. `internal/db` 以外不直接用 `database/sql`，读取其他程序数据库文件的代码除外；由 `internal/db` 的测试检查。
 
-   ```
-   grep -rn 'call_read_traced\|call_traced(' src-tauri/crates/aidog_db/src/ | grep -v _platform_traced | grep -v _proxy_log_traced
-   ```
+## 写入失败可以零报错
 
-## 错路由可以零报错
-
-split 表调用路由错误时，前端可能吞掉真机错误，导致「UI 态永不持久化」等静默失效。因此新增或修改这类调用时必须使用 three_file_db 测试，断言写入后重开 DB 能读回数据，不能只断言不 panic。
+调用方可能吞掉写入错误，导致「UI 态永不持久化」等静默失效。因此新增或修改写入时，测试断言写入后重新打开库能读回数据，不能只断言不 panic。
 
 ## 脱敏记录的边界
 
-`redaction.db` 含原文，保持独立加密库且不注册 SQL 跟踪。调整备份、导出或数据库迁移时，检查整库复制路径，验证脱敏记录不会进入备份或导出；仅检查表级导出不足以覆盖整库复制。
+`redaction.db` 含原文，保持独立加密库且不记录 SQL。调整备份、导出或数据库迁移时，检查整库复制路径，验证脱敏记录不会进入备份或导出；仅检查表级导出不足以覆盖整库复制。
 
-占位符跨请求复用不等于代理可跨请求还原：还原前只取本次请求实际脱敏的映射，并在数据库事务中检查有效期和续期。修改还原或清理时，覆盖过期、并发清理和迟到续期，避免过期映射恢复有效。现有实现与测试见 `aidog_db/src/redaction.rs`。
+占位符跨请求复用不等于代理可跨请求还原：还原前只取本次请求实际脱敏的映射，并在数据库事务中检查有效期和续期。修改还原或清理时，覆盖过期、并发清理和迟到续期，避免过期映射恢复有效。现有实现见 `internal/db/redaction.go`。
 
 ## 测试不得弹系统 GUI 窗
 
-- **测试弹 GUI 窗 = 测试缺陷**，不是环境噪声：阻塞 CI/无头环境、并发测试在授权窗上排队、还可能把测试凭据写进用户真 keychain。涉及 keyring / master_key / 系统凭据的新测试，必须走 env 注入或 TMPDIR key 文件，不触真系统服务。
-- 修法现状即规则（debug 构建下 master_key env 未设时先认 TMPDIR 测试 key 文件再 keychain，release 不短路，已内置），新测试无需重复实现；但给共享初始化路径（如 `init_tables_raw` 这类被大量老测试摸到的函数）加系统资源依赖时，先数一遍未注入凭据的既有测试路径——`ensure_test_master_key` 式 env 注入有并行竞态窗口，注入不到的路径就是弹窗路径。
+- **测试弹 GUI 窗 = 测试缺陷**，不是环境噪声：阻塞 CI/无头环境、并发测试在授权窗上排队、还可能把测试凭据写进用户真 keychain。涉及 keychain / 主密钥 / 系统凭据的新测试，必须走 env 注入或 TMPDIR key 文件，不触真系统服务。
+- 主密钥读取顺序见 `internal/db/crypt.go::resolveMasterKey`：`go test` 下自动使用 TMPDIR 测试 key 文件；测试替换 `keychainGet`，不触真 keychain。管理员验证窗经 `internal/desktop/commands.go` 的 `adminVerify` 变量替换。给共享初始化路径加系统资源依赖时，先数一遍未替换的既有测试路径。

@@ -1,0 +1,15 @@
+{
+  "command": "middleware_create_rule",
+  "args": {
+    "input": {
+      "conditions": {
+        "kind": "xor"
+      },
+      "name": "x"
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `input`: unknown variant `xor`, expected one of `all`, `any`, `not`, `leaf`"
+  }
+}

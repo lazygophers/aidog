@@ -1,0 +1,8 @@
+{
+  "command": "plugin_updates_available",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

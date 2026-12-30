@@ -1,0 +1,10 @@
+{
+  "command": "plugin_uninstall",
+  "args": {
+    "packageId": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "Error(\"Query returned no rows\")"
+  }
+}

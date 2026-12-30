@@ -1,0 +1,11 @@
+{
+  "command": "client_usage_session_unhide",
+  "args": {
+    "clientCode": "claude_code",
+    "sessionId": "nope"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

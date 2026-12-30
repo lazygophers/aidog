@@ -1,0 +1,10 @@
+{
+  "command": "set_auto_update_enabled",
+  "args": {
+    "enabled": "no"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `enabled`: invalid type: string \"no\", expected a boolean"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "command": "export_preview",
+  "args": {
+    "scopes": "platform"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `scopes`: invalid type: string \"platform\", expected a sequence"
+  }
+}

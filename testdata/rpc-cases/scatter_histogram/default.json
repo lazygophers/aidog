@@ -1,0 +1,14 @@
+{
+  "command": "scatter_histogram",
+  "args": {
+    "query": {}
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "cost_bins": [],
+      "counts": [],
+      "duration_bins": []
+    }
+  }
+}

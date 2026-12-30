@@ -1,0 +1,26 @@
+{
+  "command": "middleware_update_rule",
+  "args": {
+    "input": {
+      "conditions": {
+        "kind": "leaf",
+        "match_type": "exact",
+        "pattern": "a",
+        "target": "model"
+      },
+      "id": 7,
+      "name": "x"
+    }
+  },
+  "expect": {
+    "status": 500,
+    "body": "update middleware rule: Error(\"builtin middleware rule cannot be renamed\")"
+  },
+  "go_diff": [
+    {
+      "path": "$",
+      "value": "update middleware rule: Error(\"Invalid parameter name: plugin middleware rule is read-only\")"
+    }
+  ],
+  "go_why": "ADR 0018 日期改写拆包"
+}

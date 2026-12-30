@@ -1,0 +1,11 @@
+{
+  "command": "notification_mark_read",
+  "args": {
+    "all": true
+  },
+  "expect": {
+    "status": 200,
+    "body": 0
+  },
+  "mask": []
+}

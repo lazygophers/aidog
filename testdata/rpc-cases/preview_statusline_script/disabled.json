@@ -1,0 +1,13 @@
+{
+  "command": "preview_statusline_script",
+  "args": {
+    "scriptType": "statusline",
+    "stored": {
+      "enabled": false
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": ""
+  }
+}

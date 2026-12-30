@@ -1,0 +1,10 @@
+{
+  "command": "plugin_uninstall",
+  "args": {
+    "packageId": "zhipu"
+  },
+  "expect": {
+    "status": 500,
+    "body": "builtin_not_removable: built-in plugin cannot be uninstalled"
+  }
+}

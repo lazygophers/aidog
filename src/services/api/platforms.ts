@@ -204,7 +204,7 @@ export function parseQuotaScriptConfig(extra: string): { variantId: string; cust
   return { variantId: "", customScript: "" };
 }
 
-/** 自定义脚本编辑器的默认样例（与 Rust 测试共用同一文件，保证样例真能跑）。 */
+/** 自定义脚本编辑器的默认样例（与后端测试共用同一文件，保证样例真能跑）。 */
 export const QUOTA_SCRIPT_SAMPLE = QUOTA_SCRIPT_SAMPLE_RAW;
 
 /** 用户是否真写了自定义脚本：非空且不等于未改动的样例（样例原样 = 视为没配置）。
@@ -235,7 +235,7 @@ export function hasCustomQuotaScript(extra: string): boolean {
 }
 
 /** 读 requires 参数值：嵌套优先（extra.newapi / extra.devin 子对象）→ 顶层兜底，
- *  同脚本/Rust 取值语义（registry 脚本与 gateway/proxy/devin.rs resolve_devin_org_id）：
+ *  同脚本/后端取值语义（registry 脚本与后端 devin 转发）：
  *  嵌套缺失 / 空串 / 非字符串都回落顶层。全缺失 / 非法 → ""。 */
 export function readRequiresValue(extra: string, key: string): string {
   if (!extra.trim()) return "";
@@ -506,7 +506,7 @@ export function serializePlatformPeak(extra: string, windows: TimeWindow[]): str
 }
 
 /** 从 platform.extra JSON 解析 disable_during_peak 开关（用户覆盖）。
- *  缺失 / 非法 / 非布尔 → false（默认）。与 Rust parse_disable_during_peak 对称。 */
+ *  缺失 / 非法 / 非布尔 → false（默认）。与后端对称。 */
 export function parseDisableDuringPeak(extra: string): boolean {
   if (!extra.trim()) return false;
   try {
@@ -539,7 +539,7 @@ export function serializeDisableDuringPeak(extra: string, enabled: boolean): str
 }
 
 /** 从 platform.extra JSON 解析「使用代理」开关（issue #64 T03）。
- *  严格布尔 true 才算开（与 Rust platform_proxy_enabled 的 Some(true) 对称）；
+ *  严格布尔 true 才算开（与后端判定对称）；
  *  缺失 / 非法 / false → false（后端缺省按直连）。 */
 export function parseProxyEnabled(extra: string): boolean {
   if (!extra.trim()) return false;
@@ -665,7 +665,7 @@ export function serializeClientUaRules(extra: string, rules: ClientUaRule[]): st
 }
 
 /** 即时校验：空 pattern -> "empty"；非法正则 -> "regex"。
- *  shortcut: 正则用 JS RegExp 校验，与后端 Rust regex 语法有细微差异（如 lookahead），后端保存校验为准。 */
+ *  shortcut: 正则用 JS RegExp 校验，与后端正则语法有细微差异（如 lookahead），后端保存校验为准。 */
 export function validateClientUaRule(r: ClientUaRule): "empty" | "regex" | null {
   if (!r.pattern.trim()) return "empty";
   if (r.kind === "regex") {
@@ -885,7 +885,7 @@ export const platformApi = {
   delete: (id: number) => invoke<void>("platform_delete", { id }),
 
   /** 一键清理失效（auto_disabled）平台。
-   *  - 不传 groupId：全局，删全库 auto_disabled 平台（永久删除，复用后端 delete_platform）。
+   *  - 不传 groupId：全局，删全库 auto_disabled 平台（永久删除，复用后端删除平台逻辑）。
    *  - 传 groupId：分组级，独占本分组的永久删除，共享（属多分组）的仅从本分组移除关联（platform 行保留）。
    *  返回 { deletedIds, unassignedIds }：deletedIds = 被永久删除的平台 id；unassignedIds = 仅移除本分组关联的平台 id。 */
   purgeDisabled: (groupId?: number) =>
@@ -982,13 +982,13 @@ export const platformApi = {
     invoke<BatchReport>("batch_move_group", { ids, targetGroupId, mode }),
 };
 
-/** 批量操作结果（对应 Rust BatchReport，serde rename_all = "camelCase"）。 */
+/** 批量操作结果（对应后端 BatchReport，camelCase）。 */
 export interface BatchReport {
   applied: number;
   skipped: { id: number; reason: string }[];
 }
 
-/** 一键清理候选行（对应 Rust PurgeCandidate，serde rename_all = "camelCase"）。 */
+/** 一键清理候选行（对应后端 PurgeCandidate，camelCase）。 */
 export interface PurgeCandidate {
   id: number;
   name: string;
@@ -1026,19 +1026,19 @@ export const quotaApi = {
 
 /** 平台默认配置与品牌字段（endpoints / models / model_list / client_type / name / logo_url /
  *  color / homepage / keywords / source_urls），唯一真值源 = registry
- *  （`src-tauri/defaults/registry/`，编译期 include，见 `aidog_db::registry::presets_json`）。
+ *  （`defaults/registry/`）。
  *  返回原始 JSON 字符串，前端解析缓存。 */
 export function getDefaultsJson(): Promise<string> {
   return invoke<string>("get_defaults_json");
 }
 
 /** 客户端类型字典（13 entry，name/desc 多 locale），内置 const
- *  （Rust `client_types_const.rs`）。返回原始 JSON 字符串，前端解析缓存（禁直读文件系统，一律 invoke）。 */
+ *  （在后端）。返回原始 JSON 字符串，前端解析缓存（禁直读文件系统，一律 invoke）。 */
 export function getClientTypesJson(): Promise<string> {
   return invoke<string>("get_client_types_json");
 }
 
-/** 两级客户端词表（大类 → 变体，Rust `client_vocab.rs` 单一真值源）。显示名走 `nameKey`（`flow.client.<code>`）。 */
+/** 两级客户端词表（大类 → 变体，后端单一真值源）。显示名走 `nameKey`（`flow.client.<code>`）。 */
 export function getClientVocab(): Promise<ClientVocabCategory[]> {
   return invoke<ClientVocabCategory[]>("get_client_vocab");
 }
@@ -1116,7 +1116,7 @@ export interface QuotaWindowConfig {
   budget_usd?: number;
   /** 请求次数预算。 */
   budget_count?: number;
-  /** 是否启用此窗口（缺省 true；后端 serde 缺省同值，2026-11-16 执行上线）。 */
+  /** 是否启用此窗口（缺省 true；后端缺省同值，2026-11-16 执行上线）。 */
   enabled?: boolean;
   /** 窗口重置机制：sliding（默认，首笔请求起算）/ calendar_day（自然日对齐）/ calendar_hour（自然小时对齐）。 */
   reset_mode?: "sliding" | "calendar_day" | "calendar_hour";
@@ -1138,7 +1138,7 @@ const isRateLimitsEmpty = (r: RateLimitsConfig | undefined) =>
     (r.concurrency ?? 0) === 0 &&
     (!r.rules || r.rules.length === 0));
 
-/** 从 platform.extra 解析限频配置（缺失/非法 → 空 bundle）。与 Rust 侧调度消费同一 JSON 形状（spec 票 02）。 */
+/** 从 platform.extra 解析限频配置（缺失/非法 → 空 bundle）。与后端调度消费同一 JSON 形状（spec 票 02）。 */
 export function parseRateLimitsBundle(extra: string): RateLimitsBundle {
   if (!extra.trim()) return {};
   try {

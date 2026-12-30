@@ -1,0 +1,26 @@
+{
+  "command": "context_compress_stats",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "context_mode": null,
+      "rtk": {
+        "avg_savings_pct": 5.5,
+        "total_commands": 1,
+        "total_input": 2,
+        "total_output": 3,
+        "total_saved": 4
+      },
+      "rtk_daily": [],
+      "sqz": {
+        "avgReduction": 5.5,
+        "tokensIn": 2,
+        "tokensOut": 3,
+        "tokensSaved": 4,
+        "totalCompressions": 1
+      },
+      "sqz_daily": []
+    }
+  }
+}

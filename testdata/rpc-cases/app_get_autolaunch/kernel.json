@@ -1,0 +1,8 @@
+{
+  "command": "app_get_autolaunch",
+  "args": {},
+  "expect": {
+    "status": 500,
+    "body": "autolaunch is managed by the service manager (systemd/launchd) in kernel mode"
+  }
+}

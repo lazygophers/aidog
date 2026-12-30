@@ -1,0 +1,44 @@
+{
+  "command": "mcp_update",
+  "args": {
+    "oldName": "aidog",
+    "payload": {
+      "args": [],
+      "command": "",
+      "env": {},
+      "headers": {
+        "Authorization": "***"
+      },
+      "name": "case-renamed",
+      "transport": "http",
+      "url": "http://127.0.0.1:1/mcp"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "args": [],
+      "command": "",
+      "createdAt": 1798131312184,
+      "description": "d",
+      "enabledAgents": [
+        "claude-code",
+        "codex",
+        "jetbrains"
+      ],
+      "env": {},
+      "headers": {
+        "Authorization": "***"
+      },
+      "id": 5,
+      "name": "case-renamed",
+      "transport": "http",
+      "updatedAt": 1798131312245,
+      "url": "http://127.0.0.1:1/mcp"
+    }
+  },
+  "mask": [
+    "$.createdAt",
+    "$.updatedAt"
+  ]
+}

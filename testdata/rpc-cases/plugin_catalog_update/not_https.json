@@ -1,0 +1,13 @@
+{
+  "command": "plugin_catalog_update",
+  "args": {
+    "confirmOverrideCodes": [],
+    "id": "zhipu",
+    "sha256": "00",
+    "version": "1.0.0"
+  },
+  "expect": {
+    "status": 500,
+    "body": "catalog: URL must be HTTPS without credentials, query or fragment"
+  }
+}

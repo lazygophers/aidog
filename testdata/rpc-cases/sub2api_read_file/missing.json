@@ -1,0 +1,10 @@
+{
+  "command": "sub2api_read_file",
+  "args": {
+    "path": "/nonexistent/aidog.json"
+  },
+  "expect": {
+    "status": 500,
+    "body": "read /nonexistent/aidog.json: No such file or directory (os error 2)"
+  }
+}

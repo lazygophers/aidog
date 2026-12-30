@@ -1,0 +1,14 @@
+{
+  "command": "scheduling_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "breaker_failure_threshold": 5,
+      "breaker_half_open_max": 2,
+      "cache_affinity": false,
+      "default_routing_mode": "health_aware",
+      "enabled": true
+    }
+  }
+}

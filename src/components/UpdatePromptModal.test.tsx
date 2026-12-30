@@ -12,15 +12,12 @@ const abortDrainMock = vi.fn();
 const relaunchWhenDrainedMock = vi.fn();
 
 vi.mock("../services/updater", () => ({
-  downloadUpdate: (update: unknown, onProgress?: (...a: unknown[]) => void) => downloadMock(onProgress),
-  installUpdate: (update: unknown) => installMock(update),
+  downloadUpdate: (onProgress?: (...a: unknown[]) => void) => downloadMock(onProgress),
+  installUpdate: () => installMock(),
   beginDrain: () => beginDrainMock(),
   abortDrain: () => abortDrainMock(),
   relaunchWhenDrained: () => relaunchWhenDrainedMock(),
 }));
-
-vi.mock("@tauri-apps/plugin-updater", () => ({}));
-vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn() }));
 
 const update = { version: "9.9.9", body: "notes" } as never;
 const onClose = vi.fn();

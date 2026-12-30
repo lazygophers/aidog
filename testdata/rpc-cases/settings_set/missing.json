@@ -1,0 +1,13 @@
+{
+  "command": "settings_set",
+  "args": {
+    "input": {
+      "key": "t35",
+      "scope": "ui"
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `input`: missing field `value`"
+  }
+}

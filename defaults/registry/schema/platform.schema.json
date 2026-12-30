@@ -1,0 +1,832 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "platform.schema.json",
+  "title": "platform preset",
+  "description": "platforms/<code>/platform.json。随程序或插件包内置，运行期 DB 空表时兜底（ADR 0005）。",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "locale_text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en-US",
+        "zh-Hans",
+        "ar-SA",
+        "fr-FR",
+        "de-DE",
+        "ru-RU",
+        "ja-JP",
+        "es-ES"
+      ],
+      "properties": {
+        "en-US": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】英语文案"
+        },
+        "zh-Hans": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】简体中文文案"
+        },
+        "ar-SA": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】阿拉伯语文案（RTL）"
+        },
+        "fr-FR": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】法语文案"
+        },
+        "de-DE": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】德语文案"
+        },
+        "ru-RU": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】俄语文案"
+        },
+        "ja-JP": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】日语文案"
+        },
+        "es-ES": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】西班牙语文案"
+        }
+      }
+    }
+  },
+  "required": [
+    "last_updated",
+    "endpoints",
+    "models",
+    "model_list",
+    "name",
+    "source_urls",
+    "homepage",
+    "logo_url",
+    "keywords",
+    "color"
+  ],
+  "properties": {
+    "last_updated": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "【必填】内容变更时间 Unix 秒。改完内容必须跑 scripts/bump-registry-last-updated.mjs 重新盖戳，不盖则远程同步按内容比对永远跳过该文件。"
+    },
+    "is_coding_plan": {
+      "type": "boolean",
+      "description": "【可选】编码套餐（coding plan）协议标记：true = 整套协议走 coding 套餐（独立子域 / 配额计费）。路由优先普通平台；前端 ProtocolOption.codingPlan / PlatformCard 徽标据此派生。coding 套餐一律是独立协议条目（禁与普通版同 code 双 preset）。"
+    },
+    "holiday_calendar": {
+      "type": "string",
+      "minLength": 1,
+      "description": "【可选】该平台默认节假日日历代码；规则窗口可单独覆盖。"
+    },
+    "paste_fallback": {
+      "type": "boolean",
+      "description": "【可选】智能识别兜底平台标记：粘贴文案含 base_url 但未命中任何 preset 的 hosts 时（不要求协议可识别，中转站裸域常见），命中本标记的平台胜出（自建中转站场景，如 newapi），压过 keyword 扫描（防误落具体厂商平台）。文本无 base_url 时不触发。同标记多平台取文档序首个；禁在代码硬编码平台名。"
+    },
+    "key_prefixes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 2
+      },
+      "description": "【可选】平台 API key 前缀（如 sk-ant- / sk-kimi- / tp- / ark-）。粘贴识别的 key 提取与平台直判（platformPaste.ts 优先级 2）据此数据驱动生成，禁在代码硬编码平台前缀；通用格式前缀（sk- / sk_）仍留代码。coding 套餐平台是独立协议（禁与普通版同 code 双 preset），其专属 token 前缀写在本字段，不另设 coding 前缀字段。"
+    },
+    "endpoints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "default"
+      ],
+      "properties": {
+        "default": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "protocol",
+              "base_url"
+            ],
+            "properties": {
+              "protocol": {
+                "type": "string",
+                "description": "【必填】端点 wire 协议（= 后端 Protocol 词表头段请求协议，与前端 constants.ts PROTOCOLS 对称）。typesafe = System One 决策协议（/v1/systemone，非 chat）。平台类型协议（glm_coding / mock / devin 等）不作为 endpoint 协议。",
+                "enum": [
+                  "anthropic",
+                  "openai",
+                  "openai_responses",
+                  "openai_completions",
+                  "gemini",
+                  "typesafe"
+                ]
+              },
+              "base_url": {
+                "type": "string",
+                "pattern": "^https?://",
+                "description": "【必填】含版本前缀（如 /v1、/api/paas/v4）。最终 URL = base_url + provider_api_path，禁止额外拼接。"
+              },
+              "client_type": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "claude_code",
+                  "claude_code_vscode",
+                  "claude_code_sdk_ts",
+                  "claude_code_sdk_py",
+                  "claude_code_gh_action",
+                  "codex_cli",
+                  "codex_tui",
+                  "codex_desktop",
+                  "codex_vscode",
+                  "pi_cli",
+                  "cursor",
+                  "windsurf"
+                ],
+                "description": "【可选】可选：端点客户端形态覆盖。缺省按 protocol 派生（前端 defaults.ts::clientTypeForProtocol / 后端 internal/platform/registry.go::ClientTypeFor 对称）：anthropic → claude_code、openai 系 → codex_tui、其余 → default。仅派生规则不适用的例外平台标注（如官方 claude_code 直连端点标 default 不模拟客户端）。"
+              },
+              "coding_plan": {
+                "type": "boolean",
+                "description": "【可选】标记该端点属编码套餐（true 时路由走 cp 端点路径）。"
+              }
+            }
+          },
+          "description": "【必填】端点列表（每项含 protocol / base_url / client_type）。"
+        }
+      },
+      "description": "【必填】端点表，仅 default 单分支。coding 套餐是独立协议（如 glm_coding / minimax_coding），不再有 coding_plan 分支。"
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "default"
+      ],
+      "properties": {
+        "default": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "description": "【必填】默认槽位映射（槽位：default / opus / sonnet / haiku / gpt / fable / jev / embedding / rerank → 有序平台真实模型 id 列表（首个为主模型，其余为备选；minItems 1、元素非空、不重复；旧字符串形态不再合法）；jev = 决策模型槽位，纯决策平台只配 jev 不配 default，满足 R3；embedding = 向量化专用槽、rerank = 重排序专用槽，仅作可选键放行，本期不填数据）。聚合/中转平台可留空对象。"
+        },
+        "peak": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "description": "【可选】高峰时段模型切换分支（PRD 07-11，现仅 glm_coding）。槽位值同 default 为有序列表。命中平台 peak 任一窗口时整支替换 default（路由 三层级联第 ② 层）。"
+        }
+      },
+      "description": "【必填】客户端模型槽位映射表。default 必填；peak 高峰切换（现仅 glm_coding）。coding 套餐是独立协议，无 coding_plan 分支。"
+    },
+    "model_list": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "default"
+      ],
+      "properties": {
+        "default": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "【必填】下拉冷启动候选全集（不变量：models 各分支值集的超集）。"
+        }
+      },
+      "description": "【必填】模型下拉候选表，仅 default 单分支（default 必须是 models 各分支值集的超集，冷启动兜底列全候选）。coding 套餐是独立协议，无 coding_plan 分支。"
+    },
+    "peak": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "not": { "required": ["days_of_week", "day_type"] },
+        "required": [
+          "start_hour",
+          "end_hour",
+          "multiplier"
+        ],
+        "properties": {
+          "start_hour": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23,
+            "description": "【必填】窗口起始小时（窗口时区本地，0-23；跨天窗口 end < start）。"
+          },
+          "end_hour": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23,
+            "description": "【必填】窗口结束小时（窗口时区本地，0-23；end=24 语义为到 23 点末）。"
+          },
+          "multiplier": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "【必填】窗口内计费倍率（条目带模型 peak 绝对价时被压成 1.0）。"
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "description": "【可选】窗口时区（IANA 名，如 Asia/Shanghai）；小时/星期按该时区本地时刻解释；缺省 = UTC。"
+          },
+          "days_of_week": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "description": "【可选】窗口限定的星期（窗口时区本地，0=周日 … 6=周六）；缺省 = 每天。与 day_type 互斥。"
+          },
+          "day_type": {
+            "type": "string",
+            "enum": ["workday", "holiday"],
+            "description": "【可选】窗口按节假日日历限定工作日或节假日；与 days_of_week 互斥。"
+          },
+          "holiday_calendar": {
+            "type": "string",
+            "minLength": 1,
+            "description": "【可选】覆盖平台默认节假日日历。"
+          },
+          "models": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "【可选】限定仅特定请求模型命中窗口；缺省 = 该平台全部模型。"
+          },
+          "start_at": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "【可选】窗口生效起点（Unix 秒）。"
+          },
+          "end_at": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "【可选】窗口失效起点（Unix 秒；epoch >= end_at 后窗口不再命中，与 start_at 对称）。"
+          }
+        }
+      },
+      "description": "【可选】平台级高峰/低峰计价窗口（每窗口可指定 timezone，缺省 UTC；first-match wins，跨天 end<start）。条目带模型 peak 绝对价时本倍率被压成 1.0。注意三层同名不同层：本字段 peak = 平台级计价窗口；models.peak = 高峰模型切换分支；模型条目 peak = 高峰绝对价对象。"
+    },
+    "rate_limit_policies": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "source_url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "【必填】平台内唯一的策略 id；发布后禁改名（用户副本靠它关联来源策略）。"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "【必填】策略显示名（单字符串不译，如 V0）。"
+          },
+          "source_url": {
+            "type": "string",
+            "pattern": "^https://[^/]+",
+            "description": "【必填】官方出处（https 绝对 URL）。只填官方公开数值，禁推测。"
+          },
+          "concurrency": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "【可选】平台级并发上限（在途请求数）；省略 = 不限。"
+          },
+          "rpm": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "【可选】平台级每分钟请求数上限；省略 = 不限。"
+          },
+          "rps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "【可选】平台级每秒调用数上限，按滑动一秒计；省略 = 不限。"
+          },
+          "tpm": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "【可选】平台级每分钟 token 数上限；省略 = 不限。"
+          },
+          "rules": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "not": { "required": ["days_of_week", "day_type"] },
+              "properties": {
+                "models": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "【可选】条件之一：限定模型（实际发往上游的模型名）。每项是该平台 models/ 目录里存在的 model_id，或 `前缀*` 通配（至少命中一个模型，由 check-registry lint 校验）；多个模型各自计数。"
+                },
+                "start_hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23,
+                  "description": "【可选】条件之二：时段起始小时（时段时区本地，0-23；跨天 end < start）。与 end_hour 成对出现（lint 校验）。"
+                },
+                "end_hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 24,
+                  "description": "【可选】时段结束小时（时段时区本地，0-24，24 = 当日结束）。与 start_hour 成对出现。"
+                },
+                "timezone": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "【可选】IANA 时区名（如 Asia/Shanghai）；缺省 = UTC。"
+                },
+                "days_of_week": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 6
+                  },
+                  "description": "【可选】限定星期（时段时区本地，0=周日 … 6=周六）；缺省 = 每天。单独出现也算一个时段条件；与 day_type 互斥。"
+                },
+                "day_type": {
+                  "type": "string",
+                  "enum": ["workday", "holiday"],
+                  "description": "【可选】按节假日日历限定工作日或节假日；与 days_of_week 互斥。"
+                },
+                "holiday_calendar": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "【可选】覆盖平台默认节假日日历。"
+                },
+                "concurrency": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "【可选】规则命中时的并发上限；没填的项在规则生效期间不限（不沿用平台级）。"
+                },
+                "rpm": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "【可选】规则命中时的 RPM；没填 = 不限。"
+                },
+                "rps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "【可选】规则命中时的每秒调用数上限，按滑动一秒计；没填 = 不限。"
+                },
+                "tpm": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "【可选】规则命中时的 TPM；没填 = 不限。"
+                }
+              }
+            },
+            "description": "【可选】限频规则列表（顺序有意义：同类规则时间重叠时取第一条）。每条至少一个条件——`models` 非空，或带时段字段（start_hour/end_hour/days_of_week）——否则 lint 硬错。只选时段 = 时段内整套替换平台级上限；选了模型 = 管该模型。与运行时 `extra.rate_limits.rules` 同形，导入不转换。"
+          }
+        }
+      },
+      "description": "【可选】官方限频策略列表（每项一个档位，如智谱 V0~V3）。只填官方公开数值、必带 source_url；骨架策略（仅 id/label/source_url，数字全省略）合法，表示官方未公开 / 不限。与数据库 platform.rate_limit 列（上游响应头余量快照）无关。"
+    },
+    "rate_limit_error_codes": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[0-9]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "rate_limit",
+          "overloaded"
+        ]
+      },
+      "description": "【可选】上游响应体业务错误码 → 语义（rate_limit = 走每分钟限频冷却；overloaded = 按服务类错误换平台）。键为纯数字码字符串，词表与 check-registry lint 对称。"
+    },
+    "tools_endpoints": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^https://[^/]+",
+        "description": "【必填】上游完整绝对 URL（https，含 path；入口分流按 path 精确匹配）。"
+      },
+      "description": "【可选】独立搜索/工具端点声明（键为开放集，平台逐家自定，键 → 上游绝对 URL）。与 tools_pricing 键同名对称：两容器都在场时键集必须相等（对称性由 check-registry lint 管）。"
+    },
+    "tools_pricing": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "per_1000"
+        ],
+        "properties": {
+          "per_1000": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "【必填】每 1,000 次成功调用的原币价（官方按次定价，非 token 价）。"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "CNY",
+              "USD"
+            ],
+            "description": "【可选】per_1000 的计价币种；缺省 = USD。CNY 价由计费层按 CNY_PER_USD 常量换算 USD 入账。"
+          }
+        }
+      },
+      "description": "【可选】按次计价声明（工具逐条，键为开放集，平台逐家自定、无跨平台词表）。计费链：Anthropic usage.server_tool_use 计数 × 本价；未声明的工具键计 0、不设按次 fallback；按次费不乘 peak 倍率。"
+    },
+    "name": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en-US",
+        "zh-Hans",
+        "ar-SA",
+        "fr-FR",
+        "de-DE",
+        "ru-RU",
+        "ja-JP",
+        "es-ES"
+      ],
+      "properties": {
+        "en-US": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】英语显示名"
+        },
+        "zh-Hans": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】简体中文显示名"
+        },
+        "ar-SA": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】阿拉伯语显示名（RTL）"
+        },
+        "fr-FR": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】法语显示名"
+        },
+        "de-DE": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】德语显示名"
+        },
+        "ru-RU": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】俄语显示名"
+        },
+        "ja-JP": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】日语显示名"
+        },
+        "es-ES": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】西班牙语显示名"
+        }
+      },
+      "description": "【必填】8 locale 本地化显示名，全部必填非空。"
+    },
+    "usage_warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en-US",
+        "zh-Hans",
+        "ar-SA",
+        "fr-FR",
+        "de-DE",
+        "ru-RU",
+        "ja-JP",
+        "es-ES"
+      ],
+      "properties": {
+        "en-US": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】英语风险提示文案"
+        },
+        "zh-Hans": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】简体中文风险提示文案"
+        },
+        "ar-SA": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】阿拉伯语风险提示文案（RTL）"
+        },
+        "fr-FR": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】法语风险提示文案"
+        },
+        "de-DE": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】德语风险提示文案"
+        },
+        "ru-RU": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】俄语风险提示文案"
+        },
+        "ja-JP": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】日语风险提示文案"
+        },
+        "es-ES": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】西班牙语风险提示文案"
+        }
+      },
+      "description": "【可选】平台使用风险提示（8 locale 本地化，全部必填非空）。存在时前端在平台添加/编辑页基础信息区显眼处展示警示条；缺省 = 不提示。"
+    },
+    "source_urls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "docs"
+      ],
+      "properties": {
+        "docs": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【必填】官方文档 URL（必填）。"
+        },
+        "pricing": {
+          "type": "string",
+          "minLength": 1,
+          "description": "【可选】官方定价页。除 devin（无公开定价页）外全部平台必填。"
+        }
+      },
+      "description": "【必填】官方文档/定价页 URL（docs 必填；pricing 除 devin 外全部必填）。"
+    },
+    "homepage": {
+      "type": "string",
+      "minLength": 1,
+      "description": "【必填】平台官网 URL。"
+    },
+    "logo_url": {
+      "type": "string",
+      "description": "【必填】Simple Icons slug（如 minimax）或完整图片 URL，空串走 favicon/clearbit/首字母 fallback。本项目不存储任何平台 logo，由用户端从第三方获取。"
+    },
+    "keywords": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "【必填】搜索关键词（platformPaste.ts 粘贴匹配 + 前端搜索）。词条多语言：中文、英文品牌名/别名，中文词条须附全拼串与首字母串（如 智谱 → zhipu + zp）、日语假名词条须附罗马音（Hepburn，如 エヌビディア → enubidia）——拼音/罗马音等音译转写一律作为数据存于此处，代码不做推导。子平台变体须包含父平台全部词条。"
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "【必填】品牌色，前端徽标/卡片着色。"
+    },
+    "quota_url_match": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "【可选】配额查询 base_url 启发式关键词（小写子串数组，元素如 api.deepseek.com）。无平台行的零配置路径（配额查询）据此把 base_url 分派到本协议跑 registry quota 脚本；同族多协议共享关键词时取文档序首个（如 bigmodel.cn → glm）。平台匹配词一律存此处数据驱动，禁在代码硬编码；含路径段的关键词（如 api.kimi.com/coding）照子串匹配。"
+    },
+    "plan_quotas": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "budgets", "source_url"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "【必填】套餐档位 id（同平台内唯一，如 pro / max）。前端手动预算区块按它区分内置档位。"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "【必填】档位显示名（官方原文，如 Pro、Max；不译，与 models 的 display_name 同惯例）。"
+          },
+          "budgets": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "unit", "amount"],
+              "allOf": [
+                {
+                  "if": { "required": ["reset_mode"], "properties": { "reset_mode": { "const": "calendar_week", "description": "日历周重置。" } } },
+                  "then": {
+                    "required": ["window_hours", "window_unit"],
+                    "properties": {
+                      "unit": { "const": "count", "description": "日历周仅支持按请求次数计算。" },
+                      "window_hours": { "const": 1, "description": "日历周期为一周。" },
+                      "window_unit": { "const": "week", "description": "日历周按周计算。" }
+                    }
+                  }
+                },
+                {
+                  "if": { "required": ["reset_mode"], "properties": { "reset_mode": { "const": "subscription_month", "description": "订阅月重置。" } } },
+                  "then": {
+                    "required": ["window_hours", "window_unit"],
+                    "properties": {
+                      "unit": { "const": "count", "description": "订阅月仅支持按请求次数计算。" },
+                      "window_hours": { "const": 1, "description": "日历周期为一个订阅月。" },
+                      "window_unit": { "const": "month", "description": "订阅月按月计算。" }
+                    }
+                  }
+                }
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": ["total", "rolling", "fixed", "daily"],
+                  "description": "【必填】窗口语义，同 ManualBudget.kind。官方按滚动刷新的额度用 rolling。"
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": ["usd", "token", "count"],
+                  "description": "【必填】扣减单位，同 ManualBudget.unit：count = 每请求扣 1（官方「N 次请求」口径）。"
+                },
+                "amount": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "【必填】额度上限（官方公布数字照抄，禁推算）。"
+                },
+                "window_hours": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "【可选】窗口数值（配合 window_unit），rolling/fixed 必填；total/daily 省略。"
+                },
+                "window_unit": {
+                  "type": "string",
+                  "enum": ["minute", "hour", "day", "week", "month"],
+                  "description": "【可选】窗口单位，缺省 hour。"
+                },
+                "reset_mode": {
+                  "type": "string",
+                  "enum": ["calendar_week", "subscription_month"],
+                  "description": "【可选】北京时间周一零点或订阅日零点重置；缺省沿用 kind 的窗口语义。短月取月末、下一含订阅原日的月份恢复原日为 AiDog 本地约定，官方未定义。"
+                }
+              }
+            },
+            "description": "【必填】该档位的内置限额条目（一档可多条，如 5 小时 / 每周 / 每月三条并存）。前端填入时逐条转成 ManualBudget。"
+          },
+          "source_url": {
+            "type": "string",
+            "minLength": 1,
+            "description": "【必填】数字出处（官方文档 URL）。无官方公布数字的平台不得登记本字段，留给用户手填。"
+          }
+        }
+      },
+      "description": "【可选】官方套餐档位的内置额度默认值（coding 套餐「每 5 小时 N 次请求」这类）。前端创建平台时默认填入首档，用户可切档、可编辑、可重置。仅登记官方文档明确公布的数字。"
+    },
+    "quota_scripts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "script"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "【必填】部署变体 id（用户选择存 platform.extra.quota_script_id；缺省取数组首条，id 消失/删条回落首条）。同平台内唯一。"
+          },
+          "name": {
+            "$ref": "#/definitions/locale_text",
+            "description": "【必填】变体显示名（8 locale，如 new-api 官方 / done-hub / VoAPI 等 fork 名）。"
+          },
+          "requires": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "label"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "【必填】参数键：值由用户填写，存 platform.extra.<key>，脚本经 ctx.extra 读取（extra 是 JSON 字符串，脚本内 JSON.parse）。"
+                },
+                "label": {
+                  "$ref": "#/definitions/locale_text",
+                  "description": "【必填】参数输入框标签（8 locale，前端据此自动渲染 requires 表单）。"
+                }
+              }
+            },
+            "description": "【可选】用户参数声明（前端按选中变体自动渲染输入框）；缺省 []。"
+          },
+          "returns": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "balance": {
+                "type": "boolean",
+                "description": "【可选】脚本可返回余额（BalanceInfo）；缺省 false。"
+              },
+              "coding_plan": {
+                "type": "boolean",
+                "description": "【可选】脚本可返回 Coding Plan 配额（CodingPlanInfo）；缺省 false。"
+              },
+              "mcp": {
+                "type": "boolean",
+                "description": "【可选】脚本可返回 MCP 用量（如 GLM TIME_LIMIT 月用量）；缺省 false。"
+              },
+              "tiers": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "five_hour",
+                    "weekly_limit",
+                    "monthly",
+                    "mcp_monthly"
+                  ]
+                },
+                "description": "【可选】脚本可返回的配额层级名（QuotaTier.name 词表：five_hour / weekly_limit / monthly / mcp_monthly）；缺省 []。"
+              }
+            },
+            "description": "【可选】能力声明：查询入口与 QuotaCapability 由选中变体的 returns 派生；缺省全 false / []。"
+          },
+          "script": {
+            "type": "string",
+            "minLength": 1,
+            "description": "【必填】JS 脚本文本（boa 引擎执行，注入 ctx.baseUrl / ctx.apiKey / ctx.extra 与 http.get / http.post；顶层 return 返回固定格式对象）。单脚本自包含：内部可多次调上游接口再汇总。同族协议各自文件复制正文，无跨文件引用。"
+          }
+        }
+      },
+      "description": "【可选】配额查询脚本变体数组（每条对应一种部署变体，如 new-api 官方与各 fork）。运行时按用户选中物化单条入 DB 执行；远程同步整份分发但不自动换脚本。"
+    }
+  },
+  "last_updated": 1790771069
+}

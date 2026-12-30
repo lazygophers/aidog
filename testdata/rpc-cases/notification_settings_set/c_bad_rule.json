@@ -1,0 +1,17 @@
+{
+  "command": "notification_settings_set",
+  "args": {
+    "settings": {
+      "rules": [
+        {
+          "id": "a"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `settings`: missing field `name`"
+  },
+  "mask": []
+}

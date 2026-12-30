@@ -1,0 +1,18 @@
+{
+  "command": "mcp_self_install",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "agents": [
+        "claude-code",
+        "codex"
+      ],
+      "name": "aidog",
+      "url": "http://127.0.0.1:19932/mcp"
+    }
+  },
+  "mask": [
+    "$.url"
+  ]
+}

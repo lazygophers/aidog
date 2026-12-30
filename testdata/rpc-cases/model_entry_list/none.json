@@ -1,0 +1,10 @@
+{
+  "command": "model_entry_list",
+  "args": {
+    "platformCode": "nothing"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "command": "proxy_log_distinct_models",
+  "args": {
+    "actual": true,
+    "filter": {},
+    "limit": 10
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

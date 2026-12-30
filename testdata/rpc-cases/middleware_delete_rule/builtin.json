@@ -1,0 +1,17 @@
+{
+  "command": "middleware_delete_rule",
+  "args": {
+    "id": 7
+  },
+  "expect": {
+    "status": 500,
+    "body": "delete middleware rule: Error(\"builtin middleware rule cannot be deleted (toggle enabled instead)\")"
+  },
+  "go_diff": [
+    {
+      "path": "$",
+      "value": "delete middleware rule: Error(\"Invalid parameter name: plugin middleware rule cannot be deleted\")"
+    }
+  ],
+  "go_why": "ADR 0018 日期改写拆包"
+}

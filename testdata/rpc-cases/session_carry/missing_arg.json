@@ -1,0 +1,12 @@
+{
+  "command": "session_carry",
+  "args": {
+    "clientCode": "codex",
+    "sessionId": "s",
+    "workdir": "/tmp"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `target_client`: invalid type: null, expected a string"
+  }
+}

@@ -6,7 +6,7 @@
 // - 后端 ccswitchApi.detect/read/import（services/api.ts）。
 // - 前端 matchCcProvider + ccProviderToPlatformJson（utils/ccswitchMatch.ts）。
 // - 冲突 UI（ConflictRow + decisions Map，复用 ImportExport.tsx 既有模式）。
-// - 不新增 export scope，走 apply::apply 写入。
+// - 不新增 export scope，走后端导入写入流程。
 
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";

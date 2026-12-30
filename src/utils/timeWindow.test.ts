@@ -13,7 +13,7 @@ import {
   setHolidayCalendarData,
 } from "./timeWindow";
 import type { TimeWindow } from "../domains/platforms/defaults";
-import goldenFixture from "../../src-tauri/crates/aidog_core/src/gateway/testdata/peak_golden.json";
+import goldenFixture from "../../testdata/golden/peak_golden.json";
 
 describe("shiftClock", () => {
   it("offset=0 恒等", () => {
@@ -103,9 +103,9 @@ describe("tzOffsetMinutes / utcToDisplay / displayToUtc", () => {
 });
 
 // hit() 的每个过滤维度独立测。基准时刻 2026-06-26T08:30:00Z = 周五(5)、26 号。
-// 镜像 Rust peak 时区测试（wall_time_* / resolve_multiplier_* / is_in_peak_window_*）。
+// 镜像后端 peak 时区测试。
 
-// peak golden fixture：与 Rust include_str! 同一份共享真值（上面 import 的 peak_golden.json），
+// peak golden fixture：与后端测试同一份共享真值（上面 import 的 peak_golden.json），
 // 向量维护只改 JSON，两侧测试只做驱动。TS 特有 API 形状（null / undefined 入参）留在本文件。
 type GoldenWallTimeCase = {
   name: string;
@@ -133,13 +133,13 @@ describe("isCurrentlyPeak — 空 / null / undefined 窗口列表（TS API 形�
     expect(isCurrentlyPeak(undefined, NOW)).toBe(false);
   });
 
-  it("models: [] 空列表 = 不限定（本地钉住：与 Rust Some([]) 现实现有分歧，统一语义另开票）", () => {
+  it("models: [] 空列表 = 不限定（本地钉住：与后端空列表实现有分歧，统一语义另开票）", () => {
     const w = { start_hour: 6, end_hour: 10, multiplier: 2, models: [] } as TimeWindow;
     expect(isCurrentlyPeak([w], NOW, "gpt-4")).toBe(true);
   });
 });
 
-describe("peak golden fixture — wall_time（与 Rust 同一份真值）", () => {
+describe("peak golden fixture — wall_time（与后端同一份真值）", () => {
   it.each(goldenFixture.wall_time_cases as unknown as GoldenWallTimeCase[])("$name", (c) => {
     expect(wallTimeInTz(c.ms, c.tz ?? undefined)).toEqual({
       hour: c.hour,
@@ -150,7 +150,7 @@ describe("peak golden fixture — wall_time（与 Rust 同一份真值）", () =
   });
 });
 
-describe("peak golden fixture — resolve / is_peak（与 Rust 同一份真值）", () => {
+describe("peak golden fixture — resolve / is_peak（与后端同一份真值）", () => {
   it.each(goldenFixture.resolve_cases as unknown as GoldenResolveCase[])("$name", (c) => {
     expect(isCurrentlyPeak(c.windows, c.ms, c.model)).toBe(c.in_peak);
   });

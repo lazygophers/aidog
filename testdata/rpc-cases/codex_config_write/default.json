@@ -1,0 +1,13 @@
+{
+  "command": "codex_config_write",
+  "args": {
+    "value": {
+      "model": "o3",
+      "nothing": null
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

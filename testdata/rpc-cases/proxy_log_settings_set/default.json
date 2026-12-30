@@ -1,0 +1,14 @@
+{
+  "command": "proxy_log_settings_set",
+  "args": {
+    "settings": {
+      "log_user_request": true,
+      "retention_days": 3,
+      "retention_unit": "week"
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

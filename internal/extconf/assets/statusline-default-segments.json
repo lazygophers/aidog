@@ -1,0 +1,16 @@
+[
+  {"id": "d-model", "type": "model", "enabled": true, "newline": false, "color": "#4A9EFF", "options": {"format": "short"}},
+  {"id": "d-sep1", "type": "separator", "enabled": true, "newline": false, "options": {"char": " · "}},
+  {"id": "d-tokens", "type": "context-tokens", "enabled": true, "newline": false, "color": "#BF5AF2", "options": {"mode": "sum", "abbrev": true}},
+  {"id": "d-cost", "type": "cost-usd", "enabled": true, "newline": false, "color": "#8E8E93", "options": {"prefix": "$", "affixPre": "[", "affixSuf": "]·"}},
+  {"id": "d-ctx", "type": "context-pct", "enabled": true, "newline": false, "color": "#34C759", "options": {}},
+  {"id": "d-cache", "type": "context-cache", "enabled": true, "newline": false, "color": "#34C759", "options": {"mode": "hitrate", "affixPre": "·"}},
+  {"id": "d-branch", "type": "git-branch", "enabled": true, "newline": true, "color": "#FFD60A", "options": {}},
+  {"id": "d-worktree", "type": "worktree-name", "enabled": true, "newline": false, "options": {"affixPre": "·"}},
+  {"id": "d-cwd", "type": "cwd", "enabled": true, "newline": false, "options": {"format": "full", "affixPre": "|"}},
+  {"id": "d-coding", "type": "group-coding", "enabled": true, "newline": true, "options": {"dynamicColor": true}},
+  {"id": "d-balance", "type": "group-balance", "enabled": true, "newline": false, "options": {"dynamicColor": true, "prefix": "$", "affixPre": "·"}},
+  {"id": "d-wcost", "type": "group-window-cost", "enabled": true, "newline": false, "options": {"prefix": "$", "affixPre": "·"}},
+  {"id": "d-route", "type": "group-route", "enabled": true, "newline": false, "options": {"affixPre": "·"}},
+  {"id": "d-version", "type": "version", "enabled": true, "newline": false, "color": "#8E8E93", "options": {"prefix": "v", "affixPre": " · "}}
+]

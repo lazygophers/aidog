@@ -1,0 +1,10 @@
+{
+  "command": "holiday_calendar_get",
+  "args": {
+    "code": "ZZ"
+  },
+  "expect": {
+    "status": 500,
+    "body": "unknown holiday calendar: ZZ"
+  }
+}

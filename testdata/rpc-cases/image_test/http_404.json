@@ -1,0 +1,25 @@
+{
+  "command": "image_test",
+  "args": {
+    "req": {
+      "model": "img",
+      "platform_id": 1
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "duration_ms": 4,
+      "error": "HTTP 404 Not Found",
+      "input_tokens": 0,
+      "model": "img",
+      "output_tokens": 0,
+      "prompt_preview": "a simple red circle on a white background",
+      "response_preview": "{\"error\":\"mock: no route POST /v1/images/generations\"}",
+      "success": false
+    }
+  },
+  "mask": [
+    "$.duration_ms"
+  ]
+}

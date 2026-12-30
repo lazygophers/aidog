@@ -1,0 +1,8 @@
+{
+  "command": "popover_platform_today",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

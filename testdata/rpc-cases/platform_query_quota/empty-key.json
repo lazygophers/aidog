@@ -1,0 +1,20 @@
+{
+  "command": "platform_query_quota",
+  "args": {
+    "apiKey": "",
+    "baseUrl": "http://127.0.0.1:18910"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "balance": null,
+      "coding_plan": null,
+      "error": "API key is empty",
+      "queried_at": 1798135230350,
+      "success": false
+    }
+  },
+  "mask": [
+    "$.queried_at"
+  ]
+}

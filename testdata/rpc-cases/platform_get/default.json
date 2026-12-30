@@ -1,0 +1,8 @@
+{
+  "command": "platform_get",
+  "args": {},
+  "expect": {
+    "status": 400,
+    "body": "invalid args `id`: invalid type: null, expected u64"
+  }
+}

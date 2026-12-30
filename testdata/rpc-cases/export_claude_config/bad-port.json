@@ -1,0 +1,10 @@
+{
+  "command": "export_claude_config",
+  "args": {
+    "port": 70000
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `port`: invalid value: integer `70000`, expected u16"
+  }
+}

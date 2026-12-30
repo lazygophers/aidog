@@ -1,0 +1,10 @@
+{
+  "command": "middleware_reset_rule",
+  "args": {
+    "id": 99999
+  },
+  "expect": {
+    "status": 500,
+    "body": "Error(\"Query returned no rows\")"
+  }
+}

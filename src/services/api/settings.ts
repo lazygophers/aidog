@@ -75,8 +75,8 @@ export async function writeClaudeConfigField(
 export const statuslineApi = {
   /**
    * Render the statusline Python script body for the given UI config — preview
-   * only, nothing is written to disk. Script materialization lives in Rust
-   * (`do_sync_group_settings` rewrites both scripts on every startup / settings
+   * only, nothing is written to disk. Script materialization lives in the backend
+   * (group settings sync rewrites both scripts on every startup / settings
    * change). Returns "" for custom/disabled modes (no builtin script).
    */
   preview: (scriptType: string, stored: unknown) =>

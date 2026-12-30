@@ -1,0 +1,53 @@
+{
+  "command": "plugins_bundle_install",
+  "args": {
+    "agents": [
+      "claude-code",
+      "codex"
+    ],
+    "source": "/tmp/aidog-aitools2-fixtures/demo"
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "plugins": [
+        {
+          "agents": [
+            "claude-code",
+            "codex"
+          ],
+          "can_operate": true,
+          "external": false,
+          "hooks": [
+            "PreToolUse: echo pre",
+            "Notification: echo n"
+          ],
+          "left": [
+            {
+              "args": {
+                "event": "Notification"
+              },
+              "code": "hook_claude_only"
+            }
+          ],
+          "name": "demo",
+          "on": true,
+          "operation_error": null,
+          "pick": null,
+          "project_path": null,
+          "scope": null,
+          "servers": [],
+          "skills": [
+            "s1"
+          ],
+          "source": "/tmp/aidog-aitools2-fixtures/demo",
+          "subagents": [
+            "helper"
+          ],
+          "version": "1.0.0"
+        }
+      ],
+      "warnings": []
+    }
+  }
+}

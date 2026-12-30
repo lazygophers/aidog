@@ -1,0 +1,10 @@
+{
+  "command": "group_delete",
+  "args": {
+    "id": 9999
+  },
+  "expect": {
+    "status": 500,
+    "body": "group not found"
+  }
+}

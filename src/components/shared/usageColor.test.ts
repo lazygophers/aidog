@@ -31,6 +31,7 @@ describe("cycleMsForTier", () => {
     expect(cycleMsForTier("five_hour")).toBe(5 * HOUR);
     expect(cycleMsForTier("weekly_limit")).toBe(7 * DAY);
     expect(cycleMsForTier("seven_day")).toBe(7 * DAY);
+    expect(cycleMsForTier("monthly")).toBe(30 * DAY);
     expect(cycleMsForTier("mcp_monthly")).toBe(30 * DAY);
   });
   it("returns null for unknown tiers", () => {

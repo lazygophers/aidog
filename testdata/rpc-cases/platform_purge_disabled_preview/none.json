@@ -1,0 +1,10 @@
+{
+  "command": "platform_purge_disabled_preview",
+  "args": {
+    "groupId": 1
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

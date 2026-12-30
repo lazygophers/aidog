@@ -1,0 +1,8 @@
+{
+  "command": "get_default_hooks_enabled",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": true
+  }
+}

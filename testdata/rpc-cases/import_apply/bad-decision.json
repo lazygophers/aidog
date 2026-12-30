@@ -1,0 +1,19 @@
+{
+  "command": "import_apply",
+  "args": {
+    "decisions": [
+      {
+        "decision": {
+          "kind": "merge"
+        },
+        "key": "k",
+        "scope": "group"
+      }
+    ],
+    "path": "/nonexistent/a"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `decisions`: unknown variant `merge`, expected one of `overwrite`, `skip`, `rename`"
+  }
+}

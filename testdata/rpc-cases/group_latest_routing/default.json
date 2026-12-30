@@ -1,0 +1,10 @@
+{
+  "command": "group_latest_routing",
+  "args": {
+    "groupKey": "none"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

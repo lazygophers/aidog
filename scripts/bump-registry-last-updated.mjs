@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, statSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
-const REG = join(ROOT, "src-tauri/defaults/registry");
+const REG = join(ROOT, "defaults/registry");
 const ALL = process.argv.includes("--all");
 
 const listRegistryFiles = () => {
@@ -32,7 +32,7 @@ const listRegistryFiles = () => {
   return out.filter((p) => !relative(REG, p).startsWith("schema/"));
 };
 
-const statusEntries = execSync("git status --porcelain=v1 -z -- src-tauri/defaults/registry", { cwd: ROOT })
+const statusEntries = execSync("git status --porcelain=v1 -z -- defaults/registry", { cwd: ROOT })
   .toString("utf8")
   .split("\0")
   .filter(Boolean);

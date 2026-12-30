@@ -1,0 +1,18 @@
+{
+  "command": "backup_settings_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "defaults_version": 1,
+      "enabled": true,
+      "interval_hours": 24,
+      "last_backup_at": 1798124891658,
+      "last_backup_error": "",
+      "retention_days": 7
+    }
+  },
+  "mask": [
+    "$.last_backup_at"
+  ]
+}

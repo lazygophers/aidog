@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "../../../test/render";
 import { FieldLabel, FieldRow, Highlighted, Hint, JsonEditor, KvEditor, KvSelectEditor, ObjectEditor, PathInput, Section, StringListEditor, SubHeading, Toggle } from "./_shared";
-import { invoke, isTauri } from "../../../services/transport";
-import { open } from "@tauri-apps/plugin-dialog";
+import { invoke, isDesktop } from "../../../services/transport";
+import { mockDesktop } from "../../../test/desktopMock";
 
-vi.mock("../../../services/transport", () => ({ invoke: vi.fn(), isTauri: vi.fn(() => false) }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("../../../services/transport", () => ({ invoke: vi.fn(), isDesktop: vi.fn(() => false) }));
+const open = vi.hoisted(() => vi.fn());
 vi.mock("../../shared", () => ({
   useReveal: () => ({ ref: vi.fn(), shown: true }),
   makeRipple: vi.fn(),
@@ -198,8 +198,9 @@ describe("PathInput", () => {
 
   beforeEach(() => {
     vi.mocked(invoke).mockReset();
-    vi.mocked(isTauri).mockReturnValue(false);
-    vi.mocked(open).mockReset();
+    vi.mocked(isDesktop).mockReturnValue(false);
+    open.mockReset();
+    mockDesktop((cmd, args) => (cmd === "desktop_dialog_open" ? open(args) : null));
   });
 
   it("shows hint when empty, fetches suggestions with debounce and renders them", async () => {
@@ -287,19 +288,19 @@ describe("PathInput", () => {
     expect(vi.mocked(invoke).mock.calls.length).toBe(callsBefore);
   });
 
-  it("directory pick button appears only in Tauri and forwards the native selection", async () => {
-    vi.mocked(isTauri).mockReturnValue(true);
+  it("directory pick button appears only on desktop and forwards the native selection", async () => {
+    vi.mocked(isDesktop).mockReturnValue(true);
     const onChange = vi.fn();
     render(<PathInput value={undefined} onChange={onChange} pathType="directory" />);
-    vi.mocked(open).mockRejectedValue(new Error("cancel"));
+    open.mockRejectedValue(new Error("cancel"));
     fireEvent.click(screen.getAllByTestId("button")[0]);
     await waitFor(() => expect(open).toHaveBeenCalledWith(expect.objectContaining({ directory: true })));
     expect(onChange).not.toHaveBeenCalled();
-    vi.mocked(open).mockResolvedValue("/chosen/dir");
+    open.mockResolvedValue("/chosen/dir");
     fireEvent.click(screen.getAllByTestId("button")[0]);
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("/chosen/dir"));
     render(<PathInput value={undefined} onChange={vi.fn()} pathType="file" />);
-    vi.mocked(open).mockResolvedValue(null);
+    open.mockResolvedValue(null);
     fireEvent.click(screen.getAllByTestId("button").at(-1)!);
     await waitFor(() => expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ directory: false })));
     expect(onChange).toHaveBeenCalledTimes(1);

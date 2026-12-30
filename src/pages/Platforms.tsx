@@ -4,7 +4,7 @@
 //   本文件仅做：① 调 hook 拿 state ② 按 showForm 路由到对应子组件 ③ 构建 cardActions（latest-ref 稳定引用，
 //   保 PlatformRow memo 生效）。
 //
-// 行为零变更（纯结构重构）：不改业务逻辑 / i18n key / Tauri command 签名。
+// 行为零变更（纯结构重构）：不改业务逻辑 / i18n key / 后端命令签名。
 // App.tsx import 路径 `./pages/Platforms` 保持不变。
 import { Activity, useRef, useMemo } from "react";
 

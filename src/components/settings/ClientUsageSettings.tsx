@@ -10,7 +10,7 @@ import { clientUsageApi, type ClientUsageConsent, type ClientUsageStatus } from 
 import { formatDateTime } from "../../utils/formatters";
 import { StBig, StPageHead, StRow, StSec } from "./st";
 
-// 显示名为品牌专名不译。dir 为各客户端读取器的会话根目录（client_usage_cmd 的 reader_*）。
+// 显示名为品牌专名不译。dir 为各客户端读取器的会话根目录（见后端客户端统计读取器）。
 export const USAGE_CLIENTS = [
   { code: "claude_code", name: "Claude Code", dir: "~/.claude/projects", letter: "C", color: "#EE8460" },
   { code: "codex", name: "Codex", dir: "~/.codex/sessions", letter: "X", color: "#5566EE" },

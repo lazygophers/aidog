@@ -1,0 +1,11 @@
+{
+  "command": "plugin_package_set_enabled",
+  "args": {
+    "enabled": false,
+    "packageId": "newapi"
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

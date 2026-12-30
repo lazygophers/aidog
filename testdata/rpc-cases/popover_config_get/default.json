@@ -1,0 +1,102 @@
+{
+  "command": "popover_config_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "id": "popover-proxy_status",
+          "item_type": "proxy_status",
+          "order": 0,
+          "row": 0,
+          "scope": "overall",
+          "scope_ref": null,
+          "size": "m",
+          "time_window": "7d",
+          "visible": true
+        },
+        {
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "id": "popover-platform_balance",
+          "item_type": "platform_balance",
+          "order": 1,
+          "row": 1,
+          "scope": "overall",
+          "scope_ref": null,
+          "size": "m",
+          "time_window": "7d",
+          "visible": true
+        },
+        {
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "id": "popover-today_cost",
+          "item_type": "today_cost",
+          "order": 2,
+          "row": 2,
+          "scope": "overall",
+          "scope_ref": null,
+          "size": "m",
+          "time_window": "7d",
+          "visible": true
+        },
+        {
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "id": "popover-today_cache_rate",
+          "item_type": "today_cache_rate",
+          "order": 3,
+          "row": 3,
+          "scope": "overall",
+          "scope_ref": null,
+          "size": "m",
+          "time_window": "7d",
+          "visible": true
+        },
+        {
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "id": "popover-today_tokens",
+          "item_type": "today_tokens",
+          "order": 4,
+          "row": 4,
+          "scope": "overall",
+          "scope_ref": null,
+          "size": "m",
+          "time_window": "7d",
+          "visible": true
+        },
+        {
+          "color": {
+            "mode": "follow",
+            "value": ""
+          },
+          "id": "popover-platform_today",
+          "item_type": "platform_today",
+          "order": 5,
+          "row": 5,
+          "scope": "overall",
+          "scope_ref": null,
+          "size": "m",
+          "time_window": "7d",
+          "visible": true
+        }
+      ],
+      "rows": []
+    }
+  }
+}

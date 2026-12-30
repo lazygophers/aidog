@@ -1,17 +1,17 @@
 # 假红归因、commit 纪律与派发 prompt 固定要素
 
-## 假红归因（shared-worktree.md「构建目录」节，parallel-implement.md §7/§17/§20，§10 夹具条）
+## 假红归因（parallel-implement.md §7/§17/§20，§10 夹具条）
 
 按顺序排查；假红期间你的唯一动作是取证和独占重跑，归因清楚了才动代码：
 
-1. **并发重建**：extern 丢失 / doctest E0463 / 二进制消失这类「不该红的红」→ 前台独占重跑再归因（2026-11-24 起 issue worktree 用各自 target、无全局锁；同一 worktree 内同时只跑一个 cargo 即无并发重建）。
-2. **build-script 产物陈旧**：首跑红且无 panic / 报产物缺失 → `touch src-tauri/crates/aidog_core/build.rs` 重跑（`cargo clean -p aidog_db` 后同样触发）。
-3. **本机代理 env**：设了 HTTP_PROXY 时 aidog_kernel search / media 等约 5 测红 → 门禁命令前缀 `env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy`。
-4. **计时断言偶红**：先单跑该测试一次；绿 = 负载抖动记遗留，仍红才按回归。已知挂钟断言先例：`mock_platform_ttft_and_inter_chunk_split`（预热已内置）。
+1. **缓存结果**：输出带 `(cached)` 不算本轮实跑 → `go test -count=1` 重跑。
+2. **嵌入副本过期**：`internal/plugin/builtin/`、`internal/platform/presets/` 等副本与来源不一致时对应测试失败 → 按测试提示同步副本。
+3. **本机代理 env**：设了 HTTP_PROXY 时 部分网络相关测试红 → 门禁命令前缀 `env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy`。
+4. **计时断言偶红**：先单跑该测试一次；绿 = 负载抖动记遗留，仍红才按回归。
 5. **中途新红**：先 `git log --oneline -5 -- <红测试断言涉及的夹具文件>` 看别的会话是否当天改过夹具；红文件在他人脏文件集里 = 等其收工再复核，不替修、不 stash。
 6. **门禁红是范围外 hunk**：先 `git diff` 找请求范围外的改动，回退再重跑；不先改测试断言迁就。
 
-假绿两盲区（采信 agent 门禁结论前）：命令面（缩写命令 / 缓存 / 部分目标——clippy 必须 `--all-targets -D warnings`，cargo test 必须 `--workspace`，`make lint` 整条跑不分项）与 crate 面（子集门禁按数据流向 grep 补全）。
+假绿两盲区（采信 agent 门禁结论前）：命令面（缩写命令 / 缓存 / 部分目标——`go vet` / `go test` 必须覆盖全部包，`make lint` 整条跑不分项）与包面（子集门禁按数据流向 grep 补全）。
 
 ## commit 纪律（shared-worktree.md「硬规则」节 + commit -m 条）
 

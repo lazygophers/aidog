@@ -55,7 +55,7 @@ function ChannelCard({ channel, settings, persist, test, setTest }: {
     }
   };
 
-  // 已配置判定（与后端 channels.rs configured 对称）：url / token+chat / smtp+from+to
+  // 已配置判定（与后端对称）：url / token+chat / smtp+from+to
   const configured =
     channel === "telegram" ? !!ch.telegram?.bot_token && !!ch.telegram?.chat_id
     : channel === "email" ? !!ch.email?.smtp_host && !!ch.email?.from && !!ch.email?.to

@@ -1,7 +1,7 @@
 // ── motion hooks · 萤火虫动效（对齐 example/js/motion.js）──
 // useReveal: IntersectionObserver 触发一次淡入上移（stagger 可选）
 // useCounter: raf 缓动数字滚动（cubic ease-out，进入视口触发一次）
-// ponytail: 纯 React hook + stdlib，无新依赖。SSR-safe（Tauri webview 恒 client）。
+// ponytail: 纯 React hook + stdlib，无新依赖。SSR-safe（桌面 webview 恒 client）。
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 

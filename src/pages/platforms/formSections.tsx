@@ -1395,7 +1395,7 @@ import { isImeComposing } from "../../utils/ime";
 
 /** 合区后的「配额查询」section：查询方式 Tab 二选一（票 01 互斥 + 票 03 保存时清库）。
  *  表单内切换只弹确认 + 记忆目标 tab（可反悔，取消编辑无损）；对侧数据不动，
- *  清空发生在点保存（后端按 quota_source 变化清，见 db/platform.rs）。
+ *  清空发生在点保存（后端按 quota_source 变化清）。
  *  位置：模型矩阵正下方（PlatformEditForm 编排）。 */
 export function QuotaSection({
   onSourceChange,
@@ -1656,7 +1656,7 @@ export function bundleToDraft(b: RateLimitsBundle): RateLimitsDraft {
 
 /** 编辑态 → bundle（净化：非法数字丢弃；空即 undefined，serialize 侧删键）。
  *  budget_points 不再写出（存量行编辑保存后清除，2026-10-23 拍板）。
- *  enabled=false / reset_mode 非 sliding 显式写出（与后端 serde 缺省一致，缺省值不写键）。 */
+ *  enabled=false / reset_mode 非 sliding 显式写出（与后端缺省一致，缺省值不写键）。 */
 export function draftToBundle(d: RateLimitsDraft): RateLimitsBundle {
   const num = (s: string): number | undefined => {
     const v = Math.floor(Number(s));

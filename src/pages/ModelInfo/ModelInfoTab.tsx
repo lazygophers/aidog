@@ -95,7 +95,7 @@ export function ModelInfoTab() {
 
   useEffect(() => { load(); }, [load]);
 
-  // 启动灌种落库有变更（Rust emit "registry-updated"）→ 静默重拉 snapshot：
+  // 启动灌种落库有变更（后端 emit "registry-updated"）→ 静默重拉 snapshot：
   // 停留本页也能看到新数据，不闪 loading、不清筛选。
   useEffect(() => onRegistryUpdated(() => { load(true); }), [load]);
 

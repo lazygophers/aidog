@@ -1,0 +1,11 @@
+{
+  "command": "tool_log_list",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "rows": [],
+      "total": 0
+    }
+  }
+}

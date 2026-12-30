@@ -25,36 +25,36 @@ export type TimeWindow = {
   /** >0；>1 加价 / <1 折扣 / =1 无意义（勿存） */
   multiplier: number;
   /** 窗口时区（IANA 名，如 "Asia/Shanghai"）；缺省 / undefined = UTC（向后兼容）。
-   *  与 Rust `TimeWindow.timezone: Option<String>` 对称。 */
+   *  与后端对称。 */
   timezone?: string;
   /** 可选；0=Sunday…6=Saturday；absent = 每天适用 */
   days_of_week?: number[];
   day_type?: "workday" | "holiday";
   holiday_calendar?: string;
   /** 分钟精度起点 (0-59)；缺省 = 0（仅 hour 精度，向后兼容旧数据）。
-   *  与 Rust `TimeWindow.start_minute` 对称（serde Option，#[serde(default)]）。 */
+   *  与后端对称。 */
   start_minute?: number;
   /** 分钟精度终点 (0-59)；缺省 = 0（仅 hour 精度，向后兼容旧数据）。
-   *  与 Rust `TimeWindow.end_minute` 对称。 */
+   *  与后端对称。 */
   end_minute?: number;
   /** 月内日过滤 (1-31)；缺省 = 不过滤；与 `days_of_week` 在 UI 层互斥
-   *  （hit 层同时 Some 取 AND 兜底，正常不触发）。与 Rust `TimeWindow.days_of_month` 对称。 */
+   *  （hit 层同时 Some 取 AND 兜底，正常不触发）。与后端对称。 */
   days_of_month?: number[];
   /** model scope（model 维度过滤，PRD 07-09 D2）；缺省 / undefined = 全平台模型生效（向后兼容）。
    *  元素支持 `"glm-5.2*"` 后缀通配（覆盖 `glm-5.2` / `glm-5.2-turbo`），exact-first。
-   *  与 Rust `TimeWindow.models: Option<Vec<String>>` 对称（跨层一致，见 cross-layer-rules.md）。 */
+   *  与后端对称（跨层一致，见 cross-layer-rules.md）。 */
   models?: string[];
   /** 生效期起点（Unix 秒，PRD 07-09 D2 福利期自动切换）；缺省 / undefined = 立即可用。
    *  `epoch_sec < start_at` → 窗口尚未启用，跳过此窗口（first-match 继续后续）。
-   *  与 Rust `TimeWindow.start_at: Option<i64>` 对称。 */
+   *  与后端对称。 */
   start_at?: number;
   /** 生效期终点（Unix 秒，PRD 07-09 D2）；缺省 / undefined = 永久。
    *  `epoch_sec >= end_at` → 窗口已失效，跳过此窗口。
-   *  与 Rust `TimeWindow.end_at: Option<i64>` 对称。 */
+   *  与后端对称。 */
   end_at?: number;
 };
 
-/** defaults.json 运行时缓存：进程内只拉一次 Tauri command，5 函数共享。
+/** defaults.json 运行时缓存：进程内只拉一次后端命令，5 函数共享。
  *  bundled/app-data 内容在会话内不变；同步链写入由后端覆盖下次进程启动。
  *  ponytail: 模块加载即发 invoke（Promise），5 函数 await 它 — 单次 RPC 共享，零状态机。 */
 /** JSON 内 name 用的 8 locale BCP 47 标识（zh 用 script 子标签 zh-Hans）。 */
@@ -81,7 +81,7 @@ type DefaultsDoc = {
     rate_limit_policies?: RateLimitPolicy[];
     /** 协议层 coding plan 套餐标记（真值源）：true = 整套协议走 coding 套餐（独立子域 / 配额计费）。
      *  与 endpoint 级 `coding_plan` flag 语义不同（端点路由级）；两者并存。
-     *  absent = false（向后兼容）。与 Rust `gateway::coding_plan::default_is_coding_plan` 对称。 */
+     *  absent = false（向后兼容）。与后端对称。 */
     is_coding_plan?: boolean;
     endpoints: { default?: PlatformEndpoint[] };    /** models 分支：default = 默认映射；
      *  peak = 高峰时段映射（PRD 07-11，命中平台 peak 任一窗口时启用，仅 glm_coding 等少数协议带）。
@@ -96,7 +96,7 @@ type DefaultsDoc = {
     source_urls?: { docs?: string; pricing?: string };
     /** 官网首页 URL（非文档页；前端平台详情处展示外链）。 */
     homepage?: string;
-    /** simpleicons.org slug（Rust logo_sync 拼 https://cdn.simpleicons.org/<slug>）；空串走 favicon/clearbit fallback。 */
+    /** simpleicons.org slug（后端 logo 同步拼 https://cdn.simpleicons.org/<slug>）；空串走 favicon/clearbit fallback。 */
     logo_url?: string;
     /** 品牌色（hex，用于 PlatformRow / ProtocolLogo 等圆圈 fallback 背景）。
      *  派生层 getProtocolColorMap 从此字段派生；absent → 调用方回退 var(--accent)。 */
@@ -295,7 +295,7 @@ function pickModelsBranch<T>(
 }
 
 /** endpoint 协议 → 默认客户端形态（registry 已不存 client_type 字段，缺省按此派生）。
- *  与 Rust `aidog_db::registry::derive_client_type` 对称（跨层一致）。
+ *  与后端对称（跨层一致）。
  *  anthropic → claude_code、openai 系 → codex_tui、其余（gemini / typesafe / 未知）→ default。
  *  仅例外平台在 preset endpoint 显式标注（如官方 anthropic 直连端点标 default 不模拟）。 */
 export function clientTypeForProtocol(protocol: string): ClientType {
@@ -303,7 +303,7 @@ export function clientTypeForProtocol(protocol: string): ClientType {
   return protocol === "anthropic" ? "claude_code" : "default";
 }
 
-/** OpenAI 系 wire 协议（与 Rust `Protocol::same_wire_family` 的 OpenAI 族一致：openai / openai_completions / openai_responses）。
+/** OpenAI 系 wire 协议（与后端的 OpenAI 族一致：openai / openai_completions / openai_responses）。
  *  clientTypeForProtocol 与 embedding / rerank 槽位提示共用此单一真值。 */
 export function isOpenAIFamilyProtocol(protocol: string): boolean {
   return protocol === "openai" || protocol === "openai_responses" || protocol === "openai_completions";
@@ -313,7 +313,7 @@ export function isOpenAIFamilyProtocol(protocol: string): boolean {
 export const defaultClientForProtocol = clientTypeForProtocol;
 
 /** 根据 ProtocolOption 生成默认端点
- *  数据来源：registry（`src-tauri/defaults/registry/`，经 get_defaults_json 合并回传；无 app data 覆盖链）。
+ *  数据来源：registry（`defaults/registry/`，经 get_defaults_json 合并回传；无 app data 覆盖链）。
  *  registry 不存冗余 client_type：缺省按 endpoint protocol 派生（clientTypeForProtocol），
  *  仅例外平台显式标注。 */
 export async function getDefaultEndpoints(protocol: Protocol): Promise<PlatformEndpoint[]> {
@@ -407,7 +407,7 @@ export function quotaVariantLabel(
 }
 
 /** i18next locale → registry `name` 的 locale key。变体（`zh`/`zh-CN`/`ja`）归一到 8 key 之一，
- *  未知语言归 en-US。与 Rust `aidog_i18n::Lang::from_locale(..).locale_key()` 对称（跨层一致）。 */
+ *  未知语言归 en-US。与后端对称（跨层一致）。 */
 export function normalizeDefaultsLocale(locale?: string): DefaultsLocale {
   switch ((locale ?? "").trim().toLowerCase().replace(/_/g, "-")) {
     case "zh": case "zh-cn": case "zh-hans": return "zh-Hans";
@@ -423,7 +423,7 @@ export function normalizeDefaultsLocale(locale?: string): DefaultsLocale {
 
 /** 平台展示名三层回落唯一实现：`name[locale]` → `name["en-US"]` → 协议 code。
  *  空白值视同缺失。UI 与其余派生函数一律走这里，禁各写一份回落分支
- *  平台展示名只在前端渲染，Rust 侧无消费方（同名函数为死代码，已随票 13-L 删除）。 */
+ *  平台展示名只在前端渲染，后端无消费方。 */
 function resolveName(
   name: Partial<Record<DefaultsLocale, string>> | undefined,
   code: string,
@@ -469,7 +469,7 @@ export async function getProtocolSourceUrls(protocol: Protocol): Promise<{ docs:
 /** 协议是否标记为 coding plan 套餐（数据驱动真值源，非硬编码协议键名）。
  *  PlatformRow「Coding Plan」徽标据此判断；3 协议 glm_coding / bailian_coding /
  *  compshare_coding 的 JSON 条目标 `is_coding_plan: true`，其他 absent = false（向后兼容）。
- *  与 Rust `gateway::coding_plan::default_is_coding_plan` 对称（跨层一致）。 */
+ *  与后端对称（跨层一致）。 */
 export async function isCodingPlanProtocol(protocol: Protocol): Promise<boolean> {
   const doc = await loadDoc();
   return doc.protocols[protocol]?.is_coding_plan ?? false;

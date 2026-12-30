@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { listenKernelUpdate } from "./updateEvent";
+import { mockDesktop } from "../test/desktopMock";
 
 let handler: (() => Promise<void> | void) | null = null;
 let eventName = "";
@@ -12,9 +13,7 @@ vi.mock("./transport", () => ({
   },
 }));
 const emit = vi.fn();
-vi.mock("@tauri-apps/api/event", () => ({ emit: (n: string) => emit(n) }));
 const check = vi.fn();
-vi.mock("@tauri-apps/plugin-updater", () => ({ check: () => check() }));
 
 beforeEach(() => {
   handler = null;
@@ -22,10 +21,15 @@ beforeEach(() => {
   check.mockReset();
   emit.mockReset();
   unlisten.mockClear();
+  mockDesktop((cmd, args) => {
+    if (cmd === "desktop_emit") emit(args.event);
+    if (cmd === "desktop_update_check") return check();
+    return null;
+  });
 });
 
 describe("listenKernelUpdate", () => {
-  it("内核事件到达 → 取 Update 交给回调", async () => {
+  it("内核事件到达 → 取版本信息交给回调", async () => {
     const upd = { version: "9.9.9" };
     check.mockResolvedValue(upd);
     const cb = vi.fn();

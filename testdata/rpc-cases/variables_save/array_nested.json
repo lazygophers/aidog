@@ -1,0 +1,16 @@
+{
+  "command": "variables_save",
+  "args": {
+    "variables": [
+      [
+        "bad key",
+        "v",
+        []
+      ]
+    ]
+  },
+  "expect": {
+    "status": 500,
+    "body": "invalid environment variable: bad key"
+  }
+}

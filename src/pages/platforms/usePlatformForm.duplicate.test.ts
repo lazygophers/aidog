@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useRef } from "react";
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockDesktop } from "../../test/desktopMock";
 import { __resetDefaultsCacheForTests } from "../../domains/platforms/defaults";
 import { usePlatformForm } from "./usePlatformForm";
 import type { Platform } from "../../services/api";
@@ -45,7 +45,7 @@ describe("handleDuplicate 水合与 handleEdit 一致（票 03）", () => {
   beforeEach(() => {
     __resetDefaultsCacheForTests();
     // deepseek 注入配额脚本变体 → 无显式落位时新建态默认 auto（复现 D2 前提）
-    mockIPC((cmd: string) => cmd === "get_defaults_json" ? JSON.stringify({
+    mockDesktop((cmd: string) => cmd === "get_defaults_json" ? JSON.stringify({
       protocols: { deepseek: { endpoints: { default: [] }, models: {}, model_list: { default: [] }, quota_scripts: [{ id: "official", requires: [{ key: "token" }] }] } },
     }) : null);
   });

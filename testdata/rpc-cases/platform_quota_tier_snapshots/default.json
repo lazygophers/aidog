@@ -1,0 +1,10 @@
+{
+  "command": "platform_quota_tier_snapshots",
+  "args": {
+    "platformId": 1
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

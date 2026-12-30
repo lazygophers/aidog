@@ -1,0 +1,11 @@
+{
+  "command": "pi_models_path",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": "masked"
+  },
+  "mask": [
+    "$"
+  ]
+}

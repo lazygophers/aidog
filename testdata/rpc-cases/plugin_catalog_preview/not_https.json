@@ -1,0 +1,12 @@
+{
+  "command": "plugin_catalog_preview",
+  "args": {
+    "id": "zhipu",
+    "sha256": "00",
+    "version": "1.0.0"
+  },
+  "expect": {
+    "status": 500,
+    "body": "catalog: URL must be HTTPS without credentials, query or fragment"
+  }
+}

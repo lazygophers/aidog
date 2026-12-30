@@ -34,7 +34,7 @@ export const notificationApi = {
   /** 仅测 TTS 通道：按当前 settings.tts_backend 播报 text，不走 dispatch。 */
   testTts: (text: string) =>
     invoke<void>("notification_test_tts", { text }),
-  /** 仅测系统弹窗通道：直接调 tauri-plugin-notification，不走 dispatch。 */
+  /** 仅测系统弹窗通道：直接调系统通知，不走 dispatch。 */
   testPopup: (title: string, body: string) =>
     invoke<void>("notification_test_popup", { title, body }),
   /** 仅测系统提示音通道：跨平台 spawn beep（macOS afplay / Windows powershell / Linux paplay）。 */

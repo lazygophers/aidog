@@ -1,0 +1,25 @@
+{
+  "command": "model_test",
+  "args": {
+    "req": {
+      "platform_id": 1
+    }
+  },
+  "expect": {
+    "status": 200,
+    "body": {
+      "duration_ms": 0,
+      "error": "响应内容校验失败",
+      "input_tokens": 1000,
+      "model": "mock-gpt",
+      "output_tokens": 4,
+      "prompt_preview": "英文字母表有几个字母？",
+      "response_preview": "hello hello hello hello ",
+      "success": false
+    }
+  },
+  "mask": [
+    "$.duration_ms",
+    "$.prompt_preview"
+  ]
+}

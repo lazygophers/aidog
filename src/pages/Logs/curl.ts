@@ -1,7 +1,7 @@
 // 票 passthrough-log-fixes/04：日志详情复制 curl 的纯生成逻辑。
-// 鉴权头名单是 Rust `is_sensitive_log_header`（aidog_core/src/gateway/proxy/headers.rs
-// 六头：authorization / api-key / x-api-key / x-goog-api-key / cookie / set-cookie）
-// 的前端展示层镜像，单一真值在 Rust，改动须两处同步。
+// 鉴权头名单是后端日志敏感头判定
+//（六头：authorization / api-key / x-api-key / x-goog-api-key / cookie / set-cookie）
+// 的前端展示层镜像，单一真值在后端，改动须两处同步。
 
 /** 鉴权/凭证头名单（小写）；命中后 curl 里值替换为 {key} 占位、scheme 保留。 */
 export const SENSITIVE_AUTH_HEADER_NAMES: ReadonlySet<string> = new Set([

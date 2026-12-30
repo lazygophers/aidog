@@ -1,0 +1,15 @@
+{
+  "command": "session_installed_clients",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": [
+      "claude_code",
+      "codex",
+      "opencode"
+    ]
+  },
+  "mask": [
+    "$"
+  ]
+}

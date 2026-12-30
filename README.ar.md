@@ -76,19 +76,19 @@
 
 ## التشغيل من المصدر
 
-ثبّت الأدوات ومتطلبات النظام أولاً وفق [متطلبات Tauri الرسمية](https://v2.tauri.app/start/prerequisites/).
+ثبّت أولاً Node.js وYarn وGo (الإصدار في `go.mod`) ومترجم C (لأجل cgo): أدوات سطر الأوامر Xcode على macOS، ومعها ترويسات تطوير OpenSSL على Linux، أو MinGW-w64 مع OpenSSL على Windows.
 
 ```bash
 git clone https://github.com/lazygophers/aidog.git
 cd aidog
 yarn install
-yarn tauri dev
+make run
 ```
 
 لبناء حزمة التثبيت:
 
 ```bash
-yarn tauri build
+make release   # macOS
 ```
 
 ## الترخيص

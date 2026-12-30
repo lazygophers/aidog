@@ -1,0 +1,11 @@
+{
+  "command": "plugin_installed_platform_ids",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": []
+  },
+  "mask": [
+    "$"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "command": "settings_set",
+  "args": {
+    "input": [
+      "arr",
+      "k",
+      {
+        "a": 2,
+        "b": 1
+      }
+    ]
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

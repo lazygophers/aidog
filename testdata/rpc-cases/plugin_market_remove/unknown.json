@@ -1,0 +1,10 @@
+{
+  "command": "plugin_market_remove",
+  "args": {
+    "marketId": "nope"
+  },
+  "expect": {
+    "status": 500,
+    "body": "market_not_found"
+  }
+}

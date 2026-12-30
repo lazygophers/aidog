@@ -1,0 +1,10 @@
+{
+  "command": "settings_list",
+  "args": {
+    "scope": "nothing"
+  },
+  "expect": {
+    "status": 200,
+    "body": []
+  }
+}

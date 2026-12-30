@@ -1,0 +1,8 @@
+{
+  "command": "client_usage_transcript_consent_get",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": false
+  }
+}

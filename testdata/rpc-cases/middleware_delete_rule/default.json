@@ -1,0 +1,10 @@
+{
+  "command": "middleware_delete_rule",
+  "args": {
+    "id": 99999
+  },
+  "expect": {
+    "status": 500,
+    "body": "delete middleware rule: Error(\"Query returned no rows\")"
+  }
+}

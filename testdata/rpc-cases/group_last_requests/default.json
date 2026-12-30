@@ -1,0 +1,12 @@
+{
+  "command": "group_last_requests",
+  "args": {
+    "groupKeys": [
+      "none"
+    ]
+  },
+  "expect": {
+    "status": 200,
+    "body": {}
+  }
+}

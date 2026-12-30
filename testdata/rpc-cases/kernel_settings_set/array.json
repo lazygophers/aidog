@@ -1,0 +1,13 @@
+{
+  "command": "kernel_settings_set",
+  "args": {
+    "settings": [
+      true,
+      ""
+    ]
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

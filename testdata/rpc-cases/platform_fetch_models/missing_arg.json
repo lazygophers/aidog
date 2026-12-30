@@ -1,0 +1,11 @@
+{
+  "command": "platform_fetch_models",
+  "args": {
+    "baseUrl": "http://127.0.0.1:18971",
+    "protocol": "openai"
+  },
+  "expect": {
+    "status": 400,
+    "body": "invalid args `api_key`: invalid type: null, expected a string"
+  }
+}

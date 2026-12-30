@@ -23,9 +23,9 @@ import type { TrayItem, TodayStats, Platform } from "../services/api";
 import type { DisplayCurrency } from "../services/api/types";
 import { setDisplayCurrency, USD_DISPLAY } from "../utils/displayCurrency";
 import { setBalanceCurrencies } from "../utils/balanceCurrency";
-import golden from "../../src-tauri/crates/aidog_core/src/testdata/tray_golden.json";
-import platformGolden from "../../src-tauri/crates/aidog_core/src/testdata/tray_platform_golden.json";
-import levelGolden from "../../src-tauri/crates/aidog_core/src/testdata/tray_level_golden.json";
+import golden from "../../testdata/golden/tray_golden.json";
+import platformGolden from "../../testdata/golden/tray_platform_golden.json";
+import levelGolden from "../../testdata/golden/tray_level_golden.json";
 
 const mk = (code: string, symbol: string, decimals: number, rate: number): DisplayCurrency =>
   ({ code, symbol, decimals, rate, table: [] });
@@ -105,8 +105,8 @@ describe("previewValue", () => {
   });
 });
 
-// 跨层 golden：与 Rust test_tray_render.rs 的 tray_money_golden_cases_match 共读同一份 tray_golden.json。
-describe("trayMoney（对拍 Rust tray_money）", () => {
+// 跨层 golden：与后端测试共用同一份 tray_golden.json 用例。
+describe("trayMoney（与后端 Go 实现一致）", () => {
   it.each(golden as Array<{ code: string; symbol: string; decimals: number; rate: number; usd: number; d: number; unit?: string; pos?: string | null; expected: string }>)(
     "$code $usd $unit $pos -> $expected",
     (c) => {
@@ -114,7 +114,7 @@ describe("trayMoney（对拍 Rust tray_money）", () => {
     },
   );
 
-  it("previewValue：今日花费 cost 段 unit / unit_position 与 Rust 同口径", () => {
+  it("previewValue：今日花费 cost 段 unit / unit_position 与后端同口径", () => {
     const stats = { tokens: 0, cache_rate: 0, cost: 0.242857142857, total_requests: 0 } as TodayStats;
     const cny = mk("CNY", "¥", 2, 7.0);
     const p = (patch: Partial<TrayItem>) => previewValue(item({ metric: "cost", decimals: 2, ...patch }), [], stats, null, cny);
@@ -132,7 +132,7 @@ describe("trayMoney（对拍 Rust tray_money）", () => {
     expect(previewValue(item({ item_type: "platform", platform_id: 7, metric: null }), [p], null, null, mk("JPY", "JP¥", 0, 150))).toBe("JP¥1500");
   });
 
-  it("previewValue：CNY 余额先折 USD 再按显示币种（对拍 Rust test_tray_render CNY 余额例）", () => {
+  it("previewValue：CNY 余额先折 USD 再按显示币种（与 0.1.22 版 CNY 余额例一致）", () => {
     setDisplayCurrency({ ...USD_DISPLAY, table: [{ code: "CNY", symbol: "¥", decimals: 2, default_rate: 6.6675, rate: 6.6675 }] } as never);
     setBalanceCurrencies({ "7": "CNY" });
     const p = { id: 7, est_balance_remaining: 66.675 } as Platform;
@@ -186,11 +186,11 @@ describe("previewValue 平台槽多指标", () => {
     ).toBe("10.1 U · 1240 U");
   });
 
-  // 跨层 golden：与 Rust platform_metrics_use_display_currency 共读 tray_platform_golden.json。
+  // 跨层 golden：与后端测试共用 tray_platform_golden.json 用例。
   // reset 用例（带 now_local_h / ws_local_h）的 now 与 window_start 取「本地零点 + 小时偏移」，
-  // 与 Rust 侧同式推导：同一固定 now 注入（防秒边界抖动），绝对时间不随时区漂移。
+  // 与后端同式推导：同一固定 now 注入（防秒边界抖动），绝对时间不随时区漂移。
   it.each(platformGolden as Array<{ code: string; symbol: string; decimals: number; rate: number; balance: number; balance_ccy: string | null; cost: number; metrics: string[]; unit: string | null; ws_local_h?: number; now_local_h?: number; reset_format?: string; expected: string }>)(
-    "多指标金额按显示币种（对拍 Rust）$expected",
+    "多指标金额按显示币种（与 0.1.22 版一致）$expected",
     (c) => {
       const cur = mk(c.code, c.symbol, c.decimals, c.rate);
       setDisplayCurrency({ ...USD_DISPLAY, table: [{ code: c.code, symbol: c.symbol, decimals: c.decimals, default_rate: c.rate, rate: c.rate }] } as never);
@@ -1019,8 +1019,8 @@ describe("颜色 auto 模式", () => {
   });
 });
 
-// 跨层 golden：与 Rust platform_item_level_golden_cases_match 共读 tray_level_golden.json。
-describe("previewLevel 对拍 Rust platform_item_level", () => {
+// 跨层 golden：与后端测试共用 tray_level_golden.json 用例。
+describe("previewLevel 与后端托盘分级一致", () => {
   const now = 1_800_000_000_000;
   type LevelCase = {
     name: string; display?: string; metrics?: string[]; balance_level?: string; manual?: boolean;
@@ -1039,7 +1039,7 @@ describe("previewLevel 对拍 Rust platform_item_level", () => {
   });
 });
 
-// ── 托盘倒计时三格式（与 Rust format_countdown 同语义；nowMs 注入）──
+// ── 托盘倒计时三格式（与后端同语义；nowMs 注入）──
 
 describe("formatCountdown", () => {
   const now = 1_800_000_000_000;
@@ -1062,7 +1062,7 @@ describe("formatCountdown", () => {
     expect(formatCountdown(now + ms, now, undefined)).toBe(cn);
   });
 
-  it("完整单位 / 时钟天数随界面语言（与 Rust 读同一组 tray.render.* key）", async () => {
+  it("完整单位 / 时钟天数随界面语言（与后端读同一组 tray.render.* key）", async () => {
     await i18n.changeLanguage("en-US");
     try {
       expect(formatCountdown(now + 135 * m, now, "cn")).toBe("2 hr 15 min");

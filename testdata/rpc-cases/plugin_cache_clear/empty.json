@@ -1,0 +1,12 @@
+{
+  "command": "plugin_cache_clear",
+  "args": {},
+  "expect": {
+    "status": 200,
+    "body": {
+      "bytes": 0,
+      "index_entries": 0,
+      "retired_versions": 0
+    }
+  }
+}

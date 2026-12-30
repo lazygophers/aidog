@@ -1,0 +1,10 @@
+{
+  "command": "proxy_set_bind_lan",
+  "args": {
+    "enabled": false
+  },
+  "expect": {
+    "status": 200,
+    "body": "null"
+  }
+}

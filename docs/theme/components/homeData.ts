@@ -217,8 +217,8 @@ export const HOME_LINKS: Record<HomeGroupId, HomeLink[]> = {
       path: '/api/',
       title: { zh: 'API 概览', en: 'API overview' },
       desc: {
-        zh: '查阅 AiDog 本机 HTTP API、Tauri 调用方式和命令字典。',
-        en: "AiDog's local HTTP API, Tauri command usage, and the generated command dictionary.",
+        zh: '查阅 AiDog 本机 HTTP API、管理命令的调用方式和命令字典。',
+        en: "AiDog's local HTTP API, management command usage, and the generated command dictionary.",
       },
     },
     {
@@ -230,27 +230,27 @@ export const HOME_LINKS: Record<HomeGroupId, HomeLink[]> = {
       },
     },
     {
-      path: '/api/tauri-commands',
-      title: { zh: 'Tauri Command 使用方式', en: 'Tauri command usage' },
+      path: '/api/management-commands',
+      title: { zh: '管理命令使用方式', en: 'Management command usage' },
       desc: {
-        zh: '了解桌面前端如何通过 invoke 调用 Rust Command 及其类型边界。',
-        en: 'How the desktop frontend invokes Rust commands and where the type boundaries live.',
+        zh: '了解前端如何通过 POST /api/rpc/<命令> 调用管理命令及其类型边界。',
+        en: 'How the frontend calls management commands through POST /api/rpc/<command> and where the type boundaries live.',
       },
     },
     {
       path: '/api/commands.generated',
-      title: { zh: 'Tauri Command 字典', en: 'Command dictionary' },
+      title: { zh: '命令字典', en: 'Command dictionary' },
       desc: {
-        zh: '由 startup 注册表、Rust 实现和 TypeScript wrapper 生成的 command 清单。',
-        en: 'The generated Tauri command reference is maintained in Chinese.',
+        zh: '由 Go 命令表和 TypeScript 封装生成的管理命令清单。',
+        en: 'The management command list generated from the Go command table and the TypeScript wrappers.',
       },
     },
     {
       path: '/api/contracts',
       title: { zh: '调用契约与错误', en: 'Calling contracts and errors' },
       desc: {
-        zh: '了解 Tauri 命令注册、Rust 参数和 TypeScript 调用之间的对应关系。',
-        en: 'How command registration, Rust parameters, and TypeScript calls must stay aligned.',
+        zh: '了解 Go 命令注册、参数和 TypeScript 调用之间的对应关系。',
+        en: 'How command registration, Go parameters, and TypeScript calls must stay aligned.',
       },
     },
   ],
