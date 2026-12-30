@@ -246,9 +246,9 @@ export const mcpServers = [
 ];
 
 export const subagents = Array.from({ length: 5 }, (_, i) => {
-  const domain = ["Rust 网关", "前端界面", "文档站", "运维脚本", "安全审计"][i];
+  const domain = ["Go 网关", "前端界面", "文档站", "运维脚本", "安全审计"][i];
   return {
-    name: `demo-reviewer-${["rust", "ts", "docs", "ops", "sec"][i]}`,
+    name: `demo-reviewer-${["go", "ts", "docs", "ops", "sec"][i]}`,
     description: `演示子代理：负责${domain}的代码评审与要点摘录（示意数据）。`,
     prompt: "你是演示子代理。请按仓库规范评审改动，输出要点清单（示意数据）。",
     agents: i % 3 === 2 ? ["claude-code"] : ["claude-code", "codex"],
@@ -323,7 +323,18 @@ export const variablesPage = [
 // ── 新接线命令（字段形状对齐后端 JSON；类型见 src/services/api/ 与 types/generated/）──
 const qWin = (key, dimension, used, budget, resetMs) => ({ key, dimension, reset_mode: "sliding", used, budget, remaining_ratio: Math.max(0, 1 - used / budget), resets_at_ms: now + resetMs });
 const isoIn = (ms) => new Date(now + ms).toISOString();
+const pluginPackages = [
+  { id: "demo-cloud", name: "演示·云端平台包", description: "演示插件：提供两个聊天平台（示意数据）。", kind: "platform", version: "0.1.0.2", official: true, install_source: "builtin", platforms: ["anthropic", "openai"], middleware: [] },
+  { id: "demo-relay", name: "演示·中转平台包", description: "演示插件：提供一个中转平台（示意数据）。", kind: "platform", version: "0.1.0.1", official: true, install_source: "official_catalog", platforms: ["deepseek"], middleware: [] },
+  { id: "demo-mask", name: "演示·敏感信息脱敏", description: "演示插件：请求发出前遮盖敏感内容（示意数据）。", kind: "middleware", version: "0.1.0.0", official: true, install_source: "builtin", platforms: [], middleware: ["demo-mask"] },
+].map((p) => ({ ...p, features: [], trusted: false, enabled: true, installed_at: Math.floor((now - 12 * D) / 1000), pending: [] }));
+
 export const extraMocks = {
+  workbench_enabled_get: () => true,
+  plugin_package_list: () => pluginPackages,
+  plugin_package_auto_update_list: () => ["demo-relay"],
+  plugin_updates_available: () => [],
+  platform_live_all: () => platforms.map((p) => ({ platform_id: p.id, health: extraMocks.platform_health_detail({ platformId: p.id }), windows: [], occupancy: [] })),
   request_log_count: (a) => (a?.filter?.status === -1 ? requestLogs.filter((r) => r.status_code >= 400).length : requestLogs.length),
   tool_log_list: (a) => {
     const f = a?.filter ?? {};

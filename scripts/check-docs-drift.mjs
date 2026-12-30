@@ -241,7 +241,7 @@ for (const file of docFiles) {
       if (/^(https?:|mailto:|data:|~)/.test(tok) || tok.includes('://')) continue;
       if (tok.startsWith('/')) continue; // URL / API 路径片段，非仓库路径
       if (urls.some((u) => u.includes(tok))) continue; // 是外链 URL 的一部分
-      const bare = tok.split('#')[0].trim();
+      const bare = tok.split('#')[0].split('::')[0].trim(); // `file::symbol` 只核对文件
       if (!bare || /\s/.test(bare) || /[<>*]/.test(bare)) continue;
       // ADR 引用惯例：`docs/adr/NNNN` 按编号前缀指向 docs/adr/NNNN-*.md，不要求完整文件名
       const adrPrefix = bare.match(/^docs\/adr\/(\d+)$/);
