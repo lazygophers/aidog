@@ -20,10 +20,10 @@ import (
 const (
 	runtimeGOOS = runtime.GOOS
 	popSound    = "/System/Library/Sounds/Pop.aiff"
-	linuxBell   = "/usr/share/sounds/freedesktop/stereo/bell.oga"
 )
 
 var (
+	linuxBell          = "/usr/share/sounds/freedesktop/stereo/bell.oga" // tests replace it
 	audioSuspended     atomic.Bool
 	errStopUnconfirmed = errors.New("audio exceeded hard deadline, stop not confirmed")
 )

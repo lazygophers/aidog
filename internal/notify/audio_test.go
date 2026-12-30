@@ -45,6 +45,10 @@ func fakePlayer(t *testing.T, err error) (calls func() []string) {
 
 func TestPlayAndBeepUseTheRunner(t *testing.T) {
 	calls := fakePlayer(t, nil)
+	// A Linux machine without the sound theme has no bell file; any existing file will do here.
+	bell := linuxBell
+	linuxBell = "audio_test.go"
+	t.Cleanup(func() { linuxBell = bell })
 	speech, _ := player(runtimeGOOS, "speech", "x")
 	sound, _ := player(runtimeGOOS, "sound", "")
 	if err := Play("speech", "x"); err != nil {
