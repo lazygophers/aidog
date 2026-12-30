@@ -10,6 +10,24 @@ import (
 	"testing"
 )
 
+func TestModelsURL(t *testing.T) {
+	for _, tc := range []struct {
+		name, protocol, base, want string
+	}{
+		{"Anthropic root", "anthropic", "https://example.test/", "https://example.test/v1/models"},
+		{"Anthropic versioned", "anthropic", "https://example.test/v1/", "https://example.test/v1/models"},
+		{"Bailian root", "bailian", "https://example.test/", "https://example.test/compatible-mode/v1/models"},
+		{"OpenAI versioned", "openai", "https://example.test/v1/", "https://example.test/v1/models"},
+		{"GLM versioned", "glm", "https://example.test/api/paas/v4", "https://example.test/api/paas/v4/models"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := modelsURL(tc.protocol, tc.base); got != tc.want {
+				t.Errorf("modelsURL(%q, %q) = %q, want %q", tc.protocol, tc.base, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFetchModels(t *testing.T) {
 	m := testManager(t)
 	// Longer than the module ceiling: the whole body is read.
@@ -18,6 +36,10 @@ func TestFetchModels(t *testing.T) {
 		switch r.URL.Path {
 		case "/ok/models":
 			_, _ = w.Write([]byte(`{"data":[{"id":"b"},{"id":"a"}]}`))
+		case "/v1/models":
+			_, _ = w.Write([]byte(`{"data":[{"id":"anthropic-model"}]}`))
+		case "/compatible-mode/v1/models":
+			_, _ = w.Write([]byte(`{"data":[{"id":"bailian-model"}]}`))
 		case "/big/models":
 			_, _ = w.Write([]byte(big + `{"data":[{"id":"a"}]}`))
 		case "/moved/models":
@@ -34,6 +56,12 @@ func TestFetchModels(t *testing.T) {
 		got, err := m.FetchModels("openai", srv.URL+path, "k", nil)
 		if err != nil || strings.Join(got, ",") != want {
 			t.Errorf("%s: %v %v", path, got, err)
+		}
+	}
+	for _, protocol := range []string{"anthropic", "bailian"} {
+		got, err := m.FetchModels(protocol, srv.URL, "k", nil)
+		if err != nil || strings.Join(got, ",") != protocol+"-model" {
+			t.Errorf("%s: %v %v", protocol, got, err)
 		}
 	}
 	for path, kind := range map[string]string{"/auth": "Auth 401", "/shape": "Other 200"} {
