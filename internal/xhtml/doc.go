@@ -3,8 +3,8 @@
 // license that can be found in the LICENSE file.
 
 // 本目录复制自 golang.org/x/net v0.65.0 的 html 与 html/atom（BSD，见 LICENSE；未带测试与 atom/gen.go）。
-// 改动只有两处：import 路径改为本仓库；parse.go insertOpenElement 去掉 512 层打开元素上限
-// （html5ever 没有该上限）。
+// 导入路径改为本仓库，并加入 html5ever 0.38 兼容修补。打开元素栈的固定 512 层上限
+// 改为调用方可指定的上限。
 
 /*
 Package html implements an HTML5-compliant tokenizer and parser.
