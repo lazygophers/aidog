@@ -55,6 +55,10 @@ func TestOnlyThisPackageWritesSQL(t *testing.T) {
 			if m := handle.Find(src); m != nil {
 				t.Errorf("%s uses %s; use Writer and Reader", rel, m)
 			}
+			// A column added later but not set here would go back to its default on every write.
+			if strings.Contains(string(src), "UpdateNewValues()") {
+				t.Errorf("%s uses UpdateNewValues; name the columns to update", rel)
+			}
 			f, err := parser.ParseFile(token.NewFileSet(), p, src, parser.ImportsOnly)
 			if err != nil {
 				return err

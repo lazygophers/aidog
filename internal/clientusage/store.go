@@ -93,7 +93,9 @@ func upsertSession(d *db.DB, client string, s session) error {
 func upsertProgress(d *db.DB, p progress) error {
 	err := d.ClientUsage.Writer.ClientFileProgress.Create().SetClientCode(p.client).SetPath(p.path).SetFileSize(p.size).
 		SetMtimeMs(p.mtime).SetReadOffset(p.offset).SetParseErrors(p.parseErrors).SetLastMsgID(p.lastID).SetSessionID(p.session).
-		OnConflictColumns(clientfileprogress.FieldClientCode, clientfileprogress.FieldPath).UpdateNewValues().Exec(db.Bg)
+		OnConflictColumns(clientfileprogress.FieldClientCode, clientfileprogress.FieldPath).Update(func(u *usagedb.ClientFileProgressUpsert) {
+		u.UpdateFileSize().UpdateMtimeMs().UpdateReadOffset().UpdateParseErrors().UpdateLastMsgID().UpdateSessionID()
+	}).Exec(db.Bg)
 	if err != nil {
 		return fmt.Errorf("upsert client_file_progress: %w", err)
 	}

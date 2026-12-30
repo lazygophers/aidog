@@ -5,6 +5,7 @@ import (
 
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/db/ent/body"
+	"github.com/lazygophers/aidog/internal/db/ent/logdb"
 	"github.com/lazygophers/aidog/internal/db/ent/logdb/requestlog"
 	"github.com/lazygophers/aidog/internal/logquery"
 	"github.com/lazygophers/aidog/internal/platform"
@@ -26,7 +27,12 @@ func WriteRequestLog(d *db.DB, l Log, s Settings) {
 		SetUserResponseBody(body.Text(l.UserResponseBody)).SetUpstreamRequestURL(l.UpstreamRequestURL).
 		SetUpstreamRequestHeaders(body.Text(l.UpstreamRequestHeaders)).SetUpstreamRequestBody(body.Text(l.UpstreamRequestBody)).
 		SetUpstreamResponseHeaders(body.Text(l.UpstreamResponseHeaders)).SetResponseBody(body.Text(l.ResponseBody)).SetCreatedAt(l.CreatedAt).
-		OnConflictColumns(requestlog.FieldID).UpdateNewValues().Exec(db.Bg)
+		OnConflictColumns(requestlog.FieldID).Update(func(u *logdb.RequestLogUpsert) {
+		u.UpdateKind().UpdateGroupKey().UpdatePlatformID().UpdateTargetProtocol().UpdateStatusCode().UpdateUpstreamStatusCode().
+			UpdateDurationMs().UpdateUserAgent().UpdateRequestURL().UpdateRequestHeaders().UpdateRequestBody().
+			UpdateUserResponseHeaders().UpdateUserResponseBody().UpdateUpstreamRequestURL().UpdateUpstreamRequestHeaders().
+			UpdateUpstreamRequestBody().UpdateUpstreamResponseHeaders().UpdateResponseBody().UpdateCreatedAt()
+	}).Exec(db.Bg)
 	if err != nil {
 		slog.Warn("hello probe: request_log write failed", "error", err)
 		return

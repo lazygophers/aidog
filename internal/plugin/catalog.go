@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
 	pic "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginindexcache"
 	pk "github.com/lazygophers/aidog/internal/db/ent/maindb/pluginpackage"
 )
@@ -269,7 +270,9 @@ func (m *Manager) loadIndex(u string, at int64, ignoreTTL bool) (*marketIndex, e
 		return nil, err
 	}
 	if err := m.d.Main.Writer.PluginIndexCache.Create().SetID(u).SetBody(f.data).SetEtag(f.etag).SetLastModified(f.lastModified).
-		SetFetchedAt(at).OnConflictColumns(pic.FieldID).UpdateNewValues().Exec(db.Bg); err != nil {
+		SetFetchedAt(at).OnConflictColumns(pic.FieldID).Update(func(u *maindb.PluginIndexCacheUpsert) {
+		u.UpdateBody().UpdateEtag().UpdateLastModified().UpdateFetchedAt()
+	}).Exec(db.Bg); err != nil {
 		slog.Warn("plugin index cache write failed", "error", err)
 	}
 	return idx, nil

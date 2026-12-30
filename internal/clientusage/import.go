@@ -10,6 +10,7 @@ import (
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/billing"
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb"
 	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientcall"
 	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientimportstate"
 )
@@ -239,7 +240,9 @@ func runImport(d *db.DB, clients []string, onlyKnown bool) error {
 		finished := nowMs()
 		update(func(s *ImportState) { s.Running, s.FinishedAtMs = false, finished })
 		if err := d.ClientUsage.Writer.ClientImportState.Create().SetID(code).SetFinishedAtMs(finished).SetCallsImported(imported).
-			OnConflictColumns(clientimportstate.FieldID).UpdateNewValues().Exec(db.Bg); err != nil {
+			OnConflictColumns(clientimportstate.FieldID).Update(func(u *usagedb.ClientImportStateUpsert) {
+			u.UpdateFinishedAtMs().UpdateCallsImported()
+		}).Exec(db.Bg); err != nil {
 			slog.Warn("persist client import state failed", "client", code, "error", err)
 		}
 	}

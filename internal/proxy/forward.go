@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/andybalholm/brotli"
+	"github.com/google/uuid"
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/lazygophers/aidog/internal/adapter"
@@ -75,12 +76,11 @@ func upstreamRequest(in http.Header, clientType, protocol, key, model string) (h
 		out.Set("User-Agent", ua)
 		logged["User-Agent"] = ua
 	}
-	id := uuid4()
-	uuid := id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
-	for _, h := range authHeaders(sim, protocol, key, uuid) {
+	id := uuid.NewString()
+	for _, h := range authHeaders(sim, protocol, key, id) {
 		out.Add(h.Name, h.Value)
 	}
-	for _, h := range authHeaders(sim, protocol, "[REDACTED]", uuid) {
+	for _, h := range authHeaders(sim, protocol, "[REDACTED]", id) {
 		logged[h.Name] = h.Value
 	}
 	if out.Get("Accept") == "" {

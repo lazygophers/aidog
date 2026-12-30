@@ -150,7 +150,9 @@ func settleQuota(d *db.DB, platform int64, ws []quotaWindow, now int64,
 			continue
 		}
 		if err := tx.QuotaWindowUsage.Create().SetPlatformID(platform).SetWindowKey(w.key()).SetWindowStartAt(start).SetConsumed(next).
-			OnConflictColumns(qw.FieldPlatformID, qw.FieldWindowKey).UpdateNewValues().Exec(db.Bg); err != nil {
+			OnConflictColumns(qw.FieldPlatformID, qw.FieldWindowKey).Update(func(u *platformdb.QuotaWindowUsageUpsert) {
+			u.UpdateWindowStartAt().UpdateConsumed()
+		}).Exec(db.Bg); err != nil {
 			return err
 		}
 	}

@@ -17,6 +17,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/lazygophers/aidog/internal/adapter"
 	"github.com/lazygophers/aidog/internal/convert"
 	"github.com/lazygophers/aidog/internal/db"
@@ -125,15 +127,14 @@ func (t *testCall) simulated() {
 		t.headers.Set("User-Agent", ua)
 		logged["User-Agent"] = ua
 	}
-	id := uuid4()
-	uuid := id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
-	for _, h := range authHeaders(sim, t.protocol, t.key, uuid) {
+	id := uuid.NewString()
+	for _, h := range authHeaders(sim, t.protocol, t.key, id) {
 		t.headers.Add(h.Name, h.Value)
 	}
-	for _, h := range authHeaders(sim, t.protocol, "[REDACTED]", uuid) {
+	for _, h := range authHeaders(sim, t.protocol, "[REDACTED]", id) {
 		logged[h.Name] = h.Value
 	}
-	goSession(t.headers, logged, t.url, uuid)
+	goSession(t.headers, logged, t.url, id)
 	t.log.UpstreamRequestHeaders = encodeJSON(logged)
 }
 

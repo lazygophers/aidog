@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/maindb"
 	pta "github.com/lazygophers/aidog/internal/db/ent/maindb/plugintrustedauthor"
 )
 
@@ -28,7 +29,9 @@ func (m *Manager) TrustedAdd(alias, pubkey string) (*TrustedAuthor, error) {
 	}
 	at := now()
 	err = m.d.Main.Writer.PluginTrustedAuthor.Create().SetID(fp).SetAlias(alias).SetPubkeyB64(pubkey).SetAddedAt(at).
-		OnConflictColumns(pta.FieldID).UpdateNewValues().Exec(db.Bg)
+		OnConflictColumns(pta.FieldID).Update(func(u *maindb.PluginTrustedAuthorUpsert) {
+		u.UpdateAlias().UpdatePubkeyB64().UpdateAddedAt()
+	}).Exec(db.Bg)
 	return &TrustedAuthor{fp, alias, at}, err
 }
 

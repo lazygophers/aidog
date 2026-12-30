@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lazygophers/aidog/internal/db"
+	"github.com/lazygophers/aidog/internal/db/ent/platformdb"
 	phs "github.com/lazygophers/aidog/internal/db/ent/platformdb/platformhealthstate"
 	"github.com/lazygophers/aidog/internal/tokenizer"
 )
@@ -144,7 +145,10 @@ func (s *State) persist(id int64) {
 		SetQuotaCooldownUntilMs(h.quotaUntil).SetQuotaVerdictUntilMs(h.verdictUntil).SetAuthCooldownUntilMs(h.authUntil).
 		SetBalanceCooldownUntilMs(h.balanceUntil).SetLastConnectFailMs(h.lastConnectFail).SetUpdatedAt(s.Now()).
 		SetBreakerFails(h.breakerFails).SetBreakerLastFailMs(h.breakerLastFail).
-		OnConflictColumns(phs.FieldID).UpdateNewValues().Exec(db.Bg); err != nil {
+		OnConflictColumns(phs.FieldID).Update(func(u *platformdb.PlatformHealthStateUpsert) {
+		u.UpdateBreakerState().UpdateBreakerUntilMs().UpdateQuotaCooldownUntilMs().UpdateQuotaVerdictUntilMs().UpdateAuthCooldownUntilMs().
+			UpdateBalanceCooldownUntilMs().UpdateLastConnectFailMs().UpdateUpdatedAt().UpdateBreakerFails().UpdateBreakerLastFailMs()
+	}).Exec(db.Bg); err != nil {
 		slog.Warn("persist platform_health_state", "error", err)
 	}
 }
