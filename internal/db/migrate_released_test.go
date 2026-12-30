@@ -133,3 +133,27 @@ func TestMigrateReleasedVersions(t *testing.T) {
 		})
 	}
 }
+
+// Data without any statistics, which 0.1.4 and 0.1.5 keep in a table of the old shape, starts too.
+func TestMigrateReleasedWithoutStats(t *testing.T) {
+	for _, version := range []string{"v0.1.0", "v0.1.4", "v0.1.5", "v0.1.9", "v0.1.21"} {
+		t.Run(version, func(t *testing.T) {
+			dir := env(t)
+			tables := releasedData(t, dir, version)
+			for _, table := range []string{"stats_agg_hourly", "proxy_log"} {
+				if tables[table] == "" {
+					continue
+				}
+				q := sql.OpenDB(connector{drv: newDriver(), path: filepath.Join(dir, tables[table])})
+				_, err := q.Exec("DELETE FROM " + table)
+				must(t, err)
+				must(t, q.Close())
+			}
+			d := openAll(t, dir)
+			must(t, d.Migrate())
+			if got := query(t, d.Platform.Write, "SELECT COUNT(*) FROM platform"); got[0] != "3" {
+				t.Errorf("platforms = %v, want 3", got)
+			}
+		})
+	}
+}

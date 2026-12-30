@@ -1,6 +1,7 @@
 package logquery_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -263,4 +264,42 @@ func TestWorkbenchSwitchGatesToolAndSessionCommands(t *testing.T) {
 		}
 	}
 	e.ok("proxy_log_count", "{}", nil)
+}
+
+// The logs of 0.1.0 to 0.1.4 stay in the backup; the one-time repairs at startup must keep the statistics made from them.
+func TestStartupRepairsKeepUpgradedStats(t *testing.T) {
+	for _, version := range []string{"v0.1.0", "v0.1.4"} {
+		t.Run(version, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
+			t.Setenv("AIDOG_DB_MASTER_KEY_FILE", home+"/.aidog/master.key")
+			ddl, err := os.ReadFile("../../testdata/released-schemas/" + version + ".sql")
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := db.OpenAll(home + "/.aidog")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { d.Close() })
+			group := "group_name"
+			if version == "v0.1.4" {
+				group = "group_key"
+			}
+			if _, err := d.Main.Write.Exec(string(ddl) + "; INSERT INTO proxy_log (id, " + group + ", model, platform_id, status_code, input_tokens, created_at) VALUES ('a', 'g', 'm', 1, 200, 10, 1790000000000)"); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.Migrate(); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel() // the repairs only, no schedule
+			logquery.Run(ctx, d)
+			s, err := logquery.GroupUsage(d, "g")
+			if err != nil || s.TotalRequests != 1 || s.TotalInputTokens != 10 {
+				t.Errorf("group usage = %+v, %v", s, err)
+			}
+		})
+	}
 }

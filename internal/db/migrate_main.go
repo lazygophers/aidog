@@ -88,6 +88,12 @@ func (d *DB) migrateMain(c, logc *mconn) (moved movedData, err error) {
 	if err = c.exec(statsAggSQL); err != nil { // 20260727-16
 		return
 	}
+	if err = rebuildStatsAgg(c, "client", ""); err != nil { // 20261030-02
+		return
+	}
+	if err = rebuildStatsAgg(c, "request_class", "client, req_model, "); err != nil { // 20261110-02
+		return
+	}
 	if c.tableExists("proxy_log") {
 		if !c.hasColumn("proxy_log", "group_key") {
 			if err = c.exec("ALTER TABLE proxy_log RENAME COLUMN group_name TO group_key"); err != nil {
@@ -98,16 +104,16 @@ func (d *DB) migrateMain(c, logc *mconn) (moved movedData, err error) {
 			return
 		}
 	}
+	// Only data up to 0.1.4 lacks these marks. Its logs stay in the backup: the one-time repairs at startup
+	// would find none and drop the statistics.
+	if err = c.exec(`INSERT OR IGNORE INTO setting (scope, key, value, created_at, updated_at) VALUES
+		('stats', 'agg_rebuild_v1', 'true', ?1, ?1), ('stats', 'agg_count_tokens_excluded_v1', 'true', ?1, ?1)`, time.Now().UnixMilli()); err != nil {
+		return
+	}
 	if err := moveStats(c, logc); err != nil { // 20260727-17
 		slog.Warn("migration 20260727-17: moving stats_agg_hourly from log.db failed", "error", err)
 	}
-	c.try("DROP TABLE IF EXISTS proxy_log")                 // 20260727-18
-	if err = rebuildStatsAgg(c, "client", ""); err != nil { // 20261030-02
-		return
-	}
-	if err = rebuildStatsAgg(c, "request_class", "client, req_model, "); err != nil { // 20261110-02
-		return
-	}
+	c.try("DROP TABLE IF EXISTS proxy_log") // 20260727-18
 	// 20260824-02. 0.1.22 stops in the middle of this step on such data: the old columns tell whether it is done.
 	if c.hasColumn("middleware_rule", "rule_type") {
 		if err = c.tx(func() error { return translateMiddlewareRules(c) }); err != nil {
