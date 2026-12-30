@@ -170,7 +170,7 @@ func TestLocalEndpointsNeedLoopbackAndGroupKey(t *testing.T) {
 func TestMCPProtocol(t *testing.T) {
 	d, srv, _ := fixture(t, "openai", logAll, reply(`{}`))
 	w := local(srv, "/mcp", "127.0.0.1:1", "g", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`)
-	eq(t, "initialize", w.Body.String(), `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}},"serverInfo":{"name":"aidog","version":"0.1.23"}}}`)
+	eq(t, "initialize", w.Body.String(), `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}},"serverInfo":{"name":"aidog","version":"0.2.1"}}}`)
 	if w := local(srv, "/mcp", "127.0.0.1:1", "g", `{"jsonrpc":"2.0","method":"notifications/initialized"}`); w.Code != 202 {
 		t.Errorf("notification: %d", w.Code)
 	}

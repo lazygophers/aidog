@@ -11,7 +11,7 @@ import (
 )
 
 // HostVersion is what engines.aidog is checked against; a test keeps it equal to .version.
-const HostVersion = "0.1.23"
+const HostVersion = "0.2.1"
 
 // Version is a 3 or 4 part plugin version; wide remembers which was written.
 type Version struct {

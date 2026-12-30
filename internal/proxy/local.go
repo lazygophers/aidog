@@ -11,7 +11,7 @@ import (
 )
 
 // mcpVersion is the version of the program.
-const mcpVersion = "0.1.23"
+const mcpVersion = "0.2.1"
 
 // keyedGroup checks loopback and the Bearer group key; it answers 403 / 401 itself.
 func (s *Server) keyedGroup(w http.ResponseWriter, r *http.Request, who string) (group, string, bool) {
