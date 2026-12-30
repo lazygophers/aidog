@@ -310,6 +310,32 @@ func TestIncrementalTruncateAndRetention(t *testing.T) {
 	}
 }
 
+// A scan that began before a file was rewritten must not leave the old content's rows behind.
+func TestRewriteDuringScan(t *testing.T) {
+	e := setup(t)
+	const rel = ".claude/projects/p/a.jsonl"
+	lines := func(part string, n int) (out []string) {
+		for i := range n {
+			out = append(out, assistant(fmt.Sprintf("%s%d", part, i), part, "m", "2026-11-19T08:00:00Z", 1, 1))
+		}
+		return out
+	}
+	e.write(rel, lines("known", 2)...)
+	e.enable("claude_code")
+	// Rows are stored 500 at a time, so the first ones show while the rest is still being stored.
+	e.write(rel, append(lines("known", 2), lines("late", 3000)...)...)
+	done := make(chan struct{})
+	go func() { defer close(done); clientusage.AlignOnce(e.d) }()
+	eventually(t, "first rows of the scan", func() bool { return e.calls("") > 2 })
+	e.write(rel, lines("new", 1)...)
+	clientusage.AlignOnce(e.d)
+	<-done
+	list, _ := e.get("client_usage_sessions", all).([]any)
+	if len(list) != 1 || at(list, "0.sessionId") != "new" || e.calls("") != 1 {
+		t.Errorf("%v calls, %d sessions, first %v; want the new session only", e.calls(""), len(list), at(list, "0.sessionId"))
+	}
+}
+
 func codexCount(ts string, in int) string {
 	return fmt.Sprintf(`{"timestamp":"%s","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":%d,"cached_input_tokens":2,"output_tokens":3,"reasoning_output_tokens":1}}}}`, ts, in)
 }

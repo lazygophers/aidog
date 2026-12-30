@@ -14,7 +14,6 @@ import (
 	"github.com/lazygophers/aidog/internal/appctx"
 	"github.com/lazygophers/aidog/internal/applog"
 	"github.com/lazygophers/aidog/internal/db"
-	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientfileprogress"
 )
 
 const (
@@ -144,18 +143,14 @@ func processDue(d *db.DB, roots []root) {
 		case !acceptsEvent(owner.code, p):
 		default:
 			if _, err := os.Stat(p); err != nil {
-				if err := deleteFile(d, owner.code, p); err != nil {
+				if err := forget(d, owner.code, p); err != nil {
 					slog.Warn("client usage watch delete failed", "path", p, "error", err)
 				} else {
 					changed = true
 				}
 				continue
 			}
-			var prog *progress
-			if rows, err := listProgress(d, owner.code, clientfileprogress.Path(p)); err == nil && len(rows) > 0 {
-				prog = &rows[0]
-			}
-			n, err := scanFile(d, owner.code, p, prog, owner.path)
+			n, err := scanFile(d, owner.code, p, owner.path)
 			if err != nil {
 				slog.Warn("client usage watch scan failed", "path", p, "error", err)
 			}
@@ -167,15 +162,28 @@ func processDue(d *db.DB, roots []root) {
 	}
 }
 
+// forget drops the rows of a deleted file.
+func forget(d *db.DB, code, path string) error {
+	scanning.Lock()
+	defer scanning.Unlock()
+	return deleteFile(d, code, path)
+}
+
 // AlignOnce compares every known file with the disk and returns the number of changes.
 func AlignOnce(d *db.DB) int64 {
 	total := int64(0)
 	for _, code := range enabled(d) {
-		rows, _ := listProgress(d, code)
+		scanning.Lock() // a file being read again has no progress row for a moment
+		rows, err := listProgress(d, code)
+		scanning.Unlock()
+		if err != nil {
+			slog.Warn("client usage align failed", "client", code, "error", err)
+			continue
+		}
 		for _, r := range rows {
 			info, err := os.Stat(r.path)
 			if err != nil {
-				if err := deleteFile(d, code, r.path); err != nil {
+				if err := forget(d, code, r.path); err != nil {
 					slog.Warn("client usage align delete failed", "path", r.path, "error", err)
 				} else {
 					total++
@@ -186,7 +194,7 @@ func AlignOnce(d *db.DB) int64 {
 				continue
 			}
 			dir, _ := adapters[code].root()
-			n, err := scanFile(d, code, r.path, &r, dir)
+			n, err := scanFile(d, code, r.path, dir)
 			if err != nil {
 				slog.Warn("client usage align scan failed", "path", r.path, "error", err)
 			}

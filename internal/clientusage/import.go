@@ -12,6 +12,7 @@ import (
 	"github.com/lazygophers/aidog/internal/db"
 	"github.com/lazygophers/aidog/internal/db/ent/usagedb"
 	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientcall"
+	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientfileprogress"
 	"github.com/lazygophers/aidog/internal/db/ent/usagedb/clientimportstate"
 )
 
@@ -99,12 +100,25 @@ func insertCalls(d *db.DB, code, path string, entries []usage) (n int64, err err
 	return n, nil
 }
 
-// scanFile reads one file from where prog left it, stores the calls and moves the progress;
+// scanning serialises the changes to one file's rows: import, watcher and align run side by side.
+var scanning sync.Mutex
+
+// scanFile reads one file from where its progress left it, stores the calls and moves the progress;
 // a shrunk or rewritten file is read again from the start.
-func scanFile(d *db.DB, code, path string, prog *progress, root string) (int64, error) {
+func scanFile(d *db.DB, code, path, root string) (int64, error) {
 	a, ok := adapters[code]
 	if !ok {
 		return 0, fmt.Errorf("unknown client: %s", code)
+	}
+	scanning.Lock()
+	defer scanning.Unlock()
+	rows, err := listProgress(d, code, clientfileprogress.Path(path))
+	if err != nil {
+		return 0, err
+	}
+	var prog *progress
+	if len(rows) > 0 {
+		prog = &rows[0]
 	}
 	if prog != nil {
 		info, statErr := os.Stat(path)
@@ -206,9 +220,9 @@ func runImport(d *db.DB, clients []string, onlyKnown bool) error {
 		if err != nil {
 			return err
 		}
-		byPath := map[string]*progress{}
-		for i := range known {
-			byPath[known[i].path] = &known[i]
+		seen := map[string]bool{}
+		for _, p := range known {
+			seen[p.path] = true
 		}
 		var paths []string
 		if onlyKnown && a.scan != nil {
@@ -217,7 +231,7 @@ func runImport(d *db.DB, clients []string, onlyKnown bool) error {
 			}
 		} else {
 			for _, p := range files(code, root) {
-				if !onlyKnown || byPath[p] != nil {
+				if !onlyKnown || seen[p] {
 					paths = append(paths, p)
 				}
 			}
@@ -227,7 +241,7 @@ func runImport(d *db.DB, clients []string, onlyKnown bool) error {
 		})
 		imported := int64(0)
 		for _, p := range paths {
-			n, err := scanFile(d, code, p, byPath[p], root)
+			n, err := scanFile(d, code, p, root)
 			imported += n
 			update(func(s *ImportState) {
 				s.FilesDone++
